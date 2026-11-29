@@ -101,8 +101,19 @@ describe('the entry a press posts', () => {
   })
 
   it('refuses an entry with nothing written, and a line that is not right', async () => {
-    expect(await recipePostRecipe(TEMPLATE, fields({}), say)).toEqual({ ok: false, reason: 'Write something in your entry before you post it.' })
+    // No part in the entry at all: said at the tray the parts are pulled from.
+    expect(await recipePostRecipe(TEMPLATE, fields({}), say)).toEqual({ ok: false, reason: 'Add a part to your entry first, then write in it.', at: 'parts' })
+    // A part pulled in and left empty: said at the first of them.
+    expect(await recipePostRecipe(TEMPLATE, fields({ steps: '', story: '  ' }), say)).toEqual({ ok: false, reason: 'Write something in your entry before you post it.', at: 'section:steps' })
     expect(await recipePostRecipe(TEMPLATE, fields({ story: 'Hi', links: 'nope' }), say)).toMatchObject({ ok: false, reason: expect.stringContaining('line 1 is not a link') })
+  })
+
+  it('names the field a refusal is about, so the page can say it there', async () => {
+    expect(await recipePostRecipe(TEMPLATE, fields({ story: 'Hi' }, ''), say)).toMatchObject({ ok: false, at: 'name' })
+    expect(await recipePostRecipe(TEMPLATE, fields({ story: 'Hi' }, 'Ana', ''), say)).toMatchObject({ ok: false, at: 'title' })
+    expect(await recipePostRecipe(TEMPLATE, fields({ story: 'Hi', facts: 'Serves four' }), say)).toMatchObject({ ok: false, at: 'section:facts' })
+    // The first line that is not right is the one named.
+    expect(recipePostDocument(TEMPLATE, fields({ facts: 'Serves four', links: 'nope' }), say).problemAt).toBe('facts')
   })
 
   it('refuses what the reader would refuse', async () => {
@@ -155,6 +166,11 @@ describe('the host\'s refusals, in the page\'s words', () => {
   })
 })
 
+/** Pull every part the form offers into the entry: the form opens with none. */
+const pullIn = (root: HTMLElement): void => {
+  for (let offer = root.querySelector<HTMLButtonElement>('.hc-parts-offer'); offer; offer = root.querySelector<HTMLButtonElement>('.hc-parts-offer')) offer.click()
+}
+
 describe('the page', () => {
   const made: { dispose(): void }[] = []
   afterEach(() => { for (const page of made.splice(0)) page.dispose() })
@@ -191,6 +207,7 @@ describe('the page', () => {
   it('draws one part per section, says pictures are left out, and keeps what was typed for the same template', () => {
     const { handle, root, calls } = page()
     handle.setForm(LAYOUT)
+    pullIn(root)
     const areas = [...root.querySelectorAll('textarea')]
     expect(areas.map(area => area.dataset['kind'])).toEqual(['text', 'facts', 'ingredients', 'steps', 'links'])
     expect(root.textContent).toContain('Pictures cannot be posted from this page, so How it looks is left out.')
@@ -198,11 +215,13 @@ describe('the page', () => {
     const facts = areas[1] as HTMLTextAreaElement
     expect(facts.placeholder).toBe('Serves: \nTime: ')
     const story = areas[0] as HTMLTextAreaElement
+    const before = calls.input
     story.value = 'Hi'
     story.dispatchEvent(new Event('input'))
-    expect(calls.input).toBe(1)
+    expect(calls.input).toBe(before + 1)
     handle.setForm(LAYOUT)
     expect(handle.fields().values['story']).toBe('Hi')
+    expect(root.querySelectorAll('textarea')).toHaveLength(5)
     handle.setForm(null)
     expect((root.querySelector('[role="form"]') as HTMLElement).hidden).toBe(true)
   })
@@ -259,6 +278,128 @@ describe('the page', () => {
     post!.click()
     back!.click()
     expect(calls).toMatchObject({ post: 1, back: 1 })
+  })
+
+  it('opens small, and holds only the parts pulled in from the tray, in the order they were pulled', () => {
+    const { handle, root, calls } = page()
+    handle.setForm(LAYOUT)
+    const offers = (): string[] => [...root.querySelectorAll('.hc-parts-offer .hc-parts-words')].map(one => one.textContent ?? '')
+    const inEntry = (): string[] => [...root.querySelectorAll('.hc-recipe-post-part textarea')].map(area => (area as HTMLTextAreaElement).dataset['kind'] ?? '')
+    // Nothing but the name and the title: every section is on offer, pictures never.
+    expect(inEntry()).toEqual([])
+    expect(handle.fields().values).toEqual({})
+    expect(offers()).toEqual(['The story', 'At a glance', 'What you need', 'How it is made', 'Watch'])
+    expect(root.querySelector('.hc-parts-title')?.textContent).toBe('Add to your entry')
+    const offer = (label: string): HTMLButtonElement => [...root.querySelectorAll<HTMLButtonElement>('.hc-parts-offer')].find(one => one.textContent?.includes(label))!
+    expect(offer('What you need').getAttribute('aria-label')).toBe('Add What you need')
+    expect(offer('What you need').title).toContain('amount first')
+    // Pulled in: it leaves the tray, joins the entry, takes the focus, and the room is measured again.
+    offer('What you need').click()
+    offer('The story').click()
+    expect(inEntry()).toEqual(['ingredients', 'text'])
+    expect(offers()).toEqual(['At a glance', 'How it is made', 'Watch'])
+    expect((document.activeElement as HTMLElement | null)?.dataset['kind']).toBe('text')
+    expect(calls.input).toBe(2)
+    expect(Object.keys(handle.fields().values)).toEqual(['ingredients', 'story'])
+    // Taken out: it is on offer again in the template's own place, focus goes to its press, and its words are kept.
+    const story = root.querySelector<HTMLTextAreaElement>('textarea[data-kind="text"]')!
+    story.value = 'Sundays.'
+    const out = story.closest('.hc-recipe-post-part')!.querySelector<HTMLButtonElement>('.hc-recipe-post-out')!
+    expect(out.getAttribute('aria-label')).toBe('Take The story out')
+    out.click()
+    expect(inEntry()).toEqual(['ingredients'])
+    expect(offers()).toEqual(['The story', 'At a glance', 'How it is made', 'Watch'])
+    expect(document.activeElement).toBe(offer('The story'))
+    expect(handle.fields().values).toEqual({ ingredients: '' })
+    offer('The story').click()
+    expect(handle.fields().values['story']).toBe('Sundays.')
+    // Everything in: the tray says so.
+    pullIn(root)
+    expect(offers()).toEqual([])
+    expect(root.querySelector<HTMLElement>('.hc-parts-all')?.hidden).toBe(false)
+    expect(root.querySelector('.hc-parts-all')?.textContent).toBe('Everything this form offers is in your entry.')
+  })
+
+  it('says at the tray that an entry holds no part yet, and takes that away once one is pulled in', () => {
+    const { handle, root } = page()
+    handle.setForm(LAYOUT)
+    handle.setSaid('Add a part to your entry first, then write in it.', 'bad', 'parts')
+    const line = root.querySelector<HTMLElement>('.hc-parts-said')!
+    expect(line.hidden).toBe(false)
+    expect(line.getAttribute('role')).toBe('alert')
+    expect(line.textContent).toBe('Add a part to your entry first, then write in it.')
+    expect(document.activeElement).toBe(root.querySelector('.hc-parts-offer'))
+    expect(root.querySelector('.hc-recipe-post-said')?.textContent).toBe('Add a part to your entry first, then write in it.')
+    root.querySelector<HTMLButtonElement>('.hc-parts-offer')!.click()
+    expect(line.hidden).toBe(true)
+    // Put right: the same sentence under the press goes too.
+    expect(root.querySelector('.hc-recipe-post-said')?.textContent).toBe('')
+  })
+
+  it('says a refusal under the field it is about: marked, focused, and cleared once the field is typed in', () => {
+    const { handle, root } = page()
+    handle.setForm(LAYOUT)
+    pullIn(root)
+    const seen: Element[] = []
+    const scrolled = vi.fn(function (this: Element) { seen.push(this) })
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      const facts = [...root.querySelectorAll<HTMLTextAreaElement>('textarea.hc-recipe-field')].find(one => one.dataset['kind'] === 'facts')!
+      handle.setSaid('In At a glance, write line 1 as a name.', 'bad', 'section:facts')
+      expect(facts.getAttribute('aria-invalid')).toBe('true')
+      const line = facts.nextElementSibling as HTMLElement
+      expect(line.className).toBe('hc-recipe-post-wrong')
+      expect(line.getAttribute('role')).toBe('alert')
+      expect(line.textContent).toBe('In At a glance, write line 1 as a name.')
+      expect(document.activeElement).toBe(facts)
+      expect(seen).toEqual([facts])
+      // The line under the press says it too.
+      expect(root.querySelector('.hc-recipe-post-said')?.textContent).toBe('In At a glance, write line 1 as a name.')
+      // Typing in the field takes the mark away; typing elsewhere leaves it.
+      const name = root.querySelector<HTMLInputElement>('input.hc-recipe-field')!
+      name.dispatchEvent(new Event('input'))
+      expect(facts.getAttribute('aria-invalid')).toBe('true')
+      facts.dispatchEvent(new Event('input'))
+      expect(facts.hasAttribute('aria-invalid')).toBe(false)
+      expect(root.querySelector('.hc-recipe-post-wrong')).toBeNull()
+      // Put right: the same sentence under the press goes too.
+      expect(root.querySelector('.hc-recipe-post-said')?.textContent).toBe('')
+      // One mark at a time: the next refusal moves it.
+      handle.setSaid('Write the name you go by.', 'bad', 'name')
+      handle.setSaid('Give your entry a title.', 'bad', 'title')
+      expect(root.querySelectorAll('.hc-recipe-post-wrong')).toHaveLength(1)
+      expect(root.querySelectorAll('[aria-invalid="true"]')).toHaveLength(1)
+      expect(name.hasAttribute('aria-invalid')).toBe(false)
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    }
+  })
+
+  it('brings what a press came to into view where it stands, and clears a mark when the post goes through', () => {
+    const { handle, root } = page()
+    handle.setForm(LAYOUT)
+    const seen: Element[] = []
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) { seen.push(this) })
+    try {
+      const said = root.querySelector('.hc-recipe-post-said')!
+      handle.setSaid('Write the name you go by.', 'bad', 'name')
+      handle.setSaid('Posting your entry.')
+      // A plain word (the press under way) moves nothing and takes the mark away.
+      expect(root.querySelector('.hc-recipe-post-wrong')).toBeNull()
+      expect(seen).toHaveLength(1)
+      handle.setSaid('Posted to Tuesday class at example.com.', 'good')
+      expect(seen[1]).toBe(said)
+      expect(said.classList.contains('is-good')).toBe(true)
+      // A refusal the host sent names no field: it is said under the press, in view.
+      handle.setSaid('This one is full.', 'bad')
+      expect(seen[2]).toBe(said)
+      // A field this form does not have is not invented.
+      handle.setSaid('Somewhere else.', 'bad', 'section:nope')
+      expect(seen[3]).toBe(said)
+      expect(root.querySelector('.hc-recipe-post-wrong')).toBeNull()
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    }
   })
 
   it('lists what was posted with the catalogue\'s cards, and opens one in the read-along over the page', () => {

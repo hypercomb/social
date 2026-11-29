@@ -141,8 +141,14 @@ const type = (field: HTMLInputElement | HTMLTextAreaElement, value: string): voi
   field.value = value
   field.dispatchEvent(new Event('input'))
 }
+/** Pull every part the form offers into the entry: the form opens with none (pools/entry-parts-tray.ts). */
+const pullIn = (): void => {
+  const root = page()!
+  for (let offer = root.querySelector<HTMLButtonElement>('.hc-parts-offer'); offer; offer = root.querySelector<HTMLButtonElement>('.hc-parts-offer')) offer.click()
+}
 const fill = (name: string, title: string, story: string): void => {
   const root = page()!
+  pullIn()
   const [nameField, titleField] = [...root.querySelectorAll<HTMLInputElement>('input.hc-recipe-field')]
   type(nameField!, name)
   type(titleField!, title)
@@ -232,7 +238,12 @@ describe('the page a phone sees', () => {
     const root = page()!
     expect(root.querySelector('h1')?.textContent).toBe('Tuesday class')
     expect(root.textContent).toMatch(/Open until .+\./)
+    // The form opens small: the name and the title, and the template's sections beside it as parts to pull in.
+    expect(root.querySelectorAll('textarea')).toHaveLength(0)
+    expect([...root.querySelectorAll('.hc-parts-offer .hc-parts-words')].map(one => one.textContent)).toEqual(['The story', 'What you need'])
+    pullIn()
     expect([...root.querySelectorAll('textarea')].map(area => area.dataset['kind'])).toEqual(['text', 'ingredients'])
+    expect(root.querySelectorAll('.hc-parts-offer')).toHaveLength(0)
     expect(root.textContent).toContain('so How it looks is left out')
     expect(root.textContent).toContain('What you post is kept by this host and can be read by anyone with this code.')
     // The room is said as a share of what one entry holds, never as a count of bytes.
@@ -343,9 +354,17 @@ describe('the page a phone sees', () => {
     await bee(pool).pulse('')
     announce(pool)
     await vi.waitFor(() => expect(formShown()).toBe(true))
+    // With a name and a title but no part pulled in, the press says so at the tray and sends nothing.
+    const [nameField, titleField] = [...page()!.querySelectorAll<HTMLInputElement>('input.hc-recipe-field')]
+    type(nameField!, 'Ana')
+    type(titleField!, 'Sunday soup')
+    press(0).click()
+    await vi.waitFor(() => expect(page()!.querySelector('.hc-parts-said')?.textContent).toBe('Add a part to your entry first, then write in it.'))
+    expect(pool.puts).toHaveLength(0)
     fill('', 'Sunday soup', 'Words.')
     press(0).click()
     await vi.waitFor(() => expect(said()).toContain('Write the name you go by'))
+    expect(page()!.querySelector('.hc-parts-said')?.textContent).toBe('')
     expect(pool.puts).toHaveLength(0)
     fill('Ana', 'Sunday soup', 'x'.repeat(5_000))
     await vi.waitFor(() => expect(page()!.querySelector('.hc-recipe-post-measure')?.textContent).toMatch(/^Too long for one entry, by about \d+%, and /))
