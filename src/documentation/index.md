@@ -18,6 +18,7 @@ The complete reference. Every page is also reachable through `/help` in the app 
 
 - [tree-of-life-core.md](tree-of-life-core.md) — Core participation doctrine: stores hold DNA, relays carry signals, Core metabolizes signatures into beehavior
 - [concepts.md](concepts.md) — The hive is a computer: junction-as-computer, the byte-sandwich dataflow, six-pile radix scheduling, geometry-as-processor, and nested exponential reach
+- [hive-intelligence.md](hive-intelligence.md) — *(design — agreed 2026-11-03; the group folder, the east cube, and one scroll edge are in place)* A pure brain agents address in sentences. Only verifiable truths govern it. Private use teaches an anonymous graph; the lineage of science is the public brain of solved proofs, one stamp at a time, growing faster and more mature as the frontier advances. A resource stays on a host: a domain and the hash of the arguments retrieve it, and this disk keeps only the group
 - [emergence.md](emergence.md) — Brooding and eclosion — the visual lifecycle of tiles
 - [simple-naming-initiative.md](simple-naming-initiative.md) — Verb-first, consistent, human-readable naming
 
@@ -107,6 +108,7 @@ Forward-looking proposals and migration plans — not yet built. Retained so the
 - [security.md](security.md) — Presence-first security model: no accounts, expiring data
 - [social-governance.md](social-governance.md) — Presence-based permission, consent, and content-addressed identity
 - [code-admission.md](code-admission.md) — From their domain to your hive through one gate: the boundaries, the rules you tune, the accept screen (DESIGNED)
+- [community-safety-index.md](community-safety-index.md) — A global index of safety-verified scripts, images and content: community-signed claims by signature, read through your own requirements; authorship is not access (DESIGNED; M1 built)
 - [sealed-audiences.md](sealed-audiences.md) — One branch, a version per key: public, link or audience, sealed with Nostr's NIP-44 over the core cipher; hosts stay dumb (DESIGNED)
 - [code-of-conduct.md](code-of-conduct.md) — Community expectations for presence, consent, and recognition
 - [meetings-and-quorum.md](meetings-and-quorum.md) — 1+6 Cascade template, quorum gathering, WebRTC signaling

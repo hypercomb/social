@@ -369,7 +369,7 @@ const readJson = async <T>(
   }
 }
 
-const writeFile = async (
+export const writeFile = async (
   dir: FileSystemDirectoryHandle,
   name: string,
   bytes: ArrayBuffer | ArrayBufferView | Blob | string,
@@ -383,7 +383,7 @@ const writeFile = async (
   }
 }
 
-const readFileBytes = async (
+export const readFileBytes = async (
   dir: FileSystemDirectoryHandle,
   name: string,
 ): Promise<ArrayBuffer | null> => {
@@ -2103,6 +2103,15 @@ export class FolderSyncService {
       transaction.onabort = () => resolve()
     })
     db.close()
+  }
+
+  /** Intelligence groups reuse this writer. The storage allowance stays here. */
+  async writeGrantedFile(
+    dir: FileSystemDirectoryHandle,
+    name: string,
+    bytes: ArrayBuffer | ArrayBufferView | Blob | string,
+  ): Promise<void> {
+    await writeFile(dir, name, bytes)
   }
 }
 
