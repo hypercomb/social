@@ -4,6 +4,9 @@
 [community-safety-index.md](community-safety-index.md): it needs that doc's safety claims (step 2 there)
 and requirements (step 3) before any of this can run.
 
+**Decided by jwize, 2026-11-29:** *"count domains, many roots, safety only for now"*. See
+[Decisions](#decisions).
+
 ## The idea
 
 jwize, 2026-11-29:
@@ -88,9 +91,18 @@ A community, or a colony, publishes one record per epoch:
 A **result row** carries counts, never a yes or no:
 
 ```json
-{ "subject": "<sig>", "as": "page", "level": "sealed", "vouch": 14, "flag": 1, "unclear": 2, "of": 31,
+{ "subject": "<sig>", "as": "page", "level": "sealed",
+  "domains": { "vouch": 6, "flag": 1, "of": 9 },
+  "keys": { "vouch": 14, "flag": 1, "unclear": 2, "of": 31 },
   "flaggedBy": ["<sig of a flag path>"] }
 ```
+
+- **`domains` is the count that rules.** A domain vouches for a subject when at least one key on it vouches
+  and none flags; it flags when any key on it flags. A community names the domains it holds (its `over`
+  list carries them), so the count is checkable like everything else. Keys are free; domains cost money and
+  time, so the domain is the unit a reader rules on.
+- **`keys` is shown, never ruled on alone.** It says how many people stood behind the domains, and a jump in
+  it with no jump in `domains` is the "swarm of new keys" anomaly.
 
 - `inputs` pins exactly what was counted. Claims change (the last one wins); a tally is a snapshot, and
   `inputs` names the snapshot. This is the history model: the tally's epoch chain is its history.
@@ -105,9 +117,8 @@ A rule is a small, pure function over result rows: given the children's rows for
 node's row. The default rule:
 
 ```
-vouch   = sum of children's vouch       (unique leaves only)
-flag    = sum of children's flag        (unique leaves only)
-of      = sum of children's of          (unique leaves only)
+domains   = per distinct domain, its vouch or flag, summed  (each domain once, however many paths reach it)
+keys      = per distinct key, its claim, summed             (each key once)
 flaggedBy = union of children's flaggedBy, each extended by one step of path
 ```
 
@@ -115,7 +126,7 @@ Two rules matter more than the arithmetic:
 
 1. **Counts travel up, never verdicts.** If each level kept only "admitted / not admitted", a majority of
    majorities would decide (51% of 51% of 51% is about 13% of the leaves). Carrying counts keeps the root
-   honest about how many people actually stood behind a subject.
+   honest about how many domains, and how many people, actually stood behind a subject.
 2. **Flags always travel up, with their path.** One `unsafe` claim anywhere below is visible at the root,
    with the route down to who made it. A flag is never outvoted on the way up. Whether a flag *holds back*
    the subject is the **reader's** rule (`heldBy` in their requirements), not the tally's.
@@ -156,26 +167,31 @@ one reading. This keeps the count about **checks**, not about how many keys repe
 
 ## How a reader uses it
 
-The root is not a gate. It is one more voice in your requirements
-(community-safety-index.md §3):
+There are many roots, never one: **your root is the colonies you list**. A root is not a gate. It is one more
+voice in your requirements (community-safety-index.md §3):
 
 ```json
 "sealed": { "voices": "<sig of a list>", "need": 1, "tallies": [
-  { "node": "<sig of a colony>", "minVouch": 20, "maxFlag": 0 }
+  { "node": "<sig of a colony>", "minDomains": 5, "maxFlaggingDomains": 0 }
 ] }
 ```
 
 `safetyOf(sig)` reads the tallies you listed, verifies the path it relies on, and reports it in the
 "vouched by" line:
 
-> Runs sealed: 31 voices across 4 communities in the Makers colony, no flags. Checked through 2 hosts.
+> Runs sealed: 6 domains (31 people) across 4 communities in the Makers colony, no flags. Checked through 2
+> hosts.
+
+Two hives reading different colonies over the same claims can reach different answers, and both are right
+about what they read. Nothing ships a default root: a new hive reads its own key and the people it follows,
+as the safety index's defaults already say, until its participant lists a colony.
 
 ## Order of work
 
 1. The safety index's own steps 2 and 3 (claims, requirements, `safetyOf`). Nothing here works without them.
 2. `trust-tally` record, `leafRoot`, the default rule, `verifyTally`. A community can tally and anyone can
    check it.
-3. Colony tallies over community tallies, DAG dedupe by key.
+3. Colony tallies over community tallies, DAG dedupe by domain and by key.
 4. `tallies` in requirements, and the line that says so.
 5. The anomaly readings: false tally, outlier, echo, late flag. A window that walks the path down.
 
@@ -253,11 +269,18 @@ strong, where it would break as first stated, and what I changed above because o
 - **Track record is the long game.** The anomaly readings, especially the late flag, are what turn this from
   counting into reputation over time. They deserve as much care as the tally itself.
 
-## Open questions for jwize
+## Decisions
 
-- **Unit above the community: keys or domains?** I recommend domains (the Sybil cost), with key counts
-  shown but never ruled on alone.
-- **One root or many?** I recommend many: your root is the colonies you read. Is there a role you want a
-  shared, well-known root to play, as a default for new hives?
+jwize, 2026-11-29, answering the open questions: *"count domains, many roots, safety only for now"*.
+
+- **Count domains.** Above the participant, the unit a reader rules on is the domain. Key counts travel with
+  it and are shown, never ruled on alone (critique point 2).
+- **Many roots.** There is no single or default root. Your root is the colonies you list in your
+  requirements; the global picture is the union index, a reading, never a gate (critique point 3).
+- **Safety only for now.** Tallies answer one question: is this signature safe, at which level. Questions of
+  value (who may host, what a community allows) stay out until there is a ballot answer for them
+  (critique point 7).
+
+## Open question
+
 - **Re-tally cadence.** On every member change, on a clock, or when asked?
-- **Scope.** Safety only for now, with value questions held back until there is a ballot answer for them?
