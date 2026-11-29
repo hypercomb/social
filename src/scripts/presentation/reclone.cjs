@@ -20,6 +20,7 @@
 //   node reclone.cjs ... --only scene:13,scene:14                just those lines
 //   node reclone.cjs ... --skip scene:02                         all but those
 //   node reclone.cjs ... --again                                 cut, join and master again, even lines already done
+//   node reclone.cjs ... --mix                                   join and master again from the cuts already there; clone nothing
 //   node reclone.cjs ... --check                                 list what would be spoken; clone nothing
 //   node reclone.cjs ... --reference voice/reference/x.wav       clone from another voice than the basis
 //
@@ -46,7 +47,13 @@ const PYTHON = path.join(HOME, 'venv', 'Scripts', process.platform === 'win32' ?
 const BASIS = path.join(ROOT, 'voice', 'reference', 'basis.wav')
 const SPOKEN = path.join(ROOT, 'voice', 'spoken.json')
 const WORK = path.join(ROOT, 'voice', 'voxtral', 'reclone')
-const GAP_MS = 350
+// A RELAXED TEMPO (jwize 2026-11-28: "we need a more relaxed tempo to give
+// people time to think"; of two trials of scene 13 he chose B): the pause
+// between sentences is GAP_MS of clean silence, and the speech itself is
+// slowed to TEMPO of its speed with its pitch kept. The clone speaks at about
+// 190 words a minute; this brings a scene to about 170 with room between ideas.
+const GAP_MS = 900
+const TEMPO = 0.92
 const PASSAGE_CHARS = 420            // the protocol tile's whole narration, cloned in one take
 const METHOD = 'passage'
 const SR = 24000
@@ -111,16 +118,21 @@ function lines() {
 }
 
 function stitch(line, dir) {
-  const parts = line.sentences.map(s => path.join(dir, `${s.key}.wav`))
-  const missing = parts.filter(p => !fs.existsSync(p))
+  const cuts = line.sentences.map(s => path.join(dir, `${s.key}.wav`))
+  const missing = cuts.filter(p => !fs.existsSync(p))
   if (missing.length) throw new Error(`${line.id}: ${missing.length} sentence(s) came back empty`)
+  // the breath before and after each sentence comes off first (voice/edges.py)
+  const parts = cuts.map(p => p.replace(/\.wav$/, '.edge.wav'))
+  const jobs = path.join(dir, 'edges.json')
+  fs.writeFileSync(jobs, JSON.stringify(cuts.map((p, k) => ({ in: p, out: parts[k] }))))
+  execFileSync(PYTHON, [path.join(ROOT, 'voice', 'edges.py'), jobs], { stdio: ['ignore', 'ignore', 'inherit'] })
   const raw = path.join(dir, `${line.id.replace(/[^a-z0-9]+/gi, '-')}.joined.wav`)
   const inputs = [], graph = []
   parts.forEach((p, k) => {
     inputs.push('-i', p)
     // a clone pads each sentence with its own silence; trim both ends to a breath so GAP_MS is the pause
     const trim = 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05'
-    graph.push(`[${k}:a]aresample=${SR},aformat=channel_layouts=mono,${trim},areverse,${trim.replace('0.05', '0.08')},areverse[s${k}]`)
+    graph.push(`[${k}:a]aresample=${SR},aformat=channel_layouts=mono,${trim},areverse,${trim.replace('0.05', '0.08')},areverse,atempo=${TEMPO}[s${k}]`)
   })
   const order = []
   parts.forEach((_, k) => {
@@ -133,6 +145,7 @@ function stitch(line, dir) {
   })
   graph.push(`${order.join('')}concat=n=${order.length}:v=0:a=1[out]`)
   execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', ...inputs, '-filter_complex', graph.join(';'), '-map', '[out]', raw])
+  parts.forEach(p => fs.rmSync(p, { force: true }))
   return raw
 }
 
@@ -153,11 +166,24 @@ function main() {
   const ref = refSig()
   const ledger = fs.existsSync(SPOKEN) ? JSON.parse(fs.readFileSync(SPOKEN, 'utf8')) : {}
   const all = lines()
-  const todo = has('again') ? all : all.filter(l => !(ledger[l.id]?.via === 'reclone' && ledger[l.id]?.method === METHOD && ledger[l.id]?.reference === ref && ledger[l.id]?.text === l.text))
+  const todo = has('again') || has('mix') ? all : all.filter(l => !(ledger[l.id]?.via === 'reclone' && ledger[l.id]?.method === METHOD && ledger[l.id]?.reference === ref && ledger[l.id]?.text === l.text))
   const sentences = todo.flatMap(l => l.sentences)
   console.log(`${all.length} line(s), ${todo.length} to speak, ${sentences.length} sentence(s), reference ${ref}`)
   if (has('check') || !todo.length) { todo.forEach(l => console.log(`  ${l.id}  ${l.sentences.length} sentence(s)`)); return }
 
+  if (has('mix')) {
+    // the same cuts, joined and mastered again: the scores a line was cloned with stand
+    const dir = path.join(WORK, ref, has('scenes') ? 'scenes-passages' : 'beats-passages')
+    for (const line of todo) {
+      const out = path.join(ROOT, 'audio-cache', `${line.slot}.mp3`)
+      masterInto(stitch(line, dir), out)
+      ledger[line.id] = { ...ledger[line.id], slot: line.slot, seconds: +durationOf(out).toFixed(2), at: new Date().toISOString().slice(0, 10), text: line.text }
+      console.log(`  ${line.id.padEnd(40)} ${durationOf(out).toFixed(1)}s`)
+      fs.writeFileSync(SPOKEN, JSON.stringify(ledger, null, 2))
+    }
+    console.log(`${todo.length} line(s) joined and mastered again.`)
+    return
+  }
   const takes = parseInt(arg('takes'), 10) || (has('scenes') ? 3 : 2)
   // each reference clones into its own folder, so a take of one is never cut as another's
   const dir = path.join(WORK, ref, has('scenes') ? 'scenes-passages' : 'beats-passages')
