@@ -4,7 +4,7 @@
 [community-safety-index.md](community-safety-index.md): it needs that doc's safety claims (step 2 there)
 and requirements (step 3) before any of this can run.
 
-**Decided by jwize, 2026-11-29:** *"count domains, many roots, safety only for now"*. See
+**Decided by jwize, 2026-11-29:** *"count domains, many roots, safety only for now"*, and a community re-tallies on member change. See
 [Decisions](#decisions).
 
 ## The idea
@@ -256,7 +256,7 @@ strong, where it would break as first stated, and what I changed above because o
    it work, is the honest path to "a digital governance that works".
 
 8. **Liveness.** A tally is a snapshot. Without epochs, a reader cannot say which count they read or when it
-   went stale. Hence `inputs` and `epoch`. Open question below: how often a community should re-tally.
+   went stale. Hence `inputs` and `epoch`. Hence also a re-tally on every member change (Decisions).
 
 ### What I would watch
 
@@ -280,7 +280,26 @@ jwize, 2026-11-29, answering the open questions: *"count domains, many roots, sa
 - **Safety only for now.** Tallies answer one question: is this signature safe, at which level. Questions of
   value (who may host, what a community allows) stay out until there is a ballot answer for them
   (critique point 7).
+- **Re-tally on member change.** jwize, the same day: *"On member change"*. See below.
 
-## Open question
+### When a tally is made
 
-- **Re-tally cadence.** On every member change, on a clock, or when asked?
+A node re-tallies whenever one of its inputs changes:
+
+- **A community** re-tallies when its member list changes (a key or a domain joins or leaves), or when a
+  member's leaf root moves (they signed, changed or withdrew a safety claim).
+- **A colony** re-tallies when its community list changes, or when a member community publishes a new
+  tally. A colony's members are its communities, so a community's new tally *is* a member change for it.
+
+So one claim moves up the DAG as a ripple: the member's leaf root changes, their community re-tallies, each
+colony holding that community re-tallies, and so on, each node once. There is no clock and no one to ask.
+
+- **One change, one tally.** Changes that arrive together (a member signing ten claims in one pass) make one
+  new tally, not ten. Each tally still names exactly the input heads it counted, so coalescing never hides
+  what was counted.
+- **Who notices.** The community's own hive sees a member's head move the way it already sees any signed
+  index change (the worker's note). Anyone else can notice too, and recompute; only the community signs its
+  own tally.
+- **Behind is visible.** A reader who sees a member head newer than the one a tally's `inputs` names knows
+  the tally is behind. The "vouched by" line says so ("1 member has changed since this count"), and the
+  reader may recompute that node itself. A behind tally is not false, only old.
