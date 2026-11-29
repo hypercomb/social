@@ -41,6 +41,9 @@ const RECIPE_POST_STYLE = `
 .hc-recipe-post-said.is-good{color:var(--rp-good);}
 .hc-recipe-post-said.is-bad{color:var(--rp-warn);}
 .hc-recipe-post-said:empty{display:none;}
+.hc-recipe-post-said.is-good,.hc-recipe-post-said.is-bad{padding:0.75em 0.9em;border-radius:var(--rp-card,3px);background:var(--rp-tint-strong);font-size:1em;font-weight:600;}
+.hc-recipe-post-wrong{margin:0.4em 0 0;color:var(--rp-warn);font-size:0.95em;font-weight:600;overflow-wrap:anywhere;}
+.hc-recipe-post .hc-recipe-field[aria-invalid="true"]{box-shadow:inset 0 -2px 0 var(--rp-warn);}
 .hc-recipe-post .hc-recipe-catalogue{position:static;inset:auto;z-index:auto;display:block;background:transparent;font-size:1em;}
 .hc-recipe-post .hc-recipe-catalogue-head{padding:0.5em 0 0.4em;}
 .hc-recipe-post .hc-recipe-catalogue-scroll{overflow:visible;}

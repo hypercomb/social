@@ -504,7 +504,7 @@ export class RecipePostDrone extends Drone {
       if (!built.ok) {
         session.busy = false
         if (session.gone) return
-        session.page.setSaid(built.reason, 'bad')
+        session.page.setSaid(built.reason, 'bad', built.at)
         this.#measure(session)
         return
       }

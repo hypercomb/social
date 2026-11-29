@@ -105,6 +105,14 @@ describe('the entry a press posts', () => {
     expect(await recipePostRecipe(TEMPLATE, fields({ story: 'Hi', links: 'nope' }), say)).toMatchObject({ ok: false, reason: expect.stringContaining('line 1 is not a link') })
   })
 
+  it('names the field a refusal is about, so the page can say it there', async () => {
+    expect(await recipePostRecipe(TEMPLATE, fields({ story: 'Hi' }, ''), say)).toMatchObject({ ok: false, at: 'name' })
+    expect(await recipePostRecipe(TEMPLATE, fields({ story: 'Hi' }, 'Ana', ''), say)).toMatchObject({ ok: false, at: 'title' })
+    expect(await recipePostRecipe(TEMPLATE, fields({ story: 'Hi', facts: 'Serves four' }), say)).toMatchObject({ ok: false, at: 'section:facts' })
+    // The first line that is not right is the one named.
+    expect(recipePostDocument(TEMPLATE, fields({ facts: 'Serves four', links: 'nope' }), say).problemAt).toBe('facts')
+  })
+
   it('refuses what the reader would refuse', async () => {
     const built = await recipePostRecipe(TEMPLATE, fields({ ingredients: 'x'.repeat(201) }), say)
     expect(built).toMatchObject({ ok: false, reason: expect.stringContaining('cannot be posted') })
@@ -259,6 +267,69 @@ describe('the page', () => {
     post!.click()
     back!.click()
     expect(calls).toMatchObject({ post: 1, back: 1 })
+  })
+
+  it('says a refusal under the field it is about: marked, focused, and cleared once the field is typed in', () => {
+    const { handle, root } = page()
+    handle.setForm(LAYOUT)
+    const seen: Element[] = []
+    const scrolled = vi.fn(function (this: Element) { seen.push(this) })
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      const facts = [...root.querySelectorAll<HTMLTextAreaElement>('textarea.hc-recipe-field')].find(one => one.dataset['kind'] === 'facts')!
+      handle.setSaid('In At a glance, write line 1 as a name.', 'bad', 'section:facts')
+      expect(facts.getAttribute('aria-invalid')).toBe('true')
+      const line = facts.nextElementSibling as HTMLElement
+      expect(line.className).toBe('hc-recipe-post-wrong')
+      expect(line.getAttribute('role')).toBe('alert')
+      expect(line.textContent).toBe('In At a glance, write line 1 as a name.')
+      expect(document.activeElement).toBe(facts)
+      expect(seen).toEqual([facts])
+      // The line under the press says it too.
+      expect(root.querySelector('.hc-recipe-post-said')?.textContent).toBe('In At a glance, write line 1 as a name.')
+      // Typing in the field takes the mark away; typing elsewhere leaves it.
+      const name = root.querySelector<HTMLInputElement>('input.hc-recipe-field')!
+      name.dispatchEvent(new Event('input'))
+      expect(facts.getAttribute('aria-invalid')).toBe('true')
+      facts.dispatchEvent(new Event('input'))
+      expect(facts.hasAttribute('aria-invalid')).toBe(false)
+      expect(root.querySelector('.hc-recipe-post-wrong')).toBeNull()
+      // One mark at a time: the next refusal moves it.
+      handle.setSaid('Write the name you go by.', 'bad', 'name')
+      handle.setSaid('Give your entry a title.', 'bad', 'title')
+      expect(root.querySelectorAll('.hc-recipe-post-wrong')).toHaveLength(1)
+      expect(root.querySelectorAll('[aria-invalid="true"]')).toHaveLength(1)
+      expect(name.hasAttribute('aria-invalid')).toBe(false)
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    }
+  })
+
+  it('brings what a press came to into view where it stands, and clears a mark when the post goes through', () => {
+    const { handle, root } = page()
+    handle.setForm(LAYOUT)
+    const seen: Element[] = []
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) { seen.push(this) })
+    try {
+      const said = root.querySelector('.hc-recipe-post-said')!
+      handle.setSaid('Write the name you go by.', 'bad', 'name')
+      handle.setSaid('Posting your entry.')
+      // A plain word (the press under way) moves nothing and takes the mark away.
+      expect(root.querySelector('.hc-recipe-post-wrong')).toBeNull()
+      expect(seen).toHaveLength(1)
+      handle.setSaid('Posted to Tuesday class at example.com.', 'good')
+      expect(seen[1]).toBe(said)
+      expect(said.classList.contains('is-good')).toBe(true)
+      // A refusal the host sent names no field: it is said under the press, in view.
+      handle.setSaid('This one is full.', 'bad')
+      expect(seen[2]).toBe(said)
+      // A field this form does not have is not invented.
+      handle.setSaid('Somewhere else.', 'bad', 'section:nope')
+      expect(seen[3]).toBe(said)
+      expect(root.querySelector('.hc-recipe-post-wrong')).toBeNull()
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    }
   })
 
   it('lists what was posted with the catalogue\'s cards, and opens one in the read-along over the page', () => {
