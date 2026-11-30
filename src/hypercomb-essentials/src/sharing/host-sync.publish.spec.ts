@@ -102,6 +102,27 @@ describe('publishAtoms', () => {
     vi.unstubAllGlobals()
   })
 
+  it('tries a dropped upload again, and a refusal never', async () => {
+    const a = await file('dropped once')
+    const held = new Map<string, Uint8Array>()
+    const serve = host(held)
+    let puts = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT' && ++puts === 1) throw new TypeError('Failed to fetch')
+      return serve(url, init)
+    }))
+    expect(await publishAtoms('example.com', [a.sig], async () => a.bytes)).toEqual({ ok: true, sent: 1, held: 0 })
+    expect(puts).toBe(2)
+    vi.unstubAllGlobals()
+
+    const b = await file('refused')
+    const refusing = host(new Map(), new Set([b.sig]))
+    vi.stubGlobal('fetch', refusing)
+    expect(await publishAtoms('example.com', [b.sig], async () => b.bytes)).toMatchObject({ ok: false, error: 'example.com does not accept uploads from this key' })
+    expect(refusing.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1)
+    vi.unstubAllGlobals()
+  })
+
   it('refuses a file this store does not hold, or holds under the wrong name', async () => {
     const b = await file('export const y = 2')
     vi.stubGlobal('fetch', host(new Map()))
