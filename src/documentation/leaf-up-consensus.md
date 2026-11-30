@@ -240,6 +240,61 @@ jwize, 2026-11-29: *"requirements publishable by choice"*.
   can verify your own reading. A reader never treats an unpublished governance as suspect for being
   unpublished.
 
+## Integrity is membership
+
+jwize, 2026-11-30: *"the members of the community are essentially the integrity of the community. If the
+trust goes down people don't follow them."*
+
+A community has no authority of its own. Its integrity is its members, and its standing is how many keep
+following it. No one is banned, punished or voted out: when trust drops, people stop following, and the
+community's weight falls with it.
+
+### The loop
+
+- **Following is the only sanction.** A reader drops a colony or community from their requirements and it
+  stops counting in their root. That is one reader's edge decision; there is no central body to appeal to
+  or to capture.
+- **Leaving is counted.** When domains leave a community, its `domains` count falls in every tally above
+  it, on the next re-tally (member change). Staying is a standing vouch for the community.
+- **It runs both ways.** Members vouch for the community by staying in it; the community vouches for its
+  members by listing their domains in its `over` list. A community that admits bad members exposes everyone
+  who follows it, so the people following it have reason to watch whom it admits.
+
+### Trust needs a reason you can check
+
+Leaving because others left is herd behaviour, and a rumour can empty a sound community. So the reason
+travels with the community, as a **track record** computed from the anomaly readings, never from who left:
+
+| Reading | What it says about a community |
+|---|---|
+| **Late flags** | Signatures it vouched for that were later flagged with evidence, and by whom |
+| **False tallies** | Tallies it signed that did not match a recomputation |
+| **New-key waves** | Jumps in `keys` with no jump in `domains` among its members |
+| **Echo** | Vouches among its members that cite one `checked` resource |
+| **Clean record** | Signatures it vouched for that were checked again later and held |
+
+```
+recordOf(node) → { since, vouched, lateFlags: [path], falseTallies: [tally sig], waves: [epoch], held }
+```
+
+`recordOf` is a reading anyone can compute from public tallies and claims, the same way for everyone, and
+the reader's line carries it:
+
+> Makers colony: 412 signatures vouched since March, 3 later flagged (paths), 0 false tallies.
+
+Each number opens its evidence, down to the claim and the bytes. A follower leaves, or stays, because of
+something they can check.
+
+### Following stays cheap, in both directions
+
+If dropping a community is costly, a failing one keeps its weight by inertia; if joining one is costly, a
+sound newcomer never gains any. So:
+
+- Dropping or adding a colony is one change to your requirements, and takes effect on your next reading.
+- Adopting someone's published requirements (Edge, not centre) moves you to their choice of colonies in one
+  step, and the line names whose you adopted.
+- Nothing remembers that you once followed a community, and nothing holds you to it.
+
 ## Order of work
 
 1. The safety index's own steps 2 and 3 (claims, requirements, `safetyOf`). Nothing here works without them.
@@ -250,6 +305,7 @@ jwize, 2026-11-29: *"requirements publishable by choice"*.
    `spotIn`.
 5. The anomaly readings: false tally, outlier, echo, late flag. Comparing two roots. A window that walks the
    path down.
+6. `recordOf` and the track record in the reader's line, so following follows evidence.
 
 ---
 
@@ -339,6 +395,9 @@ jwize, 2026-11-29, answering the open questions: *"count domains, many roots, sa
 - **Re-tally on member change.** jwize, the same day: *"On member change"*. See below.
 - **Requirements are publishable, by choice.** Private by default, published only by your own act, never
   required. See [Edge, not centre](#edge-not-centre).
+- **Integrity is membership.** A community's standing is who keeps following it; following is the only
+  sanction, and the track record gives it a reason you can check. See
+  [Integrity is membership](#integrity-is-membership).
 
 ### When a tally is made
 
