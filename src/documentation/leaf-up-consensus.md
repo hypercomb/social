@@ -5,8 +5,9 @@
 and requirements (step 3) before any of this can run.
 
 **Decided by jwize, 2026-11-29:** *"count domains, many roots, safety only for now"*, and a community
-re-tallies on member change. **2026-11-30:** no new primitives; pools of meaning are the scaffold. See
-[Decisions](#decisions).
+is counted afresh on member change. **2026-11-30:** no new primitives; pools of meaning are the scaffold.
+Read against the doctrine codex the same day: see [How this speaks the doctrine](#how-this-speaks-the-doctrine)
+and [Decisions](#decisions).
 
 ## The idea
 
@@ -31,7 +32,7 @@ So the votes go **up** and the checks go **down**:
 
 ## The one property that makes it work
 
-A tally here is **not** an opinion of the tallier. It is a deterministic computation
+A tally here is **not** an opinion of whoever counted. This is axiom `M1`: a deterministic computation
 ([deterministic-computation.md](deterministic-computation.md)):
 
 ```
@@ -50,73 +51,94 @@ can re-read the bytes. The votes can be re-checked, not just counted.
 
 The words keep their 11-14 meanings ([glossary.md](glossary.md)):
 
-| Level | What it is | Its members |
+| Level | What it is | What it is made of |
 |---|---|---|
 | **participant** | one key, one hive | their own safety claims (`safety:<subject>` in their signed index) |
-| **community** | your domains | a pool of the members' domains and keys |
-| **colony** | a group of related communities, any source of domains | a pool of community pools |
-| **root** | the colonies **you** chose to read | the colony pools named in your requirements |
+| **community** | your domains | the domains and keys enrolled in it |
+| **colony** | a group of related communities, any source of domains | the communities enrolled in it |
+| **root** | the colonies **you** chose to read | the colonies named in your requirements |
 
-Colonies may hold colonies, the way layers compose recursively. A community can belong to more than one
-colony, so the structure is a **Merkle DAG, not a tree**. Each count takes a leaf once, by its domain and by
-its key, however many paths reach it.
+Nothing contains anything (`A2`, `A5`): a member **enrols** by wearing the community's mark, and a
+community enrols in a colony the same way. Colonies may enrol in colonies. A community can enrol in more
+than one colony, so the structure is a **Merkle DAG, not a tree**. Each count takes a leaf once, by its
+domain and by its key, however many paths reach it.
 
 ## No new primitives: pools of meaning are the scaffold
 
 jwize, 2026-11-30: *"don't the pools of meaning act as the scaffold for this? We don't want to introduce
-any new primitives."* They do. Every part of the tree is something that already exists:
+any new primitives."* They do. Every part is something the doctrine already has (axiom ids from
+`doctrine.codex`):
 
-| Part of the tree | What it already is |
-|---|---|
-| A participant's trusted list | Their signed index; its head signature is the leaf |
-| A safety claim | `safety:<subject>` in that index, noted by the worker into `sign('safety:<subject>')` (community-safety-index.md) |
-| A community | A pool of meaning, `sign('community:<name>')`, whose members are its domains and keys |
-| A colony | A pool whose members are community pools (a pool of pools) |
-| The Merkle tree | Pools holding pools; each pool's head is a signature over its members |
-| An epoch, and the history of a node | The pool's own history: its `000x` markers, the max is the head |
-| The rule | A resource, named by signature |
-| A tally | A **derivation** ([derivations.md](derivations.md)): dialect `tally`, `from` = the node's pool head and every member head it read, `tool` = the rule's signature. A member of `derived:<pool head>` |
-| Checking a tally | Re-deriving it; a re-derivation that agrees is an attestation (`attest:<record>`), one that does not is a flag |
-| Your root | Your requirements resource, naming the pools you read |
-| Readings (`safetyOf`, `spotIn`, `recordOf`) | Pure functions over pools: derived caches in the optimize phase, keyed by the input signatures, never truth ([optimize-phase.md](optimize-phase.md)) |
+| Part | What it already is | Axiom |
+|---|---|---|
+| A participant's trusted list | Their signed index, holding `safety:<subject>` claims | `M1` |
+| Where claims gather | The pool `sign('safety:<subject>')` on every host, read as a union | `P1`, `M3` |
+| Belonging to a community | A **mark the member wears**, inside the member's own signed bytes | `A3`, `M2` |
+| The community's own list | A **sealed enumeration**: member signatures sorted, one per line, signed by its keeper | `M2` |
+| A colony | Communities enrolled the same way: a mark worn, and the colony keeper's sealed enumeration | `A5` |
+| The pool directory | A replica's memory of those two. Where you *find* members, never the proof of them | `P6`, `M2` |
+| The history of a node | Each sealed enumeration is a whole state with its own signature; the keeper's index names the newest, and older ones stay valid | `H1`, `H2` |
+| The rule | A resource, named by signature | `I2` |
+| A tally | A **derived record**, keyed by the signature of its inputs ([derivations.md](derivations.md), dialect `tally`) | `D1` |
+| Checking a tally | Recomputing it from its inputs, trusting nobody; agreement is an attestation | `M1` |
+| Your root | Your requirements resource: the colonies you take from | `T5` selection |
+| The readings (`safetyOf`, `spotIn`, `recordOf`) | Pure functions over the above; cached in the optimize phase, never truth | `D2`, `D4` |
 
-Only two things are **truth** here, and both already exist: who is in a pool (its members, signed by
-whoever keeps it), and what each participant claimed (their signed index). **A tally is not truth.** It is
-derived from those, so it can always be rebuilt, by anyone, from layers alone. That is the optimize phase's
-own test, and it is why the tally needs no record kind of its own.
+**Truth stays where it already lives** (`P6`): in each participant's signed bytes (what they claimed, which
+marks they wear) and in each keeper's sealed enumeration (whom they admit). A pool is how those are found
+across hosts. A tally is derived from them, so a cold reader with no tally at all reaches the same answer
+(`D2`, `D3`). That is why the tally needs no record kind of its own, and why nothing here is a new
+primitive.
 
 ### Leaf: a participant's trusted list
 
 Nothing new. The leaf is the set of safety claims a participant already signs into their own index
-(community-safety-index.md §1), and its head signature already covers them. Hosting your list is hosting
-your index. "The participant hosts their trusted list" is literal.
+(community-safety-index.md §1). Hosting your list is hosting your index (`T1`: sharing requires hosting).
+"The participant hosts their trusted list" is literal.
 
-### Node: a pool, and its tally as a derivation
+### Node: enrolment both ways, and a sealed enumeration
 
-A community is a pool. Keeping it means adding and removing members, the way every pool is kept; its head
-moves with each change, and its history is its epochs.
+Belonging takes two signatures, and a member counts only where both agree:
 
-Its tally is a derivation record, the shape derivations.md already gives everything made from something else:
+- **The member enrols.** Their signed index carries the community's mark. This is a fact inside the
+  member's own signed bytes, so nobody can enrol you, and leaving is your own act: a withdrawal (`T9`).
+- **The keeper admits.** The community's keeper seals its enumeration: the member signatures, sorted, one
+  per line, signed (`mathematically-backed-truth-research.md`, "the sealed enumeration"). Two replicas with
+  the same set produce the same atom whatever their history, and one extra member is a different signature.
+
+A directory listing is never an input to a count (`M1`). The pool on a host is where a reader discovers
+enrolments; what gets counted is the sealed enumeration and each member's own signed bytes.
+
+A pool converges only under union (`M3`), so a member leaving is never an edit to a shared set. It is the
+member's withdrawal and the keeper's next sealed enumeration: a new signature, with the old one still valid
+for anyone who pinned it (`H2`).
+
+**Open, for jwize: how a community is named.** `P5` says a user's name never mints a root address, and
+"community" already means the list of domains you keep (`community:hosts`). My proposal is the existing
+group mark (`sign('group:' + meaning)`, [group-signatures.md](group-signatures.md)) as the mark members
+wear, with the keeper's sealed enumeration in the keeper's own signed index. I have not checked this
+against the showcase record, so it is a proposal, not a finding.
+
+### The tally: a derived record
 
 ```json
 {
   "v": 1,
   "kind": "tally",
-  "from": ["<the community pool head>", "<each member head it read>"],
+  "from": ["<sig of the sealed enumeration>", "<each member's index signature that was read>"],
   "tool": "<sig of the rule resource>",
   "rows": "<sig of the result rows, sorted by subject>"
 }
 ```
 
-- `kind: "tally"` is a **dialect**, registered as a member of `derivation:dialects` like `minify`. A dialect
-  is data, not a primitive.
-- `from` pins exactly what was counted. Claims change (the last one wins); the derivation names the
-  snapshot.
-- `tool` is the rule, so the rule is data, chosen and named by signature. A community changes its rule by
-  naming a new one.
-- The record is a member of `derived:<community pool head>`. Anyone may derive it, and anyone who
-  re-derives it and agrees adds an attestation. A community that stands behind a count is simply one more
-  attester.
+- **Keyed by its inputs, never by name** (`D1`). The same enumeration, the same member indexes and the same
+  rule give the same record for everyone. Any input changing is a new key with no record yet.
+- `kind: "tally"` is a **dialect**, a member of `derivation:dialects` like `minify`, in **reproduce** mode:
+  the transform is deterministic, so the answer to "is this tally right" is yes or no.
+- `tool` is the rule, so the rule is data, chosen and named by signature (`B2`).
+- **Never load-bearing** (`D2`). No layer references a tally and no gate requires one. A reader who holds
+  none computes the same rows cold. Anyone may derive it; a community that stands behind a count is one
+  more attester.
 
 A **result row** carries counts, never a yes or no:
 
@@ -128,7 +150,7 @@ A **result row** carries counts, never a yes or no:
 ```
 
 - **`domains` is the count that rules.** A domain vouches for a subject when at least one key on it vouches
-  and none flags; it flags when any key on it flags. The community pool lists the domains it holds, so the
+  and none flags; it flags when any key on it flags. The sealed enumeration lists the domains it holds, so the
   count is checkable like everything else. Keys are free; domains cost money and time, so the domain is the
   unit a reader rules on.
 - **`keys` is shown, never ruled on alone.** It says how many people stood behind the domains, and a jump in
@@ -159,10 +181,11 @@ Two rules matter more than the arithmetic:
 For any subject at any root there is a path:
 
 ```
-your requirements → colony pool → community pool → member's signed index → the safety claim → the bytes
+your requirements → colony's sealed enumeration → community's sealed enumeration
+                  → member's signed index → the safety claim → the bytes
 ```
 
-Each step is a pool membership plus a signature. Checking a count is re-deriving its tally: fetch what
+Each step is a signature inside signed bytes: an enrolment mark, a line of a sealed enumeration, a claim. Checking a count is re-deriving its tally: fetch what
 `from` names, run the rule `tool` names, compare `rows`. The reader never needs to trust a host, a
 deriver, or a colony: only the signatures.
 
@@ -173,14 +196,14 @@ An anomaly is anything a reader can compute and point at:
 | Anomaly | How it is found | What it means |
 |---|---|---|
 | **False tally** | Re-deriving a tally disagrees with its `rows` | Whoever derived or attested it vouched for a count that is not the count. Hard evidence |
-| **Missing input** | A head in `from` cannot be fetched from any host | The tally cannot be checked. Treated as unverified, never as true |
+| **Missing input** | A signature in `from` cannot be fetched from any host | The tally cannot be checked. Treated as unverified, never as true |
 | **Outlier** | A community vouches for a subject that its sibling communities flag, or the reverse | Look at its members |
 | **Echo** | Many vouches cite the same `checked` resource | One check copied many times. Counted once (see Independence) |
 | **Late flag** | A subject a voice vouched for is later flagged with evidence | That voice's track record, a reading anyone can compute |
 | **Swarm of new keys** | A community's `of` jumps with keys that have no history | Likely a Sybil wave (see the critique) |
 
 "Explore the actual communities and see who's part of them" is following the path down from the anomaly:
-the community pool names its members, their signed indexes hold their claims, the claims name what
+the community's sealed enumeration names its members, their signed indexes hold their claims, the claims name what
 they checked.
 
 ### Independence
@@ -217,7 +240,7 @@ verifiably different but you can look at anybody's governance and verify your sp
 
 ### The middle is shared, only the top is personal
 
-A community's pool and its tally are content-addressed: the same signatures for everyone who reads them. What differs between
+A community's sealed enumeration and its tally are content-addressed: the same signatures for everyone who reads them. What differs between
 two hives is only the top: which colonies each lists, and how strict each one's requirements are. That
 tells a reader what a difference means:
 
@@ -241,7 +264,7 @@ spotIn(root, domain) → { counted: [path from root to your claim, every step ve
                                  a tally is behind your latest claim, an input could not be fetched> }
 ```
 
-Every pool and every tally derivation is public, so you can always check your spot in any community's or colony's count. To
+Every published enumeration and every tally derivation can be read by anyone, so you can always check your spot in any community's or colony's count. To
 check it in someone's **whole** governance, you also need how they read the tallies: their requirements.
 
 ### Requirements are publishable, by choice
@@ -252,7 +275,8 @@ jwize, 2026-11-29: *"requirements publishable by choice"*.
   (community-safety-index.md §3) and stay there until you say otherwise.
 - **Publishing is one act you choose.** It puts your requirements' signature in your own signed index as
   `safety:requirements`; the worker notes it into `sign('safety:requirements')` like any other claim, and
-  the last one you publish wins. Withdrawing it removes the key. Nothing publishes them on your behalf, and
+  the last one you publish wins. Withdrawing it is your own act too: your index stops naming it, and copies others already hold stay
+  valid bytes (`H2`, `H4`). Nothing publishes them on your behalf, and
   no feature, host or community may require it.
 - **Published, your governance can be checked by anyone.** They can compare it with their own, verify their
   spot in it, and see whose judgement you rely on.
@@ -278,9 +302,9 @@ community's weight falls with it.
   stops counting in their root. That is one reader's edge decision; there is no central body to appeal to
   or to capture.
 - **Leaving is counted.** When domains leave a community, its `domains` count falls in every tally above
-  it, on the next re-tally (member change). Staying is a standing vouch for the community.
+  it, as soon as the enumeration changes. Staying is a standing vouch for the community.
 - **It runs both ways.** Members vouch for the community by staying in it; the community vouches for its
-  members by listing their domains in its pool. A community that admits bad members exposes everyone
+  members by admitting them in its sealed enumeration. A community that admits bad members exposes everyone
   who follows it, so the people following it have reason to watch whom it admits.
 
 ### Trust needs a reason you can check
@@ -316,14 +340,15 @@ sound newcomer never gains any. So:
 - Dropping or adding a colony is one change to your requirements, and takes effect on your next reading.
 - Adopting someone's published requirements (Edge, not centre) moves you to their choice of colonies in one
   step, and the line names whose you adopted.
-- Nothing remembers that you once followed a community, and nothing holds you to it.
+- Your own history remembers what you followed, as it remembers everything (`H2`). Nobody else keeps that,
+  and nothing holds you to it.
 
 ## Order of work
 
 1. The safety index's own steps 2 and 3 (claims, requirements, `safetyOf`). Nothing here works without them.
-2. Community pools (`sign('community:<name>')`), the `tally` dialect in `derivation:dialects`, and the
-   default rule as a resource. A community can be tallied and anyone can re-derive and attest it.
-3. Colony pools of community pools, DAG dedupe by domain and by key.
+2. Enrolment marks and sealed enumerations for a community, the `tally` dialect in `derivation:dialects`,
+   and the default rule as a resource. A community can be tallied and anyone can re-derive and attest it.
+3. Colonies: communities enrolling the same way, DAG dedupe by domain and by key.
 4. `tallies` in requirements, and the line that says so. Publishing your requirements by choice, and
    `spotIn`.
 5. The anomaly readings: false tally, outlier, echo, late flag. Comparing two roots. A window that walks the
@@ -392,7 +417,7 @@ strong, where it would break as first stated, and what I changed above because o
    it work, is the honest path to "a digital governance that works".
 
 8. **Liveness.** A tally is a snapshot. Without epochs, a reader cannot say which count they read or when it
-   went stale. Hence `from` and the pool's history. Hence also a re-tally on every member change (Decisions).
+   went stale. Hence `from`, and each sealed enumeration being a whole state. Hence also a fresh tally whenever a member changes (Decisions).
 
 ### What I would watch
 
@@ -416,33 +441,80 @@ jwize, 2026-11-29, answering the open questions: *"count domains, many roots, sa
 - **Safety only for now.** Tallies answer one question: is this signature safe, at which level. Questions of
   value (who may host, what a community allows) stay out until there is a ballot answer for them
   (critique point 7).
-- **Re-tally on member change.** jwize, the same day: *"On member change"*. See below.
+- **A fresh tally on member change.** jwize, the same day: *"On member change"*. In the doctrine's words:
+  derive on miss. See below.
 - **Requirements are publishable, by choice.** Private by default, published only by your own act, never
   required. See [Edge, not centre](#edge-not-centre).
-- **No new primitives.** jwize, 2026-11-30: pools of meaning are the scaffold. Communities and colonies are
-  pools, a tally is a derivation, checking is attestation, readings are derived caches. See
+- **No new primitives.** jwize, 2026-11-30: pools of meaning are the scaffold. Belonging is a mark
+  worn plus a sealed enumeration, pools are where they are found, a tally is a derived record, checking is
+  recomputation, readings are derived caches. See
   [No new primitives](#no-new-primitives-pools-of-meaning-are-the-scaffold).
 - **Integrity is membership.** A community's standing is who keeps following it; following is the only
   sanction, and the track record gives it a reason you can check. See
   [Integrity is membership](#integrity-is-membership).
 
-### When a tally is made
+### When a tally is made: derive on miss
 
-A node re-tallies whenever one of its inputs changes:
+jwize's "on member change" is exactly `D1`: **a changed source is a new signature and no record yet.**
+Nothing is re-tallied or updated. A tally is keyed by its inputs, so the moment an input changes, the old
+tally is simply the tally of the old inputs, still correct for them, and the new inputs have none until
+someone derives it.
 
-- **A community** re-tallies when its member list changes (a key or a domain joins or leaves), or when a
-  member's signed index head moves (they signed, changed or withdrew a safety claim).
-- **A colony** re-tallies when its community list changes, or when a member community's pool or tally
-  moves. A colony's members are its communities, so a community's new tally *is* a member change for it.
+- **A community's inputs change** when its sealed enumeration changes (a key or a domain is admitted or
+  leaves), or when a member's signed index moves (they signed, changed or withdrew a safety claim).
+- **A colony's inputs change** when its own enumeration changes, or when a member community's inputs do.
 
-So one claim moves up the DAG as a ripple: the member's index head changes, their community re-tallies, each
-colony holding that community re-tallies, and so on, each node once. There is no clock and no one to ask.
+So one claim moves up the DAG as new signatures, each node once. There is no clock, no monitor (`H5`), and
+no one to ask: a reader that misses derives, and the optimize phase caches what it derived (`D4`).
 
-- **One change, one tally.** Changes that arrive together (a member signing ten claims in one pass) make one
-  new tally, not ten. Each tally still names exactly the input heads it counted, so coalescing never hides
-  what was counted.
-- **Who notices.** The community's own hive sees a member's head move the way it already sees any signed
-  index change (the worker's note). Anyone else can notice too, re-derive, and attest.
-- **Behind is visible.** A reader who sees a member head newer than the one a tally's `from` names knows
-  the tally is behind. The "vouched by" line says so ("1 member has changed since this count"), and the
-  reader may recompute that node itself. A behind tally is not false, only old.
+- **Never pushed** (`T4`). A new tally does not change what runs in anyone's hive. The reader's own hive
+  requests, the line informs, the human decides.
+- **Behind is visible.** A reader who holds a member index newer than the one a tally's `from` names knows
+  that tally is of older inputs. The "vouched by" line says so ("1 member has changed since this count"),
+  and the reader derives the current one itself. An older tally is not false, only older.
+- **Complete or absent** (`D2`). A tally whose inputs could not all be fetched is not written. The reader
+  shows what is missing; it never shows a partial count as a count.
+
+## How this speaks the doctrine
+
+Read against `doctrine.codex` on 2026-11-30 (the repo's copy; a hive runs its own `/doctrine` tiles, and
+those are the source of truth).
+
+| Axiom | Where this design stands on it |
+|---|---|
+| `M1` | The whole design. A tally is backed because anyone holding its inputs recomputes it and trusts nobody |
+| `M2`, `P6` | Belonging is a mark in the member's signed bytes plus a signed canonical enumeration. The pool directory is never the proof |
+| `M3` | Pools are read as a union across hosts; leaving is a withdrawal and a new enumeration, never a replaced set |
+| `D1`–`D4` | The tally and every reading are derived records: keyed by input signature, derive on miss, wipe-safe, never load-bearing, never minted as truth |
+| `A2`, `A3`, `A5` | No container. Communities and colonies are sets that nest by enrolling; the relation is a mark each member wears |
+| `H1`, `H2` | Every enumeration is a whole state; nothing is rewritten; older signatures stay valid |
+| `T2` | The count is consulted at admission, when something asks to run. Runtime then trusts the heap |
+| `T4` | Nothing is pushed. A changed count informs; the human decides |
+| `T5` | The three gates stay apart: **selection** is the colonies you read, **intake** is unchanged, **activation** is `safetyOf` against your requirements. Holding a tally implies none of them |
+| `T8` | Only what a hive publishes is read: claims, enumerations, and requirements if their owner chooses |
+| `T9` | A count is a query: selection, then marks. No host runs it for you |
+| `R2`, `R3` | A safety claim is not a pheromone, and what you follow is not an interest that travels |
+| `P4` | Every meaning here carries a colon (`safety:<subject>`, `derived:<sig>`, `attest:<sig>`, `derivation:dialects`) |
+
+**Where the earlier drafts drifted, now corrected:**
+
+1. They called pool membership "truth" and gave pools a "head" and `000x` markers. Pools hold membership or
+   derived state, never truth (`P6`); markers belong to lineage bags (`H1`). Membership is now a mark worn
+   plus a sealed enumeration (`M2`).
+2. They described a colony as "a pool of pools", which is containing. Sets nest by enrolling (`A5`).
+3. They minted `sign('community:<name>')` from a user's name, against `P5`. Naming is now an open question
+   for jwize, above.
+4. They said a community "re-tallies". Nothing updates; a changed input is a new key (`D1`).
+5. They said "nothing remembers that you once followed". Your own history does (`H2`).
+
+### Proposed axioms, for jwize
+
+The doctrine changes only by the participant (`C5`). If this design holds, these are the lines I would
+propose for the `/doctrine` tiles; they wait for you.
+
+```
+M5<M1,M2,D1: A tally is a derived record over a sealed enumeration and its members' signed claims, keyed by their signatures. It is checked by recomputation, never trusted, and never truth.
+M6<M5,T5: Counts travel up, never verdicts; a flag travels up with its path and is never outvoted. Whether a flag holds something back is the reader's rule.
+T10<T5,M5: There is no root but the reader's. Selection names the colonies you read; no default root ships, and no tally activates anything.
+T11<T8,T10: Requirements are private until their owner publishes them. Nothing may require it.
+```
