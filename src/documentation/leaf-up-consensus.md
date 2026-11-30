@@ -73,7 +73,7 @@ any new primitives."* They do. Every part is something the doctrine already has 
 |---|---|---|
 | A participant's trusted list | Their signed index, holding `safety:<subject>` claims | `M1` |
 | Where claims gather | The pool `sign('safety:<subject>')` on every host, read as a union | `P1`, `M3` |
-| Belonging to a community | A **mark the member wears**, inside the member's own signed bytes | `A3`, `M2` |
+| Belonging to a community | The **group mark the member wears**, inside the member's own signed bytes | `A3`, `M2` |
 | The community's own list | A **sealed enumeration**: member signatures sorted, one per line, signed by its keeper | `M2` |
 | A colony | Communities enrolled the same way: a mark worn, and the colony keeper's sealed enumeration | `A5` |
 | The pool directory | A replica's memory of those two. Where you *find* members, never the proof of them | `P6`, `M2` |
@@ -113,11 +113,32 @@ A pool converges only under union (`M3`), so a member leaving is never an edit t
 member's withdrawal and the keeper's next sealed enumeration: a new signature, with the old one still valid
 for anyone who pinned it (`H2`).
 
-**Open, for jwize: how a community is named.** `P5` says a user's name never mints a root address, and
-"community" already means the list of domains you keep (`community:hosts`). My proposal is the existing
-group mark (`sign('group:' + meaning)`, [group-signatures.md](group-signatures.md)) as the mark members
-wear, with the keeper's sealed enumeration in the keeper's own signed index. I have not checked this
-against the showcase record, so it is a proposal, not a finding.
+### Naming: the group mark
+
+jwize, 2026-11-30: *"Yes, group mark"*. A community is named the way every set already is
+([group-signatures.md](group-signatures.md), `A3`):
+
+```
+communityMark = sign('group:community:<keeper domain>')
+colonyMark    = sign('group:colony:<keeper domain>:<name>')
+```
+
+- **The mark is a referent with no bytes behind it.** It is not a pool and not a root address, so no user
+  name mints one (`P5`). The `group:` prefix keeps it clear of every bag and pool by construction.
+- **Two hives that spell the same meaning agree on the mark without exchanging a message.** That is what
+  lets a member enrol on their own host and a reader find them from any other.
+- **The meaning is scoped by the keeper's domain.** A community is "your domains", so the domain that keeps
+  it is its natural scope, and it ties the name to something that costs money and time to hold. A keeper
+  with more than one community adds a name after the domain, as a colony does.
+- **The mark names; it never authorises.** Anyone can spell a meaning and wear the mark. What counts is the
+  keeper's sealed enumeration, signed with the keeper's key and kept in the keeper's own signed index.
+  Wearing the mark without being admitted is an enrolment nobody counts; being listed without wearing it is
+  an admission the member never accepted. Only both together are membership.
+- **A spelling is permanent.** `sign()` of a new spelling is a different community forever. Renaming one is
+  a migration that members choose to follow, never a rename.
+
+Not yet checked: how this sits beside the showcase record and the `community:hosts` list a hive already
+keeps. The first build step should read those before writing anything.
 
 ### The tally: a derived record
 
@@ -346,7 +367,8 @@ sound newcomer never gains any. So:
 ## Order of work
 
 1. The safety index's own steps 2 and 3 (claims, requirements, `safetyOf`). Nothing here works without them.
-2. Enrolment marks and sealed enumerations for a community, the `tally` dialect in `derivation:dialects`,
+2. Read the showcase record and `community:hosts` first. Then the group mark as the enrolment mark, and
+   sealed enumerations for a community, the `tally` dialect in `derivation:dialects`,
    and the default rule as a resource. A community can be tallied and anyone can re-derive and attest it.
 3. Colonies: communities enrolling the same way, DAG dedupe by domain and by key.
 4. `tallies` in requirements, and the line that says so. Publishing your requirements by choice, and
@@ -445,6 +467,9 @@ jwize, 2026-11-29, answering the open questions: *"count domains, many roots, sa
   derive on miss. See below.
 - **Requirements are publishable, by choice.** Private by default, published only by your own act, never
   required. See [Edge, not centre](#edge-not-centre).
+- **Named by the group mark.** jwize, 2026-11-30: *"Yes, group mark"*. `sign('group:community:<keeper
+  domain>')`, worn by members; the keeper's sealed enumeration is what counts. See
+  [Naming](#naming-the-group-mark).
 - **No new primitives.** jwize, 2026-11-30: pools of meaning are the scaffold. Belonging is a mark
   worn plus a sealed enumeration, pools are where they are found, a tally is a derived record, checking is
   recomputation, readings are derived caches. See
@@ -502,8 +527,8 @@ those are the source of truth).
    derived state, never truth (`P6`); markers belong to lineage bags (`H1`). Membership is now a mark worn
    plus a sealed enumeration (`M2`).
 2. They described a colony as "a pool of pools", which is containing. Sets nest by enrolling (`A5`).
-3. They minted `sign('community:<name>')` from a user's name, against `P5`. Naming is now an open question
-   for jwize, above.
+3. They minted `sign('community:<name>')` as a pool address from a user's name, against `P5`. A community is
+   now named by the group mark, a referent with no bytes (`A3`).
 4. They said a community "re-tallies". Nothing updates; a changed input is a new key (`D1`).
 5. They said "nothing remembers that you once followed". Your own history does (`H2`).
 
