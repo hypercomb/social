@@ -250,6 +250,20 @@ export async function restoreHive(file: RecoveryFile | null, deps: RestoreDeps):
   if (!file) return { ok: false, reason: 'no-file', unread: [] }
   const nip44 = await deps.nip44(file.secret).catch(() => null)
   if (!nip44) return { ok: false, reason: 'no-file', unread: [] }
+  return openBackup({ publisher: file.publisher, hosts: file.hosts, reader: file.recovery, nip44 }, deps)
+}
+
+/** Who opens a backup: the key its index is signed under, the hosts to look on, and the key that reads the envelope
+ *  with its NIP-44. The recovery key is one reader; a device on the key list is another (every backup seals to each). */
+export type BackupOpener = { readonly publisher: string; readonly hosts: readonly string[]; readonly reader: string; readonly nip44: Nip44 }
+
+/** Bring a backup into this hive's store with whichever key opens it. A DEVICE OF YOURS NEEDS NO FILE (jwize
+ *  2026-11-30: "build option 2"): once `keys accept` lists the laptop's own key, the next backup seals to it, and the
+ *  laptop opens it with that key alone — no secret ever crosses between the two. */
+export async function openBackup(opener: BackupOpener, deps: Pick<RestoreDeps, 'roots' | 'fetcher' | 'put'>): Promise<RestoreResult> {
+  const file = { publisher: opener.publisher.toLowerCase(), hosts: opener.hosts, recovery: opener.reader.toLowerCase() }
+  const nip44 = opener.nip44
+  if (!SIG.test(file.publisher) || !SIG.test(file.recovery)) return { ok: false, reason: 'no-file', unread: [] }
   const unread: string[] = []
   let worst: 'no-backup' | 'unopened' | 'incomplete' | 'write-failed' = 'no-backup'
   const rank = { 'no-backup': 0, unopened: 1, incomplete: 2, 'write-failed': 3 } as const
@@ -349,6 +363,21 @@ export const liveBackupDeps = async (seal: () => Promise<string | null>): Promis
       return { ok: set.ok, ...(set.reason && !set.ok ? { reason: set.reason } : {}) }
     },
   }
+}
+
+/** This device as the reader of a backup: its own key, the key it publishes for (the anchor `keys accept` bound it
+ *  to), and the hosts to look on — the ones named, then the anchor's. Null with no signer that decrypts. */
+export const liveDeviceOpener = async (named: readonly string[] = []): Promise<BackupOpener | null> => {
+  const { liveNip44 } = await import('./sealed-publish.js')
+  const { publisherKeyHex } = await import('./key-list.client.js')
+  const nip44 = liveNip44()
+  const reader = String((await ioc<{ getPublicKeyHex?: () => Promise<string | null> }>('@diamondcoreprocessor.com/NostrSigner')?.getPublicKeyHex?.().catch(() => null)) ?? '').toLowerCase()
+  const publisher = String((await publisherKeyHex().catch(() => '')) ?? '').toLowerCase()
+  if (!nip44 || !SIG.test(reader) || !SIG.test(publisher)) return null
+  const anchored = ioc<{ sources?: () => readonly string[] }>('@hypercomb.social/AnchorBinding')?.sources?.() ?? []
+  // Not the root's hosts: finding those prepares the key list on each (a write), and a restore only reads.
+  const hosts = [...new Set([...named, ...anchored].map(host => String(host ?? '').toLowerCase()).filter(host => HOST.test(host)))]
+  return { publisher, hosts, reader, nip44 }
 }
 
 export const liveRestoreDeps = async (): Promise<RestoreDeps> => {

@@ -7,6 +7,15 @@
 //                       later /backup keeps it there too. With no host turned on, /backup asks for a folder.
 //   /backup restore   → asks once, then opens a recovery file and makes the kept hive live again — from the hosts it
 //                       names, or from the backup folder when they do not hold it
+//   /backup jwize.com → the same, kept on that host too, even when the root publishes nowhere (jwize 2026-11-30: "I
+//                       want to get it on a private host … then restore it to my laptop"). The host must take your
+//                       uploads; it serves only ciphertext. `/backup restore jwize.com` reads it from there, even with
+//                       a recovery file that named no host.
+//
+// A DEVICE OF YOURS RESTORES WITH ITS OWN KEY. `/backup restore` tries this device's key first: list the laptop with
+// `keys allow` (here) and `keys accept` (there), run `/backup jwize.com` here so the backup seals to the laptop too,
+// then `/backup restore jwize.com` there — no recovery file, and no secret crosses. The file is the way back when
+// every device is lost.
 //
 // One gesture, one confirm. It backs up the GENOME — the seal of the current tree, one signature — never the history,
 // and it sends only what the host does not already hold (sharing/hive-backup.ts says why both are true).
@@ -23,7 +32,7 @@ import { EffectBus, get, requestConfirm, I18N_IOC_KEY, QueenBee, type I18nProvid
 import { SNAPSHOTS_SLOT, readSnapshots } from '../history/snapshots-slot.js'
 import { applySealAt } from '../history/seal-restore.js'
 import {
-  backupHive, liveBackupDeps, liveBackupHosts, liveRestoreDeps, mintRecoveryKey, parseRecoveryFile,
+  backupHive, liveBackupDeps, liveBackupHosts, liveDeviceOpener, liveRestoreDeps, mintRecoveryKey, openBackup, parseRecoveryFile,
   readRecoveryRecord, recoveryFileText, restoreHive, writeRecoveryRecord, type BackupResult, type RestoreResult,
 } from '../sharing/hive-backup.js'
 import {
@@ -44,6 +53,7 @@ export class BackupQueenBee extends QueenBee {
   override options = ['restore', 'folder']
   override examples = [
     { input: '/backup', result: 'Seals the hive and keeps it on your hosts as ciphertext only you can open' },
+    { input: '/backup your-domain.com', result: 'Also keeps it on that host, which takes your uploads and serves only ciphertext' },
     { input: '/backup folder', result: 'Also keeps it in a folder you pick, as ciphertext; later backups keep it there too' },
     { input: '/backup restore', result: 'Opens your recovery file and makes the kept hive live again' },
   ]
@@ -54,18 +64,26 @@ export class BackupQueenBee extends QueenBee {
     if (this.#running) return
     this.#running = true
     try {
-      const word = String(args ?? '').trim().toLowerCase()
-      if (word === 'restore') await this.#restore()
-      else await this.#backup(word === 'folder')
+      const words = String(args ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+      const { isPublishNode } = await import('../sharing/zone-door.js')
+      // A host named on the line: a domain, never a word of its own.
+      const named = [...new Set(words.filter(word => word.includes('.') || word.includes(':')).filter(isPublishNode))]
+      if (words.includes('restore')) await this.#restore(named)
+      else await this.#backup(words.includes('folder'), named)
     } finally { this.#running = false }
   }
 
   // ── back up ─────────────────────────────────────────────
 
-  async #backup(pickFolder: boolean): Promise<void> {
+  async #backup(pickFolder: boolean, named: readonly string[] = []): Promise<void> {
     const i18n = get(I18N_IOC_KEY) as I18nProvider | undefined
     const title = this.#t(i18n, 'backup.title', 'Backup')
-    const hosts = await liveBackupHosts().catch(() => [] as string[])
+    const hosts = [...new Set([...(await liveBackupHosts().catch(() => [] as string[])), ...named])]
+    if (named.length) {
+      // A named host holds the key list before any byte goes up, as the root's hosts do.
+      const { prepareAnchorHosts } = await import('../sharing/key-list.client.js')
+      await prepareAnchorHosts([...named]).catch(() => undefined)
+    }
     const remembered = await hasBackupFolder().catch(() => false)
     // No host and no folder yet: a folder is where it goes.
     if (!hosts.length && !remembered) pickFolder = true
@@ -160,7 +178,7 @@ export class BackupQueenBee extends QueenBee {
 
   // ── restore ─────────────────────────────────────────────
 
-  async #restore(): Promise<void> {
+  async #restore(named: readonly string[] = []): Promise<void> {
     const i18n = get(I18N_IOC_KEY) as I18nProvider | undefined
     const title = this.#t(i18n, 'backup.restore.title', 'Restore backup')
     const confirmed = await requestConfirm({
@@ -171,15 +189,37 @@ export class BackupQueenBee extends QueenBee {
     })
     if (!confirmed) return
 
-    const text = await this.#pick()
-    if (text === null) return
-    const file = parseRecoveryFile(text)
-    if (!file) {
-      this.#toast('error', title, this.#t(i18n, 'backup.restore.bad-file', 'That is not a Hypercomb recovery file.'))
+    const live = await liveRestoreDeps()
+    let result: RestoreResult = { ok: false, reason: 'no-backup', unread: [] }
+    // This device's own key first: once `keys accept` listed it, every backup since is sealed to it, and no file is
+    // needed. The recovery file is asked for only when this key opens nothing.
+    const device = await liveDeviceOpener(named).catch(() => null)
+    if (device?.hosts.length) {
+      this.#activity(this.#t(i18n, 'backup.restore.device', 'opening your backup with this device\'s key on {hosts}…', { hosts: device.hosts.join(', ') }), '●')
+      result = await openBackup(device, live)
+    }
+    if (!result.ok && result.reason !== 'write-failed') result = await this.#restoreWithFile(i18n, title, named, live)
+    if (!result.ok) {
+      if (result.reason !== 'no-file') this.#reportRestoreFailure(i18n, title, result)
       return
     }
+    await this.#makeLive(i18n, title, result)
+  }
 
-    const live = await liveRestoreDeps()
+  /** The recovery file's way: the hosts it names (and any named on the line), then the backup folder. A failure the
+   *  participant already heard about, or a pick they cancelled, comes back as `no-file`. */
+  async #restoreWithFile(i18n: I18nProvider | undefined, title: string, named: readonly string[], live: Awaited<ReturnType<typeof liveRestoreDeps>>): Promise<RestoreResult> {
+    const quiet: RestoreResult = { ok: false, reason: 'no-file', unread: [] }
+    const text = await this.#pick()
+    if (text === null) return quiet
+    const parsed = parseRecoveryFile(text)
+    // A host named on the line is read first, beside the ones the file names.
+    const file = parsed ? { ...parsed, hosts: [...new Set([...named, ...parsed.hosts])] } : null
+    if (!file) {
+      this.#toast('error', title, this.#t(i18n, 'backup.restore.bad-file', 'That is not a Hypercomb recovery file.'))
+      return quiet
+    }
+
     let result: RestoreResult = { ok: false, reason: 'no-backup', unread: [] }
     if (file.hosts.length) {
       this.#activity(this.#t(i18n, 'backup.restore.fetching', 'opening your backup on {hosts}…', { hosts: file.hosts.join(', ') }), '●')
@@ -198,17 +238,19 @@ export class BackupQueenBee extends QueenBee {
       const io = handle ? await liveFolderIo(handle, false).catch(() => null) : null
       if (handle && !io) {
         this.#toast('error', title, this.#t(i18n, 'backup.restore.folder.none', 'That folder holds no Hypercomb backup — pick the folder you backed up to.'))
-        return
+        return quiet
       }
       if (io && handle) {
         this.#activity(this.#t(i18n, 'backup.restore.fetching', 'opening your backup on {hosts}…', { hosts: handle.name }), '●')
         result = await restoreHive({ ...file, hosts: [handle.name] }, {
           ...live, roots: (_host, publisher) => folderRoots(io, publisher), fetcher: () => folderFetcher(io),
         })
-      } else if (!file.hosts.length) return
+      } else if (!file.hosts.length) return quiet
     }
-    if (!result.ok) return this.#reportRestoreFailure(i18n, title, result)
+    return result
+  }
 
+  async #makeLive(i18n: I18nProvider | undefined, title: string, result: Extract<RestoreResult, { ok: true }>): Promise<void> {
     // A way back that is one gesture — only when there is a hive here to come back to.
     if ((await readSnapshots().catch(() => [])).length > 0) {
       await get<SnapshotQueenLike>(SNAPSHOT_QUEEN_KEY)?.createRestorePoint?.('before host restore').catch(() => false)

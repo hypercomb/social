@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BACKUP_ROOT_KEY, backupCarrierBytes, backupHive, mintRecoveryKey, nip44FromSecret, parseBackupCarrier,
-  parseRecoveryFile, recoveryFileText, restoreHive, type BackupDeps, type RestoreDeps,
+  openBackup, parseRecoveryFile, recoveryFileText, restoreHive, type BackupDeps, type RestoreDeps,
 } from './hive-backup.js'
 import { CLOSURE_ATOMS_MAX, signBytes } from './sealed-closure.js'
 import { BACKUP_FOLDER_INDEX, folderFetcher, folderRoots, folderTarget, type FolderIo } from './backup-folder.js'
@@ -141,6 +141,33 @@ describe('a host backup of the whole hive', () => {
     world.local.delete(world.pictureSig) // never fetched into this browser
     const result = await backupHive(world.backup())
     expect(result).toMatchObject({ ok: true, atoms: 3 }) // root, note, carrier
+  })
+})
+
+describe('a device of yours opens the backup with its own key', () => {
+  it('opens on the laptop with no recovery file once its key is on the list', async () => {
+    const world = await makeWorld()
+    // The laptop made its own key; `keys accept` put the public half on the list. Its secret never left it.
+    const laptop = await mintRecoveryKey()
+    await backupHive(world.backup({ devices: async () => [laptop.recovery] }))
+    const { store, deps } = world.cleared()
+    const restored = await openBackup({
+      publisher: world.device.recovery, hosts: ['one.example'], reader: laptop.recovery, nip44: (await nip44FromSecret(laptop.secret))!,
+    }, deps)
+    expect(restored).toMatchObject({ ok: true, head: world.head, host: 'one.example' })
+    expect(bytesOf(store.get(world.noteSig))).toEqual(bytesOf(world.note))
+  })
+
+  it('does not open for a key that was not on the list when the backup was made', async () => {
+    const world = await makeWorld()
+    const stranger = await mintRecoveryKey()
+    await backupHive(world.backup())
+    const { store, deps } = world.cleared()
+    const restored = await openBackup({
+      publisher: world.device.recovery, hosts: ['one.example'], reader: stranger.recovery, nip44: (await nip44FromSecret(stranger.secret))!,
+    }, deps)
+    expect(restored).toMatchObject({ ok: false, reason: 'unopened' })
+    expect(store.size).toBe(0)
   })
 })
 
