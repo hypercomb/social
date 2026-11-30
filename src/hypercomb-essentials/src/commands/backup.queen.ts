@@ -7,6 +7,10 @@
 //                       later /backup keeps it there too. With no host turned on, /backup asks for a folder.
 //   /backup restore   → asks once, then opens a recovery file and makes the kept hive live again — from the hosts it
 //                       names, or from the backup folder when they do not hold it
+//   /backup jwize.com → the same, kept on that host too, even when the root publishes nowhere (jwize 2026-11-30: "I
+//                       want to get it on a private host … then restore it to my laptop"). The host must take your
+//                       uploads; it serves only ciphertext. `/backup restore jwize.com` reads it from there, even with
+//                       a recovery file that named no host.
 //
 // One gesture, one confirm. It backs up the GENOME — the seal of the current tree, one signature — never the history,
 // and it sends only what the host does not already hold (sharing/hive-backup.ts says why both are true).
@@ -44,6 +48,7 @@ export class BackupQueenBee extends QueenBee {
   override options = ['restore', 'folder']
   override examples = [
     { input: '/backup', result: 'Seals the hive and keeps it on your hosts as ciphertext only you can open' },
+    { input: '/backup jwize.com', result: 'Also keeps it on that host, which takes your uploads and serves only ciphertext' },
     { input: '/backup folder', result: 'Also keeps it in a folder you pick, as ciphertext; later backups keep it there too' },
     { input: '/backup restore', result: 'Opens your recovery file and makes the kept hive live again' },
   ]
@@ -54,18 +59,26 @@ export class BackupQueenBee extends QueenBee {
     if (this.#running) return
     this.#running = true
     try {
-      const word = String(args ?? '').trim().toLowerCase()
-      if (word === 'restore') await this.#restore()
-      else await this.#backup(word === 'folder')
+      const words = String(args ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+      const { isPublishNode } = await import('../sharing/zone-door.js')
+      // A host named on the line: a domain, never a word of its own.
+      const named = [...new Set(words.filter(word => word.includes('.') || word.includes(':')).filter(isPublishNode))]
+      if (words.includes('restore')) await this.#restore(named)
+      else await this.#backup(words.includes('folder'), named)
     } finally { this.#running = false }
   }
 
   // ── back up ─────────────────────────────────────────────
 
-  async #backup(pickFolder: boolean): Promise<void> {
+  async #backup(pickFolder: boolean, named: readonly string[] = []): Promise<void> {
     const i18n = get(I18N_IOC_KEY) as I18nProvider | undefined
     const title = this.#t(i18n, 'backup.title', 'Backup')
-    const hosts = await liveBackupHosts().catch(() => [] as string[])
+    const hosts = [...new Set([...(await liveBackupHosts().catch(() => [] as string[])), ...named])]
+    if (named.length) {
+      // A named host holds the key list before any byte goes up, as the root's hosts do.
+      const { prepareAnchorHosts } = await import('../sharing/key-list.client.js')
+      await prepareAnchorHosts([...named]).catch(() => undefined)
+    }
     const remembered = await hasBackupFolder().catch(() => false)
     // No host and no folder yet: a folder is where it goes.
     if (!hosts.length && !remembered) pickFolder = true
@@ -160,7 +173,7 @@ export class BackupQueenBee extends QueenBee {
 
   // ── restore ─────────────────────────────────────────────
 
-  async #restore(): Promise<void> {
+  async #restore(named: readonly string[] = []): Promise<void> {
     const i18n = get(I18N_IOC_KEY) as I18nProvider | undefined
     const title = this.#t(i18n, 'backup.restore.title', 'Restore backup')
     const confirmed = await requestConfirm({
@@ -173,7 +186,9 @@ export class BackupQueenBee extends QueenBee {
 
     const text = await this.#pick()
     if (text === null) return
-    const file = parseRecoveryFile(text)
+    const parsed = parseRecoveryFile(text)
+    // A host named on the line is read first, beside the ones the file names.
+    const file = parsed ? { ...parsed, hosts: [...new Set([...named, ...parsed.hosts])] } : null
     if (!file) {
       this.#toast('error', title, this.#t(i18n, 'backup.restore.bad-file', 'That is not a Hypercomb recovery file.'))
       return
