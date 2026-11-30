@@ -186,14 +186,70 @@ Two hives reading different colonies over the same claims can reach different an
 about what they read. Nothing ships a default root: a new hive reads its own key and the people it follows,
 as the safety index's defaults already say, until its participant lists a colony.
 
+## Edge, not centre
+
+This is edge computing: every hive computes its own reading. So **everyone's governance is different, and
+the difference can be checked.** jwize, 2026-11-29: *"everybody's tally and everybody's governance is
+verifiably different but you can look at anybody's governance and verify your spot."*
+
+### The middle is shared, only the top is personal
+
+A community's tally is one signed record, the same signature for everyone who reads it. What differs between
+two hives is only the top: which colonies each lists, and how strict each one's requirements are. That
+tells a reader what a difference means:
+
+| Where two readings differ | What it is |
+|---|---|
+| **At the top**: different colonies, different requirements | A choice. Both readings are right about what they read |
+| **At a shared node**: a recomputation does not match a signed tally | A fault: the false-tally anomaly, evidence against whoever signed it |
+
+Comparing two roots is a Merkle comparison: walk both from the top and descend only where the signatures
+differ. The first differing node is where the two governances part, and whether it is a choice or a fault
+follows from the table.
+
+### Your spot in anyone's governance
+
+Your spot is your domain and your claims, counted in a community, counted in the colonies above it. Given
+any root, you can ask:
+
+```
+spotIn(root, domain) → { counted: [path from root to your claim, every step verified] }
+                     | { left: <where and why: a rule excluded you, a community does not list your domain,
+                                 a tally is behind your latest claim, an input could not be fetched> }
+```
+
+Every signed tally is public, so you can always check your spot in any community's or colony's count. To
+check it in someone's **whole** governance, you also need how they read the tallies: their requirements.
+
+### Requirements are publishable, by choice
+
+jwize, 2026-11-29: *"requirements publishable by choice"*.
+
+- **Your requirements are yours, and private by default.** They are a resource in your hive
+  (community-safety-index.md §3) and stay there until you say otherwise.
+- **Publishing is one act you choose.** It puts your requirements' signature in your own signed index as
+  `safety:requirements`; the worker notes it into `sign('safety:requirements')` like any other claim, and
+  the last one you publish wins. Withdrawing it removes the key. Nothing publishes them on your behalf, and
+  no feature, host or community may require it.
+- **Published, your governance can be checked by anyone.** They can compare it with their own, verify their
+  spot in it, and see whose judgement you rely on.
+- **Published, it can be adopted.** Someone can point their requirements at yours by signature, or copy it
+  and change it. That is the fastest way to upgrade, and the reader's line names whose requirements they
+  adopted.
+- **Unpublished, nothing is lost but the outside check.** You still read the same public tallies; only you
+  can verify your own reading. A reader never treats an unpublished governance as suspect for being
+  unpublished.
+
 ## Order of work
 
 1. The safety index's own steps 2 and 3 (claims, requirements, `safetyOf`). Nothing here works without them.
 2. `trust-tally` record, `leafRoot`, the default rule, `verifyTally`. A community can tally and anyone can
    check it.
 3. Colony tallies over community tallies, DAG dedupe by domain and by key.
-4. `tallies` in requirements, and the line that says so.
-5. The anomaly readings: false tally, outlier, echo, late flag. A window that walks the path down.
+4. `tallies` in requirements, and the line that says so. Publishing your requirements by choice, and
+   `spotIn`.
+5. The anomaly readings: false tally, outlier, echo, late flag. Comparing two roots. A window that walks the
+   path down.
 
 ---
 
@@ -281,6 +337,8 @@ jwize, 2026-11-29, answering the open questions: *"count domains, many roots, sa
   value (who may host, what a community allows) stay out until there is a ballot answer for them
   (critique point 7).
 - **Re-tally on member change.** jwize, the same day: *"On member change"*. See below.
+- **Requirements are publishable, by choice.** Private by default, published only by your own act, never
+  required. See [Edge, not centre](#edge-not-centre).
 
 ### When a tally is made
 
