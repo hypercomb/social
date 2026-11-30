@@ -4,7 +4,8 @@
 [community-safety-index.md](community-safety-index.md): it needs that doc's safety claims (step 2 there)
 and requirements (step 3) before any of this can run.
 
-**Decided by jwize, 2026-11-29:** *"count domains, many roots, safety only for now"*, and a community re-tallies on member change. See
+**Decided by jwize, 2026-11-29:** *"count domains, many roots, safety only for now"*, and a community
+re-tallies on member change. **2026-11-30:** no new primitives; pools of meaning are the scaffold. See
 [Decisions](#decisions).
 
 ## The idea
@@ -39,7 +40,7 @@ tally = rule(inputs)        where every input is a signature, and the rule is a 
 
 Anyone holding the inputs and the rule gets the same result, byte for byte. A community's tally is
 therefore never trusted, only **checked**. If the result signature does not match the recomputation, the
-tally is false and the tallier signed something false, which is evidence against them.
+tally is false, and anyone who attested it vouched for something false, which is evidence against them.
 
 That is what most digital democracy lacks: an open count that anyone can redo. Content addressing gives it
 to us for free. The question being voted on helps too: a safety claim is about **fixed bytes**, so anyone
@@ -49,44 +50,73 @@ can re-read the bytes. The votes can be re-checked, not just counted.
 
 The words keep their 11-14 meanings ([glossary.md](glossary.md)):
 
-| Level | What it is | Its leaf set |
+| Level | What it is | Its members |
 |---|---|---|
 | **participant** | one key, one hive | their own safety claims (`safety:<subject>` in their signed index) |
-| **community** | your domains | the members' leaf roots |
-| **colony** | a group of related communities, any source of domains | the communities' tally roots |
-| **root** | the colonies **you** chose to read | the colonies' tally roots |
+| **community** | your domains | a pool of the members' domains and keys |
+| **colony** | a group of related communities, any source of domains | a pool of community pools |
+| **root** | the colonies **you** chose to read | the colony pools named in your requirements |
 
-Colonies may hold colonies; the rule is the same at every level, the way layers compose recursively.
-A community can belong to more than
-one colony, so the structure is a **Merkle DAG, not a tree**. Each tally counts a leaf once, by its key,
-however many paths reach it.
+Colonies may hold colonies, the way layers compose recursively. A community can belong to more than one
+colony, so the structure is a **Merkle DAG, not a tree**. Each count takes a leaf once, by its domain and by
+its key, however many paths reach it.
+
+## No new primitives: pools of meaning are the scaffold
+
+jwize, 2026-11-30: *"don't the pools of meaning act as the scaffold for this? We don't want to introduce
+any new primitives."* They do. Every part of the tree is something that already exists:
+
+| Part of the tree | What it already is |
+|---|---|
+| A participant's trusted list | Their signed index; its head signature is the leaf |
+| A safety claim | `safety:<subject>` in that index, noted by the worker into `sign('safety:<subject>')` (community-safety-index.md) |
+| A community | A pool of meaning, `sign('community:<name>')`, whose members are its domains and keys |
+| A colony | A pool whose members are community pools (a pool of pools) |
+| The Merkle tree | Pools holding pools; each pool's head is a signature over its members |
+| An epoch, and the history of a node | The pool's own history: its `000x` markers, the max is the head |
+| The rule | A resource, named by signature |
+| A tally | A **derivation** ([derivations.md](derivations.md)): dialect `tally`, `from` = the node's pool head and every member head it read, `tool` = the rule's signature. A member of `derived:<pool head>` |
+| Checking a tally | Re-deriving it; a re-derivation that agrees is an attestation (`attest:<record>`), one that does not is a flag |
+| Your root | Your requirements resource, naming the pools you read |
+| Readings (`safetyOf`, `spotIn`, `recordOf`) | Pure functions over pools: derived caches in the optimize phase, keyed by the input signatures, never truth ([optimize-phase.md](optimize-phase.md)) |
+
+Only two things are **truth** here, and both already exist: who is in a pool (its members, signed by
+whoever keeps it), and what each participant claimed (their signed index). **A tally is not truth.** It is
+derived from those, so it can always be rebuilt, by anyone, from layers alone. That is the optimize phase's
+own test, and it is why the tally needs no record kind of its own.
 
 ### Leaf: a participant's trusted list
 
 Nothing new. The leaf is the set of safety claims a participant already signs into their own index
-(community-safety-index.md §1). Its root is the Merkle root of those claims, sorted by subject:
+(community-safety-index.md §1), and its head signature already covers them. Hosting your list is hosting
+your index. "The participant hosts their trusted list" is literal.
 
-```
-leafRoot(key) = merkle( sort_by_subject( safety claims in key's signed index ) )
-```
+### Node: a pool, and its tally as a derivation
 
-Hosting your list is hosting your index. "The participant hosts their trusted list" is literal.
+A community is a pool. Keeping it means adding and removing members, the way every pool is kept; its head
+moves with each change, and its history is its epochs.
 
-### Node: a tally record
-
-A community, or a colony, publishes one record per epoch:
+Its tally is a derivation record, the shape derivations.md already gives everything made from something else:
 
 ```json
 {
-  "kind": "trust-tally",
-  "over": "<sig of the member list: keys for a community, tally sigs for a colony>",
-  "inputs": "<merkle root of the exact input heads that were counted>",
-  "rule": "<sig of the rule resource>",
-  "epoch": "<sig of the previous tally of this node, or null>",
-  "result": "<merkle root of the result rows, sorted by subject>",
-  "at": 1764400000000
+  "v": 1,
+  "kind": "tally",
+  "from": ["<the community pool head>", "<each member head it read>"],
+  "tool": "<sig of the rule resource>",
+  "rows": "<sig of the result rows, sorted by subject>"
 }
 ```
+
+- `kind: "tally"` is a **dialect**, registered as a member of `derivation:dialects` like `minify`. A dialect
+  is data, not a primitive.
+- `from` pins exactly what was counted. Claims change (the last one wins); the derivation names the
+  snapshot.
+- `tool` is the rule, so the rule is data, chosen and named by signature. A community changes its rule by
+  naming a new one.
+- The record is a member of `derived:<community pool head>`. Anyone may derive it, and anyone who
+  re-derives it and agrees adds an attestation. A community that stands behind a count is simply one more
+  attester.
 
 A **result row** carries counts, never a yes or no:
 
@@ -98,18 +128,11 @@ A **result row** carries counts, never a yes or no:
 ```
 
 - **`domains` is the count that rules.** A domain vouches for a subject when at least one key on it vouches
-  and none flags; it flags when any key on it flags. A community names the domains it holds (its `over`
-  list carries them), so the count is checkable like everything else. Keys are free; domains cost money and
-  time, so the domain is the unit a reader rules on.
+  and none flags; it flags when any key on it flags. The community pool lists the domains it holds, so the
+  count is checkable like everything else. Keys are free; domains cost money and time, so the domain is the
+  unit a reader rules on.
 - **`keys` is shown, never ruled on alone.** It says how many people stood behind the domains, and a jump in
   it with no jump in `domains` is the "swarm of new keys" anomaly.
-
-- `inputs` pins exactly what was counted. Claims change (the last one wins); a tally is a snapshot, and
-  `inputs` names the snapshot. This is the history model: the tally's epoch chain is its history.
-- `rule` is a resource, so the rule is data, chosen and named by signature. A community changes its rule by
-  publishing a new one, and every tally says which rule it used.
-- The record lives in the tallier's signed index as `tally:<sig of the node>`, the way assessments live at
-  `assess:<root>`. The worker notes it into `sign('tally:<node>')` like any other claim.
 
 ### The rule
 
@@ -136,12 +159,12 @@ Two rules matter more than the arithmetic:
 For any subject at any root there is a path:
 
 ```
-root → colony tally → community tally → member leafRoot → the safety claim → the bytes
+your requirements → colony pool → community pool → member's signed index → the safety claim → the bytes
 ```
 
-Each step is a Merkle inclusion proof plus a recomputation. `verifyTally(tally)` fetches the inputs it
-names, runs the rule it names, and compares `result`. The reader never needs to trust a host, a tallier,
-or a colony: only the signatures.
+Each step is a pool membership plus a signature. Checking a count is re-deriving its tally: fetch what
+`from` names, run the rule `tool` names, compare `rows`. The reader never needs to trust a host, a
+deriver, or a colony: only the signatures.
 
 ### Anomalies
 
@@ -149,15 +172,15 @@ An anomaly is anything a reader can compute and point at:
 
 | Anomaly | How it is found | What it means |
 |---|---|---|
-| **False tally** | `verifyTally` disagrees with `result` | The tallier signed a count that is not the count. Hard evidence |
-| **Missing input** | An `inputs` head cannot be fetched from any host | The tally cannot be checked. Treated as unverified, never as true |
+| **False tally** | Re-deriving a tally disagrees with its `rows` | Whoever derived or attested it vouched for a count that is not the count. Hard evidence |
+| **Missing input** | A head in `from` cannot be fetched from any host | The tally cannot be checked. Treated as unverified, never as true |
 | **Outlier** | A community vouches for a subject that its sibling communities flag, or the reverse | Look at its members |
 | **Echo** | Many vouches cite the same `checked` resource | One check copied many times. Counted once (see Independence) |
 | **Late flag** | A subject a voice vouched for is later flagged with evidence | That voice's track record, a reading anyone can compute |
 | **Swarm of new keys** | A community's `of` jumps with keys that have no history | Likely a Sybil wave (see the critique) |
 
 "Explore the actual communities and see who's part of them" is following the path down from the anomaly:
-the community's `over` list names its members, their leaf roots name their claims, the claims name what
+the community pool names its members, their signed indexes hold their claims, the claims name what
 they checked.
 
 ### Independence
@@ -194,14 +217,14 @@ verifiably different but you can look at anybody's governance and verify your sp
 
 ### The middle is shared, only the top is personal
 
-A community's tally is one signed record, the same signature for everyone who reads it. What differs between
+A community's pool and its tally are content-addressed: the same signatures for everyone who reads them. What differs between
 two hives is only the top: which colonies each lists, and how strict each one's requirements are. That
 tells a reader what a difference means:
 
 | Where two readings differ | What it is |
 |---|---|
 | **At the top**: different colonies, different requirements | A choice. Both readings are right about what they read |
-| **At a shared node**: a recomputation does not match a signed tally | A fault: the false-tally anomaly, evidence against whoever signed it |
+| **At a shared node**: a re-derivation does not match a tally someone attested | A fault: the false-tally anomaly, evidence against whoever attested it |
 
 Comparing two roots is a Merkle comparison: walk both from the top and descend only where the signatures
 differ. The first differing node is where the two governances part, and whether it is a choice or a fault
@@ -218,7 +241,7 @@ spotIn(root, domain) → { counted: [path from root to your claim, every step ve
                                  a tally is behind your latest claim, an input could not be fetched> }
 ```
 
-Every signed tally is public, so you can always check your spot in any community's or colony's count. To
+Every pool and every tally derivation is public, so you can always check your spot in any community's or colony's count. To
 check it in someone's **whole** governance, you also need how they read the tallies: their requirements.
 
 ### Requirements are publishable, by choice
@@ -257,7 +280,7 @@ community's weight falls with it.
 - **Leaving is counted.** When domains leave a community, its `domains` count falls in every tally above
   it, on the next re-tally (member change). Staying is a standing vouch for the community.
 - **It runs both ways.** Members vouch for the community by staying in it; the community vouches for its
-  members by listing their domains in its `over` list. A community that admits bad members exposes everyone
+  members by listing their domains in its pool. A community that admits bad members exposes everyone
   who follows it, so the people following it have reason to watch whom it admits.
 
 ### Trust needs a reason you can check
@@ -298,9 +321,9 @@ sound newcomer never gains any. So:
 ## Order of work
 
 1. The safety index's own steps 2 and 3 (claims, requirements, `safetyOf`). Nothing here works without them.
-2. `trust-tally` record, `leafRoot`, the default rule, `verifyTally`. A community can tally and anyone can
-   check it.
-3. Colony tallies over community tallies, DAG dedupe by domain and by key.
+2. Community pools (`sign('community:<name>')`), the `tally` dialect in `derivation:dialects`, and the
+   default rule as a resource. A community can be tallied and anyone can re-derive and attest it.
+3. Colony pools of community pools, DAG dedupe by domain and by key.
 4. `tallies` in requirements, and the line that says so. Publishing your requirements by choice, and
    `spotIn`.
 5. The anomaly readings: false tally, outlier, echo, late flag. Comparing two roots. A window that walks the
@@ -324,7 +347,8 @@ strong, where it would break as first stated, and what I changed above because o
   value, where there is no ground truth to fall back on. Starting with safety gives the system a long run
   of decisions that can be proven right or wrong, which is how voices earn track records.
 - **It needs almost no new machinery.** Signed indexes, pools by `sign(meaning)`, worker notes, Merkle
-  layers, history as epochs, rules as resources: all exist. The tally is one new record kind.
+  layers, history as epochs, rules as resources, derivations and attestations: all exist. The tally is a
+  derivation dialect, which is data, not a primitive.
 
 ### Where it breaks as first stated
 
@@ -368,14 +392,14 @@ strong, where it would break as first stated, and what I changed above because o
    it work, is the honest path to "a digital governance that works".
 
 8. **Liveness.** A tally is a snapshot. Without epochs, a reader cannot say which count they read or when it
-   went stale. Hence `inputs` and `epoch`. Hence also a re-tally on every member change (Decisions).
+   went stale. Hence `from` and the pool's history. Hence also a re-tally on every member change (Decisions).
 
 ### What I would watch
 
-- **Who tallies.** Anyone can compute a community's tally; the community just publishes the one it stands
-  behind. A rival's recomputation that disagrees is a false-tally anomaly against the community. That is
+- **Who tallies.** Anyone can derive a community's tally; the community just attests the one it stands
+  behind. A rival's re-derivation that disagrees is a false-tally anomaly against the attesters. That is
   healthy, and the reader should show both.
-- **Cost of `verifyTally`.** Recomputing a colony means fetching every input. The collapsed-compute
+- **Cost of re-deriving.** Recomputing a colony means fetching every input. The collapsed-compute
   principle helps (a verified tally signature is memoized), and readers can verify only the path they rely
   on, not the whole tree.
 - **Track record is the long game.** The anomaly readings, especially the late flag, are what turn this from
@@ -395,6 +419,9 @@ jwize, 2026-11-29, answering the open questions: *"count domains, many roots, sa
 - **Re-tally on member change.** jwize, the same day: *"On member change"*. See below.
 - **Requirements are publishable, by choice.** Private by default, published only by your own act, never
   required. See [Edge, not centre](#edge-not-centre).
+- **No new primitives.** jwize, 2026-11-30: pools of meaning are the scaffold. Communities and colonies are
+  pools, a tally is a derivation, checking is attestation, readings are derived caches. See
+  [No new primitives](#no-new-primitives-pools-of-meaning-are-the-scaffold).
 - **Integrity is membership.** A community's standing is who keeps following it; following is the only
   sanction, and the track record gives it a reason you can check. See
   [Integrity is membership](#integrity-is-membership).
@@ -404,19 +431,18 @@ jwize, 2026-11-29, answering the open questions: *"count domains, many roots, sa
 A node re-tallies whenever one of its inputs changes:
 
 - **A community** re-tallies when its member list changes (a key or a domain joins or leaves), or when a
-  member's leaf root moves (they signed, changed or withdrew a safety claim).
-- **A colony** re-tallies when its community list changes, or when a member community publishes a new
-  tally. A colony's members are its communities, so a community's new tally *is* a member change for it.
+  member's signed index head moves (they signed, changed or withdrew a safety claim).
+- **A colony** re-tallies when its community list changes, or when a member community's pool or tally
+  moves. A colony's members are its communities, so a community's new tally *is* a member change for it.
 
-So one claim moves up the DAG as a ripple: the member's leaf root changes, their community re-tallies, each
+So one claim moves up the DAG as a ripple: the member's index head changes, their community re-tallies, each
 colony holding that community re-tallies, and so on, each node once. There is no clock and no one to ask.
 
 - **One change, one tally.** Changes that arrive together (a member signing ten claims in one pass) make one
   new tally, not ten. Each tally still names exactly the input heads it counted, so coalescing never hides
   what was counted.
 - **Who notices.** The community's own hive sees a member's head move the way it already sees any signed
-  index change (the worker's note). Anyone else can notice too, and recompute; only the community signs its
-  own tally.
-- **Behind is visible.** A reader who sees a member head newer than the one a tally's `inputs` names knows
+  index change (the worker's note). Anyone else can notice too, re-derive, and attest.
+- **Behind is visible.** A reader who sees a member head newer than the one a tally's `from` names knows
   the tally is behind. The "vouched by" line says so ("1 member has changed since this count"), and the
   reader may recompute that node itself. A behind tally is not false, only old.
