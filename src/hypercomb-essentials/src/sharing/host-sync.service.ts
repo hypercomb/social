@@ -3916,11 +3916,18 @@ export class HostSyncService extends EventTarget {
    * read-back. A file the host already serves is not sent again.
    *
    * Stops at the first file that cannot be published, and says which.
+   *
+   * LANES (jwize 2026-11-30, his first /backup to jwize.com: ~45 files a
+   * minute, hours for his hive). Each file is a HEAD, a signature, a PUT and a
+   * read-back, one after another, so a far host is all round trips. `lanes`
+   * runs that many files at once; one failure stops every lane from taking
+   * another. The default stays one, as a commit has always published.
    */
   readonly publishAtoms = async (
     host: string,
     sigs: readonly string[],
     bytesOf: (sig: string) => Promise<Uint8Array | null>,
+    options: { readonly lanes?: number } = {},
   ): Promise<{ ok: true; sent: number; held: number } | { ok: false; error: string; sig?: string }> => {
     // A write goes to the zone root — a `content.` face handed in folds to it.
     const domain = foldContentLabel(String(host ?? '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, ''))
@@ -3930,40 +3937,59 @@ export class HostSyncService extends EventTarget {
     const scheme = isLoopbackHost(domain) ? 'http' : 'https'
     let sent = 0
     let held = 0
-    for (const sig of sigs) {
-      const url = `${scheme}://${domain}${this.#pathFor(sig)}`
-      // HELD ALREADY? A HEAD, not a download: a commit publishes the whole
-      // package so any door can serve it, and most of it is usually there.
-      // The host checked every body against its name when it took it; a page
-      // (an SPA fallback answering 200) is not a held file.
-      try {
-        const there = HostSyncService.#asMiss(await (await HostSyncService.#bounded()).fetchWithDeadline(HostSyncService.#probeUrl(url), { method: 'HEAD', cache: 'no-store' }))
-        if (there.ok && !(there.headers.get('content-type') ?? '').toLowerCase().includes('text/html')) { held++; continue }
-      } catch { /* not reachable yet — the PUT below says so */ }
-      const bytes = await bytesOf(sig)
-      if (!bytes) return { ok: false, error: `${sig.slice(0, 12)}… is not held here`, sig }
-      const body = bytes.slice().buffer as ArrayBuffer
-      if (await SignatureService.sign(body) !== sig) return { ok: false, error: `${sig.slice(0, 12)}… held here does not hash to its name`, sig }
-      const auth = await this.#nip98(url, 'PUT')
-      if (!auth) return { ok: false, error: 'no Nostr signer is available to sign the upload' }
-      try {
-        // A host that never answers ends the commit at its deadline (15 s, plus
-        // 1 s per 100 KB sent — the same allowance #fetchWithin gives a push).
-        const allowance = REQUEST_TIMEOUT_MS + Math.ceil(body.byteLength / 102_400) * TIMEOUT_PER_100KB_MS
-        const { fetchWithDeadline } = await HostSyncService.#bounded()
-        const put = await fetchWithDeadline(url, { method: 'PUT', headers: { Authorization: auth }, body }, { timeoutMs: allowance })
-        if (put.status === 401 || put.status === 403) return { ok: false, error: `${domain} does not accept uploads from this key`, sig }
-        if (!put.ok) return { ok: false, error: `${domain} refused ${sig.slice(0, 12)}… (HTTP ${put.status})`, sig }
-        const back = await fetchWithDeadline(url, { cache: 'no-store' }, { timeoutMs: allowance })
-        if (!back.ok || await SignatureService.sign(await back.arrayBuffer()) !== sig) {
-          return { ok: false, error: `${domain} accepted ${sig.slice(0, 12)}… but does not serve it back`, sig }
-        }
-      } catch {
-        return { ok: false, error: `${domain} could not be reached`, sig }
+    let failure: { ok: false; error: string; sig?: string } | null = null
+    let next = 0
+    const lane = async (): Promise<void> => {
+      while (!failure && next < sigs.length) {
+        const result = await this.#publishOne(scheme, domain, sigs[next++]!, bytesOf)
+        if (result === 'held') held++
+        else if (result === 'sent') sent++
+        else failure ??= result
       }
-      sent++
     }
-    return { ok: true, sent, held }
+    const lanes = Math.max(1, Math.min(32, Math.floor(Number(options.lanes) || 1)))
+    await Promise.all(Array.from({ length: Math.min(lanes, sigs.length) }, lane))
+    return failure ?? { ok: true, sent, held }
+  }
+
+  /** One file of `publishAtoms`: already held, sent and read back, or why not. */
+  readonly #publishOne = async (
+    scheme: string,
+    domain: string,
+    sig: string,
+    bytesOf: (sig: string) => Promise<Uint8Array | null>,
+  ): Promise<'held' | 'sent' | { ok: false; error: string; sig?: string }> => {
+    const url = `${scheme}://${domain}${this.#pathFor(sig)}`
+    // HELD ALREADY? A HEAD, not a download: a commit publishes the whole
+    // package so any door can serve it, and most of it is usually there.
+    // The host checked every body against its name when it took it; a page
+    // (an SPA fallback answering 200) is not a held file.
+    try {
+      const there = HostSyncService.#asMiss(await (await HostSyncService.#bounded()).fetchWithDeadline(HostSyncService.#probeUrl(url), { method: 'HEAD', cache: 'no-store' }))
+      if (there.ok && !(there.headers.get('content-type') ?? '').toLowerCase().includes('text/html')) return 'held'
+    } catch { /* not reachable yet — the PUT below says so */ }
+    const bytes = await bytesOf(sig)
+    if (!bytes) return { ok: false, error: `${sig.slice(0, 12)}… is not held here`, sig }
+    const body = bytes.slice().buffer as ArrayBuffer
+    if (await SignatureService.sign(body) !== sig) return { ok: false, error: `${sig.slice(0, 12)}… held here does not hash to its name`, sig }
+    const auth = await this.#nip98(url, 'PUT')
+    if (!auth) return { ok: false, error: 'no Nostr signer is available to sign the upload' }
+    try {
+      // A host that never answers ends the commit at its deadline (15 s, plus
+      // 1 s per 100 KB sent — the same allowance #fetchWithin gives a push).
+      const allowance = REQUEST_TIMEOUT_MS + Math.ceil(body.byteLength / 102_400) * TIMEOUT_PER_100KB_MS
+      const { fetchWithDeadline } = await HostSyncService.#bounded()
+      const put = await fetchWithDeadline(url, { method: 'PUT', headers: { Authorization: auth }, body }, { timeoutMs: allowance })
+      if (put.status === 401 || put.status === 403) return { ok: false, error: `${domain} does not accept uploads from this key`, sig }
+      if (!put.ok) return { ok: false, error: `${domain} refused ${sig.slice(0, 12)}… (HTTP ${put.status})`, sig }
+      const back = await fetchWithDeadline(url, { cache: 'no-store' }, { timeoutMs: allowance })
+      if (!back.ok || await SignatureService.sign(await back.arrayBuffer()) !== sig) {
+        return { ok: false, error: `${domain} accepted ${sig.slice(0, 12)}… but does not serve it back`, sig }
+      }
+    } catch {
+      return { ok: false, error: `${domain} could not be reached`, sig }
+    }
+    return 'sent'
   }
 
   /** sig → host URL path. ONE FLAT HEAP: every sig lives at `/<sig>` —

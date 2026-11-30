@@ -106,7 +106,7 @@ type StoreLike = {
   getResourceLocal?: (sig: string) => Promise<Blob | ArrayBuffer | Uint8Array | null>
 }
 type HostSyncLike = {
-  publishAtoms?: (host: string, sigs: readonly string[], bytesOf: (sig: string) => Promise<Uint8Array | null>) =>
+  publishAtoms?: (host: string, sigs: readonly string[], bytesOf: (sig: string) => Promise<Uint8Array | null>, options?: { lanes?: number }) =>
     Promise<{ ok: true } | { ok: false; error: string }>
 }
 const get = <T,>(key: string): T | undefined => (window as any).ioc?.get?.(key) as T | undefined
@@ -138,10 +138,14 @@ export const liveGetBytes = async (sig: string): Promise<Uint8Array | null> => {
 }
 
 /** Upload by signature to one host through host sync. */
+/** How many files a sealed upload sends at once. */
+export const UPLOAD_LANES = 8
+
 export const liveUpload = (host: string) => async (atoms: ReadonlyMap<string, Uint8Array>): Promise<{ ok: true } | { ok: false; reason: string }> => {
   const sync = get<HostSyncLike>('@diamondcoreprocessor.com/HostSyncService')
   if (!sync?.publishAtoms) return { ok: false, reason: 'host sync is not available here' }
-  const sent = await sync.publishAtoms(host, [...atoms.keys()], async sig => atoms.get(sig) ?? null)
+  // Eight files at once: a sealed hive is thousands of round trips to a far host, one by one (host-sync publishAtoms).
+  const sent = await sync.publishAtoms(host, [...atoms.keys()], async sig => atoms.get(sig) ?? null, { lanes: UPLOAD_LANES })
   return sent.ok ? { ok: true } : { ok: false, reason: sent.error }
 }
 
