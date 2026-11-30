@@ -196,6 +196,8 @@ async function main(): Promise<void> {
       console.log(`[stamp-install-channel] install:${channel} already at ${sig.slice(0, 12)}… — sentinel current`)
     } else {
       console.log(`[stamp-install-channel] SENTINEL ADVANCED: install:${channel} → ${sig.slice(0, 12)}… on ${String(data['host'])} (pubkey ${String(data['pubkey']).slice(0, 12)}…)`)
+      const followers = Array.isArray(data['followers']) ? (data['followers'] as unknown[]).map(String) : []
+      if (followers.length) console.log(`[stamp-install-channel] moved with it, in the same write: ${followers.join(', ')} → ${sig.slice(0, 12)}…`)
     }
     recordPublisher(data, channel)
     owedStamps.settleOwed(channel, sig)
