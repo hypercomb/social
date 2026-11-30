@@ -312,8 +312,14 @@ and the room: the same list, the same cards, read along the same way, with Hide 
 3. **It asks the host first** (the listing above). Not known: "This host is not taking posts for this code."
    Closed or past its end: "This one is closed", with what was posted. Expired: "This one has expired."
    Open: the form, and when it ends.
-4. **The form is drawn from the template's sections**: the name the person goes by, the entry's title, then
-   one part per section (text, ingredients, steps, facts, links). Pictures are left out and the page says so.
+4. **The form opens small, and its parts are pulled in** (jwize, 2026-11-29: "a compact view where you can
+   pull on artifacts from a sidebar ... rather than this fixed menu"). It opens with the name the person goes
+   by and the entry's title. The template's sections (text, ingredients, steps, facts, links) stand beside it
+   as parts on offer (`pools/entry-parts-tray.ts`): beside the form on a wide screen, under the title on a
+   phone. A part pulled in joins the entry; taken out, it is on offer again and keeps its words. Only what is
+   pulled in is posted. Pictures are left out and the page says so. A refusal is said under the field it is
+   about, or at the tray when the entry holds no part yet. The tray knows nothing of recipes: it is the
+   pattern for every feature's posting form.
 5. **Before the press the page says, in plain words:** what you post is kept by this host and can be read by
    anyone with this code; you can change it or take it back until this tab closes or reloads, or the leader
    closes this, or it fills up; after that only the leader can hide it.

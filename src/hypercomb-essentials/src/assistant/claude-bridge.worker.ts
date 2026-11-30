@@ -1729,6 +1729,7 @@ export class ClaudeBridgeWorker extends Worker {
         key: result.key, sig: result.sig, host: result.host,
         pubkey: result.pubkey, createdAt: result.createdAt,
         ...(result.reason === 'unchanged' ? { unchanged: true } : {}),
+        ...(result.followers?.length ? { followers: result.followers } : {}),
       },
     }
   }
