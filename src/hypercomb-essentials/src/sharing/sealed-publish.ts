@@ -25,8 +25,10 @@ import { envelopeBytes, newDoorSecret, openEnvelope, parseEnvelope, sealEnvelope
 export type SealedPublishDeps = {
   /** The plaintext closure's source: the local store, by signature. */
   readonly getBytes: (sig: string) => Promise<Uint8Array | null>
-  /** Put bytes where hosts can serve them, each under its own signature. */
-  readonly upload: (atoms: ReadonlyMap<string, Uint8Array>) => Promise<{ ok: true } | { ok: false; reason: string }>
+  /** Put bytes where hosts can serve them, each under its own signature; `onSent` hears each file as it is done. */
+  readonly upload: (atoms: ReadonlyMap<string, Uint8Array>, onSent?: (done: number, total: number) => void) => Promise<{ ok: true } | { ok: false; reason: string }>
+  /** Where a long publish is: each atom sealed, then each file sent. */
+  readonly progress?: (step: 'sealing' | 'sending', done: number, total: number) => void
   /** Name these envelopes, first-to-try first, in the signed index for the branch. */
   readonly setSealed: (envelopes: readonly string[]) => Promise<{ ok: boolean; reason?: string }>
   readonly nip44: Nip44
@@ -44,7 +46,7 @@ export type SealedPublishResult =
 export async function publishSealed(head: string, members: readonly string[], deps: SealedPublishDeps): Promise<SealedPublishResult> {
   const closure = await collectClosure(head, deps.getBytes, deps.limit)
   if (!closure.has(head)) return { ok: false, reason: 'no-head' }
-  const sealed = await sealClosure(closure, head)
+  const sealed = await sealClosure(closure, head, { onSealed: (done, total) => deps.progress?.('sealing', done, total) })
   if (!sealed) return { ok: false, reason: 'seal-failed' }
   const secret = newDoorSecret()
   const door = await sealKeyIndex(sealed.keyIndex, secret)
@@ -58,7 +60,7 @@ export async function publishSealed(head: string, members: readonly string[], de
   const upload = new Map(sealed.sealed)
   upload.set(door.sig, door.bytes)
   upload.set(envelopeSig, envelopeData)
-  const sent = await deps.upload(upload)
+  const sent = await deps.upload(upload, (done, total) => deps.progress?.('sending', done, total))
   if (!sent.ok) return { ok: false, reason: 'upload-failed', detail: sent.reason }
   const named = await deps.setSealed([envelopeSig, ...(deps.previous ?? []).filter(sig => sig !== envelopeSig)])
   if (!named.ok) return { ok: false, reason: 'index-failed', ...(named.reason ? { detail: named.reason } : {}) }
@@ -106,7 +108,7 @@ type StoreLike = {
   getResourceLocal?: (sig: string) => Promise<Blob | ArrayBuffer | Uint8Array | null>
 }
 type HostSyncLike = {
-  publishAtoms?: (host: string, sigs: readonly string[], bytesOf: (sig: string) => Promise<Uint8Array | null>, options?: { lanes?: number }) =>
+  publishAtoms?: (host: string, sigs: readonly string[], bytesOf: (sig: string) => Promise<Uint8Array | null>, options?: { lanes?: number; onProgress?: (done: number, total: number) => void; retryTimeouts?: boolean }) =>
     Promise<{ ok: true } | { ok: false; error: string }>
 }
 const get = <T,>(key: string): T | undefined => (window as any).ioc?.get?.(key) as T | undefined
@@ -141,11 +143,11 @@ export const liveGetBytes = async (sig: string): Promise<Uint8Array | null> => {
 /** How many files a sealed upload sends at once. */
 export const UPLOAD_LANES = 8
 
-export const liveUpload = (host: string) => async (atoms: ReadonlyMap<string, Uint8Array>): Promise<{ ok: true } | { ok: false; reason: string }> => {
+export const liveUpload = (host: string) => async (atoms: ReadonlyMap<string, Uint8Array>, onSent?: (done: number, total: number) => void): Promise<{ ok: true } | { ok: false; reason: string }> => {
   const sync = get<HostSyncLike>('@diamondcoreprocessor.com/HostSyncService')
   if (!sync?.publishAtoms) return { ok: false, reason: 'host sync is not available here' }
   // Eight files at once: a sealed hive is thousands of round trips to a far host, one by one (host-sync publishAtoms).
-  const sent = await sync.publishAtoms(host, [...atoms.keys()], async sig => atoms.get(sig) ?? null, { lanes: UPLOAD_LANES })
+  const sent = await sync.publishAtoms(host, [...atoms.keys()], async sig => atoms.get(sig) ?? null, { lanes: UPLOAD_LANES, retryTimeouts: true, ...(onSent ? { onProgress: onSent } : {}) })
   return sent.ok ? { ok: true } : { ok: false, reason: sent.error }
 }
 

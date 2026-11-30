@@ -33,7 +33,7 @@ import { SNAPSHOTS_SLOT, readSnapshots } from '../history/snapshots-slot.js'
 import { applySealAt } from '../history/seal-restore.js'
 import {
   backupHive, liveBackupDeps, liveBackupHosts, liveDeviceOpener, liveRestoreDeps, mintRecoveryKey, openBackup, parseRecoveryFile,
-  readRecoveryRecord, recoveryFileText, restoreHive, writeRecoveryRecord, type BackupResult, type RestoreResult,
+  readRecoveryRecord, recoveryFileText, restoreHive, writeRecoveryRecord, type BackupProgress, type BackupResult, type RestoreResult,
 } from '../sharing/hive-backup.js'
 import {
   folderFetcher, folderRoots, folderTarget, hasBackupFolder, liveFolderIo, pickBackupFolder, rememberedBackupFolder,
@@ -148,12 +148,48 @@ export class BackupQueenBee extends QueenBee {
     }
     const sendingTo = [...hosts, ...(io && handle ? [handle.name] : [])].join(', ')
     this.#activity(this.#t(i18n, 'backup.sending', 'keeping it on {hosts}…', { hosts: sendingTo }), '●')
+    const progress = this.#progress(i18n, title)
     const result = await backupHive({
       ...(await liveBackupDeps(seal)),
       hosts: async () => hosts,
       folder: async () => io && handle ? folderTarget(io, handle.name) : null,
-    })
+      progress: progress.show,
+    }).finally(progress.end)
     this.#reportBackup(i18n, title, result)
+  }
+
+  /** ONE TOAST THAT SAYS WHERE THE BACKUP IS (jwize 2026-11-30: "there is no way of knowing what is going on how much
+   *  time is left, if it is doing anything at all or when it finished"). It stays up, changes in place at most once a
+   *  second, gives the time left once a step has run long enough to measure, and goes when the backup ends — the done
+   *  or failed toast follows it. */
+  #progress(i18n: I18nProvider | undefined, title: string): { show: (p: BackupProgress) => void; end: () => void } {
+    const key = 'backup-progress'
+    let shown = 0
+    let lastStep = ''
+    let stepStart = 0
+    const count = (n: number): string => n.toLocaleString()
+    const left = (done: number, total: number): string => {
+      const spent = Date.now() - stepStart
+      if (done < 20 || spent < 5_000 || total <= done) return ''
+      const minutes = Math.ceil(((spent / done) * (total - done)) / 60_000)
+      return minutes <= 1
+        ? this.#t(i18n, 'backup.progress.left-minute', ' — under a minute left')
+        : this.#t(i18n, 'backup.progress.left', ' — about {minutes} min left', { minutes })
+    }
+    const show = (p: BackupProgress): void => {
+      const step = `${p.step}|${p.place}`
+      if (step !== lastStep) { lastStep = step; stepStart = Date.now(); shown = 0 }
+      const now = Date.now()
+      if (now - shown < 1_000 && p.done !== p.total) return
+      shown = now
+      const message =
+        p.step === 'reading' ? this.#t(i18n, 'backup.progress.reading', 'Reading your hive — {done} files so far', { done: count(p.done) })
+        : p.step === 'sealing' ? this.#t(i18n, 'backup.progress.sealing', 'Encrypting {done} of {total} files for {place}', { done: count(p.done), total: count(p.total), place: p.place }) + left(p.done, p.total)
+        : p.step === 'sending' ? this.#t(i18n, 'backup.progress.sending', 'Sending to {place}: {done} of {total} files', { done: count(p.done), total: count(p.total), place: p.place }) + left(p.done, p.total)
+        : this.#t(i18n, 'backup.progress.naming', 'Naming the backup on {place}…', { place: p.place })
+      EffectBus.emit('toast:show', { type: 'info', title, message, duration: 0, key })
+    }
+    return { show, end: () => EffectBus.emit('toast:dismiss', { key }) }
   }
 
   #reportBackup(i18n: I18nProvider | undefined, title: string, result: BackupResult): void {

@@ -3927,7 +3927,7 @@ export class HostSyncService extends EventTarget {
     host: string,
     sigs: readonly string[],
     bytesOf: (sig: string) => Promise<Uint8Array | null>,
-    options: { readonly lanes?: number } = {},
+    options: { readonly lanes?: number; readonly onProgress?: (done: number, total: number) => void; readonly retryTimeouts?: boolean } = {},
   ): Promise<{ ok: true; sent: number; held: number } | { ok: false; error: string; sig?: string }> => {
     // A write goes to the zone root — a `content.` face handed in folds to it.
     const domain = foldContentLabel(String(host ?? '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, ''))
@@ -3941,10 +3941,11 @@ export class HostSyncService extends EventTarget {
     let next = 0
     const lane = async (): Promise<void> => {
       while (!failure && next < sigs.length) {
-        const result = await this.#publishOne(scheme, domain, sigs[next++]!, bytesOf)
+        const result = await this.#publishOne(scheme, domain, sigs[next++]!, bytesOf, options.retryTimeouts === true)
         if (result === 'held') held++
         else if (result === 'sent') sent++
         else failure ??= result
+        if (!failure) options.onProgress?.(held + sent, sigs.length)
       }
     }
     const lanes = Math.max(1, Math.min(32, Math.floor(Number(options.lanes) || 1)))
@@ -3952,13 +3953,43 @@ export class HostSyncService extends EventTarget {
     return failure ?? { ok: true, sent, held }
   }
 
-  /** One file of `publishAtoms`: already held, sent and read back, or why not. */
+  /** One file of `publishAtoms`: already held, sent and read back, or why not.
+   *
+   *  A FAR HOST DROPS A REQUEST NOW AND THEN (jwize 2026-11-30: his /backup to jwize.com ended at about half with
+   *  "could not be reached" — one dropped request among thousands ended the whole upload). A failure the host did not
+   *  decide — a dropped connection, a 429 or 5xx, a body not yet served back — is tried again, waiting longer each
+   *  time. A refusal (401/403, any other 4xx), a file wrong here, or a host that let its deadline pass is final at
+   *  once: waiting out a hung host again would only multiply the wait. A backup (`retryTimeouts`) tries a timeout
+   *  again too — thousands of files share the line, and one slow file must not end the rest. */
   readonly #publishOne = async (
     scheme: string,
     domain: string,
     sig: string,
     bytesOf: (sig: string) => Promise<Uint8Array | null>,
+    retryTimeouts: boolean,
   ): Promise<'held' | 'sent' | { ok: false; error: string; sig?: string }> => {
+    let last: { ok: false; error: string; sig?: string } = { ok: false, error: `${domain} could not be reached`, sig }
+    for (let attempt = 0; attempt < HostSyncService.#PUBLISH_ATTEMPTS; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve, HostSyncService.#PUBLISH_RETRY_MS * 2 ** (attempt - 1)))
+      const outcome = await this.#publishOnce(scheme, domain, sig, bytesOf, retryTimeouts)
+      if (typeof outcome === 'string') return outcome
+      const { again, ...failure } = outcome
+      last = failure
+      if (!again) return failure
+    }
+    return { ...last, error: `${last.error} (after ${HostSyncService.#PUBLISH_ATTEMPTS} tries)` }
+  }
+
+  static #PUBLISH_ATTEMPTS = 5
+  static #PUBLISH_RETRY_MS = 1_000
+
+  readonly #publishOnce = async (
+    scheme: string,
+    domain: string,
+    sig: string,
+    bytesOf: (sig: string) => Promise<Uint8Array | null>,
+    retryTimeouts: boolean,
+  ): Promise<'held' | 'sent' | { ok: false; error: string; sig?: string; again?: true }> => {
     const url = `${scheme}://${domain}${this.#pathFor(sig)}`
     // HELD ALREADY? A HEAD, not a download: a commit publishes the whole
     // package so any door can serve it, and most of it is usually there.
@@ -3981,13 +4012,18 @@ export class HostSyncService extends EventTarget {
       const { fetchWithDeadline } = await HostSyncService.#bounded()
       const put = await fetchWithDeadline(url, { method: 'PUT', headers: { Authorization: auth }, body }, { timeoutMs: allowance })
       if (put.status === 401 || put.status === 403) return { ok: false, error: `${domain} does not accept uploads from this key`, sig }
-      if (!put.ok) return { ok: false, error: `${domain} refused ${sig.slice(0, 12)}… (HTTP ${put.status})`, sig }
+      if (!put.ok) {
+        const again = put.status === 429 || put.status >= 500
+        return { ok: false, error: `${domain} refused ${sig.slice(0, 12)}… (HTTP ${put.status})`, sig, ...(again ? { again: true as const } : {}) }
+      }
       const back = await fetchWithDeadline(url, { cache: 'no-store' }, { timeoutMs: allowance })
       if (!back.ok || await SignatureService.sign(await back.arrayBuffer()) !== sig) {
-        return { ok: false, error: `${domain} accepted ${sig.slice(0, 12)}… but does not serve it back`, sig }
+        return { ok: false, error: `${domain} accepted ${sig.slice(0, 12)}… but does not serve it back`, sig, again: true }
       }
-    } catch {
-      return { ok: false, error: `${domain} could not be reached`, sig }
+    } catch (error) {
+      // A dropped connection is tried again; a host that let the deadline pass is not (it would only wait again).
+      const { isDeadlineError } = await HostSyncService.#bounded()
+      return { ok: false, error: `${domain} could not be reached`, sig, ...(isDeadlineError(error) && !retryTimeouts ? {} : { again: true as const }) }
     }
     return 'sent'
   }
