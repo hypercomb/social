@@ -274,13 +274,13 @@ export type PublishResult =
     }
 
 export interface PublishOptions {
-  /** Re-verify receipts and re-stage before waiting. The `markPublic` walk
+  /** Re-verify receipts and re-share before waiting. The `markPublic` walk
    *  short-circuits on sigs it already marked THIS SESSION, so a plain retry
    *  after a failure does nothing; the resume/re-push paths need this. */
   forceReDrain?: boolean
   onProgress?: (p: PublishProgress) => void
   /** Stage lists to advance in the same act besides `published` —
-   *  `stage here` (the offering act) passes `['shared']`. */
+   *  `share here` (the offering act) passes `['shared']`. */
   stages?: readonly StageWord[]
   /** MAKE AN EARLIER VERSION LIVE (the Versions list): publish this head as
    *  it is instead of sealing the tile now. Nothing is stamped into the tile

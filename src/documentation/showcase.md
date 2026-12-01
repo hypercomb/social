@@ -527,6 +527,13 @@ Publish turned off for this domain still hides it — only an explicit doors lis
 (`doorsClosed`); a lineage with no doors at all names no domain to leave out, and shows (jwize 2026-11-16: favorites). Without a signed showcase the live list still narrows what a door
 alone shows. The live list is read only when the owner signed it.
 
+**The word is Share (jwize 2026-12-01: "instead of stage Share so let's change the language again and phase our
+staging").** Everything a participant sees or types below as *stage* now reads *share*: the `/share` word (formerly
+`/stage`, which stays in older versions and is not carried forward: no alias, no suggestion), the Share window, "shared" for a gray tile
+waiting in the community, and the `host.*` toasts. *Publish* is still the final step only. The signed index keys
+`staged:<zone>`, `stage:published`, `stage:shared` and `stage:live` are protocol other hives and hosts read, so they keep
+their spelling; the section below uses the older word for them.
+
 **Stage, then publish (jwize 2026-11-15: "you have unlocked them from their domains and staged them for public access";
 "local to subdomain or other should be stage"; the final step inherits *publish*).** What is staged for a domain's
 community is a signed record of the showcase's own shape, named in the owners' index as `staged:<zone>` (`stagedKey`,
