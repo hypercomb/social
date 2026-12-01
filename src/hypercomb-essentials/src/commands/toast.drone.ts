@@ -116,9 +116,21 @@ export class ToastDrone extends EventTarget {
 
   #show(request: ToastRequest): void {
     const key = typeof request.key === 'string' && request.key ? request.key : null
-    if (key) this.#dismissKey(key)
-    const id = this.#nextId++
     const duration = request.duration ?? DEFAULT_DURATIONS[request.type] ?? 5_000
+    // THE SAME KEY ON SCREEN CHANGES IN PLACE: a running count (a backup's files) is one toast that updates, not a
+    // fade and a new toast every second — and one line in the history, not hundreds.
+    const live = key ? this.#toasts.find(t => t.key === key && !t.fading) : undefined
+    if (live) {
+      const timer = this.#timers.get(live.id)
+      if (timer != null) { clearTimeout(timer); this.#timers.delete(live.id) }
+      const next: Toast = { ...live, type: request.type, title: request.title ?? '', message: request.message, duration }
+      this.#toasts = this.#toasts.map(t => t.id === live.id ? next : t)
+      this.#history = this.#history.map(line => line.id === live.id ? { ...line, type: next.type, title: next.title, message: next.message } : line)
+      this.#emit()
+      if (duration > 0) this.#timers.set(live.id, setTimeout(() => this.dismiss(live.id), duration))
+      return
+    }
+    const id = this.#nextId++
 
     const toast: Toast = {
       id,

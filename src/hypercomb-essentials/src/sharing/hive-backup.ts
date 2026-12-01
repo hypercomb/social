@@ -155,8 +155,14 @@ export type BackupDeps = {
   readonly setRoot: (host: string, key: string, sig: string) => Promise<{ ok: boolean; reason?: string }>
   /** A folder to keep the backup in as well (backup-folder.ts), or null when there is none. */
   readonly folder?: () => Promise<BackupTarget | null>
+  /** Where a backup is, as it goes: a whole hive takes minutes, and silence reads as nothing happening (jwize
+   *  2026-11-30: "there is no way of knowing what is going on how much time is left … or when it finished"). */
+  readonly progress?: (progress: BackupProgress) => void
   readonly now?: () => number
 }
+
+/** One step of a backup: reading the hive (no total yet), sealing it for a place, sending it there, naming it. */
+export type BackupProgress = { readonly step: 'reading' | 'sealing' | 'sending' | 'naming'; readonly place: string; readonly done: number; readonly total: number }
 
 /** A place a backup is kept: a host, or a folder the participant picked. */
 export type BackupTarget = {
@@ -191,7 +197,11 @@ export async function backupHive(deps: BackupDeps): Promise<BackupResult> {
 
   const carrier = backupCarrierBytes(head, (deps.now ?? Date.now)())
   const carrierSig = await signBytes(carrier)
-  const getBytes = async (sig: string): Promise<Uint8Array | null> => sig === carrierSig ? carrier : deps.getBytes(sig)
+  let read = 0
+  const getBytes = async (sig: string): Promise<Uint8Array | null> => {
+    deps.progress?.({ step: 'reading', place: '', done: ++read, total: 0 })
+    return sig === carrierSig ? carrier : deps.getBytes(sig)
+  }
   // Walked once, then sealed from memory for every host. NO CEILING: the sharing walk stops at CLOSURE_ATOMS_MAX, and
   // jwize's own hive (12,634 places, ~22,000 atoms on 2026-11-27) is past it, so a capped backup refused the very hive
   // it exists for. A backup that keeps part of the tree would be worse than none; this one keeps all of it.
@@ -215,8 +225,12 @@ export async function backupHive(deps: BackupDeps): Promise<BackupResult> {
     const devices = (await target.devices().catch(() => [] as string[])).map(key => key.toLowerCase()).filter(key => SIG.test(key))
     const result = await publishSealed(carrierSig, [...new Set([publisher, recovery, ...devices])], {
       getBytes: held, upload: target.upload, nip44, publisher: own, limit: Infinity,
+      progress: (step, done, total) => deps.progress?.({ step, place: target.name, done, total }),
       // One backup per key: the newest envelope replaces the last, never a list. Not history — the genome.
-      setSealed: async envelopes => target.setRoot(publisher, BACKUP_ROOT_KEY, envelopes[0]!),
+      setSealed: async envelopes => {
+        deps.progress?.({ step: 'naming', place: target.name, done: 0, total: 1 })
+        return target.setRoot(publisher, BACKUP_ROOT_KEY, envelopes[0]!)
+      },
     })
     if (result.ok) { kept.push(target); atoms = result.atoms }
     else failed.push({ host: target.name, reason: result.detail ? `${result.reason}: ${result.detail}` : result.reason })

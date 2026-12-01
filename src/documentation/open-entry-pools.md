@@ -312,14 +312,27 @@ and the room: the same list, the same cards, read along the same way, with Hide 
 3. **It asks the host first** (the listing above). Not known: "This host is not taking posts for this code."
    Closed or past its end: "This one is closed", with what was posted. Expired: "This one has expired."
    Open: the form, and when it ends.
-4. **The form opens small, and its parts are pulled in** (jwize, 2026-11-29: "a compact view where you can
-   pull on artifacts from a sidebar ... rather than this fixed menu"). It opens with the name the person goes
-   by and the entry's title. The template's sections (text, ingredients, steps, facts, links) stand beside it
-   as parts on offer (`pools/entry-parts-tray.ts`): beside the form on a wide screen, under the title on a
-   phone. A part pulled in joins the entry; taken out, it is on offer again and keeps its words. Only what is
-   pulled in is posted. Pictures are left out and the page says so. A refusal is said under the field it is
-   about, or at the tray when the entry holds no part yet. The tray knows nothing of recipes: it is the
-   pattern for every feature's posting form.
+4. **The entry opens empty, and its parts are dragged onto it** (jwize, 2026-11-30: "a vertical side bar with
+   icons that can be dragged onto the surface ... The main pane starts empty and then the user interface is
+   added when the item is dragged onto the surface ... put the expanded options and description on the right
+   side bar and have three columns"). Three columns:
+   - **The rail** (left): one icon for each part the form offers. The name the person goes by and the entry's
+     title are parts like any other, then one per section of the template (text, ingredients, steps, facts,
+     links). Each part wears the icon of what it is in a recipe (a book for the story, a basket for what you
+     need, a pot for how it is made, a plate for the table); the icon and the words about how a part is
+     written live with the part (`recipe/recipe-post-parts.ts`).
+   - **The surface** (middle): the entry itself. It starts with nothing on it. A part dragged from the rail
+     and let go here is added where it was let go, with its field and its instructions; its own press takes
+     it out again, and it keeps its words. Only what is on the surface is posted.
+   - **The details** (right): pressing an icon, instead of dragging it, says what the part is and how it is
+     written, with one press that adds it or takes it out. That press is the same act as the drag, for a
+     keyboard, a screen reader, or a hand that would rather not drag. On a phone the rail keeps its place as a
+     narrow column of icons and the details rise from the bottom when a part is pressed.
+
+   Pictures are left out and the page says so. A refusal is said under the field it is about. One about a
+   part that is not on the surface (no name, no title, no section at all) is said in the details, beside
+   that part's add press. The rail and the details (`pools/entry-parts-tray.ts`) know nothing of recipes: they
+   are the pattern for every feature's posting form.
 5. **Before the press the page says, in plain words:** what you post is kept by this host and can be read by
    anyone with this code; you can change it or take it back until this tab closes or reloads, or the leader
    closes this, or it fills up; after that only the leader can hide it.

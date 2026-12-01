@@ -7,7 +7,9 @@
 
 .activity-panel {
   position: fixed;
-  bottom: 1.6rem;
+  // Above the tag strip that shares this edge (`--hc-tag-float-top`, its
+  // measured top, unset when no strip is on screen) — as the toasts do.
+  bottom: max(1.6rem, calc(var(--hc-tag-float-top, 0px) + 0.5rem));
   // The control bar is the ANCHOR: it publishes its occupied edge as
   // `--hc-controls-left` (0px when it is not docked left), so the log
   // indents beside the rail instead of running underneath it. Same var

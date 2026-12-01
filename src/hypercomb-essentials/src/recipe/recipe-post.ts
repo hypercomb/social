@@ -6,11 +6,15 @@
 // pool and hands this file what to draw. This file is the form and the list
 // under it, and the plain rules that turn what was typed into an entry:
 //
-//   THE FORM   the name the person goes by, the entry's title, then one part
-//              per section of the pool's template: text, ingredients, steps,
-//              facts and links, each typed as plain lines. Pictures are left
-//              out (a poster the host does not admit cannot upload one) and
-//              the page says so.
+//   THE FORM   three columns (jwize, 2026-11-30). A rail of icons, one per
+//              part: the name the person goes by, the entry's title, and one
+//              per section of the pool's template (text, ingredients, steps,
+//              facts, links). The entry in the middle starts EMPTY and holds
+//              only the parts dragged onto it. Pressing an icon says on the
+//              right what the part is, with a press that adds it. Each part
+//              carries its own icon and words (recipe-post-parts.ts).
+//              Pictures are left out (a poster the host does not admit
+//              cannot upload one) and the page says so.
 //   THE ENTRY  what was typed, as a recipe document the reader accepts
 //              (parseRecipe), naming the template and nothing else. A line
 //              that is not what its section holds is refused in words, never
@@ -27,10 +31,11 @@
 // TEXT ONLY (T7). Words reach the page through textContent and field values,
 // and a link is a plain anchor that is never fetched.
 
-import { entryPartsTray } from '../pools/entry-parts-tray.js'
+import { entryPartsTray, type EntryPartDrop } from '../pools/entry-parts-tray.js'
 import { ENTRY_LIMITS, isEntryLine } from '../pools/open-entries.js'
 import { recipeCatalogue, type RecipeCatalogueHandle, type RecipeCatalogueRow } from './recipe-catalogue.js'
 import { recipePage, splitIngredientLine, splitStepLines, type RecipePageHandle } from './recipe-page.js'
+import { recipePostHow, recipePostPartMark, recipePostSectionMark, type RecipePostPartMark } from './recipe-post-parts.js'
 import { ensureRecipePostStyles } from './recipe-post-style.js'
 import { ensureRecipeStyles, recipeEl, recipeMark, recipeWords, type RecipeSay } from './recipe-style.js'
 import {
@@ -171,7 +176,7 @@ export async function recipePostRecipe(
     if (!isEntryLine(title, ENTRY_LIMITS.title)) {
       return { ok: false, reason: words('recipe.post.form.title', 'Give your entry a title: one line of 1 to {max} characters.', { max: ENTRY_LIMITS.title }), at: RECIPE_POST_TITLE_FIELD }
     }
-    // The form opens with no part in it (pools/entry-parts-tray.ts): an entry with none says where they are.
+    // The entry opens empty (pools/entry-parts-tray.ts): one holding no section says where they are.
     const held = Object.keys(fields?.values ?? {})
     if (!held.length) {
       return { ok: false, reason: words('recipe.post.form.no-parts', 'Add a part to your entry first, then write in it.'), at: RECIPE_POST_PARTS }
@@ -283,21 +288,21 @@ export interface RecipePostPageHandle {
   /** Put focus on the page's heading: where a reader starts. */
   focus(): void
   /**
-   * Draw the form for this template, or take it away (null). The form opens with the name and the title only: the
-   * template's sections stand beside it as parts to pull in, and only a part pulled in is in the entry. The same
-   * template again keeps what was pulled in and typed.
+   * Draw the form for this template, or take it away (null). The entry opens EMPTY: the name, the title and the
+   * template's sections stand on a rail beside it as parts, and only a part put on the surface is in the entry. The
+   * same template again keeps what was put there and typed.
    */
   setForm(template: RecipeTemplateDocument | null): void
-  /** What is typed now, in the parts that are in the entry. A part taken out keeps its words but is not in this. */
+  /** What is typed now, in the parts on the surface ('' for a name or title that is not there). A part taken out keeps its words but is not in this. */
   fields(): RecipePostFields
   /** The plain measure: room left and changes left. `over` when the entry does not fit. */
   setMeasure(words: string, over?: boolean): void
   /** Which presses are open now. `posted` names the press for a change; `sending` names the press under way. */
   setActions(actions: { readonly post: boolean; readonly takeBack: boolean; readonly posted: boolean; readonly sending?: 'post' | 'back' | null }): void
   /**
-   * What a press came to. A refusal that names a field (`at`: the name, the title, `section:<key>`, or `parts`
-   * for the tray the parts are pulled from) is also
-   * said under that field, which is marked, focused and brought into view: on a phone the line under the Post
+   * What a press came to. A refusal that names a part (`at`: the name, the title, `section:<key>`, or `parts`
+   * for an entry holding no section yet) is also said under that part's field, which is marked, focused and brought
+   * into view, or beside the part's add press when it is not on the surface yet: on a phone the line under the Post
    * press is easily below the keyboard, and a refusal nobody sees reads as "nothing happened" (jwize, 2026-11-28).
    * Any other good or bad word is brought into view where it stands.
    */
@@ -313,17 +318,6 @@ export interface RecipePostPageHandle {
 
 let pagesMade = 0
 
-/** A hint for a section: what its template asks, then how its words are typed here. */
-const hintOf = (section: RecipeSection, say: RecipeSay): string => {
-  const words = (key: string, fallback: string): string => recipeWords(say, key, fallback)
-  const how = section.kind === 'ingredients' ? words('recipe.post.hint.ingredients', 'One a line, the amount first: 2 cups flour.')
-    : section.kind === 'steps' ? words('recipe.post.hint.steps', 'One step a line.')
-      : section.kind === 'links' ? words('recipe.post.hint.links', 'One link a line, with any words about it after it.')
-        : section.kind === 'facts' ? words('recipe.post.hint.facts', 'One a line, a name and its value: Serves: 4.')
-          : ''
-  return [section.prompt ?? '', how].filter(Boolean).join(' ')
-}
-
 /** Build the page. Its caller reads the pool, mounts it, and acts on what a press asks. */
 export function recipePostPage(options: RecipePostPageOptions): RecipePostPageHandle {
   const doc = document
@@ -333,7 +327,6 @@ export function recipePostPage(options: RecipePostPageOptions): RecipePostPageHa
   const serial = `hc-recipe-post-${++pagesMade}`
   let disposed = false
   let template: RecipeTemplateDocument | null = null
-  let fieldsByKey = new Map<string, HTMLTextAreaElement>()
   let catalogue: RecipeCatalogueHandle | null = null
   let reading: RecipePageHandle | null = null
   const offs: (() => void)[] = []
@@ -397,35 +390,22 @@ export function recipePostPage(options: RecipePostPageOptions): RecipePostPageHa
     try { element.scrollIntoView?.({ block: 'center', behavior: 'smooth' }) } catch { /* a page that cannot scroll says it where it stands */ }
   }
 
-  const nameField = recipeEl('input', 'hc-recipe-field')
-  nameField.type = 'text'
-  nameField.maxLength = ENTRY_LIMITS.name
-  nameField.setAttribute('autocomplete', 'nickname')
-  const titleField = recipeEl('input', 'hc-recipe-field')
-  titleField.type = 'text'
-  titleField.maxLength = ENTRY_LIMITS.title
-  titleField.autocomplete = 'off'
-  on(nameField, 'input', () => { unmark(nameField); options.onInput() })
-  on(titleField, 'input', () => { unmark(titleField); options.onInput() })
-
-  const part = (id: string, label: string, control: HTMLElement, hint?: string, onOut?: () => void): HTMLElement => {
+  /** One part on the surface: its name with its icon, the press that takes it out, how it is written, and its field. */
+  const partBox = (id: string, label: string, mark: RecipePostPartMark, control: HTMLElement, hint: string, onOut: () => void): HTMLElement => {
     const box = recipeEl('div', 'hc-recipe-post-part')
     const caption = recipeEl('label', 'hc-recipe-label', label)
     caption.htmlFor = id
     control.id = id
-    if (onOut) {
-      // A part pulled in can be taken out again: its press stands beside its name.
-      const outWords = say('recipe.post.parts.remove', 'Take {label} out', { label })
-      const out = recipeEl('button', 'hc-recipe-tool hc-recipe-post-out')
-      out.type = 'button'
-      out.title = outWords
-      out.setAttribute('aria-label', outWords)
-      out.append(recipeMark('close'))
-      on(out, 'click', onOut)
-      const head = recipeEl('div', 'hc-recipe-post-part-head')
-      head.append(caption, out)
-      box.append(head)
-    } else box.append(caption)
+    const outWords = say('recipe.post.parts.remove', 'Take {label} out', { label })
+    const out = recipeEl('button', 'hc-recipe-tool hc-recipe-post-out')
+    out.type = 'button'
+    out.title = outWords
+    out.setAttribute('aria-label', outWords)
+    out.append(recipeMark('close'))
+    on(out, 'click', onOut)
+    const head = recipeEl('div', 'hc-recipe-post-part-head')
+    head.append(recipePostPartMark(mark), caption, out)
+    box.append(head)
     if (hint) {
       const said = recipeEl('p', 'hc-recipe-hint', hint)
       said.id = `${id}-hint`
@@ -436,35 +416,84 @@ export function recipePostPage(options: RecipePostPageOptions): RecipePostPageHa
     return box
   }
 
-  const sections = recipeEl('div', 'hc-recipe-post-form')
-  sections.hidden = true
-  /** Every part this template offers, built once; `added` is the ones in the entry, in the order they were pulled in. */
-  let parts = new Map<string, { section: RecipeSection; box: HTMLElement; field: HTMLTextAreaElement }>()
+  /** A part the form offers: the name, the title, or one section of the template (`section:<key>`). */
+  interface Held {
+    readonly key: string
+    readonly label: string
+    readonly mark: RecipePostPartMark
+    readonly description: string
+    readonly how: string
+    readonly box: HTMLElement
+    readonly field: HTMLInputElement | HTMLTextAreaElement
+    readonly section?: RecipeSection
+  }
+
+  // THE SURFACE: the entry itself. It starts empty and holds only what was put on it.
+  const sections = recipeEl('div', 'hc-recipe-post-surface')
+  sections.setAttribute('aria-label', say('recipe.post.form', 'Your entry'))
+  const emptyWords = recipeEl('p', 'hc-recipe-post-empty', say('recipe.post.surface.empty', 'Your entry is empty. Drag a part here from the left.'))
+
+  const lineField = (max: number, autocomplete: string): HTMLInputElement => {
+    const field = recipeEl('input', 'hc-recipe-field')
+    field.type = 'text'
+    field.maxLength = max
+    field.setAttribute('autocomplete', autocomplete)
+    on(field, 'input', () => { unmark(field); options.onInput() })
+    return field
+  }
+  const fixedPart = (key: string, label: string, mark: RecipePostPartMark, description: string, field: HTMLInputElement): Held => ({
+    key, label, mark, description, how: '', field,
+    box: partBox(`${serial}-${key}`, label, mark, field, description, () => removePart(key)),
+  })
+  /** The two parts every entry needs. They are offered like any other, and the page says so when one is missing. */
+  const fixed: readonly Held[] = [
+    fixedPart(RECIPE_POST_NAME_FIELD, say('recipe.post.name', 'The name you go by'), 'person',
+      say('recipe.post.name.about', 'How you are named beside your entry. Every entry needs one.'), lineField(ENTRY_LIMITS.name, 'nickname')),
+    fixedPart(RECIPE_POST_TITLE_FIELD, say('recipe.post.entry-title', 'The title of your entry'), 'card',
+      say('recipe.post.entry-title.about', 'What your entry is called in the list. Every entry needs one.'), lineField(ENTRY_LIMITS.title, 'off')),
+  ]
+
+  /** Every part this form offers, built once; `added` is the ones on the surface, top to bottom. */
+  let parts = new Map<string, Held>(fixed.map(one => [one.key, one]))
   let added: string[] = []
-  /** The line under the press is the tray's own refusal: it goes once a part is pulled in. */
+  /** The line under the press is the tray's own refusal: it goes once a part is added. */
   let saidAtTray = false
   const tray = entryPartsTray({
     title: say('recipe.post.parts.title', 'Add to your entry'),
-    allIn: say('recipe.post.parts.all', 'Everything this form offers is in your entry.'),
-    addWords: label => say('recipe.post.parts.add', 'Add {label}', { label }),
-    onAdd: key => addPart(key),
+    pick: say('recipe.post.parts.pick', 'Drag a part onto your entry. Press one to read what it is for.'),
+    add: say('recipe.post.parts.add-press', 'Add to my entry'),
+    remove: say('recipe.post.parts.take-out', 'Take it out'),
+    inEntry: say('recipe.post.parts.in', 'This is in your entry.'),
+    close: say('recipe.post.close', 'Close'),
+    draw: key => { const one = parts.get(key); return one ? recipePostPartMark(one.mark) : null },
+    surface: sections,
+    onAdd: (key, drop) => addPart(key, drop),
+    onRemove: key => removePart(key),
   })
   offs.push(() => tray.dispose())
-  /** Put the entry's parts in their order, and offer the rest. */
+  /** Put the entry's parts on the surface in their order, and say on the rail which are in. */
   const arrange = (): void => {
     const here = added.flatMap(key => { const one = parts.get(key); return one ? [one] : [] })
-    sections.replaceChildren(...here.map(one => one.box))
-    sections.hidden = !here.length
-    fieldsByKey = new Map(here.map(one => [one.section.key, one.field]))
-    tray.update([...parts.values()].filter(one => !added.includes(one.section.key))
-      .map(one => ({ key: one.section.key, label: one.section.label, hint: hintOf(one.section, options.say) })))
+    sections.replaceChildren(...(here.length ? here.map(one => one.box) : [emptyWords]))
+    sections.classList.toggle('is-empty', !here.length)
+    tray.update([...parts.values()].map(one => ({ key: one.key, label: one.label, description: one.description, how: one.how, in: added.includes(one.key) })))
   }
-  const addPart = (key: string): void => {
+  /** Where a part let go at this height goes: above the first part whose middle is under it. */
+  const dropIndex = (y: number): number => {
+    for (const [index, key] of added.entries()) {
+      const box = parts.get(key)?.box.getBoundingClientRect()
+      if (box && y < box.top + box.height / 2) return index
+    }
+    return added.length
+  }
+  const addPart = (key: string, drop?: EntryPartDrop): void => {
     const one = parts.get(key)
     if (disposed || !one || added.includes(key)) return
-    added.push(key)
+    added.splice(drop ? dropIndex(drop.y) : added.length, 0, key)
     tray.say('')
     if (saidAtTray) { saidAtTray = false; clearSaid() }
+    // Added from the details: they stand aside so the part can be written in. A drag never opened them.
+    if (!drop) tray.choose(null)
     arrange()
     one.field.focus({ preventScroll: true })
     bringIntoView(one.field)
@@ -476,7 +505,7 @@ export function recipePostPage(options: RecipePostPageOptions): RecipePostPageHa
     unmark(one.field)
     added = added.filter(other => other !== key)
     arrange()
-    // The press went away under the finger: focus goes to where the part can be pulled in again.
+    // The press went away under the finger: focus goes to where the part can be added again.
     if (!tray.focus(key)) heading.focus({ preventScroll: true })
     options.onInput()
   }
@@ -498,43 +527,49 @@ export function recipePostPage(options: RecipePostPageOptions): RecipePostPageHa
   const said = recipeEl('p', 'hc-recipe-post-said')
   said.setAttribute('role', 'status')
 
+  // THREE COLUMNS: the parts on offer, the entry they are put into, and what the chosen part is.
+  const entry = recipeEl('div', 'hc-recipe-post-entry')
+  entry.append(sections, leftOut, notice, measure, actions, said)
   const form = recipeEl('div', 'hc-recipe-post-form')
   form.setAttribute('role', 'form')
   form.setAttribute('aria-label', say('recipe.post.form', 'Your entry'))
-  form.append(
-    part(`${serial}-name`, say('recipe.post.name', 'The name you go by'), nameField),
-    part(`${serial}-title-field`, say('recipe.post.entry-title', 'The title of your entry'), titleField),
-    sections, tray.element, leftOut, notice, measure, actions,
-  )
+  form.append(tray.rail, entry, tray.details)
   form.hidden = true
+  arrange()
 
   const posted = recipeEl('div', 'hc-recipe-post-posted')
   posted.hidden = true
 
   const column = recipeEl('main', 'hc-recipe-post-column')
-  column.append(state, ends, retry, form, said, posted)
+  column.append(state, ends, retry, form, posted)
   const scroll = recipeEl('div', 'hc-recipe-post-scroll')
   scroll.append(column)
   root.append(head, scroll)
 
-  /** One part for each section the poster may fill, built once per template. None is in the entry until it is pulled in. */
+  /** One part for each section the poster may fill, built once per template. None is on the surface until it is put there. */
   const drawSections = (next: RecipeTemplateDocument): void => {
     const { asked, leftOut: pictures } = recipePostSections(next)
     const kept = parts
-    parts = new Map()
+    parts = new Map(fixed.map(one => [one.key, one]))
     for (const section of asked) {
+      const key = `section:${section.key}`
       const field = recipeEl('textarea', 'hc-recipe-field')
       field.dataset['kind'] = section.kind
       field.rows = section.kind === 'text' ? 5 : 4
       if (section.kind === 'facts' && section.fields?.length) field.placeholder = section.fields.map(name => `${name}: `).join('\n')
       // A part of the same key and kind keeps what was typed in it.
-      const before = kept.get(section.key)?.field
+      const before = kept.get(key)?.field
       if (before && before.dataset['kind'] === section.kind) field.value = before.value
       on(field, 'input', () => { unmark(field); options.onInput() })
-      const key = section.key
-      parts.set(key, { section, field, box: part(`${serial}-s-${key}`, section.label, field, hintOf(section, options.say), () => removePart(key)) })
+      const mark = recipePostSectionMark(section)
+      const description = section.prompt ?? ''
+      const how = recipePostHow(section, options.say)
+      parts.set(key, {
+        key, label: section.label, mark, description, how, field, section,
+        box: partBox(`${serial}-s-${section.key}`, section.label, mark, field, [description, how].filter(Boolean).join(' '), () => removePart(key)),
+      })
     }
-    // A part pulled in stays in when the same template is drawn again.
+    // A part on the surface stays there when the same template is drawn again.
     added = added.filter(key => parts.has(key))
     arrange()
     leftOut.hidden = !pictures.length
@@ -584,11 +619,14 @@ export function recipePostPage(options: RecipePostPageOptions): RecipePostPageHa
       if (next !== template) { template = next; drawSections(next) }
       form.hidden = false
     },
-    fields: () => ({
-      name: nameField.value,
-      title: titleField.value,
-      values: Object.fromEntries([...fieldsByKey].map(([key, field]) => [key, field.value])),
-    }),
+    fields: () => {
+      const typed = (key: string): string => (added.includes(key) ? parts.get(key)?.field.value ?? '' : '')
+      return {
+        name: typed(RECIPE_POST_NAME_FIELD),
+        title: typed(RECIPE_POST_TITLE_FIELD),
+        values: Object.fromEntries(added.flatMap(key => { const one = parts.get(key); return one?.section ? [[one.section.key, one.field.value]] : [] })),
+      }
+    },
     setMeasure: (words, over = false) => {
       measure.textContent = words
       measure.classList.toggle('is-over', over)
@@ -611,18 +649,20 @@ export function recipePostPage(options: RecipePostPageOptions): RecipePostPageHa
       said.classList.toggle('is-good', tone === 'good')
       said.classList.toggle('is-bad', tone === 'bad')
       if (disposed || !words || tone === 'plain') return
-      if (tone === 'bad' && at === RECIPE_POST_PARTS) {
+      // A refusal about a part that is not on the surface (the name, the title, or no section at all) is said
+      // where that part is offered: it is chosen, so its add press stands beside the sentence.
+      const missing = tone !== 'bad' || !at ? null
+        : at === RECIPE_POST_PARTS ? [...parts.values()].find(one => one.section && !added.includes(one.key))?.key ?? null
+          : parts.has(at) && !added.includes(at) ? at : null
+      if (missing) {
         saidAtTray = true
-        // Nothing is in the entry yet: said at the tray, where the parts are.
+        tray.choose(missing)
         tray.say(words)
-        tray.focus()
-        bringIntoView(tray.element)
+        tray.focus(missing)
+        bringIntoView(tray.details)
         return
       }
-      const field = tone !== 'bad' || !at ? null
-        : at === RECIPE_POST_NAME_FIELD ? nameField
-          : at === RECIPE_POST_TITLE_FIELD ? titleField
-            : fieldsByKey.get(at.replace(/^section:/, '')) ?? null
+      const field = tone !== 'bad' || !at ? null : parts.get(at)?.field ?? null
       if (!field || !field.isConnected) { bringIntoView(said); return }
       const line = recipeEl('p', 'hc-recipe-post-wrong', words)
       line.setAttribute('role', 'alert')

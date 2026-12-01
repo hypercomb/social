@@ -32,3 +32,17 @@ describe('the toast history', () => {
     expect(drone().history).toHaveLength(0)
   })
 })
+
+describe('a toast with a key already on screen', () => {
+  it('changes in place: one toast and one history line, however often it is said', () => {
+    drone().clearHistory()
+    for (let i = 1; i <= 50; i++) EffectBus.emit('toast:show', { type: 'info', message: `${i} of 50`, duration: 0, key: 'count' })
+    const live = drone().toasts.filter(t => t.key === 'count')
+    expect(live).toHaveLength(1)
+    expect(live[0]!.message).toBe('50 of 50')
+    expect(drone().history.filter(line => line.message.endsWith('of 50'))).toHaveLength(1)
+    expect(drone().history[0]!.message).toBe('50 of 50')
+    EffectBus.emit('toast:dismiss', { key: 'count' })
+    expect(drone().toasts.find(t => t.key === 'count' && !t.fading)).toBeUndefined()
+  })
+})
