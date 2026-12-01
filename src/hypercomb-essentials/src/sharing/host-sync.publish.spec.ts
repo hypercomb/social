@@ -13,7 +13,7 @@ const registry = new Map<string, unknown>()
   whenReady: () => undefined,
 }
 
-type Publish = (host: string, sigs: readonly string[], bytesOf: (sig: string) => Promise<Uint8Array | null>) =>
+type Publish = (host: string, sigs: readonly string[], bytesOf: (sig: string) => Promise<Uint8Array | null>, options?: { lanes?: number }) =>
   Promise<{ ok: true; sent: number; held: number } | { ok: false; error: string; sig?: string }>
 let publishAtoms: Publish
 
@@ -67,6 +67,59 @@ describe('publishAtoms', () => {
     vi.stubGlobal('fetch', host(new Map(), new Set([b.sig])))
     const outcome = await publishAtoms('http://localhost:4270/', [b.sig], async () => b.bytes)
     expect(outcome).toMatchObject({ ok: false, sig: b.sig, error: 'localhost:4270 does not accept uploads from this key' })
+    vi.unstubAllGlobals()
+  })
+
+  it('runs files in lanes at once, and still sends and reads back every one', async () => {
+    const files = await Promise.all(Array.from({ length: 24 }, (_, i) => file(`atom ${i}`)))
+    const held = new Map<string, Uint8Array>()
+    const serve = host(held)
+    let inFlight = 0
+    let most = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      inFlight++; most = Math.max(most, inFlight)
+      await new Promise(resolve => setTimeout(resolve, 2))
+      try { return await serve(url, init) } finally { inFlight-- }
+    }))
+    const local = new Map(files.map(f => [f.sig, f.bytes]))
+    const outcome = await publishAtoms('example.com', files.map(f => f.sig), async sig => local.get(sig) ?? null, { lanes: 8 })
+    expect(outcome).toEqual({ ok: true, sent: 24, held: 0 })
+    expect(held.size).toBe(24)
+    expect(most).toBeGreaterThan(1)
+    expect(most).toBeLessThanOrEqual(8)
+    vi.unstubAllGlobals()
+  })
+
+  it('stops taking files in every lane after one is refused', async () => {
+    const files = await Promise.all(Array.from({ length: 40 }, (_, i) => file(`lane ${i}`)))
+    const held = new Map<string, Uint8Array>()
+    vi.stubGlobal('fetch', host(held, new Set([files[0]!.sig])))
+    const local = new Map(files.map(f => [f.sig, f.bytes]))
+    const outcome = await publishAtoms('example.com', files.map(f => f.sig), async sig => local.get(sig) ?? null, { lanes: 4 })
+    expect(outcome).toMatchObject({ ok: false, sig: files[0]!.sig })
+    // The lanes already running finish their file; none takes another.
+    expect(held.size).toBeLessThan(8)
+    vi.unstubAllGlobals()
+  })
+
+  it('tries a dropped upload again, and a refusal never', async () => {
+    const a = await file('dropped once')
+    const held = new Map<string, Uint8Array>()
+    const serve = host(held)
+    let puts = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT' && ++puts === 1) throw new TypeError('Failed to fetch')
+      return serve(url, init)
+    }))
+    expect(await publishAtoms('example.com', [a.sig], async () => a.bytes)).toEqual({ ok: true, sent: 1, held: 0 })
+    expect(puts).toBe(2)
+    vi.unstubAllGlobals()
+
+    const b = await file('refused')
+    const refusing = host(new Map(), new Set([b.sig]))
+    vi.stubGlobal('fetch', refusing)
+    expect(await publishAtoms('example.com', [b.sig], async () => b.bytes)).toMatchObject({ ok: false, error: 'example.com does not accept uploads from this key' })
+    expect(refusing.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1)
     vi.unstubAllGlobals()
   })
 

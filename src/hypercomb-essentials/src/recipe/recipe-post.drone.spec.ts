@@ -141,10 +141,18 @@ const type = (field: HTMLInputElement | HTMLTextAreaElement, value: string): voi
   field.value = value
   field.dispatchEvent(new Event('input'))
 }
-/** Pull every part the form offers into the entry: the form opens with none (pools/entry-parts-tray.ts). */
+/** Put every part the form offers on the surface, each chosen on the rail and added from its details: the entry opens empty (pools/entry-parts-tray.ts). */
 const pullIn = (): void => {
   const root = page()!
-  for (let offer = root.querySelector<HTMLButtonElement>('.hc-parts-offer'); offer; offer = root.querySelector<HTMLButtonElement>('.hc-parts-offer')) offer.click()
+  for (const key of [...root.querySelectorAll<HTMLButtonElement>('.hc-parts-offer:not(.is-in)')].map(offer => offer.dataset['part'])) {
+    root.querySelector<HTMLButtonElement>(`.hc-parts-offer[data-part="${key}"]`)!.click()
+    root.querySelector<HTMLButtonElement>('.hc-parts-add')!.click()
+  }
+}
+/** Put one part on the surface by its key. */
+const putOn = (key: string): void => {
+  page()!.querySelector<HTMLButtonElement>(`.hc-parts-offer[data-part="${key}"]`)!.click()
+  page()!.querySelector<HTMLButtonElement>('.hc-parts-add')!.click()
 }
 const fill = (name: string, title: string, story: string): void => {
   const root = page()!
@@ -238,12 +246,12 @@ describe('the page a phone sees', () => {
     const root = page()!
     expect(root.querySelector('h1')?.textContent).toBe('Tuesday class')
     expect(root.textContent).toMatch(/Open until .+\./)
-    // The form opens small: the name and the title, and the template's sections beside it as parts to pull in.
-    expect(root.querySelectorAll('textarea')).toHaveLength(0)
-    expect([...root.querySelectorAll('.hc-parts-offer .hc-parts-words')].map(one => one.textContent)).toEqual(['The story', 'What you need'])
+    // The entry opens empty: the name, the title and the template's sections stand on the rail as parts.
+    expect(root.querySelectorAll('.hc-recipe-post-form input, textarea')).toHaveLength(0)
+    expect([...root.querySelectorAll('.hc-parts-offer .hc-parts-words')].map(one => one.textContent)).toEqual(['The name you go by', 'The title of your entry', 'The story', 'What you need'])
     pullIn()
     expect([...root.querySelectorAll('textarea')].map(area => area.dataset['kind'])).toEqual(['text', 'ingredients'])
-    expect(root.querySelectorAll('.hc-parts-offer')).toHaveLength(0)
+    expect(root.querySelectorAll('.hc-parts-offer:not(.is-in)')).toHaveLength(0)
     expect(root.textContent).toContain('so How it looks is left out')
     expect(root.textContent).toContain('What you post is kept by this host and can be read by anyone with this code.')
     // The room is said as a share of what one entry holds, never as a count of bytes.
@@ -354,7 +362,14 @@ describe('the page a phone sees', () => {
     await bee(pool).pulse('')
     announce(pool)
     await vi.waitFor(() => expect(formShown()).toBe(true))
-    // With a name and a title but no part pulled in, the press says so at the tray and sends nothing.
+    // An empty entry: the press says the name is missing where the name is offered, and sends nothing.
+    press(0).click()
+    await vi.waitFor(() => expect(page()!.querySelector('.hc-parts-said')?.textContent).toContain('Write the name you go by'))
+    expect(page()!.querySelector('.hc-parts-title')?.textContent).toBe('The name you go by')
+    expect(pool.puts).toHaveLength(0)
+    // With a name and a title but no section, the press says so beside a section's add press and sends nothing.
+    putOn('name')
+    putOn('title')
     const [nameField, titleField] = [...page()!.querySelectorAll<HTMLInputElement>('input.hc-recipe-field')]
     type(nameField!, 'Ana')
     type(titleField!, 'Sunday soup')

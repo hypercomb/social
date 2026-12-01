@@ -648,6 +648,24 @@ export interface SetHiveRootResult {
   createdAt: number
   /** Refusal reason, or 'unchanged' on the idempotent no-op. */
   reason?: string
+  /** Keys that moved with this one in the same write (HIVE_ROOT_FOLLOWS). */
+  followers?: string[]
+}
+
+/** Index keys that move with another while they name the same root: follower → leader. */
+export const HIVE_ROOT_FOLLOWS: Readonly<Record<string, string>> = Object.freeze({
+  'install:debugger': 'install:essentials',
+})
+
+/** The followers of `key` that name what `key` names now, moved to `sig` with it. */
+const followersOf = (roots: Record<string, string>, key: string, sig: string): Record<string, string> => {
+  const moved: Record<string, string> = {}
+  const was = String(roots[key] ?? '').toLowerCase()
+  if (!was) return moved
+  for (const [follower, leader] of Object.entries(HIVE_ROOT_FOLLOWS)) {
+    if (leader === key && String(roots[follower] ?? '').toLowerCase() === was) moved[follower] = sig
+  }
+  return moved
 }
 
 /** Collaborators, injectable for tests. Defaults are the live module. */
@@ -668,7 +686,13 @@ export type SetHiveRootDeps = {
  *  - the merge touches exactly one key, so a set can never resurrect or drop
  *    the publisher's other roots;
  *  - a root already at the requested sig no-ops without re-signing
- *    (`reason: 'unchanged'`) — a re-run deploy stamp costs nothing. */
+ *    (`reason: 'unchanged'`) — a re-run deploy stamp costs nothing.
+ *
+ *  ONE KEY FOLLOWS ANOTHER: `install:debugger` (the package a managed site
+ *  door runs, shim debugger-package.ts) moves with `install:essentials` in the
+ *  same signed write while the two name the same package (jwize 2026-11-29:
+ *  "Card follows essentials"). A debugger the publisher pointed elsewhere —
+ *  a slim package from the Hosts desk — names another root and stays put. */
 export async function setHiveRoot(
   host: string, key: string, sig: string, deps: SetHiveRootDeps = {},
   /** `expect`: the signature the caller read this root at (null: none). When it holds anything else now, nothing is
@@ -705,11 +729,13 @@ export async function setHiveRoot(
   const expected = options.expect ? options.expect.toLowerCase() : null
   if (expecting && (String(existing[cleanKey] ?? '').toLowerCase() || null) !== expected) return refuse(ROOT_MOVED)
 
-  const args = [host, { ...existing, [cleanKey]: cleanSig }, doors,
+  const followers = followersOf(existing, cleanKey, cleanSig)
+  const args = [host, { ...existing, [cleanKey]: cleanSig, ...followers }, doors,
     read.ok ? read.manifest.createdAt : 0, read.ok ? read.manifest.signedContent : undefined] as const
   const put = expecting ? await putManifest(...args, { expectRoots: { [cleanKey]: expected } }) : await putManifest(...args)
   if (!put.ok) return refuse(put.reason ?? 'index write failed')
-  return { ok: true, key: cleanKey, sig: cleanSig, host, pubkey: put.pubkey, createdAt: put.createdAt }
+  const moved = Object.keys(followers)
+  return { ok: true, key: cleanKey, sig: cleanSig, host, pubkey: put.pubkey, createdAt: put.createdAt, ...(moved.length ? { followers: moved } : {}) }
 }
 
 /** Take ONE root out of the participant's OWN index on `host` — the

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BACKUP_ROOT_KEY, backupCarrierBytes, backupHive, mintRecoveryKey, nip44FromSecret, parseBackupCarrier,
-  parseRecoveryFile, recoveryFileText, restoreHive, type BackupDeps, type RestoreDeps,
+  openBackup, parseRecoveryFile, recoveryFileText, restoreHive, type BackupDeps, type RestoreDeps,
 } from './hive-backup.js'
 import { CLOSURE_ATOMS_MAX, signBytes } from './sealed-closure.js'
 import { BACKUP_FOLDER_INDEX, folderFetcher, folderRoots, folderTarget, type FolderIo } from './backup-folder.js'
@@ -46,8 +46,12 @@ const makeWorld = async () => {
     getBytes: async sig => local.get(sig) ?? null,
     recovery: async () => recovery.recovery,
     // A flat heap: an atom already held is not sent again (host-sync's HEAD).
-    upload: host => async atoms => {
-      for (const [sig, bytes] of atoms) if (!hosts[host]!.bytes.has(sig)) { hosts[host]!.bytes.set(sig, bytes); hosts[host]!.puts++ }
+    upload: host => async (atoms, onSent) => {
+      let done = 0
+      for (const [sig, bytes] of atoms) {
+        if (!hosts[host]!.bytes.has(sig)) { hosts[host]!.bytes.set(sig, bytes); hosts[host]!.puts++ }
+        onSent?.(++done, atoms.size)
+      }
       return { ok: true }
     },
     setRoot: async (host, key, sig) => { hosts[host]!.roots[key] = sig; return { ok: true } },
@@ -75,6 +79,24 @@ const makeWorld = async () => {
     setSeal: (next: string) => { seal = next },
   }
 }
+
+describe('a backup says where it is', () => {
+  it('reads, then seals, sends and names for each place, every count up to its total', async () => {
+    const world = await makeWorld()
+    const seen: { step: string; place: string; done: number; total: number }[] = []
+    const result = await backupHive(world.backup({ progress: p => seen.push({ ...p }) }))
+    expect(result.ok).toBe(true)
+    const steps = seen.map(p => `${p.step}:${p.place}`).filter((step, i, all) => step !== all[i - 1])
+    expect(steps).toEqual([
+      'reading:',
+      'sealing:one.example', 'sending:one.example', 'naming:one.example',
+      'sealing:two.example', 'sending:two.example', 'naming:two.example',
+    ])
+    const sent = seen.filter(p => p.step === 'sending' && p.place === 'one.example')
+    expect(sent.at(-1)).toMatchObject({ done: sent.at(-1)!.total })
+    expect(sent.at(-1)!.total).toBeGreaterThan(3)
+  })
+})
 
 describe('a host backup of the whole hive', () => {
   it('is kept on every host as ciphertext only, under one colon root', async () => {
@@ -141,6 +163,33 @@ describe('a host backup of the whole hive', () => {
     world.local.delete(world.pictureSig) // never fetched into this browser
     const result = await backupHive(world.backup())
     expect(result).toMatchObject({ ok: true, atoms: 3 }) // root, note, carrier
+  })
+})
+
+describe('a device of yours opens the backup with its own key', () => {
+  it('opens on the laptop with no recovery file once its key is on the list', async () => {
+    const world = await makeWorld()
+    // The laptop made its own key; `keys accept` put the public half on the list. Its secret never left it.
+    const laptop = await mintRecoveryKey()
+    await backupHive(world.backup({ devices: async () => [laptop.recovery] }))
+    const { store, deps } = world.cleared()
+    const restored = await openBackup({
+      publisher: world.device.recovery, hosts: ['one.example'], reader: laptop.recovery, nip44: (await nip44FromSecret(laptop.secret))!,
+    }, deps)
+    expect(restored).toMatchObject({ ok: true, head: world.head, host: 'one.example' })
+    expect(bytesOf(store.get(world.noteSig))).toEqual(bytesOf(world.note))
+  })
+
+  it('does not open for a key that was not on the list when the backup was made', async () => {
+    const world = await makeWorld()
+    const stranger = await mintRecoveryKey()
+    await backupHive(world.backup())
+    const { store, deps } = world.cleared()
+    const restored = await openBackup({
+      publisher: world.device.recovery, hosts: ['one.example'], reader: stranger.recovery, nip44: (await nip44FromSecret(stranger.secret))!,
+    }, deps)
+    expect(restored).toMatchObject({ ok: false, reason: 'unopened' })
+    expect(store.size).toBe(0)
   })
 })
 
