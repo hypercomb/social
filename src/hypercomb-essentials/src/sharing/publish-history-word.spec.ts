@@ -1,9 +1,9 @@
-// publish-history-word.spec.ts — `stage history` is a SUB-WORD of stage.
+// publish-history-word.spec.ts — `share history` is a SUB-WORD of share.
 //
-//   stage history            status only — never changes anything
-//   stage history on         write the mark on the branch root, then re-stage
-//   stage history off        clear it, then re-stage
-//   stage /a/b history …     the same for a named tile
+//   share history            status only — never changes anything
+//   share history on         write the mark on the branch root, then re-share
+//   share history off        clear it, then re-share
+//   share /a/b history …     the same for a named tile
 //
 // A branch that is not staged keeps the mark for its next staging and is
 // not staged by this word. Turning ON says plainly that what is served
@@ -56,10 +56,10 @@ beforeEach(() => {
 
 const bee = new PublishQueenBee()
 
-describe('stage history — status', () => {
+describe('share history — status', () => {
   it('says head only when the branch carries no mark, and changes nothing', async () => {
     await bee.invoke('history')
-    expect(toasts().join(' ')).toMatch(/"garden" stages its head only/)
+    expect(toasts().join(' ')).toMatch(/"garden" shares its head only/)
     expect(writePublicHistory).not.toHaveBeenCalled()
     expect(clearPublicHistory).not.toHaveBeenCalled()
     expect(hostCurrentBranch).not.toHaveBeenCalled()
@@ -68,7 +68,7 @@ describe('stage history — status', () => {
   it('says public when the mark is on', async () => {
     publicHistoryAt.mockResolvedValue(true)
     await bee.invoke('History')
-    expect(toasts().join(' ')).toMatch(/"garden" stages its history/)
+    expect(toasts().join(' ')).toMatch(/"garden" shares its history/)
     expect(hostCurrentBranch).not.toHaveBeenCalled()
   })
 
@@ -80,7 +80,7 @@ describe('stage history — status', () => {
 
   it('answers a stray word with the usage and does nothing', async () => {
     await bee.invoke('history maybe')
-    expect(toasts().join(' ')).toMatch(/stage history on/)
+    expect(toasts().join(' ')).toMatch(/share history on/)
     expect(publicHistoryAt).not.toHaveBeenCalled()
   })
 
@@ -93,7 +93,7 @@ describe('stage history — status', () => {
   })
 })
 
-describe('stage history on / off', () => {
+describe('share history on / off', () => {
   it('on writes the mark, warns it cannot be taken back, and republishes a published branch', async () => {
     publishedKeys.add(lineageKey(['garden']))
     await bee.invoke('history on')
@@ -108,11 +108,11 @@ describe('stage history on / off', () => {
     await bee.invoke('history off')
     expect(clearPublicHistory).toHaveBeenCalledWith(['garden'])
     expect(writePublicHistory).not.toHaveBeenCalled()
-    expect(toasts().join(' ')).toMatch(/now stages its head only/)
+    expect(toasts().join(' ')).toMatch(/now shares its head only/)
     expect(hostCurrentBranch).toHaveBeenCalledWith(['garden'])
   })
 
-  it('route-first: stage /a/b history on acts on that tile', async () => {
+  it('route-first: share /a/b history on acts on that tile', async () => {
     publishedKeys.add(lineageKey(['a', 'b']))
     await bee.invoke('/a/b history on')
     expect(writePublicHistory).toHaveBeenCalledWith(['a', 'b'])
@@ -123,7 +123,7 @@ describe('stage history on / off', () => {
     await bee.invoke('history on')
     expect(writePublicHistory).toHaveBeenCalledWith(['garden'])
     expect(hostCurrentBranch).not.toHaveBeenCalled()
-    expect(toasts().join(' ')).toMatch(/not staged yet/)
+    expect(toasts().join(' ')).toMatch(/not shared yet/)
   })
 
   it('asking for the state it is already in commits nothing and only says the status', async () => {

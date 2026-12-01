@@ -161,11 +161,11 @@ export const defaultKeyMap: KeyMapLayer = {
     // Staging — a bare p raises the Staging window on the layer you stand on,
     // from the hexagons OR from inside a view: there is always a way to
     // stage what you are looking at without leaving it. Same lane as the
-    // rail icon and `/stage` (publish:view-toggle in publish-status.drone).
+    // rail icon and `/share` (publish:view-toggle in publish-status.drone).
     {
       cmd: 'publish.toggle',
       sequence: [[{ key: 'p', primary: false }]],
-      description: 'Stage this layer',
+      description: 'Share this layer',
       descriptionKey: 'keymap.publish',
       category: 'Navigation',
     },

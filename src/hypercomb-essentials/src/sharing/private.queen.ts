@@ -4,10 +4,10 @@
 // information there … and then the participants get the key to view it").
 //
 //   private                      SET THE TILE PRIVATE (jwize 2026-11-18): kept on its hosts as ciphertext only your key
-//                                opens, out of every community, its staged copy withdrawn and forgotten after you say
+//                                opens, out of every community, its shared copy withdrawn and forgotten after you say
 //                                yes (tile-visibility.ts, private-keep.ts). `private /a/b` names the tile by route. The
 //                                counterpart is `public`.
-//   private on <domain>          the same, naming that domain on the tile first: where a tile that was never staged is kept
+//   private on <domain>          the same, naming that domain on the tile first: where a tile that was never shared is kept
 //   private sync                 bring every private tile your key keeps on the hosts this hive knows into this device
 //   private who                  who the page you stand on is sealed to, if it is
 //   private <key> [<key> …]      seal it to them: ciphertext goes to your host, and each one opens it with their own key
@@ -100,7 +100,7 @@ export class PrivateQueenBee extends QueenBee {
   async #set(segments: string[], on?: string): Promise<void> {
     const name = segments[segments.length - 1]!
     if (on) {
-      // The host mark only: nothing is staged, so no plain byte leaves for it.
+      // The host mark only: nothing is shared, so no plain byte leaves for it.
       const { addBranchHost, hostZone } = await import('./community-hosts.js')
       const zone = hostZone(on)
       if (!zone) { this.#say(t('private.nodomain', 'Say the domain: private on <domain>, for example private on example.com.'), 'warning'); return }
@@ -115,16 +115,16 @@ export class PrivateQueenBee extends QueenBee {
     if (refused) this.#say(t('private.stillon', '{name} is still in the community of {zones}.', { name, zones: refused }), 'warning')
     if (!result.kept.length) {
       this.#say(t('private.notkept', '{name} is not kept on a host: {reason}. It is in this hive only{staged}.', {
-        name, reason: this.#reason(result.keepReason ?? ''), staged: result.staged.length ? `, and its staged copy on ${result.staged.join(', ')} was left as it was` : '',
+        name, reason: this.#reason(result.keepReason ?? ''), staged: result.staged.length ? `, and its shared copy on ${result.staged.join(', ')} was left as it was` : '',
       }), 'warning')
       return
     }
     this.#say(t('private.kept', '{name} is private: kept sealed on {hosts}, for your key only. On another device of yours, say private sync.', { name, hosts: result.kept.join(', ') }), 'success')
     if (!result.staged.length) return
-    if (!result.withdrawn) { this.#say(t('private.notwithdrawn', 'Its staged copy is still on {zones}: {reason}. stage off <domain> withdraws it.', { zones: result.staged.join(', '), reason: result.withdrawReason ?? '' }), 'warning'); return }
+    if (!result.withdrawn) { this.#say(t('private.notwithdrawn', 'Its shared copy is still on {zones}: {reason}. share off <domain> withdraws it.', { zones: result.staged.join(', '), reason: result.withdrawReason ?? '' }), 'warning'); return }
     this.#say(result.forgetReason
-      ? t('private.notforgotten', 'Its staged copy is withdrawn, but the hosts did not forget its bytes: {reason}. Anyone holding a signature can still fetch them.', { reason: result.forgetReason })
-      : t('private.forgotten', 'Its staged copy is withdrawn and {count} item(s) were forgotten by the hosts. What anyone already fetched, they keep.', { count: String(result.forgotten ?? 0) }),
+      ? t('private.notforgotten', 'Its shared copy is withdrawn, but the hosts did not forget its bytes: {reason}. Anyone holding a signature can still fetch them.', { reason: result.forgetReason })
+      : t('private.forgotten', 'Its shared copy is withdrawn and {count} item(s) were forgotten by the hosts. What anyone already fetched, they keep.', { count: String(result.forgotten ?? 0) }),
       result.forgetReason ? 'warning' : 'success')
   }
 

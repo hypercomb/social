@@ -55,11 +55,11 @@ already wears this build and changes nothing.
 
 The generator dresses each changed tile with its page (`website page`), keeps `/email` opening as a website,
 and records the pass as one restorable step (`builds email-pages-<sig>`). Then stage again, which the
-participant types in the hive (a session's `stage` is refused: every form but `stage history` is the
+participant types in the hive (a session's `share` is refused: every form but `share history` is the
 participant's):
 
 ```
-/stage /email on hypercomb.com
+/share /email on hypercomb.com
 ```
 
 The first stage asks for consent in the hive; press **Allow**. To work on the published site from another
@@ -85,7 +85,7 @@ words, not the look.
 
 ## Owed
 
-- The staging (`/stage /email on hypercomb.com`, then **Allow**), which is jwize's.
+- The staging (`/share /email on hypercomb.com`, then **Allow**), which is jwize's.
 - The mail desk shows a device's key only while that device owns no mailbox. An operator who already reads mail
   finds their key in the host's configuration instead; a desk control that always shows the key would make
   *Give addresses from your hive* step 1 one line.

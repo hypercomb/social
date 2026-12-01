@@ -52,7 +52,7 @@ const toast = (type: string, title: string, message: string): void => {
 
 /** WHERE IT GOES, said before the press (jwize, 2026-10-25: "the prompt should
  *  tell you where it is publishing to"). Per domain the branch names: the
- *  address the caller is about to give it (`stage … as <label>`), else the
+ *  address the caller is about to give it (`share … as <label>`), else the
  *  one its last publish opened at, else the one the host gives it by rule. A
  *  domain with no address a reader could open is said as itself. Empty when
  *  the branch names none, or they cannot be read — the plain message is kept. */
@@ -74,7 +74,7 @@ const destinations = async (segments: readonly string[], own: Readonly<Record<st
     const state = (zone: string): string => {
       const owned = wall?.zones().find(z => zone === z || zone.endsWith(`.${z}`))
       if (!owned) return ''
-      if (held.includes(owned)) { blocked.add(owned); return ` (${t(i18n, 'host.confirm.domain-blocked', 'blocked — Publish will open it')})` }
+      if (held.includes(owned)) { blocked.add(owned); return ` (${t(i18n, 'host.confirm.domain-blocked', 'blocked — Share will open it')})` }
       return ` (${t(i18n, 'host.confirm.domain-open', 'open')})`
     }
     const labels = zones.map(zone => (bare(own[zone] || mine.find(r => r.zone === zone)?.address || doorAddress(zone, segments, key)) || zone) + state(zone))
@@ -84,20 +84,20 @@ const destinations = async (segments: readonly string[], own: Readonly<Record<st
 
 /** Publish a branch after the participant's consent. True when it published.
  *  `own` maps a domain to the address the caller will give the branch there
- *  right after (`stage … on <domain> as <label>`), so the consent names it. */
+ *  right after (`share … on <domain> as <label>`), so the consent names it. */
 export const hostCurrentBranch = async (at?: readonly string[], own: Readonly<Record<string, string>> = {}): Promise<boolean> => {
     const i18n = get(I18N_IOC_KEY) as I18nProvider | undefined
     const lineage = get<LineageLike>(LINEAGE_KEY)
 
-    // THE TILE IS READ ONCE. A caller that already read it (`stage on`)
+    // THE TILE IS READ ONCE. A caller that already read it (`share on`)
     // passes it in: reading the tab again could publish whatever tile the tab
     // moved to meanwhile — measured 2026-10-15, two sessions sharing one tab.
     const segments = (at ?? lineage?.explorerSegments?.() ?? [])
       .map(s => String(s ?? '').trim()).filter(Boolean)
     if (segments.length === 0) {
       // The whole hive root is not a branch — name the gesture precisely.
-      toast('tip', t(i18n, 'host.title', 'Publish branch'),
-        t(i18n, 'host.not-branch', 'Navigate into the branch you want to publish, then try again.'))
+      toast('tip', t(i18n, 'host.title', 'Share branch'),
+        t(i18n, 'host.not-branch', 'Navigate into the branch you want to share, then try again.'))
       return false
     }
     const name = segments[segments.length - 1] ?? ''
@@ -120,7 +120,7 @@ export const hostCurrentBranch = async (at?: readonly string[], own: Readonly<Re
     if (!confirmed) {
       const declined = t(i18n, 'host.consent-declined', `Not published: ${path} was not allowed.`, { path })
       activity(declined, '○')
-      toast('tip', t(i18n, 'host.title', 'Publish branch'), declined)
+      toast('tip', t(i18n, 'host.title', 'Share branch'), declined)
       return false
     }
 
@@ -136,7 +136,7 @@ export const hostCurrentBranch = async (at?: readonly string[], own: Readonly<Re
     let nextNote = 0
     const onProgress = (p: PublishProgress): void => {
       if (p.phase === 'queued') {
-        activity(t(i18n, 'host.queued', 'waiting for another publish to finish…'), '○')
+        activity(t(i18n, 'host.queued', 'waiting for another share to finish…'), '○')
         return
       }
       if (p.phase === 'staging') {
@@ -158,29 +158,29 @@ export const hostCurrentBranch = async (at?: readonly string[], own: Readonly<Re
     if (!result.ok) {
       switch (result.failure) {
         case 'services':
-          toast('error', t(i18n, 'host.title', 'Publish branch'), 'Core services are not ready yet.')
+          toast('error', t(i18n, 'host.title', 'Share branch'), 'Core services are not ready yet.')
           return false
         case 'no-branch':
-          toast('tip', t(i18n, 'host.title', 'Publish branch'),
-            t(i18n, 'host.not-branch', 'Navigate into the branch you want to publish, then try again.'))
+          toast('tip', t(i18n, 'host.title', 'Share branch'),
+            t(i18n, 'host.not-branch', 'Navigate into the branch you want to share, then try again.'))
           return false
         case 'no-host':
-          toast('tip', t(i18n, 'host.title', 'Publish branch'),
+          toast('tip', t(i18n, 'host.title', 'Share branch'),
             t(i18n, 'host.no-host',
-              'Nowhere to put the bytes ({reason}) — add a host to this branch, or set one in the hosts panel, then publish again. Nothing was published.',
+              'Nowhere to put the bytes ({reason}) — add a host to this branch, or set one in the hosts panel, then share again. Nothing was shared.',
               { reason: result.reason ?? 'no node' }))
           return false
         case 'not-a-node':
-          toast('tip', t(i18n, 'host.title', 'Publish branch'),
+          toast('tip', t(i18n, 'host.title', 'Share branch'),
             t(i18n, 'publish.failure.not-a-node', "{hosts} can't take uploads. A publish goes to a domain without a port — a tunnel's name is one — or to a host on this computer. Nothing was published.",
               { hosts: result.reason ?? '' }))
           return false
         case 'seal-failed':
-          toast('error', t(i18n, 'host.title', 'Publish branch'),
+          toast('error', t(i18n, 'host.title', 'Share branch'),
             t(i18n, 'host.seal-failed', 'The branch could not be sealed (a child is cold or unresolvable) — visit its tiles once, then try again.'))
           return false
         case 'no-signer':
-          toast('error', t(i18n, 'host.title', 'Publish branch'), 'No signing key available — the hive index must be signed.')
+          toast('error', t(i18n, 'host.title', 'Share branch'), 'No signing key available — the hive index must be signed.')
           return false
         case 'not-available': {
           // The node said no (TS-4): nothing is uploading, so "publish again
@@ -188,18 +188,18 @@ export const hostCurrentBranch = async (at?: readonly string[], own: Readonly<Re
           if (result.refused) {
             const node = result.refused.host || 'The host'
             const reason = result.refused.reason || result.refused.state || 'refused'
-            toast('error', t(i18n, 'host.title', 'Publish branch'),
+            toast('error', t(i18n, 'host.title', 'Share branch'),
               t(i18n, 'host.publish.refused', `${node} refused the upload (${reason}) — nothing was published`, { node, reason }))
             return false
           }
-          toast('info', t(i18n, 'host.title', 'Publish branch'),
-            t(i18n, 'host.failed', 'The branch is still uploading — your hive index was NOT advanced, so no link points at missing bytes. Uploads retry on their own; publish again in a moment.'))
+          toast('info', t(i18n, 'host.title', 'Share branch'),
+            t(i18n, 'host.failed', 'The branch is still uploading — your hive index was NOT advanced, so no link points at missing bytes. Uploads retry on their own; share again in a moment.'))
           return false
         }
         case 'index-unsafe':
           // The refusal that protects every OTHER branch: rewriting the index
           // off a read we could not verify would drop the ones we cannot see.
-          toast('error', t(i18n, 'host.title', 'Publish branch'),
+          toast('error', t(i18n, 'host.title', 'Share branch'),
             t(i18n, 'host.index-unsafe',
               'Your hive index could not be read back ({reason}), so it was left untouched — the bytes are hosted; try again when the host answers.',
               { reason: result.reason ?? 'unreachable' }))
@@ -207,17 +207,17 @@ export const hostCurrentBranch = async (at?: readonly string[], own: Readonly<Re
         case 'index-split':
           // Visitors read an index none of the publisher's hosts holds
           // (indexHome): writing beside it would split the index in two.
-          toast('error', t(i18n, 'host.title', 'Publish branch'),
+          toast('error', t(i18n, 'host.title', 'Share branch'),
             t(i18n, 'host.index-split',
-              'Visitors at {hosts} read a copy of your hive index that none of your hosts holds, so nothing was published and every other branch is untouched. Follow the host that serves {hosts}, then publish again.',
+              'Visitors at {hosts} read a copy of your hive index that none of your hosts holds, so nothing was shared and every other branch is untouched. Follow the host that serves {hosts}, then share again.',
               { hosts: result.reason ?? '' }))
           return false
         case 'index-failed':
-          toast('error', t(i18n, 'host.title', 'Publish branch'),
+          toast('error', t(i18n, 'host.title', 'Share branch'),
             t(i18n, 'host.index-failed', 'The bytes are hosted but the hive index update failed ({reason}) — try again to retry the index.', { reason: result.reason ?? 'unknown' }))
           return false
         default:
-          toast('error', t(i18n, 'host.title', 'Publish branch'), 'Could not create the link bundle resource.')
+          toast('error', t(i18n, 'host.title', 'Share branch'), 'Could not create the link bundle resource.')
           return false
       }
     }
@@ -237,30 +237,30 @@ export const hostCurrentBranch = async (at?: readonly string[], own: Readonly<Re
         ? 'Link copied — anyone who opens it can preview, then adopt.'
         : shared
     const doneMsg = result.linkReceipted
-      ? t(i18n, 'host.done', 'Branch published. {link}', { link: linkText })
-      : t(i18n, 'host.done-pending-link', 'Branch published; the link itself is still uploading (retries automatically). {link}', { link: delivery === 'offered' ? shared : 'Link ready.' })
+      ? t(i18n, 'host.done', 'Branch shared. {link}', { link: linkText })
+      : t(i18n, 'host.done-pending-link', 'Branch shared; the link itself is still uploading (retries automatically). {link}', { link: delivery === 'offered' ? shared : 'Link ready.' })
     toast(result.status === 'confirmed' ? 'success' : 'info',
-      t(i18n, 'host.title', 'Publish branch'),
+      t(i18n, 'host.title', 'Share branch'),
       result.status === 'confirmed'
         ? doneMsg
         : t(i18n, 'host.done-unconfirmed',
-          'Branch published — its host has not served it back yet. Open /stage to watch it go live. {link}',
+          'Branch shared — its host has not served it back yet. Open /share to watch it go live. {link}',
           { link: linkText }))
 
     // Evidence of a past index wipe (or a publish from another device): our
     // own ledger names branches the live index does not carry. Reported, never
     // silently re-asserted — republishing them is the participant's call.
     if (result.missingFromIndex.length > 0) {
-      toast('info', t(i18n, 'host.title', 'Publish branch'),
+      toast('info', t(i18n, 'host.title', 'Share branch'),
         t(i18n, 'host.index-gaps',
-          '{count} branch(es) you published before are missing from your hive index — open /stage to stage them again.',
+          '{count} branch(es) you shared before are missing from your hive index — open /share to share them again.',
           { count: result.missingFromIndex.length }))
     }
 
     // A branch whose picture walk could not read a document (reach A6) is
     // named, never dropped: its picture is offered to no reader yet.
     if (result.pictureGap) {
-      toast('info', t(i18n, 'host.title', 'Publish branch'),
+      toast('info', t(i18n, 'host.title', 'Share branch'),
         t(i18n, 'publish.picture-gap',
           '{branch} was published without its picture entry — {count} of its documents are neither on this device nor on its hosts.',
           { branch: result.pictureGap.branch, count: result.pictureGap.unread.length }))

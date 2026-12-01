@@ -148,11 +148,11 @@ describe('the top: one input, Stage changes, and one Escape per level', () => {
     expect(TS).toMatch(/this\.refreshing\(\) \|\| this\.#listed\(\)\.some\(row => row\.state === 'comparing'\)/)
   })
 
-  it('locally it is staging: the words say stage, publish is the community\'s', () => {
-    expect(EN['publish.selection.publish']).toMatch(/^Stage changes/)
-    expect(EN['publish.top.none']).toMatch(/stage/)
-    expect(EN['publish.state.pending']).toBe('staging')
-    expect(EN['publish.done']).toMatch(/^Staged/)
+  it('locally it is sharing: the words say share, publish is the community\'s', () => {
+    expect(EN['publish.selection.publish']).toMatch(/^Share changes/)
+    expect(EN['publish.top.none']).toMatch(/share/)
+    expect(EN['publish.state.pending']).toBe('sharing')
+    expect(EN['publish.done']).toMatch(/^Shared/)
     expect(EN['publish.community.row-tip']).toMatch(/publish it live/)
   })
 
