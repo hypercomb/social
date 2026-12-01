@@ -166,9 +166,12 @@ describe('the host\'s refusals, in the page\'s words', () => {
   })
 })
 
-/** Pull every part the form offers into the entry: the form opens with none. */
+/** Put every part the form offers on the surface, each chosen on the rail and added from its details: the entry opens empty. */
 const pullIn = (root: HTMLElement): void => {
-  for (let offer = root.querySelector<HTMLButtonElement>('.hc-parts-offer'); offer; offer = root.querySelector<HTMLButtonElement>('.hc-parts-offer')) offer.click()
+  for (const key of [...root.querySelectorAll<HTMLButtonElement>('.hc-parts-offer:not(.is-in)')].map(offer => offer.dataset['part'])) {
+    root.querySelector<HTMLButtonElement>(`.hc-parts-offer[data-part="${key}"]`)!.click()
+    root.querySelector<HTMLButtonElement>('.hc-parts-add')!.click()
+  }
 }
 
 describe('the page', () => {
@@ -280,60 +283,134 @@ describe('the page', () => {
     expect(calls).toMatchObject({ post: 1, back: 1 })
   })
 
-  it('opens small, and holds only the parts pulled in from the tray, in the order they were pulled', () => {
+  it('opens empty, and holds only the parts put on its surface, in the order they were put there', () => {
     const { handle, root, calls } = page()
     handle.setForm(LAYOUT)
-    const offers = (): string[] => [...root.querySelectorAll('.hc-parts-offer .hc-parts-words')].map(one => one.textContent ?? '')
-    const inEntry = (): string[] => [...root.querySelectorAll('.hc-recipe-post-part textarea')].map(area => (area as HTMLTextAreaElement).dataset['kind'] ?? '')
-    // Nothing but the name and the title: every section is on offer, pictures never.
-    expect(inEntry()).toEqual([])
-    expect(handle.fields().values).toEqual({})
-    expect(offers()).toEqual(['The story', 'At a glance', 'What you need', 'How it is made', 'Watch'])
-    expect(root.querySelector('.hc-parts-title')?.textContent).toBe('Add to your entry')
-    const offer = (label: string): HTMLButtonElement => [...root.querySelectorAll<HTMLButtonElement>('.hc-parts-offer')].find(one => one.textContent?.includes(label))!
-    expect(offer('What you need').getAttribute('aria-label')).toBe('Add What you need')
-    expect(offer('What you need').title).toContain('amount first')
-    // Pulled in: it leaves the tray, joins the entry, takes the focus, and the room is measured again.
+    const rail = (): string[] => [...root.querySelectorAll<HTMLButtonElement>('.hc-parts-offer')].map(one => `${one.title}${one.classList.contains('is-in') ? ' (in)' : ''}`)
+    const onSurface = (): string[] => [...root.querySelectorAll('.hc-recipe-post-surface .hc-recipe-label')].map(one => one.textContent ?? '')
+    const offer = (label: string): HTMLButtonElement => [...root.querySelectorAll<HTMLButtonElement>('.hc-parts-offer')].find(one => one.title === label)!
+    const add = (): HTMLButtonElement => root.querySelector<HTMLButtonElement>('.hc-parts-add')!
+    // Three columns: the rail, the entry, the details.
+    const form = root.querySelector('.hc-recipe-post-form[role="form"]')!
+    expect([...form.children].map(one => one.className)).toEqual(['hc-parts', 'hc-recipe-post-entry', 'hc-parts-details'])
+    // Nothing is on the surface, not even the name: every part is on the rail, pictures never.
+    expect(onSurface()).toEqual([])
+    expect(root.querySelector('.hc-recipe-post-surface')?.classList.contains('is-empty')).toBe(true)
+    expect(root.querySelector('.hc-recipe-post-empty')?.textContent).toBe('Your entry is empty. Drag a part here from the left.')
+    expect(root.querySelectorAll('.hc-recipe-post-form input, .hc-recipe-post-form textarea')).toHaveLength(0)
+    expect(handle.fields()).toEqual({ name: '', title: '', values: {} })
+    expect(rail()).toEqual(['The name you go by', 'The title of your entry', 'The story', 'At a glance', 'What you need', 'How it is made', 'Watch'])
+    // Each part wears the icon of what it is in a recipe.
+    expect([...root.querySelectorAll('.hc-parts-offer svg')].map(one => one.getAttribute('data-mark'))).toEqual(['person', 'card', 'book', 'clock', 'basket', 'pot', 'screen'])
+    // Before a part is chosen the details say how the page works.
+    expect(root.querySelector('.hc-parts-about')?.textContent).toBe('Drag a part onto your entry. Press one to read what it is for.')
+    expect(add().hidden).toBe(true)
+    // Pressed: the details say what it is and how it is written, with a press that adds it. Nothing is added yet.
     offer('What you need').click()
+    expect(root.querySelector('.hc-parts-title')?.textContent).toBe('What you need')
+    expect(root.querySelector('.hc-parts-how')?.textContent).toContain('amount first')
+    expect(offer('What you need').getAttribute('aria-pressed')).toBe('true')
+    expect(add().textContent).toBe('Add to my entry')
+    expect(onSurface()).toEqual([])
+    // Added: it is on the surface with its instructions, takes the focus, and the room is measured again.
+    add().click()
     offer('The story').click()
-    expect(inEntry()).toEqual(['ingredients', 'text'])
-    expect(offers()).toEqual(['At a glance', 'How it is made', 'Watch'])
+    // A section whose template says nothing about it has nothing to say here either.
+    expect(root.querySelector<HTMLElement>('.hc-parts-about')?.hidden).toBe(true)
+    add().click()
+    expect(onSurface()).toEqual(['What you need', 'The story'])
+    expect(rail()).toContain('The story (in)')
+    expect(root.querySelector('.hc-recipe-post-surface .hc-recipe-hint')?.textContent).toContain('amount first')
     expect((document.activeElement as HTMLElement | null)?.dataset['kind']).toBe('text')
     expect(calls.input).toBe(2)
     expect(Object.keys(handle.fields().values)).toEqual(['ingredients', 'story'])
-    // Taken out: it is on offer again in the template's own place, focus goes to its press, and its words are kept.
+    // A part on the surface says so in the details, and can be taken out from there.
+    offer('What you need').click()
+    expect(root.querySelector<HTMLElement>('.hc-parts-in')?.hidden).toBe(false)
+    expect(add().textContent).toBe('Take it out')
+    // Taken out by its own press: it is on offer again, focus goes to its icon, and its words are kept.
     const story = root.querySelector<HTMLTextAreaElement>('textarea[data-kind="text"]')!
     story.value = 'Sundays.'
     const out = story.closest('.hc-recipe-post-part')!.querySelector<HTMLButtonElement>('.hc-recipe-post-out')!
     expect(out.getAttribute('aria-label')).toBe('Take The story out')
     out.click()
-    expect(inEntry()).toEqual(['ingredients'])
-    expect(offers()).toEqual(['The story', 'At a glance', 'How it is made', 'Watch'])
+    expect(onSurface()).toEqual(['What you need'])
     expect(document.activeElement).toBe(offer('The story'))
     expect(handle.fields().values).toEqual({ ingredients: '' })
     offer('The story').click()
+    add().click()
     expect(handle.fields().values['story']).toBe('Sundays.')
-    // Everything in: the tray says so.
-    pullIn(root)
-    expect(offers()).toEqual([])
-    expect(root.querySelector<HTMLElement>('.hc-parts-all')?.hidden).toBe(false)
-    expect(root.querySelector('.hc-parts-all')?.textContent).toBe('Everything this form offers is in your entry.')
+    // The name and the title are parts like any other.
+    offer('The name you go by').click()
+    add().click()
+    ;(document.activeElement as HTMLInputElement).value = 'Ana'
+    expect(handle.fields().name).toBe('Ana')
+    expect(handle.fields().title).toBe('')
   })
 
-  it('says at the tray that an entry holds no part yet, and takes that away once one is pulled in', () => {
+  it('takes a part dragged from the rail where it is let go on the surface, and nothing let go elsewhere', () => {
     const { handle, root } = page()
     handle.setForm(LAYOUT)
-    handle.setSaid('Add a part to your entry first, then write in it.', 'bad', 'parts')
+    const surface = root.querySelector<HTMLElement>('.hc-recipe-post-surface')!
+    surface.getBoundingClientRect = () => ({ left: 100, right: 500, top: 0, bottom: 400, width: 400, height: 400, x: 100, y: 0, toJSON: () => ({}) })
+    const offer = (label: string): HTMLButtonElement => [...root.querySelectorAll<HTMLButtonElement>('.hc-parts-offer')].find(one => one.title === label)!
+    const onSurface = (): string[] => [...root.querySelectorAll('.hc-recipe-post-surface .hc-recipe-label')].map(one => one.textContent ?? '')
+    const pointer = (target: Element, type: string, x: number, y: number): void => { target.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })) }
+    const drag = (label: string, x: number, y: number): void => {
+      const from = offer(label)
+      pointer(from, 'pointerdown', 20, 20)
+      pointer(from, 'pointermove', 60, 30)
+      expect(root.querySelector('.hc-parts-ghost')).not.toBeNull()
+      expect(surface.classList.contains('is-target')).toBe(true)
+      pointer(from, 'pointermove', x, y)
+      pointer(from, 'pointerup', x, y)
+      // The click a browser sends after the release is the drag's own, never a choice.
+      from.click()
+      expect(root.querySelector('.hc-parts-ghost')).toBeNull()
+      expect(surface.classList.contains('is-target')).toBe(false)
+    }
+    // Let go off the surface: nothing is added.
+    drag('The story', 50, 300)
+    expect(onSurface()).toEqual([])
+    drag('The story', 300, 200)
+    expect(onSurface()).toEqual(['The story'])
+    // A drag never opens the details.
+    expect(root.querySelector('.hc-parts-details')?.hasAttribute('data-chosen')).toBe(false)
+    // Let go above the middle of a part already there: it goes in above it.
+    root.querySelector<HTMLElement>('.hc-recipe-post-part')!.getBoundingClientRect = () => ({ left: 100, right: 500, top: 0, bottom: 200, width: 400, height: 200, x: 100, y: 0, toJSON: () => ({}) })
+    drag('What you need', 300, 50)
+    expect(onSurface()).toEqual(['What you need', 'The story'])
+    drag('Watch', 300, 350)
+    expect(onSurface()).toEqual(['What you need', 'The story', 'Watch'])
+    // A press that barely moves is a press: it chooses.
+    pointer(offer('At a glance'), 'pointerdown', 20, 20)
+    pointer(offer('At a glance'), 'pointermove', 22, 21)
+    pointer(offer('At a glance'), 'pointerup', 22, 21)
+    offer('At a glance').click()
+    expect(root.querySelector('.hc-parts-title')?.textContent).toBe('At a glance')
+    expect(onSurface()).toEqual(['What you need', 'The story', 'Watch'])
+  })
+
+  it('says a refusal about a part that is not on the surface beside that part\'s add press, and takes it away once it is added', () => {
+    const { handle, root } = page()
+    handle.setForm(LAYOUT)
     const line = root.querySelector<HTMLElement>('.hc-parts-said')!
+    // No name on the surface: the name is chosen, and the sentence stands with its add press.
+    handle.setSaid('Write the name you go by.', 'bad', 'name')
     expect(line.hidden).toBe(false)
     expect(line.getAttribute('role')).toBe('alert')
-    expect(line.textContent).toBe('Add a part to your entry first, then write in it.')
-    expect(document.activeElement).toBe(root.querySelector('.hc-parts-offer'))
-    expect(root.querySelector('.hc-recipe-post-said')?.textContent).toBe('Add a part to your entry first, then write in it.')
-    root.querySelector<HTMLButtonElement>('.hc-parts-offer')!.click()
+    expect(line.textContent).toBe('Write the name you go by.')
+    expect(root.querySelector('.hc-parts-title')?.textContent).toBe('The name you go by')
+    expect((document.activeElement as HTMLElement).dataset['part']).toBe('name')
+    expect(root.querySelector('.hc-recipe-post-said')?.textContent).toBe('Write the name you go by.')
+    root.querySelector<HTMLButtonElement>('.hc-parts-add')!.click()
     expect(line.hidden).toBe(true)
     // Put right: the same sentence under the press goes too.
     expect(root.querySelector('.hc-recipe-post-said')?.textContent).toBe('')
+    // An entry holding no section yet: the first section still on offer is chosen.
+    handle.setSaid('Add a part to your entry first, then write in it.', 'bad', 'parts')
+    expect(line.textContent).toBe('Add a part to your entry first, then write in it.')
+    expect(root.querySelector('.hc-parts-title')?.textContent).toBe('The story')
   })
 
   it('says a refusal under the field it is about: marked, focused, and cleared once the field is typed in', () => {
