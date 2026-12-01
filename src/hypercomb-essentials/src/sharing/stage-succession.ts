@@ -10,7 +10,7 @@
 // creation is one member); leaving mints the next one without it — an unlink,
 // never a forget. Every prior list is one `prev` back and nothing is deleted.
 //
-// The pointer `stage:<word>` → the succession's sig rides the SAME signed hive
+// The pointer `listed:<word>` → the succession's sig rides the SAME signed hive
 // index PUT as `roots` and `doors` (publish-branch.ts): one write, two
 // pointers, never two facts. `hosted` is not a stage — it is the requirement
 // the gestures check (`isClosureAvailable`) — and `published` / `live` are
@@ -30,6 +30,7 @@ import {
   type SuccessionWriteResult,
 } from '../molecule/facet-succession.js'
 import { cachedPubkey } from './head-claim-signer.js'
+import { rootUnderEitherName } from './hive-link.js'
 
 const SIG_RE = /^[0-9a-f]{64}$/
 
@@ -40,10 +41,20 @@ export type StageWord = typeof STAGE_SHARED | typeof STAGE_PUBLISHED | typeof ST
 export const STAGE_WORDS: readonly StageWord[] = Object.freeze([STAGE_SHARED, STAGE_PUBLISHED, STAGE_LIVE])
 
 /** The reserved index root key that points at an author's stage list. A
- *  pointer's name, not a molecule address: the molecule is the bare word. */
-export const STAGE_ROOT_PREFIX = 'stage:'
-export const stageRootKey = (word: StageWord): string => `${STAGE_ROOT_PREFIX}${word}`
-export const isStageRootKey = (key: unknown): boolean => String(key ?? '').startsWith(STAGE_ROOT_PREFIX)
+ *  pointer's name, not a molecule address: the molecule is the bare word.
+ *  `listed:<word>` since the word became Share (hive-link.ts); an index
+ *  written before then names it `stage:<word>`, which is read, never written. */
+export const LISTED_ROOT_PREFIX = 'listed:'
+export const LEGACY_STAGE_ROOT_PREFIX = 'stage:'
+export const listedRootKey = (word: StageWord): string => `${LISTED_ROOT_PREFIX}${word}`
+/** A list pointer under either name. */
+export const isListedRootKey = (key: unknown): boolean => {
+  const text = String(key ?? '')
+  return text.startsWith(LISTED_ROOT_PREFIX) || text.startsWith(LEGACY_STAGE_ROOT_PREFIX)
+}
+/** The claim an index names for `word`: `listed:<word>`, else the `stage:<word>` an older index still holds. */
+export const listedClaimOf = (roots: Readonly<Record<string, string>> | undefined, word: StageWord): string | undefined =>
+  rootUnderEitherName(roots, listedRootKey(word))
 
 export type StageStore = FacetStore & FacetReadStore
 
@@ -74,7 +85,7 @@ export const readStageHeads = async (word: StageWord, io: StageIo = {}): Promise
 }
 
 /** THE LIST THE READERS HOLD: the heads a stage claim lists — the claim an
- *  index's `stage:<word>` pointer names. Read from this hive's own bytes (the
+ *  index's `listed:<word>` pointer names (`stage:<word>` in an older index). Read from this hive's own bytes (the
  *  claim, its list and its envelopes are atoms this author minted), and only
  *  for a claim this author signed for this word. Empty otherwise. */
 export const claimedStageHeads = async (word: StageWord, claim: string | undefined, io: StageIo = {}): Promise<string[]> => {
@@ -137,7 +148,7 @@ export const advanceStage = async (
      *  failed write or a republish left behind never lingers (a list is
      *  reconciled against the index every time it is written). */
     keep?: (head: string) => boolean
-    /** The claim the index's `stage:<word>` pointer names (claimedStageHeads):
+    /** The claim the index's `listed:<word>` pointer names (claimedStageHeads):
      *  its heads are carried in before `keep` reconciles. */
     claim?: string
   },

@@ -327,7 +327,7 @@ describe('domain doors', () => {
 
 // ── THE STAGE LISTS RIDE THE SAME INDEX WRITE ───────────────────────────────
 // documentation/deployment-stages.md R3: one signed PUT carries the branch's
-// head AND the pointer `stage:<word>` at the author's stage succession — two
+// head AND the pointer `listed:<word>` at the author's stage succession — two
 // pointers, one signature, never two facts. A refused signature does not fail
 // the publish: the pointer is absent and the result says so.
 import { finalizeEvent, getPublicKey } from 'nostr-tools/pure'
@@ -422,7 +422,7 @@ describe('the stage lists ride the same index write', () => {
     try { await run() } finally { ioc.get = original; resetReaderPubkey() }
   }
 
-  it('publishing carries `stage:published` beside the branch head, in ONE write', async () => {
+  it('publishing carries `listed:published` beside the branch head, in ONE write', async () => {
     await withFullStore(async () => {
       const result = await publishBranch(['site'])
       expect(result.ok).toBe(true)
@@ -430,7 +430,7 @@ describe('the stage lists ride the same index write', () => {
       expect(result.stages).toEqual({ published: 'listed' })
       const write = putCalls[putCalls.length - 1]!
       expect(write[lineageKey(['site'])]).toBe(HEAD)
-      expect(write['stage:published']).toMatch(SIG64)
+      expect(write['listed:published']).toMatch(SIG64)
       expect(putCalls).toHaveLength(1)
     })
   })
@@ -440,12 +440,12 @@ describe('the stage lists ride the same index write', () => {
       const first = await publishBranch(['site'], { stages: ['shared'] })
       expect(first.ok && first.stages).toEqual({ published: 'listed', shared: 'listed' })
       const write = putCalls[putCalls.length - 1]!
-      expect(write['stage:shared']).toMatch(SIG64)
-      expect(write['stage:published']).toMatch(SIG64)
-      expect(write['stage:shared']).not.toBe(write['stage:published'])
+      expect(write['listed:shared']).toMatch(SIG64)
+      expect(write['listed:published']).toMatch(SIG64)
+      expect(write['listed:shared']).not.toBe(write['listed:published'])
       const again = await publishBranch(['site'], { stages: ['shared'] })
       expect(again.ok && again.stages).toEqual({ published: 'unchanged', shared: 'unchanged' })
-      expect(putCalls[putCalls.length - 1]!['stage:shared']).toBe(write['stage:shared'])
+      expect(putCalls[putCalls.length - 1]!['listed:shared']).toBe(write['listed:shared'])
     })
   })
 
@@ -454,7 +454,7 @@ describe('the stage lists ride the same index write', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.stages).toEqual({ published: 'refused' })
-    expect(Object.keys(putCalls[putCalls.length - 1]!).some(k => k.startsWith('stage:'))).toBe(false)
+    expect(Object.keys(putCalls[putCalls.length - 1]!).some(k => k.startsWith('listed:'))).toBe(false)
   })
 
   it('unpublishing withdraws the head from the lists — a new pointer in the same write, nothing deleted', async () => {
@@ -465,17 +465,65 @@ describe('the stage lists ride the same index write', () => {
       expect(out).toEqual({ ok: true, removed: true })
       const after = putCalls[putCalls.length - 1]!
       expect(after[lineageKey(['site'])]).toBeUndefined()
-      expect(after['stage:published']).toMatch(SIG64)
-      expect(after['stage:published']).not.toBe(before['stage:published'])
-      expect(after['stage:shared']).not.toBe(before['stage:shared'])
+      expect(after['listed:published']).toMatch(SIG64)
+      expect(after['listed:published']).not.toBe(before['listed:published'])
+      expect(after['listed:shared']).not.toBe(before['listed:shared'])
       // The pointer names the signed claim; the claim names the list; the
       // prior list is one prev back, byte for byte.
       const store = ioc.get('@hypercomb.social/Store') as ReturnType<typeof fullStore>
       const headOf = (claimSig: string): string => String(JSON.parse(store.resources.get(claimSig)!).content).split('\n')[3]!
-      const atom = JSON.parse(store.resources.get(headOf(after['stage:published']!))!)
-      expect(atom.prev).toBe(headOf(before['stage:published']!))
+      const atom = JSON.parse(store.resources.get(headOf(after['listed:published']!))!)
+      expect(atom.prev).toBe(headOf(before['listed:published']!))
       expect(atom.members).toEqual([])
     })
+  })
+})
+
+// THE SHARE NAMES (hive-link.ts): an index written before the rename names
+// the lists `stage:<word>`. Its claims are still the readers' lists, and the
+// publish names `listed:<word>`. It never writes an old name itself: keeping the
+// old name in step is the index writer's (hive-pointer.ts, mocked here).
+describe('an index that still names its lists stage:<word>', () => {
+  const ioc = (window as unknown as { ioc: { get: (k: string) => unknown } }).ioc
+  const original = ioc.get
+  const realSigner = {
+    getPublicKeyHex: async () => REAL_PUBKEY,
+    signEvent: async (event: { kind: number; created_at: number; tags: string[][]; content: string }) => finalizeEvent(event, SECRET),
+  }
+  beforeEach(() => { indexRead = { ok: false, reason: 'http', status: 404 } })
+
+  it('reads the old claim as the list, writes only the new name, and deletes nothing', async () => {
+    const store = fullStore()
+    const { resetReaderPubkey } = await import('./head-claim-signer.js')
+    const { _resetMintedFacetClaims } = await import('../molecule/facet-succession.js')
+    _resetMintedFacetClaims()
+    ioc.get = (key: string): unknown => {
+      if (key === '@hypercomb.social/Store') return store
+      if (key === '@diamondcoreprocessor.com/NostrSigner') return realSigner
+      return original(key)
+    }
+    resetReaderPubkey()
+    try {
+      await publishBranch(['site'], { stages: ['shared'] })
+      const fresh = putCalls[putCalls.length - 1]!
+      // A fresh hive never writes an old name.
+      expect(Object.keys(fresh).some(key => key.startsWith('stage:'))).toBe(false)
+      // The same index as an older client wrote it: the lists under their old names.
+      const old: Record<string, string> = {}
+      for (const [key, sig] of Object.entries(fresh)) old[key.startsWith('listed:') ? `stage:${key.slice('listed:'.length)}` : key] = sig
+      putCalls.push(old)
+      const out = await unpublishBranch(['site'])
+      expect(out).toEqual({ ok: true, removed: true })
+      const after = putCalls[putCalls.length - 1]!
+      expect(after['stage:published']).toBe(old['stage:published'])
+      expect(after['stage:shared']).toBe(old['stage:shared'])
+      expect(after['listed:published']).toMatch(SIG64)
+      // The withdrawal advanced the list the OLD pointer named: one prev back is that list.
+      const headOf = (claimSig: string): string => String(JSON.parse(store.resources.get(claimSig)!).content).split('\n')[3]!
+      const atom = JSON.parse(store.resources.get(headOf(after['listed:published']!))!)
+      expect(atom.prev).toBe(headOf(old['stage:published']!))
+      expect(atom.members).toEqual([])
+    } finally { ioc.get = original; resetReaderPubkey() }
   })
 })
 

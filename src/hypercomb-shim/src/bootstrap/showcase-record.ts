@@ -126,7 +126,7 @@ export type ZoneOwners = {
   readonly doors: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>
   readonly reached: boolean
   readonly unreadable: boolean
-  /** Heads the first owner lists as live (`stage:live`). Absent when that
+  /** Heads the first owner lists as live (`listed:live`, `stage:live` in an older index). Absent when that
    *  index has no live list: a door is enough, as it was before the list
    *  existed. Present: a head that is not in it is not on the visitor site,
    *  even when a door still names the domain. */
@@ -135,7 +135,7 @@ export type ZoneOwners = {
    *  The zone's records live there, so its ledger is the one that names this zone's sites as they are now. */
   readonly from?: string
   /** WHAT IS STAGED FOR THE COMMUNITY (jwize 2026-11-15: "you have unlocked them from their domains and staged them for
-   *  public access"): the owners' signed `staged:<zone>` record, the same shape as the showcase, which every device of
+   *  public access"): the owners' signed `shared:<zone>` record (`staged:<zone>` in an older index), the same shape as the showcase, which every device of
    *  theirs reads and writes. Never drawn for a visitor: publishing makes the showcase from it. Absent when no owner
    *  signed one, or it could not be read. */
   readonly staged?: ShowcaseRecord
@@ -160,9 +160,45 @@ export const doorsClosed = (owners: ZoneOwners, pubkey: string, lineage: string,
 /** The index key — and the pool's meaning — for one domain's showcase. */
 export const showcaseKey = (zone: string): string => `showcase:${zone}`
 
-/** The index key of what is staged for a domain's community: the showcase as it will be once published.
- *  MIRRORED: essentials sharing/showcase-record.ts stagedKey. */
-export const stagedKey = (zone: string): string => `staged:${zone}`
+/** The index key of what is shared with a domain's community: the showcase as it will be once published.
+ *  MIRRORED: essentials sharing/showcase-record.ts sharedKey. */
+export const sharedKey = (zone: string): string => `shared:${zone}`
+
+/** THE WORD IS SHARE (2026-12-01). Old index root prefix → the one that replaced it. A reader takes the new name first
+ *  and the old one only where the new is absent; a writer writes the new name, and on an index that already holds an old
+ *  name the old name moves with it (carryRenamedRootsForward). MIRRORED: essentials sharing/hive-link.ts. */
+const RENAMED_ROOT_PREFIXES: readonly (readonly [legacy: string, current: string])[] = [['stage:', 'listed:'], ['staged:', 'shared:']]
+
+const currentRootKey = (key: string): string | null => {
+  for (const [legacy, current] of RENAMED_ROOT_PREFIXES) if (key.startsWith(legacy) && key.length > legacy.length) return current + key.slice(legacy.length)
+  return null
+}
+
+/** What `roots` names under `key`, read under its old name when the new one is absent. */
+export const rootUnderEitherName = (roots: Readonly<Record<string, unknown>> | undefined, key: string): unknown => {
+  if (!roots) return undefined
+  if (roots[key] !== undefined) return roots[key]
+  for (const [legacy, current] of RENAMED_ROOT_PREFIXES) {
+    if (key.startsWith(current) && key.length > current.length) return roots[legacy + key.slice(current.length)]
+  }
+  return undefined
+}
+
+/** THE DUAL POINTER (essentials hive-link.ts): each old-named root is named under its new name where that is free;
+ *  where both are named and differ, the one this write moved (against `previous`, the index it replaces) wins, and
+ *  with no `previous` the new name does. Nothing is deleted; a fresh index gets no old name. */
+export const carryRenamedRootsForward = (roots: Record<string, string>, previous?: Readonly<Record<string, unknown>>): Record<string, string> => {
+  const out = { ...roots }
+  for (const [key, value] of Object.entries(roots)) {
+    const current = currentRootKey(key)
+    if (!current) continue
+    if (!(current in roots)) { out[current] = value; continue }
+    if (roots[current] === value) continue
+    if (previous === undefined || previous[current] !== roots[current]) out[key] = roots[current]!
+    else out[current] = value
+  }
+  return out
+}
 
 /** Do two records name the same creations (order and duplicates aside)? */
 export const sameItems = (a: readonly ShowcaseItem[], b: readonly ShowcaseItem[]): boolean => {
@@ -171,8 +207,8 @@ export const sameItems = (a: readonly ShowcaseItem[], b: readonly ShowcaseItem[]
   return left.size === right.size && [...left].every(id => right.has(id))
 }
 
-/** The index key of the author's live list: the heads a visitor site may show. */
-const LIVE_ROOT = 'stage:live'
+/** The index key of the author's live list: the heads a visitor site may show (`stage:live` in an older index). */
+const LIVE_ROOT = 'listed:live'
 
 /** Bytes at `sig` whose hash is `sig`, from either face of the origin. */
 const verified = async (origin: string, sig: string, limit: number): Promise<unknown | null> => {
@@ -184,7 +220,7 @@ const verified = async (origin: string, sig: string, limit: number): Promise<unk
   return null
 }
 
-/** The heads an author's `stage:live` claim lists, or null when the claim
+/** The heads an author's `listed:live` claim lists, or null when the claim
  *  cannot be read. An empty set is a list that names nothing. */
 const readLiveHeads = async (origin: string, root: string, owner: string): Promise<ReadonlySet<string> | null> => {
   if (!SIG.test(root)) return null
@@ -428,10 +464,10 @@ export const readZoneOwners = async (zone: string, owners: readonly string[], si
     doors.set(pubkey, opened)
     if (!liveRead) {
       liveRead = true
-      const root = String(content?.roots?.[LIVE_ROOT] ?? '').toLowerCase()
+      const root = String(rootUnderEitherName(content?.roots, LIVE_ROOT) ?? '').toLowerCase()
       if (SIG.test(root)) live = await readLiveHeads(origin, root, pubkey)
     }
-    const stagedSig = String(content?.roots?.[stagedKey(zone)] ?? '').toLowerCase()
+    const stagedSig = String(rootUnderEitherName(content?.roots, sharedKey(zone)) ?? '').toLowerCase()
     if (!stagedRead && SIG.test(stagedSig)) {
       // The first owner who names a staged list decides it, as the showcase is decided.
       stagedRead = true

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { finalizeEvent, getPublicKey } from 'nostr-tools/pure'
-import { ROOT_MOVED, clearHiveRoot, setHostListing, fetchHiveIndex, ownHiveRoot, putHiveManifest, setHiveRoot, type HiveIndexResult, type PutHiveResult } from './hive-pointer.js'
+import { ROOT_MOVED, changeHiveRoots, clearHiveRoot, setHostListing, fetchHiveIndex, ownHiveRoot, putHiveManifest, setHiveRoot, type HiveIndexResult, type PutHiveResult } from './hive-pointer.js'
 import { HIVE_LINK_VERSION } from './hive-link.js'
 
 const PUB = 'a'.repeat(64)
@@ -247,6 +247,55 @@ describe('putHiveManifest signed content', () => {
       shell.ioc = original
       globalThis.fetch = fetchBefore
     }
+  })
+})
+
+// THE SHARE NAMES (hive-link.ts): every write names an old-named root under its new name too, and the old name
+// moves with the new one; nothing is deleted, and an index with no old names is signed as given.
+describe('putHiveManifest carries the share names forward', () => {
+  it('names stage:<word> and staged:<zone> under listed:<word> and shared:<zone>, and deletes nothing', async () => {
+    const shell = globalThis as unknown as { ioc?: { get: (key: string) => unknown } }
+    const original = shell.ioc
+    const signEvent = vi.fn(async (event: { kind: number; created_at: number; tags: string[][]; content: string }) =>
+      ({ ...event, pubkey: PUB }))
+    const fetchBefore = globalThis.fetch
+    shell.ioc = { get: key => key === '@diamondcoreprocessor.com/NostrSigner' ? { signEvent } : original?.get(key) }
+    globalThis.fetch = vi.fn(async () => new Response('', { status: 200 })) as typeof fetch
+    try {
+      const NEWER = '3'.repeat(64)
+      const roots = { arkanoid: OTHER, 'stage:published': SIG, 'stage:live': OTHER, 'listed:live': NEWER, 'staged:example.com': SIG }
+      expect((await putHiveManifest(HOST, roots, {}, 1600000000)).ok).toBe(true)
+      const signed = signEvent.mock.calls.find(([event]) => event.kind === 30564)?.[0]
+      // `listed:live` is this write's word (nothing could be read to compare), so `stage:live` follows it.
+      expect(JSON.parse(signed!.content).roots).toEqual({
+        ...roots, 'listed:published': SIG, 'shared:example.com': SIG, 'stage:live': NEWER,
+      })
+      // A fresh index has nothing to carry: signed exactly as given.
+      signEvent.mockClear()
+      expect((await putHiveManifest(HOST, { arkanoid: OTHER, 'listed:published': SIG }, {}, 1600000001)).ok).toBe(true)
+      expect(JSON.parse(signEvent.mock.calls.find(([event]) => event.kind === 30564)![0].content).roots)
+        .toEqual({ arkanoid: OTHER, 'listed:published': SIG })
+    } finally {
+      shell.ioc = original
+      globalThis.fetch = fetchBefore
+    }
+  })
+})
+
+describe('a renamed root is taken out under both its names', () => {
+  it('clearHiveRoot takes the old name too, so the next write cannot carry it back', async () => {
+    const both = harness(verified({ 'shared:example.com': SIG, 'staged:example.com': OTHER, arkanoid: OTHER }))
+    expect(await clearHiveRoot(HOST, 'shared:example.com', both.deps)).toMatchObject({ ok: true, sig: SIG })
+    expect(both.puts[0]!.roots).toEqual({ arkanoid: OTHER })
+    const onlyOld = harness(verified({ 'staged:example.com': OTHER, arkanoid: OTHER }))
+    expect(await clearHiveRoot(HOST, 'shared:example.com', onlyOld.deps)).toMatchObject({ ok: true, sig: OTHER })
+    expect(onlyOld.puts[0]!.roots).toEqual({ arkanoid: OTHER })
+  })
+  it('changeHiveRoots drops the old name with the new', async () => {
+    const { deps, puts } = harness(verified({ 'staged:example.com': OTHER, arkanoid: OTHER }))
+    const result = await changeHiveRoots(HOST, { drop: ['shared:example.com'] }, deps)
+    expect(result).toMatchObject({ ok: true, dropped: { 'shared:example.com': OTHER } })
+    expect(puts[0]!.roots).toEqual({ arkanoid: OTHER })
   })
 })
 

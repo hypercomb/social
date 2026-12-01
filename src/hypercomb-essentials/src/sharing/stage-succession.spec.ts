@@ -172,10 +172,21 @@ describe('the stage lists', () => {
     expect(await stage.readStageHeads('live', { store, pubkey: null })).toEqual([])
   })
 
-  it('names the reserved pointer key for a word, and nothing else is a stage key', () => {
-    expect(stage.stageRootKey('shared')).toBe('stage:shared')
-    expect(stage.isStageRootKey('stage:published')).toBe(true)
-    expect(stage.isStageRootKey('site/blog')).toBe(false)
+  it('names the reserved pointer key for a word, and nothing else is a list key', () => {
+    expect(stage.listedRootKey('shared')).toBe('listed:shared')
+    expect(stage.isListedRootKey('listed:published')).toBe(true)
+    // An index written before the word became Share names it `stage:<word>`: still a list pointer, never a branch.
+    expect(stage.isListedRootKey('stage:published')).toBe(true)
+    expect(stage.isListedRootKey('site/blog')).toBe(false)
+  })
+
+  it('reads a claim under the new name first, the old name only where the new is absent', () => {
+    const A = 'a'.repeat(64)
+    const B = 'b'.repeat(64)
+    expect(stage.listedClaimOf({ 'listed:live': A, 'stage:live': B }, 'live')).toBe(A)
+    expect(stage.listedClaimOf({ 'stage:live': B }, 'live')).toBe(B)
+    expect(stage.listedClaimOf({ 'stage:published': B }, 'live')).toBeUndefined()
+    expect(stage.listedClaimOf(undefined, 'live')).toBeUndefined()
   })
 })
 

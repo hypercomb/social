@@ -43,7 +43,8 @@ import {
   STAGE_PUBLISHED,
   STAGE_SHARED,
   advanceStage,
-  stageRootKey,
+  listedClaimOf,
+  listedRootKey,
   withdrawStage,
   type StageWord,
 } from './stage-succession.js'
@@ -699,7 +700,7 @@ async function publishBranchNow(
   // THE STAGE LISTS (documentation/deployment-stages.md R2, R3). `published`
   // always; whatever else the act names (`join` names `shared`). Each list is
   // the author's next succession with THIS head as the member and the branch's
-  // previous head dropped; its pointer `stage:<word>` rides THIS index write —
+  // previous head dropped; its pointer `listed:<word>` rides THIS index write —
   // one signature, two pointers, never two facts. A refused signature does not
   // fail the publish: the pointer is simply absent and the result says so.
   // A list is RECONCILED against the index every time it is written: a head
@@ -722,7 +723,7 @@ async function publishBranchNow(
     // other gesture may or may not have primed.
     // The readers' list is carried in (claimedStageHeads): the claim the
     // index this write replaces names.
-    const claim = read.ok ? read.manifest.roots[stageRootKey(word)] : undefined
+    const claim = read.ok ? listedClaimOf(read.manifest.roots, word) : undefined
     const advanced = await advanceStage(word, { add: [sealed], keep, claim }, { pubkey })
     if (!advanced.ok) { stages[word] = 'refused'; continue }
     stages[word] = advanced.changed ? 'listed' : 'unchanged'
@@ -731,7 +732,7 @@ async function publishBranchNow(
     // (acceptHeadClaim), and only then follows it to the list. An unchanged
     // list whose claim this replica cannot name yields no pointer.
     if (!SIG_RE.test(advanced.claim)) continue
-    stageRoots[stageRootKey(word)] = advanced.claim
+    stageRoots[listedRootKey(word)] = advanced.claim
     // The claim, the succession and its envelopes travel with the closure: a
     // stranger who reads the pointer must find the atoms on the same host.
     for (const sig of [advanced.claim, advanced.head, ...advanced.envelopes]) {
@@ -1026,7 +1027,7 @@ async function unpublishBranchNow(
 }
 
 /** Withdraw `heads` from each stage list; the changed pointers, keyed
- *  `stage:<word>`, for the caller's index write. A list that never named a
+ *  `listed:<word>`, for the caller's index write. A list that never named a
  *  head is untouched and yields no pointer. Refusals (no identity, no
  *  signature) yield nothing — the withdrawal of the index key stands alone. */
 async function withdrawFromStages(
@@ -1035,15 +1036,15 @@ async function withdrawFromStages(
   hostSync: HostSyncLike | undefined,
   pubkey: string,
   keepFor: (word: StageWord) => (head: string) => boolean = () => () => true,
-  /** The index's roots: its `stage:<word>` claims are the readers' lists. */
+  /** The index's roots: its `listed:<word>` claims (`stage:<word>` in an older index) are the readers' lists. */
   claims: Record<string, string> = {},
 ): Promise<Record<string, string>> {
   const pointers: Record<string, string> = {}
   const gone = heads.filter(h => SIG_RE.test(h))
   for (const word of words) {
-    const next = await withdrawStage(word, gone, { pubkey }, keepFor(word), claims[stageRootKey(word)])
+    const next = await withdrawStage(word, gone, { pubkey }, keepFor(word), listedClaimOf(claims, word))
     if (!next.ok || !next.changed || !SIG_RE.test(next.claim)) continue
-    pointers[stageRootKey(word)] = next.claim
+    pointers[listedRootKey(word)] = next.claim
     for (const sig of [next.claim, next.head, ...next.envelopes]) await hostSync?.markPublic?.(sig, 'resource', true, false)
   }
   return pointers
@@ -1149,9 +1150,9 @@ async function setBranchDoorsNow(
   const hostSync = get<HostSyncLike>(HOST_SYNC_KEY)
   hostSync?.addPublishNodes?.(nodes)
   const liveHeads = liveHeadsOf(roots, doors)
-  const live = await advanceStage(STAGE_LIVE, { add: [head], keep: h => liveHeads.has(h), claim: roots[stageRootKey(STAGE_LIVE)] }, { pubkey })
+  const live = await advanceStage(STAGE_LIVE, { add: [head], keep: h => liveHeads.has(h), claim: listedClaimOf(roots, STAGE_LIVE) }, { pubkey })
   if (live.ok && live.changed && SIG_RE.test(live.claim)) {
-    roots[stageRootKey(STAGE_LIVE)] = live.claim
+    roots[listedRootKey(STAGE_LIVE)] = live.claim
     for (const sig of [live.claim, live.head, ...live.envelopes]) await hostSync?.markPublic?.(sig, 'resource', true, false)
   }
   const put = await putHiveManifest(indexHost, roots, doors,

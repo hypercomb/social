@@ -212,7 +212,7 @@ essentials `publish-history.ts`).
   one record `{kind: 'publish:history', payload: {public: true}}` means the
   branch's history is public. Absent, unreadable or not held: head only.
 - **Per branch.** Only roots that name a branch are read — keys with a
-  `word:` prefix (`install:`, `plan:`, `binding:`, `pool:`, `stage:`,
+  `word:` prefix (`install:`, `plan:`, `binding:`, `pool:`, `listed:` (once `stage:`), `shared:`,
   `follow:`, `event:` and the rest) never carry the flag. The flag on one
   branch never opens another branch's history.
 - **The latest head is the only authority.** When the index moves, the worker

@@ -118,7 +118,7 @@ export function vocabularyRootOf(roots: Record<string, string>): string | null {
 
 /** A RESERVED root key — a pointer's name, never a branch. The reservation
  *  is a colon with word characters on BOTH sides (`vocabulary:hive`,
- *  `format:hive`, `install:<channel>`, `stage:<word>`): a lineage key folds
+ *  `format:hive`, `install:<channel>`, `listed:<word>`): a lineage key folds
  *  every segment, and only a symbol-only segment falls back to its raw text
  *  (the "NARROWER THAN IT READS" note above), so a bare `:` can occur in a
  *  branch key but `word:word` cannot. Every such key is a pointer at a
@@ -380,4 +380,73 @@ export function encodeHiveLinkBundle(b: HiveLinkBundle): Blob {
     ...(b.rootSig ? { rootSig: b.rootSig } : {}),
   }
   return new Blob([JSON.stringify(ordered)], { type: 'application/json' })
+}
+
+// ── THE SHARE NAMES ─────────────────────────────────────────────────────────
+//
+// THE WORD IS SHARE (jwize 2026-12-01: "the pools changing is fine"; "new installs will never know the old ones
+// existed"). Two kinds of signed index root were named for the old word: an author's lists (`stage:<word>`, now
+// `listed:<word>`) and what a front door shares with its community (`staged:<zone>`, now `shared:<zone>`).
+//
+// A READ-BOTH MIGRATION (documentation/deployment-stages.md, "The share names"). Readers take the new name first and
+// the old one only where the new is absent; writers write the new name. An index that still holds an old name gets
+// the new one beside it at its next write — the same signature, copied forward — and from then on the old name moves
+// with the new one (carryRenamedRootsForward), so a reader that knows only the old name is never left behind. Nothing
+// is deleted (DATA NEVER HEALS, doctrine H2/H3: a forward commit). A fresh hive never writes an old name, so it never
+// shows one.
+//
+// MIRRORED: hypercomb-shim/src/bootstrap/showcase-record.ts (its readers) and device-owner.ts, managed-publish.ts
+// (its writers).
+/** Old prefix → the prefix that replaced it. `stage:` never matches `staged:` (the sixth character differs). */
+export const RENAMED_ROOT_PREFIXES: readonly (readonly [legacy: string, current: string])[] = Object.freeze([
+  Object.freeze(['stage:', 'listed:'] as const),
+  Object.freeze(['staged:', 'shared:'] as const),
+])
+
+/** The current name for an old-named root, or null when `key` is not an old name. */
+export const currentRootKey = (key: string): string | null => {
+  for (const [legacy, current] of RENAMED_ROOT_PREFIXES) if (key.startsWith(legacy) && key.length > legacy.length) return current + key.slice(legacy.length)
+  return null
+}
+
+/** The old name a current root was once written under, or null when `key` was never renamed. Read-only: no writer
+ *  may use it. */
+export const legacyRootKey = (key: string): string | null => {
+  for (const [legacy, current] of RENAMED_ROOT_PREFIXES) if (key.startsWith(current) && key.length > current.length) return legacy + key.slice(current.length)
+  return null
+}
+
+/** What the index names under `key`, read under its old name when the new one is absent. */
+export const rootUnderEitherName = (roots: Readonly<Record<string, string>> | undefined, key: string): string | undefined => {
+  if (!roots) return undefined
+  if (typeof roots[key] === 'string') return roots[key]
+  const legacy = legacyRootKey(key)
+  return legacy && typeof roots[legacy] === 'string' ? roots[legacy] : undefined
+}
+
+/** THE DUAL POINTER, for an index that already holds an old name (CLAUDE.md, DATA NEVER HEALS: "dual-pointer … advance
+ *  to the SAME atom"). For each old-named root in `roots`:
+ *   - the new name is absent: it is named, with the same signature (the copy forward, once);
+ *   - this write moved the new name (it differs from `previous`, or there is no `previous`): the old name follows it,
+ *     so a reader that only knows the old name still reads what is current;
+ *   - otherwise, when the two differ, an older client moved the old name since: the new name follows it.
+ *  Nothing is deleted, and a root never named under an old name never gets one, so a fresh index has none.
+ *  Returns `roots` itself when nothing changes, so an index without old names is signed exactly as given. */
+export const carryRenamedRootsForward = (
+  roots: Record<string, string>,
+  /** The roots of the index this write replaces; undefined when it could not be read. */
+  previous?: Readonly<Record<string, string>>,
+): Record<string, string> => {
+  let out: Record<string, string> | null = null
+  const set = (key: string, value: string): void => { out ??= { ...roots }; out[key] = value }
+  for (const [key, value] of Object.entries(roots)) {
+    const current = currentRootKey(key)
+    if (!current) continue
+    if (!(current in roots)) { set(current, value); continue }
+    if (roots[current] === value) continue
+    const movedNow = previous === undefined || previous[current] !== roots[current]
+    if (movedNow) set(key, roots[current]!)
+    else set(current, value)
+  }
+  return out ?? roots
 }

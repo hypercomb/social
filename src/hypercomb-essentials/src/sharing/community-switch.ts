@@ -13,14 +13,14 @@
 // in its domains still, gray again. One version of a name is live at a time: picking one takes the other
 // versions of that name out in the same write.
 //
-// The front door keeps a staged list of its own (`staged:<zone>`, what its Publish will sign). When one is
+// The front door keeps a shared list of its own (`shared:<zone>`, what its Publish will sign). When one is
 // signed, the same difference is applied to it, so a phone that publishes what is staged does not undo
 // what was done here.
 
 import { ROOT_MOVED } from './hive-pointer.js'
 import { publisherKeyHex } from './key-list.client.js'
 import { promoteForCommunity, type CommunityPromotion } from './promote.js'
-import { doorsOnZone, readSignedAt, showcaseKey, signShowcase, stagedKey, type Showcase, type ShowcaseItem } from './showcase-record.js'
+import { doorsOnZone, readSignedAt, showcaseKey, signShowcase, sharedKey, type Showcase, type ShowcaseItem } from './showcase-record.js'
 
 const SIG = /^[0-9a-f]{64}$/
 const ZONE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/
@@ -117,6 +117,6 @@ export async function switchInCommunity(request: CommunitySwitch, deps: Communit
   const live = await settle(zone, showcaseKey(zone), switched, true, deps, own)
   if (!live.ok || !live.changed) return live
   // The front door's staged list follows, when it has one. Its failure never undoes what went live.
-  await settle(zone, stagedKey(zone), switched, false, deps).catch(() => null)
+  await settle(zone, sharedKey(zone), switched, false, deps).catch(() => null)
   return live
 }

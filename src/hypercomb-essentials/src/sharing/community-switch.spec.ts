@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { ROOT_MOVED } from './hive-pointer.js'
 import { switchInCommunity, switchedItems } from './community-switch.js'
-import { showcaseKey, stagedKey, type Showcase, type ShowcaseItem } from './showcase-record.js'
+import { showcaseKey, sharedKey, type Showcase, type ShowcaseItem } from './showcase-record.js'
 
 const me = 'a'.repeat(64)
 const them = 'b'.repeat(64)
@@ -117,13 +117,13 @@ describe('a press in the community', () => {
   })
 
   it('the front door\'s staged list follows when it has one, and is not started when it has none', async () => {
-    const withStaged = store({ [showcaseKey(zone)]: { zone, items: [], domains: [] }, [stagedKey(zone)]: { zone, items: [mine('z')], domains: [] } })
+    const withStaged = store({ [showcaseKey(zone)]: { zone, items: [], domains: [] }, [sharedKey(zone)]: { zone, items: [mine('z')], domains: [] } })
     await switchInCommunity({ zone, item: theirs('arkanoid'), on: true }, deps(withStaged))
-    expect(withStaged.held.get(stagedKey(zone))?.record.items).toEqual([mine('z'), theirs('arkanoid')])
+    expect(withStaged.held.get(sharedKey(zone))?.record.items).toEqual([mine('z'), theirs('arkanoid')])
 
     const without = store({ [showcaseKey(zone)]: { zone, items: [], domains: [] } })
     await switchInCommunity({ zone, item: theirs('arkanoid'), on: true }, deps(without))
-    expect(without.held.has(stagedKey(zone))).toBe(false)
+    expect(without.held.has(sharedKey(zone))).toBe(false)
   })
 
   it('another device saving meanwhile: read again and the difference applied to what it saved', async () => {

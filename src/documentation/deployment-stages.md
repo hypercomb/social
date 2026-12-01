@@ -100,7 +100,7 @@ lists a directory. The publisher's signed record — the hive index
 `/<sign('hive:indexes')>/<pubkey>` (kind 30564) today; the attested head map when
 `publish-branch.ts` moves onto it per the lineage doc's migration table —
 carries, in the SAME signed PUT, a pointer per stage: the root key
-`stage:<word>` whose value is the sig of the author's SIGNED HEAD CLAIM for
+`listed:<word>` whose value is the sig of the author's SIGNED HEAD CLAIM for
 that stage — the same bytes as the bucket file, kept as a root resource so
 one GET reaches it on any host — beside the per-branch `roots` and `doors`
 legacy readers keep using. A reader GETs the claim, verifies it against
@@ -133,7 +133,7 @@ index it started from. So, in `publish-branch.ts` and `stage-succession.ts`:
    carries. A publish adds the home to its nodes before uploading, so the
    bytes land where readers read. If no host holds what the readers read,
    the publish stops with `index-split` and writes nothing.
-2. Every stage write carries in the heads the index's own `stage:<word>`
+2. Every stage write carries in the heads the index's own `listed:<word>`
    claim lists (`claimedStageHeads`) before it reconciles. A list cut by a
    write from the wrong index gets its members back on the next write.
 3. "Answers at" is said only when the index at the address handed out names
@@ -212,7 +212,7 @@ tile named `published`; an author's tile of that name and their published
 list are the SAME succession in the same bucket. Under this document that is
 literal: your `published` molecule IS the place in your hive that lists what
 you published. It is put to the owner in §6.2. Colon meanings stay reserved
-for system pools; the pointer key `stage:<word>` in the index is a pointer's
+for system pools; the pointer key `listed:<word>` in the index is a pointer's
 name, not a molecule address.
 
 ## 4. What changes in the code, in order
@@ -223,7 +223,7 @@ name, not a molecule address.
    dropped, and the claim, the succession and the envelopes go wherever the
    sealed closure went (`answering`, via `markPublic` as resources) and are
    receipted beside the link bundle before `confirmed` (`stagesReceipted`).
-   `stage:published` (and every stage the act names — `join` names
+   `listed:published` (and every stage the act names — `join` names
    `shared`) rides the same signed `putHiveManifest`. A refused signature
    returns `ok:true` with `stages.<word>: 'refused'`, never a failed
    publish. WITHDRAWAL rides the same writes: `unpublishBranch` mints the
@@ -317,7 +317,7 @@ a published branch; its children are molecules, and a name is a grammar
 placeholder). The host declares which of those names are the cadence — a
 succession in the branch's own molecule, kind `succession`, whose members
 are envelopes over the branch's slot tiles, relation `template` — and the
-list rides the host's signed index as `stage:template`, exactly like a
+list rides the host's signed index as `listed:template`, exactly like a
 stage pointer (R3). Undeclared children are the host's content, not the
 place's shape. Declaring is a panel act on the branch's row; nothing is
 inferred from a branch as it stands.
@@ -356,9 +356,75 @@ template the host's CURRENT index names, so an old percentage never
 lingers, and the previous template is one `prev` back.
 
 **What this adds to the build**, in order after §4 steps 4–6: (a) the
-template list and its `stage:template` pointer (a `declare` act on the
+template list and its `listed:template` pointer (a `declare` act on the
 publish panel's row, reusing `advanceStage` with the word `template`);
 (b) the outline paint for an unfilled slot in the superimposed render;
 (c) the fulfilment cache and its percentage on the row and at the place;
 (d) enrolment of a template-named tile into the joiner's `shared` head at
 the next advance.
+
+## 8. The share names (2026-12-01)
+
+The participant's word became *Share* (PR 245), and jwize decided the index
+keys follow it: "the pools changing is fine", "new installs will never know
+the old ones existed". The names were signed off the same day:
+
+| Was | Is | What it names |
+|---|---|---|
+| `stage:<word>` | `listed:<word>` | an author's signed list claim (`listed:shared`, `listed:published`, `listed:live`) |
+| `staged:<zone>` | `shared:<zone>` | what a front door shares with its community (`shared:jwize.com`) |
+| bridge `t: 'stage'` | bridge `t: 'share'` | the page asking the hive beside it to change that list |
+
+The molecule a list lives in is unchanged: it is still `sign(word)`. Only the
+pointer's name in the index moved.
+
+**S1 — Read both, new first.** Every reader takes the new name and falls
+back to the old one only where the new is absent: essentials
+`listedClaimOf` (stage-succession.ts) and `readSignedAt` (showcase-record.ts,
+whose returned `sig` stays the NEW name's, so a compare-and-swap expects the
+new name free), and the shim's `rootUnderEitherName` for `listed:live` and
+`shared:<zone>` (showcase-record.ts).
+
+**S2 — Write the new name.** `publish-branch.ts`, `showcase-bridge.ts`,
+`community-switch.ts` and the shim's `device-owner.ts` write only `listed:`
+and `shared:`. A fresh hive therefore never holds, writes or shows a `stage:`
+or `staged:` root.
+
+**S3 — The dual pointer, only where an old name already is (DATA NEVER
+HEALS, H2/H3).** Every index write passes through
+`carryRenamedRootsForward` (essentials `hive-link.ts`, called in
+`putHiveManifestNow`; mirrored in the shim's `device-owner.ts` and
+`managed-publish.ts`). An index that holds an old name gets the new name
+beside it, with the same signature, at its next write. From then on the two
+move together: the name this write moved wins, and the other follows to the
+same atom, so a reader that knows only the old name (an older shim, an older
+device's hive) still reads what is current. Nothing is deleted. Taking a
+renamed root out (`clearHiveRoot`, `changeHiveRoots`) takes it out under
+both names, or the next write would carry it back.
+
+**S4 — The bridge asks with the word the hive knows.** A hive answers
+`hello` with `share: true`; the shim's `owner-bridge.ts` then sends
+`t: 'share'`, and to a hive that did not say so (an older package) it sends
+`t: 'stage'`. A newer hive takes both. Pages and hives of either age
+understand each other, in any order.
+
+**S5 — The deploy order.**
+
+1. **The shim first** (the front door bundle the worker deploy carries, with
+   `build:vendor`; WORKER DEPLOY, STAGED). It reads both names, keeps old
+   names moving on an index that has them, and asks an older hive with
+   `stage`. Nothing it reads or writes breaks an older hive.
+2. **The worker** has no functional change (`branchRoot` already refuses
+   every `word:` key; only its comment names `listed:` and `shared:`). It
+   ships with step 1 or any later deploy.
+3. **Then the essentials package** (`publish:revision`). From here a hive
+   writes the new names. A FRESH index it starts holds only `listed:` and
+   `shared:`, which a shim older than step 1 cannot read, so the package
+   must not reach the install channel before the shim is live. An existing
+   index keeps both names in step (S3), so an older shim or device keeps
+   working there either way.
+
+Devices update their package at their own pace. While one device still runs
+an older package it writes only the old names; the next write from an
+updated device sees the old name moved and carries it into the new one
+(S3), so nothing that device did is lost.

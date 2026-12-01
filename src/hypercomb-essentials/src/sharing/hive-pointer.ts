@@ -16,7 +16,7 @@
 
 import { get, nip98Authorization, nip98Template, poolKindOfMeaning, registerPoolMeaning, SignatureService } from '@hypercomb/core'
 import { verifyEvent } from 'nostr-tools/pure'
-import { HIVE_INDEX_EVENT_KIND, HIVE_LINK_VERSION } from './hive-link.js'
+import { HIVE_INDEX_EVENT_KIND, HIVE_LINK_VERSION, carryRenamedRootsForward, legacyRootKey } from './hive-link.js'
 import { isPoweredEntrance, readAddresses, readDoorsOf, readEntrances, type ZoneEntrance } from './zone-door.js'
 
 /** The key-list client (whose index is mine, which keys an anchor lists). LAZY:
@@ -427,6 +427,12 @@ async function putHiveManifestNow(
     replaces = read.manifest.createdAt
   }
 
+  // THE SHARE NAMES (hive-link.ts): a root an older index holds under its old name (`stage:<word>`,
+  // `staged:<zone>`) is named under the new one too, and the old name moves with the new one from then on. Nothing
+  // is deleted; an index with no old names is signed as given.
+  const noIndexYet = !!read && !read.ok && read.reason === 'http' && read.status === 404
+  roots = carryRenamedRootsForward(roots, read?.ok ? read.manifest.roots : noIndexYet ? {} : undefined)
+
   let signed: Record<string, unknown>
   try {
     const content: Record<string, unknown> = { ...previousContent, v: HIVE_LINK_VERSION, roots }
@@ -755,8 +761,11 @@ export async function clearHiveRoot(host: string, key: string, deps: SetHiveRoot
   const read = await fetchIndex(host, pubkey)
   if (!read.ok && !(read.reason === 'http' && read.status === 404)) return refuse(`index-unsafe: ${read.reason}`)
   const existing = read.ok ? read.manifest.roots : {}
-  if (!(cleanKey in existing)) return { ok: true, key: cleanKey, sig: '', host, pubkey, createdAt: read.ok ? read.manifest.createdAt : 0, reason: 'unchanged' }
-  const { [cleanKey]: gone, ...rest } = existing
+  // A renamed root goes under both its names: left under the old one, the next write would carry it forward again.
+  const twin = legacyRootKey(cleanKey)
+  if (!(cleanKey in existing) && !(twin && twin in existing)) return { ok: true, key: cleanKey, sig: '', host, pubkey, createdAt: read.ok ? read.manifest.createdAt : 0, reason: 'unchanged' }
+  const { [cleanKey]: gone = twin ? existing[twin] : undefined, ...rest } = existing
+  if (twin) delete rest[twin]
   const put = await putManifest(host, rest, read.ok ? read.manifest.doors ?? {} : {},
     read.ok ? read.manifest.createdAt : 0, read.ok ? read.manifest.signedContent : undefined)
   if (!put.ok) return refuse(put.reason ?? 'index write failed')
@@ -821,7 +830,11 @@ export async function changeHiveRoots(host: string, change: HiveRootsChange, dep
   const held = (key: string): string | null => String(existing[key] ?? '').toLowerCase() || null
 
   const dropped: Record<string, string> = {}
-  for (const key of drops) if (key in existing) dropped[key] = existing[key]
+  for (const key of drops) {
+    const twin = legacyRootKey(key)
+    if (key in existing) dropped[key] = existing[key]
+    else if (twin && twin in existing) dropped[key] = existing[twin]
+  }
   const named: Record<string, string> = {}
   for (const [key, sig] of sets) if (held(key) !== sig) named[key] = sig
   if (Object.keys(dropped).length + Object.keys(named).length === 0) {
@@ -838,7 +851,12 @@ export async function changeHiveRoots(host: string, change: HiveRootsChange, dep
   for (const key of [...drops, ...sets.map(([key]) => key)]) expectRoots[key] = held(key)
 
   const next: Record<string, string> = { ...existing }
-  for (const key of drops) delete next[key]
+  for (const key of drops) {
+    delete next[key]
+    // A renamed root goes under both its names (clearHiveRoot).
+    const twin = legacyRootKey(key)
+    if (twin) delete next[twin]
+  }
   for (const [key, sig] of sets) next[key] = sig
   const put = await putManifest(host, next, read.ok ? read.manifest.doors ?? {} : {},
     read.ok ? read.manifest.createdAt : 0, read.ok ? read.manifest.signedContent : undefined, { expectRoots })
