@@ -21,7 +21,13 @@ $types: (
 .toast-corner {
   position: fixed;
   left: calc(max(var(--hc-controls-left, 0px), 3rem) + 0.85rem + var(--hc-inset-left, 0px));
-  bottom: calc(0.75rem + var(--hc-safe-bottom, 0px));
+  // ABOVE THE TAG STRIP. The tag list shares this bottom edge; the controls
+  // bar publishes its measured top as `--hc-tag-float-top` (unset when no
+  // strip is on screen), so the messages stand a gap above it, never on it.
+  bottom: max(
+    calc(0.75rem + var(--hc-safe-bottom, 0px)),
+    calc(var(--hc-tag-float-top, 0px) + 0.5rem)
+  );
   z-index: 100010;
   display: flex;
   flex-direction: column-reverse;
