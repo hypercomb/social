@@ -61,12 +61,14 @@ export async function collectClosure(
 export async function sealClosure(
   atoms: ReadonlyMap<string, Uint8Array>,
   head: string,
-  options: { salt?: Uint8Array } = {},
+  options: { salt?: Uint8Array; onSealed?: (done: number, total: number) => void } = {},
 ): Promise<{ keyIndex: KeyIndex; sealed: Map<string, Uint8Array> } | null> {
   if (!SIG.test(head) || !atoms.has(head)) return null
   const sealed = new Map<string, Uint8Array>()
   const index: Record<string, { c: string; k: string }> = {}
+  let done = 0
   for (const [sig, bytes] of atoms) {
+    options.onSealed?.(done++, atoms.size)
     if (!SIG.test(sig) || (await signBytes(bytes)) !== sig) return null
     const atom = await sealAtom(bytes, options.salt ? { secret: options.salt } : undefined)
     const cipherSig = await signBytes(atom.bytes)

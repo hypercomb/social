@@ -38,9 +38,13 @@ export const folderTarget = (io: FolderIo, name: string, now: () => number = Dat
   kind: 'folder',
   name,
   devices: async () => [],
-  upload: async atoms => {
+  upload: async (atoms, onSent) => {
     try {
-      for (const [sig, bytes] of atoms) if (!(await io.has(sig, bytes.byteLength))) await io.write(sig, bytes)
+      let done = 0
+      for (const [sig, bytes] of atoms) {
+        if (!(await io.has(sig, bytes.byteLength))) await io.write(sig, bytes)
+        onSent?.(++done, atoms.size)
+      }
       return { ok: true }
     } catch (error) { return { ok: false, reason: reason(error) } }
   },
