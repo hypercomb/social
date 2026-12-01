@@ -402,6 +402,17 @@ device's hive) still reads what is current. Nothing is deleted. Taking a
 renamed root out (`clearHiveRoot`, `changeHiveRoots`) takes it out under
 both names, or the next write would carry it back.
 
+**S3a — The newer version migrates at boot** (jwize: "the newer version
+would be responsible for migrating the pool"). An index nobody writes to
+would otherwise keep only its old names. So, once per session and a few
+seconds after the store is up, `share-names.drone.ts` (through
+`carryShareNamesOnce`, share-names-carry.ts) reads the participant's own
+index fresh on each host it publishes to (`keyListHosts`). An index that
+still holds an old name whose new name is absent or behind is written back
+as it is, and the write funnel names it under the new name (S3). An index
+with no old names, one that cannot be read, and a read-only shell are left
+alone. Nothing is asked of an older version, a host or the participant.
+
 **S4 — The bridge asks with the word the hive knows.** A hive answers
 `hello` with `share: true`; the shim's `owner-bridge.ts` then sends
 `t: 'share'`, and to a hive that did not say so (an older package) it sends
