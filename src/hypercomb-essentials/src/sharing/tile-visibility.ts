@@ -143,7 +143,7 @@ export const liveVisibilityDeps = (): VisibilityDeps => ({
     const { requestConfirm } = await import('@hypercomb/core')
     return requestConfirm({
       title: 'Make this tile private?',
-      message: `${segments[segments.length - 1]} is staged on ${staged.join(', ')}. It will be kept there sealed, for your key only; its staged copy is withdrawn and those hosts are asked to forget it. Anyone who already fetched it keeps what they have.`,
+      message: `${segments[segments.length - 1]} is shared on ${staged.join(', ')}. It will be kept there sealed, for your key only; its shared copy is withdrawn and those hosts are asked to forget it. Anyone who already fetched it keeps what they have.`,
       confirmLabel: 'Make it private',
       cancelLabel: 'Not now',
     }).catch(() => false)

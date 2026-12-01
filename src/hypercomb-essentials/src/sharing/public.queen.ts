@@ -5,7 +5,7 @@
 //   public             make the tile you stand on public
 //   public /a/b        the same, for the tile a route names
 //
-// Staged on the hosts the tile names (asking your consent when it is on none yet), then switched on in the community of
+// Shared on the hosts the tile names (asking your consent when it is on none yet), then switched on in the community of
 // each, signed under your key. The counterpart is `private`. The rule and its spec: tile-visibility.ts.
 
 import { EffectBus, QueenBee, get, I18N_IOC_KEY, type I18nProvider } from '@hypercomb/core'
@@ -27,11 +27,11 @@ export class PublicQueenBee extends QueenBee {
   readonly namespace = 'diamondcoreprocessor.com'
   override genotype = 'sharing'
   readonly command = 'public'
-  override description = 'Make the tile you stand on public — staged on its hosts and on in their community'
+  override description = 'Make the tile you stand on public — shared on its hosts and on in their community'
   override descriptionKey = 'slash.public'
   override options = ['/<route>']
   override examples = [
-    { input: '/public', result: 'The tile you stand on is staged on its hosts and switched on in their community' },
+    { input: '/public', result: 'The tile you stand on is shared on its hosts and switched on in their community' },
     { input: '/public /recipes/bread', result: 'The same, for the tile that route names' },
   ]
 
@@ -44,9 +44,9 @@ export class PublicQueenBee extends QueenBee {
     const name = segments[segments.length - 1]!
     const result = await makePublic(segments, liveVisibilityDeps())
     if (!result.ok) {
-      this.#say(result.reason === 'no-host' ? t('public.nohost', '{name} names no host yet — say: stage on <domain>, then public.', { name })
+      this.#say(result.reason === 'no-host' ? t('public.nohost', '{name} names no host yet — say: share on <domain>, then public.', { name })
         : result.reason === 'no-signer' ? t('public.nosigner', 'This place has no signing key.')
-        : result.reason === 'not-staged' ? t('public.notstaged', '{name} was not staged, so it is not public.', { name })
+        : result.reason === 'not-staged' ? t('public.notstaged', '{name} was not shared, so it is not public.', { name })
         : t('public.notile', 'Go into the tile you want to make public first — the hive root is not a tile.'), 'warning')
       return
     }

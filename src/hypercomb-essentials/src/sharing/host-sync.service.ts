@@ -83,11 +83,11 @@
 // entered — the relay this tab meets at), else nowhere: there is no default
 // host, the hosts pool never picks one, and a meeting point's card decides
 // nothing. A changed host field is a resolver 'change' like any other: the
-// targets are re-judged and what is owed re-staged. swarm-hosts.ts answers
+// targets are re-judged and what is owed re-shared. swarm-hosts.ts answers
 // that from caches, synchronously; nothing on connect, join or announce waits
 // on it. Each sig goes where it is SHOWN: a tile where its page goes, a
 // branch's subtree where the pages below go (#publicRoots), and what already
-// went elsewhere is re-staged when a host becomes owed it (#restage). A
+// went elsewhere is re-shared when a host becomes owed it (#restage). A
 // publish domain or host field that refuses, is full, or has never answered
 // is passed over (#noteSwarmHostFailure, D2 2026-10-10): the swarm stops
 // waiting on it.
@@ -817,7 +817,7 @@ export class HostSyncService extends EventTarget {
     add(this.#resolver.hostsFor(null))
     for (const segments of this.#pages.values()) add(this.#resolver.hostsFor(segments))
     // The pages BELOW an offered branch (its own publish domains) — learnt
-    // by the re-stage walk, so a subtree is a target even when the walk
+    // by the re-share walk, so a subtree is a target even when the walk
     // never offered a root on one of its pages.
     for (const [root, pages] of this.#closurePagesOf) {
       if (!this.#publicRoots.has(root)) continue
@@ -891,7 +891,7 @@ export class HostSyncService extends EventTarget {
     // over for good (it refused this key, or nothing at that name ever
     // answered). Its tiles are live from this device (decision c); what is
     // already queued is its retry — the drain asks again when its pause ends,
-    // and a yes (markUp) re-stages the rest from local bytes. Copying each
+    // and a yes (markUp) re-shares the rest from local bytes. Copying each
     // offered closure into the push pool for it would only sit there.
     if (!this.#anyTakes()) return
     if (!SIG_RE.test(sig)) return
@@ -1314,9 +1314,9 @@ export class HostSyncService extends EventTarget {
   readonly #rootClosure = new Map<string, boolean>()
   /** child → parent → the edge (see #linkRef). */
   readonly #parentsOf = new Map<string, Map<string, RefEdge>>()
-  /** parent → child → the same edge, forward (the re-stage walk). */
+  /** parent → child → the same edge, forward (the re-share walk). */
   readonly #refsOf = new Map<string, Map<string, RefEdge>>()
-  /** What kind each marked sig is (the re-stage reads its local bytes). */
+  /** What kind each marked sig is (the re-share reads its local bytes). */
   readonly #kindOf = new Map<string, HostSyncKind>()
   #rootsJoined: boolean | null = null
 
@@ -1423,7 +1423,7 @@ export class HostSyncService extends EventTarget {
 
   /** Bumped on every resolver change: where pages' bytes go may have moved. */
   #hostsEpoch = 0
-  /** root → the epoch + page set its closure was last re-staged under. */
+  /** root → the epoch + page set its closure was last re-shared under. */
   readonly #restagedAt = new Map<string, string>()
   /** sig → the hosts it is known to be receipted on (positive only). */
   readonly #receiptedOnHost = new Map<string, Set<string>>()
@@ -1432,14 +1432,14 @@ export class HostSyncService extends EventTarget {
    *  those pages are resolved live: a branch's own publish domain is a target
    *  even when the walk never offered a root on one of its pages. */
   readonly #closurePagesOf = new Map<string, Map<string, readonly string[]>>()
-  /** Roots being re-staged, and roots asked for again meanwhile. */
+  /** Roots being re-shared, and roots asked for again meanwhile. */
   readonly #restaging = new Set<string>()
   readonly #restageAgain = new Set<string>()
 
   static readonly #RESTAGE_WALK_MAX = 20_000
 
   /** The swarm hosts `sig`'s closure is shown on (its own page and every page
-   *  below it, as last re-staged) — synchronous. For a page's domain tags: a
+   *  below it, as last re-shared) — synchronous. For a page's domain tags: a
    *  receiver taking a branch learns where its subtree went. */
   public readonly closureHostsOf = (sig: string): string[] => {
     const pages = this.#closurePagesOf.get(String(sig ?? '').trim().toLowerCase())
@@ -1451,7 +1451,7 @@ export class HostSyncService extends EventTarget {
   }
 
   /** The hosts PASSED OVER for `sig`'s closure (its own page and every page
-   *  below it, as last re-staged) — synchronous. A publish domain worn below
+   *  below it, as last re-shared) — synchronous. A publish domain worn below
    *  the offered tile that refuses or never answered sends its pages to the
    *  next door, and the sharer's line names it where the branch is offered
    *  (BCL-1), not only while it blocks. */
@@ -1904,7 +1904,7 @@ export class HostSyncService extends EventTarget {
         // ONE ENTRY AT A TIME PER WORKER, FOUR WORKERS: each asks about its
         // entry and sends it at once, so the first byte leaves after one
         // round trip, never after a batch (or the whole queue) has been asked
-        // about. A reload re-stages a big hive's whole public closure for a
+        // about. A reload re-shares a big hive's whole public closure for a
         // host that holds none of it — thousands of entries — and asking
         // about all of them before the first PUT held the first receipt, or
         // the first failure that passes a dead host over, for minutes (the
@@ -2269,7 +2269,7 @@ export class HostSyncService extends EventTarget {
    *  everything else — #putThrew; or not-live from a host this tab does not
    *  meet at), or is full, the resolver passes it over at once — a publish
    *  domain or the host field alike (D2: the swarm stops waiting on a domain
-   *  that can never take its bytes; `stage here` still needs it). Silence:
+   *  that can never take its bytes; `share here` still needs it). Silence:
    *  only once nothing at that name has EVER answered, after its third wave
    *  (the `hyperccomb.com` typo — #neverAnswered). Then the next door, or
    *  none (swarm-hosts.ts); the status lines name the host and why. */
@@ -2469,7 +2469,7 @@ export class HostSyncService extends EventTarget {
   /** Re-check a receipted sig against the host: HEAD the flat address,
    *  once per session — promise-deduped and concurrency-capped. 404 →
    *  the receipt lied (host drift) → revoke it and return false so the
-   *  caller re-stages. Network trouble or any non-404 keeps the receipt
+   *  caller re-shares. Network trouble or any non-404 keeps the receipt
    *  — absence must be asserted by the host, never inferred from
    *  failure. */
   readonly #receiptStillHonored = (sig: string): Promise<boolean> => {
@@ -2497,7 +2497,7 @@ export class HostSyncService extends EventTarget {
           this.#probeFailStreak = 0 // the host is alive and ASSERTING — not a failure
           // Revoke from BOTH the pool and the legacy dir — mid-migration the
           // receipt may still sit in the legacy source; leaving it there would
-          // keep hasReceipt() true and suppress the re-stage.
+          // keep hasReceipt() true and suppress the re-share.
           for (const dir of [await this.#getReceiptsDir(false), await this.#getLegacyReceiptsDir()]) {
             try { await dir?.removeEntry(sig) } catch { /* already gone */ }
           }
@@ -2586,7 +2586,7 @@ export class HostSyncService extends EventTarget {
    *  of every queued entry AND every previously-receipted sig, re-verifying
    *  self-domain receipts against the live host with the existing
    *  #receiptStillHonored machinery (a 404 revokes the receipt so the
-   *  re-stage proceeds), enqueues anything missing, then drains.
+   *  re-share proceeds), enqueues anything missing, then drains.
    *
    *  Summary: `queued` = entries staged at drain time (deep new refs found
    *  by the detached recursive walk may land after the count — the retry
