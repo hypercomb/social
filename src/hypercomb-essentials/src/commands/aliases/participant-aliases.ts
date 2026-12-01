@@ -34,6 +34,7 @@
 //      name walk, which covers the manual providers no queen stands behind.
 
 import { EffectBus } from '@hypercomb/core'
+import { currentWord, renamedTargets } from '../renamed-words.js'
 
 /** The pool this participant's given names live in. */
 const ALIASES_POOL = 'commands:aliases'
@@ -150,11 +151,14 @@ export class ParticipantAliases {
   #merge(incoming: Partial<Stored>): void {
     const entries = incoming.entries && typeof incoming.entries === 'object' ? incoming.entries : {}
     let changed = false
-    for (const [command, entry] of Object.entries(entries)) {
+    for (const [stored, entry] of Object.entries(entries)) {
       if (!entry || !Array.isArray(entry.names)) continue
+      // A word renamed since (`stage` → `share`): the names follow the verb.
+      const command = currentWord(stored)
+      if (command !== stored) changed = true
       const mine = this.#state.entries[command]
       if (mine && mine.at >= (entry.at ?? 0)) continue
-      const names = entry.names.map(String).filter(n => NAME_SHAPE.test(n))
+      const names = entry.names.map(String).filter(n => NAME_SHAPE.test(n) && !renamedTargets().includes(n))
       if (names.length) this.#state.entries[command] = { names, at: entry.at ?? 0 }
       else delete this.#state.entries[command]
       changed = true
@@ -295,10 +299,13 @@ export class ParticipantAliases {
       const entries = (raw as Partial<Stored>).entries
       if (!entries || typeof entries !== 'object') return { entries: {} }
       const clean: Record<string, AliasEntry> = {}
-      for (const [command, entry] of Object.entries(entries)) {
+      for (const [stored, entry] of Object.entries(entries)) {
         if (!entry || !Array.isArray(entry.names)) continue
-        const names = entry.names.map(String).filter(n => NAME_SHAPE.test(n))
-        if (names.length) clean[command] = { names, at: Number(entry.at) || 0 }
+        const command = currentWord(stored)
+        const at = Number(entry.at) || 0
+        if (clean[command] && clean[command].at >= at) continue
+        const names = entry.names.map(String).filter(n => NAME_SHAPE.test(n) && !renamedTargets().includes(n))
+        if (names.length) clean[command] = { names, at }
       }
       return { entries: clean }
     } catch { return { entries: {} } }

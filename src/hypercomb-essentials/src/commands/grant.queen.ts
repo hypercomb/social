@@ -42,6 +42,7 @@ import {
   grantedVerbOf, writeMachineRoster, type GrantedVerb,
   type AdmissionEntry, type MachineGrant, type GrantedReach, type MachineScope,
 } from '@hypercomb/core'
+import { currentWord, isRenamedWord } from './renamed-words.js'
 
 const get = <T,>(key: string): T | undefined =>
   (window as { ioc?: { get?: (k: string) => T } }).ioc?.get?.(key)
@@ -175,13 +176,35 @@ export class GrantQueenBee extends QueenBee {
     const next: GrantedVerb[] = word === 'allow'
       ? [...held.filter(verb => !chosen.some(entry => entry.name === verb.name)), ...chosen.map(grantedVerbOf)]
       : all ? [] : held.filter(verb => !names.includes(verb.name))
-    try { localStorage.setItem(MACHINE_ROSTER_KEY, writeMachineRoster(next)) }
-    catch (error) {
-      console.warn('[grant] the roster could not be stored:', error)
+    if (!this.#storeRoster(next)) {
       this.#log('Grant — this browser will not store grants, so nothing changed')
       return
     }
     this.#log(`Grant — ${this.#state(currentMachineGrant())}`)
+  }
+
+  /** A verb granted under a word since renamed (`stage` → `share`) keeps its
+   *  grant: the newer version carries the roster forward once, in today's
+   *  spelling. A roster with no old word (every fresh hive) is left alone. */
+  healRenamedVerbs(): void {
+    const held = currentMachineGrant().granted ?? []
+    if (!held.some(verb => isRenamedWord(verb.name))) return
+    const next: GrantedVerb[] = []
+    for (const verb of held) {
+      const name = currentWord(verb.name)
+      if (next.some(kept => kept.name === name)) continue
+      next.push({ ...verb, name })
+    }
+    this.#storeRoster(next)
+  }
+
+  /** The one place the roster is stored. False when this browser will not. */
+  #storeRoster(next: readonly GrantedVerb[]): boolean {
+    try { localStorage.setItem(MACHINE_ROSTER_KEY, writeMachineRoster(next)); return true }
+    catch (error) {
+      console.warn('[grant] the roster could not be stored:', error)
+      return false
+    }
   }
 
   #state(grant: MachineGrant): string {
@@ -223,4 +246,5 @@ export class GrantQueenBee extends QueenBee {
 }
 
 const _grant = new GrantQueenBee()
+_grant.healRenamedVerbs()
 window.ioc.register('@diamondcoreprocessor.com/GrantQueenBee', _grant)
