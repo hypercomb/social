@@ -63,6 +63,44 @@ that took none sees the host's front page; one that took a root starts on it, an
 - **A managed site door stands aside.** It runs the package its publisher names and
   follows it, so another root there would be taken back on the next boot.
 
+### Hosts, the one item the host keeps on the page
+
+*jwize, 2026-12-01:* "add hosts as a primary install item" · "it should allow you to
+add a new operating system entrance signature root to allow the behaviors to be
+limited to that install. You should be able to follow other domains and use there
+packages as well. You should be able to select the items you want active and save a
+new root signature for the install that you can host on your machine."
+
+A root taken at a host's address runs alone and the host console steps aside for it.
+Everything that could have said `hosts` after that — the command line, the rail's
+launcher — is chrome of the Angular shell, which the minimal host does not carry. So
+the host itself keeps one quiet word in a corner of every warm page: **hosts**
+(`hypercomb-shim/src/bootstrap/hosts-door.ts`).
+
+- **The package answers the hosts desk's door** (`hosts:open`): the desk opens on
+  that page, nothing reloaded. The desk is where an install is composed
+  ([packages-window.md](packages-window.md)): packages on and off, packages of the
+  domains you follow, what runs saved as a root of its own, and that root sent to
+  your host. Its *Set another root…* comes back here.
+- **Nothing answers** (a root with no desk in it, a package that did not come up):
+  the page goes to `/hosts`, the host's own console, drawn before any package code.
+  Its *Package replication* carries *Set another root…* and, once a package that
+  answers is up, *Choose what runs here…*, which opens the desk.
+
+The word is the host's, not the package's: a root that limits what runs to three
+behaviours still has it. It is a button and not a link (a link invites a second tab
+on the same hive, and a second tab is a second writer on one store). It steps aside
+while the desk is up, and it never stands on a managed site door, a published
+website or a sandbox door.
+
+The whole round, as it was run on a scratch minimal host on 2026-12-01 with no
+Angular on the page: a root taken on this screen; `hosts`; a package turned off;
+*Save as a package…* (the new root's signature; the off list is folded into the
+root, so it does not follow the participant to the next root); a second domain
+followed and one of its packages turned on; saved again; *Use as the root of* a
+relay on the same machine (1,504 files, then the signed pointer); and this screen
+listing both saved roots, switching between them, and taking one off the list.
+
 ## How it is reached
 
 - **The console:** `hypercomb.root()`, or `hypercomb.root('<sig>')` to fill the
@@ -76,6 +114,9 @@ that took none sees the host's front page; one that took a root starts on it, an
   → Set the root…* (*Set another root…* once one runs). It is a link to the page's
   own address with `?root`, so it works on a cold host and on one whose package will
   not come up.
+- **The hosts desk:** on this origin's pane, *Set another root…* beside *Save as a
+  package…*. The desk only says the shell's console word, so the line shows on every
+  shell that has the screen and on none that does not.
 
 A note or a link can **open** the screen and **fill** the field. Neither can take a
 root: that is a press on the screen's own form.
@@ -105,6 +146,24 @@ root: that is a press on the screen's own form.
     pool, by name (a package saved on the hosts desk lands here);
   - what each carried host lists as its head;
 - **Continue without changing**, which lets the boot go on. Escape does the same.
+
+### Removing a line
+
+*jwize, 2026-12-01:* "remove installs from the install history as well."
+
+A line this device itself keeps carries **Remove**; the root that runs never does.
+It takes the line off the list and nothing else (`hypercomb-runtime/src/root-history.ts`):
+
+| Line | What Remove does |
+|---|---|
+| **Ran here before** | The root is dropped from the activation record's `previous` (`forgetPreviousRoot` in `acquire.ts`, the record's owner). A history row is a local forget by design |
+| **Saved in this hive** | The saved packages pool is append-only, so the member stays. The root is **put away** (`hc:root:put-away`, the shell's own list beside the other install records) and named in a fold under the list, *Removed from this list (n)*, with **Put back**. Hide first ([hide-first-delete-second.md](hide-first-delete-second.md)); nothing on the screen deletes one |
+
+No byte leaves the device and what runs does not move: a removed root that is held
+here is still taken by its signature. A root taken again after it was put away goes
+back in the list by itself, since taking it is choosing it. What a publisher signed,
+what this domain offers and what a host lists are not this device's to remove. The
+list of what was put away decides what is **shown**, never what may be taken.
 
 ## What may be taken
 
@@ -160,6 +219,16 @@ a followed publisher signed it, or that domain serves it.
   the gate awaited before the host console and every dynamic load, only the asking
   half in `main.js`, and the hosts setup reaching the screen by a link that takes
   nothing.
+- `hypercomb-runtime/src/root-history.spec.ts` — removing a line: a root that ran
+  before forgotten in the record with nothing else moved, a saved package put away
+  and put back, one taken again going back by itself, and nothing deleted or taken.
+- `hypercomb-shim/src/bootstrap/hosts-door.spec.ts` — `hosts` on a warm minimal
+  host: the desk when the package answers and the host console when nothing does, a
+  button and never a link, stepping aside for the desk, never on a managed site door
+  or a published website, put up when the console steps aside, and the console's own
+  way to the desk.
+- `hypercomb-essentials/src/sharing/host-package.spec.ts` — the desk reaching this
+  screen by the shell's word, on this origin only, taking nothing itself.
 - `hypercomb-runtime/src/activation-authority.spec.ts` — the OVERRIDE door admits
   only on the shell's word.
 - `hypercomb-runtime/src/previous-roots.spec.ts` — the roots that ran before: the one

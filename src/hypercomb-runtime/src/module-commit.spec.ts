@@ -197,6 +197,70 @@ describe('commitSelection', () => {
     expect(t.picksNow()).toEqual({})
   })
 
+  // A PACKAGE ONLY ANOTHER ROOT CARRIES (jwize, 2026-12-01: "follow other domains and use there packages as
+  // well … save a new root signature for the install"): taken at a path the trunk does not have, it runs here
+  // as a pick, so the root saved from what runs here carries it — under its parent, with its bundles.
+  const joiningPick = async (w: Awaited<ReturnType<typeof world>>, path: string) => {
+    const name = path.slice(path.lastIndexOf('/') + 1)
+    const beeSig = await sigOf(encode(`var ${name} = "theirs";`))
+    const bundle = `// @hypercomb/essentials/${path}\nexport const here = true;`
+    const bundleSig = await sigOf(encode(bundle))
+    const body = JSON.stringify({ name, cells: [], bees: [`${beeSig}.js`], dependencies: [] })
+    const layer = await sigOf(encode(body))
+    w.heap.set(layer, encode(body))
+    const rootBody = JSON.stringify({ name: 'root', cells: [], dependencies: [`${bundleSig}.js`] })
+    const root = await sigOf(encode(rootBody))
+    w.heap.set(root, encode(rootBody))
+    const bundles = new Map([[bundleSig, encode(bundle)], ['d'.repeat(64), encode('// @hypercomb/essentials/notes\n')]])
+    let picks: Picks = { [path]: { layer, root, hides: false, at: 1 } }
+    const store = w.deps.store()!
+    const deps: ModuleDraftDeps = {
+      ...w.deps,
+      store: () => ({ ...store, getDependencyBytes: async (sig: string) => bundles.get(sig) ?? null }),
+      picks: () => picks,
+      apply: async (t, admitted, next) => { picks = next; return w.deps.apply(t, admitted, next) },
+    }
+    return { layer, root, bundleSig, deps, picksNow: () => picks }
+  }
+
+  it('folds a picked package the trunk does not carry in under its parent, with the bundles it brought', async () => {
+    const w = await world()
+    const t = await joiningPick(w, 'games/pong')
+    const outcome = await commitSelection('withpong', t.deps)
+    expect(outcome.ok).toBe(true)
+    if (!outcome.ok) return
+    expect(outcome).toMatchObject({ drafts: [], off: [], taken: [{ path: 'games/pong', root: t.root }], held: [] })
+    const root = w.read(outcome.rootSig)
+    const [gamesSig, notesSig] = root['cells'] as string[]
+    // It joins after what the layer already carried; the branch beside it keeps its signature.
+    expect(w.read(gamesSig!)['cells']).toEqual([w.solomon, w.arkanoid, t.layer])
+    expect(notesSig).toBe(w.notes)
+    expect(root['dependencies']).toEqual([t.bundleSig, 'd'.repeat(64)].sort())
+    // Part of the saved root now: no longer a pick, and the old root is untouched.
+    expect(t.picksNow()).toEqual({})
+    expect(w.read(w.trunk)['cells']).toEqual([w.games, w.notes])
+    expect(w.read(w.games)['cells']).toEqual([w.solomon, w.arkanoid])
+  })
+
+  it('folds one in at the top of the tree, and beside a path turned off', async () => {
+    const w = await world()
+    const t = await joiningPick(w, 'pong')
+    w.turnOff('notes')
+    const outcome = await commitSelection('minimal', t.deps)
+    expect(outcome).toMatchObject({ ok: true, taken: [{ path: 'pong', root: t.root }], off: ['notes'] })
+    if (!outcome.ok) return
+    expect(w.read(outcome.rootSig)['cells']).toEqual([w.games, t.layer])
+    expect(t.picksNow()).toEqual({})
+  })
+
+  it('still refuses a pick whose parent the package does not have', async () => {
+    const w = await world()
+    const t = await joiningPick(w, 'arcade/pong')
+    // The walk cannot lay it anywhere, so it is not part of what runs and there is nothing to fold.
+    expect(await commitSelection('withpong', t.deps)).toEqual({ ok: false, error: 'nothing to commit: no draft is picked and nothing is turned off' })
+    expect(t.picksNow()).toHaveProperty('arcade/pong')
+  })
+
   it('never folds code that still waits in the brood: it stays a pick, and the commit says so', async () => {
     const w = await world()
     const t = await takenTrial(w)

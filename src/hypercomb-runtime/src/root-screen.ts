@@ -68,6 +68,14 @@
 // It writes no record of its own: taking a root is the ordinary activation
 // (the installed stamp and manifest acquire.ts writes), so there is no second
 // truth to drift, and nothing here to forge.
+//
+// THE LIST IS THE PARTICIPANT'S (jwize, 2026-12-01: "remove installs from the
+// install history as well"). A line this device itself keeps — a root that ran
+// here before, a package saved in this hive — carries REMOVE (root-history.ts).
+// It takes the line off the list and nothing else: the files stay held, and a
+// saved package can be put back from the fold under the list. What a publisher
+// signed, what this domain offers and what a host lists are not this device's
+// to remove.
 
 import { I18N_IOC_KEY, isSandboxDoor, registerPoolMeaning, type I18nProvider } from '@hypercomb/core'
 import { acquire, applySelection, layersIoFor, previousRoots, rootHolder, trustedHere } from './acquire.js'
@@ -76,12 +84,15 @@ import { headPackage, readInstallChannel, type ChannelRead, type InstallFollow, 
 import { HOST_PACKAGES_MEANING, markerIndices, parseMember, poolEntryName } from './host-pool.js'
 import { hostZone, listHostZones } from './host-zones.js'
 import { readRootRequest } from './root-ask.js'
+import { putAwayRoots, putBackRoot, putBackTaken, removeFromHistory } from './root-history.js'
 
 export { ROOT_ASK_KEY, ROOT_PARAM, askRootOverride, askedInAddress, rootScreenHref } from './root-ask.js'
 
 const SIG_RE = /^[a-f0-9]{64}$/
 /** How many saved packages and how many of a host's the screen lists. */
 const RECENT = 5
+/** How far back in the saved packages the screen reads to find them. */
+const SAVED_READ = 60
 
 // ── what the shell hands in ─────────────────────────────────────────────────
 
@@ -180,28 +191,36 @@ const ranBefore = (): Recent[] => {
   } catch { return [] }
 }
 
-/** The packages saved in this hive's own `host:packages` pool, newest first.
- *  Read without minting the pool. */
-const savedHere = async (): Promise<Recent[]> => {
+/** The packages saved in this hive's own `host:packages` pool, newest first:
+ *  the ones the list shows, and the ones put away from it (root-history.ts).
+ *  A package saved twice is one line, its newest. Read without minting the pool. */
+const savedHere = async (putAway: ReadonlySet<string>): Promise<{ shown: Recent[]; away: Recent[] }> => {
+  const shown: Recent[] = []
+  const away: Recent[] = []
   try {
     const store = (globalThis as { ioc?: { get?: (key: string) => unknown } }).ioc?.get?.('@hypercomb.social/Store') as
       { initialize?: () => Promise<void>; hypercombRoot?: FileSystemDirectoryHandle } | undefined
     await store?.initialize?.()
     const root = store?.hypercombRoot
-    if (!root) return []
+    if (!root) return { shown, away }
     const dir = await root.getDirectoryHandle(await registerPoolMeaning(HOST_PACKAGES_MEANING), { create: false })
     const names: string[] = []
     for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) names.push(name)
-    const out: Recent[] = []
-    for (const index of markerIndices(names).reverse().slice(0, RECENT)) {
+    const seen = new Set<string>()
+    for (const index of markerIndices(names).reverse().slice(0, SAVED_READ)) {
+      if (shown.length >= RECENT && away.length >= putAway.size) break
       try {
         const file = await (await dir.getFileHandle(poolEntryName(index), { create: false })).getFile()
         const member = parseMember(await file.text())
-        if (member) out.push({ sig: member.packageSig, from: 'saved', label: member.label, where: '', at: file.lastModified ? new Date(file.lastModified).toISOString() : '' })
+        if (!member || seen.has(member.packageSig)) continue
+        seen.add(member.packageSig)
+        const entry: Recent = { sig: member.packageSig, from: 'saved', label: member.label, where: '', at: file.lastModified ? new Date(file.lastModified).toISOString() : '' }
+        if (putAway.has(entry.sig)) away.push(entry)
+        else if (shown.length < RECENT) shown.push(entry)
       } catch { /* an entry that cannot be read is not listed */ }
     }
-    return out
-  } catch { return [] }
+  } catch { /* no pool here: nothing was saved */ }
+  return { shown, away }
 }
 
 /** Is the root held here as a package root that this shell already trusted? */
@@ -269,6 +288,10 @@ const STYLE = `
 .hc-root-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;padding:.45rem .6rem;border:1px solid var(--hc-window-line,rgba(127,127,127,.3));border-radius:var(--hc-radius-card,3px);}
 .hc-root-list .what{flex:1 1 14rem;min-width:0;}
 .hc-root-list .mark{font-size:.74rem;padding:.05rem .4rem;border:1px solid currentColor;border-radius:99px;opacity:.8;}
+.hc-root-screen button.word{padding:.2rem .15rem;border:0;background:transparent;color:var(--hc-window-ink-quiet,#a8a59d);font-size:.86rem;}
+.hc-root-screen button.word:hover{color:inherit;text-decoration:underline;}
+.hc-root-away > summary{cursor:pointer;color:var(--hc-window-ink-quiet,#a8a59d);font-size:.86rem;}
+.hc-root-away .hc-root-list{margin-top:.5rem;}
 .hc-root-status[data-bad="true"]{color:var(--hc-status-alert,#e0655c);}
 .hc-root-acts{display:flex;flex-wrap:wrap;gap:.6rem;}
 `
@@ -363,13 +386,20 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
   const reading = node('li', 'hc-root-quiet', say('root.reading', 'Reading the default and what this hive holds…'))
   list.append(reading)
 
+  // WHAT WAS PUT AWAY: the saved packages removed from the list, each with the way back.
+  const awayFold = node('details', 'hc-root-away')
+  awayFold.hidden = true
+  const awayHead = node('summary')
+  const awayList = node('ul', 'hc-root-list')
+  awayFold.append(awayHead, awayList)
+
   const goOn = node('button', '', say('root.continue', 'Continue without changing'))
   goOn.type = 'button'
   const acts = node('div', 'hc-root-acts')
   acts.append(goOn)
   const note = node('p', 'hc-root-quiet', say('root.note', 'No package code has loaded on this page. A root is taken only if it was adopted here before, it is the default, or this domain itself serves it. It runs alone: picks laid over the package are released. Nothing is deleted.'))
 
-  card.append(title, now, form, status, recentHead, list, acts, note)
+  card.append(title, now, form, status, recentHead, list, awayFold, acts, note)
   screen.append(card)
   document.head.append(style)
   document.body.append(screen)
@@ -401,13 +431,43 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
     use.setAttribute('aria-label', say('root.use-label', 'Put {sig} in the field', { sig: entry.sig.slice(0, 12) }))
     use.addEventListener('click', () => { field.value = entry.sig; field.removeAttribute('aria-invalid'); field.focus() })
     li.append(use)
+    // REMOVE: only a line this device itself keeps, and never the root that runs.
+    if ((entry.from === 'before' || entry.from === 'saved') && entry.sig !== running) {
+      const remove = node('button', 'word', say('root.remove', 'Remove'))
+      remove.type = 'button'
+      remove.setAttribute('aria-label', say('root.remove-label', 'Remove {sig} from this list', { sig: entry.sig.slice(0, 12) }))
+      remove.addEventListener('click', () => {
+        removeFromHistory(entry.sig, entry.from === 'saved')
+        tell(say('root.removed', 'Removed from this list. Its files stay held here, so its signature can still be entered above.'))
+        void paint().then(() => field.focus())
+      })
+      li.append(remove)
+    }
     return li
   }
 
-  void (async () => {
+  const awayRow = (entry: Recent): HTMLLIElement => {
+    const li = node('li')
+    const what = node('span', 'what')
+    what.append(node('span', '', say('root.from.saved', 'Saved in this hive: {name}', { name: entry.label })), node('br'), node('span', 'hc-root-sig', entry.sig))
+    const back = node('button', '', say('root.put-back', 'Put back'))
+    back.type = 'button'
+    back.setAttribute('aria-label', say('root.put-back-label', 'Put {sig} back in the list', { sig: entry.sig.slice(0, 12) }))
+    back.addEventListener('click', () => {
+      putBackRoot(entry.sig)
+      tell(say('root.put-back-done', 'Back in the list.'))
+      void paint()
+    })
+    li.append(what, back)
+    return li
+  }
+
+  // What others say is asked ONCE; what this device keeps is read again on every
+  // paint, so a line removed or put back shows at once and no host is asked twice.
+  const others = (async (): Promise<{ signed: Recent[]; here: Recent[]; hosts: Recent[]; forged: boolean }> => {
     const self = hostZone(location.host)
-    const [read, saved, carried, own] = await Promise.all([
-      vouches, savedHere(), listHostZones().catch(() => [] as string[]),
+    const [read, carried, own] = await Promise.all([
+      vouches, listHostZones().catch(() => [] as string[]),
       // What this domain itself offers: the origin door takes it (the gate's SELF door decides).
       headPackage(self).catch(() => null),
     ])
@@ -418,10 +478,25 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
     const zones = carried.filter(zone => zone !== self).slice(0, RECENT)
     const heads = await Promise.all(zones.map(zone => headPackage(zone).catch(() => null)))
     const hosts: Recent[] = heads.flatMap(head => head ? [{ sig: head.packageSig, from: 'host' as const, label: head.label, where: head.zone, at: head.at }] : [])
-    const rows = recentOrder({ signed, here, before: ranBefore(), saved, hosts })
-    list.replaceChildren(...(rows.length ? rows.map(row) : [node('li', 'hc-root-quiet', say('root.none', 'Nothing recent could be read. A signature you already have can still be entered above.'))]))
-    if (read.some(vouch => vouch.read.state === 'forged')) tell(say(WHY['forged']![0], WHY['forged']![1]), true)
+    return { signed, here, hosts, forged: read.some(vouch => vouch.read.state === 'forged') }
   })()
+
+  async function paint(): Promise<void> {
+    const { signed, here, hosts } = await others
+    const before = ranBefore()
+    // A put-away root that was taken again is back in the list (root-history.ts).
+    putBackTaken([running, ...before.map(entry => entry.sig)])
+    const saved = await savedHere(new Set(putAwayRoots()))
+    const rows = recentOrder({ signed, here, before, saved: saved.shown, hosts })
+    list.replaceChildren(...(rows.length ? rows.map(row) : [node('li', 'hc-root-quiet', say('root.none', 'Nothing recent could be read. A signature you already have can still be entered above.'))]))
+    awayFold.hidden = saved.away.length === 0
+    awayHead.textContent = say('root.away', 'Removed from this list ({count})', { count: String(saved.away.length) })
+    awayList.replaceChildren(...saved.away.map(awayRow))
+  }
+
+  void paint().then(async () => {
+    if ((await others).forged) tell(say(WHY['forged']![0], WHY['forged']![1]), true)
+  })
 
   const close = (): void => { screen.remove(); style.remove(); resolve() }
   goOn.addEventListener('click', close)

@@ -11,17 +11,23 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { acquire, applySelection, layersIoFor, rootHolder, trustedHere } from './acquire'
-import type { ChannelRead } from './host-packages'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { acquire, applySelection, forgetPreviousRoot, layersIoFor, previousRoots, rootHolder, trustedHere } from './acquire'
+import { headPackage, type ChannelRead } from './host-packages'
 import { INSTALLED_KEY } from './installed-package'
 import {
   ROOT_ASK_KEY, askRootOverride, askedInAddress, planOverride, readsAsPackageRoot, recentOrder, rootScreenGate, rootScreenHref, takeRoot,
   type RootScreenShell, type Vouch,
 } from './root-screen'
+import { ROOT_PUT_AWAY_KEY } from './root-history'
 
 vi.mock('./acquire', () => ({
-  acquire: vi.fn(), applySelection: vi.fn(), layersIoFor: vi.fn(), previousRoots: vi.fn(() => []), rootHolder: vi.fn(), trustedHere: vi.fn(),
+  acquire: vi.fn(), applySelection: vi.fn(), forgetPreviousRoot: vi.fn(() => true), layersIoFor: vi.fn(), previousRoots: vi.fn(() => []), rootHolder: vi.fn(), trustedHere: vi.fn(),
+}))
+// What this domain and each carried host offer is a read of that host: none is made here.
+vi.mock('./host-packages', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  headPackage: vi.fn(async () => null),
 }))
 vi.mock('./host-zones', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -300,6 +306,133 @@ describe('the gate', () => {
   })
 })
 
+describe('removing an install from the list', () => {
+  // jwize, 2026-12-01: "remove installs from the install history as well."
+  const shell: RootScreenShell = { defaultFollow: () => null, ownFollow: () => null, verify: () => true }
+  const SAVED = 'd'.repeat(64)
+  const settle = async (): Promise<void> => { for (let turn = 0; turn < 25; turn++) await new Promise(resolve => setTimeout(resolve, 0)) }
+  const open = async (): Promise<HTMLElement> => {
+    sessionStorage.setItem(ROOT_ASK_KEY, '1')
+    void rootScreenGate(shell)
+    await settle()
+    return document.querySelector<HTMLElement>('[data-hc-root-screen]')!
+  }
+  const lines = (screen: HTMLElement): HTMLLIElement[] => [...screen.querySelectorAll<HTMLLIElement>('.hc-root-card > .hc-root-list > li')]
+  const sigs = (screen: HTMLElement): (string | null | undefined)[] => lines(screen).map(line => line.querySelector('.hc-root-sig')?.textContent)
+  const word = (line: Element, text: string): HTMLButtonElement | undefined => [...line.querySelectorAll('button')].find(button => button.textContent === text)
+  /** This hive's saved packages pool, as the screen reads it: marker files, newest last. */
+  const savedPool = (members: Record<string, string>): { removeEntry: ReturnType<typeof vi.fn> } => {
+    const removeEntry = vi.fn()
+    const dir = {
+      keys: async function* (): AsyncGenerator<string> { yield* Object.keys(members) },
+      getFileHandle: async (name: string) => {
+        if (!(name in members)) throw new Error('no such member')
+        return { getFile: async () => ({ text: async () => members[name], lastModified: 0 }) }
+      },
+      removeEntry,
+    }
+    const store = { initialize: async () => {}, hypercombRoot: { getDirectoryHandle: async () => dir } }
+    ;(globalThis as { ioc?: unknown }).ioc = { get: (key: string) => key === '@hypercomb.social/Store' ? store : undefined }
+    return { removeEntry }
+  }
+
+  beforeEach(() => {
+    vi.mocked(acquire).mockReset()
+    vi.mocked(applySelection).mockReset()
+    vi.mocked(forgetPreviousRoot).mockReset()
+    vi.mocked(previousRoots).mockReset().mockReturnValue([])
+    vi.mocked(headPackage).mockReset().mockResolvedValue(null)
+    sessionStorage.clear()
+    localStorage.clear()
+    localStorage.setItem(INSTALLED_KEY, RUNNING)
+    document.body.replaceChildren()
+    delete (globalThis as { ioc?: unknown }).ioc
+    delete (globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__
+  })
+  afterEach(() => {
+    vi.mocked(previousRoots).mockReset().mockReturnValue([])
+    delete (globalThis as { ioc?: unknown }).ioc
+    localStorage.clear()
+  })
+
+  it('forgets a root that ran here before: the line goes, its files stay, and nothing is taken', async () => {
+    let ran = [OTHER, SIGNED]
+    vi.mocked(previousRoots).mockImplementation(() => ran)
+    vi.mocked(forgetPreviousRoot).mockImplementation(sig => { ran = ran.filter(other => other !== sig); return true })
+    const screen = await open()
+    expect(sigs(screen)).toEqual([OTHER, SIGNED])
+    word(lines(screen)[0]!, 'Remove')!.click()
+    await settle()
+    expect(forgetPreviousRoot).toHaveBeenCalledWith(OTHER)
+    expect(sigs(screen)).toEqual([SIGNED])
+    // It was only ever a line: nothing is put away, and there is nothing to put back.
+    expect(localStorage.getItem(ROOT_PUT_AWAY_KEY)).toBeNull()
+    expect(screen.querySelector<HTMLElement>('.hc-root-away')!.hidden).toBe(true)
+    expect(screen.querySelector('[role="status"]')!.textContent).toMatch(/files stay held here/)
+    expect(acquire).not.toHaveBeenCalled()
+    expect(applySelection).not.toHaveBeenCalled()
+    expect(localStorage.getItem(INSTALLED_KEY)).toBe(RUNNING)
+  })
+
+  it('puts a saved package away instead of deleting it, names it under the list, and puts it back', async () => {
+    const { removeEntry } = savedPool({ '00000000': `${SAVED}\nminimal`, '00000001': `${OTHER}\nfull` })
+    const screen = await open()
+    expect(sigs(screen)).toEqual([OTHER, SAVED])
+    word(lines(screen)[1]!, 'Remove')!.click()
+    await settle()
+    expect(sigs(screen)).toEqual([OTHER])
+    expect(JSON.parse(localStorage.getItem(ROOT_PUT_AWAY_KEY)!)).toEqual([SAVED])
+    const fold = screen.querySelector<HTMLElement>('.hc-root-away')!
+    expect(fold.hidden).toBe(false)
+    expect(fold.querySelector('summary')!.textContent).toBe('Removed from this list (1)')
+    expect(fold.querySelector('.hc-root-sig')!.textContent).toBe(SAVED)
+    expect(fold.querySelector('li')!.textContent).toContain('minimal')
+    // The pool is append-only: the member is still there.
+    expect(removeEntry).not.toHaveBeenCalled()
+
+    word(fold.querySelector('li')!, 'Put back')!.click()
+    await settle()
+    expect(sigs(screen)).toEqual([OTHER, SAVED])
+    expect(fold.hidden).toBe(true)
+    expect(localStorage.getItem(ROOT_PUT_AWAY_KEY)).toBeNull()
+    expect(removeEntry).not.toHaveBeenCalled()
+    expect(acquire).not.toHaveBeenCalled()
+    expect(applySelection).not.toHaveBeenCalled()
+  })
+
+  it('offers Remove only on a line this device keeps, and never on the root that runs', async () => {
+    savedPool({ '00000000': `${RUNNING}\nrunning-one`, '00000001': `${SAVED}\nminimal` })
+    vi.mocked(headPackage).mockImplementation(async zone => ({ packageSig: zone === 'carried.example' ? SIGNED : OTHER, label: 'essentials', zone, at: '' }) as never)
+    const screen = await open()
+    const line = (sig: string): HTMLLIElement => lines(screen).find(row => row.querySelector('.hc-root-sig')?.textContent === sig)!
+    // What this domain offers and what a carried host lists are not this device's to remove.
+    expect(word(line(OTHER), 'Remove')).toBeUndefined()
+    expect(word(line(SIGNED), 'Remove')).toBeUndefined()
+    expect(word(line(RUNNING), 'Remove')).toBeUndefined()
+    expect(word(line(SAVED), 'Remove')).toBeDefined()
+    for (const sig of [OTHER, SIGNED, RUNNING, SAVED]) expect(word(line(sig), 'Use')).toBeDefined()
+  })
+
+  it('puts a removed package back by itself once it was taken again, so it never stands in both places', async () => {
+    savedPool({ '00000000': `${SAVED}\nminimal`, '00000001': `${OTHER}\nfull` })
+    localStorage.setItem(ROOT_PUT_AWAY_KEY, JSON.stringify([SAVED]))
+    // It was taken by its signature after it was removed, ran, and was left again.
+    vi.mocked(previousRoots).mockReturnValue([SAVED])
+    const screen = await open()
+    expect(sigs(screen)).toEqual([SAVED, OTHER])
+    expect(lines(screen)[0]!.textContent).toContain('minimal')
+    expect(screen.querySelector<HTMLElement>('.hc-root-away')!.hidden).toBe(true)
+    expect(localStorage.getItem(ROOT_PUT_AWAY_KEY)).toBeNull()
+  })
+
+  it('lists a package saved more than once as one line, its newest name', async () => {
+    savedPool({ '00000000': `${SAVED}\nfirst`, '00000001': `${OTHER}\nfull`, '00000002': `${SAVED}\nminimal` })
+    const screen = await open()
+    expect(sigs(screen)).toEqual([SAVED, OTHER])
+    expect(lines(screen)[0]!.textContent).toContain('minimal')
+  })
+})
+
 describe('what the screen is made of', () => {
   const SOURCE = readFileSync(join(__dirname, 'root-screen.ts'), 'utf8')
   const ASK = readFileSync(join(__dirname, 'root-ask.ts'), 'utf8')
@@ -332,6 +465,15 @@ describe('what the screen is made of', () => {
     expect(SOURCE).not.toMatch(/INSTALL_FOLLOW_KEY|hc:install-follow|readInstallFollow/)
     // There is no override record and no signing step to forge.
     expect(SOURCE + ASK).not.toMatch(/signEvent|finalizeEvent|nostr-tools/)
+  })
+
+  it('removes a line through the history module, and only where the device keeps the line', () => {
+    expect([...SOURCE.matchAll(/removeFromHistory\(/g)]).toHaveLength(1)
+    expect(SOURCE).toMatch(/if \(\(entry\.from === 'before' \|\| entry\.from === 'saved'\) && entry\.sig !== running\) \{/)
+    expect(SOURCE).toMatch(/removeFromHistory\(entry\.sig, entry\.from === 'saved'\)/)
+    // Removing and putting back never reach the take.
+    const removing = SOURCE.slice(SOURCE.indexOf('// REMOVE: only a line'), SOURCE.indexOf('// What others say is asked ONCE'))
+    expect(removing).not.toMatch(/takeRoot|acquire\(|applySelection\(|location\.reload/)
   })
 
   it('draws itself: no Angular, no package surface, no shell', () => {

@@ -1220,6 +1220,25 @@ export const nextPreviousRoots = (leaving: string | null, taking: string, earlie
     .filter(sig => SIG_RE.test(sig) && sig !== taking)
     .slice(0, PREVIOUS_ROOTS)
 
+/**
+ * FORGET ONE ROOT THAT RAN HERE BEFORE (jwize, 2026-12-01: "remove installs from
+ * the install history as well"). Only the record's `previous` is rewritten:
+ * what runs, the modules the record names and every held byte stay exactly as
+ * they were, so the root's signature can still be taken (root-screen.ts, the
+ * HELD door). True when the record named it.
+ */
+export const forgetPreviousRoot = (sig: string): boolean => {
+  try {
+    const record = JSON.parse(localStorage.getItem(INSTALL_MANIFEST_KEY) ?? 'null') as Record<string, unknown> | null
+    const listed = record && typeof record === 'object' ? record['previous'] : null
+    if (!record || !Array.isArray(listed)) return false
+    const kept = listed.filter(entry => entry !== sig)
+    if (kept.length === listed.length) return false
+    localStorage.setItem(INSTALL_MANIFEST_KEY, JSON.stringify({ ...record, previous: kept }))
+    return true
+  } catch { return false }
+}
+
 const activate = async (
   packageSig: string,
   inventory: PackageInventory,

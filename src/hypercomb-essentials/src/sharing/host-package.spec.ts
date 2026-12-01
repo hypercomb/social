@@ -168,6 +168,17 @@ describe('the desk around them', () => {
     expect(section).toMatch(/if \(!zone && \(this\.#packaging \|\| this\.#saved \|\| this\.#packageNote\)\) section\.append\(this\.#packageBlock\(\)\)/)
   })
 
+  it('reaches the root screen by the shell\'s own word, on this origin only, and takes nothing itself', () => {
+    // jwize, 2026-12-01: "we have access to the hosts setup that we can set a new signature as the root."
+    const section = between('  #sectionBody(zone: string): HTMLElement {', '  // ── a package of your own')
+    expect(section).toMatch(/const askRoot = \(globalThis as \{ hypercomb\?: \{ root\?: unknown \} \}\)\.hypercomb\?\.root/)
+    // A shell with no root screen (the native one) has no such word, and the desk shows no line.
+    expect(section).toMatch(/if \(typeof askRoot === 'function'\) \{\s*const root = button\('hd-link hd-root-open'/)
+    expect(section.indexOf('hd-root-open')).toBeGreaterThan(section.indexOf('} else {'))
+    // The press only asks: the shell restarts the page on its screen, where the take is a press of its own.
+    expect(section).toMatch(/root\.addEventListener\('click', \(\) => \{ \(askRoot as \(\) => void\)\(\) \}\)/)
+  })
+
   it('saves through the runtime\'s commit, and what is typed survives a repaint', () => {
     const block = between('  #packageBlock(): HTMLElement {', '  /** SAVE: the runtime re-mints')
     expect(block).toMatch(/field\.dataset\['field'\] = 'package-name'/)

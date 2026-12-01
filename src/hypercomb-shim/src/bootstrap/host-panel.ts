@@ -19,6 +19,7 @@ import { keepCommunityTiles, readCommunityTiles } from './community-tiles'
 import { hostRouteName } from '@hypercomb/runtime/host-activation'
 import { askHostPackages, isDebuggerPackage } from '@hypercomb/runtime/host-packages'
 import { rootScreenHref } from '@hypercomb/runtime/root-ask'
+import { deskAnswers, openHostsDesk, showHostsDoor } from './hosts-door'
 import { debuggerPackage } from './debugger-package'
 import { acquire, installPackage, installedPackageSig, type HostPackage, type InstallOutcome, type InstallPhase } from './replicate'
 import { frontDoorOf, readWelcome, type FrontDoor, type Welcome, type WelcomeLink } from './welcome'
@@ -282,11 +283,12 @@ li { display: flex; align-items: center; gap: .75rem; padding: .55rem .75rem; bo
 .packages .revision { display: grid; gap: .25rem; margin: 0 0 1rem; color: var(--md-on-surface-var); font-size: .84rem; }
 .packages .revision code { overflow-wrap: anywhere; color: var(--md-on-surface-strong); font-size: .78rem; }
 /* set the root: a link, because the address is what opens the root screen */
-.packages .root-open { display: inline-block; margin: 0 0 1rem; padding: .68rem .95rem; color: var(--md-on-surface-strong); text-decoration: none; font-weight: 600;
+.packages .root-acts { display: flex; flex-wrap: wrap; gap: .6rem; margin: 0 0 1rem; }
+.packages .root-open, .packages .desk-open { display: inline-block; margin: 0; padding: .68rem .95rem; color: var(--md-on-surface-strong); text-decoration: none; font: inherit; font-weight: 600; cursor: pointer;
   background: var(--md-surface-c-high); border: 1px solid var(--md-outline); border-radius: .65rem; transition: background .18s, border-color .18s; }
-.packages .root-open:hover { background: var(--md-surface-c-highest); border-color: var(--md-primary); }
-.packages .root-open:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
-.packages .root-note { margin: -.6rem 0 1rem; color: var(--md-on-surface-faint); font-size: .8rem; }
+.packages .root-open:hover, .packages .desk-open:hover { background: var(--md-surface-c-highest); border-color: var(--md-primary); }
+.packages .root-open:focus-visible, .packages .desk-open:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.packages .desk-open[hidden] { display: none; }
 .host { margin: 0 0 .9rem; border: 1px solid var(--md-outline-variant); border-radius: .85rem; background: var(--md-surface-c-low); overflow: hidden; }
 .host > header { display: flex; align-items: center; gap: .6rem; padding: .6rem .9rem; }
 .host .zone { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-on-surface-strong); font-weight: 600; }
@@ -2046,11 +2048,37 @@ class HostPanelElement extends HTMLElement {
     root.className = 'root-open'
     root.href = rootScreenHref(location.href)
     root.textContent = sig ? 'Set another root…' : 'Set the root…'
-    const rootNote = document.createElement('p')
-    rootNote.className = 'root-note'
-    rootNote.textContent = 'Starts this page again on the root screen, before any package code loads: take a root by its signature, '
+    root.title = 'Starts this page again on the root screen, before any package code loads: take a root by its signature, '
       + 'from what this domain offers, or go back to one that ran here before.'
-    section.append(root, rootNote)
+    // The two ways on from here stand on one line; what each does is its tooltip, not a paragraph.
+    const rootActs = document.createElement('div')
+    rootActs.className = 'root-acts'
+    rootActs.append(root)
+    section.append(rootActs)
+
+    // CHOOSE WHAT RUNS (jwize 2026-12-01: "follow other domains and use there packages as well … select the items you
+    // want active and save a new root signature for the install that you can host on your machine"). Composing an
+    // install is the hosts desk's work, and the desk is the running package's own (essentials sharing): this is the
+    // way to it from the host's console. It shows only once a package that answers the desk's door is up — the
+    // console is drawn before any package code, so it asks again when the runtime says it is ready.
+    if (sig) {
+      const desk = document.createElement('button')
+      desk.type = 'button'
+      desk.className = 'desk-open'
+      desk.textContent = 'Choose what runs here…'
+      desk.title = 'Opens the hosts desk of the package running here: turn packages on or off, use packages from the '
+        + 'domains you follow, and save what runs as a root of its own that your host can serve.'
+      const reveal = (): void => { desk.hidden = !deskAnswers() }
+      reveal()
+      window.addEventListener('hypercomb:runtime-ready', reveal, { once: true })
+      desk.addEventListener('click', () => {
+        if (!openHostsDesk()) { reveal(); return }
+        // The desk takes the page; the console steps aside and leaves its word behind.
+        hideHostPanel()
+        showHostsDoor()
+      })
+      rootActs.append(desk)
+    }
 
     if (this.#self) {
       const box = this.#hostBox(this.#self, true)

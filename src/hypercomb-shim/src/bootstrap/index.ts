@@ -27,6 +27,7 @@
 // possible boot.
 
 import { hideHostPanel, showHostPanel } from './host-panel'
+import { hideHostsDoor, showHostsDoor } from './hosts-door'
 import { registerManagedPublish } from './managed-publish'
 import { hostRootScreen } from './root-screen'
 
@@ -44,7 +45,9 @@ export type BootstrapContext = {
 export type Acquisition = {
   /** Put the add-a-domain card up. Idempotent. */
   prompt(): void
-  /** Let an imported surface take over after its first pulse. */
+  /** Let an imported surface take over after its first pulse. The host keeps
+   *  one word on the page, `hosts` (hosts-door.ts): the way back to where what
+   *  runs here is managed. */
   dismiss(): void
   /** THE ROOT SCREEN (root-screen.ts): resolves at once unless the console or
    *  the address asked for it. Awaited before the console is shown and before
@@ -67,7 +70,12 @@ export const boot = (context: BootstrapContext = {}): Acquisition => {
   // draw the card find it; it lives in this bundle because the key, the invite
   // and the index signing do — main.js carries no signer at all.
   registerManagedPublish()
-  return { prompt: showHostPanel, dismiss: hideHostPanel, rootScreen: () => hostRootScreen(context.cacheImportMap) }
+  return {
+    // The console and the door are the same place: only one of them is up.
+    prompt: () => { hideHostsDoor(); showHostPanel() },
+    dismiss: () => { hideHostPanel(); showHostsDoor() },
+    rootScreen: () => hostRootScreen(context.cacheImportMap),
+  }
 }
 
 export { acquire, installPackage, installedPackageSig, listHostPackages } from './replicate'
