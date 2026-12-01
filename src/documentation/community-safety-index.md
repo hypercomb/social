@@ -279,6 +279,24 @@ is nothing to count.
   second line.
 - Membership in a pool is never taken away by the worker, so a host keeps listing a key that withdrew.
   The reader drops it, because that key's newest index no longer names the subject.
+- The word keeps its arguments verbatim (`QueenBee.rawArgs`), as `derive`, `module` and `models` do. A
+  claim line names words that are behaviours themselves: `template` is something a claim can be about, and
+  how it was checked is the claimer's prose. The command line gives such a line to `safety` whole, so none
+  of them runs (`sharing/safety.queen.dispatch.spec.ts`, `ui/command-line/raw-args.spec.ts`).
+
+**Known limits of the reader**
+
+- **A withdrawal is seen only where the claimer was listed.** An index is per host: a claimer signs one on
+  each host they write to, and the same key's index on two hosts can differ. The reader takes a key's index
+  only from the hosts whose pool lists that key, and the newest of those is the claimer's word. So dropping
+  `safety:<subject>` on a host that listed the claim withdraws it. A newer index on a host that never
+  listed the claimer is not read, and cannot withdraw a claim that another host still holds. To withdraw,
+  drop the key on each host the claim was signed on.
+- **A listing is cut at 200 keys per host** (`CLAIMERS_PER_HOST`). Anyone who may write an index on a host
+  can name `safety:<subject>` under many keys, and push real claimers out of the first 200. A junk key
+  never becomes a claim, but it can hide one. Step 3 answers this: `safetyOf` reads the voices your
+  requirements name directly, each by its key, and never depends on a listing that was cut. The listing
+  stays what it is here, a way to discover who has spoken.
 
 **What is not live, and not built**
 
