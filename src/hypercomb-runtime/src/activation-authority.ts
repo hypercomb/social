@@ -42,7 +42,7 @@
 //             short leaves the head's modules there, and an install with no
 //             bag loads them — so the floor is answered before it is asked.
 //   OVERRIDE  the participant named ONE root by its signature on the shell's
-//             own root screen (hypercomb-web root-override.ts), which stands
+//             own root screen (root-screen.ts), which stands
 //             before any package code has run in the page — the injection
 //             point that saves a corrupted or compromised build (jwize,
 //             2026-11-13). No attester is loaded that early: an attester IS

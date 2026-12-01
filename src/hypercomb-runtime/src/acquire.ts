@@ -1201,7 +1201,7 @@ const PREVIOUS_ROOTS = 5
 
 /**
  * THE ROOTS THAT RAN HERE BEFORE, newest first — read from the activation
- * record. The shell's root screen lists them (hypercomb-web root-override.ts):
+ * record. The shell's root screen lists them (root-screen.ts):
  * "what ran before this" is the first thing a rescue reaches for, and nothing
  * said it. It is a HINT for a list, never authority: whether a root may be
  * taken is asked of the signature store and the gate, not of this.

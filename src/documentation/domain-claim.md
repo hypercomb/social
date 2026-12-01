@@ -242,10 +242,11 @@ domain's hives are its subdomains, so the page is:
   names under its own domain and drawn as its own word, never as proof of who
   owns a name here; and the creations it holds itself. The routes its offering
   pool names are not followed: only this domain's own pool is read for them.
-- **On a desktop** the setup stays beneath the list: **Manage this hive**,
-  whose *Creations and sources* is the gallery that turns a domain's offerings
-  on here. It is the dashboard and the hosting. A phone shows the list and the
-  follow input, nothing else.
+- **On a desktop** the setup waits behind the Manage icon, beneath the list:
+  **Manage this hive**, whose *Creations and sources* is the gallery that turns
+  a domain's offerings on here, and whose *Package replication* holds **Set the
+  root…**, the way to the root screen ([root-override.md](root-override.md)).
+  It is the dashboard and the hosting. A phone shows the list, nothing else.
 
 Choosing tiles for a hive elsewhere (`?home=`) is a task, not a visit: that
 page keeps the gallery and its return bar.

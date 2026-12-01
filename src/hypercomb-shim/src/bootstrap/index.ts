@@ -28,12 +28,17 @@
 
 import { hideHostPanel, showHostPanel } from './host-panel'
 import { registerManagedPublish } from './managed-publish'
+import { hostRootScreen } from './root-screen'
 
 export type BootstrapContext = {
   /** Why the shim loaded us: 'cold' when nothing mounted, 'warm' otherwise.
    *  Present so this bundle can grow an update check without the shim having
    *  to learn what an update is. */
   reason?: 'cold' | 'warm'
+  /** Cache the import map a newly taken root makes, so the restart replays it
+   *  (the entry's import-map.ts). Handed in because it reads the Store, which
+   *  this bundle reaches through IoC and never bundles. */
+  cacheImportMap?: () => Promise<void>
 }
 
 export type Acquisition = {
@@ -41,6 +46,10 @@ export type Acquisition = {
   prompt(): void
   /** Let an imported surface take over after its first pulse. */
   dismiss(): void
+  /** THE ROOT SCREEN (root-screen.ts): resolves at once unless the console or
+   *  the address asked for it. Awaited before the console is shown and before
+   *  any package code loads. Optional: a pin from before 2026-12 has none. */
+  rootScreen?(): Promise<void>
 }
 
 /**
@@ -52,13 +61,13 @@ export type Acquisition = {
  * asks; the icon is the answer; the human decides"), so the only thing that
  * ever writes to the heap is a person clicking a package.
  */
-export const boot = (_context: BootstrapContext = {}): Acquisition => {
+export const boot = (context: BootstrapContext = {}): Acquisition => {
   // A MANAGED SITE DOOR publishes one root with its own listed key
   // (managed-publish.ts). Lent here, before the first pulse, so the bees that
   // draw the card find it; it lives in this bundle because the key, the invite
   // and the index signing do — main.js carries no signer at all.
   registerManagedPublish()
-  return { prompt: showHostPanel, dismiss: hideHostPanel }
+  return { prompt: showHostPanel, dismiss: hideHostPanel, rootScreen: () => hostRootScreen(context.cacheImportMap) }
 }
 
 export { acquire, installPackage, installedPackageSig, listHostPackages } from './replicate'

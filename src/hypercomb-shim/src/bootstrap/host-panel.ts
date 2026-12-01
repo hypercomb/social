@@ -18,6 +18,7 @@ import { addHostZone, hostZone, listHostZones, removeHostZone } from './hosts'
 import { keepCommunityTiles, readCommunityTiles } from './community-tiles'
 import { hostRouteName } from '@hypercomb/runtime/host-activation'
 import { askHostPackages, isDebuggerPackage } from '@hypercomb/runtime/host-packages'
+import { rootScreenHref } from '@hypercomb/runtime/root-ask'
 import { debuggerPackage } from './debugger-package'
 import { acquire, installPackage, installedPackageSig, type HostPackage, type InstallOutcome, type InstallPhase } from './replicate'
 import { frontDoorOf, readWelcome, type FrontDoor, type Welcome, type WelcomeLink } from './welcome'
@@ -280,6 +281,12 @@ li { display: flex; align-items: center; gap: .75rem; padding: .55rem .75rem; bo
 /* package replication — what this hive runs, and where to take another from */
 .packages .revision { display: grid; gap: .25rem; margin: 0 0 1rem; color: var(--md-on-surface-var); font-size: .84rem; }
 .packages .revision code { overflow-wrap: anywhere; color: var(--md-on-surface-strong); font-size: .78rem; }
+/* set the root: a link, because the address is what opens the root screen */
+.packages .root-open { display: inline-block; margin: 0 0 1rem; padding: .68rem .95rem; color: var(--md-on-surface-strong); text-decoration: none; font-weight: 600;
+  background: var(--md-surface-c-high); border: 1px solid var(--md-outline); border-radius: .65rem; transition: background .18s, border-color .18s; }
+.packages .root-open:hover { background: var(--md-surface-c-highest); border-color: var(--md-primary); }
+.packages .root-open:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.packages .root-note { margin: -.6rem 0 1rem; color: var(--md-on-surface-faint); font-size: .8rem; }
 .host { margin: 0 0 .9rem; border: 1px solid var(--md-outline-variant); border-radius: .85rem; background: var(--md-surface-c-low); overflow: hidden; }
 .host > header { display: flex; align-items: center; gap: .6rem; padding: .6rem .9rem; }
 .host .zone { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-on-surface-strong); font-weight: 600; }
@@ -2029,6 +2036,21 @@ class HostPanelElement extends HTMLElement {
       revision.textContent = 'No package revision selected. Choose a host offer or enter a known signature.'
     }
     section.append(heading, revision)
+
+    // SET THE ROOT (jwize 2026-12-01: "it's just another operating system that we manage from hosts … we have access
+    // to the hosts setup that we can set a new signature as the root"). What runs at this address is a root taken by
+    // its signature, and this is the way to the screen that takes one (runtime root-screen.ts). It is a LINK to this
+    // page's own address asking for the screen: the page starts again and the screen stands before any package code,
+    // so it works the same on a cold host and on one whose package will not come up. Nothing is taken by the link.
+    const root = document.createElement('a')
+    root.className = 'root-open'
+    root.href = rootScreenHref(location.href)
+    root.textContent = sig ? 'Set another root…' : 'Set the root…'
+    const rootNote = document.createElement('p')
+    rootNote.className = 'root-note'
+    rootNote.textContent = 'Starts this page again on the root screen, before any package code loads: take a root by its signature, '
+      + 'from what this domain offers, or go back to one that ran here before.'
+    section.append(root, rootNote)
 
     if (this.#self) {
       const box = this.#hostBox(this.#self, true)

@@ -1,0 +1,56 @@
+// hypercomb-shim/src/bootstrap/root-screen.ts
+//
+// THE ROOT SCREEN ON THE MINIMAL HOST (jwize, 2026-12-01: "basically a
+// signature install of your choice. Basically it's just another operating
+// system that we manage from hosts … we have access to the hosts setup that we
+// can set a new signature as the root" · "phase out any angular and add this to
+// our minimal host setup").
+//
+// The screen is runtime's (`@hypercomb/runtime/root-screen`), the one the web
+// shell draws. This is the host's half of it — the little a shell hands in:
+//
+//   • NO DEFAULT PUBLISHER. The host compiles in no domain and no key, so
+//     nothing here is "the publisher this shell ships with". What a host
+//     offers is what its own address serves: the screen lists that first, and
+//     the take goes by the origin door (the activation gate's SELF door).
+//   • the participant's own follow record, when they keep one: its signed
+//     root is offered beside, named by its key, exactly as in the web shell;
+//   • the schnorr check, which this bundle already carries for signed indexes;
+//   • the import map the entry bundle caches, handed in through the boot
+//     context (it reads the Store, which this bundle must not bundle twice).
+//
+// It lives in the PINNED BOOTSTRAP, not in main.js: a take is acquisition, and
+// main.js carries none. The entry awaits it before the host console is shown
+// and before any dependency or bee is imported, so on a page where the screen
+// is up no package code has run.
+//
+// A managed site door stands aside: it runs the package its publisher names
+// and follows it (debugger-package.ts), so another root there would only be
+// taken back on the next boot.
+
+import { verifyEvent } from 'nostr-tools/pure'
+import { readInstallFollow, type VerifyIndexEvent } from '@hypercomb/runtime/host-packages'
+import { rootScreenGate, type RootScreenShell } from '@hypercomb/runtime/root-screen'
+import { manageRecord } from './manage-record'
+
+const verify: VerifyIndexEvent = event => {
+  try { return verifyEvent(structuredClone(event) as never) } catch { return false }
+}
+
+/** What the minimal host hands the screen. */
+export const hostRootShell = (cacheImportMap?: () => Promise<void>): RootScreenShell => ({
+  defaultFollow: () => null,
+  ownFollow: () => {
+    let storage: Storage | null = null
+    try { storage = localStorage } catch { /* no storage: nobody is followed */ }
+    return readInstallFollow(storage, null)
+  },
+  verify,
+  ...(cacheImportMap ? { cacheImportMap } : {}),
+})
+
+/** The gate: resolves at once when nothing asked for the screen. */
+export const hostRootScreen = async (cacheImportMap?: () => Promise<void>): Promise<void> => {
+  if (manageRecord()) return
+  await rootScreenGate(hostRootShell(cacheImportMap))
+}

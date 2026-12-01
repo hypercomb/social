@@ -23,24 +23,59 @@ is the shell's.
 
 ## Where it stands
 
-`hypercomb-web/src/setup/root-override.ts`, called from `bootstrap()` in `main.ts`
-as `rootOverrideGate()`: after the packed-store gate, and **before `ensureInstall`,
-the import map, `DependencyLoader.load`, the boot bees and Angular**. On a page where
-the screen is up, no package code has run. It is plain DOM with its own styles.
+The screen is **runtime's**: `hypercomb-runtime/src/root-screen.ts` (the plan, the
+take, the list, the form) and `root-ask.ts` (the console's word and the address). It
+is plain DOM with its own styles, framework-free, and every shell draws the same one.
+It left the Angular shell on 2026-12-01 (*jwize:* "phase out any angular and add this
+to our minimal host setup").
 
-This is app code, and has to be: it is the one part of the system that must work
-when the package does not. Web shell only for now; the shim and the native shell do
-not have it.
+A shell hands in only what is its own (`RootScreenShell`): the publisher it ships
+with, if any; the participant's own follow record; a schnorr check; and the import
+map it caches for the restart.
+
+| Shell | Where | The gate stands |
+|---|---|---|
+| **Web shell** | `hypercomb-web/src/setup/root-override.ts`, called from `bootstrap()` in `main.ts` as `rootOverrideGate()` | after the packed-store gate, and **before `ensureInstall`, the import map, `DependencyLoader.load`, the boot bees and Angular** |
+| **Minimal host** (the shim: what a host's own address serves) | `hypercomb-shim/src/bootstrap/root-screen.ts`, in the pinned bootstrap; `main.ts` awaits `acquisition.rootScreen?.()` | after the packed-store gate and the pinned bootstrap, and **before the host console, `DependencyLoader.load`, the boot bees and the first pulse** |
+
+On a page where the screen is up, no package code has run. This is shell code, and
+has to be: it is the one part of the system that must work when the package does
+not. The native shell does not have it yet.
+
+## On the minimal host
+
+*jwize, 2026-12-01,* of what a desktop runs at a host's own address: "basically a
+signature install of your choice. Basically it's just another operating system that
+we manage from hosts … we have access to the hosts setup that we can set a new
+signature as the root."
+
+What runs at a host's address in a browser is the root that browser took. A browser
+that took none sees the host's front page; one that took a root starts on it, and
+`/hosts` (or `/@hypercomb`) is the way back to the hosts setup.
+
+- **No default publisher.** The host compiles in no domain and no key, so nothing is
+  "the publisher this shell ships with". The list leads with **what this domain
+  offers** (the head of its own `host:packages` pool), and the take goes by the
+  origin door.
+- **The acquisition stays out of `main.js`.** The screen arrives with the pinned
+  bootstrap; `main.js` carries only the asking half, so `hypercomb.root()` answers
+  before anything else has loaded.
+- **A managed site door stands aside.** It runs the package its publisher names and
+  follows it, so another root there would be taken back on the next boot.
 
 ## How it is reached
 
 - **The console:** `hypercomb.root()`, or `hypercomb.root('<sig>')` to fill the
   field. It only leaves a note for the next boot (`sessionStorage`,
   `hc:root-override`) and restarts, so the screen stands before dynamic loads.
-  `main.ts` defines it before `bootstrap()`, so it answers even when the hive never
-  comes up; the App keeps the word on the same object.
+  Each shell's `main.ts` defines it before its boot, so it answers even when the
+  hive never comes up; the web App keeps the word on the same object.
 - **The address:** `?root`, or `?root=<sig>`. The parameter is taken off the address
   as it is read.
+- **The hosts setup, on the minimal host:** *Manage this hive → Package replication
+  → Set the root…* (*Set another root…* once one runs). It is a link to the page's
+  own address with `?root`, so it works on a cold host and on one whose package will
+  not come up.
 
 A note or a link can **open** the screen and **fill** the field. Neither can take a
 root: that is a press on the screen's own form.
@@ -55,7 +90,10 @@ root: that is a press on the screen's own form.
     with the date it was signed. It is read against the shell's own publisher record
     (`shellDefaultFollow`, `install-publisher.json`), never the follow record in
     browser storage: that record is exactly what a compromised build could have
-    rewritten, and "load the default" has to mean the one it could not touch;
+    rewritten, and "load the default" has to mean the one it could not touch. A
+    shell that ships no publisher (the minimal host) has no such row;
+  - **This domain offers** — the head of this domain's own `host:packages` pool. On
+    a host's own address it is the first row. The origin door takes it;
   - **Ran here before** — the roots this shell ran before the current one, newest
     first, up to five. The activation record carries them (`previous`, written by
     `activate()` in `hypercomb-runtime/src/acquire.ts` inside the write it already
@@ -107,12 +145,21 @@ a followed publisher signed it, or that domain serves it.
 
 ## Ratchets
 
-- `hypercomb-web/src/setup/root-override.spec.ts` — the plan (each door, each
-  refusal, held before everything, nothing on a substituted index), what reads as a
-  package root, the address and the console only opening the screen, the take calling
-  the override door only for a signed root, the default read from the shell's own
-  publisher and still taken when another index was substituted, no signing code in
-  the file, and where the gate stands in `main.ts`.
+- `hypercomb-runtime/src/root-screen.spec.ts` — the plan (each door, each refusal,
+  held before everything, nothing on a substituted index), what reads as a package
+  root, the address and the console only opening the screen, the take calling the
+  override door only for a signed root, the default still taken when another index
+  was substituted, a root taken by the origin door with no publisher at all, the
+  order of the list, the gate drawing only when asked, and no signing code, record or
+  framework in the screen.
+- `hypercomb-web/src/setup/root-override.spec.ts` — where the gate stands in the web
+  shell's `main.ts`, the default read from the publisher that shell ships with and
+  never from browser storage, and that nothing of the screen is left in that shell.
+- `hypercomb-shim/src/bootstrap/root-screen.spec.ts` — the minimal host: no default
+  publisher, the participant's own follow beside, a managed site door standing aside,
+  the gate awaited before the host console and every dynamic load, only the asking
+  half in `main.js`, and the hosts setup reaching the screen by a link that takes
+  nothing.
 - `hypercomb-runtime/src/activation-authority.spec.ts` — the OVERRIDE door admits
   only on the shell's word.
 - `hypercomb-runtime/src/previous-roots.spec.ts` — the roots that ran before: the one

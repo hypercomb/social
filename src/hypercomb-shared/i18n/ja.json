@@ -3951,6 +3951,7 @@
   "root.from.default": "既定: このシェルに付属の発行者が {host} で署名したもの",
   "root.from.signed": "フォローしている発行者({key})が {host} で署名したもの",
   "root.from.saved": "このハイブに保存したもの: {name}",
+  "root.from.here": "このドメインが提供しているもの: {name}",
   "root.from.host": "{host} が掲げているもの: {name}",
   "root.mark.running": "実行中",
   "root.use": "使う",
