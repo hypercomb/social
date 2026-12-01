@@ -121,7 +121,7 @@ const PUBLISH_FAILURE_TEXT: Record<PublishFailure, string> = {
   'no-signer': 'No signing key available — the hive index must be signed.',
   'not-available': 'Still uploading — the index was NOT advanced, so no dead links. It keeps retrying.',
   'index-unsafe': 'Your hive index could not be read back, so it was left untouched — publishing over an index we cannot see would drop every other branch. Try again when the host answers.',
-  'index-split': 'Visitors at {hosts} read a copy of your hive index that none of your hosts holds, so nothing was published and every other branch is untouched. Follow the host that serves {hosts}, then publish again.',
+  'index-split': 'Visitors at {hosts} read a copy of your hive index that none of your hosts holds, so nothing was shared and every other branch is untouched. Follow the host that serves {hosts}, then share again.',
   'index-failed': 'The bytes are hosted but the index update failed. Publish again to retry the index.',
   'bundle-failed': 'The link resource could not be created.',
 }
@@ -714,7 +714,7 @@ export class PublishStatusDrone extends Drone {
       if (!host || !SIG_RE.test(offered) || this.#entranceUpdates.get(host)?.offered === offered) return
       this.#entranceUpdates.set(host, { offered, at, head: SIG_RE.test(head) ? head : '' })
       for (const row of this.#rows) { const view = row.entrances[host]; if (view) view.offered = offered }
-      this.#toast('info', 'publish.entrance.update', `A newer card page is offered for ${host} — preview it in Staging.`, { host })
+      this.#toast('info', 'publish.entrance.update', `A newer card page is offered for ${host} — preview it in Share.`, { host })
       this.#emit()
     })
     // What is put away changed (a skip, or Show again): the skipped lists
@@ -818,7 +818,7 @@ export class PublishStatusDrone extends Drone {
     this.#emit()
   }
 
-  /** Open or close the panel — the rail icon, `/stage` and `p` all land here.
+  /** Open or close the panel — the rail icon, `/share` and `p` all land here.
    *
    *  THE ICON ASKS THE SCREEN, NEVER THE FLAG. A docked panel is PARKED — not
    *  closed — whenever another window opens (window-rule.ts): its DOM goes,
@@ -1756,7 +1756,7 @@ export class PublishStatusDrone extends Drone {
     // One publish at a time while the selected run is going: both re-sign the
     // same index, and the row being run may be one the batch is about to run.
     if (this.#batch && !batched) {
-      this.#toast('tip', 'publish.batch.busy', 'The picked apps are still staging — try again when they are done.')
+      this.#toast('tip', 'publish.batch.busy', 'The picked apps are still sharing — try again when they are done.')
       return null
     }
     // The same branch twice at once seals two heads and races its own index
@@ -1795,11 +1795,11 @@ export class PublishStatusDrone extends Drone {
     if (this.#inFlight.has(key) || (this.#batch && !batched)) return null
     // `markPublic` short-circuits on sigs it marked this session, so a plain
     // retry after a failure would do nothing at all. Anything that is not a
-    // clean forward publish re-verifies and re-stages.
+    // clean forward publish re-verifies and re-shares.
     // A batched row may have been rebuilt by a sweep and read 'comparing' by
     // the time its turn comes; the state it was picked in still decides.
     const state = row.state === 'comparing' && planned ? planned : row.state
-    // An earlier version always re-stages: this session may have marked its
+    // An earlier version always re-shares: this session may have marked its
     // atoms already, and a head-only host let them go when the branch moved on.
     const forceReDrain = !!head || state === 'pending' || state === 'gone' || state === 'stale-edge'
 
@@ -1851,8 +1851,8 @@ export class PublishStatusDrone extends Drone {
       result.status === 'confirmed' ? 'success' : 'info',
       result.status === 'confirmed' ? 'publish.done' : 'publish.done-unconfirmed',
       result.status === 'confirmed'
-        ? 'Staged — its host is serving it. Publish it live from your community.'
-        : 'Staged — its host has not served it back yet. This row re-checks on its own.')
+        ? 'Shared — its host is serving it. Publish it live from your community.'
+        : 'Shared — its host has not served it back yet. This row re-checks on its own.')
     // The branch left without a picture entry is named (reach A6).
     if (result.pictureGap) this.#toast('info', 'publish.picture-gap',
       `${result.pictureGap.branch} was published without its picture entry — ${result.pictureGap.unread.length} of its documents are neither on this device nor on its hosts.`,
@@ -1878,7 +1878,7 @@ export class PublishStatusDrone extends Drone {
    *  one line says how it went; one sweep follows. */
   async #runDrifted(): Promise<void> {
     if (this.#batch || this.#inFlight.size > 0) {
-      this.#toast('tip', 'publish.batch.busy', 'The picked apps are still staging — try again when they are done.')
+      this.#toast('tip', 'publish.batch.busy', 'The picked apps are still sharing — try again when they are done.')
       return
     }
     // Read the world against here, now, and wait for the reading (a sweep already running answers for itself).
@@ -1908,7 +1908,7 @@ export class PublishStatusDrone extends Drone {
 
   async #runMany(keys: readonly string[]): Promise<void> {
     if (this.#batch || this.#inFlight.size > 0) {
-      this.#toast('tip', 'publish.batch.busy', 'The picked apps are still staging — try again when they are done.')
+      this.#toast('tip', 'publish.batch.busy', 'The picked apps are still sharing — try again when they are done.')
       return
     }
     // The plan carries each row's state as it was picked: a sweep mid-run
@@ -1941,8 +1941,8 @@ export class PublishStatusDrone extends Drone {
       this.#emit()
     }
     this.#batch = null
-    if (failed === 0) this.#toast('success', 'publish.batch.done', `Staged ${published}.`, { count: published })
-    else this.#toast('error', 'publish.batch.partial', `Staged ${published} of ${total} — ${failed} did not stage.`,
+    if (failed === 0) this.#toast('success', 'publish.batch.done', `Shared ${published}.`, { count: published })
+    else this.#toast('error', 'publish.batch.partial', `Shared ${published} of ${total} — ${failed} did not share.`,
       { done: published, total, failed })
     this.#emit()
     void this.#refresh()
@@ -1953,7 +1953,7 @@ export class PublishStatusDrone extends Drone {
    *  again, open on every domain. Says so, and answers true when it refused. */
   #waitForBatch(): boolean {
     if (!this.#batch) return false
-    this.#toast('tip', 'publish.batch.busy', 'The picked apps are still staging — try again when they are done.')
+    this.#toast('tip', 'publish.batch.busy', 'The picked apps are still sharing — try again when they are done.')
     return true
   }
 
@@ -2034,7 +2034,7 @@ export class PublishStatusDrone extends Drone {
       }
     }
     if (!row.live) {
-      this.#toast('tip', 'publish.own.not-published', 'Stage this place on the domain first, then give it its own address.')
+      this.#toast('tip', 'publish.own.not-published', 'Share this place on the domain first, then give it its own address.')
       return
     }
     row.busyPhase = 'indexing'
@@ -2228,12 +2228,12 @@ export class PublishStatusDrone extends Drone {
       const key = result.failure === 'still-open' ? 'publish.forget.still-open'
         : result.failure === 'keep-incomplete' ? 'publish.forget.keep-incomplete'
         : 'publish.forget.failed'
-      EffectBus.emit('toast:show', { type: 'error', title: i18n?.t('publish.title') ?? 'Staging', message: i18n?.t(key) ?? 'Nothing was deleted.' })
+      EffectBus.emit('toast:show', { type: 'error', title: i18n?.t('publish.title') ?? 'Share', message: i18n?.t(key) ?? 'Nothing was deleted.' })
       return
     }
     EffectBus.emit('toast:show', {
       type: 'success',
-      title: i18n?.t('publish.title') ?? 'Staging',
+      title: i18n?.t('publish.title') ?? 'Share',
       message: i18n?.t('publish.forget.done', { count: result.removed }) ?? `Your hosts forgot ${result.removed} object(s) only this place used.`,
     })
     this.emitEffect('activity:log', { message: `${key}: hosts forgot ${result.removed} of ${result.asked} (${result.hosts.map(h => h.host + (h.error ? ' ' + h.error : '')).join(', ')})` })
@@ -2474,7 +2474,7 @@ export class PublishStatusDrone extends Drone {
     const i18n = get(I18N_IOC_KEY) as I18nProvider | undefined
     EffectBus.emit('toast:show', {
       type,
-      title: i18n?.t('publish.title') ?? 'Staging',
+      title: i18n?.t('publish.title') ?? 'Share',
       message: i18n?.t(messageKey, params) ?? fallback,
     })
   }

@@ -19,7 +19,7 @@
 //
 // A group is named by its name, in any case; one with spaces is quoted —
 // `groups add "my blog" one, two`. `rawArgs`: `publish` was itself a behaviour
-// word (now `stage`), and the whole line is this word's.
+// word (now `share`), and the whole line is this word's.
 //
 // A MODEL MAY SAY IT (jwize 2026-10-13: "the whole idea is that we can
 // publish groups"): `machine` below admits every form but `ungroup`, names
@@ -74,7 +74,7 @@ export class GroupsQueenBee extends QueenBee {
     { input: '/groups publish blog', result: 'Publishes every tile in Blog' },
   ]
 
-  // `publish` was itself a behaviour word (now `stage`) — the whole line is this word's.
+  // `publish` was itself a behaviour word (now `share`) — the whole line is this word's.
   override rawArgs = true
 
   override machine = {

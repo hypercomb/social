@@ -1,48 +1,49 @@
 // sharing/publish.queen.ts
 //
-// `/stage` — open the Staging window (the publish differential).
+// `/share` — open the Share window (the publish differential).
 //
-// Putting a creation on a domain (local, a subdomain, any domain) is STAGING;
-// "publish" is kept for the final step only — a staged community tile
-// becoming public to every visitor (jwize, 2026-11-16).
+// Putting a creation on a domain (local, a subdomain, any domain) is SHARING;
+// "publish" is kept for the final step only — a shared community tile
+// becoming public to every visitor. The word was `stage` from 2026-11-16
+// until jwize, 2026-12-01: "instead of stage Share … phase our staging".
 //
-// Branch-scoped staging: what the world sees, what changed here, where a
-// branch is staged, and the stage/re-stage/unpublish acts for that row.
+// Branch-scoped sharing: what the world sees, what changed here, where a
+// branch is shared, and the share/re-share/unpublish acts for that row.
 // The durable host and package directory stays in `/hosts`; this surface only
 // consumes its destinations.
 //
-//   stage                   toggle the panel
-//   stage here              stage the tile you stand on to the hosts it names
-//   stage on <domain>       switch that domain's door ON for the tile you stand
-//                           on: it names the domain, then stages it (asking
-//                           your consent, as `stage here` does) — the tile's
+//   share                   toggle the panel
+//   share here              share the tile you stand on to the hosts it names
+//   share on <domain>       switch that domain's door ON for the tile you stand
+//                           on: it names the domain, then shares it (asking
+//                           your consent, as `share here` does) — the tile's
 //                           name becomes <name>.<domain>
-//   stage on <domain> as <label>
+//   share on <domain> as <label>
 //                           the same, with its OWN ADDRESS said at the end:
 //                           https://<label>.<domain>. The label is checked
 //                           first, the consent names that address, and the
-//                           address is set once the staging lands (jwize,
+//                           address is set once the sharing lands (jwize,
 //                           2026-10-25: "as should just be the modifier at
 //                           the end")
-//   stage off <domain>      switch it OFF; the last door off withdraws the tile
-//   stage as <label> on <domain>
+//   share off <domain>      switch it OFF; the last door off withdraws the tile
+//   share as <label> on <domain>
 //                           give the tile its OWN ADDRESS on that domain —
 //                           https://<label>.<domain> instead of <name>.<domain>
 //                           (`@` is the domain itself: its front page). The
-//                           tile must already be staged on that domain.
+//                           tile must already be shared on that domain.
 //                           The older spelling of the modifier above.
-//   stage history           say whether this branch stages its history or
+//   share history           say whether this branch shares its history or
 //                           its head only (the default) — changes nothing
-//   stage history on        stage its history too: a `publish:history`
-//                           mark on the branch root, then a re-stage so the
+//   share history on        share its history too: a `publish:history`
+//                           mark on the branch root, then a re-share so the
 //                           host sees the new head
-//   stage history off       back to head only — the mark cleared, re-staged
+//   share history off       back to head only — the mark cleared, re-shared
 //
-// Every form but the bare word also takes a ROUTE first — `stage
+// Every form but the bare word also takes a ROUTE first — `share
 // /revolucion/lounge on hypercomb.com` — so a sentence can NAME the tile
 // instead of standing on it: a session or a manager acts from wherever it
 // is, and the tile is read once, never off a tab that may move meanwhile
-// (host-gesture.ts). `stage /route` alone is `stage here` for that tile.
+// (host-gesture.ts). `share /route` alone is `share here` for that tile.
 //
 // `history` is a SUB-WORD here, never a behaviour of its own: the word is
 // rawArgs, so `history` (a live word in commands/history.queen.ts) never runs
@@ -88,41 +89,45 @@ const splitRoute = (text: string): { route: string[] | null; rest: string } => {
 }
 
 export class PublishQueenBee {
-  readonly command = 'stage'
+  readonly command = 'share'
+  /** `share` is an everyday word ("share a screen", "share a name"), and
+   *  this one sends a branch out to hosts: it runs only as the first word of
+   *  a line, never lit from prose (`stage` was rare enough not to need it). */
+  readonly lineStart = true
   /** Everything after the word is kept verbatim: a route (`/a/b`), a domain
    *  and a label are exact, never prose for the reader to fold — the
-   *  Tongue read `stage /revolucion/lounge …` as `revolucion/lounge …`. */
+   *  Tongue read `share /revolucion/lounge …` as `revolucion/lounge …`. */
   readonly rawArgs = true
   readonly description =
-    'Show what your hive is serving right now, next to what has changed here since — one row per branch, with stage, re-check and unpublish per row. `stage here` stages the layer you stand on to its hosts; `stage on <domain>` and `stage off <domain>` switch one domain for it, and the tree answers at its own name, <name>.<domain> (when another tree holds that name you choose which answers); `stage history` says whether it stages its history or its head only, and `stage history on` / `stage history off` switch that. Say a route first (`stage /a/b on <domain>`) to name the tile instead of standing on it.'
-  readonly descriptionKey = 'slash.stage'
+    'Show what your hive is serving right now, next to what has changed here since — one row per branch, with share, re-check and unpublish per row. `share here` shares the layer you stand on to its hosts; `share on <domain>` and `share off <domain>` switch one domain for it, and the tree answers at its own name, <name>.<domain> (when another tree holds that name you choose which answers); `share history` says whether it shares its history or its head only, and `share history on` / `share history off` switch that. Say a route first (`share /a/b on <domain>`) to name the tile instead of standing on it.'
+  readonly descriptionKey = 'slash.share'
   readonly options = ['here', 'on <domain>', 'off <domain>', 'history [on|off]']
   readonly examples = [
-    { input: '/stage', result: 'Opens the Staging window, or closes it if it is open: what your hive is serving now, beside what has changed here since' },
-    { input: '/stage /room-host on hypercomb.com', result: 'Switches hypercomb.com on for that tile and stages it there, asking your consent first; its address becomes room-host.hypercomb.com, whatever depth it sits at; if another tree already answers there you choose which one does' },
-    { input: '/stage /room-host off hypercomb.com', result: 'Switches that domain off for the tile; when the last domain goes off, the tile is withdrawn' },
+    { input: '/share', result: 'Opens the Share window, or closes it if it is open: what your hive is serving now, beside what has changed here since' },
+    { input: '/share /room-host on hypercomb.com', result: 'Switches hypercomb.com on for that tile and shares it there, asking your consent first; its address becomes room-host.hypercomb.com, whatever depth it sits at; if another tree already answers there you choose which one does' },
+    { input: '/share /room-host off hypercomb.com', result: 'Switches that domain off for the tile; when the last domain goes off, the tile is withdrawn' },
   ]
 
   /** A machine may say only the history forms, and only once the participant
-   *  grants it (`grant allow stage`, at the destructive and network rungs).
+   *  grants it (`grant allow share`, at the destructive and network rungs).
    *  Opening a branch's history is outward and cannot be taken back, so that
-   *  is its ceiling. Every other stage form stays the participant's. */
+   *  is its ceiling. Every other share form stays the participant's. */
   readonly machine = {
     forms: 'history | history on | history off | /<route> history [on|off]',
-    example: '/stage history',
+    example: '/share history',
     reach: 'destructive' as const,
     scope: 'network' as const,
     consequence: "history on serves this branch's earlier versions from its hosts; whatever is served may be copied and cannot be taken back",
     refuse: (args: string): string | undefined =>
       /^history(?:\s+(on|off))?$/i.test(splitRoute(String(args ?? '').trim()).rest)
         ? undefined
-        : "only `stage history [on|off]` is a machine's to say; every other stage form is the participant's",
+        : "only `share history [on|off]` is a machine's to say; every other share form is the participant's",
   }
 
   async invoke(args: string): Promise<void> {
     const { route, rest } = splitRoute(String(args ?? '').trim())
     const lower = rest.toLowerCase()
-    // `stage here` — stage the layer you stand on to the hosts THIS layer
+    // `share here` — share the layer you stand on to the hosts THIS layer
     // names (its host marks, else your standing host), with the `shared`
     // list riding along: the offering act. Joining offers what this served.
     // With a route and nothing else, the same act for that tile.
@@ -138,7 +143,7 @@ export class PublishQueenBee {
     if (lower === 'history' || lower.startsWith('history ')) {
       const turn = lower.match(/^history(?:\s+(on|off))?$/)
       if (!turn) {
-        answer(t('publish-history.usage', 'Say: stage history, stage history on, or stage history off.'), 'warning')
+        answer(t('publish-history.usage', 'Say: share history, share history on, or share history off.'), 'warning')
         return
       }
       await this.#history(route, turn[1] === 'on' ? true : turn[1] === 'off' ? false : null)
@@ -157,8 +162,8 @@ export class PublishQueenBee {
       .map(s => String(s ?? '').trim()).filter(Boolean)
     if (segments.length === 0) {
       const message = route
-        ? 'Say the tile as a route: stage /a/b on <domain>.'
-        : 'Go into the tile you want to stage first — the hive root is not a branch.'
+        ? 'Say the tile as a route: share /a/b on <domain>.'
+        : 'Go into the tile you want to share first — the hive root is not a branch.'
       say(message, 'warning')
       throw new Error(message)
     }
@@ -169,12 +174,12 @@ export class PublishQueenBee {
     const segments = this.#segments(route)
     const fail = (message: string): never => { say(message, 'warning'); throw new Error(message) }
     const zone = hostZone(raw)
-    if (!zone) fail(`Say the domain: stage ${on ? 'on' : 'off'} <domain>, for example hypercomb.com.`)
+    if (!zone) fail(`Say the domain: share ${on ? 'on' : 'off'} <domain>, for example hypercomb.com.`)
     // The address is checked before anything is published, so a bad name
     // never leaves the tile published somewhere it did not ask for.
     if (label !== null) {
-      if (!on) fail('An address goes with on: stage on <domain> as <label>.')
-      if (!label) fail(`Say the name: stage /${segments.join('/')} on ${zone} as <label>, for example as meet-ups — "@" is the domain itself.`)
+      if (!on) fail('An address goes with on: share on <domain> as <label>.')
+      if (!label) fail(`Say the name: share /${segments.join('/')} on ${zone} as <label>, for example as meet-ups — "@" is the domain itself.`)
       const refusal = ownAddressRefusal(label)
       if (refusal === 'not-a-label') fail('An address name is letters, digits and hyphens, up to 63 characters, with no hyphen at either end.')
       if (refusal === 'reserved') fail('"content", "host" and names starting with "try-" belong to the host — choose another name.')
@@ -245,7 +250,7 @@ export class PublishQueenBee {
 
   /** PUBLIC HISTORY — `turn` null asks (never changes anything); true / false
    *  writes / clears the `publish:history` mark on the branch root and, when
-   *  the branch is published, re-stages it the way `stage here` does so
+   *  the branch is published, re-shares it the way `share here` does so
    *  the host sees the new head. An unpublished branch keeps the mark for the
    *  next time it is published. */
   async #history(route: readonly string[] | null, turn: boolean | null): Promise<void> {
@@ -253,8 +258,8 @@ export class PublishQueenBee {
     const name = segments[segments.length - 1]
     const isPublic = (await publicHistoryAt(segments)) === true
     const status = (): string => isPublic
-      ? t('publish-history.status-public', '"{name}" stages its history — its earlier versions are public, not only its head.', { name })
-      : t('publish-history.status-head', '"{name}" stages its head only — no record of its earlier versions.', { name })
+      ? t('publish-history.status-public', '"{name}" shares its history — its earlier versions are public, not only its head.', { name })
+      : t('publish-history.status-head', '"{name}" shares its head only — no record of its earlier versions.', { name })
 
     if (turn === null || turn === isPublic) { answer(status(), 'tip'); return }
 
@@ -263,14 +268,14 @@ export class PublishQueenBee {
 
     const said = turn
       ? t('publish-history.on', 'History is now public for "{name}". Whatever is served while history is public may be copied or cached elsewhere — turning it off cannot take that back.', { name })
-      : t('publish-history.off', '"{name}" now stages its head only.', { name })
+      : t('publish-history.off', '"{name}" now shares its head only.', { name })
     const published = (await latestByLineageKey()).has(lineageKey(segments))
     if (!published) {
-      answer(`${said} ${t('publish-history.not-published', 'It is not staged yet — this takes effect the next time you stage it.')}`, 'success')
+      answer(`${said} ${t('publish-history.not-published', 'It is not shared yet — this takes effect the next time you share it.')}`, 'success')
       return
     }
     answer(said, 'success')
-    // The mark changed the head: stage it, as `stage here` does, so the
+    // The mark changed the head: share it, as `share here` does, so the
     // host serves (or stops serving) the record from the new root.
     await hostCurrentBranch(segments)
   }
@@ -282,16 +287,16 @@ export class PublishQueenBee {
     const segments = this.#segments(route)
     const fail = (message: string): never => { say(message, 'warning'); throw new Error(message) }
     const path = `/${segments.join('/')}`
-    if (!label) fail(`Say the name: stage as <label> on <domain>, for example stage ${path} as virtual-lounge on hypercomb.com — "@" is the domain itself.`)
+    if (!label) fail(`Say the name: share as <label> on <domain>, for example share ${path} as virtual-lounge on hypercomb.com — "@" is the domain itself.`)
     const zone = hostZone(raw)
-    if (!zone) fail(`Say the domain: stage as ${label} on <domain>, for example hypercomb.com.`)
+    if (!zone) fail(`Say the domain: share as ${label} on <domain>, for example hypercomb.com.`)
     const refusal = ownAddressRefusal(label)
     if (refusal === 'not-a-label') fail('An address name is letters, digits and hyphens, up to 63 characters, with no hyphen at either end.')
     if (refusal === 'reserved') fail('"content", "host" and names starting with "try-" belong to the host — choose another name.')
 
     const name = segments[segments.length - 1]
     const named = await hostsOfBranch(segments)
-    if (!named.includes(zone)) fail(`"${name}" is not on ${zone} — say: stage ${path} on ${zone} first.`)
+    if (!named.includes(zone)) fail(`"${name}" is not on ${zone} — say: share ${path} on ${zone} first.`)
     const result = await setBranchAddress(segments, zone, label)
     if (result.ok) {
       say(label === APEX_LABEL
@@ -299,7 +304,7 @@ export class PublishQueenBee {
         : `"${name}" answers at https://${result.host}/`, 'success')
       return
     }
-    if (result.failure === 'not-published') fail(`"${name}" is not staged on ${zone} yet — say: stage ${path} on ${zone} first.`)
+    if (result.failure === 'not-published') fail(`"${name}" is not shared on ${zone} yet — say: share ${path} on ${zone} first.`)
     const address = label === APEX_LABEL ? zone : `${label}.${zone}`
     fail(`"${name}" could not take ${address} (${result.failure}${result.reason ? `: ${result.reason}` : ''}).`)
   }

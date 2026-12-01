@@ -132,7 +132,7 @@ export async function applyStage(request: { readonly zone: string; readonly on: 
   if (!SIG.test(own)) return { ok: false, reason: 'no key on this device' }
   return untilSettled(async () => {
     let staged: ReadAt
-    try { staged = await readAt(zone, stagedKey(zone), deps) } catch { return { ok: false, reason: 'could not read what is staged' } }
+    try { staged = await readAt(zone, stagedKey(zone), deps) } catch { return { ok: false, reason: 'could not read what is shared' } }
     let base = staged.record?.items
     if (!base) {
       const now = await visibleNow(zone, own, deps)
@@ -160,7 +160,7 @@ export async function applyPublish(request: { readonly zone: string }, deps: Bri
   if (!SIG.test(own)) return { ok: false, reason: 'no key on this device' }
   return untilSettled(async () => {
     let staged: Showcase | null
-    try { staged = (await readAt(zone, stagedKey(zone), deps)).record } catch { return { ok: false, reason: 'could not read what is staged' } }
+    try { staged = (await readAt(zone, stagedKey(zone), deps)).record } catch { return { ok: false, reason: 'could not read what is shared' } }
     if (!staged) return { ok: true, changed: false }
     const now = await visibleNow(zone, own, deps)
     if (!now) return { ok: false, reason: 'could not read what is published here' }
@@ -237,7 +237,7 @@ export async function applyToggle(request: ToggleRequest, deps: BridgeDeps = {})
 /** Apply one switch to the staged list of `zone`, when one is signed; a list never started is left unstarted. */
 const followStaged = (zone: string, item: ShowcaseItem, on: boolean, deps: BridgeDeps): Promise<ToggleResult> => untilSettled(async () => {
   let staged: ReadAt
-  try { staged = await readAt(zone, stagedKey(zone), deps) } catch { return { ok: false, reason: 'could not read what is staged' } }
+  try { staged = await readAt(zone, stagedKey(zone), deps) } catch { return { ok: false, reason: 'could not read what is shared' } }
   if (!staged.record) return { ok: true, changed: false }
   const base = staged.record.items
   const items = on ? (base.some(row => sameItem(row, item)) ? [...base] : [...base, item]) : base.filter(row => !sameItem(row, item))
