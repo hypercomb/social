@@ -1,7 +1,9 @@
 # The community safety index
 
-**Status, 2026-11-28.** A design. One piece is built: authorship no longer comes from naming a signature
-(M1, below). Everything under "The design" is not built yet.
+**Status, 2026-12-01.** A design, built in steps. Two are built: authorship no longer comes from naming a
+signature (M1, below), and the safety claim exists and can be signed and read (step 2, "Built: the safety
+claim"). Requirements, `safetyOf`, the gates, the "vouched by" line and mail are not built: a claim is
+evidence, and nothing runs because of one yet.
 
 ## The point
 
@@ -49,11 +51,12 @@ document you hold, not a habit of the code.
 
 ## What exists today
 
-There are three kinds of signed claim about a signature, and none of them reaches a gate.
+There are four kinds of signed claim about a signature, and none of them reaches a gate.
 
 | Claim | Record | Where it lives | Who reads it |
 |---|---|---|---|
 | **Assessment** of a module trial | `module-assessment`, verdict accept / refuse / unclear (`assistant/module-review.ts`) | The assessor's own signed index as `assess:<root>`. The worker adds their key to `sign('assess:<root>')` and that pool to `assess:pools` (`blossom-worker/worker.js` `noteAssessors`) | The trial door's review panel. `countedAssessors` counts only your own key and the one publisher you follow; everyone else is a number |
+| **Safety claim** (step 2, 2026-12-01) | `safety-claim`, verdict safe / unsafe / unclear, at most a level (`sharing/safety-claim.ts`) | The claimer's own signed index as `safety:<subject>`. The worker adds their key to `sign('safety:<subject>')` and that pool to `safety:pools` (`noteSafetyClaimers`) | The `safety <subject>` word, across every host the hive knows. No gate |
 | **Derivation attestation** | the attester re-derived the bytes (`sharing/derivation-attestation.ts`) | `attest:<record>` in the attester's index; the worker's `noteAttesters` | `derive verify` and the package views |
 | **Pheromone deposit** | an interest signal, nostr kind 30218 (`pheromones/pheromone-deposits.ts`) | Local only, never published | The intake filter. A pheromone says what interests someone, never what is safe, so it is not a safety claim |
 
@@ -64,7 +67,8 @@ And around them:
 - **The brood's vouches are not wired up.** `recordVouch` and the `brood:rules` vouch policy exist in
   `hypercomb-core/src/core/brood.ts` and `brood-rules.ts`, but nothing provides `BROOD_TRUST_IOC_KEY` and
   nothing calls `recordVouch`. Brood records are local and unsigned.
-- **Readers ask one host.** The assessment reader asks the trial's own door, not every host you know.
+- **The older readers ask one host.** The assessment reader asks the trial's own door, not every host you
+  know. The safety claim reader asks every host (step 2).
 - **There is no requirement model and no "vouched by" line.** The `publish.entrance.scents*` strings in the
   i18n catalogs have no caller.
 - **Mail** has a three-gate template model (`mail-templates.md`, "three gates"): `unknown` shows the
@@ -238,12 +242,62 @@ Now only writing the bytes marks them (`sharing/authored-sigs.ts`):
   as the hive.
 - Pages already marked stay marked. Nothing is unmarked by this change.
 
+## Built: the safety claim (step 2, 2026-12-01)
+
+jwize, 2026-12-01: the claim is built first, before any tally, because until people can sign claims there
+is nothing to count.
+
+**What is built**
+
+- **The record** (`sharing/safety-claim.ts`): `safety-claim` with `subject`, `as`, `verdict`, `level`,
+  `powers`, `checked` and `at`, as in section 1. `checked` holds a signature and a record that holds text
+  there is not a claim (I2). The signature is an envelope with one hop to the claimer's words (L2). A
+  record names powers exactly when its level is `sealed-with-powers`. There is no level above that one, so
+  a claim cannot say "runs as you".
+- **The key**: the claim is named in the claimer's own signed index as `safety:<subject>`. One per subject,
+  and signing again replaces it.
+- **The worker's note** (`blossom-worker/worker.js`, `noteSafetyClaimers`): on an index write, each
+  `safety:<subject>` key adds the claimer's key to `sign('safety:<subject>')` and that pool to
+  `sign('safety:pools')`. The pool is listed at its own address. It holds keys and nothing else (P6).
+- **The reader** (`readSafetyClaims`): asks every host the hive knows for the subject's pool, which is the
+  hosts it can ask (the community hosts it carries, the ones its broker reads from, the public content
+  host) and the hosts it publishes to (its standing targets and the zones it holds). A listed key counts
+  only when an index that key signed names a record, the record's bytes hash to that name, and the record
+  is a claim about exactly this subject (M1, M2). The claimer's newest index on any host is their word. A
+  newest index that dropped the key is a withdrawal.
+- **The word** (`sharing/safety.queen.ts`):
+  - `safety <subject>` reads who claimed what, across every host. `on <host>` asks that host as well.
+  - `safety claim <subject> <as> <verdict> [<level>] [with <powers>] <how you checked it> on <host>` signs
+    a claim with your key on that host. There is no default host: a line that names none signs nothing.
+
+**Choices made while building, open to change**
+
+- A safe claim that names no level vouches for `sealed`. An `unsafe` or `unclear` claim that names none
+  takes `shown`, the level at which nothing runs.
+- Saying how it was checked is required. The words are stored as their own resource.
+- A claim is signed on one named host at a time, as an attestation is. Signing on a second host is a
+  second line.
+- Membership in a pool is never taken away by the worker, so a host keeps listing a key that withdrew.
+  The reader drops it, because that key's newest index no longer names the subject.
+
+**What is not live, and not built**
+
+- **The note is not live** until the worker is deployed. Until then a claim can be signed, and it sits in
+  the claimer's index, but no host lists the claimer in the subject's pool, so `safety <subject>` finds
+  nobody. An index written before the deploy is noted the next time it is written.
+- **The word is not live** until an essentials package that carries it is published.
+- Only the worker notes claims. The relay and the native host do not yet.
+- **Nothing reads a claim to decide anything.** There are no requirements, no `safetyOf`, no gate change,
+  no "vouched by" line and no mail change (steps 3 and 4).
+- The local derived cache of what was read (section 2) is not built. Every read asks the hosts.
+- Assessments and attestations are not read as claims yet (the last paragraph of section 1).
+
 ## Order of work
 
 1. **M1 and this doc.** Built.
 2. **The claim type**: the record, the `safety:<subject>` index key, the worker's note into
-   `sign('safety:<subject>')` and `safety:pools`, the reader across hosts, and a word to sign a claim. After
-   this step the index exists and can be read.
+   `sign('safety:<subject>')` and `safety:pools`, the reader across hosts, and a word to sign a claim.
+   **Built, 2026-12-01** (above). The index exists and can be read once the worker is deployed.
 3. **Your requirements**: the document, `safetyOf`, the page gate, and the "vouched by" line.
 4. **Mail**: your own fallback template, and `admitted` in the template gate.
 5. **Later**: bees through the brood, pictures and SVG, and AI agents signing claims with their own keys.
