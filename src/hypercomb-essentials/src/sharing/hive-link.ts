@@ -416,12 +416,16 @@ export const legacyRootKey = (key: string): string | null => {
   return null
 }
 
-/** What the index names under `key`, read under its old name when the new one is absent. */
+/** What the index names under `key`: the new name, or the old one where the new is absent. WHEN BOTH ARE NAMED AND
+ *  DIFFER, THE OLD ONE WINS. Every write from a version that knows the new name keeps the two equal
+ *  (carryRenamedRootsForward), so they differ only after a device still on an older version moved the old name — and
+ *  then the old name holds the newer list. Reading the new one would build on a stale list and drop that move. */
 export const rootUnderEitherName = (roots: Readonly<Record<string, string>> | undefined, key: string): string | undefined => {
   if (!roots) return undefined
-  if (typeof roots[key] === 'string') return roots[key]
   const legacy = legacyRootKey(key)
-  return legacy && typeof roots[legacy] === 'string' ? roots[legacy] : undefined
+  const old = legacy && typeof roots[legacy] === 'string' ? roots[legacy] : undefined
+  if (typeof roots[key] === 'string') return old !== undefined && old !== roots[key] ? old : roots[key]
+  return old
 }
 
 /** THE DUAL POINTER, for an index that already holds an old name (CLAUDE.md, DATA NEVER HEALS: "dual-pointer … advance

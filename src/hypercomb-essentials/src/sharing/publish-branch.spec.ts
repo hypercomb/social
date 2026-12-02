@@ -525,6 +525,50 @@ describe('an index that still names its lists stage:<word>', () => {
       expect(atom.members).toEqual([])
     } finally { ioc.get = original; resetReaderPubkey() }
   })
+
+  // The two names differ only after a device still on an older version moved the old one (every newer write keeps
+  // them equal), so the old name holds the newer list. A publish from an updated device builds on THAT list; building
+  // on the stale new name would drop what the older device shared.
+  it('an older device moved stage:<word> since: the next publish builds on its list, not the stale listed:<word>', async () => {
+    // Two devices of one author: the hive that shared before (and, still on an older version, shares `blog`), and an
+    // updated one that holds the replicated atoms but none of the other's local lists.
+    const older = fullStore()
+    const updated = fullStore()
+    const heads: Record<string, string> = { site: HEAD, blog: '9'.repeat(64), news: '8'.repeat(64) }
+    let store = older
+    const { resetReaderPubkey } = await import('./head-claim-signer.js')
+    const { _resetMintedFacetClaims } = await import('../molecule/facet-succession.js')
+    _resetMintedFacetClaims()
+    ioc.get = (key: string): unknown => {
+      if (key === '@hypercomb.social/Store') return store
+      if (key === '@diamondcoreprocessor.com/NostrSigner') return realSigner
+      if (key === '@diamondcoreprocessor.com/HistoryService') return { sealSubtree: async (segments: string[]) => heads[segments[0]!] ?? HEAD }
+      return original(key)
+    }
+    resetReaderPubkey()
+    try {
+      await publishBranch(['site'], { stages: ['shared'] })
+      // Both names in step, as every updated write leaves them.
+      const stale = putCalls[putCalls.length - 1]!['listed:shared']!
+      // The older device shares `blog`; it moves only the name it knows.
+      await publishBranch(['blog'], { stages: ['shared'] })
+      const moved = putCalls[putCalls.length - 1]!
+      const olderList = moved['listed:shared']!
+      putCalls.push({ ...moved, 'listed:shared': stale, 'stage:shared': olderList })
+      // The updated device: the atoms replicated, no local list of its own.
+      for (const [sig, text] of older.resources) updated.resources.set(sig, text)
+      store = updated
+      _resetMintedFacetClaims()
+      await publishBranch(['news'], { stages: ['shared'] })
+      const after = putCalls[putCalls.length - 1]!
+      const headOf = (claimSig: string): string => String(JSON.parse(updated.resources.get(claimSig)!).content).split('\n')[3]!
+      const membersOf = (claimSig: string): string[] => JSON.parse(updated.resources.get(headOf(claimSig))!).members
+      // What the older device shared stays on the list, and `news` joins it.
+      expect(membersOf(olderList)).toHaveLength(2)
+      expect(membersOf(after['listed:shared']!)).toEqual(expect.arrayContaining(membersOf(olderList)))
+      expect(membersOf(after['listed:shared']!)).toHaveLength(3)
+    } finally { ioc.get = original; resetReaderPubkey() }
+  })
 })
 
 // REACH A6: the picture entry a Publish writes was read from this hive only,

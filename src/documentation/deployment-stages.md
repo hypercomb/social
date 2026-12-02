@@ -378,12 +378,21 @@ the old ones existed". The names were signed off the same day:
 The molecule a list lives in is unchanged: it is still `sign(word)`. Only the
 pointer's name in the index moved.
 
-**S1 — Read both, new first.** Every reader takes the new name and falls
-back to the old one only where the new is absent: essentials
-`listedClaimOf` (stage-succession.ts) and `readSignedAt` (showcase-record.ts,
-whose returned `sig` stays the NEW name's, so a compare-and-swap expects the
-new name free), and the shim's `rootUnderEitherName` for `listed:live` and
-`shared:<zone>` (showcase-record.ts).
+**S1 — Read both; where they differ, the old name wins.** Every reader
+takes the new name, the old one where the new is absent, and the OLD one
+where both are named and differ. Every write from an updated version keeps
+the two equal (S3), so they differ only after a device still on an older
+version moved the old name, and then the old name holds the newer list.
+Reading the new one there would build on a stale list and drop what that
+device shared (PR 248 review). The readers: essentials `rootUnderEitherName`
+(hive-link.ts) through `listedClaimOf` (stage-succession.ts), `readSignedAt`
+(showcase-record.ts), and the shim's `rootUnderEitherName` for `listed:live`
+and `shared:<zone>` (showcase-record.ts, read by `readZoneOwners` and
+`device-owner.ts`). `readSignedAt` returns as `sig` what the NEW name holds
+(null when absent), whichever name it read the record from: a
+compare-and-swap checks the key it writes, so it expects that key as it is
+and is never refused forever, and the write funnel then moves the old name
+with it.
 
 **S2 — Write the new name.** `publish-branch.ts`, `showcase-bridge.ts`,
 `community-switch.ts` and the shim's `device-owner.ts` write only `listed:`

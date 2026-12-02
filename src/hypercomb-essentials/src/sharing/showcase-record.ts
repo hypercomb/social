@@ -402,10 +402,14 @@ export async function readSignedAt(zone: string, key: string = showcaseKey(zone)
   const home = await showcaseHome(zone)
   if (!home) throw new Error('could not read the showcase')
   const sig = await ownHiveRoot(home, key)
-  // AN OLDER INDEX names the record under its old name (hive-link.ts). It is read from there, and `sig` stays null:
-  // it is what the NEW name holds, so a compare-and-swap write expects the new name to be free.
-  const legacy = sig ? null : legacyRootKey(key)
-  const at = sig ?? (legacy ? await ownHiveRoot(home, legacy) : null)
+  // AN OLDER INDEX names the record under its old name (hive-link.ts). The record is read from the old name when the
+  // new one is absent, AND when both are named and differ: a newer writer keeps the two equal, so they differ only
+  // after a device on an older version moved the old name, and it holds the newer record (rootUnderEitherName).
+  // `sig` stays what the NEW name holds (null when absent): a compare-and-swap write checks the key it writes, so it
+  // expects that key's current value and is never refused forever. The write funnel then moves the old name with it.
+  const legacy = legacyRootKey(key)
+  const old = legacy ? await ownHiveRoot(home, legacy) : null
+  const at = old && old !== sig ? old : sig
   if (!at) return { sig: null, record: null }
   const response = await fetch(`https://${home}/${at}`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) })
   if (!response.ok) throw new Error('could not read the showcase')

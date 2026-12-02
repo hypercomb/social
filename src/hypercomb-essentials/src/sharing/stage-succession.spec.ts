@@ -180,10 +180,11 @@ describe('the stage lists', () => {
     expect(stage.isListedRootKey('site/blog')).toBe(false)
   })
 
-  it('reads a claim under the new name first, the old name only where the new is absent', () => {
+  it('reads a claim under the new name, the old where the new is absent or behind (an older device moved it)', () => {
     const A = 'a'.repeat(64)
     const B = 'b'.repeat(64)
-    expect(stage.listedClaimOf({ 'listed:live': A, 'stage:live': B }, 'live')).toBe(A)
+    expect(stage.listedClaimOf({ 'listed:live': A, 'stage:live': A }, 'live')).toBe(A)
+    expect(stage.listedClaimOf({ 'listed:live': A, 'stage:live': B }, 'live')).toBe(B)
     expect(stage.listedClaimOf({ 'stage:live': B }, 'live')).toBe(B)
     expect(stage.listedClaimOf({ 'stage:published': B }, 'live')).toBeUndefined()
     expect(stage.listedClaimOf(undefined, 'live')).toBeUndefined()

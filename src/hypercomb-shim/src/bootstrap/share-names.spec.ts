@@ -16,8 +16,10 @@ describe('the share names in the shim', () => {
     expect(sharedKey('jwize.com')).toBe('shared:jwize.com')
   })
 
-  it('reads the new name first, the old only where the new is absent', () => {
-    expect(rootUnderEitherName({ 'listed:live': A, 'stage:live': B }, 'listed:live')).toBe(A)
+  it('reads the new name, the old where the new is absent, and the old where the two differ (an older device moved it)', () => {
+    expect(rootUnderEitherName({ 'listed:live': A, 'stage:live': A }, 'listed:live')).toBe(A)
+    expect(rootUnderEitherName({ 'listed:live': A }, 'listed:live')).toBe(A)
+    expect(rootUnderEitherName({ 'listed:live': A, 'stage:live': B }, 'listed:live')).toBe(B)
     expect(rootUnderEitherName({ 'stage:live': B }, 'listed:live')).toBe(B)
     expect(rootUnderEitherName({ 'staged:jwize.com': B }, 'shared:jwize.com')).toBe(B)
     expect(rootUnderEitherName({ 'staged:jwize.com': B }, 'showcase:jwize.com')).toBeUndefined()
@@ -59,9 +61,14 @@ describe('readZoneOwners reads what is shared under either name', () => {
     try { expect((await readZoneOwners(zone, [owner])).staged?.items).toEqual([{ pubkey: owner, lineage: 'old' }]) } finally { vi.unstubAllGlobals() }
   })
 
-  it('an index carried forward: shared:<zone> wins over the old name beside it', async () => {
-    await serve(({ old, current }) => ({ [`staged:${zone}`]: old, [`shared:${zone}`]: current }))
+  it('an index carried forward, both names in step: the list they name is read', async () => {
+    await serve(({ current }) => ({ [`staged:${zone}`]: current, [`shared:${zone}`]: current }))
     try { expect((await readZoneOwners(zone, [owner])).staged?.items).toEqual([{ pubkey: owner, lineage: 'current' }]) } finally { vi.unstubAllGlobals() }
+  })
+
+  it('an older device moved the old name since: what it shared is read, not the stale new name', async () => {
+    await serve(({ old, current }) => ({ [`staged:${zone}`]: old, [`shared:${zone}`]: current }))
+    try { expect((await readZoneOwners(zone, [owner])).staged?.items).toEqual([{ pubkey: owner, lineage: 'old' }]) } finally { vi.unstubAllGlobals() }
   })
 })
 

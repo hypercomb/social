@@ -17,8 +17,10 @@ describe('the share names', () => {
     expect(legacyRootKey('showcase:jwize.com')).toBeNull()
   })
 
-  it('reads the new name first, the old only where the new is absent', () => {
-    expect(rootUnderEitherName({ 'shared:jwize.com': A, 'staged:jwize.com': B }, 'shared:jwize.com')).toBe(A)
+  it('reads the new name, the old where the new is absent, and the old where the two differ (an older device moved it)', () => {
+    expect(rootUnderEitherName({ 'shared:jwize.com': A, 'staged:jwize.com': A }, 'shared:jwize.com')).toBe(A)
+    expect(rootUnderEitherName({ 'shared:jwize.com': A }, 'shared:jwize.com')).toBe(A)
+    expect(rootUnderEitherName({ 'shared:jwize.com': A, 'staged:jwize.com': B }, 'shared:jwize.com')).toBe(B)
     expect(rootUnderEitherName({ 'staged:jwize.com': B }, 'shared:jwize.com')).toBe(B)
     expect(rootUnderEitherName({ 'staged:jwize.com': B }, 'showcase:jwize.com')).toBeUndefined()
     expect(rootUnderEitherName(undefined, 'shared:jwize.com')).toBeUndefined()

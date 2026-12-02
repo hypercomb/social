@@ -174,14 +174,17 @@ const currentRootKey = (key: string): string | null => {
   return null
 }
 
-/** What `roots` names under `key`, read under its old name when the new one is absent. */
+/** What `roots` names under `key`: the new name, or the old one where the new is absent. When both are named and
+ *  differ, the OLD one wins: a newer writer keeps the two equal, so they differ only after a device on an older
+ *  version moved the old name, which then holds the newer list. */
 export const rootUnderEitherName = (roots: Readonly<Record<string, unknown>> | undefined, key: string): unknown => {
   if (!roots) return undefined
-  if (roots[key] !== undefined) return roots[key]
+  let old: unknown
   for (const [legacy, current] of RENAMED_ROOT_PREFIXES) {
-    if (key.startsWith(current) && key.length > current.length) return roots[legacy + key.slice(current.length)]
+    if (key.startsWith(current) && key.length > current.length) { old = roots[legacy + key.slice(current.length)]; break }
   }
-  return undefined
+  if (roots[key] !== undefined) return old !== undefined && old !== roots[key] ? old : roots[key]
+  return old
 }
 
 /** THE DUAL POINTER (essentials hive-link.ts): each old-named root is named under its new name where that is free;
