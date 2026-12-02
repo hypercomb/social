@@ -16,7 +16,7 @@ import { acquire, applySelection, forgetPreviousRoot, layersIoFor, previousRoots
 import { headPackage, type ChannelRead } from './host-packages'
 import { INSTALLED_KEY } from './installed-package'
 import {
-  ROOT_ASK_KEY, askRootOverride, askedInAddress, planOverride, readsAsPackageRoot, recentOrder, rootScreenGate, rootScreenHref, takeRoot,
+  ROOT_ASK_KEY, askRootOverride, askedInAddress, planOverride, readsAsPackageRoot, recentOrder, rootForWord, rootScreenGate, rootScreenHref, takeRoot,
   type RootScreenShell, type Vouch,
 } from './root-screen'
 import { ROOT_PUT_AWAY_KEY } from './root-history'
@@ -75,6 +75,36 @@ describe('planOverride', () => {
   })
 })
 
+describe('what a word on the line means', () => {
+  // jwize, 2026-12-02: "create a named Package and that package can be switched between from other packages like
+  // the current package which is the dashboard" · "some sort of command line … we just go back to a previous
+  // package or go to a new".
+  const named = new Map([['dashboard', RUNNING], ['mobile', OTHER]])
+
+  it('is the root itself for a signature, whatever is known here', () => {
+    expect(rootForWord(SIGNED, { before: [], named: new Map() })).toEqual({ sig: SIGNED })
+    expect(rootForWord(` ${SIGNED.toUpperCase()} `, { before: [OTHER], named })).toEqual({ sig: SIGNED })
+  })
+
+  it('is the package known here under that name', () => {
+    expect(rootForWord('mobile', { before: [], named })).toEqual({ sig: OTHER })
+    expect(rootForWord('Dashboard', { before: [], named })).toEqual({ sig: RUNNING })
+    expect(rootForWord('minimal', { before: [], named })).toEqual({ why: 'no-such-name', name: 'minimal' })
+  })
+
+  it('goes back to the root that ran here before this one, and says so when none did', () => {
+    expect(rootForWord('previous', { before: [OTHER, SIGNED], named })).toEqual({ sig: OTHER })
+    expect(rootForWord('back', { before: [OTHER], named })).toEqual({ sig: OTHER })
+    expect(rootForWord('previous', { before: [], named })).toEqual({ why: 'no-previous' })
+    // The word wins over a package saved under it: that one is reached by its signature.
+    expect(rootForWord('previous', { before: [OTHER], named: new Map([['previous', SIGNED]]) })).toEqual({ sig: OTHER })
+  })
+
+  it('is nothing for anything else', () => {
+    for (const other of ['', 'two words', '9lives', 'a'.repeat(41), `${OTHER}0`, '../x']) expect(rootForWord(other, { before: [OTHER], named })).toEqual({ why: 'not-a-signature' })
+  })
+})
+
 describe('what reads as a package root', () => {
   it('is a layer with packages under it and the bundles they import', () => {
     expect(readsAsPackageRoot({ name: 'essentials', cells: ['x'], dependencies: ['y.js'] })).toBe(true)
@@ -89,13 +119,17 @@ describe('what reads as a package root', () => {
 })
 
 describe('what the address asks', () => {
-  it('opens the screen, and fills the field only with a signature', () => {
+  it('opens the screen, and fills the field only with a signature or one word', () => {
     expect(askedInAddress('')).toBeNull()
     expect(askedInAddress('?hive=abc')).toBeNull()
     expect(askedInAddress('?root')).toBe('')
     expect(askedInAddress('?root=')).toBe('')
-    expect(askedInAddress('?root=not-a-sig')).toBe('')
     expect(askedInAddress(`?x=1&root=${OTHER.toUpperCase()}`)).toBe(OTHER)
+    // A package's name, or the word that goes back: text for the field, nothing more.
+    expect(askedInAddress('?root=Dashboard')).toBe('dashboard')
+    expect(askedInAddress('?root=previous')).toBe('previous')
+    // Anything else opens the screen empty.
+    for (const other of ['two words', '9lives', '<script>', 'a'.repeat(41), `${OTHER}0`]) expect(askedInAddress(`?root=${encodeURIComponent(other)}`)).toBe('')
   })
 
   it('is this page\'s own address with the question added — what the hosts setup links to', () => {
@@ -256,7 +290,12 @@ describe('the console door', () => {
     expect(sessionStorage.getItem(ROOT_ASK_KEY)).toBe('1')
     askRootOverride(OTHER.toUpperCase())
     expect(sessionStorage.getItem(ROOT_ASK_KEY)).toBe(OTHER)
-    askRootOverride('garbage')
+    // A package's name, or the word that goes back, is kept for the screen's line; anything else is not.
+    askRootOverride('Dashboard')
+    expect(sessionStorage.getItem(ROOT_ASK_KEY)).toBe('dashboard')
+    askRootOverride('previous')
+    expect(sessionStorage.getItem(ROOT_ASK_KEY)).toBe('previous')
+    askRootOverride('two words')
     expect(sessionStorage.getItem(ROOT_ASK_KEY)).toBe('1')
     expect(acquire).not.toHaveBeenCalled()
     vi.clearAllTimers()
@@ -425,6 +464,68 @@ describe('removing an install from the list', () => {
     expect(localStorage.getItem(ROOT_PUT_AWAY_KEY)).toBeNull()
   })
 
+  describe('switching by name', () => {
+    const held = (): void => {
+      vi.mocked(trustedHere).mockReturnValue(true)
+      vi.mocked(layersIoFor).mockResolvedValue(rootRecord({ cells: ['x'], dependencies: ['y'] }) as never)
+      // The take is refused at the very end, so the page is not restarted under the test.
+      vi.mocked(applySelection).mockResolvedValue({ ok: false, error: 'stopped by the test' } as never)
+    }
+    const enter = async (screen: HTMLElement, typed?: string): Promise<void> => {
+      const field = screen.querySelector('input')!
+      if (typed !== undefined) field.value = typed
+      screen.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await settle()
+    }
+    afterEach(() => {
+      vi.mocked(trustedHere).mockReset()
+      vi.mocked(layersIoFor).mockReset()
+    })
+
+    it('takes the package saved here under the name the console gave, on Enter', async () => {
+      savedPool({ '00000000': `${SAVED}\ndashboard`, '00000001': `${OTHER}\nmobile` })
+      held()
+      sessionStorage.setItem(ROOT_ASK_KEY, 'dashboard')
+      void rootScreenGate(shell)
+      await settle()
+      const screen = document.querySelector<HTMLElement>('[data-hc-root-screen]')!
+      // The word only fills the line: nothing is taken until the press.
+      expect(screen.querySelector('input')!.value).toBe('dashboard')
+      expect(applySelection).not.toHaveBeenCalled()
+      await enter(screen)
+      expect(applySelection).toHaveBeenCalledTimes(1)
+      expect(applySelection).toHaveBeenCalledWith(SAVED, [], {})
+      expect(acquire).not.toHaveBeenCalled()
+    })
+
+    it('goes back to the root that ran before this one on `previous`', async () => {
+      held()
+      vi.mocked(previousRoots).mockReturnValue([OTHER, SIGNED])
+      const screen = await open()
+      await enter(screen, 'previous')
+      expect(applySelection).toHaveBeenCalledWith(OTHER, [], {})
+    })
+
+    it('says the name of the package that runs', async () => {
+      savedPool({ '00000000': `${RUNNING}\ndashboard`, '00000001': `${SAVED}\nmobile` })
+      const screen = await open()
+      expect(screen.querySelector('.hc-root-name')!.textContent).toBe('dashboard')
+    })
+
+    it('takes nothing for a name nobody saved or offered, or when nothing ran before, and says which', async () => {
+      savedPool({ '00000000': `${SAVED}\ndashboard` })
+      held()
+      const screen = await open()
+      await enter(screen, 'mobile')
+      expect(screen.querySelector('[role="status"]')!.textContent).toMatch(/No package named mobile/)
+      expect(screen.querySelector('input')!.getAttribute('aria-invalid')).toBe('true')
+      await enter(screen, 'previous')
+      expect(screen.querySelector('[role="status"]')!.textContent).toMatch(/No root ran here before/)
+      expect(applySelection).not.toHaveBeenCalled()
+      expect(acquire).not.toHaveBeenCalled()
+    })
+  })
+
   it('lists a package saved more than once as one line, its newest name', async () => {
     savedPool({ '00000000': `${SAVED}\nfirst`, '00000001': `${OTHER}\nfull`, '00000002': `${SAVED}\nminimal` })
     const screen = await open()
@@ -441,7 +542,9 @@ describe('what the screen is made of', () => {
     // The one call of the take is inside the form's submit.
     expect([...SOURCE.matchAll(/takeRoot\(/g)]).toHaveLength(1)
     const submit = SOURCE.slice(SOURCE.indexOf("form.addEventListener('submit'"))
-    expect(submit).toMatch(/await takeRoot\(asked, await vouches\)/)
+    expect(submit).toMatch(/await takeRoot\(word\.sig, await vouches\)/)
+    // A name or `previous` only names a root; the doors still decide whether it is taken.
+    expect(SOURCE.slice(SOURCE.indexOf('export const rootForWord'), SOURCE.indexOf('// ── what is known here'))).not.toMatch(/takeRoot|acquire\(|applySelection\(|localStorage|fetch\(/)
     expect(SOURCE.slice(SOURCE.indexOf('export const rootScreenGate'))).not.toMatch(/takeRoot|acquire\(|applySelection\(/)
     // The asking half reaches nothing that could take one.
     expect(ASK).not.toMatch(/^import /m)

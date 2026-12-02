@@ -10,29 +10,43 @@
 //
 // Neither door can take a root. A note or a link OPENS the screen and may FILL
 // its field; the take is a press on the screen's own form.
+//
+// WHAT MAY FILL THE FIELD: a root's signature, or ONE WORD — a package's name as
+// the hosts desk saves one, or `previous` (jwize, 2026-12-02: "create a named
+// Package and that package can be switched between" · "some sort of command line
+// … we just go back to a previous package or go to a new"). So
+// `hypercomb.root('dashboard')` and `?root=previous` open the screen with the
+// word in its field, and Enter there is the press. What the word MEANS is the
+// screen's to say (root-screen.ts rootForWord); here it is only text.
 
 const SIG_RE = /^[a-f0-9]{64}$/
+/** One word: a package's name (the hosts desk's grammar) or `previous`. */
+const WORD_RE = /^[a-z][a-z0-9-]{0,39}$/
 
-/** sessionStorage: the console asked for the screen. `1`, or the signature to fill in. */
+/** What the field may be filled with: a signature or one word, else nothing. */
+const fillOf = (raw: unknown): string => {
+  const value = String(raw ?? '').trim().toLowerCase()
+  return SIG_RE.test(value) || WORD_RE.test(value) ? value : ''
+}
+
+/** sessionStorage: the console asked for the screen. `1`, or what to fill the field with. */
 export const ROOT_ASK_KEY = 'hc:root-override'
 /** The address parameter that opens the screen. */
 export const ROOT_PARAM = 'root'
 
 /** What the address asks: null when it does not ask, '' to open the screen,
- *  a signature to fill the field with. */
+ *  a signature or a word to fill the field with. */
 export const askedInAddress = (search: string): string | null => {
   let params: URLSearchParams
   try { params = new URLSearchParams(search) } catch { return null }
   if (!params.has(ROOT_PARAM)) return null
-  const value = (params.get(ROOT_PARAM) ?? '').trim().toLowerCase()
-  return SIG_RE.test(value) ? value : ''
+  return fillOf(params.get(ROOT_PARAM))
 }
 
 /** `hypercomb.root()`: leave the note and restart, so the screen stands before
  *  any package code on the next boot. It takes nothing. */
 export const askRootOverride = (sig?: unknown): string => {
-  const fill = String(sig ?? '').trim().toLowerCase()
-  try { sessionStorage.setItem(ROOT_ASK_KEY, SIG_RE.test(fill) ? fill : '1') } catch {
+  try { sessionStorage.setItem(ROOT_ASK_KEY, fillOf(sig) || '1') } catch {
     return 'This page cannot keep a note across a restart — open the address with ?root instead.'
   }
   setTimeout(() => location.reload(), 0)
@@ -54,7 +68,7 @@ export const readRootRequest = (): string | null => {
     const note = sessionStorage.getItem(ROOT_ASK_KEY)
     if (note !== null) {
       sessionStorage.removeItem(ROOT_ASK_KEY)
-      asked = SIG_RE.test(note) ? note : ''
+      asked = fillOf(note)
     }
   } catch { /* no session storage: the address alone */ }
   const fromAddress = askedInAddress(location.search)

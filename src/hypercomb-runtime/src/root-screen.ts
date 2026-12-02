@@ -33,6 +33,11 @@
 //   • the address: `?root` (or `?root=<sig>`). A link can OPEN the screen and
 //     fill the field. It can never take a root: that is a press, here.
 //
+// ITS FIELD IS A SMALL COMMAND LINE (rootForWord): the name of a package saved
+// here, `previous` for the root that ran before this one, or a signature. So
+// `hypercomb.root('dashboard')` or `?root=previous`, then Enter, switches the
+// package before anything of the current one has loaded.
+//
 // WHAT MAY BE TAKEN — no unsigned door is opened (planOverride):
 //
 //   HELD     a root that ran here or was admitted here before (the shell's
@@ -157,6 +162,41 @@ export const readsAsPackageRoot = (record: unknown): boolean => {
   return filled(fields['cells']) && filled(fields['dependencies'])
 }
 
+// ── the command line: pure ──────────────────────────────────────────────────
+
+/** A package's name, as the hosts desk saves one. */
+const NAME_RE = /^[a-z][a-z0-9-]{0,39}$/
+/** The words that go back to the root that ran here before this one. */
+const BACK_WORDS: ReadonlySet<string> = new Set(['previous', 'back'])
+
+export type WordOutcome = { sig: string } | { why: 'not-a-signature' | 'no-previous' | 'no-such-name'; name?: string }
+
+/**
+ * WHAT A WORD ON THE SCREEN'S LINE MEANS (jwize, 2026-12-02: "create a named
+ * Package and that package can be switched between from other packages like the
+ * current package which is the dashboard" · "some sort of command line into
+ * short circuit the initial load just in case malicious code gets into the mix
+ * … we just go back to a previous package or go to a new"). Pure.
+ *
+ *   a signature     that root
+ *   previous, back  the root that ran here before this one
+ *   a name          the package known here under that name: saved in this hive
+ *                   first, then what this domain offers, then a carried host
+ *
+ * It only NAMES a root. Whether that root may be taken, and by which door, is
+ * still planOverride's: a name is a convenience over the list the screen
+ * already shows and vouches for nothing. A package saved as `previous` or
+ * `back` is reached by its signature.
+ */
+export const rootForWord = (typed: string, known: { before: readonly string[]; named: ReadonlyMap<string, string> }): WordOutcome => {
+  const word = String(typed ?? '').trim().toLowerCase()
+  if (SIG_RE.test(word)) return { sig: word }
+  if (BACK_WORDS.has(word)) return known.before[0] ? { sig: known.before[0] } : { why: 'no-previous' }
+  if (!NAME_RE.test(word)) return { why: 'not-a-signature' }
+  const sig = known.named.get(word)
+  return sig ? { sig } : { why: 'no-such-name', name: word }
+}
+
 // ── what is known here ──────────────────────────────────────────────────────
 
 type Recent = { sig: string; from: 'before' | 'default' | 'signed' | 'saved' | 'here' | 'host'; label: string; where: string; at: string }
@@ -194,24 +234,26 @@ const ranBefore = (): Recent[] => {
 /** The packages saved in this hive's own `host:packages` pool, newest first:
  *  the ones the list shows, and the ones put away from it (root-history.ts).
  *  A package saved twice is one line, its newest. Read without minting the pool. */
-const savedHere = async (putAway: ReadonlySet<string>): Promise<{ shown: Recent[]; away: Recent[] }> => {
+const savedHere = async (putAway: ReadonlySet<string>): Promise<{ shown: Recent[]; away: Recent[]; named: Map<string, string> }> => {
   const shown: Recent[] = []
   const away: Recent[] = []
+  /** Each name's newest root, for the screen's line (rootForWord). */
+  const named = new Map<string, string>()
   try {
     const store = (globalThis as { ioc?: { get?: (key: string) => unknown } }).ioc?.get?.('@hypercomb.social/Store') as
       { initialize?: () => Promise<void>; hypercombRoot?: FileSystemDirectoryHandle } | undefined
     await store?.initialize?.()
     const root = store?.hypercombRoot
-    if (!root) return { shown, away }
+    if (!root) return { shown, away, named }
     const dir = await root.getDirectoryHandle(await registerPoolMeaning(HOST_PACKAGES_MEANING), { create: false })
     const names: string[] = []
     for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) names.push(name)
     const seen = new Set<string>()
     for (const index of markerIndices(names).reverse().slice(0, SAVED_READ)) {
-      if (shown.length >= RECENT && away.length >= putAway.size) break
       try {
         const file = await (await dir.getFileHandle(poolEntryName(index), { create: false })).getFile()
         const member = parseMember(await file.text())
+        if (member && member.label && !named.has(member.label.toLowerCase())) named.set(member.label.toLowerCase(), member.packageSig)
         if (!member || seen.has(member.packageSig)) continue
         seen.add(member.packageSig)
         const entry: Recent = { sig: member.packageSig, from: 'saved', label: member.label, where: '', at: file.lastModified ? new Date(file.lastModified).toISOString() : '' }
@@ -220,7 +262,7 @@ const savedHere = async (putAway: ReadonlySet<string>): Promise<{ shown: Recent[
       } catch { /* an entry that cannot be read is not listed */ }
     }
   } catch { /* no pool here: nothing was saved */ }
-  return { shown, away }
+  return { shown, away, named }
 }
 
 /** Is the root held here as a package root that this shell already trusted? */
@@ -276,6 +318,7 @@ const STYLE = `
 .hc-root-card h1{margin:0;font-size:1.35rem;font-weight:600;}
 .hc-root-card p{margin:0;}
 .hc-root-quiet{color:var(--hc-window-ink-quiet,#a8a59d);font-size:.86rem;}
+.hc-root-name:not(:empty){margin-right:.5rem;color:var(--hc-window-ink-plain,#e8e6e1);}
 .hc-root-sig{font-family:var(--hc-font-mono,ui-monospace,Consolas,monospace);font-size:.82rem;overflow-wrap:anywhere;user-select:all;}
 .hc-root-form{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;}
 .hc-root-form input{flex:1 1 22rem;min-width:0;padding:.55rem .65rem;font:inherit;font-family:var(--hc-font-mono,ui-monospace,Consolas,monospace);font-size:.82rem;color:inherit;background:rgba(127,127,127,.12);border:1px solid var(--hc-window-line,rgba(127,127,127,.4));border-radius:var(--hc-radius-card,3px);}
@@ -306,7 +349,9 @@ const say = (key: string, fallback: string, params: Record<string, string> = {})
 }
 
 const WHY: Record<string, [string, string]> = {
-  'not-a-signature': ['root.why.not-a-signature', 'A root is a signature: 64 characters, 0 to 9 and a to f.'],
+  'not-a-signature': ['root.why.not-a-signature', 'Type the name of a package saved here, previous, or a root signature: 64 characters, 0 to 9 and a to f.'],
+  'no-previous': ['root.why.no-previous', 'No root ran here before this one.'],
+  'no-such-name': ['root.why.no-such-name', 'No package named {detail} is saved in this hive or offered by this domain. Its signature can still be entered.'],
   running: ['root.why.running', 'That root is what runs here now.'],
   forged: ['root.why.forged', 'A host served an index that is not the one your publisher signed, so nothing is taken on its word. A root that already ran here can still be taken.'],
   unvouched: ['root.why.unvouched', 'Not taken: that root was never adopted here, it is not the default, and this domain does not serve it.'],
@@ -362,7 +407,9 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
   screen.setAttribute('aria-labelledby', title.id)
   const running = installedPackageSig()
   const now = node('p', 'hc-root-quiet', running ? say('root.running', 'Running here now:') : say('root.nothing', 'No package is installed here yet.'))
-  if (running) now.append(' ', node('span', 'hc-root-sig', running))
+  // The running package says its name once the list is read (paint): a package is switched by its name.
+  const nowName = node('strong', 'hc-root-name')
+  if (running) now.append(' ', nowName, node('span', 'hc-root-sig', running))
 
   const form = node('form', 'hc-root-form')
   const field = node('input')
@@ -371,8 +418,8 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
   field.spellcheck = false
   field.maxLength = 64
   field.value = fill
-  field.placeholder = say('root.placeholder', 'a root signature — 64 characters')
-  field.setAttribute('aria-label', say('root.field', 'Root signature'))
+  field.placeholder = say('root.placeholder', 'a package name, previous, or a root signature')
+  field.setAttribute('aria-label', say('root.field', 'Package name or root signature'))
   const take = node('button', 'primary', say('root.take', 'Take this root'))
   take.type = 'submit'
   form.append(field, take)
@@ -481,6 +528,9 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
     return { signed, here, hosts, forged: read.some(vouch => vouch.read.state === 'forged') }
   })()
 
+  // What the line can name, kept by each paint: the roots that ran before, and every name read.
+  let known: { before: string[]; named: Map<string, string> } = { before: [], named: new Map() }
+
   async function paint(): Promise<void> {
     const { signed, here, hosts } = await others
     const before = ranBefore()
@@ -488,13 +538,22 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
     putBackTaken([running, ...before.map(entry => entry.sig)])
     const saved = await savedHere(new Set(putAwayRoots()))
     const rows = recentOrder({ signed, here, before, saved: saved.shown, hosts })
+    // A name is this hive's own first, then what this domain offers, then a carried host's.
+    const named = new Map(saved.named)
+    for (const entry of [...here, ...hosts]) {
+      const name = entry.label.trim().toLowerCase()
+      if (NAME_RE.test(name) && !named.has(name)) named.set(name, entry.sig)
+    }
+    known = { before: before.map(entry => entry.sig), named }
+    nowName.textContent = running ? ([...named].find(([, sig]) => sig === running)?.[0] ?? '') : ''
     list.replaceChildren(...(rows.length ? rows.map(row) : [node('li', 'hc-root-quiet', say('root.none', 'Nothing recent could be read. A signature you already have can still be entered above.'))]))
     awayFold.hidden = saved.away.length === 0
     awayHead.textContent = say('root.away', 'Removed from this list ({count})', { count: String(saved.away.length) })
     awayList.replaceChildren(...saved.away.map(awayRow))
   }
 
-  void paint().then(async () => {
+  const ready = paint().catch(() => { /* the line still takes a signature */ })
+  void ready.then(async () => {
     if ((await others).forged) tell(say(WHY['forged']![0], WHY['forged']![1]), true)
   })
 
@@ -504,18 +563,24 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
 
   form.addEventListener('submit', event => {
     event.preventDefault()
-    const asked = field.value.trim().toLowerCase()
-    if (!SIG_RE.test(asked)) { field.setAttribute('aria-invalid', 'true'); tell(say(WHY['not-a-signature']![0], WHY['not-a-signature']![1]), true); return }
+    const typed = field.value.trim().toLowerCase()
     field.removeAttribute('aria-invalid')
     take.disabled = true
     goOn.disabled = true
     tell(say('root.taking', 'Checking that root, then taking it…'))
     void (async () => {
+      // A name or `previous` is read against the list, so the list is read first.
+      await ready
+      const word = rootForWord(typed, known)
       let outcome: TakeOutcome
-      try { outcome = await takeRoot(asked, await vouches) } catch (error) {
-        outcome = { ok: false, why: 'failed', detail: error instanceof Error ? error.message : String(error) }
+      if ('why' in word) outcome = { ok: false, why: word.why, ...(word.name ? { detail: word.name } : {}) }
+      else {
+        try { outcome = await takeRoot(word.sig, await vouches) } catch (error) {
+          outcome = { ok: false, why: 'failed', detail: error instanceof Error ? error.message : String(error) }
+        }
       }
       if (!outcome.ok) {
+        if ('why' in word) field.setAttribute('aria-invalid', 'true')
         const [key, fallback] = WHY[outcome.why] ?? WHY['failed']!
         tell(say(key, fallback, { detail: outcome.detail ?? '' }), true)
         take.disabled = false

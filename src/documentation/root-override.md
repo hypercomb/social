@@ -121,10 +121,44 @@ listing both saved roots, switching between them, and taking one off the list.
 A note or a link can **open** the screen and **fill** the field. Neither can take a
 root: that is a press on the screen's own form.
 
+## The line is a small command line
+
+*jwize, 2026-12-02:* "You should be able to go to hosts and set a configuration and
+create a named Package and that package can be switched between from other packages
+like the current package which is the dashboard." · "we should be able to put some
+sort of command line into short circuit the initial load just in case malicious code
+gets into the mix. In other words we just go back to a previous package or go to a
+new."
+
+A package is switched by its **name**. The screen's field takes one of three things,
+and Enter is the press (`rootForWord`, pure):
+
+| Typed | Means |
+|---|---|
+| a name, like `dashboard` | the package known here under that name: saved in this hive first (its newest), then what this domain offers, then what a carried host lists |
+| `previous` (or `back`) | the root that ran here before this one |
+| a signature | that root |
+
+`hypercomb.root('dashboard')`, `hypercomb.root('previous')`, `?root=dashboard` and
+`?root=previous` open the screen with the word already on the line, so the whole
+switch is that and Enter, before anything of the current package has loaded. The
+running package says its name beside its signature.
+
+A name only **names** a root: it is read against the list the screen already shows,
+and whether the root may be taken is still the three doors below. A word vouches for
+nothing. A package saved as `previous` or `back` is reached by its signature. A name
+nobody saved or offered, and `previous` when nothing ran before, take nothing and say
+so.
+
+Names come from the hosts desk's *Save as a package…* (one lowercase word,
+[packages-window.md](packages-window.md)). Two named packages, say `dashboard` and
+`mobile`, are two entrances into the same hive, and this is how either is entered.
+
 ## What it shows
 
 - the root running now;
-- a field for a 64-character root signature, and **Take this root**;
+- a line for a package's name, `previous`, or a 64-character root signature, and
+  **Take this root** (above, "The line is a small command line");
 - **Most recent**, each with *Use* (which fills the field):
   - **The default** — first. The root the publisher this shell ships with names in
     their signed index, read and schnorr-checked by the shell (`readInstallChannel`),
@@ -206,7 +240,8 @@ a followed publisher signed it, or that domain serves it.
 
 - `hypercomb-runtime/src/root-screen.spec.ts` — the plan (each door, each refusal,
   held before everything, nothing on a substituted index), what reads as a package
-  root, the address and the console only opening the screen, the take calling the
+  root, what a word on the line means (a name, `previous`, a signature, and nothing
+  else), the address and the console only opening the screen and filling the line, the take calling the
   override door only for a signed root, the default still taken when another index
   was substituted, a root taken by the origin door with no publisher at all, the
   order of the list, the gate drawing only when asked, and no signing code, record or
