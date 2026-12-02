@@ -2205,6 +2205,32 @@ test('writing an index that names assess:<root> lists its signer as an assessor 
   assert.equal(stranger.status, 404)
 })
 
+test('writing an index that names safety:<subject> lists its signer in that subject\'s claim pool, and says nothing of the claim', async () => {
+  const subject = 'c'.repeat(64)
+  const claim = 'f'.repeat(64)
+  const CONTENT = contentBag()
+  const env = { SITE_BINDINGS: '{}', HIVES: kvMap(), CONTENT }
+  const url = `https://content.hypercomb.com/${INDEXES}/${assessor}`
+  const body = JSON.stringify(await indexBy(assessorKey, { [`safety:${subject}`]: claim, 'safety:not-a-sig': 'e'.repeat(64) }))
+  const response = await worker.fetch(new Request(url, { method: 'PUT', headers: { authorization: await nip98(url, 'PUT', assessorKey) }, body }), env)
+  assert.equal(response.status, 201)
+  const pool = await sha256Hex(`safety:${subject}`)
+  assert(CONTENT.held.has(`${pool}/${assessor}`), 'a member of the subject\'s pool, named by the claimer\'s key')
+  assert(CONTENT.held.has(`${await sha256Hex('safety:pools')}/${pool}`), 'and the pool is named among the safety pools')
+  assert(!CONTENT.held.has(`${await sha256Hex('safety:pools')}/${await sha256Hex('safety:not-a-sig')}`), 'a key that names no signature opens no pool')
+  // Asked at its address, the pool lists who claimed: keys only. The claim is
+  // read from the claimer's own index, never from what this host lists.
+  const listing = await worker.fetch(new Request(`https://content.hypercomb.com/${pool}/`), env)
+  assert.equal(listing.status, 200)
+  const text = await listing.text()
+  assert.equal(text, `${assessor}\n`)
+  assert(!text.includes(claim), 'membership only: the listing carries no claim')
+  const stranger = await worker.fetch(new Request(`https://content.hypercomb.com/${await sha256Hex('safety:' + 'b'.repeat(64))}/`), env)
+  assert.equal(stranger.status, 404)
+  const quiet = await worker.fetch(new Request(`https://content.hypercomb.com/${await sha256Hex('safety:' + 'b'.repeat(64))}/?held`), env)
+  assert.equal(quiet.status, 204)
+})
+
 test('writing an index that names attest:<record> lists its signer in that derivation\'s attestation pool, at its own address', async () => {
   const record = 'a'.repeat(64)
   const CONTENT = contentBag()
