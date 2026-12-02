@@ -207,7 +207,7 @@ const tell = (report: ClaimReport): void => {
       return
     }
     case 'active':
-      toast(say('domain.claim.active', '{domain} is yours. Any tile can be switched on there in the Staging panel.', { domain: report.domain }), 'success', 10_000)
+      toast(say('domain.claim.active', '{domain} is yours. Any tile can be switched on there in the Share panel.', { domain: report.domain }), 'success', 10_000)
       // The hosts drone is the community pool's one writer; it normalizes the zone.
       // The claim does not change the outgoing firewall. Block and Resume there
       // are a click in the hosts panel.

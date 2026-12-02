@@ -7,9 +7,13 @@ protocol tile scored 0.953 likeness; the same voice a sentence at a time,
 0.89 to 0.92, and drifted in accent). So passages are cloned whole and cut
 here: each job names a passage wav in <dir> and the sentences it holds, in
 order, with their word counts. Whisper's word timestamps place each sentence
-end by count (snapped to a heard word ending in . ! ? within two words), the
-cut falls midway between the last word of one sentence and the first of the
-next, and each sentence is written to <dir>/<key>.wav.
+end by count (snapped to a heard word ending in . ! ? within two words). Those
+timestamps are only near: a cut made at them alone fell about a tenth of a
+second late in 42 of 357 sentences, and left a word's first sound on the end
+of the sentence before it. So each cut moves to the middle of the longest
+quiet stretch within REACH of where Whisper put it, and each sentence is
+written whole, from cut to cut, to <dir>/<key>.wav. The breath at either end
+comes off in edges.py, when reclone.cjs joins the sentences.
 
 jobs.json: [{"wav": "<passage>.wav", "sentences": [{"key": "...", "words": 9}, ...]}]
 """
@@ -30,7 +34,7 @@ from transformers import pipeline
 import numpy as np
 
 jobs_path, folder = sys.argv[1], sys.argv[2]
-BEFORE, AFTER = 0.10, 0.15   # seconds kept before a sentence's first word and after its last
+REACH, QUIET, RUN = 0.40, -32.0, 0.06   # seconds either side of Whisper's cut; dB under the passage's peak; shortest quiet stretch
 # ALMOST NO INHALE (jwize 2026-11-27: "Almost no inhale volume please"): every
 # pause between two heard words longer than GAP_MIN, inside a sentence or
 # between two, is turned down to DUCK (about -30 dB). The pause keeps its
@@ -48,6 +52,27 @@ for job in jobs:
     out = asr(librosa.resample(y, orig_sr=sr, target_sr=16000), return_timestamps="word", chunk_length_s=30)
     words = [(c["text"].strip(), c["timestamp"][0], c["timestamp"][1]) for c in out["chunks"]]
     heard, want = len(words), sum(s["words"] for s in sentences)
+    # where the passage is quiet, measured before any breath is turned down
+    hop, frame = int(0.01 * sr), int(0.02 * sr)
+    level = np.array([20 * np.log10(np.sqrt(np.mean(y[i:i + frame] ** 2)) + 1e-9) for i in range(0, max(1, len(y) - frame), hop)])
+    quiet = level - level.max() < QUIET
+
+    def settle(at):
+        """The middle of the longest quiet stretch within REACH of `at` (seconds), or `at` itself."""
+        lo, hi = max(0, int((at - REACH) * sr / hop)), min(len(quiet), int((at + REACH) * sr / hop))
+        best, k = None, lo
+        while k < hi:
+            if not quiet[k]:
+                k += 1
+                continue
+            j = k
+            while j < hi and quiet[j]:
+                j += 1
+            if j - k >= RUN * sr / hop and (best is None or j - k > best[1] - best[0]):
+                best = (k, j)
+            k = j
+        return at if best is None else (best[0] + best[1]) / 2 * hop / sr
+
     gain, ramp, ducked = np.ones(len(y), dtype=np.float32), int(RAMP * sr), 0
     for (_, _, end), (_, start, _) in zip(words, words[1:]):
         if end is None or start is None or start - end < GAP_MIN:
@@ -71,27 +96,9 @@ for job in jobs:
                 break
         end_prev, start_next = words[best - 1][2], words[best][1]
         at = (end_prev + start_next) / 2 if end_prev is not None and start_next is not None and start_next >= end_prev else (end_prev or start_next)
-        cuts.append(at)
+        cuts.append(settle(at) if at is not None else at)
     edges = [0] + [int(c * sr) for c in cuts] + [len(y)]
-    # Each sentence is kept from just before its first word to just after its
-    # last: the breath a clone takes between sentences falls outside, and the
-    # join puts clean silence there instead (jwize, 2026-11-26: "the
-    # breathwork is a little too loud"). Clamped to the sentence's own cut.
-    firsts, lasts, cum = [], [], 0
-    for s in sentences:
-        lo = round(cum * heard / want)
-        cum += s["words"]
-        hi = max(lo, round(cum * heard / want) - 1)
-        firsts.append(words[min(lo, heard - 1)][1])
-        lasts.append(words[min(hi, heard - 1)][2])
     for k, s in enumerate(sentences):
-        a, b = edges[k], edges[k + 1]
-        if firsts[k] is not None:
-            a = max(a, int((firsts[k] - BEFORE) * sr))
-        if lasts[k] is not None:
-            b = min(b, int((lasts[k] + AFTER) * sr))
-        if b - a < int(0.2 * sr):
-            a, b = edges[k], edges[k + 1]
-        sf.write(os.path.join(folder, f"{s['key']}.wav"), y[a:b], sr)
+        sf.write(os.path.join(folder, f"{s['key']}.wav"), y[edges[k]:edges[k + 1]], sr)
     print(f"  {job['wav']}: {len(sentences)} sentences, heard {heard} of {want} words, {ducked} breath(s) turned down", flush=True)
 print("split done", flush=True)

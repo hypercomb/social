@@ -65,7 +65,6 @@ export const ALIAS_SUGGESTIONS: Readonly<Record<string, readonly string[]>> = Ob
   'snapshot': ['snapshots'],
   'solomon': ['game', 'dana'],
   'square-tile-view': ['welcome', 'threshold'],
-  'stage': ['staging', 'staged'],
   'theme': ['themes'],
   'translate-sweep': ['translate'],
   'tree': ['mindmap', 'branches'],
