@@ -325,7 +325,9 @@ is nothing to count.
 
 - Should a claim name the exact powers it vouches for, or only a level? (This doc says both: `level`, and
   `powers` when the level carries powers.)
-- Should requirements be published, so others can adopt yours by signature? Adopting a filter would be
-  the fastest way to upgrade, and the clearest way to see whose judgement you rely on.
+- ~~Should requirements be published, so others can adopt yours by signature?~~ **Decided, jwize
+  2026-11-29: publishable by choice.** Private by default; publishing puts `safety:requirements` in your own
+  signed index, and nothing may require it. See [leaf-up-consensus.md](leaf-up-consensus.md), "Edge, not
+  centre".
 - How old may a claim be before it stops counting? A claim is about fixed bytes, so it does not go stale
   the way a review of a living site does, but the claimer's judgement may.
