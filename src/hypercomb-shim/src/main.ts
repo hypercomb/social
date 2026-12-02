@@ -310,6 +310,11 @@ const boot = async (): Promise<void> => {
   // change falls through. A pin from before the screen existed has none.
   await acquisition.rootScreen?.()
   acquisition.prompt()
+  // THE HOST'S DEFAULT PACKAGE FOR THIS DEVICE (bootstrap/default-entry.ts): a first
+  // visit to a host that offers a package named `mobile` or `desktop` enters the one
+  // for its device. Not awaited — the front page stands while the package arrives, and
+  // the page starts again on it. It does nothing once anything is installed here.
+  void acquisition.defaultEntry?.()
   ;(window as any).__hcBoot('host console shown before package loading')
 
   // Dependency namespaces self-register their services before anything asks

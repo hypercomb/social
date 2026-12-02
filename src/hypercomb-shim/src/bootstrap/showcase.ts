@@ -16,6 +16,7 @@
 // tile wears (tile-picture.ts); a hive that wears none gets a cover drawn from
 // its own signature, never text.
 
+import { onPhone } from './device'
 import type { HostCreation, HostOffering } from '@hypercomb/core'
 import { pictureOrigins, tilePicture } from './tile-picture'
 import {
@@ -37,10 +38,6 @@ const SIG = /^[a-f0-9]{64}$/
 const HOSTNAME = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/
 const LOOPBACK = /^(?:[a-z0-9-]+\.)*localhost(?::\d{1,5})?$/
 
-/** A phone, as the hive's phone gateway asks it (hypercomb-web index.html): a coarse pointer on a small screen. */
-const onPhone = (): boolean => {
-  try { return matchMedia('(pointer: coarse)').matches && matchMedia('(max-width: 599px), (max-height: 449px)').matches } catch { return false }
-}
 
 /** One publisher of a site: its key, the name the ledger gives it, the head it signed. */
 export type LedgerPublisher = { readonly pubkey: string; readonly label: string; readonly head: string }

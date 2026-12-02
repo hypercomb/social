@@ -85,7 +85,7 @@
 import { I18N_IOC_KEY, isSandboxDoor, registerPoolMeaning, type I18nProvider } from '@hypercomb/core'
 import { acquire, applySelection, layersIoFor, previousRoots, rootHolder, trustedHere } from './acquire.js'
 import { installedPackageSig } from './installed-package.js'
-import { headPackage, readInstallChannel, type ChannelRead, type InstallFollow, type VerifyIndexEvent } from './host-packages.js'
+import { headPackage, offeredPackages, readInstallChannel, type ChannelRead, type InstallFollow, type VerifyIndexEvent } from './host-packages.js'
 import { HOST_PACKAGES_MEANING, markerIndices, parseMember, poolEntryName } from './host-pool.js'
 import { hostZone, listHostZones } from './host-zones.js'
 import { readRootRequest } from './root-ask.js'
@@ -484,9 +484,12 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
       remove.type = 'button'
       remove.setAttribute('aria-label', say('root.remove-label', 'Remove {sig} from this list', { sig: entry.sig.slice(0, 12) }))
       remove.addEventListener('click', () => {
-        removeFromHistory(entry.sig, entry.from === 'saved')
-        tell(say('root.removed', 'Removed from this list. Its files stay held here, so its signature can still be entered above.'))
-        void paint().then(() => field.focus())
+        void (async () => {
+          await removeFromHistory(entry.sig, entry.from === 'saved')
+          tell(say('root.removed', 'Removed from this list. Its files stay held here, so its signature can still be entered above.'))
+          await paint()
+          field.focus()
+        })()
       })
       li.append(remove)
     }
@@ -501,9 +504,11 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
     back.type = 'button'
     back.setAttribute('aria-label', say('root.put-back-label', 'Put {sig} back in the list', { sig: entry.sig.slice(0, 12) }))
     back.addEventListener('click', () => {
-      putBackRoot(entry.sig)
-      tell(say('root.put-back-done', 'Back in the list.'))
-      void paint()
+      void (async () => {
+        await putBackRoot(entry.sig)
+        tell(say('root.put-back-done', 'Back in the list.'))
+        await paint()
+      })()
     })
     li.append(what, back)
     return li
@@ -511,38 +516,43 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
 
   // What others say is asked ONCE; what this device keeps is read again on every
   // paint, so a line removed or put back shows at once and no host is asked twice.
-  const others = (async (): Promise<{ signed: Recent[]; here: Recent[]; hosts: Recent[]; forged: boolean }> => {
+  const others = (async (): Promise<{ signed: Recent[]; here: Recent[]; hosts: Recent[]; offered: [string, string][]; forged: boolean }> => {
     const self = hostZone(location.host)
-    const [read, carried, own] = await Promise.all([
+    const [read, carried, own, named] = await Promise.all([
       vouches, listHostZones().catch(() => [] as string[]),
       // What this domain itself offers: the origin door takes it (the gate's SELF door decides).
       headPackage(self).catch(() => null),
+      // Every NAMED package it offers, not only its newest: a host that sets `desktop` and `mobile`
+      // offers both here, and either is entered by its name.
+      offeredPackages(self).catch(() => []),
     ])
     const signed: Recent[] = read.flatMap(vouch => vouch.read.state === 'named'
       ? [{ sig: vouch.read.packageSig, from: vouch.kind === 'default' ? 'default' as const : 'signed' as const, label: `${vouch.pubkey.slice(0, 12)}…`, where: vouch.read.zone, at: vouch.read.createdAt ? new Date(vouch.read.createdAt * 1000).toISOString() : '' }]
       : [])
-    const here: Recent[] = own ? [{ sig: own.packageSig, from: 'here', label: own.label, where: own.zone, at: own.at }] : []
+    // One root may be offered under two names: it is one line, and both names enter it.
+    const offered = [...(own ? [own] : []), ...named].map(offer => [offer.label.trim().toLowerCase(), offer.packageSig] as [string, string])
+    const offers = [...(own ? [own] : []), ...named].filter((offer, at, all) => all.findIndex(other => other.packageSig === offer.packageSig) === at)
+    const here: Recent[] = offers.slice(0, RECENT).map(offer => ({ sig: offer.packageSig, from: 'here' as const, label: offer.label, where: offer.zone, at: offer.at }))
     const zones = carried.filter(zone => zone !== self).slice(0, RECENT)
     const heads = await Promise.all(zones.map(zone => headPackage(zone).catch(() => null)))
     const hosts: Recent[] = heads.flatMap(head => head ? [{ sig: head.packageSig, from: 'host' as const, label: head.label, where: head.zone, at: head.at }] : [])
-    return { signed, here, hosts, forged: read.some(vouch => vouch.read.state === 'forged') }
+    return { signed, here, hosts, offered, forged: read.some(vouch => vouch.read.state === 'forged') }
   })()
 
   // What the line can name, kept by each paint: the roots that ran before, and every name read.
   let known: { before: string[]; named: Map<string, string> } = { before: [], named: new Map() }
 
   async function paint(): Promise<void> {
-    const { signed, here, hosts } = await others
+    const { signed, here, hosts, offered } = await others
     const before = ranBefore()
     // A put-away root that was taken again is back in the list (root-history.ts).
-    putBackTaken([running, ...before.map(entry => entry.sig)])
-    const saved = await savedHere(new Set(putAwayRoots()))
+    await putBackTaken([running, ...before.map(entry => entry.sig)])
+    const saved = await savedHere(new Set(await putAwayRoots()))
     const rows = recentOrder({ signed, here, before, saved: saved.shown, hosts })
     // A name is this hive's own first, then what this domain offers, then a carried host's.
     const named = new Map(saved.named)
-    for (const entry of [...here, ...hosts]) {
-      const name = entry.label.trim().toLowerCase()
-      if (NAME_RE.test(name) && !named.has(name)) named.set(name, entry.sig)
+    for (const [name, sig] of [...offered, ...hosts.map(entry => [entry.label.trim().toLowerCase(), entry.sig] as [string, string])]) {
+      if (NAME_RE.test(name) && !named.has(name)) named.set(name, sig)
     }
     known = { before: before.map(entry => entry.sig), named }
     nowName.textContent = running ? ([...named].find(([, sig]) => sig === running)?.[0] ?? '') : ''

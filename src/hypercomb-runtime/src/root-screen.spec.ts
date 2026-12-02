@@ -13,13 +13,13 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { acquire, applySelection, forgetPreviousRoot, layersIoFor, previousRoots, rootHolder, trustedHere } from './acquire'
-import { headPackage, type ChannelRead } from './host-packages'
+import { headPackage, offeredPackages, type ChannelRead } from './host-packages'
 import { INSTALLED_KEY } from './installed-package'
 import {
   ROOT_ASK_KEY, askRootOverride, askedInAddress, planOverride, readsAsPackageRoot, recentOrder, rootForWord, rootScreenGate, rootScreenHref, takeRoot,
   type RootScreenShell, type Vouch,
 } from './root-screen'
-import { ROOT_PUT_AWAY_KEY } from './root-history'
+import { putAwayRoots, removeFromHistory } from './root-history'
 
 vi.mock('./acquire', () => ({
   acquire: vi.fn(), applySelection: vi.fn(), forgetPreviousRoot: vi.fn(() => true), layersIoFor: vi.fn(), previousRoots: vi.fn(() => []), rootHolder: vi.fn(), trustedHere: vi.fn(),
@@ -28,6 +28,7 @@ vi.mock('./acquire', () => ({
 vi.mock('./host-packages', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   headPackage: vi.fn(async () => null),
+  offeredPackages: vi.fn(async () => []),
 }))
 vi.mock('./host-zones', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -370,7 +371,14 @@ describe('removing an install from the list', () => {
       },
       removeEntry,
     }
-    const store = { initialize: async () => {}, hypercombRoot: { getDirectoryHandle: async () => dir } }
+    // What was put away is a document in its own pool, written through the Store (root-history.ts).
+    let putAway: ArrayBuffer | null = null
+    const awayPool = { name: 'root:put-away' }
+    const store = {
+      initialize: async () => {}, hypercombRoot: { getDirectoryHandle: async () => dir },
+      openPool: async () => (putAway ? awayPool : null), getPool: async () => awayPool,
+      getPoolDoc: async () => putAway, putPoolDoc: async (_pool: unknown, bytes: ArrayBuffer) => { putAway = bytes; return 'written' },
+    }
     ;(globalThis as { ioc?: unknown }).ioc = { get: (key: string) => key === '@hypercomb.social/Store' ? store : undefined }
     return { removeEntry }
   }
@@ -381,6 +389,7 @@ describe('removing an install from the list', () => {
     vi.mocked(forgetPreviousRoot).mockReset()
     vi.mocked(previousRoots).mockReset().mockReturnValue([])
     vi.mocked(headPackage).mockReset().mockResolvedValue(null)
+    vi.mocked(offeredPackages).mockReset().mockResolvedValue([])
     sessionStorage.clear()
     localStorage.clear()
     localStorage.setItem(INSTALLED_KEY, RUNNING)
@@ -405,7 +414,7 @@ describe('removing an install from the list', () => {
     expect(forgetPreviousRoot).toHaveBeenCalledWith(OTHER)
     expect(sigs(screen)).toEqual([SIGNED])
     // It was only ever a line: nothing is put away, and there is nothing to put back.
-    expect(localStorage.getItem(ROOT_PUT_AWAY_KEY)).toBeNull()
+    expect(await putAwayRoots()).toEqual([])
     expect(screen.querySelector<HTMLElement>('.hc-root-away')!.hidden).toBe(true)
     expect(screen.querySelector('[role="status"]')!.textContent).toMatch(/files stay held here/)
     expect(acquire).not.toHaveBeenCalled()
@@ -420,7 +429,7 @@ describe('removing an install from the list', () => {
     word(lines(screen)[1]!, 'Remove')!.click()
     await settle()
     expect(sigs(screen)).toEqual([OTHER])
-    expect(JSON.parse(localStorage.getItem(ROOT_PUT_AWAY_KEY)!)).toEqual([SAVED])
+    expect(await putAwayRoots()).toEqual([SAVED])
     const fold = screen.querySelector<HTMLElement>('.hc-root-away')!
     expect(fold.hidden).toBe(false)
     expect(fold.querySelector('summary')!.textContent).toBe('Removed from this list (1)')
@@ -433,7 +442,7 @@ describe('removing an install from the list', () => {
     await settle()
     expect(sigs(screen)).toEqual([OTHER, SAVED])
     expect(fold.hidden).toBe(true)
-    expect(localStorage.getItem(ROOT_PUT_AWAY_KEY)).toBeNull()
+    expect(await putAwayRoots()).toEqual([])
     expect(removeEntry).not.toHaveBeenCalled()
     expect(acquire).not.toHaveBeenCalled()
     expect(applySelection).not.toHaveBeenCalled()
@@ -454,14 +463,14 @@ describe('removing an install from the list', () => {
 
   it('puts a removed package back by itself once it was taken again, so it never stands in both places', async () => {
     savedPool({ '00000000': `${SAVED}\nminimal`, '00000001': `${OTHER}\nfull` })
-    localStorage.setItem(ROOT_PUT_AWAY_KEY, JSON.stringify([SAVED]))
+    await removeFromHistory(SAVED, true)
     // It was taken by its signature after it was removed, ran, and was left again.
     vi.mocked(previousRoots).mockReturnValue([SAVED])
     const screen = await open()
     expect(sigs(screen)).toEqual([SAVED, OTHER])
     expect(lines(screen)[0]!.textContent).toContain('minimal')
     expect(screen.querySelector<HTMLElement>('.hc-root-away')!.hidden).toBe(true)
-    expect(localStorage.getItem(ROOT_PUT_AWAY_KEY)).toBeNull()
+    expect(await putAwayRoots()).toEqual([])
   })
 
   describe('switching by name', () => {
@@ -504,6 +513,33 @@ describe('removing an install from the list', () => {
       const screen = await open()
       await enter(screen, 'previous')
       expect(applySelection).toHaveBeenCalledWith(OTHER, [], {})
+    })
+
+    it('lists every named package this domain offers, and enters either by its name', async () => {
+      // jwize, 2026-12-02: "mobile is the default for mobile and desktop for desktop" — a host sets both, and the
+      // one that is not this device's default is still one word away.
+      held()
+      const row = (packageSig: string, label: string) => ({ packageSig, label, zone: 'localhost:3000', at: '' })
+      vi.mocked(headPackage).mockResolvedValue(row(OTHER, 'mobile') as never)
+      vi.mocked(offeredPackages).mockResolvedValue([row(OTHER, 'mobile'), row(SAVED, 'desktop')] as never)
+      const screen = await open()
+      expect(lines(screen).map(line => line.querySelector('.what')!.firstChild!.textContent)).toEqual([
+        'This domain offers: mobile', 'This domain offers: desktop',
+      ])
+      await enter(screen, 'desktop')
+      // Held here, so it is composed from what is held; a root not held would go by the origin door.
+      expect(applySelection).toHaveBeenCalledWith(SAVED, [], {})
+    })
+
+    it('enters a root offered under two names by either, on one line', async () => {
+      held()
+      const row = (packageSig: string, label: string) => ({ packageSig, label, zone: 'localhost:3000', at: '' })
+      vi.mocked(headPackage).mockResolvedValue(row(SAVED, 'desktop') as never)
+      vi.mocked(offeredPackages).mockResolvedValue([row(SAVED, 'desktop'), row(SAVED, 'essentials')] as never)
+      const screen = await open()
+      expect(sigs(screen)).toEqual([SAVED])
+      await enter(screen, 'essentials')
+      expect(applySelection).toHaveBeenCalledWith(SAVED, [], {})
     })
 
     it('says the name of the package that runs', async () => {

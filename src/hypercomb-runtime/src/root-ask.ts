@@ -61,6 +61,13 @@ export const rootScreenHref = (href: string): string => {
   return url.pathname + url.search + url.hash
 }
 
+/** Is the screen asked for on this boot? A look that spends nothing, for a
+ *  shell that must know before the screen is shown (readRootRequest spends it). */
+export const rootIsAsked = (): boolean => {
+  try { if (sessionStorage.getItem(ROOT_ASK_KEY) !== null) return true } catch { /* the address alone */ }
+  try { return askedInAddress(location.search) !== null } catch { return false }
+}
+
 /** Read the request once: the console's note, or the address. null: not asked. */
 export const readRootRequest = (): string | null => {
   let asked: string | null = null

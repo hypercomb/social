@@ -418,6 +418,33 @@ export const askHostPackages = async (
   return { packages: await rowsFrom(zone, found, options), answered: true }
 }
 
+/** How far back in a domain's pool its named packages are looked for. */
+const NAMED_LOOK = 25
+
+/** The newest row under each name, in the order given (newest first). A row
+ *  that wears no name, and the debugger's, is not a named package. Pure. */
+export const newestByName = (rows: readonly HostPackage[]): HostPackage[] => {
+  const seen = new Set<string>()
+  return rows.filter(row => {
+    const name = row.label.trim().toLowerCase()
+    if (!name || isDebuggerPackage(row) || seen.has(name)) return false
+    seen.add(name)
+    return true
+  })
+}
+
+/**
+ * THE NAMED PACKAGES A DOMAIN OFFERS: the newest member of its pool under each
+ * name (jwize, 2026-12-02: "create a named Package and that package can be
+ * switched between" · "mobile is the default for mobile and desktop for
+ * desktop"). A domain may hold `desktop` and `mobile` at once, and the head
+ * alone names only whichever was shipped last. Like every pool read it says
+ * what the domain HOLDS (the note below): which root each name means is
+ * whatever the domain's owner last put there under it.
+ */
+export const offeredPackages = async (zone: string): Promise<HostPackage[]> =>
+  newestByName((await askHostPackages(zone, { limit: NAMED_LOOK })).packages)
+
 const rowsFrom = async (
   zone: string,
   found: FoundPool,

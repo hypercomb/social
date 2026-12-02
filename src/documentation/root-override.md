@@ -154,6 +154,48 @@ Names come from the hosts desk's *Save as a package…* (one lowercase word,
 [packages-window.md](packages-window.md)). Two named packages, say `dashboard` and
 `mobile`, are two entrances into the same hive, and this is how either is entered.
 
+## The host's default: `mobile` on a phone, `desktop` on a desktop
+
+*jwize, 2026-12-02:* "Perhaps you should have mobile and desktop views named
+signatures that are installed by default whichever we choose." · "mobile is the
+default for mobile and desktop for desktop."
+
+Two names are the entrances a host may set. On a first visit to a host's own address,
+a browser with nothing installed enters the one for its device
+(`hypercomb-shim/src/bootstrap/default-entry.ts`): a phone (a coarse pointer on a
+small screen, the same test the front page uses) takes the newest package this domain
+offers as **`mobile`**, anything else takes **`desktop`**. The front page stands while
+the package arrives, with one line at its foot (*Opening desktop… 312 files*), and
+the page then starts again on it.
+
+- **The host chooses by naming.** A domain that offers no package under the device's
+  name has no default and its front page stands as before. Nothing changes for a host
+  until its owner publishes under one of the two names
+  (`npm run publish:revision -- desktop`, or the desk's *Save as a package…* and *Use
+  as the root of*). The name means the newest member of the domain's own
+  `host:packages` pool wearing it, so a host may hold both at once.
+- **Only a first visit.** A browser that runs a package, this one or any other the
+  participant took, is never moved, and a newer package under the same name is an
+  update the participant chooses. Boot does not change what runs.
+- **Only at the bare address** (`/`, no query). `/hosts` is the owner managing, a
+  handoff is choosing tiles for a hive elsewhere, and neither asks for a package.
+- **Not when the root screen was asked for** on that boot: the participant is
+  choosing by hand. Not on a managed site door, a published website or a sandbox
+  door. Once per package per session, so a default that will not install leaves the
+  front page standing instead of trying on every load.
+- **The other entrance is one line away:** `hypercomb.root('mobile')` on a desktop,
+  `hypercomb.root('desktop')` on a phone. The screen lists **every named package this
+  domain offers** (`offeredPackages`: the newest pool member under each name), not
+  only its newest.
+- **No new door.** The package is this domain's own, served by this domain: the same
+  install the host console's *Replicate* makes, every file checked against its name,
+  admitted by the gate's SELF door or not at all.
+
+This is the one case where a cold host installs by itself, and it is the owner's,
+opt-in per host. A pool says what a domain **holds**: on the worker a host's pool is
+derived from the one name its binding installs, so offering two names there needs a
+worker change.
+
 ## What it shows
 
 - the root running now;
@@ -191,7 +233,7 @@ It takes the line off the list and nothing else (`hypercomb-runtime/src/root-his
 | Line | What Remove does |
 |---|---|
 | **Ran here before** | The root is dropped from the activation record's `previous` (`forgetPreviousRoot` in `acquire.ts`, the record's owner). A history row is a local forget by design |
-| **Saved in this hive** | The saved packages pool is append-only, so the member stays. The root is **put away** (`hc:root:put-away`, the shell's own list beside the other install records) and named in a fold under the list, *Removed from this list (n)*, with **Put back**. Hide first ([hide-first-delete-second.md](hide-first-delete-second.md)); nothing on the screen deletes one |
+| **Saved in this hive** | The saved packages pool is append-only, so the member stays. The root is **put away** (a document in the pool of meaning `root:put-away`, written through the Store like every other durable record, never a browser key) and named in a fold under the list, *Removed from this list (n)*, with **Put back**. Hide first ([hide-first-delete-second.md](hide-first-delete-second.md)); nothing on the screen deletes one |
 
 No byte leaves the device and what runs does not move: a removed root that is held
 here is still taken by its signature. A root taken again after it was put away goes
@@ -254,6 +296,13 @@ a followed publisher signed it, or that domain serves it.
   the gate awaited before the host console and every dynamic load, only the asking
   half in `main.js`, and the hosts setup reaching the screen by a link that takes
   nothing.
+- `hypercomb-shim/src/bootstrap/default-entry.spec.ts` — the host's default: mobile
+  on a phone and desktop otherwise, only what the domain offers under that name,
+  only on a first visit to the bare address, standing aside for a running package,
+  the root screen, a managed door and a published site, once per session when it
+  will not install, never awaited by the boot, and no door of its own.
+- `hypercomb-runtime/src/host-packages.named.spec.ts` — the newest package under
+  each name a domain holds.
 - `hypercomb-runtime/src/root-history.spec.ts` — removing a line: a root that ran
   before forgotten in the record with nothing else moved, a saved package put away
   and put back, one taken again going back by itself, and nothing deleted or taken.

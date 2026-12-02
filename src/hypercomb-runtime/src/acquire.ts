@@ -1220,6 +1220,13 @@ export const nextPreviousRoots = (leaving: string | null, taking: string, earlie
     .filter(sig => SIG_RE.test(sig) && sig !== taking)
     .slice(0, PREVIOUS_ROOTS)
 
+/** THE ONE WRITER OF THE ACTIVATION RECORD: an activation writes it whole, and a
+ *  root forgotten from its `previous` writes it back with that one list shorter.
+ *  Nothing else may. */
+const writeActivationRecord = (record: Record<string, unknown>): void => {
+  localStorage.setItem(INSTALL_MANIFEST_KEY, JSON.stringify(record))
+}
+
 /**
  * FORGET ONE ROOT THAT RAN HERE BEFORE (jwize, 2026-12-01: "remove installs from
  * the install history as well"). Only the record's `previous` is rewritten:
@@ -1234,7 +1241,7 @@ export const forgetPreviousRoot = (sig: string): boolean => {
     if (!record || !Array.isArray(listed)) return false
     const kept = listed.filter(entry => entry !== sig)
     if (kept.length === listed.length) return false
-    localStorage.setItem(INSTALL_MANIFEST_KEY, JSON.stringify({ ...record, previous: kept }))
+    writeActivationRecord({ ...record, previous: kept })
     return true
   } catch { return false }
 }
@@ -1254,7 +1261,7 @@ const activate = async (
     let earlier: string[] = []
     try { earlier = previousRoots(JSON.parse(localStorage.getItem(INSTALL_MANIFEST_KEY) ?? 'null')) } catch { earlier = [] }
     stampInstalledPackage(packageSig)
-    localStorage.setItem(INSTALL_MANIFEST_KEY, JSON.stringify({
+    writeActivationRecord({
       version: 2,
       layers: inventory.layers,
       bees: [...bees],
@@ -1265,7 +1272,7 @@ const activate = async (
       // Answerable to the channel the participant follows — the web has no
       // bundled authority, because the origin is the shell, not a host.
       source: 'sentinel',
-    }))
+    })
     // Per-bee dependency closure, read by the preloader when it lazy-loads a
     // bee's deps. A global rather than storage because it is re-derived every
     // boot from the manifest above.

@@ -524,6 +524,11 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   // pane the participant dragged: one current record, written only by a press or a
   // drag (essentials sharing/host-directory.view.ts, host-directory.drill.ts).
   'hosts:desk',
+  // The saved packages a participant took off the root screen's list: one record, written
+  // only by Remove and Put back there, read by the shell before any package code loads
+  // (hypercomb-runtime/src/root-history.ts). TRUTH POOL: a person chose it; nothing
+  // rebuilds it.
+  'root:put-away',
   // The shelf's fold, sticky across boots: one current record, written only
   // when the participant folds or opens it (presentation/tiles/quick-tray.element.ts).
   'shelf:state',
