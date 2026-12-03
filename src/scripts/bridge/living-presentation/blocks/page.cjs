@@ -105,6 +105,19 @@ const RAIL_CSS = (() => {
   return css
 })()
 
+// HOW THE VOICE READS WHAT IS WRITTEN (scripts/presentation/pronunciations.json):
+// the rules that change what is said ("A G P L" said as letters, an arrow said
+// as its movement). Every scene carries them, so a sentence voiced in the hive
+// through the audio API (hypercomb-essentials/src/dub/dub-voice.ts) is said the
+// way the page's own voice said it, while the caption keeps the real spelling.
+const SAY_RULES = (() => {
+  const fs = require('fs'), path = require('path')
+  const file = path.join(__dirname, '..', '..', '..', 'presentation', 'pronunciations.json')
+  const rules = JSON.parse(fs.readFileSync(file, 'utf8'))
+  if (!Array.isArray(rules)) throw new Error('page.cjs: the pronunciation rules did not load from ' + file)
+  return rules.filter(r => r && typeof r.match === 'string' && r.match && typeof r.say === 'string').map(r => [r.match, r.say])
+})()
+
 const STYLE = `
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
@@ -300,9 +313,9 @@ svg.g{width:1em;height:1em;display:inline-block;vertical-align:-.15em;fill:none;
 .say:focus-visible{outline:2px solid var(--honey);outline-offset:-2px}
 .say.done{color:var(--faint-text)}
 .say.now{color:var(--ink);border-left-color:var(--honey);background:var(--honey-tint)}
-.ib.words svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round}
-.ib.words[aria-pressed="true"]{color:var(--honey)}
-.ib.words[hidden]{display:none}
+.ib.manage svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round}
+.ib.manage[aria-pressed="true"]{color:var(--honey);border-color:var(--honey)}
+.ib.manage[hidden]{display:none}
 .says.dubbable .say{cursor:cell}
 .say.dubbed::after{content:" \\25CF";font-size:.6em;vertical-align:.3em;color:var(--honey)}
 @keyframes rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -566,7 +579,11 @@ const SCRIPT = `
   const voiceBtn = el.querySelector('.voice')
   const cap = el.querySelector('.caption')
   let line = cap.querySelector('p')
-  const saysBox = el.querySelector('.says'), says = [...el.querySelectorAll('.say')], wordsBtn = el.querySelector('.words')
+  const saysBox = el.querySelector('.says'), says = [...el.querySelectorAll('.say')], manageBtn = el.querySelector('.manage')
+  // How this page's voice reads what is written (pronunciations.json), handed to
+  // the hive with a sentence so a sentence voiced there is said the same way.
+  let sayRules = []
+  try { sayRules = JSON.parse(el.dataset.sayRules || '[]') } catch {}
   const voiced = steps.some(s => s.voice)
   const videos = [...el.querySelectorAll('video')]
   let at = -1, playing = false, timer = null, audio = null, voiceOn = true, started = false
@@ -795,11 +812,11 @@ const SCRIPT = `
   }
   // Every sentence in the words says whether it can be recorded here, whether
   // a take plays for it, and reads the words the bank holds for it.
-  let showWords = null
+  let syncManage = null
   const markDub = () => {
     const b = bank(), can = !!(b && b.canRecord)
     if (saysBox) saysBox.classList.toggle('dubbable', can)
-    if (can && showWords) showWords()
+    if (syncManage) syncManage(!!(b && b.editing))
     says.forEach((n, k) => {
       const said = sayOf(steps[k])
       if (n.textContent !== said) n.textContent = said
@@ -923,28 +940,38 @@ const SCRIPT = `
       if (playing) play(false)
       if (k !== at) go(k)
       const s = steps[at]
-      page.dispatchEvent(new CustomEvent('hc-sentence', { bubbles: true, detail: { key: s.key, say: sayOf(s), original: s.say, at, of: steps.length, route: location.pathname } }))
+      page.dispatchEvent(new CustomEvent('hc-sentence', { bubbles: true, detail: { key: s.key, say: sayOf(s), original: s.say, at, of: steps.length, route: location.pathname, rules: sayRules } }))
     }
   })
-  // THE WORDS PANEL, FOR EDITING ONLY, and away until asked for (jwize 2026-11-11: "the narration is still up by default.
-  // This is a bug"; "the narration panel is only for editing"): its button shows in the author's hive alone, and the
-  // choice is kept for the visit.
+  // MANAGE (jwize 2026-12-02: "a manager that allows us to edit the lines on the presentation while in the manage mode
+  // and then also dictate and record our voice"). The words panel was always for editing only (2026-11-11: "the
+  // narration panel is only for editing"), so its button is now the one switch: in the author's own hive, Manage lays
+  // the scene's words over the foot of the picture a sentence at a time and opens the hive's editor on the sentence on
+  // screen; a press on any other sentence edits that one, its words (typed or dictated) and its voice (recorded, added
+  // from a file, or voiced in your own voice). Pressed again, the words and the editor go. It is the hive's switch, the
+  // one the word dub throws, so it is off on every load; a visitor, and a page opened on its own, never see it.
   cap.addEventListener('scroll', () => cap.classList.toggle('more', cap.scrollHeight - cap.scrollTop - cap.clientHeight > 4), { passive: true })
   // EDITING is the author's own hive: a hive is here, and it is not a visitor's.
   const editing = !!window.ioc && document.documentElement.dataset.hypercombMode !== 'visitor'
-  if (wordsBtn && saysBox && editing) {
-    wordsBtn.hidden = false
-    const WORDS = 'hc-scene-words'
-    const setWords = (on) => {
+  if (manageBtn && saysBox && editing) {
+    manageBtn.hidden = false
+    let managing = false
+    syncManage = (on) => {
+      if (managing === on) return
+      managing = on
       saysBox.hidden = !on
-      wordsBtn.setAttribute('aria-pressed', String(on)); wordsBtn.setAttribute('aria-label', on ? 'Hide the words' : 'Show the words')
+      manageBtn.setAttribute('aria-pressed', String(on))
       if (on && says[at]) saysBox.scrollTop = says[at].offsetTop - (saysBox.clientHeight - says[at].offsetHeight) / 2
     }
-    let kept = null
-    try { kept = sessionStorage.getItem(WORDS) } catch {}
-    setWords(kept === 'on')
-    showWords = () => { if (saysBox.hidden) setWords(true) }
-    wordsBtn.onclick = () => { const on = saysBox.hidden; setWords(on); try { sessionStorage.setItem(WORDS, on ? 'on' : 'off') } catch {} }
+    manageBtn.onclick = () => {
+      const b = bank()
+      // An older hive has no switch for the page to throw: the words alone come and go.
+      if (!b || typeof b.edit !== 'function') { syncManage(saysBox.hidden); return }
+      b.edit(!b.editing)
+      syncManage(!!b.editing)
+      // The editor opens on the sentence on screen, as a press on it would.
+      if (b.editing && says[at]) says[at].click()
+    }
   }
   if (voiceBtn) voiceBtn.onclick = () => { voiceOn = !voiceOn; voiceBtn.setAttribute('aria-pressed', String(voiceOn)); voiceBtn.setAttribute('aria-label', voiceOn ? 'Mute the voice' : 'Unmute the voice'); if (playing) speak() }
   // The bank changed (a take kept, a take dropped, a host's bank arrived): let
@@ -1041,7 +1068,7 @@ const sceneHtml = (sc) => {
   // not for a page, so one take answers that sentence wherever it is said.
   const steps = sc.steps.map(s => ({ say: s.say, key: sentenceKey(s.say), voice: s.voice || null, ...(s.parts ? { parts: s.parts } : {}), from: s.from ?? null, to: s.to ?? null, lit: s.lit ?? null, beside: !!s.beside }))
   return `
-  <section class="scene" data-part="scene" aria-label="${esc(sc.name || 'The scene')}">
+  <section class="scene" data-part="scene" aria-label="${esc(sc.name || 'The scene')}" data-say-rules="${esc(JSON.stringify(SAY_RULES))}">
     <div class="eyebrow">${sc.eyebrow}</div>
     <h1>${sc.headline}</h1>
     <div class="fz${sc.beside ? ' duo' : ''}${sc.lights ? ' lights' : ''}"><div class="pane">${sc.figure}</div>${sc.beside ? `<div class="pane">${sc.beside}</div>` : ''}</div>${sc.sub ? `
@@ -1057,7 +1084,7 @@ const sceneHtml = (sc) => {
         <span class="ticks">${sc.steps.map((s, k) => `<button type="button" class="tick" aria-label="${esc(`${k + 1}: ${s.say.slice(0, 60)}`)}"></button>`).join('')}</span>
         <span class="count">01 / ${String(sc.steps.length).padStart(2, '0')}</span>` : `
         <span class="ticks" aria-hidden="true"></span>`}
-        <button type="button" class="ib words" hidden aria-pressed="false" aria-label="Show the words"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7"/></svg></button>${voiced ? `
+        <button type="button" class="ib manage" hidden aria-pressed="false" aria-label="Manage" title="Manage: edit the words and the voice"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h6M11.5 4h2M2.5 8h2M7.5 8h6M2.5 12h7M12.5 12h1"/><circle cx="10" cy="4" r="1.5"/><circle cx="6" cy="8" r="1.5"/><circle cx="11" cy="12" r="1.5"/></svg></button>${voiced ? `
         <button type="button" class="ib voice" aria-pressed="true" aria-label="Mute the voice">${icon('speaker', 'i-speaker')}${icon('muted', 'i-muted')}</button>` : ''}
       </nav>
     </div>
