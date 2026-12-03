@@ -195,9 +195,15 @@ export class BackupQueenBee extends QueenBee {
   #reportBackup(i18n: I18nProvider | undefined, title: string, result: BackupResult): void {
     if (result.ok) {
       for (const miss of result.failed) this.#activity(`${miss.host}: ${miss.reason}`, '✕')
-      this.#toast(result.failed.length ? 'info' : 'success', title, this.#t(i18n, 'backup.done',
-        'Backed up {seal} to {hosts} — {atoms} files, only the new ones sent.',
-        { seal: result.head.slice(0, 8), hosts: [...result.hosts, ...(result.folder ? [result.folder] : [])].join(', '), atoms: result.atoms }))
+      // Each place says how many files it took and how many it already had, so a repeat backup shows it skipped them.
+      const count = (n: number): string => n.toLocaleString()
+      const places = result.places.map(place =>
+        typeof place.sent === 'number' && typeof place.held === 'number'
+          ? this.#t(i18n, 'backup.done.place', '{place}: {sent} sent, {held} already there', { place: place.name, sent: count(place.sent), held: count(place.held) })
+          : place.name).join('; ')
+      this.#toast(result.failed.length ? 'info' : 'success', title, this.#t(i18n, 'backup.done.counts',
+        'Backed up {seal}, {atoms} files. {places}.',
+        { seal: result.head.slice(0, 8), atoms: count(result.atoms), places }))
       return
     }
     for (const miss of result.failed ?? []) this.#activity(`${miss.host}: ${miss.reason}`, '✕')
