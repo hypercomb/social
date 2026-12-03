@@ -54,31 +54,81 @@ A take outranks the baked voice for its sentence, start to end; the scene's one
 voice picks up again at the next sentence's stretch. A page on its own, with no
 hive, plays and shows what it was built with.
 
-## The audio editor
+## Manage: the editor
+
+jwize, 2026-12-02: "a manager that allows us to edit the lines on the
+presentation while in the manage mode and then also dictate and record our
+voice to potentially use our own audio or voiceover."
 
 Off until asked for, and never part of a published page (jwize: "the audio
 editor is not for publish use and you have to turn it off by default"):
 
-- `dub`, `dub on`, `dub off` switch it for the session. It is off again on the
-  next load; nothing about the switch is stored.
+- **Manage** is the button beside the voice under every scene, in the
+  author's own hive only (a visitor, and a page opened on its own, never see
+  it). It is the page's words panel and the editor in one switch: the words
+  panel was always for editing only.
+- `dub`, `dub on`, `dub off` throw the same switch from the command line. It is
+  off again on the next load; nothing about it is stored.
 - It is never on in a visitor's shell. Takes already kept play either way.
 
-With it on, a press on a sentence in the scene's words (the list laid over the
-foot of the picture) goes to that sentence, holds the scene and opens the editor **centered above the viewer, never over it** (jwize:
-"this is in the way of the presentation ... when a host is editing it should be
-centered above the viewer"). It is a compact strip pinned to the top centre of
-the window, over the page's menus, and is not a dialog. It is pinned and not
-placed in the page because the page is a fixed grid that fills the window:
-anything added to it lands in a new row under the scene and squeezes the
-picture. Turning the editor on shows the scene's words, since a sentence there
-is what is pressed; otherwise the words are put away by default (jwize: "the
-editor isn't showing by default").
+Manage on lays the scene's words over the foot of the picture, a section a
+sentence, and opens the editor on the sentence on screen. A press on any other
+sentence holds the scene and moves the editor to it. The editor sits
+**centered above the viewer, never over it** (jwize: "this is in the way of
+the presentation ... when a host is editing it should be centered above the
+viewer"): a compact strip pinned to the top centre of the window, over the
+page's menus, and not a dialog. It is pinned and not placed in the page
+because the page is a fixed grid that fills the window: anything added to it
+lands in a new row under the scene and squeezes the picture. Manage off puts
+the words and the editor away.
 
 - **Record** takes the microphone. A cursor walks the words at reading pace,
-  karaoke style; a press on a word, or the arrow keys, moves the cursor.
+  karaoke style; a press on a word, or the arrow keys, moves the cursor. The
+  browser's speech recognition listens while you read: when you said other
+  words than the line's, **Use what I said** makes them the line's words, and
+  **Keep this take** keeps the take and those words together.
+- **Add a recording** takes an audio file of your own as the take in hand.
+- **Voice it** says the words through the audio API in your voice (below).
 - **Hear it**, **Keep this take**, **Record again**, **Use the original voice**.
-- **Edit the words** swaps the line for a text box; saving shows the new words
-  on the page at once.
+- **Use as my voice sample** keeps a take of yours (recorded or added) as the
+  voice **Voice it** copies.
+- **Edit the words** swaps the line for a text box, its words selected;
+  **Dictate** writes what you say into it, over the selection. Saving shows the
+  new words on the page at once.
+- **Voice N changed sentences** shows when sentences you reworded have no
+  sound of their new words: one press voices each and keeps it.
+
+## Voice it: the audio API
+
+jwize, 2026-12-02: "use our audio API and be able to update the sounds to our
+new text changes as well or add our own recordings."
+
+`dub-voice.ts` asks OpenRouter's speech endpoint
+(`/api/v1/audio/speech`) for the words, through Seed Audio
+(`bytedance-seed/seed-audio-1-0`), which clones from up to three clips of a
+voice. It is the call `scripts/presentation/voxtral.cjs --model seed` makes
+from the build machine, made here from the browser:
+
+- **Whose key.** The participant's own OpenRouter key, the one the chat uses.
+  The call goes only on a press, with no referrer and no cookie. The key is
+  read in `dub-voice.ts`, which writes nothing (a credential is never read in a
+  file that persists).
+- **Whose voice.** Your voice sample (the pool's `sample` document, a resource
+  signature), else your three longest takes that you recorded or added. A take
+  the audio API made is never cloned from. Each clip is decoded in the browser
+  and sent as mono 16-bit WAV at 24 kHz, at most 30 seconds.
+- **What is said.** The words with the page's reading rules applied
+  (`pronunciations.json` rules that carry a `say`; every scene carries them as
+  `data-say-rules` and hands them over with the sentence), and pause markers
+  dropped. The caption keeps the real spelling.
+- **What comes back** is a take in hand: it plays at once, and is kept only on
+  **Keep this take**. A kept one says who made it (`made:
+  "openrouter:<model>"`).
+
+A record also says which words its take says (`read`). New words saved over a
+take leave `read` behind, and that is how a sentence whose sound is older than
+its words is found (`unvoiced` in `dub-bank.ts`). A take kept before `read`
+existed is taken to say the words beside it.
 
 ## A bank travels like a catalog
 
@@ -125,12 +175,33 @@ voice; edit the words, restore the page's words, put the take down; `dub off`.
 The browser pane runs no animation frames, so the cursor was checked with a
 timer standing in for them.
 
+Manage, dictation and the audio API (2026-12-02), on the same page and the
+same kind of harness, with a scripted speech recognizer and OpenRouter's
+endpoint answering with a tone: Manage shows in the author's hive, off by
+default; pressed, it shows the words and opens the editor on sentence 1 of 9.
+Edit the words selects them, Dictate writes the spoken words over them, and
+saving shows them in the caption and the list at once and offers Voice 1
+changed sentence. Voice it with no sample says what is missing and asks
+nothing. Record, stop: the heard words are offered; Use as my voice sample,
+Use what I said, Keep this take keep the take with those words (`read` set).
+On sentence 2, Voice it sent one request: Seed Audio, the key as a bearer, no
+referrer, no cookie, and the recorded sample decoded to a 24 kHz WAV clip; the
+voiced take played and was kept with `made`. Rewording sentence 3 and Voice 1
+changed sentence voiced and kept it. Add a recording kept a 3.5 s file as
+sentence 4's take. Manage off closed the editor and put the words away. No
+console errors.
+
 ## Not verified, and not done
 
-- Not run inside the hive itself, with a real microphone, or against a real
-  host (offer, sync, a bank from a host).
-- The planted pages must be rebuilt and replanted to carry the page hooks, and
-  a host must deploy the worker change and list the meaning.
+- Not run inside the hive itself, with a real microphone, real speech
+  recognition (Edge and Chrome send it to their own speech services), a real
+  OpenRouter call, or against a real host (offer, sync, a bank from a host).
+- The planted pages must be rebuilt and replanted to carry the Manage button
+  and the reading rules; until then `dub on` opens the same editor on the old
+  pages, and a host must deploy the worker change and list the meaning.
+- A take is kept as recorded or as the endpoint returned it: not trimmed or
+  mastered to the page's loudness the way `scripts/presentation/recorder.cjs`
+  remasters a take on the build machine.
 - A visitor only hears a host's bank if the dub bee is among the bees their
   shell loads; that has not been checked.
 - There is no window for choosing a bank yet: it is the `dub` words.
