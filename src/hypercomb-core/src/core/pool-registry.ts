@@ -306,6 +306,12 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   // opens as one (essentials/sharing/community-hosts.ts). One current catalog,
   // a participant's own edit: truth, never derived.
   'community:host-groups',
+  // YOUR SAFETY REQUIREMENTS — whose safety claims count for you, how many you
+  // need, at which level (essentials/sharing/safety-requirements.ts;
+  // documentation/community-safety-index.md, step 3). One current document, a
+  // participant's own edit: truth, never derived. PRIVATE: it leaves the hive
+  // only when its owner publishes it under the index key of the same name.
+  'safety:requirements',
   // THE TILES YOU BROUGHT INTO YOUR COMMUNITY from the domains you follow, on
   // a domain's front page while managing (shim/bootstrap/community-tiles.ts).
   // One current document per browser; going live is the signed showcase record.

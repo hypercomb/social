@@ -22,9 +22,10 @@
 // claim about exactly this subject. The index is the union of those pools
 // across EVERY host the hive knows, not one (M3, T9).
 //
-// A claim is evidence. Nothing here reads requirements and no gate asks it:
-// that is step 3. There is no level for "runs as you": community trust never
-// grants it, so a claim cannot say it.
+// A claim is evidence. Nothing here reads requirements (safety-requirements.ts
+// keeps them, and safety-of.ts weighs claims by them) and no gate asks it.
+// There is no level for "runs as you": community trust never grants it, so a
+// claim cannot say it.
 //
 // A dependency: it registers nothing. The `safety` queen drives it.
 
@@ -266,26 +267,38 @@ const verified = async (deps: SafetyReadDeps, host: string, sig: string): Promis
  * A newest index that no longer names the subject is a withdrawal, and the
  * claimer is not shown. The record is read by signature from any host and
  * must hash to its name and be a claim about this subject.
+ *
+ * `named` are keys the reader already knows to ask (the voices its
+ * requirements name, step 3). Each is read BY KEY from its own signed index
+ * on every host, listed there or not, so a listing cut at CLAIMERS_PER_HOST
+ * cannot hide one. An index read only by name can ADD a claim and never
+ * withdraw one: a host that never listed the key may hold an index of theirs
+ * that simply never named the subject, and that silence is not a withdrawal.
  */
-export const readSafetyClaims = async (subject: string, hosts: readonly string[], deps: SafetyReadDeps = liveSafetyReadDeps): Promise<SafetyReading> => {
+export const readSafetyClaims = async (
+  subject: string, hosts: readonly string[], deps: SafetyReadDeps = liveSafetyReadDeps, named: readonly string[] = [],
+): Promise<SafetyReading> => {
   const key = safetyKey(subject)
   const asked = [...new Set(hosts.map(host => String(host ?? '').trim()).filter(Boolean))]
   if (!key) return { subject: '', claims: [], asked, listed: [] }
   const sig = key.slice(SAFETY_PREFIX.length)
   const pool = await deps.address(key)
+  const voices = [...new Set(named.map(voice => String(voice ?? '').trim().toLowerCase()).filter(voice => SIG_RE.test(voice)))]
 
   type Seen = { host: string; pubkey: string; record: string; createdAt: number }
   const perHost = await Promise.all(asked.map(async (host): Promise<{ host: string; listed: boolean; seen: Seen[] }> => {
     const text = await deps.listing(host, pool).catch(() => null)
-    if (text === null) return { host, listed: false, seen: [] }
-    const keys = [...new Set(text.split(/\r?\n/).map(line => line.trim().toLowerCase()).filter(line => SIG_RE.test(line)))].slice(0, CLAIMERS_PER_HOST)
-    const seen = await Promise.all(keys.map(async (pubkey): Promise<Seen | null> => {
+    const lines = text === null ? [] : text.split(/\r?\n/).map(line => line.trim().toLowerCase()).filter(line => SIG_RE.test(line))
+    const listed = new Set([...new Set(lines)].slice(0, CLAIMERS_PER_HOST))
+    const seen = await Promise.all([...new Set([...listed, ...voices])].map(async (pubkey): Promise<Seen | null> => {
       const index = await deps.index(host, pubkey).catch(() => null)
       if (!index || !Number.isFinite(index.createdAt)) return null
-      const named = String(index.roots?.[key] ?? '').toLowerCase()
-      return { host, pubkey, record: SIG_RE.test(named) ? named : '', createdAt: index.createdAt }
+      const record = String(index.roots?.[key] ?? '').toLowerCase()
+      if (SIG_RE.test(record)) return { host, pubkey, record, createdAt: index.createdAt }
+      // Silence withdraws only where the host listed the key.
+      return listed.has(pubkey) ? { host, pubkey, record: '', createdAt: index.createdAt } : null
     }))
-    return { host, listed: keys.length > 0, seen: seen.filter((entry): entry is Seen => entry !== null) }
+    return { host, listed: listed.size > 0, seen: seen.filter((entry): entry is Seen => entry !== null) }
   }))
 
   const byKey = new Map<string, Seen[]>()

@@ -315,10 +315,10 @@ describe('the hosts the hive knows', () => {
 
 describe('safety lines', () => {
   it('reads a subject, and the host when one is named', () => {
-    expect(parseSafetyArgs(SUBJECT)).toEqual({ verb: 'read', subject: SUBJECT, host: '' })
-    expect(parseSafetyArgs(`${SUBJECT} on example.com`)).toEqual({ verb: 'read', subject: SUBJECT, host: 'example.com' })
-    expect(parseSafetyArgs(`@example.com ${SUBJECT}`)).toEqual({ verb: 'read', subject: SUBJECT, host: 'example.com' })
-    expect(parseSafetyArgs('my-page')).toEqual({ verb: 'read', subject: '', host: '' })
+    expect(parseSafetyArgs(SUBJECT)).toEqual({ verb: 'read', subject: SUBJECT, host: '', as: '' })
+    expect(parseSafetyArgs(`${SUBJECT} on example.com`)).toEqual({ verb: 'read', subject: SUBJECT, host: 'example.com', as: '' })
+    expect(parseSafetyArgs(`@example.com ${SUBJECT}`)).toEqual({ verb: 'read', subject: SUBJECT, host: 'example.com', as: '' })
+    expect(parseSafetyArgs('my-page')).toEqual({ verb: 'read', subject: '', host: '', as: '' })
   })
 
   it('reads a claim: what it is, the verdict, the level, the powers, and how it was checked, as said', () => {
