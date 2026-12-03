@@ -268,7 +268,8 @@ is nothing to count.
   is a claim about exactly this subject (M1, M2). The claimer's newest index on any host is their word. A
   newest index that dropped the key is a withdrawal.
 - **The word** (`sharing/safety.queen.ts`):
-  - `safety <subject>` reads who claimed what, across every host. `on <host>` asks that host as well.
+  - `safety <subject>` reads who claimed what, across every host. `on <host>` asks that host only
+    (changed 2026-12-03; as first built it asked that host as well as every other).
   - `safety claim <subject> <as> <verdict> [<level>] [with <powers>] <how you checked it> on <host>` signs
     a claim with your key on that host. There is no default host: a line that names none signs nothing.
 
@@ -356,6 +357,8 @@ because they are the first time community trust lets something run.
 - **The word** (`sharing/safety.queen.ts`). Every argument is a typed field; no line carries code.
   - `safety <subject>` now ends with the answer against your requirements, one per kind of thing the
     claims speak of. `safety <subject> <as>` answers for one kind.
+  - `safety <subject> on <host>` asks that host only, for the claims and for the answer alike. With no
+    host named, every host the hive knows is asked.
   - `safety requirements` shows what you require.
   - `safety require <level> voice <key|me> [of <domain>]`, `safety require <level> need <number>`.
   - `safety drop <level> voice <key|me>`, `safety drop <level>`.
@@ -374,7 +377,7 @@ read as a count (M1). A level that names only a colony is never met today.
 
 - **No default requirement.** Section 3's table gives defaults (your own key and the people you follow).
   This build ships none: nothing is derived for a level you have not set. It is the strict side, and it
-  costs nothing while no gate asks. See the first question below.
+  costs nothing while no gate asks. Decided, below.
 - **The page gate and the "vouched by" line are not in this half** of step 3.
 - **A voice list holds keys with the domain you say each speaks for**, not keys alone. The domain is your
   own word in your own filter (selection, T5). It is not a backed fact about the key (M2): that needs the
@@ -409,18 +412,16 @@ The proposed axioms `M5`, `M6`, `T10` and `T11` stay held, as decided, and are n
 - **Nothing here is live** until an essentials package that carries it is published. The worker is
   unchanged.
 
-**Questions for jwize**
+**Decided by jwize, 2026-12-03**
 
-1. **A default requirement.** Section 3 says a hive that set nothing counts its own key and the people it
-   follows. This build counts nobody until you name a voice. Keep it empty (strict, and what "no default
-   requirements ship" asks), or derive "your own key, one voice" for `sealed` when nothing is set?
-2. **The page gate.** Step 3's second half lets a page whose `safetyOf` meets `sealed` run sealed. It is
-   its own change. Build it next, or wait until a community can be tallied?
-3. **`safety <subject> on <host>`** still asks every host you know, and that host as well. Should naming a
-   host ask that host only?
-4. **Where the private document is kept.** The design names the pool `safety:requirements`, and the same
-   meaning is where a host would list who published. They never meet today (one is in your hive, the other
-   on a host). Keep one meaning, or give the private copy its own so the two can never be confused?
+1. **No default requirement.** A hive counts nobody until its participant names a voice. Section 3's
+   default (your own key and the people you follow) is not derived.
+2. **The page gate is next, in its own change.** It lets a page whose `safetyOf` meets `sealed` run sealed,
+   with the "vouched by" line beside it. It does not wait for tallies.
+3. **`safety <subject> on <host>` asks that host only.** Built here. With no host named, every host the
+   hive knows is asked.
+4. **The private document stays under the one meaning `safety:requirements`** for now: the same meaning a
+   host would list publishers under. The two never meet today (one is in your hive, the other on a host).
 
 ## Order of work
 

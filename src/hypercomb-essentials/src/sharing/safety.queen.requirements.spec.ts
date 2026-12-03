@@ -12,7 +12,7 @@ import { EffectBus, SignatureService } from '@hypercomb/core'
 
 const OWN = '9'.repeat(64)
 const reached: string[] = []
-const world: { claims: unknown[]; named: string[][] } = { claims: [], named: [] }
+const world: { claims: unknown[]; named: string[][]; asked: string[][] } = { claims: [], named: [], asked: [] }
 
 vi.mock('./hive-pointer.js', () => ({
   fetchHiveIndex: async () => ({ ok: false, reason: 'http', status: 404 }),
@@ -20,13 +20,14 @@ vi.mock('./hive-pointer.js', () => ({
   clearHiveRoot: async (host: string, key: string) => { reached.push(`clear ${host} ${key}`); return { ok: true } },
 }))
 vi.mock('./network-hosts.js', () => ({ networkHosts: async () => ['example.com'] }))
-vi.mock('./community-hosts.js', () => ({ listCommunityHosts: async () => [], listZoneBindings: async () => [] }))
+vi.mock('./community-hosts.js', () => ({ listCommunityHosts: async () => ['carried.example.net'], listZoneBindings: async () => [] }))
 vi.mock('./publish-branch.js', () => ({ nodesFor: async () => [] }))
 vi.mock('./key-list.client.js', () => ({ publisherKeyHex: async () => OWN }))
 vi.mock('./safety-claim.js', async importOriginal => ({
   ...await importOriginal<typeof import('./safety-claim.js')>(),
   readSafetyClaims: async (subject: string, hosts: string[], _deps: unknown, named: string[] = []) => {
     world.named.push(named)
+    world.asked.push([...hosts])
     return { subject, claims: world.claims, asked: hosts, listed: hosts }
   },
 }))
@@ -70,7 +71,7 @@ const claimBy = (pubkey: string, fields: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   store.documents.clear(); store.heap.clear(); store.pools.clear()
   reached.length = 0; said.length = 0; told.length = 0
-  world.claims = []; world.named = []
+  world.claims = []; world.named = []; world.asked = []
 })
 
 describe('safety require', () => {
@@ -138,6 +139,30 @@ describe('safety requirements', () => {
 })
 
 describe('safety <subject>', () => {
+  it('asks every host this hive knows when no host is named', async () => {
+    world.claims = [claimBy(ALICE)]
+    await safety(SUBJECT)
+    await safety(`require sealed voice ${ALICE}`)
+    await safety(`${SUBJECT} page`)
+    expect(world.asked).toEqual([['carried.example.net', 'example.com'], ['carried.example.net', 'example.com']])
+  })
+
+  it('asks only the host you name, for the plain read and for the read that ends with the answer', async () => {
+    world.claims = [claimBy(ALICE)]
+    // No requirements yet: the plain read.
+    await safety(`${SUBJECT} on other.example.org`)
+    await safety(`@other.example.org ${SUBJECT}`)
+    // With requirements: the same read, ending with the answer, voices asked by key.
+    await safety(`require sealed voice ${ALICE}`)
+    await safety(`${SUBJECT} page on other.example.org`)
+    expect(world.asked).toEqual([['other.example.org'], ['other.example.org'], ['other.example.org']])
+    expect(world.named.at(-1)).toEqual([ALICE])
+    expect(said.at(-1)).toContain('as a page, this is sealed')
+    // A host this hive already knows, named, is still the only one asked.
+    await safety(`${SUBJECT} on example.com`)
+    expect(world.asked.at(-1)).toEqual(['example.com'])
+  })
+
   it('says nothing counts as safe for you until you have requirements', async () => {
     world.claims = [claimBy(ALICE), claimBy(BOB)]
     await safety(SUBJECT)

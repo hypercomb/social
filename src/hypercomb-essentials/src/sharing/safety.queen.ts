@@ -8,7 +8,9 @@
 //                                        asked of EVERY host this hive knows,
 //                                        then weighed by your requirements
 //   safety <subject> <as>                the same, answered for one kind of thing
-//   safety <subject> on <host>           the same, asking that host as well
+//   safety <subject> on <host>           the same, asking THAT HOST ONLY (jwize
+//                                        2026-12-03): a host you name is the
+//                                        whole of who is asked
 //   safety claim <subject> <as> <verdict> [<level>] [with <power>,<power>]
 //          <how you checked it…> on <host>
 //                                        sign a claim with your key: it is
@@ -188,6 +190,7 @@ export class SafetyQueenBee extends QueenBee {
   override rawArgs = true
   override examples = [
     { input: 'safety <subject>', result: 'Who has claimed what about these bytes, on every host you know, and whether that meets your requirements' },
+    { input: 'safety <subject> on example.com', result: 'The same, asking that host only' },
     { input: 'safety require sealed voice <key> of example.com', result: 'Count that key at the level sealed, for the domain you say it speaks for' },
     { input: 'safety requirements', result: 'What you require, level by level. Kept in this hive only' },
     { input: 'safety claim <subject> page safe sealed read every script by hand on example.com', result: 'Sign a claim with your key, in your own index on that host' },
@@ -228,7 +231,8 @@ export class SafetyQueenBee extends QueenBee {
       return
     }
 
-    const hosts = safetyHostsOf(await knownSafetyHosts(), line.host ? [line.host] : [])
+    // A host you name is the only one asked; with none named, every host this hive knows.
+    const hosts = line.host ? safetyHostsOf([line.host]) : await knownSafetyHosts()
     if (!hosts.length) { tell('warning', t('safety.nohosts', 'This hive knows no host to ask. Name one: safety <signature> on example.com.')); return }
     const read = await readSafetyOf(line.subject, hosts)
     const { reading } = read
