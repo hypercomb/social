@@ -105,6 +105,28 @@ describe('the host directory — the set, apart from the publishing', () => {
     expect(connected).not.toContain("emit('hosts:creations'")
   })
 
+  // jwize, 2026-12-03, in a hive running at jwize.com: "I only see hosts and open to jwize.com and hypercomb.com
+  // but no way to apply to jwize.com". The hive's own row offered only what runs here, so the domain it stands on
+  // was the one domain whose creations it could not list.
+  it('lists the creations of the hive\'s OWN domain from its own row, by the same list and the same switch', () => {
+    const body = VIEW.slice(VIEW.indexOf('  #sectionBody(zone: string): HTMLElement {'), VIEW.indexOf('    if (lines.childElementCount) section.append(lines)'))
+    const own = body.slice(body.indexOf('    } else {'))
+    // The own row names the domain the page stands on, asks it on a press, and never on open.
+    expect(own).toMatch(/if \(this\.#home\) \{\s*const creations = button\('hd-link', t\('hosts\.creations\.title', 'Creations on \{host\}', \{ host: this\.#home \}\)\)/)
+    expect(own).toMatch(/this\.#creationsOf = this\.#home\s*this\.#view = 'creations'\s*this\.#render\(\)\s*EffectBus\.emit\('hosts:creations', \{ zone: this\.#home \}\)/)
+    // An open domain's press says whose list it is too, so one list never shows under the other's name.
+    const followed = body.slice(0, body.indexOf('    } else {'))
+    expect(followed).toMatch(/this\.#creationsOf = this\.#scope\s*this\.#view = 'creations'/)
+    // One renderer for both: it lists the domain the press named.
+    const render = VIEW.slice(VIEW.indexOf('  #renderCreations(body: HTMLElement): void {'), VIEW.indexOf('  #renderMine(body: HTMLElement): void {'))
+    expect(render).toMatch(/const zone = this\.#creationsOf \|\| this\.#scope/)
+    expect(render).toMatch(/const known = this\.#creations\.get\(zone\)/)
+    // The own row keeps everything it had.
+    expect(own).toMatch(/hosts\.mine\.open/)
+    expect(own).toMatch(/hosts\.package\.open/)
+    expect(own).toMatch(/hosts\.root\.open/)
+  })
+
   // WHO MAY MAKE IT LIVE. Integrity proves the bytes; it never proved the
   // publisher. Activation asks the authority gate BEFORE a byte moves, and the
   // directory offers the honest alternative — visit their domain.

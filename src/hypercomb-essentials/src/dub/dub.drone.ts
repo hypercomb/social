@@ -23,9 +23,19 @@
 // sentence), and this bee says `hc-dubs-changed` on the window when a take is
 // kept, put down, or read. The page names no module and this bee names no
 // page: any page that marks its sentences this way can be dubbed.
+//
+// MANAGE (jwize, 2026-12-02: "edit the lines on the presentation while in the
+// manage mode and then also dictate and record our voice"): the page's Manage
+// button calls `edit(on)`, the same switch the word `dub` throws, and reads
+// `editing` back. Off on every load, as the word always was.
+//
+// THE AUDIO API (dub-voice.ts): `voice` says a sentence's words through
+// OpenRouter in the voice of your sample, and `voiceUnvoiced` does it for
+// every sentence whose words you changed and whose sound is older than them.
 
 import { Drone, EffectBus } from '@hypercomb/core'
-import { DUB_POOL, asDubRecord, asSoundbank, foldSentence, putDub, readDub, soundbankOf, type DubRecord, type DubStore, type Soundbank } from './dub-bank.js'
+import { DUB_POOL, asDubRecord, asSoundbank, foldSentence, putDub, readDub, soundbankOf, unvoiced, type DubRecord, type DubStore, type Soundbank } from './dub-bank.js'
+import { CLONE_MODEL, SAMPLE_CLIPS, asSayRules, hasSpeechKey, secondsOf, speakWithOwnKey, spokenOf, wavClip, type SayRule, type VoicedAll, type VoiceOutcome } from './dub-voice.js'
 import { bankFor, claimDubPool, hostOf, publishSoundbank, readSoundbanksFrom, readTake, type DubPublishDeps, type OfferedBank } from './dub-network.js'
 import { DubQueenBee } from './dub.queen.js'
 import { setHiveRoot } from '../sharing/hive-pointer.js'
@@ -39,8 +49,9 @@ const HOST_SYNC_KEY = '@diamondcoreprocessor.com/HostSyncService'
 export const DUB_BANK_KEY = '@diamondcoreprocessor.com/DubBank'
 
 /** What the page says of a pressed sentence: `say` is what it shows now,
- *  `original` the words it was built with (the same unless reworded). */
-type Sentence = { key?: unknown; say?: unknown; original?: unknown; at?: unknown; of?: unknown }
+ *  `original` the words it was built with (the same unless reworded), and
+ *  `rules` how its voice reads what is written (pronunciations.json). */
+type Sentence = { key?: unknown; say?: unknown; original?: unknown; at?: unknown; of?: unknown; rules?: unknown }
 
 type FullStore = DubStore & {
   getResourceLocal?: (signature: string) => Promise<Blob | null>
@@ -72,6 +83,8 @@ const SIG = /^[a-f0-9]{64}$/
 const INDEX_DOC = 'index'
 const BANKS_DOC = 'banks'
 const CHOICE_DOC = 'choice'
+/** Your voice sample: the recording the audio API clones from. */
+const SAMPLE_DOC = 'sample'
 /** The choice that means "no bank: my own takes, and the page's voice". */
 export const NO_BANK = '-'
 
@@ -96,11 +109,20 @@ export class DubBank {
   /** '' the default, NO_BANK, or a bank's signature. */
   #chosen = ''
   #loaded: Promise<void> | null = null
+  readonly #onEdit: (on: boolean) => void
+
+  constructor(onEdit: (on: boolean) => void = on => { this.editing = on && !visitor() }) {
+    this.#onEdit = onEdit
+  }
 
   /** The audio editor's switch. Off on every load; the word `dub` turns it on
    *  for the session (dub.queen.ts). Never persisted: an authoring tool left on
    *  must not be waiting in the next session, or in anything published. */
   editing = false
+
+  /** The page's Manage button: the same switch as the word, thrown at once so
+   *  a press on a sentence right after it already records. */
+  edit = (on: boolean): void => { this.#onEdit(on) }
 
   /** A press records only while the editor is on. A visitor's page plays; it
    *  never records, whatever the switch says. */
@@ -219,10 +241,14 @@ export class DubBank {
    *   text    the sentence's words now. Different from the page's own
    *           (`sentence.say`) they are shown and read in their place; the
    *           same, the page's words stand again.
+   *   made    who made a new take: left out for your own recording or file,
+   *           `openrouter:<model>` for one the audio API voiced.
+   * A new take is read from the words it is kept with; new words with no new
+   * take leave the kept take saying the words before (`read`).
    */
   keep = async (
     sentence: { key: string; say: string },
-    change: { take?: Blob | null; seconds?: number; text?: string },
+    change: { take?: Blob | null; seconds?: number; text?: string; made?: string },
   ): Promise<boolean> => {
     const held = store()
     if (!held?.putResource) return false
@@ -234,21 +260,119 @@ export class DubBank {
       const seconds = change.take === undefined ? (before?.seconds ?? 0) : change.take ? (change.seconds ?? 0) : 0
       const words = foldSentence(change.text ?? (before?.reworded ? before.text : sentence.say))
       const reworded = !!words && words !== foldSentence(sentence.say)
-      const record: DubRecord = {
-        kind: 'presentation:dub', v: 1, say: sentence.key, text: reworded ? words : foldSentence(sentence.say),
+      const text = reworded ? words : foldSentence(sentence.say)
+      const read = !voice ? undefined : change.take ? text : (before?.read ?? (before?.voice ? foldSentence(before.text || sentence.say) : undefined))
+      const made = !voice ? undefined : change.take ? change.made : before?.made
+      return await this.#write({
+        kind: 'presentation:dub', v: 1, say: sentence.key, text,
         voice, type, seconds, at: Date.now(), ...(reworded ? { reworded: true } : {}),
-      }
-      if (!(await putDub(held, record))) return false
-      this.#records.set(sentence.key, record)
-      if (!this.#index.has(sentence.key)) {
-        this.#index.add(sentence.key)
-        await this.#putDoc(INDEX_DOC, { keys: [...this.#index].sort() })
-      }
-      this.#wanted.add(sentence.key)
-      await this.#resolve(sentence.key)
-      this.#changed()
-      return true
+        ...(read !== undefined ? { read } : {}), ...(made ? { made } : {}),
+      })
     } catch { return false }
+  }
+
+  /** Put a record down, keep the index, and tell the pages. */
+  async #write(record: DubRecord): Promise<boolean> {
+    const held = store()
+    if (!(await putDub(held, record))) return false
+    this.#records.set(record.say, record)
+    if (!this.#index.has(record.say)) {
+      this.#index.add(record.say)
+      await this.#putDoc(INDEX_DOC, { keys: [...this.#index].sort() })
+    }
+    this.#wanted.add(record.say)
+    await this.#resolve(record.say)
+    this.#changed()
+    return true
+  }
+
+  // ── the audio API ─────────────────────────────────────────────────────────
+
+  /** Whether you have kept a voice sample. */
+  hasSample = async (): Promise<boolean> => {
+    const sample = await this.#doc<{ voice?: unknown }>(SAMPLE_DOC)
+    return typeof sample?.voice === 'string' && SIG.test(sample.voice)
+  }
+
+  /** Keep a recording as your voice sample: the voice the audio API speaks in. */
+  setSample = async (take: Blob, seconds: number): Promise<boolean> => {
+    const held = store()
+    if (!held?.putResource) return false
+    try {
+      const voice = await held.putResource(take)
+      return await this.#putDoc(SAMPLE_DOC, { voice, type: take.type, seconds, at: Date.now() })
+    } catch { return false }
+  }
+
+  /** The clips the audio API clones from: your sample, else your own longest
+   *  kept takes (never one it made itself). */
+  async #clips(): Promise<string[]> {
+    await this.#load()
+    const held = store()
+    const blobs: Blob[] = []
+    const sample = await this.#doc<{ voice?: unknown; type?: unknown }>(SAMPLE_DOC)
+    if (typeof sample?.voice === 'string' && SIG.test(sample.voice)) {
+      const blob = await held?.getResource?.(sample.voice).catch(() => null)
+      if (blob) blobs.push(typeof sample.type === 'string' && sample.type ? new Blob([blob], { type: sample.type }) : blob)
+    }
+    if (!blobs.length) {
+      const own: DubRecord[] = []
+      for (const key of this.#index) {
+        const record = this.#records.get(key) ?? await readDub(held, key)
+        if (record?.voice && !record.made) own.push(record)
+      }
+      for (const record of own.sort((a, b) => b.seconds - a.seconds).slice(0, SAMPLE_CLIPS)) {
+        const blob = await held?.getResource?.(record.voice).catch(() => null)
+        if (blob) blobs.push(record.type ? new Blob([blob], { type: record.type }) : blob)
+      }
+    }
+    const clips: string[] = []
+    for (const blob of blobs) { const clip = await wavClip(blob); if (clip) clips.push(clip) }
+    return clips
+  }
+
+  /** Say `text` through the audio API in your voice. The take comes back to be
+   *  heard; nothing is kept here. */
+  voice = async (text: string, rules: readonly SayRule[] = []): Promise<VoiceOutcome> => {
+    if (!hasSpeechKey()) return { ok: false, missing: 'key', error: 'no OpenRouter key' }
+    const clips = await this.#clips()
+    if (!clips.length) return { ok: false, missing: 'sample', error: 'no sample of your voice' }
+    return speakWithOwnKey(spokenOf(text, rules), clips)
+  }
+
+  /** Your sentences whose words changed and whose sound does not say them yet. */
+  unvoiced = async (): Promise<DubRecord[]> => {
+    await this.#load()
+    const held = store()
+    const records: DubRecord[] = []
+    for (const key of this.#index) {
+      const record = this.#records.get(key) ?? await readDub(held, key)
+      if (record) { this.#records.set(key, record); records.push(record) }
+    }
+    return unvoiced(records)
+  }
+
+  /** Voice every sentence in `unvoiced`, one at a time, and keep each take.
+   *  Stops at the first refusal, since the next would be refused the same way. */
+  voiceUnvoiced = async (rules: readonly SayRule[], progress: (done: number, of: number) => void = () => undefined): Promise<VoicedAll> => {
+    const todo = await this.unvoiced()
+    let voiced = 0
+    for (const record of todo) {
+      progress(voiced, todo.length)
+      const outcome = await this.voice(record.text, rules)
+      if (!outcome.ok) return { voiced, of: todo.length, error: outcome.error, ...('missing' in outcome ? { missing: outcome.missing } : {}) }
+      const held = store()
+      if (!held?.putResource) return { voiced, of: todo.length, error: 'the store is not loaded' }
+      const voice = await held.putResource(outcome.take)
+      const seconds = await secondsOf(outcome.take)
+      const text = foldSentence(record.text)
+      if (!(await this.#write({ ...record, voice, type: outcome.take.type, seconds, at: Date.now(), read: text, made: `openrouter:${CLONE_MODEL}` }))) {
+        return { voiced, of: todo.length, error: 'the take could not be kept' }
+      }
+      voiced++
+    }
+    progress(voiced, todo.length)
+    return { voiced, of: todo.length }
   }
 
   // ── banks ─────────────────────────────────────────────────────────────────
@@ -337,7 +461,7 @@ export class DubDrone extends Drone {
   protected override emits = ['activity:log', 'toast:show']
 
   #bound = false
-  readonly #bank = new DubBank()
+  readonly #bank = new DubBank(on => this.#setEditing(on))
   #onSentence = (event: Event): void => { void this.#record(event) }
 
   protected override heartbeat = async (): Promise<void> => {
@@ -447,20 +571,32 @@ export class DubDrone extends Drone {
     // The record is placed against the words the page was built with.
     const original = String(detail?.original ?? '').trim() || say
     const sentence = { key, say: original }
+    // How the page's voice reads what is written, so a voiced take says it the same way.
+    const rules = asSayRules(detail?.rules)
     openDubRecorder({
       say,
       original,
       at: Number(detail?.at) || 0,
       of: Number(detail?.of) || 1,
       kept: this.#bank.urlOf(key),
+      current: () => this.#bank.urlOf(key),
       // The scene of the page that asked: the editor leaves when it does.
       above: event.target instanceof Element ? event.target.querySelector('.scene') : null,
       t,
-      keep: async (take, seconds, text) => {
-        const ok = await this.#bank.keep(sentence, { take, seconds, text })
+      keep: async (take, seconds, text, made) => {
+        const ok = await this.#bank.keep(sentence, { take, seconds, text, ...(made ? { made } : {}) })
         if (ok) EffectBus.emit('activity:log', { message: t('dub.kept', 'Your take is this sentence\'s voice now') })
         return ok
       },
+      voice: text => this.#bank.voice(text, rules),
+      made: `openrouter:${CLONE_MODEL}`,
+      setSample: async (take, seconds) => {
+        const ok = await this.#bank.setSample(take, seconds)
+        if (ok) EffectBus.emit('activity:log', { message: t('dub.sample-kept', 'Voice it speaks in this sample of your voice now') })
+        return ok
+      },
+      unvoiced: async () => (await this.#bank.unvoiced()).length,
+      voiceUnvoiced: progress => this.#bank.voiceUnvoiced(rules, progress),
       reword: async (text) => {
         const ok = await this.#bank.keep(sentence, { text })
         if (ok) EffectBus.emit('activity:log', { message: t('dub.reworded', 'The sentence reads your words now') })
