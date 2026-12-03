@@ -573,10 +573,6 @@ For future readers wondering why certain shapes weren't chosen:
 
 ## Cross-references
 
-- `domain-as-identity.md` — domain ownership, Cloudflare Tunnel
-  playbook, federation graph
-- `host-sync-receipts.md` — HostSync push protocol (operator → own
-  host)
 - `signature-system.md` — content-addressing semantics and resolution
   doctrine
 - `dna.md` — Distributed Network Artifacts: the content-addressed,

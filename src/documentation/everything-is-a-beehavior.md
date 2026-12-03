@@ -331,9 +331,9 @@ nothing more. Measured against today's boot path, that is:
 | Piece | Today | LOC |
 |---|---|---|
 | The sig resolver | SW route `/<prefix>/<sig>` → OPFS, network fallback (`hypercomb.worker.js`) | (worker) |
-| The IoC | `hypercomb-shared/core/ioc.web.ts` | 119 |
-| OPFS read-by-signature | `hypercomb-shared/core/store.ts` | 2,011 |
-| The BeeResolver | `hypercomb-shared/core/script-preloader.ts`, minus its alias/deps logic | < 680 |
+| The IoC | `hypercomb-runtime/src/ioc.web.ts` | 119 |
+| OPFS read-by-signature | `hypercomb-runtime/src/store.ts` | 2,011 |
+| The BeeResolver | `hypercomb-runtime/src/script-preloader.ts`, minus its alias/deps logic | < 680 |
 | The boot kick | `new hypercomb().act('')` | 1 |
 
 ≈ **2,800 LOC of shim** plus the service worker, over the **3,493 LOC core

@@ -216,8 +216,8 @@ change without changing the signature — sidecar fields like `label`, `at`, and
 | `SentinelHandler` | `diamond-core-processor/src/app/sentinel/sentinel-handler.ts` | orchestrates install/sync; short-circuits on the O(1) `installedSig === rootSig` compare |
 | `DcpInstallerService` | `diamond-core-processor/src/app/core/dcp-installer.service.ts` | install-time download + sha256 verification of every layer/bee/dep |
 | `LayerInstaller` | `hypercomb-shared/core/layer-installer.ts` | hive-side install-time verification of downloaded bytes |
-| `ScriptPreloader` | `hypercomb-shared/core/script-preloader.ts` | bee load-time verification from opfs |
-| `DependencyLoader` | `hypercomb-shared/core/dependency-loader.ts` | dep load-time verification from opfs |
+| `ScriptPreloader` | `hypercomb-runtime/src/script-preloader.ts` | bee load-time verification from opfs |
+| `DependencyLoader` | `hypercomb-runtime/src/dependency-loader.ts` | dep load-time verification from opfs |
 
 ---
 

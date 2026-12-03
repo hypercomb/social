@@ -54,12 +54,12 @@ at the gesture, never asserted by a claim.
 
 | stage (word) | role in code | what entering requires | the gesture and its word |
 |---|---|---|---|
-| `shared` | OFFERED — announced to the participants of a zone, who can adopt it | the branch staged here (`share here`) — join writes nothing and offers what your host serves; a zone to stand in | `join` / `leave` — the lock button |
-| `published` | INDEXED — a link a stranger can open: the publisher's signed index names this head, and the link bundle is receipted | the closure hosted; an index door answered; the wipe guard satisfied | `share` / unpublish — the Staging window row |
-| `live` | OPENED — a domain's signed door opens on this head: the visitor site | `published`; a host mark on the branch; the door signed | the Staging window's per-domain switch (`setBranchDoors`) |
+| `shared` | OFFERED — announced to the participants of a zone, who can adopt it | the branch shared here (`share here`) — join writes nothing and offers what your host serves; a zone to stand in | `join` / `leave` — the lock button |
+| `published` | INDEXED — a link a stranger can open: the publisher's signed index names this head, and the link bundle is receipted | the closure hosted; an index door answered; the wipe guard satisfied | `share` / unpublish — the Share window row |
+| `live` | OPENED — a domain's signed door opens on this head: the visitor site | `published`; a host mark on the branch; the door signed | the Share window's per-domain switch (`setBranchDoors`) |
 
 The stages form a DAG, not a line: `published` needs `hosted`, not `shared`
-(the Staging window stages without joining), and `join` enters nothing:
+(the Share window shares without joining), and `join` enters nothing:
 `share here` enters `published` and `shared` in one act, and joining then
 offers it. A creation is usually at several stages at once
 and each list keeps it. A location is at a stage when the head its index
@@ -169,11 +169,11 @@ gates on it.
 
 **R7 — One control, two directions, no new words.** The lock button is
 `join` (stand in the swarm; the gate offers what your host serves) and, once
-in the swarm, `leave`. Staging the layer you stand on is its own word,
+in the swarm, `leave`. Sharing the layer you stand on is its own word,
 `share here` (jwize, 2026-09-25, when the word was still `publish`: "we
 should just publish here to publish the current, check hosts for this
 layer"). `share`,
-unpublish and the per-domain door switches stay in the Staging window, one
+unpublish and the per-domain door switches stay in the Share window, one
 row per creation, where they already are. No behaviour word is added:
 `open`, `close` and `withdraw` are sub-words of existing behaviours and the
 command line runs every behaviour word on a line. The panel shows each
@@ -234,7 +234,7 @@ name, not a molecule address.
    the roots you stood among. (`signHeadClaim`, `head-claim-signer.ts`;
    `advanceStage` / `withdrawStage`, `stage-succession.ts`.)
 2. **`share here` = the offering act; `join` writes nothing.** `share
-   here` stages the layer you stand on to the hosts THIS layer names (its
+   here` shares the layer you stand on to the hosts THIS layer names (its
    host marks, else your standing host) — the share-sheet routine
    (`hostCurrentBranch`) with `shared` riding along. Join is the share
    control or the word: the announce walk offers what is available through
@@ -250,7 +250,7 @@ name, not a molecule address.
    essentials service on IoC (`mesh-header` has only a boolean today), and
    keeps a single-press `leave`. The world-review step stays until the
    public subset is shown before the first join.
-5. **The Staging window reads the lists:** rows = creations with any stage
+5. **The Share window reads the lists:** rows = creations with any stage
    membership; columns = the head each stage names vs the local head.
 6. **Hosts derive nothing new.** A static host serves the index and the
    atoms; a relay keeps the kind-30565 claim per `(pubkey, molecule)` d-tag.

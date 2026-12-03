@@ -38,8 +38,8 @@ the infrastructure connecting these two environments is not hypothetical. it is 
 |-----------|-------------|----------------|
 | `SignatureService` | SHA-256 content addressing — every artifact identified by its bytes | `@hypercomb/core` |
 | `LayerInstaller` | downloads + verifies + writes artifacts to OPFS | `hypercomb-shared/core/layer-installer.ts` |
-| `ScriptPreloader` | discovers bees from install manifest, verifies signatures, loads from OPFS | `hypercomb-shared/core/script-preloader.ts` |
-| `DependencyLoader` | resolves namespace dependencies via import map | `hypercomb-shared/core/dependency-loader.ts` |
+| `ScriptPreloader` | discovers bees from install manifest, verifies signatures, loads from OPFS | `hypercomb-runtime/src/script-preloader.ts` |
+| `DependencyLoader` | resolves namespace dependencies via import map | `hypercomb-runtime/src/dependency-loader.ts` |
 | `resolveImportMap()` | scans the dependencies pool (`sign('dependencies')` at the OPFS root; legacy `__dependencies__/` read-fallback while it drains) for dependency aliases, builds dynamic import map | `hypercomb-shared` |
 | service worker | intercepts `/opfs/` requests, serves from OPFS with correct MIME types | per-app `public/` |
 | `manifest.json` | discovery file keyed by `rootLayerSig`; each package entry lists all bees, deps, layers by signature + `beeDeps` for lazy loading | build output |

@@ -3,7 +3,7 @@
 **The door, 2026-11-04.** jwize: *"change from hosting to
 host-setup.hypercomb.com not host"*. The tile stays `/hosting` (its lineage
 and its history); its address on hypercomb.com is `host-setup`, said with the
-stage word's own-address modifier (`share /hosting as host-setup on
+share word's own-address modifier (`share /hosting as host-setup on
 hypercomb.com`), and the worker's exact binding for `host-setup.hypercomb.com`
 carries the title. Every link to the pages says `host-setup.hypercomb.com`.
 

@@ -68,4 +68,3 @@ The implementation lives in:
 
 - `hypercomb-essentials/src/commands/view-source-scope.ts`
 - `hypercomb-essentials/src/commands/views.queen.ts`
-- `hypercomb-shared/ui/views-viewer/`
