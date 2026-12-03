@@ -1,0 +1,20 @@
+{
+  "name": "A project status update",
+  "description": "Update a stakeholder or team on a project: its overall status as of a date, what was completed, the next steps, any risks or blockers, anything you need from them, and a link to the full report.",
+  "subject": "Status update: {{project}}, {{as_of}}",
+  "holes": {
+    "recipient": { "type": "text", "required": true, "label": "Who you are writing to", "max": 120 },
+    "project": { "type": "text", "required": true, "label": "The project's name", "max": 120 },
+    "as_of": { "type": "date", "required": true, "label": "The date of this update" },
+    "status": { "type": "text", "required": true, "label": "The overall status in a few words, such as \"On track\"", "max": 80 },
+    "done": { "type": "list", "of": "text", "required": true, "label": "What was completed", "max": 20 },
+    "next": { "type": "list", "of": "text", "required": true, "label": "The next steps", "max": 20 },
+    "risks": { "type": "list", "of": "text", "required": true, "label": "Risks and blockers, or \"None\" if there are none", "max": 12 },
+    "ask": { "type": "text", "label": "Anything you need from them and by when, as a full sentence", "max": 500 },
+    "report": { "type": "url", "label": "A link to the full report" },
+    "sender": { "type": "text", "required": true, "label": "Your name", "max": 120 },
+    "sender_title": { "type": "text", "label": "Your title and company", "max": 160 }
+  },
+  "text": "Hello {{recipient}},\n\nHere is where {{project}} stands as of {{as_of}}. {{ask}}\n\nOverall status: {{status}}\n\nCompleted:\n  {{done}}\n\nNext steps:\n  {{next}}\n\nRisks and blockers:\n  {{risks}}\n\nI am happy to answer any questions or go into more detail. {{report}}\n\nKind regards,\n{{sender}}\n{{sender_title}}",
+  "html": "<p>Hello {{recipient}},</p><p>Here is where {{project}} stands as of {{as_of}}. {{ask}}</p><p><strong>Overall status:</strong> {{status}}</p><h3>Completed</h3><ul>{{done}}</ul><h3>Next steps</h3><ul>{{next}}</ul><h3>Risks and blockers</h3><ul>{{risks}}</ul><p>I am happy to answer any questions or go into <a href=\"{{report}}\" rel=\"noopener\">more detail</a>.</p><p>Kind regards,<br>{{sender}}<br>{{sender_title}}</p>"
+}

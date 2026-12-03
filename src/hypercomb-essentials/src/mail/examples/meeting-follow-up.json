@@ -1,0 +1,19 @@
+{
+  "name": "A follow-up after a meeting",
+  "description": "Thank someone after a meeting and recap it: what you covered, what was decided, who does what by when, the next meeting, and a link to the notes.",
+  "subject": "Follow-up from {{meeting}} on {{held}}",
+  "holes": {
+    "recipient": { "type": "text", "required": true, "label": "Who you are writing to", "max": 120 },
+    "meeting": { "type": "text", "required": true, "label": "Which meeting it was, such as \"the budget review\"", "max": 120 },
+    "held": { "type": "date", "required": true, "label": "The date of the meeting" },
+    "summary": { "type": "text", "required": true, "label": "What you covered, in a few sentences", "max": 1500 },
+    "decisions": { "type": "list", "of": "text", "required": true, "label": "What was decided, or \"None\" if nothing was", "max": 20 },
+    "actions": { "type": "list", "of": "text", "required": true, "label": "Who does what by when, such as \"Maria: send the photos by Friday\", or \"None\"", "max": 30 },
+    "notes": { "type": "url", "label": "A link to the meeting notes" },
+    "next_meeting": { "type": "text", "label": "The next meeting, as a full sentence, such as \"We meet next on Tuesday, January 26, at 10:00 CET.\"", "max": 200 },
+    "sender": { "type": "text", "required": true, "label": "Your name", "max": 120 },
+    "sender_title": { "type": "text", "label": "Your title and company", "max": 160 }
+  },
+  "text": "Hello {{recipient}},\n\nThank you for joining {{meeting}} on {{held}}. Here is a short recap and the next steps.\n\n{{summary}}\n\nWhat we decided:\n  {{decisions}}\n\nAction items:\n  {{actions}}\n\nIf I missed anything or got something wrong, please reply and I will update the meeting notes. {{notes}}\n\nI look forward to working on this with you. {{next_meeting}}\n\nKind regards,\n{{sender}}\n{{sender_title}}",
+  "html": "<p>Hello {{recipient}},</p><p>Thank you for joining {{meeting}} on {{held}}. Here is a short recap and the next steps.</p><p>{{summary}}</p><h3>What we decided</h3><ul>{{decisions}}</ul><h3>Action items</h3><ul>{{actions}}</ul><p>If I missed anything or got something wrong, please reply and I will update <a href=\"{{notes}}\" rel=\"noopener\">the meeting notes</a>.</p><p>I look forward to working on this with you. {{next_meeting}}</p><p>Kind regards,<br>{{sender}}<br>{{sender_title}}</p>"
+}
