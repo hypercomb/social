@@ -103,6 +103,17 @@ const host = () => {
       index = finalizeEvent({ kind: 30564, created_at: Math.floor(Date.now() / 1000) - 60, tags: [],
         content: JSON.stringify({ v: 1, roots, doors: { dylan: [ZONE], camelflage: [ZONE] }, offerings: { kept: true } }) }, desktopSecret) as unknown as Record<string, unknown>
     },
+    /** A desktop still on an older version shares `record`: it writes the list and moves only the name it knows,
+     *  `staged:<zone>`, leaving `shared:<zone>` where it was. */
+    olderDeviceShares: async (record: ShowcaseRecord) => {
+      const bytes = shimBytes(record)
+      const sig = await sha(bytes)
+      atoms.set(sig, bytes)
+      const content = JSON.parse(String(index!['content'])) as { roots: Record<string, string> }
+      content.roots[`staged:${ZONE}`] = sig
+      index = finalizeEvent({ kind: 30564, created_at: Number(index!['created_at']) + 1, tags: [['prev', String(index!['id'])]],
+        content: JSON.stringify(content) }, desktopSecret) as unknown as Record<string, unknown>
+    },
   }
 }
 
@@ -218,6 +229,27 @@ describe('a phone takes its owner\'s invite, then promotes from its own key', ()
     const puts = zone.puts.length
     expect(await owner.publish!({ zone: ZONE })).toEqual({ ok: true, changed: false })
     expect(zone.puts.length).toBe(puts)
+  })
+
+  it('an older device moved staged:<zone> since: the phone shares on top of its list, not the stale shared:<zone>', async () => {
+    await zone.publish({ zone: ZONE, items: [{ pubkey: anchor, lineage: 'camelflage' }], domains: [] })
+    await accept()
+    const phone = deviceOwner(ZONE)
+    expect(await phone.hello()).toBe(anchor)
+    const dylan = { pubkey: anchor, lineage: 'dylan' }
+    const games = { pubkey: anchor, lineage: 'games' }
+    // The phone shares dylan: both names now name the same list.
+    expect(await phone.stage!({ zone: ZONE, on: [dylan], off: [] })).toEqual({ ok: true, changed: true })
+    let roots = (JSON.parse(String(zone.index!['content'])) as { roots: Record<string, string> }).roots
+    expect(roots[`staged:${ZONE}`]).toBeUndefined()
+    // An older desktop shares games, moving only staged:<zone>.
+    await zone.olderDeviceShares({ zone: ZONE, items: [{ pubkey: anchor, lineage: 'camelflage' }, dylan, games], domains: [] })
+    expect((await readZoneOwners(ZONE, [anchor])).staged?.items.map(item => item.lineage).sort()).toEqual(['camelflage', 'dylan', 'games'])
+    // The phone shares news: games stays, and both names move to the same list.
+    expect(await phone.stage!({ zone: ZONE, on: [{ pubkey: anchor, lineage: 'news' }], off: [] })).toEqual({ ok: true, changed: true })
+    expect((await readZoneOwners(ZONE, [anchor])).staged?.items.map(item => item.lineage).sort()).toEqual(['camelflage', 'dylan', 'games', 'news'])
+    roots = (JSON.parse(String(zone.index!['content'])) as { roots: Record<string, string> }).roots
+    expect(roots[`staged:${ZONE}`]).toBe(roots[`shared:${ZONE}`])
   })
 
   it('two places staging at once both land (jwize 2026-11-16: "it sees the changes and adds the difference … so shouldn\'t ever fail")', async () => {

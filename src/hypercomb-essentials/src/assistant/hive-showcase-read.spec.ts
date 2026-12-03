@@ -57,6 +57,7 @@ describe('a zone\'s community, read where its owners sign it', () => {
     const document = vi.fn(async () => LEDGER)
     expect(await readZoneShowcase('showcase:example.com', ['hypercomb.com', 'notexample.com'], deps({ document }))).toBeNull()
     expect(await readZoneShowcase('staged:example.com', ['example.com'], deps({ document }))).toBeNull()
+    expect(await readZoneShowcase('shared:example.com', ['example.com'], deps({ document }))).toBeNull()
     expect(await readZoneShowcase('showcase:https://evil', ['example.com'], deps({ document }))).toBeNull()
     expect(document).not.toHaveBeenCalled()
   })

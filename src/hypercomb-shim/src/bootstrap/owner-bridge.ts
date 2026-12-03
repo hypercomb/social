@@ -13,6 +13,9 @@
 //
 // MIRRORED: hypercomb-essentials/src/sharing/showcase-bridge.ts is the other end of this protocol.
 //
+// THE WORD IS SHARE (2026-12-01). A hive that answers hello with `share: true` is asked with `t: 'share'`; one that
+// does not (an older hive) is asked with `t: 'stage'`, the word it knows. A newer hive takes both.
+//
 // The hive alone can hand out an invite ('invite' → 'invited'): the link `keys allow` makes, asked for with one press.
 
 export const SHOWCASE_CHANNEL = 'hc:showcase'
@@ -25,7 +28,7 @@ export type OwnerView = { readonly zone: string; readonly view: string }
 export type OwnerInvite = { readonly ok: true; readonly link: string; readonly until: number; readonly code?: string } | { readonly ok: false; readonly reason: string }
 /** STAGE, THEN PUBLISH (jwize 2026-11-15: "local to subdomain or other should be stage"; "the final stage will inherit
  *  this term"). Creations brought into (`on`) or sent back out of (`off`) what is staged for the zone's community — the
- *  owners' signed `staged:<zone>` list, the same on every device of theirs. Nothing a visitor sees changes. */
+ *  owners' signed `shared:<zone>` list, the same on every device of theirs. Nothing a visitor sees changes. */
 export type OwnerStage = { readonly zone: string; readonly on: readonly { pubkey: string; lineage: string }[]; readonly off: readonly { pubkey: string; lineage: string }[] }
 /** SAY MORE ABOUT AN ITEM (item-details.ts): the parts this key says about one creation, named in its own signed index
  *  under the item's details pool. No parts takes the word back. */
@@ -55,6 +58,8 @@ export const ownerBridge = (waitMs = 1500, settleMs = 30_000, viewMs = 10_000): 
   if (typeof BroadcastChannel === 'undefined') return null
   const channel = new BroadcastChannel(SHOWCASE_CHANNEL)
   let ids = 0
+  // Whether the hive that answered hello speaks the new word. Unknown until it answers, then the old word is used.
+  let speaksShare = false
   const ask = <T>(message: Record<string, unknown>, answer: string, within: number, fallback: T, read: (data: Record<string, unknown>) => T): Promise<T> =>
     new Promise(resolve => {
       const id = `${Date.now().toString(36)}-${ids++}`
@@ -68,10 +73,14 @@ export const ownerBridge = (waitMs = 1500, settleMs = 30_000, viewMs = 10_000): 
       channel.postMessage({ ...message, id })
     })
   return {
-    hello: () => ask({ t: 'hello' }, 'here', waitMs, '', data => (typeof data['pubkey'] === 'string' && SIG.test(data['pubkey']) ? data['pubkey'] : '')),
+    hello: () => ask({ t: 'hello' }, 'here', waitMs, '', data => {
+      if (!(typeof data['pubkey'] === 'string' && SIG.test(data['pubkey']))) return ''
+      speaksShare = data['share'] === true
+      return data['pubkey']
+    }),
     toggle: request => ask<OwnerResult>({ t: 'toggle', ...request }, 'done', settleMs, { ok: false, reason: 'the hive did not answer' },
       data => (data['ok'] === true ? { ok: true, changed: data['changed'] === true } : { ok: false, reason: String(data['reason'] ?? 'refused') })),
-    stage: request => ask<OwnerResult>({ t: 'stage', ...request }, 'done', viewMs, { ok: false, reason: 'the hive did not answer' },
+    stage: request => ask<OwnerResult>({ t: speaksShare ? 'share' : 'stage', ...request }, 'done', viewMs, { ok: false, reason: 'the hive did not answer' },
       data => (data['ok'] === true ? { ok: true, changed: data['changed'] === true } : { ok: false, reason: String(data['reason'] ?? 'refused') })),
     // Publishing optimizes each creation going live, as a toggle did: it is given the toggle's time.
     publish: request => ask<OwnerResult>({ t: 'publish', ...request }, 'done', settleMs * 4, { ok: false, reason: 'the hive did not answer' },

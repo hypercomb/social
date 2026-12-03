@@ -8,15 +8,19 @@
 // a same-origin BroadcastChannel — nothing leaves the device, and a page with no hive beside it simply
 // gets no answer and stays what a visitor sees.
 //
-//   page → { t: 'hello', id }                                hive → { t: 'here', id, pubkey }
+//   page → { t: 'hello', id }                                hive → { t: 'here', id, pubkey, share: true }
 //   page → { t: 'toggle', id, zone, pubkey, lineage, on }    hive → { t: 'done', id, ok, changed?, reason? }
 //   page → { t: 'details', id, zone, pubkey, lineage, parts } hive → { t: 'done', id, ok, changed?, reason? }
 //   page → { t: 'view', id, zone, view }                     hive → { t: 'done', id, ok, changed?, reason? }
-//   page → { t: 'stage', id, zone, on: [item], off: [item] } hive → { t: 'done', id, ok, changed?, reason? }
+//   page → { t: 'share', id, zone, on: [item], off: [item] } hive → { t: 'done', id, ok, changed?, reason? }
 //   page → { t: 'publish', id, zone }                        hive → { t: 'done', id, ok, changed?, reason? }
 //   page → { t: 'invite', id, zone }                         hive → { t: 'invited', id, ok, link?, until?, code?, reason? }
 //
 // MIRRORED: hypercomb-shim/src/bootstrap/owner-bridge.ts speaks this; the shim spec holds them together.
+//
+// THE WORD IS SHARE (2026-12-01). `share: true` in the answer to hello tells the page this hive takes `t: 'share'`; a
+// page that was not told (an older hive) sends `t: 'stage'`, which this hive still takes, so a page and a hive of
+// either age understand each other.
 
 import { EffectBus, requestConfirm } from '@hypercomb/core'
 import { ROOT_MOVED } from './hive-pointer.js'
@@ -25,7 +29,7 @@ import { promoteForCommunity, type CommunityPromotion } from './promote.js'
 import { qrSvg } from './qr-code.js'
 import { applyDetails, type DetailsRequest, type DetailsResult } from './item-details.js'
 import {
-  doorsOnZone, parseView, readSignedAt, readSignedShowcase, setView, showcaseKey, showcases, signShowcase, stagedKey, toggleItem, type Showcase, type ShowcaseItem,
+  doorsOnZone, parseView, readSignedAt, readSignedShowcase, setView, showcaseKey, showcases, signShowcase, sharedKey, toggleItem, type Showcase, type ShowcaseItem,
 } from './showcase-record.js'
 
 export const SHOWCASE_CHANNEL = 'hc:showcase'
@@ -119,7 +123,7 @@ const untilSettled = async (once: () => Promise<ToggleResult>): Promise<ToggleRe
 /**
  * STAGE (jwize 2026-11-15: "you have unlocked them from their domains and staged them for public access"; "local to
  * subdomain or other should be stage"). Creations go into, or back out of, the owners' signed staged list for `zone`
- * (`staged:<zone>`), which every device of theirs reads and writes; what a visitor sees does not change. A zone with
+ * (`shared:<zone>`), which every device of theirs reads and writes; what a visitor sees does not change. A zone with
  * nothing staged yet starts from what its visitors see now. The change is a difference (on, off), applied again to
  * whatever another device staged meanwhile. MIRRORED: the shim's device-owner.ts stageChange.
  */
@@ -132,7 +136,7 @@ export async function applyStage(request: { readonly zone: string; readonly on: 
   if (!SIG.test(own)) return { ok: false, reason: 'no key on this device' }
   return untilSettled(async () => {
     let staged: ReadAt
-    try { staged = await readAt(zone, stagedKey(zone), deps) } catch { return { ok: false, reason: 'could not read what is shared' } }
+    try { staged = await readAt(zone, sharedKey(zone), deps) } catch { return { ok: false, reason: 'could not read what is shared' } }
     let base = staged.record?.items
     if (!base) {
       const now = await visibleNow(zone, own, deps)
@@ -141,7 +145,7 @@ export async function applyStage(request: { readonly zone: string; readonly on: 
     }
     const items = [...base.filter(row => !off.some(gone => sameItem(gone, row))), ...on.filter(row => !base!.some(kept => sameItem(kept, row)))]
     if (sameSet(base, items)) return { ok: true, changed: false }
-    const signed = await (deps.sign ?? signShowcase)({ zone, items, domains: [] }, stagedKey(zone), staged.sig)
+    const signed = await (deps.sign ?? signShowcase)({ zone, items, domains: [] }, sharedKey(zone), staged.sig)
     return signed.ok ? { ok: true, changed: true } : { ok: false, reason: signed.reason }
   })
 }
@@ -160,7 +164,7 @@ export async function applyPublish(request: { readonly zone: string }, deps: Bri
   if (!SIG.test(own)) return { ok: false, reason: 'no key on this device' }
   return untilSettled(async () => {
     let staged: Showcase | null
-    try { staged = (await readAt(zone, stagedKey(zone), deps)).record } catch { return { ok: false, reason: 'could not read what is shared' } }
+    try { staged = (await readAt(zone, sharedKey(zone), deps)).record } catch { return { ok: false, reason: 'could not read what is shared' } }
     if (!staged) return { ok: true, changed: false }
     const now = await visibleNow(zone, own, deps)
     if (!now) return { ok: false, reason: 'could not read what is published here' }
@@ -237,12 +241,12 @@ export async function applyToggle(request: ToggleRequest, deps: BridgeDeps = {})
 /** Apply one switch to the staged list of `zone`, when one is signed; a list never started is left unstarted. */
 const followStaged = (zone: string, item: ShowcaseItem, on: boolean, deps: BridgeDeps): Promise<ToggleResult> => untilSettled(async () => {
   let staged: ReadAt
-  try { staged = await readAt(zone, stagedKey(zone), deps) } catch { return { ok: false, reason: 'could not read what is shared' } }
+  try { staged = await readAt(zone, sharedKey(zone), deps) } catch { return { ok: false, reason: 'could not read what is shared' } }
   if (!staged.record) return { ok: true, changed: false }
   const base = staged.record.items
   const items = on ? (base.some(row => sameItem(row, item)) ? [...base] : [...base, item]) : base.filter(row => !sameItem(row, item))
   if (sameSet(base, items)) return { ok: true, changed: false }
-  const signed = await (deps.sign ?? signShowcase)({ ...staged.record, items }, stagedKey(zone), staged.sig)
+  const signed = await (deps.sign ?? signShowcase)({ ...staged.record, items }, sharedKey(zone), staged.sig)
   return signed.ok ? { ok: true, changed: true } : { ok: false, reason: signed.reason }
 })
 
@@ -322,7 +326,7 @@ export function startShowcaseBridge(): void {
     const id = message['id']
     if (message['t'] === 'hello') {
       void publisherKeyHex({ known: true })
-        .then(pubkey => { if (SIG.test(pubkey)) channel.postMessage({ t: 'here', id, pubkey }) })
+        .then(pubkey => { if (SIG.test(pubkey)) channel.postMessage({ t: 'here', id, pubkey, share: true }) })
         .catch(() => undefined)
     } else if (message['t'] === 'toggle') {
       // One at a time: each is a read-merge-sign of the same record.
@@ -335,7 +339,7 @@ export function startShowcaseBridge(): void {
         const result = await applyView(message as unknown as { zone: string; view: string }).catch((): ToggleResult => ({ ok: false, reason: 'failed' }))
         channel.postMessage({ t: 'done', id, ...result })
       })
-    } else if (message['t'] === 'stage') {
+    } else if (message['t'] === 'share' || message['t'] === 'stage') {
       lane = lane.then(async () => {
         const result = await applyStage(message as unknown as { zone: string; on: unknown; off: unknown }).catch((): ToggleResult => ({ ok: false, reason: 'failed' }))
         channel.postMessage({ t: 'done', id, ...result })

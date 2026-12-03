@@ -522,7 +522,7 @@ domain it added. What this browser turned on is kept in `community:tiles` (`read
 **The signed community is the last layer (jwize 2026-11-15: "the community section is the last layer of defense";
 "the community items are compiled and made available for all visitors no matter what computer").** Once the owners
 sign `showcase:<zone>`, an item it names draws for every visitor whether or not the Staging window's live list
-(`stage:live`) names its head: that list is a discovery listing (deployment-stages.md R10), never the resolver. A door
+(`listed:live`) names its head: that list is a discovery listing (deployment-stages.md R10), never the resolver. A door
 Publish turned off for this domain still hides it — only an explicit doors list that leaves this domain out
 (`doorsClosed`); a lineage with no doors at all names no domain to leave out, and shows (jwize 2026-11-16: favorites). Without a signed showcase the live list still narrows what a door
 alone shows. The live list is read only when the owner signed it.
@@ -531,12 +531,15 @@ alone shows. The live list is read only when the owner signed it.
 staging").** Everything a participant sees or types below as *stage* now reads *share*: the `/share` word (formerly
 `/stage`, which stays in older versions and is not carried forward: no alias, no suggestion), the Share window, "shared" for a gray tile
 waiting in the community, and the `host.*` toasts. *Publish* is still the final step only. The signed index keys
-`staged:<zone>`, `stage:published`, `stage:shared` and `stage:live` are protocol other hives and hosts read, so they keep
-their spelling; the section below uses the older word for them.
+followed on the same day (jwize signed off the names): `staged:<zone>` is `shared:<zone>`, `stage:<word>` is
+`listed:<word>` (`listed:shared`, `listed:published`, `listed:live`), and the bridge's `t: 'stage'` is `t: 'share'`.
+Readers take the new name first and the old one where the new is absent; writers write the new name; an index that
+already holds an old name keeps it in step and deletes nothing; a fresh hive never has one. The migration and its
+deploy order: deployment-stages.md §8. Prose below still says *stage* for the act.
 
 **Stage, then publish (jwize 2026-11-15: "you have unlocked them from their domains and staged them for public access";
 "local to subdomain or other should be stage"; the final step inherits *publish*).** What is staged for a domain's
-community is a signed record of the showcase's own shape, named in the owners' index as `staged:<zone>` (`stagedKey`,
+community is a signed record of the showcase's own shape, named in the owners' index as `shared:<zone>` (`sharedKey`,
 mirrored in the shim and essentials). It lives beside the showcase at the zone's showcase home, so every device of the
 owners' reads and writes the same list, and a visitor is never drawn it.
 
@@ -599,7 +602,7 @@ another device saved shows without a reload.
 community view but not shared"; 2026-11-20: "build the Only you tiles outside Manage").** A tile you added to your
 community from a domain's row and did not share is drawn on your page as well, marked **Only you** (`.hex.staged`,
 `.hex-state`), and a tap on it visits, like any tile there. It is your own in two ways: the owners' staged list
-(`staged:<zone>`) where a key of theirs answers on the page, and what this browser picked. A visitor has neither and is
+(`shared:<zone>`) where a key of theirs answers on the page, and what this browser picked. A visitor has neither and is
 drawn exactly what is published. Sharing it is still the tap in the community row while managing. This narrows the
 paragraph above: every device still agrees on what is published; your own unshared tiles are added on your devices only.
 
@@ -693,7 +696,7 @@ The window (`hypercomb-shared/ui/publish-panel/`, drone `sharing/publish-status.
 
 What feeds the community: this hive's creations on in any of its domains, what the domains it follows offer
 (`offeredInstances`), and whatever the showcase already names, so a live one can always be taken out. The front
-door's own staged list (`staged:<zone>`) is updated with the same difference when one is signed, so a phone that
+door's own staged list (`shared:<zone>`) is updated with the same difference when one is signed, so a phone that
 publishes what is staged does not undo a press made here. Locally the word is *stage* ("Stage changes", "staging");
 *publish* is the community's word alone.
 

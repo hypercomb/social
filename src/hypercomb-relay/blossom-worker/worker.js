@@ -1914,8 +1914,9 @@ async function servePoolListing(request, env, sig, ctx) {
   // AN ITEM'S DETAILS POOL (its speakers' keys, read the same way). So is
   // A NEED'S LIST POOL (its offerers' keys, read the same way). So is
   // an EVENT'S RSVP POOL an organizer opened here, empty or not. So is A
-  // PACKAGE ROOT'S ASSESSMENT POOL (the assessors' keys, read the same way).
-  if (!listed && !await isAttestPool(env, sig) && !await isPicturePool(env, sig) && !await isPagePool(env, sig) && !await isDetailsPool(env, sig) && !await isListPool(env, sig) && !await isRsvpPool(env, sig) && !await isAssessPool(env, sig)) {
+  // PACKAGE ROOT'S ASSESSMENT POOL (the assessors' keys, read the same way). So is
+  // A SUBJECT'S SAFETY CLAIM POOL (the claimers' keys, read the same way).
+  if (!listed && !await isAttestPool(env, sig) && !await isPicturePool(env, sig) && !await isPagePool(env, sig) && !await isDetailsPool(env, sig) && !await isListPool(env, sig) && !await isRsvpPool(env, sig) && !await isAssessPool(env, sig) && !await isSafetyPool(env, sig)) {
     // `?held` (2026-11-09): every word, name and record is an address a hive
     // derives and asks of every host it follows, so "no pool here" is the
     // common answer — asked with the flag it is a quiet 204, the same flag
@@ -2731,6 +2732,38 @@ async function noteAttesters(env, pubkey, evt) {
 async function isAttestPool(env, sig) {
   if (!SIG_RE.test(sig) || !env.CONTENT?.head) return false
   return !!(await env.CONTENT.head(`${await poolAddress(ATTEST_POOLS_MEANING)}/${sig}`))
+}
+
+// ── safety claims (documentation/community-safety-index.md, step 2) ──────
+//
+// ANYONE MAY CLAIM SOMETHING ABOUT A SIGNATURE, under their own key: "I read
+// these bytes, and they are safe to run sealed", or the flag that they are
+// not. The claim is a record in the heap that the claimer names in their OWN
+// signed index as `safety:<subject sig>`. The index write keeps one derived
+// list per subject, the members of sign('safety:<subject>'), each named by the
+// claimer's key, and a list of those lists, sign('safety:pools'), so the
+// listing route knows a claim pool when it is asked its address. Membership
+// only: this host says who to ask and nothing about what they said. Each
+// claimer's word is read back, and re-verified, from their own index by
+// whoever reads the pool. A key that dropped the entry is simply not counted.
+const SAFETY_KEY_RE = /^safety:([0-9a-f]{64})$/
+const SAFETY_POOLS_MEANING = 'safety:pools'
+
+async function noteSafetyClaimers(env, pubkey, evt) {
+  let roots = {}
+  try { roots = JSON.parse(evt.content)?.roots ?? {} } catch { return }
+  for (const key of Object.keys(roots)) {
+    const subject = SAFETY_KEY_RE.exec(key)?.[1]
+    if (!subject) continue
+    await addPoolMember(env, `safety:${subject}`, pubkey)
+    await addPoolMember(env, SAFETY_POOLS_MEANING, await poolAddress(`safety:${subject}`))
+  }
+}
+
+/** Is `sig` the address of a subject's safety claim pool this host holds? */
+async function isSafetyPool(env, sig) {
+  if (!SIG_RE.test(sig) || !env.CONTENT?.head) return false
+  return !!(await env.CONTENT.head(`${await poolAddress(SAFETY_POOLS_MEANING)}/${sig}`))
 }
 
 // ── pictures for a name (documentation/pools-across-hosts.md, "What a host adds")
@@ -5808,7 +5841,7 @@ function inGrace(claim, now = Date.now()) {
   return Number.isFinite(at) && at > 0 && now - at < GRACE_MS
 }
 /** A root key that names a layer head — a branch. `install:`, `plan:`,
- *  `binding:`, `pool:`, `stage:`, `follow:`, `event:` and every other
+ *  `binding:`, `pool:`, `listed:` (`stage:` before it), `shared:`, `follow:`, `event:` and every other
  *  `word:` key name something else, and never carry the mark. */
 const branchRoot = (key) => !!key && !/^[a-z0-9-]+:/i.test(key)
 /** An install channel's root (`install:<name>`): its revisions never withdraw. */
@@ -6541,7 +6574,7 @@ function nameDeepPlaces(env, pubkey, evt, ctx) {
 // honoured whenever present; two writes landing in the same instant can still
 // race, as the created_at rule always could.
 /** What a held index's roots say about its publisher, written into the pools
- *  that list them (translators, assessors, attesters, pictures, contributions,
+ *  that list them (translators, assessors, attesters, safety claimers, pictures, contributions,
  *  details, lists, events, follows, shared pools); one pass that fails leaves
  *  the rest to run. After the answer when the request can wait on it
  *  (ctx.waitUntil outlives a caller that hangs up); awaited otherwise, so a
@@ -6554,7 +6587,7 @@ function nameDeepPlaces(env, pubkey, evt, ctx) {
  *  reads the held index (from the pool, never the edge copy) and the notes stop
  *  once it is another. */
 const INDEX_NOTES = [
-  noteTranslators, noteAssessors, noteAttesters, notePicturePublishers, notePageContributors,
+  noteTranslators, noteAssessors, noteAttesters, noteSafetyClaimers, notePicturePublishers, notePageContributors,
   noteDetailSpeakers, noteListOfferers, noteEvents, noteFollows, noteSharedPools,
 ]
 async function noteAfterAnswer(env, pubkey, evt, ctx) {

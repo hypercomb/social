@@ -95,6 +95,9 @@ describe('a word that keeps its arguments verbatim', () => {
     // folded, as every slash line now is (remote-verbs.spec.ts runs it).
     expect(body).toContain(': dispatchedCallsOf(line,')
     expect(slashVerbsOf('/Models request a planner that holds forty files')).toEqual(['models'])
+    // A safety claim names behaviour words twice over: `template` is what the
+    // claim is about, and how it was checked is the claimer's own prose.
+    expect(slashVerbsOf(`/safety claim ${'a'.repeat(64)} template safe read it, then publish the website on example.com`)).toEqual(['safety'])
     expect(body).toContain('void this.#preprocessTagsThenExecute(line)')
     expect(body).not.toContain('this.#preprocessTagsThenExecute(text)')
   })
