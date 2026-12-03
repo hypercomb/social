@@ -169,9 +169,7 @@ The installer and its sentinel bridge were deleted on 2026-08-30 (commit
 disk). Today the seal is a merkle root over content this hive already
 holds: it dereferences here, and it is not an off-machine copy. Getting
 the bytes to another node is a separate act with its own gesture —
-replication from a host, or the host-sync opt-in. `snapshot.queen.ts`
-still offers the seal to `__sentinelBridge.saveBranch`; nothing assigns
-that bridge any more, so the call does nothing.
+replication from a host, or the host-sync opt-in.
 
 ## Verification
 
