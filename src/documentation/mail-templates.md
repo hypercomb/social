@@ -273,6 +273,28 @@ Attaching that entry with `attachAudit` waits for step 4: the brood holds bees o
 - **As a tile** (A1; design): "save as template" breaks a message apart. The composer's message becomes the
   template, the spans the participant marks become holes, and the template is one artifact that stands alone.
 
+## Example templates, and offering them from a host (built)
+
+jwize, 2026-12-03: there was no template on any server to choose from, so three examples exist to prove the
+whole path once: a host's list → /offers → the hive's own `mail:template` pool → "Use a template" in the composer.
+
+- **The examples** are documents in `hypercomb-essentials/src/mail/examples/`, one per `.json` file:
+  `invitation.json` ("An invitation"), `meetup.json` ("A meetup notice"), `recipe.json` ("A recipe to share").
+  They use text, date, number, url and list holes; no pictures and no script. A file is the document as its
+  author writes it (`MailTemplateDocument`), without the version key.
+- **Offering them** is `npm run offer:mail-templates -- [--out <host content folder>] [--dry]` in essentials
+  (`scripts/offer-mail-templates.ts`). It writes each template by `templateBytes` (so an example offered by a host
+  and the same document saved in a hive are one signature), reads each back with `parseTemplate` before a byte is
+  written, puts the bytes at `<content>/<sig>`, and writes the list at `<content>/<sign('mail:template')>` in the
+  shape `published-pools.ts` reads. **It only adds:** members already on the host's list stay first, a second run
+  changes nothing, and it refuses to write over a directory or a list of another meaning. The default folder is
+  the machine's host, found the way `copy-content.ts` finds it (`HYPERCOMB_RELAY_CONTENT_DIR`, or the checkout's
+  `hypercomb-relay/content`); a worktree names it with `--out`.
+- **What it does not do:** it does not stamp `pool:mail:template` in a signed index (decisions 3 and 8 below are
+  still open), so a hive that presses the offer **holds** the template (`held`), never `admitted`.
+- Specs: `scripts/offer-mail-templates.spec.ts` (each example reads, fills and renders with the fill escaped; the
+  host folder reads back through `membersOf` and `parseTemplate`; the list only grows).
+
 ## The templates a hive keeps (built, `template-pool.ts`)
 
 ```ts
