@@ -28,7 +28,8 @@ vi.mock('./safety-claim.js', async importOriginal => ({
   readSafetyClaims: async (subject: string, hosts: string[], _deps: unknown, named: string[] = []) => {
     world.named.push(named)
     world.asked.push([...hosts])
-    return { subject, claims: world.claims, asked: hosts, listed: hosts }
+    // Every claim here is read by key: no host listed anybody.
+    return { subject, claims: world.claims, asked: hosts, listed: [] }
   },
 }))
 
@@ -104,6 +105,40 @@ describe('safety require', () => {
     await safety('drop sealed')
     expect(await heldSafetyRequirements()).toMatchObject({ ok: true, requirements: { levels: {} } })
   })
+
+  it('changes nothing on a line that names a host: requirements change in this hive only', async () => {
+    await safety(`require sealed voice ${ALICE} of alice.com`)
+    const kept = await heldSafetyRequirements()
+    told.length = 0
+    // `on <host>` is not `of <domain>`, and a host never empties a level.
+    await safety(`require sealed voice ${BOB} on bob.com`)
+    await safety('drop sealed on example.com')
+    await safety(`drop sealed voice ${ALICE} @example.com`)
+    expect(told.map(toast => toast.type)).toEqual(['warning', 'warning', 'warning'])
+    expect(told[0]!.message).toContain('names no host (bob.com)')
+    expect(await heldSafetyRequirements()).toEqual(kept)
+    expect(reached).toEqual([])
+  })
+
+  it('says so, and keeps nothing, when a line changes nothing', async () => {
+    const changed: unknown[] = []
+    const off = EffectBus.on('safety:requirements-changed', (payload: unknown) => { if (payload) changed.push(payload) })
+    await safety(`require sealed voice ${ALICE}`)
+    const kept = await heldSafetyRequirements()
+    const writes = store.documents.size
+    changed.length = 0; told.length = 0
+    await safety('require sealed need 2000')
+    await safety(`drop sealed voice ${BOB}`)
+    await safety(`require sealed voice ${ALICE}`)
+    await safety('drop sealed-with-powers')
+    expect(told.map(toast => toast.type)).toEqual(['warning', 'warning', 'warning', 'warning'])
+    expect(told[0]!.message).toContain('from 1 to 1000')
+    expect(told.slice(1).every(toast => toast.message.includes('changes nothing'))).toBe(true)
+    expect(changed).toEqual([])
+    expect(store.documents.size).toBe(writes)
+    expect(await heldSafetyRequirements()).toEqual(kept)
+    off?.()
+  })
 })
 
 describe('safety requirements', () => {
@@ -116,7 +151,8 @@ describe('safety requirements', () => {
     await safety('requirements')
     expect(said[0]).toContain('sealed needs 1 of these 1 voices')
     expect(said[0]).toContain('alice.com')
-    expect(said.at(-1)).toContain('kept in this hive only')
+    // True before a publish and after one: a host holds only what was last published there.
+    expect(said.at(-1)).toContain('kept in this hive. A host holds only what you last published there')
     expect(reached).toEqual([])
   })
 
@@ -179,6 +215,26 @@ describe('safety <subject>', () => {
     expect(said.some(line => line.includes('1 who claimed are not voices you named'))).toBe(true)
     expect(said.at(-1)).toContain('as a page, this is sealed')
     expect(said.at(-1)).toContain('Nothing runs because of this answer')
+  })
+
+  it('counts the hosts claims were read from, though no host listed anybody', async () => {
+    await safety(`require sealed voice ${ALICE}`)
+    world.claims = [claimBy(ALICE)]
+    await safety(SUBJECT)
+    expect(said.some(line => line.includes('read from 1 of the 2 hosts asked'))).toBe(true)
+  })
+
+  it('says why sealed-with-powers is not met when the voices vouch for different powers', async () => {
+    await safety(`require sealed-with-powers voice ${ALICE}`)
+    await safety(`require sealed-with-powers voice ${BOB}`)
+    await safety('require sealed-with-powers need 2')
+    world.claims = [
+      claimBy(ALICE, { level: 'sealed-with-powers', powers: ['camera'] }),
+      claimBy(BOB, { level: 'sealed-with-powers', powers: ['keep'] }),
+    ]
+    await safety(`${SUBJECT} page`)
+    expect(said.some(line => line.includes('does not meet your rule for sealed-with-powers: 2 of the 2 voices you need'))).toBe(true)
+    expect(said.some(line => line.includes('no one power has 2 of them behind it'))).toBe(true)
   })
 
   it('says what is missing and who flagged', async () => {

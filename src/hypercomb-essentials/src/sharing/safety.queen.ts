@@ -56,8 +56,9 @@ import {
 } from './safety-claim.js'
 import { readSafetyOf, type SafetyAnswer } from './safety-of.js'
 import {
-  REQUIRED_SAFETY_LEVELS, SAFETY_NODE_FAMILIES, hasSafetyRequirements, heldSafetyRequirements, keepSafetyRequirements,
-  publishSafetyRequirements, safetyNodeMeaning, safetyTally, safetyVoice, withSafetyNeed, withSafetyTally, withSafetyVoice,
+  REQUIRED_SAFETY_LEVELS, SAFETY_NEED_MAX, SAFETY_NODE_FAMILIES, SAFETY_TALLIES_MAX, SAFETY_VOICES_MAX,
+  hasSafetyRequirements, heldSafetyRequirements, keepSafetyRequirements, publishSafetyRequirements, safetyLevelFull,
+  safetyNodeMeaning, safetyTally, safetyVoice, sealSafetyRequirements, withSafetyNeed, withSafetyTally, withSafetyVoice,
   withdrawSafetyRequirements, withoutSafetyLevel, withoutSafetyTally, withoutSafetyVoice,
   type RequiredSafetyLevel, type SafetyRequirements, type SafetyVoice,
 } from './safety-requirements.js'
@@ -89,6 +90,9 @@ export type SafetyLine =
     readonly need: number
     /** `<family>:<keeper domain>:<name>`, or '' when it is not one. */
     readonly node: string; readonly minDomains: number; readonly maxFlaggingDomains: number
+    /** A host said on the line, as said. Requirements are changed in this
+     *  hive only, so a line that names one changes nothing. */
+    readonly host: string
   }
   | {
     readonly verb: 'claim'; readonly subject: string; readonly host: string
@@ -119,7 +123,7 @@ export const parseSafetyArgs = (args: string): SafetyLine => {
     const act = parts[1]?.toLowerCase()
     return { verb, act: parts.length === 1 ? 'show' : parts.length === 2 && (act === 'publish' || act === 'withdraw') ? act : '', host }
   }
-  if (verb === 'require' || verb === 'drop') return parseRequireArgs(verb, parts.slice(1))
+  if (verb === 'require' || verb === 'drop') return { ...parseRequireArgs(verb, parts.slice(1)), host: named.trim() }
   const claiming = verb === 'claim'
   if (claiming) parts = parts.slice(1)
   const subject = SIG_RE.test(parts[0]?.toLowerCase() ?? '') ? parts[0]!.toLowerCase() : ''
@@ -142,10 +146,10 @@ export const parseSafetyArgs = (args: string): SafetyLine => {
 const whole = (word: string | undefined): number => (/^\d{1,4}$/.test(word ?? '') ? Number(word) : -1)
 
 /** The words after `require` or `drop`: a level, then what it is about. */
-const parseRequireArgs = (verb: 'require' | 'drop', parts: readonly string[]): SafetyLine => {
+const parseRequireArgs = (verb: 'require' | 'drop', parts: readonly string[]): Extract<SafetyLine, { verb: 'require' | 'drop' }> => {
   const words = parts.map(part => part.toLowerCase())
   const level = among(REQUIRED_SAFETY_LEVELS, words[0])
-  const none = { verb, level, key: '', domain: '', need: 0, node: '', minDomains: 0, maxFlaggingDomains: 0 }
+  const none = { verb, level, key: '', domain: '', need: 0, node: '', minDomains: 0, maxFlaggingDomains: 0, host: '' }
   const about = words[1]
   if (!level) return { ...none, what: '' }
   if (about === undefined) return { ...none, what: verb === 'drop' ? 'level' : '' }
@@ -192,7 +196,7 @@ export class SafetyQueenBee extends QueenBee {
     { input: 'safety <subject>', result: 'Who has claimed what about these bytes, on every host you know, and whether that meets your requirements' },
     { input: 'safety <subject> on example.com', result: 'The same, asking that host only' },
     { input: 'safety require sealed voice <key> of example.com', result: 'Count that key at the level sealed, for the domain you say it speaks for' },
-    { input: 'safety requirements', result: 'What you require, level by level. Kept in this hive only' },
+    { input: 'safety requirements', result: 'What you require, level by level. Kept in this hive until you publish it' },
     { input: 'safety claim <subject> page safe sealed read every script by hand on example.com', result: 'Sign a claim with your key, in your own index on that host' },
     { input: 'safety claim <subject> script unsafe it posts what you type to another host on example.com', result: 'Sign a flag' },
   ]
@@ -242,8 +246,11 @@ export class SafetyQueenBee extends QueenBee {
       return
     }
     const count = (verdict: SafetyVerdict): number => reading.claims.filter(read => read.claim.verdict === verdict).length
+    // The hosts that hold a claim read: a voice read by key counts its host
+    // whether or not that host listed anyone.
+    const holding = new Set(reading.claims.flatMap(read => read.hosts)).size
     say(t('safety.found', 'safety: {subject} has {safe} safe, {unsafe} unsafe and {unclear} unclear, read from {listed} of the {hosts} hosts asked. Each was read from its claimer\'s own signed index.', {
-      subject: short(line.subject), safe: count('safe'), unsafe: count('unsafe'), unclear: count('unclear'), listed: reading.listed.length, hosts: reading.asked.length,
+      subject: short(line.subject), safe: count('safe'), unsafe: count('unsafe'), unclear: count('unclear'), listed: holding, hosts: reading.asked.length,
     }))
     for (const read of reading.claims) {
       say(read.claim.powers.length
@@ -272,6 +279,9 @@ export class SafetyQueenBee extends QueenBee {
             : t('safety.answer.met', 'safety: as a {as} it meets your rule for {level}: {vouch} of the {need} voices you need ({who})', params))
         } else {
           say(t('safety.answer.unmet', 'safety: as a {as} it does not meet your rule for {level}: {vouch} of the {need} voices you need', params))
+        }
+        if (!level.met && !level.held && level.level === 'sealed-with-powers' && level.counted.vouch >= level.need) {
+          say(t('safety.answer.powers.short', 'safety:   the voices that vouch name different powers: no one power has {need} of them behind it', { need: level.need }))
         }
         if (level.flagged.length) say(t('safety.answer.flagged', 'safety:   held back at {level}: flagged by {who}', { level: level.level, who: voicedAll(level.flagged) }))
         if (!level.met && level.silent.length) say(t('safety.answer.silent', 'safety:   said nothing that counts at {level}: {who}', { level: level.level, who: voicedAll(level.silent) }))
@@ -304,7 +314,7 @@ export class SafetyQueenBee extends QueenBee {
           }))
         }
       }
-      say(t('safety.requirements.private', 'safety: these are kept in this hive only. They leave it only when you say safety requirements publish on <host>.'))
+      say(t('safety.requirements.private', 'safety: these are kept in this hive. A host holds only what you last published there with safety requirements publish on <host>.'))
       return
     }
     if (!line.host) { tell('warning', t('safety.requirements.nohost', 'Name the host: safety requirements {act} on example.com. Nothing was changed.', { act: line.act })); return }
@@ -334,6 +344,9 @@ export class SafetyQueenBee extends QueenBee {
   /** Change what you require. Kept in this hive, and nowhere else. */
   async #require(line: Extract<SafetyLine, { verb: 'require' | 'drop' }>): Promise<void> {
     const { level } = line
+    // A host on this line is never dropped quietly: `voice <key> on <host>`
+    // is not `of <domain>`, and `drop sealed on <host>` must not empty a level.
+    if (line.host) { tell('warning', t('safety.require.host', 'What you require is changed in this hive only, so a require or drop line names no host ({host}). Say a voice\'s domain with of: voice <key> of example.com. Nothing was changed.', { host: line.host })); return }
     if (!level) { tell('warning', t('safety.require.nolevel', 'Name the level: sealed or sealed-with-powers.')); return }
     if (!line.what) {
       tell('warning', line.verb === 'require'
@@ -351,7 +364,10 @@ export class SafetyQueenBee extends QueenBee {
       if (!voice) { tell('warning', t('safety.require.badvoice', 'Name the voice by its key (64 hex) or me, and its domain as a bare host name: voice <key> of example.com.')); return }
       next = line.verb === 'require' ? withSafetyVoice(next, level, voice) : withoutSafetyVoice(next, level, voice.key)
     } else if (line.what === 'need') {
-      if (!line.need || !next.levels[level]) { tell('warning', t('safety.require.badneed', 'Say how many voices as a whole number, at a level you have named a voice for: need 2.')); return }
+      if (!line.need || line.need > SAFETY_NEED_MAX || !next.levels[level]) {
+        tell('warning', t('safety.require.badneed', 'Say how many voices as a whole number from 1 to {max}, at a level you have named a voice for: need 2.', { max: SAFETY_NEED_MAX }))
+        return
+      }
       next = withSafetyNeed(next, level, line.need)
     } else if (line.what === 'node') {
       const tally = await safetyTally(line.node, line.verb === 'require' ? line.minDomains : 1, line.maxFlaggingDomains)
@@ -360,11 +376,19 @@ export class SafetyQueenBee extends QueenBee {
     } else {
       next = withoutSafetyLevel(next, level)
     }
+    // A line that changes nothing says so, and keeps nothing.
+    if ((await sealSafetyRequirements(next)).sig === (await sealSafetyRequirements(held.requirements)).sig) {
+      const adding = line.verb === 'require' && (line.what === 'voice' || line.what === 'node')
+      tell('warning', adding && safetyLevelFull(held.requirements, level, line.what as 'voice' | 'node')
+        ? t('safety.require.full', '{level} already holds as many as it may ({voices} voices, {nodes} counts). Drop one first. Nothing was changed.', { level, voices: SAFETY_VOICES_MAX, nodes: SAFETY_TALLIES_MAX })
+        : t('safety.require.unchanged', 'That changes nothing you require for {level}. Nothing was changed.', { level }))
+      return
+    }
     if (!(await keepSafetyRequirements(next))) { tell('error', t('safety.require.unkept', 'Your requirements could not be kept. Nothing was changed.')); return }
     const rule = next.levels[level]
     tell('success', rule
-      ? t('safety.require.kept', 'For {level} you now need {need} of {of} voices, and take {nodes} counts. Kept in this hive only.', { level, need: rule.need, of: rule.voices.length, nodes: rule.tallies.length })
-      : t('safety.require.nothing', 'You require nothing for {level} now, so nothing reaches it on anyone\'s word. Kept in this hive only.', { level }))
+      ? t('safety.require.kept', 'For {level} you now need {need} of {of} voices, and take {nodes} counts. Kept in this hive: a host holds only what you last published there.', { level, need: rule.need, of: rule.voices.length, nodes: rule.tallies.length })
+      : t('safety.require.nothing', 'You require nothing for {level} now, so nothing reaches it on anyone\'s word. Kept in this hive: a host holds only what you last published there.', { level }))
     EffectBus.emit('safety:requirements-changed', { level })
   }
 }

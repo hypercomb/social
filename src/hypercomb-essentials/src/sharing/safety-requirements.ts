@@ -32,13 +32,16 @@
 
 import { SignatureService, get, groupSignature } from '@hypercomb/core'
 import { siteSlug } from '../pheromones/enrollment.js'
-import { clearHiveRoot } from './hive-pointer.js'
+import { clearHiveRoot, fetchHiveIndex } from './hive-pointer.js'
 import { liveSafetySignDeps, type SafetySignDeps } from './safety-claim.js'
 import { HOST_DOMAIN_RE, bareHost } from './zone-door.js'
 
 const SIG_RE = /^[a-f0-9]{64}$/
-/** A requirements document is small; past this it is not one. */
-const REQUIREMENTS_MAX_BYTES = 65_536
+/** A requirements document or voice list is small; past this it is not one.
+ *  Room for the most voices, each with the longest domain, so a list the word
+ *  can build is always one the reader opens; `keepSafetyRequirements` refuses
+ *  anything larger rather than keep what it could not read back. */
+export const SAFETY_REQUIREMENTS_MAX_BYTES = 262_144
 /** The most voices one list names, and the most counts one level takes. */
 export const SAFETY_VOICES_MAX = 500
 export const SAFETY_TALLIES_MAX = 50
@@ -124,7 +127,7 @@ export const safetyVoicesText = (voices: readonly SafetyVoice[]): string => JSON
 
 /** A voice list, or null. A list spelled any other way is not one (M4). */
 export const parseSafetyVoices = (text: string): SafetyVoice[] | null => {
-  if (typeof text !== 'string' || text.length > REQUIREMENTS_MAX_BYTES) return null
+  if (typeof text !== 'string' || text.length > SAFETY_REQUIREMENTS_MAX_BYTES) return null
   try {
     const raw = JSON.parse(text) as Record<string, unknown> | null
     if (!raw || typeof raw !== 'object' || raw['kind'] !== SAFETY_VOICES_KIND || !Array.isArray(raw['voices'])) return null
@@ -188,10 +191,19 @@ const settled = (
 const levelOf = (requirements: SafetyRequirements, level: RequiredSafetyLevel): SafetyLevelRequirement =>
   requirements.levels[level] ?? { voices: [], need: 1, heldBy: SAFETY_HELD_BY, tallies: [] }
 
-/** Count this voice at a level. A key already listed there is said again. */
+/** Count this voice at a level. A key already listed there is said again. A
+ *  level already holding SAFETY_VOICES_MAX voices takes no new key: nothing is
+ *  ever dropped to make room, and the requirements come back unchanged. */
 export const withSafetyVoice = (requirements: SafetyRequirements, level: RequiredSafetyLevel, voice: SafetyVoice): SafetyRequirements => {
   const held = levelOf(requirements, level)
-  return settled(requirements, level, { ...held, voices: voiceSet([...held.voices, voice]).slice(0, SAFETY_VOICES_MAX) })
+  if (held.voices.length >= SAFETY_VOICES_MAX && !held.voices.some(each => each.key === voice.key)) return requirements
+  return settled(requirements, level, { ...held, voices: voiceSet([...held.voices, voice]) })
+}
+
+/** A level holds as many voices, or counts, as it may: a new one would be refused. */
+export const safetyLevelFull = (requirements: SafetyRequirements, level: RequiredSafetyLevel, what: 'voice' | 'node'): boolean => {
+  const held = requirements.levels[level]
+  return what === 'voice' ? (held?.voices.length ?? 0) >= SAFETY_VOICES_MAX : (held?.tallies.length ?? 0) >= SAFETY_TALLIES_MAX
 }
 
 /** Stop counting a key at a level. */
@@ -207,11 +219,12 @@ export const withSafetyNeed = (requirements: SafetyRequirements, level: Required
   return held && wholeIn(need, 1, SAFETY_NEED_MAX) ? settled(requirements, level, { ...held, need }) : requirements
 }
 
-/** Take a count from a community or colony at a level. */
+/** Take a count from a community or colony at a level. A level already taking
+ *  SAFETY_TALLIES_MAX counts takes no new one, and nothing is dropped. */
 export const withSafetyTally = (requirements: SafetyRequirements, level: RequiredSafetyLevel, tally: SafetyTallyRequirement): SafetyRequirements => {
   const held = levelOf(requirements, level)
-  const tallies = [...held.tallies.filter(each => each.node !== tally.node), tally]
-    .sort((a, b) => byCode(a.node, b.node)).slice(0, SAFETY_TALLIES_MAX)
+  if (held.tallies.length >= SAFETY_TALLIES_MAX && !held.tallies.some(each => each.node === tally.node)) return requirements
+  const tallies = [...held.tallies.filter(each => each.node !== tally.node), tally].sort((a, b) => byCode(a.node, b.node))
   return settled(requirements, level, { ...held, tallies })
 }
 
@@ -270,13 +283,16 @@ export const sealSafetyRequirements = async (requirements: SafetyRequirements): 
  * every voice list must be held and hash to the name the document gives it
  * (S3), every node must be the mark of the meaning beside it, and a rule this
  * reader does not know (`heldBy` other than any-flag) is not a rule it may
- * loosen by guessing. A document that fails is no requirements at all, and
- * then nothing counts.
+ * loosen by guessing. The document must also be spelled exactly as
+ * `sealSafetyRequirements` spells what was read from it (M4): a field this
+ * reader does not know, such as a rule a newer build added to tighten a
+ * level, is never dropped to read the rest as looser. A document that fails
+ * is no requirements at all, and then nothing counts.
  */
 export const openSafetyRequirements = async (
   bytes: Uint8Array, resource: (sig: string) => Promise<Uint8Array | null>,
 ): Promise<SafetyRequirements | null> => {
-  if (!bytes || bytes.byteLength > REQUIREMENTS_MAX_BYTES) return null
+  if (!bytes || bytes.byteLength > SAFETY_REQUIREMENTS_MAX_BYTES) return null
   let raw: Record<string, unknown> | null
   try { raw = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown> | null } catch { return null }
   if (!raw || typeof raw !== 'object' || raw['kind'] !== SAFETY_REQUIREMENTS_KIND) return null
@@ -304,8 +320,15 @@ export const openSafetyRequirements = async (
     if (!voices.length && !tallies.length) return null
     levels[level] = { voices, need: entry['need'], heldBy: SAFETY_HELD_BY, tallies }
   }
-  return { levels }
+  const read: SafetyRequirements = { levels }
+  const again = (await sealSafetyRequirements(read)).bytes
+  return again.byteLength === bytes.byteLength && again.every((byte, at) => byte === bytes[at]) ? read : null
 }
+
+/** A sealed document this hive can read back: every piece within the reader's limit. */
+const fitsSafetyRequirements = (sealed: SealedSafetyRequirements): boolean =>
+  sealed.bytes.byteLength <= SAFETY_REQUIREMENTS_MAX_BYTES
+  && [...sealed.lists.values()].every(list => list.byteLength <= SAFETY_REQUIREMENTS_MAX_BYTES)
 
 // ── kept in this hive ──────────────────────────────────────────────────────
 
@@ -324,7 +347,7 @@ type RequirementsStore = {
   getPool?: (meaning: string) => Promise<FileSystemDirectoryHandle | null>
   putPoolDoc?: (pool: FileSystemDirectoryHandle, bytes: ArrayBuffer) => Promise<string | null>
   getPoolDoc?: (pool: FileSystemDirectoryHandle | undefined) => Promise<ArrayBuffer | null>
-  putResource?: (blob: Blob) => Promise<string>
+  putResource?: (blob: Blob, options?: { emit?: boolean }) => Promise<string>
   getResource?: (sig: string) => Promise<Blob | null>
 }
 const STORE_KEY = '@hypercomb.social/Store'
@@ -357,10 +380,14 @@ export const liveSafetyRequirementsDeps: SafetyRequirementsDeps = {
     const blob = await get<RequirementsStore>(STORE_KEY)?.getResource?.(sig)
     return blob ? new Uint8Array(await blob.arrayBuffer()) : null
   },
+  // SILENT (emit: false). A put that announces `content:wrote` reads as the
+  // participant authoring something, and the opt-in host backup sends every
+  // announced resource to a host. A voice list is private until its owner
+  // publishes it, so it is kept without the announcement.
   keepResource: async bytes => {
     const store = get<RequirementsStore>(STORE_KEY)
     if (!store?.putResource) return null
-    try { return await store.putResource(new Blob([buffer(bytes)])) } catch { return null }
+    try { return await store.putResource(new Blob([buffer(bytes)]), { emit: false }) } catch { return null }
   },
 }
 
@@ -381,11 +408,13 @@ export const heldSafetyRequirements = async (deps: SafetyRequirementsDeps = live
 }
 
 /** Keep these as what this hive requires: the voice lists as resources, then
- *  the document. Local only. Returns the document's signature, or null. */
+ *  the document. Local only. Returns the document's signature, or null; a
+ *  document this hive could not read back is never kept. */
 export const keepSafetyRequirements = async (
   requirements: SafetyRequirements, deps: SafetyRequirementsDeps = liveSafetyRequirementsDeps,
 ): Promise<string | null> => {
   const sealed = await sealSafetyRequirements(requirements)
+  if (!fitsSafetyRequirements(sealed)) return null
   for (const [sig, bytes] of sealed.lists) if ((await deps.keepResource(bytes)) !== sig) return null
   return (await deps.keepDocument(sealed.bytes)) ? sealed.sig : null
 }
@@ -400,7 +429,9 @@ export interface SafetyPublishDeps extends Pick<SafetySignDeps, 'publish' | 'sta
 export const liveSafetyPublishDeps: SafetyPublishDeps = {
   publish: liveSafetySignDeps.publish,
   stamp: liveSafetySignDeps.stamp,
-  clear: (host, key) => clearHiveRoot(host, key),
+  // A FRESH read: a miss this tab remembered must never answer "your index
+  // names no requirements" while the host's index still names them.
+  clear: (host, key) => clearHiveRoot(host, key, { fetchIndex: (at, pubkey) => fetchHiveIndex(at, pubkey, undefined, { fresh: true }) }),
 }
 
 export type SafetyPublishResult =

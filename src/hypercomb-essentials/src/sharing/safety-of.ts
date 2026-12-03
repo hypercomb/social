@@ -45,7 +45,9 @@ export interface SafetyLevelAnswer {
   /** You hold a requirement for this level. Without one it is never met. */
   readonly required: boolean
   readonly met: boolean
-  /** How many counted voices you need, and how many more are missing. */
+  /** How many counted voices you need, and how many more are missing: at
+   *  sealed-with-powers, more behind one power. 0 when enough vouch (a flag
+   *  may still hold the level back), and with no requirement at all. */
   readonly need: number
   readonly short: number
   /** A flag from a voice you listed holds the subject back here. */
@@ -98,20 +100,28 @@ const readLevel = (
   const units = new Set(voices.map(unit))
   const flagging = new Set(flagged.map(unit))
   const vouching = new Set(vouched.map(unit).filter(each => !flagging.has(each)))
-  const need = rule?.need ?? 0
+  // The rule is read here and nowhere else, so its floor is held here too: a
+  // need that is not a whole number of at least one is no rule that can be
+  // met, however the requirements were made.
+  const ruled = !!rule && Number.isInteger(rule.need) && rule.need >= 1
+  const need = ruled ? rule!.need : rule ? Math.max(1, Math.ceil(Number(rule.need) || 1)) : 0
   // A power counts when enough counted voices name it, each once.
   const behind = new Map<string, Set<string>>()
-  if (level === 'sealed-with-powers') {
+  const powered = level === 'sealed-with-powers'
+  if (powered) {
     for (const voice of vouched) {
       if (!vouching.has(unit(voice))) continue
       for (const power of said.get(voice.key)?.claim.powers ?? []) behind.set(power, (behind.get(power) ?? new Set()).add(unit(voice)))
     }
   }
-  const powers = [...behind].filter(([, by]) => !!rule && by.size >= need).map(([power]) => power).sort(byCode)
+  const powers = [...behind].filter(([, by]) => ruled && by.size >= need).map(([power]) => power).sort(byCode)
   const held = flagging.size > 0
-  const enough = !!rule && vouching.size >= need && (level !== 'sealed-with-powers' || powers.length > 0)
+  const enough = ruled && vouching.size >= need && (!powered || powers.length > 0)
+  // At sealed-with-powers what is missing is voices behind ONE power: those
+  // that vouch for different powers do not add up.
+  const most = powered ? Math.max(0, ...[...behind.values()].map(by => by.size)) : vouching.size
   return {
-    level, required: !!rule, met: enough && !held, need, short: Math.max(0, need - vouching.size), held,
+    level, required: !!rule, met: enough && !held, need, short: !rule || enough ? 0 : Math.max(1, need - most), held,
     vouched, flagged, unclear, silent,
     counted: { vouch: vouching.size, flag: flagging.size, of: units.size },
     keys: { vouch: vouched.length, flag: flagged.length, unclear: unclear.length, of: voices.length },

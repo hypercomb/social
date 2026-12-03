@@ -4,13 +4,23 @@
 // claims read and your requirements), the voices you name read by key, and
 // the words that set them.
 
+import { Blob as NodeBlob } from 'node:buffer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SignatureService, groupSignature } from '@hypercomb/core'
 
+/** How the live collaborators asked for an index: `fresh` or not. */
+const indexAsks: { host: string; fresh: boolean }[] = []
 vi.mock('./hive-pointer.js', () => ({
-  fetchHiveIndex: async () => ({ ok: false, reason: 'http', status: 404 }),
+  fetchHiveIndex: async (host: string, _pubkey: string, _signal?: unknown, options: { fresh?: boolean } = {}) => {
+    indexAsks.push({ host, fresh: !!options.fresh })
+    return { ok: false, reason: 'http', status: 404 }
+  },
   setHiveRoot: async () => ({ ok: true }),
-  clearHiveRoot: async () => ({ ok: true }),
+  // The withdraw path's own read goes through the fetchIndex it is handed.
+  clearHiveRoot: async (host: string, _key: string, deps: { fetchIndex?: (host: string, pubkey: string) => Promise<unknown> } = {}) => {
+    await deps.fetchIndex?.(host, '9'.repeat(64))
+    return { ok: true, reason: 'unchanged' }
+  },
 }))
 vi.mock('./network-hosts.js', () => ({ networkHosts: async () => [] }))
 vi.mock('./community-hosts.js', () => ({ listCommunityHosts: async () => [], listZoneBindings: async () => [] }))
@@ -20,16 +30,16 @@ vi.mock('./key-list.client.js', () => ({ publisherKeyHex: async () => '9'.repeat
 ;(window as unknown as { ioc: unknown }).ioc = { register: () => void 0, get: () => undefined }
 
 const {
-  NO_SAFETY_REQUIREMENTS, SAFETY_REQUIREMENTS_MEANING, hasSafetyRequirements, heldSafetyRequirements, keepSafetyRequirements,
-  namedSafetyVoices, openSafetyRequirements, parseSafetyVoices, publishSafetyRequirements, safetyNodeMeaning, safetyTally,
-  safetyVoice, safetyVoicesText, sealSafetyRequirements, withSafetyNeed, withSafetyTally, withSafetyVoice, withdrawSafetyRequirements,
-  withoutSafetyLevel, withoutSafetyTally, withoutSafetyVoice,
+  NO_SAFETY_REQUIREMENTS, SAFETY_REQUIREMENTS_MEANING, SAFETY_TALLIES_MAX, SAFETY_VOICES_MAX, hasSafetyRequirements, heldSafetyRequirements,
+  keepSafetyRequirements, liveSafetyPublishDeps, liveSafetyRequirementsDeps, namedSafetyVoices, openSafetyRequirements, parseSafetyVoices,
+  publishSafetyRequirements, safetyLevelFull, safetyNodeMeaning, safetyTally, safetyVoice, safetyVoicesText, sealSafetyRequirements,
+  withSafetyNeed, withSafetyTally, withSafetyVoice, withdrawSafetyRequirements, withoutSafetyLevel, withoutSafetyTally, withoutSafetyVoice,
 } = await import('./safety-requirements.js')
 type SafetyRequirements = import('./safety-requirements.js').SafetyRequirements
 type SafetyRequirementsDeps = import('./safety-requirements.js').SafetyRequirementsDeps
 type SafetyPublishDeps = import('./safety-requirements.js').SafetyPublishDeps
 const { readSafetyOf, safetyOf } = await import('./safety-of.js')
-const { CLAIMERS_PER_HOST, readSafetyClaims } = await import('./safety-claim.js')
+const { CLAIMERS_PER_HOST, SAFETY_INDEX_READS, liveSafetyReadDeps, readSafetyClaims } = await import('./safety-claim.js')
 type SafetyClaimRead = import('./safety-claim.js').SafetyClaimRead
 type SafetyReadDeps = import('./safety-claim.js').SafetyReadDeps
 const { parseSafetyArgs } = await import('./safety.queen.js')
@@ -158,6 +168,13 @@ describe('the requirements document', () => {
     expect(await openSafetyRequirements(changed({ tallies: [{ ...tally, node: 'd'.repeat(64) }] }), resource)).toBeNull()
     expect(await openSafetyRequirements(changed({}, { kind: 'safety-claim' }), resource)).toBeNull()
     expect(await openSafetyRequirements(encode(JSON.stringify({ kind: 'safety-requirements', levels: { 'runs-as-you': doc.levels.sealed } })), resource)).toBeNull()
+    // A field this reader does not know is never dropped to read the rest as
+    // looser: a rule a newer build added, at a level or beside the levels.
+    expect(await openSafetyRequirements(changed({ minChecked: 3 }), resource)).toBeNull()
+    expect(await openSafetyRequirements(changed({}, { version: 2 }), resource)).toBeNull()
+    // The same requirements in another spelling are not this document.
+    expect(await openSafetyRequirements(encode(JSON.stringify({ levels: doc.levels, kind: 'safety-requirements' })), resource)).toBeNull()
+    expect(await openSafetyRequirements(encode(JSON.stringify(doc, null, 2)), resource)).toBeNull()
   })
 
   it('takes a voice list in one spelling only', () => {
@@ -187,7 +204,37 @@ describe('keeping and publishing', () => {
     expect(await heldSafetyRequirements({ ...deps, document: async () => { throw new Error('the store is not open') } })).toEqual({ ok: false })
   })
 
-  it('reaches no host when you set, change or read your requirements: only publishing does', async () => {
+  it('keeps the voice lists without announcing them, so no backup to a host picks them up', async () => {
+    // The store announces `content:wrote` for any put without emit: false,
+    // and the opt-in host backup sends every announced resource to a host.
+    const puts: { emit: unknown }[] = []
+    const documents: ArrayBuffer[] = []
+    const store = {
+      getPool: async () => ({ name: 'pool' }),
+      putPoolDoc: async (_pool: unknown, bytes: ArrayBuffer) => { documents.push(bytes); return 'd'.repeat(64) },
+      putResource: async (blob: Blob, options?: { emit?: boolean }) => {
+        puts.push({ emit: options?.emit })
+        return signBytes(new Uint8Array(await blob.arrayBuffer()))
+      },
+    }
+    const ioc = (window as unknown as { ioc: { get: (key: string) => unknown } }).ioc
+    const before = ioc.get
+    const blob = (globalThis as unknown as { Blob: unknown }).Blob
+    ioc.get = (key: string) => (key === '@hypercomb.social/Store' ? store : undefined)
+    // The test window's Blob cannot hand its bytes back; Node's can.
+    ;(globalThis as unknown as { Blob: unknown }).Blob = NodeBlob
+    try {
+      const held = withSafetyVoice(requiring('sealed', [voice(ALICE, 'alice.com')]), 'sealed-with-powers', voice(BOB))
+      expect(await keepSafetyRequirements(held, liveSafetyRequirementsDeps)).toBe((await sealSafetyRequirements(held)).sig)
+      expect(puts).toEqual([{ emit: false }, { emit: false }])
+      expect(documents).toHaveLength(1)
+    } finally {
+      ioc.get = before
+      ;(globalThis as unknown as { Blob: unknown }).Blob = blob
+    }
+  })
+
+  it('publishes by sending the document and its voice lists, then naming it in your own index', async () => {
     const { deps } = hive()
     const reached: string[] = []
     const out: SafetyPublishDeps = {
@@ -197,8 +244,6 @@ describe('keeping and publishing', () => {
     }
     const held = requiring('sealed', [voice(ALICE, 'alice.com'), voice(BOB)], 2)
     await keepSafetyRequirements(held, deps)
-    await heldSafetyRequirements(deps)
-    expect(reached).toEqual([])
 
     const published = await publishSafetyRequirements('example.com', out, deps)
     const sealed = await sealSafetyRequirements(held)
@@ -230,6 +275,40 @@ describe('keeping and publishing', () => {
     expect(cleared).toEqual(['example.com safety:requirements'])
     expect(await withdrawSafetyRequirements('example.com', { clear: async () => ({ ok: true, reason: 'unchanged' }) })).toEqual({ ok: true, changed: false })
     expect(await withdrawSafetyRequirements('example.com', { clear: async () => ({ ok: false, reason: 'no signer' }) })).toEqual({ ok: false, error: 'no signer' })
+  })
+
+  it('withdraws, and reads claims, from a fresh read of the index, never a miss this tab remembered', async () => {
+    indexAsks.length = 0
+    await withdrawSafetyRequirements('example.com', liveSafetyPublishDeps)
+    await liveSafetyReadDeps.index('other.example.org', ALICE)
+    expect(indexAsks).toEqual([{ host: 'example.com', fresh: true }, { host: 'other.example.org', fresh: true }])
+  })
+
+  it('never drops a voice or a count to make room, and never keeps what it could not read back', async () => {
+    const keys = Array.from({ length: SAFETY_VOICES_MAX }, (_, at) => '5'.repeat(60) + at.toString(16).padStart(4, '0'))
+    const full = keys.reduce((held, key) => withSafetyVoice(held, 'sealed', voice(key)), NO_SAFETY_REQUIREMENTS)
+    expect(full.levels.sealed!.voices).toHaveLength(SAFETY_VOICES_MAX)
+    expect(safetyLevelFull(full, 'sealed', 'voice')).toBe(true)
+    // A new key is refused, whether it sorts first or last; nothing is evicted.
+    expect(withSafetyVoice(full, 'sealed', voice('0'.repeat(64)))).toBe(full)
+    expect(withSafetyVoice(full, 'sealed', voice('f'.repeat(64)))).toBe(full)
+    // A key already listed can still be said again, with its domain.
+    expect(withSafetyVoice(full, 'sealed', voice(keys[0]!, 'example.com')).levels.sealed!.voices[0]).toEqual({ key: keys[0], domain: 'example.com' })
+
+    const tallies = await Promise.all(Array.from({ length: SAFETY_TALLIES_MAX + 1 }, (_, at) => safetyTally(`colony:example.com:group-${at}`, 1)))
+    const counted = tallies.slice(0, SAFETY_TALLIES_MAX).reduce((held, tally) => withSafetyTally(held, 'sealed', tally!), NO_SAFETY_REQUIREMENTS)
+    expect(safetyLevelFull(counted, 'sealed', 'node')).toBe(true)
+    expect(withSafetyTally(counted, 'sealed', tallies.at(-1)!)).toBe(counted)
+
+    // Bytes past what this hive reads back are never kept: built around the word, which cannot make them.
+    const { state, deps } = hive()
+    const huge: SafetyRequirements = { levels: { sealed: {
+      voices: Array.from({ length: 4_000 }, (_, at) => voice('6'.repeat(60) + at.toString(16).padStart(4, '0'), 'a-rather-long-domain-name.example.com')),
+      need: 1, heldBy: 'any-flag', tallies: [],
+    } } }
+    expect(await keepSafetyRequirements(huge, deps)).toBeNull()
+    expect(state.written).toBe(0)
+    expect(state.heap.size).toBe(0)
   })
 })
 
@@ -303,7 +382,20 @@ describe('safetyOf', () => {
     expect(answer.levels[0]!.powers).toEqual(['keep'])
     const apart = safetyOf(SUBJECT, 'page', [powered(ALICE, ['camera']), powered(BOB, ['keep'])], held)
     expect(apart).toMatchObject({ level: 'shown' })
-    expect(apart.levels[0]).toMatchObject({ met: false, powers: [], counted: { vouch: 2 } })
+    // Two vouch, for different powers: what is missing is one more behind one power.
+    expect(apart.levels[0]).toMatchObject({ met: false, held: false, powers: [], short: 1, counted: { vouch: 2 } })
+  })
+
+  it('holds its own floor: a rule whose need is not a whole number of at least one is never met', () => {
+    const rule = (need: number): SafetyRequirements => ({ levels: { sealed: { voices: [voice(ALICE)], need, heldBy: 'any-flag', tallies: [] } } })
+    for (const need of [0, -1, 0.5, Number.NaN]) {
+      const nobody = safetyOf(SUBJECT, 'page', [], rule(need))
+      expect(nobody).toMatchObject({ level: 'shown', met: null })
+      expect(nobody.levels[1]).toMatchObject({ required: true, met: false })
+      expect(nobody.levels[1]!.short).toBeGreaterThan(0)
+      expect(safetyOf(SUBJECT, 'page', [said(ALICE)], rule(need))).toMatchObject({ level: 'shown', met: null })
+    }
+    expect(safetyOf(SUBJECT, 'page', [said(ALICE)], rule(1))).toMatchObject({ level: 'sealed' })
   })
 
   it('never reads a count from a colony: it is kept, reported unread, and adds nothing', async () => {
@@ -383,6 +475,33 @@ describe('the voices you name are read by key', () => {
     expect((await readSafetyClaims(SUBJECT, ['one.example.com', 'two.example.com'], readDeps, [ALICE])).claims).toEqual([])
   })
 
+  it('reads silence as a withdrawal where the host lists the voice, past the cut too', async () => {
+    const junk = Array.from({ length: CLAIMERS_PER_HOST }, (_, at) => at.toString(16).padStart(64, 'f'))
+    await claimOn('one.example.com', ALICE, {}, 100)
+    // Her newer index on two, which lists her after the cut, no longer names the subject.
+    host('two.example.com').listing = [...junk, ALICE]
+    host('two.example.com').indexes[ALICE] = { roots: { 'install:essentials': 'e'.repeat(64) }, createdAt: 200 }
+    expect((await readSafetyClaims(SUBJECT, ['one.example.com', 'two.example.com'], readDeps, [ALICE])).claims).toEqual([])
+  })
+
+  it('asks one host for at most SAFETY_INDEX_READS indexes at a time', async () => {
+    let open = 0, most = 0
+    const slow: SafetyReadDeps = {
+      ...readDeps,
+      index: async (name, pubkey) => {
+        open += 1; most = Math.max(most, open)
+        await new Promise(resolve => setTimeout(resolve, 1))
+        open -= 1
+        return readDeps.index(name, pubkey)
+      },
+    }
+    const voices = Array.from({ length: 100 }, (_, at) => '7'.repeat(60) + at.toString(16).padStart(4, '0'))
+    await claimOn('example.com', voices[42]!, {}, 100, false)
+    const reading = await readSafetyClaims(SUBJECT, ['example.com'], slow, voices)
+    expect(reading.claims.map(read => read.pubkey)).toEqual([voices[42]])
+    expect(most).toBe(SAFETY_INDEX_READS)
+  })
+
   it('asks each named key once per host, and takes no key that is not one', async () => {
     await claimOn('example.com', ALICE)
     await readSafetyClaims(SUBJECT, ['example.com'], readDeps, [ALICE, ALICE.toUpperCase(), 'alice', ''])
@@ -414,7 +533,7 @@ describe('the voices you name are read by key', () => {
 })
 
 describe('requirement lines', () => {
-  const none = { key: '', domain: '', need: 0, node: '', minDomains: 0, maxFlaggingDomains: 0 }
+  const none = { key: '', domain: '', need: 0, node: '', minDomains: 0, maxFlaggingDomains: 0, host: '' }
 
   it('reads a subject with the kind of thing it is asked about', () => {
     expect(parseSafetyArgs(`${SUBJECT} script`)).toEqual({ verb: 'read', subject: SUBJECT, host: '', as: 'script' })
@@ -456,5 +575,11 @@ describe('requirement lines', () => {
     expect(parseSafetyArgs('drop sealed')).toMatchObject({ verb: 'drop', level: 'sealed', what: 'level' })
     expect(parseSafetyArgs('require sealed')).toMatchObject({ verb: 'require', level: 'sealed', what: '' })
     expect(parseSafetyArgs('drop sealed need 2')).toMatchObject({ what: '' })
+  })
+
+  it('keeps a host said on a require or drop line, so the word can refuse it rather than lose it', () => {
+    expect(parseSafetyArgs(`require sealed voice ${ALICE} on alice.com`)).toEqual({ verb: 'require', level: 'sealed', what: 'voice', ...none, key: ALICE, host: 'alice.com' })
+    expect(parseSafetyArgs('drop sealed on example.com')).toMatchObject({ verb: 'drop', what: 'level', host: 'example.com' })
+    expect(parseSafetyArgs('drop sealed @not-a-host')).toMatchObject({ verb: 'drop', what: 'level', host: 'not-a-host' })
   })
 })
