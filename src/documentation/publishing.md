@@ -92,11 +92,25 @@ the upload and live stays frozen at the last success.
 
 ## 4. A deploy is not an update
 
-The web shell is push-only (`ensure-install.ts`): boot reads OPFS only and
-never compares against `/content/manifest.json`. A green deploy changes the
-SERVER; every returning client keeps its installed bees. New bytes reach a
-profile only via DCP sentinel push, `window.upgradeHypercomb()` /
-`?upgrade=1`, or a fresh (incognito) client.
+Boot runs the package the hive already holds (`ensure-install.ts`): it reads
+OPFS only and never compares against `/content/manifest.json`. A green deploy
+changes the SERVER; every returning client keeps its installed bees. New bytes
+reach a hive only by replication from a host — see
+[install-by-replication.md](install-by-replication.md):
+
+- **A first install** (a fresh or incognito browser) replicates the root the
+  followed publisher signed, from the hosts the shell carries
+  (`installFromHosts`).
+- **An update** starts as a revision: `npm run publish:revision`
+  ([publishing-a-revision.md](publishing-a-revision.md)) advances the signed
+  `install:<name>` root. Once per boot the update scout reads that root; when
+  it differs from what runs here, the update notice lights. The participant
+  takes it in the Packages window (`/upgrade`), or `upgrade allow` takes the
+  followed publisher's updates on their own.
+
+Nothing pushes bytes into a hive. The DCP installer and its sentinel push were
+deleted on 2026-08-30 (commit `fc3696c3b`); `window.upgradeHypercomb()` and
+`?upgrade=1` were removed on 2026-09-13 (commit `788ae34e8`).
 
 ## 5. Visiting without adopting
 

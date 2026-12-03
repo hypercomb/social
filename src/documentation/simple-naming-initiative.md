@@ -115,7 +115,7 @@ Method names should lean on the class/service name for context instead of repeat
 // HistoryService already tells you the domain:
 getHistoryRoot()            →  root()
 
-// LayerInstaller already tells you the domain:
+// LayerInstaller already tells you the domain (LayerInstaller was deleted 2026-08-31):
 #installLayers()            →  #layers()   // or keep verb if ambiguous
 #installDependencies()      →  #deps()
 ```

@@ -4,6 +4,14 @@ The canonical reference for how participants, hosts, installers, and content
 flow through the hypercomb network. Captures the model agreed during the
 2026-06 architecture conversation.
 
+> **Installer retired 2026-08-30:** the DCP installer this page was written
+> around was deleted (commit fc3696c3b). Bytes now reach a hive only by
+> replication from the hosts it carries (`install-by-replication.md`); a
+> revision is made by `npm run publish:revision` (`publishing-a-revision.md`);
+> a host is served and checked with the `hypercomb-shim` host tools, or run
+> live from a machine with `hypercomb-serve` (`hosting-from-a-machine.md`).
+> Passages about the installer are kept as history and marked retired.
+
 License: CC BY-SA 4.0.
 
 ---
@@ -15,7 +23,7 @@ The network has **five orthogonal roles** any domain can play:
 | Role | What it does | Trust level |
 |---|---|---|
 | **Application/Core** | Resolves and expresses signed creations through Hypercomb Core | Required for every Hypercomb application host; authority is limited by its capability profile |
-| **Installer** | Serves the DCP Angular app (the installer UI) | Single canonical build; many possible mirrors; sig-verified |
+| **Installer** *(retired 2026-08-30)* | Served the DCP Angular app (the installer UI). Deleted; content and code now arrive by replication from hosts | — |
 | **Mesh** | Runs a WSS relay for swarm meetings; passes layer-sig meta plus a bounded ≤256 KB image-preview channel | Per-operator; signed events; sha256 gates every preview byte, so it can't forge durable content |
 | **Storage** | Serves `/<sig>` byte content over HTTP | Single-tenant per host; sha256 makes tampering impossible |
 | **Identity** | DNS + pubkey attestation; community-graph vertex | Per-domain; community-vouched |
@@ -23,13 +31,15 @@ The network has **five orthogonal roles** any domain can play:
 Domains pick whichever subset of infrastructure roles they want, but a domain
 is a Hypercomb application host only when it performs the Application/Core
 role. A `GET /<sig>` endpoint without Core is a content mirror. **Storage and mesh are
-operator-controlled. Installer is canonical (or a sig-verified mirror).
+operator-controlled. There is no installer any more (retired 2026-08-30).
 Identity is the operator's domain itself.**
 
 **The trust path is short:** content integrity by sha256, location by
-operator domain, code integrity by build-sig comparison against canonical.
-No central byte chokepoint; no single point of failure beyond the project's
-canonical build signature.
+operator domain, code authority by the publisher's signed install pointer
+(`install:<channel>`): code arrives by replication like any other bytes, and
+a package runs on an origin only through the activation doors in
+`install-by-replication.md`. No central byte chokepoint. (Until 2026-08-30,
+code integrity was a build-sig comparison against the canonical installer.)
 
 ---
 
@@ -44,11 +54,18 @@ DNA and relays carry signals; neither is a participant until a Core acts on
 those signatures.
 
 Every Hypercomb application domain therefore boots the same Core with a scoped
-capability profile. Personal, published, provider and DCP hosts differ in
-authority, not in their tree model. See
+capability profile. Personal, published and provider hosts differ in
+authority, not in their tree model (DCP hosts went with the installer on
+2026-08-30). See
 [tree-of-life-core.md](tree-of-life-core.md) for the normative doctrine.
 
 ### Installer (code)
+
+> **Retired 2026-08-30:** the DCP installer was deleted (commit fc3696c3b).
+> There is no installer build, buildSig or mirror today: on load,
+> `ensureInstall()` replicates the followed publisher's signed install root
+> from the hosts the hive carries (`install-by-replication.md`). This section
+> is kept as the design it was.
 
 The DCP Angular app — the UI participants use to review and finalize
 adoption of content (tiles, bees, dependencies, resources).
@@ -57,10 +74,13 @@ adoption of content (tiles, bees, dependencies, resources).
   is published at `/.well-known/hypercomb-installer.json` on canonical
   and any mirror.
 - **Many possible servers.** Canonical
-  (`diamondcoreprocessor.com`) is the default. Any operator who wants to
-  mirror can run `npm run serve:dist` from `diamond-core-processor/` —
-  the script serves byte-equal dist with the same manifest. Participants
-  verify the served buildSig matches canonical's published buildSig.
+  (`diamondcoreprocessor.com`) is the default. Any operator who wanted to
+  mirror could run `npm run serve:dist` from `diamond-core-processor/` —
+  the script served byte-equal dist with the same manifest. Both were
+  deleted with the installer; to serve a host today, use the
+  `hypercomb-shim` host tools or `hypercomb-serve`
+  (`hosting-from-a-machine.md`). Participants verified the served buildSig
+  matched canonical's published buildSig.
 - **Trust attaches to the build's signature, not to the server.** A
   mirror serving the byte-equal dist is structurally indistinguishable
   from canonical. A mirror serving DIFFERENT bytes shows up as a
@@ -166,7 +186,7 @@ LAYER             ENFORCED BY            WORKS WITHOUT       SCALES BY
 Tier 1            math (sha256)          any human attention universal
   Cryptographic                                              (everyone gets it)
 
-Tier 2            you (DCP toggle)       community           individual care
+Tier 2            you (trust prompt)     community           individual care
   Per-domain                                                  (per-participant)
 
 Tier 3            community curation     manual approval     subscription
@@ -225,7 +245,7 @@ fetched byte regardless of which list a domain came from.
 ### Tier 3 — Pheromones (social)
 
 Communities of curators publish signed attestations vouching for
-signatures. Subscribers' DCPs pull these attestation feeds and consult
+signatures. Subscribers' hives pull these attestation feeds and consult
 them during trust evaluation. In the bee metaphor: **trail pheromones
 marking verified paths through the sig space.**
 
@@ -298,6 +318,16 @@ granularity in this protocol.
 
 ## How adoption flows
 
+> **Retired 2026-08-30:** the installer leg of this trip (the `portal:open`
+> hand-off in step 3, steps 4 to 6, and the three-origin split below) went
+> with the DCP installer (commit fc3696c3b). Today adopt happens in the participant's own hive:
+> `SwarmAdoptDrone.adoptResolvedBranch` (`swarm-adopt.drone.ts`) has the
+> ContentBroker fetch the branch from the publisher's domain or another host
+> that holds it, verified by sha256, and folds it into the participant's own
+> layer at their current location, in their own origin's OPFS. A branch that
+> declares code is refused and nothing is folded, until its install channel
+> is published. The trip below is kept as the design it was.
+
 The complete trip from "click adopt on a peer's tile in a swarm" to
 "content rendered in the installer."
 
@@ -359,16 +389,16 @@ PUBLISHER (whoever authored a piece of content)
    ▼
 PUBLISHER's STORAGE HOST  ─── /<sig> bytes live here
    │
-   │ on adopt, broker.adopt at canonical installer
+   │ on adopt, the adopter's own hive (ContentBroker)
    │ fetches /<sig> directly from this host
    ▼
 ADOPTER's BROWSER OPFS  ─── verified bytes cached here
-   (at the canonical installer's origin —
-    diamondcoreprocessor.com's OPFS partition)
+   (at the adopter's own hive origin; until 2026-08-30
+    it was the installer's origin)
 ```
 
-**Durable bytes never traverse the swarm host or the consumer surface or
-the canonical installer.** They go straight from publisher's domain to
+**Durable bytes never traverse the swarm host or the consumer surface's
+own server.** They go straight from publisher's domain to
 adopter's browser via HTTP (`GET /<sig>`), with the mesh visual telling
 the broker where to look. The single exception is the swarm *preview*:
 small (≤256 KB) image bytes ride the mesh inline (Nostr `kind:30201`) so
@@ -418,9 +448,10 @@ The canonical playbook for running an operator host (e.g. `jwize.com`,
 │   • PUT /<sig>       alice's HostSync pushes here         │
 │                      (NIP-98 auth — alice's pubkey only)  │
 │   • wss://           mesh relay for swarms alice hosts    │
-│   • GET /            small "storage host" landing page    │
-│                      directing visitors to canonical      │
-│                      installer for the actual UI          │
+│   • GET /            the host shell with --shell-dir      │
+│                      (a hypercomb-shim build); without    │
+│                      it, a small landing page naming      │
+│                      the host                             │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -447,6 +478,13 @@ $0/mo home-machine playbook documented in
 ---
 
 ## The canonical-mirror model
+
+> **Retired 2026-08-30:** there is no installer build to mirror any more
+> (commit fc3696c3b). Code now arrives by replication as signed content, and a
+> package runs on an origin only through the activation doors in
+> `install-by-replication.md` (`hypercomb-runtime/src/activation-authority.ts`)
+> — usually a followed publisher's signed `install:<channel>` pointer. This
+> section is kept as the design it was.
 
 Trust in the installer code anchors to **one canonical build signature**
 published by the project — NOT to any one server. Many operators can
@@ -480,6 +518,16 @@ server-host operational profiles. **The single-point trust is on the
 build's signature, not on the serving infrastructure.**
 
 ## Becoming an installer mirror (optional advanced role)
+
+> **Retired 2026-08-30:** `diamond-core-processor/` and its
+> `scripts/serve-dist.js` were deleted with the installer (commit fc3696c3b),
+> so the commands below no longer run, and nothing serves
+> `/.well-known/hypercomb-installer.json`. To be a host today: serve, deploy
+> and check one with the `hypercomb-shim` host tools (`npx @hypercomb/host
+> serve`, `deploy`, `check`; see `hypercomb-shim/host/README.md`), or serve a
+> live hive from a machine with `hypercomb-serve` (`hosting-from-a-machine.md`).
+> A new revision for hosts to serve is made with `npm run publish:revision`
+> (`publishing-a-revision.md`).
 
 Any operator can mirror the canonical installer by serving the
 byte-equal dist. The script `diamond-core-processor/scripts/serve-dist.js`
@@ -524,19 +572,26 @@ Each layer's tamper-resistance:
 |---|---|
 | Content bytes (`/<sig>` responses) | Sha256 verification on every fetch — bytes that don't hash to the requested sig are rejected. Tampering is mathematically impossible. |
 | Adoption attribution (which publisher's domain) | Mesh visuals carry the publisher-domain hint signed by the publisher's pubkey (Nostr event). Forgery requires the publisher's private key. |
-| Installer code | NOT inherently tamper-resistant — same problem every web SPA has. Mitigated by: canonical build signature (project authority), `/.well-known/hypercomb-installer.json` (per-mirror attestation), participant-side pin + change-detection (future). |
+| Code (packages) | Arrives by replication as signed content, sha256-verified like any other bytes. A package runs on an origin only through the activation doors (`hypercomb-runtime/src/activation-authority.ts`, see `install-by-replication.md`), usually a followed publisher's signed `install:<channel>` pointer. (Until 2026-08-30 this row was the installer code, trusted by a canonical build signature and per-mirror attestation.) |
 | Operator identity | DNS + TLS + community-graph vouching. Survives key rotation. Hard to forge without compromising both DNS and TLS issuance. |
 
 The structural floor: bytes by hash, locations by federation, trust by
-community-vouched sig convergence. **The installer code is the one
-layer where ongoing operator-trust is required**, and that's why it's
-narrowed to a single canonical build with mirror-verification semantics.
+community-vouched sig convergence. Until 2026-08-30 the installer code
+was the one layer that needed ongoing operator trust, which is why it was
+narrowed to a single canonical build with mirror verification. The
+installer is gone; code now arrives by replication and is admitted
+through the activation doors above.
 
 ---
 
 ## What got rejected during the design conversation
 
 For future readers wondering why certain shapes weren't chosen:
+
+> **Installer retired 2026-08-30:** items 1, 3 and 4 are about the DCP
+> installer, which was later deleted outright (commit fc3696c3b), together
+> with `portal-overlay.resolveDcpUrl`. They are kept as the record of the
+> decision.
 
 1. **Operator's own host serving installer code.** Rejected: the host's
    operator can swap installer code silently between visits; participants
@@ -601,10 +656,12 @@ For future readers wondering why certain shapes weren't chosen:
   tile
 - **Branch sig** — the layerSig of a peer's published layer at any
   position in their tree; the unit of adoption
-- **Build sig** — sha256-derived hash of the canonical installer
-  build, published via `/.well-known/hypercomb-installer.json`
-- **Canonical installer** — the project-published DCP build at
-  `diamondcoreprocessor.com` (and any byte-equal mirror)
+- **Build sig** *(retired 2026-08-30)* — sha256-derived hash of the
+  canonical installer build, published via
+  `/.well-known/hypercomb-installer.json`
+- **Canonical installer** *(retired 2026-08-30)* — the project-published
+  DCP build at `diamondcoreprocessor.com` (and any byte-equal mirror);
+  deleted in commit fc3696c3b
 - **Consumer surface** — the participant-facing browsing UI; runs the
   hive (tile grid + navigation); deployed at `hypercomb.io`
 - **Mesh** — the WSS-relay layer carrying signed Nostr events between
