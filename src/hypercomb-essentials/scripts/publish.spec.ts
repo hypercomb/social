@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { EXIT_HOST_BEHIND, confirmOnPublicHost, pullToPublicHost, typescriptToPublicHost } from './publish.js'
+import { EXIT_HOST_BEHIND, confirmOnPublicHost, pullNamedToPublicHost, pullToPublicHost, typescriptToPublicHost } from './publish.js'
 import { PUBLIC_INSTALL_HOST, REPLICATE_STEP, hostPoolHead, type ReplicationReport, type TypescriptReport } from './replicate-public-host.js'
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -96,6 +96,49 @@ describe('pullToPublicHost — before the stamp', () => {
     expect(await pullToPublicHost({ name: 'essentials', channel: 'essentials', root: STAMPED }, { host: null, replicate, log: line => lines.push(line) })).toEqual({ host: null, ok: true })
     expect(replicate).not.toHaveBeenCalled()
     expect(lines.join('\n')).toMatch(/HYPERCOMB_PUBLIC_INSTALL_HOST names no host/)
+  })
+})
+
+describe('pullNamedToPublicHost — a name a front door may offer', () => {
+  it('sends another name\'s files to the public heap, and says what a door will do', async () => {
+    const lines: string[] = []
+    const replicate = vi.fn(async () => report())
+    expect(await pullNamedToPublicHost({ name: 'desktop', channel: 'essentials', root: STAMPED },
+      { host: 'hypercomb.com', replicate, log: line => lines.push(line) })).toEqual({ tried: true, ok: true })
+    expect(replicate).toHaveBeenCalledWith({ root: STAMPED, host: 'hypercomb.com', stage: 'pull' })
+    expect(lines.join('\n')).toMatch(/a door that offers "desktop" names it once the stamp is paid/)
+  })
+
+  it('never decides the publish: a pull that fails or throws is a line in the log', async () => {
+    const lines: string[] = []
+    const failed = await pullNamedToPublicHost({ name: 'desktop', channel: 'essentials', root: STAMPED },
+      { host: 'hypercomb.com', replicate: async () => ({ ...report(), ok: false }), log: line => lines.push(line) })
+    expect(failed).toEqual({ tried: true, ok: false })
+    expect(lines.join('\n')).toMatch(/keeps the package it had; retry: npm run replicate:revision -- --sig /)
+    const thrown = await pullNamedToPublicHost({ name: 'desktop', channel: 'essentials', root: STAMPED },
+      { host: 'hypercomb.com', replicate: async () => { throw new Error('offline') }, log: line => lines.push(line) })
+    expect(thrown).toEqual({ tried: true, ok: false })
+    expect(lines.join('\n')).toMatch(/could not be asked \(offline\)/)
+  })
+
+  it('does nothing for the channel itself (its own pull decides the publish), with no root, or with no host', async () => {
+    const replicate = vi.fn(async () => report())
+    expect(await pullNamedToPublicHost({ name: 'essentials', channel: 'essentials', root: STAMPED }, { host: 'hypercomb.com', replicate, log: () => {} })).toEqual({ tried: false, ok: true })
+    expect(await pullNamedToPublicHost({ name: 'desktop', channel: 'essentials', root: null }, { host: 'hypercomb.com', replicate, log: () => {} })).toEqual({ tried: false, ok: true })
+    expect(await pullNamedToPublicHost({ name: 'desktop', channel: 'essentials', root: STAMPED }, { host: null, replicate, log: () => {} })).toEqual({ tried: false, ok: true })
+    expect(replicate).not.toHaveBeenCalled()
+  })
+
+  it('runs after the channel\'s own pull and before the stamp, and never stops the publish', () => {
+    const publish = readFileSync(resolve(SCRIPTS, 'publish.ts'), 'utf8')
+    const main = publish.slice(publish.indexOf('async function main('))
+    const stop = main.indexOf('if (!pulled.ok)')
+    const named = main.indexOf('await pullNamedToPublicHost({ name, channel, root })')
+    const stamp = main.indexOf("run('announce', 'stamp-install-channel.ts'")
+    expect(stop).toBeGreaterThan(-1)
+    expect(named).toBeGreaterThan(stop)
+    expect(stamp).toBeGreaterThan(named)
+    expect(main.slice(named, stamp)).not.toMatch(/process\.exit/)
   })
 })
 

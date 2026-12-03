@@ -63,7 +63,40 @@ that took none sees the host's front page; one that took a root starts on it, an
 - **A managed site door stands aside.** It runs the package its publisher names and
   follows it, so another root there would be taken back on the next boot.
 
-### Hosts, the one item the host keeps on the page
+### The view switch: community, the package, hosts
+
+*jwize, 2026-12-03, on a laptop that showed the front page at his own domain:* "my
+laptop shows the community view not the desktop view" · "Maybe if we put a way to
+change views in the search that might work? or some easy way to switch between the
+two" · "or the hosts view we talked about".
+
+A host's own address has three places, and the host keeps their three words on every
+page of it, in one order (`hypercomb-shim/src/bootstrap/view-switch.ts`):
+
+| Word | Where it is | A press |
+|---|---|---|
+| **community** | the host's front page: the search, what the domain shows, the domains this browser follows. A cold host draws it; on a warm one it stands at `/hosts`. | from a package, goes to `/hosts` |
+| **the package's name** (`desktop`, `mobile`, or the name the running root wears on this domain; `package` when it wears none) | what runs, at the host's bare address | from the front page, goes to `/`. Where nothing runs yet it is the package the domain offers for this device, and the press **enters** it |
+| **hosts** | where what runs is chosen | over a package, its hosts desk when it has one; otherwise, and always from the front page, this root screen |
+
+The word you are on is marked and does nothing. On the front page the three stand in
+one line under the search; over a running package they are the host's quiet corner,
+where `hosts` stood alone until 2026-12-03.
+
+- **The search takes the words too.** On the front page, a line that is exactly one
+  of the words on the switch, then Enter, is a press on it. Anything else typed there
+  is a search, as before, and a line that names a domain to add is still that.
+- **Entering by hand is the first visit's install.** Where nothing runs and the domain
+  offers a package under the device's name, the package word enters it exactly as the
+  default below does (`enterPackage` in `default-entry.ts`): the domain's own package,
+  served by the domain, every file checked, then the page starts again at `/`. A press
+  is the participant choosing, so none of the first-visit rules apply to it.
+- **A host that offers nothing for the device** shows `community` and `hosts` only.
+- It is the host's, not the package's, it is buttons and never links, it steps aside
+  while the desk is up, and it never stands on a managed site door, a published
+  website or a sandbox door.
+
+### Hosts, the word the host keeps on the page
 
 *jwize, 2026-12-01:* "add hosts as a primary install item" · "it should allow you to
 add a new operating system entrance signature root to allow the behaviors to be
@@ -74,18 +107,21 @@ new root signature for the install that you can host on your machine."
 A root taken at a host's address runs alone and the host console steps aside for it.
 Everything that could have said `hosts` after that — the command line, the rail's
 launcher — is chrome of the Angular shell, which the minimal host does not carry. So
-the host itself keeps one quiet word in a corner of every warm page: **hosts**
-(`hypercomb-shim/src/bootstrap/hosts-door.ts`).
+the host itself keeps the word on the page: **hosts**, one of the three words of
+the view switch above (`hypercomb-shim/src/bootstrap/hosts-door.ts` is what the word
+does; the switch draws it).
 
 - **The package answers the hosts desk's door** (`hosts:open`): the desk opens on
   that page, nothing reloaded. The desk is where an install is composed
   ([packages-window.md](packages-window.md)): packages on and off, packages of the
   domains you follow, what runs saved as a root of its own, and that root sent to
   your host. Its *Set another root…* comes back here.
-- **Nothing answers** (a root with no desk in it, a package that did not come up):
-  the page goes to `/hosts`, the host's own console, drawn before any package code.
-  Its *Package replication* carries *Set another root…* and, once a package that
-  answers is up, *Choose what runs here…*, which opens the desk.
+- **Nothing answers** (a root with no desk in it, a package that did not come up, or
+  the front page, which stands before any package code): the page starts again on
+  this root screen. Until 2026-12-03 it went to `/hosts`, the host's console; that
+  is the switch's `community` now. The console's *Package replication* still carries
+  *Set another root…* and, once a package that answers is up, *Choose what runs
+  here…*, which opens the desk.
 
 The word is the host's, not the package's: a root that limits what runs to three
 behaviours still has it. It is a button and not a link (a link invites a second tab
@@ -192,9 +228,36 @@ the page then starts again on it.
   admitted by the gate's SELF door or not at all.
 
 This is the one case where a cold host installs by itself, and it is the owner's,
-opt-in per host. A pool says what a domain **holds**: on the worker a host's pool is
-derived from the one name its binding installs, so offering two names there needs a
-worker change.
+opt-in per host. A pool says what a domain **holds**.
+
+### A front door on the worker offers by name
+
+A machine host has its `host:packages` pool on disk. A **front door** on the edge
+worker (jwize.com since 2026-11-26) had none: its pool answered an empty listing, so
+the domain could offer nothing and every device stayed on the front page. That is
+what a laptop at jwize.com showed on 2026-12-03.
+
+A front door whose **deployed** binding names what it offers answers that pool
+derived (`hypercomb-relay/blossom-worker/worker.js` `frontDoorPackages`):
+
+```json
+"jwize.com": { "frontDoor": true, "offers": ["mobile", "desktop"], … }
+```
+
+- One member per name: `/<sign('host:packages')>/0000000N` is `<root>\n<name>`, the
+  root the door's primary publisher signs as `install:<name>`. A name's place in the
+  list is its member's place in the pool, so the **last** name is the pool's head.
+- **Complete or absent, per name.** A name is listed only once the shared heap holds
+  its root's whole package. A publish under a name other than the public host's
+  channel now sends its files to that heap too (`pullNamedToPublicHost` in
+  `hypercomb-essentials/scripts/publish.ts`), and never stops for it: a door that
+  lacks the files keeps offering the package it had.
+- `offers` changes nothing about the farm. A front door that mirrors its machine
+  keeps mirroring it, unlike `installs`, which narrows a farm to package files.
+- **Turning it on is the owner's decision**, because of the default above: once a
+  door offers `desktop`, a first desktop visit to its bare address enters that
+  package instead of staying on the front page. The deployed binding names no
+  `offers` until the owner says so.
 
 ## What it shows
 
@@ -306,10 +369,18 @@ a followed publisher signed it, or that domain serves it.
 - `hypercomb-runtime/src/root-history.spec.ts` — removing a line: a root that ran
   before forgotten in the record with nothing else moved, a saved package put away
   and put back, one taken again going back by itself, and nothing deleted or taken.
-- `hypercomb-shim/src/bootstrap/hosts-door.spec.ts` — `hosts` on a warm minimal
-  host: the desk when the package answers and the host console when nothing does, a
-  button and never a link, stepping aside for the desk, never on a managed site door
-  or a published website, put up when the console steps aside, and the console's own
+- `hypercomb-shim/src/bootstrap/view-switch.spec.ts` — the view switch: what the
+  package word stands for (the running root's name, the device's offer, or nothing),
+  the three words in one order with the current one marked, what each press does
+  from each place, the search's typed word, the corner over a package and the line
+  on the front page, buttons and never links, and no door of its own.
+- `hypercomb-relay/blossom-worker/worker.spec.js` — a front door's packages by name:
+  derived from the signed index, each name at its own place and only once its package
+  is whole, an incomplete one not walked again for a minute, nothing derived without
+  a deployed `offers`, and the farm left a mirror.
+- `hypercomb-shim/src/bootstrap/hosts-door.spec.ts` — the `hosts` word: the desk
+  when the package answers and the root screen when nothing does, never on a managed
+  site door or a published website, drawing nothing itself, and the console's own
   way to the desk.
 - `hypercomb-essentials/src/sharing/host-package.spec.ts` — the desk reaching this
   screen by the shell's word, on this origin only, taking nothing itself.

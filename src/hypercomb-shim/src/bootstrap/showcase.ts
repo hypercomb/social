@@ -621,6 +621,12 @@ export type ShowcaseOptions = {
   readonly onOpenHead?: (head: string, zone: string) => void
   /** The Files section (a signature to open, the latest revisions): kept out of the page's flow, opened as a sheet from the bar. */
   readonly files?: HTMLElement
+  /** THE VIEW SWITCH (view-switch.ts), drawn by the host and placed here in one line under the search: community,
+   *  the package, hosts (jwize 2026-12-03: "some easy way to switch between the two" · "or the hosts view"). */
+  readonly views?: HTMLElement
+  /** A line in the search, at Enter: true when it was a word on the view switch and was pressed (jwize 2026-12-03:
+   *  "a way to change views in the search"). Anything else stays a search. */
+  readonly onViewWord?: (line: string) => boolean
 }
 
 export type Showcase = {
@@ -805,7 +811,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   tools.append(keyChip, manageButton)
   searchBox.append(tools)
   // The Add button is fixed to the foot of the screen wherever it sits in the page; it is kept beside the search it belongs to.
-  hero.append(brand, searchBox, searchAdd)
+  hero.append(brand, searchBox, ...(options.views ? [options.views] : []), searchAdd)
   paintBrand(false)
   // THE PRESENTATION IS THE ROOT, ON EVERY SCREEN (jwize 2026-11-11: "the desktop also has the presentation as the root" · "for hypercomb.com on the mobile we are going to put
   // the protocol presentation. On the front page hypercomb an open protocol for humanity" · "we need to publish
@@ -2706,7 +2712,15 @@ ${entry.key}`
   // search on a phone, and on a wide screen the search is only for searching.
   const narrow = (): boolean => { try { return matchMedia('(max-width: 720px)').matches } catch { return false } }
   search.addEventListener('keydown', event => {
-    if (event.key !== 'Enter' || (!offered && !narrow())) return
+    if (event.key !== 'Enter') return
+    // A VIEW'S WORD, typed whole: a press on the view switch, and the line has done its job.
+    if (!offered && options.onViewWord?.(search.value)) {
+      event.preventDefault()
+      search.value = ''
+      paint()
+      return
+    }
+    if (!offered && !narrow()) return
     event.preventDefault()
     void goOrFollow()
   })

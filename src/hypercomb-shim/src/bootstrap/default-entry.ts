@@ -40,6 +40,13 @@
 // The other entrance is always one line away: `hypercomb.root('mobile')` on a
 // desktop, `hypercomb.root('desktop')` on a phone (runtime root-screen.ts).
 //
+// BY HAND, THE SAME ENTRANCE (jwize, 2026-12-03: "some easy way to switch between
+// the two"). The host's view switch (view-switch.ts) names the package this
+// domain offers for this device beside `community`, and a press on it enters
+// the package exactly as a first visit would (enterPackage): every file
+// checked, then the page starts again on it. A press is the participant
+// choosing, so none of the first-visit rules above apply to it.
+//
 // NO NEW DOOR. The package is this domain's own, served by this domain: the
 // install is the same call the host console's Replicate makes, every file
 // checked against its name, admitted by the gate's SELF door or not at all.
@@ -159,6 +166,20 @@ export const enterDefault = async (deps: DefaultEntryDeps): Promise<DefaultEntry
   // The participant may have taken a package by hand while the offer was read.
   if (deps.installed()) return 'not-now'
 
+  return enterPackage(pkg, name, deps)
+}
+
+/** What entering a package reaches for. */
+export type EnterDeps = Pick<DefaultEntryDeps, 'install' | 'say' | 'cacheImportMap' | 'restart'>
+
+/**
+ * Enter one package this domain offers: every file, each checked against its
+ * name, then the page starts again on it. Complete-or-absent: anything short of
+ * the whole package leaves the page as it was. The one install both entrances
+ * share — a first visit's default (enterDefault) and a press on the view
+ * switch's package word (enterByHand).
+ */
+export const enterPackage = async (pkg: HostPackage, name: string, deps: EnterDeps): Promise<'entered' | 'failed'> => {
   let held = 0
   let painting = 0
   const line = (): string => held ? `Opening ${name}… ${held} files` : `Opening ${name}…`
@@ -178,6 +199,19 @@ export const enterDefault = async (deps: DefaultEntryDeps): Promise<DefaultEntry
   deps.restart()
   return 'entered'
 }
+
+/**
+ * A press on the view switch's package word, on a host where nothing runs yet.
+ * The page starts again at the host's bare address, where a package runs —
+ * never on the console's own path, which would keep the console over it.
+ */
+export const enterByHand = (pkg: HostPackage, name: string, cacheImportMap?: () => Promise<void>): Promise<'entered' | 'failed'> =>
+  enterPackage(pkg, name, {
+    install: (asked, onHeld) => installPackage(asked, [], { onHeld }),
+    say,
+    ...(cacheImportMap ? { cacheImportMap } : {}),
+    restart: () => location.assign('/'),
+  }).catch(() => 'failed' as const)
 
 /** What the bootstrap hands the entry: whether the root screen was asked for, read before it was shown. */
 export const hostDefaultEntry = (rootAsked: boolean, cacheImportMap?: () => Promise<void>): Promise<DefaultEntryOutcome> =>

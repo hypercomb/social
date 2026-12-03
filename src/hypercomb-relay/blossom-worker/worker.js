@@ -165,7 +165,25 @@ function normalizeBinding(rawHost, raw) {
     // the primary publisher's signed `install:<installs>` (installedPackage).
     // Read from the var the worker was deployed with, as the farm is.
     ...(INSTALL_CHANNEL_RE.test(String(raw.installs || '')) ? { installs: String(raw.installs) } : {}),
+    // THE PACKAGES A FRONT DOOR OFFERS BY NAME (jwize 2026-12-02: "mobile is
+    // the default for mobile and desktop for desktop"): its packages pool is
+    // derived from the primary publisher's signed `install:<name>`, one member
+    // per name (frontDoorPackages). Unlike `installs` it changes nothing about
+    // the farm — a front door that mirrors its machine keeps mirroring it.
+    // Read from the var the worker was deployed with, as the farm is.
+    ...(offeredNames(raw.offers).length ? { offers: offeredNames(raw.offers) } : {}),
   }]
+}
+
+/** How many names one front door may offer. */
+const OFFERS_MAX = 8
+
+/** A binding's offered package names: distinct channel names, in the order
+ *  given. A name's place in the list is its member's place in the pool, so the
+ *  LAST name is the pool's head. */
+function offeredNames(raw) {
+  const names = (Array.isArray(raw) ? raw : []).map((name) => String(name || '').trim()).filter((name) => INSTALL_CHANNEL_RE.test(name))
+  return [...new Set(names)].slice(0, OFFERS_MAX)
 }
 
 /** An install channel name — the `<name>` of `install:<name>`, as publish
@@ -2184,6 +2202,76 @@ async function installedPackage(request, env, url, defer) {
   } catch { return null }
 }
 
+// ── a front door's packages, by name (jwize 2026-12-02, 2026-12-03) ──────────
+//
+// "mobile is the default for mobile and desktop for desktop" · "my laptop shows
+// the community view not the desktop view". The minimal host enters a package a
+// domain offers under the device's name, and lists every named package on its
+// root screen and its view switch (hypercomb-shim default-entry.ts,
+// view-switch.ts) — by reading the domain's own `host:packages` pool. A machine
+// host has that pool on disk. A FRONT DOOR on this worker had none: its pool
+// answered an empty listing, so the domain could offer nothing and every device
+// stayed on the front page.
+//
+// A front door whose deployed binding names what it offers (`offers`) answers
+// that pool DERIVED, exactly as an origin host's is (installedPackage): one
+// member per name, holding the root the primary publisher's verified index
+// signs as `install:<name>` and the name. Only at the flat address — a front
+// door's heap is flat, and that is where a shell asks first.
+//
+//   /<sign('host:packages')>/          the members that can be offered now
+//   /<sign('host:packages')>/0000000N  `<root>\n<name>` for the Nth name
+//
+// A NAME'S PLACE IS ITS PLACE IN THE BINDING, so a member never changes meaning
+// when another name comes or goes, and the last name is the pool's head.
+// COMPLETE OR ABSENT, per name: a name is listed only once the heap holds its
+// root's WHOLE package (heapHoldsPackage). A name whose package is not here yet
+// is simply not listed, and a door with nothing to list answers as it always
+// did. No write can make this pool name a root the publisher did not sign.
+
+/** How long one isolate believes a package is not whole. Every visit to a front
+ *  door reads its pool; an incomplete package must not be walked for each. */
+const OFFER_ABSENT_MS = 60_000
+
+/** Is `root`'s package whole in the heap — asked at most once a minute while it is not. */
+async function offeredWhole(env, root, defer) {
+  const absent = packageMemo(env).absent
+  if (Date.now() < (absent.get(root) ?? 0)) return false
+  if (await heapHoldsPackage(env, root, defer)) {
+    absent.delete(root)
+    return true
+  }
+  remember(absent, root, Date.now() + OFFER_ABSENT_MS)
+  return false
+}
+
+/** The packages pool of a front door that offers packages by name — its
+ *  listing (`member` empty) or one member — else null, and the address answers
+ *  as on any door. */
+async function frontDoorPackages(request, env, url, member, defer) {
+  const binding = siteBindings(env)[url.hostname.toLowerCase()]
+  if (!binding?.frontDoor || !binding.offers?.length) return null
+  const publisher = binding.publishers?.find((p) => p.primary) || binding.publishers?.[0]
+  if (!publisher) return null
+  const marker = (index) => String(index).padStart(8, '0')
+  const rows = []
+  try {
+    const index = await verifiedIndex(env, publisher.pubkey)
+    for (const [place, name] of binding.offers.entries()) {
+      const root = String(index?.roots?.[`install:${name}`] || '').toLowerCase()
+      if (SIG_RE.test(root) && await offeredWhole(env, root, defer)) rows.push({ marker: marker(place), root, name })
+    }
+  } catch { return null }
+  if (!rows.length) return null
+  const plain = { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...CORS }
+  const body = (value) => (request.method === 'HEAD' ? null : value)
+  if (!member) return new Response(body(rows.map((row) => row.marker).join('\n') + '\n'), { status: 200, headers: plain })
+  const row = rows.find((entry) => entry.marker === member)
+  return row
+    ? new Response(body(`${row.root}\n${row.name}`), { status: 200, headers: plain })
+    : new Response(body('not a member\n'), { status: 404, headers: plain })
+}
+
 // ── a package's closure, by its signed structure ─────────────────────────────
 //
 // The Node twin is hypercomb-relay/replicate.js resolvePackageClosure (and the
@@ -2222,7 +2310,7 @@ const packageMemos = new WeakMap()
 function packageMemo(env) {
   const key = env.CONTENT ?? packageMemos
   let memo = packageMemos.get(key)
-  if (!memo) packageMemos.set(key, memo = { whole: new Map(), scopes: new Map(), heads: new Map() })
+  if (!memo) packageMemos.set(key, memo = { whole: new Map(), scopes: new Map(), heads: new Map(), absent: new Map() })
   return memo
 }
 function remember(map, key, value) {
@@ -8159,6 +8247,19 @@ const router = {
         const held = await getRoomMember(request, env, roomMemberPath[1], roomMemberPath[2])
         if (held) return held
       }
+    }
+
+    // A FRONT DOOR'S OWN PACKAGES, BY NAME (frontDoorPackages): the packages
+    // pool at its address, and its members, on a front door whose deployed
+    // binding names what it offers. Before the flat endpoint, whose
+    // `/<sig>/<name>` read alias would answer a member with the pool's own
+    // (absent) bytes. What it does not answer falls through unchanged — the
+    // empty listing of a door with no packages, as before.
+    const offeredPath = (method === 'GET' || method === 'HEAD') ? pathname.match(/^\/([0-9a-f]{64})\/([0-9]{8})?$/) : null
+    if (offeredPath && offeredPath[1] === await poolAddress(HOST_PACKAGES_MEANING)) {
+      const offered = await frontDoorPackages(request, deployed, requestUrl, offeredPath[2] || '',
+        ctx?.waitUntil ? (work) => ctx.waitUntil(work) : undefined)
+      if (offered) return offered
     }
 
     // Flat sig endpoint — the canonical read: https://<host>/<sig>.

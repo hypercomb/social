@@ -74,6 +74,37 @@ export async function pullToPublicHost(
 }
 
 /**
+ * A NAME OTHER THAN THE HOST'S CHANNEL (jwize 2026-12-03: "my laptop shows the
+ * community view not the desktop view"). A front door may offer a package by
+ * its name (blossom-worker `offers`), and it lists a name only once the shared
+ * heap holds that root's WHOLE package — so a publish under `desktop` sends its
+ * files there too, through the same farm, while the package is the newest one
+ * this machine holds. It never decides the publish: the name is on this
+ * machine's host either way, and a door that lacks the files simply keeps
+ * offering the package it had. `tried` is false when there was nothing to do.
+ */
+export async function pullNamedToPublicHost(
+  input: { name: string; channel: string; root: string | null },
+  deps: HostDeps = {},
+): Promise<{ tried: boolean; ok: boolean }> {
+  const log = deps.log ?? ((line: string) => console.log(line))
+  if (input.name === input.channel || !input.root) return { tried: false, ok: true }
+  const host = 'host' in deps ? deps.host ?? null : publicInstallHost()
+  if (!host) return { tried: false, ok: true }
+  log(`\n[publish] public heap, for the doors that offer "${input.name}"`)
+  try {
+    const report = await (deps.replicate ?? replicateRevision)({ root: input.root, host, stage: 'pull' })
+    log(report.ok
+      ? `[publish] ${host} holds ${input.root.slice(0, 12)}…'s whole package — a door that offers "${input.name}" names it once the stamp is paid`
+      : `[publish] ${host} did not take every file of ${input.root.slice(0, 12)}… — a door that offers "${input.name}" keeps the package it had; retry: npm run replicate:revision -- --sig ${input.root}`)
+    return { tried: true, ok: report.ok }
+  } catch (error) {
+    log(`[publish] ${host} could not be asked (${error instanceof Error ? error.message : String(error)}) — nothing else changes`)
+    return { tried: true, ok: false }
+  }
+}
+
+/**
  * AFTER THE STAMP: the host's pool must now name the root, read as a cold
  * client reads it. Returns the exit code the publish owes: 0, or
  * EXIT_HOST_BEHIND when it does not. The stamp stands either way.
@@ -178,6 +209,8 @@ async function main(): Promise<void> {
     console.error(`\n[publish] STOPPED at "public install host" — nothing was announced`)
     process.exit(1)
   }
+  // Another name's files go to the same heap, for the doors that offer it. Never a reason to stop.
+  await pullNamedToPublicHost({ name, channel, root })
 
   run('announce', 'stamp-install-channel.ts', [name, '--require'],
     pulled.host && root ? `[publish] the TypeScript of ${root.slice(0, 12)}… reaches the public host once the stamp is paid: npm run replicate:revision` : undefined)

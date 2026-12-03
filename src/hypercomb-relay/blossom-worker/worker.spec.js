@@ -5876,6 +5876,111 @@ test('an origin host that installs a channel answers its packages pool from the 
   })
 })
 
+// ── a front door's packages, by name (jwize 2026-12-02, 2026-12-03) ──────────
+// "mobile is the default for mobile and desktop for desktop" · "my laptop shows
+// the community view not the desktop view". A front door's packages pool was an
+// empty listing, so the domain could offer nothing. A deployed binding that
+// names what the door offers derives the pool from the publisher's signed
+// index, one member per name, each only once the heap holds its whole package.
+
+const OFFERING_ZONE = {
+  ...FRONT_DOOR_ZONE,
+  'pluginthematrix.com': { ...FRONT_DOOR_ZONE['pluginthematrix.com'], offers: ['mobile', 'desktop'], farm: ['machine.example'] },
+}
+
+test('a front door that offers packages by name answers its packages pool from the signed index — each name only once the heap holds its whole package', async () => {
+  const pool = await sha256Hex('host:packages')
+  const desktop = await packageFixture('desktop')
+  const mobile = await packageFixture('mobile')
+  const { env } = await fixture(await signedIndex({ 'install:desktop': desktop.root, 'install:mobile': mobile.root, 'install:essentials': head }, 1_800_000_000), OFFERING_ZONE)
+  const at = (path, method = 'GET') => worker.fetch(new Request(`https://pluginthematrix.com${path}`, { method }), env)
+  const hold = (pkg) => { for (const [sig, text] of Object.entries(pkg.files)) env.CONTENT.held.set(sig, utf8(text)) }
+
+  // desktop is whole, mobile is not: desktop alone is listed, at ITS place in the binding.
+  // (A door holding neither answers the empty listing it always did — the test below.)
+  hold(desktop)
+  const listing = await at(`/${pool}/`)
+  assert.equal(listing.status, 200)
+  assert.equal(await listing.text(), '00000001\n')
+  assert.equal(listing.headers.get('cache-control'), 'no-store')
+  assert.equal(listing.headers.get('access-control-allow-origin'), '*')
+  const member = await at(`/${pool}/00000001`)
+  assert.equal(await member.text(), `${desktop.root}\ndesktop`)
+  assert.equal(member.headers.get('content-type'), 'text/plain; charset=utf-8')
+  assert.equal(member.headers.get('cache-control'), 'no-store', 'the member moves with the index — never cached')
+  assert.equal((await at(`/${pool}/00000001`, 'HEAD')).status, 200)
+  assert.equal((await at(`/${pool}/00000000`)).status, 404, 'mobile is not whole: its member is not there')
+  assert.equal((await at(`/${pool}/00000002`)).status, 404)
+  // The probe a shell asks first (`?held`) reads the same listing.
+  assert.equal(await (await at(`/${pool}/?held`)).text(), '00000001\n')
+  // A name the binding does not offer is never listed, however whole its package.
+  assert.ok(!(await (await at(`/${pool}/00000001`)).text()).includes(head))
+})
+
+test('a front door lists both names once both packages are whole, and the last name is the head', async () => {
+  const pool = await sha256Hex('host:packages')
+  const desktop = await packageFixture('desktop')
+  const mobile = await packageFixture('mobile')
+  const { env } = await fixture(await signedIndex({ 'install:desktop': desktop.root, 'install:mobile': mobile.root }, 1_800_000_000), OFFERING_ZONE)
+  for (const pkg of [desktop, mobile]) for (const [sig, text] of Object.entries(pkg.files)) env.CONTENT.held.set(sig, utf8(text))
+  const at = (path) => worker.fetch(new Request(`https://pluginthematrix.com${path}`), env)
+  assert.equal(await (await at(`/${pool}/`)).text(), '00000000\n00000001\n')
+  assert.equal(await (await at(`/${pool}/00000000`)).text(), `${mobile.root}\nmobile`)
+  assert.equal(await (await at(`/${pool}/00000001`)).text(), `${desktop.root}\ndesktop`)
+})
+
+test('a package found incomplete is not walked again for a minute, then is offered once it is whole', async () => {
+  const pool = await sha256Hex('host:packages')
+  const desktop = await packageFixture('desktop')
+  const { env } = await fixture(await signedIndex({ 'install:desktop': desktop.root }, 1_800_000_000), OFFERING_ZONE)
+  const at = (path) => worker.fetch(new Request(`https://pluginthematrix.com${path}`), env)
+  // The root alone is not a package: complete or absent.
+  env.CONTENT.held.set(desktop.root, utf8(desktop.files[desktop.root]))
+  assert.equal(await (await at(`/${pool}/`)).text(), '')
+  for (const [sig, text] of Object.entries(desktop.files)) env.CONTENT.held.set(sig, utf8(text))
+  assert.equal(await (await at(`/${pool}/`)).text(), '', 'believed absent for a minute: every visit reads this pool')
+  const real = Date.now
+  Date.now = () => real() + 61_000
+  try {
+    assert.equal(await (await at(`/${pool}/`)).text(), '00000001\n')
+  } finally { Date.now = real }
+})
+
+test('only a front door whose DEPLOYED binding offers names derives a pool: no binding, no signed root, or another kind of host changes nothing', async () => {
+  const pool = await sha256Hex('host:packages')
+  const desktop = await packageFixture('desktop')
+  const whole = (env) => { for (const [sig, text] of Object.entries(desktop.files)) env.CONTENT.held.set(sig, utf8(text)) }
+  const listingOf = async (bindings, roots, host = 'pluginthematrix.com') => {
+    const { env } = await fixture(await signedIndex(roots, 1_800_000_000), bindings)
+    whole(env)
+    return (await worker.fetch(new Request(`https://${host}/${pool}/`), env)).text()
+  }
+  const signed = { 'install:desktop': desktop.root }
+  // The door offers nothing by name: an empty listing, as before.
+  assert.equal(await listingOf(FRONT_DOOR_ZONE, signed), '')
+  // The publisher signs no root under the name.
+  assert.equal(await listingOf(OFFERING_ZONE, { 'install:essentials': desktop.root }), '')
+  // Names that are not channel names are not offered.
+  assert.equal(await listingOf({ ...FRONT_DOOR_ZONE, 'pluginthematrix.com': { ...FRONT_DOOR_ZONE['pluginthematrix.com'], offers: ['Not A Name!', 7, null] } }, signed), '')
+  assert.equal(await listingOf({ ...FRONT_DOOR_ZONE, 'pluginthematrix.com': { ...FRONT_DOOR_ZONE['pluginthematrix.com'], offers: 'desktop' } }, signed), '')
+  // A host that is not a front door derives nothing from `offers`.
+  const plain = { ...ONE_ZONE, 'pluginthematrix.com': { ...ONE_ZONE['pluginthematrix.com'], offers: ['desktop'] } }
+  assert.ok(!(await listingOf(plain, signed)).includes('00000000'))
+  // The positive, for contrast: one name, so its member is the first.
+  assert.equal(await listingOf({ ...FRONT_DOOR_ZONE, 'pluginthematrix.com': { ...FRONT_DOOR_ZONE['pluginthematrix.com'], offers: ['desktop'] } }, signed), '00000000\n')
+})
+
+test('offering packages by name leaves a front door\'s farm a mirror: a signature outside every package is still read through', async () => {
+  const stray = 'a picture the machine holds, part of no package'
+  const straySig = await sha256(stray)
+  const { env } = await fixture(await signedIndex({}, 1_800_000_000), OFFERING_ZONE)
+  await withUpstream((url) => url === `https://machine.example/${straySig}` ? sized(stray) : new Response('not here', { status: 404 }), async () => {
+    const res = await worker.fetch(new Request(`https://pluginthematrix.com/${straySig}`), env)
+    assert.equal(res.status, 200)
+    assert.equal(await res.text(), stray)
+  })
+})
+
 // A cold isolate used to re-walk the whole package (~72 serial storage round
 // trips, 12–15 s measured live) before answering the pool. A walk once earned
 // is kept as a member of the host's private pool, under the forget generation
