@@ -97,8 +97,12 @@ describe('the shipped vocabulary', () => {
   const locales = readdirSync(i18nDir).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5))
 
   it('no default catalog calls anything a pheromone — that word is for /deposit', () => {
+    // The two doors that work on real pheromones say the word in their own
+    // descriptions (deposit.queen.ts, interest.queen.ts). That is the word's
+    // proper use, not a label on a tile.
+    const doors = new Set(['slash.deposit', 'slash.interest'])
     for (const locale of locales) {
-      const said = Object.entries(catalog(locale)).filter(([, value]) => PHEROMONE.test(value)).map(([key]) => key)
+      const said = Object.entries(catalog(locale)).filter(([key, value]) => !doors.has(key) && PHEROMONE.test(value)).map(([key]) => key)
       expect(said, locale).toEqual([])
     }
   })
