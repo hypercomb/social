@@ -5841,7 +5841,7 @@ function inGrace(claim, now = Date.now()) {
   return Number.isFinite(at) && at > 0 && now - at < GRACE_MS
 }
 /** A root key that names a layer head — a branch. `install:`, `plan:`,
- *  `binding:`, `pool:`, `stage:`, `follow:`, `event:` and every other
+ *  `binding:`, `pool:`, `listed:` (`stage:` before it), `shared:`, `follow:`, `event:` and every other
  *  `word:` key name something else, and never carry the mark. */
 const branchRoot = (key) => !!key && !/^[a-z0-9-]+:/i.test(key)
 /** An install channel's root (`install:<name>`): its revisions never withdraw. */

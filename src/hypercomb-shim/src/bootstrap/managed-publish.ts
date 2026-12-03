@@ -39,7 +39,7 @@ import { deviceSigner, type DeviceSigner } from './device-key'
 import { readKeyChain } from './device-invite'
 import { carryChain, heldOn, putIndex, signIndex, uploadAtom } from './device-owner'
 import { manageRecord, type ManageRecord } from './manage-record'
-import { readOwnerIndex } from './showcase-record'
+import { carryRenamedRootsForward, readOwnerIndex } from './showcase-record'
 
 /** The ioc key the site-manage bar's Publish reaches this through. */
 export const MANAGED_PUBLISH_KEY = '@hypercomb.social/ManagedPublish'
@@ -366,7 +366,7 @@ export const managedPublish = (deps: ManagedPublishDeps = {}): ManagedPublish =>
       if (!read || read === 'missing') return { ok: false, error: `could not read your index on ${writes}` }
       const roots = rootsOf(read.content)
       if (String(roots[key] ?? '').toLowerCase() === head) { written = true; break }
-      const event = signIndex(signer, publisher, read.event, { ...read.content, roots: { ...roots, [key]: head } })
+      const event = signIndex(signer, publisher, read.event, { ...read.content, roots: carryRenamedRootsForward({ ...roots, [key]: head }, roots) })
       const put = await putIndex(writes, publisher, event, signer)
       if (put === 'stale') continue
       if (put) return { ok: false, error: put }

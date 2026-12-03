@@ -22,6 +22,7 @@ import { fetchHiveIndex, ownHiveRoot, setHiveRoot } from './hive-pointer.js'
 import { publisherKeyHex } from './key-list.client.js'
 import { listPublishRecords } from './publish-heads.js'
 import { listCommunityHosts } from './community-hosts.js'
+import { legacyRootKey } from './hive-link.js'
 
 const get = <T,>(key: string): T | undefined => (window as any).ioc?.get?.(key) as T | undefined
 
@@ -124,10 +125,12 @@ export const parseCommunities = (raw: unknown): ShowcaseCommunity[] => {
  *  one root in a signed index, as `welcome:<zone>` does. */
 export const showcaseKey = (zone: string): string => `showcase:${zone}`
 
-/** The index key of what is staged for a domain's community (jwize 2026-11-15: "local to subdomain or other should be
- *  stage"): a record of the showcase's own shape, the showcase as it will be once published, the same on every device
- *  of the owner's. MIRRORED: hypercomb-shim bootstrap/showcase-record.ts stagedKey. */
-export const stagedKey = (zone: string): string => `staged:${zone}`
+/** The index key of what is shared with a domain's community (jwize 2026-11-15: "local to subdomain or other should be
+ *  stage"; the word is Share since 2026-12-01): a record of the showcase's own shape, the showcase as it will be once
+ *  published, the same on every device of the owner's. An index written before the rename names it `staged:<zone>`;
+ *  readSignedAt reads that where `shared:<zone>` is absent, and no writer writes it (hive-link.ts).
+ *  MIRRORED: hypercomb-shim bootstrap/showcase-record.ts sharedKey. */
+export const sharedKey = (zone: string): string => `shared:${zone}`
 
 const itemId = (item: ShowcaseItem): string => `${item.pubkey}\n${item.lineage}`
 
@@ -350,7 +353,7 @@ export async function communityZoneIn(host: string, pubkey: string, prefer = '')
 }
 
 /** Send the showcase to where its domain's visitors read it (showcaseHome) and name it in the signed index as
- *  `showcase:<zone>` — what the front door reads. `key` names it elsewhere: `staged:<zone>` (stagedKey) for what is
+ *  `showcase:<zone>` — what the front door reads. `key` names it elsewhere: `shared:<zone>` (sharedKey) for what is
  *  staged, which no visitor is shown. */
 export async function signShowcase(
   showcase: Showcase, key: string = showcaseKey(showcase.zone),
@@ -399,8 +402,16 @@ export async function readSignedAt(zone: string, key: string = showcaseKey(zone)
   const home = await showcaseHome(zone)
   if (!home) throw new Error('could not read the showcase')
   const sig = await ownHiveRoot(home, key)
-  if (!sig) return { sig: null, record: null }
-  const response = await fetch(`https://${home}/${sig}`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) })
+  // AN OLDER INDEX names the record under its old name (hive-link.ts). The record is read from the old name when the
+  // new one is absent, AND when both are named and differ: a newer writer keeps the two equal, so they differ only
+  // after a device on an older version moved the old name, and it holds the newer record (rootUnderEitherName).
+  // `sig` stays what the NEW name holds (null when absent): a compare-and-swap write checks the key it writes, so it
+  // expects that key's current value and is never refused forever. The write funnel then moves the old name with it.
+  const legacy = legacyRootKey(key)
+  const old = legacy ? await ownHiveRoot(home, legacy) : null
+  const at = old && old !== sig ? old : sig
+  if (!at) return { sig: null, record: null }
+  const response = await fetch(`https://${home}/${at}`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) })
   if (!response.ok) throw new Error('could not read the showcase')
   const record = parseShowcase(await response.json(), zone)
   if (!record) throw new Error('could not read the showcase')

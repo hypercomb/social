@@ -24,7 +24,7 @@ import { deviceSigner, type DeviceSigner } from './device-key'
 import type { OwnerBridge, OwnerDetails, OwnerResult, OwnerStage, OwnerToggle, OwnerView } from './owner-bridge'
 import { cleanParts, detailsBytes, detailsKey } from './item-details'
 import {
-  parseView, readOwnerIndex, readShowcaseAtom, readZoneIndex, sameItems, showcaseBytes, showcaseKey, showcasesItem, stagedKey, toggleShowcaseItem,
+  parseView, readOwnerIndex, readShowcaseAtom, readZoneIndex, sameItems, showcaseBytes, showcaseKey, showcasesItem, sharedKey, toggleShowcaseItem, carryRenamedRootsForward, rootUnderEitherName,
   zoneOrigin, type ShowcaseItem, type ShowcaseRecord,
 } from './showcase-record'
 
@@ -332,11 +332,11 @@ const attempt = async (home: string, zone: string, change: Change, anchor: strin
     current = await readShowcaseAtom(home, named, zone)
     if (!current) return { ok: false, reason: 'could not read the showcase' }
   }
-  const stagedNamed = String(roots[stagedKey(zone)] ?? '').toLowerCase()
+  const stagedNamed = String(rootUnderEitherName(roots, sharedKey(zone)) ?? '').toLowerCase()
   let staged: ShowcaseRecord | null = null
   if (SIG.test(stagedNamed)) {
     staged = await readShowcaseAtom(home, stagedNamed, zone)
-    if (!staged) return { ok: false, reason: 'could not read what is staged' }
+    if (!staged) return { ok: false, reason: 'could not read what is shared' }
   }
   const writes = change({ showcase: current, staged, open: () => openOn(zone, anchor, content) })
   if (!writes || (!writes.showcase && !writes.staged)) return { ok: true, changed: false }
@@ -348,7 +348,7 @@ const attempt = async (home: string, zone: string, change: Change, anchor: strin
     if (!promoted.ok) return { ok: false, reason: promoted.reason }
     if (promoted.record) extra[promotedPointer(item.lineage)] = promoted.record
   }
-  for (const [name, record, what] of [[key, writes.showcase, 'the showcase'], [stagedKey(zone), writes.staged, 'the staged list']] as const) {
+  for (const [name, record, what] of [[key, writes.showcase, 'the showcase'], [sharedKey(zone), writes.staged, 'the shared list']] as const) {
     if (!record) continue
     const bytes = showcaseBytes(record)
     const sig = await sha(bytes)
@@ -358,7 +358,7 @@ const attempt = async (home: string, zone: string, change: Change, anchor: strin
   }
 
   const before = read === 'missing' ? null : read.event
-  const put = await putIndex(home, anchor, signIndex(signer, anchor, before, { ...content, roots: { ...roots, ...extra } }), signer)
+  const put = await putIndex(home, anchor, signIndex(signer, anchor, before, { ...content, roots: carryRenamedRootsForward({ ...roots, ...extra }, read === 'missing' ? {} : roots) }), signer)
   if (put === 'stale') return 'stale'
   if (put) return { ok: false, reason: put }
   return { ok: true, changed: true }
@@ -385,7 +385,7 @@ const detailsAttempt = async (home: string, request: OwnerDetails, anchor: strin
     if (refused) return { ok: false, reason: refused }
     roots[key] = sig
   }
-  const put = await putIndex(home, anchor, signIndex(signer, anchor, read === 'missing' ? null : read.event, { ...content, roots }), signer)
+  const put = await putIndex(home, anchor, signIndex(signer, anchor, read === 'missing' ? null : read.event, { ...content, roots: carryRenamedRootsForward(roots, read === 'missing' ? {} : content['roots'] as Record<string, string>) }), signer)
   if (put === 'stale') return 'stale'
   return put ? { ok: false, reason: put } : { ok: true, changed: true }
 }

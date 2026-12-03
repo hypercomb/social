@@ -15,7 +15,7 @@ const request = { zone: 'example.com', pubkey: key, lineage: 'dylan', on: true }
 /** Optimizing has its own case below; elsewhere it always succeeds and touches no network. */
 const promote = async () => ({ ok: true as const, promoted: false })
 /** The showcase signatures among a sign mock's calls (a staged list that follows a switch is signed apart). */
-const showcaseSigns = (sign: { mock: { calls: unknown[][] } }): unknown[][] => sign.mock.calls.filter(([, name]) => !String(name ?? '').startsWith('staged:'))
+const showcaseSigns = (sign: { mock: { calls: unknown[][] } }): unknown[][] => sign.mock.calls.filter(([, name]) => !String(name ?? '').startsWith('shared:'))
 
 describe('applyToggle', () => {
   it('puts a creation in, signs the record once, and does nothing when asked again', async () => {
@@ -52,7 +52,7 @@ describe('applyToggle', () => {
     // A host that signs only when the root still names what the writer read, as setHiveRoot's expect does.
     const records: Record<string, { sig: string; record: Showcase } | undefined> = {
       'showcase:example.com': { sig: '1'.repeat(64), record: { ...empty, items: [{ pubkey: key, lineage: 'camelflage' }, { pubkey: key, lineage: 'games' }] } },
-      'staged:example.com': { sig: '2'.repeat(64), record: { ...empty, items: [{ pubkey: key, lineage: 'camelflage' }, { pubkey: key, lineage: 'games' }] } },
+      'shared:example.com': { sig: '2'.repeat(64), record: { ...empty, items: [{ pubkey: key, lineage: 'camelflage' }, { pubkey: key, lineage: 'games' }] } },
     }
     let moved = false
     const readAt = vi.fn(async (_zone: string, name = '') => {
@@ -75,7 +75,7 @@ describe('applyToggle', () => {
     // games stays out: the phone's later change is not undone by a write that read before it.
     expect(records['showcase:example.com']!.record.items).toEqual([{ pubkey: key, lineage: 'camelflage' }, { pubkey: key, lineage: 'dylan' }])
     // The staged list follows the same difference, so a later Publish brings nothing back and misses nothing.
-    expect(records['staged:example.com']!.record.items).toEqual([{ pubkey: key, lineage: 'camelflage' }, { pubkey: key, lineage: 'games' }, { pubkey: key, lineage: 'dylan' }])
+    expect(records['shared:example.com']!.record.items).toEqual([{ pubkey: key, lineage: 'camelflage' }, { pubkey: key, lineage: 'games' }, { pubkey: key, lineage: 'dylan' }])
   })
 
   it('with no record yet, going live starts the record from what the doors publish and this one — never only this one (2026-11-16)', async () => {
@@ -157,7 +157,7 @@ describe('stage, then publish (jwize 2026-11-15)', () => {
     const deps = { own: async () => key, read: host.read, sign: host.sign, promote: promoted }
     expect(await applyPublish({ zone: 'example.com' }, deps)).toEqual({ ok: true, changed: false })
     expect(await applyStage({ zone: 'example.com', on: [{ pubkey: key, lineage: 'dylan' }, other], off: [{ pubkey: key, lineage: 'camelflage' }] }, deps)).toEqual({ ok: true, changed: true })
-    expect(host.sign).toHaveBeenLastCalledWith({ zone: 'example.com', domains: [], items: [{ pubkey: key, lineage: 'dylan' }, other] }, 'staged:example.com', undefined)
+    expect(host.sign).toHaveBeenLastCalledWith({ zone: 'example.com', domains: [], items: [{ pubkey: key, lineage: 'dylan' }, other] }, 'shared:example.com', undefined)
     expect(host.records['showcase:example.com']).toBe(live)
     expect(promoted).not.toHaveBeenCalled()
     expect(await applyStage({ zone: 'example.com', on: [other], off: [] }, deps)).toEqual({ ok: true, changed: false })
@@ -173,7 +173,7 @@ describe('stage, then publish (jwize 2026-11-15)', () => {
 
   it('the first record starts from the staged list, so what was taken out before there was one stays out (2026-11-16)', async () => {
     // No showcase yet: visitors see what this key's doors publish (camelflage and dylan). camelflage was taken out.
-    const host = held({ 'staged:example.com': { zone: 'example.com', domains: [], items: [{ pubkey: key, lineage: 'dylan' }] } })
+    const host = held({ 'shared:example.com': { zone: 'example.com', domains: [], items: [{ pubkey: key, lineage: 'dylan' }] } })
     const deps = { own: async () => key, read: host.read, sign: host.sign, promote,
       published: async () => [{ pubkey: key, lineage: 'camelflage' }, { pubkey: key, lineage: 'dylan' }] }
     expect(await applyPublish({ zone: 'example.com' }, deps)).toEqual({ ok: true, changed: true })
@@ -183,7 +183,7 @@ describe('stage, then publish (jwize 2026-11-15)', () => {
   it('another device staging between the read and the write is kept: the write expects what it read, and on a moved root reads and applies again (jwize 2026-11-16)', async () => {
     // A host that signs only when the root still names what the writer read, as setHiveRoot's expect does.
     const records: Record<string, { sig: string; record: Showcase } | undefined> = {
-      'staged:example.com': { sig: '1'.repeat(64), record: { zone: 'example.com', domains: [], items: [{ pubkey: key, lineage: 'camelflage' }] } },
+      'shared:example.com': { sig: '1'.repeat(64), record: { zone: 'example.com', domains: [], items: [{ pubkey: key, lineage: 'camelflage' }] } },
     }
     let n = 1
     let interrupt = true
@@ -193,7 +193,7 @@ describe('stage, then publish (jwize 2026-11-15)', () => {
     })
     const sign = vi.fn(async (record: Showcase, name = 'showcase:example.com', expect?: string | null) => {
       // The phone stages games first, after this hive read and before it writes.
-      if (interrupt && name === 'staged:example.com') {
+      if (interrupt && name === 'shared:example.com') {
         interrupt = false
         const was = records[name]!.record
         records[name] = { sig: String(++n).repeat(64), record: { ...was, items: [...was.items, other] } }
@@ -205,11 +205,11 @@ describe('stage, then publish (jwize 2026-11-15)', () => {
     expect(await applyStage({ zone: 'example.com', on: [{ pubkey: key, lineage: 'dylan' }], off: [] }, { own: async () => key, readAt, sign }))
       .toEqual({ ok: true, changed: true })
     expect(sign).toHaveBeenCalledTimes(2)
-    expect(records['staged:example.com']!.record.items.map(item => item.lineage).sort()).toEqual(['camelflage', 'dylan', 'games'])
+    expect(records['shared:example.com']!.record.items.map(item => item.lineage).sort()).toEqual(['camelflage', 'dylan', 'games'])
   })
 
   it('a creation that cannot be optimized publishes nothing, and a bad request or a missing key is refused', async () => {
-    const host = held({ 'showcase:example.com': live, 'staged:example.com': { zone: 'example.com', domains: [], items: [{ pubkey: key, lineage: 'dylan' }] } })
+    const host = held({ 'showcase:example.com': live, 'shared:example.com': { zone: 'example.com', domains: [], items: [{ pubkey: key, lineage: 'dylan' }] } })
     const failed = vi.fn(async () => ({ ok: false as const, reason: 'dylan is not published on example.com yet' }))
     expect(await applyPublish({ zone: 'example.com' }, { own: async () => key, read: host.read, sign: host.sign, promote: failed }))
       .toEqual({ ok: false, reason: 'dylan is not published on example.com yet' })
