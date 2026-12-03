@@ -41,6 +41,13 @@ export interface DubRecord {
   readonly type: string
   readonly seconds: number
   readonly at: number
+  /** The words the take says (folded). New words saved over a take leave this
+   *  behind, which is how a sentence whose sound is older than its words is
+   *  found (`unvoiced`). Absent on a record written before it was kept. */
+  readonly read?: string
+  /** Who made the take: absent for your own recording or file, or the model
+   *  that voiced it (`openrouter:<model>`). A made take is never cloned from. */
+  readonly made?: string
 }
 
 /** A whole bank as one document — what a host is offered, one member per
@@ -78,8 +85,16 @@ export const asDubRecord = (value: unknown): DubRecord | null => {
     seconds: Number(record.seconds) || 0,
     at: Number(record.at) || 0,
     ...(record.reworded === true && String(record.text ?? '').trim() ? { reworded: true } : {}),
+    ...(record.voice && typeof record.read === 'string' ? { read: foldSentence(record.read) } : {}),
+    ...(record.voice && typeof record.made === 'string' && record.made ? { made: record.made } : {}),
   }
 }
+
+/** The sentences whose words you changed and whose sound does not say them
+ *  yet: no take, or a take of the words before. A take kept before `read` was
+ *  written is taken to say the words it sits beside. */
+export const unvoiced = (records: readonly DubRecord[]): DubRecord[] =>
+  records.filter(record => record.reworded && (!record.voice || (record.read !== undefined && record.read !== foldSentence(record.text))))
 
 /** The bank a set of records makes: every sentence that has a take or new words. */
 export const soundbankOf = (records: readonly DubRecord[], name: string, at: number): Soundbank => {

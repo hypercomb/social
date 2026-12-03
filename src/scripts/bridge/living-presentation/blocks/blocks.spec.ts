@@ -182,13 +182,18 @@ describe('every page says where it goes, once', () => {
       expect(b.page).toContain('.page.menu-open .top .menu-btn{position:fixed;')
     })
 
-    it(`${at}: the caption is under the video, and the words panel is hidden for editing alone`, () => {
+    it(`${at}: the caption is under the video, and the words panel is hidden for managing alone`, () => {
       const steps = JSON.parse(/<script type="application\/json">([^]*?)<\/script>\s*<\/section>/.exec(b.page)![1]) as { say: string }[]
       const says = [...b.page.matchAll(/<li><button type="button" class="say">/g)]
       expect(says.length).toBe(steps.length)
       expect(says.length).toBeGreaterThan(0)
       expect(b.page).toContain('<ol class="says" hidden aria-label="The words of this scene, a sentence at a time">')
-      expect(b.page).toContain('class="ib words" hidden aria-pressed="false" aria-label="Show the words"')
+      // jwize 2026-12-02: the words are edited, dictated and voiced in manage mode; the button shows in the author's hive alone.
+      expect(b.page).toContain('class="ib manage" hidden aria-pressed="false" aria-label="Manage"')
+      expect(b.page).not.toContain('class="ib words"')
+      // The scene carries how its voice reads what is written, for a sentence voiced in the hive.
+      const rules = JSON.parse(/data-say-rules="([^"]*)"/.exec(b.page)![1]!.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')) as [string, string][]
+      expect(rules).toContainEqual(['A G P L', 'ay gee pee ell'])
       // the normal narration: one sentence under the video, seen
       expect(b.page).toContain('<div class="caption" aria-live="polite"><p></p></div>')
       expect(b.page).toContain('.caption{position:relative;margin:clamp(10px,2vh,22px) 0 0;')
