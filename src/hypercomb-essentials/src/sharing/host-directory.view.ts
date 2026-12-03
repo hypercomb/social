@@ -2183,6 +2183,17 @@ export class HostDirectoryElement extends HTMLElement {
         save.addEventListener('click', () => this.#askPackageName(!this.#packaging))
         addLine(glyphed(save, 'packagesIcon'))
       }
+      // THE ROOT ITSELF IS SET ON THE SHELL'S OWN SCREEN (documentation/root-override.md): another root taken by its
+      // signature, one that ran here before, a line taken off that list. The desk only asks for it — the shell's
+      // console word leaves a note and starts the page again on the screen, before any package code — and a shell
+      // with no such word (the native one) shows no line.
+      const askRoot = (globalThis as { hypercomb?: { root?: unknown } }).hypercomb?.root
+      if (typeof askRoot === 'function') {
+        const root = button('hd-link hd-root-open', t('hosts.root.open', 'Set another root…'), t('hosts.root.open-tip', 'Start this page again on the root screen: take a root by its signature, or go back to one that ran here before'))
+        root.disabled = !!this.#busy
+        root.addEventListener('click', () => { (askRoot as () => void)() })
+        addLine(glyphed(root, 'revisionsIcon'))
+      }
     }
     if (lines.childElementCount) section.append(lines)
     if (!zone && (this.#packaging || this.#saved || this.#packageNote)) section.append(this.#packageBlock())

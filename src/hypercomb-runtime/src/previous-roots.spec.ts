@@ -39,6 +39,8 @@ describe('the roots that ran here before', () => {
     const activate = source.slice(source.indexOf('const activate = async ('), source.indexOf('const writeBags = async'))
     expect(activate.indexOf('const leaving = installedPackageSig()')).toBeLessThan(activate.indexOf('stampInstalledPackage(packageSig)'))
     expect(activate).toMatch(/previous: nextPreviousRoots\(leaving, packageSig, earlier\),/)
-    expect([...activate.matchAll(/localStorage\.setItem\(/g)]).toHaveLength(2)
+    // The record has one writer (writeActivationRecord), and the activation writes it once.
+    expect([...activate.matchAll(/writeActivationRecord\(\{/g)]).toHaveLength(1)
+    expect([...source.matchAll(/localStorage\.setItem\(INSTALL_MANIFEST_KEY/g)]).toHaveLength(1)
   })
 })

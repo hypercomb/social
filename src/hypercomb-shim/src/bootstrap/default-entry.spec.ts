@@ -1,0 +1,215 @@
+// default-entry.spec.ts — the host's default package for this device (jwize, 2026-12-02:
+// "Perhaps you should have mobile and desktop views named signatures that are installed by
+// default whichever we choose." · "mobile is the default for mobile and desktop for
+// desktop."). A first visit to a host that offers a package under the device's name enters
+// it; a host that names none keeps its front page; and a browser that runs anything is
+// never moved.
+
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { manageRecord } from './manage-record'
+import {
+  DEFAULT_ENTRY, DEFAULT_ENTRY_TRIED_KEY, defaultEntryName, enterDefault, mayEnterDefault, offeredAs,
+  type DefaultEntryDeps,
+} from './default-entry'
+import type { HostPackage, InstallOutcome } from './replicate'
+
+vi.mock('./manage-record', () => ({ manageRecord: vi.fn(() => null) }))
+// The entry is handed everything it reaches for; these are only what its module imports.
+vi.mock('./replicate', () => ({ installPackage: vi.fn(), installedPackageSig: vi.fn(() => null) }))
+vi.mock('@hypercomb/runtime/host-packages', () => ({ offeredPackages: vi.fn(async () => []) }))
+
+const here = dirname(fileURLToPath(import.meta.url))
+const DESKTOP = 'a'.repeat(64)
+const MOBILE = 'b'.repeat(64)
+const OTHER = 'c'.repeat(64)
+const offer = (packageSig: string, label: string): HostPackage =>
+  ({ zone: 'host.example', base: 'https://host.example', packageSig, label, at: '', generation: null, layers: [], bees: [], dependencies: [] })
+const ok: InstallOutcome = { ok: true, packageSig: DESKTOP, fetched: 3, present: 0, holes: [], refused: [] }
+const refused: InstallOutcome = { ok: false, packageSig: DESKTOP, fetched: 0, present: 0, holes: ['x'], refused: [], error: 'a file could not be had' }
+
+const world = (over: Partial<DefaultEntryDeps> & { offers?: HostPackage[]; outcome?: InstallOutcome } = {}) => {
+  let installed: string | null = null
+  const said: (string | null)[] = []
+  const install = vi.fn(async (pkg: HostPackage, onHeld: (file: string) => void) => {
+    onHeld('one'); onHeld('two')
+    const outcome = over.outcome ?? ok
+    if (outcome.ok) installed = pkg.packageSig
+    return outcome
+  })
+  const deps: DefaultEntryDeps = {
+    installed: () => installed,
+    phone: () => false,
+    zone: () => 'host.example',
+    offered: vi.fn(async () => over.offers ?? [offer(MOBILE, 'mobile'), offer(DESKTOP, 'desktop'), offer(OTHER, 'essentials')]),
+    install,
+    say: text => { said.push(text) },
+    cacheImportMap: vi.fn(async () => {}),
+    restart: vi.fn(),
+    rootAsked: false,
+    ...over,
+  }
+  return { deps, install, said, setInstalled: (sig: string | null) => { installed = sig } }
+}
+
+const cold = { installed: null, pathname: '/', search: '', rootAsked: false, managed: false, readonly: false, sandbox: false }
+
+beforeEach(() => {
+  sessionStorage.clear()
+  vi.mocked(manageRecord).mockReturnValue(null)
+  delete (globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__
+  history.replaceState(null, '', '/')
+})
+
+describe('which entrance a device takes', () => {
+  it('is mobile on a phone and desktop on everything else', () => {
+    expect(defaultEntryName(true)).toBe('mobile')
+    expect(defaultEntryName(false)).toBe('desktop')
+    expect(DEFAULT_ENTRY).toEqual({ phone: 'mobile', desktop: 'desktop' })
+  })
+
+  it('is the newest package the domain offers under that name, and nothing when it offers none', () => {
+    const offers = [offer(MOBILE, 'Mobile'), offer(DESKTOP, 'desktop'), offer(OTHER, 'desktop')]
+    expect(offeredAs(offers, 'mobile')?.packageSig).toBe(MOBILE)
+    expect(offeredAs(offers, 'desktop')?.packageSig).toBe(DESKTOP)
+    expect(offeredAs([offer(OTHER, 'essentials')], 'desktop')).toBeNull()
+    expect(offeredAs([], 'mobile')).toBeNull()
+  })
+})
+
+describe('when a default may be entered', () => {
+  it('is a first visit to the host\'s bare address', () => {
+    expect(mayEnterDefault(cold)).toBe(true)
+    expect(mayEnterDefault({ ...cold, pathname: '' })).toBe(true)
+  })
+
+  it('never moves a browser that already runs a package', () => {
+    expect(mayEnterDefault({ ...cold, installed: OTHER })).toBe(false)
+  })
+
+  it('stands aside for a path, a question, the root screen, a managed door, a published site and a sandbox', () => {
+    expect(mayEnterDefault({ ...cold, pathname: '/hosts' })).toBe(false)
+    expect(mayEnterDefault({ ...cold, pathname: '/@hypercomb' })).toBe(false)
+    expect(mayEnterDefault({ ...cold, search: '?add=x' })).toBe(false)
+    expect(mayEnterDefault({ ...cold, rootAsked: true })).toBe(false)
+    expect(mayEnterDefault({ ...cold, managed: true })).toBe(false)
+    expect(mayEnterDefault({ ...cold, readonly: true })).toBe(false)
+    expect(mayEnterDefault({ ...cold, sandbox: true })).toBe(false)
+  })
+})
+
+describe('entering it', () => {
+  it('takes desktop on a desktop: installs this domain\'s package, caches the map, and starts the page again', async () => {
+    const w = world()
+    expect(await enterDefault(w.deps)).toBe('entered')
+    expect(w.install).toHaveBeenCalledTimes(1)
+    expect(w.install.mock.calls[0]![0].packageSig).toBe(DESKTOP)
+    expect(w.deps.offered).toHaveBeenCalledWith('host.example')
+    expect(w.deps.cacheImportMap).toHaveBeenCalledTimes(1)
+    expect(w.deps.restart).toHaveBeenCalledTimes(1)
+    expect(w.said[0]).toBe('Opening desktop…')
+  })
+
+  it('takes mobile on a phone', async () => {
+    const w = world({ phone: () => true })
+    expect(await enterDefault(w.deps)).toBe('entered')
+    expect(w.install.mock.calls[0]![0].packageSig).toBe(MOBILE)
+    expect(w.said[0]).toBe('Opening mobile…')
+  })
+
+  it('leaves the front page alone on a host that names no package for the device', async () => {
+    const w = world({ offers: [offer(OTHER, 'essentials'), offer(MOBILE, 'mobile')] })
+    expect(await enterDefault(w.deps)).toBe('no-default')
+    expect(w.install).not.toHaveBeenCalled()
+    expect(w.deps.restart).not.toHaveBeenCalled()
+    expect(w.said).toEqual([])
+    expect(sessionStorage.getItem(DEFAULT_ENTRY_TRIED_KEY)).toBeNull()
+  })
+
+  it('asks nobody and installs nothing when something already runs here', async () => {
+    const w = world()
+    w.setInstalled(OTHER)
+    expect(await enterDefault(w.deps)).toBe('not-now')
+    expect(w.deps.offered).not.toHaveBeenCalled()
+    expect(w.install).not.toHaveBeenCalled()
+  })
+
+  it('stands aside at /hosts, with a question in the address, when the root screen was asked for, and on a managed door', async () => {
+    history.replaceState(null, '', '/hosts')
+    const atHosts = world()
+    expect(await enterDefault(atHosts.deps)).toBe('not-now')
+    history.replaceState(null, '', '/?select=1')
+    const asked = world()
+    expect(await enterDefault(asked.deps)).toBe('not-now')
+    history.replaceState(null, '', '/')
+    const choosing = world({ rootAsked: true })
+    expect(await enterDefault(choosing.deps)).toBe('not-now')
+    vi.mocked(manageRecord).mockReturnValue({ lineage: 'site', publisher: 'f'.repeat(64) } as never)
+    const managed = world()
+    expect(await enterDefault(managed.deps)).toBe('not-now')
+    ;(globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ = true
+    vi.mocked(manageRecord).mockReturnValue(null)
+    const published = world()
+    expect(await enterDefault(published.deps)).toBe('not-now')
+    for (const w of [atHosts, asked, choosing, managed, published]) {
+      expect(w.deps.offered).not.toHaveBeenCalled()
+      expect(w.install).not.toHaveBeenCalled()
+    }
+  })
+
+  it('leaves the front page standing when the package will not install, and does not try it again this session', async () => {
+    const w = world({ outcome: refused })
+    expect(await enterDefault(w.deps)).toBe('failed')
+    expect(w.deps.restart).not.toHaveBeenCalled()
+    expect(w.deps.cacheImportMap).not.toHaveBeenCalled()
+    // The line it drew is taken down again.
+    expect(w.said.at(-1)).toBeNull()
+    const again = world({ outcome: refused })
+    expect(await enterDefault(again.deps)).toBe('not-now')
+    expect(again.install).not.toHaveBeenCalled()
+  })
+
+  it('never throws on a host that cannot be read', async () => {
+    const w = world({ offered: vi.fn(async () => { throw new Error('offline') }) })
+    expect(await enterDefault(w.deps)).toBe('no-default')
+    expect(w.install).not.toHaveBeenCalled()
+  })
+})
+
+describe('where the entry stands', () => {
+  const MAIN = readFileSync(join(here, '..', 'main.ts'), 'utf8')
+  const BOOT = readFileSync(join(here, 'index.ts'), 'utf8')
+  const SOURCE = readFileSync(join(here, 'default-entry.ts'), 'utf8')
+  const code = SOURCE.split('\n').filter((line: string) => !line.trimStart().startsWith('//')).join('\n')
+
+  it('starts after the root screen and the console, and is never awaited: the front page stands meanwhile', () => {
+    const at = MAIN.indexOf('void acquisition.defaultEntry?.()')
+    expect(at).toBeGreaterThan(MAIN.indexOf('await acquisition.rootScreen?.()'))
+    expect(at).toBeGreaterThan(MAIN.indexOf('acquisition.prompt()'))
+    expect(MAIN).not.toMatch(/await acquisition\.defaultEntry/)
+    // The acquisition stays out of the entry bundle.
+    const main = MAIN.split('\n').filter((line: string) => !line.trimStart().startsWith('//')).join('\n')
+    expect(main).not.toMatch(/bootstrap\/default-entry|enterDefault/)
+  })
+
+  it('knows whether the root screen was asked for before the screen spends the question', () => {
+    expect(BOOT).toMatch(/rootScreen: async \(\) => \{ rootAsked = rootIsAsked\(\); await hostRootScreen\(context\.cacheImportMap\) \},/)
+    expect(BOOT).toMatch(/defaultEntry: async \(\) => \{ await hostDefaultEntry\(rootAsked, context\.cacheImportMap\) \},/)
+  })
+
+  it('opens no door of its own: the same install the console\'s Replicate makes, from this domain alone', () => {
+    expect(code).toMatch(/install: \(pkg, onHeld\) => installPackage\(pkg, \[\], \{ onHeld \}\),/)
+    expect(code).not.toMatch(/override: true|floor: true|byHand|applySelection\(|localStorage\.setItem\(/)
+    expect(code).not.toMatch(/[a-f0-9]{64}/)
+    expect(code).not.toMatch(/@angular|@hypercomb\/essentials|@hypercomb\/shared/)
+  })
+
+  it('asks one way which device this is', () => {
+    const SHOWCASE = readFileSync(join(here, 'showcase.ts'), 'utf8')
+    expect(SHOWCASE).toMatch(/import \{ onPhone \} from '\.\/device'/)
+    expect(SHOWCASE).not.toMatch(/const onPhone =/)
+    expect(SOURCE).toMatch(/import \{ onPhone \} from '\.\/device'/)
+  })
+})

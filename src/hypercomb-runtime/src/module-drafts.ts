@@ -44,7 +44,7 @@
 import { EffectBus, MODULE_DRAFTS_IOC_KEY, SignatureService, broodRecord, broodRecordOnDisk, flagInBrood, isSectionPath, mayRunBee, newReaches, reachPhrase, registerPoolMeaning, replaceSection, sectionIndex, sectionOf, type BroodRecord, type CarriedModuleDraft, type CodeReach, type DraftRestoreOutcome, type ModuleCommitOutcome, type ModuleDraftsProvider } from '@hypercomb/core'
 import { applySelection, installedPackageSig, layersIoFor, unpickRevision, type SelectionOutcome } from './acquire.js'
 import { HOST_PACKAGES_MEANING, formatMember, markerIndices, poolEntryName } from './host-pool.js'
-import { composeDependencies, isOff, namespaceOf, ownerOf, readPicks, sigsOf, walkTree, within, type Picks, type TreeWalk } from './package-tree.js'
+import { composeDependencies, isOff, namespaceOf, ownerOf, parentOf, readPicks, sigsOf, walkTree, within, type Picks, type TreeWalk } from './package-tree.js'
 import { readOffUnits, writeOffUnits } from './package-units.js'
 import type { ReplicationIo } from './replication-walker.js'
 import { reminifyRegistered } from './reminify.js'
@@ -1255,6 +1255,21 @@ export const commitSelection = async (label: string, deps: ModuleDraftDeps = liv
       else if (name && touches(at)) next = await mint(child, at)
       if (next !== child) changed = true
       cells.push(next === child || typeof entry !== 'string' ? entry : entry.replace(child, next))
+    }
+    // A PICKED PACKAGE THIS LAYER DOES NOT CARRY YET JOINS UNDER IT, exactly as
+    // the walk lays it (package-tree.ts walkTree). A package only another root
+    // carries — one taken from a domain the participant follows — is part of
+    // what runs here, so it is part of the root saved from it (jwize,
+    // 2026-12-01: "follow other domains and use there packages as well … save
+    // a new root signature for the install"). It used to be refused as a path
+    // "the installed package has no".
+    const spelled = (Array.isArray(record.cells) ? record.cells : []).find((entry): entry is string => typeof entry === 'string')
+    for (const [at, layer] of folded) {
+      if (found.has(at) || parentOf(at) !== path) continue
+      found.add(at)
+      const joined = await mint(layer, at)
+      cells.push(spelled ? spelled.replace(bareSig(spelled), joined) : joined)
+      changed = true
     }
     const follow = (field: 'criticalBees' | 'bootBees'): unknown[] | undefined => !path && Array.isArray(record[field])
       ? (record[field] as unknown[]).flatMap(entry => {

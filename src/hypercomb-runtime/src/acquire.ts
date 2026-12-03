@@ -1201,7 +1201,7 @@ const PREVIOUS_ROOTS = 5
 
 /**
  * THE ROOTS THAT RAN HERE BEFORE, newest first — read from the activation
- * record. The shell's root screen lists them (hypercomb-web root-override.ts):
+ * record. The shell's root screen lists them (root-screen.ts):
  * "what ran before this" is the first thing a rescue reaches for, and nothing
  * said it. It is a HINT for a list, never authority: whether a root may be
  * taken is asked of the signature store and the gate, not of this.
@@ -1220,6 +1220,32 @@ export const nextPreviousRoots = (leaving: string | null, taking: string, earlie
     .filter(sig => SIG_RE.test(sig) && sig !== taking)
     .slice(0, PREVIOUS_ROOTS)
 
+/** THE ONE WRITER OF THE ACTIVATION RECORD: an activation writes it whole, and a
+ *  root forgotten from its `previous` writes it back with that one list shorter.
+ *  Nothing else may. */
+const writeActivationRecord = (record: Record<string, unknown>): void => {
+  localStorage.setItem(INSTALL_MANIFEST_KEY, JSON.stringify(record))
+}
+
+/**
+ * FORGET ONE ROOT THAT RAN HERE BEFORE (jwize, 2026-12-01: "remove installs from
+ * the install history as well"). Only the record's `previous` is rewritten:
+ * what runs, the modules the record names and every held byte stay exactly as
+ * they were, so the root's signature can still be taken (root-screen.ts, the
+ * HELD door). True when the record named it.
+ */
+export const forgetPreviousRoot = (sig: string): boolean => {
+  try {
+    const record = JSON.parse(localStorage.getItem(INSTALL_MANIFEST_KEY) ?? 'null') as Record<string, unknown> | null
+    const listed = record && typeof record === 'object' ? record['previous'] : null
+    if (!record || !Array.isArray(listed)) return false
+    const kept = listed.filter(entry => entry !== sig)
+    if (kept.length === listed.length) return false
+    writeActivationRecord({ ...record, previous: kept })
+    return true
+  } catch { return false }
+}
+
 const activate = async (
   packageSig: string,
   inventory: PackageInventory,
@@ -1235,7 +1261,7 @@ const activate = async (
     let earlier: string[] = []
     try { earlier = previousRoots(JSON.parse(localStorage.getItem(INSTALL_MANIFEST_KEY) ?? 'null')) } catch { earlier = [] }
     stampInstalledPackage(packageSig)
-    localStorage.setItem(INSTALL_MANIFEST_KEY, JSON.stringify({
+    writeActivationRecord({
       version: 2,
       layers: inventory.layers,
       bees: [...bees],
@@ -1246,7 +1272,7 @@ const activate = async (
       // Answerable to the channel the participant follows — the web has no
       // bundled authority, because the origin is the shell, not a host.
       source: 'sentinel',
-    }))
+    })
     // Per-bee dependency closure, read by the preloader when it lazy-loads a
     // bee's deps. A global rather than storage because it is re-derived every
     // boot from the manifest above.

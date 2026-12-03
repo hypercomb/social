@@ -122,7 +122,7 @@ import { postCommunityDomainsToServiceWorker } from '@hypercomb/runtime/sw-domai
 // AOT compiler). `ioc.web` above is what installs the ambient `register()` /
 // `get()` globals the narrow modules expect at their module scope, which is
 // why narrowing is safe here and the import ORDER is not cosmetic.
-import { IMPORT_MAP_STORAGE_KEY, resolveImportMap, sessionBound } from './import-map'
+import { IMPORT_MAP_STORAGE_KEY, cacheImportMap, resolveImportMap, sessionBound } from './import-map'
 // Only the LOADER is compiled in — the acquisition it loads is not. That
 // bundle is fetched by signature at boot and verified before it runs, so
 // nothing below imports it and the type is the only thing that crosses.
@@ -133,6 +133,21 @@ import { standAtManagedSite, type UrlBaseNavigation } from './bootstrap/manage-b
 import { signatureCatalogs } from './locales'
 
 import { mountSurfaces, scoreboardLine, surfaceReport } from './surfaces'
+// Only the ASKING half: the console's word and the address (storage and the
+// address, nothing else). The screen itself is acquisition and arrives with
+// the pinned bootstrap.
+import { askRootOverride } from '@hypercomb/runtime/root-ask'
+
+// THE ROOT SCREEN'S CONSOLE DOOR: `hypercomb.root()`, or `hypercomb.root('<sig>')`
+// to fill its field. Defined here, before boot, so it answers even when the
+// package that should have come up never does — a broken build is exactly when
+// it is needed. It takes nothing: it leaves a note and restarts, and the screen
+// then stands before any package code (boot(), below). A package that adds its
+// own words to the same object keeps this one.
+;(window as unknown as { hypercomb?: Record<string, unknown> }).hypercomb = {
+  ...(window as unknown as { hypercomb?: Record<string, unknown> }).hypercomb,
+  root: askRootOverride,
+}
 
 /** Register the OPFS module server. It serves `/@resource/<sig>` from the
  *  flat root; without it, composed pages 404 their shared chrome. */
@@ -267,7 +282,7 @@ const boot = async (): Promise<void> => {
   // the preloader goes looking.
   let acquisition: BootstrapHandle | null = null
   try {
-    acquisition = await loadBootstrap({ reason: 'cold' })
+    acquisition = await loadBootstrap({ reason: 'cold', cacheImportMap })
   } catch (error) {
     console.error('[shim] bootstrap failed to load', error)
   }
@@ -285,7 +300,21 @@ const boot = async (): Promise<void> => {
     ))
     return
   }
+  // THE ROOT SCREEN (bootstrap/root-screen.ts) — what runs at this address is a
+  // root taken by its signature, an operating system of the participant's
+  // choice, and this is where one is set or put back. Asked for from the
+  // console (`hypercomb.root()`), the address (`?root`) or the host console's
+  // own "Set the root", it stands HERE: after the one-way door gate, and before
+  // the host console, every dependency and every bee — so no package code has
+  // run on a page it is drawn on. A take restarts the page; going on without a
+  // change falls through. A pin from before the screen existed has none.
+  await acquisition.rootScreen?.()
   acquisition.prompt()
+  // THE HOST'S DEFAULT PACKAGE FOR THIS DEVICE (bootstrap/default-entry.ts): a first
+  // visit to a host that offers a package named `mobile` or `desktop` enters the one
+  // for its device. Not awaited — the front page stands while the package arrives, and
+  // the page starts again on it. It does nothing once anything is installed here.
+  void acquisition.defaultEntry?.()
   ;(window as any).__hcBoot('host console shown before package loading')
 
   // Dependency namespaces self-register their services before anything asks

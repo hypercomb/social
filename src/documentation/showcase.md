@@ -18,10 +18,12 @@ recommendation").
   origin), closed, each opening onto what that peer publishes. One row is open
   at a time. A stranger follows nothing there, so they see only the showcase;
   you, following your peers, see your whole network. On a phone that is all
-  there is, with the follow input fixed at the bottom; the desktop keeps the
-  setup beneath it, because it is the dashboard and the hosting (jwize:
-  "desktop gets everything"). The front door draws it
-  (`hypercomb-shim/src/bootstrap/showcase.ts`).
+  there is. On a desktop the setup, the dashboard and the hosting (jwize:
+  "desktop gets everything"), waits behind the Manage icon, as *Manage this
+  hive*: since 2026-10-25 arrival is the search and the tiles on every screen.
+  What a desktop RUNS at the address is a root that browser took, set from
+  that setup ([root-override.md](root-override.md), "On the minimal host").
+  The front door draws it (`hypercomb-shim/src/bootstrap/showcase.ts`).
 - **A straightforward list, the whole width of the screen** (jwize,
   2026-10-25: "we want to stick to that really straightforward list that takes
   up the whole screen width and gives room for you to see and do stuff and open

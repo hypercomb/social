@@ -27,20 +27,40 @@
 // possible boot.
 
 import { hideHostPanel, showHostPanel } from './host-panel'
+import { hideHostsDoor, showHostsDoor } from './hosts-door'
+import { rootIsAsked } from '@hypercomb/runtime/root-ask'
+import { hostDefaultEntry } from './default-entry'
 import { registerManagedPublish } from './managed-publish'
+import { hostRootScreen } from './root-screen'
 
 export type BootstrapContext = {
   /** Why the shim loaded us: 'cold' when nothing mounted, 'warm' otherwise.
    *  Present so this bundle can grow an update check without the shim having
    *  to learn what an update is. */
   reason?: 'cold' | 'warm'
+  /** Cache the import map a newly taken root makes, so the restart replays it
+   *  (the entry's import-map.ts). Handed in because it reads the Store, which
+   *  this bundle reaches through IoC and never bundles. */
+  cacheImportMap?: () => Promise<void>
 }
 
 export type Acquisition = {
   /** Put the add-a-domain card up. Idempotent. */
   prompt(): void
-  /** Let an imported surface take over after its first pulse. */
+  /** Let an imported surface take over after its first pulse. The host keeps
+   *  one word on the page, `hosts` (hosts-door.ts): the way back to where what
+   *  runs here is managed. */
   dismiss(): void
+  /** THE ROOT SCREEN (root-screen.ts): resolves at once unless the console or
+   *  the address asked for it. Awaited before the console is shown and before
+   *  any package code loads. Optional: a pin from before 2026-12 has none. */
+  rootScreen?(): Promise<void>
+  /** THE HOST'S DEFAULT PACKAGE FOR THIS DEVICE (default-entry.ts): on a first
+   *  visit, `mobile` on a phone and `desktop` otherwise, when this domain
+   *  offers one under that name. Started after the console is shown and never
+   *  awaited: the front page stands while the package arrives, and the page
+   *  starts again on it. Optional: a pin from before 2026-12 has none. */
+  defaultEntry?(): Promise<void>
 }
 
 /**
@@ -51,14 +71,28 @@ export type Acquisition = {
  * consumer-requested by doctrine (install-by-replication.md: "The consumer
  * asks; the icon is the answer; the human decides"), so the only thing that
  * ever writes to the heap is a person clicking a package.
+ *
+ * ONE EXCEPTION, the owner's and opt-in per host (jwize, 2026-12-02: "mobile
+ * is the default for mobile and desktop for desktop"): a domain that offers a
+ * package named `mobile` or `desktop` has set its entrance, and a first visit
+ * enters the one for its device (default-entry.ts). A host that names neither
+ * installs nothing on its own, as before.
  */
-export const boot = (_context: BootstrapContext = {}): Acquisition => {
+export const boot = (context: BootstrapContext = {}): Acquisition => {
   // A MANAGED SITE DOOR publishes one root with its own listed key
   // (managed-publish.ts). Lent here, before the first pulse, so the bees that
   // draw the card find it; it lives in this bundle because the key, the invite
   // and the index signing do — main.js carries no signer at all.
   registerManagedPublish()
-  return { prompt: showHostPanel, dismiss: hideHostPanel }
+  // Whether the root screen was asked for is read BEFORE the screen spends the question.
+  let rootAsked = false
+  return {
+    // The console and the door are the same place: only one of them is up.
+    prompt: () => { hideHostsDoor(); showHostPanel() },
+    dismiss: () => { hideHostPanel(); showHostsDoor() },
+    rootScreen: async () => { rootAsked = rootIsAsked(); await hostRootScreen(context.cacheImportMap) },
+    defaultEntry: async () => { await hostDefaultEntry(rootAsked, context.cacheImportMap) },
+  }
 }
 
 export { acquire, installPackage, installedPackageSig, listHostPackages } from './replicate'

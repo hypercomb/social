@@ -212,6 +212,20 @@ a package…** (`sharing/host-package.ts`). Two acts, and they stay two:
   failure says how far it got: nothing sent, the files did not all arrive (no pointer
   moved), or the host holds every file and the pointer did not move.
 
+**A package only another root carries is saved with the rest** (*2026-12-01*, jwize:
+"follow other domains and use there packages as well … save a new root signature for
+the install"). Turning on a package a followed domain lists and this root does not
+carry lays it over the trunk as a pick, and Save folds it in under its parent, with
+the bundles it brought, exactly where the walk lays it. It used to be refused as a
+path "the installed package has no" (found on a minimal host: a root saved without
+`games`, `games` turned on from another domain, then Save).
+
+**The root itself is set on the shell's screen.** Beside *Save as a package…*, **Set
+another root…** starts the page again on the root screen
+([root-override.md](root-override.md)): another root by its signature, one that ran
+here before, a line taken off that list. On the minimal host, which has no command
+line, the desk is reached by the host's own `hosts` word in the corner of the page.
+
 It is no revision picker: a root domain stays on and off. The commit port is loaded
 by the web shell at boot (it used to register only when the chat window's chunk
 loaded, so `module commit` and Save answered "not available" until the chat had been
