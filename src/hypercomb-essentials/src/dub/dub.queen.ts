@@ -10,7 +10,9 @@ import { QueenBee, EffectBus } from '@hypercomb/core'
  * is an authoring tool, never part of a published page: a press on a sentence
  * does nothing until this word turns the editor on, it is never on in a
  * visitor's shell, and it is off again on the next load. Takes already kept
- * play whether it is on or off.
+ * play whether it is on or off. The presentation's own Manage button throws
+ * the same switch (jwize, 2026-12-02: "edit the lines on the presentation
+ * while in the manage mode").
  *
  *   dub        toggle the audio editor
  *   dub on     turn it on for this session
@@ -30,7 +32,7 @@ export class DubQueenBee extends QueenBee {
   readonly namespace = 'diamondcoreprocessor.com'
   override genotype = 'presentation'
   readonly command = 'dub'
-  override description = 'Turn the audio editor on or off: press a sentence under a presentation to record your own voice for it or edit its words'
+  override description = 'Turn managing on or off: press a sentence under a presentation to edit its words, dictate them, record your voice, or voice it through the audio API'
   override descriptionKey = 'slash.dub'
   override options = ['on', 'off', 'offer @<host>', 'sync [@<host>]', 'banks', 'use <name|default|none>']
   override examples = [
