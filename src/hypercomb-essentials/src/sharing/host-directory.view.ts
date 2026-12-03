@@ -1166,6 +1166,8 @@ export class HostDirectoryElement extends HTMLElement {
   #codeGate: CodeGate | null = null
 
   #creations = new Map<string, { rows: CreationRow[]; answered: boolean }>()
+  /** The domain whose creations the creations view lists: the open domain's, or this hive's own (`#home`). */
+  #creationsOf = ''
   #mine: MineRow[] = []
 
   #busy = ''
@@ -2145,6 +2147,7 @@ export class HostDirectoryElement extends HTMLElement {
       // THE HOST ITSELF: what else it serves, its own door, and letting it go.
       const creations = button('hd-link', t('hosts.creations.title', 'Creations on {host}', { host: this.#scope }))
       creations.addEventListener('click', () => {
+        this.#creationsOf = this.#scope
         this.#view = 'creations'
         this.#render()
         EffectBus.emit('hosts:creations', { zone: this.#scope })
@@ -2168,6 +2171,21 @@ export class HostDirectoryElement extends HTMLElement {
       })
       addLine(glyphed(remove, 'removeIcon'))
     } else {
+      // THE HIVE'S OWN DOMAIN SERVES CREATIONS TOO (jwize 2026-12-03, in a hive running at jwize.com: "I only see
+      // hosts and open to jwize.com and hypercomb.com but no way to apply to jwize.com"). A hive that runs at a
+      // domain's own address has that domain as THIS row, and this row offered only what runs here — so what the
+      // domain's people made could be listed from every hive except the one standing on it. The same list and the
+      // same switch as on any other domain: asked on demand, showing one adds a shaded tile, walking in takes it.
+      if (this.#home) {
+        const creations = button('hd-link', t('hosts.creations.title', 'Creations on {host}', { host: this.#home }))
+        creations.addEventListener('click', () => {
+          this.#creationsOf = this.#home
+          this.#view = 'creations'
+          this.#render()
+          EffectBus.emit('hosts:creations', { zone: this.#home })
+        })
+        addLine(glyphed(creations, 'creationsIcon'))
+      }
       if (this.#mine.length) {
         const mine = button('hd-link', t('hosts.mine.open', 'In your hive ({count})', { count: this.#mine.length }))
         mine.addEventListener('click', () => { this.#view = 'mine'; this.#render() })
@@ -3907,7 +3925,8 @@ export class HostDirectoryElement extends HTMLElement {
   }
 
   #renderCreations(body: HTMLElement): void {
-    const zone = this.#scope
+    // Whose list this is was set by the press that opened it: an open domain's, or this hive's own domain.
+    const zone = this.#creationsOf || this.#scope
     const head = make('div', 'hd-crumbs')
     const back = button('hd-back', '', t('hosts.revisions.back', 'Back to the list'))
     back.append(glyph('backIcon'))
