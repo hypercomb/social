@@ -46,3 +46,49 @@ describe('a toast with a key already on screen', () => {
     expect(drone().toasts.find(t => t.key === 'count' && !t.fading)).toBeUndefined()
   })
 })
+
+// A PRESS THAT RUNS A LINE RUNS IT ONCE. The room-asks toast binds "Turn on
+// <word>" to `command-line:remote-submit`; sent with emit() the press was kept
+// and handed to the command line when it subscribed, so a press made before the
+// command line was up ran the word later, with nobody pressing anything.
+describe('a toast button', () => {
+  const late = (effect: string): unknown[] => {
+    const heard: unknown[] = []
+    const off = EffectBus.on(effect, payload => { heard.push(payload) })
+    off()
+    return heard
+  }
+  const showAndPress = (effect: string, payload: unknown, legacy = false): void => {
+    EffectBus.emit('toast:show', legacy
+      ? { type: 'info', message: `press ${effect}`, duration: 0, actionLabel: 'Go', actionEffect: effect, actionPayload: payload }
+      : { type: 'info', message: `press ${effect}`, duration: 0, actions: [{ label: 'Go', effect, payload }] })
+    const toast = drone().toasts.find(t => t.message === `press ${effect}`)!
+    if (legacy) drone().executeAction(toast.id)
+    else drone().executeActionAt(toast.id, 0)
+  }
+
+  it('that says a line is heard by a listener already there, and never by one that comes later', () => {
+    const heard: unknown[] = []
+    const off = EffectBus.on('command-line:remote-submit', payload => { heard.push(payload) })
+    showAndPress('command-line:remote-submit', { text: 'record' })
+    off()
+    expect(heard).toEqual([{ text: 'record' }])
+    expect(late('command-line:remote-submit')).toEqual([])
+  })
+
+  it('is a command for every line-to-run and chord effect, on both press paths', () => {
+    for (const effect of ['command:submit', 'voice:submit', 'keymap:invoke']) {
+      showAndPress(effect, { text: 'x' })
+      expect(late(effect), effect).toEqual([])
+    }
+    showAndPress('legacy:submit', { text: 'y' }, true)
+    expect(late('legacy:submit')).toEqual([])
+  })
+
+  it('that opens a door still reaches a view made by the press', () => {
+    // A door's listener is a lazily loaded view the first press makes, and the
+    // bus's replay of that press is what opens it — that stays.
+    showAndPress('test:door-open', { at: 'here' })
+    expect(late('test:door-open')).toEqual([{ at: 'here' }])
+  })
+})
