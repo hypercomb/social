@@ -282,7 +282,7 @@ that shows it as a proposal rather than as something already typed.
 | Behaviour self-declaration | `hypercomb-core/src/core/machine-grammar.ts` |
 | Grant ceiling | `hypercomb-core/src/core/machine-admission.ts` |
 | Training prompt + catalogue | `hypercomb-shared/ui/chat-window/hypercomb-grammar.ts` |
-| Chat send + host path | `hypercomb-shared/ui/chat-window/chat-window.component.ts` |
+| Chat send + host path | `hypercomb-runtime/src/chat-window/ui/chat-window/chat-window.ts` |
 | Bridge ask minting | `hypercomb-essentials/src/assistant/llm.queen.ts` |
 | Bridge ops | `hypercomb-essentials/src/assistant/claude-bridge.worker.ts` |
 | Console | `hypercomb-essentials/src/assistant/providers-window.view.ts` |
