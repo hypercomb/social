@@ -418,4 +418,26 @@ describe('the third way through — your voices\' word (page-safety-gate.ts)', (
     await settle(500)
     expect(post()?.querySelector('.postit-vouched-held')?.textContent).toBe('Held: 0 of the 1 voices you require for sealed.')
   })
+
+  it('a vouched page whose bytes are not here is drawn once a pass, never as text under the last line', async () => {
+    held()
+    pages.delete(FOREIGN)
+    gate.ask = async (_sig, asking) => { asking?.('r1'); return answered('r1', true) }
+    EffectBus.emit('decorations:changed', {})
+    await settle(500)
+    expect(post()?.querySelector('.postit-page')?.shadowRoot?.textContent).toContain('has not arrived yet')
+    const drawn: { inert: boolean }[] = []
+    const watch = new MutationObserver(records => {
+      for (const record of records) for (const node of Array.from(record.addedNodes)) {
+        if (node instanceof HTMLElement && node.classList.contains('hc-postit-view')) drawn.push({ inert: !!node.querySelector('.postit-inert') })
+      }
+    })
+    watch.observe(document.body, { childList: true })
+    gate.ask = async () => answered('r1', true)
+    window.dispatchEvent(new Event('synchronize'))
+    await settle(500)
+    watch.disconnect()
+    expect(drawn.filter(each => each.inert)).toEqual([])
+    expect(post()?.querySelector('.postit-page')?.shadowRoot?.textContent).toContain('has not arrived yet')
+  })
 })

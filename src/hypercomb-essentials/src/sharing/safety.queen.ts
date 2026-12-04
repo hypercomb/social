@@ -247,10 +247,12 @@ export class SafetyQueenBee extends QueenBee {
       this.#answer(read.requirements, line.as ? [read.answer(line.as)] : [], reading.unread)
       return
     }
+    // A flag another host still names is counted as the unsafe word it is (#261).
     const count = (verdict: SafetyVerdict): number => reading.claims.filter(read => read.claim.verdict === verdict).length
-    // The hosts that hold a claim read: a voice read by key counts its host
-    // whether or not that host listed anyone.
-    const holding = new Set(reading.claims.flatMap(read => read.hosts)).size
+      + (verdict === 'unsafe' ? reading.flags.length : 0)
+    // The hosts that hold a claim or a flag read: a voice read by key counts
+    // its host whether or not that host listed anyone.
+    const holding = new Set([...reading.claims, ...reading.flags].flatMap(read => read.hosts)).size
     say(t('safety.found', 'safety: {subject} has {safe} safe, {unsafe} unsafe and {unclear} unclear, read from {listed} of the {hosts} hosts asked. Each was read from its claimer\'s own signed index.', {
       subject: short(line.subject), safe: count('safe'), unsafe: count('unsafe'), unclear: count('unclear'), listed: holding, hosts: reading.asked.length,
     }))

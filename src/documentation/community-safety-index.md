@@ -603,6 +603,24 @@ in the follow-up, each with a test that fails without its fix:
 - Text said nothing runs because of a claim, the review card said nothing runs until you review the page,
   and file headers said no gate asks.
 
+Then, 2026-12-04, from what that review's last probes showed, each again with a test that fails without it:
+
+- A pass that joined an ask still waiting on the hosts was never told which requirements it was under, so a
+  page up under other requirements stayed up until the answer came. It is told now, and the page comes
+  down first; an answer already given is reused without telling anyone.
+- A filler chosen by a mark (`fill`) names its layer, not where its tile stands, and was judged where the
+  vouched page stands. It stays out of a page your voices let run.
+- A vouched page kept a part seated after its review was taken back, until something rebuilt the page. It
+  remembers what it seated, and is built again once any part would be decided otherwise.
+- A record read stopped at the first answer a host gave, even a site's own fallback page, and read a body
+  with no length to its end. Bytes are taken only when they are the signature's, the other shape is asked
+  otherwise, and no more than 256 KiB is ever read.
+- An unread answer that took longer than its 15 seconds to come was stale on arrival, so a down host was
+  asked on every pass. Its 15 seconds count from when it came.
+- A post-it whose vouched bytes were not here was drawn as text under the last answer's line on every pass,
+  then drawn again. It is left alone until the answer. The `safety` word counts a flag held elsewhere as
+  the unsafe word it is.
+
 **Read against the doctrine codex** (the repo's copy, 2026-12-03)
 
 | Axiom | Where this stands on it |
@@ -633,8 +651,11 @@ not placed.
   that does not name the subject withdraws their vouch there. That too only holds a page back.
 - **Held parts in other sealed pages.** A part the review gate holds is seated, and runs sealed, in a page
   that runs sealed on your review, a trusted domain, or your own page with a sealed part (2026-11-16). A
-  page your voices let run seats only parts that may run on their own. Open for jwize: keep the
-  difference, or hold such parts out of every sealed page until they are reviewed.
+  page your voices let run seats only parts that may run on their own. jwize, 2026-12-04: such a part may
+  always be let in, but only by clicking through a disclaimer. Not built: its own change.
+- **A filler chosen by a mark, in your own page.** It is judged where your page stands, not where its tile
+  stands (2026-11-16); a filler whose tile sits under an adopted root could be seated into a page that runs
+  as the hive. Not changed here; to be checked on its own.
 - **The sealed bar is announced late.** The line below a sealed page is a live region inserted with its
   text, so a screen reader may not read it when the page first stands.
 - **The other surfaces.** A part seated in a page, a room's bundle (`room-view.drone.ts` refuses any page

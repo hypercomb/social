@@ -264,6 +264,8 @@ describe('safety <subject>', () => {
     await safety(SUBJECT)
     expect(said.some(line => line.includes('nobody has claimed anything'))).toBe(false)
     expect(said.some(line => line.includes('still says page unsafe on old.example'))).toBe(true)
+    // And it is counted as the unsafe word it is, from the host that holds it.
+    expect(said.some(line => line.includes('has 0 safe, 1 unsafe and 0 unclear, read from 1 of the'))).toBe(true)
     expect(said.at(-1)).toContain('this is shown')
   })
 

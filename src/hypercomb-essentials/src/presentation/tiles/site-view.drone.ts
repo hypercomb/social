@@ -65,6 +65,10 @@ type MountState = {
    *  again only under these, and its parts seat only when each may run on its
    *  own. Absent for a page that runs for any other reason. */
   vouchedUnder?: string
+  /** A page your voices let run: each part it asked to seat, and whether it
+   *  seated. It is built again once any of them would be decided otherwise
+   *  (a part reviewed, or its review taken back). */
+  seatedParts?: readonly { readonly route: readonly string[]; readonly sig: string; readonly seated: boolean }[]
   /** A sealed page's bytes that were not here when it was built: it is built again once one arrives. */
   absent?: readonly string[]
   /** The tile and layer a sealed page was built from (page-run-gate.ts sealedBuiltFrom). */
@@ -1146,7 +1150,8 @@ export class SiteViewDrone extends Drone {
         ? (await Promise.all(mounted.absent.map(sig => store.getResource(sig).catch(() => null)))).some(Boolean)
         : false
       if (gen !== this.#gen) return
-      if (this.#mount === mounted && builtFrom === mounted.builtFrom && !arrived) {
+      const partsStand = (mounted.seatedParts ?? []).every(part => mayRunPage(part.route, part.sig) === part.seated)
+      if (this.#mount === mounted && builtFrom === mounted.builtFrom && !arrived && partsStand) {
         mounted.sitePath = [...segments]
         if (vouchedUnder !== null) mounted.vouchedUnder = vouchedUnder
         return
@@ -1161,8 +1166,16 @@ export class SiteViewDrone extends Drone {
     // run sealed with it. A page your voices let run is the bytes they vouched
     // for and nothing more: a part another tile would seat into it seats only
     // when it may run on its own, and its hole shows the page's own version
-    // otherwise. Any other sealed page seats every part (2026-11-16).
-    const seats = vouchedUnder === null ? undefined : (route: readonly string[], sig: string): boolean => mayRunPage(route, sig)
+    // otherwise. A filler chosen by a mark has no known place to ask that of,
+    // so it is left out of such a page. Any other sealed page seats every part
+    // (2026-11-16).
+    const seatedParts: { route: readonly string[]; sig: string; seated: boolean }[] = []
+    const seats = vouchedUnder === null ? undefined : (route: readonly string[] | null, sig: string): boolean => {
+      if (route === null) return false
+      const seated = mayRunPage(route, sig)
+      seatedParts.push({ route: [...route], sig, seated })
+      return seated
+    }
     const rawHtml = await composeTraits(segments, await composeDivision(segments, authored, seats), seats)
     const root = document.documentElement
     // This frame's secret: a link or the right button counts only when it
@@ -1248,7 +1261,7 @@ export class SiteViewDrone extends Drone {
       shownSig: shownVersion?.sig ?? null,
       sitePath: [...segments],
       sealed: true,
-      ...(vouchedUnder !== null ? { vouchedUnder } : {}),
+      ...(vouchedUnder !== null ? { vouchedUnder, seatedParts } : {}),
       absent: sealed.absent,
       builtFrom: sealed.builtFrom,
       unmount: () => {
@@ -1337,7 +1350,9 @@ export class SiteViewDrone extends Drone {
     // A part that may run but is not this hive's own does not drop out: the
     // whole page runs sealed instead, and every part shows in it.
     let sealedPart = false
-    const ownPart = (route: readonly string[], sig: string): boolean => {
+    const ownPart = (at: readonly string[] | null, sig: string): boolean => {
+      // A filler chosen by a mark is judged where this page stands, as before.
+      const route = at ?? segments
       if (!mayRunPage(route, sig)) return false
       if (pageRunsSealed(route, sig)) { sealedPart = true; return false }
       return true

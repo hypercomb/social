@@ -716,7 +716,11 @@ export class PostitViewDrone extends Drone {
     if (sig && !reviewed) {
       if (gen !== this.#gen || this.#vm()?.mode !== POSTIT_VIEW) return
       const up = this.#post?.isConnected && this.#vouched?.sig === sig ? this.#vouched : null
-      if (!up) this.#drawPost(shown, { runs: false, apart: false, line: undefined, vouchedUnder: null })
+      // A page whose bytes are not here runs nothing whatever is decided: a
+      // post already showing it is left alone until the answer, not drawn as
+      // text for a moment under the last answer's line.
+      const showsAbsent = page === null && !!this.#post?.isConnected && this.#line?.sig === sig
+      if (!up && !showsAbsent) this.#drawPost(shown, { runs: false, apart: false, line: undefined, vouchedUnder: null })
       safety = await askPageSafety(sig, undefined, requirements => {
         if (gen !== this.#gen || this.#vm()?.mode !== POSTIT_VIEW) return
         // What is on screen already answers to these requirements (the page,

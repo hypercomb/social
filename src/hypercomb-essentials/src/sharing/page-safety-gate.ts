@@ -145,7 +145,7 @@ export const PAGE_SAFETY_RETRY_MS = 15_000
  *  answers holds the page, never the gate. */
 export const PAGE_SAFETY_DEADLINE_MS = 20_000
 
-type Asked = { readonly at: number; readonly keep: number; readonly decision: Promise<PageSafetyDecision> }
+type Asked = { readonly at: number; readonly keep: number; readonly decision: Promise<PageSafetyDecision>; readonly answered: { done: boolean } }
 const asked = new Map<string, Asked>()
 
 /** Forget every answer this tab is reusing. */
@@ -169,9 +169,10 @@ const withDeadline = <T>(work: Promise<T>, ms: number): Promise<T> => new Promis
  * is `shown`.
  *
  * `asking` is told the signature of your requirements just before the hosts
- * are asked, and never when an answer is reused: a surface keeping a page up
- * on an answer given under other requirements takes it down then, and says
- * that your voices are being asked.
+ * are asked, and when a pass joins an ask still waiting on them; never when an
+ * answer already given is reused. A surface keeping a page up on an answer
+ * given under other requirements takes it down then, and says that your
+ * voices are being asked.
  */
 export const askPageSafety = async (
   subject: string, deps: PageSafetyDeps = livePageSafetyDeps, asking?: (requirements: string) => void,
@@ -185,7 +186,12 @@ export const askPageSafety = async (
   const key = `${sig}\n${held.sig}`
   const now = deps.now()
   const reuse = asked.get(key)
-  if (reuse && fresh(reuse, now)) return reuse.decision
+  if (reuse && fresh(reuse, now)) {
+    // Joining an ask another pass started: this pass is under these
+    // requirements too, and nothing has answered to them yet.
+    if (!reuse.answered.done) { try { asking?.(held.sig) } catch { /* a surface's trouble is not the gate's */ } }
+    return reuse.decision
+  }
   for (const [old, entry] of asked) if (!fresh(entry, now)) asked.delete(old)
   try { asking?.(held.sig) } catch { /* a surface's trouble is not the gate's */ }
   const decision = (async (): Promise<PageSafetyDecision> => {
@@ -204,11 +210,15 @@ export const askPageSafety = async (
     if (reading.unread.length) return SHOWN(sig, 'unread', null, held.sig, reading.unread)
     return pageSafetyDecision(sig, safetyOf(sig, 'page', [...reading.claims, ...reading.flags], requirements), held.sig)
   })()
-  const entry: Asked = { at: now, keep: PAGE_SAFETY_REUSE_MS, decision }
+  const answered = { done: false }
+  const entry: Asked = { at: now, keep: PAGE_SAFETY_REUSE_MS, decision, answered }
   asked.set(key, entry)
   const decided = await decision
-  // An answer that could not be read whole holds the page, and is asked again soon.
-  if (decided.why === 'unread' && asked.get(key) === entry) asked.set(key, { ...entry, keep: PAGE_SAFETY_RETRY_MS })
+  answered.done = true
+  // An answer that could not be read whole holds the page, and is asked again
+  // soon: counted from when it came, since an ask that waited out the hosts
+  // took longer than the window itself.
+  if (decided.why === 'unread' && asked.get(key) === entry) asked.set(key, { ...entry, at: deps.now(), keep: PAGE_SAFETY_RETRY_MS })
   return decided
 }
 

@@ -238,11 +238,38 @@ export interface SafetyReadDeps {
   bytes(host: string, sig: string): Promise<Uint8Array | null>
 }
 
+/** A response's body, or null once it passes `max` bytes: read in pieces, and
+ *  the rest never pulled. */
+const readAtMost = async (res: Response, max: number): Promise<Uint8Array | null> => {
+  const reader = res.body?.getReader?.()
+  if (!reader) {
+    const whole = new Uint8Array(await res.arrayBuffer())
+    return whole.byteLength > max ? null : whole
+  }
+  const pieces: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > max) { void reader.cancel().catch(() => void 0); return null }
+    pieces.push(value)
+  }
+  const bytes = new Uint8Array(total)
+  let at = 0
+  for (const piece of pieces) { bytes.set(piece, at); at += piece.byteLength }
+  return bytes
+}
+
 /** The bytes a host serves at a signature, within the fetch deadline
  *  (bounded-fetch.ts): a host that takes the request and never answers is a
  *  host that could not be read, never a gate left waiting. Read no further
- *  than SAFETY_BYTES_MAX. The two shapes a host may serve bytes at are asked
- *  in turn, as readBySig asks them (derivation-attestation.ts). */
+ *  than SAFETY_BYTES_MAX, whatever length the host says or leaves out. The
+ *  two shapes a host may serve bytes at are asked in turn, as readBySig asks
+ *  them (derivation-attestation.ts), and bytes are taken only when they are
+ *  the signature's: a host that answers one shape with a page of its own (a
+ *  site's fallback) is asked the other, and a host that served neither whole
+ *  could not be read. */
 const readSafetyBytes = async (host: string, sig: string): Promise<Uint8Array | null> => {
   if (!SIG_RE.test(sig)) return null
   let failed = false
@@ -253,8 +280,9 @@ const readSafetyBytes = async (host: string, sig: string): Promise<Uint8Array | 
       if (res.status === 204 || res.status === 404 || res.status === 410) continue
       if (!res.ok) { failed = true; continue }
       if (Number(res.headers?.get?.('content-length') ?? 0) > SAFETY_BYTES_MAX) continue
-      const bytes = new Uint8Array(await res.arrayBuffer())
-      if (bytes.byteLength > SAFETY_BYTES_MAX) continue
+      const bytes = await readAtMost(res, SAFETY_BYTES_MAX)
+      if (!bytes) continue
+      if (await signBytes(bytes) !== sig) { failed = true; continue }
       return bytes
     } catch { failed = true }
   }

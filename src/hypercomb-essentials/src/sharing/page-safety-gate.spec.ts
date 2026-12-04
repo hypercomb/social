@@ -366,6 +366,27 @@ describe('askPageSafety: the live ask', () => {
     expect(await askPageSafety(SUBJECT, live(deps), () => { throw new Error('the surface') })).toMatchObject({ runs: false, why: 'weighed' })
   })
 
+  it('tells a pass that joins an ask still waiting on the hosts, under which requirements', async () => {
+    const { deps } = hive()
+    await keepSafetyRequirements(requiring('sealed', [voice(ALICE)], 1), deps)
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: await put('one.example', claimText()) }, createdAt: 10 }
+    let open!: () => void
+    const waiting = new Promise<void>(resolve => { open = resolve })
+    const slow: PageSafetyDeps = { ...live(deps), read: { ...read, index: async (name, pubkey) => { await waiting; return read.index(name, pubkey) } } }
+    const told: string[] = []
+    const first = askPageSafety(SUBJECT, slow, sig => told.push(`first ${sig}`))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const joined = askPageSafety(SUBJECT, slow, sig => told.push(`joined ${sig}`))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(told.map(each => each.split(' ')[0])).toEqual(['first', 'joined'])
+    open()
+    const answer = await first
+    expect(await joined).toBe(answer)
+    // Once answered, a reuse tells nobody.
+    expect(await askPageSafety(SUBJECT, slow, sig => told.push(`late ${sig}`))).toBe(answer)
+    expect(told).toEqual([`first ${answer.requirements}`, `joined ${answer.requirements}`])
+  })
+
   it('a clock that stepped back does not keep an answer', async () => {
     const { deps } = hive()
     await keepSafetyRequirements(requiring('sealed', [voice(ALICE)], 1), deps)
@@ -442,5 +463,20 @@ describe('askPageSafety: the live ask', () => {
     await keepSafetyRequirements(requiring('sealed', [voice(ALICE)], 1), deps)
     expect(await askPageSafety('my-page', live(deps))).toMatchObject({ runs: false, why: 'unread' })
     expect(asked).toEqual([])
+  })
+
+  it('waits out the retry window counted from when an unread answer came, not when it was asked', async () => {
+    const { deps } = hive()
+    await keepSafetyRequirements(requiring('sealed', [voice(ALICE)], 1), deps)
+    host('one.example').down = true
+    // The hosts take 16 s to fail: longer than the retry window.
+    const slow: PageSafetyDeps = { ...live(deps), hosts: async () => { clock += 16_000; return ['one.example'] } }
+    expect(await askPageSafety(SUBJECT, slow)).toMatchObject({ runs: false, why: 'unread' })
+    const before = asked.length
+    expect(await askPageSafety(SUBJECT, live(deps))).toMatchObject({ runs: false, why: 'unread' })
+    expect(asked.length).toBe(before)
+    clock += PAGE_SAFETY_RETRY_MS
+    expect(await askPageSafety(SUBJECT, live(deps))).toMatchObject({ runs: false, why: 'unread' })
+    expect(asked.length).toBeGreaterThan(before)
   })
 })
