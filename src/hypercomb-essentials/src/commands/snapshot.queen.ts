@@ -11,9 +11,9 @@
 //   1. sealSubtree([]) — a merkle-coherent root re-derived from LIVE
 //      location heads. Commits are per-page (the leaf→root cascade is
 //      retired), so a stored parent's child sig is only a hint; the seal
-//      is what makes one signature name the current tree. Heal + retry
-//      once, then fail LOUD — a snapshot that cannot dereference is
-//      worse than no snapshot.
+//      is what makes one signature name the current tree. No heal and no
+//      retry: fail LOUD and name the location that would not seal — a
+//      snapshot that cannot dereference is worse than no snapshot.
 //   2. Write the record + append its sig to the root layer's `snapshots`
 //      slot — one commit, one marker, undoable like anything else.
 //
@@ -26,12 +26,15 @@
 // separate act with its own gesture: replication from a host, or the
 // host-sync opt-in. Do not re-add a push here; a snapshot that silently
 // uploaded would be publishing without a gesture (write-conformance check 10).
+// The last trace of the installer, a hand-off that offered the seal a name
+// on the sentinel bridge, went on 2026-12-03: nothing had assigned that
+// bridge since 2026-08-30, so it never ran.
 //
 // ── What it does NOT do ───────────────────────────────────────────────
 //
 // No install state, no feature on/off — see snapshots-slot.ts for why
-// both are deliberately outside the seal. Nothing here touches DCP's
-// toggle stores: those gate MODULE CODE and are trust-gated, and a tile
+// both are deliberately outside the seal. Nothing here touches the module
+// toggles: those gate MODULE CODE and are trust-gated, and a tile
 // is "enabled" purely by being reachable from the current seal.
 
 import { EffectBus, get, I18N_IOC_KEY, QueenBee, type I18nProvider } from '@hypercomb/core'
@@ -146,14 +149,6 @@ export class SnapshotQueenBee extends QueenBee {
       console.warn('[snapshot] restore point committed but its revision label could not be written', err)
     }
 
-    // Offer the seal a NAME on the sentinel bridge, if one is ever there to
-    // take it. Nothing assigns `__sentinelBridge` since the installer was
-    // deleted, so today this returns without doing anything — it is a pointer
-    // hand-off, never a byte transfer, and it cannot fail the snapshot. It is
-    // left in place rather than removed with the push channel because it
-    // writes nothing anywhere: it is dead, not accumulating.
-    await this.#recordWithInstaller(label, seal)
-
     const short = seal.slice(0, 8)
     this.#toast('success', this.#t(i18n, 'snapshot.title', 'Snapshot'),
       this.#t(i18n, 'snapshot.saved', 'Saved "{label}" — {seal}', { label, seal: short }))
@@ -177,19 +172,7 @@ export class SnapshotQueenBee extends QueenBee {
       this.#t(i18n, 'snapshot.listed', '{count} snapshots — see the activity log.', { count: records.length }))
   }
 
-  /** Hand the installer a NAMED pointer at the seal (`save-branch` with a
-   *  `sealSig` → DCP's `hive` lineage). Never throws and never blocks the
-   *  gesture — absent bridge (dev shell) or a refusal both just mean the
-   *  snapshot stays local until an installer is next reachable. */
-  async #recordWithInstaller(label: string, seal: string): Promise<void> {
-    const bridge = (globalThis as {
-      __sentinelBridge?: { saveBranch?: (name: string, sealSig?: string) => Promise<string | null> }
-    }).__sentinelBridge
-    if (!bridge?.saveBranch) return
-    try { await bridge.saveBranch(label, seal) } catch { /* best-effort */ }
-  }
-
-  /** `snapshot-N`, matching the installer's own `save-N` convention. */
+  /** `snapshot-N`, one past the snapshots already taken. */
   async #autoName(): Promise<string> {
     const existing = await readSnapshots()
     return `snapshot-${existing.length + 1}`

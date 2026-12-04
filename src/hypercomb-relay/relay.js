@@ -112,20 +112,18 @@ function parseArgs(argv) {
     // admits any key live on this relay's WebSocket; `=<lifecycleSig,...>` only
     // keys whose {alive} beacon named one of those rooms. Writers are untouched.
     allowParticipants: String(process.env.ALLOW_PARTICIPANTS ?? '').trim() || null,
-    // SPA serving REMOVED — the relay is a slim STORAGE/MESH host only.
+    // SPA serving REMOVED — the relay is a slim STORAGE/MESH host.
     //
-    // Under the full-split model, the installer's code-serving role is fixed
-    // to the canonical project origin (diamondcoreprocessor.com). Any host
-    // that ALSO serves installer code becomes a trust-surface because the
-    // operator can swap that code silently between visits. Slim hosts CAN'T
-    // do that — they serve `/<sig>` bytes (content-addressed, unforgeable)
-    // and the WSS relay (passes messages). That's it.
+    // A host that serves app code it can change becomes a trust surface: the
+    // operator could swap that code silently between visits. So the relay
+    // serves `/<sig>` bytes (content-addressed, unforgeable) and the WSS
+    // relay (passes messages). The one app it can serve is a host shell
+    // given with --shell-dir: a read-only payload staged with its pin.
     //
-    // A request for `/` now returns a small landing page that names the host
-    // and links the participant to the canonical installer. No SPA, no client
-    // routing, no index.html fallback. If you want to develop on the
-    // installer, run `npm start` from `diamond-core-processor/` separately
-    // (it serves at localhost:2400). Don't conflate.
+    // Without --shell-dir, a request for `/` returns a small landing page
+    // that names the host. No SPA, no client routing, no index.html fallback.
+    // (Until 2026-08-30 that page linked to the DCP installer at
+    // diamondcoreprocessor.com; the installer was deleted then.)
     //
     // swarm-temp REMOVED — there is no mesh file transfer and no TTL'd side
     // pool. A participant's bytes reach this host only as ordinary flat atoms
@@ -168,7 +166,7 @@ function parseArgs(argv) {
       // serves the SPA under any circumstances.
       console.error('[relay] --spa-dir was removed. The relay is a slim storage/mesh host.')
       console.error('[relay] Update your startup script to drop --spa-dir.')
-      console.error('[relay] To develop on the installer, run `npm start` from diamond-core-processor/ separately (localhost:2400).')
+      console.error('[relay] To serve a host shell, pass --shell-dir <a folder holding index.html and pin>.')
       process.exit(2)
     }
     else if (a === '--swarm-temp' || a === '--swarm-temp-ttl' || a === '--swarm-temp-cap' || a === '--swarm-temp-total') {
@@ -2854,14 +2852,14 @@ function refuseParticipant(req, res, [status, body, wait], declared) {
 //
 // Without --shell-dir the relay is a storage + mesh host only. It serves
 // `/<sig>` content and WSS. A bare GET / uses this small landing page; with
-// --shell-dir the framework-free host shell takes that place. The relay does
-// not serve the separate platform installer.
+// --shell-dir the framework-free host shell takes that place.
 //
 // Why HTML instead of a plain text liveness message: the URL is in the
-// participant's browser, not a curl pipe. Telling them "open the canonical
-// installer at <link>" with the host's domain visible defends against
-// "I forgot which host I'm at" / typosquatting / phishing. It's a 1KB
-// HTML response, no scripts, no external resources.
+// participant's browser, not a curl pipe. A page that says what this host
+// is, with the host's domain visible, defends against "I forgot which host
+// I'm at" / typosquatting / phishing. It's a 1KB HTML response, no scripts,
+// no external resources, and no links: the DCP installer it used to point
+// at was deleted on 2026-08-30.
 
 function tryServeShell(req, res) {
   if (!cfg.shellDir || (req.method !== 'GET' && req.method !== 'HEAD')) return false
@@ -2903,8 +2901,6 @@ function tryServeShell(req, res) {
   return true
 }
 
-const CANONICAL_INSTALLER_URL = 'https://diamondcoreprocessor.com'
-
 function renderLandingHtml() {
   // Best-effort host identity — falls back to "this storage host" if we
   // can't resolve. Pure server-side, no JS, no tracking, no CSS that
@@ -2927,9 +2923,6 @@ function renderLandingHtml() {
   h1 { font-size: 1.1rem; font-weight: 600; letter-spacing: 0.06em;
        text-transform: uppercase; opacity: 0.7; margin: 0 0 1.5rem; }
   p { margin: 0 0 1rem; opacity: 0.9; }
-  .cta { display: inline-block; margin-top: 0.5rem; padding: 0.5rem 1rem;
-         border: 1px solid currentColor; border-radius: 4px;
-         text-decoration: none; font-weight: 600; }
   .small { font-size: 0.85rem; opacity: 0.6; margin-top: 2rem; }
   code { background: rgba(127,127,127,0.15); padding: 0.1rem 0.35rem;
          border-radius: 3px; font-size: 0.9em; }
@@ -2938,8 +2931,7 @@ function renderLandingHtml() {
 <body>
 <h1>hypercomb · storage host</h1>
 <p>This domain is a <strong>storage and mesh host</strong> in the hypercomb network. It serves signature-addressed content and relays peer messages.</p>
-<p>It does <strong>not</strong> run the installer. To use the network, open the installer:</p>
-<p><a class="cta" href="${CANONICAL_INSTALLER_URL}" rel="noopener">${CANONICAL_INSTALLER_URL}</a></p>
+<p>No app is served at this address. Hives replicate from it by signature.</p>
 <p class="small">Storage endpoint: <code>GET /&lt;sig&gt;</code> &nbsp;·&nbsp; Mesh endpoint: <code>wss://</code>${hostHint}</p>
 </body>
 </html>`
@@ -3262,9 +3254,9 @@ server.listen(cfg.port, () => {
     : 'participants: closed (writers only — --allow-participants opens the swarm host)')
   console.log(`replication sources: ${replicationOrigins.size ? `${replicationOrigins.size} allowed origin(s)` : 'any public origin'}`)
   if (cfg.allowPrivateSources) console.log('replication sources: PRIVATE ADDRESSES ALLOWED (--allow-private-sources — dev only, NEVER use on a public host)')
-  // Banner: slim storage-host announcement (no SPA — full-split model).
-  // Visitors hitting `/` see the landing page → linked to canonical installer.
+  // Banner: slim storage-host announcement (no SPA). Without a host shell,
+  // visitors hitting `/` see the landing page.
   console.log(cfg.shellDir
     ? `role: storage + mesh + pure host shell (${cfg.shellDir})`
-    : `role: storage + mesh (installer code is canonical at ${CANONICAL_INSTALLER_URL})`)
+    : 'role: storage + mesh (no host shell: / is a landing page)')
 })
