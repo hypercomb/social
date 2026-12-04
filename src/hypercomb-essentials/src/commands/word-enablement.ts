@@ -68,12 +68,14 @@ export const WORD_COHORT = 'words'
 export const SHIPPED_NAMESPACES: ReadonlySet<string> = new Set(['diamondcoreprocessor.com', 'revolucionstyle.com', 'hypercomb.social'])
 
 /** THE WORDS THAT CANNOT GO DARK — without them there is no way back. The
- *  roster's own word and the binding word, `help`, `create`, and undo and
- *  redo (a switch-off is undone by a press, but a word typed by mistake is
- *  undone by these). Held here, beside the switch, and nowhere else: a word
+ *  roster's own word and the binding word, `help`, `create`, undo and redo (a
+ *  switch-off is undone by a press, but a word typed by mistake is undone by
+ *  these), and `root`, the way back to the package root screen and the host's
+ *  built-in mobile and desktop (jwize, 2026-12-04: "should be a command line
+ *  option and url address option"). Held here, beside the switch, and nowhere else: a word
  *  that could declare itself unswitchable could escape the switch. */
 export const ALWAYS_LIT_WORDS: ReadonlySet<string> = new Set([
-  'beehaviors', 'behavior', 'help', 'create', 'undo', 'redo',
+  'beehaviors', 'behavior', 'help', 'create', 'undo', 'redo', 'root',
 ])
 
 /** THE WAY BACK, AS CODE (documentation/beehaviors-and-packages.md). The hosts

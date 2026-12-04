@@ -654,6 +654,7 @@
   "slash.undo": "Retrocede por lo que hiciste",
   "slash.redo": "Avanza de nuevo por lo que deshiciste",
   "slash.rewind": "Abrir la ventana de rebobinado visual",
+  "slash.root": "Volver a la pantalla de raíz del paquete: móvil, escritorio o cualquier raíz",
   "slash.spotlight": "Iluminar un mosaico hasta que sea encontrado",
   "rewind.title": "Rebobinar",
   "rewind.close": "Cerrar",

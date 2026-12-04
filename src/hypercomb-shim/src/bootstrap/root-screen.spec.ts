@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { INSTALL_FOLLOW_KEY } from '@hypercomb/runtime/host-packages'
 import { rootScreenGate } from '@hypercomb/runtime/root-screen'
 import { manageRecord } from './manage-record'
-import { hostRootScreen, hostRootShell } from './root-screen'
+import { builtInEntrances, hostRootScreen, hostRootShell } from './root-screen'
 
 vi.mock('@hypercomb/runtime/root-screen', () => ({ rootScreenGate: vi.fn(async () => {}) }))
 vi.mock('./manage-record', () => ({ manageRecord: vi.fn(() => null) }))
@@ -46,6 +46,21 @@ describe('what the minimal host hands the screen', () => {
     const { verify } = hostRootShell()
     expect(verify({ kind: 30564, pubkey: KEY, content: '{}', tags: [], created_at: 1, id: 'x', sig: 'y' })).toBe(false)
     expect(verify({})).toBe(false)
+  })
+
+  it('carries its entrances, mobile and desktop, in its own bytes: a name, a signature or an empty slot, and hosts', () => {
+    // jwize, 2026-12-04: "the signatures for these are embedded and always options to go back to from ?root".
+    const entrances = builtInEntrances()
+    expect(hostRootShell().entrances!()).toBe(entrances)
+    expect(entrances.map(entry => entry.name).sort()).toEqual(['desktop', 'mobile'])
+    for (const entry of entrances) {
+      expect(entry.sig === '' || /^[a-f0-9]{64}$/.test(entry.sig)).toBe(true)
+      expect(entry.hosts.length).toBeGreaterThan(0)
+    }
+    // They are bundled (an import), never fetched: the pin that verified this bundle vouches for them.
+    const source = readFileSync(join(here, 'root-screen.ts'), 'utf8')
+    expect(source).toMatch(/import ENTRANCES from '\.\/entrances\.json'/)
+    expect(source).not.toMatch(/fetch\(/)
   })
 
   it('passes on the entry\'s import-map cache, and leaves it out when there is none', () => {

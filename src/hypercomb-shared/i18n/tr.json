@@ -654,6 +654,7 @@
   "slash.undo": "Yaptıklarınızda bir adım geri",
   "slash.redo": "Geri aldığınız adımı yeniden yapar",
   "slash.rewind": "Görsel geri sarma penceresini aç",
+  "slash.root": "Paket kök ekranına dön: mobil, masaüstü veya herhangi bir kök",
   "slash.spotlight": "Bir döşemeyi bulunana dek aydınlat",
   "rewind.title": "Geri sar",
   "rewind.close": "Kapat",
