@@ -10,9 +10,9 @@
 // It is the only place requirements are interpreted, so no caller keeps its
 // own copy of the rule.
 //
-// IT ANSWERS SAFETY, AND NOTHING ELSE. Nothing in this step runs, shows or
-// hides anything because of an answer: the page gate and the "vouched by"
-// line are a later change. An answer is never truth and is never kept (D2).
+// IT ANSWERS SAFETY, AND NOTHING ELSE. The page gate (page-safety-gate.ts)
+// asks it and decides; this file decides nothing. An answer is never truth and
+// is never kept (D2).
 //
 // WHAT RULES IS THE DOMAIN, where you named one (jwize 2026-11-29: "count
 // domains"). Voices you put on one domain count once: the domain vouches when
@@ -23,8 +23,7 @@
 // HELD BY A FLAG. One `unsafe` claim from any voice you listed at a level
 // holds the subject back there, however many vouch (heldBy: any-flag). A flag
 // counts whatever the flagger took the bytes to be; a vouch counts only for
-// what it says the bytes are. A flag fails closed: one a voice's index still
-// names on any host outweighs a newer vouch of theirs elsewhere.
+// what it says the bytes are.
 //
 // A dependency: it registers nothing. The `safety` queen drives it.
 
@@ -85,14 +84,15 @@ export interface SafetyAnswer {
 }
 
 const readLevel = (
-  level: RequiredSafetyLevel, as: SafetySubjectKind, said: ReadonlyMap<string, SafetyClaimRead>, requirements: SafetyRequirements | null,
+  level: RequiredSafetyLevel, as: SafetySubjectKind, said: ReadonlyMap<string, SafetyClaimRead>,
+  flaggedAnywhere: ReadonlySet<string>, requirements: SafetyRequirements | null,
 ): SafetyLevelAnswer => {
   const rule = requirements?.levels[level]
   const voices = [...(rule?.voices ?? [])].sort((a, b) => byCode(a.key, b.key))
   const vouched: SafetyVoice[] = [], flagged: SafetyVoice[] = [], unclear: SafetyVoice[] = [], silent: SafetyVoice[] = []
   for (const voice of voices) {
     const claim = said.get(voice.key)?.claim
-    if (claim?.verdict === 'unsafe') flagged.push(voice)
+    if (claim?.verdict === 'unsafe' || flaggedAnywhere.has(voice.key)) flagged.push(voice)
     else if (claim?.as === as && claim.verdict === 'safe' && RANK[claim.level] >= RANK[level]) vouched.push(voice)
     else if (claim?.as === as && claim.verdict === 'unclear') unclear.push(voice)
     else silent.push(voice)
@@ -140,14 +140,18 @@ export const safetyOf = (
   subject: string, as: SafetySubjectKind, claims: readonly SafetyClaimRead[], requirements: SafetyRequirements | null,
 ): SafetyAnswer => {
   const sig = String(subject ?? '').toLowerCase()
-  // One claim per claimer: a flag when any of theirs is one (it fails closed,
-  // as the reader does), otherwise the newest their index was signed with.
+  // One claim per claimer: the newest their index was signed with. But a
+  // flag fails closed: a claimer with ANY unsafe claim about this subject
+  // among the reads (another host's index still names it) is a flag, whatever
+  // their newest index says (safety-claim.ts SafetyReading.flags).
   const said = new Map<string, SafetyClaimRead>()
-  const flagFirst = (read: SafetyClaimRead): number => (read.claim.verdict === 'unsafe' ? 1 : 0)
-  for (const read of [...claims].sort((a, b) => flagFirst(a) - flagFirst(b) || a.signedAt - b.signedAt || byCode(a.record, b.record))) {
-    if (read.claim.subject === sig) said.set(read.pubkey, read)
+  const flaggedAnywhere = new Set<string>()
+  for (const read of [...claims].sort((a, b) => a.signedAt - b.signedAt || byCode(a.record, b.record))) {
+    if (read.claim.subject !== sig) continue
+    said.set(read.pubkey, read)
+    if (read.claim.verdict === 'unsafe') flaggedAnywhere.add(read.pubkey)
   }
-  const levels = [...REQUIRED_SAFETY_LEVELS].sort((a, b) => RANK[b] - RANK[a]).map(level => readLevel(level, as, said, requirements))
+  const levels = [...REQUIRED_SAFETY_LEVELS].sort((a, b) => RANK[b] - RANK[a]).map(level => readLevel(level, as, said, flaggedAnywhere, requirements))
   const met = levels.find(level => level.met)?.level ?? null
   const named = new Set(namedSafetyVoices(requirements))
   return { subject: sig, as, level: met ?? 'shown', met, levels, unlisted: [...said.keys()].filter(key => !named.has(key)).length }
@@ -178,5 +182,5 @@ export const readSafetyOf = async (
   const held = await heldSafetyRequirements(store)
   const requirements = held.ok ? held.requirements : null
   const reading = await readSafetyClaims(subject, hosts, deps, namedSafetyVoices(requirements))
-  return { reading, requirements, answer: as => safetyOf(reading.subject, as, reading.claims, requirements) }
+  return { reading, requirements, answer: as => safetyOf(reading.subject, as, [...reading.claims, ...reading.flags], requirements) }
 }

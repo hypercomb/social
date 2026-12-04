@@ -288,7 +288,7 @@ export class SafetyQueenBee extends QueenBee {
         for (const tally of level.unread) say(t('safety.answer.unread', 'safety:   the count you take from {name} is not read yet: tallies are not built', { name: tally.name }))
       }
       if (answer.unlisted) say(t('safety.answer.unlisted', 'safety: {count} who claimed are not voices you named. They count for nothing here.', { count: answer.unlisted }))
-      say(t('safety.answer.level', 'safety: for you, as a {as}, this is {level}. Nothing runs because of this answer yet.', { as: answer.as, level: answer.level }))
+      say(t('safety.answer.level', 'safety: for you, as a {as}, this is {level}. A page held for review runs sealed when it reaches sealed, never as you; nothing else runs because of this answer yet.', { as: answer.as, level: answer.level }))
     }
   }
 

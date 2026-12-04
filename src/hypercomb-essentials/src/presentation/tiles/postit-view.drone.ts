@@ -29,6 +29,7 @@ import { readTilePropertiesAt, tilePictureCandidates } from '../../editor/tile-p
 import { resolveLocalResourceReference } from './local-resource-reference.js'
 import { trackScrollGutter } from './scroll-gutter.js'
 import { SEALED_PAGE_SANDBOX, inertPageText, mayRunPage, pageRunsSealed, sealedPageDocument } from './page-run-gate.js'
+import { askPageSafety, vouchedByLine } from '../../sharing/page-safety-gate.js'
 import { trialsReady } from '../../files/try-page.js'
 import { POSTIT_KIND, POSTIT_VIEW, POSTIT_SIZE_KEY } from '../../commands/postit-kind.js'
 import type { PostitPayload } from '../../commands/postit.queen.js'
@@ -672,10 +673,16 @@ export class PostitViewDrone extends Drone {
     // THE GATE (T5 activation, page-run-gate.ts): a page from elsewhere that
     // has not been reviewed here is shown as text, inert — never run, never
     // blank. The site view asks the same question of the same helper.
-    const runs = payload?.htmlSig ? mayRunPage(segments, payload.htmlSig) : true
+    const reviewed = payload?.htmlSig ? mayRunPage(segments, payload.htmlSig) : true
+    // THE THIRD WAY THROUGH (page-safety-gate.ts): a page the gate holds may
+    // still run on the word of the voices your requirements name — SEALED,
+    // never as you — with a line saying who vouched, or why it stays text.
+    const safety = payload?.htmlSig && !reviewed ? await askPageSafety(payload.htmlSig) : null
+    const line = safety ? vouchedByLine(safety) : null
+    const runs = reviewed || !!safety?.runs
     // And one that runs but is someone else's runs SEALED, in a frame of its own
     // origin with nothing of this hive in reach (page-run-gate.ts pageRunsSealed).
-    const apart = !!payload?.htmlSig && runs && page !== null && pageRunsSealed(segments, payload.htmlSig)
+    const apart = !!payload?.htmlSig && runs && page !== null && (!reviewed || pageRunsSealed(segments, payload.htmlSig))
     if (gen !== this.#gen || this.#vm()?.mode !== POSTIT_VIEW) return
 
     // A PASS THAT CHANGES NOTHING LEAVES THE POST ALONE. Reconcile runs on
@@ -687,7 +694,7 @@ export class PostitViewDrone extends Drone {
     // loop ran ~15 times a second from the first background pulse on
     // (2026-10-24), restarting the page each turn.
     const shows = [segments.join('\u0000'), payload?.htmlSig ?? '', page === null ? '' : 'arrived', payload?.text ?? '',
-      imageSig ?? '', title, this.#sealedOpen() ? 'sealed' : 'open', runs ? 'runs' : 'inert', apart ? 'apart' : 'here'].join('\u0001')
+      imageSig ?? '', title, this.#sealedOpen() ? 'sealed' : 'open', runs ? 'runs' : 'inert', apart ? 'apart' : 'here', line?.text ?? ''].join('\u0001')
     if (this.#post?.isConnected && this.#shows === shows) return
     // The sealed frame's document is read whole before the swap below, which
     // stays one synchronous step.
@@ -720,11 +727,27 @@ export class PostitViewDrone extends Drone {
       notice.textContent = 'This page came from elsewhere and has not been reviewed here, so it is shown as text and nothing in it runs.'
       const body = document.createElement('p')
       body.textContent = page !== null ? inertPageText(page) : 'This post-it' + String.fromCharCode(39) + 's page has not arrived yet.'
-      note.append(heading, notice, body)
+      note.append(heading, notice)
+      if (line) {
+        const vouched = document.createElement('p')
+        vouched.className = 'postit-inert-notice postit-vouched-by'
+        vouched.textContent = line.text
+        note.append(vouched)
+      }
+      note.append(body)
       host.append(note)
     } else if (payload?.htmlSig && apart) {
       const paper = document.createElement('article')
       paper.className = 'postit-page postit-apart'
+      if (line) {
+        // The "vouched by" line: why someone else's page runs here, sealed.
+        const vouched = document.createElement('p')
+        vouched.className = 'postit-vouched-by'
+        vouched.setAttribute('role', 'status')
+        vouched.style.cssText = 'margin:0;padding:.35rem .75rem;font:.8rem/1.4 system-ui,sans-serif'
+        vouched.textContent = line.text
+        paper.append(vouched)
+      }
       if (apartDoc) {
         const frame = document.createElement('iframe')
         frame.setAttribute('sandbox', SEALED_PAGE_SANDBOX)
