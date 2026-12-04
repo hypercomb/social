@@ -183,7 +183,11 @@ template is refused when it has any of these:
   `@resource` the template does not declare, more than 256 holes in all.
 - **Characters:** control characters, and the direction embeddings, overrides and isolates
   (U+202A–U+202E, U+2066–U+2069), in any string or character reference. A template has to read the way it
-  renders.
+  renders. Control characters include C1 (U+0080–U+009F). A FILL's text is also refused when it hides text
+  (`control-characters`): zero-width spaces, direction marks, soft hyphens, invisible operators and fillers,
+  line and paragraph separators, the byte-order mark, interlinear annotation, and Unicode tag characters (hidden
+  text aimed at a model that reads the mail). The joiners U+200C/U+200D, variation selectors, and tags inside a
+  subdivision flag stay, because Persian, Indic, emoji and flags need them.
 - **Html:** any other tag (`script`, `iframe`, `style` with or without `url(`, `base`, `meta`, `img`, `svg`,
   `form`, …), any other attribute (`onload`, `style`, `target`, …), a comment or conditional comment, a
   doctype, a bare `<` or `&`, an unknown or control character reference, a link that is not http/https/mailto
