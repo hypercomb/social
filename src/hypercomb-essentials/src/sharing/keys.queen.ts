@@ -232,7 +232,7 @@ export class KeysQueenBee extends QueenBee {
     switch (result.reason) {
       case 'own-anchor': return t('keys.ownanchor', 'This place is that participant\'s own anchor already.')
       case 'no-signer': return t('keys.nosigner', 'This place has no signing key yet.')
-      case 'unreachable': return t('keys.unreachable', 'The host named in the invite did not answer.')
+      case 'unreachable': return t('keys.accept.unreachable', 'The host named in the invite did not answer.')
       case 'no-list': return t('keys.nolist', 'The host holds no list for that participant.')
       case 'unknown-invite': return t('keys.unknown', 'That invite is not on the list — it was used, taken back, or never written.')
       case 'expired': return t('keys.expired', 'That invite has expired. Ask for another.')
