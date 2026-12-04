@@ -112,7 +112,8 @@ export class ChangesQueenBee extends QueenBee {
   async #run(change: ChangeRecord, lines: readonly string[]): Promise<void> {
     for (const line of lines) {
       const text = line.trim().startsWith('/') ? line.trim() : `/${line.trim()}`
-      EffectBus.emit('command:submit', { text })
+      // a line to run is a command: sent once, never replayed to a command line that mounts later
+      EffectBus.emitTransient('command:submit', { text })
       await sleep(text.startsWith('/go ') ? 1200 : 900)
     }
     await this.#answer(change, 'applied', `${lines.length} sentence${lines.length === 1 ? '' : 's'} said on the command line`)

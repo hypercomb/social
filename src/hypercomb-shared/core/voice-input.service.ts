@@ -132,7 +132,8 @@ export class VoiceInputService extends EventTarget {
     const text = (this.#carriedText + ' ' + this.#finalText + ' ' + this.#interimText).trim()
     if (text) {
       EffectBus.emit('voice:final', { text })
-      EffectBus.emit('voice:submit', { text })
+      // the release is a command (run what was said), not a state: never replayed to a later listener
+      EffectBus.emitTransient('voice:submit', { text })
     }
 
     this.#cleanup()
