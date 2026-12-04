@@ -12,7 +12,9 @@
 //            no members the key is cleared: a withdrawal, never a delete, so
 //            bytes already on a host stay valid (H4, M3).
 //   GATHERING a reader learns a followed host's publisher keys from its
-//            ledger, reads each key's signed index, takes the key's list and
+//            ledger and from the host's listing of who offers the pool,
+//            sign('pool:<meaning>') (its guests and tenants, whom no ledger
+//            binds), reads each key's signed index, takes the key's list and
 //            fetches every member from that same host. The table is the union
 //            across hosts, one row per signature (M3, P1).
 //
@@ -39,6 +41,8 @@ const SIG = /^[a-f0-9]{64}$/
 const LIST_MAX_BYTES = 64 * 1024
 const MEMBER_MAX_BYTES = 256 * 1024
 const LEDGER_MAX_BYTES = 1_000_000
+/** A host's listing of who offers one pool: keys, one per line. */
+const OFFERERS_MAX_BYTES = 64 * 1024
 const NAME_MAX = 160
 /** Atoms one publish carries beside its members: what the members name. */
 const CLOSURE_MAX = 512
@@ -236,6 +240,8 @@ export type OfferedMemberUnion = OfferedMember & { hosts: string[] }
 export interface OfferedReadIo {
   /** The publisher keys a host's ledger names for it, the primary first. */
   keysOf?(host: string): Promise<readonly string[]>
+  /** The keys a host lists as offering the pool `meaning`, at sign('pool:<meaning>'). */
+  offerersOf?(host: string, meaning: string): Promise<readonly string[]>
   /** One key's verified roots on a host, or null for none or not verified. */
   indexOf?(host: string, pubkey: string): Promise<Record<string, string> | null>
   /** The bytes a host serves under a signature, no larger than `limit`, or null. */
@@ -278,6 +284,21 @@ const liveKeysOf = async (host: string): Promise<readonly string[]> => {
   } catch { return [] }
 }
 
+/** The keys a host lists at sign('pool:<meaning>'): whose signed index there
+ *  names the pool (documentation/pools-guests-and-follower-hosts-plan.md, A3).
+ *  A host without the listing answers 204 or 404, and the ledger alone stands. */
+const liveOfferersOf = async (host: string, meaning: string): Promise<readonly string[]> => {
+  try {
+    const address = await signatureOf(new TextEncoder().encode(offeredRootKey(meaning)))
+    const response = await fetchWithDeadline(`${originOf(host)}/${address}/?held`, { cache: 'no-store' }, { timeoutMs: HOST_TIMEOUT_MS })
+    if (!response.ok || response.status === 204) return []
+    if ((response.headers?.get?.('content-type') ?? '').toLowerCase().includes('text/html')) return []
+    const bytes = await readBodyCapped(response, OFFERERS_MAX_BYTES)
+    if (!bytes) return []
+    return new TextDecoder().decode(bytes).split('\n').map(line => line.trim().toLowerCase()).filter(key => SIG.test(key))
+  } catch { return [] }
+}
+
 const liveIndexOf = async (host: string, pubkey: string): Promise<Record<string, string> | null> => {
   const read = await fetchHiveIndex(host, pubkey).catch(() => null)
   return read?.ok ? read.manifest.roots : null
@@ -306,7 +327,7 @@ const liveOwn = async (): Promise<{ host: string; pubkey: string } | null> => {
 
 /**
  * The members one host offers of the pool `meaning`: its ledger's publisher
- * keys (and the participant's own key on their own host, so their offer reads
+ * keys, then the keys it lists as offering the pool (and the participant's own key on their own host, so their offer reads
  * back before the ledger lists them), each key's list, each member fetched and
  * kept only when its bytes hash to its name. At most OFFERED_MAX_MEMBERS, once
  * each, the first key that offered one named beside it. Never throws.
@@ -328,10 +349,16 @@ export async function readOfferedPool(
       return bytes && bytes.byteLength <= max && await signatureOf(bytes) === sig ? bytes : null
     }
 
-    const listed = (await (io.keysOf ?? liveKeysOf)(zone).catch(() => [] as readonly string[])).slice(0, KEYS_MAX)
+    const [ledger, offerers] = await Promise.all([
+      (io.keysOf ?? liveKeysOf)(zone).catch(() => [] as readonly string[]),
+      (io.offerersOf ?? liveOfferersOf)(zone, meaning).catch(() => [] as readonly string[]),
+    ])
+    const normal = (keys: readonly string[]): string[] =>
+      keys.map(key => String(key ?? '').trim().toLowerCase()).filter(key => SIG.test(key))
+    // The ledger's keys first (its primary leads), then the host's guests.
+    const listed = [...new Set([...normal(ledger), ...normal(offerers)])].slice(0, KEYS_MAX)
     const own = await (io.own ?? liveOwn)().catch(() => null)
-    const keys = [...new Set([...listed, ...(own && zoneDoor(own.host) === zone ? [own.pubkey] : [])]
-      .map(key => String(key ?? '').trim().toLowerCase()).filter(key => SIG.test(key)))]
+    const keys = [...new Set([...listed, ...normal(own && zoneDoor(own.host) === zone ? [own.pubkey] : [])])]
 
     const key = offeredRootKey(meaning)
     const found = new Map<string, OfferedMember>()

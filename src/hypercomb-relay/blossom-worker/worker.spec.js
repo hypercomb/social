@@ -2332,6 +2332,47 @@ test('writing an index that names list:<sign(name)> lists its offerer in that ne
   assert.equal(untouched.status, 204)
 })
 
+test('a guest who stamps pool:<meaning> is listed at sign(pool:<meaning>), and leaves it when the index drops the key', async () => {
+  const CONTENT = contentBag()
+  const env = { SITE_BINDINGS: '{}', HIVES: kvMap(), CONTENT, HOST_FRIENDS: assessor }
+  const url = `https://content.hypercomb.com/${INDEXES}/${assessor}`
+  const write = async (roots, at) => {
+    const body = JSON.stringify(await indexBy(assessorKey, roots, at))
+    const response = await worker.fetch(new Request(url, { method: 'PUT', headers: { authorization: await nip98(url, 'PUT', assessorKey) }, body }), env)
+    assert(response.ok, `index written (${response.status})`)
+  }
+  await write({ 'pool:recipe:entry': 'f'.repeat(64), 'pool:Not A Meaning': 'e'.repeat(64), 'pool:nocolon': 'e'.repeat(64) }, 1_800_000_100)
+  const pool = await sha256Hex('pool:recipe:entry')
+  assert(CONTENT.held.has(`${pool}/${assessor}`), 'the guest is a member, named by their key')
+  assert(CONTENT.held.has(`${await sha256Hex('pool:pools')}/${pool}`), 'and the address is named among the offered pools')
+  assert(!CONTENT.held.has(`${await sha256Hex('pool:pools')}/${await sha256Hex('pool:nocolon')}`), 'a word with no family opens no listing')
+  const listing = await worker.fetch(new Request(`https://content.hypercomb.com/${pool}/?held`), env)
+  assert.equal(listing.status, 200)
+  assert.equal(await listing.text(), `${assessor}\n`)
+  // A pool nobody offered here is a quiet 204.
+  const untouched = await worker.fetch(new Request(`https://content.hypercomb.com/${await sha256Hex('pool:recipe:template')}/?held`), env)
+  assert.equal(untouched.status, 204)
+  // Withdrawn: the key leaves the listing, and the listing stays an (empty) answer.
+  await write({}, 1_800_000_200)
+  assert(!CONTENT.held.has(`${pool}/${assessor}`), 'the withdrawn key leaves')
+  const empty = await worker.fetch(new Request(`https://content.hypercomb.com/${pool}/?held`), env)
+  assert.equal(empty.status, 200)
+  assert.equal(await empty.text(), '')
+})
+
+test('a key the host does not keep (an open grant) stamping pool:<meaning> is not listed', async () => {
+  const CONTENT = contentBag()
+  const env = { SITE_BINDINGS: '{}', HIVES: kvMap(), CONTENT }
+  const url = `https://content.hypercomb.com/${INDEXES}/${assessor}`
+  const body = JSON.stringify(await indexBy(assessorKey, { 'pool:recipe:entry': 'f'.repeat(64) }))
+  const response = await worker.fetch(new Request(url, { method: 'PUT', headers: { authorization: await nip98(url, 'PUT', assessorKey) }, body }), env)
+  assert.equal(response.status, 201)
+  const pool = await sha256Hex('pool:recipe:entry')
+  assert(!CONTENT.held.has(`${pool}/${assessor}`))
+  const listing = await worker.fetch(new Request(`https://content.hypercomb.com/${pool}/?held`), env)
+  assert.equal(listing.status, 204)
+})
+
 test('a try- door lists every signed assessment of its root, and the host AI verdict', async () => {
   const [root, reviewSig, goodRecord] = ['b'.repeat(64), 'd'.repeat(64), 'c'.repeat(64)]
   const HIVES = kvMap(new Map([

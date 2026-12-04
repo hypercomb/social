@@ -1,6 +1,9 @@
 # Plan: guests on a host, and hosts that carry what they follow
 
-**Status, 2026-12-04.** PLAN, not built. Extends `pools-as-relational-database.md` (codex `T9`).
+**Status, 2026-12-04.** PLAN. D1–D3 decided. Order step 1 (A3 + A5.1) is built in code
+and specs: the worker's `noteOfferedPools` and `pool:pools`, and the reader's
+`offerersOf`. It is NOT deployed: no worker serves the listing until a staged deploy
+carries it, and the real-host proof waits for that deploy. Extends `pools-as-relational-database.md` (codex `T9`).
 
 jwize, 2026-12-03: *"The way it should work is we deploy to a root domain someone has
 followed. If they are a host they can replicate or use it on the host. The relation is
@@ -44,9 +47,9 @@ Why keys and not row signatures:
   one-file list of member signatures (`mail:template`). Two shapes at one address would
   break that reader.
 
-**Decision for the owner (D1):** keys at `sign('pool:<meaning>')` (recommended, above),
-or member signatures at `sign(meaning)` (T9's wording, one fewer round trip, but the
-listing becomes the enumeration and withdrawal needs a contributor list per member).
+**Decided (D1, jwize 2026-12-04):** keys at `sign('pool:<meaning>')`. Not member
+signatures at `sign(meaning)`: there the listing would become the enumeration, and
+withdrawal would need a contributor list per member.
 
 ### A2. Who counts as a guest
 
@@ -58,7 +61,7 @@ The pass admits a key only when the host would keep that key's bytes anyway:
 Grant holders under `AUTO_GRANT` are left out: an open guest list must not become an
 open listing.
 
-**Decision for the owner (D2):** include tenants? (recommended: yes; they pay to be there.)
+**Decided (D2, jwize 2026-12-04):** tenants in active or grace standing count as guests.
 
 ### A3. Worker (`hypercomb-relay/blossom-worker/worker.js`)
 
@@ -122,9 +125,9 @@ Result: a reader who follows only the follower host sees the rows, under their o
 author, and still sees them if the origin goes offline. A reader who follows both sees
 one row per signature, as today.
 
-**Decision for the owner (D3):** may a host serve a carried publisher's signed index to
-its readers? (Recommended: yes. It is signed, so a host can serve it but never change
-it. The only harm is staleness, and a reader already treats any index as possibly old.)
+**Decided (D3, jwize 2026-12-04):** a host may serve a carried publisher's signed index
+to its readers. It is signed, so a host can serve it but never change it. The only harm
+is staleness, and a reader already treats any index as possibly old.
 
 ### B3. "Use it on the host" without a copy
 
@@ -153,6 +156,20 @@ sets already work this way.
 
 Each lands as its own pull request; worker steps deploy staged (stage at 0 %, test by
 override header, promote) and before the essentials revision that reads them.
+
+## Open idea: a type is a set of requirements (not planned)
+
+jwize, 2026-12-04: *"types we have really used are a differentiator for tiles content so
+if the stuff is marked by that type's requirements then it fits ... could be something
+like type:tile:tag:<or tile or relationship>."*
+
+This fits what exists rather than adding to it. A member that wears the marks a type
+requires IS of that type: a type is a filter, never a declaration a member makes about
+itself (N4, A3). The pieces are there: marks on members, `requiredMarks` on references,
+and the reader's WHERE, which today is a word search because marks are not wired into it
+(`pools-as-relational-database.md`, "WHERE"). Wiring WHERE-by-marks is the step that
+would make a type usable; a `type:<kind>:<name>` meaning would name the requirement set
+itself. Nothing in Part A or B depends on it.
 
 ## Not this
 

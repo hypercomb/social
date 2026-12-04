@@ -1913,10 +1913,11 @@ async function servePoolListing(request, env, sig, ctx) {
   // A PAGE'S CONTRIBUTION POOL (its contributors' keys, read the same way). So is
   // AN ITEM'S DETAILS POOL (its speakers' keys, read the same way). So is
   // A NEED'S LIST POOL (its offerers' keys, read the same way). So is
+  // A MEANING'S OFFERED POOL (its publishers' keys, read the same way). So is
   // an EVENT'S RSVP POOL an organizer opened here, empty or not. So is A
   // PACKAGE ROOT'S ASSESSMENT POOL (the assessors' keys, read the same way). So is
   // A SUBJECT'S SAFETY CLAIM POOL (the claimers' keys, read the same way).
-  if (!listed && !await isAttestPool(env, sig) && !await isPicturePool(env, sig) && !await isPagePool(env, sig) && !await isDetailsPool(env, sig) && !await isListPool(env, sig) && !await isRsvpPool(env, sig) && !await isAssessPool(env, sig) && !await isSafetyPool(env, sig)) {
+  if (!listed && !await isAttestPool(env, sig) && !await isPicturePool(env, sig) && !await isPagePool(env, sig) && !await isDetailsPool(env, sig) && !await isListPool(env, sig) && !await isOfferedPool(env, sig) && !await isRsvpPool(env, sig) && !await isAssessPool(env, sig) && !await isSafetyPool(env, sig)) {
     // `?held` (2026-11-09): every word, name and record is an address a hive
     // derives and asks of every host it follows, so "no pool here" is the
     // common answer — asked with the flag it is a quiet 204, the same flag
@@ -2887,6 +2888,60 @@ async function noteListOfferers(env, pubkey, evt) {
 async function isListPool(env, sig) {
   if (!SIG_RE.test(sig) || !env.CONTENT?.head) return false
   return !!(await env.CONTENT.head(`${await poolAddress(LIST_POOLS_MEANING)}/${sig}`))
+}
+
+// ── who offers each pool (documentation/pools-guests-and-follower-hosts-plan.md, A3) ──
+//
+// A participant who publishes a pool of meaning stamps `pool:<meaning>` in their
+// OWN signed index (essentials pools/offered-pool.ts). The index write lists the
+// key as a member of sign('pool:<meaning>'), and the address among the offered
+// pools, sign('pool:pools'), so the listing route serves it. Members are KEYS,
+// never rows: a reader still reads each key's own signed index and list, and
+// checks every hash. Only the keys whose bytes this host keeps anyway count —
+// its people (operators, bound publishers, HOST_FRIENDS) and tenants in good
+// standing — never an open grant (decided 2026-12-04, D2). A key whose index no
+// longer names a pool, or that stopped counting, leaves that listing; the
+// bytes stay.
+const OFFERED_KEY_RE = /^pool:([a-z0-9-]+:[a-z0-9:-]+)$/
+const OFFERED_POOLS_MEANING = 'pool:pools'
+
+async function offersHere(env, pubkey) {
+  if (await isHostPerson(env, pubkey)) return true
+  const tenant = await tenantOf(env, pubkey, Math.floor(Date.now() / 1000)).catch(() => null)
+  return !!tenant && tenantWrites(tenant.standing)
+}
+
+async function noteOfferedPools(env, pubkey, evt) {
+  let roots = {}
+  try { roots = JSON.parse(evt.content)?.roots ?? {} } catch { return }
+  const named = new Set()
+  for (const [key, value] of Object.entries(roots)) {
+    const meaning = OFFERED_KEY_RE.exec(key)?.[1]
+    if (meaning && meaning.length <= 160 && SIG_RE.test(String(value ?? '').toLowerCase())) named.add(`pool:${meaning}`)
+  }
+  const registered = await poolMemberNames(env, OFFERED_POOLS_MEANING)
+  if (!named.size && !registered.length) return
+  const wanted = new Map()
+  if (named.size && await offersHere(env, pubkey)) {
+    for (const meaning of named) wanted.set(await poolAddress(meaning), meaning)
+  }
+  if (env.CONTENT?.delete && env.CONTENT?.head) {
+    for (const address of registered) {
+      if (wanted.has(address) || !SIG_RE.test(address)) continue
+      const key = `${address}/${pubkey}`
+      if (await env.CONTENT.head(key)) await env.CONTENT.delete(key)
+    }
+  }
+  for (const [address, meaning] of wanted) {
+    await addPoolMember(env, meaning, pubkey)
+    await addPoolMember(env, OFFERED_POOLS_MEANING, address)
+  }
+}
+
+/** Is `sig` the address of an offered pool's listing this host holds? */
+async function isOfferedPool(env, sig) {
+  if (!SIG_RE.test(sig) || !env.CONTENT?.head) return false
+  return !!(await env.CONTENT.head(`${await poolAddress(OFFERED_POOLS_MEANING)}/${sig}`))
 }
 
 // ── the calendar (documentation/calendar-events.md) ─────────────────────────
@@ -6588,7 +6643,7 @@ function nameDeepPlaces(env, pubkey, evt, ctx) {
  *  once it is another. */
 const INDEX_NOTES = [
   noteTranslators, noteAssessors, noteAttesters, noteSafetyClaimers, notePicturePublishers, notePageContributors,
-  noteDetailSpeakers, noteListOfferers, noteEvents, noteFollows, noteSharedPools,
+  noteDetailSpeakers, noteListOfferers, noteOfferedPools, noteEvents, noteFollows, noteSharedPools,
 ]
 async function noteAfterAnswer(env, pubkey, evt, ctx) {
   const stillHeld = async () => {

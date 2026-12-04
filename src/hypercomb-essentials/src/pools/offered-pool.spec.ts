@@ -49,11 +49,13 @@ const publishWorld = (held: Map<string, Uint8Array> = new Map()) => {
 /** Hosts as a reader sees them: per host its ledger keys, per key its roots, and the atoms it serves. */
 const readWorld = () => {
   const keys = new Map<string, string[]>()
+  const offerers = new Map<string, string[]>()
   const roots = new Map<string, Record<string, string>>()
   const atoms = new Map<string, Uint8Array>()
   const asked: string[] = []
   const io: OfferedReadIo = {
     keysOf: async host => keys.get(host) ?? [],
+    offerersOf: async host => offerers.get(host) ?? [],
     indexOf: async (host, pubkey) => roots.get(`${host}|${pubkey}`) ?? null,
     atom: async (host, sig) => { asked.push(`${host} ${sig}`); return atoms.get(`${host}|${sig}`) ?? null },
     own: async () => null,
@@ -72,7 +74,7 @@ const readWorld = () => {
     roots.set(`${host}|${pubkey}`, { [offeredRootKey(meaning)]: listSig })
     return sigs
   }
-  return { io, keys, roots, atoms, asked, offer }
+  return { io, keys, offerers, roots, atoms, asked, offer }
 }
 
 type World = { __HC_READONLY__?: boolean; ioc?: { get(key: string): unknown } }
@@ -330,6 +332,22 @@ describe('readOfferedPool', () => {
     expect(await readOfferedPool('other.example', meaning, { io: world.io })).toEqual([])
   })
 
+  it('reads a guest the host lists as offering the pool, though no ledger binds them', async () => {
+    const world = readWorld()
+    world.keys.set('host.example', [keyOf('1')])
+    world.offerers.set('host.example', [keyOf('2'), keyOf('1')])
+    const [primary] = await world.offer('host.example', keyOf('1'), ['primary'])
+    const [guest] = await world.offer('host.example', keyOf('2'), ['guest'])
+
+    const members = await readOfferedPool('host.example', meaning, { io: world.io })
+
+    // The ledger's key first, the guest after it, each key once.
+    expect(members.map(member => [member.sig, member.pubkey])).toEqual([[primary, keyOf('1')], [guest, keyOf('2')]])
+    // A listing that cannot be read leaves the ledger standing.
+    world.io.offerersOf = async () => { throw new Error('unreachable') }
+    expect((await readOfferedPool('host.example', meaning, { io: world.io })).map(member => member.sig)).toEqual([primary])
+  })
+
   it('answers an unreachable host, a thrown read and a bare-word meaning with nothing', async () => {
     const world = readWorld()
     world.keys.set('example.com', [keyOf('1')])
@@ -376,6 +394,32 @@ describe('readOfferedPool, with nothing injected', () => {
     expect(asked).toContain(`${origin}/${listSig}`)
   })
 
+  it('reads a guest from the host listing at sign(pool:<meaning>) when the ledger names nobody', async () => {
+    const secret = new Uint8Array(32).fill(12)
+    const pubkey = getPublicKey(secret)
+    const member = await atomOf('a member of a guest')
+    const list = offeredListBytes(meaning, [member.sig])
+    const listSig = await sign(list)
+    const index = finalizeEvent({
+      kind: 30564, created_at: 1_700_000_000, tags: [],
+      content: JSON.stringify({ v: 1, roots: { [offeredRootKey(meaning)]: listSig } }),
+    }, secret)
+    const origin = 'https://guests.example'
+    const offered = await sign(new TextEncoder().encode(offeredRootKey(meaning)))
+    const served = new Map<string, () => Response>([
+      [`${origin}/${await registerPoolMeaning('host:publications')}?held`, () => new Response(null, { status: 204 })],
+      [`${origin}/${offered}/?held`, () => new Response(`${pubkey}\nnot-a-key\n`, { headers: { 'content-type': 'text/plain; charset=utf-8' } })],
+      [`${origin}/${await registerPoolMeaning('hive:indexes')}/${pubkey}?held`, () => Response.json(index)],
+      [`${origin}/${listSig}`, () => new Response(list.slice().buffer as ArrayBuffer)],
+      [`${origin}/${member.sig}`, () => new Response(member.bytes.slice().buffer as ArrayBuffer)],
+    ])
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => served.get(url)?.() ?? new Response('', { status: 404 })))
+
+    const members = await readOfferedPool('guests.example', meaning, { io: { own: async () => null } })
+
+    expect(members.map(one => [one.host, one.pubkey, one.sig])).toEqual([['guests.example', pubkey, member.sig]])
+  })
+
   /** A body of `pieces` KB that states no length, counting what a reader takes from it. */
   const endless = (pieces: number) => {
     const seen = { pulled: 0, cancelled: false }
@@ -408,7 +452,7 @@ describe('readOfferedPool, with nothing injected', () => {
     const member = await atomOf('a member the host serves')
     const list = offeredListBytes(meaning, [member.sig])
     const listSig = await sign(list)
-    const io: OfferedReadIo = { keysOf: async () => [pubkey], indexOf: async () => ({ [offeredRootKey(meaning)]: listSig }), own: async () => null }
+    const io: OfferedReadIo = { keysOf: async () => [pubkey], offerersOf: async () => [], indexOf: async () => ({ [offeredRootKey(meaning)]: listSig }), own: async () => null }
 
     // The list itself never ends: 64 KB is all that is taken of it, at either spelling.
     vi.stubGlobal('fetch', vi.fn(async () => big.respond()))
