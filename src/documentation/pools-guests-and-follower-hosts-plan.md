@@ -114,6 +114,15 @@ the meaning (`hosts list pool:<meaning>`, the same switch `agent:harness` uses).
 is carried by default, and nothing is pushed to a reader (T4). Following stays the
 reader's local `community:hosts` list; this is the host's own choice.
 
+**Decided (jwize 2026-12-04):** carrying a followed domain needs no permission from that
+domain. *"I am not sure we can't share the friend domains but there is nothing anyone can
+do to stop it so let the community be responsible for that."* Signed bytes can be copied
+by anyone, so no gate is built against it and none is promised. A carried row keeps its
+author's signature (B2.3), so a reader still sees whose it is; whether to trust a carried
+row is the reader's own requirements and the community's signatures, not the origin's
+consent. The host's OWN opt-in above stays: carrying is the host's choice, never a
+default.
+
 ### B2. The pickup (worker; relay later)
 
 Beside the meetings pickup, for each followed zone and each listed meaning:
