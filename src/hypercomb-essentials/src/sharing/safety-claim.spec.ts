@@ -275,7 +275,7 @@ describe('reading the index across hosts', () => {
     host('one.example').indexes[ALICE] = { roots: { [KEY]: flag }, createdAt: 10 }
     host('two.example').listing = [ALICE]
     host('two.example').indexes[ALICE] = { roots: { [KEY]: vouch, [`safety:${OTHER}`]: vouch }, createdAt: 30 }
-    const reading = await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps)
+    const reading = await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps, [ALICE])
     expect(reading.claims.map(read => [read.pubkey, read.claim.verdict])).toEqual([[ALICE, 'safe']])
     expect(reading.flags).toHaveLength(1)
     expect(reading.flags[0]).toMatchObject({ pubkey: ALICE, record: flag, signedAt: 10, hosts: ['one.example'] })
@@ -293,9 +293,24 @@ describe('reading the index across hosts', () => {
     host('three.example').indexes[BOB] = { roots: { [KEY]: vouch }, createdAt: 5 }
     host('two.example').indexes[BOB] = { roots: {}, createdAt: 15 }
     host('two.example').listing = [ALICE, BOB]
-    const reading = await readSafetyClaims(SUBJECT, ['one.example', 'two.example', 'three.example'], deps)
+    const reading = await readSafetyClaims(SUBJECT, ['one.example', 'two.example', 'three.example'], deps, [ALICE, BOB])
     expect(reading.claims).toEqual([])
     expect(reading.flags.map(read => [read.pubkey, read.record])).toEqual([[ALICE, flag]])
+  })
+
+  it('reads flags elsewhere only for the voices you named: the other records of a key you did not name are never fetched', async () => {
+    const flag = await put('one.example', claimText({ verdict: 'unsafe', level: 'shown' }))
+    const vouch = await put('two.example', claimText())
+    host('one.example').listing = [ALICE]
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: flag }, createdAt: 10 }
+    host('two.example').listing = [ALICE]
+    host('two.example').indexes[ALICE] = { roots: { [KEY]: vouch }, createdAt: 30 }
+    const fetched: string[] = []
+    const counting: SafetyReadDeps = { ...deps, bytes: async (name, sig) => { fetched.push(sig); return deps.bytes(name, sig) } }
+    const reading = await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], counting)
+    expect(reading.claims.map(read => [read.pubkey, read.claim.verdict])).toEqual([[ALICE, 'safe']])
+    expect(reading.flags).toEqual([])
+    expect(fetched).not.toContain(flag)
   })
 
   it('a newest index that dropped the key withdrew the claim, whatever an older copy says', async () => {

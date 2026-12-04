@@ -254,13 +254,15 @@ export interface SafetyReading {
   readonly subject: string
   /** One per claimer, by key. */
   readonly claims: readonly SafetyClaimRead[]
-  /** FLAGS ELSEWHERE (fail closed, 2026-12-03): an `unsafe` claim about this
-   *  subject that some host's current index for a key still names, when that
-   *  is not the key's word in `claims`. Indexes are per host and any write
-   *  re-signs one, so "the newest index" can be a host where the claimer only
-   *  vouched while another host still holds their flag. `safetyOf` holds a
-   *  level back for any of these: a flag is withdrawn only by dropping it on
-   *  each host that names it. */
+  /** FLAGS ELSEWHERE (fail closed, 2026-12-03), for the keys you named
+   *  (`named`) only: an `unsafe` claim about this subject that some host's
+   *  current index for that key still names, when that is not the key's word
+   *  in `claims`. Indexes are per host and any write re-signs one, so "the
+   *  newest index" can be a host where the voice only vouched while another
+   *  host still holds their flag. `safetyOf` holds a level back for any of
+   *  these: a flag is withdrawn only by dropping it on each host that names
+   *  it. A stranger's flag holds nothing back, so a stranger's other records
+   *  are never read. */
   readonly flags: readonly SafetyClaimRead[]
   /** The hosts asked, and the ones that listed anybody. */
   readonly asked: readonly string[]
@@ -303,6 +305,7 @@ export const readSafetyClaims = async (
   const sig = key.slice(SAFETY_PREFIX.length)
   const pool = await deps.address(key)
   const voices = [...new Set(named.map(voice => String(voice ?? '').trim().toLowerCase()).filter(voice => SIG_RE.test(voice)))]
+  const isVoice = new Set(voices)
 
   type Seen = { host: string; pubkey: string; record: string; createdAt: number }
   const perHost = await Promise.all(asked.map(async (host): Promise<{ host: string; listed: boolean; seen: Seen[] }> => {
@@ -345,10 +348,11 @@ export const readSafetyClaims = async (
     const holders = current.map(entry => entry.host)
     const found = agreed ? await open(record, holders) : null
     const claim: SafetyClaimRead | null = found ? { pubkey, record, claim: found, signedAt: newest, hosts: holders } : null
-    // Every other record a host's current index still names for this key: a
-    // flag there is read whatever the newest index says (fail closed).
+    // For a voice you named, every other record a host's current index still
+    // names for this key: a flag there is read whatever the newest index says
+    // (fail closed). Nobody else's flag counts, so nobody else's is read.
     const others = new Map<string, Seen[]>()
-    for (const entry of seen) if (entry.record && entry.record !== claim?.record) others.set(entry.record, [...(others.get(entry.record) ?? []), entry])
+    if (isVoice.has(pubkey)) for (const entry of seen) if (entry.record && entry.record !== claim?.record) others.set(entry.record, [...(others.get(entry.record) ?? []), entry])
     const flags: SafetyClaimRead[] = []
     for (const [other, where] of others) {
       const said = await open(other, where.map(entry => entry.host))

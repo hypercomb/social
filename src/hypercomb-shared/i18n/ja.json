@@ -160,7 +160,6 @@
   "safety.require.unkept": "あなたの要件を保存できませんでした。何も変更されませんでした。",
   "safety.require.kept": "{level} には今、{of} の声のうち {need} が必要で、{nodes} 件の集計を取ります。このハイブに保存されました: ホストが持つのは、最後にそこへ公開したものだけです。",
   "safety.require.nothing": "今は {level} に何も要求していないので、誰の言葉でもそこには届きません。このハイブに保存されました: ホストが持つのは、最後にそこへ公開したものだけです。",
-  "safety.gate.norequirements": "誰の言葉でも実行しません: 安全の要件を何も設定していません。声を指名するには: safety require sealed voice <key> of <domain>。",
   "safety.gate.unreadable": "誰の言葉でも実行しません: 安全の要件を最後まで読めなかったため、何も数えられません。",
   "safety.gate.nohosts": "誰の言葉でも実行しません: このハイブには、誰が保証したかを尋ねるホストがありません。",
   "safety.gate.unread": "誰の言葉でも実行しません: 今はホストを読めませんでした。",

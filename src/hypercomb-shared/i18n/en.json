@@ -146,7 +146,6 @@
   "safety.require.unkept": "Your requirements could not be kept. Nothing was changed.",
   "safety.require.kept": "For {level} you now need {need} of {of} voices, and take {nodes} counts. Kept in this hive: a host holds only what you last published there.",
   "safety.require.nothing": "You require nothing for {level} now, so nothing reaches it on anyone's word. Kept in this hive: a host holds only what you last published there.",
-  "safety.gate.norequirements": "Not run on anyone's word: you have set no safety requirements. Name a voice with: safety require sealed voice <key> of <domain>.",
   "safety.gate.unreadable": "Not run on anyone's word: your safety requirements could not be read whole, so nothing counts.",
   "safety.gate.nohosts": "Not run on anyone's word: this hive knows no host to ask who has vouched for it.",
   "safety.gate.unread": "Not run on anyone's word: the hosts could not be read just now.",
