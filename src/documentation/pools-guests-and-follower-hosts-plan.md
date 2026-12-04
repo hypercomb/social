@@ -2,8 +2,9 @@
 
 **Status, 2026-12-04.** PLAN. D1–D3 decided. Order step 1 (A3 + A5.1) is built in code
 and specs: the worker's `noteOfferedPools` and `pool:pools`, and the reader's
-`offerersOf`. It is NOT deployed: no worker serves the listing until a staged deploy
-carries it, and the real-host proof waits for that deploy. Extends `pools-as-relational-database.md` (codex `T9`).
+`offerersOf`. The worker half is LIVE on `pluginthematrix-core` since 2026-12-04
+(version `cb6ac87c`). A key is listed on its next index write; indexes written before
+that are not noted. The reader half reaches hives with the next essentials package. Extends `pools-as-relational-database.md` (codex `T9`).
 
 jwize, 2026-12-03: *"The way it should work is we deploy to a root domain someone has
 followed. If they are a host they can replicate or use it on the host. The relation is
