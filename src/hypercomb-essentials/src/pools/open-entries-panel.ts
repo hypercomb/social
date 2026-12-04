@@ -402,6 +402,18 @@ export function entryPostsPanel(say: EntryPostsSay, actions: EntryPostsActions, 
       return
     }
     if (event.key !== 'Tab') return
+    tabRound(event)
+  })
+  // IT IS MODAL, SO ITS ESCAPE IS NOT ONLY FOR A FOCUS INSIDE IT. With the focus left outside (the command line that
+  // asked for it, the page), Escape still closes the card first, and never reaches the hive under it.
+  const escapeOutside = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape' || !element.isConnected || element.contains(event.target as Node | null)) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (last?.confirm) { if (!keep.disabled) actions.onCancel() } else dismissNow()
+  }
+  window.addEventListener('keydown', escapeOutside, true)
+  const tabRound = (event: KeyboardEvent): void => {
     const stops = [...card.querySelectorAll<HTMLElement>('button,input,select,summary')]
       .filter(stop => !(stop as HTMLButtonElement).disabled && !stop.hidden && !stop.closest('[hidden]') && (stop.tagName === 'SUMMARY' || !stop.closest('details:not([open])')))
     const first = stops[0]
@@ -412,7 +424,7 @@ export function entryPostsPanel(say: EntryPostsSay, actions: EntryPostsActions, 
       event.preventDefault()
       ;(event.shiftKey ? final : first).focus()
     }
-  })
+  }
 
   /** A select's options, made again only when what it offers changed. */
   const offer = (select: HTMLSelectElement, choices: readonly { value: string; words: string }[], chosen: string): void => {
@@ -596,7 +608,7 @@ export function entryPostsPanel(say: EntryPostsSay, actions: EntryPostsActions, 
     if (element.isConnected && element.contains(document.activeElement) && (document.activeElement as HTMLElement).closest('[hidden]')) title.focus()
   }
 
-  return { element, update, dispose: () => { if (wake) clearTimeout(wake); wake = null; last = null; element.remove() } }
+  return { element, update, dispose: () => { if (wake) clearTimeout(wake); wake = null; last = null; window.removeEventListener('keydown', escapeOutside, true); element.remove() } }
 }
 
 // ── the control ─────────────────────────────────────────────────────────────
@@ -670,6 +682,23 @@ export class EntryPostsControl {
         title: this.#named ? choice.title : this.#defaultTitle(templates, template),
       },
       ...(read.told.length ? { said: { text: read.told.join(' '), ok: true } } : keepSaid ? {} : { said: null }),
+    })
+  }
+
+  /**
+   * A quiet read while the card is up, so a post from a phone shows as it lands. It never says "Reading...", never
+   * clears or replaces what was said, and stands aside while anything else is going on: a press running, a read
+   * under way, the form or a confirm up. A failed read keeps what the card shows.
+   */
+  async poll(): Promise<void> {
+    const idle = (): boolean => !this.#state.busy && !this.#state.reading && !this.#state.forming && !this.#state.confirm
+    if (!idle()) return
+    const turn = ++this.#turn
+    const read = await readLeaderPosts(this.#deps)
+    if (turn !== this.#turn || !idle() || !read.ok) return
+    this.#set({
+      host: read.host, pages: read.pages, pools: read.pools,
+      ...(read.told.length ? { said: { text: read.told.join(' '), ok: true } } : {}),
     })
   }
 

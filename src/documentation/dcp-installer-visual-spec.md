@@ -1,7 +1,9 @@
 # DIAMOND CORE PROCESSOR — VISUAL OVERHAUL
 ## "CALIPER" · The Binding Specification
 
-**Status:** Normative. This document is the single source of truth. Where it conflicts with either survey or either judge, **this document wins**. Implementers must not make taste decisions; if something here is genuinely undefined, stop and ask rather than inventing.
+> **Retired 2026-08-30:** the DCP installer app this page specifies was deleted (commit fc3696c3b); replication is the only content path — see install-by-replication.md. Nothing below is binding any more; the page is kept as history.
+
+**Status:** Retired 2026-08-30, with the app it specifies. Was: Normative. This document is the single source of truth. Where it conflicts with either survey or either judge, **this document wins**. Implementers must not make taste decisions; if something here is genuinely undefined, stop and ask rather than inventing.
 
 **Direction:** CALIPER (spine) with seven grafts from Cold Press and three from Living Lattice, plus three explicit cuts. All conflicts between the judges are resolved below and marked **[RESOLVED]** where the two judges disagreed.
 

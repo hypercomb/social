@@ -308,7 +308,7 @@ node hypercomb-shim/host/check-host.mjs http://localhost:4865
 ```
 
 Baselines on 2026-09-30: the shim typecheck already fails with 3 errors in
-`src/uncontrolled-page.spec.ts`; core `tsc` has 8 spec-only errors.
+`hypercomb-shim/src/uncontrolled-page.spec.ts`; core `tsc` has 8 spec-only errors.
 
 The end-to-end proof is two hosts: a cold pure shim at one origin turns on a
 behavior from another origin — one followed (runs), one a stranger's (held,

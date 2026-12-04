@@ -95,7 +95,7 @@ attacker-influenced hosting — and the fix was to lean on signatures.**
 
 ### Gate C — the roster, where a decision becomes runtime effect
 
-`hypercomb-shared/core/script-preloader.ts:150`: *"This is the trust boundary —
+`hypercomb-runtime/src/script-preloader.ts:298`: *"This is the trust boundary —
 if DCP says a bee is off, it must not pulse."* Gate A produces a decision; the
 roster projection carries it; the preloader enforces it at pulse time. Worth
 naming separately because it is the only place where "not trusted" becomes

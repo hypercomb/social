@@ -286,7 +286,31 @@ describe('a fill is checked before anything renders', () => {
     ['a bad list item', { name: 'a', items: ['ok', 7] }, /^items\[1\]: not-text$/],
     ['a direction override in text', { name: 'evil‮txt.exe' }, /^name: control-characters$/],
     ['a control character in text', { name: 'a\u0000b' }, /^name: control-characters$/],
+    ['a C1 control (NEL) in text', { name: 'a\u0085Bcc: x@evil.example' }, /^name: control-characters$/],
+    ['a C1 control (CSI) in text', { name: 'a\u009bb' }, /^name: control-characters$/],
+    ['a zero-width space in text', { name: 'pay\u200bpal' }, /^name: control-characters$/],
+    ['a direction mark in text', { name: 'a\u200fb' }, /^name: control-characters$/],
+    ['an Arabic letter mark in text', { name: 'a\u061cb' }, /^name: control-characters$/],
+    ['a soft hyphen in text', { name: 'a\u00adb' }, /^name: control-characters$/],
+    ['a word joiner in text', { name: 'a\u2060b' }, /^name: control-characters$/],
+    ['a line separator in text', { name: 'a\u2028b' }, /^name: control-characters$/],
+    ['a byte-order mark in text', { name: '\ufeffa' }, /^name: control-characters$/],
+    ['interlinear annotation in text', { name: 'a\ufff9b\ufffbc' }, /^name: control-characters$/],
+    ['hidden tag text in text', { name: 'Hi\u{e0049}\u{e0067}\u{e006e}\u{e006f}\u{e0072}\u{e0065}' }, /^name: control-characters$/],
+    ['an invisible character in a list item', { name: 'a', items: ['ok', 'b\u200bc'] }, /^items\[1\]: control-characters$/],
   ]
+  it('keeps the joiners, variation selectors and flag tags real writing needs', async () => {
+    const thanks = await parsed(THANKS)
+    for (const name of [
+      'می\u200cخواهم',                                                    // Persian: zero-width non-joiner
+      '👨\u200d👩\u200d👧',                                               // a family: zero-width joiners
+      '❤\ufe0f',                                                          // an emoji variation selector
+      '\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}', // the flag of Scotland: tags
+    ]) expect(validateFill(thanks, { name }).ok, JSON.stringify(name)).toBe(true)
+    // Tags outside a flag are hidden text, even beside a real flag.
+    expect(validateFill(thanks, { name: '\u{1f3f4}\u{e0067}\u{e007f}\u{e0041}' }).ok).toBe(false)
+  })
+
   for (const [what, fill, problem] of hostile) {
     it(`refuses ${what}`, async () => {
       const checked = validateFill(await parsed(THANKS), fill)

@@ -4,8 +4,9 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { DUB_POOL, asDubRecord, asSoundbank, foldSentence, karaoke, putDub, readDub, readingSeconds, sentenceKey, soundbankOf, wordAt, type DubRecord, type DubStore } from './dub-bank'
-import { takeType } from './dub-recorder'
+import { DUB_POOL, asDubRecord, asSoundbank, foldSentence, karaoke, putDub, readDub, readingSeconds, sentenceKey, soundbankOf, unvoiced, wordAt, type DubRecord, type DubStore } from './dub-bank'
+import { sameWords, takeType } from './dub-recorder'
+import { CLONE_MODEL, SPEECH_ENDPOINT, SPEECH_KEY_OWNER, asSayRules, speak, speechBody, spokenOf, wavBytes } from './dub-voice'
 
 // A DUB IS A VOICE FOR A SENTENCE, RECORDED IN PLACE (jwize, 2026-11-11:
 // "replace the sound bites per sentence ... click the text and get a prompt to
@@ -17,6 +18,7 @@ const PAGE = readFileSync(join(root, 'scripts', 'bridge', 'living-presentation',
 const DRONE = readFileSync(join(here, 'dub.drone.ts'), 'utf8')
 const QUEEN = readFileSync(join(here, 'dub.queen.ts'), 'utf8')
 const RECORDER = readFileSync(join(here, 'dub-recorder.ts'), 'utf8')
+const VOICE = readFileSync(join(here, 'dub-voice.ts'), 'utf8')
 
 const sig = (character: string): string => character.repeat(64)
 const record = (extra: Partial<DubRecord> = {}): DubRecord =>
@@ -202,5 +204,117 @@ describe('point and click to dub', () => {
     // The template's own escapes, resolved the way the builder resolves them.
     const text = new Function('return `' + script![1] + '`')() as string
     expect(() => new Function(text)).not.toThrow()
+  })
+})
+
+// MANAGE, DICTATE, VOICE (jwize, 2026-12-02: "a manager that allows us to edit
+// the lines on the presentation while in the manage mode and then also dictate
+// and record our voice"; "use our audio API and be able to update the sounds to
+// our new text changes as well or add our own recordings").
+describe('managing a presentation', () => {
+  it('Manage is the hive\'s switch: the page throws it and reads it back, off on every load', () => {
+    expect(PAGE).toContain("manageBtn = el.querySelector('.manage')")
+    expect(PAGE).toContain('b.edit(!b.editing)')
+    expect(PAGE).toContain('if (syncManage) syncManage(!!(b && b.editing))')
+    // Turned on, it opens the editor on the sentence on screen.
+    expect(PAGE).toContain('if (b.editing && says[at]) says[at].click()')
+    // The switch is the same one the word throws, set at once so the press right after it records.
+    expect(DRONE).toContain('edit = (on: boolean): void => { this.#onEdit(on) }')
+    expect(DRONE).toContain('readonly #bank = new DubBank(on => this.#setEditing(on))')
+    // Nothing about it is kept between loads.
+    expect(PAGE).not.toContain("'hc-scene-words'")
+  })
+
+  it('a sentence goes to the hive with the rules its voice reads by', () => {
+    expect(PAGE).toContain("sayRules = JSON.parse(el.dataset.sayRules || '[]')")
+    expect(PAGE).toContain('route: location.pathname, rules: sayRules }')
+    expect(PAGE).toContain('data-say-rules="${esc(JSON.stringify(SAY_RULES))}"')
+    expect(DRONE).toContain('const rules = asSayRules(detail?.rules)')
+    expect(asSayRules([['A G P L', 'ay gee pee ell'], ['', 'x'], ['only one'], 'junk', [1, 2]])).toEqual([['A G P L', 'ay gee pee ell']])
+    expect(asSayRules(undefined)).toEqual([])
+    // Said as the page's voice says it; a pause marker is never read aloud.
+    expect(spokenOf('Under the A G P L, [pause:900] a sign(meaning).', [['A G P L', 'ay gee pee ell'], ['sign(meaning)', 'sign of the meaning']]))
+      .toBe('Under the ay gee pee ell, a sign of the meaning.')
+  })
+
+  it('the audio API speaks the new words in your voice, through your own OpenRouter key', async () => {
+    const body = speechBody('Hello.', ['QUJD', 'REVG', 'R0hJ', 'SktM'])
+    expect(body.model).toBe(CLONE_MODEL)
+    expect(body.response_format).toBe('mp3')
+    // At most three clips of the voice, each a WAV.
+    expect(body.input_references).toHaveLength(3)
+    expect(body.input_references[0]).toEqual({ type: 'input_audio', input_audio: { data: 'data:audio/wav;base64,QUJD', format: 'wav' } })
+    const sent: Array<{ url: string; init: RequestInit }> = []
+    const answered = await speak('Hello.', ['QUJD'], 'sk-or-v1-test', async (url, init) => {
+      sent.push({ url, init })
+      return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'audio/mpeg' } })
+    })
+    expect(answered.ok).toBe(true)
+    if (answered.ok) expect(answered.take.type).toBe('audio/mpeg')
+    expect(sent[0]!.url).toBe(SPEECH_ENDPOINT)
+    expect((sent[0]!.init.headers as Record<string, string>)['Authorization']).toBe('Bearer sk-or-v1-test')
+    // No referrer and no cookie go with it.
+    expect(sent[0]!.init.referrerPolicy).toBe('no-referrer')
+    expect(sent[0]!.init.credentials).toBe('omit')
+    // The key is the one the chat uses.
+    expect(SPEECH_KEY_OWNER).toBe('openrouter')
+    expect(VOICE).toContain('llmKeyStore.get(SPEECH_KEY_OWNER)')
+    // ...read where nothing is written: never beside a pool.
+    expect(DRONE).not.toContain('llmKeyStore')
+    // A refusal says why, in the router's own words.
+    const refused = await speak('Hello.', ['QUJD'], 'k', async () => new Response(JSON.stringify({ error: { message: 'No allowed providers' } }), { status: 404 }))
+    expect(refused).toEqual({ ok: false, error: 'OpenRouter 404: No allowed providers' })
+    // Nothing is asked without a key, a voice to clone, or words.
+    let calls = 0
+    const never = async (): Promise<Response> => { calls++; return new Response('') }
+    expect((await speak('Hello.', ['QUJD'], '', never)).ok).toBe(false)
+    expect((await speak('Hello.', [], 'k', never)).ok).toBe(false)
+    expect((await speak('  ', ['QUJD'], 'k', never)).ok).toBe(false)
+    expect(calls).toBe(0)
+  })
+
+  it('a clip of your voice is sent as mono 16-bit WAV', () => {
+    const bytes = wavBytes(new Float32Array([0, 1, -1, 0.5]), 24000)
+    const view = new DataView(bytes.buffer)
+    expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe('RIFF')
+    expect(new TextDecoder().decode(bytes.subarray(8, 16))).toBe('WAVEfmt ')
+    expect(view.getUint16(22, true)).toBe(1)
+    expect(view.getUint32(24, true)).toBe(24000)
+    expect(view.getUint16(34, true)).toBe(16)
+    expect(view.getUint32(40, true)).toBe(8)
+    expect(view.getInt16(46, true)).toBe(0x7fff)
+    expect(view.getInt16(48, true)).toBe(-0x8000)
+  })
+
+  it('a sentence whose words changed is found until a take says them', () => {
+    const changed = (extra: Partial<DubRecord>): DubRecord => record({ text: 'New words.', reworded: true, ...extra })
+    const found = unvoiced([
+      changed({ say: sig('1'), voice: '' }),
+      changed({ say: sig('2'), read: 'Old words.' }),
+      changed({ say: sig('3'), read: 'New words.' }),
+      // A take kept before the record said what it reads is taken at its word.
+      changed({ say: sig('4') }),
+      record({ say: sig('5'), voice: '' }),
+    ]).map(found => found.say)
+    expect(found).toEqual([sig('1'), sig('2')])
+    // What a take says and who made it ride the record, only beside a take.
+    expect(asDubRecord(record({ read: '  New   words. ', made: 'openrouter:x' }))).toMatchObject({ read: 'New words.', made: 'openrouter:x' })
+    expect(asDubRecord(record({ voice: '', read: 'x', made: 'y' }))).not.toHaveProperty('read')
+    expect(asDubRecord(record({ voice: '', read: 'x', made: 'y' }))).not.toHaveProperty('made')
+    // A voiced take is never cloned from: only your own recordings are.
+    expect(DRONE).toContain('if (record?.voice && !record.made) own.push(record)')
+  })
+
+  it('the editor dictates, takes a file, voices, and offers what was heard', () => {
+    expect(RECORDER).toContain("picker.accept = 'audio/*'")
+    expect(RECORDER).toContain("const dictate = button(t('dub.dictate', 'Dictate'))")
+    expect(RECORDER).toContain("const voiceIt = button(t('dub.voice', 'Voice it'))")
+    expect(RECORDER).toContain("const useHeard = button(t('dub.use-heard', 'Use what I said'))")
+    expect(RECORDER).toContain("const asSample = button(t('dub.as-sample', 'Use as my voice sample'))")
+    // Heard words that match the line are not offered again.
+    expect(sameWords('Hello, there.', 'hello there')).toBe(true)
+    expect(sameWords('Hello there.', 'Hello where.')).toBe(false)
+    // A voiced take is played as soon as it comes back, and kept only when asked.
+    expect(RECORDER).toMatch(/hold\(outcome\.take, seconds, ask\.made \?\? 'openrouter'\)[\s\S]{0,200}play\(\)/)
   })
 })

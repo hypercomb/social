@@ -54,7 +54,7 @@ If a drone or service in essentials needs something that currently lives in shar
 ### Dev-time vs Runtime loading
 
 - **hypercomb-dev** imports essentials classes directly in TypeScript. The constructor instantiates them and they self-register in `window.ioc`. Fast iteration, no OPFS needed.
-- **hypercomb-web** never imports essentials. Instead: `LayerInstaller` downloads signed bundles → stores in OPFS → `ScriptPreloader` dynamically imports them at runtime via import maps → drones self-register in `window.ioc`.
+- **hypercomb-web** never imports essentials. Instead: `ensureInstall()` replicates signed bundles by signature (`documentation/install-by-replication.md`) → stores in OPFS → `ScriptPreloader` dynamically imports them at runtime via import maps → drones self-register in `window.ioc`.
 
 ## Build Chain
 
@@ -77,7 +77,7 @@ hypercomb-core → hypercomb-essentials → hypercomb-web / hypercomb-dev
 ### Key commands (run from monorepo root `src/`)
 
 ```bash
-npm run build:packages          # Build core + essentials in order
+npm run build:packages          # Build core + runtime + essentials in order
 npm run build:core              # Build core only
 npm run build:essentials        # Build essentials (tsup + esbuild modules + copy to web)
 npm run publish:revision -- [name]   # THE one act that makes a revision: build + ship + advance install:<name> (default name: essentials). Also VS Code task "Publish revision". A plain build stamps nothing.
@@ -87,7 +87,7 @@ npm run deploy:essentials       # Alias of publish:revision
 From `hypercomb-web/`:
 ```bash
 npm start                       # ng serve
-npm run runtime                 # Copy core dist + bundle pixi.js to public/
+npm run runtime                 # Copy core dist + bundle pixi.js + copy esbuild-wasm to public/
 npm run runtime:core            # Copy core dist to public/core/
 ```
 
@@ -95,9 +95,9 @@ npm run runtime:core            # Copy core dist to public/core/
 
 Essentials are built as **signature-addressed modules** and auto-installed into OPFS at runtime:
 
-1. **Build** (`npm run build:essentials`): esbuild bundles drones into flat `dist/` as **sig-named files** (layers, bees, dependencies — no typed dirs) plus `manifest.json`. Then `copy-to-web.ts` copies output to `hypercomb-web/public/content/`. *(Legacy note: already-deployed content may still use the retired `__layers__/`/`__bees__/`/`__dependencies__/` URL layout; fetchers try the flat `/<sig>` URL first and fall back to the legacy typed URL — new builds never emit those dirs.)*
+1. **Build** (`npm run build:essentials`): esbuild bundles drones into flat `dist/` as **sig-named files** (layers, bees, dependencies — no typed dirs) plus `manifest.json`. Then `copy-content.ts` copies output to `hypercomb-web/public/content/`. *(Legacy note: already-deployed content may still use the retired `__layers__/`/`__bees__/`/`__dependencies__/` URL layout; fetchers try the flat `/<sig>` URL first and fall back to the legacy typed URL — new builds never emit those dirs.)*
 2. **Publish a revision** (`npm run publish:revision -- [name]`, alias `deploy:essentials`; see `documentation/publishing-a-revision.md`): a build is NOT a revision — it copies bytes and the mirrored dev feed's working head, and stamps nothing. Publishing builds, appends the package to the host's `host:packages` pool with the name as the member label (its file date is the revision date), and runs `stamp-install-channel.ts` — which asks the authoring browser over the bridge to advance the signed `install:essentials` pointer to the new package signature. It uploads NOTHING; Azure blob storage was dropped. Bytes reach a reader by REPLICATION from a host (a web deploy, a Pages deployment, or a machine running `hypercomb-serve` — see `documentation/hosting-from-a-machine.md`).
-3. **Runtime auto-install**: On app load, `ensureInstall()` uses sentinel sync or `LayerInstaller` fetches `manifest.json` → looks up package by signature → downloads all listed layers/bees/deps → writes sig-named files to the OPFS root and the `sign('bees')`/`sign('dependencies')` pools. Skips if already installed (checked via `localStorage` + OPFS presence).
+3. **Runtime auto-install**: On app load, `ensureInstall()` replicates the followed publisher's signed install root from the hosts it carries (sentinel sync; `documentation/install-by-replication.md`) → looks up package by signature → downloads all listed layers/bees/deps → writes sig-named files to the OPFS root and the `sign('bees')`/`sign('dependencies')` pools. Skips if already installed (checked via `localStorage` + OPFS presence).
 4. **Import map**: `resolveImportMap()` reads the `sign('dependencies')` pool from OPFS (union-reading the legacy `__dependencies__/` dir as a read-only fallback while it drains), extracts aliases from first-line comments (`// @scope/name`), and injects a dynamic `<script type="importmap">`.
 5. **Module loading**: `DependencyLoader` imports dependencies via the import map. `ScriptPreloader` loads bees from OPFS, instantiates them, and registers in IoC.
 
@@ -114,40 +114,46 @@ Essentials are built as **signature-addressed modules** and auto-installed into 
 ```
 src/
 ├── hypercomb-core/             # IoC, EffectBus, Drone base, SignatureService, KeyMap types, I18nProvider
-├── hypercomb-essentials/       # Drones + services, organized by domain namespace
-│   └── src/
-│       ├──    # Core processor domain — feature-oriented tree
-│       │   ├── assistant/              # AI assistant integration (ClaudeBridgeWorker)
-│       │   ├── clipboard/              # A picture pasted from the OS clipboard (ImagePasteWorker)
-│       │   ├── commands/               # Command palette, slash behaviours, help, shortcut sheet
-│       │   ├── editor/                 # Tile content editing + image manipulation
-│       │   ├── history/                # Change tracking / undo-redo (HistoryRecorder, HistoryService)
-│       │   ├── keyboard/               # Keyboard shortcuts, keymap, escape cascade, pivot toggle
-│       │   ├── move/                   # Drag tiles to reorder (MoveDrone, LayoutService)
-│       │   ├── navigation/             # Pan, zoom, touch gestures, hex detection
-│       │   │   ├── pan/                # Spacebar + drag panning
-│       │   │   ├── zoom/               # Mousewheel + pinch zoom
-│       │   │   └── touch/              # Multi-touch gesture coordination
-│       │   ├── preferences/            # User settings + zoom config (SettingsDrone, Settings)
-│       │   ├── presentation/           # Visual rendering engine (Pixi.js)
-│       │   │   ├── avatars/            # Avatar particle swarm
-│       │   │   ├── background/         # Context-aware backgrounds
-│       │   │   ├── grid/               # Hexagonal grid, coordinates, shaders, atlases
-│       │   │   └── tiles/              # Tile overlays, actions, selection highlight, move preview
-│       │   ├── selection/              # Tile selection (SelectionService, SelectionInputDrone)
-│       │   └── sharing/                # Peer-to-peer publishing via Nostr relays
-│       └── revolucionstyle.com/        # Cigar journal domain module
-│           ├── journal/                # CigarJournalDrone, JournalEntryDrone, JournalService
-│           ├── wheel/                  # FlavorWheelDrone, FlavorWheelService, flavor taxonomy
-│           └── cigar/                  # Cigar identity, CigarCatalogService
+├── hypercomb-runtime/          # Host runtime: OPFS store, module graph, replication protocol, boot — nothing a shell does
+├── hypercomb-essentials/       # Drones + services, organized by capability folder
+│   └── src/                    # Feature-oriented tree (a selection; the other top-level folders are similar capabilities)
+│       ├── assistant/              # AI assistant integration (ClaudeBridgeWorker)
+│       ├── clipboard/              # A picture pasted from the OS clipboard (ImagePasteWorker)
+│       ├── commands/               # Command palette, slash behaviours, help, shortcut sheet
+│       ├── editor/                 # Tile content editing + image manipulation
+│       ├── history/                # Change tracking / undo-redo (HistoryRecorder, HistoryService)
+│       ├── keyboard/               # Keyboard shortcuts, keymap, escape cascade, pivot toggle
+│       ├── move/                   # Drag tiles to reorder (MoveDrone, LayoutService)
+│       ├── navigation/             # Pan, zoom, touch gestures, hex detection
+│       │   ├── pan/                # Spacebar + drag panning
+│       │   ├── zoom/               # Mousewheel + pinch zoom
+│       │   └── touch/              # Multi-touch gesture coordination
+│       ├── preferences/            # User settings + zoom config (SettingsDrone, Settings)
+│       ├── presentation/           # Visual rendering engine (Pixi.js)
+│       │   ├── avatars/            # Avatar particle swarm
+│       │   ├── background/         # Context-aware backgrounds
+│       │   ├── grid/               # Hexagonal grid, coordinates, shaders, atlases
+│       │   └── tiles/              # Tile overlays, actions, selection highlight, move preview
+│       ├── selection/              # Tile selection (SelectionService, SelectionInputDrone)
+│       ├── sharing/                # Peer-to-peer publishing via Nostr relays
+│       └── revolucionstyle.com/    # Cigar journal domain module
+│           ├── journal/            # CigarJournalWorker, JournalEntryDrone, JournalService
+│           ├── wheel/              # FlavorWheelDrone, FlavorWheelService, flavor taxonomy
+│           └── cigar/              # Cigar identity, CigarCatalogService
 ├── hypercomb-sdk/              # Facade: re-exports core types, env-agnostic IoC proxy, build API
 ├── hypercomb-cli/              # CLI tool: `hypercomb build`, `hypercomb inspect`
-├── hypercomb-shared/           # Store, Lineage, Navigation, LayerInstaller, UI components
-│   ├── core/                   # Services: Store, Lineage, Navigation, SecretStore, RoomStore, ioc.web, i18n
-│   ├── i18n/                   # Translation catalogs: en.json, ja.json
+├── hypercomb-shared/           # Shell services + UI components (re-exports Store, Lineage, Navigation from runtime)
+│   ├── core/                   # Services: SecretStore, RoomStore, i18n pipe + signal; re-exports Store, Lineage, Navigation, i18n from runtime
+│   ├── i18n/                   # Translation catalogs: 14 locales (en, ja, zh, es, ar, pt, fr, de, ko, ru, hi, id, tr, it)
 │   └── ui/                     # Angular components: CommandLine, ControlsBar, FileExplorer, History
 ├── hypercomb-web/              # Production Angular app (runtime drone loading)
 ├── hypercomb-dev/              # Development Angular app (direct drone imports)
+├── hypercomb-shim/             # @hypercomb/host: framework-free host shell, service worker, pinned bootstrap, serve/deploy/check tools
+├── hypercomb-relay/            # @hypercomb/relay: minimal Nostr relay for Hypercomb swarm meetings
+├── hypercomb-client/           # Native desktop client (Rust + Tauri): a native window on your hive; crates include hypercomb-serve
+├── hypercomb-mobile/           # Capacitor Android shell that opens hypercomb.io
+├── hypercomb-avatars/          # Small Angular app: the avatar swarm with a minimal set of drones
+├── hypercomb-extensions/       # Chrome/Edge Manifest V3 extensions: no-youtube-shorts, smart-autolinker
 └── documentation/              # ALL documentation: protocol specs, governance, licensing, feature docs, guides
 ```
 
@@ -155,6 +161,7 @@ src/
 
 - `@hypercomb/core` → `src/hypercomb-core/src/index.ts`
 - `@hypercomb/essentials` → `src/hypercomb-essentials/src/index.ts`
+- `@hypercomb/runtime` → `src/hypercomb-runtime/src/index.ts`
 - `@hypercomb/shared` → `src/hypercomb-shared/index.ts`
 - `@hypercomb/sdk` → `src/hypercomb-sdk/src/index.ts`
 - `@hypercomb/cli` → `src/hypercomb-cli/src/index.ts`
@@ -359,11 +366,11 @@ Runtime localization framework — no build-time compilation. All UI text goes t
 
 ```
 hypercomb-core/src/i18n.types.ts        ← I18nProvider interface + I18N_IOC_KEY (modules import this)
-hypercomb-shared/core/i18n.service.ts   ← LocalizationService (extends EventTarget, self-registers)
+hypercomb-runtime/src/i18n.service.ts  ← LocalizationService (extends EventTarget, self-registers)
 hypercomb-shared/core/i18n.pipe.ts      ← Angular `| t` pipe for templates
 hypercomb-shared/core/i18n.signal.ts    ← ti18n() signal helper for component classes
 hypercomb-shared/i18n/en.json           ← English catalog
-hypercomb-shared/i18n/ja.json           ← Japanese catalog
+hypercomb-shared/i18n/<locale>.json     ← 13 more catalogs: ar, de, es, fr, hi, id, it, ja, ko, pt, ru, tr, zh
 ```
 
 ### Usage in Angular templates

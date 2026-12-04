@@ -207,8 +207,9 @@ portals."*).
   Adding a tile commits only the page it is added to, so the home page is
   never touched. `install` checks and says so.
 - **Reached by reference.** Stand on any page and say `/reference managers`:
-  a reference tile to the directory appears there and clicks through. Pin
-  `managers` in the Portals panel to keep it one click away.
+  a reference tile to the directory appears there and clicks through. Add
+  `managers` to Collections (`/collections`; this line once said the Portals
+  panel) to keep it one click away.
 - **Charters change in the hive.** Edit the `charter:` note on a manager's
   tile; the org document is the seed `install` writes from, not the truth
   once a hive holds its managers.

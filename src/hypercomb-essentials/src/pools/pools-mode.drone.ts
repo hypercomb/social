@@ -52,6 +52,8 @@ const BACKGROUND_KEY = '@diamondcoreprocessor.com/BackgroundDrone'
 const SHELF_OWNER = 'pools-mode'
 /** The name the hive's keymap is held under while the posts card is up. */
 const POSTS_KEYMAP_REASON = 'pools-posts-card'
+/** How often the card, while it is up and seen, reads the leader's pools again, so a phone's post shows as it lands. */
+const POSTS_POLL_MS = 20_000
 /** How long the lights settle before the counts are read again: a lit tile's record lands a moment after its mark. */
 const RECOUNT_MS = 180
 
@@ -105,6 +107,7 @@ export class PoolsModeDrone extends Drone {
   #postsRow: ReturnType<typeof entryPostsLine> | null = null
   /** The "Collect from phones" card: its own full-screen dialog, up with or without the bar. */
   #postsCard: ReturnType<typeof entryPostsPanel> | null = null
+  #postsPoll: ReturnType<typeof setInterval> | null = null
   /** What the leader's side runs with: a spec hands its own in. */
   postsDeps: EntryLeaderDeps = {}
 
@@ -288,10 +291,13 @@ export class PoolsModeDrone extends Drone {
     EffectBus.emitTransient('keymap:hold', { reason: POSTS_KEYMAP_REASON })
     this.#postsCard.update(control.state)
     void control.begin()
+    this.#postsPoll = setInterval(() => { if (document.visibilityState === 'visible') void control.poll() }, POSTS_POLL_MS)
   }
 
   #closePostsCard(opener: HTMLElement | null = null): void {
     if (!this.#postsCard) return
+    if (this.#postsPoll) clearInterval(this.#postsPoll)
+    this.#postsPoll = null
     this.#posts?.cancel()
     this.#postsCard.dispose()
     this.#postsCard = null

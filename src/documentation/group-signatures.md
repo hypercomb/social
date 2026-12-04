@@ -2,8 +2,7 @@
 
 **Group identity as a first-class citizen.** A group is any set of things that
 were made together and must therefore be added and deleted together: a
-tutorial course's lessons, a collection's members, an island of launcher tiles,
-the tiles a mirror script mints.
+tutorial course's lessons, a collection's members, an island of launcher tiles.
 
 Before this, every consumer invented its own grouping token — `'g0'`, a parent
 name, a run of render order. None of them could answer *"what else belongs to
@@ -61,9 +60,7 @@ undoes like anything else, and travels when the tile is shared or adopted.
 ## Who uses it today
 
 - **Tutorial courses** (`tutorial-lesson.ts`): `tutorial:course:<level>`. Every
-  artifact a run mints is stamped with its course's signature, and the hive
-  mirror paints the same signature on every tile of that course — the runtime
-  and the mirror agree because they derive from the same preimage.
+  artifact a run mints is stamped with its course's signature.
 - **Help islands** (`help-group.ts`): `help:island:reference`,
   `help:island:tours`, `help:tier:<name>`, `help:island:more`.
 

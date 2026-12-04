@@ -74,6 +74,12 @@ export type PublishedPoolHandler = {
 }
 
 const handlers = new Map<string, PublishedPoolHandler>()
+/** Every host `domain:learned` named this session (minus the public byte
+ *  mirror). A meaning claimed AFTER a host was learned is asked of it then:
+ *  the hosts a participant follows are learned at boot, and a module that
+ *  claims a meaning loads later (mail claims `mail:template` when it loads),
+ *  so without this a followed host was never asked for that meaning at all. */
+const learnedHosts = new Set<string>()
 
 /** Claim a meaning. Later claims for the same meaning replace the earlier
  *  one (hot-reload safe); two modules claiming one meaning is a programming
@@ -110,7 +116,14 @@ export const registerPublishedPool = (handler: PublishedPoolHandler): void => {
         : 'a per-participant document is never sent'}`,
     )
   }
+  const fresh = !handlers.has(meaning)
   handlers.set(meaning, handler)
+  // A late claim asks the hosts already learned, once each (the probe keeps
+  // its own once-per-session memory). It places nothing: what a host offers
+  // is held for the participant's gesture, as on any probe.
+  if (fresh && learnedHosts.size) {
+    void mapBounded([...learnedHosts], HOST_CONCURRENCY, host => probePublishedPool(host, meaning))
+  }
 }
 
 /** Meanings currently claimed. */
@@ -270,7 +283,7 @@ export const dismissOffers = (rawOrigin: string, meaning?: string): void => {
 }
 
 /** Test seam. */
-export const _resetOffers = (): void => { offers.clear(); probed.clear(); asking.clear() }
+export const _resetOffers = (): void => { offers.clear(); probed.clear(); asking.clear(); learnedHosts.clear() }
 
 /**
  * Read one meaning from one domain. Returns the sigs OFFERED — verified,
@@ -378,5 +391,6 @@ EffectBus.on('domain:learned', (payload: unknown) => {
   // publishes configuration is learned under its own name and still probed.
   const name = originHost(host)
   if (name && PUBLIC_CONTENT_HOSTS.includes(name)) return
+  learnedHosts.add(host)
   void probeDomain(host)
 })
