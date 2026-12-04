@@ -654,6 +654,7 @@
   "slash.undo": "回退一步操作",
   "slash.redo": "重做已撤销的一步",
   "slash.rewind": "打开可视回退窗口",
+  "slash.root": "返回软件包根屏幕：移动版、桌面版或任意根",
   "slash.spotlight": "点亮磁贴，直到被找到",
   "rewind.title": "回退",
   "rewind.close": "关闭",

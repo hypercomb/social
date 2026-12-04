@@ -654,6 +654,7 @@
   "slash.undo": "Mundur satu langkah dari yang Anda lakukan",
   "slash.redo": "Maju lagi ke langkah yang Anda batalkan",
   "slash.rewind": "Buka jendela putar-balik visual",
+  "slash.root": "Kembali ke layar akar paket: seluler, desktop, atau akar apa pun",
   "slash.spotlight": "Nyalakan ubin sampai ditemukan",
   "rewind.title": "Putar balik",
   "rewind.close": "Tutup",

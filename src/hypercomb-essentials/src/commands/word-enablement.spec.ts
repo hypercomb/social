@@ -82,6 +82,8 @@ describe('a word and its light', () => {
     lights([], every)
     for (const word of ALWAYS_LIT_WORDS) expect(isWordDark(word)).toBe(false)
     expect(ALWAYS_LIT_WORDS.has('beehaviors')).toBe(true)
+    // The way back to the package root screen can never be switched off (jwize, 2026-12-04).
+    expect(ALWAYS_LIT_WORDS.has('root')).toBe(true)
   })
 
   it('has no roster to consult on a published visitor shell', () => {

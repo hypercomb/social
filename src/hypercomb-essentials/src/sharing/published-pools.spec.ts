@@ -164,6 +164,15 @@ describe('probePublishedPool', () => {
     expect(accepted).toEqual([])   // held for the gesture, never placed
   })
 
+  it('a host known from an earlier session is asked after a reload (domain:known), never the public mirror', async () => {
+    const { members, poolSig, index } = await domain([{ id: 'kept' }])
+    serve('kept.example', poolSig, index, members)
+    EffectBus.emit('domain:known', { hosts: ['hypercomb.com', 'kept.example', '', 42] })
+    await vi.waitFor(() => expect(idsOffered('kept.example')).toEqual(['kept']))
+    expect(offeredPools('hypercomb.com')).toEqual([])
+    expect(accepted).toEqual([])   // held for the gesture, never placed
+  })
+
   it('DROPS a member whose bytes do not hash to its sig', async () => {
     const { members, poolSig, index } = await domain([{ id: 'forged' }], { lie: true })
     serve('evil.example', poolSig, index, members)

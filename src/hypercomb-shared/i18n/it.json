@@ -654,6 +654,7 @@
   "slash.undo": "Torna indietro di un passo",
   "slash.redo": "Rifà un passo annullato",
   "slash.rewind": "Apri la finestra di riavvolgimento visivo",
+  "slash.root": "Torna alla schermata della radice del pacchetto: mobile, desktop o qualsiasi radice",
   "slash.spotlight": "Illumina una tessera finché non viene trovata",
   "rewind.title": "Riavvolgi",
   "rewind.close": "Chiudi",

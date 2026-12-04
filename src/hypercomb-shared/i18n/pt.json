@@ -654,6 +654,7 @@
   "slash.undo": "Volta atrás no que você fez",
   "slash.redo": "Refaz o que você desfez",
   "slash.rewind": "Abrir a janela de retrocesso visual",
+  "slash.root": "Voltar à tela de raiz do pacote: celular, desktop ou qualquer raiz",
   "slash.spotlight": "Iluminar um bloco até que seja encontrado",
   "rewind.title": "Retroceder",
   "rewind.close": "Fechar",

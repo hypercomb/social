@@ -11,16 +11,24 @@
 // A package has a name (the hosts desk's *Save as a package…*, a publish under
 // a name), and two names are the entrances a host may set: `mobile` and
 // `desktop`. On a first visit to a host's own address, a browser with nothing
-// installed enters the one for its device: a phone takes the newest package
-// this domain offers as `mobile`, anything else takes `desktop`.
+// installed is ASKED which one to open (jwize, 2026-12-04: "Ask first"). The
+// device only orders the question — on a phone `mobile` comes first, anywhere
+// else `desktop` — and never picks on its own: NOTHING RUNS UNTIL A PICK. The
+// card says how to come back to the choice later: the command line's `root`
+// word, or `?root` on the address (jwize: "should be a command line option and
+// url address option"), where the built-in entrances head the screen.
 //
-// THE HOST CHOOSES BY NAMING. A domain that offers no package under the
-// device's name has no default, and its front page stands exactly as before —
-// so nothing changes for a host until its owner publishes under one of the two
-// names. Which package each name means is the owner's: the newest member of
-// the domain's own `host:packages` pool wearing that name.
+// THE HOST CHOOSES BY NAMING, AND ITS BUILT-IN ENTRANCE IS THE FLOOR. Which
+// package each name means is first the owner's: the newest member of the
+// domain's own `host:packages` pool wearing that name. A domain that offers
+// none under the device's name falls back to the entrance the host carries in
+// its own pinned bytes under that name (entrances.json, jwize 2026-12-04: "the
+// first time you are guided to the need either mobile or desktop the
+// signatures for these are embedded"). Only when neither names one does the
+// front page stand as before. The newest under the name is preferred; the
+// built-in signature is the floor, never an override of what the domain says.
 //
-// IT IS A FIRST VISIT'S DEFAULT AND NOTHING MORE.
+// IT IS A FIRST VISIT'S QUESTION AND NOTHING MORE.
 //
 //   • Only while nothing is installed here. A browser that runs a package —
 //     this one or any other the participant took — is never moved: boot does
@@ -34,11 +42,12 @@
 //     choosing by hand.
 //   • Not on a managed site door (it installs its publisher's own package), a
 //     published website or a sandbox door.
-//   • Once per package per session: a default that will not install leaves the
+//   • Once per package per session: a pick that will not install leaves the
 //     front page standing instead of trying again on every load.
+//   • Declining (Escape) runs nothing; the front page stands.
 //
-// The other entrance is always one line away: `hypercomb.root('mobile')` on a
-// desktop, `hypercomb.root('desktop')` on a phone (runtime root-screen.ts).
+// The other entrance is always one line away: the `root` word on the command
+// line (`root mobile`, `root desktop`) or `?root=mobile` on the address.
 //
 // NO NEW DOOR. The package is this domain's own, served by this domain: the
 // install is the same call the host console's Replicate makes, every file
@@ -49,7 +58,9 @@ import { offeredPackages } from '@hypercomb/runtime/host-packages'
 import { onPhone } from './device'
 import { hostZone } from './hosts'
 import { manageRecord } from './manage-record'
-import { installPackage, installedPackageSig, type HostPackage, type InstallOutcome } from './replicate'
+import { acquire, installPackage, installedPackageSig, type HostPackage, type InstallOutcome } from './replicate'
+import { builtInEntrances } from './root-screen'
+import { usableEntrances, type Entrance } from '@hypercomb/runtime/root-screen'
 
 /** The two names a host sets its entrances under. */
 export const DEFAULT_ENTRY = { phone: 'mobile', desktop: 'desktop' } as const
@@ -80,7 +91,15 @@ export const mayEnterDefault = (q: {
 export const offeredAs = (offers: readonly HostPackage[], name: string): HostPackage | null =>
   offers.find(offer => offer.label.trim().toLowerCase() === name) ?? null
 
-export type DefaultEntryOutcome = 'entered' | 'no-default' | 'not-now' | 'failed'
+/** The host's own entrance under a name, when the domain offers none — pure. */
+export const builtInAs = (entrances: readonly Entrance[], name: string): Entrance | null =>
+  usableEntrances(entrances).find(entry => entry.name === name) ?? null
+
+export type DefaultEntryOutcome = 'entered' | 'no-default' | 'not-now' | 'declined' | 'failed'
+
+/** The names a first visit is asked about, this device's own first — pure. */
+export const choiceOrder = (phone: boolean): string[] =>
+  phone ? [DEFAULT_ENTRY.phone, DEFAULT_ENTRY.desktop] : [DEFAULT_ENTRY.desktop, DEFAULT_ENTRY.phone]
 
 /** What the entry reaches for, each handed in so the decision can be tested. */
 export type DefaultEntryDeps = {
@@ -89,6 +108,12 @@ export type DefaultEntryDeps = {
   readonly zone: () => string
   readonly offered: (zone: string) => Promise<readonly HostPackage[]>
   readonly install: (pkg: HostPackage, onHeld: (file: string) => void) => Promise<InstallOutcome>
+  /** The entrances this host carries in its pinned bytes: the floor under each name. */
+  readonly builtIn?: () => readonly Entrance[]
+  /** Install a built-in entrance: its files from this domain first, then the hosts it names. */
+  readonly installBuiltIn?: (entry: Entrance, onHeld: (file: string) => void) => Promise<InstallOutcome>
+  /** ASK FIRST: offer these names (this device's first) and resolve with the one picked, or null when declined. */
+  readonly choose: (names: readonly string[]) => Promise<string | null>
   /** Say what is happening, or nothing (null) when it is over. */
   readonly say: (text: string | null) => void
   readonly cacheImportMap?: () => Promise<void>
@@ -118,12 +143,61 @@ const say = (text: string | null): void => {
   strip.textContent = text
 }
 
+const CHOICE = 'hc-default-entry-choice'
+
+/** THE QUESTION: a small card over the front page, one button per name, this device's first. */
+export const askFirst = (names: readonly string[]): Promise<string | null> => new Promise(resolve => {
+  document.getElementById(CHOICE)?.remove()
+  const card = document.createElement('div')
+  card.id = CHOICE
+  card.setAttribute('role', 'dialog')
+  card.setAttribute('aria-modal', 'false')
+  card.setAttribute('aria-labelledby', `${CHOICE}-title`)
+  card.style.cssText = [
+    'position:fixed', 'left:50%', 'top:50%', 'transform:translate(-50%,-50%)', 'z-index:2147483200',
+    'width:min(22rem,calc(100vw - 2rem))', 'box-sizing:border-box', 'padding:1.1rem 1.2rem', 'border-radius:8px',
+    'background:rgba(18,20,26,.96)', 'color:#e8e6e1', 'border:1px solid rgba(127,127,127,.35)',
+    'font:15px/1.45 system-ui,sans-serif', 'display:flex', 'flex-direction:column', 'gap:.75rem',
+  ].join(';')
+  const title = document.createElement('p')
+  title.id = `${CHOICE}-title`
+  title.style.cssText = 'margin:0;font-weight:600'
+  title.textContent = 'Open this host as'
+  const row = document.createElement('div')
+  row.style.cssText = 'display:flex;gap:.6rem;flex-wrap:wrap'
+  const done = (name: string | null): void => { card.remove(); document.removeEventListener('keydown', onKey, true); resolve(name) }
+  names.forEach((name, at) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.dataset['name'] = name
+    button.textContent = name[0]!.toUpperCase() + name.slice(1)
+    button.style.cssText = [
+      'flex:1 1 7rem', 'padding:.6rem .9rem', 'font:inherit', 'cursor:pointer', 'border-radius:4px', 'background:rgba(127,127,127,.14)',
+      at === 0 ? 'border:1px solid #d9a441;color:#d9a441;font-weight:600' : 'border:1px solid rgba(127,127,127,.4);color:inherit',
+    ].join(';')
+    button.addEventListener('click', () => done(name))
+    row.append(button)
+  })
+  const back = document.createElement('p')
+  back.style.cssText = 'margin:0;font-size:12.5px;color:#a8a59d'
+  back.textContent = 'Come back to this choice any time: type root on the command line, or add ?root to the address.'
+  const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') done(null) }
+  document.addEventListener('keydown', onKey, true)
+  card.append(title, row, back)
+  document.body.append(card)
+  ;(row.firstElementChild as HTMLButtonElement | null)?.focus()
+})
+
 const liveDeps = (rootAsked: boolean, cacheImportMap?: () => Promise<void>): DefaultEntryDeps => ({
   installed: installedPackageSig,
   phone: onPhone,
   zone: () => hostZone(location.host),
   offered: zone => offeredPackages(zone),
   install: (pkg, onHeld) => installPackage(pkg, [], { onHeld }),
+  builtIn: builtInEntrances,
+  // The pinned bytes named this root, the same vouch the root screen's built-in door takes.
+  installBuiltIn: (entry, onHeld) => acquire(entry.sig, [...new Set([hostZone(location.host), ...entry.hosts.map(hostZone)].filter(Boolean))], { override: true, onHeld }),
+  choose: askFirst,
   say,
   ...(cacheImportMap ? { cacheImportMap } : {}),
   restart: () => location.reload(),
@@ -131,9 +205,9 @@ const liveDeps = (rootAsked: boolean, cacheImportMap?: () => Promise<void>): Def
 })
 
 /**
- * Enter this host's default package for this device, when it names one and
- * this is a first visit. Complete-or-absent: anything short of a whole,
- * verified package leaves the front page as it was.
+ * Ask a first visit which entrance to open, and open the one picked. Nothing
+ * is installed and nothing runs before the pick. Complete-or-absent: anything
+ * short of a whole, verified package leaves the front page as it was.
  */
 export const enterDefault = async (deps: DefaultEntryDeps): Promise<DefaultEntryOutcome> => {
   const may = mayEnterDefault({
@@ -146,15 +220,31 @@ export const enterDefault = async (deps: DefaultEntryDeps): Promise<DefaultEntry
     sandbox: isSandboxDoor(),
   })
   if (!may) return 'not-now'
-  const name = defaultEntryName(deps.phone())
   const zone = deps.zone()
-  const pkg = zone ? offeredAs(await deps.offered(zone).catch(() => []), name) : null
-  if (!pkg) return 'no-default'
+  const offers = zone ? await deps.offered(zone).catch(() => [] as readonly HostPackage[]) : []
+  const carried = (() => { try { return deps.builtIn?.() ?? [] } catch { return [] } })()
+  // Each name: the domain's newest under it first; the host's own entrance under it is the floor.
+  const resolve = (name: string): { pkg: HostPackage | null; entrance: Entrance | null } | null => {
+    const pkg = offeredAs(offers, name)
+    if (pkg) return { pkg, entrance: null }
+    const entrance = deps.installBuiltIn ? builtInAs(carried, name) : null
+    return entrance ? { pkg: null, entrance } : null
+  }
+  const names = choiceOrder(deps.phone()).filter(name => resolve(name) !== null)
+  if (!names.length) return 'no-default'
+  // The participant may have taken a package by hand while the offer was read.
+  if (deps.installed()) return 'not-now'
+
+  // ASK FIRST: nothing below this line runs until the visitor picks.
+  const name = await deps.choose(names)
+  if (name === null || !names.includes(name)) return 'declined'
+  const { pkg, entrance } = resolve(name)!
+  const sig = pkg ? pkg.packageSig : entrance!.sig
 
   // Once per package per session, noted BEFORE the first byte: a default that will not install must not loop.
   try {
-    if (sessionStorage.getItem(DEFAULT_ENTRY_TRIED_KEY) === pkg.packageSig) return 'not-now'
-    sessionStorage.setItem(DEFAULT_ENTRY_TRIED_KEY, pkg.packageSig)
+    if (sessionStorage.getItem(DEFAULT_ENTRY_TRIED_KEY) === sig) return 'not-now'
+    sessionStorage.setItem(DEFAULT_ENTRY_TRIED_KEY, sig)
   } catch { return 'not-now' }
   // The participant may have taken a package by hand while the offer was read.
   if (deps.installed()) return 'not-now'
@@ -169,7 +259,7 @@ export const enterDefault = async (deps: DefaultEntryDeps): Promise<DefaultEntry
     if (!painting) painting = window.setTimeout(() => { painting = 0; deps.say(line()) }, 100)
   }
   let outcome: InstallOutcome
-  try { outcome = await deps.install(pkg, onHeld) } catch { outcome = { ok: false } as InstallOutcome }
+  try { outcome = pkg ? await deps.install(pkg, onHeld) : await deps.installBuiltIn!(entrance!, onHeld) } catch { outcome = { ok: false } as InstallOutcome }
   window.clearTimeout(painting)
   if (!outcome.ok) { deps.say(null); return 'failed' }
   deps.say(`Opening ${name}…`)

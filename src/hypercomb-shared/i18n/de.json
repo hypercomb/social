@@ -654,6 +654,7 @@
   "slash.undo": "Einen Schritt zurückgehen",
   "slash.redo": "Einen zurückgenommenen Schritt wiederholen",
   "slash.rewind": "Visuelles Zurückspulen-Fenster öffnen",
+  "slash.root": "Zurück zum Paketwurzel-Bildschirm: Mobil, Desktop oder eine beliebige Wurzel",
   "slash.spotlight": "Eine Kachel aufleuchten lassen, bis sie gefunden ist",
   "rewind.title": "Zurückspulen",
   "rewind.close": "Schließen",

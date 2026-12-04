@@ -70,8 +70,8 @@ beehaviors. Neither holds the other.
    comes back in Beehaviors as *foreign* (`deployed_code_alert`, "waiting on its
    module"). A word simply vanishes, because a word record with no word is
    skipped. Neither says *you turned this package off*.
-3. **The way back is protected on one side only.** Six words cannot go dark in
-   Beehaviors: `beehaviors`, `behavior`, `help`, `create`, `undo`, `redo`
+3. **The way back is protected on one side only.** Seven words cannot go dark in
+   Beehaviors: `beehaviors`, `behavior`, `help`, `create`, `undo`, `redo`, `root`
    (`ALWAYS_LIT_WORDS`, `commands/word-enablement.ts`). The hosts desk's
    `#toggle` (`sharing/host-directory.view.ts`) has no such rule, so switching
    off the package that carries them removes the window that would turn it

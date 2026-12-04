@@ -50,6 +50,12 @@ The probe is deliberately not a crawl. From
 > fires for the self domain, community domains, and any host the mesh or an
 > adopt handoff taught us.
 
+A host learned in an earlier session does not fire `domain:learned` again after a reload: the broker reseeds
+it silently from its persisted list. It says those hosts once, as one sticky list, with `domain:known`
+(`{ hosts }`), and the probe treats each as learned. Without that, a host the participant follows was asked
+only in the session that first learned it, and `/offers` stayed empty after every reload (found 2026-12-04,
+when the mail templates on relay.pluginthematrix.io never showed in a hive that followed it).
+
 And the ask each chosen domain gets is bounded on purpose:
 
 - `MAX_MEMBERS = 64` — *"a curated list, not a database dump; past this

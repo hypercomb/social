@@ -30,8 +30,15 @@
 //   • the console: `hypercomb.root()` (or `hypercomb.root('<sig>')` to fill
 //     the field). It only leaves a note for the next boot and reloads — the
 //     screen then stands before dynamic loads.
-//   • the address: `?root` (or `?root=<sig>`). A link can OPEN the screen and
-//     fill the field. It can never take a root: that is a press, here.
+//   • the address: `?root` opens the screen with an empty line. `?root=<sig>`
+//     or `?root=<name>` TAKES that root at once, before anything else runs
+//     (jwize, 2026-12-04: "You open by ?root and then nothing should load
+//     accept the root you provide unless it is invalid. If invalid you should
+//     go to the ?root screen next refresh."). The doors below still decide:
+//     an address can only name a root, never vouch for one. Refused, the
+//     screen stands with the reason, the page runs nothing, and the address
+//     asks for the screen again, so a refresh lands back here — never on the
+//     package that ran before.
 //
 // ITS FIELD IS A SMALL COMMAND LINE (rootForWord): the name of a package saved
 // here, `previous` for the root that ran before this one, or a signature. So
@@ -54,6 +61,14 @@
 //            (activation-authority.ts). A shell that ships no publisher (the
 //            minimal host compiles in no domain) has no default: its roots
 //            come from the domain it stands on, below.
+//   BUILT IN the entrances the shell carries in its own verified bytes: on the
+//            minimal host, `mobile` and `desktop` (jwize, 2026-12-04: "the
+//            signatures for these are embedded and always options to go back
+//            to from ?root even if you divide the packages into other named
+//            items"). They head the list on every screen, never removable, and
+//            the shell's own bytes are the vouch — the pin that verified them
+//            is the trust the whole page already stands on. Offered, never run
+//            on their own: one is taken only when it is chosen, or named.
 //   ORIGIN   a root this very domain serves — its code already runs here (the
 //            gate's SELF door decides, not this file). On a host's own address
 //            this is the first thing the list shows: what the host offers.
@@ -88,7 +103,7 @@ import { installedPackageSig } from './installed-package.js'
 import { headPackage, offeredPackages, readInstallChannel, type ChannelRead, type InstallFollow, type VerifyIndexEvent } from './host-packages.js'
 import { HOST_PACKAGES_MEANING, markerIndices, parseMember, poolEntryName } from './host-pool.js'
 import { hostZone, listHostZones } from './host-zones.js'
-import { readRootRequest } from './root-ask.js'
+import { askedInAddress, readRootRequest, rootScreenHref } from './root-ask.js'
 import { putAwayRoots, putBackRoot, putBackTaken, removeFromHistory } from './root-history.js'
 
 export { ROOT_ASK_KEY, ROOT_PARAM, askRootOverride, askedInAddress, rootScreenHref } from './root-ask.js'
@@ -116,12 +131,32 @@ export type RootScreenShell = {
   /** Cache the import map the new root makes, so the restart replays it. A
    *  shell that leaves it out re-derives the map on the next boot. */
   readonly cacheImportMap?: () => Promise<void>
+  /** THE BUILT-IN ENTRANCES: roots the shell carries in its own verified bytes,
+   *  always offered as the way back. None where the shell carries none. */
+  readonly entrances?: () => readonly Entrance[]
+}
+
+/** A root the shell carries by name, and the hosts that serve its files. */
+export type Entrance = { readonly name: string; readonly sig: string; readonly hosts: readonly string[] }
+
+/** The entrances that can be offered: a name, a signature, and no name twice — pure.
+ *  Two names may carry the same root (one build published as desktop and
+ *  mobile): each name stays offered. */
+export const usableEntrances = (entrances: readonly Entrance[] | null | undefined): Entrance[] => {
+  const seen = new Set<string>()
+  return (entrances ?? []).flatMap(entry => {
+    const name = String(entry?.name ?? '').trim().toLowerCase()
+    const sig = String(entry?.sig ?? '').trim().toLowerCase()
+    if (!name || !SIG_RE.test(sig) || seen.has(name)) return []
+    seen.add(name)
+    return [{ name, sig, hosts: Array.isArray(entry.hosts) ? entry.hosts.map(String) : [] }]
+  })
 }
 
 // ── the plan: pure ──────────────────────────────────────────────────────────
 
 export type OverridePlan =
-  | { take: true; by: 'held' | 'signed' | 'origin' }
+  | { take: true; by: 'held' | 'built-in' | 'signed' | 'origin' }
   | { take: false; why: 'not-a-signature' | 'running' | 'forged' | 'unvouched' }
 
 /** May this root be taken, and by which door? Pure. */
@@ -131,6 +166,8 @@ export const planOverride = (q: {
   running: string | null
   /** It ran here or was admitted here, and reads as a package root. */
   held: boolean
+  /** The shell carries it as one of its entrances. */
+  builtIn?: boolean
   /** The root the followed publisher's verified signed index names; null when
    *  none could be read. */
   signed: string | null
@@ -143,6 +180,8 @@ export const planOverride = (q: {
   if (!SIG_RE.test(asked)) return { take: false, why: 'not-a-signature' }
   if (asked === q.running) return { take: false, why: 'running' }
   if (q.held) return { take: true, by: 'held' }
+  // The shell's own verified bytes name it: no index, substituted or not, speaks over that.
+  if (q.builtIn) return { take: true, by: 'built-in' }
   // A substituted index is the loudest condition there is: nothing is taken on its word.
   if (q.forged) return { take: false, why: 'forged' }
   if (q.signed === asked) return { take: true, by: 'signed' }
@@ -199,7 +238,7 @@ export const rootForWord = (typed: string, known: { before: readonly string[]; n
 
 // ── what is known here ──────────────────────────────────────────────────────
 
-type Recent = { sig: string; from: 'before' | 'default' | 'signed' | 'saved' | 'here' | 'host'; label: string; where: string; at: string }
+type Recent = { sig: string; from: 'built-in' | 'before' | 'default' | 'signed' | 'saved' | 'here' | 'host'; label: string; where: string; at: string }
 
 /** One publisher's signed word, as the shell read and verified it: the default
  *  this shell ships with, or the publisher the participant follows. */
@@ -277,11 +316,11 @@ const heldAsRoot = async (sig: string): Promise<boolean> => {
 
 // ── the take ────────────────────────────────────────────────────────────────
 
-export type TakeOutcome = { ok: true; by: 'held' | 'signed' | 'origin' } | { ok: false; why: string; detail?: string }
+export type TakeOutcome = { ok: true; by: 'held' | 'built-in' | 'signed' | 'origin' } | { ok: false; why: string; detail?: string }
 
 /** Take one root, by the door the plan names. Complete-or-absent: a refusal or
  *  a failure leaves what runs here exactly as it was. */
-export const takeRoot = async (asked: string, vouches: readonly Vouch[]): Promise<TakeOutcome> => {
+export const takeRoot = async (asked: string, vouches: readonly Vouch[], entrances: readonly Entrance[] = []): Promise<TakeOutcome> => {
   const sig = String(asked ?? '').trim().toLowerCase()
   // The publisher whose verified signed index names exactly this root — the default first.
   const voucher = vouches.find(vouch => vouch.read.state === 'named' && vouch.read.packageSig === sig) ?? null
@@ -289,10 +328,11 @@ export const takeRoot = async (asked: string, vouches: readonly Vouch[]): Promis
   // A substituted index speaks for nothing; it only stops what nobody else vouched for.
   const forged = !voucher && vouches.some(vouch => vouch.read.state === 'forged')
   const held = SIG_RE.test(sig) ? await heldAsRoot(sig) : false
+  const entrance = usableEntrances(entrances).find(entry => entry.sig === sig) ?? null
   // The origin is asked only when nothing else vouches: one request, and none on a rollback.
-  const needOrigin = SIG_RE.test(sig) && !held && !voucher && !forged
+  const needOrigin = SIG_RE.test(sig) && !held && !entrance && !voucher && !forged
   const origin = needOrigin ? !!(await rootHolder(hostZone(location.host), sig).catch(() => null)) : false
-  const plan = planOverride({ asked: sig, running: installedPackageSig(), held, signed, forged, origin })
+  const plan = planOverride({ asked: sig, running: installedPackageSig(), held, builtIn: !!entrance, signed, forged, origin })
   if (!plan.take) return { ok: false, why: plan.why }
 
   if (plan.by === 'held') {
@@ -303,8 +343,13 @@ export const takeRoot = async (asked: string, vouches: readonly Vouch[]): Promis
   const carried = await listHostZones().catch(() => [] as string[])
   const zones = plan.by === 'signed' && voucher
     ? [...new Set([voucher.read.state === 'named' ? voucher.read.zone : '', ...voucher.hosts, ...carried].map(hostZone).filter(Boolean))]
-    : [hostZone(location.host)]
-  const outcome = await acquire(sig, zones, { alone: true, ...(plan.by === 'signed' ? { override: true } : {}) })
+    : plan.by === 'built-in' && entrance
+      // This domain first (its SELF door), then the hosts the entrance names.
+      ? [...new Set([location.host, ...entrance.hosts].map(hostZone).filter(Boolean))]
+      : [hostZone(location.host)]
+  // The shell checked these bytes itself — a publisher's signed index, or its own pinned entrances — before any package code ran.
+  const override = plan.by === 'signed' || plan.by === 'built-in'
+  const outcome = await acquire(sig, zones, { alone: true, ...(override ? { override: true } : {}) })
   return outcome.ok
     ? { ok: true, by: plan.by }
     : { ok: false, why: 'failed', detail: outcome.error ?? `${outcome.holes.length} file(s) could not be had` }
@@ -373,6 +418,8 @@ const node = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', tex
  *  signed. One line per root: the first place it was found says where it is
  *  from. */
 export const recentOrder = <T extends { sig: string; from: Recent['from'] }>(found: {
+  /** The shell's own entrances: always first, the way back whatever else is listed. */
+  builtIn?: readonly T[]
   signed: readonly T[]
   here: readonly T[]
   before: readonly T[]
@@ -381,6 +428,7 @@ export const recentOrder = <T extends { sig: string; from: Recent['from'] }>(fou
 }): T[] => {
   const known = new Map([...[...found.saved].reverse(), ...found.signed].map(entry => [entry.sig, entry] as const))
   const entries = [
+    ...(found.builtIn ?? []),
     ...found.signed.filter(entry => entry.from === 'default'),
     ...found.here,
     ...found.before.map(entry => known.get(entry.sig) ?? entry),
@@ -393,8 +441,11 @@ export const recentOrder = <T extends { sig: string; from: Recent['from'] }>(fou
 }
 
 /** Draw the screen and wait: resolves when the participant goes on without a
- *  change. A take restarts the page instead, and never resolves. */
-const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => new Promise<void>(resolve => {
+ *  change. A take restarts the page instead, and never resolves.
+ *
+ *  `atOnce`: the address named the root, so it is taken now, with no press —
+ *  and the root that ran before never gets to start on this page. */
+const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): Promise<void> => new Promise<void>(resolve => {
   const style = node('style')
   style.textContent = STYLE
   const screen = node('div', 'hc-root-screen')
@@ -428,6 +479,12 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
   status.setAttribute('role', 'status')
   const tell = (text: string, bad = false): void => { status.textContent = text; status.dataset['bad'] = String(bad) }
 
+  // THE WAY BACK (jwize, 2026-12-04: "also make sure the way back is clear" · "should be a command line option
+  // and url address option"): the shell's own entrances under their own heading, and one line saying how to return.
+  const backHead = node('p', 'hc-root-quiet', say('root.back', 'The way back, built into this host'))
+  const backList = node('ul', 'hc-root-list hc-root-back')
+  backHead.hidden = backList.hidden = true
+  const howBack = node('p', 'hc-root-quiet hc-root-how-back', say('root.how-back', 'Come back here any time: type root on the command line, or add ?root to the address.'))
   const recentHead = node('p', 'hc-root-quiet', say('root.recent', 'Most recent'))
   const list = node('ul', 'hc-root-list')
   const reading = node('li', 'hc-root-quiet', say('root.reading', 'Reading the default and what this hive holds…'))
@@ -446,7 +503,7 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
   acts.append(goOn)
   const note = node('p', 'hc-root-quiet', say('root.note', 'No package code has loaded on this page. A root is taken only if it was adopted here before, it is the default, or this domain itself serves it. It runs alone: picks laid over the package are released. Nothing is deleted.'))
 
-  card.append(title, now, form, status, recentHead, list, awayFold, acts, note)
+  card.append(title, howBack, now, form, status, backHead, backList, recentHead, list, awayFold, acts, note)
   screen.append(card)
   document.head.append(style)
   document.body.append(screen)
@@ -454,11 +511,20 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
 
   // What each publisher signed is read once and reused by the take.
   const vouches: Promise<Vouch[]> = readVouches(shell).catch(() => [])
+  // What the shell carries in its own bytes: read once, never asked of a host.
+  const entrances = (() => { try { return usableEntrances(shell.entrances?.()) } catch { return [] } })()
+  // One row per root: names that share a root read together ("desktop, mobile").
+  const builtIn: Recent[] = [...new Set(entrances.map(entry => entry.sig))].map(sig => ({
+    sig, from: 'built-in' as const, where: '', at: '',
+    label: entrances.filter(entry => entry.sig === sig).map(entry => entry.name).join(', '),
+  }))
 
   const row = (entry: Recent): HTMLLIElement => {
     const li = node('li')
     const what = node('span', 'what')
-    const label = entry.from === 'before'
+    const label = entry.from === 'built-in'
+      ? say('root.from.built-in', 'Built into this host: {name}', { name: entry.label })
+      : entry.from === 'before'
       ? say('root.from.before', 'Ran here before')
       : entry.from === 'default'
       ? say('root.from.default', 'The default: signed by the publisher this shell ships with, on {host}', { host: entry.where })
@@ -548,15 +614,20 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
     // A put-away root that was taken again is back in the list (root-history.ts).
     await putBackTaken([running, ...before.map(entry => entry.sig)])
     const saved = await savedHere(new Set(await putAwayRoots()))
-    const rows = recentOrder({ signed, here, before, saved: saved.shown, hosts })
+    const rows = recentOrder({ builtIn, signed, here, before, saved: saved.shown, hosts })
     // A name is this hive's own first, then what this domain offers, then a carried host's.
     const named = new Map(saved.named)
-    for (const [name, sig] of [...offered, ...hosts.map(entry => [entry.label.trim().toLowerCase(), entry.sig] as [string, string])]) {
+    // The shell's own entrances come last: a name another source moved on stays theirs, and the row stays the way back.
+    for (const [name, sig] of [...offered, ...hosts.map(entry => [entry.label.trim().toLowerCase(), entry.sig] as [string, string]), ...entrances.map(entry => [entry.name, entry.sig] as [string, string])]) {
       if (NAME_RE.test(name) && !named.has(name)) named.set(name, sig)
     }
     known = { before: before.map(entry => entry.sig), named }
     nowName.textContent = running ? ([...named].find(([, sig]) => sig === running)?.[0] ?? '') : ''
-    list.replaceChildren(...(rows.length ? rows.map(row) : [node('li', 'hc-root-quiet', say('root.none', 'Nothing recent could be read. A signature you already have can still be entered above.'))]))
+    const back = rows.filter(entry => entry.from === 'built-in')
+    const recent = rows.filter(entry => entry.from !== 'built-in')
+    backList.replaceChildren(...back.map(row))
+    backHead.hidden = backList.hidden = back.length === 0
+    list.replaceChildren(...(recent.length ? recent.map(row) : [node('li', 'hc-root-quiet', say('root.none', 'Nothing recent could be read. A signature you already have can still be entered above.'))]))
     awayFold.hidden = saved.away.length === 0
     awayHead.textContent = say('root.away', 'Removed from this list ({count})', { count: String(saved.away.length) })
     awayList.replaceChildren(...saved.away.map(awayRow))
@@ -571,8 +642,8 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
   goOn.addEventListener('click', close)
   screen.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); close() } })
 
-  form.addEventListener('submit', event => {
-    event.preventDefault()
+  // The take: a press on the form, or the address that named the root.
+  const attempt = (): void => {
     const typed = field.value.trim().toLowerCase()
     field.removeAttribute('aria-invalid')
     take.disabled = true
@@ -585,11 +656,15 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
       let outcome: TakeOutcome
       if ('why' in word) outcome = { ok: false, why: word.why, ...(word.name ? { detail: word.name } : {}) }
       else {
-        try { outcome = await takeRoot(word.sig, await vouches) } catch (error) {
+        try { outcome = await takeRoot(word.sig, await vouches, entrances) } catch (error) {
           outcome = { ok: false, why: 'failed', detail: error instanceof Error ? error.message : String(error) }
         }
       }
+      // The address named exactly what runs here: that IS the root asked for, so it goes on.
+      if (atOnce && !outcome.ok && outcome.why === 'running') { close(); return }
       if (!outcome.ok) {
+        // A refused address asks again: a refresh comes back to this screen, never to what ran before.
+        if (atOnce) askAgainOnRefresh()
         if ('why' in word) field.setAttribute('aria-invalid', 'true')
         const [key, fallback] = WHY[outcome.why] ?? WHY['failed']!
         tell(say(key, fallback, { detail: outcome.detail ?? '' }), true)
@@ -602,8 +677,18 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
       try { await shell.cacheImportMap?.() } catch { /* the boot re-derives it and reloads once */ }
       location.reload()
     })()
+  }
+  form.addEventListener('submit', event => {
+    event.preventDefault()
+    attempt()
   })
+  if (atOnce) attempt()
 })
+
+/** Put `?root` back on the address (empty: it opens the screen, it takes nothing). */
+const askAgainOnRefresh = (): void => {
+  try { history.replaceState(history.state, '', rootScreenHref(location.href)) } catch { /* the screen still stands */ }
+}
 
 /**
  * Called by the shell before any dynamic load. Resolves at once when nothing
@@ -614,7 +699,9 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
  */
 export const rootScreenGate = async (shell: RootScreenShell): Promise<void> => {
   if ((globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ === true || isSandboxDoor()) return
+  // What the ADDRESS names is taken at once; a note from the console, or a bare `?root`, only opens the screen.
+  const named = askedInAddress(location.search)
   const asked = readRootRequest()
   if (asked === null) return
-  await showRootScreen(asked, shell)
+  await showRootScreen(asked, shell, !!named && asked === named)
 }
