@@ -50,7 +50,7 @@ happens only in clients. Two artifact kinds cover everything, both with the
 same mechanics (flat sig files + a pin naming the roots):
 
 - **Hives** — content trees: layers, resources, a lineage head. Imported by
-  adoption — the visitor's walk, the wand, DCP install — into the
+  adoption — the visitor's walk, the wand, install by replication — into the
   participant's own tree via the merkle sharing pattern.
 - **Packages** — code: bees, dependencies, a manifest. Imported into the
   OPFS pools and registered in IoC through the roster.
@@ -97,10 +97,11 @@ door coordinates. The page can query its own origin's browser-local properties;
 the participant's hive on another origin answers only after the handoff back
 to that local instance.
 
-The participant's **Home** is a separate local choice: pin any portal in the
-Portals window and `/` shows that portal's existing route. Unpinning shows the
-hive root again. Neither action moves or deletes tiles, so no save-and-clear
-copy is needed. Publishing a route to a domain remains an explicit choice;
+The participant's **Home** is a separate local choice: pin any place from
+Recent (the rail button that was Portals) and `/` shows that place's existing
+route. Choosing the hive root row in Recent unpins it and shows the hive root
+again. Neither action moves or deletes tiles, so no save-and-clear copy is
+needed. Publishing a route to a domain remains an explicit choice;
 the private Home pin never silently changes a public door. Clearing a public
 route withdraws its signed head while previously served signature files remain
 servable to people who know their names.
@@ -164,7 +165,8 @@ pool and serves the hostname bag's revision markers. It also projects selected
 data-only text themes declared in the signed index. The gallery reader
 requires each bag and refuses a missing or mismatched head. Static hosts can
 stage the same wire. Publication of arbitrary beehaviors and the local DCP
-toggle remain to be built; the native mirror route is wired but needs a live
+toggle remain to be built (the DCP installer itself was deleted on 2026-08-30,
+commit `fc3696c3b`); the native mirror route is wired but needs a live
 installed visit. Until then, package
 revisions are not a substitute gallery. Turning a subdomain on must resolve
 and verify its required executable bytes before they run. Other referenced
@@ -331,9 +333,9 @@ nothing more. Measured against today's boot path, that is:
 | Piece | Today | LOC |
 |---|---|---|
 | The sig resolver | SW route `/<prefix>/<sig>` → OPFS, network fallback (`hypercomb.worker.js`) | (worker) |
-| The IoC | `hypercomb-shared/core/ioc.web.ts` | 119 |
-| OPFS read-by-signature | `hypercomb-shared/core/store.ts` | 2,011 |
-| The BeeResolver | `hypercomb-shared/core/script-preloader.ts`, minus its alias/deps logic | < 680 |
+| The IoC | `hypercomb-runtime/src/ioc.web.ts` | 119 |
+| OPFS read-by-signature | `hypercomb-runtime/src/store.ts` | 2,011 |
+| The BeeResolver | `hypercomb-runtime/src/script-preloader.ts`, minus its alias/deps logic | < 680 |
 | The boot kick | `new hypercomb().act('')` | 1 |
 
 ≈ **2,800 LOC of shim** plus the service worker, over the **3,493 LOC core
@@ -539,8 +541,12 @@ owns everything acquisition:
 
 - [ ] Carve `ensure-install.ts` (1,103) + `sentinel-bridge.ts` (561) out of
   the web shell into one sig-addressed bootstrap bundle
+  (`sentinel-bridge.ts` was deleted on 2026-08-30 with the DCP installer,
+  commit `fc3696c3b`)
 - [ ] Move `layer-installer` (302), the three `layer-install-sources`,
-  `install-monitor` into it
+  `install-monitor` into it (`layer-installer` was deleted on 2026-08-31,
+  commit `568ff890e` — replication replaced it; `install-monitor` lives in
+  `hypercomb-runtime/src/` now)
 - [ ] The install prompt UI (from Phase 3) becomes this bee's surface
 - [ ] Shim keeps only: SW registration/control, the pinned-sig fetch path,
   and the packed-store one-way-door gate (it must run before any Store use —

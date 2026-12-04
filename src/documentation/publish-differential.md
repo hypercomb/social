@@ -4,7 +4,7 @@
 
 ```
 hypercomb-essentials/src/sharing/
-  publish.queen.ts          ← `/share` — toggles the Staging window, nothing else
+  publish.queen.ts          ← `/share` — toggles the Share window, nothing else
   publish-status.drone.ts   ← the differential: rows, verdict ladder, actions
   publish-branch.ts         ← publishBranch / unpublishBranch / confirmPublished
   publish-heads.ts          ← the `publish:heads` pool — the publish ledger
@@ -33,7 +33,7 @@ at their own hive:
 `/share` answers those questions and owns the row-scoped stage, restage
 and unpublish actions. `/hosts` is deliberately separate: it is the durable set
 of hosts the participant carries, while each branch chooses among those hosts
-from its own line in Staging. A host exists before any branch names it and
+from its own line in Share. A host exists before any branch names it and
 outlives every branch that does, so host/package discovery does not depend on a
 publish sweep.
 

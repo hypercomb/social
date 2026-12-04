@@ -74,7 +74,7 @@ trail-capsule commitments use the same SHA-256 content-addressing as the rest of
 | artifact signing | `SignatureService.sign(bytes)` → 64-char hex | `@hypercomb/core` `signature.service.ts` |
 | payload signing | `PayloadCanonical.compute(payload)` → JSON (no key sorting) → SHA-256 | `@hypercomb/core` `payload-canonical.ts` |
 | build pipeline | every essentials module artifact is signed at build time from raw bytes | `hypercomb-essentials/scripts/build-module.ts` |
-| opfs storage | `Store.put(bytes)` signs then stores by signature | `hypercomb-shared/core/store.ts` |
+| opfs storage | `Store.put(bytes)` signs then stores by signature | `hypercomb-runtime/src/store.ts` |
 | capsule commitment | `SHA-256(header \|\| instr \|\| length)` | same algorithm, same output format |
 
 all of these produce **content-addressed hashes** (like git or ipfs), not asymmetric signatures. the 64-character hex string is a deterministic fingerprint of the input bytes. **there is no private key involved today.**

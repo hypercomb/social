@@ -1,6 +1,12 @@
 # DCP Single Door — every install/update rides the sandboxed sentinel
 
-**Status: DESIGN — pinned 2026-07-09. Partially existing; gaps enumerated.**
+> **Retired 2026-08-30:** the DCP installer this page designs was deleted
+> (commit fc3696c3b), together with `sentinel-bridge.ts`, the sentinel
+> iframe and `resyncFromSentinel`; `LayerInstaller` followed on 2026-08-31
+> (commit 568ff890e). Replication is the only content path — see
+> `install-by-replication.md`. The page below is kept as history.
+
+**Status: RETIRED 2026-08-30. Was: DESIGN — pinned 2026-07-09, partially existing, gaps enumerated.**
 Companions: `drone-installer-contract.md`, `streamline-audit-2026-07.md`.
 
 ## Principle
@@ -16,7 +22,8 @@ becomes a browsing/choice surface — never a mandatory stop for updates.
 
 ## What already exists (this is mostly wiring, not building)
 
-The channel is live today as "Mode B":
+The channel was live as "Mode B" when this was pinned (2026-07-09); every
+piece listed here was deleted on 2026-08-30:
 
 - `hypercomb-web/src/setup/sentinel-bridge.ts` — hidden `/sentinel` iframe,
   MessageChannel handshake, rid-keyed request/response, transferable

@@ -1,6 +1,6 @@
 # Hypercomb Documentation
 
-- [View library](view-library.md) — the Views window (the Living Brief, Evidence Atlas, and Knowledge Studio retired 2026-10-16)
+- [View library](view-library.md) — the retired Views window (deleted 2026-08-20; views are rows in the Beehaviors panel now) and the Living Brief, Evidence Atlas, and Knowledge Studio (retired 2026-10-16)
 - [Tile arrangements](tile-arrangements.md) — named drop and paste target sequences
 - [Derivations](derivations.md) — one signed record for everything made from something else: dialects, reproduce or witness, verified by the community through pools of meaning
 

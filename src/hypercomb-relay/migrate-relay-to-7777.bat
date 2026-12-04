@@ -2,11 +2,12 @@
 REM Reconfigure the hypercomb-relay Windows service to the SLIM storage-host
 REM profile (port 7777, content + mesh + swarm-temp, NO installer SPA).
 REM
-REM Under the full-split trust model: installer code is canonical (served
-REM ONLY by diamondcoreprocessor.com), and the operator's host serves
-REM STORAGE + MESH only. A visitor hitting https://jwize.com/ now sees a
-REM small landing page that directs them to the canonical installer; no
-REM installer code is served at this domain.
+REM The operator's host serves STORAGE + MESH only; a visitor hitting / sees
+REM a small landing page that names the host.
+REM
+REM OUT OF DATE: this was a one-shot migration. Its service line has no
+REM --writers or --shell-dir, and swarm-temp has since been removed. For the
+REM current service line see documentation/hosting-from-a-machine.md.
 REM
 REM HOW TO USE: right-click this file -> "Run as administrator".
 
@@ -27,5 +28,5 @@ net start hypercomb-relay
 echo.
 echo Done. The slim relay is now running as a persistent service on port 7777.
 echo Wait ~10s, then refresh https://jwize.com -- you should see the storage-host
-echo landing page (no installer; canonical installer is at diamondcoreprocessor.com).
+echo landing page.
 pause
