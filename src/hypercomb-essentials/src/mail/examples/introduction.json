@@ -1,0 +1,17 @@
+{
+  "name": "An introduction",
+  "description": "Introduce two people to each other in one message to both: who each is, why they should talk, and the next step you suggest.",
+  "subject": "Introduction: {{first_person}} and {{second_person}}",
+  "holes": {
+    "first_person": { "type": "text", "required": true, "label": "The first person's name, as you greet them", "max": 120 },
+    "about_first": { "type": "text", "required": true, "label": "Who the first person is, in a sentence or two, such as \"Maria Chen leads design at Northwind.\"", "max": 600 },
+    "second_person": { "type": "text", "required": true, "label": "The second person's name, as you greet them", "max": 120 },
+    "about_second": { "type": "text", "required": true, "label": "Who the second person is, in a sentence or two, such as \"James Okafor runs a group of restaurants.\"", "max": 600 },
+    "reason": { "type": "text", "required": true, "label": "Why they should talk, in a sentence or two, written to both of them", "max": 600 },
+    "next_step": { "type": "text", "required": true, "label": "What you suggest they do next, as a full sentence, such as \"James, would you send Maria a few times for a call?\"", "max": 400 },
+    "sender": { "type": "text", "required": true, "label": "Your name", "max": 120 },
+    "sender_title": { "type": "text", "label": "Your title and company", "max": 160 }
+  },
+  "text": "Hello {{first_person}} and {{second_person}},\n\nI would like to introduce you to each other. {{reason}}\n\n{{second_person}}, meet {{first_person}}. {{about_first}}\n\n{{first_person}}, meet {{second_person}}. {{about_second}}\n\n{{next_step}}\n\nI will let you both take it from here.\n\nKind regards,\n{{sender}}\n{{sender_title}}",
+  "html": "<p>Hello {{first_person}} and {{second_person}},</p><p>I would like to introduce you to each other. {{reason}}</p><p><strong>{{second_person}}, meet {{first_person}}.</strong> {{about_first}}</p><p><strong>{{first_person}}, meet {{second_person}}.</strong> {{about_second}}</p><p>{{next_step}}</p><p>I will let you both take it from here.</p><p>Kind regards,<br>{{sender}}<br>{{sender_title}}</p>"
+}

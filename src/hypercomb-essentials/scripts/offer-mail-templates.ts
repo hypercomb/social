@@ -36,8 +36,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseTemplate, templateBytes, type MailTemplateDocument } from '../src/mail/template.js'
-import { MAIL_TEMPLATE_MEANING, MAX_KEPT_TEMPLATES } from '../src/mail/template-pool.js'
+import { outlineTemplate, parseTemplate, templateBytes, type MailTemplate, type MailTemplateDocument } from '../src/mail/template.js'
+import { auditBytes, auditTemplate, MAIL_TEMPLATE_MEANING, MAX_KEPT_TEMPLATES, type TemplateAuditReport } from '../src/mail/template-pool.js'
 import { poolAddress } from './pool-address.js'
 import { writeFileAtomic } from './atomic-copy.js'
 
@@ -54,12 +54,48 @@ export interface ExampleTemplate {
   readonly name: string
   readonly sig: string
   readonly bytes: Uint8Array
+  /** The template reader's audit of these bytes, kept on the host by its own signature. */
+  readonly report: TemplateAuditReport
+  readonly reportSig: string
+  readonly reportBytes: Uint8Array
+}
+
+// ── SECURED BEFORE IT IS OFFERED ────────────────────────────────────────────
+//
+// The strict reader makes a template safe to SHOW: no script runs, every value
+// is escaped by its type, nothing is fetched. It cannot say a letter is HONEST,
+// so the audit reads what each template can send a reader to, and a template a
+// host offers must pass this gate first:
+//   · no script (none runs in this release, and an offered one would wait for a
+//     gate that does not exist);
+//   · no link whose words name another place: the classic phishing shape, and
+//     a promise a url hole can never keep;
+//   · no pictures of its own: a host that offers a template does not offer its
+//     pictures, so a reader would see words where the picture was;
+//   · every literal link is https or mailto, never plain http.
+// A link the SENDER picks (a url hole) is allowed: a meeting link or a
+// document is the point of a professional letter. The audit says so, the
+// report is on the host beside the template, and a safety claim names it.
+
+/** Why a template may not be offered, in words; empty when it passes. */
+export function offerRefusals(template: MailTemplate, report: TemplateAuditReport): string[] {
+  const out: string[] = []
+  for (const finding of report.findings) {
+    if (finding.kind === 'declares-script') out.push('it declares a script')
+    if (finding.kind === 'link-words-name-another-place') out.push(`the link "${finding.subject}" names a place and goes to ${finding.target}`)
+    if (finding.kind === 'names-resource') out.push(`it names a picture of its own (${finding.subject.slice(0, 12)}…), which no host offers with it`)
+  }
+  for (const link of outlineTemplate(template)?.links ?? []) {
+    if (link.href && 'url' in link.href && !/^(https:|mailto:)/i.test(link.href.url)) out.push(`the link "${link.text.trim()}" is not https or mailto: ${link.href.url}`)
+  }
+  return out
 }
 
 /**
  * Every example, in file order, as the bytes a host will serve. Each one is
- * written by `templateBytes` and read back by the strict reader; one that does
- * not read throws with its file and the reader's reason, and nothing is offered.
+ * written by `templateBytes`, read back by the strict reader, audited, and held
+ * to `offerRefusals`; one that fails throws with its file and every reason, and
+ * nothing is offered.
  */
 export async function exampleTemplates(dir: string = EXAMPLES_DIR): Promise<ExampleTemplate[]> {
   const files = readdirSync(dir).filter(file => file.toLowerCase().endsWith('.json')).sort()
@@ -69,7 +105,12 @@ export async function exampleTemplates(dir: string = EXAMPLES_DIR): Promise<Exam
     const bytes = templateBytes(doc)
     const read = await parseTemplate(bytes)
     if (!read.ok) throw new Error(`${file}: the template reader refuses it: ${read.reason}`)
-    out.push({ file, name: read.template.name, sig: read.sig, bytes })
+    const report = auditTemplate(read.template)
+    if (!report) throw new Error(`${file}: the template could not be audited`)
+    const refused = offerRefusals(read.template, report)
+    if (refused.length) throw new Error(`${file}: not offered, because ${refused.join('; ')}`)
+    const reportBytes = auditBytes(report)
+    out.push({ file, name: read.template.name, sig: read.sig, bytes, report, reportSig: sha256(reportBytes), reportBytes })
   }
   return out
 }
@@ -119,17 +160,30 @@ export async function offerTemplates(content: string, options: { dry?: boolean; 
   }
   if (options.dry) return { address, members, added, already }
 
+  // The template and its audit report, each at its own signature. A file already
+  // there is left as it is, once it is proven to be the same bytes.
   for (const example of examples) {
-    const path = join(content, example.sig)
-    if (existsSync(path)) {
-      if (sha256(readFileSync(path)) !== example.sig) throw new Error(`${path} holds bytes that are not ${example.sig}`)
-      continue
+    for (const [sig, bytes] of [[example.sig, example.bytes], [example.reportSig, example.reportBytes]] as const) {
+      const path = join(content, sig)
+      if (existsSync(path)) {
+        if (sha256(readFileSync(path)) !== sig) throw new Error(`${path} holds bytes that are not ${sig}`)
+        continue
+      }
+      writeFileAtomic(path, new TextDecoder().decode(bytes))
+      if (sha256(readFileSync(path)) !== sig) throw new Error(`${path} was written but does not hash to its name`)
     }
-    writeFileAtomic(path, new TextDecoder().decode(example.bytes))
-    if (sha256(readFileSync(path)) !== example.sig) throw new Error(`${path} was written but does not hash to its name`)
   }
   if (added.length) writeFileAtomic(indexPath, JSON.stringify({ meaning: MAIL_TEMPLATE_MEANING, members }))
   return { address, members, added, already }
+}
+
+/** What a report found, in one line for the console. */
+const auditLine = (report: TemplateAuditReport): string => {
+  const sender = report.findings.filter(f => f.kind === 'sender-chooses-link').map(f => f.subject)
+  return [
+    report.hosts.length ? `links to ${report.hosts.join(', ')}` : 'no fixed links',
+    sender.length ? `the sender picks ${sender.join(', ')}` : 'the sender picks no link',
+  ].join('; ')
 }
 
 /** The machine's host content folder, found the way copy-content.ts finds it. */
@@ -149,8 +203,8 @@ async function main(): Promise<void> {
   const result = await offerTemplates(content, { dry })
   console.log(`\n  ${MAIL_TEMPLATE_MEANING} at ${content}`)
   console.log(`  list   ${result.address}`)
-  for (const t of result.added) console.log(`  added  ${t.sig}  ${t.name} (${t.file})`)
-  for (const t of result.already) console.log(`  listed ${t.sig}  ${t.name} (${t.file})`)
+  for (const t of result.added) console.log(`  added  ${t.sig}  ${t.name} (${t.file})\n         audit ${t.reportSig}  ${auditLine(t.report)}`)
+  for (const t of result.already) console.log(`  listed ${t.sig}  ${t.name} (${t.file})\n         audit ${t.reportSig}  ${auditLine(t.report)}`)
   console.log(`\n  ${dry ? '--dry: nothing written; it would list' : 'the host lists'} ${result.members.length} template(s)\n`)
 }
 

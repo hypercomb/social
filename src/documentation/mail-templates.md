@@ -183,7 +183,11 @@ template is refused when it has any of these:
   `@resource` the template does not declare, more than 256 holes in all.
 - **Characters:** control characters, and the direction embeddings, overrides and isolates
   (U+202A–U+202E, U+2066–U+2069), in any string or character reference. A template has to read the way it
-  renders.
+  renders. Control characters include C1 (U+0080–U+009F). A FILL's text is also refused when it hides text
+  (`control-characters`): zero-width spaces, direction marks, soft hyphens, invisible operators and fillers,
+  line and paragraph separators, the byte-order mark, interlinear annotation, and Unicode tag characters (hidden
+  text aimed at a model that reads the mail). The joiners U+200C/U+200D, variation selectors, and tags inside a
+  subdivision flag stay, because Persian, Indic, emoji and flags need them.
 - **Html:** any other tag (`script`, `iframe`, `style` with or without `url(`, `base`, `meta`, `img`, `svg`,
   `form`, …), any other attribute (`onload`, `style`, `target`, …), a comment or conditional comment, a
   doctype, a bare `<` or `&`, an unknown or control character reference, a link that is not http/https/mailto
@@ -282,6 +286,16 @@ whole path once: a host's list → /offers → the hive's own `mail:template` po
   `invitation.json` ("An invitation"), `meetup.json` ("A meetup notice"), `recipe.json` ("A recipe to share").
   They use text, date, number, url and list holes; no pictures and no script. A file is the document as its
   author writes it (`MailTemplateDocument`), without the version key.
+- **Five professional templates** join them (jwize, 2026-12-03: "create 5 professional email templates"):
+  `meeting-request.json` ("A meeting request"), `meeting-follow-up.json` ("A follow-up after a meeting"),
+  `status-update.json` ("A project status update"), `introduction.json` ("An introduction") and
+  `thank-you.json` ("A thank-you note"). They share one house style: "Hello …," and "Kind regards," with the
+  sender's name and an optional `sender_title`; labels give their example after "such as"; a list a letter needs
+  is required (the sender writes "None"), so no empty list or dangling heading is ever sent. **None links to a
+  fixed place**: every link is a url hole the sender fills (a call, a booking page, the notes, a report), and a
+  link left empty renders as its words. Meeting times are text the sender writes with their time zone, because a
+  `date` hole with a time renders in the composer's zone without naming it (`timeStyle: 'short'`), and the
+  reader may be elsewhere.
 - **Offering them** is `npm run offer:mail-templates -- [--out <host content folder>] [--dry]` in essentials
   (`scripts/offer-mail-templates.ts`). It writes each template by `templateBytes` (so an example offered by a host
   and the same document saved in a hive are one signature), reads each back with `parseTemplate` before a byte is
@@ -290,10 +304,26 @@ whole path once: a host's list → /offers → the hive's own `mail:template` po
   changes nothing, and it refuses to write over a directory or a list of another meaning. The default folder is
   the machine's host, found the way `copy-content.ts` finds it (`HYPERCOMB_RELAY_CONTENT_DIR`, or the checkout's
   `hypercomb-relay/content`); a worktree names it with `--out`.
+- **Secured before it is offered** (jwize, 2026-12-03: "have them secured before usage"). The strict reader makes
+  a template safe to **show**. It cannot say a letter is **honest**, so every template is audited
+  (`auditTemplate`) and held to `offerRefusals` before a byte is written. A template is **never offered** when it
+  declares a script, when a link's words name a place (the phishing shape, which a url hole can never keep), when
+  it names pictures of its own (a host does not offer them with it), or when a literal link is not https or
+  mailto. A link the **sender** picks (a url hole: a meeting link, a document) is allowed and the audit says so.
+  Each template's **audit report** (`auditBytes`, no date in it, so one template has one report) is written to
+  the host beside it at its own signature, so anyone can read what the template reaches without trusting the
+  host. The list names templates only.
+- **Vouched for, by a safety claim** (`community-safety-index.md`, step 2): the person who offers a template
+  signs `safety claim <template sig> template safe shown <how it was checked, naming the report sig> on <host>`
+  with their own key. A claim is evidence a reader can find across hosts (`safety <sig>`); it admits nothing
+  until requirements and `safetyOf` exist (steps 3 and 4).
 - **What it does not do:** it does not stamp `pool:mail:template` in a signed index (decisions 3 and 8 below are
   still open), so a hive that presses the offer **holds** the template (`held`), never `admitted`.
 - Specs: `scripts/offer-mail-templates.spec.ts` (each example reads, fills and renders with the fill escaped; the
-  host folder reads back through `membersOf` and `parseTemplate`; the list only grows).
+  professional five link to no fixed place and render cleanly with only their required holes; the host folder
+  reads back through `membersOf` and `parseTemplate`; each audit report hashes to its name and names its
+  template; the gate refuses deceptive link words, plain http, a script and a picture of its own; the list only
+  grows).
 
 ## The templates a hive keeps (built, `template-pool.ts`)
 
