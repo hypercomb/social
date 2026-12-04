@@ -477,6 +477,12 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
   status.setAttribute('role', 'status')
   const tell = (text: string, bad = false): void => { status.textContent = text; status.dataset['bad'] = String(bad) }
 
+  // THE WAY BACK (jwize, 2026-12-04: "also make sure the way back is clear" · "should be a command line option
+  // and url address option"): the shell's own entrances under their own heading, and one line saying how to return.
+  const backHead = node('p', 'hc-root-quiet', say('root.back', 'The way back, built into this host'))
+  const backList = node('ul', 'hc-root-list hc-root-back')
+  backHead.hidden = backList.hidden = true
+  const howBack = node('p', 'hc-root-quiet hc-root-how-back', say('root.how-back', 'Come back here any time: type root on the command line, or add ?root to the address.'))
   const recentHead = node('p', 'hc-root-quiet', say('root.recent', 'Most recent'))
   const list = node('ul', 'hc-root-list')
   const reading = node('li', 'hc-root-quiet', say('root.reading', 'Reading the default and what this hive holds…'))
@@ -495,7 +501,7 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
   acts.append(goOn)
   const note = node('p', 'hc-root-quiet', say('root.note', 'No package code has loaded on this page. A root is taken only if it was adopted here before, it is the default, or this domain itself serves it. It runs alone: picks laid over the package are released. Nothing is deleted.'))
 
-  card.append(title, now, form, status, recentHead, list, awayFold, acts, note)
+  card.append(title, howBack, now, form, status, backHead, backList, recentHead, list, awayFold, acts, note)
   screen.append(card)
   document.head.append(style)
   document.body.append(screen)
@@ -611,7 +617,11 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
     }
     known = { before: before.map(entry => entry.sig), named }
     nowName.textContent = running ? ([...named].find(([, sig]) => sig === running)?.[0] ?? '') : ''
-    list.replaceChildren(...(rows.length ? rows.map(row) : [node('li', 'hc-root-quiet', say('root.none', 'Nothing recent could be read. A signature you already have can still be entered above.'))]))
+    const back = rows.filter(entry => entry.from === 'built-in')
+    const recent = rows.filter(entry => entry.from !== 'built-in')
+    backList.replaceChildren(...back.map(row))
+    backHead.hidden = backList.hidden = back.length === 0
+    list.replaceChildren(...(recent.length ? recent.map(row) : [node('li', 'hc-root-quiet', say('root.none', 'Nothing recent could be read. A signature you already have can still be entered above.'))]))
     awayFold.hidden = saved.away.length === 0
     awayHead.textContent = say('root.away', 'Removed from this list ({count})', { count: String(saved.away.length) })
     awayList.replaceChildren(...saved.away.map(awayRow))

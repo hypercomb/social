@@ -553,11 +553,24 @@ describe('the entrances the shell carries', () => {
     expect(vi.mocked(acquire).mock.calls.map(call => call[0])).toEqual([MOBILE])
   })
 
+  it('reads as the way back: its own heading over the built-in rows, and one line saying how to come here again', async () => {
+    // jwize, 2026-12-04: "also make sure the way back is clear" · "should be a command line option and url address option".
+    const screen = await open()
+    const back = screen.querySelector<HTMLElement>('.hc-root-back')!
+    expect(back.hidden).toBe(false)
+    expect(back.previousElementSibling!.textContent).toBe('The way back, built into this host')
+    expect([...back.querySelectorAll('.hc-root-sig')].map(sig => sig.textContent)).toEqual([DESKTOP, MOBILE])
+    // The rest of the list stands apart, under its own heading.
+    expect(screen.querySelector('.hc-root-list:not(.hc-root-back) .hc-root-sig')?.textContent ?? null).not.toBe(DESKTOP)
+    expect(screen.querySelector('.hc-root-how-back')!.textContent).toBe('Come back here any time: type root on the command line, or add ?root to the address.')
+  })
+
   it('a shell that carries none draws no such row', async () => {
     sessionStorage.setItem(ROOT_ASK_KEY, '1')
     void rootScreenGate({ defaultFollow: () => null, ownFollow: () => null, verify: () => true })
     await settle()
     expect(document.querySelector('[data-hc-root-screen]')!.textContent).not.toContain('Built into this host')
+    expect(document.querySelector<HTMLElement>('.hc-root-back')!.hidden).toBe(true)
   })
 })
 

@@ -654,6 +654,7 @@
   "slash.undo": "한 단계 되돌리기",
   "slash.redo": "되돌린 단계를 다시 실행",
   "slash.rewind": "시각적 되감기 창 열기",
+  "slash.root": "패키지 루트 화면으로 돌아가기: 모바일, 데스크톱 또는 임의의 루트",
   "slash.spotlight": "타일을 찾을 때까지 밝히기",
   "rewind.title": "되감기",
   "rewind.close": "닫기",

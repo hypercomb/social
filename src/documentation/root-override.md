@@ -103,6 +103,27 @@ listing both saved roots, switching between them, and taking one off the list.
 
 ## How it is reached
 
+### The way back
+
+*jwize, 2026-12-04:* "also make sure the way back is clear" · "should be a command line
+option and url address option".
+
+From inside any package, on a phone or a desktop, the way back to the choice is one of
+two, and they are one path:
+
+- **The command line:** `root` (`hypercomb-essentials/src/commands/root.queen.ts`). It
+  goes to this page's own address with `?root` added, so the screen stands before any
+  package code. `root mobile`, `root desktop`, `root previous` or `root <sig>` goes to
+  `?root=<word>` and takes that root at once. The word can never be switched off:
+  it is in `ALWAYS_LIT_WORDS` (`commands/word-enablement.ts`) beside `help` and
+  `undo`. There is no on-page button for it: consoles stay minimal.
+- **The address:** `?root`, from any page of the host.
+
+On the screen, the host's built-in `mobile` and `desktop` stand under their own
+heading, *The way back, built into this host*, above everything else. A line under the
+title says how to come back again: *type root on the command line, or add ?root to the
+address*. The first visit's card says the same, so a visitor knows before they pick.
+
 - **The console:** `hypercomb.root()`, or `hypercomb.root('<sig>')` to fill the
   field. It only leaves a note for the next boot (`sessionStorage`,
   `hc:root-override`) and restarts, so the screen stands before dynamic loads.
@@ -177,19 +198,25 @@ Names come from the hosts desk's *Save as a package…* (one lowercase word,
 [packages-window.md](packages-window.md)). Two named packages, say `dashboard` and
 `mobile`, are two entrances into the same hive, and this is how either is entered.
 
-## The host's default: `mobile` on a phone, `desktop` on a desktop
+## A first visit is asked: `mobile` or `desktop`
 
 *jwize, 2026-12-02:* "Perhaps you should have mobile and desktop views named
 signatures that are installed by default whichever we choose." · "mobile is the
 default for mobile and desktop for desktop."
 
+*jwize, 2026-12-04:* "Ask first."
+
 Two names are the entrances a host may set. On a first visit to a host's own address,
-a browser with nothing installed enters the one for its device
-(`hypercomb-shim/src/bootstrap/default-entry.ts`): a phone (a coarse pointer on a
-small screen, the same test the front page uses) takes the newest package this domain
-offers as **`mobile`**, anything else takes **`desktop`**. The front page stands while
-the package arrives, with one line at its foot (*Opening desktop… 312 files*), and
-the page then starts again on it.
+a browser with nothing installed **runs nothing and is asked**
+(`hypercomb-shim/src/bootstrap/default-entry.ts`): a small card, *Open this host as*,
+with one button per entrance the host can open. The device only orders the question:
+on a phone (a coarse pointer on a small screen, the same test the front page uses)
+**`mobile`** comes first, anywhere else **`desktop`**. It never picks on its own.
+The card's last line says how to come back to the choice later: the `root` word on
+the command line, or `?root` on the address. Escape declines, and the front page
+stands. Once a name is picked, the front page stays while the package arrives, with
+one line at its foot (*Opening desktop… 312 files*), and the page then starts again
+on it.
 
 - **The host chooses by naming, and its built-in entrance is the floor.** The name
   means the newest member of the domain's own `host:packages` pool wearing it
@@ -198,8 +225,9 @@ the page then starts again on it.
   always preferred. A domain that offers none under the device's name falls back to
   the entrance the host carries under that name in its own pinned bytes (below, *The
   entrances built into the host*; jwize, 2026-12-04: "the first time you are guided
-  to the need either mobile or desktop the signatures for these are embedded"). Only
-  when neither names one does the front page stand as before.
+  to the need either mobile or desktop the signatures for these are embedded"). A
+  name neither resolves is not offered; when neither name resolves, nobody is asked
+  and the front page stands as before.
 - **Only a first visit.** A browser that runs a package, this one or any other the
   participant took, is never moved, and a newer package under the same name is an
   update the participant chooses. Boot does not change what runs.
@@ -207,20 +235,20 @@ the page then starts again on it.
   handoff is choosing tiles for a hive elsewhere, and neither asks for a package.
 - **Not when the root screen was asked for** on that boot: the participant is
   choosing by hand. Not on a managed site door, a published website or a sandbox
-  door. Once per package per session, so a default that will not install leaves the
+  door. Once per package per session, so a pick that will not install leaves the
   front page standing instead of trying on every load.
-- **The other entrance is one line away:** `hypercomb.root('mobile')` on a desktop,
-  `hypercomb.root('desktop')` on a phone. The screen lists **every named package this
-  domain offers** (`offeredPackages`: the newest pool member under each name), not
-  only its newest.
+- **The other entrance is one word away** (below, *The way back*): `root mobile` or
+  `root desktop` on the command line, `?root=mobile` on the address. The screen lists
+  **every named package this domain offers** (`offeredPackages`: the newest pool
+  member under each name), not only its newest.
 - **No new door.** A package this domain offers is the same install the host console's
   *Replicate* makes, every file checked against its name, admitted by the gate's SELF
   door or not at all. A built-in entrance goes by the root screen's built-in door: the
   OVERRIDE door, its files from this domain first and then the hosts it names, because
   the pin that verified the host's bytes is what vouches for it.
 
-This is the one case where a cold host installs by itself, and it is the owner's,
-opt-in per host. A pool says what a domain **holds**: on the worker a host's pool is
+Nothing installs on a cold host by itself: a package starts only on the visitor's
+pick. A pool says what a domain **holds**: on the worker a host's pool is
 derived from the one name its binding installs, so offering two names there needs a
 worker change.
 
@@ -353,7 +381,7 @@ a followed publisher signed it, or that domain serves it.
   the gate awaited before the host console and every dynamic load, only the asking
   half in `main.js`, and the hosts setup reaching the screen by a link that takes
   nothing.
-- `hypercomb-shim/src/bootstrap/default-entry.spec.ts` — the host's default: mobile
+- `hypercomb-shim/src/bootstrap/default-entry.spec.ts` — a first visit asked (nothing starts without a pick; this device's name first; declining runs nothing); mobile
   on a phone and desktop otherwise, only what the domain offers under that name,
   only on a first visit to the bare address, standing aside for a running package,
   the root screen, a managed door and a published site, once per session when it

@@ -654,6 +654,7 @@
   "slash.undo": "Revenir en arrière dans ce que vous avez fait",
   "slash.redo": "Refaire ce que vous aviez annulé",
   "slash.rewind": "Ouvrir la fenêtre de rembobinage visuel",
+  "slash.root": "Revenir à l'écran de racine du paquet : mobile, bureau ou toute racine",
   "slash.spotlight": "Illuminer une tuile jusqu'à ce qu'elle soit trouvée",
   "rewind.title": "Rembobiner",
   "rewind.close": "Fermer",
