@@ -4,14 +4,14 @@
 // has to pass the same questions.
 
 import { describe, expect, it } from 'vitest'
-import type { KeyBinding } from '@hypercomb/core'
+import { EffectBus, REMOTE_SUBMIT, type KeyBinding, type RemoteSubmitRequest } from '@hypercomb/core'
 import { chordFits, sameChord, type Press } from '../keyboard/chord-match.js'
 import { listBehaviours, nameOfCmd } from './behaviours/behaviours.js'
 import { assignChoice, layerOfChoices, parseChoices, unbindChoice } from './bindings/bindings.js'
 import { ansiBoard } from './board/board.js'
 import { chordOfPress, pressOfCap, readChord } from './chord/chord.js'
 import { bindingOn, bindingsOn, capsOf, legendOf } from './legend/legend.js'
-import { commandOf, parseSteps, runSteps, stepOf, stepsOfScript, type RunPorts } from './lineup/lineup.js'
+import { commandOf, parseSteps, runSteps, sayLine, stepOf, stepsOfScript, type RunPorts } from './lineup/lineup.js'
 import { LINEUPS_GROUP, NOTHING_HELD, PART_WORDS, fillParts, lineupCmd, lineupOf, partKey, wordCmd, wordOf, type Behaviour, type DeskParts } from './parts.js'
 
 const cap = (code: string) => ansiBoard.caps.find(item => item.code === code)!
@@ -301,6 +301,41 @@ describe('lineup', () => {
     const first = assignChoice([], { ...behaviour(cmd), group: LINEUPS_GROUP }, [chordOfPress(press('keyg'))])
     expect(first[0]).toMatchObject({ cmd, category: LINEUPS_GROUP })
     expect(unbindChoice(first, cmd)).toEqual([])
+  })
+
+  // A LINE WITH ARGUMENTS IS SAID THROUGH THE MACHINE DOOR, whose only listener
+  // is the Angular command line. On a page with no Angular it used to be refused
+  // ("the command line is not here"), so a bare word bound to a key ran and the
+  // same word with an argument did not (commands/utterance/say-here.ts).
+  it('a line nobody heard runs where it was said', async () => {
+    const said: string[] = []
+    const outcome = await sayLine('/backup restore jwize.com', async line => {
+      said.push(line)
+      return { kind: 'ran', actions: [{ command: 'backup', args: 'restore jwize.com', ok: true }] }
+    })
+    expect(said).toEqual(['/backup restore jwize.com'])
+    expect(outcome.kind).toBe('ran')
+  })
+
+  it('a command line that heard the line is the only one that runs it', async () => {
+    const here: string[] = []
+    const off = EffectBus.on<RemoteSubmitRequest>(REMOTE_SUBMIT, ({ accept, complete }) => {
+      accept?.()
+      complete?.({ kind: 'ran', actions: [] })
+    })
+    try {
+      const outcome = await sayLine('/backup restore jwize.com', async line => {
+        here.push(line)
+        return { kind: 'refused', reason: 'should never be asked' }
+      })
+      expect(here).toEqual([])
+      expect(outcome).toEqual({ kind: 'ran', actions: [] })
+    } finally { off() }
+  })
+
+  it('a stand-in that throws answers, so a lineup is never left hanging', async () => {
+    const outcome = await sayLine('/backup', async () => { throw new Error('nothing to run it') })
+    expect(outcome).toEqual({ kind: 'unknown', reason: 'nothing to run it' })
   })
 })
 

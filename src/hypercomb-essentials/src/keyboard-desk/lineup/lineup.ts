@@ -12,6 +12,7 @@ import {
   type RemoteSubmitOutcome,
   type RemoteSubmitRequest,
 } from '@hypercomb/core'
+import { runLineHere } from '../../commands/utterance/say-here.js'
 import { lineupOf, wordCmd, wordOf, type LineupPart, type Step } from '../parts.js'
 
 /** Long enough for a behaviour that opens something; a line that never answers
@@ -66,13 +67,34 @@ export const readLineup = async (sig: string): Promise<readonly Step[] | null> =
   return blob ? parseSteps(await blob.text()) : null
 }
 
-/** One line said, answered when its behaviour has finished. */
-export const sayLine = (text: string): Promise<RemoteSubmitOutcome> => new Promise(answer => {
+/** One line said, answered when its behaviour has finished.
+ *
+ *  WITH NO COMMAND LINE THE LINE STILL RUNS. This used to refuse with "the
+ *  command line is not here", and on a page with no Angular that is every line
+ *  a lineup says — so a bare word bound to a key ran (the desk hands those
+ *  straight to the executor) and the same word with an argument did not. The
+ *  stand-in is `runLineHere` (commands/utterance/say-here.ts), which judges the
+ *  line exactly as the door judges it.
+ *
+ *  `here` is a SEAM for the spec; nothing else passes it. */
+export const sayLine = (
+  text: string,
+  here: (line: string) => Promise<RemoteSubmitOutcome> = runLineHere,
+): Promise<RemoteSubmitOutcome> => new Promise(answer => {
   const deadline = window.setTimeout(() => answer({ kind: 'unknown', reason: 'no answer in time' }), STEP_DEADLINE_MS)
   const settle = (outcome: RemoteSubmitOutcome): void => { window.clearTimeout(deadline); answer(outcome) }
   let heard = false
   EffectBus.emitTransient<RemoteSubmitRequest>(REMOTE_SUBMIT, { text, accept: () => { heard = true }, complete: settle })
-  if (!heard) settle({ kind: 'refused', reason: 'the command line is not here' })
+  // NOBODY HEARD IT, SO IT RUNS HERE — and it cannot run twice: `accept` is
+  // called synchronously by the listener, so `heard` is already exact when
+  // `emitTransient` returns, and where a command line answered this branch is
+  // never taken. No listener count, no registration order, no second executor.
+  if (!heard) {
+    void here(text).then(settle, (error: unknown) => settle({
+      kind: 'unknown',
+      reason: error instanceof Error ? error.message : String(error),
+    }))
+  }
 })
 
 export const fireCommand = (cmd: string): void => {
