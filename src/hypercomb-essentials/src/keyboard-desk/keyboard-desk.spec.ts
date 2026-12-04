@@ -333,6 +333,20 @@ describe('lineup', () => {
     } finally { off() }
   })
 
+  it('a step that failed with no message still stops the row, named by its command', async () => {
+    const said: string[] = []
+    const stopped = await runSteps([{ say: '/backup restore jwize.com' }, { say: '/go /' }], {
+      say: async text => {
+        said.push(text)
+        return { kind: 'ran', actions: [{ command: 'backup', args: 'restore jwize.com', ok: false, error: '' }] }
+      },
+      fire: () => { /* no command is fired here */ },
+      read: async () => null,
+    })
+    expect(stopped).toEqual({ step: '/backup restore jwize.com', reason: 'backup' })
+    expect(said).toEqual(['/backup restore jwize.com'])
+  })
+
   it('a stand-in that throws answers, so a lineup is never left hanging', async () => {
     const outcome = await sayLine('/backup', async () => { throw new Error('nothing to run it') })
     expect(outcome).toEqual({ kind: 'unknown', reason: 'nothing to run it' })

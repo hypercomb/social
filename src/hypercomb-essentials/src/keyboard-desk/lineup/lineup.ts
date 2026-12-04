@@ -111,7 +111,13 @@ const refusal = (outcome: RemoteSubmitOutcome): string | null => {
   switch (outcome.kind) {
     case 'ran': {
       const failed = outcome.actions.find(action => !action.ok)
-      return failed ? failed.error ?? failed.command : null
+      // `||`, not `??`: an empty message IS no message, and the fallback that
+      // names the command exists for exactly that. With `??` a step that failed
+      // with `error: ''` answered '', which is falsy at the call site, so the
+      // row walked on as though it had succeeded. Reachable on a page with no
+      // Angular only since the line began running there at all — before, that
+      // host could never answer 'ran'.
+      return failed ? failed.error || failed.command : null
     }
     case 'ambiguous': return `"${outcome.word}" could be ${outcome.candidates.join(' or ')}`
     case 'refused': return outcome.reason

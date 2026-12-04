@@ -102,54 +102,86 @@ export const liveSayHereDeps = (): SayHereDeps => ({
 const STRUCTURE_REFUSAL =
   'that line speaks the structural grammar (a selection, a path, a sigil, a mark or a view), which only the command line runs — nothing ran'
 
+const said = (error: unknown): string => error instanceof Error ? error.message : String(error)
+
+/** A REFUSAL IS SAID OUT LOUD, at least to the console.
+ *
+ *  Nothing draws a toast on the host this exists for: the toast surface is an
+ *  Angular component and the port has not reached it (documentation/
+ *  debugger-chat.md, "The port, in order", step 2). So a refused line there is
+ *  perfectly silent — the key is pressed and nothing happens, whether the gate
+ *  refused it, it ran, or it was never claimed. The command line logs its own
+ *  misses for the same reason; until a toast can draw, this is the only trace a
+ *  participant has. */
+const refuse = (reason: string): RemoteSubmitOutcome => {
+  console.warn('[say-here] refused:', reason)
+  return { kind: 'refused', reason }
+}
+
 /** One step, run as the command line runs a reading's action: the census asked
  *  again first, then awaited, so the answer comes when the behaviour has
- *  finished rather than when it was handed on. */
+ *  finished rather than when it was handed on.
+ *
+ *  TOTAL. Every answer is an action, including the two that are not a behaviour
+ *  throwing — an unclaimed name, and a registry whose own `has` threw. A
+ *  rejection here would leave `runLineHere` rejecting, which the lineup reads as
+ *  `unknown`, which it reads as "not a failure", and the row would walk on past
+ *  a step that never ran. */
 const runStep = async (step: PlanStep, run: LineExecutor): Promise<RemoteSubmitAction> => {
-  // RE-DERIVE THE CENSUS PER STEP, the discipline the command line keeps
-  // (`#executeReading`): a behaviour can stop being claimable between the
-  // reading and the running, and `execute` falls off its loop and returns
-  // `undefined` for an unclaimed name — silent, and indistinguishable from a
-  // void success. Ask first rather than report a success that never happened.
-  if (run.has && !run.has(step.command)) {
-    return { command: step.command, args: step.args, ok: false, error: 'no behaviour claims that name' }
-  }
   try {
+    // RE-DERIVE THE CENSUS PER STEP, the discipline the command line keeps
+    // (`#executeReading`): a behaviour can stop being claimable between the
+    // reading and the running, and `execute` falls off its loop and returns
+    // `undefined` for an unclaimed name — silent, and indistinguishable from a
+    // void success. Ask first rather than report a success that never happened.
+    if (run.has && !run.has(step.command)) {
+      console.warn('[say-here] no behaviour claims:', step.command)
+      return { command: step.command, args: step.args, ok: false, error: 'no behaviour claims that name' }
+    }
     await run.execute?.(step.command, step.args)
     return { command: step.command, args: step.args, ok: true }
   } catch (error) {
     console.warn('[say-here] behaviour failed:', step.command, error)
-    return {
-      command: step.command, args: step.args, ok: false,
-      error: error instanceof Error ? error.message : String(error),
-    }
+    return { command: step.command, args: step.args, ok: false, error: said(error) }
   }
 }
 
 /**
  * SAY ONE LINE WITH NO COMMAND LINE TO SAY IT TO. Answers the door's own
- * outcome, and never throws: a line it cannot run is refused with the reason,
- * because a caller can act on a refusal and cannot act on a rejection.
+ * outcome, and NEVER THROWS — a line it cannot run is refused with the reason,
+ * because a caller can act on a refusal and cannot act on a rejection. That
+ * promise is why the live deps are resolved INSIDE the guard rather than in a
+ * default parameter, which is evaluated before any try can catch it, and why
+ * `runStep` is total.
  */
 export const runLineHere = async (
   text: string,
-  deps: SayHereDeps = liveSayHereDeps(),
+  deps?: SayHereDeps,
 ): Promise<RemoteSubmitOutcome> => {
+  let here: SayHereDeps
   let plan: LinePlan
-  try { plan = planLine(text, deps.plan) }
-  catch (error) { return { kind: 'unknown', reason: error instanceof Error ? error.message : String(error) } }
+  try {
+    here = deps ?? liveSayHereDeps()
+    plan = planLine(text, here.plan)
+  } catch (error) {
+    console.warn('[say-here] the line could not be read:', text, error)
+    return { kind: 'unknown', reason: said(error) }
+  }
 
   // The gate's own reason, in the door's own words — including the inert line
   // the door refuses so no tile is minted from a sentence.
-  if (plan.refused) return { kind: 'refused', reason: plan.refused }
+  if (plan.refused) return refuse(plan.refused)
   // NOTHING RUNS ON AN AMBIGUITY, and the claimants go back so a caller can
   // choose and say it again. A dropdown is a person's affordance.
-  if (plan.ambiguous) return { kind: 'ambiguous', word: plan.ambiguous.word, candidates: plan.ambiguous.candidates }
-  if (plan.kind === 'structure') return { kind: 'refused', reason: STRUCTURE_REFUSAL }
-  if (!plan.steps.length) return { kind: 'refused', reason: 'that line names no behaviour, so nothing ran' }
+  if (plan.ambiguous) {
+    console.warn('[say-here] more than one behaviour claims:', plan.ambiguous.word, plan.ambiguous.candidates)
+    return { kind: 'ambiguous', word: plan.ambiguous.word, candidates: plan.ambiguous.candidates }
+  }
+  if (plan.kind === 'structure') return refuse(STRUCTURE_REFUSAL)
+  if (!plan.steps.length) return refuse('that line names no behaviour, so nothing ran')
 
-  const run = deps.run
-  if (!run?.execute) return { kind: 'refused', reason: 'no behaviour executor is registered' }
+  const run = here.run
+  if (!run?.execute) return refuse('no behaviour executor is registered')
 
   // In word order, each awaited: a caller saying lines in order needs the next
   // one to start where the last one left the hive.

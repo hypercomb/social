@@ -20,6 +20,15 @@ const CENSUS: readonly PlanEntry[] = [
   { name: 'lightbox', aliases: ['images'], description: 'Picture lightbox' },
   { name: 'prune', description: 'Take the orphans out', hidden: true },
   { name: 'remove', description: 'Take a tile away', machine: { reach: 'destructive', scope: 'hive' } },
+  // A behaviour's OWN argument rule: one that answers, and one that cannot.
+  {
+    name: 'module', description: 'Work on a module',
+    machine: { refuse: (args: string) => args.includes('commit') ? 'only the participant may publish a module' : undefined },
+  },
+  {
+    name: 'into', description: 'Re-home tiles',
+    machine: { refuse: () => { throw new Error('the withheld list is not here') } },
+  },
 ]
 
 /** What ran, in order, and exactly what each behaviour was handed. */
@@ -165,6 +174,37 @@ describe('runLineHere', () => {
       kind: 'ran',
       actions: [{ command: 'backup', args: '', ok: false, error: 'no host is on' }],
     })
+  })
+
+  it('applies the behaviour\'s own argument rule to exactly what it will be handed', async () => {
+    const run = executor()
+    const refused = await runLineHere('/module commit', deps(run))
+    expect(refused.kind === 'refused' && refused.reason).toBe('only the participant may publish a module')
+    expect(ranOf(run)).toEqual([])
+    await runLineHere('/module list', deps(run))
+    expect(ranOf(run)).toEqual([['module', 'list']])
+  })
+
+  // THE ONE DIRECTION THAT MATTERS. A rule that cannot be evaluated used to be
+  // read as "nothing against these arguments", which is the admit value — so a
+  // line the door effectively refuses (a throw there unwinds out of the listener
+  // and the behaviour is never executed) would have RUN here. It fails closed
+  // now, in line-plan.ts, for every reader of a plan.
+  it('refuses when a behaviour\'s own rule cannot be read, rather than running the line', async () => {
+    const run = executor()
+    const outcome = await runLineHere('/into shelf = alpha', deps(run))
+    expect(outcome.kind === 'refused' && outcome.reason).toMatch(/could not judge those arguments/)
+    expect(ranOf(run)).toEqual([])
+  })
+
+  it('reports a registry whose own has() throws, so the row stops instead of walking on', async () => {
+    const run = executor({ has: () => { throw new Error('the registry is wedged') } })
+    const outcome = await runLineHere('/go /intro', deps(run))
+    expect(outcome).toEqual({
+      kind: 'ran',
+      actions: [{ command: 'go', args: '/intro', ok: false, error: 'the registry is wedged' }],
+    })
+    expect(ranOf(run)).toEqual([])
   })
 
   it('refuses when nothing is registered to run the word', async () => {
