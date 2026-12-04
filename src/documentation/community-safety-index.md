@@ -1,9 +1,10 @@
 # The community safety index
 
-**Status, 2026-12-01.** A design, built in steps. Two are built: authorship no longer comes from naming a
-signature (M1, below), and the safety claim exists and can be signed and read (step 2, "Built: the safety
-claim"). Requirements, `safetyOf`, the gates, the "vouched by" line and mail are not built: a claim is
-evidence, and nothing runs because of one yet.
+**Status, 2026-12-03.** A design, built in steps. Built: authorship no longer comes from naming a
+signature (M1, below); the safety claim exists and can be signed and read (step 2, "Built: the safety
+claim"); and the reader's side exists: your requirements, `safetyOf`, and the voices you name read by key
+(step 3, first half, "Built: your requirements and `safetyOf`"). The page gate, the "vouched by" line and
+mail are not built: an answer is a reading, and nothing runs because of one yet.
 
 ## The point
 
@@ -56,7 +57,7 @@ There are four kinds of signed claim about a signature, and none of them reaches
 | Claim | Record | Where it lives | Who reads it |
 |---|---|---|---|
 | **Assessment** of a module trial | `module-assessment`, verdict accept / refuse / unclear (`assistant/module-review.ts`) | The assessor's own signed index as `assess:<root>`. The worker adds their key to `sign('assess:<root>')` and that pool to `assess:pools` (`blossom-worker/worker.js` `noteAssessors`) | The trial door's review panel. `countedAssessors` counts only your own key and the one publisher you follow; everyone else is a number |
-| **Safety claim** (step 2, 2026-12-01) | `safety-claim`, verdict safe / unsafe / unclear, at most a level (`sharing/safety-claim.ts`) | The claimer's own signed index as `safety:<subject>`. The worker adds their key to `sign('safety:<subject>')` and that pool to `safety:pools` (`noteSafetyClaimers`) | The `safety <subject>` word, across every host the hive knows. No gate |
+| **Safety claim** (step 2, 2026-12-01) | `safety-claim`, verdict safe / unsafe / unclear, at most a level (`sharing/safety-claim.ts`) | The claimer's own signed index as `safety:<subject>`. The worker adds their key to `sign('safety:<subject>')` and that pool to `safety:pools` (`noteSafetyClaimers`) | The `safety <subject>` word, across every host the hive knows, weighed by your requirements (`safetyOf`, step 3). No gate |
 | **Derivation attestation** | the attester re-derived the bytes (`sharing/derivation-attestation.ts`) | `attest:<record>` in the attester's index; the worker's `noteAttesters` | `derive verify` and the package views |
 | **Pheromone deposit** | an interest signal, nostr kind 30218 (`pheromones/pheromone-deposits.ts`) | Local only, never published | The intake filter. A pheromone says what interests someone, never what is safe, so it is not a safety claim |
 
@@ -69,8 +70,9 @@ And around them:
   nothing calls `recordVouch`. Brood records are local and unsigned.
 - **The older readers ask one host.** The assessment reader asks the trial's own door, not every host you
   know. The safety claim reader asks every host (step 2).
-- **There is no requirement model and no "vouched by" line.** The `publish.entrance.scents*` strings in the
-  i18n catalogs have no caller.
+- **The requirement model exists, and no gate asks it** (step 3, first half). There is no "vouched by"
+  line next to anything that runs: the `publish.entrance.scents*` strings in the i18n catalogs have no
+  caller.
 - **Mail** has a three-gate template model (`mail-templates.md`, "three gates"): `unknown` shows the
   sender's copy in a frame with no scripts, `held` renders through a template you hold, and `admitted`
   (step 4) is not built.
@@ -266,7 +268,8 @@ is nothing to count.
   is a claim about exactly this subject (M1, M2). The claimer's newest index on any host is their word. A
   newest index that dropped the key is a withdrawal.
 - **The word** (`sharing/safety.queen.ts`):
-  - `safety <subject>` reads who claimed what, across every host. `on <host>` asks that host as well.
+  - `safety <subject>` reads who claimed what, across every host. `on <host>` asks that host only
+    (changed 2026-12-03; as first built it asked that host as well as every other).
   - `safety claim <subject> <as> <verdict> [<level>] [with <powers>] <how you checked it> on <host>` signs
     a claim with your key on that host. There is no default host: a line that names none signs nothing.
 
@@ -294,9 +297,9 @@ is nothing to count.
   drop the key on each host the claim was signed on.
 - **A listing is cut at 200 keys per host** (`CLAIMERS_PER_HOST`). Anyone who may write an index on a host
   can name `safety:<subject>` under many keys, and push real claimers out of the first 200. A junk key
-  never becomes a claim, but it can hide one. Step 3 answers this: `safetyOf` reads the voices your
-  requirements name directly, each by its key, and never depends on a listing that was cut. The listing
-  stays what it is here, a way to discover who has spoken.
+  never becomes a claim, but it can hide one. Step 3 answers this, and it is built: the voices your
+  requirements name are read directly, each by its key, and never depend on a listing that was cut. The
+  listing stays what it is here, a way to discover who has spoken.
 
 **What is not live, and not built**
 
@@ -305,10 +308,166 @@ is nothing to count.
   nobody. An index written before the deploy is noted the next time it is written.
 - **The word is not live** until an essentials package that carries it is published.
 - Only the worker notes claims. The relay and the native host do not yet.
-- **Nothing reads a claim to decide anything.** There are no requirements, no `safetyOf`, no gate change,
-  no "vouched by" line and no mail change (steps 3 and 4).
+- **Nothing reads a claim to decide anything.** Requirements and `safetyOf` exist (step 3, first half,
+  below) and answer a question; there is no gate change, no "vouched by" line and no mail change.
 - The local derived cache of what was read (section 2) is not built. Every read asks the hosts.
 - Assessments and attestations are not read as claims yet (the last paragraph of section 1).
+
+## Built: your requirements and `safetyOf` (step 3, first half, 2026-12-03)
+
+The reader's side. A claim was evidence nobody weighed; now a hive can say whose claims count for it, and
+ask what the claims about a signature mean **for it**. Nothing is gated, shown or hidden because of the
+answer: the page gate and the "vouched by" line are the second half of step 3, left for their own change
+because they are the first time community trust lets something run.
+
+**What is built**
+
+- **Your requirements** (`sharing/safety-requirements.ts`): for each level that takes one (`sealed`,
+  `sealed-with-powers`), the voices whose claims count, how many you need, and `heldBy: any-flag`. The
+  document names each voice list by signature (I2), so two levels that count the same people hold one list
+  (A6), and a list is a resource that can be shared.
+- **A voice is a key, and the domain you say it speaks for.** jwize, 2026-11-29: count domains. Voices you
+  put on one domain count once: the domain vouches when at least one of its keys vouches and none flags,
+  and it flags when any does. A voice you name no domain for counts as itself. Key counts are carried
+  beside the count that rules, and are shown, never ruled on.
+- **Private by default, and nothing ships.** The document is kept in this hive, in the pool
+  `safety:requirements`, through the store. There is no default document, no default voice and no default
+  root: a hive that has set nothing requires nothing, and then **nothing counts as safe for it on anyone's
+  word**. A kept document that cannot be read whole (a voice list missing, a rule this reader does not
+  know, a field it does not know, any spelling but the one it writes) is no requirements at all: nothing
+  counts, and the word says so. The voice lists are kept without announcing a write (`emit: false`), so
+  the opt-in backup to your own host, which sends every announced resource, never carries them.
+- **Published only by your own act.** `safety requirements publish on <host>` sends the document and its
+  voice lists to that host and names the document in your own signed index there as `safety:requirements`.
+  `safety requirements withdraw on <host>` takes the key out again; copies others hold stay valid bytes
+  (H2). Nothing else publishes them, and nothing asks whether you have.
+- **`safetyOf(subject, as, claims, requirements)`** (`sharing/safety-of.ts`): a pure derivation (D1, M1).
+  The same claims and the same requirements give the same answer, with no host, clock or store asked. It
+  returns the highest level met (`shown` when none is), and for every level the why: who vouched, who
+  flagged, who was unclear, who said nothing that counts, how many more voices are needed, and whether a
+  flag holds it back. Claimers you did not name are a number and nothing more.
+  - A vouch counts only for what it says the bytes are (`as`), and only up to the level it names.
+  - A flag from a voice you listed holds the subject back at that level whatever the flagger took the
+    bytes to be, and however many vouch.
+  - `sealed-with-powers` is met only for powers that enough of your counted voices name.
+- **The voices you name are read by key** (`readSafetyClaims`, its fourth argument; `readSafetyOf`). Each
+  named key's own signed index is read on every host asked, listed there or not, so a listing cut at 200
+  keys or flooded with junk cannot hide one. An index read only by name can add a claim and never
+  withdraw one: a host that never listed the key may hold an index of theirs that never named the subject,
+  and that silence is not a withdrawal. Where a host lists the key, past the cut of 200 too, a newer index
+  that dropped it still withdraws, as in step 2. Every index is read fresh, never from a miss the tab
+  remembered, and one host is asked for at most 16 at a time (`SAFETY_INDEX_READS`).
+- **The word** (`sharing/safety.queen.ts`). Every argument is a typed field; no line carries code.
+  - `safety <subject>` now ends with the answer against your requirements, one per kind of thing the
+    claims speak of. `safety <subject> <as>` answers for one kind.
+  - `safety <subject> on <host>` asks that host only, for the claims and for the answer alike. With no
+    host named, every host the hive knows is asked.
+  - `safety requirements` shows what you require.
+  - `safety require <level> voice <key|me> [of <domain>]`, `safety require <level> need <number>`.
+  - `safety drop <level> voice <key|me>`, `safety drop <level>`.
+  - `safety require <level> colony <keeper domain>:<name> domains <number> [flags <number>]` (and
+    `community`), `safety drop <level> colony <keeper domain>:<name>`.
+  - `safety requirements publish on <host>`, `safety requirements withdraw on <host>`. No default host.
+  - A `require` or `drop` line that names a host changes nothing and says so: what you require changes in
+    this hive only, `on <host>` is not `of <domain>`, and `drop sealed on <host>` must never empty a level.
+  - A line that changes nothing (a voice not listed, a need past 1,000, a level already empty) says so and
+    keeps nothing. A level holds at most 500 voices and 50 counts; past that a new one is refused and
+    nothing is dropped to make room.
+
+**A colony is kept, and not counted.** A colony or community you take a count from is named by its group
+mark, `sign('group:colony:<keeper domain>:<name>')`, derived from the words and never typed in (A3, P5). It
+is kept in your requirements as `tallies: [{ node, name, minDomains, maxFlaggingDomains }]`, and `safetyOf`
+reports it as **unread**: sealed enumerations and tallies are not built
+([leaf-up-consensus.md](leaf-up-consensus.md), step 2 there), and a count nobody can re-derive is never
+read as a count (M1). A level that names only a colony is never met today.
+
+**Where this differs from the design above, on purpose**
+
+- **No default requirement.** Section 3's table gives defaults (your own key and the people you follow).
+  This build ships none: nothing is derived for a level you have not set. It is the strict side, and it
+  costs nothing while no gate asks. Decided, below.
+- **The page gate and the "vouched by" line are not in this half** of step 3.
+- **A voice list holds keys with the domain you say each speaks for**, not keys alone. The domain is your
+  own word in your own filter (selection, T5). It is not a backed fact about the key (M2): that needs the
+  keeper's sealed enumeration, which is not built.
+- `templates` and `override` in the document (sections 7 and 8) are not built.
+- **Publishing writes the index key only.** The worker does not yet note who has published requirements
+  into `sign('safety:requirements')`, so a published document is read by knowing its owner's key.
+  Adopting someone's published requirements is not built.
+
+**Read against the doctrine codex** (the repo's copy, 2026-12-03)
+
+| Axiom | Where this stands on it |
+|---|---|
+| `I2`, `A6` | A voice list is a resource named by signature; the same list is one resource for every level that uses it |
+| `S3` | A voice list is believed only when its bytes hash to the name the document gives it |
+| `M4` | A document or voice list is read only in the one spelling it is written in: read, spelled again, it is the same bytes |
+| `L2` | **Not applied, on purpose for now.** The document names each voice list directly, as section 3 gives the format (`"voices": "<sig of a list of keys>"`), not through a meta envelope. Step 2's claim wraps what was checked in an envelope. Open question for jwize, below |
+| `A3`, `P5` | A colony is a group mark, a referent with no bytes. No user name mints a pool address |
+| `P4` | Every new meaning carries a colon: `safety:requirements` |
+| `D3` | Requirements are state a cold client cannot rebuild, so they have their own pool of meaning, as `community:host-groups` does |
+| `M1`, `M2` | `safetyOf` recomputes from claims read out of signed indexes. A listing never makes a claim count: it says who to ask, and where it names a key, that the key's newer silence is a withdrawal. A count that cannot be re-derived is not counted |
+| `M3` | Claims are read as a union across hosts; silence on a host that never listed a key withdraws nothing |
+| `D1`, `D2` | An answer is derived, never kept, never load-bearing |
+| `T4`, `T5` | Nothing is pushed. Voices are selection; activation is untouched |
+| `T8` | Requirements are read by nobody until their owner publishes them: no announced write, so no backup carries them |
+| `H2` | Withdrawing unnames the document; the bytes stay valid |
+| `R2`, `R3` | A requirement is not an interest, and a claim is not a pheromone |
+| `B1`, `B4`, `B5` | Essentials imports core only; nothing writes storage raw; every string has an i18n key |
+
+The proposed axioms `M5`, `M6`, `T10` and `T11` stay held, as decided, and are not placed.
+
+**What is not live**
+
+- **Nothing here is live** until an essentials package that carries it is published. The worker is
+  unchanged.
+
+**Reviewed, 2026-12-03.** An independent review (five reviewers, one skeptic per finding) raised 28
+findings at 22 places, before the page gate rests on this. Fixed here, each with a test that fails
+without its fix:
+
+- The private voice lists were written with an announcing put, so the opt-in backup to your own host would
+  have sent them. They are now kept silently.
+- A host said on a `require` or `drop` line was dropped: `voice <key> on <host>` kept the voice with no
+  domain, and `drop sealed on <host>` emptied the level. Such a line is now refused.
+- A named voice listed past the 200-key cut could not withdraw by silence. The whole listing now decides.
+- Reading every named voice by key filled the tab's five-minute memory of hosts with no index, which then
+  hid a voice's first index there. Reads are fresh. `withdraw` read through the same memory and could say
+  your index named no requirements when it did; it reads fresh too.
+- Named voices were asked of a host all at once; now at most 16 at a time.
+- At the caps a new voice or count silently pushed out whichever sorted last; a need past 1,000 was
+  ignored with a success message; a line that changed nothing said it was kept. Each now says so and keeps
+  nothing. A document larger than the reader opens is never kept.
+- `openSafetyRequirements` ignored fields it did not know, so a document with a rule a newer build added
+  would read as looser. It now requires the one spelling (M4).
+- `safetyOf` trusted `need`; a rule with need 0 was met with nobody vouching (unreachable through the word,
+  which refuses it). It now holds the floor itself. At `sealed-with-powers`, when voices vouch for
+  different powers, `short` said nothing was missing; it now counts voices behind one power, and the word
+  says why.
+- The read line said "read from 0 of N hosts" for claims found by key; it now counts the hosts that held a
+  claim. "Kept in this hive only" was said after a publish too; it now says a host holds only what you last
+  published there.
+
+Not changed, and put to jwize:
+
+- **Step 2's reader takes the newest index across hosts, not the newest claim.** Indexes are per host, and
+  any write to a host re-signs that host's index. So a voice who vouched on host B, later flagged on host A,
+  and then wrote anything unrelated to B is read as vouching. This was so before this change; `safetyOf`
+  now turns it into an answer. Two ways out: choose by the claim's own time (`at`) across the record each
+  host names, or fail closed, so any current flag from a voice holds the level back.
+- **L2**, above: wrap each voice list in a meta envelope, or keep section 3's direct form. Cheap to change
+  now, before any document is published.
+
+**Decided by jwize, 2026-12-03**
+
+1. **No default requirement.** A hive counts nobody until its participant names a voice. Section 3's
+   default (your own key and the people you follow) is not derived.
+2. **The page gate is next, in its own change.** It lets a page whose `safetyOf` meets `sealed` run sealed,
+   with the "vouched by" line beside it. It does not wait for tallies.
+3. **`safety <subject> on <host>` asks that host only.** Built here. With no host named, every host the
+   hive knows is asked.
+4. **The private document stays under the one meaning `safety:requirements`** for now: the same meaning a
+   host would list publishers under. The two never meet today (one is in your hive, the other on a host).
 
 ## Order of work
 
@@ -316,7 +475,9 @@ is nothing to count.
 2. **The claim type**: the record, the `safety:<subject>` index key, the worker's note into
    `sign('safety:<subject>')` and `safety:pools`, the reader across hosts, and a word to sign a claim.
    **Built, 2026-12-01** (above). The index exists and can be read once the worker is deployed.
-3. **Your requirements**: the document, `safetyOf`, the page gate, and the "vouched by" line.
+3. **Your requirements**: the document, `safetyOf`, the page gate, and the "vouched by" line. **The first
+   half is built, 2026-12-03** (above): the document, `safetyOf`, reading named voices by key, and the
+   words. The page gate and the "vouched by" line are not.
 4. **Mail**: your own fallback template, and `admitted` in the template gate.
 5. **Later**: bees through the brood, pictures and SVG, and AI agents signing claims with their own keys.
    An agent's claim counts only when you list its key, like anyone's.
@@ -331,3 +492,6 @@ is nothing to count.
   centre".
 - How old may a claim be before it stops counting? A claim is about fixed bytes, so it does not go stale
   the way a review of a living site does, but the claimer's judgement may.
+- When one voice's indexes on two hosts name different claims, which is their word: the newest claim by
+  its own time, or any flag? (Found in review, 2026-12-03; see "Reviewed" above.)
+- Should a requirements document name its voice lists through meta envelopes (L2)?
