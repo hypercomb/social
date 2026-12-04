@@ -1,0 +1,15 @@
+{
+  "name": "A meetup notice",
+  "description": "Tell a group when and where it meets next, what it will do, and where to say you are coming.",
+  "subject": "{{group}} meets on {{when}}",
+  "holes": {
+    "group": { "type": "text", "required": true, "label": "The group", "max": 120 },
+    "when": { "type": "date", "required": true, "label": "When it starts" },
+    "where": { "type": "text", "required": true, "label": "Where it is", "max": 200 },
+    "agenda": { "type": "list", "of": "text", "required": true, "label": "What you will do", "max": 12 },
+    "link": { "type": "url", "label": "Where they say they are coming" },
+    "host": { "type": "text", "required": true, "label": "Your name", "max": 120 }
+  },
+  "text": "{{group}} meets on {{when}}.\n\nWhere: {{where}}\n\nWhat we will do:\n  {{agenda}}\n\nSay you are coming. {{link}}\n\nHosted by {{host}}",
+  "html": "<h2>{{group}} meets on {{when}}</h2><p><strong>Where:</strong> {{where}}</p><h3>What we will do</h3><ul>{{agenda}}</ul><p><a href=\"{{link}}\" rel=\"noopener\">Say you are coming</a></p><p>Hosted by {{host}}</p>"
+}
