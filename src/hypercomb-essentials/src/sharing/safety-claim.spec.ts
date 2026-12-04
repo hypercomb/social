@@ -307,6 +307,32 @@ describe('reading the index across hosts', () => {
     expect((await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps)).claims).toEqual([])
   })
 
+  it('a flag goes only when no host\'s copy of the index names it', async () => {
+    const flag = await put('one.example', claimText({ verdict: 'unsafe', level: 'shown' }))
+    host('one.example').listing = [ALICE]
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: flag }, createdAt: 10 }
+    host('two.example').listing = [ALICE]
+    host('two.example').indexes[ALICE] = { roots: {}, createdAt: 20 }
+    expect((await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps)).flags.map(read => read.record)).toEqual([flag])
+    host('one.example').indexes[ALICE] = { roots: {}, createdAt: 21 }                  // taken out on that host too
+    const after = await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps)
+    expect([after.claims, after.flags]).toEqual([[], []])
+  })
+
+  it('a flag fails closed only by its bytes: a record that is no flag, or no claim, holds nothing back', async () => {
+    const vouch = await put('two.example', claimText({ at: 2 }))
+    const forged = await put('one.example', claimText({ verdict: 'unsafe', level: 'shown' }))
+    host('one.example').heap.set(forged, new TextEncoder().encode(claimText({ verdict: 'unsafe', level: 'shown', at: 9 })))
+    host('one.example').listing = [ALICE]
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: forged }, createdAt: 10 }
+    host('two.example').listing = [ALICE]
+    host('two.example').indexes[ALICE] = { roots: { [KEY]: vouch }, createdAt: 30 }
+    // two.example serves the forged name nothing; one.example serves other bytes under it.
+    const reading = await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps)
+    expect(reading.claims.map(read => [read.record, read.claim.verdict])).toEqual([[vouch, 'safe']])
+    expect(reading.flags).toEqual([])
+  })
+
   it('a host that does not answer costs only its own members', async () => {
     const alice = await put('one.example', claimText())
     host('one.example').listing = [ALICE]

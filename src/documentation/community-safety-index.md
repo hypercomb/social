@@ -268,8 +268,10 @@ is nothing to count.
   hosts it can ask (the community hosts it carries, the ones its broker reads from, the public content
   host) and the hosts it publishes to (its standing targets and the zones it holds). A listed key counts
   only when an index that key signed names a record, the record's bytes hash to that name, and the record
-  is a claim about exactly this subject (M1, M2). The claimer's newest index on any host is their word. A
-  newest index that dropped the key is a withdrawal.
+  is a claim about exactly this subject (M1, M2). A flag fails closed (jwize, 2026-12-03): when the
+  claimer's index on any host still names an `unsafe` claim, that flag counts (`SafetyReading.flags`),
+  whatever their newest index says. Otherwise the claimer's newest index on any host is their word, and
+  a newest index that dropped the key is a withdrawal.
 - **The word** (`sharing/safety.queen.ts`):
   - `safety <subject>` reads who claimed what, across every host. `on <host>` asks that host only
     (changed 2026-12-03; as first built it asked that host as well as every other).
@@ -284,7 +286,8 @@ is nothing to count.
 - A claim is signed on one named host at a time, as an attestation is. Signing on a second host is a
   second line.
 - Membership in a pool is never taken away by the worker, so a host keeps listing a key that withdrew.
-  The reader drops it, because that key's newest index no longer names the subject.
+  The reader drops it, because that key's newest index no longer names the subject. A flag is the
+  exception: it stands until no host's copy of that key's index names it.
 - The word keeps its arguments verbatim (`QueenBee.rawArgs`), as `derive`, `module` and `models` do. A
   claim line names words that are behaviours themselves: `template` is something a claim can be about, and
   how it was checked is the claimer's prose. The command line gives such a line to `safety` whole, so none
@@ -451,13 +454,16 @@ without its fix:
   claim. "Kept in this hive only" was said after a publish too; it now says a host holds only what you last
   published there.
 
+- **Step 2's reader took the newest index across hosts, not the newest claim.** Indexes are per host, and
+  any write to a host re-signs that host's index. So a voice who vouched on host B, later flagged on host A,
+  and then wrote anything unrelated to B was read as vouching. This was so before this change; `safetyOf`
+  turned it into an answer. **Fixed by failing closed** (jwize, 2026-12-03, built with the page gate
+  below): a flag the voice's index still names on any host counts, in the reader and in `safetyOf`,
+  however new a vouch elsewhere is. A flag goes only when the voice takes it out of their index on every
+  host that named it.
+
 Not changed, and put to jwize:
 
-- **Step 2's reader takes the newest index across hosts, not the newest claim.** Indexes are per host, and
-  any write to a host re-signs that host's index. So a voice who vouched on host B, later flagged on host A,
-  and then wrote anything unrelated to B is read as vouching. This was so before this change; `safetyOf`
-  now turns it into an answer. Two ways out: choose by the claim's own time (`at`) across the record each
-  host names, or fail closed, so any current flag from a voice holds the level back.
 - **L2**, above: wrap each voice list in a meta envelope, or keep section 3's direct form. Cheap to change
   now, before any document is published.
 
@@ -471,6 +477,8 @@ Not changed, and put to jwize:
    hive knows is asked.
 4. **The private document stays under the one meaning `safety:requirements`** for now: the same meaning a
    host would list publishers under. The two never meet today (one is in your hive, the other on a host).
+5. **A flag fails closed across hosts.** When one voice's indexes on two hosts name different claims and
+   one is a flag, the flag counts, whatever their newest index says. Built with the page gate, below.
 
 ## Built: the page gate and the "vouched by" line (step 3, second half, 2026-12-03)
 
@@ -584,7 +592,7 @@ not placed.
   centre".
 - How old may a claim be before it stops counting? A claim is about fixed bytes, so it does not go stale
   the way a review of a living site does, but the claimer's judgement may.
-- When one voice's indexes on two hosts name different claims, which is their word: the newest claim by
-  its own time, or any flag? (Found in review, 2026-12-03; see "Reviewed" above.) **Built fail closed** with
-  the page gate: any flag a host still names counts. Ordering by `at` instead is still open.
+- ~~When one voice's indexes on two hosts name different claims, which is their word: the newest claim by
+  its own time, or any flag?~~ **Decided, jwize 2026-12-03: any flag** (fail closed), built with the page
+  gate (`SafetyReading.flags`). Between two claims that are not flags, the newest index still decides.
 - Should a requirements document name its voice lists through meta envelopes (L2)?
