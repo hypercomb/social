@@ -11,14 +11,15 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { manageRecord } from './manage-record'
 import {
-  DEFAULT_ENTRY, DEFAULT_ENTRY_TRIED_KEY, defaultEntryName, enterDefault, mayEnterDefault, offeredAs,
+  DEFAULT_ENTRY, DEFAULT_ENTRY_TRIED_KEY, builtInAs, defaultEntryName, enterDefault, mayEnterDefault, offeredAs,
   type DefaultEntryDeps,
 } from './default-entry'
 import type { HostPackage, InstallOutcome } from './replicate'
 
 vi.mock('./manage-record', () => ({ manageRecord: vi.fn(() => null) }))
 // The entry is handed everything it reaches for; these are only what its module imports.
-vi.mock('./replicate', () => ({ installPackage: vi.fn(), installedPackageSig: vi.fn(() => null) }))
+vi.mock('./replicate', () => ({ acquire: vi.fn(), installPackage: vi.fn(), installedPackageSig: vi.fn(() => null) }))
+vi.mock('./root-screen', () => ({ builtInEntrances: vi.fn(() => []) }))
 vi.mock('@hypercomb/runtime/host-packages', () => ({ offeredPackages: vi.fn(async () => []) }))
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -128,6 +129,68 @@ describe('entering it', () => {
     expect(sessionStorage.getItem(DEFAULT_ENTRY_TRIED_KEY)).toBeNull()
   })
 
+  describe('the host\'s built-in entrance is the floor', () => {
+    // jwize, 2026-12-04: "the first time you are guided to the need either mobile or desktop the signatures for
+    // these are embedded". The domain's newest under the name is preferred; the built-in one is the floor.
+    const BUILT_DESKTOP = 'd'.repeat(64)
+    const BUILT_MOBILE = 'e'.repeat(64)
+    const builtIn = () => [
+      { name: 'desktop', sig: BUILT_DESKTOP, hosts: ['machine.example'] },
+      { name: 'mobile', sig: BUILT_MOBILE, hosts: ['machine.example'] },
+    ]
+    const floor = (over: Partial<DefaultEntryDeps> & { offers?: HostPackage[]; outcome?: InstallOutcome } = {}) => {
+      const w = world({ builtIn, ...over })
+      const installBuiltIn = vi.fn(async (entry: { sig: string }, onHeld: (file: string) => void) => {
+        onHeld('one')
+        const outcome = over.outcome ?? ok
+        if (outcome.ok) w.setInstalled(entry.sig)
+        return outcome
+      })
+      ;(w.deps as { installBuiltIn?: unknown }).installBuiltIn = installBuiltIn
+      return { ...w, installBuiltIn }
+    }
+
+    it('names the entrance under the device\'s name, and nothing for a name it does not carry', () => {
+      expect(builtInAs(builtIn(), 'mobile')?.sig).toBe(BUILT_MOBILE)
+      expect(builtInAs(builtIn(), 'essentials')).toBeNull()
+      expect(builtInAs([{ name: 'mobile', sig: '', hosts: [] }], 'mobile')).toBeNull()
+    })
+
+    it('prefers what the domain offers under the name', async () => {
+      const w = floor()
+      expect(await enterDefault(w.deps)).toBe('entered')
+      expect(w.install.mock.calls[0]![0].packageSig).toBe(DESKTOP)
+      expect(w.installBuiltIn).not.toHaveBeenCalled()
+    })
+
+    it('enters the built-in one when the domain offers none under the name', async () => {
+      const w = floor({ phone: () => true, offers: [offer(OTHER, 'essentials')] })
+      expect(await enterDefault(w.deps)).toBe('entered')
+      expect(w.install).not.toHaveBeenCalled()
+      expect(w.installBuiltIn.mock.calls[0]![0].sig).toBe(BUILT_MOBILE)
+      expect(w.said[0]).toBe('Opening mobile…')
+      expect(w.deps.restart).toHaveBeenCalledTimes(1)
+    })
+
+    it('is still a first visit\'s default: never over a running package, never when the root screen was asked', async () => {
+      const running = floor({ offers: [] })
+      running.setInstalled(OTHER)
+      expect(await enterDefault(running.deps)).toBe('not-now')
+      const asked = floor({ offers: [], rootAsked: true })
+      expect(await enterDefault(asked.deps)).toBe('not-now')
+      expect(running.installBuiltIn).not.toHaveBeenCalled()
+      expect(asked.installBuiltIn).not.toHaveBeenCalled()
+    })
+
+    it('a floor that will not install leaves the front page, and is not tried again this session', async () => {
+      const w = floor({ offers: [], outcome: refused })
+      expect(await enterDefault(w.deps)).toBe('failed')
+      expect(sessionStorage.getItem(DEFAULT_ENTRY_TRIED_KEY)).toBe(BUILT_DESKTOP)
+      expect(await enterDefault(w.deps)).toBe('not-now')
+      expect(w.installBuiltIn).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('asks nobody and installs nothing when something already runs here', async () => {
     const w = world()
     w.setInstalled(OTHER)
@@ -199,9 +262,13 @@ describe('where the entry stands', () => {
     expect(BOOT).toMatch(/defaultEntry: async \(\) => \{ await hostDefaultEntry\(rootAsked, context\.cacheImportMap\) \},/)
   })
 
-  it('opens no door of its own: the same install the console\'s Replicate makes, from this domain alone', () => {
+  it('opens no door of its own: the same install the console\'s Replicate makes, and the built-in floor by the root screen\'s door', () => {
     expect(code).toMatch(/install: \(pkg, onHeld\) => installPackage\(pkg, \[\], \{ onHeld \}\),/)
-    expect(code).not.toMatch(/override: true|floor: true|byHand|applySelection\(|localStorage\.setItem\(/)
+    // The one override: an entrance the host's own pinned bytes name, exactly as the root screen's built-in door takes it.
+    expect([...code.matchAll(/override: true/g)]).toHaveLength(1)
+    expect(code).toMatch(/installBuiltIn: \(entry, onHeld\) => acquire\(entry\.sig, .*\{ override: true, onHeld \}\),/)
+    expect(code).toMatch(/builtIn: builtInEntrances,/)
+    expect(code).not.toMatch(/floor: true|byHand|applySelection\(|localStorage\.setItem\(/)
     expect(code).not.toMatch(/[a-f0-9]{64}/)
     expect(code).not.toMatch(/@angular|@hypercomb\/essentials|@hypercomb\/shared/)
   })

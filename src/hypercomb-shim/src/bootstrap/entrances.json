@@ -7,7 +7,7 @@
     },
     {
       "name": "mobile",
-      "sig": "",
+      "sig": "b3ce2aa3da2342c8d4ddc311fc950532f3b6fa22c4ed3b2025402179c316853b",
       "hosts": ["jwize.com", "relay.pluginthematrix.io"]
     }
   ]

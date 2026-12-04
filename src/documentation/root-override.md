@@ -191,12 +191,15 @@ offers as **`mobile`**, anything else takes **`desktop`**. The front page stands
 the package arrives, with one line at its foot (*Opening desktop… 312 files*), and
 the page then starts again on it.
 
-- **The host chooses by naming.** A domain that offers no package under the device's
-  name has no default and its front page stands as before. Nothing changes for a host
-  until its owner publishes under one of the two names
+- **The host chooses by naming, and its built-in entrance is the floor.** The name
+  means the newest member of the domain's own `host:packages` pool wearing it
   (`npm run publish:revision -- desktop`, or the desk's *Save as a package…* and *Use
-  as the root of*). The name means the newest member of the domain's own
-  `host:packages` pool wearing it, so a host may hold both at once.
+  as the root of*), so a host may hold both at once, and the domain's newest is
+  always preferred. A domain that offers none under the device's name falls back to
+  the entrance the host carries under that name in its own pinned bytes (below, *The
+  entrances built into the host*; jwize, 2026-12-04: "the first time you are guided
+  to the need either mobile or desktop the signatures for these are embedded"). Only
+  when neither names one does the front page stand as before.
 - **Only a first visit.** A browser that runs a package, this one or any other the
   participant took, is never moved, and a newer package under the same name is an
   update the participant chooses. Boot does not change what runs.
@@ -210,9 +213,11 @@ the page then starts again on it.
   `hypercomb.root('desktop')` on a phone. The screen lists **every named package this
   domain offers** (`offeredPackages`: the newest pool member under each name), not
   only its newest.
-- **No new door.** The package is this domain's own, served by this domain: the same
-  install the host console's *Replicate* makes, every file checked against its name,
-  admitted by the gate's SELF door or not at all.
+- **No new door.** A package this domain offers is the same install the host console's
+  *Replicate* makes, every file checked against its name, admitted by the gate's SELF
+  door or not at all. A built-in entrance goes by the root screen's built-in door: the
+  OVERRIDE door, its files from this domain first and then the hosts it names, because
+  the pin that verified the host's bytes is what vouches for it.
 
 This is the one case where a cold host installs by itself, and it is the owner's,
 opt-in per host. A pool says what a domain **holds**: on the worker a host's pool is
