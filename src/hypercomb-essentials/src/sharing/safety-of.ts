@@ -23,7 +23,8 @@
 // HELD BY A FLAG. One `unsafe` claim from any voice you listed at a level
 // holds the subject back there, however many vouch (heldBy: any-flag). A flag
 // counts whatever the flagger took the bytes to be; a vouch counts only for
-// what it says the bytes are.
+// what it says the bytes are. A flag fails closed: one a voice's index still
+// names on any host outweighs a newer vouch of theirs elsewhere.
 //
 // A dependency: it registers nothing. The `safety` queen drives it.
 
@@ -139,9 +140,11 @@ export const safetyOf = (
   subject: string, as: SafetySubjectKind, claims: readonly SafetyClaimRead[], requirements: SafetyRequirements | null,
 ): SafetyAnswer => {
   const sig = String(subject ?? '').toLowerCase()
-  // One claim per claimer: the newest their index was signed with.
+  // One claim per claimer: a flag when any of theirs is one (it fails closed,
+  // as the reader does), otherwise the newest their index was signed with.
   const said = new Map<string, SafetyClaimRead>()
-  for (const read of [...claims].sort((a, b) => a.signedAt - b.signedAt || byCode(a.record, b.record))) {
+  const flagFirst = (read: SafetyClaimRead): number => (read.claim.verdict === 'unsafe' ? 1 : 0)
+  for (const read of [...claims].sort((a, b) => flagFirst(a) - flagFirst(b) || a.signedAt - b.signedAt || byCode(a.record, b.record))) {
     if (read.claim.subject === sig) said.set(read.pubkey, read)
   }
   const levels = [...REQUIRED_SAFETY_LEVELS].sort((a, b) => RANK[b] - RANK[a]).map(level => readLevel(level, as, said, requirements))
