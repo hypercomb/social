@@ -270,11 +270,14 @@ const verified = async (deps: SafetyReadDeps, host: string, sig: string): Promis
  * EVERYONE WHO HAS CLAIMED SOMETHING ABOUT `subject`, across every host given.
  *
  * Each host's pool says only who to ask. For each listed key the reader takes
- * that key's index from the same host (signature checked), and the newest
- * index any host holds for the key is the claimer's word: the last one wins.
- * A newest index that no longer names the subject is a withdrawal, and the
- * claimer is not shown. The record is read by signature from any host and
- * must hash to its name and be a claim about this subject.
+ * that key's index from the same host (signature checked). A FLAG fails
+ * closed: when the key's index on any host still names an `unsafe` claim
+ * about the subject, that flag is the claimer's word, however new another
+ * host's copy is. Otherwise the newest index any host holds for the key is
+ * the claimer's word: the last one wins, and a newest index that no longer
+ * names the subject is a withdrawal, so the claimer is not shown. A record is
+ * read by signature from any host and must hash to its name and be a claim
+ * about this subject.
  *
  * `named` are keys the reader already knows to ask (the voices its
  * requirements name, step 3). Each is read BY KEY from its own signed index
@@ -317,21 +320,45 @@ export const readSafetyClaims = async (
   for (const { seen } of perHost) for (const entry of seen) byKey.set(entry.pubkey, [...(byKey.get(entry.pubkey) ?? []), entry])
 
   const claims = (await Promise.all([...byKey].map(async ([pubkey, seen]): Promise<SafetyClaimRead | null> => {
+    const opened = new Map<string, Promise<SafetyClaimRecord | null>>()
+    const open = (record: string, holders: readonly string[]): Promise<SafetyClaimRecord | null> => {
+      if (!opened.has(record)) opened.set(record, (async () => {
+        for (const host of [...holders, ...asked.filter(other => !holders.includes(other))]) {
+          const text = await verified(deps, host, record)
+          // The bytes are the record whoever served them: what they say is final.
+          if (text !== null) return parseSafetyClaim(text, sig)
+        }
+        return null
+      })())
+      return opened.get(record)!
+    }
+    const naming = (record: string): Seen[] => seen.filter(entry => entry.record === record)
+    const readAt = (record: string, claim: SafetyClaimRecord): SafetyClaimRead => {
+      const by = naming(record)
+      return { pubkey, record, claim, signedAt: Math.max(...by.map(entry => entry.createdAt)), hosts: by.map(entry => entry.host) }
+    }
+
+    // FAIL CLOSED (jwize 2026-12-03). A host's copy of an index is re-signed
+    // by any write to it, so which host's copy is newest says nothing about
+    // which claim is. A flag the claimer's index still names on ANY host is
+    // their word, whatever a newer copy elsewhere says: it stands until they
+    // take it out of their index on that host too.
+    const named = [...new Set(seen.map(entry => entry.record).filter(Boolean))]
+    const flags: SafetyClaimRead[] = []
+    for (const record of named) {
+      const claim = await open(record, naming(record).map(entry => entry.host))
+      if (claim?.verdict === 'unsafe') flags.push(readAt(record, claim))
+    }
+    if (flags.length) return flags.sort((a, b) => b.signedAt - a.signedAt || a.record.localeCompare(b.record))[0]!
+
     const newest = Math.max(...seen.map(entry => entry.createdAt))
     const current = seen.filter(entry => entry.createdAt === newest)
-    // The claimer's newest word, wherever it was read: an index that dropped
-    // the key withdrew the claim, whatever an older copy elsewhere still says.
+    // Anything but a flag is the claimer's newest word, wherever it was read:
+    // an index that dropped the key withdrew it, whatever an older copy says.
     const record = current.find(entry => entry.record)?.record ?? ''
     if (!record || current.some(entry => entry.record !== record)) return null
-    const holders = current.map(entry => entry.host)
-    for (const host of [...holders, ...asked.filter(other => !holders.includes(other))]) {
-      const text = await verified(deps, host, record)
-      if (text === null) continue
-      const claim = parseSafetyClaim(text, sig)
-      // The bytes are the record whoever served them: what they say is final.
-      return claim ? { pubkey, record, claim, signedAt: newest, hosts: holders } : null
-    }
-    return null
+    const claim = await open(record, current.map(entry => entry.host))
+    return claim ? { pubkey, record, claim, signedAt: newest, hosts: current.map(entry => entry.host) } : null
   }))).filter((entry): entry is SafetyClaimRead => entry !== null).sort((a, b) => a.pubkey.localeCompare(b.pubkey))
 
   return { subject: sig, claims, asked, listed: perHost.filter(host => host.listed).map(host => host.host) }

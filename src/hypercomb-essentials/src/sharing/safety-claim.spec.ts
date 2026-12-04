@@ -276,6 +276,43 @@ describe('reading the index across hosts', () => {
     expect((await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps)).claims).toEqual([])
   })
 
+  it('fails closed: a flag the claimer\'s index still names on any host outweighs a newer vouch elsewhere', async () => {
+    const flag = await put('one.example', claimText({ verdict: 'unsafe', level: 'shown', at: 1 }))
+    const vouch = await put('two.example', claimText({ at: 2 }))
+    host('one.example').listing = [ALICE]
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: flag }, createdAt: 10 }
+    host('two.example').listing = [ALICE]
+    host('two.example').indexes[ALICE] = { roots: { [KEY]: vouch }, createdAt: 30 }   // re-signed by any later write
+    const reading = await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps)
+    expect(reading.claims).toHaveLength(1)
+    expect(reading.claims[0]).toMatchObject({ pubkey: ALICE, record: flag, signedAt: 10, hosts: ['one.example'] })
+    expect(reading.claims[0]!.claim.verdict).toBe('unsafe')
+  })
+
+  it('a flag stands against a newer withdrawal elsewhere, and goes only when no host names it', async () => {
+    const flag = await put('one.example', claimText({ verdict: 'unsafe', level: 'shown' }))
+    host('one.example').listing = [ALICE]
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: flag }, createdAt: 10 }
+    host('two.example').listing = [ALICE]
+    host('two.example').indexes[ALICE] = { roots: {}, createdAt: 20 }
+    expect((await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps)).claims.map(read => read.claim.verdict)).toEqual(['unsafe'])
+    host('one.example').indexes[ALICE] = { roots: {}, createdAt: 21 }                  // taken out on that host too
+    expect((await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps)).claims).toEqual([])
+  })
+
+  it('a flag fails closed only by its bytes: a record that is no flag, or no claim, holds nothing back', async () => {
+    const vouch = await put('two.example', claimText({ at: 2 }))
+    const forged = await put('one.example', claimText({ verdict: 'unsafe', level: 'shown' }))
+    host('one.example').heap.set(forged, new TextEncoder().encode(claimText({ verdict: 'unsafe', level: 'shown', at: 9 })))
+    host('one.example').listing = [ALICE]
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: forged }, createdAt: 10 }
+    host('two.example').listing = [ALICE]
+    host('two.example').indexes[ALICE] = { roots: { [KEY]: vouch }, createdAt: 30 }
+    // two.example serves the forged name nothing; one.example serves other bytes under it.
+    const reading = await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps)
+    expect(reading.claims.map(read => [read.record, read.claim.verdict])).toEqual([[vouch, 'safe']])
+  })
+
   it('a host that does not answer costs only its own members', async () => {
     const alice = await put('one.example', claimText())
     host('one.example').listing = [ALICE]
