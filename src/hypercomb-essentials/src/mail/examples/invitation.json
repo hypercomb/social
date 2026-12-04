@@ -1,0 +1,16 @@
+{
+  "name": "An invitation",
+  "description": "Invite someone to something: what it is, when and where it is, a note from you, and a link to say yes.",
+  "subject": "You are invited: {{event}}",
+  "holes": {
+    "guest": { "type": "text", "required": true, "label": "Who you are inviting", "max": 120 },
+    "event": { "type": "text", "required": true, "label": "What it is", "max": 120 },
+    "when": { "type": "date", "required": true, "label": "When it starts" },
+    "where": { "type": "text", "required": true, "label": "Where it is", "max": 200 },
+    "note": { "type": "text", "label": "A note from you", "max": 1000 },
+    "link": { "type": "url", "label": "Where they say yes" },
+    "host": { "type": "text", "required": true, "label": "Your name", "max": 120 }
+  },
+  "text": "Hello {{guest}},\n\nYou are invited to {{event}}.\n\nWhen: {{when}}\nWhere: {{where}}\n\n{{note}}\n\nReply to say yes. {{link}}\n\n{{host}}",
+  "html": "<p>Hello {{guest}},</p><h2>You are invited to {{event}}</h2><p><strong>When:</strong> {{when}}<br><strong>Where:</strong> {{where}}</p><p>{{note}}</p><p><a href=\"{{link}}\" rel=\"noopener\">Reply to say yes</a></p><p>{{host}}</p>"
+}

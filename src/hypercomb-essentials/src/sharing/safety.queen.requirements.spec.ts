@@ -12,7 +12,7 @@ import { EffectBus, SignatureService } from '@hypercomb/core'
 
 const OWN = '9'.repeat(64)
 const reached: string[] = []
-const world: { claims: unknown[]; named: string[][]; asked: string[][] } = { claims: [], named: [], asked: [] }
+const world: { claims: unknown[]; flags: unknown[]; unread: string[]; named: string[][]; asked: string[][] } = { claims: [], flags: [], unread: [], named: [], asked: [] }
 
 vi.mock('./hive-pointer.js', () => ({
   fetchHiveIndex: async () => ({ ok: false, reason: 'http', status: 404 }),
@@ -29,7 +29,7 @@ vi.mock('./safety-claim.js', async importOriginal => ({
     world.named.push(named)
     world.asked.push([...hosts])
     // Every claim here is read by key: no host listed anybody.
-    return { subject, claims: world.claims, flags: [], asked: hosts, listed: [] }
+    return { subject, claims: world.claims, flags: world.flags, asked: hosts, listed: [], unread: world.unread }
   },
 }))
 
@@ -72,7 +72,7 @@ const claimBy = (pubkey: string, fields: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   store.documents.clear(); store.heap.clear(); store.pools.clear()
   reached.length = 0; said.length = 0; told.length = 0
-  world.claims = []; world.named = []; world.asked = []
+  world.claims = []; world.flags = []; world.unread = []; world.named = []; world.asked = []
 })
 
 describe('safety require', () => {
@@ -246,5 +246,50 @@ describe('safety <subject>', () => {
     expect(said.some(line => line.includes('does not meet your rule for sealed: 1 of the 2 voices you need'))).toBe(true)
     expect(said.some(line => line.includes('flagged by bob.com'))).toBe(true)
     expect(said.at(-1)).toContain('this is shown')
+  })
+
+  it('lists a flag another host still holds beside the newest word, and is never silent about it', async () => {
+    await safety(`require sealed voice ${ALICE} of alice.com`)
+    // Alice's newest word is a vouch; another host still names her flag (#261).
+    world.claims = [claimBy(ALICE)]
+    world.flags = [claimBy(ALICE, { verdict: 'unsafe', level: 'shown' })]
+    ;(world.flags[0] as { hosts: string[] }).hosts = ['old.example']
+    await safety(`${SUBJECT} page`)
+    expect(said.some(line => line.includes(`${ALICE.slice(0, 12)}… still says page unsafe on old.example`))).toBe(true)
+    expect(said.some(line => line.includes('held back at sealed: flagged by alice.com'))).toBe(true)
+    expect(said.at(-1)).toContain('this is shown')
+    // With her newest index silent, the held flag is still said: never "nobody has claimed anything".
+    said.length = 0
+    world.claims = []
+    await safety(SUBJECT)
+    expect(said.some(line => line.includes('nobody has claimed anything'))).toBe(false)
+    expect(said.some(line => line.includes('still says page unsafe on old.example'))).toBe(true)
+    // And it is counted as the unsafe word it is, from the host that holds it.
+    expect(said.some(line => line.includes('has 0 safe, 1 unsafe and 0 unclear, read from 1 of the'))).toBe(true)
+    expect(said.at(-1)).toContain('this is shown')
+  })
+
+  it('names a voice you listed at another level when its flag holds this one back', async () => {
+    await safety(`require sealed voice ${ALICE} of alice.com`)
+    await safety(`require sealed-with-powers voice ${BOB} of bob.com`)
+    world.claims = [claimBy(ALICE), claimBy(BOB, { verdict: 'unsafe', level: 'shown' })]
+    await safety(`${SUBJECT} page`)
+    expect(said.some(line => line.includes('does not meet your rule for sealed: 1 of the 1 voices you need'))).toBe(true)
+    expect(said.some(line => line.includes('held back at sealed: flagged by bob.com'))).toBe(true)
+    expect(said.at(-1)).toContain('this is shown')
+  })
+
+  it('says which hosts could not be read for your voices, and that nothing runs on the answer until they can be', async () => {
+    await safety(`require sealed voice ${ALICE} of alice.com`)
+    world.claims = [claimBy(ALICE)]
+    world.unread = ['down.example']
+    await safety(`${SUBJECT} page`)
+    expect(said.some(line => line.includes('meets your rule for sealed'))).toBe(true)
+    expect(said.at(-1)).toBe('safety: down.example could not be read just now, and a voice you named may have spoken there, so nothing runs on this answer until they can be.')
+    // Also when nothing was read at all.
+    said.length = 0
+    world.claims = []
+    await safety(SUBJECT)
+    expect(said.at(-1)).toContain('down.example could not be read just now')
   })
 })

@@ -345,6 +345,8 @@ export interface SafetyRequirementsDeps {
 type RequirementsStore = {
   initialize?: () => Promise<void>
   getPool?: (meaning: string) => Promise<FileSystemDirectoryHandle | null>
+  /** The read-only open: never creates the pool (hypercomb-runtime store.ts). */
+  openPool?: (meaning: string) => Promise<FileSystemDirectoryHandle | null>
   putPoolDoc?: (pool: FileSystemDirectoryHandle, bytes: ArrayBuffer) => Promise<string | null>
   getPoolDoc?: (pool: FileSystemDirectoryHandle | undefined) => Promise<ArrayBuffer | null>
   putResource?: (blob: Blob, options?: { emit?: boolean }) => Promise<string>
@@ -352,11 +354,17 @@ type RequirementsStore = {
 }
 const STORE_KEY = '@hypercomb.social/Store'
 
-const requirementsPool = async (): Promise<{ store: RequirementsStore; pool: FileSystemDirectoryHandle } | null> => {
+/** The requirements pool. A WRITER opens it with `getPool`, which creates it;
+ *  a READER opens it read-only (`openPool`), so asking what a hive requires
+ *  never mints the pool on a hive that never set any. The page gate asks on
+ *  every held page, so a creating read would grow an empty
+ *  `sign('safety:requirements')` on every hive that ever saw a foreign page. */
+const requirementsPool = async (write: boolean): Promise<{ store: RequirementsStore; pool: FileSystemDirectoryHandle | null } | null> => {
   const store = get<RequirementsStore>(STORE_KEY)
   if (!store?.getPool) return null
   try { await store.initialize?.() } catch { return null }
   try {
+    if (!write && store.openPool) return { store, pool: await store.openPool(SAFETY_REQUIREMENTS_MEANING) }
     const pool = await store.getPool(SAFETY_REQUIREMENTS_MEANING)
     return pool ? { store, pool } : null
   } catch { return null }
@@ -366,14 +374,16 @@ const buffer = (bytes: Uint8Array): ArrayBuffer =>
 
 export const liveSafetyRequirementsDeps: SafetyRequirementsDeps = {
   document: async () => {
-    const held = await requirementsPool()
+    const held = await requirementsPool(false)
     if (!held?.store.getPoolDoc) throw new Error('the store is not open')
+    // No pool here: this hive never kept requirements.
+    if (!held.pool) return null
     const bytes = await held.store.getPoolDoc(held.pool)
     return bytes ? new Uint8Array(bytes) : null
   },
   keepDocument: async bytes => {
-    const held = await requirementsPool()
-    if (!held?.store.putPoolDoc) return false
+    const held = await requirementsPool(true)
+    if (!held?.pool || !held.store.putPoolDoc) return false
     try { return !!(await held.store.putPoolDoc(held.pool, buffer(bytes))) } catch { return false }
   },
   resource: async sig => {

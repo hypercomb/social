@@ -20,10 +20,12 @@
 // voice you named no domain for counts as itself. Key counts are carried
 // beside it and are shown, never ruled on.
 //
-// HELD BY A FLAG. One `unsafe` claim from any voice you listed at a level
-// holds the subject back there, however many vouch (heldBy: any-flag). A flag
-// counts whatever the flagger took the bytes to be; a vouch counts only for
-// what it says the bytes are.
+// HELD BY A FLAG. One `unsafe` claim from any voice you listed, at any level,
+// holds the subject back at every level you require, however many vouch
+// (heldBy: any-flag): a flag says the bytes are unsafe, not unsafe at one
+// level, and each level runs everything the one below it does (2026-12-03).
+// A flag counts whatever the flagger took the bytes to be; a vouch counts
+// only for what it says the bytes are.
 //
 // A dependency: it registers nothing. The `safety` queen drives it.
 
@@ -50,7 +52,8 @@ export interface SafetyLevelAnswer {
    *  may still hold the level back), and with no requirement at all. */
   readonly need: number
   readonly short: number
-  /** A flag from a voice you listed holds the subject back here. */
+  /** A flag from a voice you listed, here or at another level, holds the
+   *  subject back here. Never for a level you do not require. */
   readonly held: boolean
   /** Your voices, by what each said that counts at this level. `silent` said
    *  nothing that does: no claim, a claim about another kind of thing, or a
@@ -85,7 +88,7 @@ export interface SafetyAnswer {
 
 const readLevel = (
   level: RequiredSafetyLevel, as: SafetySubjectKind, said: ReadonlyMap<string, SafetyClaimRead>,
-  flaggedAnywhere: ReadonlySet<string>, requirements: SafetyRequirements | null,
+  flaggedAnywhere: ReadonlySet<string>, requirements: SafetyRequirements | null, flaggedByYours: boolean,
 ): SafetyLevelAnswer => {
   const rule = requirements?.levels[level]
   const voices = [...(rule?.voices ?? [])].sort((a, b) => byCode(a.key, b.key))
@@ -116,7 +119,7 @@ const readLevel = (
     }
   }
   const powers = [...behind].filter(([, by]) => ruled && by.size >= need).map(([power]) => power).sort(byCode)
-  const held = flagging.size > 0
+  const held = !!rule && flaggedByYours
   const enough = ruled && vouching.size >= need && (!powered || powers.length > 0)
   // At sealed-with-powers what is missing is voices behind ONE power: those
   // that vouch for different powers do not add up.
@@ -151,9 +154,11 @@ export const safetyOf = (
     said.set(read.pubkey, read)
     if (read.claim.verdict === 'unsafe') flaggedAnywhere.add(read.pubkey)
   }
-  const levels = [...REQUIRED_SAFETY_LEVELS].sort((a, b) => RANK[b] - RANK[a]).map(level => readLevel(level, as, said, flaggedAnywhere, requirements))
-  const met = levels.find(level => level.met)?.level ?? null
   const named = new Set(namedSafetyVoices(requirements))
+  // One flag from any voice you listed holds every level you require.
+  const flaggedByYours = [...named].some(key => flaggedAnywhere.has(key))
+  const levels = [...REQUIRED_SAFETY_LEVELS].sort((a, b) => RANK[b] - RANK[a]).map(level => readLevel(level, as, said, flaggedAnywhere, requirements, flaggedByYours))
+  const met = levels.find(level => level.met)?.level ?? null
   return { subject: sig, as, level: met ?? 'shown', met, levels, unlisted: [...said.keys()].filter(key => !named.has(key)).length }
 }
 

@@ -1,0 +1,16 @@
+{
+  "name": "A recipe to share",
+  "description": "Send someone a recipe: how many it serves, what you need, how to make it, and a note from you.",
+  "subject": "A recipe for you: {{dish}}",
+  "holes": {
+    "friend": { "type": "text", "required": true, "label": "Who it is for", "max": 120 },
+    "dish": { "type": "text", "required": true, "label": "The dish", "max": 120 },
+    "serves": { "type": "number", "required": true, "label": "How many it serves" },
+    "note": { "type": "text", "label": "A note from you", "max": 1000 },
+    "ingredients": { "type": "list", "of": "text", "required": true, "label": "What you need", "max": 40 },
+    "steps": { "type": "list", "of": "text", "required": true, "label": "How to make it", "max": 30 },
+    "from": { "type": "text", "required": true, "label": "Your name", "max": 120 }
+  },
+  "text": "Hello {{friend}},\n\nHere is how I make {{dish}}. It serves {{serves}}.\n\n{{note}}\n\nWhat you need:\n  {{ingredients}}\n\nHow to make it:\n  {{steps}}\n\nEnjoy,\n{{from}}",
+  "html": "<p>Hello {{friend}},</p><h2>{{dish}}</h2><p>Here is how I make it. It serves {{serves}}.</p><p>{{note}}</p><h3>What you need</h3><ul>{{ingredients}}</ul><h3>How to make it</h3><ol>{{steps}}</ol><p>Enjoy,<br>{{from}}</p>"
+}
