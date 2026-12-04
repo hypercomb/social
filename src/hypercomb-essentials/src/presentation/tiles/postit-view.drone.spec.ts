@@ -38,6 +38,18 @@ vi.mock('../../sharing/behavior-enablement.js', async original => ({
   isPublishedVisitorShell: () => true,
 }))
 vi.mock('./scroll-gutter.js', () => ({ trackScrollGutter: () => () => {} }))
+/** What the page gate answers, when a test says (page-safety-gate.ts); the real ask otherwise. */
+const gate = vi.hoisted(() => ({ ask: null as null | ((sig: string, asking?: (requirements: string) => void) => Promise<unknown>), asked: 0 }))
+vi.mock('../../sharing/page-safety-gate.js', async original => {
+  const real = await original<typeof import('../../sharing/page-safety-gate.js')>()
+  return {
+    ...real,
+    askPageSafety: (sig: string, deps?: never, asking?: (requirements: string) => void) => {
+      gate.asked += 1
+      return gate.ask ? gate.ask(sig, asking) : real.askPageSafety(sig, deps, asking)
+    },
+  }
+})
 
 /** A session history like the browser's: back() traverses on a later TASK,
  *  after the microtasks of whatever called it (a remount's awaits) are done. */
@@ -99,6 +111,8 @@ let claims: Array<boolean>
 beforeEach(async () => {
   vi.useFakeTimers()
   EffectBus.clear()
+  gate.ask = null
+  gate.asked = 0
   pages.clear()
   pages.set('a'.repeat(64), '<h1>Arkanoid</h1>')
   pages.set('b'.repeat(64), '<h1>Arkanoid II</h1>')
@@ -257,5 +271,173 @@ describe('the gate — a page from elsewhere that has not been reviewed renders 
     expect(post()?.querySelector('.postit-page')?.shadowRoot).toBeFalsy()
     expect((window as { __postitRan?: boolean }).__postitRan).toBeUndefined()
     localStorage.removeItem('hc:feature-verified')
+  })
+})
+
+describe('the third way through — your voices\' word (page-safety-gate.ts)', () => {
+  const FOREIGN = 'c'.repeat(64)
+  const FOREIGN_PAGE = '<h1>Foreign</h1><p>hello from elsewhere</p><script>window.__postitRan = true</script>'
+  const ALICE = '1'.repeat(64)
+
+  /** The gate's answer for FOREIGN under the requirements `under`: Alice vouched, or did not. */
+  const answered = async (under: string, vouches: boolean) => {
+    const { pageSafetyDecision } = await import('../../sharing/page-safety-gate.js')
+    const { safetyOf } = await import('../../sharing/safety-of.js')
+    const { NO_SAFETY_REQUIREMENTS, safetyVoice, withSafetyNeed, withSafetyVoice } = await import('../../sharing/safety-requirements.js')
+    const rule = withSafetyNeed(withSafetyVoice(NO_SAFETY_REQUIREMENTS, 'sealed', safetyVoice(ALICE, 'alice.com')!), 'sealed', 1)
+    const claims = vouches ? [{
+      pubkey: ALICE, record: 'e'.repeat(64), signedAt: 1, hosts: ['one.example'],
+      claim: { kind: 'safety-claim' as const, subject: FOREIGN, as: 'page' as const, verdict: 'safe' as const, level: 'sealed' as const, powers: [], checked: 'd'.repeat(64), at: 1 },
+    }] : []
+    return pageSafetyDecision(FOREIGN, safetyOf(FOREIGN, 'page', claims, rule), under)
+  }
+  /** An answer the test hands over when it chooses. */
+  const deferred = () => {
+    let settle!: (value: unknown) => void
+    const promise = new Promise(resolve => { settle = resolve })
+    return { promise, settle }
+  }
+  const held = (): void => {
+    pages.set(FOREIGN, FOREIGN_PAGE)
+    localStorage.setItem('hc:adopted-roots', JSON.stringify([['games']]))
+    _resetAdoptedRootsCache()
+    payload = { version: 1, title: 'Foreign', htmlSig: FOREIGN }
+  }
+
+  it('is text while your voices are asked, then runs sealed with the line in a row of its own', async () => {
+    held()
+    const answer = deferred()
+    gate.ask = async (_sig, asking) => { asking?.('r1'); return answer.promise }
+    EffectBus.emit('decorations:changed', {})
+    await settle(500)
+    // Asked: the page is text, and says your voices are being asked.
+    expect(post()?.querySelector('.postit-inert')).toBeTruthy()
+    expect(post()?.querySelector('.postit-vouched-held')?.textContent).toContain('Asking the voices you named')
+    answer.settle(await answered('r1', true))
+    await settle(500)
+    expect(post()?.querySelector('.postit-inert')).toBeNull()
+    expect(post()?.classList.contains('postit-host-apart')).toBe(true)
+    const frame = post()?.querySelector<HTMLIFrameElement>('.postit-apart iframe')
+    expect(frame?.getAttribute('sandbox')).toBe('allow-scripts')
+    const strip = post()?.querySelector('.postit-vouched-by')
+    expect(strip?.textContent).toBe('Runs sealed: vouched for by alice.com, which meets your rule of 1 of your 1 voices for sealed.')
+    // Its own row, after the page, a child of the post: never laid over the page.
+    expect(strip?.parentElement).toBe(post())
+    expect(strip?.previousElementSibling?.classList.contains('postit-apart')).toBe(true)
+    expect((window as { __postitRan?: boolean }).__postitRan).toBeUndefined()
+    expect(claims).toEqual([true])
+  })
+
+  it('a running page stays up while your voices are asked again under the same requirements, and comes down first under others', async () => {
+    held()
+    gate.ask = async (_sig, asking) => { asking?.('r1'); return answered('r1', true) }
+    EffectBus.emit('decorations:changed', {})
+    await settle(500)
+    const frame = post()?.querySelector('.postit-apart iframe')
+    expect(frame).toBeTruthy()
+
+    // Asked again under the same requirements: the page is not touched while they answer.
+    const same = deferred()
+    gate.ask = async (_sig, asking) => { asking?.('r1'); return same.promise }
+    window.dispatchEvent(new Event('synchronize'))
+    await settle(500)
+    expect(post()?.querySelector('.postit-apart iframe')).toBe(frame)
+    same.settle(await answered('r1', true))
+    await settle(500)
+    expect(post()?.querySelector('.postit-apart iframe')).toBe(frame)
+
+    // Under other requirements it is text again before they answer, and stays text when they say no.
+    const other = deferred()
+    gate.ask = async (_sig, asking) => { asking?.('r2'); return other.promise }
+    window.dispatchEvent(new Event('synchronize'))
+    await settle(500)
+    expect(post()?.querySelector('iframe')).toBeNull()
+    expect(post()?.querySelector('.postit-vouched-held')?.textContent).toContain('Asking the voices you named')
+    other.settle(await answered('r2', false))
+    await settle(500)
+    expect(post()?.querySelector('iframe')).toBeNull()
+    expect(post()?.querySelector('.postit-vouched-held')?.textContent).toBe('Held: 0 of the 1 voices you require for sealed.')
+    expect(claims).toEqual([true])
+  })
+
+  it('a held line stays as it is while your voices are asked again under the same requirements', async () => {
+    held()
+    gate.ask = async () => answered('r1', false)
+    EffectBus.emit('decorations:changed', {})
+    await settle(500)
+    const first = post()
+    expect(first?.querySelector('.postit-vouched-held')?.textContent).toBe('Held: 0 of the 1 voices you require for sealed.')
+    const again = deferred()
+    gate.ask = async (_sig, asking) => { asking?.('r1'); return again.promise }
+    window.dispatchEvent(new Event('synchronize'))
+    await settle(500)
+    expect(post()).toBe(first)
+    expect(first?.querySelector('.postit-vouched-held')?.textContent).toBe('Held: 0 of the 1 voices you require for sealed.')
+    again.settle(await answered('r1', false))
+    await settle(500)
+    expect(post()).toBe(first)
+  })
+
+  it('runs sealed on your voices\' word even where a reviewed page would run in the page itself', async () => {
+    held()
+    // On a managed site door, the owner's own replica runs in the page once
+    // reviewed (feature-availability.ts runsSealed: isOwnReplicaAt), though
+    // the review gate holds it until then. On your voices' word it never does.
+    const record = document.createElement('script')
+    record.type = 'application/json'
+    record.id = 'hc-manage'
+    record.textContent = JSON.stringify({ lineage: 'games' })
+    document.head.appendChild(record)
+    try {
+      const { pageRunsSealed, mayRunPage } = await import('./page-run-gate.js')
+      expect([mayRunPage(['games'], FOREIGN), pageRunsSealed(['games'], FOREIGN)]).toEqual([false, false])
+      gate.ask = async (_sig, asking) => { asking?.('r1'); return answered('r1', true) }
+      EffectBus.emit('decorations:changed', {})
+      await settle(500)
+      expect(post()?.querySelector('.postit-apart iframe')?.getAttribute('sandbox')).toBe('allow-scripts')
+      expect((window as { __postitRan?: boolean }).__postitRan).toBeUndefined()
+    } finally {
+      record.remove()
+    }
+  })
+
+  it('asks again when what you require changes, and the page is text first', async () => {
+    held()
+    gate.ask = async (_sig, asking) => { asking?.('r1'); return answered('r1', true) }
+    EffectBus.emit('decorations:changed', {})
+    await settle(500)
+    expect(post()?.querySelector('.postit-apart iframe')).toBeTruthy()
+    const after = deferred()
+    gate.ask = async (_sig, asking) => { asking?.('r2'); return after.promise }
+    // The `safety` word says so when a require or drop line keeps a change.
+    EffectBus.emit('safety:requirements-changed', { level: 'sealed' })
+    await settle(500)
+    expect(post()?.querySelector('iframe')).toBeNull()
+    expect(post()?.querySelector('.postit-vouched-held')?.textContent).toContain('Asking the voices you named')
+    after.settle(await answered('r2', false))
+    await settle(500)
+    expect(post()?.querySelector('.postit-vouched-held')?.textContent).toBe('Held: 0 of the 1 voices you require for sealed.')
+  })
+
+  it('a vouched page whose bytes are not here is drawn once a pass, never as text under the last line', async () => {
+    held()
+    pages.delete(FOREIGN)
+    gate.ask = async (_sig, asking) => { asking?.('r1'); return answered('r1', true) }
+    EffectBus.emit('decorations:changed', {})
+    await settle(500)
+    expect(post()?.querySelector('.postit-page')?.shadowRoot?.textContent).toContain('has not arrived yet')
+    const drawn: { inert: boolean }[] = []
+    const watch = new MutationObserver(records => {
+      for (const record of records) for (const node of Array.from(record.addedNodes)) {
+        if (node instanceof HTMLElement && node.classList.contains('hc-postit-view')) drawn.push({ inert: !!node.querySelector('.postit-inert') })
+      }
+    })
+    watch.observe(document.body, { childList: true })
+    gate.ask = async () => answered('r1', true)
+    window.dispatchEvent(new Event('synchronize'))
+    await settle(500)
+    watch.disconnect()
+    expect(drawn.filter(each => each.inert)).toEqual([])
+    expect(post()?.querySelector('.postit-page')?.shadowRoot?.textContent).toContain('has not arrived yet')
   })
 })

@@ -361,6 +361,25 @@ describe('safetyOf', () => {
     expect(safetyOf(SUBJECT, 'page', [said(ALICE), said(DAVE, { verdict: 'unsafe', level: 'shown' })], held)).toMatchObject({ level: 'sealed', unlisted: 1 })
   })
 
+  it('is held back at every level you require by one flag from a voice you listed at any of them', () => {
+    // Carol is listed for sealed; Alice and Bob for sealed-with-powers.
+    const held = requiring('sealed-with-powers', [voice(ALICE), voice(BOB)], 2, requiring('sealed', [voice(CAROL)], 1))
+    const powered = [said(ALICE, { level: 'sealed-with-powers', powers: ['keep'] }), said(BOB, { level: 'sealed-with-powers', powers: ['keep'] })]
+    expect(safetyOf(SUBJECT, 'page', powered, held)).toMatchObject({ level: 'sealed-with-powers', met: 'sealed-with-powers' })
+    const flagged = safetyOf(SUBJECT, 'page', [...powered, said(CAROL, { verdict: 'unsafe', level: 'shown' })], held)
+    expect(flagged).toMatchObject({ level: 'shown', met: null })
+    expect(flagged.levels[0]).toMatchObject({ level: 'sealed-with-powers', met: false, held: true, short: 0, flagged: [], counted: { vouch: 2, flag: 0, of: 2 } })
+    expect(flagged.levels[1]).toMatchObject({ level: 'sealed', met: false, held: true, flagged: [{ key: CAROL }] })
+    // The other way: a flag from a voice listed only for sealed-with-powers holds sealed too.
+    const below = requiring('sealed-with-powers', [voice(BOB)], 1, requiring('sealed', [voice(ALICE)], 1))
+    expect(safetyOf(SUBJECT, 'page', [said(ALICE)], below)).toMatchObject({ level: 'sealed' })
+    expect(safetyOf(SUBJECT, 'page', [said(ALICE), said(BOB, { verdict: 'unsafe', level: 'shown' })], below)).toMatchObject({ level: 'shown', met: null })
+    // A level you do not require is never held, and a stranger's flag holds none.
+    const sealedOnly = requiring('sealed', [voice(CAROL)], 1)
+    expect(safetyOf(SUBJECT, 'page', [said(CAROL, { verdict: 'unsafe', level: 'shown' })], sealedOnly).levels[0]).toMatchObject({ required: false, held: false })
+    expect(safetyOf(SUBJECT, 'page', [said(CAROL), said(DAVE, { verdict: 'unsafe', level: 'shown' })], sealedOnly).levels[1]).toMatchObject({ held: false, met: true })
+  })
+
   it('counts domains, not keys: voices on one domain count once', () => {
     const held = requiring('sealed', [voice(ALICE, 'makers.com'), voice(BOB, 'makers.com'), voice(CAROL, 'other.com')], 2)
     const one = safetyOf(SUBJECT, 'page', [said(ALICE), said(BOB)], held)
@@ -537,6 +556,18 @@ describe('the voices you name are read by key', () => {
     expect(read.reading.claims.map(each => each.pubkey)).toEqual([ALICE, BOB, CAROL])
     expect(read.answer('page')).toMatchObject({ level: 'sealed', met: 'sealed', unlisted: 1 })
     expect(read.answer('script')).toMatchObject({ level: 'shown' })
+  })
+
+  it('weighs a flag another host still holds for a voice you named, behind their newer vouch', async () => {
+    const { deps } = hive()
+    await keepSafetyRequirements(requiring('sealed', [voice(ALICE, 'alice.com')], 1), deps)
+    await claimOn('one.example.com', ALICE, { verdict: 'unsafe', level: 'shown' }, 100)
+    await claimOn('two.example.com', ALICE, {}, 200)
+    const read = await readSafetyOf(SUBJECT, ['one.example.com', 'two.example.com'], readDeps, deps)
+    expect(read.reading.claims.map(each => [each.pubkey, each.claim.verdict])).toEqual([[ALICE, 'safe']])
+    expect(read.reading.flags.map(each => each.pubkey)).toEqual([ALICE])
+    expect(read.answer('page')).toMatchObject({ level: 'shown', met: null })
+    expect(read.answer('page').levels[1]).toMatchObject({ held: true, flagged: [{ key: ALICE, domain: 'alice.com' }] })
   })
 
   it('answers shown, and names nobody to ask, when a kept document cannot be read', async () => {

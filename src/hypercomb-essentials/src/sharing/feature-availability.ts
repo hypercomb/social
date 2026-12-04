@@ -10,6 +10,12 @@
 // Anything else is "foreign + unverified" → gated (the caller shows a review
 // prompt and pulls nothing).
 //
+// A page this gates has one more way through, asked by the surface that mounts
+// it, because it needs the hosts: when the voices your safety requirements
+// name vouch for its signature, it runs SEALED, never as you, with a line that
+// says who vouched (page-safety-gate.ts). This reader stays synchronous and
+// asks no host.
+//
 // Participant-local, localStorage only — never in any lineage, same principle
 // as viewport / clipboard / adopted-roots / feature-staging. This module is the
 // gate's READER; the WRITER (review → accept / bypass) lives shell-side in
