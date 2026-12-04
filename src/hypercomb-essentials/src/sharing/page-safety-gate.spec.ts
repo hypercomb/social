@@ -18,7 +18,7 @@ vi.mock('./key-list.client.js', () => ({ publisherKeyHex: async () => '9'.repeat
 
 ;(window as unknown as { ioc: unknown }).ioc = { register: () => void 0, get: () => undefined }
 
-const { askPageSafety, forgetPageSafety, pageSafetyDecision, vouchedByLine, PAGE_SAFETY_REUSE_MS } = await import('./page-safety-gate.js')
+const { askPageSafety, forgetPageSafety, pageSafetyDecision, vouchedByLine, PAGE_SAFETY_REUSE_MS, PAGE_SAFETY_RETRY_MS } = await import('./page-safety-gate.js')
 type PageSafetyDeps = import('./page-safety-gate.js').PageSafetyDeps
 const { NO_SAFETY_REQUIREMENTS, keepSafetyRequirements, safetyVoice, withSafetyNeed, withSafetyVoice } = await import('./safety-requirements.js')
 type SafetyRequirements = import('./safety-requirements.js').SafetyRequirements
@@ -65,7 +65,11 @@ const hive = () => {
   return { state, deps }
 }
 
-type Host = { listing: string[] | null; indexes: Record<string, { roots: Record<string, string>; createdAt: number }>; heap: Map<string, Uint8Array> }
+type Host = {
+  listing: string[] | null; indexes: Record<string, { roots: Record<string, string>; createdAt: number }>; heap: Map<string, Uint8Array>
+  /** The host answers nothing. */
+  down?: boolean
+}
 let world: Record<string, Host>
 const host = (name: string): Host => (world[name] ??= { listing: null, indexes: {}, heap: new Map() })
 const put = async (on: string, text: string): Promise<string> => {
@@ -74,11 +78,12 @@ const put = async (on: string, text: string): Promise<string> => {
   return sig
 }
 const asked: string[] = []
+const unreachable = (name: string): void => { if (world[name]?.down) throw new Error('unreachable') }
 const read: SafetyReadDeps = {
   address: meaning => signText(meaning),
-  listing: async (name, address) => { asked.push(`listing ${name}`); const listing = world[name]?.listing; return listing ? listing.join('\n') : null },
-  index: async (name, pubkey) => { asked.push(`index ${name} ${pubkey.slice(0, 1)}`); return world[name]?.indexes[pubkey] ?? null },
-  bytes: async (name, sig) => world[name]?.heap.get(sig) ?? null,
+  listing: async (name, address) => { asked.push(`listing ${name}`); unreachable(name); const listing = world[name]?.listing; return listing ? listing.join('\n') : null },
+  index: async (name, pubkey) => { asked.push(`index ${name} ${pubkey.slice(0, 1)}`); unreachable(name); return world[name]?.indexes[pubkey] ?? null },
+  bytes: async (name, sig) => { unreachable(name); return world[name]?.heap.get(sig) ?? null },
 }
 let clock = 1_000_000
 const live = (store: SafetyRequirementsDeps, hosts: string[] = ['one.example']): PageSafetyDeps => ({
@@ -135,6 +140,20 @@ describe('pageSafetyDecision: the most a page may do', () => {
     expect(elsewhere).toMatchObject({ level: 'shown', runs: false })
   })
 
+  it('a flag from a voice you listed at any level holds it back, whatever another level meets', () => {
+    // Carol is listed for sealed, Alice and Bob for sealed-with-powers: Carol's flag holds the page.
+    const above = requiring('sealed-with-powers', [voice(ALICE), voice(BOB)], 2, requiring('sealed', [voice(CAROL)], 1))
+    const powered = [said(ALICE, { level: 'sealed-with-powers', powers: ['keep'] }), said(BOB, { level: 'sealed-with-powers', powers: ['keep'] })]
+    expect(decide(powered, above)).toMatchObject({ level: 'sealed-with-powers', runs: true })
+    expect(decide([...powered, said(CAROL, { verdict: 'unsafe', level: 'shown' })], above)).toMatchObject({ level: 'shown', runs: false, why: 'weighed' })
+    // And the other way: a flag from a voice listed only for sealed-with-powers holds a page sealed is met for.
+    const below = requiring('sealed-with-powers', [voice(BOB, 'bob.com')], 1, requiring('sealed', [voice(ALICE, 'alice.com')], 1))
+    expect(decide([said(ALICE)], below)).toMatchObject({ level: 'sealed', runs: true })
+    const held = decide([said(ALICE), said(BOB, { verdict: 'unsafe', level: 'shown' })], below)
+    expect(held).toMatchObject({ level: 'shown', runs: false })
+    expect(vouchedByLine(held)).toEqual({ tone: 'held', text: 'Held: 1 of the 1 voices you require for sealed. Flagged by bob.com.' })
+  })
+
   it('a stranger\'s vouch counts for nothing, and a stranger\'s flag holds nothing back', () => {
     const requirements = requiring('sealed', [voice(ALICE)], 1)
     expect(decide([said(STRANGER), said(BOB)], requirements)).toMatchObject({ level: 'shown', runs: false })
@@ -160,6 +179,34 @@ describe('pageSafetyDecision: the most a page may do', () => {
     expect(pageSafetyDecision(SUBJECT, loud)).toMatchObject({ runs: false })
   })
 
+  it('takes no level the answer does not bear out: required, met, with powers, and no flag at any level', () => {
+    const requirements = requiring('sealed', [voice(ALICE)], 1)
+    const answer = safetyOf(SUBJECT, 'page', [said(ALICE)], requirements)
+    const at = (patch: (level: typeof answer.levels[number]) => object) =>
+      pageSafetyDecision(SUBJECT, { ...answer, levels: answer.levels.map(level => level.level === 'sealed' ? { ...level, ...patch(level) } : level) })
+    expect(pageSafetyDecision(SUBJECT, answer)).toMatchObject({ level: 'sealed', runs: true })
+    expect(at(() => ({ required: false }))).toMatchObject({ runs: false, why: 'weighed' })
+    expect(at(() => ({ met: false }))).toMatchObject({ runs: false, why: 'weighed' })
+    expect(at(() => ({ flagged: [voice(CAROL)] }))).toMatchObject({ runs: false, why: 'weighed' })
+    // A flag the answer names at a level you do not require holds the page too.
+    const elsewhere = { ...answer, levels: answer.levels.map(level => level.level === 'sealed-with-powers' ? { ...level, flagged: [voice(CAROL)] } : level) }
+    expect(pageSafetyDecision(SUBJECT, elsewhere)).toMatchObject({ runs: false })
+    // sealed-with-powers is taken only with the powers enough voices name.
+    const powered = safetyOf(SUBJECT, 'page', [said(ALICE, { level: 'sealed-with-powers', powers: ['keep'] })], requiring('sealed-with-powers', [voice(ALICE)], 1))
+    expect(pageSafetyDecision(SUBJECT, powered)).toMatchObject({ level: 'sealed-with-powers', runs: true, powers: ['keep'] })
+    const bare = { ...powered, levels: powered.levels.map(level => ({ ...level, powers: [] })) }
+    expect(pageSafetyDecision(SUBJECT, bare)).toMatchObject({ runs: false })
+    // No answer, or a subject that is no signature: nothing was weighed.
+    expect(pageSafetyDecision(SUBJECT, null)).toMatchObject({ runs: false, why: 'unread' })
+    expect(pageSafetyDecision('not a signature', answer)).toMatchObject({ runs: false, why: 'unread' })
+  })
+
+  it('a flag another host holds about another kind of thing holds the page, behind a newer vouch as a page', () => {
+    const requirements = requiring('sealed', [voice(ALICE), voice(BOB)], 1)
+    const decision = decide([said(ALICE), said(BOB, {}, 300), said(BOB, { verdict: 'unsafe', level: 'shown', as: 'script' }, 100)], requirements)
+    expect(decision).toMatchObject({ level: 'shown', runs: false })
+  })
+
   it('never says more than sealed-with-powers: there is no "runs as you"', () => {
     const decision = decide([said(ALICE, { level: 'sealed-with-powers', powers: ['keep'] })], requiring('sealed-with-powers', [voice(ALICE)], 1))
     expect(['shown', 'sealed', 'sealed-with-powers']).toContain(decision.level)
@@ -182,26 +229,31 @@ describe('the "vouched by" line', () => {
   it('says powers were vouched for and are not given', () => {
     const decision = decide([said(ALICE, { level: 'sealed-with-powers', powers: ['keep'] })], requiring('sealed-with-powers', [voice(ALICE, 'alice.com')], 1))
     expect(vouchedByLine(decision)).toMatchObject({ tone: 'runs' })
-    expect(vouchedByLine(decision)!.text).toContain('with the powers keep')
-    expect(vouchedByLine(decision)!.text).toContain('A sealed page is not given powers yet, so it runs with none.')
+    expect(vouchedByLine(decision)!.text).toBe('Runs sealed: vouched for by alice.com, which meets your rule of 1 of your 1 voices for sealed-with-powers, and enough of them name the powers keep. A sealed page is not given powers yet, so it runs with none.')
   })
 
-  it('held: how far short, who flagged, and that strangers count for nothing', () => {
+  it('held: how far short, and who flagged; a stranger is never named', () => {
     const requirements = requiring('sealed', [voice(ALICE, 'alice.com'), voice(BOB, 'bob.com'), voice(CAROL, 'carol.com')], 2)
     const decision = decide([said(ALICE), said(CAROL, { verdict: 'unsafe', level: 'shown' }), said(STRANGER)], requirements)
-    expect(vouchedByLine(decision)).toEqual({
-      tone: 'held',
-      text: 'Held: 1 of the 2 voices you require for sealed. Flagged by carol.com. 1 who are not your voices also spoke; they count for nothing here.',
-    })
+    expect(vouchedByLine(decision)).toEqual({ tone: 'held', text: 'Held: 1 of the 2 voices you require for sealed. Flagged by carol.com.' })
+  })
+
+  it('held: measured against the lowest level you require, naming every voice that flagged', () => {
+    const requirements = requiring('sealed-with-powers', [voice(ALICE, 'alice.com'), voice(BOB, 'bob.com')], 2, requiring('sealed', [voice(ALICE, 'alice.com'), voice(CAROL, 'carol.com')], 2))
+    expect(vouchedByLine(decide([said(ALICE)], requirements))).toEqual({ tone: 'held', text: 'Held: 1 of the 2 voices you require for sealed.' })
+    // Bob is listed only for sealed-with-powers: his flag is named on the sealed line all the same.
+    const flagged = decide([said(ALICE), said(CAROL), said(BOB, { verdict: 'unsafe', level: 'shown' })], requirements)
+    expect(vouchedByLine(flagged)).toEqual({ tone: 'held', text: 'Held: 2 of the 2 voices you require for sealed. Flagged by bob.com.' })
   })
 
   it('says why nothing was weighed, and says nothing at all to a hive that set no requirements', () => {
-    const shown = (why: 'no-requirements' | 'unreadable' | 'no-hosts' | 'unread') =>
-      vouchedByLine({ subject: SUBJECT, level: 'shown', runs: false, powers: [], why, answer: null })
+    const shown = (why: 'no-requirements' | 'unreadable' | 'no-hosts' | 'unread', unread: string[] = []) =>
+      vouchedByLine({ subject: SUBJECT, level: 'shown', runs: false, powers: [], why, answer: null, requirements: '', unread })
     expect(shown('no-requirements')).toBeNull()
     expect(shown('unreadable')).toMatchObject({ tone: 'held', text: expect.stringContaining('could not be read whole') })
     expect(shown('no-hosts')!.text).toContain('knows no host to ask')
-    expect(shown('unread')!.text).toContain('could not be read just now')
+    expect(shown('unread')!.text).toBe('Not run on anyone\'s word: the hosts could not be read just now.')
+    expect(shown('unread', ['one.example', 'two.example'])!.text).toBe('Not run on anyone\'s word: one.example, two.example could not be read just now, and a voice you named may have spoken there.')
   })
 })
 
@@ -239,14 +291,14 @@ describe('askPageSafety: the live ask', () => {
     expect(vouchedByLine(decision)!.text).toContain('Flagged by alice.com.')
   })
 
-  it('a stranger the host lists does not count', async () => {
+  it('a stranger the host lists does not count, and is never read', async () => {
     const { deps } = hive()
     await keepSafetyRequirements(requiring('sealed', [voice(ALICE)], 1), deps)
     host('one.example').listing = [STRANGER]
     host('one.example').indexes[STRANGER] = { roots: { [KEY]: await put('one.example', claimText()) }, createdAt: 10 }
     const decision = await askPageSafety(SUBJECT, live(deps))
-    expect(decision).toMatchObject({ level: 'shown', runs: false })
-    expect(decision.answer?.unlisted).toBe(1)
+    expect(decision).toMatchObject({ level: 'shown', runs: false, why: 'weighed' })
+    expect(asked).toEqual(['listing one.example', 'index one.example 1'])
   })
 
   it('no host to ask: shown', async () => {
@@ -255,13 +307,73 @@ describe('askPageSafety: the live ask', () => {
     expect(await askPageSafety(SUBJECT, live(deps, []))).toMatchObject({ runs: false, why: 'no-hosts' })
   })
 
-  it('a host that fails is shown, and asked again next time', async () => {
+  it('a read that fails is shown, reused only briefly, and asked again after', async () => {
     const { deps } = hive()
     await keepSafetyRequirements(requiring('sealed', [voice(ALICE)], 1), deps)
     const failing: PageSafetyDeps = { ...live(deps), read: { ...read, address: async () => { throw new Error('down') } } }
     expect(await askPageSafety(SUBJECT, failing)).toMatchObject({ runs: false, why: 'unread' })
     host('one.example').indexes[ALICE] = { roots: { [KEY]: await put('one.example', claimText()) }, createdAt: 10 }
+    // Held for a moment: reusing a failure never lets anything run.
+    expect(await askPageSafety(SUBJECT, live(deps))).toMatchObject({ runs: false, why: 'unread' })
+    expect(asked).toEqual([])
+    clock += PAGE_SAFETY_RETRY_MS
     expect(await askPageSafety(SUBJECT, live(deps))).toMatchObject({ runs: true })
+  })
+
+  it('a host that cannot be read for one of your voices holds the page, and the line names it', async () => {
+    const { deps } = hive()
+    await keepSafetyRequirements(requiring('sealed', [voice(ALICE, 'alice.com')], 1), deps)
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: await put('one.example', claimText()) }, createdAt: 10 }
+    host('two.example').down = true                                         // may hold her flag
+    const decision = await askPageSafety(SUBJECT, live(deps, ['one.example', 'two.example']))
+    expect(decision).toMatchObject({ level: 'shown', runs: false, why: 'unread', unread: ['two.example'] })
+    expect(vouchedByLine(decision)!.text).toBe('Not run on anyone\'s word: two.example could not be read just now, and a voice you named may have spoken there.')
+  })
+
+  it('a record of one of your voices that no host serves holds the page', async () => {
+    const { deps } = hive()
+    await keepSafetyRequirements(requiring('sealed', [voice(ALICE)], 1), deps)
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: await put('one.example', claimText()) }, createdAt: 30 }
+    host('two.example').indexes[ALICE] = { roots: { [KEY]: 'e'.repeat(64) }, createdAt: 10 }   // an older record nobody serves: maybe a flag
+    expect(await askPageSafety(SUBJECT, live(deps, ['one.example', 'two.example']))).toMatchObject({ runs: false, why: 'unread', unread: ['two.example'] })
+  })
+
+  it('hosts that never answer hold the page once the deadline passes', async () => {
+    const { deps } = hive()
+    await keepSafetyRequirements(requiring('sealed', [voice(ALICE)], 1), deps)
+    const stalled: PageSafetyDeps = { ...live(deps), read: { ...read, index: () => new Promise(() => void 0) }, deadlineMs: 20 }
+    expect(await askPageSafety(SUBJECT, stalled)).toMatchObject({ level: 'shown', runs: false, why: 'unread', unread: [] })
+  })
+
+  it('tells the surface it is asking, under which requirements, and not when an answer is reused', async () => {
+    const { deps } = hive()
+    await keepSafetyRequirements(requiring('sealed', [voice(ALICE)], 1), deps)
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: await put('one.example', claimText()) }, createdAt: 10 }
+    const told: string[] = []
+    const first = await askPageSafety(SUBJECT, live(deps), sig => told.push(sig))
+    expect(first).toMatchObject({ runs: true })
+    expect(first.requirements).toMatch(/^[a-f0-9]{64}$/)
+    expect(told).toEqual([first.requirements])
+    expect(await askPageSafety(SUBJECT, live(deps), sig => told.push(sig))).toBe(first)
+    expect(told).toHaveLength(1)
+    // Other requirements: another document, so another signature, told before the hosts are asked.
+    await keepSafetyRequirements(requiring('sealed', [voice(ALICE), voice(BOB)], 2), deps)
+    const second = await askPageSafety(SUBJECT, live(deps), sig => told.push(sig))
+    expect(told).toEqual([first.requirements, second.requirements])
+    expect(second.requirements).not.toBe(first.requirements)
+    // A surface that throws is not the gate's trouble.
+    forgetPageSafety()
+    expect(await askPageSafety(SUBJECT, live(deps), () => { throw new Error('the surface') })).toMatchObject({ runs: false, why: 'weighed' })
+  })
+
+  it('a clock that stepped back does not keep an answer', async () => {
+    const { deps } = hive()
+    await keepSafetyRequirements(requiring('sealed', [voice(ALICE)], 1), deps)
+    await askPageSafety(SUBJECT, live(deps))
+    const before = asked.length
+    clock -= 1_000
+    await askPageSafety(SUBJECT, live(deps))
+    expect(asked.length).toBeGreaterThan(before)
   })
 
   it('reuses an answer briefly, and asks again once what you require changes', async () => {

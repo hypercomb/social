@@ -48,7 +48,7 @@ import type { BackGesture } from '../../navigation/back-gesture.service.js'
 import { myHiveOrigin, visitorDoorHref } from '../../sharing/visitor-door.view.js'
 import { listTrialVersions, pageHome, releaseTrial, stageTrial, trialBase, trialOf, trialOrigin, trialsReady, trialVersionLabel } from '../../files/try-page.js'
 import { PIXI3D_LENDER_KEY, Pixi3DLender } from './pixi3d-lender.js'
-import { askPageSafety, vouchedByLine, type VouchedByLine } from '../../sharing/page-safety-gate.js'
+import { askPageSafety, pageSafetyAskingLine, pageSafetyNotHereLine, vouchedByLine, type VouchedByLine } from '../../sharing/page-safety-gate.js'
 
 type MountState = {
   host: HTMLDivElement
@@ -60,6 +60,11 @@ type MountState = {
   sitePath: readonly string[]
   /** Someone else's page, running in a sealed frame (#mountSealedPage) rather than in the hive's document. */
   sealed?: boolean
+  /** A page your voices let run (page-safety-gate.ts): the signature of the
+   *  requirements it was let through under. It stays up while they are asked
+   *  again only under these, and its parts seat only when each may run on its
+   *  own. Absent for a page that runs for any other reason. */
+  vouchedUnder?: string
   /** A sealed page's bytes that were not here when it was built: it is built again once one arrives. */
   absent?: readonly string[]
   /** The tile and layer a sealed page was built from (page-run-gate.ts sealedBuiltFrom). */
@@ -439,6 +444,10 @@ export class SiteViewDrone extends Drone {
       // Hide / restore in the features panel turns this page off / back on.
       this.onEffect('feature:hidden', () => { void this.#reconcile() })
       this.onEffect('feature:restored', () => { void this.#reconcile() })
+      // What you require changed (the `safety` word): a page your voices let
+      // run is asked again now, and comes down first if the change took away
+      // what let it run (page-safety-gate.ts).
+      this.onEffect('safety:requirements-changed', () => { void this.#reconcile() })
       this.#featureVerifiedBound = true
     }
     if (!this.#exitTogglesBound) {
@@ -888,26 +897,46 @@ export class SiteViewDrone extends Drone {
 
       // The one question every page surface asks (page-run-gate.ts).
       if (!mayRunPage(segments, cellPageSig)) {
-        // Held: nothing of the page runs while your voices are asked.
-        if (!(this.#mount?.sealed && this.#mount.pageSig === cellPageSig)) {
-          this.#teardown()
-          this.#showReviewGate(segments, cellPageSig)
-        }
         // THE THIRD WAY THROUGH (page-safety-gate.ts): your requirements, met
         // by the voices you named, let it run — SEALED, never as you — and a
         // line beside it says who vouched. Otherwise the line says why not.
-        const safety = await askPageSafety(cellPageSig)
+        // Held: nothing of the page runs while your voices are asked, unless it
+        // is already up on their word and they are asked again under the same
+        // requirements. Under any others it comes down before they are asked.
+        // What is on screen when they are asked again under the same
+        // requirements (the page, or the card and its line) stays until they answer.
+        const mounted = this.#mount
+        const up = mounted?.sealed && mounted.pageSig === cellPageSig && mounted.vouchedUnder !== undefined ? mounted : null
+        if (!up) {
+          this.#teardown()
+          this.#showReviewGate(segments, cellPageSig)
+        }
+        const safety = await askPageSafety(cellPageSig, undefined, requirements => {
+          if (gen !== this.#gen) return
+          const card = this.#reviewOverlay
+          const standing = up
+            ? this.#mount === up && up.vouchedUnder === requirements
+            : card?.dataset['sig'] === cellPageSig && card.dataset['under'] === requirements
+          if (standing) return
+          this.#teardown()
+          this.#showReviewGate(segments, cellPageSig, pageSafetyAskingLine())
+        })
         if (gen !== this.#gen) return
         const line = vouchedByLine(safety)
         if (!safety.runs) {
           this.#teardown()
-          this.#showReviewGate(segments, cellPageSig, line)
+          this.#showReviewGate(segments, cellPageSig, line, safety.requirements)
           return
         }
-        this.#removeReviewGate()
-        await this.#mountSealedPage(segments, cellPageSig, store, gen)
+        // Built behind the card, which goes once the page stands.
+        await this.#mountSealedPage(segments, cellPageSig, store, gen, safety.requirements)
         if (gen !== this.#gen) return
-        this.#setVouchedLine(cellPageSig, line)
+        if (this.#mount?.sealed && this.#mount.pageSig === cellPageSig) {
+          this.#removeReviewGate()
+          this.#setVouchedLine(cellPageSig, line)
+        } else {
+          this.#showReviewGate(segments, cellPageSig, pageSafetyNotHereLine(), safety.requirements)
+        }
         return
       }
       this.#removeReviewGate()
@@ -1096,6 +1125,9 @@ export class SiteViewDrone extends Drone {
     pageSig: string,
     store: { getResource: (sig: string) => Promise<Blob | null> },
     gen: number,
+    /** The requirements your voices let this page run under, when that is
+     *  what let it run (page-safety-gate.ts); null for any other reason. */
+    vouchedUnder: string | null = null,
   ): Promise<void> {
     // A back step's scroll belongs to the page it returns to: taken here so it
     // can never land on the next page instead.
@@ -1104,9 +1136,11 @@ export class SiteViewDrone extends Drone {
     const shownVersion = this.#versionShown(pageSig)
     // The frame up already shows this, unless it was built from another tile or
     // an older layer (a page several tiles wear reads each tile's own words), or
-    // a byte it lacked has since arrived. A byte that never comes never rebuilds it.
+    // a byte it lacked has since arrived, or it seated its parts by the other
+    // rule (below). A byte that never comes never rebuilds it.
     const mounted = this.#mount
-    if (mounted?.sealed && !mounted.rebuild && mounted.pageSig === pageSig && mounted.shownSig === (shownVersion?.sig ?? null)) {
+    if (mounted?.sealed && !mounted.rebuild && mounted.pageSig === pageSig && mounted.shownSig === (shownVersion?.sig ?? null)
+      && (mounted.vouchedUnder !== undefined) === (vouchedUnder !== null)) {
       const builtFrom = await sealedSourceAt(segments)
       const arrived = mounted.absent?.length
         ? (await Promise.all(mounted.absent.map(sig => store.getResource(sig).catch(() => null)))).some(Boolean)
@@ -1114,6 +1148,7 @@ export class SiteViewDrone extends Drone {
       if (gen !== this.#gen) return
       if (this.#mount === mounted && builtFrom === mounted.builtFrom && !arrived) {
         mounted.sitePath = [...segments]
+        if (vouchedUnder !== null) mounted.vouchedUnder = vouchedUnder
         return
       }
     }
@@ -1123,8 +1158,12 @@ export class SiteViewDrone extends Drone {
     const baseHtml = await blob.text()
     const authored = shownVersion?.html ?? baseHtml
     // Composed exactly as a page of the hive's own is; the parts seated into it
-    // run sealed with it.
-    const rawHtml = await composeTraits(segments, await composeDivision(segments, authored))
+    // run sealed with it. A page your voices let run is the bytes they vouched
+    // for and nothing more: a part another tile would seat into it seats only
+    // when it may run on its own, and its hole shows the page's own version
+    // otherwise. Any other sealed page seats every part (2026-11-16).
+    const seats = vouchedUnder === null ? undefined : (route: readonly string[], sig: string): boolean => mayRunPage(route, sig)
+    const rawHtml = await composeTraits(segments, await composeDivision(segments, authored, seats), seats)
     const root = document.documentElement
     // This frame's secret: a link or the right button counts only when it
     // carries it, and the page's own scripts never see it (revision-viewer.model.ts).
@@ -1147,10 +1186,12 @@ export class SiteViewDrone extends Drone {
     host.setAttribute('data-hc-cell-page', pageSig)
     host.setAttribute('data-hc-sealed', '')
     host.setAttribute('data-consumes-wheel', '')
+    // A column: the frame takes the height, and the "vouched by" line, when
+    // there is one, stands below it rather than over the page (#setVouchedLine).
     host.style.cssText =
       'position:fixed;top:0;bottom:0;' +
       'left:var(--hc-inset-left,0px);right:var(--hc-inset-right,0px);' +
-      'z-index:59988;overflow:hidden;'
+      'z-index:59988;overflow:hidden;display:flex;flex-direction:column;'
     const frame = document.createElement('iframe')
     // Scripts only, here and in the page one frame down: an opaque origin with
     // no storage, no parent, no hive, no key, no network, and no way to move
@@ -1158,7 +1199,7 @@ export class SiteViewDrone extends Drone {
     frame.setAttribute('sandbox', SEALED_PAGE_SANDBOX)
     frame.setAttribute('referrerpolicy', 'no-referrer')
     frame.setAttribute('title', segments.at(-1) ?? 'page')
-    frame.style.cssText = 'display:block;width:100%;height:100%;border:0;background:transparent'
+    frame.style.cssText = 'display:block;width:100%;flex:1 1 0;min-height:0;border:0;background:transparent'
     frame.srcdoc = sealed.srcdoc
     host.appendChild(frame)
     document.body.appendChild(host)
@@ -1207,6 +1248,7 @@ export class SiteViewDrone extends Drone {
       shownSig: shownVersion?.sig ?? null,
       sitePath: [...segments],
       sealed: true,
+      ...(vouchedUnder !== null ? { vouchedUnder } : {}),
       absent: sealed.absent,
       builtFrom: sealed.builtFrom,
       unmount: () => {
@@ -1913,8 +1955,13 @@ export class SiteViewDrone extends Drone {
    *  it. The page never enters the document, so its scripts don't run and its
    *  resources don't stream. The "Review & enable" action hands the page sig to
    *  the features panel (`feature:review:open`), where the participant reviews
-   *  the code and accepts — which writes the verified sig and re-reconciles. */
-  #showReviewGate(segments: readonly string[], sig: string, line: VouchedByLine | null = null): void {
+   *  the code and accepts — which writes the verified sig and re-reconciles.
+   *
+   *  `line` is what your voices said (page-safety-gate.ts vouchedByLine): null
+   *  says nothing, and left out, the card keeps the line it shows for this
+   *  same page, so a pass that asks again does not blank it. `under` is the
+   *  signature of the requirements that line answered to ('' for none). */
+  #showReviewGate(segments: readonly string[], sig: string, line?: VouchedByLine | null, under = ''): void {
     this.#ensureExitOverlay()   // keep the guaranteed way back to the hive
     let card = this.#reviewOverlay
     if (!card) {
@@ -1926,8 +1973,8 @@ export class SiteViewDrone extends Drone {
       title.style.cssText = 'font-size:1.25rem;font-weight:600;color:#eaf3f9'
       title.textContent = i18n?.t('review-gate.title') ?? 'Feature not enabled'
       const body = document.createElement('div')
+      body.className = 'hc-review-body'
       body.style.cssText = 'max-width:34rem;line-height:1.5;opacity:.85'
-      body.textContent = i18n?.t('review-gate.body') ?? 'This page comes from another participant and has not been reviewed. Review its code, then enable it — nothing runs until you do.'
       const review = document.createElement('button')
       review.type = 'button'
       review.className = 'hc-review-btn'
@@ -1936,16 +1983,32 @@ export class SiteViewDrone extends Drone {
       // What your voices said: the "vouched by" line (page-safety-gate.ts).
       const vouched = document.createElement('div')
       vouched.className = 'hc-vouched-by'
+      vouched.setAttribute('role', 'status')
       vouched.style.cssText = 'max-width:34rem;line-height:1.5;font-size:.85rem;opacity:.75'
+      vouched.hidden = true
       card.append(title, body, vouched, review)
       document.body.appendChild(card)
       this.#reviewOverlay = card
     }
     const vouched = card.querySelector('.hc-vouched-by') as HTMLDivElement | null
-    if (vouched) {
-      vouched.textContent = line?.text ?? ''
-      vouched.dataset['tone'] = line?.tone ?? ''
-      vouched.hidden = !line
+    const shown = line === undefined && card.dataset['sig'] === sig ? undefined : (line ?? null)
+    card.dataset['sig'] = sig
+    if (vouched && shown !== undefined) {
+      if (vouched.textContent !== (shown?.text ?? '')) vouched.textContent = shown?.text ?? ''
+      vouched.dataset['tone'] = shown?.tone ?? ''
+      vouched.hidden = !shown
+      card.dataset['under'] = shown ? under : ''
+    }
+    // The card says nothing runs until you review the page only when that is
+    // so: once you name voices, their word may let it run, sealed.
+    const body = card.querySelector('.hc-review-body') as HTMLDivElement | null
+    if (body) {
+      const i18n = window.ioc.get<I18nProvider>(I18N_IOC_KEY)
+      const voices = !!vouched && !vouched.hidden
+      const text = voices
+        ? i18n?.t('review-gate.body.voices') ?? 'This page comes from another participant and has not been reviewed. Review its code, then enable it. Until you do, it runs only when the voices you named vouch for it, and then only sealed.'
+        : i18n?.t('review-gate.body') ?? 'This page comes from another participant and has not been reviewed. Review its code, then enable it — nothing runs until you do.'
+      if (body.textContent !== text) body.textContent = text
     }
     const btn = card.querySelector('.hc-review-btn') as HTMLButtonElement | null
     if (btn) btn.onclick = () => this.emitEffect('feature:review:open', {
@@ -2045,11 +2108,12 @@ export class SiteViewDrone extends Drone {
     }
   }
 
-  /** The "vouched by" line over a page your voices let run sealed
+  /** The "vouched by" line under a page your voices let run sealed
    *  (page-safety-gate.ts vouchedByLine). It lives in the sealed page's own
-   *  host, a direct child of it, so it goes when the page does; null takes it
-   *  away. A page mounted inline is never a community-trust page, and its own
-   *  document is never searched or touched here. */
+   *  host, a direct child of it below the frame, so it takes its own row
+   *  rather than covering the page, and goes when the page does; null takes
+   *  it away. A page mounted inline is never a community-trust page, and its
+   *  own document is never searched or touched here. */
   #setVouchedLine(pageSig: string, line: VouchedByLine | null): void {
     const mount = this.#mount
     if (!mount?.sealed) return
@@ -2060,12 +2124,13 @@ export class SiteViewDrone extends Drone {
       bar = document.createElement('div')
       bar.className = 'hc-vouched-by'
       bar.setAttribute('role', 'status')
-      bar.style.cssText = 'position:absolute;left:0;right:0;bottom:0;padding:.35rem .75rem;'
-        + 'font:.8rem/1.4 system-ui,sans-serif;color:#eaf3f9;background:rgba(10,20,28,.82);'
-        + 'border-top:1px solid rgba(126,182,214,.35);pointer-events:none'
+      // Clear of the exit button, which stands over the bottom right corner.
+      bar.style.cssText = 'flex:0 0 auto;padding:.35rem 4.5rem .35rem .75rem;'
+        + 'font:.8rem/1.4 system-ui,sans-serif;color:#eaf3f9;background:rgba(10,20,28,.92);'
+        + 'border-top:1px solid rgba(126,182,214,.35)'
       host.appendChild(bar)
     }
-    bar.textContent = line.text
+    if (bar.textContent !== line.text) bar.textContent = line.text
     bar.dataset['tone'] = line.tone
   }
 

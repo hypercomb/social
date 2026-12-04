@@ -44,8 +44,10 @@
 //                                        your requirements are private until you
 //                                        publish them; nothing else ever does
 //
-// A claim is evidence, and nothing runs because of one or of an answer: no
-// gate asks yet. What you checked is kept as a resource the claim names by
+// A claim is evidence. The page gate (page-safety-gate.ts) asks the same
+// reading about a page it holds for review, and runs it sealed, never as you,
+// only when your requirements are met; nothing else runs because of a claim or
+// an answer. What you checked is kept as a resource the claim names by
 // signature. Every argument is a typed field; no line carries code.
 
 import { EffectBus, I18N_IOC_KEY, QueenBee, get, type I18nProvider } from '@hypercomb/core'
@@ -228,7 +230,7 @@ export class SafetyQueenBee extends QueenBee {
         return
       }
       const { record } = signed
-      tell(record.verdict === 'unsafe' ? 'warning' : 'success', t('safety.signed', 'You claimed {subject} as a {as}: {verdict}, at most {level}. It is signed with your key in your index on {host}. Nothing runs because of a claim yet.', {
+      tell(record.verdict === 'unsafe' ? 'warning' : 'success', t('safety.signed', 'You claimed {subject} as a {as}: {verdict}, at most {level}. It is signed with your key in your index on {host}. It counts only for readers who name you as a voice: a vouch can let a page they hold for review run sealed, never as them, and a flag holds it back.', {
         subject: short(record.subject), as: record.as, verdict: record.verdict, level: record.level, host: line.host,
       }))
       EffectBus.emit('safety:claimed', { subject: record.subject, host: line.host, record: signed.sig, verdict: record.verdict, level: record.level })
@@ -240,9 +242,9 @@ export class SafetyQueenBee extends QueenBee {
     if (!hosts.length) { tell('warning', t('safety.nohosts', 'This hive knows no host to ask. Name one: safety <signature> on example.com.')); return }
     const read = await readSafetyOf(line.subject, hosts)
     const { reading } = read
-    if (!reading.claims.length) {
+    if (!reading.claims.length && !reading.flags.length) {
       say(t('safety.none', 'safety: nobody has claimed anything about {subject} on the {hosts} hosts asked', { subject: short(line.subject), hosts: reading.asked.length }))
-      this.#answer(read.requirements, line.as ? [read.answer(line.as)] : [])
+      this.#answer(read.requirements, line.as ? [read.answer(line.as)] : [], reading.unread)
       return
     }
     const count = (verdict: SafetyVerdict): number => reading.claims.filter(read => read.claim.verdict === verdict).length
@@ -257,19 +259,34 @@ export class SafetyQueenBee extends QueenBee {
         ? t('safety.line.powers', 'safety:   {who} says {as} {verdict}, at most {level} with {powers}', { who: short(read.pubkey), as: read.claim.as, verdict: read.claim.verdict, level: read.claim.level, powers: read.claim.powers.join(', ') })
         : t('safety.line', 'safety:   {who} says {as} {verdict}, at most {level}', { who: short(read.pubkey), as: read.claim.as, verdict: read.claim.verdict, level: read.claim.level }))
     }
-    const kinds = line.as ? [line.as] : SAFETY_SUBJECT_KINDS.filter(kind => reading.claims.some(each => each.claim.as === kind))
-    this.#answer(read.requirements, kinds.map(kind => read.answer(kind)))
+    // A flag another host still names counts beside the claimer's newest
+    // word (fail closed, #261), so the list says so too.
+    for (const flag of reading.flags) {
+      say(t('safety.line.flagheld', 'safety:   {who} still says {as} unsafe on {hosts}: a flag holds until it is dropped on every host that names it', {
+        who: short(flag.pubkey), as: flag.claim.as, hosts: flag.hosts.join(', '),
+      }))
+    }
+    const kinds = line.as ? [line.as] : SAFETY_SUBJECT_KINDS.filter(kind => [...reading.claims, ...reading.flags].some(each => each.claim.as === kind))
+    this.#answer(read.requirements, kinds.map(kind => read.answer(kind)), reading.unread)
   }
 
-  /** What the claims mean for you: each level you require, met or not, and why. */
-  #answer(requirements: SafetyRequirements | null, answers: readonly SafetyAnswer[]): void {
+  /** What the claims mean for you: each level you require, met or not, and
+   *  why. `unread` are the hosts where something one of your voices said
+   *  could not be read: nothing runs on this answer then (page-safety-gate.ts). */
+  #answer(requirements: SafetyRequirements | null, answers: readonly SafetyAnswer[], unread: readonly string[] = []): void {
     if (!requirements) { say(t('safety.requirements.unreadable', 'safety: your requirements are kept but could not be read whole, so nothing counts as safe for you.')); return }
     if (!hasSafetyRequirements(requirements)) {
       say(t('safety.answer.norequirements', 'safety: you have set no requirements, so nothing counts as safe for you on anyone\'s word. Name a voice: safety require sealed voice <key> of <domain>.'))
       return
     }
-    if (!answers.length) { say(t('safety.answer.nothing', 'safety: nothing here meets your requirements: none of your voices has spoken.')); return }
+    const unreadLine = (): void => {
+      if (unread.length) say(t('safety.answer.unreadhosts', 'safety: {hosts} could not be read just now, and a voice you named may have spoken there, so nothing runs on this answer until they can be.', { hosts: unread.join(', ') }))
+    }
+    if (!answers.length) { say(t('safety.answer.nothing', 'safety: nothing here meets your requirements: none of your voices has spoken.')); unreadLine(); return }
     for (const answer of answers) {
+      // One flag from a voice you listed at any level holds every level you
+      // require (safety-of.ts), so each held level names every one of them.
+      const flaggers = [...new Map(answer.levels.flatMap(level => level.flagged).map(voice => [voice.key, voice] as const)).values()]
       for (const level of answer.levels) {
         if (!level.required) continue
         const params = { as: answer.as, level: level.level, vouch: level.counted.vouch, need: level.need, keys: level.keys.vouch, who: voicedAll(level.vouched), powers: level.powers.join(', ') }
@@ -283,13 +300,14 @@ export class SafetyQueenBee extends QueenBee {
         if (!level.met && !level.held && level.level === 'sealed-with-powers' && level.counted.vouch >= level.need) {
           say(t('safety.answer.powers.short', 'safety:   the voices that vouch name different powers: no one power has {need} of them behind it', { need: level.need }))
         }
-        if (level.flagged.length) say(t('safety.answer.flagged', 'safety:   held back at {level}: flagged by {who}', { level: level.level, who: voicedAll(level.flagged) }))
+        if (level.held) say(t('safety.answer.flagged', 'safety:   held back at {level}: flagged by {who}', { level: level.level, who: voicedAll(flaggers) }))
         if (!level.met && level.silent.length) say(t('safety.answer.silent', 'safety:   said nothing that counts at {level}: {who}', { level: level.level, who: voicedAll(level.silent) }))
         for (const tally of level.unread) say(t('safety.answer.unread', 'safety:   the count you take from {name} is not read yet: tallies are not built', { name: tally.name }))
       }
       if (answer.unlisted) say(t('safety.answer.unlisted', 'safety: {count} who claimed are not voices you named. They count for nothing here.', { count: answer.unlisted }))
       say(t('safety.answer.level', 'safety: for you, as a {as}, this is {level}. A page held for review runs sealed when it reaches sealed, never as you; nothing else runs because of this answer yet.', { as: answer.as, level: answer.level }))
     }
+    unreadLine()
   }
 
   /** Show what you require, or publish or withdraw it on the host you name. */
@@ -305,7 +323,7 @@ export class SafetyQueenBee extends QueenBee {
       for (const level of REQUIRED_SAFETY_LEVELS) {
         const rule = held.requirements.levels[level]
         if (!rule) continue
-        say(t('safety.requirements.level', 'safety: {level} needs {need} of these {of} voices, and one flag from any of them holds it back: {voices}', {
+        say(t('safety.requirements.level', 'safety: {level} needs {need} of these {of} voices: {voices}. One flag from any voice you named, at any level, holds it back.', {
           level, need: rule.need, of: rule.voices.length, voices: voicedAll(rule.voices) || '-',
         }))
         for (const tally of rule.tallies) {
