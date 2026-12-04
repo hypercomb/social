@@ -621,6 +621,12 @@ export type ShowcaseOptions = {
   readonly onOpenHead?: (head: string, zone: string) => void
   /** The Files section (a signature to open, the latest revisions): kept out of the page's flow, opened as a sheet from the bar. */
   readonly files?: HTMLElement
+  /** THE VIEW SWITCH (view-switch.ts), drawn by the host and placed here in one line under the search: community,
+   *  the package, hosts (jwize 2026-12-03: "some easy way to switch between the two" · "or the hosts view"). */
+  readonly views?: HTMLElement
+  /** A line in the search, at Enter: true when it was a word on the view switch and was pressed (jwize 2026-12-03:
+   *  "a way to change views in the search"). Anything else stays a search. */
+  readonly onViewWord?: (line: string) => boolean
 }
 
 export type Showcase = {
@@ -805,7 +811,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   tools.append(keyChip, manageButton)
   searchBox.append(tools)
   // The Add button is fixed to the foot of the screen wherever it sits in the page; it is kept beside the search it belongs to.
-  hero.append(brand, searchBox, searchAdd)
+  hero.append(brand, searchBox, ...(options.views ? [options.views] : []), searchAdd)
   paintBrand(false)
   // THE PRESENTATION IS THE ROOT, ON EVERY SCREEN (jwize 2026-11-11: "the desktop also has the presentation as the root" · "for hypercomb.com on the mobile we are going to put
   // the protocol presentation. On the front page hypercomb an open protocol for humanity" · "we need to publish
@@ -1336,7 +1342,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     if (!into && showcased(entry) && ownerKey) { await takeOutOne(entry); return }
     if (!into && !(signed.staged ? names(signed.staged.items, entry) : showcased(entry))) return
     const item = itemOf(entry, row)
-    if (into && !item) { say(`${entry.title} names no lineage, so it cannot be staged.`); return }
+    if (into && !item) { say(`${entry.title} names no lineage, so it cannot be shared.`); return }
     // ONE PER SUBDOMAIN, ON ANY DOMAIN (jwize 2026-11-05; a bare apex counts as one), as a pick is: a tile brought in from
     // a host that already has one in the community takes that one's place.
     const hostOfEntry = (found: Aggregate, zone: string): string => laneHostOf(placeFor(found, zone).href, zone)
@@ -1359,7 +1365,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     try {
       const result = await owner.stage({ zone: options.self, on, off }).catch(() => ({ ok: false as const, reason: 'failed' }))
       staging = false
-      if (!result.ok) { if (signed?.staged === next) signed = was; paint(); say(`Could not stage ${entry.title}: ${result.reason}.`); return }
+      if (!result.ok) { if (signed?.staged === next) signed = was; paint(); say(`Could not share ${entry.title}: ${result.reason}.`); return }
       say(into ? `${entry.title} is in your community, for you only. Tap it there to share it with every visitor.` : `${entry.title} is out of your community.`)
       paint()
       // ONE PER SUBDOMAIN, AND OUT IS AT ONCE: what this one replaces comes out of what visitors read now, since a
@@ -1642,11 +1648,14 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
       })
       if (!waiting.length) return
       picksOffered = true
-      confirmBar.textContent = `Stage what this browser kept on every device (${waiting.length})`
+      // SAID PLAINLY (jwize 2026-12-03, of "Stage what this browser kept on every device (1)": "whatever that means").
+      // The word is share (his, 2026-12-01), and the line says whose tiles, how many, and where they go.
+      const tiles = waiting.length === 1 ? '1 tile' : `${waiting.length} tiles`
+      confirmBar.textContent = `Share ${tiles} you picked in this browser with all your devices`
       confirming = () => { void (async () => {
         const result = await options.owner!.stage!({ zone: options.self, on: waiting, off: [] }).catch(() => ({ ok: false as const, reason: 'failed' }))
-        if (!result.ok) { say(`Not staged: ${result.reason}.`); return }
-        say('What this browser kept is staged on every device.')
+        if (!result.ok) { say(`Not shared: ${result.reason}.`); return }
+        say(`Shared: ${tiles} now on all your devices. Visitors see ${waiting.length === 1 ? 'it' : 'them'} once you publish.`)
         takeLedger(ledgerNow)
       })() }
       confirmBar.hidden = false
@@ -2706,7 +2715,15 @@ ${entry.key}`
   // search on a phone, and on a wide screen the search is only for searching.
   const narrow = (): boolean => { try { return matchMedia('(max-width: 720px)').matches } catch { return false } }
   search.addEventListener('keydown', event => {
-    if (event.key !== 'Enter' || (!offered && !narrow())) return
+    if (event.key !== 'Enter') return
+    // A VIEW'S WORD, typed whole: a press on the view switch, and the line has done its job.
+    if (!offered && options.onViewWord?.(search.value)) {
+      event.preventDefault()
+      search.value = ''
+      paint()
+      return
+    }
+    if (!offered && !narrow()) return
     event.preventDefault()
     void goOrFollow()
   })

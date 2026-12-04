@@ -343,6 +343,15 @@ CLAIM_SCRIPT = "hypercomb-hosts"
 # (replicate-public-host.ts) and reads the pool back after. Remove both fields
 # and the origin's staged pool answers again, exactly as before.
 #
+# A FRONT DOOR OFFERS PACKAGES BY NAME with `offers` (2026-12-03, worker.js
+# frontDoorPackages; documentation/root-override.md): `"offers":["mobile","desktop"]`
+# on a frontDoor binding derives its packages pool from the primary publisher's
+# signed `install:<name>`, one member per name, each only once the heap holds
+# its whole package. It leaves the farm a mirror. NO BINDING BELOW NAMES IT YET,
+# ON PURPOSE: once a door offers `desktop`, a first desktop visit to its bare
+# address enters that package instead of staying on the front page (the minimal
+# host's default per device). Adding it is the domain owner's decision.
+#
 # DEPLOY THIS FILE ONLY FROM A CLEAN WORKTREE AT THE MERGED COMMIT: the deploy
 # builds the visitor engine from the working tree it runs in
 # (documentation/publishing-a-revision.md, "Deploying this worker change").

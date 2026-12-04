@@ -19,7 +19,8 @@ import { keepCommunityTiles, readCommunityTiles } from './community-tiles'
 import { hostRouteName } from '@hypercomb/runtime/host-activation'
 import { askHostPackages, isDebuggerPackage } from '@hypercomb/runtime/host-packages'
 import { rootScreenHref } from '@hypercomb/runtime/root-ask'
-import { deskAnswers, openHostsDesk, showHostsDoor } from './hosts-door'
+import { deskAnswers, openHostsDesk } from './hosts-door'
+import { frontViewSwitch, pressTypedView, showViewCorner } from './view-switch'
 import { debuggerPackage } from './debugger-package'
 import { acquire, installPackage, installedPackageSig, type HostPackage, type InstallOutcome, type InstallPhase } from './replicate'
 import { frontDoorOf, readWelcome, type FrontDoor, type Welcome, type WelcomeLink } from './welcome'
@@ -725,7 +726,11 @@ class HostPanelElement extends HTMLElement {
       // connections; the doors to everything else at the foot.
       card.classList.add('showcase-page')
       if (!this.#ledger) { this.#ledger = readLedger(); this.#ledgerAt = Date.now() }
+      // THE VIEW SWITCH (view-switch.ts): community, the package, hosts — under the search, and the search takes
+      // its words too. Null on a managed site door, a published website and a sandbox door.
+      const views = frontViewSwitch()
       const { hero, bands, refresh, showFiles } = showcase({
+        ...(views ? { views, onViewWord: (line: string) => pressTypedView(views, line) } : {}),
         self: this.#self || location.host,
         title: door.title,
         tagline: door.tagline,
@@ -2073,9 +2078,9 @@ class HostPanelElement extends HTMLElement {
       window.addEventListener('hypercomb:runtime-ready', reveal, { once: true })
       desk.addEventListener('click', () => {
         if (!openHostsDesk()) { reveal(); return }
-        // The desk takes the page; the console steps aside and leaves its word behind.
+        // The desk takes the page; the console steps aside and leaves the host's corner behind.
         hideHostPanel()
-        showHostsDoor()
+        showViewCorner()
       })
       rootActs.append(desk)
     }

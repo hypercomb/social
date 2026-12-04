@@ -27,7 +27,7 @@
 // possible boot.
 
 import { hideHostPanel, showHostPanel } from './host-panel'
-import { hideHostsDoor, showHostsDoor } from './hosts-door'
+import { hideViewCorner, setViewSwitchContext, showViewCorner } from './view-switch'
 import { rootIsAsked } from '@hypercomb/runtime/root-ask'
 import { hostDefaultEntry } from './default-entry'
 import { registerManagedPublish } from './managed-publish'
@@ -48,8 +48,9 @@ export type Acquisition = {
   /** Put the add-a-domain card up. Idempotent. */
   prompt(): void
   /** Let an imported surface take over after its first pulse. The host keeps
-   *  one word on the page, `hosts` (hosts-door.ts): the way back to where what
-   *  runs here is managed. */
+   *  its view switch in a corner (view-switch.ts): `community`, the package's
+   *  name and `hosts` — the ways back to the front page and to where what runs
+   *  here is chosen. */
   dismiss(): void
   /** THE ROOT SCREEN (root-screen.ts): resolves at once unless the console or
    *  the address asked for it. Awaited before the console is shown and before
@@ -86,10 +87,12 @@ export const boot = (context: BootstrapContext = {}): Acquisition => {
   registerManagedPublish()
   // Whether the root screen was asked for is read BEFORE the screen spends the question.
   let rootAsked = false
+  // The view switch enters a package on a press: it keeps the taken root's import map the same way.
+  setViewSwitchContext({ ...(context.cacheImportMap ? { cacheImportMap: context.cacheImportMap } : {}) })
   return {
-    // The console and the door are the same place: only one of them is up.
-    prompt: () => { hideHostsDoor(); showHostPanel() },
-    dismiss: () => { hideHostPanel(); showHostsDoor() },
+    // The front page carries the view switch in its header; the corner stands only over a package's page.
+    prompt: () => { hideViewCorner(); showHostPanel() },
+    dismiss: () => { hideHostPanel(); showViewCorner() },
     rootScreen: async () => { rootAsked = rootIsAsked(); await hostRootScreen(context.cacheImportMap) },
     defaultEntry: async () => { await hostDefaultEntry(rootAsked, context.cacheImportMap) },
   }
