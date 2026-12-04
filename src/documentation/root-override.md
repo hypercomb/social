@@ -108,8 +108,9 @@ listing both saved roots, switching between them, and taking one off the list.
   `hc:root-override`) and restarts, so the screen stands before dynamic loads.
   Each shell's `main.ts` defines it before its boot, so it answers even when the
   hive never comes up; the web App keeps the word on the same object.
-- **The address:** `?root`, or `?root=<sig>`. The parameter is taken off the address
-  as it is read.
+- **The address:** `?root` opens the screen with an empty line. `?root=<sig>` or
+  `?root=<name>` **takes that root at once**, with no press (below). The parameter is
+  taken off the address as it is read.
 - **The hosts setup, on the minimal host:** *Manage this hive → Package replication
   → Set the root…* (*Set another root…* once one runs). It is a link to the page's
   own address with `?root`, so it works on a cold host and on one whose package will
@@ -118,8 +119,30 @@ listing both saved roots, switching between them, and taking one off the list.
   package…*. The desk only says the shell's console word, so the line shows on every
   shell that has the screen and on none that does not.
 
-A note or a link can **open** the screen and **fill** the field. Neither can take a
-root: that is a press on the screen's own form.
+A note from the console can **open** the screen and **fill** the field; the take is a
+press on the screen's own form.
+
+### The address names the root, and nothing else runs
+
+*jwize, 2026-12-04:* "You open by ?root and then nothing should load accept the root
+you provide unless it is invalid. If invalid you should go to the ?root screen next
+refresh."
+
+`?root=<sig>` (or a name, `?root=desktop`, read as the line reads it) is taken the
+moment the screen stands, before the host console, every dependency and every bee. The
+package that ran here before never starts on that page: the gate does not let the boot
+go on while the take is arriving, and a take restarts the page onto the new root.
+
+- **Taken:** the page restarts onto it. The parameter is already off the address, so
+  the restart does not take it twice.
+- **It is what runs here already:** that is the root asked for, so the boot goes on.
+- **Refused or failed** (not held, not the default, not served by this domain; or its
+  files could not all be had): nothing runs. The screen stands with the reason, and
+  the address is set back to `?root`, so a refresh comes back to the screen, empty,
+  never to the package that ran before.
+
+An address can only **name** a root. Whether it may be taken is still the three doors
+below, so a link can never bring in a root nobody here vouches for.
 
 ## The line is a small command line
 
@@ -283,7 +306,8 @@ a followed publisher signed it, or that domain serves it.
 - `hypercomb-runtime/src/root-screen.spec.ts` — the plan (each door, each refusal,
   held before everything, nothing on a substituted index), what reads as a package
   root, what a word on the line means (a name, `previous`, a signature, and nothing
-  else), the address and the console only opening the screen and filling the line, the take calling the
+  else), a note from the console only opening the screen and filling the line, the address taking the root
+  it names at once while the boot waits (and asking again for the screen when refused), the take calling the
   override door only for a signed root, the default still taken when another index
   was substituted, a root taken by the origin door with no publisher at all, the
   order of the list, the gate drawing only when asked, and no signing code, record or

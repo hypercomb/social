@@ -30,8 +30,15 @@
 //   • the console: `hypercomb.root()` (or `hypercomb.root('<sig>')` to fill
 //     the field). It only leaves a note for the next boot and reloads — the
 //     screen then stands before dynamic loads.
-//   • the address: `?root` (or `?root=<sig>`). A link can OPEN the screen and
-//     fill the field. It can never take a root: that is a press, here.
+//   • the address: `?root` opens the screen with an empty line. `?root=<sig>`
+//     or `?root=<name>` TAKES that root at once, before anything else runs
+//     (jwize, 2026-12-04: "You open by ?root and then nothing should load
+//     accept the root you provide unless it is invalid. If invalid you should
+//     go to the ?root screen next refresh."). The doors below still decide:
+//     an address can only name a root, never vouch for one. Refused, the
+//     screen stands with the reason, the page runs nothing, and the address
+//     asks for the screen again, so a refresh lands back here — never on the
+//     package that ran before.
 //
 // ITS FIELD IS A SMALL COMMAND LINE (rootForWord): the name of a package saved
 // here, `previous` for the root that ran before this one, or a signature. So
@@ -88,7 +95,7 @@ import { installedPackageSig } from './installed-package.js'
 import { headPackage, offeredPackages, readInstallChannel, type ChannelRead, type InstallFollow, type VerifyIndexEvent } from './host-packages.js'
 import { HOST_PACKAGES_MEANING, markerIndices, parseMember, poolEntryName } from './host-pool.js'
 import { hostZone, listHostZones } from './host-zones.js'
-import { readRootRequest } from './root-ask.js'
+import { askedInAddress, readRootRequest, rootScreenHref } from './root-ask.js'
 import { putAwayRoots, putBackRoot, putBackTaken, removeFromHistory } from './root-history.js'
 
 export { ROOT_ASK_KEY, ROOT_PARAM, askRootOverride, askedInAddress, rootScreenHref } from './root-ask.js'
@@ -393,8 +400,11 @@ export const recentOrder = <T extends { sig: string; from: Recent['from'] }>(fou
 }
 
 /** Draw the screen and wait: resolves when the participant goes on without a
- *  change. A take restarts the page instead, and never resolves. */
-const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => new Promise<void>(resolve => {
+ *  change. A take restarts the page instead, and never resolves.
+ *
+ *  `atOnce`: the address named the root, so it is taken now, with no press —
+ *  and the root that ran before never gets to start on this page. */
+const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): Promise<void> => new Promise<void>(resolve => {
   const style = node('style')
   style.textContent = STYLE
   const screen = node('div', 'hc-root-screen')
@@ -571,8 +581,8 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
   goOn.addEventListener('click', close)
   screen.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); close() } })
 
-  form.addEventListener('submit', event => {
-    event.preventDefault()
+  // The take: a press on the form, or the address that named the root.
+  const attempt = (): void => {
     const typed = field.value.trim().toLowerCase()
     field.removeAttribute('aria-invalid')
     take.disabled = true
@@ -589,7 +599,11 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
           outcome = { ok: false, why: 'failed', detail: error instanceof Error ? error.message : String(error) }
         }
       }
+      // The address named exactly what runs here: that IS the root asked for, so it goes on.
+      if (atOnce && !outcome.ok && outcome.why === 'running') { close(); return }
       if (!outcome.ok) {
+        // A refused address asks again: a refresh comes back to this screen, never to what ran before.
+        if (atOnce) askAgainOnRefresh()
         if ('why' in word) field.setAttribute('aria-invalid', 'true')
         const [key, fallback] = WHY[outcome.why] ?? WHY['failed']!
         tell(say(key, fallback, { detail: outcome.detail ?? '' }), true)
@@ -602,8 +616,18 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
       try { await shell.cacheImportMap?.() } catch { /* the boot re-derives it and reloads once */ }
       location.reload()
     })()
+  }
+  form.addEventListener('submit', event => {
+    event.preventDefault()
+    attempt()
   })
+  if (atOnce) attempt()
 })
+
+/** Put `?root` back on the address (empty: it opens the screen, it takes nothing). */
+const askAgainOnRefresh = (): void => {
+  try { history.replaceState(history.state, '', rootScreenHref(location.href)) } catch { /* the screen still stands */ }
+}
 
 /**
  * Called by the shell before any dynamic load. Resolves at once when nothing
@@ -614,7 +638,9 @@ const showRootScreen = (fill: string, shell: RootScreenShell): Promise<void> => 
  */
 export const rootScreenGate = async (shell: RootScreenShell): Promise<void> => {
   if ((globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ === true || isSandboxDoor()) return
+  // What the ADDRESS names is taken at once; a note from the console, or a bare `?root`, only opens the screen.
+  const named = askedInAddress(location.search)
   const asked = readRootRequest()
   if (asked === null) return
-  await showRootScreen(asked, shell)
+  await showRootScreen(asked, shell, !!named && asked === named)
 }

@@ -346,6 +346,116 @@ describe('the gate', () => {
   })
 })
 
+describe('the address takes the root it names, and nothing else starts', () => {
+  // jwize, 2026-12-04: "You open by ?root and then nothing should load accept the root you provide
+  // unless it is invalid. If invalid you should go to the ?root screen next refresh."
+  const shell: RootScreenShell = { defaultFollow: () => null, ownFollow: () => null, verify: () => true }
+  const settle = async (): Promise<void> => { for (let turn = 0; turn < 25; turn++) await new Promise(resolve => setTimeout(resolve, 0)) }
+  const at = (search: string): void => history.replaceState(null, '', `/${search}`)
+  /** The gate, watched: has it let the boot go on (the shell's next step is package code)? */
+  const watch = (): { passed: () => boolean } => {
+    let passed = false
+    void rootScreenGate(shell).then(() => { passed = true })
+    return { passed: () => passed }
+  }
+
+  beforeEach(() => {
+    vi.mocked(acquire).mockReset()
+    vi.mocked(applySelection).mockReset()
+    vi.mocked(rootHolder).mockReset().mockResolvedValue(null)
+    vi.mocked(trustedHere).mockReset().mockReturnValue(false)
+    vi.mocked(headPackage).mockReset().mockResolvedValue(null)
+    vi.mocked(offeredPackages).mockReset().mockResolvedValue([])
+    sessionStorage.clear()
+    localStorage.clear()
+    localStorage.setItem(INSTALLED_KEY, RUNNING)
+    document.body.replaceChildren()
+    delete (globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__
+  })
+  afterEach(() => at(''))
+
+  it('takes a signature on the address at once, with no press, and holds the boot while it does', async () => {
+    vi.mocked(rootHolder).mockResolvedValue({ zone: 'localhost:3000', base: '', packageSig: OTHER, label: 'desktop', at: '', generation: null, layers: [], bees: [], dependencies: [] })
+    // The take is still arriving: what ran here before must not start meanwhile.
+    vi.mocked(acquire).mockReturnValue(new Promise(() => {}))
+    at(`?root=${OTHER}`)
+    const gate = watch()
+    await settle()
+    expect(acquire).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(acquire).mock.calls[0]![0]).toBe(OTHER)
+    expect(vi.mocked(acquire).mock.calls[0]![2]).toEqual({ alone: true })
+    expect(gate.passed()).toBe(false)
+    expect(document.querySelector('[data-hc-root-screen]')).not.toBeNull()
+    // The address stops asking, so the restart onto the new root does not take it twice.
+    expect(location.search).toBe('')
+  })
+
+  it('takes a name on the address: the newest package this domain offers under it', async () => {
+    const offer = (sig: string, label: string) => ({ zone: 'localhost:3000', base: '', packageSig: sig, label, at: '', generation: null, layers: [], bees: [], dependencies: [] })
+    vi.mocked(offeredPackages).mockResolvedValue([offer(SIGNED, 'desktop'), offer(OTHER, 'mobile')] as never)
+    vi.mocked(rootHolder).mockResolvedValue(offer(SIGNED, 'desktop') as never)
+    vi.mocked(acquire).mockReturnValue(new Promise(() => {}))
+    at('?root=desktop')
+    const gate = watch()
+    await settle()
+    expect(vi.mocked(acquire).mock.calls.map(call => call[0])).toEqual([SIGNED])
+    expect(gate.passed()).toBe(false)
+  })
+
+  it('refused, it runs nothing: the screen stands with the reason, and a refresh comes back to it', async () => {
+    // Nobody vouches for it: not held, no publisher, and this domain does not serve it.
+    vi.mocked(rootHolder).mockResolvedValue(null)
+    at(`?root=${SIGNED}`)
+    const gate = watch()
+    await settle()
+    expect(acquire).not.toHaveBeenCalled()
+    expect(applySelection).not.toHaveBeenCalled()
+    expect(gate.passed()).toBe(false)
+    const screen = document.querySelector('[data-hc-root-screen]')!
+    expect(screen.querySelector('.hc-root-status')!.getAttribute('data-bad')).toBe('true')
+    expect(screen.querySelector('.hc-root-status')!.textContent).toMatch(/Not taken/)
+    // The address asks for the screen again — empty, so the refresh takes nothing either.
+    expect(location.search).toBe('?root=')
+    expect(askedInAddress(location.search)).toBe('')
+  })
+
+  it('a failed take is the same: nothing runs, and the address asks again', async () => {
+    vi.mocked(rootHolder).mockResolvedValue({ zone: 'localhost:3000', base: '', packageSig: OTHER, label: '', at: '', generation: null, layers: [], bees: [], dependencies: [] })
+    vi.mocked(acquire).mockResolvedValue({ ok: false, packageSig: OTHER, fetched: 0, present: 0, holes: ['h1'], refused: [] })
+    at(`?root=${OTHER}`)
+    const gate = watch()
+    await settle()
+    expect(gate.passed()).toBe(false)
+    expect(location.search).toBe('?root=')
+  })
+
+  it('goes on when the address names exactly what runs here — that is the root asked for', async () => {
+    at(`?root=${RUNNING}`)
+    const gate = watch()
+    await settle()
+    expect(gate.passed()).toBe(true)
+    expect(acquire).not.toHaveBeenCalled()
+    expect(applySelection).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-hc-root-screen]')).toBeNull()
+  })
+
+  it('a bare ?root and a note from the console only open the screen', async () => {
+    at('?root')
+    const bare = watch()
+    await settle()
+    expect(bare.passed()).toBe(false)
+    expect(acquire).not.toHaveBeenCalled()
+    document.body.replaceChildren()
+    at('')
+    sessionStorage.setItem(ROOT_ASK_KEY, OTHER)
+    const noted = watch()
+    await settle()
+    expect(noted.passed()).toBe(false)
+    expect(acquire).not.toHaveBeenCalled()
+    expect(applySelection).not.toHaveBeenCalled()
+  })
+})
+
 describe('removing an install from the list', () => {
   // jwize, 2026-12-01: "remove installs from the install history as well."
   const shell: RootScreenShell = { defaultFollow: () => null, ownFollow: () => null, verify: () => true }
@@ -574,11 +684,15 @@ describe('what the screen is made of', () => {
   const SOURCE = readFileSync(join(__dirname, 'root-screen.ts'), 'utf8')
   const ASK = readFileSync(join(__dirname, 'root-ask.ts'), 'utf8')
 
-  it('takes only on a press on its own form — an address or a note can only open it', () => {
-    // The one call of the take is inside the form's submit.
+  it('takes on a press on its own form, or at once for what the address names — a note can only open it', () => {
+    // The one call of the take is the screen's attempt: the form's submit and the address both reach it.
     expect([...SOURCE.matchAll(/takeRoot\(/g)]).toHaveLength(1)
-    const submit = SOURCE.slice(SOURCE.indexOf("form.addEventListener('submit'"))
-    expect(submit).toMatch(/await takeRoot\(word\.sig, await vouches\)/)
+    const attempt = SOURCE.slice(SOURCE.indexOf('const attempt = (): void => {'))
+    expect(attempt).toMatch(/await takeRoot\(word\.sig, await vouches\)/)
+    expect(SOURCE).toMatch(/form\.addEventListener\('submit', event => \{\s+event\.preventDefault\(\)\s+attempt\(\)/)
+    expect(SOURCE).toMatch(/if \(atOnce\) attempt\(\)/)
+    // Only the ADDRESS takes at once: the gate compares what the request read to what the address named.
+    expect(SOURCE).toMatch(/await showRootScreen\(asked, shell, !!named && asked === named\)/)
     // A name or `previous` only names a root; the doors still decide whether it is taken.
     expect(SOURCE.slice(SOURCE.indexOf('export const rootForWord'), SOURCE.indexOf('// ── what is known here'))).not.toMatch(/takeRoot|acquire\(|applySelection\(|localStorage|fetch\(/)
     expect(SOURCE.slice(SOURCE.indexOf('export const rootScreenGate'))).not.toMatch(/takeRoot|acquire\(|applySelection\(/)
