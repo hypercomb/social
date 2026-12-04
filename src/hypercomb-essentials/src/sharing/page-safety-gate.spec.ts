@@ -375,13 +375,15 @@ describe('askPageSafety: the live ask', () => {
     const slow: PageSafetyDeps = { ...live(deps), read: { ...read, index: async (name, pubkey) => { await waiting; return read.index(name, pubkey) } } }
     const told: string[] = []
     const first = askPageSafety(SUBJECT, slow, sig => told.push(`first ${sig}`))
-    await new Promise(resolve => setTimeout(resolve, 0))
-    const joined = askPageSafety(SUBJECT, slow, sig => told.push(`joined ${sig}`))
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(told.map(each => each.split(' ')[0])).toEqual(['first', 'joined'])
-    open()
+    try {
+      await vi.waitFor(() => expect(told).toHaveLength(1))
+      const joining = askPageSafety(SUBJECT, slow, sig => told.push(`joined ${sig}`))
+      await vi.waitFor(() => expect(told).toHaveLength(2))
+      expect(told.map(each => each.split(' ')[0])).toEqual(['first', 'joined'])
+      open()
+      expect(await joining).toBe(await first)
+    } finally { open() }
     const answer = await first
-    expect(await joined).toBe(answer)
     // Once answered, a reuse tells nobody.
     expect(await askPageSafety(SUBJECT, slow, sig => told.push(`late ${sig}`))).toBe(answer)
     expect(told).toEqual([`first ${answer.requirements}`, `joined ${answer.requirements}`])
