@@ -176,14 +176,14 @@ describe('the "vouched by" line', () => {
 
   it('counts a domain once, and names a voice with no domain by enough of its key', () => {
     const decision = decide([said(ALICE), said(BOB), said(CAROL)], requiring('sealed', [voice(ALICE, 'one.com'), voice(BOB, 'one.com'), voice(CAROL)], 2))
-    expect(vouchedByLine(decision).text).toBe(`Runs sealed: vouched for by one.com, ${CAROL.slice(0, 12)}…, which meets your rule of 2 of your 2 voices for sealed.`)
+    expect(vouchedByLine(decision)!.text).toBe(`Runs sealed: vouched for by one.com, ${CAROL.slice(0, 12)}…, which meets your rule of 2 of your 2 voices for sealed.`)
   })
 
   it('says powers were vouched for and are not given', () => {
     const decision = decide([said(ALICE, { level: 'sealed-with-powers', powers: ['keep'] })], requiring('sealed-with-powers', [voice(ALICE, 'alice.com')], 1))
     expect(vouchedByLine(decision)).toMatchObject({ tone: 'runs' })
-    expect(vouchedByLine(decision).text).toContain('with the powers keep')
-    expect(vouchedByLine(decision).text).toContain('A sealed page is not given powers yet, so it runs with none.')
+    expect(vouchedByLine(decision)!.text).toContain('with the powers keep')
+    expect(vouchedByLine(decision)!.text).toContain('A sealed page is not given powers yet, so it runs with none.')
   })
 
   it('held: how far short, who flagged, and that strangers count for nothing', () => {
@@ -195,13 +195,13 @@ describe('the "vouched by" line', () => {
     })
   })
 
-  it('says why nothing was weighed', () => {
+  it('says why nothing was weighed, and says nothing at all to a hive that set no requirements', () => {
     const shown = (why: 'no-requirements' | 'unreadable' | 'no-hosts' | 'unread') =>
       vouchedByLine({ subject: SUBJECT, level: 'shown', runs: false, powers: [], why, answer: null })
-    expect(shown('no-requirements')).toMatchObject({ tone: 'held', text: expect.stringContaining('you have set no safety requirements') })
-    expect(shown('unreadable').text).toContain('could not be read whole')
-    expect(shown('no-hosts').text).toContain('knows no host to ask')
-    expect(shown('unread').text).toContain('could not be read just now')
+    expect(shown('no-requirements')).toBeNull()
+    expect(shown('unreadable')).toMatchObject({ tone: 'held', text: expect.stringContaining('could not be read whole') })
+    expect(shown('no-hosts')!.text).toContain('knows no host to ask')
+    expect(shown('unread')!.text).toContain('could not be read just now')
   })
 })
 
@@ -226,7 +226,7 @@ describe('askPageSafety: the live ask', () => {
     host('one.example').indexes[ALICE] = { roots: { [KEY]: await put('one.example', claimText()) }, createdAt: 10 }
     const decision = await askPageSafety(SUBJECT, live(deps))
     expect(decision).toMatchObject({ level: 'sealed', runs: true, why: 'weighed' })
-    expect(vouchedByLine(decision).text).toBe('Runs sealed: vouched for by alice.com, which meets your rule of 1 of your 1 voices for sealed.')
+    expect(vouchedByLine(decision)!.text).toBe('Runs sealed: vouched for by alice.com, which meets your rule of 1 of your 1 voices for sealed.')
   })
 
   it('a flag on another host holds it back, whatever the newest index says', async () => {
@@ -236,7 +236,7 @@ describe('askPageSafety: the live ask', () => {
     host('two.example').indexes[ALICE] = { roots: { [KEY]: await put('two.example', claimText()) }, createdAt: 99 }
     const decision = await askPageSafety(SUBJECT, live(deps, ['one.example', 'two.example']))
     expect(decision).toMatchObject({ level: 'shown', runs: false })
-    expect(vouchedByLine(decision).text).toContain('Flagged by alice.com.')
+    expect(vouchedByLine(decision)!.text).toContain('Flagged by alice.com.')
   })
 
   it('a stranger the host lists does not count', async () => {
@@ -281,6 +281,48 @@ describe('askPageSafety: the live ask', () => {
     clock += PAGE_SAFETY_REUSE_MS
     await askPageSafety(SUBJECT, live(deps))
     expect(asked.length).toBeGreaterThan(before)
+  })
+
+  it('weighs with the requirements it is kept under, even when they change while the hosts are asked', async () => {
+    const { deps } = hive()
+    const tight = requiring('sealed', [voice(ALICE), voice(BOB)], 2)
+    const loose = requiring('sealed', [voice(ALICE)], 1)
+    await keepSafetyRequirements(tight, deps)
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: await put('one.example', claimText()) }, createdAt: 10 }
+    // While the hosts are being asked, the participant loosens what they require.
+    let loosened = false
+    const racing: PageSafetyDeps = {
+      ...live(deps),
+      hosts: async () => {
+        if (!loosened) { loosened = true; await keepSafetyRequirements(loose, deps) }
+        return ['one.example']
+      },
+    }
+    expect(await askPageSafety(SUBJECT, racing)).toMatchObject({ runs: false })   // weighed under the tight rule it was asked with
+    expect(await askPageSafety(SUBJECT, racing)).toMatchObject({ runs: true })    // the loose document is a new ask
+    // Back to the tight rule within the minute: the answer reused is the tight one.
+    await keepSafetyRequirements(tight, deps)
+    expect(await askPageSafety(SUBJECT, racing)).toMatchObject({ runs: false })
+  })
+
+  it('reads what you require without creating its pool', async () => {
+    const opened: string[] = [], created: string[] = []
+    const store = {
+      getPool: async (meaning: string) => { created.push(meaning); return {} },
+      openPool: async (meaning: string) => { opened.push(meaning); return null },
+      getPoolDoc: async () => null,
+    }
+    const ioc = (window as unknown as { ioc: unknown }).ioc
+    ;(window as unknown as { ioc: unknown }).ioc = { register: () => void 0, get: (key: string) => (key === '@hypercomb.social/Store' ? store : undefined) }
+    try {
+      const decision = await askPageSafety(SUBJECT)
+      expect(decision).toMatchObject({ runs: false, why: 'no-requirements' })
+      expect(vouchedByLine(decision)).toBeNull()
+      expect(opened).toEqual(['safety:requirements'])
+      expect(created).toEqual([])
+    } finally {
+      ;(window as unknown as { ioc: unknown }).ioc = ioc
+    }
   })
 
   it('a subject that is not a signature asks nothing', async () => {

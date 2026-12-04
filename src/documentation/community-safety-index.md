@@ -492,8 +492,10 @@ meets `sealed` runs sealed, with the "vouched by" line beside it, and the gate d
   `sealed-with-powers`. A level is taken only when the answer is about these bytes, as a page, and that
   level is required, met and held back by no flag. Anything else is `shown`.
 - **Failing closed.** No requirements, requirements that cannot be read whole, no host to ask, a read that
-  fails: `shown`. A hive that set nothing asks no host anything (`askPageSafety`); nothing ships, so a
-  fresh hive's held pages stay held, as before.
+  fails: `shown`. Nothing ships, so a fresh hive's held pages stay held, as before. A hive that set nothing
+  asks no host anything, shows no line, and creates nothing: its requirements are read with the store's
+  read-only open (`openPool`), so asking never grows an empty `sign('safety:requirements')` pool on a hive
+  that never set any. Writing them still opens the pool to create it.
 - **Where it is asked.** Only for a page the gate already holds (`featureNeedsReview`: foreign, not
   yours, not reviewed, not from a trusted domain, under no root you allowed). The site view (a cell's page)
   and the post-it view ask it. Your review, a trusted domain and your own authorship are unchanged and
@@ -510,16 +512,19 @@ meets `sealed` runs sealed, with the "vouched by" line beside it, and the gate d
   - Held: "Held: 1 of the 2 voices you require for sealed. Flagged by carol.com." It adds a count taken
     from a colony that is not read yet, and how many who are not your voices spoke (they count for
     nothing).
-  - Not weighed: you set no requirements, they could not be read whole, no host to ask, or the hosts
-    could not be read.
+  - Not weighed: your requirements could not be read whole, no host to ask, or the hosts could not be
+    read.
+  - No line at all when you set no requirements: there is no voice of yours to name, and a hive that has
+    not opted in sees its held pages exactly as before.
   - A voice is named by the domain you put it on, else by the first twelve hex of its key, as the
     `safety` word names it. Voices on one domain are named once.
-  - In the site view the line sits along the bottom of the sealed page, or on the review card of a held
-    page. In the post-it view it sits above the sealed page, or under the notice of an inert one.
+  - The line is a strip along the foot of a sealed page (site view and post-it view alike), or a sentence
+    on the review card or under the inert post-it's notice for a held page.
 - **Reused briefly, never kept.** One tab reuses an answer for the same page under the same requirements
   document for a minute (`PAGE_SAFETY_REUSE_MS`), in memory only, keyed by the page signature and the
-  requirements document's signature (D1). Any change to what you require asks again at once. A failed
-  read is never reused.
+  requirements document's signature (D1). The answer is weighed with exactly the requirements its key
+  names, read once, so a change made while the hosts are asked cannot be kept under the old key. Any
+  change to what you require asks again at once. A failed read is never reused.
 - **The `safety` word** no longer says "nothing runs because of this answer": it says a page held for
   review runs sealed when it reaches `sealed`, never as you.
 
@@ -530,10 +535,12 @@ hosts as their word, and any write re-signs a host's index. So a voice who flagg
 host B and then wrote anything to B was read as vouching, and the gate would have run the page. Now the
 reader also returns `flags` (`SafetyReading.flags`): every `unsafe` claim about the subject that some
 host's current index for a key still names, when that is not the key's newest word. `safetyOf` holds a
-level back for any of them, as for any flag from a voice you listed. This is the "fail closed" way of the
-two put to jwize; ordering by the claim's own `at` was not built. A flag is withdrawn by dropping the key
-on each host that names it, as step 2 already said for any claim. Only a flag is read this way: an older
-vouch on another host never adds a voice.
+level back for any of them, as for any flag from a voice you listed. jwize chose this way (fail closed,
+2026-12-03); ordering by the claim's own `at` was not built. A flag is withdrawn by dropping the key on
+each host that names it, as step 2 already said for any claim. Only a flag is read this way: an older
+vouch on another host never adds a voice. A flag is read for every key, but only a voice you listed holds
+a level back; a stranger's flag holds nothing back. The `safety` word's list still shows each key's
+newest word, so a flag held on another host shows in the answer and not yet in that list (open, below).
 
 **Read against the doctrine codex** (the repo's copy, 2026-12-03)
 
@@ -556,6 +563,9 @@ not placed.
 - **Powers in a sealed frame.** `sealed-with-powers` runs sealed with no powers. Granting the named powers
   to a frame needs a power channel the frame does not have.
 - **Each name does not open that person's claim yet** (section 6). The line is text.
+- **The `safety` word's list does not show a flag held elsewhere.** It lists each key's newest word
+  (`SafetyReading.claims`). A flag another host still names (`SafetyReading.flags`) holds the answer back,
+  and the answer says who flagged, but the list beside it can still show that key's newer vouch.
 - **The other surfaces.** A part seated in a page, a room's bundle (`room-view.drone.ts` refuses any page
   that would run sealed), the features panel's "blocked" stamp (`show-features.drone.ts` still reads only
   `featureNeedsReview`), mail (step 4), pictures and SVG, bees. Each is later work.

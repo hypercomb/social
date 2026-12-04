@@ -32,13 +32,15 @@
 // it fell and who flagged it.
 //
 // Nothing ships: no requirement, voice or root is derived (jwize 2026-12-03).
-// A hive that set nothing asks no host anything here.
+// A hive that set nothing asks no host anything here, opens no pool, and shows
+// no line: until its participant names a voice, a held page looks exactly as
+// it did before this gate existed.
 
 import { I18N_IOC_KEY, get, type I18nProvider } from '@hypercomb/core'
-import { knownSafetyHosts, liveSafetyReadDeps, type SafetyLevel, type SafetyReadDeps } from './safety-claim.js'
-import { readSafetyOf, type SafetyAnswer, type SafetyLevelAnswer } from './safety-of.js'
+import { knownSafetyHosts, liveSafetyReadDeps, readSafetyClaims, type SafetyLevel, type SafetyReadDeps } from './safety-claim.js'
+import { safetyOf, type SafetyAnswer, type SafetyLevelAnswer } from './safety-of.js'
 import {
-  hasSafetyRequirements, heldSafetyRequirements, liveSafetyRequirementsDeps,
+  hasSafetyRequirements, heldSafetyRequirements, liveSafetyRequirementsDeps, namedSafetyVoices,
   type SafetyRequirementsDeps, type SafetyVoice,
 } from './safety-requirements.js'
 
@@ -129,23 +131,26 @@ export const askPageSafety = async (subject: string, deps: PageSafetyDeps = live
   const held = await heldSafetyRequirements(deps.store).catch(() => ({ ok: false }) as const)
   if (!held.ok) return SHOWN(sig, 'unreadable')
   if (!hasSafetyRequirements(held.requirements)) return SHOWN(sig, 'no-requirements')
+  const requirements = held.requirements
   const key = `${sig}\n${held.sig}`
   const now = deps.now()
   const reuse = asked.get(key)
   if (reuse && now - reuse.at < PAGE_SAFETY_REUSE_MS) return reuse.decision
+  for (const [old, entry] of asked) if (now - entry.at >= PAGE_SAFETY_REUSE_MS) asked.delete(old)
   const decision = (async (): Promise<PageSafetyDecision> => {
     const hosts = await deps.hosts().catch(() => [] as string[])
     if (!hosts.length) return SHOWN(sig, 'no-hosts')
-    const read = await readSafetyOf(sig, hosts, deps.read, deps.store).catch(() => null)
-    // The requirements read with the claims must be the ones this answer is
-    // reused under; anything else is asked again next time.
-    if (!read?.requirements) return SHOWN(sig, read ? 'unreadable' : 'unread')
-    return pageSafetyDecision(sig, read.answer('page'))
+    // Weighed by the very requirements this answer is kept under, read once
+    // above: what you require cannot change between the key and the answer.
+    const reading = await readSafetyClaims(sig, hosts, deps.read, namedSafetyVoices(requirements)).catch(() => null)
+    if (!reading) return SHOWN(sig, 'unread')
+    return pageSafetyDecision(sig, safetyOf(sig, 'page', [...reading.claims, ...reading.flags], requirements))
   })()
-  asked.set(key, { at: now, decision })
+  const entry = { at: now, decision }
+  asked.set(key, entry)
   const decided = await decision
   // A failed read is not reused: the next pass asks again.
-  if (decided.why !== 'weighed' && decided.why !== 'no-hosts') asked.delete(key)
+  if (decided.why === 'unread' && asked.get(key) === entry) asked.delete(key)
   return decided
 }
 
@@ -188,13 +193,16 @@ export interface VouchedByLine {
 /**
  * THE "VOUCHED BY" LINE (design section 6): one plain sentence that says which
  * of your voices vouched and which of your rules that met, or why the page is
- * held. Every gate decision has one; a surface shows it beside the page.
+ * held. A surface shows it beside the page.
+ *
+ * Null when you set no requirements: there is no voice of yours to name, and
+ * a hive that has not opted in sees its held pages exactly as before.
  */
-export const vouchedByLine = (decision: PageSafetyDecision): VouchedByLine => {
+export const vouchedByLine = (decision: PageSafetyDecision): VouchedByLine | null => {
   const held = (text: string): VouchedByLine => ({ tone: 'held', text })
   switch (decision.why) {
     case 'no-requirements':
-      return held(t('safety.gate.norequirements', 'Not run on anyone\'s word: you have set no safety requirements. Name a voice with: safety require sealed voice <key> of <domain>.'))
+      return null
     case 'unreadable':
       return held(t('safety.gate.unreadable', 'Not run on anyone\'s word: your safety requirements could not be read whole, so nothing counts.'))
     case 'no-hosts':

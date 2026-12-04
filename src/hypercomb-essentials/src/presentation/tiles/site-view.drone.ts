@@ -2046,13 +2046,16 @@ export class SiteViewDrone extends Drone {
   }
 
   /** The "vouched by" line over a page your voices let run sealed
-   *  (page-safety-gate.ts vouchedByLine). It lives in the page's own host, so
-   *  it goes when the page does; null takes it away. */
+   *  (page-safety-gate.ts vouchedByLine). It lives in the sealed page's own
+   *  host, a direct child of it, so it goes when the page does; null takes it
+   *  away. A page mounted inline is never a community-trust page, and its own
+   *  document is never searched or touched here. */
   #setVouchedLine(pageSig: string, line: VouchedByLine | null): void {
-    const host = this.#mount?.sealed && this.#mount.pageSig === pageSig ? this.#mount.host : null
-    const old = document.getElementById('hc-site-view-host')?.querySelector('.hc-vouched-by')
-    if (!host || !line) { old?.remove(); return }
-    let bar = host.querySelector('.hc-vouched-by') as HTMLDivElement | null
+    const mount = this.#mount
+    if (!mount?.sealed) return
+    const host = mount.host
+    let bar = host.querySelector(':scope > .hc-vouched-by') as HTMLDivElement | null
+    if (!line || mount.pageSig !== pageSig) { bar?.remove(); return }
     if (!bar) {
       bar = document.createElement('div')
       bar.className = 'hc-vouched-by'

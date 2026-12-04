@@ -729,8 +729,9 @@ export class PostitViewDrone extends Drone {
       body.textContent = page !== null ? inertPageText(page) : 'This post-it' + String.fromCharCode(39) + 's page has not arrived yet.'
       note.append(heading, notice)
       if (line) {
+        // Why your voices did not let it run (page-safety-gate.ts vouchedByLine).
         const vouched = document.createElement('p')
-        vouched.className = 'postit-inert-notice postit-vouched-by'
+        vouched.className = 'postit-inert-notice postit-vouched-held'
         vouched.textContent = line.text
         note.append(vouched)
       }
@@ -739,15 +740,6 @@ export class PostitViewDrone extends Drone {
     } else if (payload?.htmlSig && apart) {
       const paper = document.createElement('article')
       paper.className = 'postit-page postit-apart'
-      if (line) {
-        // The "vouched by" line: why someone else's page runs here, sealed.
-        const vouched = document.createElement('p')
-        vouched.className = 'postit-vouched-by'
-        vouched.setAttribute('role', 'status')
-        vouched.style.cssText = 'margin:0;padding:.35rem .75rem;font:.8rem/1.4 system-ui,sans-serif'
-        vouched.textContent = line.text
-        paper.append(vouched)
-      }
       if (apartDoc) {
         const frame = document.createElement('iframe')
         frame.setAttribute('sandbox', SEALED_PAGE_SANDBOX)
@@ -762,6 +754,16 @@ export class PostitViewDrone extends Drone {
         paper.append(note)
       }
       host.append(paper)
+      if (line) {
+        // The "vouched by" line: why someone else's page runs here, sealed. A
+        // strip along the foot of the post, outside the page's row, so the
+        // sealed frame keeps its whole width.
+        const vouched = document.createElement('p')
+        vouched.className = 'postit-vouched-by'
+        vouched.setAttribute('role', 'status')
+        vouched.textContent = line.text
+        host.append(vouched)
+      }
     } else if (payload?.htmlSig) {
       const paper = document.createElement('article')
       paper.className = 'postit-page'
@@ -926,6 +928,7 @@ const POST_CSS = `
 .hc-postit-view{position:fixed;top:0;bottom:0;left:var(--hc-inset-left,0px);right:var(--hc-inset-right,0px);z-index:59992;overflow:auto;background:#101418}
 .postit-page{min-height:100%;background:#fff}
 .postit-apart{display:flex}.postit-apart>iframe{flex:1;display:block;width:100%;min-height:100%;border:0;background:#fff}
+.postit-vouched-by{position:fixed;z-index:2147483599;left:var(--hc-inset-left,0px);right:var(--hc-inset-right,0px);bottom:0;margin:0;padding:.35rem .75rem;font:.8rem/1.4 system-ui,sans-serif;color:#eaf3f9;background:rgba(10,20,28,.82);border-top:1px solid rgba(126,182,214,.35);pointer-events:none}
 .postit-paper{box-sizing:border-box;width:min(680px,calc(100% - 2rem));margin:8vh auto;padding:3.2rem 3rem 4.4rem;background:linear-gradient(178deg,#fef9c3 0%,#fde68a 100%);color:#3f350c;box-shadow:0 22px 60px rgba(0,0,0,.5),inset 0 -2.5rem 2rem -2rem rgba(120,90,10,.16);transform:rotate(-.6deg);font-family:'Segoe Print','Comic Sans MS',cursive,system-ui}
 .postit-paper h1{margin:0 0 1.2rem;font-size:1.6rem;line-height:1.25}
 .postit-paper p{margin:0;font-size:1.08rem;line-height:1.75;white-space:pre-wrap}
