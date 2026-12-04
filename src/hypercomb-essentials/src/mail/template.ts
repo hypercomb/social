@@ -226,7 +226,19 @@ const FORBIDDEN_KEYS: ReadonlySet<string> = new Set([...Object.getOwnPropertyNam
 // Control characters, and the bidirectional embeddings, overrides and isolates
 // that make text read in one order and render in another — an audit has to see
 // what the reader will see.
-const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/
+// Characters a reader cannot see that still change what the words are: zero
+// width spaces, soft hyphens, direction MARKS (the overrides are BIDI below),
+// invisible operators and fillers, line and paragraph separators, the
+// byte-order mark, interlinear annotation, and the Unicode TAG block, which
+// smuggles hidden text to a model that reads the mail. Kept: U+200C/U+200D
+// (Persian, Indic and emoji sequences need them), the variation selectors
+// (emoji), and tags inside a subdivision flag (U+1F3F4, tag letters, U+E007F),
+// the one place tags draw something.
+const INVISIBLE = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b\u200e\u200f\u2028\u2029\u2060-\u2064\u206a-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb]|[\u{e0000}-\u{e007f}]/u
+const FLAG_TAGS = /\u{1f3f4}[\u{e0020}-\u{e007e}]+\u{e007f}/gu
+/** Text a reader would not see all of: an invisible character outside a flag. */
+const hidesText = (text: string): boolean => INVISIBLE.test(text.replace(FLAG_TAGS, ''))
 const BIDI = /[‪-‮⁦-⁩]/
 const SCALAR_TYPES: ReadonlySet<string> = new Set(['text', 'url', 'number', 'date', 'resource'])
 const HOLE_TYPES: ReadonlySet<string> = new Set([...SCALAR_TYPES, 'list'])
@@ -780,7 +792,7 @@ function checkScalar(type: ScalarHoleType, value: unknown, max: number): Checked
       if (typeof value !== 'string') return { why: 'not-text' }
       if (value.length > max) return { why: 'too-long' }
       const text = value.replace(/\r\n?/g, '\n')
-      if (CONTROL.test(text.replace(/[\n\t]/g, '')) || BIDI.test(text)) return { why: 'control-characters' }
+      if (CONTROL.test(text.replace(/[\n\t]/g, '')) || BIDI.test(text) || hidesText(text)) return { why: 'control-characters' }
       return { value: text }
     }
     case 'url': {
