@@ -360,6 +360,47 @@ store without one of them gives an answer and never a throw.
   that does not read is kept in the answer with its reason: not held, larger than 256 KB (refused before it is
   read), bytes that do not match their name, or the parse refusal.
 
+## The letter you fill in (built, `template-letter.ts`)
+
+jwize, 2026-12-04: "we need a visual template where you can fill in the blanks by clicking and entering text
+or tabbing through". The composer draws a template as the message it makes, with each hole as a blank in its
+place among the words. The form below is now only the fallback for a template that cannot be laid out.
+
+```ts
+templateLayout(template: MailTemplate) → { subject, text, html } | null   // template.ts: the compiled tree, copied and frozen
+templateLetter(template, say, options?: TemplateFormOptions & { readonly?: boolean }) → TemplateForm
+```
+
+- **Drawn from the strict reader's tree.** `templateLayout` hands out the tree `parseTemplate` compiled and
+  checked: words, holes, and the admitted tags only. The letter makes each element by tag name from that
+  tree, puts words in through `textContent`, and parses no markup. A literal link's target is left out of the
+  layout. A link is drawn as link-coloured words that go nowhere, and when the sender picks its target, a
+  blank for that url follows the words. The message that is sent is still `renderTemplate`'s, never this
+  drawing.
+- **Filling in.** Click a blank and type, or Tab from one to the next (Shift+Tab back), in reading order:
+  subject, body, signature. Enter in a one-line blank goes on to the next; a long text blank takes Enter as a
+  new line, and Ctrl+Enter moves on. In a list, Enter starts the next item, up to `max`, then goes on;
+  Backspace in an empty item takes it away. The faint `+` adds one by mouse. Blanks are
+  `contenteditable="plaintext-only"`, so a paste is its words alone. A date is the browser's date and time
+  inputs, and a picture a signature blank with "From the shelf".
+- **The words a blank shows.** An empty blank shows its label when it is 40 characters or fewer, else the
+  label's words before the first comma, "such as" or bracket, else the hole's name (`blankPlaceholder`). The
+  line above the letter says the whole label of the blank in hand. A hole met again (the subject's topic in
+  the body) is a mirror: it shows what was typed, and a click on it goes to the blank. A hole the drawing
+  never shows (in the text body only, say) is asked under "Also asked".
+- **Problems** are `validateFill`'s, as on the form. Each blank with a problem is marked red with the words in
+  its title, and the same problem is listed under the letter; pressing it goes to the blank.
+- **Three views** above the letter: **Fill in** (the letter), **As sent** (the message as a mail app shows
+  it, in the sandboxed frame) and **Plain text** (the text body alone, in the window's paragraph face: what a
+  reader whose mail shows no formatting gets). The last two come from `renderTemplate` with nothing required,
+  so they show the message as far as it is filled. What was typed stays when the view changes.
+- **Choosing shows the letter.** "Use a template" lists the names, and beside them the letter the one
+  pointed at (or tabbed to) makes, drawn `readonly`: blanks as placeholders, nothing to type into or tab to.
+- Specs: `template-letter.spec.ts` (the layout copy, placeholders, reading order, mirrors, Enter and
+  Backspace in lists, a link with no target, problems and their list, all five professional templates filled
+  by typing alone, hostile words staying text, a text-only template, an unshown hole, read-only). The
+  composer's own specs in `mail.view.spec.ts` drive the letter and the three views.
+
 ## The form a template asks (built, `template-form.ts`)
 
 ```ts
