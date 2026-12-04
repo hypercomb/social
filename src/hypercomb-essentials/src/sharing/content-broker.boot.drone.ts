@@ -836,8 +836,19 @@ export class ContentBrokerDrone extends Drone {
     // Re-seed learned publisher hosts from the persisted list so adopted
     // content keeps resolving across reloads (see #sessionKnownDomains).
     queueMicrotask(() => {
+      const known: string[] = []
       for (const host of this.#loadPersistedHosts()) {
-        if (!this.#isShellHost(host)) this.#sessionKnownDomains.add(host)
+        if (this.#isShellHost(host)) continue
+        this.#sessionKnownDomains.add(host)
+        known.push(host)
+      }
+      // A host learned in an earlier session is never "learned" again, so
+      // `domain:learned` does not fire for it after a reload. Say once, as
+      // one sticky list, which hosts this participant already knows: a
+      // listener that loads later still hears the whole list, where it
+      // would only hear the last of many single emissions.
+      if (known.length) {
+        try { EffectBus.emit('domain:known', { hosts: known }) } catch { /* a listener threw — not ours */ }
       }
     })
   }
