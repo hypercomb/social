@@ -145,6 +145,25 @@ describe('probePublishedPool', () => {
     expect(accepted).toEqual([])
   })
 
+  it('a meaning claimed AFTER a host was learned is asked of that host then (mail loads after the followed hosts)', async () => {
+    // Boot: the followed host is learned while only MEANING is claimed, and offers nothing for it.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })))
+    EffectBus.emit('domain:learned', { host: 'followed.example' })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(offeredPools('followed.example')).toEqual([])
+
+    // Later a module claims its meaning, and the host has a pool for it.
+    const LATE = 'test:late-claim'
+    const body = JSON.stringify({ id: 'late' })
+    const sig = await SignatureService.sign(new TextEncoder().encode(body).buffer as ArrayBuffer)
+    const poolSig = await SignatureService.sign(new TextEncoder().encode(LATE).buffer as ArrayBuffer)
+    serve('followed.example', poolSig, { meaning: LATE, members: [sig] }, new Map([[sig, body]]))
+    registerPublishedPool({ meaning: LATE, accept: async () => 'late' })
+
+    await vi.waitFor(() => expect(idsOffered('followed.example')).toEqual(['late']))
+    expect(accepted).toEqual([])   // held for the gesture, never placed
+  })
+
   it('DROPS a member whose bytes do not hash to its sig', async () => {
     const { members, poolSig, index } = await domain([{ id: 'forged' }], { lie: true })
     serve('evil.example', poolSig, index, members)
