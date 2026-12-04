@@ -679,5 +679,6 @@ not placed.
 - ~~Should `sealed-with-powers` run sealed with no powers until a sealed frame can take powers, or be held
   at `shown`?~~ **Decided, jwize 2026-12-04: run sealed with no powers**, as built. No powers is strictly
   less than what your voices allowed.
-- Should the `safety` word's list show a flag a voice's index still names on another host, beside that
-  voice's newest word? (This PR shows it, as #261's text reads: the flag is the voice's word.)
+- ~~Should the `safety` word's list show a flag a voice's index still names on another host, beside that
+  voice's newest word?~~ **Decided, jwize 2026-12-04: keep it listed**, as built: the flag is the voice's
+  word (#261).
