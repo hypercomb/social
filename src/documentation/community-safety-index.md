@@ -410,7 +410,7 @@ read as a count (M1). A level that names only a colony is never met today.
 | `I2`, `A6` | A voice list is a resource named by signature; the same list is one resource for every level that uses it |
 | `S3` | A voice list is believed only when its bytes hash to the name the document gives it |
 | `M4` | A document or voice list is read only in the one spelling it is written in: read, spelled again, it is the same bytes |
-| `L2` | **Not applied, on purpose for now.** The document names each voice list directly, as section 3 gives the format (`"voices": "<sig of a list of keys>"`), not through a meta envelope. Step 2's claim wraps what was checked in an envelope. Open question for jwize, below |
+| `L2` | **Not applied, by decision (jwize, 2026-12-04).** The document names each voice list directly, as section 3 gives the format (`"voices": "<sig of a list of keys>"`), with no meta envelope. Step 2's claim wraps what was checked in an envelope |
 | `A3`, `P5` | A colony is a group mark, a referent with no bytes. No user name mints a pool address |
 | `P4` | Every new meaning carries a colon: `safety:requirements` |
 | `D3` | Requirements are state a cold client cannot rebuild, so they have their own pool of meaning, as `community:host-groups` does |
@@ -464,10 +464,10 @@ without its fix:
   however new a vouch elsewhere is. A flag goes only when the voice takes it out of their index on every
   host that named it.
 
-Not changed, and put to jwize:
+Not changed, by decision:
 
-- **L2**, above: wrap each voice list in a meta envelope, or keep section 3's direct form. Cheap to change
-  now, before any document is published.
+- **L2**, above: each voice list stays named directly, as section 3 gives it, with no meta envelope
+  (jwize, 2026-12-04).
 
 **Decided by jwize, 2026-12-03**
 
@@ -531,7 +531,8 @@ meets `sealed` runs sealed, with the "vouched by" line beside it, and the gate d
   the card, which says so. A held post-it shows its text while your voices are asked.
 - **`sealed-with-powers` runs sealed, with none.** The decision names the powers enough of your voices
   vouched for, and the line says so, but no sealed frame takes powers yet (`using-a-creation.md`: powers
-  are given at a card's own address by the worker, not to a frame in the hive). Open for jwize, below.
+  are given at a card's own address by the worker, not to a frame in the hive). Kept as built (jwize,
+  2026-12-04): no powers is strictly less than what your voices allowed.
 - **The line** (`vouchedByLine`): one plain sentence for every decision a hive with requirements gets.
   - Runs: "Runs sealed: vouched for by alice.com, bob.com, which meets your rule of 2 of your 2 voices for
     sealed." At `sealed-with-powers` it adds that enough of them name the powers, and that a sealed page
@@ -620,14 +621,14 @@ not placed.
 
 **Not built, and open**
 
-- **Powers in a sealed frame.** `sealed-with-powers` runs sealed with no powers. Granting the named powers
-  to a frame needs a power channel the frame does not have.
+- **Powers in a sealed frame.** `sealed-with-powers` runs sealed with no powers, as decided (jwize,
+  2026-12-04). Granting the named powers to a frame needs a power channel the frame does not have.
 - **Each name does not open that person's claim yet** (section 6). The line is text.
 - **An old copy of a voice's index keeps an old flag alive.** Any flag a host still names counts
   (jwize, #261), so a host that keeps serving an older index of a voice, from when they flagged, holds pages
   back after they replaced the flag everywhere they write. It only holds, never runs, but the voice cannot
-  lift it on a host they do not write to. Open for jwize: keep "any flag", or order one voice's claims by
-  their own `at`.
+  lift it on a host they do not write to. Kept (jwize, 2026-12-04): a flag wins across hosts, as #261
+  built it.
 - **A host can withdraw a vouch.** A host that lists a voice and serves a newer authentic index of theirs
   that does not name the subject withdraws their vouch there. That too only holds a page back.
 - **Held parts in other sealed pages.** A part the review gate holds is seated, and runs sealed, in a page
@@ -639,8 +640,6 @@ not placed.
 - **The other surfaces.** A part seated in a page, a room's bundle (`room-view.drone.ts` refuses any page
   that would run sealed), the features panel's "blocked" stamp (`show-features.drone.ts` still reads only
   `featureNeedsReview`), mail (step 4), pictures and SVG, bees. Each is later work.
-- **L2.** The requirements document still names voice lists directly, not through meta envelopes. The
-  gate does not depend on it.
 - **Who is asked learns what you open.** With requirements set, opening a held page asks every host the
   hive knows about that page's signature. That is how the index is read (section 2); a reader who wants
   fewer hosts asked has no way to say so yet.
@@ -674,5 +673,11 @@ not placed.
   the way a review of a living site does, but the claimer's judgement may.
 - ~~When one voice's indexes on two hosts name different claims, which is their word: the newest claim by
   its own time, or any flag?~~ **Decided, jwize 2026-12-03: any flag** (fail closed), built with the page
-  gate (`SafetyReading.flags`). Between two claims that are not flags, the newest index still decides.
-- Should a requirements document name its voice lists through meta envelopes (L2)?
+  gate (`SafetyReading.flags`), and kept (jwize, 2026-12-04). Between two claims that are not flags, the newest index still decides.
+- ~~Should a requirements document name its voice lists through meta envelopes (L2)?~~ **Decided, jwize
+  2026-12-04: no.** Each voice list is named directly, as section 3 gives it.
+- ~~Should `sealed-with-powers` run sealed with no powers until a sealed frame can take powers, or be held
+  at `shown`?~~ **Decided, jwize 2026-12-04: run sealed with no powers**, as built. No powers is strictly
+  less than what your voices allowed.
+- Should the `safety` word's list show a flag a voice's index still names on another host, beside that
+  voice's newest word? (This PR shows it, as #261's text reads: the flag is the voice's word.)
