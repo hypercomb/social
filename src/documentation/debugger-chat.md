@@ -59,6 +59,8 @@ Each step leaves the chat and the navigation working in both the Angular shells 
 
 Steps 1 to 4 are small and unblock the most. Steps 7 and 12 are the largest single changes. Steps 5 to 10 and 11 to 15 can be worked in either order after step 4.
 
+**A line a machine says already runs there (2026-12-03), ahead of step 12.** Every door that says a line — a lineup in the keyboard desk, the say door, the Claude bridge — emits `command-line:remote-submit`, and that effect's only listener is the Angular command line. So on the Angular-free page a BARE word bound to a key ran (the desk hands those straight to `SlashBehaviourDrone.execute`) and the same word with an ARGUMENT did not: it cannot be a bare word, so it is kept as a lineup, and the lineup was answered "the command line is not here". The stand-in is `essentials/…/commands/utterance/say-here.ts`: it plans the line with `line-plan.ts` — which asks core's `machine-admission` with the door's own caller, so the gate means the same thing at a front door as at hypercomb.com — and runs each word through the registry, in word order, awaited. It is not step 12: nothing there draws a command line or reads a keystroke, and the line's own structural grammar (a selection, a path, a sigil, a mark, a view) is refused rather than half-run. A line a command line DID hear still runs once, in the shell that heard it: `accept` is synchronous, so the emitter knows before it falls back.
+
 ### Open questions for jwize
 
 1. Reactivity in the ported code: the house pattern (an EventTarget that says "change" and an explicit render), or a small reactive cell in core?

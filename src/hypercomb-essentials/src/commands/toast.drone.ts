@@ -17,6 +17,23 @@
 
 import { EffectBus } from '@hypercomb/core'
 
+/** A PRESS IS A COMMAND WHEN IT CARRIES ONE — a chord (`…:invoke`) or a line
+ *  for the command line to run (`…:submit`, `command-line:remote-submit`).
+ *  Those go out with `emitTransient`, never `emit`: `emit` keeps the payload
+ *  and hands it to every LATER subscriber, so a button pressed before its
+ *  listener mounted ran the word when it mounted — the participant pressed
+ *  once and the line ran later, unasked (the room-asks "Turn on <word>"
+ *  toast, before the command line was up). Every other effect keeps `emit`:
+ *  a toast may open a lazily loaded view, and the bus's replay of the press
+ *  is what opens it (doctrine.spec.ts, "a command is never sent on the
+ *  last-value-replay channel"). Same suffixes as that ratchet. */
+const COMMAND_EFFECT = /:(?:invoke|submit|remote-submit)$/
+
+const press = (effect: string, payload: unknown): void => {
+  if (COMMAND_EFFECT.test(effect)) EffectBus.emitTransient(effect, payload)
+  else EffectBus.emit(effect, payload)
+}
+
 export type ToastType = 'info' | 'success' | 'tip' | 'warning'
 
 /**
@@ -187,7 +204,7 @@ export class ToastDrone extends EventTarget {
   executeAction(id: number): void {
     const toast = this.#toasts.find(t => t.id === id)
     if (!toast?.actionEffect) return
-    EffectBus.emit(toast.actionEffect, toast.actionPayload)
+    press(toast.actionEffect, toast.actionPayload)
     this.dismiss(id)
   }
 
@@ -200,9 +217,7 @@ export class ToastDrone extends EventTarget {
     if (!toast) return
     const action = toast.actions?.[actionIndex]
     if (!action?.effect) return
-    // a button bound to a chord is a command, not a state: never replayed to a late listener
-    if (action.effect === 'keymap:invoke') EffectBus.emitTransient(action.effect, action.payload)
-    else EffectBus.emit(action.effect, action.payload)
+    press(action.effect, action.payload)
     this.dismiss(id)
   }
 
