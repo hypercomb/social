@@ -139,14 +139,16 @@ export type RootScreenShell = {
 /** A root the shell carries by name, and the hosts that serve its files. */
 export type Entrance = { readonly name: string; readonly sig: string; readonly hosts: readonly string[] }
 
-/** The entrances that can be offered: a name, a signature, and nothing twice — pure. */
+/** The entrances that can be offered: a name, a signature, and no name twice — pure.
+ *  Two names may carry the same root (one build published as desktop and
+ *  mobile): each name stays offered. */
 export const usableEntrances = (entrances: readonly Entrance[] | null | undefined): Entrance[] => {
   const seen = new Set<string>()
   return (entrances ?? []).flatMap(entry => {
     const name = String(entry?.name ?? '').trim().toLowerCase()
     const sig = String(entry?.sig ?? '').trim().toLowerCase()
-    if (!name || !SIG_RE.test(sig) || seen.has(sig)) return []
-    seen.add(sig)
+    if (!name || !SIG_RE.test(sig) || seen.has(name)) return []
+    seen.add(name)
     return [{ name, sig, hosts: Array.isArray(entry.hosts) ? entry.hosts.map(String) : [] }]
   })
 }
@@ -511,7 +513,11 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
   const vouches: Promise<Vouch[]> = readVouches(shell).catch(() => [])
   // What the shell carries in its own bytes: read once, never asked of a host.
   const entrances = (() => { try { return usableEntrances(shell.entrances?.()) } catch { return [] } })()
-  const builtIn: Recent[] = entrances.map(entry => ({ sig: entry.sig, from: 'built-in' as const, label: entry.name, where: '', at: '' }))
+  // One row per root: names that share a root read together ("desktop, mobile").
+  const builtIn: Recent[] = [...new Set(entrances.map(entry => entry.sig))].map(sig => ({
+    sig, from: 'built-in' as const, where: '', at: '',
+    label: entrances.filter(entry => entry.sig === sig).map(entry => entry.name).join(', '),
+  }))
 
   const row = (entry: Recent): HTMLLIElement => {
     const li = node('li')

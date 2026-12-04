@@ -491,14 +491,28 @@ describe('the entrances the shell carries', () => {
     document.body.replaceChildren()
   })
 
-  it('offers only a named entry with a signature, once', () => {
+  it('offers only a named entry with a signature, each name once', () => {
     expect(usableEntrances([
       { name: 'Desktop', sig: DESKTOP.toUpperCase(), hosts: ['a'] },
       { name: 'mobile', sig: '', hosts: [] },
-      { name: 'again', sig: DESKTOP, hosts: [] },
+      { name: 'desktop', sig: MOBILE, hosts: [] },
       { name: '', sig: MOBILE, hosts: [] },
     ])).toEqual([{ name: 'desktop', sig: DESKTOP, hosts: ['a'] }])
     expect(usableEntrances(undefined)).toEqual([])
+  })
+
+  it('keeps both names when one build is published as desktop and mobile, and lists that root once', async () => {
+    const shared = [
+      { name: 'desktop', sig: DESKTOP, hosts: [] },
+      { name: 'mobile', sig: DESKTOP, hosts: [] },
+    ]
+    expect(usableEntrances(shared).map(entry => entry.name)).toEqual(['desktop', 'mobile'])
+    sessionStorage.setItem(ROOT_ASK_KEY, '1')
+    void rootScreenGate({ ...shell, entrances: () => shared })
+    await settle()
+    const rows = [...document.querySelectorAll('.hc-root-back li')]
+    expect(rows).toHaveLength(1)
+    expect(rows[0].textContent).toContain('desktop, mobile')
   })
 
   it('takes an entrance by the shell\'s own word: no index, no pool, and a substituted index does not stop it', () => {

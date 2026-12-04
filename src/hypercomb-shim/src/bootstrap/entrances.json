@@ -2,12 +2,12 @@
   "entrances": [
     {
       "name": "desktop",
-      "sig": "b6467b4cd3ba4d515fe53e4d02185ac164a3a637d0973f0577d96213762d7602",
+      "sig": "c3560f46330a6961eba4e1a3a993015dd6cff1f6c239993678d3e33a7d0d61b0",
       "hosts": ["jwize.com", "relay.pluginthematrix.io"]
     },
     {
       "name": "mobile",
-      "sig": "b3ce2aa3da2342c8d4ddc311fc950532f3b6fa22c4ed3b2025402179c316853b",
+      "sig": "c3560f46330a6961eba4e1a3a993015dd6cff1f6c239993678d3e33a7d0d61b0",
       "hosts": ["jwize.com", "relay.pluginthematrix.io"]
     }
   ]
