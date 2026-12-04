@@ -25,8 +25,8 @@ If the same active phrase has more than one eligible destination URL, an in-plac
 ## Hypercomb publications
 
 The settings page has a **Hypercomb publications** section that syncs your
-published domains straight from the signed ledger (default
-`https://pluginthematrix.com/publications.json`). Sync fetches the ledger,
+published domains straight from the signed ledger (default host
+`https://hypercomb.com`, read at its `sign('host:publications')` address). Sync fetches the ledger,
 follows each site's verified head signature, and walks the published tree
 (`layer → children → incidence → layer`), minting one replacement per named
 creation: the phrase is the tile name (dashed cell names also get a spaced

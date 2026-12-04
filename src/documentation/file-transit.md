@@ -33,12 +33,12 @@ Every transport is **per-signature, sequential, uncompressed, and un-cached**.
 
 | Path | Current behavior | Cost | Source |
 |---|---|---|---|
-| Install/sync | `manifest.json` + N separate `GET /<sig>` | N+1 round-trips | `hypercomb-shared/core/layer-installer.ts:49-272` |
-| Resource streaming | one HTTP fetch per resource, on demand (memory→OPFS→host) | 1 RT/resource | `hypercomb-shared/core/store.ts:507-579` |
+| Install/sync | `manifest.json` + N separate `GET /<sig>` | N+1 round-trips | `hypercomb-shared/core/layer-installer.ts` — deleted 2026-08-31; install is replication now ([install-by-replication.md](install-by-replication.md)) |
+| Resource streaming | one HTTP fetch per resource, on demand (memory→OPFS→host) | 1 RT/resource | `hypercomb-runtime/src/store.ts` (`getResource`, `#fetchResourceFromHost`) |
 | Mesh (nostr) | layers as **base64 in-event**, uncompressed, 256KB cap; resources HTTP-only | +33% base64 tax, hits ceiling | `…/sharing/content-broker.drone.ts` |
 | Closure walk | one level deep, each sig fetched individually | N RTs | `…/sharing/decoration-closure.ts` |
 | Caching (relay) | **already** `public, max-age=31536000, immutable` | correct | `hypercomb-relay/relay.js:695` |
-| Caching (client) | ~~`cache: 'no-store'` defeated the relay header~~ → fixed | re-fetches eliminated | `layer-installer.ts:261` |
+| Caching (client) | ~~`cache: 'no-store'` defeated the relay header~~ → fixed | re-fetches eliminated | `layer-installer.ts` (deleted 2026-08-31) |
 | Compression | none at the relay (Node `http`) | full bytes on every cold fetch | — |
 
 > **The relay is the serving surface. Azure is retired.** The old Azure Static Web App /
@@ -79,17 +79,19 @@ the work:
 
 **Deliberately kept `no-store`:** `manifest.json` fetches and HEAD liveness probes
 (`ensure-install.ts`, `sentinel-handler.ts`, `tree-resolver.service.ts`,
-`dcp-installer.service.ts`, `host-sync.service.ts`, `content-broker.drone.ts`). The
-manifest is the one *mutable* discovery doc — caching it would stop prod from detecting
-updates. These lose `no-store` only when Phase 4 makes discovery root-sig-addressed.
+`dcp-installer.service.ts`, `host-sync.service.ts`, `content-broker.drone.ts`;
+`sentinel-handler.ts`, `tree-resolver.service.ts` and `dcp-installer.service.ts`
+were deleted with the DCP on 2026-08-30). The manifest is the one *mutable* discovery
+doc — caching it would stop prod from detecting updates. These lose `no-store` only when Phase 4 makes discovery root-sig-addressed.
 
 **Result:** re-fetches of unchanged content → 0 bytes on the relay path. No protocol
 change. Phase 1 is done.
 
-**Cleanup (Azure retirement):** `scripts/deploy-azure.ps1` and any Azure SWA / CDN
-config (`staticwebapp.config.json` cache rules) are now dead code — the Azure blob path
-that the earlier "Gap B" referred to no longer ships content. Safe to delete in a
-separate housekeeping pass.
+**Cleanup (Azure retirement):** `hypercomb-essentials/scripts/deploy-azure.ps1` was
+deleted on 2026-08-30 (commit `14fd384e3`, "drop Azure blob storage — replication is the
+redundancy") — the Azure blob path that the earlier "Gap B" referred to no longer ships
+content. Azure Static Web Apps still hosts the shell, so its `staticwebapp.config.json`
+files stay.
 
 ## Phase 2 — Compress the mesh path (low effort; unblocks the 256KB cap)
 
@@ -167,10 +169,10 @@ What each serving surface sets today:
 | Surface | Content-Type | Cache-Control | Compression | Source |
 |---|---|---|---|---|
 | **Relay** (`http`) | extension lookup; bare sig → `octet-stream` | `public, max-age=31536000, immutable` ✅ | none | `hypercomb-relay/relay.js:565-582, 691-697` |
-| **Azure blob / SWA** | `--content-type` per file; bare sig → `octet-stream` | **none on upload** → CDN defaults | CDN gzips text by default | `…/scripts/deploy-azure.ps1:400-438` |
+| **Azure blob / SWA** | `--content-type` per file; bare sig → `octet-stream` | **none on upload** → CDN defaults | CDN gzips text by default | `…/scripts/deploy-azure.ps1` (deleted 2026-08-30) |
 | **Service worker** | URL tail authoritative (MIME fix) | mirrors host | passes host encoding through | `hypercomb-web/public/hypercomb.worker.js` |
 | **Client — domain-layer (prod)** | n/a | plain `fetch(url)` → respects relay header ✅ | n/a | `…/layer-install-sources/domain-layer.source.ts:32` |
-| **Client — LayerInstaller** | n/a | `cache: 'no-store'` → **defeats immutable** ❌ | n/a | `layer-installer.ts:261` |
+| **Client — LayerInstaller** | n/a | `cache: 'no-store'` → **defeats immutable** ❌ | n/a | `layer-installer.ts` (deleted 2026-08-31) |
 | **Client — dev-layer** | n/a | `cache: 'no-store'` (intentional) | n/a | `…/layer-install-sources/dev-layer.source.ts:25` |
 
 **Net scope:** immutable caching is **already live** on the relay; Phase 1 is just (A)

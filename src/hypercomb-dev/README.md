@@ -38,7 +38,7 @@ This will compile your project and store the build artifacts in the `dist/` dire
 
 ### Why dev's `initial` budget is larger than web's
 
-`angular.json` sets `initial` to `maximumWarning: 4.2mb` / `maximumError: 4.5mb`.
+`angular.json` sets `initial` to `maximumWarning: 5.6mb` / `maximumError: 6mb`.
 `hypercomb-web` sets `1.8MB` / `2.5MB`. **That gap is by design — do not "fix" it
 by copying web's numbers, and do not relax web's numbers to match dev's.**
 
@@ -46,7 +46,7 @@ The two shells load drones by different mechanisms (see `src/CLAUDE.md`,
 "Dev-time vs Runtime loading"):
 
 - **hypercomb-web never imports essentials.** `grep -r '@hypercomb/essentials'
-  hypercomb-web/src` returns nothing. `LayerInstaller` downloads signed bundles
+  hypercomb-web/src` returns nothing. `ensureInstall()` replicates signed bundles
   into OPFS and `ScriptPreloader` imports them at runtime through an import map.
   Essentials bytes are therefore *deployed content*, not bundle.
 - **hypercomb-dev imports essentials directly**, so breakpoints, source maps and
@@ -77,9 +77,11 @@ Measured production output after that boundary:
 | `hypercomb-dev` | 3.62 MB | 1.27 MB |
 | `hypercomb-web` | 0.89 MB | 1.26 MB |
 
-**The budget still guards against regressions.** Measured initial total is
-**3.62 MB** as Angular counts it, so the warning has ~580 kB of headroom and the
-error ~880 kB.
+**The budget still guards against regressions.** Measured initial total was
+**3.62 MB** as Angular counts it after that boundary. On 2026-11-01 it measured
+**5.30 MB**, from growth spread across hundreds of drones rather than one new
+dependency, and the ceiling was raised to 5.6 MB / 6 MB (PR 45). That leaves
+the warning ~300 kB of headroom and the error ~700 kB.
 Adding a drone or two moves it by single-digit kB; accidentally pulling a heavy library
 into the *initial* graph (a second renderer, a parser, a polyfill bundle) trips
 it immediately. If the error starts firing from honest drone growth rather than

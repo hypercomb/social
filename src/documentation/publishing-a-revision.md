@@ -81,7 +81,7 @@ before. A publish adds two things around them, and neither changes the exit
 code or what anybody is offered:
 
 - **The ship's first act**, before the pool is read: the atoms are copied to
-  this machine's host (`scripts/typescript-ship.ts`, only under `--publish`).
+  this machine's host (`hypercomb-essentials/scripts/typescript-ship.ts`, only under `--publish`).
   `[copy-content] TypeScript — 46 source atom(s), 18.4 MB: 46 copied, 0
   already held → <dir> (before the pool was read)`. A later publish copies
   only the folders whose text changed. A failure is one line and the package

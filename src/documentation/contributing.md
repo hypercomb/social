@@ -67,7 +67,7 @@ the hive is layered. each ring depends only on the rings inside it.
 
 @hypercomb/shared        angular bridge. path aliases. not published to npm.
                          Store (opfs), Lineage (navigation),
-                         Navigation, SecretStore, LayerInstaller,
+                         Navigation, SecretStore,
                          BridgeProviders for angular DI.
                          compiled inline as part of angular app builds.
 
