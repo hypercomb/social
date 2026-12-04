@@ -46,7 +46,10 @@ type Host = {
   listing: string[] | null
   indexes: Record<string, { roots: Record<string, string>; createdAt: number }>
   heap: Map<string, Uint8Array>
+  /** The host answers nothing: its listing, indexes and bytes all fail. */
   down?: boolean
+  /** Only its listing fails. */
+  listingDown?: boolean
 }
 let world: Record<string, Host>
 const host = (name: string): Host => (world[name] ??= { listing: null, indexes: {}, heap: new Map() })
@@ -56,21 +59,30 @@ const put = async (on: string, text: string): Promise<string> => {
   return sig
 }
 const asked: string[] = []
+const indexed: string[] = []
 const deps: SafetyReadDeps = {
   address: meaning => signText(meaning),
   listing: async (name, address) => {
     asked.push(`${name} ${address}`)
-    if (world[name]?.down) throw new Error('unreachable')
+    if (world[name]?.down || world[name]?.listingDown) throw new Error('unreachable')
     const listing = world[name]?.listing
     return listing ? listing.map(key => `${key}\n`).join('') : null
   },
-  index: async (name, pubkey) => world[name]?.indexes[pubkey] ?? null,
-  bytes: async (name, sig) => world[name]?.heap.get(sig) ?? null,
+  index: async (name, pubkey) => {
+    indexed.push(`${name} ${pubkey.slice(0, 1)}`)
+    if (world[name]?.down) throw new Error('unreachable')
+    return world[name]?.indexes[pubkey] ?? null
+  },
+  bytes: async (name, sig) => {
+    if (world[name]?.down) throw new Error('unreachable')
+    return world[name]?.heap.get(sig) ?? null
+  },
 }
 
 beforeEach(() => {
   world = {}
   asked.length = 0
+  indexed.length = 0
   known.network = []; known.carried = []; known.marked = []; known.bound = []
 })
 
@@ -298,6 +310,19 @@ describe('reading the index across hosts', () => {
     expect(reading.flags.map(read => [read.pubkey, read.record])).toEqual([[ALICE, flag]])
   })
 
+  it('two indexes as new as each other that disagree are no word, and a flag either names is read (fail closed)', async () => {
+    const flag = await put('one.example', claimText({ verdict: 'unsafe', level: 'shown' }))
+    const vouch = await put('two.example', claimText())
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: flag }, createdAt: 20 }
+    host('two.example').indexes[ALICE] = { roots: { [KEY]: vouch }, createdAt: 20 }
+    for (const order of [['one.example', 'two.example'], ['two.example', 'one.example']]) {
+      const reading = await readSafetyClaims(SUBJECT, order, deps, [ALICE])
+      expect(reading.claims).toEqual([])
+      expect(reading.flags.map(read => [read.pubkey, read.record, read.hosts])).toEqual([[ALICE, flag, ['one.example']]])
+      expect(reading.unread).toEqual([])
+    }
+  })
+
   it('a newest index that dropped the key withdrew the claim, whatever an older copy says', async () => {
     const old = await put('one.example', claimText())
     host('one.example').listing = [ALICE]
@@ -341,10 +366,77 @@ describe('reading the index across hosts', () => {
     const reading = await readSafetyClaims(SUBJECT, ['down.example', 'one.example'], deps)
     expect(reading.claims.map(read => read.pubkey)).toEqual([ALICE])
     expect(reading.listed).toEqual(['one.example'])
+    expect(reading.unread).toEqual([])
+  })
+
+  it('a host that cannot be read for a voice you named is unread, never their silence', async () => {
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: await put('one.example', claimText()) }, createdAt: 10 }
+    host('down.example').down = true
+    const reading = await readSafetyClaims(SUBJECT, ['down.example', 'one.example'], deps, [ALICE])
+    expect(reading.claims.map(read => read.pubkey)).toEqual([ALICE])
+    expect(reading.unread).toEqual(['down.example'])
+    // An index that is not theirs, or an error, is the same: unknown, not silent.
+    world = {}
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: await put('one.example', claimText()) }, createdAt: 10 }
+    const failing: SafetyReadDeps = { ...deps, index: async (name, pubkey) => { if (name === 'two.example') throw new Error('forged'); return deps.index(name, pubkey) } }
+    expect((await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], failing, [ALICE])).unread).toEqual(['two.example'])
+  })
+
+  it('a key you did not name never adds to what is unread', async () => {
+    host('one.example').listing = [BOB]
+    host('one.example').indexes[BOB] = { roots: { [KEY]: 'e'.repeat(64) }, createdAt: 10 }   // a record no host serves
+    host('down.example').down = true
+    const reading = await readSafetyClaims(SUBJECT, ['down.example', 'one.example'], deps, [ALICE])
+    expect(reading.claims).toEqual([])
+    expect(reading.unread).toEqual(['down.example'])                    // Alice could not be read there; Bob is nobody's concern
+    expect((await readSafetyClaims(SUBJECT, ['one.example'], deps, [ALICE])).unread).toEqual([])
+  })
+
+  it('a record of a voice you named that no host serves whole is unread: it may be a flag', async () => {
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: 'e'.repeat(64) }, createdAt: 10 }
+    expect(await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps, [ALICE])).toMatchObject({ claims: [], flags: [], unread: ['one.example'] })
+    // Bytes that do not hash to the name are no record either.
+    const forged = await put('one.example', claimText({ verdict: 'unsafe', level: 'shown' }))
+    host('one.example').heap.set(forged, new TextEncoder().encode(claimText({ verdict: 'unsafe', level: 'shown', at: 9 })))
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: forged }, createdAt: 10 }
+    expect((await readSafetyClaims(SUBJECT, ['one.example'], deps, [ALICE])).unread).toEqual(['one.example'])
+    // An older record of theirs that no host serves, behind a vouch they signed since, is unread too.
+    const vouch = await put('two.example', claimText())
+    host('two.example').indexes[ALICE] = { roots: { [KEY]: vouch }, createdAt: 30 }
+    const reading = await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps, [ALICE])
+    expect(reading.claims.map(read => [read.pubkey, read.record])).toEqual([[ALICE, vouch]])
+    expect(reading.unread).toEqual(['one.example'])
+  })
+
+  it('a voice silent where the listing could not be read is unread when that silence is as new as their word', async () => {
+    const vouch = await put('two.example', claimText())
+    host('two.example').listing = [ALICE]
+    host('two.example').indexes[ALICE] = { roots: { [KEY]: vouch }, createdAt: 10 }
+    host('one.example').listingDown = true
+    host('one.example').indexes[ALICE] = { roots: {}, createdAt: 20 }       // may have withdrawn here, if the listing names her
+    const newer = await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps, [ALICE])
+    expect(newer.claims.map(read => read.pubkey)).toEqual([ALICE])
+    expect(newer.unread).toEqual(['one.example'])
+    host('one.example').indexes[ALICE] = { roots: {}, createdAt: 5 }        // older than her word: it withdraws nothing
+    expect((await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps, [ALICE])).unread).toEqual([])
+  })
+
+  it('voices only: nobody else\'s index is fetched, and a voice\'s silence where a host lists them still withdraws', async () => {
+    const stranger = await put('one.example', claimText())
+    const vouch = await put('two.example', claimText())
+    host('one.example').listing = [BOB, ALICE]
+    host('one.example').indexes[BOB] = { roots: { [KEY]: stranger }, createdAt: 10 }
+    host('one.example').indexes[ALICE] = { roots: {}, createdAt: 20 }       // she withdrew here, where she is listed
+    host('two.example').indexes[ALICE] = { roots: { [KEY]: vouch }, createdAt: 10 }
+    const reading = await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps, [ALICE], { voicesOnly: true })
+    expect(reading).toMatchObject({ claims: [], flags: [], listed: ['one.example'], unread: [] })
+    expect(indexed.sort()).toEqual(['one.example 1', 'two.example 1'])
+    // Read for everyone, the stranger is there.
+    expect((await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps, [ALICE])).claims.map(read => read.pubkey)).toEqual([BOB])
   })
 
   it('reads nothing for a subject that is not a signature', async () => {
-    expect(await readSafetyClaims('my-page', ['one.example'], deps)).toEqual({ subject: '', claims: [], flags: [], asked: ['one.example'], listed: [] })
+    expect(await readSafetyClaims('my-page', ['one.example'], deps)).toEqual({ subject: '', claims: [], flags: [], asked: ['one.example'], listed: [], unread: [] })
     expect(asked).toEqual([])
   })
 
