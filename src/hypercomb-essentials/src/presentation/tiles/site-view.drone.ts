@@ -48,6 +48,7 @@ import type { BackGesture } from '../../navigation/back-gesture.service.js'
 import { myHiveOrigin, visitorDoorHref } from '../../sharing/visitor-door.view.js'
 import { listTrialVersions, pageHome, releaseTrial, stageTrial, trialBase, trialOf, trialOrigin, trialsReady, trialVersionLabel } from '../../files/try-page.js'
 import { PIXI3D_LENDER_KEY, Pixi3DLender } from './pixi3d-lender.js'
+import { askPageSafety, vouchedByLine, type VouchedByLine } from '../../sharing/page-safety-gate.js'
 
 type MountState = {
   host: HTMLDivElement
@@ -887,8 +888,26 @@ export class SiteViewDrone extends Drone {
 
       // The one question every page surface asks (page-run-gate.ts).
       if (!mayRunPage(segments, cellPageSig)) {
-        this.#teardown()
-        this.#showReviewGate(segments, cellPageSig)
+        // Held: nothing of the page runs while your voices are asked.
+        if (!(this.#mount?.sealed && this.#mount.pageSig === cellPageSig)) {
+          this.#teardown()
+          this.#showReviewGate(segments, cellPageSig)
+        }
+        // THE THIRD WAY THROUGH (page-safety-gate.ts): your requirements, met
+        // by the voices you named, let it run — SEALED, never as you — and a
+        // line beside it says who vouched. Otherwise the line says why not.
+        const safety = await askPageSafety(cellPageSig)
+        if (gen !== this.#gen) return
+        const line = vouchedByLine(safety)
+        if (!safety.runs) {
+          this.#teardown()
+          this.#showReviewGate(segments, cellPageSig, line)
+          return
+        }
+        this.#removeReviewGate()
+        await this.#mountSealedPage(segments, cellPageSig, store, gen)
+        if (gen !== this.#gen) return
+        this.#setVouchedLine(cellPageSig, line)
         return
       }
       this.#removeReviewGate()
@@ -896,6 +915,9 @@ export class SiteViewDrone extends Drone {
       // nothing of this hive in reach (page-run-gate.ts pageRunsSealed).
       if (pageRunsSealed(segments, cellPageSig)) await this.#mountSealedPage(segments, cellPageSig, store, gen)
       else await this.#mountCellPage(segments, cellPageSig, store, gen)
+      // A review, a trusted domain or your own authorship let it through, not
+      // community trust: no vouched-by line stands beside it.
+      if (gen === this.#gen) this.#setVouchedLine(cellPageSig, null)
       return
     }
 
@@ -1892,7 +1914,7 @@ export class SiteViewDrone extends Drone {
    *  resources don't stream. The "Review & enable" action hands the page sig to
    *  the features panel (`feature:review:open`), where the participant reviews
    *  the code and accepts — which writes the verified sig and re-reconciles. */
-  #showReviewGate(segments: readonly string[], sig: string): void {
+  #showReviewGate(segments: readonly string[], sig: string, line: VouchedByLine | null = null): void {
     this.#ensureExitOverlay()   // keep the guaranteed way back to the hive
     let card = this.#reviewOverlay
     if (!card) {
@@ -1911,9 +1933,19 @@ export class SiteViewDrone extends Drone {
       review.className = 'hc-review-btn'
       review.textContent = i18n?.t('review-gate.action') ?? 'Review & enable'
       review.style.cssText = 'margin-top:.5rem;padding:.6rem 1.2rem;border:1px solid rgba(126,182,214,.6);border-radius:var(--hc-radius-control, 2px);background:rgba(126,182,214,.16);color:#eaf3f9;cursor:pointer;font-size:.95rem'
-      card.append(title, body, review)
+      // What your voices said: the "vouched by" line (page-safety-gate.ts).
+      const vouched = document.createElement('div')
+      vouched.className = 'hc-vouched-by'
+      vouched.style.cssText = 'max-width:34rem;line-height:1.5;font-size:.85rem;opacity:.75'
+      card.append(title, body, vouched, review)
       document.body.appendChild(card)
       this.#reviewOverlay = card
+    }
+    const vouched = card.querySelector('.hc-vouched-by') as HTMLDivElement | null
+    if (vouched) {
+      vouched.textContent = line?.text ?? ''
+      vouched.dataset['tone'] = line?.tone ?? ''
+      vouched.hidden = !line
     }
     const btn = card.querySelector('.hc-review-btn') as HTMLButtonElement | null
     if (btn) btn.onclick = () => this.emitEffect('feature:review:open', {
@@ -2011,6 +2043,27 @@ export class SiteViewDrone extends Drone {
       this.#trialOverlay.remove()
       this.#trialOverlay = null
     }
+  }
+
+  /** The "vouched by" line over a page your voices let run sealed
+   *  (page-safety-gate.ts vouchedByLine). It lives in the page's own host, so
+   *  it goes when the page does; null takes it away. */
+  #setVouchedLine(pageSig: string, line: VouchedByLine | null): void {
+    const host = this.#mount?.sealed && this.#mount.pageSig === pageSig ? this.#mount.host : null
+    const old = document.getElementById('hc-site-view-host')?.querySelector('.hc-vouched-by')
+    if (!host || !line) { old?.remove(); return }
+    let bar = host.querySelector('.hc-vouched-by') as HTMLDivElement | null
+    if (!bar) {
+      bar = document.createElement('div')
+      bar.className = 'hc-vouched-by'
+      bar.setAttribute('role', 'status')
+      bar.style.cssText = 'position:absolute;left:0;right:0;bottom:0;padding:.35rem .75rem;'
+        + 'font:.8rem/1.4 system-ui,sans-serif;color:#eaf3f9;background:rgba(10,20,28,.82);'
+        + 'border-top:1px solid rgba(126,182,214,.35);pointer-events:none'
+      host.appendChild(bar)
+    }
+    bar.textContent = line.text
+    bar.dataset['tone'] = line.tone
   }
 
   #removeReviewGate(): void {
