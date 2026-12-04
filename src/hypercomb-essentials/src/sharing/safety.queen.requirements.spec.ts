@@ -29,7 +29,7 @@ vi.mock('./safety-claim.js', async importOriginal => ({
     world.named.push(named)
     world.asked.push([...hosts])
     // Every claim here is read by key: no host listed anybody.
-    return { subject, claims: world.claims, asked: hosts, listed: [] }
+    return { subject, claims: world.claims, flags: [], asked: hosts, listed: [] }
   },
 }))
 
@@ -214,7 +214,7 @@ describe('safety <subject>', () => {
     expect(said.some(line => line.includes('meets your rule for sealed: 1 of the 1 voices you need (alice.com'))).toBe(true)
     expect(said.some(line => line.includes('1 who claimed are not voices you named'))).toBe(true)
     expect(said.at(-1)).toContain('as a page, this is sealed')
-    expect(said.at(-1)).toContain('Nothing runs because of this answer')
+    expect(said.at(-1)).toContain('never as you')
   })
 
   it('counts the hosts claims were read from, though no host listed anybody', async () => {

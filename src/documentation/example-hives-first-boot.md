@@ -42,7 +42,7 @@ Three legs, all reusing existing primitives:
 
 ## 2. The examples manifest (data, not code)
 
-`hypercomb-web/public/examples.json` — deployed with the shell, fetched
+`hypercomb-web/public/example-hives.json` — deployed with the shell, fetched
 lazily (`no-store`) only after the empty-root check passes. Signatures live in
 this data file, never hardcoded in TypeScript (doctrine ratchet). Absent file
 (dev shell, offline) → no offer, no error.
@@ -172,7 +172,7 @@ loop, no idle drift.
   is signature comparison, never storage clearing.
 - **No new pools of meaning**; the dismissed flag is participant-local
   localStorage.
-- **No hardcoded 64-hex sigs in code** — heads live in `examples.json`.
+- **No hardcoded 64-hex sigs in code** — heads live in `example-hives.json`.
 - **Adopt is adopt** — one gesture folds; no merge surface, no target picker.
 
 ## 7. Authoring notes

@@ -760,7 +760,7 @@ The root markers live in a **disconnected reference signature pool**: a scope fo
 
 > **Status: the sigbag marker routes are a DESIGN TARGET, not the current build.** The shipped relay HTTP host serves the flat `/<sig>` heap and a `manifest.json` (keyed by `rootLayerSig`) for discovery; serving the sigbags (see [history-sigbag-as-root.md](history-sigbag-as-root.md)) has not yet replaced the manifest. There is no separate discovery index and no named meta routes: every folder is signature-named, and marker names (zero-padded decimal) plus sig names (64-hex) are the entire URL vocabulary. Treat the marker routes as the agreed destination, with `manifest.json` as the live mechanism in the meantime.
 
-Build output (`hypercomb-essentials/dist/`) is copied to `hypercomb-relay/content/` by `scripts/copy-to-dcp.ts` on every build, so the operator's own machine is always serving the latest content their build produced. See `memory: project_domain_as_identity.md` for the full "host is a verb" doctrine.
+Build output (`hypercomb-essentials/dist/`) is copied to `hypercomb-relay/content/` by `hypercomb-essentials/scripts/copy-content.ts` on every build, so the operator's own machine is always serving the latest content their build produced. See `memory: project_domain_as_identity.md` for the full "host is a verb" doctrine.
 
 > **Legacy-URL fallback:** the relay HTTP host serves the flat bare-sig form first-class and keeps answering the legacy typed paths (`/__layers__/<sig>.json`, etc.) plus `manifest.json` only so already-deployed old-layout content and old clients keep resolving — new builds publish flat sig files only. The retirement of `manifest.json` in favor of sigbag-max discovery (§21.9) remains the open target.
 

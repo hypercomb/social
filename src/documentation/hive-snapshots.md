@@ -1,8 +1,11 @@
 # Hive Snapshots — named restore points for tiles *and* behaviours
 
-> **Status: BUILT (essentials + DCP storage). The cross-origin
-> `save-branch` wire is typechecked on both sides but not yet exercised
-> end-to-end.** See §Verification.
+> **Status: BUILT (essentials).** A snapshot lives in the hive itself: the
+> record rides the resource pool and the root layer's `snapshots` slot
+> holds its signature. The DCP storage half (a named pointer in the
+> installer's `hive` lineage, reached over the sentinel bridge) was deleted
+> with the installer on 2026-08-30 (commit `fc3696c3b`) and was never
+> exercised end-to-end. See §The backup leg.
 
 `/snapshot <name>` freezes the whole hive under a name. `/restore <name>`
 makes it live again. Both tiles and behaviours travel, because they are
@@ -38,28 +41,30 @@ three levels down does not advance the root marker.
 recurses **by location**, resolves each child's own live bag head,
 re-signs bottom-up, and pool-writes the internal nodes. It refuses
 (`null`) rather than seal lossily when a child is cold — a snapshot that
-cannot dereference is worse than no snapshot, so `/snapshot` heals once,
-retries, then fails loud. This is the same discipline `/host` uses.
+cannot dereference is worse than no snapshot, so `/snapshot` fails loud
+and names the location that would not seal. It does not heal and retry:
+the old retry re-committed an ancestor's frozen hint over a newer child
+edit.
 
 ## Three things deliberately NOT in a snapshot
 
 ### 1. The installed module set (`syncSig`)
 
-DCP's sentinel computes `syncSig` over the whole enabled bee set, and it
-is tempting to record it as a "code root" beside the content root. Don't.
+DCP's sentinel computed `syncSig` over the whole enabled bee set, and it
+was tempting to record it as a "code root" beside the content root. Don't.
 That is the participant's **local install state**, not a property of
 their hive — folding it in couples a snapshot to one machine.
 
-Behaviours reach the Beehaviors window regardless; the installer is the
-**sandboxed delivery channel** for the code that implements them, not a
-state axis. When a restored snapshot names a behaviour whose bee is
-absent, the sentinel fetches it by signature, sha256-gated, exactly as
-adopt already does.
+Behaviours reach the Beehaviors window regardless; replication is the
+**delivery channel** for the code that implements them, not a state axis.
+When a restored snapshot names a behaviour whose bee is absent, the
+snapshot does not fetch it: code arrives only by replicating a package,
+verified at admission ([install-by-replication.md](install-by-replication.md)).
 
-Corroborating: the hive deliberately does *not* react to a DCP toggle —
-`bridge.onToggleChanged` is left unset on purpose (`main.ts`), because
-"toggling a feature in DCP must NOT pull or run anything in the live
-session."
+Corroborating, while the DCP existed: the hive deliberately did *not*
+react to a DCP toggle — `bridge.onToggleChanged` was left unset on
+purpose (`main.ts`), because "toggling a feature in DCP must NOT pull or
+run anything in the live session."
 
 ### 2. Feature on/off (the hidden pool)
 
@@ -80,8 +85,8 @@ of the tree while their bags, markers and bytes all survive — which is
 precisely what makes going back work. A parallel enable flag would be a
 second source of truth that drifts from the root.
 
-DCP already works this way: `removeTile` appends a new root that omits
-the tile and retains history.
+The DCP worked this way too: its `removeTile` appended a new root that
+omitted the tile and retained history.
 
 ## Why a layer slot, not a pool
 
@@ -130,7 +135,8 @@ Two safeties:
 
 ## The backup leg
 
-Continuous, and already existed before this feature:
+**Retired — a snapshot is local.** Until 2026-08-30 every commit also
+travelled to the DCP installer, and `/snapshot` leaned on that leg:
 
 ```
 commitLayer / putResource
@@ -142,19 +148,28 @@ commitLayer / putResource
   → receipt in sign('receipts')
 ```
 
-`/snapshot` adds two things:
+`/snapshot` added two things to it:
 
 - **Closure push.** The seal's re-signed *internal* nodes are pool-writes
   with no `content:wrote` echo, so they would dangle in the backup. The
-  queen walks the sealed closure and enqueues them explicitly, then waits
-  (bounded) for receipts. Enqueue happens whether or not an installer is
-  reachable — the queue is on OPFS, so an offline snapshot uploads itself
-  later. Only the *wait* is skipped when no bridge exists.
-- **A named pointer.** `save-branch` with a `sealSig` records the seal in
-  DCP's own `hive` lineage — deliberately NOT `home`, which freezes the
+  queen walked the sealed closure and enqueued them explicitly, then
+  waited (bounded) for receipts. Enqueue happened whether or not an
+  installer was reachable — the queue was on OPFS, so an offline snapshot
+  uploaded itself later. Only the *wait* was skipped when no bridge
+  existed.
+- **A named pointer.** `save-branch` with a `sealSig` recorded the seal
+  in DCP's own `hive` lineage — deliberately NOT `home`, which froze the
   logical *install* root. Two different kinds of "current"; conflating
-  them would make "restore" ambiguous. Pointer only; the bytes came up
-  through the queue.
+  them would have made "restore" ambiguous. Pointer only; the bytes came
+  up through the queue.
+
+The installer and its sentinel bridge were deleted on 2026-08-30 (commit
+`fc3696c3b`), and the push queue behind them on 2026-09-04 (commit
+`2f7364b5b`; `sharing/retired-push-pool.ts` collects what it left on
+disk). Today the seal is a merkle root over content this hive already
+holds: it dereferences here, and it is not an off-machine copy. Getting
+the bytes to another node is a separate act with its own gesture —
+replication from a host, or the host-sync opt-in.
 
 ## Verification
 
@@ -168,23 +183,24 @@ Exercised on the dev shell against a real hive:
 - restore round-trips: restoring the auto restore point brings both back
 - the snapshot index grows across restores, never shrinks
 
-`hive-snapshot-lineage.spec.ts` freezes the DCP storage contract: hive
+`hive-snapshot-lineage.spec.ts` froze the DCP storage contract: hive
 snapshots stay out of the install history, a snapshot is a pointer (no
 closure required), auto-naming, non-signature seals refused, idempotent
-re-snapshot.
+re-snapshot. It was deleted with the DCP app on 2026-08-30.
 
-**Not yet verified:** the cross-origin round trip
+**Never verified, now gone:** the cross-origin round trip
 (`bridge.saveBranch(label, seal)` → sentinel iframe → `saveHiveSnapshot`).
-It needs the web shell and DCP running together with a built essentials,
-which the dev shell cannot exercise.
+It needed the web shell and DCP running together with a built essentials,
+which the dev shell could not exercise; both ends were deleted on
+2026-08-30.
 
 ## Files
 
 | File | Role |
 |---|---|
 | `hypercomb-essentials/src/history/snapshots-slot.ts` | slot registration, `SnapshotRecord`, `readSnapshots`, `findSnapshot` |
-| `hypercomb-essentials/src/commands/snapshot.queen.ts` | `/snapshot` — seal, push closure, record, commit, name in DCP |
+| `hypercomb-essentials/src/commands/snapshot.queen.ts` | `/snapshot` — seal, record, commit, label the restore point |
 | `hypercomb-essentials/src/commands/restore.queen.ts` | `/restore` — confirm, auto restore point, apply seal, repaint |
-| `diamond-core-processor/src/app/core/dcp-domain-storage.service.ts` | `HIVE_LINEAGE`, `saveHiveSnapshot`, `loadHiveSnapshots` |
-| `diamond-core-processor/src/app/sentinel/sentinel-handler.ts` | `save-branch` routes on `sealSig` |
-| `hypercomb-web/src/setup/sentinel-bridge.ts` | `saveBranch(name, sealSig?)` |
+| `diamond-core-processor/src/app/core/dcp-domain-storage.service.ts` | deleted 2026-08-30 — was `HIVE_LINEAGE`, `saveHiveSnapshot`, `loadHiveSnapshots` |
+| `diamond-core-processor/src/app/sentinel/sentinel-handler.ts` | deleted 2026-08-30 — `save-branch` routed on `sealSig` |
+| `hypercomb-web/src/setup/sentinel-bridge.ts` | deleted 2026-08-30 — `saveBranch(name, sealSig?)` |

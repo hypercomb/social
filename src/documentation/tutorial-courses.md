@@ -137,7 +137,7 @@ primary window**, each carrying every behaviour that lives in that window:
 | `window-context` | context window | `/context`, attached-context (portal-drop) narrated |
 | `window-feedback` | feedback window | arrivals and open questions, reach, answering in the row |
 | `window-observe` | observe viewer | `/observe`, and `/host` / `/invite` narrated |
-| `window-publish` | Staging window | `/share` — read-only, never fired |
+| `window-publish` | Share window | `/share` — read-only, never fired |
 | `room-host` | *(none — a behaviour)* | `room host <domain>`, `room host off` — narrated, never fired |
 
 **One lesson is not a window.** `room-host` finishes the sharing story the observe
@@ -163,7 +163,7 @@ narrating over an empty screen.
 
 **Adding a window to the shell means adding a lesson here, in the same pass.**
 The roster and the interface are 1:1 by construction — the same rule the mirror
-applies to tiles and source files.
+applied to tiles and source files.
 
 ## The stage
 

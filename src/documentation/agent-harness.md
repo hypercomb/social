@@ -390,7 +390,7 @@ think less: the lowest effort the adapter knows, for that one ask.
 that its only change verbs were keyword, accent, copy, paste, undo, redo,
 postit, organism and story: `create`, `title`, `hide` and `file` were asleep,
 and a sleeping queen's stand-in carries no `machine` block. A queen that
-declares one now stays awake (`scripts/passive-queen.ts`). `file on <tile>:
+declares one now stays awake (`hypercomb-essentials/scripts/passive-queen.ts`). `file on <tile>:
 <text>` and `file on /<route>: <text>` put a note where the model says.
 There is still NO machine word to change or unlink a note; half of ordinary
 housekeeping waits on that word, and the word is the owner's to name.

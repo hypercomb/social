@@ -170,13 +170,19 @@ describe('doctrine ratchets', () => {
     // goes out with `EffectBus.emitTransient` (no replay).
     //
     //   `:invoke`  -> never. A chord / command stream is always transient.
+    //   `:submit` `:remote-submit` and the `REMOTE_SUBMIT` constant -> never.
+    //     A LINE TO RUN is a command too: replayed, it ran again on whatever
+    //     command line subscribed next, so a toast pressed before the command
+    //     line was up ran its word later, unasked. Every listener of these is
+    //     the command line, mounted at boot: none is a door that needs replay.
     //   `:open` `:toggle` `:run` -> frozen below: today's emit()/emitEffect()
     //     sites. Many are DOORS - the listener is a lazily loaded view that
     //     is made by the first press, and the bus's replay of that press is what
     //     opens it (providers-window.door.spec.ts) - so each entry leaves only
     //     after its listener is shown to be mounted at boot, or its door is
     //     taught to carry the press itself. The list may only shrink.
-    const sent = /\b(?:emit|emitEffect)\(\s*'[^']*:(invoke|open|toggle|run)'/
+    const sent = /\b(?:emit|emitEffect)\(\s*(?:'[^']*:(invoke|remote-submit|submit|open|toggle|run)'|(REMOTE_SUBMIT)\b)/
+    const NEVER: ReadonlySet<string> = new Set(['invoke', 'remote-submit', 'submit', 'REMOTE_SUBMIT'])
     const offenders = (kind: (word: string) => boolean): string[] => {
       const hits = new Set<string>()
       for (const dir of SCAN_DIRS) {
@@ -185,14 +191,14 @@ describe('doctrine ratchets', () => {
         for (const file of files) {
           const code = stripComments(readFileSync(file, 'utf8'))
           for (const m of code.matchAll(new RegExp(sent.source, 'g'))) {
-            if (kind(m[1])) hits.add(relative(ROOT, file).replace(/\\/g, '/'))
+            if (kind(m[1] ?? m[2] ?? '')) hits.add(relative(ROOT, file).replace(/\\/g, '/'))
           }
         }
       }
       return [...hits].sort()
     }
-    assertRatchet(offenders(word => word === 'invoke'), [], 'command stream sent with emit() instead of emitTransient()')
-    assertRatchet(offenders(word => word !== 'invoke'), [
+    assertRatchet(offenders(word => NEVER.has(word)), [], 'command stream sent with emit() instead of emitTransient()')
+    assertRatchet(offenders(word => !NEVER.has(word)), [
       'hypercomb-essentials/src/assistant/agent-log-action.drone.ts',
       'hypercomb-essentials/src/assistant/agent-panel.view.ts',
       'hypercomb-essentials/src/assistant/ai-key.drone.ts',

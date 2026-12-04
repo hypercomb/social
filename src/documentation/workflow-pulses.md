@@ -132,9 +132,6 @@ A drone that:
    post-phase FIFO dispatch, head-sig receipts in
    `sign('workflow:pulses')`.
 4. Designer + `/workflow trigger` authoring surface.
-5. **Mirror in the hive, same pass**: tiles for the three parts under the
-   workflow collection, `part` pheromones, notes carrying this doctrine;
-   a card in the behaviors deck for the pulse behaviour.
 
 ## Litmus recap
 

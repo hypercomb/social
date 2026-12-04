@@ -68,7 +68,7 @@ const ROOM_MEMBER_MAX_BYTES = 4_096 // a claim names a head; it never carries co
 //
 // SITE_BINDINGS is operator configuration, never publisher content. It binds a
 // hostname to the publisher keys allowed to appear there and the lineage each
-// key contributes. DCP keeps publishing through the existing signed hive
+// key contributes. Publishing still goes through the existing signed hive
 // index; the website view is derived from that verified index on every read.
 //
 // { "pluginthematrix.com": {

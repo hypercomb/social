@@ -228,6 +228,23 @@ const safeRead = (read: PlanDeps['read'], text: string): UtteranceReading | null
   try { return read?.(text) ?? null } catch { return null }
 }
 
+/** THE BEHAVIOUR'S OWN ARGUMENT RULE — and a rule that CANNOT BE EVALUATED
+ *  refuses.
+ *
+ *  `undefined` is the admit value here, so swallowing a throw was a fail-open,
+ *  and it was the one direction that matters. The door calls the same rule bare
+ *  (shared command-line.component.ts, in the REMOTE_SUBMIT listener): a throw
+ *  there unwinds out of the listener into the bus's own guard, `complete` is
+ *  never called and the behaviour is never executed — so the door effectively
+ *  fails closed, and every reader of this plan has to agree with it. Since
+ *  2026-12-03 one of those readers EXECUTES (say-here.ts), where disagreeing
+ *  would have meant a line running on a page with no Angular that hypercomb.com
+ *  refuses.
+ *
+ *  It matters most for a rule that is not ours: `machine.refuse` rides the
+ *  census row, so a replicated package supplies its own, and foreign code fails
+ *  closed (documentation it belongs to: the sealed-wrapper doctrine). */
 const safeRefuse = (entry: PlanEntry | undefined, args: string): string | undefined => {
-  try { return entry?.machine?.refuse?.(args) } catch { return undefined }
+  try { return entry?.machine?.refuse?.(args) }
+  catch { return `/${entry?.name ?? ''} could not judge those arguments, so nothing ran` }
 }

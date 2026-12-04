@@ -1,6 +1,6 @@
 # Sealed audiences — one branch, a version per key
 
-**Status:** DESIGNED 2026-10-02. **Built 2026-10-26, as pure parts held by specs, not yet reachable from a switch or word:** the envelope (`sharing/sealed-envelope.ts`; NIP-44 seal per member, canonical bytes, parser) and the signer's `nip44Encrypt`/`nip44Decrypt` (extension passthrough, else this device's key, loaded lazily so the boot lane does not grow); the sealed closure (`sealed-closure.ts`: closure by presence, convergent seal of every atom, key index `{head, atoms: {plain sig: {c, k}}}` sealed under the door secret, every opened atom CHECKED against the signature it was asked by); the index (`hive-pointer.ts`: `sealed` is read, carried by EVERY writer through `signedContent`, pruned with its branch's root, omitted when empty so an index with no private versions is byte-identical, and set by `setHiveSealed`); publish and open (`sealed-publish.ts`: `publishSealed`, `openSealedVersion`, and the live acts `publishPrivate` / `openPrivate`). **Not built:** the private-branch switch in Staging and its words, a private version with NO public root (what the root names is still open), the audiences (NIP-51 lists), and a read-only visitor's page opening a sealed version by itself (an ADOPT opens one since 2026-11-05 — see "The adopter"). `publishPrivate` has not been run against a live host.
+**Status:** DESIGNED 2026-10-02. **Built 2026-10-26, as pure parts held by specs, not yet reachable from a switch or word:** the envelope (`sharing/sealed-envelope.ts`; NIP-44 seal per member, canonical bytes, parser) and the signer's `nip44Encrypt`/`nip44Decrypt` (extension passthrough, else this device's key, loaded lazily so the boot lane does not grow); the sealed closure (`sealed-closure.ts`: closure by presence, convergent seal of every atom, key index `{head, atoms: {plain sig: {c, k}}}` sealed under the door secret, every opened atom CHECKED against the signature it was asked by); the index (`hive-pointer.ts`: `sealed` is read, carried by EVERY writer through `signedContent`, pruned with its branch's root, omitted when empty so an index with no private versions is byte-identical, and set by `setHiveSealed`); publish and open (`sealed-publish.ts`: `publishSealed`, `openSealedVersion`, and the live acts `publishPrivate` / `openPrivate`). **Not built:** the private-branch switch in Share and its words, a private version with NO public root (what the root names is still open), the audiences (NIP-51 lists), and a read-only visitor's page opening a sealed version by itself (an ADOPT opens one since 2026-11-05 — see "The adopter"). `publishPrivate` has not been run against a live host.
 
 jwize, 2026-10-02: *"We should have keys that also serve alternate content from
 directories that have encrypted content so we can have a different build for
@@ -81,7 +81,7 @@ adds the other way to hand it over: sealed to the people who should hold it.
 6. **The acts, each with a word**: name an audience and add or remove members
    (writes its NIP-51 list); publish a branch to an audience; withdraw it. The
    words are settled when this is built (`every-act-has-a-word`), and the
-   Staging window shows one row per audience beside the per-domain switches.
+   Share window shows one row per audience beside the per-domain switches.
 
 Three levels then exist for any branch: **public** (no key), **link** (the
 door secret in `#…`, "anyone with the link"), **audience** (the door secret
@@ -142,7 +142,7 @@ A host is a domain, so a participant's name is their name **at their host**:
    publishers (their `label`) and each active claim; a relay from its writers.
    The domain's primary publisher is `_`. CORS `*`, as NIP-05 requires.
 2. **The hive shows a name wherever it shows a key** (audience members, a
-   host's publishers, the Staging window): a NIP-05 name verified against its
+   host's publishers, the Share window): a NIP-05 name verified against its
    host first; else the profile's name, marked unverified; else a short npub.
 3. **A participant sets their own profile** with one word. The signed kind-0
    event is an atom, named in their index as `nostr:profile`.
@@ -177,7 +177,7 @@ domain — the publish path signs with the key bound to the domain it writes.
    does because envelopes are named by signature).
 4. The publish path for a sealed version.
 5. The read path: the hive and the visitor door, opening in memory.
-6. The words and the Staging window's audience rows.
+6. The words and the Share window's audience rows.
 7. NIP-46 remote signing (the phone), separately.
 
 ## Related
@@ -223,16 +223,16 @@ SETS the tile private, and answers the open question above for a participant's O
 is named in the signed index under a colon root, `private:<sign(key ⏎ lineage)>`, whose value is the envelope's signature. A
 colon root is a system root: never a place, a door or a community item. The sealed closure starts at a CARRIER atom
 `{ kind: 'private-tile', route, head }`, so the route travels inside the seal and the index spells no name. Hosts hold
-ciphertext only. A tile that was staged is switched off in each community, and once the sealed copy is kept its plain root is
+ciphertext only. A tile that was shared is switched off in each community, and once the sealed copy is kept its plain root is
 withdrawn and the hosts are asked to forget its plain bytes (remove-from-my-hosts.md), after the participant says yes; the
 sealed copy is always kept first, so a failure leaves the tile where it was. `private sync` on another device reads this
 key's index on the hosts that hive knows, opens each `private:` root with its own key, keeps every verified atom, and queues
 the tile as an adopt at its route. `private off` stops naming the private copy too. `public` (`sharing/public.queen.ts`) is
-the counterpart: staged on its hosts (with consent, when on none) and switched on in the community of each. The sealed head
+the counterpart: shared on its hosts (with consent, when on none) and switched on in the community of each. The sealed head
 comes from `sealedHeadOf` in publish-branch.ts (the recursive seal, until the flat head map lands). Still open: a private
 tile offered to SOMEONE ELSE who holds no signature of it; bringing private tiles in without the word.
 
-`private on <domain>` names the host on the tile first (the mark only, nothing staged): where a never-staged tile is kept. The
+`private on <domain>` names the host on the tile first (the mark only, nothing shared): where a never-shared tile is kept. The
 copy is sealed to the index's key AND to every key on its key list at that host, so a paired device opens it with its own key;
 a device added later opens only what is kept after it joined (say `private` again). `private sync` is LAST KEPT WINS: a tile
 the device already has at another version is replaced by the kept one as a new revision (`syncResolvedBranch`), and "already
