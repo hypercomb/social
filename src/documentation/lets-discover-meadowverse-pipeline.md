@@ -38,14 +38,16 @@ the infrastructure connecting these two environments is not hypothetical. it is 
 |-----------|-------------|----------------|
 | `SignatureService` | SHA-256 content addressing — every artifact identified by its bytes | `@hypercomb/core` |
 | `LayerInstaller` | downloads + verifies + writes artifacts to OPFS | `hypercomb-shared/core/layer-installer.ts` |
-| `ScriptPreloader` | discovers bees from install manifest, verifies signatures, loads from OPFS | `hypercomb-shared/core/script-preloader.ts` |
-| `DependencyLoader` | resolves namespace dependencies via import map | `hypercomb-shared/core/dependency-loader.ts` |
+| `ScriptPreloader` | discovers bees from install manifest, verifies signatures, loads from OPFS | `hypercomb-runtime/src/script-preloader.ts` |
+| `DependencyLoader` | resolves namespace dependencies via import map | `hypercomb-runtime/src/dependency-loader.ts` |
 | `resolveImportMap()` | scans the dependencies pool (`sign('dependencies')` at the OPFS root; legacy `__dependencies__/` read-fallback while it drains) for dependency aliases, builds dynamic import map | `hypercomb-shared` |
 | service worker | intercepts `/opfs/` requests, serves from OPFS with correct MIME types | per-app `public/` |
 | `manifest.json` | discovery file keyed by `rootLayerSig`; each package entry lists all bees, deps, layers by signature + `beeDeps` for lazy loading | build output |
 | `EffectBus` | pub/sub with last-value replay — bees coordinate without coupling | `@hypercomb/core` |
 
 none of these depend on Angular. none depend on Pixi.js. they are platform-agnostic plumbing. meadowverse would use the exact same `LayerInstaller`, the same `ScriptPreloader`, the same signature verification pipeline. the only difference is what sits on top: Three.js instead of Pixi.js.
+
+> **2026-08-31:** `LayerInstaller` was deleted (commit `568ff890e`); replication replaced it. the replication walker (`hypercomb-runtime/src/replication-walker.ts`, `resolveInventory`) now fetches, sha-256-checks and writes each atom into OPFS, and meadowverse's own `ensure-install.ts` already uses it — see `install-by-replication.md`. wherever this page says `LayerInstaller`, read the walker.
 
 **same dna, different metabolism.** every artifact — layer, dependency, bee, resource — is one of the [distributed network artifacts](dna.md): signature-addressed, immutable, merkle-composed. but they don't all heal the same way at runtime. on the render path, **resources** self-heal: `Store.getResource` resolves memory → OPFS → host (via `ContentBroker.#fetchOverHttp`), sha256-verifies the bytes, writes them through to OPFS, and negative-caches a miss for ~60s. **layers, dependencies, and bees** are OPFS-only on the render path — they heal only through adopt / install / sync, never by streaming mid-render. so the same content-addressed primitive has two metabolisms depending on its kind, and meadowverse inherits both unchanged.
 

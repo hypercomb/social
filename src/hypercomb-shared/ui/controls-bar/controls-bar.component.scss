@@ -13,6 +13,8 @@ $rail-width: 2.55rem;
 // short of this so a long list is clipped rather than run under them.
 $actions-corner: 12rem;
 $zoom-slider-width: 11rem;
+// The air between the slider and the undo corner, a little wider than the band gap.
+$zoom-slider-gap: 0.75rem;
 // The bottom band: one row height (an undo button's) and one gap between its pieces.
 $band-row: 1.875rem;
 $band-gap: 0.3rem;
@@ -348,7 +350,7 @@ $band-gap: 0.3rem;
     - var(--hc-inset-right, 0px)
     - var(--hc-actions-width, #{$actions-corner})
     - 0.675rem - #{$zoom-slider-width}
-    - 2 * #{$band-gap}
+    - #{$zoom-slider-gap} - #{$band-gap}
   );
   // border-box or the opened-out surface's padding is ADDED to max-width and
   // the panel overhangs the corner it was told to keep clear of.
@@ -476,7 +478,7 @@ $band-gap: 0.3rem;
 // slider moves with it; the tags' row stops before the slider.
 .zoom-slider {
   position: fixed;
-  right: calc(0.675rem + var(--hc-inset-right, 0px) + var(--hc-actions-width, #{$actions-corner}) + #{$band-gap});
+  right: calc(0.675rem + var(--hc-inset-right, 0px) + var(--hc-actions-width, #{$actions-corner}) + #{$zoom-slider-gap});
   bottom: calc(0.525rem + var(--hc-band-bottom, 0px));
   z-index: 59995;
   box-sizing: border-box;

@@ -22,12 +22,13 @@
 //
 // ── What is NOT in it ─────────────────────────────────────────────────
 //
-// The installed module set (DCP's `syncSig`) is NOT recorded. That is
-// the participant's local install state, not a property of their hive —
-// folding it in would couple a snapshot to one machine. When a restored
-// snapshot names a behaviour whose bee is absent, the sentinel fetches
-// it BY SIGNATURE, sha256-gated, exactly as adopt already does. The
-// proxy is a delivery mechanism, never snapshot state.
+// The installed module set is NOT recorded. That is the participant's
+// local install state, not a property of their hive — folding it in
+// would couple a snapshot to one machine. When a restored snapshot names
+// a behaviour whose bee is absent, the snapshot does not fetch it: code
+// arrives only by replicating a package, sha256-checked at admission
+// (documentation/install-by-replication.md). Delivery is never snapshot
+// state.
 //
 // Feature on/off is likewise absent, and for a stronger reason: the OFF
 // switch writes a `kind:'hidden'` record into a participant-local pool

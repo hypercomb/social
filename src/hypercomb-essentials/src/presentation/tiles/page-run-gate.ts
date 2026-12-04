@@ -1,17 +1,20 @@
 // presentation/tiles/page-run-gate.ts
 //
-// MAY THIS PAGE RUN HERE? One answer for every surface that mounts a page the
-// participant may not have authored — the site view and the post-it view —
-// so neither can forget to ask. It is T5's activation gate: a FOREIGN page
-// (published by a domain that is not yours, or sitting under an adopted root)
-// runs only once it is verified — reviewed-and-accepted, bypassed, or from a
-// trusted domain (sharing/feature-availability.ts). Your own authoring is
-// never gated.
+// MAY THIS PAGE RUN HERE? The first question every surface that mounts a page
+// the participant may not have authored asks — the site view and the post-it
+// view — so neither can forget to ask. It is T5's activation gate: a FOREIGN
+// page (published by a domain that is not yours, or sitting under an adopted
+// root) runs only once it is verified — reviewed-and-accepted, bypassed, or
+// from a trusted domain (sharing/feature-availability.ts). Your own authoring
+// is never gated.
 //
-// A page that may not run is never blank and never executes: the surface
-// shows it INERT — its text, with nothing that runs (scripts, styles, frames)
-// taken out — until the participant reviews it. The post-it view did not ask
-// at all before 2026-11-04 and re-created every <script> a foreign post-it
+// A page that may not run here is never blank and never executes as you: the
+// surface shows it INERT — its text, with nothing that runs (scripts, styles,
+// frames) taken out, or the review card — until the participant reviews it.
+// One more way through is asked after this, of the hosts: when the voices the
+// participant's safety requirements name vouch for the page, it runs, and only
+// SEALED (sharing/page-safety-gate.ts askPageSafety). The post-it view did not
+// ask at all before 2026-11-04 and re-created every <script> a foreign post-it
 // carried; the site view asked with its own copy of this question.
 
 import { featureNeedsReview, runsSealed } from '../../sharing/feature-availability.js'
@@ -31,7 +34,9 @@ export const pagePublisherDomain = (sig: string): string => {
 }
 
 /** May the page at `sig`, mounted at `segments`, execute — its scripts run,
- *  its resources stream? False means: show it inert and offer the review. */
+ *  its resources stream? False means: show it inert and offer the review,
+ *  unless the voices your safety requirements name vouch for it, and then it
+ *  runs only sealed (sharing/page-safety-gate.ts). */
 export const mayRunPage = (segments: readonly string[], sig: string, publisher: string = pagePublisherDomain(sig)): boolean =>
   !featureNeedsReview(segments, sig, publisher)
 

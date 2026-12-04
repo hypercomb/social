@@ -66,6 +66,21 @@ describe('planLine', () => {
     expect(planLine('docs/guides', deps()).kind).toBe('structure')
   })
 
+  // A RULE THAT CANNOT BE EVALUATED REFUSES. `undefined` is the admit value, so
+  // swallowing the throw was a fail-open — harmless while only the preview read
+  // the plan, load-bearing since say-here.ts runs one.
+  it('a behaviour whose own argument rule throws refuses the line', () => {
+    const census: readonly PlanEntry[] = [
+      ...CENSUS,
+      { name: 'into', description: 'Re-home tiles', machine: { refuse: () => { throw new Error('not here') } } },
+    ]
+    const plan = planLine('/into shelf = alpha', {
+      census, read: (text: string) => readUtterance(text, census), grant: { ...DEFAULT_MACHINE_GRANT, granted: [] },
+    })
+    expect(plan.kind).toBe('word')
+    expect(plan.refused).toMatch(/could not judge those arguments/)
+  })
+
   it('the participant\'s grant refuses before anything runs', () => {
     const plan = planLine('go /intro', deps({ ...DEFAULT_MACHINE_GRANT, reach: 'none', granted: [] }))
     expect(plan.refused).toMatch(/grants a machine nothing/)

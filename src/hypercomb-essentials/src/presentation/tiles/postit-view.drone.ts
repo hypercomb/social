@@ -29,6 +29,7 @@ import { readTilePropertiesAt, tilePictureCandidates } from '../../editor/tile-p
 import { resolveLocalResourceReference } from './local-resource-reference.js'
 import { trackScrollGutter } from './scroll-gutter.js'
 import { SEALED_PAGE_SANDBOX, inertPageText, mayRunPage, pageRunsSealed, sealedPageDocument } from './page-run-gate.js'
+import { askPageSafety, pageSafetyAskingLine, vouchedByLine, type PageSafetyDecision, type VouchedByLine } from '../../sharing/page-safety-gate.js'
 import { trialsReady } from '../../files/try-page.js'
 import { POSTIT_KIND, POSTIT_VIEW, POSTIT_SIZE_KEY } from '../../commands/postit-kind.js'
 import type { PostitPayload } from '../../commands/postit.queen.js'
@@ -44,6 +45,28 @@ type HistoryShape = {
   currentLayerAt(sig: string): Promise<Record<string, unknown> | null>
 }
 const SIG_RE = /^[0-9a-f]{64}$/
+/** What a post shows, read before anything is drawn (#mountPost). */
+type PostShown = {
+  readonly segments: readonly string[]
+  readonly payload: PostitPayload | undefined
+  readonly title: string
+  readonly page: string | null
+  readonly imageSig: string | null
+}
+
+/** How a post is drawn (#drawPost). */
+type PostDraw = {
+  readonly runs: boolean
+  readonly apart: boolean
+  readonly apartDoc?: { readonly srcdoc: string } | null
+  /** Left out: the line the post already shows for this same page. */
+  readonly line: VouchedByLine | null | undefined
+  /** The requirements your voices let the page run under, or null. */
+  readonly vouchedUnder: string | null
+  /** The requirements the line answered to; left out for a line that is no answer. */
+  readonly under?: string
+}
+
 type StoreShape = {
   getResource(sig: string): Promise<Blob | null>
   getResourceLocal?(sig: string): Promise<Blob | null>
@@ -90,6 +113,11 @@ export class PostitViewDrone extends Drone {
   /** What the mounted post shows — its place, its content and its seal. A
    *  reconcile that would show the same leaves the post alone (#mountPost). */
   #shows: string | null = null
+  /** The "vouched by" line the mounted post shows, and for which page. */
+  #line: { readonly sig: string; readonly line: VouchedByLine | null; readonly under: string } | null = null
+  /** The mounted post runs on your voices' word (page-safety-gate.ts): its
+   *  page, and the requirements it was let through under. Null otherwise. */
+  #vouched: { readonly sig: string; readonly requirements: string } | null = null
   /** Stops the scrollbar-width tracker that keeps the × clear of the post's
    *  own scrollbar (scroll-gutter.ts). */
   #gutterOff: (() => void) | null = null
@@ -142,6 +170,9 @@ export class PostitViewDrone extends Drone {
       this.onEffect('takeover:indexed', this.#change)
       this.onEffect('feature:hidden', this.#change)
       this.onEffect('feature:restored', this.#change)
+      // What you require changed (the `safety` word): a post your voices let
+      // run is asked again now (page-safety-gate.ts).
+      this.onEffect('safety:requirements-changed', this.#change)
       // The roster switch writes localStorage and emits — nothing else. Without
       // this the stickies stayed on screen after the behavior was switched off
       // (and stayed missing after it was switched back on) until some unrelated
@@ -672,35 +703,115 @@ export class PostitViewDrone extends Drone {
     // THE GATE (T5 activation, page-run-gate.ts): a page from elsewhere that
     // has not been reviewed here is shown as text, inert — never run, never
     // blank. The site view asks the same question of the same helper.
-    const runs = payload?.htmlSig ? mayRunPage(segments, payload.htmlSig) : true
+    const sig = payload?.htmlSig ?? ''
+    const reviewed = sig ? mayRunPage(segments, sig) : true
+    const shown: PostShown = { segments, payload, title, page, imageSig }
+    // THE THIRD WAY THROUGH (page-safety-gate.ts): a page the gate holds may
+    // still run on the word of the voices your requirements name — SEALED,
+    // never as you — with a line saying who vouched, or why it stays text.
+    // While they are asked it is text, unless it already runs here on their
+    // word and they are asked again under the same requirements: under any
+    // others it is text again before they are asked.
+    let safety: PageSafetyDecision | null = null
+    if (sig && !reviewed) {
+      if (gen !== this.#gen || this.#vm()?.mode !== POSTIT_VIEW) return
+      const up = this.#post?.isConnected && this.#vouched?.sig === sig ? this.#vouched : null
+      // A page whose bytes are not here runs nothing whatever is decided: a
+      // post already showing it is left alone until the answer, not drawn as
+      // text for a moment under the last answer's line.
+      const showsAbsent = page === null && !!this.#post?.isConnected && this.#line?.sig === sig
+      if (!up && !showsAbsent) this.#drawPost(shown, { runs: false, apart: false, line: undefined, vouchedUnder: null })
+      safety = await askPageSafety(sig, undefined, requirements => {
+        if (gen !== this.#gen || this.#vm()?.mode !== POSTIT_VIEW) return
+        // What is on screen already answers to these requirements (the page,
+        // or the text and its line): it stays until they answer again.
+        const standing = up
+          ? this.#vouched === up && up.requirements === requirements
+          : this.#line?.sig === sig && this.#line.under === requirements
+        if (standing) return
+        this.#drawPost(shown, { runs: false, apart: false, line: pageSafetyAskingLine(), vouchedUnder: null })
+      })
+    }
+    const line = safety ? vouchedByLine(safety) : null
+    const runs = reviewed || !!safety?.runs
     // And one that runs but is someone else's runs SEALED, in a frame of its own
     // origin with nothing of this hive in reach (page-run-gate.ts pageRunsSealed).
-    const apart = !!payload?.htmlSig && runs && page !== null && pageRunsSealed(segments, payload.htmlSig)
+    // Until its bytes arrive there is nothing to run: the post says so.
+    const apart = !!sig && runs && page !== null && (!reviewed || pageRunsSealed(segments, sig))
+    const vouchedUnder = !reviewed && safety?.runs ? safety.requirements : null
     if (gen !== this.#gen || this.#vm()?.mode !== POSTIT_VIEW) return
-
-    // A PASS THAT CHANGES NOTHING LEAVES THE POST ALONE. Reconcile runs on
-    // every navigate, synchronize, decoration and enablement event, and a
-    // rebuild here re-ran the page's scripts and flapped `view:active`
-    // 1 → 0 → 1 — which navigation/view-back.ts reads as the view closing: it
-    // drops its history entry (history.back()), the pop comes back as a
-    // `navigate`, and the navigate rebuilt the post again. On arkanoid that
-    // loop ran ~15 times a second from the first background pulse on
-    // (2026-10-24), restarting the page each turn.
-    const shows = [segments.join('\u0000'), payload?.htmlSig ?? '', page === null ? '' : 'arrived', payload?.text ?? '',
-      imageSig ?? '', title, this.#sealedOpen() ? 'sealed' : 'open', runs ? 'runs' : 'inert', apart ? 'apart' : 'here'].join('\u0001')
-    if (this.#post?.isConnected && this.#shows === shows) return
-    // The sealed frame's document is read whole before the swap below, which
-    // stays one synchronous step.
-    const apartDoc = apart && store && payload?.htmlSig && page !== null
-      ? await sealedPageDocument(segments, payload.htmlSig, page, store)
-      : null
+    const draw: PostDraw = { runs, apart, line, vouchedUnder, under: safety?.requirements ?? '' }
+    // A pass that changes nothing leaves the post alone (#keeps): asked first,
+    // so a running page's frame is not read again for nothing.
+    if (this.#keeps(shown, draw)) return
+    // The sealed frame's document is read whole before the swap, which stays
+    // one synchronous step.
+    const apartDoc = apart && store && page !== null ? await sealedPageDocument(segments, sig, page, store) : null
     if (gen !== this.#gen || this.#vm()?.mode !== POSTIT_VIEW) return
+    this.#drawPost(shown, { ...draw, apartDoc })
+  }
 
-    // From here to the append is one synchronous step, so the post swaps in
-    // place and keeps its `view:active` claim: a rebuild is not a close.
+  /** The line a draw shows: the one given, or, left out, the line the post
+   *  already shows for this same page. */
+  #lineFor(sig: string, line: VouchedByLine | null | undefined): VouchedByLine | null {
+    if (line !== undefined) return line
+    return this.#line?.sig === sig ? this.#line.line : null
+  }
+
+  /** The line a draw leaves on the post, and what it answered to. */
+  #lineAfter(sig: string, draw: PostDraw): { readonly sig: string; readonly line: VouchedByLine | null; readonly under: string } {
+    if (draw.line === undefined) return this.#line?.sig === sig ? this.#line : { sig, line: null, under: '' }
+    return { sig, line: draw.line, under: draw.line ? draw.under ?? '' : '' }
+  }
+
+  #showsKey(shown: PostShown, draw: PostDraw, line: VouchedByLine | null): string {
+    const { segments, payload, page, imageSig, title } = shown
+    return [segments.join('\u0000'), payload?.htmlSig ?? '', page === null ? '' : 'arrived', payload?.text ?? '',
+      imageSig ?? '', title, this.#sealedOpen() ? 'sealed' : 'open', draw.runs ? 'runs' : 'inert', draw.apart ? 'apart' : 'here',
+      line ? 'line' : ''].join('\u0001')
+  }
+
+  /**
+   * A PASS THAT CHANGES NOTHING LEAVES THE POST ALONE. Reconcile runs on
+   * every navigate, synchronize, decoration and enablement event, and a
+   * rebuild here re-ran the page's scripts and flapped `view:active`
+   * 1 → 0 → 1 — which navigation/view-back.ts reads as the view closing: it
+   * drops its history entry (history.back()), the pop comes back as a
+   * `navigate`, and the navigate rebuilt the post again. On arkanoid that
+   * loop ran ~15 times a second from the first background pulse on
+   * (2026-10-24), restarting the page each turn.
+   *
+   * Only the words of the "vouched by" line may differ: they change in place,
+   * so a page running on your voices' word is never restarted for them.
+   */
+  #keeps(shown: PostShown, draw: PostDraw): boolean {
+    const sig = shown.payload?.htmlSig ?? ''
+    const line = this.#lineFor(sig, draw.line)
+    if (!this.#post?.isConnected || this.#shows !== this.#showsKey(shown, draw, line)) return false
+    const at = this.#post.querySelector('.postit-vouched-by, .postit-vouched-held')
+    if (at && line && at.textContent !== line.text) at.textContent = line.text
+    this.#line = this.#lineAfter(sig, draw)
+    this.#vouched = draw.vouchedUnder !== null && draw.apart ? { sig, requirements: draw.vouchedUnder } : null
+    return true
+  }
+
+  /** Draw the post. From the removal to the append is one synchronous step,
+   *  so the post swaps in place and keeps its `view:active` claim: a rebuild
+   *  is not a close. */
+  #drawPost(shown: PostShown, draw: PostDraw): void {
+    if (this.#keeps(shown, draw)) return
+    const { payload, title, page, imageSig } = shown
+    const sig = payload?.htmlSig ?? ''
+    const line = this.#lineFor(sig, draw.line)
+    const after = this.#lineAfter(sig, draw)
+    const { runs, apart } = draw
+    const apartDoc = draw.apartDoc ?? null
+
     this.#removePost()
     const host = document.createElement('section')
-    host.className = 'hc-postit-view'
+    // A sealed page and its line stand in one column: the line takes its own
+    // row below the page instead of covering it.
+    host.className = apart ? 'hc-postit-view postit-host-apart' : 'hc-postit-view'
     host.innerHTML = `<style>${POST_CSS}</style>`
 
     const close = document.createElement('button')
@@ -710,7 +821,7 @@ export class PostitViewDrone extends Drone {
     close.textContent = '×'
     close.onclick = () => this.#vm()?.setMode('hexagons')
 
-    if (payload?.htmlSig && !runs) {
+    if (sig && !runs) {
       const note = document.createElement('article')
       note.className = 'postit-paper postit-inert'
       const heading = document.createElement('h1')
@@ -720,9 +831,18 @@ export class PostitViewDrone extends Drone {
       notice.textContent = 'This page came from elsewhere and has not been reviewed here, so it is shown as text and nothing in it runs.'
       const body = document.createElement('p')
       body.textContent = page !== null ? inertPageText(page) : 'This post-it' + String.fromCharCode(39) + 's page has not arrived yet.'
-      note.append(heading, notice, body)
+      note.append(heading, notice)
+      if (line) {
+        // What your voices said, or that they are being asked (page-safety-gate.ts vouchedByLine).
+        const vouched = document.createElement('p')
+        vouched.className = 'postit-inert-notice postit-vouched-held'
+        vouched.setAttribute('role', 'status')
+        vouched.textContent = line.text
+        note.append(vouched)
+      }
+      note.append(body)
       host.append(note)
-    } else if (payload?.htmlSig && apart) {
+    } else if (sig && apart) {
       const paper = document.createElement('article')
       paper.className = 'postit-page postit-apart'
       if (apartDoc) {
@@ -739,7 +859,15 @@ export class PostitViewDrone extends Drone {
         paper.append(note)
       }
       host.append(paper)
-    } else if (payload?.htmlSig) {
+      if (line) {
+        // The "vouched by" line: why someone else's page runs here, sealed.
+        const vouched = document.createElement('p')
+        vouched.className = 'postit-vouched-by'
+        vouched.setAttribute('role', 'status')
+        vouched.textContent = line.text
+        host.append(vouched)
+      }
+    } else if (sig) {
       const paper = document.createElement('article')
       paper.className = 'postit-page'
       // Shadow root: the page is a standalone artifact — its CSS stays its
@@ -793,7 +921,9 @@ export class PostitViewDrone extends Drone {
     // and let the × step aside by that much (scroll-gutter.ts).
     this.#gutterOff = trackScrollGutter(host)
     this.#post = host
-    this.#shows = shows
+    this.#shows = this.#showsKey(shown, draw, line)
+    this.#line = after
+    this.#vouched = draw.vouchedUnder !== null && apart ? { sig, requirements: draw.vouchedUnder } : null
     this.#applyCover()
     this.#setActive(true)
   }
@@ -830,6 +960,8 @@ export class PostitViewDrone extends Drone {
     this.#post?.remove()
     this.#post = null
     this.#shows = null
+    this.#line = null
+    this.#vouched = null
   }
 
   #teardownPost(): void {
@@ -903,6 +1035,10 @@ const POST_CSS = `
 .hc-postit-view{position:fixed;top:0;bottom:0;left:var(--hc-inset-left,0px);right:var(--hc-inset-right,0px);z-index:59992;overflow:auto;background:#101418}
 .postit-page{min-height:100%;background:#fff}
 .postit-apart{display:flex}.postit-apart>iframe{flex:1;display:block;width:100%;min-height:100%;border:0;background:#fff}
+.hc-postit-view.postit-host-apart{display:flex;flex-direction:column;overflow:hidden}
+.postit-host-apart>.postit-apart{flex:1 1 0;min-height:0}
+.postit-host-apart>.postit-apart>iframe{min-height:0;height:100%}
+.postit-vouched-by{flex:0 0 auto;margin:0;padding:.35rem .75rem;font:.8rem/1.4 system-ui,sans-serif;color:#eaf3f9;background:rgba(10,20,28,.92);border-top:1px solid rgba(126,182,214,.35)}
 .postit-paper{box-sizing:border-box;width:min(680px,calc(100% - 2rem));margin:8vh auto;padding:3.2rem 3rem 4.4rem;background:linear-gradient(178deg,#fef9c3 0%,#fde68a 100%);color:#3f350c;box-shadow:0 22px 60px rgba(0,0,0,.5),inset 0 -2.5rem 2rem -2rem rgba(120,90,10,.16);transform:rotate(-.6deg);font-family:'Segoe Print','Comic Sans MS',cursive,system-ui}
 .postit-paper h1{margin:0 0 1.2rem;font-size:1.6rem;line-height:1.25}
 .postit-paper p{margin:0;font-size:1.08rem;line-height:1.75;white-space:pre-wrap}

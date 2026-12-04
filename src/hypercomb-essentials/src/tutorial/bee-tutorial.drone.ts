@@ -20,7 +20,7 @@
 // Run one alone: /tutorial go-in
 // Stop:          /tutorial stop, the Skip button, or Escape.
 
-import { Drone, EffectBus, hypercomb, I18N_IOC_KEY, type I18nProvider } from '@hypercomb/core'
+import { Drone, EffectBus, hypercomb, I18N_IOC_KEY, REMOTE_SUBMIT, type I18nProvider } from '@hypercomb/core'
 import { removeTilesAt } from '../commands/remove-tiles.js'
 import { readTutorialRecord, writeTutorialRecord, clearTutorialRecord, tutorialPlannerSig } from './tutorial-provenance.js'
 import type { HostReadyPayload } from '../presentation/tiles/pixi-host.worker.js'
@@ -613,7 +613,8 @@ export class BeeTutorialDrone extends Drone {
       this.emitEffect('search:prefill', { value: name })
       await this.#pause(170)
     }
-    this.emitEffect('command-line:remote-submit', { text: name })
+    // a line to run is a command: sent once, never replayed to a command line that mounts later
+    EffectBus.emitTransient(REMOTE_SUBMIT, { text: name })
   }
 
   /** One tile, created the way a participant creates one, with its cover baked

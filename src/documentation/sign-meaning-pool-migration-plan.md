@@ -111,7 +111,7 @@ behind the same Store API — it is not part of the executed model.)
   legacy-flat back-compat, sig→scope cache. (The shipped pool is flat-membered;
   the per-scope layout can layer on later.)
 
-## Shipped implementation (the template — `hypercomb-shared/core/store.ts`)
+## Shipped implementation (the template — `hypercomb-runtime/src/store.ts`)
 
 - Pool addresses are **derived at runtime** via
   `SignatureService.sign(new TextEncoder().encode(MEANING).buffer)` — never

@@ -25,6 +25,7 @@
     "build:module": "tsx ./scripts/build-module.ts && tsx ./scripts/copy-content.ts",
     "publish:revision": "tsx ./scripts/publish.ts",
     "replicate:revision": "tsx ./scripts/replicate-public-host.ts",
+    "offer:mail-templates": "tsx ./scripts/offer-mail-templates.ts",
     "build:module:deploy": "tsx ./scripts/publish.ts",
     "copy-content": "tsx ./scripts/copy-content.ts",
     "build:watch": "tsx watch --include \"./src/**/*\" --include \"./scripts/**/*\" ./scripts/build-module.ts",

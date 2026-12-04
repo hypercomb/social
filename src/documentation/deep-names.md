@@ -108,7 +108,7 @@ unrelated top-level place `hyperdex`.
   the key already is a DNS label.
 - `deep-name-live.ts` says whether the name ANSWERS yet: one opaque request,
   remembered for the page, asked again at most once a minute while it fails.
-- The Staging list (`publish-status.drone.ts` `#addressRow`) gives a nested
+- The Share list (`publish-status.drone.ts` `#addressRow`) gives a nested
   place its own name once it answers, and until then keeps
   `<top>.<zone>/<the rest>`, which shares the top place's origin. A signed own
   address always wins.

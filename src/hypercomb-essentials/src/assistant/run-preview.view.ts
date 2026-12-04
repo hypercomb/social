@@ -41,11 +41,11 @@
 // the first call and adds its tag to the ShellSurfaceRegistry.
 
 import {
-  EffectBus, EXTERNAL_ANSWER, EXTERNAL_ASK, I18N_IOC_KEY, currentMachineGrant,
+  EffectBus, EXTERNAL_ANSWER, EXTERNAL_ASK, I18N_IOC_KEY,
   type ExternalAnswer, type ExternalAsk, type I18nProvider,
 } from '@hypercomb/core'
-import { planLine, planOwnLine, type LinePlan, type PlanDeps, type PlanEntry, type Stance } from '../commands/utterance/line-plan.js'
-import type { UtteranceReading } from '../commands/utterance/utterance-reading.js'
+import { planLine, planOwnLine, type LinePlan, type PlanDeps, type Stance } from '../commands/utterance/line-plan.js'
+import { liveLineDeps } from '../commands/utterance/say-here.js'
 
 export const RUN_PREVIEW_SURFACE = 'hc-run-preview'
 export const RUN_PREVIEW_OWNER = '@diamondcoreprocessor.com/RunPreviewView'
@@ -79,20 +79,6 @@ const t = (key: string, fallback: string, params?: Record<string, string | numbe
   return value && value !== key ? value : fallback.replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''))
 }
 
-/** The live census, reader and grant, as the door reads them. */
-const liveDeps = (): PlanDeps => {
-  const slash = ioc()?.get?.('@diamondcoreprocessor.com/SlashBehaviourDrone') as
-    { entries?(): readonly PlanEntry[]; retired?(name: string): PlanEntry['retired'] } | undefined
-  const reader = ioc()?.get?.('@diamondcoreprocessor.com/UtteranceReader') as
-    { read?(text: string): UtteranceReading | null } | undefined
-  return {
-    census: slash?.entries?.() ?? [],
-    read: text => reader?.read?.(text) ?? null,
-    grant: currentMachineGrant(),
-    retired: name => slash?.retired?.(name),
-  }
-}
-
 /** What one line came to, as the bee reported it. */
 type LineResult = { readonly text: string; readonly verdict: string; readonly heard?: readonly string[]; readonly extra?: boolean }
 
@@ -121,8 +107,10 @@ export class RunPreviewElement extends HTMLElement {
   #own: OwnLine | null = null
   #offs: Array<() => void> = []
 
-  /** SEAM: a spec hands in a fixed census. */
-  deps: () => PlanDeps = liveDeps
+  /** The live census, reader and grant, as the door reads them — ONE wiring,
+   *  shared with the stand-in that runs a line where no command line is
+   *  (commands/utterance/say-here.ts). SEAM: a spec hands in a fixed census. */
+  deps: () => PlanDeps = liveLineDeps
 
   connectedCallback(): void {
     ensureStyles()

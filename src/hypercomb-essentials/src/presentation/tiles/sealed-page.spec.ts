@@ -102,7 +102,13 @@ describe('the website view', () => {
     const sealed = body(SITE, 'async #mountSealedPage(')
     expect(sealed).toContain("frame.setAttribute('sandbox', SEALED_PAGE_SANDBOX)")
     expect(sealed).toContain('frame.srcdoc = sealed.srcdoc')
-    expect(sealed).toContain('await composeTraits(segments, await composeDivision(segments, authored))')
+    expect(sealed).toContain('await composeTraits(segments, await composeDivision(segments, authored, seats), seats)')
+    // A page your voices let run is the bytes they vouched for: a part seats into
+    // it only when it may run on its own, and a filler chosen by a mark (no
+    // known place) never. Any other sealed page seats every part.
+    expect(sealed).toContain('const seats = vouchedUnder === null ? undefined : (route: readonly string[] | null, sig: string): boolean => {')
+    expect(sealed).toContain('if (route === null) return false')
+    expect(sealed).toContain('const seated = mayRunPage(route, sig)')
     expect(sealed).not.toContain("createElement('script')")
     expect(sealed).not.toContain('allow-same-origin')
   })
@@ -154,7 +160,7 @@ describe('the parts a page is composed of', () => {
   it('a trait filler or a member not allowed in is left out before its page is read', () => {
     const traits = read('website', 'trait-seat.ts')
     const division = read('presentation', 'tiles', 'division-render.ts')
-    expect(traits).toContain("if (!seats('route' in resolution && resolution.route.length ? resolution.route : at, pageSig)) return null")
+    expect(traits).toContain("if (!seats('route' in resolution && resolution.route.length ? resolution.route : null, pageSig)) return null")
     expect(traits.indexOf('if (!seats(')).toBeLessThan(traits.indexOf('fetchThroughContentHop(pageSig'))
     expect(division).toContain('if (!seats(segments, sig)) return null')
     expect(division.indexOf('if (!seats(segments, sig))')).toBeLessThan(division.indexOf('fetchThroughContentHop(sig'))
@@ -163,11 +169,12 @@ describe('the parts a page is composed of', () => {
 
 describe('the post-it view', () => {
   it('runs someone else\'s page in the sealed wrapper, and re-creates scripts only for its own', () => {
-    expect(POSTIT).toContain('pageRunsSealed(segments, payload.htmlSig)')
-    expect(POSTIT).toContain('} else if (payload?.htmlSig && apart) {')
+    // A page held for review that runs at all runs apart: on your voices' word, never in place.
+    expect(POSTIT).toContain('const apart = !!sig && runs && page !== null && (!reviewed || pageRunsSealed(segments, sig))')
+    expect(POSTIT).toContain('} else if (sig && apart) {')
     expect(POSTIT).toContain("frame.setAttribute('sandbox', SEALED_PAGE_SANDBOX)")
     expect(POSTIT).toContain('frame.srcdoc = apartDoc.srcdoc')
-    expect(POSTIT.indexOf('payload?.htmlSig && apart')).toBeLessThan(POSTIT.indexOf("shadow.querySelectorAll('script')"))
+    expect(POSTIT.indexOf('} else if (sig && apart) {')).toBeLessThan(POSTIT.indexOf("shadow.querySelectorAll('script')"))
     expect(POSTIT).not.toContain('allow-same-origin')
   })
 })

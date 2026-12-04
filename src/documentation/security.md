@@ -310,7 +310,10 @@ opfs is the only persistent storage mechanism. security properties:
   be stored in opfs without application-level encryption.
 - **layer loading.** drone packages are loaded from opfs via dynamic import
   maps. integrity is enforced at three layers: install time
-  (`LayerInstaller` verifies downloaded bytes against expected signature),
+  (the replication walker, `hypercomb-runtime/src/replication-walker.ts`,
+  sha-256-checks every atom against its signature as it is admitted and
+  refuses any that do not match — see `install-by-replication.md`;
+  `LayerInstaller` did this until it was deleted on 2026-08-31),
   bee load time (`ScriptPreloader` re-verifies opfs bytes before import),
   and dependency load time (`DependencyLoader` verifies before import).
   signature mismatch = reject, no fallback. `SignatureStore` caches

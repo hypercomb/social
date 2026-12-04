@@ -395,7 +395,9 @@ sound newcomer never gains any. So:
 
 1. The safety index's own steps 2 and 3 (claims, requirements, `safetyOf`). Nothing here works without them.
    **This is next** (jwize, 2026-12-01): the claim before the tally, since until people can sign claims
-   there is nothing to count.
+   there is nothing to count. Built: the claim (2026-12-01), then requirements, `safetyOf` and reading
+   named voices by key (2026-12-03). A colony can already be named in requirements, by its group mark; it
+   is kept and reported as unread until step 2 here gives a count that can be re-derived.
 2. The group mark as the enrolment mark (`wearEnrollment`), and sealed enumerations for a community on the
    showcase record's pattern, the `tally` dialect in `derivation:dialects`,
    and the default rule as a resource. A community can be tallied and anyone can re-derive and attest it.

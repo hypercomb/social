@@ -4,8 +4,9 @@
 > 2026-09-06; the four re-points of section 6, 2026-09-06; the derived "group"
 > line of section 7, 2026-09-09). Nothing owed.
 
-The Portals panel lets you drag a portal onto an empty hex, name the tile, and
-pick which of the portal's items it gathers. That is the designer. This doc
+The Collections window (`/collections`, once called the Portals panel) lets
+you drag a portal — one of its collections — onto an empty hex, name the tile,
+and pick which of the portal's items it gathers. That is the designer. This doc
 settles what the same drag means when it lands on an EXISTING tile, what the
 name step means there, whether a tile may carry many references, and why four
 people showed up on the root hive uninvited.

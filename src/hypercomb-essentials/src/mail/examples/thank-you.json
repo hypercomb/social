@@ -1,0 +1,15 @@
+{
+  "name": "A thank-you note",
+  "description": "Thank a client, partner or colleague for something specific: what they did, the difference it made, and a look ahead.",
+  "subject": "Thank you for {{thanks_for}}",
+  "holes": {
+    "recipient": { "type": "text", "required": true, "label": "Who you are writing to", "max": 120 },
+    "thanks_for": { "type": "text", "required": true, "label": "What you are thanking them for, as it follows \"Thank you for\", such as \"your help with the launch\"", "max": 80 },
+    "difference": { "type": "text", "required": true, "label": "The difference it made, in a sentence or two", "max": 1000 },
+    "look_ahead": { "type": "text", "label": "A look ahead, as a full sentence, such as \"I look forward to working with you again in March.\"", "max": 400 },
+    "sender": { "type": "text", "required": true, "label": "Your name", "max": 120 },
+    "sender_title": { "type": "text", "label": "Your title and company", "max": 160 }
+  },
+  "text": "Hello {{recipient}},\n\nThank you for {{thanks_for}}.\n\n{{difference}}\n\nThank you again. {{look_ahead}}\n\nKind regards,\n{{sender}}\n{{sender_title}}",
+  "html": "<p>Hello {{recipient}},</p><p>Thank you for {{thanks_for}}.</p><p>{{difference}}</p><p>Thank you again. {{look_ahead}}</p><p>Kind regards,<br>{{sender}}<br>{{sender_title}}</p>"
+}

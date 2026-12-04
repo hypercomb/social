@@ -1,0 +1,20 @@
+{
+  "name": "A meeting request",
+  "description": "Ask someone for a meeting: what it is about and why it matters to them, how long it takes and what you will cover, the times you can offer, where you will meet, and links to join and to book a time.",
+  "subject": "Meeting request: {{topic}}",
+  "holes": {
+    "recipient": { "type": "text", "required": true, "label": "Who you are writing to", "max": 120 },
+    "topic": { "type": "text", "required": true, "label": "What the meeting is about, such as \"the proofs for the spring catalogue\"", "max": 100 },
+    "reason": { "type": "text", "required": true, "label": "Why it matters to them, in a sentence or two", "max": 600 },
+    "duration": { "type": "text", "required": true, "label": "How long it will take, such as \"30 minutes\"", "max": 60 },
+    "agenda": { "type": "list", "of": "text", "required": true, "label": "What you will cover", "max": 6 },
+    "times": { "type": "list", "of": "text", "required": true, "label": "Times you can offer, each with your time zone, such as \"Tuesday, December 8, 10:00 AM EST\"", "max": 3 },
+    "place": { "type": "text", "required": true, "label": "Where or how you will meet, such as an address or a video call", "max": 200 },
+    "call": { "type": "url", "label": "A link to join the video call" },
+    "reply": { "type": "url", "label": "A link where they can book a time" },
+    "sender": { "type": "text", "required": true, "label": "Your name", "max": 120 },
+    "sender_title": { "type": "text", "label": "Your title and company", "max": 160 }
+  },
+  "text": "Hello {{recipient}},\n\nCould we meet to discuss {{topic}}? {{reason}}\n\nIt should take about {{duration}}, and I will keep it focused on:\n  {{agenda}}\n\nI am available at any of these times:\n  {{times}}\n\nWhere: {{place}} {{call}}\n\nPlease pick a time that suits you, or suggest another that works better. {{reply}}\n\nThank you for your time.\n\nKind regards,\n{{sender}}\n{{sender_title}}",
+  "html": "<p>Hello {{recipient}},</p><p>Could we meet to discuss {{topic}}? {{reason}}</p><p>It should take about {{duration}}, and I will keep it focused on:</p><ul>{{agenda}}</ul><p>I am available at any of these times:</p><ul>{{times}}</ul><p><strong>Where:</strong> {{place}}<br>{{call}}</p><p>Please <a href=\"{{reply}}\" rel=\"noopener\">pick a time that suits you</a>, or suggest another that works better.</p><p>Thank you for your time.</p><p>Kind regards,<br>{{sender}}<br>{{sender_title}}</p>"
+}

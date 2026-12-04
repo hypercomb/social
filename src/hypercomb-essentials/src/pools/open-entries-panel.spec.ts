@@ -398,6 +398,50 @@ describe('the card asks one thing', () => {
   })
 })
 
+describe('the card keeps up while it is up', () => {
+  it('shows a phone\'s post on a quiet read, without "Reading..." and without taking back what was said', async () => {
+    leader.read.mockResolvedValue(read([pool({ entries: 0 })]))
+    const { control, find, lead } = mounted()
+    await control.begin()
+    const words = (): string => find('hc-posts-pool-words').textContent ?? ''
+    const before = words()
+    leader.close.mockResolvedValue({ ok: true, said: 'The host says it is closed.' })
+    leader.read.mockResolvedValue(read([pool({ entries: 0 })]))
+    await control.close(pool({ entries: 0 }))
+    expect(lead()).toBe('The host says it is closed.')
+    leader.read.mockResolvedValue(read([pool({ entries: 1 })]))
+    const seen: string[] = []
+    const watch = new MutationObserver(() => seen.push(lead()))
+    watch.observe(find('hc-posts-say'), { childList: true, characterData: true, subtree: true })
+    await control.poll()
+    watch.disconnect()
+    expect(words()).not.toBe(before)
+    expect(words()).toContain('1')
+    expect(control.state.reading).toBe(false)
+    expect(seen.some(text => text.includes('Reading'))).toBe(false)
+    expect(lead()).toBe('The host says it is closed.')
+  })
+
+  it('stands aside while the form, a confirm or a press is up, and keeps what it shows when a read fails', async () => {
+    const { control } = mounted()
+    await control.begin()
+    expect(control.state.forming).toBe(true)
+    leader.read.mockClear()
+    await control.poll()
+    expect(leader.read).not.toHaveBeenCalled()
+    control.cancel()
+    await control.recycle(pool())
+    await control.poll()
+    expect(leader.read).not.toHaveBeenCalled()
+    control.cancel()
+    leader.read.mockResolvedValue({ ok: false, why: 'no-host', reason: 'Name the host your index is kept on first.', whose: 'leader' })
+    const before = control.state
+    await control.poll()
+    expect(leader.read).toHaveBeenCalledTimes(1)
+    expect(control.state).toBe(before)
+  })
+})
+
 describe('the card, as a dialog', () => {
   it('is a named modal dialog; Escape and a press on the dark close it, a press on the card does not', async () => {
     const dismissed = vi.fn()
@@ -431,6 +475,30 @@ describe('the card, as a dialog', () => {
     card.element.querySelector('.hc-posts-confirm')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     expect(control.state.confirm).toBeNull()
     expect(dismissed).not.toHaveBeenCalled()
+  })
+
+  it('closes on Escape with the focus left outside it, and the hive under it never hears that Escape', () => {
+    const dismissed = vi.fn()
+    const heard = vi.fn()
+    const outside = document.createElement('input')
+    document.body.append(outside)
+    document.addEventListener('keydown', heard, true)
+    const control = new EntryPostsControl({ say, onChange: () => undefined })
+    const card = entryPostsPanel(say, control.actions, () => NOW * 1000, { onDismiss: dismissed })
+    card.update(control.state)
+    document.body.append(card.element)
+    outside.focus()
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    outside.dispatchEvent(escape)
+    expect(dismissed).toHaveBeenCalledTimes(1)
+    expect(escape.defaultPrevented).toBe(true)
+    expect(heard).not.toHaveBeenCalled()
+    // Gone, it answers nothing: the hive has its Escape back.
+    card.dispose()
+    outside.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(dismissed).toHaveBeenCalledTimes(1)
+    expect(heard).toHaveBeenCalledTimes(1)
+    document.removeEventListener('keydown', heard, true)
   })
 
   it('keeps a key from reaching the hive behind it', () => {

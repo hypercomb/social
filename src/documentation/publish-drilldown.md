@@ -1,4 +1,4 @@
-# The Staging window: stage in a domain, publish in your community
+# The Share window: share in a domain, publish in your community
 
 jwize, 2026-11-04 (the drilldown), reshaped 2026-11-16: "You should have your own domain and the
 community separate since you are feeding the community from all domains including yourself. Then there
@@ -7,26 +7,26 @@ through domains and publish live. You stage and then publish in community. And y
 hypercomb.io or your host. So locally the publishing should now be called staging."
 
 ```
-Staging / <the tile you are on>                          ×
+Share / <the tile you are on>                            ×
 [ search domains and apps                              ]
-[ Stage changes (3)                                    ]
+[ Share changes (3)                                    ]
 
-  diversity_3  Your community · jwize.com   2 live · 3 staged   ›
+  diversity_3  Your community · jwize.com   2 live · 3 shared   ›
 
 DOMAINS
-  home      jwize.com  YOURS     2 apps staged here      ›
-  language  hypercomb.com        2 apps staged here      ›
-  language  revolucionstyle.com  3 apps staged here      ›
+  home      jwize.com  YOURS     2 apps shared here      ›
+  language  hypercomb.com        2 apps shared here      ›
+  language  revolucionstyle.com  3 apps shared here      ›
 ```
 
 ## Two acts
 
-- **Stage, in a domain.** Press a domain (yours first, then every host you carry) and its creations are
-  switches, **on or off** and nothing else. On stages the creation on that domain — sealed, uploaded,
+- **Share, in a domain.** Press a domain (yours first, then every host you carry) and its creations are
+  switches, **on or off** and nothing else. On shares the creation on that domain — sealed, uploaded,
   its door opened, one signed index rewrite (`publish:doors` with that one zone). Off takes it off. A
   row switched off stays listed (dimmed) until the window closes, or it could not be switched back.
 - **Publish, in your community.** Your community is apart, at the top, on your own domain (the public
-  host you named). Everything on in any domain stands in it: **gray** while it is only staged, **lit**
+  host you named). Everything on in any domain stands in it: **gray** while it is only shared, **lit**
   once it is live in the owners' signed `showcase:<zone>`. A press on a gray one publishes it live
   (your own creation is optimized first); a press on a lit one takes it out. **Both ways (jwize
   2026-11-16: "any bound items turn off on the domains … are bidirectional"):** one of your own taken out of
@@ -44,12 +44,12 @@ community and how it stays in step with the front door is in `showcase.md`, "The
 Always at the top. It searches whatever list is showing: domains by name, creations by path, the
 community by name or by a domain a version is on.
 
-## Stage changes
+## Share changes
 
-At the top, always. It stages again every creation on the showing list that has moved on from what
+At the top, always. It shares again every creation on the showing list that has moved on from what
 its domains serve (`drift`, `gone`) — inside a domain, those on there — one after another, deepest
 first (`publish:run-many`). While a sweep is still reading it says *checking*, never *nothing to
-stage*.
+share*.
 
 ## Verified passively (jwize 2026-11-16)
 
