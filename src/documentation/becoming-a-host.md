@@ -473,7 +473,7 @@ two keys.
    file of really signed chains that pins the worker to core's answers.
    **Host logic built 2026-10-24** (`blossom-worker/key-lists.js`, using
    core's rules, with `key-list.vector.json` from
-   `scripts/key-list-vector.mjs`, and specs on both sides), and wired into
+   `hypercomb-relay/blossom-worker/scripts/key-list-vector.mjs`, and specs on both sides), and wired into
    `worker.js`: the route, NIP-98 and BUD-02 auth, index reads and writes,
    with `key-lists.worker.spec.js` driving it through the worker's own doors.
 3. Client: the publish path signs with the device's key and addresses by

@@ -254,6 +254,14 @@ export interface SafetyReading {
   readonly subject: string
   /** One per claimer, by key. */
   readonly claims: readonly SafetyClaimRead[]
+  /** FLAGS ELSEWHERE (fail closed, 2026-12-03): an `unsafe` claim about this
+   *  subject that some host's current index for a key still names, when that
+   *  is not the key's word in `claims`. Indexes are per host and any write
+   *  re-signs one, so "the newest index" can be a host where the claimer only
+   *  vouched while another host still holds their flag. `safetyOf` holds a
+   *  level back for any of these: a flag is withdrawn only by dropping it on
+   *  each host that names it. */
+  readonly flags: readonly SafetyClaimRead[]
   /** The hosts asked, and the ones that listed anybody. */
   readonly asked: readonly string[]
   readonly listed: readonly string[]
@@ -291,7 +299,7 @@ export const readSafetyClaims = async (
 ): Promise<SafetyReading> => {
   const key = safetyKey(subject)
   const asked = [...new Set(hosts.map(host => String(host ?? '').trim()).filter(Boolean))]
-  if (!key) return { subject: '', claims: [], asked, listed: [] }
+  if (!key) return { subject: '', claims: [], flags: [], asked, listed: [] }
   const sig = key.slice(SAFETY_PREFIX.length)
   const pool = await deps.address(key)
   const voices = [...new Set(named.map(voice => String(voice ?? '').trim().toLowerCase()).filter(voice => SIG_RE.test(voice)))]
@@ -316,25 +324,44 @@ export const readSafetyClaims = async (
   const byKey = new Map<string, Seen[]>()
   for (const { seen } of perHost) for (const entry of seen) byKey.set(entry.pubkey, [...(byKey.get(entry.pubkey) ?? []), entry])
 
-  const claims = (await Promise.all([...byKey].map(async ([pubkey, seen]): Promise<SafetyClaimRead | null> => {
+  /** The claim a record names, read from the hosts that name it first, then any. */
+  const open = async (record: string, holders: readonly string[]): Promise<SafetyClaimRecord | null> => {
+    for (const host of [...holders, ...asked.filter(other => !holders.includes(other))]) {
+      const text = await verified(deps, host, record)
+      if (text === null) continue
+      // The bytes are the record whoever served them: what they say is final.
+      return parseSafetyClaim(text, sig)
+    }
+    return null
+  }
+
+  const read = await Promise.all([...byKey].map(async ([pubkey, seen]): Promise<{ claim: SafetyClaimRead | null; flags: SafetyClaimRead[] }> => {
     const newest = Math.max(...seen.map(entry => entry.createdAt))
     const current = seen.filter(entry => entry.createdAt === newest)
     // The claimer's newest word, wherever it was read: an index that dropped
     // the key withdrew the claim, whatever an older copy elsewhere still says.
     const record = current.find(entry => entry.record)?.record ?? ''
-    if (!record || current.some(entry => entry.record !== record)) return null
+    const agreed = !!record && !current.some(entry => entry.record !== record)
     const holders = current.map(entry => entry.host)
-    for (const host of [...holders, ...asked.filter(other => !holders.includes(other))]) {
-      const text = await verified(deps, host, record)
-      if (text === null) continue
-      const claim = parseSafetyClaim(text, sig)
-      // The bytes are the record whoever served them: what they say is final.
-      return claim ? { pubkey, record, claim, signedAt: newest, hosts: holders } : null
+    const found = agreed ? await open(record, holders) : null
+    const claim: SafetyClaimRead | null = found ? { pubkey, record, claim: found, signedAt: newest, hosts: holders } : null
+    // Every other record a host's current index still names for this key: a
+    // flag there is read whatever the newest index says (fail closed).
+    const others = new Map<string, Seen[]>()
+    for (const entry of seen) if (entry.record && entry.record !== claim?.record) others.set(entry.record, [...(others.get(entry.record) ?? []), entry])
+    const flags: SafetyClaimRead[] = []
+    for (const [other, where] of others) {
+      const said = await open(other, where.map(entry => entry.host))
+      if (said?.verdict !== 'unsafe') continue
+      flags.push({ pubkey, record: other, claim: said, signedAt: Math.max(...where.map(entry => entry.createdAt)), hosts: where.map(entry => entry.host) })
     }
-    return null
-  }))).filter((entry): entry is SafetyClaimRead => entry !== null).sort((a, b) => a.pubkey.localeCompare(b.pubkey))
+    return { claim, flags }
+  }))
+  const byPubkey = (a: SafetyClaimRead, b: SafetyClaimRead): number => a.pubkey.localeCompare(b.pubkey) || a.record.localeCompare(b.record)
+  const claims = read.map(each => each.claim).filter((entry): entry is SafetyClaimRead => entry !== null).sort(byPubkey)
+  const flags = read.flatMap(each => each.flags).sort(byPubkey)
 
-  return { subject: sig, claims, asked, listed: perHost.filter(host => host.listed).map(host => host.host) }
+  return { subject: sig, claims, flags, asked, listed: perHost.filter(host => host.listed).map(host => host.host) }
 }
 
 /** What a claim says was checked, in the claimer's words: the resource its

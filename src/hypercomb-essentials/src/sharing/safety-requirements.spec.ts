@@ -320,6 +320,13 @@ describe('safetyOf', () => {
     expect(safetyOf(SUBJECT, 'page', [said(ALICE)], null).level).toBe('shown')
   })
 
+  it('fails closed on a flag any host still names: a newer vouch from the same voice does not lift it', () => {
+    const held = requiring('sealed', [voice(ALICE), voice(BOB)], 1)
+    const answer = safetyOf(SUBJECT, 'page', [said(ALICE, {}, 300), said(ALICE, { verdict: 'unsafe', level: 'shown' }, 100), said(BOB)], held)
+    expect(answer).toMatchObject({ level: 'shown', met: null, unlisted: 0 })
+    expect(answer.levels[1]).toMatchObject({ held: true, flagged: [{ key: ALICE, domain: '' }], vouched: [{ key: BOB, domain: '' }] })
+  })
+
   it('meets a level when enough of your voices vouch, and says who', () => {
     const held = requiring('sealed', [voice(ALICE, 'alice.com'), voice(BOB)], 2)
     const answer = safetyOf(SUBJECT, 'page', [said(ALICE), said(BOB), said(CAROL)], held)
@@ -363,6 +370,18 @@ describe('safetyOf', () => {
     // A domain flags when any key on it flags, and then it does not vouch.
     const flagged = safetyOf(SUBJECT, 'page', [said(ALICE), said(BOB, { verdict: 'unsafe', level: 'shown' }), said(CAROL)], held)
     expect(flagged.levels[1]).toMatchObject({ met: false, held: true, counted: { vouch: 1, flag: 1, of: 2 } })
+  })
+
+  it('fails closed: a flag of one voice outweighs a newer vouch of theirs, whatever the order given', () => {
+    const held = requiring('sealed', [voice(ALICE)])
+    const flag = said(ALICE, { verdict: 'unsafe', level: 'shown' }, 10)
+    const vouch = said(ALICE, {}, 30)
+    for (const claims of [[flag, vouch], [vouch, flag]]) {
+      const answer = safetyOf(SUBJECT, 'page', claims, held)
+      expect(answer).toMatchObject({ level: 'shown', met: null })
+      expect(answer.levels[1]).toMatchObject({ held: true, flagged: [{ key: ALICE }], vouched: [] })
+    }
+    expect(safetyOf(SUBJECT, 'page', [vouch], held)).toMatchObject({ level: 'sealed' })
   })
 
   it('counts a vouch only for what it says the bytes are, and only up to its level', () => {

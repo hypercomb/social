@@ -7,8 +7,8 @@ nothing about the other two.
 | What | Rail | Command / trigger |
 |---|---|---|
 | **Content** (a branch, a site, an example hive) | Bridge → relay → R2 CDN | `npm run publish:content -- /branch --r2` |
-| **Modules** (essentials packages — bees, deps, layers) | Build → DCP/web/relay (+ Azure blob on deploy) | `npm run deploy:essentials` |
-| **Apps** (web shell, DCP, presentation) | GitHub Actions → Azure Static Web Apps | push to `main` / `development` |
+| **Modules** (essentials packages — bees, deps, layers) | Build → web/relay | `npm run deploy:essentials` |
+| **Apps** (web shell, presentation) | GitHub Actions → Azure Static Web Apps | push to `main` / `development` |
 
 ---
 
@@ -60,17 +60,16 @@ via the static-follow boot poll for hives adopted from a hive-link
 
 `hypercomb-essentials/scripts/build-module.ts` builds signature-addressed
 bundles; `chain-manifest.ts` mints the revision (fresh→v1, changed→v(max+1),
-identical re-deploy adopts the existing version); `copy-to-dcp.ts` ships the
-SAME merged manifest to all three local targets so chains can't diverge:
+identical re-deploy adopts the existing version); `copy-content.ts` ships the
+SAME merged manifest to both local targets so chains can't diverge:
 
-1. `diamond-core-processor/public/` (mirrored)
-2. `hypercomb-web/public/content/` (mirrored — the web shell's bundled source)
-3. `hypercomb-relay/content/` (**additive** — never pruned; also holds content)
+1. `hypercomb-web/public/content/` (mirrored — the web shell's bundled source)
+2. `hypercomb-relay/content/` (**additive** — never pruned; also holds content)
 
 | Command | Effect |
 |---|---|
-| `npm run build:essentials` | Build + copy to the three targets (local only) |
-| `npm run deploy:essentials` | Same, plus `deploy-azure.ps1` → Azure blob `storagehypercomb/dcp` |
+| `npm run build:essentials` | Build + copy to the two targets (local only) |
+| `npm run deploy:essentials` | Runs essentials `publish:revision` — see [publishing-a-revision.md](publishing-a-revision.md) |
 | `npm run mirror:content` | Flat sig blobs → Azure `content` container (broker fallback host) |
 
 No git commit is ever required — the build reads the working tree; the
@@ -82,10 +81,9 @@ All ride `Azure/static-web-apps-deploy@v1` from `.github/workflows/`:
 
 | Workflow | Branch | Deploys | Notes |
 |---|---|---|---|
-| `deploy-live-application.yml` | `main` | web shell → hypercomb.io | ALSO publishes essentials to Azure blob and hard-verifies its manifest |
+| `deploy-live-application.yml` | `main` | web shell → hypercomb.io | builds essentials into the shell's `public/content/` |
 | `deploy-devevelopment-application.yml` | `development` | web shell (dev env) | no essentials blob publish |
 | `deploy-playground-application.yml` | `playground-*` | web shell | calls `ng build` directly — **skips `prebuild:web`**, ships committed `public/content/` as-is |
-| `deploy-dcp-application.yml` | both | DCP installer | flat sig-file count + manifest key verify |
 | `deploy-inspired-by-humans-application.yml` | both | static site | path-filtered |
 
 Check a "live doesn't have my change" complaint with `gh run list
@@ -94,11 +92,25 @@ the upload and live stays frozen at the last success.
 
 ## 4. A deploy is not an update
 
-The web shell is push-only (`ensure-install.ts`): boot reads OPFS only and
-never compares against `/content/manifest.json`. A green deploy changes the
-SERVER; every returning client keeps its installed bees. New bytes reach a
-profile only via DCP sentinel push, `window.upgradeHypercomb()` /
-`?upgrade=1`, or a fresh (incognito) client.
+Boot runs the package the hive already holds (`ensure-install.ts`): it reads
+OPFS only and never compares against `/content/manifest.json`. A green deploy
+changes the SERVER; every returning client keeps its installed bees. New bytes
+reach a hive only by replication from a host — see
+[install-by-replication.md](install-by-replication.md):
+
+- **A first install** (a fresh or incognito browser) replicates the root the
+  followed publisher signed, from the hosts the shell carries
+  (`installFromHosts`).
+- **An update** starts as a revision: `npm run publish:revision`
+  ([publishing-a-revision.md](publishing-a-revision.md)) advances the signed
+  `install:<name>` root. Once per boot the update scout reads that root; when
+  it differs from what runs here, the update notice lights. The participant
+  takes it in the Packages window (`/upgrade`), or `upgrade allow` takes the
+  followed publisher's updates on their own.
+
+Nothing pushes bytes into a hive. The DCP installer and its sentinel push were
+deleted on 2026-08-30 (commit `fc3696c3b`); `window.upgradeHypercomb()` and
+`?upgrade=1` were removed on 2026-09-13 (commit `788ae34e8`).
 
 ## 5. Visiting without adopting
 

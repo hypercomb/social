@@ -297,7 +297,7 @@ DCP the *transport* dies. DCP the *ledger* is promoted:
    no drone imports, no auth — public pulls are anonymous GETs of
    `<origin>/<sig>`). The shell needs a bootstrap client of the protocol, not
    a second protocol.
-   *Status 2026-08-30: DONE — `hypercomb-shared/core/replication-walker.ts`
+   *Status 2026-08-30: DONE — `hypercomb-runtime/src/replication-walker.ts`
    (`resolveSignatureClosure` + `resolveInventory` + `mineSignatures`, spec
    alongside). The walker is kind- and legacy-free by rule: placement and
    drain-window fallbacks live in the caller's io wiring. meadowverse's

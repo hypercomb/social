@@ -353,7 +353,7 @@ is slowest.
   pure: `tableFor` (a bare do or write block becomes a one-row table),
   `prepareTable`, `stepFor`, `offeredSentence` (`jev-round.spec.ts`,
   `jev-round-write.spec.ts`).
-- `hypercomb-shared/ui/chat-window/chat-window.component.ts` — the round
+- `hypercomb-runtime/src/chat-window/ui/chat-window/chat-window.ts` — the round
   loop: parsers first, `judge`, plan switch (`runRead` / `runDo` /
   `runWrite`, each taking Jev's review flag).
 

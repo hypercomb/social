@@ -474,7 +474,7 @@ useful on day one, so it is the creation the concept is explained with:
 
 | | Status |
 |---|---|
-| The card page on `jaime-weise`, opening by default, staged with `/share` | built |
+| The card page on `jaime-weise`, opening by default, shared with `/share` | built |
 | QR of the card's address on the back; scanning adds to the Hyperdex; Hyperdex kept on the device | built, in the page |
 | The phone gesture (Quick Tap, shake) opening the card; a scribble choosing between cards | built for the local development build; the published site cannot yet be installed as an app |
 | One shared page plus each tile's own card | built. The page carries no card; it reads the `card:data` record on its tile through the hive's own services (and `card.json` beside it when it runs on its own). The cube is the card's own `logo`, so it appears only on cards that name it. The three.js dependency and the animation are still inside the shared page, owed as separate signed parts. |

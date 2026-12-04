@@ -1,6 +1,8 @@
 # Install Push-Only Model
 
-> **status: design — not built (as of 2026-06-18).** A forward-looking spec for a branch-labelled push protocol; the named on-disk shapes and IoC services below (`head.json`, `PushTarget`, `readHeadJson`/`writeHeadJson`) do NOT exist in the current build. The `__head__/` directory the original draft proposed is **retired vocabulary** (2026-07-04): typed `__x__` folders are banned even as proposals — see §5.1 for the pool-terms re-expression. What *is* built is the push-only load posture (boot reads OPFS only) plus a sentinel-mediated install/sync path — see [§1.1](#11-what-is-actually-built-today) for the real mechanism. Named Distributed Network Artifacts (layers, deps, bees, resources, content) are content-addressed and merkle-versioned today; this doc layers branch *labels* on top of those immutable signatures. See [dna.md](./dna.md) for the artifacts and [trail-capsule.md](./trail-capsule.md) for the route stream.
+> **Retired 2026-08-30:** the DCP installer this design pushes from was deleted (commit `fc3696c3b`); replication is the only content path — see [install-by-replication.md](./install-by-replication.md). Nothing pushes into a hive any more.
+
+> **status: design — not built (as of 2026-06-18).** A forward-looking spec for a branch-labelled push protocol; the named on-disk shapes and IoC services below (`head.json`, `PushTarget`, `readHeadJson`/`writeHeadJson`) do NOT exist in the current build. The `__head__/` directory the original draft proposed is **retired vocabulary** (2026-07-04): typed `__x__` folders are banned even as proposals — see §5.1 for the pool-terms re-expression. What *is* built is the push-only load posture (boot reads OPFS only); the sentinel-mediated install/sync path that once sat beside it was deleted with the DCP — see [§1.1](#11-what-is-actually-built-today) for the real mechanism. Named Distributed Network Artifacts (layers, deps, bees, resources, content) are content-addressed and merkle-versioned today; this doc layers branch *labels* on top of those immutable signatures. See [dna.md](./dna.md) for the artifacts and [trail-capsule.md](./trail-capsule.md) for the route stream.
 
 ## 1. Motivation
 
@@ -15,10 +17,10 @@ The web shell **never auto-pulls essentials**. Boot reads whatever is already in
 
 The verbs, on-disk shapes and IoC services in the rest of this doc (§3–§8) are a *design*. The current build implements the push-only **posture** through different machinery:
 
-- **Load is inert by skip, not by a `head.json` read.** `ensureInstall` (`hypercomb-web/src/setup/ensure-install.ts`) boots from the cached install in OPFS and emits `install-needed` if there is none. The O(1) update check is a root-sig compare: the sentinel reports the hive's `installedSig`, and DCP's `SentinelHandler` (`diamond-core-processor/src/app/sentinel/sentinel-handler.ts`) skips the whole install when `installedSig === rootSig`. There is no HTTP 304 round-trip.
-- **The push channel is the sentinel bridge, not a `PushTarget`.** DCP and the hive communicate over a `MessageChannel` established in `hypercomb-web/src/setup/sentinel-bridge.ts`; `SentinelBridge.sync(currentSyncSig, have)` sends the set of sigs already present (`have[]`) so DCP streams **only the missing files** — sync is an incremental delta, not a full re-push.
+- **Load is inert by skip, not by a `head.json` read.** `ensureInstall` (`hypercomb-web/src/setup/ensure-install.ts`) boots from the cached install in OPFS and emits `install-needed` if there is none. The O(1) update check is a root-sig compare: once per boot the update scout (`hypercomb-essentials/src/sharing/update-scout.service.ts`) reads the followed publisher's signed `install:<channel>` root and compares it with the installed package's signature. Until 2026-08-30 the DCP's `SentinelHandler` made the same compare (`installedSig === rootSig`). There is no HTTP 304 round-trip.
+- **There is no push channel.** Until 2026-08-30 it was the sentinel bridge, not a `PushTarget`: DCP and the hive communicated over a `MessageChannel` established in `hypercomb-web/src/setup/sentinel-bridge.ts`, and `SentinelBridge.sync(currentSyncSig, have)` sent the set of sigs already present (`have[]`) so DCP streamed **only the missing files**. Both were deleted (commit `fc3696c3b`). Bytes now arrive only by replication, which reuses every atom already held and fetches only the holes ([install-by-replication.md](./install-by-replication.md)).
 - **Byte transport to operator hosts is `HostSyncService`** (`hypercomb-essentials/src/sharing/host-sync.service.ts`): a signed HTTP `PUT` to `https://<host>/<sig>`, confirmed by a read-back `GET` (a bare `PUT 200` is not treated as proof).
-- **The runtime-mediator snippet in §7 is outdated.** `runtime-mediator.ts` still calls `installer.install(parsed)` (gated on an empty layer pool), but there is no `readHeadJson`/`writeHeadJson` and no `__head__/` directory. Treat §5–§7's named artifacts as proposed, not present.
+- **The runtime-mediator snippet in §7 is outdated.** `runtime-mediator.ts` no longer calls `installer.install(parsed)` — that genesis install was removed on 2026-08-30 (commit `bfe1b5369`) and `LayerInstaller` was deleted on 2026-08-31 (commit `568ff890e`) — and there is no `readHeadJson`/`writeHeadJson` and no `__head__/` directory. Treat §5–§7's named artifacts as proposed, not present.
 
 ## 2. Core Principles
 
@@ -34,7 +36,7 @@ The entire model is four verbs:
 
 ### 3.1 Working Copy
 
-DCP's local, uncommitted patches. Nameless, ephemeral, not a branch. Lives in the DCP patch log — today still the legacy `__patches__/{domain}/` store (DCP legacy naming, pending its own pool migration, e.g. a lineage-style bag per domain scope).
+DCP's local, uncommitted patches. Nameless, ephemeral, not a branch. Lives in the DCP patch log — the legacy `__patches__/{domain}/` store, deleted with the DCP on 2026-08-30.
 
 Until a push lands, the working copy has no identity. There is no "current branch" state to track — DCP is just "editing against some base."
 
@@ -42,7 +44,7 @@ Until a push lands, the working copy has no identity. There is no "current branc
 
 The commit event. Performs:
 
-1. **Pull** — read Hypercomb's current head pointer and the DCP patch log. (Proposed: `head.json`. Today there is no `head.json`; the hive's current tip is the `rootSig` reported over the sentinel bridge, and `PatchStore` still maintains its log in the legacy `__patches__/{domain}/` store — DCP legacy naming, pending its own pool migration.)
+1. **Pull** — read Hypercomb's current head pointer and the DCP patch log. (Proposed: `head.json`. There is no `head.json`. Until 2026-08-30 the hive's current tip was the `rootSig` reported over the sentinel bridge, and `PatchStore` kept its log in the legacy `__patches__/{domain}/` store; both went with the DCP.)
 2. **Resolve** — compute the set difference between Hypercomb's patches and DCP's locally-known patches. Classify conflicts by comparing touched file signatures.
 3. **Linearize** — append DCP's new patches after Hypercomb's new ones, producing a linear extension.
 4. **Append & advance** — write the new patch records, new layer signatures, and advance the named label pointer.
@@ -78,7 +80,7 @@ The exact authorship scheme (Nostr pubkey, local nickname, etc.) is deployment-d
 
 ### 5.1 `head.json`
 
-> **Not built — and the directory shape is retired (2026-07-04).** No `head.json` exists in the current build, and there are no `readHeadJson`/`writeHeadJson` helpers. The original draft placed this file at a typed `/__head__/{domain}/` path — that name is retired vocabulary; new typed `__x__` directories may not be proposed at all. Under the pools model the branch-tip role this section wants is already structural: **a lineage sigbag's max marker IS its HEAD** (`history-sigbag-as-root.md`), and today the tip is named by the `rootSig`/`installedSig` compare over the sentinel bridge (see §1.1). A named-label map, if ever built, would live as markers/tags inside a signature-named scope — e.g. tagged markers in the domain's `sign(domain)` reference pool (`mesh-domain-resolver-audit.md` §6) — never a typed directory. The JSON below is kept only to document what such a label map would contain.
+> **Not built — and the directory shape is retired (2026-07-04).** No `head.json` exists in the current build, and there are no `readHeadJson`/`writeHeadJson` helpers. The original draft placed this file at a typed `/__head__/{domain}/` path — that name is retired vocabulary; new typed `__x__` directories may not be proposed at all. Under the pools model the branch-tip role this section wants is already structural: **a lineage sigbag's max marker IS its HEAD** (`history-sigbag-as-root.md`), and today the installed tip is compared with the root the followed publisher signed, `install:<channel>` (see §1.1). A named-label map, if ever built, would live as markers/tags inside a signature-named scope — e.g. tagged markers in the domain's `sign(domain)` reference pool (`mesh-domain-resolver-audit.md` §6) — never a typed directory. The JSON below is kept only to document what such a label map would contain.
 
 Label-map contents (design target; storage per the pool-terms note above):
 
@@ -98,11 +100,11 @@ Hypercomb's load path reads `head.json`, resolves `labels[activeLabel]` to a lay
 
 ### 5.2 Patch Log
 
-Unchanged from today — the DCP patch log written by `PatchStore.record()` (still the legacy `__patches__/{domain}/NNNNNNNN` store; DCP legacy naming, pending its own pool migration to a lineage-style bag per domain scope). Already content-addressable via patch record contents. Each push appends to this log; the log is the authoritative history.
+The design reused the DCP patch log written by `PatchStore.record()` (the legacy `__patches__/{domain}/NNNNNNNN` store, deleted with the DCP on 2026-08-30, so there is no log to reuse). It was content-addressable via patch record contents. Each push appends to this log; the log is the authoritative history.
 
 ## 6. Transport Interface
 
-> **Not built.** No `@hypercomb.social/PushTarget` is registered in IoC, and none of the reference implementations below (`DirectOpfsPushTarget`, `PostMessagePushTarget`, `RemotePushTarget`, `NostrPushTarget`) exist. The transport that ships today is the sentinel bridge (`MessageChannel`) for DCP↔hive sync plus `HostSyncService`'s signed HTTP `PUT /<sig>` for host backup (see §1.1). The interface below is the proposed generalization of those.
+> **Not built.** No `@hypercomb.social/PushTarget` is registered in IoC, and none of the reference implementations below (`DirectOpfsPushTarget`, `PostMessagePushTarget`, `RemotePushTarget`, `NostrPushTarget`) exist. The transport that ships today is `HostSyncService`'s signed HTTP `PUT /<sig>` for host backup; the sentinel bridge (`MessageChannel`) for DCP↔hive sync was deleted with the DCP on 2026-08-30 (see §1.1). The interface below was proposed as the generalization of those two.
 
 The push target is resolved through IoC:
 
@@ -139,11 +141,11 @@ Community forks pick their transport by registering a different `@hypercomb.soci
 
 ## 7. Load-Side Change
 
-> **Partially shipped, snippet outdated.** The push-only *load posture* already exists: `runtime-mediator.ts` gates `installer.install(parsed)` behind an empty-layer-pool check (`shouldBootstrap()`), and `ensureInstall` boots from cache with no per-load manifest fetch. But `readHeadJson`/`writeHeadJson` do not exist — the "After" block below is a design sketch, not the current code. The genesis-vs-skip decision today is "empty pool → install, else inert", not a `head.json` read.
+> **Partially shipped, snippet outdated.** The push-only *load posture* exists: `ensureInstall` boots from cache with no per-load manifest fetch, and a first install replicates the followed publisher's signed root (`installFromHosts`). The `installer.install(parsed)` call below is gone — `runtime-mediator.ts` dropped it on 2026-08-30 and `LayerInstaller` was deleted on 2026-08-31. `readHeadJson`/`writeHeadJson` do not exist — the "After" block below is a design sketch, not the current code. The genesis-vs-skip decision today is "nothing installed → replicate, else boot what is installed", not a `head.json` read.
 
 The proposed load-side shape adds a head pointer to the genesis path. Sketch:
 
-**Before (and roughly what ships today):**
+**Before (roughly what shipped until 2026-08-30):**
 ```typescript
 if (await shouldBootstrap()) {
   await installer.install(parsed)
@@ -193,7 +195,7 @@ Phases 1 and 2 are backwards-compatible. Phase 3 is additive. Phase 4 is where t
 
 ## 10. Open Questions
 
-- **Conflict resolution UI.** Current layer-editor is built for applying patches, not merging them. Needs a side-by-side or inline-diff view for conflict cases.
+- **Conflict resolution UI.** The DCP's layer-editor (deleted with it on 2026-08-30) was built for applying patches, not merging them. Needs a side-by-side or inline-diff view for conflict cases.
 - **Deletions.** Signature-addressed content is append-only; "deleting" a file in a push is really "not referencing it from the new HEAD." Need to confirm garbage collection remains a separate concern (see `project_package_publish_gc` memory).
 - **First-time Hypercomb load with no `manifest.json` available.** If the genesis bootstrap needs to fetch but the origin is offline, the user sees nothing. Probably fine — this matches current behavior — but worth naming.
 - **Concurrent pushes to the same label.** Last-writer-wins is unsafe; the fast-forward check prevents silent clobber but leaves the second pusher stuck. A push-retry-with-rebase on `not-ancestor` would automate this; defer until we see the pattern in practice.

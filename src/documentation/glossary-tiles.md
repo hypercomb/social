@@ -83,7 +83,7 @@ skin changes how a term is said, not the tile that answers it.
 
 ## The source
 
-`documentation/glossary.md` is the one source. `scripts/build-glossary.ts` runs
+`documentation/glossary.md` is the one source. `hypercomb-essentials/scripts/build-glossary.ts` runs
 from `prepare`, after the anatomy, and writes it into
 `hypercomb-essentials/src/assistant/glossary.generated.ts`. That module loads
 only when the word is said, and it is never sent to a model. The build turns a
