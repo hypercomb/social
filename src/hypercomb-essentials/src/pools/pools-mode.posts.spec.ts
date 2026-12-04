@@ -2,7 +2,7 @@
 // bar's one line about posts, in the pools mode drone. The leader's index is
 // played by the spec, so nothing leaves the page.
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { EffectBus } from '@hypercomb/core'
 
 const services = new Map<string, unknown>()
@@ -64,6 +64,20 @@ describe('the card the word asks for', () => {
     card()?.querySelector<HTMLButtonElement>('.hc-posts-dismiss')?.click()
     expect(card()).toBeNull()
     expect(held).toEqual(['hold pools-posts-card', 'release pools-posts-card'])
+  })
+
+  it('reads the pools again on a tick while it is up, and stops when it closes', async () => {
+    const started = vi.spyOn(globalThis, 'setInterval')
+    const stopped = vi.spyOn(globalThis, 'clearInterval')
+    EffectBus.emitTransient(ENTRY_POSTS_WANTED, {})
+    await settle()
+    const ticks = started.mock.calls.filter(call => call[1] === 20_000)
+    expect(ticks).toHaveLength(1)
+    const tick = started.mock.results[started.mock.calls.indexOf(ticks[0]!)]!.value
+    card()?.querySelector<HTMLButtonElement>('.hc-posts-dismiss')?.click()
+    expect(stopped).toHaveBeenCalledWith(tick)
+    started.mockRestore()
+    stopped.mockRestore()
   })
 })
 
