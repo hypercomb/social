@@ -297,7 +297,8 @@ export class AddSheetDrone extends Drone {
     if (URL_RE.test(text)) {
       EffectBus.emit('link:intake', { url: text })
     } else if (text.startsWith('/')) {
-      EffectBus.emit('command:submit', { text })
+      // a line to run is a command: sent once, never replayed to a command line that mounts later
+      EffectBus.emitTransient('command:submit', { text })
     } else {
       const reserved = text.split('/').map(p => p.trim()).find(p => isReservedPoolWord(p))
       if (reserved) {

@@ -73,7 +73,7 @@ lifetimes, and only the first is "the anatomy sig":
 
   BUILT 2026-09-12 (step 1): `hypercomb-essentials/scripts/build-anatomy.ts`
   runs from `prepare`, lifts the sections verbatim, emits
-  `src/assistant/anatomy/anatomy.generated.ts`; `anatomy.service.ts`
+  `hypercomb-essentials/src/assistant/anatomy/anatomy.generated.ts`; `anatomy.service.ts`
   publishes `@hypercomb.social/Anatomy` (text + runtime-derived sig) and
   writes the text as a root resource on Store ready with `emit: false`. The
   chat sends it first, to every provider, with `cacheSystem: true`.
