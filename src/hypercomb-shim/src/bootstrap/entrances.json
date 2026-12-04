@@ -1,0 +1,14 @@
+{
+  "entrances": [
+    {
+      "name": "desktop",
+      "sig": "b6467b4cd3ba4d515fe53e4d02185ac164a3a637d0973f0577d96213762d7602",
+      "hosts": ["jwize.com", "relay.pluginthematrix.io"]
+    },
+    {
+      "name": "mobile",
+      "sig": "",
+      "hosts": ["jwize.com", "relay.pluginthematrix.io"]
+    }
+  ]
+}

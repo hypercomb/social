@@ -61,6 +61,14 @@
 //            (activation-authority.ts). A shell that ships no publisher (the
 //            minimal host compiles in no domain) has no default: its roots
 //            come from the domain it stands on, below.
+//   BUILT IN the entrances the shell carries in its own verified bytes: on the
+//            minimal host, `mobile` and `desktop` (jwize, 2026-12-04: "the
+//            signatures for these are embedded and always options to go back
+//            to from ?root even if you divide the packages into other named
+//            items"). They head the list on every screen, never removable, and
+//            the shell's own bytes are the vouch — the pin that verified them
+//            is the trust the whole page already stands on. Offered, never run
+//            on their own: one is taken only when it is chosen, or named.
 //   ORIGIN   a root this very domain serves — its code already runs here (the
 //            gate's SELF door decides, not this file). On a host's own address
 //            this is the first thing the list shows: what the host offers.
@@ -123,12 +131,30 @@ export type RootScreenShell = {
   /** Cache the import map the new root makes, so the restart replays it. A
    *  shell that leaves it out re-derives the map on the next boot. */
   readonly cacheImportMap?: () => Promise<void>
+  /** THE BUILT-IN ENTRANCES: roots the shell carries in its own verified bytes,
+   *  always offered as the way back. None where the shell carries none. */
+  readonly entrances?: () => readonly Entrance[]
+}
+
+/** A root the shell carries by name, and the hosts that serve its files. */
+export type Entrance = { readonly name: string; readonly sig: string; readonly hosts: readonly string[] }
+
+/** The entrances that can be offered: a name, a signature, and nothing twice — pure. */
+export const usableEntrances = (entrances: readonly Entrance[] | null | undefined): Entrance[] => {
+  const seen = new Set<string>()
+  return (entrances ?? []).flatMap(entry => {
+    const name = String(entry?.name ?? '').trim().toLowerCase()
+    const sig = String(entry?.sig ?? '').trim().toLowerCase()
+    if (!name || !SIG_RE.test(sig) || seen.has(sig)) return []
+    seen.add(sig)
+    return [{ name, sig, hosts: Array.isArray(entry.hosts) ? entry.hosts.map(String) : [] }]
+  })
 }
 
 // ── the plan: pure ──────────────────────────────────────────────────────────
 
 export type OverridePlan =
-  | { take: true; by: 'held' | 'signed' | 'origin' }
+  | { take: true; by: 'held' | 'built-in' | 'signed' | 'origin' }
   | { take: false; why: 'not-a-signature' | 'running' | 'forged' | 'unvouched' }
 
 /** May this root be taken, and by which door? Pure. */
@@ -138,6 +164,8 @@ export const planOverride = (q: {
   running: string | null
   /** It ran here or was admitted here, and reads as a package root. */
   held: boolean
+  /** The shell carries it as one of its entrances. */
+  builtIn?: boolean
   /** The root the followed publisher's verified signed index names; null when
    *  none could be read. */
   signed: string | null
@@ -150,6 +178,8 @@ export const planOverride = (q: {
   if (!SIG_RE.test(asked)) return { take: false, why: 'not-a-signature' }
   if (asked === q.running) return { take: false, why: 'running' }
   if (q.held) return { take: true, by: 'held' }
+  // The shell's own verified bytes name it: no index, substituted or not, speaks over that.
+  if (q.builtIn) return { take: true, by: 'built-in' }
   // A substituted index is the loudest condition there is: nothing is taken on its word.
   if (q.forged) return { take: false, why: 'forged' }
   if (q.signed === asked) return { take: true, by: 'signed' }
@@ -206,7 +236,7 @@ export const rootForWord = (typed: string, known: { before: readonly string[]; n
 
 // ── what is known here ──────────────────────────────────────────────────────
 
-type Recent = { sig: string; from: 'before' | 'default' | 'signed' | 'saved' | 'here' | 'host'; label: string; where: string; at: string }
+type Recent = { sig: string; from: 'built-in' | 'before' | 'default' | 'signed' | 'saved' | 'here' | 'host'; label: string; where: string; at: string }
 
 /** One publisher's signed word, as the shell read and verified it: the default
  *  this shell ships with, or the publisher the participant follows. */
@@ -284,11 +314,11 @@ const heldAsRoot = async (sig: string): Promise<boolean> => {
 
 // ── the take ────────────────────────────────────────────────────────────────
 
-export type TakeOutcome = { ok: true; by: 'held' | 'signed' | 'origin' } | { ok: false; why: string; detail?: string }
+export type TakeOutcome = { ok: true; by: 'held' | 'built-in' | 'signed' | 'origin' } | { ok: false; why: string; detail?: string }
 
 /** Take one root, by the door the plan names. Complete-or-absent: a refusal or
  *  a failure leaves what runs here exactly as it was. */
-export const takeRoot = async (asked: string, vouches: readonly Vouch[]): Promise<TakeOutcome> => {
+export const takeRoot = async (asked: string, vouches: readonly Vouch[], entrances: readonly Entrance[] = []): Promise<TakeOutcome> => {
   const sig = String(asked ?? '').trim().toLowerCase()
   // The publisher whose verified signed index names exactly this root — the default first.
   const voucher = vouches.find(vouch => vouch.read.state === 'named' && vouch.read.packageSig === sig) ?? null
@@ -296,10 +326,11 @@ export const takeRoot = async (asked: string, vouches: readonly Vouch[]): Promis
   // A substituted index speaks for nothing; it only stops what nobody else vouched for.
   const forged = !voucher && vouches.some(vouch => vouch.read.state === 'forged')
   const held = SIG_RE.test(sig) ? await heldAsRoot(sig) : false
+  const entrance = usableEntrances(entrances).find(entry => entry.sig === sig) ?? null
   // The origin is asked only when nothing else vouches: one request, and none on a rollback.
-  const needOrigin = SIG_RE.test(sig) && !held && !voucher && !forged
+  const needOrigin = SIG_RE.test(sig) && !held && !entrance && !voucher && !forged
   const origin = needOrigin ? !!(await rootHolder(hostZone(location.host), sig).catch(() => null)) : false
-  const plan = planOverride({ asked: sig, running: installedPackageSig(), held, signed, forged, origin })
+  const plan = planOverride({ asked: sig, running: installedPackageSig(), held, builtIn: !!entrance, signed, forged, origin })
   if (!plan.take) return { ok: false, why: plan.why }
 
   if (plan.by === 'held') {
@@ -310,8 +341,13 @@ export const takeRoot = async (asked: string, vouches: readonly Vouch[]): Promis
   const carried = await listHostZones().catch(() => [] as string[])
   const zones = plan.by === 'signed' && voucher
     ? [...new Set([voucher.read.state === 'named' ? voucher.read.zone : '', ...voucher.hosts, ...carried].map(hostZone).filter(Boolean))]
-    : [hostZone(location.host)]
-  const outcome = await acquire(sig, zones, { alone: true, ...(plan.by === 'signed' ? { override: true } : {}) })
+    : plan.by === 'built-in' && entrance
+      // This domain first (its SELF door), then the hosts the entrance names.
+      ? [...new Set([location.host, ...entrance.hosts].map(hostZone).filter(Boolean))]
+      : [hostZone(location.host)]
+  // The shell checked these bytes itself — a publisher's signed index, or its own pinned entrances — before any package code ran.
+  const override = plan.by === 'signed' || plan.by === 'built-in'
+  const outcome = await acquire(sig, zones, { alone: true, ...(override ? { override: true } : {}) })
   return outcome.ok
     ? { ok: true, by: plan.by }
     : { ok: false, why: 'failed', detail: outcome.error ?? `${outcome.holes.length} file(s) could not be had` }
@@ -380,6 +416,8 @@ const node = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', tex
  *  signed. One line per root: the first place it was found says where it is
  *  from. */
 export const recentOrder = <T extends { sig: string; from: Recent['from'] }>(found: {
+  /** The shell's own entrances: always first, the way back whatever else is listed. */
+  builtIn?: readonly T[]
   signed: readonly T[]
   here: readonly T[]
   before: readonly T[]
@@ -388,6 +426,7 @@ export const recentOrder = <T extends { sig: string; from: Recent['from'] }>(fou
 }): T[] => {
   const known = new Map([...[...found.saved].reverse(), ...found.signed].map(entry => [entry.sig, entry] as const))
   const entries = [
+    ...(found.builtIn ?? []),
     ...found.signed.filter(entry => entry.from === 'default'),
     ...found.here,
     ...found.before.map(entry => known.get(entry.sig) ?? entry),
@@ -464,11 +503,16 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
 
   // What each publisher signed is read once and reused by the take.
   const vouches: Promise<Vouch[]> = readVouches(shell).catch(() => [])
+  // What the shell carries in its own bytes: read once, never asked of a host.
+  const entrances = (() => { try { return usableEntrances(shell.entrances?.()) } catch { return [] } })()
+  const builtIn: Recent[] = entrances.map(entry => ({ sig: entry.sig, from: 'built-in' as const, label: entry.name, where: '', at: '' }))
 
   const row = (entry: Recent): HTMLLIElement => {
     const li = node('li')
     const what = node('span', 'what')
-    const label = entry.from === 'before'
+    const label = entry.from === 'built-in'
+      ? say('root.from.built-in', 'Built into this host: {name}', { name: entry.label })
+      : entry.from === 'before'
       ? say('root.from.before', 'Ran here before')
       : entry.from === 'default'
       ? say('root.from.default', 'The default: signed by the publisher this shell ships with, on {host}', { host: entry.where })
@@ -558,10 +602,11 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
     // A put-away root that was taken again is back in the list (root-history.ts).
     await putBackTaken([running, ...before.map(entry => entry.sig)])
     const saved = await savedHere(new Set(await putAwayRoots()))
-    const rows = recentOrder({ signed, here, before, saved: saved.shown, hosts })
+    const rows = recentOrder({ builtIn, signed, here, before, saved: saved.shown, hosts })
     // A name is this hive's own first, then what this domain offers, then a carried host's.
     const named = new Map(saved.named)
-    for (const [name, sig] of [...offered, ...hosts.map(entry => [entry.label.trim().toLowerCase(), entry.sig] as [string, string])]) {
+    // The shell's own entrances come last: a name another source moved on stays theirs, and the row stays the way back.
+    for (const [name, sig] of [...offered, ...hosts.map(entry => [entry.label.trim().toLowerCase(), entry.sig] as [string, string]), ...entrances.map(entry => [entry.name, entry.sig] as [string, string])]) {
       if (NAME_RE.test(name) && !named.has(name)) named.set(name, sig)
     }
     known = { before: before.map(entry => entry.sig), named }
@@ -595,7 +640,7 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
       let outcome: TakeOutcome
       if ('why' in word) outcome = { ok: false, why: word.why, ...(word.name ? { detail: word.name } : {}) }
       else {
-        try { outcome = await takeRoot(word.sig, await vouches) } catch (error) {
+        try { outcome = await takeRoot(word.sig, await vouches, entrances) } catch (error) {
           outcome = { ok: false, why: 'failed', detail: error instanceof Error ? error.message : String(error) }
         }
       }

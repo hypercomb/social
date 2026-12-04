@@ -225,7 +225,9 @@ worker change.
 - a line for a package's name, `previous`, or a 64-character root signature, and
   **Take this root** (above, "The line is a small command line");
 - **Most recent**, each with *Use* (which fills the field):
-  - **The default** — first. The root the publisher this shell ships with names in
+  - **Built into this host** — first, always: the entrances the shell carries in
+    its own verified bytes (below). Never removable;
+  - **The default** — next. The root the publisher this shell ships with names in
     their signed index, read and schnorr-checked by the shell (`readInstallChannel`),
     with the date it was signed. It is read against the shell's own publisher record
     (`shellDefaultFollow`, `install-publisher.json`), never the follow record in
@@ -264,6 +266,29 @@ back in the list by itself, since taking it is choosing it. What a publisher sig
 what this domain offers and what a host lists are not this device's to remove. The
 list of what was put away decides what is **shown**, never what may be taken.
 
+## The entrances built into the host
+
+*jwize, 2026-12-04:* "This way the first time you are guided to the need either mobile
+or desktop the signatures for these are embedded and always options to go back to
+from ?root even if you divide the packages into other named items."
+
+The minimal host carries two roots by name, `mobile` and `desktop`, in
+`hypercomb-shim/src/bootstrap/entrances.json`: a name, a signature, and the hosts that
+serve its files. The file is bundled into the pinned bootstrap, never fetched, so the
+pin that verified the bootstrap vouches for both.
+
+- **Offered, never run on their own.** They head the screen's list on every host and
+  every boot, with *Use* and nothing else: no *Remove*. One is taken only when it is
+  chosen, named on the line, or named on the address (`?root=<sig>`).
+- **The way back, whatever the domain names next.** A domain may divide its packages
+  under other names, or move `desktop` on to a newer root. The word on the line then
+  follows the domain (its names come first), and the built-in row stays as the fixed
+  way back. A built-in name is used for the word only when nothing else names it.
+- **An empty slot is not offered.** A name with no signature yet (no package has
+  been published under it) draws no row.
+- **Changing one** is an edit to the file and a build. The bootstrap's bytes change,
+  so the pin changes, and the host's next deploy carries it.
+
 ## What may be taken
 
 No unsigned door is opened. `planOverride` (pure) answers in this order:
@@ -271,6 +296,7 @@ No unsigned door is opened. `planOverride` (pure) answers in this order:
 | Door | When | How |
 |---|---|---|
 | **held** | the root was adopted here before — it ran here or was admitted here (the shell's signature store) — and reads as a package root | composed from bytes already held (`applySelection`); no host is asked. This is the rollback, and the "set replacement": the device already has it |
+| **built-in** | it is one of the entrances the shell carries in its own bytes (`RootScreenShell.entrances`) | `acquire` through the **OVERRIDE** door, from this domain first and then the hosts the entrance names. The pin that verified the shell's bytes is the vouch, so no index is read and a substituted one does not stop it |
 | **signed** | it is exactly the root a verified signed index names: the default's, or that of a publisher you follow | `acquire` through the gate's **OVERRIDE** door (`activation-authority.ts`), from that publisher's hosts, every file checked against its name |
 | **origin** | this very domain serves the root's file | `acquire` from this origin; the gate's SELF door decides |
 
@@ -305,7 +331,9 @@ a followed publisher signed it, or that domain serves it.
 
 - `hypercomb-runtime/src/root-screen.spec.ts` — the plan (each door, each refusal,
   held before everything, nothing on a substituted index), what reads as a package
-  root, what a word on the line means (a name, `previous`, a signature, and nothing
+  root, what a word on the line means, the built-in entrances (heading the list, never removable,
+  taken through the override door from this domain then their hosts, a moved-on name still
+  following the domain) (a name, `previous`, a signature, and nothing
   else), a note from the console only opening the screen and filling the line, the address taking the root
   it names at once while the boot waits (and asking again for the screen when refused), the take calling the
   override door only for a signed root, the default still taken when another index
@@ -315,7 +343,7 @@ a followed publisher signed it, or that domain serves it.
 - `hypercomb-web/src/setup/root-override.spec.ts` — where the gate stands in the web
   shell's `main.ts`, the default read from the publisher that shell ships with and
   never from browser storage, and that nothing of the screen is left in that shell.
-- `hypercomb-shim/src/bootstrap/root-screen.spec.ts` — the minimal host: no default
+- `hypercomb-shim/src/bootstrap/root-screen.spec.ts` — the minimal host: its `mobile` and `desktop` entrances bundled from `entrances.json`, no default
   publisher, the participant's own follow beside, a managed site door standing aside,
   the gate awaited before the host console and every dynamic load, only the asking
   half in `main.js`, and the hosts setup reaching the screen by a link that takes
