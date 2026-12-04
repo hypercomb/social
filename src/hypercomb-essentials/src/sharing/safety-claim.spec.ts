@@ -267,6 +267,37 @@ describe('reading the index across hosts', () => {
     expect(reading.claims[0]!.claim.verdict).toBe('unsafe')
   })
 
+  it('a flag another host still names is read beside the newest word (fail closed)', async () => {
+    // Alice flagged on one host, vouched on another, then wrote something unrelated there.
+    const flag = await put('one.example', claimText({ verdict: 'unsafe', level: 'shown', at: 2 }))
+    const vouch = await put('two.example', claimText({ at: 1 }))
+    host('one.example').listing = [ALICE]
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: flag }, createdAt: 10 }
+    host('two.example').listing = [ALICE]
+    host('two.example').indexes[ALICE] = { roots: { [KEY]: vouch, [`safety:${OTHER}`]: vouch }, createdAt: 30 }
+    const reading = await readSafetyClaims(SUBJECT, ['one.example', 'two.example'], deps)
+    expect(reading.claims.map(read => [read.pubkey, read.claim.verdict])).toEqual([[ALICE, 'safe']])
+    expect(reading.flags).toHaveLength(1)
+    expect(reading.flags[0]).toMatchObject({ pubkey: ALICE, record: flag, signedAt: 10, hosts: ['one.example'] })
+    expect(reading.flags[0]!.claim.verdict).toBe('unsafe')
+  })
+
+  it('a flag is read even where the newest index withdrew, and only a flag is: an older vouch is not', async () => {
+    const flag = await put('one.example', claimText({ verdict: 'unsafe', level: 'shown' }))
+    const vouch = await put('three.example', claimText())
+    host('one.example').listing = [ALICE]
+    host('one.example').indexes[ALICE] = { roots: { [KEY]: flag }, createdAt: 10 }
+    host('two.example').listing = [ALICE]
+    host('two.example').indexes[ALICE] = { roots: {}, createdAt: 20 }
+    host('three.example').listing = [BOB]
+    host('three.example').indexes[BOB] = { roots: { [KEY]: vouch }, createdAt: 5 }
+    host('two.example').indexes[BOB] = { roots: {}, createdAt: 15 }
+    host('two.example').listing = [ALICE, BOB]
+    const reading = await readSafetyClaims(SUBJECT, ['one.example', 'two.example', 'three.example'], deps)
+    expect(reading.claims).toEqual([])
+    expect(reading.flags.map(read => [read.pubkey, read.record])).toEqual([[ALICE, flag]])
+  })
+
   it('a newest index that dropped the key withdrew the claim, whatever an older copy says', async () => {
     const old = await put('one.example', claimText())
     host('one.example').listing = [ALICE]
@@ -287,7 +318,7 @@ describe('reading the index across hosts', () => {
   })
 
   it('reads nothing for a subject that is not a signature', async () => {
-    expect(await readSafetyClaims('my-page', ['one.example'], deps)).toEqual({ subject: '', claims: [], asked: ['one.example'], listed: [] })
+    expect(await readSafetyClaims('my-page', ['one.example'], deps)).toEqual({ subject: '', claims: [], flags: [], asked: ['one.example'], listed: [] })
     expect(asked).toEqual([])
   })
 

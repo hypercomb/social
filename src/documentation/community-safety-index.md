@@ -2,9 +2,10 @@
 
 **Status, 2026-12-03.** A design, built in steps. Built: authorship no longer comes from naming a
 signature (M1, below); the safety claim exists and can be signed and read (step 2, "Built: the safety
-claim"); and the reader's side exists: your requirements, `safetyOf`, and the voices you name read by key
-(step 3, first half, "Built: your requirements and `safetyOf`"). The page gate, the "vouched by" line and
-mail are not built: an answer is a reading, and nothing runs because of one yet.
+claim"); the reader's side exists: your requirements, `safetyOf`, and the voices you name read by key
+(step 3, first half, "Built: your requirements and `safetyOf`"); and the page gate asks it, with a
+"vouched by" line beside the page (step 3, second half, "Built: the page gate and the 'vouched by'
+line"). Mail is not built. Nothing is live until an essentials package carries it.
 
 ## The point
 
@@ -63,16 +64,18 @@ There are four kinds of signed claim about a signature, and none of them reaches
 
 And around them:
 
-- **The page gate reads no claims.** `featureNeedsReview` and `runsSealed` (`sharing/feature-availability.ts`)
-  ask only: did this hive write it, did you review it, is the domain trusted, is it under a root you allowed.
+- **The page gate reads claims for a held page** (step 3, second half). `featureNeedsReview` and
+  `runsSealed` (`sharing/feature-availability.ts`) are unchanged; a page they hold is then asked of your
+  requirements (`sharing/page-safety-gate.ts`) by the site view and the post-it view, and runs sealed
+  when they are met.
 - **The brood's vouches are not wired up.** `recordVouch` and the `brood:rules` vouch policy exist in
   `hypercomb-core/src/core/brood.ts` and `brood-rules.ts`, but nothing provides `BROOD_TRUST_IOC_KEY` and
   nothing calls `recordVouch`. Brood records are local and unsigned.
 - **The older readers ask one host.** The assessment reader asks the trial's own door, not every host you
   know. The safety claim reader asks every host (step 2).
-- **The requirement model exists, and no gate asks it** (step 3, first half). There is no "vouched by"
-  line next to anything that runs: the `publish.entrance.scents*` strings in the i18n catalogs have no
-  caller.
+- **The requirement model exists, and the page gate asks it** (step 3). The "vouched by" line stands
+  beside a page your voices let run, and on the card or post-it of one they do not. The older
+  `publish.entrance.scents*` strings in the i18n catalogs still have no caller.
 - **Mail** has a three-gate template model (`mail-templates.md`, "three gates"): `unknown` shows the
   sender's copy in a frame with no scripts, `held` renders through a template you hold, and `admitted`
   (step 4) is not built.
@@ -308,8 +311,8 @@ is nothing to count.
   nobody. An index written before the deploy is noted the next time it is written.
 - **The word is not live** until an essentials package that carries it is published.
 - Only the worker notes claims. The relay and the native host do not yet.
-- **Nothing reads a claim to decide anything.** Requirements and `safetyOf` exist (step 3, first half,
-  below) and answer a question; there is no gate change, no "vouched by" line and no mail change.
+- **Only the page gate reads a claim to decide anything** (step 3, below): a held page may run sealed
+  when your requirements are met. Mail does not yet.
 - The local derived cache of what was read (section 2) is not built. Every read asks the hosts.
 - Assessments and attestations are not read as claims yet (the last paragraph of section 1).
 
@@ -469,15 +472,104 @@ Not changed, and put to jwize:
 4. **The private document stays under the one meaning `safety:requirements`** for now: the same meaning a
    host would list publishers under. The two never meet today (one is in your hive, the other on a host).
 
+## Built: the page gate and the "vouched by" line (step 3, second half, 2026-12-03)
+
+The first time community trust lets something run. Decided by jwize, 2026-12-03: a page whose `safetyOf`
+meets `sealed` runs sealed, with the "vouched by" line beside it, and the gate does not wait for tallies.
+
+**What is built**
+
+- **The decision** (`sharing/page-safety-gate.ts`, `pageSafetyDecision`): pure, from the answer
+  `safetyOf` gave about the page's signature as a `page`. The most the page may do: `shown`, `sealed` or
+  `sealed-with-powers`. A level is taken only when the answer is about these bytes, as a page, and that
+  level is required, met and held back by no flag. Anything else is `shown`.
+- **Failing closed.** No requirements, requirements that cannot be read whole, no host to ask, a read that
+  fails: `shown`. A hive that set nothing asks no host anything (`askPageSafety`); nothing ships, so a
+  fresh hive's held pages stay held, as before.
+- **Where it is asked.** Only for a page the gate already holds (`featureNeedsReview`: foreign, not
+  yours, not reviewed, not from a trusted domain, under no root you allowed). The site view (a cell's page)
+  and the post-it view ask it. Your review, a trusted domain and your own authorship are unchanged and
+  come first.
+- **Never as you.** A page your voices let through mounts only in the sealed frame
+  (`page-run-gate.ts` `sealedPageDocument`: an opaque origin, scripts only, no network, the wrapper that
+  refuses navigation), whatever else is true of it. There is no level above `sealed-with-powers`.
+- **`sealed-with-powers` runs sealed, with none.** The decision names the powers enough of your voices
+  vouched for, and the line says so, but no sealed frame takes powers yet (`using-a-creation.md`: powers
+  are given at a card's own address by the worker, not to a frame in the hive). Open for jwize, below.
+- **The line** (`vouchedByLine`): one plain sentence, every decision has one.
+  - Runs: "Runs sealed: vouched for by alice.com, bob.com, which meets your rule of 2 of your 2 voices for
+    sealed."
+  - Held: "Held: 1 of the 2 voices you require for sealed. Flagged by carol.com." It adds a count taken
+    from a colony that is not read yet, and how many who are not your voices spoke (they count for
+    nothing).
+  - Not weighed: you set no requirements, they could not be read whole, no host to ask, or the hosts
+    could not be read.
+  - A voice is named by the domain you put it on, else by the first twelve hex of its key, as the
+    `safety` word names it. Voices on one domain are named once.
+  - In the site view the line sits along the bottom of the sealed page, or on the review card of a held
+    page. In the post-it view it sits above the sealed page, or under the notice of an inert one.
+- **Reused briefly, never kept.** One tab reuses an answer for the same page under the same requirements
+  document for a minute (`PAGE_SAFETY_REUSE_MS`), in memory only, keyed by the page signature and the
+  requirements document's signature (D1). Any change to what you require asks again at once. A failed
+  read is never reused.
+- **The `safety` word** no longer says "nothing runs because of this answer": it says a page held for
+  review runs sealed when it reaches `sealed`, never as you.
+
+**Fixed here because the gate rests on it: a flag any host still holds counts (fail closed)**
+
+The open item from the review of the first half: step 2's reader takes a claimer's newest index across
+hosts as their word, and any write re-signs a host's index. So a voice who flagged on host A, vouched on
+host B and then wrote anything to B was read as vouching, and the gate would have run the page. Now the
+reader also returns `flags` (`SafetyReading.flags`): every `unsafe` claim about the subject that some
+host's current index for a key still names, when that is not the key's newest word. `safetyOf` holds a
+level back for any of them, as for any flag from a voice you listed. This is the "fail closed" way of the
+two put to jwize; ordering by the claim's own `at` was not built. A flag is withdrawn by dropping the key
+on each host that names it, as step 2 already said for any claim. Only a flag is read this way: an older
+vouch on another host never adds a voice.
+
+**Read against the doctrine codex** (the repo's copy, 2026-12-03)
+
+| Axiom | Where this stands on it |
+|---|---|
+| `T5` | Activation stays its own gate: the voices you name are selection, and the gate only asks for a page activation already holds. Holding the bytes grants nothing |
+| `T4` | Nothing is pushed: the page asks your hosts when you open it, and a hive that set nothing asks none |
+| `M1`, `M2` | The decision recomputes from claims read out of signed indexes and your own requirements; a listing never makes a claim count |
+| `M3` | A flag is read as a union across hosts: silence on one host does not lift a flag another still holds |
+| `D1`, `D2` | The decision is derived, keyed by the page and requirements signatures, held a minute in memory and never written |
+| `I2` | The line names voices by key and your domain word; nothing inline is stored |
+| `T8` | Only what claimers published is read |
+| `B1`, `B4`, `B5`, `B6` | Essentials imports core only; no storage write is added; every string has an en and ja key; `#` fields |
+
+No new primitive, pool or record kind. The proposed axioms `M5`, `M6`, `T10` and `T11` stay held, and are
+not placed.
+
+**Not built, and open**
+
+- **Powers in a sealed frame.** `sealed-with-powers` runs sealed with no powers. Granting the named powers
+  to a frame needs a power channel the frame does not have.
+- **Each name does not open that person's claim yet** (section 6). The line is text.
+- **The other surfaces.** A part seated in a page, a room's bundle (`room-view.drone.ts` refuses any page
+  that would run sealed), the features panel's "blocked" stamp (`show-features.drone.ts` still reads only
+  `featureNeedsReview`), mail (step 4), pictures and SVG, bees. Each is later work.
+- **L2.** The requirements document still names voice lists directly, not through meta envelopes. The
+  gate does not depend on it.
+- **Who is asked learns what you open.** With requirements set, opening a held page asks every host the
+  hive knows about that page's signature. That is how the index is read (section 2); a reader who wants
+  fewer hosts asked has no way to say so yet.
+
+**What is not live**
+
+- Nothing here is live until an essentials package that carries it is published. The worker is unchanged.
+
 ## Order of work
 
 1. **M1 and this doc.** Built.
 2. **The claim type**: the record, the `safety:<subject>` index key, the worker's note into
    `sign('safety:<subject>')` and `safety:pools`, the reader across hosts, and a word to sign a claim.
    **Built, 2026-12-01** (above). The index exists and can be read once the worker is deployed.
-3. **Your requirements**: the document, `safetyOf`, the page gate, and the "vouched by" line. **The first
-   half is built, 2026-12-03** (above): the document, `safetyOf`, reading named voices by key, and the
-   words. The page gate and the "vouched by" line are not.
+3. **Your requirements**: the document, `safetyOf`, the page gate, and the "vouched by" line. **Built,
+   2026-12-03** (above), in two halves: the document, `safetyOf`, reading named voices by key, and the
+   words; then the page gate (site view and post-it view) and the "vouched by" line.
 4. **Mail**: your own fallback template, and `admitted` in the template gate.
 5. **Later**: bees through the brood, pictures and SVG, and AI agents signing claims with their own keys.
    An agent's claim counts only when you list its key, like anyone's.
@@ -493,5 +585,6 @@ Not changed, and put to jwize:
 - How old may a claim be before it stops counting? A claim is about fixed bytes, so it does not go stale
   the way a review of a living site does, but the claimer's judgement may.
 - When one voice's indexes on two hosts name different claims, which is their word: the newest claim by
-  its own time, or any flag? (Found in review, 2026-12-03; see "Reviewed" above.)
+  its own time, or any flag? (Found in review, 2026-12-03; see "Reviewed" above.) **Built fail closed** with
+  the page gate: any flag a host still names counts. Ordering by `at` instead is still open.
 - Should a requirements document name its voice lists through meta envelopes (L2)?

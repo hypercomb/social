@@ -320,6 +320,13 @@ describe('safetyOf', () => {
     expect(safetyOf(SUBJECT, 'page', [said(ALICE)], null).level).toBe('shown')
   })
 
+  it('fails closed on a flag any host still names: a newer vouch from the same voice does not lift it', () => {
+    const held = requiring('sealed', [voice(ALICE), voice(BOB)], 1)
+    const answer = safetyOf(SUBJECT, 'page', [said(ALICE, {}, 300), said(ALICE, { verdict: 'unsafe', level: 'shown' }, 100), said(BOB)], held)
+    expect(answer).toMatchObject({ level: 'shown', met: null, unlisted: 0 })
+    expect(answer.levels[1]).toMatchObject({ held: true, flagged: [{ key: ALICE, domain: '' }], vouched: [{ key: BOB, domain: '' }] })
+  })
+
   it('meets a level when enough of your voices vouch, and says who', () => {
     const held = requiring('sealed', [voice(ALICE, 'alice.com'), voice(BOB)], 2)
     const answer = safetyOf(SUBJECT, 'page', [said(ALICE), said(BOB), said(CAROL)], held)
