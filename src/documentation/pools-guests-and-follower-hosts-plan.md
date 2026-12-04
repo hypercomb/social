@@ -12,7 +12,13 @@ marked `guest`, and the recipe catalogue draws it as a `participant` node carryi
 heads that group "People in the room", which a guest is not.
 Order step 3 (A4) is built in code and tests: `relay.js` lists a writer's key at
 `sign('pool:<meaning>')` beside `INDEX_POOL_FAMILIES`, rebuilt when an index moves. It
-reaches a machine host when that relay is restarted on this code. Extends `pools-as-relational-database.md` (codex `T9`).
+reaches a machine host when that relay is restarted on this code.
+Order step 4, the worker half (B1 + B2), is built in code and specs, not deployed:
+`pickUpOffered` runs when a listing an operator declared (`listed: ['pool:<meaning>']`)
+is asked, at most once a minute per pool, within the pickup's time bound. Three limits
+of this first cut: what a member names (its pictures) is not carried, so B3 is what
+makes a carried row whole when the origin is gone; an index signed by another key of
+the author's key list is not carried; and the relay half of B2 is not built. Extends `pools-as-relational-database.md` (codex `T9`).
 
 jwize, 2026-12-03: *"The way it should work is we deploy to a root domain someone has
 followed. If they are a host they can replicate or use it on the host. The relation is

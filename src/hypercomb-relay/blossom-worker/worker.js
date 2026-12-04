@@ -1931,6 +1931,12 @@ async function servePoolListing(request, env, sig, ctx) {
   }
   // THE CALENDAR picks up what the community lists before it answers.
   if (listed && sig === await poolAddress(EVENTS_POOL_MEANING)) await pickUpEvents(env)
+  // AN OFFERED POOL AN OPERATOR LISTED carries what the followed zones offer of it first.
+  // The floor answers without an index read, so it is never asked this.
+  if (listed && !(await Promise.all(HOST_LISTING_FLOOR.map(poolAddress))).includes(sig)) {
+    const carriedKey = (await carriedPools(env)).get(sig)
+    if (carriedKey) await pickUpOffered(env, carriedKey)
+  }
   const prefix = `${sig}/`
   const names = []
   if (env.CONTENT?.list) {
@@ -2933,7 +2939,10 @@ async function noteOfferedPools(env, pubkey, evt) {
     }
   }
   for (const [address, meaning] of wanted) {
-    await addPoolMember(env, meaning, pubkey)
+    // The key's own word here outranks a copy carried from elsewhere: the carried mark goes.
+    const held = await env.CONTENT.head?.(`${address}/${pubkey}`)
+    if (held?.customMetadata?.carried) await env.CONTENT.put(`${address}/${pubkey}`, new Uint8Array(0))
+    else await addPoolMember(env, meaning, pubkey)
     await addPoolMember(env, OFFERED_POOLS_MEANING, address)
   }
 }
@@ -2942,6 +2951,170 @@ async function noteOfferedPools(env, pubkey, evt) {
 async function isOfferedPool(env, sig) {
   if (!SIG_RE.test(sig) || !env.CONTENT?.head) return false
   return !!(await env.CONTENT.head(`${await poolAddress(OFFERED_POOLS_MEANING)}/${sig}`))
+}
+
+// ── a host carries what its people follow (pools-guests-and-follower-hosts-plan.md, Part B) ──
+//
+// THE STANDING ACT (B1): this host carries a followed zone's pool only after
+// one of its people signed `follow:<zone>` (community:hosts, as the meetings
+// pickup reads it) AND an operator listed the pool's own key, `pool:<meaning>`,
+// in their signed `listed` (`hosts list pool:recipe:entry`). Nothing is carried
+// by default, and nothing is pushed to anyone. The followed zone is not asked
+// for permission (jwize 2026-12-04): signed bytes can be copied by anyone, and
+// whether a carried row is trusted is each reader's requirements.
+//
+// THE PICKUP (B2), when this host's listing is asked, at most once a minute per
+// pool per isolate and bounded in time: for each followed zone, its listing of
+// who offers the pool; for each key, its signed index there, verified; the
+// list that index names and every member it names, each kept only when it
+// hashes to its name. The author's index is held here UNCHANGED (decided D3: a
+// host may serve it, never alter it), never over one the key wrote here itself,
+// and only over an older carried one. The key joins this host's listing marked
+// `carried: <zone>`; on a later pickup a key the zone no longer lists, or whose
+// index dropped the pool, leaves it. Bytes stay.
+//
+// What a member names (its pictures, its closure) is not carried: a reader asks
+// for it where it found the row, and B3 (fetch-on-miss) is the later step.
+// An index signed by another key of the author's key list is not carried.
+const CARRY_KEYS = 32
+const CARRY_MEMBERS = 64
+const CARRY_PASS_MEMBERS = 512
+const CARRY_LIST_MAX = 64 * 1024
+const CARRY_MEMBER_MAX = 256 * 1024
+const offeredPickedUp = new WeakMap()
+const carriedListings = new WeakMap()
+
+/** The offered pools an operator listed, by address: address → the listed key, `pool:<meaning>`. */
+async function carriedPools(env) {
+  const holder = env.HIVES ?? env
+  const held = carriedListings.get(holder)
+  if (held && Date.now() - held.at < LISTING_TTL_MS) return held.pools
+  const pools = new Map()
+  const read = indexReader(env)
+  for (const pubkey of new Set(siteOperators(env).map(([, operator]) => operator))) {
+    const index = await read(pubkey).catch(() => null)
+    for (const listed of index?.listed ?? []) {
+      const meaning = OFFERED_KEY_RE.exec(String(listed))?.[1]
+      if (meaning && meaning.length <= 160) pools.set(await poolAddress(listed), listed)
+    }
+  }
+  carriedListings.set(holder, { at: Date.now(), pools })
+  return pools
+}
+
+/** A key's signed index as a followed zone serves it, or null unless it is that key's own, verified. */
+async function carriedIndexFrom(zone, pubkey) {
+  const res = await fetchWithin(`https://${zone}/${await poolAddress(HIVE_INDEXES_MEANING)}/${pubkey}?held`)
+  if (!res.ok || res.status === 204) return null
+  const bytes = await readCapped(res, HIVE_MAX_BYTES)
+  if (!bytes) return null
+  let evt
+  try { evt = JSON.parse(new TextDecoder().decode(bytes)) } catch { return null }
+  if (Number(evt?.kind) !== HIVE_KIND || evt.pubkey !== pubkey) return null
+  if (!await verifyEventSig(evt) || !validHiveEventContent(evt)) return null
+  return evt
+}
+
+/** Hold a carried index: never over one the key wrote here, only over an older carried one. */
+async function holdCarriedIndex(env, pubkey, evt, zone) {
+  const key = `${await poolAddress(HIVE_INDEXES_MEANING)}/${pubkey}`
+  const held = await env.CONTENT.head(key)
+  if (held && !held.customMetadata?.picked) return
+  if (held) {
+    try {
+      const prior = JSON.parse(await readHeldIndex(env, pubkey) ?? 'null')
+      if (Number(prior?.created_at || 0) >= Number(evt.created_at || 0)) return
+    } catch { /* an unreadable carried copy is replaced */ }
+  }
+  try { await edgeCache()?.delete(await indexCacheKey(pubkey)) } catch { /* the window closes it */ }
+  await env.CONTENT.put(key, JSON.stringify(evt), {
+    httpMetadata: { contentType: 'application/json; charset=utf-8' },
+    customMetadata: { picked: zone },
+  })
+}
+
+/** Bytes a followed zone serves under `sig`, kept here when they hash to it. True when held after. */
+async function carryAtom(env, zone, sig, max) {
+  if (await env.CONTENT.head(sig)) return true
+  const res = await fetchWithin(`https://${zone}/${sig}`)
+  if (!res.ok) return false
+  const bytes = await readCapped(res, max)
+  if (!bytes || await sha256Hex(bytes) !== sig) return false
+  await env.CONTENT.put(sig, bytes, { customMetadata: { picked: zone } })
+  return true
+}
+
+async function pickUpOffered(env, listed) {
+  if (!env.CONTENT?.put || !env.CONTENT?.list || typeof fetch !== 'function') return
+  const seen = offeredPickedUp.get(env.CONTENT) ?? new Map()
+  offeredPickedUp.set(env.CONTENT, seen)
+  if (Date.now() - (seen.get(listed) ?? 0) < PICKUP_TTL_MS) return
+  seen.set(listed, Date.now())
+  const followed = (await communityZones(env)).filter(zone => !servedHere(env, zone))
+  const address = await poolAddress(listed)
+  const meaning = listed.slice('pool:'.length)
+  // What this host carried before, and from where; a key listed here by its own word is not touched.
+  const carried = new Map()
+  const own = new Set()
+  let cursor
+  do {
+    const page = await env.CONTENT.list({ prefix: `${address}/`, cursor, limit: 1000, include: ['customMetadata'] })
+    for (const obj of page.objects ?? []) {
+      const name = String(obj.key).slice(address.length + 1)
+      if (!SIG_RE.test(name)) continue
+      const from = String(obj.customMetadata?.carried ?? '')
+      if (from) carried.set(name, from)
+      else own.add(name)
+    }
+    cursor = page.truncated ? page.cursor : undefined
+  } while (cursor)
+  if (!followed.length && !carried.size) return
+
+  let taken = 0
+  const kept = new Set()
+  const done = new Set()
+  const pickFrom = async (zone) => {
+    try {
+      const res = await fetchWithin(`https://${zone}/${address}/?held`)
+      if (res.status === 204 || res.status === 404) { done.add(zone); return }
+      if (!res.ok) return
+      for (const pubkey of (await listingOf(res)).slice(0, CARRY_KEYS)) {
+        if (taken >= CARRY_PASS_MEMBERS) return
+        const evt = await carriedIndexFrom(zone, pubkey)
+        let roots = {}
+        try { roots = JSON.parse(evt?.content ?? '{}')?.roots ?? {} } catch { roots = {} }
+        const listSig = String(roots[listed] ?? '').toLowerCase()
+        if (!evt || !SIG_RE.test(listSig)) continue
+        if (!await carryAtom(env, zone, listSig, CARRY_LIST_MAX)) continue
+        let list
+        try { list = JSON.parse(new TextDecoder().decode(await (await env.CONTENT.get(listSig)).arrayBuffer())) } catch { continue }
+        const members = Array.isArray(list?.members) ? list.members.map(m => String(m).toLowerCase()) : null
+        if (list?.meaning !== meaning || !members || members.length > CARRY_MEMBERS || !members.every(m => SIG_RE.test(m))) continue
+        for (const sig of members) {
+          if (taken >= CARRY_PASS_MEMBERS) break
+          if (await carryAtom(env, zone, sig, CARRY_MEMBER_MAX).catch(() => false)) taken++
+        }
+        kept.add(pubkey)
+        if (own.has(pubkey)) continue
+        await holdCarriedIndex(env, pubkey, evt, zone)
+        await env.CONTENT.put(`${address}/${pubkey}`, new Uint8Array(0), { customMetadata: { carried: zone } })
+        await addPoolMember(env, OFFERED_POOLS_MEANING, address)
+      }
+      done.add(zone)
+    } catch { /* that host is slow or gone; the rest still answer */ }
+  }
+  await Promise.race([
+    Promise.all(followed.map(pickFrom)),
+    new Promise(resolve => setTimeout(resolve, PICKUP_PASS_MS)),
+  ])
+  // Withdrawn upstream, or no longer followed: the key leaves this listing. Only
+  // a zone that answered in full is believed; an unfollowed zone is never asked.
+  const following = new Set(followed)
+  for (const [pubkey, zone] of carried) {
+    if (kept.has(pubkey)) continue
+    if (following.has(zone) && !done.has(zone)) continue
+    try { await env.CONTENT.delete(`${address}/${pubkey}`) } catch { /* next pickup */ }
+  }
 }
 
 // ── the calendar (documentation/calendar-events.md) ─────────────────────────

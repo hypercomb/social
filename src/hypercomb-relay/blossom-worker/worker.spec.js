@@ -8980,3 +8980,96 @@ test('a name with no kept time, once the zone is kept, is stamped now, never "lo
     assert.ok(JSON.parse(hives.values.get('deep-names:pluginthematrix.com'))[DEEP] >= before)
   })
 })
+
+// PART B (pools-guests-and-follower-hosts-plan.md): a host carries a followed
+// zone's offered pool once an operator listed `pool:<meaning>` and its people
+// follow the zone; the author's signed index is held unchanged; a withdrawal
+// upstream leaves this listing.
+test('a host carries what a followed zone offers of a listed pool, under the author, and lets go when it is withdrawn', async () => {
+  const listedKey = 'pool:recipe:entry'
+  const address = await sha256Hex(listedKey)
+  const author = keyOf(41)
+  const authorPub = pubOf(author)
+  const forger = keyOf(42)
+  const forgerPub = pubOf(forger)
+  const memberText = JSON.stringify({ 'recipe:entry': 1, name: 'soup' })
+  const memberSig = await sha256Hex(memberText)
+  const listText = JSON.stringify({ meaning: 'recipe:entry', members: [memberSig] })
+  const listSig = await sha256Hex(listText)
+  let authorIndex = await indexBy(author, { [listedKey]: listSig }, 1_800_000_100)
+  // An index served for one key but signed by another is never carried.
+  const forged = await indexBy(forger, { [listedKey]: listSig }, 1_800_000_100)
+  const hostRecord = JSON.stringify({ kind: 'visual:host:artifact', meaning: 'host:peer.example', payload: { zone: 'peer.example' } })
+  const operatorIndex = await signedIndex({}, 1_800_000_000, undefined, undefined, { listed: [listedKey] })
+  const env = {
+    SITE_BINDINGS: JSON.stringify(ONE_ZONE),
+    SITE_OPERATORS: JSON.stringify({ 'pluginthematrix.com': pubkey }),
+    HIVES: kvMap(new Map([[pubkey, JSON.stringify(operatorIndex)]])),
+    CONTENT: contentBag(new Map([[`${await sha256Hex('community:hosts')}/${await sha256Hex(hostRecord)}`, enc(hostRecord)]])),
+  }
+  let offerers = [authorPub, forgerPub]
+  const asked = []
+  const realFetch = globalThis.fetch
+  const realNow = Date.now
+  globalThis.fetch = async (url) => {
+    const { hostname, pathname } = new URL(String(url))
+    asked.push(`${hostname}${pathname}`)
+    if (hostname !== 'peer.example') return new Response('', { status: 404 })
+    if (pathname === `/${address}/`) return new Response(offerers.join('\n') + '\n')
+    if (pathname === `/${INDEXES}/${authorPub}`) return new Response(JSON.stringify(authorIndex))
+    if (pathname === `/${INDEXES}/${forgerPub}`) return new Response(JSON.stringify({ ...forged, pubkey: authorPub }))
+    if (pathname === `/${listSig}`) return new Response(listText)
+    if (pathname === `/${memberSig}`) return new Response(memberText)
+    return new Response('', { status: 404 })
+  }
+  try {
+    const listing = await worker.fetch(new Request(`https://${WRITE_FACE}/${address}/?held`), env)
+    assert.equal(listing.status, 200)
+    assert.equal(await listing.text(), `${authorPub}\n`, 'the author is listed here; the forged index is not')
+    assert(env.CONTENT.held.has(memberSig) && env.CONTENT.held.has(listSig), 'the list and its member are kept, by their signatures')
+    assert.equal((await env.CONTENT.head(`${address}/${authorPub}`)).customMetadata.carried, 'peer.example')
+    // The author's own signed index, unchanged, is what a reader of this host gets.
+    const index = await worker.fetch(new Request(`https://${WRITE_FACE}/${INDEXES}/${authorPub}?held`), env)
+    assert.equal(index.status, 200)
+    assert.deepEqual(await index.json(), authorIndex)
+    assert.equal((await worker.fetch(new Request(`https://${WRITE_FACE}/${memberSig}`), env)).status, 200)
+
+    // Once a minute: asked again at once, nobody is asked.
+    asked.length = 0
+    await worker.fetch(new Request(`https://${WRITE_FACE}/${address}/?held`), env)
+    assert.equal(asked.length, 0)
+
+    // Withdrawn upstream: the zone no longer lists the author, and the key leaves this listing; the bytes stay.
+    offerers = []
+    Date.now = () => realNow() + 120_000
+    const after = await worker.fetch(new Request(`https://${WRITE_FACE}/${address}/?held`), env)
+    assert.equal(await after.text(), '')
+    assert(env.CONTENT.held.has(memberSig), 'the carried bytes stay')
+  } finally {
+    globalThis.fetch = realFetch
+    Date.now = realNow
+  }
+})
+
+test('a pool no operator listed is not carried, though the zone is followed', async () => {
+  const listedKey = 'pool:recipe:entry'
+  const address = await sha256Hex(listedKey)
+  const hostRecord = JSON.stringify({ kind: 'visual:host:artifact', meaning: 'host:peer.example', payload: { zone: 'peer.example' } })
+  const operatorIndex = await signedIndex({}, 1_800_000_000, undefined, undefined, { listed: [] })
+  const env = {
+    SITE_BINDINGS: JSON.stringify(ONE_ZONE),
+    SITE_OPERATORS: JSON.stringify({ 'pluginthematrix.com': pubkey }),
+    HIVES: kvMap(new Map([[pubkey, JSON.stringify(operatorIndex)]])),
+    CONTENT: contentBag(new Map([[`${await sha256Hex('community:hosts')}/${await sha256Hex(hostRecord)}`, enc(hostRecord)]])),
+  }
+  const asked = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (url) => { asked.push(String(url)); return new Response('', { status: 404 }) }
+  try {
+    const listing = await worker.fetch(new Request(`https://${WRITE_FACE}/${address}/?held`), env)
+    assert.equal(listing.status, 204)
+    assert.equal(asked.length, 0, 'no followed zone is asked for a pool nobody listed')
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
