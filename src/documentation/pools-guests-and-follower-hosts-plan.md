@@ -4,7 +4,12 @@
 and specs: the worker's `noteOfferedPools` and `pool:pools`, and the reader's
 `offerersOf`. The worker half is LIVE on `pluginthematrix-core` since 2026-12-04
 (version `cb6ac87c`). A key is listed on its next index write; indexes written before
-that are not noted. The reader half reaches hives with the next essentials package. Extends `pools-as-relational-database.md` (codex `T9`).
+that are not noted. The reader half reaches hives with the next essentials package.
+Order step 2 (A5.2 + A5.3) is built in code and specs, not yet in a package: 32 keys
+a host, 64 rows a key, 512 a host; a member read from a key only the listing names is
+marked `guest`, and the recipe catalogue draws it as a `participant` node carrying its
+`host`, told to the shelf only while that domain is on. Known limit: the shelf still
+heads that group "People in the room", which a guest is not. Extends `pools-as-relational-database.md` (codex `T9`).
 
 jwize, 2026-12-03: *"The way it should work is we deploy to a root domain someone has
 followed. If they are a host they can replicate or use it on the host. The relation is

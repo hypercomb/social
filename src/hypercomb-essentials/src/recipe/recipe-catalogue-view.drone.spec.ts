@@ -280,6 +280,20 @@ describe('the catalogue view', () => {
       expect(host()?.contains(document.activeElement)).toBe(true)
     })
 
+    it('tells the shelf the guests a switched-on domain hosts, and takes them back when the domain goes off', async () => {
+      const GUEST: PoolNode = { kind: 'participant', id: 'guest-key', host: 'a.example' }
+      fakes.byZone.set('a.example', [offer('tart', 'Pear tart', [GUEST])])
+      sources(['a.example'])
+      await open()
+      await until(() => cards().length === 1, 'the guest row arrives')
+      expect(heardOn(SOURCES_NODES).at(-1)).toEqual({ nodes: [GUEST] })
+      expect(groups()).toEqual(['guest-ke… (a.example)'])
+
+      sources([])
+      await until(() => cards().length === 0, 'the domain is off')
+      expect(heardOn(SOURCES_NODES).at(-1)).toEqual({ nodes: [] })
+    })
+
     it('tells the shelf who was found in the room and how many rows each domain offers, and takes both back on the way out', async () => {
       fakes.standing = { joined: true, host: 'meet.example', room: 'marble cove' }
       sources(['a.example'])

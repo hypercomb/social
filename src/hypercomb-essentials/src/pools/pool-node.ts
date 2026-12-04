@@ -1,7 +1,8 @@
 // pools/pool-node.ts
 //
-// A NODE IS WHERE ENTRIES COME FROM. A domain you follow, or a participant in
-// the room you joined: the two are one thing to a reader, the FROM of a query
+// A NODE IS WHERE ENTRIES COME FROM. A domain you follow, a participant in
+// the room you joined, or a guest a followed domain hosts (a key its listing of
+// who offers a pool names, and no ledger binds): one thing to a reader, the FROM of a query
 // (T5 selection, T9). Nothing downstream asks which kind a node is, except to
 // say its name.
 //
@@ -20,6 +21,8 @@ export interface PoolNode {
   readonly id: string
   /** What a participant calls themselves in the room. A domain has none: its zone is its name. */
   readonly name?: string
+  /** For a guest: the followed domain that hosts them. Switching that domain off hides them too. */
+  readonly host?: string
   /** True for the reader's own host or own key. */
   readonly you?: boolean
 }
@@ -63,12 +66,13 @@ function initialsOf(words: readonly string[]): string {
 /**
  * The whole name: what hovering a chip says, and what a list prints. A domain
  * is its zone. A participant is the name they gave; without one, a short form
- * of their key, since a key is the only thing known about them.
+ * of their key, since a key is the only thing known about them. A guest says
+ * the domain that hosts them after it.
  */
 export function poolNodeTitle(node: PoolNode): string {
   if (node.kind === 'domain') return node.id
-  const name = (node.name ?? '').trim()
-  return name || `${node.id.slice(0, 8)}…`
+  const name = (node.name ?? '').trim() || `${node.id.slice(0, 8)}…`
+  return node.host ? `${name} (${node.host})` : name
 }
 
 /** Nodes once each, in the order given: the first mention of a node keeps its place and gains a later name. */

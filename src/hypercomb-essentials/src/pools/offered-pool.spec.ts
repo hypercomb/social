@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { finalizeEvent, getPublicKey } from 'nostr-tools/pure'
 import { SignatureService, registerPoolMeaning } from '@hypercomb/core'
 import {
+  OFFERED_HOST_MAX_MEMBERS,
+  OFFERED_KEYS_MAX,
   OFFERED_MAX_MEMBERS,
   liveOfferedPublishDeps,
   offeredListBytes,
@@ -307,18 +309,37 @@ describe('readOfferedPool', () => {
     expect(await readOfferedPool('silent.example', meaning, { io: world.io })).toEqual([])
   })
 
-  it('reads the primary key first, at most eight keys, and a member once', async () => {
+  it('reads the primary key first, at most thirty-two keys, and a member once', async () => {
+    expect(OFFERED_KEYS_MAX).toBe(32)
     const world = readWorld()
-    const keys = Array.from({ length: 9 }, (_, at) => keyOf(String(at + 1)))
+    const keys = Array.from({ length: OFFERED_KEYS_MAX + 1 }, (_, at) => (at + 1).toString(16).padStart(64, 'a'))
     world.keys.set('example.com', keys)
     const [shared] = await world.offer('example.com', keys[0]!, ['shared'])
     await world.offer('example.com', keys[1]!, ['shared', 'second'])
-    await world.offer('example.com', keys[8]!, ['ninth'])
+    await world.offer('example.com', keys[OFFERED_KEYS_MAX - 1]!, ['last read'])
+    await world.offer('example.com', keys[OFFERED_KEYS_MAX]!, ['one too many'])
 
     const members = await readOfferedPool('example.com', meaning, { io: world.io })
 
-    expect(members.map(member => new TextDecoder().decode(member.bytes))).toEqual(['shared', 'second'])
+    expect(members.map(member => new TextDecoder().decode(member.bytes))).toEqual(['shared', 'second', 'last read'])
     expect(members.find(member => member.sig === shared)!.pubkey).toBe(keys[0])
+  })
+
+  it('gives every key its own budget, and the host one total', async () => {
+    const world = readWorld()
+    const keys = Array.from({ length: 9 }, (_, at) => keyOf(String(at + 1)))
+    world.keys.set('example.com', keys)
+    for (const [at, pubkey] of keys.entries()) {
+      await world.offer('example.com', pubkey, Array.from({ length: OFFERED_MAX_MEMBERS }, (_, n) => `key ${at} member ${n}`))
+    }
+
+    const members = await readOfferedPool('example.com', meaning, { io: world.io })
+
+    // Eight full lists fill the host's 512; the ninth key is not crowded in by the first one.
+    expect(OFFERED_HOST_MAX_MEMBERS).toBe(8 * OFFERED_MAX_MEMBERS)
+    expect(members).toHaveLength(OFFERED_HOST_MAX_MEMBERS)
+    expect(new Set(members.map(member => member.pubkey)).size).toBe(8)
+    expect(members.some(member => member.pubkey === keys[8])).toBe(false)
   })
 
   it('reads the own key on the own host even when the ledger has not listed it', async () => {
@@ -341,8 +362,13 @@ describe('readOfferedPool', () => {
 
     const members = await readOfferedPool('host.example', meaning, { io: world.io })
 
-    // The ledger's key first, the guest after it, each key once.
-    expect(members.map(member => [member.sig, member.pubkey])).toEqual([[primary, keyOf('1')], [guest, keyOf('2')]])
+    // The ledger's key first, the guest after it, each key once; only the guest is marked one.
+    expect(members.map(member => [member.sig, member.pubkey, member.guest ?? false])).toEqual([[primary, keyOf('1'), false], [guest, keyOf('2'), true]])
+    // The reader's own key on their own host is never a guest, though the listing names it.
+    world.offerers.set('host.example', [keyOf('2')])
+    world.io.own = async () => ({ host: 'host.example', pubkey: keyOf('2') })
+    expect((await readOfferedPool('host.example', meaning, { io: world.io })).map(member => member.guest ?? false)).toEqual([false, false])
+    world.io.own = async () => null
     // A listing that cannot be read leaves the ledger standing.
     world.io.offerersOf = async () => { throw new Error('unreachable') }
     expect((await readOfferedPool('host.example', meaning, { io: world.io })).map(member => member.sig)).toEqual([primary])
@@ -485,6 +511,20 @@ describe('readOfferedPools', () => {
       [onlyB, 'b.example', ['b.example']],
     ])
     expect(union[0]!.pubkey).toBe(keyOf('1'))
+    expect(union[0]!.offers).toEqual([{ host: 'a.example', pubkey: keyOf('1') }, { host: 'b.example', pubkey: keyOf('2') }])
+  })
+
+  it('names a guest as the one who offered a member on their host', async () => {
+    const world = readWorld()
+    world.keys.set('a.example', [keyOf('1')])
+    world.offerers.set('b.example', [keyOf('2')])
+    const [shared] = await world.offer('a.example', keyOf('1'), ['shared'])
+    await world.offer('b.example', keyOf('2'), ['shared'])
+
+    const [member] = await readOfferedPools(['a.example', 'b.example'], meaning, { io: world.io })
+
+    expect(member!.sig).toBe(shared)
+    expect(member!.offers).toEqual([{ host: 'a.example', pubkey: keyOf('1') }, { host: 'b.example', pubkey: keyOf('2'), guest: true }])
   })
 
   it('asks at most sixteen hosts', async () => {

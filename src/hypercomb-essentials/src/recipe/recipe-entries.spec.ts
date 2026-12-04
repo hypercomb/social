@@ -113,11 +113,13 @@ const hive = () => {
 /** Followed domains as a reader sees them: per host its keys, per key its roots, and the atoms it serves. */
 const domains = () => {
   const keys = new Map<string, string[]>()
+  const offerers = new Map<string, string[]>()
   const roots = new Map<string, Record<string, string>>()
   const atoms = new Map<string, Uint8Array>()
   const asked: string[] = []
   const io: OfferedReadIo = {
     keysOf: async host => keys.get(host) ?? [],
+    offerersOf: async host => offerers.get(host) ?? [],
     indexOf: async (host, pubkey) => roots.get(`${host}|${pubkey}`) ?? null,
     atom: async (host, sig) => { asked.push(`${host}|${sig}`); return atoms.get(`${host}|${sig}`) ?? null },
     own: async () => null,
@@ -138,7 +140,16 @@ const domains = () => {
     roots.set(`${host}|${pubkey}`, { [offeredRootKey(RECIPE_ENTRY_MEANING)]: await serve(host, list) })
     return sigs
   }
-  return { io, atoms, asked, serve, offer }
+  /** Offer members as a guest of a host: a key only the host's listing of offerers names. */
+  const guest = async (host: string, pubkey: string, members: readonly Uint8Array[]): Promise<string[]> => {
+    offerers.set(host, [...(offerers.get(host) ?? []), pubkey])
+    const sigs: string[] = []
+    for (const bytes of members) sigs.push(await serve(host, bytes))
+    const list = offeredListBytes(RECIPE_ENTRY_MEANING, sigs)
+    roots.set(`${host}|${pubkey}`, { [offeredRootKey(RECIPE_ENTRY_MEANING)]: await serve(host, list) })
+    return sigs
+  }
+  return { io, atoms, asked, serve, offer, guest }
 }
 
 const ROOM_HOST = 'class.example'
@@ -532,6 +543,20 @@ describe('the recipes the sources offer', () => {
     expect(fromB).toMatchObject({ host: 'b.example', node: { kind: 'domain', id: 'b.example', you: true } })
     expect(fromB.at).toBeUndefined()
     expect(fromA.nodes).toEqual([{ kind: 'domain', id: 'a.example' }])
+  })
+
+  it('names a guest of a domain as a participant under that domain, and the domain for its own rows', async () => {
+    const world = domains()
+    const bread = recipeEntryBytes({ name: 'bread', recipe: sigOf('b') })
+    const soup = recipeEntryBytes({ name: 'soup', recipe: sigOf('c') })
+    await world.offer('a.example', [bread])
+    await world.guest('a.example', sigOf('7'), [soup, bread])
+
+    const offers = await findRecipeEntries({ zones: ['a.example'] }, { io: world.io })
+
+    const byName = new Map(offers.map(offer => [offer.entry.name, offer]))
+    expect(byName.get('bread')!.nodes).toEqual([{ kind: 'domain', id: 'a.example' }])
+    expect(byName.get('soup')!.nodes).toEqual([{ kind: 'participant', id: sigOf('7'), host: 'a.example' }])
   })
 
   it('reads only the sources it is handed, and silence is an empty answer', async () => {
