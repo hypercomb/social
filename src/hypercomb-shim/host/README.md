@@ -214,7 +214,7 @@ browser storage into a shared server hive.
 
 ## Anything else
 
-[`serve.mjs`](serve.mjs) is a complete, correct host in about forty lines of
+[`serve.mjs`](serve.mjs) is a complete, correct host in about eighty lines of
 dependency-free Node. It is the local dev server, and it is also the shortest
 statement of the contract — read it if you are configuring nginx, Caddy, S3, or
 a container.

@@ -10,7 +10,7 @@ npx @hypercomb/host check https://my-hive.pages.dev
 ```
 
 In the monorepo the same commands are `npm run build:shim`, `npm run start:shim`
-and `npm run host:check -- <url>`. The folder is still called `hypercomb-shim`,
+and `npm --prefix hypercomb-shim run host:check -- <url>`. The folder is still called `hypercomb-shim`,
 because that is what it is: Phase 5 of
 [everything-is-a-beehavior](../documentation/everything-is-a-beehavior.md),
 stood up first so the lean shell could be grown into rather than arrived at.
@@ -117,7 +117,7 @@ hosts and is reached by signature.
 | | where | what |
 |---|---|---|
 | **core** | `public/core/dist/` + `public/hypercomb-core.runtime.js` | the runtime ABI. `@hypercomb/core` resolves here. |
-| **fetcher** | `src/replicate.ts` + `public/hypercomb.worker.js` | acquisition by signature, and the service worker that resolves `/@resource/<sig>` and `/opfs/<pool>/<sig>` out of the flat root. |
+| **fetcher** | `src/bootstrap/replicate.ts` + `public/hypercomb.worker.js` | acquisition by signature, and the service worker that resolves `/@resource/<sig>` and `/opfs/<pool>/<sig>` out of the flat root. |
 | **runner** | `src/main.ts` + `src/surfaces.ts` | boots, pulses the processor, mounts whatever registered. |
 
 Everything else in `dist/` is content: `content/<sig>`, flat and sig-named,
@@ -198,21 +198,24 @@ add a domain  →  visit its root  →  turn on tiles there  →  return with re
               →  verify selected bytes  →  append local on/off layer
 ```
 
-`src/hosts.ts` is the domains — the same `community:hosts` pool essentials
+`src/bootstrap/hosts.ts` is the domains — it re-exports
+`@hypercomb/runtime/host-zones`, the same `community:hosts` pool essentials
 writes, shared by ADDRESS (`sign('community:hosts')`) and never by import,
 because essentials is the thing being acquired. A host added in the full app is
 already there when the shim boots cold.
 
-`src/replicate.ts` is the acquisition, and it is deliberately thin: the walk
-itself is `resolveInventory` from shared, which is kind-blind by design. Only
-the io wiring — which pool, which suffix, which URL — lives here.
+`src/bootstrap/replicate.ts` is the acquisition. It re-exports
+`@hypercomb/runtime/acquire`, which the web shell calls too. The walk itself is
+`resolveInventory` from the runtime's replication walker, which is kind-blind by
+design. Only the io wiring — which pool, which suffix, which URL — lives in
+`acquire`.
 
 Install is the same call as update and as repair. Present atoms are reused, so
 a second run of a complete install fetches nothing (`Held 226 atoms
 (0 fetched)`), and a partial one repairs its delta rather than starting over.
 
 **A host must serve its content cross-origin.** `Access-Control-Allow-Origin: *`
-is in `public/_headers` and `--cors` is on the local server, because a host
+is in `public/_headers` and the local server (`host/serve.mjs`) sends it too, because a host
 exists to be pulled FROM. Without it every cross-origin replication dies as an
 opaque `Failed to fetch` and the host looks exactly like one that publishes
 nothing. `*` is correct rather than lax: every byte is public, immutable,
@@ -294,7 +297,9 @@ The 47 are components in `hypercomb-shared/ui` that have not become drones yet.
 `build.mjs` writes only into `hypercomb-shim/dist`. The shim is not under
 `hypercomb-web/src` (so `ng build` cannot type-check it), not under
 `hypercomb-web/public` (so it cannot enter the deploy artifact), and named by
-no `angular.json` configuration or GitHub workflow.
+no `angular.json` configuration or web deploy workflow. Only the minimal-host
+and desktop-client build workflows (`build-minimal-host.yml`,
+`build-client-*.yml`) build it.
 
 The live artifact is still `hypercomb-web/dist/hypercomb-web/browser`, built by
 a push to `main`. Nothing here can reach it.

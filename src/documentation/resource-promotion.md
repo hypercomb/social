@@ -156,9 +156,9 @@ resource" before the first promotion ships, not after.**
 
 ## Files this touches when built
 
-- `hypercomb-shared/core/store.ts` — `putResource` (writes
-  `hypercombRoot.getFileHandle`, ~:626) and `#loadResource` (walks its
-  sources with `getFileHandle`, ~:1411): the file-then-directory fork,
+- `hypercomb-runtime/src/store.ts` — `putResource` (writes
+  `hypercombRoot.getFileHandle`, ~:1360) and `#loadResource` (walks its
+  sources with `getFileHandle`, ~:2475): the file-then-directory fork,
   miss-only cost, plus the P2 reader contract.
 - `hypercomb-web/public/hypercomb.worker.js` (and the `dist` copy) —
   sniff before the URL tail in `guessResourceContentType`.
