@@ -29,7 +29,9 @@
 import { hideHostPanel, showHostPanel } from './host-panel'
 import { hideHostsDoor, showHostsDoor } from './hosts-door'
 import { rootIsAsked } from '@hypercomb/runtime/root-ask'
-import { hostDefaultEntry } from './default-entry'
+import { hostDefaultEntry, hostEnterDesktop } from './default-entry'
+import { hostStandsAlone, readHostView, showViewSwitch, viewAskedBy, writeHostView, type HostView } from './host-view'
+import { installedPackageSig } from './replicate'
 import { registerManagedPublish } from './managed-publish'
 import { hostRootScreen } from './root-screen'
 
@@ -61,6 +63,11 @@ export type Acquisition = {
    *  awaited: the front page stands while the package arrives, and the page
    *  starts again on it. Optional: a pin from before 2026-12 has none. */
   defaultEntry?(): Promise<void>
+  /** THE HOST'S OWN VIEW (host-view.ts): true when this browser chose `mobile`,
+   *  the host and its community with no package. main.ts then stops before the
+   *  first dependency: the front page is the whole page. Awaited after the
+   *  console is shown. Optional: a pin from before 2026-12-05 has none. */
+  standsAlone?(): Promise<boolean>
 }
 
 /**
@@ -86,12 +93,39 @@ export const boot = (context: BootstrapContext = {}): Acquisition => {
   registerManagedPublish()
   // Whether the root screen was asked for is read BEFORE the screen spends the question.
   let rootAsked = false
+  // The view this browser chose, read once per boot (host-view.ts).
+  let chosen: Promise<HostView | null> | null = null
+  const view = (): Promise<HostView | null> => (chosen ??= readHostView())
+  // A press on the switch: keep the choice, and start the page again in that view.
+  const press = (next: HostView): void => {
+    void writeHostView(next).then(() => {
+      if (next === 'mobile') location.reload()
+      else void hostEnterDesktop(context.cacheImportMap)
+    })
+  }
+  // On the host's own page the view in effect is mobile; over a running package it is desktop.
+  const offerSwitch = async (current: HostView): Promise<void> => {
+    if (current === 'desktop' || installedPackageSig() || await view()) showViewSwitch(current, press)
+  }
   return {
     // The console and the door are the same place: only one of them is up.
-    prompt: () => { hideHostsDoor(); showHostPanel() },
-    dismiss: () => { hideHostPanel(); showHostsDoor() },
-    rootScreen: async () => { rootAsked = rootIsAsked(); await hostRootScreen(context.cacheImportMap) },
-    defaultEntry: async () => { await hostDefaultEntry(rootAsked, context.cacheImportMap) },
+    prompt: () => { hideHostsDoor(); showHostPanel(); void offerSwitch('mobile') },
+    dismiss: () => { hideHostPanel(); showHostsDoor(); void offerSwitch('desktop') },
+    rootScreen: async () => {
+      // `?root=mobile` (the `root mobile` word) is the switch's press from the address: no screen, no package.
+      if (viewAskedBy(location.search) === 'mobile') {
+        await writeHostView('mobile')
+        chosen = Promise.resolve('mobile')
+        history.replaceState(history.state, '', location.pathname + location.hash)
+        return
+      }
+      rootAsked = rootIsAsked()
+      await hostRootScreen(context.cacheImportMap)
+    },
+    defaultEntry: async () => {
+      await hostDefaultEntry(rootAsked, await view(), () => { chosen = Promise.resolve('mobile'); showViewSwitch('mobile', press) }, context.cacheImportMap)
+    },
+    standsAlone: async () => hostStandsAlone(await view()),
   }
 }
 

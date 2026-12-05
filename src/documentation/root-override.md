@@ -252,6 +252,36 @@ pick. A pool says what a domain **holds**: on the worker a host's pool is
 derived from the one name its binding installs, so offering two names there needs a
 worker change.
 
+### `mobile` is the host itself, and the choice is kept (2026-12-05)
+
+*jwize, 2026-12-05,* after his phone opened the hive's phone editor from the card:
+"We need the host mobile with the commmunity not some broken version." · "it should
+also be a minimal build there is no desktop and other stuff just the host and the
+commmunity plus the switch between the mobile and desktop views." · "even when I click
+the mobile the switch comes up every refresh."
+
+So the two views are not two packages (`hypercomb-shim/src/bootstrap/host-view.ts`):
+
+- **`mobile` is the host's own page**: search, the domain's creations and the hosts
+  setup, drawn by the pinned bootstrap. Picking it installs nothing, and on every later
+  boot `main.ts` stops before the first dependency, so no package code runs at all. The
+  built-in `mobile` entrance is an empty slot, and a domain's package named `mobile` is
+  no longer what the card opens.
+- **`desktop` is the package** (the domain's newest under that name, the built-in
+  entrance as the floor), as before.
+- **The choice is kept** in the pool `host:view` (`{ v: 1, view }`, one current
+  record, written only by a press), never a browser key. A browser that chose either is
+  never asked again, and a pick that would not install is not asked again in that
+  session. A browser that never chose keeps what it ran before.
+- **The switch**: one quiet line, `mobile · desktop`, the view in effect lit: in the
+  middle of the foot on the host's own page, in the corner opposite `hosts` over a
+  package (the middle is the package's own there, the empty hive's card). A press keeps
+  the choice and starts the page again; `desktop` with nothing installed opens the
+  desktop package first.
+- **From the address**: `?root=mobile`, or `/root mobile` on the command line, is the
+  same press. Without the slash, `root mobile` is read as two words (`mobile` is a word
+  of its own), as on every command line.
+
 ## What it shows
 
 - the root running now;
