@@ -13,10 +13,10 @@ heads that group "People in the room", which a guest is not.
 Order step 3 (A4) is built in code and tests: `relay.js` lists a writer's key at
 `sign('pool:<meaning>')` beside `INDEX_POOL_FAMILIES`, rebuilt when an index moves. It
 reaches a machine host when that relay is restarted on this code.
-Order step 4, the worker half (B1 + B2), is built in code and specs, not deployed:
+Order step 4, the worker half (B1 + B2), is built and LIVE on `pluginthematrix-core` since 2026-12-04 (version `2e2cbc9b`, with B3):
 `pickUpOffered` runs when a listing an operator declared (`listed: ['pool:<meaning>']`)
 is asked, at most once a minute per pool, within the pickup's time bound. B3 is built
-with it, in code and specs, not deployed: every signature a newly carried member names
+and live with it: every signature a newly carried member names
 is noted under `sign('host:carried')` with its zone, and the first read that misses it
 asks only that zone, keeps the bytes when they hash to the name (4 MB at most), and
 notes what they name in turn. Two limits remain: an index signed by another key of the
