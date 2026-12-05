@@ -229,6 +229,8 @@ export const runOwnLineHere = async (
     return { kind: 'unknown', reason: said(error) }
   }
 
+  // This line has no tiles stance, so the keyboard's own hint (`type >`) is not said here.
+  if (plan.kind === 'inert') return refuse(`"${plan.text}" isn't a command, so nothing ran — to add it as a tile, say create <name>`)
   if (plan.refused) return refuse(plan.refused)
   if (plan.ambiguous) return { kind: 'ambiguous', word: plan.ambiguous.word, candidates: plan.ambiguous.candidates }
   if (plan.kind === 'structure') return refuse(STRUCTURE_REFUSAL)

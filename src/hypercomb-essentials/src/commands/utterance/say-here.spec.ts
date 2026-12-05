@@ -285,6 +285,8 @@ describe('runOwnLineHere', () => {
     const run = executor()
     const outcome = await runOwnLineHere('banana bread', deps(run))
     expect(outcome.kind).toBe('refused')
+    expect(outcome.kind === 'refused' && outcome.reason).toMatch(/create <name>/)
+    expect(outcome.kind === 'refused' && outcome.reason).not.toMatch(/type >/)
     expect(ranOf(run)).toEqual([])
   })
 
