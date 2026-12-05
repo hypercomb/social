@@ -3684,5 +3684,13 @@
   "recipe.default.tasting.steps.prompt": "एक पेज में एक चरण। बताएँ क्या देखना, सूँघना और सुनना है।",
   "recipe.default.tasting.pairing.label": "इसके साथ परोसें",
   "recipe.default.tasting.pairing.prompt": "एक पेय, एक साथ की चीज़, बजाने के लिए एक रिकॉर्ड।",
-  "recipe.default.tasting.links.label": "देखें और पढ़ें"
+  "recipe.default.tasting.links.label": "देखें और पढ़ें",
+  "line-here.placeholder": "कोई शब्द लिखें, जैसे root",
+  "line-here.label": "कमांड लाइन",
+  "line-here.failed": "{command} पूरा नहीं हुआ: {reason}",
+  "line-here.ambiguous": "\"{word}\" का जवाब एक से अधिक व्यवहार देते हैं: {candidates}। जो चाहते हैं वह बताएं।",
+  "line-here.declined": "{command} नहीं चला।",
+  "line-here.confirm-title": "इसे चलाएं?",
+  "line-here.confirm-message": "{command} चीज़ें हटा सकता है। चलाएं?",
+  "line-here.run": "चलाएं"
 }

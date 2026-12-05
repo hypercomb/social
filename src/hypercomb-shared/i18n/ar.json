@@ -3684,5 +3684,13 @@
   "recipe.default.tasting.steps.prompt": "خطوة في كل صفحة. قل ما يُنظر إليه ويُشمّ ويُسمع.",
   "recipe.default.tasting.pairing.label": "قدّمه مع",
   "recipe.default.tasting.pairing.prompt": "مشروب، أو طبق جانبي، أو أسطوانة تُشغَّل.",
-  "recipe.default.tasting.links.label": "شاهد واقرأ"
+  "recipe.default.tasting.links.label": "شاهد واقرأ",
+  "line-here.placeholder": "اكتب كلمة، مثل root",
+  "line-here.label": "سطر الأوامر",
+  "line-here.failed": "لم يكتمل {command}: {reason}",
+  "line-here.ambiguous": "أكثر من سلوك يستجيب لـ \"{word}\": {candidates}. اذكر ما تقصده.",
+  "line-here.declined": "لم يُنفَّذ {command}.",
+  "line-here.confirm-title": "تشغيل هذا؟",
+  "line-here.confirm-message": "قد يزيل {command} أشياء. تشغيله؟",
+  "line-here.run": "تشغيل"
 }
