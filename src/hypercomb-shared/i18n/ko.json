@@ -654,6 +654,7 @@
   "slash.undo": "한 단계 되돌리기",
   "slash.redo": "되돌린 단계를 다시 실행",
   "slash.rewind": "시각적 되감기 창 열기",
+  "slash.root": "패키지 루트 화면으로 돌아가기: 모바일, 데스크톱 또는 임의의 루트",
   "slash.spotlight": "타일을 찾을 때까지 밝히기",
   "rewind.title": "되감기",
   "rewind.close": "닫기",
@@ -3716,5 +3717,13 @@
   "recipe.default.tasting.steps.prompt": "한 쪽에 한 단계. 무엇을 보고, 맡고, 들을지 말하세요.",
   "recipe.default.tasting.pairing.label": "곁들이기",
   "recipe.default.tasting.pairing.prompt": "음료, 곁들임, 틀어 둘 음반.",
-  "recipe.default.tasting.links.label": "보고 읽기"
+  "recipe.default.tasting.links.label": "보고 읽기",
+  "line-here.placeholder": "root 같은 단어를 입력하세요",
+  "line-here.label": "명령줄",
+  "line-here.failed": "{command}이(가) 끝나지 않았습니다: {reason}",
+  "line-here.ambiguous": "\"{word}\"에 응답하는 동작이 둘 이상입니다: {candidates}. 원하는 것을 말하세요.",
+  "line-here.declined": "{command}이(가) 실행되지 않았습니다.",
+  "line-here.confirm-title": "실행할까요?",
+  "line-here.confirm-message": "{command}은(는) 무언가를 없앨 수 있습니다. 실행할까요?",
+  "line-here.run": "실행"
 }

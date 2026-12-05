@@ -103,13 +103,35 @@ listing both saved roots, switching between them, and taking one off the list.
 
 ## How it is reached
 
+### The way back
+
+*jwize, 2026-12-04:* "also make sure the way back is clear" · "should be a command line
+option and url address option".
+
+From inside any package, on a phone or a desktop, the way back to the choice is one of
+two, and they are one path:
+
+- **The command line:** `root` (`hypercomb-essentials/src/commands/root.queen.ts`). It
+  goes to this page's own address with `?root` added, so the screen stands before any
+  package code. `root mobile`, `root desktop`, `root previous` or `root <sig>` goes to
+  `?root=<word>` and takes that root at once. The word can never be switched off:
+  it is in `ALWAYS_LIT_WORDS` (`commands/word-enablement.ts`) beside `help` and
+  `undo`. There is no on-page button for it: consoles stay minimal.
+- **The address:** `?root`, from any page of the host.
+
+On the screen, the host's built-in `mobile` and `desktop` stand under their own
+heading, *The way back, built into this host*, above everything else. A line under the
+title says how to come back again: *type root on the command line, or add ?root to the
+address*. The first visit's card says the same, so a visitor knows before they pick.
+
 - **The console:** `hypercomb.root()`, or `hypercomb.root('<sig>')` to fill the
   field. It only leaves a note for the next boot (`sessionStorage`,
   `hc:root-override`) and restarts, so the screen stands before dynamic loads.
   Each shell's `main.ts` defines it before its boot, so it answers even when the
   hive never comes up; the web App keeps the word on the same object.
-- **The address:** `?root`, or `?root=<sig>`. The parameter is taken off the address
-  as it is read.
+- **The address:** `?root` opens the screen with an empty line. `?root=<sig>` or
+  `?root=<name>` **takes that root at once**, with no press (below). The parameter is
+  taken off the address as it is read.
 - **The hosts setup, on the minimal host:** *Manage this hive → Package replication
   → Set the root…* (*Set another root…* once one runs). It is a link to the page's
   own address with `?root`, so it works on a cold host and on one whose package will
@@ -118,8 +140,30 @@ listing both saved roots, switching between them, and taking one off the list.
   package…*. The desk only says the shell's console word, so the line shows on every
   shell that has the screen and on none that does not.
 
-A note or a link can **open** the screen and **fill** the field. Neither can take a
-root: that is a press on the screen's own form.
+A note from the console can **open** the screen and **fill** the field; the take is a
+press on the screen's own form.
+
+### The address names the root, and nothing else runs
+
+*jwize, 2026-12-04:* "You open by ?root and then nothing should load accept the root
+you provide unless it is invalid. If invalid you should go to the ?root screen next
+refresh."
+
+`?root=<sig>` (or a name, `?root=desktop`, read as the line reads it) is taken the
+moment the screen stands, before the host console, every dependency and every bee. The
+package that ran here before never starts on that page: the gate does not let the boot
+go on while the take is arriving, and a take restarts the page onto the new root.
+
+- **Taken:** the page restarts onto it. The parameter is already off the address, so
+  the restart does not take it twice.
+- **It is what runs here already:** that is the root asked for, so the boot goes on.
+- **Refused or failed** (not held, not the default, not served by this domain; or its
+  files could not all be had): nothing runs. The screen stands with the reason, and
+  the address is set back to `?root`, so a refresh comes back to the screen, empty,
+  never to the package that ran before.
+
+An address can only **name** a root. Whether it may be taken is still the three doors
+below, so a link can never bring in a root nobody here vouches for.
 
 ## The line is a small command line
 
@@ -154,26 +198,36 @@ Names come from the hosts desk's *Save as a package…* (one lowercase word,
 [packages-window.md](packages-window.md)). Two named packages, say `dashboard` and
 `mobile`, are two entrances into the same hive, and this is how either is entered.
 
-## The host's default: `mobile` on a phone, `desktop` on a desktop
+## A first visit is asked: `mobile` or `desktop`
 
 *jwize, 2026-12-02:* "Perhaps you should have mobile and desktop views named
 signatures that are installed by default whichever we choose." · "mobile is the
 default for mobile and desktop for desktop."
 
-Two names are the entrances a host may set. On a first visit to a host's own address,
-a browser with nothing installed enters the one for its device
-(`hypercomb-shim/src/bootstrap/default-entry.ts`): a phone (a coarse pointer on a
-small screen, the same test the front page uses) takes the newest package this domain
-offers as **`mobile`**, anything else takes **`desktop`**. The front page stands while
-the package arrives, with one line at its foot (*Opening desktop… 312 files*), and
-the page then starts again on it.
+*jwize, 2026-12-04:* "Ask first."
 
-- **The host chooses by naming.** A domain that offers no package under the device's
-  name has no default and its front page stands as before. Nothing changes for a host
-  until its owner publishes under one of the two names
+Two names are the entrances a host may set. On a first visit to a host's own address,
+a browser with nothing installed **runs nothing and is asked**
+(`hypercomb-shim/src/bootstrap/default-entry.ts`): a small card, *Open this host as*,
+with one button per entrance the host can open. The device only orders the question:
+on a phone (a coarse pointer on a small screen, the same test the front page uses)
+**`mobile`** comes first, anywhere else **`desktop`**. It never picks on its own.
+The card's last line says how to come back to the choice later: the `root` word on
+the command line, or `?root` on the address. Escape declines, and the front page
+stands. Once a name is picked, the front page stays while the package arrives, with
+one line at its foot (*Opening desktop… 312 files*), and the page then starts again
+on it.
+
+- **The host chooses by naming, and its built-in entrance is the floor.** The name
+  means the newest member of the domain's own `host:packages` pool wearing it
   (`npm run publish:revision -- desktop`, or the desk's *Save as a package…* and *Use
-  as the root of*). The name means the newest member of the domain's own
-  `host:packages` pool wearing it, so a host may hold both at once.
+  as the root of*), so a host may hold both at once, and the domain's newest is
+  always preferred. A domain that offers none under the device's name falls back to
+  the entrance the host carries under that name in its own pinned bytes (below, *The
+  entrances built into the host*; jwize, 2026-12-04: "the first time you are guided
+  to the need either mobile or desktop the signatures for these are embedded"). A
+  name neither resolves is not offered; when neither name resolves, nobody is asked
+  and the front page stands as before.
 - **Only a first visit.** A browser that runs a package, this one or any other the
   participant took, is never moved, and a newer package under the same name is an
   update the participant chooses. Boot does not change what runs.
@@ -181,18 +235,20 @@ the page then starts again on it.
   handoff is choosing tiles for a hive elsewhere, and neither asks for a package.
 - **Not when the root screen was asked for** on that boot: the participant is
   choosing by hand. Not on a managed site door, a published website or a sandbox
-  door. Once per package per session, so a default that will not install leaves the
+  door. Once per package per session, so a pick that will not install leaves the
   front page standing instead of trying on every load.
-- **The other entrance is one line away:** `hypercomb.root('mobile')` on a desktop,
-  `hypercomb.root('desktop')` on a phone. The screen lists **every named package this
-  domain offers** (`offeredPackages`: the newest pool member under each name), not
-  only its newest.
-- **No new door.** The package is this domain's own, served by this domain: the same
-  install the host console's *Replicate* makes, every file checked against its name,
-  admitted by the gate's SELF door or not at all.
+- **The other entrance is one word away** (below, *The way back*): `root mobile` or
+  `root desktop` on the command line, `?root=mobile` on the address. The screen lists
+  **every named package this domain offers** (`offeredPackages`: the newest pool
+  member under each name), not only its newest.
+- **No new door.** A package this domain offers is the same install the host console's
+  *Replicate* makes, every file checked against its name, admitted by the gate's SELF
+  door or not at all. A built-in entrance goes by the root screen's built-in door: the
+  OVERRIDE door, its files from this domain first and then the hosts it names, because
+  the pin that verified the host's bytes is what vouches for it.
 
-This is the one case where a cold host installs by itself, and it is the owner's,
-opt-in per host. A pool says what a domain **holds**: on the worker a host's pool is
+Nothing installs on a cold host by itself: a package starts only on the visitor's
+pick. A pool says what a domain **holds**: on the worker a host's pool is
 derived from the one name its binding installs, so offering two names there needs a
 worker change.
 
@@ -202,7 +258,9 @@ worker change.
 - a line for a package's name, `previous`, or a 64-character root signature, and
   **Take this root** (above, "The line is a small command line");
 - **Most recent**, each with *Use* (which fills the field):
-  - **The default** — first. The root the publisher this shell ships with names in
+  - **Built into this host** — first, always: the entrances the shell carries in
+    its own verified bytes (below). Never removable;
+  - **The default** — next. The root the publisher this shell ships with names in
     their signed index, read and schnorr-checked by the shell (`readInstallChannel`),
     with the date it was signed. It is read against the shell's own publisher record
     (`shellDefaultFollow`, `install-publisher.json`), never the follow record in
@@ -241,6 +299,29 @@ back in the list by itself, since taking it is choosing it. What a publisher sig
 what this domain offers and what a host lists are not this device's to remove. The
 list of what was put away decides what is **shown**, never what may be taken.
 
+## The entrances built into the host
+
+*jwize, 2026-12-04:* "This way the first time you are guided to the need either mobile
+or desktop the signatures for these are embedded and always options to go back to
+from ?root even if you divide the packages into other named items."
+
+The minimal host carries two roots by name, `mobile` and `desktop`, in
+`hypercomb-shim/src/bootstrap/entrances.json`: a name, a signature, and the hosts that
+serve its files. The file is bundled into the pinned bootstrap, never fetched, so the
+pin that verified the bootstrap vouches for both.
+
+- **Offered, never run on their own.** They head the screen's list on every host and
+  every boot, with *Use* and nothing else: no *Remove*. One is taken only when it is
+  chosen, named on the line, or named on the address (`?root=<sig>`).
+- **The way back, whatever the domain names next.** A domain may divide its packages
+  under other names, or move `desktop` on to a newer root. The word on the line then
+  follows the domain (its names come first), and the built-in row stays as the fixed
+  way back. A built-in name is used for the word only when nothing else names it.
+- **An empty slot is not offered.** A name with no signature yet (no package has
+  been published under it) draws no row.
+- **Changing one** is an edit to the file and a build. The bootstrap's bytes change,
+  so the pin changes, and the host's next deploy carries it.
+
 ## What may be taken
 
 No unsigned door is opened. `planOverride` (pure) answers in this order:
@@ -248,6 +329,7 @@ No unsigned door is opened. `planOverride` (pure) answers in this order:
 | Door | When | How |
 |---|---|---|
 | **held** | the root was adopted here before — it ran here or was admitted here (the shell's signature store) — and reads as a package root | composed from bytes already held (`applySelection`); no host is asked. This is the rollback, and the "set replacement": the device already has it |
+| **built-in** | it is one of the entrances the shell carries in its own bytes (`RootScreenShell.entrances`) | `acquire` through the **OVERRIDE** door, from this domain first and then the hosts the entrance names. The pin that verified the shell's bytes is the vouch, so no index is read and a substituted one does not stop it |
 | **signed** | it is exactly the root a verified signed index names: the default's, or that of a publisher you follow | `acquire` through the gate's **OVERRIDE** door (`activation-authority.ts`), from that publisher's hosts, every file checked against its name |
 | **origin** | this very domain serves the root's file | `acquire` from this origin; the gate's SELF door decides |
 
@@ -282,8 +364,11 @@ a followed publisher signed it, or that domain serves it.
 
 - `hypercomb-runtime/src/root-screen.spec.ts` — the plan (each door, each refusal,
   held before everything, nothing on a substituted index), what reads as a package
-  root, what a word on the line means (a name, `previous`, a signature, and nothing
-  else), the address and the console only opening the screen and filling the line, the take calling the
+  root, what a word on the line means, the built-in entrances (heading the list, never removable,
+  taken through the override door from this domain then their hosts, a moved-on name still
+  following the domain) (a name, `previous`, a signature, and nothing
+  else), a note from the console only opening the screen and filling the line, the address taking the root
+  it names at once while the boot waits (and asking again for the screen when refused), the take calling the
   override door only for a signed root, the default still taken when another index
   was substituted, a root taken by the origin door with no publisher at all, the
   order of the list, the gate drawing only when asked, and no signing code, record or
@@ -291,12 +376,12 @@ a followed publisher signed it, or that domain serves it.
 - `hypercomb-web/src/setup/root-override.spec.ts` — where the gate stands in the web
   shell's `main.ts`, the default read from the publisher that shell ships with and
   never from browser storage, and that nothing of the screen is left in that shell.
-- `hypercomb-shim/src/bootstrap/root-screen.spec.ts` — the minimal host: no default
+- `hypercomb-shim/src/bootstrap/root-screen.spec.ts` — the minimal host: its `mobile` and `desktop` entrances bundled from `entrances.json`, no default
   publisher, the participant's own follow beside, a managed site door standing aside,
   the gate awaited before the host console and every dynamic load, only the asking
   half in `main.js`, and the hosts setup reaching the screen by a link that takes
   nothing.
-- `hypercomb-shim/src/bootstrap/default-entry.spec.ts` — the host's default: mobile
+- `hypercomb-shim/src/bootstrap/default-entry.spec.ts` — a first visit asked (nothing starts without a pick; this device's name first; declining runs nothing); mobile
   on a phone and desktop otherwise, only what the domain offers under that name,
   only on a first visit to the bare address, standing aside for a running package,
   the root screen, a managed door and a published site, once per session when it

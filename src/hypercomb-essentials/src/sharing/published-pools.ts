@@ -382,8 +382,8 @@ export const probeDomain = async (rawOrigin: string, options: { force?: boolean 
 // yes. This used to call `handler.accept` straight from the visit, which
 // made a host that declares a provider spec into a host that installs one.
 
-EffectBus.on('domain:learned', (payload: unknown) => {
-  const host = String((payload as { host?: unknown })?.host ?? '')
+const hostLearned = (raw: unknown): void => {
+  const host = String(raw ?? '')
   if (!host) return
   // The public byte mirror is a signature heap. Asking it for every claimed
   // meaning GETs a derived pool address that 404s, and the browser logs each
@@ -393,4 +393,17 @@ EffectBus.on('domain:learned', (payload: unknown) => {
   if (name && PUBLIC_CONTENT_HOSTS.includes(name)) return
   learnedHosts.add(host)
   void probeDomain(host)
+}
+
+EffectBus.on('domain:learned', (payload: unknown) => {
+  hostLearned((payload as { host?: unknown })?.host)
+})
+
+// `domain:known` is the broker's list of hosts learned in EARLIER sessions,
+// said once after a reload. Those hosts never fire `domain:learned` again,
+// so without this a host the participant follows was asked only in the
+// session that first learned it, and /offers stayed empty after any reload.
+EffectBus.on('domain:known', (payload: unknown) => {
+  const hosts = (payload as { hosts?: unknown })?.hosts
+  if (Array.isArray(hosts)) for (const host of hosts) hostLearned(host)
 })

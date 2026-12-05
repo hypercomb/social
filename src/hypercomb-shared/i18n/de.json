@@ -654,6 +654,7 @@
   "slash.undo": "Einen Schritt zurückgehen",
   "slash.redo": "Einen zurückgenommenen Schritt wiederholen",
   "slash.rewind": "Visuelles Zurückspulen-Fenster öffnen",
+  "slash.root": "Zurück zum Paketwurzel-Bildschirm: Mobil, Desktop oder eine beliebige Wurzel",
   "slash.spotlight": "Eine Kachel aufleuchten lassen, bis sie gefunden ist",
   "rewind.title": "Zurückspulen",
   "rewind.close": "Schließen",
@@ -3716,5 +3717,13 @@
   "recipe.default.tasting.steps.prompt": "Ein Schritt pro Seite. Sag, worauf man sehen, riechen und hören soll.",
   "recipe.default.tasting.pairing.label": "Dazu passt",
   "recipe.default.tasting.pairing.prompt": "Ein Getränk, eine Beilage, eine Platte zum Auflegen.",
-  "recipe.default.tasting.links.label": "Ansehen und lesen"
+  "recipe.default.tasting.links.label": "Ansehen und lesen",
+  "line-here.placeholder": "Gib ein Wort ein, zum Beispiel root",
+  "line-here.label": "Befehlszeile",
+  "line-here.failed": "{command} wurde nicht beendet: {reason}",
+  "line-here.ambiguous": "Mehr als ein Verhalten antwortet auf „{word}“: {candidates}. Nenne das gemeinte.",
+  "line-here.declined": "{command} wurde nicht ausgeführt.",
+  "line-here.confirm-title": "Ausführen?",
+  "line-here.confirm-message": "{command} kann Dinge entfernen. Ausführen?",
+  "line-here.run": "Ausführen"
 }

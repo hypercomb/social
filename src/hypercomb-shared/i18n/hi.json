@@ -654,6 +654,7 @@
   "slash.undo": "आपने जो किया उसमें एक कदम पीछे",
   "slash.redo": "जो पूर्ववत किया था उसे फिर से करें",
   "slash.rewind": "विज़ुअल रिवाइंड विंडो खोलें",
+  "slash.root": "पैकेज रूट स्क्रीन पर लौटें: मोबाइल, डेस्कटॉप या कोई भी रूट",
   "slash.spotlight": "टाइल को तब तक रोशन करें जब तक वह मिल न जाए",
   "rewind.title": "रिवाइंड",
   "rewind.close": "बंद करें",
@@ -3716,5 +3717,13 @@
   "recipe.default.tasting.steps.prompt": "एक पेज में एक चरण। बताएँ क्या देखना, सूँघना और सुनना है।",
   "recipe.default.tasting.pairing.label": "इसके साथ परोसें",
   "recipe.default.tasting.pairing.prompt": "एक पेय, एक साथ की चीज़, बजाने के लिए एक रिकॉर्ड।",
-  "recipe.default.tasting.links.label": "देखें और पढ़ें"
+  "recipe.default.tasting.links.label": "देखें और पढ़ें",
+  "line-here.placeholder": "कोई शब्द लिखें, जैसे root",
+  "line-here.label": "कमांड लाइन",
+  "line-here.failed": "{command} पूरा नहीं हुआ: {reason}",
+  "line-here.ambiguous": "\"{word}\" का जवाब एक से अधिक व्यवहार देते हैं: {candidates}। जो चाहते हैं वह बताएं।",
+  "line-here.declined": "{command} नहीं चला।",
+  "line-here.confirm-title": "इसे चलाएं?",
+  "line-here.confirm-message": "{command} चीज़ें हटा सकता है। चलाएं?",
+  "line-here.run": "चलाएं"
 }

@@ -654,6 +654,7 @@
   "slash.undo": "Revenir en arrière dans ce que vous avez fait",
   "slash.redo": "Refaire ce que vous aviez annulé",
   "slash.rewind": "Ouvrir la fenêtre de rembobinage visuel",
+  "slash.root": "Revenir à l'écran de racine du paquet : mobile, bureau ou toute racine",
   "slash.spotlight": "Illuminer une tuile jusqu'à ce qu'elle soit trouvée",
   "rewind.title": "Rembobiner",
   "rewind.close": "Fermer",
@@ -3716,5 +3717,13 @@
   "recipe.default.tasting.steps.prompt": "Une étape par page. Dites quoi regarder, sentir et écouter.",
   "recipe.default.tasting.pairing.label": "À accompagner de",
   "recipe.default.tasting.pairing.prompt": "Une boisson, un accompagnement, un disque à mettre.",
-  "recipe.default.tasting.links.label": "À voir et à lire"
+  "recipe.default.tasting.links.label": "À voir et à lire",
+  "line-here.placeholder": "Tapez un mot, comme root",
+  "line-here.label": "Ligne de commande",
+  "line-here.failed": "{command} ne s'est pas terminé : {reason}",
+  "line-here.ambiguous": "Plusieurs comportements répondent à « {word} » : {candidates}. Dites celui que vous voulez.",
+  "line-here.declined": "{command} ne s'est pas exécuté.",
+  "line-here.confirm-title": "Exécuter ?",
+  "line-here.confirm-message": "{command} peut retirer des choses. L'exécuter ?",
+  "line-here.run": "Exécuter"
 }

@@ -488,8 +488,12 @@ const SCRIPT = `
     const el = (tag, cls) => { const n = document.createElement(tag); if (cls) n.className = cls; return n }
     const glyph = (name) => { const g = el('span', 'mat-sym'); g.setAttribute('aria-hidden', 'true'); g.innerHTML = GLYPHS[name]; return g }
     const here = (data.here || []).map(String)
+    // A VISITOR sees only the presentation they came to: a hive can plant more than one (protocol and road), and a
+    // site shares one of them, so the other is a blank screen to anyone outside the hive (2026-12-03 share).
+    const visiting = document.documentElement.dataset.hypercombMode === 'visitor'
+    const menu = visiting && here.length ? (data.menu || []).filter(n => n.name === here[0]) : (data.menu || [])
     const kidsAt = (path) => {
-      let level = data.menu || []
+      let level = menu
       for (const seg of path) { const n = level.find(x => x.name === seg); if (!n) return []; level = n.children || [] }
       return level
     }
@@ -951,9 +955,14 @@ const SCRIPT = `
   // from a file, or voiced in your own voice). Pressed again, the words and the editor go. It is the hive's switch, the
   // one the word dub throws, so it is off on every load; a visitor, and a page opened on its own, never see it.
   cap.addEventListener('scroll', () => cap.classList.toggle('more', cap.scrollHeight - cap.scrollTop - cap.clientHeight > 4), { passive: true })
-  // EDITING is the author's own hive: a hive is here, and it is not a visitor's.
-  const editing = !!window.ioc && document.documentElement.dataset.hypercombMode !== 'visitor'
-  if (manageBtn && saysBox && editing) {
+  // EDITING is the author's own hive: a hive is here, it is not a visitor's, and its editor is here. A sealed frame
+  // (foreign content in another hive, the revision viewer) hands the page a stand-in ioc with no editor in it, so a
+  // hive alone is not enough: the bank must carry edit(). A bank woken after the page is asked again when it arrives.
+  const editing = () => !!window.ioc && document.documentElement.dataset.hypercombMode !== 'visitor' && typeof bank()?.edit === 'function'
+  let armed = false
+  const armManage = () => {
+    if (armed || !manageBtn || !saysBox || !editing()) return
+    armed = true
     manageBtn.hidden = false
     let managing = false
     syncManage = (on) => {
@@ -965,14 +974,14 @@ const SCRIPT = `
     }
     manageBtn.onclick = () => {
       const b = bank()
-      // An older hive has no switch for the page to throw: the words alone come and go.
-      if (!b || typeof b.edit !== 'function') { syncManage(saysBox.hidden); return }
+      if (!b || typeof b.edit !== 'function') return
       b.edit(!b.editing)
       syncManage(!!b.editing)
       // The editor opens on the sentence on screen, as a press on it would.
       if (b.editing && says[at]) says[at].click()
     }
   }
+  armManage()
   if (voiceBtn) voiceBtn.onclick = () => { voiceOn = !voiceOn; voiceBtn.setAttribute('aria-pressed', String(voiceOn)); voiceBtn.setAttribute('aria-label', voiceOn ? 'Mute the voice' : 'Unmute the voice'); if (playing) speak() }
   // The bank changed (a take kept, a take dropped, a host's bank arrived): let
   // go of every take held, so the next play asks again.
@@ -983,6 +992,7 @@ const SCRIPT = `
     if (line && at >= 0) line.textContent = sayOf(steps[at])
     // A bank that arrived after this page (a bee woken late) is asked now.
     try { const b = bank(); if (b && typeof b.want === 'function') b.want(steps.map(s => s.key)) } catch {}
+    armManage()
     markDub()
   }
   addEventListener('hc-dubs-changed', dubsChanged)

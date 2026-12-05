@@ -11,14 +11,15 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { manageRecord } from './manage-record'
 import {
-  DEFAULT_ENTRY, DEFAULT_ENTRY_TRIED_KEY, defaultEntryName, enterDefault, mayEnterDefault, offeredAs,
+  DEFAULT_ENTRY, DEFAULT_ENTRY_TRIED_KEY, askFirst, builtInAs, choiceOrder, defaultEntryName, enterDefault, mayEnterDefault, offeredAs,
   type DefaultEntryDeps,
 } from './default-entry'
 import type { HostPackage, InstallOutcome } from './replicate'
 
 vi.mock('./manage-record', () => ({ manageRecord: vi.fn(() => null) }))
 // The entry is handed everything it reaches for; these are only what its module imports.
-vi.mock('./replicate', () => ({ installPackage: vi.fn(), installedPackageSig: vi.fn(() => null) }))
+vi.mock('./replicate', () => ({ acquire: vi.fn(), installPackage: vi.fn(), installedPackageSig: vi.fn(() => null) }))
+vi.mock('./root-screen', () => ({ builtInEntrances: vi.fn(() => []) }))
 vi.mock('@hypercomb/runtime/host-packages', () => ({ offeredPackages: vi.fn(async () => []) }))
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -45,6 +46,8 @@ const world = (over: Partial<DefaultEntryDeps> & { offers?: HostPackage[]; outco
     zone: () => 'host.example',
     offered: vi.fn(async () => over.offers ?? [offer(MOBILE, 'mobile'), offer(DESKTOP, 'desktop'), offer(OTHER, 'essentials')]),
     install,
+    // The visitor answers the question by picking the first name offered (this device's own).
+    choose: vi.fn(async (names: readonly string[]) => names[0] ?? null),
     say: text => { said.push(text) },
     cacheImportMap: vi.fn(async () => {}),
     restart: vi.fn(),
@@ -119,13 +122,140 @@ describe('entering it', () => {
     expect(w.said[0]).toBe('Opening mobile…')
   })
 
-  it('leaves the front page alone on a host that names no package for the device', async () => {
-    const w = world({ offers: [offer(OTHER, 'essentials'), offer(MOBILE, 'mobile')] })
+  it('leaves the front page alone on a host that names neither entrance', async () => {
+    const w = world({ offers: [offer(OTHER, 'essentials')] })
     expect(await enterDefault(w.deps)).toBe('no-default')
+    expect(w.deps.choose).not.toHaveBeenCalled()
     expect(w.install).not.toHaveBeenCalled()
     expect(w.deps.restart).not.toHaveBeenCalled()
     expect(w.said).toEqual([])
     expect(sessionStorage.getItem(DEFAULT_ENTRY_TRIED_KEY)).toBeNull()
+  })
+
+  describe('the host\'s built-in entrance is the floor', () => {
+    // jwize, 2026-12-04: "the first time you are guided to the need either mobile or desktop the signatures for
+    // these are embedded". The domain's newest under the name is preferred; the built-in one is the floor.
+    const BUILT_DESKTOP = 'd'.repeat(64)
+    const BUILT_MOBILE = 'e'.repeat(64)
+    const builtIn = () => [
+      { name: 'desktop', sig: BUILT_DESKTOP, hosts: ['machine.example'] },
+      { name: 'mobile', sig: BUILT_MOBILE, hosts: ['machine.example'] },
+    ]
+    const floor = (over: Partial<DefaultEntryDeps> & { offers?: HostPackage[]; outcome?: InstallOutcome } = {}) => {
+      const w = world({ builtIn, ...over })
+      const installBuiltIn = vi.fn(async (entry: { sig: string }, onHeld: (file: string) => void) => {
+        onHeld('one')
+        const outcome = over.outcome ?? ok
+        if (outcome.ok) w.setInstalled(entry.sig)
+        return outcome
+      })
+      ;(w.deps as { installBuiltIn?: unknown }).installBuiltIn = installBuiltIn
+      return { ...w, installBuiltIn }
+    }
+
+    it('names the entrance under the device\'s name, and nothing for a name it does not carry', () => {
+      expect(builtInAs(builtIn(), 'mobile')?.sig).toBe(BUILT_MOBILE)
+      expect(builtInAs(builtIn(), 'essentials')).toBeNull()
+      expect(builtInAs([{ name: 'mobile', sig: '', hosts: [] }], 'mobile')).toBeNull()
+    })
+
+    it('prefers what the domain offers under the name', async () => {
+      const w = floor()
+      expect(await enterDefault(w.deps)).toBe('entered')
+      expect(w.install.mock.calls[0]![0].packageSig).toBe(DESKTOP)
+      expect(w.installBuiltIn).not.toHaveBeenCalled()
+    })
+
+    it('enters the built-in one when the domain offers none under the name', async () => {
+      const w = floor({ phone: () => true, offers: [offer(OTHER, 'essentials')] })
+      expect(await enterDefault(w.deps)).toBe('entered')
+      expect(w.install).not.toHaveBeenCalled()
+      expect(w.installBuiltIn.mock.calls[0]![0].sig).toBe(BUILT_MOBILE)
+      expect(w.said[0]).toBe('Opening mobile…')
+      expect(w.deps.restart).toHaveBeenCalledTimes(1)
+    })
+
+    it('is still a first visit\'s default: never over a running package, never when the root screen was asked', async () => {
+      const running = floor({ offers: [] })
+      running.setInstalled(OTHER)
+      expect(await enterDefault(running.deps)).toBe('not-now')
+      const asked = floor({ offers: [], rootAsked: true })
+      expect(await enterDefault(asked.deps)).toBe('not-now')
+      expect(running.installBuiltIn).not.toHaveBeenCalled()
+      expect(asked.installBuiltIn).not.toHaveBeenCalled()
+    })
+
+    it('a floor that will not install leaves the front page, and is not tried again this session', async () => {
+      const w = floor({ offers: [], outcome: refused })
+      expect(await enterDefault(w.deps)).toBe('failed')
+      expect(sessionStorage.getItem(DEFAULT_ENTRY_TRIED_KEY)).toBe(BUILT_DESKTOP)
+      expect(await enterDefault(w.deps)).toBe('not-now')
+      expect(w.installBuiltIn).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('ask first', () => {
+    // jwize, 2026-12-04: "Ask first" — a first visit runs nothing and asks mobile or desktop; a package starts
+    // only when the visitor picks one. These fail if a first visit ever starts a package without a pick.
+    const settle = async (): Promise<void> => { for (let turn = 0; turn < 10; turn++) await new Promise(resolve => setTimeout(resolve, 0)) }
+
+    it('asks with this device\'s own name first, and never picks on its own', async () => {
+      expect(choiceOrder(false)).toEqual(['desktop', 'mobile'])
+      expect(choiceOrder(true)).toEqual(['mobile', 'desktop'])
+      const desk = world()
+      await enterDefault(desk.deps)
+      expect(desk.deps.choose).toHaveBeenCalledWith(['desktop', 'mobile'])
+      const phone = world({ phone: () => true })
+      await enterDefault(phone.deps)
+      expect(phone.deps.choose).toHaveBeenCalledWith(['mobile', 'desktop'])
+    })
+
+    it('starts nothing while the question stands', async () => {
+      const w = world({ choose: vi.fn(() => new Promise<string | null>(() => {})) })
+      void enterDefault(w.deps)
+      await settle()
+      expect(w.deps.choose).toHaveBeenCalledTimes(1)
+      expect(w.install).not.toHaveBeenCalled()
+      expect(w.deps.restart).not.toHaveBeenCalled()
+      expect(w.said).toEqual([])
+      expect(sessionStorage.getItem(DEFAULT_ENTRY_TRIED_KEY)).toBeNull()
+    })
+
+    it('declined, it runs nothing and the front page stands', async () => {
+      const w = world({ choose: vi.fn(async () => null) })
+      expect(await enterDefault(w.deps)).toBe('declined')
+      expect(w.install).not.toHaveBeenCalled()
+      expect(w.deps.restart).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem(DEFAULT_ENTRY_TRIED_KEY)).toBeNull()
+    })
+
+    it('opens what the visitor picked, not what the device would have', async () => {
+      const w = world({ choose: vi.fn(async () => 'mobile') })
+      expect(await enterDefault(w.deps)).toBe('entered')
+      expect(w.install.mock.calls.map(call => call[0].packageSig)).toEqual([MOBILE])
+      expect(w.said[0]).toBe('Opening mobile…')
+    })
+
+    it('offers only the names this host can open, and ignores an answer it did not offer', async () => {
+      const w = world({ offers: [offer(DESKTOP, 'desktop')], choose: vi.fn(async () => 'essentials') })
+      expect(await enterDefault(w.deps)).toBe('declined')
+      expect(w.deps.choose).toHaveBeenCalledWith(['desktop'])
+      expect(w.install).not.toHaveBeenCalled()
+    })
+
+    it('draws one button per name, this device\'s first, says how to come back, and Escape declines', async () => {
+      document.body.replaceChildren()
+      const picked = askFirst(['mobile', 'desktop'])
+      const card = document.getElementById('hc-default-entry-choice')!
+      expect([...card.querySelectorAll('button')].map(button => button.dataset['name'])).toEqual(['mobile', 'desktop'])
+      expect(card.textContent).toContain('type root on the command line, or add ?root to the address')
+      card.querySelector<HTMLButtonElement>('button[data-name="desktop"]')!.click()
+      expect(await picked).toBe('desktop')
+      expect(document.getElementById('hc-default-entry-choice')).toBeNull()
+      const declined = askFirst(['desktop'])
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      expect(await declined).toBeNull()
+    })
   })
 
   it('asks nobody and installs nothing when something already runs here', async () => {
@@ -199,9 +329,26 @@ describe('where the entry stands', () => {
     expect(BOOT).toMatch(/defaultEntry: async \(\) => \{ await hostDefaultEntry\(rootAsked, context\.cacheImportMap\) \},/)
   })
 
-  it('opens no door of its own: the same install the console\'s Replicate makes, from this domain alone', () => {
+  it('asks before it installs: no install call stands before the question', () => {
+    const body = code.slice(code.indexOf('export const enterDefault'), code.indexOf('export const hostDefaultEntry'))
+    const asked = body.indexOf('await deps.choose(names)')
+    expect(asked).toBeGreaterThan(0)
+    for (const call of ['deps.install(', 'deps.installBuiltIn!(', 'deps.restart(', 'deps.say(']) {
+      expect(body.indexOf(call)).toBeGreaterThan(asked)
+    }
+    // The card only answers: it installs nothing itself.
+    const card = code.slice(code.indexOf('export const askFirst'), code.indexOf('const liveDeps'))
+    expect(card).not.toMatch(/install|acquire\(|restart|location\./)
+    expect(code).toMatch(/choose: askFirst,/)
+  })
+
+  it('opens no door of its own: the same install the console\'s Replicate makes, and the built-in floor by the root screen\'s door', () => {
     expect(code).toMatch(/install: \(pkg, onHeld\) => installPackage\(pkg, \[\], \{ onHeld \}\),/)
-    expect(code).not.toMatch(/override: true|floor: true|byHand|applySelection\(|localStorage\.setItem\(/)
+    // The one override: an entrance the host's own pinned bytes name, exactly as the root screen's built-in door takes it.
+    expect([...code.matchAll(/override: true/g)]).toHaveLength(1)
+    expect(code).toMatch(/installBuiltIn: \(entry, onHeld\) => acquire\(entry\.sig, .*\{ override: true, onHeld \}\),/)
+    expect(code).toMatch(/builtIn: builtInEntrances,/)
+    expect(code).not.toMatch(/floor: true|byHand|applySelection\(|localStorage\.setItem\(/)
     expect(code).not.toMatch(/[a-f0-9]{64}/)
     expect(code).not.toMatch(/@angular|@hypercomb\/essentials|@hypercomb\/shared/)
   })

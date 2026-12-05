@@ -654,6 +654,7 @@
   "slash.undo": "Retrocede por lo que hiciste",
   "slash.redo": "Avanza de nuevo por lo que deshiciste",
   "slash.rewind": "Abrir la ventana de rebobinado visual",
+  "slash.root": "Volver a la pantalla de raíz del paquete: móvil, escritorio o cualquier raíz",
   "slash.spotlight": "Iluminar un mosaico hasta que sea encontrado",
   "rewind.title": "Rebobinar",
   "rewind.close": "Cerrar",
@@ -3716,5 +3717,13 @@
   "recipe.default.tasting.steps.prompt": "Un paso por página. Di qué mirar, oler y escuchar.",
   "recipe.default.tasting.pairing.label": "Para acompañarlo",
   "recipe.default.tasting.pairing.prompt": "Una bebida, una guarnición, un disco para poner.",
-  "recipe.default.tasting.links.label": "Para ver y leer"
+  "recipe.default.tasting.links.label": "Para ver y leer",
+  "line-here.placeholder": "Escribe una palabra, como root",
+  "line-here.label": "Línea de comandos",
+  "line-here.failed": "{command} no terminó: {reason}",
+  "line-here.ambiguous": "Más de un comportamiento responde a «{word}»: {candidates}. Di el que quieres.",
+  "line-here.declined": "{command} no se ejecutó.",
+  "line-here.confirm-title": "¿Ejecutar esto?",
+  "line-here.confirm-message": "{command} puede quitar cosas. ¿Ejecutarlo?",
+  "line-here.run": "Ejecutar"
 }

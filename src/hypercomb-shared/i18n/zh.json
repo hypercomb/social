@@ -654,6 +654,7 @@
   "slash.undo": "回退一步操作",
   "slash.redo": "重做已撤销的一步",
   "slash.rewind": "打开可视回退窗口",
+  "slash.root": "返回软件包根屏幕：移动版、桌面版或任意根",
   "slash.spotlight": "点亮磁贴，直到被找到",
   "rewind.title": "回退",
   "rewind.close": "关闭",
@@ -3716,5 +3717,13 @@
   "recipe.default.tasting.steps.prompt": "一页一步。说说要看什么、闻什么、听什么。",
   "recipe.default.tasting.pairing.label": "搭配",
   "recipe.default.tasting.pairing.prompt": "一杯饮品，一道配菜，一张可以放的唱片。",
-  "recipe.default.tasting.links.label": "观看与阅读"
+  "recipe.default.tasting.links.label": "观看与阅读",
+  "line-here.placeholder": "输入一个词，例如 root",
+  "line-here.label": "命令行",
+  "line-here.failed": "{command} 未完成：{reason}",
+  "line-here.ambiguous": "有多个行为响应“{word}”：{candidates}。请说出你要的那个。",
+  "line-here.declined": "{command} 未运行。",
+  "line-here.confirm-title": "运行吗？",
+  "line-here.confirm-message": "{command} 可能会移除内容。要运行吗？",
+  "line-here.run": "运行"
 }
