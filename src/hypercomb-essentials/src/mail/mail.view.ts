@@ -76,7 +76,8 @@ import {
   MAIL_TEMPLATE_PART_TYPE, readMailPart, renderTemplate, validateFill,
   type BlockedItem, type HeldResource, type MailFill, type MailTemplate, type MailTemplateDocument, type RenderDeps,
 } from './template.js'
-import { templateForm, type TemplateForm } from './template-form.js'
+import { type TemplateForm } from './template-form.js'
+import { templateLetter } from './template-letter.js'
 import { heldPicture, listTemplates, readTemplate, saveTemplate, templateStore, templateTrust, type TemplateEntry, type TemplateStore } from './template-pool.js'
 import { closeWhenDark, isWordDark, refuseWhileDark } from '../commands/word-enablement.js'
 
@@ -533,6 +534,8 @@ type Choosing =
   | { readonly phase: 'reading' }
   | { readonly phase: 'ready'; readonly entries: readonly TemplateEntry[]; readonly problem?: 'no-store' | 'unreadable' }
 
+type TemplateView = 'fill' | 'sent' | 'plain'
+
 /** The template a draft is filled from: its form, and the pictures read for it. */
 interface ComposeTemplate {
   readonly sig: string
@@ -540,6 +543,8 @@ interface ComposeTemplate {
   /** The same template with nothing required, for the preview. */
   readonly loose: MailTemplate
   readonly form: TemplateForm
+  /** How the composer shows it: the letter to fill in, the message as a mail app shows it, or its plain text. */
+  view: TemplateView
   readonly held: Map<string, HeldResource | null>
   readonly reading: Map<string, Promise<void>>
   heldBytes: number
@@ -2010,11 +2015,11 @@ export class MailElement extends HTMLElement {
     if (this.#pane !== pane || pane.sending) return
     this.#capture(pane)
     pane.template?.form.dispose()
-    // The form is built from the holes alone; its words are this window's catalog.
-    const form = templateForm(template, (key, fallback, params) => t(key, fallback, params as Record<string, string> | undefined), { onChange: () => this.#previewer.call() })
+    // The letter to fill in, drawn from the strict reader's tree; its words are this window's catalog.
+    const form = templateLetter(template, (key, fallback, params) => t(key, fallback, params as Record<string, string> | undefined), { onChange: () => this.#previewer.call() })
     // Escape in a field of the form is the field's, as in every other field of the composer.
     form.element.setAttribute('data-escape-local', '')
-    pane.template = { sig, template, loose: looseTwin(template), form, held: new Map(), reading: new Map(), heldBytes: 0 }
+    pane.template = { sig, template, loose: looseTwin(template), form, view: 'fill', held: new Map(), reading: new Map(), heldBytes: 0 }
     pane.choosing = undefined
     this.#render()
   }
@@ -2049,7 +2054,9 @@ export class MailElement extends HTMLElement {
   }
 
   #paintTemplatePreview(pane: ComposePane, use: ComposeTemplate, preview: HTMLElement): void {
-    preview.hidden = false
+    // The letter is its own preview; the other two views are drawn from the message that is sent.
+    preview.hidden = use.view === 'fill'
+    if (use.view === 'fill') return
     const fill = use.form.fill()
     // Pictures not read yet are read, and the preview painted again once they are; every one read once.
     if (picturesNamed(use.template, fill).some(sig => !use.held.has(sig))) {
@@ -2065,7 +2072,12 @@ export class MailElement extends HTMLElement {
       subject.hidden = !out.subject
     }
     const shown = preview.querySelector('iframe')
-    if (shown) shown.srcdoc = mailFrameDocument(makeMailHtmlSafe(out.html || textAsHtml(out.text)).html)
+    const plain = preview.querySelector<HTMLElement>('.hc-mail-letter-plain')
+    if (plain) { plain.hidden = use.view !== 'plain'; plain.textContent = out.text }
+    if (shown) {
+      shown.hidden = use.view !== 'sent'
+      if (use.view === 'sent') shown.srcdoc = mailFrameDocument(makeMailHtmlSafe(out.html || textAsHtml(out.text)).html)
+    }
   }
 
   /**
@@ -2988,7 +3000,24 @@ export class MailElement extends HTMLElement {
       acts.appendChild(stop)
       form.appendChild(acts)
       if (use.template.description) form.appendChild(el('p', 'hc-mail-quiet', use.template.description))
+      // Three ways to look at it: the letter to fill in, the message as a mail app shows it, and the plain
+      // text a reader gets whose mail shows no formatting. Only the first is typed into.
+      const views = el('div', 'hc-mail-letter-views')
+      views.setAttribute('role', 'group')
+      views.setAttribute('aria-label', t('mail.template.views', 'How to show the message'))
+      const choices: readonly [TemplateView, string][] = [
+        ['fill', t('mail.template.view-fill', 'Fill in')],
+        ['sent', t('mail.template.view-sent', 'As sent')],
+        ['plain', t('mail.template.view-plain', 'Plain text')],
+      ]
+      for (const [view, label] of choices) {
+        const button = this.#button(label, () => { use.view = view; this.#render() }, 'is-small hc-mail-letter-view')
+        button.setAttribute('aria-pressed', String(use.view === view))
+        views.appendChild(button)
+      }
+      form.appendChild(views)
       // The same element across redraws, so what was typed into it stays.
+      use.form.element.hidden = use.view !== 'fill'
       form.appendChild(use.form.element)
       return
     }
@@ -3015,15 +3044,33 @@ export class MailElement extends HTMLElement {
       else if (problem) chooser.appendChild(el('p', 'hc-mail-said is-bad', t('mail.template.unreadable-list', 'The list of templates on this hive could not be read.')))
       else if (!kept.length) chooser.appendChild(el('p', 'hc-mail-quiet', t('mail.template.none', 'No templates are kept on this hive yet. Save a draft as one, or take one a host offers in /offers.')))
       if (kept.length) {
+        // The names on one side; on the other, the letter the one pointed at (or tabbed to) makes, its blanks empty.
+        const choosing = el('div', 'hc-mail-template-choosing')
         const list = el('ul', 'hc-mail-template-list')
+        const look = el('div', 'hc-mail-template-look')
+        look.setAttribute('aria-hidden', 'true')
+        let shown: { sig: string; form: TemplateForm } | null = null
+        const show = (entry: (typeof kept)[number]): void => {
+          if (shown?.sig === entry.sig) return
+          shown?.form.dispose()
+          const form = templateLetter(entry.template, (key, fallback, params) => t(key, fallback, params as Record<string, string> | undefined), { readonly: true })
+          shown = { sig: entry.sig, form }
+          look.replaceChildren(form.element)
+          for (const row of list.children) row.classList.toggle('is-looked', (row as HTMLElement).dataset['sig'] === entry.sig)
+        }
         for (const entry of kept) {
           const row = el('li')
+          row.dataset['sig'] = entry.sig
           const pick = this.#button(entry.template.name, () => this.#useTemplate(pane, entry.sig, entry.template), 'hc-mail-template-choice')
+          pick.addEventListener('mouseenter', () => show(entry))
+          pick.addEventListener('focus', () => show(entry))
           row.appendChild(pick)
           if (entry.template.description) row.appendChild(el('span', 'hc-mail-quiet', entry.template.description))
           list.appendChild(row)
         }
-        chooser.appendChild(list)
+        show(kept[0]!)
+        choosing.append(list, look)
+        chooser.appendChild(choosing)
       }
       const refused = entries.length - kept.length
       if (refused) chooser.appendChild(el('p', 'hc-mail-quiet', t('mail.template.some-unreadable', '{n} kept templates could not be read, so they are not offered.', { n: refused })))
@@ -3039,7 +3086,9 @@ export class MailElement extends HTMLElement {
     subject.hidden = true
     const waits = el('p', 'hc-mail-quiet hc-mail-template-waits', t('mail.template.preview-waits', 'A field above cannot be sent as it is, so the preview waits for it.'))
     waits.hidden = true
-    preview.append(subject, waits, frame(mailFrameDocument(''), t('mail.compose.preview', 'Preview'), 'is-preview'))
+    const plain = el('div', 'hc-mail-letter-plain')
+    plain.hidden = true
+    preview.append(subject, waits, frame(mailFrameDocument(''), t('mail.compose.preview', 'Preview'), 'is-preview'), plain)
     this.#previewEl = preview
     form.appendChild(preview)
   }
@@ -3294,7 +3343,55 @@ function ensureStyles(): void {
     .hc-mail-status.is-bad { color: rgb(230, 140, 140); }
     .hc-mail-template-chooser { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4rem; padding: 0.5rem 0.6rem; border: 1px solid var(--hc-mail-rule); border-radius: 2px; background: var(--hc-mail-raised); }
     .hc-mail-template-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
-    .hc-mail-template-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; }
+    .hc-mail-template-list li { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; padding: 0.3rem 0.4rem; border-radius: 2px; }
+    .hc-mail-template-list li.is-looked { background: var(--hc-mail-wash); }
+    .hc-mail-template-choosing { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 1.6fr); gap: 0.8rem; align-self: stretch; }
+    @container (max-width: 40rem) { .hc-mail-template-choosing { grid-template-columns: minmax(0, 1fr); } }
+    .hc-mail-template-look { max-height: 26rem; overflow: auto; }
+    .hc-mail-template-look .hc-mail-letter { pointer-events: none; }
+    .hc-mail-preview > [hidden] { display: none; }
+
+    /* THE LETTER YOU FILL IN: the template as its message, each hole a blank among the words. */
+    .hc-mail-letter { display: flex; flex-direction: column; gap: 0.4rem; }
+    .hc-mail-letter[hidden] { display: none; }
+    .hc-mail-letter-hint { margin: 0; min-height: 1.1rem; font-size: 0.8rem; color: var(--hc-mail-quiet); }
+    .hc-mail-letter-page { padding: 0.9rem 1.1rem; border: 1px solid var(--hc-mail-rule); border-radius: 4px; background: var(--hc-mail-raised); line-height: 1.75; }
+    .hc-mail-letter-page p, .hc-mail-letter-page ul, .hc-mail-letter-page ol, .hc-mail-letter-page blockquote { margin: 0 0 0.7rem; }
+    .hc-mail-letter-page ul, .hc-mail-letter-page ol { padding-left: 1.4rem; }
+    .hc-mail-letter-body.is-text { white-space: pre-wrap; }
+    .hc-mail-letter-subject { display: flex; align-items: baseline; gap: 0.6rem; margin: 0 0 0.8rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--hc-mail-rule); font-weight: 600; }
+    .hc-mail-letter-subject-label { font-weight: 400; font-size: 0.8rem; color: var(--hc-mail-quiet); }
+    .hc-mail-letter-link { color: var(--hc-mail-focus); text-decoration: underline; text-underline-offset: 2px; }
+    .hc-mail-blank { display: inline; min-width: 3ch; padding: 0.05rem 0.3rem; border-radius: 3px; background: var(--hc-mail-wash); box-shadow: inset 0 -1px 0 var(--hc-mail-focus); outline: none; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; transition: background 120ms ease, box-shadow 120ms ease; }
+    .hc-mail-blank:hover { background: var(--hc-mail-wash-strong); }
+    .hc-mail-blank:focus, .hc-mail-blank:focus-within { background: var(--hc-mail-wash-strong); box-shadow: inset 0 -2px 0 var(--hc-mail-focus), 0 0 0 1px var(--hc-mail-focus); }
+    .hc-mail-blank.is-empty::before { content: attr(data-placeholder); color: var(--hc-mail-quiet); font-style: italic; pointer-events: none; }
+    .hc-mail-blank.is-bad { box-shadow: inset 0 -2px 0 rgb(230, 140, 140); background: rgba(230, 140, 140, 0.12); }
+    .hc-mail-blank.is-date { display: inline-flex; gap: 0.3rem; padding: 0.1rem 0.25rem; }
+    .hc-mail-blank.is-date input { background: transparent; color: inherit; border: 0; font: inherit; }
+    .hc-mail-letter.is-readonly .hc-mail-blank { cursor: default; }
+    .hc-mail-letter-mirror { color: var(--hc-mail-ink); border-bottom: 1px dashed var(--hc-mail-rule); cursor: pointer; }
+    .hc-mail-letter-mirror.is-empty { color: var(--hc-mail-quiet); font-style: italic; }
+    .hc-mail-letter-list.is-items { display: contents; }
+    .hc-mail-letter-item.is-items { margin: 0.15rem 0; }
+    .hc-mail-letter-item.is-lines { display: block; }
+    .hc-mail-letter-item.is-inline:not(.is-first)::before { content: ', '; }
+    .hc-mail-letter-add { margin-left: 0.3rem; padding: 0 0.45rem; border: 1px dashed var(--hc-mail-rule); border-radius: 999px; background: transparent; color: var(--hc-mail-quiet); font: inherit; font-size: 0.8rem; line-height: 1.4; cursor: pointer; }
+    .hc-mail-letter-list.is-items > .hc-mail-letter-add { display: block; margin: 0.2rem 0 0; }
+    .hc-mail-letter-add:hover { color: var(--hc-mail-ink); border-color: var(--hc-mail-focus); }
+    .hc-mail-letter-add[hidden] { display: none; }
+    .hc-mail-letter-picture { color: var(--hc-mail-quiet); font-style: italic; }
+    .hc-mail-letter-more { margin-top: 0.8rem; padding-top: 0.5rem; border-top: 1px solid var(--hc-mail-rule); }
+    .hc-mail-letter-more-title, .hc-mail-letter-more-label { font-size: 0.8rem; color: var(--hc-mail-quiet); }
+    .hc-mail-letter-problems { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.15rem; }
+    .hc-mail-letter-problems[hidden] { display: none; }
+    .hc-mail-letter-problem { padding: 0; border: 0; background: none; color: rgb(230, 140, 140); font: inherit; font-size: 0.8rem; text-align: left; cursor: pointer; }
+    .hc-mail-letter-problem:hover { text-decoration: underline; }
+    .hc-mail-letter-views { display: inline-flex; align-self: flex-start; gap: 0; border: 1px solid var(--hc-mail-rule); border-radius: 999px; overflow: hidden; }
+    .hc-mail-letter-views .hc-mail-letter-view { border: 0; border-radius: 0; }
+    .hc-mail-letter-views .hc-mail-letter-view[aria-pressed="true"] { background: var(--hc-mail-wash-strong); color: var(--hc-mail-ink); }
+    .hc-mail-letter-plain { padding: 0.9rem 1.1rem; border: 1px solid var(--hc-mail-rule); border-radius: 4px; white-space: pre-wrap; font-family: var(--hc-mail-face); font-size: 0.95rem; line-height: 1.6; overflow-wrap: anywhere; }
+    .hc-mail-letter-plain[hidden] { display: none; }
     .hc-mail-template-form { padding: 0.5rem 0.6rem; border: 1px solid var(--hc-mail-rule); border-radius: 2px; }
     .hc-mail-template-rows { display: flex; flex-direction: column; gap: 0.3rem; }
     .hc-mail-template-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
