@@ -143,6 +143,20 @@ const text = (value: unknown, max: number): string =>
 export const matchesDomain = (host: string, domain: string): boolean =>
   host === domain || host.endsWith(`.${domain}`)
 
+/** `root`, `/root`, `root <name|signature>` typed in the search: the word to ask the root screen for ('' = the
+ *  screen alone), or null when the line is a search — pure. */
+export const rootFromSearch = (text: string): string | null => {
+  const match = /^\/?root(?:\s+([a-z][a-z0-9-]{0,39}|[a-f0-9]{64}))?$/.exec(text.trim().toLowerCase())
+  return match ? (match[1] ?? '') : null
+}
+
+/** The address that asks for the root screen, as the `root` word builds it — pure. */
+export const rootSearchAddress = (href: string, asked: string): string => {
+  const url = new URL(href)
+  url.searchParams.set('root', asked)
+  return url.pathname + url.search + url.hash
+}
+
 export const searchTerms = (query: string): string[] => query.toLowerCase().trim().split(/\s+/).filter(Boolean)
 
 /** A host is a root zone when no other known host contains it. */
@@ -731,6 +745,16 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   let ownerless = false
   const tools = el('span', 'page-tools')
   search.addEventListener('keydown', event => {
+    // THE WAY BACK FROM THE SEARCH (jwize, 2026-12-04: "should be a command line option and url address option"):
+    // `root`, `root desktop`, `root mobile` typed here goes where the command line's `root` word goes.
+    if (event.key === 'Enter') {
+      const asked = rootFromSearch(search.value)
+      if (asked === null) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      location.assign(rootSearchAddress(location.href, asked))
+      return
+    }
     if (event.key !== 'Escape' || !search.value) return
     event.preventDefault()
     search.value = ''

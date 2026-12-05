@@ -120,7 +120,9 @@ describe('where the entry stands it', () => {
   it('is handed the import-map cache through the boot context, and carried by the pinned bootstrap', () => {
     expect(MAIN).toMatch(/loadBootstrap\(\{ reason: 'cold', cacheImportMap \}\)/)
     // It notes whether the screen was asked for first: the host's default package stands aside on such a boot.
-    expect(BOOT).toMatch(/rootScreen: async \(\) => \{ rootAsked = rootIsAsked\(\); await hostRootScreen\(context\.cacheImportMap\) \},/)
+    const screen = BOOT.slice(BOOT.indexOf('rootScreen: async'), BOOT.indexOf('defaultEntry: async'))
+    expect(screen.indexOf('rootAsked = rootIsAsked()')).toBeGreaterThan(0)
+    expect(screen.indexOf('rootAsked = rootIsAsked()')).toBeLessThan(screen.indexOf('await hostRootScreen(context.cacheImportMap)'))
     expect(BOOT).toMatch(/rootScreen\?\(\): Promise<void>/)
   })
 
