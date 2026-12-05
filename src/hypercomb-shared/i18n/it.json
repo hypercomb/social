@@ -3684,5 +3684,13 @@
   "recipe.default.tasting.steps.prompt": "Un passaggio per pagina. Di' cosa guardare, annusare e ascoltare.",
   "recipe.default.tasting.pairing.label": "Abbinalo con",
   "recipe.default.tasting.pairing.prompt": "Una bevanda, un contorno, un disco da mettere.",
-  "recipe.default.tasting.links.label": "Guarda e leggi"
+  "recipe.default.tasting.links.label": "Guarda e leggi",
+  "line-here.placeholder": "Scrivi una parola, come root",
+  "line-here.label": "Riga di comando",
+  "line-here.failed": "{command} non è terminato: {reason}",
+  "line-here.ambiguous": "Più di un comportamento risponde a «{word}»: {candidates}. Di' quello che intendi.",
+  "line-here.declined": "{command} non è stato eseguito.",
+  "line-here.confirm-title": "Eseguire?",
+  "line-here.confirm-message": "{command} può togliere delle cose. Eseguirlo?",
+  "line-here.run": "Esegui"
 }

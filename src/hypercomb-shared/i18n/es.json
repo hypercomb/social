@@ -3684,5 +3684,13 @@
   "recipe.default.tasting.steps.prompt": "Un paso por página. Di qué mirar, oler y escuchar.",
   "recipe.default.tasting.pairing.label": "Para acompañarlo",
   "recipe.default.tasting.pairing.prompt": "Una bebida, una guarnición, un disco para poner.",
-  "recipe.default.tasting.links.label": "Para ver y leer"
+  "recipe.default.tasting.links.label": "Para ver y leer",
+  "line-here.placeholder": "Escribe una palabra, como root",
+  "line-here.label": "Línea de comandos",
+  "line-here.failed": "{command} no terminó: {reason}",
+  "line-here.ambiguous": "Más de un comportamiento responde a «{word}»: {candidates}. Di el que quieres.",
+  "line-here.declined": "{command} no se ejecutó.",
+  "line-here.confirm-title": "¿Ejecutar esto?",
+  "line-here.confirm-message": "{command} puede quitar cosas. ¿Ejecutarlo?",
+  "line-here.run": "Ejecutar"
 }

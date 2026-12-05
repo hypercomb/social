@@ -5235,5 +5235,13 @@
   "recipe.default.tasting.steps.prompt": "1ページに1ステップ。見るもの、香り、音を伝えてください。",
   "recipe.default.tasting.pairing.label": "合わせるもの",
   "recipe.default.tasting.pairing.prompt": "飲み物、付け合わせ、かけたいレコード。",
-  "recipe.default.tasting.links.label": "見る・読む"
+  "recipe.default.tasting.links.label": "見る・読む",
+  "line-here.placeholder": "root のような言葉を入力",
+  "line-here.label": "コマンドライン",
+  "line-here.failed": "{command} は完了しませんでした: {reason}",
+  "line-here.ambiguous": "「{word}」に応える動作が複数あります: {candidates}。どれか一つを指定してください。",
+  "line-here.declined": "{command} は実行されませんでした。",
+  "line-here.confirm-title": "実行しますか?",
+  "line-here.confirm-message": "{command} は何かを取り除くことがあります。実行しますか?",
+  "line-here.run": "実行"
 }
