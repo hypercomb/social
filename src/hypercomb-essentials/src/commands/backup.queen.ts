@@ -13,9 +13,14 @@
 //                       a recovery file that named no host.
 //
 // A DEVICE OF YOURS RESTORES WITH ITS OWN KEY. `/backup restore` tries this device's key first: list the laptop with
-// `keys allow` (here) and `keys accept` (there), run `/backup jwize.com` here so the backup seals to the laptop too,
-// then `/backup restore jwize.com` there — no recovery file, and no secret crosses. The file is the way back when
+// `keys allow` (here) and `keys accept` (there), run `/backup keys jwize.com` here so the backup opens for the laptop
+// too, then `/backup restore jwize.com` there — no recovery file, and no secret crosses. The file is the way back when
 // every device is lost.
+//
+// WHO MAY OPEN IT IS NOT WHAT IS IN IT. A backup seals to the key list as it stood when it ran, so a device listed
+// afterwards cannot open it — and until `/backup keys` the only way in was to send the whole hive again (jwize
+// 2026-12-03: a laptop paired thirteen minutes after a backup of 8,857 files). `/backup keys` writes one new envelope
+// and nothing else: the same door, the same atoms, the key list as it stands now.
 //
 // One gesture, one confirm. It backs up the GENOME — the seal of the current tree, one signature — never the history,
 // and it sends only what the host does not already hold (sharing/hive-backup.ts says why both are true).
@@ -33,7 +38,8 @@ import { SNAPSHOTS_SLOT, readSnapshots } from '../history/snapshots-slot.js'
 import { applySealAt } from '../history/seal-restore.js'
 import {
   backupHive, liveBackupDeps, liveBackupHosts, liveDeviceOpener, liveRestoreDeps, mintRecoveryKey, openBackup, parseRecoveryFile,
-  readRecoveryRecord, recoveryFileText, restoreHive, writeRecoveryRecord, type BackupProgress, type BackupResult, type RestoreResult,
+  liveResealDeps, readRecoveryRecord, recoveryFileText, resealBackup, restoreHive, writeRecoveryRecord,
+  type BackupProgress, type BackupResult, type ResealResult, type RestoreResult,
 } from '../sharing/hive-backup.js'
 import {
   folderFetcher, folderRoots, folderTarget, hasBackupFolder, liveFolderIo, pickBackupFolder, rememberedBackupFolder,
@@ -50,12 +56,13 @@ export class BackupQueenBee extends QueenBee {
   readonly command = 'backup'
   override description = 'Keep the whole hive as it is now on your hosts, encrypted — only what changed is sent'
   override descriptionKey = 'slash.backup'
-  override options = ['restore', 'folder']
+  override options = ['restore', 'folder', 'keys']
   override examples = [
     { input: '/backup', result: 'Seals the hive and keeps it on your hosts as ciphertext only you can open' },
     { input: '/backup your-domain.com', result: 'Also keeps it on that host, which takes your uploads and serves only ciphertext' },
     { input: '/backup folder', result: 'Also keeps it in a folder you pick, as ciphertext; later backups keep it there too' },
     { input: '/backup restore', result: 'Opens your recovery file and makes the kept hive live again' },
+    { input: '/backup keys', result: 'Lets a device you listed since the last backup open it, without sending the hive again' },
   ]
 
   #running = false
@@ -68,7 +75,8 @@ export class BackupQueenBee extends QueenBee {
       const { isPublishNode } = await import('../sharing/zone-door.js')
       // A host named on the line: a domain, never a word of its own.
       const named = [...new Set(words.filter(word => word.includes('.') || word.includes(':')).filter(isPublishNode))]
-      if (words.includes('restore')) await this.#restore(named)
+      if (words.includes('keys')) await this.#reseal(named)
+      else if (words.includes('restore')) await this.#restore(named)
       else await this.#backup(words.includes('folder'), named)
     } finally { this.#running = false }
   }
@@ -313,6 +321,60 @@ export class BackupQueenBee extends QueenBee {
       'write-failed': 'The backup could not be written into this browser.',
     }
     this.#toast('error', title, this.#t(i18n, `backup.restore.failed.${result.reason}`, reasons[result.reason] ?? result.reason))
+  }
+
+  // ── let the devices in ──────────────────────────────────
+
+  /** `/backup keys` — seal the backup each host already holds to the key list as it stands now. A device listed
+   *  after the last backup has no seal and cannot open it; this gives it one without sending the hive again. */
+  async #reseal(named: readonly string[] = []): Promise<void> {
+    const i18n = get(I18N_IOC_KEY) as I18nProvider | undefined
+    const title = this.#t(i18n, 'backup.title', 'Backup')
+    if (named.length) {
+      const { prepareAnchorHosts } = await import('../sharing/key-list.client.js')
+      await prepareAnchorHosts([...named]).catch(() => undefined)
+    }
+    const deps = await liveResealDeps()
+    const hosts = [...new Set([...(await deps.hosts().catch(() => [] as string[])), ...named])]
+    if (!hosts.length) {
+      this.#toast('error', title, this.#t(i18n, 'backup.no-host',
+        'No host takes your uploads yet — turn on a host for your hive, then run /backup again.'))
+      return
+    }
+    this.#activity(this.#t(i18n, 'backup.keys.working', 'letting your devices into the backup on {hosts}…', { hosts: hosts.join(', ') }), '●')
+    const progress = this.#progress(i18n, title)
+    let result: ResealResult
+    try {
+      result = await resealBackup({ ...deps, hosts: async () => hosts, progress: progress.show })
+    } finally { progress.end() }
+    this.#reportReseal(i18n, title, result)
+  }
+
+  #reportReseal(i18n: I18nProvider | undefined, title: string, result: ResealResult): void {
+    if (result.ok) {
+      const places = result.places.map(place => place.added.length
+        ? this.#t(i18n, 'backup.keys.place', '{place}: {added} let in', { place: place.host, added: String(place.added.length) })
+        : this.#t(i18n, 'backup.keys.place.already', '{place}: every device was already in', { place: place.host }))
+      const let_in = result.places.reduce((count, place) => count + place.added.length, 0)
+      this.#toast(result.failed.length ? 'info' : 'success', title, let_in
+        ? this.#t(i18n, 'backup.keys.done', 'Your backup opens for every device on your list now. {places}. Nothing was sent again — only who may open it changed.',
+          { places: places.join('; ') })
+        : this.#t(i18n, 'backup.keys.already', 'Every device on your list could already open your backup. {places}.', { places: places.join('; ') }))
+      for (const failure of result.failed) {
+        this.#toast('info', title, this.#t(i18n, 'backup.keys.skipped', '{place}: {reason}', { place: failure.host, reason: failure.reason }))
+      }
+      return
+    }
+    const reasons: Record<string, string> = {
+      'no-nip44': 'This browser cannot open a seal, so the backup cannot be resealed.',
+      'no-signer': 'No key of yours answers here.',
+      'no-host': 'No host takes your uploads yet — name one, as /backup keys your-domain.com.',
+      'no-recovery': 'This hive holds no recovery key, so it has made no backup to reseal.',
+      nowhere: 'No backup could be resealed.',
+    }
+    const said = this.#t(i18n, `backup.keys.failed.${result.reason}`, reasons[result.reason] ?? result.reason)
+    const why = (result.failed ?? []).map(failure => `${failure.host}: ${failure.reason}`).join('; ')
+    this.#toast('error', title, why ? `${said} ${why}.` : said)
   }
 
   // ── helpers ─────────────────────────────────────────────
