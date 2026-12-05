@@ -3684,5 +3684,13 @@
   "recipe.default.tasting.steps.prompt": "Один шаг на страницу. Скажите, на что смотреть, что нюхать и что слушать.",
   "recipe.default.tasting.pairing.label": "Чем дополнить",
   "recipe.default.tasting.pairing.prompt": "Напиток, гарнир, пластинка, которую можно поставить.",
-  "recipe.default.tasting.links.label": "Смотреть и читать"
+  "recipe.default.tasting.links.label": "Смотреть и читать",
+  "line-here.placeholder": "Введите слово, например root",
+  "line-here.label": "Командная строка",
+  "line-here.failed": "{command} не завершилось: {reason}",
+  "line-here.ambiguous": "На «{word}» откликается больше одного поведения: {candidates}. Назовите нужное.",
+  "line-here.declined": "{command} не выполнено.",
+  "line-here.confirm-title": "Выполнить?",
+  "line-here.confirm-message": "{command} может что-то убрать. Выполнить?",
+  "line-here.run": "Выполнить"
 }

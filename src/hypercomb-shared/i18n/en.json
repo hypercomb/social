@@ -6009,5 +6009,13 @@
   "recipe.default.tasting.steps.prompt": "One step a page. Say what to look, smell and listen for.",
   "recipe.default.tasting.pairing.label": "Pair it with",
   "recipe.default.tasting.pairing.prompt": "A drink, a side, a record to put on.",
-  "recipe.default.tasting.links.label": "Watch and read"
+  "recipe.default.tasting.links.label": "Watch and read",
+  "line-here.placeholder": "Type a word, like root",
+  "line-here.label": "Command line",
+  "line-here.failed": "{command} did not finish: {reason}",
+  "line-here.ambiguous": "More than one behaviour answers to \"{word}\": {candidates}. Say the one you mean.",
+  "line-here.declined": "{command} did not run.",
+  "line-here.confirm-title": "Run this?",
+  "line-here.confirm-message": "{command} can take things away. Run it?",
+  "line-here.run": "Run"
 }

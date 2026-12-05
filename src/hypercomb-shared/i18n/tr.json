@@ -3684,5 +3684,13 @@
   "recipe.default.tasting.steps.prompt": "Sayfa başına bir adım. Neye bakılacağını, neyin kokusunu alıp neyi dinleyeceğinizi söyleyin.",
   "recipe.default.tasting.pairing.label": "Yanında ne olsun",
   "recipe.default.tasting.pairing.prompt": "Bir içecek, bir yan yemek, çalınacak bir plak.",
-  "recipe.default.tasting.links.label": "İzle ve oku"
+  "recipe.default.tasting.links.label": "İzle ve oku",
+  "line-here.placeholder": "Bir kelime yazın, örneğin root",
+  "line-here.label": "Komut satırı",
+  "line-here.failed": "{command} tamamlanmadı: {reason}",
+  "line-here.ambiguous": "\"{word}\" kelimesine birden fazla davranış yanıt veriyor: {candidates}. Kastettiğinizi söyleyin.",
+  "line-here.declined": "{command} çalışmadı.",
+  "line-here.confirm-title": "Çalıştırılsın mı?",
+  "line-here.confirm-message": "{command} bir şeyleri kaldırabilir. Çalıştırılsın mı?",
+  "line-here.run": "Çalıştır"
 }

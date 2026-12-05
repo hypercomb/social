@@ -3684,5 +3684,13 @@
   "recipe.default.tasting.steps.prompt": "Satu langkah per halaman. Katakan apa yang dilihat, dicium, dan didengarkan.",
   "recipe.default.tasting.pairing.label": "Padukan dengan",
   "recipe.default.tasting.pairing.prompt": "Minuman, lauk pendamping, piringan hitam untuk diputar.",
-  "recipe.default.tasting.links.label": "Tonton dan baca"
+  "recipe.default.tasting.links.label": "Tonton dan baca",
+  "line-here.placeholder": "Ketik sebuah kata, misalnya root",
+  "line-here.label": "Baris perintah",
+  "line-here.failed": "{command} tidak selesai: {reason}",
+  "line-here.ambiguous": "Lebih dari satu perilaku menjawab \"{word}\": {candidates}. Sebutkan yang Anda maksud.",
+  "line-here.declined": "{command} tidak dijalankan.",
+  "line-here.confirm-title": "Jalankan ini?",
+  "line-here.confirm-message": "{command} dapat menghapus sesuatu. Jalankan?",
+  "line-here.run": "Jalankan"
 }

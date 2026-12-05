@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_MACHINE_GRANT, type MachineGrant } from '@hypercomb/core'
 import { type PlanEntry } from './line-plan.js'
-import { runLineHere, type LineExecutor, type SayHereDeps } from './say-here.js'
+import { runLineHere, runOwnLineHere, type LineExecutor, type SayHereDeps } from './say-here.js'
 import { readUtterance } from './utterance-reading.js'
 
 const CENSUS: readonly PlanEntry[] = [
@@ -225,6 +225,83 @@ describe('runLineHere', () => {
     // The plan swallows a broken reader (`safeRead`), so a sentence it cannot
     // read names nothing: refused, with the way to make a tile, and nothing ran.
     expect(outcome.kind === 'refused' && outcome.reason).toMatch(/create <name>/)
+    expect(ranOf(run)).toEqual([])
+  })
+})
+
+// The participant's own line where no Angular command line is (commands/
+// line-here): read as the keyboard's Enter reads it, never judged by a grant.
+describe('runOwnLineHere', () => {
+  it('runs a bare word, as the command line runs it in command stance', async () => {
+    const run = executor()
+    const outcome = await runOwnLineHere('record', deps(run))
+    expect(outcome).toEqual({ kind: 'ran', actions: [{ command: 'record', args: '', ok: true }] })
+    expect(ranOf(run)).toEqual([['record', '']])
+  })
+
+  it('runs a slashed word with its arguments exactly as typed', async () => {
+    const run = executor()
+    await runOwnLineHere('/backup restore jwize.com', deps(run))
+    expect(ranOf(run)).toEqual([['backup', 'restore jwize.com']])
+  })
+
+  it('runs every word a typed sentence names, in word order', async () => {
+    const run = executor()
+    await runOwnLineHere('go /intro and record', deps(run))
+    expect(ranOf(run)).toEqual([['go', 'intro'], ['record', '']])
+  })
+
+  it("is the participant's keyboard: a grant of nothing does not stop it", async () => {
+    const run = executor()
+    const outcome = await runOwnLineHere('record', deps(run, { reach: 'none', scope: 'none', granted: [] } as unknown as MachineGrant))
+    expect(outcome.kind).toBe('ran')
+    expect(ranOf(run)).toEqual([['record', '']])
+  })
+
+  it('asks before a destructive word, and runs it on a yes', async () => {
+    const run = executor()
+    const asked: string[] = []
+    const outcome = await runOwnLineHere('/remove apple', deps(run), async step => { asked.push(step.command); return true })
+    expect(asked).toEqual(['remove'])
+    expect(outcome.kind).toBe('ran')
+    expect(ranOf(run)).toEqual([['remove', 'apple']])
+  })
+
+  it('runs nothing destructive on a no, or with nobody to ask', async () => {
+    const run = executor()
+    expect(await runOwnLineHere('/remove apple', deps(run), async () => false)).toEqual({ kind: 'declined', command: 'remove' })
+    expect(await runOwnLineHere('/remove apple', deps(run))).toEqual({ kind: 'declined', command: 'remove' })
+    expect(ranOf(run)).toEqual([])
+  })
+
+  it('a word two behaviours claim runs nothing and names the claimants', async () => {
+    const run = executor()
+    const outcome = await runOwnLineHere('images', deps(run))
+    expect(outcome.kind).toBe('ambiguous')
+    expect(ranOf(run)).toEqual([])
+  })
+
+  it('refuses a line that names no behaviour, and mints no tile', async () => {
+    const run = executor()
+    const outcome = await runOwnLineHere('banana bread', deps(run))
+    expect(outcome.kind).toBe('refused')
+    expect(outcome.kind === 'refused' && outcome.reason).toMatch(/create <name>/)
+    expect(outcome.kind === 'refused' && outcome.reason).not.toMatch(/type >/)
+    expect(ranOf(run)).toEqual([])
+  })
+
+  it('refuses a slashed word no behaviour answers to', async () => {
+    const run = executor()
+    const outcome = await runOwnLineHere('/banana', deps(run))
+    expect(outcome.kind === 'refused' && outcome.reason).toMatch(/banana/)
+    expect(ranOf(run)).toEqual([])
+  })
+
+  it('never throws when the reader itself blows up', async () => {
+    const run = executor()
+    const broken = { ...deps(run), plan: { ...deps(run).plan, read: () => { throw new Error('boom') } } }
+    const outcome = await runOwnLineHere('record', broken)
+    expect(['refused', 'unknown']).toContain(outcome.kind)
     expect(ranOf(run)).toEqual([])
   })
 })

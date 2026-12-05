@@ -57,7 +57,7 @@ import {
   type RemoteSubmitAction,
   type RemoteSubmitOutcome,
 } from '@hypercomb/core'
-import { planLine, type LinePlan, type PlanDeps, type PlanEntry, type PlanStep } from './line-plan.js'
+import { planLine, planOwnLine, type LinePlan, type PlanDeps, type PlanEntry, type PlanStep } from './line-plan.js'
 import type { UtteranceReading } from './utterance-reading.js'
 
 const SLASH_KEY = '@diamondcoreprocessor.com/SlashBehaviourDrone'
@@ -187,5 +187,68 @@ export const runLineHere = async (
   // one to start where the last one left the hive.
   const actions: RemoteSubmitAction[] = []
   for (const step of plan.steps) actions.push(await runStep(step, run))
+  return { kind: 'ran', actions }
+}
+
+/** What the participant's own line answers: the door's outcomes, and one more —
+ *  a destructive word they were asked about and said no to. */
+export type OwnLineOutcome = RemoteSubmitOutcome | { readonly kind: 'declined'; readonly command: string }
+
+/** Asked before a destructive word runs; answers true to run it. */
+export type AskFirst = (step: PlanStep) => Promise<boolean>
+
+/**
+ * THE PARTICIPANT'S OWN LINE, typed where no Angular command line is (the line
+ * on a minimal host, commands/line-here). Not a machine's line, so it is read
+ * the way the keyboard's own Enter reads it — `planOwnLine` in command stance,
+ * the same planner the run preview shows for F2 — and never judged against a
+ * machine's grant: the keyboard consults no gate. A destructive word is ASKED
+ * about instead (`ask`), and with nobody to ask it does not run.
+ *
+ * Bare words are read as a sentence, so `root` and `go back home` run as they
+ * do on hypercomb.com's line; a slash keeps one word and its arguments. The
+ * structural grammar is the Angular line's own pipeline and is refused here,
+ * as `runLineHere` refuses it. Never throws.
+ */
+export const runOwnLineHere = async (
+  text: string,
+  deps?: SayHereDeps,
+  ask?: AskFirst,
+): Promise<OwnLineOutcome> => {
+  let here: SayHereDeps
+  let plan: LinePlan
+  try {
+    here = deps ?? liveSayHereDeps()
+    const trimmed = text.trim()
+    // The register, as the command line's `#toRegister` writes it in command
+    // stance: a plain line gains its slash, and that is what marks a sentence.
+    const line = trimmed.startsWith('/') ? trimmed : '/' + trimmed
+    plan = planOwnLine(trimmed, line, 'command', here.plan)
+  } catch (error) {
+    console.warn('[say-here] the line could not be read:', text, error)
+    return { kind: 'unknown', reason: said(error) }
+  }
+
+  // This line has no tiles stance, so the keyboard's own hint (`type >`) is not said here.
+  if (plan.kind === 'inert') return refuse(`"${plan.text}" isn't a command, so nothing ran — to add it as a tile, say create <name>`)
+  if (plan.refused) return refuse(plan.refused)
+  if (plan.ambiguous) return { kind: 'ambiguous', word: plan.ambiguous.word, candidates: plan.ambiguous.candidates }
+  if (plan.kind === 'structure') return refuse(STRUCTURE_REFUSAL)
+  if (!plan.steps.length) return refuse('that line names no behaviour, so nothing ran')
+  const unknown = plan.steps.find(step => step.unknown)
+  if (unknown) return refuse(`no behaviour answers to "${unknown.command}", so nothing ran`)
+
+  const run = here.run
+  if (!run?.execute) return refuse('no behaviour executor is registered')
+
+  const actions: RemoteSubmitAction[] = []
+  for (const step of plan.steps) {
+    if (step.confirms) {
+      let yes = false
+      try { yes = !!ask && await ask(step) } catch { yes = false }
+      if (!yes) return actions.length ? { kind: 'ran', actions } : { kind: 'declined', command: step.command }
+    }
+    actions.push(await runStep(step, run))
+  }
   return { kind: 'ran', actions }
 }
