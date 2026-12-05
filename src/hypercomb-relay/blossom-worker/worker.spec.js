@@ -9073,3 +9073,75 @@ test('a pool no operator listed is not carried, though the zone is followed', as
     globalThis.fetch = realFetch
   }
 })
+
+// B3: what a carried row names is read on its first miss, only from the zone the
+// row came from; a signature no carried row names is never asked for.
+test('a carried row\'s pictures and their closure are read on first miss from the zone it came from, and nothing else is', async () => {
+  const listedKey = 'pool:recipe:entry'
+  const address = await sha256Hex(listedKey)
+  const author = keyOf(43)
+  const authorPub = pubOf(author)
+  const closureText = 'the picture\'s own layer'
+  const closureSig = await sha256Hex(closureText)
+  const pictureText = JSON.stringify({ layers: [closureSig] })
+  const pictureSig = await sha256Hex(pictureText)
+  const liarText = 'what the zone says is the second picture'
+  const liarSig = await sha256Hex('the second picture itself')
+  const strangerText = 'bytes no carried row names'
+  const strangerSig = await sha256Hex(strangerText)
+  const memberText = JSON.stringify({ 'recipe:entry': 1, name: 'soup', picture: pictureSig, also: liarSig })
+  const memberSig = await sha256Hex(memberText)
+  const listText = JSON.stringify({ meaning: 'recipe:entry', members: [memberSig] })
+  const listSig = await sha256Hex(listText)
+  const authorIndex = await indexBy(author, { [listedKey]: listSig }, 1_800_000_100)
+  const hostRecord = JSON.stringify({ kind: 'visual:host:artifact', meaning: 'host:peer.example', payload: { zone: 'peer.example' } })
+  const operatorIndex = await signedIndex({}, 1_800_000_000, undefined, undefined, { listed: [listedKey] })
+  const env = {
+    SITE_BINDINGS: JSON.stringify(ONE_ZONE),
+    SITE_OPERATORS: JSON.stringify({ 'pluginthematrix.com': pubkey }),
+    HIVES: kvMap(new Map([[pubkey, JSON.stringify(operatorIndex)]])),
+    CONTENT: contentBag(new Map([[`${await sha256Hex('community:hosts')}/${await sha256Hex(hostRecord)}`, enc(hostRecord)]])),
+  }
+  const asked = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    const { hostname, pathname } = new URL(String(url))
+    asked.push(`${hostname}${pathname}`)
+    if (hostname !== 'peer.example') return new Response('', { status: 404 })
+    if (pathname === `/${address}/`) return new Response(`${authorPub}\n`)
+    if (pathname === `/${INDEXES}/${authorPub}`) return new Response(JSON.stringify(authorIndex))
+    const bytes = { [listSig]: listText, [memberSig]: memberText, [pictureSig]: pictureText,
+      [closureSig]: closureText, [liarSig]: liarText, [strangerSig]: strangerText }[pathname.slice(1)]
+    return bytes === undefined ? new Response('', { status: 404 }) : new Response(bytes)
+  }
+  try {
+    await worker.fetch(new Request(`https://${WRITE_FACE}/${address}/?held`), env)
+    assert(env.CONTENT.held.has(memberSig), 'the member is carried')
+    assert(!env.CONTENT.held.has(pictureSig), 'its picture is not copied up front')
+    assert(!asked.some(a => a.endsWith(pictureSig)))
+
+    const picture = await worker.fetch(new Request(`https://${WRITE_FACE}/${pictureSig}`), env)
+    assert.equal(picture.status, 200)
+    assert.equal(picture.headers.get('X-Read-Through'), 'carried')
+    assert.equal(await picture.text(), pictureText)
+    assert.equal((await env.CONTENT.head(pictureSig)).customMetadata.picked, 'peer.example')
+    // What the picture names is read the same way, when it is asked.
+    const closure = await worker.fetch(new Request(`https://${WRITE_FACE}/${closureSig}`), env)
+    assert.equal(closure.status, 200)
+    assert.equal(await closure.text(), closureText)
+
+    // Bytes that do not hash to the name are refused, and not asked again within the minute.
+    asked.length = 0
+    assert.equal((await worker.fetch(new Request(`https://${WRITE_FACE}/${liarSig}`), env)).status, 404)
+    assert.equal((await worker.fetch(new Request(`https://${WRITE_FACE}/${liarSig}`), env)).status, 404)
+    assert.equal(asked.filter(a => a.endsWith(liarSig)).length, 1)
+    assert(!env.CONTENT.held.has(liarSig))
+
+    // A signature no carried row names is never asked of anyone.
+    asked.length = 0
+    assert.equal((await worker.fetch(new Request(`https://${WRITE_FACE}/${strangerSig}`), env)).status, 404)
+    assert(!asked.some(a => a.endsWith(strangerSig)), 'no open read-through')
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})

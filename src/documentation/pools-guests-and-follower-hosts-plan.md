@@ -15,10 +15,12 @@ Order step 3 (A4) is built in code and tests: `relay.js` lists a writer's key at
 reaches a machine host when that relay is restarted on this code.
 Order step 4, the worker half (B1 + B2), is built in code and specs, not deployed:
 `pickUpOffered` runs when a listing an operator declared (`listed: ['pool:<meaning>']`)
-is asked, at most once a minute per pool, within the pickup's time bound. Three limits
-of this first cut: what a member names (its pictures) is not carried, so B3 is what
-makes a carried row whole when the origin is gone; an index signed by another key of
-the author's key list is not carried; and the relay half of B2 is not built. Extends `pools-as-relational-database.md` (codex `T9`).
+is asked, at most once a minute per pool, within the pickup's time bound. B3 is built
+with it, in code and specs, not deployed: every signature a newly carried member names
+is noted under `sign('host:carried')` with its zone, and the first read that misses it
+asks only that zone, keeps the bytes when they hash to the name (4 MB at most), and
+notes what they name in turn. Two limits remain: an index signed by another key of the
+author's key list is not carried, and the relay half of B2 is not built. Extends `pools-as-relational-database.md` (codex `T9`).
 
 jwize, 2026-12-03: *"The way it should work is we deploy to a root domain someone has
 followed. If they are a host they can replicate or use it on the host. The relation is
@@ -155,10 +157,14 @@ is staleness, and a reader already treats any index as possibly old.
 
 ### B3. "Use it on the host" without a copy
 
-Covered by B2's listing plus fetch-on-miss: the worker's farm already reads a missing
-signature through from configured hosts. Extending the farm's origins to the zones B1
-carries means a carried row's pictures arrive when first asked, not up front. Optional;
-B2 alone is complete.
+Covered by B2's listing plus fetch-on-miss. Built (worker): not by widening the farm,
+which reads any missing signature from its hosts, but by a narrower right. When B2 keeps
+a member, each signature it names that this host lacks is noted at
+`sign('host:carried')/<sig>` with the zone it came from. A bare read that misses here
+and is not on the farm asks THAT zone only, keeps the bytes when they hash to the name,
+and notes what they name, so a picture's own layers follow it when asked. A miss is not
+asked again for a minute. A signature no carried row names is never read through:
+following a zone does not make this host a cache of everything on it.
 
 ### B4. Keep-then-republish keeps the same row
 

@@ -2973,9 +2973,14 @@ async function isOfferedPool(env, sig) {
 // `carried: <zone>`; on a later pickup a key the zone no longer lists, or whose
 // index dropped the pool, leaves it. Bytes stay.
 //
-// What a member names (its pictures, its closure) is not carried: a reader asks
-// for it where it found the row, and B3 (fetch-on-miss) is the later step.
-// An index signed by another key of the author's key list is not carried.
+// What a member names (its pictures, its closure) is not copied up front
+// (B3): each signature a carried member names is noted under
+// sign('host:carried') with the zone it came from, and the first read that
+// misses it here asks that zone, keeps the bytes when they hash to the name,
+// and notes what THEY name in turn. Only a signature a carried row names is
+// ever asked for, and only of the zone that row came from: never an open
+// read-through. An index signed by another key of the author's key list is
+// not carried.
 const CARRY_KEYS = 32
 const CARRY_MEMBERS = 64
 const CARRY_PASS_MEMBERS = 512
@@ -2983,6 +2988,12 @@ const CARRY_LIST_MAX = 64 * 1024
 const CARRY_MEMBER_MAX = 256 * 1024
 const offeredPickedUp = new WeakMap()
 const carriedListings = new WeakMap()
+// B3: what a carried atom names, read on first miss from the zone it came from.
+const CARRIED_REFS_MEANING = 'host:carried'
+const CARRIED_REFS_PER_ATOM = 64
+const CARRIED_REF_SCAN_MAX = 256 * 1024
+const CARRIED_REF_MAX = 4 * 1024 * 1024
+const CARRIED_REF_RE = /[0-9a-f]{64}/g
 
 /** The offered pools an operator listed, by address: address → the listed key, `pool:<meaning>`. */
 async function carriedPools(env) {
@@ -3033,15 +3044,70 @@ async function holdCarriedIndex(env, pubkey, evt, zone) {
   })
 }
 
-/** Bytes a followed zone serves under `sig`, kept here when they hash to it. True when held after. */
-async function carryAtom(env, zone, sig, max) {
+/** Bytes a followed zone serves under `sig`, kept here when they hash to it. True when held after.
+ *  With `refs`, what newly kept bytes name is noted for fetch-on-miss (B3). */
+async function carryAtom(env, zone, sig, max, refs = false) {
   if (await env.CONTENT.head(sig)) return true
   const res = await fetchWithin(`https://${zone}/${sig}`)
   if (!res.ok) return false
   const bytes = await readCapped(res, max)
   if (!bytes || await sha256Hex(bytes) !== sig) return false
   await env.CONTENT.put(sig, bytes, { customMetadata: { picked: zone } })
+  if (refs) await noteCarriedRefs(env, zone, sig, bytes).catch(() => {})
   return true
+}
+
+/** Note the signatures carried `bytes` name (not held here yet) as readable from `zone`. */
+async function noteCarriedRefs(env, zone, self, bytes) {
+  if (bytes.byteLength > CARRIED_REF_SCAN_MAX) return
+  const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+  if (!/^\s*[{[]/.test(text)) return
+  const refs = new Set()
+  for (const [ref] of text.toLowerCase().matchAll(CARRIED_REF_RE)) {
+    if (ref !== self) refs.add(ref)
+    if (refs.size >= CARRIED_REFS_PER_ATOM) break
+  }
+  const address = await poolAddress(CARRIED_REFS_MEANING)
+  for (const ref of refs) {
+    if (await env.CONTENT.head(ref)) continue
+    const key = `${address}/${ref}`
+    if (await env.CONTENT.head(key)) continue
+    await env.CONTENT.put(key, new Uint8Array(0), { customMetadata: { picked: zone } })
+  }
+}
+
+/** A bare signature this bucket lacks that a carried row names: read once from
+ *  the zone that row came from, kept when it hashes to its name. True when held after. */
+async function readThroughCarried(env, sig) {
+  if (!env.CONTENT?.put || !env.CONTENT?.head || typeof fetch !== 'function') return false
+  const note = await env.CONTENT.head(`${await poolAddress(CARRIED_REFS_MEANING)}/${sig}`).catch(() => null)
+  const zone = String(note?.customMetadata?.picked ?? '')
+  if (!zone || servedHere(env, zone)) return false
+  const key = `carried:${zone}\n${sig}`
+  const missed = farmMisses.get(key)
+  if (missed !== undefined && Date.now() - missed < FARM_MISS_MS) return false
+  farmMisses.delete(key)
+  const control = new AbortController()
+  const timer = setTimeout(() => control.abort(), FARM_READ_MS)
+  try {
+    const res = await fetch(`https://${zone}/${sig}`, { signal: control.signal, headers: { accept: '*/*', 'accept-encoding': 'identity' } })
+    const bytes = res.ok ? await readCapped(res, CARRIED_REF_MAX) : null
+    if (!res.ok) await res.body?.cancel?.()
+    if (bytes && await sha256Hex(bytes) === sig) {
+      const type = String(res.headers.get('content-type') || '')
+      await env.CONTENT.put(sig, bytes, {
+        ...(type && type.length <= 255 && !type.includes('text/html') ? { httpMetadata: { contentType: type } } : {}),
+        customMetadata: { picked: zone },
+      })
+      // Its closure is read the same way, when first asked.
+      await noteCarriedRefs(env, zone, sig, bytes).catch(() => {})
+      return true
+    }
+  } catch { /* that zone is slow or gone: a miss, as before */ }
+  finally { clearTimeout(timer) }
+  if (farmMisses.size >= FARM_MISSES_HELD) farmMisses.delete(farmMisses.keys().next().value)
+  farmMisses.set(key, Date.now())
+  return false
 }
 
 async function pickUpOffered(env, listed) {
@@ -3092,7 +3158,7 @@ async function pickUpOffered(env, listed) {
         if (list?.meaning !== meaning || !members || members.length > CARRY_MEMBERS || !members.every(m => SIG_RE.test(m))) continue
         for (const sig of members) {
           if (taken >= CARRY_PASS_MEMBERS) break
-          if (await carryAtom(env, zone, sig, CARRY_MEMBER_MAX).catch(() => false)) taken++
+          if (await carryAtom(env, zone, sig, CARRY_MEMBER_MAX, true).catch(() => false)) taken++
         }
         kept.add(pubkey)
         if (own.has(pubkey)) continue
@@ -5870,8 +5936,8 @@ function asScript(response) {
 
 /** Bytes the farm just gave this heap say so — the publish's replication
  *  (replicate-public-host.ts) counts what each run copied by it. */
-function readThrough(response) {
-  if (response.ok) response.headers.set('X-Read-Through', 'farm')
+function readThrough(response, from = 'farm') {
+  if (response.ok) response.headers.set('X-Read-Through', from)
   return response
 }
 
@@ -8446,6 +8512,8 @@ const router = {
           }
           // A bare signature this bucket lacks: the zone's farm may hold it.
           if (await readThroughFarm(deployed, requestUrl.hostname, sigMatch[2])) heap = readThrough(await fromHeap())
+          // …or a carried row names it: the zone the row came from is asked (B3).
+          else if (await readThroughCarried(env, sigMatch[2])) heap = readThrough(await fromHeap(), 'carried')
         }
         // An origin host's own root files (its card's pinned bootstrap) live on
         // the origin, not in the heap, so a bare miss asks it. A page there is
