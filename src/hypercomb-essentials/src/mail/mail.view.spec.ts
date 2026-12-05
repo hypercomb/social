@@ -1389,13 +1389,26 @@ describe('templates', () => {
     return { ...hive, logo, sig: saved.sig }
   }
 
-  const holes = (): HTMLElement[] => Array.from(panel().querySelectorAll<HTMLElement>('.hc-mail-template-form > .hc-mail-field'))
-  const holeInput = (n: number): HTMLInputElement => holes()[n]!.querySelector('input, textarea') as HTMLInputElement
-  const typeInto = (input: HTMLInputElement, value: string): void => { input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })) }
+  /** The letter's blanks, one per hole, in the order Tab reaches them. */
+  const holes = (): HTMLElement[] => {
+    const seen = new Set<string>()
+    return Array.from(panel().querySelectorAll<HTMLElement>('.hc-mail-letter [data-blank]')).filter(node => {
+      const name = node.dataset['blank'] as string
+      if (seen.has(name)) return false
+      seen.add(name)
+      return true
+    })
+  }
+  const holeInput = (n: number): HTMLElement => holes()[n]!
+  const typeInto = (blank: HTMLElement, value: string): void => {
+    if (blank instanceof HTMLInputElement) blank.value = value
+    else blank.textContent = value
+    blank.dispatchEvent(new Event('input', { bubbles: true }))
+  }
   const preview = (): string => (panel().querySelector('.hc-mail-preview iframe') as HTMLIFrameElement).srcdoc
   const submit = (): void => (panel().querySelector('form') as HTMLFormElement).requestSubmit()
 
-  it('"Use a template" says what it is doing, lists what this hive keeps, and shows the form instead of the message box', async () => {
+  it('"Use a template" says what it is doing, lists what this hive keeps, and shows the letter to fill in instead of the message box', async () => {
     const hive = await keeping()
     const reading = gate()
     const store = { ...hive.store, openPool: async (meaning: string) => { await reading.promise; return hive.store.openPool!(meaning) } }
@@ -1409,24 +1422,46 @@ describe('templates', () => {
     reading.open()
     await settle()
     expect(panel().querySelector('.hc-mail-template-chooser')!.textContent).toContain('An invitation with the room')
+    // Choosing shows the letter it makes, its blanks empty and nothing to type into.
+    const look = panel().querySelector('.hc-mail-template-look .hc-mail-letter.is-readonly')!
+    expect(look.textContent).toContain('seats are left.')
+    expect(look.querySelector('[tabindex="0"]')).toBeNull()
     press('Tasting night')
     expect(panel().querySelector('.hc-mail-template-chooser')).toBeNull()
     expect(panel().querySelector('[name="text"]')).toBeNull()
     expect(panel().querySelector('[name="subject"]')).toBeNull() // the template writes its subject
-    expect(holes().map(h => h.querySelector('span')!.textContent)).toEqual(['Who it is for (required)', 'Seats left'])
+    expect(holes().map(h => h.dataset['placeholder'])).toEqual(['Who it is for', 'Seats left'])
+    expect(panel().querySelector('.hc-mail-letter-subject')!.textContent).toContain('You are invited, ')
+    expect(panel().querySelector('.hc-mail-letter-body')!.textContent).toContain('seats are left.')
+    // The letter is its own preview until another view is asked for.
+    expect((panel().querySelector('.hc-mail-preview') as HTMLElement).hidden).toBe(true)
+    expect(buttons().find(b => b.textContent === 'Fill in')!.getAttribute('aria-pressed')).toBe('true')
     expect(panel().textContent).toContain('Filled from your template “Tasting night”.')
   })
 
-  it('the preview is the template filled in as it is typed, its picture from this hive', async () => {
+  it('"As sent" is the message filled in as it is typed, its picture from this hive; "Plain text" is its text alone', async () => {
     const hive = await keeping()
     await windowWith(fakeService(), element => { element.templates = () => hive.store })
     press('Write'); press('Use a template'); await settle()
     press('Tasting night'); await settle()
     typeInto(holeInput(0), '<b>Leanne</b>')
+    // The other place the hole stands shows what was typed.
+    expect(panel().querySelector('.hc-mail-letter-mirror')!.textContent).toBe('<b>Leanne</b>')
+    press('As sent')
+    expect((panel().querySelector('.hc-mail-letter') as HTMLElement).hidden).toBe(true)
     await wait(260); await settle()
     expect(preview()).toContain('Dear <strong>&lt;b&gt;Leanne&lt;/b&gt;</strong>')
     expect(preview()).toContain('src="data:image/png;base64,')
     expect(panel().querySelector('.hc-mail-template-subject')!.textContent).toBe('Subject: You are invited, <b>Leanne</b>')
+    press('Plain text')
+    await wait(260); await settle()
+    const plain = panel().querySelector('.hc-mail-letter-plain') as HTMLElement
+    expect(plain.hidden).toBe(false)
+    expect(plain.textContent).toBe('Dear <b>Leanne</b>,  seats are left.')
+    expect((panel().querySelector('.hc-mail-preview iframe') as HTMLElement).hidden).toBe(true)
+    // What was typed is still there when the letter comes back.
+    press('Fill in')
+    expect(holeInput(0).textContent).toBe('<b>Leanne</b>')
   })
 
   it('sends it baked, with the part and the picture inline under its id', async () => {
@@ -1462,7 +1497,9 @@ describe('templates', () => {
     submit(); await settle()
     expect(service.send).not.toHaveBeenCalled()
     expect(panel().textContent).toContain('The template is not filled in yet')
-    expect(holes()[0]!.querySelector('.hc-mail-status:not([hidden])')!.textContent).toBe('This is needed.')
+    expect(holeInput(0).getAttribute('aria-invalid')).toBe('true')
+    expect(holeInput(0).title).toBe('This is needed.')
+    expect(panel().querySelector('.hc-mail-letter-problems')!.textContent).toBe('Who it is for: This is needed.')
   })
 
   it('the template takes one of the file slots', async () => {

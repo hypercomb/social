@@ -1105,6 +1105,62 @@ function render(template: MailTemplate, fill: unknown, deps: RenderDeps): Render
   }
 }
 
+// ── the layout a composer draws ─────────────────────────────────────────────
+
+/** The tags the strict reader admits. A composer makes its elements from these names and no others. */
+export type LayoutTag = Tag
+
+/** One piece of a template as the strict reader compiled it: words, a hole, or an admitted element. */
+export type LayoutNode =
+  | { readonly k: 'text'; readonly v: string }
+  /** `line` (the text body only): the indent before a hole alone on its line, which may hold a list as lines. */
+  | { readonly k: 'hole'; readonly name: string; readonly resource: boolean; readonly line?: string | null }
+  /** `hrefHole`: a link whose target is the url hole the sender fills. `start`: an ordered list's first number. */
+  | { readonly k: 'el'; readonly tag: LayoutTag; readonly hrefHole?: string; readonly start?: number; readonly kids: readonly LayoutNode[] }
+
+/** A template's subject, text and html, compiled and checked, for a composer to draw its blanks in place. */
+export interface TemplateLayout {
+  readonly subject: readonly LayoutNode[]
+  readonly text: readonly LayoutNode[]
+  readonly html: readonly LayoutNode[] | null
+}
+
+const layoutOfSegments = (segments: readonly Segment[]): LayoutNode[] =>
+  segments.map(segment => Object.freeze(segment.k === 'text'
+    ? { k: 'text' as const, v: segment.v }
+    : { k: 'hole' as const, name: segment.hole.name, resource: segment.hole.resource, line: segment.line }))
+
+const layoutOfHtml = (nodes: readonly HtmlNode[]): LayoutNode[] =>
+  nodes.map(node => Object.freeze(node.k === 'text'
+    ? { k: 'text' as const, v: node.v }
+    : node.k === 'hole'
+      ? { k: 'hole' as const, name: node.hole.name, resource: node.hole.resource }
+      : {
+          k: 'el' as const,
+          tag: node.tag,
+          ...(node.href && 'hole' in node.href ? { hrefHole: node.href.hole } : {}),
+          ...(node.start !== undefined ? { start: node.start } : {}),
+          kids: Object.freeze(layoutOfHtml(node.kids)),
+        }))
+
+/**
+ * The template as the strict reader compiled it, copied and frozen: where each
+ * hole sits among the words and the admitted elements. A literal link's target
+ * is left out, since a composer drawing blanks never follows one. Null for a
+ * template object that does not compile. Never throws.
+ */
+export function templateLayout(template: MailTemplate): TemplateLayout | null {
+  try {
+    const compiled = compiledOf.get(template) ?? compileAgain(template)
+    if (!compiled) return null
+    return Object.freeze({
+      subject: Object.freeze(layoutOfSegments(compiled.subject)),
+      text: Object.freeze(layoutOfSegments(compiled.text)),
+      html: compiled.html ? Object.freeze(layoutOfHtml(compiled.html)) : null,
+    })
+  } catch { return null }
+}
+
 // ── what a template reaches, for whoever audits it ──────────────────────────
 
 /** One link of the html: where it goes, and the words it shows. */
