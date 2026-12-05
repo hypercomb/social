@@ -520,7 +520,10 @@ export async function findRecipeEntries(
       for (const member of members) {
         const parsed = await parseRecipeEntry(member.bytes, member.sig)
         if (!parsed.ok) continue
-        const nodes = member.hosts.map((host): PoolNode => ({ kind: 'domain', id: host, ...(own && host === own ? { you: true } : {}) }))
+        // A guest's row is theirs, under the domain that hosts them; every other row is the domain's.
+        const nodes = member.offers.map((by): PoolNode => by.guest
+          ? { kind: 'participant', id: by.pubkey, host: by.host }
+          : { kind: 'domain', id: by.host, ...(own && by.host === own ? { you: true } : {}) })
         found.set(member.sig, { entry: parsed.entry, nodes, host: member.host })
       }
     }

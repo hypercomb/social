@@ -1766,23 +1766,40 @@ function restoreHeldIndexes() {
 // per request. The next family is one word in INDEX_POOL_FAMILIES.
 const INDEX_POOL_FAMILIES = Object.freeze(['pictures', 'list'])
 const INDEX_POOL_KEY_RE = new RegExp(`^(${INDEX_POOL_FAMILIES.join('|')}):([0-9a-f]{64})$`)
+// WHO OFFERS A POOL OF MEANING (documentation/pools-guests-and-follower-hosts-plan.md,
+// A4): a publisher stamps `pool:<meaning>` in their own signed index
+// (essentials pools/offered-pool.ts), and this host lists their key at
+// sign('pool:<meaning>'), as the worker does. The meaning is a word, not 64
+// hex, so it has its own pattern. WRITERS ONLY: any key may PUT its own index
+// here, so an open listing would vouch for strangers; a writer is a key the
+// operator keeps the bytes of.
+const OFFERED_POOL_KEY_RE = /^pool:([a-z0-9-]+:[a-z0-9:-]+)$/
+const OFFERED_MEANING_MAX = 160
 let indexPools = { moves: -1, members: new Map() }
 function indexPoolMembers(sig) {
   if (indexPools.moves !== hiveIndexMoves) {
     const members = new Map()
+    const add = (address, pubkey) => {
+      const keys = members.get(address) ?? new Set()
+      keys.add(pubkey)
+      members.set(address, keys)
+    }
     for (const slot of idsByAuthorKind.keys()) {
       const [pubkey, kind] = slot.split('\0')
       if (Number(kind) !== HIVE_INDEX_KIND) continue
       let roots
       try { roots = JSON.parse(newestEvent(pubkey, HIVE_INDEX_KIND)?.content ?? '{}')?.roots ?? {} } catch { continue }
-      for (const key of Object.keys(roots)) {
+      for (const [key, value] of Object.entries(roots)) {
         const match = INDEX_POOL_KEY_RE.exec(key)
-        if (!match) continue
-        const [, family, m] = match
-        const address = sha256Hex(Buffer.from(`${family}:${m}`, 'utf8'))
-        const keys = members.get(address) ?? new Set()
-        keys.add(pubkey)
-        members.set(address, keys)
+        if (match) {
+          const [, family, m] = match
+          add(sha256Hex(Buffer.from(`${family}:${m}`, 'utf8')), pubkey)
+          continue
+        }
+        const offered = OFFERED_POOL_KEY_RE.exec(key)?.[1]
+        if (offered && offered.length <= OFFERED_MEANING_MAX && HEX64.test(String(value ?? '').toLowerCase()) && writers.has(pubkey)) {
+          add(sha256Hex(Buffer.from(`pool:${offered}`, 'utf8')), pubkey)
+        }
       }
     }
     indexPools = { moves: hiveIndexMoves, members }
