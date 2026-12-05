@@ -120,6 +120,22 @@ describe('the switch', () => {
   })
 })
 
+describe('the way back from the community search', () => {
+  it('reads `root`, `/root` and `root <name|signature>` as the root word, and anything else as a search', async () => {
+    const { rootFromSearch, rootSearchAddress } = await import('./showcase')
+    expect(rootFromSearch('root')).toBe('')
+    expect(rootFromSearch(' /root ')).toBe('')
+    expect(rootFromSearch('root desktop')).toBe('desktop')
+    expect(rootFromSearch('Root Mobile')).toBe('mobile')
+    expect(rootFromSearch('root ' + 'a'.repeat(64))).toBe('a'.repeat(64))
+    expect(rootFromSearch('roots')).toBeNull()
+    expect(rootFromSearch('meetups')).toBeNull()
+    expect(rootFromSearch('root two words')).toBeNull()
+    expect(rootSearchAddress('https://host.example/?x=1', '')).toBe('/?x=1&root=')
+    expect(rootSearchAddress('https://host.example/', 'mobile')).toBe('/?root=mobile')
+  })
+})
+
 describe('where the host stands alone', () => {
   it('stops the boot before the first dependency when the host stands alone', () => {
     const MAIN = readFileSync(join(here, '..', 'main.ts'), 'utf8')
