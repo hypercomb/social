@@ -34,7 +34,6 @@ export const sleepers: readonly Sleeper[] = [
   { command: "requires", description: "Manage the pheromones a reference demands of what it shows", load: () => import('./commands/requires.queen') },
   { command: "restore", description: "Go back to a named snapshot — its tiles and behaviours become the live hive again", load: () => import('./commands/restore.queen') },
   { command: "rewind", description: "Open the visual rewind window", load: () => import('./commands/rewind.queen') },
-  { command: "root", description: "Go back to the package root screen: mobile, desktop, or any root", load: () => import('./commands/root.queen') },
   { command: "slice", description: "Choose a handful of tiles as one merkle slice — an agent-or-participant-chosen set that projects as one", load: () => import('./commands/slice.queen') },
   { command: "spotlight", description: "Light a tile up until it is found", load: () => import('./commands/spotlight.queen') },
   { command: "theme", description: "Switch the UI theme (light, dark, system, or a registered theme)", load: () => import('./commands/theme.queen') },
