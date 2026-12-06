@@ -31,7 +31,7 @@
 // to 'hexagons'.
 
 import {
-  Drone, EffectBus, I18N_IOC_KEY, isMetaEnvelope, metaPayloadOf,
+  Drone, EffectBus, I18N_IOC_KEY,
   childLayersOf, propsSigOf, resolveLevelLayer,
   type RosterHistory, type RosterLayer,
 } from '@hypercomb/core'
@@ -43,8 +43,7 @@ import { isLongPressMenu } from '../../navigation/browser-menu.js'
 import { DEFAULT_HEX_GEOMETRY, type HexGeometry } from '../grid/hex-geometry.js'
 import { onPageCellsChanged, pageKeyOf, whenPageCells, type PageCell } from './page-cells.js'
 import { stackFor } from './tile-stack.js'
-import { readThumbnail, type ThumbnailStore } from './thumbnails.js'
-import { resolveLocalResourceReference } from './local-resource-reference.js'
+import { PictureUrls, type PictureStore } from './picture-urls.js'
 import { LiftScene, type SceneDeck, type ScenePick } from './lift-scene.js'
 import {
   LIFT_VIEW, EMPTY_COMPOSITION, agoLabel, axialToPixel, clearStaged, compositionWrites,
@@ -79,9 +78,7 @@ type ModeRegistryShape = {
   exit(mode: string, owner: string): void
   ownersOf(mode: string): readonly string[]
 }
-type StoreShape = ThumbnailStore & {
-  getResource(sig: string): Promise<Blob | null>
-  getResourceLocal?(sig: string): Promise<Blob | null>
+type StoreShape = PictureStore & {
   getResourceResolvedLocal?(sig: string): Promise<Blob | null>
 }
 type HistoryShape = RosterHistory & {
@@ -159,9 +156,9 @@ export class LiftViewDrone extends Drone {
   #coords = { key: '', byLabel: new Map<string, { q: number; r: number }>() }
   #geometry: HexGeometry = DEFAULT_HEX_GEOMETRY
   #flat = false
-  /** image sig → object URL (null: unreadable), and the reads in flight. */
-  #urls = new Map<string, string | null>()
-  #urlReads = new Map<string, Promise<string | null>>()
+  /** The pictures' bytes as object URLs, one read per signature
+   *  (picture-urls.ts). Made with the mount, revoked with it. */
+  #pictures: PictureUrls | null = null
   /** props sig → what it says, across every history version (shared sigs are read once). */
   #propsOf = new Map<string, { imageSig?: string; index?: number; candidates?: readonly string[] }>()
   /** Every picture a cell's props name, best first, by `layerId\nname` —
@@ -263,6 +260,7 @@ export class LiftViewDrone extends Drone {
     if (!this.#mount) {
       this.#mount = this.#build()
       document.body.appendChild(this.#mount.host)
+      this.#pictures = new PictureUrls(() => get<StoreShape>('@hypercomb.social/Store'))
       this.#setActive(true)
     }
     if (!this.#scene && !this.#sceneFailed) {
@@ -307,9 +305,8 @@ export class LiftViewDrone extends Drone {
     this.#sceneFailed = false
     this.#mount?.host.remove()
     this.#mount = null
-    for (const url of this.#urls.values()) if (url) { try { URL.revokeObjectURL(url) } catch { /* gone */ } }
-    this.#urls.clear()
-    this.#urlReads.clear()
+    this.#pictures?.dispose()
+    this.#pictures = null
     this.#propsOf.clear()
     this.#alternatives.clear()
     this.#standIns.clear()
@@ -675,7 +672,10 @@ export class LiftViewDrone extends Drone {
     for (const sig of candidates) {
       if (tried.has(sig)) continue
       tried.add(sig)
-      const url = await this.#urlFor(sig, full)
+      // The front wants the HEX CAPTURE itself (`small.image` already bakes the
+      // participant's pan and zoom framing, at the hex box's aspect). Deeper,
+      // fainter layers take the 96px thumbnail first.
+      const url = await this.#pictures?.urlFor(sig, full)
       if (!url) continue
       const scene = this.#scene
       if (!scene) return
@@ -695,71 +695,6 @@ export class LiftViewDrone extends Drone {
     const candidates = pictureCandidates(props, this.#flat)
     this.#alternatives.set(key, candidates)
     return candidates
-  }
-
-  /** The front wants the HEX CAPTURE itself (`small.image` already bakes the
-   *  participant's pan and zoom framing, at the hex box's aspect). Deeper,
-   *  fainter layers take the 96px thumbnail first and ask for one on a miss,
-   *  the way the tree's icons do. */
-  #urlFor(imageSig: string, full: boolean): Promise<string | null> {
-    const known = this.#urls.get(imageSig)
-    if (known !== undefined) return Promise.resolve(known)
-    const inflight = this.#urlReads.get(imageSig)
-    if (inflight) return inflight
-    const read = (async (): Promise<string | null> => {
-      const store = get<StoreShape>('@hypercomb.social/Store')
-      if (!store) return null
-      let blob: Blob | null = null
-      if (!full) blob = await readThumbnail(store, imageSig)
-      if (!blob) {
-        blob = await this.#bytesOf(store, imageSig)
-        if (blob && blob.size > 0 && !full) {
-          try { EffectBus.emit('thumbnail:wanted', { sig: imageSig }) } catch { /* non-fatal */ }
-        }
-      }
-      if (!blob && full) blob = await readThumbnail(store, imageSig)
-      if (!blob || blob.size === 0) return null
-      return URL.createObjectURL(blob)
-    })().then(url => {
-      this.#urlReads.delete(imageSig)
-      if (!this.#mount) { if (url) URL.revokeObjectURL(url); return null }
-      this.#urls.set(imageSig, url)
-      return url
-    }, () => { this.#urlReads.delete(imageSig); return null })
-    this.#urlReads.set(imageSig, read)
-    return read
-  }
-
-  /** The picture's own bytes. A picture sig can be a META ENVELOPE (a Life
-   *  Primitive incidence) whose bytes are JSON naming the resource — handed
-   *  to a texture as-is it decodes to nothing. Local first, through the same
-   *  resolver the grid uses; then the store, following any envelope it
-   *  returns. */
-  async #bytesOf(store: StoreShape, sig: string): Promise<Blob | null> {
-    if (store.getResourceLocal) {
-      const local = await resolveLocalResourceReference(
-        store as StoreShape & { getResourceLocal(sig: string): Promise<Blob | null> }, sig,
-      ).catch(() => null)
-      if (local && local.size > 0) return local
-    }
-    let current = sig
-    const seen = new Set<string>()
-    for (let depth = 0; depth < 4; depth++) {
-      if (seen.has(current)) return null
-      seen.add(current)
-      const blob = await store.getResource(current).catch(() => null)
-      if (!blob || blob.size === 0 || blob.size > 64 * 1024) return blob
-      try {
-        const parsed = JSON.parse(await blob.text()) as unknown
-        if (!isMetaEnvelope(parsed)) return blob
-        const payload = metaPayloadOf(parsed)
-        if (!payload || payload.kind !== 'resource' || !SIG_RE.test(String(payload.sig))) return null
-        current = String(payload.sig)
-      } catch {
-        return blob
-      }
-    }
-    return null
   }
 
   // ── names (DOM text) ─────────────────────────────────────────────────

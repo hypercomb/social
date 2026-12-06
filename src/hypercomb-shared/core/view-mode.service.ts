@@ -79,6 +79,10 @@ const TRANSIENT_MODES = new Set<ViewMode>([
   // The lift view takes the whole surface — the page lifted into a 3D deck
   // drawn by Pixi's own 3D (lift-view.drone.ts), with no hexagons under it.
   'lift',
+  // The cubes view takes the whole surface — the place shifted from hexagons
+  // into 3D cubes, and the same cubes as a tree seen from the side
+  // (cubes-view.drone.ts), on the grid's own location and tiles.
+  'cubes',
   // Explore takes the whole surface — the place you stand as its tile list
   // beside what the servers hold for it (sharing/need-feeds.queen.ts), on the
   // same location and tiles as the grid.

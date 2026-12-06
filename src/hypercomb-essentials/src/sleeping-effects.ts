@@ -56,6 +56,7 @@ export const sleepers: readonly Sleeper[] = [
   { command: "pools", description: "Turn tiles on for your pools of meaning, and publish what is on", load: () => import('./pools/pools.queen') },
   { command: "screensaver", description: "Idle screensaver: toggle on/off, pick the look (hexagon, circle, thought…) and the motion (bounce, shooting-stars…)", load: () => import('./presentation/screensaver/screensaver.queen') },
   { wakesOn: ["sprite:boot:wanted"], load: () => import('./presentation/tiles/boot-sprite.drone') },
+  { renders: ["cubes"], load: () => import('./presentation/tiles/cubes-view.drone') },
   { renders: ["launcher"], load: () => import('./presentation/tiles/launcher-view.drone') },
   { renders: ["lift"], load: () => import('./presentation/tiles/lift-view.drone') },
   { command: "recents", description: "Show every tile this hive made, newest at the centre", load: () => import('./presentation/tiles/recents.queen') },
