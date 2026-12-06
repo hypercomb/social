@@ -278,9 +278,10 @@ So the two views are not two packages (`hypercomb-shim/src/bootstrap/host-view.t
   package (the middle is the package's own there, the empty hive's card). A press keeps
   the choice and starts the page again; `desktop` with nothing installed opens the
   desktop package first.
-- **From the address**: `?root=mobile`, or `/root mobile` on the command line, is the
-  same press. Without the slash, `root mobile` is read as two words (`mobile` is a word
-  of its own), as on every command line.
+- **From the address**: `?root=mobile`, or `root mobile` on the command line (with or
+  without the slash), is the same press. `root` keeps the rest of its line
+  (`rawArgs`, 2026-12-06), so `mobile` is root's argument and never runs as a word of
+  its own.
 
 ## What it shows
 

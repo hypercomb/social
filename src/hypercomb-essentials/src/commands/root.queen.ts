@@ -32,8 +32,15 @@ export class RootQueenBee extends QueenBee {
   override descriptionKey = 'slash.root'
   override examples = [
     { input: '/root', result: 'The page restarts onto the root screen, with mobile and desktop at the top' },
-    { input: '/root mobile', result: 'Takes the mobile package and restarts onto it' },
+    { input: 'root mobile', result: 'Opens the host’s own mobile view: its community page, no package' },
+    { input: 'root desktop', result: 'Takes the desktop package and restarts onto it' },
   ]
+  // EVERYTHING AFTER `root` IS ROOT'S (jwize, 2026-12-06: "fix the root mobile
+  // two-word thing"). `mobile` and `desktop` are words of their own, so a bare
+  // `root mobile` read as a sentence ran two words, `root` and then `mobile`.
+  // Keeping the rest of the line hands `mobile` to root as the root to take,
+  // with or without the slash, exactly as `?root=mobile` does.
+  override rawArgs = true
 
   protected execute(args: string): void {
     location.assign(rootAddress(location.href, args))

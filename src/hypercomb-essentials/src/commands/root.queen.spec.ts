@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 ;(globalThis as { ioc?: unknown }).ioc ??= { register: () => {}, get: () => undefined }
-const { rootAddress } = await import('./root.queen')
+const { rootAddress, RootQueenBee } = await import('./root.queen')
+const { planOwnLine } = await import('./utterance/line-plan')
 
 const here = dirname(fileURLToPath(import.meta.url))
 const SIG = 'a'.repeat(64)
@@ -37,5 +38,24 @@ describe('the root word', () => {
     expect(source).toMatch(/location\.assign\(rootAddress\(location\.href, args\)\)/)
     expect(source).not.toMatch(/acquire|applySelection|installPackage|localStorage|sessionStorage|@hypercomb\/runtime/)
     expect(source).toMatch(/readonly command = 'root'/)
+  })
+
+  it('keeps the rest of its line: bare `root mobile` is one word with mobile as its root, never two words', () => {
+    expect(new RootQueenBee().rawArgs).toBe(true)
+    const census = [
+      { name: 'root', rawArgs: true },
+      { name: 'mobile' },
+      { name: 'desktop' },
+    ]
+    // A reader that would run every word it sees, as the sentence reader does.
+    const read = (text: string) => ({
+      actions: text.split(/\s+/).filter(word => census.some(entry => entry.name === word)).map(command => ({ command, args: '' })),
+      spans: [],
+    }) as never
+    for (const [typed, args] of [['root mobile', 'mobile'], ['root desktop', 'desktop'], ['root', '']] as const) {
+      const plan = planOwnLine(typed, '/' + typed, 'command', { census, read })
+      expect(plan.kind).toBe('word')
+      expect(plan.steps.map(step => [step.command, step.args])).toEqual([['root', args]])
+    }
   })
 })
