@@ -1,0 +1,440 @@
+// revolucionstyle.com/decor/decor-stage.ts
+//
+// THE FRAME a decoration is shown in.
+//
+// It owns the renderer, the room light, the camera and where each artifact
+// sits. It knows nothing about any artifact's insides (decor.ts): one cigar
+// in a strip above a journal entry and a dozen decorations gathered on the
+// whole screen are the same stage, given one artifact or many.
+//
+// ONE ROOM, MANY SPOTS. The camera stands still, straight on. Each artifact
+// is given a SPOT on the surface (where its middle goes and how wide it is
+// drawn, in CSS pixels) and is turned on its own: a small cigar beside a
+// header and a tall scroll under it are one scene, lit by one lamp. Whoever
+// mounts the stage hands out the spots; an artifact nobody placed is given
+// its share of the surface.
+//
+// Hands: an artifact that is PORTABLE is carried by a drag and set down on
+// whatever it is let go over (`onDrop`), then goes home. Otherwise: drag an
+// artifact to turn it, the wheel (or a pinch) over it brings
+// it closer. A press that did not drag is handed to the artifact it landed
+// on, and what the artifact asks back (decor.ts `DecorAsk`) is passed on.
+//
+// Pixi's 3D joins a renderer when the renderer is made, so the stage makes
+// its own small application and never draws on the hive's.
+
+import * as PIXI from 'pixi.js'
+import type * as P from '@pixi/3d'
+import { bridgeNoEvalPixi } from '../../presentation/tiles/pixi3d-no-eval.js'
+import type { DecorArtifact, DecorAsk, DecorInstance } from './decor.js'
+
+type Pixi3D = typeof import('@pixi/3d')
+
+export type DecorStageResult =
+  | { ok: true; stage: DecorStage }
+  | { ok: false; reason: 'webgl' | 'renderer' }
+
+const FOV = 32
+/** How far back the camera stands. Only the ratio to a spot matters. */
+const BACK = 100
+const PITCH_LIMIT = 1.35
+/** A press that travels less than this is a press, not a turn. */
+const TAP_REACH = 6
+
+/** Where an artifact is drawn: its middle, and how wide, in CSS pixels. */
+export interface DecorSpot {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+}
+
+/** One artifact standing in the room. */
+interface Seated {
+  readonly name: string
+  readonly made: DecorInstance
+  /** Tips it toward the viewer (pitch), carries its place and size. */
+  readonly tilt: P.Container3D
+  /** Turns it about its own upright (yaw). */
+  readonly turn: P.Container3D
+  spot: DecorSpot | null
+  yaw: number
+  pitch: number
+  toYaw: number
+  toPitch: number
+  close: number
+  toClose: number
+  /** Until someone takes hold of it, it sways on its own. */
+  touched: boolean
+  /** Held facing the front, as while it is written on. */
+  still: boolean
+  /** How far it has been carried from its spot, in CSS pixels. */
+  carry: { x: number; y: number }
+  carried: boolean
+}
+
+export class DecorStage {
+  readonly #host: HTMLElement
+  readonly #app: PIXI.Application
+  readonly #canvas: HTMLCanvasElement
+  readonly #view: P.View3D
+  readonly #seated: Seated[] = []
+  readonly #observer: ResizeObserver | null
+
+  /** What an artifact asked for when pressed. */
+  onAsk: ((name: string, ask: DecorAsk) => void) | null = null
+  /** A carried artifact was let go: over which artifact (if any), and where
+   *  on the surface. */
+  onDrop: ((carried: string, onto: string | null, at: { x: number; y: number }) => void) | null = null
+
+  #pointers = new Map<number, { x: number; y: number }>()
+  #press: { x: number; y: number; moved: boolean } | null = null
+  #held: Seated | null = null
+  #pinch = 0
+
+  #raf = 0
+  #last = 0
+  #time = 0
+  #disposed = false
+
+  static async create(lib: Pixi3D, host: HTMLElement, artifacts: readonly DecorArtifact[]): Promise<DecorStageResult> {
+    let probe: WebGL2RenderingContext | null = null
+    try { probe = document.createElement('canvas').getContext('webgl2') } catch { probe = null }
+    if (!probe) return { ok: false, reason: 'webgl' }
+    // A Pixi that may not eval needs the 3D package's uniform parsers handed
+    // to it as functions before the first draw (pixi3d-no-eval.ts).
+    if (bridgeNoEvalPixi(PIXI) === 'unknown-parser') return { ok: false, reason: 'renderer' }
+    try { probe.getExtension('WEBGL_lose_context')?.loseContext() } catch { /* not supported */ }
+
+    const app = new PIXI.Application()
+    try {
+      await app.init({
+        preference: 'webgl',
+        width: Math.max(1, host.clientWidth),
+        height: Math.max(1, host.clientHeight),
+        resolution: Math.min(2, window.devicePixelRatio || 1),
+        autoDensity: true,
+        antialias: true,
+        backgroundAlpha: 0,
+        autoStart: false,
+        sharedTicker: false,
+      })
+      return { ok: true, stage: new DecorStage(lib, host, app, artifacts) }
+    } catch (error) {
+      console.warn('[decor-stage] the 3D stage could not be made:', error)
+      try { app.destroy(true, { children: true }) } catch { /* never initialised */ }
+      return { ok: false, reason: 'renderer' }
+    }
+  }
+
+  constructor(lib: Pixi3D, host: HTMLElement, app: PIXI.Application, artifacts: readonly DecorArtifact[]) {
+    this.#host = host
+    this.#app = app
+    this.#canvas = app.canvas
+    this.#canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab'
+    host.appendChild(this.#canvas)
+
+    // A dim lounge: a little warm air everywhere, one warm lamp from the
+    // front, one cool edge from behind so dark leaf separates from dark room.
+    this.#view = new lib.View3D({
+      autoResize: true,
+      toneMapping: 'aces',
+      exposure: 1.15,
+      environment: { skyColor: 0xffe2c4, groundColor: 0x2a1c14, intensity: 0.42 },
+    })
+    app.stage.addChild(this.#view)
+    const camera = this.#view.camera
+    camera.fov = FOV
+    camera.near = 1
+    camera.far = BACK * 4
+    camera.position.set(0, 0, BACK)
+    camera.lookAt({ x: 0, y: 0, z: 0 })
+
+    const lamp = new lib.DirectionalLight({ color: 0xfff0dc, intensity: 3.1, castShadow: false, parent: this.#view.root })
+    lamp.position.set(-8, 14, 16)
+    lamp.lookAt({ x: 0, y: 0, z: 0 })
+    const edge = new lib.DirectionalLight({ color: 0xa8c4ff, intensity: 1.5, castShadow: false, parent: this.#view.root })
+    edge.position.set(10, 6, -16)
+    edge.lookAt({ x: 0, y: 0, z: 0 })
+
+    const context = { pixi: PIXI, p3d: lib }
+    for (const artifact of artifacts) {
+      let made: DecorInstance
+      try { made = artifact.make(context) }
+      catch (error) { console.warn(`[decor-stage] ${artifact.name} could not be made:`, error); continue }
+      const tilt = new lib.Container3D({ parent: this.#view.root })
+      const turn = new lib.Container3D({ parent: tilt })
+      turn.addChild(made.node)
+      const yaw = made.rest?.yaw ?? 0, pitch = made.rest?.pitch ?? 0
+      this.#seated.push({
+        name: artifact.name, made, tilt, turn, spot: null,
+        yaw, pitch, toYaw: yaw, toPitch: pitch, close: 1, toClose: 1,
+        touched: false, still: false, carry: { x: 0, y: 0 }, carried: false,
+      })
+    }
+
+    this.#canvas.addEventListener('pointerdown', this.#down)
+    this.#canvas.addEventListener('pointermove', this.#move)
+    this.#canvas.addEventListener('pointerup', this.#up)
+    this.#canvas.addEventListener('pointercancel', this.#cancel)
+    this.#canvas.addEventListener('wheel', this.#wheel, { passive: false })
+    document.addEventListener('visibilitychange', this.#visibility)
+    this.#observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.#resize()) : null
+    this.#observer?.observe(host)
+    this.#resize()
+    this.#raf = requestAnimationFrame(this.#frame)
+  }
+
+  /** How many artifacts came up. A frame with none should not stay open. */
+  get count(): number {
+    return this.#seated.length
+  }
+
+  /** The artifacts that came up, by the word each is asked for. */
+  get names(): string[] {
+    return this.#seated.map(seat => seat.name)
+  }
+
+  /** The room an artifact takes, so a spot can be cut to its shape. */
+  shape(name: string): { x: number; y: number; z: number } | null {
+    const made = this.#named(name)?.made
+    return made ? { ...made.extent } : null
+  }
+
+  /** Whether an artifact is one that is carried about. */
+  portable(name: string): boolean {
+    return !!this.#named(name)?.made.portable
+  }
+
+  /** Where on itself an artifact is written, as a part of its extent. */
+  page(name: string): DecorInstance['page'] | null {
+    return this.#named(name)?.made.page ?? null
+  }
+
+  /** Give an artifact its spot: where its middle goes on the surface and how
+   *  wide it is drawn, in CSS pixels. */
+  spot(name: string, spot: DecorSpot): void {
+    const seat = this.#named(name)
+    if (seat) seat.spot = { x: spot.x, y: spot.y, width: Math.max(1, spot.width) }
+  }
+
+  /** Hand an artifact its words. */
+  write(name: string, words: string, invitation?: string): void {
+    this.#named(name)?.made.write?.(words, invitation)
+  }
+
+  /** Hold an artifact facing the front (while it is written on), or let it go. */
+  still(name: string, held: boolean): void {
+    const seat = this.#named(name)
+    if (seat) seat.still = held
+  }
+
+  dispose(): void {
+    if (this.#disposed) return
+    this.#disposed = true
+    cancelAnimationFrame(this.#raf)
+    this.#observer?.disconnect()
+    document.removeEventListener('visibilitychange', this.#visibility)
+    for (const seat of this.#seated) {
+      try { seat.made.dispose() } catch (error) { console.warn('[decor-stage] an artifact did not let go cleanly:', error) }
+    }
+    this.#seated.length = 0
+    this.#canvas.remove()
+    try { this.#app.destroy(true, { children: true }) } catch { /* already gone */ }
+  }
+
+  #named(name: string): Seated | undefined {
+    return this.#seated.find(seat => seat.name === name)
+  }
+
+  // ── places ───────────────────────────────────────────────────────────
+
+  #resize(): void {
+    const width = Math.max(1, this.#host.clientWidth), height = Math.max(1, this.#host.clientHeight)
+    this.#app.renderer.resize(width, height)
+  }
+
+  /** The spot of an artifact nobody placed: its share of the surface, side
+   *  by side, as large as fits. */
+  #share(index: number): DecorSpot {
+    const width = Math.max(1, this.#host.clientWidth), height = Math.max(1, this.#host.clientHeight)
+    const unplaced = this.#seated.filter(seat => !seat.spot)
+    const column = width / Math.max(1, unplaced.length)
+    const seat = this.#seated[index]
+    const at = unplaced.indexOf(seat)
+    const { x, y } = seat.made.extent
+    return { x: column * (at + 0.5), y: height / 2, width: Math.min(column * 0.8, height * 0.8 * (x / y)) }
+  }
+
+  /** Stand every artifact on its spot, turned as it is turned now. */
+  #place(): void {
+    const width = Math.max(1, this.#host.clientWidth), height = Math.max(1, this.#host.clientHeight)
+    // World units to one CSS pixel, on the plane the artifacts stand on.
+    const unit = (2 * BACK * Math.tan((FOV * Math.PI) / 360)) / height
+    this.#seated.forEach((seat, index) => {
+      const spot = seat.spot ?? this.#share(index)
+      const size = ((spot.width * unit) / seat.made.extent.x) * seat.close
+      // In the hand it is lifted off the table and held a little larger.
+      const lift = seat.carried ? 1.25 : 1
+      seat.tilt.position.set(
+        (spot.x + seat.carry.x - width / 2) * unit,
+        (height / 2 - spot.y - seat.carry.y) * unit,
+        seat.carried ? 6 : 0,
+      )
+      seat.tilt.scale.set(size * lift, size * lift, size * lift)
+      seat.tilt.rotation.x = seat.pitch
+      seat.turn.rotation.y = -seat.yaw
+    })
+  }
+
+  // ── the frame loop ───────────────────────────────────────────────────
+
+  readonly #frame = (now: number): void => {
+    if (this.#disposed) return
+    this.#raf = requestAnimationFrame(this.#frame)
+    // Taken out of the page: the frame that mounted it is gone.
+    if (!this.#canvas.isConnected) { this.dispose(); return }
+    const seconds = this.#last ? Math.min(0.1, (now - this.#last) / 1000) : 0
+    this.#last = now
+    this.#time += seconds
+
+    const ease = 1 - Math.exp(-seconds * 9)
+    for (const seat of this.#seated) {
+      const rest = seat.made.rest
+      let toYaw = seat.toYaw, toPitch = seat.toPitch
+      if (seat.still) { toYaw = 0; toPitch = 0 }
+      else if (!seat.touched) toYaw = (rest?.yaw ?? 0) + Math.sin(this.#time * 0.16) * (rest?.sway ?? 0)
+      seat.yaw += (toYaw - seat.yaw) * ease
+      seat.pitch += (toPitch - seat.pitch) * ease
+      seat.close += (seat.toClose - seat.close) * ease
+      // Let go, it slides home.
+      if (!seat.carried) { seat.carry.x -= seat.carry.x * ease; seat.carry.y -= seat.carry.y * ease }
+    }
+    this.#place()
+
+    for (const seat of this.#seated) seat.made.update(seconds, this.#time)
+    this.#app.render()
+  }
+
+  readonly #visibility = (): void => {
+    // A hidden tab gets no frames; do not let the gap arrive as one long step.
+    this.#last = 0
+  }
+
+  // ── hands ────────────────────────────────────────────────────────────
+
+  /** The artifact under a point of the surface; alone in the room, it is
+   *  the one meant wherever the hand lands. */
+  #under(x: number, y: number): { seat: Seated; part: P.Container3D | null } | null {
+    const hit = this.#view.raycast({ x, y })
+    const part = (hit?.target ?? null) as P.Container3D | null
+    for (const seat of this.#seated) {
+      for (let at: P.Container3D | null = part; at; at = at.parent as P.Container3D | null) {
+        if (at === seat.made.node) return { seat, part }
+      }
+    }
+    return this.#seated.length === 1 ? { seat: this.#seated[0], part: null } : null
+  }
+
+  /** The standing artifact whose spot a point of the surface falls in:
+   *  what a carried one is set down on. */
+  #over(x: number, y: number, except: Seated): Seated | null {
+    for (const seat of this.#seated) {
+      if (seat === except || seat.made.portable || !seat.spot) continue
+      const tall = seat.spot.width * (seat.made.extent.y / seat.made.extent.x)
+      if (Math.abs(x - seat.spot.x) <= seat.spot.width / 2 && Math.abs(y - seat.spot.y) <= tall / 2) return seat
+    }
+    return null
+  }
+
+  #local(event: { clientX: number; clientY: number }): { x: number; y: number } {
+    const box = this.#canvas.getBoundingClientRect()
+    return { x: event.clientX - box.left, y: event.clientY - box.top }
+  }
+
+  readonly #down = (event: PointerEvent): void => {
+    this.#canvas.setPointerCapture(event.pointerId)
+    this.#pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    if (this.#pointers.size === 1) {
+      this.#press = { x: event.clientX, y: event.clientY, moved: false }
+      const at = this.#local(event)
+      this.#held = this.#under(at.x, at.y)?.seat ?? null
+    } else this.#press = null
+    this.#pinch = this.#spread()
+    this.#canvas.style.cursor = 'grabbing'
+  }
+
+  readonly #move = (event: PointerEvent): void => {
+    const held = this.#pointers.get(event.pointerId)
+    if (!held) return
+    const dx = event.clientX - held.x, dy = event.clientY - held.y
+    held.x = event.clientX
+    held.y = event.clientY
+
+    if (this.#pointers.size >= 2) {
+      const spread = this.#spread()
+      if (this.#pinch > 0 && spread > 0) this.#closer(this.#held, this.#pinch / spread)
+      this.#pinch = spread
+      return
+    }
+    const press = this.#press
+    if (press && !press.moved && Math.hypot(event.clientX - press.x, event.clientY - press.y) < TAP_REACH) return
+    if (press) press.moved = true
+    const seat = this.#held
+    if (!seat || seat.still) return
+    if (seat.made.portable) {
+      seat.carried = true
+      seat.carry.x += dx
+      seat.carry.y += dy
+      return
+    }
+    seat.touched = true
+    seat.toYaw -= dx * 0.008
+    seat.toPitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, seat.toPitch + dy * 0.008))
+  }
+
+  readonly #up = (event: PointerEvent): void => {
+    const press = this.#press
+    const carried = this.#held?.carried ? this.#held : null
+    this.#cancel(event)
+    const at = this.#local(event)
+    if (carried) {
+      this.onDrop?.(carried.name, this.#over(at.x, at.y, carried)?.name ?? null, at)
+      return
+    }
+    if (!press || press.moved || event.button !== 0) return
+    const under = this.#under(at.x, at.y)
+    if (!under?.part) return
+    const ask = under.seat.made.tap?.(under.part)
+    if (ask) this.onAsk?.(under.seat.name, ask)
+  }
+
+  readonly #cancel = (event: PointerEvent): void => {
+    this.#pointers.delete(event.pointerId)
+    this.#press = null
+    this.#pinch = this.#spread()
+    if (!this.#pointers.size) {
+      this.#canvas.style.cursor = 'grab'
+      if (this.#held) this.#held.carried = false
+      this.#held = null
+    }
+  }
+
+  readonly #wheel = (event: WheelEvent): void => {
+    event.preventDefault()
+    event.stopPropagation()
+    const at = this.#local(event)
+    this.#closer(this.#under(at.x, at.y)?.seat ?? null, Math.exp(event.deltaY * 0.0012))
+  }
+
+  /** Bring one artifact closer or set it back, within reason. */
+  #closer(seat: Seated | null, by: number): void {
+    if (!seat || seat.still) return
+    seat.toClose = Math.max(0.5, Math.min(3, seat.toClose / by))
+  }
+
+  #spread(): number {
+    if (this.#pointers.size < 2) return 0
+    const [a, b] = [...this.#pointers.values()]
+    return Math.hypot(a.x - b.x, a.y - b.y)
+  }
+}
