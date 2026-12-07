@@ -317,6 +317,15 @@ const boot = async (): Promise<void> => {
   void acquisition.defaultEntry?.()
   ;(window as any).__hcBoot('host console shown before package loading')
 
+  // THE HOST'S OWN VIEW (bootstrap/host-view.ts): a browser that chose `mobile` gets
+  // the host and its community, drawn above, and no package code at all — so the
+  // boot stops here, before the first dependency. The switch at the foot of the
+  // page (`mobile · desktop`) and `?root` are the ways out. A pin without it goes on.
+  if (await acquisition.standsAlone?.()) {
+    ;(window as any).__hcBoot('the host stands alone: the mobile view, no package')
+    return
+  }
+
   // Dependency namespaces self-register their services before anything asks
   // for them.
   const loader = window.ioc?.get<DependencyLoader>('@hypercomb.social/DependencyLoader')

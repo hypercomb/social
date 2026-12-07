@@ -28,6 +28,14 @@
 // front page stand as before. The newest under the name is preferred; the
 // built-in signature is the floor, never an override of what the domain says.
 //
+// MOBILE IS THE HOST ITSELF (jwize, 2026-12-05: "We need the host mobile with
+// the commmunity not some broken version" · "just the host and the commmunity
+// plus the switch between the mobile and desktop views"). Picking `mobile`
+// installs nothing: the choice is kept (host-view.ts) and the front page
+// stands, with no package code on later boots either. Only `desktop` is a
+// package. A browser that chose either is never asked again — the card used to
+// come back on every refresh.
+//
 // IT IS A FIRST VISIT'S QUESTION AND NOTHING MORE.
 //
 //   • Only while nothing is installed here. A browser that runs a package —
@@ -57,6 +65,7 @@ import { isSandboxDoor } from '@hypercomb/core'
 import { offeredPackages } from '@hypercomb/runtime/host-packages'
 import { onPhone } from './device'
 import { hostZone } from './hosts'
+import { writeHostView, type HostView } from './host-view'
 import { manageRecord } from './manage-record'
 import { acquire, installPackage, installedPackageSig, type HostPackage, type InstallOutcome } from './replicate'
 import { builtInEntrances } from './root-screen'
@@ -95,7 +104,10 @@ export const offeredAs = (offers: readonly HostPackage[], name: string): HostPac
 export const builtInAs = (entrances: readonly Entrance[], name: string): Entrance | null =>
   usableEntrances(entrances).find(entry => entry.name === name) ?? null
 
-export type DefaultEntryOutcome = 'entered' | 'no-default' | 'not-now' | 'declined' | 'failed'
+export type DefaultEntryOutcome = 'entered' | 'host' | 'no-default' | 'not-now' | 'declined' | 'failed'
+
+/** The name of the host's own view: the front page and the community, no package (host-view.ts). */
+export const HOST_VIEW_NAME = 'mobile'
 
 /** The names a first visit is asked about, this device's own first — pure. */
 export const choiceOrder = (phone: boolean): string[] =>
@@ -120,6 +132,12 @@ export type DefaultEntryDeps = {
   readonly restart: () => void
   /** The root screen was asked for on this boot (read BEFORE the screen spends the question). */
   readonly rootAsked: boolean
+  /** The view this browser chose before (host-view.ts), or null: a browser that chose is never asked again. */
+  readonly chosen?: HostView | null
+  /** Keep the view picked. */
+  readonly keep?: (view: HostView) => Promise<boolean>
+  /** The host's own view was picked: the front page stands, and the switch goes up. */
+  readonly onHost?: () => void
 }
 
 const STRIP = 'hc-default-entry'
@@ -180,7 +198,7 @@ export const askFirst = (names: readonly string[]): Promise<string | null> => ne
   })
   const back = document.createElement('p')
   back.style.cssText = 'margin:0;font-size:12.5px;color:#a8a59d'
-  back.textContent = 'Come back to this choice any time: type root on the command line, or add ?root to the address.'
+  back.textContent = 'Switch any time with mobile · desktop at the foot of the page, or add ?root to the address.'
   const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') done(null) }
   document.addEventListener('keydown', onKey, true)
   card.append(title, row, back)
@@ -188,7 +206,7 @@ export const askFirst = (names: readonly string[]): Promise<string | null> => ne
   ;(row.firstElementChild as HTMLButtonElement | null)?.focus()
 })
 
-const liveDeps = (rootAsked: boolean, cacheImportMap?: () => Promise<void>): DefaultEntryDeps => ({
+const liveDeps = (rootAsked: boolean, chosen: HostView | null, onHost?: () => void, cacheImportMap?: () => Promise<void>): DefaultEntryDeps => ({
   installed: installedPackageSig,
   phone: onPhone,
   zone: () => hostZone(location.host),
@@ -202,45 +220,29 @@ const liveDeps = (rootAsked: boolean, cacheImportMap?: () => Promise<void>): Def
   ...(cacheImportMap ? { cacheImportMap } : {}),
   restart: () => location.reload(),
   rootAsked,
+  chosen,
+  keep: writeHostView,
+  ...(onHost ? { onHost } : {}),
 })
 
-/**
- * Ask a first visit which entrance to open, and open the one picked. Nothing
- * is installed and nothing runs before the pick. Complete-or-absent: anything
- * short of a whole, verified package leaves the front page as it was.
- */
-export const enterDefault = async (deps: DefaultEntryDeps): Promise<DefaultEntryOutcome> => {
-  const may = mayEnterDefault({
-    installed: deps.installed(),
-    pathname: location.pathname,
-    search: location.search,
-    rootAsked: deps.rootAsked,
-    managed: !!manageRecord(),
-    readonly: (globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ === true,
-    sandbox: isSandboxDoor(),
-  })
-  if (!may) return 'not-now'
+/** Which package a name means here: the domain's newest under it first, the host's own entrance under it the floor. */
+type Resolved = { pkg: HostPackage | null; entrance: Entrance | null }
+
+const resolver = async (deps: DefaultEntryDeps): Promise<(name: string) => Resolved | null> => {
   const zone = deps.zone()
   const offers = zone ? await deps.offered(zone).catch(() => [] as readonly HostPackage[]) : []
   const carried = (() => { try { return deps.builtIn?.() ?? [] } catch { return [] } })()
-  // Each name: the domain's newest under it first; the host's own entrance under it is the floor.
-  const resolve = (name: string): { pkg: HostPackage | null; entrance: Entrance | null } | null => {
+  return name => {
     const pkg = offeredAs(offers, name)
     if (pkg) return { pkg, entrance: null }
     const entrance = deps.installBuiltIn ? builtInAs(carried, name) : null
     return entrance ? { pkg: null, entrance } : null
   }
-  const names = choiceOrder(deps.phone()).filter(name => resolve(name) !== null)
-  if (!names.length) return 'no-default'
-  // The participant may have taken a package by hand while the offer was read.
-  if (deps.installed()) return 'not-now'
+}
 
-  // ASK FIRST: nothing below this line runs until the visitor picks.
-  const name = await deps.choose(names)
-  if (name === null || !names.includes(name)) return 'declined'
-  const { pkg, entrance } = resolve(name)!
+/** Install the package a name means and start the page again on it. Complete-or-absent. */
+const open = async (deps: DefaultEntryDeps, name: string, { pkg, entrance }: Resolved): Promise<DefaultEntryOutcome> => {
   const sig = pkg ? pkg.packageSig : entrance!.sig
-
   // Once per package per session, noted BEFORE the first byte: a default that will not install must not loop.
   try {
     if (sessionStorage.getItem(DEFAULT_ENTRY_TRIED_KEY) === sig) return 'not-now'
@@ -269,6 +271,59 @@ export const enterDefault = async (deps: DefaultEntryDeps): Promise<DefaultEntry
   return 'entered'
 }
 
+/**
+ * Ask a first visit which view to open, and open the one picked. Nothing is
+ * installed and nothing runs before the pick. `mobile` is the host itself
+ * (host-view.ts): picked, it is kept and the front page stands, with nothing
+ * installed. `desktop` is kept and its package installed. A browser that chose
+ * either before is never asked again, and a pick that would not install is not
+ * asked again in this session (the card used to come back on every refresh).
+ */
+export const enterDefault = async (deps: DefaultEntryDeps): Promise<DefaultEntryOutcome> => {
+  const may = mayEnterDefault({
+    installed: deps.installed(),
+    pathname: location.pathname,
+    search: location.search,
+    rootAsked: deps.rootAsked,
+    managed: !!manageRecord(),
+    readonly: (globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ === true,
+    sandbox: isSandboxDoor(),
+  })
+  if (!may || deps.chosen) return 'not-now'
+  try { if (sessionStorage.getItem(DEFAULT_ENTRY_TRIED_KEY)) return 'not-now' } catch { return 'not-now' }
+  const resolve = await resolver(deps)
+  // The host's own view needs no package; the package view needs one this host can open.
+  const names = choiceOrder(deps.phone()).filter(name => name === HOST_VIEW_NAME || resolve(name) !== null)
+  // A host with no package to open has only its own view: there is nothing to ask.
+  if (names.length < 2) return 'no-default'
+  // The participant may have taken a package by hand while the offer was read.
+  if (deps.installed()) return 'not-now'
+
+  // ASK FIRST: nothing below this line runs until the visitor picks.
+  const name = await deps.choose(names)
+  if (name === null || !names.includes(name)) return 'declined'
+  if (name === HOST_VIEW_NAME) {
+    await deps.keep?.('mobile')
+    deps.onHost?.()
+    return 'host'
+  }
+  await deps.keep?.('desktop')
+  return open(deps, name, resolve(name)!)
+}
+
+/** THE SWITCH'S DESKTOP PRESS on a browser with nothing installed: open the desktop package, no question. */
+export const enterDesktop = async (deps: DefaultEntryDeps): Promise<DefaultEntryOutcome> => {
+  if (deps.installed()) { deps.restart(); return 'entered' }
+  const found = (await resolver(deps))(DEFAULT_ENTRY.desktop)
+  if (!found) return 'no-default'
+  try { sessionStorage.removeItem(DEFAULT_ENTRY_TRIED_KEY) } catch { /* the guard below still holds */ }
+  return open(deps, DEFAULT_ENTRY.desktop, found)
+}
+
 /** What the bootstrap hands the entry: whether the root screen was asked for, read before it was shown. */
-export const hostDefaultEntry = (rootAsked: boolean, cacheImportMap?: () => Promise<void>): Promise<DefaultEntryOutcome> =>
-  enterDefault(liveDeps(rootAsked, cacheImportMap)).catch(() => 'failed' as const)
+export const hostDefaultEntry = (rootAsked: boolean, chosen: HostView | null, onHost?: () => void, cacheImportMap?: () => Promise<void>): Promise<DefaultEntryOutcome> =>
+  enterDefault(liveDeps(rootAsked, chosen, onHost, cacheImportMap)).catch(() => 'failed' as const)
+
+/** What the switch hands the entry for a desktop press. */
+export const hostEnterDesktop = (cacheImportMap?: () => Promise<void>): Promise<DefaultEntryOutcome> =>
+  enterDesktop(liveDeps(false, 'desktop', undefined, cacheImportMap)).catch(() => 'failed' as const)

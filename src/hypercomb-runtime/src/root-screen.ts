@@ -134,7 +134,18 @@ export type RootScreenShell = {
   /** THE BUILT-IN ENTRANCES: roots the shell carries in its own verified bytes,
    *  always offered as the way back. None where the shell carries none. */
   readonly entrances?: () => readonly Entrance[]
+  /** THE SHELL'S OWN VIEWS: ways in that are no package at all (the minimal host's
+   *  `mobile`, the host and its community). Listed with the entrances; the name
+   *  typed on the line opens it instead of taking a root. None where there are none. */
+  readonly views?: () => readonly ShellView[]
+  /** A root was chosen here (taken, or named on the address while it already
+   *  runs): the shell notes it before the page goes on (the minimal host keeps
+   *  the `desktop` view, host-view.ts). */
+  readonly chose?: () => Promise<void>
 }
+
+/** A view a shell opens by itself, with no root to take. */
+export type ShellView = { readonly name: string; readonly open: () => void }
 
 /** A root the shell carries by name, and the hosts that serve its files. */
 export type Entrance = { readonly name: string; readonly sig: string; readonly hosts: readonly string[] }
@@ -519,6 +530,19 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
     label: entrances.filter(entry => entry.sig === sig).map(entry => entry.name).join(', '),
   }))
 
+  // The shell's own views: a name, and what opens it (no root, so nothing to check).
+  const views = (() => { try { return (shell.views?.() ?? []).filter(view => NAME_RE.test(view.name)) } catch { return [] } })()
+  const viewRow = (view: ShellView): HTMLLIElement => {
+    const li = node('li')
+    const what = node('span', 'what')
+    what.append(node('span', '', say('root.from.built-in', 'Built into this host: {name}', { name: view.name })))
+    const use = node('button', '', say('root.use', 'Use'))
+    use.type = 'button'
+    use.addEventListener('click', () => { field.value = view.name; field.removeAttribute('aria-invalid'); field.focus() })
+    li.append(what, use)
+    return li
+  }
+
   const row = (entry: Recent): HTMLLIElement => {
     const li = node('li')
     const what = node('span', 'what')
@@ -625,8 +649,8 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
     nowName.textContent = running ? ([...named].find(([, sig]) => sig === running)?.[0] ?? '') : ''
     const back = rows.filter(entry => entry.from === 'built-in')
     const recent = rows.filter(entry => entry.from !== 'built-in')
-    backList.replaceChildren(...back.map(row))
-    backHead.hidden = backList.hidden = back.length === 0
+    backList.replaceChildren(...back.map(row), ...views.map(viewRow))
+    backHead.hidden = backList.hidden = back.length + views.length === 0
     list.replaceChildren(...(recent.length ? recent.map(row) : [node('li', 'hc-root-quiet', say('root.none', 'Nothing recent could be read. A signature you already have can still be entered above.'))]))
     awayFold.hidden = saved.away.length === 0
     awayHead.textContent = say('root.away', 'Removed from this list ({count})', { count: String(saved.away.length) })
@@ -646,6 +670,10 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
   const attempt = (): void => {
     const typed = field.value.trim().toLowerCase()
     field.removeAttribute('aria-invalid')
+    // A view of the shell's own is opened by the shell: there is no root to check or take. The screen
+    // stays up while the shell restarts into it, so no package code starts in between.
+    const view = views.find(entry => entry.name === typed)
+    if (view) { take.disabled = goOn.disabled = true; view.open(); return }
     take.disabled = true
     goOn.disabled = true
     tell(say('root.taking', 'Checking that root, then taking it…'))
@@ -661,7 +689,11 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
         }
       }
       // The address named exactly what runs here: that IS the root asked for, so it goes on.
-      if (atOnce && !outcome.ok && outcome.why === 'running') { close(); return }
+      if (atOnce && !outcome.ok && outcome.why === 'running') {
+        try { await shell.chose?.() } catch { /* the page goes on as it was */ }
+        close()
+        return
+      }
       if (!outcome.ok) {
         // A refused address asks again: a refresh comes back to this screen, never to what ran before.
         if (atOnce) askAgainOnRefresh()
@@ -673,6 +705,7 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
         return
       }
       tell(say('root.taken', 'Taken. Restarting onto it…'))
+      try { await shell.chose?.() } catch { /* the root is taken either way */ }
       // The restart replays a frozen import map: cache the one this root makes.
       try { await shell.cacheImportMap?.() } catch { /* the boot re-derives it and reloads once */ }
       location.reload()

@@ -439,6 +439,20 @@ describe('the address takes the root it names, and nothing else starts', () => {
     expect(document.querySelector('[data-hc-root-screen]')).toBeNull()
   })
 
+  it('tells the shell a root was chosen, when the address names what runs and when a take lands', async () => {
+    // The minimal host keeps the desktop view then (host-view.ts): a root asked for is a package to run.
+    const chose = vi.fn(async () => {})
+    at(`?root=${RUNNING}`)
+    await rootScreenGate({ ...shell, chose })
+    expect(chose).toHaveBeenCalledTimes(1)
+    const refused = vi.fn(async () => {})
+    vi.mocked(rootHolder).mockResolvedValue(null)
+    at(`?root=${SIGNED}`)
+    void rootScreenGate({ ...shell, chose: refused })
+    await settle()
+    expect(refused).not.toHaveBeenCalled()
+  })
+
   it('a bare ?root and a note from the console only open the screen', async () => {
     at('?root')
     const bare = watch()
@@ -513,6 +527,23 @@ describe('the entrances the shell carries', () => {
     const rows = [...document.querySelectorAll('.hc-root-back li')]
     expect(rows).toHaveLength(1)
     expect(rows[0].textContent).toContain('desktop, mobile')
+  })
+
+  it("lists the shell's own views as the way back, and opens one by its name without taking a root", async () => {
+    // jwize, 2026-12-05: mobile is "just the host and the commmunity" — no package, so nothing to check or take.
+    const open = vi.fn()
+    sessionStorage.setItem(ROOT_ASK_KEY, '1')
+    void rootScreenGate({ ...shell, entrances: () => [{ name: 'desktop', sig: DESKTOP, hosts: [] }], views: () => [{ name: 'mobile', open }] })
+    await settle()
+    const rows = [...document.querySelectorAll('.hc-root-back li')]
+    expect(rows.map(row => row.textContent)).toEqual([expect.stringContaining('desktop'), expect.stringContaining('mobile')])
+    rows[1]!.querySelector('button')!.click()
+    const field = document.querySelector<HTMLInputElement>('[data-hc-root-screen] input')!
+    expect(field.value).toBe('mobile')
+    field.form!.requestSubmit()
+    await settle()
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(acquire).not.toHaveBeenCalled()
   })
 
   it('takes an entrance by the shell\'s own word: no index, no pool, and a substituted index does not stop it', () => {
