@@ -1040,6 +1040,7 @@
   "pools.domains.none": "아직 가져올 곳이 없습니다. 호스트 창에서 호스트를 팔로우하거나 방에 참여하면 여기에 나타납니다.",
   "pools.domains.group-domains": "도메인",
   "pools.domains.group-people": "방에 있는 사람",
+  "pools.domains.group-guests": "팔로우하는 도메인의 게스트",
   "pools.domains.more": "+{n}",
   "pools.domains.more-title": "방에 {n}명 더 있으며, 모두에게서 가져옵니다",
   "pools.domains.fewer": "접기",

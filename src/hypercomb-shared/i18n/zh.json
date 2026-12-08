@@ -1040,6 +1040,7 @@
   "pools.domains.none": "还没有可获取的对象。在主机窗口中关注一个主机，或加入一个房间，他们就会出现在这里。",
   "pools.domains.group-domains": "域名",
   "pools.domains.group-people": "房间里的人",
+  "pools.domains.group-guests": "你关注的域名的访客",
   "pools.domains.more": "+{n}",
   "pools.domains.more-title": "房间里另有 {n} 位，全部在获取",
   "pools.domains.fewer": "收起",

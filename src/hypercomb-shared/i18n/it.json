@@ -1040,6 +1040,7 @@
   "pools.domains.none": "Ancora nessuno da cui prendere. Segui un host nella finestra degli host, o entra in una stanza, e compariranno qui.",
   "pools.domains.group-domains": "Domini",
   "pools.domains.group-people": "Persone nella stanza",
+  "pools.domains.group-guests": "Ospiti dei domini che segui",
   "pools.domains.more": "+{n}",
   "pools.domains.more-title": "E altri {n} nella stanza, da cui si prende tutto",
   "pools.domains.fewer": "Meno",

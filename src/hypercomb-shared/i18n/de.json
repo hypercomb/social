@@ -1040,6 +1040,7 @@
   "pools.domains.none": "Noch niemand, von dem du beziehen kannst. Folge im Host-Fenster einem Host oder tritt einem Raum bei, dann erscheinen sie hier.",
   "pools.domains.group-domains": "Domains",
   "pools.domains.group-people": "Leute im Raum",
+  "pools.domains.group-guests": "Gäste der Domains, denen du folgst",
   "pools.domains.more": "+{n}",
   "pools.domains.more-title": "Und {n} weitere im Raum, alle werden bezogen",
   "pools.domains.fewer": "Weniger",

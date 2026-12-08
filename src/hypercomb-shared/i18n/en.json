@@ -5645,6 +5645,7 @@
   "pools.domains.none": "Nobody to draw from yet. Follow a host in the hosts window, or join a room, and they appear here.",
   "pools.domains.group-domains": "Domains",
   "pools.domains.group-people": "People in the room",
+  "pools.domains.group-guests": "Guests of the domains you follow",
   "pools.domains.more": "+{n}",
   "pools.domains.more-title": "And {n} more in the room, all drawn from",
   "pools.domains.fewer": "Fewer",

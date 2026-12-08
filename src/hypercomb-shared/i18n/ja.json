@@ -4871,6 +4871,7 @@
   "pools.domains.none": "受け取り元はまだありません。ホストのウィンドウでホストをフォローするか、ルームに参加すると、ここに表示されます。",
   "pools.domains.group-domains": "ドメイン",
   "pools.domains.group-people": "ルームの参加者",
+  "pools.domains.group-guests": "フォロー中のドメインのゲスト",
   "pools.domains.more": "+{n}",
   "pools.domains.more-title": "ルームにほか {n} 人。全員から受け取り中",
   "pools.domains.fewer": "少なく表示",

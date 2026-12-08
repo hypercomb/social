@@ -1040,6 +1040,7 @@
   "pools.domains.none": "Henüz çekilecek kimse yok. Ana makineler penceresinde bir ana makineyi takip edin veya bir odaya katılın, burada görünürler.",
   "pools.domains.group-domains": "Alan adları",
   "pools.domains.group-people": "Odadaki kişiler",
+  "pools.domains.group-guests": "Takip ettiğiniz alan adlarının konukları",
   "pools.domains.more": "+{n}",
   "pools.domains.more-title": "Odada {n} kişi daha var, hepsinden çekilir",
   "pools.domains.fewer": "Daha az",
