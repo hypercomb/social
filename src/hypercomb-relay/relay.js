@@ -34,7 +34,7 @@ import { WebSocketServer } from 'ws'
 import { verifyEvent } from 'nostr-tools/pure'
 import { nip19 } from 'nostr-tools'
 import { requestIp, verifyNip98 } from './http-auth.js'
-import { blockedSourcesReason } from './address-guard.js'
+import { blockedSourceReason, blockedSourcesReason } from './address-guard.js'
 import { contentDirectoryIO, HOST_PACKAGES_POOL, PUBLIC_POOL_ADDRESSES, packageTypescript, parseReplicationRequest, publishReplicatedPackage, resolvePackageClosure, resolveSignatureClosure, resolveSignatureInventory } from './replicate.js'
 import { ReceiptIndex } from './receipt-index.js'
 import { listedMeanings } from './host-listing.js'
@@ -1690,7 +1690,7 @@ function tryServeHiveIndex(req, res) {
     // is somebody moving an index that is not theirs.
     if (owner !== pubkey || auth.pubkey !== pubkey) { respondText(res, 403, 'an index is moved only by its own publisher'); return }
     if (!verifyEvent(evt)) { respondText(res, 400, 'signature does not verify'); return }
-    try { insertEvent(evt) } catch (error) { respondText(res, 500, String(error?.message || error)); return }
+    try { if (insertEvent(evt) === 'stored') forgetPicked(pubkey) } catch (error) { respondText(res, 500, String(error?.message || error)); return }
     // insertEvent keeps the NEWER of the two, so read back what is actually
     // served rather than claiming the write landed.
     const now = newestEvent(pubkey, HIVE_INDEX_KIND)
@@ -1740,6 +1740,8 @@ function restoreHeldIndexes() {
   try { names = readdirSync(dir) } catch { return 0 }
   let restored = 0
   for (const name of names) {
+    const picked = /^([0-9a-f]{64})\.picked$/.exec(name)?.[1]
+    if (picked) { try { pickedIndexes.set(picked, readFileSync(join(dir, name), 'utf8').trim()) } catch { /* unreadable: treated as its own */ } continue }
     if (!HEX64.test(name)) continue
     try {
       const evt = JSON.parse(readFileSync(join(dir, name), 'utf8'))
@@ -1829,6 +1831,245 @@ function listedPool(sig) {
     declaredPools = { moves: writerIndexMoves, sigs }
   }
   return declaredPools.sigs.has(sig)
+}
+
+// ── a machine host carries what its writers follow (pools-guests-and-follower-hosts-plan.md, B1 + B2) ──
+//
+// The relay half of the worker's pickUpOffered. THE STANDING ACT (B1): this
+// host carries a followed zone's offered pool only while one of its writers
+// signed `follow:<zone>` in their index AND a writer listed the pool's own key,
+// `pool:<meaning>`, in `listed` (`hosts list pool:recipe:entry`). Nothing is
+// carried by default, and nothing is pushed to anyone.
+//
+// THE PICKUP (B2), when this host's listing of that pool is asked, at most once
+// a minute per pool and bounded in time: for each followed zone, its listing of
+// who offers the pool; for each key, its signed index there, verified; the list
+// that index names and every member it names, each kept only when it hashes to
+// its name. The author's index is held here UNCHANGED (D3), never over one the
+// key wrote here itself and only over an older carried one. The key joins this
+// listing carried from that zone; a key the zone no longer lists, or whose
+// index dropped the pool, leaves it once that zone answered in full. Bytes stay.
+//
+// What a member names (its pictures, its closure) is not copied (B3 is the
+// worker's); an index signed by another key of the author's key list is not
+// carried. A zone is reached over https, and only when it does not resolve to
+// a private address; `--allow-private-sources` (dev only) also admits
+// `localhost:<port>` and IP zones, over http.
+const FOLLOW_ZONE_RE = /^follow:([a-z0-9.-]+(?::[0-9]{1,5})?)$/
+const CARRY_ZONES = 16
+const CARRY_KEYS = 32
+const CARRY_MEMBERS = 64
+const CARRY_PASS_MEMBERS = 512
+const CARRY_LISTING_MAX = 256 * 1024
+const CARRY_INDEX_MAX = 64 * 1024
+const CARRY_LIST_MAX = 64 * 1024
+const CARRY_MEMBER_MAX = 256 * 1024
+const CARRY_FETCH_MS = 3_000
+const CARRY_PASS_MS = 6_000
+// Tests shorten the minute (HYPERCOMB_CARRY_TTL_MS); a host keeps the minute.
+const CARRY_TTL_MS = Number(process.env.HYPERCOMB_CARRY_TTL_MS) || 60_000
+// address → Map(pubkey → zone): the keys this host lists because it carried them.
+const carriedKeys = new Map()
+// pubkey → zone, for an index held here because it was carried (kept on disk beside it).
+const pickedIndexes = new Map()
+const carryPasses = new Map()
+
+/** The URL a followed zone is read at, or null when it may not be read from here. */
+function zoneBase(zone) {
+  const [host, port] = zone.split(':')
+  const local = host === 'localhost' || /^[0-9.]+$/.test(host)
+  if (port || local) return cfg.allowPrivateSources ? `http://${zone}` : null
+  return host.includes('.') ? `https://${zone}` : null
+}
+
+/** The zones this host's writers follow, by their own signed word. */
+let followedZoneList = { moves: -1, zones: [] }
+function followedZones() {
+  if (followedZoneList.moves !== writerIndexMoves) {
+    const zones = new Set()
+    for (const pubkey of writers) {
+      let roots
+      try { roots = JSON.parse(newestEvent(pubkey, HIVE_INDEX_KIND)?.content ?? '{}')?.roots ?? {} } catch { continue }
+      for (const key of Object.keys(roots)) {
+        const zone = FOLLOW_ZONE_RE.exec(key)?.[1]
+        if (zone && zoneBase(zone) && zones.size < CARRY_ZONES) zones.add(zone)
+      }
+    }
+    followedZoneList = { moves: writerIndexMoves, zones: [...zones] }
+  }
+  return followedZoneList.zones
+}
+
+/** The offered pools a writer listed, by address: address → `pool:<meaning>`. */
+let carriedPoolList = { moves: -1, pools: new Map() }
+function carriedPoolOf(sig) {
+  if (carriedPoolList.moves !== writerIndexMoves) {
+    const pools = new Map()
+    for (const pubkey of writers) {
+      let content
+      try { content = JSON.parse(newestEvent(pubkey, HIVE_INDEX_KIND)?.content ?? '{}') } catch { continue }
+      for (const listed of listedMeanings(content)) {
+        const meaning = OFFERED_POOL_KEY_RE.exec(listed)?.[1]
+        if (meaning && meaning.length <= OFFERED_MEANING_MAX) pools.set(sha256Hex(Buffer.from(listed, 'utf8')), listed)
+      }
+    }
+    carriedPoolList = { moves: writerIndexMoves, pools }
+  }
+  return carriedPoolList.pools.get(sig) ?? null
+}
+
+/** GET within the pass's bound, read to `max` and no further; no redirect is followed. */
+async function fetchCapped(url, max) {
+  const control = new AbortController()
+  const timer = setTimeout(() => control.abort(), CARRY_FETCH_MS)
+  try {
+    const res = await fetch(url, { signal: control.signal, redirect: 'error', headers: { accept: '*/*' } })
+    if (!res.ok || res.status === 204 || Number(res.headers.get('content-length') || 0) > max) {
+      try { await res.body?.cancel() } catch { /* closed */ }
+      return { status: res.status, bytes: null }
+    }
+    const chunks = []
+    let size = 0
+    for await (const chunk of res.body ?? []) {
+      size += chunk.length
+      if (size > max) { control.abort(); return { status: res.status, bytes: null } }
+      chunks.push(chunk)
+    }
+    return { status: res.status, bytes: Buffer.concat(chunks) }
+  } finally { clearTimeout(timer) }
+}
+
+/** Bytes a followed zone serves under `sig`, kept on the flat heap when they hash to it. The bytes, or null. */
+async function carryAtom(base, sig, max) {
+  const held = resolveFlatSig(sig)
+  if (held) return readFileSync(held.path)
+  const { bytes } = await fetchCapped(`${base}/${sig}`, max)
+  if (!bytes || sha256Hex(bytes) !== sig) return null
+  const root = resolve(cfg.contentDir)
+  const part = join(root, `.part-${sig}-${process.pid}`)
+  try {
+    if (!existsSync(root)) mkdirSync(root, { recursive: true })
+    writeFileSync(part, bytes)
+    renameSync(part, join(root, sig))
+  } catch {
+    try { rmSync(part, { force: true }) } catch { /* nothing staged */ }
+    return null
+  }
+  return bytes
+}
+
+/** A key's signed index as a followed zone serves it, or null unless it is that key's own, verified. */
+async function carriedIndexFrom(base, pubkey) {
+  const { bytes } = await fetchCapped(`${base}/${HIVE_INDEXES_POOL}/${pubkey}?held`, CARRY_INDEX_MAX)
+  if (!bytes) return null
+  let evt
+  try { evt = JSON.parse(bytes.toString('utf8')) } catch { return null }
+  if (Number(evt?.kind) !== HIVE_INDEX_KIND || evt.pubkey !== pubkey || eventShapeError(evt)) return null
+  if (evt.tags.some(tag => tag[0] === 'x')) return null
+  try { return verifyEvent(evt) ? evt : null } catch { return null }
+}
+
+const pickedPath = (pubkey) => join(heldIndexesDir(), `${pubkey}.picked`)
+
+/** Hold a carried index: never over one the key wrote here, only over an older carried one. */
+function holdCarriedIndex(pubkey, evt, zone) {
+  const held = newestEvent(pubkey, HIVE_INDEX_KIND)
+  if (held && !pickedIndexes.has(pubkey)) return
+  if (held && held.created_at >= evt.created_at) return
+  if (insertEvent(evt) !== 'stored') return
+  pickedIndexes.set(pubkey, zone)
+  try { writeFileSync(pickedPath(pubkey), zone) } catch { /* known until a restart */ }
+}
+
+/** The key wrote its own index here: it is no longer a carried one. */
+function forgetPicked(pubkey) {
+  if (!pickedIndexes.delete(pubkey)) return
+  try { rmSync(pickedPath(pubkey), { force: true }) } catch { /* gone */ }
+}
+
+async function pickUpOffered(listed) {
+  // Once a minute per pool, and again at once when a writer follows another zone.
+  const zones = followedZones()
+  const passKey = `${listed}
+${zones.join(',')}`
+  const last = carryPasses.get(passKey)
+  if (last && Date.now() - last.at < CARRY_TTL_MS) return last.pass
+  const address = sha256Hex(Buffer.from(listed, 'utf8'))
+  const meaning = listed.slice('pool:'.length)
+  const pass = (async () => {
+    const carried = carriedKeys.get(address) ?? new Map()
+    if (!zones.length && !carried.size) return
+    let taken = 0
+    const kept = new Map()
+    const done = new Set()
+    const pickFrom = async (zone) => {
+      const base = zoneBase(zone)
+      try {
+        if (await blockedSourceReason(base, cfg.allowPrivateSources)) return
+        const listing = await fetchCapped(`${base}/${address}/?held`, CARRY_LISTING_MAX)
+        if (listing.status === 204 || listing.status === 404) { done.add(zone); return }
+        if (!listing.bytes) return
+        const keys = listing.bytes.toString('utf8').split('\n').map(line => line.trim().toLowerCase()).filter(key => HEX64.test(key))
+        for (const pubkey of keys.slice(0, CARRY_KEYS)) {
+          if (taken >= CARRY_PASS_MEMBERS) return
+          // A writer's own word lists it here already (A4).
+          if (writers.has(pubkey)) continue
+          const evt = await carriedIndexFrom(base, pubkey)
+          let roots = {}
+          try { roots = JSON.parse(evt?.content ?? '{}')?.roots ?? {} } catch { roots = {} }
+          const listSig = String(roots[listed] ?? '').toLowerCase()
+          if (!evt || !HEX64.test(listSig)) continue
+          const listBytes = await carryAtom(base, listSig, CARRY_LIST_MAX)
+          let list
+          try { list = JSON.parse(listBytes?.toString('utf8') ?? 'null') } catch { continue }
+          const members = Array.isArray(list?.members) ? list.members.map(m => String(m).toLowerCase()) : null
+          if (list?.meaning !== meaning || !members || members.length > CARRY_MEMBERS || !members.every(m => HEX64.test(m))) continue
+          for (const sig of members) {
+            if (taken >= CARRY_PASS_MEMBERS) break
+            if (await carryAtom(base, sig, CARRY_MEMBER_MAX).catch(() => null)) taken++
+          }
+          // A key that keeps its own index here is listed by its own word, not carried.
+          if (newestEvent(pubkey, HIVE_INDEX_KIND) && !pickedIndexes.has(pubkey)) continue
+          holdCarriedIndex(pubkey, evt, zone)
+          kept.set(pubkey, zone)
+        }
+        done.add(zone)
+      } catch { /* that host is slow or gone; the rest still answer */ }
+    }
+    let timer
+    await Promise.race([
+      Promise.all(zones.map(pickFrom)),
+      new Promise(resolve => { timer = setTimeout(resolve, CARRY_PASS_MS) }),
+    ])
+    clearTimeout(timer)
+    // Withdrawn upstream, or no longer followed: the key leaves this listing.
+    // Only a zone that answered in full is believed; an unfollowed zone is never asked.
+    const following = new Set(zones)
+    const next = new Map(kept)
+    for (const [pubkey, zone] of carried) {
+      if (!next.has(pubkey) && following.has(zone) && !done.has(zone)) next.set(pubkey, zone)
+    }
+    carriedKeys.set(address, next)
+  })().catch(() => {})
+  if (carryPasses.size >= 256) carryPasses.delete(carryPasses.keys().next().value)
+  carryPasses.set(passKey, { at: Date.now(), pass })
+  return pass
+}
+
+/** An offered pool a writer listed: what the followed zones offer of it is carried first,
+ *  then the listing is every key whose own word lists it here, and every key carried. */
+function answerOfferedListing(req, res, sig, listed) {
+  pickUpOffered(listed).then(() => {
+    const keys = new Set(indexPoolMembers(sig) ?? [])
+    for (const pubkey of carriedKeys.get(sig)?.keys() ?? []) keys.add(pubkey)
+    const members = [...keys].sort()
+    const body = Buffer.from(members.length ? members.join('\n') + '\n' : '', 'utf8')
+    res.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': String(body.length),
+      'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store', 'Permissions-Policy': PERMISSIONS_POLICY,
+    })
+    res.end(req.method === 'HEAD' ? undefined : body)
+  })
 }
 
 // ── GET /.well-known/nostr.json — who each writer IS, at this host (NIP-05)
@@ -2006,6 +2247,8 @@ function tryServeContent(req, res) {
       res.end(body)
       return true
     }
+    const carried = carriedPoolOf(dirMatch[1])
+    if (carried) { answerOfferedListing(req, res, dirMatch[1], carried); return true }
     const dir = join(resolve(cfg.contentDir), dirMatch[1])
     let names
     try {
