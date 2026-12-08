@@ -35,8 +35,9 @@
 //    See snapshots-slot.ts — the index is monotonic by design.
 
 import { EffectBus, get, requestConfirm, I18N_IOC_KEY, QueenBee, type I18nProvider } from '@hypercomb/core'
-import { SNAPSHOTS_SLOT, readSnapshots, findSnapshot } from '../history/snapshots-slot.js'
+import { SNAPSHOTS_SLOT, readSnapshots, findSnapshot, snapshotNames } from '../history/snapshots-slot.js'
 import { applySealAt } from '../history/seal-restore.js'
+import { said } from './said.js'
 
 const LINEAGE_KEY = '@hypercomb.social/Lineage'
 const SNAPSHOT_QUEEN_KEY = '@diamondcoreprocessor.com/SnapshotQueenBee'
@@ -57,18 +58,38 @@ export class RestoreQueenBee extends QueenBee {
 
   /** Completions are the snapshot labels themselves, so the participant
    *  can tab through their own restore points. Best-effort and sync —
-   *  the labels are refreshed on every list/restore. */
+   *  the labels are refreshed on every list/restore, and PRIMED on the
+   *  first completion ask: they used to be empty until `/restore` had
+   *  been run once, so the one gesture that could have told you the
+   *  names was the one that needed you to know them already. */
   public override slashComplete(args: string): readonly string[] {
+    if (this.#labels.length === 0) this.#primeLabels()
     const q = String(args ?? '').trim().toLowerCase()
     return this.#labels.filter(l => !q || l.toLowerCase().startsWith(q))
   }
 
   #labels: string[] = []
+  #priming = false
+
+  /** Read the index behind a sync completion ask — the next keystroke has
+   *  the labels. Guarded so an empty index does not read on every key, and
+   *  silent: a completion list is never worth an error. */
+  #primeLabels(): void {
+    if (this.#priming) return
+    this.#priming = true
+    void readSnapshots()
+      .then(records => { this.#labels = this.#labelsOf(records) })
+      .catch(() => { /* best-effort — completions are a convenience */ })
+      .finally(() => { this.#priming = false })
+  }
+
+  #labelsOf = (records: readonly { label: string }[]): string[] =>
+    records.map(r => String(r.label ?? '').trim()).filter(Boolean)
 
   protected async execute(args: string): Promise<void> {
     const name = String(args ?? '').trim()
     const records = await readSnapshots()
-    this.#labels = records.map(r => r.label).filter(Boolean)
+    this.#labels = this.#labelsOf(records)
     const i18n = get(I18N_IOC_KEY) as I18nProvider | undefined
 
     if (records.length === 0) {
@@ -80,9 +101,15 @@ export class RestoreQueenBee extends QueenBee {
     // Bare `/restore` lists rather than guessing which point was meant.
     if (!name) {
       for (const r of records) this.#activity(`${r.label} — ${r.seal.slice(0, 8)}`, '◆')
+      // The names go IN the message. Pointing at the activity log asked the
+      // participant to read lines that dismiss themselves after ten
+      // seconds, and `/restore` cannot be run without one of these words.
+      const { names, more } = snapshotNames(records)
       this.#toast('info', this.#t(i18n, 'restore.title', 'Restore'),
-        this.#t(i18n, 'restore.pick', 'Run /restore <name> — {count} snapshots are in the activity log.',
-          { count: records.length }))
+        more > 0
+          ? this.#t(i18n, 'restore.pick-more', 'Run /restore <name> — you have: {names} — and {more} older.',
+            { names, more })
+          : this.#t(i18n, 'restore.pick', 'Run /restore <name> — you have: {names}', { names }))
       return
     }
 
@@ -141,8 +168,11 @@ export class RestoreQueenBee extends QueenBee {
     if (here.length > 0) EffectBus.emit('fs:changed', { segments: here })
   }
 
+  /** `said` and not `i18n?.t(...) ?? fallback`: the bare fallback does not
+   *  interpolate, so a hive with no provider registered showed `{names}`
+   *  verbatim. See commands/said.ts. */
   #t = (i18n: I18nProvider | undefined, key: string, fallback: string, params?: Record<string, unknown>): string =>
-    i18n?.t(key, params as never) ?? fallback
+    said(i18n, key, fallback, params)
 
   #activity = (message: string, icon: string): void => {
     EffectBus.emit('activity:log', { message, icon })
