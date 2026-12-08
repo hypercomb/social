@@ -32,8 +32,21 @@ export class RootQueenBee extends QueenBee {
   override descriptionKey = 'slash.root'
   override examples = [
     { input: '/root', result: 'The page restarts onto the root screen, with mobile and desktop at the top' },
-    { input: '/root mobile', result: 'Takes the mobile package and restarts onto it' },
+    { input: 'root mobile', result: 'Opens the mobile view: the host and its community' },
+    { input: 'root desktop', result: 'Takes the desktop package and restarts onto it' },
   ]
+
+  // The word after `root` is the root to take, never a word of its own: `mobile`
+  // is also a behaviour, so read as a sentence `root mobile` ran two words
+  // (jwize, 2026-12-05: "fix root mobile on the command line").
+  override rawArgs = true
+
+  // rawArgs takes root out of the derived completion, so name what it takes.
+  override slashComplete(args: string): readonly string[] {
+    const typed = String(args ?? '').trimStart().toLowerCase()
+    if (typed.includes(' ')) return []
+    return ['mobile', 'desktop', 'previous'].filter(word => word.startsWith(typed))
+  }
 
   protected execute(args: string): void {
     location.assign(rootAddress(location.href, args))

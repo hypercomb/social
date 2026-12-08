@@ -535,6 +535,11 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   // (hypercomb-runtime/src/root-history.ts). TRUTH POOL: a person chose it; nothing
   // rebuilds it.
   'root:put-away',
+  // The view a participant chose for a host: `mobile` (the host and its community, no
+  // package) or `desktop` (the package). One current record, written only by a press on the
+  // first-visit card or the switch, read by the minimal host before any package code loads
+  // (hypercomb-shim/src/bootstrap/host-view.ts). TRUTH POOL: a person chose it.
+  'host:view',
   // The shelf's fold, sticky across boots: one current record, written only
   // when the participant folds or opens it (presentation/tiles/quick-tray.element.ts).
   'shelf:state',

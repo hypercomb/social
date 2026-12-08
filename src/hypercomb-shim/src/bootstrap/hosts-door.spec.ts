@@ -133,8 +133,8 @@ describe('what the door is made of', () => {
   })
 
   it('is the host\'s: put up when the console steps aside for a root, taken down when the console is shown', () => {
-    expect(BOOT).toMatch(/prompt: \(\) => \{ hideHostsDoor\(\); showHostPanel\(\) \},/)
-    expect(BOOT).toMatch(/dismiss: \(\) => \{ hideHostPanel\(\); showHostsDoor\(\) \},/)
+    expect(BOOT).toMatch(/prompt: \(\) => \{ hideHostsDoor\(\); showHostPanel\(\);/)
+    expect(BOOT).toMatch(/dismiss: \(\) => \{ hideHostPanel\(\); showHostsDoor\(\);/)
   })
 
   it('is reached from the host console too, once a package that answers is up', () => {

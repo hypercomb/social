@@ -18,7 +18,9 @@
 //   • the schnorr check, which this bundle already carries for signed indexes;
 //   • the import map the entry bundle caches, handed in through the boot
 //     context (it reads the Store, which this bundle must not bundle twice).
-//   • THE BUILT-IN ENTRANCES, `mobile` and `desktop` (entrances.json). jwize,
+//   • THE BUILT-IN ENTRANCES (entrances.json), and `mobile`, the host's own view
+//     (host-view.ts, jwize 2026-12-05), listed beside them and opened, never taken.
+//     The entrances, `mobile` and `desktop`: jwize,
 //     2026-12-04: "the first time you are guided to the need either mobile or
 //     desktop the signatures for these are embedded and always options to go
 //     back to from ?root even if you divide the packages into other named
@@ -43,6 +45,7 @@ import { readInstallFollow, type VerifyIndexEvent } from '@hypercomb/runtime/hos
 import { rootScreenGate, type Entrance, type RootScreenShell } from '@hypercomb/runtime/root-screen'
 import ENTRANCES from './entrances.json'
 import { manageRecord } from './manage-record'
+import { writeHostView } from './host-view'
 
 /** The roots this host carries by name, from its own verified bytes. */
 export const builtInEntrances = (): readonly Entrance[] => (ENTRANCES as { entrances: Entrance[] }).entrances
@@ -61,6 +64,10 @@ export const hostRootShell = (cacheImportMap?: () => Promise<void>): RootScreenS
   },
   verify,
   entrances: builtInEntrances,
+  // `mobile` is the host itself (host-view.ts): listed as the way back, and opened, never taken.
+  views: () => [{ name: 'mobile', open: () => { void writeHostView('mobile').then(() => location.assign(location.pathname || '/')) } }],
+  // A root chosen here is a package to run: the desktop view, whatever was kept before.
+  chose: async () => { await writeHostView('desktop') },
   ...(cacheImportMap ? { cacheImportMap } : {}),
 })
 

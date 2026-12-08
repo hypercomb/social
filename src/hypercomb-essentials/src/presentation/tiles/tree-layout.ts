@@ -93,6 +93,9 @@ export const PAD_Y = 64
 const HUE_ORIGIN = 214
 const HUE_STEP = 137.508
 
+/** The hue of the limb a trunk's child number `index` opens. */
+export const limbHue = (index: number): number => (HUE_ORIGIN + index * HUE_STEP) % 360
+
 /** Limb colour at a depth. A washed botanical hue — deep enough that adjacent
  *  limbs still separate, quiet enough that a name can sit on it in ink.
  *  Deeper twigs lighten and lose saturation. Bark when hue is null. */
@@ -164,7 +167,7 @@ export function layoutTree(
       } else {
         ancestry[frame.id] = [...ancestry[node.parent], node.parent]
         hue[frame.id] = nodes[node.parent].parent < 0
-          ? (HUE_ORIGIN + limbIndex++ * HUE_STEP) % 360
+          ? limbHue(limbIndex++)
           : hue[node.parent]
       }
       if (kids.length > 0) {
