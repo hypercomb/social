@@ -26,7 +26,7 @@ import {
   type RecipeEntryOffer,
   type RecipeEntryOpened,
 } from './recipe-entries.js'
-import { RECIPE_SLOT } from './recipe-slot.js'
+import { RECIPE_ENTRY_SLOT, RECIPE_SLOT } from './recipe-slot.js'
 import {
   RECIPE_LIMITS,
   parseRecipeEntry,
@@ -750,14 +750,57 @@ describe('taking a recipe home', () => {
       { sig: hand.pictureSig, type: 'image/png' },
       { sig: hand.template, type: 'application/json' },
       { sig: hand.recipe, type: 'application/json' },
+      { sig: hand.offer.sig, type: 'application/json' },
     ])
     // The publisher's own bytes: another spelling would be another signature.
     expect(new TextDecoder().decode(home.heap.get(hand.recipe))).toBe(new TextDecoder().decode(hand.theirs))
-    expect(home.imports).toEqual([{ segments: ['kitchen', 'grandmas-soup'], layer: { name: 'grandmas-soup', [RECIPE_SLOT]: [hand.recipe] } }])
+    expect(home.imports).toEqual([{
+      segments: ['kitchen', 'grandmas-soup'],
+      layer: { name: 'grandmas-soup', [RECIPE_SLOT]: [hand.recipe], [RECIPE_ENTRY_SLOT]: [hand.offer.sig] },
+    }])
     expect(home.decorated).toEqual(['kitchen/grandmas-soup'])
     // The recipe it took home is one it can offer in turn.
     const offeredOn = await recipeEntryOf(['kitchen', 'grandmas-soup'], home.deps)
     expect(offeredOn).toMatchObject({ ok: true, entry: { recipe: hand.recipe, cover: hand.pictureSig }, closure: [hand.recipe, hand.template, hand.pictureSig] })
+  })
+
+  it('a kept recipe, lit again, offers the maker entry itself: the same row, under the maker name', async () => {
+    const hand = await inHand()
+    const home = hive()
+    await takeRecipeHome(hand.offer, hand.opened, ['kitchen'], home.deps)
+    const made = await recipeEntryOf(['kitchen', 'grandmas-soup'], home.deps)
+    if (!made.ok) throw new Error(made.reason)
+    expect(made.sig).toBe(hand.offer.sig)
+    expect(made.entry.name).toBe("Grandma's Soup")
+    expect(made.closure).toEqual([hand.recipe, hand.template, hand.pictureSig])
+    const contribution = recipeEntryContribution(home.deps)
+    expect(await contribution.membersOf([['kitchen', 'grandmas-soup']])).toEqual([hand.offer.sig])
+  })
+
+  it('once the keeper changes the recipe, the tile offers a new entry of its own', async () => {
+    const hand = await inHand()
+    const home = hive()
+    await takeRecipeHome(hand.offer, hand.opened, ['kitchen'], home.deps)
+    const changed = await home.put(recipeBytes(SOUP))
+    const tile = home.layers.get('kitchen/grandmas-soup') as Record<string, unknown>
+    home.layers.set('kitchen/grandmas-soup', { ...tile, [RECIPE_SLOT]: [changed] })
+    const made = await recipeEntryOf(['kitchen', 'grandmas-soup'], home.deps)
+    if (!made.ok) throw new Error(made.reason)
+    expect(made.sig).not.toBe(hand.offer.sig)
+    expect(made.entry).toMatchObject({ name: 'grandmas-soup', recipe: changed })
+  })
+
+  it('a kept entry that is missing or not an entry is passed over, and the tile offers its own', async () => {
+    const hand = await inHand()
+    const home = hive()
+    await takeRecipeHome(hand.offer, hand.opened, ['kitchen'], home.deps)
+    home.heap.delete(hand.offer.sig)
+    const missing = await recipeEntryOf(['kitchen', 'grandmas-soup'], home.deps)
+    expect(missing).toMatchObject({ ok: true, entry: { name: 'grandmas-soup', recipe: hand.recipe } })
+    const junk = await home.put(enc.encode('not an entry'))
+    const tile = home.layers.get('kitchen/grandmas-soup') as Record<string, unknown>
+    home.layers.set('kitchen/grandmas-soup', { ...tile, [RECIPE_ENTRY_SLOT]: [junk] })
+    expect(await recipeEntryOf(['kitchen', 'grandmas-soup'], home.deps)).toMatchObject({ ok: true, entry: { name: 'grandmas-soup' } })
   })
 
   it('a visitor hive takes no recipe home: nothing is kept and no tile is made', async () => {
@@ -818,7 +861,7 @@ describe('taking a recipe home', () => {
     // A picture that is not the bytes it is named by, and one the recipe does not name, are not kept.
     const dressed: RecipeEntryOpened = { ...hand.opened, pictures: new Map([[hand.pictureSig, png(7)], [await sha(png(8)), png(8)]]) }
     expect((await takeRecipeHome(hand.offer, dressed, ['kitchen'], home.deps)).ok).toBe(true)
-    expect(home.puts.map(written => written.sig)).toEqual([hand.template, hand.recipe])
+    expect(home.puts.map(written => written.sig)).toEqual([hand.template, hand.recipe, hand.offer.sig])
   })
 
   it('says so when the tile did not land, the page cannot be read, or the hive is not ready', async () => {
@@ -861,8 +904,11 @@ describe('a recipe behind a meta envelope, as a real hive keeps it', () => {
       committer: {
         importTree: async updates => {
           for (const update of updates) {
-            const slot = update.layer[RECIPE_SLOT]
-            const wrapped = { ...update.layer, ...(Array.isArray(slot) ? { [RECIPE_SLOT]: await Promise.all(slot.map(sig => envelope(String(sig)))) } : {}) }
+            const wrapped: Record<string, unknown> = { ...update.layer }
+            for (const name of [RECIPE_SLOT, RECIPE_ENTRY_SLOT]) {
+              const slot = update.layer[name]
+              if (Array.isArray(slot)) wrapped[name] = await Promise.all(slot.map(sig => envelope(String(sig))))
+            }
             world.imports.push({ segments: update.segments, layer: wrapped })
             world.layers.set(update.segments.join('/'), wrapped)
           }
@@ -907,7 +953,7 @@ describe('a recipe behind a meta envelope, as a real hive keeps it', () => {
 
     expect(await takeRecipeHome(offer as RecipeEntryOffer, opened, ['kitchen'], deps)).toEqual({ ok: true, segments: ['kitchen', 'soup'] })
     expect((home.layers.get('kitchen/soup') as Record<string, string[]>)[RECIPE_SLOT]).not.toEqual([recipe])
-    expect(await recipeEntryOf(['kitchen', 'soup'], deps)).toMatchObject({ ok: true, entry: { recipe } })
+    expect(await recipeEntryOf(['kitchen', 'soup'], deps)).toMatchObject({ ok: true, sig: (offer as RecipeEntryOffer).sig, entry: { recipe } })
   })
 })
 
@@ -1024,7 +1070,7 @@ describe('a posted row: a member of an open entry pool', () => {
     if (!opened.ok) throw new Error(opened.reason)
     const home = hive()
     expect(await takeRecipeHome(made.offer, opened, ['kitchen'], home.deps)).toEqual({ ok: true, segments: ['kitchen', 'sunday-soup'] })
-    expect(home.puts).toEqual([{ sig: template, type: 'application/json' }, { sig: recipe, type: 'application/json' }])
+    expect(home.puts).toEqual([{ sig: template, type: 'application/json' }, { sig: recipe, type: 'application/json' }, { sig: made.offer.sig, type: 'application/json' }])
   })
 })
 
