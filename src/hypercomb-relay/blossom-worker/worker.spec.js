@@ -2352,6 +2352,17 @@ test('a guest who stamps pool:<meaning> is listed at sign(pool:<meaning>), and l
   // A pool nobody offered here is a quiet 204.
   const untouched = await worker.fetch(new Request(`https://content.hypercomb.com/${await sha256Hex('pool:recipe:template')}/?held`), env)
   assert.equal(untouched.status, 204)
+  // A key whose held document is not a list for that meaning (a feature list) is no offered pool.
+  const features = JSON.stringify({ features: ['assistant'] })
+  const featuresSig = await sha256Hex(features)
+  CONTENT.held.set(featuresSig, new TextEncoder().encode(features))
+  const list = JSON.stringify({ meaning: 'recipe:template', members: [] })
+  const listSig = await sha256Hex(list)
+  CONTENT.held.set(listSig, new TextEncoder().encode(list))
+  await write({ 'pool:recipe:entry': 'f'.repeat(64), 'pool:features:participant': featuresSig, 'pool:recipe:template': listSig }, 1_800_000_150)
+  assert(!CONTENT.held.has(`${await sha256Hex('pool:features:participant')}/${assessor}`), 'a feature list is not listed')
+  assert(CONTENT.held.has(`${await sha256Hex('pool:recipe:template')}/${assessor}`), 'a held list for its meaning is')
+  assert(CONTENT.held.has(`${pool}/${assessor}`), 'and a list not held yet still is')
   // Withdrawn: the key leaves the listing, and the listing stays an (empty) answer.
   await write({}, 1_800_000_200)
   assert(!CONTENT.held.has(`${pool}/${assessor}`), 'the withdrawn key leaves')

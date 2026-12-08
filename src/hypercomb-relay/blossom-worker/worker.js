@@ -2917,13 +2917,30 @@ async function offersHere(env, pubkey) {
   return !!tenant && tenantWrites(tenant.standing)
 }
 
+// Some `pool:<family>:<name>` keys are not offered pools (`pool:features:participant`
+// names a feature list). When the document a key names is held here and is not a
+// list `{ meaning, members }` for that meaning, the key is not listed. A document
+// not held yet is given the benefit of the doubt: the reader checks it anyway.
+const OFFERED_LIST_SCAN_MAX = 256 * 1024
+
+async function isOfferedList(env, meaning, sig) {
+  const object = await env.CONTENT?.get?.(sig).catch(() => null)
+  if (!object) return true
+  if (typeof object.size === 'number' && object.size > OFFERED_LIST_SCAN_MAX) return false
+  try {
+    const doc = JSON.parse(new TextDecoder().decode(await object.arrayBuffer()))
+    return !!doc && doc.meaning === meaning && Array.isArray(doc.members)
+  } catch { return false }
+}
+
 async function noteOfferedPools(env, pubkey, evt) {
   let roots = {}
   try { roots = JSON.parse(evt.content)?.roots ?? {} } catch { return }
   const named = new Set()
   for (const [key, value] of Object.entries(roots)) {
     const meaning = OFFERED_KEY_RE.exec(key)?.[1]
-    if (meaning && meaning.length <= 160 && SIG_RE.test(String(value ?? '').toLowerCase())) named.add(`pool:${meaning}`)
+    const sig = String(value ?? '').toLowerCase()
+    if (meaning && meaning.length <= 160 && SIG_RE.test(sig) && await isOfferedList(env, meaning, sig)) named.add(`pool:${meaning}`)
   }
   const registered = await poolMemberNames(env, OFFERED_POOLS_MEANING)
   if (!named.size && !registered.length) return
