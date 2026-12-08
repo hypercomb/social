@@ -931,6 +931,13 @@ function makeCigar({ pixi, p3d }: DecorContext): DecorInstance {
   const random = seeded(5)
   const source = new p3d.Vector3()
   const mouth = { x: 0, y: 0, z: 0 }
+  // One of the cigar's own units, as the frame has sized it. Smoke lives in
+  // the room, not on the cigar, so everything about it is measured in these:
+  // a cigar stood small smokes small.
+  const reach = new p3d.Vector3()
+  const along = { x: 0, y: 0, z: 0 }
+  let unit = 1
+  let warmed = false
 
   // ── state ──
   /** How much ash there is, 0..1 of a full one. */
@@ -965,9 +972,9 @@ function makeCigar({ pixi, p3d }: DecorContext): DecorInstance {
   const emit = (x: number, y: number, z: number, strength: number): void => {
     const i = next
     next = (next + 1) % SMOKE_CAPACITY
-    px[i] = x + (random() - 0.5) * 0.16
-    py[i] = y + (random() - 0.5) * 0.05
-    pz[i] = z + (random() - 0.5) * 0.3
+    px[i] = x + (random() - 0.5) * 0.16 * unit
+    py[i] = y + (random() - 0.5) * 0.05 * unit
+    pz[i] = z + (random() - 0.5) * 0.3 * unit
     age[i] = 0
     life[i] = SMOKE_LIFE * (0.75 + random() * 0.5)
     spin[i] = random() * Math.PI * 2
@@ -977,6 +984,13 @@ function makeCigar({ pixi, p3d }: DecorContext): DecorInstance {
   }
 
   const update = (seconds: number, time: number): void => {
+    // A few seconds of burning before anyone looks, so the smoke is already
+    // up. Done on the first step, not when made: only by then has the frame
+    // stood the cigar where its smoke should rise from.
+    if (!warmed) {
+      warmed = true
+      for (let i = 240; i > 0; i--) update(1 / 60, time - i / 60)
+    }
     const dt = Math.min(0.05, Math.max(0, seconds))
     sinceDraw += dt
 
@@ -1009,9 +1023,14 @@ function makeCigar({ pixi, p3d }: DecorContext): DecorInstance {
     mouth.y = RADIUS * 0.82
     mouth.z = 0
     rest.toGlobal(mouth, source)
+    along.x = mouth.x + 1
+    along.y = mouth.y
+    along.z = 0
+    rest.toGlobal(along, reach)
+    unit = Math.hypot(reach.x - source.x, reach.y - source.y, reach.z - source.z) || 1
     const lag = sinceDraw - 0.3
     const breath = lag > 0 ? Math.min(1, lag / 0.25) * Math.exp(-Math.max(0, lag - 0.25) / 0.8) : 0
-    halo.setParticleAt(0, source.x, source.y - RADIUS * 0.5, source.z, 2.2 + lit * 3.2, 0, 0xff6418, 0.1 + lit * 0.42)
+    halo.setParticleAt(0, source.x, source.y - RADIUS * 0.5 * unit, source.z, (2.2 + lit * 3.2) * unit, 0, 0xff6418, 0.1 + lit * 0.42)
     halo.upload()
     owed += (SMOKE_RATE + (SMOKE_RATE_DRAW - SMOKE_RATE) * breath) * dt
     while (owed >= 1) {
@@ -1031,18 +1050,20 @@ function makeCigar({ pixi, p3d }: DecorContext): DecorInstance {
       // Every particle reads the same slow field, so neighbours move together
       // and the smoke holds as a ribbon; the field grows with height, which
       // is where a ribbon starts to wander and then tears.
-      const h = Math.max(0, py[i] - base)
+      // The field is read in the cigar's units, so the ribbon keeps its
+      // shape whatever size the cigar stands at.
+      const h = Math.max(0, py[i] - base) / unit
       const sway = Math.min(1.5, 0.05 + 0.1 * h + 0.012 * h * h)
-      const y = py[i], x = px[i], z = pz[i]
+      const y = py[i] / unit, x = px[i] / unit, z = pz[i] / unit
       const vx = sway * (Math.sin(0.85 * y - 1.25 * time + 1.7) + 0.55 * Math.sin(2.1 * y + 0.7 * time + z * 0.8))
       const vz = sway * (Math.cos(0.75 * y - 1.05 * time) + 0.55 * Math.sin(1.7 * y - 0.9 * time + x * 0.8))
       const vy = rise0[i] * (0.5 + 0.5 * Math.exp(-a * 0.45))
-      px[i] = x + vx * dt
-      py[i] = y + vy * dt
-      pz[i] = z + vz * dt
+      px[i] += vx * unit * dt
+      py[i] += vy * unit * dt
+      pz[i] += vz * unit * dt
 
       const t = a / life[i]
-      const size = body0[i] + a * 0.5 + h * 0.035
+      const size = (body0[i] + a * 0.5 + h * 0.035) * unit
       const fadeIn = Math.min(1, a / 0.22)
       const alpha = thick[i] * fadeIn * (1 - t) ** 1.6
       smoke.setParticleAt(i, px[i], py[i], pz[i], size, spin[i] + a * 0.25, SMOKE_COLOR, alpha)
@@ -1054,9 +1075,6 @@ function makeCigar({ pixi, p3d }: DecorContext): DecorInstance {
     if (part === ash && ashLength > 0.3) knock()
     else draw()
   }
-
-  // A second of burning before anyone looks, so the smoke is already up.
-  for (let i = 0; i < 240; i++) update(1 / 60, i / 60)
 
   void body
   void band

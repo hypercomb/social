@@ -84,8 +84,13 @@ export class JournalSceneDrone extends Drone {
   /** The decisions an aspect is offering, while they are up. */
   #deciding: HTMLElement | null = null
   #keeping: Promise<void> = Promise.resolve()
-  /** The words last kept for each artifact, so an unchanged page is not saved. */
-  readonly #kept = new Map<string, string>()
+  /** The tile the scene was made for. Everything the scene reads and keeps
+   *  goes by this, never by where the participant has walked to since. */
+  #at: string[] = []
+  /** The tile each written artifact keeps its words on. */
+  readonly #homes = new Map<string, string[]>()
+  /** The scene's first read of its words; nothing is written before it. */
+  #reading: Promise<void> = Promise.resolve()
 
   constructor() {
     super()
@@ -145,8 +150,7 @@ export class JournalSceneDrone extends Drone {
   }
 
   /** The decorations the tile the participant stands on shows. */
-  async #words(): Promise<string[]> {
-    const segments = [...(get<LineageShape>('@hypercomb.social/Lineage')?.explorerSegments?.() ?? [])]
+  async #words(segments: readonly string[]): Promise<string[]> {
     const traits = get<TraitProvider>(TRAITS_IOC_KEY)
     const declared = traits?.declaredByView(JOURNAL_VIEW) ?? []
     const given = await traits?.traitsAt(segments).catch(() => []) ?? []
@@ -158,9 +162,13 @@ export class JournalSceneDrone extends Drone {
     const gen = ++this.#gen
     if (this.#vm()?.mode !== JOURNAL_VIEW) { this.#teardown(); return }
 
-    const words = await this.#words()
+    const segments = [...(get<LineageShape>('@hypercomb.social/Lineage')?.explorerSegments?.() ?? [])]
+    const words = await this.#words(segments)
     if (gen !== this.#gen || this.#vm()?.mode !== JOURNAL_VIEW) return
-    const shown = words.join(' ')
+    // WHERE is part of what is shown: every ordinary tile asks for the same
+    // decorations, so the words alone would keep one tile's page up over
+    // another tile.
+    const shown = `${segments.join('/')}\n${words.join(' ')}`
     if (this.#host && this.#shown === shown) return
     this.#teardown()
 
@@ -191,15 +199,16 @@ export class JournalSceneDrone extends Drone {
     this.#host = host
     this.#stage = made.stage
     this.#shown = shown
+    this.#at = segments
     this.#chrome(host)
     this.#layout()
     made.stage.onAsk = (name, ask) => {
-      if (ask === 'write') this.#write(name)
+      if (ask === 'write') void this.#reading.then(() => { if (this.#stage === made.stage) this.#write(name) })
       // A pressed aspect goes to the page as if it had been carried there.
       else if (ask === 'use') void this.#setDown(name, this.#pageName(), this.#spots.get(name) ?? null)
     }
     made.stage.onDrop = (carried, onto, at) => { void this.#setDown(carried, onto, at) }
-    void this.#read(gen)
+    this.#reading = this.#read(gen).catch(() => undefined)
     this.#resizer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.#layout()) : null
     this.#resizer?.observe(host)
     this.#setActive(true)
@@ -231,8 +240,7 @@ export class JournalSceneDrone extends Drone {
     const style = document.createElement('style')
     style.textContent = SCENE_CHROME_CSS
 
-    const segments = get<LineageShape>('@hypercomb.social/Lineage')?.explorerSegments?.() ?? []
-    const name = segments.at(-1) ?? ''
+    const name = this.#at.at(-1) ?? ''
     const fallback = get<I18nProvider>(I18N_IOC_KEY)?.t('view.journal')
     const header = document.createElement('h1')
     header.className = 'hc-journal-scene-header'
@@ -267,11 +275,18 @@ export class JournalSceneDrone extends Drone {
     if (!width || !height) return
     const names = stage.names
     this.#spots.clear()
-    if (names.length < 2) { header.style.left = `${Math.max(8, (width - header.offsetWidth) / 2)}px`; return }
-
     const put = (name: string, spot: DecorSpot): void => {
       this.#spots.set(name, spot)
       stage.spot(name, spot)
+    }
+    if (names.length < 2) {
+      header.style.left = `${Math.max(8, (width - header.offsetWidth) / 2)}px`
+      // Alone, it fills the room; its spot is still known, so a writing box
+      // can be laid over it.
+      const only = names[0], shape = only ? stage.shape(only) : null
+      if (only && shape) put(only, { x: width / 2, y: height / 2, width: Math.min(width * 0.8, height * 0.8 * (shape.x / shape.y)) })
+      this.#seatWriting()
+      return
     }
 
     const under = header.offsetTop + header.offsetHeight
@@ -354,6 +369,8 @@ export class JournalSceneDrone extends Drone {
     const stage = this.#stage
     const aspect = this.#registry.named(carried)?.aspect
     if (!stage || !aspect || !onto || !stage.page(onto)) return
+    await this.#reading
+    if (this.#stage !== stage) return
     // Put the pen down first, so the decision joins what was just written.
     this.#writing?.blur()
     let choices: readonly DecorChoice[] = []
@@ -361,8 +378,7 @@ export class JournalSceneDrone extends Drone {
     // THE CHOICES ARE TILES TOO: every tile under the aspect's own tile is a
     // decision it offers, ahead of the ones it came with. Add one among the
     // hexagons and it is here the next time the seal is set down.
-    const home = this.#home(carried)
-    const own = home ? await childNamesAt([...home.parent, home.label]).catch(() => [] as string[]) : []
+    const own = await childNamesAt(this.#tileOf(carried)).catch(() => [] as string[])
     const have = new Set(choices.map(choice => choice.label.trim().toLowerCase()))
     const mine = own
       .map(name => titleForLabel(name) || name.replace(/[-_]+/g, ' '))
@@ -418,7 +434,7 @@ export class JournalSceneDrone extends Drone {
         const words = writeAspect(before, aspect.part, choice.label, !!aspect.names)
         button.classList.add('chosen')
         this.#stage?.write(onto, words, this.#invitation())
-        void this.#keep(onto, words)
+        void this.#keep(onto, words).catch(() => undefined)
         // A naming aspect is one decision; the others can take several.
         if (aspect.names) this.#undecide()
       }
@@ -461,45 +477,64 @@ export class JournalSceneDrone extends Drone {
   // `scroll` would read the same page) and are a list that is added to, where
   // a page is one thing that is rewritten.
 
-  #home(name: string): { parent: string[]; label: string } | null {
-    const segments = [...(get<LineageShape>('@hypercomb.social/Lineage')?.explorerSegments?.() ?? [])]
-    if (segments.at(-1)?.trim().toLowerCase() === name) return { parent: segments.slice(0, -1), label: segments.at(-1)! }
-    return { parent: segments, label: name }
+  /** The tile named for an artifact: the tile the scene stands on when that
+   *  is the artifact itself, else its child of that name. */
+  #tileOf(name: string): string[] {
+    return this.#at.at(-1)?.trim().toLowerCase() === name ? [...this.#at] : [...this.#at, name]
   }
 
-  /** The words a tile's page holds, or nothing. */
-  async #pageAt(segments: readonly string[]): Promise<string> {
+  /**
+   * Where an artifact's words are kept. Its own tile when there is one. When
+   * the journal has no child of that name (the view's own version is standing
+   * in), the words go on the JOURNAL's tile: a layer at a place no tile's
+   * children name is reached by nothing, so it would not travel when the
+   * journal is shared. Nothing is made among the hexagons either way.
+   */
+  async #homeOf(name: string): Promise<string[]> {
+    const own = this.#tileOf(name)
+    if (own.length === this.#at.length || !this.#at.length) return own
+    const children = await childNamesAt(this.#at).catch(() => [] as string[])
+    return children.some(child => child.trim().toLowerCase() === name) ? own : [...this.#at]
+  }
+
+  /** The words a tile's page holds, and whether it has a page at all. */
+  async #pageAt(segments: readonly string[]): Promise<{ has: boolean; text: string }> {
     const history = get<HistoryShape>('@diamondcoreprocessor.com/HistoryService')
     const store = get<StoreShape>('@hypercomb.social/Store')
-    if (!history || !store) return ''
+    if (!history || !store) return { has: false, text: '' }
     const layer = await history.currentLayerAt(await history.sign({ explorerSegments: () => segments }))
     const held = layer?.[PAGE_SLOT]
     const sig = Array.isArray(held) ? held[0] : held
-    if (typeof sig === 'string' && sig) {
-      const words = await store.getResource(sig)
-      if (words) return await words.text()
-    }
-    // A page written before it had its own slot was the tile's first note.
-    if (held === undefined) {
-      const first = (await get<NotesShape>('@diamondcoreprocessor.com/NotesService')?.getNotesAtSegments(segments).catch(() => []))?.[0]
-      return first?.text ?? ''
-    }
-    return ''
+    if (typeof sig !== 'string' || !sig) return { has: false, text: '' }
+    const words = await store.getResource(sig)
+    // A page that was emptied still has its slot: it is empty, not missing.
+    return { has: true, text: words ? (await words.text()).replace(/\s+$/, '') : '' }
   }
 
   /** Hand every written artifact the words its tile holds. */
   async #read(gen: number): Promise<void> {
     const stage = this.#stage
     if (!stage) return
+    // A save still on its way (the scene before this one) lands first.
+    await this.#keeping
     for (const name of stage.names) {
       if (!stage.page(name)) continue
-      const home = this.#home(name)
-      if (!home) continue
-      const text = await this.#pageAt([...home.parent, home.label]).catch(() => '')
+      const home = await this.#homeOf(name)
+      let page = await this.#pageAt(home).catch(() => ({ has: false, text: '' }))
+      // Words kept on the journal before the artifact had a tile of its own.
+      if (!page.has && home.length > this.#at.length) {
+        page = await this.#pageAt(this.#at).catch(() => ({ has: false, text: '' }))
+      }
+      // A page written before it had its own slot was the tile's first note.
+      if (!page.has) {
+        const first = (await get<NotesShape>('@diamondcoreprocessor.com/NotesService')
+          ?.getNotesAtSegments(this.#tileOf(name)).catch(() => []))?.[0]
+        page = { has: false, text: first?.text ?? '' }
+      }
       if (gen !== this.#gen || this.#stage !== stage) return
-      this.#written.set(name, text)
-      this.#kept.set(name, text)
-      if (this.#writing?.dataset['name'] !== name) stage.write(name, text, this.#invitation())
+      this.#homes.set(name, home)
+      this.#written.set(name, page.text)
+      if (this.#writing?.dataset['name'] !== name) stage.write(name, page.text, this.#invitation())
     }
   }
 
@@ -523,7 +558,8 @@ export class JournalSceneDrone extends Drone {
     box.spellcheck = false
     box.value = opening ?? this.#written.get(name) ?? ''
     box.placeholder = this.#invitation()
-    box.setAttribute('aria-label', get<I18nProvider>(I18N_IOC_KEY)?.t('view.journal') ?? 'Journal')
+    const called = get<I18nProvider>(I18N_IOC_KEY)?.t('view.journal')
+    box.setAttribute('aria-label', called && called !== 'view.journal' ? called : 'Journal')
     box.addEventListener('blur', () => { void this.#put(name, box) })
     // Keys typed here are words, not the hive's shortcuts.
     box.addEventListener('keydown', event => { if (event.key !== 'Escape') event.stopPropagation() })
@@ -568,27 +604,33 @@ export class JournalSceneDrone extends Drone {
     await this.#keep(name, text)
   }
 
-  /** Keep an artifact's words on its tile. One save at a time, in order. */
+  /** Keep an artifact's words on its tile. One save at a time, in order.
+   *  Where they go is settled HERE, while the scene that wrote them is still
+   *  up, so a save that runs after the scene has gone still lands on the tile
+   *  the words were written for. */
   #keep(name: string, text: string): Promise<void> {
     // What the page says now is known at once; what is kept follows.
+    if (this.#written.get(name) === text) return Promise.resolve()
     this.#written.set(name, text)
-    const next = this.#keeping.then(() => this.#keepNow(name, text))
+    const home = this.#homes.get(name) ?? this.#tileOf(name)
+    const next = this.#keeping.then(() => this.#keepNow(home, text))
     this.#keeping = next.catch(() => undefined)
     return next
   }
 
-  async #keepNow(name: string, text: string): Promise<void> {
-    if (text === (this.#kept.get(name) ?? '')) return
+  async #keepNow(home: readonly string[], text: string): Promise<void> {
     const committer = get<CommitterShape>('@diamondcoreprocessor.com/LayerCommitter')
     const store = get<StoreShape>('@hypercomb.social/Store')
-    const home = this.#home(name)
-    if (!committer || !store || !home) return
+    const label = home.at(-1)
+    if (!committer || !store || !label) return
     try {
-      const sig = text ? await store.putResource(new Blob([text], { type: 'text/plain' })) : ''
+      // An emptied page is kept as empty words, not as no slot: a slot with
+      // nothing in it is dropped from the layer, and the page would read as
+      // never written.
+      const sig = await store.putResource(new Blob([text], { type: 'text/plain' }))
       // Only the page slot is named, so nothing else on the tile is touched;
       // the value is a signature, never a name to resolve.
-      await committer.update([...home.parent, home.label], { name: home.label, [PAGE_SLOT]: sig ? [sig] : [] }, new Set())
-      this.#kept.set(name, text)
+      await committer.update([...home], { name: label, [PAGE_SLOT]: [sig] }, new Set())
     } catch (error) {
       console.warn('[journal-scene] the words could not be kept:', error)
       EffectBus.emit('activity:log', { message: 'The words on the scroll could not be kept', icon: 'error' })
@@ -596,13 +638,18 @@ export class JournalSceneDrone extends Drone {
   }
 
   #teardown(): void {
+    // The pen is put down first: whatever way the scene is left, what was
+    // being written is kept.
+    const box = this.#writing
+    if (box) void this.#keep(box.dataset['name'] ?? '', box.value.replace(/\s+$/, '')).catch(() => undefined)
     this.#resizer?.disconnect()
     this.#resizer = null
     this.#writing = null
     this.#deciding = null
     this.#spots.clear()
     this.#written.clear()
-    this.#kept.clear()
+    this.#homes.clear()
+    this.#at = []
     this.#stage?.dispose()
     this.#stage = null
     this.#host?.remove()

@@ -24,7 +24,8 @@ reachable by a community module through IoC). No frame is edited.
 
 The journal page is one scene. On the header line the cigar stands small to
 the LEFT of the journal's words (the tile's title, else its name), as the
-journal's symbol; the pair is centred. Under the line the scroll takes the
+journal's symbol. The WORDS are centred on the page and the cigar hangs to
+their left; it does not push them off centre. Under the line the scroll takes the
 room that is left. The header lies behind the scene's clear canvas, so the
 smoke crosses in front of the words. No hint line, no panel. A tile that IS a
 decoration shows it alone, filling the room.
@@ -48,6 +49,11 @@ writing box itself is one ink.
 
 The words belong to the scroll's own tile: the child of the journal named
 `scroll` (the trait's filler), or the tile itself when the tile is the scroll.
+While the journal has no `scroll` child (the view's own version is standing
+in), the words are kept on the JOURNAL's tile instead: a layer at a place no
+tile's children name is reached by nothing, so it would not travel when the
+journal is shared. When a `scroll` child is made later, words kept on the
+journal are still read until the child has a page of its own.
 The tile's layer holds, in its `page` slot, the signature of the words; the
 words are a resource. Every save is a commit, so every version of the page is
 in the tile's history. They are NOT the tile's notes: a tile's notes belong
@@ -55,6 +61,12 @@ to its word (every tile named `scroll` would read the same page) and are a
 list that is added to, where a page is one thing that is rewritten. A page
 written before the slot existed is read once from the tile's first note.
 Writing does not make a `scroll` tile appear among the hexagons.
+
+The scene is pinned to the tile it was opened on: what it reads and keeps goes
+by that tile, never by where the participant has walked since, and walking to
+another tile with the view up rebuilds the scene for that tile. However the
+scene is left (Escape, the back gesture, a walk away), words still under the
+pen are kept first. An emptied page is kept as empty words, so it stays empty.
 
 ## Aspects
 
