@@ -295,6 +295,80 @@ describe('entering it', () => {
     })
   })
 
+  describe('in the visitor\'s language', () => {
+    // jwize, 2026-12-08: "Yes, translate them" — the question and its lines stand before the runtime loads any
+    // catalog, so the entry asks for the visitor's language first (main.ts's locales.ts) and speaks it.
+    const GERMAN: Record<string, string> = {
+      'default-entry.open-as': 'Diesen Host öffnen als',
+      'default-entry.switch-back': 'Wechsle jederzeit mit mobile · desktop unten auf der Seite oder hänge ?root an die Adresse an.',
+      'default-entry.opening': '{name} wird geöffnet…',
+      'default-entry.opening-files': '{name} wird geöffnet… {files} Dateien',
+    }
+    const catalog: Record<string, string> = {}
+    const speak = (): void => {
+      for (const key of Object.keys(catalog)) delete catalog[key]
+      ;(globalThis as { ioc?: unknown }).ioc = {
+        get: (key: string) => key === '@hypercomb.social/I18n'
+          ? { t: (word: string, params: Record<string, string> = {}) => (catalog[word] ?? word).replace(/\{(\w+)\}/g, (_, name: string) => params[name] ?? '') }
+          : undefined,
+      }
+    }
+    const silence = (): void => { delete (globalThis as { ioc?: unknown }).ioc }
+    const words = vi.fn(async () => { Object.assign(catalog, GERMAN) })
+
+    it('loads the language before it asks, and says its lines in it', async () => {
+      speak()
+      try {
+        const order: string[] = []
+        const w = world({
+          words: vi.fn(async () => { order.push('words'); Object.assign(catalog, GERMAN) }),
+          choose: vi.fn(async () => { order.push('choose'); return 'desktop' }),
+        })
+        expect(await enterDefault(w.deps)).toBe('entered')
+        expect(order.indexOf('words')).toBeGreaterThanOrEqual(0)
+        expect(order.indexOf('words')).toBeLessThan(order.indexOf('choose'))
+        expect(w.said[0]).toBe('desktop wird geöffnet…')
+        expect(w.said.every(line => line === null || line.startsWith('desktop wird geöffnet…'))).toBe(true)
+      } finally { silence() }
+    })
+
+    it('draws the question in it, and keeps the names you type in English', async () => {
+      speak()
+      try {
+        await words()
+        document.body.replaceChildren()
+        const picked = askFirst(['desktop', 'mobile'])
+        const card = document.getElementById('hc-default-entry-choice')!
+        expect(card.querySelector('p')!.textContent).toBe('Diesen Host öffnen als')
+        expect(card.textContent).toContain('Wechsle jederzeit mit mobile · desktop unten auf der Seite')
+        // The buttons are the names `root mobile` and the switch take: they are not translated.
+        expect([...card.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Desktop', 'Mobile'])
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        expect(await picked).toBeNull()
+      } finally { silence() }
+    })
+
+    it('the switch\'s desktop press loads it before its first line too', async () => {
+      speak()
+      try {
+        const w = world({ words })
+        expect(await enterDesktop(w.deps)).toBe('entered')
+        expect(w.said[0]).toBe('desktop wird geöffnet…')
+      } finally { silence() }
+    })
+
+    it('without a language handed in, or with no catalog, it speaks English as before', async () => {
+      const w = world()
+      expect(await enterDefault(w.deps)).toBe('entered')
+      expect(w.said[0]).toBe('Opening desktop…')
+      document.body.replaceChildren()
+      const picked = askFirst(['desktop'])
+      expect(document.getElementById('hc-default-entry-choice')!.querySelector('p')!.textContent).toBe('Open this host as')
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      expect(await picked).toBeNull()
+    })
+  })
+
   it('asks nobody and installs nothing when something already runs here', async () => {
     const w = world()
     w.setInstalled(OTHER)
@@ -386,8 +460,11 @@ describe('where the entry stands', () => {
 
   it('knows whether the root screen was asked for before the screen spends the question', () => {
     const screen = BOOT.slice(BOOT.indexOf('rootScreen: async'), BOOT.indexOf('defaultEntry: async'))
-    expect(screen.indexOf('rootAsked = rootIsAsked()')).toBeLessThan(screen.indexOf('await hostRootScreen(context.cacheImportMap)'))
+    expect(screen.indexOf('rootAsked = rootIsAsked()')).toBeLessThan(screen.indexOf('await hostRootScreen(context.cacheImportMap, context.words)'))
     expect(BOOT).toMatch(/await hostDefaultEntry\(rootAsked, await view\(\),/)
+    // The question is handed the visitor's language as the screen is: both stand before the runtime.
+    expect(BOOT).toMatch(/await hostDefaultEntry\([^\n]*context\.cacheImportMap, context\.words\)/)
+    expect(BOOT).toMatch(/hostEnterDesktop\(context\.cacheImportMap, context\.words\)/)
   })
 
   it('asks before it installs: no install call stands before the question', () => {

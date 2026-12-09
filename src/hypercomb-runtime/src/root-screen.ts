@@ -147,6 +147,26 @@ export type RootScreenShell = {
    *  runs): the shell notes it before the page goes on (the minimal host keeps
    *  the `desktop` view, host-view.ts). */
   readonly chose?: () => Promise<void>
+  /** THE VISITOR'S LANGUAGE, loaded before the screen is drawn. The screen can
+   *  stand before the runtime has loaded any catalog (the minimal host draws it
+   *  ahead of every dependency), so without this it speaks only English. Waited
+   *  for at most WORDS_WAIT_MS: a slow link gets the English, never no screen. */
+  readonly words?: () => Promise<void>
+}
+
+/** The longest a screen drawn before the runtime waits for the visitor's language. */
+export const WORDS_WAIT_MS = 1500
+
+/** Wait for the visitor's language, but never longer than `ms`, and never fail. */
+export const waitForWords = async (words?: () => Promise<void>, ms = WORDS_WAIT_MS): Promise<void> => {
+  if (!words) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      Promise.resolve().then(words).catch(() => { /* no catalog: the English stands */ }),
+      new Promise<void>(resolve => { timer = setTimeout(resolve, ms) }),
+    ])
+  } finally { clearTimeout(timer) }
 }
 
 /** A view a shell opens by itself, with no root to take. */
@@ -400,7 +420,8 @@ const STYLE = `
 .hc-root-acts{display:flex;flex-wrap:wrap;gap:.6rem;}
 `
 
-const say = (key: string, fallback: string, params: Record<string, string> = {}): string => {
+/** A line in the visitor's language, or its English when no catalog has it yet. */
+export const say = (key: string, fallback: string, params: Record<string, string> = {}): string => {
   const fill = (text: string): string => text.replace(/\{(\w+)\}/g, (_, name: string) => params[name] ?? '')
   try {
     const i18n = (globalThis as { ioc?: { get?: (key: string) => unknown } }).ioc?.get?.(I18N_IOC_KEY) as I18nProvider | undefined
@@ -768,5 +789,7 @@ export const rootScreenGate = async (shell: RootScreenShell): Promise<void> => {
   const named = askedInAddress(location.search)
   const asked = readRootRequest()
   if (asked === null) return
+  // Only a shell that hands in a language waits for one: without it the screen draws at once, as it always has.
+  if (shell.words) await waitForWords(shell.words)
   await showRootScreen(asked, shell, !!named && asked === named)
 }
