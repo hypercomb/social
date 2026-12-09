@@ -3,7 +3,7 @@
 // THE BEE WIRES (documentation/atomic-modules-plan.md). The catalog is a
 // dependency that registers nothing; its bee makes the one instance and
 // registers it under the key its readers already ask for. The two readers,
-// the journal form on save and the journal scene's Cigar seal, both resolve
+// the journal form on save and the journal scene's humidor seal, both resolve
 // it at the moment of use, so what one adds the other lists.
 //
 // The bee is imported by its own path: nothing here leans on a generated
@@ -89,12 +89,12 @@ describe('the cigar catalog bee', () => {
     expect([...registered.keys()]).toEqual(before)
   })
 
-  it('gives both readers the same catalog: what the journal form saves, the Cigar seal lists', async () => {
+  it('gives both readers the same catalog: what the journal form saves, the humidor seal lists', async () => {
     // journal/journal-entry.drone.ts, on save.
     const sig = await asked()!.add(robusto)
     expect(sig).toMatch(/^[0-9a-f]{64}$/)
 
-    // decor/aspect-decor.ts keptCigars(), when the seal's choices are offered.
+    // decor/artifacts/seal/seals/humidor.ts keptCigars(), when the seal's choices are offered.
     const catalog = asked()!
     await catalog.load()
     expect(catalog.search('').map(cigar => cigar.name)).toEqual(['Anniversary'])
