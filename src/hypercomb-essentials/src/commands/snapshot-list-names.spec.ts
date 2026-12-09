@@ -49,7 +49,7 @@ vi.mock('../history/seal-restore.js', () => ({ applySealAt: vi.fn(async () => ({
 
 const { EffectBus, I18N_IOC_KEY } = await import('@hypercomb/core')
 const { snapshotNames, SNAPSHOT_NAMES_SHOWN } = await import('../history/snapshots-slot.js')
-const { said, fill } = await import('./said.js')
+const { inWords, fill } = await import('./in-words.js')
 const { SnapshotQueenBee } = await import('./snapshot.queen.js')
 const { RestoreQueenBee } = await import('./restore.queen.js')
 
@@ -163,28 +163,43 @@ describe('every catalog', () => {
   }
 })
 
-describe('said', () => {
+describe('inWords', () => {
   it('fills the fallback, because a hive may have no provider yet', () => {
-    expect(said(undefined, 'snapshot.listed', 'newest first: {names}', { names: 'a, b' }))
+    expect(inWords(undefined, 'snapshot.listed', 'newest first: {names}', { names: 'a, b' }))
       .toBe('newest first: a, b')
   })
 
   it('prefers the participant’s own wording', () => {
     const i18n = { t: (k: string, p?: Record<string, unknown>) => k === 'x' ? `ja: ${p?.names}` : k }
-    expect(said(i18n as never, 'x', 'en: {names}', { names: 'a' })).toBe('ja: a')
+    expect(inWords(i18n as never, 'x', 'en: {names}', { names: 'a' })).toBe('ja: a')
   })
 
   it('falls back when a catalog answers with the key itself', () => {
     const i18n = { t: (k: string) => k }
-    expect(said(i18n as never, 'x', 'en: {names}', { names: 'a' })).toBe('en: a')
+    expect(inWords(i18n as never, 'x', 'en: {names}', { names: 'a' })).toBe('en: a')
   })
 
   it('leaves a token nobody passed as written, rather than eating the brace', () => {
     expect(fill('{names} and {mystery}', { names: 'a' })).toBe('a and {mystery}')
   })
 
-  it('prints a null param as nothing', () => {
-    expect(fill('[{names}]', { names: null })).toBe('[]')
+  // The invariant, not a preference: the fallback must fill BY THE SAME RULE
+  // as the catalog, or a hive with a provider and one without say different
+  // things — the very split this module exists to close. These three cases
+  // are the i18n service's `#interpolate` (hypercomb-runtime), copied as
+  // assertions so a drift in either direction fails here.
+  it('leaves an undefined value as written, as the catalog does', () => {
+    expect(fill('[{names}]', { names: undefined })).toBe('[{names}]')
+  })
+
+  it('strings anything else, as the catalog does', () => {
+    expect(fill('[{names}]', { names: null })).toBe('[null]')
+    expect(fill('[{more}]', { more: 0 })).toBe('[0]')
+    expect(fill('[{more}]', { more: false })).toBe('[false]')
+  })
+
+  it('fills every occurrence of a token', () => {
+    expect(fill('{a} then {a}', { a: 'x' })).toBe('x then x')
   })
 })
 

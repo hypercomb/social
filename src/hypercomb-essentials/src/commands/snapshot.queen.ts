@@ -39,7 +39,7 @@
 
 import { EffectBus, get, I18N_IOC_KEY, QueenBee, type I18nProvider } from '@hypercomb/core'
 import { SNAPSHOTS_SLOT, readSnapshots, snapshotNames, type SnapshotRecord } from '../history/snapshots-slot.js'
-import { said } from './said.js'
+import { inWords } from './in-words.js'
 import type { HistoryService } from '../history/history.service.js'
 
 const STORE_KEY = '@hypercomb.social/Store'
@@ -188,11 +188,11 @@ export class SnapshotQueenBee extends QueenBee {
 
   // ── helpers ─────────────────────────────────────────────
 
-  /** `said` and not `i18n?.t(...) ?? fallback`: the bare fallback does not
+  /** `inWords` and not `i18n?.t(...) ?? fallback`: the bare fallback does not
    *  interpolate, so a hive with no provider registered showed `{names}`
-   *  verbatim. See commands/said.ts. */
+   *  verbatim. See commands/in-words.ts. */
   #t = (i18n: I18nProvider | undefined, key: string, fallback: string, params?: Record<string, unknown>): string =>
-    said(i18n, key, fallback, params)
+    inWords(i18n, key, fallback, params)
 
   #activity = (message: string, icon: string): void => {
     EffectBus.emit('activity:log', { message, icon })

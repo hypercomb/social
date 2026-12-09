@@ -37,7 +37,7 @@
 import { EffectBus, get, requestConfirm, I18N_IOC_KEY, QueenBee, type I18nProvider } from '@hypercomb/core'
 import { SNAPSHOTS_SLOT, readSnapshots, findSnapshot, snapshotNames } from '../history/snapshots-slot.js'
 import { applySealAt } from '../history/seal-restore.js'
-import { said } from './said.js'
+import { inWords } from './in-words.js'
 
 const LINEAGE_KEY = '@hypercomb.social/Lineage'
 const SNAPSHOT_QUEEN_KEY = '@diamondcoreprocessor.com/SnapshotQueenBee'
@@ -168,11 +168,11 @@ export class RestoreQueenBee extends QueenBee {
     if (here.length > 0) EffectBus.emit('fs:changed', { segments: here })
   }
 
-  /** `said` and not `i18n?.t(...) ?? fallback`: the bare fallback does not
+  /** `inWords` and not `i18n?.t(...) ?? fallback`: the bare fallback does not
    *  interpolate, so a hive with no provider registered showed `{names}`
-   *  verbatim. See commands/said.ts. */
+   *  verbatim. See commands/in-words.ts. */
   #t = (i18n: I18nProvider | undefined, key: string, fallback: string, params?: Record<string, unknown>): string =>
-    said(i18n, key, fallback, params)
+    inWords(i18n, key, fallback, params)
 
   #activity = (message: string, icon: string): void => {
     EffectBus.emit('activity:log', { message, icon })

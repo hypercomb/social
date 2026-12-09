@@ -1,4 +1,4 @@
-// commands/said.ts
+// commands/in-words.ts
 //
 // One line of text for a participant, in their language where there is one
 // and in English where there is not — WITH ITS PLACEHOLDERS FILLED either
@@ -31,22 +31,37 @@
 
 import type { I18nProvider } from '@hypercomb/core'
 
-/** `{token}` → `params[token]`. An unknown token is left as written. */
+/**
+ * `{token}` → `params[token]`, BY THE SAME RULE AS THE CATALOG.
+ *
+ * Character for character the i18n service's own `#interpolate`: a token
+ * whose value is `undefined` (or absent) is left as written, and anything
+ * else goes through `String`. That equality is the whole point — if the
+ * fallback filled differently from a translation, a hive with a provider
+ * and a hive without would say different things, which is the bug this
+ * module exists to close rather than move.
+ */
 export function fill(template: string, params?: Record<string, unknown>): string {
   if (!params) return template
-  return template.replace(/\{(\w+)\}/g, (whole, token: string) =>
-    Object.prototype.hasOwnProperty.call(params, token) ? String(params[token] ?? '') : whole)
+  return template.replace(/\{(\w+)\}/g, (_whole, token: string) => {
+    const value = params[token]
+    return value !== undefined ? String(value) : `{${token}}`
+  })
 }
 
 /**
  * The participant's wording for `key`, or `fallback` where no catalog has
  * it — either way with `params` filled in.
  *
+ * NOT named `said`: that is already a local in half a dozen files here —
+ * `save.queen.ts` binds it to a regex match — and an import that shadows
+ * or is shadowed by one is a collision waiting for the next adopter.
+ *
  * `fallback` is the English the code was written with, so it is also the
  * one place a reader can see what the message says without opening a
  * catalog. Keep it a real sentence, not a key echoed back.
  */
-export function said(
+export function inWords(
   i18n: I18nProvider | undefined,
   key: string,
   fallback: string,
