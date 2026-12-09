@@ -758,29 +758,83 @@ export function newCreationId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('')
 }
 
-function writeCreations(creations: readonly Creation[]): void {
-  const rows = creations.map(c => ({ ...c.level, id: c.id, savedAt: c.savedAt }))
-  creationsDoc().write(rows)
+/** A row is shown only when reading it changes nothing a newer version wrote:
+ *  every kind word, the theme and every tile are ones this version knows. */
+function readable(row: unknown): LevelDef | null {
+  const level = sanitizeLevel(row)
+  if (!level || typeof row !== 'object' || row === null) return null
+  const raw = row as Record<string, unknown>
+  const known = (list: unknown, words: ReadonlySet<string>): boolean => !Array.isArray(list)
+    || list.every(e => !e || typeof e !== 'object' || (e as { kind?: unknown }).kind === undefined || words.has(String((e as { kind: unknown }).kind)))
+  if (!known(raw['enemies'], ENEMY_KINDS) || !known(raw['mirrors'], MIRROR_KINDS)) return null
+  if (raw['theme'] !== undefined && raw['theme'] !== level.theme) return null
+  if (Array.isArray(raw['tiles']) && raw['tiles'].some(t => typeof t !== 'number' || t < 0 || t > 3)) return null
+  return level
 }
 
-/** Every saved level, in the order filed. Rows are stored as a LevelDef carrying
- *  `id` + `savedAt`, so the key stays readable as a plain level list. */
+/** The creation id a stored row carries, or '' when it has none. */
+function rowId(row: unknown): string {
+  const id = row && typeof row === 'object' ? (row as Record<string, unknown>)['id'] : undefined
+  return typeof id === 'string' && CREATION_ID.test(id) ? id : ''
+}
+
+/** One change to the stored rows, made by id. Every row it does not name
+ *  keeps its exact object, whether this version can read it or not. */
+type CreationEdit =
+  | { readonly kind: 'put'; readonly id: string; readonly row: unknown }
+  | { readonly kind: 'forget'; readonly ids: ReadonlySet<string> }
+  | { readonly kind: 'mint'; readonly bytes: string; readonly id: string }
+
+function applyEdit(rows: readonly unknown[], edit: CreationEdit): unknown[] {
+  if (edit.kind === 'forget') return rows.filter(row => !edit.ids.has(rowId(row)))
+  if (edit.kind === 'put') {
+    const at = rows.findIndex(row => rowId(row) === edit.id)
+    return at >= 0 ? rows.map((row, i) => (i === at ? edit.row : row)) : [...rows, edit.row]
+  }
+  const at = rows.findIndex(row => !rowId(row) && JSON.stringify(row) === edit.bytes)
+  if (at < 0) return [...rows]
+  return rows.map((row, i) => (i === at ? { ...(row as Record<string, unknown>), id: edit.id } : row))
+}
+
+/** Edits made before the record was read from its pool. They wait, so an
+ *  early save can never write a shorter list over the stored one. */
+let waiting: CreationEdit[] = []
+
+/** The rows as they stand, with any waiting edits applied. */
+function creationRows(): unknown[] {
+  return waiting.reduce<unknown[]>(applyEdit, [...creationsDoc().value])
+}
+
+/** Writes the edits once the record has been read from its pool. */
+function editCreations(edit: CreationEdit): void {
+  const doc = creationsDoc()
+  waiting.push(edit)
+  if (waiting.length > 1) return
+  const land = (): void => {
+    const edits = waiting
+    waiting = []
+    doc.write(edits.reduce<unknown[]>(applyEdit, [...doc.value]))
+  }
+  if (doc.hydrated) land()
+  else doc.addEventListener('hydrated', land, { once: true })
+}
+
+/** Every saved level this version can read in full, in the order filed. Rows
+ *  are stored as a LevelDef carrying `id` + `savedAt`, so the key stays
+ *  readable as a plain level list. A row it cannot read is kept, never shown. */
 export function loadCreations(): Creation[] {
-  const rows = creationsDoc().value
   const creations: Creation[] = []
-  let minted = false
-  for (const row of rows) {
-    const level = sanitizeLevel(row)
+  for (const row of creationRows()) {
+    const level = readable(row)
     if (!level) continue
     const r = row as Record<string, unknown>
-    let id = typeof r['id'] === 'string' && CREATION_ID.test(r['id']) ? r['id'] : ''
-    if (!id) { id = newCreationId(); minted = true }
+    let id = rowId(row)
+    // A level saved before creations had identities gets one now, written back
+    // once (as the same row plus its id) so the same id comes back every read.
+    if (!id) { id = newCreationId(); editCreations({ kind: 'mint', bytes: JSON.stringify(row), id }) }
     const savedAt = typeof r['savedAt'] === 'number' && Number.isFinite(r['savedAt']) ? r['savedAt'] : 0
     creations.push({ id, savedAt, level })
   }
-  // Levels saved before creations had identities get one now, written back once
-  // so the same id comes back on every later read.
-  if (minted) writeCreations(creations)
   return creations
 }
 
@@ -791,26 +845,22 @@ export function loadCustomLevels(): LevelDef[] {
 /** File a level: over the creation `id` names, or as a new creation when `id`
  *  is null (or names nothing saved). */
 export function saveCreation(level: LevelDef, id: string | null): Creation {
-  const creations = loadCreations()
+  loadCreations()
   const creation: Creation = {
     id: id && CREATION_ID.test(id) ? id : newCreationId(),
     savedAt: Date.now(),
     level: cloneLevel(level),
   }
-  const i = creations.findIndex(c => c.id === creation.id)
-  if (i >= 0) creations[i] = creation
-  else creations.push(creation)
-  writeCreations(creations)
+  editCreations({ kind: 'put', id: creation.id, row: { ...creation.level, id: creation.id, savedAt: creation.savedAt } })
   return creation
 }
 
 /** Forget saved levels — only for ids the delete area destroyed. A local forget:
  *  an exported copy is untouched. Returns how many went. */
 export function forgetCreations(ids: ReadonlySet<string>): number {
-  const creations = loadCreations()
-  const kept = creations.filter(c => !ids.has(c.id))
-  if (kept.length !== creations.length) writeCreations(kept)
-  return creations.length - kept.length
+  const gone = creationRows().filter(row => ids.has(rowId(row))).length
+  if (gone > 0) editCreations({ kind: 'forget', ids: new Set(ids) })
+  return gone
 }
 
 /** `base`, or `base 2`, `base 3`… — the first spelling no saved level uses. */
