@@ -135,6 +135,14 @@ describe('where the entry stands it', () => {
     expect(code).not.toMatch(/runtime\/root-screen|bootstrap\/root-screen|takeRoot/)
   })
 
+  it('finds the visitor\'s language asked for at boot, and the first page waits for it before the splash comes down', () => {
+    // jwize, 2026-12-09: "translate the front page and the mobile · desktop switch too".
+    const asked = MAIN.indexOf('void loadVisitorWords()')
+    expect(asked).toBeGreaterThan(MAIN.indexOf('packedStoreBlocksBoot(await'))
+    expect(asked).toBeLessThan(MAIN.indexOf('await loadBootstrap('))
+    expect(MAIN).toMatch(/await visitorWordsWithin\(\)\n\s*document\.getElementById\('hc-splash'\)\?\.remove\(\)/)
+  })
+
   it('is handed the import-map cache through the boot context, and carried by the pinned bootstrap', () => {
     // And the visitor's language: the screen stands before initializeRuntime loads any catalog.
     expect(MAIN).toMatch(/loadBootstrap\(\{ reason: 'cold', cacheImportMap, words: loadVisitorWords \}\)/)
@@ -162,11 +170,13 @@ describe('how the hosts setup reaches it', () => {
 
   it('is a link in Package replication to this page\'s own address asking for the screen', () => {
     expect(packages).toMatch(/root\.href = rootScreenHref\(location\.href\)/)
-    expect(packages).toMatch(/root\.textContent = sig \? 'Set another root…' : 'Set the root…'/)
+    expect(packages).toMatch(/root\.textContent = sig \? sayInLanguage\('host-panel\.set-another-root', 'Set another root…'\)\s*: sayInLanguage\('host-panel\.set-the-root', 'Set the root…'\)/)
     expect(PANEL).toMatch(/import \{ rootScreenHref \} from '@hypercomb\/runtime\/root-ask'/)
   })
 
   it('takes nothing itself: the take is a press on the screen\'s own form', () => {
-    expect(PANEL).not.toMatch(/takeRoot|runtime\/root-screen/)
+    expect(PANEL).not.toMatch(/takeRoot|rootScreenGate/)
+    // From the screen's own module it borrows the visitor's words, and nothing else (jwize, 2026-12-09).
+    expect([...PANEL.matchAll(/import \{([^}]*)\} from '@hypercomb\/runtime\/root-screen'/g)].map(match => match[1]!.trim())).toEqual(['say as sayInLanguage'])
   })
 })

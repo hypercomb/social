@@ -30,6 +30,7 @@
 // word) is the same press from the address.
 
 import { isSandboxDoor } from '@hypercomb/core'
+import { say as sayInLanguage } from '@hypercomb/runtime/root-screen'
 import { manageRecord } from './manage-record'
 
 export type HostView = 'mobile' | 'desktop'
@@ -131,7 +132,7 @@ class ViewSwitchElement extends HTMLElement {
     const style = document.createElement('style')
     style.textContent = STYLE
     const nav = document.createElement('nav')
-    nav.setAttribute('aria-label', 'View')
+    nav.setAttribute('aria-label', sayInLanguage('host-view.label', 'View'))
     nav.dataset['place'] = this.current === 'desktop' ? 'corner' : 'middle'
     const views: HostView[] = ['mobile', 'desktop']
     views.forEach((view, at) => {
@@ -145,7 +146,8 @@ class ViewSwitchElement extends HTMLElement {
       const button = document.createElement('button')
       button.type = 'button'
       button.dataset['view'] = view
-      button.textContent = view
+      // The words are the visitor's; the press still takes the name (`root mobile`, `root desktop`).
+      button.textContent = sayInLanguage(`host-view.${view}`, view)
       button.setAttribute('aria-pressed', String(view === this.current))
       button.addEventListener('click', () => { if (view !== this.current) this.press(view) })
       nav.append(button)
