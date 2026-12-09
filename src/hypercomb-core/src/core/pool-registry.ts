@@ -738,6 +738,42 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   // participant's own (essentials/revolucionstyle.com). Each cigar added is a
   // save, so every version is kept. Moved out of `hc:cigar-catalog-index`.
   'cigars:catalog',
+  // THE CIGAR JOURNAL'S TABLES (essentials revolucionstyle.com;
+  // documentation/cigar-journal-master-plan.md section 6, decision D-20).
+  // Reserved together and AHEAD OF THEIR WRITERS, like `pheromones:deposits`:
+  // sign() of a typo mints a different address forever.
+  //   journal:entry    ONE SMOKE, OFFERED. Members are row artifacts named by
+  //                    their own signature: a name, the journal document by
+  //                    signature, an optional cover. A SET, federated by
+  //                    union like `recipe:entry`. It is NOT `journal:entries`
+  //                    above — singular against plural is another address;
+  //                    that one is the old private list document, and the
+  //                    two never mix.
+  //   journal:setting  THE ROOMS A JOURNAL IS WRITTEN IN. Members are setting
+  //                    records named by their own signature: light, ground,
+  //                    anchors, shelf, look. A SET, kept and offered like
+  //                    `recipe:setting`.
+  //   cigars:record    THE CANONICAL CIGAR: brand, line, vitola, wrapper and
+  //                    origin, hashed with no salt, so two people who smoked
+  //                    one cigar name one member. A SET — the join behind
+  //                    "others who smoked this".
+  //   journal:derived  THE JOURNAL'S RECOMPUTABLE CACHES: favourites and a
+  //                    participant's own numbers, keyed by the signature they
+  //                    derive from. DERIVED-CACHE POOL — minted only in the
+  //                    optimize phase, wipe-safe, never load-bearing.
+  // The first three are TRUTH POOLS, never minted from the optimize phase.
+  //
+  // NO NEW SCOPE. `journal` (journal:entries) and `cigars` (cigars:catalog)
+  // were reserved before these seeds, so a core that predates them still
+  // spells all four as written and opens the same directories. That is why
+  // the cigar table is `cigars:record` and not `cigar:record`: the scope
+  // `cigar` was never reserved, an older core would fold that colon to
+  // `cigar-record` (another address, the bag of a tile named "cigar record"),
+  // and `cigar` stays the user word it is in documentation/address-syntax.md.
+  'journal:entry',
+  'journal:setting',
+  'cigars:record',
+  'journal:derived',
   // THE STATIC ANATOMY'S LINEAGE BAG — the protocol + doctrine text every
   // model outside the machine is sent first (documentation/anatomy-context-
   // need.md §2). 8-digit `{ layerSig, at }` markers, the history service's

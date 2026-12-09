@@ -157,6 +157,9 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   // Use counts for the derived indexes. One current document whose name is
   // its own hash; index so the signatures written inside it are not roots.
   ['optimization:heat', 'index'],
+  // The cigar journal's recomputable caches, keyed by the signature they
+  // derive from (essentials revolucionstyle.com). Wipe-safe, never sent.
+  ['journal:derived', 'index'],
   // SETS — the participant's own members, and they travel.
   ['backgrounds:saved', 'set'],
   ['comfy:generations', 'set'],
@@ -198,6 +201,13 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   ['recipe:entry', 'set'],
   // The table sets a recipe desk can sit on (essentials recipe/recipe-setting.ts).
   ['recipe:setting', 'set'],
+  // The cigar journal's tables (essentials revolucionstyle.com;
+  // pool-registry.ts): one smoke offered as a row, the rooms a journal is
+  // written in, and the canonical cigar two people join on. Members named by
+  // their own signature, and they travel.
+  ['journal:entry', 'set'],
+  ['journal:setting', 'set'],
+  ['cigars:record', 'set'],
   // DOCUMENTS — one CURRENT record, per-participant. Every earlier version of
   // a SAVE is kept and a numbered marker names the current one; a write the
   // software makes on its own keeps only the current (Store.putPoolDoc). They
