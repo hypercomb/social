@@ -1454,24 +1454,24 @@ const CSS = `
 .sol-ctl{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
 .sol-level-label{min-width:9rem;text-align:center;font-size:.85rem;color:#cfd2ff}
 .sol-btn{background:rgba(126,182,214,.12);border:1px solid rgba(126,182,214,.3);
-  color:#dfe7ff;padding:.22rem .6rem;border-radius:6px;cursor:pointer;font-size:.82rem}
+  color:#dfe7ff;padding:.22rem .6rem;border-radius:4px;cursor:pointer;font-size:.82rem}
 .sol-btn:hover{background:rgba(126,182,214,.26)}
 .sol-btn-lg{padding:.5rem 1.1rem;font-size:.95rem}
 .sol-palette{display:flex;gap:.2rem}
 .sol-tool{width:2rem;height:2rem;display:flex;align-items:center;justify-content:center;
-  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.15);border-radius:6px;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.15);border-radius:4px;
   color:#fff;cursor:pointer;font-size:1rem;line-height:1}
 .sol-tool.on{background:rgba(120,220,255,.3);border-color:rgba(120,220,255,.8);box-shadow:0 0 8px rgba(120,220,255,.5)}
 .sol-name{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.2);
-  color:#fff;border-radius:6px;padding:.25rem .5rem;width:9rem;font-size:.82rem}
+  color:#fff;border-radius:4px;padding:.25rem .5rem;width:9rem;font-size:.82rem}
 .sol-barrier-needs{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.2);
-  color:#fff;border-radius:6px;padding:.2rem .35rem;font-size:.78rem}
+  color:#fff;border-radius:4px;padding:.2rem .35rem;font-size:.78rem}
 .sol-creations{position:absolute;top:12px;right:12px;bottom:12px;width:min(27rem,calc(100% - 24px));
-  overflow:auto;display:flex;flex-direction:column;gap:.45rem;padding:.6rem;border-radius:10px;
+  overflow:auto;display:flex;flex-direction:column;gap:.45rem;padding:.6rem;border-radius:4px;
   background:rgba(10,7,22,.95);border:1px solid rgba(126,182,214,.3);box-shadow:0 12px 40px rgba(0,0,0,.55)}
 .sol-cr-head{display:flex;align-items:center;justify-content:space-between;color:#ffd24d}
 .sol-cr-list{display:flex;flex-direction:column;gap:.3rem}
-.sol-cr-row{display:flex;align-items:center;gap:.3rem;padding:.3rem .4rem;border-radius:6px;background:rgba(255,255,255,.04)}
+.sol-cr-row{display:flex;align-items:center;gap:.3rem;padding:.3rem .4rem;border-radius:4px;background:rgba(255,255,255,.04)}
 .sol-cr-row.on{box-shadow:inset 0 0 0 1px rgba(120,220,255,.6)}
 .sol-cr-info{flex:1;min-width:0;display:flex;flex-direction:column}
 .sol-cr-name{font-size:.85rem;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1484,7 +1484,7 @@ const CSS = `
   background:rgba(255,80,80,.18);color:#ff9a9a;font-size:1rem}
 .sol-close:hover{background:rgba(255,80,80,.34);color:#fff}
 .sol-stage{flex:1;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;padding:12px}
-.sol-canvas{image-rendering:auto;border-radius:8px;
+.sol-canvas{image-rendering:auto;border-radius:4px;
   box-shadow:0 12px 48px rgba(0,0,0,.6),0 0 0 1px rgba(126,182,214,.2);background:#070512}
 .sol-banner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:.7rem;background:rgba(6,4,14,.78);backdrop-filter:blur(2px)}

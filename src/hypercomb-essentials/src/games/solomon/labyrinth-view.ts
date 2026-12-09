@@ -447,10 +447,10 @@ export const LABYRINTH_ROOM_CSS = `
 .sol-room-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .sol-room-caption{font-size:18px;font-weight:600}
 .sol-room-depths{display:flex;gap:7px;font-size:11px;flex-wrap:wrap;perspective:400px}
-.sol-room-depths span{padding:6px 9px;border:1px solid #7895ca44;border-radius:7px;background:#28426355;transform:translateY(calc(var(--depth)*2px));color:#c1d2e9}
+.sol-room-depths span{padding:6px 9px;border:1px solid #7895ca44;border-radius:4px;background:#28426355;transform:translateY(calc(var(--depth)*2px));color:#c1d2e9}
 .sol-room-depths .current{border-color:#6ee8cb;background:#255c65;color:#fff}
 .sol-room-viewport{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:14px 24px;container-type:size;overflow:hidden}
-.sol-room-board{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(var(--cols),1fr);grid-template-rows:repeat(var(--rows),1fr);width:min(100cqw,calc(100cqh * var(--room-ratio)));flex-shrink:0;background:#253658;border:1px solid #8194bd;border-radius:6px;box-shadow:5px 7px 0 #496a8a,12px 14px 0 #233b60,0 18px 35px #08162c88}
+.sol-room-board{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(var(--cols),1fr);grid-template-rows:repeat(var(--rows),1fr);width:min(100cqw,calc(100cqh * var(--room-ratio)));flex-shrink:0;background:#253658;border:1px solid #8194bd;border-radius:4px;box-shadow:5px 7px 0 #496a8a,12px 14px 0 #233b60,0 18px 35px #08162c88}
 .sol-game-tile{position:relative;min-width:0;min-height:0;background:#263b5c;border:1px solid #7998ca13;box-sizing:border-box}
 .sol-game-tile[data-terrain=wall]{background-size:100% 100%;background-repeat:no-repeat;border:1px solid #1c123022}
 .sol-game-tile[data-terrain=brick],.sol-game-tile[data-terrain=cracked]{background-size:100% 100%;background-repeat:no-repeat;border:1px solid #1c123022}
@@ -458,7 +458,7 @@ export const LABYRINTH_ROOM_CSS = `
 ${ROOM_GATE_SHIMMER_CSS}
 .sol-gate-mark{position:absolute;inset:0;display:grid;place-items:center;background-size:60% 60%;background-repeat:no-repeat;background-position:center}
 .sol-room-actors{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
-.sol-room-prompt{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 6px));width:max-content;max-width:200px;padding:4px 9px;border-radius:8px;background:rgba(14,22,26,.86);border:1px solid rgba(255,240,200,.3);color:#fff4d6;font-size:11px;font-weight:600;text-align:center;box-shadow:0 4px 10px rgba(0,0,0,.35);pointer-events:none;z-index:4}
+.sol-room-prompt{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 6px));width:max-content;max-width:200px;padding:4px 9px;border-radius:4px;background:rgba(14,22,26,.86);border:1px solid rgba(255,240,200,.3);color:#fff4d6;font-size:11px;font-weight:600;text-align:center;box-shadow:0 4px 10px rgba(0,0,0,.35);pointer-events:none;z-index:4}
 .sol-room-prompt[data-action=tag]{font-weight:500;color:#d9e6df;border-style:dashed}
 .sol-room-prompt.is-below{transform:translate(-50%,14px)}
 .sol-passage{--door-h:180;position:absolute;inset:4% 11% 0!important;width:78%;height:96%;overflow:hidden;border:2px solid hsl(var(--door-h) 75% 66%)!important;border-radius:45% 45% 3px 3px!important;background:radial-gradient(ellipse at 50% 40%,hsl(var(--door-h) 45% 42%),hsl(var(--door-h) 55% 12%) 78%)!important;color:transparent!important;padding:0!important;box-shadow:inset 0 0 8px hsl(var(--door-h) 80% 70% / .55),0 0 7px hsl(var(--door-h) 80% 60% / .35);cursor:pointer;font-size:0!important}
@@ -466,7 +466,7 @@ ${ROOM_GATE_SHIMMER_CSS}
 .sol-passage:hover .sol-door-seed,.sol-passage.known .sol-door-seed{opacity:1}
 .sol-passage[data-shape=round]{inset:6% 13% 2%!important;width:74%;height:92%;border-radius:50%!important}
 .sol-passage[data-shape=peak]{border-radius:0!important;clip-path:polygon(50% 0,100% 34%,100% 100%,0 100%,0 34%);border-width:0!important;box-shadow:none;background:radial-gradient(ellipse at 50% 55%,hsl(var(--door-h) 45% 42%),hsl(var(--door-h) 55% 12%) 78%),hsl(var(--door-h) 75% 66%)!important;background-clip:content-box,border-box!important;padding:2px!important}
-.sol-passage[data-shape=gate]{border-radius:5px!important;background:repeating-linear-gradient(90deg,transparent 0 22%,hsl(var(--door-h) 70% 62% / .55) 22% 30%),radial-gradient(ellipse at 50% 40%,hsl(var(--door-h) 45% 42%),hsl(var(--door-h) 55% 12%) 78%)!important}
+.sol-passage[data-shape=gate]{border-radius:4px!important;background:repeating-linear-gradient(90deg,transparent 0 22%,hsl(var(--door-h) 70% 62% / .55) 22% 30%),radial-gradient(ellipse at 50% 40%,hsl(var(--door-h) 45% 42%),hsl(var(--door-h) 55% 12%) 78%)!important}
 .sol-passage[data-shape=keyhole]{inset:2% 16% 0!important;width:68%;height:98%;border-radius:50% 50% 14% 14%!important}
 .sol-passage[data-shape=keyhole]:before{content:'';position:absolute;left:50%;top:44%;width:26%;height:44%;transform:translateX(-50%);background:hsl(var(--door-h) 60% 8%);border-radius:50% 50% 12% 12%;z-index:1}
 .sol-passage.known{box-shadow:inset 0 0 8px hsl(var(--door-h) 80% 70% / .55),0 0 14px hsl(var(--door-h) 85% 65% / .7)}

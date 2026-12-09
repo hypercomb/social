@@ -187,9 +187,9 @@ export class GainScreen {
 }
 
 export const GAIN_CSS = `
-.sol-gain{position:fixed;right:18px;bottom:18px;z-index:45;width:min(320px,calc(100% - 36px));background:#f6f0df;color:#29394a;border:1px solid #fceac5;border-radius:14px;padding:16px 18px;box-shadow:0 20px 60px #051425a0;animation:solGainIn .22s ease}
+.sol-gain{position:fixed;right:18px;bottom:18px;z-index:45;width:min(320px,calc(100% - 36px));background:#f6f0df;color:#29394a;border:1px solid #fceac5;border-radius:4px;padding:16px 18px;box-shadow:0 20px 60px #051425a0;animation:solGainIn .22s ease}
 .sol-gain *{box-sizing:border-box}
-.sol-gain-close{position:absolute;top:8px;right:8px;width:26px;height:26px;line-height:1;border:0;border-radius:8px;background:#e5dcc0;color:#29394a;font-size:16px;cursor:pointer}
+.sol-gain-close{position:absolute;top:8px;right:8px;width:26px;height:26px;line-height:1;border:0;border-radius:4px;background:#e5dcc0;color:#29394a;font-size:16px;cursor:pointer}
 .sol-gain-close:hover{background:#d8cba6}
 .sol-gain-close:focus-visible{outline:2px solid #b98a2e;outline-offset:2px}
 .sol-gain-stage{width:100%;aspect-ratio:240/130;margin-bottom:6px}
