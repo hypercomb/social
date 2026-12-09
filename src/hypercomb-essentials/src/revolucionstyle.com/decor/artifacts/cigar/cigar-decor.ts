@@ -1,4 +1,4 @@
-// revolucionstyle.com/decor/cigar-decor.ts
+// revolucionstyle.com/decor/artifacts/cigar/cigar-decor.ts
 //
 // THE CIGAR — one artifact.
 //
@@ -9,8 +9,8 @@
 //
 // It carries everything it is. Every surface is PAINTED here, on a canvas, at
 // the moment it is made; there is no picture file to fetch and nothing it
-// borrows from another artifact. The 3D library is lent to it (decor.ts), so
-// it runs in any frame.
+// borrows from another artifact. The 3D library is lent to it (kit/decor.ts),
+// so it runs in any frame.
 //
 // A PRESS means something:
 //   on the ash   the ash drops off, the cherry shows, and a new ash grows
@@ -21,8 +21,10 @@
 
 import type * as P from '@pixi/3d'
 import type { Texture } from 'pixi.js'
-import type { DecorArtifact, DecorContext, DecorInstance } from './decor.js'
-import { lathe, ringNoise, seeded, type LatheArrays, type LatheRing } from './lathe.js'
+import type { DecorArtifact, DecorContext, DecorInstance } from '../../kit/decor.js'
+import { lathe, ringNoise, seeded, type LatheArrays, type LatheRing } from '../../kit/lathe.js'
+import { paintedTexture, type Ctx2D } from '../../kit/canvas-texture.js'
+import { Owned } from '../../kit/dispose.js'
 
 // ── the cigar's measure ───────────────────────────────────────────────
 
@@ -67,15 +69,6 @@ const SMOKE_COLOR = 0xcdd6e2
 const ASH_SHORT = 0.06
 /** Seconds for a new ash to grow back to full, left alone. */
 const ASH_GROW = 48
-
-type Ctx2D = CanvasRenderingContext2D
-
-function canvas(width: number, height: number): { canvas: HTMLCanvasElement; ctx: Ctx2D } {
-  const made = document.createElement('canvas')
-  made.width = width
-  made.height = height
-  return { canvas: made, ctx: made.getContext('2d')! }
-}
 
 // ── painting: the wrapper leaf ────────────────────────────────────────
 
@@ -772,31 +765,12 @@ function cherryProfile(): LatheRing[] {
 // ── the artifact ──────────────────────────────────────────────────────
 
 function makeCigar({ pixi, p3d }: DecorContext): DecorInstance {
-  const owned: { destroy(...args: never[]): void }[] = []
-  const textures: Texture[] = []
+  const owned = new Owned()
 
-  const texture = (width: number, height: number, paint: (ctx: Ctx2D) => void, repeat = true): Texture => {
-    const made = canvas(width, height)
-    paint(made.ctx)
-    const out = new pixi.Texture({
-      source: new pixi.CanvasSource({
-        resource: made.canvas,
-        autoGenerateMipmaps: true,
-        scaleMode: 'linear',
-        mipmapFilter: 'linear',
-        maxAnisotropy: 8,
-        addressMode: repeat ? 'repeat' : 'clamp-to-edge',
-      }),
-    })
-    textures.push(out)
-    return out
-  }
+  const texture = (width: number, height: number, paint: (ctx: Ctx2D) => void, repeat = true): Texture =>
+    owned.texture(paintedTexture({ pixi }, width, height, paint, { repeat }))
 
-  const geometry = (arrays: LatheArrays): P.Geometry3D => {
-    const made = new p3d.Geometry3D(arrays)
-    owned.push(made)
-    return made
-  }
+  const geometry = (arrays: LatheArrays): P.Geometry3D => owned.thing(new p3d.Geometry3D(arrays))
 
   const mesh = (shape: P.Geometry3D, material: P.BaseMaterial3D, parent: P.Container3D): P.Mesh3D =>
     new p3d.Mesh3D({
@@ -819,7 +793,7 @@ function makeCigar({ pixi, p3d }: DecorContext): DecorInstance {
     roughness: 0.74,
     metallic: 0,
   })
-  owned.push(wrapperMat)
+  owned.thing(wrapperMat)
   const body = mesh(
     geometry(lathe(bodyProfile(), LEAF_AROUND, leafSurface)),
     wrapperMat, rest,
@@ -835,7 +809,7 @@ function makeCigar({ pixi, p3d }: DecorContext): DecorInstance {
       // Lettering reads the way the band is wound: left to right, head up.
       uvTransform: new pixi.Matrix(-1, 0, 0, 1, 1, 0),
     })
-    owned.push(material)
+    owned.thing(material)
     const made = mesh(geometry(lathe(bandProfile(from, to), AROUND)), material, rest)
     // The seal faces whoever is looking, not the table.
     made.rotation.x = BAND_TURN
@@ -850,7 +824,7 @@ function makeCigar({ pixi, p3d }: DecorContext): DecorInstance {
     roughness: 1,
     emissive: { color: 0xffffff, strength: 2, texture: texture(512, 64, ctx => paintEmberGlow(ctx, 512, 64)) },
   })
-  owned.push(emberMat)
+  owned.thing(emberMat)
   const ember = mesh(
     geometry(lathe(emberProfile(), AROUND, (x, angle, r) => r * (1 + 0.006 * ringNoise(x * 9, angle, 8)))),
     emberMat, rest,
@@ -862,7 +836,7 @@ function makeCigar({ pixi, p3d }: DecorContext): DecorInstance {
     roughness: 1,
     emissive: { color: 0xffffff, strength: 2.5, texture: texture(256, 128, ctx => paintCherry(ctx, 256, 128)) },
   })
-  owned.push(cherryMat)
+  owned.thing(cherryMat)
   const cherry = mesh(
     geometry(lathe(cherryProfile(), 40, (x, angle, r) => r * (1 + 0.03 * ringNoise(x * 5, angle, 21)))),
     cherryMat, rest,
@@ -888,7 +862,7 @@ function makeCigar({ pixi, p3d }: DecorContext): DecorInstance {
     roughness: 1,
     metallic: 0,
   })
-  owned.push(ashMat)
+  owned.thing(ashMat)
   const ashShape = geometry(lathe(ashProfile(), AROUND, (x, angle, r) => {
     const v = x / ASH
     let cut = 0
@@ -1090,16 +1064,22 @@ function makeCigar({ pixi, p3d }: DecorContext): DecorInstance {
     update,
     tap,
     dispose(): void {
-      node.destroy({ children: true })
-      for (const thing of owned) { try { thing.destroy() } catch { /* already gone */ } }
-      for (const made of textures) { try { made.destroy(true) } catch { /* already gone */ } }
+      owned.release(node)
     },
   }
 }
 
 export const cigarDecor: DecorArtifact = {
   name: 'cigar',
+  // Today's English, kept as the carve found it. Its words/ fragment, with
+  // labelKey and hintKey, is owed by the cigar's own package (W1-21).
   label: 'a lit cigar',
   hint: 'Press the cigar to draw on it. Press the ash to knock it off.',
+  // It stands beside the entry's header, as the scene lays it out today.
+  role: 'beside-header',
+  // Nothing about it can be set yet.
+  schema: {},
+  // Four seconds in: the smoke has risen and the ash has its length.
+  still: { at: 4 },
   make: makeCigar,
 }

@@ -1,11 +1,13 @@
-// revolucionstyle.com/decor/decor-stage.ts
+// revolucionstyle.com/decor/stage/decor-stage.ts
 //
 // THE FRAME a decoration is shown in.
 //
-// It owns the renderer, the room light, the camera and where each artifact
-// sits. It knows nothing about any artifact's insides (decor.ts): one cigar
-// in a strip above a journal entry and a dozen decorations gathered on the
-// whole screen are the same stage, given one artifact or many.
+// It owns the renderer, the camera and where each artifact sits. The room's
+// light is the setting's (settings/evening-lounge/rig.ts): the stage hangs
+// it in every room it makes. It knows nothing about any artifact's insides
+// (kit/decor.ts): one cigar in a strip above a journal entry and a dozen
+// decorations gathered on the whole screen are the same stage, given one
+// artifact or many.
 //
 // ONE ROOM, MANY SPOTS. The camera stands still, straight on. Each artifact
 // is given a SPOT on the surface (where its middle goes and how wide it is
@@ -18,7 +20,7 @@
 // whatever it is let go over (`onDrop`), then goes home. Otherwise: drag an
 // artifact to turn it, the wheel (or a pinch) over it brings
 // it closer. A press that did not drag is handed to the artifact it landed
-// on, and what the artifact asks back (decor.ts `DecorAsk`) is passed on.
+// on, and what the artifact asks back (kit/decor.ts `DecorAsk`) is passed on.
 //
 // Pixi's 3D joins a renderer when the renderer is made, so the stage makes
 // its own small application and never draws on the hive's.
@@ -36,8 +38,9 @@
 
 import * as PIXI from 'pixi.js'
 import type * as P from '@pixi/3d'
-import { bridgeNoEvalPixi } from '../../presentation/tiles/pixi3d-no-eval.js'
-import type { DecorArtifact, DecorAsk, DecorContext, DecorInstance } from './decor.js'
+import { bridgeNoEvalPixi } from '../../../presentation/tiles/pixi3d-no-eval.js'
+import type { DecorArtifact, DecorAsk, DecorContext, DecorInstance } from '../kit/decor.js'
+import { eveningLoungeRig } from '../settings/evening-lounge/rig.js'
 
 type Pixi3D = typeof import('@pixi/3d')
 
@@ -175,7 +178,7 @@ export class DecorStage {
         resolution: Math.min(2, window.devicePixelRatio || 1),
         autoDensity: true,
         antialias: true,
-        backgroundAlpha: 0,
+        backgroundAlpha: eveningLoungeRig.backgroundAlpha,
         autoStart: false,
         sharedTicker: false,
       })
@@ -286,14 +289,7 @@ export class DecorStage {
    *  both made here, so they cannot come to be lit differently. */
   #room(): P.View3D {
     const lib = this.#lib
-    // A dim lounge: a little warm air everywhere, one warm lamp from the
-    // front, one cool edge from behind so dark leaf separates from dark room.
-    const view = new lib.View3D({
-      autoResize: true,
-      toneMapping: 'aces',
-      exposure: 1.15,
-      environment: { skyColor: 0xffe2c4, groundColor: 0x2a1c14, intensity: 0.42 },
-    })
+    const view = eveningLoungeRig.room(lib)
     this.#app.stage.addChild(view)
     const camera = view.camera
     camera.fov = FOV
@@ -302,12 +298,7 @@ export class DecorStage {
     camera.position.set(0, 0, BACK)
     camera.lookAt({ x: 0, y: 0, z: 0 })
 
-    const lamp = new lib.DirectionalLight({ color: 0xfff0dc, intensity: 3.1, castShadow: false, parent: view.root })
-    lamp.position.set(-8, 14, 16)
-    lamp.lookAt({ x: 0, y: 0, z: 0 })
-    const edge = new lib.DirectionalLight({ color: 0xa8c4ff, intensity: 1.5, castShadow: false, parent: view.root })
-    edge.position.set(10, 6, -16)
-    edge.lookAt({ x: 0, y: 0, z: 0 })
+    eveningLoungeRig.lamps(lib, view)
     return view
   }
 

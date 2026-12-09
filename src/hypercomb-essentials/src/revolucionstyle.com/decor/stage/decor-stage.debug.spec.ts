@@ -1,4 +1,4 @@
-// revolucionstyle.com/decor/decor-stage.debug.spec.ts
+// revolucionstyle.com/decor/stage/decor-stage.debug.spec.ts
 //
 // The still (`stage.debug.frame`), as far as it can be held to its word
 // without a GPU: the steps a still is reached by, which cast is stepped and
@@ -13,7 +13,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as PIXI from 'pixi.js'
 import { DecorStage, stillSteps, type DecorStep } from './decor-stage.js'
-import type { DecorArtifact, DecorInstance } from './decor.js'
+import type { DecorArtifact, DecorInstance } from '../kit/decor.js'
 
 // ── stand-ins ─────────────────────────────────────────────────────────
 

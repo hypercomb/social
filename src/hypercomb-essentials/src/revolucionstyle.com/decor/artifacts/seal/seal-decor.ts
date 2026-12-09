@@ -1,30 +1,38 @@
-// revolucionstyle.com/decor/aspect-decor.ts
+// revolucionstyle.com/decor/artifacts/seal/seal-decor.ts
 //
 // THE ASPECTS — wax seals on the shelf beside the page.
 //
 // Each aspect of a cigar (its flavour, its strength, which cigar it was) is
-// its own artifact (decor.ts): a small wax seal, pressed with the aspect's
-// initial, that is picked up and set down on the page. What it tells the page
-// is the artifact's own `aspect`: the word its line opens with, and the
-// decisions it offers. The page and the frame know nothing about any of them;
-// a new aspect is one more entry at the bottom of this file, or one more
-// artifact added to the registry by another module.
+// its own artifact (kit/decor.ts): a small wax seal, pressed with the
+// aspect's initial, that is picked up and set down on the page. What it tells
+// the page is the artifact's own `aspect`: the word its line opens with, and
+// the decisions it offers. The page and the frame know nothing about any of
+// them.
+//
+// This file is the seal MAKER. What each seal is (its word, how it reads,
+// its wax and what it tells) is its own data file under `seals/`, and the
+// maker reads it (`sealDecor`). A new aspect is one more file there, offered
+// by seal.drone.ts, or one more artifact added to the registry by another
+// module.
 //
 // The seal lies facing the viewer: a turned puddle of wax with a raised rim,
 // and a pressed face painted on a canvas.
 
 import type * as P from '@pixi/3d'
-import type { Texture } from 'pixi.js'
-import type { DecorArtifact, DecorAsk, DecorAspect, DecorChoice, DecorContext, DecorInstance } from './decor.js'
-import { lathe, ringNoise, type LatheArrays, type LatheRing } from './lathe.js'
-import { FLAVOR_CATEGORIES } from '../wheel/flavor-data.js'
-import type { Cigar } from '../journal/journal-entry.js'
+import type { DecorArtifact, DecorAsk, DecorAspect, DecorContext, DecorInstance } from '../../kit/decor.js'
+import { lathe, ringNoise, type LatheArrays, type LatheRing } from '../../kit/lathe.js'
+import { blankCanvas, canvasTexture, type Ctx2D } from '../../kit/canvas-texture.js'
+import { Owned } from '../../kit/dispose.js'
 
 const FACE = 0.74
 const THICK = 0.14
 
-/** What one seal is: its word, how it reads, its wax, and what it tells. */
-interface SealSpec {
+/** What one seal is: its word, how it reads, its wax, and what it tells.
+ *  A seal's label, hint, part and choices are today's English, kept as the
+ *  carve found them. The seals' words/ fragment (labelKey, hintKey,
+ *  aspect.partKey) is owed by the seals' own package (W1-23), whose choices
+ *  open through the choices seam rather than lists written here. */
+export interface SealSpec {
   readonly name: string
   readonly label: string
   readonly hint: string
@@ -33,8 +41,6 @@ interface SealSpec {
   readonly deep: string
   readonly aspect: DecorAspect
 }
-
-type Ctx2D = CanvasRenderingContext2D
 
 // ── paint ─────────────────────────────────────────────────────────────
 
@@ -106,18 +112,18 @@ function faceArrays(): LatheArrays {
 // ── the artifact ──────────────────────────────────────────────────────
 
 function makeSeal(spec: SealSpec, { pixi, p3d }: DecorContext): DecorInstance {
-  const owned: { destroy(...args: never[]): void }[] = []
-  const surface = document.createElement('canvas')
-  surface.width = surface.height = 256
-  paintFace(surface.getContext('2d')!, 256, spec)
-  const picture: Texture = new pixi.Texture({
-    source: new pixi.CanvasSource({ resource: surface, autoGenerateMipmaps: true, scaleMode: 'linear', mipmapFilter: 'linear' }),
-  })
+  const owned = new Owned()
+  const surface = blankCanvas(256, 256)
+  paintFace(surface.ctx, 256, spec)
+  // A face with an edge of its own, at the sharpness a texture has unasked
+  // (one): the picture the seal has always worn.
+  const picture = owned.texture(canvasTexture({ pixi }, surface.canvas, { repeat: false, anisotropy: 1 }))
 
   const node = new p3d.Container3D()
   const mesh = (arrays: LatheArrays, material: P.BaseMaterial3D): P.Mesh3D => {
     const shape = new p3d.Geometry3D(arrays)
-    owned.push(shape, material)
+    owned.thing(shape)
+    owned.thing(material)
     return new p3d.Mesh3D({
       geometry: shape, material, parent: node,
       castShadow: false, receiveShadow: false, eventMode: 'static', hitVolume: 'geometry',
@@ -155,90 +161,23 @@ function makeSeal(spec: SealSpec, { pixi, p3d }: DecorContext): DecorInstance {
     update,
     tap: (): DecorAsk => { dip = 1; return 'use' },
     dispose(): void {
-      node.destroy({ children: true })
-      for (const thing of owned) { try { thing.destroy() } catch { /* already gone */ } }
-      try { picture.destroy(true) } catch { /* already gone */ }
+      owned.release(node)
     },
   }
 }
 
-const seal = (spec: SealSpec): DecorArtifact => ({
-  name: spec.name,
-  label: spec.label,
-  hint: spec.hint,
-  aspect: spec.aspect,
-  make: context => makeSeal(spec, context),
-})
-
-const listed = (...labels: string[]): (() => DecorChoice[]) => () => labels.map(label => ({ label }))
-
-// ── the aspects ───────────────────────────────────────────────────────
-
-/** The cigars the participant has kept (cigar/cigar-catalog.service.ts),
- *  listed by maker. With none kept, the name is written by hand. */
-async function keptCigars(): Promise<DecorChoice[]> {
-  type Catalog = { load(): Promise<void>; search(query: string): Cigar[] }
-  const catalog = (window as { ioc?: { get?: (key: string) => Catalog | undefined } }).ioc
-    ?.get?.('@revolucionstyle.com/CigarCatalogService')
-  if (!catalog) return []
-  await catalog.load().catch(() => undefined)
-  return catalog.search('')
-    .map(cigar => ({
-      label: [cigar.brand, cigar.line, cigar.name].map(word => word?.trim()).filter(Boolean).join(' '),
-      group: cigar.brand?.trim() || undefined,
-    }))
-    .filter(choice => choice.label)
-    .sort((a, b) => a.label.localeCompare(b.label))
+/** The seal one data file describes, as an artifact: it stands in the seal's
+ *  place of its word, has nothing to set, and is pictured as it rests. */
+export function sealDecor(spec: SealSpec): DecorArtifact {
+  return {
+    name: spec.name,
+    label: spec.label,
+    hint: spec.hint,
+    aspect: spec.aspect,
+    role: 'seal',
+    schema: {},
+    // A seal stands still until it is pressed.
+    still: { at: 0 },
+    make: context => makeSeal(spec, context),
+  }
 }
-
-export const aspectDecors: readonly DecorArtifact[] = [
-  seal({
-    name: 'humidor', label: 'Cigar', hint: 'Which cigar this was, from the ones you have kept.',
-    wax: '#8f1d1d', deep: '#4f0c0c',
-    aspect: { part: 'Cigar', names: true, choices: keptCigars },
-  }),
-  seal({
-    name: 'flavour', label: 'Flavour', hint: 'What it tasted of.',
-    wax: '#6b3a8f', deep: '#3a1c52',
-    aspect: {
-      part: 'Flavour',
-      choices: () => FLAVOR_CATEGORIES.flatMap(family => family.flavors.map(note => ({ label: note.label, group: family.label }))),
-    },
-  }),
-  seal({
-    name: 'strength', label: 'Strength', hint: 'How strong it was.',
-    wax: '#a8580a', deep: '#5f2f02',
-    aspect: { part: 'Strength', choices: listed('Mild', 'Mild to medium', 'Medium', 'Medium to full', 'Full') },
-  }),
-  seal({
-    name: 'wrapper', label: 'Wrapper', hint: 'The leaf it was wrapped in.',
-    wax: '#4d6418', deep: '#28350a',
-    aspect: {
-      part: 'Wrapper',
-      choices: listed('Claro', 'Connecticut', 'Natural', 'Colorado', 'Colorado maduro', 'Habano', 'Sumatra', 'Maduro', 'Oscuro'),
-    },
-  }),
-  seal({
-    name: 'vitola', label: 'Vitola', hint: 'Its shape and size.',
-    wax: '#1f5673', deep: '#0e2e40',
-    aspect: {
-      part: 'Vitola',
-      choices: listed('Petit corona', 'Corona', 'Robusto', 'Toro', 'Gordo', 'Churchill', 'Lonsdale', 'Lancero', 'Panatela', 'Belicoso', 'Torpedo', 'Perfecto'),
-    },
-  }),
-  seal({
-    name: 'burn', label: 'Burn', hint: 'How it burned.',
-    wax: '#b23a12', deep: '#651a04',
-    aspect: { part: 'Burn', choices: listed('Razor even', 'Even', 'A little wavy', 'Canoed', 'Needed relighting') },
-  }),
-  seal({
-    name: 'draw', label: 'Draw', hint: 'How it drew.',
-    wax: '#0f6257', deep: '#06362f',
-    aspect: { part: 'Draw', choices: listed('Tight', 'Firm', 'Just right', 'Easy', 'Loose') },
-  }),
-  seal({
-    name: 'pairing', label: 'Pairing', hint: 'What you had with it, in your own words.',
-    wax: '#34408f', deep: '#1a2152',
-    aspect: { part: 'Pairing', choices: () => [] },
-  }),
-]

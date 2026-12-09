@@ -1,9 +1,9 @@
-// revolucionstyle.com/decor/scroll-decor.ts
+// revolucionstyle.com/decor/artifacts/scroll/scroll-decor.ts
 //
 // THE SCROLL — a parchment between two rollers, where the cigar's notes are
 // written.
 //
-// One artifact (decor.ts): two rollers with gilt ends, and a sheet of
+// One artifact (kit/decor.ts): two rollers with gilt ends, and a sheet of
 // parchment hung between them with a torn edge down each side. Every surface
 // is painted here on a canvas; the 3D library is lent. The words it carries
 // are painted into the sheet itself, so they turn and roll with it.
@@ -17,8 +17,10 @@
 
 import type * as P from '@pixi/3d'
 import type { Texture } from 'pixi.js'
-import type { DecorArtifact, DecorAsk, DecorContext, DecorInstance } from './decor.js'
-import { lathe, seeded, type LatheArrays, type LatheRing } from './lathe.js'
+import type { DecorArtifact, DecorAsk, DecorContext, DecorInstance } from '../../kit/decor.js'
+import { lathe, seeded, type LatheArrays, type LatheRing } from '../../kit/lathe.js'
+import { blankCanvas, canvasTexture, paintedTexture, refreshTexture, type Ctx2D } from '../../kit/canvas-texture.js'
+import { Owned } from '../../kit/dispose.js'
 
 // ── the scroll's measure ──────────────────────────────────────────────
 
@@ -56,15 +58,6 @@ const HAND = `italic ${SIZE}px "Segoe Script","Bradley Hand","Snell Roundhand","
 /** Open, unhurried writing: room between the letters and between the lines. */
 const SPACING = 2.5
 const LINE = 74
-
-type Ctx2D = CanvasRenderingContext2D
-
-function canvas(width: number, height: number): { canvas: HTMLCanvasElement; ctx: Ctx2D } {
-  const made = document.createElement('canvas')
-  made.width = width
-  made.height = height
-  return { canvas: made, ctx: made.getContext('2d')! }
-}
 
 // ── paint ─────────────────────────────────────────────────────────────
 
@@ -386,33 +379,13 @@ function sheetArrays(): LatheArrays {
 // ── the artifact ──────────────────────────────────────────────────────
 
 function makeScroll({ pixi, p3d }: DecorContext): DecorInstance {
-  const owned: { destroy(...args: never[]): void }[] = []
-  const textures: Texture[] = []
+  const owned = new Owned()
 
-  const texture = (surface: HTMLCanvasElement, repeat: boolean): Texture => {
-    const out = new pixi.Texture({
-      source: new pixi.CanvasSource({
-        resource: surface,
-        autoGenerateMipmaps: true,
-        scaleMode: 'linear',
-        mipmapFilter: 'linear',
-        maxAnisotropy: 8,
-        addressMode: repeat ? 'repeat' : 'clamp-to-edge',
-      }),
-    })
-    textures.push(out)
-    return out
-  }
-  const painted = (width: number, height: number, paint: (ctx: Ctx2D, W: number, H: number) => void): Texture => {
-    const made = canvas(width, height)
-    paint(made.ctx, width, height)
-    return texture(made.canvas, true)
-  }
-  const geometry = (arrays: LatheArrays): P.Geometry3D => {
-    const made = new p3d.Geometry3D(arrays)
-    owned.push(made)
-    return made
-  }
+  const texture = (surface: HTMLCanvasElement, repeat: boolean): Texture =>
+    owned.texture(canvasTexture({ pixi }, surface, { repeat }))
+  const painted = (width: number, height: number, paint: (ctx: Ctx2D, W: number, H: number) => void): Texture =>
+    owned.texture(paintedTexture({ pixi }, width, height, paint))
+  const geometry = (arrays: LatheArrays): P.Geometry3D => owned.thing(new p3d.Geometry3D(arrays))
   const mesh = (shape: P.Geometry3D, material: P.BaseMaterial3D, parent: P.Container3D): P.Mesh3D =>
     new p3d.Mesh3D({
       geometry: shape, material, parent,
@@ -424,9 +397,9 @@ function makeScroll({ pixi, p3d }: DecorContext): DecorInstance {
 
   // ── the sheet ──
   // The blank parchment is painted once; the page is that plus the words.
-  const blank = canvas(PAGE_W, PAGE_H)
+  const blank = blankCanvas(PAGE_W, PAGE_H)
   paintParchment(blank.ctx, PAGE_W, PAGE_H)
-  const page = canvas(PAGE_W, PAGE_H)
+  const page = blankCanvas(PAGE_W, PAGE_H)
   const pageTexture = texture(page.canvas, false)
   let invite = ''
   const repaint = (words: string, invitation?: string): void => {
@@ -435,7 +408,7 @@ function makeScroll({ pixi, p3d }: DecorContext): DecorInstance {
     page.ctx.drawImage(blank.canvas, 0, 0)
     if (words) paintWords(page.ctx, words)
     else if (invite) paintInvitation(page.ctx, invite)
-    pageTexture.source.update()
+    refreshTexture(pageTexture)
   }
   repaint('')
 
@@ -449,7 +422,7 @@ function makeScroll({ pixi, p3d }: DecorContext): DecorInstance {
     doubleSided: true,
     uvTransform: unrolled,
   })
-  owned.push(sheetMat)
+  owned.thing(sheetMat)
   const sheet = mesh(geometry(sheetArrays()), sheetMat, node)
   sheet.position.set(0, TOP, SHEET_FRONT)
 
@@ -464,7 +437,8 @@ function makeScroll({ pixi, p3d }: DecorContext): DecorInstance {
     roughness: 0.34,
     metallic: 0.72,
   })
-  owned.push(barrelMat, giltMat)
+  owned.thing(barrelMat)
+  owned.thing(giltMat)
   const barrelShape = geometry(lathe(barrelProfile(), 40))
   const finialShape = geometry(lathe(finialProfile(), 40))
 
@@ -525,16 +499,22 @@ function makeScroll({ pixi, p3d }: DecorContext): DecorInstance {
     tap,
     write: repaint,
     dispose(): void {
-      node.destroy({ children: true })
-      for (const thing of owned) { try { thing.destroy() } catch { /* already gone */ } }
-      for (const made of textures) { try { made.destroy(true) } catch { /* already gone */ } }
+      owned.release(node)
     },
   }
 }
 
 export const scrollDecor: DecorArtifact = {
   name: 'scroll',
+  // Today's English, kept as the carve found it. Its words/ fragment, with
+  // labelKey and hintKey, is owed by the sheet's own package (W1-22).
   label: 'a parchment scroll',
   hint: 'Press the page to write on it; press a roller to roll it up.',
+  // The surface the entry is written on, under the header.
+  role: 'surface',
+  // Nothing about it can be set yet.
+  schema: {},
+  // Four seconds in, as the scene's stills are taken.
+  still: { at: 4 },
   make: makeScroll,
 }
