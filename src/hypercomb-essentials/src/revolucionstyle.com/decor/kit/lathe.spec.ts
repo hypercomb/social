@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { lathe, ringNoise, seeded, type LatheArrays } from './lathe.js'
-import * as passedOn from '../lathe.js'
 
 /** The three numbers of vertex `i`. */
 const vertex = (arrays: Float32Array, i: number): number[] => [arrays[i * 3], arrays[i * 3 + 1], arrays[i * 3 + 2]]
@@ -190,12 +189,6 @@ describe('lathe: the same as it was before it moved to the kit', () => {
     expect(weighed(shape.normals)).toBeCloseTo(15.337765408912674, 6)
     expect(weighed(shape.uvs)).toBeCloseTo(267.8987432271242, 6)
     expect(weighed(shape.indices)).toBe(36865)
-  })
-
-  it('is what the old address passes on', () => {
-    expect(passedOn.lathe).toBe(lathe)
-    expect(passedOn.seeded).toBe(seeded)
-    expect(passedOn.ringNoise).toBe(ringNoise)
   })
 })
 

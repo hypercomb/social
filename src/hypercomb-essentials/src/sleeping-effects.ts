@@ -65,6 +65,7 @@ export const sleepers: readonly Sleeper[] = [
   { wakesOn: ["entries:code"], load: () => import('./recipe/recipe-post.drone') },
   { renders: ["recipe"], load: () => import('./recipe/recipe-view.drone') },
   { command: "record", description: "Start AI-powered meeting recording with live hierarchy compilation", load: () => import('./recording/recording.queen') },
+  { renders: ["journal"], load: () => import('./revolucionstyle.com/decor/scene/journal-scene.drone') },
   { command: "select", description: "Pick tiles by tapping them, then act on the set", load: () => import('./selection/select.queen') },
   { command: "frame", description: "Read this branch through a fixed pattern", load: () => import('./sequence/frame.queen') },
   { command: "pattern", description: "Draw a tile shape a frame can be read through", load: () => import('./sequence/pattern.queen') },

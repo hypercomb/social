@@ -2,7 +2,7 @@
 //
 // The artifact contract, version 2 (decor.ts, scene.ts), held to:
 //
-//   - version 1 is still inside it, under its old path and its old names;
+//   - version 1 is still inside it, under its old names;
 //   - props are typed fields and nothing else gets through;
 //   - a dedicated artifact stands in place of the generic seal for its word,
 //     and the seals are not edited; what stands is what has its code here,
@@ -23,7 +23,6 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import type * as P from '@pixi/3d'
 import { LOOK, lookWith, type Hex, type Look, type LookToken, type Tier } from '../look/journal-look.js'
 import * as kit from './decor.js'
-import * as old from '../decor.js'
 import {
   DECOR_ANCHORS, DECOR_CONTRACT_VERSION, DECOR_DEPTH_LIMIT, DECOR_ROLES, DECOR_SETTINGS_SLOT,
   DECOR_SETTINGS_SLOT_DECLARATION, DECOR_SHELF, DecorRegistry, JOURNAL_TRAITS,
@@ -167,22 +166,16 @@ describe('the contract keeps version 1', () => {
     expect(DECOR_DEPTH_LIMIT).toBe(2)
   })
 
-  it('passes everything on under its old path, the same things and not copies', () => {
-    const moved = kit as Record<string, unknown>, stub = old as Record<string, unknown>
-    expect(Object.keys(stub).sort()).toEqual(Object.keys(moved).sort())
-    for (const name of Object.keys(moved)) expect(stub[name], name).toBe(moved[name])
-  })
-
   it('still has every name version 1 exported', () => {
     for (const name of [
       'DECOR_REGISTRY_KEY', 'DecorRegistry', 'JOURNAL_VIEW', 'JOURNAL_KIND', 'JOURNAL_COHORT', 'JOURNAL_TRAITS',
       'decorWords', 'writeAspect',
-    ]) expect(old, name).toHaveProperty(name)
+    ]) expect(kit, name).toHaveProperty(name)
     // The types, by the names version 1 gave them.
-    expectTypeOf<old.DecorAsk>().toEqualTypeOf<'write' | 'use'>()
-    expectTypeOf<old.DecorChoice['label']>().toBeString()
-    expectTypeOf<old.DecorAspect['part']>().toBeString()
-    expectTypeOf<old.DecorInstance['dispose']>().toBeFunction()
+    expectTypeOf<kit.DecorAsk>().toEqualTypeOf<'write' | 'use'>()
+    expectTypeOf<kit.DecorChoice['label']>().toBeString()
+    expectTypeOf<kit.DecorAspect['part']>().toBeString()
+    expectTypeOf<kit.DecorInstance['dispose']>().toBeFunction()
   })
 
   it('asks the journal for the same ten words', () => {
@@ -194,11 +187,11 @@ describe('the contract keeps version 1', () => {
   it('takes an artifact, a context and an instance written against version 1 as they are', () => {
     // What a bare stage hands an artifact today: the two libraries and nothing else.
     const bare: DecorContext = { pixi: lent.pixi, p3d: lent.p3d }
-    const v1: old.DecorArtifact = {
+    const v1: kit.DecorArtifact = {
       name: 'ashtray',
       label: 'an ashtray',
       hint: 'Press it.',
-      make: (): old.DecorInstance => ({ node: node(), extent: { x: 1, y: 1, z: 1 }, update: () => undefined, dispose: () => undefined }),
+      make: (): kit.DecorInstance => ({ node: node(), extent: { x: 1, y: 1, z: 1 }, update: () => undefined, dispose: () => undefined }),
     }
     const made = v1.make(bare)
     expect(made.extent).toEqual({ x: 1, y: 1, z: 1 })

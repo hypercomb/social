@@ -4,16 +4,17 @@
 // answers. Nothing decides by WHICH word it is, so a word nobody has written
 // any code for works the day an artifact is registered under it.
 //
-// TWO PLACES THE CODE DOES NOT YET DO WHAT CT6 SAYS, each held here as a
-// count that may only fall: the scene's layout places `cigar` by name, and
-// the view is handed a written list of traits instead of the registry's.
+// The two places the code once did not do what CT6 says, the scene's layout
+// placing `cigar` by name and the view being handed a written list of traits
+// instead of the registry's, are paid (carve step 3, W0-10c), and are held
+// here at none.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import { DecorRegistry, JOURNAL_TRAITS, decorWords, type DecorArtifact } from '../../decor/decor.js'
+import { DecorRegistry, JOURNAL_TRAITS, decorWords, type DecorArtifact } from '../../decor/kit/decor.js'
 import { ASPECT_WORDS, choiceLabelKey, choiceListName } from './choice-list.js'
 import { isValueId } from '../../cigar/cigar-words.js'
 
@@ -184,15 +185,17 @@ describe('the registry can name every word it shows', () => {
     }
   })
 
-  it('KNOWN DEBT: the view is still handed a written list, not what is registered', () => {
-    // CT6 says the view's trait list is derived from what is registered. It
-    // is not yet: the queen registers the view with the constant
-    // `JOURNAL_TRAITS` (one import, one use). The registry can already answer
-    // (`names()`, above); the scene steward makes the queen ask it. May only
-    // fall: at none, delete this case and the pin above with the constant.
-    const queen = sceneFiles().find(path => path.endsWith('journal.queen.ts'))
-    expect(queen, 'the journal queen moved: point this spec at it').toBeDefined()
-    expect(usesOf(queen!, 'JOURNAL_TRAITS')).toBeLessThanOrEqual(2)
+  it('the view is handed what is registered, never the written list', () => {
+    // CT6: the view's trait list is derived from what is registered
+    // (decor/scene/seams/traits.ts asks the registry's `names()` and ranks
+    // them by the role each word's artifact stands in). The debt
+    // this case held, the queen handing the view the constant
+    // `JOURNAL_TRAITS`, is paid (carve step 3, W0-10c), so no file of the
+    // scene uses the constant at all. Delete this case and the pin above
+    // when the Kit steward retires the constant.
+    const files = sceneFiles()
+    expect(files.some(path => path.endsWith('journal.queen.ts')), 'the journal queen moved: point this spec at it').toBe(true)
+    expect(files.filter(path => usesOf(path, 'JOURNAL_TRAITS') > 0).map(path => relative(DECOR, path))).toEqual([])
   })
 })
 
@@ -240,15 +243,11 @@ describe('nothing needs a switch on the word', () => {
     expect(files.some(path => path.endsWith('journal-scene.drone.ts')), 'the scene drone moved: point this spec at it').toBe(true)
     expect(files.some(path => path.endsWith('decor-stage.ts') || path.startsWith(join(DECOR, 'stage'))), 'the stage moved: point this spec at it').toBe(true)
 
-    const named = files.flatMap(path => namedIn(path))
-    // KNOWN DEBT, MAY ONLY FALL. Resolving is already pure lookup. What is
-    // left is the header's LAYOUT, which places `cigar` by name in four
-    // places; a role on the artifact replaces that (CT1 `header`, the layout
-    // seam). The four are counted across every file of the scene, so moving
-    // them into a seam is not paying them down.
-    const debt = named.filter(one => one.word === 'cigar' && one.how === 'literal')
-    expect(debt.length, debt.map(one => one.at).join('\n')).toBeLessThanOrEqual(4)
-    // No other word is ever named, and no table is ever keyed by words.
-    expect(named.filter(one => !debt.includes(one)).map(one => one.at)).toEqual([])
+    // Resolving is pure lookup, and so is the header's layout: the scene
+    // finds what stands beside the header by its role (CT1, the layout
+    // seam), no longer by placing `cigar` by name. That debt is paid (carve
+    // step 3, W0-10c), so no word is ever named in any file of the scene,
+    // and no table is ever keyed by words.
+    expect(files.flatMap(path => namedIn(path)).map(one => one.at)).toEqual([])
   })
 })

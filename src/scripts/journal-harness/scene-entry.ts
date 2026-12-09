@@ -24,9 +24,15 @@ import * as PIXI from 'pixi.js'
 import { NO_EVAL_UNIFORM_TABLE } from '../../hypercomb-essentials/src/presentation/tiles/pixi3d-no-eval.js'
 
 // ── the journal's source: every import of it, and only here ───────────
-import { JOURNAL_VIEW, type DecorArtifact } from '../../hypercomb-essentials/src/revolucionstyle.com/decor/decor.js'
-import { DecorStage, type DecorSpot } from '../../hypercomb-essentials/src/revolucionstyle.com/decor/decor-stage.js'
-import '../../hypercomb-essentials/src/revolucionstyle.com/decor/journal-scene.drone.js'
+import { JOURNAL_VIEW, type DecorArtifact } from '../../hypercomb-essentials/src/revolucionstyle.com/decor/kit/decor.js'
+import { DecorStage, type DecorSpot } from '../../hypercomb-essentials/src/revolucionstyle.com/decor/stage/decor-stage.js'
+// The journal's bees the hive starts with, as the generated startup barrel
+// lists them (bundle-journal.ts `startup:`): the registry's bee, each
+// artifact's bee, the journal's word. An artifact directory is in the page
+// once the generator lists it, with nothing here edited.
+import 'startup:revolucionstyle.com/decor/'
+// The scene's bee, which the hive loads when the view is entered.
+import '../../hypercomb-essentials/src/revolucionstyle.com/decor/scene/journal-scene.drone.js'
 // ──────────────────────────────────────────────────────────────────────
 
 import { startHarness, type ArtifactSeen, type StageSeen } from './page-harness.js'

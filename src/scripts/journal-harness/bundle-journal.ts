@@ -27,11 +27,17 @@
 //   loads either, but both are rewritten to local paths all the same, as the
 //   vendor builds do, so the bundle names no other host. The driver also
 //   refuses every request that leaves 127.0.0.1.
+// - THE HIVE'S OWN STARTUP LIST. A bee the hive starts with is whatever the
+//   generated startup barrel (essentials src/side-effects.ts) lists, so the
+//   page starts the same ones: scene-entry.ts asks for `startup:<folder>`
+//   and gets every line of the barrel under that folder, in the barrel's
+//   order, resolved from the barrel's own folder. An artifact directory the
+//   generator has listed is in the page with nothing in the harness edited.
 //
 // Precedent: scripts/lounge3d/bundle-lounge.ts. Run from the monorepo root.
 
 import type { Plugin } from 'esbuild'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
 import { BUILDS, type Build } from './fixtures.js'
 import { BUNDLE_DIR, HARNESS, ROOT, assertIgnored } from './paths.js'
@@ -53,6 +59,46 @@ export interface JournalBundle {
 }
 
 const slashed = (path: string): string => path.split(sep).join('/')
+
+/** The folder the generated barrels live in. */
+const ESSENTIALS_SRC = resolve(ROOT, 'hypercomb-essentials', 'src')
+/** The barrel of every bee the hive starts with (written by the essentials
+ *  generator, never by hand). */
+export const STARTUP_BARREL = resolve(ESSENTIALS_SRC, 'side-effects.ts')
+/** How scene-entry.ts asks for the startup barrel's lines under a folder. */
+const STARTUP = /^startup:(.+)$/
+
+/** The startup barrel's modules under `folder` (as the barrel writes them,
+ *  `./<folder>...`), in the barrel's order. */
+export function startupModules(barrel: string, folder: string): string[] {
+  const under = `./${folder.replace(/^\.\//, '')}`
+  return [...barrel.matchAll(/^import '([^']+)'\s*;?\s*$/gm)]
+    .map(match => match[1]!)
+    .filter(path => path.startsWith(under))
+}
+
+/** `import 'startup:<folder>'`: the hive's startup barrel, cut to one folder. */
+function startupBees(): Plugin {
+  const NAMESPACE = 'journal-harness-startup'
+  return {
+    name: 'journal-harness-startup-bees',
+    setup(build) {
+      build.onResolve({ filter: STARTUP }, args => ({ path: args.path, namespace: NAMESPACE }))
+      build.onLoad({ filter: /.*/, namespace: NAMESPACE }, args => {
+        const folder = STARTUP.exec(args.path)?.[1] ?? ''
+        const modules = startupModules(readFileSync(STARTUP_BARREL, 'utf8'), folder)
+        // A folder the barrel starts nothing in is a mistake, never an empty page.
+        if (!modules.length) throw new Error(`journal-harness: the startup barrel starts nothing under ${folder}`)
+        return {
+          contents: modules.map(path => `import ${JSON.stringify(path)}`).join('\n') + '\n',
+          loader: 'js',
+          resolveDir: ESSENTIALS_SRC,
+          watchFiles: [STARTUP_BARREL],
+        }
+      })
+    },
+  }
+}
 
 /** Send every `pixi.js` import to one module that is the no-eval Pixi. */
 function noEvalPixi(): Plugin {
@@ -108,7 +154,7 @@ export async function bundleJournal(build: Build): Promise<JournalBundle> {
   const made = await bundle(
     'scene-entry.ts',
     { JOURNAL_HARNESS_BUILD: JSON.stringify(build) },
-    build === 'noeval' ? [noEvalPixi()] : [],
+    build === 'noeval' ? [startupBees(), noEvalPixi()] : [startupBees()],
   )
   return { build, ...made }
 }

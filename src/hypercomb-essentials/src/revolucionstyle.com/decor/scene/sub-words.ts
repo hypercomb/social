@@ -1,0 +1,61 @@
+// revolucionstyle.com/decor/scene/sub-words.ts
+//
+// THE JOURNAL WORD'S SUB-WORDS (CT9, documentation/cigar-journal-master-plan.md).
+//
+//   journal new      start an entry
+//   journal posts    the entries posted
+//   journal wall     the wall of stills
+//   journal here     make this tile open as a journal scene
+//   journal remove   take that off this tile
+//   journal off      back to the hexagons
+//
+// Each is a thin emitter: the queen says it was asked for, as the effect
+// `journal:<word>`, and the package that owns it answers. Sent with replay, so
+// a bee that sleeps until the effect still hears it when it wakes. The queen
+// still answers `here`, `remove` and `off` herself, as she did before. Nothing
+// answers `new`, `posts` or `wall` yet, so after saying them she does what
+// she has always done with a word she does not know: opens or closes the
+// scene. The line does not offer them until they are answered.
+//
+// AN ASK IS ANSWERED ONCE. Replay is how a sleeping answerer hears the ask
+// that woke it, and it is also how a listener that subscribes later (a bee
+// turned back on, a second listener, a drone made again after dispose) hears
+// the last ask again, long after it was answered. So every ask carries `at`,
+// its own identity: an answerer acts at most once for each `at`, and a replay
+// of an ask it has answered changes nothing.
+//
+// Kept apart from the queen so a package that answers one can import the
+// names without loading the queen.
+
+export const JOURNAL_SUB_WORDS = ['new', 'posts', 'wall', 'here', 'remove', 'off'] as const
+
+export type JournalSubWord = typeof JOURNAL_SUB_WORDS[number]
+
+/** What a sub-word's effect carries: the word, the tile it was said on,
+ *  whatever followed it on the line, and the ask's own identity. */
+export interface JournalSubWordAsked {
+  readonly word: JournalSubWord
+  readonly segments: readonly string[]
+  readonly rest: string
+  /** When it was asked, in milliseconds: never the same for two asks, so an
+   *  answerer tells a new ask from the replay of one it has answered. */
+  readonly at: number
+}
+
+/** The effect a sub-word is emitted as. */
+export const journalSubWordEffect = (word: JournalSubWord): string => `journal:${word}`
+
+/** The sub-word a verb is, if it is one. `close` is said for `off`, as before. */
+export function journalSubWord(verb: string): JournalSubWord | null {
+  const word = verb === 'close' ? 'off' : verb
+  return (JOURNAL_SUB_WORDS as readonly string[]).includes(word) ? word as JournalSubWord : null
+}
+
+let lastAt = 0
+
+/** A new ask's `at`: the time now, moved on by a millisecond when two asks
+ *  fall in the same one, so no two asks share it. */
+export function journalSubWordAt(): number {
+  lastAt = Math.max(Date.now(), lastAt + 1)
+  return lastAt
+}

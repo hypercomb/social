@@ -11,7 +11,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
-  PRE_SCRIPT, THIRD_PARTIES, bundleJournal, bundlePre, pageHtml, pageOf, scriptOf, type JournalBundle,
+  PRE_SCRIPT, STARTUP_BARREL, THIRD_PARTIES, bundleJournal, bundlePre, pageHtml, pageOf, scriptOf, startupModules,
+  type JournalBundle,
 } from './bundle-journal.js'
 import { HARNESS } from './paths.js'
 
@@ -40,11 +41,27 @@ describe('the journal scene, standing alone', () => {
   it('carries the real scene, not a copy of it', () => {
     for (const bundle of [evalBuild, noEvalBuild]) {
       const has = (part: string): boolean => bundle.inputs.some(path => path.includes(part))
-      expect(has('hypercomb-essentials/src/revolucionstyle.com/decor/journal-scene.drone.ts'), bundle.build).toBe(true)
-      expect(has('hypercomb-essentials/src/revolucionstyle.com/decor/decor-stage.ts'), bundle.build).toBe(true)
+      expect(has('hypercomb-essentials/src/revolucionstyle.com/decor/scene/journal-scene.drone.ts'), bundle.build).toBe(true)
+      expect(has('hypercomb-essentials/src/revolucionstyle.com/decor/scene/word/journal-word.drone.ts'), bundle.build).toBe(true)
+      expect(has('hypercomb-essentials/src/revolucionstyle.com/decor/kit/registry.drone.ts'), bundle.build).toBe(true)
+      expect(has('hypercomb-essentials/src/revolucionstyle.com/decor/stage/decor-stage.ts'), bundle.build).toBe(true)
       expect(has('hypercomb-runtime/src/ioc.web.ts'), bundle.build).toBe(true)
       expect(has('scripts/journal-harness/stand-ins.ts'), bundle.build).toBe(true)
       expect(has('@pixi/3d'), bundle.build).toBe(true)
+    }
+  })
+
+  it('starts the journal\'s bees the hive starts, read from the generated startup barrel', () => {
+    const listed = startupModules(readFileSync(STARTUP_BARREL, 'utf8'), 'revolucionstyle.com/decor/')
+    // The barrel is read: the registry's bee and the journal's word are in it.
+    expect(listed).toContain('./revolucionstyle.com/decor/kit/registry.drone')
+    expect(listed).toContain('./revolucionstyle.com/decor/scene/word/journal-word.drone')
+    expect(listed.some(path => path.startsWith('./revolucionstyle.com/decor/artifacts/'))).toBe(true)
+    for (const bundle of [evalBuild, noEvalBuild]) {
+      for (const path of listed) {
+        const file = `hypercomb-essentials/src/${path.slice(2)}.ts`
+        expect(bundle.inputs, `${bundle.build}: ${file}`).toContain(file)
+      }
     }
   })
 
@@ -100,6 +117,28 @@ describe('the journal scene, standing alone', () => {
     expect(pre.length).toBeLessThan(20_000)
     expect(pre).toContain('EXT_color_buffer_float')
     expect(pre).not.toContain('pixi')
+  })
+})
+
+describe('the startup barrel, cut to one folder', () => {
+  const barrel = [
+    '// auto-generated',
+    "import './a/one.drone'",
+    "import './journal/b.drone'",
+    "import './journal/a/c.drone'",
+    "import './journalist/d.drone'",
+    "  import './journal/indented.drone'",
+    "export * from './journal/not-an-import'",
+    '',
+  ].join('\n')
+
+  it('keeps the lines under the folder, in the barrel\'s order, as the barrel writes them', () => {
+    expect(startupModules(barrel, 'journal/')).toEqual(['./journal/b.drone', './journal/a/c.drone'])
+    expect(startupModules(barrel, './journal/')).toEqual(['./journal/b.drone', './journal/a/c.drone'])
+  })
+
+  it('finds nothing for a folder the barrel does not start', () => {
+    expect(startupModules(barrel, 'elsewhere/')).toEqual([])
   })
 })
 

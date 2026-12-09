@@ -101,6 +101,17 @@ The page runs the real `JournalSceneDrone` against stand-ins for the hive's
 services (`stand-ins.ts`). Only `scene-entry.ts` imports journal source; when
 files move, that is the one file to change.
 
+The journal's bees the hive starts with (the registry's bee, every
+artifact's bee, the journal's word) are taken from the generated startup
+barrel, `hypercomb-essentials/src/side-effects.ts`, as the hive takes them:
+`scene-entry.ts` imports `startup:revolucionstyle.com/decor/`, and the
+bundler (`bundle-journal.ts`) answers it with every line of the barrel under
+that folder, in the barrel's order. A new artifact directory is in the page
+once the essentials generator (`node ./scripts/run-prepare.cjs` in
+`hypercomb-essentials/`) has listed its bee, with nothing in the harness
+edited. The scene's own bee sleeps until its view is entered, so
+`scene-entry.ts` imports it by its path.
+
 ## Stills
 
 A still is `stage.debug.frame(at)` and nothing else. A stage without the hook
