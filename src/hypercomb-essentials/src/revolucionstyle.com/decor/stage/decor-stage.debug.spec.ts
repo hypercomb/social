@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as PIXI from 'pixi.js'
 import { DecorStage, stillSteps, type DecorStep } from './decor-stage.js'
 import type { DecorArtifact, DecorInstance } from '../kit/decor.js'
+import { eveningLounge, eveningLoungeRig } from '../settings/evening-lounge/rig.js'
 
 // ── stand-ins ─────────────────────────────────────────────────────────
 
@@ -157,7 +158,7 @@ function world() {
   document.body.appendChild(host)
 
   const mount = (artifacts: readonly DecorArtifact[]): DecorStage =>
-    new DecorStage(lib, host, app as unknown as PIXI.Application, artifacts)
+    new DecorStage({ p3d: lib, setting: eveningLounge, rig: eveningLoungeRig }, host, app as unknown as PIXI.Application, artifacts)
 
   return {
     made, rooms, draws, stage, host, artifact, mount,
