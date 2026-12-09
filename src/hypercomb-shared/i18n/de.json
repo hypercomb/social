@@ -3730,5 +3730,6 @@
   "line-here.declined": "{command} wurde nicht ausgeführt.",
   "line-here.confirm-title": "Ausführen?",
   "line-here.confirm-message": "{command} kann Dinge entfernen. Ausführen?",
-  "line-here.run": "Ausführen"
+  "line-here.run": "Ausführen",
+  "journal.name": "Zigarrenjournal"
 }

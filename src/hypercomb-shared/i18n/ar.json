@@ -3730,5 +3730,6 @@
   "line-here.declined": "لم يُنفَّذ {command}.",
   "line-here.confirm-title": "تشغيل هذا؟",
   "line-here.confirm-message": "قد يزيل {command} أشياء. تشغيله؟",
-  "line-here.run": "تشغيل"
+  "line-here.run": "تشغيل",
+  "journal.name": "يوميات السيجار"
 }

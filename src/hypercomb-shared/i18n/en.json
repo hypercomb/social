@@ -6055,5 +6055,6 @@
   "line-here.declined": "{command} did not run.",
   "line-here.confirm-title": "Run this?",
   "line-here.confirm-message": "{command} can take things away. Run it?",
-  "line-here.run": "Run"
+  "line-here.run": "Run",
+  "journal.name": "Cigar Journal"
 }

@@ -3730,5 +3730,6 @@
   "line-here.declined": "{command} не выполнено.",
   "line-here.confirm-title": "Выполнить?",
   "line-here.confirm-message": "{command} может что-то убрать. Выполнить?",
-  "line-here.run": "Выполнить"
+  "line-here.run": "Выполнить",
+  "journal.name": "Сигарный журнал"
 }

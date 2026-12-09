@@ -3730,5 +3730,6 @@
   "line-here.declined": "{command} çalışmadı.",
   "line-here.confirm-title": "Çalıştırılsın mı?",
   "line-here.confirm-message": "{command} bir şeyleri kaldırabilir. Çalıştırılsın mı?",
-  "line-here.run": "Çalıştır"
+  "line-here.run": "Çalıştır",
+  "journal.name": "Puro Günlüğü"
 }

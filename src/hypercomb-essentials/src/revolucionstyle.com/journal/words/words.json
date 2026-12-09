@@ -1,0 +1,44 @@
+{
+  "en": {
+    "journal.name": "Cigar Journal"
+  },
+  "ja": {
+    "journal.name": "葉巻ジャーナル"
+  },
+  "zh": {
+    "journal.name": "雪茄日志"
+  },
+  "es": {
+    "journal.name": "Diario de puros"
+  },
+  "ar": {
+    "journal.name": "يوميات السيجار"
+  },
+  "pt": {
+    "journal.name": "Diário de charutos"
+  },
+  "fr": {
+    "journal.name": "Journal de cigares"
+  },
+  "de": {
+    "journal.name": "Zigarrenjournal"
+  },
+  "ko": {
+    "journal.name": "시가 저널"
+  },
+  "ru": {
+    "journal.name": "Сигарный журнал"
+  },
+  "hi": {
+    "journal.name": "सिगार जर्नल"
+  },
+  "id": {
+    "journal.name": "Jurnal Cerutu"
+  },
+  "tr": {
+    "journal.name": "Puro Günlüğü"
+  },
+  "it": {
+    "journal.name": "Diario dei sigari"
+  }
+}

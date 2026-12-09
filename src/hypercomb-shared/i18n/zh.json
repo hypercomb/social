@@ -3730,5 +3730,6 @@
   "line-here.declined": "{command} 未运行。",
   "line-here.confirm-title": "运行吗？",
   "line-here.confirm-message": "{command} 可能会移除内容。要运行吗？",
-  "line-here.run": "运行"
+  "line-here.run": "运行",
+  "journal.name": "雪茄日志"
 }

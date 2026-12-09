@@ -3730,5 +3730,6 @@
   "line-here.declined": "{command} non è stato eseguito.",
   "line-here.confirm-title": "Eseguire?",
   "line-here.confirm-message": "{command} può togliere delle cose. Eseguirlo?",
-  "line-here.run": "Esegui"
+  "line-here.run": "Esegui",
+  "journal.name": "Diario dei sigari"
 }

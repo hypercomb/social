@@ -3730,5 +3730,6 @@
   "line-here.declined": "{command} tidak dijalankan.",
   "line-here.confirm-title": "Jalankan ini?",
   "line-here.confirm-message": "{command} dapat menghapus sesuatu. Jalankan?",
-  "line-here.run": "Jalankan"
+  "line-here.run": "Jalankan",
+  "journal.name": "Jurnal Cerutu"
 }

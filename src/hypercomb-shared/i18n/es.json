@@ -3730,5 +3730,6 @@
   "line-here.declined": "{command} no se ejecutó.",
   "line-here.confirm-title": "¿Ejecutar esto?",
   "line-here.confirm-message": "{command} puede quitar cosas. ¿Ejecutarlo?",
-  "line-here.run": "Ejecutar"
+  "line-here.run": "Ejecutar",
+  "journal.name": "Diario de puros"
 }

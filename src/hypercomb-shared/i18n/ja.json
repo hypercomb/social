@@ -5281,5 +5281,6 @@
   "line-here.declined": "{command} は実行されませんでした。",
   "line-here.confirm-title": "実行しますか?",
   "line-here.confirm-message": "{command} は何かを取り除くことがあります。実行しますか?",
-  "line-here.run": "実行"
+  "line-here.run": "実行",
+  "journal.name": "葉巻ジャーナル"
 }
