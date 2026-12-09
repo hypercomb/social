@@ -138,10 +138,35 @@ export type RootScreenShell = {
    *  `mobile`, the host and its community). Listed with the entrances; the name
    *  typed on the line opens it instead of taking a root. None where there are none. */
   readonly views?: () => readonly ShellView[]
+  /** THE VIEW IN EFFECT: the name of one of `views` when that view, not the installed
+   *  package, is what this page runs (the minimal host's `mobile`, host-view.ts). The
+   *  screen then names the view as running, and the package is only held here. Null,
+   *  or absent, when the installed package is what runs. */
+  readonly viewInEffect?: () => Promise<string | null>
   /** A root was chosen here (taken, or named on the address while it already
    *  runs): the shell notes it before the page goes on (the minimal host keeps
    *  the `desktop` view, host-view.ts). */
   readonly chose?: () => Promise<void>
+  /** THE VISITOR'S LANGUAGE, loaded before the screen is drawn. The screen can
+   *  stand before the runtime has loaded any catalog (the minimal host draws it
+   *  ahead of every dependency), so without this it speaks only English. Waited
+   *  for at most WORDS_WAIT_MS: a slow link gets the English, never no screen. */
+  readonly words?: () => Promise<void>
+}
+
+/** The longest a screen drawn before the runtime waits for the visitor's language. */
+export const WORDS_WAIT_MS = 1500
+
+/** Wait for the visitor's language, but never longer than `ms`, and never fail. */
+export const waitForWords = async (words?: () => Promise<void>, ms = WORDS_WAIT_MS): Promise<void> => {
+  if (!words) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      Promise.resolve().then(words).catch(() => { /* no catalog: the English stands */ }),
+      new Promise<void>(resolve => { timer = setTimeout(resolve, ms) }),
+    ])
+  } finally { clearTimeout(timer) }
 }
 
 /** A view a shell opens by itself, with no root to take. */
@@ -395,7 +420,8 @@ const STYLE = `
 .hc-root-acts{display:flex;flex-wrap:wrap;gap:.6rem;}
 `
 
-const say = (key: string, fallback: string, params: Record<string, string> = {}): string => {
+/** A line in the visitor's language, or its English when no catalog has it yet. */
+export const say = (key: string, fallback: string, params: Record<string, string> = {}): string => {
   const fill = (text: string): string => text.replace(/\{(\w+)\}/g, (_, name: string) => params[name] ?? '')
   try {
     const i18n = (globalThis as { ioc?: { get?: (key: string) => unknown } }).ioc?.get?.(I18N_IOC_KEY) as I18nProvider | undefined
@@ -472,6 +498,9 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
   // The running package says its name once the list is read (paint): a package is switched by its name.
   const nowName = node('strong', 'hc-root-name')
   if (running) now.append(' ', nowName, node('span', 'hc-root-sig', running))
+  // A view of the shell's own may be what runs instead (below): the line waits for the shell's answer
+  // rather than naming the installed package first.
+  if (shell.viewInEffect) now.hidden = true
 
   const form = node('form', 'hc-root-form')
   const field = node('input')
@@ -532,14 +561,36 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
 
   // The shell's own views: a name, and what opens it (no root, so nothing to check).
   const views = (() => { try { return (shell.views?.() ?? []).filter(view => NAME_RE.test(view.name)) } catch { return [] } })()
+
+  // WHAT RUNS may be one of those views, not the installed package (jwize, 2026-12-08: "fix the root screen
+  // naming desktop while on mobile"). The minimal host's `mobile` runs no package code, so the package it
+  // holds is not running: the view is named as running, and choosing the package goes on into it.
+  const inView: Promise<string | null> = (async () => {
+    try {
+      const name = (await shell.viewInEffect?.())?.trim().toLowerCase() ?? ''
+      return views.some(view => view.name === name) ? name : null
+    } catch { return null }
+  })()
+  let viewRuns: string | null = null
+  void inView.then(name => {
+    viewRuns = name
+    if (name) {
+      nowName.textContent = name
+      now.replaceChildren(say('root.running', 'Running here now:'), ' ', nowName)
+    }
+    now.hidden = false
+  })
+
   const viewRow = (view: ShellView): HTMLLIElement => {
     const li = node('li')
     const what = node('span', 'what')
     what.append(node('span', '', say('root.from.built-in', 'Built into this host: {name}', { name: view.name })))
+    li.append(what)
+    if (view.name === viewRuns) li.append(node('span', 'mark', say('root.mark.running', 'running')))
     const use = node('button', '', say('root.use', 'Use'))
     use.type = 'button'
     use.addEventListener('click', () => { field.value = view.name; field.removeAttribute('aria-invalid'); field.focus() })
-    li.append(what, use)
+    li.append(use)
     return li
   }
 
@@ -562,7 +613,7 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
     what.append(node('span', '', label), node('br'), node('span', 'hc-root-sig', entry.sig))
     if (entry.at) what.append(' ', node('span', 'hc-root-quiet', entry.at.slice(0, 10)))
     li.append(what)
-    if (entry.sig === running) li.append(node('span', 'mark', say('root.mark.running', 'running')))
+    if (entry.sig === running && !viewRuns) li.append(node('span', 'mark', say('root.mark.running', 'running')))
     const use = node('button', '', say('root.use', 'Use'))
     use.type = 'button'
     use.setAttribute('aria-label', say('root.use-label', 'Put {sig} in the field', { sig: entry.sig.slice(0, 12) }))
@@ -634,6 +685,7 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
 
   async function paint(): Promise<void> {
     const { signed, here, hosts, offered } = await others
+    viewRuns = await inView
     const before = ranBefore()
     // A put-away root that was taken again is back in the list (root-history.ts).
     await putBackTaken([running, ...before.map(entry => entry.sig)])
@@ -646,7 +698,7 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
       if (NAME_RE.test(name) && !named.has(name)) named.set(name, sig)
     }
     known = { before: before.map(entry => entry.sig), named }
-    nowName.textContent = running ? ([...named].find(([, sig]) => sig === running)?.[0] ?? '') : ''
+    nowName.textContent = viewRuns ?? (running ? ([...named].find(([, sig]) => sig === running)?.[0] ?? '') : '')
     const back = rows.filter(entry => entry.from === 'built-in')
     const recent = rows.filter(entry => entry.from !== 'built-in')
     backList.replaceChildren(...back.map(row), ...views.map(viewRow))
@@ -688,8 +740,9 @@ const showRootScreen = (fill: string, shell: RootScreenShell, atOnce = false): P
           outcome = { ok: false, why: 'failed', detail: error instanceof Error ? error.message : String(error) }
         }
       }
-      // The address named exactly what runs here: that IS the root asked for, so it goes on.
-      if (atOnce && !outcome.ok && outcome.why === 'running') {
+      // The address named exactly what runs here: that IS the root asked for, so it goes on. So does the
+      // package a view of the shell's was standing in front of: choosing it is going on into it.
+      if ((atOnce || viewRuns) && !outcome.ok && outcome.why === 'running') {
         try { await shell.chose?.() } catch { /* the page goes on as it was */ }
         close()
         return
@@ -736,5 +789,7 @@ export const rootScreenGate = async (shell: RootScreenShell): Promise<void> => {
   const named = askedInAddress(location.search)
   const asked = readRootRequest()
   if (asked === null) return
+  // Only a shell that hands in a language waits for one: without it the screen draws at once, as it always has.
+  if (shell.words) await waitForWords(shell.words)
   await showRootScreen(asked, shell, !!named && asked === named)
 }

@@ -66,6 +66,24 @@ describe('what the minimal host hands the screen', () => {
   it('passes on the entry\'s import-map cache, and leaves it out when there is none', () => {
     const cache = async (): Promise<void> => {}
     expect(hostRootShell(cache).cacheImportMap).toBe(cache)
+  })
+
+  // jwize, 2026-12-08: "fix the root screen naming desktop while on mobile".
+  it('says mobile is in effect when the kept view is mobile, and nothing otherwise', async () => {
+    const docs = new Map<string, ArrayBuffer>()
+    const pool = { name: 'host:view' } as unknown as FileSystemDirectoryHandle
+    const store = { openPool: async () => (docs.has('view') ? pool : null), getPoolDoc: async () => docs.get('view') ?? null }
+    const keep = (view: string): void => { docs.set('view', new TextEncoder().encode(JSON.stringify({ v: 1, view })).buffer as ArrayBuffer) }
+    const holder = globalThis as { ioc?: unknown }
+    const before = holder.ioc
+    holder.ioc = { get: (key: string) => (key === '@hypercomb.social/Store' ? store : undefined) }
+    try {
+      expect(await hostRootShell().viewInEffect!()).toBeNull()
+      keep('mobile')
+      expect(await hostRootShell().viewInEffect!()).toBe('mobile')
+      keep('desktop')
+      expect(await hostRootShell().viewInEffect!()).toBeNull()
+    } finally { holder.ioc = before }
     expect('cacheImportMap' in hostRootShell()).toBe(false)
   })
 })
@@ -118,11 +136,14 @@ describe('where the entry stands it', () => {
   })
 
   it('is handed the import-map cache through the boot context, and carried by the pinned bootstrap', () => {
-    expect(MAIN).toMatch(/loadBootstrap\(\{ reason: 'cold', cacheImportMap \}\)/)
+    // And the visitor's language: the screen stands before initializeRuntime loads any catalog.
+    expect(MAIN).toMatch(/loadBootstrap\(\{ reason: 'cold', cacheImportMap, words: loadVisitorWords \}\)/)
     // It notes whether the screen was asked for first: the host's default package stands aside on such a boot.
     const screen = BOOT.slice(BOOT.indexOf('rootScreen: async'), BOOT.indexOf('defaultEntry: async'))
     expect(screen.indexOf('rootAsked = rootIsAsked()')).toBeGreaterThan(0)
-    expect(screen.indexOf('rootAsked = rootIsAsked()')).toBeLessThan(screen.indexOf('await hostRootScreen(context.cacheImportMap)'))
+    expect(screen.indexOf('rootAsked = rootIsAsked()')).toBeLessThan(screen.indexOf('await hostRootScreen(context.cacheImportMap, context.words)'))
+    // The shell hands the language on to the screen.
+    expect(SOURCE).toMatch(/\.\.\.\(words \? \{ words \} : \{\}\),/)
     expect(BOOT).toMatch(/rootScreen\?\(\): Promise<void>/)
   })
 

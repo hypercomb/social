@@ -16,8 +16,8 @@ import { acquire, applySelection, forgetPreviousRoot, layersIoFor, previousRoots
 import { headPackage, offeredPackages, type ChannelRead } from './host-packages'
 import { INSTALLED_KEY } from './installed-package'
 import {
-  ROOT_ASK_KEY, askRootOverride, askedInAddress, planOverride, usableEntrances, readsAsPackageRoot, recentOrder, rootForWord, rootScreenGate, rootScreenHref, takeRoot,
-  type RootScreenShell, type Vouch,
+  ROOT_ASK_KEY, WORDS_WAIT_MS, askRootOverride, askedInAddress, planOverride, usableEntrances, readsAsPackageRoot, recentOrder, rootForWord, rootScreenGate, rootScreenHref, takeRoot,
+  waitForWords, type RootScreenShell, type Vouch,
 } from './root-screen'
 import { putAwayRoots, removeFromHistory } from './root-history'
 
@@ -336,6 +336,44 @@ describe('the gate', () => {
     expect(applySelection).not.toHaveBeenCalled()
   })
 
+  it('waits for the language the shell hands in, then draws in it', async () => {
+    // The minimal host draws the screen before the runtime loads any catalog: the shell's `words` loads the visitor's.
+    sessionStorage.setItem(ROOT_ASK_KEY, OTHER)
+    const catalog: Record<string, string> = {}
+    ;(globalThis as { ioc?: unknown }).ioc = {
+      get: (key: string) => key === '@hypercomb.social/I18n' ? { t: (word: string) => catalog[word] ?? word } : undefined,
+    }
+    try {
+      let land!: () => void
+      const words = (): Promise<void> => new Promise<void>(resolve => { land = () => { catalog['root.title'] = 'Paketwurzel'; resolve() } })
+      const gate = rootScreenGate({ ...shell, words })
+      await Promise.resolve()
+      // Nothing is drawn while the language is on its way.
+      expect(document.querySelector('[data-hc-root-screen]')).toBeNull()
+      land()
+      await vi.waitFor(() => expect(document.querySelector('[data-hc-root-screen] h1')?.textContent).toBe('Paketwurzel'))
+      // A line the catalog lacks still reads in English.
+      const screen = document.querySelector('[data-hc-root-screen]')!
+      const goOn = [...screen.querySelectorAll('button')].find(button => button.type === 'button' && !button.closest('li'))!
+      expect(goOn.textContent).toBe('Continue without changing')
+      goOn.click()
+      await gate
+    } finally {
+      delete (globalThis as { ioc?: unknown }).ioc
+    }
+  })
+
+  it('a language that never comes holds the screen no longer than the wait, and one that fails holds it not at all', async () => {
+    const started = Date.now()
+    await waitForWords(() => new Promise<void>(() => { /* never */ }), 30)
+    expect(Date.now() - started).toBeLessThan(1000)
+    await waitForWords(() => Promise.reject(new Error('offline')), 30)
+    await waitForWords(() => { throw new Error('no service') }, 30)
+    await waitForWords(undefined)
+    // A slow link gets the English soon, never a screen that does not come.
+    expect(WORDS_WAIT_MS).toBeLessThanOrEqual(2000)
+  })
+
   it('stands aside on a published website', async () => {
     sessionStorage.setItem(ROOT_ASK_KEY, '1')
     ;(globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ = true
@@ -544,6 +582,62 @@ describe('the entrances the shell carries', () => {
     await settle()
     expect(open).toHaveBeenCalledTimes(1)
     expect(acquire).not.toHaveBeenCalled()
+  })
+
+  // jwize, 2026-12-08: "fix the root screen naming desktop while on mobile". On the minimal host's mobile
+  // view no package code runs, so the package it holds is not what runs.
+  it('names the view in effect as running, not the package it stands in front of, and choosing that package goes on into it', async () => {
+    const chose = vi.fn(async () => {})
+    localStorage.setItem(INSTALLED_KEY, DESKTOP)
+    sessionStorage.setItem(ROOT_ASK_KEY, '1')
+    let passed = false
+    void rootScreenGate({
+      ...shell, chose,
+      entrances: () => [{ name: 'desktop', sig: DESKTOP, hosts: [] }],
+      views: () => [{ name: 'mobile', open: vi.fn() }],
+      viewInEffect: async () => 'mobile',
+    }).then(() => { passed = true })
+    await settle()
+    const screen = document.querySelector<HTMLElement>('[data-hc-root-screen]')!
+    const now = screen.querySelector<HTMLElement>('.hc-root-name')!.parentElement!
+    expect(now.hidden).toBe(false)
+    expect(now.textContent).toBe('Running here now: mobile')
+    const rows = [...screen.querySelectorAll('.hc-root-back li')]
+    expect(rows[0]!.textContent).toContain('desktop')
+    expect(rows[0]!.querySelector('.mark')).toBeNull()
+    expect(rows[1]!.querySelector('.mark')?.textContent).toBe('running')
+    // Desktop is held here and not running: taking it is going on into it, with nothing fetched.
+    rows[0]!.querySelector('button')!.click()
+    screen.querySelector<HTMLInputElement>('input')!.form!.requestSubmit()
+    await settle()
+    expect(chose).toHaveBeenCalledTimes(1)
+    expect(passed).toBe(true)
+    expect(acquire).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-hc-root-screen]')).toBeNull()
+  })
+
+  it('names the installed package as running when no view is in effect, and taking it again is refused', async () => {
+    const chose = vi.fn(async () => {})
+    localStorage.setItem(INSTALLED_KEY, DESKTOP)
+    sessionStorage.setItem(ROOT_ASK_KEY, '1')
+    void rootScreenGate({
+      ...shell, chose,
+      entrances: () => [{ name: 'desktop', sig: DESKTOP, hosts: [] }],
+      views: () => [{ name: 'mobile', open: vi.fn() }],
+      viewInEffect: async () => null,
+    })
+    await settle()
+    const screen = document.querySelector<HTMLElement>('[data-hc-root-screen]')!
+    const now = screen.querySelector<HTMLElement>('.hc-root-name')!.parentElement!
+    expect(now.textContent).toBe(`Running here now: desktop${DESKTOP}`)
+    const rows = [...screen.querySelectorAll('.hc-root-back li')]
+    expect(rows[0]!.querySelector('.mark')?.textContent).toBe('running')
+    expect(rows[1]!.querySelector('.mark')).toBeNull()
+    rows[0]!.querySelector('button')!.click()
+    screen.querySelector<HTMLInputElement>('input')!.form!.requestSubmit()
+    await settle()
+    expect(chose).not.toHaveBeenCalled()
+    expect(screen.querySelector('.hc-root-status')!.textContent).toBe('That root is what runs here now.')
   })
 
   it('takes an entrance by the shell\'s own word: no index, no pool, and a substituted index does not stop it', () => {
