@@ -45,7 +45,7 @@ import { readInstallFollow, type VerifyIndexEvent } from '@hypercomb/runtime/hos
 import { rootScreenGate, type Entrance, type RootScreenShell } from '@hypercomb/runtime/root-screen'
 import ENTRANCES from './entrances.json'
 import { manageRecord } from './manage-record'
-import { writeHostView } from './host-view'
+import { readHostView, writeHostView } from './host-view'
 
 /** The roots this host carries by name, from its own verified bytes. */
 export const builtInEntrances = (): readonly Entrance[] => (ENTRANCES as { entrances: Entrance[] }).entrances
@@ -66,6 +66,8 @@ export const hostRootShell = (cacheImportMap?: () => Promise<void>): RootScreenS
   entrances: builtInEntrances,
   // `mobile` is the host itself (host-view.ts): listed as the way back, and opened, never taken.
   views: () => [{ name: 'mobile', open: () => { void writeHostView('mobile').then(() => location.assign(location.pathname || '/')) } }],
+  // On mobile no package code runs, so the screen names mobile as running, not the package held here.
+  viewInEffect: async () => (await readHostView()) === 'mobile' ? 'mobile' : null,
   // A root chosen here is a package to run: the desktop view, whatever was kept before.
   chose: async () => { await writeHostView('desktop') },
   ...(cacheImportMap ? { cacheImportMap } : {}),

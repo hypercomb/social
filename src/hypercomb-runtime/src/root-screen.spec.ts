@@ -546,6 +546,62 @@ describe('the entrances the shell carries', () => {
     expect(acquire).not.toHaveBeenCalled()
   })
 
+  // jwize, 2026-12-08: "fix the root screen naming desktop while on mobile". On the minimal host's mobile
+  // view no package code runs, so the package it holds is not what runs.
+  it('names the view in effect as running, not the package it stands in front of, and choosing that package goes on into it', async () => {
+    const chose = vi.fn(async () => {})
+    localStorage.setItem(INSTALLED_KEY, DESKTOP)
+    sessionStorage.setItem(ROOT_ASK_KEY, '1')
+    let passed = false
+    void rootScreenGate({
+      ...shell, chose,
+      entrances: () => [{ name: 'desktop', sig: DESKTOP, hosts: [] }],
+      views: () => [{ name: 'mobile', open: vi.fn() }],
+      viewInEffect: async () => 'mobile',
+    }).then(() => { passed = true })
+    await settle()
+    const screen = document.querySelector<HTMLElement>('[data-hc-root-screen]')!
+    const now = screen.querySelector<HTMLElement>('.hc-root-name')!.parentElement!
+    expect(now.hidden).toBe(false)
+    expect(now.textContent).toBe('Running here now: mobile')
+    const rows = [...screen.querySelectorAll('.hc-root-back li')]
+    expect(rows[0]!.textContent).toContain('desktop')
+    expect(rows[0]!.querySelector('.mark')).toBeNull()
+    expect(rows[1]!.querySelector('.mark')?.textContent).toBe('running')
+    // Desktop is held here and not running: taking it is going on into it, with nothing fetched.
+    rows[0]!.querySelector('button')!.click()
+    screen.querySelector<HTMLInputElement>('input')!.form!.requestSubmit()
+    await settle()
+    expect(chose).toHaveBeenCalledTimes(1)
+    expect(passed).toBe(true)
+    expect(acquire).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-hc-root-screen]')).toBeNull()
+  })
+
+  it('names the installed package as running when no view is in effect, and taking it again is refused', async () => {
+    const chose = vi.fn(async () => {})
+    localStorage.setItem(INSTALLED_KEY, DESKTOP)
+    sessionStorage.setItem(ROOT_ASK_KEY, '1')
+    void rootScreenGate({
+      ...shell, chose,
+      entrances: () => [{ name: 'desktop', sig: DESKTOP, hosts: [] }],
+      views: () => [{ name: 'mobile', open: vi.fn() }],
+      viewInEffect: async () => null,
+    })
+    await settle()
+    const screen = document.querySelector<HTMLElement>('[data-hc-root-screen]')!
+    const now = screen.querySelector<HTMLElement>('.hc-root-name')!.parentElement!
+    expect(now.textContent).toBe(`Running here now: desktop${DESKTOP}`)
+    const rows = [...screen.querySelectorAll('.hc-root-back li')]
+    expect(rows[0]!.querySelector('.mark')?.textContent).toBe('running')
+    expect(rows[1]!.querySelector('.mark')).toBeNull()
+    rows[0]!.querySelector('button')!.click()
+    screen.querySelector<HTMLInputElement>('input')!.form!.requestSubmit()
+    await settle()
+    expect(chose).not.toHaveBeenCalled()
+    expect(screen.querySelector('.hc-root-status')!.textContent).toBe('That root is what runs here now.')
+  })
+
   it('takes an entrance by the shell\'s own word: no index, no pool, and a substituted index does not stop it', () => {
     expect(planOverride({ ...base, asked: DESKTOP, builtIn: true })).toEqual({ take: true, by: 'built-in' })
     expect(planOverride({ ...base, asked: DESKTOP, builtIn: true, forged: true })).toEqual({ take: true, by: 'built-in' })

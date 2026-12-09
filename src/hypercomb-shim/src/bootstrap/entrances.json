@@ -2,7 +2,7 @@
   "entrances": [
     {
       "name": "desktop",
-      "sig": "12e1c32f33019200078a5d1cb821ba6b2464e56a685849e9ddbabd8e6864edaf",
+      "sig": "cecd0ff0483882c1f6cafe56d634bcbf1d6de8acba8b03ccbcd0473931cea111",
       "hosts": ["jwize.com", "relay.pluginthematrix.io"]
     },
     {
