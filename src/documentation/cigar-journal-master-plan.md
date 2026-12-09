@@ -314,7 +314,7 @@ Stills and sheets are written under the ignored `/.tmp/journal-harness/`.
 | `narrow.ts` | the arrangement at phone width | pass-through | W2-19 |
 | `post-press.ts` | the stamp's press | nothing | W2-17 |
 
-**Pool seeds.** One core package adds `journal:entry`, `journal:setting`, `cigar:record` and `journal:derived` (the journal's recomputable caches) to both `CORE/core/pool-registry.ts` and `CORE/core/pool-kinds.ts`. No package may add a core export, so a shell with an older core still runs the module. Any later seed, including Track H's, goes through the Core steward as its own small package followed by a core rebuild.
+**Pool seeds.** One core package adds `journal:entry`, `journal:setting`, `cigars:record` and `journal:derived` (the journal's recomputable caches) to both `CORE/core/pool-registry.ts` and `CORE/core/pool-kinds.ts`. No package may add a core export, so a shell with an older core still runs the module. Any later seed, including Track H's, goes through the Core steward as its own small package followed by a core rebuild.
 
 ---
 
@@ -875,7 +875,7 @@ Each has a default, so nothing waits.
 | D-17 | Pixi version | Every package already asks for the same version. The exact pin is prepared (W2-32) and applied only on your yes (OA-20). |
 | D-18 | Where the journal's words live | The 14 shell catalogs, as recipe does, unless W0-09 shows only module registration reaches both doors |
 | D-19 | A new entry's reach | Only me; posting is always a deliberate press |
-| D-20 | Table names | `journal:entry`, `journal:setting`, `cigar:record`, and `journal:derived` for recomputable caches |
+| D-20 | Table names | `journal:entry`, `journal:setting`, `cigars:record`, and `journal:derived` for recomputable caches. `cigars:record`, not `cigar:record`: `cigars` was already a reserved scope (`cigars:catalog`), so a core older than the seed opens the same address, where `cigar:record` would fold to the tile address `cigar-record` (W0-03, ratified 2026-12-08) |
 | D-21 | The dotted trait address | A real address once the tile is published, by the deep-names rule already built; nothing extra is created by this build |
 | D-22 | The queen's prototype flag (`REV/decor/journal.queen.ts` 30-32) | Stays on until MS3 |
 | D-23 | Pull request grain | One per stage (0A, 0B, 1A, 1B, 2, 3), opened from the integration branch with the per-package commits kept; the guest branch as its own request first. Every package is still its own branch. If you want one request per package, say so and they are opened in merge order. You merge, or say who does. |
