@@ -28,7 +28,7 @@
 import { I18N_IOC_KEY, RESOURCE_URL_PREFIX, get, type I18nProvider } from '@hypercomb/core'
 import { replaceDecoration } from '../commands/decoration-manifest.js'
 import { largeImage } from '../editor/arm-resource.js'
-import { RECIPE_KIND, RECIPE_SLOT } from './recipe-slot.js'
+import { RECIPE_ENTRY_SLOT, RECIPE_KIND, RECIPE_SLOT } from './recipe-slot.js'
 import {
   RECIPE_LIMITS,
   parseRecipe,
@@ -75,6 +75,8 @@ export interface RecipeAtTile {
   readonly reason?: string
   /** The tile itself could not be read, so whether it holds a recipe is not known. Never set for a tile that has none. */
   readonly unread?: true
+  /** A kept tile's reference to the maker's entry (`recipe-entry` slot, B4): newest signature, a reference like the recipe slot's. */
+  readonly entry?: string
 }
 
 export type RecipeSaved =
@@ -133,8 +135,8 @@ const nameOf = (layer: Record<string, unknown> | null, route: readonly string[])
  * follows that one hop, so the bytes read through it are the recipe's; the
  * recipe's own signature is the hash of those bytes, never this reference.
  */
-const newestRecipeSig = (layer: Record<string, unknown> | null): string | null => {
-  const slot = layer?.[RECIPE_SLOT]
+const newestRecipeSig = (layer: Record<string, unknown> | null, name: string = RECIPE_SLOT): string | null => {
+  const slot = layer?.[name]
   if (!Array.isArray(slot)) return null
   for (let i = slot.length - 1; i >= 0; i--) {
     const sig = String(slot[i] ?? '')
@@ -180,7 +182,9 @@ export async function loadRecipeAt(segments: readonly string[], deps: RecipeStor
     // Read by what the bytes are, not by the slot's reference (see newestRecipeSig):
     // the recipe answers with its own signature.
     const parsed = await parseRecipe(held.bytes)
-    return parsed.ok ? { name, recipe: parsed.recipe } : { name, recipe: null, reason: parsed.reason }
+    if (!parsed.ok) return { name, recipe: null, reason: parsed.reason }
+    const entry = newestRecipeSig(layer, RECIPE_ENTRY_SLOT)
+    return entry ? { name, recipe: parsed.recipe, entry } : { name, recipe: parsed.recipe }
   } catch { return unreadTile(fallback) }
 }
 
