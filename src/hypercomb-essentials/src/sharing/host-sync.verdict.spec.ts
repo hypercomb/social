@@ -4,9 +4,10 @@
 //   BCL-1 / D2  a branch whose publish domain refuses (405) or never answers
 //               (a typo: NXDOMAIN) no longer holds its subtree as names: the
 //               domain is passed over after its uploads' own answer — one
-//               PUT for a refusal, three for silence — and the pages go to
-//               the host field (the meeting point the participant entered);
-//               the domain is named, with why.
+//               PUT for a refusal, three for silence, however slowly each
+//               fails inside the request deadline — and the pages go to the
+//               host field (the meeting point the participant entered); the
+//               domain is named, with why.
 //   BCL-2       closureVerdict names what a closure waits on: the host, the
 //               page, the atom, the state, the host's own words, the tile.
 //   BCL-3 / D1  the TILE-only verdict (deep = false) is ok once the tile's
@@ -20,7 +21,9 @@
 //               key's signed {alive} beacon.
 //   BCL-4       each entry is asked about and sent in the same breath; a small
 //               atom to a host that answers for itself goes without a HEAD;
-//               the queue goes shallowest first across every root.
+//               a slow first upload to a host that answers holds the others
+//               back 2 s at most; the queue goes shallowest first across
+//               every root.
 //   BCL-5       a verified deep closure is a receipt: a reload answers it in
 //               one lookup, with no walk and no request; markers on disk are
 //               not written again.
@@ -161,6 +164,23 @@ const settle = async (turns = 40): Promise<void> => {
   for (let i = 0; i < turns; i++) await new Promise<void>(resolve => setImmediate(resolve))
 }
 
+/** Digests out on Node's thread pool now, and digests landed so far. Every
+ *  signature the service takes (SignatureService.sign) is one
+ *  crypto.subtle.digest, counted around the real one in beforeEach. */
+let digesting = 0
+let digested = 0
+
+/** Turn the event loop until no digest is out and a whole settle landed none:
+ *  whatever a landed digest set going has gone as far as it can without the
+ *  clock (see advanceUntil). */
+const landed = async (): Promise<void> => {
+  for (;;) {
+    const before = digested
+    await settle()
+    if (digesting === 0 && digested === before) return
+  }
+}
+
 /** A service over a resolver that has read the root and `pages`; `box` holds
  *  its host field (the test's `field` when it was made). */
 const makeWith = async (box: Box, over: Record<string, unknown>, ...pages: string[][]): Promise<Service> => {
@@ -210,6 +230,12 @@ beforeEach(() => {
     getLayerPoolBytes: async (s: string) => { const b = layers.get(s); if (b) layerReads++; return b?.slice() ?? null },
   })
   registry.set(MESH_KEY, { swarmHost: () => field })
+  // Count the digests out (see `landed`); afterEach restores the real one.
+  const digest = crypto.subtle.digest.bind(crypto.subtle)
+  vi.spyOn(crypto.subtle, 'digest').mockImplementation((algorithm, data) => {
+    digesting++
+    return digest(algorithm, data).finally(() => { digesting--; digested++ })
+  })
   registry.delete('@hypercomb.social/RoomStore')
   registry.delete('@hypercomb.social/SecretStore')
   registry.delete('@diamondcoreprocessor.com/SwarmDrone')
@@ -269,9 +295,21 @@ const waitFor = async (pred: () => boolean | Promise<boolean>, ms = 15_000): Pro
   }
 }
 
-/** Fake timers: step the clock until `pred` holds (or the steps run out). */
+/** Fake timers: step the clock until `pred` holds (or the steps run out).
+ *  The clock moves only once every digest out has landed. A digest runs on
+ *  Node's thread pool in REAL time, and a fake clock does not wait for it:
+ *  steps taken while one is out hand the service seconds no real clock would
+ *  (a digest takes microseconds; the service's waits are seconds). On a
+ *  loaded four-core runner (CI, 2026-12-09) one digest outlasted eight
+ *  steps, so the 2 s the uploads behind a host's first one wait on it ran
+ *  out while it was still being signed, and they went beside it. */
 const advanceUntil = async (pred: () => boolean | Promise<boolean>, stepMs = 250, steps = 240): Promise<void> => {
-  for (let i = 0; i < steps && !(await pred()); i++) { await vi.advanceTimersByTimeAsync(stepMs); await settle() }
+  for (let i = 0; i < steps; i++) {
+    await landed()
+    if (await pred()) return
+    await vi.advanceTimersByTimeAsync(stepMs)
+  }
+  await landed()
 }
 
 // ── hosts ──────────────────────────────────────────────────────────────────
@@ -312,9 +350,13 @@ const staticDoor = (): Host => {
   return { fetch, held: new Map() }
 }
 
-/** A name that reaches nothing (NXDOMAIN): every request fails in the browser. */
-const nowhere = (): Host => {
-  const fetch: FetchMock = vi.fn(async (): Promise<Response> => { throw new TypeError('Failed to fetch') })
+/** A name that reaches nothing (NXDOMAIN): every request fails in the browser
+ *  — at once, or `failsAfterMs` later (a resolver slow to say so). */
+const nowhere = (failsAfterMs = 0): Host => {
+  const fetch: FetchMock = vi.fn(async (): Promise<Response> => {
+    if (failsAfterMs) await new Promise(r => setTimeout(r, failsAfterMs))
+    throw new TypeError('Failed to fetch')
+  })
   return { fetch, held: new Map() }
 }
 
@@ -526,6 +568,26 @@ describe('BCL-1 / D2: the swarm stops waiting on a publish domain that refuses o
     expect(session.get('hc:swarm-hosts:down') ?? '').not.toContain('typo.example')
   })
 
+  it('a typo its resolver is slow to call NXDOMAIN (3 s a request): still at most three uploads — the rest wait on the first, never beside it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    const { root: r } = await longTail('lt-slow', 'slow-typo.example')
+    // Slower to fail than the 2 s the uploads behind a host's first one wait
+    // before going beside it, for a big body on a slow uplink: this one sends
+    // no body, it waits on silence.
+    const typo = nowhere(3_000)
+    const apex = heap()
+    vi.stubGlobal('fetch', router({ 'slow-typo.example': typo, 'hypercomb.com': apex }))
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const service = await make(['lt-slow'], ['lt-slow', 'c01'])
+    void service.markPublic(r, 'layer', true, [])
+    await advanceUntil(async () => (service.swarmHostsFor(['lt-slow', 'c01']).passedOver ?? []).includes('slow-typo.example'))
+    expect(service.hostTrouble('slow-typo.example')).toMatchObject({ why: 'unresolved' })
+    await advanceUntil(async () => (await queued()).length === 0)
+    expect(calls(typo, 'PUT').length).toBeLessThanOrEqual(3)
+    vi.useRealTimers()
+    expect((await service.closureVerdict(r, 'layer', true, [])).ok).toBe(true)
+  })
+
   it('a typo with no door after it: ownerHeld, `never-answered`, the domain named', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
     const { root: r } = await longTail('favorites', 'hyperccomb.example')
@@ -618,8 +680,9 @@ describe('BCL-7 / TS-5: a host that takes only the people meeting on it', () => 
     // The same tab, reloaded: a new service over the same session.
     const reloaded = await make(['shop'])
     void reloaded.markPublic((await tile('two')).sig, 'layer', false, ['shop'])
+    await landed()
     await vi.advanceTimersByTimeAsync(60_000)
-    await settle()
+    await landed()
     expect(calls(b, 'PUT').length).toBe(asked)
 
     // "Retry now" forgets it: the host is asked again.
@@ -640,7 +703,7 @@ describe('BCL-7 / TS-5: a host that takes only the people meeting on it', () => 
     // Past the retries a publish domain gets before it is refused — and on.
     await advanceUntil(() => calls(b, 'PUT').length >= 6, 250, 120)
     await vi.advanceTimersByTimeAsync(60_000)
-    await settle()
+    await landed()
     expect(calls(b, 'PUT').length).toBeGreaterThanOrEqual(6)
     expect(service.swarmHostsFor(null)).toEqual({ hosts: ['relayjs.example'], source: 'meeting', pending: false })
     // Not-live is a race with the beacon here, no trouble of the host's.
@@ -777,6 +840,31 @@ describe('BCL-4: each entry asked and sent in the same breath; small atoms witho
     await waitFor(async () => (await queued()).length === 0)
     expect(calls(apex, 'HEAD')).toContain(`https://hypercomb.com/${held}`)
     expect(calls(apex, 'PUT')).not.toContain(`https://hypercomb.com/${held}`)
+  })
+
+  it('a host that answers is not silence: a first upload still on its way after 2 s holds the others back no longer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    field = 'uplink.example'
+    // It answers every question at once; the first upload's body takes 10 s
+    // on its way (a picture over venue wifi).
+    const host = heap()
+    let slow = true
+    const uplink: Host = { held: host.held, fetch: vi.fn(async (input: string, init?: RequestInit): Promise<Response> => {
+      if (init?.method === 'PUT' && slow) { slow = false; await new Promise(r => setTimeout(r, 10_000)) }
+      return host.fetch(input, init)
+    }) }
+    vi.stubGlobal('fetch', router({ 'uplink.example': uplink }))
+    const service = await stageThenLand(async (s) => {
+      for (let i = 0; i < 4; i++) await s.markPublic(await resource(`{"name":"over venue wifi ${i}"}`), 'resource')
+    })
+    void service.drain()
+    // The three behind it went 2 s in; the first is still on its way.
+    await advanceUntil(() => host.held.size === 3, 250, 32)
+    expect(host.held.size).toBe(3)
+    expect(calls(uplink, 'PUT')).toHaveLength(4)
+    await advanceUntil(async () => (await queued()).length === 0)
+    vi.useRealTimers()
+    expect(host.held.size).toBe(4)
   })
 
   it('BCL-3: the queue goes shallowest first ACROSS roots — every tile\'s own atoms before any tile\'s children', async () => {
