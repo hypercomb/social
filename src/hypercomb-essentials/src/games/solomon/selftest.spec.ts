@@ -1,80 +1,17 @@
-// games/solomon/selftest.ts
+// games/solomon/selftest.spec.ts
 //
-// Headless engine verification — no DOM, pure sim, fixed steps. Run from
-// hypercomb-essentials/:
-//
-//   npx tsx src/games/solomon/selftest.ts
-//
-// Part A pins the MOVEMENT invariants the block puzzles depend on (jump reach,
-// the apex-conjure trick, step-up) alongside the modern-feel features (variable
-// jump height, coyote time, jump buffering, momentum, determinism). Imported by
-// nothing — the entry-based module build never ships it.
+// Headless engine checks: no DOM, pure sim, fixed steps. Part A pins the
+// MOVEMENT invariants the block puzzles depend on (jump reach, the apex-conjure
+// trick, step-up) alongside the modern-feel features (variable jump height,
+// coyote time, jump buffering, momentum, determinism). Part B pins every foe's
+// state machine and the secrets; part C sweeps the classic rooms. Each check is
+// a soft expectation, so one run reports every failed check.
 
-import { Engine, TILE, EMPTY, BRICK, SIM_DT, type Enemy, type EnemyState } from './engine.js'
+import { describe, expect, it } from 'vitest'
+import { Engine, TILE, EMPTY, BRICK, SIM_DT, type EnemyState } from './engine.js'
 import { fromAscii, BUILTIN_LEVELS, PRINCESS_ROOM, SEAL_TOTAL, sanitizeLevel } from './levels.js'
-
-let failures = 0
-function check(name: string, cond: boolean, detail = ''): void {
-  if (cond) { console.log(`  ok  ${name}`); return }
-  failures++
-  console.error(`FAIL  ${name}${detail ? ' — ' + detail : ''}`)
-}
-
-/** Advance the sim by `seconds` in exact SIM_DT steps (the overlay's contract). */
-function step(e: Engine, seconds: number): void {
-  const n = Math.round(seconds / SIM_DT)
-  for (let i = 0; i < n; i++) e.update(SIM_DT)
-}
-
-function feet(e: Engine): number { return e.player.y + e.player.h }
-
-// A flat run/jump room. Door parked in the top-left corner, out of every path.
-function flatRoom(): Engine {
-  return new Engine(fromAscii('flat', [
-    '####################',
-    '#D.................#',
-    '#..................#',
-    '#..................#',
-    '#..................#',
-    '#.......P..........#',
-    '####################',
-  ]))
-}
-
-// A raised platform `tall` blocks high on the right; Dana starts on the floor.
-function platformRoom(tall: 2 | 3): Engine {
-  const art = tall === 2 ? [
-    '##################',
-    '#D...............#',
-    '#................#',
-    '#................#',
-    '#........#########',
-    '#P.......#########',
-    '##################',
-  ] : [
-    '##################',
-    '#D...............#',
-    '#................#',
-    '#........#########',
-    '#........#########',
-    '#P.......#########',
-    '##################',
-  ]
-  return new Engine(fromAscii(`platform${tall}`, art))
-}
-
-// A left-side ledge over a lower floor — walk right off the edge to fall.
-function ledgeRoom(): Engine {
-  return new Engine(fromAscii('ledge', [
-    '##############',
-    '#D...........#',
-    '#P...........#',
-    '#####........#',
-    '#............#',
-    '#............#',
-    '##############',
-  ]))
-}
+import { check } from './check.test.js'
+import { feet, flatRoom, foe, ledgeRoom, platformRoom, secretRoom, step, until } from './rooms.test.js'
 
 // ── Part A: movement ─────────────────────────────────────────
 
@@ -351,20 +288,6 @@ function testDeterminism(): void {
 }
 
 // ── Part B: enemy state machines ─────────────────────────────
-
-/** Step until `pred` is true (or the time budget runs out). Returns seconds
- *  elapsed, or -1 on timeout. Samples AFTER each update. */
-function until(e: Engine, seconds: number, pred: () => boolean): number {
-  const n = Math.round(seconds / SIM_DT)
-  for (let i = 0; i < n; i++) { e.update(SIM_DT); if (pred()) return (i + 1) * SIM_DT }
-  return -1
-}
-
-function foe(e: Engine, kind: string): Enemy {
-  const f = e.enemies.find(en => en.kind === kind)
-  if (!f) throw new Error(`no ${kind} in room`)
-  return f
-}
 
 function testGoblinCharge(): void {
   const e = new Engine(fromAscii('goblinCharge', [
@@ -671,17 +594,6 @@ function testSecrets(): void {
     && e.revealFlash === 1 && e.revealCell?.col === 8)
 }
 
-// The flat 14-wide corridor the secret-mechanic tests share.
-function secretRoom(): ReturnType<typeof fromAscii> {
-  return fromAscii('secret-room', [
-    '##############',
-    '#D...........#',
-    '#............#',
-    '#..P.........#',
-    '##############',
-  ])
-}
-
 function testDeepSecret(): void {
   const level = secretRoom()
   level.items.push({ col: 5, row: 3, kind: 'treasure', hidden: true, secret: true, deep: true })
@@ -742,7 +654,8 @@ function testLevelSweep(): void {
   const WALKER = new Set(['goblin', 'gargoil', 'dragon', 'saramandor'])
   let sweepFails = 0
   const sweep = (name: string, cond: boolean, what: string): void => {
-    if (!cond) { sweepFails++; failures++; console.error(`FAIL  [${name}] ${what}`) }
+    if (!cond) sweepFails++
+    expect.soft(cond, `[${name}] ${what}`).toBe(true)
   }
   for (const l of BUILTIN_LEVELS) {
     const at = (c: number, r: number) => l.tiles[r * l.cols + c]
@@ -773,45 +686,45 @@ function testSanitizeRoundTrip(): void {
     const ok = rt !== null
       && rt.items.length === l.items.length
       && rt.items.every((it, i) => !!it.secret === !!l.items[i].secret && !!it.hidden === !!l.items[i].hidden && !!it.deep === !!l.items[i].deep && it.kind === l.items[i].kind)
-    if (!ok) { bad++; console.error(`FAIL  [${l.name}] round-trip mangled`) }
+    if (!ok) bad++
+    expect.soft(ok, `[${l.name}] round-trip mangled`).toBe(true)
   }
-  failures += bad
   check('sanitize round-trips every level with secrets intact', bad === 0)
 }
 
-// ── runner ───────────────────────────────────────────────────
+// ── the specs ────────────────────────────────────────────────
 
-console.log('Solomon selftest — part A: movement')
-testJumpArc()
-testJumpCut()
-testCoyote()
-testJumpBuffer()
-testApexConjure()
-testWandTargeting()
-testLedgeReach()
-testMomentum()
-testStepUp()
-testDeterminism()
+describe('room engine, part A: movement', () => {
+  it('jump arc', testJumpArc)
+  it('jump cut', testJumpCut)
+  it('coyote time', testCoyote)
+  it('jump buffer', testJumpBuffer)
+  it('apex conjure', testApexConjure)
+  it('wand targeting', testWandTargeting)
+  it('ledge reach', testLedgeReach)
+  it('momentum', testMomentum)
+  it('step up', testStepUp)
+  it('determinism', testDeterminism)
+})
 
-console.log('Solomon selftest — part B: enemies + secrets')
-testGoblinCharge()
-testGoblinCrush()
-testGargoil()
-testDragon()
-testSaramandor()
-testGhost()
-testNeul()
-testSparkball()
-testDemonheadAndMirror()
-testPanel()
-testSecrets()
-testDeepSecret()
-testResonance()
-testFairyDowsing()
+describe('room engine, part B: foes and secrets', () => {
+  it('goblin charge', testGoblinCharge)
+  it('goblin crush', testGoblinCrush)
+  it('gargoil', testGargoil)
+  it('dragon', testDragon)
+  it('saramandor', testSaramandor)
+  it('ghost', testGhost)
+  it('neul', testNeul)
+  it('sparkball', testSparkball)
+  it('demonhead and mirror', testDemonheadAndMirror)
+  it('panel', testPanel)
+  it('secrets', testSecrets)
+  it('deep secret', testDeepSecret)
+  it('resonance', testResonance)
+  it('fairy dowsing', testFairyDowsing)
+})
 
-console.log('Solomon selftest — part C: levels')
-testLevelSweep()
-testSanitizeRoundTrip()
-
-if (failures > 0) throw new Error(`${failures} selftest failure(s)`)
-console.log('all green')
+describe('room engine, part C: classic rooms', () => {
+  it('level sweep', testLevelSweep)
+  it('sanitize round trip', testSanitizeRoundTrip)
+})
