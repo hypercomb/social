@@ -603,3 +603,54 @@ describe('no default host: a new install names its host, hypercomb.com offered',
     expect(en['mesh-modal.point-placeholder']).not.toMatch(/default/i)
   })
 })
+
+// ── THE FOCUS SEARCH ENDS WITH THE SELECTOR (2026-12-09) ─────────────────────
+// Opening focuses a field once the render has drawn it, retrying for a few
+// frames. Nothing in this file renders, so every open left that search
+// running, and destroying the selector did not stop it: it fired after vitest
+// had torn the page down, and the suite's first CI run charged this file with
+// 19 "document is not defined" errors — every one of its tests green, the run
+// failed all the same.
+describe('the focus search ends with the selector', () => {
+  /** The field the render would draw, as the template classes it. */
+  const draw = (className: string): HTMLInputElement => {
+    const field = document.createElement('input')
+    field.className = className
+    document.body.append(field)
+    return field
+  }
+
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => {
+    // Destroyed and cleared while the timers are still fake, so whatever a
+    // selector (or jsdom's own focus bookkeeping) scheduled is cleared by the
+    // clock it was scheduled on.
+    while (offs.length) offs.pop()!()
+    document.body.replaceChildren()
+    vi.useRealTimers()
+  })
+
+  it('the field it names is focused as soon as the render draws it', () => {
+    open({ point: 'wss://pluginthematrix.com', focus: 'code' })
+    const field = draw('mesh-modal-code')
+    expect(document.activeElement).not.toBe(field)
+    vi.advanceTimersByTime(16)
+    expect(document.activeElement).toBe(field)
+  })
+
+  it('destroying the selector stops the search — no timer outlives it', () => {
+    const modal = open({ join: true })
+    expect(vi.getTimerCount()).toBeGreaterThan(0)            // the field is not drawn: still looking
+    modal.ngOnDestroy()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('closing it stops the search too — a closed selector never takes the caret', () => {
+    const modal = open({ join: true })
+    modal.dismiss()
+    expect(vi.getTimerCount()).toBe(0)
+    const field = draw('mesh-modal-room')
+    vi.advanceTimersByTime(500)
+    expect(document.activeElement).not.toBe(field)
+  })
+})

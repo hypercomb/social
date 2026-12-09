@@ -7,7 +7,7 @@
 // places); hide comes before delete, and delete takes two acts; and an arrival
 // lights a pill but never opens the window.
 
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EffectBus } from '@hypercomb/core'
 import { MailElement, MAIL_OPEN, MAIL_UNREAD, UNREAD_INDICATOR, explain } from './mail.view.js'
 import { ALREADY_DONE, ALREADY_SENT, MAIL_ACTS, MAIL_LIMITS, MailError, type MailAct, type MailListItem, type MailService } from './mail.service.js'
@@ -137,6 +137,12 @@ const RAW = [
 const rawBytes = (): Uint8Array => new TextEncoder().encode(RAW)
 
 beforeAll(() => { if (!customElements.get('hc-mail')) customElements.define('hc-mail', MailElement) })
+// Every test starts with no fresh press of the word waiting. The bus replays the last `mail:open` to
+// each window mounted after it, and a window takes a replay stamped within OPEN_STAMP_MS as a press
+// (so a press made while the view was still loading opens it). One test pressing the word would
+// otherwise open every window this file mounts in the next five seconds: on a runner with fast timers
+// that reaches the window that must stay shut for a pill press made before it was listening.
+beforeEach(() => { EffectBus.emit(MAIL_OPEN, { at: Date.now() - 60_000 }) })
 afterEach(() => { mounted?.remove(); mounted = null; document.body.replaceChildren(); vi.restoreAllMocks() })
 
 describe('opening', () => {

@@ -188,6 +188,13 @@ const claimProvidersPool = (): void => registerPublishedPool({
 // one particular ioc instance: a short poll, resolved the moment a Store with
 // `getPool` answers, given up after a bounded window so a shell that never
 // boots one costs nothing. `whenReady` stays as the fast path when it works.
+//
+// THE POLL HAS AN OWNER. Its pending tick is held so `stopProviderDiscovery`
+// can cancel it: a timer nobody can stop outlives whatever started it, and
+// where the roster's owner goes away before the page does — every spec that
+// starts a roster, each test on a fresh module graph — the next tick runs
+// with `window` already gone and throws an uncaught ReferenceError into the
+// teardown it was never part of.
 const SWEEP_POLL_MS = 500
 const SWEEP_GIVE_UP_MS = 30_000
 
@@ -198,14 +205,20 @@ const sweepOnce = (): void => {
   void sweepProviderPool()
 }
 
+let poll: ReturnType<typeof setTimeout> | undefined
+
 const awaitStoreThenSweep = (): void => {
   const started = Date.now()
   const tick = (): void => {
+    poll = undefined
     if (swept) return
-    const store = window.ioc?.get?.('@hypercomb.social/Store') as StoreLike | undefined
-    if (store?.getPool) { sweepOnce(); return }
+    // No page at all: the environment was torn down around a tick that was
+    // already due. `window` is then undeclared, not empty — a ReferenceError
+    // no optional chain catches — and no Store can ever answer, so stop.
+    if (typeof window === 'undefined') return
+    if (store()?.getPool) { sweepOnce(); return }
     if (Date.now() - started > SWEEP_GIVE_UP_MS) return
-    setTimeout(tick, SWEEP_POLL_MS)
+    poll = setTimeout(tick, SWEEP_POLL_MS)
   }
   tick()
 }
@@ -218,6 +231,18 @@ export const startProviderDiscovery = (): void => {
   if (discovering) return
   discovering = true
   claimProvidersPool()
-  window.ioc?.whenReady?.('@hypercomb.social/Store', () => { sweepOnce() })
+  // A stopped discovery sweeps nothing, however late the Store arrives.
+  window.ioc?.whenReady?.('@hypercomb.social/Store', () => { if (discovering) sweepOnce() })
   awaitStoreThenSweep()
+}
+
+/** Stop waiting for the store: cancel the poll's pending tick, so nothing
+ *  started here outlives the one who started it. The shell never needs it
+ *  (the page owns the roster for its whole life); a spec that starts a
+ *  roster calls it when the test is done. A later `startProviderDiscovery`
+ *  begins afresh; the pool claim stays, being a handler and not a timer. */
+export const stopProviderDiscovery = (): void => {
+  clearTimeout(poll)
+  poll = undefined
+  discovering = false
 }

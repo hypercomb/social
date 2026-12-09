@@ -150,6 +150,10 @@ export class MeshModalComponent implements OnInit, OnDestroy {
   #unsubClose: (() => void) | null = null
   #unsubEscape: (() => void) | null = null
   #onWindowKeyDown: ((e: KeyboardEvent) => void) | null = null
+  /** #focusSoon's pending retry. Held so closing or destroying the selector
+   *  can stop it: a retry that outlived its component went looking for a
+   *  field on a page that was already gone (a torn-down document threw). */
+  #focusTimer: ReturnType<typeof setTimeout> | null = null
 
   readonly open = signal(false)
   /** JOIN mode: opened from the solo→public flip. The primary button reads
@@ -346,6 +350,7 @@ export class MeshModalComponent implements OnInit, OnDestroy {
     this.#unsubClose?.()
     this.#unsubEscape?.()
     if (this.#onWindowKeyDown) window.removeEventListener('keydown', this.#onWindowKeyDown)
+    this.#stopFocusing()
   }
 
   readonly onRoomInput = (event: Event): void => {
@@ -366,11 +371,20 @@ export class MeshModalComponent implements OnInit, OnDestroy {
     this.codeDraft.set((event.target as HTMLInputElement).value)
   }
 
-  /** Focus a field as soon as it is drawn — a few frames at most. */
+  /** Focus a field as soon as it is drawn — a few frames at most. One search
+   *  at a time: a new one (the selector opened again) replaces the last. */
   #focusSoon = (selector: string, tries = 10): void => {
+    this.#stopFocusing()
     const field = document.querySelector<HTMLInputElement>(selector)
     if (field) { field.focus(); return }
-    if (tries > 0) setTimeout(() => this.#focusSoon(selector, tries - 1), 16)
+    if (tries > 0) this.#focusTimer = setTimeout(() => this.#focusSoon(selector, tries - 1), 16)
+  }
+
+  /** Stop looking for a field to focus: the selector closed or was destroyed,
+   *  so there is none left to draw. */
+  #stopFocusing = (): void => {
+    if (this.#focusTimer !== null) clearTimeout(this.#focusTimer)
+    this.#focusTimer = null
   }
 
   /** The offered host, in one tap: hypercomb.com fills the field (its code,
@@ -634,6 +648,7 @@ export class MeshModalComponent implements OnInit, OnDestroy {
   }
 
   #close = (cancelled = false): void => {
+    this.#stopFocusing()
     this.open.set(false)
     EffectBus.emit('mesh:modal-open', { open: false, cancelled })
     this.#announceDraft(null)
