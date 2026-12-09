@@ -22,11 +22,22 @@
 //
 // Pixi's 3D joins a renderer when the renderer is made, so the stage makes
 // its own small application and never draws on the hive's.
+//
+// A STILL (`debug.frame`) is taken of a SECOND CAST, never of the one on
+// show. What stands in the room has lived through whatever frames this
+// machine gave it and whatever a hand did to it, and none of that can be run
+// again. So the same artifacts are made a second time, stood on the same
+// spots in a second room lit the same way, handed the same words, stepped
+// from their first frame to the time asked for at a fixed sixtieth of a
+// second, drawn once, and let go, room and all. The same time asked twice is
+// the same picture, byte for byte. The cast on show is never stepped, written
+// on or moved for it: its room is only out of sight for the one draw, and the
+// surface is drawn back as it was before the still returns.
 
 import * as PIXI from 'pixi.js'
 import type * as P from '@pixi/3d'
 import { bridgeNoEvalPixi } from '../../presentation/tiles/pixi3d-no-eval.js'
-import type { DecorArtifact, DecorAsk, DecorInstance } from './decor.js'
+import type { DecorArtifact, DecorAsk, DecorContext, DecorInstance } from './decor.js'
 
 type Pixi3D = typeof import('@pixi/3d')
 
@@ -40,6 +51,8 @@ const BACK = 100
 const PITCH_LIMIT = 1.35
 /** A press that travels less than this is a press, not a turn. */
 const TAP_REACH = 6
+/** The steps in a second that a still is reached by: what a good screen draws. */
+const STILL_RATE = 60
 
 /** Where an artifact is drawn: its middle, and how wide, in CSS pixels. */
 export interface DecorSpot {
@@ -48,15 +61,55 @@ export interface DecorSpot {
   readonly width: number
 }
 
+/** One step of a scene's clock: `seconds` gone since the step before, and
+ *  the `time` it lands on. */
+export interface DecorStep {
+  readonly seconds: number
+  readonly time: number
+}
+
+/**
+ * The steps a still at scene time `at` is reached by: the frame a scene opens
+ * on (time 0, no time gone), then a sixtieth of a second at a time, the last
+ * step cut short so it lands on `at` exactly. It reads no clock, so the same
+ * `at` is always the same steps. A time that is no time (below zero, or not a
+ * number) is the opening frame.
+ */
+export function* stillSteps(at = 0): Generator<DecorStep, void, void> {
+  const end = Number.isFinite(at) && at > 0 ? at : 0
+  yield { seconds: 0, time: 0 }
+  const whole = Math.floor(end * STILL_RATE + 1e-9)
+  for (let step = 1; step <= whole; step++) yield { seconds: 1 / STILL_RATE, time: step / STILL_RATE }
+  const over = end - whole / STILL_RATE
+  if (over > 1e-9) yield { seconds: over, time: end }
+}
+
+/** What a harness may ask of a stage. Nothing in the scene calls it. */
+export interface DecorStageDebug {
+  /**
+   * One frame of the scene as it stands at scene time `at` (seconds since its
+   * first frame; left out, the first frame), as a PNG data URL of the canvas.
+   * It shows the scene as it was arranged (spots, words, what is held to the
+   * front) and never what a hand did since (a turn, a pinch, a carry, a
+   * press): those are not a matter of the time asked for. The running scene
+   * is left as it was: its clock, its artifacts, and what the surface shows.
+   */
+  frame(at?: number): string
+}
+
 /** One artifact standing in the room. */
 interface Seated {
   readonly name: string
+  /** What it was made from, so a still can make it again. */
+  readonly artifact: DecorArtifact
   readonly made: DecorInstance
   /** Tips it toward the viewer (pitch), carries its place and size. */
   readonly tilt: P.Container3D
   /** Turns it about its own upright (yaw). */
   readonly turn: P.Container3D
   spot: DecorSpot | null
+  /** The words it was last handed, and the invitation that still stands. */
+  said: { readonly words: string; readonly invitation: string | undefined } | null
   yaw: number
   pitch: number
   toYaw: number
@@ -76,6 +129,9 @@ export class DecorStage {
   readonly #host: HTMLElement
   readonly #app: PIXI.Application
   readonly #canvas: HTMLCanvasElement
+  readonly #lib: Pixi3D
+  /** What every artifact is lent to make itself with. */
+  readonly #context: DecorContext
   readonly #view: P.View3D
   readonly #seated: Seated[] = []
   readonly #observer: ResizeObserver | null
@@ -86,6 +142,9 @@ export class DecorStage {
    *  on the surface. */
   onDrop: ((carried: string, onto: string | null, at: { x: number; y: number }) => void) | null = null
 
+  /** For a harness that takes stills. Nothing in the scene calls it. */
+  readonly debug: DecorStageDebug = { frame: (at = 0) => this.#still(at) }
+
   #pointers = new Map<number, { x: number; y: number }>()
   #press: { x: number; y: number; moved: boolean } | null = null
   #held: Seated | null = null
@@ -94,6 +153,8 @@ export class DecorStage {
   #raf = 0
   #last = 0
   #time = 0
+  /** Whether the scene has drawn a frame of its own yet. */
+  #drawn = false
   #disposed = false
 
   static async create(lib: Pixi3D, host: HTMLElement, artifacts: readonly DecorArtifact[]): Promise<DecorStageResult> {
@@ -129,47 +190,16 @@ export class DecorStage {
   constructor(lib: Pixi3D, host: HTMLElement, app: PIXI.Application, artifacts: readonly DecorArtifact[]) {
     this.#host = host
     this.#app = app
+    this.#lib = lib
+    this.#context = { pixi: PIXI, p3d: lib }
     this.#canvas = app.canvas
     this.#canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab'
     host.appendChild(this.#canvas)
 
-    // A dim lounge: a little warm air everywhere, one warm lamp from the
-    // front, one cool edge from behind so dark leaf separates from dark room.
-    this.#view = new lib.View3D({
-      autoResize: true,
-      toneMapping: 'aces',
-      exposure: 1.15,
-      environment: { skyColor: 0xffe2c4, groundColor: 0x2a1c14, intensity: 0.42 },
-    })
-    app.stage.addChild(this.#view)
-    const camera = this.#view.camera
-    camera.fov = FOV
-    camera.near = 1
-    camera.far = BACK * 4
-    camera.position.set(0, 0, BACK)
-    camera.lookAt({ x: 0, y: 0, z: 0 })
-
-    const lamp = new lib.DirectionalLight({ color: 0xfff0dc, intensity: 3.1, castShadow: false, parent: this.#view.root })
-    lamp.position.set(-8, 14, 16)
-    lamp.lookAt({ x: 0, y: 0, z: 0 })
-    const edge = new lib.DirectionalLight({ color: 0xa8c4ff, intensity: 1.5, castShadow: false, parent: this.#view.root })
-    edge.position.set(10, 6, -16)
-    edge.lookAt({ x: 0, y: 0, z: 0 })
-
-    const context = { pixi: PIXI, p3d: lib }
+    this.#view = this.#room()
     for (const artifact of artifacts) {
-      let made: DecorInstance
-      try { made = artifact.make(context) }
-      catch (error) { console.warn(`[decor-stage] ${artifact.name} could not be made:`, error); continue }
-      const tilt = new lib.Container3D({ parent: this.#view.root })
-      const turn = new lib.Container3D({ parent: tilt })
-      turn.addChild(made.node)
-      const yaw = made.rest?.yaw ?? 0, pitch = made.rest?.pitch ?? 0
-      this.#seated.push({
-        name: artifact.name, made, tilt, turn, spot: null,
-        yaw, pitch, toYaw: yaw, toPitch: pitch, close: 1, toClose: 1,
-        touched: false, still: false, carry: { x: 0, y: 0 }, carried: false,
-      })
+      const seat = this.#seat(artifact, this.#view)
+      if (seat) this.#seated.push(seat)
     }
 
     this.#canvas.addEventListener('pointerdown', this.#down)
@@ -219,7 +249,12 @@ export class DecorStage {
 
   /** Hand an artifact its words. */
   write(name: string, words: string, invitation?: string): void {
-    this.#named(name)?.made.write?.(words, invitation)
+    const seat = this.#named(name)
+    if (!seat) return
+    // An invitation left out leaves the one already standing, as an artifact
+    // that is written on keeps it; a still hands its second cast both.
+    seat.said = { words, invitation: invitation ?? seat.said?.invitation }
+    seat.made.write?.(words, invitation)
   }
 
   /** Hold an artifact facing the front (while it is written on), or let it go. */
@@ -246,6 +281,52 @@ export class DecorStage {
     return this.#seated.find(seat => seat.name === name)
   }
 
+  /** A room on the surface: the view artifacts stand in, where its camera
+   *  stands, and its light. The room on show and the room of a still are
+   *  both made here, so they cannot come to be lit differently. */
+  #room(): P.View3D {
+    const lib = this.#lib
+    // A dim lounge: a little warm air everywhere, one warm lamp from the
+    // front, one cool edge from behind so dark leaf separates from dark room.
+    const view = new lib.View3D({
+      autoResize: true,
+      toneMapping: 'aces',
+      exposure: 1.15,
+      environment: { skyColor: 0xffe2c4, groundColor: 0x2a1c14, intensity: 0.42 },
+    })
+    this.#app.stage.addChild(view)
+    const camera = view.camera
+    camera.fov = FOV
+    camera.near = 1
+    camera.far = BACK * 4
+    camera.position.set(0, 0, BACK)
+    camera.lookAt({ x: 0, y: 0, z: 0 })
+
+    const lamp = new lib.DirectionalLight({ color: 0xfff0dc, intensity: 3.1, castShadow: false, parent: view.root })
+    lamp.position.set(-8, 14, 16)
+    lamp.lookAt({ x: 0, y: 0, z: 0 })
+    const edge = new lib.DirectionalLight({ color: 0xa8c4ff, intensity: 1.5, castShadow: false, parent: view.root })
+    edge.position.set(10, 6, -16)
+    edge.lookAt({ x: 0, y: 0, z: 0 })
+    return view
+  }
+
+  /** Make one artifact and stand it in a room, turned the way it rests. */
+  #seat(artifact: DecorArtifact, room: P.View3D): Seated | null {
+    let made: DecorInstance
+    try { made = artifact.make(this.#context) }
+    catch (error) { console.warn(`[decor-stage] ${artifact.name} could not be made:`, error); return null }
+    const tilt = new this.#lib.Container3D({ parent: room.root })
+    const turn = new this.#lib.Container3D({ parent: tilt })
+    turn.addChild(made.node)
+    const yaw = made.rest?.yaw ?? 0, pitch = made.rest?.pitch ?? 0
+    return {
+      name: artifact.name, artifact, made, tilt, turn, spot: null, said: null,
+      yaw, pitch, toYaw: yaw, toPitch: pitch, close: 1, toClose: 1,
+      touched: false, still: false, carry: { x: 0, y: 0 }, carried: false,
+    }
+  }
+
   // ── places ───────────────────────────────────────────────────────────
 
   #resize(): void {
@@ -255,23 +336,23 @@ export class DecorStage {
 
   /** The spot of an artifact nobody placed: its share of the surface, side
    *  by side, as large as fits. */
-  #share(index: number): DecorSpot {
+  #share(seats: readonly Seated[], index: number): DecorSpot {
     const width = Math.max(1, this.#host.clientWidth), height = Math.max(1, this.#host.clientHeight)
-    const unplaced = this.#seated.filter(seat => !seat.spot)
+    const unplaced = seats.filter(seat => !seat.spot)
     const column = width / Math.max(1, unplaced.length)
-    const seat = this.#seated[index]
+    const seat = seats[index]
     const at = unplaced.indexOf(seat)
     const { x, y } = seat.made.extent
     return { x: column * (at + 0.5), y: height / 2, width: Math.min(column * 0.8, height * 0.8 * (x / y)) }
   }
 
-  /** Stand every artifact on its spot, turned as it is turned now. */
-  #place(): void {
+  /** Stand every artifact of a cast on its spot, turned as it is turned now. */
+  #place(seats: readonly Seated[]): void {
     const width = Math.max(1, this.#host.clientWidth), height = Math.max(1, this.#host.clientHeight)
     // World units to one CSS pixel, on the plane the artifacts stand on.
     const unit = (2 * BACK * Math.tan((FOV * Math.PI) / 360)) / height
-    this.#seated.forEach((seat, index) => {
-      const spot = seat.spot ?? this.#share(index)
+    seats.forEach((seat, index) => {
+      const spot = seat.spot ?? this.#share(seats, index)
       const size = ((spot.width * unit) / seat.made.extent.x) * seat.close
       // In the hand it is lifted off the table and held a little larger.
       const lift = seat.carried ? 1.25 : 1
@@ -297,27 +378,77 @@ export class DecorStage {
     this.#last = now
     this.#time += seconds
 
+    this.#step(this.#seated, seconds, this.#time)
+    this.#app.render()
+    this.#drawn = true
+  }
+
+  /** One step of a cast: each artifact eases toward how it is to stand, is
+   *  stood there, and steps its own motion. The cast on show and the second
+   *  cast of a still are stepped by this and nothing else, so a still cannot
+   *  come to look unlike the scene. */
+  #step(seats: readonly Seated[], seconds: number, time: number): void {
     const ease = 1 - Math.exp(-seconds * 9)
-    for (const seat of this.#seated) {
+    for (const seat of seats) {
       const rest = seat.made.rest
       let toYaw = seat.toYaw, toPitch = seat.toPitch
       if (seat.still) { toYaw = 0; toPitch = 0 }
-      else if (!seat.touched) toYaw = (rest?.yaw ?? 0) + Math.sin(this.#time * 0.16) * (rest?.sway ?? 0)
+      else if (!seat.touched) toYaw = (rest?.yaw ?? 0) + Math.sin(time * 0.16) * (rest?.sway ?? 0)
       seat.yaw += (toYaw - seat.yaw) * ease
       seat.pitch += (toPitch - seat.pitch) * ease
       seat.close += (seat.toClose - seat.close) * ease
       // Let go, it slides home.
       if (!seat.carried) { seat.carry.x -= seat.carry.x * ease; seat.carry.y -= seat.carry.y * ease }
     }
-    this.#place()
+    this.#place(seats)
 
-    for (const seat of this.#seated) seat.made.update(seconds, this.#time)
-    this.#app.render()
+    for (const seat of seats) seat.made.update(seconds, time)
   }
 
   readonly #visibility = (): void => {
     // A hidden tab gets no frames; do not let the gap arrive as one long step.
     this.#last = 0
+  }
+
+  // ── a still ──────────────────────────────────────────────────────────
+
+  /** One frame at scene time `at`, as a PNG data URL (see the head of this
+   *  file, and `DecorStageDebug.frame`). */
+  #still(at: number): string {
+    if (this.#disposed) throw new Error('[decor-stage] no still: the stage is gone')
+    // The second cast stands in a second room, not in the one on show. A
+    // view draws from lists it keeps and edits between frames, so how a
+    // guest in the room on show was drawn on its one frame would rest on
+    // what that room had drawn before. A room made for the one draw has no
+    // before, and letting it go takes nothing from the room on show.
+    const room = this.#room()
+    const cast: Seated[] = []
+    this.#view.visible = false
+    try {
+      for (const shown of this.#seated) {
+        const seat = this.#seat(shown.artifact, room)
+        if (!seat) continue
+        cast.push(seat)
+        seat.spot = shown.spot
+        seat.still = shown.still
+        if (shown.said) seat.made.write?.(shown.said.words, shown.said.invitation)
+      }
+      for (const { seconds, time } of stillSteps(at)) this.#step(cast, seconds, time)
+      this.#app.render()
+      return this.#canvas.toDataURL('image/png')
+    } finally {
+      for (const seat of cast) {
+        try { seat.made.dispose() } catch (error) { console.warn('[decor-stage] an artifact did not let go cleanly:', error) }
+      }
+      room.destroy({ children: true })
+      // The surface goes back to what it showed: bare before the scene's own
+      // first frame, the scene as it stands after. Nothing is stepped, and
+      // the loop's clock is not touched: the time a still took reaches the
+      // scene as any stall does, as one short step.
+      this.#view.visible = this.#drawn
+      try { this.#app.render() }
+      finally { this.#view.visible = true }
+    }
   }
 
   // ── hands ────────────────────────────────────────────────────────────
