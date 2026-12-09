@@ -1,4 +1,4 @@
-// games/solomon/resident-chat.spec.ts
+// games/solomon/hive/resident-chat.spec.ts
 //
 // What a resident's freeform chat has to get right, frozen mechanically:
 //

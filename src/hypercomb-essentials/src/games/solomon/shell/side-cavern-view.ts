@@ -4,7 +4,8 @@
 // carry her out of view. The mouth takes her back up; the way deeper, and
 // any square a story has made lead elsewhere, take her on.
 
-import { SIM_DT, TILE, WALL, BRICK, CRACKED } from '../engine/engine.js'
+import { SIM_DT, TILE } from '../engine/engine.js'
+import { BRICK, CRACKED, WALL, type Cell } from '../rooms/room-format.js'
 import { Renderer } from '../art/renderer.js'
 import { SideCavernRun, type SideCavernDefinition } from '../places/side-cavern.js'
 import { squareName } from '../rooms/labyrinth-rooms.js'
@@ -12,7 +13,6 @@ import type { MoveInput } from '../places/chamber.js'
 import type { PlaceSeed, StorySeat } from '../places/place.js'
 import { VEIL_ZOOM, veilGridPicture, type VeilDirection, type VeilLeg, type VeilPicture, type VeilRgb } from './place-veil.js'
 import type { PlaceRuntime, RuntimeArrival, RuntimeShell } from './place-runtimes.js'
-import type { Cell } from '../engine/engine.js'
 
 /** The window onto the cavern, in squares. */
 const VIEW_COLS = 20

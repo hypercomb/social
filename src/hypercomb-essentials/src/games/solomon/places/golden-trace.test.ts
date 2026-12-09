@@ -1,4 +1,4 @@
-// games/solomon/golden-trace.test.ts
+// games/solomon/places/golden-trace.test.ts
 //
 // The golden trace helper: a chained hash of every public engine field after
 // every fixed step, over a fixed list of rooms and scripted inputs. Captured
@@ -9,8 +9,9 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Engine, SIM_DT, type CombatSkillId, type Enemy, type LevelDef } from '../engine/engine.js'
-import { BUILTIN_LEVELS, PRINCESS_ROOM, fromAscii } from '../rooms/room-format.js'
+import { Engine, SIM_DT, type Enemy } from '../engine/engine.js'
+import { fromAscii, type CombatSkillId, type LevelDef } from '../rooms/room-format.js'
+import { BUILTIN_LEVELS, PRINCESS_ROOM } from '../rooms/classic-rooms.js'
 import { ROOMS } from '../rooms/labyrinth-rooms.js'
 import { SIDE_CAVERNS, SideCavernRun } from './side-cavern.js'
 

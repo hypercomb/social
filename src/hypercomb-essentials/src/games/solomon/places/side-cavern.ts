@@ -7,15 +7,17 @@
 // for the cavern's key. Like every place, ANY of its squares can be made to
 // lead elsewhere (jwize, 2026-09-22). Pure: no DOM.
 //
-//   art   — the `fromAscii` legend (levels.ts), plus
+//   art   — the `fromAscii` legend (rooms/room-format.ts), plus
 //             < the mouth   > the way deeper   : an empty square hiding a
 //             make-then-break find
 //   finds — a pickup over a brick is buried in it; over `.` it is a wand
 //           secret; over `:` the first cast walls it in and breaking pays.
 
-import { BRICK, Engine, LIFE_FULL, TILE, WALL, type Cell, type CombatSkillId, type EngineSnapshot, type LevelDef, type SpellKind, type WeaponKind } from '../engine/engine.js'
-import { fromAscii } from '../rooms/room-format.js'
-import { SquarePasses } from '../rooms/labyrinth-rooms.js'
+import { Engine, LIFE_FULL, TILE, type EngineSnapshot } from '../engine/engine.js'
+import {
+  BRICK, WALL, fromAscii, type Cell, type CombatSkillId, type LevelDef, type SpellKind, type WeaponKind,
+} from '../rooms/room-format.js'
+import { SquarePasses } from './labyrinth-journey.js'
 
 export interface SideCavernDefinition {
   /** The place id — /^[a-z0-9-]{1,64}$/. */

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { BRICK, CRACKED, SIM_DT, TILE, WALL, type Engine } from '../engine/engine.js'
+import { SIM_DT, TILE, type Engine } from '../engine/engine.js'
+import { BRICK, CRACKED, WALL } from '../rooms/room-format.js'
 import { SIDE_CAVERNS, SideCavernRun, type CavernStep } from '../places/side-cavern.js'
 import { SideCavernRuntime } from './side-cavern-view.js'
-import { LabyrinthJourney } from '../rooms/labyrinth-rooms.js'
+import { LabyrinthJourney } from '../places/labyrinth-journey.js'
 import type { RuntimeShell } from './place-runtimes.js'
 
 function picture(engine: Engine, around = 10): string {

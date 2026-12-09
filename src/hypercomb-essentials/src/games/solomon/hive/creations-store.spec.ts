@@ -4,9 +4,9 @@
 // nothing is written before the record has been read from the pool.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LevelDef } from '../engine/engine.js'
+import type { LevelDef } from '../rooms/room-format.js'
 
-type Levels = typeof import('../rooms/room-format.js')
+type Levels = typeof import('./creations-store.js')
 
 const TILES = [1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1]
 const base = { cols: 6, rows: 4, tiles: TILES, player: { col: 1, row: 2 }, door: { col: 4, row: 2 }, mirrors: [] }
@@ -47,7 +47,7 @@ async function settle(): Promise<void> {
 /** A fresh copy of the module, its document opened (and so waiting on the Store). */
 async function fresh(): Promise<Levels> {
   vi.resetModules()
-  const levels = await import('../rooms/room-format.js')
+  const levels = await import('./creations-store.js')
   levels.loadCreations()
   return levels
 }

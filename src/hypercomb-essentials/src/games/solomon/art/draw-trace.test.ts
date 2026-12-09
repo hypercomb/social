@@ -1,4 +1,4 @@
-// games/solomon/draw-trace.test.ts
+// games/solomon/art/draw-trace.test.ts
 //
 // A recording 2D context for the renderer's cut check: every call and every
 // property set is written down (numbers rounded), so a log can be hashed

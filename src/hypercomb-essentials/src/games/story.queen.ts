@@ -14,11 +14,11 @@ import { seatAt, splitEntranceKey } from './solomon/places/place.js'
 // needed only when the word runs, so they load then, once — and a tile whose
 // face is the game warms them before that (the tile walk). Only the entrance
 // key stays static: `refuse` answers synchronously.
-type Solomon = typeof import('./solomon/rooms/room-format.js') & typeof import('./solomon/places/places.js') & typeof import('./solomon/places/story.js')
+type Solomon = typeof import('./solomon/hive/creations-store.js') & typeof import('./solomon/places/places.js') & typeof import('./solomon/places/story.js')
   & typeof import('./solomon/places/story-addons.js') & typeof import('./solomon/hive/story-tiles.js') & typeof import('./solomon/hive/tile-surface.js')
 let solomon: Promise<Solomon> | null = null
 const loadSolomon = (): Promise<Solomon> => solomon ??= Promise.all([
-  import('./solomon/rooms/room-format.js'), import('./solomon/places/places.js'), import('./solomon/places/story.js'),
+  import('./solomon/hive/creations-store.js'), import('./solomon/places/places.js'), import('./solomon/places/story.js'),
   import('./solomon/places/story-addons.js'), import('./solomon/hive/story-tiles.js'), import('./solomon/hive/tile-surface.js'),
 ]).then(parts => Object.assign({}, ...parts) as Solomon).catch(error => { solomon = null; throw error })
 

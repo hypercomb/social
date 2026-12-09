@@ -3,7 +3,7 @@
 // view is a projection of ordinary hive children. Nothing writes on a physics
 // tick: a journey holds its changed tile projection until that journey ends.
 
-import type { Cell, LevelDef } from '../engine/engine.js'
+import type { Cell, LevelDef } from '../rooms/room-format.js'
 import { squareName, type RoomDef } from '../rooms/labyrinth-rooms.js'
 import { isMenuAction, type MenuOption } from './menu-words.js'
 import type { StorySeedTile } from '../places/story-addons.js'

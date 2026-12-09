@@ -1,4 +1,4 @@
-// games/solomon/resident-chat.ts
+// games/solomon/hive/resident-chat.ts
 //
 // FREE, IN-CHARACTER CHAT WITH A SOLOMON RESIDENT — the AI writes what they
 // say. The deterministic script (`WorldWorld.talk()` in rpg-overworld.ts)

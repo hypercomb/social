@@ -7,7 +7,7 @@ import {
 import { entranceKey, routeTo, splitEntranceKey, validateStory, type PlaceStep } from './place.js'
 import { ATTAINMENTS } from './attainments.js'
 import { storyRefs } from './story-when.js'
-import { COMBAT_SKILLS } from '../engine/engine.js'
+import { COMBAT_SKILLS } from '../rooms/room-format.js'
 
 describe('STORY', () => {
   it('has exactly the twenty-three seats the spec pins, in order', () => {

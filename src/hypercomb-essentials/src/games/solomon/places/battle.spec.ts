@@ -1,4 +1,4 @@
-// games/solomon/battle.spec.ts
+// games/solomon/places/battle.spec.ts
 //
 // The Hush — Solomon's Key's own duel state, weapons, spells and their
 // steles/chests/barriers — exercised entirely through the pure Engine class.
@@ -14,10 +14,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { GOLDEN_WRITE, Trace, readGolden, writeGolden } from './golden-trace.test.js'
-import {
-  COMBAT_SKILLS, EMPTY, Engine, FIGHTERS, SIM_DT, TILE, WALL,
-  type CombatSkillId, type EnemySpawn, type ItemSpawn, type LevelDef,
-} from '../engine/engine.js'
+import { Engine, FIGHTERS, SIM_DT, TILE } from '../engine/engine.js'
+import { COMBAT_SKILLS, EMPTY, WALL, type CombatSkillId, type EnemySpawn, type ItemSpawn, type LevelDef } from '../rooms/room-format.js'
 
 // ── the fixture room ─────────────────────────────────────────────────────
 // A bordered box, floor along the second-to-last row, everything else EMPTY.

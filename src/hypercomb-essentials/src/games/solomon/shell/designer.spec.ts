@@ -1,4 +1,4 @@
-// games/solomon/designer.spec.ts
+// games/solomon/shell/designer.spec.ts
 //
 // The level designer is sticky (the canvas survives a close or reload), Save
 // files a creation by identity rather than by name, and a saved level can be
@@ -7,29 +7,30 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Saved creations and the draft live in module-level pool documents now
-// (levels.ts), which a localStorage clear does not reset: every test gets
+// (hive/creations-store.ts), which a localStorage clear does not reset: every test gets
 // fresh modules, so each starts from an empty store and reads the legacy
 // keys anew.
 let Designer: typeof import('./designer.js').Designer
 let STELE_CHEST_TOOLS: typeof import('./designer.js').STELE_CHEST_TOOLS
 let SolomonOverlay: typeof import('./designer-overlay.js').SolomonOverlay
-let emptyLevel: typeof import('../rooms/room-format.js').emptyLevel
-let forgetCreations: typeof import('../rooms/room-format.js').forgetCreations
+let emptyLevel: typeof import('../rooms/creations.js').emptyLevel
+let forgetCreations: typeof import('../hive/creations-store.js').forgetCreations
 let fromAscii: typeof import('../rooms/room-format.js').fromAscii
-let loadCreations: typeof import('../rooms/room-format.js').loadCreations
+let loadCreations: typeof import('../hive/creations-store.js').loadCreations
 let sanitizeLevel: typeof import('../rooms/room-format.js').sanitizeLevel
-let uniqueCreationName: typeof import('../rooms/room-format.js').uniqueCreationName
-let COMBAT_SKILLS: typeof import('../engine/engine.js').COMBAT_SKILLS
-let EMPTY: typeof import('../engine/engine.js').EMPTY
-let WALL: typeof import('../engine/engine.js').WALL
+let uniqueCreationName: typeof import('../rooms/creations.js').uniqueCreationName
+let COMBAT_SKILLS: typeof import('../rooms/room-format.js').COMBAT_SKILLS
+let EMPTY: typeof import('../rooms/room-format.js').EMPTY
+let WALL: typeof import('../rooms/room-format.js').WALL
 
 beforeEach(async () => {
   localStorage.clear()
   vi.resetModules()
   ;({ Designer, STELE_CHEST_TOOLS } = await import('./designer.js'))
   ;({ SolomonOverlay } = await import('./designer-overlay.js'))
-  ;({ emptyLevel, forgetCreations, fromAscii, loadCreations, sanitizeLevel, uniqueCreationName } = await import('../rooms/room-format.js'))
-  ;({ COMBAT_SKILLS, EMPTY, WALL } = await import('../engine/engine.js'))
+  ;({ emptyLevel, uniqueCreationName } = await import('../rooms/creations.js'))
+  ;({ forgetCreations, loadCreations } = await import('../hive/creations-store.js'))
+  ;({ COMBAT_SKILLS, EMPTY, WALL, fromAscii, sanitizeLevel } = await import('../rooms/room-format.js'))
 })
 
 describe('Solomon designer creations', () => {

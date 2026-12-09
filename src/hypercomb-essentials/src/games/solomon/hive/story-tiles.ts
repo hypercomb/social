@@ -5,8 +5,7 @@
 // and nothing here may be — a story add-on is put away and taken back, only.
 import { SignatureService } from '@hypercomb/core'
 import { conceal, listConcealed, reveal } from '../../../concealment/concealment.js'
-import { readStoryBundle } from '../places/story-addons.js'
-import type { StorySeedTile } from '../places/story-addons.js'
+import { readStoryBundle, type StorySeedTile } from '../places/story-addons.js'
 import type { SolomonTileSurface } from './tile-surface.js'
 
 /** The concealment scope — the word's own name for the kind of thing. */

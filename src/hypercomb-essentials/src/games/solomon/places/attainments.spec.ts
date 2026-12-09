@@ -6,7 +6,7 @@ import {
 import { STORY_BOARDS } from './story.js'
 import { storyRefs, type StoryFacts } from './story-when.js'
 import type { SigilRequirement } from '../rooms/labyrinth-rooms.js'
-import { COMBAT_SKILLS } from '../engine/engine.js'
+import { COMBAT_SKILLS } from '../rooms/room-format.js'
 import { SKILL_NAMES } from './skill-names.js'
 
 // A `StoryFacts` stub built from plain lists — never a real journey, never a

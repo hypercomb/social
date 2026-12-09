@@ -12,9 +12,8 @@
 
 import { storyHolds, type StoryFacts, type StoryWhen } from './story-when.js'
 import { STORY_BOARDS, STORY_GUIDE, type GuideStep, type StoryBoard } from './story.js'
-import type { TreasureKind } from './look-words.js'
-import type { PlaceSprite } from './look-words.js'
-import type { CombatSkillId, SpellKind, WeaponKind } from '../engine/engine.js'
+import type { PlaceSprite, TreasureKind } from './look-words.js'
+import type { CombatSkillId, SpellKind, WeaponKind } from '../rooms/room-format.js'
 
 export type AttainmentKind = 'item' | 'piece' | 'knowledge' | 'place' | 'task' | 'contribution' | 'ability' | 'weapon' | 'spell'
 export type AttainmentArt =

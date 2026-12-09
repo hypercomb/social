@@ -1,6 +1,6 @@
 // The names a player reads for the six skills. The engine never reads them.
 
-import type { CombatSkillId } from '../engine/engine.js'
+import type { CombatSkillId } from '../rooms/room-format.js'
 
 /** Feeds `labyrinth-view.ts`'s in-room prompt and `attainments.ts`'s registry —
  *  never a second, parallel name table. */

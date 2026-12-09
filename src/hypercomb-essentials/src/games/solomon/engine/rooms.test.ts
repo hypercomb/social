@@ -1,4 +1,4 @@
-// games/solomon/rooms.test.ts
+// games/solomon/engine/rooms.test.ts
 //
 // The small rooms and stepping helpers the engine specs share. Out of the
 // build and out of spec collection; the specs import it.

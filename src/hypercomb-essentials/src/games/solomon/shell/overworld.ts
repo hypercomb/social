@@ -1,4 +1,4 @@
-// games/solomon/overworld.ts
+// games/solomon/shell/overworld.ts
 //
 // The Zelda-like overworld that strings the caverns together. The play areas are
 // no longer isolated boxes — they're chambers in one big cave system, and you
@@ -14,7 +14,7 @@
 // The overlay owns the loop + input and switches between this and the platformer
 // engine: walk into a mouth to drop into that cavern; clear it to surface here.
 
-import { glowSprite } from '../art/renderer.js'
+import { glowSprite } from '../art/palette.js'
 
 export const OTILE = 28
 

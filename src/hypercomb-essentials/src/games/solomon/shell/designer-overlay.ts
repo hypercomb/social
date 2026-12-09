@@ -1,4 +1,4 @@
-// games/solomon/overlay.ts
+// games/solomon/shell/designer-overlay.ts
 //
 // The full-screen game shell. Owns the DOM (backdrop, toolbar, canvas, banners),
 // the requestAnimationFrame loop, keyboard input for play, and pointer input for
@@ -7,17 +7,18 @@
 // down on close. The SolomonDrone owns its lifecycle (open/close).
 
 import { EffectBus } from '@hypercomb/core'
-import { Engine, TILE, SIM_DT, COMBAT_SKILLS, type CombatSkillId, type LevelDef } from '../engine/engine.js'
+import { Engine, TILE, SIM_DT } from '../engine/engine.js'
+import { COMBAT_SKILLS, cloneLevel, type CombatSkillId, type LevelDef } from '../rooms/room-format.js'
 import { SKILL_NAMES } from '../places/skill-names.js'
 import { Renderer } from '../art/renderer.js'
 import { Designer, TOOLS, type Tool } from './designer.js'
-import {
-  BUILTIN_LEVELS, PRINCESS_ROOM, SEAL_TOTAL,
-  loadCustomLevels, loadCreations, forgetCreations, uniqueCreationName, cloneLevel, type Creation,
-} from '../rooms/room-format.js'
+import { loadCustomLevels, loadCreations, forgetCreations } from '../hive/creations-store.js'
+import { BUILTIN_LEVELS, PRINCESS_ROOM, SEAL_TOTAL } from '../rooms/classic-rooms.js'
+import { uniqueCreationName, type Creation } from '../rooms/creations.js'
 import { Overworld, OverworldView, type NodeDef } from './overworld.js'
 import { Shaker, ParticleField, easeOutBack, ARCADE } from '../../juice.js'
 import { GameAudio } from '../../audio.js'
+import { playSound } from '../sound/sound-board.js'
 import { isTyping } from '../../../keyboard/typing-focus.js'
 
 const STYLE_ID = 'sol-overlay-styles'
@@ -636,43 +637,10 @@ export class SolomonOverlay {
 
   // ── juice: shake + particles + level intro ───────────────
 
-  /** Procedural SFX recipes. Each is a couple of tones / filtered noise bursts —
-   *  no assets. Intensity `k` scales the impact sounds. */
+  /** Procedural sounds from the sound board (sound/sound-board.ts); no
+   *  assets. Intensity `k` scales the impact sounds. */
   #sfx(name: string, k = 1): void {
-    const a = this.#audio
-    switch (name) {
-      case 'conjure': a.tone({ freq: 220, endFreq: 110, type: 'triangle', dur: 0.09, vol: 0.14 }); a.noise({ dur: 0.12, vol: 0.06, filter: 'lowpass', freq: 420 }); break
-      case 'dispel': a.tone({ freq: 160, endFreq: 320, type: 'triangle', dur: 0.08, vol: 0.12 }); a.tone({ freq: 1320, dur: 0.05, vol: 0.05, delay: 0.02 }); a.tone({ freq: 1760, dur: 0.05, vol: 0.04, delay: 0.05 }); break
-      case 'deny': a.tone({ freq: 110, endFreq: 95, type: 'square', dur: 0.05, vol: 0.05 }); a.noise({ dur: 0.04, vol: 0.03, filter: 'lowpass', freq: 300 }); break
-      case 'secret': for (const [i, f] of [880, 1174, 1568, 2093].entries()) a.tone({ freq: f, dur: i === 3 ? 0.22 : 0.09, vol: 0.09, delay: i * 0.07 }); a.noise({ dur: 0.35, vol: 0.03, filter: 'highpass', freq: 5200 }); break
-      case 'reveal': a.tone({ freq: 660, dur: 0.06, vol: 0.08 }); a.tone({ freq: 990, dur: 0.1, vol: 0.08, delay: 0.05 }); break
-      // The dowsing hum — soft detuned partials, no attack transient: felt more than heard.
-      case 'resonate': a.tone({ freq: 392, endFreq: 415, type: 'sine', dur: 0.28, vol: 0.045, attack: 0.06 }); a.tone({ freq: 588, dur: 0.22, vol: 0.03, delay: 0.04, attack: 0.05 }); break
-      case 'resonateHot': a.tone({ freq: 523, endFreq: 554, type: 'sine', dur: 0.3, vol: 0.06, attack: 0.04 }); a.tone({ freq: 784, dur: 0.26, vol: 0.045, delay: 0.03, attack: 0.04 }); a.tone({ freq: 1046, dur: 0.18, vol: 0.03, delay: 0.1 }); break
-      case 'crack': a.noise({ dur: 0.06, vol: 0.1, filter: 'highpass', freq: 1200 }); a.tone({ freq: 130, endFreq: 70, dur: 0.06, vol: 0.06 }); break
-      case 'shatter': a.noise({ dur: 0.2, vol: 0.14, filter: 'bandpass', freq: 500, endFreq: 200, q: 0.8 }); a.tone({ freq: 120, endFreq: 60, type: 'square', dur: 0.09, vol: 0.05 }); break
-      case 'jump': a.tone({ freq: 300, endFreq: 430, dur: 0.06, vol: 0.1 }); break
-      case 'land': a.tone({ freq: 90, endFreq: 60, dur: 0.08, vol: 0.06 + 0.08 * k }); a.noise({ dur: 0.07, vol: 0.04 + 0.06 * k, filter: 'lowpass', freq: 260 }); break
-      case 'fireball': a.noise({ dur: 0.15, vol: 0.1, filter: 'highpass', freq: 2000, endFreq: 600 }); a.tone({ freq: 200, endFreq: 90, dur: 0.14, vol: 0.09 }); break
-      case 'pickup': a.tone({ freq: 880, dur: 0.07, vol: 0.09 }); a.tone({ freq: 1320, dur: 0.09, vol: 0.08, delay: 0.05 }); break
-      case 'key': a.tone({ freq: 660, dur: 0.08, vol: 0.1 }); a.tone({ freq: 880, dur: 0.08, vol: 0.1, delay: 0.08 }); a.tone({ freq: 1100, dur: 0.14, vol: 0.1, delay: 0.16 }); break
-      case 'hourglass': for (let i = 0; i < 4; i++) a.tone({ freq: 700 + i * 160, dur: 0.05, vol: 0.07, delay: i * 0.05 }); break
-      case 'doorOpen': a.tone({ freq: 98, dur: 0.8, vol: 0.12, attack: 0.02 }); a.tone({ freq: 784, dur: 0.3, vol: 0.05, delay: 0.15 }); a.tone({ freq: 988, dur: 0.35, vol: 0.05, delay: 0.28 }); a.tone({ freq: 1175, dur: 0.4, vol: 0.05, delay: 0.42 }); break
-      case 'clear': for (const [i, f] of [523, 659, 784, 1047].entries()) a.tone({ freq: f, dur: 0.16, vol: 0.11, delay: i * 0.09 }); break
-      case 'kill': a.tone({ freq: 260, endFreq: 90, type: 'square', dur: 0.12, vol: 0.09 }); a.noise({ dur: 0.1, vol: 0.07, filter: 'lowpass', freq: 700 }); break
-      case 'poof': a.noise({ dur: 0.14, vol: 0.05, filter: 'lowpass', freq: 500 }); break
-      case 'spit': a.tone({ freq: 320, endFreq: 180, type: 'sawtooth', dur: 0.09, vol: 0.06 }); a.noise({ dur: 0.05, vol: 0.04, filter: 'highpass', freq: 1600 }); break
-      case 'spawn': a.tone({ freq: 110, type: 'sawtooth', dur: 0.14, vol: 0.07 }); a.tone({ freq: 113, type: 'sawtooth', dur: 0.14, vol: 0.06 }); break
-      case 'death': a.tone({ freq: 400, endFreq: 60, type: 'sawtooth', dur: 0.35, vol: 0.13 }); a.noise({ dur: 0.18, vol: 0.1, filter: 'lowpass', freq: 300, delay: 0.05 }); a.duck(0.5, 1.2); break
-      case 'gameover': a.tone({ freq: 196, dur: 0.4, vol: 0.12 }); a.tone({ freq: 147, dur: 0.7, vol: 0.12, delay: 0.35 }); break
-      case 'bell': a.tone({ freq: 1568, dur: 0.2, vol: 0.08 }); a.tone({ freq: 2093, dur: 0.24, vol: 0.06, delay: 0.03 }); break
-      case 'fairy': for (let i = 0; i < 3; i++) a.tone({ freq: 1047 + i * 262, dur: 0.07, vol: 0.06, delay: i * 0.05 }); break
-      case 'lowLife': a.tone({ freq: 440, endFreq: 436, dur: 0.3, vol: 0.1 }); break
-      case 'tick': a.tone({ freq: 1200, type: 'square', dur: 0.018, vol: 0.04 }); break
-      case 'ding': a.tone({ freq: 1047, dur: 0.14, vol: 0.09 }); break
-      case 'descend': a.noise({ dur: 0.35, vol: 0.08, filter: 'lowpass', freq: 900, endFreq: 200 }); break
-      case 'surface': a.noise({ dur: 0.35, vol: 0.07, filter: 'lowpass', freq: 200, endFreq: 900 }); break
-    }
+    playSound(this.#audio, name, k)
   }
 
   /** Read the post-update engine state and convert meaningful changes into

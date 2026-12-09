@@ -12,7 +12,7 @@
 
 import { drawPlace } from './island-places.js'
 import type { PlaceSprite, TreasureKind } from '../places/look-words.js'
-import type { CombatSkillId } from '../engine/engine.js'
+import type { CombatSkillId } from '../rooms/room-format.js'
 
 const INK = '#1c1230'
 const TAU = Math.PI * 2

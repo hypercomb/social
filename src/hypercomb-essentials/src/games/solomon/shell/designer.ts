@@ -1,4 +1,4 @@
-// games/solomon/designer.ts
+// games/solomon/shell/designer.ts
 //
 // Level designer logic. Holds the LevelDef being edited and a paint tool; the
 // overlay owns the DOM toolbar + canvas events and calls in here. Kept separate
@@ -7,10 +7,12 @@
 // + door singletons, every item pickup (incl. seals / constellation panels /
 // wings), every foe kind, and both demon-mirror flavours.
 
-import { EMPTY, WALL, BRICK, type LevelDef, type Cell, type CombatSkillId, type EnemyKind, type ItemKind, type MirrorKind } from '../engine/engine.js'
 import {
-  cloneLevel, emptyLevel, sanitizeLevel, saveCreation, loadDesignerDraft, saveDesignerDraft, type Creation,
+  BRICK, EMPTY, WALL, cloneLevel, sanitizeLevel, type Cell, type CombatSkillId, type EnemyKind, type ItemKind,
+  type LevelDef, type MirrorKind,
 } from '../rooms/room-format.js'
+import { saveCreation, loadDesignerDraft, saveDesignerDraft } from '../hive/creations-store.js'
+import { emptyLevel, type Creation } from '../rooms/creations.js'
 
 const ITEM_TOOLS = {
   key: 'key', bell: 'bell', jewel: 'jewel', treasure: 'treasure', jar: 'jar', scroll: 'scroll',

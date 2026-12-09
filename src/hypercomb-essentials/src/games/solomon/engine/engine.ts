@@ -1,4 +1,4 @@
-// games/solomon/engine.ts
+// games/solomon/engine/engine.ts
 //
 // Solomon's Key — pure game engine. Framework-free: no DOM, no Pixi, no IoC.
 // The overlay drives it (input + a fixed-timestep update loop) and the renderer
@@ -24,80 +24,12 @@
 //     fireball scroll. Solomon's Seals, constellation panels (→ a fairy bonus
 //     room) and Golden Wings (→ a warp) drive the meta-progression.
 
+import {
+  EMPTY, WALL, BRICK, CRACKED, COMBAT_SKILLS,
+  type Cell, type EnemyKind, type ItemSpawn, type MirrorKind, type LevelDef, type CombatSkillId, type WeaponKind, type SpellKind,
+} from '../rooms/room-format.js'
+
 export const TILE = 32
-
-// Tile codes. EMPTY is passable. WALL is the permanent grey stone (immovable —
-// the wand can't touch it). BRICK is the breakable orange block the wand creates
-// and destroys. CRACKED is a brick that's taken one head-butt — a second head-hit
-// finishes it (the wand still clears either in a single cast).
-export const EMPTY = 0
-export const WALL = 1
-export const BRICK = 2
-export const CRACKED = 3
-export type TileCode = 0 | 1 | 2 | 3
-
-export interface Cell { col: number; row: number }
-
-// The faithful NES foes. Each archetype has a distinct movement + kill rule.
-export type EnemyKind =
-  | 'goblin' | 'gargoil' | 'ghost' | 'demonhead' | 'dragon' | 'panel'
-  | 'neul' | 'saramandor' | 'sparkball'
-export interface EnemySpawn extends Cell { kind?: EnemyKind; dir?: 1 | -1 }
-
-// Pickups. `key` opens the door; `jewel` / `treasure` are pure score; `bell`
-// frees a fairy; `jar` / `superjar` load the fireball scroll; `scroll` widens it;
-// `hourglass` / `hourglassHalf` reset the life meter; `fairy` counts toward an
-// extra life; `life` is a 1-up. The meta items: `seal` (a Solomon's Seal, kept
-// permanently), `zodiac` (a constellation panel — clear the room holding it to
-// reach a bonus room), `wings` (Golden Wings — clear holding it to warp ahead).
-// A `hidden` item sits inside a brick — destroy the covering block to reveal it.
-export type ItemKind =
-  | 'key' | 'jewel' | 'treasure' | 'bell' | 'jar' | 'superjar' | 'scroll'
-  | 'hourglass' | 'hourglassHalf' | 'fairy' | 'life' | 'seal' | 'zodiac' | 'wings'
-  | 'pageTime' | 'pageSpace' | 'princess'
-  // The Hush's own interactables: a stele teaches a spell/stance, a chest hands
-  // over a weapon (both E-gated, never touch-triggered), a barrier is a sealed
-  // WALL cell that opens the instant its `needs` skill enters the kit.
-  | 'stele' | 'chest' | 'barrier'
-// `hidden` items sit inside a brick (break it to reveal). `secret` items sit in an
-// EMPTY cell, invisible, and materialise only when Dana waves his wand over them —
-// the signature Solomon's Key reveal. A secret is also `hidden` until found. A
-// `deep` secret is the classic make-then-break find: the first cast walls it in
-// (the brick forms as normal) and only BREAKING that brick uncovers the item.
-// `gives`/`needs` are the Hush's own fields: a stele/chest `gives` a CombatSkillId
-// on E; a barrier `needs` one to open.
-export interface ItemSpawn extends Cell {
-  kind: ItemKind; hidden?: boolean; secret?: boolean; deep?: boolean; value?: number
-  gives?: CombatSkillId; needs?: CombatSkillId
-}
-
-// A demon mirror — a generator that emits a steady stream of one foe kind.
-export type MirrorKind = 'demonhead' | 'saramandor'
-export interface MirrorSpawn extends Cell { kind?: MirrorKind }
-
-export interface LevelDef {
-  name: string
-  cols: number
-  rows: number
-  /** rows*cols tile codes, row-major. */
-  tiles: number[]
-  player: Cell
-  door: Cell
-  enemies: EnemySpawn[]
-  items: ItemSpawn[]
-  mirrors: MirrorSpawn[]
-  /** Starting life-meter value (defaults to LIFE_FULL). */
-  lifeStart?: number
-  /** Visual theme the renderer bakes the room with (per-shrine identity):
-   *  'sandstone' | 'verdant' | 'crystal' | 'abyss'. Defaults to sandstone. */
-  theme?: string
-  /** Room doors are traversed explicitly by the interconnected labyrinth. */
-  interconnected?: boolean
-  /** A gap in the bottom row falls forever: whatever drops through it is
-   *  lost (a side-view cavern's pits). Off, the level's edge is stone all
-   *  round, as every room has always had. */
-  pits?: boolean
-}
 
 export type GameState = 'playing' | 'won' | 'dead' | 'gameover' | 'complete'
 
@@ -149,12 +81,6 @@ export interface Enemy extends Body {
 /** The five foe kinds a Hush can ever mark. Every other kind is untouched. */
 export const FIGHTERS = new Set<EnemyKind>(['goblin', 'gargoil', 'dragon', 'saramandor', 'neul'])
 
-/** The stance plus the five things it lets Dana wield — renamed from an
- *  earlier draft's `AttainmentId`; nothing else in this repo used that name. */
-export type CombatSkillId = 'stand' | 'ward' | 'sickle' | 'ember' | 'sling' | 'hold'
-export const COMBAT_SKILLS: readonly CombatSkillId[] = ['stand', 'ward', 'sickle', 'ember', 'sling', 'hold']
-export type WeaponKind = 'sickle' | 'sling'
-export type SpellKind = 'ward' | 'ember' | 'hold'
 
 export type BattlePhase = 'closing' | 'exchange' | 'parting'
 export type BattleEnd = 'won' | 'parted' | 'hurt' | 'stalemate'

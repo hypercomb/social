@@ -20,8 +20,8 @@ const surface = {
 /** The hive's one hidden pool, as a set: what is put away, by signature. */
 const hidden = new Map<string, { sig: string; scope: string; label: string; from: string; deletable: boolean; state: 'hidden' }>()
 const creations: { id: string; savedAt: number; level: unknown }[] = []
-vi.mock('./solomon/rooms/room-format.js', async importOriginal => ({
-  ...(await importOriginal<typeof import('./solomon/rooms/room-format.js')>()),
+vi.mock('./solomon/hive/creations-store.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('./solomon/hive/creations-store.js')>()),
   loadCreations: () => creations,
 }))
 vi.mock('../concealment/concealment.js', () => ({

@@ -11,13 +11,15 @@
 // same runtime contracts (M5); this file only ever calls `PlaceRuntime`'s
 // own methods and never reaches into a labyrinth-specific concept directly.
 
-import { LabyrinthJourney } from '../rooms/labyrinth-rooms.js'
-import type { CombatSkillId, Engine } from '../engine/engine.js'
+import { LabyrinthJourney } from '../places/labyrinth-journey.js'
+import type { Engine } from '../engine/engine.js'
+import type { CombatSkillId } from '../rooms/room-format.js'
 import { LABYRINTH_ROOM_CSS } from './labyrinth-view.js'
 import { createSolomonTileSurface, type SolomonTileSurface, type LoadedTileRoom } from '../hive/tile-surface.js'
 import { PlaceVeil, PLACE_VEIL_CSS, type VeilLeg } from './place-veil.js'
 import { SolomonOverlay } from './designer-overlay.js'
 import { GameAudio } from '../../audio.js'
+import { playSound } from '../sound/sound-board.js'
 import { SaveSlotStore } from '../hive/save-slots.js'
 import { PlacePath, entranceKey, seatAt, seatsOf, splitEntranceKey, MAX_PATH_DEPTH } from '../places/place.js'
 import { ROOT_PLACE, STORY, STORY_BOARDS, type GuideStep } from '../places/story.js'
@@ -594,43 +596,11 @@ export class SolomonLabyrinthOverlay {
     if (this.journey.completed.has('starbloom')) this.#message('The Pyramid of Accord is open. You found its heart! Return to the world to revisit your discoveries.')
   }
 
-  /** The one sound dispatch point (M5/M8): short blips through the shared
-   *  `GameAudio` helpers. Exact tones are a combat-role implementation
-   *  choice, not pinned by any source beyond "short combat blips" (§1 M5). */
+  /** The one sound dispatch point (M5/M8): short blips from the sound board
+   *  (sound/sound-board.ts). */
   #sound(kind: ChamberSound | 'door-in' | 'door-out' | 'door-locked'
     | 'hush' | 'duel' | 'strike' | 'stagger' | 'parry' | 'ward' | 'ember' | 'bat' | 'clang' | 'catch'): void {
-    const TONE: Readonly<Record<string, { freq: number; endFreq: number; dur: number; vol: number }>> = {
-      'door-in': { freq: 440, endFreq: 880, dur: 0.22, vol: 0.07 },
-      'door-out': { freq: 660, endFreq: 880, dur: 0.22, vol: 0.07 },
-      'door-locked': { freq: 220, endFreq: 180, dur: 0.14, vol: 0.05 },
-      push: { freq: 300, endFreq: 260, dur: 0.08, vol: 0.05 },
-      latch: { freq: 520, endFreq: 640, dur: 0.12, vol: 0.05 },
-      read: { freq: 700, endFreq: 700, dur: 0.08, vol: 0.04 },
-      lit: { freq: 880, endFreq: 1040, dur: 0.14, vol: 0.05 },
-      complete: { freq: 660, endFreq: 990, dur: 0.3, vol: 0.07 },
-      unlock: { freq: 500, endFreq: 760, dur: 0.18, vol: 0.06 },
-      pull: { freq: 340, endFreq: 300, dur: 0.1, vol: 0.05 },
-      wand: { freq: 600, endFreq: 500, dur: 0.1, vol: 0.05 },
-      seal: { freq: 400, endFreq: 400, dur: 0.3, vol: 0.06 },
-      settle: { freq: 460, endFreq: 460, dur: 0.12, vol: 0.05 },
-      open: { freq: 620, endFreq: 780, dur: 0.16, vol: 0.06 },
-      claim: { freq: 660, endFreq: 990, dur: 0.24, vol: 0.06 },
-      finale: { freq: 500, endFreq: 1000, dur: 0.6, vol: 0.08 },
-      caught: { freq: 180, endFreq: 90, dur: 0.35, vol: 0.08 },
-      crush: { freq: 240, endFreq: 120, dur: 0.2, vol: 0.07 },
-      hush: { freq: 220, endFreq: 160, dur: 0.3, vol: 0.05 },
-      duel: { freq: 500, endFreq: 700, dur: 0.2, vol: 0.06 },
-      strike: { freq: 700, endFreq: 500, dur: 0.06, vol: 0.05 },
-      stagger: { freq: 300, endFreq: 200, dur: 0.14, vol: 0.05 },
-      parry: { freq: 900, endFreq: 700, dur: 0.06, vol: 0.05 },
-      ward: { freq: 800, endFreq: 1000, dur: 0.1, vol: 0.05 },
-      ember: { freq: 600, endFreq: 300, dur: 0.2, vol: 0.06 },
-      bat: { freq: 500, endFreq: 400, dur: 0.06, vol: 0.04 },
-      clang: { freq: 250, endFreq: 200, dur: 0.08, vol: 0.05 },
-      catch: { freq: 800, endFreq: 800, dur: 0.05, vol: 0.04 },
-    }
-    const tone = TONE[kind]
-    if (tone) this.#audio.tone(tone)
+    playSound(this.#audio, kind)
   }
 
   // -- key / touch input ------------------------------------------------------
