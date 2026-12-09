@@ -1,0 +1,30 @@
+{
+  // The harness's own typecheck: scripts are not typechecked by any build.
+  //   npx tsc -p scripts/journal-post-harness/tsconfig.json --noEmit     (from src/)
+  //
+  // One program for the page (DOM) and Node (the bundler, the stub, the
+  // driver, the integration spec). The entries import the journal's source,
+  // so that source is checked here too; an error reported outside this folder
+  // belongs to that file's owner. `@hypercomb/core` is this checkout's source,
+  // as the bundles take it.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "types": ["node"],
+    "paths": {
+      "@hypercomb/core": ["../../hypercomb-core/src/index.ts"]
+    }
+  },
+  "include": [
+    "./*.ts",
+    "../../hypercomb-essentials/src/global.d.ts"
+  ]
+}
