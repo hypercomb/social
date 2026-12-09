@@ -197,7 +197,13 @@ describe('every page says where it goes, once', () => {
       // the normal narration: one sentence under the video, seen
       expect(b.page).toContain('<div class="caption" aria-live="polite"><p></p></div>')
       expect(b.page).toContain('.caption{position:relative;margin:clamp(10px,2vh,22px) 0 0;')
-      expect(b.page).toContain("const editing = !!window.ioc && document.documentElement.dataset.hypercombMode !== 'visitor'")
+      // Manage needs the hive's editor itself, not a hive alone: a sealed frame hands the page a stand-in ioc.
+      expect(b.page).toContain("const editing = () => !!window.ioc && document.documentElement.dataset.hypercombMode !== 'visitor' && typeof bank()?.edit === 'function'")
+      expect(b.page).not.toContain('the words alone come and go')
+      // A bank woken after the page arms Manage when it arrives.
+      expect(b.page).toMatch(/const dubsChanged = \(\) => \{[^]*?armManage\(\)[^]*?\n  \}/)
+      // A visitor's tile list holds only the presentation they came to, never another the hive planted.
+      expect(b.page).toContain("const menu = visiting && here.length ? (data.menu || []).filter(n => n.name === here[0]) : (data.menu || [])")
       expect(b.page).toContain('.page.menu-open{grid-template-columns:230px minmax(0,1fr)')
       expect(b.page).toMatch(/aria-label="Full screen"/)
     })

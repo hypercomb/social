@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { INSTALL_FOLLOW_KEY } from '@hypercomb/runtime/host-packages'
 import { rootScreenGate } from '@hypercomb/runtime/root-screen'
 import { manageRecord } from './manage-record'
-import { hostRootScreen, hostRootShell } from './root-screen'
+import { builtInEntrances, hostRootScreen, hostRootShell } from './root-screen'
 
 vi.mock('@hypercomb/runtime/root-screen', () => ({ rootScreenGate: vi.fn(async () => {}) }))
 vi.mock('./manage-record', () => ({ manageRecord: vi.fn(() => null) }))
@@ -48,9 +48,42 @@ describe('what the minimal host hands the screen', () => {
     expect(verify({})).toBe(false)
   })
 
+  it('carries its entrances, mobile and desktop, in its own bytes: a name, a signature or an empty slot, and hosts', () => {
+    // jwize, 2026-12-04: "the signatures for these are embedded and always options to go back to from ?root".
+    const entrances = builtInEntrances()
+    expect(hostRootShell().entrances!()).toBe(entrances)
+    expect(entrances.map(entry => entry.name).sort()).toEqual(['desktop', 'mobile'])
+    for (const entry of entrances) {
+      expect(entry.sig === '' || /^[a-f0-9]{64}$/.test(entry.sig)).toBe(true)
+      expect(entry.hosts.length).toBeGreaterThan(0)
+    }
+    // They are bundled (an import), never fetched: the pin that verified this bundle vouches for them.
+    const source = readFileSync(join(here, 'root-screen.ts'), 'utf8')
+    expect(source).toMatch(/import ENTRANCES from '\.\/entrances\.json'/)
+    expect(source).not.toMatch(/fetch\(/)
+  })
+
   it('passes on the entry\'s import-map cache, and leaves it out when there is none', () => {
     const cache = async (): Promise<void> => {}
     expect(hostRootShell(cache).cacheImportMap).toBe(cache)
+  })
+
+  // jwize, 2026-12-08: "fix the root screen naming desktop while on mobile".
+  it('says mobile is in effect when the kept view is mobile, and nothing otherwise', async () => {
+    const docs = new Map<string, ArrayBuffer>()
+    const pool = { name: 'host:view' } as unknown as FileSystemDirectoryHandle
+    const store = { openPool: async () => (docs.has('view') ? pool : null), getPoolDoc: async () => docs.get('view') ?? null }
+    const keep = (view: string): void => { docs.set('view', new TextEncoder().encode(JSON.stringify({ v: 1, view })).buffer as ArrayBuffer) }
+    const holder = globalThis as { ioc?: unknown }
+    const before = holder.ioc
+    holder.ioc = { get: (key: string) => (key === '@hypercomb.social/Store' ? store : undefined) }
+    try {
+      expect(await hostRootShell().viewInEffect!()).toBeNull()
+      keep('mobile')
+      expect(await hostRootShell().viewInEffect!()).toBe('mobile')
+      keep('desktop')
+      expect(await hostRootShell().viewInEffect!()).toBeNull()
+    } finally { holder.ioc = before }
     expect('cacheImportMap' in hostRootShell()).toBe(false)
   })
 })
@@ -105,7 +138,9 @@ describe('where the entry stands it', () => {
   it('is handed the import-map cache through the boot context, and carried by the pinned bootstrap', () => {
     expect(MAIN).toMatch(/loadBootstrap\(\{ reason: 'cold', cacheImportMap \}\)/)
     // It notes whether the screen was asked for first: the host's default package stands aside on such a boot.
-    expect(BOOT).toMatch(/rootScreen: async \(\) => \{ rootAsked = rootIsAsked\(\); await hostRootScreen\(context\.cacheImportMap\) \},/)
+    const screen = BOOT.slice(BOOT.indexOf('rootScreen: async'), BOOT.indexOf('defaultEntry: async'))
+    expect(screen.indexOf('rootAsked = rootIsAsked()')).toBeGreaterThan(0)
+    expect(screen.indexOf('rootAsked = rootIsAsked()')).toBeLessThan(screen.indexOf('await hostRootScreen(context.cacheImportMap)'))
     expect(BOOT).toMatch(/rootScreen\?\(\): Promise<void>/)
   })
 
