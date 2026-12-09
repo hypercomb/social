@@ -55,7 +55,7 @@ const verify: VerifyIndexEvent = event => {
 }
 
 /** What the minimal host hands the screen. */
-export const hostRootShell = (cacheImportMap?: () => Promise<void>): RootScreenShell => ({
+export const hostRootShell = (cacheImportMap?: () => Promise<void>, words?: () => Promise<void>): RootScreenShell => ({
   defaultFollow: () => null,
   ownFollow: () => {
     let storage: Storage | null = null
@@ -71,10 +71,12 @@ export const hostRootShell = (cacheImportMap?: () => Promise<void>): RootScreenS
   // A root chosen here is a package to run: the desktop view, whatever was kept before.
   chose: async () => { await writeHostView('desktop') },
   ...(cacheImportMap ? { cacheImportMap } : {}),
+  // The screen stands before the runtime loads any catalog: it asks for the visitor's language itself.
+  ...(words ? { words } : {}),
 })
 
 /** The gate: resolves at once when nothing asked for the screen. */
-export const hostRootScreen = async (cacheImportMap?: () => Promise<void>): Promise<void> => {
+export const hostRootScreen = async (cacheImportMap?: () => Promise<void>, words?: () => Promise<void>): Promise<void> => {
   if (manageRecord()) return
-  await rootScreenGate(hostRootShell(cacheImportMap))
+  await rootScreenGate(hostRootShell(cacheImportMap, words))
 }

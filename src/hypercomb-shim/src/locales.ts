@@ -55,6 +55,9 @@ const verify = async (bytes: ArrayBuffer, signature: string): Promise<boolean> =
 
 let indexPromise: Promise<Record<string, string>> | null = null
 
+/** Each locale's catalog, resolved once per page. */
+const resolved = new Map<string, Promise<Record<string, string> | null>>()
+
 /** What locales this host publishes, and the signature of each. Fetched once
  *  per session; an unreachable index means no host catalogs, which the loader
  *  degrades through exactly like a failed import. */
@@ -130,7 +133,15 @@ const fetchFromOrigin = async (sig: string): Promise<ArrayBuffer | null> => {
  * like, and a corrupt catalog would render as garbage text rather than fail
  * loudly.
  */
-export const signatureCatalogs = async (locale: string): Promise<Record<string, string> | null> => {
+export const signatureCatalogs = (locale: string): Promise<Record<string, string> | null> => {
+  // Once per locale per page: the screens drawn before the runtime may have
+  // asked already (loadVisitorWords), and the runtime asks again.
+  let pending = resolved.get(locale)
+  if (!pending) resolved.set(locale, pending = resolveCatalog(locale))
+  return pending
+}
+
+const resolveCatalog = async (locale: string): Promise<Record<string, string> | null> => {
   const index = await localeIndex()
   const sig = index[locale]
   if (!sig) return null
@@ -148,6 +159,29 @@ export const signatureCatalogs = async (locale: string): Promise<Record<string, 
   await writeToPool(sig, remote)
   return decode(remote)
 }
+
+type Words = {
+  readonly locale?: string
+  registerTranslations?(namespace: string, locale: string, catalog: Record<string, string>): void
+}
+
+let visitorWords: Promise<void> | null = null
+
+/**
+ * THE VISITOR'S OWN LANGUAGE, ahead of the runtime. The bootstrap draws the
+ * root screen and the first visit's question before `initializeRuntime` loads
+ * any catalog, so it asks for this when it is about to draw one. Only the
+ * visitor's locale: every line carries its English, so English needs nothing,
+ * and a visitor who sees neither screen loads nothing early. Once per page;
+ * the runtime's own load then finds the same catalog already resolved.
+ */
+export const loadVisitorWords = (): Promise<void> => (visitorWords ??= (async () => {
+  const i18n = window.ioc?.get?.<Words>('@hypercomb.social/I18n')
+  const locale = i18n?.locale
+  if (!i18n?.registerTranslations || !locale || locale === 'en') return
+  const catalog = await signatureCatalogs(locale)
+  if (catalog) i18n.registerTranslations('app', locale, catalog)
+})().catch(() => { /* no catalog: the English stands */ }))
 
 /** Which locales this host publishes. For a language picker that should offer
  *  what is actually available rather than a list compiled into the shell. */

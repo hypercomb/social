@@ -136,11 +136,14 @@ describe('where the entry stands it', () => {
   })
 
   it('is handed the import-map cache through the boot context, and carried by the pinned bootstrap', () => {
-    expect(MAIN).toMatch(/loadBootstrap\(\{ reason: 'cold', cacheImportMap \}\)/)
+    // And the visitor's language: the screen stands before initializeRuntime loads any catalog.
+    expect(MAIN).toMatch(/loadBootstrap\(\{ reason: 'cold', cacheImportMap, words: loadVisitorWords \}\)/)
     // It notes whether the screen was asked for first: the host's default package stands aside on such a boot.
     const screen = BOOT.slice(BOOT.indexOf('rootScreen: async'), BOOT.indexOf('defaultEntry: async'))
     expect(screen.indexOf('rootAsked = rootIsAsked()')).toBeGreaterThan(0)
-    expect(screen.indexOf('rootAsked = rootIsAsked()')).toBeLessThan(screen.indexOf('await hostRootScreen(context.cacheImportMap)'))
+    expect(screen.indexOf('rootAsked = rootIsAsked()')).toBeLessThan(screen.indexOf('await hostRootScreen(context.cacheImportMap, context.words)'))
+    // The shell hands the language on to the screen.
+    expect(SOURCE).toMatch(/\.\.\.\(words \? \{ words \} : \{\}\),/)
     expect(BOOT).toMatch(/rootScreen\?\(\): Promise<void>/)
   })
 

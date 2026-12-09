@@ -130,7 +130,7 @@ import { loadBootstrap, type BootstrapHandle } from './bootstrap-loader'
 import { manageRecord } from './bootstrap/manage-record'
 import { standAtManagedSite, type UrlBaseNavigation } from './bootstrap/manage-base'
 // Locales resolve by signature from the host, never from this bundle.
-import { signatureCatalogs } from './locales'
+import { loadVisitorWords, signatureCatalogs } from './locales'
 
 import { mountSurfaces, scoreboardLine, surfaceReport } from './surfaces'
 // Only the ASKING half: the console's word and the address (storage and the
@@ -282,7 +282,8 @@ const boot = async (): Promise<void> => {
   // the preloader goes looking.
   let acquisition: BootstrapHandle | null = null
   try {
-    acquisition = await loadBootstrap({ reason: 'cold', cacheImportMap })
+    // `words`: the visitor's language, for the screens the bootstrap draws before initializeRuntime.
+    acquisition = await loadBootstrap({ reason: 'cold', cacheImportMap, words: loadVisitorWords })
   } catch (error) {
     console.error('[shim] bootstrap failed to load', error)
   }
