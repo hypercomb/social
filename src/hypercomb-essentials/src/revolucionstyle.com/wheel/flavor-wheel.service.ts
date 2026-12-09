@@ -68,7 +68,6 @@ export class FlavorWheelService extends EventTarget {
   }
 }
 
-window.ioc.register(
-  '@revolucionstyle.com/FlavorWheelService',
-  new FlavorWheelService(),
-)
+// A dependency registers nothing (documentation/atomic-modules-plan.md): the
+// one instance the hive shares is made and registered by this directory's
+// bee, flavor-wheel.drone.ts.

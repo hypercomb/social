@@ -3,7 +3,7 @@ import { Drone } from '@hypercomb/core'
 import { Application, Container, Graphics, Text, TextStyle } from 'pixi.js'
 import type { FlavorProfile } from '../journal/journal-entry.js'
 import { FLAVOR_CATEGORIES, type FlavorCategory } from './flavor-data.js'
-import type { FlavorWheelService } from './flavor-wheel.service.js'
+import { FlavorWheelService } from './flavor-wheel.service.js'
 
 // ── geometry constants ───────────────────────────────────────────
 
@@ -423,6 +423,10 @@ export class FlavorWheelDrone extends Drone {
     this.#redraw()
   }
 }
+
+// THE BEE WIRES (documentation/atomic-modules-plan.md): a dependency registers
+// nothing; its owner bee registers it, under the key `deps` above resolves.
+window.ioc.register('@revolucionstyle.com/FlavorWheelService', new FlavorWheelService())
 
 const _flavorWheel = new FlavorWheelDrone()
 window.ioc.register('@revolucionstyle.com/FlavorWheelDrone', _flavorWheel)

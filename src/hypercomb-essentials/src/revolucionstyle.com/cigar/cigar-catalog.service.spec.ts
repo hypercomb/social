@@ -25,16 +25,22 @@ const fakeStore = {
   getResource: async (sig: string) => (resources.has(sig) ? { text: async () => resources.get(sig)! } as unknown as Blob : null),
 }
 
-beforeAll(() => {
+/** Every key anything registered while this spec ran, core's own included. */
+const registered: string[] = []
+
+beforeAll(async () => {
   Object.defineProperty(window, 'ioc', {
     configurable: true,
     value: {
       get: (key: string) => (key === '@hypercomb.social/Store' ? fakeStore : undefined),
-      register: () => { /* noop */ },
+      register: (key: string) => { registered.push(key) },
       whenReady: (key: string, cb: (v: unknown) => void) => { if (key === '@hypercomb.social/Store') cb(fakeStore) },
     },
   })
-})
+  // Load the module (and core behind it) here, not inside a test: on a busy
+  // machine the first load alone can outlast a test's own time limit.
+  await import('./cigar-catalog.service.js')
+}, 60_000)
 
 const robusto: Cigar = {
   brand: 'Padron', line: '1964', name: 'Anniversary', vitola: 'Robusto',
@@ -55,5 +61,12 @@ describe('the cigar catalog index', () => {
     const later = new CigarCatalogService()
     await later.load()
     expect(later.search('padron').map(c => c.name)).toEqual(['Anniversary'])
+  })
+
+  it('is a dependency: loading and using the service registers nothing (its bee does, cigar-catalog.drone.ts)', async () => {
+    const { CigarCatalogService } = await import('./cigar-catalog.service.js')
+    await new CigarCatalogService().load()
+    // Core registers a few keys of its own as it loads; none is this domain's.
+    expect(registered.filter(key => key.startsWith('@revolucionstyle.com/'))).toEqual([])
   })
 })

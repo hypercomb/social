@@ -122,7 +122,6 @@ export class CigarCatalogService extends EventTarget {
   }
 }
 
-window.ioc.register(
-  '@revolucionstyle.com/CigarCatalogService',
-  new CigarCatalogService(),
-)
+// A dependency registers nothing (documentation/atomic-modules-plan.md): the
+// one instance the hive shares is made and registered by this directory's
+// bee, cigar-catalog.drone.ts.
