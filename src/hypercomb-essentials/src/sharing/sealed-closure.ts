@@ -57,23 +57,82 @@ export async function collectClosure(
   return found
 }
 
-/** Seal a closure atom by atom. Refuses an atom whose bytes are not what its signature says. */
+/** How many atoms are sealed at once.
+ *
+ *  Sealing an atom is five trips to the platform's crypto (a hash to check it, a hash and a derivation for its key, the
+ *  cipher, a hash of what it made), and each trip leaves this thread and comes back as a task: the work is
+ *  microseconds, the wait for the answer is not, and that wait grows with how busy the machine is. One atom after
+ *  another, a whole hive is a hundred thousand of those waits end to end. Measured 2026-12-08 on two cores kept busy:
+ *  two thousand atoms took 159 seconds to seal one at a time, four to eight seconds sixteen at a time, and two seconds
+ *  thirty-two at a time — and a tab that is also drawing is a busy machine. With several atoms in flight their answers
+ *  come back together and share one wait. Every sealed atom is held until the upload anyway, so the lanes only bound
+ *  how much crypto is in flight, not what is kept. */
+const SEAL_LANES = 32
+
+/** An atom of a closure that did not seal: refused, or `threw` when the platform's crypto gave out on it. */
+type SealFailure = { readonly at: number; readonly threw?: { readonly error: unknown } }
+
+/** Seal a closure atom by atom. Refuses an atom whose bytes are not what its signature says.
+ *
+ *  Many atoms are in flight at once (SEAL_LANES), and the answer is still the one sealing them in order gave: the first
+ *  atom in the closure's order that fails decides — null when it was refused, its error thrown when the crypto gave out
+ *  on it — whichever lane happens to find out first, and every lane has stopped before the answer is given, so nothing
+ *  is sealed or said after it. `onSealed(done, total)` says that the closure's first `done` atoms are sealed: (0, total)
+ *  first, then each time that run grows, up to (total, total). The run cannot pass an atom still in flight or one that
+ *  failed, and once any atom has failed nothing more is said — so a refused closure never reports an atom past the
+ *  refused one, as one atom at a time never did. */
 export async function sealClosure(
   atoms: ReadonlyMap<string, Uint8Array>,
   head: string,
   options: { salt?: Uint8Array; onSealed?: (done: number, total: number) => void } = {},
 ): Promise<{ keyIndex: KeyIndex; sealed: Map<string, Uint8Array> } | null> {
   if (!SIG.test(head) || !atoms.has(head)) return null
+  const entries = [...atoms]
+  // Kept by position, so the key index and the upload keep the closure's own order however the lanes finish.
+  const results: { cipherSig: string; bytes: Uint8Array; key: string }[] = new Array(entries.length)
+  // Atoms are taken in the closure's order, so every atom before a failed one was taken before it and is waited for
+  // below: the earliest failure among them is the one sealing in order would have met first.
+  let failed = null as SealFailure | null
+  const fail = (at: number, threw?: { error: unknown }): void => {
+    if (!failed || at < failed.at) failed = threw ? { at, threw } : { at }
+  }
+  let next = 0
+  let sealedRun = 0
+  options.onSealed?.(0, entries.length)
+  const lane = async (): Promise<void> => {
+    while (!failed && next < entries.length) {
+      const at = next++
+      const [sig, bytes] = entries[at]!
+      try {
+        // One atom that is not what its signature says refuses the whole closure, and no lane takes another.
+        if (!SIG.test(sig) || (await signBytes(bytes)) !== sig) { fail(at); return }
+        const atom = await sealAtom(bytes, options.salt ? { secret: options.salt } : undefined)
+        results[at] = { cipherSig: await signBytes(atom.bytes), bytes: atom.bytes, key: hex(atom.key) }
+        // A lane that finishes its atom after another atom failed says nothing: the closure is already lost.
+        if (failed) return
+        const from = sealedRun
+        while (sealedRun < entries.length && results[sealedRun]) sealedRun++
+        if (sealedRun > from) options.onSealed?.(sealedRun, entries.length)
+      } catch (error) {
+        // Caught here, never let out of the lane: a lane that rejected would end the wait below while the others were
+        // still sealing, and the answer would be whichever error came first in time.
+        fail(at, { error })
+        return
+      }
+    }
+  }
+  // No lane rejects, so this waits for every atom in flight.
+  await Promise.all(Array.from({ length: Math.min(SEAL_LANES, entries.length) }, lane))
+  if (failed) {
+    if (failed.threw) throw failed.threw.error
+    return null
+  }
   const sealed = new Map<string, Uint8Array>()
   const index: Record<string, { c: string; k: string }> = {}
-  let done = 0
-  for (const [sig, bytes] of atoms) {
-    options.onSealed?.(done++, atoms.size)
-    if (!SIG.test(sig) || (await signBytes(bytes)) !== sig) return null
-    const atom = await sealAtom(bytes, options.salt ? { secret: options.salt } : undefined)
-    const cipherSig = await signBytes(atom.bytes)
-    sealed.set(cipherSig, atom.bytes)
-    index[sig] = { c: cipherSig, k: hex(atom.key) }
+  for (let at = 0; at < entries.length; at++) {
+    const result = results[at]!
+    sealed.set(result.cipherSig, result.bytes)
+    index[entries[at]![0]] = { c: result.cipherSig, k: result.key }
   }
   return { keyIndex: { v: KEY_INDEX_VERSION, head, atoms: index }, sealed }
 }

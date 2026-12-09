@@ -15,6 +15,7 @@ import { sizeLabel } from './cue.js'
 import type { SaveMessageInput, SaveMessageResult } from './mail-to-hive.js'
 import { MAIL_TEMPLATE_PART_TYPE, mailPart, type MailTemplateDocument } from './template.js'
 import { listTemplates, saveTemplate, type TemplateStore } from './template-pool.js'
+import { parseMail } from './mime.js'
 
 // Every walk of a message's bytes, counted: the real reader runs, and the spec sees which bytes it was
 // handed. A stranger chooses how large a message is, so how often the window walks it is what matters.
@@ -1081,8 +1082,73 @@ describe('after R2: what a stranger or a host can make the window do', () => {
   const walked = (raw: Uint8Array): number => walks.of.filter(bytes => bytes === raw).length
   const imagesIn = (): number => ((panel().querySelector('.is-previews') as HTMLIFrameElement | null)?.srcdoc.match(/<img /g) ?? []).length
 
+  // A SPEED CLAIM HERE IS A RATIO: a multiple of a baseline timed in the same test, never a number of
+  // milliseconds, which a loaded CI runner breaks without any code changing. Load slows the work and
+  // its baseline alike; a walk per picture, or a redraw per row, costs many baselines anywhere.
+
+  /** The fastest of `tries` timings of `run`, in ms: the one least disturbed by whatever else the machine was doing. */
+  const fastest = (run: () => unknown, tries = 2): number => {
+    let best = Infinity
+    for (let i = 0; i < tries; i++) {
+      const started = performance.now()
+      run()
+      best = Math.min(best, performance.now() - started)
+    }
+    return best
+  }
+
+  /** `count` bare list rows built straight into this document — what any list of that many rows costs. */
+  const bareRows = (count: number): void => {
+    const list = document.body.appendChild(document.createElement('ul'))
+    for (let i = 0; i < count; i++) {
+      const row = list.appendChild(document.createElement('li'))
+      for (const text of [`p${i}@example.org`, `subject ${i}`, 'a preview', 'when']) row.appendChild(document.createElement('span')).textContent = text
+    }
+    list.remove()
+  }
+
+  /**
+   * Every lookup BY INDEX into the mail list's own live child collections — `children[i]`,
+   * `childNodes[i]`, `.item(i)` — counted from here on. jsdom counts a live collection again after
+   * every insert, so one such lookup per row costs the whole list per row: a count, which no busy
+   * machine changes, where a timing could only guess. Each collection keeps one wrapper, so it is still
+   * the same object every time it is asked for; the spies are put back by `vi.restoreAllMocks`.
+   */
+  const indexLookupsIntoTheList = (): { count: number } => {
+    const seen = { count: 0 }
+    const wrapped = new WeakMap<object, object>()
+    const counted = (collection: object): object => {
+      let proxy = wrapped.get(collection)
+      if (!proxy) {
+        proxy = new Proxy(collection, {
+          get(target, key) {
+            if (key === 'item' || (typeof key === 'string' && /^\d+$/.test(key))) seen.count++
+            // Read on the real collection, and its methods bound to it, which jsdom insists on.
+            const value: unknown = Reflect.get(target, key, target)
+            return typeof value === 'function' ? value.bind(target) : value
+          },
+        })
+        wrapped.set(collection, proxy)
+      }
+      return proxy
+    }
+    const ofTheList = (proto: Record<string, unknown>, name: 'children' | 'childNodes'): void => {
+      const real = Object.getOwnPropertyDescriptor(proto, name)!.get!
+      vi.spyOn(proto, name, 'get').mockImplementation(function (this: Node) {
+        const collection = real.call(this) as object
+        return this instanceof Element && this.classList.contains('hc-mail-list') ? counted(collection) : collection
+      })
+    }
+    ofTheList(Element.prototype as unknown as Record<string, unknown>, 'children')
+    ofTheList(Node.prototype as unknown as Record<string, unknown>, 'childNodes')
+    return seen
+  }
+
   it('opens a 6 MB message of 190 small pictures in one walk, and shows at most 12 of them in one more, on a press', async () => {
     const raw = picturesMessage(190, 6 * 1024 * 1024)
+    // One walk of the same message, timed here — on a copy, so the walks counted below are only the window's.
+    const copy = raw.slice()
+    const walk = fastest(() => parseMail(copy))
     await windowWith(fakeService({ readRaw: vi.fn(async () => raw) }))
     const started = performance.now()
     rows()[0]!.click(); await settle()
@@ -1096,8 +1162,11 @@ describe('after R2: what a stranger or a host can make the window do', () => {
     expect(walked(raw)).toBe(2) // all twelve from a single walk
     expect(imagesIn()).toBe(12)
     expect(buttons().map(b => b.textContent)).not.toContain('Show pictures')
-    expect(performance.now() - started).toBeLessThan(5_000) // was 45 s
-  })
+    // The read and the press together cost a few walks; a walk per picture was 45 s. The walk count
+    // above pins the mechanism exactly; this catches any other per-picture work it cannot see.
+    const took = performance.now() - started
+    expect(took, `read and press in ${took.toFixed(0)} ms; one walk ${walk.toFixed(0)} ms`).toBeLessThan(20 * walk)
+  }, 30_000) // a 6 MB message walked four times: a hang guard of its own, apart from vitest.config.ts's 20 s, as the claim is the counts and the ratio
 
   it('shows a small message’s pictures at once, at most 12, from one walk more than the read', async () => {
     const raw = picturesMessage(30, 0)
@@ -1128,7 +1197,7 @@ describe('after R2: what a stranger or a host can make the window do', () => {
     expect(walked(raw)).toBe(opened + 2)
   })
 
-  it('draws a page of 2,000 rows opening one by one in well under a second', async () => {
+  it('draws a page of 2,000 rows opening one by one with no row placed by index, at a few times the cost of 2,000 bare rows', async () => {
     const page = Array.from({ length: 2000 }, (_, i) => ({ sig: i.toString(16).padStart(64, '0'), at: i, marks: null,
       meta: { from: `p${i}@example.org`, subject: `subject ${i}`, at: 1_700_000_000_000 + i * 1000, messageId: `<m${i}@x>` } }))
     const list = vi.fn(async (_a: string, folder: string, _c: unknown, onItem?: (item: Row, progress: { opened: number; total: number }) => void) => {
@@ -1136,13 +1205,22 @@ describe('after R2: what a stranger or a host can make the window do', () => {
       for (let i = 0; i < page.length; i++) { await null; onItem?.(page[i]!, { opened: i + 1, total: page.length }) }
       return { items: [...page].reverse(), cursor: null }
     })
+    // Two regressions together once cost 12.9 s, and each is caught here on its own. Drawing the whole
+    // list again as each row opened costs over a hundred times what 2,000 bare rows built in this same
+    // document do, timed here; the window's rows carry more, and cost 2–4× that, so a bound of 20× tells
+    // them apart on any machine. Finding each row's place by index after every insert costs only 7–13×
+    // the bare rows, too near that bound for a timing to tell from load, so it is COUNTED instead: the
+    // draw walks the list by sibling, and nothing looks a row's place up by index.
+    const bare = fastest(() => bareRows(2000))
+    const lookups = indexLookupsIntoTheList()
     const started = performance.now()
     await windowWith(fakeService({ list }))
     const took = performance.now() - started
     expect(rows()).toHaveLength(2000)
     expect(subjects()[0]).toBe('subject 1999')
-    expect(took).toBeLessThan(1_000) // was 12.9 s
-  })
+    expect(lookups.count, 'lookups by index into the live list while 2,000 rows were drawn').toBe(0)
+    expect(took, `drawn in ${took.toFixed(0)} ms; 2,000 bare rows in ${bare.toFixed(0)} ms`).toBeLessThan(20 * bare)
+  }, 30_000) // its own bound, apart from vitest.config.ts's 20 s hang guard: what is claimed is the count and the ratio, never the clock
 
   it('keeps a stranger out of a conversation they name by its Message-ID with another subject', async () => {
     await windowWith(fakeService({

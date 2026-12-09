@@ -7,6 +7,35 @@ import { mailFrameDocument, makeMailHtmlSafe } from './mail-html.js'
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo='
 
+// A speed claim here is a multiple of a baseline timed in the same test, never a number of
+// milliseconds, which a loaded CI runner breaks without any code changing.
+
+/** The fastest of `tries` timings of `run`, in ms: the one least disturbed by whatever else the machine was doing. */
+const fastest = (run: () => unknown, tries = 2): number => {
+  let best = Infinity
+  for (let i = 0; i < tries; i++) {
+    const started = performance.now()
+    run()
+    best = Math.min(best, performance.now() - started)
+  }
+  return best
+}
+
+/**
+ * The fastest timing of `run`, tried until one comes in under `budget` ms (at most `tries`). A busy
+ * machine can disturb any one timing, so a try that misses is tried again; a slower algorithm misses
+ * on every try, as noise only ever adds time.
+ */
+const timedWithin = (run: () => unknown, budget: number, tries = 3): number => {
+  let best = Infinity
+  for (let i = 0; i < tries && best >= budget; i++) {
+    const started = performance.now()
+    run()
+    best = Math.min(best, performance.now() - started)
+  }
+  return best
+}
+
 describe('what is removed', () => {
   it('removes script, frames, objects, forms and every event handler', () => {
     const { html } = makeMailHtmlSafe(
@@ -203,9 +232,16 @@ describe('after the security review (R1)', () => {
     expect(blocked).toBe(1)
   })
 
-  it('stays quick on a large hostile style', () => {
-    const started = performance.now()
-    makeMailHtmlSafe(`<style>${'url('.repeat(1e5)}${'\\'.repeat(1e5)}${'@import '.repeat(1e4)}${'('.repeat(1e5)}</style>`)
-    expect(performance.now() - started).toBeLessThan(1000)
+  it('makes a large hostile style safe in about the time an ordinary style of its length takes', () => {
+    const hostile = `<style>${'url('.repeat(1e5)}${'\\'.repeat(1e5)}${'@import '.repeat(1e4)}${'('.repeat(1e5)}</style>`
+    // Weighed against ordinary rules of the same length, made safe here, never against the clock: a
+    // loaded CI runner slows both alike. The hostile style costs about what the ordinary one does (less,
+    // as it keeps little); a scrub that searched again from every unclosed call or unended @import to
+    // the end of the style would cost the style's length once per opener.
+    const rule = '.a{color:red;margin:0 auto} '
+    const ordinary = `<style>${rule.repeat(Math.ceil(hostile.length / rule.length))}</style>`
+    const budget = 10 * fastest(() => makeMailHtmlSafe(ordinary))
+    const took = timedWithin(() => makeMailHtmlSafe(hostile), budget)
+    expect(took, `made safe in ${took.toFixed(0)} ms; an ordinary style of its length in ${(budget / 10).toFixed(0)} ms`).toBeLessThan(budget)
   })
 })

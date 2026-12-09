@@ -153,4 +153,4 @@ it('creates and reopens a real signed native room through OPFS markers and metad
   expect(rootChildren.map(layer => layer?.name)).toEqual(['notes', 'solomon-maze-v1'])
   expect(rootChildren[0]!['title']).toBe('Keep this tile')
   expect((services.get('@hypercomb.social/Lineage') as { explorerSegments(): string[] }).explorerSegments()).toEqual(['elsewhere'])
-}, 15000)
+})

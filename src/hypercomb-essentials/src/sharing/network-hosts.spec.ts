@@ -170,9 +170,26 @@ describe('the public community read is bounded and off the critical path', () =>
       ? new Promise<Response>(() => void 0)
       : Promise.resolve(new Response(null, { status: 404 }))))
     markDoor()
-    const started = Date.now()
-    expect(await networkHosts()).toContain(location.host.toLowerCase())
-    expect(Date.now() - started).toBeLessThan(2_500)
+    // ON A CLOCK THE TEST OWNS. Timed by the wall, a busy machine fires the
+    // wait's timer late; on a fake clock the list read answers when the wait
+    // ends (1.2 s), and one that waited out the community read at its deadline
+    // (5 s), or never. Only the timers and the date are faked; the drive
+    // yields to the real loop (the hashing settles there) before each timer.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const started = Date.now()
+      const reading = networkHosts()
+      const state: { hosts: string[] | null } = { hosts: null }
+      void reading.then(hosts => { state.hosts = hosts })
+      for (let turn = 0; !state.hosts && turn < 1_000; turn++) {
+        await new Promise(resolve => setImmediate(resolve))
+        if (!state.hosts) await vi.advanceTimersToNextTimerAsync()
+      }
+      expect(state.hosts).toContain(location.host.toLowerCase())
+      expect(Date.now() - started, 'answered this many ms after the list read began').toBeLessThan(2_500)
+    } finally {
+      vi.useRealTimers()
+    }
   }, 10_000)
 
   it('an empty first answer is asked again, never kept for the page', async () => {

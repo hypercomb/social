@@ -71,6 +71,35 @@ const sealRaw = async (host: string, plain: Uint8Array): Promise<{ sig: string; 
   return hostRaw(host, await sealToSecret(plain, raw), raw)
 }
 
+// A speed claim here is a multiple of a baseline timed in the same test, never a number of
+// milliseconds, which a loaded CI runner breaks without any code changing.
+
+/** The fastest of `tries` timings of `run`, in ms: the one least disturbed by whatever else the machine was doing. */
+const fastest = (run: () => unknown, tries = 2): number => {
+  let best = Infinity
+  for (let i = 0; i < tries; i++) {
+    const started = performance.now()
+    run()
+    best = Math.min(best, performance.now() - started)
+  }
+  return best
+}
+
+/**
+ * The fastest timing of `run`, tried until one comes in under `budget` ms (at most `tries`). A busy
+ * machine can disturb any one timing, so a try that misses is tried again; a slower algorithm misses
+ * on every try, as noise only ever adds time.
+ */
+const timedWithin = (run: () => unknown, budget: number, tries = 3): number => {
+  let best = Infinity
+  for (let i = 0; i < tries && best >= budget; i++) {
+    const started = performance.now()
+    run()
+    best = Math.min(best, performance.now() - started)
+  }
+  return best
+}
+
 const LOGIN: SwarmLogin = { host: 'hypercomb.com', location: 'Garden', secret: 'S3cret phrase' }
 /** LOGIN as a room names it — what a link seals and a guest opens (roomText). */
 const ROOM_LOGIN: SwarmLogin = { host: 'hypercomb.com', location: 'garden', secret: 's3cret phrase' }
@@ -357,10 +386,19 @@ describe('the link', () => {
   })
 
   it('refuses a body longer than any link\'s before trimming it — a crafted link cannot hang the tab', () => {
-    const started = performance.now()
-    expect(parseSwarmLink(`https://a.example/#swarm=${'.'.repeat(100_000)}x`)).toBeNull()
-    expect(parseSwarmLink(`#swarm=${parts.sig}@hypercomb.com~${parts.key}${')'.repeat(100_000)}`)).toBeNull()
-    expect(performance.now() - started).toBeLessThan(250)
+    const link = `#swarm=${parts.sig}@hypercomb.com~${parts.key}`
+    const crafted = [`https://a.example/#swarm=${'.'.repeat(100_000)}x`, `${link}${')'.repeat(100_000)}`]
+    for (const text of crafted) expect(parseSwarmLink(text)).toBeNull()
+    // Weighed against finding a real link at the end of as many characters of other words, timed here,
+    // never against the clock: a loaded CI runner slows both alike. Refused by its length, a crafted
+    // body costs about what finding the real link once does; trimmed, it is rescanned whole for every
+    // character trimmed, seconds each. The budget is the real link found a thousand times, well above
+    // a timer's tick or a busy machine's pause.
+    const ordinary = `${'word '.repeat(20_000)}${link}.`
+    expect(parseSwarmLink(ordinary)).not.toBeNull()
+    const budget = 10 * fastest(() => { for (let i = 0; i < 100; i++) parseSwarmLink(ordinary) })
+    const took = timedWithin(() => { for (const text of crafted) parseSwarmLink(text) }, budget)
+    expect(took, `refused in ${took.toFixed(2)} ms; the real link found a thousand times in ${budget.toFixed(2)} ms`).toBeLessThan(budget)
   })
 })
 

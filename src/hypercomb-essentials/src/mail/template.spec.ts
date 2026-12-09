@@ -2,7 +2,7 @@
 // the way an author would, the fills the way a hostile sender would, and the
 // part travels through a real multipart message read by mime.ts.
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { attachmentBytes, parseMail } from './mime.js'
 import {
   MAIL_TEMPLATE_HEADER,
@@ -24,6 +24,36 @@ import {
 } from './template.js'
 
 const enc = new TextEncoder()
+
+// A speed claim here is a multiple of a baseline timed in the same test, never a number of
+// milliseconds, which a loaded CI runner breaks without any code changing.
+
+/** The fastest of `tries` timings of `run`, in ms: the one least disturbed by whatever else the machine was doing. */
+const fastest = async (run: () => unknown, tries = 2): Promise<number> => {
+  let best = Infinity
+  for (let i = 0; i < tries; i++) {
+    const started = performance.now()
+    await run()
+    best = Math.min(best, performance.now() - started)
+  }
+  return best
+}
+
+/**
+ * The fastest timing of `run`, tried until one comes in under `budget` ms (at most `tries`). A busy
+ * machine can disturb any one timing, so a try that misses is tried again; a slower algorithm misses
+ * on every try, as noise only ever adds time.
+ */
+const timedWithin = async (run: () => unknown, budget: number, tries = 3): Promise<number> => {
+  let best = Infinity
+  for (let i = 0; i < tries && best >= budget; i++) {
+    const started = performance.now()
+    await run()
+    best = Math.min(best, performance.now() - started)
+  }
+  return best
+}
+
 const sha256 = async (bytes: Uint8Array): Promise<string> =>
   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource)), b => b.toString(16).padStart(2, '0')).join('')
 /** A signature-shaped value, never a literal one. */
@@ -246,11 +276,16 @@ describe('the html is a closed set', () => {
     expect(template.html).toContain('<h3>c</h3>')
   })
 
-  it('finishes quickly on a hostile wall of almost-tags', async () => {
-    const started = Date.now()
-    const result = await parseTemplate(enc.encode(JSON.stringify(withHtml('<a' + ' '.repeat(200_000)))))
-    expect(result.ok).toBe(false)
-    expect(Date.now() - started).toBeLessThan(2000)
+  it('refuses a hostile wall of almost-tags in about the time the same spaces take as text', async () => {
+    const almost = enc.encode(JSON.stringify(withHtml('<a' + ' '.repeat(200_000))))
+    expect((await parseTemplate(almost)).ok).toBe(false)
+    // Weighed against the same 200,000 spaces read as text, parsed here, never against the clock: a
+    // loaded CI runner slows both alike. A tag scanned by hand costs one pass, less than the text does; a
+    // pattern that backtracks, or a look ahead from every space, costs the wall's length once per space.
+    const text = enc.encode(JSON.stringify(withHtml('a' + ' '.repeat(200_000) + 'b')))
+    const budget = 50 * await fastest(() => parseTemplate(text))
+    const took = await timedWithin(() => parseTemplate(almost), budget)
+    expect(took, `refused in ${took.toFixed(1)} ms; the spaces as text in ${(budget / 50).toFixed(1)} ms`).toBeLessThan(budget)
   })
 })
 
@@ -485,11 +520,41 @@ describe('pictures come only from the reader\'s own heap', () => {
     big.set(PNG)
     const holding = deps('unknown', { resolveResource: heap({ [sigOf('d')]: { type: 'image/png', bytes: big } }) })
 
+    /** Characters in one copy of the picture's data in the html: nothing else a render writes is near it. */
+    const PICTURE_DATA = Math.ceil(big.length / 3) * 4
+    /** The copies that fit under the cap: four, as the test below that writes every one of four shows. */
+    const FIT = Math.floor(MAIL_TEMPLATE_LIMITS.pictureChars / PICTURE_DATA)
+
+    /**
+     * Renders, and counts while it runs how often the picture was encoded (each `btoa`) and how many
+     * copies of its data were written into the html — each one passes through the escaping every value
+     * in the html gets (`String.prototype.replace`), and only a copy of the picture is that long.
+     */
+    const counting = (render: () => unknown): { result: unknown; encoded: number; written: number } => {
+      const encode = vi.spyOn(globalThis, 'btoa')
+      const escape = vi.spyOn(String.prototype, 'replace')
+      try {
+        const result = render()
+        const written = escape.mock.contexts.filter(value => String(value).length >= PICTURE_DATA).length
+        return { result, encoded: encode.mock.calls.length, written }
+      } finally {
+        encode.mockRestore()
+        escape.mockRestore()
+      }
+    }
+
     it('150 × {{@pic}} with a 2 MB picture is too large, and stops before the string grows', async () => {
       const template = await parsed({ name: 'x', holes: {}, text: 'x', html: `<p>${'{{@pic}}'.repeat(150)}</p>`, resources: { pic: sigOf('d') } })
-      const started = performance.now()
-      expect(renderTemplate(template, {}, holding)).toEqual({ ok: false, problems: ['render: too-large'] })
-      expect(performance.now() - started).toBeLessThan(2000)
+      // COUNTED, never timed. The picture is encoded once however often it is named, and its data is
+      // written only while it fits under the cap — the four copies that fit, then nothing. Writing all
+      // 150 and judging the finished html takes about what one name does, so no timing can see it:
+      // encoding the picture costs far more than writing it again, as every copy is the same string.
+      const { result, encoded, written } = counting(() => renderTemplate(template, {}, holding))
+      expect(result).toEqual({ ok: false, problems: ['render: too-large'] })
+      expect(encoded, 'times the picture was encoded').toBe(1)
+      // Some copy is seen, so the count cannot pass by seeing nothing if the escaping ever changes.
+      expect(written, 'copies of the picture written into the html').toBeGreaterThan(0)
+      expect(written, 'copies of the picture written into the html').toBeLessThanOrEqual(FIT)
     })
 
     it('a list of 200 copies of one signature is too large, not a failure', async () => {

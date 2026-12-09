@@ -51,7 +51,8 @@ describe('/vocabulary — the window loads when it is asked for', () => {
       // so the upgrade's replay is dropped — the queen asks again.
       const now = vi.spyOn(Date, 'now').mockReturnValue(asked + OPEN_STAMP_MS + 1_000)
       try {
-        await vi.waitFor(() => expect(element.open$).toBe(true))
+        // The first real load of the view module (a cold transform can be slow).
+        await vi.waitFor(() => expect(element.open$).toBe(true), { timeout: 10_000 })
       } finally {
         now.mockRestore()
       }

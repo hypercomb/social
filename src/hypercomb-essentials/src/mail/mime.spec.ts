@@ -5,10 +5,66 @@
 import { describe, expect, it } from 'vitest'
 import { attachmentBytes, attachmentsBytes, htmlToText, MAX_MESSAGE_BYTES, parseMail, previewText } from './mime.js'
 
-/** Bytes where each character is one byte, so an 0xE9 really is a Latin-1 é. */
-const raw = (text: string): Uint8Array => Uint8Array.from(text, c => c.charCodeAt(0) & 0xff)
+/**
+ * Bytes where each character is one byte, so an 0xE9 really is a Latin-1 é. A plain loop: the
+ * messages below run to 14 MB, and `Uint8Array.from(text, fn)` calls back once per character —
+ * seconds of building before a test reads anything, which alone outran vitest's 5 s default
+ * timeout (the suite's, before vitest.config.ts raised it to 20 s) on a loaded machine.
+ */
+const raw = (text: string): Uint8Array => {
+  const out = new Uint8Array(text.length)
+  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i) & 0xff
+  return out
+}
 const crlf = (lines: string[]): string => lines.join('\r\n')
 const b64 = (text: string): string => btoa(text).replace(/(.{60})/g, '$1\r\n')
+
+// A SPEED CLAIM IS A RATIO. Every one below is a multiple of a baseline timed in the same test on the
+// same input — never a number of milliseconds, which a loaded CI runner breaks without any code
+// changing. Load slows the work and its baseline alike; a slower algorithm costs more of them anywhere.
+
+/** The fastest of `tries` timings of `run`, in ms: the one least disturbed by whatever else the machine was doing. */
+const fastest = (run: () => unknown, tries = 2): number => {
+  let best = Infinity
+  for (let i = 0; i < tries; i++) {
+    const started = performance.now()
+    run()
+    best = Math.min(best, performance.now() - started)
+  }
+  return best
+}
+
+/**
+ * The fastest timing of `run`, tried until one comes in under `budget` ms (at most `tries`). A busy
+ * machine can disturb any one timing, so a try that misses is tried again; a slower algorithm misses
+ * on every try, as noise only ever adds time.
+ */
+const timedWithin = (run: () => unknown, budget: number, tries = 3): number => {
+  let best = Infinity
+  for (let i = 0; i < tries && best >= budget; i++) {
+    const started = performance.now()
+    run()
+    best = Math.min(best, performance.now() - started)
+  }
+  return best
+}
+
+/**
+ * For a test that reads a message of many megabytes more than once. What it claims is a ratio or an
+ * exact value, never a duration, so its timeout is only a hang guard — set here, deliberately apart
+ * from vitest.config.ts's suite-wide 20 s: these tests took 1–2.6 s on a loaded desktop, and their
+ * bound follows the megabytes they read, whatever the suite default becomes.
+ */
+const LARGE = 30_000
+
+/** One pass over a message: its bytes read as characters (as the reader must), and every character looked at once. */
+const onePass = (bytes: Uint8Array): number => {
+  let text = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  let breaks = 0
+  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) breaks++
+  return breaks
+}
 
 describe('headers', () => {
   it('reads a plain message', () => {
@@ -180,7 +236,7 @@ describe('hostile messages', () => {
     const big = new Uint8Array(MAX_MESSAGE_BYTES + 1000).fill(97)
     big.set(raw('Subject: big\r\n\r\n'))
     expect(parseMail(big).subject).toBe('big')
-  })
+  }, LARGE) // a 25 MB message: what is tested is where reading stops, not how quickly
 })
 
 describe('htmlToText', () => {
@@ -252,7 +308,7 @@ describe('attachmentBytes — one attachment, opened when it is asked for', () =
     const bytes = attachmentBytes(mail, 0)
     expect(bytes?.length).toBe(2 * 1024 * 1024)
     expect(bytes?.[0]).toBe('e'.charCodeAt(0))
-  })
+  }, LARGE) // five 2 MB pictures, read twice: past the cap is what is tested, not how quickly
 
   it('stays inside the part cap: an attachment past it cannot be opened, as it was never listed', () => {
     const filler = Array.from({ length: 250 }, (_, i) => `--X\r\nContent-Type: text/plain\r\n\r\npart ${i}\r\n`).join('')
@@ -349,19 +405,28 @@ describe('after the security review (R1)', () => {
 
   it('#8 a large nested message reads in about the time of one pass over it', () => {
     // 8 multiparts deep, one quoted-printable part of very short lines, ~14 MB — the shape that took 7 s.
-    const lines = Array.from({ length: 2_950_000 }, (_, i) => (i % 2 ? 'a=3D' : 'b=')).join('\r\n')
+    // 2,950,000 lines, `b=` and `a=3D` in turn, CRLF between them (repeated, not built line by line).
+    const lines = 'b=\r\na=3D\r\n'.repeat(1_475_000).slice(0, -2)
     let part = `Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=big.bin\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${lines}`
     for (let level = 0; level < 7; level++) part = `Content-Type: multipart/mixed; boundary=L${level}\r\n\r\n--L${level}\r\n${part}\r\n--L${level}--\r\n`
     const bytes = raw(part)
     expect(bytes.length).toBeGreaterThan(14 * 1024 * 1024)
     expect(bytes.length).toBeLessThan(15 * 1024 * 1024)
+    // Weighed against one pass over the same bytes, timed here. Reading the message is about one pass
+    // (its bytes as characters, then one walk of the part to learn its size) and opening the file about
+    // one and a half (one more walk, to decode it). The line-by-line reader that took 7 s split and
+    // joined the whole body again at every level and decoded through an array of numbers: six passes
+    // and more, at any speed of machine.
+    const pass = fastest(() => onePass(bytes))
     let parsed: ReturnType<typeof parseMail> | undefined
-    quick(() => { parsed = parseMail(bytes) }, 1000)
+    const reading = timedWithin(() => { parsed = parseMail(bytes) }, 3 * pass)
     expect(parsed?.attachments.length).toBe(1)
     let opened: Uint8Array | null = null
-    quick(() => { opened = attachmentBytes(bytes, 0) }, 1500)
+    const opening = timedWithin(() => { opened = attachmentBytes(bytes, 0) }, 3 * pass)
     expect(opened!.length).toBe(parsed!.attachments[0]!.size)
-  })
+    expect(reading, `read in ${reading.toFixed(0)} ms; one pass ${pass.toFixed(0)} ms`).toBeLessThan(3 * pass)
+    expect(opening, `opened in ${opening.toFixed(0)} ms; one pass ${pass.toFixed(0)} ms`).toBeLessThan(3 * pass)
+  }, LARGE)
 
   it('#8 lists an attachment\'s size without decoding it, and the size matches the bytes', () => {
     const file = Array.from({ length: 3000 }, (_, i) => String.fromCharCode(i % 256)).join('')
@@ -435,19 +500,23 @@ describe('attachmentsBytes — many attachments from one walk (R2)', () => {
     '',
   ]))
 
-  it('returns all 190 pictures of a ~6 MB message from one call, well under a second', () => {
+  it('returns all 190 pictures of a ~6 MB message from one call, in about the time of one walk', () => {
     expect(message.length).toBeGreaterThan(5.5 * 1024 * 1024)
     expect(message.length).toBeLessThan(6.5 * 1024 * 1024)
     expect(parseMail(message).attachments.length).toBe(COUNT)
 
-    const started = performance.now()
-    const found = attachmentsBytes(message, pictures.map((_, i) => i))
-    expect(performance.now() - started).toBeLessThan(750)
+    // Weighed against one walk of the same message, timed here: the last picture alone, which is found
+    // only at the end. All 190 cost about that walk and the decoding (≈1.1×); a walk per picture is 190
+    // walks that stop on average halfway (≈200× measured), whatever the speed of the machine.
+    const one = fastest(() => attachmentsBytes(message, [COUNT - 1]))
+    let found = new Map<number, Uint8Array>()
+    const all = timedWithin(() => { found = attachmentsBytes(message, pictures.map((_, i) => i)) }, 10 * one)
+    expect(all, `all 190 in ${all.toFixed(0)} ms; one walk ${one.toFixed(0)} ms`).toBeLessThan(10 * one)
 
     expect(found.size).toBe(COUNT)
     for (let i = 0; i < COUNT; i++) expect(same(found.get(i), pictures[i]), `picture ${i}`).toBe(true)
     for (const i of [0, 97, 189]) expect(same(found.get(i), attachmentBytes(message, i)), `picture ${i}`).toBe(true)
-  })
+  }, LARGE)
 
   it('answers only the indices that name an attachment', () => {
     const found = attachmentsBytes(message, [3, 3, 189, 190, -1, 1.5, Number.NaN])
