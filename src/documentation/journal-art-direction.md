@@ -12,7 +12,7 @@ Contrast in this document is the WCAG 2 ratio, cut to two places and never round
 
 ## 1. What governs
 
-jwize's words govern, and there are three of them.
+jwize's words govern, and there are four of them.
 
 **Business practices.** The journal is a tool people use in front of other people. It looks like good stationery and a well-kept desk, and it behaves like well-made software: every state is designed, nothing is cut off without saying so, every control can be reached by keyboard and by touch, and every word can be read. Where a choice is between handsome and usable, usable wins.
 
@@ -25,6 +25,8 @@ What a judge can check on a still: every colour in it is a role, a hue, an ink o
 - a neutral grey (ash and oat are warm);
 - pure black or pure white anywhere but the bands' print;
 - a second saturated accent beside the one yellow.
+
+**Rich interaction, not work UX** (jwize, 2026-12-09: "we are targeting rich interaction not work looking ux"). Business practices govern the colour and the care, not the feel. No surface of the journal may read as a web form or an admin tool: no rows of bordered chip buttons, no grey list of cards with a Close and a Hide button, no search box as the first thing you see. Every choice is a thing you handle. Answers are objects with weight and material (tokens, cards, leaves, labels on a cigar box) that lift under the pointer, tilt toward it, settle with a soft shadow when set down, and fly to the sheet when chosen. A picker opens as something in the room (a drawer sliding out, a box lid lifting, a fan of cards spreading), not a panel appearing. The wall is a table of entries you can lift and turn over, not a grid. Motion is how state is shown: lifting, settling, sliding, fanning, ink drying. Text inputs exist, but behind a "write your own" gesture, never first. Usable still wins over handsome: every one of these has its keyboard and touch path and reduced-motion form, and every word stays readable. A judge failing a still for looking like work software is right.
 
 **Not dark.** The default is daylight: a pale warm ground, dark warm ink, shadows that are brown and soft. The dim lounge the scene had before is kept as a second setting that a participant may choose. It is never what the journal opens as.
 
