@@ -71,8 +71,24 @@ const DOTTED_I = /i̇/g
  */
 export const foldValue = (text: unknown): string => {
   if (typeof text !== 'string') return ''
-  const lower = text.normalize('NFC').toLowerCase().replace(DOTTED_I, 'i')
+  const lower = settleCase(text)
   return lower.replace(SEPARATORS, '-').replace(EDGE_HYPHENS, '') || lower.trim()
+}
+
+/** Lowercase in composed form until nothing moves. Lowercasing a capital that
+ *  carries a mark can leave a letter and mark that compose further (H with a
+ *  macron below lowercases to h and the mark, which compose to one letter), and
+ *  dropping the dot from a lowercased İ can expose another such pair; one pass
+ *  would then fold the fold differently. A few passes always settle. */
+const settleCase = (text: string): string => {
+  const once = (t: string): string => t.normalize('NFC').toLowerCase().replace(DOTTED_I, 'i').normalize('NFC')
+  let before = text
+  let after = once(before)
+  for (let pass = 0; pass < 8 && after !== before; pass++) {
+    before = after
+    after = once(before)
+  }
+  return after
 }
 
 /** Is this text a stable id: lowercase a to z and digits, joined by single

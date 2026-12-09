@@ -160,3 +160,28 @@ describe('isValueId', () => {
     expect(sameValue('black-pepper', 'Black Pepper')).toBe(true)
   })
 })
+
+describe('folding a fold changes nothing', () => {
+  it('holds for every Latin, Greek and Cyrillic capital with any combining mark', () => {
+    const capitals: string[] = ['\u0130']
+    for (const [from, to] of [[0x41, 0x24f], [0x391, 0x42f]] as const) {
+      for (let code = from; code <= to; code++) {
+        const letter = String.fromCharCode(code)
+        if (letter !== letter.toLowerCase()) capitals.push(letter)
+      }
+    }
+    const marks = ['']
+    for (let code = 0x300; code <= 0x36f; code++) marks.push(String.fromCharCode(code))
+    const unsettled: string[] = []
+    for (const capital of capitals) for (const mark of marks) for (const second of ['', '\u0301', '\u0307']) {
+      const text = `${capital}${mark}${second}x`
+      if (foldValue(foldValue(text)) !== foldValue(text)) unsettled.push(JSON.stringify(text))
+    }
+    expect(unsettled).toEqual([])
+  })
+
+  it('a capital with a mark below meets its composed lowercase', () => {
+    expect(sameValue('H\u0331x', '\u1e96x')).toBe(true)
+    expect(sameValue('J\u030cx', '\u01f0x')).toBe(true)
+  })
+})
