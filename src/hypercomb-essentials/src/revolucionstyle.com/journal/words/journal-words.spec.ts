@@ -206,9 +206,13 @@ describe('the assembler never ships', () => {
   // hypercomb-shared/i18n/journal-keys-parity.spec.ts, which may import the
   // build scripts; a spec under src/ may not (they are outside its rootDir).
   it('is imported by nothing the package builds', () => {
-    const built = readdirSync(here).filter(name => name.endsWith('.ts') && !name.endsWith('.d.ts') && !name.endsWith('.spec.ts'))
-    expect(built.sort()).toEqual(['journal-words.drone.ts', 'journal-words.ts'])
-    for (const name of built) expect(readFileSync(join(here, name), 'utf8'), name).not.toMatch(/from\s+['"][^'"]*assemble-words/)
+    const sources = readdirSync(here).filter(name => name.endsWith('.ts') && !name.endsWith('.d.ts') && !name.endsWith('.spec.ts'))
+    // The essentials generator writes an index.ts (and a *-keys.ts) into every
+    // folder; both are git-ignored and are not this folder's source, but the
+    // build compiles them, so they are checked for the assembler all the same.
+    const generated = (name: string): boolean => name === 'index.ts' || name.endsWith('-keys.ts')
+    expect(sources.filter(name => !generated(name)).sort()).toEqual(['journal-words.drone.ts', 'journal-words.ts'])
+    for (const name of sources) expect(readFileSync(join(here, name), 'utf8'), name).not.toMatch(/from\s+['"][^'"]*assemble-words/)
   })
 })
 
