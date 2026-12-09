@@ -6,7 +6,8 @@
 import { SignatureService } from '@hypercomb/core'
 import { conceal, listConcealed, reveal } from '../../concealment/concealment.js'
 import { readStoryBundle } from './story-addons.js'
-import type { SolomonTileSurface, StorySeedTile } from './tile-surface.js'
+import type { StorySeedTile } from './story-addons.js'
+import type { SolomonTileSurface } from './tile-surface.js'
 
 /** The concealment scope — the word's own name for the kind of thing. */
 export const STORY_SCOPE = 'solomon-story'

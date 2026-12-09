@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_MENU, GameMenu, menuRows, type MenuOption } from './game-menu.js'
+import { DEFAULT_MENU, GameMenu, menuRows } from './game-menu.js'
+import type { MenuOption } from './menu-words.js'
 
 const focusedName = (): string | undefined => (document.activeElement as HTMLElement | null)?.dataset['name']
 

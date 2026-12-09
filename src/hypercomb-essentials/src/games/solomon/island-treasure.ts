@@ -10,10 +10,9 @@
 // a future case (the labyrinth's combat skills) rides the same union and the
 // same dispatch, unchanged here.
 
-import { drawPlace, type PlaceSprite } from './island-places.js'
+import { drawPlace } from './island-places.js'
+import type { PlaceSprite, TreasureKind } from './look-words.js'
 import type { CombatSkillId } from './engine.js'
-
-export type TreasureKind = 'note' | 'gem' | 'coins' | 'feather' | 'key' | 'great-key' | 'map' | 'lodestone' | 'lantern'
 
 const INK = '#1c1230'
 const TAU = Math.PI * 2

@@ -8,7 +8,8 @@
 // chain); this class only ever closes because `close()` was called, directly
 // or by a click on its own × button.
 
-import { playGainReveal, drawItem, type GainArt, type TreasureKind } from './island-treasure.js'
+import { playGainReveal, drawItem, type GainArt } from './island-treasure.js'
+import type { TreasureKind } from './look-words.js'
 
 export interface GainItem { readonly id: string; readonly name: string; readonly kind: TreasureKind }
 

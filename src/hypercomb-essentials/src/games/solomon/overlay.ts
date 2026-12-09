@@ -7,7 +7,8 @@
 // down on close. The SolomonDrone owns its lifecycle (open/close).
 
 import { EffectBus } from '@hypercomb/core'
-import { Engine, TILE, SIM_DT, COMBAT_SKILLS, SKILL_NAMES, type CombatSkillId, type LevelDef } from './engine.js'
+import { Engine, TILE, SIM_DT, COMBAT_SKILLS, type CombatSkillId, type LevelDef } from './engine.js'
+import { SKILL_NAMES } from './skill-names.js'
 import { Renderer } from './renderer.js'
 import { Designer, TOOLS, type Tool } from './designer.js'
 import {

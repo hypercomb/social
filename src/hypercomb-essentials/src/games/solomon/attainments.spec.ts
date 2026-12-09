@@ -7,6 +7,7 @@ import { STORY_BOARDS } from './story.js'
 import { storyRefs, type StoryFacts } from './story-when.js'
 import type { SigilRequirement } from './labyrinth.js'
 import { COMBAT_SKILLS } from './engine.js'
+import { SKILL_NAMES } from './skill-names.js'
 
 // A `StoryFacts` stub built from plain lists — never a real journey, never a
 // real chamber; every predicate is a lookup against what the test declares.
@@ -263,5 +264,11 @@ describe('itemsBoards / itemsProgress', () => {
     const one = itemsBoards(NO_FACTS, [STORY_BOARDS[0] as (typeof STORY_BOARDS)[number]])
     expect(one).toHaveLength(1)
     expect(one[0]?.id).toBe(STORY_BOARDS[0]?.id)
+  })
+})
+
+describe('SKILL_NAMES', () => {
+  it('gives each of the six skills a display name', () => {
+    for (const id of COMBAT_SKILLS) expect(typeof SKILL_NAMES[id]).toBe('string')
   })
 })

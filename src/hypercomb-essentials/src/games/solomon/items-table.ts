@@ -13,7 +13,8 @@ import {
   ATTAINMENTS, attainmentById, attainmentsOf, heldAttainments, itemsBoards, itemsProgress, useVerb,
   type AttainmentArt, type AttainmentDef, type ItemsBoardView, type UseContext,
 } from './attainments.js'
-import { drawItem, drawPiece, drawSkill, type TreasureKind } from './island-treasure.js'
+import { drawItem, drawPiece, drawSkill } from './island-treasure.js'
+import type { TreasureKind } from './look-words.js'
 import { drawPlace } from './island-places.js'
 
 export interface ItemsTableHooks {

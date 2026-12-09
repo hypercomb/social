@@ -15,7 +15,7 @@
 import { describe, expect, it } from 'vitest'
 import { GOLDEN_WRITE, Trace, readGolden, writeGolden } from './golden-trace.test.js'
 import {
-  COMBAT_SKILLS, EMPTY, Engine, FIGHTERS, SIM_DT, SKILL_NAMES, TILE, WALL,
+  COMBAT_SKILLS, EMPTY, Engine, FIGHTERS, SIM_DT, TILE, WALL,
   type CombatSkillId, type EnemySpawn, type ItemSpawn, type LevelDef,
 } from './engine.js'
 
@@ -683,10 +683,9 @@ describe('EngineSnapshot: kit/weapon/spell', () => {
   })
 })
 
-describe('CombatSkillId / COMBAT_SKILLS / SKILL_NAMES', () => {
-  it('names exactly the six skills, each with a display name', () => {
+describe('CombatSkillId / COMBAT_SKILLS', () => {
+  it('names exactly the six skills', () => {
     const expected: readonly CombatSkillId[] = ['stand', 'ward', 'sickle', 'ember', 'sling', 'hold']
     expect(COMBAT_SKILLS).toEqual(expected)
-    for (const id of COMBAT_SKILLS) expect(typeof SKILL_NAMES[id]).toBe('string')
   })
 })

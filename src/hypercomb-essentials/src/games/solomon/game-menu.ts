@@ -3,13 +3,7 @@
  *  reads them from a standard layer (`SolomonTileSurface.ensureMenu`), one tile
  *  per option — so this file only draws what it is handed and reports picks. */
 
-export type MenuAction = 'continue' | 'items' | 'island' | 'saves' | 'sound' | 'fullscreen' | 'designer' | 'close'
-
-export const MENU_ACTIONS: readonly MenuAction[] = ['continue', 'items', 'island', 'saves', 'sound', 'fullscreen', 'designer', 'close']
-
-/** One option. The tile's name is its label; a tile that names no known
- *  action is still shown, locked and inert. */
-export interface MenuOption { readonly name: string; readonly action: MenuAction | null }
+import type { MenuOption } from './menu-words.js'
 
 export const DEFAULT_MENU: readonly MenuOption[] = [
   { name: 'Continue', action: 'continue' },
@@ -21,9 +15,6 @@ export const DEFAULT_MENU: readonly MenuOption[] = [
   { name: 'Designer', action: 'designer' },
   { name: 'Close', action: 'close' },
 ]
-
-export const isMenuAction = (value: unknown): value is MenuAction =>
-  typeof value === 'string' && (MENU_ACTIONS as readonly string[]).includes(value)
 
 /** The rows of a honeycomb holding `count` tiles: neighbouring rows differ by
  *  one, so every row sits half a tile over from the next. */

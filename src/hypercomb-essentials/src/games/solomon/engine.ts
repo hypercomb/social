@@ -153,12 +153,6 @@ export const FIGHTERS = new Set<EnemyKind>(['goblin', 'gargoil', 'dragon', 'sara
  *  earlier draft's `AttainmentId`; nothing else in this repo used that name. */
 export type CombatSkillId = 'stand' | 'ward' | 'sickle' | 'ember' | 'sling' | 'hold'
 export const COMBAT_SKILLS: readonly CombatSkillId[] = ['stand', 'ward', 'sickle', 'ember', 'sling', 'hold']
-/** Feeds `labyrinth-view.ts`'s in-room prompt and `attainments.ts`'s registry —
- *  never a second, parallel name table. */
-export const SKILL_NAMES: Readonly<Record<CombatSkillId, string>> = {
-  stand: 'The Stand', ward: 'Ward of Solomon', sickle: 'Sickle of the Sun',
-  ember: 'Ember Sigil', sling: 'Tideglass Sling', hold: 'Hourglass Hold',
-}
 export type WeaponKind = 'sickle' | 'sling'
 export type SpellKind = 'ward' | 'ember' | 'hold'
 

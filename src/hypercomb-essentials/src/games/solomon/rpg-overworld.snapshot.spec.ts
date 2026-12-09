@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { RpgOverworld, RpgOverworldView, WORLD_SHRINES, WORLD_START, componentKey, valleyPoint, type WorldHooks } from './rpg-overworld.js'
+import { RpgOverworld, WORLD_SHRINES, WORLD_START, componentKey, valleyPoint, type WorldHooks } from './rpg-overworld.js'
+import { RpgOverworldView } from './rpg-overworld-view.js'
 
 const dawn = { x: WORLD_SHRINES[0].x, y: WORLD_SHRINES[0].y }
 

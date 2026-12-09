@@ -5,7 +5,7 @@ import {
   SOLOMON_MAZE_BRANCH, SOLOMON_MENU, SolomonTileSurface, syncTerrain,
   type NativeTileLayer, type TileSurfaceHistory, type TileSurfaceCommitter,
 } from './tile-surface.js'
-import type { MenuOption } from './game-menu.js'
+import type { MenuOption } from './menu-words.js'
 
 /** A content-addressed store with independent location heads. Keeping parent
  *  sigs stale after edits exercises the same live-head rule as the real hive. */

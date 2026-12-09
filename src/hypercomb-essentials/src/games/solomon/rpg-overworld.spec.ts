@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isWalkableTerrain } from './island.js'
 import {
-  ISLAND_DEF, RpgOverworld, RpgOverworldView, WORLD_AREAS, WORLD_CACHES, WORLD_DOORS, WORLD_DUNGEONS, WORLD_ENCOUNTERS, WORLD_PEOPLE, WORLD_PLOTS,
+  ISLAND_DEF, RpgOverworld, WORLD_AREAS, WORLD_CACHES, WORLD_DOORS, WORLD_DUNGEONS, WORLD_ENCOUNTERS, WORLD_PEOPLE, WORLD_PLOTS,
   WORLD_PUSH_DELAY, WORLD_RESIDENTS, WORLD_SHRINES, WORLD_SIGNS, WORLD_COLS, WORLD_ROWS, WORLD_START,
-  componentKey, shrinePolygon, valleyPoint, worldEncounters, worldTerrain,
+  componentKey, valleyPoint, worldEncounters, worldTerrain,
   type ShrineComponent, type WorldHooks, type WorldRelic,
 } from './rpg-overworld.js'
+import { RpgOverworldView, shrinePolygon } from './rpg-overworld-view.js'
 import { STORY, STORY_GUIDE } from './story.js'
 import { WORLDS } from './worlds.js'
 import type { StoryWhen } from './story-when.js'

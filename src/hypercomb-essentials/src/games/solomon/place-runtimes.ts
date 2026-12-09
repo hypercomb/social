@@ -11,11 +11,13 @@
 // (M8) — exactly like the door tones and `shell.recordRelic()` already fire
 // from here today.
 
-import { BRICK, CRACKED, SIM_DT, SKILL_NAMES, WALL, type Cell, type CombatSkillId, type Engine } from './engine.js'
+import { BRICK, CRACKED, SIM_DT, WALL, type Cell, type CombatSkillId, type Engine } from './engine.js'
+import { SKILL_NAMES } from './skill-names.js'
 import { ROOMS, squareEntrance, type LabyrinthJourney, type RoomDef } from './labyrinth.js'
 import { LabyrinthRoomView, doorHue } from './labyrinth-view.js'
 import type { SolomonTileSurface, LoadedTileRoom } from './tile-surface.js'
-import { RpgOverworldView, SEVENFOLD_VALLEY, type WorldDefinition, type WorldGainRequest } from './rpg-overworld.js'
+import { SEVENFOLD_VALLEY, type WorldDefinition, type WorldGainRequest } from './rpg-overworld.js'
+import { RpgOverworldView } from './rpg-overworld-view.js'
 import type { MoveInput, ChamberDefinition } from './chamber.js'
 import { ChamberView, type ChamberGainRequest, type ChamberInstruments, type ChamberSound } from './chamber-view.js'
 import type { StorySeat, PlaceSeed } from './place.js'

@@ -4,11 +4,8 @@
 // fat ink outline around the whole shape. Redrawn only when a place's state
 // changes (a shrine lights up, a cache opens).
 
-export type PlaceSprite = 'shrine' | 'pyramid' | 'cavern' | 'plot' | 'cache' | 'cache-open' | 'sign'
-  // Inside the caverns.
-  | 'tablet' | 'rune-door' | 'rune-door-open' | 'cave-exit' | 'crystal' | 'alcove'
-  // An area place crossed by walking through it, not entered by a door.
-  | 'grove'
+import type { PlaceSprite } from './look-words.js'
+
 export type PlaceGlow = 'ready' | 'open' | null
 
 const INK = '#1c1230'

@@ -14,7 +14,7 @@ import {
   SEVENFOLD_VALLEY,
   type WorldArea, type WorldAreaFacing, type WorldCache, type WorldDefinition, type WorldDoor, type WorldPlot, type WorldResident, type WorldSign,
 } from './rpg-overworld.js'
-import type { TreasureKind } from './island-treasure.js'
+import type { TreasureKind } from './look-words.js'
 
 // ── the Greenwood ────────────────────────────────────────────────────────
 

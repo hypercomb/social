@@ -6,7 +6,7 @@
 
 import type { StorySeat } from './place.js'
 import type { StoryWhen } from './story-when.js'
-import type { TreasureKind } from './island-treasure.js'
+import type { TreasureKind } from './look-words.js'
 
 export const ROOT_PLACE = 'island'
 

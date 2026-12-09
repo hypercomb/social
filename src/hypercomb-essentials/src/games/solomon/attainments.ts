@@ -12,8 +12,8 @@
 
 import { storyHolds, type StoryFacts, type StoryWhen } from './story-when.js'
 import { STORY_BOARDS, STORY_GUIDE, type GuideStep, type StoryBoard } from './story.js'
-import type { TreasureKind } from './island-treasure.js'
-import type { PlaceSprite } from './island-places.js'
+import type { TreasureKind } from './look-words.js'
+import type { PlaceSprite } from './look-words.js'
 import type { CombatSkillId, SpellKind, WeaponKind } from './engine.js'
 
 export type AttainmentKind = 'item' | 'piece' | 'knowledge' | 'place' | 'task' | 'contribution' | 'ability' | 'weapon' | 'spell'

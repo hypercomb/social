@@ -7,7 +7,7 @@
 // she came in when it catches her; the wand's stone block is her answer.
 // Pure: no DOM, no storage, no randomness.
 import type { SigilRequirement } from './labyrinth.js'
-import type { TreasureKind } from './island-treasure.js'
+import type { TreasureKind } from './look-words.js'
 import type { PlaceSeed } from './place.js'
 import { WAND_CELLS, WAND_MADE, WAND_WALKABLE, WAND_REFUSALS, WAND_WORDS, WAND_SEAL_WORDS } from './wand-rules.js'
 

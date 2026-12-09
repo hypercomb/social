@@ -438,3 +438,15 @@ export function distanceToPolyline(x: number, y: number, points: readonly Island
   }
   return best
 }
+
+const MINIMAP: Readonly<Record<IslandTerrain, readonly [number, number, number]>> = {
+  deep: [24, 70, 104], water: [66, 146, 172], sand: [220, 198, 142], grass: [96, 144, 70], path: [214, 190, 138],
+  bridge: [170, 120, 74], tree: [44, 92, 50], hill: [132, 158, 92], rock: [140, 132, 114], snow: [240, 244, 247],
+  plaza: [200, 190, 170], house: [176, 85, 63], brick: [168, 116, 76], crack: [168, 116, 76], rubble: [196, 184, 164],
+  rune: [226, 196, 120], laid: [212, 150, 92], spring: [120, 214, 232], stone: [186, 178, 164], seal: [132, 120, 190],
+}
+
+/** The one canonical colour for a terrain code, so the minimap and any other
+ *  coarse picture of the island (an entrance's push-preview seed, (2) A2.8)
+ *  always agree — both read this, neither keeps its own table. */
+export function terrainColor(terrain: IslandTerrain): readonly [number, number, number] { return MINIMAP[terrain] }

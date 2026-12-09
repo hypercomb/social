@@ -1,4 +1,5 @@
-import { TILE, WALL, BRICK, CRACKED, SKILL_NAMES, type Cell, type Engine, type LevelDef } from './engine.js'
+import { TILE, WALL, BRICK, CRACKED, type Cell, type Engine, type LevelDef } from './engine.js'
+import { SKILL_NAMES } from './skill-names.js'
 import { bakeRoomRelic, bakeRoomTile, ROOM_GATE_SHIMMER_CSS, ROOM_RELIC_FALLBACK, ROOM_TILE_FALLBACK, ROOM_TILE_VARIANTS, type RoomTileKind } from './labyrinth-tiles.js'
 import { LABYRINTHS, LabyrinthJourney, ROOMS, describeRequirement, squareEntrance, type RoomDef } from './labyrinth.js'
 import type { PlaceSeed } from './place.js'

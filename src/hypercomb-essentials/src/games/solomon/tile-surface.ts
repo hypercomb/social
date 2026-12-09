@@ -5,7 +5,8 @@
 
 import type { Cell, LevelDef } from './engine.js'
 import { squareName, type RoomDef } from './labyrinth.js'
-import { isMenuAction, type MenuOption } from './game-menu.js'
+import { isMenuAction, type MenuOption } from './menu-words.js'
+import type { StorySeedTile } from './story-addons.js'
 
 export const SOLOMON_MAZE_BRANCH = 'solomon-maze-v1'
 /** The menu's layer, beside the rooms: one child tile per option. */
@@ -14,7 +15,6 @@ export const SOLOMON_MENU = 'menu'
  *  each holding its bundle. After the first seeding the tiles ARE the
  *  add-ons — a participant makes a new tile here to plug a story in. */
 export const SOLOMON_STORIES = 'stories'
-export interface StorySeedTile { readonly id: string; readonly bundle: unknown }
 const VERSION = 1
 
 export interface NativeTileLayer {
