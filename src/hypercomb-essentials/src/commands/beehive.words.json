@@ -138,9 +138,18 @@
     "tutorial.keyword": "타일은 마크, 곧 페로몬을 지녀요. 마크는 그 타일이 무엇인지 말해 주고, 같은 마크를 단 것들은 어디에 있든 한데 속해요."
   },
   "pt": {
-    "tags.expand": "Mostrar todos os feromonios nesta pagina",
+    "tags.expand": "Mostrar todos os feromônios nesta página",
     "pheromone.already.many.title": "Já perfumado",
-    "slash.requires": "Gerir as feromonas que uma referência exige daquilo que mostra; /requires <cell> = <marks>"
+    "slash.requires": "Gerir os feromônios que uma referência exige daquilo que mostra; /requires <cell> = <marks>",
+    "notes.viewer.dropHint": "arraste um feromônio aqui para marcar esta nota",
+    "square-tile.brief.pheromones": "feromônios",
+    "pheromone.card.title": "Feromônios",
+    "pheromone.card.remove.hint": "tirar este feromônio deste bloco",
+    "pheromone.painted.many.title": "{count} feromônios aplicados",
+    "pheromone.lifted.many.title": "{count} feromônios retirados",
+    "tutorial.lesson.keyword": "Pintar um feromônio",
+    "tutorial.chip.keyword": "Feromônios",
+    "tutorial.keyword": "Os blocos carregam MARCAS — feromônios. Uma marca diz o que um bloco é, e tudo que usa a mesma marca anda junto, onde quer que viva."
   },
   "ru": {
     "notes.viewer.dropHint": "перетащите феромон сюда, чтобы пометить эту заметку",

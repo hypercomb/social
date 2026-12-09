@@ -114,9 +114,10 @@ export class PrivateQueenBee extends QueenBee {
     const refused = result.refused.map(r => `${r.zone} (${r.reason})`).join(', ')
     if (refused) this.#say(t('private.stillon', '{name} is still in the community of {zones}.', { name, zones: refused }), 'warning')
     if (!result.kept.length) {
-      this.#say(t('private.notkept', '{name} is not kept on a host: {reason}. It is in this hive only{staged}.', {
-        name, reason: this.#reason(result.keepReason ?? ''), staged: result.staged.length ? `, and its shared copy on ${result.staged.join(', ')} was left as it was` : '',
-      }), 'warning')
+      const reason = this.#reason(result.keepReason ?? '')
+      this.#say(result.staged.length
+        ? t('private.notkept.shared', '{name} is not kept on a host: {reason}. It is in this hive only, and its shared copy on {zones} was left as it was.', { name, reason, zones: result.staged.join(', ') })
+        : t('private.notkept', '{name} is not kept on a host: {reason}. It is in this hive only.', { name, reason }), 'warning')
       return
     }
     this.#say(t('private.kept', '{name} is private: kept sealed on {hosts}, for your key only. On another device of yours, say private sync.', { name, hosts: result.kept.join(', ') }), 'success')

@@ -1360,7 +1360,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     if (!into && showcased(entry) && ownerKey) { await takeOutOne(entry); return }
     if (!into && !(signed.staged ? names(signed.staged.items, entry) : showcased(entry))) return
     const item = itemOf(entry, row)
-    if (into && !item) { say(`${entry.title} names no lineage, so it cannot be staged.`); return }
+    if (into && !item) { say(`${entry.title} names no lineage, so it cannot be shared.`); return }
     // ONE PER SUBDOMAIN, ON ANY DOMAIN (jwize 2026-11-05; a bare apex counts as one), as a pick is: a tile brought in from
     // a host that already has one in the community takes that one's place.
     const hostOfEntry = (found: Aggregate, zone: string): string => laneHostOf(placeFor(found, zone).href, zone)
@@ -1383,7 +1383,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     try {
       const result = await owner.stage({ zone: options.self, on, off }).catch(() => ({ ok: false as const, reason: 'failed' }))
       staging = false
-      if (!result.ok) { if (signed?.staged === next) signed = was; paint(); say(`Could not stage ${entry.title}: ${result.reason}.`); return }
+      if (!result.ok) { if (signed?.staged === next) signed = was; paint(); say(`Could not share ${entry.title}: ${result.reason}.`); return }
       say(into ? `${entry.title} is in your community, for you only. Tap it there to share it with every visitor.` : `${entry.title} is out of your community.`)
       paint()
       // ONE PER SUBDOMAIN, AND OUT IS AT ONCE: what this one replaces comes out of what visitors read now, since a
@@ -1666,11 +1666,11 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
       })
       if (!waiting.length) return
       picksOffered = true
-      confirmBar.textContent = `Stage what this browser kept on every device (${waiting.length})`
+      confirmBar.textContent = `Share what this browser kept on every device (${waiting.length})`
       confirming = () => { void (async () => {
         const result = await options.owner!.stage!({ zone: options.self, on: waiting, off: [] }).catch(() => ({ ok: false as const, reason: 'failed' }))
-        if (!result.ok) { say(`Not staged: ${result.reason}.`); return }
-        say('What this browser kept is staged on every device.')
+        if (!result.ok) { say(`Not shared: ${result.reason}.`); return }
+        say('What this browser kept is shared on every device.')
         takeLedger(ledgerNow)
       })() }
       confirmBar.hidden = false
