@@ -2548,22 +2548,63 @@ export class HistoryService {
   /** Metadata incidence sig → its declared layer artifact. */
   readonly #metaLayerTarget = new Map<string, string>()
 
+  /** Signatures whose own bytes were read and are NOT a layer incidence.
+   *  Content-addressed, so the answer never changes; only a read that found
+   *  bytes lands here, never a miss. */
+  readonly #bareLayerSigs = new Set<string>()
+
   /** The bare LAYER signature behind a children-slot entry: the entry itself
-   *  when it is a layer, or the artifact a metadata incidence declares. Only
-   *  consults the map `#resolveLayerLocal` fills while dereferencing, so it is
-   *  synchronous and correct exactly when the child has already been resolved
-   *  (every caller resolves first). Bounded against a cyclic chain. */
-  readonly #terminalLayerSig = (sig: string): string => {
+   *  when it is a layer, or the artifact a metadata incidence declares.
+   *  Bounded against a cyclic chain.
+   *
+   *  The map alone is NOT enough. `#resolveLayerLocal` records an incidence
+   *  only when it reads the incidence's own bytes, and a parsed-cache hit
+   *  reads none: the grid seeds that cache from a parent's children manifest
+   *  keyed by the SLOT ENTRY (`seedParsedLayer`, show-cell's manifest hit),
+   *  so in a tab that has drawn the parent the envelope resolves to its
+   *  layer and is never recorded. A seal that trusted the map then tested the
+   *  envelope sig for bag membership, called a merely stale child off-lineage
+   *  and shipped the generation the parent named at its last commit
+   *  (/protocol/simple, 2026-12-06: a reloaded tab sealed the pre-replant
+   *  pages). So a map miss reads the entry's own bytes. An envelope whose
+   *  bytes are not on this device still reads as itself (a miss is not
+   *  remembered: the bytes may yet arrive), and such a tree could not ship
+   *  that envelope anyway. */
+  readonly #terminalLayerSig = async (sig: string): Promise<string> => {
     let current = sig
     const seen = new Set<string>()
     for (let hop = 0; hop < 8; hop++) {
       if (seen.has(current)) return current
       seen.add(current)
-      const next = this.#metaLayerTarget.get(current)
+      const next = this.#metaLayerTarget.get(current) ?? await this.#incidenceLayerTarget(current)
       if (!next || next === current) return current
       current = next
     }
     return current
+  }
+
+  /** The layer a metadata incidence declares, read from the incidence's own
+   *  bytes and recorded in `#metaLayerTarget`; null for a bare layer, any
+   *  other envelope, or bytes not held here. */
+  readonly #incidenceLayerTarget = async (sig: string): Promise<string | null> => {
+    if (!HistoryService.#SIG_RE.test(sig) || this.#bareLayerSigs.has(sig)) return null
+    let bytes: ArrayBuffer | Uint8Array | null = this.#preloaderCache.get(sig) ?? null
+    if (!bytes) {
+      const store = get<{
+        getLayerPoolBytes?: (sig: string) => Promise<Uint8Array | null>
+      }>('@hypercomb.social/Store')
+      try { bytes = (await store?.getLayerPoolBytes?.(sig)) ?? null } catch { bytes = null }
+    }
+    if (!bytes) return null
+    let parsed: unknown
+    try { parsed = JSON.parse(new TextDecoder().decode(bytes)) } catch { parsed = null }
+    const payload = isMetaEnvelope(parsed) ? metaPayloadOf(parsed) : null
+    if (payload?.kind !== 'layer') {
+      this.#bareLayerSigs.add(sig)
+      return null
+    }
+    this.#metaLayerTarget.set(sig, payload.sig)
+    return payload.sig
   }
 
   /**
@@ -3111,9 +3152,12 @@ export class HistoryService {
       // any publish, and the site kept serving the picture it was already
       // serving (proven on /susan, 2026-08-29 — three tiles' new pictures were
       // invisible to publish until the branch was re-linked by hand).
-      // #resolveRequiredLayer above already dereferenced the incidence, so its
-      // target is known here.
-      const terminalHint = this.#terminalLayerSig(childSig)
+      // A bare slot entry the location still seals to is unchanged: no read.
+      // Otherwise unwrap by the incidence's OWN bytes when the map is silent —
+      // #resolveRequiredLayer above may have answered from a parsed cache the
+      // grid seeded under the envelope sig, which records nothing.
+      if (sealed === childSig) { sealedChildren.push(childSig); continue }
+      const terminalHint = await this.#terminalLayerSig(childSig)
       if (sealed === terminalHint) { sealedChildren.push(childSig); continue }
       const childLoc = await this.sign({ explorerSegments: () => [...segments, name] })
       const bag = childLoc ? await this.listLayers(childLoc) : []
