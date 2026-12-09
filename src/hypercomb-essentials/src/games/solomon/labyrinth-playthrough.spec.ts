@@ -1,7 +1,14 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { BRICK, CRACKED, EMPTY, SIM_DT, TILE, WALL, type Engine, type ItemKind } from './engine.js'
 import { LabyrinthJourney, roomId } from './labyrinth.js'
 import { RpgOverworld } from './rpg-overworld.js'
+import { GOLDEN_WRITE, INPUT_BIT, Trace, readGolden, writeGolden } from './golden-trace.test.js'
+
+/** The journey export at the end of the route, kept as old data. */
+const JOURNEY_FIXTURE = join(dirname(fileURLToPath(import.meta.url)), 'old-data-journey.json')
 
 /** The room as it stands, for a route that loses its footing: stone `#`,
  *  brick `B`/`b`, a pickup `i`, a foe `E`, Dana `@`. */
@@ -30,6 +37,8 @@ function picture(engine: Engine): string {
 class PlayerControls {
   /** Lives only ever go up on this route: a buried life is found, none is lost. */
   #lives = 3
+  /** Every step of the route, folded into the golden trace. */
+  readonly trace = new Trace()
 
   constructor(readonly journey: LabyrinthJourney) {}
 
@@ -46,6 +55,9 @@ class PlayerControls {
     const before = picture(engine) + `
   foes: ${engine.enemies.map(foe => `${foe.kind} ${(foe.x / TILE).toFixed(2)},${(foe.y / TILE).toFixed(2)} ${foe.state}`).join("; ")} bolts: ${engine.shots.map(shot => `${(shot.x / TILE).toFixed(2)},${(shot.y / TILE).toFixed(2)}`).join(" ")} dana y ${(engine.player.y / TILE).toFixed(2)} vy ${engine.player.vy.toFixed(0)}`
     this.journey.update(SIM_DT)
+    let bits = 0
+    for (const key of Object.keys(INPUT_BIT) as (keyof typeof INPUT_BIT)[]) if (input[key]) bits |= INPUT_BIT[key]
+    this.trace.fold(this.engine, bits)
     if (engine.lives < this.#lives || engine.state !== 'playing') throw new Error(`Route lost a life (lives ${engine.lives}, ${engine.state}, sand ${Math.round(engine.life)}) at ${this.location()}
 the step before:
 ${before}`)
@@ -505,5 +517,15 @@ describe('an uninterrupted physical labyrinth playthrough', () => {
     expect([...journey.completed]).toEqual(['sunseed', 'tideglass', 'starbloom'])
     expect([...journey.inventory.triangles].sort()).toEqual([0, 1, 2, 3, 4, 5])
     expect(journey.inventory.hexagon && journey.inventory.star).toBe(true)
+
+    // The journey as saved at the route's end: old data later versions must still read.
+    const saved = JSON.stringify(journey.exportState())
+    if (GOLDEN_WRITE) writeFileSync(JOURNEY_FIXTURE, `${saved}
+`)
+    else expect(saved).toBe(readFileSync(JOURNEY_FIXTURE, 'utf8').trimEnd())
+
+    player.trace.checkpoint(player.engine)
+    if (GOLDEN_WRITE) writeGolden({ 'labyrinth-playthrough': player.trace.result() })
+    else expect(player.trace.result()).toEqual(readGolden()['labyrinth-playthrough'])
   })
 })

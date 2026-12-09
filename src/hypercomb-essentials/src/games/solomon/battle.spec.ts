@@ -13,6 +13,7 @@
 // place will show up as a mismatch here.
 
 import { describe, expect, it } from 'vitest'
+import { GOLDEN_WRITE, Trace, readGolden, writeGolden } from './golden-trace.test.js'
 import {
   COMBAT_SKILLS, EMPTY, Engine, FIGHTERS, SIM_DT, SKILL_NAMES, TILE, WALL,
   type CombatSkillId, type EnemySpawn, type ItemSpawn, type LevelDef,
@@ -313,6 +314,7 @@ describe('the Hush — phases and endings', () => {
   })
 
   it('is deterministic across an identical closing/strike/ward sequence', () => {
+    const trace = new Trace()
     const run = (): unknown => {
       const engine = withStand({ enemies: [{ col: 4, row: STAND_ROW, kind: 'goblin' }] })
       engine.kit.push('sickle', 'ward')
@@ -320,12 +322,16 @@ describe('the Hush — phases and endings', () => {
       placeFoeNear(engine, 0, HUSH_REACH - 4, 0)
       for (let i = 0; i < 40; i++) {
         engine.update(SIM_DT)
+        trace.fold(engine, 0)
         if (i === 10) engine.castSpell()
         if (i === 20) engine.strike()
       }
+      trace.checkpoint(engine)
       return { score: engine.score, life: Math.round(engine.life), battle: engine.battle && { ...engine.battle, foe: undefined }, kit: [...engine.kit] }
     }
     expect(run()).toEqual(run())
+    if (GOLDEN_WRITE) writeGolden({ 'battle-determinism': trace.result() })
+    else expect(trace.result()).toEqual(readGolden()['battle-determinism'])
   })
 })
 
