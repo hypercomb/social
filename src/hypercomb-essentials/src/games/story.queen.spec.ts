@@ -20,8 +20,8 @@ const surface = {
 /** The hive's one hidden pool, as a set: what is put away, by signature. */
 const hidden = new Map<string, { sig: string; scope: string; label: string; from: string; deletable: boolean; state: 'hidden' }>()
 const creations: { id: string; savedAt: number; level: unknown }[] = []
-vi.mock('./solomon/levels.js', async importOriginal => ({
-  ...(await importOriginal<typeof import('./solomon/levels.js')>()),
+vi.mock('./solomon/rooms/room-format.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('./solomon/rooms/room-format.js')>()),
   loadCreations: () => creations,
 }))
 vi.mock('../concealment/concealment.js', () => ({
@@ -29,13 +29,13 @@ vi.mock('../concealment/concealment.js', () => ({
   reveal: async (sig: string) => hidden.delete(sig),
   listConcealed: async () => [...hidden.values()],
 }))
-vi.mock('./solomon/tile-surface.js', async importOriginal => ({
-  ...(await importOriginal<typeof import('./solomon/tile-surface.js')>()),
+vi.mock('./solomon/hive/tile-surface.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('./solomon/hive/tile-surface.js')>()),
   createSolomonTileSurface: () => surface,
 }))
 const { StoryQueenBee } = await import('./story.queen.js')
-const { MOSSBACK_STORY } = await import('./solomon/mossback.story.js')
-const { fromAscii } = await import('./solomon/levels.js')
+const { MOSSBACK_STORY } = await import('./solomon/places/mossback.story.js')
+const { fromAscii } = await import('./solomon/rooms/room-format.js')
 const SAVED = 'c'.repeat(64)
 const savedRoom = () => fromAscii('My Cellar', ['##########', '#........#', '#..g..K..#', '#..BBBB..#', '#P......D#', '##########'])
 

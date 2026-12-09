@@ -27,7 +27,7 @@
 import { Drone, EffectBus } from '@hypercomb/core'
 import { SolomonQueenBee } from './solomon.queen.js'
 import { gameKind, isGameDormant, onEnablementChanged } from '../game-enablement.js'
-import type { SolomonLabyrinthOverlay } from './labyrinth-overlay.js'
+import type { SolomonLabyrinthOverlay } from './shell/overlay.js'
 import { LazyOverlay } from '../lazy-overlay.js'
 
 export class SolomonDrone extends Drone {
@@ -50,7 +50,7 @@ export class SolomonDrone extends Drone {
   // The game itself loads when it opens (lazy-overlay.ts): this bee stays
   // small, and nothing of the game arrives until somebody plays it.
   readonly #overlay = new LazyOverlay<SolomonLabyrinthOverlay>(
-    () => import('./labyrinth-overlay.js').then(m => (onClose: () => void) => new m.SolomonLabyrinthOverlay(onClose)),
+    () => import('./shell/overlay.js').then(m => (onClose: () => void) => new m.SolomonLabyrinthOverlay(onClose)),
     () => this.close(),
     () => this.#emitState(),
   )

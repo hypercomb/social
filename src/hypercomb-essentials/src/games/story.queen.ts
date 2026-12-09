@@ -7,19 +7,19 @@
 // never deleted — and `story plug <id>` takes it back. `story list` says
 // what the game holds.
 import { QueenBee, EffectBus } from '@hypercomb/core'
-import { seatAt, splitEntranceKey } from './solomon/place.js'
+import { seatAt, splitEntranceKey } from './solomon/places/place.js'
 
 // SOLOMON'S CODE ARRIVES WITH THE WORD, not at boot (atomic-modules-plan.md,
 // "adopt the proper load"): the story's places, levels, add-ons and tiles are
 // needed only when the word runs, so they load then, once — and a tile whose
 // face is the game warms them before that (the tile walk). Only the entrance
 // key stays static: `refuse` answers synchronously.
-type Solomon = typeof import('./solomon/levels.js') & typeof import('./solomon/places.js') & typeof import('./solomon/story.js')
-  & typeof import('./solomon/story-addons.js') & typeof import('./solomon/story-tiles.js') & typeof import('./solomon/tile-surface.js')
+type Solomon = typeof import('./solomon/rooms/room-format.js') & typeof import('./solomon/places/places.js') & typeof import('./solomon/places/story.js')
+  & typeof import('./solomon/places/story-addons.js') & typeof import('./solomon/hive/story-tiles.js') & typeof import('./solomon/hive/tile-surface.js')
 let solomon: Promise<Solomon> | null = null
 const loadSolomon = (): Promise<Solomon> => solomon ??= Promise.all([
-  import('./solomon/levels.js'), import('./solomon/places.js'), import('./solomon/story.js'),
-  import('./solomon/story-addons.js'), import('./solomon/story-tiles.js'), import('./solomon/tile-surface.js'),
+  import('./solomon/rooms/room-format.js'), import('./solomon/places/places.js'), import('./solomon/places/story.js'),
+  import('./solomon/places/story-addons.js'), import('./solomon/hive/story-tiles.js'), import('./solomon/hive/tile-surface.js'),
 ]).then(parts => Object.assign({}, ...parts) as Solomon).catch(error => { solomon = null; throw error })
 
 /** Solomon's code for a word, or a line the participant sees when it cannot
