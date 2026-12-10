@@ -60,6 +60,18 @@ describe('the flavour starter list', () => {
     const text = JSON.stringify(FLAVOUR_STARTER)
     expect(text).not.toMatch(/label|color|colour|#[0-9a-f]{6}/i)
   })
+
+  it('is the data resource beside the wheel, read whole: no flavour is named in code', () => {
+    const resource = JSON.parse(readFileSync(join(__dirname, 'flavour-starter.json'), 'utf8')) as unknown
+    expect(starterListOf(resource, 'flavour')).toEqual(FLAVOUR_STARTER)
+    const source = readFileSync(join(__dirname, 'flavor-data.ts'), 'utf8')
+    expect(source).toMatch(/from '\.\/flavour-starter\.json'/)
+    // Not one id or family of the list is spelled in the code that reads it (its comments may name one as an example).
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    for (const id of [...values.map(value => value.id), ...families]) {
+      expect(code, id).not.toMatch(new RegExp(`['"\`]${id}['"\`]`))
+    }
+  })
 })
 
 describe('the shape the wheel reads, derived from the list', () => {

@@ -31,14 +31,16 @@
 //      this same entry (read by the bytes its slot reaches: the history wraps
 //      a slot's reference in a meta envelope): that is an earlier bringing of
 //      this entry that did not finish, and it is finished, not refused. The
-//      making's `unlanded` is read the same way, for the same envelope.
+//      making reads its own `unlanded` by those bytes too; a tile it calls
+//      unlanded is still looked for here.
 //   4. THE MAKER'S ROW beside it: the row's bytes kept as a resource, and its
 //      signature in the tile's `journal-entry` slot (JOURNAL_ENTRY_SLOT), so
 //      lighting the tile re-offers the maker's own row (journal/offer/). Each
-//      entry is handed to the making with its `row`, so a making that keeps
-//      the row in the tile's own commit (asked of W1-28) needs no second one;
-//      until it does, the slot is written by a second commit, and only when
-//      the tile does not already name the row.
+//      entry is handed to the making with its `row`, and the making keeps the
+//      row and names it IN THE TILE'S OWN COMMIT (W1-FIX), so a tile it makes
+//      never holds the entry without the row. A second commit is written only
+//      for a tile an older build left holding the entry without its row
+//      (found by `ownTile`), and only when the tile does not name the row.
 //
 // The press is the leader's own: `bring` is only asked from their button, and
 // the press is stamped when it is asked.
@@ -300,7 +302,7 @@ export async function bringJournalPosts(rows: readonly EntryRow[], _source?: Ent
       if (!answer?.ok) {
         const code = answer?.refusal ?? 'commit'
         // `taken`: the name may be this entry's own unfinished tile. `unlanded`: the
-        // tile may be there, its slot wrapped in an envelope the making did not follow.
+        // making could not read the tile back by its bytes; it may still be there.
         if (code === 'taken' || code === 'unlanded') segments = await ownTile(hive, journal, one)
         if (!segments) { reason ??= keepRefusalWords(code); continue }
       }

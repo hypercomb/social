@@ -41,21 +41,17 @@
 //     hive above, where the drone (offer/journal-offer.drone.ts) hands it the
 //     live one.
 //
-// KNOWN DEFECT, PINNED, MAY ONLY IMPROVE (W1-28). The making's landed check
-// (journal/entry/entry-create.ts, `lastSig(...) !== candidate.sig` after the
-// commit) compares the slot's raw reference with the document's signature. A
+// EVERY MAKING ANSWERS 'ok' (W1-FIX; pinned by W1-12 while it did not). A
 // history that wraps slot references in meta envelopes, as the live one does
-// and this model does, names the envelope there, so every making answers
-// `unlanded`: the tile is made, but its mark, title and announce are skipped
-// and the person is told the press was refused. With no title, a published
-// row is named by its tile (journal-offer.ts `rowNameOf`). This spec does not
-// pass around that: it records what every making answered and pins the exact
-// list (MAKING_ANSWERS_TODAY, its own case), and the wall case checks each
-// row's name by what its press answered. When the making compares through the
-// store's resolved read (as journal-keep.ts `slotNames` does), the pin turns
-// red: set each answer to 'ok', and the wall case then asks for the making's
-// own title on every row. The loop is not fully proved until the pin reads
-// 'ok'. The same raw check stands in journal-store.ts (keep), same owner.
+// and this model does, names the ENVELOPE in a tile's slot, never the
+// document. The making once compared that raw reference with the document's
+// signature and answered `unlanded` for a tile that had landed, so its mark,
+// title and announce were skipped. It now reads the slot by the bytes it
+// reaches (journal/entry/journal-store.ts `slotNames`), and a brought entry's
+// maker's row is kept in the tile's own commit. This spec records what every
+// making answered (MAKING_ANSWERS_TODAY, its own case: 'ok' on every press,
+// never set back), and the wall case asks for the making's own title on
+// every row it made.
 //
 // Loopback only: both hosts refuse any fetch that would leave this machine,
 // and the last case checks that none was tried.
@@ -301,20 +297,18 @@ let oliva = ''
 let presses = 0
 const press = (): number => Date.now() + (presses += 1)
 
-// ── the making's answers: KNOWN DEFECT, MAY ONLY IMPROVE (W1-28) ────────────
+// ── the making's answers ────────────────────────────────────────────────────
 
 type Made = import('../entry/entry-create.js').EntryCreated
 const answerOf = (made: Made): string => made.ok ? 'ok' : made.refusal
 
 /**
  * What the making answers on each press of this run, in order: four new smokes
- * (ana, ben, ben, cleo), then ben's one bringing. Today every one is
- * `unlanded`: entry-create.ts compares the slot's raw reference, which names
- * the history's envelope, with the document's signature (see the header).
- * When W1-28's fix lands the pin turns red: set each answer to 'ok'. Never
- * set one back.
+ * (ana, ben, ben, cleo), then ben's one bringing. Every one is 'ok': the
+ * making reads its landed tile by the bytes the slot reaches through the
+ * history's envelope (see the header). Never set one back.
  */
-const MAKING_ANSWERS_TODAY: readonly string[] = ['unlanded', 'unlanded', 'unlanded', 'unlanded', 'unlanded']
+const MAKING_ANSWERS_TODAY: readonly string[] = ['ok', 'ok', 'ok', 'ok', 'ok']
 /** Every answer the making gave in this run, in order. */
 const makingAnswers: string[] = []
 
@@ -335,7 +329,8 @@ const making = (who: Actor) => ({
   takenAt: who.hive.takenAt,
   traits: () => ['cigar', 'scroll', 'flavour'],
   mark: async () => undefined,
-  title: async (route: readonly string[], text: string) => { who.hive.titles.set(pathOf(route), text) },
+  // DecorationService.setTitle's own answer when a title is written.
+  title: async (route: readonly string[], text: string) => { who.hive.titles.set(pathOf(route), text); return 'set' },
   locale: () => 'en',
   readonly: () => false,
   announce: () => undefined,
@@ -347,16 +342,16 @@ async function newSmoke(who: Actor, cigar: typeof PADRON_ANA): Promise<Pressed> 
   const made = await m.create.createEntry({ press: { at: press() }, journal: JOURNAL, cigar }, { ...making(who), now: () => Date.now() })
   const answer = answerOf(made)
   makingAnswers.push(answer)
-  // Only the two answers the pin knows go on: `ok`, or the known `unlanded` (the header says why). Which one each
-  // press gave is pinned in its own case and read again by the wall case; any other refusal is a broken press. On
-  // `unlanded` the tile is made all the same, so it is found by what was committed and read by its bytes, and the
-  // rest of the loop is still proved.
-  expect(['ok', 'unlanded'], `${who.name}'s press makes a tile: ${JSON.stringify(made)}`).toContain(answer)
-  const route = made.ok ? [...made.segments] : who.hive.committed.slice(before).find(segments => segments.length === JOURNAL.length + 1)
-  expect(route, `${who.name}'s tile is committed`).toBeDefined()
-  const entry = await entryAt(who, route!)
+  // The press makes the tile and says so: the making read its landed tile by the bytes the slot reaches.
+  expect(answer, `${who.name}'s press makes a tile: ${JSON.stringify(made)}`).toBe('ok')
+  if (!made.ok) throw new Error(`${who.name}'s press was refused: ${made.refusal}`)
+  const route = [...made.segments]
+  expect(who.hive.committed.slice(before), `${who.name}'s tile is made in one commit`).toEqual([route])
+  const entry = await entryAt(who, route)
   expect(entry, `${who.name}'s tile names an entry`).not.toBeNull()
-  const one: Pressed = { who, route: route!, cigar, entry: entry!.sig, answer }
+  expect(entry!.sig, `${who.name}'s tile names the entry the making answered`).toBe(made.sig)
+  expect(made.marked && made.titled, `${who.name}'s tile wears its mark and its title`).toBe(true)
+  const one: Pressed = { who, route, cigar, entry: entry!.sig, answer }
   pressed.push(one)
   return one
 }
@@ -494,22 +489,16 @@ describe('the journal loop on two real hosts, two origins, no injected keys', ()
     expect(groups[0]!.cards.every(card => card.cigarSaid === groups[0]!.label)).toBe(true)
     expect(groups[0]!.label.normalize('NFC')).toContain('padrón')
 
-    // Each row's name is what its press left, read by what that press answered (the pinned defect, in the header).
+    // Each row's name is the title its press gave the tile: the cigar as that person wrote it.
     expect(pressed).toHaveLength(4)
     for (const card of wall.cards) {
       const one = pressed.find(each => each.entry === card.journal)
       expect(one, `the card "${card.name}" is one of the four presses`).toBeDefined()
+      expect(one!.answer, `${one!.who.name}'s press answered ok`).toBe('ok')
       const title = one!.who.hive.titles.get(pathOf(one!.route))
-      if (one!.answer === 'ok') {
-        // Landed: the making titled the tile with the cigar as this person wrote it, and the row carries that title.
-        expect(title, `${one!.who.name}'s tile has its title`).toBeTruthy()
-        expect(title!, `${one!.who.name}'s title says the cigar their way`).toContain(one!.cigar.brand)
-        expect(card.name, `${one!.who.name}'s row carries the tile's title`).toBe(title)
-      } else {
-        // `unlanded`: no title was set, so the row is named by its tile (journal-offer.ts rowNameOf).
-        expect(title, `${one!.who.name}'s unlanded tile has no title`).toBeUndefined()
-        expect(card.name, `${one!.who.name}'s row is named by its tile`).toBe(one!.route[one!.route.length - 1])
-      }
+      expect(title, `${one!.who.name}'s tile has its title`).toBeTruthy()
+      expect(title!, `${one!.who.name}'s title says the cigar their way`).toContain(one!.cigar.brand)
+      expect(card.name, `${one!.who.name}'s row carries the tile's title`).toBe(title)
     }
   }, 60_000)
 
@@ -626,6 +615,8 @@ describe('the journal loop on two real hosts, two origins, no injected keys', ()
     const tile = ben.hive.entryRoutes(JOURNAL).find(route => ben.hive.reaches(ben.hive.layers.get(pathOf(route))?.[m.document.JOURNAL_SLOT]) === post.sig)
     expect(tile, 'a tile holds the phone\'s entry, under its maker\'s signature').toBeDefined()
     expect(ben.hive.reaches(ben.hive.layers.get(pathOf(tile!))?.[m.row.JOURNAL_ENTRY_SLOT]), 'the maker\'s row is beside it').toBe(maker.sig)
+    // The making kept the row in the tile's own commit: the tile was committed once, never a second time for its row.
+    expect(ben.hive.committed.filter(route => pathOf(route) === pathOf(tile!)), 'one commit names the entry and the row').toHaveLength(1)
     expect((await entryAt(ben, tile!))?.journal.cigar).toBe(padron)
     const after = await as(ben, () => m.leader.readLeaderPosts(leaderDeps))
     expect(after.ok && after.pools.find(one => one.pool === pool)?.notHome, 'nothing is left to bring').toBe(0)
@@ -656,11 +647,9 @@ describe('the journal loop on two real hosts, two origins, no injected keys', ()
     expect(once[0]!.posted?.pool).toBe(pool)
   }, 120_000)
 
-  it('KNOWN DEFECT (W1-28), MAY ONLY IMPROVE: in an envelope-wrapping history every making answers unlanded', () => {
-    // entry-create.ts compares the slot's raw reference with the document's signature after the commit, and the
-    // slot names the history's envelope: the tile is made, its mark, title and announce are skipped, and the person
-    // is told the press was refused. When the making compares through the resolved read, this turns red: set each
-    // answer in MAKING_ANSWERS_TODAY to 'ok'. Until then the loop is proved with its first step answering a refusal.
+  it('in an envelope-wrapping history every making answers ok: four new smokes, then one bringing', () => {
+    // The slot names the history's envelope; the making reads it by the bytes it reaches, so a tile that landed is
+    // answered made (W1-FIX closed what W1-12 pinned as 'unlanded'). Never set an answer back.
     expect(makingAnswers, 'four new smokes (ana, ben, ben, cleo), then ben\'s one bringing').toEqual(MAKING_ANSWERS_TODAY)
   })
 

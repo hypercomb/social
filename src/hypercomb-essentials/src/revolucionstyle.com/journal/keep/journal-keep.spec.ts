@@ -334,23 +334,56 @@ describe('a post is brought once', () => {
     expect(await entriesNotHome([row], hive.held)).toBe(0)
   })
 
-  it('a maker\'s row that did not land leaves the post not home and says so; the next press adds the row to the same tile', async () => {
+  it('a maker\'s row the commit cannot take makes no tile at all and says so; the next press makes the tile with its row in one commit', async () => {
     const hive = new Hive().tile(JOURNAL)
-    const { row, maker } = await postRow({ cigar: PADRON, salt: '1'.repeat(32) })
+    const { row, post, maker } = await postRow({ cigar: PADRON, salt: '1'.repeat(32) })
     hive.breakRow = true
+    // The row rides in the entry's own commit (entry-create.ts `make`): a commit that cannot take the row takes nothing,
+    // so no tile is ever left holding the entry without its row.
     const failing = await bringJournalPosts([row], SOURCE, depsFor(hive))
-    expect(failing).toMatchObject({ brought: 0, reason: keepWord('journal.keep.unfinished'), kept: [{ rowed: false, home: false }] })
-    const tile = failing.kept[0]!.segments
-    expect(hive.layers.get(pathOf(tile))![JOURNAL_ENTRY_SLOT]).toBeUndefined()
+    expect(failing).toMatchObject({ brought: 0, reason: keepRefusalWords('commit'), kept: [] })
+    expect(hive.commits).toEqual([])
+    expect([...hive.layers.keys()].filter(key => key.startsWith('cigar-journal/'))).toEqual([])
     expect(await entriesNotHome([row], hive.held)).toBe(1)
 
     hive.breakRow = false
-    const tiles = hive.commits.filter(commit => commit.layer[JOURNAL_SLOT]).length
     const again = await bringJournalPosts([row], SOURCE, depsFor(hive))
-    expect(again).toMatchObject({ brought: 1, kept: [{ segments: tile, rowed: true, home: true }] })
+    expect(again).toMatchObject({ brought: 1, kept: [{ entry: post.sig, row: maker.sig, rowed: true, home: true }] })
     expect(again.reason).toBeUndefined()
-    expect(hive.commits.filter(commit => commit.layer[JOURNAL_SLOT])).toHaveLength(tiles)
+    // ONE commit names both the entry and the maker's row.
+    expect(hive.commits).toHaveLength(1)
+    expect(hive.commits[0]!.layer[JOURNAL_SLOT]).toEqual([post.sig])
+    expect(hive.commits[0]!.layer[JOURNAL_ENTRY_SLOT]).toEqual([maker.sig])
+    const tile = again.kept[0]!.segments
+    expect(hive.reaches(hive.layers.get(pathOf(tile))![JOURNAL_SLOT])).toBe(post.sig)
     expect(hive.reaches(hive.layers.get(pathOf(tile))![JOURNAL_ENTRY_SLOT])).toBe(maker.sig)
+    expect(await entriesNotHome([row], hive.held)).toBe(0)
+  })
+
+  it('a tile an older bringing left holding the entry without its row is finished: the row is added in a second commit', async () => {
+    const hive = new Hive().tile(JOURNAL)
+    const { row, post, maker } = await postRow({ words: { text: 'Cocoa, late in the second third.' }, salt: 'ab'.repeat(16) })
+    // As a build before the one-commit making left it: the entry kept and named in its tile, no row beside it, and the
+    // post's own bytes never kept, so the post is not home.
+    const named = entryName({ cigar: null, when: post.journal.when, sig: post.sig })
+    if (!named.ok) throw new Error('name')
+    const tile = [...JOURNAL, named.name]
+    for (const atom of post.closure) hive.resources.set(atom.sig, atom.bytes)
+    hive.resources.set(post.sig, post.bytes)
+    hive.tile(JOURNAL, { children: [named.name] }).tile(tile, { [JOURNAL_SLOT]: [await hive.envelope(post.sig, JOURNAL_SLOT)] })
+    expect(await entriesNotHome([row], hive.held)).toBe(1)
+
+    // The making answers `taken`; the tile is found to be this entry's own (journal-keep.ts `ownTile`), and
+    // `rowBeside` commits the row beside the entry: the one commit is the row's alone.
+    const done = await bringJournalPosts([row], SOURCE, depsFor(hive))
+    expect(done).toMatchObject({ brought: 1, kept: [{ segments: tile, entry: post.sig, row: maker.sig, rowed: true, home: true }] })
+    expect(done.reason).toBeUndefined()
+    expect(hive.commits).toHaveLength(1)
+    expect(hive.commits[0]!.layer[JOURNAL_SLOT]).toBeUndefined()
+    expect(hive.commits[0]!.layer[JOURNAL_ENTRY_SLOT]).toEqual([maker.sig])
+    expect(hive.reaches(hive.layers.get(pathOf(tile))![JOURNAL_SLOT])).toBe(post.sig)
+    expect(hive.reaches(hive.layers.get(pathOf(tile))![JOURNAL_ENTRY_SLOT])).toBe(maker.sig)
+    expect([...hive.layers.keys()].filter(key => key.startsWith('cigar-journal/'))).toEqual([pathOf(tile)])
     expect(await entriesNotHome([row], hive.held)).toBe(0)
   })
 

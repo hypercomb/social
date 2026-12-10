@@ -9,10 +9,13 @@
 // mark and a human title; the scene is opened on it. Two writers in the same
 // minute get different tiles. Nothing is written over a tile already there,
 // over bytes the store did not keep, or reported made when the commit did not
-// land.
+// land. In the live hive's shape, where the history wraps every slot
+// reference in a meta envelope, a tile that landed is read back by the bytes
+// its slot reaches and answered made; a brought entry's maker's row lands in
+// the tile's own commit.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { EffectBus, SignatureService } from '@hypercomb/core'
+import { EffectBus, SignatureService, healLegacyLayer, isMetaEnvelope, metaPayloadOf, type MetaEnvelope } from '@hypercomb/core'
 import { makeCigarRecord } from '../../cigar/cigar-record.js'
 import { sceneEntry } from '../../decor/scene/seams/entry.js'
 import {
@@ -28,6 +31,7 @@ import {
 } from './entry-create.js'
 import { entrySuffix } from './entry-name.js'
 import { JOURNAL_SLOT, makeJournalPost, parseJournalDocument } from './journal-document.js'
+import { JOURNAL_ENTRY_SLOT, journalRowOfPost } from './journal-row.js'
 
 // ── the world ───────────────────────────────────────────────────────────────
 
@@ -56,7 +60,13 @@ class BytesBlob {
 
 const pathOf = (segments: readonly string[]): string => segments.join('/')
 
-/** One writer's hive: history, store and committer over one table of layers by path. */
+/**
+ * One writer's hive: history, store and committer over one table of layers by
+ * path. `wrapping` is the LIVE hive's shape: the commit wraps every slot
+ * reference in a meta envelope with core's own healer, as
+ * HistoryService.commitLayer does, so a slot names the envelope's signature,
+ * and the store's resolved read follows an envelope to the resource it names.
+ */
 class Hive {
   readonly layers = new Map<string, Record<string, unknown>>()
   readonly resources = new Map<string, Uint8Array>()
@@ -69,6 +79,35 @@ class Hive {
   failing: Error | undefined
   /** Commits resolve without writing, as the real committer does while a preview shows. */
   skipping = false
+  /** The resolved read reaches nothing: the bytes are not held on this device. */
+  unheld = false
+
+  constructor(readonly wrapping = false) {}
+
+  #envelope(sig: string): MetaEnvelope | null {
+    const bytes = this.resources.get(sig)
+    if (!bytes) return null
+    try { const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown; return isMetaEnvelope(parsed) ? parsed : null } catch { return null }
+  }
+
+  /** The signature a slot reaches last: through its envelope when it names one. */
+  reaches(held: unknown): string | undefined {
+    const last = Array.isArray(held) ? held.at(-1) : held
+    if (typeof last !== 'string') return undefined
+    const envelope = this.#envelope(last)
+    return envelope ? metaPayloadOf(envelope)?.sig : last
+  }
+
+  /** A layer as the history writes it: every slot reference wrapped, when the hive wraps. */
+  async #written(layer: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (!this.wrapping) return layer
+    const healed = await healLegacyLayer({ ...layer }, {
+      sign: sha,
+      readMeta: async sig => this.#envelope(sig),
+      materialize: async record => { if (record.kind === 'meta') this.resources.set(record.sig, record.bytes) },
+    })
+    return healed.layer
+  }
 
   tile(segments: readonly string[], slots: Record<string, unknown> = {}): this {
     const path = pathOf(segments)
@@ -94,6 +133,14 @@ class Hive {
       this.lie = undefined
       return lie ?? sig
     },
+    /** The runtime Store's resolved read, local only: an envelope is followed to the resource it names. */
+    getResourceResolvedLocal: async (sig: string): Promise<Blob | null> => {
+      if (this.unheld) return null
+      const envelope = this.#envelope(sig)
+      const target = envelope ? metaPayloadOf(envelope)?.sig ?? sig : sig
+      const bytes = this.resources.get(target)
+      return bytes ? new BytesBlob([bytes]) as unknown as Blob : null
+    },
   }
 
   readonly committer = {
@@ -104,7 +151,7 @@ class Hive {
       for (const update of updates) this.commits.push({ segments: [...update.segments], layer: { ...update.layer } })
       if (this.skipping) return
       for (const update of updates) {
-        this.tile(update.segments, update.layer)
+        this.tile(update.segments, await this.#written(update.layer))
         const parent = update.segments.slice(0, -1)
         const listed = (this.layers.get(pathOf(parent))?.['children'] as string[] | undefined) ?? []
         this.tile(parent, { children: [...listed, String(update.layer.name)] })
@@ -485,6 +532,118 @@ describe('an entry brought from elsewhere', () => {
     expect(await keepBrought({ press: undefined as unknown as EntryPress, journal: JOURNAL, entries: [rows[2]!] }, depsFor(hive)))
       .toEqual([{ ok: false, refusal: 'press' }])
     expect(hive.commits).toHaveLength(2)
+  })
+})
+
+// ── the live hive's shape ───────────────────────────────────────────────────
+
+/** A phone's post of a smoke, and the maker's row it is: what `bring` hands the making. */
+async function posted(salt: string, title = 'Patio smoke') {
+  const post = await makeJournalPost({ when: Math.floor(NOW / 1000) - 900, cigar: PADRON, words: { text: `cedar, then cocoa ${salt}` }, salt: salt.repeat(32) })
+  if (!post.ok) throw new Error('post')
+  const row = await journalRowOfPost({ title, content: post.content })
+  if (!row.ok) throw new Error('row')
+  return { post, row: { sig: row.sig, bytes: row.bytes } }
+}
+
+describe('in the live hive\'s shape, where the history wraps every slot reference in an envelope', () => {
+  it('a new smoke is answered made, marked, titled and announced: the head is read by the bytes its slot reaches', async () => {
+    const hive = new Hive(true).tile(JOURNAL)
+    const deps = depsFor(hive)
+    const made = await createEntry({ press: press(), journal: JOURNAL, cigar: PADRON }, deps)
+    expect(made.ok).toBe(true)
+    if (!made.ok) return
+    expect([made.marked, made.titled]).toEqual([true, true])
+    expect(deps.announced).toEqual([made.segments])
+    // The slot names the history's envelope, never the document; the envelope reaches the document.
+    const slot = hive.layers.get(pathOf(made.segments))?.[JOURNAL_SLOT] as string[]
+    expect(slot.at(-1)).not.toBe(made.sig)
+    expect(hive.reaches(slot)).toBe(made.sig)
+    expect(hive.commits).toEqual([{ segments: made.segments, layer: { name: made.name, [JOURNAL_SLOT]: [made.sig] } }])
+  })
+
+  it('is still never answered made when the commit did not land, or its bytes cannot be read back here', async () => {
+    const skipping = new Hive(true).tile(JOURNAL)
+    skipping.skipping = true
+    const deps = depsFor(skipping)
+    expect(await createEntry({ press: press(), journal: JOURNAL }, deps)).toEqual({ ok: false, refusal: 'unlanded' })
+    expect(deps.dressing.marks).toEqual([])
+    expect(deps.announced).toEqual([])
+
+    // Landed, but the envelope reaches nothing on this device: not known to name the entry, so not answered made.
+    const unheld = new Hive(true).tile(JOURNAL)
+    unheld.unheld = true
+    expect(await createEntry({ press: press(), journal: JOURNAL }, depsFor(unheld))).toEqual({ ok: false, refusal: 'unlanded' })
+  })
+
+  it('a brought entry and its maker\'s row land in ONE commit, each slot reaching its own by its bytes', async () => {
+    const hive = new Hive(true).tile(JOURNAL)
+    const { post, row } = await posted('7')
+    const [made] = await keepBrought({
+      press: press(), journal: JOURNAL,
+      entries: [{ sig: post.sig, bytes: post.bytes, closure: post.closure, row }],
+    }, depsFor(hive))
+    expect(made?.ok).toBe(true)
+    if (!made?.ok) return
+    expect([made.sig, made.row]).toEqual([post.sig, row.sig])
+    // The parts, the document, the row that names it; then one commit naming both.
+    expect(hive.puts).toEqual([...post.closure.map(atom => atom.sig), post.sig, row.sig])
+    expect(hive.commits).toEqual([{
+      segments: made.segments,
+      layer: { name: made.name, [JOURNAL_SLOT]: [post.sig], [JOURNAL_ENTRY_SLOT]: [row.sig] },
+    }])
+    const layer = hive.layers.get(pathOf(made.segments))!
+    expect(hive.reaches(layer[JOURNAL_SLOT])).toBe(post.sig)
+    expect(hive.reaches(layer[JOURNAL_ENTRY_SLOT])).toBe(row.sig)
+    expect((layer[JOURNAL_ENTRY_SLOT] as string[]).at(-1)).not.toBe(row.sig)
+  })
+
+  it('keeps the row in the same commit in a hive that does not wrap, too', async () => {
+    const hive = new Hive().tile(JOURNAL)
+    const { post, row } = await posted('8')
+    const [made] = await keepBrought({ press: press(), journal: JOURNAL, entries: [{ sig: post.sig, bytes: post.bytes, closure: post.closure, row }] }, depsFor(hive))
+    expect(made).toMatchObject({ ok: true, sig: post.sig, row: row.sig })
+    expect(hive.commits).toHaveLength(1)
+    expect(hive.layers.get(pathOf(hive.commits[0]!.segments))?.[JOURNAL_ENTRY_SLOT]).toEqual([row.sig])
+  })
+
+  it('refuses a row that is not this entry\'s, or is not a row, before anything is written', async () => {
+    const hive = new Hive(true).tile(JOURNAL)
+    const mine = await posted('a')
+    const theirs = await posted('b')
+    const bring = async (row: { sig: string; bytes: Uint8Array }) =>
+      (await keepBrought({ press: press(), journal: JOURNAL, entries: [{ sig: mine.post.sig, bytes: mine.post.bytes, closure: mine.post.closure, row }] }, depsFor(hive)))[0]
+
+    // Another entry's row.
+    const other = await bring(theirs.row)
+    expect(other?.ok).toBe(false)
+    if (other && !other.ok) expect([other.refusal, other.journal?.code]).toEqual(['entry', 'sigMismatch'])
+    // Bytes that are not the signature they came under.
+    const lying = await bring({ sig: 'd'.repeat(64), bytes: mine.row.bytes })
+    if (lying && !lying.ok) expect([lying.refusal, lying.journal?.code]).toEqual(['entry', 'sigMismatch'])
+    else throw new Error('a lying row was kept')
+    // Bytes that are not a row at all.
+    const entryBytes = await bring({ sig: mine.post.sig, bytes: mine.post.bytes })
+    expect(entryBytes).toMatchObject({ ok: false, refusal: 'entry' })
+    // Not a signature, not bytes.
+    expect(await bring({ sig: 'row', bytes: mine.row.bytes })).toEqual({ ok: false, refusal: 'entry' })
+    expect(await bring({ sig: mine.row.sig, bytes: 'row' as unknown as Uint8Array })).toEqual({ ok: false, refusal: 'entry' })
+
+    expect(hive.puts).toEqual([])
+    expect(hive.commits).toEqual([])
+  })
+
+  it('commits nothing when the store keeps the row under another signature', async () => {
+    const hive = new Hive(true).tile(JOURNAL)
+    const { post, row } = await posted('c')
+    const put = hive.store.putResource
+    hive.store.putResource = async blob => {
+      const sig = await put(blob)
+      return sig === row.sig ? 'f'.repeat(64) : sig
+    }
+    const [made] = await keepBrought({ press: press(), journal: JOURNAL, entries: [{ sig: post.sig, bytes: post.bytes, closure: post.closure, row }] }, depsFor(hive))
+    expect(made).toEqual({ ok: false, refusal: 'store' })
+    expect(hive.commits).toEqual([])
   })
 })
 

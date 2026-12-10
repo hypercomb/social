@@ -57,6 +57,18 @@
 //     after the commit. The committer may resolve without writing (the
 //     history rewound, a preview showing); that is `unlanded`, never `ok`.
 //
+// ── A SLOT IS READ BY ITS BYTES ────────────────────────────────────────────
+//
+// At its write boundary the history wraps every reference a slot holds in a
+// meta envelope (core `healLegacyLayer`): the commit names the document, and
+// the head's slot then names the ENVELOPE, `{ meta: 1, resource: <document>,
+// relation: 'journal' }`, by its own signature. So nothing here compares a
+// slot's raw value with a document's signature. A slot is followed through
+// the store's resolved read (which follows a declared envelope to its
+// resource) and the bytes it reaches are hashed: those bytes ARE the
+// document, and their signature is the document's (`slotReach`,
+// `slotNames`). entry-create.ts reads its landed tile the same way.
+//
 // Pure: everything it reads and writes is handed in (`EntryHive`). No DOM, no
 // IoC, no registration; entry-slot.drone.ts binds it to the hive and
 // registers it. It says nothing to the participant: a refusal is a code
@@ -289,6 +301,55 @@ const layerAt = async (hive: EntryHive, segments: readonly string[]): Promise<Re
   return (await hive.history.currentLayerAt(location)) ?? null
 }
 
+// ── a slot, read by its bytes ───────────────────────────────────────────────
+
+/**
+ * How a slot's reference is followed to its bytes: the store's resolved read,
+ * which follows a declared meta envelope to the resource it names (the
+ * runtime Store's `getResourceResolvedLocal`, local only, else `getResource`).
+ */
+export interface SlotReader {
+  getResourceResolvedLocal?(sig: string): Promise<Blob | null | undefined>
+  getResource?(sig: string): Promise<Blob | null | undefined>
+}
+
+/** The bytes a slot's LAST reference reaches, and their own signature. */
+export interface SlotReached {
+  /** What the slot holds last: the document itself, or the history's envelope around it. */
+  readonly held: string
+  /** The bytes reached; null when the store holds none. */
+  readonly bytes: Uint8Array | null
+  /** The signature those bytes hash to: the document's own. Absent when no bytes were reached. */
+  readonly sig?: string
+}
+
+/**
+ * Follow a slot's last reference to the bytes it reaches and sign them. `read`
+ * is the store's resolved read, so the history's envelope is followed to the
+ * resource it names. Null when the slot holds no signature. Throws when the
+ * read throws, so a caller never takes a failed read for an absent one.
+ */
+export async function slotReach(read: (sig: string) => Promise<Blob | null | undefined>, slot: unknown): Promise<SlotReached | null> {
+  const held = lastSig(slot)
+  if (held === undefined || !isSignature(held)) return null
+  const blob = await read(held)
+  if (!blob) return { held, bytes: null }
+  const bytes = await bytesOf(blob)
+  return { held, bytes, sig: await SignatureService.sign(exact(bytes)) }
+}
+
+/**
+ * Does a slot name `sig` last: directly, or through the envelope the history
+ * wraps a reference in, read by the bytes it reaches on this device? A store
+ * that cannot read, a read that fails, or bytes not held, is no.
+ */
+export async function slotNames(store: SlotReader, slot: unknown, sig: string): Promise<boolean> {
+  if (lastSig(slot) === sig) return true
+  const read = store.getResourceResolvedLocal ?? store.getResource
+  if (!read) return false
+  try { return (await slotReach(held => read.call(store, held), slot))?.sig === sig } catch { return false }
+}
+
 // ── reading an old page's words ─────────────────────────────────────────────
 
 /** The part a line opens, as writeAspect (decor/kit/decor.ts) writes one: `Part:` or `Part：`. */
@@ -429,7 +490,7 @@ export class JournalStore {
     const sig = lastSig(layer?.[JOURNAL_SLOT])
     if (sig !== undefined) {
       try {
-        return await this.#readJournal(hive, sig, false)
+        return await this.#readJournal(hive, layer?.[JOURNAL_SLOT], false)
       } catch {
         return { ...failed, sig }
       }
@@ -460,19 +521,27 @@ export class JournalStore {
    * taken for "no entry here".
    */
   async #head(hive: EntryHive, at: readonly string[]): Promise<EntryFromJournal | EntryUnread | null> {
-    const sig = lastSig((await layerAt(hive, at))?.[JOURNAL_SLOT])
-    return sig === undefined ? null : this.#readJournal(hive, sig, true)
+    const slot = (await layerAt(hive, at))?.[JOURNAL_SLOT]
+    return lastSig(slot) === undefined ? null : this.#readJournal(hive, slot, true)
   }
 
-  /** `strict`: a store that fails to answer throws; otherwise it is taken as bytes not held. */
-  async #readJournal(hive: EntryHive, sig: string, strict: boolean): Promise<EntryFromJournal | EntryUnread> {
+  /**
+   * The entry a `journal` slot names, read by the bytes its last reference
+   * reaches (through the history's envelope): the document is those bytes,
+   * under the signature they hash to. An entry that cannot be read answers
+   * `unread` with what the slot holds. `strict`: a store that fails to answer
+   * throws; otherwise it is taken as bytes not held.
+   */
+  async #readJournal(hive: EntryHive, slot: unknown, strict: boolean): Promise<EntryFromJournal | EntryUnread> {
     const get = (resource: string): Promise<Blob | null | undefined> =>
       strict ? hive.store.getResource(resource) : hive.store.getResource(resource).catch(() => null)
-    if (!isSignature(sig)) return { from: 'unread', sig, refusal: journalRefusal('notSignature', { field: JOURNAL_SLOT }) }
-    const blob = await get(sig)
-    if (!blob) return { from: 'unread', sig, refusal: journalRefusal('unread') }
-    const parsed = await parseJournalDocument(await bytesOf(blob), sig)
-    if (!parsed.ok) return { from: 'unread', sig, refusal: parsed.refusal }
+    const named = lastSig(slot)!
+    if (!isSignature(named)) return { from: 'unread', sig: named, refusal: journalRefusal('notSignature', { field: JOURNAL_SLOT }) }
+    const reached = await slotReach(get, slot)
+    if (!reached?.bytes || !reached.sig) return { from: 'unread', sig: named, refusal: journalRefusal('unread') }
+    const parsed = await parseJournalDocument(reached.bytes, reached.sig)
+    if (!parsed.ok) return { from: 'unread', sig: named, refusal: parsed.refusal }
+    const sig = parsed.sig
     const words = parsed.journal.words
     if (words === undefined) return { from: 'journal', sig, journal: parsed.journal, text: '', wordsHeld: true }
     const held = await get(words)
@@ -552,14 +621,15 @@ export class JournalStore {
       await hive.committer.update(at, { name: label, [JOURNAL_SLOT]: [draft.sig] }, new Set())
       // The committer resolves even when it wrote nothing (the history
       // rewound, a preview showing, no history): only a head that names
-      // the new document is a keep.
-      let landed: string | undefined
+      // the new document is a keep, read by the bytes its slot reaches (the
+      // history names its envelope there, never the document itself).
+      let landed: boolean
       try {
-        landed = lastSig((await layerAt(hive, at))?.[JOURNAL_SLOT])
+        landed = await slotNames(hive.store, (await layerAt(hive, at))?.[JOURNAL_SLOT], draft.sig)
       } catch (error) {
         return { ok: false, unkept: 'unlanded', error }
       }
-      if (landed !== draft.sig) return { ok: false, unkept: 'unlanded' }
+      if (!landed) return { ok: false, unkept: 'unlanded' }
       return { ok: true, changed: true, sig: draft.sig, journal: draft.journal }
     } catch (error) {
       return { ok: false, unkept: 'commit', error }

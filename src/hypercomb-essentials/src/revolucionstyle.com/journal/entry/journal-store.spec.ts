@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SignatureService } from '@hypercomb/core'
+import { SignatureService, healLegacyLayer, isMetaEnvelope, metaPayloadOf, type MetaEnvelope } from '@hypercomb/core'
 import type { StarterList } from '../choices/choice-list.js'
 import { JOURNAL_SLOT, journalDocumentBytes, parseJournalDocument } from './journal-document.js'
 import { JournalStore, LEGACY_PAGE_SLOT, keptText, readPage, type EntryHive } from './journal-store.js'
@@ -71,6 +71,38 @@ class Hive {
   layersBroken = false
   /** First notes by path, as NotesService answers them. */
   readonly notes = new Map<string, string>()
+  /**
+   * The LIVE hive's shape: the commit wraps every slot reference in a meta
+   * envelope with core's own healer (HistoryService.commitLayer), so the slot
+   * names the envelope, and the store's read follows an envelope to the
+   * resource it names, as the runtime Store's `getResource` does.
+   */
+  wrapping = false
+
+  #envelope(sig: string): MetaEnvelope | null {
+    const bytes = this.resources.get(sig)
+    if (!bytes) return null
+    try { const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown; return isMetaEnvelope(parsed) ? parsed : null } catch { return null }
+  }
+
+  /** A slot's value as the history writes it: each reference wrapped, when the hive wraps. */
+  async #written(slot: string, value: unknown): Promise<unknown> {
+    if (!this.wrapping || !Array.isArray(value)) return value
+    const healed = await healLegacyLayer({ name: '', [slot]: value }, {
+      sign: sha,
+      readMeta: async sig => this.#envelope(sig),
+      materialize: async record => { if (record.kind === 'meta') this.resources.set(record.sig, record.bytes) },
+    })
+    return healed.layer[slot]
+  }
+
+  /** The signature a slot reaches last: through its envelope when it names one. */
+  reaches(held: unknown): string | undefined {
+    const last = Array.isArray(held) ? held.at(-1) : held
+    if (typeof last !== 'string') return undefined
+    const envelope = this.#envelope(last)
+    return envelope ? metaPayloadOf(envelope)?.sig : last
+  }
 
   tile(segments: readonly string[], slots: Record<string, unknown> = {}): this {
     const path = pathOf(segments)
@@ -122,7 +154,8 @@ class Hive {
       },
       getResource: async sig => {
         if (this.broken.has(sig)) throw new Error('the store could not answer')
-        const bytes = this.resources.get(sig)
+        const envelope = this.wrapping ? this.#envelope(sig) : null
+        const bytes = this.resources.get(envelope ? metaPayloadOf(envelope)?.sig ?? sig : sig)
         return bytes ? new BytesBlob([bytes]) as unknown as Blob : null
       },
     },
@@ -134,8 +167,9 @@ class Hive {
         this.commits.push({ segments: [...segments], layer: { ...layer }, nameSlots })
         const path = pathOf(segments)
         const target: Layer = { ...(this.layers.get(path) ?? { name: String(layer.name ?? '') }) }
-        for (const [slot, value] of Object.entries(layer)) {
-          if (slot === 'name' || value === undefined) continue
+        for (const [slot, given] of Object.entries(layer)) {
+          if (slot === 'name' || given === undefined) continue
+          const value = await this.#written(slot, given)
           if (value === null || (Array.isArray(value) && value.length === 0)) delete target[slot]
           else target[slot] = Array.isArray(value) ? [...value] : value
         }
@@ -582,6 +616,59 @@ describe('keeping an entry', () => {
     expect(hive.commits).toHaveLength(1)
     expect(r).toMatchObject({ from: 'journal', text: 'first' })
     await store.settled()
+  })
+})
+
+// ── the live hive's shape ───────────────────────────────────────────────────
+
+describe('in the live hive\'s shape, where the history wraps every slot reference in an envelope', () => {
+  beforeEach(() => { hive.wrapping = true })
+
+  it('a keep lands and is answered kept: the head is read by the bytes its slot reaches', async () => {
+    const kept = await store.keep(ENTRY, { fields: { when: WHEN, aspects: { flavour: ['cedar'] } }, text: 'A long, even burn.' })
+    expect(kept).toMatchObject({ ok: true, changed: true })
+    if (!kept.ok) return
+    // The commit named the document; the head's slot names the history's envelope around it.
+    expect(hive.commits.map(commit => commit.layer[JOURNAL_SLOT])).toEqual([[kept.sig]])
+    const slot = hive.layer(ENTRY)?.[JOURNAL_SLOT] as string[]
+    expect(slot.at(-1)).not.toBe(kept.sig)
+    expect(hive.reaches(slot)).toBe(kept.sig)
+  })
+
+  it('reads the entry back under the document\'s own signature, with its words', async () => {
+    const kept = await store.keep(ENTRY, { fields: { when: WHEN, ratings: { draw: 4 } }, text: 'Cedar.' })
+    if (!kept.ok) throw new Error('not kept')
+    expect(await store.read(ENTRY)).toMatchObject({ from: 'journal', sig: kept.sig, text: 'Cedar.', wordsHeld: true, journal: { ratings: { draw: 4 } } })
+  })
+
+  it('writes an unchanged entry no second time, and a changed one once more', async () => {
+    const first = await store.keep(ENTRY, { fields: { when: WHEN }, text: 'Same.' })
+    if (!first.ok) throw new Error('not kept')
+    expect(await store.keep(ENTRY, { fields: { ...first.journal }, text: 'Same.' })).toEqual({ ok: true, changed: false, sig: first.sig, journal: first.journal })
+    expect(hive.commits).toHaveLength(1)
+    const second = await store.keep(ENTRY, { fields: { when: WHEN, minutes: 45 }, text: 'Same.' })
+    expect(second).toMatchObject({ ok: true, changed: true })
+    if (!second.ok) return
+    expect(hive.commits).toHaveLength(2)
+    expect(await store.read(ENTRY)).toMatchObject({ from: 'journal', sig: second.sig, journal: { minutes: 45 } })
+  })
+
+  it('still answers unlanded for a commit the committer did not write', async () => {
+    const first = await store.keep(ENTRY, { fields: { when: WHEN, ratings: { draw: 3 } } })
+    if (!first.ok) throw new Error('not kept')
+    hive.skipping = true
+    expect(await store.keep(ENTRY, { fields: { when: WHEN, ratings: { draw: 5 } } })).toEqual({ ok: false, unkept: 'unlanded' })
+    expect(await store.read(ENTRY)).toMatchObject({ from: 'journal', sig: first.sig })
+  })
+
+  it('reads unread, under what the slot holds, when the document its envelope names is not held; and writes over it only when told', async () => {
+    const kept = await store.keep(ENTRY, { fields: { when: WHEN } })
+    if (!kept.ok) throw new Error('not kept')
+    const held = (hive.layer(ENTRY)?.[JOURNAL_SLOT] as string[]).at(-1)!
+    hive.resources.delete(kept.sig)
+    expect(await store.read(ENTRY)).toMatchObject({ from: 'unread', sig: held, refusal: { code: 'unread' } })
+    expect(await store.keep(ENTRY, { fields: { when: WHEN, minutes: 10 } })).toEqual({ ok: false, unkept: 'unread' })
+    expect(await store.keep(ENTRY, { fields: { when: WHEN, minutes: 10 }, over: held })).toMatchObject({ ok: true, changed: true })
   })
 })
 

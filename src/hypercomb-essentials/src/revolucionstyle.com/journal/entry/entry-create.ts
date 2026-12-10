@@ -26,7 +26,13 @@
 //   4. ONE COMMIT makes the tile and names the document in its `journal`
 //      slot (LayerCommitter.importTree, the path a create takes), after the
 //      bytes it names are kept, each under the signature it was made under.
-//      The tile is read back: made means the head names the document.
+//      A brought entry handed with its maker's row (W1-08) has that row kept
+//      too and named in the tile's `journal-entry` slot IN THE SAME COMMIT,
+//      so the tile is never left holding the entry without the row. The tile
+//      is read back: made means the head names the document (and the row).
+//      The head is read BY ITS BYTES (journal-store.ts `slotNames`): the
+//      history wraps every slot reference in a meta envelope at its write
+//      boundary, so the slot names the envelope, never the document itself.
 //   5. THE MARK AND THE TITLE. The journal's mark (`JOURNAL_KIND`, the
 //      decoration `/journal here` writes) so the tile opens as the journal,
 //      and the human title on its `title` decoration, in the writer's
@@ -55,6 +61,7 @@ import { entryName, type EntryNameRefusal } from './entry-name.js'
 import {
   JOURNAL_LIMITS,
   JOURNAL_SLOT,
+  journalRefusal,
   makeJournalDocument,
   newJournalSalt,
   parseJournalDocument,
@@ -62,6 +69,8 @@ import {
   type JournalAtom,
   type JournalRefusal,
 } from './journal-document.js'
+import { JOURNAL_ENTRY_SLOT, parseJournalRow } from './journal-row.js'
+import { slotNames, type SlotReader } from './journal-store.js'
 
 // ── the press ───────────────────────────────────────────────────────────────
 
@@ -100,6 +109,13 @@ export interface EntryBrought {
   readonly bytes: Uint8Array
   /** The atoms a words-only post carried (journal-document.ts `parseJournalPost`): kept before the document that names them. */
   readonly closure?: readonly JournalAtom[]
+  /**
+   * The maker's row (journal-row.ts), when the entry was posted as one: its
+   * bytes are kept and its signature named in the tile's `journal-entry`
+   * slot in the same commit as the entry, so lighting the tile re-offers the
+   * maker's own row. It must read as a row and name this entry.
+   */
+  readonly row?: { readonly sig: string; readonly bytes: Uint8Array }
 }
 
 export interface EntryCreateRequest {
@@ -168,6 +184,8 @@ export type EntryCreated =
     readonly marked: boolean
     /** The human title landed. */
     readonly titled: boolean
+    /** The maker's row the tile's `journal-entry` slot names, kept in the same commit; only for an entry brought with one. */
+    readonly row?: string
   }
   | {
     readonly ok: false
@@ -180,13 +198,18 @@ export type EntryCreated =
 
 // ── what it is handed ───────────────────────────────────────────────────────
 
-/** The hive, as far as making a tile asks of it: the shapes of HistoryService, the Store and LayerCommitter. */
+/**
+ * The hive, as far as making a tile asks of it: the shapes of HistoryService,
+ * the Store and LayerCommitter. The store's resolved read is how the made tile
+ * is read back by its bytes; a store without one can only answer a tile whose
+ * slot names the document itself.
+ */
 export interface EntryCreateHive {
   readonly history: {
     sign(lineage: { explorerSegments: () => readonly string[] }): Promise<string>
     currentLayerAt(locationSig: string): Promise<Record<string, unknown> | null | undefined>
   }
-  readonly store: { putResource(blob: Blob): Promise<string> }
+  readonly store: { putResource(blob: Blob): Promise<string> } & SlotReader
   readonly committer: {
     importTree(updates: { segments: readonly string[]; layer: { name?: string; [slot: string]: unknown } }[]): Promise<void>
   }
@@ -377,13 +400,14 @@ const inTurn = <T>(act: () => Promise<T>): Promise<T> => {
 type Refused = Extract<EntryCreated, { ok: false }>
 const refused = (refusal: EntryCreateRefusal, more: Omit<Refused, 'ok' | 'refusal'> = {}): Refused => ({ ok: false, refusal, ...more })
 
-/** The document to keep, its bytes, what it names that must be kept first, and the cigar for the name and title. */
+/** The document to keep, its bytes, what it names that must be kept first, the cigar for the name and title, and a brought entry's maker's row. */
 interface Candidate {
   readonly sig: string
   readonly bytes: Uint8Array
   readonly journal: Journal
   readonly atoms: readonly { sig: string; bytes: Uint8Array }[]
   readonly record: CigarRecordDocument | null
+  readonly row?: { readonly sig: string; readonly bytes: Uint8Array }
 }
 
 /**
@@ -466,7 +490,17 @@ async function make(request: MakeRequest, deps: EntryCreateDeps): Promise<EntryC
     }
     if (recordSig !== undefined && recordSig !== read.journal.cigar) return refused('cigar')
     if (recordBytes && recordSig) atoms.unshift({ sig: recordSig, bytes: recordBytes })
-    brought = { sig: read.sig, bytes: entry.bytes, journal: read.journal, atoms, record }
+    // The maker's row, read as a row by its own bytes: it must name this entry, or it is not this entry's row.
+    let row: Candidate['row']
+    if (entry.row !== undefined) {
+      const given = entry.row
+      if (!given || !isSignature(given.sig) || !isBytes(given.bytes)) return refused('entry')
+      const parsed = await parseJournalRow(given.bytes, given.sig)
+      if (!parsed.ok) return refused('entry', { journal: parsed.refusal })
+      if (parsed.row.journal !== read.sig) return refused('entry', { journal: journalRefusal('sigMismatch', { field: JOURNAL_ENTRY_SLOT }) })
+      row = { sig: parsed.sig, bytes: given.bytes }
+    }
+    brought = { sig: read.sig, bytes: entry.bytes, journal: read.journal, atoms, record, ...(row ? { row } : {}) }
   }
 
   const when = brought ? brought.journal.when : Math.floor(request.press.at / 1000)
@@ -496,20 +530,27 @@ async function make(request: MakeRequest, deps: EntryCreateDeps): Promise<EntryC
   const { candidate, name } = chosen
   const route = [...journal, name]
 
-  // The parts, then the document that names them, then the tile that names the document.
+  // The parts, then the document that names them, then the maker's row that names the document, then the tile
+  // that names both, in one commit.
   for (const atom of candidate.atoms) {
     if (!(await keep(hive, atom.bytes, atom.sig))) return refused('store')
   }
   if (!(await keep(hive, candidate.bytes, candidate.sig))) return refused('store')
+  const row = candidate.row
+  if (row && !(await keep(hive, row.bytes, row.sig))) return refused('store')
 
   try {
-    await hive.committer.importTree([{ segments: route, layer: { name, [JOURNAL_SLOT]: [candidate.sig] } }])
+    const layer = { name, [JOURNAL_SLOT]: [candidate.sig], ...(row ? { [JOURNAL_ENTRY_SLOT]: [row.sig] } : {}) }
+    await hive.committer.importTree([{ segments: route, layer }])
   } catch (error) {
     return refused('commit', { error })
   }
-  // The committer resolves without writing while a preview shows: made means the tile names the document.
+  // The committer resolves without writing while a preview shows: made means the tile names the document (and the
+  // row), each read by the bytes its slot reaches, since the history names its envelope there.
   try {
-    if (lastSig((await layerAt(hive, route))?.[JOURNAL_SLOT]) !== candidate.sig) return refused('unlanded')
+    const landed = await layerAt(hive, route)
+    if (!(await slotNames(hive.store, landed?.[JOURNAL_SLOT], candidate.sig))) return refused('unlanded')
+    if (row && !(await slotNames(hive.store, landed?.[JOURNAL_ENTRY_SLOT], row.sig))) return refused('unlanded')
   } catch (error) {
     return refused('unlanded', { error })
   }
@@ -530,5 +571,5 @@ async function make(request: MakeRequest, deps: EntryCreateDeps): Promise<EntryC
 
   try { (deps.announce ?? liveAnnounce)(journal, name) } catch { /* the tile is made; the view catches up on its next pass */ }
 
-  return { ok: true, segments: route, name, sig: candidate.sig, journal: candidate.journal, marked, titled }
+  return { ok: true, segments: route, name, sig: candidate.sig, journal: candidate.journal, marked, titled, ...(row ? { row: row.sig } : {}) }
 }
