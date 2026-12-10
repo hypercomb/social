@@ -22,7 +22,7 @@ const sha = async (bytes: Uint8Array): Promise<string> => hex(await crypto.subtl
 const sigOf = (ch: string): string => ch.repeat(64)
 
 /** jsdom's Blob has no `arrayBuffer()`; a FileReader reads it. */
-const bytesOf = (blob: Blob): Promise<Uint8Array> => new Promise((resolve, reject) => {
+const bytesOf = (blob: Blob): Promise<Uint8Array<ArrayBuffer>> => new Promise((resolve, reject) => {
   const reader = new FileReader()
   reader.onerror = () => reject(reader.error)
   reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer))

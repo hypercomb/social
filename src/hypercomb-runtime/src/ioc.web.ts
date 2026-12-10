@@ -149,3 +149,9 @@ if (!window.ioc) {
     if (document.readyState !== 'loading') { document.body.appendChild(panel); render() }
   }
 }
+
+// A module, as every host loads it (an ES import, for its side effect). Without
+// an import or export TypeScript reads this file as a global script: its three
+// maps above become globals of every program that includes it, and
+// `await import('@hypercomb/runtime/ioc.web')` is refused as "not a module".
+export {}

@@ -113,7 +113,7 @@ class MemoryDirectory implements DirectoryLike {
       createWritable: async () => {
         let pending = new Uint8Array()
         return {
-          write: async (data: unknown) => { pending = data as Uint8Array },
+          write: async (data: unknown) => { pending = data as Uint8Array<ArrayBuffer> },
           close: async () => { files.set(name, pending) },
         }
       },

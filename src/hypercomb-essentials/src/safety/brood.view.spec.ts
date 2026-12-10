@@ -20,6 +20,7 @@ const {
   EffectBus, acceptIntoHive, attachAudit, forgetInBrood, holdInBrood, setBroodRules, DEFAULT_BROOD_RULES,
 } = await import('@hypercomb/core')
 const { BroodElement, BROOD_SURFACE } = await import('./brood.view.js')
+type BroodElement = InstanceType<typeof BroodElement>
 
 const sig = (c: string): string => c.repeat(64)
 

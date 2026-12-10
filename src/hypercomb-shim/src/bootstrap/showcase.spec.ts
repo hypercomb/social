@@ -1180,7 +1180,7 @@ describe('readZoneOwners — how far a read got', () => {
   const owner = getPublicKey(secret)
   const zone = 'hypercomb.com'
   const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
-  const hash = async (data: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(b => b.toString(16).padStart(2, '0')).join('')
+  const hash = async (data: Uint8Array<ArrayBuffer>) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(b => b.toString(16).padStart(2, '0')).join('')
   const serve = async (atom: { zone?: string } | null, sigOverride?: string) => {
     const body = atom ? bytes({ kind: 'host:showcase', zone, items: [{ pubkey: owner, lineage: 'dylan' }], domains: [], ...atom }) : null
     const atomSig = sigOverride ?? (body ? await hash(body) : sig('e'))
@@ -1346,7 +1346,7 @@ describe('readZoneOwners — every owner counts', () => {
   const secretA = generateSecretKey(), secretB = generateSecretKey()
   const A = getPublicKey(secretA), B = getPublicKey(secretB)
   const zone = 'hypercomb.com'
-  const hash = async (data: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(b => b.toString(16).padStart(2, '0')).join('')
+  const hash = async (data: Uint8Array<ArrayBuffer>) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(b => b.toString(16).padStart(2, '0')).join('')
   const run = async (answers: Record<string, 'ok' | 'down' | 'missing'>) => {
     const indexes = await hash(new TextEncoder().encode('hive:indexes'))
     const index = (secret: Uint8Array) => finalizeEvent({ kind: 30564, created_at: 1, tags: [], content: JSON.stringify({ v: 1, roots: {}, doors: { dylan: [zone] } }) }, secret)

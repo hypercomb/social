@@ -1,0 +1,73 @@
+name: Typecheck
+
+# `npm run typecheck` (src/scripts/typecheck.mjs): every TypeScript program
+# nothing else checks — the specs, the CLI and the SDK it ships, essentials'
+# build scripts, core, runtime and the shim. vitest strips types without
+# reading them, tsup builds through them and tsx runs a script whatever it
+# says, so until this ran a type error reached development unseen: PR 221 was
+# a build script calling a function it never imported, found when the build
+# broke.
+#
+# Nothing is built first. Each config resolves `@hypercomb/*` to source, so a
+# fresh checkout plus `npm ci` is all the check needs.
+on:
+  pull_request:
+    branches: [development, main]
+  push:
+    branches: [development, main]
+  workflow_dispatch:
+
+concurrency:
+  group: typecheck-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    # Seven programs, three at a time; essentials' is the long one (about two
+    # minutes on a desktop). The limit is a hang guard, not a budget.
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: Use Node 24.14.1
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.14.1'
+          cache: 'npm'
+          cache-dependency-path: src/package-lock.json
+
+      # npm also runs each workspace's `prepare` here, and essentials' prepare
+      # GENERATES sources the check reads: every `src/**/index.ts` and
+      # `essentials-keys.ts` (gitignored, so a checkout has none until it runs).
+      - name: Install workspace dependencies
+        working-directory: src
+        run: npm ci
+
+      # npm runs a workspace's `prepare` with its output piped away, so a
+      # prepare that silently did nothing would surface only as a wall of
+      # missing-module errors. Name it here instead.
+      - name: Check the sources essentials' prepare generates
+        working-directory: src/hypercomb-essentials
+        run: |
+          for generated in src/index.ts src/essentials-keys.ts; do
+            if [ ! -f "$generated" ]; then
+              echo "::error::hypercomb-essentials/$generated is missing — npm ci did not run essentials' prepare (scripts/run-prepare.cjs)"
+              exit 1
+            fi
+          done
+
+      - name: Typecheck
+        working-directory: src
+        run: npm run typecheck

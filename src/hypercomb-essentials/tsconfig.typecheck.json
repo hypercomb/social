@@ -1,0 +1,19 @@
+// The typecheck for `npm run typecheck` (src/package.json), never a build:
+// every source and spec under src/, against core's SOURCE.
+//
+// tsconfig.json resolves `@hypercomb/core` the way the build does: node_modules
+// → core's built `dist/`. A fresh checkout has no `dist/` (CI builds nothing
+// before it typechecks), and in a git worktree that path is the MAIN checkout's
+// build — another branch's code. tsup's declaration build keeps using
+// tsconfig.json, where `@hypercomb/core` must stay external.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Core's sources join the program, and a spec reaches into scripts/.
+    "rootDir": "..",
+    "paths": {
+      "@hypercomb/core": ["../hypercomb-core/src/index.ts"]
+    }
+  }
+}

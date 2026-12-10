@@ -6,7 +6,7 @@
 // wheel that never reaches the rail reads as "the wheel does nothing in the
 // lanes", whatever the stepping maths says.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { EffectBus } from '@hypercomb/core'
 import { setLaneViewport } from '../../sequence/lane-viewport-mode.js'
 import { MousewheelZoomInput } from './mousewheel-zoom.input.js'
@@ -27,7 +27,8 @@ const setViewport = (width: number, height: number): void => {
 }
 
 let input: MousewheelZoomInput
-let zoom: { zoomByFactor: ReturnType<typeof vi.fn>; zoomToScale: ReturnType<typeof vi.fn>; currentScale: ReturnType<typeof vi.fn> }
+type ZoomPort = Parameters<MousewheelZoomInput['attach']>[0]
+let zoom: { [K in keyof ZoomPort]: Mock<ZoomPort[K]> }
 let rail: { active: boolean; wheelBy: ReturnType<typeof vi.fn> }
 let pan: { panBy: ReturnType<typeof vi.fn> }
 
@@ -47,7 +48,11 @@ beforeEach(() => {
   canvas.getBoundingClientRect = () => ({
     left: 0, top: 0, right: 1000, bottom: 700, width: 1000, height: 700, x: 0, y: 0, toJSON: () => ({}),
   })
-  zoom = { zoomByFactor: vi.fn(), zoomToScale: vi.fn(), currentScale: vi.fn(() => 1) }
+  zoom = {
+    zoomByFactor: vi.fn<ZoomPort['zoomByFactor']>(),
+    zoomToScale: vi.fn<ZoomPort['zoomToScale']>(),
+    currentScale: vi.fn<ZoomPort['currentScale']>(() => 1),
+  }
   rail = { active: true, wheelBy: vi.fn() }
   pan = { panBy: vi.fn() }
   services.set(RAIL_KEY, rail)

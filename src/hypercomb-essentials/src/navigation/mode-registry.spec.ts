@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { EffectBus } from '@hypercomb/core'
 import type { ModeRegistry as ModeRegistryType } from './mode-registry.service.js'
 
@@ -6,7 +6,7 @@ import type { ModeRegistry as ModeRegistryType } from './mode-registry.service.j
 const { ModeRegistry } = await import('./mode-registry.service.js')
 
 let modes: ModeRegistryType
-let emitted: ReturnType<typeof vi.spyOn>
+let emitted: MockInstance<typeof EffectBus.emit>
 const states = (name: string): boolean[] => emitted.mock.calls
   .filter(([event]) => event === name)
   .map(([, payload]) => (payload as { active: boolean }).active)

@@ -8,7 +8,7 @@
 import '@angular/compiler'
 import { describe, expect, it } from 'vitest'
 
-type Globals = typeof globalThis & {
+type Globals = {
   register?: (key: string, value: unknown) => void
   get?: (key: string) => unknown
 }

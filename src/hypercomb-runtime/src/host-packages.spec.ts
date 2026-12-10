@@ -5,7 +5,7 @@
 // tests derive the address the same way the code does rather than writing a
 // signature down — a hardcoded hex here would pass while the two sides drifted.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { registerPoolMeaning } from '@hypercomb/core'
 import { _resetSettledBases, askHostPackages, headPackage, hostBases, listHostPackages } from './host-packages'
 import { HOST_PACKAGES_MEANING, poolEntryName } from './host-pool'
@@ -14,9 +14,10 @@ const SIG_A = 'a'.repeat(64)
 const SIG_B = 'b'.repeat(64)
 
 type Served = Record<string, unknown>
+type FetchMock = Mock<(url: string) => Promise<Response>>
 
 /** A fetch that answers only the URLs it was given; everything else 404s. */
-const serving = (routes: Served): ReturnType<typeof vi.fn> =>
+const serving = (routes: Served): FetchMock =>
   vi.fn(async (url: string) => {
     // The walk asks with `?held`; a host answers the same listing either way.
     const body = routes[String(url).replace(/\?held$/, '')]
@@ -160,7 +161,7 @@ describe('headPackage — discovery', () => {
 describe('a zone that publishes nothing — asked quietly', () => {
   beforeEach(() => { vi.unstubAllGlobals() })
 
-  const asked = (fetchMock: ReturnType<typeof vi.fn>): string[] => fetchMock.mock.calls.map(call => String(call[0]))
+  const asked = (fetchMock: FetchMock): string[] => fetchMock.mock.calls.map(call => String(call[0]))
 
   it('an empty listing is the whole answer — one request, and a 200', async () => {
     const fetchMock = serving(await emptyPoolAt('https://site.example'))
@@ -248,7 +249,7 @@ describe("a host deployed before the empty listing — its final 404", () => {
   /** A fetch that answers `said` with a 404 carrying that body — how a host
    *  that speaks the directory branch said the address holds nothing — and
    *  404s everything else with a body that says nothing about a pool. */
-  const sayingNoPool = (said: Record<string, string>): ReturnType<typeof vi.fn> =>
+  const sayingNoPool = (said: Record<string, string>): FetchMock =>
     vi.fn(async (url: string) => ({
       ok: false,
       status: 404,

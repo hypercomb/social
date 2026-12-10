@@ -46,6 +46,10 @@ const world = async (admit?: ModuleDraftDeps['admit']) => {
     picks: () => picks,
     apply: async (_t, _admitted, next) => { acts.push('apply'); picks = next; return { ok: true } },
     now: () => 1_700_000_000_000,
+    // Nothing here commits: no pool to publish into, nothing turned off.
+    pool: async () => null,
+    off: () => new Set<string>(),
+    setOff: () => {},
     ...(admit ? { admit: async (draft: DraftAdmission) => { acts.push('admit'); admitted.push(draft); await admit(draft) } } : {}),
   }
   return { beeSig, deps, acts, admitted, picksNow: () => picks }
