@@ -82,8 +82,6 @@ export const FIRE_FLASH_T = 0.12
 export const INTERACT_REACH = TILE * 1.25
 /** How long a revealed find pops. */
 export const REVEAL_POP_T = 0.4
-/** What one step takes off a reveal's pop. */
-export const REVEAL_DECAY_STEP = 0.016
 /** A cast this many cells (or fewer) from a sleeping secret hums. */
 export const RESONANCE_CELLS = 2
 /** The hum's ring when the cast is one cell away. */

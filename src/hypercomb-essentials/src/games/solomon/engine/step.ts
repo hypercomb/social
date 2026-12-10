@@ -51,6 +51,6 @@ export function stepRoom(world: RoomWorld, dt: number): void {
   updateSling(world, dt)
   updateShots(world, shotsDt)
   updateFairies(world, worldDt)
-  updateCollectibles(world)
+  updateCollectibles(world, dt)
   updateContact(world)
 }

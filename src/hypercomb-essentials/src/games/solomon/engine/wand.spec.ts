@@ -4,9 +4,9 @@
 // conjure, targeting while standing, ducking and jumping), and the finds a
 // cast uncovers (secrets, deep secrets, the resonance hum, wisp drift).
 
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { Engine } from './engine.js'
-import { SIM_DT, TILE } from './constants.js'
+import { REVEAL_POP_T, SIM_DT, TILE } from './constants.js'
 import { BRICK, EMPTY, fromAscii } from '../rooms/room-format.js'
 import { check } from './check.test.js'
 import { feet, flatRoom, secretRoom, step } from './rooms.test.js'
@@ -204,6 +204,22 @@ function testFairyDowsing(): void {
     `avg=${avgD.toFixed(0)}`)
 }
 
+function testRevealRunsOnTheClock(): void {
+  const level = secretRoom()
+  level.items.push({ col: 5, row: 3, kind: 'jewel', hidden: true, secret: true })
+  const e = new Engine(level)
+  e.update(SIM_DT)
+  e.facing = 1
+  e.player.x = 4 * TILE + (TILE - e.player.w) / 2   // wand targets (5,3)
+  e.cast()
+  const it = e.items.find(i => i.secret)!
+  expect(it.hidden).toBe(false)
+  expect(it.reveal).toBe(REVEAL_POP_T)
+  // A fifth of a second in half-length steps: the pop runs on the clock, not per step.
+  for (let i = 0; i < 24; i++) e.update(1 / 120)
+  expect(Math.abs(it.reveal - (REVEAL_POP_T - 0.2))).toBeLessThan(1e-9)
+}
+
 describe('room engine: the wand and its finds', () => {
   it('apex conjure', testApexConjure)
   it('wand targeting', testWandTargeting)
@@ -211,4 +227,5 @@ describe('room engine: the wand and its finds', () => {
   it('deep secret', testDeepSecret)
   it('resonance', testResonance)
   it('fairy dowsing', testFairyDowsing)
+  it('the reveal pop runs on the clock, whatever the step length', testRevealRunsOnTheClock)
 })

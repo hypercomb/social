@@ -5,7 +5,7 @@
 import {
   DOOR_BONUS, FAIRIES_PER_LIFE, FAIRY_DRIFT, FAIRY_IDLE_BOB, FAIRY_ORBIT_LIFT, FAIRY_ORBIT_X, FAIRY_ORBIT_X_RATE,
   FAIRY_ORBIT_Y, FAIRY_ORBIT_Y_RATE, FAIRY_PHASE_RATE, FAIRY_PICK_BOX, ITEM_SCORE, LIFE_FULL, LIFE_HALF,
-  REVEAL_DECAY_STEP, SCROLL_CAP, TILE,
+  SCROLL_CAP, TILE,
 } from './constants.js'
 import { emitEvent } from './events.js'
 import { rectOverlapsCell } from './terrain.js'
@@ -14,10 +14,10 @@ import { sealKey } from './world.js'
 
 /** Touch pickups, catch wisps, open the door once the key is gone, and win
  *  the room by walking through it. */
-export function updateCollectibles(world: RoomWorld): void {
+export function updateCollectibles(world: RoomWorld, dt: number): void {
   const p = world.player
   for (const it of world.items) {
-    if (it.reveal > 0) it.reveal = Math.max(0, it.reveal - REVEAL_DECAY_STEP)   // the reveal pop always plays out
+    if (it.reveal > 0) it.reveal = Math.max(0, it.reveal - dt)   // the reveal pop plays out on the plain clock, even in a stilled room
     // Steles and chests open only with E: a reveal must never snap one open
     // on a touch in the air. A barrier is never a pickup.
     if (it.taken || it.hidden || it.kind === 'stele' || it.kind === 'chest' || it.kind === 'barrier') continue
