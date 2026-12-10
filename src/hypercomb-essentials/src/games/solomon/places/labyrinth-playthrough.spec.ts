@@ -1,6 +1,3 @@
-import { readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { Engine } from '../engine/engine.js'
 import { SIM_DT, TILE } from '../engine/constants.js'
@@ -8,10 +5,7 @@ import { BRICK, CRACKED, EMPTY, WALL, type ItemKind } from '../rooms/room-format
 import { roomId } from '../rooms/labyrinth-rooms.js'
 import { LabyrinthJourney } from './labyrinth-journey.js'
 import { RpgOverworld } from './rpg-overworld.js'
-import { GOLDEN_WRITE, INPUT_BIT, Trace, readGolden, writeGolden } from './golden-trace.test.js'
-
-/** The journey export at the end of the route, kept as old data. */
-const JOURNEY_FIXTURE = join(dirname(fileURLToPath(import.meta.url)), 'old-data-journey.json')
+import { GOLDEN_WRITE, INPUT_BIT, Trace, fnvText, hex8, readGolden, writeGolden } from './golden-trace.test.js'
 
 /** The room as it stands, for a route that loses its footing: stone `#`,
  *  brick `B`/`b`, a pickup `i`, a foe `E`, Dana `@`. */
@@ -525,14 +519,14 @@ describe('an uninterrupted physical labyrinth playthrough', () => {
     expect([...journey.inventory.triangles].sort()).toEqual([0, 1, 2, 3, 4, 5])
     expect(journey.inventory.hexagon && journey.inventory.star).toBe(true)
 
-    // The journey as saved at the route's end: old data later versions must still read.
+    // The journey as saved at the route's end closes the trace as one more
+    // hash. (The same export, as the route first saved it, is kept as old
+    // data in old-data-journey.json; that file is never rewritten, and the
+    // old-data spec reads it.)
     const saved = JSON.stringify(journey.exportState())
-    if (GOLDEN_WRITE) writeFileSync(JOURNEY_FIXTURE, `${saved}
-`)
-    else expect(saved).toBe(readFileSync(JOURNEY_FIXTURE, 'utf8').trimEnd())
-
     player.trace.checkpoint(player.engine)
-    if (GOLDEN_WRITE) writeGolden({ 'labyrinth-playthrough': player.trace.result() })
-    else expect(player.trace.result()).toEqual(readGolden()['labyrinth-playthrough'])
+    const result = [...player.trace.result(), hex8(fnvText(saved))]
+    if (GOLDEN_WRITE) writeGolden({ 'labyrinth-playthrough': result })
+    else expect(result).toEqual(readGolden()['labyrinth-playthrough'])
   }, PLAYTHROUGH_TIMEOUT)
 })

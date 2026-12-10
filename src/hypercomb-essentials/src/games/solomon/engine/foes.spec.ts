@@ -57,7 +57,7 @@ function testGoblinCrush(): void {
   const r = e.cast()
   check('crush cast conjures', r === 'conjure', r)
   check('goblin crushed', e.killFlash === 1 && e.killCause === 'crush' && !foe(e, 'goblin').alive)
-  check('crush scores', e.score === score0 + 200, `${e.score - score0}`)
+  check('crush scores', e.score === score0 + 150, `${e.score - score0}`)
 }
 
 function testGargoil(): void {

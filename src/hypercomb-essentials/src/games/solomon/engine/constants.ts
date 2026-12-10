@@ -169,14 +169,14 @@ export const SHOT_BOX = 4
 // ── foes ────────────────────────────────────────────────────────────────────
 /** Each foe's body, its pace and what it scores. */
 export const FOE_TUNING = {
-  goblin:     { w: TILE * 0.72, h: TILE * 0.84, speed: 62, score: 200 },
-  gargoil:    { w: TILE * 0.78, h: TILE * 0.82, speed: 44, score: 500 },
-  dragon:     { w: TILE * 0.86, h: TILE * 0.78, speed: 40, score: 1000 },
-  saramandor: { w: TILE * 0.7,  h: TILE * 0.74, speed: 50, score: 400 },
-  ghost:      { w: TILE * 0.74, h: TILE * 0.74, speed: 74, score: 500 },
-  neul:       { w: TILE * 0.66, h: TILE * 0.66, speed: 58, score: 600 },
-  sparkball:  { w: TILE * 0.58, h: TILE * 0.58, speed: 78, score: 700 },
-  demonhead:  { w: TILE * 0.6,  h: TILE * 0.6,  speed: 86, score: 100 },
+  goblin:     { w: TILE * 0.72, h: TILE * 0.84, speed: 62, score: 150 },
+  gargoil:    { w: TILE * 0.78, h: TILE * 0.82, speed: 44, score: 350 },
+  dragon:     { w: TILE * 0.86, h: TILE * 0.78, speed: 40, score: 800 },
+  saramandor: { w: TILE * 0.7,  h: TILE * 0.74, speed: 50, score: 300 },
+  ghost:      { w: TILE * 0.74, h: TILE * 0.74, speed: 74, score: 450 },
+  neul:       { w: TILE * 0.66, h: TILE * 0.66, speed: 58, score: 550 },
+  sparkball:  { w: TILE * 0.58, h: TILE * 0.58, speed: 78, score: 600 },
+  demonhead:  { w: TILE * 0.6,  h: TILE * 0.6,  speed: 86, score: 50 },
   panel:      { w: TILE * 0.9,  h: TILE * 0.9,  speed: 0,  score: 0 },
 } as const satisfies Readonly<Record<EnemyKind, { readonly w: number; readonly h: number; readonly speed: number; readonly score: number }>>
 /** A fresh foe waits this long before its first attack. */
@@ -321,14 +321,16 @@ export const HOLD_STILL = 2.5
 export const HOLD_FOE = 1.4
 
 // ── points ──────────────────────────────────────────────────────────────────
-/** What each pickup scores. A level's own `value` wins for a jewel or a treasure. */
+/** What each pickup scores. A level's own `value` wins for a jewel or a
+ *  treasure; these are the defaults when it has none. `princess` is the
+ *  saved word for the Keeper. */
 export const ITEM_SCORE: Readonly<Record<ItemKind, number>> = {
-  key: 1000, jewel: 500, treasure: 2000, bell: 100, jar: 200, superjar: 500, scroll: 200,
-  hourglass: 500, hourglassHalf: 100, fairy: 0, life: 1000, seal: 1000, zodiac: 5000, wings: 500,
-  pageTime: 3000, pageSpace: 3000, princess: 10000, stele: 0, chest: 0, barrier: 0,
+  key: 750, jewel: 400, treasure: 1500, bell: 150, jar: 150, superjar: 400, scroll: 150,
+  hourglass: 450, hourglassHalf: 150, fairy: 0, life: 900, seal: 800, zodiac: 3500, wings: 600,
+  pageTime: 2000, pageSpace: 2000, princess: 7500, stele: 0, chest: 0, barrier: 0,
 }
 /** Points for walking through the open door. */
-export const DOOR_BONUS = 1000
+export const DOOR_BONUS = 750
 
 /** A room's fingerprint prints its hash in hexadecimal. Saved keys are
  *  spelled with it, so it never changes. */
