@@ -8,7 +8,7 @@
 
 import { EffectBus } from '@hypercomb/core'
 import { Engine } from '../engine/engine.js'
-import { TILE, SIM_DT } from '../engine/constants.js'
+import { CANDLE_LOW, TILE, SIM_DT } from '../engine/constants.js'
 import { COMBAT_SKILLS, cloneLevel, type CombatSkillId, type LevelDef } from '../rooms/room-format.js'
 import { SKILL_NAMES } from '../places/skill-names.js'
 import { Renderer } from '../art/renderer.js'
@@ -796,7 +796,7 @@ export class SolomonOverlay {
     if (e.fairyCount > this.#prevFairyCount) this.#sfx('fairy')
 
     // The meter runs low — one warning toll at the threshold.
-    const low = e.life > 0 && e.life < 2000
+    const low = e.life > 0 && e.life < CANDLE_LOW
     if (low && !this.#prevLifeLow) this.#sfx('lowLife')
 
     // Dana's own fireball leaving the wand.

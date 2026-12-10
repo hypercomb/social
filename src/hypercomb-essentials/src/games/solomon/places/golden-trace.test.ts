@@ -9,6 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { assertFinite } from '../engine/finite.test.js'
 import { Engine } from '../engine/engine.js'
 import { SIM_DT } from '../engine/constants.js'
 import type { Enemy } from '../engine/types.js'
@@ -142,8 +143,10 @@ export class Trace {
     if (this.ticks % CHECKPOINT_TICKS === 0) this.checkpoint(engine)
   }
 
-  /** Folds the saved snapshot's exact text and records the chain. */
+  /** Checks every number in the world is finite, then folds the saved
+   *  snapshot's exact text and records the chain. */
   checkpoint(engine: Engine): void {
+    assertFinite(engine.world, `checkpoint after ${this.ticks} steps`)
     this.#number(fnvText(JSON.stringify(engine.exportState())))
     this.checkpoints.push(this.hash)
   }

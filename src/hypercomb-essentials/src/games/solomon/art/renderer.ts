@@ -21,7 +21,7 @@
 // designer's markers) never throw.
 
 import { Engine } from '../engine/engine.js'
-import { TILE } from '../engine/constants.js'
+import { FOE_TUNING, TILE } from '../engine/constants.js'
 import { BRICK, CRACKED, WALL, type LevelDef } from '../rooms/room-format.js'
 import {
   C, HUD_H, WALL_S, WALL_SETS, bakeWallTile, brickVariant, glow, sol_hash, sol_hash2, sol_noise, sol_shade, themePal,
@@ -212,14 +212,8 @@ export class Renderer {
     prop_door(ctx, level.door.col, level.door.row, 0, time, pulse)
     for (const it of level.items) item_draw(ctx, it.kind, it.col, it.row, time, pulse, 0, !!it.hidden)
     for (const en of level.enemies) {
-      const d: Record<string, { w: number; h: number }> = {
-        goblin: { w: 0.72, h: 0.84 }, gargoil: { w: 0.78, h: 0.82 }, dragon: { w: 0.86, h: 0.78 },
-        saramandor: { w: 0.7, h: 0.74 }, ghost: { w: 0.74, h: 0.74 }, neul: { w: 0.66, h: 0.66 },
-        sparkball: { w: 0.58, h: 0.58 }, demonhead: { w: 0.6, h: 0.6 }, panel: { w: 0.9, h: 0.9 },
-      }
       const kind = en.kind ?? 'goblin'
-      const m = d[kind] ?? d['goblin']
-      const ew = TILE * m.w, eh = TILE * m.h
+      const ew = FOE_TUNING[kind].w, eh = FOE_TUNING[kind].h
       actor_enemy(ctx, {
         kind, x: en.col * TILE + (TILE - ew) / 2, y: en.row * TILE + (TILE - eh), w: ew, h: eh,
         alive: true, squash: 0, dir: en.dir ?? 1, anim: time * 60,

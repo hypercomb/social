@@ -3,7 +3,7 @@
 // The bar along the top of a room and the duel's own readout.
 
 import { Engine } from '../engine/engine.js'
-import { LIFE_FULL } from '../engine/constants.js'
+import { CANDLE_LOW, LIFE_FULL } from '../engine/constants.js'
 import { C, HUD_H, glow, rr } from './palette.js'
 
 // ── HUD ─────────────────────────────────────────────────────
@@ -36,7 +36,7 @@ export function hud_bar(
   const barW = 130, barH = 8
   const bx = viewW / 2 - barW / 2, by = midY - barH / 2
   const frac = Math.max(0, Math.min(1, e.life / LIFE_FULL))
-  const low = e.life < 2000
+  const low = e.life < CANDLE_LOW
   // hourglass glyph
   ctx.fillStyle = '#caa86a'
   ctx.fillRect(bx - 14, by - 1, 8, 1.6); ctx.fillRect(bx - 14, by + barH - 0.6, 8, 1.6)

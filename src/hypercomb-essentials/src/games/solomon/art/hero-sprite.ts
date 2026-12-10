@@ -4,7 +4,7 @@
 // engine's state each frame, with the craft helpers only the hero uses.
 
 import { Engine } from '../engine/engine.js'
-import { TILE } from '../engine/constants.js'
+import { CAST_FLASH_T, MOVE_SPEED, TILE } from '../engine/constants.js'
 import { C, blink, contactShadow, easeOutBack, glow, rr, sol_hash, sol_hash2, sol_shade } from './palette.js'
 
 // ── Dana ────────────────────────────────────────────────────
@@ -20,12 +20,12 @@ export function actor_dana(ctx: CanvasRenderingContext2D, e: Engine, time: numbe
   const duck = !!e.ducking
   const grounded = !!e.onGround
   const vx = p.vx ?? 0, vy = p.vy ?? 0
-  let speed01 = dana_clamp(Math.abs(vx) / 105, 0, 1)
+  let speed01 = dana_clamp(Math.abs(vx) / MOVE_SPEED, 0, 1)
   if (anim === 'run' && e.walking && speed01 < 0.35) speed01 = 0.35
 
   const cj = e.conjureFlash ?? 0
   const casting = cj > 0
-  const kf = casting ? Math.min(1, cj / 0.18) : 0
+  const kf = casting ? Math.min(1, cj / CAST_FLASH_T) : 0
   const wince = punchHurt > 0.25 || (e.hurtFlash ?? 0) > 0.2
 
   // aim cell — both the cast line and the idle "sizing up the next block" glance
@@ -180,7 +180,7 @@ export function actor_dana(ctx: CanvasRenderingContext2D, e: Engine, time: numbe
   dana_hand(ctx, obx, oby, fist)
 
   // ── the robe ──
-  const sway = dana_clamp(vx / 105, -1, 1) * 3 + (anim === 'skid' ? f * 3.5 : 0)   // hem thrown forward on the skid
+  const sway = dana_clamp(vx / MOVE_SPEED, -1, 1) * 3 + (anim === 'skid' ? f * 3.5 : 0)   // hem thrown forward on the skid
   const hemLift = anim === 'jump' ? 7.6 : anim === 'apex' ? 6.2 : anim === 'run' ? 5.8 : anim === 'fall' ? 4 : 5.2
   const hemY = footY - (duck ? 3.4 : hemLift)
   const hemW = w * 0.50

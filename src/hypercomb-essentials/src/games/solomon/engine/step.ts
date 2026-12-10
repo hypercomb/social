@@ -23,7 +23,12 @@ function decayTimers(world: RoomWorld, dt: number): void {
   if (world.wardT > 0) world.wardT = Math.max(0, world.wardT - dt)
 }
 
+/** One fixed step. A step that is not a finite length of time, or that runs
+ *  backwards, is refused whole: a NaN would poison the candle and every body
+ *  it touches. A zero step is a real step that moves no clock (the Hush and
+ *  the contact checks still look at the room). */
 export function stepRoom(world: RoomWorld, dt: number): void {
+  if (!Number.isFinite(dt) || dt < 0) return
   decayTimers(world, dt)
   if (world.state !== 'playing') return
 

@@ -15,7 +15,10 @@
 import { describe, expect, it } from 'vitest'
 import { GOLDEN_WRITE, Trace, readGolden, writeGolden } from './golden-trace.test.js'
 import { Engine } from '../engine/engine.js'
-import { SIM_DT, TILE } from '../engine/constants.js'
+import {
+  DUEL_BONUS, EMBER_COST, HOLD_COST, HOLD_FOE, HOLD_STILL, HURT_SAND, HUSH_BAND, HUSH_BREAK, HUSH_LINGER, HUSH_MAX,
+  HUSH_REACH, HUSH_REST, INTERACT_REACH, SIM_DT, STAGGER_LONG, STAGGER_T, STRIKE_CD, TEMPO_IN, TEMPO_OUT, TILE,
+} from '../engine/constants.js'
 import { FIGHTERS } from '../engine/types.js'
 import { COMBAT_SKILLS, EMPTY, WALL, type CombatSkillId, type EnemySpawn, type ItemSpawn, type LevelDef } from '../rooms/room-format.js'
 
@@ -62,32 +65,6 @@ function placeFoeNear(engine: Engine, index: number, dx: number, dy: number): vo
   e.x = pcx + dx - e.w / 2
   e.y = pcy + dy - e.h / 2
 }
-
-// Tuning values pinned from the spec's own exact table (module-private in
-// engine.ts — copied here, not imported).
-const HUSH_REACH = TILE * 2.25
-const HUSH_BAND = TILE * 1.5
-const HUSH_BREAK = TILE * 3.25
-const HUSH_LINGER = 0.4
-const TEMPO_IN = 0.25
-const TEMPO_OUT = 0.4
-const HUSH_REST = 1.2
-const HUSH_MAX = 12
-const DUEL_BONUS = 500
-const HURT_SAND = 2500
-const MERCY_T = 1.2
-const STAGGER_T = 0.9
-const STAGGER_LONG = 1.4
-const WARD_PERFECT = 0.75
-const STRIKE_CD_SICKLE = 0.45
-const STRIKE_CD_SLING = 0.35
-const SLING_SPEED = 260
-const SLING_RANGE = TILE * 3.5
-const EMBER_COST = 600
-const HOLD_COST = 1500
-const HOLD_STILL = 2.5
-const HOLD_FOE = 1.4
-const INTERACT_REACH = TILE * 1.25
 
 describe('the Hush — gate and proximity', () => {
   it('never opens without the Stand, even nose-to-nose with a FIGHTER', () => {
@@ -342,7 +319,7 @@ describe('guard and stagger', () => {
     placeFoeNear(engine, 0, TILE * 0.5, 0)
     const foe = engine.enemies[0]!
     expect(engine.strike()).toBe('sickle')
-    expect(engine.strikeCd).toBeCloseTo(STRIKE_CD_SICKLE, 5)
+    expect(engine.strikeCd).toBeCloseTo(STRIKE_CD.sickle, 5)
     expect(foe.alive).toBe(true)
     expect(foe.state).toBe('stagger')
     expect(engine.staggerFlash).toBe(1)
@@ -408,7 +385,7 @@ describe('weapons', () => {
     for (let i = 0; i < 400 && engine.sling; i++) engine.update(SIM_DT)
     expect(engine.sling).toBeNull()
     expect(engine.catchFlash).toBe(1)
-    expect(engine.strikeCd).toBeCloseTo(STRIKE_CD_SLING, 5)
+    expect(engine.strikeCd).toBeCloseTo(STRIKE_CD.sling, 5)
   })
 
   it('the Sling hits a goblin once per flight and fetches a plain item it crosses', () => {
