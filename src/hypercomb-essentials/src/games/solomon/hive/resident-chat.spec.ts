@@ -9,7 +9,7 @@
 //   3. IT RECYCLES OLD TURNS INTO MEMORY once the raw log passes the cap,
 //      rather than growing forever or losing the earlier conversation.
 
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
 
 vi.hoisted(() => {
   ;(window as unknown as { ioc: unknown }).ioc = {
@@ -119,6 +119,11 @@ describe('resident-chat — freeform AI conversation, never load-bearing', () =>
   let pool: MockDir
   let store: ReturnType<typeof makeStore>
   let mod: ResidentChatModule
+
+  // The first import transforms the module graph, which can take longer than
+  // one hook's time under the folder's parallel load. Pay it here; the
+  // transform cache outlives vi.resetModules, so each beforeEach only re-evaluates.
+  beforeAll(async () => { await load(makeStore(new MockDir())) }, 60_000)
 
   beforeEach(async () => {
     pool = new MockDir()

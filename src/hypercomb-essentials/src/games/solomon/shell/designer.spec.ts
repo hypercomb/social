@@ -4,7 +4,7 @@
 // files a creation by identity rather than by name, and a saved level can be
 // continued (Save files over it) or duplicated (a new creation).
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Saved creations and the draft live in module-level pool documents now
 // (hive/creations-store.ts), which a localStorage clear does not reset: every test gets
@@ -22,6 +22,13 @@ let uniqueCreationName: typeof import('../rooms/creations.js').uniqueCreationNam
 let COMBAT_SKILLS: typeof import('../rooms/room-format.js').COMBAT_SKILLS
 let EMPTY: typeof import('../rooms/room-format.js').EMPTY
 let WALL: typeof import('../rooms/room-format.js').WALL
+
+// The first import transforms the whole designer graph, which can take longer
+// than one hook's time under the folder's parallel load. Pay it here; the
+// transform cache outlives vi.resetModules, so each beforeEach only re-evaluates.
+beforeAll(async () => {
+  await Promise.all([import('./designer.js'), import('./designer-overlay.js'), import('../hive/creations-store.js')])
+}, 60_000)
 
 beforeEach(async () => {
   localStorage.clear()
