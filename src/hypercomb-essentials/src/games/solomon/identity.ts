@@ -11,5 +11,3 @@ export const GAME_TITLE = 'Hexwright'
 export const HERO_NAME = 'Wren'
 /** The command words that open the game. */
 export const COMMAND_WORDS = ['hexwright', 'solomon'] as const
-/** The label the games launcher shows; jwize kept it, 2026-12-09. */
-export const LAUNCHER_LABEL = "Solomon's Key"
