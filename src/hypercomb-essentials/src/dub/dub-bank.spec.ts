@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { DUB_POOL, asDubRecord, asSoundbank, foldSentence, karaoke, putDub, readDub, readingSeconds, sentenceKey, soundbankOf, unvoiced, wordAt, type DubRecord, type DubStore } from './dub-bank'
+import { DUB_POOL, asDubRecord, asSoundbank, foldSentence, karaoke, putDub, readDub, readingSeconds, sentenceKey, soundIsStale, soundStateOf, soundbankOf, unvoiced, wordAt, type DubRecord, type DubStore } from './dub-bank'
 import { sameWords, takeType } from './dub-recorder'
 import { CLONE_MODEL, SPEECH_ENDPOINT, SPEECH_KEY_OWNER, asSayRules, speak, speechBody, spokenOf, wavBytes } from './dub-voice'
 
@@ -101,7 +101,7 @@ describe('the soundbank', () => {
     expect(PAGE).toContain('detail: { key: s.key, say: sayOf(s), original: s.say,')
     expect(DRONE).toMatch(/const reworded = !!words && words !== foldSentence\(sentence\.say\)/)
     // New words, no take in hand: a take belongs to the words it was read from.
-    expect(RECORDER).toMatch(/save\(\(\) => ask\.reword\(folded\), \(\) => \{\s+text = folded\s+dropTake\(\)/)
+    expect(RECORDER).toMatch(/save\(\(\) => ask\.reword\(folded\), \(\) => \{\s+const way = held\s+held = null\s+text = folded\s+dropTake\(\)/)
   })
 })
 
@@ -147,11 +147,19 @@ describe('point and click to dub', () => {
     expect(PAGE).toContain('if (!dub && s.to != null) {')
     // A press on a sentence in the words plays from there; with the audio
     // editor on it goes there, holds the scene, and hands the sentence to the hive.
-    expect(PAGE).toMatch(/says\.forEach\(\(n, k\) => \{\s+n\.onclick = \(\) => \{\s+const b = bank\(\)\s+if \(!\(b && b\.canRecord\)\) \{ go\(k\); return \}\s+if \(playing\) play\(false\)\s+if \(k !== at\) go\(k\)[\s\S]{0,120}new CustomEvent\('hc-sentence', \{ bubbles: true/)
+    expect(PAGE).toMatch(/says\.forEach\(\(n, k\) => \{\s+n\.onclick = \(\) => \{\s+const b = bank\(\)\s+if \(!\(b && b\.canRecord\)\) \{ go\(k\); return \}\s+if \(playing\) play\(false\)\s+if \(k !== at\) go\(k\)\s+askEditor\(false\)/)
+    expect(PAGE).toMatch(/const askEditor = \(follow\) => \{[\s\S]{0,120}new CustomEvent\('hc-sentence', \{ bubbles: true/)
     // The words list carries the marks and the edited words; the unseen line a
-    // screen reader hears carries them too.
-    expect(PAGE).toContain("if (saysBox) saysBox.classList.toggle('dubbable', can)")
-    expect(PAGE).toContain('if (n.textContent !== said) n.textContent = said')
+    // screen reader hears carries them too. Each row says in a word what plays
+    // for it when the bank can say so; an older bank's rows keep the dot.
+    expect(PAGE).toContain("const b = bank(), tags = !!(b && typeof b.stateOf === 'function')")
+    expect(PAGE).toContain("if (saysBox) saysBox.classList.toggle('tagged', tags)")
+    expect(PAGE).toContain("const stale = !!(st && st.stale && !(st.sound === 'page' && !steps[k].voice))")
+    expect(PAGE).toContain("const word = !st ? '' : stale ? 'Needs a new voice' : (TAGS[st.sound] || '')")
+    // The list lights the sentence the editor holds, as the editor says.
+    expect(PAGE).toContain("el.addEventListener('hc-dub-open', (e) => {")
+    expect(RECORDER).toContain("ask.above?.dispatchEvent(new CustomEvent('hc-dub-open', { bubbles: true, detail: { at } }))")
+    expect(PAGE).toContain('if (words.textContent !== said) words.textContent = said')
     expect(PAGE).toContain('p.textContent = sayOf(s);')
     expect(DRONE).toContain("document.addEventListener('hc-sentence', this.#onSentence)")
     // The page lets go of takes it holds when the bank changes.
@@ -174,7 +182,7 @@ describe('point and click to dub', () => {
   it('the editor sits above the viewer and never over it', () => {
     // jwize, 2026-11-11: "this is in the way of the presentation ... when a host
     // is editing it should be centered above the viewer".
-    expect(DRONE).toContain("above: event.target instanceof Element ? event.target.querySelector('.scene') : null")
+    expect(DRONE).toContain("const above = event.target instanceof Element ? event.target.querySelector('.scene') : null")
     // Pinned to the top centre, never placed in the page's fixed grid (where it
     // lands under the scene and squeezes the picture — seen in a real page).
     expect(RECORDER).toContain('.hc-dub{position:fixed;top:.5rem;left:0;right:0;')
@@ -214,10 +222,10 @@ describe('point and click to dub', () => {
 describe('managing a presentation', () => {
   it('Manage is the hive\'s switch: the page throws it and reads it back, off on every load', () => {
     expect(PAGE).toContain("manageBtn = el.querySelector('.manage')")
-    expect(PAGE).toContain('b.edit(!b.editing)')
+    expect(PAGE).toContain('b.edit(!was)')
     expect(PAGE).toContain('if (syncManage) syncManage(!!(b && b.editing))')
     // Turned on, it opens the editor on the sentence on screen.
-    expect(PAGE).toContain('if (b.editing && says[at]) says[at].click()')
+    expect(PAGE).toContain('if (!was && b.editing && says[at]) says[at].click()')
     // The switch is the same one the word throws, set at once so the press right after it records.
     expect(DRONE).toContain('edit = (on: boolean): void => { this.#onEdit(on) }')
     expect(DRONE).toContain('readonly #bank = new DubBank(on => this.#setEditing(on))')
@@ -227,7 +235,7 @@ describe('managing a presentation', () => {
 
   it('a sentence goes to the hive with the rules its voice reads by', () => {
     expect(PAGE).toContain("sayRules = JSON.parse(el.dataset.sayRules || '[]')")
-    expect(PAGE).toContain('route: location.pathname, rules: sayRules }')
+    expect(PAGE).toContain('route: location.pathname, rules: sayRules, follow }')
     expect(PAGE).toContain('data-say-rules="${esc(JSON.stringify(SAY_RULES))}"')
     expect(DRONE).toContain('const rules = asSayRules(detail?.rules)')
     expect(asSayRules([['A G P L', 'ay gee pee ell'], ['', 'x'], ['only one'], 'junk', [1, 2]])).toEqual([['A G P L', 'ay gee pee ell']])
@@ -256,6 +264,8 @@ describe('managing a presentation', () => {
     // No referrer and no cookie go with it.
     expect(sent[0]!.init.referrerPolicy).toBe('no-referrer')
     expect(sent[0]!.init.credentials).toBe('omit')
+    // A stalled request ends: the editor's Done waits for it no longer than this.
+    expect(sent[0]!.init.signal).toBeInstanceOf(AbortSignal)
     // The key is the one the chat uses.
     expect(SPEECH_KEY_OWNER).toBe('openrouter')
     expect(VOICE).toContain('llmKeyStore.get(SPEECH_KEY_OWNER)')
@@ -305,16 +315,43 @@ describe('managing a presentation', () => {
     expect(DRONE).toContain('if (record?.voice && !record.made) own.push(record)')
   })
 
-  it('the editor dictates, takes a file, voices, and offers what was heard', () => {
+  it('each sentence says in a word what plays for it, and when that sound is older than its words', () => {
+    // Nothing of yours: the page's voice, or a bank's take when one fills it.
+    expect(soundStateOf(undefined, false)).toEqual({ sound: 'page', seconds: 0, stale: false })
+    expect(soundStateOf(undefined, true)).toEqual({ sound: 'bank', seconds: 0, stale: false })
+    // Your recording, or the AI in your voice; a record of words alone plays the page's voice.
+    expect(soundStateOf(record({ seconds: 4.2 }), false)).toEqual({ sound: 'yours', seconds: 4.2, stale: false })
+    expect(soundStateOf(record({ made: 'openrouter:x' }), false)).toMatchObject({ sound: 'ai' })
+    expect(soundStateOf(record({ voice: '', text: 'New words.', reworded: true }), true)).toEqual({ sound: 'page', seconds: 0, stale: true })
+    // Stale: a take of earlier words, or new words with no take under them.
+    expect(soundIsStale(record({ text: 'New words.', read: 'Old words.' }))).toBe(true)
+    expect(soundIsStale(record({ text: 'New  words.', read: 'New words.' }))).toBe(false)
+    expect(soundIsStale(record({ text: 'New words.', reworded: true }))).toBe(false)
+    expect(soundIsStale(record({ voice: '', reworded: true }))).toBe(true)
+    expect(soundIsStale(record({ voice: '' }))).toBe(false)
+    // The page asks the bank sentence by sentence; a bank with nothing in it says nothing.
+    expect(DRONE).toMatch(/stateOf = \(key: string\): SoundState \| null => \{/)
+    expect(PAGE).toContain("try { st = tags ? b.stateOf(steps[k].key) : null } catch {}")
+    // "Voice N changed sentences with AI" counts the scene on screen, and stops between sentences.
+    expect(DRONE).toContain('voiceUnvoiced: (progress, stop) => this.#bank.voiceUnvoiced(rules, progress, keys, stop)')
+    expect(DRONE).toMatch(/for \(const record of todo\) \{\s+if \(stop\(\)\) break/)
+    expect(DRONE).toContain('const only = keys ? new Set(keys) : null')
+  })
+
+  it('the editor dictates, takes a file, voices, and listens only when asked', () => {
     expect(RECORDER).toContain("picker.accept = 'audio/*'")
-    expect(RECORDER).toContain("const dictate = button(t('dub.dictate', 'Dictate'))")
-    expect(RECORDER).toContain("const voiceIt = button(t('dub.voice', 'Voice it'))")
-    expect(RECORDER).toContain("const useHeard = button(t('dub.use-heard', 'Use what I said'))")
-    expect(RECORDER).toContain("const asSample = button(t('dub.as-sample', 'Use as my voice sample'))")
-    // Heard words that match the line are not offered again.
+    expect(RECORDER).toContain("dictate.textContent = t('dub.dictate', 'Dictate')")
+    expect(RECORDER).toContain("voiceIt.textContent = t('dub.voice', 'Voice it with AI')")
+    expect(RECORDER).toContain("asSample.textContent = t('dub.as-sample', 'Use as my voice sample')")
+    // Nothing listens to a recording: the browser's recognizer may send what it
+    // hears to its maker, so it runs only while Dictate is on.
+    expect(RECORDER).not.toMatch(/use-heard|useHeard|saidNow/)
+    expect(RECORDER.match(/\blisten\(/g)?.length).toBe(1)
+    expect(RECORDER).toContain('const mine: Recognition | null = listen(said => {')
+    // Words compared as said, case and punctuation aside.
     expect(sameWords('Hello, there.', 'hello there')).toBe(true)
     expect(sameWords('Hello there.', 'Hello where.')).toBe(false)
     // A voiced take is played as soon as it comes back, and kept only when asked.
-    expect(RECORDER).toMatch(/hold\(outcome\.take, seconds, ask\.made \?\? 'openrouter'\)[\s\S]{0,200}play\(\)/)
+    expect(RECORDER).toMatch(/hold\(outcome\.take, seconds, ask\.made \?\? 'openrouter'\)[\s\S]{0,400}hear\(\)/)
   })
 })

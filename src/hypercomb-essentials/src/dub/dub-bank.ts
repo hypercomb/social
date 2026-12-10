@@ -96,6 +96,31 @@ export const asDubRecord = (value: unknown): DubRecord | null => {
 export const unvoiced = (records: readonly DubRecord[]): DubRecord[] =>
   records.filter(record => record.reworded && (!record.voice || (record.read !== undefined && record.read !== foldSentence(record.text))))
 
+/** Whether what plays for a sentence says other words than the ones shown: a
+ *  kept take of earlier words, or no take under new words (the page's own
+ *  voice then says the words it was built with). */
+export const soundIsStale = (record: DubRecord): boolean =>
+  record.voice ? record.read !== undefined && record.read !== foldSentence(record.text) : !!record.reworded
+
+/** What plays for a sentence, as the Manage editor and the sentence list name
+ *  it: the page's own voice, your recording, a take the audio API made, or a
+ *  host's soundbank; how long it is when known; and whether it is stale. */
+export interface SoundState {
+  readonly sound: 'page' | 'yours' | 'ai' | 'bank'
+  readonly seconds: number
+  readonly stale: boolean
+}
+
+/** The state of a sentence from its own record, or from a bank's take when
+ *  you hold no record for it (`bankTake`). */
+export const soundStateOf = (record: DubRecord | undefined, bankTake: boolean): SoundState => {
+  if (record) {
+    const sound = !record.voice ? 'page' : record.made ? 'ai' : 'yours'
+    return { sound, seconds: record.voice ? record.seconds : 0, stale: soundIsStale(record) }
+  }
+  return { sound: bankTake ? 'bank' : 'page', seconds: 0, stale: false }
+}
+
 /** The bank a set of records makes: every sentence that has a take or new words. */
 export const soundbankOf = (records: readonly DubRecord[], name: string, at: number): Soundbank => {
   const voices: Record<string, { voice: string; type: string; seconds: number; text?: string }> = {}
