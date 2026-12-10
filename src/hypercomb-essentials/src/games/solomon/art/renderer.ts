@@ -534,3 +534,13 @@ function torch_fixtures(ctx: CanvasRenderingContext2D, torches: Torch[], time: n
     ctx.restore()
   }
 }
+
+/** What a room's picture is filled with until the thumbnail is written. */
+const ROOM_THUMB_STUB = '#3d3550'
+
+/** A room as a small picture, filling a `size` square: painted live, never
+ *  stored. A plain square until the thumbnail is written. */
+export function drawRoomThumb(ctx: CanvasRenderingContext2D, _level: LevelDef, size: number): void {
+  ctx.fillStyle = ROOM_THUMB_STUB
+  ctx.fillRect(0, 0, size, size)
+}

@@ -10,6 +10,7 @@ import type {
 import { CLASSIC_CANDLE_BURN, DROP_KILL_TILES, FAIRIES_PER_LIFE, RESONANCE_CELLS, SCROLL_CAP } from './constants.js'
 import type { RoomEvent } from './events.js'
 import { DEFAULT_SEED, type Random } from './random.js'
+import type { BossState, DangerState } from './tower-types.js'
 
 export type GameState = 'playing' | 'won' | 'dead' | 'gameover' | 'complete'
 
@@ -285,6 +286,25 @@ export interface RoomWorld {
   /** Drained by `Engine.drainEvents()`; filled only once someone drains. */
   events: RoomEvent[]
   keepEvents: boolean
+  /** A Tower room's own state; null in every other room. */
+  tower: TowerState | null
+}
+
+/** What a Tower room keeps while it plays, beside everything any room keeps. */
+export interface TowerState {
+  danger: DangerState | null
+  boss: BossState | null
+  /** The boss's weak spots open this step. */
+  hurtCells: Cell[]
+  /** The lantern's radius in tiles; 0 is no darkness. */
+  light: number
+  /** Parries left (the rules' ward charges at the start). */
+  wards: number
+  /** Seconds left on the sun dial and the moon dial. */
+  sun: number; moon: number
+  vaultOpen: boolean
+  /** Each foe's speed scale, by spawn index; 1 is as shipped. */
+  foeScale: number[]
 }
 
 /** A saved room: what changed while it played. Definitions and placements stay

@@ -9,6 +9,8 @@ import { updateCollectibles, updateFairies } from './items.js'
 import { updatePlayer } from './player.js'
 import type { RoomWorld } from './types.js'
 import { drainCandle } from './world.js'
+import { updateDangers } from './dangers.js'
+import { updateBoss } from './boss.js'
 
 /** The timers that run down with the plain clock, even when the room has stopped. */
 function decayTimers(world: RoomWorld, dt: number): void {
@@ -44,8 +46,10 @@ export function stepRoom(world: RoomWorld, dt: number): void {
 
   if (drainCandle(world, worldDt)) return
 
+  updateDangers(world, worldDt)          // a Tower room's danger; nothing anywhere else
   updatePlayer(world, dt)                 // the hero never slows: the plain dt, always
   updateFoes(world, worldDt, foeDt)
+  updateBoss(world, worldDt)              // a Tower room's boss; nothing anywhere else
   updateMirrors(world, worldDt)
   updateFireballs(world, dt)
   updateSling(world, dt)

@@ -29,6 +29,8 @@ import { SolomonQueenBee } from './solomon.queen.js'
 import { gameKind, isGameDormant, onEnablementChanged } from '../game-enablement.js'
 import type { SolomonLabyrinthOverlay } from './shell/overlay.js'
 import { LazyOverlay } from '../lazy-overlay.js'
+import { HEXWRIGHT_PARTS_KEY, hexwrightParts } from './parts/parts-registry.js'
+import { BUILT_IN_SUPPLIER } from './parts/built-in-supplier.js'
 
 export class SolomonDrone extends Drone {
   readonly namespace = 'diamondcoreprocessor.com'
@@ -158,3 +160,8 @@ window.ioc.register('@diamondcoreprocessor.com/SolomonDrone', _solomon)
 
 // The bee wires: the queen is a dependency and never registers itself.
 window.ioc.register('@diamondcoreprocessor.com/SolomonQueenBee', new SolomonQueenBee())
+
+// The Tower's parts: the game's own members are always supplied; each pack
+// bee waits for the registry and adds its own.
+hexwrightParts.add(BUILT_IN_SUPPLIER)
+window.ioc.register(HEXWRIGHT_PARTS_KEY, hexwrightParts)

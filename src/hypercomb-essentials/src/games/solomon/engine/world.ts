@@ -10,7 +10,7 @@ import {
 import { emitEvent } from './events.js'
 import { Random } from './random.js'
 import { setTile } from './terrain.js'
-import { CLASSIC_RULES, type Enemy, type KillCause, type LifeLostCause, type RoomRules, type RoomWorld } from './types.js'
+import { CLASSIC_RULES, type Enemy, type KillCause, type LifeLostCause, type RoomRules, type RoomWorld, type TowerState } from './types.js'
 
 // The room key is an FNV-1a hash of the room's authored shape, written in hex.
 const FNV_OFFSET = 2166136261
@@ -117,9 +117,29 @@ export function createRoomWorld(level: LevelDef, rules?: Partial<RoomRules>): Ro
     random: new Random(roomRules.seed),
     events: [],
     keepEvents: false,
+    tower: null,
   }
   loadRoom(world, level)
+  if (level.tower) world.tower = towerState(level, roomRules)
   return world
+}
+
+/** A Tower room's state at its start: no danger or boss running yet, every foe as shipped. */
+function towerState(level: LevelDef, rules: RoomRules): TowerState {
+  return {
+    danger: null, boss: null, hurtCells: [], light: 0, wards: rules.wardCharges,
+    sun: 0, moon: 0, vaultOpen: false, foeScale: level.enemies.map(() => 1),
+  }
+}
+
+/** Plain data as text with its keys sorted, so equal data reads the same. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
+  if (value && typeof value === 'object') {
+    const fields = value as Record<string, unknown>
+    return `{${Object.keys(fields).sort().filter(key => fields[key] !== undefined).map(key => `${JSON.stringify(key)}:${canonicalJson(fields[key])}`).join(',')}}`
+  }
+  return JSON.stringify(value)
 }
 
 /** The room's identity for its saves: its authored shape, hashed. */
@@ -134,7 +154,8 @@ export function definitionKey(level: LevelDef): string {
   // the key it always had, and so does every old save of it.
   const combat = level.items.filter(i => i.gives || i.needs).map(i => [i.col, i.row, i.gives ?? null, i.needs ?? null])
   if (combat.length) parts.push(combat)
-  const value = JSON.stringify(parts)
+  // A Tower room's words, appended only when present: every legacy key stays.
+  const value = JSON.stringify(parts) + (level.tower ? `|tower:${canonicalJson(level.tower)}` : '')
   let hash = FNV_OFFSET
   for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), FNV_PRIME)
   return `${value.length}:${(hash >>> 0).toString(FINGERPRINT_RADIX)}`

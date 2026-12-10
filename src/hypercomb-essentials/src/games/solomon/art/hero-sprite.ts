@@ -892,3 +892,13 @@ function dana_hat(ctx: CanvasRenderingContext2D, cx: number, brimY: number, half
   ctx.fill()
   return [tipX, tipY - 0.4]
 }
+
+/** What a part's picture is filled with until its painter is written. */
+const HERO_PORTRAIT_STUB = '#8a7bb0'
+
+/** The hero in one of its looks, filling a `size` square: the look view's
+ *  picture. A plain square until the painter is written. */
+export function drawHeroPortrait(ctx: CanvasRenderingContext2D, _look: string, size: number, _time: number): void {
+  ctx.fillStyle = HERO_PORTRAIT_STUB
+  ctx.fillRect(0, 0, size, size)
+}

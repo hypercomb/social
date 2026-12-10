@@ -132,3 +132,27 @@ export function hud_duel(ctx: CanvasRenderingContext2D, e: Engine, time: number,
   }
   ctx.restore()
 }
+
+// ── HELD STRIP ───────────────────────────────────────────────
+
+/** The strip of held items under a room: its height, each box, the gap, and
+ *  the widest the label beside them may be. */
+export const HELD_H = 24
+export const HELD_BOX = 20
+export const HELD_GAP = 4
+export const HELD_LABEL_MAX = 150
+
+/** Where one held item is drawn; `more` counts the items folded into the last box. */
+export interface HeldBox {
+  readonly id: string
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+  readonly more?: number
+}
+
+/** The boxes the held items are drawn in. Empty until the strip is written. */
+export function heldBoxes(_items: readonly { readonly id: string }[], _viewW: number, _stripY: number): HeldBox[] {
+  return []
+}

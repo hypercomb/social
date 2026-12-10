@@ -486,3 +486,13 @@ function item_barrier(ctx: CanvasRenderingContext2D, cx: number, cy: number, tim
   ctx.moveTo(cx + 4, cy - 4); ctx.lineTo(cx - 4, cy + 4)
   ctx.stroke()
 }
+
+/** What a part's picture is filled with until its painter is written. */
+const ITEM_ICON_STUB = '#c9a45a'
+
+/** An item, charm, keepsake or offer in one of its looks, filling a `size`
+ *  square. A plain square until the painter is written. */
+export function drawItemIcon(ctx: CanvasRenderingContext2D, _look: string, size: number, _time: number): void {
+  ctx.fillStyle = ITEM_ICON_STUB
+  ctx.fillRect(0, 0, size, size)
+}

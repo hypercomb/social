@@ -7,13 +7,33 @@
 import type { MoveInput } from '../places/chamber.js'
 import type { PlaceSeed, StorySeat } from '../places/place.js'
 import type { HexwrightOptions } from '../hive/options-doc.js'
+import type { bestDoc, keepsakesDoc, runDoc } from '../hive/tower-docs.js'
+import type { HexwrightContent } from '../hive/content-pools.js'
+import type { PartsSwitch } from '../parts/parts-switch.js'
 import type { VeilDirection, VeilLeg } from './place-veil.js'
 import type { PlaceRuntime, RuntimeArrival, RuntimeShell } from './place-runtimes.js'
 
+/** The Tower's records. */
+export interface TowerDocs {
+  /** The climb kept in one save slot. */
+  run(slot: number): ReturnType<typeof runDoc>
+  best(): ReturnType<typeof bestDoc>
+  keepsakes(): ReturnType<typeof keepsakesDoc>
+}
+
 /** What the shell hands the Tower. */
 export interface TowerServices {
+  readonly docs: TowerDocs
+  /** The content a climb is composed from. */
+  readonly content: HexwrightContent
+  /** Which members are switched off. */
+  readonly parts: PartsSwitch
   /** The participant's game options as they stand now. */
   readonly options: () => HexwrightOptions
+  /** Plays one sound word at a strength (1 is as made). */
+  readonly sound: (word: string, strength?: number) => void
+  /** A member's signature: SHA-256 of its bytes. */
+  readonly sign: (bytes: ArrayBuffer) => Promise<string>
 }
 
 /** Said at the door until the Tower is built. */

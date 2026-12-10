@@ -1477,3 +1477,13 @@ function fly_rune(ctx: CanvasRenderingContext2D, rx: number, ry: number, s: numb
   ctx.restore()
   glow(ctx, C.EMBER, rx, ry, s * 1.6, lit * 0.4 * pulse)
 }
+
+/** What a part's picture is filled with until its painter is written. */
+const FOE_PORTRAIT_STUB = '#6f8a5c'
+
+/** A foe in one of its looks, filling a `size` square: the look view's
+ *  picture. A plain square until the painter is written. */
+export function drawFoePortrait(ctx: CanvasRenderingContext2D, _look: string, size: number, _time: number): void {
+  ctx.fillStyle = FOE_PORTRAIT_STUB
+  ctx.fillRect(0, 0, size, size)
+}

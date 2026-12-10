@@ -6,6 +6,8 @@
 // cannot be read falls back to its default; nothing else is lost.
 
 import { ParticipantDocument } from '../../../preferences/participant-document.js'
+import type { RoomRules } from '../engine/types.js'
+import type { TowerRunDoc } from '../places/tower-run.js'
 
 export const OPTIONS_MEANING = 'solomon:options'
 
@@ -95,4 +97,12 @@ export function optionsDoc(): ParticipantDocument<HexwrightOptions> {
     parse: raw => readOptions(raw, first),
   })
   return optionsDocument
+}
+
+/** The rules a room plays by under these options. Each only eases the room:
+ *  the candle burns at the chosen share of its full rate, and dowsing and the
+ *  Hush's slow-time follow their switches. Aim assist is drawing only. The
+ *  climb's own charms are applied by the Tower on top of these. */
+export function rulesFrom(options: HexwrightOptions, _run: TowerRunDoc | null): Partial<RoomRules> {
+  return { candleBurn: options.burn / BURN_MAX, dowsing: options.dowsing, hushSlow: options.hush }
 }

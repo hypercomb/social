@@ -75,6 +75,55 @@ export interface LevelDef {
    *  lost (a side-view cavern's pits). Off, the level's edge is stone all
    *  round, as every room has always had. */
   pits?: boolean
+  /** Every word of the Tower, in one optional field. A stored or pasted level
+   *  never carries it: `sanitizeLevel` drops it, the designer never writes it. */
+  readonly tower?: TowerLevel
+}
+
+// ── The Tower's words ────────────────────────────────────────────────────
+// Closed sets: each word names behaviour or a look in code. A Tower room is
+// a level whose `tower` field says how it climbs; a legacy room has none.
+
+export const DANGER_WORDS = ['roots', 'crumble', 'water', 'dark', 'draught'] as const
+export const BOSS_WORDS = ['taproot', 'kiln-mother', 'saltjaw', 'mainspring', 'weathercock'] as const
+export const WORLD_LOOKS = ['cellar', 'kiln', 'tide', 'loft', 'crown'] as const
+export const GLYPH_WORDS = ['root-bud', 'crumble', 'sconce', 'draught', 'vault-door', 'vault-exit', 'glint', 'keepsake',
+  'trader', 'plinth', 'lectern', 'exit', 'boss', 'key-spawn', 'stand', 'foe'] as const
+export const ROOM_ROLES = ['opener', 'showcase', 'pool', 'boss', 'landing', 'vault'] as const
+export const OFFER_EFFECTS = ['life', 'embers', 'wax-drop', 'ward', 'key-finder', 'slow-sand', 'chime'] as const
+export const CHARM_EFFECTS = ['ember-start', 'drop-short', 'dowse-wide', 'ward-once', 'candle-slow'] as const
+export const SKILL_COUNTERS = ['crush', 'drop', 'deep', 'clean', 'wick'] as const
+export type DangerWord = typeof DANGER_WORDS[number]
+export type BossWord = typeof BOSS_WORDS[number]
+export type WorldLook = typeof WORLD_LOOKS[number]
+export type GlyphWord = typeof GLYPH_WORDS[number]
+export type RoomRole = typeof ROOM_ROLES[number]
+export type OfferEffect = typeof OFFER_EFFECTS[number]
+export type CharmEffect = typeof CHARM_EFFECTS[number]
+export type SkillCounter = typeof SKILL_COUNTERS[number]
+
+/** Where each Tower glyph stands in a room. */
+export interface TowerMarks {
+  rootBuds: Cell[]; crumble: Cell[]; sconces: Cell[]; draughts: Cell[]
+  vaultDoor: Cell | null; vaultExit: Cell | null; keepsake: Cell | null; glints: Cell[]
+  trader: Cell | null; plinths: Cell[]; lectern: Cell | null; exit: Cell | null
+  boss: Cell | null; keySpawn: Cell | null; stands: Cell[]
+}
+/** How a Tower room climbs: its world's look, its danger, its boss, its marks
+ *  and how its foes are tuned (by spawn index; speed and wake are scales). */
+export interface TowerLevel {
+  readonly look: WorldLook
+  readonly danger: DangerWord | 'none'
+  readonly water?: { readonly start: number; readonly top: number }
+  readonly gust?: 'l' | 'r' | 'alt'
+  readonly boss?: { readonly word: BossWord; readonly hp: number }
+  readonly marks: TowerMarks
+  readonly foes: readonly { readonly index: number; readonly look: string; readonly speed: number; readonly wake: number }[]
+}
+
+/** A deep copy of a Tower room's words: plain data all the way down. */
+export function cloneTowerLevel(tower: TowerLevel): TowerLevel {
+  return JSON.parse(JSON.stringify(tower)) as TowerLevel
 }
 
 /** The stance plus the five things it lets Dana wield — renamed from an
@@ -294,5 +343,6 @@ export function cloneLevel(l: LevelDef): LevelDef {
     mirrors: l.mirrors.map(m => ({ ...m })),
     theme: l.theme,
     lifeStart: l.lifeStart,
+    ...(l.tower ? { tower: cloneTowerLevel(l.tower) } : {}),
   }
 }

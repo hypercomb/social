@@ -6,7 +6,7 @@
 // were, and queues the event only once someone has asked to drain, so a shell
 // that never drains pays nothing. Nothing else in the engine reads a counter.
 
-import type { Cell, CombatSkillId, EnemyKind, ItemKind } from '../rooms/room-format.js'
+import type { BossWord, Cell, CombatSkillId, DangerWord, EnemyKind, ItemKind } from '../rooms/room-format.js'
 import type { BattleEnd, KillCause, LifeLostCause, RoomWorld } from './types.js'
 
 export type RoomEvent =
@@ -38,6 +38,13 @@ export type RoomEvent =
   | { type: 'clang' }
   | { type: 'catch' }
   | { type: 'got'; id: CombatSkillId; kind: 'read' | 'taken' | 'again' }
+  // Emitted only in Tower rooms.
+  | { type: 'danger'; danger: DangerWord; phase: 'warn' | 'start' | 'end'; cell: Cell | null }
+  | { type: 'boss-hit'; boss: BossWord; verb: 'ember' | 'crush' | 'drop'; left: number }
+  | { type: 'boss-down'; boss: BossWord }
+  | { type: 'vault-door'; cell: Cell }
+  | { type: 'sconce'; cell: Cell }
+  | { type: 'ward-used' }
 
 /** Records one event: its counter and cell fields first, in the order they
  *  were always written, then the queue (only while someone drains). */

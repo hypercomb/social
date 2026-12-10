@@ -36,6 +36,11 @@ import { IslandRuntime, ChamberRuntime, LabyrinthRuntime, type PlaceRuntime, typ
 import { TowerRuntime, type TowerServices } from './tower-runtime.js'
 import { SceneRuntime } from './scene-runtime.js'
 import { optionsDoc } from '../hive/options-doc.js'
+import { bestDoc, keepsakesDoc, runDoc } from '../hive/tower-docs.js'
+import { HexwrightContent } from '../hive/content-pools.js'
+import { HEXWRIGHT_PARTS_KEY, hexwrightParts, type HexwrightPartsRegistry } from '../parts/parts-registry.js'
+import { NOTHING_OFF } from '../parts/parts-switch.js'
+import { SignatureService } from '@hypercomb/core'
 import { readAdventureSave, writeAdventureSave, type CarriedEntry } from '../hive/adventure-save.js'
 import { attainmentById, guideStep, heldAttainments, itemsBoards, useAttainment, type UseContext } from '../places/attainments.js'
 import { DEFAULT_MENU, GAME_MENU_CSS, GameMenu } from './game-menu.js'
@@ -241,9 +246,18 @@ export class SolomonLabyrinthOverlay {
 
   #tileSurface(): SolomonTileSurface { return this.#surface ??= createSolomonTileSurface([]) }
 
-  /** What the Tower is handed: read lazily, so nothing hydrates until the Tower is built. */
+  /** What the Tower is handed. The records are opened only when the Tower asks for them. */
   #towerServices(): TowerServices {
-    return { options: () => optionsDoc().value }
+    const ioc = (window as unknown as { ioc?: { get<T>(key: string): T | undefined } }).ioc
+    const registry = ioc?.get<HexwrightPartsRegistry>(HEXWRIGHT_PARTS_KEY) ?? hexwrightParts
+    return {
+      docs: { run: runDoc, best: bestDoc, keepsakes: keepsakesDoc },
+      content: new HexwrightContent(registry, NOTHING_OFF),
+      parts: NOTHING_OFF,
+      options: () => optionsDoc().value,
+      sound: (word, strength) => playSound(this.#audio, word, strength),
+      sign: bytes => SignatureService.sign(bytes),
+    }
   }
 
   /** Go straight to `place` (the `/hexwright tower` path): home first, then

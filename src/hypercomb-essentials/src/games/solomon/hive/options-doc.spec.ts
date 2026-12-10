@@ -4,7 +4,7 @@
 // is lost; the document is the one place it is kept.
 
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_OPTIONS, OPTIONS_MEANING, optionsDoc, readOptions } from './options-doc.js'
+import { DEFAULT_OPTIONS, OPTIONS_MEANING, optionsDoc, readOptions, rulesFrom } from './options-doc.js'
 
 describe('Hexwright options', () => {
   it('keeps a well-formed record as it is', () => {
@@ -45,5 +45,11 @@ describe('Hexwright options', () => {
     const doc = optionsDoc()
     expect(optionsDoc()).toBe(doc)
     expect(doc.value).toEqual(DEFAULT_OPTIONS)
+  })
+
+  it('turns the options into rules that only ease a room', () => {
+    expect(rulesFrom(DEFAULT_OPTIONS, null)).toEqual({ candleBurn: 1, dowsing: true, hushSlow: true })
+    expect(rulesFrom({ ...DEFAULT_OPTIONS, burn: 50, dowsing: false, hush: false, aimAssist: true }, null))
+      .toEqual({ candleBurn: 0.5, dowsing: false, hushSlow: false })
   })
 })
