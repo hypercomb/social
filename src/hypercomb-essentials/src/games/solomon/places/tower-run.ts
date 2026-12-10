@@ -5,6 +5,7 @@
 // record names its rooms by signature, so a resume never draws again. A stub
 // reader until the climb is built: every record reads as no climb.
 
+import type { CharmEffect, OfferEffect } from '../rooms/room-format.js'
 import type { TowerPlan } from '../rooms/tower-draw.js'
 
 export interface TowerRunDoc {
@@ -27,10 +28,12 @@ export interface TowerRunDoc {
   /** The wallet: whole glints of score, plus glints found, less glints spent. */
   readonly glintsFound: number
   readonly glintsSpent: number
-  readonly charms: readonly { readonly id: string; readonly from: 'skill' | 'shop' | 'set' }[]
+  /** Each charm earned, with the effect it gives, so the rules need no catalog. */
+  readonly charms: readonly { readonly id: string; readonly from: 'skill' | 'shop' | 'set'; readonly effect: CharmEffect }[]
   /** Charm ids waiting for the next room start. */
   readonly queued: readonly string[]
-  readonly held: readonly { readonly offer: string; readonly world: number }[]
+  /** Each offer held, with its effect and the world it was bought for. */
+  readonly held: readonly { readonly offer: string; readonly world: number; readonly effect: OfferEffect }[]
   readonly counters: { readonly crush: number; readonly drop: number; readonly deep: number; readonly clean: number; readonly wick: number }
   /** Keepsake pieces found in this climb. */
   readonly pieces: readonly string[]

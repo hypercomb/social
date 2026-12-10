@@ -7,6 +7,7 @@
 
 import { ParticipantDocument } from '../../../preferences/participant-document.js'
 import type { RoomRules } from '../engine/types.js'
+import type { CharmEffect } from '../rooms/room-format.js'
 import type { TowerRunDoc } from '../places/tower-run.js'
 
 export const OPTIONS_MEANING = 'solomon:options'
@@ -16,6 +17,16 @@ export const BURN_MIN = 50
 export const BURN_MAX = 100
 /** The music and effects levels run 0..100. */
 export const LEVEL_MAX = 100
+/** The slowest the candle ever burns in a room, whatever eases it. */
+export const BURN_FLOOR = 0.4
+/** The Damp Wick offer: the candle burns at this share through the world it was bought for. */
+export const DAMP_WICK_BURN = 0.8
+/** The Slow Wick charm: the candle burns at this share while it is switched on. */
+export const SLOW_WICK_BURN = 0.9
+/** The Plumb Bob charm: a fall this many tiles long kills a foe. */
+export const PLUMB_BOB_DROP_TILES = 1
+/** The Hazel Fork charm: the dowsing hum reaches this many cells. */
+export const HAZEL_FORK_RESONANCE_CELLS = 3
 
 export interface HexwrightOptions {
   readonly version: 1
@@ -99,10 +110,25 @@ export function optionsDoc(): ParticipantDocument<HexwrightOptions> {
   return optionsDocument
 }
 
-/** The rules a room plays by under these options. Each only eases the room:
- *  the candle burns at the chosen share of its full rate, and dowsing and the
- *  Hush's slow-time follow their switches. Aim assist is drawing only. The
- *  climb's own charms are applied by the Tower on top of these. */
-export function rulesFrom(options: HexwrightOptions, _run: TowerRunDoc | null): Partial<RoomRules> {
-  return { candleBurn: options.burn / BURN_MAX, dowsing: options.dowsing, hushSlow: options.hush }
+/** The rules a room plays by under these options and the climb under way.
+ *  Each only eases the room: the candle burns at the chosen share of its full
+ *  rate, slowed further by a Damp Wick held for this world and by the Slow
+ *  Wick, never below the floor; dowsing and the Hush's slow-time follow their
+ *  switches; the Plumb Bob, the Hazel Fork, the Unsinged Glove and the Ward
+ *  Stone add their rules. A charm switched off in the options gives nothing.
+ *  Aim assist is drawing only. */
+export function rulesFrom(options: HexwrightOptions, run: TowerRunDoc | null): Partial<RoomRules> {
+  const climb = run?.active ? run : null
+  const charmsOn = (effect: CharmEffect): number =>
+    climb ? climb.charms.filter(charm => charm.effect === effect && options.charms[charm.id] !== false).length : 0
+  const dampWick = !!climb?.held.some(held => held.effect === 'slow-sand' && held.world === climb.phase.world)
+  const burn = (options.burn / BURN_MAX) * (dampWick ? DAMP_WICK_BURN : 1) * (charmsOn('candle-slow') ? SLOW_WICK_BURN : 1)
+  const rules: { -readonly [Field in keyof RoomRules]?: RoomRules[Field] } = {
+    candleBurn: Math.max(BURN_FLOOR, burn), dowsing: options.dowsing, hushSlow: options.hush,
+  }
+  if (!climb) return rules
+  if (charmsOn('drop-short')) rules.dropKillTiles = PLUMB_BOB_DROP_TILES
+  if (charmsOn('dowse-wide')) rules.resonanceCells = HAZEL_FORK_RESONANCE_CELLS
+  rules.wardCharges = charmsOn('ward-once') + climb.held.filter(held => held.effect === 'ward').length
+  return rules
 }
