@@ -4,6 +4,8 @@ import { roomId, type RoomDef } from '../rooms/labyrinth-rooms.js'
 import { SolomonLabyrinthOverlay } from './overlay.js'
 import { SAVE_SLOTS_KEY } from '../hive/save-slots.js'
 import { type LoadedTileRoom } from '../hive/tile-surface.js'
+import { ChamberRuntime } from './place-runtimes.js'
+import { TOWER_NOT_BUILT } from './tower-runtime.js'
 
 const native = vi.hoisted(() => ({ ensure: vi.fn(), create: vi.fn() }))
 vi.mock('../hive/tile-surface.js', async importOriginal => {
@@ -616,5 +618,113 @@ describe('saves v3 carry the labyrinth and the path across a reopen', () => {
     expect(document.querySelector('.sol-adventure')).toBeNull()
     expect(overlay.journey.room).toBeNull()
     expect(pendingFrames.size).toBe(0)
+  })
+})
+
+describe('going straight to a place, and stepping back inside one', () => {
+  const message = (): string => document.querySelector('.sol-adventure-message')?.textContent ?? ''
+  const busy = (): boolean => document.querySelector('.sol-adventure')?.hasAttribute('aria-busy') ?? false
+  function enterCavern(): void {
+    marker('Wayfarer Cavern').click()
+    frame()
+    expect(crumbs().length).toBe(2)
+  }
+
+  it('goes home from a chamber, then in through the Tower door, and the Tower says it is not built yet', async () => {
+    const overlay = mount()
+    await settle()
+    walk('ArrowRight', 24)
+    enterCavern()
+    overlay.goTo('hexwright-tower')
+    await settle()
+    frame()
+    await settle()
+    // Home first; the Tower's way in is then asked, and it answers.
+    expect(crumbs()).toEqual(['The Sevenfold Valley'])
+    expect(message()).toBe(TOWER_NOT_BUILT)
+    expect(busy()).toBe(false)
+  })
+
+  it('refuses a place behind a gate the world keeps, and a place it does not know, and stays put', async () => {
+    const overlay = mount()
+    await settle()
+    // The labyrinth waits behind the Dawn Shrine, which is not filled yet.
+    overlay.goTo('labyrinth')
+    await settle()
+    frame()
+    await settle()
+    expect(crumbs()).toEqual(['The Sevenfold Valley'])
+    expect(overlay.journey.room).toBeNull()
+    expect(message()).toBe('There is no way straight to A labyrinth: walk there.')
+    overlay.goTo('nowhere')
+    expect(message()).toBe('There is no way straight to nowhere: walk there.')
+  })
+
+  it('cancels a place still loading, and still goes where it was asked', async () => {
+    let resolve!: (value: LoadedTileRoom) => void
+    let requested!: RoomDef
+    native.ensure.mockImplementationOnce((room: RoomDef) => {
+      requested = room
+      return new Promise<LoadedTileRoom>(done => { resolve = done })
+    })
+    const overlay = mount()
+    await settle()
+    solveMira()
+    fillDawn()
+    enterDawnShrine()
+    expect(busy()).toBe(true)
+    overlay.goTo('hexwright-tower')
+    await settle()
+    frame()
+    expect(message()).toBe(TOWER_NOT_BUILT)
+    resolve(hydrate(requested))
+    await settle()
+    frame()
+    // The labyrinth's late answer opens nothing.
+    expect(crumbs()).toEqual(['The Sevenfold Valley'])
+    expect(overlay.journey.room).toBeNull()
+    expect(busy()).toBe(false)
+    expect(message()).toBe(TOWER_NOT_BUILT)
+  })
+
+  it('asks the place to step back first: Escape, the right button and M stay inside while it can', async () => {
+    const stepBack = vi.fn(() => true)
+    Object.defineProperty(ChamberRuntime.prototype, 'stepBack', { value: stepBack, configurable: true, writable: true })
+    try {
+      mount()
+      await settle()
+      walk('ArrowRight', 24)
+      enterCavern()
+      const menu = (): HTMLElement => document.querySelector<HTMLElement>('.sol-menu')!
+      tap('Escape')
+      document.querySelector('.sol-adventure-content')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))
+      tap('m')
+      frame()
+      expect(stepBack).toHaveBeenCalledTimes(3)
+      expect(crumbs().length).toBe(2)
+      expect(menu().hidden).toBe(true)
+      // With nothing left to step back from, Escape leaves and M goes home.
+      stepBack.mockReturnValue(false)
+      tap('Escape')
+      frame()
+      expect(crumbs()).toEqual(['The Sevenfold Valley'])
+      enterCavern()
+      tap('m')
+      frame()
+      expect(crumbs()).toEqual(['The Sevenfold Valley'])
+    } finally {
+      delete (ChamberRuntime.prototype as { stepBack?: unknown }).stepBack
+    }
+  })
+
+  it('on the island, where nothing steps back, M stays home and Escape opens the menu', async () => {
+    mount()
+    await settle()
+    tap('m')
+    frame()
+    expect(crumbs()).toEqual(['The Sevenfold Valley'])
+    expect(document.querySelector<HTMLElement>('.sol-menu')!.hidden).toBe(true)
+    tap('Escape')
+    expect(document.querySelector<HTMLElement>('.sol-menu')!.hidden).toBe(false)
   })
 })

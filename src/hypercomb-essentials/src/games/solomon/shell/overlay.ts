@@ -23,7 +23,7 @@ import { playSound } from '../sound/sound-board.js'
 import { SaveSlotStore } from '../hive/save-slots.js'
 import { PlacePath, entranceKey, routeTo, seatAt, seatsOf, splitEntranceKey, MAX_PATH_DEPTH, type PlaceStep } from '../places/place.js'
 import { ROOT_PLACE, STORY, STORY_BOARDS, type GuideStep } from '../places/story.js'
-import { PLACES, LABYRINTH_PLACE, placeName, seatLabel, crumbLabel, floorLabel, groupOfPlace } from '../places/places.js'
+import { PLACES, LABYRINTH_PLACE, TOWER_PLACE, placeName, seatLabel, crumbLabel, floorLabel, groupOfPlace } from '../places/places.js'
 import { CHAMBERS } from '../places/chamber-places.js'
 import { installStory, readStoryBundle, STORY_SEEDS } from '../places/story-addons.js'
 import { pluggedStories } from '../hive/story-tiles.js'
@@ -72,6 +72,12 @@ const CHAMBER_FACT_KEY: Readonly<Record<string, string>> = {
   tablet: 'read', gate: 'attuned', chest: 'opened', door: 'unlocked',
   shutter: 'latched', lever: 'pulled', lamp: 'lit', alcove: 'memories',
 }
+
+/** The places `goTo` may take the traveller to. A `go` walks the story's
+ *  seats and enters each one itself, so it skips every gate the world keeps
+ *  (a shrine not yet filled, a locked door): only a place reached through
+ *  open ways alone belongs here. */
+const GO_PLACES: ReadonlySet<string> = new Set([TOWER_PLACE.id])
 
 /** One navigation request. `#request` is the ONE gateway every place-path
  *  move goes through — a header button, a crumb, a keyboard Escape/M, or a
@@ -261,8 +267,13 @@ export class SolomonLabyrinthOverlay {
   }
 
   /** Go straight to `place` (the `/hexwright tower` path): home first, then
-   *  down each seat of its route, one ordinary entrance at a time. */
-  goTo(place: string): void { this.#request({ kind: 'go', place }) }
+   *  down each seat of its route, one ordinary entrance at a time. Only the
+   *  places in `GO_PLACES`: the walk skips the gates the world keeps, so any
+   *  other place is refused before anything under way is cancelled. */
+  goTo(place: string): void {
+    if (!GO_PLACES.has(place)) { this.#message(`There is no way straight to ${placeName(place)}: walk there.`); return }
+    this.#request({ kind: 'go', place })
+  }
 
   #goTo(place: string): void {
     if (this.#path.here.place === place) return
