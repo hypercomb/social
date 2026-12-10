@@ -893,6 +893,7 @@ Each has a default, so nothing waits.
 | D-35 | The old `journal:entries` records | Read only when you press to see them; never brought in automatically |
 | D-36 | Adopting someone's journal | Takes the tile only, not their entries |
 | D-37 | Where contact sheets go | Stored under the ignored `/.tmp/journal-harness/` and sent to you as files at each milestone |
+| D-38 | Replacing a trait | By swapping the tile's code (jwize, 2026-12-09: "we should be able to replace traits by swapping the tile code"). The tile that fills a trait carries, in its `decor` settings document, the signature of the artifact module it runs. The scene loads the artifact for a trait from that signature first, and from the default artifact the package ships only when the tile names none. Swapping the signature swaps the artifact, settings and all; a new version is a new signature. Code runs only from signatures already admitted to your own bees pool (installed with a package or accepted through [code admission](code-admission.md)); an unknown signature fails closed to the default with a quiet notice, never runs. A signature is a reference, not code, so the settings rule that refuses a field carrying code still holds. Every artifact the journal ships is its own module with its own signature, and nothing imports another artifact. Applied at G1 (contract), W1-27 (scene), W1-31 (build) |
 
 ---
 
