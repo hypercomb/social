@@ -9,6 +9,13 @@
 //
 // Every later step of the carve must keep this file green; a step may change
 // only the import paths in today.test.ts, and says so.
+//
+// RE-CUT after Wave 1 Stage 1A, which changed what is pinned here on purpose:
+// the surface is painted in daylight with the look's --journal-* roles
+// (W1-05), the way out is an icon button with no text (W1-05), the styles are
+// the light chrome's, the shelf names' (W1-01) and the picker panel's (W1-07),
+// and what is said on giving up is the frame's own words (journal.chrome.*).
+// Each guard is as before.
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { bootToday, type Journal } from './today.test.js'
@@ -204,7 +211,7 @@ describe('the queen\'s words', () => {
 })
 
 describe('the surface', () => {
-  it('mounts one surface between the rails, a dim room behind a clear canvas', async () => {
+  it('mounts one surface between the rails, a daylit room behind a clear canvas', async () => {
     await boot()
     const stage = await journal.open(JOURNAL)
     const host = world.host!
@@ -212,10 +219,23 @@ describe('the surface', () => {
     expect(host.parentElement).toBe(document.body)
     expect(document.querySelectorAll('#hc-journal-scene-host')).toHaveLength(1)
     expect(host.hasAttribute('data-consumes-wheel')).toBe(true)
+    // W1-05 (light chrome): the surface carries the look's roles as
+    // --journal-* variables and is painted in daylight, the ground washed
+    // lighter a little above the middle (scene/chrome/chrome-sheet.ts
+    // frameStyle). Where it stands is as before.
     expect(host.style.cssText).toBe(
       'position: fixed; top: 0px; bottom: 0px; left: var(--hc-inset-left,0px); right: var(--hc-inset-right,0px); ' +
       'z-index: 150; overflow: hidden; ' +
-      'background: radial-gradient(at 50% 55%, rgb(42, 28, 18) 0%, rgb(18, 11, 7) 60%, rgb(7, 4, 3) 100%);',
+      '--journal-ground: #f8f3e8; --journal-ground-lit: #fffdf7; --journal-ground-far: #efe7d6; ' +
+      '--journal-plate: #fffdf7; --journal-sunk: #efe7d6; ' +
+      '--journal-ink-loud: #31241a; --journal-ink-plain: #5c4630; --journal-ink-quiet: #74603f; ' +
+      '--journal-hairline: #b8933f; --journal-gilt: #8b651b; ' +
+      '--journal-accent-fill: #f4ac03; --journal-accent-ink: #111111; ' +
+      '--journal-name-red: #7a1616; --journal-alert: #a63410; --journal-shadow: #3a2a1c; --journal-smoke: #8b95a1; ' +
+      '--journal-light-key: #fff7ea; --journal-light-fill: #ffe8cc; --journal-light-rim: #f1f5ff; ' +
+      '--journal-light-sky: #fffaf0; --journal-light-bounce: #eadfc8; ' +
+      'color: rgb(92, 70, 48); background-color: rgb(248, 243, 232); ' +
+      'background-image: radial-gradient(at 50% 38%, rgb(255, 253, 247) 0%, rgb(248, 243, 232) 55%, rgb(239, 231, 214) 100%);',
     )
     expect(stage.host).toBe(host)
   })
@@ -229,9 +249,13 @@ describe('the surface', () => {
     expect(header.parentElement).toBe(world.host)
     expect(header.textContent).toBe('my cigar journal')
 
+    // W1-05: the way out is an icon button. Its mark is drawn (an svg hidden
+    // from assistive tools), so it has no text; its words are its name.
     const close = world.host!.querySelector<HTMLButtonElement>('.hc-journal-scene-close')!
     expect([close.tagName, close.type, close.textContent, close.title, close.getAttribute('aria-label')])
-      .toEqual(['BUTTON', 'button', '×', 'Leave the journal', 'Leave the journal'])
+      .toEqual(['BUTTON', 'button', '', 'Leave the journal', 'Leave the journal'])
+    const mark = close.querySelector('svg')
+    expect([mark?.getAttribute('aria-hidden'), mark?.getAttribute('focusable')]).toEqual(['true', 'false'])
     close.click()
     await settle()
     expect(world.view.mode).toBe('hexagons')
@@ -282,8 +306,10 @@ describe('the surface', () => {
     expect(world.host?.querySelector('.hc-journal-scene-choices')).not.toBeNull()
     look()
 
-    // Today's fourteen rules, two of them selector lists of two.
-    expect(Object.keys(rules(TODAY_CSS))).toHaveLength(16)
+    // Today's eighty-five rules, counting each selector of a list, each rule
+    // inside an @media and each keyframe stop: the frame's 36, the shelf
+    // names' 1, the writing box's 2 and the picker panel's 46.
+    expect(Object.keys(rules(TODAY_CSS))).toHaveLength(85)
     expect(seen(moments)).toEqual(rules(TODAY_CSS))
   })
 })
@@ -354,11 +380,18 @@ describe('what is shown, and when it is made again', () => {
 })
 
 describe('never trapped', () => {
+  // The words are the frame's own now (scene/chrome/words/words.json, asked
+  // for through chromeWord): `journal.chrome.webgl.said` for no WebGL, and
+  // `journal.chrome.renderer.said` (its {command} the word that opens the
+  // journal) for the other three, each saying what to do next. As before, no
+  // WebGL is told apart from the other three, which say one thing.
+  const WEBGL = 'The journal needs WebGL. Turn on hardware acceleration in the browser\'s settings, or open it in another browser.'
+  const NOT_DRAWN = 'The journal could not be drawn here. Type journal to try again, and reload the page if it happens a second time.'
   const failures: [string, World['stageWill'] | 'none', string][] = [
-    ['no WebGL', 'webgl', 'The journal scene needs WebGL, and this browser is not giving it up'],
-    ['a renderer that cannot be made', 'renderer', 'The journal scene could not be drawn here'],
-    ['a stage that throws', 'throw', 'The journal scene could not be drawn here'],
-    ['nothing that came up', 'none', 'The journal scene could not be drawn here'],
+    ['no WebGL', 'webgl', WEBGL],
+    ['a renderer that cannot be made', 'renderer', NOT_DRAWN],
+    ['a stage that throws', 'throw', NOT_DRAWN],
+    ['nothing that came up', 'none', NOT_DRAWN],
   ]
 
   for (const [what, will, message] of failures) {
@@ -380,54 +413,168 @@ describe('never trapped', () => {
 
 // ── today's styles ────────────────────────────────────────────────────
 
-/** The scene's style sheet as it is today (journal-scene.drone.ts
- *  SCENE_CHROME_CSS), copied here so a move cannot change it unseen. */
+/** The scene's style sheets as they are today, copied here so a move cannot
+ *  change them unseen. Re-read from the real chrome after Wave 1 Stage 1A
+ *  (W1-05 light chrome, W1-01 stage v2, W1-07 picker panel), in the order the
+ *  parts give them to the surface:
+ *    the frame       scene/chrome/chrome-sheet.ts chromeSheet(LOOK)
+ *    the shelf names scene/seams/layout.ts LAYOUT_CSS
+ *    the writing box scene/writing/writing-desk.ts WRITING_CSS
+ *    the decisions   kit/picker-panel/picker-panel.ts PICKER_CSS (the panel
+ *                    the seals open since W1-07; its rules are the picker's
+ *                    own, `.hc-journal-picker*`, where the bare listbox's
+ *                    were `.hc-journal-scene-choices*`) */
 const TODAY_CSS = `
-#hc-journal-scene-host .hc-journal-scene-close{position:absolute;z-index:5;top:calc(.75rem + env(safe-area-inset-top,0px));right:calc(.75rem + env(safe-area-inset-right,0px));width:2.25rem;height:2.25rem;display:flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(20,12,7,.82);border:1px solid rgba(212,175,55,.45);color:#e8d9ae;cursor:pointer;padding:0;font:1.3rem/1 serif;opacity:.55;transition:opacity .16s ease}
-#hc-journal-scene-host .hc-journal-scene-close:hover,#hc-journal-scene-host .hc-journal-scene-close:focus-visible{opacity:1}
 #hc-journal-scene-host canvas{z-index:1}
-#hc-journal-scene-host .hc-journal-scene-header{position:absolute;z-index:0;top:calc(11% + env(safe-area-inset-top,0px));left:0;margin:0;max-width:92vw;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e8d9ae;font:400 clamp(1.6rem,4.2vw,3.2rem)/1.2 Georgia,"Times New Roman",serif;letter-spacing:.22em;text-transform:uppercase;padding:0 .22em .5em;border-bottom:1px solid rgba(212,175,55,.45);box-sizing:border-box;pointer-events:none;text-shadow:0 2px 18px rgba(0,0,0,.6)}
+#hc-journal-scene-host .hc-journal-scene-header{position:absolute;z-index:0;top:calc(11% + env(safe-area-inset-top,0px));left:0.5rem;margin:0 0.5rem 0 0;max-width:92%;box-sizing:border-box;padding:0 0.5rem 0.5rem;text-align:center;white-space:normal;overflow-wrap:anywhere;hyphens:auto;text-wrap:balance;color:var(--journal-ink-loud);font:600 2.5rem/1.15 "Source Serif 4","Iowan Old Style",Georgia,serif;border-bottom:0.0625rem solid var(--journal-hairline);pointer-events:none}
+#hc-journal-scene-host .hc-journal-scene-close{position:absolute;z-index:6;top:calc(0.75rem + env(safe-area-inset-top,0px));right:calc(0.75rem + env(safe-area-inset-right,0px));box-sizing:border-box;width:2.75rem;height:2.75rem;display:flex;align-items:center;justify-content:center;padding:0;border-radius:50%;background:var(--journal-plate);border:0.0625rem solid var(--journal-gilt);color:var(--journal-ink-loud);box-shadow:0.03125rem 0.0625rem 0.125rem 0rem rgba(58,42,28,0.08),0.1875rem 0.625rem 1.5rem -0.75rem rgba(58,42,28,0.28);cursor:pointer;transition:background-color 130ms cubic-bezier(0.2,0.7,0.2,1),box-shadow 130ms cubic-bezier(0.2,0.7,0.2,1)}
+#hc-journal-scene-host .hc-journal-scene-close svg{width:1.5rem;height:1.5rem;display:block}
+#hc-journal-scene-host .hc-journal-scene-close:hover{background:var(--journal-sunk);box-shadow:0.0625rem 0.125rem 0.1875rem 0rem rgba(58,42,28,0.1),0.375rem 1.125rem 2.125rem -0.875rem rgba(58,42,28,0.4)}
+#hc-journal-scene-host .hc-journal-scene-close:active{box-shadow:0.03125rem 0.0625rem 0.125rem 0rem rgba(58,42,28,0.14)}
+#hc-journal-scene-host .hc-journal-scene-close:focus-visible{outline:0.125rem solid #8b651b;outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem #fffdf7,0.03125rem 0.0625rem 0.125rem 0rem rgba(58,42,28,0.08),0.1875rem 0.625rem 1.5rem -0.75rem rgba(58,42,28,0.28)}
+#hc-journal-scene-host .hc-journal-scene-said{position:absolute;width:0.0625rem;height:0.0625rem;margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#hc-journal-scene-host .hc-journal-scene-state{position:absolute;inset:0;z-index:5;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:calc(4rem + env(safe-area-inset-top,0px)) 1rem 1.5rem;overflow:auto}
+#hc-journal-scene-host .hc-journal-scene-state[data-state="loading"]{pointer-events:none;animation:hc-journal-scene-arrive 130ms cubic-bezier(0.2,0.7,0.2,1) 400ms both}
+#hc-journal-scene-host .hc-journal-scene-state-card{box-sizing:border-box;width:100%;max-width:32rem;display:flex;flex-direction:column;align-items:flex-start;gap:0.75rem;padding:1.5rem;text-align:start;color:var(--journal-ink-plain)}
+#hc-journal-scene-host .hc-journal-scene-state[data-state="empty"] .hc-journal-scene-state-card,#hc-journal-scene-host .hc-journal-scene-state[data-state="error"] .hc-journal-scene-state-card{background:var(--journal-plate);border-radius:var(--hc-radius-card,0.1875rem);box-shadow:0.03125rem 0.0625rem 0.125rem 0rem rgba(58,42,28,0.08),0.1875rem 0.625rem 1.5rem -0.75rem rgba(58,42,28,0.28)}
+#hc-journal-scene-host .hc-journal-scene-state[data-state="loading"] .hc-journal-scene-state-card{align-items:center;text-align:center}
+#hc-journal-scene-host .hc-journal-scene-state-mark{width:2.5rem;height:2.5rem;flex:none;color:var(--journal-gilt)}
+#hc-journal-scene-host .hc-journal-scene-state[data-state="error"] .hc-journal-scene-state-mark{color:var(--journal-alert)}
+#hc-journal-scene-host .hc-journal-scene-state-title{margin:0;color:var(--journal-ink-loud);font:600 1.5rem/1.2 "Source Serif 4","Iowan Old Style",Georgia,serif;overflow-wrap:anywhere}
+#hc-journal-scene-host .hc-journal-scene-state[data-state="error"] .hc-journal-scene-state-title{color:var(--journal-alert)}
+#hc-journal-scene-host .hc-journal-scene-state[data-state="loading"] .hc-journal-scene-state-title{padding-bottom:0.5rem;border-bottom:0.0625rem solid var(--journal-hairline)}
+#hc-journal-scene-host .hc-journal-scene-state-body{margin:0;color:var(--journal-ink-plain);font:400 1rem/1.55 "Source Serif 4","Iowan Old Style",Georgia,serif;overflow-wrap:anywhere}
+#hc-journal-scene-host .hc-journal-scene-state[data-state="loading"] .hc-journal-scene-state-body{color:var(--journal-ink-quiet);font:italic 400 0.875rem/1.4 "Source Serif 4","Iowan Old Style",Georgia,serif}
+#hc-journal-scene-host .hc-journal-scene-state-command{display:inline-block;margin:0;padding:0 0.5rem;border-radius:var(--hc-radius-control,0.125rem);background:var(--journal-sunk);color:var(--journal-ink-loud);font:500 0.9375rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;white-space:nowrap;unicode-bidi:isolate;direction:ltr}
+#hc-journal-scene-host .hc-journal-scene-state-actions{display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.5rem}
+#hc-journal-scene-host .hc-journal-scene-state-primary{box-sizing:border-box;min-width:2.75rem;min-height:2.75rem;padding:0.5rem 1rem;font:500 0.9375rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;white-space:normal;text-align:center;border:0.0625rem solid var(--journal-gilt);border-radius:var(--hc-radius-control,0.125rem);cursor:pointer;transition:background-color 130ms cubic-bezier(0.2,0.7,0.2,1),box-shadow 130ms cubic-bezier(0.2,0.7,0.2,1);background:var(--journal-accent-fill);color:var(--journal-accent-ink)}
+#hc-journal-scene-host .hc-journal-scene-state-secondary{box-sizing:border-box;min-width:2.75rem;min-height:2.75rem;padding:0.5rem 1rem;font:500 0.9375rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;white-space:normal;text-align:center;border:0.0625rem solid var(--journal-gilt);border-radius:var(--hc-radius-control,0.125rem);cursor:pointer;transition:background-color 130ms cubic-bezier(0.2,0.7,0.2,1),box-shadow 130ms cubic-bezier(0.2,0.7,0.2,1);background:var(--journal-plate);color:var(--journal-ink-loud)}
+#hc-journal-scene-host .hc-journal-scene-state-primary:hover{box-shadow:0.0625rem 0.125rem 0.1875rem 0rem rgba(58,42,28,0.1),0.375rem 1.125rem 2.125rem -0.875rem rgba(58,42,28,0.4)}
+#hc-journal-scene-host .hc-journal-scene-state-secondary:hover{background:var(--journal-sunk)}
+#hc-journal-scene-host .hc-journal-scene-state-primary:active,#hc-journal-scene-host .hc-journal-scene-state-secondary:active{box-shadow:0.03125rem 0.0625rem 0.125rem 0rem rgba(58,42,28,0.14)}
+#hc-journal-scene-host .hc-journal-scene-state-primary:focus-visible,#hc-journal-scene-host .hc-journal-scene-state-secondary:focus-visible{outline:0.125rem solid #8b651b;outline-offset:0.1875rem}
+@keyframes hc-journal-scene-arrive{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){#hc-journal-scene-host .hc-journal-scene-close,#hc-journal-scene-host .hc-journal-scene-state-primary,#hc-journal-scene-host .hc-journal-scene-state-secondary{transition:none}}
+
+#hc-journal-scene-host .hc-journal-scene-aspect{position:absolute;z-index:0;transform:translateY(-50%);color:var(--journal-ink-quiet,#b89a55);font-family:"Source Serif 4","Iowan Old Style",Georgia,serif;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;pointer-events:none;opacity:.8}
+
 #hc-journal-scene-host .hc-journal-scene-writing{position:absolute;z-index:3;margin:0;padding:0;border:0;outline:0;resize:none;overflow:hidden;background:transparent;color:#3b2410;caret-color:#7a1616;font-style:italic;font-family:"Segoe Script","Bradley Hand","Snell Roundhand","Apple Chancery","Brush Script MT",cursive;box-sizing:border-box}
 #hc-journal-scene-host .hc-journal-scene-writing::placeholder{color:rgba(92,58,24,.5)}
-#hc-journal-scene-host .hc-journal-scene-aspect{position:absolute;z-index:0;transform:translateY(-50%);color:#d9c79a;font-family:Georgia,"Times New Roman",serif;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;pointer-events:none;opacity:.8}
-#hc-journal-scene-host .hc-journal-scene-choices{position:absolute;z-index:4;box-sizing:border-box;width:min(22rem,86vw);max-height:70%;overflow:auto;padding:.9rem 1rem 1rem;border-radius:var(--hc-radius-floating,4px);background:rgba(24,15,9,.96);border:1px solid rgba(212,175,55,.5);box-shadow:0 18px 50px rgba(0,0,0,.6);color:#e8d9ae;font-family:Georgia,"Times New Roman",serif}
-#hc-journal-scene-host .hc-journal-scene-choices-title{font-size:1rem;font-style:italic;margin-bottom:.6rem;color:#f0e2b8}
-#hc-journal-scene-host .hc-journal-scene-choices-group{margin:.7rem 0 .35rem;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:#b89a55}
-#hc-journal-scene-host .hc-journal-scene-choices-row{display:flex;flex-wrap:wrap;gap:.4rem}
-#hc-journal-scene-host .hc-journal-scene-choices button{font:inherit;font-size:.92rem;padding:.32rem .7rem;border-radius:999px;border:1px solid rgba(212,175,55,.4);background:rgba(212,175,55,.06);color:#e8d9ae;cursor:pointer;transition:background .14s ease,border-color .14s ease}
-#hc-journal-scene-host .hc-journal-scene-choices button:hover,#hc-journal-scene-host .hc-journal-scene-choices button:focus-visible{background:rgba(212,175,55,.2);border-color:rgba(212,175,55,.85);outline:0}
-#hc-journal-scene-host .hc-journal-scene-choices button.chosen{background:rgba(212,175,55,.85);border-color:#d4af37;color:#1c120a}
+
+.hc-journal-picker{position:absolute;z-index:4;box-sizing:border-box;display:flex;flex-direction:column;width:min(24rem,calc(100% - 1rem));max-height:min(70%,40rem);margin:0;padding:0;overflow:hidden;border:0;border-radius:var(--hc-radius-card,0.1875rem);background:var(--journal-plate,#fffdf7);box-shadow:0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 8%,transparent),0.1875rem 0.625rem 1.5rem -0.75rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 28%,transparent);color:var(--journal-ink-plain,#5c4630);font:400 1rem/1.55 "Source Serif 4","Iowan Old Style",Georgia,serif;text-align:start;transform-origin:var(--hc-picker-origin,0 50%);animation:hc-journal-picker-in 360ms cubic-bezier(0.2,0.7,0.2,1) both}
+.hc-journal-picker:focus{outline:none}
+.hc-journal-picker:focus-visible{outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7),0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 8%,transparent),0.1875rem 0.625rem 1.5rem -0.75rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 28%,transparent)}
+.hc-journal-picker [hidden]{display:none!important}
+.hc-journal-picker-head{flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:0.25rem;padding:0.75rem 1rem 0.5rem}
+.hc-journal-picker-title{margin:0;font:600 1.5rem/1.2 "Source Serif 4","Iowan Old Style",Georgia,serif;color:var(--journal-ink-loud,#31241a);overflow-wrap:anywhere}
+.hc-journal-picker-write{box-sizing:border-box;display:inline-flex;align-items:center;gap:0.25rem;min-height:2.75rem;min-width:2.75rem;max-width:100%;margin:0 0 0 -0.5rem;padding:0 0.5rem;border:0;border-radius:var(--hc-radius-control,0.125rem);background:transparent;color:var(--journal-ink-plain,#5c4630);font:italic 400 0.875rem/1.4 "Source Serif 4","Iowan Old Style",Georgia,serif;text-align:start;overflow-wrap:anywhere;text-decoration:underline;text-decoration-color:var(--journal-gilt,#8b651b);text-underline-offset:0.25rem;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color 130ms ease}
+.hc-journal-picker-write::before{content:"\\270E";font-style:normal;text-decoration:none;display:inline-block}
+@media (hover:hover){.hc-journal-picker-write:hover{color:var(--journal-ink-loud,#31241a)}}
+.hc-journal-picker-write:focus{outline:none}
+.hc-journal-picker-write:focus-visible{outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7)}
+.hc-journal-picker-search{box-sizing:border-box;width:100%;min-height:2.75rem;margin:0;padding:0 0.75rem;border:0.0625rem solid var(--journal-gilt,#8b651b);border-radius:var(--hc-radius-control,0.125rem);background:var(--journal-plate,#fffdf7);color:var(--journal-ink-loud,#31241a);font:500 0.9375rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-appearance:none;appearance:none;animation:hc-journal-picker-fade 130ms linear both}
+.hc-journal-picker-search::-webkit-search-cancel-button,.hc-journal-picker-search::-webkit-search-decoration{-webkit-appearance:none;appearance:none}
+.hc-journal-picker-search::placeholder{color:var(--journal-ink-quiet,#74603f);opacity:1}
+.hc-journal-picker-search:focus{outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7)}
+.hc-journal-picker-list{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0.25rem 1rem 1rem;background:var(--journal-sunk,#efe7d6);box-shadow:inset 0 0.125rem 0.5rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 14%,transparent),inset 0 -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 6%,transparent)}
+.hc-journal-picker-section{margin-top:0.75rem}
+.hc-journal-picker-heading{margin:0 0 0.5rem;font:600 0.8125rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:0.0488rem;color:var(--journal-ink-quiet,#74603f)}
+.hc-journal-picker-row{display:flex;flex-wrap:wrap;gap:0.5rem 0.75rem;padding:0.25rem 0}
+.hc-journal-picker-option{--hc-turn:0deg;--hc-rise:0rem;--hc-lean-x:0deg;--hc-lean-y:0deg;position:relative;box-sizing:border-box;display:inline-flex;flex-flow:row wrap;align-items:center;min-height:2.75rem;min-width:2.75rem;max-width:100%;margin:0;padding:0.5rem 0.75rem;border:0;border-radius:var(--hc-radius-card,0.1875rem);background:var(--journal-plate,#fffdf7);box-shadow:0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 8%,transparent),0.1875rem 0.625rem 1.5rem -0.75rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 28%,transparent);color:var(--journal-ink-plain,#5c4630);font:500 0.9375rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;text-align:start;overflow-wrap:anywhere;cursor:pointer;-webkit-tap-highlight-color:transparent;transform:perspective(24rem) translateY(var(--hc-rise)) rotate(var(--hc-turn)) rotateX(var(--hc-lean-x)) rotateY(var(--hc-lean-y));transition:transform 130ms cubic-bezier(0.2,0.7,0.2,1),box-shadow 130ms ease,background-color 130ms ease,color 130ms ease;animation:hc-journal-picker-deal 220ms cubic-bezier(0.2,0.7,0.2,1) backwards;animation-delay:calc(130ms + var(--hc-deal,0) * 24ms)}
+.hc-journal-picker-option:nth-child(3n+1){--hc-turn:-0.6deg}
+.hc-journal-picker-option:nth-child(3n+2){--hc-turn:0.5deg}
+@media (hover:hover){.hc-journal-picker-option:hover{--hc-rise:-0.1875rem;box-shadow:0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent);color:var(--journal-ink-loud,#31241a)}}
+.hc-journal-picker-next{--hc-rise:-0.1875rem;box-shadow:0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
+.hc-journal-picker-option:active{--hc-rise:0rem;--hc-lean-x:0deg;--hc-lean-y:0deg;box-shadow:0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 14%,transparent);transition-duration:65ms}
+.hc-journal-picker-option.chosen{--hc-rise:0rem;background:var(--journal-ink-loud,#31241a);color:var(--journal-plate,#fffdf7);box-shadow:0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 14%,transparent)}
+.hc-journal-picker-option.chosen::before{content:"\\2713";margin-inline-end:0.25rem;font-weight:600}
+.hc-journal-picker-next::after{content:"\\21B5";margin-inline-start:0.5rem;opacity:0.8}
+.hc-journal-picker-option:focus{outline:none}
+.hc-journal-picker-option:focus-visible{outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7),0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
+.hc-journal-picker-use{font-style:italic}
+.hc-journal-picker-note{display:block;flex-basis:100%;font:italic 400 0.875rem/1.4 "Source Serif 4","Iowan Old Style",Georgia,serif;color:var(--journal-ink-quiet,#74603f)}
+.hc-journal-picker-option.chosen .hc-journal-picker-note{color:var(--journal-plate,#fffdf7)}
+.hc-journal-picker-empty{margin:0.75rem 0 0;font:italic 400 0.875rem/1.4 "Source Serif 4","Iowan Old Style",Georgia,serif;color:var(--journal-ink-quiet,#74603f)}
+.hc-journal-picker-quiet{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.hc-journal-picker-flight{position:absolute;z-index:5;margin:0;pointer-events:none;animation:none;box-shadow:0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
+@keyframes hc-journal-picker-in{from{opacity:0;transform:scale(0.4)}55%{opacity:1}to{opacity:1;transform:none}}
+@keyframes hc-journal-picker-deal{from{opacity:0;transform:perspective(24rem) translateY(-0.75rem) rotate(-4deg) scale(0.92)}}
+@keyframes hc-journal-picker-fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.hc-journal-picker{animation:hc-journal-picker-fade 130ms linear both}.hc-journal-picker-option{transform:none;transition:box-shadow 130ms linear,background-color 130ms linear,color 130ms linear;animation:hc-journal-picker-fade 130ms linear backwards;animation-delay:0ms}.hc-journal-picker-flight{display:none}}
 `
 
 type Rules = Record<string, Record<string, string>>
 
-/** Style sheets as the browser reads them, in document order: each of the
- *  scene's selectors (a selector list counts as each of its selectors) with
- *  its properties, the last word on a property winning. So the same rules
- *  written twice, in another order, split across sheets or selector lists,
- *  spaced otherwise or with comments read the same, and a changed, added or
- *  missing value does not. Today's selectors hold no comma of their own. */
-function rules(css: string): Rules {
-  const squeeze = (text: string): string => text.replace(/\s*,\s*/g, ',').replace(/\s+/g, ' ').trim()
-  const out: Rules = {}
-  for (const chunk of css.replace(/\/\*[\s\S]*?\*\//g, '').split('}')) {
-    const at = chunk.indexOf('{')
-    if (at < 0) continue
-    const properties: Record<string, string> = {}
-    for (const part of chunk.slice(at + 1).split(';')) {
-      const colon = part.indexOf(':')
-      if (colon < 0) continue
-      properties[part.slice(0, colon).trim()] = squeeze(part.slice(colon + 1))
-    }
-    for (const selector of chunk.slice(0, at).split(',').map(squeeze)) {
-      if (selector.includes('hc-journal-scene')) Object.assign(out[selector] ??= {}, properties)
+/** Each block at the top of a sheet: what stands before its brace, and what
+ *  is inside it (which, for an at-rule, is blocks again). A brace inside a
+ *  quoted string is not a block's. */
+function blocks(css: string): { readonly prelude: string; readonly body: string }[] {
+  const out: { prelude: string; body: string }[] = []
+  let depth = 0, start = 0, open = 0
+  let quote: string | null = null
+  for (let at = 0; at < css.length; at++) {
+    const c = css[at]!
+    if (quote) { if (c === '\\') at++; else if (c === quote) quote = null; continue }
+    if (c === '"' || c === '\'') quote = c
+    else if (c === '{') { if (depth++ === 0) open = at }
+    else if (c === '}' && depth > 0 && --depth === 0) {
+      out.push({ prelude: css.slice(start, open), body: css.slice(open + 1, at) })
+      start = at + 1
     }
   }
   return out
 }
 
-/** Every value any moment gave each of the scene's properties, as one map. A
- *  property two moments disagree on reads as both its values, so it never
+/** A rule's declarations, the last word on a property winning. */
+function declarations(body: string, squeeze: (text: string) => string): Record<string, string> {
+  const properties: Record<string, string> = {}
+  for (const part of body.split(';')) {
+    const colon = part.indexOf(':')
+    if (colon < 0) continue
+    properties[part.slice(0, colon).trim()] = squeeze(part.slice(colon + 1))
+  }
+  return properties
+}
+
+/** The journal's own selectors: the scene's, and the picker panel's. */
+const OURS = /hc-journal-(scene|picker)/
+
+/** Style sheets as the browser reads them, in document order: each of the
+ *  journal's selectors (a selector list counts as each of its selectors) with
+ *  its properties, the last word on a property winning. A rule inside a
+ *  conditional at-rule (`@media`) is known by the condition and its selector
+ *  together; a keyframe by its animation's name and its stop. So the same
+ *  rules written twice, in another order, split across sheets or selector
+ *  lists, spaced otherwise or with comments read the same, and a changed,
+ *  added or missing value does not. Today's selectors hold no comma of their
+ *  own. */
+function rules(css: string, within = ''): Rules {
+  const squeeze = (text: string): string => text.replace(/\s*,\s*/g, ',').replace(/\s+/g, ' ').trim()
+  const out: Rules = {}
+  for (const { prelude, body } of blocks(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
+    const head = squeeze(prelude)
+    if (head.startsWith('@keyframes')) {
+      if (!OURS.test(head)) continue
+      for (const stop of blocks(body)) {
+        for (const at of squeeze(stop.prelude).split(',')) {
+          Object.assign(out[`${within}${head} ${at}`] ??= {}, declarations(stop.body, squeeze))
+        }
+      }
+    } else if (head.startsWith('@')) {
+      for (const [selector, properties] of Object.entries(rules(body, `${within}${head} `))) {
+        Object.assign(out[selector] ??= {}, properties)
+      }
+    } else {
+      for (const selector of head.split(',')) {
+        if (OURS.test(selector)) Object.assign(out[`${within}${selector}`] ??= {}, declarations(body, squeeze))
+      }
+    }
+  }
+  return out
+}
+
+/** Every value any moment gave each of the journal's properties, as one map.
+ *  A property two moments disagree on reads as both its values, so it never
  *  matches today's one; a rule present at any moment counts as present. */
 function seen(moments: readonly string[]): Rules {
   const values = new Map<string, Map<string, Set<string>>>()

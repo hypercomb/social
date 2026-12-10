@@ -16,6 +16,12 @@
 //
 // Every later step of the carve must keep this file green; a step may change
 // only the import paths in today.test.ts, and says so.
+//
+// RE-CUT after Wave 1 Stage 1A (W1-07): a seal's decisions open in the picker
+// panel, a dialog holding the listbox, with a quiet "Write your own" under the
+// hint ahead of the answers. Each guard is as before; where the panel's own
+// button now comes first, it is pinned first and the answers after it in
+// their order as before.
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { bootToday, type Journal } from './today.test.js'
@@ -49,6 +55,9 @@ const running = (): Journal => {
 }
 
 const labels = (): string[] => world.choices.map(button => button.textContent ?? '')
+/** The panel's quiet way to the participant's own words, ahead of every
+ *  answer since W1-07 (kit/picker-panel/picker-panel.ts, `journal.picker.write`). */
+const WRITE_YOUR_OWN = 'Write your own'
 const pages = (): string[] => world.hive.commits.map(commit => world.hive.text((commit.layer['page'] as string[])[0]) ?? '')
 
 describe('a press on the page asks to write', () => {
@@ -98,13 +107,24 @@ describe('a seal offers its decisions', () => {
     await settle()
     const panel = world.panel!
 
+    // W1-07: the panel is a dialog named for the seal; the answers are a
+    // listbox inside it, labelled by the seal's hint.
     expect(panel.parentElement).toBe(world.host)
-    expect(panel.getAttribute('role')).toBe('listbox')
+    expect(panel.getAttribute('role')).toBe('dialog')
     expect(panel.getAttribute('aria-label')).toBe('Strength')
-    expect(panel.querySelector('.hc-journal-scene-choices-title')?.textContent).toBe('How strong it was.')
+    const title = panel.querySelector('.hc-journal-scene-choices-title')
+    expect(title?.textContent).toBe('How strong it was.')
+    const list = panel.querySelector('[role="listbox"]')
+    expect(list?.getAttribute('aria-labelledby')).toBe(title?.id)
     expect(panel.querySelectorAll('.hc-journal-scene-choices-group')).toHaveLength(0)
-    expect(labels()).toEqual(['Mild', 'Mild to medium', 'Medium', 'Medium to full', 'Full'])
-    expect(world.choices.every(button => button.getAttribute('role') === 'option' && button.type === 'button')).toBe(true)
+
+    // "Write your own" first, a plain button that opens the field; then the
+    // answers in their order as before, each an option of the listbox.
+    expect(labels()).toEqual([WRITE_YOUR_OWN, 'Mild', 'Mild to medium', 'Medium', 'Medium to full', 'Full'])
+    const [write, ...answers] = world.choices
+    expect([write!.type, write!.getAttribute('role'), write!.closest('[role="listbox"]')]).toEqual(['button', null, null])
+    expect(answers.every(button => button.getAttribute('role') === 'option' && button.type === 'button')).toBe(true)
+    expect(answers.every(button => button.closest('[role="listbox"]') === list)).toBe(true)
   })
 
   it('writes each decision chosen as the part\'s own line, keeps it, and stays up for more', async () => {
@@ -162,7 +182,9 @@ describe('a seal offers its decisions', () => {
     expect(world.panel?.getAttribute('aria-label')).toBe('Cigar')
     expect([...world.panel!.querySelectorAll('.hc-journal-scene-choices-group')].map(heading => heading.textContent))
       .toEqual(['Arturo Fuente', 'Padron'])
-    expect(labels()).toEqual(['Arturo Fuente Opus X Robusto', 'Padron 1926 No. 9', 'Padron 1964 Anniversary Maduro'])
+    expect(labels()).toEqual([WRITE_YOUR_OWN, 'Arturo Fuente Opus X Robusto', 'Padron 1926 No. 9', 'Padron 1964 Anniversary Maduro'])
+    // One decision: the answers are not a multiple choice.
+    expect(world.panel!.querySelector('[role="listbox"]')?.hasAttribute('aria-multiselectable')).toBe(false)
 
     world.choice('Padron 1926 No. 9').click()
     await settle()
@@ -204,7 +226,7 @@ describe('a seal offers its decisions', () => {
     stage.press('burn', 'use')
     await settle()
 
-    expect(labels()).toEqual(['tunnelled', 'self correcting', 'Razor even', 'Even', 'A little wavy', 'Canoed', 'Needed relighting'])
+    expect(labels()).toEqual([WRITE_YOUR_OWN, 'tunnelled', 'self correcting', 'Razor even', 'Even', 'A little wavy', 'Canoed', 'Needed relighting'])
   })
 })
 
