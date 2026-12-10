@@ -191,7 +191,8 @@ export const askFirst = (names: readonly string[]): Promise<string | null> => ne
     const button = document.createElement('button')
     button.type = 'button'
     button.dataset['name'] = name
-    button.textContent = name[0]!.toUpperCase() + name.slice(1)
+    // The same words the switch at the foot uses; the choice is still the name.
+    button.textContent = sayInLanguage(`default-entry.view.${name}`, name[0]!.toUpperCase() + name.slice(1))
     button.style.cssText = [
       'flex:1 1 7rem', 'padding:.6rem .9rem', 'font:inherit', 'cursor:pointer', 'border-radius:4px', 'background:rgba(127,127,127,.14)',
       at === 0 ? 'border:1px solid #d9a441;color:#d9a441;font-weight:600' : 'border:1px solid rgba(127,127,127,.4);color:inherit',

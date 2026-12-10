@@ -130,7 +130,7 @@ import { loadBootstrap, type BootstrapHandle } from './bootstrap-loader'
 import { manageRecord } from './bootstrap/manage-record'
 import { standAtManagedSite, type UrlBaseNavigation } from './bootstrap/manage-base'
 // Locales resolve by signature from the host, never from this bundle.
-import { loadVisitorWords, signatureCatalogs } from './locales'
+import { loadVisitorWords, signatureCatalogs, visitorWordsWithin } from './locales'
 
 import { mountSurfaces, scoreboardLine, surfaceReport } from './surfaces'
 // Only the ASKING half: the console's word and the address (storage and the
@@ -261,6 +261,10 @@ const boot = async (): Promise<void> => {
   // own explanation and seals storage.
   if (await packedStoreBlocksBoot(await Store.poolSignature(PACKED_STORE_MEANING))) return
 
+  // THE VISITOR'S LANGUAGE (locales.ts), asked for now so it loads beside the
+  // bootstrap: the first page the bootstrap draws is in it. English loads nothing.
+  void loadVisitorWords()
+
   await ensureSwControl()
   await postCommunityDomainsToServiceWorker()
   ;(window as any).__hcBoot('sw control done')
@@ -294,6 +298,9 @@ const boot = async (): Promise<void> => {
   // The verified ESM bootstrap owns the first visible UI. Show its host and
   // replication console before loading any adopted dependency or bee. A cold
   // hive keeps it; a warm hive yields to a surface after the first pulse.
+  // The splash stays until the visitor's language is here (at most
+  // FIRST_PAGE_WORDS_WAIT_MS), so the front page and its switch draw in it.
+  await visitorWordsWithin()
   document.getElementById('hc-splash')?.remove()
   if (!acquisition) {
     renderBootFailure(new Error(

@@ -169,11 +169,11 @@ let visitorWords: Promise<void> | null = null
 
 /**
  * THE VISITOR'S OWN LANGUAGE, ahead of the runtime. The bootstrap draws the
- * root screen and the first visit's question before `initializeRuntime` loads
- * any catalog, so it asks for this when it is about to draw one. Only the
- * visitor's locale: every line carries its English, so English needs nothing,
- * and a visitor who sees neither screen loads nothing early. Once per page;
- * the runtime's own load then finds the same catalog already resolved.
+ * front page, its switch, the root screen and the first visit's question
+ * before `initializeRuntime` loads any catalog, so main.ts asks for this as
+ * boot starts. Only the visitor's locale: every line carries its English, so
+ * English needs nothing. Once per page; the runtime's own load then finds the
+ * same catalog already resolved.
  */
 export const loadVisitorWords = (): Promise<void> => (visitorWords ??= (async () => {
   const i18n = window.ioc?.get?.<Words>('@hypercomb.social/I18n')
@@ -182,6 +182,20 @@ export const loadVisitorWords = (): Promise<void> => (visitorWords ??= (async ()
   const catalog = await signatureCatalogs(locale)
   if (catalog) i18n.registerTranslations('app', locale, catalog)
 })().catch(() => { /* no catalog: the English stands */ }))
+
+/** How long the first page waits for the visitor's language before it draws in
+ *  English: the same as the bootstrap's own screens (`WORDS_WAIT_MS`,
+ *  hypercomb-runtime/src/root-screen.ts), which main.js does not carry. */
+export const FIRST_PAGE_WORDS_WAIT_MS = 1500
+
+/** The visitor's language, or English once `ms` has passed: a slow link gets
+ *  the English page, never a page that does not come. Never throws. */
+export const visitorWordsWithin = async (ms = FIRST_PAGE_WORDS_WAIT_MS): Promise<void> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([loadVisitorWords(), new Promise<void>(resolve => { timer = setTimeout(resolve, ms) })])
+  } finally { clearTimeout(timer) }
+}
 
 /** Which locales this host publishes. For a language picker that should offer
  *  what is actually available rather than a list compiled into the shell. */
