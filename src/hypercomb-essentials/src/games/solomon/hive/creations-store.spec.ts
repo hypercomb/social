@@ -3,7 +3,7 @@
 // know) must never drop it or write it back changed. Writes go by id, and
 // nothing is written before the record has been read from the pool.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LevelDef } from '../rooms/room-format.js'
 
 type Levels = typeof import('./creations-store.js')
@@ -57,6 +57,10 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 
 describe('saved designer levels keep what this version cannot read', () => {
   const before = (window as unknown as { ioc?: unknown }).ioc
+  // The first import transforms the whole module graph, which can take longer
+  // than one test's time under the folder's parallel load. Pay it here; the
+  // transform cache outlives vi.resetModules, so each fresh() only re-evaluates.
+  beforeAll(async () => { await import('./creations-store.js') }, 60_000)
   beforeEach(() => { vi.useRealTimers() })
   afterEach(() => { (window as unknown as { ioc?: unknown }).ioc = before })
 
