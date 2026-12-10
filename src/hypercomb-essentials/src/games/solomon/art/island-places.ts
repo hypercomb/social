@@ -4,7 +4,7 @@
 // fat ink outline around the whole shape. Redrawn only when a place's state
 // changes (a shrine lights up, a cache opens).
 
-import type { PlaceSprite } from '../places/look-words.js'
+import type { EntranceLook, PlaceSprite } from '../places/look-words.js'
 
 export type PlaceGlow = 'ready' | 'open' | null
 
@@ -13,7 +13,9 @@ const SHADE = 'rgba(20, 16, 70, 0.28)'
 const TAU = Math.PI * 2
 
 /** Draws on a 24 × 24 unit grid scaled to the canvas; the base sits on the bottom edge. */
-export function drawPlace(ctx: CanvasRenderingContext2D, sprite: PlaceSprite, glow: PlaceGlow): void {
+/** A way-in look with no painter of its own yet draws only its shadow. */
+export function drawPlace(ctx: CanvasRenderingContext2D, sprite: PlaceSprite | EntranceLook, glow: PlaceGlow): void {
+  const painter = (PLACES as Readonly<Partial<Record<string, (ctx: CanvasRenderingContext2D, glow: PlaceGlow) => void>>>)[sprite]
   outlined(ctx, ground => {
     if (glow) {
       const light = ground.createRadialGradient(12, 13, 1, 12, 13, 12)
@@ -26,7 +28,7 @@ export function drawPlace(ctx: CanvasRenderingContext2D, sprite: PlaceSprite, gl
     ground.beginPath()
     ground.ellipse(12, 22.4, sprite === 'sign' ? 4 : 9, 1.7, 0, 0, TAU)
     ground.fill()
-  }, art => PLACES[sprite](art, glow))
+  }, art => painter?.(art, glow))
 }
 
 const scratch = new Map<string, HTMLCanvasElement>()

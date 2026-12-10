@@ -15,6 +15,8 @@ import { GREENWOOD } from './worlds.js'
 import { ROOMS, squareEntrance, squareName, type LabyrinthDef, type RoomDef } from '../rooms/labyrinth-rooms.js'
 import { SIDE_CAVERNS, type SideCavernDefinition } from './side-cavern.js'
 import type { WorldDefinition } from './rpg-overworld.js'
+import type { SceneDefinition } from './scene-format.js'
+import { SCENES } from './scenes.js'
 
 export interface SeatLabel { readonly name: string; readonly subtitle: string; readonly levels: number }
 
@@ -99,15 +101,34 @@ export function chamberPlace(definition: ChamberDefinition): PlaceDefinition {
   }
 }
 
+/** The Tower: five worlds of ten rooms each. Its rooms are not places, so
+ *  nothing is seated inside it; every arrival is at its foot. */
+export const TOWER_PLACE: PlaceDefinition = {
+  id: 'hexwright-tower', name: 'The Tower', subtitle: 'Five worlds, ten rooms each', kind: 'tower',
+  entrances: [],
+  arrivals: [{ id: 'foot', name: 'The Tower foot' }],
+}
+
+/** A picture scene as a place: each spot is one of its entrances. */
+export function scenePlace(scene: SceneDefinition): PlaceDefinition {
+  return {
+    id: scene.id, name: scene.name, subtitle: scene.subtitle, kind: 'scene',
+    entrances: scene.spots.map(spot => spot.id),
+    arrivals: [{ id: 'view', name: scene.name }],
+  }
+}
+
 /** Insertion order: island, labyrinth, then every chamber in `CHAMBERS`'
  *  own order (the caverns' three floors each, the interior chain, the
- *  Hollow Grove last). */
+ *  Hollow Grove last), then the Tower, then the picture scenes. */
 const catalog = new Map<string, PlaceDefinition>([
   [ISLAND_PLACE.id, ISLAND_PLACE],
   [LABYRINTH_PLACE.id, LABYRINTH_PLACE],
   [GREENWOOD.id, worldPlace(GREENWOOD)],
   ...SIDE_CAVERNS.map((cavern): [string, PlaceDefinition] => [cavern.id, sideCavernPlace(cavern)]),
   ...CHAMBERS.map((definition): [string, PlaceDefinition] => [definition.id, chamberPlace(definition)]),
+  [TOWER_PLACE.id, TOWER_PLACE],
+  ...SCENES.map((scene): [string, PlaceDefinition] => [scene.id, scenePlace(scene)]),
 ])
 export const PLACES: PlaceCatalog = catalog
 

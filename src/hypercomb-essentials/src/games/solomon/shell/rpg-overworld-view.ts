@@ -4,10 +4,11 @@
 import { BURST_LIFE, IslandPainter, canvasContext, type IslandCamera, type WandBurst } from '../art/island-paint.js'
 import { VEIL_ZOOM, veilCanvasPicture, type VeilDirection, type VeilLeg, type VeilPicture } from './place-veil.js'
 import { drawPlace, type PlaceGlow } from '../art/island-places.js'
+import { BAKED_LOOKS } from '../art/island-features.js'
 import { PLAYER_LOOK, drawWalker, lookFor } from '../art/island-sprites.js'
 import { playChestReveal } from '../art/island-treasure.js'
 import { appendResidentTurn, askResident, readResidentTalk, type ResidentTalk } from '../hive/resident-chat.js'
-import type { PlaceSprite } from '../places/look-words.js'
+import type { EntranceLook, PlaceSprite } from '../places/look-words.js'
 import {
   RELIC_LORE, RpgOverworld, SEVENFOLD_VALLEY, componentName,
   type ShrineComponent, type WorldCache, type WorldDefinition, type WorldEncounter, type WorldHooks, type WorldInput,
@@ -38,7 +39,8 @@ const FOOT = 0.22
 function placeDetail(place: WorldEncounter): string {
   return place.kind === 'person' || place.kind === 'resident' ? place.role : place.subtitle
 }
-function placeLook(place: WorldEncounter, model: RpgOverworld): readonly [PlaceSprite, PlaceGlow] {
+function placeLook(place: WorldEncounter, model: RpgOverworld): readonly [PlaceSprite | EntranceLook, PlaceGlow] {
+  if (place.kind === 'door' && place.look) return [place.look, null]
   if (place.kind === 'shrine') {
     const state = model.shrineStatus(place.id)
     return [place.id === 'pyramid-shrine' ? 'pyramid' : 'shrine', state === 'open' ? 'open' : state === 'ready' ? 'ready' : null]
@@ -198,7 +200,8 @@ export class RpgOverworldView {
       const artContext = canvasContext(art)
       if (artContext && walker) drawWalker(artContext, lookFor(place.id, place.color), 'down', 0)
       else if (artContext) this.#placeArt.set(place.id, artContext)
-      if (place.kind === 'door') art.hidden = true
+      // A door with no look is drawn by the house it sits in; a baked look is drawn by the ground.
+      if (place.kind === 'door' && (!place.look || BAKED_LOOKS.has(place.look))) art.hidden = true
       marker.style.zIndex = String(Math.round(place.y * 10))
       marker.append(art, element('span', 'sol-rpg-place-label', place.name))
       this.#places.set(place.id, marker); layer.append(marker)

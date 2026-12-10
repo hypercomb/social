@@ -10,7 +10,7 @@ import { storyRefs } from './story-when.js'
 import { COMBAT_SKILLS } from '../rooms/room-format.js'
 
 describe('STORY', () => {
-  it('has exactly the twenty-three seats the spec pins, in order', () => {
+  it('has exactly the twenty-five seats the spec pins, in order', () => {
     expect(STORY.map(seat => seat.entrance)).toEqual([
       'island/dawn-shrine', 'island/tide-shrine', 'island/pyramid-shrine',
       'island/wayfarer-cavern', 'wet-steps/stairs-down', 'cistern/stairs-down',
@@ -19,7 +19,17 @@ describe('STORY', () => {
       'greenwood/root-cave', 'root-run/deeper', 'greenwood/burrow', 'the-burrow/deeper', 'undercroft/stair-down',
       'island/valley-east-sign', 'greenwood/pond-sign', 'wet-steps/drip-line',
       'labyrinth/sunseed-porch-ii.cell-00-02', 'labyrinth/sunseed-porch-ii.cell-14-02',
+      // Appended, never inserted: the Tower, then the newer ways in.
+      'island/hexwright-tower', 'island/deer-track',
     ])
+  })
+
+  it('seats the Tower behind its island door, and the deer track into the Hollow Grove', () => {
+    expect(STORY).toContainEqual({ entrance: 'island/hexwright-tower', place: 'hexwright-tower' })
+    expect(PLACES.get('hexwright-tower')).toMatchObject({ kind: 'tower', entrances: [], arrivals: [{ id: 'foot', name: 'The Tower foot' }] })
+    expect(routeTo(STORY, PLACES, ROOT_PLACE, 'hexwright-tower')?.map(step => step.via)).toEqual([null, 'island/hexwright-tower'])
+    expect(STORY).toContainEqual({ entrance: 'island/deer-track', place: 'hollow-grove' })
+    for (const id of ['hexwright-tower', 'spine-stair', 'chart-door', 'deer-track']) expect(ISLAND_PLACE.entrances, id).toContain(id)
   })
 
   it('seats the labyrinth three times, once per shrine, with the three arrivals', () => {
@@ -54,6 +64,7 @@ describe('PLACES', () => {
       'island', 'labyrinth', 'greenwood', 'root-run', 'the-burrow',
       'wet-steps', 'cistern', 'spring-heart', 'hall-of-hours', 'six-roads', 'accord-sanctum',
       'chandler-house', 'chandler-cellar', 'hollow-grove', 'undercroft', 'the-sump',
+      'hexwright-tower',
     ])
   })
 

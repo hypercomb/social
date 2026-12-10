@@ -123,6 +123,8 @@ export interface VeilLeg {
   readonly picture: VeilPicture | null
   readonly origin: readonly [number, number]
   readonly scale: number
+  /** Close a circle on the origin as the leg plays, instead of a plain fade. */
+  readonly iris?: boolean
 }
 export interface VeilPlay {
   readonly leave: VeilLeg

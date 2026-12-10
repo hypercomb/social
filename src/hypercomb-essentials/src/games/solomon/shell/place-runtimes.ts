@@ -71,6 +71,10 @@ export interface PlaceRuntime {
   anchor(feature: string): { readonly x: number; readonly y: number } | null
   /** Where the story's next step happens, for a place that can point at it. */
   guide?(target: string | null): void
+  /** One step back inside the place (a Tower room or landing to its foot);
+   *  true when it stepped. Escape, right-click and M ask this first, and
+   *  leave only when it is absent or answers false. */
+  stepBack?(): boolean
   dispose(): void
 }
 
@@ -104,6 +108,8 @@ export interface RuntimeShell {
   /** What the traveller has held, known and done — the one fact source every
    *  story condition is checked against. */
   facts(): StoryFacts
+  /** A picture resource by its signature, decoded; null when it is missing or unreadable. */
+  picture?(sig: string): Promise<ImageBitmap | null>
 }
 
 // ── the ONE reveal/progress bridge every runtime shares ────────────────────

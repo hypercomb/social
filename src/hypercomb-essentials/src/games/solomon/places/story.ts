@@ -1,12 +1,15 @@
 /** The story table: the one reshuffle surface (`STORY`), and the one set of
  *  reveal/progress boards (`STORY_BOARDS`) every attainment in `attainments.ts`
- *  flies into. Pure content; the only imports are types. A `StoryBoard`'s
+ *  flies into. Pure content; the only imports are types and the seat rows of
+ *  the newer ways in and scenes. A `StoryBoard`'s
  *  `slots` are DATA, not code — moving a piece from one board to another, or
  *  changing what fills a slot, never touches a renderer. */
 
 import type { StorySeat } from './place.js'
 import type { StoryWhen } from './story-when.js'
 import type { TreasureKind } from './look-words.js'
+import { ISLAND_WAY_SEATS } from './island-ways.js'
+import { SCENE_STORY } from './scenes.js'
 
 export const ROOT_PLACE = 'island'
 
@@ -39,6 +42,11 @@ const seats: StorySeat[] = [
   { entrance: 'wet-steps/drip-line',       place: 'greenwood' },
   { entrance: 'labyrinth/sunseed-porch-ii.cell-00-02', place: 'greenwood' },
   { entrance: 'labyrinth/sunseed-porch-ii.cell-14-02', place: 'hollow-grove' },
+  // Hexwright: the Tower behind its island door, then the newer ways in and
+  // the picture scenes, always after every older seat.
+  { entrance: 'island/hexwright-tower',    place: 'hexwright-tower' },
+  ...ISLAND_WAY_SEATS,
+  ...SCENE_STORY,
 ]
 export const STORY: readonly StorySeat[] = seats
 

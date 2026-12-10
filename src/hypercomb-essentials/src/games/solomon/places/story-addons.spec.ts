@@ -178,4 +178,18 @@ describe('seating a story add-on', () => {
     const loop = readStoryBundle(bundle({ id: 'loop', seats: [{ entrance: 'mossback/kite-nest', place: 'labyrinth', arrive: 'sunseed' }] }))!
     expect(installStory(loop).ok).toBe(false)
   })
+
+  it('installs an add-on whose places are named tower, chart-room and the-lookout: every built-in Hexwright place is named hexwright-', () => {
+    const story = readStoryBundle(bundle({
+      id: 'plain-names', chambers: [chamber('tower'), chamber('chart-room'), chamber('the-lookout')],
+      seats: [
+        { entrance: 'island/cliff-plot', place: 'tower' },
+        { entrance: 'tower/nook-tablet', place: 'chart-room' },
+        { entrance: 'chart-room/nook-tablet', place: 'the-lookout' },
+      ],
+    }))!
+    expect(installStory(story)).toMatchObject({ ok: true, places: ['tower', 'chart-room', 'the-lookout'], seats: 3 })
+    expect(PLACES.get('tower')?.kind).toBe('chamber')
+    expect(PLACES.get('hexwright-tower')?.kind).toBe('tower')
+  })
 })

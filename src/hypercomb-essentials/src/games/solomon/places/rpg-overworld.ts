@@ -10,7 +10,8 @@ import {
   VALLEY_COLS, VALLEY_ROWS, buildIsland, isWalkableTerrain, islandRegionAt, islandTerrainAt, stampWidth, terrainColor,
   type Island, type IslandDef, type IslandStamp, type IslandTerrain,
 } from './island.js'
-import type { TreasureKind } from './look-words.js'
+import type { EntranceLook, TreasureKind } from './look-words.js'
+import { ISLAND_WAY_AREAS, ISLAND_WAY_DOORS } from './island-ways.js'
 import type { StoryWhen } from './story-when.js'
 
 export type ShrineComponent = { kind: 'triangle'; point: number } | { kind: 'hexagon' } | { kind: 'star' }
@@ -101,6 +102,8 @@ export interface WorldSign extends WorldPlace {
  *  before something is seated behind it. */
 export interface WorldDoor extends WorldPlace {
   kind: 'door'; subtitle: string; empty: string
+  /** Drawn on the island when set. Absent: today's door, whose picture is the house it sits in. */
+  readonly look?: EntranceLook
 }
 export type WorldEncounter = WorldShrine | WorldPerson | WorldDungeon | WorldResident | WorldPlot | WorldCache | WorldSign | WorldDoor
 export type WorldAreaFacing = 'up' | 'down' | 'left' | 'right'
@@ -119,6 +122,8 @@ export interface WorldArea {
   readonly cells: readonly (readonly [col: number, row: number])[]
   readonly landings: Readonly<Record<'north' | 'south' | 'east' | 'west', WorldAreaLanding>>
   readonly empty: string
+  /** How its edge is drawn. Absent: a grove, as every area has been. */
+  readonly look?: 'grove' | 'trail'
 }
 
 /** A WORLD: one small definition from which a whole walkable place is
@@ -266,6 +271,12 @@ const WORLD_REARM_DISTANCE = 0.75
 /** The radius of the physical obstruction a portal presents — small enough
  *  that walking past one, rather than into it, never brushes it. */
 const PORTAL_RADIUS = 0.42
+/** How many cells a resumed traveller may be moved to step clear of a way in
+ *  that was added where they stood. */
+const RESUME_CLEARANCE = 3
+/** The ways in added after saves were already being written: the Tower and
+ *  the island's newer ways. Only these move a resumed traveller. */
+const NEWER_WAYS: ReadonlySet<string> = new Set(['hexwright-tower', ...ISLAND_WAY_DOORS.map(door => door.id), ...ISLAND_WAY_AREAS.map(area => area.id)])
 /** seed()'s picture size — a comfortable stretch of ground, matching a
  *  chamber's own typical footprint order of magnitude. */
 const WORLD_SEED_COLS = 24
@@ -357,6 +368,9 @@ export const WORLD_DUNGEONS: readonly WorldDungeon[] = [
  *  house at (81,136), roof index 2, violet. */
 export const WORLD_DOORS: readonly WorldDoor[] = [
   { kind: 'door', id: 'chandler-door', name: "Wenna's Door", x: 82, y: 138.45, subtitle: "A chandler's house", empty: 'The door is shut. Nobody has opened it from within yet.' },
+  // The Tower: on open grass between the valley's tree ring and the Brick
+  // Garden, off every road. Always last among the valley's own doors.
+  { kind: 'door', id: 'hexwright-tower', name: 'The Tower', x: 77.5, y: 112.5, subtitle: 'Five worlds climb inside', look: 'tower', empty: 'The Tower door is shut. Nothing is built inside it yet.' },
 ]
 
 /** (2) A4.1 — the Hollow Grove, the first area place (§0.1): a dense clump of
@@ -503,6 +517,7 @@ export const WORLD_SIGNS: readonly WorldSign[] = [
 
 export const WORLD_ENCOUNTERS: readonly WorldEncounter[] = [
   ...WORLD_SHRINES, ...WORLD_PEOPLE, ...WORLD_DUNGEONS, ...WORLD_RESIDENTS, ...WORLD_PLOTS, ...WORLD_CACHES, ...WORLD_SIGNS, ...WORLD_DOORS,
+  ...ISLAND_WAY_DOORS,
 ]
 
 /** The first world: the island everything starts on. */
@@ -510,7 +525,9 @@ export const SEVENFOLD_VALLEY: WorldDefinition = {
   id: 'island', name: 'The Sevenfold Valley', subtitle: 'A walking island of shrines, caves and roads',
   island: ISLAND_DEF, start: WORLD_START,
   shrines: WORLD_SHRINES, people: WORLD_PEOPLE, dungeons: WORLD_DUNGEONS, residents: WORLD_RESIDENTS,
-  plots: WORLD_PLOTS, caches: WORLD_CACHES, signs: WORLD_SIGNS, doors: WORLD_DOORS, areas: WORLD_AREAS,
+  plots: WORLD_PLOTS, caches: WORLD_CACHES, signs: WORLD_SIGNS,
+  // The newer ways come after the Tower, so every older encounter keeps its place.
+  doors: [...WORLD_DOORS, ...ISLAND_WAY_DOORS], areas: [...WORLD_AREAS, ...ISLAND_WAY_AREAS],
 }
 
 /** A world's whole ground, shrunk to a small map — what you see when you look
@@ -749,7 +766,12 @@ export class RpgOverworld {
         y = inside ? moved.y : NaN
       }
       if (typeof x === 'number' && typeof y === 'number' && this.#groundWalkable(x, y)) {
-        this.player.x = x; this.player.y = y
+        // A way in added since the save may stand where the traveller stood;
+        // every step from there would read as a push. Step them clear of it.
+        // Anywhere else the save is restored exactly.
+        const blocking = this.#portalBlocking(x, y)
+        const clear = blocking && NEWER_WAYS.has(blocking) ? this.#clearOfPortals(x, y) : { x, y }
+        if (clear) { this.player.x = clear.x; this.player.y = clear.y }
       }
       if (facing === 'up' || facing === 'down' || facing === 'left' || facing === 'right') this.player.facing = facing
     }
@@ -757,6 +779,18 @@ export class RpgOverworld {
 
   walkable(x: number, y: number): boolean {
     return this.#groundWalkable(x, y) && !this.#portalBlocking(x, y)
+  }
+
+  /** The nearest cell centre within RESUME_CLEARANCE cells that can be
+   *  walked from; null when there is none (the start is used instead). */
+  #clearOfPortals(x: number, y: number): { x: number; y: number } | null {
+    let best: { x: number; y: number } | null = null, bestDistance = Infinity
+    for (let row = -RESUME_CLEARANCE; row <= RESUME_CLEARANCE; row++) for (let col = -RESUME_CLEARANCE; col <= RESUME_CLEARANCE; col++) {
+      const cx = Math.floor(x) + col + 0.5, cy = Math.floor(y) + row + 0.5
+      const distance = Math.hypot(cx - x, cy - y)
+      if (distance < bestDistance && this.walkable(cx, cy)) { best = { x: cx, y: cy }; bestDistance = distance }
+    }
+    return best
   }
 
   /** Terrain alone, no portal — what a resumed position is checked against

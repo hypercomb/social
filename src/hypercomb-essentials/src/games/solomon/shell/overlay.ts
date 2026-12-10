@@ -21,7 +21,7 @@ import { SolomonOverlay } from './designer-overlay.js'
 import { GameAudio } from '../../audio.js'
 import { playSound } from '../sound/sound-board.js'
 import { SaveSlotStore } from '../hive/save-slots.js'
-import { PlacePath, entranceKey, seatAt, seatsOf, splitEntranceKey, MAX_PATH_DEPTH } from '../places/place.js'
+import { PlacePath, entranceKey, routeTo, seatAt, seatsOf, splitEntranceKey, MAX_PATH_DEPTH, type PlaceStep } from '../places/place.js'
 import { ROOT_PLACE, STORY, STORY_BOARDS, type GuideStep } from '../places/story.js'
 import { PLACES, LABYRINTH_PLACE, placeName, seatLabel, crumbLabel, floorLabel, groupOfPlace } from '../places/places.js'
 import { CHAMBERS } from '../places/chamber-places.js'
@@ -33,6 +33,9 @@ import { SIDE_CAVERNS, SideCavernRun } from '../places/side-cavern.js'
 import { SideCavernRuntime } from './side-cavern-view.js'
 import { chamberInstruments, type ChamberInstruments, type ChamberSound } from './chamber-view.js'
 import { IslandRuntime, ChamberRuntime, LabyrinthRuntime, type PlaceRuntime, type RuntimeShell } from './place-runtimes.js'
+import { TowerRuntime, type TowerServices } from './tower-runtime.js'
+import { SceneRuntime } from './scene-runtime.js'
+import { optionsDoc } from '../hive/options-doc.js'
 import { readAdventureSave, writeAdventureSave, type CarriedEntry } from '../hive/adventure-save.js'
 import { attainmentById, guideStep, heldAttainments, itemsBoards, useAttainment, type UseContext } from '../places/attainments.js'
 import { DEFAULT_MENU, GAME_MENU_CSS, GameMenu } from './game-menu.js'
@@ -75,6 +78,8 @@ type Intent =
   | { readonly kind: 'crumb'; readonly index: number }
   | { readonly kind: 'surface'; readonly from: string }
   | { readonly kind: 'design' }
+  /** Go straight to a place: home first, then down each seat of its route. */
+  | { readonly kind: 'go'; readonly place: string }
 
 /** A ticket for one in-flight, cancellable piece of work — a restore, or a
  *  place's own async `prepare()`. While one is open every navigation request
@@ -94,6 +99,8 @@ export class SolomonLabyrinthOverlay {
   #carried: CarriedEntry[] = []
   #extra: (readonly [string, unknown])[] = []
   #busy: Busy | null = null
+  /** A `go` under way: its route, and the index of the next step to enter. */
+  #going: { readonly route: readonly PlaceStep[]; next: number } | null = null
   #restoreFailed = false
   readonly #loaded = new Map<string, LoadedTileRoom>()
   readonly #knowledge = new Map<string, string>()
@@ -218,6 +225,8 @@ export class SolomonLabyrinthOverlay {
     if (world) runtime = new IslandRuntime(host, this.#shell, world)
     else if (cavern) runtime = new SideCavernRuntime(host, cavern, this.#shell)
     else if (place === LABYRINTH_PLACE.id || PLACES.get(place)?.kind === 'labyrinth') runtime = new LabyrinthRuntime(host, this.#shell, () => this.#tileSurface(), this.#loaded, place)
+    else if (PLACES.get(place)?.kind === 'tower') runtime = new TowerRuntime(host, this.#shell, this.#towerServices())
+    else if (PLACES.get(place)?.kind === 'scene') runtime = new SceneRuntime(host, this.#shell, place)
     else {
       const definition = CHAMBERS.find(chamber => chamber.id === place)
       if (!definition) throw new Error(`labyrinth-overlay.ts: no chamber definition for "${place}"`)
@@ -232,13 +241,47 @@ export class SolomonLabyrinthOverlay {
 
   #tileSurface(): SolomonTileSurface { return this.#surface ??= createSolomonTileSurface([]) }
 
+  /** What the Tower is handed: read lazily, so nothing hydrates until the Tower is built. */
+  #towerServices(): TowerServices {
+    return { options: () => optionsDoc().value }
+  }
+
+  /** Go straight to `place` (the `/hexwright tower` path): home first, then
+   *  down each seat of its route, one ordinary entrance at a time. */
+  goTo(place: string): void { this.#request({ kind: 'go', place }) }
+
+  #goTo(place: string): void {
+    if (this.#path.here.place === place) return
+    const route = routeTo(STORY, PLACES, ROOT_PLACE, place)
+    if (!route) { this.#message(`There is no way to ${placeName(place)} from here.`); return }
+    this.#going = { route, next: 1 }
+    if (this.#path.depth > 1) this.#warpTo(0)
+    else this.#carryOn()
+  }
+
+  /** The next step of a `go`, once the last one has landed. It stops the
+   *  moment the traveller stands anywhere but where the route expected. */
+  #carryOn(): void {
+    const going = this.#going
+    if (!going || this.#busy) return
+    const step = going.route[going.next]
+    const split = step?.via ? splitEntranceKey(step.via) : null
+    if (!step || !split || this.#path.here.place !== going.route[going.next - 1]?.place) { this.#going = null; return }
+    going.next++
+    if (going.next >= going.route.length) this.#going = null
+    // After the swap that called this has finished, never inside it.
+    queueMicrotask(() => this.#request({ kind: 'enter', from: split.place, entrance: split.entrance }))
+  }
+
   /** The ONE navigation gateway (§4.3). `home` always wins, cancelling
    *  whatever busy ticket is open; every other intent is refused while one
    *  is open, remembered on it, and replayed the instant it closes. */
   #request = (intent: Intent): void => {
-    if (intent.kind === 'home') {
+    if (intent.kind === 'home' || intent.kind === 'go') {
       if (this.#busy) { this.#busy.cancelled = true; this.#busy = null; this.#root?.removeAttribute('aria-busy') }
-      this.#warpTo(0)
+      this.#going = null
+      if (intent.kind === 'go') this.#goTo(intent.place)
+      else this.#warpTo(0)
       return
     }
     if (this.#busy) { this.#busy.intent = intent; return }
@@ -293,7 +336,7 @@ export class SolomonLabyrinthOverlay {
     this.#found.add(key)
     this.#dirty = true
     const seat = seatAt(STORY, key)
-    if (!seat) { this.#message('Nothing has been built here yet.'); return }
+    if (!seat) { this.#going = null; this.#message('Nothing has been built here yet.'); return }
     if (this.#path.includes(seat.place) || this.#path.depth >= MAX_PATH_DEPTH) return
     const leaving = this.#here
     this.#gain?.close()
@@ -308,7 +351,7 @@ export class SolomonLabyrinthOverlay {
       if (busy.cancelled || !this.#root) return
       this.#busy = null
       this.#root.removeAttribute('aria-busy')
-      if (ok !== true) { this.#message(ok); this.#save(); return }
+      if (ok !== true) { this.#going = null; this.#message(ok); this.#save(); return }
       this.#warp(leaving.leaveLeg('in'), runtime.arriveLeg('in'), () => {
         this.#path.enter(key, seat.place)
         leaving.hide()
@@ -378,6 +421,7 @@ export class SolomonLabyrinthOverlay {
     if (floor) this.#card.append(element('span', 'sol-card-floor', floor))
     if (this.#path.depth > 1) this.#card.append(element('span', 'sol-card-up', `↑ ${this.#shell.upName(here)}`))
     if (this.#path.depth > 2) this.#card.append(element('span', 'sol-card-surface', `⤒ Surface to ${this.#shell.surfaceName(here)}`))
+    this.#carryOn()
     this.#paintGuide()
   }
 
@@ -667,6 +711,7 @@ export class SolomonLabyrinthOverlay {
     if (this.#gain?.isOpen) { this.#gain.close(); return }
     if (this.#here.isDialogOpen) { this.#here.closeDialog(); return }
     if (this.#menu?.isOpen) { this.#closeMenu(); return }
+    if (!this.#busy && this.#here.stepBack?.()) return
     if (this.#busy || this.#path.depth > 1) { this.#request({ kind: 'leave' }); return }
     this.#openMenu()
   }
@@ -780,7 +825,7 @@ export class SolomonLabyrinthOverlay {
     event.preventDefault(); event.stopPropagation()
     this.#audio.unlock()
     if (this.#busy) { if (key === 'm') this.#request({ kind: 'home' }); return }
-    if (key === 'm') { this.#request({ kind: 'home' }); return }
+    if (key === 'm') { if (!this.#here.stepBack?.()) this.#request({ kind: 'home' }); return }
     if (key === 'i' && !event.repeat) { this.#openItems(); return }
     if ((key === 'e' || key === 'enter') && !event.repeat) { this.#release(); this.#here.interact(); return }
     const left = key === 'arrowleft' || key === 'a', right = key === 'arrowright' || key === 'd'

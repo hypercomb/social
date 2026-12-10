@@ -12,7 +12,9 @@
  *  STORY graph's abstract possibilities. Pure; no DOM, no storage, no import
  *  from anywhere else in `solomon/`. */
 
-export type PlaceKind = 'island' | 'labyrinth' | 'chamber' | 'sideview'
+/** `tower`: the Tower, a place whose rooms are not places. `scene`: one
+ *  painted picture whose spots are its entrances. */
+export type PlaceKind = 'island' | 'labyrinth' | 'chamber' | 'sideview' | 'tower' | 'scene'
 
 export interface PlaceArrival {
   readonly id: string
