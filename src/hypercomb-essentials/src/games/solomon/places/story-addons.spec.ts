@@ -2,7 +2,7 @@
 // one story so its places stand like any other.
 import { describe, expect, it } from 'vitest'
 import { MOSSBACK_STORY } from './mossback.story.js'
-import { PLACES } from './places.js'
+import { PLACES, registerPlace } from './places.js'
 import { seatAt } from './place.js'
 import { SIDE_CAVERNS } from './side-cavern.js'
 import { STORY } from './story.js'
@@ -114,6 +114,20 @@ describe('reading a story add-on', () => {
   })
 })
 
+/** Each bundle seats `place` behind one of `entrances`, beside a chamber of
+ *  its own: each is refused whole, and nothing is seated or registered. */
+function refusesBuiltInSeats(place: string, entrances: readonly string[]): void {
+  const before = STORY.length
+  for (const entrance of entrances) {
+    const nook = `nook-${entrance.replace('/', '-')}`
+    const story = readStoryBundle(bundle({ id: `seat-${place}-${nook}`, chambers: [chamber(nook)], seats: [{ entrance, place }] }))!
+    expect(installStory(story)).toMatchObject({ ok: false, problem: `"${place}" is built in and cannot be seated by a story` })
+    expect(seatAt(STORY, entrance)).toBeNull()
+    expect(PLACES.has(nook)).toBe(false)
+  }
+  expect(STORY.length).toBe(before)
+}
+
 describe('seating a story add-on', () => {
   it('seats the worked example: the Mossback stands, and the Greenwood’s signpost leads there', () => {
     const story = readStoryBundle(MOSSBACK_STORY)!
@@ -179,6 +193,10 @@ describe('seating a story add-on', () => {
     expect(installStory(loop).ok).toBe(false)
   })
 
+  it('refuses a story that seats the built-in Tower, whole, behind any free entrance', () => {
+    refusesBuiltInSeats('hexwright-tower', ['island/cliff-plot', 'island/chart-door', 'island/spine-stair'])
+  })
+
   it('installs an add-on whose places are named tower, chart-room and the-lookout: every built-in Hexwright place is named hexwright-', () => {
     const story = readStoryBundle(bundle({
       id: 'plain-names', chambers: [chamber('tower'), chamber('chart-room'), chamber('the-lookout')],
@@ -191,5 +209,15 @@ describe('seating a story add-on', () => {
     expect(installStory(story)).toMatchObject({ ok: true, places: ['tower', 'chart-room', 'the-lookout'], seats: 3 })
     expect(PLACES.get('tower')?.kind).toBe('chamber')
     expect(PLACES.get('hexwright-tower')?.kind).toBe('tower')
+  })
+
+  // Last in the file: the scene it adds is reached by no story, so any later
+  // story that is checked whole would be refused for it.
+  it('refuses a story that seats a picture scene, whole', () => {
+    registerPlace({
+      id: 'spec-scene', name: 'A Scene', subtitle: 'Seated only by the game', kind: 'scene',
+      entrances: [], arrivals: [{ id: 'view', name: 'A Scene' }],
+    })
+    refusesBuiltInSeats('spec-scene', ['island/chart-door', 'island/spine-stair'])
   })
 })

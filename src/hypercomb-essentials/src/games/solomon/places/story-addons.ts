@@ -242,6 +242,8 @@ export function installStory(bundle: StoryBundle): StoryInstall {
     if (!host.entrances.includes(split.entrance)) return refuse(`"${split.place}" has nothing called "${split.entrance}"`)
     const seated = catalog.get(seat.place)
     if (!seated) return refuse(`"${seat.place}" is not a place this story or the game knows`)
+    // The Tower and the picture scenes are built in: only the game seats them.
+    if (seated.kind === 'tower' || seated.kind === 'scene') return refuse(`"${seat.place}" is built in and cannot be seated by a story`)
     if (seat.arrive !== undefined && !seated.arrivals.some(arrival => arrival.id === seat.arrive)) return refuse(`"${seat.place}" has no arrival called "${seat.arrive}"`)
   }
   const problems = validateStory([...STORY, ...bundle.seats], catalog, ROOT_PLACE)
