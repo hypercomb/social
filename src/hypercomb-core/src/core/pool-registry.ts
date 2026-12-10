@@ -432,6 +432,23 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   'patterns:palette',
   'arkanoid:levels',
   'solomon:levels',
+  // HEXWRIGHT (essentials games/solomon; the game's persisted id stays
+  // `solomon`). The Tower's content families, each a SET of member texts
+  // named by their own signature, left on a participant's own host and read
+  // as the union of the hosts a hive follows. TRUTH POOLS: never minted from
+  // the optimize phase.
+  'solomon:tower-world',
+  'solomon:tower-room',
+  'solomon:foe',
+  'solomon:item',
+  'solomon:tune',
+  // Hexwright's per-participant records: the climb in progress (one document
+  // per save slot), the best climb, the keepsakes kept across climbs, and the
+  // options. DOCUMENT, never replicated.
+  'solomon:run',
+  'solomon:best',
+  'solomon:keepsakes',
+  'solomon:options',
   'journal:entries',
   // What a HOST is offering — the package pointers a shim publishes for
   // clients to replicate from (runtime/host-pool.ts, consumed by
