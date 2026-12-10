@@ -120,7 +120,6 @@ export function createRoomWorld(level: LevelDef, rules?: Partial<RoomRules>): Ro
     tower: null,
   }
   loadRoom(world, level)
-  if (level.tower) world.tower = towerState(level, roomRules)
   return world
 }
 
@@ -180,6 +179,8 @@ export function loadRoom(world: RoomWorld, level: LevelDef): void {
   world.kit = []
   world.weapon = null
   world.spell = null
+  // A Tower room starts its own Tower state; any other room has none.
+  world.tower = level.tower ? towerState(level, world.rules) : null
   spawnRoom(world)
 }
 

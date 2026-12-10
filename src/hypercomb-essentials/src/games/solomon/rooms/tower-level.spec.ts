@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { cloneLevel, fromAscii, sanitizeLevel, type LevelDef, type TowerLevel } from './room-format.js'
 import { ROOMS } from './labyrinth-rooms.js'
 import { createRoomWorld, definitionKey } from '../engine/world.js'
+import { Engine } from '../engine/engine.js'
 import { stepRoom } from '../engine/step.js'
 import { SIM_DT } from '../engine/constants.js'
 
@@ -44,5 +45,18 @@ describe('a Tower level', () => {
     expect(world.tower).toEqual({ danger: null, boss: null, hurtCells: [], light: 0, wards: 2, sun: 0, moon: 0, vaultOpen: false, foeScale: [] })
     for (let i = 0; i < 30; i++) stepRoom(world, SIM_DT)
     expect(world.state).toBe('playing')
+  })
+
+  it('is started afresh when an engine loads a room, and gone when it loads a legacy room', () => {
+    const engine = new Engine(plain(), { wardCharges: 2 })
+    expect(engine.world.tower).toBeNull()
+    engine.load({ ...plain(), tower: TOWER })
+    expect(engine.world.tower).toEqual({ danger: null, boss: null, hurtCells: [], light: 0, wards: 2, sun: 0, moon: 0, vaultOpen: false, foeScale: [] })
+    engine.world.tower!.wards = 0
+    engine.world.tower!.vaultOpen = true
+    engine.load({ ...plain(), tower: TOWER })
+    expect(engine.world.tower).toMatchObject({ wards: 2, vaultOpen: false })
+    engine.load(plain())
+    expect(engine.world.tower).toBeNull()
   })
 })
