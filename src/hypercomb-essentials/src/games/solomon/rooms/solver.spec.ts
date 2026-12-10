@@ -6,14 +6,14 @@
 // permanent stone), which must come back unproven. Every route it finds is
 // replayed on a fresh world and must win.
 //
-// Measured speed, 2026-12-09, with the machine held at 100% CPU by other
-// sessions (so read these as upper bounds): one foe-less step of the real
-// engine cost 5.4 us under vitest and 2.3 to 26 us under tsx; a search steps
-// about 1,550 ticks per node (36 actions, each to the next rest) and ran 12
-// nodes per second under vitest (11 to 330 under tsx). The four fixtures
-// take 109 nodes (flat 4, step 36, sealed 45, impossible 24) and 9.4 s of
-// test time here. A 16 x 12 Tower room of the same shape costs about the
-// same per node; size the content waves from nodes, not seconds.
+// Measured speed, 2026-12-09, on a quiet machine (about 1% CPU), the median
+// of seven runs of this spec alone, read from its own 'solver speed' line:
+// one foe-less step of the real engine costs 2.2 us under vitest (2.1 to
+// 2.3); a search steps about 1,550 ticks per node (36 actions, each to the
+// next rest) and runs about 200 nodes per second (197 to 208). The four
+// fixtures take 109 nodes (flat 4, step 36, sealed 45, impossible 24) in
+// about 0.5 s. A 16 x 12 Tower room of the same shape costs about the same
+// per node; size the content waves from nodes, not seconds.
 
 import { describe, expect, it } from 'vitest'
 import { SIM_DT } from '../engine/constants.js'
