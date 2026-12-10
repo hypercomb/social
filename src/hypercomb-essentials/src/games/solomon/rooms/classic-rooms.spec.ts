@@ -5,30 +5,28 @@
 // the strict reader unchanged.
 
 import { describe, expect, it } from 'vitest'
-import { BRICK, EMPTY, sanitizeLevel } from './room-format.js'
+import { BRICK, EMPTY, sanitizeLevel, type LevelDef } from './room-format.js'
 import { BUILTIN_LEVELS, PRINCESS_ROOM, SEAL_TOTAL } from './classic-rooms.js'
 import { check } from '../engine/check.test.js'
 
-function testLevelSweep(): void {
-  const WALKER = new Set(['goblin', 'gargoil', 'dragon', 'saramandor'])
-  let sweepFails = 0
-  const sweep = (name: string, cond: boolean, what: string): void => {
-    if (!cond) sweepFails++
-    expect.soft(cond, `[${name}] ${what}`).toBe(true)
-  }
-  for (const l of BUILTIN_LEVELS) {
-    const at = (c: number, r: number) => l.tiles[r * l.cols + c]
-    sweep(l.name, l.items.some(i => i.kind === 'key'), 'has no key')
-    sweep(l.name, at(l.player.col, l.player.row) === EMPTY && at(l.door.col, l.door.row) === EMPTY, 'player/door embedded')
-    sweep(l.name, l.enemies.every(e => !WALKER.has(e.kind ?? 'goblin') || e.col >= 11), 'walker inside the safe zone')
-    sweep(l.name, l.items.every(i => i.hidden ? true : at(i.col, i.row) === EMPTY), 'visible item embedded')
-    sweep(l.name, l.items.filter(i => i.hidden && !i.secret).every(i => at(i.col, i.row) === BRICK), 'hidden item not sealed in brick')
-    sweep(l.name, l.items.filter(i => i.secret).every(i => at(i.col, i.row) === EMPTY), 'secret not in an empty cell')
-    sweep(l.name, l.items.some(i => i.secret), 'no wand-secret at all')
-    sweep(l.name, l.items.filter(i => i.hidden).length >= 2, 'fewer than 2 buried finds')
-    sweep(l.name, l.enemies.every(e => at(e.col, e.row) === EMPTY), 'enemy embedded in stone')
-  }
-  check('all 19 built-ins pass the sweep', sweepFails === 0, `${sweepFails} problems`)
+const WALKER = new Set(['goblin', 'gargoil', 'dragon', 'saramandor'])
+
+/** The nine sweep rules for one room, each a named check, so a failure names the room and the rule. */
+function sweepRoom(l: LevelDef): void {
+  const at = (c: number, r: number) => l.tiles[r * l.cols + c]
+  check(`[${l.name}] has a key`, l.items.some(i => i.kind === 'key'))
+  check(`[${l.name}] player and door stand in empty cells`, at(l.player.col, l.player.row) === EMPTY && at(l.door.col, l.door.row) === EMPTY)
+  check(`[${l.name}] no walker inside the safe zone`, l.enemies.every(e => !WALKER.has(e.kind ?? 'goblin') || e.col >= 11))
+  check(`[${l.name}] no visible item embedded`, l.items.every(i => i.hidden ? true : at(i.col, i.row) === EMPTY))
+  check(`[${l.name}] hidden items are sealed in brick`, l.items.filter(i => i.hidden && !i.secret).every(i => at(i.col, i.row) === BRICK))
+  check(`[${l.name}] secrets sit in empty cells`, l.items.filter(i => i.secret).every(i => at(i.col, i.row) === EMPTY))
+  check(`[${l.name}] has a wand secret`, l.items.some(i => i.secret))
+  check(`[${l.name}] has at least 2 buried finds`, l.items.filter(i => i.hidden).length >= 2)
+  check(`[${l.name}] no enemy embedded in stone`, l.enemies.every(e => at(e.col, e.row) === EMPTY))
+}
+
+function testCampaignShape(): void {
+  check('there are 19 built-in rooms', BUILTIN_LEVELS.length === 19, `count=${BUILTIN_LEVELS.length}`)
   check('the curve densifies toward Cancer', BUILTIN_LEVELS[0].enemies.length < BUILTIN_LEVELS[16].enemies.length)
   check('4 seals exist (one wand-only)', SEAL_TOTAL === 4, `total=${SEAL_TOTAL}`)
   const deepRooms = BUILTIN_LEVELS.filter(l => l.items.some(i => i.secret && i.deep)).length
@@ -52,6 +50,7 @@ function testSanitizeRoundTrip(): void {
 }
 
 describe('classic rooms', () => {
-  it('level sweep', testLevelSweep)
+  it.each(BUILTIN_LEVELS.map((level, index) => [index, level.name, level] as const))('sweep %i %s', (_index, _name, level) => sweepRoom(level))
+  it('campaign shape', testCampaignShape)
   it('sanitize round trip', testSanitizeRoundTrip)
 })
