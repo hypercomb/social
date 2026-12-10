@@ -218,6 +218,16 @@ stands. Once a name is picked, the front page stays while the package arrives, w
 one line at its foot (*Opening desktop… 312 files*), and the page then starts again
 on it.
 
+*jwize, 2026-12-08:* "Yes, translate them." The card, its line, and the root screen
+stand before the runtime loads any catalog, so on the minimal host they ask for the
+visitor's own language first (`loadVisitorWords`, `hypercomb-shim/src/locales.ts`,
+handed to the bootstrap as `words`). Only the visitor's locale is loaded, once per
+page, and the runtime's own load finds it already resolved; English needs nothing,
+because every line carries its English. The wait is at most 1.5 seconds
+(`WORDS_WAIT_MS`): a slow link gets the English, never a screen that does not come.
+The names on the buttons (`desktop`, `mobile`) are what `root` and the switch take,
+so they are not translated.
+
 - **The host chooses by naming, and its built-in entrance is the floor.** The name
   means the newest member of the domain's own `host:packages` pool wearing it
   (`npm run publish:revision -- desktop`, or the desk's *Save as a package…* and *Use
