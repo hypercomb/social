@@ -2,7 +2,7 @@
 //
 // The door and every pickup in a room, one painter per item kind.
 
-import { TILE } from '../engine/engine.js'
+import { TILE } from '../engine/constants.js'
 import { C, cel_disc, easeOutBack, glow, rr, sol_shade } from './palette.js'
 
 // ── props ───────────────────────────────────────────────────

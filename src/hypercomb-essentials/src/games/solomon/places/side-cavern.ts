@@ -13,7 +13,9 @@
 //   finds — a pickup over a brick is buried in it; over `.` it is a wand
 //           secret; over `:` the first cast walls it in and breaking pays.
 
-import { Engine, LIFE_FULL, TILE, type EngineSnapshot } from '../engine/engine.js'
+import { Engine } from '../engine/engine.js'
+import { LIFE_FULL, TILE } from '../engine/constants.js'
+import type { EngineSnapshot } from '../engine/types.js'
 import {
   BRICK, WALL, fromAscii, type Cell, type CombatSkillId, type LevelDef, type SpellKind, type WeaponKind,
 } from '../rooms/room-format.js'

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ChamberModel, type ChamberEvent, type MoveInput } from './chamber.js'
 import { CHAMBERS } from './chamber-places.js'
-import { SIM_DT, TILE } from '../engine/engine.js'
+import { SIM_DT, TILE } from '../engine/constants.js'
 import { WALL } from '../rooms/room-format.js'
 import { roomId, squareEntrance } from '../rooms/labyrinth-rooms.js'
 import { LabyrinthJourney } from './labyrinth-journey.js'

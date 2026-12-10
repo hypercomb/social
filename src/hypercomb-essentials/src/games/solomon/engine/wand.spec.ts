@@ -5,7 +5,8 @@
 // cast uncovers (secrets, deep secrets, the resonance hum, wisp drift).
 
 import { describe, it } from 'vitest'
-import { Engine, SIM_DT, TILE } from './engine.js'
+import { Engine } from './engine.js'
+import { SIM_DT, TILE } from './constants.js'
 import { BRICK, EMPTY, fromAscii } from '../rooms/room-format.js'
 import { check } from './check.test.js'
 import { feet, flatRoom, secretRoom, step } from './rooms.test.js'

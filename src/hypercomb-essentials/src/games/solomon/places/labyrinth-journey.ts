@@ -4,7 +4,9 @@
 // sigils held, the stats carried between rooms, the squares that lead out,
 // and the journey's save, read strictly.
 
-import { Engine, MAX_AMMO, SCROLL_CAP, TILE, type EngineSnapshot } from '../engine/engine.js'
+import { Engine } from '../engine/engine.js'
+import { MAX_AMMO, SCROLL_CAP, TILE } from '../engine/constants.js'
+import type { EngineSnapshot } from '../engine/types.js'
 import {
   COMBAT_SKILLS, EMPTY, WALL, type Cell, type CombatSkillId, type LevelDef, type SpellKind, type WeaponKind,
 } from '../rooms/room-format.js'

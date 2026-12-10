@@ -4,7 +4,7 @@
 // read, the id each carries, and how one edit by id changes the list. Pure:
 // the store that reads and writes the pool is hive/creations-store.ts.
 
-import { LIFE_FULL } from '../engine/engine.js'
+import { LIFE_FULL } from '../engine/constants.js'
 import { EMPTY, ENEMY_KINDS, MIRROR_KINDS, WALL, sanitizeLevel, type LevelDef } from './room-format.js'
 
 /** One saved level. `id` is the creation's IDENTITY — 32 random bytes as hex — so

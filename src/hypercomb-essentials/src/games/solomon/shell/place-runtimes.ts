@@ -11,7 +11,8 @@
 // (M8) — exactly like the door tones and `shell.recordRelic()` already fire
 // from here today.
 
-import { SIM_DT, type Engine } from '../engine/engine.js'
+import type { Engine } from '../engine/engine.js'
+import { SIM_DT } from '../engine/constants.js'
 import { BRICK, CRACKED, WALL, type Cell, type CombatSkillId } from '../rooms/room-format.js'
 import { SKILL_NAMES } from '../places/skill-names.js'
 import { ROOMS, squareEntrance, type RoomDef } from '../rooms/labyrinth-rooms.js'

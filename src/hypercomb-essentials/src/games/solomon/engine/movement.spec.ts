@@ -7,7 +7,8 @@
 // reports every failed check.
 
 import { describe, it } from 'vitest'
-import { Engine, SIM_DT, TILE } from './engine.js'
+import { Engine } from './engine.js'
+import { SIM_DT, TILE } from './constants.js'
 import { fromAscii } from '../rooms/room-format.js'
 import { check } from './check.test.js'
 import { feet, flatRoom, ledgeRoom, platformRoom, step } from './rooms.test.js'

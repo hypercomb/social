@@ -3,7 +3,7 @@
 // The built-in campaign rooms, generated from code (bigRoom and largeCave
 // with Math.sin), and the old progression rules between them.
 
-import { LIFE_HALF } from '../engine/engine.js'
+import { LIFE_HALF } from '../engine/constants.js'
 import {
   BRICK, EMPTY, WALL, fromAscii,
   type Cell, type EnemyKind, type EnemySpawn, type ItemKind, type ItemSpawn, type LevelDef, type MirrorKind, type MirrorSpawn,

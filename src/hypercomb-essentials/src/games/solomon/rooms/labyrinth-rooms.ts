@@ -1,4 +1,4 @@
-import { LIFE_FULL } from '../engine/engine.js'
+import { LIFE_FULL } from '../engine/constants.js'
 import { BRICK, WALL, fromAscii, type Cell, type CombatSkillId, type LevelDef } from './room-format.js'
 
 // NES terrain is two bytes per row, twelve rows per room:

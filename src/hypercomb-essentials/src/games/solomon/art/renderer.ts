@@ -20,7 +20,8 @@
 // NEW engine field is defensive (`?? fallback`) so partial objects (the
 // designer's markers) never throw.
 
-import { Engine, TILE } from '../engine/engine.js'
+import { Engine } from '../engine/engine.js'
+import { TILE } from '../engine/constants.js'
 import { BRICK, CRACKED, WALL, type LevelDef } from '../rooms/room-format.js'
 import {
   C, HUD_H, WALL_S, WALL_SETS, bakeWallTile, brickVariant, glow, sol_hash, sol_hash2, sol_noise, sol_shade, themePal,

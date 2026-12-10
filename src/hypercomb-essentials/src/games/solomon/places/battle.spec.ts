@@ -14,7 +14,9 @@
 
 import { describe, expect, it } from 'vitest'
 import { GOLDEN_WRITE, Trace, readGolden, writeGolden } from './golden-trace.test.js'
-import { Engine, FIGHTERS, SIM_DT, TILE } from '../engine/engine.js'
+import { Engine } from '../engine/engine.js'
+import { SIM_DT, TILE } from '../engine/constants.js'
+import { FIGHTERS } from '../engine/types.js'
 import { COMBAT_SKILLS, EMPTY, WALL, type CombatSkillId, type EnemySpawn, type ItemSpawn, type LevelDef } from '../rooms/room-format.js'
 
 // ── the fixture room ─────────────────────────────────────────────────────

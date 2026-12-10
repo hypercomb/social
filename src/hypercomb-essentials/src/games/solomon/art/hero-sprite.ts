@@ -3,7 +3,8 @@
 // The hero in a room: the body, robe, hat, wand and face, drawn from the
 // engine's state each frame, with the craft helpers only the hero uses.
 
-import { Engine, TILE } from '../engine/engine.js'
+import { Engine } from '../engine/engine.js'
+import { TILE } from '../engine/constants.js'
 import { C, blink, contactShadow, easeOutBack, glow, rr, sol_hash, sol_hash2, sol_shade } from './palette.js'
 
 // ── Dana ────────────────────────────────────────────────────

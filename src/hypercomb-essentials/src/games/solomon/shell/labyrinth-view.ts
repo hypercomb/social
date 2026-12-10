@@ -1,4 +1,5 @@
-import { TILE, type Engine } from '../engine/engine.js'
+import type { Engine } from '../engine/engine.js'
+import { TILE } from '../engine/constants.js'
 import { WALL, BRICK, CRACKED, type Cell, type LevelDef } from '../rooms/room-format.js'
 import { SKILL_NAMES } from '../places/skill-names.js'
 import { bakeRoomRelic, bakeRoomTile, ROOM_GATE_SHIMMER_CSS, ROOM_RELIC_FALLBACK, ROOM_TILE_FALLBACK, ROOM_TILE_VARIANTS, type RoomTileKind } from '../art/labyrinth-tiles.js'

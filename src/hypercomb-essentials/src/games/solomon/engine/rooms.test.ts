@@ -3,7 +3,9 @@
 // The small rooms and stepping helpers the engine specs share. Out of the
 // build and out of spec collection; the specs import it.
 
-import { Engine, SIM_DT, type Enemy } from './engine.js'
+import { Engine } from './engine.js'
+import { SIM_DT } from './constants.js'
+import type { Enemy } from './types.js'
 import { fromAscii } from '../rooms/room-format.js'
 
 /** Advance the sim by `seconds` in exact SIM_DT steps (the overlay's contract). */

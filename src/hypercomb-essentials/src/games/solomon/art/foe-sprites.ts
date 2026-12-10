@@ -3,7 +3,7 @@
 // Every foe in a room, one painter per kind, plus the rift a mirror foe
 // comes out of, and the walker and flyer craft helpers they share.
 
-import { TILE } from '../engine/engine.js'
+import { TILE } from '../engine/constants.js'
 import { C, GROUNDED, blink, cel_body, cel_disc, contactShadow, glow, rr, sol_hash, sol_shade } from './palette.js'
 
 /** Structural view of a foe — the designer synthesizes partial ones, so every

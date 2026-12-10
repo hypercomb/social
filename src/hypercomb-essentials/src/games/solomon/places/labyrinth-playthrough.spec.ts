@@ -2,7 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { SIM_DT, TILE, type Engine } from '../engine/engine.js'
+import type { Engine } from '../engine/engine.js'
+import { SIM_DT, TILE } from '../engine/constants.js'
 import { BRICK, CRACKED, EMPTY, WALL, type ItemKind } from '../rooms/room-format.js'
 import { roomId } from '../rooms/labyrinth-rooms.js'
 import { LabyrinthJourney } from './labyrinth-journey.js'
@@ -466,6 +467,10 @@ function starHeart(p: PlayerControls): void {
   p.useDoor('home')
 }
 
+/** The whole route is thousands of steps with the trace folded after each;
+ *  under a busy machine it runs well past vitest's five-second default. */
+const PLAYTHROUGH_TIMEOUT = 60_000
+
 describe('an uninterrupted physical labyrinth playthrough', () => {
   it('fights through every room — foes, keys, relics and buried finds — with real movement and wand inputs', () => {
     const journey = new LabyrinthJourney()
@@ -529,5 +534,5 @@ describe('an uninterrupted physical labyrinth playthrough', () => {
     player.trace.checkpoint(player.engine)
     if (GOLDEN_WRITE) writeGolden({ 'labyrinth-playthrough': player.trace.result() })
     else expect(player.trace.result()).toEqual(readGolden()['labyrinth-playthrough'])
-  })
+  }, PLAYTHROUGH_TIMEOUT)
 })

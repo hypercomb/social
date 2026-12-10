@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SIM_DT, TILE, type Engine } from '../engine/engine.js'
+import type { Engine } from '../engine/engine.js'
+import { SIM_DT, TILE } from '../engine/constants.js'
 import { BRICK, CRACKED, WALL } from '../rooms/room-format.js'
 import { SIDE_CAVERNS, SideCavernRun, type CavernStep } from '../places/side-cavern.js'
 import { SideCavernRuntime } from './side-cavern-view.js'

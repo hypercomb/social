@@ -5,7 +5,7 @@
 // sprites, the brick and wall bakes, and the small actor helpers (contact
 // shadow, blink, cel-shaded body and disc).
 
-import { TILE } from '../engine/engine.js'
+import { TILE } from '../engine/constants.js'
 
 export const HUD_H = 28
 

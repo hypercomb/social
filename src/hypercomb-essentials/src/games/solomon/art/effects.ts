@@ -3,7 +3,9 @@
 // Shots, embers and the room's effects: secrets glinting, the resonance hum,
 // a find appearing, the wand's target, and the duel's strikes and spells.
 
-import { Engine, TILE, type Fireball, type Shot } from '../engine/engine.js'
+import { Engine } from '../engine/engine.js'
+import { TILE } from '../engine/constants.js'
+import type { Fireball, Shot } from '../engine/types.js'
 import { WALL, type Cell } from '../rooms/room-format.js'
 import { C, glow, glowSprite, sol_hash, sol_hash2, sol_shade } from './palette.js'
 import { dana_star } from './hero-sprite.js'

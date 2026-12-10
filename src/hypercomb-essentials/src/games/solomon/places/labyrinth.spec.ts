@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Engine, TILE } from '../engine/engine.js'
+import { Engine } from '../engine/engine.js'
+import { TILE } from '../engine/constants.js'
 import { BRICK, EMPTY, WALL, type LevelDef } from '../rooms/room-format.js'
 import { LABYRINTHS, ROOM_COLS, ROOM_ROWS, ROOMS, roomId, type RoomDef, type RoomRelic } from '../rooms/labyrinth-rooms.js'
 import { LabyrinthJourney } from './labyrinth-journey.js'

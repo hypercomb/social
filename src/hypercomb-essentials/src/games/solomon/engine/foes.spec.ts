@@ -4,7 +4,9 @@
 // rooms of rooms.test.ts.
 
 import { describe, it } from 'vitest'
-import { Engine, SIM_DT, TILE, type EnemyState } from './engine.js'
+import { Engine } from './engine.js'
+import { SIM_DT, TILE } from './constants.js'
+import type { EnemyState } from './types.js'
 import { EMPTY, fromAscii } from '../rooms/room-format.js'
 import { check } from './check.test.js'
 import { foe, until } from './rooms.test.js'

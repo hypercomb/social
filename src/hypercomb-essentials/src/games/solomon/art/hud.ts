@@ -2,7 +2,8 @@
 //
 // The bar along the top of a room and the duel's own readout.
 
-import { Engine, LIFE_FULL } from '../engine/engine.js'
+import { Engine } from '../engine/engine.js'
+import { LIFE_FULL } from '../engine/constants.js'
 import { C, HUD_H, glow, rr } from './palette.js'
 
 // ── HUD ─────────────────────────────────────────────────────

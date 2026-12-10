@@ -4,7 +4,7 @@
 // carry her out of view. The mouth takes her back up; the way deeper, and
 // any square a story has made lead elsewhere, take her on.
 
-import { SIM_DT, TILE } from '../engine/engine.js'
+import { SIM_DT, TILE } from '../engine/constants.js'
 import { BRICK, CRACKED, WALL, type Cell } from '../rooms/room-format.js'
 import { Renderer } from '../art/renderer.js'
 import { SideCavernRun, type SideCavernDefinition } from '../places/side-cavern.js'
