@@ -10,7 +10,7 @@ import { storyRefs } from './story-when.js'
 import { COMBAT_SKILLS } from '../rooms/room-format.js'
 
 describe('STORY', () => {
-  it('has exactly the twenty-five seats the spec pins, in order', () => {
+  it('has exactly the thirty-four seats the spec pins, in order', () => {
     expect(STORY.map(seat => seat.entrance)).toEqual([
       'island/dawn-shrine', 'island/tide-shrine', 'island/pyramid-shrine',
       'island/wayfarer-cavern', 'wet-steps/stairs-down', 'cistern/stairs-down',
@@ -21,6 +21,10 @@ describe('STORY', () => {
       'labyrinth/sunseed-porch-ii.cell-00-02', 'labyrinth/sunseed-porch-ii.cell-14-02',
       // Appended, never inserted: the Tower, then the newer ways in.
       'island/hexwright-tower', 'island/deer-track',
+      // The picture scenes' seats: two island doors, then the ways out of each picture.
+      'island/spine-stair', 'island/chart-door', 'hexwright-chart-room/pin-spine', 'hexwright-chart-room/painting',
+      'hexwright-lookout/far-cave', 'hexwright-lookout/the-wood', 'hexwright-chart-room/pin-whisperwood',
+      'hexwright-chart-room/pin-wayfarer', 'hexwright-painting/harbour-window',
     ])
   })
 
@@ -64,7 +68,7 @@ describe('PLACES', () => {
       'island', 'labyrinth', 'greenwood', 'root-run', 'the-burrow',
       'wet-steps', 'cistern', 'spring-heart', 'hall-of-hours', 'six-roads', 'accord-sanctum',
       'chandler-house', 'chandler-cellar', 'hollow-grove', 'undercroft', 'the-sump',
-      'hexwright-tower',
+      'hexwright-tower', 'hexwright-lookout', 'hexwright-chart-room', 'hexwright-painting',
     ])
   })
 

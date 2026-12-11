@@ -12,6 +12,7 @@ import { compileTune, tuneSeconds, type TuneSpec } from '../../kit/music.js'
 import { readMember, writeTuneMember, type TuneMember } from '../parts/content-members.js'
 import { MEMBER_LIMITS, REFUSALS, TUNE_MEANING } from '../parts/content-words.js'
 import { BUILT_IN_TUNES, TUNE_CUES } from './tunes.js'
+import { BUILT_IN_TUNE_ROWS } from '../parts/built-ins.js'
 import {
   canonicalTuneMember, canonicalTuneScore, drawTuneStrip, readTune, readTuneMember, readTuneScore, TUNE_FIRST_LINE, tuneFor,
 } from './tune-member.js'
@@ -361,8 +362,9 @@ describe('purity', () => {
     }
   })
 
-  it('the tunes file imports nothing, so it can sit beside the built-in rows', () => {
+  it('the tune texts live once: the tunes are the built-in supplier\'s rows, not a second copy', () => {
+    expect(BUILT_IN_TUNES).toBe(BUILT_IN_TUNE_ROWS)
     const here = dirname(fileURLToPath(import.meta.url))
-    expect(readFileSync(join(here, 'tunes.ts'), 'utf8')).not.toMatch(/^\s*import\b/m)
+    expect(readFileSync(join(here, 'tunes.ts'), 'utf8')).not.toMatch(/'end'/)
   })
 })

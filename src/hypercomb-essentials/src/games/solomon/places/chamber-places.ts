@@ -1,6 +1,6 @@
-// Content: the eight cavern/interior chambers plus the Hollow Grove, built on
-// ChamberModel (chamber.ts). Pure data — no DOM, no storage, no randomness.
-// Zero enemies, zero combat, ever (M11) — that lives entirely in engine.ts's
+// Content: the eleven overhead chambers (two three-floor caverns, Wenna's house and cellar, the Hollow Grove, the Undercroft and the Sump), built on
+// ChamberModel (chamber.ts). Pure data: no DOM, no storage, no randomness.
+// The first nine hold no foes; the Undercroft and the Sump carry prowlers and flitters. No chamber opens a Hush: that lives in engine.ts's
 // separate labyrinth substrate. See src/documentation for the full doctrine;
 // this file is the content role's Phase 2 deliverable (final-spec.md §6).
 import type { ChamberDefinition } from './chamber.js'

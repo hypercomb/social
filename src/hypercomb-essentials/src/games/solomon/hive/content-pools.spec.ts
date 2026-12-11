@@ -127,6 +127,14 @@ const refusals = (state: HexwrightContentState): string[] =>
 afterEach(() => { delete (globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ })
 
 describe('admitting the Tower content', () => {
+  it('admits the twelve built-in tunes with the real tune reader', async () => {
+    const { content } = contentOf([BUILT_IN_SUPPLIER], { tuneReads: undefined })
+    const first = await content.gather().first
+    expect(first.tunes).toHaveLength(12)
+    expect(first.tunes.map(one => one.tune.id)).toContain('wound-tight')
+    expect(refusals(first)).toEqual([])
+  })
+
   it('admits the built-in and pack members from this hive first, then what the hosts offer', async () => {
     const hosts = hostsWorld()
     await hosts.offer('alpha.example', TOWER_WORLD_MEANING, [world('far-halls', 2)])
@@ -181,7 +189,7 @@ describe('admitting the Tower content', () => {
   })
 
   it('refuses a tune whose score does not read, and a text of no Tower meaning', async () => {
-    const { content } = contentOf([BUILT_IN_SUPPLIER, pack('songs', [tune('sweet', 'la la'), tune('sour', 'sour la'), 'solomon:levels 1\nend\n'])])
+    const { content } = contentOf([pack('songs', [tune('sweet', 'la la'), tune('sour', 'sour la'), 'solomon:levels 1\nend\n'])])
     const first = await content.gather().first
     expect(first.tunes.map(one => one.tune.id)).toEqual(['sweet'])
     expect(refusals(first)).toEqual(['solomon:levels pack wrong-key', `${TUNE_MEANING} pack bad-text`].sort())
@@ -273,6 +281,23 @@ describe('a switched-off part keeps its place', () => {
 })
 
 describe('the same climb whatever came first', () => {
+  it('reads an offered room with the real reader and proves it with the real route check', async () => {
+    // A flat floor: Wren walks right over the key to the door. The same room
+    // with a route that stops short, or with no route, is refused unproven.
+    const floor = (id: string, route: readonly string[]): string => [
+      `${TOWER_ROOM_MEANING} 1`, `id ${id}`, 'name A Flat Floor', 'world cellar', 'role opener', 'candle 8000', 'look cellar', 'danger none',
+      'map', '################', ...Array.from({ length: 9 }, () => '#..............#'), '#P..K....D.....#', '################',
+      'route', ...route, 'end', '',
+    ].join('\n')
+    const hosts = hostsWorld()
+    await hosts.offer('alpha.example', TOWER_ROOM_MEANING, [floor('walked', ['4 0', '200 2']), floor('stops-short', ['4 0', '8 2']), floor('unwalked', [])])
+    const { content, proved } = contentOf([BUILT_IN_SUPPLIER], { zones: async () => ['alpha.example'], io: hosts.io, readRoom: undefined, prove: undefined })
+    const full = await content.gather().full
+    expect(proved).toEqual([])
+    expect(ids(full, TOWER_ROOM_MEANING)).toEqual(['walked offered'])
+    expect(refusals(full)).toEqual([`${TOWER_ROOM_MEANING} offered unproven`, `${TOWER_ROOM_MEANING} offered unproven`])
+  })
+
   it('considers the same offered rooms of a world on every gather, whatever was remembered before', async () => {
     const hosts = hostsWorld()
     const texts = Array.from({ length: 34 }, (_, at) => room(`far-${at}`, 'mossy'))

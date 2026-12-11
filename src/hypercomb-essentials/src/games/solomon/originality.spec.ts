@@ -402,10 +402,6 @@ const PACKS = ['tower-common', 'cellar', 'kiln', 'tide', 'loft', 'crown'] as con
  *  fails by name. */
 const bossText = (catalog as Readonly<Record<string, unknown>>)['BOSS_TEXT']
 
-/** The world packs whose rows may still be empty: a pack ships its rows when
- *  its world is written, and an empty pack shows the player nothing. */
-const EMPTY_PACK_ROWS = new Set(['cellar', 'kiln', 'tide', 'loft', 'crown'])
-
 /** The exported tables, with the file each is written in. A table keyed by
  *  ids (skill names, boss words) is given as its values under a visible key. */
 const TABLES: readonly { readonly file: string; readonly name: string; readonly table: unknown }[] = [
@@ -431,7 +427,7 @@ const TABLES: readonly { readonly file: string; readonly name: string; readonly 
     const file = `${GAME}/packs/${pack}/${pack}.rows.ts`
     return { file, name: pack, table: memberRows(packRows(file)) }
   }),
-  { file: `${GAME}/sound/tunes.ts`, name: 'tunes', table: memberRows(BUILT_IN_TUNES) },
+  { file: `${GAME}/parts/built-ins.ts`, name: 'tunes', table: memberRows(BUILT_IN_TUNES) },
   { file: `${GAME}/hive/catalog.ts`, name: 'held-parts', table: { name: Object.values(catalog.HELD_PART_TEXT) } },
   { file: `${GAME}/hive/catalog.ts`, name: 'bosses', table: { name: bossText ? Object.values(bossText) : undefined } },
 ]
@@ -565,7 +561,7 @@ describe('originality: Hexwright is its own game', () => {
 
   it('every table the check walks shows the player words to read', () => {
     const empty = TABLES
-      .filter(entry => inRun(entry.file) && !EMPTY_PACK_ROWS.has(entry.name))
+      .filter(entry => inRun(entry.file))
       .filter(entry => visibleStrings(entry.table, entry.name).length === 0)
     expect(empty.map(entry => `${entry.name} (${entry.file}) gives the check nothing to read`)).toEqual([])
   })

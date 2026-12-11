@@ -1,6 +1,6 @@
 // games/solomon/places/battle.spec.ts
 //
-// The Hush — Solomon's Key's own duel state, weapons, spells and their
+// The Hush — Hexwright's own duel state, weapons, spells and their
 // steles/chests/barriers — exercised entirely through the pure Engine class.
 // No LevelDef here comes from real content (§6.11's placements are stage 2's
 // job, landed in labyrinth.ts's buildRooms()/chamber()); every fixture below

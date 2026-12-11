@@ -8,11 +8,17 @@ import { describe, expect, it } from 'vitest'
 import { ENEMY_KINDS, ITEM_KINDS } from '../rooms/room-format.js'
 import { BUILT_IN_SUPPLIER } from './built-in-supplier.js'
 import { BUILT_IN_FOES, BUILT_IN_ITEMS, BUILT_IN_ROWS, BUILT_IN_TUNE_ROWS } from './built-ins.js'
-import { readMember, writeFoeMember, writeItemMember, type FoeMember, type ItemMember } from './content-members.js'
+import { TUNE_MEANING } from './content-words.js'
+import { FOE_LOOK_WORDS, readMember, writeFoeMember, writeItemMember, type FoeMember, type ItemMember } from './content-members.js'
 
 const FOE_NAMES: Readonly<Record<string, string>> = {
   goblin: 'Bramble imp', gargoil: 'Kiln face', dragon: 'Slag tortoise', saramandor: 'Flint hare', ghost: 'Murk',
   neul: 'Dusk owlet', sparkball: 'Fizz', demonhead: 'Echo', panel: 'Watch glyph',
+}
+/** The look word each foe kind is drawn by (art/foe-sprites.ts FOE_LOOKS). */
+const FOE_LOOKS_BY_KIND: Readonly<Record<string, string>> = {
+  goblin: 'bramble-imp', gargoil: 'kiln-face', dragon: 'slag-tortoise', saramandor: 'flint-hare', ghost: 'murk',
+  neul: 'dusk-owlet', sparkball: 'fizz', demonhead: 'echo', panel: 'watch-glyph',
 }
 const ITEM_NAMES: Readonly<Record<string, string>> = {
   key: 'Key', jewel: 'Hex gem', treasure: 'Purse', bell: 'Chime', fairy: 'Wisp', jar: 'Ember jar', superjar: 'Brimming jar',
@@ -26,8 +32,28 @@ describe('the built-in members', () => {
     expect(BUILT_IN_FOES.map(foe => foe.id).sort()).toEqual([...ENEMY_KINDS].sort())
     for (const foe of BUILT_IN_FOES) {
       expect(foe.name).toBe(FOE_NAMES[foe.id])
-      expect([foe.behaviour, foe.look, foe.speed, foe.wake]).toEqual([foe.id, foe.id, 1, 0])
+      expect([foe.behaviour, foe.look, foe.speed, foe.wake]).toEqual([foe.id, FOE_LOOKS_BY_KIND[foe.id], 1, 0])
     }
+  })
+
+  it('gives each foe the look word its portrait painter draws it by', () => {
+    for (const foe of BUILT_IN_FOES) {
+      expect(FOE_LOOK_WORDS.has(foe.look), foe.look).toBe(true)
+      expect(foe.look).not.toBe(foe.id)
+    }
+  })
+
+  it('ships the twelve built-in tunes, each a tune member with its own id', () => {
+    expect(BUILT_IN_TUNE_ROWS).toHaveLength(12)
+    const ids = new Set<string>()
+    for (const row of BUILT_IN_TUNE_ROWS) {
+      const reading = readMember(row)
+      expect(reading.ok && reading.meaning).toBe(TUNE_MEANING)
+      if (reading.ok) ids.add(reading.value.id)
+    }
+    expect(ids.size).toBe(12)
+    expect(ids).toContain('wound-tight')
+    expect(BUILT_IN_ROWS).toEqual(expect.arrayContaining([...BUILT_IN_TUNE_ROWS]))
   })
 
   it('has one item for each engine item kind, and the glint', () => {

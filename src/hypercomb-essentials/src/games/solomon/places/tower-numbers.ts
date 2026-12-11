@@ -4,6 +4,8 @@
 // the bonuses, the Vault's candle, how long a climb waits for content, and
 // the small rules of the shop, the charms and the keepsakes.
 
+import { VAULT_SPOTS_LIT } from '../rooms/validate-room.js'
+
 /** Every this many points of score is one glint to spend. */
 export const GLINT_POINTS = 5000
 /** A found glint's points. */
@@ -20,8 +22,8 @@ export const SET_BONUS = 5000
 export const SET_LIVES = 1
 /** The Vault room's candle. */
 export const VAULT_CANDLE = 3000
-/** How many of the Vault's glint spots hold a glint. */
-export const VAULT_GLINTS_KEPT = 10
+/** How many of the Vault's glint spots hold a glint: the count its route proof assumes. */
+export const VAULT_GLINTS_KEPT = VAULT_SPOTS_LIT
 /** How long a climb waits for offered content, in milliseconds, before it uses what it has. */
 export const COMPOSE_WAIT_MS = 1000
 /** A held Wax drop refills the candle the first time it falls below this share of the room's start. */

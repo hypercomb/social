@@ -4,6 +4,9 @@
 // event has a sound, a boss hit grows with its damage, and the options'
 // sliders reach the two channels.
 
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { AudioChannel, GameAudio, NoiseOpts, ToneOpts } from '../../audio.js'
 import type { RoomEvent } from '../engine/events.js'
@@ -42,6 +45,8 @@ class ListeningAudio {
   level(channel: AudioChannel, value: number): void { this.levels.push([channel, value]) }
   get asAudio(): GameAudio { return this as unknown as GameAudio }
 }
+
+const here = dirname(fileURLToPath(import.meta.url))
 
 const TOWER_EVENTS: readonly RoomEvent[] = [
   ...DANGER_WORDS.flatMap(danger => (['warn', 'start', 'end'] as const).map((phase): RoomEvent => ({ type: 'danger', danger, phase, cell: null }))),
@@ -132,6 +137,36 @@ describe('setVolumes', () => {
     const audio = new ListeningAudio()
     setVolumes(audio.asAudio, { music: 70, effects: 80 })
     expect(audio.levels).toEqual([['music', 70 / VOLUME_MAX], ['effects', 80 / VOLUME_MAX]])
+  })
+
+  it("runs on the options' own scale", () => {
+    // sound/ may not import hive/, so the two maxima are compared as written.
+    const optionsText = readFileSync(join(here, '..', 'hive', 'options-doc.ts'), 'utf8')
+    expect(Number(/export const LEVEL_MAX = (\d+)/.exec(optionsText)?.[1])).toBe(VOLUME_MAX)
+  })
+})
+
+describe('the Tower runtime', () => {
+  const runtime = (): string => readFileSync(join(here, '..', 'shell', 'tower-runtime.ts'), 'utf8').replace(/\/\/.*$/gm, '')
+  // Only the quoted words handed to .sound(...) count, never a word the file names for another reason.
+  const played = (): Set<string> =>
+    new Set([...runtime().matchAll(/\.sound\(([^)]*)\)/g)].flatMap(call => [...call[1].matchAll(/'([^']+)'/g)].map(word => word[1])))
+
+  it('plays only words that have a recipe', () => {
+    const words = [...played()]
+    expect(words.length).toBeGreaterThan(0)
+    expect(words.filter(word => !Object.hasOwn(SOUND_RECIPES, word))).toEqual([])
+  })
+
+  it('voices its room events through soundOfEvent', () => {
+    expect(runtime()).toMatch(/\bsoundOfEvent\(/)
+  })
+
+  it('plays every word made for its finds, doors and shop', () => {
+    const heard = played()
+    const unheard = ['glint', 'shop-buy', 'shop-short', 'vault-enter', 'vault-leave', 'keepsake', 'set-whole', 'charm', 'room-won', 'landing']
+      .filter(word => !heard.has(word))
+    expect(unheard).toEqual([])
   })
 })
 

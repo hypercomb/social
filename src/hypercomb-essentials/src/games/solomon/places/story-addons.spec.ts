@@ -194,7 +194,7 @@ describe('seating a story add-on', () => {
   })
 
   it('refuses a story that seats the built-in Tower, whole, behind any free entrance', () => {
-    refusesBuiltInSeats('hexwright-tower', ['island/cliff-plot', 'island/chart-door', 'island/spine-stair'])
+    refusesBuiltInSeats('hexwright-tower', ['island/cliff-plot', 'island/lakeside-plot', 'island/tidewater-plot'])
   })
 
   it('installs an add-on whose places are named tower, chart-room and the-lookout: every built-in Hexwright place is named hexwright-', () => {
@@ -218,6 +218,6 @@ describe('seating a story add-on', () => {
       id: 'spec-scene', name: 'A Scene', subtitle: 'Seated only by the game', kind: 'scene',
       entrances: [], arrivals: [{ id: 'view', name: 'A Scene' }],
     })
-    refusesBuiltInSeats('spec-scene', ['island/chart-door', 'island/spine-stair'])
+    refusesBuiltInSeats('spec-scene', ['island/lakeside-plot', 'island/tidewater-plot'])
   })
 })
