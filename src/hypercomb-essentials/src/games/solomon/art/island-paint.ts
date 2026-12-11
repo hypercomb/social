@@ -9,10 +9,23 @@
 // textures, so coasts, forest floors and roads have organic edges instead of
 // square tiles. Terrain changes only when the wand touches it, so each chunk
 // of each layer is baked once and blitted, and a cast forgets just the chunks
-// around its cell. Per frame: water glints, cloud shadows, motes, wand effects
-// and one baked light grade. No shadowBlur.
+// around its cell. Per frame: water glints, cloud shadows, high wisps, motes,
+// wand effects, the light from the ways in and one baked light grade. No
+// shadowBlur.
+//
+// The ground carries its shape: the island's height lights its slopes from
+// the upper left and shades its hollows, the range wears an inked crest,
+// cliff faces stand as tall as the drop below them, and climbing roads are
+// cut into terraces. The ways in — cave mouths, the stair into the mountains,
+// trails into the woods — are baked into the ground (island-features.ts).
 
-import { islandHash, terrainColor, type Island, type IslandHouse, type IslandTerrain } from '../places/island.js'
+import { islandHash, isWalkableTerrain, terrainColor, type Island, type IslandHouse, type IslandPoint, type IslandTerrain } from '../places/island.js'
+import { breakCrest, drawFeature, drawFeatureBreath, featureBounds, type FeatureRect, type IslandFeature } from './island-features.js'
+import {
+  DEPTH_FAR, DEPTH_NEAR, STEEP_ROAD, ambientOcclusion, cliffFaceHeight, distanceToLand, drawRidge, occlusionPicture,
+  reliefPicture, reliefRaster, ridgeCrest, roadGradient, screeStones, underCanopy,
+} from './island-relief.js'
+import { WORLD_PALETTE, paletteInkWidth, type IslandLight } from './world-palette.js'
 
 const CHUNK = 12
 const TAU = Math.PI * 2
@@ -42,6 +55,54 @@ const FLOWER_COLORS = ['#f4e27c', '#f3a6c9', '#ffffff', '#b9a8f4'] as const
 interface Cell { col: number; row: number; terrain: IslandTerrain; x: number; y: number; grain: number }
 type Layer = 'ground' | 'above'
 
+/** A moving camera spends at most this long a frame baking chunks; at least
+ *  one is always baked, and a cold open bakes every chunk it shows. */
+export const BAKE_BUDGET_MS = 4
+/** High cloud wisps: how many, how fast they drift (cells a second), and how
+ *  much faster than the ground they slide past. */
+const WISPS = 8
+const WISP_DRIFT = 0.6
+const WISP_PARALLAX = 1.15
+
+export interface IslandPaintOptions {
+  /** The ways in the ground draws: cave mouths, the stair, trails, a lantern by a door. */
+  readonly features?: readonly IslandFeature[]
+  /** How the place is lit; the island is lit by day. */
+  readonly light?: IslandLight
+  /** Milliseconds, for the bake budget. */
+  readonly clock?: () => number
+  /** True while motion should be held still (reduced motion). */
+  readonly still?: () => boolean
+  /** Told each chunk position (`col,row`) as it is baked. */
+  readonly onBake?: (chunk: string) => void
+}
+
+/** What the relief draws from, worked out once for each island. */
+interface IslandRelief { readonly distance: Uint8Array; readonly occlusion: HTMLCanvasElement | null; readonly ridge: readonly RidgeLine[] }
+/** One line of the crest, with the cells it spans, so a chunk draws only the lines that reach it. */
+interface RidgeLine { readonly points: IslandPoint[]; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
+function ridgeLine(points: IslandPoint[]): RidgeLine {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const point of points) { x0 = Math.min(x0, point.x); y0 = Math.min(y0, point.y); x1 = Math.max(x1, point.x); y1 = Math.max(y1, point.y) }
+  return { points, x0, y0, x1, y1 }
+}
+const RELIEF = new WeakMap<Island, IslandRelief>()
+function reliefOf(island: Island): IslandRelief {
+  let relief = RELIEF.get(island)
+  if (!relief) RELIEF.set(island, relief = { distance: distanceToLand(island), occlusion: occlusionPicture(island, ambientOcclusion(island)), ridge: ridgeCrest(island).map(ridgeLine) })
+  return relief
+}
+
+/** The reduced-motion query, asked for once; its answer is read live. */
+let motionQuery: MediaQueryList | null | undefined
+function reducedMotion(): boolean {
+  if (motionQuery === undefined) {
+    try { motionQuery = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null } catch { motionQuery = null }
+  }
+  return motionQuery?.matches === true
+}
+function now(): number { return globalThis.performance?.now() ?? Date.now() }
+
 export class IslandPainter {
   readonly #island: Island
   readonly #terrainAt: TerrainLookup
@@ -50,36 +111,74 @@ export class IslandPainter {
    *  of their own. Optional: every existing caller (no third argument)
    *  paints exactly as before. */
   readonly #seatedArea: ((col: number, row: number) => boolean) | null
+  readonly #features: readonly { readonly feature: IslandFeature; readonly bounds: FeatureRect }[]
+  /** The passes, whose notches break the crest line. */
+  readonly #passes: readonly IslandFeature[]
+  readonly #light: IslandLight
+  readonly #clock: () => number
+  readonly #still: () => boolean
+  readonly #onBake: ((chunk: string) => void) | null
   /** Baked chunks by layer and position; null records a chunk with nothing on it. */
   readonly #chunks = new Map<string, HTMLCanvasElement | null>()
+  /** Chunk positions a wand cast forgot: on screen they bake in the next
+   *  frame whatever the budget, so a cast never opens a hole by the player. */
+  readonly #stale = new Set<string>()
   readonly #textures = new Map<string, CanvasPattern | null>()
   #scale = ''
   #cloud: HTMLCanvasElement | null | undefined
+  #wisp: HTMLCanvasElement | null | undefined
   #grading: { key: string; canvas: HTMLCanvasElement | null } = { key: '', canvas: null }
 
-  constructor(island: Island, terrainAt: TerrainLookup, seatedArea?: (col: number, row: number) => boolean) {
+  constructor(island: Island, terrainAt: TerrainLookup, seatedArea?: (col: number, row: number) => boolean, options: IslandPaintOptions = {}) {
     this.#island = island
     this.#terrainAt = terrainAt
     this.#seatedArea = seatedArea ?? null
+    this.#features = (options.features ?? []).map(feature => ({ feature, bounds: featureBounds(feature) }))
+    this.#passes = (options.features ?? []).filter(feature => feature.look === 'pass' && feature.notch)
+    this.#light = options.light ?? 'day'
+    this.#clock = options.clock ?? now
+    this.#still = options.still ?? reducedMotion
+    this.#onBake = options.onBake ?? null
   }
 
   paint(ground: CanvasRenderingContext2D, above: CanvasRenderingContext2D | null, camera: IslandCamera, time: number): void {
     const { tile, dpr, x, y, width, height } = camera
     const scale = `${tile}:${dpr}`
-    if (scale !== this.#scale) { this.#chunks.clear(); this.#scale = scale }
+    if (scale !== this.#scale) { this.#chunks.clear(); this.#stale.clear(); this.#scale = scale }
     ground.setTransform(dpr, 0, 0, dpr, 0, 0)
     ground.fillStyle = TEXTURES.deep.fallback
     ground.fillRect(0, 0, width, height)
     above?.setTransform(dpr, 0, 0, dpr, 0, 0)
     above?.clearRect(0, 0, width, height)
     const span = CHUNK * tile
-    const c0 = Math.max(0, Math.floor(x / span)), c1 = Math.min(Math.ceil(this.#island.cols / CHUNK) - 1, Math.floor((x + width) / span))
-    const r0 = Math.max(0, Math.floor(y / span)), r1 = Math.min(Math.ceil(this.#island.rows / CHUNK) - 1, Math.floor((y + height) / span))
+    const lastCol = Math.ceil(this.#island.cols / CHUNK) - 1, lastRow = Math.ceil(this.#island.rows / CHUNK) - 1
+    const c0 = Math.max(0, Math.floor(x / span)), c1 = Math.min(lastCol, Math.floor((x + width) / span))
+    const r0 = Math.max(0, Math.floor(y / span)), r1 = Math.min(lastRow, Math.floor((y + height) / span))
+    // A view with nothing baked yet (an open, a resize, a jump) bakes all it
+    // shows before it is seen; a moving one bakes within the frame's budget,
+    // and what waits shows the sea for a frame.
+    let cold = true
+    for (let row = r0; row <= r1 && cold; row++) for (let col = c0; col <= c1; col++) if (this.#chunks.has(`ground:${col},${row}`)) { cold = false; break }
+    const started = this.#clock()
+    let baked = 0
     for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) {
-      const floor = this.#chunk('ground', col, row, tile, dpr)
+      if (!this.#chunks.has(`ground:${col},${row}`)) {
+        if (!cold && baked > 0 && !this.#stale.has(`${col},${row}`) && this.#clock() - started >= BAKE_BUDGET_MS) continue
+        this.#bake(col, row, tile, dpr)
+        baked++
+      }
+      const floor = this.#cached('ground', col, row)
       if (floor) ground.drawImage(floor, col * span - x, row * span - y, span, span)
-      const rising = above ? this.#chunk('above', col, row, tile, dpr) : null
+      const rising = above ? this.#cached('above', col, row) : null
       if (rising && above) above.drawImage(rising, col * span - x, row * span - y, span, span)
+    }
+    // Time to spare: bake the ring around the view, so a walk meets land.
+    if (!cold) {
+      for (let row = Math.max(0, r0 - 1); row <= Math.min(lastRow, r1 + 1); row++) for (let col = Math.max(0, c0 - 1); col <= Math.min(lastCol, c1 + 1); col++) {
+        if (this.#chunks.has(`ground:${col},${row}`)) continue
+        if (this.#clock() - started >= BAKE_BUDGET_MS) break
+        this.#bake(col, row, tile, dpr)
+      }
     }
     // Keep what is on screen plus a ring around it; the oldest bakes go first.
     const keep = 2 * (c1 - c0 + 3) * (r1 - r0 + 3)
@@ -87,13 +186,17 @@ export class IslandPainter {
     this.#water(ground, camera, time)
   }
 
-  /** Everything over the people: cloud shadows, the wand, motes and the light. */
+  /** Everything over the people: cloud shadows and high wisps, the wand,
+   *  motes, the light from the ways in, and the light over all. */
   paintOverlay(ctx: CanvasRenderingContext2D, camera: IslandCamera, time: number, bursts: readonly WandBurst[], reticle: { col: number; row: number } | null): void {
     ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0)
+    const still = this.#still()
     this.#clouds(ctx, camera, time)
+    if (!still) this.#wisps(ctx, camera, time)
     if (reticle) drawReticle(ctx, camera, reticle, time)
     for (const burst of bursts) drawBurst(ctx, camera, burst)
     drawMotes(ctx, camera, time)
+    this.#breath(ctx, camera, time, still)
     this.#grade(ctx, camera)
   }
 
@@ -101,6 +204,7 @@ export class IslandPainter {
   invalidate(col: number, row: number): void {
     for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) {
       const key = `${Math.floor((col + dc) / CHUNK)},${Math.floor((row + dr) / CHUNK)}`
+      if (this.#chunks.has(`ground:${key}`)) this.#stale.add(key)
       this.#chunks.delete(`ground:${key}`)
       this.#chunks.delete(`above:${key}`)
     }
@@ -126,14 +230,25 @@ export class IslandPainter {
     return canvas
   }
 
-  #chunk(layer: Layer, chunkCol: number, chunkRow: number, tile: number, dpr: number): HTMLCanvasElement | null {
+  /** A baked chunk, touched so it is the last to be forgotten. */
+  #cached(layer: Layer, chunkCol: number, chunkRow: number): HTMLCanvasElement | null {
     const key = `${layer}:${chunkCol},${chunkRow}`
-    if (this.#chunks.has(key)) {
-      const cached = this.#chunks.get(key) ?? null
-      this.#chunks.delete(key)
-      this.#chunks.set(key, cached)
-      return cached
-    }
+    const cached = this.#chunks.get(key) ?? null
+    this.#chunks.delete(key)
+    this.#chunks.set(key, cached)
+    return cached
+  }
+
+  /** Bakes both layers of one chunk. */
+  #bake(chunkCol: number, chunkRow: number, tile: number, dpr: number): void {
+    const position = `${chunkCol},${chunkRow}`
+    this.#chunks.set(`ground:${position}`, this.#bakeLayer('ground', chunkCol, chunkRow, tile, dpr))
+    this.#chunks.set(`above:${position}`, this.#bakeLayer('above', chunkCol, chunkRow, tile, dpr))
+    this.#stale.delete(position)
+    this.#onBake?.(position)
+  }
+
+  #bakeLayer(layer: Layer, chunkCol: number, chunkRow: number, tile: number, dpr: number): HTMLCanvasElement | null {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = Math.ceil(CHUNK * tile * dpr)
     const ctx = canvasContext(canvas)
@@ -141,23 +256,28 @@ export class IslandPainter {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     const col0 = chunkCol * CHUNK, row0 = chunkRow * CHUNK
     const drew = layer === 'ground' ? this.#bakeGround(ctx, col0, row0, tile, dpr) : this.#bakeAbove(ctx, col0, row0, tile)
-    const baked = drew ? canvas : null
-    this.#chunks.set(key, baked)
-    return baked
+    return drew ? canvas : null
+  }
+
+  /** The ways in whose pictures reach into the chunk at (col0, row0). */
+  #featuresIn(col0: number, row0: number): IslandFeature[] {
+    return this.#features.filter(({ bounds }) => bounds.x1 > col0 && bounds.x0 < col0 + CHUNK && bounds.y1 > row0 && bounds.y0 < row0 + CHUNK).map(({ feature }) => feature)
   }
 
   #bakeGround(ctx: CanvasRenderingContext2D, col0: number, row0: number, tile: number, dpr: number): boolean {
     const at = this.#terrainAt
+    const island = this.#island
+    const relief = reliefOf(island)
     const texture = (name: TextureName): string | CanvasPattern => this.#texture(ctx, name, col0, row0, tile, dpr)
     const cells: Cell[] = []
     for (let row = -2; row < CHUNK + 2; row++) for (let col = -2; col < CHUNK + 2; col++) {
       const c = col0 + col, r = row0 + row
       cells.push({ col: c, row: r, terrain: at(c, r), x: col * tile, y: row * tile, grain: islandHash(c, r, 51) })
     }
-    const union = (test: (t: IslandTerrain) => boolean, radius: number, lift = 0): Path2D => {
+    const union = (test: (cell: Cell) => boolean, radius: number, lift = 0): Path2D => {
       const path = new Path2D()
       for (const cell of cells) {
-        if (!test(cell.terrain)) continue
+        if (!test(cell)) continue
         const r = radius * tile * (0.93 + cell.grain * 0.14)
         const cx = cell.x + tile / 2, cy = cell.y + tile / 2 + lift * tile
         path.moveTo(cx + r, cy)
@@ -165,26 +285,49 @@ export class IslandPainter {
       }
       return path
     }
+    const of = (test: (t: IslandTerrain) => boolean) => (cell: Cell): boolean => test(cell.terrain)
     const fill = (style: string | CanvasPattern, path: Path2D): void => { ctx.fillStyle = style; ctx.fill(path) }
+    const ox = -col0 * tile, oy = -row0 * tile
+    const features = this.#featuresIn(col0, row0)
 
     ctx.fillStyle = texture('deep')
     ctx.fillRect(0, 0, CHUNK * tile, CHUNK * tile)
-    fill(texture('shallow'), union(isLand, 1.45))
-    fill(texture('shallow'), union(t => isWater(t) && t !== 'deep', 0.8))
+    // The open sea darkens in two bands as it leaves the land behind.
+    const offshore = (away: number) => (cell: Cell): boolean => {
+      if (cell.col < 0 || cell.row < 0 || cell.col >= island.cols || cell.row >= island.rows) return true
+      return relief.distance[cell.row * island.cols + cell.col]! >= away
+    }
+    fill('rgba(10, 30, 50, 0.18)', union(offshore(DEPTH_NEAR), 0.78))
+    fill('rgba(10, 30, 50, 0.17)', union(offshore(DEPTH_FAR + 1), 0.78))
+    fill(texture('shallow'), union(of(isLand), 1.45))
+    fill(texture('shallow'), union(of(t => isWater(t) && t !== 'deep'), 0.8))
     // Foam posterises into two bands — a wide soft outer edge, a brighter lip —
     // plus one ink shoreline traced along the same path the bright lip uses.
-    const shoreline = union(isLand, 0.9)
-    fill('rgba(236, 250, 252, 0.3)', union(isLand, 0.94))
+    const shoreline = union(of(isLand), 0.9)
+    fill('rgba(236, 250, 252, 0.3)', union(of(isLand), 0.94))
     fill('rgba(236, 250, 252, 0.6)', shoreline)
     ctx.strokeStyle = 'rgba(28, 18, 10, 0.35)'
     ctx.lineWidth = inkWidth(0.8, tile)
     ctx.stroke(shoreline)
-    fill('#5a4630', union(isLand, 0.74, 0.16))
-    fill(texture('sand'), union(isLand, 0.74))
-    fill(texture('grass'), union(isGrassy, 0.66))
-    fill(texture('forest'), union(t => t === 'tree', 0.62))
-    fill('rgba(196, 226, 132, 0.2)', union(t => t === 'hill', 0.5, -0.12))
-    fill('rgba(28, 48, 20, 0.2)', union(t => t === 'hill', 0.48, 0.24))
+    fill('#5a4630', union(of(isLand), 0.74, 0.16))
+    fill(texture('sand'), union(of(isLand), 0.74))
+    fill(texture('grass'), union(of(isGrassy), 0.66))
+    fill(texture('forest'), union(of(t => t === 'tree'), 0.62))
+    fill('rgba(196, 226, 132, 0.2)', union(of(t => t === 'hill'), 0.5, -0.12))
+    fill('rgba(28, 48, 20, 0.2)', union(of(t => t === 'hill'), 0.48, 0.24))
+    fill(texture('rock'), union(of(isHighland), 0.66))
+    fill(texture('snow'), union(of(t => t === 'snow'), 0.6))
+
+    // Light on the slopes from the upper left, then shade in the hollows and
+    // at the feet of solid things.
+    const relieved = reliefPicture(reliefRaster(island, col0 - 1, row0 - 1, CHUNK + 2, CHUNK + 2))
+    ctx.imageSmoothingEnabled = true
+    if (relieved) ctx.drawImage(relieved, -tile, -tile, (CHUNK + 2) * tile, (CHUNK + 2) * tile)
+    if (relief.occlusion) {
+      const sc0 = Math.max(0, col0 - 2), sr0 = Math.max(0, row0 - 2)
+      const sc1 = Math.min(island.cols, col0 + CHUNK + 2), sr1 = Math.min(island.rows, row0 + CHUNK + 2)
+      if (sc1 > sc0 && sr1 > sr0) ctx.drawImage(relief.occlusion, sc0, sr0, sc1 - sc0, sr1 - sr0, (sc0 - col0) * tile, (sr0 - row0) * tile, (sc1 - sc0) * tile, (sr1 - sr0) * tile)
+    }
 
     const roads = (width: number): Path2D => {
       const path = new Path2D()
@@ -214,8 +357,6 @@ export class IslandPainter {
     }
     fill('rgba(70, 58, 44, 0.45)', floors(0.1))
     fill(texture('cobble'), floors(0.04))
-    fill(texture('rock'), union(isHighland, 0.66))
-    fill(texture('snow'), union(t => t === 'snow', 0.6))
 
     // A seated area's own ground, tinted where its trees close over it — under
     // the cell's ordinary decor, never replacing it.
@@ -225,11 +366,24 @@ export class IslandPainter {
       }
     }
 
+    // The crest of the range, before the faces that fall from it, broken
+    // where a pass's stair climbs through it.
+    const reach = 1
+    const near = relief.ridge.filter(line => line.x1 >= col0 - reach && line.x0 <= col0 + CHUNK + reach && line.y1 >= row0 - reach && line.y0 <= row0 + CHUNK + reach).map(line => line.points)
+    const crest = this.#passes.length ? breakCrest(near, this.#passes) : near
+    drawRidge(ctx, crest, ox, oy, tile, at, px => inkWidth(px, tile))
+
     for (const cell of cells) {
       if (cell.col < col0 - 1 || cell.col > col0 + CHUNK || cell.row < row0 - 1 || cell.row > row0 + CHUNK) continue
       const { x, y, terrain, grain } = cell
       if (isHighland(terrain)) {
-        if (!isHighland(at(cell.col, cell.row + 1))) drawCliff(ctx, x, y, tile, terrain === 'snow', grain)
+        if (!isHighland(at(cell.col, cell.row + 1))) drawCliff(ctx, x, y, tile, terrain === 'snow', grain, cliffFaceHeight(island, cell.col, cell.row))
+        continue
+      }
+      if (terrain === 'path') {
+        if (underCanopy(at, cell.col, cell.row)) drawCanopyRoad(ctx, x, y, tile, cell.col, cell.row, at)
+        const slope = roadGradient(island, cell.col, cell.row)
+        if (slope.steepness > STEEP_ROAD) drawTerrace(ctx, x, y, tile, slope.downX, slope.downY)
       } else if (terrain === 'grass' || terrain === 'sand' || terrain === 'hill') drawDecor(ctx, x, y, tile, terrain, cell.col, cell.row, at)
       else if (terrain === 'tree') drawTrunk(ctx, x, y, tile)
       else if (terrain === 'bridge') drawBridge(ctx, x, y, tile, isRoad(at(cell.col - 1, cell.row)) || isRoad(at(cell.col + 1, cell.row)))
@@ -239,7 +393,10 @@ export class IslandPainter {
         if (terrain === 'stone') drawStone(ctx, x, y, tile)
       } else if (terrain === 'rubble') drawRubble(ctx, x, y, tile, cell.col, cell.row)
       else if (isBlock(terrain)) drawBlock(ctx, x, y, tile, terrain, grain)
+      // Loose stone fanned out at the foot of a cliff face.
+      if (isWalkableTerrain(terrain) && isHighland(at(cell.col, cell.row - 1))) drawScree(ctx, x, y, tile, cell.col, cell.row)
     }
+    for (const feature of features) drawFeature(ctx, feature, 'under', ox, oy, tile)
     // The lower part of each crown stays in its own row; it may spill sideways.
     for (let row = 0; row < CHUNK; row++) {
       clipBand(ctx, row * tile, tile, () => {
@@ -248,10 +405,11 @@ export class IslandPainter {
         }
       })
     }
-    for (const house of this.#island.houses) {
+    for (const house of island.houses) {
       if (!overlaps(house.x - 1, house.y, house.w + 2, house.h + 1, col0, row0)) continue
       clipBand(ctx, (house.y - row0) * tile, (house.h + 0.2) * tile, () => drawHouse(ctx, house, (house.x - col0) * tile, (house.y - row0) * tile, tile))
     }
+    for (const feature of features) drawFeature(ctx, feature, 'over', ox, oy, tile)
     return true
   }
 
@@ -273,6 +431,7 @@ export class IslandPainter {
       drew = true
       clipBand(ctx, (house.y - 1 - row0) * tile, tile, () => drawHouse(ctx, house, (house.x - col0) * tile, (house.y - row0) * tile, tile))
     }
+    for (const feature of this.#featuresIn(col0, row0)) if (drawFeature(ctx, feature, 'above', -col0 * tile, -row0 * tile, tile)) drew = true
     return drew
   }
 
@@ -344,8 +503,37 @@ export class IslandPainter {
     ctx.globalAlpha = 1
   }
 
+  /** Thin high cloud, sliding past faster than the ground below it. */
+  #wisps(ctx: CanvasRenderingContext2D, camera: IslandCamera, time: number): void {
+    if (this.#wisp === undefined) this.#wisp = wispSprite()
+    const wisp = this.#wisp
+    if (!wisp) return
+    const { tile } = camera
+    const w = tile * 12, h = tile * 2.4
+    const spanX = this.#island.cols * tile * WISP_PARALLAX + w, spanY = this.#island.rows * tile * WISP_PARALLAX
+    ctx.globalAlpha = 0.07
+    for (let k = 0; k < WISPS; k++) {
+      const along = islandHash(k, 11, 89) * spanX + time * WISP_DRIFT * tile * WISP_PARALLAX
+      const sx = (along % spanX) - w - camera.x * WISP_PARALLAX
+      const sy = islandHash(k, 12, 89) * spanY - camera.y * WISP_PARALLAX
+      if (sx > camera.width || sx + w < 0 || sy > camera.height || sy + h < 0) continue
+      ctx.drawImage(wisp, sx, sy, w, h)
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** The light the ways in give off: only those on screen. */
+  #breath(ctx: CanvasRenderingContext2D, camera: IslandCamera, time: number, still: boolean): void {
+    const { tile } = camera
+    const c0 = camera.x / tile, r0 = camera.y / tile, c1 = (camera.x + camera.width) / tile, r1 = (camera.y + camera.height) / tile
+    for (const { feature, bounds } of this.#features) {
+      if (bounds.x1 < c0 - 1 || bounds.x0 > c1 + 1 || bounds.y1 < r0 - 1 || bounds.y0 > r1 + 1) continue
+      drawFeatureBreath(ctx, feature, -camera.x, -camera.y, tile, time, still)
+    }
+  }
+
   #grade(ctx: CanvasRenderingContext2D, camera: IslandCamera): void {
-    const key = `${camera.width}x${camera.height}`
+    const key = `${camera.width}x${camera.height}:${this.#light}`
     if (this.#grading.key !== key) {
       const canvas = document.createElement('canvas')
       canvas.width = Math.max(1, Math.round(camera.width / 2))
@@ -353,6 +541,11 @@ export class IslandPainter {
       const g = canvasContext(canvas)
       if (g) {
         const w = canvas.width, h = canvas.height
+        // The place's own light first: dawn, dusk and night tint it; day is clear.
+        if (this.#light !== 'day') {
+          g.fillStyle = WORLD_PALETTE.light[this.#light]
+          g.fillRect(0, 0, w, h)
+        }
         const light = g.createLinearGradient(0, 0, 0, h)
         light.addColorStop(0, 'rgba(255, 232, 180, 0.12)')
         light.addColorStop(0.45, 'rgba(255, 232, 180, 0)')
@@ -393,9 +586,9 @@ function tint(hex: string, amount: number): string {
   return `rgb(${channel(16)}, ${channel(8)}, ${channel(0)})`
 }
 
-// ── the Dana language: flat colour, one wedge, one ink line ──
+// ── ink and cel: flat colour, one wedge, one ink line ──
 
-const INK = '#1c1230'
+const INK = WORLD_PALETTE.ink
 
 /** Lighten (t>0) / darken (t<0) a #rrggbb toward white / black — the same
  *  recipe as renderer.ts's `sol_shade`, duplicated here since that function
@@ -410,7 +603,7 @@ function shade(hex: string, t: number): string {
 
 /** An ink stroke width in local pixels: the art spec's numbers are given at
  *  `TILE = 32`, so a `px` reference scales by this cell's own size `s`. */
-function inkWidth(px: number, s: number): number { return Math.max(1, px / 32 * s) }
+function inkWidth(px: number, s: number): number { return paletteInkWidth(px, s) }
 
 function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   const radius = Math.min(r, w / 2, h / 2)
@@ -430,56 +623,65 @@ function ellipse(ctx: CanvasRenderingContext2D, color: string | CanvasGradient, 
   ctx.fill()
 }
 
-function hexagramPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
-  ctx.beginPath()
-  for (const start of [-Math.PI / 2, Math.PI / 2]) {
-    for (let k = 0; k <= 3; k++) {
-      const angle = start + k * TAU / 3
-      if (k === 0) ctx.moveTo(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r)
-      else ctx.lineTo(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r)
-    }
-  }
-}
-
 // ── cells ──────────────────────────────────────────────────
 
-function drawCliff(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, snow: boolean, grain: number): void {
-  ellipse(ctx, 'rgba(18, 20, 14, 0.3)', x + 0.5 * s, y + 1.1 * s, 0.66 * s, 0.15 * s)
-  const top = y + 0.44 * s, bottom = y + 1.06 * s
-  const faceX = x - 0.12 * s, faceW = 1.24 * s, split = top + (bottom - top) * 0.6
+/** A cliff face seen from the front: three strata, lit on top and shaded
+ *  below, split by fissures, as tall as the drop to the cell below it, with
+ *  a shadow cast on the ground at its foot. On snow, a lip of snow tops it. */
+function drawCliff(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, snow: boolean, grain: number, faceHeight: number): void {
+  const P = WORLD_PALETTE
+  ctx.fillStyle = 'rgba(28, 22, 52, 0.22)'
+  ctx.fillRect(x - 0.1 * s, y + 1.02 * s, 1.2 * s, 0.3 * s)
+  const bottom = y + 1.06 * s, top = bottom - faceHeight * s
+  const faceX = x - 0.12 * s, faceW = 1.24 * s
+  const litEnd = top + (bottom - top) * 0.35, shadeStart = bottom - (bottom - top) * 0.3
+  const tones = snow ? [P.snow.base, P.snow.shade, '#8d9cb0'] : [P.rock.lit, P.rock.base, P.rock.shade]
   ctx.save()
   roundedRect(ctx, faceX, top, faceW, bottom - top, 0.14 * s)
   ctx.clip()
-  ctx.fillStyle = snow ? '#a4aeb6' : '#968c79'
-  ctx.fillRect(faceX, top, faceW, split - top)
-  ctx.fillStyle = snow ? '#586069' : '#4a433a'
-  ctx.fillRect(faceX, split, faceW, bottom - split)
-  ctx.restore()
-  ctx.strokeStyle = INK
-  ctx.lineWidth = inkWidth(0.9, s)
-  ctx.beginPath()
-  ctx.moveTo(faceX, split)
-  ctx.lineTo(faceX + faceW, split)
-  ctx.stroke()
-  for (let k = 0; k < 4; k++) {
-    const sx = x + (0.02 + k * 0.27 + grain * 0.08) * s
+  ctx.fillStyle = tones[0]!
+  ctx.fillRect(faceX, top, faceW, litEnd - top)
+  ctx.fillStyle = tones[1]!
+  ctx.fillRect(faceX, litEnd, faceW, shadeStart - litEnd)
+  ctx.fillStyle = tones[2]!
+  ctx.fillRect(faceX, shadeStart, faceW, bottom - shadeStart)
+  // Fissures, each with a darker wedge on its right, away from the light.
+  const fissures = 3 + Math.floor(grain * 3)
+  for (let k = 0; k < fissures; k++) {
+    const sx = x + (0.06 + (k + islandHash(k, Math.round(grain * 997), 31) * 0.6) / fissures * 0.92) * s
+    const lean = (islandHash(k, Math.round(grain * 997), 37) - 0.5) * 0.08 * s
     ctx.beginPath()
-    ctx.moveTo(sx, top + 0.08 * s)
-    ctx.lineTo(sx + 0.05 * s, bottom - 0.1 * s)
-    ctx.lineTo(sx + 0.1 * s, bottom - 0.1 * s)
-    ctx.lineTo(sx + 0.06 * s, top + 0.08 * s)
+    ctx.moveTo(sx, top + 0.06 * s)
+    ctx.lineTo(sx + lean, bottom - 0.08 * s)
+    ctx.lineTo(sx + lean + 0.08 * s, bottom - 0.08 * s)
+    ctx.lineTo(sx + 0.05 * s, top + 0.06 * s)
     ctx.closePath()
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.22)'
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)'
     ctx.fill()
+    ctx.beginPath()
+    ctx.moveTo(sx, top + 0.06 * s)
+    ctx.lineTo(sx + lean, bottom - 0.08 * s)
     ctx.strokeStyle = INK
     ctx.lineWidth = inkWidth(0.7, s)
     ctx.stroke()
   }
+  ctx.restore()
+  ctx.strokeStyle = INK
+  ctx.lineWidth = inkWidth(0.9, s)
+  ctx.beginPath()
+  ctx.moveTo(faceX, litEnd)
+  ctx.lineTo(faceX + faceW, litEnd)
+  ctx.moveTo(faceX, shadeStart)
+  ctx.lineTo(faceX + faceW, shadeStart)
+  ctx.stroke()
   ctx.fillStyle = 'rgba(255, 255, 255, 0.16)'
   ctx.fillRect(x - 0.1 * s, top, 1.2 * s, 0.06 * s)
   if (snow) {
-    ctx.fillStyle = '#f3f7fa'
-    roundedRect(ctx, x - 0.1 * s, top - 0.05 * s, 1.2 * s, 0.1 * s, 0.05 * s)
+    ctx.fillStyle = P.snow.shade
+    roundedRect(ctx, x - 0.12 * s, top - 0.02 * s, 1.24 * s, 0.14 * s, 0.07 * s)
+    ctx.fill()
+    ctx.fillStyle = P.snow.lit
+    roundedRect(ctx, x - 0.12 * s, top - 0.07 * s, 1.24 * s, 0.12 * s, 0.06 * s)
     ctx.fill()
   }
   ctx.strokeStyle = INK
@@ -487,6 +689,114 @@ function drawCliff(ctx: CanvasRenderingContext2D, x: number, y: number, s: numbe
   ctx.lineJoin = 'round'
   roundedRect(ctx, faceX, top, faceW, bottom - top, 0.14 * s)
   ctx.stroke()
+}
+
+/** Loose stones fanned across the top of a cell at the foot of a face. */
+function drawScree(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, col: number, row: number): void {
+  const P = WORLD_PALETTE
+  for (const stone of screeStones(col, row)) {
+    const sx = x + stone.x * s, sy = y + stone.y * s, r = stone.r * s
+    ctx.fillStyle = stone.dark ? P.stone.shade : P.stone.base
+    ctx.beginPath()
+    ctx.ellipse(sx, sy, r, r * 0.7, 0, 0, TAU)
+    ctx.fill()
+    ctx.strokeStyle = INK
+    ctx.lineWidth = inkWidth(0.4, s)
+    ctx.stroke()
+  }
+}
+
+/** A climbing road cut into terraces: a retaining edge of set stones on its
+ *  downhill side, and steps across it. `downX`, `downY` point downhill. */
+function drawTerrace(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, downX: number, downY: number): void {
+  const P = WORLD_PALETTE
+  const cx = x + 0.5 * s, cy = y + 0.5 * s
+  const alongX = -downY, alongY = downX
+  const edgeX = cx + downX * 0.38 * s, edgeY = cy + downY * 0.38 * s
+  ctx.strokeStyle = P.road.edge
+  ctx.lineWidth = Math.max(1, 0.08 * s)
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(edgeX - alongX * 0.45 * s, edgeY - alongY * 0.45 * s)
+  ctx.lineTo(edgeX + alongX * 0.45 * s, edgeY + alongY * 0.45 * s)
+  ctx.stroke()
+  ctx.fillStyle = P.stone.lit
+  for (let t = -0.3; t <= 0.31; t += 0.3) {
+    ctx.beginPath()
+    ctx.arc(edgeX + alongX * t * s, edgeY + alongY * t * s, 0.035 * s, 0, TAU)
+    ctx.fill()
+  }
+  ctx.strokeStyle = P.road.step
+  ctx.lineWidth = inkWidth(0.7, s)
+  ctx.beginPath()
+  for (const t of [-0.25, 0.25]) {
+    const tx = cx + downX * t * s, ty = cy + downY * t * s
+    ctx.moveTo(tx - alongX * 0.3 * s, ty - alongY * 0.3 * s)
+    ctx.lineTo(tx + alongX * 0.3 * s, ty + alongY * 0.3 * s)
+  }
+  ctx.stroke()
+}
+
+/** A road running under the wood: dappled shade with a few flecks of light,
+ *  and the crowns beside it leaning in over the way. */
+function drawCanopyRoad(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, col: number, row: number, at: TerrainLookup): void {
+  const P = WORLD_PALETTE
+  ctx.fillStyle = 'rgba(18, 36, 14, 0.28)'
+  ctx.fillRect(x, y, s, s)
+  ctx.fillStyle = 'rgba(255, 240, 190, 0.14)'
+  for (let k = 0; k < 3; k++) {
+    const dx = islandHash(col + k, row, 63) * s, dy = islandHash(col, row + k, 65) * s
+    ctx.beginPath()
+    ctx.ellipse(x + dx, y + dy, s * (0.08 + islandHash(col + k, row + k, 67) * 0.05), s * 0.05, 0.4, 0, TAU)
+    ctx.fill()
+  }
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    if (at(col + dx, row + dy) !== 'tree') continue
+    // The shared edge, then lobes leaning 0.35 of a cell in over the road.
+    const ex = x + (0.5 + dx * 0.5) * s, ey = y + (0.5 + dy * 0.5) * s
+    const lobes = 2 + Math.floor(islandHash(col + dx, row + dy, 69) * 2)
+    for (const [color, grow] of [[P.forest.canopyDark, 1.08], [P.forest.canopy, 1]] as const) {
+      ctx.fillStyle = color
+      ctx.beginPath()
+      for (let k = 0; k < lobes; k++) {
+        const t = (k + 0.5) / lobes - 0.5
+        const lx = ex - dx * 0.2 * s + (dy ? t * 0.9 * s : 0), ly = ey - dy * 0.2 * s + (dx ? t * 0.9 * s : 0)
+        const r = (0.15 + islandHash(col + k, row + dx + dy, 71) * 0.06) * s * grow
+        ctx.moveTo(lx + r, ly)
+        ctx.arc(lx, ly, r, 0, TAU)
+      }
+      ctx.fill()
+      if (grow > 1) {
+        ctx.strokeStyle = INK
+        ctx.lineWidth = inkWidth(1.2, s)
+        ctx.lineJoin = 'round'
+        ctx.stroke()
+      }
+    }
+  }
+}
+
+/** The island's sigil: an outer hexagon, its heart cell and the six spokes
+ *  joining them, standing on a point like the hive's own tiles. */
+function hexagonPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
+  const corner = (k: number, radius: number): readonly [number, number] => {
+    const angle = -Math.PI / 2 + k * Math.PI / 3
+    return [cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius]
+  }
+  ctx.beginPath()
+  for (const radius of [r, r / 2]) {
+    for (let k = 0; k < 6; k++) {
+      const [px, py] = corner(k, radius)
+      if (k) ctx.lineTo(px, py)
+      else ctx.moveTo(px, py)
+    }
+    ctx.closePath()
+  }
+  for (let k = 0; k < 6; k++) {
+    const [ox, oy] = corner(k, r), [ix, iy] = corner(k, r / 2)
+    ctx.moveTo(ox, oy)
+    ctx.lineTo(ix, iy)
+  }
 }
 
 function drawDecor(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, terrain: IslandTerrain, col: number, row: number, at: TerrainLookup): void {
@@ -885,7 +1195,7 @@ function drawRune(ctx: CanvasRenderingContext2D, x: number, y: number, s: number
   ctx.beginPath()
   ctx.arc(cx, cy, 0.34 * s, 0, TAU)
   ctx.stroke()
-  hexagramPath(ctx, cx, cy, 0.24 * s)
+  hexagonPath(ctx, cx, cy, 0.24 * s)
   ctx.stroke()
 }
 
@@ -897,7 +1207,7 @@ function drawSpring(ctx: CanvasRenderingContext2D, x: number, y: number, s: numb
   ctx.arc(cx, cy, 0.33 * s, 0, TAU)
   ctx.stroke()
   ctx.strokeStyle = 'rgba(170, 244, 255, 0.32)'
-  hexagramPath(ctx, cx, cy, 0.22 * s)
+  hexagonPath(ctx, cx, cy, 0.22 * s)
   ctx.stroke()
 }
 
@@ -993,7 +1303,7 @@ function drawBlock(ctx: CanvasRenderingContext2D, x: number, y: number, s: numbe
   if (seal) {
     ctx.strokeStyle = 'rgba(255, 226, 140, 0.9)'
     ctx.lineWidth = Math.max(1, 0.035 * s)
-    hexagramPath(ctx, x + 0.5 * s, y + 0.66 * s, 0.2 * s)
+    hexagonPath(ctx, x + 0.5 * s, y + 0.66 * s, 0.2 * s)
     ctx.stroke()
   }
   if (laid) {
@@ -1004,6 +1314,29 @@ function drawBlock(ctx: CanvasRenderingContext2D, x: number, y: number, s: numbe
 }
 
 // ── the air ────────────────────────────────────────────────
+
+/** A thin streak of high cloud: a few long soft lobes in a row. */
+function wispSprite(): HTMLCanvasElement | null {
+  const canvas = document.createElement('canvas')
+  canvas.width = 240
+  canvas.height = 48
+  const ctx = canvasContext(canvas)
+  if (!ctx) return null
+  for (let k = 0; k < 6; k++) {
+    const cx = 30 + k * 36 + islandHash(k, 1, 137) * 12, cy = 24 + (islandHash(k, 2, 137) - 0.5) * 10
+    const rx = 34 + islandHash(k, 3, 137) * 16, ry = 8 + islandHash(k, 4, 137) * 5
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.scale(1, ry / rx)
+    const puff = ctx.createRadialGradient(0, 0, 0, 0, 0, rx)
+    puff.addColorStop(0, 'rgba(255, 255, 255, 0.9)')
+    puff.addColorStop(1, 'rgba(255, 255, 255, 0)')
+    ctx.fillStyle = puff
+    ctx.fillRect(-rx, -rx, rx * 2, rx * 2)
+    ctx.restore()
+  }
+  return canvas
+}
 
 function cloudSprite(): HTMLCanvasElement | null {
   const canvas = document.createElement('canvas')

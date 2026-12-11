@@ -1,5 +1,5 @@
-// Paints a cavern the way Dragon Warrior lit its dungeons: rock walls seen
-// from the front in three-quarter view, worn flagstones and underground pools
+// Paints a cavern lit only by the torch you carry: rock walls seen from the
+// front in three-quarter view, worn flagstones and underground pools
 // — and darkness everywhere your torch does not reach. Passages you have
 // walked stay faintly remembered. The rock is baked once; per frame only the
 // light, the torch flames and the pool glints move.

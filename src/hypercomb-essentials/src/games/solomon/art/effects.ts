@@ -1,15 +1,15 @@
 // games/solomon/art/effects.ts
 //
 // Shots, embers and the room's effects: secrets glinting, the resonance hum,
-// a find appearing, the wand's target, and the duel's strikes and spells.
+// a find appearing, the wand's target, a stone laid or lifted, and the duel's
+// strikes and spells.
 
 import { Engine } from '../engine/engine.js'
 import { TILE } from '../engine/constants.js'
 import type { Fireball, Shot } from '../engine/types.js'
 import { WALL, type Cell } from '../rooms/room-format.js'
-import { C, glow, glowSprite, sol_hash, sol_hash2, sol_shade } from './palette.js'
-import { dana_star } from './hero-sprite.js'
-import { item_hourglass } from './item-sprites.js'
+import { C, glow, glowSprite, sol_hash, sol_hash2, tileHexPath } from './palette.js'
+import { paintFlame } from './tower-look.js'
 
 // ── projectiles ─────────────────────────────────────────────
 
@@ -27,8 +27,8 @@ function projCore(kind: 'fire' | 'super' | 'shot'): HTMLCanvasElement {
     x.fillStyle = g; x.fillRect(0, 0, 48, 48)
     return cv
   }
-  if (kind === 'super') return FIRE_CORE_SUPER ??= build([[0, '#ffffff'], [0.35, '#ffd08a'], [0.65, '#ff8f3a'], [1, 'rgba(255,100,20,0)']])
-  if (kind === 'fire') return FIRE_CORE ??= build([[0, '#ffffff'], [0.35, '#bfe0ff'], [0.65, '#4aa0ff'], [1, 'rgba(40,100,255,0)']])
+  if (kind === 'super') return FIRE_CORE_SUPER ??= build([[0, '#ffffff'], [0.3, '#fff4c2'], [0.6, '#ffd36b'], [1, 'rgba(255,170,60,0)']])
+  if (kind === 'fire') return FIRE_CORE ??= build([[0, '#fff6d6'], [0.35, '#ffd36b'], [0.65, '#ff8f4d'], [1, 'rgba(255,110,40,0)']])
   return SHOT_CORE ??= build([[0, '#ffffff'], [0.4, '#ff5a2a'], [1, 'rgba(120,20,0,0)']])
 }
 
@@ -38,7 +38,7 @@ export function proj_fireball(ctx: CanvasRenderingContext2D, f: Fireball, time: 
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
   // trail: gradient streak + three fading ghost dabs
-  ctx.fillStyle = f.super ? 'rgba(255,140,40,0.3)' : 'rgba(80,160,255,0.3)'
+  ctx.fillStyle = f.super ? 'rgba(255,214,107,0.32)' : 'rgba(255,143,77,0.3)'
   ctx.beginPath()
   ctx.moveTo(f.x - dir * 4, f.y - 4)
   ctx.lineTo(f.x - dir * 18, f.y)
@@ -80,7 +80,7 @@ export function proj_shot(ctx: CanvasRenderingContext2D, s: Shot, time: number, 
   ctx.restore()
 }
 
-/** The Tideglass Sling's thrown disc — teal glass, homing back to Dana once
+/** The Tideglass Sling's thrown disc — teal glass, homing back to Wren once
  *  its range runs out (Engine's own #stepSling owns the physics; this only
  *  paints the live `sling` state — one disc in flight at a time). */
 export function proj_sling(ctx: CanvasRenderingContext2D, s: NonNullable<Engine['sling']>, time: number, pulse: number): void {
@@ -219,7 +219,7 @@ export function fx_wandTarget(ctx: CanvasRenderingContext2D, e: Engine, pulse: n
 // envelope per effect (see #strikeT/#wardT/#emberT, driven from #actors()),
 // exactly the pattern #punchLand/#punchHurt already use for landing/hurt.
 
-/** The Sickle/Sling strike — a short ink arc swept from Dana's blade side. */
+/** The Sickle/Sling strike — a short ink arc swept from Wren's blade side. */
 export function fx_strike(ctx: CanvasRenderingContext2D, e: Engine, t: number): void {
   const p = e.player
   const cx = p.x + p.w / 2 + e.facing * p.w * 0.6, cy = p.y + p.h * 0.42
@@ -234,47 +234,113 @@ export function fx_strike(ctx: CanvasRenderingContext2D, e: Engine, t: number): 
   ctx.restore()
 }
 
-/** Ward of Solomon — a pale-blue eight-point sigil flaring in front of Dana on
- *  cast or parry ("a pale-blue glass disc with a six-point star," (3) §3 —
- *  reusing dana_star's own eight-point shape rather than a second star path). */
+/** The Ward of the Wright — a hexagonal shield of cool light flaring in front
+ *  of Wren on cast or parry, widening as it fades. */
 export function fx_ward(ctx: CanvasRenderingContext2D, e: Engine, t: number): void {
   const p = e.player
-  const cx = p.x + p.w / 2, cy = p.y + p.h * 0.4
+  const cx = p.x + p.w / 2 + e.facing * 4, cy = p.y + p.h * 0.45
+  const r = 10 + (1 - t) * 6
   ctx.save()
-  ctx.globalAlpha = 0.8 * t
-  glow(ctx, C.MAGIC, cx, cy, 16 * (1.4 - t), 0.5)
-  dana_star(ctx, cx, cy, 9 + (1 - t) * 5, t * 3, 'rgba(191,233,255,0.85)', true)
+  ctx.globalAlpha = 0.85 * t
+  glow(ctx, C.WARD, cx, cy, r * 1.6, 0.5)
+  ctx.fillStyle = 'rgba(189,227,255,0.18)'
+  ctx.beginPath(); tileHexPath(ctx, cx, cy, r); ctx.fill()
+  ctx.strokeStyle = C.WARD
+  ctx.lineWidth = 2
+  ctx.lineJoin = 'round'
+  ctx.beginPath(); tileHexPath(ctx, cx, cy, r); ctx.stroke()
+  ctx.strokeStyle = 'rgba(238,248,255,0.8)'
+  ctx.lineWidth = 1
+  ctx.beginPath(); tileHexPath(ctx, cx, cy, r * 0.55); ctx.stroke()
   ctx.restore()
 }
 
-/** Ember Sigil — an ink-circle sigil with a two-tone flame at the struck
- *  cell(s); "no brazier, no barrier interaction" (§5.3) — purely offense. */
+/** The Kindle Ring — six small flames flaring in a ring round the struck
+ *  cell, then guttering out; purely offense. */
 export function fx_ember(ctx: CanvasRenderingContext2D, t: number, cell: Cell | null): void {
   if (!cell) return
   const cx = cell.col * TILE + TILE / 2, cy = cell.row * TILE + TILE / 2
+  const ring = 7 + (1 - t) * 5
   ctx.save()
   ctx.globalAlpha = t
   glow(ctx, C.EMBER, cx, cy, 14 * (1.3 - t), 0.55)
-  ctx.strokeStyle = 'rgba(28,18,48,0.8)'
-  ctx.lineWidth = 1.6
-  ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.stroke()
-  ctx.fillStyle = sol_shade(C.EMBER, 0.25)
-  ctx.beginPath(); ctx.moveTo(cx, cy - 8); ctx.lineTo(cx - 4, cy + 4); ctx.lineTo(cx + 4, cy + 4); ctx.closePath(); ctx.fill()
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 0.7; ctx.lineJoin = 'round'
-  ctx.beginPath(); ctx.moveTo(cx, cy - 8); ctx.lineTo(cx - 4, cy + 4); ctx.lineTo(cx + 4, cy + 4); ctx.closePath(); ctx.stroke()
+  ctx.strokeStyle = 'rgba(255,143,77,0.7)'
+  ctx.lineWidth = 1.2
+  ctx.beginPath(); tileHexPath(ctx, cx, cy, ring * 0.55); ctx.stroke()
+  for (let k = 0; k < 6; k++) {
+    const a = -Math.PI / 2 + k * Math.PI / 3
+    const fx = cx + Math.cos(a) * ring, fy = cy + Math.sin(a) * ring
+    paintFlame(ctx, fx, fy + 2, 2.2, 4 + 3 * t + Math.sin(k * 2.1 + t * 20) * 0.6, '#ff8f4d', '#ffe08a')
+  }
   ctx.restore()
 }
 
-/** Hourglass Hold — the world (and, mid-Hush, the marked foe) freezes; a cool
- *  wash and a suspended hourglass over Dana, never a full-screen flash (that
- *  would fight drawHud's own hurt tint). Reacts to the persistent `stillT`
- *  duration directly — no counter/envelope needed, unlike the one-shots above. */
+/** Stillflame — the world (and, mid-Hush, the marked foe) stands still; a cool
+ *  wash and a candle with a frozen pale flame over Wren, in a brass hexagon
+ *  frame, never a full-screen flash. Reacts to the running `stillT` directly. */
 export function fx_hold(ctx: CanvasRenderingContext2D, e: Engine, time: number): void {
   const cx = e.player.x + e.player.w / 2, cy = e.player.y - 14
   ctx.save()
-  ctx.globalAlpha = 0.55 + 0.2 * Math.sin(time * 4)
-  glow(ctx, '#96d2ff', cx, cy, 9, 0.5)
-  item_hourglass(ctx, cx, cy, '#bfe9ff')
+  ctx.globalAlpha = 0.6 + 0.2 * Math.sin(time * 4)
+  glow(ctx, C.WARD, cx, cy, 10, 0.5)
+  ctx.fillStyle = 'rgba(32,24,44,0.75)'
+  ctx.beginPath(); tileHexPath(ctx, cx, cy, 7); ctx.fill()
+  ctx.strokeStyle = C.brass; ctx.lineWidth = 1.2; ctx.lineJoin = 'round'
+  ctx.beginPath(); tileHexPath(ctx, cx, cy, 7); ctx.stroke()
+  ctx.fillStyle = C.wax
+  ctx.fillRect(cx - 1.5, cy, 3, 4.5)
+  paintFlame(ctx, cx, cy, 2, 5, C.WARD, '#f2fbff')
+  ctx.restore()
+}
+
+/** A stone being laid: its hexagon is drawn first as an outline, then fills
+ *  as the stone forms. `t` runs 1 → 0. */
+export function fx_lay(ctx: CanvasRenderingContext2D, cell: Cell, t: number): void {
+  const cx = cell.col * TILE + TILE / 2, cy = cell.row * TILE + TILE / 2
+  const k = 1 - t
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  glow(ctx, '#fff1c9', cx, cy, TILE * (0.5 + k * 0.4), 0.45 * t)
+  ctx.strokeStyle = `rgba(255,241,201,${(0.9 * t).toFixed(3)})`
+  ctx.lineWidth = 1.6
+  ctx.lineJoin = 'round'
+  const pts: [number, number][] = []
+  for (let n = 0; n < 6; n++) { const a = -Math.PI / 2 + n * Math.PI / 3; pts.push([cx + Math.cos(a) * TILE * 0.42, cy + Math.sin(a) * TILE * 0.42]) }
+  // the outline traces itself round in the first half, the fill swells in the second
+  const trace = Math.min(1, k * 2) * 6
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1])
+  for (let n = 1; n <= Math.floor(trace); n++) ctx.lineTo(pts[n % 6][0], pts[n % 6][1])
+  const part = trace - Math.floor(trace)
+  if (part > 0 && trace < 6) {
+    const a = pts[Math.floor(trace) % 6], b = pts[(Math.floor(trace) + 1) % 6]
+    ctx.lineTo(a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part)
+  }
+  ctx.stroke()
+  if (k > 0.5) {
+    ctx.fillStyle = `rgba(255,235,190,${((k - 0.5) * 0.7 * t * 2).toFixed(3)})`
+    ctx.beginPath(); tileHexPath(ctx, cx, cy, TILE * 0.42 * (k - 0.5) * 2); ctx.fill()
+  }
+  ctx.restore()
+}
+
+/** A stone lifting away: six chips of cream stone fly out and fall. `t` runs 1 → 0. */
+export function fx_lift(ctx: CanvasRenderingContext2D, cell: Cell, t: number): void {
+  const cx = cell.col * TILE + TILE / 2, cy = cell.row * TILE + TILE / 2
+  const k = 1 - t
+  ctx.save()
+  ctx.globalAlpha = t
+  for (let n = 0; n < 6; n++) {
+    const a = -Math.PI / 2 + n * Math.PI / 3 + sol_hash2(cell.col + n, cell.row) * 0.5
+    const speed = TILE * (0.5 + sol_hash(n + cell.col * 7) * 0.4)
+    const x = cx + Math.cos(a) * speed * k, y = cy + Math.sin(a) * speed * k + k * k * TILE * 0.8
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(k * 6 + n)
+    ctx.fillStyle = n % 2 ? C.stone : C.stoneShade
+    ctx.beginPath(); tileHexPath(ctx, 0, 0, 2.6); ctx.fill()
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 0.7; ctx.stroke()
+    ctx.restore()
+  }
   ctx.restore()
 }
 

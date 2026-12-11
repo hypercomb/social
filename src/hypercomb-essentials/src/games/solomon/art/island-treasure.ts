@@ -13,11 +13,16 @@
 import { drawPlace } from './island-places.js'
 import type { PlaceSprite, TreasureKind } from '../places/look-words.js'
 import type { CombatSkillId } from '../rooms/room-format.js'
+import { paintHexagonPiece, tileHexPath } from './palette.js'
 
 const INK = '#1c1230'
 const TAU = Math.PI * 2
 const WIDE = 240, HIGH = 130
 const SETTLED = 3
+/** A Hexagon piece's outer radius in the reveal's local box, and how much of
+ *  that box the heart cell alone fills. */
+const PIECE_RADIUS = 13
+const HEART_SHARE_SHOWN = 0.42 / 0.85
 
 const clamp01 = (value: number): number => Math.max(0, Math.min(1, value))
 const easeOut = (t: number): number => 1 - Math.pow(1 - t, 3)
@@ -401,57 +406,20 @@ export function drawItem(ctx: CanvasRenderingContext2D, kind: TreasureKind): voi
   }
 }
 
-/** Draws one relic piece: a whole star, a hexagon, or one of the six
- *  triangle points (rotated by `point`, matching the shrine's own wedge
- *  angles) — a smaller cousin of `drawItem`, at the same scale. */
-export function drawPiece(ctx: CanvasRenderingContext2D, piece: 'triangle' | 'hexagon' | 'star', point = 0): void {
+/** Draws one piece of the Hexagon: the whole Hexagon (`star`, its six
+ *  wedges around the heart), the heart cell (`hexagon`), or one wedge
+ *  (`triangle`, wedge `point` in its own colour and place) — a smaller
+ *  cousin of `drawItem`, at the same scale. `t` drives its passing sheen. */
+export function drawPiece(ctx: CanvasRenderingContext2D, piece: 'triangle' | 'hexagon' | 'star', point = 0, t = 0): void {
   ctx.save()
-  if (piece === 'star') {
-    ctx.beginPath()
-    for (const start of [-Math.PI / 2, Math.PI / 2]) {
-      for (let k = 0; k < 3; k++) {
-        const angle = start + k * TAU / 3
-        const px = Math.cos(angle) * 13, py = Math.sin(angle) * 13
-        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py)
-      }
-      ctx.closePath()
-    }
-    ctx.fillStyle = '#ffe08a'
-    ctx.fill()
-    ink(ctx, 1.2)
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)'
-    ctx.beginPath()
-    ctx.moveTo(-2.5, -10); ctx.lineTo(0.5, -12); ctx.lineTo(-1, -4); ctx.closePath()
-    ctx.fill()
-  } else if (piece === 'hexagon') {
-    ctx.beginPath()
-    for (let k = 0; k < 6; k++) {
-      const angle = -Math.PI / 2 + k * Math.PI / 3
-      const px = Math.cos(angle) * 12, py = Math.sin(angle) * 12
-      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py)
-    }
-    ctx.closePath()
-    ctx.fillStyle = '#a9ffd6'
-    ctx.fill()
-    ink(ctx, 1.2)
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)'
-    ctx.beginPath()
-    ctx.moveTo(-2, -9); ctx.lineTo(1, -10.5); ctx.lineTo(-0.5, -3); ctx.closePath()
-    ctx.fill()
-  } else {
-    ctx.rotate(point * (TAU / 6))
-    ctx.beginPath()
-    ctx.moveTo(0, 0)
-    ctx.lineTo(Math.cos(-Math.PI / 2 - Math.PI / 6) * 14, Math.sin(-Math.PI / 2 - Math.PI / 6) * 14)
-    ctx.lineTo(Math.cos(-Math.PI / 2 + Math.PI / 6) * 14, Math.sin(-Math.PI / 2 + Math.PI / 6) * 14)
-    ctx.closePath()
-    ctx.fillStyle = '#ffd36a'
-    ctx.fill()
-    ink(ctx, 1.2)
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)'
-    ctx.beginPath()
-    ctx.moveTo(-1, -3); ctx.lineTo(1, -11); ctx.lineTo(0.2, -3); ctx.closePath()
-    ctx.fill()
+  if (piece === 'star') paintHexagonPiece(ctx, 0, 0, PIECE_RADIUS, 'whole', t)
+  else if (piece === 'hexagon') paintHexagonPiece(ctx, 0, 0, PIECE_RADIUS / HEART_SHARE_SHOWN, 'heart', t)
+  else {
+    // a wedge alone sits on the centre of its own box, nudged in from its place
+    const k = ((Math.floor(point) % 6) + 6) % 6
+    const mid = -Math.PI / 2 + k * Math.PI / 3
+    ctx.translate(-Math.cos(mid) * PIECE_RADIUS * 0.7, -Math.sin(mid) * PIECE_RADIUS * 0.7)
+    paintHexagonPiece(ctx, 0, 0, PIECE_RADIUS * 1.15, k, t)
   }
   ctx.restore()
 }
@@ -519,43 +487,41 @@ function drawGlyph(ctx: CanvasRenderingContext2D, glyph: string): void {
 export function drawSkill(ctx: CanvasRenderingContext2D, skill: CombatSkillId, t: number): void {
   const pulse = 0.85 + 0.15 * Math.sin(t * 2.2)
   if (skill === 'stand') {
-    // A wand planted upright, and beside it the hourglass silhouette of the
-    // moment it holds still for.
+    // The Stand: the wand planted upright in a ring of laid stone, its
+    // lantern lit and steady.
     ctx.save()
-    ctx.translate(-4, 0)
     ctx.fillStyle = 'rgba(0, 0, 0, 0.3)'
+    ctx.beginPath(); ctx.ellipse(0, 10, 9, 2.4, 0, 0, TAU); ctx.fill()
+    for (const sx of [-7, 7]) {
+      ctx.beginPath(); ctx.rect(sx - 3.5, 4, 7, 6)
+      ctx.fillStyle = '#e9c98a'; ctx.fill()
+      ink(ctx, 1)
+      ctx.beginPath(); tileHexPath(ctx, sx, 7, 1.6); ctx.fillStyle = '#c99a52'; ctx.fill()
+    }
     ctx.beginPath()
-    ctx.ellipse(0, 9.5, 5, 1.6, 0, 0, TAU)
-    ctx.fill()
-    ctx.beginPath()
-    ctx.moveTo(-1.4, 9)
-    ctx.lineTo(-1.1, -10)
-    ctx.lineTo(1.1, -10)
-    ctx.lineTo(1.4, 9)
-    ctx.closePath()
-    ctx.fillStyle = '#8a6a42'
-    ctx.fill()
-    ink(ctx, 1.2)
-    ctx.beginPath()
-    ctx.arc(0, -12, 2.6, 0, TAU)
-    ctx.fillStyle = '#e8d38a'
-    ctx.fill()
-    ink(ctx, 1.1)
-    ctx.restore()
-    ctx.save()
-    ctx.globalAlpha = 0.55 * pulse
-    ctx.translate(7, -1)
-    hourglass(ctx, 6, '#f0e6c8', '#c7aa63')
+    ctx.moveTo(-1.3, 9); ctx.lineTo(-1, -6); ctx.lineTo(1, -6); ctx.lineTo(1.3, 9); ctx.closePath()
+    ctx.fillStyle = '#7a5230'; ctx.fill(); ink(ctx, 1.1)
+    ctx.beginPath(); tileHexPath(ctx, 0, -9.5, 4.2)
+    ctx.fillStyle = '#d9a441'; ctx.fill(); ink(ctx, 1.1)
+    ctx.beginPath(); tileHexPath(ctx, 0, -9.5, 2.2)
+    ctx.fillStyle = '#fff6d6'; ctx.fill()
+    ctx.globalAlpha = 0.35 * pulse
+    ctx.beginPath(); ctx.arc(0, -9.5, 7, 0, TAU); ctx.fillStyle = '#ffd36b'; ctx.fill()
     ctx.restore()
   } else if (skill === 'ward') {
-    // A pale-blue glass disc with a six-point star inside.
-    glassDisc(ctx, 'rgba(150, 205, 255, 0.85)', 'rgba(210, 235, 255, 0.9)')
+    // The Ward of the Wright: a hexagonal shield of cool light.
     ctx.save()
-    ctx.rotate(t * 0.15)
-    sixPointStar(ctx, 8.5)
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)'
-    ctx.fill()
+    ctx.rotate(Math.sin(t * 0.8) * 0.06)
+    ctx.beginPath(); tileHexPath(ctx, 0, 0, 13.5)
+    ctx.fillStyle = 'rgba(189, 227, 255, 0.28)'; ctx.fill()
+    ctx.strokeStyle = '#bde3ff'; ctx.lineWidth = 2.4; ctx.stroke()
     ink(ctx, 1)
+    ctx.beginPath(); tileHexPath(ctx, 0, 0, 8.5)
+    ctx.strokeStyle = `rgba(189, 227, 255, ${(0.6 * pulse).toFixed(3)})`; ctx.lineWidth = 1.4; ctx.stroke()
+    ctx.beginPath(); tileHexPath(ctx, 0, 0, 3.4)
+    ctx.fillStyle = '#eef8ff'; ctx.fill(); ink(ctx, 0.9)
+    ctx.beginPath(); ctx.moveTo(-7, -9); ctx.lineTo(-11, -2)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)'; ctx.lineWidth = 1.4; ctx.stroke()
     ctx.restore()
   } else if (skill === 'sickle') {
     // A gold crescent, swift in close.
@@ -571,36 +537,27 @@ export function drawSkill(ctx: CanvasRenderingContext2D, skill: CombatSkillId, t
     ctx.arc(3, -6, 1.6, 0, TAU)
     ctx.fill()
   } else if (skill === 'ember') {
-    // An ink circle sigil at the feet, flame two-tone above it.
-    ctx.beginPath()
-    ctx.ellipse(0, 8.5, 10, 3.2, 0, 0, TAU)
-    ctx.strokeStyle = INK
-    ctx.lineWidth = 1.6
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.ellipse(0, 8.5, 6, 1.9, 0, 0, TAU)
-    ctx.stroke()
+    // The Kindle Ring: six small flames standing round a hexagon.
     ctx.save()
-    ctx.translate(0, 5.5 - 1.5 * pulse)
-    ctx.beginPath()
-    ctx.moveTo(0, -13)
-    ctx.quadraticCurveTo(7, -3, 4, 5)
-    ctx.quadraticCurveTo(2, 8, 0, 8)
-    ctx.quadraticCurveTo(-2, 8, -4, 5)
-    ctx.quadraticCurveTo(-7, -3, 0, -13)
-    ctx.closePath()
-    ctx.fillStyle = '#d9531e'
-    ctx.fill()
-    ink(ctx, 1.1)
-    ctx.beginPath()
-    ctx.moveTo(0, -7)
-    ctx.quadraticCurveTo(3.6, -1, 2, 4)
-    ctx.quadraticCurveTo(1, 5.6, 0, 5.6)
-    ctx.quadraticCurveTo(-1, 5.6, -2, 4)
-    ctx.quadraticCurveTo(-3.6, -1, 0, -7)
-    ctx.closePath()
-    ctx.fillStyle = '#ffce55'
-    ctx.fill()
+    ctx.beginPath(); tileHexPath(ctx, 0, 0, 5.5)
+    ctx.fillStyle = '#5a2a1a'; ctx.fill(); ink(ctx, 1.1)
+    ctx.beginPath(); tileHexPath(ctx, 0, 0, 2.6)
+    ctx.fillStyle = '#ff8f4d'; ctx.fill()
+    ctx.rotate(t * 0.5)
+    for (let k = 0; k < 6; k++) {
+      const a = -Math.PI / 2 + k * Math.PI / 3
+      const lick = 1 + 0.18 * Math.sin(t * 9 + k * 1.7)
+      ctx.save()
+      ctx.translate(Math.cos(a) * 10, Math.sin(a) * 10)
+      ctx.rotate(a + Math.PI / 2)
+      ctx.beginPath()
+      ctx.moveTo(0, -5.5 * lick); ctx.quadraticCurveTo(3.4, -1, 0, 3); ctx.quadraticCurveTo(-3.4, -1, 0, -5.5 * lick)
+      ctx.fillStyle = '#ff8f4d'; ctx.fill(); ink(ctx, 0.9)
+      ctx.beginPath()
+      ctx.moveTo(0, -2.4 * lick); ctx.quadraticCurveTo(1.5, 0, 0, 1.8); ctx.quadraticCurveTo(-1.5, 0, 0, -2.4 * lick)
+      ctx.fillStyle = '#ffe08a'; ctx.fill()
+      ctx.restore()
+    }
     ctx.restore()
   } else if (skill === 'sling') {
     // A teal glass disc, thrown and caught.
@@ -615,15 +572,30 @@ export function drawSkill(ctx: CanvasRenderingContext2D, skill: CombatSkillId, t
     ctx.stroke()
     ctx.restore()
   } else {
-    // hold — a paper-and-gold hourglass, ghostly (the room, stopped cold).
+    // Stillflame: a candle whose flame has frozen pale blue, in a brass hexagon frame.
     ctx.save()
-    ctx.globalAlpha = 0.75
-    hourglass(ctx, 12.5, 'rgba(241, 226, 184, 0.9)', 'rgba(199, 170, 99, 0.9)')
+    ctx.beginPath(); tileHexPath(ctx, 0, 0, 14)
+    ctx.fillStyle = '#20182c'; ctx.fill()
+    ctx.strokeStyle = '#d9a441'; ctx.lineWidth = 2.2; ctx.stroke()
+    ink(ctx, 1)
+    ctx.beginPath(); ctx.rect(-3, -1, 6, 10)
+    ctx.fillStyle = '#f3ead8'; ctx.fill(); ink(ctx, 1)
+    ctx.beginPath(); ctx.moveTo(0, -1); ctx.lineTo(0, -3)
+    ctx.strokeStyle = INK; ctx.lineWidth = 0.9; ctx.stroke()
+    ctx.globalAlpha = 0.4 * pulse
+    ctx.beginPath(); ctx.arc(0, -7, 6, 0, TAU); ctx.fillStyle = '#bde3ff'; ctx.fill()
+    ctx.globalAlpha = 1
+    ctx.beginPath()
+    ctx.moveTo(0, -12); ctx.quadraticCurveTo(3.6, -5.5, 0, -2.6); ctx.quadraticCurveTo(-3.6, -5.5, 0, -12)
+    ctx.fillStyle = '#bde3ff'; ctx.fill(); ink(ctx, 0.9)
+    ctx.beginPath()
+    ctx.moveTo(0, -8.4); ctx.quadraticCurveTo(1.5, -5, 0, -3.8); ctx.quadraticCurveTo(-1.5, -5, 0, -8.4)
+    ctx.fillStyle = '#f2fbff'; ctx.fill()
     ctx.restore()
   }
 }
 
-/** A round glass disc, the shared base for the Ward's and Sling's art. */
+/** A round glass disc, the base for the Sling's art. */
 function glassDisc(ctx: CanvasRenderingContext2D, glass: string, rim: string): void {
   ctx.beginPath()
   ctx.arc(0, 0, 13, 0, TAU)
@@ -635,38 +607,6 @@ function glassDisc(ctx: CanvasRenderingContext2D, glass: string, rim: string): v
   ctx.strokeStyle = rim
   ctx.lineWidth = 1.6
   ctx.stroke()
-}
-
-/** Two overlaid triangles — a six-point star, path only (caller fills/strokes). */
-function sixPointStar(ctx: CanvasRenderingContext2D, radius: number): void {
-  ctx.beginPath()
-  for (const start of [-Math.PI / 2, Math.PI / 2]) {
-    for (let k = 0; k < 3; k++) {
-      const angle = start + k * TAU / 3
-      const px = Math.cos(angle) * radius, py = Math.sin(angle) * radius
-      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py)
-    }
-    ctx.closePath()
-  }
-}
-
-/** A paper-and-metal hourglass at the given half-height, its two named colours
- *  for the frame/sand — shared between the Stand's small silhouette and
- *  Hold's own, larger, ghostly one. */
-function hourglass(ctx: CanvasRenderingContext2D, half: number, paper: string, frame: string): void {
-  const w = half * 0.7
-  ctx.beginPath()
-  ctx.moveTo(-w, -half); ctx.lineTo(w, -half); ctx.lineTo(1.5, 0); ctx.lineTo(w, half); ctx.lineTo(-w, half)
-  ctx.lineTo(-1.5, 0); ctx.closePath()
-  ctx.fillStyle = paper
-  ctx.fill()
-  ctx.strokeStyle = frame
-  ctx.lineWidth = 1.4
-  ctx.stroke()
-  ctx.fillStyle = frame
-  ctx.beginPath()
-  ctx.moveTo(-w * 0.7, -half * 0.75); ctx.lineTo(w * 0.7, -half * 0.75); ctx.lineTo(0, -half * 0.15); ctx.closePath()
-  ctx.fill()
 }
 
 /** Starts a reveal on a canvas of any size (drawn on the same 240 × 130
@@ -736,7 +676,7 @@ function paintGain(ctx: CanvasRenderingContext2D, art: GainArt, t: number): void
     ctx.translate(cx, y)
     ctx.scale(scale, scale)
     if (art.kind === 'item') drawItem(ctx, art.item)
-    else if (art.kind === 'piece') drawPiece(ctx, art.piece, art.point ?? 0)
+    else if (art.kind === 'piece') drawPiece(ctx, art.piece, art.point ?? 0, t)
     else if (art.kind === 'place') drawPlaceArt(ctx, art.sprite)
     else if (art.kind === 'skill') drawSkill(ctx, art.skill, t)
     else drawGlyph(ctx, art.glyph)

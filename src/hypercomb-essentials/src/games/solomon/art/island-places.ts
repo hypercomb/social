@@ -15,7 +15,7 @@ const TAU = Math.PI * 2
 /** Draws on a 24 × 24 unit grid scaled to the canvas; the base sits on the bottom edge. */
 /** A way-in look with no painter of its own yet draws only its shadow. */
 export function drawPlace(ctx: CanvasRenderingContext2D, sprite: PlaceSprite | EntranceLook, glow: PlaceGlow): void {
-  const painter = (PLACES as Readonly<Partial<Record<string, (ctx: CanvasRenderingContext2D, glow: PlaceGlow) => void>>>)[sprite]
+  const painter = (PLACES as Readonly<Partial<Record<string, (ctx: CanvasRenderingContext2D, glow: PlaceGlow) => void>>>)[sprite] ?? WAY_INS[sprite]
   outlined(ctx, ground => {
     if (glow) {
       const light = ground.createRadialGradient(12, 13, 1, 12, 13, 12)
@@ -109,17 +109,23 @@ function rounded(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
   ctx.closePath()
 }
 
-function hexagram(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string): void {
-  paint(ctx, color, () => {
-    for (const start of [-Math.PI / 2, Math.PI / 2]) {
-      for (let k = 0; k < 3; k++) {
-        const angle = start + k * TAU / 3
-        if (k === 0) ctx.moveTo(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius)
-        else ctx.lineTo(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius)
-      }
-      ctx.closePath()
-    }
-  })
+/** The Hexagon sigil carved on a stone: a filled hexagon, its heart cell cut
+ *  darker, and six spokes between them. */
+function sigil(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string): void {
+  paint(ctx, color, () => hexagonPath(ctx, x, y, radius))
+  ctx.save()
+  ctx.globalAlpha *= 0.55
+  paint(ctx, INK, () => hexagonPath(ctx, x, y, radius * 0.48))
+  ctx.restore()
+  ctx.strokeStyle = 'rgba(28, 18, 48, 0.5)'
+  ctx.lineWidth = Math.max(0.18, radius * 0.1)
+  ctx.beginPath()
+  for (let k = 0; k < 6; k++) {
+    const angle = -Math.PI / 2 + k * Math.PI / 3
+    ctx.moveTo(x + Math.cos(angle) * radius * 0.48, y + Math.sin(angle) * radius * 0.48)
+    ctx.lineTo(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius)
+  }
+  ctx.stroke()
 }
 
 const PLACES: Readonly<Record<PlaceSprite, (ctx: CanvasRenderingContext2D, glow: PlaceGlow) => void>> = {
@@ -130,7 +136,7 @@ const PLACES: Readonly<Record<PlaceSprite, (ctx: CanvasRenderingContext2D, glow:
     part(ctx, '#e9e3d5', () => ctx.rect(6, 7.4, 2.7, 8.4), 7.6)
     part(ctx, '#e9e3d5', () => ctx.rect(15.3, 7.4, 2.7, 8.4), 16.9)
     part(ctx, '#ddd6c6', () => { ctx.moveTo(3.4, 8.4); ctx.lineTo(12, 3.2); ctx.lineTo(20.6, 8.4); ctx.closePath() }, 12)
-    hexagram(ctx, 12, 12, 2.7, glow === 'open' ? '#a9ffd6' : glow === 'ready' ? '#ffe08a' : '#7b8983')
+    sigil(ctx, 12, 12, 2.7, glow === 'open' ? '#a9ffd6' : glow === 'ready' ? '#ffe08a' : '#7b8983')
   },
   pyramid(ctx, glow) {
     for (let tier = 0; tier < 5; tier++) {
@@ -138,7 +144,7 @@ const PLACES: Readonly<Record<PlaceSprite, (ctx: CanvasRenderingContext2D, glow:
       part(ctx, '#e8cf92', () => rounded(ctx, 12 - half, top, half * 2, 3.5, 0.3), 12.4)
     }
     part(ctx, '#2a2218', () => { ctx.moveTo(10.2, 22); ctx.lineTo(10.2, 19.4); ctx.quadraticCurveTo(12, 17.6, 13.8, 19.4); ctx.lineTo(13.8, 22); ctx.closePath() })
-    hexagram(ctx, 12, 3.2, 2.1, glow === 'open' ? '#a9ffd6' : glow === 'ready' ? '#ffe08a' : '#c9b27a')
+    sigil(ctx, 12, 3.2, 2.1, glow === 'open' ? '#a9ffd6' : glow === 'ready' ? '#ffe08a' : '#c9b27a')
   },
   cavern(ctx) {
     part(ctx, '#9d9586', () => {
@@ -166,7 +172,7 @@ const PLACES: Readonly<Record<PlaceSprite, (ctx: CanvasRenderingContext2D, glow:
       part(ctx, '#cfc8b8', () => rounded(ctx, x - 1.4, y - 2.1, 2.8, 2.9, 0.7), x + 0.2)
     }
     part(ctx, '#c7c0af', () => rounded(ctx, 9.2, 16.6, 5.6, 3, 0.8), 12.6)
-    hexagram(ctx, 12, 18, 1.1, 'rgba(110, 122, 116, 0.8)')
+    sigil(ctx, 12, 18, 1.1, 'rgba(110, 122, 116, 0.8)')
   },
   cache(ctx) { chest(ctx, false) },
   'cache-open'(ctx) { chest(ctx, true) },
@@ -238,6 +244,45 @@ const PLACES: Readonly<Record<PlaceSprite, (ctx: CanvasRenderingContext2D, glow:
   },
 }
 
+/** The way-in looks that have a painter of their own here. */
+const WAY_INS: Readonly<Partial<Record<string, (ctx: CanvasRenderingContext2D, glow: PlaceGlow) => void>>> = {
+  /** The Tower: a tall six-sided shaft of laid cream-gold stone under a slate
+   *  cap, a window halfway up where the Keeper's lamp always burns (cool blue
+   *  once its way is open) and a pointed door at its foot. */
+  tower(ctx, glow) {
+    const lit = glow === 'open' ? '#bde3ff' : '#ffd36b'
+    // the shaft: three visible faces of a hexagonal tower
+    part(ctx, '#e9c98a', () => { ctx.moveTo(8.2, 21.6); ctx.lineTo(8.2, 6.6); ctx.lineTo(12, 5.6); ctx.lineTo(15.8, 6.6); ctx.lineTo(15.8, 21.6); ctx.lineTo(12, 22.4); ctx.closePath() }, 12)
+    paint(ctx, 'rgba(255, 255, 255, 0.26)', () => ctx.rect(8.6, 7, 1, 14.4))
+    // courses of laid stone, each with its pressed hexagon
+    ctx.strokeStyle = 'rgba(150, 100, 45, 0.55)'
+    ctx.lineWidth = 0.22
+    ctx.beginPath()
+    for (let row = 0; row < 5; row++) {
+      const y = 9.4 + row * 2.6
+      ctx.moveTo(8.3, y); ctx.lineTo(12, y + 0.5); ctx.lineTo(15.7, y)
+    }
+    ctx.stroke()
+    for (let row = 0; row < 5; row++) {
+      const y = 8.1 + row * 2.6
+      paint(ctx, 'rgba(201, 154, 82, 0.7)', () => hexagonPath(ctx, row % 2 ? 10.2 : 13.8, y + 0.2, 0.45))
+    }
+    // the battlement ring and the slate cap
+    part(ctx, '#c99a52', () => { ctx.moveTo(7.4, 7.2); ctx.lineTo(7.4, 5.8); ctx.lineTo(12, 4.6); ctx.lineTo(16.6, 5.8); ctx.lineTo(16.6, 7.2); ctx.lineTo(12, 8.2); ctx.closePath() }, 12)
+    part(ctx, '#4a4f66', () => { ctx.moveTo(7.8, 5.6); ctx.lineTo(12, 0.4); ctx.lineTo(16.2, 5.6); ctx.lineTo(12, 6.4); ctx.closePath() }, 12)
+    paint(ctx, 'rgba(255, 255, 255, 0.22)', () => { ctx.moveTo(8.6, 5.4); ctx.lineTo(12, 1.2); ctx.lineTo(11, 5.8); ctx.closePath() })
+    // a little brass vane on the point
+    paint(ctx, '#d9a441', () => { ctx.moveTo(12, 0.6); ctx.lineTo(13.8, 1); ctx.lineTo(12, 1.5); ctx.closePath() })
+    // the window, where the lamp burns
+    part(ctx, lit, () => { ctx.moveTo(11, 13.4); ctx.lineTo(11, 11.6); ctx.lineTo(12, 10.9); ctx.lineTo(13, 11.6); ctx.lineTo(13, 13.4); ctx.closePath() })
+    paint(ctx, 'rgba(255, 246, 214, 0.9)', () => ctx.rect(11.6, 11.8, 0.8, 1.2))
+    // the door at its foot
+    part(ctx, '#2b1d12', () => { ctx.moveTo(10.6, 22); ctx.lineTo(10.6, 18.6); ctx.lineTo(12, 17.4); ctx.lineTo(13.4, 18.6); ctx.lineTo(13.4, 22); ctx.closePath() })
+    paint(ctx, '#d9a441', () => ctx.ellipse(12.8, 20.2, 0.3, 0.3, 0, 0, TAU))
+    if (glow) paint(ctx, glow === 'open' ? 'rgba(189, 227, 255, 0.4)' : 'rgba(255, 211, 107, 0.4)', () => ctx.ellipse(12, 22, 2.6, 0.7, 0, 0, TAU))
+  },
+}
+
 function hexagonPath(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number): void {
   for (let k = 0; k < 6; k++) {
     const angle = -Math.PI / 2 + k * Math.PI / 3
@@ -256,7 +301,7 @@ function doorway(ctx: CanvasRenderingContext2D, open: boolean): void {
     paint(ctx, 'rgba(140, 200, 255, 0.28)', () => ctx.ellipse(12, 21, 4.5, 1, 0, 0, TAU))
   } else {
     part(ctx, '#57606a', () => ctx.rect(7, 6.4, 10, 16), 13)
-    hexagram(ctx, 12, 12.5, 2.8, 'rgba(143, 227, 255, 0.92)')
+    sigil(ctx, 12, 12.5, 2.8, 'rgba(143, 227, 255, 0.92)')
     ctx.strokeStyle = 'rgba(143, 227, 255, 0.7)'
     ctx.lineWidth = 0.5
     ctx.beginPath()

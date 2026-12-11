@@ -1,40 +1,52 @@
 // games/solomon/art/renderer.ts
 //
-// Canvas2D renderer for the Solomon's Key engine — the high-fidelity remaster.
-// Same torch-lit castle identity, rebuilt on the roper renderer's architecture:
+// Canvas2D renderer for a room: the stone, the light, everything that moves
+// in it, and the bar along its top.
 //
 //   • BAKE the static layers once (backdrop, per-pixel-lit wall terrain with its
-//     cavern-rim teeth) and blit them every frame — the single biggest saving.
+//     rock-rim teeth) and blit them every frame — the single biggest saving.
 //   • ZERO shadowBlur (a GPU-less-preview killer): every glow is an additive
 //     blit of a cached radial glow sprite (`glowSprite`).
 //   • ONE shared candlelight pulse per frame (slow sine + flutter + a gutter
 //     stutter, plus an event `spike()` that bleeds off) — every light in the
-//     dungeon breathes on the same clock, so events make the whole room flare.
-//   • Characters are multi-part procedural sprites (contact shadow, gradient-lit
-//     body, sheen, rim light, dark contour, blinking tracked eyes) animated by
-//     math off `time` + the engine's state machines (telegraph, playerAnim…).
+//     room breathes on the same clock, so events make the whole room flare.
+//   • Characters are multi-part procedural sprites (contact shadow, flat-lit
+//     body, one shade wedge, rim light, ink contour, blinking tracked eyes)
+//     animated by math off `time` + the engine's state machines.
+//   • A Tower room wears its world's stone and backdrop, its marks (sconces,
+//     roots, crumbling stone, vents, glints, the vault's doors, the landing's
+//     pieces) and its danger drawn over everything (water, gusts, the dark).
 //   • Deterministic hash noise only — no Math.random in the frame path.
 //
-// The public API is unchanged (drawWorld / drawHud / drawEditor) plus two small
-// hooks the overlay drives: spike(amount) and punch(kind, k). Every read of a
-// NEW engine field is defensive (`?? fallback`) so partial objects (the
-// designer's markers) never throw.
+// The public API: drawWorld / drawActors / drawHud / drawHeld / drawEditor,
+// plus the hooks the overlay drives: spike(amount), punch(kind, k) and
+// setTowerMarks(view). Every read of an engine field that may be missing is
+// defensive (`?? fallback`) so partial objects (the designer's markers)
+// never throw.
 
 import { Engine } from '../engine/engine.js'
 import { FOE_TUNING, TILE } from '../engine/constants.js'
-import { BRICK, CRACKED, WALL, type LevelDef } from '../rooms/room-format.js'
+import { BRICK, CRACKED, EMPTY, WALL, type Cell, type LevelDef } from '../rooms/room-format.js'
 import {
-  C, HUD_H, WALL_S, WALL_SETS, bakeWallTile, brickVariant, glow, sol_hash, sol_hash2, sol_noise, sol_shade, themePal,
+  C, HUD_H, WALL_S, WALL_SETS, bakeWallTile, brickVariant, glow, sol_hash, sol_hash2, sol_noise, sol_shade, tileHexPath,
   type RoomPalette,
 } from './palette.js'
-import { actor_dana } from './hero-sprite.js'
+import { actor_wren } from './hero-sprite.js'
 import { actor_enemy, prop_mirror, type FoeView } from './foe-sprites.js'
 import { item_draw, item_fairy, prop_door } from './item-sprites.js'
 import {
-  fx_ember, fx_hold, fx_hush, fx_materialize, fx_resonance, fx_secretAura, fx_strike, fx_wandTarget, fx_ward,
+  fx_ember, fx_hold, fx_hush, fx_lay, fx_lift, fx_materialize, fx_resonance, fx_secretAura, fx_strike, fx_wandTarget, fx_ward,
   proj_fireball, proj_shot, proj_sling,
 } from './effects.js'
-import { hud_bar, hud_duel } from './hud.js'
+import { hud_bar, hud_duel, paintHeldStrip, type HeldBox, type HeldPaint } from './hud.js'
+import {
+  drawDanger, drawTowerAmbience, drawTowerMarks, isWorldLook, levelLookWord, lookPalette, paintTowerBackdrop,
+  type TowerMarkView,
+} from './tower-look.js'
+
+/** How fast the laid-stone and lifted-stone flourishes fade (per second). */
+const LAY_FADE_PER_S = 3.2
+const LIFT_FADE_PER_S = 2.6
 
 // ── the renderer ────────────────────────────────────────────
 
@@ -72,6 +84,18 @@ export class Renderer {
   #prevWard = 0; #wardT = 0
   #prevEmber = 0; #emberT = 0
 
+  // A stone laid or lifted: the cell and its fading flourish.
+  #prevConjure = 0; #prevSmash = 0
+  // the cell the wand pointed at last frame and the tile it held then: a
+  // flourish plays only when that same cell's stone really came or went
+  #prevTarget: { col: number; row: number; tile: number } | null = null
+  #prevSmashCell: Cell | null = null
+  #layCell: Cell | null = null; #layT = 0
+  #liftCell: Cell | null = null; #liftT = 0
+
+  // What the run tells the marks painter (glints taken, the keepsake shown).
+  #towerView: TowerMarkView = {}
+
   // HUD caches
   #hudPanel: HTMLCanvasElement | null = null
   #hudPanelW = 0
@@ -89,20 +113,27 @@ export class Renderer {
     else this.#punchHurt = 1
   }
 
+  /** What the run knows that the room does not: which glints are taken and
+ *  whether the keepsake shows. */
+  setTowerMarks(view: TowerMarkView): void { this.#towerView = view }
+
   // ── play view ────────────────────────────────────────────
 
   drawWorld(e: Engine, time: number): void {
     const ctx = this.#ctx
     const dt = this.#syncFrame(e, time)
-    this.#ensureBakes(e.grid, e.cols, e.rows, e.level.theme ?? 'sandstone')
+    this.#ensureBakes(e.grid, e.cols, e.rows, levelLookWord(e.level), e.level)
     const pulse = this.#pulse
+    const look = e.level.tower?.look
 
     if (e.doorOpen) this.#doorAnim = Math.min(1, this.#doorAnim + dt * 1.6)
 
     if (this.#backdrop) ctx.drawImage(this.#backdrop, 0, 0)
+    if (isWorldLook(look)) drawTowerAmbience(ctx, look, e.width, e.height, time, pulse)
     bg_motes(ctx, e.width, e.height, time, pulse)
     if (this.#wallLayer) ctx.drawImage(this.#wallLayer, 0, 0, e.width, e.height)
     room_bricks(ctx, e.grid, e.cols, e.rows, pulse)
+    if (e.level.tower) drawTowerMarks(ctx, e.world, time, pulse, this.#towerView)
     light_pools(ctx, this.#torches, time, pulse, e.level.door, this.#doorAnim)
     torch_fixtures(ctx, this.#torches, time)
 
@@ -110,6 +141,7 @@ export class Renderer {
     prop_door(ctx, e.level.door.col, e.level.door.row, this.#doorAnim, time, pulse)
 
     this.#actors(e, time, pulse)
+    if (e.level.tower) drawDanger(ctx, e.world, time)
   }
 
   /** Transparent actor pass for the native Hypercomb square surface. Terrain,
@@ -143,13 +175,16 @@ export class Renderer {
     for (const f of e.fairies) if (!f.taken) item_fairy(ctx, f.x, f.y, time, pulse)
 
     for (const en of e.enemies) actor_enemy(ctx, en as FoeView, time, pulse, e.player.x + e.player.w / 2, e.player.y + e.player.h / 2)
-    actor_dana(ctx, e, time, this.#punchLand, this.#punchHurt)
+    actor_wren(ctx, e, time, this.#punchLand, this.#punchHurt)
 
     for (const f of e.fireballs) proj_fireball(ctx, f, time, pulse)
     for (const s of e.shots) proj_shot(ctx, s, time, pulse)
     if (e.sling) proj_sling(ctx, e.sling, time, pulse)
     fx_wandTarget(ctx, e, pulse)
     fx_resonance(ctx, e)
+    this.#stoneFlourish(e)
+    if (this.#layT > 0 && this.#layCell) fx_lay(ctx, this.#layCell, this.#layT)
+    if (this.#liftT > 0 && this.#liftCell) fx_lift(ctx, this.#liftCell, this.#liftT)
 
     // ── the Hush: strike/ward/ember one-shots, the Hold freeze, the duel ring ──
     if (e.strikeFlash !== this.#prevStrike) { this.#prevStrike = e.strikeFlash; this.#strikeT = 1 }
@@ -192,19 +227,58 @@ export class Renderer {
     }
   }
 
+  /** A wand cast that laid a stone flourishes its hexagon; one that lifted a
+ *  stone, or a stone broken by a blow, throws its chips. The engine raises
+ *  the same flash for an ember thrown, a secret uncovered and a boss's weak
+ *  spot struck, none of which moves a stone, so a cast flourishes only when
+ *  the cell it pointed at changed between last frame and this one, and a
+ *  blow only when its stone is really gone (a crack alone throws nothing). */
+  #stoneFlourish(e: Engine): void {
+    const conjure = e.conjureFlash ?? 0
+    const before = this.#prevTarget
+    let now: { col: number; row: number; tile: number } | null = null
+    if (typeof e.targetCell === 'function') {
+      const cell = e.targetCell()
+      if (cell) now = { col: cell.col, row: cell.row, tile: e.tileAt(cell.col, cell.row) }
+    }
+    if (conjure > this.#prevConjure + 1e-4 && now && before && before.col === now.col && before.row === now.row) {
+      const cell = { col: now.col, row: now.row }
+      if (before.tile === EMPTY && now.tile === BRICK) { this.#layCell = cell; this.#layT = 1 }
+      else if ((before.tile === BRICK || before.tile === CRACKED) && now.tile === EMPTY) { this.#liftCell = cell; this.#liftT = 1 }
+    }
+    this.#prevConjure = conjure
+    this.#prevTarget = now
+    const smash = e.smashFlash ?? 0
+    const hit = e.smashCell
+    // every broken stone gets a fresh cell object; a crack alone leaves the
+    // last one in place, so a cell already seen is never thrown twice
+    if (smash > this.#prevSmash + 1e-4 && hit && hit !== this.#prevSmashCell && e.tileAt(hit.col, hit.row) === EMPTY) {
+      this.#liftCell = { col: hit.col, row: hit.row }; this.#liftT = 1
+    }
+    this.#prevSmash = smash
+    this.#prevSmashCell = hit ?? null
+  }
+
+  /** The strip of held things under the room (`stripY` is its top, the room's
+   *  height): each in its box from `heldBoxes`, and the place's name at the right. */
+  drawHeld(items: readonly HeldPaint[], boxes: readonly HeldBox[], time: number, viewW: number, stripY: number, label: string): void {
+    paintHeldStrip(this.#ctx, items, boxes, time, viewW, stripY, label)
+  }
+
   // ── designer view ────────────────────────────────────────
 
   drawEditor(level: LevelDef, hover: { col: number; row: number } | null, time: number): void {
     const ctx = this.#ctx
     const w = level.cols * TILE, h = level.rows * TILE
     this.#syncFrame(level, time)
-    this.#ensureBakes(level.tiles, level.cols, level.rows, level.theme ?? 'sandstone')
+    this.#ensureBakes(level.tiles, level.cols, level.rows, levelLookWord(level), level)
     const pulse = this.#pulse
 
     if (this.#backdrop) ctx.drawImage(this.#backdrop, 0, 0)
     bg_motes(ctx, w, h, time, pulse)
     if (this.#wallLayer) ctx.drawImage(this.#wallLayer, 0, 0, w, h)
     room_bricks(ctx, level.tiles, level.cols, level.rows, pulse)
+    if (level.tower) drawTowerMarks(ctx, { level, cols: level.cols, rows: level.rows, grid: level.tiles, tower: null }, time, pulse, { keepsake: 'keepsake' })
     light_pools(ctx, this.#torches, time, pulse, level.door, 0)
     torch_fixtures(ctx, this.#torches, time)
 
@@ -213,7 +287,9 @@ export class Renderer {
     for (const it of level.items) item_draw(ctx, it.kind, it.col, it.row, time, pulse, 0, !!it.hidden)
     for (const en of level.enemies) {
       const kind = en.kind ?? 'goblin'
-      const ew = FOE_TUNING[kind].w, eh = FOE_TUNING[kind].h
+      // a foe word the shipped tuning does not know is drawn at a goblin's size
+      const tuning = FOE_TUNING[kind] ?? FOE_TUNING.goblin
+      const ew = tuning.w, eh = tuning.h
       actor_enemy(ctx, {
         kind, x: en.col * TILE + (TILE - ew) / 2, y: en.row * TILE + (TILE - eh), w: ew, h: eh,
         alive: true, squash: 0, dir: en.dir ?? 1, anim: time * 60,
@@ -254,6 +330,11 @@ export class Renderer {
       this.#prevScore = -1
       this.#prevStrike = this.#prevWard = this.#prevEmber = 0
       this.#strikeT = this.#wardT = this.#emberT = 0
+      this.#prevConjure = this.#prevSmash = 0
+      this.#prevTarget = null
+      this.#prevSmashCell = null
+      this.#layT = this.#liftT = 0
+      this.#layCell = this.#liftCell = null
     }
     this.#spikeV = Math.max(0, this.#spikeV - this.#spikeV * 3.2 * dt - 0.02 * dt)
     this.#punchLand = Math.max(0, this.#punchLand - dt * 4.5)
@@ -261,6 +342,8 @@ export class Renderer {
     this.#strikeT = Math.max(0, this.#strikeT - dt * 3.5)
     this.#wardT = Math.max(0, this.#wardT - dt * 2.5)
     this.#emberT = Math.max(0, this.#emberT - dt * 2.2)
+    this.#layT = Math.max(0, this.#layT - dt * LAY_FADE_PER_S)
+    this.#liftT = Math.max(0, this.#liftT - dt * LIFT_FADE_PER_S)
     const slow = Math.sin(time * 2.1) * 0.31
     const flutter = Math.sin(time * 11.3) * 0.13
     const stutter = (sol_hash(Math.floor(time * 8)) - 0.5) * 0.12
@@ -271,10 +354,12 @@ export class Renderer {
   /** Rebuild the backdrop + lit wall layer when the WALL mask OR the theme
    *  changes (level load, designer wall paints). Conjure/dispel never touches
    *  WALL cells, so gameplay frames only pay a tiny byte-compare. */
-  #ensureBakes(grid: ArrayLike<number>, cols: number, rows: number, theme: string): void {
+  #ensureBakes(grid: ArrayLike<number>, cols: number, rows: number, theme: string, level: LevelDef): void {
     const n = cols * rows
-    const pal = themePal(theme)
-    let dirty = !this.#wallMask || this.#wallMask.length !== n || this.#wallTheme !== theme
+    const pal = lookPalette(theme)
+    // the danger is part of the key: a dark room drops the wall torches
+    const wallKey = `${theme}|${level.tower?.danger ?? ''}`
+    let dirty = !this.#wallMask || this.#wallMask.length !== n || this.#wallTheme !== wallKey
     if (!dirty) {
       const m = this.#wallMask!
       for (let i = 0; i < n; i++) {
@@ -284,15 +369,19 @@ export class Renderer {
     const bKey = `${cols}x${rows}:${theme}`
     if (this.#backdropKey !== bKey) {
       this.#backdrop = bakeBackdrop(cols * TILE, rows * TILE, pal)
+      const look = level.tower?.look
+      const bx = this.#backdrop.getContext('2d')
+      if (bx && isWorldLook(look)) paintTowerBackdrop(bx, cols * TILE, rows * TILE, look)
       this.#backdropKey = bKey
     }
     if (!dirty) return
     const mask = new Uint8Array(n)
     for (let i = 0; i < n; i++) mask[i] = grid[i] === WALL ? 1 : 0
     this.#wallMask = mask
-    this.#wallTheme = theme
+    this.#wallTheme = wallKey
     this.#wallLayer = bakeWallLayer(mask, cols, rows, pal, theme)
-    this.#torches = findTorches(mask, cols, rows)
+    // a dark room is lit only by the lantern and the sconces Wren lights
+    this.#torches = level.tower?.danger === 'dark' ? [] : findTorches(mask, cols, rows)
   }
 
   #panel(viewW: number): HTMLCanvasElement {
@@ -535,12 +624,64 @@ function torch_fixtures(ctx: CanvasRenderingContext2D, torches: Torch[], time: n
   }
 }
 
-/** What a room's picture is filled with until the thumbnail is written. */
-const ROOM_THUMB_STUB = '#3d3550'
+/** A room thumbnail's frame inset, as a share of its size. */
+const ROOM_THUMB_INSET = 0.04
 
 /** A room as a small picture, filling a `size` square: painted live, never
- *  stored. A plain square until the thumbnail is written. */
-export function drawRoomThumb(ctx: CanvasRenderingContext2D, _level: LevelDef, size: number): void {
-  ctx.fillStyle = ROOM_THUMB_STUB
+ *  stored. The room keeps its shape, centred; its stone in its own world's
+ *  colours, laid stones cream-gold, the way out lit, its finds and foes as
+ *  dots, and where Wren starts in her coat's red. */
+export function drawRoomThumb(ctx: CanvasRenderingContext2D, level: LevelDef, size: number): void {
+  const pal = lookPalette(levelLookWord(level))
+  const cols = Math.max(1, level.cols), rows = Math.max(1, level.rows)
+  const inset = size * ROOM_THUMB_INSET
+  const cell = (size - inset * 2) / Math.max(cols, rows)
+  const ox = (size - cols * cell) / 2, oy = (size - rows * cell) / 2
+  ctx.save()
+  ctx.fillStyle = pal.mortar
   ctx.fillRect(0, 0, size, size)
+  const bg = ctx.createLinearGradient(0, oy, 0, oy + rows * cell)
+  bg.addColorStop(0, pal.bgTop); bg.addColorStop(0.65, pal.bgMid); bg.addColorStop(1, pal.bgBot)
+  ctx.fillStyle = bg
+  ctx.fillRect(ox, oy, cols * cell, rows * cell)
+  const at = (c: number, r: number): number => level.tiles[r * cols + c] ?? EMPTY
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const t = at(c, r)
+      if (t === EMPTY) continue
+      const x = ox + c * cell, y = oy + r * cell
+      if (t === WALL) {
+        ctx.fillStyle = (c + r) % 2 ? pal.rock : sol_shade(pal.rock, 0.06)
+        ctx.fillRect(x, y, cell + 0.5, cell + 0.5)
+        if (r === 0 || at(c, r - 1) !== WALL) { ctx.fillStyle = pal.rockLite; ctx.fillRect(x, y, cell + 0.5, Math.max(1, cell * 0.2)) }
+      } else {
+        ctx.fillStyle = t === CRACKED ? '#d9b878' : C.stone
+        ctx.fillRect(x + cell * 0.06, y + cell * 0.06, cell * 0.88, cell * 0.88)
+        if (cell >= 6) {
+          ctx.fillStyle = C.stoneShade
+          ctx.beginPath(); tileHexPath(ctx, x + cell / 2, y + cell / 2, cell * 0.26); ctx.fill()
+        }
+      }
+    }
+  }
+  const dot = (c: number, r: number, color: string, k = 0.32): void => {
+    ctx.fillStyle = color
+    ctx.beginPath(); ctx.arc(ox + (c + 0.5) * cell, oy + (r + 0.5) * cell, Math.max(1, cell * k), 0, Math.PI * 2); ctx.fill()
+  }
+  const water = level.tower?.danger === 'water' ? level.tower.water : undefined
+  if (water) {
+    ctx.fillStyle = 'rgba(70,165,205,0.35)'
+    ctx.fillRect(ox, oy + water.start * cell, cols * cell, (rows - water.start) * cell)
+  }
+  const exit = level.tower?.marks.exit ?? level.door
+  ctx.fillStyle = 'rgba(255,214,120,0.9)'
+  ctx.fillRect(ox + exit.col * cell + cell * 0.18, oy + exit.row * cell + cell * 0.1, cell * 0.64, cell * 0.9)
+  for (const g of level.tower?.marks.glints ?? []) dot(g.col, g.row, C.GLINT, 0.22)
+  for (const it of level.items) if (!it.hidden) dot(it.col, it.row, it.kind === 'key' ? C.brass : '#fff1c9', 0.26)
+  for (const en of level.enemies) dot(en.col, en.row, '#d0453a', 0.34)
+  dot(level.player.col, level.player.row, C.coat, 0.38)
+  ctx.strokeStyle = C.ink
+  ctx.lineWidth = Math.max(1, size / 64)
+  ctx.strokeRect(ox, oy, cols * cell, rows * cell)
+  ctx.restore()
 }

@@ -14,8 +14,9 @@ export const HUD_H = 28
 const TEX = 3
 export const WALL_S = 2
 
-// The palette. Warm castle stone, glowing conjurable orange brick, a blue-robed
-// Dana — plus the named LIGHT accents every glow draws from.
+// The palette: warm stone, Wren's rust coat and brass lantern, the cream-gold
+// laid stone, wax and flame, plus the named LIGHT accents every glow draws
+// from. A few older keys stay because other painters still read them.
 export const C = {
   orange: '#e8902c', orangeLite: '#ffc56b', orangeDark: '#8a4a12',
   rock: '#544236', rockLite: '#8a6f52', rockDark: '#221913',
@@ -25,16 +26,142 @@ export const C = {
   ink: '#1c1230', cheek: 'rgba(240,120,110,0.45)',
   goblin: '#56b365', goblinDark: '#2f7d3e',
   ghost: '#cfe0ff', demon: '#e2433f',
+  // Wren and her lantern-wand
+  coat: '#c4572e', coatShade: '#8f3a1f', hood: '#e8b27a', scarf: '#4e6b7a', scarfShade: '#33505e',
+  brass: '#d9a441', brassShade: '#a3742a', skin: '#f1c7a0',
+  // wax and flame: the candle that is her life
+  wax: '#f3ead8', waxShade: '#d8cbb0', flame: '#ffd36b', flameCore: '#fff6d6', flameLow: '#ff8a5a',
+  // the laid stone: cream-gold with a pressed hexagon on its face
+  stone: '#e9c98a', stoneShade: '#c99a52', stoneLit: '#f8e6b8',
+  // the house light: shade wedge and highlight
+  shade: 'rgba(20,16,70,0.30)', lit: 'rgba(255,255,255,0.26)',
   // light accents (glow sprite tints)
   TORCH: '#ffb24a', MAGIC: '#bfe9ff', DOOR_GOLD: '#ffd76a', DEMON_RED: '#ff5040',
   SPARK: '#ffe14a', GHOST_COOL: '#a9c4ff', FAIRY: '#ffc9ec', SEAL: '#7ea8ff', EMBER: '#ff8f4d',
+  WISP: '#ffd36b', GLINT: '#ffd166', WARD: '#bde3ff',
+}
+
+/** The corners of a pointy-topped hexagon: the shape of the hive's own
+ *  tiles, and of every sigil, gem and pressed mark in this game. */
+export function tileHexCorners(cx: number, cy: number, r: number, turn = 0): [number, number][] {
+  const out: [number, number][] = []
+  for (let k = 0; k < 6; k++) {
+    const a = -Math.PI / 2 + turn + k * Math.PI / 3
+    out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r])
+  }
+  return out
+}
+
+/** Adds a pointy-topped hexagon to the current path. */
+export function tileHexPath(ctx: CanvasPath, cx: number, cy: number, r: number, turn = 0): void {
+  const pts = tileHexCorners(cx, cy, r, turn)
+  ctx.moveTo(pts[0][0], pts[0][1])
+  for (let k = 1; k < 6; k++) ctx.lineTo(pts[k][0], pts[k][1])
+  ctx.closePath()
+}
+
+/** The Hexagon sigil: an outer hexagon, its heart cell (half the size) and
+ *  the six spokes between them, stroked in one colour. `heart` fills the
+ *  heart cell faintly. Never two crossed triangles. */
+export function paintHexSigil(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string, width: number, heart = 0.18): void {
+  const outer = tileHexCorners(cx, cy, r), inner = tileHexCorners(cx, cy, r / 2)
+  ctx.save()
+  if (heart > 0) {
+    ctx.globalAlpha *= heart
+    ctx.fillStyle = color
+    ctx.beginPath(); tileHexPath(ctx, cx, cy, r / 2); ctx.fill()
+    ctx.globalAlpha /= heart
+  }
+  ctx.strokeStyle = color
+  ctx.lineWidth = width
+  ctx.lineJoin = 'round'
+  ctx.beginPath(); tileHexPath(ctx, cx, cy, r); ctx.stroke()
+  ctx.beginPath(); tileHexPath(ctx, cx, cy, r / 2); ctx.stroke()
+  ctx.beginPath()
+  for (let k = 0; k < 6; k++) { ctx.moveTo(outer[k][0], outer[k][1]); ctx.lineTo(inner[k][0], inner[k][1]) }
+  ctx.stroke()
+  ctx.restore()
+}
+
+/** The six wedges of the Hexagon, from the top going clockwise: Dawn, Tide,
+ *  Root, Ember, Wind and Dusk; and its heart cell's fill and rim. */
+export const HEXAGON_WEDGE_COLORS: readonly string[] = Object.freeze(['#f2b950', '#4fb6c4', '#7aa04a', '#e0683a', '#b9c8d6', '#8a6fc0'])
+export const HEXAGON_HEART = '#fff1c9'
+export const HEXAGON_RIM = '#d9a441'
+/** Seconds between the sheens that pass over a Hexagon piece, and how long one takes. */
+const HEXAGON_SHEEN_EVERY_S = 4
+const HEXAGON_SHEEN_S = 0.6
+/** The heart cell's size as a share of the whole Hexagon's. */
+const HEXAGON_HEART_SHARE = 0.42
+
+/** One piece of the Hexagon, flat-topped and centred on (cx, cy) with outer
+ *  radius r: `'whole'` (six wedges around the heart), `'heart'` (the heart
+ *  cell alone), or a wedge number 0..5 (its trapezoid, in its own colour, in
+ *  its own place around the centre). A sheen passes over it every few seconds. */
+export function paintHexagonPiece(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, piece: 'whole' | 'heart' | number, time = 0): void {
+  const flat = -Math.PI / 6
+  const outer = tileHexCorners(cx, cy, r, flat)
+  const heartR = r * HEXAGON_HEART_SHARE
+  const inner = tileHexCorners(cx, cy, heartR, flat)
+  const wedgePath = (k: number): void => {
+    const n = (k + 1) % 6
+    ctx.moveTo(outer[k][0], outer[k][1]); ctx.lineTo(outer[n][0], outer[n][1])
+    ctx.lineTo(inner[n][0], inner[n][1]); ctx.lineTo(inner[k][0], inner[k][1]); ctx.closePath()
+  }
+  const wedges = piece === 'whole' ? [0, 1, 2, 3, 4, 5] : typeof piece === 'number' ? [((Math.floor(piece) % 6) + 6) % 6] : []
+  const body = (): void => {
+    for (const k of wedges) wedgePath(k)
+    if (piece !== 'heart' && piece !== 'whole') return
+    tileHexPath(ctx, cx, cy, heartR, flat)
+  }
+  ctx.save()
+  ctx.lineJoin = 'round'
+  for (const k of wedges) {
+    ctx.fillStyle = HEXAGON_WEDGE_COLORS[k]
+    ctx.beginPath(); wedgePath(k); ctx.fill()
+    // the house shade on each wedge's lower-right half
+    ctx.save()
+    ctx.beginPath(); wedgePath(k); ctx.clip()
+    ctx.fillStyle = C.shade
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + r * 2, cy - r * 0.6); ctx.lineTo(cx + r * 2, cy + r * 2); ctx.lineTo(cx - r * 0.6, cy + r * 2); ctx.closePath(); ctx.fill()
+    ctx.restore()
+  }
+  if (piece === 'heart' || piece === 'whole') {
+    ctx.fillStyle = HEXAGON_HEART
+    ctx.beginPath(); tileHexPath(ctx, cx, cy, heartR, flat); ctx.fill()
+    ctx.strokeStyle = HEXAGON_RIM
+    ctx.lineWidth = Math.max(1, r * 0.09)
+    ctx.beginPath(); tileHexPath(ctx, cx, cy, heartR * 0.86, flat); ctx.stroke()
+  }
+  // the highlight along the upper-left edges
+  ctx.strokeStyle = C.lit
+  ctx.lineWidth = Math.max(0.8, r * 0.06)
+  ctx.beginPath()
+  if (piece === 'heart') { ctx.moveTo(inner[4][0], inner[4][1]); ctx.lineTo(inner[5][0], inner[5][1]); ctx.lineTo(inner[0][0], inner[0][1]) }
+  else for (const k of wedges) if (k === 5 || k === 0 || k === 4) { const n = (k + 1) % 6; ctx.moveTo(outer[k][0], outer[k][1]); ctx.lineTo(outer[n][0], outer[n][1]) }
+  ctx.stroke()
+  // the sheen: a bright band crossing the piece every few seconds
+  const p = (((time % HEXAGON_SHEEN_EVERY_S) + HEXAGON_SHEEN_EVERY_S) % HEXAGON_SHEEN_EVERY_S) / HEXAGON_SHEEN_S
+  if (p < 1) {
+    ctx.save()
+    ctx.beginPath(); body(); ctx.clip()
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.fillStyle = 'rgba(255,250,225,0.45)'
+    const sx = cx - r * 1.4 + p * r * 2.8
+    ctx.beginPath(); ctx.moveTo(sx, cy - r); ctx.lineTo(sx + r * 0.3, cy - r); ctx.lineTo(sx - r * 0.3, cy + r); ctx.lineTo(sx - r * 0.6, cy + r); ctx.closePath(); ctx.fill()
+    ctx.restore()
+  }
+  ctx.strokeStyle = C.ink
+  ctx.lineWidth = Math.max(1, r * 0.09)
+  ctx.beginPath(); body(); ctx.stroke()
+  ctx.restore()
 }
 
 export const GROUNDED = new Set(['goblin', 'gargoil', 'dragon', 'saramandor'])
 
-// ── per-shrine room palettes ────────────────────────────────
-// Each shrine bakes its chambers in different stone; the conjurable ORANGE
-// brick stays constant everywhere (it's the game's verb — it must always pop).
+// ── room palettes, one per stone ────────────────────────────
+// Each theme bakes its rooms in its own stone; the laid stone stays the same
+// cream-gold everywhere (it is the game's verb, so it must always pop).
 
 export interface RoomPalette {
   bgTop: string; bgMid: string; bgBot: string
@@ -47,7 +174,7 @@ export interface RoomPalette {
 }
 
 const THEMES: Record<string, RoomPalette> = {
-  sandstone: {   // Shrine of Aries — the warm torch-lit keep
+  sandstone: {   // Warm stone: the torch-lit keep
     bgTop: '#0c0805', bgMid: '#120b06', bgBot: '#241308',
     archNear: 'rgba(16,10,5,0.85)', archFar: 'rgba(26,15,7,0.7)',
     floorGlow: 'rgba(255,150,60,0.14)',
@@ -55,7 +182,7 @@ const THEMES: Record<string, RoomPalette> = {
     mortar: '#191109', stoneLite: '#b39069',
     rim: 'rgba(255,205,140,0.40)', toothLite: 'rgba(150,120,86,0.45)',
   },
-  verdant: {     // Shrine of Taurus — mossy overgrown halls
+  verdant: {     // Moss stone: overgrown halls
     bgTop: '#060a04', bgMid: '#0a1006', bgBot: '#14220c',
     archNear: 'rgba(10,16,6,0.85)', archFar: 'rgba(16,26,10,0.7)',
     floorGlow: 'rgba(150,220,90,0.11)',
@@ -63,7 +190,7 @@ const THEMES: Record<string, RoomPalette> = {
     mortar: '#101407', stoneLite: '#96b478',
     rim: 'rgba(215,255,175,0.36)', toothLite: 'rgba(120,150,90,0.45)',
   },
-  crystal: {     // Shrine of Gemini — cold blue-violet vaults
+  crystal: {     // Frost stone: cold blue-violet vaults
     bgTop: '#050711', bgMid: '#080b18', bgBot: '#111a34',
     archNear: 'rgba(8,10,20,0.85)', archFar: 'rgba(13,17,32,0.7)',
     floorGlow: 'rgba(120,170,255,0.12)',
@@ -71,7 +198,7 @@ const THEMES: Record<string, RoomPalette> = {
     mortar: '#0d0f1a', stoneLite: '#9aa8d8',
     rim: 'rgba(195,215,255,0.38)', toothLite: 'rgba(120,135,190,0.45)',
   },
-  abyss: {       // Shrine of Cancer — the drowned deep
+  abyss: {       // Deep stone: the drowned deep
     bgTop: '#030808', bgMid: '#050d0d', bgBot: '#0a1c19',
     archNear: 'rgba(5,12,12,0.85)', archFar: 'rgba(8,18,17,0.7)',
     floorGlow: 'rgba(60,220,190,0.10)',
@@ -173,48 +300,84 @@ let BRICK_VARIANTS: HTMLCanvasElement[] | null = null
 let CRACK_VARIANTS: HTMLCanvasElement[] | null = null
 export const WALL_SETS = new Map<string, HTMLCanvasElement[]>()   // per-theme ashlar variants
 
-/** The conjurable block: a carved, framed panel with a proud bevel + rivets.
- *  Three variants (rivets + grain shift) kill the wallpaper repeat. */
+/** The laid stone, Wren's own block: cream-gold with a pressed hexagon on its
+ *  face, one shade wedge on the lower right, a highlight on the upper left
+ *  and an ink outline. Three variants (grain and a chipped corner) break the
+ *  repeat. A cracked stone splits along the lines of its hexagon. */
 function bakeBrick(variant: number, cracked: boolean): HTMLCanvasElement {
   const s = TILE
   const cv = document.createElement('canvas')
   cv.width = cv.height = s * TEX
   const x = cv.getContext('2d')!
   x.scale(TEX, TEX)
+  paintLaidStone(x, s, variant, cracked)
+  return cv
+}
+
+/** Paints one laid stone filling an `s` square at the origin. */
+export function paintLaidStone(x: CanvasRenderingContext2D, s: number, variant: number, cracked: boolean): void {
   const rnd = sol_noise(0x9b1 + variant * 77)
-  const face = x.createLinearGradient(0, 0, s, s)
-  face.addColorStop(0, C.orangeLite); face.addColorStop(0.55, C.orange); face.addColorStop(1, C.orangeDark)
-  x.fillStyle = face; x.fillRect(0, 0, s, s)
-  // mottled kiln grain
-  for (let i = 0; i < 26; i++) {
+  const k = s / TILE
+  x.fillStyle = sol_shade(C.stoneShade, -0.35)
+  x.fillRect(0, 0, s, s)
+  x.fillStyle = C.stone
+  x.fillRect(k, k, s - 2 * k, s - 2 * k)
+  // fine grain, warm and cool flecks
+  for (let i = 0; i < 30; i++) {
     const d = rnd() - 0.5
-    x.fillStyle = d > 0 ? `rgba(255,220,160,${d * 0.22})` : `rgba(70,30,4,${-d * 0.3})`
-    x.fillRect((rnd() * (s - 2)) | 0, (rnd() * (s - 2)) | 0, 1.6, 1.6)
+    x.fillStyle = d > 0 ? `rgba(255,246,214,${(d * 0.5).toFixed(3)})` : `rgba(120,80,30,${(-d * 0.32).toFixed(3)})`
+    x.fillRect(2 * k + rnd() * (s - 5 * k), 2 * k + rnd() * (s - 5 * k), 1.2 * k, 1.2 * k)
   }
-  // proud cube bevel
-  x.fillStyle = 'rgba(255,228,158,0.6)'; x.fillRect(0, 0, s, 2); x.fillRect(0, 0, 2, s)
-  x.fillStyle = 'rgba(54,24,2,0.6)'; x.fillRect(0, s - 2, s, 2); x.fillRect(s - 2, 0, 2, s)
-  // inset frame groove + inner sheen
-  const f = 4.5
-  x.strokeStyle = 'rgba(70,30,4,0.75)'; x.lineWidth = 1; x.strokeRect(f, f, s - 2 * f, s - 2 * f)
-  x.strokeStyle = 'rgba(255,214,148,0.35)'; x.strokeRect(f + 1, f + 1, s - 2 * f - 2, s - 2 * f - 2)
-  const sheen = x.createRadialGradient(s * 0.38, s * 0.34, 1, s * 0.5, s * 0.5, s * 0.62)
-  sheen.addColorStop(0, 'rgba(255,224,152,0.32)'); sheen.addColorStop(1, 'rgba(255,180,90,0)')
-  x.fillStyle = sheen; x.fillRect(f + 1, f + 1, s - 2 * f - 2, s - 2 * f - 2)
-  // forged rivets, nudged per variant
-  x.fillStyle = 'rgba(58,26,2,0.65)'
-  const nud = (variant - 1) * 0.7
-  for (const [cx, cy] of [[f + 2 + nud, f + 2], [s - f - 2, f + 2 + nud], [f + 2, s - f - 2 - nud], [s - f - 2 - nud, s - f - 2]]) {
-    x.beginPath(); x.arc(cx, cy, 1, 0, Math.PI * 2); x.fill()
+  // the house shade wedge, lower right
+  x.save()
+  x.beginPath(); x.rect(k, k, s - 2 * k, s - 2 * k); x.clip()
+  x.fillStyle = C.shade
+  x.beginPath(); x.moveTo(s, s * 0.34); x.lineTo(s, s); x.lineTo(s * 0.3, s); x.closePath(); x.fill()
+  x.restore()
+  // upper-left highlight
+  x.fillStyle = C.lit
+  x.fillRect(k, k, s - 2 * k, 1.6 * k); x.fillRect(k, k, 1.6 * k, s - 2 * k)
+  // the pressed hexagon: sunk into the face, so lit on its lower right edge
+  const cx = s / 2, cy = s / 2, r = s * 0.3
+  x.fillStyle = C.stoneShade
+  x.beginPath(); tileHexPath(x, cx, cy, r); x.fill()
+  x.save()
+  x.beginPath(); tileHexPath(x, cx, cy, r); x.clip()
+  x.fillStyle = 'rgba(70,40,10,0.35)'
+  x.beginPath(); tileHexPath(x, cx + r * 0.16, cy + r * 0.16, r); x.rect(-s, -s, 3 * s, 3 * s); x.fill('evenodd')
+  x.fillStyle = 'rgba(255,240,200,0.18)'
+  x.beginPath(); tileHexPath(x, cx + r * 0.12, cy + r * 0.12, r * 0.45); x.fill()
+  x.restore()
+  x.strokeStyle = 'rgba(255,244,214,0.55)'
+  x.lineWidth = 0.8 * k
+  const pts = tileHexCorners(cx, cy, r)
+  x.beginPath(); x.moveTo(pts[1][0], pts[1][1]); x.lineTo(pts[2][0], pts[2][1]); x.lineTo(pts[3][0], pts[3][1]); x.stroke()
+  // a chipped corner on one variant
+  if (variant === 2) {
+    x.fillStyle = sol_shade(C.stoneShade, -0.2)
+    x.beginPath(); x.moveTo(s - k, k); x.lineTo(s - 5 * k, k); x.lineTo(s - k, 4 * k); x.closePath(); x.fill()
   }
   if (cracked) {
-    x.strokeStyle = 'rgba(40,16,0,0.85)'; x.lineWidth = 1.6
-    const j = variant * 1.3
-    x.beginPath(); x.moveTo(s * 0.5 + j, 2); x.lineTo(s * 0.42, s * 0.4); x.lineTo(s * 0.6 - j, s * 0.6); x.lineTo(s * 0.5, s - 2); x.stroke()
-    x.beginPath(); x.moveTo(s * 0.42, s * 0.4); x.lineTo(s * 0.18, s * 0.5 + j); x.stroke()
-    x.beginPath(); x.moveTo(s * 0.6 - j, s * 0.6); x.lineTo(s * 0.84, s * 0.52); x.stroke()
+    // hairlines run from the hexagon's corners out to the edges, and one side of it splits
+    x.strokeStyle = 'rgba(58,30,6,0.9)'
+    x.lineWidth = 1.1 * k
+    x.lineCap = 'round'
+    const j = (variant - 1) * 1.2 * k
+    x.beginPath()
+    x.moveTo(pts[0][0], pts[0][1]); x.lineTo(cx + j, 1.5 * k)
+    x.moveTo(pts[2][0], pts[2][1]); x.lineTo(s - 1.5 * k, s * 0.7 + j)
+    x.moveTo(pts[4][0], pts[4][1]); x.lineTo(1.5 * k, s * 0.66 - j)
+    x.moveTo(pts[0][0], pts[0][1]); x.lineTo(cx - r * 0.2, cy - r * 0.15); x.lineTo(pts[3][0], pts[3][1])
+    x.stroke()
+    x.strokeStyle = 'rgba(255,240,205,0.45)'
+    x.lineWidth = 0.6 * k
+    x.beginPath(); x.moveTo(pts[0][0] + 0.8 * k, pts[0][1] + 0.6 * k); x.lineTo(cx + j + 0.8 * k, 2 * k); x.stroke()
   }
-  return cv
+  // ink outline, inset so neighbours do not double it
+  x.strokeStyle = C.ink
+  x.lineWidth = 1.3 * k
+  x.lineJoin = 'round'
+  x.strokeRect(0.65 * k, 0.65 * k, s - 1.3 * k, s - 1.3 * k)
 }
 
 /** Castle stone: running-bond ashlar with mottled grain + hairline cracks,
@@ -300,7 +463,7 @@ export function cel_body(ctx: CanvasRenderingContext2D, x: number, y: number, w:
   rr(ctx, x + 0.7, y + 0.7, w - 1.4, h - 1.4, r); ctx.stroke()
 }
 
-/** Flat cel-shaded circular head/body part (the goblin skull, a foe's
+/** Flat cel-shaded circular head/body part (an imp's pod, a foe's
  *  torso disc). Same recipe as cel_body but for a circle. */
 export function cel_disc(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, base: string): void {
   ctx.fillStyle = base
