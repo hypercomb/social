@@ -121,9 +121,9 @@ leaving a room always clears one first.
 
 One table, `STORY` (`places/story.ts`), is the only reshuffle surface in the game:
 a list of `{ entrance, place, arrive? }` rows, each saying which place sits
-in which entrance, and where inside it a traveller arrives. Nine chambers
-seat this way today — the two three-floor caverns, the interior chain, and
-the Hollow Grove — plus the three labyrinths seated into the island's dawn/
+in which entrance, and where inside it a traveller arrives. Eleven chambers
+seat this way today — the two three-floor caverns, the interior chain, the
+Hollow Grove, the Undercroft and the Sump — plus the three labyrinths seated into the island's dawn/
 tide/pyramid shrines. The Tower, the newer ways and the picture scenes are
 appended after every older row, so no older seat moves. `places/places.ts` derives everything the shell's chrome
 needs from that one table and the place catalog (`PLACES`): breadcrumb
