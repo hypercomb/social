@@ -1,6 +1,10 @@
+import { clearTowerRun } from './tower-docs.js'
+
 /** Three independent adventure saves. One localStorage replacement commits
  *  the active choice, slot payloads, and timestamps together. Payloads are
- *  opaque JSON snapshots; this service never changes their game semantics. */
+ *  opaque JSON snapshots; this service never changes their game semantics.
+ *  Each slot also has its own Tower climb, kept in its own record: starting
+ *  a slot over clears that climb too. */
 export const SAVE_SLOTS_KEY = 'hc:solomon-adventure:slots:v2'
 export const LEGACY_SAVE_KEY = 'hc:solomon-adventure:v1'
 export const SAVE_SLOT_IDS = [1, 2, 3] as const
@@ -55,8 +59,15 @@ export class SaveSlotStore<T> {
   #snapshot: SlotRecord<T> = emptyRecord()
   #loadedOnce = false
   #error: string | null = null
+  readonly #storage: SaveSlotStorage
+  readonly #now: () => number
+  readonly #clearClimb: (id: SaveSlotId) => void
 
-  constructor(private readonly storage: SaveSlotStorage, private readonly now: () => number = Date.now) {
+  /** `clearClimb` clears a slot's Tower climb when the slot starts over. */
+  constructor(storage: SaveSlotStorage, now: () => number = Date.now, clearClimb: (id: SaveSlotId) => void = clearTowerRun) {
+    this.#storage = storage
+    this.#now = now
+    this.#clearClimb = clearClimb
     try {
       const existing = storage.getItem(SAVE_SLOTS_KEY)
       if (existing !== null) {
@@ -107,7 +118,9 @@ export class SaveSlotStore<T> {
   reset(id: number): boolean {
     if (!slotId(id)) return this.#invalidSlot()
     const selected = this.activeSlot
-    return this.#change(record => { record.activeSlot = selected; record.slots[id] = null })
+    const reset = this.#change(record => { record.activeSlot = selected; record.slots[id] = null })
+    if (reset) this.#clearClimb(id)
+    return reset
   }
 
   #change(change: (record: SlotRecord<T>) => void): boolean {
@@ -115,7 +128,7 @@ export class SaveSlotStore<T> {
       // Merge against the newest complete record, preserving other tabs'
       // writes to other slots. localStorage.setItem replaces one value
       // atomically; failures cannot leave a partly-written set of slots.
-      const raw = this.storage.getItem(SAVE_SLOTS_KEY)
+      const raw = this.#storage.getItem(SAVE_SLOTS_KEY)
       const latest = raw !== null ? parseRecord<T>(raw)
         : this.#loadedOnce ? this.#snapshot : this.#legacyRecord()
       const candidate = clone(latest)
@@ -126,7 +139,7 @@ export class SaveSlotStore<T> {
 
   #legacyRecord(): SlotRecord<T> {
     const record = emptyRecord<T>()
-    const legacy = this.storage.getItem(LEGACY_SAVE_KEY)
+    const legacy = this.#storage.getItem(LEGACY_SAVE_KEY)
     if (legacy === null) return record
     let payload: T
     try { payload = JSON.parse(legacy) as T } catch {
@@ -142,7 +155,7 @@ export class SaveSlotStore<T> {
       // cannot create a record that this same reader would later reject.
       const encoded = JSON.stringify(candidate)
       const saved = parseRecord<T>(encoded)
-      this.storage.setItem(SAVE_SLOTS_KEY, encoded)
+      this.#storage.setItem(SAVE_SLOTS_KEY, encoded)
       this.#snapshot = saved
       this.#loadedOnce = true
       this.#error = null
@@ -151,7 +164,7 @@ export class SaveSlotStore<T> {
   }
 
   #timestamp(): number {
-    const value = this.now()
+    const value = this.#now()
     if (!Number.isFinite(value) || value < 0) throw new Error('The save timestamp is unavailable. The previous save was kept.')
     return value
   }

@@ -1,8 +1,10 @@
 // games/solomon/solomon.drone.ts
 //
-// SolomonDrone — owns the Solomon's Key game overlay's on/off lifecycle.
+// SolomonDrone — owns the Hexwright game overlay's on/off lifecycle. The
+// class, its IoC key and the game id `solomon` are persisted words and keep
+// their spelling; everything a player reads says Hexwright.
 //
-// The adventure mounts above the hive (labyrinth-overlay.ts). Its room squares
+// The adventure mounts above the hive (shell/overlay.ts). Its room squares
 // are native Hypercomb child layers, with session-local simulation and durable
 // discoveries. This drone is the bridge to the shell: it
 // surfaces the header toggle, opens/closes the overlay, and broadcasts its
@@ -23,14 +25,27 @@
 //
 // Open state is session-only (NOT persisted): a game overlay re-opening on
 // every reload would be hostile. The toggle drives it explicitly.
+//
+// It also registers what the game shows outside its own code: both command
+// words' queens, the parts registry, the parts catalog the look view reads,
+// and the look view's shell surface.
 
 import { Drone, EffectBus } from '@hypercomb/core'
-import { SolomonQueenBee } from './solomon.queen.js'
+import { COMMAND_WORDS, GAME_ID, HEXWRIGHT_CATALOG_KEY } from './identity.js'
+import { HexwrightQueenBee, SolomonQueenBee } from './solomon.queen.js'
 import { gameKind, isGameDormant, onEnablementChanged } from '../game-enablement.js'
 import type { SolomonLabyrinthOverlay } from './shell/overlay.js'
 import { LazyOverlay } from '../lazy-overlay.js'
 import { HEXWRIGHT_PARTS_KEY, hexwrightParts } from './parts/parts-registry.js'
 import { BUILT_IN_SUPPLIER } from './parts/built-in-supplier.js'
+import type { CatalogFamily, GameCatalog } from './hive/catalog.js'
+
+/** Where `/hexwright tower` goes: the Tower's place id (places/places.ts). */
+const TOWER_PLACE_ID = 'hexwright-tower'
+/** The look view's tag, also its shell surface's name. */
+const LOOK_SURFACE = 'hc-game-look'
+/** The look view's place among the shell's surfaces. */
+const LOOK_SURFACE_ORDER = 520
 
 export class SolomonDrone extends Drone {
   readonly namespace = 'diamondcoreprocessor.com'
@@ -39,12 +54,17 @@ export class SolomonDrone extends Drone {
   // Launch descriptor — read by the games launch-group aggregator (which
   // discovers games by enumerating `genotype:'game'` bees in IoC, no roster).
   // gameId is the `<id>:toggle` effect prefix; gameIcon is a Material glyph.
-  readonly gameId = 'solomon'
+  // gameLabel is the /games launcher cell's name, which jwize kept on
+  // 2026-12-09: renaming it would mint a second cell in every hive.
+  readonly gameId = GAME_ID
   readonly gameLabel = "Solomon's Key"
   readonly gameIcon = 'castle'
+  // The game's other command words. They share the game's one light in the
+  // roster (word-enablement.ts), so `/hexwright` goes dark with the game.
+  readonly gameWords: readonly string[] = COMMAND_WORDS.filter(word => word !== GAME_ID)
 
   public override description =
-    "Solomon's Key — explore an overworld, learn clues, assemble shrines, and enter interconnected Hypercomb tile labyrinths."
+    'Hexwright — walk Hexmere, learn its clues, set the hexagon’s wedges, and climb the Tower room by room.'
 
   protected override listens = ['solomon:toggle', 'keymap:invoke']
   protected override emits = ['solomon:state']
@@ -138,6 +158,12 @@ export class SolomonDrone extends Drone {
     if (!this.gameDormant) this.#overlay.open(overlay => overlay.showDesigner())
   }
 
+  /** Open the overlay and go straight to the Tower's foot. */
+  public openTower(): void {
+    this.open()
+    if (!this.gameDormant) this.#overlay.open(overlay => overlay.goTo(TOWER_PLACE_ID))
+  }
+
   public close(): void {
     if (!this.#overlay.close()) { this.#emitState(); return }
     window.dispatchEvent(new CustomEvent('portal:closed', { detail: { target: 'solomon' } }))
@@ -155,13 +181,51 @@ export class SolomonDrone extends Drone {
   }
 }
 
+/** The look view's catalog, under one key for the page's life (IoC keeps the
+ *  first instance a key is given). The game hands in its own catalog when it
+ *  has one; until then the view lists nothing. It says 'change' when the held
+ *  catalog does, and when another is handed in. */
+class HexwrightCatalogHolder extends EventTarget implements GameCatalog {
+  #held: GameCatalog | null = null
+  readonly #relay = (): void => { this.dispatchEvent(new CustomEvent('change')) }
+
+  families(): readonly CatalogFamily[] { return this.#held?.families() ?? [] }
+
+  /** Present only while the held catalog may switch a part. */
+  get toggle(): ((id: string, on: boolean) => void) | undefined {
+    const held = this.#held
+    return held?.toggle ? (id, on) => held.toggle?.(id, on) : undefined
+  }
+
+  /** Hand in the game's catalog, or null to let it go. */
+  hold(catalog: GameCatalog | null): void {
+    if (catalog === this.#held) return
+    this.#held?.removeEventListener('change', this.#relay)
+    this.#held = catalog
+    catalog?.addEventListener('change', this.#relay)
+    this.#relay()
+  }
+}
+
 const _solomon = new SolomonDrone()
 window.ioc.register('@diamondcoreprocessor.com/SolomonDrone', _solomon)
 
-// The bee wires: the queen is a dependency and never registers itself.
+// The bee wires: the queens are dependencies and never register themselves.
 window.ioc.register('@diamondcoreprocessor.com/SolomonQueenBee', new SolomonQueenBee())
+window.ioc.register('@diamondcoreprocessor.com/HexwrightQueenBee', new HexwrightQueenBee())
 
 // The Tower's parts: the game's own members are always supplied; each pack
 // bee waits for the registry and adds its own.
 hexwrightParts.add(BUILT_IN_SUPPLIER)
 window.ioc.register(HEXWRIGHT_PARTS_KEY, hexwrightParts)
+
+// The look view: its catalog holder, and its home among the shell's surfaces.
+// The element is defined by the game code that first shows it, never at boot.
+window.ioc.register(HEXWRIGHT_CATALOG_KEY, new HexwrightCatalogHolder())
+window.ioc.whenReady('@hypercomb.social/ShellSurfaceRegistry', (registry: { add(surface: unknown): void }) => {
+  try {
+    registry.add({ name: LOOK_SURFACE, owner: '@diamondcoreprocessor.com/SolomonDrone', element: LOOK_SURFACE, order: LOOK_SURFACE_ORDER })
+  } catch {
+    // duplicate add (hot reload): the mounted surface is already live
+  }
+})

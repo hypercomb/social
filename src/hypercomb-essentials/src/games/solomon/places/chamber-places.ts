@@ -14,7 +14,7 @@ export const GROUPS: readonly GroupRecord[] = [
 
 export const CENTER_MEMORY = 'The center is a meeting place, never a payment. Carry it through every doorway; its light belongs to you.'
 
-const ALCOVE_LOCKED = 'A tiny hexagon rests in the carving. Return with the central hexagon to hear this quiet memory.'
+const ALCOVE_LOCKED = 'A tiny hexagon rests in the carving. Return with the heart cell to hear this quiet memory.'
 
 // ---------------------------------------------------------------------------
 // Wayfarer Cavern · B1 · wet-steps "The Wet Steps"
@@ -686,7 +686,7 @@ export const UNDERCROFT: ChamberDefinition = {
   entrances: [
     { id: 'stair-down', col: 45, row: 27, style: 'stairs-down', empty: 'The stair goes on down into the dark, but nothing waits below it yet.', landing: { col: 44, row: 27 } },
   ],
-  // What lives down here: a goblin to a hall, and bats over the water.
+  // What lives down here: a bramble imp to a hall, and bats over the water.
   foes: [
     { id: 'goblin-west', kind: 'prowler', route: [{ col: 2, row: 5 }, { col: 8, row: 5 }, { col: 8, row: 3 }, { col: 2, row: 3 }] },
     { id: 'goblin-mid', kind: 'prowler', route: [{ col: 16, row: 4 }, { col: 23, row: 4 }, { col: 23, row: 6 }, { col: 16, row: 6 }] },
@@ -749,10 +749,10 @@ export const UNDERCROFT: ChamberDefinition = {
 }
 
 /** Below the Undercroft's deep hall: where its water goes. One causeway
- *  crosses a wide black pool under two bats; past it the goblins keep a
+ *  crosses a wide black pool under two bats; past it the bramble imps keep a
  *  warren of one-wide corridors, where the wand's stone is the only way to
  *  hold a corner; the Sump key waits at the warren's one dead end; and
- *  behind the door under it, the heart — a pearl, a memory, a goblin that
+ *  behind the door under it, the heart — a pearl, a memory, a bramble imp that
  *  guards them, and a stair going on down that nothing waits below yet. */
 export const THE_SUMP: ChamberDefinition = {
   id: 'the-sump', name: 'The Sump', subtitle: 'Where the Undercroft’s water goes',
@@ -791,7 +791,7 @@ export const THE_SUMP: ChamberDefinition = {
   entrances: [
     { id: 'stair-down', col: 23, row: 23, style: 'stairs-down', empty: 'The stair goes on down, into water-sound and dark. Nothing waits below it yet.', landing: { col: 22, row: 23 } },
   ],
-  // Bats over the pool, goblins in the warren, one goblin in the heart.
+  // Bats over the pool, bramble imps in the warren, one in the heart.
   foes: [
     { id: 'bat-pool-west', kind: 'flitter', route: [{ col: 6, row: 4 }, { col: 30, row: 4 }, { col: 30, row: 8 }, { col: 6, row: 8 }] },
     { id: 'bat-pool-east', kind: 'flitter', route: [{ col: 34, row: 8 }, { col: 12, row: 8 }, { col: 12, row: 4 }, { col: 34, row: 4 }] },
@@ -805,7 +805,7 @@ export const THE_SUMP: ChamberDefinition = {
   ],
   gates: [],
   chests: [
-    { id: 'warren-chest', col: 15, row: 13, name: 'Warren Chest', subtitle: 'At the warren’s dead end', items: [{ kind: 'key', name: 'Sump key' }], lore: 'The key to the Sump’s heart, at the end of the one corridor the goblins never take.' },
+    { id: 'warren-chest', col: 15, row: 13, name: 'Warren Chest', subtitle: 'At the warren’s dead end', items: [{ kind: 'key', name: 'Sump key' }], lore: 'The key to the Sump’s heart, at the end of the one corridor the bramble imps never take.' },
     { id: 'pearl-chest', col: 3, row: 23, name: 'Pearl Chest', subtitle: 'In the heart of the Sump', items: [{ kind: 'gem', name: 'Sump pearl' }], lore: 'A pearl grown in black water, for whoever crossed the pool and held the warren.' },
   ],
   doors: [
@@ -820,7 +820,7 @@ export const THE_SUMP: ChamberDefinition = {
       id: 'wick', col: 8, row: 1, name: 'Wick', role: 'Lamplighter', color: '#7f9ac2',
       lines: [
         'Down from the Undercroft with a torch still burning? Good. The pool has bats. They keep their rounds and do not look for you — but a round that crosses the causeway crosses it. Wait for the gap, then go.',
-        'Past the pool the goblins keep a warren of narrow ways. Lay a stone behind you and they lose you; lay one on one and it is done with.',
+        'Past the pool the bramble imps keep a warren of narrow ways. Lay a stone behind you and they lose you; lay one on one and it is done with.',
         'The key is at the warren’s dead end. The door under it is the heart of the Sump, and there is a pearl for whoever reaches it.',
       ],
     },

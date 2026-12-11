@@ -3,11 +3,13 @@ import {
   ATTAINMENTS, attainmentById, attainmentsOf, guideStep, heldAttainments, itemsBoards, itemsProgress,
   useAttainment, useVerb, type AttainmentDef, type UseContext,
 } from './attainments.js'
-import { STORY_BOARDS } from './story.js'
+import { STORY_BOARDS, STORY_GUIDE } from './story.js'
 import { storyRefs, type StoryFacts } from './story-when.js'
-import type { SigilRequirement } from '../rooms/labyrinth-rooms.js'
+import { RELIC_LORE, WORLD_PEOPLE, WORLD_SHRINES } from './rpg-overworld.js'
+import { LABYRINTHS, ROOMS, describeRequirement, type SigilRequirement } from '../rooms/labyrinth-rooms.js'
 import { COMBAT_SKILLS } from '../rooms/room-format.js'
 import { SKILL_NAMES } from './skill-names.js'
+import { CHAMBERS } from './chamber-places.js'
 
 // A `StoryFacts` stub built from plain lists — never a real journey, never a
 // real chamber; every predicate is a lookup against what the test declares.
@@ -270,5 +272,52 @@ describe('itemsBoards / itemsProgress', () => {
 describe('SKILL_NAMES', () => {
   it('gives each of the six skills a display name', () => {
     for (const id of COMBAT_SKILLS) expect(typeof SKILL_NAMES[id]).toBe('string')
+  })
+
+  it('names the skills in Hexwright’s words, and the journal titles them the same way', () => {
+    expect(SKILL_NAMES).toEqual({
+      stand: 'The Stand', ward: 'Ward of the Wright', sickle: 'Sickle of the Sun',
+      ember: 'Kindle Ring', sling: 'Tideglass Sling', hold: 'Stillflame',
+    })
+    for (const id of COMBAT_SKILLS) expect(attainmentById(`skill:${id}`)?.title).toBe(SKILL_NAMES[id])
+    expect(attainmentById('skill:ember')?.words).toBe('A ring of light at your feet, then flame two tiles wide. Costs wax to cast.')
+    expect(attainmentById('skill:hold')?.words).toBe('Stops the room cold for a few seconds — and whoever you are facing, longer. Costs wax to cast.')
+  })
+})
+
+describe('the hexagon’s words', () => {
+  it('the sigil is six wedges, a heart cell and the whole Hexagon', () => {
+    const titles = ATTAINMENTS.filter(def => def.kind === 'piece').map(def => def.title)
+    expect(titles).toEqual(['Dawn wedge', 'Tide wedge', 'Root wedge', 'Ember wedge', 'Wind wedge', 'Dusk wedge', 'Heart cell', 'The Hexagon'])
+    expect(STORY_BOARDS.find(board => board.id === 'relics')?.slots.map(slot => slot.name)).toEqual(titles)
+    expect(attainmentById('ability:star-passages')?.title).toBe('Hexagon Passages')
+    expect(attainmentById('ability:hear-memories')?.words).toBe('With the heart cell held, an alcove’s memory is yours to hear whenever it is found.')
+    expect(new Set(CHAMBERS.flatMap(chamber => chamber.alcoves.map(alcove => alcove.locked)))).toEqual(new Set(['A tiny hexagon rests in the carving. Return with the heart cell to hear this quiet memory.']))
+    expect(attainmentById('contribution:sela')?.words).toBe('Reader of the stars. A heart cell completes the ring.')
+  })
+
+  it('no story, lore, person, alcove or labyrinth line speaks of triangles, points, a star or the old heart hexagon', () => {
+    const old = /\btriangles?\b|\btriangular\b|\bstar\b(?! chart)|\bpoints?\b(?! toward)|six-pointed|central hexagon|heart hexagon|hexagon held|hexagon garden/i
+    const lines: string[] = [
+      ...ATTAINMENTS.flatMap(def => [def.title, def.words]),
+      ...STORY_BOARDS.flatMap(board => board.slots.map(slot => slot.name)),
+      ...STORY_GUIDE.map(step => step.text),
+      ...Object.values(RELIC_LORE).flatMap(lore => [lore.title, lore.text]),
+      ...WORLD_SHRINES.flatMap(shrine => [shrine.name, shrine.subtitle]),
+      ...WORLD_PEOPLE.flatMap(person => [person.clue, person.question, ...person.answers, person.retry, person.insight, ...(person.later ?? []).map(line => line.text)]),
+      ...LABYRINTHS.flatMap(labyrinth => [labyrinth.name, labyrinth.description]),
+      ...ROOMS.flatMap(room => [room.level.name, ...room.relics.map(relic => relic.lore ?? '')]),
+      ...CHAMBERS.flatMap(chamber => chamber.alcoves.map(alcove => alcove.locked)),
+    ]
+    expect(lines.filter(line => old.test(line))).toEqual([])
+  })
+
+  it('a requirement reads as wedges, the heart cell or the whole Hexagon', () => {
+    expect(describeRequirement({ kind: 'triangle', point: 2 })).toBe('Wedge 3')
+    expect(describeRequirement({ kind: 'triangle', count: 1 })).toBe('1 wedge')
+    expect(describeRequirement({ kind: 'triangle', count: 3 })).toBe('3 wedges')
+    expect(describeRequirement({ kind: 'hexagon' })).toBe('Heart cell')
+    expect(describeRequirement({ kind: 'star' })).toBe('The whole Hexagon')
+    expect(describeRequirement({ kind: 'all', requirements: [{ kind: 'hexagon' }, { kind: 'triangle', point: 0 }] })).toBe('Heart cell + Wedge 1')
   })
 })

@@ -1,6 +1,6 @@
 // games/solomon/hive/resident-chat.ts
 //
-// FREE, IN-CHARACTER CHAT WITH A SOLOMON RESIDENT — the AI writes what they
+// FREE, IN-CHARACTER CHAT WITH A HEXMERE RESIDENT — the AI writes what they
 // say. The deterministic script (`WorldWorld.talk()` in rpg-overworld.ts)
 // stays exactly as it was: it still fires quest-gated `later` reveals and the
 // round-robin `lines`, because that gating is puzzle-critical and must never
@@ -200,7 +200,7 @@ const FRAME = [
 const derivedPersona = (resident: WorldResident): string => {
   const lines = [...resident.lines, ...(resident.later ?? []).map(l => l.text)]
   const sample = lines.slice(0, 6).join(' / ')
-  return `You are ${resident.name}, ${resident.role}, living on the island of Solomon.` +
+  return `You are ${resident.name}, ${resident.role}, living on the island of Hexmere.` +
     (sample ? ` Things you are known to say: ${sample}` : '')
 }
 

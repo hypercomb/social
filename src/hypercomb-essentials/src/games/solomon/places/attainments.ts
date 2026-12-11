@@ -14,6 +14,7 @@ import { storyHolds, type StoryFacts, type StoryWhen } from './story-when.js'
 import { STORY_BOARDS, STORY_GUIDE, type GuideStep, type StoryBoard } from './story.js'
 import type { PlaceSprite, TreasureKind } from './look-words.js'
 import type { CombatSkillId, SpellKind, WeaponKind } from '../rooms/room-format.js'
+import { SKILL_NAMES } from './skill-names.js'
 
 export type AttainmentKind = 'item' | 'piece' | 'knowledge' | 'place' | 'task' | 'contribution' | 'ability' | 'weapon' | 'spell'
 export type AttainmentArt =
@@ -42,19 +43,19 @@ export function guideStep(facts: StoryFacts, steps: readonly GuideStep[] = STORY
 }
 
 // ---------------------------------------------------------------------------
-// Sigil pieces — the six triangle points, the hexagon and the star. `use:
+// Sigil pieces — the six wedges, the heart cell and the whole Hexagon. `use:
 // 'place'` — the ItemsTable's "Place" button fills a shrine socket standing
 // at it; away from a shrine the row shows words-only (useVerb → null).
 // ---------------------------------------------------------------------------
 const PIECES: readonly AttainmentDef[] = [
-  { id: 'piece:triangle:0', kind: 'piece', title: 'Dawn triangle', words: 'The first point answers the sun.', art: { kind: 'piece', piece: 'triangle', point: 0 }, when: { has: { kind: 'triangle', point: 0 } }, slot: { board: 'relics', slot: 'triangle:0' }, use: 'place' },
-  { id: 'piece:triangle:1', kind: 'piece', title: 'Tide triangle', words: 'A door marked with this point reveals another part of the same labyrinth.', art: { kind: 'piece', piece: 'triangle', point: 1 }, when: { has: { kind: 'triangle', point: 1 } }, slot: { board: 'relics', slot: 'triangle:1' }, use: 'place' },
-  { id: 'piece:triangle:2', kind: 'piece', title: 'Root triangle', words: 'Returning is part of discovery. A room already seen may hold a passage a later piece opens.', art: { kind: 'piece', piece: 'triangle', point: 2 }, when: { has: { kind: 'triangle', point: 2 } }, slot: { board: 'relics', slot: 'triangle:2' }, use: 'place' },
-  { id: 'piece:triangle:3', kind: 'piece', title: 'Ember triangle', words: 'Its glow records what is known, even after its image is placed in a shrine.', art: { kind: 'piece', piece: 'triangle', point: 3 }, when: { has: { kind: 'triangle', point: 3 } }, slot: { board: 'relics', slot: 'triangle:3' }, use: 'place' },
-  { id: 'piece:triangle:4', kind: 'piece', title: 'Wind triangle', words: 'Look across a room before changing its blocks; the way onward may be above.', art: { kind: 'piece', piece: 'triangle', point: 4 }, when: { has: { kind: 'triangle', point: 4 } }, slot: { board: 'relics', slot: 'triangle:4' }, use: 'place' },
-  { id: 'piece:triangle:5', kind: 'piece', title: 'Dusk triangle', words: 'The last outer point. The six still need the central hexagon before the star is complete.', art: { kind: 'piece', piece: 'triangle', point: 5 }, when: { has: { kind: 'triangle', point: 5 } }, slot: { board: 'relics', slot: 'triangle:5' }, use: 'place' },
-  { id: 'piece:hexagon', kind: 'piece', title: 'Heart hexagon', words: 'The hollow heart, waiting at the center of six points.', art: { kind: 'piece', piece: 'hexagon' }, when: { has: { kind: 'hexagon' } }, slot: { board: 'relics', slot: 'hexagon' }, use: 'place' },
-  { id: 'piece:star', kind: 'piece', title: 'Star of David', words: 'Six triangles and their hexagon, complete. Its knowledge opens the Pyramid.', art: { kind: 'piece', piece: 'star' }, when: { has: { kind: 'star' } }, slot: { board: 'relics', slot: 'star' }, use: 'place' },
+  { id: 'piece:triangle:0', kind: 'piece', title: 'Dawn wedge', words: 'The first wedge answers the sun.', art: { kind: 'piece', piece: 'triangle', point: 0 }, when: { has: { kind: 'triangle', point: 0 } }, slot: { board: 'relics', slot: 'triangle:0' }, use: 'place' },
+  { id: 'piece:triangle:1', kind: 'piece', title: 'Tide wedge', words: 'A door marked with this wedge reveals another part of the same labyrinth.', art: { kind: 'piece', piece: 'triangle', point: 1 }, when: { has: { kind: 'triangle', point: 1 } }, slot: { board: 'relics', slot: 'triangle:1' }, use: 'place' },
+  { id: 'piece:triangle:2', kind: 'piece', title: 'Root wedge', words: 'Returning is part of discovery. A room already seen may hold a passage a later piece opens.', art: { kind: 'piece', piece: 'triangle', point: 2 }, when: { has: { kind: 'triangle', point: 2 } }, slot: { board: 'relics', slot: 'triangle:2' }, use: 'place' },
+  { id: 'piece:triangle:3', kind: 'piece', title: 'Ember wedge', words: 'Its glow records what is known, even after its image is placed in a shrine.', art: { kind: 'piece', piece: 'triangle', point: 3 }, when: { has: { kind: 'triangle', point: 3 } }, slot: { board: 'relics', slot: 'triangle:3' }, use: 'place' },
+  { id: 'piece:triangle:4', kind: 'piece', title: 'Wind wedge', words: 'Look across a room before changing its blocks; the way onward may be above.', art: { kind: 'piece', piece: 'triangle', point: 4 }, when: { has: { kind: 'triangle', point: 4 } }, slot: { board: 'relics', slot: 'triangle:4' }, use: 'place' },
+  { id: 'piece:triangle:5', kind: 'piece', title: 'Dusk wedge', words: 'The last outer wedge. The six still need the heart cell before the hexagon is whole.', art: { kind: 'piece', piece: 'triangle', point: 5 }, when: { has: { kind: 'triangle', point: 5 } }, slot: { board: 'relics', slot: 'triangle:5' }, use: 'place' },
+  { id: 'piece:hexagon', kind: 'piece', title: 'Heart cell', words: 'The hollow heart, waiting at the center of six wedges.', art: { kind: 'piece', piece: 'hexagon' }, when: { has: { kind: 'hexagon' } }, slot: { board: 'relics', slot: 'hexagon' }, use: 'place' },
+  { id: 'piece:star', kind: 'piece', title: 'The Hexagon', words: 'Six wedges and their heart, set whole. Its knowledge opens the Pyramid.', art: { kind: 'piece', piece: 'star' }, when: { has: { kind: 'star' } }, slot: { board: 'relics', slot: 'star' }, use: 'place' },
 ]
 
 // ---------------------------------------------------------------------------
@@ -106,7 +107,7 @@ const PLACES_ROWS: readonly AttainmentDef[] = [
   { id: 'place:root-run', kind: 'place', title: 'The Root Run', words: 'A long cave running east under the Mossback.', art: { kind: 'place', sprite: 'cavern' }, when: { done: 'root-run' }, slot: { board: 'places', slot: 'root-run' } },
   { id: 'place:the-burrow', kind: 'place', title: 'The Burrow', words: 'A shaft dug straight down under the western trees.', art: { kind: 'place', sprite: 'cavern' }, when: { done: 'the-burrow' }, slot: { board: 'places', slot: 'the-burrow' } },
   { id: 'place:undercroft', kind: 'place', title: 'The Undercroft', words: 'Halls under halls, further than the torch reaches.', art: { kind: 'place', sprite: 'cavern' }, when: { done: 'undercroft' }, slot: { board: 'places', slot: 'undercroft' } },
-  { id: 'place:the-sump', kind: 'place', title: 'The Sump', words: 'Where the Undercroft’s water goes: a causeway under bats, a goblin warren, a pearl.', art: { kind: 'place', sprite: 'cavern' }, when: { done: 'the-sump' }, slot: { board: 'places', slot: 'the-sump' } },
+  { id: 'place:the-sump', kind: 'place', title: 'The Sump', words: 'Where the Undercroft’s water goes: a causeway under bats, a warren of bramble imps, a pearl.', art: { kind: 'place', sprite: 'cavern' }, when: { done: 'the-sump' }, slot: { board: 'places', slot: 'the-sump' } },
   { id: 'place:hollow-grove', kind: 'place', title: 'The Hollow Grove', words: 'Where the valley’s trees close over.', art: { kind: 'place', sprite: 'grove' }, when: { done: 'hollow-grove' }, slot: { board: 'places', slot: 'hollow-grove' } },
   { id: 'place:labyrinth', kind: 'place', title: 'A labyrinth', words: 'Sealed rooms below a shrine, first stepped into.', art: { kind: 'place', sprite: 'shrine' }, when: { done: 'labyrinth' }, slot: { board: 'places', slot: 'labyrinth' } },
   { id: 'plot:grove-plot', kind: 'place', title: 'Old Grove Plot', words: 'Roots have grown over six foundation stones laid in a ring.', art: { kind: 'place', sprite: 'plot' }, when: { done: 'island/found:grove-plot' }, slot: { board: 'places', slot: 'grove-plot' } },
@@ -135,7 +136,7 @@ const TASKS: readonly AttainmentDef[] = [
 const CONTRIBUTIONS: readonly AttainmentDef[] = [
   { id: 'contribution:mira', kind: 'contribution', title: 'Mira', words: 'Keeper of beginnings. East, toward the sunrise.', art: { kind: 'glyph', glyph: '♥' }, when: { done: 'island/person:mira' }, slot: { board: 'contributions', slot: 'mira' }, use: 'read' },
   { id: 'contribution:oren', kind: 'contribution', title: 'Oren', words: 'Cartographer of depths. A piece can open a matching object in a room already known.', art: { kind: 'glyph', glyph: '♥' }, when: { done: 'island/person:oren' }, slot: { board: 'contributions', slot: 'oren' }, use: 'read' },
-  { id: 'contribution:sela', kind: 'contribution', title: 'Sela', words: 'Reader of the stars. A central hexagon completes the outline.', art: { kind: 'glyph', glyph: '♥' }, when: { done: 'island/person:sela' }, slot: { board: 'contributions', slot: 'sela' }, use: 'read' },
+  { id: 'contribution:sela', kind: 'contribution', title: 'Sela', words: 'Reader of the stars. A heart cell completes the ring.', art: { kind: 'glyph', glyph: '♥' }, when: { done: 'island/person:sela' }, slot: { board: 'contributions', slot: 'sela' }, use: 'read' },
 ]
 
 // ---------------------------------------------------------------------------
@@ -144,8 +145,8 @@ const CONTRIBUTIONS: readonly AttainmentDef[] = [
 // Abilities rows.
 // ---------------------------------------------------------------------------
 const ABILITIES: readonly AttainmentDef[] = [
-  { id: 'ability:hear-memories', kind: 'ability', title: 'Hear Memories', words: 'With the hexagon held, an alcove’s memory is yours to hear whenever it is found.', art: { kind: 'glyph', glyph: '♫' }, when: { has: { kind: 'hexagon' } } },
-  { id: 'ability:star-passages', kind: 'ability', title: 'Star Passages', words: 'With the star complete, every star-marked passage opens on sight.', art: { kind: 'glyph', glyph: '✦' }, when: { has: { kind: 'star' } } },
+  { id: 'ability:hear-memories', kind: 'ability', title: 'Hear Memories', words: 'With the heart cell held, an alcove’s memory is yours to hear whenever it is found.', art: { kind: 'glyph', glyph: '♫' }, when: { has: { kind: 'hexagon' } } },
+  { id: 'ability:star-passages', kind: 'ability', title: 'Hexagon Passages', words: 'With the hexagon whole, every hexagon-marked passage opens on sight.', art: { kind: 'glyph', glyph: '✦' }, when: { has: { kind: 'star' } } },
   { id: 'ability:lantern-reach', kind: 'ability', title: 'Lantern Reach', words: 'Wenna’s lantern widens every torch’s reach, everywhere dark.', art: { kind: 'glyph', glyph: '☼' }, when: { knows: 'keepsake:lantern' } },
 ]
 
@@ -156,12 +157,12 @@ const ABILITIES: readonly AttainmentDef[] = [
 // ItemsTable's Items section, under its own "Weapons & Spells" group.
 // ---------------------------------------------------------------------------
 const SKILLS: readonly AttainmentDef[] = [
-  { id: 'skill:stand', kind: 'ability', title: 'The Stand', words: 'Meet what’s coming. Time bends around what threatens you; you keep your feet.', art: { kind: 'skill', skill: 'stand' }, when: { done: 'labyrinth/skill:stand' } },
-  { id: 'skill:ward', kind: 'spell', title: 'Ward of Solomon', words: 'Cast, and for a moment any touch that would hurt you staggers the thing that gave it instead. A shot caught this way becomes one of your own.', art: { kind: 'skill', skill: 'ward' }, when: { done: 'labyrinth/skill:ward' }, use: 'spell' },
-  { id: 'skill:sickle', kind: 'weapon', title: 'Sickle of the Sun', words: 'A gold crescent, swift in close. Every hit that doesn’t finish a foe staggers it instead.', art: { kind: 'skill', skill: 'sickle' }, when: { done: 'labyrinth/skill:sickle' }, use: 'weapon' },
-  { id: 'skill:ember', kind: 'spell', title: 'Ember Sigil', words: 'An ink circle at your feet, then flame two tiles wide. Costs sand to cast.', art: { kind: 'skill', skill: 'ember' }, when: { done: 'labyrinth/skill:ember' }, use: 'spell' },
-  { id: 'skill:sling', kind: 'weapon', title: 'Tideglass Sling', words: 'A teal disc, thrown and caught. It fetches an item it crosses on the way.', art: { kind: 'skill', skill: 'sling' }, when: { done: 'labyrinth/skill:sling' }, use: 'weapon' },
-  { id: 'skill:hold', kind: 'spell', title: 'Hourglass Hold', words: 'Stops the room cold for a few seconds — and whoever you are facing, longer. Costs sand to cast.', art: { kind: 'skill', skill: 'hold' }, when: { done: 'labyrinth/skill:hold' }, use: 'spell' },
+  { id: 'skill:stand', kind: 'ability', title: SKILL_NAMES.stand, words: 'Meet what’s coming. Time bends around what threatens you; you keep your feet.', art: { kind: 'skill', skill: 'stand' }, when: { done: 'labyrinth/skill:stand' } },
+  { id: 'skill:ward', kind: 'spell', title: SKILL_NAMES.ward, words: 'Cast, and for a moment any touch that would hurt you staggers the thing that gave it instead. A shot caught this way becomes one of your own.', art: { kind: 'skill', skill: 'ward' }, when: { done: 'labyrinth/skill:ward' }, use: 'spell' },
+  { id: 'skill:sickle', kind: 'weapon', title: SKILL_NAMES.sickle, words: 'A gold crescent, swift in close. Every hit that doesn’t finish a foe staggers it instead.', art: { kind: 'skill', skill: 'sickle' }, when: { done: 'labyrinth/skill:sickle' }, use: 'weapon' },
+  { id: 'skill:ember', kind: 'spell', title: SKILL_NAMES.ember, words: 'A ring of light at your feet, then flame two tiles wide. Costs wax to cast.', art: { kind: 'skill', skill: 'ember' }, when: { done: 'labyrinth/skill:ember' }, use: 'spell' },
+  { id: 'skill:sling', kind: 'weapon', title: SKILL_NAMES.sling, words: 'A teal disc, thrown and caught. It fetches an item it crosses on the way.', art: { kind: 'skill', skill: 'sling' }, when: { done: 'labyrinth/skill:sling' }, use: 'weapon' },
+  { id: 'skill:hold', kind: 'spell', title: SKILL_NAMES.hold, words: 'Stops the room cold for a few seconds — and whoever you are facing, longer. Costs wax to cast.', art: { kind: 'skill', skill: 'hold' }, when: { done: 'labyrinth/skill:hold' }, use: 'spell' },
 ]
 
 export const ATTAINMENTS: readonly AttainmentDef[] = [

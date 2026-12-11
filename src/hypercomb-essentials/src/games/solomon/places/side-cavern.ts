@@ -1,5 +1,5 @@
 // Side-view caverns: long caves walked, jumped and fought through, seen from
-// the side, with a camera that follows Dana along them. A cavern is drawn the
+// the side, with a camera that follows Wren along them. A cavern is drawn the
 // way a labyrinth room is — two ASCII layers laid cell for cell, terrain and
 // what it hides — at any size: long and low running on, or tall and narrow
 // going down. Its mouth is the way back up and where a traveller comes in;
@@ -235,7 +235,7 @@ export class SideCavernRun {
     this.begin()
   }
 
-  /** Coming down into the cavern: the cavern fresh, Dana beside its mouth. */
+  /** Coming down into the cavern: the cavern fresh, Wren beside its mouth. */
   begin(kit?: CavernKit): void {
     const engine = new Engine(copyLevel(this.definition.level))
     if (kit) { Object.assign(engine, { kit: [...kit.kit], weapon: kit.weapon, spell: kit.spell }); engine.applyBarriers() }
@@ -245,7 +245,7 @@ export class SideCavernRun {
   }
 
   /** Back up out of a place below: the cavern as it was, and the way just
-   *  used waits until Dana steps away from it. */
+   *  used waits until Wren steps away from it. */
   returnFrom(entrance: string): void {
     const square = /^cell-([0-9]{2})-([0-9]{2})$/.exec(entrance)
     const cell = entrance === 'mouth' ? this.definition.mouth : entrance === 'deeper' ? this.definition.deeper
@@ -306,7 +306,7 @@ export class SideCavernRun {
     return { cols, rows, rgb }
   }
 
-  /** Where Dana stands, as fractions of the whole cavern. */
+  /** Where Wren stands, as fractions of the whole cavern. */
   get at(): { readonly x: number; readonly y: number } {
     const p = this.engine.player
     return { x: (p.x + p.w / 2) / (this.engine.cols * TILE), y: (p.y + p.h / 2) / (this.engine.rows * TILE) }

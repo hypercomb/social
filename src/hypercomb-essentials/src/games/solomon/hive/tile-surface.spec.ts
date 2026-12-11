@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import type { RoomDef } from '../rooms/labyrinth-rooms.js'
 import {
-  SOLOMON_MAZE_BRANCH, SOLOMON_MENU, SolomonTileSurface, syncTerrain,
+  SOLOMON_MAZE_BRANCH, SOLOMON_MENU, SolomonTileSurface, createSolomonTileSurface, syncTerrain,
   type NativeTileLayer, type TileSurfaceHistory, type TileSurfaceCommitter,
 } from './tile-surface.js'
 import type { MenuOption } from './menu-words.js'
@@ -149,6 +149,16 @@ describe('Solomon native tile playing surface', () => {
     conflict.put([SOLOMON_MAZE_BRANCH], { name: SOLOMON_MAZE_BRANCH, text: 'Authored content' })
     await expect(conflict.surface().ensureRoom(room())).rejects.toThrow('other content')
     expect(conflict.writes()).toBe(0)
+  })
+
+  it('names the game Hexwright when it refuses a room or opens too early', async () => {
+    const hive = nativeHive()
+    await expect(hive.surface().readRoom('Not A Name')).rejects.toThrow('Invalid Hexwright room address: Not A Name')
+    await hive.surface().ensureRoom(room())
+    const loaded = await hive.surface().readRoom('threshold')
+    hive.put(loaded!.roomSegments, { name: 'threshold', solomonRoom: { version: 0 } })
+    await expect(hive.surface().readRoom('threshold')).rejects.toThrow('The threshold tile is not a compatible Hexwright room')
+    expect(() => createSolomonTileSurface()).toThrow('Hypercomb tiles are not ready yet; reopen Hexwright when the hive has loaded')
   })
 
   it('uses the parent manifest to avoid blocking first entry on an unrelated cold sibling', async () => {

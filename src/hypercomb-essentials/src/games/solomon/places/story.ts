@@ -76,19 +76,19 @@ export interface StoryBoard {
   readonly slots: readonly StorySlot[]
 }
 
-// Sigil pieces: the six triangle points, the hexagon and the star, each
+// Sigil pieces: the six wedges, the heart cell and the whole Hexagon, each
 // filled the instant `journey.has(...)` holds (a `piece:` attainment, §
 // attainments.ts). One board; a shrine's own socket state is tracked
 // separately by RpgOverworld (`filledSockets`), never mirrored here.
 const RELIC_SLOTS: readonly StorySlot[] = [
-  { id: 'triangle:0', name: 'Dawn triangle', look: 'triangle', fills: { has: { kind: 'triangle', point: 0 } }, attainment: 'piece:triangle:0' },
-  { id: 'triangle:1', name: 'Tide triangle', look: 'triangle', fills: { has: { kind: 'triangle', point: 1 } }, attainment: 'piece:triangle:1' },
-  { id: 'triangle:2', name: 'Root triangle', look: 'triangle', fills: { has: { kind: 'triangle', point: 2 } }, attainment: 'piece:triangle:2' },
-  { id: 'triangle:3', name: 'Ember triangle', look: 'triangle', fills: { has: { kind: 'triangle', point: 3 } }, attainment: 'piece:triangle:3' },
-  { id: 'triangle:4', name: 'Wind triangle', look: 'triangle', fills: { has: { kind: 'triangle', point: 4 } }, attainment: 'piece:triangle:4' },
-  { id: 'triangle:5', name: 'Dusk triangle', look: 'triangle', fills: { has: { kind: 'triangle', point: 5 } }, attainment: 'piece:triangle:5' },
-  { id: 'hexagon', name: 'Heart hexagon', look: 'hexagon', fills: { has: { kind: 'hexagon' } }, attainment: 'piece:hexagon' },
-  { id: 'star', name: 'Star of David', look: 'star', fills: { has: { kind: 'star' } }, attainment: 'piece:star' },
+  { id: 'triangle:0', name: 'Dawn wedge', look: 'triangle', fills: { has: { kind: 'triangle', point: 0 } }, attainment: 'piece:triangle:0' },
+  { id: 'triangle:1', name: 'Tide wedge', look: 'triangle', fills: { has: { kind: 'triangle', point: 1 } }, attainment: 'piece:triangle:1' },
+  { id: 'triangle:2', name: 'Root wedge', look: 'triangle', fills: { has: { kind: 'triangle', point: 2 } }, attainment: 'piece:triangle:2' },
+  { id: 'triangle:3', name: 'Ember wedge', look: 'triangle', fills: { has: { kind: 'triangle', point: 3 } }, attainment: 'piece:triangle:3' },
+  { id: 'triangle:4', name: 'Wind wedge', look: 'triangle', fills: { has: { kind: 'triangle', point: 4 } }, attainment: 'piece:triangle:4' },
+  { id: 'triangle:5', name: 'Dusk wedge', look: 'triangle', fills: { has: { kind: 'triangle', point: 5 } }, attainment: 'piece:triangle:5' },
+  { id: 'hexagon', name: 'Heart cell', look: 'hexagon', fills: { has: { kind: 'hexagon' } }, attainment: 'piece:hexagon' },
+  { id: 'star', name: 'The Hexagon', look: 'star', fills: { has: { kind: 'star' } }, attainment: 'piece:star' },
 ]
 
 // Treasures: the two cavern crystals, the four grants a chest reads into the
@@ -187,16 +187,16 @@ const PYRAMID_HEART: StoryWhen = { done: 'labyrinth/arrival:starbloom' }
 
 export const STORY_GUIDE: readonly GuideStep[] = [
   { id: 'meet-mira', text: 'Talk to Mira on the valley’s west path. She has the first clue.', target: 'mira', done: { done: 'island/person:mira' } },
-  { id: 'dawn-socket', text: 'Set the Dawn triangle into the Dawn Shrine, north of the valley.', target: 'dawn-shrine',
+  { id: 'dawn-socket', text: 'Set the Dawn wedge into the Dawn Shrine, north of the valley.', target: 'dawn-shrine',
     when: { has: { kind: 'triangle', point: 0 } }, done: { done: 'island/socket:dawn-shrine:0' } },
-  { id: 'sunseed', text: 'Walk into the Dawn Shrine. Sunseed’s rooms hide two more points and the heart hexagon.', target: 'dawn-shrine',
+  { id: 'sunseed', text: 'Walk into the Dawn Shrine. Sunseed’s rooms hide two more wedges and the heart cell.', target: 'dawn-shrine',
     when: { done: 'island/socket:dawn-shrine:0' },
     done: { all: [{ has: { kind: 'triangle', point: 1 } }, { has: { kind: 'triangle', point: 2 } }, { has: { kind: 'hexagon' } }] } },
-  { id: 'tide-sockets', text: 'Bring the Tide and Root triangles and the heart hexagon to the Tide Observatory.', target: 'tide-shrine',
+  { id: 'tide-sockets', text: 'Bring the Tide and Root wedges and the heart cell to the Tide Observatory.', target: 'tide-shrine',
     when: { has: { kind: 'hexagon' } }, done: TIDE_SOCKETS },
-  { id: 'tideglass', text: 'Walk into the Tide Observatory. Tideglass keeps the last three points.', target: 'tide-shrine',
+  { id: 'tideglass', text: 'Walk into the Tide Observatory. Tideglass keeps the last three wedges.', target: 'tide-shrine',
     when: TIDE_SOCKETS, done: { has: { kind: 'star' } } },
-  { id: 'pyramid-sockets', text: 'Your star is whole. Fill all seven sockets at the Pyramid of Accord.', target: 'pyramid-shrine',
+  { id: 'pyramid-sockets', text: 'Your hexagon is whole. Fill all seven sockets at the Pyramid of Accord.', target: 'pyramid-shrine',
     when: { has: { kind: 'star' } }, done: PYRAMID_SOCKETS },
   { id: 'starbloom', text: 'Walk into the Pyramid of Accord and reach its heart.', target: 'pyramid-shrine',
     when: PYRAMID_SOCKETS, done: PYRAMID_HEART },

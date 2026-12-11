@@ -14,7 +14,7 @@ import {
   SEVENFOLD_VALLEY,
   type WorldArea, type WorldAreaFacing, type WorldCache, type WorldDefinition, type WorldDoor, type WorldPlot, type WorldResident, type WorldSign,
 } from './rpg-overworld.js'
-import type { TreasureKind } from './look-words.js'
+import { WORLD_LOOK_WORDS, type TreasureKind, type WorldLookWord } from './look-words.js'
 
 // ── the Greenwood ────────────────────────────────────────────────────────
 
@@ -81,8 +81,8 @@ export const GREENWOOD: WorldDefinition = {
     { kind: 'sign', id: 'pond-sign', name: 'Signpost', subtitle: 'By Still Pond', x: 27.5, y: 28.5, text: 'Still Pond. The stream comes down from the Mossback; the old hollow is a little way west.' },
   ] satisfies WorldSign[],
   doors: [
-    { kind: 'door', id: 'root-cave', name: 'A cave under the roots', subtitle: 'The Root Run, running east', x: 55.5, y: 31.5, empty: 'A cold draught comes out between the roots, but the way in is not made yet.' },
-    { kind: 'door', id: 'burrow', name: 'A burrow', subtitle: 'The Burrow, going down', x: 12.5, y: 42.5, empty: 'Something has dug deep here. Whatever it dug toward, nobody has made it yet.' },
+    { kind: 'door', id: 'root-cave', name: 'A cave under the roots', subtitle: 'The Root Run, running east', x: 55.5, y: 31.5, look: 'cave', empty: 'A cold draught comes out between the roots, but the way in is not made yet.' },
+    { kind: 'door', id: 'burrow', name: 'A burrow', subtitle: 'The Burrow, going down', x: 12.5, y: 42.5, look: 'hole', empty: 'Something has dug deep here. Whatever it dug toward, nobody has made it yet.' },
   ] satisfies WorldDoor[],
   areas: [
     {
@@ -121,6 +121,7 @@ const MIN_SIDE = 16, MAX_SIDE = 256
 const FACINGS: ReadonlySet<string> = new Set<WorldAreaFacing>(['up', 'down', 'left', 'right'])
 const EDGES: ReadonlySet<string> = new Set<IslandEdge>(['sea', 'wood', 'cliff'])
 const TREASURES: ReadonlySet<string> = new Set<TreasureKind>(['note', 'coins', 'gem', 'feather'])
+const DOOR_LOOKS: ReadonlySet<string> = new Set<string>(WORLD_LOOK_WORDS)
 
 type Raw = Record<string, unknown>
 const record = (value: unknown): Raw | null => value && typeof value === 'object' && !Array.isArray(value) ? value as Raw : null
@@ -222,9 +223,13 @@ export function sanitizeWorld(raw: unknown): WorldDefinition | null {
     })
     return at && sub !== null && lore !== null && items ? { kind: 'cache' as const, ...at, subtitle: sub, lore, items } : null
   })
+  // A look is only paint: an unknown word is dropped and the place reads as
+  // it always did; it never refuses the world.
   const doors = list(world['doors'] ?? [], 16, value => {
     const at = place(value), sub = text(record(value)?.['subtitle'], 160), empty = text(record(value)?.['empty'], 600)
-    return at && sub !== null && empty !== null ? { kind: 'door' as const, ...at, subtitle: sub, empty } : null
+    const look = record(value)?.['look']
+    const known = typeof look === 'string' && DOOR_LOOKS.has(look) ? { look: look as WorldLookWord } : {}
+    return at && sub !== null && empty !== null ? { kind: 'door' as const, ...at, subtitle: sub, ...known, empty } : null
   })
   const plots = list(world['plots'] ?? [], 16, value => {
     const at = place(value), sub = text(record(value)?.['subtitle'], 160), clue = text(record(value)?.['clue'], 600)
@@ -239,8 +244,10 @@ export function sanitizeWorld(raw: unknown): WorldDefinition | null {
       return spot && typeof facing === 'string' && FACINGS.has(facing) ? { ...spot, facing: facing as WorldAreaFacing } : null
     }
     const north = landing('north'), south = landing('south'), east = landing('east'), west = landing('west')
+    const look = area?.['look']
+    const known = look === 'grove' || look === 'trail' ? { look: look as 'grove' | 'trail' } : {}
     return at && sub !== null && empty !== null && cells && cells.length && north && south && east && west
-      ? { kind: 'area' as const, ...at, subtitle: sub, cells, landings: { north, south, east, west }, empty } : null
+      ? { kind: 'area' as const, ...at, subtitle: sub, ...known, cells, landings: { north, south, east, west }, empty } : null
   })
   if (!residents || !signs || !caches || !doors || !plots || !areas) return null
   return {

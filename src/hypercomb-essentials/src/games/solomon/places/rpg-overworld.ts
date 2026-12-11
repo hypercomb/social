@@ -300,35 +300,35 @@ const WAND_WORDS: Readonly<Partial<Record<IslandTerrain, string>>> = {
 }
 
 export const RELIC_LORE: Readonly<Record<string, { title: string; text: string }>> = {
-  'triangle:0': { title: 'Dawn triangle', text: 'The first point answers the sun. Set it into the Dawn shrine; Sunseed’s amber shelves hide two more points. Seek the central hexagon beyond the turning loft.' },
-  'triangle:1': { title: 'Tide triangle', text: 'Passages join places as well as depths. A door marked with the tide point reveals another part of the same labyrinth.' },
-  'triangle:2': { title: 'Root triangle', text: 'Returning is part of discovery. A room you have visited may hold a passage that a later piece can open.' },
-  'triangle:3': { title: 'Ember triangle', text: 'The fourth point belongs to the Pyramid star. Its glow records your knowledge even after you place its image in a shrine.' },
-  'triangle:4': { title: 'Wind triangle', text: 'The fifth point belongs to the Pyramid star. Look across a room before changing its blocks; the way onward may be above you.' },
-  'triangle:5': { title: 'Dusk triangle', text: 'The last point completes the outer star. The six points still need the central hexagon before the whole star is complete.' },
-  hexagon: { title: 'Heart hexagon', text: 'The hollow heart opens Tideglass alongside the Tide and Root triangles. Knowledge lives in its high shelves. Six outer triangles and this central hexagon form a complete star.' },
-  star: { title: 'Star of David', text: 'Six triangles and their central hexagon form one complete star. Its knowledge opens the Pyramid shrine and the final star-marked passages.' },
+  'triangle:0': { title: 'Dawn wedge', text: 'The first wedge answers the sun. Set it into the Dawn shrine; Sunseed’s amber shelves hide two more wedges. Seek the heart cell beyond the turning loft.' },
+  'triangle:1': { title: 'Tide wedge', text: 'Passages join places as well as depths. A door marked with the tide wedge reveals another part of the same labyrinth.' },
+  'triangle:2': { title: 'Root wedge', text: 'Returning is part of discovery. A room you have visited may hold a passage that a later piece can open.' },
+  'triangle:3': { title: 'Ember wedge', text: 'The fourth wedge belongs to the Pyramid’s hexagon. Its glow records your knowledge even after you place its image in a shrine.' },
+  'triangle:4': { title: 'Wind wedge', text: 'The fifth wedge belongs to the Pyramid’s hexagon. Look across a room before changing its blocks; the way onward may be above you.' },
+  'triangle:5': { title: 'Dusk wedge', text: 'The last wedge closes the outer ring. The six wedges still need the heart cell before the hexagon is whole.' },
+  hexagon: { title: 'Heart cell', text: 'The hollow heart opens Tideglass alongside the Tide and Root wedges. Knowledge lives in its high shelves. Six wedges around this heart make the whole hexagon.' },
+  star: { title: 'The Hexagon', text: 'Six wedges and their heart, set whole. Its knowledge opens the Pyramid shrine and the last hexagon-marked passages.' },
 }
 
 export const WORLD_SHRINES: readonly WorldShrine[] = [
   { kind: 'shrine', id: 'dawn-shrine', name: 'Dawn Shrine', subtitle: 'Sunseed · the first labyrinth', ...valleyPoint(8, 4), labyrinthId: 'sunseed', components: [{ kind: 'triangle', point: 0 }] },
   // (2) A2.2/D6 — moved off the valley's own walking lines; ids/names/components unchanged.
   { kind: 'shrine', id: 'tide-shrine', name: 'Tide Observatory', subtitle: 'Tideglass · connected depths', ...valleyPoint(18, 4), labyrinthId: 'tideglass', components: [{ kind: 'triangle', point: 1 }, { kind: 'triangle', point: 2 }, { kind: 'hexagon' }] },
-  { kind: 'shrine', id: 'pyramid-shrine', name: 'Pyramid of Accord', subtitle: 'Complete the star to uncover its rooms', ...valleyPoint(22, 10), labyrinthId: 'starbloom', components: [...Array.from({ length: 6 }, (_, point) => ({ kind: 'triangle' as const, point })), { kind: 'hexagon' }] },
+  { kind: 'shrine', id: 'pyramid-shrine', name: 'Pyramid of Accord', subtitle: 'Make the hexagon whole to uncover its rooms', ...valleyPoint(22, 10), labyrinthId: 'starbloom', components: [...Array.from({ length: 6 }, (_, point) => ({ kind: 'triangle' as const, point })), { kind: 'hexagon' }] },
 ]
 
 export const WORLD_PEOPLE: readonly WorldPerson[] = [
   {
     kind: 'person', id: 'mira', name: 'Mira', role: 'Keeper of beginnings', ...valleyPoint(5, 11), color: '#d589bf',
-    clue: 'Mira shows a mosaic: six triangle points around one hexagon. “The stone marked DAWN faces the sunrise. Knowledge stays yours when you share it with a shrine.”',
-    question: 'Which direction should the Dawn point face?', answers: ['West, toward sunset', 'East, toward sunrise', 'Down, into the earth'], correct: 1,
+    clue: 'Mira shows a mosaic: six wedges around one small hexagon. “The stone marked DAWN faces the sunrise. Knowledge stays yours when you share it with a shrine.”',
+    question: 'Which direction should the Dawn wedge face?', answers: ['West, toward sunset', 'East, toward sunrise', 'Down, into the earth'], correct: 1,
     retry: 'Read the inscription again: DAWN faces the sunrise. The sun rises in the east. Try again whenever you are ready.',
-    insight: 'Yes: east, toward the sunrise. Take the Dawn triangle. Walk north to the Dawn Shrine and fill its matching socket. Every piece also records a clue in your journal.',
+    insight: 'Yes: east, toward the sunrise. Take the Dawn wedge. Walk north to the Dawn Shrine and fill its matching socket. Every piece also records a clue in your journal.',
     reward: { id: 'mira-dawn-triangle', kind: 'triangle', point: 0 },
     later: [
-      { when: { done: 'island/socket:dawn-shrine:0' }, text: 'The Dawn Shrine is open. Walk into it: Sunseed’s rooms hide two more points and the heart of the star.' },
-      { when: { has: { kind: 'hexagon' } }, text: 'You found the heart. Carry it, with the Tide and Root points, to the Tide Observatory on the high road east.' },
-      { when: { has: { kind: 'star' } }, text: 'Six points and a heart: your star is whole. The Pyramid of Accord on the valley’s east side is waiting for all seven.' },
+      { when: { done: 'island/socket:dawn-shrine:0' }, text: 'The Dawn Shrine is open. Walk into it: Sunseed’s rooms hide two more wedges and the heart of the hexagon.' },
+      { when: { has: { kind: 'hexagon' } }, text: 'You found the heart. Carry it, with the Tide and Root wedges, to the Tide Observatory on the high road east.' },
+      { when: { has: { kind: 'star' } }, text: 'Six wedges and a heart: your hexagon is whole. The Pyramid of Accord on the valley’s east side is waiting for all seven.' },
       { when: { done: 'labyrinth/arrival:starbloom' }, text: 'You reached the heart of the pyramid. The valley feels awake. The caverns, Wenna’s door and the old grove still keep secrets of their own.' },
     ],
   },
@@ -346,12 +346,12 @@ export const WORLD_PEOPLE: readonly WorldPerson[] = [
   },
   {
     kind: 'person', id: 'sela', name: 'Sela', role: 'Reader of the stars', ...valleyPoint(18, 12), color: '#e2b36f',
-    clue: 'Sela lays out six triangular points with an empty hexagon in the middle. “The outline is only part of the star. Every chamber has a place in its pattern.”',
-    question: 'What does the six-pointed outline still need to form the complete shrine?', answers: ['A seventh triangle', 'A central hexagon', 'Another doorway'], correct: 1,
-    retry: 'Look at the center of the pattern: the empty space has six sides. The central hexagon completes the star.',
-    insight: 'The central hexagon. Gather every point and the heart, then fill all seven sockets at the Pyramid. Your abilities remain yours after every placement.',
+    clue: 'Sela lays out six wedges with an empty heart in the middle. “The ring is only part of the hexagon. Every chamber has a place in its pattern.”',
+    question: 'What does the ring of six wedges still need to form the whole shrine?', answers: ['A seventh wedge', 'A heart cell', 'Another doorway'], correct: 1,
+    retry: 'Look at the center of the pattern: the empty space has six sides. The heart cell completes the hexagon.',
+    insight: 'The heart cell. Gather every wedge and the heart, then fill all seven sockets at the Pyramid. Your abilities remain yours after every placement.',
     later: [
-      { when: { has: { kind: 'star' } }, text: 'I can see it on you: the whole star. Seven sockets wait at the Pyramid of Accord. Fill every one, then walk in.' },
+      { when: { has: { kind: 'star' } }, text: 'I can see it on you: the whole hexagon. Seven sockets wait at the Pyramid of Accord. Fill every one, then walk in.' },
       { when: { done: 'labyrinth/arrival:starbloom' }, text: 'The pyramid’s heart answered you. Some nights now the stars over the valley look rearranged.' },
     ],
   },
@@ -459,7 +459,7 @@ export const WORLD_RESIDENTS: readonly WorldResident[] = [
       'Beyond the pass there is a cliffside plot. Nobody has built on it yet.',
     ],
     later: [
-      { when: { has: { kind: 'star' } }, text: 'Travellers crossing the pass talk about someone carrying a whole star. Word travels fast in the mountains.' },
+      { when: { has: { kind: 'star' } }, text: 'Travellers crossing the pass talk about someone carrying a whole hexagon. Word travels fast in the mountains.' },
     ],
   },
   {
@@ -882,7 +882,7 @@ export class RpgOverworld {
     return this.#stepPush(dt, pushed)
   }
 
-  /** (2) A2.3's refused-substep push detector, ported to the island's
+  /** (2) A2.3's refused-substep push detector, carried over to the island's
    *  continuous ground: a sustained refusal against the same portal for
    *  WORLD_PUSH_DELAY completes it; releasing or turning resets the count. */
   #stepPush(dt: number, pushed: string | null): WorldResult | null {

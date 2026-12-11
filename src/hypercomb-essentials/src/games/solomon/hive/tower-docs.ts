@@ -2,10 +2,13 @@
 //
 // The Tower's records, each a participant document: the climb in progress
 // (one per save slot), the best climb, and the keepsakes kept across climbs.
-// Nothing is written before a document has been read from its pool.
+// Nothing is written before a document has been read from its pool: a write
+// made too early would stand over the record it never saw. The best climb is
+// merged by the higher score and the keepsakes by union, so a later write
+// never loses what an earlier one kept.
 
-import { ParticipantDocument } from '../../../preferences/participant-document.js'
-import { readTowerRunDoc, type NoTowerRun, type TowerRunDoc } from '../places/tower-run.js'
+import { ParticipantDocument, type ParticipantDocumentOptions } from '../../../preferences/participant-document.js'
+import { NO_TOWER_RUN, readTowerRunDoc, type NoTowerRun, type TowerRunDoc } from '../places/tower-run.js'
 
 /** The climb in progress, one document per save slot (`slot-<n>`). */
 export const RUN_MEANING = 'solomon:run'
@@ -36,7 +39,6 @@ export interface TowerKeepsakes {
   readonly looks: readonly string[]
 }
 
-const NO_RUN: NoTowerRun = Object.freeze({ version: 1, active: false })
 const NO_BEST: TowerBest = Object.freeze({ version: 1, score: 0, world: 0, slot: 0, seed: 0, runs: 0, at: 0 })
 const NO_KEEPSAKES: TowerKeepsakes = Object.freeze({ version: 1, pieces: Object.freeze([]), sets: Object.freeze([]), looks: Object.freeze([]) })
 
@@ -60,29 +62,105 @@ export function readTowerKeepsakes(raw: unknown): TowerKeepsakes | null {
   return { version: 1, pieces, sets, looks }
 }
 
-const runDocuments = new Map<number, ParticipantDocument<TowerRunDoc | NoTowerRun>>()
-let bestDocument: ParticipantDocument<TowerBest> | null = null
-let keepsakesDocument: ParticipantDocument<TowerKeepsakes> | null = null
+/** Two best records as one: the higher score's climb, and the most climbs begun. */
+export function mergeTowerBest(stored: TowerBest, candidate: TowerBest): TowerBest {
+  const better = candidate.score > stored.score ? candidate : stored
+  return { ...better, runs: Math.max(stored.runs, candidate.runs) }
+}
 
-/** The climb kept in one save slot. A record that cannot be read is no climb. */
-export function runDoc(slot: number): ParticipantDocument<TowerRunDoc | NoTowerRun> {
-  let document = runDocuments.get(slot)
-  if (!document) {
-    document = new ParticipantDocument<TowerRunDoc | NoTowerRun>({
-      meaning: RUN_MEANING, subKey: `slot-${slot}`, keep: 'current', empty: NO_RUN,
-      parse: raw => readTowerRunDoc(raw) ?? NO_RUN,
-    })
-    runDocuments.set(slot, document)
+const union = (a: readonly string[], b: readonly string[]): string[] => [...new Set([...a, ...b])]
+
+/** Two keepsake records as one: every piece, set and look either holds. */
+export function mergeTowerKeepsakes(stored: TowerKeepsakes, added: TowerKeepsakes): TowerKeepsakes {
+  return { version: 1, pieces: union(stored.pieces, added.pieces), sets: union(stored.sets, added.sets), looks: union(stored.looks, added.looks) }
+}
+
+const sameWords = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((word, index) => word === b[index])
+
+/** Resolves once the document has been read from its pool. */
+export function whenTowerDocRead(doc: ParticipantDocument<unknown>): Promise<void> {
+  if (doc.hydrated) return Promise.resolve()
+  return new Promise(resolve => doc.addEventListener('hydrated', () => resolve(), { once: true }))
+}
+
+/** Writes a climb, but only once its slot's record has been read: until then
+ *  nothing is written and the answer is false. */
+export function keepTowerRun(doc: ParticipantDocument<TowerRunDoc | NoTowerRun>, run: TowerRunDoc): boolean {
+  if (!doc.hydrated) return false
+  doc.write(run)
+  return true
+}
+
+/** Merges a best climb into the record once it has been read; writes only when something changed. */
+export async function keepTowerBest(doc: ParticipantDocument<TowerBest>, candidate: (stored: TowerBest) => TowerBest): Promise<void> {
+  await whenTowerDocRead(doc)
+  const stored = doc.value
+  const merged = mergeTowerBest(stored, candidate(stored))
+  if (merged.score === stored.score && merged.runs === stored.runs && merged.at === stored.at) return
+  doc.write(merged)
+}
+
+/** Adds keepsakes to the record once it has been read; writes only when something is new. */
+export async function keepTowerKeepsakes(doc: ParticipantDocument<TowerKeepsakes>, added: Partial<Omit<TowerKeepsakes, 'version'>>): Promise<void> {
+  await whenTowerDocRead(doc)
+  const stored = doc.value
+  const merged = mergeTowerKeepsakes(stored, { version: 1, pieces: added.pieces ?? [], sets: added.sets ?? [], looks: added.looks ?? [] })
+  if (sameWords(merged.pieces, stored.pieces) && sameWords(merged.sets, stored.sets) && sameWords(merged.looks, stored.looks)) return
+  doc.write(merged)
+}
+
+/** How the records reach the store. Absent: through IoC, as every participant document does. */
+export type TowerStoreReach = ParticipantDocumentOptions<unknown>['whenStore']
+
+/** The Tower's three records, each opened once, when first asked for. */
+export class TowerRecords {
+  readonly #whenStore: TowerStoreReach
+  readonly #runs = new Map<number, ParticipantDocument<TowerRunDoc | NoTowerRun>>()
+  #best: ParticipantDocument<TowerBest> | null = null
+  #keepsakes: ParticipantDocument<TowerKeepsakes> | null = null
+
+  constructor(whenStore?: TowerStoreReach) { this.#whenStore = whenStore }
+
+  /** The climb kept in one save slot. A record that cannot be read is no climb. */
+  run(slot: number): ParticipantDocument<TowerRunDoc | NoTowerRun> {
+    let document = this.#runs.get(slot)
+    if (!document) {
+      document = new ParticipantDocument<TowerRunDoc | NoTowerRun>({
+        meaning: RUN_MEANING, subKey: `slot-${slot}`, keep: 'current', empty: NO_TOWER_RUN,
+        parse: raw => readTowerRunDoc(raw) ?? NO_TOWER_RUN,
+        ...(this.#whenStore ? { whenStore: this.#whenStore } : {}),
+      })
+      this.#runs.set(slot, document)
+    }
+    return document
   }
-  return document
+
+  /** The participant's best climb. */
+  best(): ParticipantDocument<TowerBest> {
+    return this.#best ??= new ParticipantDocument<TowerBest>({
+      meaning: BEST_MEANING, keep: 'current', empty: NO_BEST, parse: readTowerBest, ...(this.#whenStore ? { whenStore: this.#whenStore } : {}),
+    })
+  }
+
+  /** The participant's keepsakes. Every version is kept: they are merged by union. */
+  keepsakes(): ParticipantDocument<TowerKeepsakes> {
+    return this.#keepsakes ??= new ParticipantDocument<TowerKeepsakes>({
+      meaning: KEEPSAKES_MEANING, keep: 'versions', empty: NO_KEEPSAKES, parse: readTowerKeepsakes, ...(this.#whenStore ? { whenStore: this.#whenStore } : {}),
+    })
+  }
+
+  /** A save slot started over: its climb is cleared. Written at once, because
+   *  it is meant to stand over whatever the slot held. */
+  clearRun(slot: number): void { this.run(slot).write(NO_TOWER_RUN) }
 }
 
+const records = new TowerRecords()
+
+/** The climb kept in one save slot. */
+export function runDoc(slot: number): ParticipantDocument<TowerRunDoc | NoTowerRun> { return records.run(slot) }
 /** The participant's best climb. */
-export function bestDoc(): ParticipantDocument<TowerBest> {
-  return bestDocument ??= new ParticipantDocument<TowerBest>({ meaning: BEST_MEANING, keep: 'current', empty: NO_BEST, parse: readTowerBest })
-}
-
-/** The participant's keepsakes. Every version is kept: they are merged by union. */
-export function keepsakesDoc(): ParticipantDocument<TowerKeepsakes> {
-  return keepsakesDocument ??= new ParticipantDocument<TowerKeepsakes>({ meaning: KEEPSAKES_MEANING, keep: 'versions', empty: NO_KEEPSAKES, parse: readTowerKeepsakes })
-}
+export function bestDoc(): ParticipantDocument<TowerBest> { return records.best() }
+/** The participant's keepsakes. */
+export function keepsakesDoc(): ParticipantDocument<TowerKeepsakes> { return records.keepsakes() }
+/** Clears a save slot's climb. */
+export function clearTowerRun(slot: number): void { records.clearRun(slot) }

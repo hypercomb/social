@@ -87,6 +87,13 @@ export interface Island {
   readonly houses: readonly IslandHouse[]
   /** The index of the stamp each cell belongs to, or -1. */
   readonly stampOf: Int16Array
+  /** The height each cell was classified from, after settled ground was
+   *  flattened: what the painter shades the land by. `buildIsland` always
+   *  fills it; it never decides a cell, so the grid is the same without it. */
+  readonly height?: Float32Array
+  /** 1 where a cell is settled ground (the valley and its margin, a town, a
+   *  clearing, a stamp and its margin), kept flat whatever its height says. */
+  readonly settled?: Uint8Array
 }
 
 export function stampWidth(stamp: IslandStamp): number { return stamp.map[0]?.length ?? 0 }
@@ -154,6 +161,7 @@ export function buildIsland(def: IslandDef): Island {
   // Settled ground — the valley and its margin, towns, clearings — is flat
   // and dry, and rivers pass around the people living on it.
   const settledGround = new Uint8Array(cols * rows)
+  const heights = new Float32Array(cols * rows)
   const settlements: IslandCircle[] = [
     ...def.towns.map(town => ({ x: town.x, y: town.y, r: Math.max(town.plaza.w, town.plaza.h) / 2 + 6 })),
     ...def.clearings,
@@ -192,6 +200,7 @@ export function buildIsland(def: IslandDef): Island {
     if (settled) { height = Math.min(Math.max(height, 0.36), 0.55); settledGround[index] = 1 }
     const border = x < 2 || y < 2 || x >= cols - 2 || y >= rows - 2
     if (border && !rim) height = Math.min(height, 0.1)
+    heights[index] = height
     let moisture = fbm(x * 0.035, y * 0.035, seed + 5)
     for (const forest of def.forests) {
       const t = Math.hypot(x - forest.x, y - forest.y) / forest.r
@@ -213,7 +222,7 @@ export function buildIsland(def: IslandDef): Island {
   })
   const houses = buildTowns(def, grid)
   carveRoads(def, grid, stampOf)
-  return { def, cols, rows, grid, houses, stampOf }
+  return { def, cols, rows, grid, houses, stampOf, height: heights, settled: settledGround }
 }
 
 function classify(height: number, moisture: number, grain: number, settled: boolean): IslandTerrain {

@@ -77,7 +77,7 @@ const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
 const safeName = (value: string): string => {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)) {
-    throw new Error(`Invalid Solomon room address: ${value}`)
+    throw new Error(`Invalid Hexwright room address: ${value}`)
   }
   return value
 }
@@ -295,7 +295,7 @@ export class SolomonTileSurface {
     const data = layer['solomonRoom'] as RoomData | undefined
     if (!object(data) || data.version !== VERSION || !object(data.room) || !object(data.level)
       || data.room.id !== roomId) {
-      throw new Error(`The ${roomId} tile is not a compatible Solomon room`)
+      throw new Error(`The ${roomId} tile is not a compatible Hexwright room`)
     }
     this.#validateDimensions(data.level)
     const level: LevelDef = {
@@ -421,7 +421,7 @@ export function createSolomonTileSurface(parentSegments?: readonly string[]): So
   const lineage = ioc?.get<{ domain?: unknown; explorerSegments?(): readonly string[] }>('@hypercomb.social/Lineage')
   if (!history?.currentLayerAt || !history.getLayerBySig || !committer?.importTree
     || (!parentSegments && !lineage?.explorerSegments)) {
-    throw new Error('Hypercomb tiles are not ready yet; reopen Solomon’s Key when the hive has loaded')
+    throw new Error('Hypercomb tiles are not ready yet; reopen Hexwright when the hive has loaded')
   }
   return new SolomonTileSurface({
     history, committer, parentSegments: parentSegments ?? lineage!.explorerSegments!(), domain: lineage?.domain,

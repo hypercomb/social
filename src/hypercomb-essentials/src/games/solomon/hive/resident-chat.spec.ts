@@ -180,6 +180,11 @@ describe('resident-chat — freeform AI conversation, never load-bearing', () =>
     expect(call.messages[0]).toEqual({ role: 'user', content: 'earlier question' })
   })
 
+  it('a derived persona lives on the island of Hexmere', async () => {
+    await mod.askResident(resident, { kind: 'resident-talk', residentId: 'tamsin', turns: [] }, 'Where am I?')
+    expect(llm.calls[0]!.system).toContain(`You are Tamsin, ${resident.role}, living on the island of Hexmere.`)
+  })
+
   it('a resident with a custom persona has it read into the system prompt instead of a derived one', async () => {
     const custom = { ...resident, persona: 'A gruff old smuggler who trusts no one.' }
     await mod.askResident(custom, { kind: 'resident-talk', residentId: 'tamsin', turns: [] }, 'Who are you?')
