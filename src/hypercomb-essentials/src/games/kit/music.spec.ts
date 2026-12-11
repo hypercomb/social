@@ -172,6 +172,13 @@ describe('compileTune', () => {
     const triple = compileTune({ ...SIMPLE, stepsPerBeat: 3, swing: 0.2, melody: { instrument: 'flute', bars: ['C5:12'] }, bass: { instrument: 'round', bars: ['C3:12'] }, drums: { bars: ['k:12'] } })!
     expect(swingDelay(triple, 1)).toBe(0)
   })
+
+  it('swings by half-beats: with four steps a beat only the half-beat step is held back', () => {
+    const swung = compileTune({ ...SIMPLE, stepsPerBeat: 4, swing: 0.2, melody: { instrument: 'flute', bars: ['C5:16'] }, bass: { instrument: 'round', bars: ['C3:16'] }, drums: { bars: ['k:16'] } })!
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map(at => swingDelay(swung, at))).toEqual([0, 0, 0.2 * 2 * swung.stepSeconds, 0, 0, 0, 0.2 * 2 * swung.stepSeconds, 0])
+    // 0.4 of a step at step 2
+    expect(swingDelay(swung, 2) / swung.stepSeconds).toBeCloseTo(0.4, 12)
+  })
 })
 
 describe('TunePlayer', () => {
@@ -307,6 +314,21 @@ describe('TunePlayer', () => {
     context.currentTime = 5
     timer.tick()
     expect(Math.min(...context.oscillators.map(node => node.startAt!))).toBeCloseTo(5.05, 9)
+  })
+
+  it('a tune that plays once and moves to a new sound ends by the new clock, not the old one', () => {
+    let context = new FakeContext()
+    const timer = new HandTimer()
+    const player = new TunePlayer(() => ({ context: context as unknown as AudioContext, destination: context.destination as unknown as AudioNode }), timer)
+    context.currentTime = 100
+    player.play({ ...SIMPLE, loop: false })
+    for (let time = 100; time <= 103.9; time += 0.05) { context.currentTime = time; timer.tick() }
+    context = new FakeContext()
+    for (let time = 0; time <= 3.9; time += 0.05) { context.currentTime = time; timer.tick() }
+    expect(player.playing).toBe(true)
+    context.currentTime = 4.1
+    timer.tick()
+    expect(player.playing).toBe(false)
   })
 
   it('plays nothing for a tune with a problem', () => {

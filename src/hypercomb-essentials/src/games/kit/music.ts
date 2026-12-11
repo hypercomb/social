@@ -59,7 +59,7 @@ export interface TuneSpec {
   readonly harmony?: TuneVoice
   readonly drums: TuneBeat
   readonly echo?: TuneEcho
-  /** 0..0.5: how late the second half of each beat falls, in steps. */
+  /** 0..0.5: how late the second half of each beat falls, in half-beats. */
   readonly swing?: number
 }
 
@@ -242,12 +242,12 @@ export function compileTune(spec: TuneSpec): TuneScore | null {
   return { spec, barSteps, length, stepSeconds: SECONDS_PER_MINUTE / spec.tempo / spec.stepsPerBeat, notes, hits }
 }
 
-/** How late a step's onset falls for swing: steps in the second half of a
- *  beat, when a beat splits evenly. In seconds. */
+/** How late a step's onset falls for swing: only the step on the half-beat,
+ *  when a beat splits evenly, held back by `swing` of a half-beat. In seconds. */
 export function swingDelay(score: TuneScore, at: number): number {
   const { stepsPerBeat, swing } = score.spec
   if (!swing || stepsPerBeat % 2 !== 0) return 0
-  return at % stepsPerBeat >= stepsPerBeat / 2 ? swing * score.stepSeconds : 0
+  return at % stepsPerBeat === stepsPerBeat / 2 ? swing * (stepsPerBeat / 2) * score.stepSeconds : 0
 }
 
 /** Seconds one pass of a tune lasts. */
@@ -416,6 +416,9 @@ export class TunePlayer {
       this.#passStart = output.context.currentTime + LEAD_SECONDS
       this.#nextNote = 0
       this.#nextHit = 0
+      // End times from an old sound's clock mean nothing on the new one.
+      this.#tailEnd = 0
+      this.#endsAt = Infinity
     }
     const bus = this.#bus
     const now = bus.context.currentTime

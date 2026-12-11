@@ -155,6 +155,30 @@ describe('<hc-game-look>', () => {
     }
   })
 
+  it('the shell’s own copy stays hidden until opened, then redraws when the catalog behind its key changes', () => {
+    const families: LookFamily[] = [{ id: 'foes', name: 'Foes', rows: [row('a')] }]
+    const holder = catalogOf(families)
+    vi.stubGlobal('ioc', { get: (name: string) => (name === '@game/Holder' ? holder : undefined), whenReady: () => {} })
+    try {
+      const element = document.createElement(GAME_LOOK_TAG)
+      document.body.append(element)
+      expect(element.querySelector('.hc-look-panel')).toBeNull()
+      expect(getComputedStyle(element).display).toBe('none')
+      // The game hands its catalog to the holder while the view is shut: nothing shows.
+      families[0] = { id: 'foes', name: 'Foes', rows: [row('a'), row('b')] }
+      holder.dispatchEvent(new CustomEvent('change'))
+      expect(element.querySelector('.hc-look-panel')).toBeNull()
+      EffectBus.emit(GAME_LOOK_OPEN, { catalog: '@game/Holder' })
+      expect(getComputedStyle(element).display).toBe('block')
+      expect(element.querySelectorAll('.hc-look-row')).toHaveLength(2)
+      families[0] = { id: 'foes', name: 'Foes', rows: [row('a'), row('b'), row('c')] }
+      holder.dispatchEvent(new CustomEvent('change'))
+      expect(element.querySelectorAll('.hc-look-row')).toHaveLength(3)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('takes its keys from an overlay that holds every key at window capture', () => {
     const catalog = catalogOf(FAMILIES, true)
     const element = mount(catalog) as HTMLElement & { keyDown(event: KeyboardEvent): boolean }
