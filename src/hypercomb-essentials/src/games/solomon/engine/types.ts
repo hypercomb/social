@@ -198,6 +198,8 @@ export interface RoomWorld {
 
   // Timers the art reads (seconds left).
   conjureFlash: number
+  /** True when the last cast lifted a stone (the art draws the lift beat); false after a lay, a secret, a door, a boss crush or an ember. */
+  castLift: boolean
   hurtFlash: number
   smashFlash: number
   smashCell: Cell | null

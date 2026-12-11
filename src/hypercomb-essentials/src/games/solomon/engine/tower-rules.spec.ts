@@ -6,14 +6,14 @@
 
 import { describe, expect, it } from 'vitest'
 import { BRICK, CRACKED, EMPTY, WALL, fromAscii, type AsciiOpts, type LevelDef, type TowerLevel, type TowerMarks } from '../rooms/room-format.js'
-import { DROP_KILL, SHOT_HEIGHT, FAIRIES_PER_LIFE, FOE_TUNING, LIFE_DRAIN, LIFE_FULL, LIFE_HALF, MAX_AMMO, SCROLL_CAP, SIM_DT, TILE } from './constants.js'
+import { DROP_KILL, SHOT_HEIGHT, FAIRIES_PER_LIFE, FOE_TUNING, GRAVITY, JUMP_V, LIFE_DRAIN, LIFE_FULL, LIFE_HALF, MAX_AMMO, SCROLL_CAP, SIM_DT, TILE } from './constants.js'
 import { Engine } from './engine.js'
 import type { RoomEvent } from './events.js'
 import { updateFairies, gainFairy, takeItem } from './items.js'
 import { updateBattle } from './hush.js'
 import { headButt } from './player.js'
 import {
-  DIAL_SECONDS, ECHO_DELAY, ECHO_TTL, FIZZ_BOUNCE_SHARE, FIZZ_BOUNCES, FIZZ_SPUTTER_T, GLYPH_CYCLE_T, HARE_SPARK_LIFE,
+  DIAL_SECONDS, HEAD_UNDER_BURN, WADE_JUMP_SHARE, ECHO_DELAY, ECHO_TTL, FIZZ_BOUNCE_SHARE, FIZZ_BOUNCES, FIZZ_SPUTTER_T, GLYPH_CYCLE_T, HARE_SPARK_LIFE,
   RIFT_OPEN_T, SLAG_COOL_T, TOWER_EMBER_CAP, WARREN_INTERVAL, WARREN_SEAL_T, WISPS_PER_LIFE_TOWER,
 } from './rules-constants.js'
 import { fireTowerShot, type TowerShot } from './fire.js'
@@ -21,6 +21,8 @@ import { restoreSnapshot, exportSnapshot } from './snapshot.js'
 import type { Enemy, RoomRules } from './types.js'
 import { pingResonance, resonanceReach } from './wand.js'
 import { rectSolid } from './terrain.js'
+import { CRUMBLE_ROOM, DRAUGHT_ROOM, WATER_ROOM } from './tower-arenas.test.js'
+import { CRUMBLE_HOLD_S, GUST_CALM_S, GUST_PX_S, GUST_WARN_S, WATER_SLOW_SHARE } from './danger-constants.js'
 import { loseLife, type TowerEnemy } from './world.js'
 
 const MARKS: TowerMarks = {
@@ -429,10 +431,10 @@ describe('the Tower foes (R1-R10)', () => {
     expect(drained(e).some(event => event.type === 'smash')).toBe(false)
   })
 
-  it('R1: the imp turns from a stack of two', () => {
+  it('R1: the imp turns from a stack of two and walks away from it', () => {
     // The hero waits on the imp's own row past the stack, so the imp chases
     // her into it: under the classic rules it punches the stack open, under
-    // the Tower's it turns.
+    // the Tower's it turns, gives up the chase and walks off.
     const art = [
       '################',
       '#D.............#',
@@ -452,14 +454,17 @@ describe('the Tower foes (R1-R10)', () => {
     const imp = foeOf(e, 'goblin')
     imp.dir = 1
     const y0 = imp.y
-    let turned = false, rose = false, rightmost = imp.x + imp.w
-    run(e, 3, () => {
+    let turned = false, rose = false, rightmost = imp.x + imp.w, widest = 0
+    run(e, 4, () => {
       if (imp.dir === -1) turned = true
       if (imp.state === 'rise') rose = true
       rightmost = Math.max(rightmost, imp.x + imp.w)
+      if (turned) widest = Math.max(widest, 8 * TILE - (imp.x + imp.w))
     })
     expect(turned).toBe(true)
     expect(rose).toBe(false)
+    // It does not stay pressed against the stack facing away: it walks more than a tile off.
+    expect(widest).toBeGreaterThan(TILE)
     // Up against the stone (a box reaches under a pixel into the next cell), never on it.
     expect(rightmost).toBeLessThan(8 * TILE + 1)
     expect(imp.y).toBeGreaterThanOrEqual(y0 - 1)
@@ -703,5 +708,101 @@ describe('the Tower foes (R1-R10)', () => {
     sealed.grid[3 * sealed.cols + 3] = EMPTY
     run(sealed, WARREN_SEAL_T - 0.5)
     expect(sealed.spawnFlash).toBe(0)
+  })
+})
+
+/** A fixture room with its danger swapped (the 'none' twin is the contrast). */
+function withDanger(level: LevelDef, danger: TowerLevel['danger'], enemies: LevelDef['enemies'] = []): LevelDef {
+  return { ...level, enemies, tower: { ...level.tower!, danger } }
+}
+
+describe('where the rules meet the dangers', () => {
+  it('water: a jump from the water leaves at WADE_JUMP_SHARE of its speed and rises less', () => {
+    const jump = (danger: TowerLevel['danger']): { vy: number; rise: number } => {
+      const e = new Engine(withDanger(WATER_ROOM, danger), { tidePinned: true })
+      e.world.keepEvents = true
+      run(e, 0.3)
+      e.drainEvents()
+      const y0 = e.player.y
+      let vy = 0, top = y0
+      e.input.jump = true
+      run(e, 1.5, () => {
+        if (e.drainEvents().some(event => event.type === 'jump') && vy === 0) vy = e.player.vy
+        top = Math.min(top, e.player.y)
+      })
+      return { vy, rise: y0 - top }
+    }
+    const wet = jump('water'), dry = jump('none')
+    expect(dry.vy).toBeLessThan(0)
+    expect(wet.vy - dry.vy).toBeCloseTo(JUMP_V * (1 - WADE_JUMP_SHARE), 6)
+    expect(wet.rise).toBeLessThan(dry.rise)
+  })
+
+  it('water: the candle burns HEAD_UNDER_BURN times faster while her head is under', () => {
+    const burnt = (danger: TowerLevel['danger']): number => {
+      const e = new Engine(withDanger(WATER_ROOM, danger), { tidePinned: true })
+      const before = e.life
+      e.update(SIM_DT)
+      return before - e.life
+    }
+    expect(burnt('water')).toBeCloseTo(LIFE_DRAIN * HEAD_UNDER_BURN * SIM_DT, 9)
+    expect(burnt('none')).toBeCloseTo(LIFE_DRAIN * SIM_DT, 9)
+  })
+
+  it('water: an imp wading the floor covers WATER_SLOW_SHARE of its dry stride', () => {
+    const imp = [{ col: 8, row: 10, kind: 'goblin' as const, dir: 1 as const }]
+    const stride = (danger: TowerLevel['danger']): number => {
+      const e = new Engine(withDanger(WATER_ROOM, danger, imp), { ...TOWER, tidePinned: true })
+      const foe = foeOf(e, 'goblin')
+      const x0 = foe.x
+      run(e, 1)
+      expect(foe.alive).toBe(true)
+      return Math.abs(foe.x - x0)
+    }
+    const dry = stride('none')
+    expect(dry).toBeGreaterThan(TILE)
+    expect(Math.abs(stride('water') / dry - WATER_SLOW_SHARE)).toBeLessThan(0.05)
+  })
+
+  it('crumble: an imp landing on a crumble stone sets it off on the very step it lands', () => {
+    const e = new Engine(withDanger(CRUMBLE_ROOM, 'crumble', [{ col: 11, row: 7, kind: 'goblin', dir: 1 }]))
+    e.world.keepEvents = true
+    // The hero waits on the floor, far from both stones. The imp starts just
+    // high enough over the far stone to land flush on it after FALL steps: the
+    // room's own crumble pass would see it only on the step after.
+    e.player.x = 6 * TILE + 2
+    e.player.y = 11 * TILE - e.player.h
+    e.world.onGround = false
+    const imp = foeOf(e, 'goblin')
+    const FALL = 6
+    imp.y -= GRAVITY * SIM_DT * SIM_DT * FALL * (FALL + 1) / 2
+    let landed = -1, warned = -1
+    for (let i = 1; i <= 30 && warned < 0; i++) {
+      e.update(SIM_DT)
+      if (landed < 0 && Math.abs(imp.y + imp.h - 8 * TILE) < 1e-6) landed = i
+      const warn = e.drainEvents().some(event => event.type === 'danger' && event.phase === 'warn'
+        && event.cell?.col === 11 && event.cell.row === 8)
+      if (warn) warned = i
+    }
+    expect(landed).toBe(FALL)
+    expect(warned).toBe(landed)
+    run(e, CRUMBLE_HOLD_S + 0.1)
+    expect(e.tileAt(11, 8)).toBe(EMPTY)
+  })
+
+  it('draught: a gust carries a hovering owlet; without one it hangs in place', () => {
+    const owlet = [{ col: 7, row: 4, kind: 'neul' as const, dir: 1 as const }]
+    const drift = (danger: TowerLevel['danger']): number => {
+      const e = new Engine(withDanger(DRAUGHT_ROOM, danger, owlet), TOWER)
+      const foe = foeOf(e, 'neul')
+      foe.fireCd = 1000
+      run(e, GUST_CALM_S + GUST_WARN_S)
+      const x0 = foe.x
+      run(e, 0.5)
+      expect(foe.state).toBe('hover')
+      return foe.x - x0
+    }
+    expect(drift('draught')).toBeCloseTo(GUST_PX_S * SIM_DT * Math.round(0.5 / SIM_DT), 6)
+    expect(drift('none')).toBe(0)
   })
 })

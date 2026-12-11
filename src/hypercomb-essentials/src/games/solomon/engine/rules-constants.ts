@@ -32,6 +32,8 @@ export const IMP_HOP_CROUCH = 0.25
 /** The hop lifts its feet this many tiles: clear over one stone. */
 export const IMP_HOP_TILES = 1.25
 export const IMP_HOP_V = Math.sqrt(2 * GRAVITY * TILE * IMP_HOP_TILES)
+/** Turned back by a stack while chasing, it walks away this long before it may chase again. */
+export const IMP_GIVE_UP_T = 1.5
 
 // ── R2 the kiln face ────────────────────────────────────────────────────────
 export const COAL_WINDUP = 0.5

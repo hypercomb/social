@@ -99,6 +99,7 @@ export class Engine {
   set state(value: RoomWorld['state']) { this.world.state = value }
   get conjureFlash(): RoomWorld['conjureFlash'] { return this.world.conjureFlash }
   set conjureFlash(value: RoomWorld['conjureFlash']) { this.world.conjureFlash = value }
+  get castLift(): boolean { return this.world.castLift }
   get hurtFlash(): RoomWorld['hurtFlash'] { return this.world.hurtFlash }
   set hurtFlash(value: RoomWorld['hurtFlash']) { this.world.hurtFlash = value }
   get smashFlash(): RoomWorld['smashFlash'] { return this.world.smashFlash }

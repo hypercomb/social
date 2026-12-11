@@ -4,7 +4,7 @@
 // and the dowsing hum that says one sleeps nearby.
 
 import { BRICK, CRACKED, EMPTY, WALL, type Cell } from '../rooms/room-format.js'
-import { hitBoss } from './boss.js'
+import { bossOf, hitBoss } from './boss.js'
 import { CAST_FLASH_T, RESONANCE_HOT_T, RESONANCE_WARM_T, REVEAL_POP_T, TILE } from './constants.js'
 import { emitEvent } from './events.js'
 import { RIFT_STIR_CELLS, STAR_CHART_RESONANCE_CELLS, WARREN_SEAL_T } from './rules-constants.js'
@@ -39,6 +39,7 @@ export function castWand(world: RoomWorld): 'conjure' | 'dispel' | 'blocked' {
     // The Vault's door: a cast aimed right at it opens the arch, hum or no hum.
     world.tower!.vaultOpen = true
     world.conjureFlash = CAST_FLASH_T
+    world.castLift = false
     emitEvent(world, { type: 'vault-door', cell: { col, row } })
     return 'conjure'
   }
@@ -46,6 +47,7 @@ export function castWand(world: RoomWorld): 'conjure' | 'dispel' | 'blocked' {
     setTile(world, col, row, EMPTY)
     if (!revealAt(world, col, row)) pingResonance(world, col, row)
     world.conjureFlash = CAST_FLASH_T
+    world.castLift = true
     emitEvent(world, { type: 'cast', cell: { col, row }, made: false })
     if (towerRules(world)) stirRifts(world, col, row)
     return 'dispel'
@@ -55,17 +57,25 @@ export function castWand(world: RoomWorld): 'conjure' | 'dispel' | 'blocked' {
   // breaking that stone brings it to light.)
   if (revealSecret(world, col, row)) {
     world.conjureFlash = CAST_FLASH_T
+    world.castLift = false
     emitEvent(world, { type: 'secret', cell: { col, row }, deep: false })
     return 'conjure'
   }
   // A stone laid into a boss's open weak spot is spent on the boss.
   if (world.tower?.boss && hitBoss(world, { col, row }, 'crush')) {
     world.conjureFlash = CAST_FLASH_T
+    world.castLift = false
     return 'conjure'
   }
+  // Never a stone inside a standing boss's body: it would wall the boss in.
+  // bossOf starts the boss if no step has run yet, so a cast that comes
+  // before the room's first step is refused the same way.
+  const boss = bossOf(world)
+  if (boss && !boss.down && rectOverlapsCell(boss.body, col, row)) return 'blocked'
   if (!ejectFromCell(world, col, row)) return 'blocked'
   setTile(world, col, row, BRICK)
   world.conjureFlash = CAST_FLASH_T
+  world.castLift = false
   pingResonance(world, col, row)
   emitEvent(world, { type: 'cast', cell: { col, row }, made: true })
   for (const e of world.enemies) {

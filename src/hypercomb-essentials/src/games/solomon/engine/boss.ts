@@ -137,8 +137,13 @@ function keepPrizeHidden(world: RoomWorld): void {
   })
 }
 
-/** Back home at the start of its cycle (after it fell, or after the hero lost a life). Its hits stay. */
+/** Back home at the start of its cycle (after it fell, or after the hero lost
+ *  a life). Its home footing comes back first (never on the hero), so a home it
+ *  was dropped from never hangs over nothing. Its hits stay. */
 function restartBoss(world: RoomWorld, boss: BossState): void {
+  for (const c of boss.footing) {
+    if (tileAt(world, c.col, c.row) === EMPTY && !rectOverlapsCell(world.player, c.col, c.row)) setTile(world, c.col, c.row, BRICK)
+  }
   boss.body.x = boss.home.x
   boss.body.y = boss.home.y
   boss.body.vx = boss.body.vy = 0
@@ -157,11 +162,10 @@ function restartBoss(world: RoomWorld, boss: BossState): void {
   boss.flying = !grounded(world, boss.body)
 }
 
-/** After a drop: once it has lain its while, its stones come back (never on
- *  the hero) and it climbs home. */
+/** After a drop: once it has lain its while and she is off its stones, they
+ *  come back and it climbs home. */
 function climbBack(world: RoomWorld, boss: BossState): boolean {
   if (boss.footing.some(c => rectOverlapsCell(world.player, c.col, c.row))) return false
-  for (const c of boss.footing) if (tileAt(world, c.col, c.row) === EMPTY) setTile(world, c.col, c.row, BRICK)
   restartBoss(world, boss)
   return true
 }

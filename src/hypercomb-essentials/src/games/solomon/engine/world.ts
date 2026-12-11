@@ -104,6 +104,7 @@ export function createRoomWorld(level: LevelDef, rules?: Partial<RoomRules>): Ro
     score: 0,
     state: 'playing',
     conjureFlash: 0,
+    castLift: false,
     hurtFlash: 0,
     smashFlash: 0,
     smashCell: null,
@@ -336,6 +337,7 @@ function resetRoom(world: RoomWorld, keep: boolean): void {
 
   world.state = 'playing'
   world.conjureFlash = world.hurtFlash = world.smashFlash = world.fireFlash = world.pickupFlash = 0
+  world.castLift = false
   world.killFlash = world.shotFlash = world.spawnFlash = world.secretFlash = world.revealFlash = world.resonanceFlash = 0
   world.resonanceT = 0
   world.resonanceHot = false

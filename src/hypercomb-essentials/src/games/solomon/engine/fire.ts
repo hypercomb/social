@@ -40,6 +40,7 @@ export function throwEmber(world: RoomWorld): void {
   world.fireballs.push({ x: fx, y: fy, vx: world.facing * FIRE_SPEED, life: FIRE_LIFE, super: isSuper })
   emitEvent(world, { type: 'fire', super: isSuper })
   world.conjureFlash = FIRE_FLASH_T
+  world.castLift = false
 }
 
 export function updateFireballs(world: RoomWorld, dt: number): void {

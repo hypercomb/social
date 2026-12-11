@@ -13,7 +13,7 @@ import {
 } from './danger-constants.js'
 import { crumbleAll } from './danger-crumble.js'
 import { tideAt, tideCycle, tideFalling } from './danger-water.js'
-import { dangerOf, gustPush, headUnder, lightSconce, updateDangers, waterFactor } from './dangers.js'
+import { dangerOf, gustPush, headUnder, lightSconce, standsOnCrumble, updateDangers, waterFactor } from './dangers.js'
 import type { RoomEvent } from './events.js'
 import { stepRoom } from './step.js'
 import { solidAt, tileAt } from './terrain.js'
@@ -156,6 +156,22 @@ describe('crumble', () => {
     expect(gone).toBeGreaterThan((CRUMBLE_GONE_S - CRUMBLE_HOLD_S - 1) * STEPS)
     expect(gone).toBeLessThanOrEqual(CRUMBLE_GONE_S * STEPS + 1)
     expect(tileAt(w, UNDER.col, UNDER.row)).toBe(BRICK)
+  })
+
+  it('standing on a held stone every step keeps its one hold: it warns once and falls on time', () => {
+    const w = standing()
+    const news: RoomEvent[][] = []
+    for (let i = 0; i < 2 * STEPS; i++) {
+      w.events = []
+      // The hero's and the foes' own steps ask on every grounded step, more than once.
+      standsOnCrumble(w, w.player)
+      standsOnCrumble(w, w.player)
+      updateDangers(w, SIM_DT)
+      news.push(w.events.filter(e => e.type === 'danger'))
+    }
+    // Held before the danger's own step, its hold runs from that same step: exactly 1 s.
+    expect(stepsOf(news, 'warn')).toEqual([1])
+    expect(stepsOf(news, 'start')).toEqual([CRUMBLE_HOLD_S * STEPS])
   })
 
   it('a stone she lays in a gone crumble cell is hers, and never crumbles', () => {

@@ -24,7 +24,7 @@ import { hurtHero, wardParry } from './hush.js'
 import {
   COAL_CD, COAL_LIFE, COAL_REACH_TILES, COAL_VY, COAL_WINDUP, ECHO_DELAY, ECHO_TTL, FIZZ_BOUNCE_SHARE, FIZZ_BOUNCES, FIZZ_SPUTTER_T,
   GLYPH_LID_T, GLYPH_OPEN_T, GLYPH_SHUT_T, HARE_BOUND_HOPS, HARE_CD, HARE_HOP_GAP, HARE_HOP_VX, HARE_HOP_VY, HARE_SPARK_LIFE,
-  HARE_SPARK_LIFT, HARE_THUMP_WINDUP, IMP_HOP_CROUCH, IMP_HOP_V, MOON_DIAL_SHARE, MURK_HUNT_MULT, MURK_STONE_SHARE,
+  HARE_SPARK_LIFT, HARE_THUMP_WINDUP, IMP_GIVE_UP_T, IMP_HOP_CROUCH, IMP_HOP_V, MOON_DIAL_SHARE, MURK_HUNT_MULT, MURK_STONE_SHARE,
   OWLET_AIM_DELAY, OWLET_DIVE_CD, OWLET_PERCH_T, RIFT_CAP, RIFT_CD, RIFT_OPEN_T, SLAG_BALLS, SLAG_CD, SLAG_GAP, SLAG_HALF,
   SLAG_LIFE, SLAG_SPEED, SLAG_WINDUP, WARREN_INTERVAL, WARREN_PEEK_T, WARREN_REACH,
 } from './rules-constants.js'
@@ -677,18 +677,22 @@ export function updateImp(world: RoomWorld, e: Enemy, dt: number, standing: bool
       if (e.stateT <= 0) e.state = 'patrol'
       break
     default:
-      if (standing && seesHero(world, e, GOBLIN_SIGHT)) { e.state = 'chase'; break }
+      // `smashCd` is the imp's give-up time here: it never smashes, so the field is free.
+      if (standing && e.smashCd <= 0 && seesHero(world, e, GOBLIN_SIGHT)) { e.state = 'chase'; break }
       impStride(world, e, dt, standing)
       break
   }
 }
 
-/** The imp's step: on if the way is clear, a hop if one stone blocks it, else it turns. */
+/** The imp's step: on if the way is clear, a hop if one stone blocks it, else
+ *  it turns. Turned back while chasing, it gives up the chase and walks away
+ *  for a while, so a stack between it and the hero is never pressed against. */
 function impStride(world: RoomWorld, e: Enemy, dt: number, standing: boolean): void {
   const speed = FOE_TUNING.goblin.speed
   const nx = e.x + e.dir * speed * dt
   if (!rectSolid(world, nx, e.y, e.w, e.h)) { e.x = nx; e.anim += dt * speed; return }
   if (standing && oneStoneAhead(world, e)) { e.state = 'rise'; e.stateT = IMP_HOP_CROUCH; e.lockY = 0; return }
+  if (standing && e.state === 'chase') { e.state = 'patrol'; e.smashCd = IMP_GIVE_UP_T }
   e.dir = -e.dir as 1 | -1
 }
 

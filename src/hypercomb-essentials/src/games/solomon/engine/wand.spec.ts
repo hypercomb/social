@@ -10,6 +10,11 @@ import { REVEAL_POP_T, SIM_DT, TILE } from './constants.js'
 import { BRICK, EMPTY, fromAscii } from '../rooms/room-format.js'
 import { check } from './check.test.js'
 import { feet, flatRoom, secretRoom, step } from './rooms.test.js'
+import { bossOf } from './boss.js'
+import { throwEmber } from './fire.js'
+import { TAPROOT_ARENA } from './tower-arenas.test.js'
+import { castWand } from './wand.js'
+import { createRoomWorld } from './world.js'
 
 function testApexConjure(): void {
   // Rise, cast when the foot row first climbs one row, drift right, land ON the
@@ -228,4 +233,57 @@ describe('room engine: the wand and its finds', () => {
   it('resonance', testResonance)
   it('fairy dowsing', testFairyDowsing)
   it('the reveal pop runs on the clock, whatever the step length', testRevealRunsOnTheClock)
+})
+
+describe('what a cast leaves for the art', () => {
+  it('castLift is true after a lift and false after a lay or an ember', () => {
+    const e = new Engine(fromAscii('lift', [
+      '##########',
+      '#D.......#',
+      '#P.B.....#',
+      '##########',
+    ]))
+    e.player.x = 2 * TILE + (TILE - e.player.w) / 2
+    e.facing = 1
+    expect(e.world.castLift).toBe(false)
+    expect(e.cast()).toBe('dispel')
+    expect(e.world.castLift).toBe(true)
+    expect(e.cast()).toBe('conjure')
+    expect(e.world.castLift).toBe(false)
+    expect(e.cast()).toBe('dispel')
+    expect(e.world.castLift).toBe(true)
+    e.world.ammo.push(false)
+    throwEmber(e.world)
+    expect(e.world.castLift).toBe(false)
+  })
+})
+
+describe('a boss in the way', () => {
+  it('a stone is never laid inside a standing boss, and is once it is down', () => {
+    const world = createRoomWorld(TAPROOT_ARENA, { candleBurn: 0 })
+    const boss = bossOf(world)!
+    // The hero on the floor just left of the boss's lower-left cell, facing it.
+    world.player.x = 4 * TILE + (TILE - world.player.w) / 2
+    world.player.y = 8 * TILE - world.player.h
+    world.onGround = true
+    world.facing = 1
+    expect(boss.crushCell).toBeNull()
+    expect(castWand(world)).toBe('blocked')
+    expect(world.grid[7 * world.cols + 5]).toBe(EMPTY)
+    boss.down = true
+    expect(castWand(world)).toBe('conjure')
+    expect(world.grid[7 * world.cols + 5]).toBe(BRICK)
+  })
+
+  it('a stone is refused inside the boss even before the room has taken a step', () => {
+    const world = createRoomWorld(TAPROOT_ARENA, { candleBurn: 0 })
+    // No step and no bossOf call: the boss has not been started yet.
+    expect(world.tower?.boss).toBeNull()
+    world.player.x = 4 * TILE + (TILE - world.player.w) / 2
+    world.player.y = 8 * TILE - world.player.h
+    world.onGround = true
+    world.facing = 1
+    expect(castWand(world)).toBe('blocked')
+    expect(world.grid[7 * world.cols + 5]).toBe(EMPTY)
+  })
 })

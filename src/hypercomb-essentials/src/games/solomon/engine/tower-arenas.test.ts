@@ -8,6 +8,11 @@
 // 'K' the key, hidden until the boss is down (key-spawn) · 'Q' the Keeper,
 // hidden likewise · 'r' a root stone · 'c' a crumble stone · 'o' a sconce ·
 // 'g' an imp · 'k' a fizz · 'l' an owlet.
+//
+// A boss's drop needs every stone under it gone, and a walking boss never
+// steps where nothing holds it up, so a cover it is to be dropped through is
+// at least its body's width plus one stone wide, over a pit at least two
+// tiles deep.
 
 import {
   BRICK, EMPTY, WALL, type BossWord, type Cell, type DangerWord, type EnemyKind, type EnemySpawn, type ItemSpawn,
@@ -145,7 +150,8 @@ export const DRAUGHT_ROOM = arena('draught fixture', [
 // ── the bosses ──────────────────────────────────────────────────────────────
 
 /** Old Taproot walks to the pillar the hero stands on, below its heart-knot's
- *  cell; a covered pit lies behind it. */
+ *  cell; a covered pit lies behind it, a stone wider than its body, so it can
+ *  stand wholly on the cover for a while as it walks across. */
 export const TAPROOT_ARENA = arena('Old Taproot fixture', [
   '################',
   '#..............#',
@@ -155,9 +161,9 @@ export const TAPROOT_ARENA = arena('Old Taproot fixture', [
   '#.P............#',
   '#.#............#',
   '#K#..X........D#',
-  '#########BB#####',
-  '#########..#####',
-  '#########..#####',
+  '#########BBB####',
+  '#########...####',
+  '#########...####',
   '################',
 ], { look: 'cellar', danger: 'roots', boss: { word: 'taproot', hp: 8 } })
 
@@ -212,6 +218,24 @@ export const MAINSPRING_ARENA = arena('Mainspring fixture', [
   '##X.........K.D#',
   '################',
 ], { look: 'loft', danger: 'dark', boss: { word: 'mainspring', hp: 8 } })
+
+/** The Mainspring on a floor with a stone patch over a pit two tiles deep,
+ *  just within a hop of home; the hero stands beyond it, so its first hop
+ *  lands on the patch. */
+export const MAINSPRING_PIT_ARENA = arena('Mainspring pit fixture', [
+  '################',
+  '#..............#',
+  '#..............#',
+  '#..............#',
+  '#..............#',
+  '#..............#',
+  '#..............#',
+  '#..............#',
+  '#.X......P....D#',
+  '####BBBB########',
+  '####....########',
+  '################',
+], { look: 'loft', danger: 'none', boss: { word: 'mainspring', hp: 8 } })
 
 /** The Weathercock perched high; the hero on a platform before its comb; a
  *  covered well in the floor right under its perch; the Keeper and the key

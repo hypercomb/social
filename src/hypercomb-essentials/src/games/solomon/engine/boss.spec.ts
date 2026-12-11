@@ -20,11 +20,13 @@ import { gustPush } from './dangers.js'
 import type { RoomEvent } from './events.js'
 import { stepRoom } from './step.js'
 import { setTile, tileAt } from './terrain.js'
-import { BOSS_ARENAS, TAPROOT_ARENA, WEATHERCOCK_ARENA, KILN_MOTHER_ARENA, MAINSPRING_ARENA, SALTJAW_ARENA, arena } from './tower-arenas.test.js'
+import {
+  BOSS_ARENAS, KILN_MOTHER_ARENA, MAINSPRING_ARENA, MAINSPRING_PIT_ARENA, SALTJAW_ARENA, TAPROOT_ARENA, WEATHERCOCK_ARENA, arena,
+} from './tower-arenas.test.js'
 import type { BossState } from './tower-types.js'
 import type { Enemy, Fireball, RoomRules, RoomWorld } from './types.js'
 import { castWand, targetCell } from './wand.js'
-import { createRoomWorld, makeEnemy } from './world.js'
+import { createRoomWorld, loseLife, makeEnemy } from './world.js'
 
 const STEPS = Math.round(1 / SIM_DT)
 
@@ -122,6 +124,35 @@ describe('each boss beaten by the pinned script on its arena', () => {
       expect(f.downAt).toBeGreaterThan(5 * STEPS)
       expect(f.downAt).toBeLessThan(150 * STEPS)
       expect(f.downAt).toBe(DOWN_AT[word])
+    })
+  }
+
+  for (const word of ['taproot', 'kiln-mother', 'saltjaw', 'mainspring', 'weathercock'] as const) {
+    it(`${word}: once down it lies still and harmless, its prize stays out, even after a life is lost`, () => {
+      const f = fight(word)
+      const w = f.world
+      const boss = w.tower!.boss!
+      const at = { x: boss.body.x, y: boss.body.y }
+      const lives = w.lives
+      const prizes = w.items.filter(it => it.kind === 'key' || it.kind === 'princess')
+      w.events = []
+      for (let i = 0; i < 2 * STEPS; i++) {
+        // Wren stands in its body: it does nothing to her.
+        w.player.x = boss.body.x
+        w.player.y = boss.body.y + boss.body.h - w.player.h
+        stepRoom(w, SIM_DT)
+      }
+      // A life lost some other way does not wake it or send it home.
+      loseLife(w, 'candle')
+      for (let i = 0; i < STEPS; i++) stepRoom(w, SIM_DT)
+      expect(w.events.filter(e => e.type === 'life-lost').length).toBe(1)
+      expect(w.lives).toBe(lives - 1)
+      expect(w.events.some(e => e.type === 'boss-hit' || e.type === 'ward-used')).toBe(false)
+      expect({ x: boss.body.x, y: boss.body.y }).toEqual(at)
+      expect(boss.down).toBe(true)
+      expect(boss.bolts).toEqual([])
+      expect(w.tower!.hurtCells).toEqual([])
+      expect(prizes.every(it => !it.hidden)).toBe(true)
     })
   }
 
@@ -330,6 +361,85 @@ describe('drops by supports', () => {
     expect(boss.body.y).toBe(boss.home.y)
     expect(tileAt(w, 11, 9)).toBe(BRICK)
     expect(tileAt(w, 11, 10)).toBe(BRICK)
+  })
+
+  it('a life lost while Mother Kiln lies where she fell puts her plinth back: one lift is one drop, never two', () => {
+    const w = world(KILN_MOTHER_ARENA)
+    stepRoom(w, SIM_DT)
+    const boss = w.tower!.boss!
+    const events: RoomEvent[] = []
+    const run = (steps: number): void => {
+      for (let i = 0; i < steps; i++) { w.events = []; stepRoom(w, SIM_DT); events.push(...w.events) }
+    }
+    setTile(w, 11, 9, EMPTY)
+    setTile(w, 11, 10, EMPTY)
+    let fallen = false
+    for (let i = 0; i < 2 * STEPS && !fallen; i++) { run(1); fallen = boss.mode === 'fallen' }
+    expect(fallen).toBe(true)
+    // Past her mercy, still lying there: Wren loses a life.
+    run(Math.ceil((BOSS_MERCY_S + 0.25) * STEPS))
+    expect(boss.rest).toBeGreaterThan(0)
+    loseLife(w, 'foe')
+    run(4 * STEPS)
+    expect(events.filter(e => e.type === 'boss-hit' && e.verb === 'drop').length).toBe(1)
+    expect(boss.hp).toBe(boss.maxHp - BOSS_DROP_HIT)
+    expect(boss.body.x).toBe(boss.home.x)
+    expect(boss.body.y).toBe(boss.home.y)
+    expect(tileAt(w, 11, 9)).toBe(BRICK)
+    expect(tileAt(w, 11, 10)).toBe(BRICK)
+  })
+
+  it('Old Taproot walking across the covered pit: the cover lifted from under it drops it, once', () => {
+    const w = world(TAPROOT_ARENA)
+    w.tower!.wards = 99
+    // Wren waits beyond the pit, so it walks across the cover toward her.
+    w.player.x = 13 * TILE + (TILE - w.player.w) / 2
+    const boss = bossOf(w)!
+    const events: RoomEvent[] = []
+    let lifted = false
+    for (let i = 0; i < 20 * STEPS && !events.some(e => e.type === 'boss-hit'); i++) {
+      w.events = []
+      stepRoom(w, SIM_DT)
+      events.push(...w.events)
+      const b = boss.body
+      const first = Math.floor(b.x / TILE), last = Math.floor((b.x + b.w - 1) / TILE)
+      // Wholly on the cover: the stones under it are lifted.
+      if (!lifted && first >= 9 && last <= 11 && b.y + b.h === 8 * TILE) {
+        for (let col = first; col <= last; col++) {
+          expect(tileAt(w, col, 8)).toBe(BRICK)
+          setTile(w, col, 8, EMPTY)
+        }
+        lifted = true
+      }
+    }
+    expect(lifted).toBe(true)
+    expect(events.filter(e => e.type === 'boss-hit').map(e => e.type === 'boss-hit' && e.verb)).toEqual(['drop'])
+    expect(boss.hp).toBe(boss.maxHp - BOSS_DROP_HIT)
+    expect(boss.mode).toBe('fallen')
+    expect(boss.body.y + boss.body.h).toBe(11 * TILE)
+  })
+
+  it('the Mainspring: the patch it is about to land on lifted mid-hop, it falls into the pit and takes a drop', () => {
+    const w = world(MAINSPRING_PIT_ARENA)
+    w.tower!.wards = 99
+    const boss = bossOf(w)!
+    const events: RoomEvent[] = []
+    let lifted = false
+    for (let i = 0; i < 10 * STEPS && !events.some(e => e.type === 'boss-hit'); i++) {
+      w.events = []
+      stepRoom(w, SIM_DT)
+      events.push(...w.events)
+      // Coming down over the patch: the stones it would land on are lifted.
+      const b = boss.body
+      if (!lifted && boss.mode === 'hop' && b.vy > 0 && b.x >= 4 * TILE) {
+        for (let col = 4; col <= 7; col++) setTile(w, col, 9, EMPTY)
+        lifted = true
+      }
+    }
+    expect(lifted).toBe(true)
+    expect(events.filter(e => e.type === 'boss-hit').map(e => e.type === 'boss-hit' && e.verb)).toEqual(['drop'])
+    expect(boss.hp).toBe(boss.maxHp - BOSS_DROP_HIT)
+    expect(boss.body.y + boss.body.h).toBe(11 * TILE)
   })
 
   it('a drop of a tile is no drop', () => {
