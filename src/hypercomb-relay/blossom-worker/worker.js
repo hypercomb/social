@@ -41,7 +41,9 @@
 // Never logs or echoes request bodies. Only dependency: @noble/curves
 // (schnorr verify — wrangler bundles it).
 
-import { schnorr } from '@noble/curves/secp256k1'
+// `secp256k1.js` is the one subpath both noble 1.x (this package's lock) and
+// 2.x (the monorepo root, which the root vitest suite resolves) export.
+import { schnorr } from '@noble/curves/secp256k1.js'
 import { HOST_LISTING_FLOOR, listedMeanings } from '../host-listing.js'
 import { nostrJson } from '../nip05-names.js'
 import { decodeTransferPack, encodeTransferPack, gunzipBytes, gzipBytes } from '../../hypercomb-runtime/src/transfer-pack.ts'
@@ -5337,6 +5339,14 @@ async function sha256Hex(bytes) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+// Bytes, not hex, go to schnorr: noble 2.x refuses hex strings, 1.x takes both.
+// Callers have already held `hex` to even-length lowercase-or-upper hex.
+function hexBytes(hex) {
+  const out = new Uint8Array(hex.length / 2)
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+  return out
+}
+
 // NIP-01 event verification: id = sha256 of the canonical serialization,
 // sig = BIP-340 schnorr over the id. Both checked — an event whose id
 // doesn't match its own content is a forgery regardless of the signature.
@@ -5348,7 +5358,7 @@ async function verifyEventSig(evt) {
   const serial = JSON.stringify([0, evt.pubkey, evt.created_at, evt.kind, evt.tags, evt.content])
   const id = await sha256Hex(new TextEncoder().encode(serial))
   if (String(evt.id || '').toLowerCase() !== id) return false
-  try { return schnorr.verify(evt.sig, id, evt.pubkey) } catch { return false }
+  try { return schnorr.verify(hexBytes(evt.sig), hexBytes(id), hexBytes(evt.pubkey)) } catch { return false }
 }
 
 // ── auth events ──────────────────────────────────────────────────────────────
