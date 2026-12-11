@@ -195,9 +195,15 @@ export class BackupQueenBee extends QueenBee {
   #reportBackup(i18n: I18nProvider | undefined, title: string, result: BackupResult): void {
     if (result.ok) {
       for (const miss of result.failed) this.#activity(`${miss.host}: ${miss.reason}`, '✕')
-      this.#toast(result.failed.length ? 'info' : 'success', title, this.#t(i18n, 'backup.done',
-        'Backed up {seal} to {hosts} — {atoms} files, only the new ones sent.',
-        { seal: result.head.slice(0, 8), hosts: [...result.hosts, ...(result.folder ? [result.folder] : [])].join(', '), atoms: result.atoms }))
+      // Each place says how many files it took and how many it already had, so a repeat backup shows it skipped them.
+      const count = (n: number): string => n.toLocaleString()
+      const places = result.places.map(place =>
+        typeof place.sent === 'number' && typeof place.held === 'number'
+          ? this.#t(i18n, 'backup.done.place', '{place}: {sent} sent, {held} already there', { place: place.name, sent: count(place.sent), held: count(place.held) })
+          : place.name).join('; ')
+      this.#toast(result.failed.length ? 'info' : 'success', title, this.#t(i18n, 'backup.done.counts',
+        'Backed up {seal}, {atoms} files. {places}.',
+        { seal: result.head.slice(0, 8), atoms: count(result.atoms), places }))
       return
     }
     for (const miss of result.failed ?? []) this.#activity(`${miss.host}: ${miss.reason}`, '✕')
@@ -287,9 +293,25 @@ export class BackupQueenBee extends QueenBee {
   }
 
   async #makeLive(i18n: I18nProvider | undefined, title: string, result: Extract<RestoreResult, { ok: true }>): Promise<void> {
-    // A way back that is one gesture — only when there is a hive here to come back to.
-    if ((await readSnapshots().catch(() => [])).length > 0) {
-      await get<SnapshotQueenLike>(SNAPSHOT_QUEEN_KEY)?.createRestorePoint?.('before host restore').catch(() => false)
+    // A WAY BACK THAT IS ONE GESTURE, ALWAYS (jwize 2026-12-03: "make restore always take a restore point"). It was taken
+    // only when the hive already had snapshots, so a browser that never snapshotted had no single way back: the restore
+    // writes one marker in every place that differs, and undo is per place. The point is a seal — one signature that
+    // enters the whole tree as it is now — so `/restore` brings it back from whatever root is live then.
+    const point = `before host restore ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`
+    const taken = await get<SnapshotQueenLike>(SNAPSHOT_QUEEN_KEY)?.createRestorePoint?.(point).catch(() => false) ?? false
+    if (!taken) {
+      // No way back could be kept: the participant decides, never the restore.
+      const anyway = await requestConfirm({
+        title: 'backup.restore.nopoint.title',
+        message: 'backup.restore.nopoint.message',
+        confirmLabel: 'backup.restore.nopoint.go',
+        cancelLabel: 'backup.restore.confirm.cancel',
+      })
+      if (!anyway) {
+        this.#toast('info', title, this.#t(i18n, 'backup.restore.nopoint.stopped',
+          'Nothing in your hive was changed.'))
+        return
+      }
     }
     const applied = await applySealAt([], result.head, [SNAPSHOTS_SLOT])
     this.#repaint()
@@ -298,9 +320,13 @@ export class BackupQueenBee extends QueenBee {
         'The backup was brought in, but its tree could not be made live.'))
       return
     }
-    this.#toast('success', title, this.#t(i18n, 'backup.restore.done',
-      'Restored the backup from {when} — {changed} places changed. Run /backup to save a new recovery file for this browser.',
-      { when: new Date(result.at).toLocaleString(), changed: applied.changed }))
+    this.#toast('success', title, taken
+      ? this.#t(i18n, 'backup.restore.done.point',
+        'Restored the backup from {when} — {changed} places changed. /restore {point} brings back what was here before.',
+        { when: new Date(result.at).toLocaleString(), changed: applied.changed, point })
+      : this.#t(i18n, 'backup.restore.done',
+        'Restored the backup from {when} — {changed} places changed. Run /backup to save a new recovery file for this browser.',
+        { when: new Date(result.at).toLocaleString(), changed: applied.changed }))
   }
 
   #reportRestoreFailure(i18n: I18nProvider | undefined, title: string, result: Extract<RestoreResult, { ok: false }>): void {
