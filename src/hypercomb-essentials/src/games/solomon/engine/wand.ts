@@ -4,11 +4,13 @@
 // and the dowsing hum that says one sleeps nearby.
 
 import { BRICK, CRACKED, EMPTY, WALL, type Cell } from '../rooms/room-format.js'
-import { CAST_FLASH_T, RESONANCE_CELLS, RESONANCE_HOT_T, RESONANCE_WARM_T, REVEAL_POP_T, TILE } from './constants.js'
+import { hitBoss } from './boss.js'
+import { CAST_FLASH_T, RESONANCE_HOT_T, RESONANCE_WARM_T, REVEAL_POP_T, TILE } from './constants.js'
 import { emitEvent } from './events.js'
+import { RIFT_STIR_CELLS, STAR_CHART_RESONANCE_CELLS, WARREN_SEAL_T } from './rules-constants.js'
 import { inBounds, rectOverlapsCell, rectSolid, setTile, tileAt } from './terrain.js'
 import type { RoomWorld } from './types.js'
-import { killEnemy } from './world.js'
+import { killEnemy, towerRules, type TowerMirror } from './world.js'
 
 /** The cell the wand aims at: the column the hero faces, at body height
  *  standing or one row lower ducking. In the air, intent wins over position:
@@ -32,12 +34,20 @@ export function castWand(world: RoomWorld): 'conjure' | 'dispel' | 'blocked' {
   const { col, row } = targetCell(world)
   if (!inBounds(world, col, row)) return 'blocked'
   const t = tileAt(world, col, row)
-  if (t === WALL) return 'blocked'
+  if (t === WALL) {
+    if (!sleepingVaultDoor(world, col, row)) return 'blocked'
+    // The Vault's door: a cast aimed right at it opens the arch, hum or no hum.
+    world.tower!.vaultOpen = true
+    world.conjureFlash = CAST_FLASH_T
+    emitEvent(world, { type: 'vault-door', cell: { col, row } })
+    return 'conjure'
+  }
   if (t === BRICK || t === CRACKED) {
     setTile(world, col, row, EMPTY)
     if (!revealAt(world, col, row)) pingResonance(world, col, row)
     world.conjureFlash = CAST_FLASH_T
     emitEvent(world, { type: 'cast', cell: { col, row }, made: false })
+    if (towerRules(world)) stirRifts(world, col, row)
     return 'dispel'
   }
   // A secret hides in an empty cell: the wand uncovers it instead of laying a
@@ -48,6 +58,11 @@ export function castWand(world: RoomWorld): 'conjure' | 'dispel' | 'blocked' {
     emitEvent(world, { type: 'secret', cell: { col, row }, deep: false })
     return 'conjure'
   }
+  // A stone laid into a boss's open weak spot is spent on the boss.
+  if (world.tower?.boss && hitBoss(world, { col, row }, 'crush')) {
+    world.conjureFlash = CAST_FLASH_T
+    return 'conjure'
+  }
   if (!ejectFromCell(world, col, row)) return 'blocked'
   setTile(world, col, row, BRICK)
   world.conjureFlash = CAST_FLASH_T
@@ -56,7 +71,25 @@ export function castWand(world: RoomWorld): 'conjure' | 'dispel' | 'blocked' {
   for (const e of world.enemies) {
     if (e.alive && e.kind !== 'panel' && rectOverlapsCell(e, col, row)) killEnemy(world, e, 'crush')
   }
+  if (towerRules(world)) stirRifts(world, col, row)
   return 'conjure'
+}
+
+/** A live Vault door that is still shut: a Tower room's marked door cell. */
+function sleepingVaultDoor(world: RoomWorld, col: number, row: number): boolean {
+  const door = world.level.tower?.marks.vaultDoor
+  return !!world.tower && !world.tower.vaultOpen && !!door && door.col === col && door.row === row
+}
+
+/** Under the Tower's rules a stone laid or lifted near an echo rift stirs it
+ *  (one echo for each stir), and a stone laid on a warren's hole seals it. */
+export function stirRifts(world: RoomWorld, col: number, row: number): void {
+  const laid = tileAt(world, col, row) === BRICK
+  for (const m of world.mirrors as TowerMirror[]) {
+    if (!m.towerRift) continue
+    if (m.kind === 'demonhead' && Math.max(Math.abs(m.col - col), Math.abs(m.row - row)) <= RIFT_STIR_CELLS) m.towerRift.stirred = true
+    if (m.kind === 'saramandor' && laid && m.col === col && m.row === row) m.towerRift.seal = WARREN_SEAL_T
+  }
 }
 
 /** A stone laid where the hero stands pushes the hero out the back, if there
@@ -97,16 +130,27 @@ export function revealSecret(world: RoomWorld, col: number, row: number): boolea
   return found
 }
 
-/** The dowsing hum: a cast within two cells of a sleeping secret makes the
- *  wand ring, and within one it rings hot. It never names the cell. */
+/** The dowsing hum: a cast within two cells of a sleeping secret (or a shut
+ *  Vault door) makes the wand ring, and within one it rings hot. It never
+ *  names the cell. With dowsing off it never rings; under the Tower's rules a
+ *  star chart in hand widens its reach. */
 export function pingResonance(world: RoomWorld, col: number, row: number): void {
+  if (!world.rules.dowsing) return
   let d = Infinity
   for (const it of world.items) {
     if (it.taken || !it.hidden || !it.secret) continue
     d = Math.min(d, Math.max(Math.abs(it.col - col), Math.abs(it.row - row)))
   }
-  if (d > RESONANCE_CELLS) return
+  const door = world.level.tower?.marks.vaultDoor
+  if (door && sleepingVaultDoor(world, door.col, door.row)) d = Math.min(d, Math.max(Math.abs(door.col - col), Math.abs(door.row - row)))
+  if (d > resonanceReach(world)) return
   emitEvent(world, { type: 'resonance', cell: { col, row }, hot: d <= 1 })
   world.resonanceHot = d <= 1
   world.resonanceT = d <= 1 ? RESONANCE_HOT_T : RESONANCE_WARM_T
+}
+
+/** How many cells the dowsing hum reaches in this room. */
+export function resonanceReach(world: RoomWorld): number {
+  const reach = world.rules.resonanceCells
+  return towerRules(world) && world.zodiacHeld ? Math.max(reach, STAR_CHART_RESONANCE_CELLS) : reach
 }

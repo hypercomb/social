@@ -201,6 +201,8 @@ export function updateBattle(world: RoomWorld, dt: number): { world: number; foe
       }
     }
   }
+  // With the slow tempo switched off the duel still runs; only time keeps its pace.
+  if (!world.rules.hushSlow) return { world: 1, foe: 1 }
   const s = b.k * b.k * (SMOOTHSTEP_CUBIC - 2 * b.k)
   return { world: 1 - s * (1 - WORLD_TEMPO), foe: 1 - s * (1 - FOE_TEMPO) }
 }

@@ -9,11 +9,13 @@ import {
   DECEL_AIR, DECEL_GROUND, DUCK_H, JUMP_BUFFER, JUMP_CUT, JUMP_V, LAND_FLASH_T, MAX_FALL, MOVE_SPEED,
   PLAYER_GRAVITY, PLAYER_H, SKID_ACCEL, SMASH_HEAD_SOFT_T, SMASH_HEAD_T, STEP_UP, TILE,
 } from './constants.js'
+import { gustPush, standsOnCrumble, waterFactor } from './dangers.js'
 import { emitEvent } from './events.js'
+import { WADE_JUMP_SHARE } from './rules-constants.js'
 import { moveToward, rectSolid, roomHeight, setTile, tileAt } from './terrain.js'
 import type { Body, PlayerAnim, RoomWorld } from './types.js'
-import { revealAt } from './wand.js'
-import { loseLife } from './world.js'
+import { revealAt, stirRifts } from './wand.js'
+import { loseLife, towerRules } from './world.js'
 
 /** A jump press: the buffer turns it into a takeoff on the next step the hero
  *  stands (or still has coyote time). */
@@ -35,9 +37,12 @@ export function updatePlayer(world: RoomWorld, dt: number): void {
   }
   world.jumpHeldPrev = world.input.jump
 
+  // In a Tower room water slows her stride and shortens her jump.
+  const wade = world.tower ? waterFactor(world, p) : 1
+
   // Takeoff before the coyote time runs down: a press on its last step still flies.
   if (world.jumpBuffer > 0 && (world.onGround || world.coyote > 0) && !world.ducking) {
-    p.vy = -JUMP_V
+    p.vy = wade < 1 ? -JUMP_V * WADE_JUMP_SHARE : -JUMP_V
     world.onGround = false
     world.coyote = 0
     world.jumpBuffer = 0
@@ -55,7 +60,8 @@ export function updatePlayer(world: RoomWorld, dt: number): void {
   world.walking = held !== 0
   // Momentum: speed up toward the held pace, skid hard on a reversal, coast
   // down when nothing is held (a little more carry in the air).
-  const target = held * (world.ducking ? CROUCH_SPEED : MOVE_SPEED)
+  let target = held * (world.ducking ? CROUCH_SPEED : MOVE_SPEED)
+  if (wade < 1) target *= wade
   const reversing = target !== 0 && Math.abs(p.vx) > 1 && Math.sign(target) !== Math.sign(p.vx)
   const rate = reversing ? (world.onGround ? SKID_ACCEL : ACCEL_AIR)
     : target !== 0 ? (world.onGround ? ACCEL_GROUND : ACCEL_AIR)
@@ -68,12 +74,15 @@ export function updatePlayer(world: RoomWorld, dt: number): void {
   const wasGround = world.onGround
   const vyBefore = p.vy
   moveX(world, p, p.vx * dt)
+  // A gust pushes her only while she is in the air.
+  if (world.tower && !world.onGround) moveX(world, p, gustPush(world, p) * dt)
   moveYPlayer(world, p, p.vy * dt)
   if (!wasGround && world.onGround) {
     world.landFlash = LAND_FLASH_T; world.landVy = vyBefore
     emitEvent(world, { type: 'land', vy: vyBefore })
   }
   if (world.onGround) world.groundRow = Math.floor((p.y + p.h - 1) / TILE)
+  if (world.tower && world.onGround) standsOnCrumble(world, p)
 
   world.playerAnim = animState(world, reversing)
 
@@ -155,22 +164,25 @@ export function moveYPlayer(world: RoomWorld, p: Body, dy: number): void {
   if (step > 0 && !world.onGround) groundCheck(world, p)
 }
 
-/** A bump from below cracks a whole stone and breaks a cracked one. True when
+/** A bump from below cracks a whole stone and breaks a cracked one. Under
+ *  `headBump: 'lift'` one bump lifts any stone, whole or cracked. True when
  *  the way up is now clear. */
 export function headButt(world: RoomWorld, p: Body, ny: number): boolean {
   const headRow = Math.floor(ny / TILE)
   const c0 = Math.floor(p.x / TILE)
   const c1 = Math.floor((p.x + p.w - 1) / TILE)
+  const lift = world.rules.headBump === 'lift'
   let broke = false
   let cracked = false
   for (let c = c0; c <= c1; c++) {
     const t = tileAt(world, c, headRow)
-    if (t === BRICK) { setTile(world, c, headRow, CRACKED); cracked = true }
-    else if (t === CRACKED) {
+    if (t === BRICK && !lift) { setTile(world, c, headRow, CRACKED); cracked = true }
+    else if (t === CRACKED || t === BRICK) {
       setTile(world, c, headRow, EMPTY)
       revealAt(world, c, headRow)
       world.smashCell = { col: c, row: headRow }
       emitEvent(world, { type: 'smash', cell: world.smashCell })
+      if (towerRules(world)) stirRifts(world, c, headRow)
       broke = true
     }
   }

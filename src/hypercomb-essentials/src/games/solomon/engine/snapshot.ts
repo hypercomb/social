@@ -13,8 +13,8 @@ import {
 } from './constants.js'
 import { animState } from './player.js'
 import { roomHeight, roomWidth } from './terrain.js'
-import type { Enemy, EngineSnapshot, EnemyState, GameState, Item, Mirror, RoomWorld } from './types.js'
-import { applyBarriers, definitionKey, makeEnemy, sealKey, spawnRoom } from './world.js'
+import type { Enemy, EngineSnapshot, EnemyState, GameState, Item, Mirror, RoomWorld, Shot } from './types.js'
+import { applyBarriers, definitionKey, makeEnemy, sealKey, spawnRoom, type TowerEnemy } from './world.js'
 
 /** `Enemy` fields an older save (from before the close fight) may lack: only
  *  `guard`. This list may only grow. */
@@ -51,6 +51,18 @@ export function snapshotShape<T extends object>(raw: unknown, template: T, optio
   return result as T
 }
 
+/** A foe or a shot as a save holds it: a Tower room's own state (never saved,
+ *  since a Tower room is never restored) is left out, so a save carries only
+ *  the saved shape. */
+function savedFoe(e: Enemy): Enemy {
+  const { towerFoe: _towerFoe, ...saved } = e as TowerEnemy
+  return saved
+}
+function savedShot(s: Shot): Shot {
+  const { towerShot: _towerShot, ...saved } = s as Shot & { towerShot?: unknown }
+  return saved
+}
+
 export function exportSnapshot(world: RoomWorld): EngineSnapshot {
   const terrain: EngineSnapshot['terrain'] = []
   for (let i = 0; i < world.grid.length; i++) if (world.grid[i] !== world.level.tiles[i]) terrain.push([i, world.level.tiles[i]!, world.grid[i]!])
@@ -61,8 +73,8 @@ export function exportSnapshot(world: RoomWorld): EngineSnapshot {
       doorOpen: world.doorOpen, ammo: [...world.ammo], ammoCap: world.ammoCap,
       fairyCount: world.fairyCount, sealCount: world.sealCount, zodiacHeld: world.zodiacHeld, wingsHeld: world.wingsHeld,
       pageTime: world.pageTime, pageSpace: world.pageSpace, life: world.life, lives: world.lives, score: world.score, state: world.state, coyote: world.coyote,
-      enemies: world.enemies.map(e => ({ ...e })), fairies: world.fairies.map(f => ({ ...f })),
-      fireballs: world.fireballs.map(f => ({ ...f })), shots: world.shots.map(s => ({ ...s })),
+      enemies: world.enemies.map(savedFoe), fairies: world.fairies.map(f => ({ ...f })),
+      fireballs: world.fireballs.map(f => ({ ...f })), shots: world.shots.map(savedShot),
       items: world.items.map(i => ({ taken: i.taken, hidden: !!i.hidden, reveal: i.reveal })),
       mirrors: world.mirrors.map(m => ({ cd: m.cd, count: m.count, telegraph: m.telegraph })),
       kit: [...world.kit], weapon: world.weapon, spell: world.spell,
@@ -71,8 +83,10 @@ export function exportSnapshot(world: RoomWorld): EngineSnapshot {
   }
 }
 
-/** Check a save completely before changing anything; the authored room stays. */
+/** Check a save completely before changing anything; the authored room stays.
+ *  A Tower room is never restored: a climb resumes by starting its room again. */
 export function restoreSnapshot(world: RoomWorld, raw: unknown): boolean {
+  if (world.tower) return false
   if (!snapshotObject(raw) || raw['version'] !== 1 || raw['definitionKey'] !== definitionKey(world.level) || !snapshotObject(raw['runtime'])) return false
   const runtime = raw['runtime']
   if (!Array.isArray(raw['terrain']) || raw['terrain'].length > world.grid.length) return false
