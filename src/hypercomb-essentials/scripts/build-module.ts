@@ -29,7 +29,7 @@ import { hostPackagesPool, poolAddress } from './pool-address.js'
 import { knowledgeAtoms } from './knowledge-atoms.js'
 import { buildInputsDigest, buildScriptPaths, byCodeUnit, fileContentSig, inputsMoved, sortedNames, writeBuildStamp } from './build-determinism.js'
 import { effectSleeper, passiveQueen, sourceDescription, viewSleeper } from './passive-queen.js'
-import { isCarriedSource, isEntry, isIndexFile, isKeysFile, isSource, isSpecFile } from './source-filters.js'
+import { EXCLUDED_PATHS, isCarriedSource, isEntry, isExcludedRelPath, isIndexFile, isKeysFile, isSource, isSpecFile } from './source-filters.js'
 import { TYPESCRIPT_STAGING, carriedFiles, typescriptAtoms, typescriptDigest, typescriptSlotErrors, unresolvedSections } from './typescript-atoms.js'
 import { TYPESCRIPT_SLOT } from '../src/assistant/package-typescript.js'
 import { fileURLToPath } from 'url'
@@ -71,8 +71,10 @@ const { SignatureService } = await import('@hypercomb/core')
 
 const TARGET = 'es2022'
 
-// domains to exclude from the build output
-const EXCLUDED_DOMAINS: string[] = ['revolucionstyle.com']
+// WHAT THE BUILD LEAVES OUT is EXCLUDED_PATHS in scripts/source-filters.ts:
+// paths under src/, each left out with everything beneath it, asked through
+// isExcludedRelPath at every place below that reads the source tree, so
+// source-filters.spec.ts asserts with the build's own list and rule.
 const NAMESPACE_SEGMENTS_MAX = 3
 const PACKAGE_SPECIFIER = '@hypercomb/essentials'
 const PLATFORM_EXTERNALS = ['@hypercomb/core', 'pixi.js']
@@ -105,8 +107,9 @@ const VENDOR_PACKAGES: readonly string[] = (() => {
   const visit = (dir: string): void => {
     for (const name of readdirSync(dir)) {
       const full = join(dir, name)
+      if (isExcludedRelPath(relative(SRC_ROOT, full).replace(/\\/g, '/'))) continue
       if (statSync(full).isDirectory()) {
-        if (!['node_modules', 'dist'].includes(name) && !EXCLUDED_DOMAINS.includes(name)) visit(full)
+        if (!['node_modules', 'dist'].includes(name)) visit(full)
         continue
       }
       if (!/\.ts$/.test(name) || /\.(spec|test|d)\.ts$|selftest\.ts$/.test(name)) continue
@@ -425,7 +428,12 @@ interface BeeDocEntry {
 }
 
 /** Every source file of the package, for rules that ask what OTHER files say
- *  (passive-queen.ts). Generated indexes name every key and are left out. */
+ *  (passive-queen.ts). Generated indexes name every key and are left out, and
+ *  so is every file the package never carries: a path the build leaves out,
+ *  and a spec, test or selftest (isSpecFile, discovery's own rule). A test
+ *  that names a bee's key reaches for nothing at runtime, yet it kept the
+ *  journal's scene awake at every boot (decor/characterisation/today.test.ts
+ *  names JournalSceneDrone, which declares `renders = ['journal']`). */
 let packageSources: Map<string, string> | null = null
 const allPackageSources = (): Map<string, string> => {
   if (packageSources) return packageSources
@@ -433,8 +441,9 @@ const allPackageSources = (): Map<string, string> => {
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name)
+      if (isExcludedRelPath(relative(SRC_ROOT, full).replace(/\\/g, '/'))) continue
       if (entry.isDirectory()) walk(full)
-      else if (/\.ts$/.test(entry.name) && !/\.spec\.ts$/.test(entry.name) && !/^(essentials-keys|side-effects|preload-effects)\.ts$/.test(entry.name)) {
+      else if (/\.ts$/.test(entry.name) && !isSpecFile(entry.name) && !/^(essentials-keys|side-effects|preload-effects)\.ts$/.test(entry.name)) {
         packageSources!.set(relative(SRC_ROOT, full).replace(/\\/g, '/'), readFileSync(full, 'utf8'))
       }
     }
@@ -757,8 +766,7 @@ const discoverSources = (): SourceFile[] =>
     .filter(f => {
       const relPath = relPosix(SRC_ROOT, f)
       if (relPath === 'types' || relPath.startsWith('types/')) return false
-      const domain = relPath.split('/')[0]
-      if (EXCLUDED_DOMAINS.includes(domain)) return false
+      if (isExcludedRelPath(relPath)) return false
       if (isEntry(relPath)) return false
       const relDir = relPosix(SRC_ROOT, dirname(f))
       if (!relDir) return false
@@ -783,7 +791,7 @@ const readDirTree = (root: string, rel: string): DirNode => {
   const names = sortedNames(full)
   for (const name of names) {
     if (!rel && name === 'types') continue
-    if (!rel && EXCLUDED_DOMAINS.includes(name)) continue
+    if (isExcludedRelPath(rel ? `${rel}/${name}` : name)) continue
     const child = join(full, name)
     if (statSync(child).isDirectory()) {
       children.push(readDirTree(root, rel ? `${rel}/${name}` : name))
@@ -1108,7 +1116,7 @@ const main = async (): Promise<void> => {
   // file is opened"). Its digest is asked here because a file of types alone
   // is bundled by no unit: without it such an edit would skip the build and
   // leave the old atom named on the layer.
-  const carried = carriedFiles(SRC_ROOT, rel => isCarriedSource(rel, EXCLUDED_DOMAINS))
+  const carried = carriedFiles(SRC_ROOT, rel => isCarriedSource(rel, EXCLUDED_PATHS))
   const typescriptSig = typescriptDigest(carried, contentSigOnce)
   let anyInputChanged = !cache || cache.shape !== BUILD_SHAPE || cache.typescriptSig !== typescriptSig
   if (cache && !anyInputChanged) {
@@ -1764,6 +1772,13 @@ const main = async (): Promise<void> => {
       }
       const { missing, outside } = unresolvedSections(compiled(), typescriptAtomList, layered, new Set(carried.map(file => file.path)))
       for (const path of missing) errors.push(`compiled section ${path} has no TypeScript in the source atom its path resolves to`)
+      // A file the build leaves out must not ride in a unit that is kept. The
+      // line below counts every outside section and names only the first, and
+      // every build prints it (src/preload-effects.ts), so a leak would pass
+      // unseen there: it is an error here, one line per file.
+      for (const path of outside) {
+        if (path.startsWith('src/') && isExcludedRelPath(path.slice('src/'.length))) errors.push(`compiled section ${path} is of a file the build leaves out (EXCLUDED_PATHS, scripts/source-filters.ts): a unit that is kept imports it for a value`)
+      }
       if (outside.length) console.log(`[build-module] TypeScript: ${outside.length} compiled section(s) are of files the package does not carry (first: ${outside[0]})`)
     }
 
