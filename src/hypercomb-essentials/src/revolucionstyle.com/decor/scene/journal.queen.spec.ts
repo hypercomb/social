@@ -5,21 +5,25 @@
 //
 // Each sub-word is a thin emitter: `journal:<word>`, carrying the tile, the
 // rest of the line and the ask's own `at`, so an answerer tells a new ask from
-// the bus's replay of one it answered. `here`, `remove` and `off` are still answered by the
-// queen as before (the characterisation specs hold how). `new`, `posts` and
-// `wall` are said for the packages that will answer them and, until one does,
-// change nothing anyone sees (the carve's rule, W0-10d): each still opens and
-// closes the scene as any other word did, and the line still offers only the
-// forms it offered before.
+// the bus's replay of one it answered. `here`, `unmark` and `off` are
+// answered by the queen (the characterisation specs hold how), and so is
+// `new` since W1-27: the entry tile is made in the journal stood in and the
+// scene opened on it (journal/entry/entry-create.ts through seams/entry.ts),
+// however the ask came (the line, or the wall's invitation on the bus), and
+// what could not be done is said in words. `wall` is answered by the wall's
+// own bee and, like `new`, no longer opens or closes the scene as well.
+// `posts` is said for the package that will answer it (W2-17) and, until it
+// does, changes nothing anyone sees (the carve's rule, W0-10d): it still
+// opens and closes the scene as any other word did. The line offers every
+// form that is answered.
 //
 // NO SUB-WORD IS A BEHAVIOUR WORD OF ITS OWN: the command line runs every
 // behaviour word on a line as its own act. Checked against the census the
 // command line is built from — every queen's word in the hive's source and
 // every word a hand-written provider adds (commands/slash-behaviour.drone.ts)
-// — not against a list written here. One collision is known: `remove` is the
-// hive's own word for removing tiles. `journal remove` still reads as one act
-// (the journal's forms claim the word after it), and the Scene steward
-// replaces the sub-word; this count may only fall.
+// — not against a list written here. The one collision there was, `remove`
+// (the hive's own word for removing tiles), is `unmark` since W1-27; the
+// count is zero and stays there.
 
 import { readdirSync, readFileSync, type Dirent } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -27,13 +31,15 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readUtterance } from '../../../commands/utterance/utterance-reading.js'
 import { bootToday, type Journal } from '../characterisation/today.test.js'
-import { World, settle } from '../characterisation/world.test.js'
+import { FakeI18n, World, settle } from '../characterisation/world.test.js'
 import { DecorRegistry } from '../kit/decor.js'
 import { sceneTraits } from './seams/traits.js'
 import { JOURNAL_SUB_WORDS, journalSubWord } from './sub-words.js'
+import { en as ENGLISH } from './words/words.json'
 
 const JOURNAL = ['cigar-journal']
 const TRAITS = ['cigar', 'scroll', 'humidor', 'flavour', 'strength', 'wrapper', 'vitola', 'burn', 'draw', 'pairing']
+const ICON = 'local_fire_department'
 /** The monorepo's source root, where every package of the hive lives. */
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..')
 
@@ -45,12 +51,19 @@ afterEach(() => {
   journal = undefined
 })
 
-async function boot(): Promise<Journal> {
+async function boot(before?: (world: World, keys: { i18nKey: string }) => void): Promise<Journal> {
   world = new World()
   world.hive.tile([...JOURNAL, 'scroll'])
-  journal = await bootToday(world)
+  journal = await bootToday(world, keys => before?.(world, keys))
   return journal
 }
+
+/** What the scene said in the activity log, in order. */
+const logged = (journal: Journal): string[] =>
+  journal.emitted.filter(one => one.effect === 'activity:log').map(one => (one.payload as { message: string }).message)
+
+/** The English a key says, its `{command}` filled. */
+const english = (key: keyof typeof ENGLISH, command = 'journal new'): string => ENGLISH[key].replace('{command}', command)
 
 /** What each `journal:<word>` effect carried, in order. */
 async function hear(): Promise<{ heard: { effect: string; payload: unknown }[]; stop: () => void }> {
@@ -63,12 +76,11 @@ async function hear(): Promise<{ heard: { effect: string; payload: unknown }[]; 
 }
 
 describe('the sub-words', () => {
-  it('are new, posts, wall, here, remove and off; the line offers only the forms it offered before', async () => {
+  it('are new, posts, wall, here, unmark and off; the line offers every one something answers', async () => {
     const { queen } = await boot()
-    expect([...JOURNAL_SUB_WORDS]).toEqual(['new', 'posts', 'wall', 'here', 'remove', 'off'])
-    // What the line suggests after `journal` is unchanged by the carve: a
-    // sub-word nothing answers yet is not offered.
-    expect(queen.options).toEqual(['here', 'remove', 'off'])
+    expect([...JOURNAL_SUB_WORDS]).toEqual(['new', 'posts', 'wall', 'here', 'unmark', 'off'])
+    // `posts` is not offered until the package that answers it arrives.
+    expect(queen.options).toEqual(['new', 'wall', 'here', 'unmark', 'off'])
   })
 
   for (const word of JOURNAL_SUB_WORDS) {
@@ -80,9 +92,12 @@ describe('the sub-words', () => {
       await settle()
       stop()
       expect(heard).toEqual([{ effect: `journal:${word}`, payload: { word, segments: JOURNAL, rest: 'Of the Evening', at: expect.any(Number) } }])
-      // A word that opened the scene ("here"): wait for it to stand, so it is
-      // not still being made in the next case's world.
+      // A word that opened the scene ("posts"): wait for it to stand, so it
+      // is not still being made in the next case's world. A new smoke: wait
+      // for its answer (this world's hive cannot make one), so it is not
+      // said in the next case's world.
       if (world.view.mode === 'journal') await vi.waitFor(() => { expect(world.stages.length).toBeGreaterThan(0) }, { timeout: 5000, interval: 2 })
+      if (word === 'new') await vi.waitFor(() => { expect(logged(journal!)).toHaveLength(1) }, { timeout: 5000, interval: 2 })
     })
   }
 
@@ -124,7 +139,22 @@ describe('the sub-words', () => {
     expect(journalSubWord('close')).toBe('off')
   })
 
-  for (const word of ['new', 'posts', 'wall']) {
+  it('"wall" is said for the wall\'s bee, and does not open or close the scene as well', async () => {
+    const { queen, emitted } = await boot()
+    world.lineage.stand(JOURNAL)
+    const { heard, stop } = await hear()
+    const before = emitted.length
+    await queen.invoke('wall')
+    await settle()
+    stop()
+    expect(heard.map(one => one.effect)).toEqual(['journal:wall'])
+    expect(world.view.mode).toBe('hexagons')
+    expect(world.view.set).toEqual([])
+    expect(world.stages).toEqual([])
+    expect(emitted.slice(before)).toEqual([])
+  })
+
+  for (const word of ['posts']) {
     it(`"${word}" is said, and until something answers it the scene opens and closes as before`, async () => {
       const { queen, emitted } = await boot()
       world.lineage.stand(JOURNAL)
@@ -164,6 +194,134 @@ describe('the sub-words', () => {
   })
 })
 
+// ── a new smoke ─────────────────────────────────────────────────────────
+
+describe('"journal new" starts a new smoke (W1-28, wired in W1-27)', () => {
+  /** The entry seam as the queen brings it, in this boot's module graph. */
+  const entrySeam = async () => (await import('./seams/entry.js')).sceneEntry
+
+  it('makes the entry tile in the journal stood in and opens the scene on it, without toggling the scene itself', async () => {
+    const { queen } = await boot()
+    world.lineage.stand(JOURNAL)
+    const sceneEntry = await entrySeam()
+    const made = [...JOURNAL, 'padron-1964-2026-12-11-a1b2c3']
+    const begin = vi.spyOn(sceneEntry, 'begin').mockImplementation(async () => {
+      sceneEntry.open(made)
+      return { ok: true, segments: made, name: made.at(-1)!, sig: 'a1b2c3'.padEnd(64, '0'), journal: {} as never, marked: true, titled: true }
+    })
+    const { EffectBus } = await import('@hypercomb/core')
+    const asked: unknown[] = []
+    const off = EffectBus.on('view:open-for-tile', payload => { asked.push(payload) })
+    asked.length = 0
+
+    await queen.invoke('new')
+    await vi.waitFor(() => { expect(begin).toHaveBeenCalledTimes(1) }, { timeout: 5000, interval: 2 })
+    await vi.waitFor(() => { expect(world.stages).toHaveLength(1) }, { timeout: 5000, interval: 2 })
+    await settle()
+    off()
+
+    expect(begin.mock.calls[0]![0]).toEqual({ at: expect.any(Number), segments: JOURNAL })
+    expect(asked).toEqual([{ view: 'journal', segments: made, at: expect.any(Number) }])
+    // The scene came up for the ask, once: the queen did not toggle it too.
+    expect(world.view.mode).toBe('journal')
+    expect(world.view.set).toEqual(['journal'])
+    expect(logged(journal!)).toEqual([])
+  })
+
+  it('answers the ask however it came: the wall\'s invitation, said on the bus', async () => {
+    await boot()
+    const sceneEntry = await entrySeam()
+    const begin = vi.spyOn(sceneEntry, 'begin').mockResolvedValue({ ok: false, refusal: 'press' })
+    journal!.emit('journal:new', { word: 'new', segments: JOURNAL, rest: '', at: Date.now() })
+    await vi.waitFor(() => { expect(begin).toHaveBeenCalledTimes(1) }, { timeout: 5000, interval: 2 })
+    expect(begin.mock.calls[0]![0]).toEqual({ at: expect.any(Number), segments: JOURNAL })
+  })
+
+  it('makes nothing and says nothing for an ask replayed after it went stale', async () => {
+    await boot()
+    const sceneEntry = await entrySeam()
+    const begin = vi.spyOn(sceneEntry, 'begin')
+    journal!.emit('journal:new', { word: 'new', segments: JOURNAL, rest: '', at: Date.now() - 60_000 })
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await settle()
+    expect(begin).not.toHaveBeenCalled()
+    expect(logged(journal!)).toEqual([])
+    expect(world.hive.commits).toEqual([])
+  })
+
+  it('at the hive\'s root makes nothing, and says to step into a journal first', async () => {
+    const { queen } = await boot()
+    world.lineage.stand([])
+    const sceneEntry = await entrySeam()
+    const begin = vi.spyOn(sceneEntry, 'begin')
+    await queen.invoke('new')
+    await vi.waitFor(() => { expect(logged(journal!)).toHaveLength(1) }, { timeout: 5000, interval: 2 })
+    expect(begin).not.toHaveBeenCalled()
+    expect(logged(journal!)).toEqual([english('journal.scene.new.root')])
+    expect(world.view.mode).toBe('hexagons')
+  })
+
+  it('says what could not be done, with the words to type next, and leaves the scene as it was', async () => {
+    // This world's committer cannot make a tile (it has no `importTree`):
+    // the making's own answer is "the hive is not ready".
+    const { queen } = await boot()
+    world.lineage.stand(JOURNAL)
+    await queen.invoke('new')
+    await vi.waitFor(() => { expect(logged(journal!)).toHaveLength(1) }, { timeout: 5000, interval: 2 })
+    expect(logged(journal!)).toEqual([english('journal.scene.new.refusal.hive')])
+    expect(journal!.emitted.at(-1)).toEqual({ effect: 'activity:log', payload: { message: english('journal.scene.new.refusal.hive'), icon: ICON } })
+    expect(world.hive.commits).toEqual([])
+    expect(world.view.mode).toBe('hexagons')
+    expect(world.stages).toEqual([])
+  })
+
+  it('says every refusal of the making in its own words, and a press not answered in none', async () => {
+    const { ENTRY_CREATE_REFUSALS } = await import('../../journal/entry/entry-create.js')
+    const { queen } = await boot()
+    world.lineage.stand(JOURNAL)
+    const sceneEntry = await entrySeam()
+    const begin = vi.spyOn(sceneEntry, 'begin')
+    for (const refusal of ENTRY_CREATE_REFUSALS) {
+      begin.mockResolvedValueOnce({ ok: false, refusal })
+      const before = logged(journal!).length
+      await queen.invoke('new')
+      await vi.waitFor(() => { expect(begin.mock.calls.length).toBe(ENTRY_CREATE_REFUSALS.indexOf(refusal) + 1) }, { timeout: 5000, interval: 2 })
+      await new Promise(resolve => setTimeout(resolve, 5))
+      const said = logged(journal!).slice(before)
+      if (refusal === 'press') { expect(said, refusal).toEqual([]); continue }
+      const key = `journal.scene.new.refusal.${refusal}` as keyof typeof ENGLISH
+      expect(ENGLISH[key], refusal).toBeDefined()
+      expect(said, refusal).toEqual([english(key)])
+    }
+  })
+})
+
+// ── what the queen says, in the hive's language ────────────────────────
+
+describe('what the queen says', () => {
+  it('says the mark and its removal in the hive\'s language, and its English where none answers', async () => {
+    const { queen } = await boot(({ ioc }, keys) => ioc.register(keys.i18nKey, new FakeI18n({ 'journal.scene.here': 'Esta casilla se abre ahora como una escena del diario' })))
+    world.lineage.stand(JOURNAL)
+    await queen.invoke('here')
+    await queen.invoke('unmark')
+    expect(logged(journal!)).toEqual(['Esta casilla se abre ahora como una escena del diario', ENGLISH['journal.scene.unmark']])
+  })
+
+  it('shows its worked examples in the hive\'s language, read each time they are asked for', async () => {
+    const catalog: Record<string, string> = {}
+    const { queen } = await boot(({ ioc }, keys) => ioc.register(keys.i18nKey, new FakeI18n(catalog)))
+    const examples = (): readonly { input: string; result: string }[] => (queen as unknown as { examples: { input: string; result: string }[] }).examples
+    expect(examples()).toEqual([
+      { input: '/journal', result: ENGLISH['journal.scene.example.toggle'] },
+      { input: '/journal new', result: ENGLISH['journal.scene.example.new'] },
+      { input: '/journal here', result: ENGLISH['journal.scene.example.here'] },
+      { input: '/journal unmark', result: ENGLISH['journal.scene.example.unmark'] },
+    ])
+    catalog['journal.scene.example.new'] = 'Empieza una nueva fumada en el diario en el que estás y la abre'
+    expect(examples()[1]).toEqual({ input: '/journal new', result: 'Empieza una nueva fumada en el diario en el que estás y la abre' })
+  })
+})
+
 // ── no sub-word is a behaviour word of its own ─────────────────────────
 
 /** Every behaviour word in the hive's source: what each queen answers, and
@@ -199,8 +357,9 @@ describe('no sub-word is a behaviour word of its own', () => {
     expect(words.size).toBeGreaterThan(100)
   })
 
-  it('KNOWN COLLISION, MAY ONLY FALL: only "remove" is also a word of its own', () => {
-    expect(JOURNAL_SUB_WORDS.filter(word => words.has(word))).toEqual(['remove'])
+  it('none is also a word of its own ("remove" was, and is "unmark" now)', () => {
+    expect(JOURNAL_SUB_WORDS.filter(word => words.has(word))).toEqual([])
+    expect(words.has('unmark')).toBe(false)
   })
 
   it('every sub-word reads as the journal\'s, one act, even beside every other word', () => {
@@ -215,12 +374,48 @@ describe('no sub-word is a behaviour word of its own', () => {
 
   it('every sub-word reads as the journal\'s with only the forms the line offers today', () => {
     const lexicon = [
-      { name: 'journal', options: ['here', 'remove', 'off'] },
+      { name: 'journal', options: ['new', 'wall', 'here', 'unmark', 'off'] },
       ...[...words].filter(word => word !== 'journal').map(name => ({ name })),
     ]
     for (const word of JOURNAL_SUB_WORDS) {
       expect(readUtterance(`journal ${word}`, lexicon).actions, word).toEqual([{ command: 'journal', args: word }])
     }
+  })
+})
+
+// ── the arrival the view declares ──────────────────────────────────────
+
+describe('the arrival the view declares', () => {
+  const ARTIFACTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'artifacts')
+
+  // A published door whose root opens as the journal brings what its first
+  // view needs (sharing/arrival-derive.ts reads the descriptor's `arrival`):
+  // a descriptor with none plans nothing, and the door wakes everything.
+  it('names the journal\'s word, the registry, the trait provider and every artifact\'s bee', async () => {
+    await boot()
+    const arrival = [...(world.visuals.get('journal') as { arrival?: readonly string[] } | undefined)?.arrival ?? []]
+    expect(arrival).toEqual(expect.arrayContaining([
+      '@revolucionstyle.com/JournalWordDrone',
+      '@revolucionstyle.com/DecorRegistryDrone',
+      '@diamondcoreprocessor.com/TraitQueenBee',
+    ]))
+    const artifacts = readdirSync(ARTIFACTS, { withFileTypes: true }).filter(entry => entry.isDirectory())
+    expect(artifacts.length).toBeGreaterThan(0)
+    for (const artifact of artifacts) {
+      // A directory still being made has no bee yet: nothing it offers to bring.
+      const bee = join(ARTIFACTS, artifact.name, `${artifact.name}.drone.ts`)
+      let source: string
+      try { source = readFileSync(bee, 'utf8') } catch { continue }
+      const keys = [...source.matchAll(/['"](@[\w.-]+\/\w+)['"]/g)].map(match => match[1]!)
+      expect(keys.some(key => arrival.includes(key)), `${artifact.name}: ${keys.join(', ')}`).toBe(true)
+    }
+    expect(new Set(arrival).size).toBe(arrival.length)
+  })
+
+  it('never names the scene\'s own bee, which sleeps until the view is entered', async () => {
+    await boot()
+    const arrival = (world.visuals.get('journal') as { arrival?: readonly string[] } | undefined)?.arrival ?? []
+    expect(arrival).not.toContain('@revolucionstyle.com/JournalSceneDrone')
   })
 })
 

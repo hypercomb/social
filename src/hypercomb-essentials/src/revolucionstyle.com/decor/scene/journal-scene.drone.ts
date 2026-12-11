@@ -26,12 +26,29 @@
 // their own bee (journal-word.drone.ts), the registry by its own
 // (kit/registry.drone.ts), and each artifact offers itself from its own.
 //
-// NEVER TRAPS: nothing to show, or no 3D to show it with, goes straight back
-// to the hexagons.
+// THE ROOM is the setting's (seams/setting.ts): the daylight desk, in
+// jwize's composition, and the frame is painted in that room's look. Every
+// artifact is found by its word and the role it states, through the
+// registry; nothing here switches on a word.
+//
+// NEVER TRAPS, AND NEVER A DEAD END. Until the registry's bee has offered
+// anything the scene waits, framed, and says quietly why. When the tile asks
+// for nothing the registry knows, or the scene cannot be drawn, the frame
+// shows its designed card (seams/chrome.ts `state`): what is missing or what
+// failed, a way to try again where that can help, and the way back to the
+// hexagons. A context the stage loses for good (it has let go of itself by
+// then) goes straight back to the hexagons and says so.
+//
+// THE VIEW IS UP WHENEVER THE FRAME IS: loading, waiting, showing a card or
+// the scene, the hive is told the view is active (`view:active`), so its own
+// stage and chrome are put away behind the frame and Back (the phone's
+// button, the right-click) leaves the journal rather than walking the hive
+// under it. One surface giving way to the next keeps it up; only leaving
+// lets it go.
 
 import { Drone } from '@hypercomb/core'
 import { sceneChoices, type SceneChoice, type SceneChoicesPanel } from './seams/choices.js'
-import { sceneChrome } from './seams/chrome.js'
+import { sceneChrome, type SceneEmpty } from './seams/chrome.js'
 import { sceneDraft } from './seams/draft.js'
 import { sceneEntry } from './seams/entry.js'
 import { sceneLayout, type SceneRoom, type SceneSpot } from './seams/layout.js'
@@ -43,6 +60,15 @@ import { sceneResolve, type SceneRegistry } from './seams/resolve.js'
 import { sceneSetting, type SceneStage, type SceneStageMade } from './seams/setting.js'
 import { sceneTraits } from './seams/traits.js'
 import { sceneWriting, type SceneWritingDesk } from './seams/writing.js'
+
+/** The journal's mark, beside what the scene says in the activity log. */
+const ICON = 'local_fire_department'
+/** What is shown while the registry offers nothing yet. A shown scene's key
+ *  always holds a line break, so this one is never mistaken for one. */
+const WAITING = 'waiting'
+/** How long the scene waits for the registry before it says why it waits:
+ *  a bee that is only a moment late is never reported. */
+const WAIT_SAID_MS = 2_000
 
 export class JournalSceneDrone extends Drone {
   readonly namespace = 'revolucionstyle.com'
@@ -80,6 +106,8 @@ export class JournalSceneDrone extends Drone {
   #reading: Promise<void> = Promise.resolve()
   /** Closes the routes the reach seam opened for the scene. */
   #release: (() => void) | null = null
+  /** Says why the scene is waiting, if it still is after a moment. */
+  #waitSaid: ReturnType<typeof setTimeout> | null = null
 
   constructor() {
     super()
@@ -145,7 +173,7 @@ export class JournalSceneDrone extends Drone {
     // there is to show is not known yet: the scene waits rather than give up
     // for a bee that is only late. The registry's arrival, and each word
     // offered to it, reconcile again.
-    if (!sceneTraits.of(this.#registry).length) return
+    if (!sceneTraits.of(this.#registry).length) { this.#wait(); return }
 
     const segments = sceneEntry.at()
     const words = await sceneResolve.words(this.#registry, segments)
@@ -155,11 +183,16 @@ export class JournalSceneDrone extends Drone {
     // another tile.
     const shown = `${segments.join('/')}\n${words.join(' ')}`
     if (this.#host && this.#shown === shown) return
-    this.#teardown()
+    // One surface gives way to the next: the view stays up across it.
+    this.#teardown(false)
 
-    if (!words.length) { sceneLifecycle.giveUp(sceneChrome.empty('nothing')); return }
+    // The frame is up at once, in the room's look, saying it is loading
+    // (after a moment), with the way out already on it. From now the view is
+    // up, so the hive is put away behind the frame and Back leaves it.
+    const host = sceneChrome.frame(sceneSetting.look(), this.#wayOut())
+    this.#setActive(true)
+    if (!words.length) { this.#cannot(host, shown, 'nothing'); return }
 
-    const host = sceneChrome.frame()
     let made: SceneStageMade
     try {
       // What is on offer is brought first; one that cannot be brought is
@@ -175,12 +208,14 @@ export class JournalSceneDrone extends Drone {
     if (gen !== this.#gen || !sceneLifecycle.open()) {
       if (made.ok) made.stage.dispose()
       host.remove()
+      // Superseded, the newer reconcile owns the view; otherwise nothing
+      // stands any more, so the view is not up either.
+      if (gen === this.#gen && !this.#host) this.#setActive(false)
       return
     }
     if (!made.ok || !made.stage.count) {
       if (made.ok) made.stage.dispose()
-      host.remove()
-      sceneLifecycle.giveUp(sceneChrome.empty(made.ok || made.reason === 'renderer' ? 'renderer' : 'webgl'))
+      this.#cannot(host, shown, made.ok || made.reason === 'renderer' ? 'renderer' : 'webgl')
       return
     }
 
@@ -188,8 +223,16 @@ export class JournalSceneDrone extends Drone {
     this.#host = host
     this.#stage = stage
     this.#shown = shown
+    // A context lost for good: the stage has let go of itself and everything
+    // it made; the scene goes back to the hexagons and says so.
+    stage.onLost = () => {
+      if (this.#stage !== stage) return
+      this.#stage = null
+      this.#teardown()
+      sceneLifecycle.giveUp(sceneChrome.empty('renderer'))
+    }
     this.#draft.stand(segments)
-    sceneChrome.dress(host, segments, () => sceneLifecycle.leave())
+    sceneChrome.dress(host, segments, this.#wayOut())
     this.#desk = sceneWriting.desk({
       host,
       stage,
@@ -215,6 +258,53 @@ export class JournalSceneDrone extends Drone {
     this.#resizer?.observe(host)
     this.#release = sceneReach.offer({ host, stage })
     this.#setActive(true)
+  }
+
+  /** The way out the frame offers: none at the root of a published door
+   *  whose root opens as the journal (there is nothing behind it). */
+  #wayOut(): (() => void) | undefined {
+    return sceneLifecycle.closable() ? () => sceneLifecycle.leave() : undefined
+  }
+
+  /** Nothing on offer in the registry yet: the frame stands, saying it is
+   *  loading, and after a moment the scene says quietly why it waits. The
+   *  registry's next word reconciles again. */
+  #wait(): void {
+    if (this.#host && this.#shown === WAITING) return
+    this.#teardown(false)
+    const host = sceneChrome.frame(sceneSetting.look(), this.#wayOut())
+    this.#host = host
+    this.#shown = WAITING
+    // The waiting frame is the view, up: the hive is put away behind it, and
+    // Back (the phone's button, the right-click) leaves it.
+    this.#setActive(true)
+    this.#waitSaid = setTimeout(() => {
+      this.#waitSaid = null
+      if (this.#host === host) this.emitEffect('activity:log', { message: sceneTraits.waiting(), icon: ICON })
+    }, WAIT_SAID_MS)
+  }
+
+  /** The scene cannot be shown on this surface: the frame's designed card
+   *  says why, offers to try again where that can help, and the way back to
+   *  the hexagons. The surface stays until the scene is left or tried again. */
+  #cannot(host: HTMLElement, shown: string, why: SceneEmpty): void {
+    this.#host = host
+    this.#shown = shown
+    // The card is the view, up, for as long as it stands: the hive stays put
+    // away behind it, and Back leaves it as the card's own way back does.
+    this.#setActive(true)
+    // Out to where the scene was asked from; at a door's root, where there is
+    // nothing behind the journal, back to the hexagons as it always went.
+    const leave = (): void => {
+      if (sceneLifecycle.closable()) sceneLifecycle.close()
+      else sceneLifecycle.giveUp(sceneChrome.empty(why))
+    }
+    // Tried again, the scene is made afresh.
+    const retry = (): void => { if (this.#host === host) { this.#shown = ''; this.#change() } }
+    sceneChrome.state(host, why === 'nothing'
+      ? { kind: 'empty', leave, retry }
+      // No WebGL is not mended by trying again: only the way back is offered.
+      : why === 'webgl' ? { kind: 'error', why, leave } : { kind: 'error', why, leave, retry })
   }
 
   /** Where everything stands, measured again; the writing box follows. */
@@ -261,26 +351,37 @@ export class JournalSceneDrone extends Drone {
     this.#decide(carried, onto, choices, at)
   }
 
-  /** Offer an aspect's decisions, near where it was set down. */
+  /** Offer an aspect's decisions, near where it was set down. What the page
+   *  already says for the aspect's part comes up chosen. */
   #decide(carried: string, onto: string, choices: readonly SceneChoice[], at: { x: number; y: number } | null): void {
     const host = this.#host
     const artifact = this.#registry?.named(carried)
     const aspect = artifact?.aspect
     if (!host || !aspect) return
     this.#undecide()
+    /** The page's words as they are now, handed to the stage and kept. */
+    const write = (words: string): void => {
+      this.#stage?.write(onto, words, sceneWriting.invitation())
+      void this.#draft.keep(onto, words).catch(() => undefined)
+    }
     let offered: SceneChoicesPanel | null = null
     offered = sceneChoices.offer({
       host,
       artifact,
       choices,
+      chosen: sceneChoices.said(this.#draft.written(onto), aspect.part),
       beside: this.#spots.get(onto),
       at,
       chose: choice => {
-        const words = this.#draft.withDecision(onto, aspect.part, choice.label, !!aspect.names)
-        this.#stage?.write(onto, words, sceneWriting.invitation())
-        void this.#draft.keep(onto, words).catch(() => undefined)
+        write(this.#draft.withDecision(onto, aspect.part, choice.label, !!aspect.names))
         // A naming aspect is one decision; the others can take several.
         if (aspect.names) this.#undecide()
+      },
+      // An answer let go of (a flavour the wheel let go) leaves the page.
+      unchose: choice => {
+        const words = this.#draft.written(onto) ?? ''
+        const left = sceneChoices.unsaid(words, aspect.part, choice)
+        if (left !== words) write(left)
       },
       away: () => { if (this.#deciding === offered) this.#undecide() },
     })
@@ -292,7 +393,12 @@ export class JournalSceneDrone extends Drone {
     this.#deciding = null
   }
 
-  #teardown(): void {
+  /** Take down what is shown. `leaving` false: another surface is about to
+   *  take its place, so the view stays up across the change (never down and
+   *  up again, which would drop and re-push the phone's Back entry). */
+  #teardown(leaving = true): void {
+    if (this.#waitSaid) clearTimeout(this.#waitSaid)
+    this.#waitSaid = null
     // The pen is put down first: whatever way the scene is left, what was
     // being written is kept.
     this.#desk?.drop()
@@ -309,7 +415,7 @@ export class JournalSceneDrone extends Drone {
     this.#host?.remove()
     this.#host = null
     this.#shown = ''
-    this.#setActive(false)
+    if (leaving) this.#setActive(false)
   }
 
   #setActive(active: boolean): void {

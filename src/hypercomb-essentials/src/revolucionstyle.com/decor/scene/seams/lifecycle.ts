@@ -299,6 +299,8 @@ export const sceneLifecycle: SceneLifecycle = {
     '@revolucionstyle.com/CigarDecorDrone',
     '@revolucionstyle.com/ScrollDecorDrone',
     '@revolucionstyle.com/SealDecorDrone',
+    '@revolucionstyle.com/HeaderDecorDrone',
+    '@revolucionstyle.com/PenDecorDrone',
     '@diamondcoreprocessor.com/TraitQueenBee',
   ]),
 

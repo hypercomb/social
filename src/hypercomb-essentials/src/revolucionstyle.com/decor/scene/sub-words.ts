@@ -6,16 +6,22 @@
 //   journal posts    the entries posted
 //   journal wall     the wall of stills
 //   journal here     make this tile open as a journal scene
-//   journal remove   take that off this tile
+//   journal unmark   take that off this tile
 //   journal off      back to the hexagons
 //
 // Each is a thin emitter: the queen says it was asked for, as the effect
 // `journal:<word>`, and the package that owns it answers. Sent with replay, so
 // a bee that sleeps until the effect still hears it when it wakes. The queen
-// still answers `here`, `remove` and `off` herself, as she did before. Nothing
-// answers `new`, `posts` or `wall` yet, so after saying them she does what
-// she has always done with a word she does not know: opens or closes the
-// scene. The line does not offer them until they are answered.
+// answers `new` (the entry tile, journal/entry/entry-create.ts), `here`,
+// `unmark` and `off` herself; the wall's own bee answers `wall`. Nothing
+// answers `posts` yet, so after saying it she does what she has always done
+// with a word she does not know: opens or closes the scene. The line does not
+// offer it until it is answered.
+//
+// NO SUB-WORD IS A BEHAVIOUR WORD OF ITS OWN: the command line runs every
+// behaviour word on a line as its own act. The word that takes the mark off
+// was `remove`, which is also the hive's own word for removing tiles; it is
+// `unmark` since W1-27 (journal.queen.spec.ts counts the collisions: none).
 //
 // AN ASK IS ANSWERED ONCE. Replay is how a sleeping answerer hears the ask
 // that woke it, and it is also how a listener that subscribes later (a bee
@@ -27,7 +33,7 @@
 // Kept apart from the queen so a package that answers one can import the
 // names without loading the queen.
 
-export const JOURNAL_SUB_WORDS = ['new', 'posts', 'wall', 'here', 'remove', 'off'] as const
+export const JOURNAL_SUB_WORDS = ['new', 'posts', 'wall', 'here', 'unmark', 'off'] as const
 
 export type JournalSubWord = typeof JOURNAL_SUB_WORDS[number]
 

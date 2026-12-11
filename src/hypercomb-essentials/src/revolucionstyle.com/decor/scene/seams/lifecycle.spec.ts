@@ -120,6 +120,9 @@ describe('the ways into the journal', () => {
     expect(world.host).toBeNull()
   })
 
+  // RE-CUT after W1-27: a scene with nothing to show shows the frame's card
+  // (scene/chrome/chrome-states.ts) instead of leaving at once; its way back
+  // goes back to the page it was asked from, as giving up did.
   it('the site\'s link: a scene with nothing to show still goes back to the page it was asked from', async () => {
     await boot([...JOURNAL, 'scroll'], ['revolucion', 'visit'])
     world.stageWill = 'webgl'
@@ -127,7 +130,11 @@ describe('the ways into the journal', () => {
     world.view.setMode('website')
 
     journal.emit('view:open-for-tile', { view: 'journal', segments: JOURNAL, at: Date.now() })
-    await vi.waitFor(() => { if (world.view.mode !== 'website') throw new Error('the scene has not given up yet') }, { timeout: 5000, interval: 2 })
+    const back = (): HTMLButtonElement | undefined => [...(world.host?.querySelectorAll<HTMLButtonElement>('.hc-journal-scene-state button') ?? [])]
+      .find(button => button.textContent === 'Back to the hexagons')
+    await vi.waitFor(() => { if (!back()) throw new Error('the card is not up yet') }, { timeout: 5000, interval: 2 })
+    back()!.click()
+    await vi.waitFor(() => { if (world.view.mode !== 'website') throw new Error('the scene has not gone back yet') }, { timeout: 5000, interval: 2 })
     await settle()
     expect(world.view.set).toContain('journal')
     expect(world.view.mode).toBe('website')
