@@ -1,0 +1,11 @@
+{
+  "kind": "choice-list",
+  "word": "draw",
+  "values": [
+    { "id": "tight" },
+    { "id": "firm" },
+    { "id": "just-right" },
+    { "id": "easy" },
+    { "id": "loose" }
+  ]
+}
