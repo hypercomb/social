@@ -1,0 +1,58 @@
+{
+  "en": {
+    "journal.header.label": "the journal's header",
+    "journal.header.hint": "The entry's title and the day it was smoked."
+  },
+  "ja": {
+    "journal.header.label": "ジャーナルの見出し",
+    "journal.header.hint": "記録のタイトルと、その葉巻を吸った日。"
+  },
+  "zh": {
+    "journal.header.label": "日志的标题",
+    "journal.header.hint": "这条记录的标题，以及抽这支雪茄的日子。"
+  },
+  "es": {
+    "journal.header.label": "el encabezado del diario",
+    "journal.header.hint": "El título de la entrada y el día en que se fumó."
+  },
+  "ar": {
+    "journal.header.label": "ترويسة اليوميات",
+    "journal.header.hint": "عنوان التدوينة واليوم الذي دُخِّن فيه السيجار."
+  },
+  "pt": {
+    "journal.header.label": "o cabeçalho do diário",
+    "journal.header.hint": "O título do registro e o dia em que o charuto foi fumado."
+  },
+  "fr": {
+    "journal.header.label": "l’en-tête du journal",
+    "journal.header.hint": "Le titre de l’entrée et le jour où le cigare a été fumé."
+  },
+  "de": {
+    "journal.header.label": "die Kopfzeile des Journals",
+    "journal.header.hint": "Der Titel des Eintrags und der Tag, an dem die Zigarre geraucht wurde."
+  },
+  "ko": {
+    "journal.header.label": "저널의 머리글",
+    "journal.header.hint": "기록의 제목과 시가를 피운 날."
+  },
+  "ru": {
+    "journal.header.label": "заголовок журнала",
+    "journal.header.hint": "Название записи и день, когда была выкурена сигара."
+  },
+  "hi": {
+    "journal.header.label": "जर्नल का शीर्षक",
+    "journal.header.hint": "प्रविष्टि का शीर्षक और वह दिन जब सिगार पिया गया।"
+  },
+  "id": {
+    "journal.header.label": "kepala jurnal",
+    "journal.header.hint": "Judul catatan dan hari cerutu itu diisap."
+  },
+  "tr": {
+    "journal.header.label": "günlüğün başlığı",
+    "journal.header.hint": "Kaydın başlığı ve puronun içildiği gün."
+  },
+  "it": {
+    "journal.header.label": "l’intestazione del diario",
+    "journal.header.hint": "Il titolo della voce e il giorno in cui è stato fumato il sigaro."
+  }
+}
