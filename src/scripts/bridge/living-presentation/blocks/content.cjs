@@ -984,6 +984,24 @@ module.exports = {
     files: ['documentation/recents-and-the-quick-tray.md', 'hypercomb-essentials/src/presentation/tiles/shelf-placement.worker.ts'],
   },
 
+  'protocol/organized/expansion': {
+    eyebrow: 'expansion',
+    headline: 'Expanded, never *filled in*',
+    sub: 'A trait is satisfied by a complete, signed part, and the trait says which kind it will take. Nothing here is a blank waiting for a value.',
+    plate: 'organized-expansion',
+    figcap: 'one trait, two bars, the root table',
+    beats: [
+      { say: 'A trait is a place a part leaves open, and what satisfies it is a whole signed part, never a value dropped into a slot.', lit: ['trait'] },
+      { say: 'The trait says which kind it will take, so what may fill it is decided by its own contract and not by whatever turned up.', lit: ['kind', 'bars'] },
+      { say: 'Fill it with data and the bytes are checked against their signature, which is all data needs, because data cannot run.', lit: ['data', 'bars'] },
+      { say: 'Fill it with a behaviour and three more gates stand first: it must carry what it imports, run on this core, and be accepted by you.', lit: ['behaviour', 'bars'] },
+      { say: 'A behaviour brings its own way of drawing, so how a thing looks is decided by the package and never by the shell.', lit: ['behaviour', 'renderer'] },
+      { say: 'A technology arrives by its signature only when something needs it, which is how the drawing library already works today.', lit: ['tech'] },
+      { say: 'The root is the table saying which signature each word means, and it is signed with the package instead of kept in the browser.', lit: ['root'] },
+    ],
+    files: ['documentation/trait-expansion.md', 'hypercomb-core/src/core/trait.ts'],
+  },
+
   'protocol/intelligent/interest': {
     eyebrow: 'attention',
     headline: 'A signal, never a *label*',

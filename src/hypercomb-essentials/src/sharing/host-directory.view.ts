@@ -2259,6 +2259,14 @@ export class HostDirectoryElement extends HTMLElement {
       bar.append(glyph('updatesIcon', 'hd-updates-glyph'), make('span', 'hd-updates-text', t('hosts.updated', 'Update finished — you are running the new version')))
       section.append(bar)
     }
+    // WHY NOTHING PRESSES, SAID ON THE SURFACE (jwize, 2026-12-09: "There's some
+    // light bulbs that don't do anything. There's some grayed out menu items that
+    // don't do anything"). Both reasons already existed, but the no-tool one lived
+    // only in the title of each dead control, so a shell with no install port read
+    // as broken rather than as not-here. One line now carries it for the whole list.
+    if (!reach) {
+      section.append(make('p', 'hd-note', t('hosts.no-install', 'Nothing here switches on this shell: it has not loaded the tool that runs packages. The lights say what runs; they do not press.')))
+    }
     if (reach && !trunk) {
       section.append(make('p', 'hd-note', t('hosts.from-source', 'This shell loads its packages from source, so turning them on or off and picking revisions happens on a hive.')))
     }
@@ -2345,6 +2353,22 @@ export class HostDirectoryElement extends HTMLElement {
         acts.append(serve)
       } else {
         acts.append(make('span', 'hd-note', t('hosts.package.no-home', 'Name your Home Domain to use it as the root of that host.')))
+      }
+      // RUN WHAT YOU JUST SAVED, FROM WHERE ITS SIGNATURE IS (jwize, 2026-12-09:
+      // "I should just be able to go to my home install, turn everything on or off
+      // and then save a revision and then use that revision signature which should
+      // be available there too"). The root screen already takes a signature; until
+      // now the desk only offered the signature to copy and the screen to open
+      // empty, so the one gesture that knew the signature could not use it.
+      // Hidden where the shell has no console word for it, exactly as the root
+      // line above is (documentation/root-override.md).
+      const askRoot = (globalThis as { hypercomb?: { root?: unknown } }).hypercomb?.root
+      if (typeof askRoot === 'function') {
+        const here = button('hd-quiet', t('hosts.package.run-here', 'Run it here'),
+          t('hosts.package.run-here-tip', 'Start this page again on the root screen with {name} in the line, so this shell runs it', { name: saved.name }))
+        here.disabled = !!this.#busy
+        here.addEventListener('click', () => { (askRoot as (sig?: string) => void)(saved.root) })
+        acts.append(here)
       }
       const done = button('hd-quiet', t('hosts.package.done', 'Done'))
       done.addEventListener('click', () => { this.#saved = null; this.#packageNote = null; this.#renderBody() })

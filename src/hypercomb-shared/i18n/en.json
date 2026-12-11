@@ -6910,5 +6910,8 @@
   "walk.refused": "walk takes `every <seconds>` or `stop`",
   "walk.stopped": "the walk stopped — you stay here",
   "walk.started": "walking {page} — {stops} stops, one every {seconds} s. `walk stop` ends it",
-  "offer.arrived": "\"{name}\" is offered in your hive — shaded until you take it; the first click takes a tile, the second walks in"
+  "offer.arrived": "\"{name}\" is offered in your hive — shaded until you take it; the first click takes a tile, the second walks in",
+  "hosts.no-install": "Nothing here switches on this shell: it has not loaded the tool that runs packages. The lights say what runs; they do not press.",
+  "hosts.package.run-here": "Run it here",
+  "hosts.package.run-here-tip": "Start this page again on the root screen with {name} in the line, so this shell runs it"
 }
