@@ -187,6 +187,19 @@ describe('the marks', () => {
     expect(r.count('setLineDash')).toBe(2)
   })
 
+  it('draws Quill\'s stall at the trader\'s mark, and the freed Keeper there at the summit', () => {
+    const landing = world(level({ look: 'kiln', danger: 'none' as never, marks: marks({ trader: { col: 7, row: 9 } }) }), null)
+    const stall = recordingContext()
+    drawTowerMarks(stall.ctx, landing, 0.5, 1, {})
+    expect(stall.colors()).toEqual(expect.arrayContaining(['#e9dcc0', '#4e6b7a']))
+    expect(stall.colors()).not.toContain('#3f5b4a')
+    const summit = recordingContext()
+    drawTowerMarks(summit.ctx, landing, 0.5, 1, { keeper: true })
+    // her green oilskin coat and white braid, and no awning
+    expect(summit.colors()).toEqual(expect.arrayContaining(['#3f5b4a', '#ecebe4']))
+    expect(summit.colors()).not.toContain('#4e6b7a')
+  })
+
   it('draws a glint as a six-sided spark that turns a sixth of a turn each half second', () => {
     const turns = [0, 0.5, 1].map(t => {
       const r = recordingContext()

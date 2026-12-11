@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildIsland, islandTerrainAt, type Island } from '../places/island.js'
 import { ISLAND_DEF, theIsland } from '../places/rpg-overworld.js'
 import {
-  OCCLUSION_MAX, RIDGE_MIN_HEIGHT, ambientOcclusion, cliffFaceHeight, distanceToLand, islandHeightAt, reliefRaster,
+  OCCLUSION_MAX, RIDGE_MIN_HEIGHT, STEEP_ROAD, ambientOcclusion, cliffFaceHeight, distanceToLand, islandHeightAt, reliefRaster,
   ridgeCrest, roadGradient, screeStones, underCanopy,
 } from './island-relief.js'
 
@@ -88,6 +88,14 @@ describe('the island relief', () => {
     expect(roadGradient(flat(island), 10, 10)).toEqual({ steepness: 0, downX: 0, downY: 0 })
     const slope = roadGradient(island, 120, 48)
     if (slope.steepness) expect(Math.hypot(slope.downX, slope.downY)).toBeCloseTo(1, 6)
+  })
+
+  it("cuts the island's climbing roads into terraces", () => {
+    let climbing = 0
+    for (let row = 0; row < island.rows; row++) for (let col = 0; col < island.cols; col++) {
+      if (islandTerrainAt(island, col, row) === 'path' && roadGradient(island, col, row).steepness > STEEP_ROAD) climbing++
+    }
+    expect(climbing).toBeGreaterThan(0)
   })
 
   it('closes the wood over a road only where twelve or more trees stand round it', () => {

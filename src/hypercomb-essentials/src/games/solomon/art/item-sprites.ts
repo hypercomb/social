@@ -6,8 +6,8 @@
 import { TILE } from '../engine/constants.js'
 import type { CombatSkillId } from '../rooms/room-format.js'
 import { drawSkill } from './island-treasure.js'
-import { C, easeOutBack, glow, paintHexSigil, rr, sol_shade, tileHexCorners, tileHexPath } from './palette.js'
-import { drawGlint, paintFlame } from './tower-look.js'
+import { C, easeOutBack, glow, paintCel as cel, paintHexSigil, rr, sol_shade, tileHexCorners, tileHexPath } from './palette.js'
+import { drawGlint, drawKeeper, paintFlame } from './tower-look.js'
 
 // ── props ───────────────────────────────────────────────────
 
@@ -131,28 +131,10 @@ function paintItem(ctx: CanvasRenderingContext2D, kind: string, cx: number, cy: 
     case 'wings': item_kite(ctx, cx, cy, time); break
     case 'pageTime': item_dial(ctx, cx, cy, time, true); break
     case 'pageSpace': item_dial(ctx, cx, cy, time, false); break
-    case 'princess': item_keeper(ctx, cx, cy, time, pulse); break
+    case 'princess': drawKeeper(ctx, cx, cy, time, pulse); break
     case 'stele': item_stele(ctx, cx, cy, time); break
     case 'chest': item_chest(ctx, cx, cy); break
     case 'barrier': item_barrier(ctx, cx, cy, time); break
-  }
-}
-
-/** Fills a shape flat, puts the house shade wedge on its lower right (around
- *  a body centred at (sx, sy) of radius r), and inks its edge. */
-function cel(ctx: CanvasRenderingContext2D, base: string, path: () => void, sx: number, sy: number, r: number, ink = 1, rule: CanvasFillRule = 'nonzero'): void {
-  ctx.fillStyle = base
-  ctx.beginPath(); path(); ctx.fill(rule)
-  ctx.save()
-  ctx.beginPath(); path(); ctx.clip(rule)
-  ctx.fillStyle = C.shade
-  ctx.beginPath(); ctx.ellipse(sx + r * 0.6, sy + r * 0.65, r * 0.95, r * 0.95, 0, 0, Math.PI * 2); ctx.fill()
-  ctx.restore()
-  if (ink > 0) {
-    ctx.strokeStyle = C.ink
-    ctx.lineWidth = ink
-    ctx.lineJoin = 'round'
-    ctx.beginPath(); path(); ctx.stroke()
   }
 }
 
@@ -507,52 +489,6 @@ function item_dial(ctx: CanvasRenderingContext2D, cx: number, cy: number, time: 
     ctx.fillStyle = `rgba(189,227,255,${tw.toFixed(3)})`
     ctx.fillRect(cx + 3.5, cy + 2.5, 1, 1)
   }
-}
-
-/** The Keeper: tall and thin in a long green oilskin coat, a white braid
- *  over one shoulder, round spectacles, and a lighting pole taller than she
- *  is. Every three seconds she trims its wick and the tip flares. */
-function item_keeper(ctx: CanvasRenderingContext2D, cx: number, cy: number, time: number, pulse: number): void {
-  const foot = cy + 15
-  const trim = (time % 3) / 3
-  const flare = trim > 0.82 ? Math.sin((trim - 0.82) / 0.18 * Math.PI) : 0
-  // the pole, behind her on the right, with its hooked brass tip
-  const px = cx + 6, tipY = foot - 30
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2.6
-  ctx.beginPath(); ctx.moveTo(px, foot); ctx.lineTo(px, tipY); ctx.stroke()
-  ctx.strokeStyle = '#5a4636'; ctx.lineWidth = 1.4; ctx.stroke()
-  ctx.strokeStyle = C.brass; ctx.lineWidth = 1.4
-  ctx.beginPath(); ctx.moveTo(px, tipY); ctx.quadraticCurveTo(px + 4, tipY - 1, px + 3, tipY + 3); ctx.stroke()
-  glow(ctx, C.flame, px, tipY - 1, 6 + flare * 6, (0.4 + flare * 0.5) * pulse)
-  paintFlame(ctx, px, tipY, 1.6 + flare, 3.5 + flare * 3)
-  // the coat, flaring at the hem
-  const coat = (): void => {
-    ctx.moveTo(cx - 3, foot - 21)
-    ctx.lineTo(cx + 3, foot - 21)
-    ctx.lineTo(cx + 5.5, foot - 1)
-    ctx.quadraticCurveTo(cx, foot + 1, cx - 5.5, foot - 1)
-    ctx.closePath()
-  }
-  cel(ctx, '#3f5b4a', coat, cx, foot - 9, 6, 1.1)
-  ctx.fillStyle = C.brass
-  for (const by of [foot - 17, foot - 13, foot - 9]) { ctx.beginPath(); ctx.arc(cx + 0.6, by, 0.7, 0, Math.PI * 2); ctx.fill() }
-  // the arm reaching to the pole
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 2.6
-  ctx.beginPath(); ctx.moveTo(cx + 2, foot - 18); ctx.lineTo(px, foot - 15 + flare * -2); ctx.stroke()
-  ctx.strokeStyle = '#2a3f33'; ctx.lineWidth = 1.4; ctx.stroke()
-  // head, braid, spectacles
-  const hy = foot - 24.5
-  ctx.fillStyle = '#d9a07a'
-  ctx.beginPath(); ctx.arc(cx, hy, 3.6, 0, Math.PI * 2); ctx.fill()
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 1; ctx.stroke()
-  ctx.fillStyle = '#ecebe4'
-  ctx.beginPath(); ctx.arc(cx - 0.6, hy - 2, 3.4, Math.PI, Math.PI * 2); ctx.fill()
-  ctx.strokeStyle = '#ecebe4'; ctx.lineWidth = 1.8; ctx.lineCap = 'round'
-  ctx.beginPath(); ctx.moveTo(cx - 3, hy); ctx.quadraticCurveTo(cx - 4.5, hy + 4, cx - 2.5, hy + 7.5); ctx.stroke()
-  ctx.strokeStyle = C.ink; ctx.lineWidth = 0.6
-  ctx.beginPath(); ctx.arc(cx - 1.2, hy + 0.4, 1.1, 0, Math.PI * 2); ctx.moveTo(cx + 2.6, hy + 0.4); ctx.arc(cx + 1.5, hy + 0.4, 1.1, 0, Math.PI * 2); ctx.stroke()
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(cx - 1.6, hy - 0.2, 0.6, 0.6); ctx.fillRect(cx + 1.1, hy - 0.2, 0.6, 0.6)
 }
 
 // ── part icons: every look a held item, charm, offer or keepsake wears ──

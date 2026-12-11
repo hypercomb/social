@@ -111,9 +111,9 @@ export class IslandPainter {
    *  of their own. Optional: every existing caller (no third argument)
    *  paints exactly as before. */
   readonly #seatedArea: ((col: number, row: number) => boolean) | null
-  readonly #features: readonly { readonly feature: IslandFeature; readonly bounds: FeatureRect }[]
+  #features: readonly { readonly feature: IslandFeature; readonly bounds: FeatureRect }[]
   /** The passes, whose notches break the crest line. */
-  readonly #passes: readonly IslandFeature[]
+  #passes: readonly IslandFeature[]
   readonly #light: IslandLight
   readonly #clock: () => number
   readonly #still: () => boolean
@@ -208,6 +208,27 @@ export class IslandPainter {
       this.#chunks.delete(`ground:${key}`)
       this.#chunks.delete(`above:${key}`)
     }
+  }
+
+  /** Takes the ways in afresh, measured on the ground as it is now (a cast
+   *  can open the rock over a cave or a stair), and forgets the chunks of
+   *  every one whose footprint changed, where it was and where it is. */
+  setFeatures(features: readonly IslandFeature[]): void {
+    const before = new Map(this.#features.map(entry => [entry.feature.id, entry]))
+    const after = features.map(feature => ({ feature, bounds: featureBounds(feature) }))
+    const forget = (bounds: FeatureRect): void => {
+      for (let row = Math.floor(bounds.y0); row < bounds.y1; row++) for (let col = Math.floor(bounds.x0); col < bounds.x1; col++) this.invalidate(col, row)
+    }
+    for (const entry of after) {
+      const old = before.get(entry.feature.id)
+      before.delete(entry.feature.id)
+      if (old && JSON.stringify(old.feature.footprint) === JSON.stringify(entry.feature.footprint)) continue
+      if (old) forget(old.bounds)
+      forget(entry.bounds)
+    }
+    for (const gone of before.values()) forget(gone.bounds)
+    this.#features = after
+    this.#passes = features.filter(feature => feature.look === 'pass' && feature.notch)
   }
 
   /** The whole island as built, at one pixel per cell. */

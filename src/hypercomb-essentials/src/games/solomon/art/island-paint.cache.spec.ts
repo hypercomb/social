@@ -3,13 +3,22 @@ import { islandTerrainAt } from '../places/island.js'
 import { SEVENFOLD_VALLEY, theIsland } from '../places/rpg-overworld.js'
 import { islandFeatures } from './island-features.js'
 import { BAKE_BUDGET_MS, IslandPainter, type IslandCamera, type IslandPaintOptions } from './island-paint.js'
+import { STEEP_ROAD, roadGradient } from './island-relief.js'
 import { WORLD_PALETTE } from './world-palette.js'
 
 /** A drawing context that does nothing and remembers what it was asked. */
-interface FakeContext { readonly ctx: CanvasRenderingContext2D; readonly calls: string[]; readonly styles: unknown[] }
+interface FakeContext {
+  readonly ctx: CanvasRenderingContext2D; readonly calls: string[]; readonly styles: unknown[]
+  /** Every stroke style set, in order. */
+  readonly strokes: unknown[]
+  /** The path calls with their arguments, in order. */
+  readonly paths: { readonly name: string; readonly args: readonly number[] }[]
+}
+const PATH_CALLS: ReadonlySet<string> = new Set(['beginPath', 'moveTo', 'lineTo', 'closePath'])
 let contexts: FakeContext[] = []
 function fakeContext(): FakeContext {
-  const calls: string[] = [], styles: unknown[] = []
+  const calls: string[] = [], styles: unknown[] = [], strokes: unknown[] = []
+  const paths: { name: string; args: number[] }[] = []
   const gradient = { addColorStop: () => {} }
   const target: Record<string | symbol, unknown> = {}
   const ctx = new Proxy(target, {
@@ -19,15 +28,19 @@ function fakeContext(): FakeContext {
       if (key === 'createImageData') return (width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) })
       if (key === 'createPattern') return () => null
       if (key === 'measureText') return () => ({ width: 0 })
-      return () => { calls.push(String(key)) }
+      return (...args: number[]) => {
+        calls.push(String(key))
+        if (PATH_CALLS.has(String(key))) paths.push({ name: String(key), args })
+      }
     },
     set(_, key, value) {
       target[key] = value
       if (key === 'fillStyle') styles.push(value)
+      if (key === 'strokeStyle') strokes.push(value)
       return true
     },
   }) as unknown as CanvasRenderingContext2D
-  const made = { ctx, calls, styles }
+  const made = { ctx, calls, styles, strokes, paths }
   contexts.push(made)
   return made
 }
@@ -138,6 +151,27 @@ describe('the island bakes its ground in chunks', () => {
     expect(baked.slice(settled)).toEqual(['4,8'])
   })
 
+  it('rebakes a way in only where its footprint changed', () => {
+    const features = islandFeatures(SEVENFOLD_VALLEY, terrainAt)
+    const cave = features.find(feature => feature.id === 'wayfarer-cavern')!
+    const chunk = `${Math.floor(cave.col / 12)},${Math.floor(cave.row / 12)}`
+    const { painter: made, baked } = painter({ features })
+    const ground = fakeContext().ctx
+    const view = camera({ x: Math.floor(cave.col / 12) * SPAN, y: Math.floor(cave.row / 12) * SPAN, width: SPAN - 1, height: SPAN - 1 })
+    made.paint(ground, null, view, 0)
+    made.paint(ground, null, view, 0)
+    const settled = baked.length
+    // Measured again on the same ground: nothing to bake.
+    made.setFeatures(islandFeatures(SEVENFOLD_VALLEY, terrainAt))
+    made.paint(ground, null, view, 0)
+    expect(baked).toHaveLength(settled)
+    // The cave's footprint shrinks, as when a cast opens the ground over it.
+    const shrunk = features.map(feature => feature === cave ? { ...cave, footprint: cave.footprint.filter(rect => rect.y0 >= cave.row) } : feature)
+    made.setFeatures(shrunk)
+    made.paint(ground, null, view, 0)
+    expect(baked.slice(settled)).toContain(chunk)
+  })
+
   it('bakes every chunk a cast at a chunk corner forgot in the very next frame, however long the bakes take', () => {
     const { painter: made, baked, advance } = painter()
     const ground = fakeContext().ctx
@@ -215,6 +249,89 @@ describe('the island bakes its ground in chunks', () => {
     const whole: IslandCamera = { x: 0, y: 0, width: 100, height: 100, tile: 4, dpr: 1 }
     for (let frame = 0; frame < 30; frame++) made.paintOverlay(fakeContext().ctx, whole, frame / 60, [], null)
     expect(ask).toHaveBeenCalledTimes(1)
+  })
+})
+
+/** The sigils in a run of path calls: each is one path holding two closed
+ *  six-corner rings about one centre, the inner at half the outer's
+ *  radius, then six spokes from each outer corner to the inner one. */
+function sigils(paths: FakeContext['paths']): number {
+  const runs: FakeContext['paths'][] = []
+  for (const call of paths) {
+    if (call.name === 'beginPath') runs.push([])
+    else runs[runs.length - 1]?.push(call)
+  }
+  let found = 0
+  for (const run of runs) {
+    if (run.length !== 26) continue
+    const ring = (from: number): number[][] | null => {
+      const corners = run.slice(from, from + 6), close = run[from + 6]
+      if (corners[0]?.name !== 'moveTo' || corners.slice(1).some(call => call.name !== 'lineTo') || close?.name !== 'closePath') return null
+      return corners.map(call => [...call.args])
+    }
+    const outer = ring(0), inner = ring(7)
+    if (!outer || !inner) continue
+    const centre = [outer.reduce((sum, [x]) => sum + x!, 0) / 6, outer.reduce((sum, [, y]) => sum + y!, 0) / 6]
+    const radius = ([x, y]: number[]): number => Math.hypot(x! - centre[0]!, y! - centre[1]!)
+    const spokes = run.slice(14)
+    const spoked = outer.every((corner, k) => {
+      const out = spokes[k * 2], into = spokes[k * 2 + 1]
+      return out?.name === 'moveTo' && into?.name === 'lineTo' &&
+        Math.abs(out.args[0]! - corner[0]!) < 1e-6 && Math.abs(into.args[0]! - inner[k]![0]!) < 1e-6
+    })
+    const halved = outer.every((corner, k) => Math.abs(radius(inner[k]!) * 2 - radius(corner)) < 1e-6)
+    if (spoked && halved && outer.every(corner => Math.abs(radius(corner) - radius(outer[0]!)) < 1e-6)) found++
+  }
+  return found
+}
+
+/** The old two-triangle star: an open path of four points, ending where it began. */
+function triangles(paths: FakeContext['paths']): number {
+  let found = 0
+  for (let index = 0; index + 3 < paths.length; index++) {
+    const run = paths.slice(index, index + 4)
+    if (run[0]!.name !== 'moveTo' || run.slice(1).some(call => call.name !== 'lineTo')) continue
+    if (Math.abs(run[3]!.args[0]! - run[0]!.args[0]!) < 1e-6 && Math.abs(run[3]!.args[1]! - run[0]!.args[1]!) < 1e-6) found++
+  }
+  return found
+}
+
+describe('the marks and climbs baked into the ground', () => {
+  beforeEach(() => {
+    contexts = []
+    vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} arc() {} rect() {} bezierCurveTo() {} quadraticCurveTo() {} closePath() {} ellipse() {} })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => fakeContext().ctx as never)
+  })
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+  /** Bakes the one chunk holding a cell, with that cell turned to `terrain`. */
+  const bakeWith = (col: number, row: number, terrain?: ReturnType<typeof terrainAt>): FakeContext[] => {
+    contexts = []
+    const at = (c: number, r: number) => terrain && c === col && r === row ? terrain : terrainAt(c, r)
+    const view = camera({ x: Math.floor(col / 12) * SPAN, y: Math.floor(row / 12) * SPAN, width: SPAN - 1, height: SPAN - 1 })
+    new IslandPainter(island, at).paint(fakeContext().ctx, null, view, 0)
+    return contexts
+  }
+
+  it('carves a rune, a spring and a sealed block with the hexagon and its heart cell, never a star of two triangles', () => {
+    const plain = bakeWith(54, 102).reduce((sum, made) => sum + sigils(made.paths), 0)
+    for (const terrain of ['rune', 'spring', 'seal'] as const) {
+      const made = bakeWith(54, 102, terrain)
+      expect(made.reduce((sum, context) => sum + sigils(context.paths), 0) - plain, terrain).toBe(1)
+      expect(made.reduce((sum, context) => sum + triangles(context.paths), 0), terrain).toBe(0)
+    }
+  })
+
+  it('cuts steps into the steepest road on the island', () => {
+    let steepest = { steepness: 0, col: 0, row: 0 }
+    for (let row = 0; row < island.rows; row++) for (let col = 0; col < island.cols; col++) {
+      if (terrainAt(col, row) !== 'path') continue
+      const steepness = roadGradient(island, col, row).steepness
+      if (steepness > steepest.steepness) steepest = { steepness, col, row }
+    }
+    expect(steepest.steepness).toBeGreaterThan(STEEP_ROAD)
+    const made = bakeWith(steepest.col, steepest.row)
+    expect(made.some(context => context.strokes.includes(WORLD_PALETTE.road.step))).toBe(true)
   })
 })
 

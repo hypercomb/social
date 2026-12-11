@@ -4,6 +4,7 @@ import { SEVENFOLD_VALLEY, islandOf, type WorldDefinition } from '../places/rpg-
 import { GREENWOOD } from '../places/worlds.js'
 import { BAKED_LOOKS, breakCrest, drawFeature, drawFeatureBreath, featureFootprint, islandFeatures, type IslandFeature } from './island-features.js'
 import { ridgeCrest } from './island-relief.js'
+import { WORLD_PALETTE } from './world-palette.js'
 
 function featuresOf(world: WorldDefinition): { features: IslandFeature[]; terrainAt: (col: number, row: number) => ReturnType<typeof islandTerrainAt> } {
   const island = islandOf(world.island)
@@ -91,6 +92,38 @@ describe('the ways in the island bakes into its ground', () => {
         }
       }
     }
+  })
+
+  it('cuts a cave into a rock face: the arch of rock above, and still never over the open ground beside it', () => {
+    // One cave at (5.5, 5.5): rock rises over its own column, grass stands either side.
+    const terrainAt = (col: number, row: number) => (col === 5 && row < 5 ? 'rock' : 'grass') as ReturnType<typeof islandTerrainAt>
+    const world: WorldDefinition = { ...SEVENFOLD_VALLEY, dungeons: [{ ...SEVENFOLD_VALLEY.dungeons[0]!, id: 'face-cave', x: 5.5, y: 5.5 }], doors: [], areas: [] }
+    const cave = byId(islandFeatures(world, terrainAt), 'face-cave')!
+    expect(cave).toMatchObject({ look: 'cave', inFace: true, row: 5 })
+    // The face lets it reach up into the rock, but over the grass only half a cell.
+    expect(Math.min(...cave.footprint.map(rect => rect.y0))).toBeLessThan(4)
+    for (const rect of cave.footprint) {
+      if (Math.floor(rect.x0) !== 5) expect(rect.y0, `${rect.x0},${rect.y0}`).toBeGreaterThanOrEqual(4.5)
+    }
+    // The arch of rock is filled plain, not as a knoll's shape.
+    const filled: { style: unknown; shaped: boolean }[] = [], arcs: number[] = []
+    const target: Record<string | symbol, unknown> = {}
+    const gradient = { addColorStop: () => {} }
+    const ctx = new Proxy(target, {
+      get(_, key) {
+        if (key in target) return target[key]
+        if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => gradient
+        return (...args: unknown[]) => {
+          if (key === 'fill') filled.push({ style: target['fillStyle'], shaped: args.length > 0 })
+          if (key === 'arc') arcs.push(args.length)
+        }
+      },
+      set(_, key, value) { target[key] = value; return true },
+    }) as unknown as CanvasRenderingContext2D
+    expect(drawFeature(ctx, cave, 'under', 0, 0, 10)).toBe(true)
+    expect(arcs.length).toBeGreaterThan(0)
+    expect(filled).toContainEqual({ style: WORLD_PALETTE.rock.base, shaped: false })
+    expect(filled.some(fill => fill.shaped)).toBe(false)
   })
 
   it('cuts a footprint cell by cell: whole over solid ground, a half-cell band over open ground above', () => {

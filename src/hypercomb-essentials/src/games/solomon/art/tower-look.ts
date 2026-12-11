@@ -18,7 +18,7 @@ import {
 } from '../engine/danger-constants.js'
 import type { RoomWorld, TowerState } from '../engine/types.js'
 import { EMPTY, type Cell, type LevelDef, type WorldLook } from '../rooms/room-format.js'
-import { C, glow, paintHexSigil, rr, sol_hash, sol_hash2, sol_noise, sol_shade, themePal, tileHexPath, type RoomPalette } from './palette.js'
+import { C, glow, paintCel, paintHexSigil, rr, sol_hash, sol_hash2, sol_noise, sol_shade, themePal, tileHexPath, type RoomPalette } from './palette.js'
 
 // ── the five worlds' stone ───────────────────────────────────
 
@@ -364,6 +364,9 @@ export interface TowerMarkView {
   readonly taken?: (cell: Cell) => boolean
   /** The keepsake's look while it shows in its slot; absent while it is hidden. */
   readonly keepsake?: string | null
+  /** True at the summit: the freed Keeper stands at the trader's mark in
+   *  place of Quill's stall. */
+  readonly keeper?: boolean
 }
 
 /** Draws every mark a Tower room carries under its actors: sconces, root
@@ -397,7 +400,10 @@ export function drawTowerMarks(ctx: CanvasRenderingContext2D, world: TowerPaintW
   if (marks.vaultDoor && world.tower?.vaultOpen) vaultArch(ctx, marks.vaultDoor, time, pulse, false)
   if (marks.vaultExit) vaultArch(ctx, marks.vaultExit, time, pulse, true)
   if (marks.exit) stair(ctx, marks.exit, time, pulse)
-  if (marks.trader) stall(ctx, marks.trader, time, pulse)
+  if (marks.trader) {
+    if (view.keeper) keeperAt(ctx, marks.trader, time, pulse)
+    else stall(ctx, marks.trader, time, pulse)
+  }
   if (marks.lectern) lectern(ctx, marks.lectern, time)
   for (const c of marks.plinths ?? []) plinth(ctx, c)
   const taken = view.taken ?? ((): boolean => false)
@@ -672,6 +678,61 @@ function stair(ctx: CanvasRenderingContext2D, c: Cell, time: number, pulse: numb
   ctx.fillRect(x + 4, y + 2, TILE - 8, TILE * 0.5)
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.4
   ctx.strokeRect(x + 4, y + 2, TILE - 8, TILE - 2)
+  ctx.restore()
+}
+
+/** The Keeper: tall and thin in a long green oilskin coat, a white braid
+ *  over one shoulder, round spectacles, and a lighting pole taller than she
+ *  is. Every three seconds she trims its wick and the tip flares. */
+export function drawKeeper(ctx: CanvasRenderingContext2D, cx: number, cy: number, time: number, pulse: number): void {
+  const foot = cy + 15
+  const trim = (time % 3) / 3
+  const flare = trim > 0.82 ? Math.sin((trim - 0.82) / 0.18 * Math.PI) : 0
+  // the pole, behind her on the right, with its hooked brass tip
+  const px = cx + 6, tipY = foot - 30
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 2.6
+  ctx.beginPath(); ctx.moveTo(px, foot); ctx.lineTo(px, tipY); ctx.stroke()
+  ctx.strokeStyle = '#5a4636'; ctx.lineWidth = 1.4; ctx.stroke()
+  ctx.strokeStyle = C.brass; ctx.lineWidth = 1.4
+  ctx.beginPath(); ctx.moveTo(px, tipY); ctx.quadraticCurveTo(px + 4, tipY - 1, px + 3, tipY + 3); ctx.stroke()
+  glow(ctx, C.flame, px, tipY - 1, 6 + flare * 6, (0.4 + flare * 0.5) * pulse)
+  paintFlame(ctx, px, tipY, 1.6 + flare, 3.5 + flare * 3)
+  // the coat, flaring at the hem
+  const coat = (): void => {
+    ctx.moveTo(cx - 3, foot - 21)
+    ctx.lineTo(cx + 3, foot - 21)
+    ctx.lineTo(cx + 5.5, foot - 1)
+    ctx.quadraticCurveTo(cx, foot + 1, cx - 5.5, foot - 1)
+    ctx.closePath()
+  }
+  paintCel(ctx, '#3f5b4a', coat, cx, foot - 9, 6, 1.1)
+  ctx.fillStyle = C.brass
+  for (const by of [foot - 17, foot - 13, foot - 9]) { ctx.beginPath(); ctx.arc(cx + 0.6, by, 0.7, 0, Math.PI * 2); ctx.fill() }
+  // the arm reaching to the pole
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 2.6
+  ctx.beginPath(); ctx.moveTo(cx + 2, foot - 18); ctx.lineTo(px, foot - 15 + flare * -2); ctx.stroke()
+  ctx.strokeStyle = '#2a3f33'; ctx.lineWidth = 1.4; ctx.stroke()
+  // head, braid, spectacles
+  const hy = foot - 24.5
+  ctx.fillStyle = '#d9a07a'
+  ctx.beginPath(); ctx.arc(cx, hy, 3.6, 0, Math.PI * 2); ctx.fill()
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1; ctx.stroke()
+  ctx.fillStyle = '#ecebe4'
+  ctx.beginPath(); ctx.arc(cx - 0.6, hy - 2, 3.4, Math.PI, Math.PI * 2); ctx.fill()
+  ctx.strokeStyle = '#ecebe4'; ctx.lineWidth = 1.8; ctx.lineCap = 'round'
+  ctx.beginPath(); ctx.moveTo(cx - 3, hy); ctx.quadraticCurveTo(cx - 4.5, hy + 4, cx - 2.5, hy + 7.5); ctx.stroke()
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 0.6
+  ctx.beginPath(); ctx.arc(cx - 1.2, hy + 0.4, 1.1, 0, Math.PI * 2); ctx.moveTo(cx + 2.6, hy + 0.4); ctx.arc(cx + 1.5, hy + 0.4, 1.1, 0, Math.PI * 2); ctx.stroke()
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(cx - 1.6, hy - 0.2, 0.6, 0.6); ctx.fillRect(cx + 1.1, hy - 0.2, 0.6, 0.6)
+}
+
+/** The Keeper standing on a mark, in her own warm light. */
+function keeperAt(ctx: CanvasRenderingContext2D, c: Cell, time: number, pulse: number): void {
+  const cx = c.col * TILE + TILE / 2, cy = c.row * TILE + TILE / 2
+  ctx.save()
+  glow(ctx, '#ffd36b', cx, cy, TILE * 0.8, 0.22 + 0.14 * pulse)
+  drawKeeper(ctx, cx, cy, time, pulse)
   ctx.restore()
 }
 

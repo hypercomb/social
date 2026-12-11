@@ -443,6 +443,24 @@ export function blink(time: number, seed: number): number {
   return ph < 0.11 ? 1 - Math.abs(ph / 0.055 - 1) : 0
 }
 
+/** Fills a shape flat, puts the house shade wedge on its lower right (around
+ *  a body centred at (sx, sy) of radius r), and inks its edge. */
+export function paintCel(ctx: CanvasRenderingContext2D, base: string, path: () => void, sx: number, sy: number, r: number, ink = 1, rule: CanvasFillRule = 'nonzero'): void {
+  ctx.fillStyle = base
+  ctx.beginPath(); path(); ctx.fill(rule)
+  ctx.save()
+  ctx.beginPath(); path(); ctx.clip(rule)
+  ctx.fillStyle = C.shade
+  ctx.beginPath(); ctx.ellipse(sx + r * 0.6, sy + r * 0.65, r * 0.95, r * 0.95, 0, 0, Math.PI * 2); ctx.fill()
+  ctx.restore()
+  if (ink > 0) {
+    ctx.strokeStyle = C.ink
+    ctx.lineWidth = ink
+    ctx.lineJoin = 'round'
+    ctx.beginPath(); path(); ctx.stroke()
+  }
+}
+
 /** Flat cel-shaded rounded body: base fill, one lower-right wedge, one
  *  upper-left highlight stroke, ink outline. The house recipe every foe
  *  builds on. */

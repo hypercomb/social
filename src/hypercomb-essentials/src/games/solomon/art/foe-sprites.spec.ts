@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { FOE_TUNING, TILE } from '../engine/constants.js'
+import { FOE_LOOK_WORDS } from '../parts/content-members.js'
 import { FOE_LOOKS, actor_enemy, drawFoePortrait, prop_mirror, type FoeView } from './foe-sprites.js'
 import { SpriteRecorder, installSpriteCanvas } from './sprite-recorder.test.js'
 
@@ -183,6 +184,10 @@ describe('the foes in the look view', () => {
     expect(drawn.has('rift:demonhead')).toBe(true)
     expect(drawn.has('rift:saramandor')).toBe(true)
     expect(Object.keys(FOE_LOOKS)).toHaveLength(11)
+  })
+
+  it('the member reader takes exactly the looks this painter draws, and the saved kind words', () => {
+    expect([...FOE_LOOK_WORDS].sort()).toEqual([...Object.keys(FOE_LOOKS), ...KINDS].sort())
   })
 
   it('every look fills its square, the saved kind words draw too, and an unknown look draws the bramble imp', () => {

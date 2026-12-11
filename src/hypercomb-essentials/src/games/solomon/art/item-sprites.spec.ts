@@ -5,12 +5,13 @@
 // knows the word (in any of its spellings), else as a slate marked with the
 // Hexagon, never a plain square.
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ITEM_ICON_LOOKS, drawItemIcon, itemIconFor, item_draw } from './item-sprites.js'
 import { installCanvasRecorder, recordingContext, type CanvasRecorder } from './canvas-recorder.test.js'
+import { ITEM_LOOK_WORDS } from '../parts/content-members.js'
 
 const ITEM_KINDS = [
   'key', 'jewel', 'treasure', 'bell', 'jar', 'superjar', 'scroll', 'hourglass', 'hourglassHalf', 'fairy', 'life', 'seal',
@@ -76,6 +77,26 @@ describe('the part icons', () => {
     expect(colours('glint')).toContain('#ffd166')
   })
 
+  it('draws every look the shipped packs give an item, charm, offer or keepsake by its own painter', () => {
+    const packs = join(dirname(fileURLToPath(import.meta.url)), '..', 'packs')
+    const looks = new Set<string>()
+    for (const pack of readdirSync(packs, { withFileTypes: true })) {
+      if (!pack.isDirectory()) continue
+      for (const file of readdirSync(join(packs, pack.name))) {
+        if (!file.endsWith('.rows.ts')) continue
+        const text = readFileSync(join(packs, pack.name, file), 'utf8')
+        for (const row of text.matchAll(/solomon:item 1\\n.*?\\nlook ([^\\]+)\\n/g)) looks.add(row[1])
+        for (const piece of text.matchAll(/\\npiece [^ ]+ ([^ ]+) /g)) looks.add(piece[1])
+      }
+    }
+    // the offers and charms the held strip shows, at the least
+    expect([...looks]).toEqual(expect.arrayContaining([
+      'spare-candle', 'ember-jar', 'wax-drop', 'ward-stone', 'key-whistle', 'damp-wick', 'chime',
+      'masons-thimble', 'plumb-bob', 'hazel-fork', 'unsinged-glove', 'slow-wick',
+    ]))
+    for (const look of looks) expect(itemIconFor(look), look).not.toBeNull()
+  })
+
   it('folds a look\'s spelling and its other names onto one picture', () => {
     expect(itemIconFor('Charm Mason’s Thimble')).toBe('masons-thimble')
     expect(itemIconFor("keepsake-jeweller's loupe")).toBe('jewellers-loupe')
@@ -110,5 +131,11 @@ describe('the part icons', () => {
     const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'item-sprites.ts'), 'utf8')
     const ligatures = [...source.matchAll(/\b[\w$]*(?:[Ii]cons?|[Gg]lyphs?)\s*[:=]\s*['"]([a-z][a-z0-9_]*)['"]/g)].map(m => m[0])
     expect(ligatures).toEqual([])
+  })
+})
+
+describe('item looks: the member reader and the painter agree', () => {
+  it('the member reader takes exactly the looks this painter draws', () => {
+    expect([...ITEM_LOOK_WORDS].sort()).toEqual([...ITEM_ICON_LOOKS].sort())
   })
 })

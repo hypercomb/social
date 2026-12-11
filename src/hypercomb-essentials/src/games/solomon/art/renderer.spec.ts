@@ -5,17 +5,34 @@
 // in its world's stone, a room's thumbnail is a real small picture of it, a
 // stone's flourish plays only when a stone really came or went, and a dark
 // room drops the wall torches even when its walls match the last room's.
+// A boss and its bolts are drawn among the actors, each rift in its own
+// kind, and Wren in the look the participant chose.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EMPTY, BRICK, CRACKED, WALL, type LevelDef, type TowerLevel, type TowerMarks } from '../rooms/room-format.js'
 import { Engine } from '../engine/engine.js'
 import { Renderer, drawRoomThumb } from './renderer.js'
 import { fx_lay, fx_lift } from './effects.js'
+import { actor_boss, actor_bossBolt } from './boss-sprites.js'
+import { prop_mirror } from './foe-sprites.js'
+import { actor_wren, heroLook } from './hero-sprite.js'
 import { installCanvasRecorder, recordingContext, type CanvasRecorder } from './canvas-recorder.test.js'
 
 vi.mock('./effects.js', async importOriginal => {
   const real = await importOriginal<typeof import('./effects.js')>()
   return { ...real, fx_lay: vi.fn(real.fx_lay), fx_lift: vi.fn(real.fx_lift) }
+})
+vi.mock('./boss-sprites.js', async importOriginal => {
+  const real = await importOriginal<typeof import('./boss-sprites.js')>()
+  return { ...real, actor_boss: vi.fn(real.actor_boss), actor_bossBolt: vi.fn(real.actor_bossBolt) }
+})
+vi.mock('./foe-sprites.js', async importOriginal => {
+  const real = await importOriginal<typeof import('./foe-sprites.js')>()
+  return { ...real, prop_mirror: vi.fn(real.prop_mirror) }
+})
+vi.mock('./hero-sprite.js', async importOriginal => {
+  const real = await importOriginal<typeof import('./hero-sprite.js')>()
+  return { ...real, actor_wren: vi.fn(real.actor_wren) }
 })
 
 const COLS = 16, ROWS = 12
@@ -40,7 +57,10 @@ function towerRoom(look: TowerLevel['look'], danger = 'roots'): LevelDef {
 
 let recorder: CanvasRecorder
 beforeEach(() => { recorder = installCanvasRecorder() })
-afterEach(() => { recorder.restore(); vi.mocked(fx_lay).mockClear(); vi.mocked(fx_lift).mockClear() })
+afterEach(() => {
+  recorder.restore()
+  for (const fn of [fx_lay, fx_lift, actor_boss, actor_bossBolt, prop_mirror, actor_wren]) vi.mocked(fn).mockClear()
+})
 
 describe('the designer view', () => {
   it('draws a foe whose word the tuning does not know at a goblin\'s size', () => {
@@ -172,5 +192,82 @@ describe('the wall torches', () => {
     again.calls.length = 0
     reused.drawEditor(dark, null, 0.5)
     expect(again.calls.length).toBe(darkAlone)
+  })
+})
+
+describe('a boss in its room', () => {
+  // a boss as the engine keeps it, with two things it has thrown
+  function withBoss(): { e: Engine; boss: Record<string, unknown> } {
+    const e = new Engine(room())
+    const boss = {
+      word: 'kiln-mother', body: { x: 200, y: 200, w: 64, h: 64 }, facing: -1, hp: 4, maxHp: 6, phase: 1, mercy: 0,
+      mode: 'idle', t: 0, crushCell: { col: 7, row: 6 }, emberCell: null, armoured: false, flying: false, wind: 0, rest: 0, down: false,
+      bolts: [
+        { x: 120, y: 140, vx: 60, vy: 0, life: 1, kind: 'coal' },
+        { x: 160, y: 150, vx: -40, vy: 20, life: 1, kind: 'spark' },
+      ],
+    }
+    ;(e.world as { tower: unknown }).tower = { boss }
+    return { e, boss }
+  }
+
+  it('draws the boss and everything it has thrown', () => {
+    const { ctx } = recordingContext()
+    const { e, boss } = withBoss()
+    new Renderer(ctx).drawWorld(e, 1)
+    expect(vi.mocked(actor_boss).mock.calls.map(call => call[1])).toEqual([boss])
+    expect(vi.mocked(actor_bossBolt).mock.calls.map(call => call[1])).toEqual(boss['bolts'])
+  })
+
+  it('draws the boss in the actor pass of a square surface too', () => {
+    const { ctx } = recordingContext()
+    const { e, boss } = withBoss()
+    new Renderer(ctx).drawActors(e, 1)
+    expect(vi.mocked(actor_boss).mock.calls.map(call => call[1])).toEqual([boss])
+  })
+
+  it('draws no boss in a room that has none', () => {
+    const { ctx } = recordingContext()
+    new Renderer(ctx).drawWorld(new Engine(room()), 1)
+    expect(actor_boss).not.toHaveBeenCalled()
+    expect(actor_bossBolt).not.toHaveBeenCalled()
+  })
+})
+
+describe('the rifts', () => {
+  const rifts = (): LevelDef => room({ mirrors: [{ col: 3, row: 5, kind: 'saramandor' }, { col: 10, row: 5, kind: 'demonhead' }] })
+  const kinds = (): unknown[] => vi.mocked(prop_mirror).mock.calls.map(call => call[6])
+
+  it('draws each rift as its own kind in play, in the actor pass and in the designer', () => {
+    const { ctx } = recordingContext()
+    new Renderer(ctx).drawWorld(new Engine(rifts()), 1)
+    expect(kinds()).toEqual(['saramandor', 'demonhead'])
+    vi.mocked(prop_mirror).mockClear()
+    new Renderer(ctx).drawActors(new Engine(rifts()), 1)
+    expect(kinds()).toEqual(['saramandor', 'demonhead'])
+    vi.mocked(prop_mirror).mockClear()
+    new Renderer(ctx).drawEditor(rifts(), null, 1)
+    expect(kinds()).toEqual(['saramandor', 'demonhead'])
+  })
+})
+
+describe('Wren\'s look', () => {
+  const looks = (): unknown[] => vi.mocked(actor_wren).mock.calls.map(call => call[5])
+
+  it('draws Wren in her own look until a look is chosen, then in the chosen one', () => {
+    const { ctx } = recordingContext()
+    const renderer = new Renderer(ctx)
+    const e = new Engine(room())
+    renderer.drawWorld(e, 1)
+    renderer.setHeroLook('kiln-red-scarf')
+    renderer.drawWorld(e, 1.1)
+    expect(looks()).toEqual([heroLook('wren'), heroLook('kiln-red-scarf')])
+    expect(heroLook('kiln-red-scarf')).not.toEqual(heroLook('wren'))
+  })
+
+  it('leaves the scarf spring to the room', () => {
+    const { ctx } = recordingContext()
+    new Renderer(ctx).drawWorld(new Engine(room()), 1)
+    expect(vi.mocked(actor_wren).mock.calls[0]).toHaveLength(6)
   })
 })

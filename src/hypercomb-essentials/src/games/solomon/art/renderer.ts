@@ -31,7 +31,8 @@ import {
   C, HUD_H, WALL_S, WALL_SETS, bakeWallTile, brickVariant, glow, sol_hash, sol_hash2, sol_noise, sol_shade, tileHexPath,
   type RoomPalette,
 } from './palette.js'
-import { actor_wren } from './hero-sprite.js'
+import { actor_wren, heroLook } from './hero-sprite.js'
+import { actor_boss, actor_bossBolt } from './boss-sprites.js'
 import { actor_enemy, prop_mirror, type FoeView } from './foe-sprites.js'
 import { item_draw, item_fairy, prop_door } from './item-sprites.js'
 import {
@@ -96,6 +97,9 @@ export class Renderer {
   // What the run tells the marks painter (glints taken, the keepsake shown).
   #towerView: TowerMarkView = {}
 
+  // The look word Wren wears (her own, or one a whole keepsake set kept).
+  #heroLook = 'wren'
+
   // HUD caches
   #hudPanel: HTMLCanvasElement | null = null
   #hudPanelW = 0
@@ -117,6 +121,10 @@ export class Renderer {
  *  whether the keepsake shows. */
   setTowerMarks(view: TowerMarkView): void { this.#towerView = view }
 
+  /** The look Wren is drawn in: a hero part's look word. A word the hero
+   *  painter does not know draws her own look. */
+  setHeroLook(word: string): void { this.#heroLook = word }
+
   // ── play view ────────────────────────────────────────────
 
   drawWorld(e: Engine, time: number): void {
@@ -137,7 +145,7 @@ export class Renderer {
     light_pools(ctx, this.#torches, time, pulse, e.level.door, this.#doorAnim)
     torch_fixtures(ctx, this.#torches, time)
 
-    for (const m of e.mirrors) prop_mirror(ctx, m.col, m.row, time, pulse, m.telegraph ?? 0)
+    for (const m of e.mirrors) prop_mirror(ctx, m.col, m.row, time, pulse, m.telegraph ?? 0, m.kind)
     prop_door(ctx, e.level.door.col, e.level.door.row, this.#doorAnim, time, pulse)
 
     this.#actors(e, time, pulse)
@@ -149,7 +157,7 @@ export class Renderer {
   drawActors(e: Engine, time: number): void {
     this.#syncFrame(e, time)
     const ctx = this.#ctx
-    for (const m of e.mirrors) prop_mirror(ctx, m.col, m.row, time, this.#pulse, m.telegraph ?? 0)
+    for (const m of e.mirrors) prop_mirror(ctx, m.col, m.row, time, this.#pulse, m.telegraph ?? 0, m.kind)
     this.#actors(e, time, this.#pulse)
   }
 
@@ -175,7 +183,13 @@ export class Renderer {
     for (const f of e.fairies) if (!f.taken) item_fairy(ctx, f.x, f.y, time, pulse)
 
     for (const en of e.enemies) actor_enemy(ctx, en as FoeView, time, pulse, e.player.x + e.player.w / 2, e.player.y + e.player.h / 2)
-    actor_wren(ctx, e, time, this.#punchLand, this.#punchHurt)
+    // a boss and what it throws, under the dark and the water like every actor
+    const boss = e.world.tower?.boss
+    if (boss) {
+      actor_boss(ctx, boss, time, pulse)
+      for (const bolt of boss.bolts) actor_bossBolt(ctx, bolt, time, pulse)
+    }
+    actor_wren(ctx, e, time, this.#punchLand, this.#punchHurt, heroLook(this.#heroLook))
 
     for (const f of e.fireballs) proj_fireball(ctx, f, time, pulse)
     for (const s of e.shots) proj_shot(ctx, s, time, pulse)
@@ -282,7 +296,7 @@ export class Renderer {
     light_pools(ctx, this.#torches, time, pulse, level.door, 0)
     torch_fixtures(ctx, this.#torches, time)
 
-    for (const m of level.mirrors) prop_mirror(ctx, m.col, m.row, time, pulse, 0)
+    for (const m of level.mirrors) prop_mirror(ctx, m.col, m.row, time, pulse, 0, m.kind)
     prop_door(ctx, level.door.col, level.door.row, 0, time, pulse)
     for (const it of level.items) item_draw(ctx, it.kind, it.col, it.row, time, pulse, 0, !!it.hidden)
     for (const en of level.enemies) {

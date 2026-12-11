@@ -41,8 +41,10 @@ const RIDGE_BREAK = 1.6
 const FACE_MIN = 0.62
 const FACE_MAX = 1.5
 const FACE_PER_DROP = 2.2
-/** A road this steep (height per cell) is cut into terraces. */
-export const STEEP_ROAD = 0.06
+/** A road this steep (height per cell) is cut into terraces. The island
+ *  climbs only a few hundredths of its height a cell, so this picks the
+ *  roads that really climb into the range, as RELIEF_SLOPE does for light. */
+export const STEEP_ROAD = 0.03
 /** A road with this many trees in the five-by-five block around it runs under the canopy. */
 export const CANOPY_TREES = 12
 /** The sea darkens by distance from land, in two bands. */
