@@ -150,6 +150,39 @@ export async function readSnapshots(): Promise<SnapshotRecord[]> {
   return out
 }
 
+/** The most names a message carries before it starts saying "and N older".
+ *  A toast is one line; past a handful the names stop being readable and
+ *  the newest are the ones a participant is reaching for. */
+export const SNAPSHOT_NAMES_SHOWN = 6
+
+/**
+ * The names, NEWEST FIRST, for a message that has to stand on its own.
+ *
+ * `/snapshot list` and a bare `/restore` used to say "see the activity
+ * log". They cannot: the activity log auto-dismisses after ten seconds
+ * (four on a phone, where it shows ONE entry at a time), so by the time
+ * the toast is read the lines it points at are gone. And the names are
+ * not optional detail — `/restore <name>` takes one of them as an
+ * argument, and a bare `/snapshot` auto-names `snapshot-N`, so a
+ * participant who never sees the list has no way to learn the word they
+ * must type. The words you have to TYPE belong in the message.
+ *
+ * A record with no label falls back to its short seal: it is not
+ * restorable BY NAME, but it exists, and a list that silently omitted it
+ * would be lying about what is there.
+ */
+export function snapshotNames(
+  records: readonly SnapshotRecord[],
+  max = SNAPSHOT_NAMES_SHOWN,
+): { names: string; more: number } {
+  const labels = [...records]
+    .reverse()
+    .map(r => String(r.label ?? '').trim() || String(r.seal ?? '').slice(0, 8))
+    .filter(Boolean)
+  const shown = labels.slice(0, Math.max(1, max))
+  return { names: shown.join(', '), more: Math.max(0, labels.length - shown.length) }
+}
+
 /** Case-insensitive exact-label lookup, newest match wins (labels are not
  *  unique by construction — the participant may reuse a name). */
 export function findSnapshot(records: readonly SnapshotRecord[], label: string): SnapshotRecord | null {
