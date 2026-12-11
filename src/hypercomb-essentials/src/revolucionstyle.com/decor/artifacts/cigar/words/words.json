@@ -1,0 +1,86 @@
+{
+  "en": {
+    "journal.cigar.label": "a lit cigar",
+    "journal.cigar.hint": "Press the cigar to take a puff. Press the ash to knock it off.",
+    "journal.cigar.draw": "Take a puff",
+    "journal.cigar.knock": "Knock off the ash"
+  },
+  "ja": {
+    "journal.cigar.label": "火のついた葉巻",
+    "journal.cigar.hint": "葉巻を押すと一服します。灰を押すと灰を落とします。",
+    "journal.cigar.draw": "一服する",
+    "journal.cigar.knock": "灰を落とす"
+  },
+  "zh": {
+    "journal.cigar.label": "一支点燃的雪茄",
+    "journal.cigar.hint": "按一下雪茄，吸上一口。按一下烟灰，把它弹落。",
+    "journal.cigar.draw": "吸一口",
+    "journal.cigar.knock": "弹落烟灰"
+  },
+  "es": {
+    "journal.cigar.label": "un puro encendido",
+    "journal.cigar.hint": "Pulsa el puro para darle una calada. Pulsa la ceniza para hacerla caer.",
+    "journal.cigar.draw": "Darle una calada",
+    "journal.cigar.knock": "Hacer caer la ceniza"
+  },
+  "ar": {
+    "journal.cigar.label": "سيجار مشتعل",
+    "journal.cigar.hint": "اضغط على السيجار لتأخذ منه نفَسًا. اضغط على الرماد لتنفضه.",
+    "journal.cigar.draw": "خذ نفَسًا",
+    "journal.cigar.knock": "انفض الرماد"
+  },
+  "pt": {
+    "journal.cigar.label": "um charuto aceso",
+    "journal.cigar.hint": "Pressione o charuto para dar uma baforada. Pressione a cinza para derrubá-la.",
+    "journal.cigar.draw": "Dar uma baforada",
+    "journal.cigar.knock": "Derrubar a cinza"
+  },
+  "fr": {
+    "journal.cigar.label": "un cigare allumé",
+    "journal.cigar.hint": "Appuyez sur le cigare pour en tirer une bouffée. Appuyez sur la cendre pour la faire tomber.",
+    "journal.cigar.draw": "Tirer une bouffée",
+    "journal.cigar.knock": "Faire tomber la cendre"
+  },
+  "de": {
+    "journal.cigar.label": "eine brennende Zigarre",
+    "journal.cigar.hint": "Auf die Zigarre drücken, um einen Zug zu nehmen. Auf die Asche drücken, um sie abzustreifen.",
+    "journal.cigar.draw": "Einen Zug nehmen",
+    "journal.cigar.knock": "Die Asche abstreifen"
+  },
+  "ko": {
+    "journal.cigar.label": "불을 붙인 시가",
+    "journal.cigar.hint": "시가를 누르면 한 모금 피웁니다. 재를 누르면 재를 털어 냅니다.",
+    "journal.cigar.draw": "한 모금 피우기",
+    "journal.cigar.knock": "재 털어 내기"
+  },
+  "ru": {
+    "journal.cigar.label": "зажжённая сигара",
+    "journal.cigar.hint": "Нажмите на сигару, чтобы сделать затяжку. Нажмите на пепел, чтобы стряхнуть его.",
+    "journal.cigar.draw": "Сделать затяжку",
+    "journal.cigar.knock": "Стряхнуть пепел"
+  },
+  "hi": {
+    "journal.cigar.label": "जलता हुआ सिगार",
+    "journal.cigar.hint": "कश लेने के लिए सिगार दबाएँ। राख झाड़ने के लिए राख दबाएँ।",
+    "journal.cigar.draw": "एक कश लें",
+    "journal.cigar.knock": "राख झाड़ें"
+  },
+  "id": {
+    "journal.cigar.label": "cerutu yang menyala",
+    "journal.cigar.hint": "Tekan cerutu untuk mengisapnya. Tekan abunya untuk menjatuhkannya.",
+    "journal.cigar.draw": "Isap sekali",
+    "journal.cigar.knock": "Jatuhkan abunya"
+  },
+  "tr": {
+    "journal.cigar.label": "yanan bir puro",
+    "journal.cigar.hint": "Bir nefes çekmek için puroya basın. Külü silkelemek için küle basın.",
+    "journal.cigar.draw": "Bir nefes çek",
+    "journal.cigar.knock": "Külü silkele"
+  },
+  "it": {
+    "journal.cigar.label": "un sigaro acceso",
+    "journal.cigar.hint": "Premi il sigaro per fare un tiro. Premi la cenere per farla cadere.",
+    "journal.cigar.draw": "Fare un tiro",
+    "journal.cigar.knock": "Far cadere la cenere"
+  }
+}
