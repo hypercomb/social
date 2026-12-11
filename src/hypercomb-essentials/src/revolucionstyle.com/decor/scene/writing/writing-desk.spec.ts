@@ -1,0 +1,438 @@
+// revolucionstyle.com/decor/scene/writing/writing-desk.spec.ts
+//
+// THE WRITING BOX SHOWS WHAT THE SHEET WILL PAINT (plan 9.2, W1-22). The box
+// asks the page the artifact states how it sets its words (the scroll's
+// `typeset`), and shows exactly those lines over the page: the same breaks,
+// the same inks, the page the caret is on and that page's number. The keys
+// walk the engine's lines and pages; a press on the lines puts the caret
+// where it lands and keeps the pen down, and a second press on the same
+// place takes the word; putting the pen down paints the words on the
+// artifact, turns it to the page the caret was on, and keeps them. Where the
+// page is drawn too small to read, it is lifted toward the reader, the same
+// lines at a readable size.
+//
+// The scroll's own setting is used, with a stand-in measurer (jsdom has no
+// font): what is proven is that the box and the sheet are set by one layout.
+// Its page is the scroll's own state (scroll-type.ts `SheetLeaves`): what the
+// box writes goes to it, and the page it is turned to is the one it holds.
+
+import { readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { TextMeasurer } from '../../kit/text-layout.js'
+import { LOOK, TYPE } from '../../look/journal-look.js'
+import { SHEET_LINE, SHEET_ROOM, SheetLeaves, sheetClusters, typesetSheet } from '../../artifacts/scroll/scroll-type.js'
+import { WRITING_KEYS, WritingDesk, writingInvitation, writingWord, type WritingScene } from './writing-desk.js'
+import { deskTypeset, writingLineAt, writingOffsetAt, writingPieces, writingRowEnd, writingXOf, type WritingTypeset } from './writing-lines.js'
+import WORDS from './words/words.json'
+
+const here = dirname(fileURLToPath(import.meta.url))
+
+const pxOf = (font: string): number => Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 10)
+const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
+/** A measure faked the way a browser answers: wide letters an em, others half. */
+const halfEm: TextMeasurer = {
+  width: (text, font) => sheetClusters(text).reduce((sum, cluster) => sum + (WIDE.test(cluster) ? 1 : 0.5) * pxOf(font), 0),
+}
+
+/** A colour as the page reads it back. */
+const rgb = (hex: string): string => {
+  const n = parseInt(hex.slice(1), 16)
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`
+}
+
+/** A sheet drawn large enough that its hand reads where it lies (18 px). */
+const SPOT = { x: 500, y: 400, width: 700 }
+/** The same sheet drawn small, as a phone draws the room (5 px of hand). */
+const SMALL = { x: 180, y: 400, width: 200 }
+const SHAPE = { x: 13, y: 13.6, z: 2.4 }
+
+function standIn(words: string, withTypeset = true, spot = SPOT) {
+  const host = document.createElement('div')
+  host.id = 'hc-journal-scene-host'
+  document.body.appendChild(host)
+  const show = vi.fn()
+  const said: { name: string; words: string; invitation?: string }[] = []
+  const held: boolean[] = []
+  const kept: string[] = []
+  const order: string[] = []
+  // The scroll's own state: what it holds, and the page it is turned to.
+  const leaves = new SheetLeaves(halfEm)
+  leaves.write(words)
+  const page = {
+    left: 0.2, right: 0.8, top: 0.2, bottom: 0.8,
+    lines: SHEET_ROOM / SHEET_LINE,
+    spacing: TYPE.hand.tracking!,
+    ...(withTypeset ? { typeset: (text: string, invitation?: string) => typesetSheet(text, invitation ?? '', halfEm) } : {}),
+    show: (at: number) => { order.push(`show ${at}`); show(at); leaves.show(at) },
+  }
+  const scene: WritingScene = {
+    host,
+    stage: {
+      page: () => page,
+      shape: () => SHAPE,
+      still: (_name: string, hold: boolean) => { held.push(hold) },
+      write: (name: string, text: string, invitation?: string) => { order.push('write'); said.push({ name, words: text, invitation }); leaves.write(text, invitation) },
+    } as unknown as WritingScene['stage'],
+    spot: () => spot,
+    written: () => words,
+    keep: async (_name: string, text: string) => { kept.push(text) },
+  }
+  return { host, scene, show, said, held, kept, order, leaves }
+}
+
+const linesOf = (host: HTMLElement): HTMLDivElement => host.querySelector('.hc-journal-scene-writing-lines') as HTMLDivElement
+const boxOf = (host: HTMLElement): HTMLTextAreaElement => host.querySelector('.hc-journal-scene-writing') as HTMLTextAreaElement
+/** What each row of the lines reads, in order. */
+const rows = (host: HTMLElement): string[] => [...linesOf(host).querySelectorAll('.row')].map(row => row.textContent ?? '')
+const folio = (host: HTMLElement): string | null => linesOf(host).querySelector('.folio')?.textContent ?? null
+const key = (box: HTMLElement, name: string, more: KeyboardEventInit = {}): KeyboardEvent => {
+  const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more })
+  box.dispatchEvent(event)
+  return event
+}
+
+/** A story long enough for two pages and more. */
+const LONG = ['Padrón 1964', ...Array.from({ length: 24 }, (_, i) => `Part ${i}: cocoa and cedar, an even burn`)].join('\n')
+
+let desk: WritingDesk | null = null
+afterEach(() => {
+  desk?.drop()
+  desk = null
+  document.body.replaceChildren()
+  vi.restoreAllMocks()
+})
+
+describe('the box shows what the sheet will paint', () => {
+  it('lays the lines over the page, as the artifact sets them, the name in its red', () => {
+    const { host, scene } = standIn('Padrón 1964 Anniversary\nFlavour: cocoa, cedar and a little black pepper')
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    const box = boxOf(host)
+    const set = typesetSheet(box.value, '', halfEm)
+    expect(rows(host)).toEqual(set.lines.map(line => box.value.slice(line.start, writingRowEnd(set, line))))
+    const lines = linesOf(host)
+    expect(lines.getAttribute('aria-hidden')).toBe('true')
+    expect(lines.style.left).toBe(box.style.left)
+    expect(lines.style.width).toBe(box.style.width)
+    const first = lines.querySelector('.row span:not(.caret)') as HTMLElement
+    expect(first.style.color).toBe(rgb(LOOK.nameRed))
+    // The part's word wears its own ink, the rest the loud ink.
+    const second = [...lines.querySelectorAll('.row')][set.lines.findIndex(line => line.paragraph === 1)]!
+    const inks = [...second.querySelectorAll('span:not(.caret)')].map(span => (span as HTMLElement).style.color)
+    expect(inks[0]).not.toBe(rgb(LOOK.inkLoud))
+    expect(inks.at(-1)).toBe(rgb(LOOK.inkLoud))
+  })
+
+  it('writes in the look\'s hand, one line of it to the page\'s ruling, as the sheet does', () => {
+    const { host, scene } = standIn('A')
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    const box = boxOf(host)
+    const line = parseFloat(box.style.lineHeight)
+    expect(parseFloat(box.style.fontSize)).toBeCloseTo(line / TYPE.hand.line, 9)
+    expect(parseFloat(box.style.letterSpacing)).toBeCloseTo((line / TYPE.hand.line) * TYPE.hand.tracking!, 9)
+    // The lines are set at the same size, scaled from the sheet's pixels.
+    expect(linesOf(host).style.font.replace(/\s+/g, '')).toContain(`/${line}px`)
+  })
+
+  it('goes on to the next page when one is full, and shows the page the caret is on, with its number', () => {
+    const { host, scene } = standIn(LONG)
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    const box = boxOf(host)
+    const set = typesetSheet(LONG, '', halfEm)
+    expect(set.pages).toBeGreaterThan(1)
+    const last = set.pages - 1
+    const shown = set.lines.filter(line => line.page === last)
+    expect(rows(host)).toEqual(shown.map(line => LONG.slice(line.start, writingRowEnd(set, line))))
+    expect(folio(host)).toBe(`${set.pages} / ${set.pages}`)
+    // Every word is on some page of the box.
+    expect(set.lines.map(line => line.text).join('').replace(/\s+/g, '')).toBe(LONG.replace(/\s+/g, ''))
+
+    // PageUp turns back a page; the caret goes with it.
+    const event = key(box, 'PageUp')
+    expect(event.defaultPrevented).toBe(true)
+    desk.seat()
+    expect(set.lines[writingLineAt(set, box.selectionStart)]!.page).toBe(last - 1)
+    expect(folio(host)).toBe(`${last} / ${set.pages}`)
+    expect(rows(host)).toEqual(set.lines.filter(line => line.page === last - 1).map(line => LONG.slice(line.start, writingRowEnd(set, line))))
+  })
+
+  it('walks the engine\'s lines with the arrows, and a line\'s ends with Home and End', () => {
+    const words = 'Name\n' + 'cedar '.repeat(60)
+    const { host, scene } = standIn(words)
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    const box = boxOf(host)
+    const set = typesetSheet(words, '', halfEm)
+    expect(set.lines.length).toBeGreaterThan(3)
+    box.setSelectionRange(set.lines[2]!.start + 3, set.lines[2]!.start + 3)
+    key(box, 'ArrowUp')
+    expect(writingLineAt(set, box.selectionStart)).toBe(1)
+    key(box, 'ArrowDown')
+    key(box, 'ArrowDown')
+    expect(writingLineAt(set, box.selectionStart)).toBe(3)
+    expect(box.selectionStart).toBe(set.lines[3]!.start + 3)
+    key(box, 'Home')
+    expect(box.selectionStart).toBe(set.lines[3]!.start)
+    key(box, 'End')
+    // A line that wraps ends before the space it hangs, so the caret stays on it.
+    expect(box.selectionStart).toBe(set.lines[3]!.start + set.lines[3]!.text.length)
+    expect(writingLineAt(set, box.selectionStart)).toBe(3)
+    // Shift keeps where it started.
+    key(box, 'Home', { shiftKey: true })
+    expect([box.selectionStart, box.selectionEnd]).toEqual([set.lines[3]!.start, set.lines[3]!.start + set.lines[3]!.text.length])
+    // Up from the top line goes to the start; down from the last to the end.
+    box.setSelectionRange(1, 1)
+    key(box, 'ArrowUp')
+    expect(box.selectionStart).toBe(0)
+    box.setSelectionRange(words.length - 2, words.length - 2)
+    key(box, 'ArrowDown')
+    expect(box.selectionStart).toBe(words.length)
+  })
+
+  it('puts the caret where a press lands, and keeps the pen down', () => {
+    const words = 'Padrón 1964\nFlavour: cocoa and cedar'
+    const { host, scene } = standIn(words)
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    const box = boxOf(host)
+    const lines = linesOf(host)
+    vi.spyOn(lines, 'getBoundingClientRect').mockReturnValue({ left: 100, top: 50, right: 460, bottom: 426, width: 360, height: 376, x: 100, y: 50, toJSON: () => ({}) } as DOMRect)
+    const set = typesetSheet(words, '', halfEm)
+    const line = set.lines[1]!
+    const across = parseFloat(box.style.width) / set.measure
+    const row = parseFloat(box.style.lineHeight)
+    const target = line.start + 'Flavour: co'.length
+    const press = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 100 + writingXOf(set, line, target) * across + 0.4, clientY: 50 + row * 1.5, button: 0, detail: 1 })
+    lines.dispatchEvent(press)
+    expect(press.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(box)
+    expect([box.selectionStart, box.selectionEnd]).toEqual([target, target])
+    // A second press on the same place takes the word. A browser says
+    // nothing of it (a pointer's press is always `detail` 0): the box counts.
+    lines.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 100 + writingXOf(set, line, target) * across, clientY: 50 + row * 1.5, button: 0, detail: 0 }))
+    expect(words.slice(box.selectionStart, box.selectionEnd)).toBe('cocoa')
+    expect(lines.querySelector('.chosen')?.textContent).toBe('cocoa')
+  })
+
+  it('takes the word only on a second press near the first and soon after it', () => {
+    const words = 'Padrón 1964\nFlavour: cocoa and cedar'
+    const { host, scene } = standIn(words)
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    const box = boxOf(host)
+    const lines = linesOf(host)
+    vi.spyOn(lines, 'getBoundingClientRect').mockReturnValue({ left: 100, top: 50, right: 460, bottom: 426, width: 360, height: 376, x: 100, y: 50, toJSON: () => ({}) } as DOMRect)
+    const set = typesetSheet(words, '', halfEm)
+    const line = set.lines[1]!
+    const across = parseFloat(box.style.width) / set.measure
+    const row = parseFloat(box.style.lineHeight)
+    const press = (offset: number, y = 50 + row * 1.5): void => {
+      lines.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 100 + writingXOf(set, line, line.start + offset) * across, clientY: y, button: 0, detail: 0 }))
+    }
+    const at = 'Flavour: co'.length
+    // Far apart: two carets, no word.
+    press(at)
+    press('Flavour: cocoa and ce'.length)
+    expect(box.selectionStart).toBe(box.selectionEnd)
+    // Too late: a caret again.
+    const now = vi.spyOn(performance, 'now')
+    now.mockReturnValue(10_000)
+    press(at)
+    now.mockReturnValue(10_900)
+    press(at)
+    expect(box.selectionStart).toBe(box.selectionEnd)
+    expect(box.selectionStart).toBe(line.start + at)
+    // Soon and near: the word; a third press starts again with a caret.
+    now.mockReturnValue(11_000)
+    press(at)
+    expect(words.slice(box.selectionStart, box.selectionEnd)).toBe('cocoa')
+    now.mockReturnValue(11_100)
+    press(at)
+    expect(box.selectionStart).toBe(box.selectionEnd)
+  })
+
+  it('says its invitation in the plain ink while there are no words, with the caret before it', () => {
+    const { host, scene } = standIn('')
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    const box = boxOf(host)
+    expect(box.placeholder).toBe(writingInvitation())
+    expect(rows(host).join(' ').replace(/\s+/g, ' ')).toBe(writingInvitation())
+    const spans = [...linesOf(host).querySelectorAll('.row span:not(.caret)')] as HTMLElement[]
+    expect(spans.every(span => span.style.color === rgb(LOOK.inkPlain))).toBe(true)
+    const first = linesOf(host).querySelector('.row')!
+    expect(first.firstElementChild?.className).toBe('caret')
+    expect(folio(host)).toBeNull()
+  })
+
+  it('shows what is typed as it is typed', () => {
+    const { host, scene } = standIn('')
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    const box = boxOf(host)
+    box.value = 'Montecristo No. 2\nStrength: full'
+    box.setSelectionRange(box.value.length, box.value.length)
+    box.dispatchEvent(new Event('input'))
+    desk.seat()
+    expect(rows(host)).toEqual(['Montecristo No. 2', 'Strength: full'])
+    const caret = linesOf(host).querySelectorAll('.caret')
+    expect(caret).toHaveLength(1)
+    expect(caret[0]!.parentElement!.textContent).toBe('Strength: full')
+  })
+
+  it('paints the words when the pen is put down, turns the artifact to the caret\'s page, and keeps them', async () => {
+    const { host, scene, show, said, kept, order, held, leaves } = standIn(LONG)
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    // While the pen is down the sheet holds nothing: the box shows the words.
+    expect(leaves.set.pages).toBe(1)
+    const box = boxOf(host)
+    const set = typesetSheet(LONG, '', halfEm)
+    expect(set.pages).toBeGreaterThan(1)
+    box.setSelectionRange(LONG.length, LONG.length)
+    box.blur()
+    await Promise.resolve()
+    expect(show).toHaveBeenCalledWith(set.pages - 1)
+    // The words first: a page asked for before them is held to the one page
+    // an empty sheet has.
+    expect(order.slice(-2)).toEqual(['write', `show ${set.pages - 1}`])
+    expect(leaves.set.text).toBe(LONG)
+    expect(leaves.shown).toBe(set.pages - 1)
+    expect(said.at(-1)).toEqual({ name: 'scroll', words: LONG, invitation: writingInvitation() })
+    expect(kept).toEqual([LONG])
+    expect(held).toEqual([true, false])
+    expect(host.querySelector('.hc-journal-scene-writing')).toBeNull()
+    expect(host.querySelector('.hc-journal-scene-writing-lines')).toBeNull()
+    expect(desk.open).toBe(false)
+  })
+
+  it('turns the artifact to the page the caret was on, not always the last', async () => {
+    const { host, scene, leaves } = standIn(LONG)
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    const box = boxOf(host)
+    const set = typesetSheet(LONG, '', halfEm)
+    const second = set.lines.find(line => line.page === 1)!
+    box.setSelectionRange(second.start + 2, second.start + 2)
+    box.blur()
+    await Promise.resolve()
+    expect(leaves.shown).toBe(1)
+  })
+
+  it('lifts the page toward the reader where its hand would be too small to read, with the same lines', () => {
+    const { host, scene } = standIn(LONG, true, SMALL)
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    const box = boxOf(host)
+    const lines = linesOf(host)
+    const set = typesetSheet(LONG, '', halfEm)
+    expect(lines.classList.contains('lifted')).toBe(true)
+    // A rem of hand (jsdom's rem is 16 px), the lines scaled from the set.
+    const scale = parseFloat(lines.style.width) / set.measure
+    expect(set.size * scale).toBeCloseTo(16, 6)
+    expect(parseFloat(lines.style.font.match(/(\d+(?:\.\d+)?)px/)![1]!)).toBeCloseTo(16, 6)
+    // The same lines, the same pages.
+    const last = set.pages - 1
+    expect(rows(host)).toEqual(set.lines.filter(line => line.page === last).map(line => LONG.slice(line.start, writingRowEnd(set, line))))
+    expect(folio(host)).toBe(`${set.pages} / ${set.pages}`)
+    // The text area stands under the lines, and is never set under a rem.
+    expect(box.style.left).toBe(lines.style.left)
+    expect(box.style.width).toBe(lines.style.width)
+    expect(parseFloat(box.style.fontSize)).toBeGreaterThanOrEqual(16)
+    // In the middle across, inside the host.
+    expect(parseFloat(lines.style.left) + parseFloat(lines.style.width) / 2).toBeCloseTo(innerWidth / 2, 6)
+    expect(parseFloat(lines.style.top)).toBeGreaterThan(0)
+  })
+
+  it('leaves the page where it lies where its hand reads there', () => {
+    const { host, scene } = standIn('Name')
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    expect(linesOf(host).classList.contains('lifted')).toBe(false)
+    expect(parseFloat(boxOf(host).style.fontSize)).toBeGreaterThanOrEqual(16)
+  })
+
+  it('sets the words itself, in the look\'s hand, for a page that does not say how', () => {
+    const { host, scene } = standIn('Name\nFlavour: cocoa', false)
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    expect(rows(host)).toEqual(['Name', 'Flavour: cocoa'])
+    expect(linesOf(host).style.font).toContain('italic')
+  })
+})
+
+describe('the lines, worked out', () => {
+  const page = { lines: 3.5, spacing: 0 }
+  const set: WritingTypeset = deskTypeset('one two three four five six seven eight nine ten', '', 100, 20, page, halfEm)
+
+  it('sets whole lines to a page, every word kept', () => {
+    expect(set.perPage).toBe(3)
+    expect(set.lines.every((line, i) => line.page === Math.floor(i / 3) && line.row === i % 3)).toBe(true)
+    expect(set.lines.map(line => line.text).join(' ')).toBe(set.text)
+  })
+
+  it('finds the line a caret stands on, and the start of the next where a line wraps', () => {
+    expect(writingLineAt(set, 0)).toBe(0)
+    expect(writingLineAt(set, set.lines[1]!.start)).toBe(1)
+    expect(writingLineAt(set, set.lines[1]!.start - 1)).toBe(0)
+    expect(writingLineAt(set, set.text.length)).toBe(set.lines.length - 1)
+  })
+
+  it('goes from a place to a point and back', () => {
+    for (const line of set.lines) {
+      for (let at = line.start; at <= line.start + line.text.length; at++) expect(writingOffsetAt(set, line, writingXOf(set, line, at))).toBe(at)
+    }
+  })
+
+  it('cuts a row where its inks change, where the selection starts and ends, and at the caret', () => {
+    const line = set.lines[0]!
+    // The painted text, then the space it hangs past the measure.
+    const painted = line.start + line.text.length
+    expect(writingRowEnd(set, line)).toBe(painted + 1)
+    expect(writingPieces(set, line, 2, 6).map(piece => [piece.start, piece.end, piece.selected])).toEqual([[0, 2, false], [2, 6, true], [6, painted, false], [painted, painted + 1, false]])
+    expect(writingPieces(set, line, 0, 0, 3).map(piece => [piece.start, piece.end])).toEqual([[0, 3], [3, painted], [painted, painted + 1]])
+  })
+})
+
+describe('the box\'s words', () => {
+  beforeEach(() => { Reflect.deleteProperty(globalThis, 'ioc') })
+
+  it('has its fragment in all fourteen locales, every key under journal.writing and every text said', () => {
+    expect(readdirSync(join(here, 'words'))).toContain('words.json')
+    const fragment = WORDS as Record<string, Record<string, string>>
+    expect(Object.keys(fragment).sort()).toEqual(['ar', 'de', 'en', 'es', 'fr', 'hi', 'id', 'it', 'ja', 'ko', 'pt', 'ru', 'tr', 'zh'])
+    const keys = Object.keys(fragment.en!).sort()
+    expect(keys).toEqual(Object.values(WRITING_KEYS).sort())
+    const tokens = (text: string): string[] => [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]!).sort()
+    for (const [locale, words] of Object.entries(fragment)) {
+      expect(Object.keys(words).sort(), locale).toEqual(keys)
+      for (const each of keys) {
+        expect(each.startsWith('journal.writing.')).toBe(true)
+        expect(words[each]!.trim().length, `${locale} ${each}`).toBeGreaterThan(0)
+        expect(tokens(words[each]!), `${locale} ${each}`).toEqual(tokens(fragment.en![each]!))
+      }
+    }
+  })
+
+  it('never says a bare key, and invites in today\'s English where nobody has the word', () => {
+    expect(writingWord(WRITING_KEYS.folio, { page: 1, pages: 2 })).toBe('1 / 2')
+    expect(writingInvitation()).toBe('Press here and tell this cigar’s story. Begin with its name, then give each part its own line, like Flavour: cocoa and cedar.')
+  })
+
+  it('names no colour of its own, and holds the caret still where less motion was asked for', () => {
+    for (const name of readdirSync(here).filter(name => name.endsWith('.ts') && !name.endsWith('.spec.ts'))) {
+      const code = readFileSync(join(here, name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+      expect(code, name).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\brgba?\(\s*\d/)
+    }
+    const { host, scene } = standIn('A')
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    const sheet = host.querySelector('style[data-journal-sheet="writing"]')?.textContent ?? ''
+    expect(sheet).toMatch(/@media \(prefers-reduced-motion: reduce\)\{[^}]*\.caret\{animation:none\}/)
+    expect(sheet).toContain('caret-color:transparent')
+  })
+})
