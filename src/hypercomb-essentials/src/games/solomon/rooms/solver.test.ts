@@ -9,15 +9,25 @@
 // route is a tape of held inputs, a certificate that any replay on the real
 // engine accepts. Out of the build and out of spec collection: these numbers
 // are test policy, not game tuning.
+//
+// Goals: the key then the door; a rest whose wand aims at a cell (a keepsake
+// slot, a vault door); a rest standing in a cell (a boss room's stands); a
+// touch. `solveTowerRoom` proves a Tower room as its role asks: a landing
+// reaches its way out and then its stair; the vault is a greedy chain, the
+// nearest glint each time, until enough are gathered, then its exit; a boss
+// room is solved with its boss down. In a room with a timed danger the state
+// key carries the danger's phase and its pending timers.
 
 import { CANDLE_SECONDS, LIFE_FULL, MOVE_SPEED, PLAYER_W, SIM_DT, TILE } from '../engine/constants.js'
 import { Random } from '../engine/random.js'
-import { stepRoom } from '../engine/step.js'
 import { tileAt } from '../engine/terrain.js'
 import type { RoomRules, RoomWorld } from '../engine/types.js'
-import { castWand, targetCell } from '../engine/wand.js'
-import { createRoomWorld } from '../engine/world.js'
-import { WALL, type Cell, type LevelDef } from './room-format.js'
+import { targetCell } from '../engine/wand.js'
+import { WALL, type Cell, type DangerWord, type LevelDef } from './room-format.js'
+import {
+  ROUTE_BANDS, ROUTE_BIT, VAULT_ROUTE_SPOTS, replayRoute, routeTickLimit, routeWorld, stepRoute, towerRouteWorld,
+} from './route-check.js'
+import type { TowerRoom } from './tower-format.js'
 
 // ── policy ─────────────────────────────────────────────────────────────────
 
@@ -50,9 +60,12 @@ export const GREED = 4
  *  search tries the plain walk before it rebuilds the room. */
 export const EDIT_TICKS = 15
 /** The shares of a room's own candle a route may use, by kind of room. */
-export const BANDS = { opener: 0.25, a: 0.45, showcase: 0.6, b: 0.6 } as const
+export const BANDS = ROUTE_BANDS
 /** The tape's input bits. A cast is pressed once, on the first step of its segment. */
-export const TAPE_BIT = { left: 1, right: 2, down: 4, jump: 8, cast: 16 } as const
+export const TAPE_BIT = ROUTE_BIT
+/** The dangers whose clock matters to a route: the state key carries their phase.
+ *  The dark changes nothing a route walks. */
+export const TIMED_DANGERS: ReadonlySet<DangerWord> = new Set<DangerWord>(['roots', 'crumble', 'water', 'draught'])
 
 const FNV_OFFSET = 0x811c9dc5
 const FNV_PRIME = 0x01000193
@@ -62,15 +75,8 @@ const FNV_PRIME = 0x01000193
 /** A run-length tape of held inputs: `[steps, bits]`. */
 export type Tape = readonly (readonly [ticks: number, bits: number])[]
 
-/** One step of the real engine under one set of bits. */
-export function stepBits(world: RoomWorld, bits: number): void {
-  if (bits & TAPE_BIT.cast) castWand(world)
-  world.input.left = (bits & TAPE_BIT.left) !== 0
-  world.input.right = (bits & TAPE_BIT.right) !== 0
-  world.input.down = (bits & TAPE_BIT.down) !== 0
-  world.input.jump = (bits & TAPE_BIT.jump) !== 0
-  stepRoom(world, SIM_DT)
-}
+/** One step of the real engine under one set of bits: the route check's own step. */
+export const stepBits = stepRoute
 
 /** Steps as a tape: a cast always starts its own segment. */
 export function toTape(steps: readonly number[]): [number, number][] {
@@ -85,13 +91,7 @@ export function toTape(steps: readonly number[]): [number, number][] {
 
 /** The world a proof runs in: the real room with its foes, rifts and shots
  *  taken out. Its danger, if it has one, still runs. */
-export function proofWorld(level: LevelDef, rules?: Partial<RoomRules>): RoomWorld {
-  const world = createRoomWorld(level, rules)
-  world.enemies = []
-  world.mirrors = []
-  world.shots = []
-  return world
-}
+export const proofWorld = routeWorld
 
 export interface Replay {
   readonly won: boolean
@@ -103,19 +103,8 @@ export interface Replay {
 
 /** Play a tape on a world, stopping when the room is won or a life is lost. */
 export function playTape(world: RoomWorld, tape: Tape): Replay {
-  const lives = world.lives
-  let ticks = 0
-  let keyTick = -1
-  for (const [count, bits] of tape) {
-    for (let i = 0; i < count; i++) {
-      stepBits(world, i === 0 ? bits : bits & ~TAPE_BIT.cast)
-      ticks++
-      if (keyTick < 0 && world.doorOpen) keyTick = ticks
-      if (world.lives < lives) return { won: false, keyTick, ticks, lifeLost: true }
-      if (world.state === 'won') return { won: true, keyTick, ticks, lifeLost: false }
-    }
-  }
-  return { won: false, keyTick, ticks, lifeLost: false }
+  const { won, keyTick, ticks, lifeLost } = replayRoute(world, tape)
+  return { won, keyTick, ticks, lifeLost }
 }
 
 // ── the world copy ─────────────────────────────────────────────────────────
@@ -173,33 +162,38 @@ export function cloneWorld(world: RoomWorld): RoomWorld {
 // ── goals and keys ─────────────────────────────────────────────────────────
 
 /** What a proof must reach. `door`: take the key, then walk through the
- *  door. `reach-cell`: come to rest with the wand aimed at the cell. `touch`:
- *  the hero's body overlaps the cell. */
+ *  door. `reach-cell`: come to rest with the wand aimed at the cell. `stand`:
+ *  come to rest standing in the cell. `touch`: the hero's body overlaps the cell. */
 export type Goal =
   | { readonly kind: 'door' }
   | { readonly kind: 'reach-cell'; readonly cell: Cell }
+  | { readonly kind: 'stand'; readonly cell: Cell }
   | { readonly kind: 'touch'; readonly cell: Cell }
 
 export interface SolveOptions {
   readonly goal?: Goal
   /** Share of the room's own candle the route may use (default `BANDS.b`). */
   readonly share?: number
+  /** The most steps the route may take; overrides `share`. */
+  readonly limit?: number
+  /** The steps already taken before this search starts (a chain's later leg). */
+  readonly startTick?: number
   readonly rules?: Partial<RoomRules>
   readonly maxEdits?: number
   readonly nodeBudget?: number
   readonly timeoutMs?: number
   /** True when the room has a timed danger: the state key then carries the
-   *  danger's phase. */
+   *  danger's phase. Unsaid, a room's own danger decides (`TIMED_DANGERS`). */
   readonly timed?: boolean
   /** The danger's pending timers (roots, crumbles), already rounded to
-   *  `PHASE_TICKS`, as one number. */
+   *  `PHASE_TICKS`, as one number. Unsaid, `dangerTimers` in a timed room. */
   readonly timers?: (world: RoomWorld) => number
   /** A clock read in milliseconds (the spec passes `performance.now`). */
   readonly now?: () => number
 }
 
 export type Solution =
-  | { readonly ok: true; readonly tape: Tape; readonly ticks: number; readonly nodes: number; readonly stepped: number }
+  | { readonly ok: true; readonly tape: Tape; readonly ticks: number; readonly nodes: number; readonly stepped: number; readonly end: RoomWorld }
   | { readonly ok: false; readonly unproven: string; readonly nodes: number; readonly stepped: number }
 
 function terrainHash(world: RoomWorld): number {
@@ -208,13 +202,50 @@ function terrainHash(world: RoomWorld): number {
   return hash
 }
 
+/** One danger clock slice in seconds: pending timers are rounded to it. */
+const PHASE_SECONDS = PHASE_TICKS * SIM_DT
+/** The danger's own running clock: its phase is already in the key. */
+const DANGER_CLOCK = 't'
+
+/** The danger's pending timers as one number: every number in its running
+ *  state rounded to a phase slice, folded with FNV, the danger's own clock
+ *  left out (the phase carries it). 0 in a room with no danger. */
+export function dangerTimers(world: RoomWorld): number {
+  const danger = world.tower?.danger
+  if (!danger) return 0
+  let hash = FNV_OFFSET
+  const mix = (value: number): void => { hash = Math.imul(hash ^ (value | 0), FNV_PRIME) >>> 0 }
+  const fold = (value: unknown, top: boolean): void => {
+    if (typeof value === 'number') mix(Number.isFinite(value) ? Math.round(value / PHASE_SECONDS) : -1)
+    else if (typeof value === 'boolean') mix(value ? 1 : 2)
+    else if (typeof value === 'string') for (let i = 0; i < value.length; i++) mix(value.charCodeAt(i))
+    else if (Array.isArray(value)) { mix(value.length); for (const item of value) fold(item, false) }
+    else if (value && typeof value === 'object') {
+      for (const key of Object.keys(value).sort()) {
+        if (top && key === DANGER_CLOCK) continue
+        for (let i = 0; i < key.length; i++) mix(key.charCodeAt(i))
+        fold((value as Record<string, unknown>)[key], false)
+      }
+    }
+  }
+  fold(danger, true)
+  return hash
+}
+
+/** Whether a world's danger runs on a clock a route must respect. */
+export function timedWorld(world: RoomWorld): boolean {
+  const danger = world.level.tower?.danger
+  return !!danger && danger !== 'none' && TIMED_DANGERS.has(danger)
+}
+
 /** The state key of a rest: where the hero stands, which way she faces, the
  *  terrain, whether the key is taken, and the danger's phase and timers. */
 export function stateKey(world: RoomWorld, tick: number, options: Pick<SolveOptions, 'timed' | 'timers'> = {}): string {
   const restX = Math.round(world.player.x / REST_STEP)
   const row = Math.floor((world.player.y + world.player.h) / TILE)
-  const phase = options.timed ? Math.floor((tick % DANGER_PERIOD_TICKS) / PHASE_TICKS) : 0
-  const timers = options.timers ? options.timers(world) : 0
+  const timed = options.timed ?? timedWorld(world)
+  const phase = timed ? Math.floor((tick % DANGER_PERIOD_TICKS) / PHASE_TICKS) : 0
+  const timers = options.timers ? options.timers(world) : timed ? dangerTimers(world) : 0
   return `${restX},${row},${world.facing},${terrainHash(world)},${world.doorOpen ? 1 : 0},${phase},${timers}`
 }
 
@@ -240,7 +271,7 @@ function estimate(world: RoomWorld, goal: Goal): number {
     return best / PACE
   }
   // A wand aims one column beyond the hero's own.
-  return leg(x, cellX(goal.cell), goal.kind === 'reach-cell' ? TILE * 2 : TOUCH) / PACE
+  return leg(x, cellX(goal.cell), goal.kind === 'reach-cell' ? TILE * 2 : goal.kind === 'stand' ? 0 : TOUCH) / PACE
 }
 
 function reached(world: RoomWorld, goal: Goal): boolean {
@@ -248,6 +279,10 @@ function reached(world: RoomWorld, goal: Goal): boolean {
   if (goal.kind === 'reach-cell') {
     const aim = targetCell(world)
     return aim.col === goal.cell.col && aim.row === goal.cell.row
+  }
+  if (goal.kind === 'stand') {
+    const footRow = Math.floor((world.player.y + world.player.h - 1) / TILE)
+    return footRow === goal.cell.row && Math.floor(centerX(world) / TILE) === goal.cell.col
   }
   const p = world.player
   return p.x < (goal.cell.col + 1) * TILE && p.x + p.w > goal.cell.col * TILE
@@ -363,10 +398,13 @@ function runAction(start: RoomWorld, driver: Driver, goal: Goal, counter: { step
     }
     counter.stepped++
     steps.push(bits)
-    if (world.lives < lives || (world.state !== 'playing' && world.state !== 'won')) return null
-    if (reached(world, goal) && (goal.kind !== 'reach-cell' || (!active && atRest(world)))) {
+    if (world.lives < lives) return null
+    const restGoal = goal.kind === 'reach-cell' || goal.kind === 'stand'
+    if (reached(world, goal) && (!restGoal || (!active && atRest(world)))) {
       return { world, steps, edited, goal: true }
     }
+    // Any other end of the room (a vault's way out, a spent candle) ends the action unproven.
+    if (world.state !== 'playing' && world.state !== 'won') return null
     if (world.state === 'won') return null
     if (!active) {
       still = atRest(world) ? still + 1 : 0
@@ -441,8 +479,16 @@ export function routeLimit(level: LevelDef, share: number): number {
 
 /** Prove a room, or say why it is unproven. */
 export function solveRoom(level: LevelDef, options: SolveOptions = {}): Solution {
+  return solveFrom(proofWorld(level, options.rules), options)
+}
+
+/** Prove a goal from a world as it stands (it is not changed): settle the
+ *  hero, then search. The world's foes are whatever it holds. */
+export function solveFrom(start: RoomWorld, options: SolveOptions = {}): Solution {
   const goal = options.goal ?? { kind: 'door' }
-  const limit = routeLimit(level, options.share ?? BANDS.b)
+  const level = start.level
+  const limit = options.limit ?? routeLimit(level, options.share ?? BANDS.b)
+  const startTick = options.startTick ?? 0
   const maxEdits = options.maxEdits ?? MAX_EDITS
   const budget = options.nodeBudget ?? NODE_BUDGET
   const timeout = options.timeoutMs ?? SOLVE_TIMEOUT
@@ -451,7 +497,7 @@ export function solveRoom(level: LevelDef, options: SolveOptions = {}): Solution
   const counter = { stepped: 0 }
 
   // Settle the start: the hero begins just above her start cell.
-  const world = proofWorld(level, options.rules)
+  const world = cloneWorld(start)
   const steps: number[] = []
   let still = 0
   for (let tick = 0; tick < FALL_LIMIT && still < SETTLE_TICKS; tick++) {
@@ -465,16 +511,17 @@ export function solveRoom(level: LevelDef, options: SolveOptions = {}): Solution
   const root: SearchNode = {
     world, cost: steps.length, edits: 0, made: 0, parent: null, steps, score: steps.length + GREED * estimate(world, goal),
   }
-  if (reached(world, goal)) return { ok: true, tape: tapeOf(root), ticks: root.cost, nodes: 0, stepped: counter.stepped }
+  if (reached(world, goal)) return { ok: true, tape: tapeOf(root), ticks: root.cost, nodes: 0, stepped: counter.stepped, end: world }
 
+  const keyOf = (node: { world: RoomWorld; cost: number }): string => stateKey(node.world, startTick + node.cost, options)
   const frontier = new Frontier()
   const best = new Map<string, number>()
   frontier.push(root)
-  best.set(stateKey(root.world, root.cost, options), root.cost)
+  best.set(keyOf(root), root.cost)
   let nodes = 0
   while (frontier.size) {
     const node = frontier.pop()!
-    if ((best.get(stateKey(node.world, node.cost, options)) ?? Infinity) < node.cost) continue
+    if ((best.get(keyOf(node)) ?? Infinity) < node.cost) continue
     if (++nodes > budget) return { ok: false, unproven: `node budget (${budget}) spent`, nodes, stepped: counter.stepped }
     if (now() - started > timeout) return { ok: false, unproven: `timed out after ${timeout} ms`, nodes, stepped: counter.stepped }
     for (const driver of actions()) {
@@ -490,12 +537,132 @@ export function solveRoom(level: LevelDef, options: SolveOptions = {}): Solution
         world: out.world, cost, edits, made, parent: node, steps: out.steps,
         score: cost + GREED * estimate(out.world, goal) + EDIT_TICKS * made,
       }
-      if (out.goal) return { ok: true, tape: tapeOf(child), ticks: cost, nodes, stepped: counter.stepped }
-      const key = stateKey(out.world, cost, options)
+      if (out.goal) return { ok: true, tape: tapeOf(child), ticks: cost, nodes, stepped: counter.stepped, end: out.world }
+      const key = keyOf(child)
       if ((best.get(key) ?? Infinity) <= cost) continue
       best.set(key, cost)
       frontier.push(child)
     }
   }
   return { ok: false, unproven: 'every reachable rest was tried', nodes, stepped: counter.stepped }
+}
+
+// ── Tower rooms ────────────────────────────────────────────────────────────
+
+/** A cell a Tower room must let the hero reach, besides its route. */
+export interface Reach {
+  readonly what: string
+  readonly cell: Cell
+  readonly ok: boolean
+  readonly why?: string
+}
+
+export type TowerSolution =
+  | { readonly ok: true; readonly route: Tape; readonly ticks: number; readonly nodes: number; readonly stepped: number; readonly reaches: readonly Reach[] }
+  | { readonly ok: false; readonly unproven: string; readonly nodes: number; readonly stepped: number; readonly reaches: readonly Reach[] }
+
+type SolveBudget = Pick<SolveOptions, 'nodeBudget' | 'timeoutMs' | 'now' | 'maxEdits'>
+
+/** Legs solved one after another from where the last one ended. */
+class Chain {
+  readonly #room: TowerRoom
+  readonly #budget: SolveBudget
+  readonly #limit: number
+  #world: RoomWorld
+  #steps: number[] = []
+  nodes = 0
+  stepped = 0
+
+  constructor(room: TowerRoom, budget: SolveBudget) {
+    this.#room = room
+    this.#budget = budget
+    this.#limit = routeTickLimit(room)
+    this.#world = towerRouteWorld(room)
+  }
+
+  get ticks(): number { return this.#steps.length }
+  get tape(): Tape { return toTape(this.#steps) }
+  get world(): RoomWorld { return this.#world }
+
+  /** Solve one more leg; true when it was proven and joined the chain. */
+  leg(goal: Goal): Solution {
+    const solution = solveFrom(this.#world, { ...this.#budget, goal, limit: this.#limit - this.ticks, startTick: this.ticks })
+    this.nodes += solution.nodes
+    this.stepped += solution.stepped
+    if (solution.ok) {
+      for (const [count, bits] of solution.tape) {
+        for (let i = 0; i < count; i++) this.#steps.push(i === 0 ? bits : bits & ~TAPE_BIT.cast)
+      }
+      this.#world = solution.end
+    }
+    return solution
+  }
+
+  /** The cells the chain's route has touched so far, replayed afresh. */
+  touched(cells: readonly Cell[]): boolean[] {
+    const replay = replayRoute(towerRouteWorld(this.#room), this.tape, cells)
+    return replay.touched.map(tick => tick >= 0)
+  }
+}
+
+const distance = (world: RoomWorld, cell: Cell): number =>
+  Math.abs(centerX(world) - cellX(cell)) + Math.abs(world.player.y + world.player.h / 2 - (cell.row * TILE + TILE / 2))
+
+/** Search for one more cell from the room's start, and say whether it was found. */
+function reachFrom(room: TowerRoom, what: string, cell: Cell, goal: Goal, budget: SolveBudget, counter: { nodes: number; stepped: number }): Reach {
+  const solution = solveFrom(towerRouteWorld(room), { ...budget, goal, limit: routeTickLimit(room) })
+  counter.nodes += solution.nodes
+  counter.stepped += solution.stepped
+  return solution.ok ? { what, cell, ok: true } : { what, cell, ok: false, why: solution.unproven }
+}
+
+/** Prove a Tower room as its role asks, and find the route its text carries.
+ *  Pool rooms also prove their keepsake slot and vault door can be cast at,
+ *  and boss rooms that every stand can be stood in; each of those searches
+ *  is reported in `reaches`, and a room any of them fails is unproven (they
+ *  are authoring proofs: the text carries only the route). */
+export function solveTowerRoom(room: TowerRoom, budget: SolveBudget = {}): TowerSolution {
+  const marks = room.level.tower?.marks
+  if (!marks) return { ok: false, unproven: 'the room has no tower words', nodes: 0, stepped: 0, reaches: [] }
+  const counter = { nodes: 0, stepped: 0 }
+  const reaches: Reach[] = []
+  if (room.role === 'pool') {
+    if (marks.keepsake) reaches.push(reachFrom(room, 'keepsake', marks.keepsake, { kind: 'reach-cell', cell: marks.keepsake }, budget, counter))
+    if (marks.vaultDoor) reaches.push(reachFrom(room, 'vault-door', marks.vaultDoor, { kind: 'reach-cell', cell: marks.vaultDoor }, budget, counter))
+  }
+  if (room.role === 'boss') {
+    for (const stand of marks.stands) reaches.push(reachFrom(room, 'stand', stand, { kind: 'stand', cell: stand }, budget, counter))
+  }
+
+  const chain = new Chain(room, budget)
+  const fail = (unproven: string): TowerSolution =>
+    ({ ok: false, unproven, nodes: chain.nodes + counter.nodes, stepped: chain.stepped + counter.stepped, reaches })
+  const unreached = reaches.find(reach => !reach.ok)
+  if (unreached) return fail(`the ${unreached.what} at ${unreached.cell.col},${unreached.cell.row} cannot be reached: ${unreached.why ?? 'no search found it'}`)
+  const done = (): TowerSolution =>
+    ({ ok: true, route: chain.tape, ticks: chain.ticks, nodes: chain.nodes + counter.nodes, stepped: chain.stepped + counter.stepped, reaches })
+
+  if (room.role === 'landing') {
+    const exit = chain.leg({ kind: 'touch', cell: marks.exit! })
+    if (!exit.ok) return fail(`the way out: ${exit.unproven}`)
+    const stair = chain.leg({ kind: 'door' })
+    return stair.ok ? done() : fail(`the stair: ${stair.unproven}`)
+  }
+  if (room.role === 'vault') {
+    const glints = marks.glints
+    for (;;) {
+      const touched = chain.touched(glints)
+      if (touched.filter(Boolean).length >= VAULT_ROUTE_SPOTS) break
+      const left = glints.filter((_, index) => !touched[index]).sort((a, b) => distance(chain.world, a) - distance(chain.world, b))
+      let gathered = false
+      for (const glint of left) {
+        if (chain.leg({ kind: 'touch', cell: glint }).ok) { gathered = true; break }
+      }
+      if (!gathered) return fail(`only ${touched.filter(Boolean).length} glint spots can be touched in time, not ${VAULT_ROUTE_SPOTS}`)
+    }
+    const exit = chain.leg({ kind: 'touch', cell: marks.vaultExit! })
+    return exit.ok ? done() : fail(`the vault exit: ${exit.unproven}`)
+  }
+  const route = chain.leg({ kind: 'door' })
+  return route.ok ? done() : fail(route.unproven)
 }

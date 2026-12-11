@@ -1,8 +1,7 @@
 import { LIFE_FULL } from '../engine/constants.js'
 import { BRICK, WALL, fromAscii, type Cell, type CombatSkillId, type LevelDef } from './room-format.js'
 
-// NES terrain is two bytes per row, twelve rows per room:
-// https://datacrystal.tcrf.net/wiki/Solomon%27s_Key/ROM_map
+// A room is sixteen squares wide and twelve high.
 export const ROOM_COLS = 16
 export const ROOM_ROWS = 12
 
@@ -71,10 +70,10 @@ export function squareEntrance(roomId: string, cell: Cell): string {
 export function describeRequirement(requirement?: SigilRequirement): string {
   if (!requirement) return 'Open passage'
   if (requirement.kind === 'all') return requirement.requirements.map(describeRequirement).join(' + ')
-  if (requirement.kind === 'hexagon') return 'Central hexagon'
-  if (requirement.kind === 'star') return 'Complete Star of David'
-  if (requirement.point !== undefined) return `Triangle ${requirement.point + 1}`
-  return `${requirement.count ?? 1} triangle${(requirement.count ?? 1) === 1 ? '' : 's'}`
+  if (requirement.kind === 'hexagon') return 'Heart cell'
+  if (requirement.kind === 'star') return 'The whole Hexagon'
+  if (requirement.point !== undefined) return `Wedge ${requirement.point + 1}`
+  return `${requirement.count ?? 1} wedge${(requirement.count ?? 1) === 1 ? '' : 's'}`
 }
 
 /** Remade rooms take a new id: a room is seeded into the hive ONCE and never
@@ -84,9 +83,9 @@ const EDITION = 'ii'
 export function roomId(labyrinthId: string, suffix: string): string { return `${labyrinthId}-${suffix}-${EDITION}` }
 
 export const LABYRINTHS: LabyrinthDef[] = [
-  { id: 'sunseed', name: 'Sunseed Rooms', description: 'Find two more points and the central hexagon.', entryRoomId: roomId('sunseed', 'porch'), requires: { kind: 'triangle', point: 0 }, goalRelicId: 'sunseed-center', color: '#efbd58' },
-  { id: 'tideglass', name: 'Tideglass Rooms', description: 'Find the remaining points to assemble your star.', entryRoomId: roomId('tideglass', 'porch'), requires: { kind: 'all', requirements: [{ kind: 'hexagon' }, { kind: 'triangle', point: 1 }, { kind: 'triangle', point: 2 }] }, goalRelicId: 'tideglass-point-5', color: '#58c5c5' },
-  { id: 'starbloom', name: 'Pyramid of Accord', description: 'Open the star passages and reach the heart of the pyramid.', entryRoomId: roomId('starbloom', 'porch'), requires: { kind: 'star' }, goalRelicId: 'starbloom-heart', color: '#b693ed' },
+  { id: 'sunseed', name: 'Sunseed Rooms', description: 'Find two more wedges and the heart cell.', entryRoomId: roomId('sunseed', 'porch'), requires: { kind: 'triangle', point: 0 }, goalRelicId: 'sunseed-center', color: '#efbd58' },
+  { id: 'tideglass', name: 'Tideglass Rooms', description: 'Find the last wedges to make your hexagon whole.', entryRoomId: roomId('tideglass', 'porch'), requires: { kind: 'all', requirements: [{ kind: 'hexagon' }, { kind: 'triangle', point: 1 }, { kind: 'triangle', point: 2 }] }, goalRelicId: 'tideglass-point-5', color: '#58c5c5' },
+  { id: 'starbloom', name: 'Pyramid of Accord', description: 'Open the hexagon passages and reach the heart of the pyramid.', entryRoomId: roomId('starbloom', 'porch'), requires: { kind: 'star' }, goalRelicId: 'starbloom-heart', color: '#b693ed' },
 ]
 
 // ── the rooms ────────────────────────────────────────────────────────────
@@ -106,8 +105,8 @@ export const LABYRINTHS: LabyrinthDef[] = [
 //             : an empty square hiding a make-then-break find
 //   finds — what the room hides, in the same legend. A pickup over a brick
 //           is buried in it: break the brick. Over `.` it is a wand secret:
-//           cast into the empty square. Over `:` it is the classic Solomon
-//           find: the first cast walls it in, and breaking that brick pays.
+//           cast into the empty square. Over `:` it is a deep find: the
+//           first cast walls it in, and breaking that brick pays.
 
 const DOOR_MARKS: Readonly<Record<string, string>> = { '<': 'return', '>': 'deeper', '^': 'fold', '!': 'home', '?': 'loop' }
 /** The way ON waits for the room's key; the way back never does. */
@@ -122,7 +121,7 @@ interface RoomPlan {
   readonly finds?: readonly string[]
   /** Barrier cells (drawn as `.`): stone until their skill is in the kit. */
   readonly barriers?: readonly { readonly col: number; readonly row: number; readonly needs: CombatSkillId }[]
-  /** Starting sand; a full meter when absent. */
+  /** Starting candle; a full one when absent. */
   readonly life?: number
 }
 interface DrawnRoom {
@@ -185,14 +184,14 @@ const WAYS: Readonly<Record<string, { onward: SigilRequirement; inward: SigilReq
 
 const RELICS: Readonly<Record<string, Partial<Record<RoomSuffix, Omit<RoomRelic, 'col' | 'row'>>>>> = {
   sunseed: {
-    porch: { id: 'sunseed-point-1', kind: 'triangle', point: 1, lore: 'The terrace kept this point. The steps above hold another.' },
+    porch: { id: 'sunseed-point-1', kind: 'triangle', point: 1, lore: 'The terrace kept this wedge. The steps above hold another.' },
     steps: { id: 'sunseed-point-2', kind: 'triangle', point: 2, lore: 'The high fold returns through the garden. Its center opens Tideglass.' },
-    heart: { id: 'sunseed-center', kind: 'hexagon', lore: 'A star needs a heart. Join this center with your first three points at Tideglass.' },
+    heart: { id: 'sunseed-center', kind: 'hexagon', lore: 'A hexagon needs a heart. Join this cell with your first three wedges at Tideglass.' },
   },
   tideglass: {
-    porch: { id: 'tideglass-point-3', kind: 'triangle', point: 3, lore: 'Moonlit glass carries the fourth point. Follow the steps upward.' },
-    steps: { id: 'tideglass-point-4', kind: 'triangle', point: 4, lore: 'The last point sleeps in the garden beyond the fold.' },
-    heart: { id: 'tideglass-point-5', kind: 'triangle', point: 5, lore: 'Six points around one heart: the Pyramid of Accord now hears your star.' },
+    porch: { id: 'tideglass-point-3', kind: 'triangle', point: 3, lore: 'Moonlit glass carries the fourth wedge. Follow the steps upward.' },
+    steps: { id: 'tideglass-point-4', kind: 'triangle', point: 4, lore: 'The last wedge sleeps in the garden beyond the fold.' },
+    heart: { id: 'tideglass-point-5', kind: 'triangle', point: 5, lore: 'Six wedges around one heart: the Pyramid of Accord now hears your hexagon.' },
   },
   starbloom: {
     heart: { id: 'starbloom-heart', kind: 'star', lore: 'Every path has a way home. The pyramid is awake.' },
@@ -300,7 +299,7 @@ const ROOM_PLANS: Readonly<Record<string, Readonly<Record<RoomSuffix, RoomPlan>>
     // it — its tomb is your stair. The key waits where it walked; the
     // hexagon waits under the ghost.
     heart: {
-      name: 'The Hexagon Garden', depth: 1,
+      name: 'The Heart Garden', depth: 1,
       art: [
         '################',
         '#...........:..#',
@@ -431,7 +430,7 @@ const ROOM_PLANS: Readonly<Record<string, Readonly<Record<RoomSuffix, RoomPlan>>
     // terrace from the step below and both walk into the gap in turn — the
     // key was in the stone you broke. Then the point, under the ghost.
     heart: {
-      name: 'Six-Point Garden', depth: 1,
+      name: 'Six-Wedge Garden', depth: 1,
       art: [
         '################',
         '#.......h......#',
