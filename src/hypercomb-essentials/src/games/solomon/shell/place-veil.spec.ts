@@ -1,8 +1,45 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PlaceVeil, VEIL_MS, VEIL_SWAP, VEIL_ZOOM, veilAlpha, veilBlock, veilGridPicture, veilScale } from './place-veil.js'
+import {
+  PlaceVeil, VEIL_FADE_MS, VEIL_IRIS_EDGE, VEIL_MS, VEIL_SWAP, VEIL_ZOOM, veilAlpha, veilBlock, veilGridPicture, veilIrisRadius, veilScale,
+  type VeilLeg,
+} from './place-veil.js'
 
-afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren() })
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  document.body.replaceChildren()
+  delete (window as { matchMedia?: unknown }).matchMedia
+})
+
+/** A 2D context that records what is asked of it. */
+function recordingContext(calls: Array<[string, unknown[]]>): CanvasRenderingContext2D {
+  const state: Record<string, unknown> = {}
+  return new Proxy(state, {
+    get(target, key) {
+      if (typeof key !== 'string') return undefined
+      if (key in target) return target[key]
+      return (...args: unknown[]) => {
+        calls.push([key, args])
+        if (key === 'createRadialGradient') return { addColorStop: (...stop: unknown[]) => calls.push(['addColorStop', stop]) }
+        return undefined
+      }
+    },
+    set(target, key, value) { target[key as string] = value; return true },
+  }) as unknown as CanvasRenderingContext2D
+}
+
+/** Frames run only when the spec says so. */
+function manualFrames(): (at: number) => void {
+  let next: FrameRequestCallback | null = null
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { next = callback; return 1 })
+  vi.stubGlobal('cancelAnimationFrame', () => { next = null })
+  return at => { const callback = next; next = null; callback?.(at) }
+}
+
+function stillness(wanted: boolean): void {
+  (window as { matchMedia?: unknown }).matchMedia = (query: string) => ({ matches: wanted && query.includes('reduce'), media: query })
+}
 
 describe('the veil: the one way into any place', () => {
   it('takes about a second: the old place breaks up, the new one resolves, then the veil lifts', () => {
@@ -48,7 +85,7 @@ describe('the veil: the one way into any place', () => {
     expect(filled[0]![0]).toMatch(/^rgb\(2\d\d/)
   })
 
-  it('without a canvas, or under reduced motion, the swap simply happens', () => {
+  it('without a canvas the swap simply happens', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     const host = document.createElement('div')
     document.body.append(host)
@@ -62,5 +99,92 @@ describe('the veil: the one way into any place', () => {
     expect(host.style.transform).toBe('')
     veil.dispose()
     expect(host.querySelector('canvas.sol-veil')).toBeNull()
+  })
+
+  it('closes an iris on the entrance while leaving and opens it again while arriving', () => {
+    const width = 800, height = 500, widest = Math.hypot(width, height), smallest = 0.08 * Math.min(width, height)
+    expect(veilIrisRadius(0, width, height)).toBeCloseTo(widest, 6)
+    expect(veilIrisRadius(VEIL_SWAP, width, height)).toBeCloseTo(smallest, 6)
+    expect(veilIrisRadius(0.82, width, height)).toBeCloseTo(widest, 6)
+    expect(veilIrisRadius(1, width, height)).toBeCloseTo(widest, 6)
+    let last = Infinity
+    for (let t = 0; t < VEIL_SWAP; t += 0.02) {
+      const radius = veilIrisRadius(t, width, height)
+      expect(radius).toBeLessThanOrEqual(last)
+      last = radius
+    }
+    last = 0
+    for (let t = VEIL_SWAP; t <= 0.82; t += 0.02) {
+      const radius = veilIrisRadius(t, width, height)
+      expect(radius).toBeGreaterThanOrEqual(last)
+      last = radius
+    }
+    expect(VEIL_IRIS_EDGE).toBe(0.12)
+  })
+
+  it('darkens outside the iris on every leg unless the leg sets iris: false', () => {
+    const calls: Array<[string, unknown[]]> = []
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => recordingContext(calls) as never)
+    stillness(false)
+    const frame = manualFrames()
+    const host = document.createElement('div')
+    document.body.append(host)
+    vi.spyOn(host, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 400, height: 300, right: 400, bottom: 300, x: 0, y: 0, toJSON: () => ({}) })
+    const veil = new PlaceVeil(host)
+    const gradients = (): unknown[][] => calls.filter(([name]) => name === 'createRadialGradient').map(([, args]) => args)
+    const leg = (iris?: boolean): VeilLeg => ({ element: host, picture: null, origin: [0.25, 0.5], scale: 2, ...(iris === undefined ? {} : { iris }) })
+    let swaps = 0
+    veil.play({ leave: leg(), arrive: leg(), onSwap: () => swaps++ })
+    frame(1)
+    frame(1 + VEIL_MS * 0.3)
+    const [x, y, inner, , , outer] = gradients().at(-1) as number[]
+    expect([x, y]).toEqual([100, 150])
+    expect(outer).toBeCloseTo(veilIrisRadius(0.3, 400, 300), 6)
+    expect(inner).toBeCloseTo(outer! * 0.88, 6)
+    expect(calls.some(([name, args]) => name === 'addColorStop' && args[1] === '#060a14')).toBe(true)
+    frame(1 + VEIL_MS)
+    expect(swaps).toBe(1)
+    calls.length = 0
+    veil.play({ leave: leg(false), arrive: leg(false), onSwap: () => swaps++ })
+    frame(1)
+    frame(1 + VEIL_MS * 0.3)
+    frame(1 + VEIL_MS * 0.6)
+    expect(gradients()).toEqual([])
+    veil.dispose()
+  })
+
+  it('under reduced motion, cross-fades the place you leave for 240 ms, whole, and swaps once', () => {
+    const calls: Array<[string, unknown[]]> = []
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => recordingContext(calls) as never)
+    stillness(true)
+    const frame = manualFrames()
+    const host = document.createElement('div')
+    document.body.append(host)
+    vi.spyOn(host, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 400, height: 300, right: 400, bottom: 300, x: 0, y: 0, toJSON: () => ({}) })
+    const veil = new PlaceVeil(host)
+    const canvas = host.querySelector('canvas.sol-veil') as HTMLCanvasElement
+    const painted: number[] = []
+    const picture = { cols: 12, rows: 9, paint: (_ctx: CanvasRenderingContext2D, block: number) => painted.push(block) }
+    const order: string[] = []
+    veil.play({
+      leave: { element: host, picture, origin: [0.5, 0.5], scale: 2.6 },
+      arrive: { element: host, picture, origin: [0.5, 0.5], scale: 1.2 },
+      onSwap: () => order.push('swap'), onDone: () => order.push('done'),
+    })
+    expect(VEIL_FADE_MS).toBe(240)
+    expect(order).toEqual(['swap'])
+    expect(painted).toEqual([1])
+    expect(canvas.hidden).toBe(false)
+    expect(calls.some(([name]) => name === 'createRadialGradient')).toBe(false)
+    frame(10)
+    frame(10 + VEIL_FADE_MS / 2)
+    expect(Number(canvas.style.opacity)).toBeCloseTo(0.5, 6)
+    expect(host.style.transform).toBe('')
+    expect(painted).toEqual([1])
+    frame(10 + VEIL_FADE_MS)
+    expect(order).toEqual(['swap', 'done'])
+    expect(canvas.hidden).toBe(true)
+    expect(canvas.style.opacity).toBe('')
+    veil.dispose()
   })
 })

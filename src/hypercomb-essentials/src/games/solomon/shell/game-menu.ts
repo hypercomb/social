@@ -1,7 +1,9 @@
-/** The game's own menu: a settings screen over the Solomon's Key star, its
+/** The game's own menu: a settings screen over the Hexwright sigil, its
  *  options a locked hive of hexagon tiles. The options are data — the shell
  *  reads them from a standard layer (`SolomonTileSurface.ensureMenu`), one tile
- *  per option — so this file only draws what it is handed and reports picks. */
+ *  per option — so this file only draws what it is handed and reports picks.
+ *  Under the tiles sits one footer row, "Options · Tab": chrome the menu draws
+ *  itself, never a tile and never a menu action, so a seeded menu never changes. */
 
 import type { MenuOption } from '../hive/menu-words.js'
 
@@ -48,28 +50,32 @@ export interface GameMenuHooks {
   detail?(option: MenuOption): string
   /** Come back out of the menu. Without it the menu just closes. */
   back?(): void
+  /** Opens the options. With it, the menu draws its footer row. */
+  options?(): void
 }
+
+/** The footer row's words: what it opens, and the key that opens it anywhere. */
+export const MENU_OPTIONS_ROW = 'Options · Tab'
+
 
 const SVG = 'http://www.w3.org/2000/svg'
 
+/** The Hexwright sigil: a hexagon of six wedges round a heart cell, drawn
+ *  in the same orientation as the hive's tiles. */
 function sigil(): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg')
   svg.setAttribute('class', 'sol-menu-sigil')
-  svg.setAttribute('viewBox', '0 0 200 200')
+  svg.setAttribute('viewBox', '0 0 100 100')
   svg.setAttribute('aria-hidden', 'true')
-  for (const r of [94, 86]) {
-    const circle = document.createElementNS(SVG, 'circle')
-    circle.setAttribute('cx', '100'); circle.setAttribute('cy', '100'); circle.setAttribute('r', String(r))
-    svg.append(circle)
-  }
-  for (const points of [
-    '100,14 174.48,143 25.52,143',
-    '100,186 25.52,57 174.48,57',
-    '149.65,100 124.83,143 75.17,143 50.35,100 75.17,57 124.83,57',
-  ]) {
-    const polygon = document.createElementNS(SVG, 'polygon')
-    polygon.setAttribute('points', points)
-    svg.append(polygon)
+  for (const [d, className] of [
+    ['M50 6 L88.1 28 L88.1 72 L50 94 L11.9 72 L11.9 28 Z', 'sol-menu-sigil-outer'],
+    ['M50 28 L69.05 39 L69.05 61 L50 72 L30.95 61 L30.95 39 Z', 'sol-menu-sigil-heart'],
+    ['M50 6 L50 28 M88.1 28 L69.05 39 M88.1 72 L69.05 61 M50 94 L50 72 M11.9 72 L30.95 61 M11.9 28 L30.95 39', 'sol-menu-sigil-spokes'],
+  ] as const) {
+    const path = document.createElementNS(SVG, 'path')
+    path.setAttribute('d', d)
+    path.setAttribute('class', className)
+    svg.append(path)
   }
   return svg
 }
@@ -95,7 +101,7 @@ export class GameMenu {
     this.element.hidden = true
     this.element.setAttribute('role', 'dialog')
     this.element.setAttribute('aria-modal', 'true')
-    this.element.setAttribute('aria-label', 'Solomon’s Key menu')
+    this.element.setAttribute('aria-label', 'Hexwright menu')
     const panel = node('div', 'sol-menu-panel')
     const header = node('div', 'sol-menu-status')
     header.append(...status)
@@ -103,7 +109,15 @@ export class GameMenu {
     this.#hive.setAttribute('role', 'group')
     this.#hive.setAttribute('aria-label', 'Menu options')
     this.#hive.dataset['locked'] = 'true'
-    panel.append(node('span', 'sol-menu-mark', '✡'), node('h2', 'sol-menu-title', 'Solomon’s Key'), header, this.#hive)
+    panel.append(node('span', 'sol-menu-mark', '⬡'), node('h2', 'sol-menu-title', 'Hexwright'), header, this.#hive)
+    if (hooks.options) {
+      const open = hooks.options
+      const row = node('button', 'sol-menu-footer', MENU_OPTIONS_ROW)
+      row.type = 'button'
+      row.setAttribute('aria-haspopup', 'dialog')
+      row.addEventListener('click', () => open())
+      panel.append(row)
+    }
     this.element.append(sigil(), panel)
     // Moves like a hive: a left click on a tile goes in, a left click on the
     // space around the tiles comes back out (the right button is the shell's).
@@ -143,8 +157,8 @@ export class GameMenu {
     if (!this.isOpen) return false
     if (key === 'escape') { this.close(); return true }
     if (key === 'enter' || key === ' ') {
-      const tile = this.#tiles.find(candidate => candidate === document.activeElement)
-      if (tile && !tile.disabled) tile.click()
+      const focused = document.activeElement
+      if (focused instanceof HTMLButtonElement && !focused.disabled && this.element.contains(focused)) focused.click()
       return true
     }
     if (!['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'].includes(key)) return false
@@ -205,7 +219,7 @@ export const GAME_MENU_CSS = `
 .sol-menu[hidden]{display:none}
 .sol-menu::before{content:'';position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(1.5px 1.5px at 12% 18%,#fff9 50%,transparent 52%),radial-gradient(1px 1px at 30% 72%,#fff7 50%,transparent 52%),radial-gradient(1.5px 1.5px at 58% 12%,#fffa 50%,transparent 52%),radial-gradient(1px 1px at 76% 64%,#fff8 50%,transparent 52%),radial-gradient(1.5px 1.5px at 88% 30%,#fff9 50%,transparent 52%),radial-gradient(1px 1px at 44% 88%,#fff6 50%,transparent 52%),radial-gradient(1px 1px at 8% 80%,#fff7 50%,transparent 52%),radial-gradient(1.5px 1.5px at 94% 86%,#fff8 50%,transparent 52%)}
 .sol-menu-sigil{position:absolute;left:50%;top:50%;width:min(94vmin,780px);height:min(94vmin,780px);transform:translate(-50%,-50%);opacity:.2;pointer-events:none}
-.sol-menu-sigil circle,.sol-menu-sigil polygon{fill:none;stroke:#e9c46a;stroke-width:1.1}
+.sol-menu-sigil{color:#e9c46a}.sol-menu-sigil path{fill:none;stroke:currentColor;stroke-width:2.2}.sol-menu-sigil .sol-menu-sigil-heart{fill:currentColor;fill-opacity:.18}
 .sol-menu-panel{position:relative;margin:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:28px 20px}
 .sol-menu-mark{font-size:22px;color:#f2d38a;text-shadow:0 0 14px #f2d38a88}
 .sol-menu-title{margin:0;font:600 clamp(26px,4.2vw,40px)/1.1 Georgia,'Times New Roman',serif;letter-spacing:.06em;color:#f2d38a;text-shadow:0 2px 14px #000a}
@@ -222,5 +236,7 @@ export const GAME_MENU_CSS = `
 .sol-menu-tile:hover,.sol-menu-tile:focus-visible{transform:scale(1.06);filter:brightness(1.15);outline:none}
 .sol-menu-tile:hover::before,.sol-menu-tile:focus-visible::before{background:radial-gradient(ellipse at 50% 30%,#44619e,#1d2c52 70%)}
 .sol-menu-tile:disabled{cursor:default;transform:none;filter:saturate(.15) brightness(.65)}
+.sol-menu-footer{margin-top:16px;padding:6px 14px;border:1px solid #f2d38a55;border-radius:4px;background:#101a33cc;color:#f2d38a;font:12px/1.3 system-ui,sans-serif;letter-spacing:.04em;cursor:pointer}
+.sol-menu-footer:hover,.sol-menu-footer:focus-visible{background:#1d2c52;outline:2px solid #ffdc96;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.sol-menu-tile,.sol-menu-tile::before{transition:none}}
 `

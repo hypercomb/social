@@ -28,10 +28,10 @@ import { canvasContext } from '../art/island-paint.js'
 import { PLAYER_LOOK, drawWalker, type WalkerLook } from '../art/island-sprites.js'
 import type { ChamberFoeKind } from '../places/chamber.js'
 
-/** A cave goblin: green, in leather, no hat. */
+/** A bramble imp: green, in leather, no hat. */
 const PROWLER_LOOK: WalkerLook = { skin: '#86a85c', hair: '#2b3a22', robe: '#4a3a2b', trim: '#a08a58' }
 
-function foeName(kind: ChamberFoeKind): string { return kind === 'flitter' ? 'bat' : 'cave goblin' }
+function foeName(kind: ChamberFoeKind): string { return kind === 'flitter' ? 'bat' : 'bramble imp' }
 
 /** A bat on the wing: two membranes beating, a small body, ears, and eyes
  *  that go red when it has you. */
@@ -728,7 +728,7 @@ export class ChamberView {
     const kind = this.#definition.foes?.find(foe => foe.id === id)?.kind ?? 'prowler'
     return kind === 'flitter'
       ? 'A bat gets its claws in you. You come to where you came in, torch still burning.'
-      : 'A cave goblin catches you. You come to where you came in, torch still burning.'
+      : 'A bramble imp catches you. You come to where you came in, torch still burning.'
   }
 
   #drawPlayer(): void {
@@ -845,7 +845,7 @@ const CHAMBER_VIEW_CSS = `
 .sol-chamber-feature-artifact{background:rgba(74,44,88,.8);box-shadow:inset 0 0 0 1px #d9a0ff}
 .sol-chamber-block{position:absolute;left:calc((var(--col) + .5) / var(--cols) * 100%);top:calc((var(--row) + .5) / var(--rows) * 100%);transform:translate(-50%,-50%);width:calc(100% / var(--cols) * .72);height:calc(100% / var(--rows) * .72);border-radius:3px;pointer-events:none}
 .sol-chamber-block-stone{background:linear-gradient(145deg,#9fa6ad,#5e646b);box-shadow:inset 0 0 0 1px #2c2f33}
-.sol-chamber-block-barrel{background:radial-gradient(circle at 40% 30%,#c48a4a,#6b4522);border-radius:40%}
+.sol-chamber-block-barrel{background:radial-gradient(circle at 40% 30%,#c48a4a,#6b4522);border-radius:50%}
 .sol-chamber-player{position:absolute;width:calc(100% / var(--cols) * 1.5);transform:translate(-50%,-72%);pointer-events:none;z-index:3}
 .sol-chamber-foe{position:absolute;width:calc(100% / var(--cols) * 1.4);transform:translate(-50%,-70%);pointer-events:none;z-index:2}
 .sol-chamber-foe-flitter{transform:translate(-50%,-62%)}

@@ -1,23 +1,29 @@
-// A side-view cavern as a place you walk: one canvas, the Solomon renderer
-// drawing the whole cavern in world units, and a camera following Dana along
+// A side-view cavern as a place you walk: one canvas, the game's renderer
+// drawing the whole cavern in world units, and a camera following Wren along
 // it — smooth side to side, eased up and down but never letting a long fall
 // carry her out of view. The mouth takes her back up; the way deeper, and
-// any square a story has made lead elsewhere, take her on.
+// any square a story has made lead elsewhere, take her on. Under the cavern
+// runs the strip of what she holds, each item with its tooltip.
 
 import { SIM_DT, TILE } from '../engine/constants.js'
 import { BRICK, CRACKED, WALL, type Cell } from '../rooms/room-format.js'
 import { Renderer } from '../art/renderer.js'
+import { HELD_H, heldBoxes, type HeldBox } from '../art/hud.js'
+import { DEFAULT_OPTIONS } from '../hive/options-doc.js'
+import { NOTHING_OFF } from '../parts/parts-switch.js'
 import { SideCavernRun, type SideCavernDefinition } from '../places/side-cavern.js'
 import { squareName } from '../rooms/labyrinth-rooms.js'
 import type { MoveInput } from '../places/chamber.js'
 import type { PlaceSeed, StorySeat } from '../places/place.js'
 import { VEIL_ZOOM, veilGridPicture, type VeilDirection, type VeilLeg, type VeilPicture, type VeilRgb } from './place-veil.js'
 import type { PlaceRuntime, RuntimeArrival, RuntimeShell } from './place-runtimes.js'
+import { heldItems, mountHeldRow, watchHeldStrip, type HeldItem, type HeldRow } from './held-items.js'
+import { HeldTooltip } from './held-tooltip.js'
 
 /** The window onto the cavern, in squares. */
 const VIEW_COLS = 20
 const VIEW_ROWS = 12
-/** How fast the camera closes on Dana (per second): side to side, up and down. */
+/** How fast the camera closes on Wren (per second): side to side, up and down. */
 const X_FOLLOW = 9
 const Y_FOLLOW = 5
 
@@ -46,8 +52,18 @@ export class SideCavernRuntime implements PlaceRuntime {
   /** Squares a story made lead elsewhere, by entrance id. */
   #seated: ReadonlyMap<string, Cell> | null = null
   readonly #windows = new Map<string, HTMLCanvasElement | null>()
+  readonly #name: string
+  readonly #tooltip: HeldTooltip
+  /** The tooltip this runtime made for itself, when it was handed none. */
+  readonly #ownTooltip: HeldTooltip | null
+  /** The held items, read again every update, and their boxes under the room. */
+  #held: readonly HeldItem[] = []
+  #heldBoxes: readonly HeldBox[] = []
+  /** The same items as a list a screen reader reads. */
+  readonly #heldRow: HeldRow
+  readonly #unwatch: () => void
 
-  constructor(host: HTMLElement, definition: SideCavernDefinition, shell: RuntimeShell) {
+  constructor(host: HTMLElement, definition: SideCavernDefinition, shell: RuntimeShell, tooltip?: HeldTooltip) {
     this.place = definition.id
     this.host = host
     this.#shell = shell
@@ -59,9 +75,28 @@ export class SideCavernRuntime implements PlaceRuntime {
     this.#root.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0c0a10;overflow:hidden'
     this.#canvas = document.createElement('canvas')
     this.#canvas.setAttribute('role', 'img')
-    this.#canvas.setAttribute('aria-label', `${definition.name}: ${definition.subtitle}. Walk and jump with the arrows; Z conjures and dispels.`)
+    this.#canvas.setAttribute('aria-label', `${definition.name}: ${definition.subtitle}. Walk and jump with the arrows; Z lays and lifts stone.`)
     this.#root.append(this.#canvas)
     host.append(this.#root)
+    this.#name = definition.name
+    this.#ownTooltip = tooltip ? null : new HeldTooltip(this.#root)
+    this.#tooltip = tooltip ?? this.#ownTooltip!
+    this.#heldRow = mountHeldRow(this.#root, { tooltip: this.#tooltip, visuallyHidden: true })
+    this.#unwatch = watchHeldStrip(this.#canvas, {
+      items: () => this.#held,
+      boxes: () => this.#heldBoxes,
+      toStrip: (x, y) => {
+        const rect = this.#canvas.getBoundingClientRect()
+        if (rect.width <= 0) return null
+        const unit = rect.width / this.#viewW
+        return { x: (x - rect.left) / unit, y: (y - rect.top) / unit }
+      },
+      toClient: box => {
+        const rect = this.#canvas.getBoundingClientRect()
+        const unit = rect.width / this.#viewW
+        return new DOMRect(rect.left + box.x * unit, rect.top + box.y * unit, box.w * unit, box.h * unit)
+      },
+    }, this.#tooltip)
     let ctx: CanvasRenderingContext2D | null = null
     try { ctx = this.#canvas.getContext('2d') } catch { ctx = null }
     this.#ctx = ctx
@@ -108,6 +143,9 @@ export class SideCavernRuntime implements PlaceRuntime {
       break
     }
     this.#time += dt
+    this.#held = heldItems(engine, null, null, DEFAULT_OPTIONS, NOTHING_OFF)
+    this.#heldBoxes = heldBoxes(this.#held, this.#viewW, this.#viewH)
+    this.#heldRow.update(this.#held)
     this.#draw(dt)
   }
 
@@ -135,14 +173,20 @@ export class SideCavernRuntime implements PlaceRuntime {
   restoreFacts(raw: unknown): void { this.run.restoreState(raw); this.#camReady = false }
 
   leaveLeg(direction: VeilDirection, at?: { readonly x: number; readonly y: number }): VeilLeg | null {
-    return { element: this.#canvas, picture: this.#picture(), origin: at ? [at.x, at.y] : this.#danaOnScreen(), scale: VEIL_ZOOM[direction].leave }
+    return { element: this.#canvas, picture: this.#picture(), origin: at ? [at.x, at.y] : this.#wrenOnScreen(), scale: VEIL_ZOOM[direction].leave }
   }
   arriveLeg(direction: VeilDirection): VeilLeg | null {
-    return { element: this.#canvas, picture: this.#picture(), origin: this.#danaOnScreen(), scale: VEIL_ZOOM[direction].arrive }
+    return { element: this.#canvas, picture: this.#picture(), origin: this.#wrenOnScreen(), scale: VEIL_ZOOM[direction].arrive }
   }
   seed(): PlaceSeed { return this.run.seed() }
   anchor(_feature: string): { readonly x: number; readonly y: number } | null { return null }
-  dispose(): void { this.#root.remove() }
+  dispose(): void {
+    this.#unwatch()
+    this.#heldRow.dispose()
+    this.#tooltip.hide()
+    this.#ownTooltip?.dispose()
+    this.#root.remove()
+  }
 
   // ── the camera and the picture ──────────────────────────────────────────
 
@@ -175,12 +219,13 @@ export class SideCavernRuntime implements PlaceRuntime {
     const key = `${width}x${height}`
     if (key === this.#fitKey) return
     this.#fitKey = key
-    const scale = width > 0 && height > 0 ? Math.min(width / this.#viewW, height / this.#viewH) : 1
+    const tall = this.#viewH + HELD_H
+    const scale = width > 0 && height > 0 ? Math.min(width / this.#viewW, height / tall) : 1
     const dpr = Math.min(globalThis.devicePixelRatio || 1, 2)
     this.#canvas.width = Math.max(1, Math.round(this.#viewW * scale * dpr))
-    this.#canvas.height = Math.max(1, Math.round(this.#viewH * scale * dpr))
+    this.#canvas.height = Math.max(1, Math.round(tall * scale * dpr))
     this.#canvas.style.width = `${Math.round(this.#viewW * scale)}px`
-    this.#canvas.style.height = `${Math.round(this.#viewH * scale)}px`
+    this.#canvas.style.height = `${Math.round(tall * scale)}px`
     this.#scaleBack = scale * dpr
   }
 
@@ -197,6 +242,7 @@ export class SideCavernRuntime implements PlaceRuntime {
     this.#drawWindows(ctx)
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     renderer.drawHud(engine, this.#time, this.#viewW, this.#viewH)
+    renderer.drawHeld(this.#held, this.#heldBoxes, this.#time, this.#viewW, this.#viewH, this.#name)
     ctx.setTransform(1, 0, 0, 1, 0, 0)
   }
 
@@ -267,8 +313,10 @@ export class SideCavernRuntime implements PlaceRuntime {
     })
   }
 
-  #danaOnScreen(): readonly [number, number] {
+  /** Where Wren stands on the canvas, as shares of its width and height
+   *  (the held strip under the room included). */
+  #wrenOnScreen(): readonly [number, number] {
     const p = this.run.engine.player
-    return [clamp((p.x + p.w / 2 - this.#cam.x) / this.#viewW, 0, 1), clamp((p.y + p.h / 2 - this.#cam.y) / this.#viewH, 0, 1)]
+    return [clamp((p.x + p.w / 2 - this.#cam.x) / this.#viewW, 0, 1), clamp((p.y + p.h / 2 - this.#cam.y) / (this.#viewH + HELD_H), 0, 1)]
   }
 }

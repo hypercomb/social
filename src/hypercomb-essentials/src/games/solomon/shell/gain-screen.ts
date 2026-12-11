@@ -10,8 +10,10 @@
 
 import { playGainReveal, drawItem, type GainArt } from '../art/island-treasure.js'
 import type { TreasureKind } from '../places/look-words.js'
+import { partText } from '../hive/catalog.js'
 
-export interface GainItem { readonly id: string; readonly name: string; readonly kind: TreasureKind }
+/** One item a card lists. With `part`, its name is that part's own. */
+export interface GainItem { readonly id: string; readonly name: string; readonly kind: TreasureKind; readonly part?: string }
 
 export interface GainRequest {
   readonly id: string
@@ -22,6 +24,9 @@ export interface GainRequest {
   readonly items?: readonly GainItem[]
   readonly fresh: boolean
   readonly slot?: { readonly board: string; readonly slot: string }
+  /** A part the card is about (a charm earned, a keepsake found): its title
+   *  and words are that part's one description, the look view's own. */
+  readonly part?: string
 }
 
 export interface GainHooks {
@@ -138,17 +143,19 @@ export class GainScreen {
     // markSeen fires before the scene plays, so an interrupted reveal never
     // replays on the next load (M2/(2) A5.4's markSeen-before-scene rule).
     this.#hooks.markSeen([request.id])
-    this.#card.setAttribute('aria-label', request.title)
+    const text = request.part ? partText(request.part) : null
+    const title = text?.name ?? request.title
+    this.#card.setAttribute('aria-label', title)
     this.#eyebrow.textContent = request.eyebrow
-    this.#title.textContent = request.title
-    this.#words.textContent = request.words
+    this.#title.textContent = title
+    this.#words.textContent = text?.note ?? request.words
     this.#items.replaceChildren()
     this.#items.hidden = !request.items?.length
     for (const item of request.items ?? []) {
       const row = el('li', 'sol-gain-item')
       const icon = document.createElement('canvas')
       icon.className = 'sol-gain-item-icon'
-      row.append(icon, el('span', '', item.name))
+      row.append(icon, el('span', '', (item.part ? partText(item.part)?.name : null) ?? item.name))
       this.#items.append(row)
       drawIcon(icon, item.kind)
     }

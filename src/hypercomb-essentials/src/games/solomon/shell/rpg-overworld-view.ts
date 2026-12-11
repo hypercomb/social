@@ -4,7 +4,8 @@
 import { BURST_LIFE, IslandPainter, canvasContext, type IslandCamera, type WandBurst } from '../art/island-paint.js'
 import { VEIL_ZOOM, veilCanvasPicture, type VeilDirection, type VeilLeg, type VeilPicture } from './place-veil.js'
 import { drawPlace, type PlaceGlow } from '../art/island-places.js'
-import { BAKED_LOOKS } from '../art/island-features.js'
+import { BAKED_LOOKS, islandFeatures, type IslandFeature } from '../art/island-features.js'
+import { ridgeCrest } from '../art/island-relief.js'
 import { PLAYER_LOOK, drawWalker, lookFor } from '../art/island-sprites.js'
 import { playChestReveal } from '../art/island-treasure.js'
 import { appendResidentTurn, askResident, readResidentTalk, type ResidentTalk } from '../hive/resident-chat.js'
@@ -55,14 +56,17 @@ const MINIMAP_DOT: Readonly<Record<WorldEncounter['kind'], string | null>> = {
 }
 const AREA_MINIMAP_DOT = '#8fcf9a'
 
-/** Six equilateral points share the sides of the central hexagon. Exported
- *  for the gains role (2)'s ItemsTable/GainScreen, which draws the same
- *  pattern for a held piece outside the shrine bubble. */
+/** The shrine's sigil is one hexagon standing on a point: a heart cell half
+ *  its size, and six wedges between the heart and the rim, each wedge a
+ *  trapezoid with its long side on the rim. Wedge `k` runs clockwise from
+ *  the rim corner at the top. Exported for the gains role (2)'s
+ *  ItemsTable/GainScreen, which draws the same pattern for a held piece
+ *  outside the shrine bubble. */
 export function shrinePolygon(component: ShrineComponent): { x: number; y: number }[] {
   const point = (angle: number, radius: number) => ({ x: 120 + Math.cos(angle * Math.PI / 180) * radius, y: 120 + Math.sin(angle * Math.PI / 180) * radius })
-  if (component.kind === 'hexagon') return Array.from({ length: 6 }, (_, i) => point(-60 + i * 60, 100 / Math.sqrt(3)))
-  const angle = -90 + (component.kind === 'triangle' ? component.point : 0) * 60
-  return [point(angle - 30, 100 / Math.sqrt(3)), point(angle, 100), point(angle + 30, 100 / Math.sqrt(3))]
+  if (component.kind === 'hexagon') return Array.from({ length: 6 }, (_, i) => point(-90 + i * 60, 50))
+  const from = -90 + (component.kind === 'triangle' ? component.point : 0) * 60, to = from + 60
+  return [point(from, 100), point(to, 100), point(to, 50), point(from, 50)]
 }
 
 /** A keyboard-walkable island. The canvases show the land, a camera follows the
@@ -135,7 +139,7 @@ export class RpgOverworldView {
     this.#region = this.model.regionAt()
     if (this.#regionTitle) this.#regionTitle.textContent = this.#region
     // The wand may have changed any baked cell; start the island's bakes from scratch.
-    if (this.#painter) this.#painter = new IslandPainter(this.model.island, (col, row) => this.model.terrainAt(col, row))
+    if (this.#painter) this.#painter = this.#islandPainter()
     this.#look.ready = false
     this.refresh()
     this.#draw(0)
@@ -164,6 +168,12 @@ export class RpgOverworldView {
     }
   }
 
+  /** The island's painter, with the ways in its ground draws. */
+  #islandPainter(features: readonly IslandFeature[] = this.#features()): IslandPainter {
+    return new IslandPainter(this.model.island, (col, row) => this.model.terrainAt(col, row), undefined, { features })
+  }
+  #features(): IslandFeature[] { return islandFeatures(this.model.world, (col, row) => this.model.terrainAt(col, row), ridgeCrest(this.model.island)) }
+
   mount(host: HTMLElement): void {
     this.dispose()
     const land = this.model.island
@@ -175,7 +185,7 @@ export class RpgOverworldView {
     heading.append(element('span', 'sol-rpg-eyebrow', 'THE ISLAND ABOVE'), this.#regionTitle, element('p', '', 'Meet its people. Learn the signs. Open the way below.'))
     const journal = button('Knowledge journal', () => {
       if (this.model.hooks.onItems) this.model.hooks.onItems()
-      else this.openJournal()
+      else this.#openJournal()
     }, 'sol-rpg-journal')
     heading.append(journal); root.append(heading)
     const map = element('div', 'sol-rpg-map')
@@ -184,7 +194,9 @@ export class RpgOverworldView {
     const canvas = element('canvas', 'sol-rpg-canvas')
     canvas.setAttribute('aria-hidden', 'true')
     this.#ctx = canvasContext(canvas)
-    this.#painter = new IslandPainter(land, (col, row) => this.model.terrainAt(col, row))
+    const features = this.#features()
+    this.#painter = this.#islandPainter(features)
+    const baked = new Set(features.filter(feature => feature.baked).map(feature => feature.place))
     const layer = element('div', 'sol-rpg-layer')
     this.#layer = layer
     const speech = element('div', 'sol-rpg-speech')
@@ -202,6 +214,9 @@ export class RpgOverworldView {
       else if (artContext) this.#placeArt.set(place.id, artContext)
       // A door with no look is drawn by the house it sits in; a baked look is drawn by the ground.
       if (place.kind === 'door' && (!place.look || BAKED_LOOKS.has(place.look))) art.hidden = true
+      // A cave the ground draws needs no sprite of its own either.
+      if (baked.has(place.id)) art.hidden = true
+      if (place.kind === 'door' && place.look) marker.dataset['look'] = place.look
       marker.style.zIndex = String(Math.round(place.y * 10))
       marker.append(art, element('span', 'sol-rpg-place-label', place.name))
       this.#places.set(place.id, marker); layer.append(marker)
@@ -444,9 +459,9 @@ export class RpgOverworldView {
     const place = result.encounter
     // E opened this question, so E puts it away again.
     if (!targetId && this.#speech.get(place.id)?.nodes) { this.#speech.delete(place.id); this.#notice = ''; this.refresh(); return }
-    if (place.kind === 'person') { this.#notice = ''; this.openPerson(place) }
-    else if (place.kind === 'shrine' && this.model.shrineStatus(place.id) !== 'open') { this.#notice = ''; this.openShrine(place) }
-    else if (place.kind === 'resident') { this.#notice = ''; this.openResidentChat(place) }
+    if (place.kind === 'person') { this.#notice = ''; this.#openPerson(place) }
+    else if (place.kind === 'shrine' && this.model.shrineStatus(place.id) !== 'open') { this.#notice = ''; this.#openShrine(place) }
+    else if (place.kind === 'resident') { this.#notice = ''; this.#openResidentChat(place) }
     else if (place.kind === 'plot') { this.#notice = ''; this.#openPlot(place) }
     else if (place.kind === 'cache') { this.#notice = ''; this.#openCache(place, result.fresh === true) }
     else if (place.kind === 'sign') { this.#notice = ''; this.#speak(place, place.text) }
@@ -629,7 +644,7 @@ export class RpgOverworldView {
   /** The chest opens on a small stage — lid, light, and what it held rising
    *  out — the first time; afterwards it shows the settled scene. */
   #openCache(cache: WorldCache, fresh: boolean): void {
-    const body = this.dialog(cache.name, cache.subtitle)
+    const body = this.#openDialog(cache.name, cache.subtitle)
     const stage = element('canvas', 'sol-rpg-treasure')
     stage.width = 480; stage.height = 260
     stage.setAttribute('aria-hidden', 'true')
@@ -645,7 +660,7 @@ export class RpgOverworldView {
     if (context) this.#stopReveal = playChestReveal(context, cache.items.map(item => item.kind), fresh)
   }
 
-  private dialog(title: string, subtitle: string): HTMLDivElement {
+  #openDialog(title: string, subtitle: string): HTMLDivElement {
     const previousFocus = this.#lastFocus ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     this.#stopReveal?.(); this.#stopReveal = null
     this.#dialog?.remove()
@@ -678,7 +693,7 @@ export class RpgOverworldView {
   /** A person speaks beside themselves. A question keeps its choices in the
    *  bubble until it is answered; a wrong answer can be corrected; once it
    *  is answered, the reply and the insight fade in their own time. */
-  private openPerson(person: WorldPerson, reply = ''): void {
+  #openPerson(person: WorldPerson, reply = ''): void {
     const solved = this.model.solved.has(person.id)
     this.#ask(person, () => {
       const nodes: Node[] = [element('p', 'sol-rpg-clue', person.clue)]
@@ -691,7 +706,7 @@ export class RpgOverworldView {
       const choices = element('div', 'sol-rpg-choices')
       person.answers.forEach((answer, index) => choices.append(button(answer, () => {
         const result = this.model.answer(person.id, index)
-        this.openPerson(person, result.message)
+        this.#openPerson(person, result.message)
       })))
       nodes.push(choices)
       return nodes
@@ -702,7 +717,7 @@ export class RpgOverworldView {
    *  conversation, then the player can type freely and the reply comes back
    *  in the resident's voice. Persisted per resident, so leaving and coming
    *  back resumes exactly where it left off. */
-  private openResidentChat(resident: WorldResident): void {
+  #openResidentChat(resident: WorldResident): void {
     let talk: ResidentTalk = { kind: 'resident-talk', residentId: resident.id, turns: [] }
     let pending = false
     const submit = (raw: string): void => {
@@ -753,17 +768,17 @@ export class RpgOverworldView {
   }
   /** The shrine's sockets sit in a bubble beside it. Placing a piece keeps
    *  the bubble; the last piece opens the way and the bubble says so. */
-  private openShrine(shrine: WorldShrine, reply = ''): void {
+  #openShrine(shrine: WorldShrine, reply = ''): void {
     this.#ask(shrine, () => [
       element('p', '', 'Fill each marked socket with its matching piece. Every piece stays with you as a permanent ability.'),
       this.#shrinePattern(shrine),
       ...(reply ? [element('p', 'sol-rpg-reply', reply)] : []),
-      element('p', 'sol-rpg-pattern-key', 'Lit sockets can be filled. Numbered points surround the heart (H). The way opens when every marked socket is filled.'),
+      element('p', 'sol-rpg-pattern-key', 'Lit sockets can be filled. Numbered wedges surround the heart cell (H). The way opens when every marked socket is filled.'),
     ])
   }
   #shrinePattern(shrine: WorldShrine): HTMLElement {
     const pattern = element('div', 'sol-rpg-shrine-pattern')
-    pattern.setAttribute('role', 'group'); pattern.setAttribute('aria-label', 'Star of David shrine: six triangular points surrounding one central hexagon')
+    pattern.setAttribute('role', 'group'); pattern.setAttribute('aria-label', 'Hexagon shrine: six wedges around one heart cell')
     const outline = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     outline.setAttribute('viewBox', '0 0 240 240'); outline.setAttribute('aria-hidden', 'true')
     const allPieces: ShrineComponent[] = [...Array.from({ length: 6 }, (_, point) => ({ kind: 'triangle' as const, point })), { kind: 'hexagon' }]
@@ -782,7 +797,7 @@ export class RpgOverworldView {
           this.#speak(shrine, `${result.message} The way is open: walk in.`)
           return
         }
-        this.openShrine(shrine, result.message)
+        this.#openShrine(shrine, result.message)
       }, `sol-rpg-socket${filled ? ' is-filled' : owned ? ' is-owned' : ''}`)
       const vertices = shrinePolygon(piece)
       const minX = Math.min(...vertices.map(point => point.x)), maxX = Math.max(...vertices.map(point => point.x))
@@ -793,7 +808,7 @@ export class RpgOverworldView {
       const state = filled ? 'Placed · ability retained' : owned ? 'Place piece' : 'Piece not yet found'
       const label = piece.kind === 'triangle' ? String(piece.point + 1) : 'H'
       const glyph = element('span', 'sol-rpg-socket-glyph', filled ? '✓' : label)
-      // The centroid keeps the mark inside diagonal triangular points.
+      // The corners' average keeps the mark inside each wedge.
       glyph.style.left = `${(vertices.reduce((sum, point) => sum + point.x, 0) / vertices.length - minX) / (maxX - minX) * 100}%`
       glyph.style.top = `${(vertices.reduce((sum, point) => sum + point.y, 0) / vertices.length - minY) / (maxY - minY) * 100}%`
       socket.append(glyph)
@@ -804,8 +819,8 @@ export class RpgOverworldView {
     }
     return pattern
   }
-  private openJournal(): void {
-    const body = this.dialog('Knowledge journal', 'PIECES REMEMBER WHAT YOU LEARN')
+  #openJournal(): void {
+    const body = this.#openDialog('Knowledge journal', 'PIECES REMEMBER WHAT YOU LEARN')
     body.append(element('p', '', 'Shrines recognize your permanent collection. Place each component at an entrance, then use its clue to recognize matching objects within the rooms.'))
     for (const person of this.model.world.people) if (this.model.met.has(person.id)) {
       body.append(element('h3', '', `${person.name} · ${person.role}`), element('p', '', this.model.solved.has(person.id) ? person.insight : person.clue))
@@ -835,7 +850,7 @@ const WORLD_STYLE = `
 .sol-rpg-place-label{margin-top:1px;white-space:nowrap;background:rgba(14,22,26,.76);border:1px solid rgba(255,240,200,.24);border-radius:999px;padding:2px 9px;color:#fff4d6;font-size:11px;font-weight:600;letter-spacing:.02em;line-height:1.3;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:opacity .25s}
 .sol-rpg-place-resident:not([data-near]) .sol-rpg-place-label,.sol-rpg-place-sign:not([data-near]) .sol-rpg-place-label,.sol-rpg-place-cache:not([data-near]) .sol-rpg-place-label{opacity:0}
 .sol-rpg-place-shrine[data-state=open] .sol-rpg-place-label{color:#c6ffe0}.sol-rpg-place-plot .sol-rpg-place-label{border-style:dashed;color:#d8e6ee}
-.sol-rpg-place-door{width:26px;height:34px;justify-content:flex-end}.sol-rpg-place-door::before{content:'';display:block;width:22px;height:30px;border-radius:4px 4px 2px 2px;background:linear-gradient(180deg,#6b4a2c,#4a3018);border:1px solid #2c1c0d;box-shadow:inset -4px 0 0 #00000022}.sol-rpg-place-door .sol-rpg-place-label{opacity:0}.sol-rpg-place-door[data-near] .sol-rpg-place-label{opacity:1}
+.sol-rpg-place-door{width:26px;height:34px;justify-content:flex-end}.sol-rpg-place-door::before{content:'';display:block;width:22px;height:30px;border-radius:4px 4px 2px 2px;background:linear-gradient(180deg,#6b4a2c,#4a3018);border:1px solid #2c1c0d;box-shadow:inset -4px 0 0 #00000022}.sol-rpg-place-door[data-look]:not([data-look="door"])::before{display:none}.sol-rpg-place-door .sol-rpg-place-label{opacity:0}.sol-rpg-place-door[data-near] .sol-rpg-place-label{opacity:1}
 .sol-rpg-area{position:absolute;left:0;top:0;pointer-events:none;border:1px dashed #6f9a6f88;border-radius:4px;background:radial-gradient(ellipse at 50% 40%,#2d4a2d55,transparent 75%);transition:border-color .2s}.sol-rpg-area.is-near{border-color:#a9d9a9cc}.sol-rpg-area-label{position:absolute;left:50%;top:-1.6em;transform:translateX(-50%);white-space:nowrap;font-size:11px;color:#cfe8cf;background:rgba(14,22,26,.7);border-radius:999px;padding:2px 9px}
 .sol-rpg-player{position:absolute;pointer-events:none;width:32px;height:48px;transform:translate(-50%,-46px) scale(var(--sprite-scale));transform-origin:50% 46px}
 .sol-rpg-region{position:absolute;z-index:4;left:50%;top:12%;transform:translateX(-50%);pointer-events:none;opacity:0;padding:7px 28px;font-size:clamp(14px,2.2vw,22px);font-weight:600;letter-spacing:.24em;text-transform:uppercase;white-space:nowrap;color:#fff3cf;border-top:1px solid #f1d99a99;border-bottom:1px solid #f1d99a99;background:linear-gradient(90deg,transparent,#0c1a1fcc 18%,#0c1a1fcc 82%,transparent);text-shadow:0 2px 3px #0008}.sol-rpg-region.is-shown{animation:sol-rpg-region 2.8s ease both}@keyframes sol-rpg-region{0%{opacity:0;transform:translate(-50%,-6px)}14%{opacity:1;transform:translate(-50%,0)}78%{opacity:1}100%{opacity:0}}

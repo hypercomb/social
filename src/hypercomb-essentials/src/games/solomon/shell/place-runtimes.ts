@@ -1,6 +1,6 @@
 // THE EXTENSION-POINT LAYER. One `PlaceRuntime` per kind of place (island,
 // labyrinth, chamber) behind one `RuntimeShell` the session builds once. The
-// shell (`labyrinth-overlay.ts`) never switches on place kind — it only ever
+// shell (`shell/overlay.ts`) never switches on place kind — it only ever
 // calls through `PlaceRuntime`'s own contract — and a `PlaceRuntime` never
 // reaches back into the shell's own DOM or fields, only through `RuntimeShell`.
 //
@@ -13,6 +13,7 @@
 
 import type { Engine } from '../engine/engine.js'
 import { SIM_DT } from '../engine/constants.js'
+import { FixedStep } from './fixed-step.js'
 import { BRICK, CRACKED, WALL, type Cell, type CombatSkillId } from '../rooms/room-format.js'
 import { SKILL_NAMES } from '../places/skill-names.js'
 import { ROOMS, squareEntrance, type RoomDef } from '../rooms/labyrinth-rooms.js'
@@ -323,7 +324,8 @@ export class LabyrinthRuntime implements PlaceRuntime {
    *  outer veil the shell drives when crossing a story seat (island ↔
    *  labyrinth), never touched here. */
   readonly #veil: PlaceVeil
-  #acc = 0
+  /** The room's one clock: whole steps of SIM_DT, at most MAX_STEPS_PER_FRAME a frame. */
+  readonly #clock = new FixedStep()
   #time = 0
   #jumpHeld = false
   #lockedSaid = ''
@@ -419,7 +421,7 @@ export class LabyrinthRuntime implements PlaceRuntime {
     const room = this.#journey.room
     const loaded = room ? this.#loaded.get(room.id) : null
     if (loaded) this.view.show(loaded)
-    this.#acc = 0
+    this.#clock.restart()
     if (this.#journey.engine) this.#syncSoundDiff(this.#journey.engine)
   }
 
@@ -433,8 +435,7 @@ export class LabyrinthRuntime implements PlaceRuntime {
       engine.input.down = input.down
       engine.input.jump = input.up || this.#jumpHeld
     }
-    this.#acc += dt
-    while (this.#acc >= SIM_DT) { this.#journey.update(SIM_DT); this.#acc -= SIM_DT }
+    this.#clock.advance(dt, () => this.#journey.update(SIM_DT))
     this.#recordRelic()
     this.#passDoor()
     const into = this.#journey.enteringSquare(this.#seatedHere(), dt)
@@ -470,7 +471,7 @@ export class LabyrinthRuntime implements PlaceRuntime {
     if (key === 'c' || key === 'l') { engine.strike(); return true }
     if (key === 'v' || key === ';') {
       const r = engine.castSpell()
-      if (r === 'no-sand') this.#shell.message(`Not enough sand for the ${engine.spell === 'ember' ? 'Ember Sigil' : 'Hourglass Hold'}.`)
+      if (r === 'no-sand') this.#shell.message(`Not enough wax for the ${engine.spell === 'ember' ? 'Kindle Ring' : 'Stillflame'}.`)
       return true
     }
     if (key === 'n') { engine.nextWeapon(); return true }
@@ -583,7 +584,7 @@ export class LabyrinthRuntime implements PlaceRuntime {
     if (!loaded) { this.#shell.message('This passage has no loaded destination.'); return }
     const delta = this.#journey.room.depth - oldDepth
     this.view.warp(this.#veil, loaded, delta < 0 ? 'out' : delta === 0 ? 'across' : 'in')
-    this.#acc = 0
+    this.#clock.restart()
     if (this.#journey.engine) this.#syncSoundDiff(this.#journey.engine)
     this.#shell.sound(delta < 0 ? 'door-out' : 'door-in')
   }

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GainScreen, type GainHooks, type GainRequest } from './gain-screen.js'
+import { BUILT_IN_ITEMS } from '../parts/built-ins.js'
+import { HELD_PART_TEXT } from '../hive/catalog.js'
 
 function makeHooks(overrides: Partial<GainHooks> = {}): { hooks: GainHooks; seenIds: Set<string> } {
   const seenIds = new Set<string>()
@@ -194,5 +196,24 @@ describe('GainScreen: the one reveal dialog for everything attained', () => {
     screen.show(request())
     screen.dispose()
     expect(host.querySelector('.sol-gain')).toBeNull()
+  })
+})
+
+describe('GainScreen: a part reads its one description', () => {
+  it('titles a card about a part with that part’s name and words, and names its listed parts the same way', () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const screen = new GainScreen(host, makeHooks().hooks)
+    const key = BUILT_IN_ITEMS.find(member => member.id === 'key')!
+    screen.show(request({ id: 'found:key', title: 'Something', words: 'Other words.', part: 'key', items: [{ id: 'i', name: 'thing', kind: 'key', part: 'wand' }] }))
+    const card = host.querySelector('.sol-gain') as HTMLElement
+    expect(card.querySelector('.sol-gain-title')?.textContent).toBe(key.name)
+    expect(card.querySelector('.sol-gain-words')?.textContent).toBe(key.note)
+    expect(card.getAttribute('aria-label')).toBe(key.name)
+    expect(card.textContent).toContain(HELD_PART_TEXT['wand']!.name)
+    // A part no table knows keeps the words it came with.
+    screen.show(request({ id: 'found:x', part: 'no-such-part' }))
+    screen.close()
+    expect(card.querySelector('.sol-gain-title')?.textContent).toBe('A Triangle Point')
   })
 })

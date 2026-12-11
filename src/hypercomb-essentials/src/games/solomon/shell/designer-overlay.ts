@@ -9,6 +9,7 @@
 import { EffectBus } from '@hypercomb/core'
 import { Engine } from '../engine/engine.js'
 import { CANDLE_LOW, TILE, SIM_DT } from '../engine/constants.js'
+import { FixedStep } from './fixed-step.js'
 import { COMBAT_SKILLS, cloneLevel, type CombatSkillId, type LevelDef } from '../rooms/room-format.js'
 import { SKILL_NAMES } from '../places/skill-names.js'
 import { Renderer } from '../art/renderer.js'
@@ -20,10 +21,19 @@ import { Overworld, OverworldView, type NodeDef } from './overworld.js'
 import { Shaker, ParticleField, easeOutBack, ARCADE } from '../../juice.js'
 import { GameAudio } from '../../audio.js'
 import { playSound } from '../sound/sound-board.js'
-import { isTyping } from '../../../keyboard/typing-focus.js'
+import { installGameGuards } from '../../game-guards.js'
+import { HEXWRIGHT_CATALOG_KEY } from '../identity.js'
+import { OptionsPanel } from '../../kit/options-panel.js'
+import { defineGameLook } from '../../look/game-look.js'
+import { optionsDoc } from '../hive/options-doc.js'
+import { hexwrightOptionSpecs, HEXWRIGHT_OPTIONS_NOTE, HEXWRIGHT_OPTIONS_TITLE } from './options.js'
 
 const STYLE_ID = 'sol-overlay-styles'
 const Z = 2147483000
+/** Why the hive's keymap is held while the designer is up. */
+const DESIGNER_GUARD_REASON = 'solomon-designer'
+/** The designer's own entry with the hive's back gesture. */
+const DESIGNER_BACK_OWNER = 'solomon-designer'
 
 const GAME_KEYS = new Set([
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Spacebar', 'Enter',
@@ -43,13 +53,13 @@ const PRINCESS_INDEX = 1000
 const OVIEW_W = 720
 const OVIEW_H = 452
 // Cavern viewport (tiles). Caverns can now be ANY size: bigger than this scroll
-// (a camera follows Dana); smaller ones fit + centre. Standard 20×13 rooms are
+// (a camera follows Wren); smaller ones fit + centre. Standard 20×13 rooms are
 // unchanged (the cap only kicks in above it).
 const VIEW_COLS = 22
 const VIEW_ROWS = 14
-// Camera feel. HORIZONTAL is a smooth Ghosts 'n Goblins follow — X_FOLLOW is the ease
-// rate (higher = tighter tracking). VERTICAL still flip-scrolls room-to-room (ROOM_SLIDE
-// seconds per screen) from Dana's grounded position, so a jump never bobs the view.
+// Camera feel. HORIZONTAL is a smooth follow — X_FOLLOW is the ease rate (higher =
+// tighter tracking). VERTICAL still flip-scrolls room-to-room (ROOM_SLIDE seconds per
+// screen) from Wren's grounded position, so a jump never bobs the view.
 const ROOM_SLIDE = 0.32
 const X_FOLLOW = 9
 
@@ -66,7 +76,7 @@ const PERFECT_BONUS = 1000    // awarded when a cavern is cleared without dying
 interface Transition {
   t: number
   levelScore: number      // points earned in the just-cleared cavern
-  timeBonus: number       // remaining life-meter converted to score (NES time bonus)
+  timeBonus: number       // remaining life-meter converted to score (the candle bonus)
   bonus: number           // perfect-clear bonus (0 if a life was lost)
   baseScore: number       // running total at the start of the cavern
   prev: Engine            // the cleared engine, drawn under the tally
@@ -103,7 +113,7 @@ export class SolomonOverlay {
   #levels: LevelDef[] = []
   #levelIndex = 0
 
-  // The Zelda-like overworld + the running journey carried cavern → cavern. Each
+  // The top-down overworld + the running journey carried cavern → cavern. Each
   // cavern is a fresh attempt (3 lives); score, fairies, seals and pages persist.
   #overworld: Overworld | null = null
   #owView: OverworldView | null = null
@@ -114,14 +124,15 @@ export class SolomonOverlay {
   #raf = 0
   #lastTs = 0
   #time = 0
-  #acc = 0        // fixed-timestep accumulator — the sim always steps at SIM_DT
+  /** The sim's one clock: whole steps of SIM_DT, at most MAX_STEPS_PER_FRAME a frame. */
+  readonly #clock = new FixedStep()
   #overShown = false
 
-  // Zelda room camera: the sliding origin (#cam), the room indices Dana occupies
+  // Room camera: the sliding origin (#cam), the room indices Wren occupies
   // (#room, for hysteresis), and a flag to snap to the starting room on entry.
   #cam = { x: 0, y: 0 }
   #room = { x: 0, y: 0 }
-  #anchor = { x: 0, y: 0 }   // Dana's last grounded centre — jumps don't move the room
+  #anchor = { x: 0, y: 0 }   // Wren's last grounded centre — jumps don't move the room
   #camInit = false
 
   // Smooth high-res render (matching the Bubble/Arkanoid pipeline): the world is
@@ -177,6 +188,14 @@ export class SolomonOverlay {
   #bonusResumeIndex = 0
   #ended = false
 
+  // The guards, the back gesture entry, a question asked in the overlay,
+  // the options panel and the look view over it.
+  #guardsOff: (() => void) | null = null
+  #backOff: (() => void) | null = null
+  #dialog: HTMLElement | null = null
+  #options: OptionsPanel | null = null
+  #look: HTMLElement | null = null
+
   // designer pointer paint state
   #painting = false
   #lastCell = { col: -1, row: -1 }
@@ -199,12 +218,19 @@ export class SolomonOverlay {
     if (this.#root) return
     this.#injectStyles()
     this.#refreshLevels()
-    ;(document.activeElement as HTMLElement | null)?.blur?.()
     this.#build()
     this.#setupOverworld()
     this.#enterOverworld()
-    window.addEventListener('keydown', this.#onKeyDown, true)
-    window.addEventListener('keyup', this.#onKeyUp, true)
+    const root = this.#root!
+    this.#guardsOff = installGameGuards({
+      reason: DESIGNER_GUARD_REASON,
+      root,
+      panelHolds: event => this.#panelHolds(event),
+      yieldTo: () => false,
+      onKey: (event, down) => (down ? this.#onKeyDown(event) : this.#onKeyUp(event)),
+      onBlur: () => this.#releaseKeys(),
+    })
+    this.#backOff = this.#answerRightClick(root)
     window.addEventListener('resize', this.#fit)
     // Designer paint tracks via WINDOW-level pointer events (not canvas-level)
     // so dragging a stroke past the canvas edge keeps painting to the last
@@ -230,8 +256,13 @@ export class SolomonOverlay {
   unmount(): void {
     if (this.#raf) cancelAnimationFrame(this.#raf)
     this.#raf = 0
-    window.removeEventListener('keydown', this.#onKeyDown, true)
-    window.removeEventListener('keyup', this.#onKeyUp, true)
+    this.#guardsOff?.()
+    this.#guardsOff = null
+    this.#backOff?.()
+    this.#backOff = null
+    this.#closeDialog()
+    this.#closeOptions()
+    this.#options = null
     window.removeEventListener('resize', this.#fit)
     window.removeEventListener('pointermove', this.#onPointerMove)
     window.removeEventListener('pointerup', this.#onPointerUp)
@@ -256,7 +287,7 @@ export class SolomonOverlay {
 
     // ── top bar ──
     const bar = el('div', { class: 'sol-bar' })
-    bar.appendChild(el('span', { class: 'sol-logo', text: '✦ Solomon’s Key' }))
+    bar.appendChild(el('span', { class: 'sol-logo', text: '⬡ Hexwright' }))
 
     const tabs = el('div', { class: 'sol-tabs' })
     const playTab = el('button', { class: 'sol-tab on', text: 'Play' }) as HTMLButtonElement
@@ -355,7 +386,7 @@ export class SolomonOverlay {
 
     // ── help ──
     const help = el('div', { class: 'sol-help' })
-    help.innerHTML = '<b>Map:</b> <b>← → ↑ ↓</b> walk · <b>↵ / Z</b> enter a cavern &nbsp;&nbsp;|&nbsp;&nbsp; <b>Cavern:</b> <b>← →</b> move · <b>↑</b> jump · <b>↓</b> duck · <b>Z</b> conjure/dispel · <b>X</b> fireball <i>(needs a jar)</i> · <b>M</b> map · <b>R</b> restart · <b>Esc</b> close'
+    help.innerHTML = '<b>Map:</b> <b>← → ↑ ↓</b> walk · <b>↵ / Z</b> enter a cavern &nbsp;&nbsp;|&nbsp;&nbsp; <b>Cavern:</b> <b>← →</b> move · <b>↑</b> jump · <b>↓</b> duck · <b>Z</b> lay / lift stone · <b>X</b> ember <i>(needs an ember jar)</i> · <b>M</b> map · <b>R</b> restart · <b>Tab</b> options · <b>Esc</b> back'
     root.appendChild(help)
 
     document.body.appendChild(root)
@@ -394,7 +425,7 @@ export class SolomonOverlay {
       this.#levelLabel.textContent = this.#mode === 'overworld'
         ? '🗺 Overworld — walk into a cavern'
         : this.#mode === 'design' ? this.#designer.level.name
-          : this.#currentCavern === PRINCESS_INDEX ? '👑 Princess Room'
+          : this.#currentCavern === PRINCESS_INDEX ? '🏮 The Keeper’s Room'
             : `Cavern ${this.#currentCavern + 1} — ${BUILTIN_LEVELS[this.#currentCavern]?.name ?? ''}`
     }
   }
@@ -408,7 +439,7 @@ export class SolomonOverlay {
 
   #setupOverworld(): void {
     const defs: NodeDef[] = BUILTIN_LEVELS.map((l, i) => ({ levelIndex: i, name: l.name, label: i + 1 }))
-    defs.push({ levelIndex: PRINCESS_INDEX, name: 'Princess Room', label: 0 })
+    defs.push({ levelIndex: PRINCESS_INDEX, name: 'The Keeper’s Room', label: 0 })
     this.#overworld = new Overworld(defs)
     this.#overworld.unlock(0) // the first cavern is always open
     this.#owView?.reset()
@@ -458,7 +489,7 @@ export class SolomonOverlay {
     this.#levelStartLives = e.lives
     this.#syncJuice(e)
     this.#camInit = false   // snap the room camera to the starting room
-    this.#acc = 0
+    this.#clock.restart()
     this.#hideBanner()
     this.#sizeCanvasToView(def)
     this.#updateModeUI()
@@ -506,17 +537,17 @@ export class SolomonOverlay {
     this.#fit()
   }
 
-  /** GHOSTS 'N GOBLINS CAMERA. HORIZONTAL is a smooth follow — the screen glides
-   *  sideways to keep Dana framed as he traverses the terrain. VERTICAL flip-scrolls
-   *  room-to-room from Dana's GROUNDED position: a jump is a transient hop back to the
+  /** ROOM CAMERA. HORIZONTAL is a smooth follow — the screen glides
+   *  sideways to keep Wren framed across the terrain. VERTICAL flip-scrolls
+   *  room-to-room from Wren's GROUNDED position: a jump is a transient hop back to the
    *  same ground, so it never bobs the view; only landing in a new vertical band shifts
-   *  it. A big airborne fall drags the vertical anchor so he can't drift off-screen;
+   *  it. A big airborne fall drags the vertical anchor so Wren can't drift off-screen;
    *  death-respawn snaps both axes. */
   #roomCamera(e: Engine, dt: number): { x: number; y: number } {
     const vw = this.#logicalW || e.width, vh = this.#logicalH || e.height
     const init = !this.#camInit
     const px = e.player.x + e.player.w / 2, py = e.player.y + e.player.h / 2
-    // Vertical anchor: hold at Dana's grounded centre; catch up on a long fall/leap.
+    // Vertical anchor: hold at Wren's grounded centre; catch up on a long fall/leap.
     if (init || e.onGround) this.#anchor.y = py
     else if (Math.abs(py - this.#anchor.y) > vh * 0.55) this.#anchor.y = py
 
@@ -594,28 +625,28 @@ export class SolomonOverlay {
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
 
     if (this.#mode === 'overworld' && this.#overworld && this.#owView) {
-      this.#overworld.update(dt)
+      if (!this.#paused()) this.#overworld.update(dt)
       ctx.setTransform(SB, 0, 0, SB, 0, 0)
       this.#owView.draw(this.#overworld, view.w, view.h, this.#time)
     } else if (this.#mode === 'play' && this.#engine) {
       this.#shaker.update(dt)
-      const sh = this.#shaker.offset()
+      // Screen shake is the player's to switch off in the options.
+      const sh = optionsDoc().value.motion ? this.#shaker.offset() : { x: 0, y: 0 }
       if (this.#transition) {
         // Cavern cleared: the sim is frozen while the score tallies, then we surface.
         ctx.setTransform(SB, 0, 0, SB, 0, 0)
         this.#stepTransition(dt)
         this.#drawTransition(r, view)
       } else {
-        // Fixed-timestep sim: deterministic arcs for the block puzzles. At most 4
-        // steps per frame (spiral guard — the remainder is dropped on a long stall);
-        // camera / shake / particles / tally still integrate with the frame dt.
-        this.#acc += dt
-        let steps = 0
-        while (this.#acc >= SIM_DT && steps < 4) { this.#engine.update(SIM_DT); this.#acc -= SIM_DT; steps++ }
-        if (steps === 4) this.#acc = 0
+        // Fixed-timestep sim: deterministic arcs for the block puzzles, never more
+        // than the fixed step's cap a frame (the rest is dropped on a long stall), and
+        // nothing at all while the options are open; camera / shake / particles /
+        // tally still integrate with the frame dt.
+        const engine = this.#engine
+        if (!this.#paused()) this.#clock.advance(dt, () => engine.update(SIM_DT))
         this.#senseJuice(dt)
-        // The room camera locks to Dana's screen and slides between rooms (Zelda);
-        // the shake folds into the same world translate.
+        // The room camera locks to Wren's screen and slides between rooms; the
+        // shake folds into the same world translate.
         const cam = this.#roomCamera(this.#engine, dt)
         ctx.setTransform(SB, 0, 0, SB, (-cam.x + sh.x) * SB, (-cam.y + sh.y) * SB)
         r.drawWorld(this.#engine, this.#time)
@@ -799,7 +830,7 @@ export class SolomonOverlay {
     const low = e.life > 0 && e.life < CANDLE_LOW
     if (low && !this.#prevLifeLow) this.#sfx('lowLife')
 
-    // Dana's own fireball leaving the wand.
+    // Wren's own ember leaving the wand.
     if (e.fireFlash > this.#prevFire) this.#sfx('fireball')
 
     // Any score gain — a small proportional shake + light flare.
@@ -893,25 +924,26 @@ export class SolomonOverlay {
 
   // ── input: play ──────────────────────────────────────────
 
-  #onKeyDown = (e: KeyboardEvent): void => {
+  /** A key that came through the guards: the hive never hears it, a typed
+   *  field has its own keys, and a Ctrl, Meta or Alt chord is the browser's.
+   *  True when the designer used it. */
+  #onKeyDown = (e: KeyboardEvent): boolean => {
     // First gesture unlocks audio; ambience level tracks the mode (idempotent).
     this.#audio.unlock()
     this.#audio.startAmbience({ level: this.#mode === 'play' ? 1 : 0.5 })
-    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); this.#onClose(); return }
-    // While typing in a text field — the designer's name field, a resident
-    // chat box — let the field have its keys instead of walking the player.
-    if (isTyping(e)) return
-    // Let OS/browser shortcuts (Ctrl/Cmd/Alt combos) pass.
-    if (e.ctrlKey || e.metaKey || e.altKey) return
-    // Otherwise FULLY isolate — stop + preventDefault every plain key so none
-    // leaks to the shell beneath this full-screen overlay (a stray key can
-    // otherwise flip the app into website/view mode). Matches Bubble + Arkanoid.
-    e.preventDefault(); e.stopImmediatePropagation()
+    if (this.#dialog || this.#options?.isOpen || this.#look) return this.#panelKey(e)
+    if (e.key === 'Escape') { if (!e.repeat) this.#designerBack(); return true }
+    // Tab opens the options while playing; in the designer it walks the toolbar.
+    if (e.key === 'Tab') {
+      if (e.shiftKey || this.#mode === 'design') return false
+      if (!e.repeat) this.#openOptions()
+      return true
+    }
 
     // Overworld: top-down walking + walk-into-a-mouth to enter that cavern.
     if (this.#mode === 'overworld') {
       const ow = this.#overworld
-      if (!ow) return
+      if (!ow) return true
       switch (e.key) {
         case 'ArrowLeft': case 'a': case 'A': ow.input.left = true; break
         case 'ArrowRight': case 'd': case 'D': ow.input.right = true; break
@@ -921,12 +953,14 @@ export class SolomonOverlay {
           if (!e.repeat) { const n = ow.entranceUnder(); if (n) this.#enterCavern(n.levelIndex) }
           break
       }
-      return
+      return true
     }
 
-    if (this.#mode !== 'play' || !this.#engine) return
+    // In the designer the toolbar's own buttons keep Enter and Space.
+    if (this.#mode === 'design') return e.key !== 'Enter' && e.key !== ' '
+    if (this.#mode !== 'play' || !this.#engine) return true
     const eng = this.#engine
-    if (!GAME_KEYS.has(e.key)) return
+    if (!GAME_KEYS.has(e.key)) return true
     switch (e.key) {
       case 'ArrowLeft': case 'a': case 'A': eng.input.left = true; break
       case 'ArrowRight': case 'd': case 'D': eng.input.right = true; break
@@ -946,7 +980,7 @@ export class SolomonOverlay {
       case 'r': case 'R': this.#restartCurrent(); break                            // restart this cavern
       case 'c': case 'C': if (!e.repeat) eng.strike(); break                       // the Hush's weapons
       case 'v': case 'V':
-        if (!e.repeat) { const r = eng.castSpell(); if (r === 'no-sand') this.#flash('Not enough sand.') }
+        if (!e.repeat) { const r = eng.castSpell(); if (r === 'no-sand') this.#flash('Not enough wax.') }
         break
       case 'n': case 'N': if (!e.repeat) eng.nextWeapon(); break
       case 'b': case 'B': if (!e.repeat) eng.nextSpell(); break
@@ -960,24 +994,23 @@ export class SolomonOverlay {
         }
         break
     }
+    return true
   }
 
-  #onKeyUp = (e: KeyboardEvent): void => {
-    if (isTyping(e)) return
-    if (e.ctrlKey || e.metaKey || e.altKey) return
-    e.stopImmediatePropagation()
+  /** A key let go always reaches the walker, so no key sticks. */
+  #onKeyUp = (e: KeyboardEvent): boolean => {
     if (this.#mode === 'overworld') {
       const ow = this.#overworld
-      if (!ow) return
+      if (!ow) return false
       switch (e.key) {
         case 'ArrowLeft': case 'a': case 'A': ow.input.left = false; break
         case 'ArrowRight': case 'd': case 'D': ow.input.right = false; break
         case 'ArrowUp': case 'w': case 'W': ow.input.up = false; break
         case 'ArrowDown': case 's': case 'S': ow.input.down = false; break
       }
-      return
+      return GAME_KEYS.has(e.key)
     }
-    if (!this.#engine) return
+    if (!this.#engine) return false
     switch (e.key) {
       case 'ArrowLeft': case 'a': case 'A': this.#engine.input.left = false; break
       case 'ArrowRight': case 'd': case 'D': this.#engine.input.right = false; break
@@ -985,6 +1018,179 @@ export class SolomonOverlay {
       case 'ArrowUp': case 'w': case 'W': case ' ': case 'Spacebar':
         this.#engine.input.jump = false; break   // the release signal → variable jump height
     }
+    return this.#mode === 'play' && GAME_KEYS.has(e.key)
+  }
+
+  /** The window lost focus: every held key is let go. */
+  #releaseKeys(): void {
+    const ow = this.#overworld
+    if (ow) ow.input.left = ow.input.right = ow.input.up = ow.input.down = false
+    const engine = this.#engine
+    if (engine) engine.input.left = engine.input.right = engine.input.down = engine.input.jump = false
+  }
+
+  // ── back, right-click, dialogs, options ─────────────────
+
+  /** One step back, Escape and the right button alike: a question asked in
+   *  the overlay, the look view, the options, the creations list, a play
+   *  test (back to the canvas), and last the designer closes. */
+  #designerBack(): void {
+    if (this.#dialog) { this.#closeDialog(); return }
+    if (this.#look) { this.#closeLook(); return }
+    if (this.#options?.isOpen) { this.#resume(); return }
+    if (this.#creationsPanel && !this.#creationsPanel.classList.contains('sol-hidden')) { this.#closeCreations(); return }
+    if (this.#testing && this.#mode === 'play') { this.#setMode('design'); return }
+    this.#onClose()
+  }
+
+  /** The right button comes back out one step. Inside the hive the gesture is
+   *  the shell's: the designer registers its own entry, scoped to its root, so
+   *  a right-click here never walks the hive. A page with no shell answers
+   *  from the root. */
+  #answerRightClick(root: HTMLElement): () => void {
+    const gesture = (window as unknown as { ioc?: { get<T>(key: string): T | undefined } }).ioc
+      ?.get<{ register(entry: { owner: string; back: () => void; within?: () => Element | null }): () => void }>('@diamondcoreprocessor.com/BackGesture')
+    if (gesture) return gesture.register({ owner: DESIGNER_BACK_OWNER, within: () => this.#root, back: () => this.#designerBack() })
+    const answer = (event: MouseEvent): void => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey) return
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
+      event.preventDefault()
+      this.#designerBack()
+    }
+    root.addEventListener('contextmenu', answer)
+    return () => root.removeEventListener('contextmenu', answer)
+  }
+
+  /** True while play waits: a question, the options or the look view is up. */
+  #paused(): boolean { return !!this.#dialog || !!this.#options?.isOpen || !!this.#look }
+
+  /** A question, the options or the look view has the event: every key while
+   *  one is up, and a wheel turned over one of them. */
+  #panelHolds(event: Event): boolean {
+    if (event.type === 'keydown' || event.type === 'keyup') return this.#paused()
+    const origin = event.composedPath?.()[0] ?? event.target
+    const over = (element: HTMLElement | null): boolean => !!element && origin instanceof Node && element.contains(origin)
+    return over(this.#dialog) || over(this.#look) || !!this.#options?.holds(event)
+  }
+
+  /** A key while a question, the options or the look view is up; true when used. */
+  #panelKey(e: KeyboardEvent): boolean {
+    if (e.ctrlKey || e.metaKey || e.altKey) return false
+    if (e.key === 'Escape') { if (!e.repeat) this.#designerBack(); return true }
+    if (this.#dialog) return this.#dialogKey(this.#dialog, e)
+    if (this.#look) return (this.#look as HTMLElement & { keyDown?(event: KeyboardEvent): boolean }).keyDown?.(e) === true
+    const options = this.#options
+    if (!options) return false
+    if (e.key === 'p' || e.key === 'P') { if (!e.repeat) this.#resume(); return true }
+    if (options.keyDown(e)) return true
+    return !options.holds(e)
+  }
+
+  /** Inside a question: Tab and Shift+Tab walk its controls and wrap, Enter
+   *  presses the focused button, and its text field keeps every other key. */
+  #dialogKey(dialog: HTMLElement, e: KeyboardEvent): boolean {
+    const controls = [...dialog.querySelectorAll<HTMLElement>('textarea, button:not(:disabled)')]
+      .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+    const focused = document.activeElement
+    if (e.key === 'Tab') {
+      const index = controls.findIndex(control => control === focused)
+      const next = index < 0 ? 0 : (index + (e.shiftKey ? -1 : 1) + controls.length) % controls.length
+      controls[next]?.focus({ preventScroll: true })
+      return true
+    }
+    if (focused instanceof HTMLTextAreaElement && dialog.contains(focused)) return false
+    if ((e.key === 'Enter' || e.key === ' ') && focused instanceof HTMLButtonElement && dialog.contains(focused)) {
+      if (!e.repeat) focused.click()
+      return true
+    }
+    return true
+  }
+
+  /** Asks in the overlay, never in a browser box. `answer` runs on the yes,
+   *  with the text typed when the question has a field. */
+  #ask(question: { readonly text: string; readonly yes: string; readonly no: string; readonly field?: string }, answer: (value: string) => void): void {
+    const stage = this.#stage
+    if (!stage) return
+    this.#closeDialog()
+    this.#releaseKeys()
+    const backdrop = el('div', { class: 'sol-ask' })
+    backdrop.setAttribute('role', 'dialog')
+    backdrop.setAttribute('aria-modal', 'true')
+    backdrop.setAttribute('aria-label', question.text)
+    const card = el('div', { class: 'sol-ask-card' })
+    card.append(el('p', { class: 'sol-ask-text', text: question.text }))
+    let field: HTMLTextAreaElement | null = null
+    if (question.field) {
+      field = el('textarea', { class: 'sol-ask-field' }) as HTMLTextAreaElement
+      field.setAttribute('aria-label', question.field)
+      card.append(field)
+    }
+    const no = btn(question.no, () => this.#closeDialog())
+    const yes = btn(question.yes, () => {
+      const value = field?.value ?? ''
+      this.#closeDialog()
+      answer(value)
+    })
+    const actions = el('div', { class: 'sol-ask-actions' })
+    actions.append(no, yes)
+    card.append(actions)
+    backdrop.append(card)
+    stage.append(backdrop)
+    this.#dialog = backdrop
+    ;(field ?? no).focus({ preventScroll: true })
+  }
+
+  #closeDialog(): void {
+    if (!this.#dialog) return
+    this.#dialog.remove()
+    this.#dialog = null
+    this.#root?.focus?.({ preventScroll: true })
+  }
+
+  /** Opens the options over play; play waits until they close. */
+  #openOptions(): void {
+    const root = this.#root
+    if (!root || this.#options?.isOpen) return
+    this.#releaseKeys()
+    this.#options ??= new OptionsPanel(root, () => hexwrightOptionSpecs(optionsDoc(), [], () => this.#openLook(), () => this.#resume()),
+      { title: HEXWRIGHT_OPTIONS_TITLE, note: HEXWRIGHT_OPTIONS_NOTE, closed: () => this.#resume() })
+    this.#options.open()
+  }
+
+  #openLook(): void {
+    const root = this.#root
+    if (!root || this.#look) return
+    defineGameLook()
+    const look = document.createElement('hc-game-look')
+    look.className = 'sol-look'
+    look.setAttribute('embedded', '')
+    look.setAttribute('open', '')
+    look.setAttribute('catalog', HEXWRIGHT_CATALOG_KEY)
+    look.tabIndex = -1
+    root.append(look)
+    this.#look = look
+    look.focus({ preventScroll: true })
+  }
+
+  #closeLook(): void {
+    if (!this.#look) return
+    this.#look.remove()
+    this.#look = null
+    this.#options?.element?.querySelector<HTMLElement>('button, [role="slider"]')?.focus({ preventScroll: true })
+  }
+
+  #closeOptions(): void {
+    if (this.#look) { this.#look.remove(); this.#look = null }
+    this.#options?.close()
+  }
+
+  /** Back to play: the options close and the clock starts over, so the
+   *  paused time is never run as one long frame. */
+  #resume(): void {
+    this.#closeOptions()
+    this.#lastTs = 0
+    this.#clock.restart()
+    this.#root?.focus?.({ preventScroll: true })
   }
 
   // ── input: designer painting ─────────────────────────────
@@ -1045,11 +1251,12 @@ export class SolomonOverlay {
     this.#renderCreations()
   }
 
-  /** Replacing a canvas with unsaved work asks first; the draft is sticky, so
-   *  nothing else ever throws work away. */
-  #mayReplaceCanvas(): boolean {
-    return !this.#designer.unsaved(loadCreations())
-      || window.confirm(`“${this.#designer.level.name}” has unsaved changes. Replace it?`)
+  /** Replacing a canvas with unsaved work asks first, in the overlay; the
+   *  draft is sticky, so nothing else ever throws work away. `then` runs once
+   *  the canvas may be replaced. */
+  #replaceCanvas(then: () => void): void {
+    if (!this.#designer.unsaved(loadCreations())) { then(); return }
+    this.#ask({ text: `“${this.#designer.level.name}” has unsaved changes. Replace it?`, yes: 'Replace it', no: 'Keep editing' }, then)
   }
 
   #startBlank(): void {
@@ -1058,9 +1265,10 @@ export class SolomonOverlay {
   }
 
   #designerNew(): void {
-    if (!this.#mayReplaceCanvas()) return
-    this.#startBlank()
-    this.#flash('new blank level')
+    this.#replaceCanvas(() => {
+      this.#startBlank()
+      this.#flash('new blank level')
+    })
   }
 
   #designerSave(): void {
@@ -1088,7 +1296,7 @@ export class SolomonOverlay {
     this.#levelStartLives = this.#engine.lives
     this.#syncJuice(this.#engine)
     this.#camInit = false   // snap the room camera to the starting room
-    this.#acc = 0
+    this.#clock.restart()
     this.#hideBanner()
     this.#sizeCanvasToView(this.#designer.level)
     this.#playBar?.classList.remove('sol-hidden')
@@ -1108,20 +1316,24 @@ export class SolomonOverlay {
   }
 
   #designerEdit(creation: Creation): void {
-    if (creation.id !== this.#designer.editingId && !this.#mayReplaceCanvas()) return
-    this.#designer.edit(creation)
-    this.#closeCreations()
-    this.#canvasReplaced()
-    this.#flash(`editing “${creation.level.name}” — Save files over it`)
+    const edit = (): void => {
+      this.#designer.edit(creation)
+      this.#closeCreations()
+      this.#canvasReplaced()
+      this.#flash(`editing “${creation.level.name}” — Save files over it`)
+    }
+    if (creation.id === this.#designer.editingId) edit()
+    else this.#replaceCanvas(edit)
   }
 
   #designerDuplicate(level: LevelDef): void {
-    if (!this.#mayReplaceCanvas()) return
-    const name = uniqueCreationName(`${level.name} copy`, loadCreations().map(c => c.level.name))
-    this.#designer.duplicate(level, name)
-    this.#closeCreations()
-    this.#canvasReplaced()
-    this.#flash(`duplicated as “${name}” — Save to keep it`)
+    this.#replaceCanvas(() => {
+      const name = uniqueCreationName(`${level.name} copy`, loadCreations().map(c => c.level.name))
+      this.#designer.duplicate(level, name)
+      this.#closeCreations()
+      this.#canvasReplaced()
+      this.#flash(`duplicated as “${name}” — Save to keep it`)
+    })
   }
 
   /** Hide / show a saved level. Hide first, delete second: the list only puts a
@@ -1132,7 +1344,7 @@ export class SolomonOverlay {
         sig: creation.id,
         scope: 'solomon-level',
         label: creation.level.name,
-        from: "Solomon's Key designer",
+        from: 'Hexwright designer',
         deletable: true,
       })
     } else {
@@ -1218,13 +1430,13 @@ export class SolomonOverlay {
   }
 
   #designerImport(): void {
-    if (!this.#mayReplaceCanvas()) return
-    const text = window.prompt('Paste level JSON:')
-    if (!text) return
-    if (this.#designer.importJson(text)) {
-      this.#canvasReplaced()
-      this.#flash('level imported — Save to keep it')
-    } else this.#flash('import failed — invalid JSON')
+    this.#replaceCanvas(() => this.#ask({ text: 'Paste a level’s JSON here.', yes: 'Import', no: 'Cancel', field: 'Level JSON' }, text => {
+      if (!text.trim()) return
+      if (this.#designer.importJson(text)) {
+        this.#canvasReplaced()
+        this.#flash('level imported — Save to keep it')
+      } else this.#flash('import failed — invalid JSON')
+    }))
   }
 
   // ── level clear → tally → pan to next (continuous play) ──
@@ -1268,7 +1480,7 @@ export class SolomonOverlay {
     const tr = this.#transition
     const ctx = this.#ctx
     if (!tr || !ctx) return
-    // hold on the room Dana cleared in (the camera is already settled there). The
+    // hold on the room Wren cleared in (the camera is already settled there). The
     // loop set the base scale transform; we compose the camera translate on top.
     ctx.save(); ctx.translate(-this.#cam.x, -this.#cam.y); r.drawWorld(tr.prev, this.#time); ctx.restore()
     r.drawHud(tr.prev, this.#time, view.w, view.h)
@@ -1333,21 +1545,21 @@ export class SolomonOverlay {
     ])
   }
 
-  /** The final room is cleared — show the victory banner. Collecting every
-   *  Solomon's Seal along the way earns the best ending (the Princess rescue). */
+  /** The final room is cleared — show the victory banner. Gathering every
+   *  glyph along the way earns the best ending (the Keeper reached). */
   #showEnding(eng: Engine, princess: boolean): void {
     this.#overShown = true // keep the game-over path from firing underneath
     const pages = eng.pageTime && eng.pageSpace
     let title: string, sub: string
     if (princess && pages) {
-      title = "✦ You restored Solomon's Key! ✦"
-      sub = `Both Pages + all ${SEAL_TOTAL} seals — the true ending  ·  ✦ ${eng.score}`
+      title = '✦ The hexagon is whole! ✦'
+      sub = `Both dials + every glyph — the whole ending  ·  ✦ ${eng.score}`
     } else if (princess) {
-      title = '✦ You rescued Princess Lihita! ✦'
-      sub = `All ${SEAL_TOTAL} seals  ·  find both Pages for the true ending  ·  ✦ ${eng.score}`
+      title = '✦ You reached the Keeper! ✦'
+      sub = `Every glyph  ·  find both dials for the whole ending  ·  ✦ ${eng.score}`
     } else {
-      title = "You cleared Solomon's Key!"
-      sub = `✦ ${eng.score}  ·  seals ${eng.sealCount}/${SEAL_TOTAL}`
+      title = 'You cleared the Hexwright caverns!'
+      sub = `✦ ${eng.score}  ·  glyphs ${eng.sealCount}/${SEAL_TOTAL}`
     }
     this.#showBanner(title, sub, [
       { label: '↻ Play again', fn: () => this.#restartJourney() },
@@ -1419,7 +1631,7 @@ const CSS = `
 .sol-logo{font-weight:700;letter-spacing:.04em;color:#ffd24d;white-space:nowrap}
 .sol-tabs{display:flex;gap:.25rem;margin-left:.4rem}
 .sol-tab{background:transparent;border:1px solid rgba(126,182,214,.3);color:#c9c4ec;
-  padding:.2rem .7rem;border-radius:999px;cursor:pointer;font-size:.85rem}
+  padding:.2rem .7rem;border-radius:4px;cursor:pointer;font-size:.85rem}
 .sol-tab.on{background:rgba(126,182,214,.22);color:#fff;border-color:rgba(126,182,214,.6)}
 .sol-ctl{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
 .sol-level-label{min-width:9rem;text-align:center;font-size:.85rem;color:#cfd2ff}
@@ -1465,4 +1677,13 @@ const CSS = `
   background:rgba(10,7,22,.6);border-top:1px solid rgba(126,182,214,.15)}
 .sol-help b{color:#dfe7ff}
 .sol-hidden{display:none!important}
+.sol-ask{position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:12px;background:rgba(6,4,14,.72)}
+.sol-ask-card{width:min(100%,30rem);display:flex;flex-direction:column;gap:.6rem;padding:1rem;border:1px solid rgba(126,182,214,.35);
+  border-radius:4px;background:rgba(14,10,30,.97);box-shadow:0 12px 40px rgba(0,0,0,.55)}
+.sol-ask-text{margin:0;font-size:.9rem;color:#e7e3ff}
+.sol-ask-field{min-height:8rem;resize:vertical;padding:.4rem;border:1px solid rgba(255,255,255,.2);border-radius:4px;
+  background:rgba(255,255,255,.06);color:#fff;font:.78rem/1.4 ui-monospace,monospace;user-select:text}
+.sol-ask-actions{display:flex;gap:.4rem;justify-content:flex-end}
+.sol-ask button:focus-visible{outline:2px solid #ffd24d;outline-offset:2px}
+.sol-overlay>.sol-look{position:absolute;inset:0;z-index:70;display:block;overflow:auto;background:rgba(5,3,9,.95)}
 `

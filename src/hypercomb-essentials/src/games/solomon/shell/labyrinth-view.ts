@@ -9,6 +9,11 @@ import type { PlaceSeed } from '../places/place.js'
 import { PlaceVeil, VEIL_ZOOM, veilGridPicture, type VeilDirection, type VeilLeg, type VeilRgb } from './place-veil.js'
 import { Renderer } from '../art/renderer.js'
 import { type LoadedTileRoom, syncTerrain } from '../hive/tile-surface.js'
+import { DEFAULT_OPTIONS } from '../hive/options-doc.js'
+import { NOTHING_OFF } from '../parts/parts-switch.js'
+import { drawItemIcon } from '../art/item-sprites.js'
+import { HELD_CSS, heldItems, mountHeldRow, type HeldRow } from './held-items.js'
+import { HeldTooltip } from './held-tooltip.js'
 
 // ── a door is WHERE IT LEADS ─────────────────────────────────────────────
 //
@@ -102,6 +107,11 @@ export class LabyrinthRoomView {
   readonly #meter = document.createElement('progress')
   readonly #stats = document.createElement('span')
   readonly #prompt = document.createElement('div')
+  readonly #journey: LabyrinthJourney
+  /** What the traveller holds, between the stats and the candle. */
+  readonly #held: HeldRow
+  /** The tooltip this view made for itself, when it was handed none. */
+  readonly #ownTooltip: HeldTooltip | null
   readonly #observer: ResizeObserver
   readonly #ctx: CanvasRenderingContext2D | null
   readonly #renderer: Renderer | null
@@ -119,7 +129,11 @@ export class LabyrinthRoomView {
   #promptKey = ''
   #tilePx = TILE
 
-  constructor(host: HTMLElement, private readonly journey: LabyrinthJourney, onDoor: (id: string) => void, inside: (entrance: string) => { readonly seed: PlaceSeed | null } | null = () => null) {
+  constructor(
+    host: HTMLElement, journey: LabyrinthJourney, onDoor: (id: string) => void,
+    inside: (entrance: string) => { readonly seed: PlaceSeed | null } | null = () => null, tooltip?: HeldTooltip,
+  ) {
+    this.#journey = journey
     this.#inside = inside
     this.element.className = 'sol-native-room'
     const head = document.createElement('div')
@@ -146,8 +160,11 @@ export class LabyrinthRoomView {
     const foot = document.createElement('div')
     foot.className = 'sol-room-status'
     this.#meter.max = 10000
-    this.#meter.setAttribute('aria-label', 'Room energy')
-    foot.append(this.#stats, this.#meter)
+    this.#meter.setAttribute('aria-label', 'Candle')
+    this.#ownTooltip = tooltip ? null : new HeldTooltip(this.element)
+    foot.append(this.#stats)
+    this.#held = mountHeldRow(foot, { tooltip: tooltip ?? this.#ownTooltip!, paint: drawItemIcon })
+    foot.append(this.#meter)
     this.#hint.className = 'sol-room-hint'
     this.element.append(head, viewport, foot, this.#hint)
     host.append(this.element)
@@ -160,20 +177,20 @@ export class LabyrinthRoomView {
   /** The board: what the veil scales when a warp leaves or arrives here. */
   get board(): HTMLElement { return this.#board }
 
-  /** The leg that leaves the room on show, scaled around the door Dana took
+  /** The leg that leaves the room on show, scaled around the door Wren took
    *  (the journey has already moved: its arrival door is that door's far
    *  side). Coming out by another way, the room shrinks about its centre. */
   leaveLeg(direction: VeilDirection): VeilLeg | null {
     const loaded = this.#loaded
     if (!loaded) return null
-    const next = this.journey.room
-    const taken = next ? loaded.room.doors.find(door => door.targetRoomId === next.id && door.targetDoorId === this.journey.arrivalDoor) : undefined
+    const next = this.#journey.room
+    const taken = next ? loaded.room.doors.find(door => door.targetRoomId === next.id && door.targetDoorId === this.#journey.arrivalDoor) : undefined
     return { element: this.#board, picture: this.picture(loaded.room), origin: doorOrigin(taken, loaded.level), scale: VEIL_ZOOM[direction].leave }
   }
 
-  /** The leg that arrives in a room, settling from around the door Dana arrives by. */
+  /** The leg that arrives in a room, settling from around the door Wren arrives by. */
   arriveLeg(loaded: LoadedTileRoom, direction: VeilDirection): VeilLeg {
-    const arrival = loaded.room.doors.find(door => door.id === this.journey.arrivalDoor)
+    const arrival = loaded.room.doors.find(door => door.id === this.#journey.arrivalDoor)
     return { element: this.#board, picture: this.picture(loaded.room), origin: doorOrigin(arrival, loaded.level), scale: VEIL_ZOOM[direction].arrive }
   }
 
@@ -216,10 +233,10 @@ export class LabyrinthRoomView {
     }
     this.#caption.textContent = `${level.name} · Depth ${room.depth}`
     this.#depths.replaceChildren()
-    for (const known of this.journey.rooms.values()) {
+    for (const known of this.#journey.rooms.values()) {
       if (known.labyrinthId !== room.labyrinthId) continue
       const card = document.createElement('span')
-      card.textContent = `${known.depth} · ${this.journey.visited.has(known.id) ? known.level.name : 'Unexplored'}`
+      card.textContent = `${known.depth} · ${this.#journey.visited.has(known.id) ? known.level.name : 'Unexplored'}`
       card.className = known.id === room.id ? 'current' : ''
       card.style.setProperty('--depth', String(known.depth))
       this.#depths.append(card)
@@ -234,15 +251,15 @@ export class LabyrinthRoomView {
   }
 
   /** The tile colours a room pixelates from, one per tile: its terrain as it
-   *  stands now (conjured blocks included), its doors in their own colours,
+   *  stands now (laid stones included), its doors in their own colours,
    *  its uncollected relics gold. */
   #roomTiles(room: RoomDef): VeilTile[] {
     const { cols, rows } = room.level
-    const grid = this.journey.engines.get(room.id)?.grid ?? room.level.tiles
+    const grid = this.#journey.engines.get(room.id)?.grid ?? room.level.tiles
     return Array.from({ length: cols * rows }, (_, index) => {
       const col = index % cols, row = Math.floor(index / cols), code = grid[index] ?? 0
       const door = room.doors.find(d => d.col === col && d.row === row)
-      const relic = room.relics.find(r => r.col === col && r.row === row && !this.journey.collected(r.id))
+      const relic = room.relics.find(r => r.col === col && r.row === row && !this.#journey.collected(r.id))
       const color = door ? hslToRgb(doorHue(door.targetRoomId), 0.6, 0.5)
         : relic ? GOLD
         : code === WALL ? STONE
@@ -274,8 +291,8 @@ export class LabyrinthRoomView {
   }
 
   render(time: number): void {
-    const loaded = this.#loaded, engine = this.journey.engine
-    if (!loaded || !engine || this.journey.room?.id !== loaded.room.id) return
+    const loaded = this.#loaded, engine = this.#journey.engine
+    if (!loaded || !engine || this.#journey.room?.id !== loaded.room.id) return
     const room = loaded.room
     syncTerrain(loaded, engine.grid)
     if (this.#insideRoom !== room.id) {
@@ -290,13 +307,13 @@ export class LabyrinthRoomView {
       const cell = loaded.tiles[i], plate = this.#tiles[i]
       const inside = this.#insideSquares.get(i)
       const door = room.doors.find(d => d.col === cell.col && d.row === cell.row)
-      const relic = room.relics.find(r => r.col === cell.col && r.row === cell.row && !this.journey.collected(r.id))
+      const relic = room.relics.find(r => r.col === cell.col && r.row === cell.row && !this.#journey.collected(r.id))
       const gate = room.gates?.find(g => g.col === cell.col && g.row === cell.row)
       const terrain = cell.code === WALL ? 'wall' : cell.code === BRICK ? 'brick' : cell.code === CRACKED ? 'cracked' : 'air'
-      const locked = !!door && !this.journey.canPass(door)
-      const gateLocked = !!gate && !this.journey.has(gate.requires)
+      const locked = !!door && !this.#journey.canPass(door)
+      const gateLocked = !!gate && !this.#journey.has(gate.requires)
       const variant = (cell.col * 7 + cell.row * 13) % ROOM_TILE_VARIANTS
-      const description = `${terrain}|${door?.id ?? ''}|${locked}|${door ? this.journey.visited.has(door.targetRoomId) : ''}|${relic?.id ?? ''}|${gateLocked}|${this.#tilePx}|${variant}|${inside ? 'in' : ''}`
+      const description = `${terrain}|${door?.id ?? ''}|${locked}|${door ? this.#journey.visited.has(door.targetRoomId) : ''}|${relic?.id ?? ''}|${gateLocked}|${this.#tilePx}|${variant}|${inside ? 'in' : ''}`
       if (description === this.#descriptions[i]) continue
       this.#descriptions[i] = description
       plate.dataset['terrain'] = terrain
@@ -314,7 +331,7 @@ export class LabyrinthRoomView {
         plate.style.backgroundImage = ''
         plate.style.backgroundColor = ''
       }
-      let label = terrain === 'air' ? 'Open tile' : terrain === 'wall' ? 'Stone tile' : 'Conjurable block'
+      let label = terrain === 'air' ? 'Open tile' : terrain === 'wall' ? 'Stone tile' : 'Wright-stone'
       if (gateLocked && gate) {
         const mark = document.createElement('span')
         mark.className = 'sol-gate-mark'
@@ -326,9 +343,9 @@ export class LabyrinthRoomView {
         label = `Shrine barrier: ${describeRequirement(gate.requires)}`
       }
       if (door) {
-        const target = this.journey.rooms.get(door.targetRoomId)
+        const target = this.#journey.rooms.get(door.targetRoomId)
         const delta = (target?.depth ?? room.depth) - room.depth
-        const known = this.journey.visited.has(door.targetRoomId)
+        const known = this.#journey.visited.has(door.targetRoomId)
         const passage = document.createElement('button')
         // No glyph: the door IS its colour and shape (see the header). A door
         // whose far side you have already stood in glows a little — you know
@@ -337,7 +354,7 @@ export class LabyrinthRoomView {
         passage.dataset['door'] = door.id
         passage.dataset['shape'] = doorShape(door.targetRoomId)
         passage.style.setProperty('--door-h', String(doorHue(door.targetRoomId)))
-        label = `Door to ${target?.level.name ?? 'a chamber'}, depth ${target?.depth ?? room.depth}${locked ? ` — needs ${this.journey.has(door.requires) ? 'this room’s key' : describeRequirement(door.requires)}` : known ? ' — you have been there' : ''}`
+        label = `Door to ${target?.level.name ?? 'a chamber'}, depth ${target?.depth ?? room.depth}${locked ? ` — needs ${this.#journey.has(door.requires) ? 'this room’s key' : describeRequirement(door.requires)}` : known ? ' — you have been there' : ''}`
         passage.title = label
         passage.setAttribute('aria-label', label)
         if (target) passage.append(this.#seed(target))
@@ -363,7 +380,7 @@ export class LabyrinthRoomView {
         gem.style.backgroundColor = relicUrl ? '' : ROOM_RELIC_FALLBACK[relic.kind]
         if (relic.kind === 'triangle') gem.style.transform = `rotate(${(relic.point ?? 0) * 60}deg)`
         plate.append(gem)
-        label += `, ${relic.kind === 'triangle' ? `triangle ${Number(relic.point) + 1}` : relic.kind}`
+        label += `, ${relic.kind === 'triangle' ? `wedge ${Number(relic.point) + 1}` : relic.kind === 'hexagon' ? 'heart cell' : 'the Hexagon'}`
       }
       plate.title = label
       plate.setAttribute('aria-label', label)
@@ -376,14 +393,14 @@ export class LabyrinthRoomView {
     }
     this.#meter.max = engine.level.lifeStart ?? 10000
     this.#meter.value = engine.life
-    const door = this.journey.nearDoor()
-    const doorTarget = door ? this.journey.rooms.get(door.targetRoomId) : undefined
+    const door = this.#journey.nearDoor()
+    const doorTarget = door ? this.#journey.rooms.get(door.targetRoomId) : undefined
     const text = engine.state === 'gameover' ? 'Try again with R. Your knowledge and collected pieces stay with you.'
-      : door && door.id === this.journey.arrivalDoor ? 'Step away from this door, and back into it, to return.'
-      : door ? (this.journey.canPass(door) ? `A door to ${doorTarget?.level.name ?? 'another chamber'} — walk through.` : this.journey.lockMessage(door))
-      : 'Arrows / WASD move · Space jump · Z conjure / dispel · X fire · walk into a door to pass through · M world'
+      : door && door.id === this.#journey.arrivalDoor ? 'Step away from this door, and back into it, to return.'
+      : door ? (this.#journey.canPass(door) ? `A door to ${doorTarget?.level.name ?? 'another chamber'} — walk through.` : this.#journey.lockMessage(door))
+      : 'Arrows / WASD move · Space jump · Z lay / lift stone · X ember · walk into a door to pass through · M world'
     const gear = [engine.weapon, engine.spell].filter((skill): skill is NonNullable<typeof skill> => !!skill).map(skill => SKILL_NAMES[skill]).join(' / ')
-    const stats = `Lives ${engine.lives} · Score ${engine.score.toLocaleString()} · Fire ${engine.ammo.length}${gear ? ` · ${gear}` : ''}`
+    const stats = `Lives ${engine.lives} · Score ${engine.score.toLocaleString()} · Embers ${engine.ammo.length}${gear ? ` · ${gear}` : ''}`
     const frameKey = `${text}|${stats}`
     if (frameKey !== this.#frameKey) {
       this.#frameKey = frameKey
@@ -391,13 +408,14 @@ export class LabyrinthRoomView {
       this.#hint.textContent = text
     }
     this.#updatePrompt(engine)
+    this.#held.update(heldItems(engine, this.#journey, null, DEFAULT_OPTIONS, NOTHING_OFF))
   }
 
   /** The beside-prompt for a stele/chest/barrier — the same visual and
    *  interaction contract as `.sol-chamber-cue`/`.sol-rpg-cue` across the
    *  island and chambers (M9): a bubble beside the target's cell, no key hint
    *  on a tag, "E to <verb>" on an act. Anchored from `engine.nearInteractable()`
-   *  or, off reach of one, from a sealed barrier under Dana's own wand target.
+   *  or, off reach of one, from a sealed barrier under Wren's own wand target.
    *  Never a second tile-bake glyph (M24) — this is the ONE place any of the
    *  three gets words. */
   #updatePrompt(engine: Engine): void {
@@ -442,12 +460,14 @@ export class LabyrinthRoomView {
   dispose(): void {
     this.#board.style.transform = ''
     this.#observer.disconnect()
+    this.#held.dispose()
+    this.#ownTooltip?.dispose()
     this.element.remove()
   }
 }
 
 export const LABYRINTH_ROOM_CSS = `
-.sol-native-room{height:100%;min-height:0;display:flex;flex-direction:column;gap:12px;color:#e8edff}
+.sol-native-room{position:relative;height:100%;min-height:0;display:flex;flex-direction:column;gap:12px;color:#e8edff}
 .sol-room-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .sol-room-caption{font-size:18px;font-weight:600}
 .sol-room-depths{display:flex;gap:7px;font-size:11px;flex-wrap:wrap;perspective:400px}
@@ -465,14 +485,14 @@ ${ROOM_GATE_SHIMMER_CSS}
 .sol-room-prompt{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 6px));width:max-content;max-width:200px;padding:4px 9px;border-radius:4px;background:rgba(14,22,26,.86);border:1px solid rgba(255,240,200,.3);color:#fff4d6;font-size:11px;font-weight:600;text-align:center;box-shadow:0 4px 10px rgba(0,0,0,.35);pointer-events:none;z-index:4}
 .sol-room-prompt[data-action=tag]{font-weight:500;color:#d9e6df;border-style:dashed}
 .sol-room-prompt.is-below{transform:translate(-50%,14px)}
-.sol-passage{--door-h:180;position:absolute;inset:4% 11% 0!important;width:78%;height:96%;overflow:hidden;border:2px solid hsl(var(--door-h) 75% 66%)!important;border-radius:45% 45% 3px 3px!important;background:radial-gradient(ellipse at 50% 40%,hsl(var(--door-h) 45% 42%),hsl(var(--door-h) 55% 12%) 78%)!important;color:transparent!important;padding:0!important;box-shadow:inset 0 0 8px hsl(var(--door-h) 80% 70% / .55),0 0 7px hsl(var(--door-h) 80% 60% / .35);cursor:pointer;font-size:0!important}
+.sol-passage{--door-h:180;position:absolute;inset:4% 11% 0!important;width:78%;height:96%;overflow:hidden;border:2px solid hsl(var(--door-h) 75% 66%)!important;border-radius:50% 50% 3px 3px!important;background:radial-gradient(ellipse at 50% 40%,hsl(var(--door-h) 45% 42%),hsl(var(--door-h) 55% 12%) 78%)!important;color:transparent!important;padding:0!important;box-shadow:inset 0 0 8px hsl(var(--door-h) 80% 70% / .55),0 0 7px hsl(var(--door-h) 80% 60% / .35);cursor:pointer;font-size:0!important}
 .sol-door-seed{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;opacity:.85;z-index:0;pointer-events:none}
 .sol-passage:hover .sol-door-seed,.sol-passage.known .sol-door-seed{opacity:1}
 .sol-passage[data-shape=round]{inset:6% 13% 2%!important;width:74%;height:92%;border-radius:50%!important}
 .sol-passage[data-shape=peak]{border-radius:0!important;clip-path:polygon(50% 0,100% 34%,100% 100%,0 100%,0 34%);border-width:0!important;box-shadow:none;background:radial-gradient(ellipse at 50% 55%,hsl(var(--door-h) 45% 42%),hsl(var(--door-h) 55% 12%) 78%),hsl(var(--door-h) 75% 66%)!important;background-clip:content-box,border-box!important;padding:2px!important}
 .sol-passage[data-shape=gate]{border-radius:4px!important;background:repeating-linear-gradient(90deg,transparent 0 22%,hsl(var(--door-h) 70% 62% / .55) 22% 30%),radial-gradient(ellipse at 50% 40%,hsl(var(--door-h) 45% 42%),hsl(var(--door-h) 55% 12%) 78%)!important}
-.sol-passage[data-shape=keyhole]{inset:2% 16% 0!important;width:68%;height:98%;border-radius:50% 50% 14% 14%!important}
-.sol-passage[data-shape=keyhole]:before{content:'';position:absolute;left:50%;top:44%;width:26%;height:44%;transform:translateX(-50%);background:hsl(var(--door-h) 60% 8%);border-radius:50% 50% 12% 12%;z-index:1}
+.sol-passage[data-shape=keyhole]{inset:2% 16% 0!important;width:68%;height:98%;border-radius:50% 50% 4px 4px!important}
+.sol-passage[data-shape=keyhole]:before{content:'';position:absolute;left:50%;top:44%;width:26%;height:44%;transform:translateX(-50%);background:hsl(var(--door-h) 60% 8%);border-radius:50% 50% 4px 4px;z-index:1}
 .sol-passage.known{box-shadow:inset 0 0 8px hsl(var(--door-h) 80% 70% / .55),0 0 14px hsl(var(--door-h) 85% 65% / .7)}
 .sol-passage.locked{filter:saturate(.35);opacity:.8;border-style:dashed!important}
 .sol-passage.locked:after{content:'';position:absolute;inset:0;z-index:2;background:repeating-linear-gradient(-45deg,transparent 0 7px,hsl(var(--door-h) 30% 80% / .28) 7px 9px)}
@@ -480,5 +500,6 @@ ${ROOM_GATE_SHIMMER_CSS}
 .sol-room-status{display:flex;justify-content:space-between;gap:20px;align-items:center;font-size:13px;color:#bfcee5;padding:0 10px}
 .sol-room-status progress{height:8px;width:30%;accent-color:#88dac1}
 .sol-room-hint{font-size:12px;text-align:center;color:#b5c7dd;padding-bottom:4px}
+${HELD_CSS}
 @media(max-width:650px){.sol-room-heading{gap:7px}.sol-room-caption{font-size:15px}.sol-room-depths{font-size:9px}.sol-room-viewport{padding:10px}.sol-room-hint{font-size:10px}.sol-native-room{gap:8px}}
 `

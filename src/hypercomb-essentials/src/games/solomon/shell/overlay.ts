@@ -34,6 +34,7 @@ import { SideCavernRuntime } from './side-cavern-view.js'
 import { chamberInstruments, type ChamberInstruments, type ChamberSound } from './chamber-view.js'
 import { IslandRuntime, ChamberRuntime, LabyrinthRuntime, type PlaceRuntime, type RuntimeShell } from './place-runtimes.js'
 import { TowerRuntime, type TowerServices } from './tower-runtime.js'
+import type { TowerRunDoc } from '../places/tower-run.js'
 import { SceneRuntime } from './scene-runtime.js'
 import { optionsDoc } from '../hive/options-doc.js'
 import { bestDoc, keepsakesDoc, runDoc } from '../hive/tower-docs.js'
@@ -48,11 +49,22 @@ import type { MenuOption } from '../hive/menu-words.js'
 import type { StoryFacts } from '../places/story-when.js'
 import { GainScreen, GAIN_CSS, type GainRequest } from './gain-screen.js'
 import { ItemsTable, ITEMS_CSS, type ItemsTab } from './items-table.js'
-import { isTyping } from '../../../keyboard/typing-focus.js'
+import { installGameGuards } from '../../game-guards.js'
+import { HEXWRIGHT_CATALOG_KEY } from '../identity.js'
+import { OptionsPanel } from '../../kit/options-panel.js'
+import { defineGameLook } from '../../look/game-look.js'
+import { hexwrightOptionSpecs, HEXWRIGHT_OPTIONS_NOTE, HEXWRIGHT_OPTIONS_TITLE, type HeldCharm } from './options.js'
+import { heldItems, mountHeldRow, type HeldRow } from './held-items.js'
+import { partText } from '../hive/catalog.js'
 
 const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
 const arrayHas = (value: unknown, id: string): boolean => Array.isArray(value) && value.includes(id)
+
+/** Why the hive's keymap is held while the adventure is up. */
+const GUARD_REASON = 'solomon'
+/** The places whose held items show as a row in the overlay; the others draw their own. */
+const HELD_ROW_KINDS: ReadonlySet<string> = new Set(['island', 'chamber'])
 
 const KEYS = new Set([
   'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd', ' ',
@@ -151,6 +163,16 @@ export class SolomonLabyrinthOverlay {
   /** The open panel was entered from the menu, so backing out returns there. */
   #fromMenu = false
   #backOff: (() => void) | null = null
+  #guardsOff: (() => void) | null = null
+  /** The options panel; open, the game is paused. */
+  #options: OptionsPanel | null = null
+  #optionsButton: HTMLButtonElement | null = null
+  /** The look view over the options, while it is open. */
+  #look: HTMLElement | null = null
+  #heldRow: HeldRow | null = null
+  #heldKey = ''
+  /** The Tower's content, gathered once a session. */
+  #towerContent: HexwrightContent | null = null
 
   readonly #onClose: () => void
   constructor(onClose: () => void) { this.#onClose = onClose }
@@ -166,10 +188,9 @@ export class SolomonLabyrinthOverlay {
     }
     this.#slots = new SaveSlotStore(storage)
     this.#oldFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    this.#oldFocus?.blur()
     const root = element('div', 'sol-adventure')
     root.setAttribute('role', 'dialog')
-    root.setAttribute('aria-label', "Solomon's Key adventure")
+    root.setAttribute('aria-label', 'Hexwright adventure')
     root.setAttribute('aria-modal', 'true')
     root.tabIndex = -1
     const style = element('style')
@@ -188,28 +209,42 @@ export class SolomonLabyrinthOverlay {
     menuOpen.className = 'sol-menu-open'
     menuOpen.title = 'Menu (Esc)'
     menuOpen.setAttribute('aria-label', 'Menu')
+    const optionsOpen = this.#button('Options', () => this.#openOptions())
+    optionsOpen.className = 'sol-options-open'
+    optionsOpen.title = 'Options (Tab)'
+    optionsOpen.setAttribute('aria-haspopup', 'dialog')
+    optionsOpen.setAttribute('aria-expanded', 'false')
+    this.#optionsButton = optionsOpen
     this.#inventory = element('span', 'sol-adventure-inventory')
     this.#saveStatus = element('span', 'sol-save-status')
     this.#saveStatus.setAttribute('role', 'status')
     this.#crumbs = element('nav', 'sol-crumbs')
     this.#crumbs.setAttribute('aria-label', 'Path travelled')
-    root.append(this.#content, this.#messageEl, this.#touchControls(), menuOpen)
+    root.append(this.#content, this.#messageEl, this.#touchControls(), optionsOpen, menuOpen)
+    this.#heldRow = mountHeldRow(root)
     this.#menu = new GameMenu(root, {
       choose: option => this.#chooseMenu(option),
       detail: option => this.#menuDetail(option),
       back: () => this.#back(),
+      options: () => this.#openOptions(true),
     }, [this.#inventory, this.#saveStatus, this.#crumbs])
     document.body.append(root)
     this.#root = root
+    this.#guardsOff = installGameGuards({
+      reason: GUARD_REASON,
+      root,
+      panelHolds: event => this.#panelHolds(event),
+      // The designer is a second overlay over this one, with guards of its own.
+      yieldTo: () => !!this.#designer,
+      onKey: (event, down) => (down ? this.#keyDown(event) : this.#keyUp(event)),
+      onBlur: () => this.#release(),
+    })
     this.#backOff = this.#answerRightClick(root)
     this.#path = PlacePath.root(ROOT_PLACE)
     this.#here.show({ from: 'save' })
     this.#updatePathUI()
     this.#updateInventory()
     void this.#restoreSlot()
-    window.addEventListener('keydown', this.#keyDown, true)
-    window.addEventListener('keyup', this.#keyUp, true)
-    window.addEventListener('blur', this.#release)
     document.addEventListener('visibilitychange', this.#visibility)
     window.addEventListener('pagehide', this.#save)
     this.#lastTs = 0
@@ -240,7 +275,7 @@ export class SolomonLabyrinthOverlay {
     else if (PLACES.get(place)?.kind === 'scene') runtime = new SceneRuntime(host, this.#shell, place)
     else {
       const definition = CHAMBERS.find(chamber => chamber.id === place)
-      if (!definition) throw new Error(`labyrinth-overlay.ts: no chamber definition for "${place}"`)
+      if (!definition) throw new Error(`shell/overlay.ts: no chamber definition for "${place}"`)
       runtime = new ChamberRuntime(host, definition, this.#shell)
     }
     this.#runtimes.set(place, runtime)
@@ -258,7 +293,7 @@ export class SolomonLabyrinthOverlay {
     const registry = ioc?.get<HexwrightPartsRegistry>(HEXWRIGHT_PARTS_KEY) ?? hexwrightParts
     return {
       docs: { run: runDoc, best: bestDoc, keepsakes: keepsakesDoc },
-      content: new HexwrightContent(registry, NOTHING_OFF),
+      content: this.#towerContent ??= new HexwrightContent(registry, NOTHING_OFF),
       parts: NOTHING_OFF,
       options: () => optionsDoc().value,
       sound: (word, strength) => playSound(this.#audio, word, strength),
@@ -409,6 +444,7 @@ export class SolomonLabyrinthOverlay {
 
   #openDesigner(): void {
     if (!this.#root || this.#designer) return
+    this.#closeOptions()
     this.#release()
     this.#veil?.cancel()
     this.#save()
@@ -589,6 +625,7 @@ export class SolomonLabyrinthOverlay {
 
   #openItems(section?: ItemsTab): void {
     if (!this.#root || this.#busy) return
+    this.#closeOptions()
     this.#release()
     this.#fromMenu = false
     this.#items ??= new ItemsTable(this.#root, {
@@ -661,7 +698,7 @@ export class SolomonLabyrinthOverlay {
     const id = relic.kind === 'triangle' ? `piece:triangle:${relic.point}` : relic.kind === 'hexagon' ? 'piece:hexagon' : 'piece:star'
     const def = attainmentById(id)
     if (def) this.#showGain({ id: def.id, eyebrow: 'A SIGIL PIECE', title: def.title, words: relic.lore ?? def.words, art: def.art, fresh: true, ...(def.slot ? { slot: def.slot } : {}) })
-    else this.#message(relic.lore ?? 'A new piece joins your star.')
+    else this.#message(relic.lore ?? 'A new wedge joins your hexagon.')
     if (this.journey.completed.has('starbloom')) this.#message('The Pyramid of Accord is open. You found its heart! Return to the world to revisit your discoveries.')
   }
 
@@ -695,7 +732,7 @@ export class SolomonLabyrinthOverlay {
         button.setPointerCapture(event.pointerId)
         this.#keyDown(new KeyboardEvent('keydown', { key }))
       }
-      const release = (): void => this.#keyUp(new KeyboardEvent('keyup', { key }))
+      const release = (): void => { this.#keyUp(new KeyboardEvent('keyup', { key })) }
       button.onpointerup = release
       button.onpointercancel = release
       button.onlostpointercapture = release
@@ -714,6 +751,7 @@ export class SolomonLabyrinthOverlay {
 
   #openMenu(): void {
     if (!this.#menu || this.#designer) return
+    this.#closeOptions()
     this.#release()
     this.#here.closeDialog()
     this.#gain?.close(); this.#items?.close(); this.#closeSlots()
@@ -724,13 +762,115 @@ export class SolomonLabyrinthOverlay {
   #closeMenu(): void {
     if (!this.#menu?.isOpen) return
     this.#menu.close()
+    this.#resume()
+  }
+
+  // -- the options panel and the look view ----------------------------------
+
+  /** Opens the options, pausing the game. `fromMenu`: backing out returns to the menu. */
+  #openOptions(fromMenu = false): void {
+    if (!this.#root || this.#designer || this.#options?.isOpen) return
+    this.#release()
+    this.#here.closeDialog()
+    this.#gain?.close(); this.#items?.close(); this.#closeSlots()
+    if (this.#menu?.isOpen) this.#menu.close()
+    this.#options ??= new OptionsPanel(this.#root, () => hexwrightOptionSpecs(
+      optionsDoc(), this.#heldCharms(), () => this.#openLook(), () => this.#resume(),
+    ), { title: HEXWRIGHT_OPTIONS_TITLE, note: HEXWRIGHT_OPTIONS_NOTE, closed: () => this.#resume() })
+    this.#options.open()
+    this.#fromMenu = fromMenu
+    this.#optionsButton?.setAttribute('aria-expanded', 'true')
+  }
+
+  /** The charms earned on the climb in this slot, named from their part rows. */
+  #heldCharms(): HeldCharm[] {
+    return (this.#climb()?.charms ?? []).map(charm => ({ id: charm.id, name: partText(charm.id)?.name ?? charm.id }))
+  }
+
+  /** The climb under way in this slot, if there is one. */
+  #climb(): TowerRunDoc | null {
+    const run = runDoc(this.#slots?.activeSlot ?? 1).value
+    return run.active ? run : null
+  }
+
+  /** The look view, laid over the options inside the game. */
+  #openLook(): void {
+    if (!this.#root || this.#look) return
+    defineGameLook()
+    const look = document.createElement('hc-game-look')
+    look.className = 'sol-look'
+    look.setAttribute('embedded', '')
+    look.setAttribute('open', '')
+    look.setAttribute('catalog', HEXWRIGHT_CATALOG_KEY)
+    look.tabIndex = -1
+    this.#root.append(look)
+    this.#look = look
+    look.focus({ preventScroll: true })
+  }
+
+  #closeLook(): void {
+    if (!this.#look) return
+    this.#look.remove()
+    this.#look = null
+    this.#options?.element?.querySelector<HTMLElement>('button, [role="slider"]')?.focus({ preventScroll: true })
+  }
+
+  /** Puts the options (and the look over them) away, without resuming. */
+  #closeOptions(): void {
+    if (this.#look) { this.#look.remove(); this.#look = null }
+    if (!this.#options?.isOpen) return
+    this.#options.close()
+    this.#optionsButton?.setAttribute('aria-expanded', 'false')
+  }
+
+  /** Every way back into play: the options close and the clock starts over,
+   *  so the paused time is never run as one long frame. */
+  #resume(): void {
+    this.#closeOptions()
+    this.#lastTs = 0
     this.#root?.focus({ preventScroll: true })
   }
 
+  /** The options or the look view has the event: every key while one is
+   *  open, and a wheel turned over one of them. */
+  #panelHolds(event: Event): boolean {
+    if (event.type === 'keydown' || event.type === 'keyup') return !!this.#look || !!this.#options?.isOpen
+    const origin = event.composedPath?.()[0] ?? event.target
+    return (!!this.#look && origin instanceof Node && this.#look.contains(origin)) || !!this.#options?.holds(event)
+  }
+
+  /** A key while the look view or the options are up; true when it was used. */
+  #panelKey(event: KeyboardEvent, key: string): boolean {
+    if (key === 'escape') { if (!event.repeat) this.#back(); return true }
+    if (this.#look) return (this.#look as HTMLElement & { keyDown?(event: KeyboardEvent): boolean }).keyDown?.(event) === true
+    const options = this.#options
+    if (!options) return false
+    if (key === 'p') { if (!event.repeat) this.#resume(); return true }
+    if (options.keyDown(event)) return true
+    return !options.holds(event)
+  }
+
+  /** The held items row, for the places that do not draw their own. */
+  #updateHeld(): void {
+    const row = this.#heldRow
+    if (!row) return
+    const shown = HELD_ROW_KINDS.has(PLACES.get(this.#path.here.place)?.kind ?? '')
+    const items = shown ? heldItems(this.journey.engine, this.journey, this.#climb(), optionsDoc().value, NOTHING_OFF) : []
+    const key = JSON.stringify(items)
+    if (key === this.#heldKey) return
+    this.#heldKey = key
+    row.update(items)
+  }
+
   /** Come back out one step. Escape and the right button both ask it, and a
-   *  panel entered from the menu comes back out to the menu, as in a hive. */
+   *  panel entered from the menu comes back out to the menu, as in a hive.
+   *  Top first: the look view, the options, the save slots, the items table,
+   *  the gain card, the place's own dialog, the menu, a step back inside the
+   *  place, leaving it, and last the menu. */
   #back(): void {
     if (!this.#root || this.#designer) return
+    if (this.#look) { this.#closeLook(); return }
+    if (this.#options?.isOpen) { this.#resume(); this.#backToMenu(); return }
     if (this.#slotPanel) { this.#closeSlots(); this.#backToMenu(); return }
     if (this.#items?.isOpen) { this.#items.close(); this.#backToMenu(); return }
     if (this.#gain?.isOpen) { this.#gain.close(); return }
@@ -805,74 +945,76 @@ export class SolomonLabyrinthOverlay {
 
   /** §4.6's one input model, with combat's C/V/N/B folded straight in
    *  (M5) — a runtime's own `key()` decides what any of them do; the shell
-   *  never asks which kind of place is listening. */
-  #keyDown = (event: KeyboardEvent): void => {
-    if (!this.#root || this.#designer || event.ctrlKey || event.metaKey || event.altKey) return
+   *  never asks which kind of place is listening. The guards have already
+   *  kept the key from the hive, let a typed field have its keys and left a
+   *  Ctrl, Meta or Alt chord to the browser; true when the key was used. */
+  #keyDown = (event: KeyboardEvent): boolean => {
+    if (!this.#root || this.#designer) return false
     const key = event.key.toLowerCase()
-    if (key !== 'escape' && isTyping(event)) return
+    if (this.#look || this.#options?.isOpen) return this.#panelKey(event, key)
     if (key === 'escape') {
-      event.preventDefault(); event.stopPropagation()
       this.#back()
-      return
+      return true
     }
-    if (this.#menu?.isOpen) {
-      if (this.#menu.key(key)) event.preventDefault()
-      event.stopPropagation()
-      return
-    }
+    if (this.#menu?.isOpen) return this.#menu.key(key)
     const dialogOpen = !!this.#slotPanel || !!this.#items?.isOpen || !!this.#gain?.isOpen || this.#here.isDialogOpen
     if (dialogOpen) {
       if (key === 'e' && !event.repeat && !this.#slotPanel) {
-        event.preventDefault(); event.stopPropagation()
         if (this.#items?.isOpen) this.#items.close()
         else if (this.#gain?.isOpen) this.#gain.close()
         else this.#here.closeDialog()
-        return
+        return true
       }
       const dialog = this.#root.querySelector<HTMLElement>('[role="dialog"]:not([hidden])')
       if (dialog) {
-        const buttons = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+        const controls = Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled), [role="slider"], [tabindex="0"]'))
+          .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
         const target = document.activeElement
         if ((key === 'enter' || key === ' ') && target instanceof HTMLButtonElement && dialog.contains(target)) {
           event.preventDefault()
           target.click()
         } else if (key === 'tab') {
-          const first = buttons[0], last = buttons.at(-1)
-          if (event.shiftKey && (target === first || !buttons.includes(target as HTMLButtonElement))) { event.preventDefault(); last?.focus() }
-          else if (!event.shiftKey && (target === last || !buttons.includes(target as HTMLButtonElement))) { event.preventDefault(); first?.focus() }
+          const first = controls[0], last = controls.at(-1)
+          if (event.shiftKey && (target === first || !controls.includes(target as HTMLElement))) { event.preventDefault(); last?.focus() }
+          else if (!event.shiftKey && (target === last || !controls.includes(target as HTMLElement))) { event.preventDefault(); first?.focus() }
         } else if (KEYS.has(key)) event.preventDefault()
       }
-      event.stopPropagation()
-      return
+      return false
     }
-    if (!KEYS.has(key)) return
-    if ((key === 'enter' || key === ' ') && event.target instanceof HTMLButtonElement) return
-    event.preventDefault(); event.stopPropagation()
+    // Tab opens the options, pausing the game; Shift+Tab only moves the focus.
+    if (key === 'tab') {
+      if (event.shiftKey) return false
+      if (!event.repeat) this.#openOptions()
+      return true
+    }
+    if (!KEYS.has(key)) return false
+    if ((key === 'enter' || key === ' ') && event.target instanceof HTMLButtonElement) return false
     this.#audio.unlock()
-    if (this.#busy) { if (key === 'm') this.#request({ kind: 'home' }); return }
-    if (key === 'm') { if (!this.#here.stepBack?.()) this.#request({ kind: 'home' }); return }
-    if (key === 'i' && !event.repeat) { this.#openItems(); return }
-    if ((key === 'e' || key === 'enter') && !event.repeat) { this.#release(); this.#here.interact(); return }
+    if (this.#busy) { if (key === 'm') this.#request({ kind: 'home' }); return true }
+    if (key === 'm') { if (!this.#here.stepBack?.()) this.#request({ kind: 'home' }); return true }
+    if (key === 'i' && !event.repeat) { this.#openItems(); return true }
+    if ((key === 'e' || key === 'enter') && !event.repeat) { this.#release(); this.#here.interact(); return true }
     const left = key === 'arrowleft' || key === 'a', right = key === 'arrowright' || key === 'd'
     const up = key === 'arrowup' || key === 'w', down = key === 'arrowdown' || key === 's'
     if (left) this.#input.left = true
     if (right) this.#input.right = true
     if (up) this.#input.up = true
     if (down) this.#input.down = true
-    if (!event.repeat && (key === 'z' || key === 'j')) { this.#here.cast(); return }
+    if (!event.repeat && (key === 'z' || key === 'j')) { this.#here.cast(); return true }
     this.#here.key(key, true, event.repeat)
+    return true
   }
 
-  #keyUp = (event: KeyboardEvent): void => {
-    if (!this.#root || this.#designer) return
-    if (isTyping(event)) return
+  /** A key let go always reaches the place, so no key sticks. */
+  #keyUp = (event: KeyboardEvent): boolean => {
+    if (!this.#root || this.#designer) return false
     const key = event.key.toLowerCase()
     if (key === 'arrowleft' || key === 'a') this.#input.left = false
     if (key === 'arrowright' || key === 'd') this.#input.right = false
     if (key === 'arrowup' || key === 'w' || key === ' ') this.#input.up = false
     if (key === 'arrowdown' || key === 's') this.#input.down = false
     this.#here.key(key, false, false)
-    if (KEYS.has(key)) event.stopPropagation()
+    return KEYS.has(key)
   }
 
   #loop = (ts: number): void => {
@@ -880,10 +1022,12 @@ export class SolomonLabyrinthOverlay {
     const dt = this.#lastTs ? Math.min((ts - this.#lastTs) / 1000, 0.05) : 0
     this.#lastTs = ts
     this.#time += dt
-    if (!document.hidden && !this.#slotPanel && !this.#items?.isOpen && !this.#gain?.isOpen && !this.#menu?.isOpen && !this.#busy && !this.#designer && !this.#veil?.playing) {
+    if (!document.hidden && !this.#slotPanel && !this.#items?.isOpen && !this.#gain?.isOpen && !this.#menu?.isOpen
+      && !this.#options?.isOpen && !this.#look && !this.#busy && !this.#designer && !this.#veil?.playing) {
       this.#here.update(dt, this.#input)
     }
     this.#updateInventory()
+    this.#updateHeld()
     if (this.#time >= this.#guideAt) { this.#guideAt = this.#time + 0.5; this.#updateGuide() }
     if (this.#time >= this.#saveAt) { this.#saveAt = this.#time + 1; this.#save() }
     this.#raf = requestAnimationFrame(this.#loop)
@@ -893,10 +1037,10 @@ export class SolomonLabyrinthOverlay {
 
   #updateInventory(): void {
     const inventory = this.journey.inventory
-    const text = `▲ ${inventory.triangles.size}/6 · ⬡ ${inventory.hexagon ? '1' : '0'}/1 · ✡ ${inventory.star ? 'Complete' : 'Gathering'}`
+    const text = `Wedges ${inventory.triangles.size}/6 · Heart ${inventory.hexagon ? '1' : '0'}/1 · ${inventory.star ? 'Hexagon whole' : 'Gathering'}`
     if (text === this.#inventoryKey) return
     this.#inventoryKey = text
-    if (this.#inventory) { this.#inventory.textContent = text; this.#inventory.setAttribute('aria-label', `${inventory.triangles.size} of six triangles, ${inventory.hexagon ? 'central hexagon found' : 'central hexagon missing'}, star ${inventory.star ? 'complete' : 'incomplete'}`) }
+    if (this.#inventory) { this.#inventory.textContent = text; this.#inventory.setAttribute('aria-label', `${inventory.triangles.size} of six wedges, heart cell ${inventory.hexagon ? 'found' : 'missing'}, hexagon ${inventory.star ? 'whole' : 'not yet whole'}`) }
   }
 
   // -- saves (§4.9) -----------------------------------------------------------
@@ -1089,6 +1233,7 @@ export class SolomonLabyrinthOverlay {
 
   #openSlots(confirmReset?: number): void {
     if (!this.#root || !this.#slots || this.#busy) return
+    this.#closeOptions()
     this.#release()
     this.#here.closeDialog()
     this.#gain?.close(); this.#items?.close()
@@ -1180,13 +1325,19 @@ export class SolomonLabyrinthOverlay {
     this.#release()
     if (this.#raf) cancelAnimationFrame(this.#raf)
     this.#raf = 0
-    window.removeEventListener('keydown', this.#keyDown, true)
-    window.removeEventListener('keyup', this.#keyUp, true)
-    window.removeEventListener('blur', this.#release)
     document.removeEventListener('visibilitychange', this.#visibility)
     window.removeEventListener('pagehide', this.#save)
+    this.#guardsOff?.()
+    this.#guardsOff = null
     this.#backOff?.()
     this.#backOff = null
+    this.#closeOptions()
+    this.#options?.dispose()
+    this.#options = null
+    this.#optionsButton = null
+    this.#heldRow?.dispose()
+    this.#heldRow = null
+    this.#heldKey = ''
     this.#menu?.dispose()
     this.#menu = null
     this.#designer?.unmount()
@@ -1228,6 +1379,10 @@ const ADVENTURE_CSS = `
 .sol-menu-open::before{content:'';position:absolute;inset:2px;clip-path:inherit;background:radial-gradient(ellipse at 50% 30%,#2e4270,#162241 70%)}
 .sol-menu-open::after{content:'';position:absolute;left:50%;top:50%;width:14px;height:10px;transform:translate(-50%,-50%);border-top:2px solid #f2d38a;border-bottom:2px solid #f2d38a;background:linear-gradient(#f2d38a,#f2d38a) center/100% 2px no-repeat}
 .sol-menu-open:hover,.sol-menu-open:focus-visible{opacity:1;filter:brightness(1.15)}
+.sol-options-open{position:absolute;top:16px;right:58px;z-index:25;height:30px;padding:0 10px;border:1px solid #f0cf7a66;border-radius:4px;background:#0f1e30cc;font-size:11px;letter-spacing:.04em;color:#f2d38a;opacity:.85}
+.sol-options-open:hover,.sol-options-open:focus-visible{opacity:1}
+.sol-adventure>.sol-held{position:absolute;left:12px;bottom:44px;z-index:16;max-width:60%;flex-wrap:wrap}.sol-adventure>.sol-held:empty{display:none}
+.sol-look{position:absolute;inset:0;z-index:70;display:block;overflow:auto;background:#050a14f2}
 .sol-adventure .sol-rpg-world{padding:0}.sol-adventure .sol-rpg-world-controls,.sol-adventure .sol-rpg-world .sol-rpg-status{display:none}.sol-adventure .sol-rpg-map{border:0;border-radius:0;box-shadow:none}
 .sol-adventure .sol-chamber-view{position:relative;gap:0;justify-content:center;container-type:size}.sol-adventure .sol-chamber-heading,.sol-adventure .sol-chamber-controls{display:none}
 .sol-adventure .sol-chamber-map{width:min(100cqw,calc(100cqh * var(--view-cols, var(--cols)) / var(--view-rows, var(--rows))));margin:auto;border-radius:0}

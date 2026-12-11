@@ -10,6 +10,7 @@
 // OWN rendering/dispatch logic can be exercised in isolation.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ItemsTable, type ItemsTableHooks } from './items-table.js'
+import { heldLines } from './held-tooltip.js'
 
 // One unified registry array, exactly like the real `ATTAINMENTS` — held
 // state is a SEPARATE `held` set, never a field on the def itself, because
@@ -253,6 +254,31 @@ describe('ItemsTable: the one Items panel', () => {
       expect(event.defaultPrevented).toBe(true)
     }
     expect(document.activeElement).toBe(focusable[0])
+  })
+
+  it('lists what is held now first, each row its part’s one description, the same words its tooltip says', () => {
+    addDef(skillDef('skill:sickle', 'weapon', 'Sickle'), true)
+    const host = document.createElement('div')
+    const held = [
+      { id: 'wand', look: 'wand', switchable: false, on: true, source: 'start' as const },
+      { id: 'key', look: 'key', switchable: false, on: true, source: 'found' as const },
+      { id: 'sickle', look: 'sickle', switchable: false, on: true, source: 'found' as const },
+      { id: 'jar', look: 'jar', count: 3, switchable: true, on: false, source: 'shop' as const },
+    ]
+    const table = new ItemsTable(host, makeHooks({ held: () => held }))
+    table.show('items')
+    const section = host.querySelector('.sol-items-section[data-tab=items]') as HTMLElement
+    expect(section.querySelector('h3')?.textContent).toBe('Held now')
+    const rows = [...section.querySelectorAll('.sol-items-group')[0]!.querySelectorAll('li.sol-items-row')]
+    expect(rows.map(row => row.getAttribute('data-id'))).toEqual(['wand', 'key', 'sickle', 'jar'])
+    for (const [index, item] of held.entries()) {
+      const lines = heldLines(item)
+      expect(rows[index]!.querySelector('strong')!.textContent).toBe(lines[0])
+      expect(rows[index]!.querySelector('span')!.textContent).toBe(lines[1])
+    }
+    expect(rows[2]!.querySelector('span')!.textContent).toBe('Sickle words.')
+    expect(rows[3]!.classList.contains('is-silhouette')).toBe(true)
+    expect(section.querySelectorAll('h3')[1]?.textContent).toBe('Weapons & Spells')
   })
 
   it('dispose() removes the panel from the host', () => {

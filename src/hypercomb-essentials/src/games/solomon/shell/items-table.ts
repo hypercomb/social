@@ -16,6 +16,10 @@ import {
 import { drawItem, drawPiece, drawSkill } from '../art/island-treasure.js'
 import type { TreasureKind } from '../places/look-words.js'
 import { drawPlace } from '../art/island-places.js'
+import { drawItemIcon } from '../art/item-sprites.js'
+import { partText } from '../hive/catalog.js'
+import type { HeldItem } from './held-items.js'
+import { heldName } from './held-tooltip.js'
 
 export interface ItemsTableHooks {
   /** Read fresh on every open/refresh — never cached across calls, since Rule-2
@@ -27,6 +31,8 @@ export interface ItemsTableHooks {
    *  actually does. */
   use(id: string): void
   closed(): void
+  /** What is held right now: the keyboard's way to each held item's words. */
+  held?(): readonly HeldItem[]
 }
 
 export type ItemsTab = 'pieces' | 'items' | 'knowledge' | 'places' | 'tasks'
@@ -110,6 +116,25 @@ function drawLookIcon(canvas: HTMLCanvasElement, look: string, dim: boolean): vo
   else if (look === 'triangle' || look === 'hexagon' || look === 'star') drawPiece(ctx, look)
   else drawGlyphIcon(ctx, LOOK_GLYPHS[look] ?? '?')
   ctx.restore()
+}
+
+/** One held item: its part's name and its one description. */
+function heldRow(item: HeldItem): HTMLElement {
+  const row = el('li', 'sol-items-row')
+  row.dataset['id'] = item.id
+  if (!item.on) row.classList.add('is-silhouette')
+  const icon = document.createElement('canvas')
+  icon.className = 'sol-items-art'
+  row.append(icon)
+  const ctx = iconContext(icon)
+  if (ctx) {
+    const dpr = icon.width / ICON_SIZE
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    drawItemIcon(ctx, item.look, ICON_SIZE, 0)
+  }
+  const name = item.count !== undefined ? `${heldName(item)} ×${item.count}` : heldName(item)
+  row.append(el('strong', '', name), el('span', '', partText(item.id)?.note ?? ''))
+  return row
 }
 
 function useButton(def: AttainmentDef, context: UseContext, onUse: (id: string) => void): HTMLElement | null {
@@ -316,6 +341,13 @@ export class ItemsTable {
     // straight off the shared `ATTAINMENTS` table; held state is still the
     // same `heldAttainments` derivation everything else uses — never a
     // second mechanism, just read at the point that needs both halves.
+    const holding = this.#hooks.held?.() ?? []
+    if (holding.length) {
+      section.append(el('h3', '', 'Held now'))
+      const now = el('ul', 'sol-items-group')
+      for (const item of holding) now.append(heldRow(item))
+      section.append(now)
+    }
     const held = new Set(heldAttainments(facts).map(def => def.id))
     section.append(el('h3', '', 'Weapons & Spells'))
     const group = el('ul', 'sol-items-group')

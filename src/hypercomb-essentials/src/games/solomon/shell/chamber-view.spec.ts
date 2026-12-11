@@ -106,6 +106,16 @@ describe('ChamberView — mount', () => {
     expect(host.querySelectorAll('.sol-chamber-feature').length).toBe(4) // chest, gate, alcove, artifact
   })
 
+  it('rounds no corner past 4px, unless it is a half', () => {
+    const { host } = mountView()
+    const css = [...host.querySelectorAll('style')].map(style => style.textContent ?? '').join('')
+    const values = [...css.matchAll(/border-radius:[ ]*([^;}!]+)/g)].map(match => match[1]!.trim())
+    expect(values.length).toBeGreaterThan(0)
+    for (const value of values) {
+      for (const corner of value.split(/[ /]+/)) expect(corner === '50%' || ((corner.endsWith('px') || corner === '0') && Number.parseFloat(corner) <= 4), value).toBe(true)
+    }
+  })
+
   it('never throws when canvas contexts are unavailable (jsdom has no canvas)', () => {
     expect(() => mountView()).not.toThrow()
     const { view } = mountView()

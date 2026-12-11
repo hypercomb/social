@@ -14,8 +14,10 @@
 // swap the shell shows the next place, and the ARRIVE leg resolves it from
 // coarse blocks while it settles from around the entrance you arrived by. A
 // place is described to the veil by a PICTURE: one colour per cell, from a
-// grid or from its own canvases. Under reduced motion, or without a canvas,
-// the swap simply happens.
+// grid or from its own canvases. Every leg closes a circle on its origin as
+// it plays (an iris) unless it asks not to. Under reduced motion the place
+// you leave fades out over the next one, whole, without scaling or blocks;
+// without a canvas the swap simply happens.
 
 import { canvasContext } from '../art/island-paint.js'
 
@@ -25,6 +27,15 @@ export const VEIL_SWAP = 0.4
 const VEIL_BLOCKS = [6, 4, 3, 2, 1] as const
 /** The veil's dim between the places, so the swap reads as going THROUGH something. */
 const VEIL_DIM = 0.28
+/** Under reduced motion the veil is a short cross-fade, nothing more. */
+export const VEIL_FADE_MS = 240
+/** The dark outside the iris, and the dark the blocks dim toward. */
+export const VEIL_DARK = '#060a14'
+/** The iris's smallest radius, against the shorter side; and its soft edge, against its radius. */
+export const VEIL_IRIS_SMALLEST = 0.08
+export const VEIL_IRIS_EDGE = 0.12
+/** When the arriving iris has opened all the way. */
+const VEIL_IRIS_OPEN = 0.82
 
 export type VeilRgb = readonly [number, number, number]
 export type VeilDirection = 'in' | 'out' | 'across'
@@ -56,6 +67,19 @@ export const veilScale = (t: number, leave: number, arrive: number): number => {
   }
   const u = Math.min(1, (t - VEIL_SWAP) / (1 - VEIL_SWAP)), eased = 1 - (1 - u) ** 3
   return arrive + (1 - arrive) * eased
+}
+
+/** The iris's radius at a point of the veil, for a view this big: from the
+ *  view's diagonal (nothing hidden) closing on the entrance to a small circle
+ *  at the swap, then opening from that circle back to the diagonal by 0.82. */
+export const veilIrisRadius = (t: number, width: number, height: number): number => {
+  const widest = Math.hypot(width, height), smallest = VEIL_IRIS_SMALLEST * Math.min(width, height)
+  if (t < VEIL_SWAP) {
+    const u = Math.max(0, t) / VEIL_SWAP
+    return widest + (smallest - widest) * (1 - (1 - u) ** 2)
+  }
+  const u = Math.min(1, (t - VEIL_SWAP) / (VEIL_IRIS_OPEN - VEIL_SWAP))
+  return smallest + (widest - smallest) * u * u
 }
 
 /** A place as the veil sees it: so many cells across and down, painted at
@@ -123,7 +147,7 @@ export interface VeilLeg {
   readonly picture: VeilPicture | null
   readonly origin: readonly [number, number]
   readonly scale: number
-  /** Close a circle on the origin as the leg plays, instead of a plain fade. */
+  /** Close a circle on the origin as the leg plays; on unless set to false. */
   readonly iris?: boolean
 }
 export interface VeilPlay {
@@ -144,6 +168,7 @@ export class PlaceVeil {
   #raf = 0
   #start = 0
   #swapped = false
+  #fading = false
 
   constructor(host: HTMLElement) {
     this.#host = host
@@ -160,12 +185,20 @@ export class PlaceVeil {
   play(play: VeilPlay): void {
     this.cancel()
     const still = !this.#ctx || !this.#sampleContext || typeof requestAnimationFrame !== 'function'
-      || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     if (still) { play.onSwap(); play.onDone?.(); return }
     this.#play = play
     this.#swapped = false
     this.#start = 0
     this.#canvas.hidden = false
+    this.#fading = prefersStillness()
+    if (this.#fading) {
+      // The place you leave, whole, laid over the next one and faded out.
+      this.#draw(0, { ...play.leave, iris: false }, false)
+      this.#swapped = true
+      play.onSwap()
+      this.#raf = requestAnimationFrame(this.#step)
+      return
+    }
     // The first frame is drawn now, before the page can show anything else:
     // the place you are leaving, whole and at rest.
     this.#frame(0)
@@ -189,8 +222,9 @@ export class PlaceVeil {
   #step = (now: number): void => {
     if (!this.#play) return
     if (!this.#start) this.#start = now
-    const t = Math.min(1, (now - this.#start) / VEIL_MS)
-    this.#frame(t)
+    const t = Math.min(1, (now - this.#start) / (this.#fading ? VEIL_FADE_MS : VEIL_MS))
+    if (this.#fading) this.#canvas.style.opacity = String(1 - t)
+    else this.#frame(t)
     if (t < 1) { this.#raf = requestAnimationFrame(this.#step); return }
     this.#raf = 0
     this.#finish()
@@ -200,6 +234,8 @@ export class PlaceVeil {
     const play = this.#play
     this.#play = null
     this.#canvas.hidden = true
+    this.#canvas.style.opacity = ''
+    this.#fading = false
     if (play) {
       for (const leg of [play.leave, play.arrive]) { leg.element.style.transform = ''; leg.element.style.transformOrigin = '' }
       play.onDone?.()
@@ -221,7 +257,7 @@ export class PlaceVeil {
     this.#draw(t, leg)
   }
 
-  #draw(t: number, leg: VeilLeg): void {
+  #draw(t: number, leg: VeilLeg, pixelate = true): void {
     const ctx = this.#ctx, sample = this.#sampleContext
     if (!ctx || !sample) return
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1)
@@ -233,12 +269,34 @@ export class PlaceVeil {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, width, height)
-    const picture = leg.picture
-    if (!picture || !picture.cols || !picture.rows) return
     const box = leg.element.getBoundingClientRect()
     const rect = { x: box.left - hostBox.left, y: box.top - hostBox.top, width: box.width, height: box.height }
+    this.#drawPicture(ctx, sample, t, leg.picture, rect, pixelate)
+    if (leg.iris !== false) this.#drawIris(ctx, t, leg, rect, width, height)
+  }
+
+  /** Darkens everything outside a circle on the leg's origin, with a soft edge. */
+  #drawIris(ctx: CanvasRenderingContext2D, t: number, leg: VeilLeg, rect: { x: number; y: number; width: number; height: number }, width: number, height: number): void {
+    const radius = veilIrisRadius(t, width, height)
+    if (radius >= Math.hypot(width, height)) return
+    const x = rect.x + leg.origin[0] * rect.width, y = rect.y + leg.origin[1] * rect.height
+    const edge = ctx.createRadialGradient(x, y, radius * (1 - VEIL_IRIS_EDGE), x, y, radius)
+    edge.addColorStop(0, 'rgba(6, 10, 20, 0)')
+    edge.addColorStop(1, VEIL_DARK)
+    ctx.save()
+    ctx.globalAlpha = veilAlpha(t)
+    ctx.fillStyle = edge
+    ctx.fillRect(0, 0, width, height)
+    ctx.restore()
+  }
+
+  #drawPicture(
+    ctx: CanvasRenderingContext2D, sample: CanvasRenderingContext2D, t: number, picture: VeilPicture | null,
+    rect: { x: number; y: number; width: number; height: number }, pixelate: boolean,
+  ): void {
+    if (!picture || !picture.cols || !picture.rows) return
     if (!rect.width || !rect.height) return
-    const block = veilBlock(t)
+    const block = pixelate ? veilBlock(t) : 1
     const columns = Math.ceil(picture.cols / block), lines = Math.ceil(picture.rows / block)
     this.#sample.width = columns
     this.#sample.height = lines
@@ -256,11 +314,15 @@ export class PlaceVeil {
     const dim = t < VEIL_SWAP ? t / VEIL_SWAP * VEIL_DIM : VEIL_DIM * (1 - Math.min(1, (t - VEIL_SWAP) / (0.82 - VEIL_SWAP)))
     if (dim > 0) {
       ctx.globalAlpha = veilAlpha(t) * dim
-      ctx.fillStyle = '#060a14'
+      ctx.fillStyle = VEIL_DARK
       ctx.fillRect(rect.x, rect.y, rect.width, rect.height)
     }
     ctx.restore()
   }
+}
+
+const prefersStillness = (): boolean => {
+  try { return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches } catch { return false }
 }
 
 export const PLACE_VEIL_CSS = `
