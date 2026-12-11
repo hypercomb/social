@@ -11,10 +11,12 @@ rule, the rule is a proposal until this line says otherwise. It builds on
 [pools-as-relational-database.md](pools-as-relational-database.md). Axioms are
 cited by id from `doctrine.codex`.
 
-One thing was not read: the brief names Bubblebee's wave 3 parts framework
-(`hypercomb-essentials/src/games/bubble/parts/`, lane K's
-`sharing/package-switch.ts`). Neither is on any branch or worktree reachable
-on 2026-12-11, so section 7 describes them from the brief, not from the code.
+What section 7 was checked against: Bubblebee's uncommitted work in the
+`driver-on-edge-984a07` worktree, read on 2026-12-11 and not changed. The game
+is there, split by family, with its parts view's words. The folders the brief
+names (`games/bubble/parts/`, `packs/`) and lane K's
+`sharing/package-switch.ts` did not exist in that worktree at the time of
+reading, so section 7 says what is there and marks the rest as planned.
 
 ## The shift
 
@@ -234,6 +236,33 @@ Which of the three a package is gets **derived from its closure, never
 declared**. A closure with no bee and no dependency is data. Nobody is asked
 to trust a label.
 
+### Behaviors and views are packages too
+
+jwize, 2026-12-11: the packages a configuration selects are "behaviors
+including views". So the slots are not only a game's content.
+
+- **A behavior is a slot filled by a package.** A command-line word and the
+  queen behind it, a drone that reacts to the hive: each is a code package,
+  chosen like any other. Two hosts may offer different packages for the same
+  word; your configuration says which one answers here. A word no slot fills
+  is simply not in your vocabulary.
+- **A view is a slot filled by a package.** How a place is drawn (the grid,
+  the list, the launcher, a deck) is a choice, and a different drawing is a
+  different package in the same slot.
+- **A view is swappable because it owns no data.** Views share the grid engine
+  by doctrine: the same data source, drawn differently, never a private walk
+  of the tree. A view renders only the family it owns, and a second face is a
+  second view (A5). So replacing a view package changes what you see and
+  nothing else. Nobody's tiles are read differently, written, or moved, and
+  switching back is choosing the earlier configuration.
+- **Both are code**, so both go through section 4. A view or behavior from a
+  publisher you follow runs in the hive; one that only meets your safety
+  requirements runs sealed; anything else leaves the slot on its default.
+
+This is what makes the configured set a whole **preferential instance** and
+not a skin: the words you can say, how your places are drawn and what the
+programs are made of are all the same kind of choice, in one record.
+
 ### No dependencies
 
 A package depends on exactly two things:
@@ -425,16 +454,48 @@ sees it read-only.
 
 ## 7. Bubblebee as the first case
 
-Bubblebee's wave 3 gives it a parts framework: swappable packs under
-`games/bubble/parts/`, switched from the host's packages with a restart
-(lane K's `sharing/package-switch.ts`), and a resource view. All of it is per
-hive: the packs ship inside the essentials package and the switch is a local
-record. That is the seed. The path from it:
+Bubblebee's wave 3 plans a parts framework: swappable packs
+(`games/bubble/parts/`, `packs/`), switched from the host's packages with a
+restart (lane K's `sharing/package-switch.ts`), and a resource view. All of it
+is per hive: the packs ship inside the essentials package and the switch is a
+local record. That is the seed.
+
+**What the worktree holds today** (read 2026-12-11, uncommitted, mid-build):
+
+- **The game is already cut along family lines:** `engine/`, `rounds/`,
+  `art/`, `sound/`, `shell/`, `hive/`, `look/`. These folders are the natural
+  slots.
+- **Much of it is already data written as words.** A round is 26 rows of 32
+  characters plus a few named settings (`rounds/round-format.ts`: "a round can
+  be read, edited and shared as words"), and the same text is what the
+  campaign ships and what a round tile carries. A world is a record: name,
+  cast of pests, special bubble (`rounds/worlds.ts`). A tune is note text
+  (`sound/tunes.ts`). These are data parts in everything but the packaging.
+- **The parts view has its vocabulary** (`look/look.words.ts`, titled
+  "Bubblebee parts"): Sources, Worlds, Rounds, Items and perks, Pests, Bosses,
+  Hive mazes, Keepsakes, Tasks, Points ladders, Honey shop, Sounds, with On,
+  Off, "Always on", "Off on this hive" and Restart. Those section names are
+  the first list of slots, and "Sources" is where the catalog of hosts
+  belongs.
+- **The participant's own records are already apart:** `bubblebee:best`,
+  `bubblebee:honey` and `bubblebee:difficulty` are registered in core as
+  per-participant documents, never replicated. That is section 5's line,
+  already drawn: none of them can be part of a configuration.
+- **Not there yet:** `parts/`, `packs/` and `sharing/package-switch.ts`. The
+  record the switch writes, and whether it switches families or members, is
+  therefore still open, which is the right moment to give it the shape of
+  step 3.
+
+Pests, bosses and items are engine code today (`engine/enemies.ts`,
+`engine/boss.ts`, `engine/items.ts`), so they are the code slots of step 5,
+or stay built-in behaviours that data parts name by word.
+
+The path:
 
 | Step | Change | What it buys |
 |---|---|---|
 | **0. Wave 3 as planned** | Parts and packs in the module, on/off per hive, a restart applies | The seams exist: the game already runs with any pack off |
-| **1. Name the slots** | Each part family gets a colon meaning (`bubblebee:rounds`, `bubblebee:palette`, …) and a contract resource. The built-in packs become each slot's default | The seams have addresses that mean the same on every host |
+| **1. Name the slots** | Each part family gets a colon meaning (`bubblebee:rounds`, `bubblebee:worlds`, `bubblebee:tunes`, …) and a contract resource; the round and tune text formats are the first two shapes. The built-in packs become each slot's default | The seams have addresses that mean the same on every host |
 | **2. Packs become packages** | A data pack is built as its own package root declaring its slot and contract, and can be left in the slot's pool on a host. The game reads its slots through the pool plumbing that exists (`pools/pool-sources.ts`, `pools/offered-pool.ts`; the Hexwright session's `pools/content-gather.ts` is the same reader) | A catalog across hosts, for data only. No new trust question: data needs none |
 | **3. The switch record becomes a configuration** | The per-hive on/off record is written as the canonical record of section 1 and appended to an instance bag | The composition has a signature. Undo, pin and compare come free |
 | **4. Share it** | `config:<name>` in the signed index, membership in `configuration:bubblebee`, the view's "run as mine" and "start from this" | Configurations travel in the swarm. Desktops and tiles do not |
