@@ -31,7 +31,9 @@
 //   end
 //
 // The old legend (room-format.ts `fromAscii`) means exactly what it means in
-// every other room. A glyph char is assigned by the writer, in a fixed order,
+// every other room, with one addition: an echo rift (`M`) is a crack in the
+// wall, so its cell is permanent stone. A hare warren (`m`) is a hole in the
+// floor and stays open, so a laid stone can seal it. A glyph char is assigned by the writer, in a fixed order,
 // so an author writes a draft with any free chars and `tidyTowerRoom` reads
 // it into the canonical text.
 
@@ -393,6 +395,8 @@ function build(header: Header, map: readonly string[], finds: readonly string[] 
 
   const base = fromAscii(header.name, terrain)
   const at = (cell: Cell): number => cell.row * cols + cell.col
+  // An echo rift is a crack in the wall: its cell is permanent stone.
+  for (const mirror of base.mirrors) if (mirror.kind === 'demonhead') base.tiles[at(mirror)] = WALL
   const inward = (col: number): 1 | -1 => (col < cols / 2 ? 1 : -1)
 
   const spawns: { spawn: EnemySpawn; foe: Glyph | null }[] = [
@@ -623,7 +627,7 @@ export function canonicalTowerRoom(room: TowerRoom): string {
   for (const mirror of level.mirrors) {
     const char = MIRROR_CHAR.get(mirror.kind ?? 'demonhead')
     if (!char) throw new Error(`a rift of kind ${mirror.kind} has no char`)
-    put(mirror, char, EMPTY)
+    put(mirror, char, (mirror.kind ?? 'demonhead') === 'demonhead' ? WALL : EMPTY)
   }
   const keepsake = marks.keepsake
   if (keepsake) {

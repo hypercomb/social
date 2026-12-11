@@ -108,10 +108,17 @@ export function validateRoom(level: LevelDef, options: ValidateOptions = {}): st
     else if (WALKERS.has(kind) && !solid(tile(e.col, e.row + 1))) problems.push(`rule 7: the ${kind} at ${at(e)} has no ground under it`)
   }
 
-  // 8. A rift sits in permanent stone or on the border.
+  // 8. A rift sits in permanent stone or on the border. In a Tower room an
+  //    echo rift is a crack in permanent stone, and a hare warren is a hole
+  //    in the floor: an open cell inside the border with stone under it, so
+  //    a hare steps out onto ground and a laid stone can seal it.
   for (const m of level.mirrors) {
-    if (!inside(m) || (tileOf(m) !== WALL && !onBorder(m))) {
-      problems.push(`rule 8: the ${m.kind ?? 'demonhead'} rift at ${at(m)} is not in permanent stone or on the border`)
+    const kind = m.kind ?? 'demonhead'
+    if (options.tower && kind === 'saramandor') {
+      const hole = inside(m) && !onBorder(m) && tileOf(m) === EMPTY && solid(tile(m.col, m.row + 1))
+      if (!hole) problems.push(`rule 8: the ${kind} warren at ${at(m)} is not an open cell on stone inside the border`)
+    } else if (options.tower ? !inside(m) || tileOf(m) !== WALL : !inside(m) || (tileOf(m) !== WALL && !onBorder(m))) {
+      problems.push(`rule 8: the ${kind} rift at ${at(m)} is not in permanent stone${options.tower ? '' : ' or on the border'}`)
     }
   }
 

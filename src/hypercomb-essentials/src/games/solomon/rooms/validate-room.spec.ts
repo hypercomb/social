@@ -96,6 +96,29 @@ describe('validateRoom', () => {
     expect(only(validateRoom(level), 8)).toBe(true)
   })
 
+  it('rule 8 in a Tower room: an echo rift in permanent stone, a hare warren an open hole on stone', () => {
+    // An echo rift cracks the wall, the border included; in an open cell it is refused.
+    const echo = good()
+    echo.tiles[5 * 16 + 6] = WALL
+    echo.mirrors.push({ col: 6, row: 5, kind: 'demonhead' }, { col: 0, row: 3, kind: 'demonhead' })
+    expect(validateRoom(echo, { tower: true })).toEqual([])
+    const echoOpen = good()
+    echoOpen.mirrors.push({ col: 6, row: 5, kind: 'demonhead' })
+    expect(only(validateRoom(echoOpen, { tower: true }), 8)).toBe(true)
+    // A warren is a hole in the floor: open, inside the border, with stone under it.
+    const warren = good()
+    warren.mirrors.push({ col: 11, row: 5, kind: 'saramandor' })
+    expect(validateRoom(warren, { tower: true })).toEqual([])
+    const floor = good()
+    floor.mirrors.push({ col: 8, row: 10, kind: 'saramandor' })
+    expect(validateRoom(floor, { tower: true })).toEqual([])
+    for (const [col, row] of [[6, 5], [11, 6], [0, 5]] as const) {
+      const wrong = good()
+      wrong.mirrors.push({ col, row, kind: 'saramandor' })
+      expect(validateRoom(wrong, { tower: true }), `${col},${row}`).toEqual([`rule 8: the saramandor warren at ${col},${row} is not an open cell on stone inside the border`])
+    }
+  })
+
   it('rule 9: unknown words, and a room the strict reader would change', () => {
     const word = good()
     ;(word.enemies[0] as { kind: string }).kind = 'lantern'

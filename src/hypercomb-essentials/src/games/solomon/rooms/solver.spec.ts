@@ -309,6 +309,33 @@ describe('the solver on Tower rooms', () => {
     expect(dangerTimers(rooted)).toBe(before)
   }, SPEC_TIMEOUT)
 
+  it('keys a water room by its phase only while its tide moves: pinned, the water never changes', () => {
+    const water = towerRoom(`solomon:tower-room 1
+id solver-water
+name A tide
+world tide
+role opener
+candle 6000
+look tide
+danger water
+water 10 8
+map
+################
+${OPEN_ROWS}#P....K.......D#
+################
+route
+end
+`)
+    const running = proofWorld(water.level)
+    expect(timedWorld(running)).toBe(true)
+    expect(stateKey(running, 0)).not.toBe(stateKey(running, PHASE_TICKS))
+    const pinned = proofWorld(water.level, { tidePinned: true })
+    expect(timedWorld(pinned)).toBe(false)
+    expect(stateKey(pinned, 0)).toBe(stateKey(pinned, PHASE_TICKS * 3))
+    // The route replay holds the tide too, so a proof is keyed without the phase.
+    expect(timedWorld(towerRouteWorld(water))).toBe(false)
+  }, SPEC_TIMEOUT)
+
   it('proves a landing: its way out, then its stair, and the route checks', () => {
     const solution = towerSolved(LANDING)
     expect(checkRoute({ ...LANDING, route: solution.route })).toEqual({ ok: true, ticks: solution.ticks })

@@ -232,9 +232,12 @@ export function dangerTimers(world: RoomWorld): number {
   return hash
 }
 
-/** Whether a world's danger runs on a clock a route must respect. */
+/** Whether a world's danger runs on a clock a route must respect. Water held
+ *  at its top row (`tidePinned`, as every proof holds it) never changes, so
+ *  its phase would only split one state into twelve. */
 export function timedWorld(world: RoomWorld): boolean {
   const danger = world.level.tower?.danger
+  if (danger === 'water' && world.rules.tidePinned) return false
   return !!danger && danger !== 'none' && TIMED_DANGERS.has(danger)
 }
 

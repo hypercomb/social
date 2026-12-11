@@ -15,6 +15,7 @@ import {
   GLYPH_CHARS, KEEPSAKE_PURSE, TOWER_ROOM_HEADER, canonicalRoute, canonicalTowerRoom, candleTicks, explainTowerRoom,
   readTowerRoom, tidyTowerRoom, type TowerAdmitted, type TowerRoom,
 } from './tower-format.js'
+import { validateTowerRoom } from './validate-room.js'
 
 const IMP: FoeMember = { id: 'bramble-imp', name: 'Bramble imp', note: 'It walks and turns at walls.', behaviour: 'goblin', look: 'bramble-imp', speed: 1.2, wake: 0.5 }
 const ADMITTED: TowerAdmitted = { foe: id => (id === IMP.id ? IMP : null), item: () => null }
@@ -133,6 +134,24 @@ describe('the Tower room text', () => {
     expect(level.tiles[9 * 16 + 6]).toBe(EMPTY)
     expect(level.tower).toMatchObject({ look: 'cellar', danger: 'roots' })
     expect(level.tower!.marks).toMatchObject({ rootBuds: [{ col: 5, row: 6 }], vaultDoor: { col: 15, row: 10 }, keepsake: { col: 6, row: 9 } })
+  })
+
+  it('reads an echo rift as a crack in permanent stone and a hare warren as an open hole, and writes both back', () => {
+    const map = indexOf(POOL, 'map') + 1
+    let text = swapLine(POOL, map + 3, '#.........m3...#')
+    text = swapLine(text, map + 5, 'M.......M......#')
+    const room = read(text)
+    expect(canonicalTowerRoom(room)).toBe(text)
+    const level = room.level
+    expect(level.mirrors).toEqual([
+      { col: 10, row: 3, kind: 'saramandor' },
+      { col: 0, row: 5, kind: 'demonhead' },
+      { col: 8, row: 5, kind: 'demonhead' },
+    ])
+    expect([level.tiles[5 * 16], level.tiles[5 * 16 + 8], level.tiles[3 * 16 + 10]]).toEqual([WALL, WALL, EMPTY])
+    expect(validateTowerRoom(room).filter(problem => problem.startsWith('rule 8:') || problem.startsWith('rule 11:'))).toEqual([])
+    // Every other room keeps the old legend: there an `M` leaves its cell open.
+    expect(fromAscii('old', ['M']).tiles[0]).toBe(EMPTY)
   })
 
   it('reads foes of both legends in the order they stand, and keeps the glyph foe tuning', () => {

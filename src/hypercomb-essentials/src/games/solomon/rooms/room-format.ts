@@ -16,7 +16,7 @@ export type TileCode = 0 | 1 | 2 | 3
 
 export interface Cell { col: number; row: number }
 
-// The faithful NES foes. Each archetype has a distinct movement + kill rule.
+// The foes. Each archetype has a distinct movement + kill rule.
 export type EnemyKind =
   | 'goblin' | 'gargoil' | 'ghost' | 'demonhead' | 'dragon' | 'panel'
   | 'neul' | 'saramandor' | 'sparkball'
@@ -38,8 +38,8 @@ export type ItemKind =
   // WALL cell that opens the instant its `needs` skill enters the kit.
   | 'stele' | 'chest' | 'barrier'
 // `hidden` items sit inside a brick (break it to reveal). `secret` items sit in an
-// EMPTY cell, invisible, and materialise only when Dana waves his wand over them —
-// the signature Solomon's Key reveal. A secret is also `hidden` until found. A
+// EMPTY cell, invisible, and materialise only when Wren waves her wand over them —
+// the signature reveal. A secret is also `hidden` until found. A
 // `deep` secret is the classic make-then-break find: the first cast walls it in
 // (the brick forms as normal) and only BREAKING that brick uncovers the item.
 // `gives`/`needs` are the Hush's own fields: a stele/chest `gives` a CombatSkillId

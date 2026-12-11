@@ -5,12 +5,12 @@
 // carried before the Tower (rooms/legacy-maps.test.ts), against every other
 // Tower room, and against each of those turned left to right. Two layouts
 // match when they share most of their stone: the stone cells both hold, over
-// the stone cells either holds. Open cells are not counted, because every
-// sparse room shares most of its open air with every other (the brief's
-// "equal cells" measure, which counts them, calls every sparse room a copy:
-// this reading waits on jwize's word). Every room is measured, however
-// little stone it holds: a few stones copied still repeat a layout, and a
-// room with no stone inside shares none.
+// the stone cells either holds (D32 as the integrator settled it, I1). Open
+// cells are not counted, because every sparse room shares most of its open
+// air with every other. Every room is measured, however little stone it
+// holds: a few stones copied still repeat a layout, and a room with no stone
+// inside shares none. The old maps include every layout the classic rooms
+// ever had in git history, not only today's.
 
 import { describe, expect, it } from 'vitest'
 import { BUILT_IN_ROWS } from '../parts/built-ins.js'
@@ -26,6 +26,8 @@ const INSIDE_COLS = 14
 const INSIDE_ROWS = 10
 /** Shared stone at or above this share is a repeated layout. */
 const LAYOUT_MATCH = 0.7
+/** The classic-room layouts git history holds beyond today's (55 when the fixture was written). */
+const HISTORY_MAPS_LEAST = 50
 
 /** Rows of a layout: true where stone stands. */
 type Layout = readonly (readonly boolean[])[]
@@ -127,6 +129,20 @@ describe('the Tower rooms repeat no layout', () => {
     expect(repeatsOf({ id: 'turned', layout: turned(sparse) }, [], [bare])).toEqual(['turned repeats bare (100% of its stone)'])
     const empty = sparse.map(row => row.map(() => false))
     expect(repeatsOf({ id: 'empty', layout: empty }, [bare, ...LEGACY], [bare])).toEqual([])
+  })
+
+  it('measures a layout the classic rooms had only in git history as a repeat', () => {
+    const history = LEGACY.filter(map => map.id.startsWith('history-'))
+    expect(history.length).toBeGreaterThanOrEqual(HISTORY_MAPS_LEAST)
+    const today = LEGACY.filter(map => !map.id.startsWith('history-'))
+    // A crop of each old layout is found, and for some of them only the history holds it.
+    let onlyInHistory = 0
+    for (const map of history) {
+      const copied = crop(map.layout, 1, 1)
+      expect(closest(copied, LEGACY).share, map.id).toBe(1)
+      if (closest(copied, today).share < LAYOUT_MATCH) onlyInHistory++
+    }
+    expect(onlyInHistory).toBeGreaterThan(0)
   })
 
   it('finds the old rooms themselves apart from each other', () => {
