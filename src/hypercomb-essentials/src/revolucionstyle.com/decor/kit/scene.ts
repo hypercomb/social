@@ -17,6 +17,13 @@
 // base look (journal-look `LOOK`), at full quality, with no content behind
 // any signature, and asks nobody.
 //
+// ASKED ONE WAY, TOLD THE OTHER. The handle is what an artifact ASKS of the
+// scene. What the frame TELLS an artifact is said on the artifact itself
+// (decor.ts `DecorInstance`): a pointer over it (`hovered`), picked up or
+// set down (`carried`), shown with other props (`set`), and what a press on
+// it does, by name, which the frame reads off it (`acts`). Version 3 of the
+// contract added those to the artifact and nothing to this handle.
+//
 // TYPES ONLY. Nothing here runs. The frame and the view implement it between
 // them; where each member comes from today:
 //

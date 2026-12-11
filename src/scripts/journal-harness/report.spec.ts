@@ -149,9 +149,9 @@ describe('what a scene weighs', () => {
     const cigar = c.artifacts[0]!, scroll = c.artifacts[1]!
     expect([cigar.name, cigar.triangles, cigar.textureMegabytes]).toEqual(['cigar', 10_000, 12])
     expect(cigar.budget.verdict).toBe('pass')
-    // The scroll is over an artifact's 20,000 triangles and 8 MB.
+    // The scroll is over an artifact's 20,000 triangles and 10 MB.
     expect([scroll.triangles, scroll.textureMegabytes]).toEqual([30_000, 20])
-    expect(scroll.budget).toEqual({ name: 'scroll', verdict: 'fail', over: ['textures 20.0 MB over 8', 'triangles 30000 over 20000'] })
+    expect(scroll.budget).toEqual({ name: 'scroll', verdict: 'fail', over: ['textures 20.0 MB over 10', 'triangles 30000 over 20000'] })
     // The scene counts the texture the two share once: 8 + 4 + 16.
     expect([c.scene.triangles, c.scene.textureMegabytes]).toEqual([40_000, 28])
     expect(c.scene.budget.verdict).toBe('pass')

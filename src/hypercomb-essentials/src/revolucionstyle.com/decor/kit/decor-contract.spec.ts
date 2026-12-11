@@ -1,8 +1,14 @@
 // revolucionstyle.com/decor/kit/decor-contract.spec.ts
 //
-// The artifact contract, version 2 (decor.ts, scene.ts), held to:
+// The artifact contract, version 3 (decor.ts, scene.ts), held to:
 //
-//   - version 1 is still inside it, under its old names;
+//   - version 1 is still inside it, under its old names, but for the one
+//     name version 3 retired (`JOURNAL_TRAITS`), and whatever conformed to
+//     version 2 conforms to version 3 as it is;
+//   - what version 3 added (gate G1): the notices a frame gives what it
+//     handles, an artifact's named acts, what a room sets out, and the
+//     module a tile's settings document names (D-38), a signature only;
+//   - conformance answers faults and never throws, whatever a set leaves;
 //   - props are typed fields and nothing else gets through;
 //   - a dedicated artifact stands in place of the generic seal for its word,
 //     and the seals are not edited; what stands is what has its code here,
@@ -25,11 +31,11 @@ import { LOOK, lookWith, type Hex, type Look, type LookToken, type Tier } from '
 import * as kit from './decor.js'
 import {
   DECOR_ANCHORS, DECOR_CONTRACT_VERSION, DECOR_DEPTH_LIMIT, DECOR_ROLES, DECOR_SETTINGS_SLOT,
-  DECOR_SETTINGS_SLOT_DECLARATION, DECOR_SHELF, DecorRegistry, JOURNAL_TRAITS,
-  conformDecor, conformSetting, decorDefaults, decorProps, decorRole, decorWords,
-  type DecorAnchors, type DecorArtifact, type DecorArtifactV2, type DecorContext, type DecorFixture,
+  DECOR_SETTINGS_SLOT_DECLARATION, DECOR_SHELF, DecorRegistry,
+  conformDecor, conformSetting, decorDefaults, decorProps, decorRole, decorWords, isDecorModule,
+  type DecorAct, type DecorAnchors, type DecorArtifact, type DecorArtifactV2, type DecorAsk, type DecorContext, type DecorFixture,
   type DecorInstance, type DecorPoint, type DecorPropsOf, type DecorPropsSchema, type DecorRole,
-  type DecorSetting, type DecorSettingFixture, type DecorSettingsDocument,
+  type DecorSetting, type DecorSettingFixture, type DecorSettingsDocument, type DecorSettingsRead,
 } from './decor.js'
 import type { DecorScene } from './scene.js'
 
@@ -162,26 +168,23 @@ const without = (name: string): DecorSetting => {
 
 describe('the contract keeps version 1', () => {
   it('says which version it is', () => {
-    expect(DECOR_CONTRACT_VERSION).toBe(2)
+    expect(DECOR_CONTRACT_VERSION).toBe(3)
     expect(DECOR_DEPTH_LIMIT).toBe(2)
   })
 
-  it('still has every name version 1 exported', () => {
+  it('still has every name version 1 exported, but the one version 3 retired', () => {
     for (const name of [
-      'DECOR_REGISTRY_KEY', 'DecorRegistry', 'JOURNAL_VIEW', 'JOURNAL_KIND', 'JOURNAL_COHORT', 'JOURNAL_TRAITS',
+      'DECOR_REGISTRY_KEY', 'DecorRegistry', 'JOURNAL_VIEW', 'JOURNAL_KIND', 'JOURNAL_COHORT',
       'decorWords', 'writeAspect',
     ]) expect(kit, name).toHaveProperty(name)
+    // The view's traits are derived from the registry (scene/seams/traits.ts),
+    // so no written list of them is kept here any more.
+    expect(kit).not.toHaveProperty('JOURNAL_TRAITS')
     // The types, by the names version 1 gave them.
     expectTypeOf<kit.DecorAsk>().toEqualTypeOf<'write' | 'use'>()
     expectTypeOf<kit.DecorChoice['label']>().toBeString()
     expectTypeOf<kit.DecorAspect['part']>().toBeString()
     expectTypeOf<kit.DecorInstance['dispose']>().toBeFunction()
-  })
-
-  it('asks the journal for the same ten words', () => {
-    expect([...JOURNAL_TRAITS]).toEqual([
-      'cigar', 'scroll', 'humidor', 'flavour', 'strength', 'wrapper', 'vitola', 'burn', 'draw', 'pairing',
-    ])
   })
 
   it('takes an artifact, a context and an instance written against version 1 as they are', () => {
@@ -339,6 +342,30 @@ describe('the settings document', () => {
     const kept: DecorSettingsDocument = { version: DECOR_CONTRACT_VERSION, artifact: 'pen', props: { ink: 'black', capped: true } }
     const read = JSON.parse(JSON.stringify(kept)) as DecorSettingsDocument
     expect(decorProps(pen.schema, read.props)).toEqual({ props: { ...decorDefaults(PEN_PROPS), ink: 'black', capped: true }, refused: [] })
+  })
+
+  // ── version 3: the module the tile runs (D-38) ──
+
+  it('may name the module the tile runs, by signature, and the reader may answer it; both optional', () => {
+    expectTypeOf<DecorSettingsDocument['module']>().toEqualTypeOf<string | undefined>()
+    expectTypeOf<DecorSettingsRead['module']>().toEqualTypeOf<string | undefined>()
+    // A document from before it existed is still a document.
+    const before: DecorSettingsDocument = { version: 2, artifact: 'pen', props: { ink: 'black' } }
+    expect(before).not.toHaveProperty('module')
+    // One that names its module keeps naming it, and its props stand beside it.
+    const swapped: DecorSettingsDocument = { version: DECOR_CONTRACT_VERSION, artifact: 'pen', module: SIG, props: { ink: 'oxblood' } }
+    const read = JSON.parse(JSON.stringify(swapped)) as DecorSettingsDocument
+    expect(read.module).toBe(SIG)
+    expect(decorProps(pen.schema, read.props).props.ink).toBe('oxblood')
+  })
+
+  it('takes a module only as a signature: a reference, never code, never a name', () => {
+    expect(isDecorModule(SIG)).toBe(true)
+    expect(isDecorModule('0'.repeat(32) + 'f'.repeat(32))).toBe(true)
+    for (const value of [
+      SIG.toUpperCase(), SIG.slice(1), `${SIG}0`, ` ${SIG}`, '', 'pen', 'javascript:alert(1)', './pen.js',
+      undefined, null, 7, true, [SIG], { toString: () => SIG }, () => SIG,
+    ]) expect(isDecorModule(value), String(value)).toBe(false)
   })
 })
 
@@ -853,6 +880,142 @@ describe('conformDecor', () => {
     }, [{ name: 'empty', words: '' }, { name: 'written', words: 'Padron 1964\nBurn: even' }, { name: 'unwritten' }])).toEqual([])
     expect(written).toEqual(['', 'Padron 1964\nBurn: even'])
   })
+
+  // ── version 3: the notices a frame gives, and the named acts ──
+
+  it('types the notices and the acts as version 3 adds them, each optional', () => {
+    expectTypeOf<DecorInstance['hovered']>().toEqualTypeOf<((on: boolean) => void) | undefined>()
+    expectTypeOf<DecorInstance['carried']>().toEqualTypeOf<((on: boolean) => void) | undefined>()
+    expectTypeOf<DecorInstance['acts']>().toEqualTypeOf<readonly DecorAct[] | undefined>()
+    expectTypeOf<DecorAct['run']>().returns.toEqualTypeOf<DecorAsk | void>()
+    // An act as the cigar wrote one before the contract had them is one.
+    interface CigarShaped { readonly key: string; readonly label: string; ready(): boolean; run(): void }
+    expectTypeOf<CigarShaped>().toExtend<DecorAct>()
+  })
+
+  it('gives each notice it takes, on and off, stepped between, and passes it', () => {
+    const told: string[] = []
+    expect(madeWrong(made => {
+      made['hovered'] = (on: boolean) => { told.push(`hovered ${on}`) }
+      made['carried'] = (on: boolean) => { told.push(`carried ${on}`) }
+      made['update'] = (_seconds: number, time: number) => { told.push(`update ${time}`) }
+    }, [{ name: 'later', at: 3 }])).toEqual([])
+    // The fixture: stepped, handled; then the two makes with no props, never handled.
+    expect(told).toEqual([
+      'update 0', 'update 3',
+      'hovered true', 'carried true', 'update 3', 'carried false', 'hovered false', 'update 3',
+    ])
+    // One notice alone is given alone.
+    const carried: boolean[] = []
+    expect(madeWrong(made => { made['carried'] = (on: boolean) => { carried.push(on) } })).toEqual([])
+    expect(carried).toEqual([true, false])
+  })
+
+  it('fails a notice it cannot take, or one that is not a notice', () => {
+    expect(madeWrong(made => { made['carried'] = () => { throw new Error('dropped it') } }))
+      .toEqual(['pen: fixture "as it comes" could not be told it is handled: dropped it'])
+    expect(madeWrong(made => { made['hovered'] = true })).toEqual([
+      'pen: fixture "as it comes": its hovered is not a notice it can be given',
+      'pen: made with no props: its hovered is not a notice it can be given',
+    ])
+  })
+
+  /** A named act, as an artifact states one. */
+  const act = (over: Record<string, unknown> = {}): Record<string, unknown> =>
+    ({ key: key('pen', 'act', 'ink'), label: 'Change the ink', ready: () => true, run: () => undefined, ...over })
+
+  it('asks each act whether it can be done, and never does one', () => {
+    let asked = 0, done = 0
+    const acts = [
+      act({ ready: () => { asked++; return false }, run: () => { done++ } }),
+      act({ key: key('pen', 'act', 'nib'), ready: undefined, run: () => { done++; return 'write' } }),
+    ]
+    expect(madeWrong(made => { made['acts'] = acts }, [{ name: 'one' }, { name: 'two' }])).toEqual([])
+    expect(asked).toBe(2)
+    expect(done).toBe(0)
+  })
+
+  it.each([
+    ['acts that are not a list', { first: act() }, 'its acts are not a list'],
+    ['an act keyed elsewhere', [act({ key: 'pen.ink' })], 'an act of it is not keyed under journal.'],
+    ['an act with no key', [act({ key: undefined })], 'an act of it is not keyed under journal.'],
+    ['an act that is nothing', [null], 'an act of it is not keyed under journal.'],
+    ['an act with no words', [act({ label: ' ' })], 'its act "journal.pen.act.ink" has no words'],
+    ['an act with no way to be done', [act({ run: 'change it' })], 'its act "journal.pen.act.ink" has no way to be done'],
+    ['an act that cannot say whether it can be done', [act({ ready: true })], 'its act "journal.pen.act.ink" cannot say whether it can be done'],
+    ['two acts under one key', [act(), act({ label: 'Again' })], 'two of its acts are keyed "journal.pen.act.ink"'],
+  ])('fails %s', (_what, acts, fault) => {
+    expect(madeWrong(made => { made['acts'] = acts })).toEqual([`pen: fixture "as it comes": ${fault}`, `pen: made with no props: ${fault}`])
+  })
+
+  it('fails an act that cannot say whether it can be done when asked', () => {
+    expect(madeWrong(made => { made['acts'] = [act({ ready: () => { throw new Error('no ash') } })] }))
+      .toEqual(['pen: fixture "as it comes" could not say whether its act "journal.pen.act.ink" can be done: no ash'])
+    expect(madeWrong(made => { made['acts'] = [act({ ready: () => 'yes' })] }))
+      .toEqual(['pen: fixture "as it comes" could not say whether its act "journal.pen.act.ink" can be done: it answered yes'])
+  })
+
+  it('looks the acts over again after each set, since they may change', () => {
+    const changes = (): DecorInstance => {
+      const made = good() as unknown as { acts: unknown; set: (next: Record<string, unknown>) => void }
+      made.acts = [act()]
+      made.set = next => { if (next['capped'] === true) made.acts = [act({ run: undefined })] }
+      return made as unknown as DecorInstance
+    }
+    expect(conformDecor(wrong({ make: changes }), PEN_FIXTURES as readonly DecorFixture[], { context: lent })).toEqual([
+      'pen: fixture "as it comes", set to fixture "engraved": its act "journal.pen.act.ink" has no way to be done',
+      'pen: fixture "oxblood, broad nib", set to fixture "engraved": its act "journal.pen.act.ink" has no way to be done',
+      'pen: fixture "engraved", set back to itself: its act "journal.pen.act.ink" has no way to be done',
+    ])
+  })
+
+  /** A pen that keeps the contract until it is capped, and is then left
+   *  wrong in one way by its own set. */
+  const brokenByCapping = (leave: (made: Record<string, unknown>) => void, before: (made: Record<string, unknown>) => void = () => undefined) => (): DecorInstance => {
+    const made = good() as unknown as Record<string, unknown>
+    before(made)
+    made['set'] = (next: Record<string, unknown>) => { if (next['capped'] === true) leave(made) }
+    return made as unknown as DecorInstance
+  }
+  /** What each fixture of the pen is told when capping leaves it wrong. */
+  const leftWrong = (fault: string): string[] => [
+    `pen: fixture "as it comes", set to fixture "engraved": ${fault}`,
+    `pen: fixture "oxblood, broad nib", set to fixture "engraved": ${fault}`,
+    `pen: fixture "engraved", set back to itself: ${fault}`,
+  ]
+
+  it.each([
+    ['acts that are nothing but a hole', [null], 'an act of it is not keyed under journal.'],
+    ['acts that are not a list', {}, 'its acts are not a list'],
+    ['acts that are words', 'puff', 'its acts are not a list'],
+  ])('says what a set left wrong, and never throws, when it leaves %s', (_what, acts, fault) => {
+    const make = brokenByCapping(made => { made['acts'] = acts }, made => { made['acts'] = [act()] })
+    let fails: string[] = []
+    expect(() => { fails = conformDecor(wrong({ make }), PEN_FIXTURES as readonly DecorFixture[], { context: lent }) }).not.toThrow()
+    expect(fails).toEqual(leftWrong(fault))
+  })
+
+  it('asks nothing more of a fixture a set left in no known state', () => {
+    // A set that leaves a notice that is not one is said once, not again as
+    // a notice that could not be given.
+    const unnoticed = brokenByCapping(made => { made['hovered'] = 'over' }, made => { made['hovered'] = () => undefined })
+    expect(conformDecor(wrong({ make: unnoticed }), PEN_FIXTURES as readonly DecorFixture[], { context: lent }))
+      .toEqual(leftWrong('its hovered is not a notice it can be given'))
+    // A set that threw: not handled, its acts not asked, not written on.
+    let told = 0, asked = 0, written = 0
+    const thrown = (): DecorInstance => {
+      const made = good() as unknown as Record<string, unknown>
+      made['carried'] = () => { told++ }
+      made['acts'] = [act({ ready: () => { asked++; return true } })]
+      made['page'] = { left: 0.1, top: 0.1, right: 0.9, bottom: 0.9, lines: 12, spacing: 0.1 }
+      made['write'] = () => { written++ }
+      made['set'] = () => { throw new Error('the cap jammed') }
+      return made as unknown as DecorInstance
+    }
+    expect(conformDecor(wrong({ make: thrown }), [{ name: 'capped', props: { capped: true }, words: 'Padron 1964' }], { context: lent }))
+      .toEqual(['pen: fixture "capped" could not be set to its defaults: the cap jammed'])
+    expect([told, asked, written]).toEqual([0, 0, 0])
+  })
 })
 
 // ── a setting, run through its fixtures ───────────────────────────────
@@ -1023,6 +1186,33 @@ describe('conformSetting', () => {
     let gone = false
     expect(scenery(() => ({ node: node(), dispose: () => { if (gone) throw new Error('already gone'); gone = true } })))
       .toEqual(['spec-room: what it draws of itself could not be let go, or not twice: already gone'])
+  })
+
+  // ── version 3: what a room sets out ──
+
+  it('types what a room sets out as roles, and leaves it out of a room that sets out every role', () => {
+    expectTypeOf<kit.DecorSettingRecord['setOut']>().toEqualTypeOf<readonly DecorRole[] | undefined>()
+    expect(room.setOut).toBeUndefined()
+  })
+
+  it('passes a room that sets out some roles, none, or all, with the same fixtures in every arrangement', () => {
+    // jwize's composition: the header, the cigar beside it, the sheet and the
+    // pen; everything else waits on the shelf. Its fixtures are the full
+    // desk's too: every role keeps its anchor, set out or not.
+    const composed = wrongRoom({ setOut: ['header', 'beside-header', 'surface', 'tool'] })
+    expect(roomFails(composed)).toEqual([])
+    expect(roomFails(wrongRoom({ setOut: [] }))).toEqual([])
+    expect(roomFails(wrongRoom({ setOut: [...DECOR_ROLES] }))).toEqual([])
+  })
+
+  it.each([
+    ['a list that is not one', { setOut: 'header' }],
+    ['the shelf, which is not a role', { setOut: ['header', 'shelf'] }],
+    ['a word that is no role', { setOut: ['header', 'humidor'] }],
+    ['a role said twice', { setOut: ['surface', 'surface'] }],
+    ['a role that is not words', { setOut: [7] }],
+  ])('fails a room that sets out %s', (_what, change) => {
+    expect(roomFails(wrongRoom(change))).toEqual(['spec-room: what it sets out is not a list of roles, each once'])
   })
 })
 

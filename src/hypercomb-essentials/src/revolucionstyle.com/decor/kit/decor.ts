@@ -1,7 +1,8 @@
 // revolucionstyle.com/decor/kit/decor.ts
 //
-// THE ARTIFACT CONTRACT, VERSION 2 (CT1 in
-// documentation/cigar-journal-master-plan.md, section 6).
+// THE ARTIFACT CONTRACT, VERSION 3 (CT1 in
+// documentation/cigar-journal-master-plan.md, section 6; version 3 is the
+// one revision gate G1 allows, section 9.2).
 //
 // A DECORATION IS ITS OWN ARTIFACT.
 //
@@ -37,6 +38,32 @@
 //   - CONFORMANCE (`conformDecor`, `conformSetting`): what an artifact or a
 //     setting is run through, by its fixtures, before it is let into a room.
 //
+// WHAT VERSION 3 ADDS (gate G1: what the four pilots and the two settings
+// found missing once they were built). Every addition is optional again, so
+// whatever conformed to version 2 conforms to version 3 as it is:
+//
+//   - two NOTICES a frame gives what it handles (`hovered`, `carried`): a
+//     pointer is over it, it is picked up or set down. The seals and the
+//     pen each asked for them; neither can know it from inside itself;
+//   - named ACTS (`DecorAct`): what a press on it does, by name, so a route
+//     with no pointer (the keys, an assistive tool, a finger too broad for
+//     a small part) offers each and does it. The cigar asked (a puff, the
+//     ash), the pen needs the same for its ink, its nib and its cap;
+//   - what a room SETS OUT (`DecorSettingRecord.setOut`): the roles it
+//     stands at their anchors, everything else waiting on the shelf. The
+//     daylight desk and the setting seam each wrote it for themselves;
+//   - `write` from a thing with no page of its own (a tool) asks to write
+//     on the room's surface (`DecorAsk`), as the pen asked;
+//   - the role `frame` is said to be the photo frame, a thing standing in
+//     the room, as both settings read it;
+//   - the settings document may name the artifact MODULE the tile runs
+//     (`DecorSettingsDocument.module`, D-38: a trait is replaced by
+//     swapping the tile's code): a signature, a reference and never code,
+//     run only once admitted to the hive's own bees pool, else the shipped
+//     artifact stands. The reader answers it (`DecorSettingsRead.module`);
+//   - `JOURNAL_TRAITS` is gone: the view's traits are derived from the
+//     registry (scene/seams/traits.ts), and nothing but specs read it.
+//
 // What an artifact may ask of the scene that hosts it is the scene handle,
 // scene.ts.
 //
@@ -51,8 +78,10 @@ import { LOOK, isHex, type Hex, type LookToken, type Tier } from '../look/journa
 import type { DecorScene } from './scene.js'
 
 /** The version of this contract. A scene says which one it speaks
- *  (`DecorScene.version`), and a settings document which one wrote it. */
-export const DECOR_CONTRACT_VERSION = 2
+ *  (`DecorScene.version`), and a settings document which one wrote it. A
+ *  document an earlier version wrote is read as it is: its fields are typed
+ *  values whatever wrote them (kit/settings/ reads any version from 1). */
+export const DECOR_CONTRACT_VERSION = 3
 
 // ── roles, anchors, tiers ─────────────────────────────────────────────
 
@@ -62,6 +91,11 @@ export const DECOR_CONTRACT_VERSION = 2
  * is written on, a tool, a seal, a prop, a stack of earlier sheets, the press
  * that posts, a frame. A setting has an anchor for every one of them, so a
  * new artifact is placed by stating its role and no setting is edited for it.
+ *
+ * The role `frame` is the PHOTO FRAME: a picture of the smoke standing in
+ * the room, a thing the size of a frame on a table like any other. It is
+ * never the frame that draws the scene (the stage, above), and never the
+ * room's backdrop.
  */
 export const DECOR_ROLES = [
   'header', 'beside-header', 'surface', 'tool', 'seal', 'prop', 'stack', 'press', 'frame',
@@ -270,16 +304,48 @@ export interface DecorSettingsDocument {
   /** The word of the artifact these are settings of. A document written for
    *  another artifact is not this one's. */
   readonly artifact: string
+  /**
+   * THE CODE THE TILE RUNS FOR ITS WORD (D-38, jwize 2026-12-09: "we should
+   * be able to replace traits by swapping the tile code"): the signature of
+   * the artifact module this tile runs, 64 lower-case hex. A REFERENCE,
+   * NEVER CODE: nothing here is run or read as a name, so the rule that
+   * refuses a field carrying code still holds. Left out, the scene runs the
+   * artifact the package ships for the word.
+   *
+   * Swapping it swaps the artifact, settings and all; a new version of an
+   * artifact is a new signature. What is brought must answer to `artifact`.
+   * ONLY A SIGNATURE ALREADY ADMITTED TO THE HIVE'S OWN BEES POOL RUNS
+   * (installed with a package, or accepted through code admission,
+   * documentation/code-admission.md). Any other fails closed: the shipped
+   * artifact stands, a quiet notice says so, and the unknown code never
+   * runs. Whether a signature is admitted is the scene's to ask, never the
+   * reader's.
+   *
+   * A value that is not a signature is refused (field `module`), and the
+   * props the document carries still stand. Written from version 3.
+   */
+  readonly module?: string
   /** Its fields, by name. Only fields the artifact's schema has, only typed
    *  values; a field left out stands at the artifact's default. */
   readonly props: Readonly<Record<string, DecorValue>>
 }
+
+/** Whether a value is a signature a settings document may name its module
+ *  by (`DecorSettingsDocument.module`): 64 lower-case hex. The one check,
+ *  for the reader and the writer alike. Asking it runs nothing and
+ *  resolves nothing. */
+export const isDecorModule = (value: unknown): value is string => typeof value === 'string' && SIGNATURE.test(value)
 
 /** What reading a tile's settings answers. */
 export interface DecorSettingsRead<S extends DecorPropsSchema = DecorPropsSchema> extends DecorPropsRead<S> {
   /** Whether the tile carries a settings document for this artifact at all.
    *  With none, `props` are the artifact's defaults and nothing is refused. */
   readonly has: boolean
+  /** The artifact module the document names (`DecorSettingsDocument.module`),
+   *  where it names one that is a signature. Absent where it names none,
+   *  where what it names is refused, and where there is no document. Read,
+   *  never run: the scene runs it only once it is admitted (D-38). */
+  readonly module?: string
 }
 
 /**
@@ -288,8 +354,11 @@ export interface DecorSettingsRead<S extends DecorPropsSchema = DecorPropsSchema
  *
  * `at` is the tile the scene stands on. The reader finds the tile that fills
  * the artifact's word there (the trait's filler), reads that tile's `decor`
- * slot, and checks the document with `decorProps`. It never throws: a tile
- * with no settings, or settings that cannot be read, answers the defaults.
+ * slot, and checks the document with `decorProps`. It answers the module the
+ * document names (D-38) where that is a signature, and refuses it (field
+ * `module`) where it is not, without dropping the props. It never throws: a
+ * tile with no settings, or settings that cannot be read, answers the
+ * defaults.
  */
 export interface DecorSettingsReader {
   read<S extends DecorPropsSchema>(at: readonly string[], artifact: DecorArtifact<S>): Promise<DecorSettingsRead<S>>
@@ -316,6 +385,25 @@ export interface DecorInstance<Props extends DecorProps = DecorProps> {
   update(seconds: number, time: number): void
   /** A press landed on one of its parts. The artifact decides what it means. */
   tap?(part: P.Container3D): DecorAsk | void
+  /** What a press on it does, by name (`DecorAct`): what a frame offers a
+   *  route with no pointer behind it, so each is done without landing a
+   *  press on a part. A frame reads the list each time it offers it and
+   *  keeps none of it: a change (`set`, a new tier or look) may make the
+   *  artifact again, and the list may change with it. It may be empty
+   *  where no press means anything but the press itself. Left out, a press
+   *  on it is its only act. */
+  readonly acts?: readonly DecorAct[]
+  /** A pointer came over it (true) or left it (false). Only a frame with a
+   *  pointer says so. It shows that it can be taken up (it lifts a little,
+   *  its shadow lengthens); it never moves anything else. */
+  hovered?(on: boolean): void
+  /** It was picked up (true) or set down (false): by a drag, by the press
+   *  path that carries it, or, for one that asked to `write`, when the
+   *  writing box it asked for closes. The frame raises and scales what it
+   *  carries on its own; the artifact shows only its own part of being
+   *  held (its posture, its shadow). Told it is set down, it lies down
+   *  again from any posture. */
+  carried?(on: boolean): void
   /** Words for it to carry, if it is something that is written on. */
   /** `invitation` is what to say, faintly, while there are no words yet. */
   write?(words: string, invitation?: string): void
@@ -340,8 +428,34 @@ export interface DecorInstance<Props extends DecorProps = DecorProps> {
 /** What a press can ask of the frame: `write` is "let them write on me",
  *  `use` is "do with me what setting me down on the page would do". There
  *  are these two and no others; what `use` comes to is read from what the
- *  artifact states (its aspect, its depth, its role). */
+ *  artifact states (its aspect, its depth, its role).
+ *
+ *  `write` from something with no page of its own (a tool: the pen) is
+ *  "let them write with me": the frame opens the writing box on the room's
+ *  surface, the thing standing at the `surface` anchor, as a press on that
+ *  thing would, and tells the one that asked it is set down (`carried`)
+ *  when the box closes. */
 export type DecorAsk = 'write' | 'use'
+
+/**
+ * ONE THING A PRESS ON AN ARTIFACT DOES, BY NAME: take a puff, knock off the
+ * ash, change the ink. A frame offers it to whoever has no pointer to land a
+ * press with (the keys, an assistive tool, a finger too broad for a small
+ * part), in the artifact's own words, and does it by `run`.
+ */
+export interface DecorAct {
+  /** What it is called: a key under `journal.`, from the artifact's own
+   *  words. Two acts of one artifact never share a key. */
+  readonly key: string
+  /** What it is called in English, where no catalog has the key. */
+  readonly label: string
+  /** Whether it can be done now (there is ash enough to knock off). Left
+   *  out, it always can. Asking changes nothing. */
+  ready?(): boolean
+  /** Do it, as a press on the part it belongs to would, and answer what
+   *  that press asks of the frame, if anything. */
+  run(): DecorAsk | void
+}
 
 /** One thing an aspect can be decided as. */
 export interface DecorChoice {
@@ -506,6 +620,13 @@ export interface DecorGround {
  * later one is stood on the shelf, after what is already there, and is
  * reached for from there. So the shelf always has a `step`, and no setting
  * is edited to make room when a second tool or another prop arrives.
+ *
+ * WHAT A ROOM DOES NOT SET OUT WAITS ON THE SHELF TOO. A room that names the
+ * roles it sets out (`DecorSettingRecord.setOut`) has a place only for those:
+ * whatever stands in any other role is stood on the shelf, in the order it
+ * arrived, as if its anchor had no room. Its anchor is still the room's (the
+ * contract asks one for every role): it is where that thing is stood once
+ * it is set out.
  */
 export interface DecorAnchor {
   /** Where the middle of the first thing goes. */
@@ -536,6 +657,12 @@ export interface DecorSettingRecord {
   /** How bright the picture is developed. Above zero. */
   readonly exposure: number
   readonly anchors: DecorAnchors
+  /** The roles this room stands at their anchors; whatever stands in any
+   *  other waits on the shelf (`DecorAnchor`). One room may be kept in more
+   *  than one arrangement (jwize's composition, the full desk), each a
+   *  record with its own list and the same word. Left out, every role is
+   *  set out. */
+  readonly setOut?: readonly DecorRole[]
   readonly look: DecorLook
   /** The setting's own traits: the words this room asks for beyond the
    *  view's (documentation/traits.md). A child tile of that name fills one. */
@@ -834,6 +961,30 @@ function instanceFaults(made: DecorInstance | undefined, hasFields: boolean): st
     if (typeof made.write !== 'function') faults.push('it has a page and no way to be written on')
   }
   if (hasFields && typeof made.set !== 'function') faults.push('its schema has fields and it has no set')
+  for (const notice of ['hovered', 'carried'] as const) {
+    if (made[notice] !== undefined && typeof made[notice] !== 'function') faults.push(`its ${notice} is not a notice it can be given`)
+  }
+  faults.push(...actFaults(made.acts))
+  return faults
+}
+
+/** What is wrong with what an artifact says a press on it does, by name. */
+function actFaults(acts: unknown): string[] {
+  if (acts === undefined) return []
+  if (!Array.isArray(acts)) return ['its acts are not a list']
+  const faults: string[] = []
+  const keyed = new Set<string>()
+  for (const act of acts as readonly unknown[]) {
+    const one = (typeof act === 'object' && act !== null ? act : {}) as Partial<Record<keyof DecorAct, unknown>>
+    const key = one.key
+    if (!isKey(key)) { faults.push(`an act of it is not keyed under ${WORDS_UNDER}`); continue }
+    const called = key as string
+    if (keyed.has(called)) faults.push(`two of its acts are keyed "${called}"`)
+    keyed.add(called)
+    if (!stated(one.label)) faults.push(`its act "${called}" has no words`)
+    if (typeof one.run !== 'function') faults.push(`its act "${called}" has no way to be done`)
+    if (one.ready !== undefined && typeof one.ready !== 'function') faults.push(`its act "${called}" cannot say whether it can be done`)
+  }
   return faults
 }
 
@@ -855,6 +1006,16 @@ function instanceFaults(made: DecorInstance | undefined, hasFields: boolean): st
  * So an artifact whose `set` cannot show a value it was not made with fails.
  * It is also made with no props at all, as a bare stage makes it, and made
  * twice at once, because one artifact stands in several places.
+ *
+ * What it says of itself since version 3 is looked over with the rest: the
+ * notices it takes (`hovered`, `carried`) and its named acts. Made, it is
+ * given each notice it takes, on and off, stepped between, and each act is
+ * asked whether it can be done; an act is never done here, since doing one
+ * is a press, and conformance presses nothing. A fixture that a set left in
+ * no known state (the set threw, or what it left does not keep the
+ * contract) is said to fail there and is asked nothing more: not handled,
+ * its acts not asked, not written on. Conformance answers faults and never
+ * throws, whatever a set leaves behind.
  */
 export function conformDecor<S extends DecorPropsSchema>(
   artifact: DecorArtifact<S>,
@@ -947,22 +1108,53 @@ export function conformDecor<S extends DecorPropsSchema>(
     if (made && !faults.length) {
       const at = finite(fixture.at) ? fixture.at : finite(still?.at) ? still.at : 0
       attempt(`${what} could not be stepped`, () => { made.update(0, 0); made.update(1 / 60, at) })
+      // Whether it is still in a state it can be known in. A set that threw,
+      // or left it something that does not keep the contract, leaves it in
+      // none: the tour ends there, that is said, and nothing more is asked
+      // of it (its notices, its acts, its words), since each would be asked
+      // of something that is not what it says it is.
+      let sound = true
       if (typeof made.set === 'function') {
         // Shown every other way in turn, then as itself again. Where there is
         // no other way (nothing to vary), it is set to what it already shows.
         const others = ways.filter(way => !sameProps(way.props, props))
         const tour = others.length ? [...others, { to: 'back to itself', props }] : [{ to: 'to itself', props }]
         for (const way of tour) {
-          // A set that failed leaves it in no known state: the tour ends there.
           // It is handed a copy, so nothing it does to one reaches the next.
-          try { made.set({ ...way.props }) } catch (error) { fail(`${what} could not be set ${way.to}: ${reason(error)}`); break }
+          try { made.set({ ...way.props }) } catch (error) { fail(`${what} could not be set ${way.to}: ${reason(error)}`); sound = false; break }
           const after = instanceFaults(made, hasFields)
           for (const fault of after) fail(`${what}, set ${way.to}: ${fault}`)
-          if (after.length) break
+          if (after.length) { sound = false; break }
         }
       }
-      const words = fixture.words
-      if (words !== undefined && made.write) attempt(`${what} could not be written on`, () => made.write?.(words))
+      if (sound) {
+        // Handled as a frame handles it: a pointer over it, then up, carried,
+        // set down, and the pointer gone. Only the notices it takes.
+        if (made.hovered || made.carried) {
+          attempt(`${what} could not be told it is handled`, () => {
+            made.hovered?.(true)
+            made.carried?.(true)
+            made.update(1 / 60, at)
+            made.carried?.(false)
+            made.hovered?.(false)
+            made.update(1 / 60, at)
+          })
+        }
+        // Sound, so each act is one (`actFaults` found nothing); nothing of
+        // one is read outside `attempt` all the same, so no act can throw
+        // past it.
+        const acts: readonly unknown[] = Array.isArray(made.acts) ? made.acts : []
+        for (const act of acts) {
+          const one = (typeof act === 'object' && act !== null ? act : {}) as Partial<Record<keyof DecorAct, unknown>>
+          const called = typeof one.key === 'string' ? one.key : ''
+          attempt(`${what} could not say whether its act "${called}" can be done`, () => {
+            const can = (one as Partial<DecorAct>).ready?.()
+            if (can !== undefined && typeof can !== 'boolean') throw new Error(`it answered ${String(can)}`)
+          })
+        }
+        const words = fixture.words
+        if (words !== undefined && made.write) attempt(`${what} could not be written on`, () => made.write?.(words))
+      }
     }
     letGo(made, what)
   }
@@ -995,6 +1187,11 @@ export function conformDecor<S extends DecorPropsSchema>(
  * look has, and a look override must be one `lookWith` keeps (a name the
  * look has, a `#rrggbb` value). An override that would be dropped there
  * without a word fails here.
+ *
+ * What it sets out, where it says, is a list of roles, each once. A fixture
+ * is not held to it: a fixture counts what stands at each anchor, and every
+ * role keeps its anchor whether it is set out or not, so one set of
+ * fixtures holds in every arrangement of a room.
  *
  * With `options.context` what the setting draws of itself is made, stepped
  * and let go twice.
@@ -1052,6 +1249,16 @@ export function conformSetting(
   for (const name of Object.keys(anchors)) {
     if (!known.includes(name)) fail(`it has an anchor "${name}" that no role or shelf is called`)
   }
+  // What it sets out: roles, each once. The shelf is not a role, and is
+  // always there for what is not set out.
+  const setOut: unknown = setting.setOut
+  if (setOut !== undefined) {
+    const roles: readonly string[] = DECOR_ROLES
+    const listed: readonly unknown[] = Array.isArray(setOut) ? setOut : []
+    if (!Array.isArray(setOut) || !listed.every(role => typeof role === 'string' && roles.includes(role)) || new Set(listed).size !== listed.length) {
+      fail('what it sets out is not a list of roles, each once')
+    }
+  }
 
   if (!isRecord(setting.look)) fail('it states no look overrides (one that changes nothing states none, as an empty record)')
   else {
@@ -1108,14 +1315,11 @@ export const JOURNAL_VIEW = 'journal'
 /** The mark that makes a tile open as that view. */
 export const JOURNAL_KIND = 'visual:journal:scene'
 export const JOURNAL_COHORT = 'journal-scene'
-/** What the journal view asks for. Each is a trait (documentation/traits.md):
- *  a child tile of that name fills it, and until one does the view's own
- *  version stands. */
-export const JOURNAL_TRAITS = [
-  'cigar', 'scroll',
-  // The aspects on the shelf, each its own artifact (aspect-decor.ts).
-  'humidor', 'flavour', 'strength', 'wrapper', 'vitola', 'burn', 'draw', 'pairing',
-] as const
+// What the journal view asks for is no list written here (version 3 retired
+// `JOURNAL_TRAITS`): each trait is a word something is registered under,
+// and the view's list is derived from the registry (scene/seams/traits.ts,
+// CT6). A child tile of that name fills a trait, and until one does the
+// view's own version stands.
 
 const fold = (word: string): string => word.trim().toLowerCase()
 

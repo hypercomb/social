@@ -6,15 +6,16 @@
 //
 // The two places the code once did not do what CT6 says, the scene's layout
 // placing `cigar` by name and the view being handed a written list of traits
-// instead of the registry's, are paid (carve step 3, W0-10c), and are held
-// here at none.
+// instead of the registry's, are paid (carve step 3, W0-10c). The first is
+// held here at none; the written list itself is gone (version 3 of the
+// contract, gate G1).
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import { DecorRegistry, JOURNAL_TRAITS, decorWords, type DecorArtifact } from '../../decor/kit/decor.js'
+import { DecorRegistry, decorWords, type DecorArtifact } from '../../decor/kit/decor.js'
 import { ASPECT_WORDS, choiceLabelKey, choiceListName } from './choice-list.js'
 import { isValueId } from '../../cigar/cigar-words.js'
 
@@ -141,13 +142,6 @@ const namedIn = (path: string, file = parsed(path)): Named[] => {
   return out
 }
 
-/** How many times the code uses a name (an import of it counts once). */
-const usesOf = (path: string, identifier: string): number => {
-  let uses = 0
-  each(parsed(path), node => { if (ts.isIdentifier(node) && node.text === identifier) uses++ })
-  return uses
-}
-
 /** Every source file under a directory that is not a spec or a declaration. */
 const sourcesUnder = (directory: string): string[] =>
   !existsSync(directory) ? [] : (readdirSync(directory, { recursive: true }) as string[])
@@ -177,26 +171,12 @@ describe('the registry can name every word it shows', () => {
     expect(registry.names()).toEqual([...ASPECT_WORDS, 'aroma'])
   })
 
-  it("today's view asks for the first ten words of the vocabulary and no more", () => {
-    // Two lists of the same words, held together here so they cannot drift.
-    expect([...JOURNAL_TRAITS]).toEqual(ASPECT_WORDS.slice(0, 10))
-    for (const word of ['cut', 'light', 'moment']) {
-      expect((JOURNAL_TRAITS as readonly string[]).includes(word)).toBe(false)
-    }
-  })
-
-  it('the view is handed what is registered, never the written list', () => {
-    // CT6: the view's trait list is derived from what is registered
-    // (decor/scene/seams/traits.ts asks the registry's `names()` and ranks
-    // them by the role each word's artifact stands in). The debt
-    // this case held, the queen handing the view the constant
-    // `JOURNAL_TRAITS`, is paid (carve step 3, W0-10c), so no file of the
-    // scene uses the constant at all. Delete this case and the pin above
-    // when the Kit steward retires the constant.
-    const files = sceneFiles()
-    expect(files.some(path => path.endsWith('journal.queen.ts')), 'the journal queen moved: point this spec at it').toBe(true)
-    expect(files.filter(path => usesOf(path, 'JOURNAL_TRAITS') > 0).map(path => relative(DECOR, path))).toEqual([])
-  })
+  // CT6: the view's trait list is derived from what is registered
+  // (decor/scene/seams/traits.ts asks the registry's `names()` and ranks them
+  // by the role each word's artifact stands in). The written list the view
+  // was once handed, `JOURNAL_TRAITS`, was retired with version 3 of the
+  // contract (gate G1), so there is no second list left to hold against
+  // the vocabulary, and nothing that could hand the view one.
 })
 
 describe('nothing needs a switch on the word', () => {

@@ -3,7 +3,8 @@
 // scripts/journal-harness/rubric.spec.ts
 //
 // The rubric's numbers are the plan's (documentation/cigar-journal-master-plan.md
-// 7.8 and CT10), and each verdict turns exactly at its line.
+// 7.8 and CT10), as frozen at gate G1, and each verdict turns exactly at its
+// line.
 
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -22,7 +23,7 @@ const against = (p95FrameMs: number): RelativeBudget => ({ p95FrameMs, medianFps
 const counts = (over: Partial<StaticCounts>): StaticCounts => ({ name: 'thing', textureMegabytes: 1, triangles: 100, makeMs: 10, textures: 1, meshes: 1, ...over })
 
 describe('the rubric as data', () => {
-  it('carries the plan\'s thresholds', () => {
+  it('carries the plan\'s thresholds, kept as they were at G1', () => {
     expect(THRESHOLDS.light).toEqual({ medianAtLeast: 0.55, darkShareAtMost: 0.08, darkUnder: 0.05 })
     expect(THRESHOLDS.legible).toEqual({ body: 4.5, large: 3 })
     expect(THRESHOLDS.smoke).toEqual({ atLeast: 0.04, atMost: 0.18 })
@@ -30,8 +31,8 @@ describe('the rubric as data', () => {
     expect(THRESHOLDS.bench).toEqual({ p95WorseByAtMost: 1.1 })
   })
 
-  it('carries CT10\'s starting budgets', () => {
-    expect(BUDGETS.artifact).toEqual({ textureMegabytes: 8, triangles: 20_000, makeMs: 120 })
+  it('carries CT10\'s budgets as G1 froze them: the starting ones, but an artifact\'s textures raised to the sheet\'s measured 9.83 MB', () => {
+    expect(BUDGETS.artifact).toEqual({ textureMegabytes: 10, triangles: 20_000, makeMs: 120 })
     expect(BUDGETS.cigar).toEqual({ textureMegabytes: 16, triangles: 40_000, makeMs: 250 })
     expect(BUDGETS.scene).toEqual({ textureMegabytes: 48, triangles: 150_000, makeMs: 1500 })
   })
@@ -110,7 +111,8 @@ describe('budgets', () => {
   })
 
   it('passes what is inside its budget, at the line itself too', () => {
-    expect(judgeBudget(counts({ textureMegabytes: 8, triangles: 20_000 }), BUDGETS.artifact)).toEqual({ name: 'thing', verdict: 'pass', over: [] })
+    expect(judgeBudget(counts({ textureMegabytes: 10, triangles: 20_000 }), BUDGETS.artifact)).toEqual({ name: 'thing', verdict: 'pass', over: [] })
+    expect(judgeBudget(counts({ textureMegabytes: 10.01 }), BUDGETS.artifact).over).toEqual(['textures 10.0 MB over 10'])
   })
 
   it('names each figure that is over', () => {

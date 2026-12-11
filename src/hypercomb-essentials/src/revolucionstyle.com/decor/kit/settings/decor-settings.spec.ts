@@ -535,6 +535,108 @@ describe('an artifact tile carries its own version', () => {
   })
 })
 
+// ── D-38: the module the tile runs ────────────────────────────────────
+//
+// A trait is replaced by swapping the tile's code (contract version 3,
+// kit/decor.ts `DecorSettingsDocument.module`). The document names the
+// module by signature; the reader answers it or refuses it, and never brings
+// or runs it.
+
+/** A module's signature, made here so no scan takes it for a real one. */
+const MODULE = sha('the pen, as someone else carved it')
+
+/** A document's text, written by hand as another hive would write it. */
+const documentWith = (module: unknown, props: Record<string, unknown> = { nib: 'broad' }): string =>
+  JSON.stringify({ version: DECOR_CONTRACT_VERSION, artifact: 'pen', module, props })
+
+describe('the module a tile runs (D-38)', () => {
+  it('a document that names a module by signature is read with it, and its props stand', () => {
+    const { mine, read, taken } = readSettingsDocument(documentWith(MODULE), PEN)
+    expect(mine).toBe(true)
+    expect(read).toEqual({ has: true, refused: [], props: { ...DEFAULTS, nib: 'broad' }, module: MODULE })
+    expect(taken).toEqual({ nib: 'broad' })
+  })
+
+  it.each([
+    ['words that are no signature', 'pen-v2', 'shape'],
+    ['a signature in capitals', MODULE.toUpperCase(), 'shape'],
+    ['a signature cut short', MODULE.slice(1), 'shape'],
+    ['an address to code', 'https://example.invalid/pen.js', 'shape'],
+    ['empty words', '', 'shape'],
+    ['code', { $code: 'alert(1)' }, 'kind'],
+    ['a list', [MODULE], 'kind'],
+    ['a number', 7, 'kind'],
+    ['nothing at all', null, 'kind'],
+  ])('a module that is %s is refused, and the props still stand', (_what, module, why) => {
+    const { mine, read, taken } = readSettingsDocument(documentWith(module), PEN)
+    expect(mine).toBe(true)
+    expect(read.has).toBe(true)
+    expect(read.refused).toEqual([{ field: 'module', why }])
+    expect(read.props).toEqual({ ...DEFAULTS, nib: 'broad' })
+    expect(read).not.toHaveProperty('module')
+    expect(taken).toEqual({ nib: 'broad' })
+  })
+
+  it('a document that names none reads as it always did', () => {
+    const text = settingsDocumentText('pen', { nib: 'broad' })
+    expect(JSON.parse(text)).not.toHaveProperty('module')
+    const { read } = readSettingsDocument(text, PEN)
+    expect(read).toEqual({ has: true, refused: [], props: { ...DEFAULTS, nib: 'broad' } })
+    expect(read).not.toHaveProperty('module')
+    // A refused field beside a refused module: each is said once.
+    expect(readSettingsDocument(documentWith('pen-v2', { size: 9, nib: 'fine' }), PEN).read.refused)
+      .toEqual([{ field: 'size', why: 'range' }, { field: 'module', why: 'shape' }])
+  })
+
+  it('the writer writes a module only as a signature, and the same bytes as before when there is none', () => {
+    expect(JSON.parse(settingsDocumentText('pen', { nib: 'fine' }, MODULE)))
+      .toEqual({ version: DECOR_CONTRACT_VERSION, artifact: 'pen', module: MODULE, props: { nib: 'fine' } })
+    expect(settingsDocumentText('pen', { nib: 'fine' }, 'pen-v2')).toBe(settingsDocumentText('pen', { nib: 'fine' }))
+    expect(settingsDocumentText('pen', { nib: 'fine' }, undefined)).toBe(settingsDocumentText('pen', { nib: 'fine' }))
+    // What it writes, the reader reads back whole.
+    expect(readSettingsDocument(settingsDocumentText('pen', { nib: 'fine' }, MODULE), PEN).read.module).toBe(MODULE)
+  })
+
+  it('is read through the tile, never brought: the module\'s bytes are not asked for', async () => {
+    const hive = twoJournals()
+    const fetched: string[] = []
+    const store = hive.services.store()!
+    const settings = new DecorSettings({
+      ...hive.services,
+      store: () => ({ ...store, getResource: async sig => { fetched.push(sig); return store.getResource(sig) } }),
+    })
+    // The module's bytes are even here, and are still not read.
+    const module = await store.putResource(new Blob(['export default { name: "pen" }']))
+    const document = await hive.lay(['a', 'pen'], documentWith(module))
+    expect(await settings.read(['a'], PEN)).toEqual({ has: true, refused: [], props: { ...DEFAULTS, nib: 'broad' }, module })
+    expect(fetched).toEqual([document])
+    // Another journal's pen names none.
+    expect(await settings.read(['b'], PEN)).not.toHaveProperty('module')
+  })
+
+  it('a keep carries the module the tile runs, so changing a field never swaps the code back', async () => {
+    const hive = twoJournals()
+    const settings = new DecorSettings(hive.services)
+    await hive.lay(['a', 'pen'], documentWith(MODULE))
+    const kept = await settings.keep(['a'], PEN, { size: 1.5 })
+    expect(kept).toMatchObject({ kept: true, refused: [] })
+    expect(await hive.documentAt(['a', 'pen']))
+      .toEqual({ version: DECOR_CONTRACT_VERSION, artifact: 'pen', module: MODULE, props: { nib: 'broad', size: 1.5 } })
+    expect((await settings.read(['a'], PEN)).module).toBe(MODULE)
+    // Keeping what is already kept still commits nothing.
+    expect(await settings.keep(['a'], PEN, { size: 1.5 })).toMatchObject({ kept: false, why: 'unchanged' })
+  })
+
+  it('a keep does not carry a module the reader refused; the document that named it stays in the history', async () => {
+    const hive = twoJournals()
+    const settings = new DecorSettings(hive.services)
+    const before = await hive.lay(['a', 'pen'], documentWith('pen-v2'))
+    expect(await settings.keep(['a'], PEN, { size: 1.5 })).toMatchObject({ kept: true })
+    expect(await hive.documentAt(['a', 'pen'])).toEqual({ version: DECOR_CONTRACT_VERSION, artifact: 'pen', props: { nib: 'broad', size: 1.5 } })
+    expect(hive.resources.has(before)).toBe(true)
+  })
+})
+
 describe('what the scene can say about a keep', () => {
   it('says each outcome by a key in this package\'s fragment, and nothing when there is nothing to say', () => {
     const english = FRAGMENT['en']!

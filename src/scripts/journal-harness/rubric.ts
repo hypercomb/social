@@ -1,12 +1,27 @@
 // scripts/journal-harness/rubric.ts
 //
 // THE RUBRIC AND THE BUDGETS, AS DATA. The lines judges score stills against
-// (documentation/cigar-journal-master-plan.md 7.8) and the starting budgets
-// (CT10, section 6). The plan is the authority for the words; this file is
-// where the numbers live so the harness, the sheet and a judge read the same
-// ones. Thresholds are tuned once on the pilot stills at G1 and then frozen;
-// budgets are replaced once by measured figures at G1 and then frozen. Change
-// them here and nowhere else.
+// (documentation/cigar-journal-master-plan.md 7.8) and the budgets (CT10,
+// section 6). The plan is the authority for the words; this file is where
+// the numbers live so the harness, the sheet and a judge read the same ones.
+//
+// FROZEN AT GATE G1 (2026-12-11). The thresholds were tuned once on the pilot
+// stills and the budgets replaced once by the measured figures; both are
+// frozen now. A later change is the Kit steward's, with its reason, and is
+// never made to let a run pass. Each number below carries the figures it was
+// frozen from. Where they were measured:
+//
+//   - `g1-before`: the whole journal as Stage 1B integrated it, every pilot
+//     in, 32 captures (four fixtures, four viewports, two Pixi builds), on
+//     the builder lane (SwiftShader software GL), 2026-12-11;
+//   - the pilots' own final runs: the cigar's (W1-21, every vitola), the
+//     seals' (W1-23), the pen's (W1-24), the header's (W1-25), the reach
+//     pass's (W1-26), the desk's (W1-19), the lounge's (W1-20), the sheet's
+//     (W1-22) and the scene seam's (W1-27).
+//
+// Texture memory and triangles are the same on any machine. Times are not:
+// the builder lane's are relative, and the make and frame limits count only
+// in the bench lane, which has not timed them yet.
 //
 // Three kinds of line. `measure`: this harness measures it and gives a
 // verdict. `judge`: a visual judge decides on the stills. `bench`: the
@@ -15,14 +30,29 @@
 
 import type { FrameBudget, LegibleMeasure, LightMeasure, RelativeBudget, SmokeMeasure, StaticCounts } from './measures.js'
 
+/** The plan's thresholds, kept as they were: on the pilot stills each one
+ *  parts the room the plan asked for from the one it replaced, and moving
+ *  one toward the measured figures would only make a line a pilot happens
+ *  to clear today. */
 export const THRESHOLDS = {
-  /** V1: the default setting's frame. */
+  /** V1: the default setting's frame. Measured at G1: median 0.849 to 0.890
+   *  over the 32 captures (0.847 to 0.899 in the pilots' daylight runs),
+   *  dark share 0.7% at most (3.6% in the reach pass's stills). Today's dim
+   *  room, the "before" sheet: 0.004 with 93% dark. */
   light: { medianAtLeast: 0.55, darkShareAtMost: 0.08, darkUnder: 0.05 },
-  /** V2: WCAG contrast, measured on the still. */
+  /** V2: WCAG contrast, measured on the still. Measured at G1: the header's
+   *  title 13.6 to 1 and date 10.2 to 1 (W1-25), the sheet's body 6.0 to
+   *  7.3 to 1 (W1-22). WCAG's own lines, not the pilots'. */
   legible: { body: 4.5, large: 3 },
-  /** V7: the luminance difference inside the plume's box. */
+  /** V7: the luminance difference inside the plume's box. Measured at G1:
+   *  0.045 to 0.047 over the 24 captures with smoke, 0.043 to 0.072 in the
+   *  cigar's daylight runs; the header under the plume 3.45 to 4.96 to 1.
+   *  The floor is kept although the default plume sits just above it: it
+   *  is "the smoke is seen", and lowering it would pass a fainter plume. */
   smoke: { atLeast: 0.04, atMost: 0.18 },
-  /** V12: in the bench lane at 1440x900, smoke running; the low tier at 375x812. */
+  /** V12: in the bench lane at 1440x900, smoke running; the low tier at
+   *  375x812. Not tunable on the builder lane: there, at G1, 6 to 20 fps,
+   *  95th percentile 50 to 183 ms, first lit 1.7 to 5.1 s, all software GL. */
   frame: { medianFpsAtLeast: 55, p95FrameMsAtMost: 22, firstLitMsAtMost: 1500, lowTierFpsAtLeast: 30 },
   /** BENCH (plan 5.3): 95th-percentile frame time against the wave baseline. */
   bench: { p95WorseByAtMost: 1.1 },
@@ -34,10 +64,34 @@ export interface Budget {
   readonly makeMs: number
 }
 
-/** CT10's starting budgets. The scene's make time is "within the 1.5 s first
- *  frame", so it carries V12's first-lit limit. */
+/**
+ * CT10's budgets, frozen at G1 from the measured figures. A starting figure
+ * every pilot came in under stands as it was: a budget is the ceiling for
+ * whatever joins its class later (the ratings, the timepiece, the photo
+ * frame, the sheaf, the stamp and four props join the default room in wave
+ * 2, plan section 8), so it is not cut down to the size of the first few.
+ * The one figure a pilot measured past rises to that figure:
+ *
+ *   - ANY ONE ARTIFACT. Textures 10 MB, raised from 8: the sheet (the
+ *     scroll, W1-22) measures 9.83 MB, 9.50 where the float colour buffer is
+ *     missing, a page at reading resolution. Every other artifact is far
+ *     under: the pen 1.74 to 2.10 MB, each seal 0.75 MB, the header 0.14 MB.
+ *     Triangles 20,000: the sheet 17,737, the pen 8,680, a seal 650.
+ *   - THE CIGAR. 16 MB and 40,000 triangles stand: the robusto the room
+ *     shows measures 8.45 MB and 35,440, the largest vitola (churchill)
+ *     10.53 MB, the belicoso close up 36,208; the cigar before the pilot was
+ *     27.33 MB and 65,952.
+ *   - THE WHOLE DEFAULT SCENE. 48 MB and 150,000 triangles stand: 26.53 MB
+ *     and 67,059 with every pilot in (25.83 MB on the fallback lighting).
+ *
+ * Make times stand as the plan set them, for the bench machine. The builder
+ * lane's, relative only: the cigar's median make 119 ms (its first make up
+ * to 245 ms), the sheet's 341 ms, the pen's 92 ms, a seal's 44 to 55 ms, the
+ * header's 12 ms; the whole scene 617 to 1,079 ms. The scene's make time is
+ * "within the 1.5 s first frame", so it carries V12's first-lit limit.
+ */
 export const BUDGETS = {
-  artifact: { textureMegabytes: 8, triangles: 20_000, makeMs: 120 },
+  artifact: { textureMegabytes: 10, triangles: 20_000, makeMs: 120 },
   cigar: { textureMegabytes: 16, triangles: 40_000, makeMs: 250 },
   scene: { textureMegabytes: 48, triangles: 150_000, makeMs: THRESHOLDS.frame.firstLitMsAtMost },
 } as const satisfies Record<string, Budget>

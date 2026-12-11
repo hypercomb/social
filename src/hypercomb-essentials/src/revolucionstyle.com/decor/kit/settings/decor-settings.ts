@@ -41,6 +41,13 @@
 // own default stands. A document written for another artifact is not this
 // one's. A document past DOCUMENT_LIMIT bytes is not read at all.
 //
+// THE MODULE IT NAMES IS A REFERENCE (D-38, contract version 3). A document
+// may name the artifact module its tile runs, by signature. The reader
+// answers a signature and refuses anything else, leaving the props standing;
+// it never asks whether the module may run (the scene asks the bees pool)
+// and never brings it. A keep carries the module the tile names into the
+// new document, so changing the ink never swaps the pen back.
+//
 // NEVER THROWS. Reading answers the defaults when there is no filler, no
 // slot, no bytes, or no service to ask; writing answers what happened.
 //
@@ -51,7 +58,7 @@
 
 import { TRAITS_IOC_KEY, sameTraitWord, traitFiller, type TraitProvider } from '@hypercomb/core'
 import {
-  DECOR_CONTRACT_VERSION, DECOR_SETTINGS_SLOT, decorProps,
+  DECOR_CONTRACT_VERSION, DECOR_SETTINGS_SLOT, decorProps, isDecorModule,
   type DecorArtifact, type DecorPropsOf, type DecorPropsSchema, type DecorRefusal,
   type DecorSettingsDocument, type DecorSettingsRead, type DecorSettingsReader, type DecorValue,
 } from '../decor.js'
@@ -105,6 +112,10 @@ export const DOCUMENT_LIMIT = 16 * 1024
 
 const SIGNATURE = /^[0-9a-f]{64}$/
 
+/** The field a document names the module the tile runs by (D-38), and the
+ *  name a refusal of it is listed under. */
+const MODULE: keyof DecorSettingsDocument = 'module'
+
 /** A record made by a literal or by reading JSON, and nothing cleverer. */
 const isRecord = (value: unknown): value is Record<string, unknown> => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
@@ -113,11 +124,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> => {
 }
 
 /** The document's bytes for these props: fields in name order, so the same
- *  settings always make the same signature. */
-export function settingsDocumentText(artifact: string, props: Readonly<Record<string, DecorValue>>): string {
+ *  settings always make the same signature. `module` is the artifact module
+ *  the tile runs (D-38, kit/decor.ts `DecorSettingsDocument.module`): written
+ *  only where it is a signature, so the writer never writes what the reader
+ *  would refuse; with none, the bytes are what they were before it existed. */
+export function settingsDocumentText(artifact: string, props: Readonly<Record<string, DecorValue>>, module?: string): string {
   const ordered: Record<string, DecorValue> = {}
   for (const name of Object.keys(props).sort()) ordered[name] = props[name] as DecorValue
-  const document: DecorSettingsDocument = { version: DECOR_CONTRACT_VERSION, artifact, props: ordered }
+  const document: DecorSettingsDocument = isDecorModule(module)
+    ? { version: DECOR_CONTRACT_VERSION, artifact, module, props: ordered }
+    : { version: DECOR_CONTRACT_VERSION, artifact, props: ordered }
   return JSON.stringify(document)
 }
 
@@ -126,7 +142,11 @@ export function settingsDocumentText(artifact: string, props: Readonly<Record<st
  *    the artifact's defaults stand with nothing refused.
  *  - `taken`: exactly the fields the document set that the schema takes.
  *  - `read`: every field, the taken ones over the defaults, and what was
- *    refused (the whole document, as `document`, when it is not one). */
+ *    refused (the whole document, as `document`, when it is not one). It
+ *    carries the module the document names (`module`, D-38) where that is a
+ *    signature; anything else there is refused under the field `module`
+ *    (`kind` where it is not words, `shape` where it is words but not a
+ *    signature), and the props still stand. */
 export function readSettingsDocument<S extends DecorPropsSchema>(
   text: string,
   artifact: Pick<DecorArtifact<S>, 'name' | 'schema'>,
@@ -152,7 +172,13 @@ export function readSettingsDocument<S extends DecorPropsSchema>(
     const refused = new Set(checked.refused.map(refusal => refusal.field))
     for (const name of Object.keys(props)) if (!refused.has(name)) taken[name] = props[name] as DecorValue
   }
-  return { mine: true, read: { ...checked, has: true }, taken }
+  // The module it names (D-38): a signature is answered, anything else is
+  // refused and the props above stand all the same. Read, never run.
+  const named = Object.prototype.hasOwnProperty.call(parsed, MODULE) ? parsed[MODULE] : undefined
+  if (named === undefined) return { mine: true, read: { ...checked, has: true }, taken }
+  if (isDecorModule(named)) return { mine: true, read: { ...checked, has: true, module: named }, taken }
+  const why: DecorRefusal['why'] = typeof named === 'string' ? 'shape' : 'kind'
+  return { mine: true, read: { ...checked, refused: [...checked.refused, { field: MODULE, why }], has: true }, taken }
 }
 
 /** A blob's words. Every browser has `text`; a FileReader answers where a
@@ -320,7 +346,11 @@ export class DecorSettings implements DecorSettingsReader {
     const label = holder.route.at(-1)
     if (!store || !committer || !label) return answer('unavailable', before.read.props, holder.route)
     try {
-      const text = settingsDocumentText(artifact.name, merged)
+      // The module the tile runs (D-38) goes on with it: a keep changes
+      // fields, never which code the tile runs. One the reader refused is
+      // not carried (it never ran); the document that named it stays in the
+      // tile's history.
+      const text = settingsDocumentText(artifact.name, merged, before.read.module)
       const signature = await store.putResource(new Blob([text], { type: 'application/json' }))
       if (!SIGNATURE.test(String(signature ?? ''))) return answer('failed', before.read.props, holder.route)
       // Only the settings slot is named, so nothing else on the tile is
