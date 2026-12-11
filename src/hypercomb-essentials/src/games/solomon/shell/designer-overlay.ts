@@ -1,10 +1,11 @@
 // games/solomon/shell/designer-overlay.ts
 //
-// The full-screen game shell. Owns the DOM (backdrop, toolbar, canvas, banners),
-// the requestAnimationFrame loop, keyboard input for play, and pointer input for
-// the designer. It's a self-contained mini-app: it never touches the hex grid or
-// Pixi — it mounts above everything as a fixed overlay and tears itself fully
-// down on close. The SolomonDrone owns its lifecycle (open/close).
+// The full-screen room designer. Owns the DOM (backdrop, toolbar, canvas,
+// banners), the requestAnimationFrame loop, pointer input for painting and
+// keyboard input for a play test of the room on the canvas. It's a
+// self-contained mini-app: it never touches the hex grid or Pixi — it mounts
+// above everything as a fixed overlay and tears itself fully down on close.
+// The SolomonDrone owns its lifecycle (open/close).
 
 import { EffectBus } from '@hypercomb/core'
 import { Engine } from '../engine/engine.js'
@@ -14,10 +15,8 @@ import { COMBAT_SKILLS, cloneLevel, type CombatSkillId, type LevelDef } from '..
 import { SKILL_NAMES } from '../places/skill-names.js'
 import { Renderer } from '../art/renderer.js'
 import { Designer, TOOLS, type Tool } from './designer.js'
-import { loadCustomLevels, loadCreations, forgetCreations } from '../hive/creations-store.js'
-import { BUILTIN_LEVELS, PRINCESS_ROOM, SEAL_TOTAL } from '../rooms/classic-rooms.js'
+import { loadCreations, forgetCreations } from '../hive/creations-store.js'
 import { uniqueCreationName, type Creation } from '../rooms/creations.js'
-import { Overworld, OverworldView, type NodeDef } from './overworld.js'
 import { Shaker, ParticleField, easeOutBack, ARCADE } from '../../juice.js'
 import { GameAudio } from '../../audio.js'
 import { playSound, setVolumes } from '../sound/sound-board.js'
@@ -45,20 +44,10 @@ const GAME_KEYS = new Set([
   'c', 'C', 'v', 'V', 'n', 'N', 'b', 'B', 'e', 'E',
 ])
 
-/** The keys the overworld walks and enters with; every other key is left to the browser. */
-const OVERWORLD_KEYS = new Set([
-  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'a', 'A', 'd', 'D', 'w', 'W', 's', 'S',
-  'Enter', ' ', 'Spacebar', 'z', 'Z', 'x', 'X',
-])
+/** 'design' paints the canvas; 'play' is a play test of the room on it. */
+type Mode = 'play' | 'design'
 
-type Mode = 'play' | 'design' | 'overworld'
-
-// Sentinel "level index" for the Princess Room (not a BUILTIN_LEVELS index), and
-// the overworld camera viewport size in px.
-const PRINCESS_INDEX = 1000
-const OVIEW_W = 720
-const OVIEW_H = 452
-// Cavern viewport (tiles). Caverns can now be ANY size: bigger than this scroll
+// Play-test viewport (tiles). Rooms can be ANY size: bigger than this scroll
 // (a camera follows Wren); smaller ones fit + centre. Standard 20×13 rooms are
 // unchanged (the cap only kicks in above it).
 const VIEW_COLS = 22
@@ -69,25 +58,19 @@ const VIEW_ROWS = 14
 const ROOM_SLIDE = 0.32
 const X_FOLLOW = 9
 
-// Level-clear flow (continuous play — identical to the Bubble overlay so every
-// game advances the same way): on clearing a screen we tally the level's score
-// (+ any perfect bonus) counting up, then scroll the next level UP from the
-// bottom — no button press, you just keep playing. Score + lives carry across
-// levels; the toolbar still has prev / next / restart for jumping around.
+// Room-clear flow: on clearing the room under test we tally its score (+ any
+// perfect bonus) counting up, then the test plays again from the start.
 const TALLY_MS = 1.7          // how long the score add-up reads
-const PERFECT_BONUS = 1000    // awarded when a cavern is cleared without dying
+const PERFECT_BONUS = 1000    // awarded when the room is cleared without dying
 
-/** A cavern-clear interlude: count the score up, then act — surface to the
- *  overworld map, replay a designer test, or roll the Princess true ending. */
+/** A room-clear interlude: count the score up, then replay the test. */
 interface Transition {
   t: number
-  levelScore: number      // points earned in the just-cleared cavern
+  levelScore: number      // points earned in the just-cleared room
   timeBonus: number       // remaining life-meter converted to score (the candle bonus)
   bonus: number           // perfect-clear bonus (0 if a life was lost)
-  baseScore: number       // running total at the start of the cavern
+  baseScore: number       // running total at the start of the test
   prev: Engine            // the cleared engine, drawn under the tally
-  princess: boolean       // after the tally → the Princess true ending
-  testing: boolean        // after the tally → replay the designer test level
 }
 
 export class SolomonOverlay {
@@ -109,23 +92,12 @@ export class SolomonOverlay {
   // concealment owner reports them — this surface never keeps its own set.
   #hiddenIds = new Set<string>()
   #goneIds = new Set<string>()
-  #foldOpen = { hidden: false, builtin: false }
+  #foldOpen = { hidden: false }
   #offHidden: (() => void) | null = null
 
-  #mode: Mode = 'play'
+  #mode: Mode = 'design'
   #engine: Engine | null = null
   #designer = Designer.restore()
-
-  #levels: LevelDef[] = []
-  #levelIndex = 0
-
-  // The top-down overworld + the running journey carried cavern → cavern. Each
-  // cavern is a fresh attempt (3 lives); score, fairies, seals and pages persist.
-  #overworld: Overworld | null = null
-  #owView: OverworldView | null = null
-  #currentCavern = 0
-  #journey = { score: 0, fairyCount: 0, sealCount: 0, pageTime: false, pageSpace: false }
-  #mapBtn: HTMLButtonElement | null = null
 
   #raf = 0
   #lastTs = 0
@@ -180,19 +152,11 @@ export class SolomonOverlay {
   #tallyTick = -1
   #intro: { t: number; title: string; sub: string } | null = null
 
-  // Continuous-play state (see the Transition note above). The engine's score is
-  // the RUNNING total carried across levels; the snapshots below record where the
-  // current level began so a clear can show its own gain + award a perfect bonus.
+  // Play-test state (see the Transition note above): where the test began, so a
+  // clear can show its own gain + award a perfect bonus.
   #transition: Transition | null = null
   #levelStartScore = 0
   #levelStartLives = 3
-  #testing = false   // playing a designer test (not part of the level list)
-  // Meta-progression flow: a constellation panel detours through the fairy bonus
-  // room; clearing the final room shows the victory banner (and freezes play).
-  #inBonus = false
-  #inPrincess = false
-  #bonusResumeIndex = 0
-  #ended = false
 
   // The guards, the back gesture entry, a question asked in the overlay,
   // the options panel and the look view over it.
@@ -217,8 +181,8 @@ export class SolomonOverlay {
   get engine(): Engine | null { return this.#engine }
   isMounted(): boolean { return !!this.#root }
 
-  /** Jump straight to the level designer (used by `/solomon design`). */
-  showDesigner(): void { this.#setMode('design') }
+  /** Show the designer's canvas (used by `/solomon design` and `/hexwright design`). */
+  showDesigner(): void { this.#showCanvas() }
 
   // ── lifecycle ────────────────────────────────────────────
 
@@ -228,10 +192,8 @@ export class SolomonOverlay {
     setVolumes(this.#audio, options.value)
     options.addEventListener('change', this.#optionsRead)
     this.#injectStyles()
-    this.#refreshLevels()
     this.#build()
-    this.#setupOverworld()
-    this.#enterOverworld()
+    this.#showCanvas()
     const root = this.#root!
     this.#guardsOff = installGameGuards({
       reason: DESIGNER_GUARD_REASON,
@@ -253,7 +215,7 @@ export class SolomonOverlay {
       this.#hiddenIds = new Set((payload?.items ?? []).map(i => String(i?.sig ?? '').toLowerCase()))
       this.#goneIds = new Set((payload?.gone ?? []).map(sig => String(sig ?? '').toLowerCase()))
       // Destroyed in the delete area → forget the saved level on this device.
-      if (this.#goneIds.size && forgetCreations(this.#goneIds)) this.#refreshLevels()
+      if (this.#goneIds.size) forgetCreations(this.#goneIds)
       if (this.#designer.editingId && this.#goneIds.has(this.#designer.editingId)) {
         this.#designer.editingId = null   // the canvas stays; it is simply not filed any more
         this.#designer.persist()
@@ -301,33 +263,20 @@ export class SolomonOverlay {
     const bar = el('div', { class: 'sol-bar' })
     bar.appendChild(el('span', { class: 'sol-logo', text: '⬡ Hexwright' }))
 
-    const tabs = el('div', { class: 'sol-tabs' })
-    const playTab = el('button', { class: 'sol-tab on', text: 'Play' }) as HTMLButtonElement
-    const designTab = el('button', { class: 'sol-tab', text: 'Design' }) as HTMLButtonElement
-    playTab.onclick = () => this.#setMode('play')
-    designTab.onclick = () => this.#setMode('design')
-    tabs.append(playTab, designTab)
-    bar.appendChild(tabs)
-
-    // play controls
-    const playBar = el('div', { class: 'sol-ctl' }) as HTMLDivElement
-    const prev = el('button', { class: 'sol-btn', text: '‹' }) as HTMLButtonElement
-    const next = el('button', { class: 'sol-btn', text: '›' }) as HTMLButtonElement
+    // play-test controls
+    const playBar = el('div', { class: 'sol-ctl sol-hidden' }) as HTMLDivElement
     const label = el('span', { class: 'sol-level-label' }) as HTMLSpanElement
     const restart = el('button', { class: 'sol-btn', text: '↻ Restart' }) as HTMLButtonElement
-    const mapBtn = el('button', { class: 'sol-btn', text: '🗺 Map' }) as HTMLButtonElement
-    prev.onclick = () => this.#cycleCavern(-1)
-    next.onclick = () => this.#cycleCavern(1)
-    restart.onclick = () => this.#restartCurrent()
-    mapBtn.onclick = () => this.#enterOverworld()
-    playBar.append(prev, label, next, restart, mapBtn)
-    this.#mapBtn = mapBtn
+    const edit = el('button', { class: 'sol-btn', text: '✎ Edit', title: 'Back to the canvas (M or Esc)' }) as HTMLButtonElement
+    restart.onclick = () => this.#designerTest()
+    edit.onclick = () => this.#showCanvas()
+    playBar.append(label, restart, edit)
     bar.appendChild(playBar)
     this.#playBar = playBar
     this.#levelLabel = label
 
     // design controls
-    const designBar = el('div', { class: 'sol-ctl sol-hidden' }) as HTMLDivElement
+    const designBar = el('div', { class: 'sol-ctl' }) as HTMLDivElement
     const palette = el('div', { class: 'sol-palette' })
     for (const t of TOOLS) {
       const b = el('button', { class: 'sol-tool', title: t.label, text: t.glyph }) as HTMLButtonElement
@@ -398,140 +347,30 @@ export class SolomonOverlay {
 
     // ── help ──
     const help = el('div', { class: 'sol-help' })
-    help.innerHTML = '<b>Map:</b> <b>← → ↑ ↓</b> walk · <b>↵ / Z</b> enter a cavern &nbsp;&nbsp;|&nbsp;&nbsp; <b>Cavern:</b> <b>← →</b> move · <b>↑</b> jump · <b>↓</b> duck · <b>Z</b> lay / lift stone · <b>X</b> ember <i>(needs an ember jar)</i> · <b>M</b> map · <b>R</b> restart · <b>Tab</b> options · <b>Esc</b> back'
+    help.innerHTML = '<b>Test:</b> <b>← →</b> move · <b>↑</b> jump · <b>↓</b> duck · <b>Z</b> lay / lift stone · <b>X</b> ember <i>(needs an ember jar)</i> · <b>R</b> restart · <b>M</b> back to the canvas · <b>Tab</b> options · <b>Esc</b> back'
     root.appendChild(help)
 
     document.body.appendChild(root)
     this.#root = root
     this.#canvas = canvas
     this.#ctx = canvas.getContext('2d')
-    if (this.#ctx) { this.#ctx.imageSmoothingEnabled = true; this.#renderer = new Renderer(this.#ctx); this.#owView = new OverworldView(this.#ctx) }
+    if (this.#ctx) { this.#ctx.imageSmoothingEnabled = true; this.#renderer = new Renderer(this.#ctx) }
   }
 
   // ── mode + level control ─────────────────────────────────
 
-  #setMode(mode: Mode): void {
-    if (mode === 'design') {
-      if (this.#mode === 'design') return
-      this.#mode = 'design'
-      this.#engine = null
-      this.#transition = null
-      this.#hideBanner()
-      this.#sizeCanvasTo(this.#designer.level)
-      this.#updateToolButtons()
-      this.#updateModeUI()
-    } else {
-      this.#enterOverworld() // the "Play" tab is the overworld hub
-    }
-  }
-
-  /** Sync the top-bar chrome to the current mode (tabs, button visibility, label). */
-  #updateModeUI(): void {
-    const onPlay = this.#mode !== 'design'
-    this.#root?.querySelectorAll('.sol-tab').forEach((t, i) => t.classList.toggle('on', (i === 0) === onPlay))
-    this.#playBar?.classList.toggle('sol-hidden', !onPlay)
-    this.#designBar?.classList.toggle('sol-hidden', this.#mode !== 'design')
-    if (this.#mode !== 'design') this.#closeCreations()
-    this.#mapBtn?.classList.toggle('sol-hidden', this.#mode !== 'play') // "to map" only inside a cavern
-    if (this.#levelLabel) {
-      this.#levelLabel.textContent = this.#mode === 'overworld'
-        ? '🗺 Overworld — walk into a cavern'
-        : this.#mode === 'design' ? this.#designer.level.name
-          : this.#currentCavern === PRINCESS_INDEX ? '🏮 The Keeper’s Room'
-            : `Cavern ${this.#currentCavern + 1} — ${BUILTIN_LEVELS[this.#currentCavern]?.name ?? ''}`
-    }
-  }
-
-  #refreshLevels(): void {
-    this.#levels = [...BUILTIN_LEVELS.map(cloneLevel), ...loadCustomLevels()]
-    if (this.#levelIndex >= this.#levels.length) this.#levelIndex = 0
-  }
-
-  // ── the overworld journey ────────────────────────────────
-
-  #setupOverworld(): void {
-    const defs: NodeDef[] = BUILTIN_LEVELS.map((l, i) => ({ levelIndex: i, name: l.name, label: i + 1 }))
-    defs.push({ levelIndex: PRINCESS_INDEX, name: 'The Keeper’s Room', label: 0 })
-    this.#overworld = new Overworld(defs)
-    this.#overworld.unlock(0) // the first cavern is always open
-    this.#owView?.reset()
-    this.#journey = { score: 0, fairyCount: 0, sealCount: 0, pageTime: false, pageSpace: false }
-    this.#currentCavern = 0
-  }
-
-  #restartJourney(): void { this.#setupOverworld(); this.#enterOverworld() }
-
-  #enterOverworld(): void {
-    if (!this.#overworld) this.#setupOverworld()
-    this.#mode = 'overworld'
+  /** The canvas: any play test ends and the toolbar shows the tools. */
+  #showCanvas(): void {
+    this.#mode = 'design'
     this.#engine = null
-    this.#testing = false
     this.#transition = null
-    this.#ended = false
     this.#intro = null
     this.#hideBanner()
-    this.#logicalW = OVIEW_W
-    this.#logicalH = OVIEW_H
-    this.#fit()
-    this.#updateModeUI()
+    this.#sizeCanvasTo(this.#designer.level)
+    this.#updateToolButtons()
+    this.#playBar?.classList.add('sol-hidden')
+    this.#designBar?.classList.remove('sol-hidden')
     this.#audio.startAmbience({ level: 0.5 })
-    this.#sfx('surface')
-  }
-
-  /** Drop into a cavern from the map (or jump there directly via prev/next). */
-  #enterCavern(levelIndex: number): void {
-    const def = levelIndex === PRINCESS_INDEX ? PRINCESS_ROOM : (BUILTIN_LEVELS[levelIndex] ?? BUILTIN_LEVELS[0])
-    if (!def) return
-    this.#currentCavern = levelIndex
-    this.#inPrincess = levelIndex === PRINCESS_INDEX
-    this.#mode = 'play'
-    this.#engine = new Engine(cloneLevel(def))
-    const e = this.#engine
-    e.score = this.#journey.score          // score + meta carry across the journey…
-    e.fairyCount = this.#journey.fairyCount
-    e.sealCount = this.#journey.sealCount
-    e.pageTime = this.#journey.pageTime
-    e.pageSpace = this.#journey.pageSpace
-    // …lives are a fresh 3 per cavern (the engine default).
-    this.#testing = false
-    this.#transition = null
-    this.#ended = false
-    this.#overShown = false
-    this.#levelStartScore = e.score
-    this.#levelStartLives = e.lives
-    this.#syncJuice(e)
-    this.#camInit = false   // snap the room camera to the starting room
-    this.#clock.restart()
-    this.#hideBanner()
-    this.#sizeCanvasToView(def)
-    this.#updateModeUI()
-    this.#audio.startAmbience({ level: 1 })
-    this.#sfx('descend')
-    this.#beginIntro(def.name, this.#inPrincess ? 'RESCUE!' : 'CAVERN ' + (levelIndex + 1))
-  }
-
-  /** prev/next cavern — direct nav, ignoring locks (a convenience). */
-  #cycleCavern(dir: number): void {
-    const base = this.#currentCavern === PRINCESS_INDEX ? BUILTIN_LEVELS.length - 1 : this.#currentCavern
-    this.#enterCavern((base + dir + BUILTIN_LEVELS.length) % BUILTIN_LEVELS.length)
-  }
-
-  /** A cavern was cleared: bank the journey gains, mark it on the map, unlock the
-   *  way forward, and surface back onto the overworld at its mouth. */
-  #afterCavernClear(prev: Engine): void {
-    this.#journey.score = prev.score
-    this.#journey.fairyCount = prev.fairyCount
-    this.#journey.sealCount = prev.sealCount
-    this.#journey.pageTime = prev.pageTime
-    this.#journey.pageSpace = prev.pageSpace
-    const ow = this.#overworld
-    if (ow) {
-      ow.markCleared(this.#currentCavern)
-      if (this.#currentCavern !== PRINCESS_INDEX && this.#currentCavern + 1 < BUILTIN_LEVELS.length) ow.unlock(this.#currentCavern + 1)
-      if (BUILTIN_LEVELS.every((_, i) => ow.cleared.has(i))) ow.unlock(PRINCESS_INDEX) // all cleared → Princess opens
-      ow.spawnAt(this.#currentCavern)
-    }
-    this.#enterOverworld()
   }
 
   #sizeCanvasTo(level: { cols: number; rows: number }): void {
@@ -540,7 +379,7 @@ export class SolomonOverlay {
     this.#fit()
   }
 
-  /** Size the LOGICAL viewport to the CAVERN viewport — capped so big caverns scroll
+  /** Size the LOGICAL viewport to the play-test viewport — capped so big rooms scroll
    *  while small ones still fit exactly (no letterbox). The backing store is sized in
    *  #fit (logical × cssScale × dpr) for a crisp high-res render. */
   #sizeCanvasToView(level: { cols: number; rows: number }): void {
@@ -630,22 +469,18 @@ export class SolomonOverlay {
     // for a crisp, smoothed high-res render. Clear the whole backing buffer in device
     // space first (so a shake/camera translate can never smear the trailing edge),
     // then set the world transform per pass: WORLD passes fold in the camera + shake,
-    // SCREEN passes (HUD / intro / overworld / designer) use the bare scale.
+    // SCREEN passes (HUD / intro / designer) use the bare scale.
     const SB = this.#scaleBack
     const view = { w: this.#logicalW, h: this.#logicalH }
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
 
-    if (this.#mode === 'overworld' && this.#overworld && this.#owView) {
-      if (!this.#paused()) this.#overworld.update(dt)
-      ctx.setTransform(SB, 0, 0, SB, 0, 0)
-      this.#owView.draw(this.#overworld, view.w, view.h, this.#time)
-    } else if (this.#mode === 'play' && this.#engine) {
+    if (this.#mode === 'play' && this.#engine) {
       this.#shaker.update(dt)
       // Screen shake is the player's to switch off in the options.
       const sh = optionsDoc().value.motion ? this.#shaker.offset() : { x: 0, y: 0 }
       if (this.#transition) {
-        // Cavern cleared: the sim is frozen while the score tallies, then we surface.
+        // Room cleared: the sim is frozen while the score tallies, then the test replays.
         ctx.setTransform(SB, 0, 0, SB, 0, 0)
         this.#stepTransition(dt)
         this.#drawTransition(r, view)
@@ -668,7 +503,7 @@ export class SolomonOverlay {
         ctx.setTransform(SB, 0, 0, SB, 0, 0)
         r.drawHud(this.#engine, this.#time, view.w, view.h)
         this.#drawIntro(ctx, view, dt)
-        if (this.#engine.state === 'won' && !this.#ended) this.#beginClear()
+        if (this.#engine.state === 'won') this.#beginClear()
         else if (this.#engine.state === 'gameover' && !this.#overShown) { this.#overShown = true; this.#showGameOver() }
       }
     } else if (this.#mode === 'design') {
@@ -952,21 +787,6 @@ export class SolomonOverlay {
       return true
     }
 
-    // Overworld: top-down walking + walk-into-a-mouth to enter that cavern.
-    if (this.#mode === 'overworld') {
-      const ow = this.#overworld
-      if (!ow || !OVERWORLD_KEYS.has(e.key)) return false
-      switch (e.key) {
-        case 'ArrowLeft': case 'a': case 'A': ow.input.left = true; break
-        case 'ArrowRight': case 'd': case 'D': ow.input.right = true; break
-        case 'ArrowUp': case 'w': case 'W': ow.input.up = true; break
-        case 'ArrowDown': case 's': case 'S': ow.input.down = true; break
-        case 'Enter': case ' ': case 'Spacebar': case 'z': case 'Z': case 'x': case 'X':
-          if (!e.repeat) { const n = ow.entranceUnder(); if (n) this.#enterCavern(n.levelIndex) }
-          break
-      }
-      return true
-    }
 
     // The canvas takes no keys: the toolbar keeps Enter and Space, and the
     // browser keeps the rest (F5, F11, the page keys).
@@ -989,8 +809,8 @@ export class SolomonOverlay {
         }
         break
       case 'k': case 'K': case 'x': case 'X': if (!e.repeat) eng.fireball(); break // fireball (needs ammo)
-      case 'm': case 'M': this.#enterOverworld(); break                            // back to the map
-      case 'r': case 'R': this.#restartCurrent(); break                            // restart this cavern
+      case 'm': case 'M': this.#showCanvas(); break                                 // back to the canvas
+      case 'r': case 'R': this.#designerTest(); break                              // restart the test
       case 'c': case 'C': if (!e.repeat) eng.strike(); break                       // the Hush's weapons
       case 'v': case 'V':
         if (!e.repeat) { const r = eng.castSpell(); if (r === 'no-sand') this.#flash('Not enough wax.') }
@@ -1012,17 +832,6 @@ export class SolomonOverlay {
 
   /** A key let go always reaches the walker, so no key sticks. */
   #onKeyUp = (e: KeyboardEvent): boolean => {
-    if (this.#mode === 'overworld') {
-      const ow = this.#overworld
-      if (!ow) return false
-      switch (e.key) {
-        case 'ArrowLeft': case 'a': case 'A': ow.input.left = false; break
-        case 'ArrowRight': case 'd': case 'D': ow.input.right = false; break
-        case 'ArrowUp': case 'w': case 'W': ow.input.up = false; break
-        case 'ArrowDown': case 's': case 'S': ow.input.down = false; break
-      }
-      return GAME_KEYS.has(e.key)
-    }
     if (!this.#engine) return false
     switch (e.key) {
       case 'ArrowLeft': case 'a': case 'A': this.#engine.input.left = false; break
@@ -1036,8 +845,6 @@ export class SolomonOverlay {
 
   /** The window lost focus: every held key is let go. */
   #releaseKeys(): void {
-    const ow = this.#overworld
-    if (ow) ow.input.left = ow.input.right = ow.input.up = ow.input.down = false
     const engine = this.#engine
     if (engine) engine.input.left = engine.input.right = engine.input.down = engine.input.jump = false
   }
@@ -1052,7 +859,7 @@ export class SolomonOverlay {
     if (this.#look) { this.#closeLook(); return }
     if (this.#options?.isOpen) { this.#resume(); return }
     if (this.#creationsPanel && !this.#creationsPanel.classList.contains('sol-hidden')) { this.#closeCreations(); return }
-    if (this.#testing && this.#mode === 'play') { this.#setMode('design'); return }
+    if (this.#mode === 'play') { this.#showCanvas(); return }
     this.#onClose()
   }
 
@@ -1290,7 +1097,6 @@ export class SolomonOverlay {
   #designerSave(): void {
     const name = (this.#nameInput?.value ?? '').trim() || 'My Level'
     const saved = this.#designer.save(name)
-    this.#refreshLevels()
     // Filed — the canvas refreshes so the next creation starts clean. The saved
     // one waits under Creations to be continued or duplicated.
     this.#startBlank()
@@ -1299,14 +1105,10 @@ export class SolomonOverlay {
 
   #designerTest(): void {
     this.#closeCreations()
-    // Playtest the in-progress level without requiring a save (a one-off cavern,
-    // not part of the overworld journey).
+    // Playtest the in-progress level without requiring a save.
     this.#mode = 'play'
     this.#engine = new Engine(cloneLevel(this.#designer.level))
-    this.#testing = true
-    this.#inPrincess = false
     this.#transition = null
-    this.#ended = false
     this.#overShown = false
     this.#levelStartScore = this.#engine.score
     this.#levelStartLives = this.#engine.lives
@@ -1317,18 +1119,9 @@ export class SolomonOverlay {
     this.#sizeCanvasToView(this.#designer.level)
     this.#playBar?.classList.remove('sol-hidden')
     this.#designBar?.classList.add('sol-hidden')
-    this.#mapBtn?.classList.add('sol-hidden') // no "to map" while testing a draft
-    this.#root?.querySelectorAll('.sol-tab').forEach((t, i) => t.classList.toggle('on', i === 0))
+    this.#audio.startAmbience({ level: 1 })
     if (this.#levelLabel) this.#levelLabel.textContent = `${this.#designer.level.name}  (test)`
     this.#beginIntro(this.#designer.level.name, 'TEST')
-  }
-
-  /** Restart whatever we're in: the journey (on the map), the test (in a draft),
-   *  or the current cavern. Used by the Restart button + the R key. */
-  #restartCurrent(): void {
-    if (this.#mode === 'overworld') this.#restartJourney()
-    else if (this.#testing) this.#designerTest()
-    else this.#enterCavern(this.#currentCavern)
   }
 
   #designerEdit(creation: Creation): void {
@@ -1379,7 +1172,7 @@ export class SolomonOverlay {
   #closeCreations(): void { this.#creationsPanel?.classList.add('sol-hidden') }
 
   /** Saved levels, newest first: continue editing or duplicate each one; hidden
-   *  ones wait in the delete area; any built-in cavern can seed a new creation. */
+   *  ones wait in the delete area. */
   #renderCreations(): void {
     const panel = this.#creationsPanel
     if (!panel || panel.classList.contains('sol-hidden')) return
@@ -1406,13 +1199,6 @@ export class SolomonOverlay {
         btn('Delete', () => EffectBus.emit('hidden:delete', { sig: c.id }), 'Forget this saved level on this device'),
       ]))))
     }
-    panel.append(this.#fold('builtin', 'Start from a built-in cavern', BUILTIN_LEVELS.map(level => {
-      const row = el('div', { class: 'sol-cr-row' })
-      const info = el('div', { class: 'sol-cr-info' })
-      info.append(el('span', { class: 'sol-cr-name', text: level.name }), el('span', { class: 'sol-cr-meta', text: `${level.cols}×${level.rows}` }))
-      row.append(info, btn('Duplicate', () => this.#designerDuplicate(level), 'Start a new level from a copy'))
-      return row
-    })))
   }
 
   #creationRow(c: Creation, actions: HTMLElement[]): HTMLElement {
@@ -1429,7 +1215,7 @@ export class SolomonOverlay {
   }
 
   /** A fold whose open state survives the panel re-rendering under it. */
-  #fold(key: 'hidden' | 'builtin', title: string, rows: HTMLElement[]): HTMLElement {
+  #fold(key: 'hidden', title: string, rows: HTMLElement[]): HTMLElement {
     const fold = el('details', { class: 'sol-cr-fold' }) as HTMLDetailsElement
     fold.open = this.#foldOpen[key]
     fold.addEventListener('toggle', () => { this.#foldOpen[key] = fold.open })
@@ -1455,27 +1241,26 @@ export class SolomonOverlay {
     }))
   }
 
-  // ── level clear → tally → pan to next (continuous play) ──
+  // ── room clear → tally → the test again ──────────────────
 
-  /** Cavern cleared. Compute the score gain + bonuses and open the tally
-   *  interlude. The Princess Room rolls the true ending; every other cavern
-   *  surfaces back to the overworld. */
+  /** The room under test is cleared. Compute the score gain + bonuses and open
+   *  the tally interlude; the test then plays again. */
   #beginClear(): void {
     const eng = this.#engine
-    if (!eng || this.#transition || this.#ended) return
+    if (!eng || this.#transition) return
     const levelScore = Math.max(0, eng.score - this.#levelStartScore)
     const timeBonus = Math.round(eng.life) // life left at the door → time bonus
     const bonus = eng.lives >= this.#levelStartLives ? PERFECT_BONUS : 0
     this.#transition = {
       t: 0, levelScore, timeBonus, bonus, baseScore: this.#levelStartScore,
-      prev: eng, princess: this.#inPrincess, testing: this.#testing,
+      prev: eng,
     }
     this.#tallyTick = 0
     this.#sfx('clear')
     this.#hideBanner()
   }
 
-  /** Count the tally up; when it finishes, act on what was cleared. */
+  /** Count the tally up; when it finishes, the test plays again. */
   #stepTransition(dt: number): void {
     const tr = this.#transition
     if (!tr) return
@@ -1486,12 +1271,10 @@ export class SolomonOverlay {
     else if (tr.t >= TALLY_MS * 0.94 && this.#tallyTick >= 0) { this.#tallyTick = -1; this.#sfx('ding') }
     if (tr.t < TALLY_MS) return
     this.#transition = null
-    if (tr.princess) { this.#ended = true; this.#showEnding(tr.prev, true); return } // true ending
-    if (tr.testing) { this.#designerTest(); return }                                 // replay the test
-    this.#afterCavernClear(tr.prev)                                                  // surface to the map
+    this.#designerTest()
   }
 
-  /** Draw the cleared cavern (camera-framed) under the score tally. */
+  /** Draw the cleared room (camera-framed) under the score tally. */
   #drawTransition(r: Renderer, view: { w: number; h: number }): void {
     const tr = this.#transition
     const ctx = this.#ctx
@@ -1556,29 +1339,8 @@ export class SolomonOverlay {
     this.#sfx('gameover')
     const score = this.#engine?.score ?? 0
     this.#showBanner('Game Over', `✦ ${score}`, [
-      { label: '↻ Retry cavern', fn: () => this.#enterCavern(this.#currentCavern) },
-      { label: '🗺 Map', fn: () => this.#enterOverworld() },
-    ])
-  }
-
-  /** The final room is cleared — show the victory banner. Gathering every
-   *  glyph along the way earns the best ending (the Keeper reached). */
-  #showEnding(eng: Engine, princess: boolean): void {
-    this.#overShown = true // keep the game-over path from firing underneath
-    const pages = eng.pageTime && eng.pageSpace
-    let title: string, sub: string
-    if (princess && pages) {
-      title = '✦ The hexagon is whole! ✦'
-      sub = `Both dials + every glyph — the whole ending  ·  ✦ ${eng.score}`
-    } else if (princess) {
-      title = '✦ You reached the Keeper! ✦'
-      sub = `Every glyph  ·  find both dials for the whole ending  ·  ✦ ${eng.score}`
-    } else {
-      title = 'You cleared the Hexwright caverns!'
-      sub = `✦ ${eng.score}  ·  glyphs ${eng.sealCount}/${SEAL_TOTAL}`
-    }
-    this.#showBanner(title, sub, [
-      { label: '↻ Play again', fn: () => this.#restartJourney() },
+      { label: '↻ Test again', fn: () => this.#designerTest() },
+      { label: '✎ Edit', fn: () => this.#showCanvas() },
     ])
   }
 
@@ -1645,10 +1407,6 @@ const CSS = `
 .sol-bar{display:flex;align-items:center;gap:.6rem;padding:.45rem .7rem;
   background:rgba(10,7,22,.7);border-bottom:1px solid rgba(126,182,214,.25);flex-wrap:wrap}
 .sol-logo{font-weight:700;letter-spacing:.04em;color:#ffd24d;white-space:nowrap}
-.sol-tabs{display:flex;gap:.25rem;margin-left:.4rem}
-.sol-tab{background:transparent;border:1px solid rgba(126,182,214,.3);color:#c9c4ec;
-  padding:.2rem .7rem;border-radius:4px;cursor:pointer;font-size:.85rem}
-.sol-tab.on{background:rgba(126,182,214,.22);color:#fff;border-color:rgba(126,182,214,.6)}
 .sol-ctl{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
 .sol-level-label{min-width:9rem;text-align:center;font-size:.85rem;color:#cfd2ff}
 .sol-btn{background:rgba(126,182,214,.12);border:1px solid rgba(126,182,214,.3);

@@ -161,6 +161,7 @@ The Tower's content is not a list compiled into the game. It is members of pools
 - **The entrance owner's choice travels**: the owner of an entrance publishes the list of domains its content is read from, and a visitor reads that list instead of their own shelf. `contentZones()` is where it will plug in.
 - **A per-member on/off switch.** The shared parts record belongs to the hosts desk; until it exists, members turn on and off by their pack only.
 - **The Tower's inside entrances** (above), and the second wave of pool rooms: seven more a world.
+- **Two Kiln Halls routes are hand-written tapes.** `tower-kiln-05` (The Cracked Gallery) and `tower-kiln-p09` (The Slag Run) carry routes written by hand: the solver runs out of its default node budget on both. `checkRoute` replays each tape and the pack spec proves both, so an `HEX_SOLVE=1` authoring run lists them as unproven and leaves the tapes as they are. A stronger solver, or a longer budget for these rooms, is the follow-up.
 
 ## The world pass
 
@@ -178,7 +179,8 @@ Run from `src/`, alone, since the suite is load-sensitive:
 
 The specs that hold the Tower up:
 
-- `places/golden-trace.spec.ts`, `hive/old-data.spec.ts`, `hive/old-island-data.spec.ts`, `rooms/legacy-vocabulary.spec.ts`: classic rooms play bit for bit as before, and every kind of old save still reads.
+- `places/golden-trace.spec.ts`, `hive/old-data.spec.ts`, `hive/old-island-data.spec.ts`, `rooms/legacy-vocabulary.spec.ts`: the pens, labyrinth rooms and side caverns play bit for bit as before, and every kind of old save still reads.
+- The 19 classic rooms, the walking map and the designer's Play tab are retired (D33): the designer opens on its canvas and plays a room only as a test, and old creations copied from those rooms still load (`shell/designer-retired-rooms.spec.ts`).
 - `engine/tower-rules.spec.ts`, `engine/dangers.spec.ts`, `engine/boss.spec.ts`: each rule, each danger's timeline, each boss beaten on a pinned script with its door shut until it is down.
 - `rooms/tower-format.spec.ts`, `rooms/validate-room.spec.ts`, `rooms/route-check.spec.ts`, `rooms/tower-rooms.spec.ts`, `rooms/tower-originality.spec.ts`: room texts read strictly, every shipped route wins, and no room repeats another map.
 - `rooms/tower-draw.spec.ts`, `places/tower-run.spec.ts`, `hive/tower-docs.spec.ts`, `shell/tower-runtime.spec.ts`: the draw, the climb's rules, its records and its runtime.

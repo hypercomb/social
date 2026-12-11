@@ -112,7 +112,7 @@ export class Designer {
   /** Continue editing a saved creation — Save files over it. */
   edit(creation: Creation): void { this.level = cloneLevel(creation.level); this.editingId = creation.id }
 
-  /** Start a NEW creation from a copy of any level, saved or built-in. */
+  /** Start a NEW creation from a copy of a level. */
   duplicate(level: LevelDef, name: string): void {
     this.level = cloneLevel(level)
     this.level.name = name

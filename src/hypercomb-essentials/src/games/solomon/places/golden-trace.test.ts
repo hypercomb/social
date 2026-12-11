@@ -14,7 +14,6 @@ import { Engine } from '../engine/engine.js'
 import { SIM_DT } from '../engine/constants.js'
 import type { Enemy } from '../engine/types.js'
 import { fromAscii, type CombatSkillId, type LevelDef } from '../rooms/room-format.js'
-import { BUILTIN_LEVELS, PRINCESS_ROOM } from '../rooms/classic-rooms.js'
 import { ROOMS } from '../rooms/labyrinth-rooms.js'
 import { SIDE_CAVERNS, SideCavernRun } from './side-cavern.js'
 
@@ -330,8 +329,6 @@ export function scenarios(): Scenario[] {
     const run = new SideCavernRun(cavern)
     return { engine: () => run.engine, step: () => { run.step(SIM_DT) } }
   })
-  BUILTIN_LEVELS.forEach((level, index) => add(`level:${index}`, () => engineHost(copyLevel(level))))
-  add('level:princess', () => engineHost(copyLevel(PRINCESS_ROOM)))
   return out
 }
 

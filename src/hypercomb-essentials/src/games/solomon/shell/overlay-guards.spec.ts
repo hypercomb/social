@@ -237,13 +237,12 @@ describe('the designer leaves the browser every key it does not use', () => {
     expect(hive).toHaveLength(0)
   })
 
-  it('on the walking map, where only the walk and enter keys are kept from the browser', () => {
+  it('opened with no word, on its canvas (there is no walking map), where no key is the designer’s', () => {
     const overlay = new SolomonOverlay(() => overlay.unmount())
     overlay.mount()
     unmounts.push(() => overlay.unmount())
     frame()
-    for (const value of [...unused, 'c', 'm']) expect(pressed(value).defaultPrevented, value).toBe(false)
-    expect(pressed('ArrowRight').defaultPrevented).toBe(true)
+    for (const value of [...unused, 'c', 'm', 'ArrowRight']) expect(pressed(value).defaultPrevented, value).toBe(false)
     expect(hive).toHaveLength(0)
   })
 })
