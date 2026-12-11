@@ -7,6 +7,7 @@
 //   /hexwright on | off   — open / close explicitly
 //   /hexwright design     — open straight into the level designer
 //   /hexwright tower      — open straight to the Tower's foot
+//   /hexwright look       — open the look view: the game's parts, each drawn live
 //
 //   /solomon …            — the game's first word, kept as it was: on | off | design
 //
@@ -20,7 +21,7 @@ import type { SolomonDrone } from './solomon.drone.js'
 
 const DRONE_KEY = '@diamondcoreprocessor.com/SolomonDrone'
 const SOLOMON_OPTIONS = ['on', 'off', 'design'] as const
-const HEXWRIGHT_OPTIONS = [...SOLOMON_OPTIONS, 'tower'] as const
+const HEXWRIGHT_OPTIONS = [...SOLOMON_OPTIONS, 'tower', 'look'] as const
 
 const get = (key: string) => (window as any).ioc?.get?.(key)
 
@@ -33,9 +34,9 @@ const complete = (options: readonly string[], args: string): readonly string[] =
   return options.filter(option => option.startsWith(typed))
 }
 
-/** One word's work: open, close, design, climb (only where `tower` is one of
- *  its options), or toggle for anything else. */
-function runGameWord(args: string, options: readonly string[]): void {
+/** One word's work: open, close, design, climb or look (only where `tower` or
+ *  `look` is one of its options), or toggle for anything else. */
+async function runGameWord(args: string, options: readonly string[]): Promise<void> {
   const drone = get(DRONE_KEY) as SolomonDrone | undefined
   if (!drone) { log(`${GAME_TITLE} is unavailable`); return }
   // SWITCHED OFF in the Beehaviors roster. This is the one place a
@@ -58,6 +59,10 @@ function runGameWord(args: string, options: readonly string[]): void {
     drone.openTower()
     log(`${GAME_TITLE} — the Tower`); return
   }
+  if (typed === 'look' && options.includes('look')) {
+    await drone.openLook()
+    log(`${GAME_TITLE} — the look`); return
+  }
   const on = drone.toggle()
   log(on ? `${GAME_TITLE} — opened` : `${GAME_TITLE} — closed`, on ? '✦' : '○')
 }
@@ -75,7 +80,7 @@ export class HexwrightQueenBee extends QueenBee {
   }
 
   protected async execute(args: string): Promise<void> {
-    runGameWord(args, HEXWRIGHT_OPTIONS)
+    await runGameWord(args, HEXWRIGHT_OPTIONS)
   }
 }
 
@@ -92,6 +97,6 @@ export class SolomonQueenBee extends QueenBee {
   }
 
   protected async execute(args: string): Promise<void> {
-    runGameWord(args, SOLOMON_OPTIONS)
+    await runGameWord(args, SOLOMON_OPTIONS)
   }
 }

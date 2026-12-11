@@ -1,7 +1,7 @@
 // games/solomon/solomon.queen.spec.ts
 //
-// The game's two words: /hexwright (with `tower`) and /solomon (kept as it
-// was), both doors to one drone, both speaking as Hexwright, and both
+// The game's two words: /hexwright (with `tower` and `look`) and /solomon
+// (kept as it was), both doors to one drone, both speaking as Hexwright, and both
 // answering instead of opening while the game is switched off.
 
 import { readFileSync } from 'node:fs'
@@ -22,6 +22,7 @@ const fakeDrone = {
   close() { calls.push('close'); this.active = false },
   openDesigner() { calls.push('design') },
   openTower() { calls.push('tower') },
+  async openLook() { calls.push('look') },
   toggle() { calls.push('toggle'); this.active = !this.active; return this.active },
 }
 
@@ -41,12 +42,13 @@ beforeEach(() => {
 })
 
 describe('/hexwright', () => {
-  it('is its own word, beside /solomon, with tower among its options', () => {
+  it('is its own word, beside /solomon, with tower and look among its options', () => {
     expect(hexwright.command).toBe('hexwright')
     expect(hexwright.descriptionKey).toBe('slash.hexwright')
-    expect(hexwright.options).toEqual(['on', 'off', 'design', 'tower'])
+    expect(hexwright.options).toEqual(['on', 'off', 'design', 'tower', 'look'])
     expect(hexwright.slashComplete('t')).toEqual(['tower'])
-    expect(hexwright.slashComplete('')).toEqual(['on', 'off', 'design', 'tower'])
+    expect(hexwright.slashComplete('l')).toEqual(['look'])
+    expect(hexwright.slashComplete('')).toEqual(['on', 'off', 'design', 'tower', 'look'])
   })
 
   it('tower goes straight to the Tower', async () => {
@@ -76,14 +78,28 @@ describe('/hexwright', () => {
     await hexwright.invoke('tower')
     expect(logs).toEqual(['Hexwright is unavailable'])
   })
+
+  it('look asks the drone for the look view, without opening the game', async () => {
+    await hexwright.invoke('look')
+    expect(calls).toEqual(['look'])
+    expect(logs).toEqual(['Hexwright — the look'])
+  })
+
+  it('look answers instead of opening while the game is switched off', async () => {
+    fakeDrone.gameDormant = true
+    await hexwright.invoke('look')
+    expect(calls).toEqual([])
+    expect(logs).toEqual(['Hexwright is switched off — light it in Beehaviors'])
+  })
 })
 
 describe('/solomon, the first word, kept', () => {
-  it('keeps its own options: no tower', () => {
+  it('keeps its own options: no tower, no look', () => {
     expect(solomon.command).toBe('solomon')
     expect(solomon.descriptionKey).toBe('slash.solomon')
     expect(solomon.options).toEqual(['on', 'off', 'design'])
     expect(solomon.slashComplete('t')).toEqual([])
+    expect(solomon.slashComplete('l')).toEqual([])
   })
 
   it('toggles on any other word, as it always did, tower included', async () => {

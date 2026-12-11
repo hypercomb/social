@@ -79,6 +79,8 @@ export interface TowerServices {
 export const TOWER_NOT_BUILT = 'The tower is not built yet.'
 /** Said at the foot until the slot's climb has been read. */
 export const TOWER_READING = 'Still reading your climb…'
+/** Said at the stair when no world of the Tower can be climbed. */
+export const TOWER_NO_WORLD = 'No world of the Tower has its rooms yet.'
 /** Said on the card when a room of a kept climb could not be read. */
 export const TOWER_ROOM_REDRAWN = 'A room of this climb could not be read, so another room takes its place.'
 /** Said on the card when a room of a kept climb could not be read and no other room can take its place. */
@@ -189,6 +191,8 @@ export class TowerRuntime implements PlaceRuntime {
   #archOpen = false
   #composing = false
   #saidReading = false
+  /** The stair refused a climb (no world has its rooms); it asks again only once Wren steps off it. */
+  #stairRefused = false
   /** A won room's count-up: the wax bonus shown, then what comes next. */
   #tally: { t: number; readonly wax: number; readonly then: () => void } | null = null
   /** Seconds at the summit since its card closed. */
@@ -320,12 +324,26 @@ export class TowerRuntime implements PlaceRuntime {
   show(_arrival: RuntimeArrival): void {
     this.host.hidden = false
     this.#left = false
+    this.#dropCards()
     this.#toFoot()
   }
 
   hide(): void {
     this.host.hidden = true
+    this.release()
+    // A card left waiting would come back over a Tower Wren is no longer in.
+    this.#dropCards()
     this.#playTune(null)
+  }
+
+  /** Lets go of the jump held on Space. */
+  release(): void { this.#jumpHeld = false }
+
+  /** Takes away the card shown and every card waiting behind it. */
+  #dropCards(): void {
+    this.#dialog?.remove()
+    this.#dialog = null
+    this.#cards.length = 0
   }
 
   // ── the clock ───────────────────────────────────────────────────────────
@@ -410,7 +428,7 @@ export class TowerRuntime implements PlaceRuntime {
     this.#playTune(this.#tuneFor(FOOT_CUE))
     const doc = this.#runDoc()
     this.#run = readTowerRunDoc(doc.value)
-    this.#saidReading = false
+    this.#saidReading = this.#stairRefused = false
     if (!doc.hydrated) {
       const read = (): void => { if (this.#scene === 'foot') this.#run = readTowerRunDoc(doc.value) }
       doc.addEventListener('hydrated', read, { once: true })
@@ -422,7 +440,7 @@ export class TowerRuntime implements PlaceRuntime {
     const level = engine.level
     const at = this.#cellOf(engine)
     if (engine.rectOverlapsCell(engine.player, level.door.col, level.door.row)) this.#stair()
-    else this.#saidReading = false
+    else this.#saidReading = this.#stairRefused = false
     // The way out leaves the Tower from its foot, and comes down from the summit; at a landing it is not there.
     const exit = level.tower?.marks.exit
     if (!exit || !sameCell(at, exit) || this.#left) return
@@ -441,6 +459,7 @@ export class TowerRuntime implements PlaceRuntime {
       if (!this.#saidReading) { this.#saidReading = true; this.#shell.message(TOWER_READING) }
       return
     }
+    if (this.#stairRefused) return
     void this.#climb()
   }
 
@@ -467,7 +486,11 @@ export class TowerRuntime implements PlaceRuntime {
       const seed = (this.#services.seed ?? randomSeed)() >>> 0
       const plan = drawTowerRun(seed, admitted, { sets: new Set(keepsakes.hydrated ? keepsakes.value.sets : []) })
       const run = newTowerRun(seed, plan, network)
-      if (!run) { this.#shell.message('No world of the Tower has its rooms yet.'); return }
+      if (!run) {
+        this.#stairRefused = true
+        this.#shell.message(TOWER_NO_WORLD)
+        return
+      }
       this.#run = run
       this.#starChart = null
       void this.#services.content.hold(towerHeldSignatures(plan, admitted))
@@ -503,8 +526,8 @@ export class TowerRuntime implements PlaceRuntime {
     this.#room = null
     this.#glints = []
     this.#engine = this.#engineFor(this.#restLevel('landing'), { candleBurn: 0 })
-    // The purse the held strip counts is the climb's.
-    this.#engine.score = run.score
+    // The purse, the candles and the embers the HUD and the held strip count are the climb's.
+    this.#carry(this.#engine, run)
     this.#clock.restart()
     this.#services.sound('landing')
     this.#playTune(this.#tuneFor(run.plan.shop[world - 1]?.length ? SHOP_CUE : FOOT_CUE))
@@ -527,7 +550,7 @@ export class TowerRuntime implements PlaceRuntime {
     this.#glints = []
     this.#summitTime = 0
     this.#engine = this.#engineFor(this.#restLevel('summit'), { candleBurn: 0 })
-    this.#engine.score = run.score
+    this.#carry(this.#engine, run)
     this.#playTune(this.#tuneFor(VICTORY_CUE))
     this.#card(`The Keeper takes your hand at the top of the Tower. Your climb: ${run.score} points.`)
   }
@@ -625,6 +648,20 @@ export class TowerRuntime implements PlaceRuntime {
     this.#playTune(this.#roomTune(world, found.room))
   }
 
+  /** The climb's stats in an engine: what Wren carries into a room, and what
+   *  the HUD and the held strip count at a landing and at the summit. */
+  #carry(engine: Engine, run: TowerRunDoc): void {
+    const stats = towerRoomStats(run)
+    engine.score = stats.score
+    engine.lives = stats.lives
+    engine.fairyCount = stats.wisps
+    engine.ammoCap = stats.ammoCap
+    engine.ammo = [...stats.ammo]
+    engine.kit = [...stats.kit] as CombatSkillId[]
+    engine.weapon = stats.weapon as WeaponKind | null
+    engine.spell = stats.spell as SpellKind | null
+  }
+
   /** An engine whose events are kept from its first step. */
   #engineFor(level: LevelDef, rules: Partial<RoomRules>): Engine {
     const engine = new Engine(level, { ...TOWER_PLAY_RULES, ...rules })
@@ -638,15 +675,7 @@ export class TowerRuntime implements PlaceRuntime {
     const chart = this.#starChart
     const charted = !!chart && chart.seed === run.seed && chart.world === run.phase.world
     const engine = this.#engineFor(level, charted ? { ...rules, resonanceCells: Math.max(rules.resonanceCells ?? 0, STAR_CHART_RESONANCE_CELLS) } : rules)
-    const stats = towerRoomStats(run)
-    engine.score = stats.score
-    engine.lives = stats.lives
-    engine.fairyCount = stats.wisps
-    engine.ammoCap = stats.ammoCap
-    engine.ammo = [...stats.ammo]
-    engine.kit = [...stats.kit] as CombatSkillId[]
-    engine.weapon = stats.weapon as WeaponKind | null
-    engine.spell = stats.spell as SpellKind | null
+    this.#carry(engine, run)
     const on = (charm: TowerCharm): boolean => options.charms[charm.id] !== false
     if (run.charms.some(charm => charm.effect === 'ember-start' && on(charm))) engine.addAmmo(false)
     if (towerHeldFor(run, run.phase.world, 'chime')) engine.fairyCount += 1
@@ -883,6 +912,11 @@ export class TowerRuntime implements PlaceRuntime {
     if ('refused' in bought) { this.#services.sound('shop-short'); this.#shell.message(bought.refused); return }
     this.#run = bought.run
     this.#keep()
+    // A candle or an ember bought shows at once.
+    if (this.#engine) {
+      this.#engine.lives = bought.run.lives
+      this.#engine.ammo = [...bought.run.ammo]
+    }
     this.#services.sound('shop-buy')
     this.#shell.message(`${member.name}: yours. ${towerWallet(bought.run)} glints left.`)
   }
@@ -960,9 +994,7 @@ export class TowerRuntime implements PlaceRuntime {
    *  climb stays as it was kept at that room's start. At the foot there is nowhere to step. */
   stepBack(): boolean {
     if (this.#scene === 'foot') return false
-    this.#dialog?.remove()
-    this.#dialog = null
-    this.#cards.length = 0
+    this.#dropCards()
     this.#toFoot()
     return true
   }

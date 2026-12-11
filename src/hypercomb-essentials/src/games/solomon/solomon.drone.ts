@@ -164,6 +164,14 @@ export class SolomonDrone extends Drone {
     if (!this.gameDormant) this.#overlay.open(overlay => overlay.goTo(TOWER_PLACE_ID))
   }
 
+  /** Opens the shell's look view on the game's parts, without opening the
+   *  game; the view's code arrives with the game's, only now. */
+  public async openLook(): Promise<void> {
+    if (this.gameDormant) return
+    const shell = await import('./shell/overlay.js')
+    shell.openShellLook()
+  }
+
   public close(): void {
     if (!this.#overlay.close()) { this.#emitState(); return }
     window.dispatchEvent(new CustomEvent('portal:closed', { detail: { target: 'solomon' } }))
@@ -220,7 +228,9 @@ hexwrightParts.add(BUILT_IN_SUPPLIER)
 window.ioc.register(HEXWRIGHT_PARTS_KEY, hexwrightParts)
 
 // The look view: its catalog holder, and its home among the shell's surfaces.
-// The element is defined by the game code that first shows it, never at boot.
+// The element is defined by the code that first shows it, never at boot:
+// `/hexwright look` (solomon.queen.ts) asks the drone, whose lazy shell
+// defines it and opens it here.
 window.ioc.register(HEXWRIGHT_CATALOG_KEY, new HexwrightCatalogHolder())
 window.ioc.whenReady('@hypercomb.social/ShellSurfaceRegistry', (registry: { add(surface: unknown): void }) => {
   try {

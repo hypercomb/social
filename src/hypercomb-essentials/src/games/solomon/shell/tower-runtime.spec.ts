@@ -8,7 +8,9 @@
 // a world cleared leads to a landing and the last to the summit, glints, the
 // Vault, the Wax drop, wards, keepsakes and charms count, Quill sells at the
 // landing, the held strip says where the climb stands, and a step back goes
-// to the foot.
+// to the foot. Keys held and cards waiting do not outlast the Tower, the
+// landing and the summit count the climb's own candles and embers, and a
+// stair that cannot be climbed says so once.
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { SIM_DT } from '../engine/constants.js'
@@ -32,7 +34,7 @@ import { readTuneMember } from '../sound/tune-member.js'
 import { BUILT_IN_TUNES } from '../sound/tunes.js'
 import { HeldTooltip } from './held-tooltip.js'
 import type { RuntimeShell } from './place-runtimes.js'
-import { TOWER_NOT_BUILT, TOWER_READING, TOWER_ROOM_REDRAWN, TOWER_ROOM_SKIPPED, TowerRuntime, towerHeldSignatures } from './tower-runtime.js'
+import { TOWER_NOT_BUILT, TOWER_NO_WORLD, TOWER_READING, TOWER_ROOM_REDRAWN, TOWER_ROOM_SKIPPED, TowerRuntime, towerHeldSignatures } from './tower-runtime.js'
 
 const SLOT = 2
 const SEED = 7
@@ -824,5 +826,100 @@ describe('the sounds, the music and the tooltip', () => {
 
   it('lights exactly as many Vault glints as the Vault\'s route proof assumes', () => {
     expect(VAULT_GLINTS_KEPT).toBe(VAULT_SPOTS_LIT)
+  })
+})
+
+describe('what does not outlast its moment', () => {
+  it('a jump held on Space is let go when the shell lets go of its keys, and when the Tower is hidden', async () => {
+    const { runtime } = await rig()
+    runtime.key(' ', true, false)
+    runtime.update(SIM_DT, still)
+    expect(runtime.engine!.input.jump).toBe(true)
+    // The window lost focus: the overlay lets go of its keys and the place's.
+    runtime.release()
+    runtime.update(SIM_DT, still)
+    expect(runtime.engine!.input.jump).toBe(false)
+    runtime.key(' ', true, false)
+    runtime.hide()
+    runtime.update(SIM_DT, still)
+    expect(runtime.engine!.input.jump).toBe(false)
+  })
+
+  it('cards shown and waiting go when the Tower is hidden, and none comes back when it is shown again', async () => {
+    const thimble = { id: 'charm-thimble', from: 'skill' as const, effect: 'ember-start' as const }
+    const glove = { id: 'charm-glove', from: 'skill' as const, effect: 'ward-once' as const }
+    const { runtime } = await rig({ kept: keptAt(0, 1, { queued: [thimble, glove] }) })
+    await climb(runtime)
+    expect(runtime.card).toMatch(/^A charm: Mason's Thimble\./)
+    runtime.hide()
+    expect(runtime.isDialogOpen).toBe(false)
+    expect(runtime.host.querySelector('[role="dialog"]')).toBeNull()
+    runtime.show({ from: 'save' } as never)
+    expect(runtime.isDialogOpen).toBe(false)
+    runtime.closeDialog()
+    expect(runtime.card).toBeNull()
+    expect(runtime.host.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('a stair no world can be climbed from says so once while Wren stands on it, and again when she comes back', async () => {
+    const { runtime, said } = await rig({ content: { ...contentSet(), worlds: [] } })
+    standAt(runtime, 13)
+    for (let step = 0; step < 6; step++) {
+      await settle()
+      runtime.update(SIM_DT * 3, still)
+    }
+    await settle()
+    expect(runtime.scene).toBe('foot')
+    expect(said.filter(text => text === TOWER_NO_WORLD)).toHaveLength(1)
+    standAt(runtime, 11)
+    standAt(runtime, 13)
+    await settle()
+    expect(said.filter(text => text === TOWER_NO_WORLD)).toHaveLength(2)
+  })
+})
+
+describe('the climb\'s own count at a landing and at the summit', () => {
+  it('a landing shows the climb\'s candles, embers and wisps', async () => {
+    const { runtime } = await rig({ kept: { ...aClimb(), phase: { kind: 'landing', world: 1 }, lives: 6, wisps: 2, ammo: [false], ammoCap: 4 } })
+    await climb(runtime)
+    expect(runtime.scene).toBe('landing')
+    const engine = runtime.engine!
+    expect(engine.lives).toBe(6)
+    expect(engine.ammo).toEqual([false])
+    expect(engine.ammoCap).toBe(4)
+    expect(engine.fairyCount).toBe(2)
+  })
+
+  it('the summit shows the climb\'s candles and embers', async () => {
+    const { runtime } = await rig({ kept: keptAt(4, 9, { lives: 6, ammo: [false], ammoCap: 4 }) })
+    await climb(runtime)
+    winRoom(runtime)
+    runtime.update(TALLY_SECONDS, still)
+    expect(runtime.scene).toBe('summit')
+    expect(runtime.engine!.lives).toBe(runtime.run!.lives)
+    expect(runtime.engine!.lives).toBe(6)
+    expect(runtime.engine!.ammo).toEqual(runtime.run!.ammo)
+    expect(runtime.engine!.ammoCap).toBe(4)
+  })
+
+  it('a candle or an ember bought at a landing shows at once', async () => {
+    const content = contentSet()
+    const sigOf = (id: string): string => content.items.find(entry => entry.item.id === id)!.sig
+    const climbed = aClimb(content)
+    const shop = [[sigOf('offer-life'), sigOf('offer-embers')], ...climbed.plan.shop.slice(1)]
+    const { runtime } = await rig({
+      content,
+      kept: { ...climbed, plan: { ...climbed.plan, shop }, phase: { kind: 'landing', world: 1 }, score: GLINT_POINTS * 20, lives: 3, ammo: [], ammoCap: 4 },
+    })
+    await climb(runtime)
+    closeCards(runtime)
+    standAt(runtime, 5)
+    runtime.interact()
+    expect(runtime.run!.lives).toBe(4)
+    expect(runtime.engine!.lives).toBe(4)
+    standAt(runtime, 7)
+    runtime.interact()
+    expect(runtime.run!.ammo).toEqual([false])
+    expect(runtime.engine!.ammo).toEqual([false])
   })
 })

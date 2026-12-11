@@ -4,7 +4,7 @@ import { roomId, type RoomDef } from '../rooms/labyrinth-rooms.js'
 import { SolomonLabyrinthOverlay } from './overlay.js'
 import { SAVE_SLOTS_KEY } from '../hive/save-slots.js'
 import { type LoadedTileRoom } from '../hive/tile-surface.js'
-import { ChamberRuntime } from './place-runtimes.js'
+import { ChamberRuntime, IslandRuntime } from './place-runtimes.js'
 import { TOWER_NOT_BUILT } from './tower-runtime.js'
 import { GainScreen, type GainRequest } from './gain-screen.js'
 import { partText } from '../hive/catalog.js'
@@ -764,5 +764,57 @@ describe('going straight to a place, and stepping back inside one', () => {
     expect(document.querySelector<HTMLElement>('.sol-menu')!.hidden).toBe(true)
     tap('Escape')
     expect(document.querySelector<HTMLElement>('.sol-menu')!.hidden).toBe(false)
+  })
+})
+
+describe('keys and focus stay with the game', () => {
+  it('lets go of the keys the place holds itself when the window loses focus', async () => {
+    const release = vi.fn()
+    Object.defineProperty(IslandRuntime.prototype, 'release', { value: release, configurable: true, writable: true })
+    try {
+      mount()
+      await settle()
+      release.mockClear()
+      window.dispatchEvent(new Event('blur'))
+      expect(release).toHaveBeenCalledTimes(1)
+    } finally {
+      delete (IslandRuntime.prototype as { release?: unknown }).release
+    }
+  })
+
+  it('keeps Shift+Tab inside the overlay: a move that would leave it for the hive comes back to the overlay\'s last control', async () => {
+    const hive = document.createElement('button')
+    hive.textContent = 'A hive control'
+    document.body.prepend(hive)
+    mount()
+    await settle()
+    const root = document.querySelector<HTMLElement>('.sol-adventure')!
+    const shiftTab = (): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })
+      window.dispatchEvent(event)
+      return event
+    }
+    // The browser moves the focus itself (the key is not prevented); here it
+    // moves out of the overlay, to the hive control before it.
+    expect(shiftTab().defaultPrevented).toBe(false)
+    hive.focus()
+    const back = document.activeElement!
+    expect(back).not.toBe(hive)
+    expect(back).not.toBe(root)
+    expect(root.contains(back)).toBe(true)
+    expect(back.closest('[hidden]')).toBeNull()
+    // A move inside the overlay is left as the browser made it.
+    const options = document.querySelector<HTMLElement>('.sol-options-open')!
+    shiftTab()
+    options.focus()
+    expect(document.activeElement).toBe(options)
+    // The watch lasts for one move only: focus set outside later is not pulled back.
+    await new Promise(resolve => setTimeout(resolve, 0))
+    hive.focus()
+    expect(document.activeElement).toBe(hive)
+    // Tab itself still opens the options.
+    root.focus()
+    tap('Tab')
+    expect(options.getAttribute('aria-expanded')).toBe('true')
   })
 })

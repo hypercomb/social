@@ -48,7 +48,7 @@ import { bestDoc, keepsakesDoc, runDoc } from '../hive/tower-docs.js'
 import { HexwrightContent } from '../hive/content-pools.js'
 import { HEXWRIGHT_PARTS_KEY, hexwrightParts, type HexwrightPartsRegistry } from '../parts/parts-registry.js'
 import { NOTHING_OFF } from '../parts/parts-switch.js'
-import { SignatureService } from '@hypercomb/core'
+import { EffectBus, SignatureService } from '@hypercomb/core'
 import { readAdventureSave, writeAdventureSave, type CarriedEntry } from '../hive/adventure-save.js'
 import { attainmentById, guideStep, heldAttainments, itemsBoards, useAttainment, type UseContext } from '../places/attainments.js'
 import { DEFAULT_MENU, GAME_MENU_CSS, GameMenu } from './game-menu.js'
@@ -59,7 +59,7 @@ import { ItemsTable, ITEMS_CSS, type ItemsTab } from './items-table.js'
 import { installGameGuards } from '../../game-guards.js'
 import { HEXWRIGHT_CATALOG_KEY } from '../identity.js'
 import { OptionsPanel } from '../../kit/options-panel.js'
-import { defineGameLook } from '../../look/game-look.js'
+import { GAME_LOOK_OPEN, defineGameLook } from '../../look/game-look.js'
 import { hexwrightOptionSpecs, HEXWRIGHT_LOOK_HEADING, HEXWRIGHT_OPTIONS_NOTE, HEXWRIGHT_OPTIONS_TITLE, type HeldCharm } from './options.js'
 import { heldItems, mountHeldRow, type HeldRow } from './held-items.js'
 import { hexwrightCatalog, partText, type GameCatalog } from '../hive/catalog.js'
@@ -96,6 +96,8 @@ const KEYS = new Set([
   'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd', ' ',
   'z', 'j', 'x', 'k', 'r', 'c', 'v', 'n', 'b', 'e', 'enter', 'm', 'i', 'escape',
 ])
+/** What Shift+Tab may bring the focus back to inside the overlay. */
+const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
 const element = (tag: string, className = '', text = ''): HTMLElement => {
   const result = document.createElement(tag)
   result.className = className
@@ -140,6 +142,14 @@ interface Busy { readonly kind: 'restore' | 'enter'; cancelled: boolean; intent:
 /** Adventure shell. The island, every chamber and the labyrinth share one
  *  knowledge ledger and one save, with a separate `PlaceRuntime` simulating
  *  each. */
+/** Opens the shell's own look view (the surface the drone registers) on the
+ *  game's catalog: `/hexwright look`. Defining the element upgrades the
+ *  surface the shell already mounted, which then answers the open effect. */
+export function openShellLook(): void {
+  defineGameLook()
+  EffectBus.emit(GAME_LOOK_OPEN, { catalog: HEXWRIGHT_CATALOG_KEY })
+}
+
 export class SolomonLabyrinthOverlay {
   journey = new LabyrinthJourney()
   #path = PlacePath.root(ROOT_PLACE)
@@ -203,6 +213,8 @@ export class SolomonLabyrinthOverlay {
   #look: HTMLElement | null = null
   #heldRow: HeldRow | null = null
   #heldKey = ''
+  /** Ends the watch Shift+Tab keeps on where the focus goes, while one is on. */
+  #stopFocusWatch: (() => void) | null = null
   /** The Tower's content, gathered once a session. */
   #towerContent: HexwrightContent | null = null
 
@@ -1029,6 +1041,8 @@ export class SolomonLabyrinthOverlay {
 
   #release = (): void => {
     this.#input.up = this.#input.down = this.#input.left = this.#input.right = false
+    // A key the place holds itself (the Tower's held jump) is let go with the shell's.
+    this.#runtimes.get(this.#path.here.place)?.release?.()
   }
 
   #visibility = (): void => { this.#release(); if (document.hidden) this.#save() }
@@ -1071,9 +1085,10 @@ export class SolomonLabyrinthOverlay {
       }
       return false
     }
-    // Tab opens the options, pausing the game; Shift+Tab only moves the focus.
+    // Tab opens the options, pausing the game; Shift+Tab only moves the focus,
+    // and never out of the overlay into the hive behind it.
     if (key === 'tab') {
-      if (event.shiftKey) return false
+      if (event.shiftKey) { this.#keepFocusIn(); return false }
       if (!event.repeat) this.#openOptions()
       return true
     }
@@ -1093,6 +1108,29 @@ export class SolomonLabyrinthOverlay {
     if (!event.repeat && (key === 'z' || key === 'j')) { this.#here.cast(); return true }
     this.#here.key(key, true, event.repeat)
     return true
+  }
+
+  /** Shift+Tab is the browser's to move the focus; a move that would leave
+   *  the overlay for the hive behind it comes back to the overlay's last
+   *  control instead (or the overlay itself when it has none). The watch
+   *  lasts only for the move this key makes. */
+  #keepFocusIn(): void {
+    const root = this.#root
+    if (!root || this.#stopFocusWatch) return
+    const watch = (event: FocusEvent): void => {
+      if (event.target instanceof Node && root.contains(event.target)) return
+      stop()
+      const controls = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))
+        .filter(control => !control.closest('[hidden]') && !control.closest('[inert]'))
+      ;(controls.at(-1) ?? root).focus({ preventScroll: true })
+    }
+    const stop = (): void => {
+      document.removeEventListener('focusin', watch, true)
+      this.#stopFocusWatch = null
+    }
+    document.addEventListener('focusin', watch, true)
+    this.#stopFocusWatch = stop
+    setTimeout(stop, 0)
   }
 
   /** A key let go always reaches the place, so no key sticks. */
@@ -1419,6 +1457,7 @@ export class SolomonLabyrinthOverlay {
     window.removeEventListener('pagehide', this.#save)
     this.#guardsOff?.()
     this.#guardsOff = null
+    this.#stopFocusWatch?.()
     optionsDoc().removeEventListener('change', this.#optionsRead)
     this.#releaseCatalog()
     this.#backOff?.()

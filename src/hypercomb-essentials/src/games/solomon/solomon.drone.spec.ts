@@ -21,6 +21,7 @@ vi.mock('./shell/overlay.js', () => ({
     goTo(place: string): void { went.push(place) }
     showDesigner(): void { /* not watched */ }
   },
+  openShellLook: (): void => { went.push('look') },
 }))
 
 const held = new Map<string, unknown>()
@@ -90,6 +91,15 @@ describe('/hexwright tower', () => {
     drone.openTower()
     expect(went).toEqual([TOWER_PLACE.id, TOWER_PLACE.id])
     drone.close()
+    expect(drone.isActive()).toBe(false)
+  })
+})
+
+describe('/hexwright look', () => {
+  it("opens the shell's look view through the game's lazy shell, without opening the game", async () => {
+    went.length = 0
+    await drone.openLook()
+    expect(went).toEqual(['look'])
     expect(drone.isActive()).toBe(false)
   })
 })

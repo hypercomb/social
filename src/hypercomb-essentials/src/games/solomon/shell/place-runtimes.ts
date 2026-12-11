@@ -61,6 +61,9 @@ export interface PlaceRuntime {
   cast(): void
   /** Extra keys (labyrinth: jump/fire/retry, AND NOW strike/cast/cycle-weapon/cycle-spell); true when used. */
   key(key: string, down: boolean, repeat: boolean): boolean
+  /** Lets go of every key the place holds itself (the window lost focus, or
+   *  the shell let go of its own input); absent when it holds none. */
+  release?(): void
   readonly isDialogOpen: boolean
   closeDialog(): void
   exportFacts(): unknown
