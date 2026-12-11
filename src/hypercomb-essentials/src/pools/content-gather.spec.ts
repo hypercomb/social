@@ -314,14 +314,66 @@ describe('offline', () => {
     expect(Date.now() - started).toBeLessThan(5_000)
   })
 
-  it('answers `full` with the offered members while the store never answers', async () => {
-    const stuck: ContentStore = { openPool: () => NEVER, getResourceLocal: () => NEVER }
+  it('answers `full` only with the participant\'s own members, however long past a second the store takes', async () => {
+    const mine = 'thing mine'
+    const mineSig = await sigOf(mine)
+    /** A store that answers well after the second `first` waits. */
+    const slow = (): ContentStore => {
+      const listed = new Promise<readonly string[]>(resolve => setTimeout(() => resolve([mineSig]), 1_500))
+      return { openPool: () => listed, getResourceLocal: async sig => (sig === mineSig ? bytesOf(mine) : null) }
+    }
     const world = hostsWorld()
     const [offered] = await world.offer('alpha.example', ['thing far'])
-    const full = await gatherContent(family(), { shipped: [bytesOf('thing lamp')], zones: ['alpha.example'], off: NOTHING_OFF, io: world.io, store: stuck }).full
-    expect(full.members.map(member => member.value.id).sort()).toEqual(['far', 'lamp'])
+    const run = gatherContent(family(), { shipped: [bytesOf('thing lamp')], zones: ['alpha.example'], off: NOTHING_OFF, io: world.io, store: slow() })
+    const first = await run.first
+    expect(first.members.map(member => member.value.id)).toEqual(['lamp'])
+    const full = await run.full
+    expect(full.members.map(member => member.value.id).sort()).toEqual(['far', 'lamp', 'mine'])
     expect(full.members.find(member => member.sig === offered)?.source).toBe('offered')
-    const bare = await gatherContent(family(), { shipped: [bytesOf('thing lamp')], zones: [], off: NOTHING_OFF, store: stuck }).full
-    expect(bare.members.map(member => member.value.id)).toEqual(['lamp'])
+    expect(full.members.find(member => member.sig === mineSig)?.source).toBe('own')
+    expect(full.network).toBe('done')
+    const bare = await gatherContent(family(), { shipped: [bytesOf('thing lamp')], zones: [], off: NOTHING_OFF, store: slow() }).full
+    expect(bare.members.map(member => member.value.id).sort()).toEqual(['lamp', 'mine'])
+  }, 30_000)
+
+  it('never answers `full` without the participant\'s own members while the store never answers', async () => {
+    const stuck: ContentStore = { openPool: () => NEVER, getResourceLocal: () => NEVER }
+    const full = gatherContent(family(), { shipped: [bytesOf('thing lamp')], zones: [], off: NOTHING_OFF, store: stuck }).full
+    const settled = await Promise.race([full.then(() => 'full'), new Promise(resolve => setTimeout(() => resolve('waiting'), 1_500))])
+    expect(settled).toBe('waiting')
+  }, 30_000)
+})
+
+describe('a family that throws', () => {
+  it('refuses the one member whose `complete` throws, and keeps the rest', async () => {
+    const atom = 'a picture'
+    const atomSig = await sigOf(atom)
+    const store: ContentStore = { openPool: async () => [], getResourceLocal: async sig => (sig === atomSig ? bytesOf(atom) : null) }
+    const throwing = family({
+      complete: (thing, atoms) => {
+        if (thing.id === 'broken') throw new Error('the family broke')
+        return { ok: true, value: { ...thing, atoms: [...atoms.values()].map(bytes => dec.decode(bytes)) } }
+      },
+    })
+    const broken = `thing broken\n${atomSig}`
+    const run = gatherContent(throwing, { shipped: [bytesOf(broken), bytesOf(`thing framed\n${atomSig}`)], zones: [], off: NOTHING_OFF, store })
+    const first = await run.first
+    expect(first.members.map(member => member.value)).toEqual([{ id: 'framed', atoms: [atom] }])
+    expect(first.refused).toEqual([{ sig: await sigOf(broken), source: 'shipped', host: null, code: 'bad-text' }])
+    expect((await run.full).members.map(member => member.value.id)).toEqual(['framed'])
+  })
+
+  it('refuses the one member whose `idOf` throws, and keeps the rest', async () => {
+    const throwing = family({
+      idOf: thing => {
+        if (thing.id === 'broken') throw new Error('the family broke')
+        return thing.id
+      },
+    })
+    const run = gatherContent(throwing, { shipped: [bytesOf('thing broken'), bytesOf('thing lamp')], zones: [], off: NOTHING_OFF })
+    const first = await run.first
+    expect(first.members.map(member => member.value.id)).toEqual(['lamp'])
+    expect(first.refused).toEqual([{ sig: await sigOf('thing broken'), source: 'shipped', host: null, code: 'bad-text' }])
+    expect((await run.full).members.map(member => member.value.id)).toEqual(['lamp'])
   })
 })

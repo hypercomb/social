@@ -29,7 +29,7 @@ export function flatRoom(): Engine {
   ]))
 }
 
-// A raised platform `tall` blocks high on the right; Dana starts on the floor.
+// A raised platform `tall` blocks high on the right; Wren starts on the floor.
 export function platformRoom(tall: 2 | 3): Engine {
   const art = tall === 2 ? [
     '##################',

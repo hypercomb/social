@@ -524,17 +524,17 @@ function bakeWallLayer(mask: Uint8Array, cols: number, rows: number, pal: RoomPa
 function teeth(x: CanvasRenderingContext2D, a: number, edge: number, span: number, horiz: boolean, dir: number, rnd: () => number, pal: RoomPalette): void {
   for (let i = 0; i < 2; i++) {
     const p = a + (i + 0.2 + rnd() * 0.5) * (span / 2)
-    const len = TILE * (horiz ? 0.16 + rnd() * 0.22 : 0.1 + rnd() * 0.14)
+    const length = TILE * (horiz ? 0.16 + rnd() * 0.22 : 0.1 + rnd() * 0.14)
     const half = 2 + rnd() * 2.4
     x.fillStyle = pal.rockDark
     x.beginPath()
-    if (horiz) { x.moveTo(p - half, edge); x.lineTo(p + half, edge); x.lineTo(p, edge + dir * len) }
-    else { x.moveTo(edge, p - half); x.lineTo(edge, p + half); x.lineTo(edge + dir * len, p) }
+    if (horiz) { x.moveTo(p - half, edge); x.lineTo(p + half, edge); x.lineTo(p, edge + dir * length) }
+    else { x.moveTo(edge, p - half); x.lineTo(edge, p + half); x.lineTo(edge + dir * length, p) }
     x.closePath(); x.fill()
     x.fillStyle = pal.toothLite
     x.beginPath()
-    if (horiz) { x.moveTo(p - half, edge); x.lineTo(p - half + 1.5, edge); x.lineTo(p, edge + dir * len * 0.6) }
-    else { x.moveTo(edge, p - half); x.lineTo(edge, p - half + 1.5); x.lineTo(edge + dir * len * 0.6, p) }
+    if (horiz) { x.moveTo(p - half, edge); x.lineTo(p - half + 1.5, edge); x.lineTo(p, edge + dir * length * 0.6) }
+    else { x.moveTo(edge, p - half); x.lineTo(edge, p - half + 1.5); x.lineTo(edge + dir * length * 0.6, p) }
     x.closePath(); x.fill()
   }
 }

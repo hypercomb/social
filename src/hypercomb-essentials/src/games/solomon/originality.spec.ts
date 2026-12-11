@@ -14,7 +14,12 @@
 //      queen and the shared game kit (spec and test files keep fixtures);
 //   3. the values of the game's own keys in all fourteen catalogs;
 //   4. every comment in those sources, specs included, for a claim that the
-//      code copies another game or a mention of that game's title.
+//      code copies another game, a mention of that game's title, or one of
+//      its names of more than one word (a bare kind word stays).
+//
+// Each source is parsed once and the tree shared by the literal and comment
+// checks; a source none of the comment words match is never walked for its
+// comments.
 //
 // Persisted words keep their spelling (a kind word such as `goblin` is
 // identifier-shaped and is never read as text; so is a lowercase path or key
@@ -102,6 +107,8 @@ const RENAMES: Readonly<Record<string, string>> = {
   goblin: 'Bramble imp', goblins: 'Bramble imps', gargoil: 'Kiln face', gargoyle: 'Kiln face',
   saramandor: 'Flint hare', salamander: 'Flint hare', neul: 'Dusk owlet', sparkball: 'Fizz', 'spark ball': 'Fizz',
   demonhead: 'Echo', 'demon head': 'Echo', 'demon mirror': 'Echo rift', 'panel monster': 'Watch glyph',
+  "solomon's seal": 'Glyph', 'solomon’s seal': 'Glyph', 'constellation panel': 'Star chart', 'princess lihita': 'the Keeper',
+  hexagrams: 'hexagons',
   dragon: 'Slag tortoise', ghost: 'Murk',
   '✡': '⬡', '👸': '🏮',
   fireball: 'ember', fireballs: 'embers', hourglass: 'Wax drop or Stillflame', hourglasses: 'Wax drops',
@@ -111,6 +118,14 @@ const RENAMES: Readonly<Record<string, string>> = {
 
 /** A comment that claims the code copies another game, or names that game. */
 const COPY_CLAIM = [/\bNES\b/, /tecmo|faithful|clone of|remaster/i, /solomon['’]s key/i] as const
+
+/** The other game's names a comment may not use either: every name of more
+ *  than one word in BANNED_ORIGINAL, and the names that only read as theirs
+ *  together (a bare `seal` or `panel` is a kind word and stays). */
+const COMMENT_BANNED = [
+  ...BANNED_ORIGINAL.filter(token => /[\s-]/.test(token)),
+  "solomon's seal", 'solomon’s seal', 'constellation panel', 'princess lihita', 'lihita', 'hexagram', 'hexagrams',
+] as const
 
 /** The keys a table shows a player. */
 const VISIBLE_KEYS = new Set([
@@ -145,10 +160,18 @@ interface Hit {
 }
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const WORD_TESTS = [...BANNED_ORIGINAL, ...BANNED_HOUSE].map(token => ({
-  token,
-  test: new RegExp('(?<![\\p{L}\\p{N}])' + escapeRegExp(token) + '(?![\\p{L}\\p{N}])', 'iu'),
-}))
+/** A whole-word, case-insensitive test for one token. */
+const wordTest = (token: string): RegExp =>
+  new RegExp('(?<![\\p{L}\\p{N}])' + escapeRegExp(token) + '(?![\\p{L}\\p{N}])', 'iu')
+/** One cheap pass that says whether any of the tokens may be in a text at
+ *  all (no word edges): a text it misses holds none of them, so the per-token
+ *  tests run only on the few texts it catches. */
+const anyOf = (tokens: readonly string[]): RegExp => new RegExp(tokens.map(escapeRegExp).join('|'), 'iu')
+const WORD_TOKENS: readonly string[] = [...BANNED_ORIGINAL, ...BANNED_HOUSE]
+const WORD_TESTS = WORD_TOKENS.map(token => ({ token, test: wordTest(token) }))
+const ANY_WORD = anyOf([...WORD_TOKENS, ...BANNED_GLYPHS])
+const COMMENT_TESTS = COMMENT_BANNED.map(token => ({ token, test: wordTest(token) }))
+const ANY_COMMENT_WORD = anyOf(COMMENT_BANNED)
 
 /** A lowercase path or key inside a sentence (`documentation/solomon-story-addons.md`,
  *  `game:solomon`) names a persisted file or word, never the game: it is
@@ -160,6 +183,7 @@ const isPathWord = (bare: string): boolean => PATH_SHAPE.test(bare) && (/[.@]/.t
 
 /** The banned tokens a text carries. */
 function bannedIn(text: string): string[] {
+  if (!ANY_WORD.test(text)) return []
   const words = text.split(/(\s+)/).map(word => {
     const bare = word.replace(/^[(“"'‘]+|[)”"'’.,;:!?]+$/g, '')
     return isPathWord(bare) ? word.replace(bare, ' ') : word
@@ -200,9 +224,13 @@ function memberText(text: string): string {
   }).join('\n')
 }
 
+/** A source's tree. Parents are not set: every walk below goes down with
+ *  `ts.forEachChild` and passes the tree wherever a position is read. */
+const parse = (file: string, source: string): ts.SourceFile =>
+  ts.createSourceFile(file, source, ts.ScriptTarget.ES2022, false, ts.ScriptKind.TS)
+
 /** Every literal in a source that reads as text and carries a banned word. */
-function literalHits(file: string, source: string): Hit[] {
-  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS)
+function literalHits(file: string, source: string, tree: ts.SourceFile = parse(file, source)): Hit[] {
   const hits: Hit[] = []
   const look = (node: ts.Node, text: string): void => {
     if (!readsAsText(text) || allowed(file, text)) return
@@ -222,30 +250,68 @@ function literalHits(file: string, source: string): Hit[] {
   return hits
 }
 
-/** Every comment in a source that claims the code copies another game, or
- *  names that game. */
-function commentHits(file: string, source: string): Hit[] {
-  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS)
-  const seen = new Set<number>()
-  const hits: Hit[] = []
-  const take = (ranges: readonly ts.CommentRange[] | undefined): void => {
-    for (const range of ranges ?? []) {
-      if (seen.has(range.pos)) continue
-      seen.add(range.pos)
-      const text = source.slice(range.pos, range.end)
-      const line = tree.getLineAndCharacterOfPosition(range.pos).line + 1
-      for (const claim of COPY_CLAIM) {
-        const match = claim.exec(text)
-        if (match) hits.push({ file, line, text: text.trim(), token: match[0] })
+/** The node kinds whose text is a word or a literal: their bytes are never
+ *  read for comments (a `//` inside a string is not a comment). */
+const isOpaque = (node: ts.Node): boolean =>
+  ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isLiteralExpression(node) ||
+  ts.isTemplateLiteralToken(node) || node.kind === ts.SyntaxKind.JsxText
+
+/** Every comment in a source, each once, in order. The tree is walked with
+ *  `ts.forEachChild`; the text of a node that its child nodes do not cover
+ *  (its punctuation, keywords and trivia, never a literal) is run through the
+ *  scanner, which reads each comment there as a token. That reaches every
+ *  comment in the file, a comment inside an empty block or before a closing
+ *  brace included. */
+function commentsOf(source: string, tree: ts.SourceFile): ts.CommentRange[] {
+  const scanner = ts.createScanner(ts.ScriptTarget.ES2022, false, ts.LanguageVariant.Standard, source)
+  const comments: ts.CommentRange[] = []
+  const scan = (start: number, end: number): void => {
+    if (end <= start) return
+    scanner.resetTokenState(start)
+    for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken && scanner.getTokenStart() < end; token = scanner.scan()) {
+      if (token === ts.SyntaxKind.SingleLineCommentTrivia || token === ts.SyntaxKind.MultiLineCommentTrivia) {
+        comments.push({ pos: scanner.getTokenStart(), end: scanner.getTokenEnd(), kind: token })
       }
     }
   }
-  const visit = (node: ts.Node): void => {
-    take(ts.getLeadingCommentRanges(source, node.getFullStart()))
-    take(ts.getTrailingCommentRanges(source, node.getEnd()))
-    for (const child of node.getChildren(tree)) visit(child)
+  const visit = (node: ts.Node, from: number): void => {
+    if (isOpaque(node)) return
+    let cursor = from
+    ts.forEachChild(node, child => {
+      const start = child.getStart(tree)
+      scan(cursor, start)
+      visit(child, start)
+      cursor = child.end
+    })
+    scan(cursor, node.end)
   }
-  visit(tree)
+  visit(tree, 0)
+  return comments
+}
+
+/** Whether a source may hold a comment hit at all. A comment is a slice of
+ *  its source with the same neighbours, so a source none of the claims and
+ *  names match holds no hit, and its comments need not be read. */
+const mayHoldCommentHit = (source: string): boolean =>
+  COPY_CLAIM.some(claim => claim.test(source)) || ANY_COMMENT_WORD.test(source)
+
+/** Every comment in a source that claims the code copies another game, or
+ *  names that game or one of its many-word names. The tree is asked for only
+ *  when the source may hold a hit. */
+function commentHits(file: string, source: string, treeOf: () => ts.SourceFile = () => parse(file, source)): Hit[] {
+  if (!mayHoldCommentHit(source)) return []
+  const tree = treeOf()
+  const hits: Hit[] = []
+  for (const range of commentsOf(source, tree)) {
+    const text = source.slice(range.pos, range.end)
+    const line = tree.getLineAndCharacterOfPosition(range.pos).line + 1
+    for (const claim of COPY_CLAIM) {
+      const match = claim.exec(text)
+      if (match) hits.push({ file, line, text: text.trim(), token: match[0] })
+    }
+    if (!ANY_COMMENT_WORD.test(text)) continue
+    for (const { token, test } of COMMENT_TESTS) if (test.test(text)) hits.push({ file, line, text: text.trim(), token })
+  }
   return hits
 }
 
@@ -379,6 +445,27 @@ function allSources(): string[] {
 
 const read = (file: string): string => readFileSync(join(ROOT, file), 'utf8')
 
+/** Each source read once and parsed at most once, shared by the literal and
+ *  comment checks. */
+const SOURCES = new Map<string, string>()
+const TREES = new Map<string, ts.SourceFile>()
+function sourceOf(file: string): string {
+  let source = SOURCES.get(file)
+  if (source === undefined) {
+    source = read(file)
+    SOURCES.set(file, source)
+  }
+  return source
+}
+function treeOf(file: string): ts.SourceFile {
+  let tree = TREES.get(file)
+  if (!tree) {
+    tree = parse(file, sourceOf(file))
+    TREES.set(file, tree)
+  }
+  return tree
+}
+
 /** Member texts as a table: each row's visible fields under `text`. */
 const memberRows = (rows: readonly string[]): { readonly text: readonly string[] } => ({ text: rows.map(memberText) })
 
@@ -471,6 +558,24 @@ describe('originality: the scanner itself', () => {
     ])
   })
 
+  it('reads a comment for the other game\'s many-word names, wherever the comment sits', () => {
+    const source = [
+      '// the Golden Wings warp ahead',
+      'function a(): void { /* a Solomon\'s Seal */ }',
+      'const b = {',
+      '  c: 1,',
+      '  // a constellation panel, then Princess Lihita',
+      '}',
+      "const d = 'a // hexagram in a string' // a hexagram",
+      '/** a `seal`, a `wings` and a panel monster */',
+      '// a `seal` kept, a `zodiac` held, a `panel` foe',
+    ].join('\n')
+    expect(commentHits('x.ts', source).map(hit => `${hit.line} ${hit.token}`)).toEqual([
+      '1 golden wings', "2 solomon's seal", '5 constellation panel', '5 princess lihita', '5 lihita',
+      '7 hexagram', '8 panel monster',
+    ])
+  })
+
   it('reads a part member by its visible fields only', () => {
     const source = [
       'const a = `solomon:foe 1\\nid goblin\\nname Bramble imp\\nnote Walks its ledge.\\nbehaviour goblin\\nend\\n`',
@@ -542,7 +647,7 @@ describe('originality: Hexwright is its own game', () => {
     expect(ALLOW).toHaveLength(ALLOW_LENGTH)
     const stale = ALLOW.filter(entry => inRun(entry.file)).filter(entry => {
       if (!existsSync(join(ROOT, entry.file))) return true
-      const tree = ts.createSourceFile(entry.file, read(entry.file), ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS)
+      const tree = treeOf(entry.file)
       let found = false
       const visit = (node: ts.Node): void => {
         if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && node.text === entry.literal) found = true
@@ -555,9 +660,9 @@ describe('originality: Hexwright is its own game', () => {
   })
 
   it('no literal in the source carries another game\'s words', () => {
-    const hits = sources.filter(file => !isFixture(file)).flatMap(file => literalHits(file, read(file)))
+    const hits = sources.filter(file => !isFixture(file)).flatMap(file => literalHits(file, sourceOf(file), treeOf(file)))
     expect(hits.map(describeHit)).toEqual([])
-  })
+  }, 60_000)
 
   it('every table the check walks shows the player words to read', () => {
     const empty = TABLES
@@ -579,8 +684,8 @@ describe('originality: Hexwright is its own game', () => {
     expect(hits.map(describeHit)).toEqual([])
   })
 
-  it('no comment calls the code a copy of another game', () => {
-    const hits = sources.flatMap(file => commentHits(file, read(file)))
+  it('no comment calls the code a copy of another game, or uses its names', () => {
+    const hits = sources.flatMap(file => commentHits(file, sourceOf(file), () => treeOf(file)))
     expect(hits.map(describeHit)).toEqual([])
-  })
+  }, 60_000)
 })

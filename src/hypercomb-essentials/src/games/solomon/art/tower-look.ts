@@ -188,10 +188,10 @@ export function paintTowerBackdrop(x: CanvasRenderingContext2D, w: number, h: nu
     x.strokeStyle = 'rgba(122,59,42,0.32)'
     x.lineCap = 'round'
     for (let i = 0; i < 14; i++) {
-      const rx = rnd() * w, len = h * (0.12 + rnd() * 0.22)
+      const rx = rnd() * w, length = h * (0.12 + rnd() * 0.22)
       x.lineWidth = 1 + rnd() * 1.6
       x.beginPath(); x.moveTo(rx, 0)
-      x.bezierCurveTo(rx + (rnd() - 0.5) * 18, len * 0.4, rx + (rnd() - 0.5) * 18, len * 0.7, rx + (rnd() - 0.5) * 10, len)
+      x.bezierCurveTo(rx + (rnd() - 0.5) * 18, length * 0.4, rx + (rnd() - 0.5) * 18, length * 0.7, rx + (rnd() - 0.5) * 10, length)
       x.stroke()
     }
   } else if (look === 'kiln') {
@@ -617,11 +617,11 @@ function vent(ctx: CanvasRenderingContext2D, c: Cell, time: number, gust: { dir:
   const lift = gust.dir === 0 ? 0 : gust.warn ? gust.k * 0.6 : 1
   const dir = gust.dir || 1
   const flap = Math.sin(time * (gust.dir ? 18 : 3)) * (1 + lift * 2)
-  const len = 9 + lift * 3
+  const length = 9 + lift * 3
   ctx.fillStyle = '#d0453a'
   ctx.beginPath()
   ctx.moveTo(px, top)
-  ctx.quadraticCurveTo(px + dir * len * 0.5, top + 2 + flap - lift * 3 + (1 - lift) * 4, px + dir * len, top + 3 + flap * 0.5 + (1 - lift) * 6)
+  ctx.quadraticCurveTo(px + dir * length * 0.5, top + 2 + flap - lift * 3 + (1 - lift) * 4, px + dir * length, top + 3 + flap * 0.5 + (1 - lift) * 6)
   ctx.lineTo(px, top + 6)
   ctx.closePath(); ctx.fill()
   ctx.strokeStyle = C.ink; ctx.lineWidth = 0.9; ctx.stroke()
@@ -867,15 +867,15 @@ function drawGusts(ctx: CanvasRenderingContext2D, world: RoomWorld, w: number, h
   const n = gust.warn ? 8 : 22
   for (let i = 0; i < n; i++) {
     const speed = 260 + (i % 5) * 60
-    const len = 18 + (i % 4) * 14
+    const length = 18 + (i % 4) * 14
     const lane = (sol_hash(i * 7) * h) | 0
-    const travel = (time * speed + sol_hash(i) * (w + len)) % (w + len * 2)
-    const x0 = gust.dir > 0 ? travel - len : w - travel + len
+    const travel = (time * speed + sol_hash(i) * (w + length)) % (w + length * 2)
+    const x0 = gust.dir > 0 ? travel - length : w - travel + length
     ctx.strokeStyle = `rgba(220,235,255,${(0.35 * strength * (0.5 + sol_hash(i * 3) * 0.5)).toFixed(3)})`
     ctx.lineWidth = 0.8 + (i % 3) * 0.5
     ctx.beginPath()
     ctx.moveTo(x0, lane)
-    ctx.quadraticCurveTo(x0 + gust.dir * len * 0.5, lane - 2 * Math.sin(time * 4 + i), x0 + gust.dir * len, lane)
+    ctx.quadraticCurveTo(x0 + gust.dir * length * 0.5, lane - 2 * Math.sin(time * 4 + i), x0 + gust.dir * length, lane)
     ctx.stroke()
   }
   // dust motes riding it

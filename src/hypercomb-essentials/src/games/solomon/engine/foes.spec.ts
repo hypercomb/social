@@ -61,7 +61,7 @@ function testGoblinCrush(): void {
 }
 
 function testGargoil(): void {
-  // scan-pause at a ledge (Dana far below — never triggers a shot)
+  // scan-pause at a ledge (Wren far below — never triggers a shot)
   const scanRoom = new Engine(fromAscii('gargoilScan', [
     '################',
     '#D.............#',

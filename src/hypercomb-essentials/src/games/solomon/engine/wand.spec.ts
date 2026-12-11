@@ -141,7 +141,7 @@ function testSecrets(): void {
   const e = new Engine(level)
   e.update(SIM_DT)
   e.facing = 1
-  // walk next to the secret cell: teleport Dana so his wand targets (5,3)
+  // walk next to the secret cell: teleport Wren so her wand targets (5,3)
   e.player.x = 4 * TILE + (TILE - e.player.w) / 2
   const r = e.cast()
   const secretItem = e.items.find(i => i.secret)!

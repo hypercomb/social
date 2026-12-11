@@ -144,8 +144,8 @@ function foe_imp(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
   for (let i = 0; i < 5; i++) {
     const a = -Math.PI / 2 + (i - 2) * 0.42 + waddle
     const bx = cx + Math.cos(a) * podW * 0.42, by = podTop + 4 + Math.sin(a) * 2.6
-    const len = (4.6 + (i === 2 ? 1.2 : 0)) * thornK
-    const tx = bx + Math.cos(a) * len, ty = by + Math.sin(a) * len
+    const length = (4.6 + (i === 2 ? 1.2 : 0)) * thornK
+    const tx = bx + Math.cos(a) * length, ty = by + Math.sin(a) * length
     poly(ctx, IMP.thorn, bx - Math.sin(a) * 1.6, by + Math.cos(a) * 1.6, tx, ty, bx + Math.sin(a) * 1.6, by - Math.cos(a) * 1.6)
     ink(ctx, 0.9)
   }
@@ -578,15 +578,15 @@ function foe_hare(ctx: CanvasRenderingContext2D, x: number, y: number, w: number
 }
 
 /** One long hare ear with a dark tip, standing from (x, y). */
-function hareEar(ctx: CanvasRenderingContext2D, x: number, y: number, d: number, lean: number, len: number, fur: string): void {
+function hareEar(ctx: CanvasRenderingContext2D, x: number, y: number, d: number, lean: number, length: number, fur: string): void {
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(lean - d * 0.25)
   const ear = (): void => {
     ctx.beginPath()
     ctx.moveTo(-1.6, 0)
-    ctx.quadraticCurveTo(-2.6, -len * 0.6, 0, -len)
-    ctx.quadraticCurveTo(2.6, -len * 0.6, 1.6, 0)
+    ctx.quadraticCurveTo(-2.6, -length * 0.6, 0, -length)
+    ctx.quadraticCurveTo(2.6, -length * 0.6, 1.6, 0)
     ctx.closePath()
   }
   ear()
@@ -596,9 +596,9 @@ function hareEar(ctx: CanvasRenderingContext2D, x: number, y: number, d: number,
   ear()
   ctx.clip()
   ctx.fillStyle = HARE.tip
-  ctx.fillRect(-4, -len - 1, 8, len * 0.3)
+  ctx.fillRect(-4, -length - 1, 8, length * 0.3)
   ctx.fillStyle = '#d9a0a0'                                        // the inner ear
-  ctx.beginPath(); ctx.ellipse(0.2, -len * 0.45, 0.7, len * 0.26, 0, 0, Math.PI * 2); ctx.fill()
+  ctx.beginPath(); ctx.ellipse(0.2, -length * 0.45, 0.7, length * 0.26, 0, 0, Math.PI * 2); ctx.fill()
   ctx.restore()
   ear()
   ink(ctx, 1)
@@ -874,13 +874,13 @@ function foe_fizz(ctx: CanvasRenderingContext2D, x: number, y: number, w: number
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2)
   ink(ctx, 1.3)
   // the fuse: a short cord curling up from the top, burning down
-  const len = 2 + 6 * fuse
+  const length = 2 + 6 * fuse
   const fx0 = cx + r * 0.2, fy0 = cy - r + 0.4
-  const fx1 = fx0 + Math.sin(time * 5) * 0.8 + len * 0.35, fy1 = fy0 - len
+  const fx1 = fx0 + Math.sin(time * 5) * 0.8 + length * 0.35, fy1 = fy0 - length
   ctx.strokeStyle = INK
   ctx.lineWidth = 2.4
   ctx.lineCap = 'round'
-  ctx.beginPath(); ctx.moveTo(fx0, fy0); ctx.quadraticCurveTo(fx0 - 1.5, fy0 - len * 0.6, fx1, fy1); ctx.stroke()
+  ctx.beginPath(); ctx.moveTo(fx0, fy0); ctx.quadraticCurveTo(fx0 - 1.5, fy0 - length * 0.6, fx1, fy1); ctx.stroke()
   ctx.strokeStyle = '#c9a27a'
   ctx.lineWidth = 1.1
   ctx.stroke()
@@ -1152,16 +1152,16 @@ function prop_warren(ctx: CanvasRenderingContext2D, x: number, y: number, time: 
     ctx.beginPath(); ctx.rect(x, y - TILE, TILE, TILE * 2 - TILE * 0.13 - (TILE - (base - y))); ctx.clip()
     for (const s of [-1, 1]) {
       const ex = cx + s * 2.6, ey = base - TILE * 0.12
-      const len = 4 + peek * 9
+      const length = 4 + peek * 9
       ctx.save()
       ctx.translate(ex, ey)
       ctx.rotate(s * (0.18 + Math.sin(time * 6 + s) * 0.06))
       ctx.beginPath()
-      ctx.moveTo(-1.5, 0); ctx.quadraticCurveTo(-2.2, -len * 0.6, 0, -len); ctx.quadraticCurveTo(2.2, -len * 0.6, 1.5, 0)
+      ctx.moveTo(-1.5, 0); ctx.quadraticCurveTo(-2.2, -length * 0.6, 0, -length); ctx.quadraticCurveTo(2.2, -length * 0.6, 1.5, 0)
       ctx.closePath()
       ctx.fillStyle = WARREN.ear
       ctx.fill()
-      ctx.save(); ctx.clip(); ctx.fillStyle = WARREN.earTip; ctx.fillRect(-3, -len - 1, 6, len * 0.3); ctx.restore()
+      ctx.save(); ctx.clip(); ctx.fillStyle = WARREN.earTip; ctx.fillRect(-3, -length - 1, 6, length * 0.3); ctx.restore()
       ink(ctx, 1)
       ctx.restore()
     }

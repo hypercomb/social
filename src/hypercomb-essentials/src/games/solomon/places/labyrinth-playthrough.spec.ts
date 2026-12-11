@@ -8,7 +8,7 @@ import { RpgOverworld } from './rpg-overworld.js'
 import { GOLDEN_WRITE, INPUT_BIT, Trace, fnvText, hex8, readGolden, writeGolden } from './golden-trace.test.js'
 
 /** The room as it stands, for a route that loses its footing: stone `#`,
- *  brick `B`/`b`, a pickup `i`, a foe `E`, Dana `@`. */
+ *  brick `B`/`b`, a pickup `i`, a foe `E`, Wren `@`. */
 function picture(engine: Engine): string {
   const dana = { col: Math.floor((engine.player.x + engine.player.w / 2) / TILE), row: Math.floor((engine.player.y + engine.player.h - 1) / TILE) }
   const rows: string[] = []
@@ -152,7 +152,7 @@ ${before}`)
     if (result.kind !== 'travelled') throw new Error(`${result.message} at ${this.location()}`)
   }
 
-  /** A buried find is in the open (and, if Dana stood in it, taken). */
+  /** A buried find is in the open (and, if Wren stood in it, taken). */
   found(kind: ItemKind, col: number, row: number): { hidden: boolean; taken: boolean } {
     const item = this.engine.items.find(candidate => candidate.kind === kind && candidate.col === col && candidate.row === row)
     if (!item) throw new Error(`No ${kind} at ${col},${row} in ${this.location()}`)

@@ -201,9 +201,9 @@ function boss_taproot(ctx: CanvasRenderingContext2D, x: number, y: number, w: nu
   for (let i = 0; i < 5; i++) {
     const s = i - 2
     const a = -Math.PI / 2 + s * (0.34 + 0.28 * splay) + Math.sin(time * 1.8 + i) * 0.04
-    const len = h * (0.25 - Math.abs(s) * 0.02)
+    const length = h * (0.25 - Math.abs(s) * 0.02)
     const bx = bcx + s * R * 0.24, by = bcy - R * 0.84
-    bramble(ctx, bx, by, a, len, s, splay, p.phase2, time + i)
+    bramble(ctx, bx, by, a, length, s, splay, p.phase2, time + i)
   }
   // the knot-hole eyes and a crooked knot of a mouth, turned the way it walks
   const ex0 = bcx + f * R * 0.2, ey = bcy - R * 0.06
@@ -241,22 +241,22 @@ function boss_taproot(ctx: CanvasRenderingContext2D, x: number, y: number, w: nu
 
 /** One bramble cane from (x, y) along angle `a`: an inked, curling stem with
  *  thorns along its outer side and a three-leaf tuft at its tip. */
-function bramble(ctx: CanvasRenderingContext2D, x: number, y: number, a: number, len: number, side: number, splay: number, worn: boolean, seed: number): void {
+function bramble(ctx: CanvasRenderingContext2D, x: number, y: number, a: number, length: number, side: number, splay: number, worn: boolean, seed: number): void {
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(a)
   const curl = (side === 0 ? 0.18 : Math.sign(side) * 0.32) * (1.3 - splay * 0.6)
-  const tipX = len, tipY = curl * len
+  const tipX = length, tipY = curl * length
   const cane = (): void => {
     ctx.beginPath()
     ctx.moveTo(0, 0)
-    ctx.bezierCurveTo(len * 0.35, -curl * len * 0.5, len * 0.7, curl * len * 0.2, tipX, tipY)
+    ctx.bezierCurveTo(length * 0.35, -curl * length * 0.5, length * 0.7, curl * length * 0.2, tipX, tipY)
   }
   ctx.lineCap = 'round'
   cane(); ctx.strokeStyle = INK; ctx.lineWidth = 4.4; ctx.stroke()
   cane(); ctx.strokeStyle = TAPROOT.bramble; ctx.lineWidth = 2.4; ctx.stroke()
   for (const k of [0.3, 0.55, 0.78]) {                              // thorns, hooked back toward the root
-    const px = len * k, py = curl * len * (k < 0.5 ? -0.25 * k * 2 : (k - 0.5) * 0.8)
+    const px = length * k, py = curl * length * (k < 0.5 ? -0.25 * k * 2 : (k - 0.5) * 0.8)
     const out = (k * 10 | 0) % 2 === 0 ? -1 : 1
     ctx.beginPath()
     ctx.moveTo(px - 1.6, py); ctx.lineTo(px - 2.4, py + out * 3.2); ctx.lineTo(px + 1.2, py)
@@ -267,7 +267,7 @@ function bramble(ctx: CanvasRenderingContext2D, x: number, y: number, a: number,
   // the leaf tuft at the tip: three small leaves fanned, each with a shade wedge
   ctx.translate(tipX, tipY)
   for (const t of [-0.75, 0, 0.75]) {
-    const lw = len * (t === 0 ? 0.52 : 0.42), lh = lw * 0.44
+    const lw = length * (t === 0 ? 0.52 : 0.42), lh = lw * 0.44
     ctx.save()
     ctx.rotate(t + Math.sin(seed * 1.7) * 0.08)
     const blade = (): void => {
@@ -780,24 +780,24 @@ function boss_weathercock(ctx: CanvasRenderingContext2D, x: number, y: number, w
   // the tail fan behind: four arrow-feathers, each a shaft ending in a barbed head
   for (let i = 0; i < 4; i++) {
     const a = -Math.PI * (0.55 + i * 0.12) + (p.wind !== 0 ? Math.sin(time * 14 + i) * 0.05 : 0)
-    const len = (24 - i * 2) * S
+    const length = (24 - i * 2) * S
     ctx.save()
     ctx.translate(-10 * S, 0)
     ctx.rotate(a)
     ctx.beginPath()
     ctx.moveTo(0, -1.6 * S)
-    ctx.lineTo(len * 0.62, -1.6 * S)
-    ctx.lineTo(len * 0.55, -5.2 * S)
-    ctx.lineTo(len, 0)
-    ctx.lineTo(len * 0.55, 5.2 * S)
-    ctx.lineTo(len * 0.62, 1.6 * S)
+    ctx.lineTo(length * 0.62, -1.6 * S)
+    ctx.lineTo(length * 0.55, -5.2 * S)
+    ctx.lineTo(length, 0)
+    ctx.lineTo(length * 0.55, 5.2 * S)
+    ctx.lineTo(length * 0.62, 1.6 * S)
     ctx.lineTo(0, 1.6 * S)
     ctx.closePath()
     ctx.fillStyle = i % 2 === 0 ? WEATHERCOCK.tail : WEATHERCOCK.tailShade
     ctx.fill()
     ink(ctx, 1.2)
     ctx.fillStyle = 'rgba(255,255,255,0.3)'                         // a glint along the shaft
-    ctx.fillRect(len * 0.1, -1 * S, len * 0.45, 0.8 * S)
+    ctx.fillRect(length * 0.1, -1 * S, length * 0.45, 0.8 * S)
     ctx.restore()
   }
   // the body: a plump tin breast, rivets along the seam

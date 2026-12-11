@@ -24,7 +24,7 @@ import { COMBAT_SKILLS, EMPTY, WALL, type CombatSkillId, type EnemySpawn, type I
 
 // ── the fixture room ─────────────────────────────────────────────────────
 // A bordered box, floor along the second-to-last row, everything else EMPTY.
-// Most tests place Dana/foes by directly writing their x/y after construction
+// Most tests place Wren/foes by directly writing their x/y after construction
 // (pixel-exact control) rather than trusting spawn()'s col/row rounding.
 
 const COLS = 20
@@ -57,7 +57,7 @@ function withStand(opts?: Parameters<typeof level>[0]): Engine {
   return engine
 }
 
-/** Place a foe's centre at an exact pixel offset from Dana's own centre. */
+/** Place a foe's centre at an exact pixel offset from Wren's own centre. */
 function placeFoeNear(engine: Engine, index: number, dx: number, dy: number): void {
   const p = engine.player
   const pcx = p.x + p.w / 2, pcy = p.y + p.h / 2
@@ -284,7 +284,7 @@ describe('the Hush — phases and endings', () => {
     placeFoeNear(engine, 1, 300, 0)   // far away (but still inside the room) — never marked
     engine.update(0)
     expect(engine.battle!.foe).toBe(engine.enemies[0])
-    placeFoeNear(engine, 1, 0, 0)       // now walked into contact with Dana
+    placeFoeNear(engine, 1, 0, 0)       // now walked into contact with Wren
     const lives = engine.lives
     engine.update(0)
     expect(engine.lives).toBe(lives - 1)

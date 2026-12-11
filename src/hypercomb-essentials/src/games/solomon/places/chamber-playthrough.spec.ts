@@ -551,7 +551,7 @@ describe.each(FRAMES)('walkthroughs at dt=%s', dt => {
     // The seal itself (sealOpen()) is defined over the four corner rune
     // cells only — the two under-stone 'q' plates (10,6)/(14,6) are "a
     // normal rune plate" once their block leaves, castable for the full
-    // hexagram, but chamber.ts's own #sealCells never counts them (only
+    // ring of six plates, but chamber.ts's own #sealCells never counts them (only
     // literal 'r'-glyph cells), so the four corners alone open the seal.
     p.castFrom(10, 1, 'down') // -> (10,2)
     p.castFrom(14, 1, 'down') // -> (14,2)
@@ -561,7 +561,7 @@ describe.each(FRAMES)('walkthroughs at dt=%s', dt => {
     expect(model.sealOpen()).toBe(true)
     expect(lastCast.events.some(e => e.kind === 'finale')).toBe(true)
     p.push('east-stone', 'down', 1) // clear (14,6) for the optional flourish cast
-    p.castFrom(10, 5, 'down') // -> (10,6), the hexagram's remaining two plates,
+    p.castFrom(10, 5, 'down') // -> (10,6), the hexagon's remaining two plates,
     p.castFrom(14, 5, 'down') // -> (14,6), purely decorative — not seal-gating
     const claimed = p.claim('accord-crystal')
     events.push(claimed.events as ChamberEvent[])

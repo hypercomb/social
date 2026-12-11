@@ -681,17 +681,17 @@ export class RpgOverworld {
     const { col, row } = this.wandTarget()
     const built = islandTerrainAt(land, col, row)
     const made = WAND_MADE[built]
-    if (!WAND_CELLS.has(built) || !made) return this.result(false, 'The wand stirs, but only cracked bricks, rune plates and rune springs answer it.')
+    if (!WAND_CELLS.has(built) || !made) return this.#result(false, 'The wand stirs, but only cracked bricks, rune plates and rune springs answer it.')
     const cell = row * land.cols + col, stamp = land.stampOf[cell] ?? -1
     const wasOpen = this.sealOpen(stamp)
     const making = !this.#changed.has(cell)
     const after = making ? made : built
-    if (!isWalkableTerrain(after) && this.#overlaps(col, row)) return this.result(false, 'Step back first: the wand will not close the cell you are standing in.')
+    if (!isWalkableTerrain(after) && this.#overlaps(col, row)) return this.#result(false, 'Step back first: the wand will not close the cell you are standing in.')
     if (making) this.#changed.add(cell); else this.#changed.delete(cell)
     const open = this.sealOpen(stamp)
     if (wasOpen && !open && this.sealCells(stamp).some(seal => this.#overlaps(seal.col, seal.row))) {
       if (making) this.#changed.delete(cell); else this.#changed.add(cell)
-      return this.result(false, 'Step out of the doorway first: the seal would close on you.')
+      return this.#result(false, 'Step out of the doorway first: the seal would close on you.')
     }
     const message = open === wasOpen ? WAND_WORDS[after] ?? '' : open ? 'Every plate holds a brick. The seal dissolves.' : 'A plate is empty again, and the seal closes.'
     this.hooks.onMessage?.(message)
@@ -913,12 +913,12 @@ export class RpgOverworld {
   }
   interact(targetId?: string): WorldResult {
     const encounter = targetId ? this.encounters.find(place => place.id === targetId) : this.nearest()
-    if (!encounter) return this.result(false, 'Explore the world. Walk close to a person, shrine or cavern and press E to interact.')
+    if (!encounter) return this.#result(false, 'Explore the world. Walk close to a person, shrine or cavern and press E to interact.')
     // An explicit target (a click on a marker) treats a portal like a
     // completed push (M9); E-with-no-target never reaches one, since
     // nearest() already excludes every portal kind.
     if (targetId !== undefined && this.#leadsIn(encounter) && !this.#actsOn(encounter)) return this.enter(encounter.id)
-    if (!this.near(encounter)) return this.result(false, `Walk closer to ${encounter.name} to interact.`)
+    if (!this.near(encounter)) return this.#result(false, `Walk closer to ${encounter.name} to interact.`)
     if (encounter.kind === 'person') {
       this.met.add(encounter.id)
       this.journal.add(`person:${encounter.id}`)
@@ -960,9 +960,9 @@ export class RpgOverworld {
   }
   answer(npcId: string, choiceIndex: number): WorldResult {
     const person = this.world.people.find(npc => npc.id === npcId)
-    if (!person || !this.near(person)) return this.result(false, 'Walk closer to speak with them.')
+    if (!person || !this.near(person)) return this.#result(false, 'Walk closer to speak with them.')
     this.met.add(person.id); this.journal.add(`person:${person.id}`)
-    if (choiceIndex !== person.correct) return this.result(false, person.retry)
+    if (choiceIndex !== person.correct) return this.#result(false, person.retry)
     this.solved.add(person.id)
     if (person.reward) {
       const key = componentKey(person.reward)
@@ -972,13 +972,13 @@ export class RpgOverworld {
       }
       this.journal.add(key)
     }
-    return this.result(true, person.insight)
+    return this.#result(true, person.insight)
   }
   /** A resident's next line. Something newly true in the story is said
    *  first, once; then they cycle through everything they know by now. */
   talk(residentId: string): WorldResult {
     const resident = this.world.residents.find(candidate => candidate.id === residentId)
-    if (!resident || !this.near(resident)) return this.result(false, 'Walk closer to speak with them.')
+    if (!resident || !this.near(resident)) return this.#result(false, 'Walk closer to speak with them.')
     const later = (resident.later ?? []).map((line, index) => ({ line, key: `${resident.id}:${index}` }))
       .filter(({ line }) => this.hooks.holds?.(line.when) === true)
     const fresh = [...later].reverse().find(({ key }) => !this.#heard.has(key))
@@ -1011,14 +1011,14 @@ export class RpgOverworld {
   }
   fillSocket(shrineId: string, index: number): WorldResult {
     const shrine = this.world.shrines.find(place => place.id === shrineId)
-    if (!shrine || !this.near(shrine)) return this.result(false, 'Walk up to the shrine before placing a piece.')
+    if (!shrine || !this.near(shrine)) return this.#result(false, 'Walk up to the shrine before placing a piece.')
     const component = shrine.components[index]
-    if (!component) return this.result(false, 'That socket is not part of this shrine.')
-    if (this.socketFilled(shrineId, index)) return this.result(true, 'This socket already holds its piece. Your ability remains with you.')
-    if (!this.owns(component)) return this.result(false, `Find the ${componentName(component)} before filling this socket.`)
+    if (!component) return this.#result(false, 'That socket is not part of this shrine.')
+    if (this.socketFilled(shrineId, index)) return this.#result(true, 'This socket already holds its piece. Your ability remains with you.')
+    if (!this.owns(component)) return this.#result(false, `Find the ${componentName(component)} before filling this socket.`)
     this.filledSockets.add(`${shrineId}:${index}`)
     this.journal.add(componentKey(component))
-    return this.result(true, this.shrineStatus(shrineId) === 'open'
+    return this.#result(true, this.shrineStatus(shrineId) === 'open'
       ? `${shrine.name} is complete. The labyrinth is open; your pieces and their knowledge stay with you.`
       : `${componentName(component)} placed. Its ability and knowledge stay with you.`)
   }
@@ -1027,9 +1027,9 @@ export class RpgOverworld {
    *  enter()/dungeon-only enterDungeon() split (M9). */
   enter(id: string): WorldResult {
     const place = this.encounters.find(candidate => candidate.id === id)
-    if (!place || !this.#leadsIn(place)) return this.result(false, 'There is nothing to enter here.')
-    if (!this.near(place)) return this.result(false, `Walk closer to ${place.name} to enter.`)
-    if (!this.hooks.seat(place.id)) return this.result(false, place.kind === 'door' ? place.empty : `${place.name} leads nowhere yet.`)
+    if (!place || !this.#leadsIn(place)) return this.#result(false, 'There is nothing to enter here.')
+    if (!this.near(place)) return this.#result(false, `Walk closer to ${place.name} to enter.`)
+    if (!this.hooks.seat(place.id)) return this.#result(false, place.kind === 'door' ? place.empty : `${place.name} leads nowhere yet.`)
     this.hooks.found?.(place.id)
     this.hooks.onEntrance(place.id)
     return { ok: true, message: `Entering ${place.name}.`, encounter: place }
@@ -1037,15 +1037,15 @@ export class RpgOverworld {
   /** The area-place counterpart of enter() — a Hollow-Grove-shaped push. */
   enterArea(id: string): WorldResult {
     const area = this.world.areas.find(candidate => candidate.id === id)
-    if (!area) return this.result(false, 'There is nothing to enter here.')
+    if (!area) return this.#result(false, 'There is nothing to enter here.')
     const near = Object.values(area.landings).some(landing => Math.hypot(this.player.x - landing.x, this.player.y - landing.y) <= REACH)
-    if (!near) return this.result(false, `Walk closer to ${area.name} to enter.`)
-    if (!this.hooks.seat(area.id)) return this.result(false, area.empty)
+    if (!near) return this.#result(false, `Walk closer to ${area.name} to enter.`)
+    if (!this.hooks.seat(area.id)) return this.#result(false, area.empty)
     this.hooks.found?.(area.id)
     this.hooks.onEntrance(area.id)
     return { ok: true, message: `Entering ${area.name}.` }
   }
-  private result(ok: boolean, message: string): WorldResult { this.hooks.onMessage?.(message); return { ok, message } }
+  #result(ok: boolean, message: string): WorldResult { this.hooks.onMessage?.(message); return { ok, message } }
 
   #overlaps(col: number, row: number): boolean {
     const { x, y } = this.player

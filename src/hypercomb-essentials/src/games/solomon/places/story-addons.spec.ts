@@ -11,7 +11,7 @@ import { WORLDS } from './worlds.js'
 import { LABYRINTHS, ROOMS, squareEntrance } from '../rooms/labyrinth-rooms.js'
 import { fromAscii } from '../rooms/room-format.js'
 
-/** A room as the Designer saves it: a level with Dana's start and a door. */
+/** A room as the Designer saves it: a level with Wren's start and a door. */
 const level = (name: string): unknown => fromAscii(name, [
   '############',
   '#..........#',

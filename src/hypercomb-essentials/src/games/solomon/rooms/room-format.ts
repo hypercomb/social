@@ -22,12 +22,18 @@ export type EnemyKind =
   | 'neul' | 'saramandor' | 'sparkball'
 export interface EnemySpawn extends Cell { kind?: EnemyKind; dir?: 1 | -1 }
 
-// Pickups. `key` opens the door; `jewel` / `treasure` are pure score; `bell`
-// frees a fairy; `jar` / `superjar` load the fireball scroll; `scroll` widens it;
-// `hourglass` / `hourglassHalf` reset the life meter; `fairy` counts toward an
-// extra life; `life` is a 1-up. The meta items: `seal` (a Solomon's Seal, kept
-// permanently), `zodiac` (a constellation panel — clear the room holding it to
-// reach a bonus room), `wings` (Golden Wings — clear holding it to warp ahead).
+// Pickups, by their kind words (the player sees the names in
+// parts/built-ins.ts). `key` (Key) opens the door; `jewel` (Hex gem) and
+// `treasure` (Purse) are pure score; `bell` (Chime) frees a wisp; `jar` /
+// `superjar` (Ember jar / Brimming jar) fill the lantern with embers; `scroll`
+// (Tinder roll) lets it hold one more; `hourglass` / `hourglassHalf` (Wax drop /
+// Half drop) refill the candle to the top or to half; `fairy` (Wisp) counts
+// toward a spare candle; `life` (Spare candle) is one more try. The kept
+// items: `seal` (Glyph, counted at the end), `zodiac` (Star chart, widens
+// the dowsing hum's reach), `wings` (Kite, doubles the candle bonus when the
+// room is cleared holding it). `pageTime` (Sun dial) holds the candle still
+// and `pageSpace` (Moon dial) slows every foe, each for a few seconds;
+// `princess` (the Keeper) wins the climb.
 // A `hidden` item sits inside a brick — destroy the covering block to reveal it.
 export type ItemKind =
   | 'key' | 'jewel' | 'treasure' | 'bell' | 'jar' | 'superjar' | 'scroll'
@@ -49,7 +55,8 @@ export interface ItemSpawn extends Cell {
   gives?: CombatSkillId; needs?: CombatSkillId
 }
 
-// A demon mirror — a generator that emits a steady stream of one foe kind.
+// A rift: a wall crack that sends out a steady stream of one foe kind (the
+// Echo rift for `demonhead`, the Hare warren for `saramandor`).
 export type MirrorKind = 'demonhead' | 'saramandor'
 export interface MirrorSpawn extends Cell { kind?: MirrorKind }
 
@@ -126,7 +133,7 @@ export function cloneTowerLevel(tower: TowerLevel): TowerLevel {
   return JSON.parse(JSON.stringify(tower)) as TowerLevel
 }
 
-/** The stance plus the five things it lets Dana wield — renamed from an
+/** The stance plus the five things it lets Wren wield — renamed from an
  *  earlier draft's `AttainmentId`; nothing else in this repo used that name. */
 export type CombatSkillId = 'stand' | 'ward' | 'sickle' | 'ember' | 'sling' | 'hold'
 export const COMBAT_SKILLS: readonly CombatSkillId[] = ['stand', 'ward', 'sickle', 'ember', 'sling', 'hold']
@@ -135,9 +142,15 @@ export type SpellKind = 'ward' | 'ember' | 'hold'
 
 // ASCII legend (one char per cell):
 //   '#' grey WALL · 'B' orange BRICK · '.'/' ' EMPTY · 'P' player · 'D' door
-//   items:  K key · b bell · j jewel(500) · J jewel(5000) · $ treasure(2000) ·
-//           f jar · F super-jar · / scroll · t hourglass · u half-hourglass ·
-//           + extra life · @ Solomon's Seal · Z constellation panel · W Golden Wings
+//   items:  K `key` Key · b `bell` Chime (frees a wisp) ·
+//           j `jewel` Hex gem (worth 500: the char carries its own value; a
+//             gem with none scores ITEM_SCORE's 400) · J `jewel` Hex gem (5000) ·
+//           $ `treasure` Purse (2000) · f `jar` Ember jar · F `superjar` Brimming
+//           jar · / `scroll` Tinder roll · t `hourglass` Wax drop ·
+//           u `hourglassHalf` Half drop · + `life` Spare candle · @ `seal` Glyph ·
+//           Z `zodiac` Star chart (wider dowsing hum) · W `wings` Kite (double
+//           candle bonus) · T `pageTime` Sun dial · Y `pageSpace` Moon dial ·
+//           R `princess` the Keeper
 //   the Hush's own steles/chests (§5.3) — a barrier has no glyph of its own:
 //           it needs a `needs: CombatSkillId` no single char can carry, so
 //           it rides `AsciiOpts.barriers` instead, exactly like a `deep`
@@ -145,9 +158,11 @@ export type SpellKind = 'ward' | 'ember' | 'hold'
 //           source specs — this file's own established extension point):
 //           A Stele of the Stand · V Ward stele · E Ember stele · H Hold stele ·
 //           S Sickle chest · Q Sling chest
-//   foes:   g goblin · r gargoil · a dragon · s saramandor · h ghost ·
-//           l neul · k sparkball · o demonhead · n panel monster
-//   mirrors: M demonhead mirror · m saramandor mirror
+//   foes:   g `goblin` Bramble imp · r `gargoil` Kiln face · a `dragon` Slag
+//           tortoise · s `saramandor` Flint hare · h `ghost` Murk · l `neul`
+//           Dusk owlet · k `sparkball` Fizz · o `demonhead` Echo · n `panel`
+//           Watch glyph
+//   rifts:  M `demonhead` Echo rift · m `saramandor` Hare warren
 const CHAR_TILE: Record<string, number> = { '#': WALL, 'B': BRICK }
 const CHAR_ENEMY: Record<string, EnemyKind> = {
   g: 'goblin', r: 'gargoil', a: 'dragon', s: 'saramandor', h: 'ghost',

@@ -89,14 +89,14 @@ function paintWall(ctx: CanvasRenderingContext2D, s: number, variant: number): v
   // chisel marks — texture, not structure
   ctx.strokeStyle = 'rgba(28,18,48,0.4)'
   ctx.lineWidth = 0.7
-  const len = 0.08 * s
+  const length = 0.08 * s
   for (let i = 0; i < 3; i++) {
     const hx = sol_hash2(variant, i, 11) * s
     const hy = sol_hash2(variant, i, 29) * s
     const angle = sol_hash2(variant, i, 47) * Math.PI * 2
     ctx.beginPath()
     ctx.moveTo(hx, hy)
-    ctx.lineTo(hx + Math.cos(angle) * len, hy + Math.sin(angle) * len)
+    ctx.lineTo(hx + Math.cos(angle) * length, hy + Math.sin(angle) * length)
     ctx.stroke()
   }
   // one highlight, upper-left

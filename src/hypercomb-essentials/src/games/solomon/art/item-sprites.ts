@@ -182,16 +182,16 @@ function item_chime(ctx: CanvasRenderingContext2D, cx: number, cy: number, time:
   ctx.fillRect(cx - 8, bar - 2, 16, 2.6); ctx.strokeRect(cx - 8, bar - 2, 16, 2.6)
   ctx.beginPath(); ctx.moveTo(cx, bar - 2); ctx.lineTo(cx, bar - 5); ctx.stroke()
   for (let i = 0; i < 3; i++) {
-    const tx = cx - 5 + i * 5, len = 13 - i * 2.5
+    const tx = cx - 5 + i * 5, length = 13 - i * 2.5
     const sway = Math.sin(time * 2.2 + i * 1.3) * 0.12
     ctx.save()
     ctx.translate(tx, bar + 0.6)
     ctx.rotate(sway)
     ctx.strokeStyle = 'rgba(40,30,20,0.8)'; ctx.lineWidth = 0.6
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 2); ctx.stroke()
-    cel(ctx, C.brass, () => ctx.rect(-1.6, 2, 3.2, len), 0, 2 + len / 2, 2.4, 0.9)
+    cel(ctx, C.brass, () => ctx.rect(-1.6, 2, 3.2, length), 0, 2 + length / 2, 2.4, 0.9)
     ctx.fillStyle = 'rgba(255,255,255,0.4)'
-    ctx.fillRect(-1.2, 2.6, 0.8, len - 1.2)
+    ctx.fillRect(-1.2, 2.6, 0.8, length - 1.2)
     ctx.restore()
   }
   // the rings it gives off now and then

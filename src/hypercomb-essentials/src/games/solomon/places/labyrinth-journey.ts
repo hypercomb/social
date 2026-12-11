@@ -47,27 +47,27 @@ const saveObject = (raw: unknown): raw is Record<string, unknown> => !!raw && ty
 const saveInteger = (raw: unknown, max: number): raw is number => typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= max
 export type DoorResult = { kind: 'travelled' | 'locked' | 'out-of-range' | 'inactive'; message: string }
 
-/** How long Dana walks against a solid square that leads in before it takes her. */
+/** How long Wren walks against a solid square that leads in before it takes her. */
 const SQUARE_PUSH = 0.3
 
 /** The ways out of a side-view room — its seated squares, a cavern's mouth
  *  and its way deeper — and who is passing through which. An open square is
  *  passed by stepping into it, as a door is; a solid one (a stone in the
  *  wall, a brick) by walking against it a moment. A way just used is held
- *  until Dana steps away, so arriving never bounces her straight back. */
+ *  until Wren steps away, so arriving never bounces her straight back. */
 export class SquarePasses {
   #push: { id: string; t: number } | null = null
   #held: { id: string; cell: Cell } | null = null
 
   reset(): void { this.#push = null; this.#held = null }
 
-  /** Hold a way until Dana steps clear of it. */
+  /** Hold a way until Wren steps clear of it. */
   hold(id: string, cell: Cell): void {
     this.#push = null
     this.#held = { id, cell }
   }
 
-  /** The way Dana passes into this step, if any — reported once. `ways`
+  /** The way Wren passes into this step, if any — reported once. `ways`
    *  maps each way to its square. */
   step(engine: Engine, ways: ReadonlyMap<string, Cell>, dt: number): string | null {
     if (engine.state !== 'playing') { this.#push = null; return null }
@@ -299,7 +299,7 @@ export class LabyrinthJourney {
 
   // ROOMS ALWAYS START FRESH (jwize, 2026-09-21): leaving a room forgets it —
   // enemies, taken items, found secrets, conjured blocks — so the next visit
-  // plays it from its authored definition. What follows Dana out is exactly
+  // plays it from its authored definition. What follows Wren out is exactly
   // the journey-wide state: her stats (`#bank`), the relics she has collected
   // (`inventory`, each awarded once), and the kit that opens barriers. A room
   // is remembered only while she is standing in it, which is what a save made
@@ -345,7 +345,7 @@ export class LabyrinthJourney {
     // landed on it — without this, a freshly-constructed room's barriers seal
     // against the engine's still-empty class-field `kit` (the constructor's
     // load()→spawn()→applyBarriers() runs BEFORE the Object.assign above ever
-    // reaches it), so a barrier whose attainment Dana already holds would stay
+    // reaches it), so a barrier whose attainment Wren already holds would stay
     // wrongly sealed on both a first visit and a revisit (M6 — a real bug).
     engine.applyBarriers()
     this.room = room
@@ -358,7 +358,7 @@ export class LabyrinthJourney {
     this.#applyGates()
     if (arrival) {
       // Search beside the native destination cell so conjured blocks cannot
-      // strand Dana inside stone on a return visit.
+      // strand Wren inside stone on a return visit.
       const facing = arrival.col >= ROOM_COLS / 2 ? -1 : 1
       const candidates = [
         { col: arrival.col + facing, row: arrival.row },
@@ -373,11 +373,11 @@ export class LabyrinthJourney {
     return true
   }
 
-  /** The door Dana arrived through and has not yet stepped away from — the
+  /** The door Wren arrived through and has not yet stepped away from — the
    *  one door that must not take her straight back. */
   get arrivalDoor(): string | null { return this.#arrivalDoor }
 
-  /** A door Dana is standing in when she is SET DOWN (a spawn, a retry, a
+  /** A door Wren is standing in when she is SET DOWN (a spawn, a retry, a
    *  respawn after a death) counts as her arrival door: every room's start
    *  cell is beside its way back, and touching a door means walking into it,
    *  never being placed in it. */
@@ -423,7 +423,7 @@ export class LabyrinthJourney {
     return this.has(door.requires) ? 'This room’s key opens this door.' : `${describeRequirement(door.requires)} opens this passage.`
   }
 
-  /** The seated square Dana passes into this step, if any — reported once,
+  /** The seated square Wren passes into this step, if any — reported once,
    *  then held until she steps away. An open square is passed by stepping
    *  into it, as a door is; a solid one (a stone in the wall, a brick) by
    *  walking against it a moment. `seated` maps each square of this room

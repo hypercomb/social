@@ -221,7 +221,7 @@ const OVERLAY_V2_FRESH = {
   location: { mode: 'world', dungeon: null },
 } as const
 
-/** A real overlay v2 slot mid-adventure: Dana stands inside a labyrinth room
+/** A real overlay v2 slot mid-adventure: Wren stands inside a labyrinth room
  *  (`sunseed-steps`), has met and solved Mira and opened the Brick Garden's
  *  cache on the island, and has partial/complete progress in both scrolling
  *  caverns. `knowledge` mixes both real sources `#recordRelic`/`onKnowledge`

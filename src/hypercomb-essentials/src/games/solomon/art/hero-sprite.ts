@@ -647,8 +647,8 @@ function wren_hand(ctx: CanvasRenderingContext2D, x: number, y: number, fist: bo
 function wren_arm(ctx: CanvasRenderingContext2D, sx0: number, sy0: number, hx: number, hy: number, bow: number, tone: number, look: HeroLook): void {
   const mx = (sx0 + hx) / 2, my = (sy0 + hy) / 2
   const dx = hx - sx0, dy = hy - sy0
-  const len = Math.hypot(dx, dy) || 1
-  const px = -dy / len, py = dx / len
+  const length = Math.hypot(dx, dy) || 1
+  const px = -dy / length, py = dx / length
   const ex = mx + px * bow, ey = my + py * bow
   ctx.save()
   ctx.lineCap = 'round'
@@ -1108,9 +1108,9 @@ function wren_face(ctx: CanvasRenderingContext2D, cx: number, hy: number, rH: nu
  *  brass hexagon lantern at its head that always hangs level. Returns the
  *  flame's centre, where the light is blitted. */
 function wren_wand(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, flame: string, flameK: number, time: number, look: HeroLook): [number, number] {
-  const len = 10.5
+  const length = 10.5
   const dx = Math.cos(ang), dy = Math.sin(ang)
-  const tx = x + dx * len, ty = y + dy * len
+  const tx = x + dx * length, ty = y + dy * length
   ctx.save()
   ctx.lineCap = 'round'
   ctx.strokeStyle = INK
@@ -1128,7 +1128,7 @@ function wren_wand(ctx: CanvasRenderingContext2D, x: number, y: number, ang: num
   ctx.strokeStyle = sol_shade(look.staff, 0.35)                    // the worn bright edge
   ctx.lineWidth = 0.7
   ctx.beginPath()
-  ctx.moveTo(x + dx * len * 0.3 - dy * 0.5, y + dy * len * 0.3 + dx * 0.5 - 0.5)
+  ctx.moveTo(x + dx * length * 0.3 - dy * 0.5, y + dy * length * 0.3 + dx * 0.5 - 0.5)
   ctx.lineTo(tx - dy * 0.5, ty + dx * 0.5 - 0.5)
   ctx.stroke()
   ctx.restore()

@@ -364,7 +364,7 @@ describe('combat state — engine-level (stage 1); LabyrinthJourney integration 
     engine.kit.push('stand', 'sickle')
     engine.weapon = 'sickle'
     engine.lives = 2
-    engine.life = 1   // one more tick of drain kills Dana and calls spawn()
+    engine.life = 1   // one more tick of drain kills Wren and calls spawn()
     engine.update(1)
     expect(engine.lives).toBe(1)
     expect(engine.kit).toEqual(['stand', 'sickle'])

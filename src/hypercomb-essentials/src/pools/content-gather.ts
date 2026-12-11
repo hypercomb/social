@@ -228,7 +228,8 @@ async function closeOver<T>(family: ContentFamily<T>, value: T, closure: readonl
       atoms.set(sig, bytes)
     }
     if (!family.complete) return { ok: true, value: current }
-    const done = family.complete(current, atoms)
+    let done: ReturnType<NonNullable<ContentFamily<T>['complete']>>
+    try { done = family.complete(current, atoms) } catch { done = { ok: false, code: 'bad-text' } }
     if (!done.ok) return done
     current = done.value
     wanted = [...new Set(done.more ?? [])].filter(sig => !atoms.has(sig))
@@ -268,7 +269,11 @@ async function admit<T>(
   const members: ContentMember<T>[] = []
   const setAside: ContentMember<T>[] = []
   for (const member of claims) {
-    const id = family.idOf?.(member.value) ?? null
+    let id: string | null
+    try { id = family.idOf?.(member.value) ?? null } catch {
+      refused.push({ sig: member.sig, source: member.source, host: member.hosts[0] ?? null, code: 'bad-text' })
+      continue
+    }
     if (id !== null) {
       if (claimed.has(id)) { refused.push({ sig: member.sig, source: member.source, host: member.hosts[0] ?? null, code: 'id-taken' }); continue }
       claimed.add(id)
@@ -288,8 +293,11 @@ async function admit<T>(
 /**
  * Gathers one family. `first`: the shipped members and the participant's own
  * (waiting at most a second for the store), never the network. `full`: those
- * and every member the zones offer. Each starts when first asked for, so a
- * caller that wants only one pays for only one. Neither throws.
+ * and every member the zones offer, waiting for the store however long it
+ * takes, so it never says done without the participant's own. Each starts
+ * when first asked for, so a caller that wants only one pays for only one.
+ * Neither throws: a family whose `read`, `complete` or `idOf` throws refuses
+ * that one member.
  */
 export function gatherContent<T>(family: ContentFamily<T>, input: ContentGatherInput): {
   readonly first: Promise<ContentAnswer<T>>
@@ -309,15 +317,18 @@ export function gatherContent<T>(family: ContentFamily<T>, input: ContentGatherI
     return admit(family, unionOf([await shipped(), mine.found]), mine.refused, input.off, local, 'none')
   }
 
+  /** The participant's own members, however long the store takes. */
+  const allOwn = (): ReturnType<typeof ownCandidates> => own().catch(() => ({ found: [], refused: [] }))
+
   const answerFull = async (): Promise<ContentAnswer<T>> => {
     const zones = [...input.zones]
     if (zones.length === 0) {
-      const mine = await within(own(), OWN_WAIT_MS, { found: [], refused: [] })
+      const mine = await allOwn()
       return admit(family, unionOf([await shipped(), mine.found]), mine.refused, input.off, local, 'none')
     }
     const io = input.io ?? memoizedOfferedReadIo()
     const offered = await readOfferedPools(zones, family.meaning, { io, maxMemberBytes: family.maxBytes })
-    const mine = await within(own(), OWN_WAIT_MS, { found: [], refused: [] })
+    const mine = await allOwn()
     const fromHosts: Candidate[] = offered.map(member => ({ sig: member.sig, bytes: member.bytes, source: 'offered' as const, hosts: [...member.hosts] }))
     return admit(family, unionOf([await shipped(), mine.found, fromHosts]), mine.refused, input.off, { io, store: input.store }, 'done')
   }
