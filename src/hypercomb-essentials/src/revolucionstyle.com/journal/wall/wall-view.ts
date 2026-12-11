@@ -1,44 +1,59 @@
 // revolucionstyle.com/journal/wall/wall-view.ts
 //
-// THE WALL, DRAWN (W1-10). A table of entries you can lift and turn over, not
-// a grid (documentation/journal-art-direction.md, section 1: rich interaction,
-// not work UX). Each smoke is a card of paper lying loose on the table, a
-// little turned, with a soft shadow under it, gathered under the cigar it was
-// (wall-read.ts `wallGroups`), whose name is a paper label set on the table.
-// Until the artifacts give stills, a card's face carries its words; a card is
-// never live 3D.
+// THE WALL, DRAWN (W1-10, made a table by W1-RICH). A table of entries you
+// lift and turn over, not a grid (documentation/journal-art-direction.md,
+// section 1: rich interaction, not work UX). The table is a linen-covered
+// board in the window's light. Each smoke is a printed card of paper; the
+// cards of one cigar (wall-read.ts `wallGroups`) lie in a PILE, slid one over
+// the next so each shows its words, and the cigar's BAND is laid across the
+// top of the pile: gold foil with a paper cartouche that carries the cigar's
+// name and how many smoked it. Until the artifacts give stills, a card's face
+// carries its words; a card is never live 3D.
 //
-//   - Under the pointer a card rises, its shadow lengthens and it tilts toward
-//     the pointer; let go, it settles back where it lay.
-//   - Pressed (a click, a tap, Enter or Space) it turns over. Its back says
-//     where it came from, and, on a row of a pool this reader opened, offers
-//     to hide it from the pool's readers, saying in visible words what that
-//     does. Escape or "Turn back" turns it face up again. One card is turned
-//     at a time.
-//   - The table is left by Escape or by a quiet "Close" mark; sources are
-//     chosen through a quiet "Choose sources" mark, never a row of chips.
-//   - A Hide just done can be taken back ("Undo"); a source that did not
-//     answer is named, with "Try again"; an empty table is one blank card
-//     inviting the first entry, with one press to write it.
-//   - Reduced motion: nothing travels or tilts; a card turning over is a
-//     cross-fade, and a lift is its shadow alone.
+//   - Cards are dealt onto the table as they arrive: each slides in from the
+//     upper left and settles at its own small turn (the same for every reader
+//     of the same row). Only a card not seen before is dealt; a redraw leaves
+//     the table as it lies.
+//   - Under the pointer (or the focus) a card is lifted out of its pile: it
+//     rises, straightens, tilts toward the pointer and its shadow lengthens;
+//     let go, it settles back where it lay.
+//   - Pressed (a click, a tap, Enter or Space) it turns over and the pile
+//     opens under it so its back can be read: where it came from, and, on a
+//     row of a pool this reader opened, the offer to lay it face down for
+//     every reader of the pool, saying in visible words what that does.
+//     Escape or "Turn back" turns it face up again. One card is turned at a
+//     time.
+//   - HIDE IS LAYING THE CARD FACE DOWN. Hidden, the card stays on the table
+//     where it lay, its back up, flat to the cloth, stamped as hidden from
+//     your readers, with one press to turn it face up again (the same as the
+//     Undo beside what was said). It leaves the table with the next read.
+//   - The table is left by Escape or by its Close tab; sources are chosen
+//     through the "Choose sources" tab, never a row of chips.
+//   - A source that did not answer is named on a slip, with "Try again"; an
+//     empty table is one blank card inviting the first entry, with one press
+//     to write it.
+//   - Reduced motion: nothing is dealt, travels or tilts; a card turning over
+//     is a cross-fade, and a lift is its shadow alone.
 //
 // And as everywhere in the journal: a count is said only above zero; nothing is
-// cut silently (a long name wraps); focus is always visible and never lost (a
-// redraw puts it back where it was, or on the nearest thing that is still
-// there); anything pressed is at least 2.75rem each way; every colour, size,
-// space and time is a role of the look (decor/look/journal-look.ts); every
-// word is a key under `journal.wall.`.
+// cut silently (a long name wraps, and the part of a card a pile covers holds
+// no words); focus is always visible and never lost (a redraw puts it back
+// where it was, or on the nearest thing that is still there); anything
+// pressed is at least 2.75rem each way; every colour, size, space and time is
+// a role of the look (decor/look/journal-look.ts), the band's foil the look's
+// brass; every word is a key under `journal.wall.`.
 //
 // Framework-free and pure DOM: it owns its own listeners and nothing else. It
 // reads nothing and registers nothing; wall-mount.ts hands it what to show.
 
 import {
   EASE,
+  MATERIAL_TINT,
   MOTION,
   RADIUS,
   SPACE,
   TOUCH_MIN_REM,
+  TYPE,
   easeCss,
   elevation,
   focusRing,
@@ -47,6 +62,8 @@ import {
   lookVar,
   lookVars,
   rem,
+  type LookToken,
+  type TypeStyle,
 } from '../../decor/look/journal-look.js'
 import { journalWord } from '../words/journal-words.js'
 import type { WallCard, WallGroup } from './wall-read.js'
@@ -71,6 +88,9 @@ export interface WallViewState {
   readonly failed?: boolean
   /** The last Hide can be taken back. */
   readonly undoable?: boolean
+  /** The card just hidden, by signature: it lies face down in its pile (it
+   *  is in `groups`, and counted nowhere) until the next read. */
+  readonly facedown?: string
 }
 
 export interface WallViewActions {
@@ -139,118 +159,208 @@ const reducedMotion = (): boolean => {
   try { return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true } catch { return false }
 }
 
-const TILT_DEG = 7
-const PRESS = `font:${fontOf('control')};min-width:${rem(TOUCH_MIN_REM)};min-height:${rem(TOUCH_MIN_REM)};cursor:pointer;`
-const STATE = `${MOTION.state}ms ${easeCss(EASE.arrive)}`
+// ── the sheet ─────────────────────────────────────────────────────────
 
+const TILT_DEG = 7
+const R = ROOT
+const v = (token: LookToken): string => lookVar(token)
+/** A colour with what is behind it showing through. */
+const veil = (colour: string, percent: number): string => `color-mix(in srgb,${colour} ${percent}%,transparent)`
+/** Two colours mixed, `percent` of the first. */
+const blend = (one: string, other: string, percent: number): string => `color-mix(in srgb,${one} ${percent}%,${other})`
+const PRESS = `font:${fontOf('control')};min-width:${rem(TOUCH_MIN_REM)};min-height:${rem(TOUCH_MIN_REM)};cursor:pointer;`
+const ARRIVE = easeCss(EASE.arrive)
+const STATE = `${MOTION.state}ms ${ARRIVE}`
+const BRASS = MATERIAL_TINT.brass
+
+/** Paper in the window's light: the plate, a little deeper away from it. */
+const PAPER = `linear-gradient(160deg,${v('plate')} 0%,${v('plate')} 46%,${blend(v('plate'), v('sunk'), 55)} 100%)`
+/** The fibre of the sheet, barely there. */
+const FIBRE = `repeating-linear-gradient(112deg,transparent 0 ${rem(0.4375)},${veil(v('sunk'), 40)} ${rem(0.4375)} ${rem(0.5)})`
+/** The frame printed inside a card's edge, past a margin of plate. Printed, not a boundary: the card's edge is its paper and its shadow. */
+const FRAME = `inset 0 0 0 ${rem(0.3125)} ${v('plate')},inset 0 0 0 ${rem(0.375)} ${v('hairline')}`
+/** The frame of a tab that is pressed: gilt, so the press holds its edge on paper. */
+const TAB = `inset 0 0 0 ${rem(0.1875)} ${v('plate')},inset 0 0 0 ${rem(0.25)} ${v('gilt')}`
+/** A card's back: a printed lattice on the deeper paper. */
+const LATTICE = [
+  `repeating-linear-gradient(45deg,${veil(v('gilt'), 18)} 0 ${rem(0.0625)},transparent ${rem(0.0625)} ${rem(0.625)})`,
+  `repeating-linear-gradient(-45deg,${veil(v('gilt'), 18)} 0 ${rem(0.0625)},transparent ${rem(0.0625)} ${rem(0.625)})`,
+].join(',')
+/** The cloth on the table: a fine weave in its own grounds, the window's light upper left. */
+const CLOTH = [
+  `radial-gradient(120% 90% at 8% 0%,${veil(v('groundLit'), 92)} 0%,transparent 58%)`,
+  `radial-gradient(130% 110% at 100% 100%,${veil(v('groundFar'), 95)} 0%,transparent 60%)`,
+  `repeating-linear-gradient(0deg,${veil(v('groundFar'), 45)} 0 ${rem(0.0625)},transparent ${rem(0.0625)} ${rem(0.1875)})`,
+  `repeating-linear-gradient(90deg,${veil(v('groundFar'), 38)} 0 ${rem(0.0625)},transparent ${rem(0.0625)} ${rem(0.25)})`,
+].join(',')
+/** A cigar band's foil: the look's brass, lit along its top, embossed with fine stripes, rimmed. */
+const FOIL = [
+  `linear-gradient(180deg,${veil(BRASS.bright, 90)} 0%,transparent 40%,transparent 62%,${veil(BRASS.shade, 75)} 100%)`,
+  `repeating-linear-gradient(90deg,transparent 0 ${rem(0.3125)},${veil(BRASS.shade, 26)} ${rem(0.3125)} ${rem(0.375)})`,
+  `linear-gradient(180deg,${BRASS.shade} 0 ${rem(0.1875)},transparent ${rem(0.1875)} calc(100% - ${rem(0.1875)}),${BRASS.shade} calc(100% - ${rem(0.1875)}))`,
+].join(',')
+/** A brass head: a pin through a card into the table. */
+const PIN = `radial-gradient(circle at 35% 30%,${BRASS.bright} 0%,${BRASS.base} 55%,${BRASS.shade} 100%)`
+/** The cartouche's name: the title's face, a little smaller to sit on a band. */
+const BAND_NAME: TypeStyle = { ...TYPE.title, size: 1.25, line: 1.25 }
+/** How much of each card's foot holds no words, and how much of it the card after covers. */
+const TAIL = 3.25
+const TUCK = 2.5
+
+// Small words on a card or a band (its date, its hint, its name on the back,
+// the band's counts) are written darker and a little heavier than the
+// look's caption: the quiet ink passes by its colour, but thin italic
+// strokes on ruled paper read under 4.5 on the still itself.
+const SMALL: TypeStyle = { ...TYPE.caption, weight: 500 }
 const STYLE = `
-.${ROOT}{position:absolute;inset:0;overflow:auto;box-sizing:border-box;
-  background:radial-gradient(120% 90% at 12% 0%,${lookVar('groundLit')} 0%,${lookVar('ground')} 55%,${lookVar('groundFar')} 100%);
-  color:${lookVar('inkPlain')};font:${fontOf('body')};
+.${R}{position:absolute;inset:0;overflow:auto;box-sizing:border-box;
+  background-color:${v('ground')};background-image:${CLOTH};
+  color:${v('inkPlain')};font:${fontOf('body')};
   padding:${rem(SPACE.xl)} ${rem(SPACE.xl)} ${rem(SPACE.xxxl)};--sway:1;}
-.${ROOT} *{box-sizing:border-box;}
-.${ROOT}:focus-visible{${focusRing()};outline-offset:${rem(-SPACE.xs)};}
-.${ROOT}-head{display:flex;flex-wrap:wrap;align-items:flex-start;gap:${rem(SPACE.sm)} ${rem(SPACE.lg)};max-width:76rem;margin:0 auto ${rem(SPACE.lg)};}
-.${ROOT}-heading{flex:1 1 18rem;min-width:0;}
-.${ROOT}-title{margin:0;font:${fontOf('header')};color:${lookVar('inkLoud')};overflow-wrap:anywhere;}
-.${ROOT}-lead{margin:${rem(SPACE.xs)} 0 0;font:${fontOf('caption')};color:${lookVar('inkQuiet')};}
-.${ROOT}-total{margin:${rem(SPACE.sm)} 0 0;font:${fontOf('label')};letter-spacing:0.05rem;text-transform:uppercase;color:${lookVar('inkQuiet')};}
-.${ROOT}-total:empty{display:none;}
-.${ROOT}-marks{display:flex;flex-wrap:wrap;align-items:center;gap:${rem(SPACE.xs)};margin-inline-start:auto;}
-.${ROOT}-mark{${PRESS}padding:0 ${rem(SPACE.sm)};background:transparent;border:0;border-radius:${RADIUS.control};
-  color:${lookVar('inkQuiet')};text-decoration:underline;text-decoration-color:transparent;text-underline-offset:${rem(SPACE.xs)};
-  transition:color ${STATE},text-decoration-color ${STATE};}
-.${ROOT}-mark:hover{color:${lookVar('inkLoud')};text-decoration-color:currentColor;}
-.${ROOT}-mark:focus-visible{${focusRingCased()};}
-.${ROOT}-notice{max-width:76rem;margin:0 auto ${rem(SPACE.lg)};display:flex;flex-direction:column;gap:${rem(SPACE.xs)};}
-.${ROOT}-notice-row{display:flex;flex-wrap:wrap;align-items:center;gap:${rem(SPACE.xs)} ${rem(SPACE.md)};}
-.${ROOT}-notice-row[hidden]{display:none;}
-.${ROOT}-said{margin:0;font:${fontOf('control')};color:${lookVar('inkLoud')};}
-.${ROOT}-said:focus-visible{${focusRingCased()};}
-.${ROOT}-trouble{margin:0;font:${fontOf('control')};color:${lookVar('alert')};display:flex;align-items:center;gap:${rem(SPACE.sm)};}
-.${ROOT}-trouble-icon{flex:none;display:inline-grid;place-items:center;width:${rem(1.375)};height:${rem(1.375)};
+.${R} *{box-sizing:border-box;}
+.${R}:focus-visible{${focusRing()};outline-offset:${rem(-SPACE.xs)};}
+.${R}-head{display:flex;flex-wrap:wrap;align-items:flex-start;gap:${rem(SPACE.md)} ${rem(SPACE.lg)};max-width:80rem;margin:0 auto ${rem(SPACE.xl)};}
+.${R}-heading{position:relative;flex:0 1 34rem;min-width:0;padding:${rem(SPACE.lg)} ${rem(SPACE.xl)} ${rem(SPACE.md)};
+  border-radius:${RADIUS.card};background-color:${v('plate')};background-image:${FIBRE},${PAPER};box-shadow:${FRAME},${elevation('rest')};
+  transform:rotate(calc(-0.7deg * var(--sway)));}
+.${R}-heading::before{content:'';position:absolute;top:${rem(SPACE.sm)};left:50%;width:${rem(0.625)};height:${rem(0.625)};margin-left:${rem(-0.3125)};
+  border-radius:${RADIUS.round};background-image:${PIN};box-shadow:${rem(0.0625)} ${rem(0.125)} ${rem(0.125)} ${veil(v('shadow'), 35)};}
+.${R}-title{margin:0;font:${fontOf('header')};color:${v('inkLoud')};overflow-wrap:anywhere;}
+.${R}-lead{margin:${rem(SPACE.xs)} 0 0;font:${fontOf('caption')};color:${v('inkQuiet')};}
+.${R}-total{margin:${rem(SPACE.sm)} 0 0;font:${fontOf('label')};letter-spacing:0.05rem;text-transform:uppercase;color:${v('inkQuiet')};}
+.${R}-total:empty{display:none;}
+.${R}-marks{display:flex;flex-wrap:wrap;align-items:center;gap:${rem(SPACE.sm)};margin-inline-start:auto;padding-top:${rem(SPACE.xs)};}
+.${R}-mark,.${R}-press{${PRESS}display:inline-flex;align-items:center;justify-content:center;gap:${rem(SPACE.sm)};padding:0 ${rem(SPACE.lg)};border:0;border-radius:${RADIUS.control};
+  background-color:${v('plate')};background-image:${PAPER};box-shadow:${TAB},${elevation('rest')};color:${v('inkLoud')};text-align:center;
+  transition:transform ${STATE},box-shadow ${STATE},background-color ${STATE};}
+.${R}-mark:hover,.${R}-press:hover{transform:translateY(${rem(-0.125)});box-shadow:${TAB},${elevation('lifted')};}
+.${R}-mark:active,.${R}-press:active{transform:none;box-shadow:${TAB},${elevation('contact')};}
+.${R}-mark:focus-visible,.${R}-press:focus-visible{${focusRingCased(undefined, elevation('lifted'))};}
+.${R}-close::before{content:'\\2715';font-weight:600;}
+.${R}-press[aria-disabled="true"]{cursor:progress;color:${v('inkQuiet')};background-color:${v('sunk')};background-image:none;transform:none;box-shadow:${TAB},${elevation('contact')};}
+.${R}-notice{max-width:80rem;margin:0 auto ${rem(SPACE.lg)};display:flex;flex-direction:column;align-items:flex-start;gap:${rem(SPACE.sm)};}
+.${R}-notice-row{display:flex;flex-wrap:wrap;align-items:center;gap:${rem(SPACE.xs)} ${rem(SPACE.md)};max-width:100%;
+  padding:${rem(SPACE.sm)} ${rem(SPACE.sm)} ${rem(SPACE.sm)} ${rem(SPACE.lg)};border-radius:${RADIUS.control};
+  background-color:${v('plate')};background-image:${PAPER};box-shadow:${elevation('rest')};transform:rotate(calc(0.4deg * var(--sway)));}
+.${R}-notice-row[hidden]{display:none;}
+.${R}-said{margin:0;font:${fontOf('control')};color:${v('inkLoud')};}
+.${R}-said:focus-visible{${focusRingCased()};}
+.${R}-trouble{margin:0;font:${fontOf('control')};color:${v('alert')};display:flex;align-items:center;gap:${rem(SPACE.sm)};}
+.${R}-trouble-icon{flex:none;display:inline-grid;place-items:center;width:${rem(1.375)};height:${rem(1.375)};
   border:${rem(0.125)} solid currentColor;border-radius:${RADIUS.round};font:${fontOf('label')};}
-.${ROOT}-press{${PRESS}padding:0 ${rem(SPACE.md)};border-radius:${RADIUS.control};
-  background:${lookVar('plate')};color:${lookVar('inkLoud')};border:${rem(0.125)} solid ${lookVar('gilt')};box-shadow:${elevation('contact')};
-  transition:background-color ${STATE},box-shadow ${STATE};}
-.${ROOT}-press:hover{background:${lookVar('sunk')};}
-.${ROOT}-press:active{box-shadow:none;}
-.${ROOT}-press[aria-disabled="true"]{cursor:progress;color:${lookVar('inkQuiet')};}
-.${ROOT}-press:focus-visible{${focusRingCased()};}
-.${ROOT}-primary{${PRESS}padding:0 ${rem(SPACE.lg)};border:0;border-radius:${RADIUS.control};
-  background:${lookVar('accentFill')};color:${lookVar('accentInk')};box-shadow:${elevation('rest')};
-  transition:box-shadow ${STATE},transform ${MOTION.settle}ms ${easeCss(EASE.arrive)};}
-.${ROOT}-primary:hover{box-shadow:${elevation('lifted')};transform:translateY(${rem(-0.125)});}
-.${ROOT}-primary:active{box-shadow:${elevation('contact')};transform:none;}
-.${ROOT}-primary:focus-visible{${focusRingCased(undefined, elevation('lifted'))};}
-.${ROOT}-loading{margin:${rem(SPACE.lg)} auto 0;max-width:76rem;font:${fontOf('caption')};color:${lookVar('inkQuiet')};}
-.${ROOT}-loading:empty{display:none;}
-.${ROOT}-groups{max-width:76rem;margin:0 auto;display:flex;flex-direction:column;gap:${rem(SPACE.xxxl)};}
-.${ROOT}-group-head{margin:0 0 ${rem(SPACE.xl)};}
-.${ROOT}-tag{display:inline-flex;flex-direction:column;gap:${rem(SPACE.xs)};max-width:100%;
-  padding:${rem(SPACE.md)} ${rem(SPACE.xl)};background:${lookVar('plate')};border-radius:${RADIUS.card};
-  box-shadow:inset 0 0 0 ${rem(SPACE.xs)} ${lookVar('plate')},inset 0 0 0 ${rem(SPACE.xs + SPACE.hair)} ${lookVar('hairline')},${elevation('contact')};
-  transform:rotate(calc(-0.6deg * var(--sway)));}
-.${ROOT}-group-name{margin:0;font:${fontOf('title')};color:${lookVar('inkLoud')};overflow-wrap:anywhere;}
-.${ROOT}-group-name[data-unnamed]{font-style:italic;color:${lookVar('inkPlain')};}
-.${ROOT}-group-name[data-folded]{text-transform:capitalize;}
-.${ROOT}-counts{margin:0;font:${fontOf('label')};letter-spacing:0.05rem;text-transform:uppercase;color:${lookVar('inkQuiet')};}
-.${ROOT}-spread{list-style:none;margin:0;padding:${rem(SPACE.sm)} 0 0;display:flex;flex-wrap:wrap;align-items:flex-start;gap:${rem(SPACE.xxl)} ${rem(SPACE.xl)};}
-.${ROOT}-place{flex:0 1 16rem;min-width:0;max-width:100%;perspective:60rem;}
-.${ROOT}-card{position:relative;transform-style:preserve-3d;
+.${R}-primary{${PRESS}padding:0 ${rem(SPACE.lg)};border:0;border-radius:${RADIUS.control};
+  background:${v('accentFill')};color:${v('accentInk')};box-shadow:${elevation('rest')};
+  transition:box-shadow ${STATE},transform ${MOTION.settle}ms ${ARRIVE};}
+.${R}-primary:hover{box-shadow:${elevation('lifted')};transform:translateY(${rem(-0.125)});}
+.${R}-primary:active{box-shadow:${elevation('contact')};transform:none;}
+.${R}-primary:focus-visible{${focusRingCased(undefined, elevation('lifted'))};}
+.${R}-loading{margin:${rem(SPACE.lg)} auto 0;max-width:80rem;font:${fontOf('caption')};color:${v('inkQuiet')};}
+.${R}-loading:empty{display:none;}
+.${R}-groups{max-width:80rem;margin:0 auto;padding-top:${rem(SPACE.md)};display:flex;flex-wrap:wrap;align-items:flex-start;gap:${rem(SPACE.xxxl)} ${rem(SPACE.xxl)};}
+.${R}-group{position:relative;flex:1 1 17rem;min-width:0;max-width:min(100%,22rem);}
+.${R}-group-head{position:relative;z-index:30;display:flex;justify-content:center;margin:0 ${rem(-SPACE.md)} ${rem(-1.25)};padding:${rem(SPACE.sm)} ${rem(SPACE.lg)};
+  border-radius:${RADIUS.card};background-color:${BRASS.base};background-image:${FOIL};box-shadow:${elevation('rest')};
+  transform:rotate(calc(-1deg * var(--sway)));transform-origin:50% 50%;}
+.${R}-tag{display:flex;flex-direction:column;align-items:center;gap:${rem(SPACE.xs / 2)};max-width:100%;min-width:60%;
+  padding:${rem(SPACE.sm)} ${rem(SPACE.lg)};border-radius:${rem(1.25)};text-align:center;
+  background-color:${v('plate')};background-image:${PAPER};
+  box-shadow:inset 0 0 0 ${rem(0.1875)} ${v('plate')},inset 0 0 0 ${rem(0.25)} ${v('gilt')},${rem(0.0625)} ${rem(0.125)} ${rem(0.25)} ${veil(v('shadow'), 30)};}
+.${R}-group-name{margin:0;font:${fontOf(BAND_NAME)};color:${v('inkLoud')};overflow-wrap:anywhere;}
+.${R}-group-name[data-unnamed]{font-style:italic;color:${v('inkPlain')};}
+.${R}-group-name[data-folded]{text-transform:capitalize;}
+.${R}-counts{margin:0;font:${fontOf('label')};letter-spacing:0.05rem;text-transform:uppercase;color:${v('inkPlain')};}
+.${R}-spread{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;--tail:${rem(TAIL)};--tuck:${rem(TUCK)};}
+.${R}-place{position:relative;min-width:0;perspective:60rem;}
+.${R}-place+.${R}-place{margin-top:calc(-1 * var(--tuck));transition:margin-top ${MOTION.settle}ms ${ARRIVE};}
+.${R}-place.is-open+.${R}-place,.${R}-place.is-down+.${R}-place{margin-top:${rem(SPACE.md)};}
+.${R}-place:hover,.${R}-place:focus-within{z-index:20;}
+.${R}-place.is-open{z-index:21;}
+.${R}-card{position:relative;transform-style:preserve-3d;
   transform:translateY(var(--nudge,0rem)) rotate(calc(var(--turn,0deg) * var(--sway)));
-  transition:transform ${MOTION.settle}ms ${easeCss(EASE.arrive)};}
-.${ROOT}-card:hover,.${ROOT}-card:focus-within{
-  transform:translateY(calc(var(--nudge,0rem) - ${rem(0.375)})) rotate(0deg) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg));
+  transition:transform ${MOTION.settle}ms ${ARRIVE};}
+.${R}-card:not(.is-down):hover,.${R}-card:not(.is-down):focus-within{
+  transform:translateY(calc(var(--nudge,0rem) - ${rem(0.5)})) rotate(0deg) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg));
   transition-duration:${MOTION.state}ms;}
-.${ROOT}-leaf{display:grid;transform-style:preserve-3d;transition:transform ${MOTION.depth}ms ${easeCss(EASE.camera)};}
-.${ROOT}-card.is-turned .${ROOT}-leaf{transform:rotateY(180deg);}
-.${ROOT}-face{grid-area:1/1;position:relative;display:flex;flex-direction:column;min-height:11rem;
+.${R}-card.is-new{animation:${R}-deal ${MOTION.depth}ms ${ARRIVE} backwards;animation-delay:calc(var(--deal,0) * 60ms + 80ms);}
+.${R}-group.is-new .${R}-group-head{animation:${R}-band ${MOTION.depth}ms ${ARRIVE} backwards;}
+.${R}-card.is-laying{animation:${R}-lay ${MOTION.depth}ms ${ARRIVE} backwards;}
+.${R}-leaf{position:relative;transform-style:preserve-3d;transition:transform ${MOTION.depth}ms ${easeCss(EASE.camera)};}
+.${R}-card.is-turned .${R}-leaf{transform:rotateY(180deg);}
+.${R}-face{position:relative;display:flex;flex-direction:column;min-height:${rem(11.5)};
   backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:${RADIUS.card};
-  background:${lookVar('plate')};box-shadow:${elevation('rest')};transition:box-shadow ${STATE},opacity ${STATE};}
-.${ROOT}-card:hover .${ROOT}-face,.${ROOT}-card:focus-within .${ROOT}-face{box-shadow:${elevation('lifted')};}
-.${ROOT}-card:active .${ROOT}-face{box-shadow:${elevation('contact')};}
-.${ROOT}-card:not(.is-turned) .${ROOT}-back,.${ROOT}-card.is-turned .${ROOT}-front{pointer-events:none;}
-.${ROOT}-front::after{content:'';position:absolute;inset-inline-end:0;bottom:0;width:${rem(1.375)};height:${rem(1.375)};pointer-events:none;
-  border-start-start-radius:${RADIUS.card};background:linear-gradient(315deg,${lookVar('ground')} 50%,${lookVar('sunk')} 50%);}
-.${ROOT}-front:dir(rtl)::after{background:linear-gradient(45deg,${lookVar('ground')} 50%,${lookVar('sunk')} 50%);}
-.${ROOT}-turn{display:flex;flex-direction:column;gap:${rem(SPACE.xs)};flex:1;width:100%;min-height:11rem;margin:0;
-  padding:${rem(SPACE.lg)} ${rem(SPACE.lg)} ${rem(SPACE.xl)};text-align:start;background:transparent;border:0;border-radius:${RADIUS.card};
+  background-color:${v('plate')};background-image:${FIBRE},${PAPER};box-shadow:${FRAME},${elevation('rest')};transition:box-shadow ${STATE},opacity ${STATE};}
+.${R}-back{position:absolute;inset:0;transform:rotateY(180deg);padding:${rem(0.625)};
+  background-color:${v('sunk')};background-image:${LATTICE};box-shadow:inset 0 0 0 ${rem(0.0625)} ${veil(v('gilt'), 45)},${elevation('rest')};}
+.${R}-card.is-turned .${R}-front{position:absolute;inset:0;}
+.${R}-card.is-turned .${R}-back{position:relative;inset:auto;}
+.${R}-card:not(.is-down):hover .${R}-face,.${R}-card:not(.is-down):focus-within .${R}-face{box-shadow:${FRAME},${elevation('lifted')};}
+.${R}-card:not(.is-down):hover .${R}-back,.${R}-card:not(.is-down):focus-within .${R}-back{box-shadow:inset 0 0 0 ${rem(0.0625)} ${veil(v('gilt'), 45)},${elevation('lifted')};}
+.${R}-card:active .${R}-front{box-shadow:${FRAME},${elevation('contact')};}
+.${R}-card:not(.is-turned) .${R}-back,.${R}-card.is-turned .${R}-front{pointer-events:none;}
+.${R}-front::after{content:'';position:absolute;inset-inline-end:0;bottom:0;width:${rem(1.375)};height:${rem(1.375)};pointer-events:none;
+  border-start-start-radius:${RADIUS.card};background:linear-gradient(315deg,${v('ground')} 50%,${v('sunk')} 50%);}
+.${R}-front:dir(rtl)::after{background:linear-gradient(45deg,${v('ground')} 50%,${v('sunk')} 50%);}
+.${R}-turn{position:relative;display:flex;flex-direction:column;gap:${rem(SPACE.xs)};flex:1;width:100%;min-height:${rem(11.5)};margin:0;
+  padding:${rem(SPACE.lg + SPACE.xs)} ${rem(SPACE.lg + SPACE.xs)} var(--tail);text-align:start;background:transparent;border:0;border-radius:${RADIUS.card};
   color:inherit;font:inherit;cursor:pointer;}
-.${ROOT}-turn:focus-visible{${focusRingCased(undefined, elevation('lifted'))};}
-.${ROOT}-card-name{display:block;font:${fontOf('lead')};font-weight:600;color:${lookVar('inkLoud')};overflow-wrap:anywhere;}
-.${ROOT}-card-rule{display:block;height:0;margin:${rem(SPACE.xs)} 0;border-top:${rem(SPACE.hair)} solid ${lookVar('hairline')};width:3rem;}
-.${ROOT}-card-by{display:block;font:${fontOf('body')};color:${lookVar('inkPlain')};overflow-wrap:anywhere;}
-.${ROOT}-card-when{display:block;font:${fontOf('caption')};color:${lookVar('inkQuiet')};}
-.${ROOT}-card-when:empty{display:none;}
-.${ROOT}-card-hint{display:block;margin-top:auto;padding-top:${rem(SPACE.sm)};font:${fontOf('caption')};color:${lookVar('inkQuiet')};
-  opacity:0;transition:opacity ${STATE};}
-.${ROOT}-card:hover .${ROOT}-card-hint,.${ROOT}-turn:focus-visible .${ROOT}-card-hint{opacity:1;}
-@media (hover:none){.${ROOT}-card-hint{opacity:1;}}
-.${ROOT}-back{transform:rotateY(180deg);background:${lookVar('sunk')};padding:${rem(SPACE.lg)};gap:${rem(SPACE.sm)};}
-.${ROOT}-back-name{margin:0;font:${fontOf('caption')};color:${lookVar('inkQuiet')};overflow-wrap:anywhere;}
-.${ROOT}-back-where{margin:0;font:${fontOf('body')};color:${lookVar('inkPlain')};overflow-wrap:anywhere;}
-.${ROOT}-back-note{margin:0;font:${fontOf('caption')};color:${lookVar('inkPlain')};overflow-wrap:anywhere;}
-.${ROOT}-back-acts{margin-top:auto;padding-top:${rem(SPACE.sm)};display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:${rem(SPACE.xs)};}
-.${ROOT}-note{max-width:34rem;margin:${rem(SPACE.xxl)} auto 0;padding:${rem(SPACE.xl)};text-align:center;
-  background:${lookVar('plate')};border-radius:${RADIUS.card};box-shadow:${elevation('rest')};transform:rotate(calc(-0.8deg * var(--sway)));}
-.${ROOT}-note-title{margin:0 0 ${rem(SPACE.sm)};font:${fontOf('title')};color:${lookVar('inkLoud')};}
-.${ROOT}-note-body{margin:0;font:${fontOf('lead')};color:${lookVar('inkPlain')};}
-.${ROOT}-note-act{margin:${rem(SPACE.xl)} 0 0;}
+.${R}-place:first-child .${R}-turn{padding-top:${rem(SPACE.xl + SPACE.sm)};}
+.${R}-place:first-child .${R}-back{padding-top:${rem(SPACE.xl + SPACE.xs)};}
+.${R}-turn:focus-visible{${focusRingCased(undefined, elevation('lifted'))};}
+.${R}-card-name{display:block;font:${fontOf('lead')};font-weight:600;color:${v('inkLoud')};overflow-wrap:anywhere;}
+.${R}-card-rule{display:block;height:0;margin:${rem(SPACE.xs)} 0;border-top:${rem(SPACE.hair)} solid ${v('hairline')};width:3rem;}
+.${R}-card-by{display:block;font:${fontOf('body')};color:${v('inkPlain')};overflow-wrap:anywhere;}
+.${R}-card-when{display:block;font:${fontOf(SMALL)};color:${v('inkLoud')};}
+.${R}-card-when:empty{display:none;}
+.${R}-card-hint{position:absolute;inset-inline-start:${rem(SPACE.lg + SPACE.xs)};inset-inline-end:${rem(SPACE.xl + SPACE.sm)};bottom:${rem(SPACE.md)};
+  font:${fontOf(SMALL)};color:${v('inkLoud')};opacity:0;transition:opacity ${STATE};}
+.${R}-card:hover .${R}-card-hint,.${R}-turn:focus-visible .${R}-card-hint,.${R}-place:last-child .${R}-card-hint{opacity:1;}
+@media (hover:none){.${R}-card-hint{opacity:1;}}
+.${R}-back-panel{flex:1;display:flex;flex-direction:column;gap:${rem(SPACE.sm)};padding:${rem(SPACE.md)} ${rem(SPACE.lg)};
+  border-radius:${RADIUS.control};background-color:${v('plate')};background-image:${PAPER};box-shadow:${FRAME},${elevation('contact')};}
+.${R}-back-name{margin:0;font:${fontOf(SMALL)};color:${v('inkLoud')};overflow-wrap:anywhere;}
+.${R}-back-where{margin:0;font:${fontOf('body')};color:${v('inkPlain')};overflow-wrap:anywhere;}
+.${R}-back-note{margin:0;font:${fontOf('caption')};color:${v('inkPlain')};overflow-wrap:anywhere;}
+.${R}-back-acts{margin-top:auto;padding-top:${rem(SPACE.sm)};display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:${rem(SPACE.sm)};}
+.${R}-hide::before{content:'\\21B7';font-weight:600;}
+.${R}-card.is-down .${R}-face{box-shadow:inset 0 0 0 ${rem(0.0625)} ${veil(v('gilt'), 45)},${elevation('contact')};}
+.${R}-card.is-down .${R}-back-panel{align-items:flex-start;}
+.${R}-stamp{display:inline-block;max-width:100%;margin:0 0 ${rem(SPACE.xs)};padding:${rem(SPACE.xs)} ${rem(SPACE.md)};
+  border:${rem(0.125)} solid ${v('nameRed')};border-radius:${RADIUS.control};background-color:${v('plate')};
+  font:${fontOf('label')};letter-spacing:0.05rem;text-transform:uppercase;color:${v('nameRed')};overflow-wrap:anywhere;
+  transform:rotate(-3deg);transform-origin:0 50%;}
+.${R}-face-up::before{content:'\\21B6';font-weight:600;}
+.${R}-note{position:relative;max-width:34rem;margin:${rem(SPACE.xxl)} auto 0;padding:${rem(SPACE.xxl)} ${rem(SPACE.xl)} ${rem(SPACE.xl)};text-align:center;
+  border-radius:${RADIUS.card};background-color:${v('plate')};
+  background-image:repeating-linear-gradient(180deg,transparent 0 ${rem(1.6875)},${veil(v('hairline'), 45)} ${rem(1.6875)} ${rem(1.75)}),${PAPER};
+  background-position:0 ${rem(4.25)},0 0;box-shadow:${FRAME},${elevation('rest')};transform:rotate(calc(-0.8deg * var(--sway)));}
+.${R}-note::before{content:'';position:absolute;top:${rem(SPACE.md)};left:50%;width:${rem(0.625)};height:${rem(0.625)};margin-left:${rem(-0.3125)};
+  border-radius:${RADIUS.round};background-image:${PIN};box-shadow:${rem(0.0625)} ${rem(0.125)} ${rem(0.125)} ${veil(v('shadow'), 35)};}
+.${R}-note-title{margin:0 0 ${rem(SPACE.sm)};font:${fontOf('title')};color:${v('inkLoud')};}
+.${R}-note-title::before{content:'\\2712';display:block;margin-bottom:${rem(SPACE.xs)};font:${fontOf('title')};color:${v('inkPlain')};}
+.${R}-note-body{margin:0;font:${fontOf('lead')};color:${v('inkPlain')};}
+.${R}-note-act{margin:${rem(SPACE.xl)} 0 0;}
+@keyframes ${R}-deal{from{opacity:0;transform:translate(${rem(-1.25)},${rem(-2.25)}) rotate(-8deg);}}
+@keyframes ${R}-band{from{opacity:0;transform:translateY(${rem(-0.75)}) rotate(-3deg) scaleX(0.94);}}
+@keyframes ${R}-lay{from{transform:translateY(${rem(-0.75)}) rotate(0deg);}}
+@keyframes ${R}-fade{from{opacity:0;}}
 @media (max-width:30rem){
-  .${ROOT}{padding:${rem(SPACE.lg)} ${rem(SPACE.lg)} ${rem(SPACE.xxl)};--sway:0.5;}
-  .${ROOT}-title{font:${fontOf('title')};}
-  .${ROOT}-place{flex-basis:100%;}
-  .${ROOT}-face,.${ROOT}-turn{min-height:8rem;}
+  .${R}{padding:${rem(SPACE.lg)} ${rem(SPACE.lg)} ${rem(SPACE.xxl)};--sway:0.5;}
+  .${R}-heading{padding:${rem(SPACE.md)} ${rem(SPACE.lg)} ${rem(SPACE.sm)};}
+  .${R}-title{font:${fontOf('title')};}
+  .${R}-group{flex-basis:100%;}
+  .${R}-group-head{margin-inline:${rem(-SPACE.sm)};}
+  .${R}-face,.${R}-turn{min-height:${rem(9.5)};}
 }
 @media (prefers-reduced-motion:reduce){
-  .${ROOT}-card,.${ROOT}-card:hover,.${ROOT}-card:focus-within{
+  .${R}-card,.${R}-card:not(.is-down):hover,.${R}-card:not(.is-down):focus-within{
     transform:translateY(var(--nudge,0rem)) rotate(calc(var(--turn,0deg) * var(--sway)));transition:none;}
-  .${ROOT}-leaf,.${ROOT}-card.is-turned .${ROOT}-leaf,.${ROOT}-back{transform:none;transition:none;}
-  .${ROOT}-back{opacity:0;}
-  .${ROOT}-card.is-turned .${ROOT}-front{opacity:0;}
-  .${ROOT}-card.is-turned .${ROOT}-back{opacity:1;}
-  .${ROOT}-primary,.${ROOT}-primary:hover{transform:none;}
+  .${R}-card.is-new,.${R}-group.is-new .${R}-group-head,.${R}-card.is-laying{animation:${R}-fade ${MOTION.state}ms linear backwards;animation-delay:0ms;}
+  .${R}-place+.${R}-place{transition:none;}
+  .${R}-leaf,.${R}-card.is-turned .${R}-leaf,.${R}-back{transform:none;transition:none;}
+  .${R}-back{opacity:0;}
+  .${R}-card.is-turned .${R}-front{opacity:0;}
+  .${R}-card.is-turned .${R}-back{opacity:1;}
+  .${R}-primary,.${R}-primary:hover,.${R}-mark:hover,.${R}-press:hover{transform:none;}
 }
 `
 
@@ -262,6 +372,9 @@ export function ensureWallStyle(doc: Document = document): void {
   style.textContent = STYLE
   doc.head.appendChild(style)
 }
+
+/** The wall's sheet, for a still or a spec to read. */
+export const WALL_CSS = STYLE
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag)
@@ -284,7 +397,7 @@ let described = 0
 
 /**
  * The wall as an element. `update` draws it again from what it is handed;
- * `dispose` takes its listeners off. Escape, or the close mark, asks to close.
+ * `dispose` takes its listeners off. Escape, or the close tab, asks to close.
  */
 export function journalWall(actions: WallViewActions, say: Say = journalWord): WallViewHandle {
   ensureWallStyle()
@@ -341,6 +454,14 @@ export function journalWall(actions: WallViewActions, say: Say = journalWord): W
   /** The card a reader has turned over, by signature: one at a time, kept across redraws. */
   let turned: string | null = null
   let hiding: ReadonlySet<string> = new Set<string>()
+  /** The card lying face down, and whether it may be turned face up now. */
+  let facedown = ''
+  let undoable = false
+  /** Cards and piles already on the table: only what was not is dealt. */
+  const dealt = new Set<string>()
+  const banded = new Set<string>()
+  /** The card last laid face down, so it is set down once, not at every redraw. */
+  let laid = ''
 
   const cardOf = (sig: string): HTMLElement | null => {
     for (const one of body.querySelectorAll<HTMLElement>(`.${ROOT}-card`)) if (one.dataset['sig'] === sig) return one
@@ -351,6 +472,7 @@ export function journalWall(actions: WallViewActions, say: Say = journalWord): W
   /** Lay a card face up or face down. The face that cannot be seen cannot be reached. */
   const lay = (card: HTMLElement, over: boolean): void => {
     card.classList.toggle('is-turned', over)
+    card.parentElement?.classList.toggle('is-open', over && !card.classList.contains('is-down'))
     const front = card.querySelector<HTMLElement>(`.${ROOT}-front`)
     const back = card.querySelector<HTMLElement>(`.${ROOT}-back`)
     front?.toggleAttribute('inert', over)
@@ -363,12 +485,12 @@ export function journalWall(actions: WallViewActions, say: Say = journalWord): W
   const turn = (sig: string, over: boolean): void => {
     if (over && turned && turned !== sig) {
       const before = cardOf(turned)
-      if (before) lay(before, false)
+      if (before && !before.classList.contains('is-down')) lay(before, false)
     }
     if (over) turned = sig
     else if (turned === sig) turned = null
     const card = cardOf(sig)
-    if (!card) return
+    if (!card || card.classList.contains('is-down')) return
     lay(card, over)
     const target = over ? partOf(card, 'hide') ?? partOf(card, 'turn-back') : partOf(card, 'front')
     target?.focus()
@@ -382,13 +504,61 @@ export function journalWall(actions: WallViewActions, say: Say = journalWord): W
   }
   root.addEventListener('keydown', onKey)
 
-  const card = (row: WallCard): HTMLLIElement => {
+  /** The back of a card face up: where it came from, and on a row of the reader's own pool, Hide with what it does. */
+  const backOf = (row: WallCard, panel: HTMLElement): void => {
+    panel.append(
+      make('p', `${ROOT}-back-name`, row.name),
+      make('p', `${ROOT}-back-where`, say('journal.wall.card.where', { hosts: listOf(row.hosts.length ? row.hosts : [row.writer.host]) })),
+    )
+    const acts = make('div', `${ROOT}-back-acts`)
+    if (row.posted && actions.hide) {
+      const noteId = `${ROOT}-note-${++described}`
+      const note = make('p', `${ROOT}-back-note`, say('journal.wall.card.hide-note', { page: row.hosts[0] ?? row.posted.page }))
+      note.id = noteId
+      panel.append(note)
+      const busy = hiding.has(row.sig)
+      const hide = button(`${ROOT}-press ${ROOT}-hide`, say(busy ? 'journal.wall.card.hiding' : 'journal.wall.card.hide'), 'hide')
+      hide.setAttribute('aria-describedby', noteId)
+      // Busy, it keeps its focus: marked, not disabled, and a second press does nothing.
+      if (busy) hide.setAttribute('aria-disabled', 'true')
+      hide.addEventListener('click', () => { if (!hiding.has(row.sig)) actions.hide?.(row) })
+      acts.append(hide)
+    }
+    const turnBack = button(`${ROOT}-mark ${ROOT}-turn-back`, say('journal.wall.card.turn-back'), 'turn-back')
+    turnBack.addEventListener('click', () => turn(row.sig, false))
+    acts.append(turnBack)
+    panel.append(acts)
+  }
+
+  /** The back of a card laid face down: the stamp that says so, and the press that turns it face up. */
+  const downOf = (row: WallCard, panel: HTMLElement): void => {
+    const stamp = make('p', `${ROOT}-stamp`, say('journal.wall.card.face-down'))
+    const up = button(`${ROOT}-press ${ROOT}-face-up`, say('journal.wall.card.face-up'), 'face-up')
+    if (!(undoable && actions.undo)) up.setAttribute('aria-disabled', 'true')
+    up.addEventListener('click', () => { if (undoable) actions.undo?.() })
+    const acts = make('div', `${ROOT}-back-acts`)
+    acts.append(up)
+    panel.append(stamp, make('p', `${ROOT}-back-name`, row.name), acts)
+  }
+
+  const card = (row: WallCard, deal: number): HTMLLIElement => {
     const place = make('li', `${ROOT}-place`)
+    const down = row.sig === facedown
     const lie = wallLie(row.sig)
     const item = make('div', `${ROOT}-card`)
     item.dataset['sig'] = row.sig
     item.style.setProperty('--turn', `${lie.turn}deg`)
     item.style.setProperty('--nudge', `${lie.nudge}rem`)
+    if (!dealt.has(row.sig)) {
+      item.classList.add('is-new')
+      item.style.setProperty('--deal', String(deal))
+    }
+    if (down) {
+      item.classList.add('is-down')
+      place.classList.add('is-down')
+      if (laid !== row.sig) { laid = row.sig; item.classList.add('is-laying') }
+      if (turned === row.sig) turned = null
+    }
     const leaf = make('div', `${ROOT}-leaf`)
 
     // The face: the whole of it is the press that turns the card over.
@@ -405,47 +575,29 @@ export function journalWall(actions: WallViewActions, say: Say = journalWord): W
     press.addEventListener('click', () => turn(row.sig, true))
     front.append(press)
 
-    // The back: where it came from, and on a row of the reader's own pool, Hide with what it does.
     const back = make('div', `${ROOT}-face ${ROOT}-back`)
     back.setAttribute('role', 'group')
     back.setAttribute('aria-label', row.name)
-    back.append(
-      make('p', `${ROOT}-back-name`, row.name),
-      make('p', `${ROOT}-back-where`, say('journal.wall.card.where', { hosts: listOf(row.hosts.length ? row.hosts : [row.writer.host]) })),
-    )
-    const acts = make('div', `${ROOT}-back-acts`)
-    if (row.posted && actions.hide) {
-      const noteId = `${ROOT}-note-${++described}`
-      const note = make('p', `${ROOT}-back-note`, say('journal.wall.card.hide-note', { page: row.hosts[0] ?? row.posted.page }))
-      note.id = noteId
-      back.append(note)
-      const busy = hiding.has(row.sig)
-      const hide = button(`${ROOT}-press ${ROOT}-hide`, say(busy ? 'journal.wall.card.hiding' : 'journal.wall.card.hide'), 'hide')
-      hide.setAttribute('aria-describedby', noteId)
-      // Busy, it keeps its focus: marked, not disabled, and a second press does nothing.
-      if (busy) hide.setAttribute('aria-disabled', 'true')
-      hide.addEventListener('click', () => { if (!hiding.has(row.sig)) actions.hide?.(row) })
-      acts.append(hide)
-    }
-    const turnBack = button(`${ROOT}-mark ${ROOT}-turn-back`, say('journal.wall.card.turn-back'), 'turn-back')
-    turnBack.addEventListener('click', () => turn(row.sig, false))
-    acts.append(turnBack)
-    back.append(acts)
+    const panel = make('div', `${ROOT}-back-panel`)
+    if (down) downOf(row, panel)
+    else backOf(row, panel)
+    back.append(panel)
 
     leaf.append(front, back)
     item.append(leaf)
-    lay(item, turned === row.sig)
+    place.append(item)
+    lay(item, down || turned === row.sig)
 
     // Escape on a turned card turns it back; the table is left only from a card face up.
     item.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || !item.classList.contains('is-turned')) return
+      if (event.key !== 'Escape' || !item.classList.contains('is-turned') || item.classList.contains('is-down')) return
       event.preventDefault()
       event.stopPropagation()
       turn(row.sig, false)
     })
-    // Under the pointer it tilts toward it; let go, it settles. Never with reduced motion, never for a finger.
+    // Under the pointer it tilts toward it; let go, it settles. Never with reduced motion, never for a finger, never face down.
     item.addEventListener('pointermove', event => {
-      if (event.pointerType === 'touch' || reducedMotion()) return
+      if (event.pointerType === 'touch' || reducedMotion() || item.classList.contains('is-down')) return
       const box = item.getBoundingClientRect()
       if (!box.width || !box.height) return
       const x = (event.clientX - box.left) / box.width - 0.5
@@ -458,12 +610,14 @@ export function journalWall(actions: WallViewActions, say: Say = journalWord): W
       item.style.removeProperty('--tilt-y')
     })
 
-    place.append(item)
     return place
   }
 
   const group = (one: WallGroup): HTMLElement => {
     const section = make('section', `${ROOT}-group`)
+    const key = one.cigar || '-'
+    if (!banded.has(key)) section.classList.add('is-new')
+    // The band laid across the top of the pile: the cigar's name and how many smoked it.
     const top = make('header', `${ROOT}-group-head`)
     const tag = make('div', `${ROOT}-tag`)
     const name = make('h2', `${ROOT}-group-name`, one.cigar ? one.label || say('journal.wall.group.unspelled') : say('journal.wall.group.unnamed'))
@@ -471,14 +625,18 @@ export function journalWall(actions: WallViewActions, say: Say = journalWord): W
     // A label all in lowercase is set in capitals for the eye; the words themselves are untouched.
     else if (one.folded && one.label) name.dataset['folded'] = ''
     tag.append(name)
+    // A card face down is counted nowhere: it is hidden from every reader.
+    const up = one.cards.filter(row => row.sig !== facedown)
+    const writers = up.length === one.cards.length ? one.writers : new Set(up.map(row => row.writer.key)).size
     const counts = [
-      wallCountWords(say, 'journal.wall.count.entries', one.cards.length),
-      wallCountWords(say, 'journal.wall.count.writers', one.writers),
+      wallCountWords(say, 'journal.wall.count.entries', up.length),
+      wallCountWords(say, 'journal.wall.count.writers', writers),
     ].filter(Boolean).join(' · ')
     if (counts) tag.append(make('p', `${ROOT}-counts`, counts))
     top.append(tag)
     const spread = make('ul', `${ROOT}-spread`)
-    for (const row of one.cards) spread.append(card(row))
+    let deal = 0
+    for (const row of one.cards) spread.append(card(row, dealt.has(row.sig) ? 0 : deal++))
     section.append(top, spread)
     return section
   }
@@ -509,6 +667,12 @@ export function journalWall(actions: WallViewActions, say: Say = journalWord): W
   const reachable = (node: HTMLElement | null): node is HTMLElement =>
     !!node && node.isConnected && !node.closest('[inert]') && !node.closest('[hidden]')
 
+  /** The face of a card that is up now: its back's first press when turned or face down, else its front. */
+  const upOf = (card: HTMLElement): HTMLElement | null =>
+    card.classList.contains('is-down') ? partOf(card, 'face-up')
+      : card.classList.contains('is-turned') ? partOf(card, 'hide') ?? partOf(card, 'turn-back')
+        : partOf(card, 'front')
+
   /**
    * Put focus back after a redraw: on the same part of the same card; else that
    * card's face that is up; else the next card that is still there, else the
@@ -527,8 +691,7 @@ export function journalWall(actions: WallViewActions, say: Say = journalWord): W
     if (was.sig) {
       const card = cardOf(was.sig)
       if (card) {
-        const up = card.classList.contains('is-turned') ? partOf(card, 'hide') ?? partOf(card, 'turn-back') : partOf(card, 'front')
-        if (tryFocus(partOf(card, was.part)) || tryFocus(up)) return
+        if (tryFocus(partOf(card, was.part)) || tryFocus(upOf(card))) return
       } else {
         const at = was.order.indexOf(was.sig)
         const after = was.order.slice(at + 1)
@@ -546,7 +709,10 @@ export function journalWall(actions: WallViewActions, say: Say = journalWord): W
   const update = (state: WallViewState): void => {
     const groups = state.groups ?? []
     hiding = state.hiding ?? new Set<string>()
-    const count = groups.reduce((sum, one) => sum + one.cards.length, 0)
+    facedown = state.facedown ?? ''
+    undoable = state.undoable === true
+    if (!facedown) laid = ''
+    const count = groups.reduce((sum, one) => sum + one.cards.filter(row => row.sig !== facedown).length, 0)
     const was = held()
 
     total.textContent = wallCountWords(say, 'journal.wall.count.entries', count)
@@ -565,10 +731,12 @@ export function journalWall(actions: WallViewActions, say: Say = journalWord): W
     const shown = new Set(groups.flatMap(one => one.cards.map(row => row.sig)))
     if (turned && !shown.has(turned)) turned = null
     body.replaceChildren()
-    if (count > 0) {
+    if (shown.size > 0) {
       const list = make('div', `${ROOT}-groups`)
       for (const one of groups) if (one.cards.length) list.append(group(one))
       body.append(list)
+      for (const sig of shown) dealt.add(sig)
+      for (const one of groups) if (one.cards.length) banded.add(one.cigar || '-')
     } else if (!state.loading && !state.failed && !unreached.length) {
       // Empty only when every source answered: then the table invites the first entry.
       body.append(note(

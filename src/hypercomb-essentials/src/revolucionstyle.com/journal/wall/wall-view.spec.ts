@@ -11,8 +11,9 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MATERIAL_TINT } from '../../decor/look/journal-look.js'
 import type { WallCard, WallGroup } from './wall-read.js'
-import { JOURNAL_WALL_STYLE_ID, WALL_WORDS, journalWall, wallCountWords, wallLie, wallWriterWords } from './wall-view.js'
+import { JOURNAL_WALL_STYLE_ID, WALL_CSS, WALL_WORDS, journalWall, wallCountWords, wallLie, wallWriterWords } from './wall-view.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const ENGLISH = (JSON.parse(readFileSync(join(here, 'words', 'words.json'), 'utf8')) as { en: Record<string, string> }).en
@@ -329,6 +330,181 @@ describe('leaving', () => {
     expect(close).toHaveBeenCalledTimes(2)
     view.dispose()
     expect(view.element.isConnected).toBe(false)
+  })
+})
+
+describe('a pile for each cigar, its band on top', () => {
+  const two = (): WallCard[] => [card(), card({ sig: sig('d'), name: 'After dinner', writer: { key: sig('2'), host: 'b.example', name: 'Ben' } })]
+
+  it('lays a cigar\'s cards in one pile under its band, slid one over the next so the part covered holds no words', () => {
+    const view = mounted()
+    view.update({ groups: [group(two())], loading: false, unsourced: false })
+    const pile = view.element.querySelector<HTMLElement>('.hc-journal-wall-group')!
+    // The band comes first in the pile, and carries the cigar's name and its counts on its cartouche.
+    expect(pile.firstElementChild?.classList.contains('hc-journal-wall-group-head')).toBe(true)
+    expect(text(pile, '.hc-journal-wall-group-head .hc-journal-wall-tag > *')).toEqual(['Padrón 1964 Torpedo', '2 entries · 2 writers'])
+    expect(text(pile, '.hc-journal-wall-card-name')).toEqual(['By the window', 'After dinner'])
+    // Each card after the first is slid up over the foot of the one before, and the band over the first.
+    expect(WALL_CSS).toMatch(/\.hc-journal-wall-place\+\.hc-journal-wall-place\{margin-top:calc\(-1 \* var\(--tuck\)\);/)
+    expect(WALL_CSS).toMatch(/\.hc-journal-wall-group-head\{position:relative;z-index:30;[^}]*margin:0 -0\.75rem -1\.25rem;/)
+    // Four piles share a wide table side by side; a pile alone never stretches across it.
+    const [, basis, most] = /\.hc-journal-wall-group\{position:relative;flex:1 1 ([\d.]+)rem;min-width:0;max-width:min\(100%,([\d.]+)rem\);\}/.exec(WALL_CSS)!.map(Number)
+    const [, width] = /\.hc-journal-wall-groups\{max-width:([\d.]+)rem;/.exec(WALL_CSS)!.map(Number)
+    const [, gap] = /\.hc-journal-wall-groups\{[^}]*gap:[\d.]+rem ([\d.]+)rem;/.exec(WALL_CSS)!.map(Number)
+    expect(4 * basis! + 3 * gap!).toBeLessThanOrEqual(width!)
+    expect(most).toBeLessThan(width! / 2)
+    // The small words on a card and a band are written dark enough to hold 4.5 on the still.
+    expect(WALL_CSS).toMatch(/\.hc-journal-wall-counts\{[^}]*color:var\(--journal-ink-plain\)/)
+    for (const part of ['card-when', 'card-hint', 'back-name']) {
+      expect(new RegExp(`\\.hc-journal-wall-${part}\\{[^}]*font:italic 500 0\\.875rem[^;]*;color:var\\(--journal-ink-loud\\)`).test(WALL_CSS)).toBe(true)
+    }
+    const tail = Number(/--tail:([\d.]+)rem/.exec(WALL_CSS)?.[1])
+    const tuck = Number(/--tuck:([\d.]+)rem/.exec(WALL_CSS)?.[1])
+    expect(tuck).toBeGreaterThan(0)
+    expect(tuck).toBeLessThan(tail)
+    // The foot a card after it covers is the face's own padding: its words stand above it.
+    expect(WALL_CSS).toMatch(/\.hc-journal-wall-turn\{[^}]*padding:[^;]* var\(--tail\);/)
+    expect(WALL_CSS).toMatch(/\.hc-journal-wall-place:first-child \.hc-journal-wall-turn\{padding-top:2rem;\}/)
+  })
+
+  it('makes the band the look\'s brass foil, its name on a paper cartouche', () => {
+    expect(WALL_CSS).toContain(`background-color:${MATERIAL_TINT.brass.base};background-image:linear-gradient(180deg,color-mix(in srgb,${MATERIAL_TINT.brass.bright} 90%,transparent)`)
+    expect(WALL_CSS).toMatch(/\.hc-journal-wall-tag\{[^}]*background-color:var\(--journal-plate\);/)
+  })
+
+  it('opens the pile under a card turned over, so its back is read whole', () => {
+    const view = mounted()
+    view.update({ groups: [group(two())], loading: false, unsourced: false })
+    const places = [...view.element.querySelectorAll<HTMLElement>('.hc-journal-wall-place')]
+    places[0]!.querySelector<HTMLElement>('[data-part="front"]')!.click()
+    expect(places.map(place => place.classList.contains('is-open'))).toEqual([true, false])
+    expect(WALL_CSS).toMatch(/\.hc-journal-wall-place\.is-open\+\.hc-journal-wall-place,\.hc-journal-wall-place\.is-down\+\.hc-journal-wall-place\{margin-top:0\.75rem;\}/)
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(places.map(place => place.classList.contains('is-open'))).toEqual([false, false])
+  })
+
+  it('deals a card onto the table once, when it first arrives, one after another', () => {
+    const view = mounted()
+    view.update({ groups: [group([card()])], loading: false, unsourced: false })
+    expect(view.element.querySelector('.hc-journal-wall-card')?.classList.contains('is-new')).toBe(true)
+    expect(view.element.querySelector('.hc-journal-wall-group')?.classList.contains('is-new')).toBe(true)
+    view.update({ groups: [group(two())], loading: false, unsourced: false })
+    const cards = [...view.element.querySelectorAll<HTMLElement>('.hc-journal-wall-card')]
+    expect(cards.map(one => one.classList.contains('is-new'))).toEqual([false, true])
+    expect(cards[1]!.style.getPropertyValue('--deal')).toBe('0')
+    expect(view.element.querySelector('.hc-journal-wall-group')?.classList.contains('is-new')).toBe(false)
+    expect(WALL_CSS).toMatch(/\.hc-journal-wall-card\.is-new\{animation:hc-journal-wall-deal 360ms [^;]*backwards;animation-delay:calc\(var\(--deal,0\) \* 60ms \+ 80ms\);\}/)
+  })
+})
+
+describe('Hide lays the card face down', () => {
+  const posted = card({ sig: sig('e'), name: 'On the porch', posted: { pool: sig('9'), host: 'leader.example', page: 'https://lounge.example', signer: sig('1'), line: sig('8') } })
+
+  it('where it lay: back up, stamped, counted nowhere, with a press that turns it face up', () => {
+    const undo = vi.fn()
+    const view = mounted({ close: () => undefined, hide: () => undefined, undo })
+    view.update({ groups: [group([card(), posted])], loading: false, unsourced: false, said: ENGLISH['journal.wall.hide.done'], undoable: true, facedown: posted.sig })
+    const down = view.element.querySelector<HTMLElement>(`.hc-journal-wall-card[data-sig="${posted.sig}"]`)!
+    expect([down.classList.contains('is-turned'), down.classList.contains('is-down'), down.classList.contains('is-laying')]).toEqual([true, true, true])
+    expect(down.parentElement?.classList.contains('is-down')).toBe(true)
+    expect(down.querySelector('.hc-journal-wall-front')?.hasAttribute('inert')).toBe(true)
+    expect(text(down, '.hc-journal-wall-stamp')).toEqual([ENGLISH['journal.wall.card.face-down']])
+    expect(down.querySelector('.hc-journal-wall-hide')).toBeNull()
+    expect(text(view.element, '.hc-journal-wall-counts')).toEqual(['1 entry · 1 writer'])
+    expect(text(view.element, '.hc-journal-wall-total')).toEqual(['1 entry'])
+    const up = down.querySelector<HTMLButtonElement>('[data-part="face-up"]')!
+    expect(up.textContent).toBe(ENGLISH['journal.wall.card.face-up'])
+    expect(up.closest('[inert]')).toBeNull()
+    up.click()
+    expect(undo).toHaveBeenCalledTimes(1)
+    // Set down once: a redraw does not lay it down again.
+    view.update({ groups: [group([card(), posted])], loading: false, unsourced: false, undoable: true, facedown: posted.sig })
+    expect(view.element.querySelector(`.hc-journal-wall-card[data-sig="${posted.sig}"]`)?.classList.contains('is-laying')).toBe(false)
+  })
+
+  it('is turned face up only while that can be done', () => {
+    const undo = vi.fn()
+    const view = mounted({ close: () => undefined, undo })
+    view.update({ groups: [group([posted])], loading: false, unsourced: false, undoable: false, facedown: posted.sig })
+    const up = view.element.querySelector<HTMLButtonElement>('[data-part="face-up"]')!
+    expect(up.getAttribute('aria-disabled')).toBe('true')
+    up.click()
+    expect(undo).not.toHaveBeenCalled()
+    // Alone in its pile and face down, it is still on the table: no invitation, no count.
+    expect(view.element.querySelector('.hc-journal-wall-note')).toBeNull()
+    expect(text(view.element, '.hc-journal-wall-counts')).toEqual([])
+    expect(text(view.element, '.hc-journal-wall-total')).toEqual([''])
+  })
+
+  it('from the keyboard: focus stays with the card, on the press that turns it face up', () => {
+    const view = mounted({ close: () => undefined, hide: () => undefined, undo: () => undefined })
+    view.update({ groups: [group([card(), posted])], loading: false, unsourced: false })
+    view.element.querySelector<HTMLElement>(`.hc-journal-wall-card[data-sig="${posted.sig}"] [data-part="front"]`)?.click()
+    expect(document.activeElement?.getAttribute('data-part')).toBe('hide')
+    view.update({ groups: [group([card(), posted])], loading: false, unsourced: false, hiding: new Set([posted.sig]) })
+    view.update({ groups: [group([card(), posted])], loading: false, unsourced: false, said: ENGLISH['journal.wall.hide.done'], undoable: true, facedown: posted.sig })
+    expect(document.activeElement?.getAttribute('data-part')).toBe('face-up')
+    expect(document.activeElement?.closest<HTMLElement>('.hc-journal-wall-card')?.dataset['sig']).toBe(posted.sig)
+  })
+
+  it('stays face down when another card is turned over, and Escape on it leaves the table', () => {
+    const close = vi.fn()
+    const view = mounted({ close, undo: () => undefined })
+    view.update({ groups: [group([card(), posted])], loading: false, unsourced: false, undoable: true, facedown: posted.sig })
+    view.element.querySelector<HTMLElement>(`.hc-journal-wall-card[data-sig="${sig('a')}"] [data-part="front"]`)?.click()
+    view.element.querySelector<HTMLElement>(`.hc-journal-wall-card[data-sig="${sig('a')}"] [data-part="turn-back"]`)?.click()
+    const down = view.element.querySelector<HTMLElement>(`.hc-journal-wall-card[data-sig="${posted.sig}"]`)!
+    expect(down.classList.contains('is-turned')).toBe(true)
+    down.querySelector<HTMLElement>('[data-part="face-up"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(close).toHaveBeenCalledTimes(1)
+    expect(down.classList.contains('is-turned')).toBe(true)
+  })
+
+  it('lies flat to the cloth: no lift, no tilt, its shadow a contact shadow', () => {
+    expect(WALL_CSS).toMatch(/\.hc-journal-wall-card:not\(\.is-down\):hover,\.hc-journal-wall-card:not\(\.is-down\):focus-within\{\s*transform:translateY\(calc\(var\(--nudge,0rem\) - 0\.5rem\)\)/)
+    expect(WALL_CSS).toMatch(/\.hc-journal-wall-card\.is-down \.hc-journal-wall-face\{box-shadow:inset [^}]*\),0\.03125rem 0\.0625rem 0\.125rem 0rem rgba\([^)]*\);\}/)
+    expect(WALL_CSS).toMatch(/\.hc-journal-wall-stamp\{[^}]*color:var\(--journal-name-red\);/)
+  })
+})
+
+describe('with reduced motion', () => {
+  it('nothing is dealt, travels or tilts: every change is a fade', () => {
+    const still = WALL_CSS.slice(WALL_CSS.indexOf('@media (prefers-reduced-motion:reduce)'))
+    expect(still).toMatch(/\.hc-journal-wall-card\.is-new,\.hc-journal-wall-group\.is-new \.hc-journal-wall-group-head,\.hc-journal-wall-card\.is-laying\{animation:hc-journal-wall-fade 130ms linear backwards;animation-delay:0ms;\}/)
+    expect(still).toMatch(/\.hc-journal-wall-leaf,\.hc-journal-wall-card\.is-turned \.hc-journal-wall-leaf,\.hc-journal-wall-back\{transform:none;transition:none;\}/)
+    expect(still).toMatch(/\.hc-journal-wall-card\.is-turned \.hc-journal-wall-back\{opacity:1;\}/)
+    expect(still).toMatch(/\.hc-journal-wall-place\+\.hc-journal-wall-place\{transition:none;\}/)
+  })
+
+  it('a pointer never tilts a card', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }))
+    try {
+      const view = mounted()
+      view.update({ groups: [group([card()])], loading: false, unsourced: false })
+      const one = view.element.querySelector<HTMLElement>('.hc-journal-wall-card')!
+      one.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}) })
+      const event = new MouseEvent('pointermove', { bubbles: true, clientX: 100, clientY: 0 })
+      Object.defineProperty(event, 'pointerType', { value: 'mouse' })
+      one.dispatchEvent(event)
+      expect(one.style.getPropertyValue('--tilt-y')).toBe('')
+    } finally { vi.unstubAllGlobals() }
+  })
+})
+
+describe('the words', () => {
+  it('names every key it says, in every locale of its fragment', () => {
+    const fragment = JSON.parse(readFileSync(join(here, 'words', 'words.json'), 'utf8')) as Record<string, Record<string, string>>
+    expect(Object.keys(fragment)).toHaveLength(14)
+    const said = new Set([...readFileSync(join(here, 'wall-view.ts'), 'utf8').matchAll(/'(journal\.wall\.[a-z.-]+)'/g)].map(m => m[1]!))
+    for (const key of said) {
+      if (/\.(?:entries|writers)$/.test(key)) continue
+      for (const [locale, words] of Object.entries(fragment)) expect(words[key], `${locale} ${key}`).toBeTruthy()
+    }
+    for (const key of ['journal.wall.card.face-down', 'journal.wall.card.face-up']) {
+      for (const [locale, words] of Object.entries(fragment)) {
+        if (locale !== 'en') expect(words[key], `${locale} ${key}`).not.toBe(fragment['en']![key])
+      }
+    }
   })
 })
 

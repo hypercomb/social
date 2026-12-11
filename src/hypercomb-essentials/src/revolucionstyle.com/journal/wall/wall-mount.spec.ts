@@ -235,6 +235,32 @@ describe('a hidden row does not appear', () => {
     expect(document.querySelector<HTMLButtonElement>('.hc-journal-wall-undo')?.hidden).toBe(true)
   })
 
+  it('a row just hidden lies face down where it lay, counted nowhere, and its own press turns it face up', async () => {
+    const posted = card('posted-row', 'lounge.example', {
+      posted: { pool: sig('9'), host: 'leader.example', page: 'https://lounge.example', signer: sig('4'), line: sig('8') },
+    })
+    let hidden = false
+    const hide = vi.fn(async (input: { hide: boolean }) => { hidden = input.hide; return { ok: true as const, list: { keys: [], pages: [] }, sig: sig('7') } })
+    const wall = mount({ read: async () => ({ cards: hidden ? [A] : [A, posted], pools: 1 }), hide })
+    EffectBus.emit<SourcesState>(SOURCES_CHANGED, sourcesState(['a.example'], [], ''))
+    wall.open()
+    await settle()
+    await wall.hide(posted)
+    // Not shown to anyone: only this table keeps it, face down, until the next read.
+    expect(shownNames(wall)).toEqual(['a-row'])
+    const down = document.querySelector<HTMLElement>(`.hc-journal-wall-card[data-sig="${posted.sig}"]`)
+    expect(down?.classList.contains('is-down')).toBe(true)
+    expect(down?.querySelector('.hc-journal-wall-stamp')?.textContent).toBe('journal.wall.card.face-down')
+    expect(document.querySelector('.hc-journal-wall-total')?.textContent).toBe('journal.wall.count.entries {"count":1}')
+    down?.querySelector<HTMLButtonElement>('[data-part="face-up"]')?.click()
+    await settle()
+    expect(hide).toHaveBeenLastCalledWith({
+      host: 'leader.example', pool: sig('9'), page: 'https://lounge.example', hide: false, line: { key: sig('4'), page: sig('8') },
+    })
+    expect(shownNames(wall)).toEqual(['a-row', 'posted-row'])
+    expect(document.querySelector('.hc-journal-wall-card.is-down')).toBeNull()
+  })
+
   it('a Hide that fails leaves the row and says why', async () => {
     const posted = card('posted-row', 'lounge.example', {
       posted: { pool: sig('9'), host: 'leader.example', page: 'https://lounge.example', signer: sig('4'), line: sig('8') },

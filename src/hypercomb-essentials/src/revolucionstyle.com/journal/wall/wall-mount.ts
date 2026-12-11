@@ -19,6 +19,8 @@
 //     Hide list (pools/open-entries-flows.ts `setEntryHidden`): the leader's
 //     index write, which every honest reader of the pool then applies. A
 //     Hide just done can be taken back (`undo`: the same write, hide false);
+//     until then the hidden card lies face down where it lay, counted
+//     nowhere and not in `shown`, and its own press turns it face up;
 //   - a source that did not answer is named, with a way to read again, and
 //     the empty wall's invitation is shown only when every source answered;
 //   - the invitation's one press asks the journal's `new` sub-word, through
@@ -217,13 +219,23 @@ export class JournalWallMount {
     host.replaceChildren(view.element)
   }
 
+  /** The card just hidden, while it may still be turned face up and nothing else offers it: it lies face down where it lay. */
+  #facedown(shown: readonly WallCard[]): WallCard | null {
+    const card = this.#undo
+    if (!card || shown.some(one => one.sig === card.sig)) return null
+    return wallShown([card], { off: wallOffKeys(this.#state), query: this.#state?.query }).length ? card : null
+  }
+
   #paint(): void {
     if (!this.#view) return
     // Until the sources are known, nothing is known: the wall is still reading, never empty.
     const known = this.#zones !== null
     const loading = this.#loading || !known
+    const shown = this.shown
+    const down = this.#facedown(shown)
     this.#view.update({
-      groups: wallGroups(this.shown),
+      groups: wallGroups(down ? [...shown, down] : shown),
+      ...(down ? { facedown: down.sig } : {}),
       loading,
       unsourced: !loading && !this.#failed && this.#zones?.length === 0 && this.#pools === 0,
       hiding: this.#hiding,

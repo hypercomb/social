@@ -10,12 +10,21 @@
 // answer wherever they come from (the list, the suggestions, what was typed).
 //
 // A search is folded the same way and found inside an answer's fold, its
-// family's fold, or its id. "petit cor" finds "Petit Corona"; "cedar" finds
-// every flavour of the wood family as well as "Cedar" itself.
+// family's fold, or its id. "petit cor" finds "Petit Corona"; "spirits" finds
+// every drink of the spirits family as well as anything called "Spirits".
+//
+// THE WHEEL'S ANSWERS ARE NEVER DEALT HERE. Flavours are chosen only in the
+// flavour wheel (wheel/flavor-wheel.drone.ts and its service), with its own
+// selection and families. `wheelFlavour` says whether an answer is one of the
+// wheel's. Which LIST is the wheel's is never guessed from what it holds (a
+// pairing's tiles may well be Espresso and Tea): the caller says so, by the
+// aspect's identity (scene/seams/choices.ts), and only then does the panel
+// leave the wheel's flavours out (picker-panel.ts `PickerAsk.wheel`).
 //
 // Pure functions. No DOM, no store, no registration.
 
 import { foldValue, isValueId } from '../../../cigar/cigar-words.js'
+import { FLAVOR_INDEX } from '../../../wheel/flavor-data.js'
 
 /** One answer the panel can offer: what it reads as, the family it is listed
  *  under, its starter id when it has one, and a quiet line under it (where a
@@ -87,3 +96,13 @@ export function enterChoice<T extends PickerItem>(
  *  something, they may be used, and no answer is already named by them. */
 export const offersTyped = (items: readonly PickerItem[], search: string, typed: boolean): boolean =>
   typed && !!foldValue(typedText(search)) && !named(items, search)
+
+/** The wheel's family of an answer that is one of its flavours (by its id,
+ *  else by the fold of its words), else undefined. */
+export function wheelFlavour(item: Pick<PickerItem, 'label' | 'id'>): string | undefined {
+  for (const key of [isValueId(item.id) ? item.id : '', foldValue(item.label)]) {
+    const found = key ? FLAVOR_INDEX.get(key) : undefined
+    if (found) return found.category.id
+  }
+  return undefined
+}
