@@ -399,7 +399,7 @@ Judges score stills against these lines. Thresholds are tuned once on the pilot 
 | V3 | Palette | No colour literal outside the look file. Judges see no off-palette colour. |
 | V4 | Material truth | Each material reads as what it is at normal size, on both Pixi builds. |
 | V5 | Light and shadow | One key direction. A contact shadow under every resting object. No black shadow. |
-| V6 | Composition | The header is centred. The cigar sits immediately to its left. Header, cigar and sheet lie in the central 60%. Nothing is clipped at any of the four viewports. |
+| V6 | Composition | The header is centred. The cigar sits immediately to its left. Header and sheet lie in the central 60%; the cigar beside the header is exempt (D-39) and is held only to sitting beside the header and not being clipped. Nothing is clipped at any of the four viewports. |
 | V7 | Smoke | Inside the plume's box, the luminance difference between smoke-on and smoke-off stills is between 0.04 and 0.18. The header under the plume stays at 3:1. No body text lies under the plume. |
 | V8 | Clear to use | Every draggable shows it at rest. Hover and press show within 130 ms. Drop targets light. |
 | V9 | Depth | One press in, one press back to the same view. Two levels at most. |
@@ -894,6 +894,7 @@ Each has a default, so nothing waits.
 | D-36 | Adopting someone's journal | Takes the tile only, not their entries |
 | D-37 | Where contact sheets go | Stored under the ignored `/.tmp/journal-harness/` and sent to you as files at each milestone |
 | D-38 | Replacing a trait | By swapping the tile's code (jwize, 2026-12-09: "we should be able to replace traits by swapping the tile code"). The tile that fills a trait carries, in its `decor` settings document, the signature of the artifact module it runs. The scene loads the artifact for a trait from that signature first, and from the default artifact the package ships only when the tile names none. Swapping the signature swaps the artifact, settings and all; a new version is a new signature. Code runs only from signatures already admitted to your own bees pool (installed with a package or accepted through [code admission](code-admission.md)); an unknown signature fails closed to the default with a quiet notice, never runs. A signature is a reference, not code, so the settings rule that refuses a field carrying code still holds. Every artifact the journal ships is its own module with its own signature, and nothing imports another artifact. Applied at G1 (contract), W1-27 (scene), W1-31 (build) |
+| D-39 | The header cigar and the central 60% | Exempt (jwize, 2026-12-11: "Exempt the header cigar"). V6 keeps the header and the sheet inside the middle 60% of the width; the cigar standing beside the header is held only to sitting immediately left of it, level with it, and not clipped. At 375 and 768 wide it lies outside the middle 60%, and that is right. Applied in V6 (section 7.8 and the art direction) and in the harness measure (scripts/journal-harness/composition.ts) |
 
 ---
 
