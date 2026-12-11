@@ -5,25 +5,30 @@
 // showcase of the dark, three tier A and four tier B pool rooms and the
 // boss's cage), all dark, all inside the loft's own foe cast, each pool room
 // with its finds, its keepsake slot and its vault door, and every route
-// proven. The Mainspring's cage is played through, pinned to the step: Wren
-// walks to the winding stool, lays a stone in the turning key each time it
-// opens, and with the Mainspring down she takes the key and leaves by the
-// door, on the candle she started with. Its other weak spot has its own
-// stand: from the clockmaker's step before its dial an ember thrown while it
-// unwinds strikes the dial, and the step is in reach of its hops.
+// proven. The Mainspring's cage is played through live from where Wren
+// starts, pinned to the step, with each of its three ways to be hurt: she
+// climbs to the bridge (an ember jar on the way), drops to the clockmaker's
+// step while it unwinds and throws the ember at its dial, steps down into the
+// dip before it and lifts the stone it sits on (a drop), then jumps the pit to
+// the winding stool and, each time it unwinds, casts a stone into its turning
+// key as she jumps (two crushes), keeping to the high beam between. With it
+// down she takes the key and leaves by the door on the candle she started
+// with. It can reach her where she starts and on every stand, and it never
+// falls through its floor on its own.
 
 import { describe, expect, it } from 'vitest'
 import { SIM_DT, TILE } from '../../engine/constants.js'
 import type { RoomEvent } from '../../engine/events.js'
 import { throwEmber } from '../../engine/fire.js'
 import { stepRoom } from '../../engine/step.js'
+import { solidAt } from '../../engine/terrain.js'
 import type { RoomWorld } from '../../engine/types.js'
-import { castWand, targetCell } from '../../engine/wand.js'
+import { targetCell } from '../../engine/wand.js'
 import { createRoomWorld } from '../../engine/world.js'
 import { readMember, type TowerWorldMember } from '../../parts/content-members.js'
 import { TOWER_ROOM_MEANING } from '../../parts/content-words.js'
 import { ROUTE_BIT, TOWER_PROOF_RULES, checkRoute, stepRoute } from '../../rooms/route-check.js'
-import type { Cell, EnemyKind } from '../../rooms/room-format.js'
+import { BRICK, EMPTY, type Cell, type EnemyKind } from '../../rooms/room-format.js'
 import { readTowerRoom, type RouteSegment, type TowerRoom } from '../../rooms/tower-format.js'
 import { LOFT_ROWS } from './loft.rows.js'
 
@@ -32,20 +37,52 @@ const STEPS_PER_SECOND = Math.round(1 / SIM_DT)
 const LOFT_CAST: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['neul', 'panel', 'demonhead', 'goblin', 'sparkball'])
 /** The Mainspring's cage is lit by four sconces (ID 3.4). */
 const CAGE_SCONCES = 4
-/** The step the pinned fight puts the Mainspring down on, and the hits it takes. */
-const DOWN_AT = 1417
-const HITS_AT = [721, 781, 841, 1417]
-/** The step an ember thrown from the dial step, the moment the Mainspring
- *  first unwinds, strikes its dial. */
-const DIAL_HIT_AT = 728
-/** The step its first hop lands on Wren when she waits on the dial step. */
-const DIAL_CAUGHT_AT = 204
 /** The fight's longest run before it is called lost. */
 const FIGHT_SECONDS = 180
+/** The hits the pinned fight lands (ID 3.4: 1 ember + 1 drop + 2 crushes = 8),
+ *  the step each lands on and the hits it has left after. */
+const HITS = [
+  { at: 780, verb: 'ember', left: 7 },
+  { at: 895, verb: 'drop', left: 4 },
+  { at: 1740, verb: 'crush', left: 2 },
+  { at: 1801, verb: 'crush', left: 0 },
+]
+const DOWN_AT = 1801
+/** The step it first reaches Wren when she waits where she starts, and the
+ *  step after her walk to the winding stool when she waits there. */
+const START_CAUGHT_AT = 208
+const STOOL_CAUGHT_AT = 181
+/** The steps it reaches her on the clockmaker's step and in the dip, set there. */
+const DIAL_CAUGHT_AT = 204
+const DIP_CAUGHT_AT = 186
+/** How long Wren is held at each cell for the floor check, and the unwinds it
+ *  must reach in that time (it always gets home). */
+const HOLD_SECONDS = 60
+const HOLD_UNWINDS = 4
+/** The cells Wren can stand in, in the cage. */
+const STANDING_CELLS = 28
+/** From the start up the right-hand beams to the bridge's left end, taking the jar on it. */
+const TO_BRIDGE: readonly RouteSegment[] = [[4, 0], [27, 10], [4, 8], [6, 2], [8, 0], [27, 10], [4, 8], [10, 0], [21, 9], [23, 0], [65, 1], [10, 0]]
+/** From the bridge's end down to the clockmaker's step, turned to face the dial. */
+const TO_DIAL_STEP: readonly RouteSegment[] = [[24, 9], [30, 0], [1, 2], [2, 0]]
+/** Crouched in the dip, facing it: lift the stone under it. */
+const LIFT_ITS_FLOOR: readonly RouteSegment[] = [[3, 4], [1, 20], [30, 4]]
+/** From the dip over the pit to the winding stool. */
+const OVER_THE_PIT: readonly RouteSegment[] = [[30, 10], [16, 2]]
+/** From the start to the winding stool. */
+const TO_STOOL: readonly RouteSegment[] = [[4, 0], [13, 1], [4, 0]]
+/** How near, in tiles, a walk comes to where it is going. */
+const WALK_NEAR = 0.03
+/** Where Wren's left edge stands, in tiles: in the dip, on the stool, on the high beam. */
+const IN_THE_DIP = 8.02
+const ON_THE_STOOL = 11.15
+const ON_THE_BEAM = 13.15
+/** The high beam's foot row. */
+const BEAM_FOOT_ROW = 5
 /** From the winding stool, once the Mainspring is down: to the key on the high beam, then the door. */
 const WAY_OUT: readonly RouteSegment[] = [
-  [4, 0], [31, 9], [20, 1], [24, 0], [31, 9], [20, 1], [13, 0], [31, 9], [9, 1], [7, 0], [29, 1], [7, 0], [1, 2], [4, 0],
-  [31, 8], [1, 16], [12, 0], [5, 9], [26, 8], [45, 0],
+  [36, 0], [31, 9], [20, 1], [19, 0], [31, 9], [20, 1], [8, 0], [5, 1], [7, 0], [1, 16], [4, 0], [28, 1], [7, 0], [9, 9],
+  [22, 8], [33, 0], [42, 1],
 ]
 
 const NO_FOES_OR_ITEMS = { foe: () => null, item: () => null }
@@ -61,56 +98,112 @@ for (const text of LOFT_ROWS) {
   }
 }
 const cage = rooms.find(room => room.role === 'boss')!
-/** The winding stool behind its back, then the clockmaker's step before its dial. */
-const [stool, dialStep] = cage.level.tower!.marks.stands as [Cell, Cell]
+/** The clockmaker's step before its dial, the winding stool behind its key,
+ *  and the dip before it where its floor can be lifted. */
+const [dialStep, stool, dip] = cage.level.tower!.marks.stands as [Cell, Cell, Cell]
 
 interface Fight {
   readonly world: RoomWorld
   /** The step boss-down came on, or -1. */
   readonly downAt: number
-  /** The steps each hit landed on, with its verb. */
-  readonly hits: { readonly at: number; readonly verb: string }[]
+  /** Each hit that landed: its step, its verb and the hits it left. */
+  readonly hits: { readonly at: number; readonly verb: string; readonly left: number }[]
   readonly livesLost: number
   /** True when the door was ever open, or the key out, before the Mainspring was down. */
   readonly early: boolean
 }
 
-/** Walk left to the winding stool, face the Mainspring's back, and lay a
- *  stone the moment the turning key in front of her opens. */
+/** The pinned fight, from where Wren starts. Its waits read the Mainspring
+ *  as a player reads it (it unwinds, it lies fallen, its mercy is over); its
+ *  moves are held inputs. */
 function fightTheMainspring(): Fight {
   const world = createRoomWorld(cage.level, TOWER_PROOF_RULES)
   world.keepEvents = true
-  const stand = stool
   const key = world.items.find(item => item.kind === 'key')!
   const lives = world.lives
-  const hits: { at: number; verb: string }[] = []
+  const hits: { at: number; verb: string; left: number }[] = []
+  const limit = FIGHT_SECONDS * STEPS_PER_SECOND
+  let step = 0
   let downAt = -1
   let early = false
-  for (let step = 1; step <= FIGHT_SECONDS * STEPS_PER_SECOND && downAt < 0; step++) {
-    const onStool = Math.floor((world.player.x + world.player.w / 2) / TILE) === stand.col
-    world.input.left = !onStool
-    if (onStool) world.facing = -1
+  const boss = () => world.tower!.boss!
+  const left = () => world.player.x / TILE
+  const footRow = () => Math.floor((world.player.y + world.player.h - 1) / TILE)
+  const going = () => step < limit && downAt < 0 && world.state === 'playing'
+  const one = (bits: number): void => {
+    step++
     world.events = []
-    stepRoom(world, SIM_DT)
-    const target = targetCell(world)
-    if (onStool && world.tower!.hurtCells.some(cell => cell.col === target.col && cell.row === target.row)) castWand(world)
+    stepRoute(world, bits)
     for (const event of world.events as RoomEvent[]) {
-      if (event.type === 'boss-hit') hits.push({ at: step, verb: event.verb })
+      if (event.type === 'boss-hit') hits.push({ at: step, verb: event.verb, left: event.left })
       if (event.type === 'boss-down') downAt = step
     }
     if (downAt < 0 && (world.doorOpen || !key.hidden || key.taken)) early = true
   }
+  const play = (route: readonly RouteSegment[]): void => {
+    for (const [count, bits] of route) for (let i = 0; i < count && going(); i++) one(i === 0 ? bits : bits & ~ROUTE_BIT.cast)
+  }
+  const until = (ready: () => boolean): void => { while (going() && !ready()) one(0) }
+  const walkTo = (x: number): void => {
+    while (going() && Math.abs(left() - x) > WALK_NEAR) one(left() > x ? ROUTE_BIT.left : ROUTE_BIT.right)
+    until(() => world.onGround)
+  }
+  /** Up from the stool to the high beam, out of its reach. */
+  const climb = (): void => {
+    while (going() && !(world.onGround && footRow() === BEAM_FOOT_ROW)) one(ROUTE_BIT.right | ROUTE_BIT.jump)
+    walkTo(ON_THE_BEAM)
+  }
+  /** On the stool while it unwinds: jump, and cast as she rises with the turning key in front of her. */
+  const strike = (): void => {
+    while (going() && (boss().mode === 'unwind' || !world.onGround)) {
+      const aim = targetCell(world)
+      const open = world.tower!.hurtCells
+      if (world.onGround) one(open.length > 0 ? ROUTE_BIT.jump : 0)
+      else if (world.player.vy < 0 && open.some(cell => cell.col === aim.col && cell.row === aim.row)) one(ROUTE_BIT.jump | ROUTE_BIT.cast)
+      else one(ROUTE_BIT.jump)
+    }
+  }
+
+  // Up to the bridge, the jar on the way; an ember at the dial while it unwinds.
+  play(TO_BRIDGE)
+  until(() => boss().mode === 'unwind')
+  play(TO_DIAL_STEP)
+  throwEmber(world)
+  // Its mercy over, down into the dip and lift the stone it sits on.
+  until(() => hits.length > 0 && boss().mercy === 0)
+  walkTo(IN_THE_DIP)
+  play(LIFT_ITS_FLOOR)
+  // Over the pit to the stool, up to the beam, and a stone in its key each time it unwinds.
+  play(OVER_THE_PIT)
+  until(() => world.onGround)
+  walkTo(ON_THE_STOOL)
+  climb()
+  while (going()) {
+    until(() => boss().mode === 'unwind')
+    walkTo(ON_THE_STOOL)
+    strike()
+    if (going()) climb()
+  }
   return { world, downAt, hits, livesLost: lives - world.lives, early }
 }
 
-/** Put Wren on the dial step, facing the Mainspring. */
-function onDialStep(world: RoomWorld): void {
+/** Steps a world with no input until it loses a life; the step and its cause, or null. */
+function waitForHarm(world: RoomWorld): { at: number; cause: string } | null {
+  for (let step = 1; step <= FIGHT_SECONDS * STEPS_PER_SECOND; step++) {
+    world.events = []
+    stepRoom(world, SIM_DT)
+    for (const event of world.events as RoomEvent[]) if (event.type === 'life-lost') return { at: step, cause: event.cause }
+  }
+  return null
+}
+
+/** Put Wren at a cell, standing still. */
+function standAt(world: RoomWorld, cell: Cell): void {
   const p = world.player
-  p.x = dialStep.col * TILE + (TILE - p.w) / 2
-  p.y = (dialStep.row + 1) * TILE - p.h
+  p.x = cell.col * TILE + (TILE - p.w) / 2
+  p.y = (cell.row + 1) * TILE - p.h
   p.vx = 0
   p.vy = 0
-  world.facing = 1
 }
 
 /** Play held inputs on a world, a cast pressed on its segment's first step. */
@@ -184,15 +277,24 @@ describe('the Clock Loft pack', () => {
 })
 
 describe('the Mainspring\'s cage, played through', () => {
-  it('the stone in its turning key puts it down, the door shut and the key hidden until then', () => {
+  it('an ember at its dial, a drop through its floor and two stones in its key put it down, the door shut until then', () => {
     const fight = fightTheMainspring()
     expect(fight.livesLost).toBe(0)
     expect(fight.early).toBe(false)
-    expect(fight.hits.map(hit => hit.verb)).toEqual(['crush', 'crush', 'crush', 'crush'])
-    expect(fight.hits.map(hit => hit.at)).toEqual(HITS_AT)
+    expect(fight.hits).toEqual(HITS)
     expect(fight.downAt).toBe(DOWN_AT)
     expect(fight.world.tower!.boss!.down).toBe(true)
     expect(fight.world.items.find(item => item.kind === 'key')!.hidden).toBe(false)
+  })
+
+  it('the drop is the stone under it lifted while it sits at home: a hit of 3', () => {
+    const fight = fightTheMainspring()
+    const drop = fight.hits.findIndex(hit => hit.verb === 'drop')
+    expect(fight.hits[drop - 1]!.left - fight.hits[drop]!.left).toBe(3)
+    // It sits on one loose stone, beside the dip; the pit under it is two tiles deep.
+    const tile = (col: number, row: number): number => cage.level.tiles[row * cage.level.cols + col]!
+    expect(tile(dip.col + 1, dip.row + 1)).toBe(BRICK)
+    for (const [col, row] of [[dip.col + 1, dip.row + 2], [dip.col + 2, dip.row + 1], [dip.col + 2, dip.row + 2]]) expect(tile(col!, row!)).toBe(EMPTY)
   })
 
   it('then she takes the key on the high beam and leaves by the door, on her first candle', () => {
@@ -203,53 +305,65 @@ describe('the Mainspring\'s cage, played through', () => {
     expect(fight.world.life).toBeGreaterThan(0)
   })
 
-  it('the cage stands Wren beside both weak spots: the stool behind its key, the step before its dial', () => {
-    expect(cage.level.tower!.marks.stands).toEqual([stool, dialStep])
-    expect(stool).toEqual({ col: 11, row: 8 })
-    expect(dialStep).toEqual({ col: 7, row: 9 })
-    // The ember for the dial lies in the room.
+  it('the cage stands Wren at each weak spot: the step before its dial, the stool behind its key, the dip before its floor', () => {
+    expect(dialStep).toEqual({ col: 7, row: 7 })
+    expect(stool).toEqual({ col: 11, row: 7 })
+    expect(dip).toEqual({ col: 8, row: 8 })
+    // The embers for the dial lie in the room.
     expect(cage.level.items.filter(item => item.kind === 'jar' && !item.hidden).length).toBeGreaterThan(0)
   })
 
-  it('from the dial step, an ember thrown while it unwinds strikes the dial', () => {
-    const world = createRoomWorld(cage.level, TOWER_PROOF_RULES)
-    world.keepEvents = true
-    const lives = world.lives
-    let placed = false
-    let hit: { at: number; verb: string } | null = null
-    for (let step = 1; step <= FIGHT_SECONDS * STEPS_PER_SECOND && !hit; step++) {
-      const boss = world.tower!.boss
-      if (!placed && boss?.mode === 'unwind') {
-        placed = true
-        onDialStep(world)
-        world.ammo.push(false)
-        expect(world.tower!.hurtCells).toContainEqual({ col: dialStep.col + 2, row: dialStep.row })
-      }
-      if (placed && world.ammo.length > 0) throwEmber(world)
-      world.events = []
-      stepRoom(world, SIM_DT)
-      for (const event of world.events as RoomEvent[]) if (event.type === 'boss-hit') hit = { at: step, verb: event.verb }
-    }
-    expect(hit).toEqual({ at: DIAL_HIT_AT, verb: 'ember' })
-    expect(world.lives).toBe(lives)
+  it('it reaches Wren where she starts and on the winding stool: waiting there costs a candle to it', () => {
+    const start = createRoomWorld(cage.level, TOWER_PROOF_RULES)
+    start.keepEvents = true
+    expect(waitForHarm(start)).toEqual({ at: START_CAUGHT_AT, cause: 'foe' })
+    const onStool = createRoomWorld(cage.level, TOWER_PROOF_RULES)
+    onStool.keepEvents = true
+    play(onStool, TO_STOOL)
+    expect(Math.floor((onStool.player.x + onStool.player.w / 2) / TILE)).toBe(stool.col)
+    expect(waitForHarm(onStool)).toEqual({ at: STOOL_CAUGHT_AT, cause: 'foe' })
   })
 
-  it('the dial step is in its reach: waiting there through its hops costs a candle', () => {
-    const world = createRoomWorld(cage.level, TOWER_PROOF_RULES)
-    world.keepEvents = true
-    onDialStep(world)
-    const lives = world.lives
-    let caughtAt = -1
-    for (let step = 1; step <= FIGHT_SECONDS * STEPS_PER_SECOND && caughtAt < 0; step++) {
-      world.events = []
-      stepRoom(world, SIM_DT)
-      for (const event of world.events as RoomEvent[]) if (event.type === 'life-lost') caughtAt = step
+  it('the clockmaker\'s step and the dip are in its reach too', () => {
+    for (const [cell, at] of [[dialStep, DIAL_CAUGHT_AT], [dip, DIP_CAUGHT_AT]] as const) {
+      const world = createRoomWorld(cage.level, TOWER_PROOF_RULES)
+      world.keepEvents = true
+      standAt(world, cell)
+      expect(waitForHarm(world), `${cell.col},${cell.row}`).toEqual({ at, cause: 'foe' })
     }
-    expect(caughtAt).toBe(DIAL_CAUGHT_AT)
-    expect(world.lives).toBe(lives - 1)
+  })
+
+  it('it never falls through its floor on its own, and always gets home to unwind', () => {
+    const probe = createRoomWorld(cage.level, TOWER_PROOF_RULES)
+    let cells = 0
+    for (let row = 1; row < cage.level.rows - 1; row++) {
+      for (let col = 1; col < cage.level.cols - 1; col++) {
+        if (solidAt(probe, col, row) || !solidAt(probe, col, row + 1)) continue
+        cells++
+        // Wren held still on this cell, a ward for every touch so the fight runs on.
+        const world = createRoomWorld(cage.level, { ...TOWER_PROOF_RULES, candleBurn: 0 })
+        world.keepEvents = true
+        world.tower!.wards = Number.MAX_SAFE_INTEGER
+        let hits = 0
+        let unwinds = 0
+        let unwinding = false
+        for (let step = 1; step <= HOLD_SECONDS * STEPS_PER_SECOND; step++) {
+          standAt(world, { col, row })
+          world.events = []
+          stepRoom(world, SIM_DT)
+          for (const event of world.events as RoomEvent[]) if (event.type === 'boss-hit') hits++
+          const now = world.tower!.boss?.mode === 'unwind'
+          if (now && !unwinding) unwinds++
+          unwinding = now
+        }
+        expect(hits, `${col},${row}`).toBe(0)
+        expect(unwinds, `${col},${row}`).toBeGreaterThanOrEqual(HOLD_UNWINDS)
+      }
+    }
+    expect(cells).toBe(STANDING_CELLS)
   })
 
   it('the same script plays the same fight to the step', () => {
-    expect(fightTheMainspring().downAt).toBe(fightTheMainspring().downAt)
+    expect(fightTheMainspring().hits).toEqual(fightTheMainspring().hits)
   })
 })

@@ -4,26 +4,29 @@
 // Gardener's set, its ten rooms fill every slot a world needs, each stays
 // inside the cellars' danger and foe cast with as many foes as its band asks,
 // each tier is ranked by its measured route, and every pool room carries its
-// keepsake slot, its vault door and a find of its own. Old Taproot is fought
-// in its own hollow by a pinned script: Wren walks to her stump, lays a stone
-// into the heart-knot each time the crown lifts, and once the boss is down
-// a pinned tape takes her to the key and out through the door. The pit
-// under the hollow's floor is wider than the boss, so lifting its cover
-// under the boss drops it.
+// keepsake slot, its vault door and a find of its own. The roots are on the
+// way: the opener and every tier B route lift a root stone, and the
+// showcase's route lifts two and needs the first to grow back. Old Taproot
+// is fought in its own hollow by a pinned script: Wren walks to her stump,
+// lays a stone into the heart-knot each time the crown lifts, and once the
+// boss is down a pinned tape takes her to the key and out through the door;
+// its root runs grow toward her on the way. The pit under the hollow's floor
+// is wider than the boss, and a second pinned tape drops it there: Wren lifts
+// the cover's stones with her own casts while it walks onto them.
 
 import { describe, expect, it } from 'vitest'
+import { BOSS_DROP_HIT } from '../../engine/boss-constants.js'
 import { SIM_DT, TILE } from '../../engine/constants.js'
 import type { RoomEvent } from '../../engine/events.js'
 import { TOWER_EMBER_CAP, WISPS_PER_LIFE_TOWER } from '../../engine/rules-constants.js'
 import { stepRoom } from '../../engine/step.js'
-import { setTile } from '../../engine/terrain.js'
 import type { RoomRules, RoomWorld } from '../../engine/types.js'
 import { castWand, targetCell } from '../../engine/wand.js'
 import { createRoomWorld } from '../../engine/world.js'
 import { BUILT_IN_ROWS } from '../../parts/built-ins.js'
 import { readMember, type FoeMember, type TowerWorldMember } from '../../parts/content-members.js'
 import { EMPTY, type Cell } from '../../rooms/room-format.js'
-import { ROUTE_BIT, stepRoute } from '../../rooms/route-check.js'
+import { ROUTE_BIT, replayRoute, stepRoute, towerRouteWorld } from '../../rooms/route-check.js'
 import { readTowerRoom, type TowerAdmitted, type TowerRoom } from '../../rooms/tower-format.js'
 import { CELLAR_ROWS } from './cellar.rows.js'
 
@@ -38,13 +41,21 @@ const FOE_BANDS: Readonly<Record<string, readonly [number, number]>> = {
 }
 const STEPS = Math.round(1 / SIM_DT)
 /** The step the pinned fight puts Old Taproot down on. */
-const DOWN_AT = 658
+const DOWN_AT = 686
 /** The pinned tape from where the fight leaves Wren to the door: `[steps, bits]`. */
 const OUT_TAPE: readonly (readonly [number, number])[] = [
   [4, 0], [31, 9], [10, 1], [34, 0], [31, 9], [20, 1], [13, 0], [29, 1], [7, 0], [14, 1], [7, 0], [1, 16], [4, 0], [4, 1], [6, 0], [1, 10], [20, 8],
 ]
 /** The step the whole playthrough walks out through the door on. */
-const WON_AT = 894
+const WON_AT = 922
+/** The pinned drop, `[steps, bits]` from the room's start: Wren waits on her
+ *  ledge until the boss parks under it, jumps over it to the floor, lays a
+ *  stone over the pit's left edge (6,6), lifts the cover's right stone (8,8),
+ *  steps back under her stone and, ducking, lifts the middle one (7,8) as the
+ *  boss walks onto it. */
+const DROP_TAPE: readonly (readonly [number, number])[] = [
+  [21, 1], [221, 0], [17, 1], [72, 9], [12, 1], [1, 8], [1, 16], [30, 0], [1, 2], [1, 4], [1, 20], [26, 1], [1, 2], [55, 4], [1, 20], [28, 4],
+]
 
 const foes = new Map<string, FoeMember>()
 for (const text of BUILT_IN_ROWS) {
@@ -131,6 +142,42 @@ describe('the Root Cellars pack', () => {
   })
 })
 
+/** The root stones a room's route lifts before the room is won, as `col,row`. */
+function liftedBuds(room: TowerRoom): Set<string> {
+  const w = towerRouteWorld(room)
+  const lifted = new Set<string>()
+  for (const [count, bits] of room.route) {
+    for (let i = 0; i < count && w.state === 'playing'; i++) {
+      stepRoute(w, i === 0 ? bits : bits & ~ROUTE_BIT.cast)
+      for (const bud of room.level.tower!.marks.rootBuds) {
+        if (w.grid[bud.row * room.level.cols + bud.col] === EMPTY) lifted.add(`${bud.col},${bud.row}`)
+      }
+    }
+  }
+  expect(w.state, room.id).toBe('won')
+  return lifted
+}
+
+describe('the roots on the way', () => {
+  it('the opener and every tier B route lift a root stone', () => {
+    for (const room of rooms.filter(r => r.role === 'opener' || (r.role === 'pool' && r.tier === 'b'))) {
+      expect(liftedBuds(room).size, room.id).toBeGreaterThan(0)
+    }
+  })
+
+  it('the showcase route lifts two root stones', () => {
+    expect(liftedBuds(roomOf('showcase')).size).toBeGreaterThanOrEqual(2)
+  })
+
+  it('the showcase route needs a root stone to grow back: without the regrowth it fails', () => {
+    const room = roomOf('showcase')
+    expect(replayRoute(towerRouteWorld(room), room.route).won).toBe(true)
+    const tower = room.level.tower!
+    const level = { ...room.level, tower: { ...tower, marks: { ...tower.marks, rootBuds: [] } } }
+    expect(replayRoute(towerRouteWorld({ ...room, level }), room.route).won).toBe(false)
+  })
+})
+
 interface Playthrough {
   readonly world: RoomWorld
   readonly downAt: number
@@ -139,6 +186,8 @@ interface Playthrough {
   readonly lifeLost: boolean
   /** True when the door was ever open, or the key out, before the boss was down. */
   readonly early: boolean
+  /** True when a root run grew a stone during the fight. */
+  readonly roots: boolean
 }
 
 /** The pinned fight in Taproot's Hollow, then the pinned tape out. */
@@ -176,7 +225,8 @@ function playthrough(): Playthrough {
     }
   }
   const hits = events.flatMap(event => (event.type === 'boss-hit' ? [event.verb] : []))
-  return { world: w, downAt, wonAt, hits, lifeLost: events.some(event => event.type === 'life-lost'), early }
+  const roots = events.some(event => event.type === 'danger' && event.danger === 'roots' && event.phase === 'start')
+  return { world: w, downAt, wonAt, hits, lifeLost: events.some(event => event.type === 'life-lost'), early, roots }
 }
 
 describe('Old Taproot, fought in its hollow', () => {
@@ -185,6 +235,7 @@ describe('Old Taproot, fought in its hollow', () => {
     expect(run.lifeLost).toBe(false)
     expect(run.early).toBe(false)
     expect(run.hits).toEqual(['crush', 'crush', 'crush', 'crush'])
+    expect(run.roots).toBe(true)
     expect(run.world.tower!.boss!.down).toBe(true)
     expect(run.downAt).toBe(DOWN_AT)
     expect(run.wonAt).toBe(WON_AT)
@@ -199,28 +250,72 @@ describe('Old Taproot, fought in its hollow', () => {
     expect([second.downAt, second.wonAt]).toEqual([first.downAt, first.wonAt])
   })
 
-  it('drops into the pit when its cover is lifted from under it: the cover is wider than the boss', () => {
+  it('drops into the pit when Wren lifts its cover with her own casts, by a pinned tape', () => {
     const room = roomOf('boss')
-    const w = createRoomWorld(room.level, { ...PLAY_RULES, candleBurn: 0 })
-    w.keepEvents = true
-    stepRoom(w, SIM_DT)
-    const boss = w.tower!.boss!
-    // The cover: the stones of the floor with open pit cells under them.
-    const cols = room.level.cols
-    const floorRow = Math.floor((boss.body.y + boss.body.h) / TILE)
-    const cover: Cell[] = []
-    for (let col = 0; col < cols; col++) {
-      if (w.grid[floorRow * cols + col] !== EMPTY && w.grid[(floorRow + 1) * cols + col] === EMPTY) cover.push({ col, row: floorRow })
-    }
+    const run = dropRun(DROP_TAPE)
+    const { boss, floorRow } = run
+    // The cover: the floor's stones with open pit cells under them, wider than the boss.
+    const cover = run.start.filter(cell => cell.row === floorRow)
     expect(cover.length).toBeGreaterThan(boss.body.w / TILE)
-    boss.body.x = cover[0]!.col * TILE + (cover.length * TILE - boss.body.w) / 2
-    for (const cell of cover) setTile(w, cell.col, cell.row, EMPTY)
-    const hits: string[] = []
-    for (let i = 0; i < 2 * STEPS; i++) {
-      w.events = []
-      stepRoom(w, SIM_DT)
-      for (const event of w.events) if (event.type === 'boss-hit') hits.push(event.verb)
-    }
-    expect(hits).toEqual(['drop'])
+    expect(run.hits).toEqual(['drop'])
+    expect(run.lifeLost).toBe(false)
+    expect(run.roots).toBe(true)
+    // Only her casts touched the cover: both stones under the boss went to her wand.
+    expect(run.lifted).toEqual(['8,8', '7,8'])
+    expect(cover.map(cell => `${cell.col},${cell.row}`)).toEqual(expect.arrayContaining(run.lifted))
+    expect(boss.hp).toBe(boss.maxHp - BOSS_DROP_HIT)
+    expect(boss.mode).toBe('fallen')
+    expect(boss.body.y + boss.body.h).toBeGreaterThan(floorRow * TILE)
+    expect(room.level.tower!.boss!.word).toBe('taproot')
+  })
+
+  it('stays on its floor when the same tape runs without her casts', () => {
+    const run = dropRun(DROP_TAPE.map(([steps, bits]) => [steps, bits & ~ROUTE_BIT.cast] as const))
+    expect(run.hits).not.toContain('drop')
+    expect(run.boss.mode).not.toBe('fallen')
   })
 })
+
+interface DropRun {
+  readonly boss: NonNullable<NonNullable<RoomWorld['tower']>['boss']>
+  readonly floorRow: number
+  /** The floor's stones over open pit cells, as the room starts. */
+  readonly start: Cell[]
+  readonly hits: string[]
+  /** The stones her wand lifted, in order, as `col,row`. */
+  readonly lifted: string[]
+  readonly lifeLost: boolean
+  /** True when its root run grew a stone on the way. */
+  readonly roots: boolean
+}
+
+/** Plays a tape from the start of Taproot's Hollow by input alone, until the boss is first hurt. */
+function dropRun(tape: readonly (readonly [number, number])[]): DropRun {
+  const room = roomOf('boss')
+  const cols = room.level.cols
+  const w = createRoomWorld(room.level, PLAY_RULES)
+  w.keepEvents = true
+  const hits: string[] = [], lifted: string[] = []
+  const start: Cell[] = []
+  let lifeLost = false, roots = false, floorRow = -1
+  for (const [steps, bits] of tape) {
+    for (let i = 0; i < steps && hits.length === 0; i++) {
+      w.events = []
+      stepRoute(w, i === 0 ? bits : bits & ~ROUTE_BIT.cast)
+      if (floorRow < 0) {
+        const body = w.tower!.boss!.body
+        floorRow = Math.floor((body.y + body.h) / TILE)
+        for (let col = 0; col < cols; col++) {
+          if (w.grid[floorRow * cols + col] !== EMPTY && w.grid[(floorRow + 1) * cols + col] === EMPTY) start.push({ col, row: floorRow })
+        }
+      }
+      for (const event of w.events) {
+        if (event.type === 'boss-hit') hits.push(event.verb)
+        if (event.type === 'life-lost') lifeLost = true
+        if (event.type === 'danger' && event.danger === 'roots' && event.phase === 'start') roots = true
+        if (event.type === 'cast' && !event.made) lifted.push(`${event.cell.col},${event.cell.row}`)
+      }
+    }
+  }
+  return { boss: w.tower!.boss!, floorRow, start, hits, lifted, lifeLost, roots }
+}

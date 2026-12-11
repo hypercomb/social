@@ -37,10 +37,13 @@ export const LOFT_ROWS: readonly string[] = [
   // Tier B: the key hangs under the bell's stone crown; owlets roost on
   // either side and a watch glyph keeps the floor.
   'solomon:tower-room 1\nid loft-belfry\nname The Belfry\nworld loft\nrole pool\ntier b\nrank 4\ncandle 8000\nlook loft\ndanger dark\nglyph 0 sconce\nglyph 1 vault-door\nglyph 2 keepsake\nmap\n################\n#......0.......#\n#.....BBBB.....#\n#....B....B....#\n#...B..K...B...#\n#..............#\n#l...........l.#\n#..BB......BB..#\n1.:............#\n#BB.....n....BB#\n#P...........D.#\n################\nfinds\n................\n................\n.......u........\n................\n................\n................\n................\n................\n..2.............\n................\n................\n................\nroute\n4 0\n27 2\n7 0\n31 10\n20 2\n13 0\n1 16\n4 0\n13 2\n7 0\n8 2\n7 0\n31 8\n1 16\n12 0\n31 10\n20 2\n29 0\n26 2\n7 0\n31 10\n2 2\n11 0\n1 4\n1 20\n20 0\nend\n',
-  // The boss: the Mainspring sits in its cage at the foot of the winding
-  // stool. From the stool, a stone laid in its turning key jams it; from the
-  // clockmaker's step before its dial, an ember from the jars on the floor
-  // strikes the dial while it unwinds, where its hops can reach her. Once it
-  // is down the key shows on the high beam to the left.
-  'solomon:tower-room 1\nid loft-mainspring-cage\nname The Mainspring Cage\nworld loft\nrole boss\ncandle 10000\nlook loft\ndanger dark\nboss mainspring 8\nglyph 0 sconce\nglyph 1 boss\nglyph 2 key-spawn\nglyph 3 stand\nmap\n################\n#..0.......0...#\n#..............#\n#.2.....BBB....#\n#BBBB..........#\n#..............#\n#.....BBB......#\n#..0........0..#\n#..........3.P.#\n#..BB..3...#####\n#.D..ff#.1.#####\n################\nroute\n4 0\n31 9\n20 1\n24 0\n31 9\n20 1\n8 0\n31 9\n20 1\n8 0\n15 1\n7 0\n1 16\n4 0\n8 1\n7 0\n1 16\n4 0\n28 1\n7 0\n1 2\n4 0\n13 9\n18 8\n45 0\nend\n',
+  // The boss: the Mainspring sits in the dip between two floors, on one
+  // loose stone over a pit, and hops at Wren wherever she stands below the
+  // high beams. While it unwinds, an ember from the clockmaker's step strikes
+  // its dial, and from the winding stool behind it a stone cast as she jumps
+  // lands in its turning key and jams it. From the dip before it, lifting
+  // the stone it sits on drops it into the pit. The high beams on the right
+  // and the bridge over it are out of its reach; once it is down the key
+  // shows on the high beam to the left.
+  'solomon:tower-room 1\nid loft-mainspring-cage\nname The Mainspring Cage\nworld loft\nrole boss\ncandle 10000\nlook loft\ndanger dark\nboss mainspring 8\nglyph 0 sconce\nglyph 1 boss\nglyph 2 key-spawn\nglyph 3 stand\nmap\n################\n#.0.......0....#\n#..........f...#\n#...2....BBBB..#\n#..BBBB.......B#\n#.....0...0....#\n###..........###\n#D...ff3...3P..#\n########31.#####\n#########B.#####\n#########..#####\n################\nroute\n4 0\n31 9\n20 1\n19 0\n31 9\n20 1\n8 0\n27 1\n7 0\n1 16\n4 0\n4 1\n6 0\n14 1\n7 0\n13 9\n18 8\n33 0\n41 1\nend\n',
 ]

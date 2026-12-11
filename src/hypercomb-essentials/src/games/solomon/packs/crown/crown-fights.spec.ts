@@ -4,33 +4,50 @@
 // Lamplighter's set, and the ten rooms a storey asks for (an opener, a
 // showcase of the draught, three tier A and four tier B pool rooms, and the
 // Weathercock's perch), each proven by its route and kept to the crown's own
-// danger and foes. Then the Weathercock fought on its perch by a pinned input
-// script under the Tower's rules, the candle burning: Wren climbs to the
-// left stand, ducks its feathers and lays a stone in its comb each time it
-// crows; the door stays shut and the key and the Keeper stay hidden until it
-// falls, and reaching the Keeper wins the climb. Its comb opens on whichever
-// side it faces, so the perch has a stand on each side, each reached by a
-// pinned walk, and the fight is won from the right stand too.
+// danger and foes. The showcase's decks, and the bell cage's pillar, lie
+// farther out than a calm jump carries her: the stored routes cross on the
+// gusts and fail in still air, though a calm player can still bridge each
+// gap with stones. Tier A routes are shorter than every tier B route, and
+// every tier B route rides the wind. Then the Weathercock fought on its perch by pinned
+// input scripts under the Tower's rules, the candle burning: Wren climbs to
+// the left stand, ducks its feathers and lays a stone in its comb each time
+// it crows; the door stays shut and the key and the Keeper stay hidden until
+// it falls, and reaching the Keeper wins the climb. Its comb opens on
+// whichever side it faces, so the perch has a stand on each side, and the
+// fight is won from the right stand too, walked to while it lives. And its
+// drop: she lifts the well cover from under it while it struts, and it falls in.
 
 import { describe, expect, it } from 'vitest'
-import { WEATHERCOCK_W } from '../../engine/boss-constants.js'
+import { BOSS_DROP_HIT, WEATHERCOCK_W } from '../../engine/boss-constants.js'
 import { SIM_DT, TILE } from '../../engine/constants.js'
 import type { RoomEvent } from '../../engine/events.js'
 import { TOWER_EMBER_CAP, WISPS_PER_LIFE_TOWER } from '../../engine/rules-constants.js'
 import { stepRoom } from '../../engine/step.js'
-import type { RoomRules, RoomWorld } from '../../engine/types.js'
+import { solidAt } from '../../engine/terrain.js'
+import type { RoomInput, RoomRules, RoomWorld } from '../../engine/types.js'
 import { castWand, targetCell } from '../../engine/wand.js'
 import { createRoomWorld } from '../../engine/world.js'
 import { BUILT_IN_ROWS } from '../../parts/built-ins.js'
 import { readMember, type FoeMember, type TowerWorldMember } from '../../parts/content-members.js'
 import { TOWER_ROOM_MEANING, TOWER_WORLD_MEANING } from '../../parts/content-words.js'
-import { checkRoute, ROUTE_BIT, stepRoute, towerRouteWorld } from '../../rooms/route-check.js'
+import { checkRoute, replayRoute, ROUTE_BIT, stepRoute, towerRouteWorld } from '../../rooms/route-check.js'
+import { solveFrom } from '../../rooms/solver.test.js'
 import { readTowerRoom, type TowerAdmitted, type TowerRoom } from '../../rooms/tower-format.js'
 import { CROWN_ROWS } from './crown.rows.js'
 
 const STEPS = Math.round(1 / SIM_DT)
 /** A pool room's vault door stands at least this many cells from the start, either way. */
 const VAULT_DOOR_APART = 3
+/** The gust crossings: for each room, the first cell past its gap, where a jump across lands
+ *  (the showcase's far deck, the top of the bell cage's pillar). */
+const GUST_CROSSINGS: readonly { readonly id: string; readonly far: { readonly col: number; readonly row: number } }[] = [
+  { id: 'crown-weather-deck', far: { col: 10, row: 6 } },
+  { id: 'crown-bell-cage', far: { col: 10, row: 4 } },
+]
+/** Stones a calm player lays to bridge a gust crossing, at the most. */
+const BRIDGE_STONES = 2
+/** Every showcase and tier B route is in the air while a gust blows for at least this many steps. */
+const GUST_RIDE_STEPS = 40
 
 /** The rules a Tower room is played under (the climb's own, the candle burning). */
 const PLAY_RULES: Readonly<Partial<RoomRules>> = {
@@ -63,6 +80,24 @@ for (const text of CROWN_ROWS) {
   }
 }
 const perch = (): TowerRoom => rooms.find(room => room.role === 'boss')!
+const showcase = (): TowerRoom => rooms.find(room => room.role === 'showcase')!
+
+/** The room with its draught taken away: the same stone, still air. */
+const calm = (room: TowerRoom): TowerRoom => ({ ...room, level: { ...room.level, tower: { ...room.level.tower!, danger: 'none' } } })
+
+/** A route replayed in the proof world: its steps, and the steps she spent in the air while a gust blew. */
+function walkRoute(room: TowerRoom): { readonly ticks: number; readonly ridden: number; readonly won: boolean } {
+  const world = towerRouteWorld(room)
+  let ticks = 0, ridden = 0
+  for (const [count, bits] of room.route) {
+    for (let i = 0; i < count && world.state === 'playing'; i++) {
+      stepRoute(world, i === 0 ? bits : bits & ~ROUTE_BIT.cast)
+      ticks++
+      if (!world.onGround && (world.tower!.danger?.gust ?? 0) !== 0) ridden++
+    }
+  }
+  return { ticks, ridden, won: world.state === 'won' }
+}
 
 describe('the Lantern Crown pack', () => {
   it('every text reads strictly: one world and ten rooms, each id its own', () => {
@@ -131,6 +166,45 @@ describe('the Lantern Crown pack', () => {
     expect(problems).toEqual([])
   })
 
+  it('every pool room\'s vault door can be cast at from a rest beside it that is not the room\'s door', () => {
+    for (const room of rooms.filter(room => room.role === 'pool')) {
+      const world = towerRouteWorld(room)
+      const door = room.level.tower!.marks.vaultDoor!, exit = room.level.door
+      const rests = [door.col - 1, door.col + 1].filter(col =>
+        !(col === exit.col && door.row === exit.row) && !solidAt(world, col, door.row) && solidAt(world, col, door.row + 1))
+      expect(rests.length, room.id).toBeGreaterThan(0)
+    }
+  })
+
+  it('the showcase and the bell cage: the stored routes cross on the gusts, and no calm jump reaches across, though stones can bridge it', () => {
+    expect(GUST_CROSSINGS.map(crossing => crossing.id)).toContain(showcase().id)
+    for (const { id, far } of GUST_CROSSINGS) {
+      const room = rooms.find(room => room.id === id)!
+      // The route crosses on the gusts: with still air the same steps never win.
+      expect(replayRoute(towerRouteWorld(calm(room)), room.route).won, id).toBe(false)
+      // With no stone laid, the far side is out of reach in still air, every rest tried, and within reach on a gust.
+      const goal = { kind: 'stand', cell: far } as const
+      const still = solveFrom(towerRouteWorld(calm(room)), { goal, maxEdits: 0 })
+      expect(still.ok ? '' : still.unproven, id).toBe('every reachable rest was tried')
+      expect(solveFrom(towerRouteWorld(room), { goal, maxEdits: 0 }).ok, id).toBe(true)
+      // The draught is the route's way over, not the only one: in still air a few stones bridge the gap.
+      expect(solveFrom(towerRouteWorld(calm(room)), { goal, maxEdits: BRIDGE_STONES }).ok, id).toBe(true)
+    }
+  })
+
+  it('tier A routes are all shorter than tier B routes, ranks follow route length, and every tier B route rides the wind', () => {
+    const walked = new Map(rooms.map(room => [room.id, walkRoute(room)]))
+    const steps = (tier: 'a' | 'b'): number[] =>
+      rooms.filter(room => room.tier === tier).sort((a, b) => a.rank! - b.rank!).map(room => walked.get(room.id)!.ticks)
+    const a = steps('a'), b = steps('b')
+    expect(Math.max(...a)).toBeLessThan(Math.min(...b))
+    for (const list of [a, b]) expect(list).toEqual([...list].sort((x, y) => x - y))
+    for (const room of rooms.filter(room => room.tier === 'b' || room.role === 'showcase')) {
+      expect(walked.get(room.id)!.won, room.id).toBe(true)
+      expect(walked.get(room.id)!.ridden, room.id).toBeGreaterThanOrEqual(GUST_RIDE_STEPS)
+    }
+  })
+
   it('the perch names the Weathercock, and keeps its key and the Keeper hidden', () => {
     const room = perch()
     expect(room.level.tower!.boss).toEqual({ word: 'weathercock', hp: 10 })
@@ -182,75 +256,162 @@ const CLIMB: readonly (readonly [ticks: number, bits: number])[] = [
  *  wand or the boss's timing shows up here as a different step. */
 const DOWN_AT = 1866
 const WON_AT = 1942
-/** The same for the fight from the right stand, Wren set down in it facing the comb. */
-const DOWN_AT_RIGHT = 856
-const WON_AT_RIGHT = 952
+/** The same for the fight from the right stand, walked to while it lives. */
+const DOWN_AT_RIGHT = 1769
+const WON_AT_RIGHT = 1866
+/** The step the scripted drop lands it in the well on. */
+const DROP_AT = 1075
 /** The longest the fight may run before it is called lost. */
 const FIGHT_SECONDS = 180
 /** Wren walks to the Keeper in at most this long. */
 const WALK_SECONDS = 20
-
-interface Fight {
-  readonly world: RoomWorld
-  readonly events: RoomEvent[]
-  /** The step boss-down came on, or -1; the step the climb was won on, or -1. */
-  readonly downAt: number
-  readonly wonAt: number
-  /** The cell she stood in when the fight began. */
-  readonly stood: { readonly col: number; readonly row: number }
-  /** True when the door was ever open, or a prize out or taken, before boss-down. */
-  readonly doorEarly: boolean
-  readonly prizeEarly: boolean
-}
+/** No leg of a scripted walk takes longer than this. */
+const LEG_SECONDS = 30
+/** Off the left stand she lets go two pixels short of its end and drifts over it. */
+const STEP_OFF_X = 7 * TILE - 2
+/** A hop holds jump this many steps, and lasts at least this many. */
+const HOP_JUMP_STEPS = 20
+const HOP_STEPS = 25
+/** A hop steers until her middle is this close to the cell's middle. */
+const HOP_SLACK = 4
+/** The steps by the door, from the floor up toward the right stand: each a cell she can stand in. */
+const STEPS_BY_THE_DOOR = [{ col: 11, row: 7 }, { col: 12, row: 6 }, { col: 13, row: 5 }]
+/** On the way to the right stand she walks the floor until her middle is two pixels into column 10, under the first step. */
+const RIGHT_WALK_X = 10 * TILE + 2
+/** The drop waits for its crow after this many earlier ones (its third). */
+const DROP_ON_CROW = 2
+/** Stepping back in for the cover's middle stone, she stops when her front edge is this close to it… */
+const COVER_EDGE_SLACK = 2
+/** …or her middle is this far into the cell before it. */
+const COVER_MIDDLE_SLACK = 4
 
 const cellOf = (world: RoomWorld): { col: number; row: number } => ({
   col: Math.floor((world.player.x + world.player.w / 2) / TILE),
   row: Math.floor((world.player.y + world.player.h - 1) / TILE),
 })
+const middle = (world: RoomWorld): number => world.player.x + world.player.w / 2
+const crowing = (world: RoomWorld): boolean => world.tower!.boss?.mode === 'crow'
+const feathersFlying = (world: RoomWorld): boolean => (world.tower!.boss?.bolts ?? []).some(bolt => bolt.kind === 'feather')
+
+/** The perch played step by step under the climb's rules, its news gathered. */
+class Play {
+  readonly world: RoomWorld
+  readonly events: RoomEvent[] = []
+  readonly #prizes: RoomWorld['items']
+  tick = 0
+  /** The step boss-down came on, or -1; the step the climb was won on, or -1. */
+  downAt = -1
+  wonAt = -1
+  /** True when the door was ever open, or a prize out or taken, before boss-down. */
+  doorEarly = false
+  prizeEarly = false
+
+  constructor() {
+    this.world = createRoomWorld(perch().level, PLAY_RULES)
+    this.world.keepEvents = true
+    this.#prizes = this.world.items.filter(item => item.kind === 'key' || item.kind === 'princess')
+  }
+
+  /** One step of a pinned tape. */
+  press(bits: number): void {
+    stepRoute(this.world, bits)
+    this.#after()
+  }
+
+  /** One step holding these inputs; `then` runs after the step, before its news is read. */
+  hold(input: Partial<RoomInput>, then?: () => void): void {
+    const held = this.world.input
+    held.left = !!input.left
+    held.right = !!input.right
+    held.jump = !!input.jump
+    held.down = !!input.down
+    stepRoom(this.world, SIM_DT)
+    then?.()
+    this.#after()
+  }
+
+  /** Holds what `input` says each step until `done`; false when it never came. */
+  until(input: (world: RoomWorld) => Partial<RoomInput>, done: (world: RoomWorld) => boolean): boolean {
+    const lives = this.world.lives
+    for (let i = 0; i < LEG_SECONDS * STEPS; i++) {
+      if (done(this.world)) return true
+      if (this.world.state !== 'playing' || this.world.lives < lives) return false
+      this.hold(input(this.world))
+    }
+    return false
+  }
+
+  /** Ducks, then casts at the cell in front of her feet. */
+  liftUnderfoot(): { cell: { col: number; row: number }; cast: string } {
+    expect(this.until(() => ({ down: true }), world => world.ducking)).toBe(true)
+    this.world.input.down = true
+    return { cell: targetCell(this.world), cast: castWand(this.world) }
+  }
+
+  #after(): void {
+    const world = this.world
+    this.tick++
+    this.events.push(...world.events)
+    if (world.events.some(event => event.type === 'boss-down') && this.downAt < 0) this.downAt = this.tick
+    if (this.downAt < 0) {
+      if (world.doorOpen) this.doorEarly = true
+      if (this.#prizes.some(item => !item.hidden || item.taken)) this.prizeEarly = true
+    }
+    if (world.state === 'won' && this.wonAt < 0) this.wonAt = this.tick
+    world.events = []
+  }
+}
+
+/** Up the stair to the left stand. */
+function climb(play: Play): void {
+  for (const [count, bits] of CLIMB) for (let i = 0; i < count; i++) play.press(i === 0 ? bits : bits & ~ROUTE_BIT.cast)
+}
+
+/** From the left stand down beside it to the floor, and along the floor
+ *  until her middle reaches `x`. On the stand she ducks its feathers;
+ *  falling, she holds left against the stand's side, as the wind would carry
+ *  her into the boss; on the floor she walks only while it crows, and ducks
+ *  the rest of the time, as it sheds its feathers right over her head. */
+function downToFloor(play: Play, x: number): void {
+  expect(play.until(world => (feathersFlying(world) ? { down: true } : world.player.x < STEP_OFF_X ? { right: true } : {}), world => !world.onGround)).toBe(true)
+  expect(play.until(() => ({ left: true }), world => world.onGround)).toBe(true)
+  expect(play.until(world => (crowing(world) && !feathersFlying(world) ? { right: true } : { down: true }), world => middle(world) >= x)).toBe(true)
+}
+
+/** A hop to a cell one storey up: jump, and steer for the cell's middle
+ *  (against the wind too) until she stands there. */
+function hopTo(play: Play, cell: { col: number; row: number }): void {
+  const aim = cell.col * TILE + TILE / 2
+  let step = 0
+  const steer = (world: RoomWorld): Partial<RoomInput> =>
+    ({ left: middle(world) > aim + HOP_SLACK, right: middle(world) < aim - HOP_SLACK, jump: step++ < HOP_JUMP_STEPS })
+  expect(play.until(steer, world => step > HOP_STEPS && world.onGround && Math.abs(middle(world) - aim) <= HOP_SLACK)).toBe(true)
+  expect(cellOf(play.world)).toEqual(cell)
+}
 
 /** Which stand the fight is fought from: the left one, climbed to from the
- *  start, or the right one, Wren set down in it facing the comb (the walk
- *  there is pinned on its own, with the boss down). */
+ *  start, or the right one, walked to while it lives: down beside the left
+ *  stand to the floor, then up the steps by the door. */
 type FightFrom = 'left' | 'right'
 
 /** The pinned fight on the perch, start to finish. */
-function fight(from: FightFrom = 'left'): Fight {
+function fight(from: FightFrom = 'left'): Play & { readonly stood: { col: number; row: number } } {
   const room = perch()
-  const world = createRoomWorld(room.level, PLAY_RULES)
-  world.keepEvents = true
-  const events: RoomEvent[] = []
-  const prizes = world.items.filter(item => item.kind === 'key' || item.kind === 'princess')
-  let tick = 0, downAt = -1, wonAt = -1, doorEarly = false, prizeEarly = false
-  const watch = (): void => {
-    events.push(...world.events)
-    if (world.events.some(event => event.type === 'boss-down') && downAt < 0) downAt = tick
-    if (downAt < 0) {
-      if (world.doorOpen) doorEarly = true
-      if (prizes.some(item => !item.hidden || item.taken)) prizeEarly = true
-    }
-    if (world.state === 'won' && wonAt < 0) wonAt = tick
-    world.events = []
-  }
-  if (from === 'left') {
-    for (const [count, bits] of CLIMB) {
-      for (let i = 0; i < count; i++) { stepRoute(world, i === 0 ? bits : bits & ~ROUTE_BIT.cast); tick++; watch() }
-    }
-  } else {
-    const stand = room.level.tower!.marks.stands[1]!
-    world.player.x = stand.col * TILE + (TILE - world.player.w) / 2
-    world.player.y = stand.row * TILE + TILE - world.player.h
-    world.facing = -1
+  const play = new Play()
+  const world = play.world
+  climb(play)
+  if (from === 'right') {
+    downToFloor(play, RIGHT_WALK_X)
+    for (const step of STEPS_BY_THE_DOOR) hopTo(play, step)
+    hopTo(play, room.level.tower!.marks.stands[1]!)
   }
   const stood = cellOf(world)
   // On the stand: duck while its feathers fly, and lay a stone the moment its comb opens in front of her.
-  for (let i = 0; i < FIGHT_SECONDS * STEPS && downAt < 0; i++) {
-    world.input.left = world.input.right = world.input.jump = false
-    world.input.down = (world.tower!.boss?.bolts ?? []).some(bolt => bolt.kind === 'feather')
-    stepRoom(world, SIM_DT)
-    tick++
-    const target = targetCell(world)
-    if (world.tower!.hurtCells.some(cell => cell.col === target.col && cell.row === target.row)) castWand(world)
-    watch()
+  for (let i = 0; i < FIGHT_SECONDS * STEPS && play.downAt < 0 && world.state === 'playing'; i++) {
+    play.hold({ down: feathersFlying(world) }, () => {
+      const target = targetCell(world)
+      if (world.tower!.hurtCells.some(cell => cell.col === target.col && cell.row === target.row)) castWand(world)
+    })
   }
   // Then off the ledge to the floor, and along it to the Keeper: from the
   // left stand right off its end and back along the floor, from the right
@@ -258,14 +419,9 @@ function fight(from: FightFrom = 'left'): Fight {
   const floor = room.level.tower!.marks.keySpawn!.row
   for (let i = 0; i < WALK_SECONDS * STEPS && world.state === 'playing'; i++) {
     const row = cellOf(world).row
-    world.input.down = false
-    world.input.right = from === 'left' && row < floor && world.onGround
-    world.input.left = from === 'right' || row >= floor
-    stepRoom(world, SIM_DT)
-    tick++
-    watch()
+    play.hold({ right: from === 'left' && row < floor && world.onGround, left: from === 'right' || row >= floor })
   }
-  return { world, events, downAt, wonAt, stood, doorEarly, prizeEarly }
+  return Object.assign(play, { stood })
 }
 
 describe('the Weathercock fought on its perch', () => {
@@ -295,7 +451,7 @@ describe('the Weathercock fought on its perch', () => {
     expect([second.downAt, second.wonAt]).toEqual([first.downAt, first.wonAt])
   })
 
-  it('from the right stand its comb opens toward her too: five crushes, no life lost, and the Keeper', () => {
+  it('walked to the right stand while it lives, its comb opens toward her too: five crushes, no life lost, and the Keeper', () => {
     const f = fight('right')
     const room = perch()
     expect(f.stood).toEqual(room.level.tower!.marks.stands[1])
@@ -309,5 +465,33 @@ describe('the Weathercock fought on its perch', () => {
     expect(f.world.state).toBe('won')
     expect(f.downAt).toBe(DOWN_AT_RIGHT)
     expect(f.wonAt).toBe(WON_AT_RIGHT)
+  })
+
+  it('its drop: she lifts the well cover from under it as it struts, and it falls into the well', () => {
+    const play = new Play()
+    const world = play.world
+    const home = perch().level.tower!.marks.boss!
+    const well = { left: home.col, row: home.row + 5 }
+    climb(play)
+    downToFloor(play, (well.left + 1) * TILE)
+    // The far stone of the cover first, from the floor under the perch.
+    expect(play.liftUnderfoot()).toEqual({ cell: { col: well.left + 2, row: well.row }, cast: 'dispel' })
+    // Ducked under its feathers until it crows the third time; then back out of its way before it flies down.
+    expect(play.until(() => ({ down: true }), w => w.tower!.boss!.count === DROP_ON_CROW && w.tower!.boss!.mode === 'crow')).toBe(true)
+    expect(play.until(() => ({ left: true }), w => middle(w) < well.left * TILE - TILE / 2)).toBe(true)
+    // It lands on the cover and struts away from her to the wall, and spreads its wings on the middle stone.
+    expect(play.until(() => ({}), w => w.tower!.boss!.mode === 'spread')).toBe(true)
+    expect(play.until(() => ({ right: true }), w => w.player.x + w.player.w >= (well.left + 1) * TILE - COVER_EDGE_SLACK || middle(w) >= well.left * TILE + COVER_MIDDLE_SLACK)).toBe(true)
+    expect(play.liftUnderfoot()).toEqual({ cell: { col: well.left + 1, row: well.row }, cast: 'dispel' })
+    expect(play.until(() => ({}), w => w.tower!.boss!.mode === 'fallen')).toBe(true)
+    const boss = world.tower!.boss!
+    expect(play.events.filter(event => event.type === 'life-lost')).toEqual([])
+    expect(play.events.filter(event => event.type === 'boss-hit')).toEqual([
+      { type: 'boss-hit', boss: 'weathercock', verb: 'drop', left: perch().level.tower!.boss!.hp - BOSS_DROP_HIT },
+    ])
+    expect(boss.down).toBe(false)
+    // It lies in the well, its feet on the floor below the cover.
+    expect(Math.floor((boss.body.y + boss.body.h - 1) / TILE)).toBe(well.row + 1)
+    expect(play.tick).toBe(DROP_AT)
   })
 })

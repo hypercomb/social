@@ -2,11 +2,13 @@
 //
 // The Kiln Halls pack as it ships: the world reads with its keepsake set,
 // every room reads strictly, keeps to the world's danger and foe cast, and is
-// proven by its route; the showcase and every tier B route cross crumbling
-// stone that falls, and the bands climb (tier A 3-8 casts, tier B more casts
-// and more steps than any tier A room, the showcase 5-12 casts); and Mother Kiln is beaten in her own hearth by a pinned
-// input script that a player could press, with the door shut and the key
-// hidden until she is down, and the room won afterwards.
+// proven by its route; in the showcase and every tier B room the cracked
+// stone falls away under Wren (never lifted by her wand) and gates the way:
+// made sound, the route never wins. The bands climb: tier A takes 3-8 casts,
+// tier B more casts and more steps than any tier A room, the showcase 5-12
+// casts. Mother Kiln is beaten in her own hearth by a pinned input script
+// that a player could press, with the door shut and the key hidden until she
+// is down, and the room won afterwards.
 
 import { describe, expect, it } from 'vitest'
 import { SIM_DT, TILE } from '../../engine/constants.js'
@@ -19,7 +21,7 @@ import { BUILT_IN_ROWS } from '../../parts/built-ins.js'
 import { readMember, type FoeMember, type TowerWorldMember } from '../../parts/content-members.js'
 import { TOWER_ROOM_MEANING, TOWER_WORLD_MEANING } from '../../parts/content-words.js'
 import type { EnemyKind } from '../../rooms/room-format.js'
-import { ROUTE_BIT, checkRoute, stepRoute, towerRouteWorld } from '../../rooms/route-check.js'
+import { ROUTE_BIT, checkRoute, replayRoute, stepRoute, towerRouteWorld } from '../../rooms/route-check.js'
 import { readTowerRoom, type TowerAdmitted, type TowerRoom } from '../../rooms/tower-format.js'
 import { KILN_ROWS } from './kiln.rows.js'
 
@@ -48,7 +50,9 @@ for (const text of KILN_ROWS.filter(row => row.startsWith(`${TOWER_ROOM_MEANING}
 const hearth = (): TowerRoom => rooms.find(room => room.role === 'boss')!
 
 /** What a room's own route does when replayed on the real engine (foes out,
- *  the crumbling stone running): its steps, its casts and the stones it sets falling. */
+ *  the crumbling stone running): its steps, its casts and the stones that fall
+ *  away. A cracked stone lifted by the wand starts falling on the same step as
+ *  the cast that names it: that is a lift, not a fall. */
 function walkRoute(room: TowerRoom): { readonly ticks: number; readonly casts: number; readonly falls: number } {
   const w = towerRouteWorld(room)
   w.keepEvents = true
@@ -59,7 +63,9 @@ function walkRoute(room: TowerRoom): { readonly ticks: number; readonly casts: n
       w.events = []
       stepRoute(w, i === 0 ? bits : bits & ~ROUTE_BIT.cast)
       ticks++
-      falls += w.events.filter(event => event.type === 'danger' && event.phase === 'start').length
+      const lifted = w.events.flatMap(event => (event.type === 'cast' ? [event.cell] : []))
+      falls += w.events.filter(event => event.type === 'danger' && event.phase === 'start'
+        && !lifted.some(cell => cell.col === event.cell?.col && cell.row === event.cell?.row)).length
     }
   }
   return { ticks, casts, falls }
@@ -142,10 +148,30 @@ describe('the Kiln Halls', () => {
     }
   })
 
-  it('the showcase and every tier B route cross crumbling stone that falls away', () => {
+  it('the showcase and every tier B route cross crumbling stone that falls away, not lifted by the wand', () => {
     const crossing = rooms.filter(room => room.role === 'showcase' || room.tier === 'b')
     expect(crossing).toHaveLength(5)
     for (const room of crossing) expect(walkRoute(room).falls, room.id).toBeGreaterThan(0)
+  })
+
+  it('the showcase is gated by its danger: with the cracked stone made sound, its route never reaches the key', () => {
+    const showcase = rooms.find(room => room.role === 'showcase')!
+    const tower = showcase.level.tower!
+    const sound: TowerRoom = { ...showcase, level: { ...showcase.level, tower: { ...tower, marks: { ...tower.marks, crumble: [] } } } }
+    expect(checkRoute(showcase)).toMatchObject({ ok: true })
+    const replay = replayRoute(towerRouteWorld(sound), sound.route)
+    expect(replay.won).toBe(false)
+    expect(replay.keyTick).toBe(-1)
+  })
+
+  it('every tier B room is gated by its danger: with its cracked stone made sound, its route never wins', () => {
+    const tierB = rooms.filter(room => room.tier === 'b')
+    expect(tierB).toHaveLength(4)
+    for (const room of tierB) {
+      const tower = room.level.tower!
+      const sound: TowerRoom = { ...room, level: { ...room.level, tower: { ...tower, marks: { ...tower.marks, crumble: [] } } } }
+      expect(replayRoute(towerRouteWorld(sound), sound.route).won, room.id).toBe(false)
+    }
   })
 
   it('the bands climb: tier A takes 3-8 casts, tier B more casts and more steps than any tier A room, the showcase 5-12', () => {
