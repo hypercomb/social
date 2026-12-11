@@ -185,11 +185,13 @@ describe('the hand-off to the scene', () => {
     await settle()
   }
 
-  /** Still in the journal, nothing made, nothing said. */
+  /** Still in the journal, nothing made, nothing said yet: the scene's frame
+   *  stands, waiting (W1-27: the scene waits framed, and says why only after a
+   *  moment), and no stage has been made in it. */
   const waiting = (): void => {
     expect(world.view.mode).toBe('journal')
     expect(world.stages).toHaveLength(0)
-    expect(world.host).toBeNull()
+    expect(world.host).not.toBeNull()
     expect(logged).toEqual([])
   }
 
