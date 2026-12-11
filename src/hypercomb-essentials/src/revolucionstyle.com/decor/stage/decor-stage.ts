@@ -214,7 +214,7 @@ export type DecorStageOpener = (host: HTMLElement, setup: DecorStageSetup, look:
 /** Why no application was made: no WebGL 2 to draw with, or a renderer that
  *  would not start. */
 export class DecorStageRefusal extends Error {
-  constructor(readonly reason: 'webgl' | 'renderer', readonly cause?: unknown) {
+  constructor(readonly reason: 'webgl' | 'renderer', override readonly cause?: unknown) {
     super(reason === 'webgl' ? 'the 3D stage needs WebGL 2' : 'the 3D stage could not start its renderer')
   }
 }

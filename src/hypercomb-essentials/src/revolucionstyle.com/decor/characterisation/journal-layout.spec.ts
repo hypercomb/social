@@ -13,6 +13,20 @@
 //
 // Every later step of the carve must keep this file green; a step may change
 // only the import paths in today.test.ts, and says so.
+//
+// RE-CUT after Wave 1 Stage 1B, which changed two things here on purpose.
+// The writing box is set in the look's hand (journal-look TYPE.hand: a line
+// 1.95 of the hand, letters 0.065 of it apart, where the scroll's own was 74
+// to 38 and 2.5 to 38), and where that hand would be drawn smaller than a
+// rem the page is LIFTED off the sheet toward the reader: the same lines on a
+// leaf centred across the surface, its hand a rem (writing-desk.ts seat,
+// W1-22). And a pressed seal's decisions stand beside the pressed seal, which
+// stays in sight at the drawer's leading edge, on whichever side has room
+// (picker-panel.ts placePickerPanel), where they stood beside the page. The
+// guards are as before: where the page and the box lie at the four sizes,
+// that they follow the surface, that the box is inside the scroll's spot in
+// a hand that follows its lines, that the decisions come up level with the
+// seal; and, newly, that a lifted page lies on the surface.
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { bootToday, type Journal } from './today.test.js'
@@ -42,6 +56,22 @@ function near(actual: number, expected: number, what: string): void {
   expect(Math.abs(actual - expected), `${what}: ${actual} against ${expected}`).toBeLessThan(0.002)
 }
 
+/** The lines the writing box shows its words in (writing-desk.ts). */
+function linesOf(world: World): HTMLElement {
+  const lines = world.host?.querySelector<HTMLElement>('.hc-journal-scene-writing-lines')
+  expect(lines, 'the writing box shows no lines').toBeTruthy()
+  return lines!
+}
+
+/** The writing box lies wholly on the surface. */
+function onSurface(world: World, { width, height }: Size): void {
+  const box = world.box!.style
+  expect(px(box.left), 'box left on the surface').toBeGreaterThanOrEqual(0)
+  expect(px(box.top), 'box top on the surface').toBeGreaterThanOrEqual(0)
+  expect(px(box.left) + px(box.width), 'box right on the surface').toBeLessThanOrEqual(width)
+  expect(px(box.top) + px(box.height), 'box foot on the surface').toBeLessThanOrEqual(height)
+}
+
 function spotNear(stage: FakeStage, name: string, [x, y, width]: readonly number[]): void {
   const spot = stage.spots.get(name)
   expect(spot, `${name} was given no spot`).toBeDefined()
@@ -55,31 +85,31 @@ const TODAY: {
   viewport: Size; header: Size; words: number
   cigar: readonly number[]; scroll: readonly number[]
   shelf: { x: number; ys: readonly number[] }; label: number | null
-  box: readonly number[]; panel: readonly number[]
+  box: readonly number[]; lifted: boolean; panel: readonly number[]
 }[] = [
   {
     viewport: { width: 375, height: 812 }, header: { width: 324, height: 44 }, words: 119.36,
     cigar: [56, 106.6, 96], scroll: [141.1, 472.5, 259.624],
     shelf: { x: 328.6, ys: [200.305, 278.075, 355.845, 433.615, 511.385, 589.155, 666.925, 744.695] }, label: null,
-    box: [64.711, 387.317, 152.779, 171.86, 13.824, 7.099, 0.467], panel: [15, 128.075],
+    box: [15.087, 384.028, 344.825, 387.892, 31.2, 16, 1.04], lifted: true, panel: [8, 128.075],
   },
   {
     viewport: { width: 768, height: 1024 }, header: { width: 408, height: 55 }, words: 180,
     cigar: [103.968, 135, 115.2], scroll: [262.2, 596, 482.448],
     shelf: { x: 567.224, ys: [291.5, 378.5, 465.5, 552.5, 639.5, 726.5, 813.5, 900.5] }, label: 610.724,
-    box: [120.249, 437.709, 283.902, 319.36, 25.688, 13.191, 0.868], panel: [408, 228.5],
+    box: [211.587, 437.709, 344.825, 387.892, 31.2, 16, 1.04], lifted: true, panel: [174, 228.5],
   },
   {
     viewport: { width: 1440, height: 900 }, header: { width: 648, height: 87 }, words: 396,
     cigar: [253.44, 133.8, 216], scroll: [598.2, 543, 622.279],
     shelf: { x: 973.14, ys: [258.188, 339.563, 420.938, 502.313, 583.688, 665.063, 746.438, 827.813] }, label: 1016.64,
-    box: [415.106, 338.83, 366.187, 411.922, 33.133, 17.014, 1.119], panel: [921.34, 189.563],
+    box: [415.106, 338.83, 366.187, 411.922, 33.133, 16.991, 1.104], lifted: false, panel: [1014, 189.563],
   },
   {
     viewport: { width: 1920, height: 1080 }, header: { width: 648, height: 87 }, words: 636,
     cigar: [484.2, 153.8, 230], scroll: [838.2, 643, 763.176],
     shelf: { x: 1283.588, ys: [338.5, 425.5, 512.5, 599.5, 686.5, 773.5, 860.5, 947.5] }, label: 1327.088,
-    box: [613.65, 392.601, 449.1, 505.19, 40.635, 20.867, 1.373], panel: [1231.788, 275.5],
+    box: [613.65, 392.601, 449.1, 505.19, 40.635, 20.838, 1.354], lifted: false, panel: [1325, 275.5],
   },
 ]
 
@@ -115,6 +145,12 @@ describe('today\'s page at the four sizes', () => {
       near(px(box.lineHeight), lineHeight!, 'box line height')
       near(px(box.fontSize), fontSize!, 'box font size')
       near(px(box.letterSpacing), letterSpacing!, 'box letter spacing')
+      // The lines the box shows lie where the box does, lifted where the
+      // page's hand would be smaller than a rem; a lifted page is on the surface.
+      const lines = linesOf(world)
+      expect(lines.classList.contains('lifted'), 'lifted').toBe(today.lifted)
+      for (const side of ['left', 'top', 'width', 'height'] as const) near(px(lines.style[side]), px(box[side]), `lines ${side}`)
+      onSurface(world, today.viewport)
 
       world.box!.blur()
       await settle()
@@ -262,21 +298,69 @@ describe('the writing box', () => {
     expect(px(box.top)).toBeGreaterThan(spot.y - tall / 2)
     expect(px(box.top) + px(box.height)).toBeLessThan(spot.y + tall / 2)
     near(px(box.lineHeight) * (920 / 74), px(box.height), 'the lines fill the page')
-    near(px(box.fontSize), px(box.lineHeight) * (38 / 74), 'the hand to the line')
-    near(px(box.letterSpacing), px(box.fontSize) * (2.5 / 38), 'the room between the letters')
+    // The look's hand (journal-look TYPE.hand): a line is 1.95 of the hand,
+    // the letters 0.065 of it apart.
+    near(px(box.fontSize), px(box.lineHeight) / 1.95, 'the hand to the line')
+    near(px(box.letterSpacing), px(box.fontSize) * 0.065, 'the room between the letters')
+    // Its hand is a rem or more here, so the page is not lifted: the lines lie
+    // on the sheet, over the box.
+    expect(px(box.fontSize)).toBeGreaterThanOrEqual(16)
+    const lines = linesOf(world)
+    expect(lines.classList.contains('lifted')).toBe(false)
+    for (const side of ['left', 'top', 'width', 'height'] as const) near(px(lines.style[side]), px(box[side]), `lines ${side}`)
+  })
+
+  it('lifts a page drawn too small to read toward the reader: the same lines, the hand a rem, on the surface', async () => {
+    const { world, stage } = await sceneAt({ width: 375, height: 812 }, { width: 324, height: 44 })
+    stage.press('scroll', 'write')
+    await settle()
+    const box = world.box!.style
+    const spot = stage.spots.get('scroll')!
+    const tall = spot.width * (13.6 / 13)
+    // As it lies on the sheet (the scroll's page: 9.6 of its 13 across less
+    // the margins, 11 of its 13.6 down less the margins, 920 / 74 lines), its
+    // hand would be under a rem.
+    const lies = {
+      width: (spot.width * 9.6 * (1 - 208 / 1024)) / 13,
+      line: ((tall * 11 * (920 / 1176)) / 13.6) / (920 / 74),
+    }
+    expect(lies.line / 1.95).toBeLessThan(16)
+
+    // Lifted: the hand a rem, the page's own lines and its own breaks (the
+    // measure scaled with the line), centred across the surface.
+    near(px(box.fontSize), 16, 'the hand a rem')
+    near(px(box.lineHeight), 16 * 1.95, 'the line to the hand')
+    near(px(box.lineHeight) * (920 / 74), px(box.height), 'the lines fill the page')
+    near(px(box.width) / px(box.lineHeight), lies.width / lies.line, 'the measure to the line')
+    near(px(box.left), (375 - px(box.width)) / 2, 'centred across the surface')
+    expect(linesOf(world).classList.contains('lifted')).toBe(true)
+    onSurface(world, { width: 375, height: 812 })
   })
 })
 
 describe('the choices panel', () => {
-  it('comes up beside the page, level with the seal set down', async () => {
+  it('comes up beside the seal pressed, past the page, level with the seal', async () => {
     const { world, stage } = await sceneAt({ width: 1440, height: 900 }, { width: 648, height: 87 })
     stage.press('strength', 'use')
     await settle()
     const scroll = stage.spots.get('scroll')!
     const seal = stage.spots.get('strength')!
 
-    near(px(world.panel?.style.left), scroll.x + scroll.width / 2 + 12, 'beside the page')
+    // Beside the seal, which stays in sight at its leading edge (whole px).
+    near(px(world.panel?.style.left), Math.round(seal.x + seal.width / 2 + 12), 'beside the seal')
+    expect(px(world.panel?.style.left)).toBeGreaterThan(scroll.x + scroll.width / 2 + 12)
     near(px(world.panel?.style.top), seal.y - 300 / 2, 'level with the seal')
+  })
+
+  it('comes up on the other side of the seal pressed where there is no room past it, the seal kept in sight', async () => {
+    const { world, stage } = await sceneAt({ width: 768, height: 1024 }, { width: 408, height: 55 })
+    stage.press('strength', 'use')
+    await settle()
+    const seal = stage.spots.get('strength')!
+
+    near(px(world.panel?.style.left), Math.round(seal.x - seal.width / 2 - 12 - 352), 'before the seal')
+    near(px(world.panel?.style.top), seal.y - 300 / 2, 'level with the seal')
+    expect(px(world.panel?.style.left)).toBeGreaterThanOrEqual(8)
   })
 
   it('comes up where a seal was let go, kept inside the surface', async () => {

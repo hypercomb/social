@@ -341,17 +341,14 @@ describe('an emptied page stays empty', () => {
 })
 
 describe('the aspects on the stage are answers in the entry', () => {
-  /** Let the strength seal offer its choices with ids, as a starter list's values do. */
+  /** The strength seal offers its choices with ids, its starter list's values
+   *  (seals/strength-starter.json); its aspect is frozen, so the real seal is read. */
   function strengthWithIds(): void {
     const registry = world.ioc.get<{ named(name: string): { aspect?: { choices(): unknown } } | undefined }>(DECOR_REGISTRY_KEY)
     const aspect = registry?.named('strength')?.aspect
     if (!aspect) throw new Error('the strength seal is not on the stage')
-    vi.spyOn(aspect, 'choices').mockReturnValue([
-      { label: 'Mild', id: 'mild' },
-      { label: 'Medium', id: 'medium' },
-      { label: 'Medium to full', id: 'medium-to-full' },
-      { label: 'Full', id: 'full' },
-    ])
+    const ids = (aspect.choices() as { id?: string }[]).map(choice => choice.id)
+    expect(ids).toEqual(expect.arrayContaining(['mild', 'medium', 'medium-full', 'full']))
   }
 
   it('keeps an answer the aspect offers with an id as the id, any other as written, and leaves prose as prose', async () => {
@@ -363,7 +360,7 @@ describe('the aspects on the stage are answers in the entry', () => {
     await writeAndLift(stage, page)
 
     const entry = await entryAt(ENTRY)
-    expect(entry?.aspects).toEqual({ strength: ['medium-to-full', 'punchy'], flavour: ['cocoa', 'cedar'] })
+    expect(entry?.aspects).toEqual({ strength: ['medium-full', 'punchy'], flavour: ['cocoa', 'cedar'] })
     // The page keeps every line as written.
     expect(world.hive.text(entry?.words)).toBe(page)
   })
@@ -371,8 +368,9 @@ describe('the aspects on the stage are answers in the entry', () => {
   it('keeps the answer as written where the aspect offers no id', async () => {
     const running = await boot()
     await plant(ENTRY, { when: 1_765_000_000 })
-    await writeAndLift(await opened(running, ENTRY), 'Strength: Medium')
-    expect((await entryAt(ENTRY))?.aspects).toEqual({ strength: ['Medium'] })
+    // The pairing seal offers nothing of its own, so its answers are kept as written.
+    await writeAndLift(await opened(running, ENTRY), 'Pairing: Espresso')
+    expect((await entryAt(ENTRY))?.aspects).toEqual({ pairing: ['Espresso'] })
   })
 
   it('answers a seal with nothing to offer through the line it opens, and lets a removed line go', async () => {

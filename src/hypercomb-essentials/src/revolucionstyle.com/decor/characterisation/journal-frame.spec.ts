@@ -16,8 +16,27 @@
 // the light chrome's, the shelf names' (W1-01) and the picker panel's (W1-07),
 // and what is said on giving up is the frame's own words (journal.chrome.*).
 // Each guard is as before.
+//
+// RE-CUT after Wave 1 Stage 1B, which changed two of the sheets on purpose:
+// the writing box is a clear text area under the lines the text layout
+// engine sets (W1-22, `.hc-journal-scene-writing-lines`), and the picker
+// panel is the drawer of answer cards (`.hc-journal-picker*`). The frame's
+// and the shelf names' sheets are read again unchanged. The guard is as
+// before: every rule, by the same strict parser, at every moment.
+//
+// RE-CUT after Wave 1 Stage 1B's scene wiring (W1-27), which changed two
+// things on purpose: the queen's "remove" is "unmark" (no sub-word may be a
+// behaviour word of its own, and "remove" is the hive's word for removing
+// tiles), and what cannot be shown no longer leaves at once: the frame shows
+// its designed card (scene/chrome/chrome-states.ts) saying what failed, with
+// "Try again" where trying again can help (not for no WebGL) and "Back to the
+// hexagons". The card is the message, so nothing is said in the activity log
+// for it. Each guard is as before: the mark comes off with the queen's word,
+// and the scene never traps: the way back is always on the surface and goes
+// back to the hexagons. While the card stands the view is up (`view:active`),
+// so the hive is put away behind it and Back leaves it; leaving lets it go.
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootToday, type Journal } from './today.test.js'
 import { FakeI18n, World, settle, sha256 } from './world.test.js'
 
@@ -126,10 +145,10 @@ describe('what the journal registers', () => {
 })
 
 describe('the queen\'s words', () => {
-  it('answers to "journal", with "here", "remove" and "off" among its words', async () => {
+  it('answers to "journal", with "here", "unmark" and "off" among its words', async () => {
     await boot()
     expect(journal.queen.command).toBe('journal')
-    expect(journal.queen.options).toEqual(expect.arrayContaining(['here', 'remove', 'off']))
+    expect(journal.queen.options).toEqual(expect.arrayContaining(['here', 'unmark', 'off']))
   })
 
   it('opens the scene on the tile stood on with the bare word, and closes it with the next', async () => {
@@ -194,16 +213,16 @@ describe('the queen\'s words', () => {
     expect(world.hive.layerAt(JOURNAL)?.['decorations']).toEqual([sig])
   })
 
-  it('takes every journal mark off the tile with "remove", and says so only when there was one', async () => {
+  it('takes every journal mark off the tile with "unmark", and says so only when there was one', async () => {
     await boot()
     world.lineage.stand(JOURNAL)
-    await journal.queen.invoke('remove')
+    await journal.queen.invoke('unmark')
     expect(world.hive.slotEdits).toEqual([])
     expect(journal.emitted).toEqual([])
 
     await journal.queen.invoke('here')
     const sig = world.hive.slotEdits[0]!.sig
-    await journal.queen.invoke('remove')
+    await journal.queen.invoke('unmark')
     expect(world.hive.slotEdits.at(-1)).toEqual({ op: 'remove', segments: JOURNAL, slot: 'decorations', sig })
     expect(world.hive.layerAt(JOURNAL)?.['decorations']).toEqual([])
     expect(journal.emitted.at(-1)).toEqual({ effect: 'activity:log', payload: { message: 'The journal scene is off this tile', icon: ICON } })
@@ -306,10 +325,10 @@ describe('the surface', () => {
     expect(world.host?.querySelector('.hc-journal-scene-choices')).not.toBeNull()
     look()
 
-    // Today's eighty-five rules, counting each selector of a list, each rule
-    // inside an @media and each keyframe stop: the frame's 36, the shelf
-    // names' 1, the writing box's 2 and the picker panel's 46.
-    expect(Object.keys(rules(TODAY_CSS))).toHaveLength(85)
+    // Today's hundred and sixteen rules, counting each selector of a list,
+    // each rule inside an @media and each keyframe stop: the frame's 36, the
+    // shelf names' 1, the writing box's 11 and the picker drawer's 68.
+    expect(Object.keys(rules(TODAY_CSS))).toHaveLength(116)
     expect(seen(moments)).toEqual(rules(TODAY_CSS))
   })
 })
@@ -380,33 +399,50 @@ describe('what is shown, and when it is made again', () => {
 })
 
 describe('never trapped', () => {
-  // The words are the frame's own now (scene/chrome/words/words.json, asked
-  // for through chromeWord): `journal.chrome.webgl.said` for no WebGL, and
-  // `journal.chrome.renderer.said` (its {command} the word that opens the
-  // journal) for the other three, each saying what to do next. As before, no
-  // WebGL is told apart from the other three, which say one thing.
-  const WEBGL = 'The journal needs WebGL. Turn on hardware acceleration in the browser\'s settings, or open it in another browser.'
-  const NOT_DRAWN = 'The journal could not be drawn here. Type journal to try again, and reload the page if it happens a second time.'
-  const failures: [string, World['stageWill'] | 'none', string][] = [
-    ['no WebGL', 'webgl', WEBGL],
-    ['a renderer that cannot be made', 'renderer', NOT_DRAWN],
-    ['a stage that throws', 'throw', NOT_DRAWN],
-    ['nothing that came up', 'none', NOT_DRAWN],
+  // The frame's own words (scene/chrome/words/words.json): a card titled for
+  // what failed, no WebGL told apart from the other three, which say one
+  // thing; "Try again" where it can help, and always the way back.
+  const NOT_DRAWN = 'The journal could not be drawn here'
+  const WEBGL = 'This browser is not giving the journal its 3D'
+  const RETRY = 'Try again'
+  const BACK = 'Back to the hexagons'
+  const failures: [string, World['stageWill'] | 'none', string, string[]][] = [
+    ['no WebGL', 'webgl', WEBGL, [BACK]],
+    ['a renderer that cannot be made', 'renderer', NOT_DRAWN, [RETRY, BACK]],
+    ['a stage that throws', 'throw', NOT_DRAWN, [RETRY, BACK]],
+    ['nothing that came up', 'none', NOT_DRAWN, [RETRY, BACK]],
   ]
+  const card = (): HTMLElement | null =>
+    world.host?.querySelector<HTMLElement>('.hc-journal-scene-state:not([data-state="loading"])') ?? null
 
-  for (const [what, will, message] of failures) {
-    it(`goes straight back to the hexagons with ${what}, and says why`, async () => {
+  for (const [what, will, title, offered] of failures) {
+    it(`shows the way back to the hexagons with ${what}, and says why on the card`, async () => {
       await boot()
       if (will === 'none') TRAITS.forEach(word => world.refuse.add(word))
       else world.stageWill = will
-      await journal.open(JOURNAL)
+      world.lineage.stand(JOURNAL)
+      world.view.setMode('journal')
+      await vi.waitFor(() => { if (!card()) throw new Error('the scene is still opening') }, { timeout: 5000, interval: 2 })
+      await settle()
 
-      expect(world.view.mode).toBe('hexagons')
-      expect(world.host).toBeNull()
-      expect(journal.emitted).toContainEqual({ effect: 'activity:log', payload: { message, icon: ICON } })
-      expect(world.modes.log).toEqual([])
+      expect(world.view.mode).toBe('journal')
+      expect(card()!.getAttribute('data-state')).toBe('error')
+      expect(card()!.getAttribute('role')).toBe('alert')
+      expect(card()!.querySelector('.hc-journal-scene-state-title')?.textContent).toBe(title)
+      const buttons = [...card()!.querySelectorAll('button')]
+      expect(buttons.map(button => button.textContent)).toEqual(offered)
+      // The card stands until it is left, so the view is up while it does:
+      // the hive is put away behind it and Back leaves it.
+      expect(world.modes.log).toEqual(['enter view:active journal'])
       for (const stage of world.stages) expect(stage.disposed).toBe(true)
       if (will === 'throw') expect(world.warned.some(args => args[0] === '[journal-scene] the scene could not be made:')).toBe(true)
+
+      buttons.find(button => button.textContent === BACK)!.click()
+      await settle()
+      expect(world.view.mode).toBe('hexagons')
+      expect(world.host).toBeNull()
+      expect(journal.emitted.filter(({ effect }) => effect === 'activity:log')).toEqual([])
+      expect(world.modes.log).toEqual(['enter view:active journal', 'exit view:active journal'])
     })
   }
 })
@@ -415,15 +451,17 @@ describe('never trapped', () => {
 
 /** The scene's style sheets as they are today, copied here so a move cannot
  *  change them unseen. Re-read from the real chrome after Wave 1 Stage 1A
- *  (W1-05 light chrome, W1-01 stage v2, W1-07 picker panel), in the order the
- *  parts give them to the surface:
+ *  (W1-05 light chrome, W1-01 stage v2, W1-07 picker panel), and the writing
+ *  box and the decisions again after Stage 1B (W1-22 the lines over the box,
+ *  the picker drawer), in the order the parts give them to the surface:
  *    the frame       scene/chrome/chrome-sheet.ts chromeSheet(LOOK)
  *    the shelf names scene/seams/layout.ts LAYOUT_CSS
  *    the writing box scene/writing/writing-desk.ts WRITING_CSS
  *    the decisions   kit/picker-panel/picker-panel.ts PICKER_CSS (the panel
- *                    the seals open since W1-07; its rules are the picker's
- *                    own, `.hc-journal-picker*`, where the bare listbox's
- *                    were `.hc-journal-scene-choices*`) */
+ *                    the seals open since W1-07, a drawer of cards since
+ *                    Stage 1B; its rules are the picker's own,
+ *                    `.hc-journal-picker*`, where the bare listbox's were
+ *                    `.hc-journal-scene-choices*`) */
 const TODAY_CSS = `
 #hc-journal-scene-host canvas{z-index:1}
 #hc-journal-scene-host .hc-journal-scene-header{position:absolute;z-index:0;top:calc(11% + env(safe-area-inset-top,0px));left:0.5rem;margin:0 0.5rem 0 0;max-width:92%;box-sizing:border-box;padding:0 0.5rem 0.5rem;text-align:center;white-space:normal;overflow-wrap:anywhere;hyphens:auto;text-wrap:balance;color:var(--journal-ink-loud);font:600 2.5rem/1.15 "Source Serif 4","Iowan Old Style",Georgia,serif;border-bottom:0.0625rem solid var(--journal-hairline);pointer-events:none}
@@ -458,49 +496,66 @@ const TODAY_CSS = `
 
 #hc-journal-scene-host .hc-journal-scene-aspect{position:absolute;z-index:0;transform:translateY(-50%);color:var(--journal-ink-quiet,#b89a55);font-family:"Source Serif 4","Iowan Old Style",Georgia,serif;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;pointer-events:none;opacity:.8}
 
-#hc-journal-scene-host .hc-journal-scene-writing{position:absolute;z-index:3;margin:0;padding:0;border:0;outline:0;resize:none;overflow:hidden;background:transparent;color:#3b2410;caret-color:#7a1616;font-style:italic;font-family:"Segoe Script","Bradley Hand","Snell Roundhand","Apple Chancery","Brush Script MT",cursive;box-sizing:border-box}
-#hc-journal-scene-host .hc-journal-scene-writing::placeholder{color:rgba(92,58,24,.5)}
+#hc-journal-scene-host .hc-journal-scene-writing{position:absolute;z-index:3;margin:0;padding:0;border:0;outline:0;resize:none;overflow:hidden;background:transparent;color:transparent;caret-color:transparent;font-style:italic;font-family:"Segoe Script","Bradley Hand","Snell Roundhand","Apple Chancery","Brush Script MT","Source Serif 4","Iowan Old Style",Georgia,serif;box-sizing:border-box}
+#hc-journal-scene-host .hc-journal-scene-writing::placeholder{color:transparent}
+#hc-journal-scene-host .hc-journal-scene-writing::selection{color:transparent;background:transparent}
+#hc-journal-scene-host .hc-journal-scene-writing-lines{position:absolute;z-index:3;margin:0;padding:0;box-sizing:border-box;overflow:visible;cursor:text;touch-action:none;user-select:none;-webkit-user-select:none;color:#31241a;font-kerning:normal;font-variant-ligatures:common-ligatures;transform-origin:0 0;transition:transform 360ms cubic-bezier(0.2,0.7,0.2,1)}
+#hc-journal-scene-host .hc-journal-scene-writing-lines.lifted::before{content:'';position:absolute;z-index:-1;top:calc(-1 * var(--hc-writing-pad));left:calc(-1 * var(--hc-writing-pad));right:calc(-1 * var(--hc-writing-pad));bottom:calc(-1 * var(--hc-writing-foot));background:#fffdf7;border-radius:var(--hc-radius-card,0.1875rem);box-shadow:0.0625rem 0.125rem 0.1875rem 0rem rgba(58,42,28,0.1),0.375rem 1.125rem 2.125rem -0.875rem rgba(58,42,28,0.4)}
+#hc-journal-scene-host .hc-journal-scene-writing-lines .row{position:absolute;left:0;right:0;white-space:pre;text-align:start}
+#hc-journal-scene-host .hc-journal-scene-writing-lines .chosen{background:rgba(184,147,63,0.32)}
+#hc-journal-scene-host .hc-journal-scene-writing-lines .caret{display:inline-block;width:0;height:1.05em;vertical-align:-0.2em;margin-inline-end:-0.125rem;border-inline-start:0.125rem solid #31241a;animation:hc-journal-caret 1.06s steps(1) infinite}
+#hc-journal-scene-host .hc-journal-scene-writing-lines .folio{position:absolute;left:0;right:0;text-align:center;white-space:nowrap;letter-spacing:0;color:#74603f}
+@keyframes hc-journal-caret{50%{opacity:0}}
+@media (prefers-reduced-motion: reduce){#hc-journal-scene-host .hc-journal-scene-writing-lines .caret{animation:none}#hc-journal-scene-host .hc-journal-scene-writing-lines{transition:none}}
 
-.hc-journal-picker{position:absolute;z-index:4;box-sizing:border-box;display:flex;flex-direction:column;width:min(24rem,calc(100% - 1rem));max-height:min(70%,40rem);margin:0;padding:0;overflow:hidden;border:0;border-radius:var(--hc-radius-card,0.1875rem);background:var(--journal-plate,#fffdf7);box-shadow:0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 8%,transparent),0.1875rem 0.625rem 1.5rem -0.75rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 28%,transparent);color:var(--journal-ink-plain,#5c4630);font:400 1rem/1.55 "Source Serif 4","Iowan Old Style",Georgia,serif;text-align:start;transform-origin:var(--hc-picker-origin,0 50%);animation:hc-journal-picker-in 360ms cubic-bezier(0.2,0.7,0.2,1) both}
+.hc-journal-picker{position:absolute;z-index:4;box-sizing:border-box;display:flex;flex-direction:column;width:min(27rem,calc(100% - 1rem));max-height:min(78%,44rem);margin:0;padding:0.625rem 0.625rem 0;overflow:hidden;border:0;border-radius:var(--hc-radius-floating,0.25rem);background-color:#c49a5e;background-image:linear-gradient(180deg,color-mix(in srgb,#e3cfa8 38%,transparent) 0%,transparent 35%,transparent 70%,color-mix(in srgb,#6e4a2c 22%,transparent) 100%),repeating-linear-gradient(1.5deg,transparent 0 0.85rem,color-mix(in srgb,#6e4a2c 16%,transparent) 0.85rem 0.95rem,transparent 0.95rem 2.2rem,color-mix(in srgb,#e3cfa8 34%,transparent) 2.2rem 2.32rem),repeating-linear-gradient(-0.8deg,transparent 0 3.1rem,color-mix(in srgb,#6e4a2c 10%,transparent) 3.1rem 3.55rem);box-shadow:0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent),inset 0 0.0625rem 0 color-mix(in srgb,#e3cfa8 70%,transparent),inset 0 -0.0625rem 0 color-mix(in srgb,#6e4a2c 60%,transparent);color:var(--journal-ink-plain,#5c4630);font:400 1rem/1.55 "Source Serif 4","Iowan Old Style",Georgia,serif;text-align:start;transform-origin:var(--hc-picker-origin,0 50%);animation:hc-journal-picker-in 360ms cubic-bezier(0.2,0.7,0.2,1) both}
 .hc-journal-picker:focus{outline:none}
-.hc-journal-picker:focus-visible{outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7),0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 8%,transparent),0.1875rem 0.625rem 1.5rem -0.75rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 28%,transparent)}
+.hc-journal-picker:focus-visible{outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7),0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
 .hc-journal-picker [hidden]{display:none!important}
-.hc-journal-picker-head{flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:0.25rem;padding:0.75rem 1rem 0.5rem}
-.hc-journal-picker-title{margin:0;font:600 1.5rem/1.2 "Source Serif 4","Iowan Old Style",Georgia,serif;color:var(--journal-ink-loud,#31241a);overflow-wrap:anywhere}
-.hc-journal-picker-write{box-sizing:border-box;display:inline-flex;align-items:center;gap:0.25rem;min-height:2.75rem;min-width:2.75rem;max-width:100%;margin:0 0 0 -0.5rem;padding:0 0.5rem;border:0;border-radius:var(--hc-radius-control,0.125rem);background:transparent;color:var(--journal-ink-plain,#5c4630);font:italic 400 0.875rem/1.4 "Source Serif 4","Iowan Old Style",Georgia,serif;text-align:start;overflow-wrap:anywhere;text-decoration:underline;text-decoration-color:var(--journal-gilt,#8b651b);text-underline-offset:0.25rem;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color 130ms ease}
-.hc-journal-picker-write::before{content:"\\270E";font-style:normal;text-decoration:none;display:inline-block}
-@media (hover:hover){.hc-journal-picker-write:hover{color:var(--journal-ink-loud,#31241a)}}
+.hc-journal-picker-head{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem 0.75rem;padding:0.25rem 0.25rem 0.75rem}
+.hc-journal-picker-title{position:relative;flex:1 1 11rem;min-width:0;margin:0;padding:0.5rem 1.25rem;border-radius:var(--hc-radius-control,0.125rem);background-color:var(--journal-plate,#fffdf7);background-image:linear-gradient(160deg,var(--journal-plate,#fffdf7) 0%,var(--journal-plate,#fffdf7) 48%,color-mix(in srgb,var(--journal-plate,#fffdf7) 45%,var(--journal-sunk,#efe7d6)) 100%);box-shadow:0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 8%,transparent),0.1875rem 0.625rem 1.5rem -0.75rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 28%,transparent);font:600 1.5rem/1.2 "Source Serif 4","Iowan Old Style",Georgia,serif;color:var(--journal-ink-loud,#31241a);overflow-wrap:anywhere;transform:rotate(-0.6deg)}
+.hc-journal-picker-title::before,.hc-journal-picker-title::after{content:"";position:absolute;top:0.5rem;width:0.4375rem;height:0.4375rem;border-radius:50%;background-image:radial-gradient(circle at 35% 30%,#d9b96a 0%,#b8933f 55%,#8b651b 100%);box-shadow:0.0625rem 0.0625rem 0.0625rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 32%,transparent)}
+.hc-journal-picker-title::before{inset-inline-start:0.5rem}
+.hc-journal-picker-title::after{inset-inline-end:0.5rem}
+.hc-journal-picker-write{position:relative;box-sizing:border-box;flex:0 1 auto;display:inline-flex;align-items:center;gap:0.25rem;min-height:2.75rem;min-width:2.75rem;max-width:100%;margin:0;padding:0.5rem 0.75rem;border:0;border-radius:var(--hc-radius-card,0.1875rem);background-color:var(--journal-plate,#fffdf7);background-image:repeating-linear-gradient(180deg,transparent 0 1.3125rem,color-mix(in srgb,var(--journal-hairline,#b8933f) 50%,transparent) 1.3125rem 1.375rem),linear-gradient(160deg,var(--journal-plate,#fffdf7) 0%,var(--journal-plate,#fffdf7) 48%,color-mix(in srgb,var(--journal-plate,#fffdf7) 45%,var(--journal-sunk,#efe7d6)) 100%);background-position:0 0.25rem,0 0;box-shadow:inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 8%,transparent),0.1875rem 0.625rem 1.5rem -0.75rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 28%,transparent);color:var(--journal-ink-plain,#5c4630);font:italic 400 0.9375rem/1.4 "Segoe Script","Bradley Hand","Snell Roundhand","Apple Chancery","Brush Script MT","Source Serif 4","Iowan Old Style",Georgia,serif;letter-spacing:0.0281rem;text-align:start;overflow-wrap:anywhere;cursor:pointer;-webkit-tap-highlight-color:transparent;transform:rotate(1.4deg);transition:transform 130ms cubic-bezier(0.2,0.7,0.2,1),box-shadow 130ms ease}
+.hc-journal-picker-write::before{content:"\\2712";flex:none;font-style:normal;color:var(--journal-ink-loud,#31241a)}
+@media (hover:hover){.hc-journal-picker-write:hover{transform:translateY(-0.75rem) rotate(0deg);box-shadow:inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent);color:var(--journal-ink-loud,#31241a)}}
+.hc-journal-picker-write:active{transform:rotate(0deg);box-shadow:inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 14%,transparent)}
 .hc-journal-picker-write:focus{outline:none}
-.hc-journal-picker-write:focus-visible{outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7)}
-.hc-journal-picker-search{box-sizing:border-box;width:100%;min-height:2.75rem;margin:0;padding:0 0.75rem;border:0.0625rem solid var(--journal-gilt,#8b651b);border-radius:var(--hc-radius-control,0.125rem);background:var(--journal-plate,#fffdf7);color:var(--journal-ink-loud,#31241a);font:500 0.9375rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-appearance:none;appearance:none;animation:hc-journal-picker-fade 130ms linear both}
+.hc-journal-picker-write:focus-visible{outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7),inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
+.hc-journal-picker-search{box-sizing:border-box;flex:1 1 100%;width:100%;min-height:2.75rem;margin:0;padding:0 0.75rem;border:0;border-radius:var(--hc-radius-card,0.1875rem);background-color:var(--journal-plate,#fffdf7);background-image:repeating-linear-gradient(180deg,transparent 0 1.3125rem,color-mix(in srgb,var(--journal-hairline,#b8933f) 50%,transparent) 1.3125rem 1.375rem);background-position:0 0.5rem;box-shadow:inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 8%,transparent),0.1875rem 0.625rem 1.5rem -0.75rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 28%,transparent);color:var(--journal-ink-loud,#31241a);font:italic 400 1.375rem/1.95 "Segoe Script","Bradley Hand","Snell Roundhand","Apple Chancery","Brush Script MT","Source Serif 4","Iowan Old Style",Georgia,serif;letter-spacing:0.0894rem;-webkit-appearance:none;appearance:none;animation:hc-journal-picker-write 220ms cubic-bezier(0.2,0.7,0.2,1) both}
 .hc-journal-picker-search::-webkit-search-cancel-button,.hc-journal-picker-search::-webkit-search-decoration{-webkit-appearance:none;appearance:none}
 .hc-journal-picker-search::placeholder{color:var(--journal-ink-quiet,#74603f);opacity:1}
-.hc-journal-picker-search:focus{outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7)}
-.hc-journal-picker-list{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0.25rem 1rem 1rem;background:var(--journal-sunk,#efe7d6);box-shadow:inset 0 0.125rem 0.5rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 14%,transparent),inset 0 -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 6%,transparent)}
-.hc-journal-picker-section{margin-top:0.75rem}
-.hc-journal-picker-heading{margin:0 0 0.5rem;font:600 0.8125rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:0.0488rem;color:var(--journal-ink-quiet,#74603f)}
-.hc-journal-picker-row{display:flex;flex-wrap:wrap;gap:0.5rem 0.75rem;padding:0.25rem 0}
-.hc-journal-picker-option{--hc-turn:0deg;--hc-rise:0rem;--hc-lean-x:0deg;--hc-lean-y:0deg;position:relative;box-sizing:border-box;display:inline-flex;flex-flow:row wrap;align-items:center;min-height:2.75rem;min-width:2.75rem;max-width:100%;margin:0;padding:0.5rem 0.75rem;border:0;border-radius:var(--hc-radius-card,0.1875rem);background:var(--journal-plate,#fffdf7);box-shadow:0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 8%,transparent),0.1875rem 0.625rem 1.5rem -0.75rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 28%,transparent);color:var(--journal-ink-plain,#5c4630);font:500 0.9375rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;text-align:start;overflow-wrap:anywhere;cursor:pointer;-webkit-tap-highlight-color:transparent;transform:perspective(24rem) translateY(var(--hc-rise)) rotate(var(--hc-turn)) rotateX(var(--hc-lean-x)) rotateY(var(--hc-lean-y));transition:transform 130ms cubic-bezier(0.2,0.7,0.2,1),box-shadow 130ms ease,background-color 130ms ease,color 130ms ease;animation:hc-journal-picker-deal 220ms cubic-bezier(0.2,0.7,0.2,1) backwards;animation-delay:calc(130ms + var(--hc-deal,0) * 24ms)}
-.hc-journal-picker-option:nth-child(3n+1){--hc-turn:-0.6deg}
-.hc-journal-picker-option:nth-child(3n+2){--hc-turn:0.5deg}
-@media (hover:hover){.hc-journal-picker-option:hover{--hc-rise:-0.1875rem;box-shadow:0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent);color:var(--journal-ink-loud,#31241a)}}
-.hc-journal-picker-next{--hc-rise:-0.1875rem;box-shadow:0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
-.hc-journal-picker-option:active{--hc-rise:0rem;--hc-lean-x:0deg;--hc-lean-y:0deg;box-shadow:0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 14%,transparent);transition-duration:65ms}
-.hc-journal-picker-option.chosen{--hc-rise:0rem;background:var(--journal-ink-loud,#31241a);color:var(--journal-plate,#fffdf7);box-shadow:0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 14%,transparent)}
-.hc-journal-picker-option.chosen::before{content:"\\2713";margin-inline-end:0.25rem;font-weight:600}
-.hc-journal-picker-next::after{content:"\\21B5";margin-inline-start:0.5rem;opacity:0.8}
+.hc-journal-picker-search:focus{outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7),inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 8%,transparent),0.1875rem 0.625rem 1.5rem -0.75rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 28%,transparent)}
+.hc-journal-picker-list{position:relative;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0;padding:0.25rem 0.75rem 1rem;border-radius:var(--hc-radius-control,0.125rem);background-color:var(--journal-sunk,#efe7d6);background-image:radial-gradient(130% 90% at 18% 0%,color-mix(in srgb,var(--journal-plate,#fffdf7) 55%,transparent) 0%,transparent 62%);box-shadow:inset 0 0.3125rem 0.75rem -0.125rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 26%,transparent),inset 0 0.0625rem 0.125rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 20%,transparent),inset 0 -0.0625rem 0 color-mix(in srgb,#e3cfa8 60%,transparent);animation:hc-journal-picker-slide 220ms cubic-bezier(0.2,0.7,0.2,1) backwards;animation-delay:78ms}
+.hc-journal-picker-pull{position:relative;flex:none;height:1.625rem;margin:0 -0.625rem;box-shadow:inset 0 0.125rem 0.1875rem -0.0625rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 30%,transparent),inset 0 -0.0625rem 0 color-mix(in srgb,#6e4a2c 55%,transparent)}
+.hc-journal-picker-pull::after{content:"";position:absolute;left:50%;top:50%;width:3.5rem;height:0.5rem;margin:-0.1875rem 0 0 -1.75rem;border-radius:var(--hc-radius-pill,62.5rem);background-image:linear-gradient(180deg,#d9b96a 0%,#b8933f 55%,#8b651b 100%);box-shadow:0.0625rem 0.125rem 0.1875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 35%,transparent)}
+.hc-journal-picker-section{position:relative;margin-top:0.75rem}
+.hc-journal-picker-heading{position:relative;display:block;width:max-content;max-width:100%;box-sizing:border-box;margin:0;padding:0 0.25rem 0.125rem;background-image:linear-gradient(color-mix(in srgb,var(--journal-ink-quiet,#74603f) 55%,transparent),color-mix(in srgb,var(--journal-ink-quiet,#74603f) 55%,transparent));background-size:100% 0.0625rem;background-position:0 100%;background-repeat:no-repeat;font:italic 400 0.9375rem/1.4 "Segoe Script","Bradley Hand","Snell Roundhand","Apple Chancery","Brush Script MT","Source Serif 4","Iowan Old Style",Georgia,serif;letter-spacing:0.0281rem;color:var(--journal-ink-plain,#5c4630);overflow-wrap:anywhere;transform:rotate(-1.5deg);transform-origin:0 100%}
+.hc-journal-picker-row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:0.75rem 0;padding-block:1rem 0.25rem;padding-inline:0.25rem 1.125rem}
+.hc-journal-picker-nearest .hc-journal-picker-row{gap:0.75rem 0.75rem;padding-inline-end:0.25rem}
+.hc-journal-picker-option{--hc-turn:var(--hc-lie,0deg);--hc-nudge:0rem;--hc-rise:0rem;--hc-lean-x:0deg;--hc-lean-y:0deg;position:relative;box-sizing:border-box;display:inline-flex;flex-flow:row wrap;align-items:center;min-height:2.75rem;min-width:3.625rem;max-width:100%;margin:0;margin-inline-end:-0.875rem;padding-block:0.75rem;padding-inline:1.625rem;border:0;border-radius:var(--hc-radius-card,0.1875rem);background-color:var(--journal-plate,#fffdf7);background-image:linear-gradient(160deg,var(--journal-plate,#fffdf7) 0%,var(--journal-plate,#fffdf7) 48%,color-mix(in srgb,var(--journal-plate,#fffdf7) 45%,var(--journal-sunk,#efe7d6)) 100%);box-shadow:inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 8%,transparent),0.1875rem 0.625rem 1.5rem -0.75rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 28%,transparent);color:var(--journal-ink-loud,#31241a);font:500 0.9375rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;text-align:start;overflow-wrap:anywhere;cursor:pointer;-webkit-tap-highlight-color:transparent;transform:perspective(var(--hc-near,12rem)) translateY(calc(var(--hc-nudge) + var(--hc-rise))) rotate(var(--hc-turn)) rotateX(var(--hc-lean-x)) rotateY(var(--hc-lean-y));transition:transform 130ms cubic-bezier(0.2,0.7,0.2,1),scale 130ms cubic-bezier(0.2,0.7,0.2,1),box-shadow 130ms ease,background-color 130ms ease;animation:hc-journal-picker-deal 220ms cubic-bezier(0.2,0.7,0.2,1) backwards;animation-delay:calc(130ms + var(--hc-deal,0) * 28ms)}
+.hc-journal-picker-nearest .hc-journal-picker-option{--hc-turn:calc(var(--hc-lie,0deg) / 2);margin-inline-end:0;padding:0.75rem 1rem}
+@media (hover:hover){.hc-journal-picker-option:hover{--hc-turn:0deg;--hc-rise:-0.75rem;scale:1.04;z-index:3;background-image:linear-gradient(var(--hc-tip-at,180deg),transparent 30%,color-mix(in srgb,var(--journal-shadow,#3a2a1c) var(--hc-tip,0%),transparent) 100%),linear-gradient(160deg,var(--journal-plate,#fffdf7) 0%,var(--journal-plate,#fffdf7) 48%,color-mix(in srgb,var(--journal-plate,#fffdf7) 45%,var(--journal-sunk,#efe7d6)) 100%);box-shadow:inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}.hc-journal-picker-use:hover{background-image:linear-gradient(var(--hc-tip-at,180deg),transparent 30%,color-mix(in srgb,var(--journal-shadow,#3a2a1c) var(--hc-tip,0%),transparent) 100%),repeating-linear-gradient(180deg,transparent 0 1.3125rem,color-mix(in srgb,var(--journal-hairline,#b8933f) 50%,transparent) 1.3125rem 1.375rem)}}
+.hc-journal-picker-next{--hc-turn:0deg;--hc-rise:-0.75rem;scale:1.04;z-index:2;padding-inline-end:3.125rem;box-shadow:inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
+.hc-journal-picker-option:active{--hc-rise:0rem;scale:1;box-shadow:inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 14%,transparent);transition-duration:65ms}
+.hc-journal-picker-option.chosen{--hc-rise:0.0625rem;background-color:var(--journal-sunk,#efe7d6);background-image:none;box-shadow:inset 0 0 0 0.25rem var(--journal-plate,#fffdf7),inset 0 0 0 0.375rem var(--journal-gilt,#8b651b),0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 14%,transparent)}
+.hc-journal-picker-option.chosen::before{content:"\\2713";position:absolute;z-index:1;top:-0.75rem;inset-inline-start:-0.5rem;display:grid;place-items:center;width:1.625rem;height:1.625rem;border-radius:47% 53% 50% 48% / 52% 46% 54% 48%;background-image:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--journal-name-red,#7a1616) 80%,var(--journal-plate,#fffdf7)) 0%,var(--journal-name-red,#7a1616) 55%,color-mix(in srgb,var(--journal-name-red,#7a1616) 72%,var(--journal-shadow,#3a2a1c)) 100%);box-shadow:0 0 0 0.125rem color-mix(in srgb,var(--journal-name-red,#7a1616) 35%,transparent),0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 14%,transparent);color:var(--journal-plate,#fffdf7);font:600 0.8125rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-style:normal;line-height:1}
+.hc-journal-picker-next::after{content:"\\21B5";position:absolute;bottom:0.5rem;inset-inline-end:1.625rem;font:600 0.8125rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--journal-ink-quiet,#74603f)}
 .hc-journal-picker-option:focus{outline:none}
-.hc-journal-picker-option:focus-visible{outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7),0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
-.hc-journal-picker-use{font-style:italic}
-.hc-journal-picker-note{display:block;flex-basis:100%;font:italic 400 0.875rem/1.4 "Source Serif 4","Iowan Old Style",Georgia,serif;color:var(--journal-ink-quiet,#74603f)}
-.hc-journal-picker-option.chosen .hc-journal-picker-note{color:var(--journal-plate,#fffdf7)}
-.hc-journal-picker-empty{margin:0.75rem 0 0;font:italic 400 0.875rem/1.4 "Source Serif 4","Iowan Old Style",Georgia,serif;color:var(--journal-ink-quiet,#74603f)}
+.hc-journal-picker-option:focus-visible{z-index:3;outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7),inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
+.hc-journal-picker-option.chosen:focus-visible{outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7),inset 0 0 0 0.25rem var(--journal-plate,#fffdf7),inset 0 0 0 0.375rem var(--journal-gilt,#8b651b),0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 14%,transparent)}
+.hc-journal-picker-use{background-color:var(--journal-plate,#fffdf7);background-image:repeating-linear-gradient(180deg,transparent 0 1.3125rem,color-mix(in srgb,var(--journal-hairline,#b8933f) 50%,transparent) 1.3125rem 1.375rem);background-position:0 0.4rem;font:italic 400 0.9375rem/1.4 "Segoe Script","Bradley Hand","Snell Roundhand","Apple Chancery","Brush Script MT","Source Serif 4","Iowan Old Style",Georgia,serif;font-size:1.0625rem;color:var(--journal-ink-loud,#31241a)}
+.hc-journal-picker-note{display:block;flex-basis:100%;margin-top:0.25rem;padding-top:0.25rem;border-top:0.0625rem dotted var(--journal-hairline,#b8933f);font:italic 400 0.9375rem/1.4 "Segoe Script","Bradley Hand","Snell Roundhand","Apple Chancery","Brush Script MT","Source Serif 4","Iowan Old Style",Georgia,serif;letter-spacing:0.0281rem;color:var(--journal-ink-loud,#31241a)}
+.hc-journal-picker-empty{max-width:22rem;margin:1rem 0.25rem 0;padding:0.5rem 0.75rem;border-radius:var(--hc-radius-control,0.125rem);background-color:var(--journal-plate,#fffdf7);background-image:linear-gradient(160deg,var(--journal-plate,#fffdf7) 0%,var(--journal-plate,#fffdf7) 48%,color-mix(in srgb,var(--journal-plate,#fffdf7) 45%,var(--journal-sunk,#efe7d6)) 100%);box-shadow:0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 14%,transparent);font:italic 400 0.9375rem/1.4 "Segoe Script","Bradley Hand","Snell Roundhand","Apple Chancery","Brush Script MT","Source Serif 4","Iowan Old Style",Georgia,serif;color:var(--journal-ink-plain,#5c4630);overflow-wrap:anywhere;transform:rotate(-0.8deg)}
 .hc-journal-picker-quiet{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-.hc-journal-picker-flight{position:absolute;z-index:5;margin:0;pointer-events:none;animation:none;box-shadow:0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
-@keyframes hc-journal-picker-in{from{opacity:0;transform:scale(0.4)}55%{opacity:1}to{opacity:1;transform:none}}
-@keyframes hc-journal-picker-deal{from{opacity:0;transform:perspective(24rem) translateY(-0.75rem) rotate(-4deg) scale(0.92)}}
+.hc-journal-picker-option.hc-journal-picker-flight{position:absolute;z-index:5;margin:0;pointer-events:none;animation:none;transform:none;background-color:var(--journal-plate,#fffdf7);background-image:linear-gradient(160deg,var(--journal-plate,#fffdf7) 0%,var(--journal-plate,#fffdf7) 48%,color-mix(in srgb,var(--journal-plate,#fffdf7) 45%,var(--journal-sunk,#efe7d6)) 100%);box-shadow:inset 0 0 0 0.25rem var(--journal-plate,#fffdf7),inset 0 0 0 0.375rem var(--journal-gilt,#8b651b),0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
+@keyframes hc-journal-picker-in{from{opacity:0;transform:perspective(60rem) rotateX(28deg) scale(0.22)}40%{opacity:1}to{opacity:1;transform:none}}
+@keyframes hc-journal-picker-slide{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes hc-journal-picker-deal{from{opacity:0;transform:perspective(12rem) translate(-1.5rem,-2.75rem) rotate(-16deg) scale(0.9)}}
+@keyframes hc-journal-picker-write{from{opacity:0;transform:rotate(1.4deg) scale(0.94)}to{opacity:1;transform:none}}
 @keyframes hc-journal-picker-fade{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion:reduce){.hc-journal-picker{animation:hc-journal-picker-fade 130ms linear both}.hc-journal-picker-option{transform:none;transition:box-shadow 130ms linear,background-color 130ms linear,color 130ms linear;animation:hc-journal-picker-fade 130ms linear backwards;animation-delay:0ms}.hc-journal-picker-flight{display:none}}
+@media (prefers-reduced-motion:reduce){.hc-journal-picker{animation:hc-journal-picker-fade 130ms linear both}.hc-journal-picker-list{animation:none}.hc-journal-picker-title,.hc-journal-picker-write,.hc-journal-picker-write:hover,.hc-journal-picker-write:active,.hc-journal-picker-heading,.hc-journal-picker-empty{transform:none}.hc-journal-picker-write{transition:box-shadow 130ms linear}.hc-journal-picker-search{animation:hc-journal-picker-fade 130ms linear both}.hc-journal-picker-option,.hc-journal-picker-option:hover,.hc-journal-picker-option:active,.hc-journal-picker-next{--hc-turn:var(--hc-lie,0deg);--hc-rise:0rem;--hc-lean-x:0deg;--hc-lean-y:0deg;scale:none}.hc-journal-picker-nearest .hc-journal-picker-option{--hc-turn:calc(var(--hc-lie,0deg) / 2)}.hc-journal-picker-option{transition:box-shadow 130ms linear,background-color 130ms linear;animation:hc-journal-picker-fade 130ms linear backwards;animation-delay:0ms}.hc-journal-picker-flight{display:none}}
 `
 
 type Rules = Record<string, Record<string, string>>

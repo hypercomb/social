@@ -517,8 +517,13 @@ export interface Made {
 
 /** The scroll's page, worked out as scroll-decor.ts works it out (its
  *  measure: sheet 9.6 by 11, knobs to 6.5, a 1024 by 1176 picture with
- *  margins 104, 132 and 124, a 38 px hand with 2.5 px between the letters
- *  on 74 px lines). */
+ *  margins 104, 132 and 124, 74 px lines). Since Stage 1B the sheet is
+ *  written in the look's hand (scroll-type.ts, journal-look TYPE.hand), so
+ *  its letters are 0.065 of the hand apart (`spacing: TYPE.hand.tracking`),
+ *  where they were 2.5 of a 38 px hand. The real page also says how it sets
+ *  its words (`typeset`) and turns to a page (`show`); the stand-in leaves
+ *  both out, and the writing box then sets the lines itself by the same text
+ *  layout engine (writing-lines.ts deskTypeset). */
 const SCROLL_EXTENT = { x: 6.5 * 2, y: 11 + 2.6, z: 2.4 }
 const SCROLL_PAGE: PageGeometry = {
   left: 0.5 - (9.6 / 2) * (1 - (104 * 2) / 1024) / SCROLL_EXTENT.x,
@@ -526,7 +531,7 @@ const SCROLL_PAGE: PageGeometry = {
   top: 0.5 - (11 / 2 - 11 * (132 / 1176)) / SCROLL_EXTENT.y,
   bottom: 0.5 + (11 / 2 - 11 * (124 / 1176)) / SCROLL_EXTENT.y,
   lines: (1176 - 132 - 124) / 74,
-  spacing: 2.5 / 38,
+  spacing: 0.065,
 }
 /** A seal, as aspect-decor.ts makes every one. */
 const SEAL: Made = { extent: { x: 2.2, y: 2.2, z: 0.6 }, portable: true }

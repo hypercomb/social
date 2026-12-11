@@ -22,6 +22,16 @@
 // hint ahead of the answers. Each guard is as before; where the panel's own
 // button now comes first, it is pinned first and the answers after it in
 // their order as before.
+//
+// RE-CUT after Wave 1 Stage 1B: FLAVOURS ARE THE WHEEL'S (jwize's ruling;
+// scene/seams/choices.ts, kit/picker-panel/picker-panel.ts). The flavour seal
+// no longer offers the wheel's flavours family by family in a panel: pressed,
+// it opens the existing flavour wheel (`wheel:open`), and what the wheel
+// selects is written on the page by the same rule as any decision. No panel
+// ever lists a flavour, even where no wheel is listening. The guards are as
+// before: the flavour seal offers the wheel's flavours (now in the wheel), and
+// a decision is written through the scene as by the rule (now as the wheel
+// makes it).
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { bootToday, type Journal } from './today.test.js'
@@ -58,6 +68,29 @@ const labels = (): string[] => world.choices.map(button => button.textContent ??
 /** The panel's quiet way to the participant's own words, ahead of every
  *  answer since W1-07 (kit/picker-panel/picker-panel.ts, `journal.picker.write`). */
 const WRITE_YOUR_OWN = 'Write your own'
+/** The flavour wheel's own effects (wheel/flavor-wheel.drone.ts and its
+ *  service), as the choices seam speaks them. */
+const WHEEL_OPEN = 'wheel:open'
+const WHEEL_PICKED = 'wheel:selection-changed'
+
+interface BusSeen { on(effect: string, handler: (payload: unknown) => void): () => void }
+/** The effect bus this test's journal was booted with (core keeps one per
+ *  page on globalThis; bootToday gives each test its own). */
+const bus = (): BusSeen => (globalThis as unknown as { __hypercombEffectBus: BusSeen }).__hypercombEffectBus
+
+/** A wheel listening, as the flavour wheel's bee listens: what it was asked
+ *  to open on, each time. */
+function listeningWheel(): { readonly opened: { readonly profile?: { readonly selected?: readonly string[] } }[]; stop(): void } {
+  const opened: { profile?: { selected?: readonly string[] } }[] = []
+  const stop = bus().on(WHEEL_OPEN, payload => { opened.push(payload as { profile?: { selected?: readonly string[] } }) })
+  return { opened, stop }
+}
+
+/** Every flavour the wheel holds, by its words, and by its id. */
+const flavourWords = (): string[] => running().flavours.flatMap(family => family.flavors.map(flavour => flavour.label))
+const flavourId = (label: string): string =>
+  (running().flavours.flatMap(family => family.flavors).find(flavour => flavour.label === label) as { id?: string } | undefined)?.id ?? ''
+
 const pages = (): string[] => world.hive.commits.map(commit => world.hive.text((commit.layer['page'] as string[])[0]) ?? '')
 
 describe('a press on the page asks to write', () => {
@@ -156,16 +189,33 @@ describe('a seal offers its decisions', () => {
     expect(world.hive.commits).toEqual([])
   })
 
-  it('offers the flavour wheel\'s flavours, family by family', async () => {
+  it('opens the flavour wheel for the flavour seal, on no flavour the page does not say, and lays no panel', async () => {
+    const stage = await openWith('Padron 1964\nFlavour: Cocoa')
+    const wheel = listeningWheel()
+    try {
+      stage.press('flavour', 'use')
+      await settle()
+
+      expect(wheel.opened).toHaveLength(1)
+      const selected = wheel.opened[0]?.profile?.selected
+      expect(Array.isArray(selected)).toBe(true)
+      for (const flavour of selected ?? []) expect(['Cocoa', flavourId('Cocoa')]).toContain(flavour)
+      expect(world.panel).toBeNull()
+      expect(document.querySelectorAll('.hc-journal-picker, .hc-journal-scene-choices')).toHaveLength(0)
+    } finally { wheel.stop() }
+  })
+
+  it('lists no flavour in a panel, even where no wheel is listening: the participant\'s own words only', async () => {
     const stage = await openWith()
     stage.press('flavour', 'use')
     await settle()
 
-    const headings = [...world.panel!.querySelectorAll('.hc-journal-scene-choices-group')].map(heading => heading.textContent)
-    expect(headings).toEqual(running().flavours.map(family => family.label))
-    const rows = [...world.panel!.querySelectorAll('.hc-journal-scene-choices-row')]
-      .map(row => [...row.querySelectorAll('button')].map(button => button.textContent))
-    expect(rows).toEqual(running().flavours.map(family => family.flavors.map(flavour => flavour.label)))
+    expect(world.panel?.getAttribute('aria-label')).toBe('Flavour')
+    expect(labels()).toEqual([WRITE_YOUR_OWN])
+    const words = new Set(flavourWords())
+    const shown = [...world.panel!.querySelectorAll('button, [role="option"]')].map(part => part.textContent ?? '')
+    expect(shown.filter(text => words.has(text))).toEqual([])
+    expect(world.panel!.querySelectorAll('[role="option"]')).toHaveLength(0)
   })
 
   it('names the cigar with the humidor: the kept cigars by maker, one decision, the first line', async () => {
@@ -353,11 +403,16 @@ describe('the rule a decision is written by', () => {
 
   it('writes the same line through the scene as by the rule', async () => {
     const stage = await openWith('Padron 1964\nFlavour: Cocoa')
+    const wheel = listeningWheel()
     stage.press('flavour', 'use')
     await settle()
     const cedar = running().flavours.flatMap(family => family.flavors).find(flavour => flavour.label !== 'Cocoa')!.label
-    world.choice(cedar).click()
+    // A flavour is chosen in the wheel: it holds what it was opened on, and
+    // the flavour taken, by its id, as the wheel's service says it.
+    const held = wheel.opened[0]?.profile?.selected ?? []
+    running().emit(WHEEL_PICKED, { selected: [...held, flavourId(cedar)] })
     await settle()
+    wheel.stop()
 
     const expected = running().writeAspect('Padron 1964\nFlavour: Cocoa', 'Flavour', cedar)
     expect(stage.said.get('scroll')?.words).toBe(expected)

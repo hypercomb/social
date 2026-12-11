@@ -690,7 +690,10 @@ describe('the room in metres', () => {
       expect(spot.x - spot.width / 2).toBeGreaterThanOrEqual(-1e-6)
       expect(spot.x + spot.width / 2).toBeLessThanOrEqual(1440 + 1e-6)
     }
-    // The whole frame anchor is the widest thing: it is on the surface and fills it, less the margin.
-    expect(stage.spotOf('frame')!.width).toBeGreaterThan(1440 * 0.5)
+    // The camera is fitted to the room, not to one thing: the widest thing standing
+    // (the sheet, now the frame is a photo frame in the far right column) fills a good
+    // part of the surface, and the camera is not pulled back past it.
+    const widest = Math.max(...names.map(name => stage.spotOf(name)!.width))
+    expect(widest).toBeGreaterThan(1440 * 0.25)
   })
 })

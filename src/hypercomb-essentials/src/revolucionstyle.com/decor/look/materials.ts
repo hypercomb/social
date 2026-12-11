@@ -447,7 +447,7 @@ const PAINTERS: Readonly<Partial<Record<MaterialName, Painter>>> = {
   // darker than the sheet's floor (journal-look `SHEET_FLOOR`).
   paper(size, tint, random) {
     const tints = tintsOf('paper')
-    const sheet = rgbOf(tints[tint] ?? tints.sheet), fibre = rgbOf(tints.fibre)
+    const sheet = rgbOf(tints[tint] ?? tints['sheet']), fibre = rgbOf(tints['fibre'])
     const cloud = wrapCloud(size, 4, 4, random)
     const across = wrapNoise(size, 3, 36, random), down = wrapNoise(size, 36, 3, random)
     const tooth = wrapCloud(size, 32, 2, random)
@@ -491,7 +491,7 @@ const PAINTERS: Readonly<Partial<Record<MaterialName, Painter>>> = {
   // patches, and rougher where it is tarnished.
   brass(size, tint, random) {
     const tints = tintsOf('brass')
-    const base = rgbOf(tints[tint] ?? tints.base), bright = rgbOf(tints.bright), shade = rgbOf(tints.shade)
+    const base = rgbOf(tints[tint] ?? tints['base']), bright = rgbOf(tints['bright']), shade = rgbOf(tints['shade'])
     const brush = wrapNoise(size, 2, 160, random)
     const tarnish = wrapCloud(size, 3, 3, random)
     const albedo = new Uint8Array(size * size * 4), relief = new Float32Array(size * size), rough = new Float32Array(size * size)
@@ -511,7 +511,7 @@ const PAINTERS: Readonly<Partial<Record<MaterialName, Painter>>> = {
   // stay faint: strong ones read as dust, not glaze.
   ceramic(size, tint, random) {
     const tints = tintsOf('ceramic')
-    const glaze = rgbOf(tints[tint] ?? tints.glaze), shade = rgbOf(tints.shade)
+    const glaze = rgbOf(tints[tint] ?? tints['glaze']), shade = rgbOf(tints['shade'])
     const mottle = wrapCloud(size, 4, 3, random)
     const flecks = wrapNoise(size, 48, 48, random)
     const peel = wrapCloud(size, 24, 2, random)
@@ -757,7 +757,7 @@ const RECIPES: Readonly<Record<MaterialName, { readonly full: Recipe; readonly p
   },
   brass: {
     full: made => pbr(made, { metallic: 1, roughness: 1, metallicRoughnessTexture: made.metal }, ['floatColourBuffer']),
-    plain: made => phong(made, { specularColor: toNumber(made.tints.bright), shininess: 70, specularStrength: 1.1 }),
+    plain: made => phong(made, { specularColor: toNumber(made.tints['bright']), shininess: 70, specularStrength: 1.1 }),
   },
   // Its own cool tint, nearly clear, its edge drawn by `seeThroughBit`. In
   // full it also reflects the room, which needs the float colour buffer; plain,
