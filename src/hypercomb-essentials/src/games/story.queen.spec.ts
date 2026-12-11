@@ -171,6 +171,28 @@ describe('story list', () => {
   })
 })
 
+describe('the word speaks of Hexwright', () => {
+  it('names the game Hexwright and the hero Wren in everything it says', async () => {
+    const queen = new StoryQueenBee()
+    expect(queen.description).toBe('A story add-on for Hexwright — a participant’s places and seats, plugged into the story')
+    resources.set(SIG, JSON.stringify(MOSSBACK_STORY))
+    await queen.invoke(`plug ${SIG}`)
+    expect(logs.at(-1)).toMatch(/2 seats\. It stands the next time Hexwright opens\.$/)
+    surface.readStories.mockResolvedValue([MOSSBACK_STORY])
+    await queen.invoke('unplug mossback')
+    expect(logs.at(-1)).toContain('either way it counts the next time Hexwright opens.')
+    await queen.invoke('plug mossback')
+    expect(logs.at(-1)).toBe('“mossback” is plugged in again. It stands the next time Hexwright opens.')
+    creations.push({ id: SAVED, savedAt: 1, level: savedRoom() })
+    await queen.invoke('room cccccccc island/mira')
+    expect(logs.at(-1)).toContain('It stands the next time Hexwright opens; walk in, and come back out with Escape.')
+    creations.length = 0
+    creations.push({ id: SAVED, savedAt: 1, level: { ...savedRoom(), player: { col: 99, row: 99 } } })
+    await queen.invoke('room cccccccc island/mira')
+    expect(logs.at(-1)).toBe('The room cccccccc… cannot be seated as it is — it has to run as a level, with Wren’s start inside its walls.')
+  })
+})
+
 describe('the word’s grammar', () => {
   it('completes its two verbs, and refuses a model a call it cannot make', () => {
     const queen = new StoryQueenBee()

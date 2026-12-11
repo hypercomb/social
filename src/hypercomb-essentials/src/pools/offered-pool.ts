@@ -304,6 +304,11 @@ const liveOwn = async (): Promise<{ host: string; pubkey: string } | null> => {
   return host && SIG.test(pubkey) ? { host, pubkey } : null
 }
 
+/** The live read functions, every one present: what a caller wraps (to read a
+ *  ledger or an index once across many meanings) and hands back as `io`. */
+export const liveOfferedReadIo = (): Required<OfferedReadIo> =>
+  ({ keysOf: liveKeysOf, indexOf: liveIndexOf, atom: liveAtom, own: liveOwn })
+
 /**
  * The members one host offers of the pool `meaning`: its ledger's publisher
  * keys (and the participant's own key on their own host, so their offer reads

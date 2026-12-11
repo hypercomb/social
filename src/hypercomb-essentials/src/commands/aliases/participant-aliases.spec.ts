@@ -7,6 +7,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ParticipantAliases } from './participant-aliases.js'
+import { ALIAS_SUGGESTIONS } from './alias-suggestions.js'
 
 type IocShape = {
   get?: (k: string) => unknown
@@ -47,8 +48,8 @@ describe('ParticipantAliases', () => {
   it('refuses a name that shadows another canonical command', () => {
     installIoc({ '@x/GameQueenBee': { command: 'game', invoke: () => { /* queen */ } } })
     const held = new ParticipantAliases()
-    const result = held.set('solomon', ['game', 'dana'], 1000)
-    expect(result.kept).toEqual(['dana'])
+    const result = held.set('hexwright', ['game', 'wren'], 1000)
+    expect(result.kept).toEqual(['wren'])
     expect(result.refused).toEqual([{ name: 'game', reason: 'is-another-command' }])
   })
 
@@ -116,5 +117,19 @@ describe('ParticipantAliases', () => {
     expect(seam).toEqual(['slides'])
     held.set('present', [], 2000)
     expect(seam).toEqual([])
+  })
+})
+
+describe('the names the picker offers the game', () => {
+  it('offers wren and wright for /hexwright, and only game for /solomon', () => {
+    expect(ALIAS_SUGGESTIONS['hexwright']).toEqual(['wren', 'wright'])
+    expect(ALIAS_SUGGESTIONS['solomon']).toEqual(['game'])
+  })
+
+  it('offers neither name to any other behaviour, and no longer offers the old hero name', () => {
+    const offered = Object.entries(ALIAS_SUGGESTIONS).filter(([command]) => command !== 'hexwright').flatMap(([, names]) => names)
+    expect(offered).not.toContain('wren')
+    expect(offered).not.toContain('wright')
+    expect(Object.values(ALIAS_SUGGESTIONS).flat()).not.toContain('dana')
   })
 })
