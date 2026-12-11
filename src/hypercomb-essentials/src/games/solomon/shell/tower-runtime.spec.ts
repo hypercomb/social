@@ -294,6 +294,19 @@ describe('the stair and the slot\'s climb', () => {
     expect(runtime.run!.phase).toEqual({ kind: 'landing', world: 1 })
   })
 
+  it('an ember, a strike or a spell is never spent at a landing: only a room fights', async () => {
+    const store = new MemoryTowerStore()
+    store.put(RUN_MEANING, { ...aClimb(), phase: { kind: 'landing' as const, world: 1 } }, `slot-${SLOT}`)
+    const { runtime } = await rig({ store })
+    await climb(runtime)
+    expect(runtime.scene).toBe('landing')
+    const embers = runtime.engine!.ammo.length
+    expect(runtime.key('x', true, false)).toBe(false)
+    expect(runtime.key('c', true, false)).toBe(false)
+    expect(runtime.key('v', true, false)).toBe(false)
+    expect(runtime.engine!.ammo.length).toBe(embers)
+  })
+
   it('a kept climb resumes in the room it was kept at', async () => {
     const { runtime } = await rig({ kept: keptAt(1, 3, { score: 1234 }) })
     await climb(runtime)

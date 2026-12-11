@@ -926,6 +926,9 @@ export class TowerRuntime implements PlaceRuntime {
   key(key: string, down: boolean, repeat: boolean): boolean {
     if (key === ' ') { this.#jumpHeld = down; return true }
     if (!down || repeat || !this.#engine || this.#dialog) return false
+    // Only a room or the Vault fights: a landing, the foot and the summit
+    // never spend the climb's embers.
+    if (this.#scene !== 'room' && this.#scene !== 'vault') return false
     if (key === 'x' || key === 'k') { this.#engine.fireball(); return true }
     if (key === 'c' || key === 'l') { this.#engine.strike(); return true }
     if (key === 'v' || key === ';') { this.#engine.castSpell(); return true }

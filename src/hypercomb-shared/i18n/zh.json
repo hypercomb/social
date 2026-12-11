@@ -1867,7 +1867,7 @@
   "slash.reroll": "重新生成磁贴的基底背景图片",
   "slash.screensaver": "空闲屏保 开/关 + 样式; on | off | now | hexagon | circle | thought",
   "slash.solomon": "Hexwright — 放置与移除石块、攀登高塔的游戏 + 关卡设计器; on | off | design（同 /hexwright）",
-  "slash.hexwright": "Hexwright — 放置与移除石块、攀登高塔的游戏 + 关卡设计器; on | off | design | tower",
+  "slash.hexwright": "Hexwright — 放置与移除石块、攀登高塔的游戏 + 关卡设计器; on | off | design | tower | look",
   "slash.bubble": "Bubble Bobble — 三个街机关卡；用泡泡困住敌人并收集水果；on | off",
   "slash.arkanoid": "Arkanoid — 用挡板弹球打碎所有砖块，接住增益道具 + 关卡设计器; on | off | design",
   "slash.roper": "Roper — 回合制 Worms 风格炮兵游戏，带忍者绳索; on | off",
