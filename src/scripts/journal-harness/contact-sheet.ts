@@ -75,6 +75,8 @@ const GLYPHS: Readonly<Record<string, readonly number[]>> = {
   '<': [0b00010, 0b00100, 0b01000, 0b10000, 0b01000, 0b00100, 0b00010],
   '>': [0b01000, 0b00100, 0b00010, 0b00001, 0b00010, 0b00100, 0b01000],
   '?': [0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0, 0b00100],
+  "'": [0b00100, 0b00100, 0b01000, 0, 0, 0, 0],
+  ';': [0, 0b01100, 0b01100, 0, 0b01100, 0b00100, 0b01000],
 }
 
 const GLYPH_WIDE = 5
@@ -116,7 +118,9 @@ export function fitText(text: string, size: number, width: number): string {
 export interface SheetCell {
   /** The still as it is seen, laid over its ground; null when there is none. */
   readonly picture: Raster | null
-  /** A line under the picture: its measures, or why it is missing. */
+  /** A line under the picture: its measures, or why it is missing. A note
+   *  with line breaks is drawn a line at a time, and its row grows to the
+   *  most lines any of its cells has. */
   readonly note?: string
 }
 
@@ -166,9 +170,12 @@ export function contactSheet(rows: readonly SheetRow[], options: SheetOptions): 
   }))
   const heights = fitted.map(sizes => Math.max(...sizes.map(size => size?.height ?? 0), Math.round(frame.height / 3)))
   const rowHead = textHeight(HEAD_SIZE) + 8
-  const rowNote = textHeight(NOTE_SIZE) + 8
+  /** One line of a note, and the air under it. One line is as it always was. */
+  const noteLine = textHeight(NOTE_SIZE) + 4
+  const linesOf = (note: string | undefined): string[] => (note ? note.split('\n') : [])
+  const rowNotes = rows.map(row => noteLine * Math.max(1, ...row.cells.map(cell => linesOf(cell.note).length)) + 4)
   const top = MARGIN + textHeight(TITLE_SIZE) + GAP + textHeight(HEAD_SIZE) + GAP
-  const height = top + heights.reduce((sum, tall) => sum + rowHead + tall + rowNote + GAP, 0) + MARGIN - GAP
+  const height = top + heights.reduce((sum, tall, index) => sum + rowHead + tall + rowNotes[index]! + GAP, 0) + MARGIN - GAP
 
   const sheet = blank(width, Math.max(height, top + MARGIN), PAPER)
   // A title too long for a narrow sheet is drawn a size down before it is cut.
@@ -189,9 +196,11 @@ export function contactSheet(rows: readonly SheetRow[], options: SheetOptions): 
       const size = fitted[index]![column]
       if (cell?.picture && size) paste(sheet, resize(cell.picture, size.width, size.height), x, y + rowHead)
       else hatch(sheet, x, y + rowHead, frame.width, tall)
-      if (cell?.note) drawText(sheet, fitText(cell.note, NOTE_SIZE, frame.width), x, y + rowHead + tall + 6, NOTE_SIZE, FAINT)
+      linesOf(cell?.note).forEach((line, at) => {
+        drawText(sheet, fitText(line, NOTE_SIZE, frame.width), x, y + rowHead + tall + 6 + at * noteLine, NOTE_SIZE, FAINT)
+      })
     }
-    y += rowHead + tall + rowNote + GAP
+    y += rowHead + tall + rowNotes[index]! + GAP
   })
   return sheet
 }

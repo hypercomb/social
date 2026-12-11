@@ -41,6 +41,9 @@ export interface StageLike {
   page(name: string): { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number } | null | undefined
   /** The capture hook. Absent on a stage that does not have it yet. */
   readonly debug?: { frame(at?: number): string }
+  /** Where an artifact is drawn now, given a spot or stood at an anchor.
+   *  Absent on a stage from before anchors. */
+  spotOf?(name: string): { x: number; y: number; width: number } | null
 }
 
 export interface ArtifactSeen {
@@ -81,6 +84,14 @@ export interface SceneSeam {
   isSmoke(node: unknown): boolean
   /** That same rule in words, for whoever reads the report. */
   readonly smokeIs: string
+  /**
+   * Hand the next stage the scene makes this arrangement of its room
+   * (`Fixture.arrangement`). Answers whether it can; the stage tells, as it
+   * is announced, which arrangement it was handed (`arranged`).
+   */
+  arrange?(name: string): boolean
+  /** The arrangement the last stage was handed by `arrange`, if any. */
+  arranged?(): string | null
 }
 
 const frame = (): Promise<number> => new Promise(resolve => requestAnimationFrame(resolve))
@@ -203,9 +214,13 @@ export function startHarness(seam: SceneSeam): void {
       said: [...said],
       slots: hive.slots,
       traits: hive.traitsOf(seam.view),
+      arrangement: seam.arranged?.() ?? null,
     })
     if (!fixture) return answer(false, `no fixture is named "${name}"`)
     try {
+      if (fixture.arrangement && !seam.arrange?.(fixture.arrangement)) {
+        return answer(false, `the room cannot be handed the arrangement "${fixture.arrangement}"`)
+      }
       await hive.plant(fixture)
       askedAt = performance.now()
       hive.lineage.go(fixture.at)
@@ -259,7 +274,10 @@ export function startHarness(seam: SceneSeam): void {
     const artifacts: Record<string, CssBox> = {}
     const pages: Record<string, CssBox> = {}
     for (const name of made.stage.names) {
-      const spot = made.spots.get(name), shape = made.stage.shape(name)
+      // A spot the scene handed out, or, on a stage that stands its artifacts
+      // at the setting's anchors, where the anchor puts it.
+      const spot = made.spots.get(name) ?? made.stage.spotOf?.(name) ?? undefined
+      const shape = made.stage.shape(name)
       if (!spot || !shape || !shape.x) continue
       const width = spot.width, height = spot.width * (shape.y / shape.x)
       const box = { x: spot.x - width / 2, y: spot.y - height / 2, width, height }

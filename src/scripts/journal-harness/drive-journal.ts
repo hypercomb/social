@@ -49,7 +49,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { chromium, type Browser } from 'playwright'
 import { pageOf, writeBundles } from './bundle-journal.js'
-import { BUILDS, FIXTURES, VIEWPORTS, stillPath, type Build, type Fixture, type Viewport } from './fixtures.js'
+import { ALL_FIXTURES, BUILDS, FIXTURES, VIEWPORTS, stillPath, type Build, type Fixture, type Viewport } from './fixtures.js'
 import { countsUnread, frameBudget, relativeBudget } from './measures.js'
 import { OUT, assertIgnored, labelDir } from './paths.js'
 import { decodePng, pngFromDataUrl } from './png.js'
@@ -72,13 +72,15 @@ function flag(name: string): string | true | undefined {
   return next !== undefined && !next.startsWith('--') ? next : true
 }
 
-/** A comma list from the command line, held to the names that exist. */
-function chosen<T extends { name: string }>(what: string, all: readonly T[]): T[] {
+/** A comma list from the command line, held to the names that exist. Left
+ *  out, every one of `all`; a name may be any of `named` (the milestone's
+ *  fixtures are asked for by name only). */
+function chosen<T extends { name: string }>(what: string, all: readonly T[], named: readonly T[] = all): T[] {
   const asked = flag(what)
   if (typeof asked !== 'string') return [...all]
   return asked.split(',').map(name => {
-    const found = all.find(item => item.name === name.trim())
-    if (!found) throw new Error(`journal-harness: no ${what} is named "${name}" (${all.map(item => item.name).join(', ')})`)
+    const found = named.find(item => item.name === name.trim())
+    if (!found) throw new Error(`journal-harness: no ${what} is named "${name}" (${named.map(item => item.name).join(', ')})`)
     return found
   })
 }
@@ -131,6 +133,11 @@ async function capture(
 
     // The page must be on the Pixi it claims, under the policy that goes with it.
     if (open.build !== build) problems.push(`the page says it is the ${open.build} build`)
+    // A fixture that asks for an arrangement of the room is a still of that
+    // arrangement, or no still of it at all.
+    if (open.ok && fixture.arrangement && open.arrangement !== fixture.arrangement) {
+      problems.push(`the stage was not handed the arrangement "${fixture.arrangement}" (it was handed ${open.arrangement ?? 'the scene\'s own room'})`)
+    }
     if (build === 'eval' && (open.noEvalTables || !open.evalAllowed || policy)) {
       problems.push('the eval page is not a plain evaluating Pixi (no-eval tables, a policy, or eval refused)')
     }
@@ -233,7 +240,7 @@ function line(record: CaptureRecord): string {
 async function main(): Promise<void> {
   const label = String(flag('label') ?? 'run')
   const dir = labelDir(label)
-  const fixtures = chosen('fixture', FIXTURES)
+  const fixtures = chosen('fixture', FIXTURES, ALL_FIXTURES)
   const viewports = chosen('viewport', VIEWPORTS)
   const builds = chosen('build', BUILDS.map(name => ({ name }))).map(item => item.name)
   const at = Number(flag('at') ?? DEFAULT_AT)

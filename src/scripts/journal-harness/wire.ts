@@ -54,6 +54,11 @@ export interface OpenResult {
   readonly slots: readonly string[]
   /** The traits the scene's view declares. */
   readonly traits: readonly string[]
+  /** The arrangement of the room the stage was handed for the fixture
+   *  (`Fixture.arrangement`); null when the scene's own room was used, or
+   *  the arrangement asked for could not be handed over. Absent in runs
+   *  taken before fixtures had arrangements. */
+  readonly arrangement?: string | null
 }
 
 export interface StillAsk {
@@ -81,7 +86,9 @@ export interface Boxes {
   readonly surface: { readonly width: number; readonly height: number }
   /** Still pixels to one CSS pixel. */
   readonly scale: number
-  /** Each artifact's spot. */
+  /** Each artifact's spot: where the scene put it, or, for a stage that
+   *  stands its artifacts at anchors, where its anchor falls
+   *  (`stage.spotOf`). */
   readonly artifacts: Readonly<Record<string, CssBox>>
   /** Where the words go on each artifact that is written on. */
   readonly pages: Readonly<Record<string, CssBox>>

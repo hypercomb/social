@@ -21,7 +21,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { contactSheet, type SheetCell, type SheetRow } from './contact-sheet.js'
-import { BUILDS, FIXTURES, VIEWPORTS, type Build } from './fixtures.js'
+import { ALL_FIXTURES, BUILDS, VIEWPORTS, type Build } from './fixtures.js'
 import { paintGround } from './ground.js'
 import {
   changedBox, legible, light, sceneCounts, smoke, staticCounts,
@@ -232,7 +232,7 @@ export function sheetOf(fixture: string, reports: readonly RunReport[], dirOf: (
       })
     }
   }
-  const says = FIXTURES.find(f => f.name === fixture)?.says ?? ''
+  const says = ALL_FIXTURES.find(f => f.name === fixture)?.says ?? ''
   return contactSheet(rows, {
     title: `${fixture}: ${says}`,
     columns: reports.map(report => `${report.label} (at ${report.at}s${report.hook ? '' : ', provisional'})`),
@@ -240,7 +240,7 @@ export function sheetOf(fixture: string, reports: readonly RunReport[], dirOf: (
 }
 
 const fixturesIn = (reports: readonly RunReport[]): string[] =>
-  FIXTURES.map(f => f.name).filter(name => reports.some(report => report.captures.some(c => c.fixture === name)))
+  ALL_FIXTURES.map(f => f.name).filter(name => reports.some(report => report.captures.some(c => c.fixture === name)))
 
 /** A run's own sheets, one for each fixture it captured, beside its stills:
  *  in `dir`, the folder the run is in (under its label once it has landed).

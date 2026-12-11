@@ -53,6 +53,13 @@ export interface Fixture {
   /** `false`: the page reports the float colour buffer extension as missing
    *  before Pixi starts (no-float.ts), so the fallback lighting is drawn. */
   readonly floatColourBuffer?: false
+  /** The arrangement of the room the stage is handed, by the setting's own
+   *  word for it (the daylight desk's `set-out`: the full desk of owner
+   *  decision D-27). Left out, the room is the scene's own, as it opens.
+   *  The scene has no word for an arrangement yet, so the page hands it to
+   *  the stage as the scene makes it (scene-entry.ts `arrange`), and the
+   *  capture is reported as gone wrong if it could not. */
+  readonly arrangement?: string
 }
 
 /** A page of the hand, in the shape the sheet's own invitation asks for: the
@@ -95,8 +102,37 @@ export const FIXTURES: readonly Fixture[] = [
   },
 ]
 
+/**
+ * MILESTONE MS1 (plan 9.2 and 16; owner decision D-27): the same journal in
+ * the second of the two layouts jwize is shown to choose between, the full
+ * desk, with every object set out at its own place. The first layout, his
+ * composition, is the scene as it opens: `default` and `written` above.
+ *
+ * Not in FIXTURES, so a plain run captures what it always has and two runs
+ * stay comparable; a run asks for these by name (`--fixture full-desk`).
+ */
+export const MILESTONE_FIXTURES: readonly Fixture[] = [
+  {
+    name: 'full-desk',
+    says: 'the default journal in the full desk (D-27): every object set out, nothing written yet',
+    at: ['cigar-journal'],
+    tiles: [{ name: 'cigar-journal' }],
+    arrangement: 'set-out',
+  },
+  {
+    name: 'full-desk-written',
+    says: 'the full desk (D-27) with a page of words on the sheet',
+    at: ['cigar-journal'],
+    tiles: [{ name: 'cigar-journal', page: WORDS }],
+    arrangement: 'set-out',
+  },
+]
+
+/** Every fixture a run can be asked for by name. */
+export const ALL_FIXTURES: readonly Fixture[] = [...FIXTURES, ...MILESTONE_FIXTURES]
+
 export const fixtureNamed = (name: string): Fixture | undefined =>
-  FIXTURES.find(fixture => fixture.name === name)
+  ALL_FIXTURES.find(fixture => fixture.name === name)
 
 /** The file a still is kept in, under its label's folder. */
 export const stillPath = (fixture: string, viewport: string, build: Build, variant = ''): string =>

@@ -141,6 +141,18 @@ describe('the contact sheet', () => {
     expect(three.height - one.height).toBe(2 * (ROW_HEAD + 90 + 22 + 16))
   })
 
+  it('draws a note of several lines a line at a time, and grows its row by the most lines in it', () => {
+    const row = (note: string): SheetRow => ({ label: 'a', cells: [{ picture: blank(120, 90, RED), note }, { picture: blank(120, 90, RED), note: 'ONE' }] })
+    const one = contactSheet([row('ONE')], { title: 't', columns: ['a', 'b'], frame })
+    const three = contactSheet([row('ONE\nTWO\nTHREE')], { title: 't', columns: ['a', 'b'], frame })
+    // A line of the note's face and the air under it: 14 and 4.
+    expect(three.height - one.height).toBe(2 * 18)
+    const faint = [96, 96, 96], under = TOP + ROW_HEAD + 90 + 6
+    expect(has(three, faint, columnX(0), under + 2 * 18, 120, 14)).toBe(true)
+    // The cell beside it has one line; nothing is drawn where its second would be.
+    expect(has(three, faint, columnX(1), under + 18, 120, 14)).toBe(false)
+  })
+
   it('is the same sheet for the same stills, and opaque', () => {
     const rows: SheetRow[] = [{ label: 'row', cells: [{ picture: blank(60, 90, RED), note: 'n' }, { picture: null }] }]
     const a = contactSheet(rows, { title: 't', columns: ['before', 'after'], frame })
