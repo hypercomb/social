@@ -1665,6 +1665,7 @@
   "pools.domains.none": "Belum ada yang bisa diambil. Ikuti sebuah host di jendela host, atau gabung ke ruang, dan mereka muncul di sini.",
   "pools.domains.group-domains": "Domain",
   "pools.domains.group-people": "Orang di ruang",
+  "pools.domains.group-guests": "Tamu dari domain yang Anda ikuti",
   "pools.domains.more": "+{n}",
   "pools.domains.more-title": "Dan {n} lagi di ruang, semuanya diambil",
   "pools.domains.fewer": "Lebih sedikit",

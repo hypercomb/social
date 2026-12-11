@@ -1665,6 +1665,7 @@
   "pools.domains.none": "لا أحد للسحب منه بعد. تابع مضيفاً من نافذة المضيفات، أو انضم إلى غرفة، وسيظهرون هنا.",
   "pools.domains.group-domains": "النطاقات",
   "pools.domains.group-people": "الأشخاص في الغرفة",
+  "pools.domains.group-guests": "ضيوف النطاقات التي تتابعها",
   "pools.domains.more": "+{n}",
   "pools.domains.more-title": "و{n} آخرون في الغرفة، يُسحب من الجميع",
   "pools.domains.fewer": "أقل",

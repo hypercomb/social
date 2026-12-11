@@ -1665,6 +1665,7 @@
   "pools.domains.none": "Ainda não há ninguém de onde tirar. Siga um host na janela de hosts, ou entre numa sala, e eles aparecem aqui.",
   "pools.domains.group-domains": "Domínios",
   "pools.domains.group-people": "Pessoas na sala",
+  "pools.domains.group-guests": "Convidados dos domínios que você segue",
   "pools.domains.more": "+{n}",
   "pools.domains.more-title": "E mais {n} na sala, de onde se tira tudo",
   "pools.domains.fewer": "Menos",

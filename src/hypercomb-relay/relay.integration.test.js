@@ -475,6 +475,44 @@ test('a held probe: a missing index or atom answers 204, a held one answers as b
   }
 })
 
+// WHO OFFERS A POOL (2026-12-04, pools-guests-and-follower-hosts-plan.md A4): a
+// writer that stamps pool:<meaning> is listed at sign('pool:<meaning>'); a key
+// that is no writer, though its index is held, is not; a withdrawal leaves.
+test('a writer offering pool:<meaning> is listed at its address, a stranger is not, and a withdrawal leaves', { timeout: 20_000 }, async () => {
+  const port = await freePort()
+  const dir = mkdtempSync(join(tmpdir(), 'hypercomb-relay-offered-'))
+  const writer = generateSecretKey()
+  const stranger = generateSecretKey()
+  const child = spawn(process.execPath, ['relay.js', '--port', String(port), '--memory', '--content-dir', dir, '--writers', getPublicKey(writer)], { cwd: import.meta.dirname, stdio: 'ignore' })
+  const base = `http://127.0.0.1:${port}`
+  const indexes = sha(Buffer.from('hive:indexes', 'utf8'))
+  const offered = sha(Buffer.from('pool:recipe:entry', 'utf8'))
+  const put = async (key, roots, createdAt) => {
+    const url = `${base}/${indexes}/${getPublicKey(key)}`
+    const evt = finalizeEvent({ kind: 30564, created_at: createdAt, tags: [], content: JSON.stringify({ roots }) }, key)
+    const body = Buffer.from(JSON.stringify(evt))
+    const res = await fetch(url, { method: 'PUT', body, headers: { Authorization: auth(key, url, 'PUT', body), 'Content-Type': 'application/json' } })
+    return res.status
+  }
+  const now = Math.floor(Date.now() / 1000)
+  try {
+    await waitForRelay(base)
+    assert.equal((await fetch(`${base}/${offered}/?held`)).status, 204, 'nobody offers it yet')
+    assert.equal(await put(writer, { 'pool:recipe:entry': 'c'.repeat(64), 'pool:nocolon': 'c'.repeat(64), 'pool:recipe:template': 'not-a-sig' }, now - 10), 200)
+    const stranger_status = await put(stranger, { 'pool:recipe:entry': 'd'.repeat(64) }, now - 10)
+    const listing = await fetch(`${base}/${offered}/?held`)
+    assert.equal(listing.status, 200)
+    assert.equal(await listing.text(), `${getPublicKey(writer)}\n`, `only the writer (the stranger's index PUT answered ${stranger_status})`)
+    assert.equal((await fetch(`${base}/${sha(Buffer.from('pool:nocolon', 'utf8'))}/?held`)).status, 204, 'a word with no family opens nothing')
+    assert.equal((await fetch(`${base}/${sha(Buffer.from('pool:recipe:template', 'utf8'))}/?held`)).status, 204, 'a key that names no signature opens nothing')
+    assert.equal(await put(writer, {}, now), 200)
+    assert.equal((await fetch(`${base}/${offered}/?held`)).status, 204, 'withdrawn')
+  } finally {
+    child.kill()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 // A CONTRIBUTION OUTLIVES A RESTART (2026-11-14). jwize.com's relay held every
 // signed index in memory only, so a restart un-shared a `recipes` contribution
 // whose record was still on disk. The index is kept at

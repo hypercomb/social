@@ -1665,6 +1665,7 @@
   "pools.domains.none": "Пока не из кого брать. Подпишитесь на хост в окне хостов или присоединитесь к комнате, и они появятся здесь.",
   "pools.domains.group-domains": "Домены",
   "pools.domains.group-people": "Люди в комнате",
+  "pools.domains.group-guests": "Гости доменов, на которые вы подписаны",
   "pools.domains.more": "+{n}",
   "pools.domains.more-title": "И ещё {n} в комнате, из всех берётся",
   "pools.domains.fewer": "Меньше",

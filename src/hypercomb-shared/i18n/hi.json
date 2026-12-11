@@ -1665,6 +1665,7 @@
   "pools.domains.none": "अभी लेने के लिए कोई नहीं। होस्ट विंडो में किसी होस्ट को फ़ॉलो करें, या किसी कमरे से जुड़ें, वे यहाँ दिखेंगे।",
   "pools.domains.group-domains": "डोमेन",
   "pools.domains.group-people": "कमरे में लोग",
+  "pools.domains.group-guests": "आपके फ़ॉलो किए गए डोमेन के मेहमान",
   "pools.domains.more": "+{n}",
   "pools.domains.more-title": "कमरे में {n} और हैं, सभी से लिया जाता है",
   "pools.domains.fewer": "कम",

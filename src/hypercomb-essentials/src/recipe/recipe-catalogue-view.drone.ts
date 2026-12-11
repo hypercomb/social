@@ -154,6 +154,8 @@ type Mount = {
   /** What the room offers. Null until it answered, and where no room is joined. */
   roomOffers: readonly RecipeEntryOffer[] | null
   roomAsking: boolean
+  /** The people last told to the shelf, so the same set is told once. */
+  told: string
   /** The room's name when this tab is joined to one. */
   room: string
   joined: boolean
@@ -368,7 +370,7 @@ export class RecipeCatalogueViewDrone extends Drone {
       nodes: undefined,
       followed: 0,
       byZone: new Map(), asking: new Set(), unanswered: new Set(),
-      roomOffers: null, roomAsking: false,
+      roomOffers: null, roomAsking: false, told: '[]',
       room: standing.room, joined: standing.joined,
       posted: new Map(), postedAsking: false, posterNames: new Map(), hiding: new Set(), entryTitles: new Map(),
       offers: new Map(),
@@ -544,6 +546,8 @@ export class RecipeCatalogueViewDrone extends Drone {
     const elsewhere = query !== recipeViewQuery(mount.typed)
     mount.query = query
     if (elsewhere) mount.typed = query
+    // A domain switched off takes its guests off the shelf with it.
+    if (!mount.door) this.#announcePeople(mount)
     this.#paint(mount, elsewhere ? query : undefined)
     void this.#ask(mount)
   }
@@ -567,7 +571,10 @@ export class RecipeCatalogueViewDrone extends Drone {
       mount.asking.delete(zone)
       mount.byZone.set(zone, offered)
       if (this.#mount !== mount) return
-      if (!mount.door) EffectBus.emit<SourcesCounted>(SOURCES_COUNTED, { meaning: RECIPE_ENTRY_MEANING, counts: countsOf(mount.byZone, mount.unanswered) })
+      if (!mount.door) {
+        EffectBus.emit<SourcesCounted>(SOURCES_COUNTED, { meaning: RECIPE_ENTRY_MEANING, counts: countsOf(mount.byZone, mount.unanswered) })
+        this.#announcePeople(mount)
+      }
       this.#paint(mount)
     })
   }
@@ -584,10 +591,15 @@ export class RecipeCatalogueViewDrone extends Drone {
     this.#paint(mount)
   }
 
-  /** Tell the shelf who was found: the room's people and the pools' posters, so the reader can switch each off. */
+  /** Tell the shelf who was found: the room's people, the pools' posters and the guests the followed
+   *  domains host, so the reader can switch each off. A guest of a domain that is switched off is not told. */
   #announcePeople(mount: Mount): void {
-    const offered = [...(mount.roomOffers ?? []), ...[...mount.posted.values()].flatMap(({ offers }) => offers)]
+    const guests = mount.zones.flatMap(zone => mount.byZone.get(zone) ?? [])
+    const offered = [...(mount.roomOffers ?? []), ...[...mount.posted.values()].flatMap(({ offers }) => offers), ...guests]
     const people = uniquePoolNodes(offered.flatMap(offer => offer.nodes).filter(node => node.kind === 'participant'))
+    const told = JSON.stringify(people)
+    if (told === mount.told) return
+    mount.told = told
     EffectBus.emit<SourcesNodes>(SOURCES_NODES, { nodes: people })
   }
 

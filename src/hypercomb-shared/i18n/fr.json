@@ -1665,6 +1665,7 @@
   "pools.domains.none": "Personne dont tirer pour l'instant. Suivez un hôte dans la fenêtre des hôtes, ou rejoignez une salle, et ils apparaîtront ici.",
   "pools.domains.group-domains": "Domaines",
   "pools.domains.group-people": "Personnes dans la salle",
+  "pools.domains.group-guests": "Invités des domaines que vous suivez",
   "pools.domains.more": "+{n}",
   "pools.domains.more-title": "Et {n} autres dans la salle, tous utilisés",
   "pools.domains.fewer": "Moins",
