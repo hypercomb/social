@@ -69,6 +69,10 @@ export type VoicedAll = { readonly voiced: number; readonly of: number; readonly
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>
 
+/** How long a voice is waited for: a stalled request ends, and the editor's
+ *  Done, waiting for it, goes. */
+export const SPEECH_TIMEOUT_MS = 120_000
+
 /** Ask the endpoint to say `text` in the voice of `clips` (base64 WAV). */
 export const speak = async (text: string, clips: readonly string[], key: string, fetcher: Fetcher = (url, init) => fetch(url, init)): Promise<SpeakResult> => {
   if (!text.trim()) return { ok: false, error: 'there are no words to say' }
@@ -82,6 +86,7 @@ export const speak = async (text: string, clips: readonly string[], key: string,
       body: JSON.stringify(speechBody(text, clips)),
       referrerPolicy: 'no-referrer',
       credentials: 'omit',
+      ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(SPEECH_TIMEOUT_MS) } : {}),
     })
   } catch (error) {
     return { ok: false, error: `OpenRouter did not answer (${error instanceof Error ? error.message : String(error)})` }
@@ -92,7 +97,10 @@ export const speak = async (text: string, clips: readonly string[], key: string,
     try { message = (JSON.parse(said) as { error?: { message?: string } }).error?.message || said } catch { /* plain text */ }
     return { ok: false, error: `OpenRouter ${response.status}: ${message.slice(0, 300) || response.statusText}` }
   }
-  const bytes = await response.arrayBuffer()
+  let bytes: ArrayBuffer
+  try { bytes = await response.arrayBuffer() } catch (error) {
+    return { ok: false, error: `OpenRouter did not finish (${error instanceof Error ? error.message : String(error)})` }
+  }
   if (!bytes.byteLength) return { ok: false, error: 'OpenRouter answered with no sound' }
   const type = response.headers.get('content-type') ?? ''
   return { ok: true, take: new Blob([bytes], { type: type.startsWith('audio/') ? type : 'audio/mpeg' }) }
