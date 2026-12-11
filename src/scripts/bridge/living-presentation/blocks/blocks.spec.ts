@@ -18,7 +18,7 @@ const tour = require_('./tour.cjs')
 
 const { blocks, media } = buildBlocks()
 const sigs = new Set(media.map((m: { sig: string }) => m.sig))
-const paged = new Set(blocks.map((b: { route: string[] }) => b.route.join('/')))
+const paged = new Set<string>(blocks.map((b: { route: string[] }) => b.route.join('/')))
 const plateNames = readdirSync(join(__dirname, 'plates')).filter(f => f.endsWith('.cjs')).map(f => f.slice(0, -4))
 
 /** The page a link names: `./word` one level down, `/a/b` from the root. */

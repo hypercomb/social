@@ -117,7 +117,7 @@ describe('passive meta healing', () => {
     const healed = await healLegacyLayer({ name: 'people', children: [A] }, healer)
     expect(healed.incompatible).toEqual([])
     expect(healed.layer.children).toHaveLength(1)
-    const childMeta = records.get(healed.layer.children[0])
+    const childMeta = records.get(healed.layer.children![0])
     expect(childMeta?.kind).toBe('meta')
     expect(childMeta?.value).toEqual({ meta: 1, layer: A, relation: 'children' })
   })

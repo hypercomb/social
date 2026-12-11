@@ -1,0 +1,21 @@
+// The typecheck for `npm run typecheck` (src/package.json), never a build.
+//
+// tsconfig.json resolves `@hypercomb/sdk` the way the published package does:
+// node_modules → the package's built `dist/`. A fresh checkout has no `dist/`
+// (CI builds nothing before it typechecks), and in a git worktree that path is
+// the MAIN checkout's build — another branch's code. So this check reads the
+// SDK, and the core it re-exports, from source, and checks the SDK's own
+// sources alongside the CLI's. tsup's declaration build keeps using
+// tsconfig.json.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "..",
+    "paths": {
+      "@hypercomb/sdk": ["../hypercomb-sdk/src/index.ts"],
+      "@hypercomb/core": ["../hypercomb-core/src/index.ts"]
+    }
+  },
+  "include": ["src", "../hypercomb-sdk/src"]
+}

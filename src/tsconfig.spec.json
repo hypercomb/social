@@ -1,0 +1,42 @@
+// The specs no package config covers, for `npm run typecheck`. Never a build.
+//
+// vitest strips types without checking them, so a spec that drifted from the
+// code it tests ran green while calling things that no longer exist. Core's and
+// essentials' configs already include their specs; this one holds the rest:
+// runtime, shim, shared, web and dev, the relay's, and the monorepo's own
+// (src/*.spec.ts, src/scripts/). Only specs are roots; the sources they import
+// come along, resolved to source through tsconfig.base.json's paths, the way
+// vitest.config.ts resolves them.
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Specs run in Node (vitest), so they read files and hash with node:*.
+    "types": ["node"],
+    "lib": ["ES2022", "ESNext.Array", "DOM", "DOM.Iterable"],
+    // Shared's Angular components, as hypercomb-web compiles them.
+    "experimentalDecorators": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    // A spec of a .cjs script types it from the script itself
+    // (`typeof import('./agent-roster.cjs')`). The scripts are read, never
+    // checked: checkJs stays off.
+    "allowJs": true
+  },
+  "include": [
+    "*.spec.ts",
+    "scripts/**/*.spec.ts",
+    "hypercomb-runtime/src/**/*.spec.ts",
+    "hypercomb-shim/src/**/*.spec.ts",
+    "hypercomb-shared/**/*.spec.ts",
+    "hypercomb-web/src/**/*.spec.ts",
+    "hypercomb-dev/**/*.spec.ts",
+    "hypercomb-relay/*.spec.ts",
+    // The ambient shell contract (`window.ioc`, the bare `get`/`register`, and
+    // OPFS's `entries()`) is a global, never an import, so it must be a root.
+    "hypercomb-runtime/src/globals.d.ts",
+    "hypercomb-shared/global.d.ts"
+  ],
+  "exclude": ["**/node_modules", "**/dist"]
+}

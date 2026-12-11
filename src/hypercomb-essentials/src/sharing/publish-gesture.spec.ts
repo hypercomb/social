@@ -138,6 +138,7 @@ describe('publishing is an act', () => {
       'history/manifest-optimizer.drone.ts',   // derived cache, local only
       'history/recents-census.drone.ts',       // derived cache, local only (optimize phase)
       'molecule/molecule-index.drone.ts',      // derived cache, local only
+      'presentation/tiles/cubes-view.drone.ts', // repaint trigger, local only (reads, never writes)
       'presentation/tiles/lift-view.drone.ts', // repaint trigger, local only
       'presentation/tiles/tree-view.drone.ts', // repaint trigger, local only
       'search/search-index.drone.ts',          // derived cache, local only

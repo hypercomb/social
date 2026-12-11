@@ -83,6 +83,23 @@ const mount = (html: string): HTMLElement => {
 const links = (host: HTMLElement): HTMLAnchorElement[] =>
   Array.from(host.querySelectorAll<HTMLAnchorElement>('a.' + DOMAIN_LINK_CLASS))
 
+// One drone for the whole file, as the app has one, so what a test leaves in
+// it is still there when the next test begins: the page it mounted, which the
+// next test's publish result reads again, and the names of that page the drone
+// holds for the optimize phase. A pass shows its links a beat before it holds
+// what they name (it signs the door table in between), so a test that runs the
+// optimize phase the moment its links show could mint an earlier test's page
+// instead of its own. Every test starts with no page up and nothing held: the
+// page comes down, the drone lets its host go (its body observer, a microtask
+// later, after which a pass still in flight finds its host gone and holds
+// nothing), and whatever it held is minted and forgotten.
+beforeEach(async () => {
+  document.getElementById('hc-site-view-host')?.remove()
+  await new Promise(r => setTimeout(r, 0))
+  await (registered.get('@diamondcoreprocessor.com/DomainLinksDrone') as Drone).optimize()
+  minted.length = 0
+})
+
 describe('the domain links drone on a mounted page', () => {
   // The one the module constructs and registers, as the app has it.
   const drone = registered.get('@diamondcoreprocessor.com/DomainLinksDrone') as Drone
@@ -319,7 +336,7 @@ describe('the domain links drone on a visitor page', () => {
     // Past the first retry (2 s): nothing more was asked.
     await new Promise(r => setTimeout(r, 2_500))
     expect(asked).toBe(first)
-  }, 6_000)
+  })
 })
 
 afterAll(() => {

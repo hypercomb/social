@@ -118,6 +118,14 @@ type Session = {
   template: RecipeTemplate | null
   templateBytes: Uint8Array | null
   read: EntryPoolRead | null
+  /** How many reads of the pool this page has begun: each takes the next number as its ticket. Reads come back in any
+   *  order (a press is open again while the one before it is still being read back). */
+  reads: number
+  /** The ticket of the newest read the page took up: its pool state, count and cards are what the page shows, or are
+   *  being drawn. A read with an older ticket is dropped when it comes back, so an older answer arriving late never
+   *  draws over a newer one. A newer read only begun is not enough to drop it: that one may draw nothing (a recount
+   *  the host did not answer), and the older answer is then the newest word the page has. */
+  drawn: number
   offset: number
   offers: Map<string, RecipeEntryOffer>
   busy: boolean
@@ -252,7 +260,7 @@ export class RecipePostDrone extends Drone {
         onOpen: sig => { void this.#open(session, sig) },
         onRetry: () => { void this.#retry(session) },
       }),
-      record: null, path: null, pool: '', template: null, templateBytes: null, read: null,
+      record: null, path: null, pool: '', template: null, templateBytes: null, read: null, reads: 0, drawn: 0,
       offset: 0, offers: new Map(), busy: false, sending: 'post', asking: false, full: false, gone: false, aside: [],
     }
     this.#session = session
@@ -324,12 +332,15 @@ export class RecipePostDrone extends Drone {
     session.page.setPosted(null)
   }
 
-  /** Step 3, and again after every post: ask the host, then draw what it said. */
+  /** Step 3, and again after every post: ask the host, then draw what it said, unless a newer read was drawn meanwhile. */
   async #refresh(session: Session): Promise<void> {
     const { path, record } = session
     if (!path || !record) return
+    const ticket = ++session.reads
     const read = await readEntryPool(path, session.pool, this.#readDeps())
-    if (session.gone) return
+    if (this.#stale(session, ticket)) return
+    // Taken up whatever it says, the host not answering included: every branch below draws the pool's state.
+    session.drawn = ticket
     session.read = read
     session.offset = read.offset
     const page = session.page
@@ -346,7 +357,7 @@ export class RecipePostDrone extends Drone {
     if (read.state === 'open' && this.#full(session, read)) {
       page.setState(t('recipe.post.state.full', 'This one is full. Here is what was posted.'))
       page.setForm(null)
-      await this.#list(session, read)
+      await this.#list(session, read, ticket)
       return
     }
     if (read.state === 'expired') {
@@ -361,7 +372,7 @@ export class RecipePostDrone extends Drone {
     } else {
       const ends = t('recipe.post.state.ends', 'Open until {when}.', { when: recipePostEnds(record.until, localeOf()) })
       const template = await this.#template(session)
-      if (session.gone) return
+      if (this.#stale(session, ticket)) return
       if (!template) {
         page.setState(t('recipe.post.state.no-form', 'This one is open, but its form did not arrive. Try again in a moment.'), ends)
         page.setRetry(true)
@@ -371,8 +382,17 @@ export class RecipePostDrone extends Drone {
         page.setForm(template)
       }
     }
-    await this.#list(session, read)
+    // The count and the presses are drawn with the form, before what was posted is read into cards: the form is never
+    // shown with the count and the press it had before (after Try again, Posting… and the changes not yet spent).
     this.#measure(session)
+    await this.#list(session, read, ticket)
+  }
+
+  /** The page left, or a read begun after the one holding `ticket` was already taken up: what that one read is not
+   *  drawn. Only a read already drawn over can drop it, so a dropped read never leaves the page without the newest
+   *  word it had from the host; while the newer read is still out, the older one draws, and the newer draws over it. */
+  #stale(session: Session, ticket: number): boolean {
+    return session.gone || ticket < session.drawn
   }
 
   /**
@@ -413,17 +433,21 @@ export class RecipePostDrone extends Drone {
   }
 
   /** A post whose answer never came: the pool is read again only to learn what the host kept. Nothing else is redrawn
-   *  when the host still does not answer. */
+   *  when the host still does not answer, and nothing at all when a newer read was drawn meanwhile. A read this one
+   *  does not take up leaves the page's newest word as it was, so an older read still out may yet draw. */
   async #recount(session: Session): Promise<void> {
     const { path } = session
     if (!path) return
+    const ticket = ++session.reads
     const read = await readEntryPool(path, session.pool, this.#readDeps())
-    if (session.gone) return
+    if (this.#stale(session, ticket)) return
     if (read.reached && (read.state === 'open' || read.state === 'closed')) {
+      session.drawn = ticket
       session.read = read
       session.offset = read.offset
       this.#derive(session, read)
-      await this.#list(session, read)
+      await this.#list(session, read, ticket)
+      if (this.#stale(session, ticket)) return
     }
     this.#measure(session)
   }
@@ -439,12 +463,13 @@ export class RecipePostDrone extends Drone {
     return parsed.template
   }
 
-  /** Step 10: what has been posted, as the catalogue's cards, under the person who signed each. */
-  async #list(session: Session, read: EntryPoolRead): Promise<void> {
+  /** Step 10: what has been posted, as the catalogue's cards, under the person who signed each. `ticket` is the read
+   *  they come from: making the cards takes a moment, and a newer read taken up in it draws its own instead. */
+  async #list(session: Session, read: EntryPoolRead, ticket: number): Promise<void> {
     const record = session.record
     if (!record) return
     const offers = await postedRecipeOffers(read.rows, { pool: session.pool, host: session.origin, template: record.template, own: this.#pubkey })
-    if (session.gone) return
+    if (this.#stale(session, ticket)) return
     session.offers = new Map(offers.map(offer => [offer.sig, offer]))
     const note = read.why === 'hidden-unread'
       ? t('recipe.post.posted.hidden-unread', 'The leader\'s list of hidden entries did not arrive, so nothing posted here is shown.')
@@ -545,6 +570,9 @@ export class RecipePostDrone extends Drone {
         ? t('recipe.post.changed', 'Your change is posted to {title} at {host}.', where)
         : t('recipe.post.posted', 'Posted to {title} at {host}.', where), 'good')
     }
+    // The presses and the count are redrawn with the sentence, not after the pool is read again: that read is a trip
+    // to the host, and until it came back the press said Posting… under "Posted", with the change already counted here.
+    this.#measure(session)
     await this.#refresh(session)
   }
 

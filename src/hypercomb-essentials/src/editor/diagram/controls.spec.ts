@@ -3,7 +3,7 @@
 // The control builders, one per field kind, driven through a fake port. Nothing
 // here imports a service: the port is the only seam.
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { HEXAGON } from '../models/hexagon.model.js'
 import type { FieldKey, TileModel } from '../models/tile-model.js'
 import {
@@ -462,8 +462,8 @@ describe('the questions control', () => {
 })
 
 describe('the layer chip', () => {
-  const facts = (o: Partial<LayerFacts> = {}): LayerFacts & { choose: ReturnType<typeof vi.fn> } => ({
-    base: 'inherited', choice: null, offered: ['here', 'hide'], choose: vi.fn(), ...o,
+  const facts = (o: Partial<Omit<LayerFacts, 'choose'>> = {}): LayerFacts & { choose: Mock<LayerFacts['choose']> } => ({
+    base: 'inherited', choice: null, offered: ['here', 'hide'], choose: vi.fn<LayerFacts['choose']>(), ...o,
   })
 
   it('is hidden where there is no layer (a top-level tile, a group)', () => {

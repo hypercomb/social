@@ -2,14 +2,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { webcrypto } from 'node:crypto'
 
 const subtle = (globalThis.crypto?.subtle ?? webcrypto.subtle) as SubtleCrypto
-const hex = async (bytes: Uint8Array): Promise<string> =>
+const hex = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> =>
   [...new Uint8Array(await subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('')
-const text = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value))
+const text = (value: unknown): Uint8Array<ArrayBuffer> => new TextEncoder().encode(JSON.stringify(value))
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
 
 /** A host heap: signature → bytes, answered at `<origin>/<sig>`. */
-const heap = new Map<string, Uint8Array>()
-const put = async (bytes: Uint8Array): Promise<string> => { const sig = await hex(bytes); heap.set(sig, bytes); return sig }
+const heap = new Map<string, Uint8Array<ArrayBuffer>>()
+const put = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> => { const sig = await hex(bytes); heap.set(sig, bytes); return sig }
 const envelope = async (resource: string, relation: string): Promise<string> => put(text({ meta: 1, resource, relation }))
 
 const load = async () => {

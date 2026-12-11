@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { finalizeEvent, getPublicKey } from 'nostr-tools/pure'
-import { ROOT_MOVED, changeHiveRoots, clearHiveRoot, setHostListing, fetchHiveIndex, ownHiveRoot, putHiveManifest, setHiveRoot, type HiveIndexResult, type PutHiveResult } from './hive-pointer.js'
+import { ROOT_MOVED, changeHiveRoots, clearHiveRoot, setHostListing, fetchHiveIndex, ownHiveRoot, putHiveManifest, setHiveRoot, type HiveIndexResult, type PutHiveOptions, type PutHiveResult } from './hive-pointer.js'
 import { HIVE_LINK_VERSION } from './hive-link.js'
 
 const PUB = 'a'.repeat(64)
@@ -59,7 +59,7 @@ const harness = (read: HiveIndexResult) => {
     publicKey: async () => PUB,
     fetchIndex: async (): Promise<HiveIndexResult> => read,
     putManifest: async (host: string, roots: Record<string, string>, _doors?: unknown,
-      replaces?: number, previousContent?: Record<string, unknown>): Promise<PutHiveResult> => {
+      replaces?: number, previousContent?: Record<string, unknown>, _options?: PutHiveOptions): Promise<PutHiveResult> => {
       puts.push({ host, roots, ...(replaces ? { replaces } : {}), ...(previousContent ? { previousContent } : {}) })
       return { ok: true, pubkey: PUB, createdAt: 1700000000 }
     },

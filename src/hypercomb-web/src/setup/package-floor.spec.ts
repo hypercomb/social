@@ -358,7 +358,7 @@ describe('checkPackageFloor — a package below the floor is moved forward on a 
   // The laptop (jwize, 2026-10-12): "steep edge" beside "marble cove" for the
   // same join — its swarm derived rooms without the host, and its files could
   // not say so. The running swarm says it.
-  const swarmSays = (swarm: object): void => vi.stubGlobal('ioc', { get: (key: string) => key === '@diamondcoreprocessor.com/SwarmDrone' ? swarm : undefined })
+  const swarmSays = (swarm: object): void => { vi.stubGlobal('ioc', { get: (key: string) => key === '@diamondcoreprocessor.com/SwarmDrone' ? swarm : undefined }) }
 
   it('moves a package whose running swarm derives rooms without the host — even when its files cannot say', async () => {
     const unsaid = '4'.repeat(64)

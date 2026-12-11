@@ -45,4 +45,7 @@ edit_document
 local_fire_department
 sports_tennis
 touch_app
+# the chat window's restore button — chat-window.template.ts picks it in a
+# ternary (`archived ? "unarchive" : "archive"`), which the extractor never reads
+unarchive
 view_carousel
