@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SEVENFOLD_VALLEY, componentKey, type ShrineComponent, type WorldHooks } from '../places/rpg-overworld.js'
 import { RpgOverworldView, shrinePolygon } from './rpg-overworld-view.js'
+import { PLAYER_LOOK, wrenWalkerLook } from '../art/island-sprites.js'
 
 type Point = { x: number; y: number }
 /** Twice the signed area of a polygon. */
@@ -75,6 +76,36 @@ describe('the island view', () => {
       for (const sign of SEVENFOLD_VALLEY.signs) expect(art(sign.name)?.hidden, sign.id).toBe(false)
       const tower = SEVENFOLD_VALLEY.doors.find(door => door.look === 'tower')!
       expect(art(tower.name)?.hidden).toBe(false)
+    } finally { view.dispose(); host.remove() }
+  })
+
+  it('walks Wren in the look she wears, and redraws her when it changes', () => {
+    // Only Wren's own canvas draws here; it remembers every fill colour.
+    const fills: unknown[] = []
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(function (this: HTMLCanvasElement) {
+      if (!this.classList.contains('sol-rpg-player')) return null
+      const canvas = this
+      const target: Record<string | symbol, unknown> = {}
+      return new Proxy(target, {
+        get(_, key) {
+          if (key === 'canvas') return canvas
+          if (key in target) return target[key]
+          if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => ({ addColorStop: () => {} })
+          return () => {}
+        },
+        set(_, key, value) { target[key] = value; if (key === 'fillStyle') fills.push(value); return true },
+      }) as never
+    } as never)
+    const host = document.createElement('div'); document.body.append(host)
+    const view = new RpgOverworldView(hooks())
+    try {
+      view.mount(host); view.refresh()
+      expect(fills).toContain(PLAYER_LOOK.scarf)
+      expect(fills).not.toContain(wrenWalkerLook('kiln-red-scarf').scarf)
+      fills.length = 0
+      view.setHeroLook('kiln-red-scarf')
+      expect(fills).toContain(wrenWalkerLook('kiln-red-scarf').scarf)
+      expect(fills).not.toContain(PLAYER_LOOK.scarf)
     } finally { view.dispose(); host.remove() }
   })
 

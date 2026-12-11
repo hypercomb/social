@@ -308,8 +308,16 @@ describe('the moved entrances and new island fixtures (2) A2.2/A4.1', () => {
   })
 
   it('exports shrinePolygon for the gains role to reuse', () => {
-    expect(shrinePolygon({ kind: 'hexagon' })).toHaveLength(6)
-    expect(shrinePolygon({ kind: 'triangle', point: 0 })).toHaveLength(3)
+    // The heart is a hexagon; each wedge is a trapezoid between the heart's
+    // rim and the sigil's rim, its long side outside.
+    const radius = (corner: { x: number; y: number }) => Math.round(Math.hypot(corner.x - 120, corner.y - 120))
+    expect(shrinePolygon({ kind: 'hexagon' }).map(radius)).toEqual([50, 50, 50, 50, 50, 50])
+    for (let point = 0; point < 6; point++) {
+      const wedge = shrinePolygon({ kind: 'triangle', point })
+      expect(wedge.map(radius)).toEqual([100, 100, 50, 50])
+      expect(Math.round(Math.hypot(wedge[1].x - wedge[0].x, wedge[1].y - wedge[0].y))).toBe(100)
+      expect(Math.round(Math.hypot(wedge[3].x - wedge[2].x, wedge[3].y - wedge[2].y))).toBe(50)
+    }
   })
 
   it("returns a coarse, terrain-coloured seed() picture around the traveller", () => {
@@ -349,7 +357,7 @@ describe('world conversations and shrine controls', () => {
       choices = bubble()!.querySelectorAll<HTMLButtonElement>('.sol-rpg-choices button')
       choices[1].click()
       expect(inventory.has('triangle:0')).toBe(true)
-      expect(bubble()?.textContent).toContain('Take the Dawn triangle')
+      expect(bubble()?.textContent).toContain('Take the Dawn wedge')
       expect(bubble()?.querySelector('.sol-rpg-choices')).toBeNull()
       // E puts a waiting question away; so does walking off.
       view.interact()
@@ -371,7 +379,7 @@ describe('world conversations and shrine controls', () => {
       expect(host.querySelectorAll('.sol-rpg-shrine-pattern svg polygon')).toHaveLength(7)
       expect(host.querySelectorAll('.sol-rpg-socket')).toHaveLength(1)
       expect(host.querySelector<HTMLButtonElement>('.sol-rpg-socket')?.style.clipPath).toContain('polygon(')
-      expect(host.querySelector<HTMLButtonElement>('.sol-rpg-socket')?.getAttribute('aria-label')).toContain('Dawn triangle: Place piece')
+      expect(host.querySelector<HTMLButtonElement>('.sol-rpg-socket')?.getAttribute('aria-label')).toContain('Dawn wedge: Place piece')
       expect(view.isDialogOpen).toBe(false)
       expect(view.isSpeaking).toBe(true)
       expect(run.onEntrance).not.toHaveBeenCalled()

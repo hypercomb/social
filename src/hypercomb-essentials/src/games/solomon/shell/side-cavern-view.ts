@@ -19,6 +19,7 @@ import { VEIL_ZOOM, veilGridPicture, type VeilDirection, type VeilLeg, type Veil
 import type { PlaceRuntime, RuntimeArrival, RuntimeShell } from './place-runtimes.js'
 import { heldItems, mountHeldRow, watchHeldStrip, type HeldItem, type HeldRow } from './held-items.js'
 import { HeldTooltip } from './held-tooltip.js'
+import { FixedStep } from './fixed-step.js'
 
 /** The window onto the cavern, in squares. */
 const VIEW_COLS = 20
@@ -46,7 +47,7 @@ export class SideCavernRuntime implements PlaceRuntime {
   #fitKey = ''
   #cam = { x: 0, y: 0 }
   #camReady = false
-  #acc = 0
+  readonly #clock = new FixedStep()
   #time = 0
   #jumpHeld = false
   /** Squares a story made lead elsewhere, by entrance id. */
@@ -115,7 +116,7 @@ export class SideCavernRuntime implements PlaceRuntime {
       if (slash > 0) this.run.returnFrom(arrival.via.slice(slash + 1))
     }
     this.#camReady = false
-    this.#acc = 0
+    this.#clock.restart()
     this.host.hidden = false
   }
 
@@ -127,21 +128,19 @@ export class SideCavernRuntime implements PlaceRuntime {
     engine.input.right = input.right
     engine.input.down = input.down
     engine.input.jump = input.up || this.#jumpHeld
-    this.#acc += Math.min(dt, 0.1)
-    while (this.#acc >= SIM_DT) {
-      this.#acc -= SIM_DT
+    this.#clock.advance(Math.min(dt, 0.1), () => {
       const step = this.run.step(SIM_DT, this.#seatedSquares())
-      if (!step) continue
+      if (!step) return
       if (step.kind === 'locked') {
         this.#shell.message('This cavern’s key opens the way deeper.')
         this.#shell.sound('door-locked')
-        continue
+        return
       }
-      this.#acc = 0
+      // Starting the clock over ends this frame's steps: she has left.
+      this.#clock.restart()
       if (step.kind === 'up') this.#shell.leave(this.place, 'mouth')
       else this.#shell.enter(this.place, step.entrance)
-      break
-    }
+    })
     this.#time += dt
     this.#held = heldItems(engine, null, null, DEFAULT_OPTIONS, NOTHING_OFF)
     this.#heldBoxes = heldBoxes(this.#held, this.#viewW, this.#viewH)

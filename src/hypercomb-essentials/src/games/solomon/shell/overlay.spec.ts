@@ -6,12 +6,16 @@ import { SAVE_SLOTS_KEY } from '../hive/save-slots.js'
 import { type LoadedTileRoom } from '../hive/tile-surface.js'
 import { ChamberRuntime } from './place-runtimes.js'
 import { TOWER_NOT_BUILT } from './tower-runtime.js'
+import { GainScreen, type GainRequest } from './gain-screen.js'
+import { partText } from '../hive/catalog.js'
 
 const native = vi.hoisted(() => ({ ensure: vi.fn(), create: vi.fn() }))
 vi.mock('../hive/tile-surface.js', async importOriginal => {
   const real = await importOriginal<typeof import('../hive/tile-surface.js')>()
   return { ...real, createSolomonTileSurface: native.create }
 })
+/** Every level the overlays set on their sound: [channel, 0..1]. */
+const audioLevels = vi.hoisted((): [string, number][] => [])
 vi.mock('../../audio.js', () => ({
   GameAudio: class {
     muted = true
@@ -22,6 +26,8 @@ vi.mock('../../audio.js', () => ({
     toggleMuted(): boolean { return this.muted = !this.muted }
     startAmbience(): void {}
     stopAmbience(): void {}
+    level(channel: string, value: number): void { audioLevels.push([channel, value]) }
+    output(): null { return null }
     dispose(): void {}
   },
 }))
@@ -166,6 +172,14 @@ describe('the path shell', () => {
     expect(crumbs()).toEqual(['The Sevenfold Valley'])
     expect(document.querySelector('.sol-rpg-map')).not.toBeNull()
     expect(overlay.journey.room).toBeNull()
+  })
+
+  it('keeps one held-items tooltip for the whole overlay: the labyrinth room shares the row’s', async () => {
+    mount()
+    expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(1)
+    await enterSunseed()
+    expect(document.querySelector('.sol-native-room')).not.toBeNull()
+    expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(1)
   })
 
   it('solves Mira, fills the Dawn Shrine, and pushes into its labyrinth — deepening the path and hydrating native rooms', async () => {
@@ -412,6 +426,30 @@ describe('combat skills reach the shell through the one GainScreen and ItemsTabl
     const refreshedRow = panel.querySelector<HTMLElement>('li[data-id="skill:sickle"]')!
     expect(refreshedRow.querySelector('.sol-items-equipped')?.textContent).toBe('Equipped')
     expect(refreshedRow.querySelector('.sol-items-use')).toBeNull()
+  })
+
+  it('names a skill on its gain card as the part it is, so the card reads its one description', async () => {
+    const shown: GainRequest[] = []
+    const show = GainScreen.prototype.show
+    vi.spyOn(GainScreen.prototype, 'show').mockImplementation(function (this: GainScreen, request: GainRequest) { shown.push(request); show.call(this, request) })
+    const overlay = mount()
+    await enterSunseed()
+    overlay.engine!.arrive({ col: 3, row: 10 })
+    frame()
+    tap('e')
+    expect(shown.find(request => request.id === 'skill:stand')?.part).toBe('stand')
+    expect(document.querySelector('.sol-gain-title')?.textContent).toBe(partText('stand')!.name)
+  })
+
+  it('lists what is held now at the top of the Items tab, each by its part’s one description', () => {
+    mount()
+    tap('i')
+    const panel = document.querySelector<HTMLElement>('.sol-items-panel')!
+    panel.querySelector<HTMLButtonElement>('.sol-items-tab[data-tab="items"]')!.click()
+    const wand = panel.querySelector<HTMLElement>('.sol-items-row[data-id="wand"]')
+    expect(wand, 'the wand she always holds').not.toBeNull()
+    expect(wand!.textContent).toContain(partText('wand')!.name)
+    expect(wand!.textContent).toContain(partText('wand')!.note)
   })
 
   it('lists a learned ability under Knowledge once the labyrinth/skill: ref holds (StoryFacts.done)', async () => {

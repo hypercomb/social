@@ -4,7 +4,8 @@
 // (wand aim assist, dowsing hints, the Hush's slow-time, screen shake and
 // flash, one per charm held), the sliders (candle burn, music, effects), and
 // the buttons ("Look at the parts", "Play on"). Every change is written
-// through the one options document, never anywhere else.
+// through the one options document, never anywhere else, and then handed to
+// the overlay (the music and effects levels are its sound's).
 
 import type { OptionSpec } from '../../kit/options-panel.js'
 import { BURN_MAX, BURN_MIN, LEVEL_MAX, type HexwrightOptions, type optionsDoc } from '../hive/options-doc.js'
@@ -18,6 +19,8 @@ export const HEXWRIGHT_OPTIONS_TITLE = 'Options'
 export const HEXWRIGHT_OPTIONS_NOTE =
   'Tab walks the options, Space or Enter switches one, the arrow keys set a level. P or Esc plays on. '
   + 'Sound on or off is the games’ own mute; the music and effects levels sit under it.'
+/** The heading of the look view laid over the options. */
+export const HEXWRIGHT_LOOK_HEADING = 'Hexwright parts'
 /** How far one arrow press moves a slider. */
 export const OPTION_SLIDER_STEP = 5
 
@@ -40,10 +43,15 @@ const LEVELS: readonly { readonly field: Level; readonly name: string; readonly 
 const inRange = (value: number, min: number, max: number): number =>
   Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : max
 
+/** The list, read from and written to `doc`; `changed` hears each new record once it is written. */
 export function hexwrightOptionSpecs(
   doc: ReturnType<typeof optionsDoc>, heldCharms: readonly HeldCharm[], openLook: () => void, playOn: () => void,
+  changed: (options: HexwrightOptions) => void = () => {},
 ): OptionSpec[] {
-  const change = (patch: Partial<HexwrightOptions>): void => doc.write({ ...doc.value, ...patch })
+  const change = (patch: Partial<HexwrightOptions>): void => {
+    doc.write({ ...doc.value, ...patch })
+    changed(doc.value)
+  }
   const specs: OptionSpec[] = FLAGS.map(flag => ({
     kind: 'switch' as const, id: flag.field, name: flag.name, does: flag.does,
     get: () => doc.value[flag.field],

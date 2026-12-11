@@ -20,6 +20,8 @@ vi.mock('../../audio.js', () => ({
     toggleMuted(): boolean { return this.muted = !this.muted }
     startAmbience(): void {}
     stopAmbience(): void {}
+    level(): void {}
+    output(): null { return null }
     dispose(): void {}
   },
 }))

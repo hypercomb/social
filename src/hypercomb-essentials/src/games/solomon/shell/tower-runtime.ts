@@ -12,7 +12,7 @@
 import { LIFE_DRAIN, SIM_DT, TILE } from '../engine/constants.js'
 import { Engine } from '../engine/engine.js'
 import type { RoomEvent } from '../engine/events.js'
-import { TOWER_EMBER_CAP, WISPS_PER_LIFE_TOWER } from '../engine/rules-constants.js'
+import { STAR_CHART_RESONANCE_CELLS, TOWER_EMBER_CAP, WISPS_PER_LIFE_TOWER } from '../engine/rules-constants.js'
 import type { RoomRules } from '../engine/types.js'
 import type { MoveInput } from '../places/chamber.js'
 import type { PlaceSeed, StorySeat } from '../places/place.js'
@@ -35,6 +35,9 @@ import {
 } from '../hive/tower-docs.js'
 import type { HexwrightContent } from '../hive/content-pools.js'
 import type { PartsSwitch } from '../parts/parts-switch.js'
+import { soundOfEvent } from '../sound/sound-board.js'
+import { readTuneMember } from '../sound/tune-member.js'
+import { BUILT_IN_TUNES } from '../sound/tunes.js'
 import { heldItems, mountHeldRow, watchHeldStrip, type HeldItem, type HeldRow } from './held-items.js'
 import { HeldTooltip } from './held-tooltip.js'
 import { VEIL_ZOOM, veilGridPicture, type VeilDirection, type VeilLeg, type VeilRgb } from './place-veil.js'
@@ -66,6 +69,10 @@ export interface TowerServices {
   readonly slot?: () => number
   /** A fresh 32-bit seed; from the platform's random source when absent. */
   readonly seed?: () => number
+  /** Plays a tune's score text, or stops the music on null; silent when absent. */
+  readonly music?: (text: string | null) => void
+  /** The overlay's one held-items tooltip; the Tower makes its own when absent. */
+  readonly tooltip?: HeldTooltip
 }
 
 /** Said at the door when the Tower has no landing to stand on. */
@@ -76,6 +83,14 @@ export const TOWER_READING = 'Still reading your climb…'
 export const TOWER_ROOM_REDRAWN = 'A room of this climb could not be read, so another room takes its place.'
 /** Said on the card when a room of a kept climb could not be read and no other room can take its place. */
 export const TOWER_ROOM_SKIPPED = 'A room of this climb could not be read, and no other room can take its place, so the climb goes on past it.'
+
+/** The cues the Tower's music answers, beside each world's own. */
+const FOOT_CUE = 'hexwright-tower'
+const SHOP_CUE = 'shop'
+const BOSS_CUE = 'boss'
+const VAULT_CUE = 'vault'
+const VICTORY_CUE = 'victory'
+const DEFEAT_CUE = 'defeat'
 
 /** Where the climb stands on screen. */
 export type TowerScene = 'foot' | 'room' | 'landing' | 'vault' | 'summit'
@@ -185,11 +200,19 @@ export class TowerRuntime implements PlaceRuntime {
   readonly #cards: string[] = []
   #dialog: HTMLElement | null = null
   #unhydrated: (() => void) | null = null
+  /** A star chart carried out of a won room: every later room of that climb's world hums wider. */
+  #starChart: { readonly seed: number; readonly world: number } | null = null
+  /** The climb's glints found when Wren went into the Vault. */
+  #vaultFrom = 0
+  /** The score text playing now, or null for none. */
+  #tuneText: string | null = null
 
   /** What Wren holds: the strip under the room and the list a screen reader reads. */
   #held: readonly HeldItem[] = []
   #heldBoxes: readonly HeldBox[] = []
   readonly #tooltip: HeldTooltip
+  /** The tooltip this runtime made itself, the only one it disposes. */
+  readonly #ownTooltip: HeldTooltip | null
   readonly #heldRow: HeldRow
   readonly #unwatch: () => void
 
@@ -205,7 +228,8 @@ export class TowerRuntime implements PlaceRuntime {
     this.#canvas.setAttribute('aria-label', 'The Tower. Walk and jump with the arrows; Z lays and lifts stone; E uses what Wren stands by.')
     this.#root.append(this.#canvas)
     host.append(this.#root)
-    this.#tooltip = new HeldTooltip(this.#root)
+    this.#ownTooltip = services.tooltip ? null : new HeldTooltip(this.#root)
+    this.#tooltip = services.tooltip ?? this.#ownTooltip!
     this.#heldRow = mountHeldRow(this.#root, { tooltip: this.#tooltip, visuallyHidden: true })
     this.#unwatch = watchHeldStrip(this.#canvas, {
       items: () => this.#held,
@@ -299,7 +323,10 @@ export class TowerRuntime implements PlaceRuntime {
     this.#toFoot()
   }
 
-  hide(): void { this.host.hidden = true }
+  hide(): void {
+    this.host.hidden = true
+    this.#playTune(null)
+  }
 
   // ── the clock ───────────────────────────────────────────────────────────
 
@@ -380,6 +407,7 @@ export class TowerRuntime implements PlaceRuntime {
     this.#roomGlints = []
     this.#engine = this.#landing ? this.#engineFor(this.#restLevel('foot'), { candleBurn: 0 }) : null
     this.#clock.restart()
+    this.#playTune(this.#tuneFor(FOOT_CUE))
     const doc = this.#runDoc()
     this.#run = readTowerRunDoc(doc.value)
     this.#saidReading = false
@@ -401,6 +429,7 @@ export class TowerRuntime implements PlaceRuntime {
     if (this.#scene === 'summit') { this.#toFoot(); return }
     if (this.#scene !== 'foot') return
     this.#left = true
+    this.#playTune(null)
     this.#shell.leave(this.place, 'foot')
   }
 
@@ -440,6 +469,7 @@ export class TowerRuntime implements PlaceRuntime {
       const run = newTowerRun(seed, plan, network)
       if (!run) { this.#shell.message('No world of the Tower has its rooms yet.'); return }
       this.#run = run
+      this.#starChart = null
       void this.#services.content.hold(towerHeldSignatures(plan, admitted))
       void keepTowerBest(this.#services.docs.best(), stored => ({ ...stored, runs: stored.runs + 1 }))
       const world = run.phase.world
@@ -477,6 +507,7 @@ export class TowerRuntime implements PlaceRuntime {
     this.#engine.score = run.score
     this.#clock.restart()
     this.#services.sound('landing')
+    this.#playTune(this.#tuneFor(run.plan.shop[world - 1]?.length ? SHOP_CUE : FOOT_CUE))
   }
 
   #enterStorey(world: number): void {
@@ -497,6 +528,7 @@ export class TowerRuntime implements PlaceRuntime {
     this.#summitTime = 0
     this.#engine = this.#engineFor(this.#restLevel('summit'), { candleBurn: 0 })
     this.#engine.score = run.score
+    this.#playTune(this.#tuneFor(VICTORY_CUE))
     this.#card(`The Keeper takes your hand at the top of the Tower. Your climb: ${run.score} points.`)
   }
 
@@ -575,6 +607,11 @@ export class TowerRuntime implements PlaceRuntime {
     const level = playLevel(found.room.level)
     level.lifeStart = found.room.candle
     const marks = level.tower?.marks
+    // A room that holds a keepsake piece holds the piece, not the Purse its slot keeps otherwise.
+    if (marks?.keepsake && this.#pieceAt(world, found.sig)) {
+      const purse = level.items.find(item => sameCell(item, marks.keepsake))
+      if (purse) purse.value = 0
+    }
     if (marks) {
       // The arch is live in one drawn room a storey, and only until its Vault is used.
       if (storey.vaultRoom !== found.sig || run.vaultUsed[world]) marks.vaultDoor = null
@@ -585,6 +622,7 @@ export class TowerRuntime implements PlaceRuntime {
     this.#room = { sig: found.sig, room: found.room, world, slot, level }
     this.#playRoom(level, run)
     this.#scene = 'room'
+    this.#playTune(this.#roomTune(world, found.room))
   }
 
   /** An engine whose events are kept from its first step. */
@@ -596,7 +634,10 @@ export class TowerRuntime implements PlaceRuntime {
 
   #playRoom(level: LevelDef, run: TowerRunDoc): void {
     const options = this.#services.options()
-    const engine = this.#engineFor(level, rulesFrom(options, run))
+    const rules = rulesFrom(options, run)
+    const chart = this.#starChart
+    const charted = !!chart && chart.seed === run.seed && chart.world === run.phase.world
+    const engine = this.#engineFor(level, charted ? { ...rules, resonanceCells: Math.max(rules.resonanceCells ?? 0, STAR_CHART_RESONANCE_CELLS) } : rules)
     const stats = towerRoomStats(run)
     engine.score = stats.score
     engine.lives = stats.lives
@@ -620,6 +661,8 @@ export class TowerRuntime implements PlaceRuntime {
   #roomStep(engine: Engine, events: readonly RoomEvent[]): void {
     for (const event of events) {
       if (!this.#run || this.#engine !== engine) return
+      const sound = soundOfEvent(event)
+      if (sound) this.#services.sound(sound.word, sound.strength)
       switch (event.type) {
         case 'kill':
           if (event.cause === 'crush' || event.cause === 'drop') this.#count(event.cause)
@@ -627,13 +670,12 @@ export class TowerRuntime implements PlaceRuntime {
         case 'reveal': if (event.deep) this.#count('deep'); break
         case 'hurt': case 'life-lost': this.#hurt = true; break
         case 'pickup': this.#pickup(event.cell); break
-        case 'vault-door': this.#archOpen = true; this.#services.sound('vault-door'); break
+        case 'vault-door': this.#archOpen = true; break
         case 'ward-used':
           // The Unsinged Glove's ward goes first; then a held Ward Stone cracks.
           if (this.#gloves > 0) this.#gloves--
           else this.#run = spendTowerHeld(this.#run, 'ward')
           break
-        case 'boss-down': this.#services.sound('boss-down'); break
         default: break
       }
     }
@@ -667,8 +709,13 @@ export class TowerRuntime implements PlaceRuntime {
   #roomPiece(): { piece: { readonly id: string; readonly name: string; readonly look: string }; world: AdmittedSet['worlds'][number]['world'] } | null {
     const room = this.#room, run = this.#run
     if (!room || !run) return null
-    const storey = run.plan.storeys[room.world]
-    const index = storey ? storey.keepsakeRooms.indexOf(room.sig) : -1
+    return this.#pieceAt(room.world, room.sig)
+  }
+
+  /** The keepsake piece the climb's plan puts in a room, with its world, or null. */
+  #pieceAt(worldIndex: number, sig: string): { piece: { readonly id: string; readonly name: string; readonly look: string }; world: AdmittedSet['worlds'][number]['world'] } | null {
+    const storey = this.#run?.plan.storeys[worldIndex]
+    const index = storey ? storey.keepsakeRooms.indexOf(sig) : -1
     if (index < 0) return null
     const world = (this.#full ?? this.#admitted)?.worlds.find(entry => entry.sig === storey!.world)?.world
     const piece = world?.set.pieces[index]
@@ -690,6 +737,7 @@ export class TowerRuntime implements PlaceRuntime {
       pieces: [piece.id],
       ...(found.whole ? { sets: [world.set.id], ...(world.set.unlock.kind === 'look' ? { looks: [world.set.unlock.id] } : {}) } : {}),
     })
+    this.#services.sound(found.whole ? 'set-whole' : 'keepsake')
     this.#card(found.whole ? `${piece.name}: the ${world.set.name} is whole. A spare candle, and the set's bonus.` : `A keepsake: ${piece.name}.`)
   }
 
@@ -703,6 +751,9 @@ export class TowerRuntime implements PlaceRuntime {
     }, this.#rules)
     this.#run = won.run
     engine.score = won.run.score
+    // The star chart carried out widens the hum for the rest of this world.
+    if (engine.zodiacHeld) this.#starChart = { seed: won.run.seed, world: room.world }
+    this.#keepBest(won.run)
     this.#services.sound('room-won')
     this.#tally = { t: 0, wax: won.wax, then: () => this.#afterTally(room.world, room.slot) }
   }
@@ -725,6 +776,7 @@ export class TowerRuntime implements PlaceRuntime {
     this.#keepBest(run)
     this.#card(`The candle is out. Your climb ends with ${run.score} points.`)
     this.#toFoot()
+    this.#playTune(this.#tuneFor(DEFEAT_CUE))
   }
 
   // ── the Vault ───────────────────────────────────────────────────────────
@@ -739,6 +791,7 @@ export class TowerRuntime implements PlaceRuntime {
     const spots = level.tower?.marks.glints ?? []
     const kept = keptVaultGlints(run.seed, room.world, spots.length, VAULT_GLINTS_KEPT)
     this.#waiting = this.#engine
+    this.#vaultFrom = run.glintsFound
     this.#roomGlints = this.#glints
     this.#glints = kept.map(index => spots[index]!)
     const engine = this.#engineFor(level, { candleBurn: 1, candleOut: 'leave' })
@@ -747,7 +800,8 @@ export class TowerRuntime implements PlaceRuntime {
     this.#engine = engine
     this.#scene = 'vault'
     this.#clock.restart()
-    this.#services.sound('vault-in')
+    this.#services.sound('vault-enter')
+    this.#playTune(this.#tuneFor(VAULT_CUE))
   }
 
   #vaultStep(engine: Engine): void {
@@ -774,13 +828,17 @@ export class TowerRuntime implements PlaceRuntime {
     }
     this.#keepVaultExit()
     this.#clock.restart()
+    this.#services.sound('vault-leave')
+    this.#playTune(this.#roomTune(room.world, room.room))
   }
 
   #keepVaultExit(): void {
-    // The record keeps the climb as it stood at this room's start, with the Vault now used.
+    // The record keeps the climb as it stood at this room's start, with the Vault now used
+    // and only the Vault's own glints added: the room's start again on resume, glints and all.
     const doc = this.#runDoc()
     const kept = readTowerRunDoc(doc.value)
-    if (kept?.active) keepTowerRun(doc, { ...kept, vaultUsed: this.#run!.vaultUsed, glintsFound: this.#run!.glintsFound })
+    const fromVault = Math.max(0, this.#run!.glintsFound - this.#vaultFrom)
+    if (kept?.active) keepTowerRun(doc, { ...kept, vaultUsed: this.#run!.vaultUsed, glintsFound: kept.glintsFound + fromVault })
   }
 
   // ── the player's keys ───────────────────────────────────────────────────
@@ -822,10 +880,10 @@ export class TowerRuntime implements PlaceRuntime {
     const member = sig ? (this.#full ?? this.#admitted!).items.find(entry => entry.sig === sig)?.item : undefined
     if (!member?.offer) { this.#shell.message('That plinth is empty.'); return }
     const bought = buyTowerOffer(run, world, plinth, { id: member.id, name: member.name, effect: member.offer.effect, amount: member.offer.amount, price: member.offer.price })
-    if ('refused' in bought) { this.#shell.message(bought.refused); return }
+    if ('refused' in bought) { this.#services.sound('shop-short'); this.#shell.message(bought.refused); return }
     this.#run = bought.run
     this.#keep()
-    this.#services.sound('buy')
+    this.#services.sound('shop-buy')
     this.#shell.message(`${member.name}: yours. ${towerWallet(bought.run)} glints left.`)
   }
 
@@ -858,6 +916,7 @@ export class TowerRuntime implements PlaceRuntime {
 
   #charmCard(charm: TowerCharm): void {
     const member = (this.#full ?? this.#admitted)?.items.find(entry => entry.item.id === charm.id)?.item
+    this.#services.sound('charm')
     this.#card(member ? `A charm: ${member.name}. ${member.note}` : `A charm: ${charm.id}.`)
   }
 
@@ -913,6 +972,37 @@ export class TowerRuntime implements PlaceRuntime {
 
   #keep(): void { if (this.#run) keepTowerRun(this.#runDoc(), this.#run) }
 
+  // ── the music ───────────────────────────────────────────────────────────
+
+  /** A tune's score text: the offered member named by `id`, else the first
+   *  offered member that plays for `cue`, else the game's own tune for it. */
+  #tuneFor(cue: string, id: string | null = null): string | null {
+    const offered = this.#services.content.state?.tunes ?? []
+    const named = id ? offered.find(entry => entry.tune.id === id) : undefined
+    if (named) return named.tune.text
+    const cued = offered.find(entry => entry.tune.for === cue)
+    if (cued) return cued.tune.text
+    for (const text of BUILT_IN_TUNES) {
+      const reading = readTuneMember(text)
+      if (reading.ok && (reading.member.for === cue || (id !== null && reading.member.id === id))) return reading.member.text
+    }
+    return null
+  }
+
+  /** A room's tune: the boss tune in a boss room, else its world's own tune, else its world's look. */
+  #roomTune(world: number, room: TowerRoom): string | null {
+    if (room.role === 'boss') return this.#tuneFor(BOSS_CUE)
+    const sig = this.#run?.plan.storeys[world]?.world
+    const member = sig ? (this.#full ?? this.#admitted)?.worlds.find(entry => entry.sig === sig)?.world : undefined
+    return this.#tuneFor(member?.look ?? room.level.tower?.look ?? FOOT_CUE, member?.tune ?? null)
+  }
+
+  #playTune(text: string | null): void {
+    if (text === this.#tuneText) return
+    this.#tuneText = text
+    this.#services.music?.(text)
+  }
+
   #keepBest(run: TowerRunDoc): void {
     void keepTowerBest(this.#services.docs.best(), stored => ({
       version: 1, score: run.score, world: run.phase.world + 1, slot: run.phase.kind === 'room' ? run.phase.slot + 1 : 0,
@@ -950,7 +1040,7 @@ export class TowerRuntime implements PlaceRuntime {
     ctx.clearRect(0, 0, this.#canvas.width, this.#canvas.height)
     ctx.setTransform(this.#scale, 0, 0, this.#scale, 0, 0)
     const left = this.#glints
-    renderer.setTowerMarks({ taken: cell => !left.some(each => sameCell(each, cell)), keepsake: this.#keepsakeShown(engine) })
+    renderer.setTowerMarks({ taken: cell => !left.some(each => sameCell(each, cell)), keepsake: this.#keepsakeShown(engine), keeper: this.#scene === 'summit' })
     renderer.drawWorld(engine, this.#time)
     this.#drawMarks(ctx, engine)
     renderer.drawHud(engine, this.#time, VIEW_W, VIEW_H)
@@ -1041,8 +1131,9 @@ export class TowerRuntime implements PlaceRuntime {
     this.#unhydrated?.()
     this.#unwatch()
     this.#heldRow.dispose()
-    this.#tooltip.dispose()
+    this.#ownTooltip?.dispose()
     this.#dialog?.remove()
+    this.#playTune(null)
     this.host.remove()
   }
 

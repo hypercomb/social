@@ -20,13 +20,13 @@ import { uniqueCreationName, type Creation } from '../rooms/creations.js'
 import { Overworld, OverworldView, type NodeDef } from './overworld.js'
 import { Shaker, ParticleField, easeOutBack, ARCADE } from '../../juice.js'
 import { GameAudio } from '../../audio.js'
-import { playSound } from '../sound/sound-board.js'
+import { playSound, setVolumes } from '../sound/sound-board.js'
 import { installGameGuards } from '../../game-guards.js'
 import { HEXWRIGHT_CATALOG_KEY } from '../identity.js'
 import { OptionsPanel } from '../../kit/options-panel.js'
 import { defineGameLook } from '../../look/game-look.js'
 import { optionsDoc } from '../hive/options-doc.js'
-import { hexwrightOptionSpecs, HEXWRIGHT_OPTIONS_NOTE, HEXWRIGHT_OPTIONS_TITLE } from './options.js'
+import { hexwrightOptionSpecs, HEXWRIGHT_LOOK_HEADING, HEXWRIGHT_OPTIONS_NOTE, HEXWRIGHT_OPTIONS_TITLE } from './options.js'
 
 const STYLE_ID = 'sol-overlay-styles'
 const Z = 2147483000
@@ -43,6 +43,12 @@ const GAME_KEYS = new Set([
   // spell, E reads/takes a stele/chest — straight to the status line here,
   // no modal (this harness has no items table or gain screen to reuse).
   'c', 'C', 'v', 'V', 'n', 'N', 'b', 'B', 'e', 'E',
+])
+
+/** The keys the overworld walks and enters with; every other key is left to the browser. */
+const OVERWORLD_KEYS = new Set([
+  'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'a', 'A', 'd', 'D', 'w', 'W', 's', 'S',
+  'Enter', ' ', 'Spacebar', 'z', 'Z', 'x', 'X',
 ])
 
 type Mode = 'play' | 'design' | 'overworld'
@@ -201,6 +207,8 @@ export class SolomonOverlay {
   #lastCell = { col: -1, row: -1 }
   #hover: { col: number; row: number } | null = null
   #onClose: () => void
+  /** The options read back from the hive: the levels follow them. */
+  readonly #optionsRead = (): void => setVolumes(this.#audio, optionsDoc().value)
 
   constructor(onClose: () => void) {
     this.#onClose = onClose
@@ -216,6 +224,9 @@ export class SolomonOverlay {
 
   mount(): void {
     if (this.#root) return
+    const options = optionsDoc()
+    setVolumes(this.#audio, options.value)
+    options.addEventListener('change', this.#optionsRead)
     this.#injectStyles()
     this.#refreshLevels()
     this.#build()
@@ -258,6 +269,7 @@ export class SolomonOverlay {
     this.#raf = 0
     this.#guardsOff?.()
     this.#guardsOff = null
+    optionsDoc().removeEventListener('change', this.#optionsRead)
     this.#backOff?.()
     this.#backOff = null
     this.#closeDialog()
@@ -943,7 +955,7 @@ export class SolomonOverlay {
     // Overworld: top-down walking + walk-into-a-mouth to enter that cavern.
     if (this.#mode === 'overworld') {
       const ow = this.#overworld
-      if (!ow) return true
+      if (!ow || !OVERWORLD_KEYS.has(e.key)) return false
       switch (e.key) {
         case 'ArrowLeft': case 'a': case 'A': ow.input.left = true; break
         case 'ArrowRight': case 'd': case 'D': ow.input.right = true; break
@@ -956,11 +968,12 @@ export class SolomonOverlay {
       return true
     }
 
-    // In the designer the toolbar's own buttons keep Enter and Space.
-    if (this.#mode === 'design') return e.key !== 'Enter' && e.key !== ' '
-    if (this.#mode !== 'play' || !this.#engine) return true
+    // The canvas takes no keys: the toolbar keeps Enter and Space, and the
+    // browser keeps the rest (F5, F11, the page keys).
+    if (this.#mode === 'design') return false
+    if (this.#mode !== 'play' || !this.#engine) return false
     const eng = this.#engine
-    if (!GAME_KEYS.has(e.key)) return true
+    if (!GAME_KEYS.has(e.key)) return false
     switch (e.key) {
       case 'ArrowLeft': case 'a': case 'A': eng.input.left = true; break
       case 'ArrowRight': case 'd': case 'D': eng.input.right = true; break
@@ -1152,7 +1165,8 @@ export class SolomonOverlay {
     const root = this.#root
     if (!root || this.#options?.isOpen) return
     this.#releaseKeys()
-    this.#options ??= new OptionsPanel(root, () => hexwrightOptionSpecs(optionsDoc(), [], () => this.#openLook(), () => this.#resume()),
+    this.#options ??= new OptionsPanel(root, () => hexwrightOptionSpecs(optionsDoc(), [], () => this.#openLook(), () => this.#resume(),
+      options => setVolumes(this.#audio, options)),
       { title: HEXWRIGHT_OPTIONS_TITLE, note: HEXWRIGHT_OPTIONS_NOTE, closed: () => this.#resume() })
     this.#options.open()
   }
@@ -1165,7 +1179,9 @@ export class SolomonOverlay {
     look.className = 'sol-look'
     look.setAttribute('embedded', '')
     look.setAttribute('open', '')
+    look.setAttribute('heading', HEXWRIGHT_LOOK_HEADING)
     look.setAttribute('catalog', HEXWRIGHT_CATALOG_KEY)
+    look.addEventListener('close', () => this.#closeLook())
     look.tabIndex = -1
     root.append(look)
     this.#look = look

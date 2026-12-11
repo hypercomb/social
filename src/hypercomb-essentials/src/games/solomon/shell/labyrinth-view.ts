@@ -375,7 +375,7 @@ export class LabyrinthRoomView {
       if (relic) {
         const gem = document.createElement('span')
         gem.className = `sol-relic ${relic.kind}`
-        const relicUrl = bakeRoomRelic(relic.kind, this.#tilePx)
+        const relicUrl = bakeRoomRelic(relic.kind, this.#tilePx, relic.point ?? 0)
         gem.style.backgroundImage = relicUrl ? `url(${relicUrl})` : ''
         gem.style.backgroundColor = relicUrl ? '' : ROOM_RELIC_FALLBACK[relic.kind]
         if (relic.kind === 'triangle') gem.style.transform = `rotate(${(relic.point ?? 0) * 60}deg)`

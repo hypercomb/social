@@ -28,6 +28,8 @@ vi.mock('../../audio.js', () => ({
     toggleMuted(): boolean { return this.muted = !this.muted }
     startAmbience(): void {}
     stopAmbience(): void {}
+    level(): void {}
+    output(): null { return null }
     dispose(): void {}
   },
 }))
@@ -133,10 +135,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** Starts the designer's play test, where its game keys are. */
+function playTest(): void {
+  button('▶ Test').click()
+  frame()
+}
+
 describe.each([
-  { name: 'the adventure', reason: 'solomon', open: () => { adventure() }, root: () => document.querySelector<HTMLElement>('.sol-adventure')! },
-  { name: 'the designer', reason: 'solomon-designer', open: () => { designer() }, root: () => designerRoot()! },
-])('$name keeps the hive out', ({ reason, open, root }) => {
+  { name: 'the adventure', reason: 'solomon', open: () => { adventure() }, play: () => {}, root: () => document.querySelector<HTMLElement>('.sol-adventure')! },
+  { name: 'the designer', reason: 'solomon-designer', open: () => { designer() }, play: playTest, root: () => designerRoot()! },
+])('$name keeps the hive out', ({ reason, open, play, root }) => {
   it('holds the keymap while up, and lets it go on closing', () => {
     const emitted: [string, unknown][] = []
     vi.spyOn(EffectBus, 'emitTransient').mockImplementation((effect: string, payload: unknown) => { emitted.push([effect, payload]) })
@@ -148,11 +156,23 @@ describe.each([
 
   it('keeps a game key from every hive listener', () => {
     open()
+    play()
     const event = key('keydown', 'ArrowLeft', {}, root())
     key('keyup', 'ArrowLeft', {}, root())
     const fromWindow = key('keydown', 'ArrowRight')
     key('keyup', 'ArrowRight')
     expect([event.defaultPrevented, fromWindow.defaultPrevented]).toEqual([true, true])
+    expect(hive).toHaveLength(0)
+  })
+
+  it('stops F5, F11 and the page keys before the hive hears them, but leaves them to the browser', () => {
+    open()
+    play()
+    for (const value of ['F5', 'F11', 'PageDown', 'PageUp', 'Home', 'q']) {
+      const event = key('keydown', value, {}, root())
+      key('keyup', value, {}, root())
+      expect(event.defaultPrevented, value).toBe(false)
+    }
     expect(hive).toHaveLength(0)
   })
 
@@ -192,6 +212,39 @@ describe.each([
     const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 30 })
     root().dispatchEvent(wheel)
     expect(wheel.defaultPrevented).toBe(true)
+  })
+})
+
+describe('the designer leaves the browser every key it does not use', () => {
+  const unused = ['F5', 'F11', 'PageDown', 'PageUp', 'Home', 'End', 'q', 'F1']
+  function pressed(value: string): KeyboardEvent {
+    const event = key('keydown', value, {}, designerRoot()!)
+    key('keyup', value, {}, designerRoot()!)
+    return event
+  }
+
+  it('on the canvas, where no key is the designer’s', () => {
+    designer()
+    for (const value of [...unused, 'ArrowLeft', 'z']) expect(pressed(value).defaultPrevented, value).toBe(false)
+    expect(hive).toHaveLength(0)
+  })
+
+  it('in a play test, where only the game keys are kept from the browser', () => {
+    designer()
+    playTest()
+    for (const value of unused) expect(pressed(value).defaultPrevented, value).toBe(false)
+    expect(pressed('ArrowLeft').defaultPrevented).toBe(true)
+    expect(hive).toHaveLength(0)
+  })
+
+  it('on the walking map, where only the walk and enter keys are kept from the browser', () => {
+    const overlay = new SolomonOverlay(() => overlay.unmount())
+    overlay.mount()
+    unmounts.push(() => overlay.unmount())
+    frame()
+    for (const value of [...unused, 'c', 'm']) expect(pressed(value).defaultPrevented, value).toBe(false)
+    expect(pressed('ArrowRight').defaultPrevented).toBe(true)
+    expect(hive).toHaveLength(0)
   })
 })
 

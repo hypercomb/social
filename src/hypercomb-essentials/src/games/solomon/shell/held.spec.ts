@@ -14,7 +14,14 @@ vi.mock('../art/hud.js', async importOriginal => ({
     items.map((held, index) => ({ id: held.id, x: 8 + index * 24, y: stripY + 2, w: 20, h: 20 })),
 }))
 
+// The item icons are watched, and still drawn by the art lane's own painter.
+vi.mock('../art/item-sprites.js', async importOriginal => {
+  const original = await importOriginal<typeof import('../art/item-sprites.js')>()
+  return { ...original, drawItemIcon: vi.fn(original.drawItemIcon) }
+})
+
 import type { Engine } from '../engine/engine.js'
+import { drawItemIcon } from '../art/item-sprites.js'
 import type { TowerRunDoc } from '../places/tower-run.js'
 import { GLINT_POINTS } from '../places/tower-numbers.js'
 import { attainmentById } from '../places/attainments.js'
@@ -29,6 +36,7 @@ import { ITEMS_CSS } from './items-table.js'
 import { GAIN_CSS } from './gain-screen.js'
 import { HELD_TIP_ID, HeldTooltip, heldLines } from './held-tooltip.js'
 import { SideCavernRuntime } from './side-cavern-view.js'
+import { MAX_STEPS_PER_FRAME } from './fixed-step.js'
 import { LabyrinthJourney } from '../places/labyrinth-journey.js'
 import type { RuntimeShell } from './place-runtimes.js'
 import { Renderer } from '../art/renderer.js'
@@ -157,6 +165,24 @@ describe('the DOM row', () => {
     expect(row.tooltip).toBe(tooltip)
     row.dispose()
     expect(root.querySelector('.sol-held')).toBeNull()
+  })
+
+  it('paints the game’s own item icon when no painter is given, so a row on the island is never blank boxes', () => {
+    const fakeContext = new Proxy({}, { get: (target: Record<string | symbol, unknown>, key) => key in target ? target[key] : () => ({ addColorStop: () => {} }), set: (target, key, value) => { target[key] = value; return true } })
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fakeContext as never)
+    const painter = vi.mocked(drawItemIcon)
+    painter.mockClear()
+    try {
+      const row = mountHeldRow(root, { tooltip })
+      row.update([item('wand')])
+      const button = row.element.querySelector('button')!
+      expect(button.querySelector('canvas')).not.toBeNull()
+      expect(painter).toHaveBeenCalledTimes(1)
+      expect(painter.mock.calls[0]!.slice(1)).toEqual(['wand', 20, 0])
+      row.dispose()
+    } finally {
+      getContext.mockRestore()
+    }
   })
 
   it('hands out the tooltip it made, so a place can share it; a hidden mirror is read, never tabbed onto', () => {
@@ -343,5 +369,26 @@ describe('the strip under a side cavern', () => {
     } finally {
       world.mockRestore(); hud.mockRestore(); heldPass.mockRestore(); getContext.mockRestore()
     }
+  })
+
+  it('steps the cavern on the one fixed clock: at most the cap a frame, and a stall is dropped, not owed', () => {
+    const journey = new LabyrinthJourney()
+    const shell = {
+      journey: () => journey, leave: () => {}, enter: () => {}, message: () => {}, sound: () => {}, seat: () => null, seatSeed: () => null,
+    } as unknown as RuntimeShell
+    const host = document.createElement('div')
+    document.body.append(host)
+    const cavern = SIDE_CAVERNS[0]!
+    const runtime = new SideCavernRuntime(host, cavern, shell)
+    runtime.show({ from: 'above', seat: { entrance: 'x/y', place: cavern.id }, arrive: 'mouth' })
+    const step = vi.spyOn(runtime.run, 'step')
+    const still = { left: false, right: false, up: false, down: false }
+    runtime.update(1, still)
+    expect(step).toHaveBeenCalledTimes(MAX_STEPS_PER_FRAME)
+    step.mockClear()
+    runtime.update(1 / 60, still)
+    expect(step.mock.calls.length).toBeLessThanOrEqual(1)
+    runtime.dispose()
+    host.remove()
   })
 })

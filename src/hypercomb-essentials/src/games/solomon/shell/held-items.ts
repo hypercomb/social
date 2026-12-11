@@ -14,6 +14,7 @@ import type { HexwrightOptions } from '../hive/options-doc.js'
 import { partLook } from '../hive/catalog.js'
 import type { PartsSwitch } from '../parts/parts-switch.js'
 import type { HeldBox } from '../art/hud.js'
+import { drawItemIcon } from '../art/item-sprites.js'
 import { HELD_TIP_CSS, HeldTooltip, heldName } from './held-tooltip.js'
 
 export interface HeldItem {
@@ -197,7 +198,7 @@ export type HeldPainter = (ctx: CanvasRenderingContext2D, look: string, size: nu
 export interface HeldRowOptions {
   /** The tooltip to show; without one the row makes its own in `root`. */
   readonly tooltip?: HeldTooltip
-  /** Paints each icon; without one the row shows names only. */
+  /** Paints each icon; without one the row paints the game's own item icons. */
   readonly paint?: HeldPainter
   /** Read by a screen reader only: for a strip already drawn on a canvas. */
   readonly visuallyHidden?: boolean
@@ -260,7 +261,7 @@ export function mountHeldRow(root: HTMLElement, options: HeldRowOptions = {}): H
           icon.width = ICON_PX * ICON_DENSITY
           icon.height = ICON_PX * ICON_DENSITY
           icon.setAttribute('aria-hidden', 'true')
-          paintIcon(icon, held.look, options.paint)
+          paintIcon(icon, held.look, options.paint ?? drawItemIcon)
           button.append(icon)
         }
         if (held.count !== undefined) {
@@ -284,8 +285,7 @@ export function mountHeldRow(root: HTMLElement, options: HeldRowOptions = {}): H
   }
 }
 
-function paintIcon(canvas: HTMLCanvasElement, look: string, paint: HeldPainter | undefined): void {
-  if (!paint) return
+function paintIcon(canvas: HTMLCanvasElement, look: string, paint: HeldPainter): void {
   let ctx: CanvasRenderingContext2D | null = null
   try { ctx = canvas.getContext('2d') } catch { ctx = null }
   if (!ctx) return

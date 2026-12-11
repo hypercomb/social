@@ -15,7 +15,7 @@ import { SIM_DT } from '../engine/constants.js'
 import type { RoomEvent } from '../engine/events.js'
 import { DEFAULT_OPTIONS } from '../hive/options-doc.js'
 import type { HexwrightContent } from '../hive/content-pools.js'
-import { KEEPSAKES_MEANING, RUN_MEANING, TowerRecords } from '../hive/tower-docs.js'
+import { BEST_MEANING, KEEPSAKES_MEANING, RUN_MEANING, TowerRecords } from '../hive/tower-docs.js'
 import { MemoryTowerStore, settle } from '../hive/tower-store.fixtures.test.js'
 import type { ItemMember } from '../parts/content-members.js'
 import { NOTHING_OFF } from '../parts/parts-switch.js'
@@ -24,7 +24,13 @@ import { COMPOSE_WAIT_MS, GLINT_PICKUP_POINTS, GLINT_POINTS, SUMMIT_SECONDS, TAL
 import type { Cell } from '../rooms/room-format.js'
 import { drawTowerRun, type AdmittedSet } from '../rooms/tower-draw.js'
 import { fullAdmitted, hexSig, marks, plainLevel, withHexSigs } from '../rooms/tower-draw.fixtures.test.js'
-import { canonicalTowerRoom, type TowerRoom } from '../rooms/tower-format.js'
+import { KEEPSAKE_PURSE, canonicalTowerRoom, type TowerRoom } from '../rooms/tower-format.js'
+import { VAULT_SPOTS_LIT } from '../rooms/validate-room.js'
+import { STAR_CHART_RESONANCE_CELLS } from '../engine/rules-constants.js'
+import { CLASSIC_RULES } from '../engine/types.js'
+import { readTuneMember } from '../sound/tune-member.js'
+import { BUILT_IN_TUNES } from '../sound/tunes.js'
+import { HeldTooltip } from './held-tooltip.js'
 import type { RuntimeShell } from './place-runtimes.js'
 import { TOWER_NOT_BUILT, TOWER_READING, TOWER_ROOM_REDRAWN, TOWER_ROOM_SKIPPED, TowerRuntime, towerHeldSignatures } from './tower-runtime.js'
 
@@ -89,6 +95,8 @@ interface RigOptions {
   readonly recall?: ReadonlyMap<string, string>
   readonly slot?: () => number
   readonly store?: MemoryTowerStore
+  /** The overlay's shared tooltip, when one is handed in. */
+  readonly tooltip?: HeldTooltip
 }
 
 interface Rig {
@@ -99,6 +107,10 @@ interface Rig {
   readonly admitted: AdmittedSet
   readonly holds: string[][]
   readonly prepared: true | string
+  /** Every sound word played, in order. */
+  readonly sounds: string[]
+  /** Every score text handed to the music, in order (null stops it). */
+  readonly tunes: (string | null)[]
 }
 
 const live: TowerRuntime[] = []
@@ -125,20 +137,21 @@ async function rig(options: RigOptions = {}): Promise<Rig> {
     recall: async (sig: string) => options.recall?.get(sig) ?? null,
     state: { foes: [] },
   } as unknown as HexwrightContent
-  const said: string[] = [], left: string[] = []
+  const said: string[] = [], left: string[] = [], sounds: string[] = [], tunes: (string | null)[] = []
   const shell = { message: (text: string) => said.push(text), leave: (_from: string, exit?: string) => left.push(exit ?? '') } as unknown as RuntimeShell
   const host = document.createElement('div')
   document.body.append(host)
   const runtime = new TowerRuntime(host, shell, {
     docs: { run: slot => records.run(slot), best: () => records.best(), keepsakes: () => records.keepsakes() },
-    content, parts: NOTHING_OFF, options: () => DEFAULT_OPTIONS, sound: () => undefined, sign: async () => '',
-    slot: options.slot ?? (() => SLOT), seed: () => SEED,
+    content, parts: NOTHING_OFF, options: () => DEFAULT_OPTIONS, sound: word => { sounds.push(word) }, sign: async () => '',
+    slot: options.slot ?? (() => SLOT), seed: () => SEED, music: text => { tunes.push(text) },
+    ...(options.tooltip ? { tooltip: options.tooltip } : {}),
   })
   live.push(runtime)
   const prepared = await runtime.prepare({ entrance: 'island/hexwright-tower', place: 'hexwright-tower' } as never, () => false)
   if (prepared === true) runtime.show({ from: 'save' })
   if (options.open !== false) await runtime.whenRead()
-  return { runtime, store, said, left, admitted, holds, prepared }
+  return { runtime, store, said, left, admitted, holds, prepared, sounds, tunes }
 }
 
 const still = { left: false, right: false, up: false, down: false } as never
@@ -473,7 +486,7 @@ describe('what a room holds for the climb', () => {
     const climbed = aClimb(content)
     const storey = climbed.plan.storeys[0]!
     const slot = storey.slots.indexOf(storey.vaultRoom)
-    const { runtime, store } = await rig({ content, kept: { ...climbed, phase: { kind: 'room', world: 0, slot }, score: 0 } })
+    const { runtime, store, sounds } = await rig({ content, kept: { ...climbed, phase: { kind: 'room', world: 0, slot }, score: 0 } })
     await climb(runtime)
     standAt(runtime, ROOM_GLINT.col)
     expect(runtime.run!.glintsFound).toBe(1)
@@ -482,6 +495,7 @@ describe('what a room holds for the climb', () => {
     runtime.engine!.arrive({ col: door.col - 1, row: door.row })
     runtime.interact()
     expect(runtime.scene).toBe('vault')
+    expect(sounds).toContain('vault-enter')
     expect(runtime.glints).toHaveLength(VAULT_GLINTS_KEPT)
     expect(runtime.heldLabel).toBe('Vault · 0:30')
     const score = runtime.engine!.score
@@ -492,6 +506,7 @@ describe('what a room holds for the climb', () => {
     const out = VAULT.level.tower!.marks.vaultExit!
     standAt(runtime, out.col, out.row)
     expect(runtime.scene).toBe('room')
+    expect(sounds).toContain('vault-leave')
     expect(runtime.run!.vaultUsed[0]).toBe(true)
     expect(runtime.engine!.level.tower!.marks.vaultDoor).toBeNull()
     expect(runtime.glints).toEqual([])
@@ -500,6 +515,32 @@ describe('what a room holds for the climb', () => {
     expect(runtime.run!.glintsFound).toBe(found)
     await settle()
     expect(kept(store)!.vaultUsed[0]).toBe(true)
+    // The room glint taken before the Vault is not kept: a resume starts the room again with it.
+    expect(kept(store)!.glintsFound).toBe(climbed.glintsFound)
+  })
+
+  it('a Vault exit keeps only the glints found in the Vault on top of the room\'s start', async () => {
+    const content = contentSet(true)
+    const climbed = aClimb(content)
+    const storey = climbed.plan.storeys[0]!
+    const slot = storey.slots.indexOf(storey.vaultRoom)
+    const { runtime, store } = await rig({ content, kept: { ...climbed, phase: { kind: 'room', world: 0, slot }, score: 0, glintsFound: 2 } })
+    await climb(runtime)
+    standAt(runtime, ROOM_GLINT.col)
+    const door = runtime.engine!.level.tower!.marks.vaultDoor!
+    happens(runtime, { type: 'vault-door', cell: door })
+    runtime.engine!.arrive({ col: door.col - 1, row: door.row })
+    runtime.interact()
+    const spot = runtime.glints[0]!
+    standAt(runtime, spot.col, spot.row)
+    const taken = VAULT_GLINTS_KEPT - runtime.glints.length
+    expect(taken).toBeGreaterThan(0)
+    const out = VAULT.level.tower!.marks.vaultExit!
+    standAt(runtime, out.col, out.row)
+    expect(runtime.scene).toBe('room')
+    expect(runtime.run!.glintsFound).toBe(2 + 1 + taken)
+    await settle()
+    expect(kept(store)!.glintsFound).toBe(2 + taken)
   })
 
   it('a held Wax drop fills the candle again the first time it burns low, and is spent', async () => {
@@ -531,9 +572,10 @@ describe('what a room holds for the climb', () => {
     const climbed = aClimb()
     const storey = climbed.plan.storeys[0]!
     const slot = storey.slots.indexOf(storey.keepsakeRooms[0]!)
-    const { runtime, store } = await rig({ kept: { ...climbed, phase: { kind: 'room', world: 0, slot } } })
+    const { runtime, store, sounds } = await rig({ kept: { ...climbed, phase: { kind: 'room', world: 0, slot } } })
     await climb(runtime)
     happens(runtime, { type: 'pickup', cell: runtime.engine!.level.tower!.marks.keepsake!, kind: 'treasure' })
+    expect(sounds).toContain('keepsake')
     expect(runtime.run!.pieces).toEqual(['w1-one'])
     expect(runtime.card).toBe('A keepsake: One.')
     await settle()
@@ -544,10 +586,11 @@ describe('what a room holds for the climb', () => {
     const climbed = aClimb()
     const storey = climbed.plan.storeys[0]!
     const slot = storey.slots.indexOf(storey.keepsakeRooms[0]!)
-    const { runtime, store } = await rig({ kept: { ...climbed, phase: { kind: 'room', world: 0, slot }, pieces: ['w1-two', 'w1-three'] } })
+    const { runtime, store, sounds } = await rig({ kept: { ...climbed, phase: { kind: 'room', world: 0, slot }, pieces: ['w1-two', 'w1-three'] } })
     await climb(runtime)
     const lives = runtime.engine!.lives
     happens(runtime, { type: 'pickup', cell: runtime.engine!.level.tower!.marks.keepsake!, kind: 'treasure' })
+    expect(sounds).toContain('set-whole')
     expect(runtime.engine!.lives).toBe(lives + 1)
     expect(runtime.card).toMatch(/is whole/)
     await settle()
@@ -557,9 +600,10 @@ describe('what a room holds for the climb', () => {
   it('a charm earned in a room is shown on a card at the next room start, and Mason\'s Thimble hands an ember', async () => {
     const thimble = { id: 'charm-thimble', from: 'skill' as const, effect: 'ember-start' as const }
     const climbed = keptAt(0, 1, { queued: [thimble], ammo: [] })
-    const { runtime } = await rig({ kept: climbed })
+    const { runtime, sounds } = await rig({ kept: climbed })
     await climb(runtime)
     expect(runtime.card).toMatch(/^A charm: Mason's Thimble\./)
+    expect(sounds).toContain('charm')
     expect(runtime.run!.charms).toEqual([thimble])
     expect(runtime.run!.queued).toEqual([])
     expect(runtime.engine!.ammo).toHaveLength(1)
@@ -584,7 +628,7 @@ describe('what a room holds for the climb', () => {
 
 describe('the landing and the foot', () => {
   it('Quill sells what the plinth holds, and the purchase is kept', async () => {
-    const { runtime, store, said } = await rig({ kept: { ...aClimb(), phase: { kind: 'landing', world: 1 }, score: GLINT_POINTS * 20 } })
+    const { runtime, store, said, sounds } = await rig({ kept: { ...aClimb(), phase: { kind: 'landing', world: 1 }, score: GLINT_POINTS * 20 } })
     await climb(runtime)
     expect(runtime.scene).toBe('landing')
     expect(runtime.heldLabel).toBe('Landing · 20 glints')
@@ -596,16 +640,18 @@ describe('the landing and the foot', () => {
     expect(run.bought).toEqual(['1:0'])
     expect(run.glintsSpent).toBeGreaterThan(0)
     expect(said.at(-1)).toMatch(/: yours\. \d+ glints left\.$/)
+    expect(sounds).toContain('shop-buy')
     runtime.interact()
     expect(said.at(-1)).toBe('That plinth is empty now.')
   })
 
   it('a short wallet is told the price in words', async () => {
-    const { runtime, said } = await rig({ kept: { ...aClimb(), phase: { kind: 'landing', world: 1 } } })
+    const { runtime, said, sounds } = await rig({ kept: { ...aClimb(), phase: { kind: 'landing', world: 1 } } })
     await climb(runtime)
     standAt(runtime, 5)
     runtime.interact()
     expect(said.at(-1)).toMatch(/^That costs \d+ glints\. You have 0\.$/)
+    expect(sounds).toContain('shop-short')
   })
 
   it('at a landing the lectern and the way out are not there', async () => {
@@ -631,5 +677,152 @@ describe('the landing and the foot', () => {
     expect(runtime.run).toBeNull()
     await settle()
     expect(store.holds(RUN_MEANING, `slot-${SLOT}`)).toEqual({ version: 1, active: false })
+  })
+})
+
+/** Pool rooms with a Purse standing in the keepsake slot, on the floor where Wren walks. */
+const PURSE: Cell = { col: 6, row: FLOOR }
+function purseContent(): AdmittedSet {
+  const admitted = contentSet()
+  return {
+    ...admitted,
+    rooms: admitted.rooms.map(entry => entry.room.role !== 'pool' ? entry : {
+      ...entry,
+      room: {
+        ...entry.room,
+        level: {
+          ...entry.room.level,
+          items: [...entry.room.level.items, { kind: 'treasure' as const, col: PURSE.col, row: PURSE.row, value: KEEPSAKE_PURSE }],
+          tower: { ...entry.room.level.tower!, marks: { ...entry.room.level.tower!.marks, keepsake: PURSE } },
+        },
+      },
+    }),
+  }
+}
+
+/** The score text of the game's own tune for a cue. */
+function builtInTune(cue: string): string {
+  for (const text of BUILT_IN_TUNES) {
+    const reading = readTuneMember(text)
+    if (reading.ok && reading.member.for === cue) return reading.member.text
+  }
+  throw new Error(`no built-in tune for ${cue}`)
+}
+
+describe('the star chart, the keepsake Purse and the best climb', () => {
+  it('a star chart carried out of a room widens the hum for the rest of its world, and the next world hums as before', async () => {
+    const { runtime } = await rig({ kept: keptAt(0, 8) })
+    await climb(runtime)
+    closeCards(runtime)
+    expect(runtime.engine!.world.rules.resonanceCells).toBe(CLASSIC_RULES.resonanceCells)
+    runtime.engine!.zodiacHeld = true
+    winRoom(runtime)
+    runtime.update(TALLY_SECONDS, still)
+    expect(runtime.run!.phase).toEqual({ kind: 'room', world: 0, slot: 9 })
+    expect(runtime.engine!.world.rules.resonanceCells).toBe(STAR_CHART_RESONANCE_CELLS)
+    winRoom(runtime)
+    runtime.update(TALLY_SECONDS, still)
+    expect(runtime.scene).toBe('landing')
+    closeCards(runtime)
+    standAt(runtime, 13)
+    await settle()
+    expect(runtime.run!.phase).toEqual({ kind: 'room', world: 1, slot: 0 })
+    expect(runtime.engine!.world.rules.resonanceCells).toBe(CLASSIC_RULES.resonanceCells)
+  })
+
+  it('a room holding a keepsake piece pays no Purse at its slot, and the piece is the climb\'s', async () => {
+    const content = purseContent()
+    const climbed = aClimb(content)
+    const storey = climbed.plan.storeys[0]!
+    const slot = storey.slots.indexOf(storey.keepsakeRooms[0]!)
+    const { runtime } = await rig({ content, kept: { ...climbed, phase: { kind: 'room', world: 0, slot }, score: 0 } })
+    await climb(runtime)
+    closeCards(runtime)
+    standAt(runtime, PURSE.col)
+    expect(runtime.engine!.items.find(item => item.col === PURSE.col && item.row === PURSE.row)!.taken).toBe(true)
+    expect(runtime.run!.pieces).toEqual(['w1-one'])
+    expect(runtime.engine!.score).toBe(0)
+  })
+
+  it('a pool room with no piece pays its Purse', async () => {
+    const content = purseContent()
+    const climbed = aClimb(content)
+    const storey = climbed.plan.storeys[0]!
+    const pool = new Set(content.rooms.filter(entry => entry.room.role === 'pool').map(entry => entry.sig))
+    const slot = storey.slots.findIndex(sig => sig !== null && pool.has(sig) && !storey.keepsakeRooms.includes(sig))
+    expect(slot).toBeGreaterThanOrEqual(0)
+    const { runtime } = await rig({ content, kept: { ...climbed, phase: { kind: 'room', world: 0, slot }, score: 0 } })
+    await climb(runtime)
+    closeCards(runtime)
+    standAt(runtime, PURSE.col)
+    expect(runtime.run!.pieces).toEqual([])
+    expect(runtime.engine!.score).toBe(KEEPSAKE_PURSE)
+  })
+
+  it('a won room keeps the best climb, even mid-world', async () => {
+    const { runtime, store } = await rig({ kept: keptAt(0, 2, { score: 0 }) })
+    await climb(runtime)
+    closeCards(runtime)
+    winRoom(runtime)
+    await settle()
+    const score = runtime.run!.score
+    expect(score).toBeGreaterThan(0)
+    expect(store.holds(BEST_MEANING)).toMatchObject({ score, world: 1, slot: 3 })
+  })
+})
+
+describe('the sounds, the music and the tooltip', () => {
+  it('plays each Tower event\'s own sound once', async () => {
+    const { runtime, sounds } = await rig({ kept: keptAt(0, 1) })
+    await climb(runtime)
+    closeCards(runtime)
+    happens(runtime, { type: 'danger', danger: 'roots', phase: 'warn', cell: null })
+    happens(runtime, { type: 'boss-down', boss: 'taproot' })
+    happens(runtime, { type: 'vault-door', cell: { col: 15, row: 6 } })
+    expect(sounds.filter(word => word === 'roots-warn')).toHaveLength(1)
+    expect(sounds.filter(word => word === 'boss-down')).toHaveLength(1)
+    expect(sounds.filter(word => word === 'vault-door')).toHaveLength(1)
+  })
+
+  it('plays the foot\'s tune, the world\'s, the boss\'s and the shop\'s, and stops when hidden', async () => {
+    const { runtime, tunes } = await rig({ kept: keptAt(0, 8) })
+    expect(tunes.at(-1)).toBe(builtInTune('hexwright-tower'))
+    await climb(runtime)
+    expect(tunes.at(-1)).toBe(builtInTune('cellar'))
+    closeCards(runtime)
+    winRoom(runtime)
+    runtime.update(TALLY_SECONDS, still)
+    expect(tunes.at(-1)).toBe(builtInTune('boss'))
+    winRoom(runtime)
+    runtime.update(TALLY_SECONDS, still)
+    expect(runtime.scene).toBe('landing')
+    expect(tunes.at(-1)).toBe(builtInTune('shop'))
+    runtime.hide()
+    expect(tunes.at(-1)).toBeNull()
+  })
+
+  it('a fall plays the defeat tune', async () => {
+    const { runtime, tunes } = await rig()
+    await climb(runtime)
+    closeCards(runtime)
+    runtime.engine!.lives = 1
+    runtime.engine!.life = 0.001
+    runtime.update(SIM_DT * 2, still)
+    expect(runtime.scene).toBe('foot')
+    expect(tunes.at(-1)).toBe(builtInTune('defeat'))
+  })
+
+  it('uses the overlay\'s tooltip when handed one, and leaves it alive when the Tower goes', async () => {
+    const shared = new HeldTooltip(document.body)
+    const { runtime } = await rig({ tooltip: shared })
+    expect(runtime.host.querySelector('[role="tooltip"]')).toBeNull()
+    live.splice(live.indexOf(runtime), 1)
+    runtime.dispose()
+    expect(shared.element.isConnected).toBe(true)
+    shared.dispose()
+  })
+
+  it('lights exactly as many Vault glints as the Vault\'s route proof assumes', () => {
+    expect(VAULT_GLINTS_KEPT).toBe(VAULT_SPOTS_LIT)
   })
 })

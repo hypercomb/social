@@ -4,7 +4,7 @@
 // opens it and pauses play, every way back to play closes it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_OPTIONS, OPTIONS_MEANING, type HexwrightOptions, type optionsDoc } from '../hive/options-doc.js'
-import { hexwrightOptionSpecs, HEXWRIGHT_OPTIONS_NOTE, OPTION_SLIDER_STEP } from './options.js'
+import { hexwrightOptionSpecs, HEXWRIGHT_LOOK_HEADING, HEXWRIGHT_OPTIONS_NOTE, OPTION_SLIDER_STEP } from './options.js'
 import { MENU_OPTIONS_ROW } from './game-menu.js'
 import type { RoomDef } from '../rooms/labyrinth-rooms.js'
 import type { LoadedTileRoom } from '../hive/tile-surface.js'
@@ -17,6 +17,8 @@ vi.mock('../hive/tile-surface.js', async importOriginal => {
   const real = await importOriginal<typeof import('../hive/tile-surface.js')>()
   return { ...real, createSolomonTileSurface: native.create }
 })
+/** Every level the overlays set on their sound: [channel, 0..1]. */
+const audioLevels = vi.hoisted((): [string, number][] => [])
 vi.mock('../../audio.js', () => ({
   GameAudio: class {
     muted = true
@@ -27,6 +29,8 @@ vi.mock('../../audio.js', () => ({
     toggleMuted(): boolean { return this.muted = !this.muted }
     startAmbience(): void {}
     stopAmbience(): void {}
+    level(channel: string, value: number): void { audioLevels.push([channel, value]) }
+    output(): null { return null }
     dispose(): void {}
   },
 }))
@@ -45,6 +49,9 @@ function fakeStore(): { readonly written: { meaning: string; value: unknown }[] 
     },
   }
 }
+
+/** The level last set on a channel. */
+const lastLevel = (channel: string): number | undefined => audioLevels.filter(([name]) => name === channel).at(-1)?.[1]
 
 async function settle(): Promise<void> { for (let i = 0; i < 12; i++) await Promise.resolve() }
 
@@ -92,6 +99,16 @@ describe('the options list', () => {
     expect(switchOf('charm:slow-wick').get()).toBe(false)
     expect(writes).toHaveLength(5)
     expect(writes.at(-1)).toMatchObject({ version: 1, aimAssist: true, burn: 100, music: 0, charms: { 'slow-wick': false } })
+  })
+
+  it('hands every record it writes to the overlay, once it is written', () => {
+    const { document } = doc()
+    const heard: HexwrightOptions[] = []
+    const specs = hexwrightOptionSpecs(document, [], () => {}, () => {}, options => heard.push(options))
+    const music = specs.find(spec => spec.id === 'music') as Extract<typeof specs[number], { kind: 'slider' }>
+    music.set(35)
+    expect(heard.map(options => options.music)).toEqual([35])
+    expect(heard[0]).toBe(document.value)
   })
 
   it('says the games’ mute wins over the levels', () => {
@@ -297,6 +314,20 @@ describe('the options panel in the adventure', () => {
     expect(Object.keys(localStorage).some(name => name.includes('option'))).toBe(false)
   })
 
+  it('sets its sound’s music and effects levels when it opens and whenever a slider moves', () => {
+    audioLevels.length = 0
+    mount()
+    expect(audioLevels.map(([channel]) => channel)).toEqual(['music', 'effects'])
+    tap('Tab')
+    for (const [id, channel] of [['music', 'music'], ['effects', 'effects']] as const) {
+      option(id).focus()
+      key('keydown', 'Home')
+      expect(lastLevel(channel)).toBe(0)
+      key('keydown', 'ArrowRight')
+      expect(lastLevel(channel)).toBe(OPTION_SLIDER_STEP / 100)
+    }
+  })
+
   it('lays the look view over the options inside the game; Escape takes it away first, then the options', () => {
     mount()
     tap('Tab')
@@ -310,6 +341,19 @@ describe('the options panel in the adventure', () => {
     expect(panel()).not.toBeNull()
     tap('Escape')
     expect(panel()).toBeNull()
+  })
+
+  it('names the look view, and takes it away when it closes itself, leaving the options', () => {
+    mount()
+    tap('Tab')
+    ;(option('look') as HTMLButtonElement).click()
+    const look = document.querySelector('.sol-adventure > hc-game-look')!
+    expect(look.getAttribute('heading')).toBe(HEXWRIGHT_LOOK_HEADING)
+    look.dispatchEvent(new CustomEvent('close', { bubbles: true }))
+    expect(document.querySelector('hc-game-look')).toBeNull()
+    expect(panel()).not.toBeNull()
+    ;(option('look') as HTMLButtonElement).click()
+    expect(document.querySelector('hc-game-look'), 'it opens again').not.toBeNull()
   })
 
   it('shows what the traveller holds as a row on the island', () => {
@@ -437,6 +481,17 @@ describe('the options panel in the designer', () => {
     panel()!.click()
     expect(panel()).toBeNull()
     expect(designerRoot()).not.toBeNull()
+  })
+
+  it('sets its sound’s music and effects levels when it opens and whenever a slider moves', () => {
+    audioLevels.length = 0
+    playTest()
+    expect(audioLevels.map(([channel]) => channel)).toEqual(['music', 'effects'])
+    tap('Tab')
+    const music = document.querySelector<HTMLElement>('.hc-options [data-option="music"]')!
+    music.focus()
+    key('keydown', 'End')
+    expect(lastLevel('music')).toBe(1)
   })
 
   it('leaves Ctrl+P and the other chords to the browser while the options are open', () => {

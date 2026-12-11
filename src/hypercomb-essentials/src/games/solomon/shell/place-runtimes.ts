@@ -28,6 +28,7 @@ import type { StorySeat, PlaceSeed } from '../places/place.js'
 import { LABYRINTH_PLACE, type SeatLabel } from '../places/places.js'
 import { PlaceVeil, type VeilDirection, type VeilLeg } from './place-veil.js'
 import type { GainRequest } from './gain-screen.js'
+import type { HeldTooltip } from './held-tooltip.js'
 // The one reveal/progress registry (M2): a stele/chest's title, words and art
 // always come from content by id here, never a second, hand-written table
 // (M2/M22/M23's rule) — `attainmentById` for the labyrinth's own `skill:<id>`
@@ -111,6 +112,8 @@ export interface RuntimeShell {
   facts(): StoryFacts
   /** A picture resource by its signature, decoded; null when it is missing or unreadable. */
   picture?(sig: string): Promise<ImageBitmap | null>
+  /** The overlay's one held-items tooltip; a view makes its own without it. */
+  heldTooltip?(): HeldTooltip | undefined
 }
 
 // ── the ONE reveal/progress bridge every runtime shares ────────────────────
@@ -351,7 +354,7 @@ export class LabyrinthRuntime implements PlaceRuntime {
     this.#surface = surface
     this.#loaded = loaded
     this.view = new LabyrinthRoomView(host, this.#journey, id => this.#door(id), entrance =>
-      shell.seat(this.place, entrance) ? { seed: shell.seatSeed(this.place, entrance) } : null)
+      shell.seat(this.place, entrance) ? { seed: shell.seatSeed(this.place, entrance) } : null, shell.heldTooltip?.())
     this.#veil = new PlaceVeil(host)
   }
 
@@ -642,6 +645,8 @@ export class LabyrinthRuntime implements PlaceRuntime {
       words: def?.words ?? SKILL_NAMES[got.id],
       art: { kind: 'skill', skill: got.id },
       fresh: true,
+      // A skill is a part: the card reads its one description.
+      part: got.id,
     }
   }
   #skillWords(id: CombatSkillId): string {

@@ -6,7 +6,7 @@ import { VEIL_ZOOM, veilCanvasPicture, type VeilDirection, type VeilLeg, type Ve
 import { drawPlace, type PlaceGlow } from '../art/island-places.js'
 import { BAKED_LOOKS, islandFeatures, type IslandFeature } from '../art/island-features.js'
 import { ridgeCrest } from '../art/island-relief.js'
-import { PLAYER_LOOK, drawWalker, lookFor } from '../art/island-sprites.js'
+import { drawWalker, lookFor, wrenWalkerLook } from '../art/island-sprites.js'
 import { playChestReveal } from '../art/island-treasure.js'
 import { appendResidentTurn, askResident, readResidentTalk, type ResidentTalk } from '../hive/resident-chat.js'
 import type { EntranceLook, PlaceSprite } from '../places/look-words.js'
@@ -89,6 +89,8 @@ export class RpgOverworldView {
   #player: HTMLCanvasElement | null = null
   #sprite: CanvasRenderingContext2D | null = null
   #spriteKey = ''
+  /** The look Wren walks in: 'wren', or a look a whole keepsake set unlocked. */
+  #heroLook = 'wren'
   /** The one beside-the-target cue bubble (M9), replacing the old bottom
    *  `.sol-rpg-world-prompt` line — it moves to whatever `model.cue()` names. */
   #cue: HTMLDivElement | null = null
@@ -300,6 +302,8 @@ export class RpgOverworldView {
     const change = result.wand
     if (change && this.#painter) {
       this.#painter.invalidate(change.col, change.row)
+      // A way in may stand on the cell: measure its footprint on the ground anew.
+      this.#painter.setFeatures(this.#features())
       if (change.seal) {
         const land = this.model.island
         for (const seal of this.model.sealCells(land.stampOf[change.row * land.cols + change.col] ?? -1)) this.#painter.invalidate(seal.col, seal.row)
@@ -312,6 +316,13 @@ export class RpgOverworldView {
     this.#draw(0.0001)
   }
 
+  /** Dresses Wren in a look on the island: 'wren', or a look a keepsake set unlocked. */
+  setHeroLook(word: string): void {
+    if (word === this.#heroLook) return
+    this.#heroLook = word
+    if (this.#player) this.refresh()
+  }
+
   refresh(): void {
     const tile = this.#camera.tile
     const { player } = this.model
@@ -321,10 +332,10 @@ export class RpgOverworldView {
       this.#player.style.zIndex = String(Math.round(player.y * 10))
       this.#player.dataset['facing'] = player.facing
       const step = this.#player.dataset['moving'] === 'true' ? Math.floor(this.#time * 8) % 4 : 0
-      const key = `${player.facing}:${step}`
+      const key = `${this.#heroLook}:${player.facing}:${step}`
       if (this.#sprite && key !== this.#spriteKey) {
         this.#spriteKey = key
-        drawWalker(this.#sprite, PLAYER_LOOK, player.facing, step)
+        drawWalker(this.#sprite, wrenWalkerLook(this.#heroLook), player.facing, step)
       }
     }
     for (const shrine of this.model.world.shrines) {

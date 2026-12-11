@@ -4,6 +4,13 @@ import { DOOR_SHAPES, LabyrinthRoomView, doorHue, doorShape } from './labyrinth-
 import { LabyrinthJourney } from '../places/labyrinth-journey.js'
 import { LABYRINTHS, ROOMS } from '../rooms/labyrinth-rooms.js'
 import type { LoadedTileRoom, NativeGameTile } from '../hive/tile-surface.js'
+import { bakeRoomRelic } from '../art/labyrinth-tiles.js'
+
+// The relic bakes are watched, and still made by the art lane's own baker.
+vi.mock('../art/labyrinth-tiles.js', async importOriginal => {
+  const original = await importOriginal<typeof import('../art/labyrinth-tiles.js')>()
+  return { ...original, bakeRoomRelic: vi.fn(original.bakeRoomRelic) }
+})
 
 describe('doors', () => {
   it('gives every room a hue and a shape of its own, the same from either side', () => {
@@ -26,6 +33,38 @@ describe('doors', () => {
     }
     // A room the authored set does not know still gets a stable hue.
     expect(doorHue('someone-elses-shrine')).toBe(doorHue('someone-elses-shrine'))
+  })
+})
+
+describe('relics', () => {
+  it('bakes each wedge in its own point’s colour, and turns it into its place', () => {
+    vi.stubGlobal('ResizeObserver', class { observe(): void {} disconnect(): void {} })
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    const bake = vi.mocked(bakeRoomRelic)
+    bake.mockClear()
+    try {
+      const journey = new LabyrinthJourney(ROOMS, LABYRINTHS.map(labyrinth => ({ ...labyrinth, requires: undefined })))
+      expect(journey.enterLabyrinth(LABYRINTHS[0]!.id)).toBe(true)
+      const engine = journey.engine!
+      const room = { ...journey.room!, relics: [{ id: 'spec-wedge', col: 0, row: 0, kind: 'triangle' as const, point: 3 }] }
+      const cols = engine.level.cols
+      const tiles: NativeGameTile[] = Array.from(engine.grid, (code, index) => ({
+        col: index % cols, row: Math.floor(index / cols), name: `t${index}`, segments: [`t${index}`], code, layer: {},
+      }))
+      const host = document.createElement('div')
+      document.body.append(host)
+      const view = new LabyrinthRoomView(host, journey, () => {})
+      view.show({ room, level: engine.level, roomSegments: [room.id], tiles })
+      view.render(0)
+      const wedge = bake.mock.calls.find(call => call[0] === 'triangle')
+      expect(wedge?.[2]).toBe(3)
+      expect(host.querySelector<HTMLElement>('.sol-relic.triangle')!.style.transform).toBe('rotate(180deg)')
+      view.dispose()
+      host.remove()
+    } finally {
+      getContext.mockRestore()
+      vi.unstubAllGlobals()
+    }
   })
 })
 

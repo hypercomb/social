@@ -19,7 +19,14 @@ import { createSolomonTileSurface, type SolomonTileSurface, type LoadedTileRoom 
 import { PlaceVeil, PLACE_VEIL_CSS, type VeilLeg } from './place-veil.js'
 import { SolomonOverlay } from './designer-overlay.js'
 import { GameAudio } from '../../audio.js'
-import { playSound } from '../sound/sound-board.js'
+import { musicPlayer, playSound, setVolumes } from '../sound/sound-board.js'
+import { drawTuneStrip, readTune, tuneFor } from '../sound/tune-member.js'
+import { BUILT_IN_TUNES } from '../sound/tunes.js'
+import { drawHeroPortrait } from '../art/hero-sprite.js'
+import { drawFoePortrait } from '../art/foe-sprites.js'
+import { drawBossPortrait } from '../art/boss-sprites.js'
+import { drawItemIcon } from '../art/item-sprites.js'
+import { drawRoomThumb } from '../art/renderer.js'
 import { SaveSlotStore } from '../hive/save-slots.js'
 import { PlacePath, entranceKey, routeTo, seatAt, seatsOf, splitEntranceKey, MAX_PATH_DEPTH, type PlaceStep } from '../places/place.js'
 import { ROOT_PLACE, STORY, STORY_BOARDS, type GuideStep } from '../places/story.js'
@@ -53,9 +60,10 @@ import { installGameGuards } from '../../game-guards.js'
 import { HEXWRIGHT_CATALOG_KEY } from '../identity.js'
 import { OptionsPanel } from '../../kit/options-panel.js'
 import { defineGameLook } from '../../look/game-look.js'
-import { hexwrightOptionSpecs, HEXWRIGHT_OPTIONS_NOTE, HEXWRIGHT_OPTIONS_TITLE, type HeldCharm } from './options.js'
+import { hexwrightOptionSpecs, HEXWRIGHT_LOOK_HEADING, HEXWRIGHT_OPTIONS_NOTE, HEXWRIGHT_OPTIONS_TITLE, type HeldCharm } from './options.js'
 import { heldItems, mountHeldRow, type HeldRow } from './held-items.js'
-import { partText } from '../hive/catalog.js'
+import { hexwrightCatalog, partText, type GameCatalog } from '../hive/catalog.js'
+import type { HeldTooltip } from './held-tooltip.js'
 
 const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
@@ -65,6 +73,24 @@ const arrayHas = (value: unknown, id: string): boolean => Array.isArray(value) &
 const GUARD_REASON = 'solomon'
 /** The places whose held items show as a row in the overlay; the others draw their own. */
 const HELD_ROW_KINDS: ReadonlySet<string> = new Set(['island', 'chamber'])
+
+/** The cue the island's tune answers. */
+const ISLAND_CUE = 'island'
+/** The island's own tune, read once. */
+let islandTune: ReturnType<typeof readTune> | undefined
+
+/** The painters the look view draws the game's parts with. */
+const CATALOG_PAINTERS = {
+  hero: drawHeroPortrait,
+  foe: drawFoePortrait,
+  boss: drawBossPortrait,
+  item: drawItemIcon,
+  room: drawRoomThumb,
+  tune: (ctx: CanvasRenderingContext2D, text: string, size: number, time: number) => drawTuneStrip(ctx, readTune(text), size, time),
+}
+
+/** The look view's holder: the drone registers it once, and the game hands it its catalog. */
+type CatalogHolder = { hold?(catalog: GameCatalog | null): void }
 
 const KEYS = new Set([
   'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd', ' ',
@@ -137,6 +163,12 @@ export class SolomonLabyrinthOverlay {
 
   readonly #shell: RuntimeShell = this.#buildShell()
   readonly #audio = new GameAudio()
+  /** The game's tunes, played into the audio's music channel. */
+  readonly #music = musicPlayer(this.#audio)
+  /** The look view's catalog of the game's parts, while the overlay is up. */
+  #catalog: ReturnType<typeof hexwrightCatalog> | null = null
+  /** The options read back from the hive: the levels follow them. */
+  readonly #optionsRead = (): void => setVolumes(this.#audio, optionsDoc().value)
   readonly #input = { up: false, down: false, left: false, right: false }
   #surface: SolomonTileSurface | null = null
   #root: HTMLElement | null = null
@@ -187,6 +219,9 @@ export class SolomonLabyrinthOverlay {
       storage = { getItem: () => { throw new Error('Browser storage is unavailable.') }, setItem: () => { throw new Error('Browser storage is unavailable.') } }
     }
     this.#slots = new SaveSlotStore(storage)
+    const options = optionsDoc()
+    setVolumes(this.#audio, options.value)
+    options.addEventListener('change', this.#optionsRead)
     this.#oldFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const root = element('div', 'sol-adventure')
     root.setAttribute('role', 'dialog')
@@ -240,6 +275,7 @@ export class SolomonLabyrinthOverlay {
       onBlur: () => this.#release(),
     })
     this.#backOff = this.#answerRightClick(root)
+    this.#holdCatalog()
     this.#path = PlacePath.root(ROOT_PLACE)
     this.#here.show({ from: 'save' })
     this.#updatePathUI()
@@ -269,7 +305,7 @@ export class SolomonLabyrinthOverlay {
     let runtime: PlaceRuntime
     const world = WORLDS.get(place), cavern = SIDE_CAVERNS.find(candidate => candidate.id === place)
     if (world) runtime = new IslandRuntime(host, this.#shell, world)
-    else if (cavern) runtime = new SideCavernRuntime(host, cavern, this.#shell)
+    else if (cavern) runtime = new SideCavernRuntime(host, cavern, this.#shell, this.#heldRow?.tooltip)
     else if (place === LABYRINTH_PLACE.id || PLACES.get(place)?.kind === 'labyrinth') runtime = new LabyrinthRuntime(host, this.#shell, () => this.#tileSurface(), this.#loaded, place)
     else if (PLACES.get(place)?.kind === 'tower') runtime = new TowerRuntime(host, this.#shell, this.#towerServices())
     else if (PLACES.get(place)?.kind === 'scene') runtime = new SceneRuntime(host, this.#shell, place)
@@ -287,18 +323,63 @@ export class SolomonLabyrinthOverlay {
 
   #tileSurface(): SolomonTileSurface { return this.#surface ??= createSolomonTileSurface([]) }
 
-  /** What the Tower is handed. The records are opened only when the Tower asks for them. */
-  #towerServices(): TowerServices {
+  /** The game's content, gathered once a session: the Tower climbs it and the look view lists it. */
+  #hexwrightContent(): HexwrightContent {
+    if (this.#towerContent) return this.#towerContent
     const ioc = (window as unknown as { ioc?: { get<T>(key: string): T | undefined } }).ioc
     const registry = ioc?.get<HexwrightPartsRegistry>(HEXWRIGHT_PARTS_KEY) ?? hexwrightParts
-    return {
+    return this.#towerContent = new HexwrightContent(registry, NOTHING_OFF)
+  }
+
+  /** Builds the look view's catalog for this opening and hands it to the drone's holder. */
+  #holdCatalog(): void {
+    const catalog = hexwrightCatalog(this.#hexwrightContent(), CATALOG_PAINTERS, {
+      play: tune => { const spec = readTune(tune.text); if (spec) this.#music.play(spec) },
+    })
+    this.#catalog = catalog
+    this.#catalogHolder()?.hold?.(catalog)
+  }
+
+  #catalogHolder(): CatalogHolder | undefined {
+    return (window as unknown as { ioc?: { get<T>(key: string): T | undefined } }).ioc?.get<CatalogHolder>(HEXWRIGHT_CATALOG_KEY)
+  }
+
+  /** Lets the catalog go: the holder lists nothing until the game opens again. */
+  #releaseCatalog(): void {
+    const catalog = this.#catalog
+    if (!catalog) return
+    this.#catalog = null
+    this.#catalogHolder()?.hold?.(null)
+    catalog.dispose()
+  }
+
+  /** The island's tune everywhere but the Tower, which picks its own. */
+  #playPlaceTune(): void {
+    if (PLACES.get(this.#path.here.place)?.kind === 'tower') return
+    if (islandTune === undefined) islandTune = tuneFor(BUILT_IN_TUNES, ISLAND_CUE)
+    if (islandTune) this.#music.play(islandTune)
+  }
+
+  /** What the Tower is handed. The records are opened only when the Tower asks for them. */
+  #towerServices(): TowerServices {
+    const services: TowerServices = {
       docs: { run: runDoc, best: bestDoc, keepsakes: keepsakesDoc },
-      content: this.#towerContent ??= new HexwrightContent(registry, NOTHING_OFF),
+      content: this.#hexwrightContent(),
       parts: NOTHING_OFF,
       options: () => optionsDoc().value,
       sound: (word, strength) => playSound(this.#audio, word, strength),
       sign: bytes => SignatureService.sign(bytes),
+      // The climb's record is one per save slot.
+      slot: () => this.#slots?.activeSlot ?? 1,
+      // The overlay's one held-items tooltip: the Tower makes none of its own.
+      ...(this.#heldRow ? { tooltip: this.#heldRow.tooltip } : {}),
+      music: text => {
+        const spec = text ? readTune(text) : null
+        if (spec) this.#music.play(spec)
+        else this.#music.stop()
+      },
     }
+    return services
   }
 
   /** Go straight to `place` (the `/hexwright tower` path): home first, then
@@ -484,6 +565,7 @@ export class SolomonLabyrinthOverlay {
     if (this.#path.depth > 2) this.#card.append(element('span', 'sol-card-surface', `⤒ Surface to ${this.#shell.surfaceName(here)}`))
     this.#carryOn()
     this.#paintGuide()
+    this.#playPlaceTune()
   }
 
   /** The story's next step, re-read twice a second: one line on the place
@@ -632,6 +714,7 @@ export class SolomonLabyrinthOverlay {
       facts: () => this.#storyFacts(),
       context: () => this.#useContext(),
       use: id => this.#useAttainmentAction(id),
+      held: () => heldItems(this.journey.engine, this.journey, this.#climb(), optionsDoc().value, NOTHING_OFF),
       closed: () => this.#save(),
     })
     this.#items.show(section)
@@ -676,8 +759,12 @@ export class SolomonLabyrinthOverlay {
       openItems: () => this.#openItems(),
       recordRelic: () => this.#recordRelic(),
       facts: () => this.#storyFacts(),
+      heldTooltip: () => this.#heldTooltip(),
     }
   }
+
+  /** The overlay's one held-items tooltip, shared by every held view in it. */
+  #heldTooltip(): HeldTooltip | undefined { return this.#heldRow?.tooltip }
 
   #instruments(place: string): ChamberInstruments {
     const definition = CHAMBERS.find(chamber => chamber.id === place)
@@ -776,6 +863,7 @@ export class SolomonLabyrinthOverlay {
     if (this.#menu?.isOpen) this.#menu.close()
     this.#options ??= new OptionsPanel(this.#root, () => hexwrightOptionSpecs(
       optionsDoc(), this.#heldCharms(), () => this.#openLook(), () => this.#resume(),
+      options => setVolumes(this.#audio, options),
     ), { title: HEXWRIGHT_OPTIONS_TITLE, note: HEXWRIGHT_OPTIONS_NOTE, closed: () => this.#resume() })
     this.#options.open()
     this.#fromMenu = fromMenu
@@ -801,7 +889,9 @@ export class SolomonLabyrinthOverlay {
     look.className = 'sol-look'
     look.setAttribute('embedded', '')
     look.setAttribute('open', '')
+    look.setAttribute('heading', HEXWRIGHT_LOOK_HEADING)
     look.setAttribute('catalog', HEXWRIGHT_CATALOG_KEY)
+    look.addEventListener('close', () => this.#closeLook())
     look.tabIndex = -1
     this.#root.append(look)
     this.#look = look
@@ -1329,15 +1419,14 @@ export class SolomonLabyrinthOverlay {
     window.removeEventListener('pagehide', this.#save)
     this.#guardsOff?.()
     this.#guardsOff = null
+    optionsDoc().removeEventListener('change', this.#optionsRead)
+    this.#releaseCatalog()
     this.#backOff?.()
     this.#backOff = null
     this.#closeOptions()
     this.#options?.dispose()
     this.#options = null
     this.#optionsButton = null
-    this.#heldRow?.dispose()
-    this.#heldRow = null
-    this.#heldKey = ''
     this.#menu?.dispose()
     this.#menu = null
     this.#designer?.unmount()
@@ -1350,6 +1439,11 @@ export class SolomonLabyrinthOverlay {
     this.#items = null
     for (const runtime of this.#runtimes.values()) runtime.dispose()
     this.#runtimes.clear()
+    // After the places: they share the row's tooltip.
+    this.#heldRow?.dispose()
+    this.#heldRow = null
+    this.#heldKey = ''
+    this.#music.stop()
     this.#audio.dispose()
     this.#root?.remove()
     this.#root = null
