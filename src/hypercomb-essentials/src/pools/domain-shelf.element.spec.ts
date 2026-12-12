@@ -276,6 +276,19 @@ describe('the two groups', () => {
     expect([...row[2].querySelectorAll<HTMLElement>('.chip')].map(chip => chip.title)).toEqual(['Ana Maria Lopez', 'Ben Okri'])
   })
 
+  it('give a followed domain\'s guests their own group, never the room\'s', async () => {
+    const { shelf } = await mount()
+    want('pools-mode')
+    const guest: PoolNode = { kind: 'participant', id: 'c5'.repeat(32), name: 'Cleo', host: BAKERY }
+    room([ANA, guest])
+    const row = [...shelf.shadowRoot!.querySelector('.chips')!.children]
+    expect(row.map(part => part.className)).toEqual(['group places', 'divider', 'group people', 'group guests'])
+    expect(row[2].getAttribute('aria-label')).toBe('People in the room')
+    expect(row[3].getAttribute('aria-label')).toBe('Guests of the domains you follow')
+    expect([...row[2].querySelectorAll<HTMLElement>('.chip')].map(chip => chip.title)).toEqual(['Ana Maria Lopez'])
+    expect([...row[3].querySelectorAll<HTMLElement>('.chip')].map(chip => chip.title)).toEqual([`Cleo (${BAKERY})`])
+  })
+
   it('are the participants alone, with no divider, in a hive that follows no host', async () => {
     const { shelf } = await mount({ all: [], own: '' })
     want('pools-mode')

@@ -342,14 +342,15 @@ describe('A. a recipe pool left at the root domain, read across two real hosts',
     expect(sha(new Uint8Array(await kept.arrayBuffer()))).toBe(soup.entry)
   }, 30_000)
 
-  it('the hosts\' own ledgers do not name these publishers, so a reader that relies on the ledger alone finds nothing', async () => {
-    // documentation/recipe-templates.md, "Known limit": keys come only from the ledger row for the zone itself.
-    // The relay serves no host:publications ledger; the worker's names the zone `localhost`, never `localhost:<port>`.
+  it('no ledger names these publishers, yet a reader finds them through the host\'s listing of who offers the pool, as guests', async () => {
+    // documentation/pools-guests-and-follower-hosts-plan.md, A3 + A5: the host lists the keys that stamp
+    // pool:<meaning> at sign('pool:<meaning>'); a key only that listing names is a guest.
     const tacos = cook(P2, 'Ledger probe', 'Nothing here is followed by key.')
     await as(P2, async () => { await m.offered.publishOfferedPool(WORKER, 'recipe:probe', [tacos.entry], { closure: [tacos.template, tacos.recipe] }) })
     const ledgerOnly = { own: async () => null }
-    expect(await m.offered.readOfferedPool(RELAY, MEANING, { io: ledgerOnly }), 'the relay: no ledger').toEqual([])
-    expect(await m.offered.readOfferedPool(WORKER, 'recipe:probe', { io: ledgerOnly }), 'the worker: the ledger row is not this zone').toEqual([])
+    expect(await m.offered.readOfferedPool(RELAY, MEANING, { io: ledgerOnly }), 'the relay: everyone withdrew this pool').toEqual([])
+    const listed = await m.offered.readOfferedPool(WORKER, 'recipe:probe', { io: ledgerOnly })
+    expect(listed.map(row => [row.sig, row.pubkey, row.guest]), 'the worker: read through its listing, marked guest').toEqual([[tacos.entry, P2.pubkey, true]])
     // The publisher's own key on its own host does read back (the `own` path).
     const own = await m.offered.readOfferedPool(WORKER, 'recipe:probe', { io: { own: async () => ({ host: WORKER, pubkey: P2.pubkey }) } })
     expect(own.map(row => row.sig)).toEqual([tacos.entry])

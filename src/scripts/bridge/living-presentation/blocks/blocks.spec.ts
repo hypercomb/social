@@ -187,9 +187,12 @@ describe('every page says where it goes, once', () => {
       const says = [...b.page.matchAll(/<li><button type="button" class="say">/g)]
       expect(says.length).toBe(steps.length)
       expect(says.length).toBeGreaterThan(0)
-      expect(b.page).toContain('<ol class="says" hidden aria-label="The words of this scene, a sentence at a time">')
+      expect(b.page).toContain('<ol class="says" hidden data-escape-local aria-label="The words of this scene, a sentence at a time">')
+      // jwize 2026-12-08: Manage is obvious. Each row is numbered as the editor counts, with a place for what plays.
+      expect(b.page).toContain('<li><button type="button" class="say"><span class="n">01</span><span class="t">')
+      expect(b.page).toContain('<span class="manage-word">Manage</span></button>')
       // jwize 2026-12-02: the words are edited, dictated and voiced in manage mode; the button shows in the author's hive alone.
-      expect(b.page).toContain('class="ib manage" hidden aria-pressed="false" aria-label="Manage"')
+      expect(b.page).toContain('class="ib manage" hidden aria-label="Manage"')
       expect(b.page).not.toContain('class="ib words"')
       // The scene carries how its voice reads what is written, for a sentence voiced in the hive.
       const rules = JSON.parse(/data-say-rules="([^"]*)"/.exec(b.page)![1]!.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')) as [string, string][]

@@ -300,7 +300,9 @@ describe('entering it', () => {
     // catalog, so the entry asks for the visitor's language first (main.ts's locales.ts) and speaks it.
     const GERMAN: Record<string, string> = {
       'default-entry.open-as': 'Diesen Host öffnen als',
-      'default-entry.switch-back': 'Wechsle jederzeit mit mobile · desktop unten auf der Seite oder hänge ?root an die Adresse an.',
+      'default-entry.switch-back': 'Wechsle jederzeit mit Mobil · Desktop unten auf der Seite oder hänge ?root an die Adresse an.',
+      'default-entry.view.desktop': 'Desktop',
+      'default-entry.view.mobile': 'Mobil',
       'default-entry.opening': '{name} wird geöffnet…',
       'default-entry.opening-files': '{name} wird geöffnet… {files} Dateien',
     }
@@ -332,7 +334,7 @@ describe('entering it', () => {
       } finally { silence() }
     })
 
-    it('draws the question in it, and keeps the names you type in English', async () => {
+    it('draws the question and its buttons in it, and a press still answers the name', async () => {
       speak()
       try {
         await words()
@@ -340,11 +342,12 @@ describe('entering it', () => {
         const picked = askFirst(['desktop', 'mobile'])
         const card = document.getElementById('hc-default-entry-choice')!
         expect(card.querySelector('p')!.textContent).toBe('Diesen Host öffnen als')
-        expect(card.textContent).toContain('Wechsle jederzeit mit mobile · desktop unten auf der Seite')
-        // The buttons are the names `root mobile` and the switch take: they are not translated.
-        expect([...card.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Desktop', 'Mobile'])
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-        expect(await picked).toBeNull()
+        expect(card.textContent).toContain('Wechsle jederzeit mit Mobil · Desktop unten auf der Seite')
+        // jwize, 2026-12-09: the buttons speak it too, in the switch's own words; what they answer is the name `root` takes.
+        const buttons = [...card.querySelectorAll('button')]
+        expect(buttons.map(button => button.textContent)).toEqual(['Desktop', 'Mobil'])
+        buttons[1]!.click()
+        expect(await picked).toBe('mobile')
       } finally { silence() }
     })
 

@@ -10,6 +10,14 @@
 
 /** The layer slot holding the recipe document's signature, newest last. */
 export const RECIPE_SLOT = 'recipe'
+/**
+ * The layer slot a KEPT recipe tile carries beside its recipe: the maker's
+ * entry signature, newest last. While the tile's recipe is still the one that
+ * entry names, lighting the tile offers the maker's own entry, so a re-offer
+ * is the same row (B4). Once the keeper saves a change, the recipe no longer
+ * matches and the tile offers a new entry of its own. Nothing else reads it.
+ */
+export const RECIPE_ENTRY_SLOT = 'recipe-entry'
 /** What the layer-slot registry is told. No triggers: a recipe changes only when its cook saves it. */
 export const RECIPE_SLOT_DECLARATION = Object.freeze({ slot: RECIPE_SLOT, triggers: [] as string[] })
 /** The view-mode token, and the view's name in the visual-bee registry. */

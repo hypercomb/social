@@ -38,6 +38,11 @@ describe('a hover', () => {
     expect(poolNodeTitle(person())).toBe('3d6d3327…')
     expect(poolNodeTitle(person('  '))).toBe('3d6d3327…')
   })
+
+  it('says the domain that hosts a guest after the guest', () => {
+    expect(poolNodeTitle({ ...person(), host: 'jwize.com' })).toBe('3d6d3327… (jwize.com)')
+    expect(poolNodeTitle({ ...person('Ana Lopez'), host: 'jwize.com' })).toBe('Ana Lopez (jwize.com)')
+  })
 })
 
 describe('a set of nodes', () => {
