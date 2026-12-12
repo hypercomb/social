@@ -128,8 +128,10 @@ export function memoizedOfferedReadIo(base: OfferedReadIo = {}): Required<Offere
   const keysOf = base.keysOf ?? live.keysOf
   const indexOf = base.indexOf ?? live.indexOf
   const own = base.own ?? live.own
+  const offerersOf = base.offerersOf ?? live.offerersOf
   const keys = new Map<string, Promise<readonly string[]>>()
   const indexes = new Map<string, Promise<Record<string, string> | null>>()
+  const offerers = new Map<string, Promise<readonly string[]>>()
   let owned: Promise<{ host: string; pubkey: string } | null> | null = null
   return {
     keysOf: host => {
@@ -145,6 +147,12 @@ export function memoizedOfferedReadIo(base: OfferedReadIo = {}): Required<Offere
     },
     atom: base.atom ?? live.atom,
     own: () => (owned ??= own()),
+    offerersOf: (host, meaning) => {
+      const key = `${host} ${meaning}`
+      let held = offerers.get(key)
+      if (!held) { held = offerersOf(host, meaning); offerers.set(key, held) }
+      return held
+    },
   }
 }
 

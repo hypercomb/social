@@ -36,7 +36,7 @@ const hostsWorld = () => {
   const keys = new Map<string, string>()
   const roots = new Map<string, Record<string, string>>()
   const atoms = new Map<string, Uint8Array>()
-  const calls = { keysOf: [] as string[], indexOf: [] as string[], atom: [] as string[] }
+  const calls = { keysOf: [] as string[], indexOf: [] as string[], atom: [] as string[], offerersOf: [] as string[] }
   const keyFor = (host: string): string => {
     let key = keys.get(host)
     if (!key) { key = '0123456789abcdef'[keys.size].repeat(64); keys.set(host, key) }
@@ -47,6 +47,7 @@ const hostsWorld = () => {
     indexOf: async (host, pubkey) => { calls.indexOf.push(`${host} ${pubkey}`); return roots.get(`${host}|${pubkey}`) ?? null },
     atom: async (host, sig, limit) => { calls.atom.push(`${host} ${limit}`); return atoms.get(`${host}|${sig}`) ?? null },
     own: async () => null,
+    offerersOf: async (host, meaning) => { calls.offerersOf.push(`${host} ${meaning}`); return [] },
   }
   /** Serves raw bytes under a name, whether or not they hash to it. */
   const serve = (host: string, sig: string, bytes: Uint8Array): void => { atoms.set(`${host}|${sig}`, bytes) }
@@ -228,6 +229,10 @@ describe('one io for many meanings', () => {
     expect(answers.map(answer => answer.members.length)).toEqual([2, 2, 2, 2, 2, 2])
     expect(world.calls.keysOf.sort()).toEqual(['alpha.example', 'beta.example'])
     expect(world.calls.indexOf).toHaveLength(2)
+    // Each host's offerers list is read once a meaning, however often it is asked.
+    expect(world.calls.offerersOf).toHaveLength(new Set(world.calls.offerersOf).size)
+    await io.offerersOf('alpha.example', 'test:one')
+    expect(world.calls.offerersOf.filter(call => call === 'alpha.example test:one')).toHaveLength(1)
   })
 })
 
