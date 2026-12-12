@@ -106,17 +106,59 @@ describe('forwardDraft', () => {
 })
 
 describe('after the security review (R1)', () => {
-  const quick = (run: () => unknown, ms: number): void => {
-    const started = performance.now()
-    run()
-    expect(performance.now() - started).toBeLessThan(ms)
+  // A speed claim here is a multiple of a baseline timed in the same test, never a number of
+  // milliseconds, which a loaded CI runner breaks without any code changing.
+
+  /** The fastest of `tries` timings of `run`, in ms: the one least disturbed by whatever else the machine was doing. */
+  const fastest = (run: () => unknown, tries = 2): number => {
+    let best = Infinity
+    for (let i = 0; i < tries; i++) {
+      const started = performance.now()
+      run()
+      best = Math.min(best, performance.now() - started)
+    }
+    return best
+  }
+
+  /**
+   * The fastest timing of `run`, tried until one comes in under `budget` ms (at most `tries`). A busy
+   * machine can disturb any one timing, so a try that misses is tried again; a slower algorithm misses
+   * on every try, as noise only ever adds time.
+   */
+  const timedWithin = (run: () => unknown, budget: number, tries = 3): number => {
+    let best = Infinity
+    for (let i = 0; i < tries && best >= budget; i++) {
+      const started = performance.now()
+      run()
+      best = Math.min(best, performance.now() - started)
+    }
+    return best
   }
 
   it('#3 reads a 200k-character recipients field or To header in linear time', () => {
-    quick(() => expect(recipientsIn('b'.repeat(2e5))).toEqual([]), 100)
-    quick(() => recipientsIn('@'.repeat(2e5)), 100)
-    quick(() => recipientsIn('a@'.repeat(1e5)), 100)
-    quick(() => replyDraft(mail({ to: 'b'.repeat(2e5), cc: 'c'.repeat(2e5) }), 'jaime@hypercomb.com', true), 100)
+    const noAt = 'b'.repeat(2e5)
+    expect(recipientsIn(noAt)).toEqual([])
+    const hostile = mail({ to: noAt, cc: 'c'.repeat(2e5) })
+    const fields = [noAt, '@'.repeat(2e5), 'a@'.repeat(1e5)]
+    // Weighed against an ordinary recipients field as long, timed here, never against the clock: a
+    // loaded CI runner slows both alike. A hostile field costs no more than the ordinary one does (it is
+    // one run, read once); a pattern that let its first half match `@` cost n² on a long run with no
+    // `@` in it. Twenty of each, so neither is a timer's tick.
+    const ordinary = 'Ana <ana@example.org>, '.repeat(9000).slice(0, 2e5)
+    const usual = mail({ to: ordinary, cc: ordinary })
+    const budget = 10 * fastest(() => {
+      for (let i = 0; i < 20; i++) {
+        for (let n = 0; n < fields.length; n++) recipientsIn(ordinary)
+        replyDraft(usual, 'jaime@hypercomb.com', true)
+      }
+    })
+    const took = timedWithin(() => {
+      for (let i = 0; i < 20; i++) {
+        for (const field of fields) recipientsIn(field)
+        replyDraft(hostile, 'jaime@hypercomb.com', true)
+      }
+    }, budget)
+    expect(took, `read in ${took.toFixed(1)} ms; ordinary fields in ${(budget / 10).toFixed(1)} ms`).toBeLessThan(budget)
   })
 
   it('#3 reads only the first 8 KB of a field', () => {

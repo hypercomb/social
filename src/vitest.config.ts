@@ -46,6 +46,23 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
+    // A timeout here is a HANG GUARD, never an assertion — a test that cares
+    // how long something takes says so itself (`toBeLessThan(ms)`, or its own
+    // `it(..., ms)` / `vi.setConfig`, which still win over these). Vitest's
+    // 5 s / 10 s defaults sat right on top of the suite's real durations: on a
+    // 20-core desktop 56 tests passed at 1.5–5 s, and a file's FIRST test pays
+    // that file's dynamic imports, so it swings with load — host-panel.review's
+    // opening test took 0.75 s in one run, 2.7 s in another beside other
+    // test runs, and timed out at 5 s in a third; the whole suite run beside
+    // two typechecks failed 59 tests, nearly all on the 5 s default. A CI
+    // runner has four slower cores and a cold transform for every file. 20 s
+    // keeps a real hang loud and stops a slow machine reading as a broken test.
+    testTimeout: 20_000,
+    hookTimeout: 40_000,
+    // The suite runs as an offline machine: no connection leaves for a host
+    // that is not this one. Why, how, and the HC_LIVE_* way out for the
+    // deliberately live specs are in the file.
+    setupFiles: [src('./vitest.setup.ts')],
     include: ['**/*.spec.ts'],
     // `.claude/**` keeps agent worktrees (full repo copies under
     // .claude/worktrees/) out of collection — their stale spec copies

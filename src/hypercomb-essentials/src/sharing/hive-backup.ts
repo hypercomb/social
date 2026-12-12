@@ -267,6 +267,21 @@ export async function restoreHive(file: RecoveryFile | null, deps: RestoreDeps):
   return openBackup({ publisher: file.publisher, hosts: file.hosts, reader: file.recovery, nip44 }, deps)
 }
 
+/** How many atoms a restore fetches, opens and checks at once: as many as a backup sends at once (sealed-publish.ts
+ *  UPLOAD_LANES). Each atom is a fetch from the host and three trips to the platform's crypto, and almost all of that is
+ *  waiting — on a far host, and on a busy machine. One after another, a hive of twenty thousand atoms is twenty
+ *  thousand round trips to its host end to end; eight at a time shares each wait among eight. Measured 2026-12-08 on
+ *  two cores kept busy, with the host in memory: two thousand atoms took 83 seconds to open one at a time and one to
+ *  two seconds eight at a time (sixteen was no faster).
+ *
+ *  Eight is gentle on the host. No host counts reads of a signature — the relay's buckets meter its socket, the worker
+ *  and the Pages door serve every GET, hypercomb-serve only sheds past 64 connections at once — a browser opens at most
+ *  six connections to one host however many reads wait, and the backup that put these atoms there sent them eight at a
+ *  time with three requests each. A read the host refuses (a 429, a 5xx, a dropped connection) is a missing atom, as it
+ *  was one at a time: that host's read ends whole, the lanes take no other atom from it, nothing from it is written,
+ *  and the next host is asked. */
+const RESTORE_LANES = 8
+
 /** Who opens a backup: the key its index is signed under, the hosts to look on, and the key that reads the envelope
  *  with its NIP-44. The recovery key is one reader; a device on the key list is another (every backup seals to each). */
 export type BackupOpener = { readonly publisher: string; readonly hosts: readonly string[]; readonly reader: string; readonly nip44: Nip44 }
@@ -291,14 +306,25 @@ export async function openBackup(opener: BackupOpener, deps: Pick<RestoreDeps, '
     const opened = await openSealedVersion([envelope], file.recovery, nip44, deps.fetcher(host)).catch(() => null)
     const carrier = opened ? parseBackupCarrier(await opened.read(opened.head).catch(() => null)) : null
     if (!opened || !carrier) { note('unopened'); continue }
-    const atoms = new Map<string, Uint8Array>()
+    const wanted = opened.atoms.filter(sig => sig !== opened.head)
+    // Kept by position, so the atoms go into the store in the order the key index names them however the lanes finish.
+    const read: (Uint8Array | undefined)[] = new Array(wanted.length)
     let complete = true
-    for (const sig of opened.atoms) {
-      if (sig === opened.head) continue
-      const bytes = await opened.read(sig).catch(() => null)
-      if (!bytes) { complete = false; break }
-      atoms.set(sig, bytes)
+    let next = 0
+    const lane = async (): Promise<void> => {
+      while (complete && next < wanted.length) {
+        const at = next++
+        const bytes = await opened.read(wanted[at]!).catch(() => null)
+        // One atom that does not open and check ends the read: no lane takes another, and nothing is written.
+        if (!bytes) { complete = false; return }
+        read[at] = bytes
+      }
     }
+    // No lane rejects (a read that throws is a missing atom), so this waits for every read in flight: nothing is still
+    // being fetched from this host once it is passed over for the next.
+    await Promise.all(Array.from({ length: Math.min(RESTORE_LANES, wanted.length) }, lane))
+    const atoms = new Map<string, Uint8Array>()
+    if (complete) for (let at = 0; at < wanted.length; at++) atoms.set(wanted[at]!, read[at]!)
     if (!complete || !atoms.has(carrier.head)) { note('incomplete'); continue }
     // The head goes last: a hive that holds the head holds the whole tree.
     const order = [...atoms.keys()].filter(sig => sig !== carrier.head).concat(carrier.head)

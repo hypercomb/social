@@ -12,8 +12,8 @@
 //
 // The lists may only shrink.
 
-import { describe, expect, it } from 'vitest'
-import { readdirSync, readFileSync, existsSync } from 'fs'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { readdirSync, readFileSync, existsSync, type Dirent } from 'fs'
 import { dirname, join, relative, resolve } from 'path'
 import { spawnSync } from 'child_process'
 import { createRequire } from 'module'
@@ -59,21 +59,128 @@ const isSource = (name: string): boolean =>
   && !name.endsWith('.spec.ts')
   && !name.endsWith('.test.ts')
 
-const walk = (dir: string, out: string[] = []): string[] => {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) walk(join(dir, entry.name), out)
-    } else if (isSource(entry.name)) {
-      out.push(join(dir, entry.name))
-    }
-  }
-  return out
-}
-
 const stripComments = (src: string): string =>
   src
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
+
+// ─── ONE READ OF THE TREE, SHARED BY EVERY RATCHET ─────────────────────────
+//
+// Nearly every ratchet below scans the same ~2,400 source files (~30 MB), and
+// each used to list and read them for itself: over forty full passes,
+// which made this file take 30 s alone and a minute under load, and pushed
+// single ratchets past vitest's 5 s default timeout (the suite's own, before
+// vitest.config.ts raised it to 20 s) in a full run. So each directory
+// is listed once, each file read once and stripped of comments once, and
+// every walker reads through these memos.
+//
+// Nothing is FILTERED here. Each walker keeps its own rules — which names it
+// takes, which directories it skips, whether a directory it cannot list is
+// skipped or fails the test — so what each ratchet sees is unchanged; only
+// the I/O is shared. A failed list or read is never cached: it throws again
+// for the next caller, whose own try/catch decides what it means.
+const listed = new Map<string, Dirent[]>()
+const entriesOf = (dir: string): Dirent[] => {
+  let entries = listed.get(dir)
+  if (!entries) {
+    entries = readdirSync(dir, { withFileTypes: true })
+    listed.set(dir, entries)
+  }
+  return entries
+}
+
+const texts = new Map<string, string>()
+/** The file's bytes as UTF-8 text, read once per run. */
+const textOf = (file: string): string => {
+  let text = texts.get(file)
+  if (text === undefined) {
+    text = readFileSync(file, 'utf8')
+    texts.set(file, text)
+  }
+  return text
+}
+
+const codes = new Map<string, string>()
+/** The file's text with comments stripped, stripped once per run. */
+const codeOf = (file: string): string => {
+  let code = codes.get(file)
+  if (code === undefined) {
+    code = stripComments(textOf(file))
+    codes.set(file, code)
+  }
+  return code
+}
+
+const rootPaths = new Map<string, string>()
+/** The file's path from ROOT with forward slashes — the spelling every
+ *  allowlist uses. */
+const fromRoot = (file: string): string => {
+  let path = rootPaths.get(file)
+  if (path === undefined) {
+    path = relative(ROOT, file).replace(/\\/g, '/')
+    rootPaths.set(file, path)
+  }
+  return path
+}
+
+const walked = new Map<string, readonly string[]>()
+/** Every source file under `dir` (see `isSource`), skipping SKIP_DIRS.
+ *  Throws when `dir` (or a directory under it) cannot be listed. */
+const walk = (dir: string): readonly string[] => {
+  let files = walked.get(dir)
+  if (!files) {
+    const out: string[] = []
+    const visit = (at: string): void => {
+      for (const entry of entriesOf(at)) {
+        if (entry.isDirectory()) {
+          if (!SKIP_DIRS.has(entry.name)) visit(join(at, entry.name))
+        } else if (isSource(entry.name)) {
+          out.push(join(at, entry.name))
+        }
+      }
+    }
+    visit(dir)
+    files = out
+    walked.set(dir, files)
+  }
+  return files
+}
+
+/** Every source file under each of `dirs` (relative to ROOT), in order. A
+ *  directory that cannot be walked is skipped whole — the rule every scan
+ *  over SCAN_DIRS has always kept. */
+const sourcesIn = (dirs: readonly string[]): string[] => {
+  const files: string[] = []
+  for (const dir of dirs) {
+    let found: readonly string[]
+    try { found = walk(join(ROOT, dir)) } catch { continue }
+    for (const file of found) files.push(file)
+  }
+  return files
+}
+
+// The shared read happens HERE, before the first ratchet, rather than inside
+// whichever ratchet happens to run first: it is setup every ratchet shares,
+// and charged to one of them it ate most of that ratchet's budget on a
+// loaded machine (vitest's 5 s default then; vitest.config.ts now gives a
+// test 20 s and a hook such as this one 40 s). A file that cannot be read is
+// left for the ratchet that reads it to report, exactly as before.
+beforeAll(() => {
+  for (const file of sourcesIn(SCAN_DIRS)) {
+    try { codeOf(file) } catch { /* reported by the ratchet that reads it */ }
+  }
+})
+
+// The memos hold the tree's text twice over, raw and stripped — well over a
+// hundred MB. Let it go with this file, even in a runner that keeps modules
+// alive from one test file to the next.
+afterAll(() => {
+  listed.clear()
+  texts.clear()
+  codes.clear()
+  rootPaths.clear()
+  walked.clear()
+})
 
 /** ONE line, minus any trailing `//` comment — for the line-oriented scans.
  *  `[^:'"\`]` keeps `https://` and a colon-scoped meaning intact. Deliberately
@@ -86,13 +193,8 @@ type Hit = { file: string }
 
 const filesMatching = (pattern: RegExp): string[] => {
   const hits = new Set<string>()
-  for (const dir of SCAN_DIRS) {
-    let files: string[]
-    try { files = walk(join(ROOT, dir)) } catch { continue }
-    for (const file of files) {
-      const code = stripComments(readFileSync(file, 'utf8'))
-      if (pattern.test(code)) hits.add(relative(ROOT, file).replace(/\\/g, '/'))
-    }
+  for (const file of sourcesIn(SCAN_DIRS)) {
+    if (pattern.test(codeOf(file))) hits.add(fromRoot(file))
   }
   return [...hits].sort()
 }
@@ -111,13 +213,9 @@ const assertRatchet = (actual: string[], allowed: string[], rule: string): void 
 /** How many times `pattern` (global) occurs per file, comments stripped. */
 const countsMatching = (pattern: RegExp): Record<string, number> => {
   const counts: Record<string, number> = {}
-  for (const dir of SCAN_DIRS) {
-    let files: string[]
-    try { files = walk(join(ROOT, dir)) } catch { continue }
-    for (const file of files) {
-      const n = (stripComments(readFileSync(file, 'utf8')).match(pattern) ?? []).length
-      if (n) counts[relative(ROOT, file).replace(/\\/g, '/')] = n
-    }
+  for (const file of sourcesIn(SCAN_DIRS)) {
+    const n = (codeOf(file).match(pattern) ?? []).length
+    if (n) counts[fromRoot(file)] = n
   }
   return counts
 }
@@ -185,14 +283,9 @@ describe('doctrine ratchets', () => {
     const NEVER: ReadonlySet<string> = new Set(['invoke', 'remote-submit', 'submit', 'REMOTE_SUBMIT'])
     const offenders = (kind: (word: string) => boolean): string[] => {
       const hits = new Set<string>()
-      for (const dir of SCAN_DIRS) {
-        let files: string[]
-        try { files = walk(join(ROOT, dir)) } catch { continue }
-        for (const file of files) {
-          const code = stripComments(readFileSync(file, 'utf8'))
-          for (const m of code.matchAll(new RegExp(sent.source, 'g'))) {
-            if (kind(m[1] ?? m[2] ?? '')) hits.add(relative(ROOT, file).replace(/\\/g, '/'))
-          }
+      for (const file of sourcesIn(SCAN_DIRS)) {
+        for (const m of codeOf(file).matchAll(new RegExp(sent.source, 'g'))) {
+          if (kind(m[1] ?? m[2] ?? '')) hits.add(fromRoot(file))
         }
       }
       return [...hits].sort()
@@ -314,25 +407,39 @@ describe('doctrine ratchets', () => {
       'src/hypercomb-core/audit/rules.ts',
       'src/hypercomb-web/bundle/source.ts',
     ]
-    const checkIgnore = (path: string): ReturnType<typeof spawnSync> =>
-      spawnSync('git', ['check-ignore', '--no-index', '-v', '--', path], {
-        cwd: REPO_ROOT,
-        encoding: 'utf8',
-      })
+    // ONE `git check-ignore` answers every probe. A process spawn costs 100-
+    // 250 ms on Windows, and one per probe made this among the slowest tests
+    // in the file. `--stdin -n -v` answers each path on its own line, in
+    // order: `<source>:<line>:<pattern>\t<path>` when a pattern matches it,
+    // `::\t<path>` when none does — the verdict a call per path gave by its
+    // exit status (0 matched, 1 not; `-v` counts a `!` negation as a match
+    // either way) and its `-v` line.
+    const probes = [...ignored, ...visible]
+    const check = spawnSync('git', ['check-ignore', '--no-index', '--stdin', '-n', '-v'], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+      input: `${probes.join('\n')}\n`,
+    })
+    expect(check.error, 'git check-ignore could not run').toBeUndefined()
+    // 0 when some probe matched, 1 when none did; 128 is git failing.
+    expect([0, 1], `git check-ignore failed: ${String(check.stderr)}`).toContain(check.status)
+    const answer = new Map<string, string>()
+    for (const line of String(check.stdout).replace(/\\/g, '/').split(/\r?\n/)) {
+      const tab = line.lastIndexOf('\t')
+      if (tab >= 0) answer.set(line.slice(tab + 1), line.slice(0, tab))
+    }
+    // A probe with no answer of its own fails here, never passes by silence.
+    expect([...answer.keys()], 'git check-ignore must answer every probe').toEqual(probes)
 
     for (const path of ignored) {
-      const check = checkIgnore(path)
-      expect(check.error, `git check-ignore could not inspect ${path}`).toBeUndefined()
-      expect(check.status, `${path} must be covered by a checked-in ignore rule`).toBe(0)
+      expect(answer.get(path), `${path} must be covered by a checked-in ignore rule`).not.toBe('::')
       expect(
-        String(check.stdout).replace(/\\/g, '/'),
+        answer.get(path),
         `${path} must be ignored by the repository .gitignore, not a local exclude`,
       ).toMatch(/^\.gitignore:\d+:/)
     }
     for (const path of visible) {
-      const check = checkIgnore(path)
-      expect(check.error, `git check-ignore could not inspect ${path}`).toBeUndefined()
-      expect(check.status, `${path} is ordinary source and must remain visible`).toBe(1)
+      expect(answer.get(path), `${path} is ordinary source and must remain visible`).toBe('::')
     }
   })
 
@@ -358,7 +465,7 @@ describe('doctrine ratchets', () => {
     const out: string[] = []
     const walkScripts = (dir: string): void => {
       let entries
-      try { entries = readdirSync(dir, { withFileTypes: true }) } catch { return }
+      try { entries = entriesOf(dir) } catch { return }
       for (const entry of entries) {
         if (entry.isDirectory()) {
           if (!SKIP_DIRS.has(entry.name) && !entry.name.startsWith('.')) walkScripts(join(dir, entry.name))
@@ -374,8 +481,7 @@ describe('doctrine ratchets', () => {
   const scriptsMatching = (pattern: RegExp): string[] => {
     const hits = new Set<string>()
     for (const file of scriptFiles()) {
-      const code = stripComments(readFileSync(file, 'utf8'))
-      if (pattern.test(code)) hits.add(relative(ROOT, file).replace(/\\/g, '/'))
+      if (pattern.test(codeOf(file))) hits.add(fromRoot(file))
     }
     return [...hits].sort()
   }
@@ -461,9 +567,9 @@ describe('doctrine ratchets', () => {
     const hashed = new RegExp(String.raw`${caller}\(\s*(?:${colonLiteral}|${meaningName})`)
     const actual: string[] = []
     for (const file of walk(join(ROOT, 'hypercomb-essentials/scripts'))) {
-      const rel = relative(ROOT, file).replace(/\\/g, '/')
+      const rel = fromRoot(file)
       if (rel.endsWith('/pool-address.ts')) continue   // the derivation itself
-      if (hashed.test(stripComments(readFileSync(file, 'utf8')))) actual.push(rel)
+      if (hashed.test(codeOf(file))) actual.push(rel)
     }
     assertRatchet(actual.sort(), [], 'hand-hashed pool meaning in scripts/')
   })
@@ -511,7 +617,7 @@ describe('doctrine ratchets', () => {
     //    name the map knows, so the two cannot drift apart: a retired name added
     //    to the store without the map would be a dir the swarm walk would publish.
     const known = new Set<string>(Object.values(LEGACY_DIRECTORIES))
-    const store = readFileSync(join(ROOT, 'hypercomb-runtime/src/store.ts'), 'utf8')
+    const store = textOf(join(ROOT, 'hypercomb-runtime/src/store.ts'))
     const declared = [...store.matchAll(/LEGACY_[A-Z_]+_DIRECTORY\s*=\s*'([^']+)'/g)].map(m => m[1]!)
     expect(declared.length, 'store.ts LEGACY_*_DIRECTORY constants did not parse').toBeGreaterThan(10)
     expect(declared.filter(name => !known.has(name)), 'a store legacy directory missing from LEGACY_DIRECTORIES').toEqual([])
@@ -595,7 +701,7 @@ describe('doctrine ratchets', () => {
       'hypercomb-runtime/src/shell-surface-registry.ts',
     ], 'Angular outside the shells')
     // And that one stays a type import: nothing of Angular's runs there.
-    const registry = stripComments(readFileSync(join(ROOT, 'hypercomb-runtime', 'src', 'shell-surface-registry.ts'), 'utf8'))
+    const registry = codeOf(join(ROOT, 'hypercomb-runtime', 'src', 'shell-surface-registry.ts'))
     for (const line of registry.split('\n').filter(line => /@angular\//.test(line))) {
       expect(line, 'the runtime may name an Angular TYPE only').toMatch(/^\s*import type /)
     }
@@ -759,15 +865,9 @@ describe('doctrine ratchets', () => {
     const hits = new Set<string>()
     // eslint-disable-next-line no-control-regex
     const control = new RegExp('[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]')
-    for (const dir of SCAN_DIRS) {
-      let files: string[]
-      try { files = walk(join(ROOT, dir)) } catch { continue }
-      for (const file of files) {
-        // RAW read — comments included; a control byte anywhere is a hazard.
-        if (control.test(readFileSync(file, 'utf8'))) {
-          hits.add(relative(ROOT, file).replace(/\\/g, '/'))
-        }
-      }
+    for (const file of sourcesIn(SCAN_DIRS)) {
+      // RAW read — comments included; a control byte anywhere is a hazard.
+      if (control.test(textOf(file))) hits.add(fromRoot(file))
     }
     assertRatchet([...hits].sort(), [], 'literal control byte')
   })
@@ -827,7 +927,7 @@ describe('doctrine ratchets', () => {
     const scriptsDir = join(ROOT, 'scripts')
     const files: string[] = []
     const walkScripts = (dir: string): void => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      for (const entry of entriesOf(dir)) {
         if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
         const full = join(dir, entry.name)
         if (entry.isDirectory()) walkScripts(full)
@@ -838,10 +938,10 @@ describe('doctrine ratchets', () => {
 
     const unwired: string[] = []
     for (const file of files) {
-      const rel = relative(ROOT, file).replace(/\\/g, '/')
+      const rel = fromRoot(file)
       if (rel === 'scripts/audit-atomicity.cjs') continue        // the auditor names every token
       let code: string
-      try { code = readFileSync(file, 'utf8') } catch { continue }
+      try { code = textOf(file) } catch { continue }
       const producer = code.includes('put-resource') && (code.includes('decoration-add') || code.includes('bag-set'))
       if (producer && !code.includes('build-record')) unwired.push(rel)
     }
@@ -905,24 +1005,18 @@ describe('doctrine ratchets', () => {
     const frozen = new Set(BARE_WORD_POOL_MEANINGS)
     const found = new Map<string, string>()  // meaning → first file
     const decl = /(?:^|\b)[A-Z_]*MEANING[A-Z_]*\s*(?::[^=]*)?=\s*'([^']+)'/gm
-    for (const dir of SCAN_DIRS) {
-      let files: string[]
-      try { files = walk(join(ROOT, dir)) } catch { continue }
-      for (const file of files) {
-        const raw = readFileSync(file, 'utf8')
-        // Skip auto-generated facades. `essentials-keys.ts` mirrors EVERY
-        // exported symbol name to its module path, so any export named
-        // `*_MEANING` reappears there as `MEANING = '@domain/path/module'` —
-        // a module path, colon-less, and not a declaration at all. Scanning
-        // it reports a false bare-word meaning for a pool whose real
-        // spelling is perfectly fine. The frozen list is untouched.
-        if (/^\/\/\s*auto-generated/.test(raw)) continue
-        const code = stripComments(raw)
-        for (const m of code.matchAll(decl)) {
-          const meaning = m[1]
-          if (meaning.includes(':')) continue           // collision-proof
-          if (!found.has(meaning)) found.set(meaning, relative(ROOT, file).replace(/\\/g, '/'))
-        }
+    for (const file of sourcesIn(SCAN_DIRS)) {
+      // Skip auto-generated facades. `essentials-keys.ts` mirrors EVERY
+      // exported symbol name to its module path, so any export named
+      // `*_MEANING` reappears there as `MEANING = '@domain/path/module'` —
+      // a module path, colon-less, and not a declaration at all. Scanning
+      // it reports a false bare-word meaning for a pool whose real
+      // spelling is perfectly fine. The frozen list is untouched.
+      if (/^\/\/\s*auto-generated/.test(textOf(file))) continue
+      for (const m of codeOf(file).matchAll(decl)) {
+        const meaning = m[1]
+        if (meaning.includes(':')) continue           // collision-proof
+        if (!found.has(meaning)) found.set(meaning, fromRoot(file))
       }
     }
     const drift = [...found].filter(([meaning]) => !frozen.has(meaning))
@@ -968,22 +1062,23 @@ describe('doctrine ratchets', () => {
     // `getPool(meaning)` pass-through spells nothing, and the caller that
     // does spell it is covered by the census.
     const ARG = /(?:registerPoolMeaning|poolSignature|getPool)\s*\??\.?\s*\(\s*([^,)]*)/g
+    // ARG can only match a line naming one of its three calls, and lineCode
+    // only ever cuts a line short, so a file naming none of them has nothing
+    // to find — skipping it spares a line-by-line pass and changes no result.
+    const CALLS = /registerPoolMeaning|poolSignature|getPool/
     const offenders: string[] = []
-    for (const dir of SCAN_DIRS) {
-      let files: string[]
-      try { files = walk(join(ROOT, dir)) } catch { continue }
-      for (const file of files) {
-        const raw = readFileSync(file, 'utf8')
-        if (/^\/\/\s*auto-generated/.test(raw)) continue
-        for (const line of raw.split(/\r?\n/)) {
-          for (const m of lineCode(line).matchAll(ARG)) {
-            // Strip `Store.` / `#` so a static or private field is judged by
-            // its own name.
-            const token = m[1].trim().replace(/^.*[.#]/, '')
-            if (!/^[A-Z][A-Z0-9_]*$/.test(token)) continue   // literal, dynamic, or a declaration
-            if (/MEANING|POOL/.test(token)) continue
-            offenders.push(`${token}  (${relative(ROOT, file).replace(/\\/g, '/')})`)
-          }
+    for (const file of sourcesIn(SCAN_DIRS)) {
+      const raw = textOf(file)
+      if (/^\/\/\s*auto-generated/.test(raw)) continue
+      if (!CALLS.test(raw)) continue
+      for (const line of raw.split(/\r?\n/)) {
+        for (const m of lineCode(line).matchAll(ARG)) {
+          // Strip `Store.` / `#` so a static or private field is judged by
+          // its own name.
+          const token = m[1].trim().replace(/^.*[.#]/, '')
+          if (!/^[A-Z][A-Z0-9_]*$/.test(token)) continue   // literal, dynamic, or a declaration
+          if (/MEANING|POOL/.test(token)) continue
+          offenders.push(`${token}  (${fromRoot(file)})`)
         }
       }
     }
@@ -1024,19 +1119,21 @@ describe('doctrine ratchets', () => {
       if (!meaning || /[@/\s]/.test(meaning)) return
       if (!found.has(meaning)) found.set(meaning, file)
     }
-    for (const dir of SCAN_DIRS) {
-      let files: string[]
-      try { files = walk(join(ROOT, dir)) } catch { continue }
-      for (const file of files) {
-        const raw = readFileSync(file, 'utf8')
-        if (/^\/\/\s*auto-generated/.test(raw)) continue
-        const where = relative(ROOT, file).replace(/\\/g, '/')
-        for (const line of raw.split(/\r?\n/)) {
-          const code = lineCode(line)
-          const named = NAMED.exec(code)
-          if (named && /MEANING|POOL/.test(named[1])) note(named[2], where)
-          for (const m of code.matchAll(INLINE)) note(m[1], where)
-        }
+    // A line is noted only for a name holding MEANING or POOL (NAMED) or for
+    // one of INLINE's three calls, and lineCode only ever cuts a line short,
+    // so a file naming none of them has nothing to note — skipping it spares
+    // a line-by-line pass and changes no result.
+    const NOTABLE = /MEANING|POOL|registerPoolMeaning|poolSignature|getPool/
+    for (const file of sourcesIn(SCAN_DIRS)) {
+      const raw = textOf(file)
+      if (/^\/\/\s*auto-generated/.test(raw)) continue
+      if (!NOTABLE.test(raw)) continue
+      const where = fromRoot(file)
+      for (const line of raw.split(/\r?\n/)) {
+        const code = lineCode(line)
+        const named = NAMED.exec(code)
+        if (named && /MEANING|POOL/.test(named[1])) note(named[2], where)
+        for (const m of code.matchAll(INLINE)) note(m[1], where)
       }
     }
     // A floor, so a broken walk reads as a broken ratchet and not as a pass.
@@ -1131,18 +1228,13 @@ describe('doctrine ratchets', () => {
     const PERSISTS = /\bputPoolDoc\s*\??\.?\s*\(|\bgetPool\s*\??\.?\s*\(|\bParticipantDocument\b|\bputResource\s*\??\.?\s*\(|\bcommitLayer\s*\(|\.createWritable\s*\(|\bputArtifactMeta\s*\(|\bputOptimization\s*\(|\baddDecoration\s*\(|\bdecorationAdd\b|\bputBee\s*\(|\bputLayer\s*\(|\bwriteChildrenManifest\s*\(/
     const readers: string[] = []
     const coResident: string[] = []
-    for (const dir of SCAN_DIRS) {
-      let files: string[]
-      try { files = walk(join(ROOT, dir)) } catch { continue }
-      for (const file of files) {
-        const raw = readFileSync(file, 'utf8')
-        if (/^\/\/\s*auto-generated/.test(raw)) continue
-        const code = stripComments(raw)
-        if (!READS.test(code)) continue
-        const name = relative(ROOT, file).replace(/\\/g, '/')
-        readers.push(name)
-        if (PERSISTS.test(code)) coResident.push(name)
-      }
+    for (const file of sourcesIn(SCAN_DIRS)) {
+      if (/^\/\/\s*auto-generated/.test(textOf(file))) continue
+      const code = codeOf(file)
+      if (!READS.test(code)) continue
+      const name = fromRoot(file)
+      readers.push(name)
+      if (PERSISTS.test(code)) coResident.push(name)
     }
     // The floor: the three homes are seen as readers, so a broken pattern
     // fails here instead of passing vacuously — and, being readers, they are
@@ -1195,24 +1287,23 @@ describe('doctrine ratchets', () => {
     const UI = join(ROOT, 'hypercomb-shared/ui')
     const offenders: string[] = []
     let dirs: string[] = []
-    try { dirs = readdirSync(UI, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name) } catch { dirs = [] }
+    try { dirs = entriesOf(UI).filter(d => d.isDirectory()).map(d => d.name) } catch { dirs = [] }
 
     for (const dir of dirs) {
-      let files: string[] = []
+      let files: readonly string[] = []
       try { files = walk(join(UI, dir)) } catch { continue }
       // Scoped to LANE OCCUPANTS. Free-floating chrome (the controls bar, the
       // format painter) legitimately closes the strip it launches — it is that
       // strip's toggle, not a rival for its edge.
       const isDockedWindow = files.some(f =>
-        f.endsWith('.html') && /hcDockedPanel/.test(readFileSync(f, 'utf8')))
+        f.endsWith('.html') && /hcDockedPanel/.test(textOf(f)))
       if (!isDockedWindow) continue
       // 'files-viewer' owns 'files:*'; 'notes-strip' owns 'notes:*'.
       const own = dir.split('-')[0]
       for (const file of files) {
         if (file.endsWith('.spec.ts')) continue
-        const code = stripComments(readFileSync(file, 'utf8'))
-        for (const m of code.matchAll(/emit\s*(?:<[^>]*>)?\s*\(\s*['"`]([a-z-]+):(?:viewer-)?close['"`]/g)) {
-          if (m[1] !== own) offenders.push(`${relative(ROOT, file).replace(/\\/g, '/')} → ${m[1]}`)
+        for (const m of codeOf(file).matchAll(/emit\s*(?:<[^>]*>)?\s*\(\s*['"`]([a-z-]+):(?:viewer-)?close['"`]/g)) {
+          if (m[1] !== own) offenders.push(`${fromRoot(file)} → ${m[1]}`)
         }
       }
     }
@@ -1234,7 +1325,7 @@ describe('doctrine ratchets', () => {
     const isServerSource = (name: string): boolean =>
       /\.(ts|cjs|mjs|js)$/.test(name) && !name.endsWith('.d.ts') && !name.endsWith('.spec.ts')
     const walkAll = (dir: string, out: string[] = []): string[] => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      for (const entry of entriesOf(dir)) {
         if (entry.isDirectory()) {
             // Dot-dirs here are vendored browser profiles (bundled third-party
           // extension code), not our source.
@@ -1270,9 +1361,9 @@ describe('doctrine ratchets', () => {
       let files: string[]
       try { files = walkAll(join(ROOT, dir)) } catch { continue }
       for (const file of files) {
-        const code = stripComments(readFileSync(file, 'utf8'))
+        const code = codeOf(file)
         if (PORT_NO_HOST.test(code) || listensWide(code)) {
-          offenders.push(relative(ROOT, file).replace(/\\/g, '/'))
+          offenders.push(fromRoot(file))
         }
       }
     }
@@ -1314,7 +1405,7 @@ describe('doctrine ratchets', () => {
     const isStyleSource = (name: string): boolean =>
       /\.(scss|css|html|ts)$/.test(name) && !name.endsWith('.d.ts') && !name.endsWith('.spec.ts')
     const walkStyles = (dir: string, out: string[] = []): string[] => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      for (const entry of entriesOf(dir)) {
         if (entry.isDirectory()) {
           if (!SKIP_DIRS.has(entry.name) && !entry.name.startsWith('.')) walkStyles(join(dir, entry.name), out)
         } else if (isStyleSource(entry.name)) out.push(join(dir, entry.name))
@@ -1365,9 +1456,8 @@ describe('doctrine ratchets', () => {
       let files: string[]
       try { files = walkStyles(join(ROOT, dir)) } catch { continue }
       for (const file of files) {
-        const code = stripComments(readFileSync(file, 'utf8'))
-        if (overLadder(code)) {
-          offenders.push(relative(ROOT, file).replace(/\\/g, '/'))
+        if (overLadder(codeOf(file))) {
+          offenders.push(fromRoot(file))
         }
       }
     }
@@ -1415,7 +1505,7 @@ describe('doctrine ratchets', () => {
   // has; it reported 0 runs under target when this was frozen.
   it('no tool-window stylesheet paints text from a light literal', () => {
     const walkStyles = (dir: string, out: string[] = []): string[] => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      for (const entry of entriesOf(dir)) {
         if (entry.isDirectory()) {
           if (!SKIP_DIRS.has(entry.name) && !entry.name.startsWith('.')) walkStyles(join(dir, entry.name), out)
         } else if (entry.name.endsWith('.scss')) out.push(join(dir, entry.name))
@@ -1447,13 +1537,13 @@ describe('doctrine ratchets', () => {
     let files: string[]
     try { files = walkStyles(join(ROOT, 'hypercomb-shared/ui')) } catch { files = [] }
     for (const file of files) {
-      const code = stripComments(readFileSync(file, 'utf8'))
+      const code = codeOf(file)
       const decl = /(^|[\s;{])(color|fill|stroke)\s*:\s*(#[0-9a-f]{3,6}|rgba?\([\d.,\s]*\))\s*(?=[;}])/gim
       let hit
       while ((hit = decl.exec(code))) {
         const rgb = parseColour(hit[3])
         if (rgb && luminance(rgb) > 0.28) {
-          offenders.push(relative(ROOT, file).replace(/\\/g, '/'))
+          offenders.push(fromRoot(file))
           break
         }
       }
@@ -1496,13 +1586,13 @@ describe('doctrine ratchets', () => {
     const grammar = [
       join(ROOT, 'hypercomb-core', 'src', 'core', 'machine-plan.ts'),
       join(ROOT, 'hypercomb-runtime', 'src', 'chat-window', 'ui', 'chat-window', 'hypercomb-grammar.ts'),
-    ].map(file => readFileSync(file, 'utf8')).join('\n')
+    ].map(file => textOf(file)).join('\n')
 
     // The live census: every command word a queen or a manual provider claims.
     const census = new Set<string>()
     for (const file of walk(join(ROOT, 'hypercomb-essentials', 'src'))) {
       if (file.endsWith('.spec.ts')) continue
-      const code = stripComments(readFileSync(file, 'utf8'))
+      const code = codeOf(file)
       for (const m of code.matchAll(/(?:readonly )?command = '([a-z][a-z0-9-]*)'/g)) census.add(m[1])
       for (const m of code.matchAll(/\{ name: '([a-z][a-z0-9-]*)', description:/g)) census.add(m[1])
     }
@@ -1521,7 +1611,16 @@ describe('doctrine ratchets', () => {
     ).toEqual([])
   })
 
-  it('every icon the UI renders ships in every shell\'s icon subset', () => {
+  // Its own timeout, because its cost is not this file's to share: requiring
+  // scripts/icon-names.cjs runs THAT script's walk — ~1,850 files read and
+  // matched against its ligature patterns — and the point of the ratchet is
+  // to check the very list the font build uses, so the shared read above
+  // cannot stand in for it. It measured 2.1-2.9 s by itself and 3.5 s on a
+  // loaded machine, too close to vitest's own 5 s default. The 20 s here
+  // equals vitest.config.ts's suite-wide hang guard today, and is kept
+  // deliberately independent of it: this test's bound is set by the script's
+  // walk, so it stays put if the suite default ever moves.
+  it('every icon the UI renders ships in every shell\'s icon subset', { timeout: 20_000 }, () => {
     const require = createRequire(import.meta.url)
     const wanted = require('./scripts/icon-names.cjs') as string[]
     expect(wanted.length).toBeGreaterThan(100)
@@ -1571,7 +1670,7 @@ describe('doctrine ratchets', () => {
 
   const pruneWalk = (dir: string, out: string[] = []): string[] => {
     const entries = (() => {
-      try { return readdirSync(dir, { withFileTypes: true }) } catch { return [] }
+      try { return entriesOf(dir) } catch { return [] }
     })()
     for (const entry of entries) {
       if (entry.isDirectory()) {
@@ -1600,9 +1699,9 @@ describe('doctrine ratchets', () => {
       let files: string[]
       try { files = pruneWalk(join(ROOT, dir)) } catch { continue }
       for (const file of files) {
-        const code = stripComments(readFileSync(file, 'utf8'))
+        const code = codeOf(file)
         if (pattern.test(code) && !exclude.test(code)) {
-          hits.add(relative(ROOT, file).replace(/\\/g, '/'))
+          hits.add(fromRoot(file))
         }
       }
     }
@@ -1706,7 +1805,7 @@ describe('doctrine ratchets', () => {
       let files: string[]
       try { files = pruneWalk(join(ROOT, dir)) } catch { continue }
       for (const file of files) {
-        const code = stripComments(readFileSync(file, 'utf8'))
+        const code = codeOf(file)
         // A directory walk anywhere in the file, and a parseInt over
         // something that reads like an entry name. Deliberately coarse: a
         // regex that tries to BIND the walk to the parse cannot survive
@@ -1716,7 +1815,7 @@ describe('doctrine ratchets', () => {
         // computation.service.ts: both match this pair.
         if (!/\.(entries|keys)\s*\(\s*\)/.test(code)) continue
         if (!/parseInt\s*\(\s*(?:\w*[Nn]ame|entry\.name|e\.name)\b/.test(code)) continue
-        offenders.push(relative(ROOT, file).replace(/\\/g, '/'))
+        offenders.push(fromRoot(file))
       }
     }
     assertRatchet(
@@ -1779,15 +1878,8 @@ describe('doctrine ratchets', () => {
 
     // `.spec` files are excluded from `walk`, which matters here: a test that
     // registers its own stub must not be able to satisfy production's lookup.
-    for (const dir of SCAN_DIRS) {
-      let files: string[]
-      try { files = walk(join(ROOT, dir)) } catch { continue }
-      for (const file of files) {
-        sources.push({
-          rel: relative(ROOT, file).replace(/\\/g, '/'),
-          code: stripComments(readFileSync(file, 'utf8')),
-        })
-      }
+    for (const file of sourcesIn(SCAN_DIRS)) {
+      sources.push({ rel: fromRoot(file), code: codeOf(file) })
     }
 
     // A key is very often declared once and shared, so resolve the indirection
@@ -1853,7 +1945,7 @@ describe('doctrine ratchets', () => {
   // itself (screensaver motions, bubble styles, published-pool handlers) is
   // not the hive and is not counted.
   const SELF_REGISTRATION = /\bioc\s*\??\.\s*register\s*(?:\?\.)?\s*(?:<[^>]*>)?\s*\(|registerShellSurface\s*\(|^(?:publishService|registerLlmProvider)\s*\(|\bwhenReady\s*(?:\?\.)?\s*(?:<[\s\S]{0,200}?>)?\s*(?:\?\.)?\s*\([\s\S]{0,400}?\.(?:register|add|addProvider)\s*(?:\?\.)?\s*\(|^register\s*(?:<[^>]*>)?\s*\(|^[\w$.]+(?:\(\))?\s*\??\.\s*register\s*(?:\?\.)?\s*\(/m
-  const registersItself = (file: string): boolean => SELF_REGISTRATION.test(stripComments(readFileSync(file, 'utf8')))
+  const registersItself = (file: string): boolean => SELF_REGISTRATION.test(codeOf(file))
   const inAtomizedRoot = (file: string): boolean => {
     const rel = relative(join(ROOT, 'hypercomb-essentials/src'), file).replace(/\\/g, '/')
     return ATOMIZED_ROOTS.some(root => rel === root || rel.startsWith(`${root}/`))
@@ -1872,10 +1964,10 @@ describe('doctrine ratchets', () => {
     // dependencies — but a bee never holds another bee.
     const over: string[] = []
     const visit = (dir: string): void => {
-      let entries: ReturnType<typeof readdirSync<{ withFileTypes: true }>>
-      try { entries = readdirSync(dir, { withFileTypes: true }) } catch { return }
+      let entries: Dirent[]
+      try { entries = entriesOf(dir) } catch { return }
       const bees = entries.filter(e => e.isFile() && isSource(e.name) && isBehaviour(join(dir, e.name))).map(e => e.name)
-      if (bees.length > 1) over.push(`${relative(ROOT, dir).replace(/\\/g, '/')}: ${bees.join(', ')}`)
+      if (bees.length > 1) over.push(`${fromRoot(dir)}: ${bees.join(', ')}`)
       for (const e of entries) if (e.isDirectory() && !SKIP_DIRS.has(e.name)) visit(join(dir, e.name))
     }
     visit(join(ROOT, 'hypercomb-essentials/src/games'))
@@ -1890,7 +1982,7 @@ describe('doctrine ratchets', () => {
     const actual: string[] = []
     for (const file of walk(join(ROOT, 'hypercomb-essentials/src'))) {
       if (isBehaviour(file)) continue
-      if (registersItself(file)) actual.push(relative(ROOT, file).replace(/\\/g, '/'))
+      if (registersItself(file)) actual.push(fromRoot(file))
     }
     assertRatchet(actual.sort(), [
       'hypercomb-essentials/src/assistant/llm-provider-registry.ts',
@@ -1913,9 +2005,7 @@ describe('doctrine ratchets', () => {
     // never. Empty allowlist, and it stays empty.
     const actual: string[] = []
     for (const file of walk(join(ROOT, 'hypercomb-essentials/src'))) {
-      if (/['"`]hc:mesh-public['"`]/.test(stripComments(readFileSync(file, 'utf8')))) {
-        actual.push(relative(ROOT, file).replace(/\\/g, '/'))
-      }
+      if (/['"`]hc:mesh-public['"`]/.test(codeOf(file))) actual.push(fromRoot(file))
     }
     assertRatchet(actual.sort(), [], 'origin-wide swarm flag read in essentials')
   })
@@ -1931,16 +2021,15 @@ describe('doctrine ratchets', () => {
     // the source, never listed here. Empty allowlist, and it stays empty.
     const bootKeys = new Set<string>()
     for (const file of walk(join(ROOT, 'hypercomb-essentials/src'))) {
-      const text = readFileSync(file, 'utf8')
+      const text = textOf(file)
       if (!/\.boot\.drone\.ts$/.test(file) && !/readonly lane = 'boot'/.test(text)) continue
       for (const m of text.matchAll(/register\(\s*'(@diamondcoreprocessor\.com\/[A-Za-z]+)'/g)) bootKeys.add(m[1])
     }
     const actual: string[] = []
     for (const dir of ['hypercomb-shared', 'hypercomb-web/src']) {
       for (const file of walk(join(ROOT, dir))) {
-        const code = stripComments(readFileSync(file, 'utf8'))
-        for (const m of code.matchAll(/fromRuntime\(\s*get(?:<[^>]*>)?\(\s*'(@diamondcoreprocessor\.com\/[A-Za-z]+)'/g)) {
-          if (!bootKeys.has(m[1])) actual.push(`${relative(ROOT, file).replace(/\\/g, '/')}: ${m[1]}`)
+        for (const m of codeOf(file).matchAll(/fromRuntime\(\s*get(?:<[^>]*>)?\(\s*'(@diamondcoreprocessor\.com\/[A-Za-z]+)'/g)) {
+          if (!bootKeys.has(m[1])) actual.push(`${fromRoot(file)}: ${m[1]}`)
         }
       }
     }
@@ -1960,12 +2049,17 @@ describe('doctrine ratchets', () => {
     // content broker's drained ask word ('broker:fetch'); it leaves with the
     // last build that asks there. The allowlist may only shrink.
     const literal = /\.(?:subscribe|ensureStartedForSig|awaitReadyForSig)\(\s*['"`]|\.publish\(\s*[^,()]+,\s*['"`]/
+    // Every per-constant pattern below opens with one of these calls, so a
+    // file that makes none of them cannot match one — skipping it spares
+    // building a RegExp for each of its constants and changes no result.
+    const meshCall = /\.(?:subscribe|ensureStartedForSig|awaitReadyForSig|publish)\(/
     const actual: string[] = []
     for (const file of walk(join(ROOT, 'hypercomb-essentials/src'))) {
       if (/\.spec\.ts$/.test(file)) continue
-      const code = stripComments(readFileSync(file, 'utf8'))
-      const where = relative(ROOT, file).replace(/\\/g, '/')
+      const code = codeOf(file)
+      const where = fromRoot(file)
       if (literal.test(code)) actual.push(where)
+      if (!meshCall.test(code)) continue
       for (const m of code.matchAll(/\bconst\s+([A-Z][A-Z0-9_]*)\s*=\s*['"`]([^'"`]*)['"`]/g)) {
         if (/^[0-9a-f]{64}$/.test(m[2])) continue
         const use = new RegExp(`\\.(?:subscribe|ensureStartedForSig|awaitReadyForSig)\\(\\s*${m[1]}\\b|\\.publish\\(\\s*[^,()]+,\\s*${m[1]}\\b`)
@@ -1988,13 +2082,8 @@ describe('doctrine ratchets', () => {
     // is empty and stays empty.
     const quoted = /['"`][^'"`\n]*\bjwize\.com\b/
     const actual: string[] = []
-    for (const dir of SCAN_DIRS.filter(d => d !== 'hypercomb-essentials/scripts')) {
-      let files: string[]
-      try { files = walk(join(ROOT, dir)) } catch { continue }
-      for (const file of files) {
-        const code = stripComments(readFileSync(file, 'utf8'))
-        if (quoted.test(code)) actual.push(relative(ROOT, file).replace(/\\/g, '/'))
-      }
+    for (const file of sourcesIn(SCAN_DIRS.filter(d => d !== 'hypercomb-essentials/scripts'))) {
+      if (quoted.test(codeOf(file))) actual.push(fromRoot(file))
     }
     // What a shell serves as data: the first-boot rosters and the rest of public/.
     for (const shell of ['hypercomb-web/public', 'hypercomb-dev/public']) {
@@ -2037,11 +2126,7 @@ describe('doctrine ratchets', () => {
     //    source names a seed, or adds a host it was not given.
     const seeds: string[] = []
     const seed = /\bSEED_HOST\b|\b(?:addCommunityHost|addHostZone)\(\s*['"`]/
-    for (const dir of SCAN_DIRS) {
-      let files: string[]
-      try { files = walk(join(ROOT, dir)) } catch { continue }
-      for (const file of files) if (seed.test(stripComments(readFileSync(file, 'utf8')))) seeds.push(relative(ROOT, file).replace(/\\/g, '/'))
-    }
+    for (const file of sourcesIn(SCAN_DIRS)) if (seed.test(codeOf(file))) seeds.push(fromRoot(file))
     assertRatchet(seeds.sort(), [], 'a shipped seed host')
     // 2. The resolver reads only what the participant named: a branch's
     //    publish marks and the host field — never the hosts pool, never the
@@ -2075,11 +2160,7 @@ describe('doctrine ratchets', () => {
     //    (the domain claim request; the operator's own deploy stamp). This
     //    list may only shrink.
     const actual: string[] = []
-    for (const dir of SCAN_DIRS) {
-      let files: string[]
-      try { files = walk(join(ROOT, dir)) } catch { continue }
-      for (const file of files) if (/PUBLIC_CONTENT_HOSTS\[0\]/.test(stripComments(readFileSync(file, 'utf8')))) actual.push(relative(ROOT, file).replace(/\\/g, '/'))
-    }
+    for (const file of sourcesIn(SCAN_DIRS)) if (/PUBLIC_CONTENT_HOSTS\[0\]/.test(codeOf(file))) actual.push(fromRoot(file))
     assertRatchet(actual.sort(), [
       'hypercomb-essentials/src/assistant/claude-bridge.worker.ts',
       'hypercomb-essentials/src/assistant/module.queen.ts',
@@ -2165,17 +2246,13 @@ describe('doctrine ratchets', () => {
     const FETCHED = /\bfetch\s*\(/
     const HASHED = /digest\s*\(|sha256|\bsign\s*\(|(?<!un)verif|integrity/i
     const fetchFed: Record<string, number> = {}
-    for (const dir of SCAN_DIRS) {
-      let files: string[]
-      try { files = walk(join(ROOT, dir)) } catch { continue }
-      for (const file of files) {
-        const code = stripComments(readFileSync(file, 'utf8'))
-        for (const m of code.matchAll(EXECUTABLE_BLOB)) {
-          const tail = code.slice(0, (m.index ?? 0) + m[0].length).split('\n').slice(-8).join('\n')
-          if (!FETCHED.test(tail) || HASHED.test(tail)) continue
-          const where = relative(ROOT, file).replace(/\\/g, '/')
-          fetchFed[where] = (fetchFed[where] ?? 0) + 1
-        }
+    for (const file of sourcesIn(SCAN_DIRS)) {
+      const code = codeOf(file)
+      for (const m of code.matchAll(EXECUTABLE_BLOB)) {
+        const tail = code.slice(0, (m.index ?? 0) + m[0].length).split('\n').slice(-8).join('\n')
+        if (!FETCHED.test(tail) || HASHED.test(tail)) continue
+        const where = fromRoot(file)
+        fetchFed[where] = (fetchFed[where] ?? 0) + 1
       }
     }
     const results = [
@@ -2239,7 +2316,7 @@ describe('doctrine ratchets', () => {
       return null
     }
 
-    const roots = walk(ESSENTIALS).filter(file => BOOT_LANE.test(stripComments(readFileSync(file, 'utf8'))))
+    const roots = walk(ESSENTIALS).filter(file => BOOT_LANE.test(codeOf(file)))
     expect(roots.length, 'no boot-lane bee found — the lane declaration moved, fix this walk').toBeGreaterThan(0)
     const closure = new Set<string>()
     const externals = new Set<string>()
@@ -2247,13 +2324,13 @@ describe('doctrine ratchets', () => {
     const visit = (file: string): void => {
       if (closure.has(file)) return
       closure.add(file)
-      for (const m of stripComments(readFileSync(file, 'utf8')).matchAll(STATIC)) {
+      for (const m of codeOf(file).matchAll(STATIC)) {
         const spec = m[4] ?? m[5]
         if (m[4] && erased(m[1], m[2], m[3])) continue
         if (!spec.startsWith('.')) { externals.add(spec); continue }
         const next = toFile(file, spec)
         if (next) visit(next)
-        else unresolved.push(`${relative(ROOT, file).replace(/\\/g, '/')} -> ${spec}`)
+        else unresolved.push(`${fromRoot(file)} -> ${spec}`)
       }
     }
     roots.forEach(visit)
@@ -2266,7 +2343,7 @@ describe('doctrine ratchets', () => {
       'nostr-tools/nip19',
       'nostr-tools/pure',
     ], 'external module in the eager boot lane')
-    assertRatchet([...closure].map(file => relative(ROOT, file).replace(/\\/g, '/')).sort(), [
+    assertRatchet([...closure].map(file => fromRoot(file)).sort(), [
       'hypercomb-essentials/src/commands/commands.boot.drone.ts',
       'hypercomb-essentials/src/commands/decoration-kind-index.ts',
       'hypercomb-essentials/src/commands/decoration-manifest.ts',
@@ -2378,7 +2455,7 @@ describe('a read of a host has a deadline', () => {
     }
     const actual: string[] = []
     for (const file of walk(join(ROOT, SHARING))) {
-      if (bare(stripComments(readFileSync(file, 'utf8')))) actual.push(relative(ROOT, file).replace(/\\/g, '/'))
+      if (bare(codeOf(file))) actual.push(fromRoot(file))
     }
     assertRatchet(actual.sort(), [
       'hypercomb-essentials/src/sharing/arrival-plan-publish.ts',
@@ -2419,9 +2496,9 @@ describe('a question a host may answer "no" is asked quietly', () => {
     const actual: string[] = []
     for (const dir of ['hypercomb-essentials/src', 'hypercomb-runtime/src', 'hypercomb-shared', 'hypercomb-shim/src', 'hypercomb-web/src', 'hypercomb-dev/src']) {
       for (const file of walk(join(ROOT, dir))) {
-        const path = relative(ROOT, file).replace(/\\/g, '/')
+        const path = fromRoot(file)
         if (/\.spec\.ts$/.test(path) || path.endsWith('sharing/pool-listing.ts')) continue
-        if (LISTING.test(stripComments(readFileSync(file, 'utf8')))) actual.push(path)
+        if (LISTING.test(codeOf(file))) actual.push(path)
       }
     }
     assertRatchet(actual.sort(), [

@@ -1481,16 +1481,34 @@ describe('a foreign hive read past its root', () => {
   })
 
   it('a stopped read ends the fetch it is waiting on', async () => {
-    const { hive, head } = await wideHive(4)
+    const children = 4
+    const { hive, head } = await wideHive(children)
     const served = hive.fetchLayerFromHost.getMockImplementation()!
-    hive.fetchLayerFromHost.mockImplementation(async (signature: string, options?: { bypassMissWindow?: boolean }) =>
-      signature === head ? served(signature, options) : new Promise<Uint8Array | null>(() => void 0))
+    // No host answers for a child. The read is waiting once EVERY child's fetch
+    // is in flight: a child still short of its fetch meets the stop at its own
+    // check and rejects the read at once, which would hide a wait that ignores it.
+    let asked = 0
+    let waiting!: () => void
+    const allWaiting = new Promise<void>(resolve => { waiting = resolve })
+    hive.fetchLayerFromHost.mockImplementation(async (signature: string, options?: { bypassMissWindow?: boolean }) => {
+      if (signature === head) return served(signature, options)
+      if (++asked === children) waiting()
+      return new Promise<Uint8Array | null>(() => void 0)
+    })
     const stop = new AbortController()
     const read = hive.reader.readNodeBySig(head, { maxBytes: 64_000, signal: stop.signal })
-    await vi.waitFor(() => expect(hive.fetchLayerFromHost.mock.calls.length).toBeGreaterThan(1))
+    await Promise.race([allWaiting, read.then(early => { throw new Error(`the read answered before it waited: ${JSON.stringify(early)}`) })])
+    // The claim is TIME, and only the span from the stop to the rejection is
+    // measured: building the hive and reaching the fetches slow with the
+    // machine's load, so they stay outside it. A wait that ignores the stop
+    // still rejects with AbortError, only at the follow deadline (READ_FOLLOW_MS
+    // after the read began), so half that deadline sits far below the fallback
+    // and far above any scheduling delay; the suite timeout only guards a hang.
+    const at = performance.now()
     stop.abort()
     await expect(read).rejects.toMatchObject({ name: 'AbortError' })
-  }, 2_000)
+    expect(performance.now() - at).toBeLessThan(READ_FOLLOW_MS / 2)
+  })
 
   it('opens a layer envelope as its layer by bytes, and a resource envelope still as its picture', async () => {
     const hive = await remoteHive()

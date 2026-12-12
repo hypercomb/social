@@ -133,10 +133,27 @@ describe('listening stops when the sentence is done', () => {
   })
 
   it('a finished line is answered as the quiet ends, not a poll later', async () => {
+    // ON A CLOCK THE TEST OWNS. Timed by the wall, a busy machine fires the
+    // quiet's timer late and an answer on time looks like one a poll later;
+    // on a fake clock it comes on the very millisecond the quiet ends, and a
+    // poll's answer at the poll after it. Only the timers and the date are
+    // faked; the drive yields to the real loop before firing each timer.
     line = request => request.complete?.(ran)
-    const { ms } = await submit({ listen: 5_000, quiet: 120 })
-    expect(ms).toBeGreaterThanOrEqual(110)
-    expect(ms).toBeLessThan(400)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const id = `quiet-${++asked}`
+      const started = Date.now()
+      socket.onmessage?.({ data: JSON.stringify({ id, op: 'submit', text: 'find betz /', listen: 5_000, quiet: 120 }) })
+      const answered = (): boolean => socket.sent.some(m => m['id'] === id)
+      for (let turn = 0; !answered() && turn < 1_000; turn++) {
+        await new Promise(resolve => setImmediate(resolve))
+        if (!answered()) await vi.advanceTimersToNextTimerAsync()
+      }
+      expect(answered()).toBe(true)
+      expect(Date.now() - started, 'answered this many ms after the line').toBe(120)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   // The activity log is one shared stream. Three managers reading at once each
