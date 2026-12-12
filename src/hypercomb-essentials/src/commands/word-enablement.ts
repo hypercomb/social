@@ -44,7 +44,8 @@
 //
 // A word whose game has a row is not a word row of its own: `/solomon` IS
 // the game, its queen already refuses when the game is out, and two switches
-// for one thing is the contradiction the one-switch rule forbids.
+// for one thing is the contradiction the one-switch rule forbids. The same
+// holds for every other word a game declares (`/hexwright` beside `/solomon`).
 
 import { get, EffectBus, I18N_IOC_KEY, type I18nProvider } from '@hypercomb/core'
 import {
@@ -109,9 +110,10 @@ export function isAlwaysLit(word: string): boolean {
   return ALWAYS_LIT_WORDS.has(fold(word))
 }
 
-/** The games' ids — each game's word is its row, never a word row. */
+/** Every game's words — its id and the other words it declares. Each is the
+ *  game's row, never a word row. */
 export function gameWords(): ReadonlySet<string> {
-  return new Set(gameCensus().map(game => fold(game.id)).filter(Boolean))
+  return new Set(gameCensus().flatMap(game => game.words.map(fold)).filter(Boolean))
 }
 
 /** THE dormancy answer for a word. Global only: a word has no location, so

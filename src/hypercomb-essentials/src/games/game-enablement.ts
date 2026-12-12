@@ -32,7 +32,9 @@
 //                            tile, and its unhide relights `behaviorKind`.
 //                            Never drop it: the page's children are derived,
 //                            so a dropped tile is beyond undo's reach.
-//   • `/<gameId>`          — the queen refuses, and SAYS SO
+//   • `/<gameId>`          — the queen refuses, and SAYS SO; so does every
+//                            other word the game declares (`gameWords`),
+//                            which share this one light
 //
 // The last one is deliberate and is the one exception to "off is silent".
 // A dormant decoration simply isn't offered anywhere — there is no gesture
@@ -92,6 +94,9 @@ export interface GameDescriptor {
   readonly label: string
   readonly icon: string
   readonly description: string
+  /** Every command word that opens the game: its id first, then the other
+   *  words it declares (`gameWords`). None is a word row of its own. */
+  readonly words: readonly string[]
 }
 
 /** The launch surface a `genotype:'game'` bee exposes. Structural, not
@@ -102,6 +107,7 @@ type GameLike = {
   gameLabel?: unknown
   gameIcon?: unknown
   description?: unknown
+  gameWords?: unknown
 }
 
 type IocLike = { list(): readonly string[]; get(key: string): unknown }
@@ -110,6 +116,16 @@ const ioc = (): IocLike | undefined =>
   (window as unknown as { ioc?: IocLike }).ioc
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
+
+/** The id, then each other declared word once, folded the way a typed word is. */
+const wordsOf = (id: string, declared: unknown): string[] => {
+  const words = [id.toLowerCase()]
+  for (const word of Array.isArray(declared) ? declared : []) {
+    const folded = str(word).toLowerCase().replace(/^\/+/, '')
+    if (folded && !words.includes(folded)) words.push(folded)
+  }
+  return words
+}
 
 /** Every game the app knows, right now — `window.ioc` filtered by genotype.
  *  Deduped by id (a game registered under two keys is one game) and sorted
@@ -132,6 +148,7 @@ export function gameCensus(): GameDescriptor[] {
       label: str(bee.gameLabel) || id,
       icon: str(bee.gameIcon) || 'sports_esports',
       description: str(bee.description),
+      words: wordsOf(id, bee.gameWords),
     })
   }
   return out.sort((a, b) => a.label.localeCompare(b.label))

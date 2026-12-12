@@ -20,8 +20,8 @@ const surface = {
 /** The hive's one hidden pool, as a set: what is put away, by signature. */
 const hidden = new Map<string, { sig: string; scope: string; label: string; from: string; deletable: boolean; state: 'hidden' }>()
 const creations: { id: string; savedAt: number; level: unknown }[] = []
-vi.mock('./solomon/levels.js', async importOriginal => ({
-  ...(await importOriginal<typeof import('./solomon/levels.js')>()),
+vi.mock('./solomon/hive/creations-store.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('./solomon/hive/creations-store.js')>()),
   loadCreations: () => creations,
 }))
 vi.mock('../concealment/concealment.js', () => ({
@@ -29,13 +29,13 @@ vi.mock('../concealment/concealment.js', () => ({
   reveal: async (sig: string) => hidden.delete(sig),
   listConcealed: async () => [...hidden.values()],
 }))
-vi.mock('./solomon/tile-surface.js', async importOriginal => ({
-  ...(await importOriginal<typeof import('./solomon/tile-surface.js')>()),
+vi.mock('./solomon/hive/tile-surface.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('./solomon/hive/tile-surface.js')>()),
   createSolomonTileSurface: () => surface,
 }))
 const { StoryQueenBee } = await import('./story.queen.js')
-const { MOSSBACK_STORY } = await import('./solomon/mossback.story.js')
-const { fromAscii } = await import('./solomon/levels.js')
+const { MOSSBACK_STORY } = await import('./solomon/places/mossback.story.js')
+const { fromAscii } = await import('./solomon/rooms/room-format.js')
 const SAVED = 'c'.repeat(64)
 const savedRoom = () => fromAscii('My Cellar', ['##########', '#........#', '#..g..K..#', '#..BBBB..#', '#P......D#', '##########'])
 
@@ -168,6 +168,28 @@ describe('story list', () => {
   it('says so before the layer exists', async () => {
     await new StoryQueenBee().invoke('list')
     expect(logs.at(-1)).toContain('No story add-ons yet')
+  })
+})
+
+describe('the word speaks of Hexwright', () => {
+  it('names the game Hexwright and the hero Wren in everything it says', async () => {
+    const queen = new StoryQueenBee()
+    expect(queen.description).toBe('A story add-on for Hexwright — a participant’s places and seats, plugged into the story')
+    resources.set(SIG, JSON.stringify(MOSSBACK_STORY))
+    await queen.invoke(`plug ${SIG}`)
+    expect(logs.at(-1)).toMatch(/2 seats\. It stands the next time Hexwright opens\.$/)
+    surface.readStories.mockResolvedValue([MOSSBACK_STORY])
+    await queen.invoke('unplug mossback')
+    expect(logs.at(-1)).toContain('either way it counts the next time Hexwright opens.')
+    await queen.invoke('plug mossback')
+    expect(logs.at(-1)).toBe('“mossback” is plugged in again. It stands the next time Hexwright opens.')
+    creations.push({ id: SAVED, savedAt: 1, level: savedRoom() })
+    await queen.invoke('room cccccccc island/mira')
+    expect(logs.at(-1)).toContain('It stands the next time Hexwright opens; walk in, and come back out with Escape.')
+    creations.length = 0
+    creations.push({ id: SAVED, savedAt: 1, level: { ...savedRoom(), player: { col: 99, row: 99 } } })
+    await queen.invoke('room cccccccc island/mira')
+    expect(logs.at(-1)).toBe('The room cccccccc… cannot be seated as it is — it has to run as a level, with Wren’s start inside its walls.')
   })
 })
 

@@ -1,56 +1,102 @@
 // games/solomon/solomon.queen.ts
 //
-// /solomon — open / close the Solomon's Key game (same as the header icon).
+// The two words that open Hexwright. Both are doors to the one SolomonDrone,
+// as the header icon is:
 //
-//   /solomon            — toggle the game overlay
-//   /solomon on | off   — open / close explicitly
-//   /solomon design     — open straight into the level designer
+//   /hexwright            — toggle the game overlay
+//   /hexwright on | off   — open / close explicitly
+//   /hexwright design     — open straight into the level designer
+//   /hexwright tower      — open straight to the Tower's foot
+//   /hexwright look       — open the look view: the game's parts, each drawn live
 //
-// The header toggle and this command are two doors to the same SolomonDrone.
+//   /solomon …            — the game's first word, kept as it was: on | off | design
+//
+// Neither word has a light of its own: the game's row in Beehaviors switches
+// both (word-enablement.ts reads the drone's `gameWords`), and while the game
+// is out each word says so instead of opening.
 
 import { QueenBee, EffectBus } from '@hypercomb/core'
+import { GAME_TITLE } from './identity.js'
 import type { SolomonDrone } from './solomon.drone.js'
 
+const DRONE_KEY = '@diamondcoreprocessor.com/SolomonDrone'
+const SOLOMON_OPTIONS = ['on', 'off', 'design'] as const
+const HEXWRIGHT_OPTIONS = [...SOLOMON_OPTIONS, 'tower', 'look'] as const
+
 const get = (key: string) => (window as any).ioc?.get?.(key)
+
+const log = (message: string, icon = '✦'): void => {
+  EffectBus.emit('activity:log', { message, icon })
+}
+
+const complete = (options: readonly string[], args: string): readonly string[] => {
+  const typed = args.trim().toLowerCase()
+  return options.filter(option => option.startsWith(typed))
+}
+
+/** One word's work: open, close, design, climb or look (only where `tower` or
+ *  `look` is one of its options), or toggle for anything else. */
+async function runGameWord(args: string, options: readonly string[]): Promise<void> {
+  const drone = get(DRONE_KEY) as SolomonDrone | undefined
+  if (!drone) { log(`${GAME_TITLE} is unavailable`); return }
+  // SWITCHED OFF in the Beehaviors roster. This is the one place a
+  // dormant behaviour ANSWERS instead of simply not being there: a
+  // typed command is a gesture, and swallowing it reads as a broken
+  // game. Say where the light lives, once, and stop.
+  if (drone.gameDormant) {
+    log(`${GAME_TITLE} is switched off — light it in Beehaviors`, '○')
+    return
+  }
+  const typed = args.trim().toLowerCase()
+
+  if (typed === 'on' || typed === 'open') { drone.open(); log(`${GAME_TITLE} — opened`); return }
+  if (typed === 'off' || typed === 'close') { drone.close(); log(`${GAME_TITLE} — closed`, '○'); return }
+  if (typed === 'design' || typed === 'designer' || typed === 'edit') {
+    drone.openDesigner()
+    log(`${GAME_TITLE} — designer`); return
+  }
+  if (typed === 'tower' && options.includes('tower')) {
+    drone.openTower()
+    log(`${GAME_TITLE} — the Tower`); return
+  }
+  if (typed === 'look' && options.includes('look')) {
+    await drone.openLook()
+    log(`${GAME_TITLE} — the look`); return
+  }
+  const on = drone.toggle()
+  log(on ? `${GAME_TITLE} — opened` : `${GAME_TITLE} — closed`, on ? '✦' : '○')
+}
+
+export class HexwrightQueenBee extends QueenBee {
+  readonly namespace = 'diamondcoreprocessor.com'
+  readonly command = 'hexwright'
+  override description = 'Hexwright — lay and lift stone to climb the Tower, plus a level designer'
+  override descriptionKey = 'slash.hexwright'
+  override options = [...HEXWRIGHT_OPTIONS]
+  override examples = [{ input: '/hexwright tower', result: 'Opens the Tower run' }]
+
+  override slashComplete(args: string): readonly string[] {
+    return complete(HEXWRIGHT_OPTIONS, args)
+  }
+
+  protected async execute(args: string): Promise<void> {
+    await runGameWord(args, HEXWRIGHT_OPTIONS)
+  }
+}
 
 export class SolomonQueenBee extends QueenBee {
   readonly namespace = 'diamondcoreprocessor.com'
   readonly command = 'solomon'
-  override description = "Solomon's Key — an adventure of clues, shrines, multi-level caverns and connected tile labyrinths"
+  override description = 'Hexwright — the same game as /hexwright: clues, shrines, caverns, tile labyrinths and the Tower'
   override descriptionKey = 'slash.solomon'
-  override options = ['on', 'off', 'design']
+  override options = [...SOLOMON_OPTIONS]
   override examples = [{ input: '/solomon design', result: 'Opens the level designer' }]
 
   override slashComplete(args: string): readonly string[] {
-    const q = args.trim().toLowerCase()
-    return ['on', 'off', 'design'].filter(o => o.startsWith(q))
+    return complete(SOLOMON_OPTIONS, args)
   }
 
   protected async execute(args: string): Promise<void> {
-    const drone = get('@diamondcoreprocessor.com/SolomonDrone') as SolomonDrone | undefined
-    if (!drone) { this.#log("Solomon's Key unavailable"); return }
-    // SWITCHED OFF in the Beehaviors roster. This is the one place a
-    // dormant behaviour ANSWERS instead of simply not being there: a
-    // typed command is a gesture, and swallowing it reads as a broken
-    // game. Say where the light lives, once, and stop.
-    if (drone.gameDormant) {
-      this.#log("Solomon's Key is switched off — light it in Beehaviors", '○')
-      return
-    }
-    const a = args.trim().toLowerCase()
-
-    if (a === 'on' || a === 'open') { drone.open(); this.#log("Solomon's Key — opened", '✦'); return }
-    if (a === 'off' || a === 'close') { drone.close(); this.#log("Solomon's Key — closed", '○'); return }
-    if (a === 'design' || a === 'designer' || a === 'edit') {
-      drone.openDesigner()
-      this.#log("Solomon's Key — designer", '✦'); return
-    }
-    const on = drone.toggle()
-    this.#log(on ? "Solomon's Key — opened" : "Solomon's Key — closed", on ? '✦' : '○')
-  }
-
-  #log(message: string, icon = '✦'): void {
-    EffectBus.emit('activity:log', { message, icon })
+    await runGameWord(args, SOLOMON_OPTIONS)
   }
 }
-
