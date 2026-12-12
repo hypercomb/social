@@ -27,6 +27,7 @@ import { drawFoePortrait } from '../art/foe-sprites.js'
 import { drawBossPortrait } from '../art/boss-sprites.js'
 import { drawItemIcon } from '../art/item-sprites.js'
 import { drawRoomThumb } from '../art/renderer.js'
+import { HUD_H } from '../art/palette.js'
 import { SaveSlotStore } from '../hive/save-slots.js'
 import { PlacePath, entranceKey, routeTo, seatAt, seatsOf, splitEntranceKey, MAX_PATH_DEPTH, type PlaceStep } from '../places/place.js'
 import { ROOT_PLACE, STORY, STORY_BOARDS, type GuideStep } from '../places/story.js'
@@ -182,6 +183,8 @@ export class SolomonLabyrinthOverlay {
   readonly #input = { up: false, down: false, left: false, right: false }
   #surface: SolomonTileSurface | null = null
   #root: HTMLElement | null = null
+  /** The last heads-up band height written to the root, in pixels. */
+  #hudBand = -1
   #content: HTMLElement | null = null
   #messageEl: HTMLElement | null = null
   #inventory: HTMLElement | null = null
@@ -568,6 +571,10 @@ export class SolomonLabyrinthOverlay {
     })
     const here = this.#path.here.place
     const definition = PLACES.get(here)
+    // A room view draws its own heads-up band (score, candle, glints, lives)
+    // across the top: there the place card stands aside (the room's own label
+    // names the place) and the two corner buttons sit below the band.
+    this.#root?.classList.toggle('sol-room-hud', placeDrawsRoomHud(here))
     this.#card.replaceChildren()
     this.#card.append(element('strong', '', definition?.name ?? here))
     if (definition?.subtitle) this.#card.append(element('span', '', definition.subtitle))
@@ -1156,9 +1163,24 @@ export class SolomonLabyrinthOverlay {
     }
     this.#updateInventory()
     this.#updateHeld()
+    this.#syncHudBand()
     if (this.#time >= this.#guideAt) { this.#guideAt = this.#time + 0.5; this.#updateGuide() }
     if (this.#time >= this.#saveAt) { this.#saveAt = this.#time + 1; this.#save() }
     this.#raf = requestAnimationFrame(this.#loop)
+  }
+
+  /** Where the shown room's heads-up band ends, in the overlay's own pixels,
+   *  so the corner buttons can sit just below it at any window size. */
+  #syncHudBand(): void {
+    const root = this.#root
+    if (!root || !root.classList.contains('sol-room-hud')) return
+    const canvas = this.#content?.querySelector<HTMLCanvasElement>('.sol-adventure-place:not([hidden]) canvas')
+    if (!canvas || !canvas.height) return
+    const box = canvas.getBoundingClientRect(), frame = root.getBoundingClientRect()
+    const band = Math.round(box.top - frame.top + box.height * HUD_H / canvas.height)
+    if (band === this.#hudBand) return
+    this.#hudBand = band
+    root.style.setProperty('--sol-hud-band', `${band}px`)
   }
 
   #message(text: string): void { if (this.#messageEl) this.#messageEl.textContent = text }
@@ -1513,6 +1535,7 @@ const ADVENTURE_CSS = `
 .sol-menu-open::after{content:'';position:absolute;left:50%;top:50%;width:14px;height:10px;transform:translate(-50%,-50%);border-top:2px solid #f2d38a;border-bottom:2px solid #f2d38a;background:linear-gradient(#f2d38a,#f2d38a) center/100% 2px no-repeat}
 .sol-menu-open:hover,.sol-menu-open:focus-visible{opacity:1;filter:brightness(1.15)}
 .sol-options-open{position:absolute;top:16px;right:58px;z-index:25;height:30px;padding:0 10px;border:1px solid #f0cf7a66;border-radius:4px;background:#0f1e30cc;font-size:11px;letter-spacing:.04em;color:#f2d38a;opacity:.85}
+.sol-room-hud .sol-card{display:none}.sol-room-hud .sol-menu-open{top:calc(var(--sol-hud-band,28px) + 6px)}.sol-room-hud .sol-options-open{top:calc(var(--sol-hud-band,28px) + 13px)}
 .sol-options-open:hover,.sol-options-open:focus-visible{opacity:1}
 .sol-adventure>.sol-held{position:absolute;left:12px;bottom:44px;z-index:16;max-width:60%;flex-wrap:wrap}.sol-adventure>.sol-held:empty{display:none}
 .sol-look{position:absolute;inset:0;z-index:70;display:block;overflow:auto;background:#050a14f2}
@@ -1523,3 +1546,10 @@ const ADVENTURE_CSS = `
 .sol-adventure .sol-native-room{position:relative;gap:0}.sol-adventure .sol-room-heading,.sol-adventure .sol-room-hint{display:none}.sol-adventure .sol-room-viewport{padding:6px}
 .sol-adventure .sol-room-status{position:absolute;left:12px;bottom:10px;z-index:6;max-width:45%;gap:10px;padding:4px 10px;border-radius:4px;background:#0f1e30b3;pointer-events:none}.sol-adventure .sol-room-status progress{width:90px}
 `
+
+/** True for a place whose view is a room with its own heads-up band across
+ *  the top: the Tower and the labyrinths. */
+export function placeDrawsRoomHud(place: string): boolean {
+  const kind = PLACES.get(place)?.kind
+  return kind === 'tower' || kind === 'labyrinth' || place === LABYRINTH_PLACE.id
+}

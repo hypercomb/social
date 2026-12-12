@@ -155,12 +155,13 @@ describe('the words in every catalog', () => {
     }
   })
 
-  it("lists tower among /hexwright's options only", () => {
+  it("lists tower and look among /hexwright's options only", () => {
     for (const locale of LOCALES) {
       const catalog = read(locale)
-      expect(catalog['slash.hexwright'], locale).toMatch(/on \| off \| design \| tower$/)
+      expect(catalog['slash.hexwright'], locale).toMatch(/on \| off \| design \| tower \| look$/)
       expect(catalog['slash.solomon'], locale).toMatch(/on \| off \| design[ （(]/)
       expect(catalog['slash.solomon'], locale).not.toMatch(/\| tower/)
+      expect(catalog['slash.solomon'], locale).not.toMatch(/\| look/)
     }
   })
 })

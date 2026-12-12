@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { roomId, type RoomDef } from '../rooms/labyrinth-rooms.js'
-import { SolomonLabyrinthOverlay } from './overlay.js'
+import { SolomonLabyrinthOverlay, placeDrawsRoomHud } from './overlay.js'
 import { SAVE_SLOTS_KEY } from '../hive/save-slots.js'
 import { type LoadedTileRoom } from '../hive/tile-surface.js'
 import { ChamberRuntime, IslandRuntime } from './place-runtimes.js'
@@ -172,6 +172,16 @@ describe('the path shell', () => {
     expect(crumbs()).toEqual(['The Sevenfold Valley'])
     expect(document.querySelector('.sol-rpg-map')).not.toBeNull()
     expect(overlay.journey.room).toBeNull()
+  })
+
+  it('in a room view the place card stands aside and the corner buttons drop below the room\'s band; the island keeps them', async () => {
+    mount()
+    const root = document.querySelector('.sol-adventure')!
+    expect(root.classList.contains('sol-room-hud')).toBe(false)
+    await enterSunseed()
+    expect(root.classList.contains('sol-room-hud')).toBe(true)
+    expect(placeDrawsRoomHud('hexwright-tower')).toBe(true)
+    expect(placeDrawsRoomHud('wayfarer-cavern')).toBe(false)
   })
 
   it('keeps one held-items tooltip for the whole overlay: the labyrinth room shares the row’s', async () => {
