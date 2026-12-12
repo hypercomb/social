@@ -156,7 +156,8 @@ test('a key the zone stops listing leaves once that zone answered in full; the b
 
     // The zone answers in full without the key: it leaves; its row stays.
     const again = createServer((req, res) => { res.writeHead(req.url.includes('held') ? 204 : 404); res.end() })
-    await new Promise(resolve => again.listen(Number(zone.zone.split(':')[1]), '127.0.0.1', resolve))
+    const zonePort = Number(zone.zone.split(':')[1])
+    await new Promise(resolve => again.listen(zonePort, '127.0.0.1', resolve))
     try {
       await new Promise(resolve => setTimeout(resolve, 700))
       assert.deepEqual(await listing(), [], 'withdrawn upstream')
