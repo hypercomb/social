@@ -1,4 +1,4 @@
-// The word for plugging a story into Solomon's Key. A participant's add-on
+// The word for plugging a story into Hexwright. A participant's add-on
 // arrives as a JSON resource — a bundle of places and seats (see
 // documentation/solomon-story-addons.md); `story plug <sig>` reads it,
 // refuses it whole with the reason when anything is wrong, and otherwise
@@ -7,26 +7,26 @@
 // never deleted — and `story plug <id>` takes it back. `story list` says
 // what the game holds.
 import { QueenBee, EffectBus } from '@hypercomb/core'
-import { seatAt, splitEntranceKey } from './solomon/place.js'
+import { seatAt, splitEntranceKey } from './solomon/places/place.js'
 
-// SOLOMON'S CODE ARRIVES WITH THE WORD, not at boot (atomic-modules-plan.md,
+// THE GAME'S CODE ARRIVES WITH THE WORD, not at boot (atomic-modules-plan.md,
 // "adopt the proper load"): the story's places, levels, add-ons and tiles are
 // needed only when the word runs, so they load then, once — and a tile whose
 // face is the game warms them before that (the tile walk). Only the entrance
 // key stays static: `refuse` answers synchronously.
-type Solomon = typeof import('./solomon/levels.js') & typeof import('./solomon/places.js') & typeof import('./solomon/story.js')
-  & typeof import('./solomon/story-addons.js') & typeof import('./solomon/story-tiles.js') & typeof import('./solomon/tile-surface.js')
+type Solomon = typeof import('./solomon/hive/creations-store.js') & typeof import('./solomon/places/places.js') & typeof import('./solomon/places/story.js')
+  & typeof import('./solomon/places/story-addons.js') & typeof import('./solomon/hive/story-tiles.js') & typeof import('./solomon/hive/tile-surface.js')
 let solomon: Promise<Solomon> | null = null
 const loadSolomon = (): Promise<Solomon> => solomon ??= Promise.all([
-  import('./solomon/levels.js'), import('./solomon/places.js'), import('./solomon/story.js'),
-  import('./solomon/story-addons.js'), import('./solomon/story-tiles.js'), import('./solomon/tile-surface.js'),
+  import('./solomon/hive/creations-store.js'), import('./solomon/places/places.js'), import('./solomon/places/story.js'),
+  import('./solomon/places/story-addons.js'), import('./solomon/hive/story-tiles.js'), import('./solomon/hive/tile-surface.js'),
 ]).then(parts => Object.assign({}, ...parts) as Solomon).catch(error => { solomon = null; throw error })
 
-/** Solomon's code for a word, or a line the participant sees when it cannot
+/** The game's code for a word, or a line the participant sees when it cannot
  *  load — every other failure of this word already speaks through `say`. */
 const solomonOrSay = async (): Promise<Solomon | null> => {
   try { return await loadSolomon() } catch (error) {
-    say(`Could not load Solomon’s Key: ${error instanceof Error ? error.message : String(error)}`)
+    say(`Could not load Hexwright: ${error instanceof Error ? error.message : String(error)}`)
     return null
   }
 }
@@ -51,7 +51,7 @@ const say = (message: string): void => { EffectBus.emit('activity:log', { messag
 export class StoryQueenBee extends QueenBee {
   readonly namespace = 'diamondcoreprocessor.com'
   readonly command = 'story'
-  override description = 'A story add-on for Solomon’s Key — a participant’s places and seats, plugged into the story'
+  override description = 'A story add-on for Hexwright — a participant’s places and seats, plugged into the story'
   override options = ['plug <sig>', 'plug <id>', 'unplug <id>', 'room <creation> <entrance>', 'list']
   override examples = [
     { input: '/story plug 3f2a…', result: 'Reads the bundle at that signature and seats it into the story' },
@@ -134,7 +134,7 @@ export class StoryQueenBee extends QueenBee {
       seats: [{ entrance, place: labyrinthId }],
     }
     const bundle = readStoryBundle(raw)
-    if (!bundle) { say(`The room ${stem}… cannot be seated as it is — it has to run as a level, with Dana’s start inside its walls.`); return }
+    if (!bundle) { say(`The room ${stem}… cannot be seated as it is — it has to run as a level, with Wren’s start inside its walls.`); return }
     try {
       await createSolomonTileSurface().plugStory(bundle.id, raw, STORY_SEEDS)
       await replugStory(await storySig(raw))
@@ -142,7 +142,7 @@ export class StoryQueenBee extends QueenBee {
       say(`Could not write the story tile: ${error instanceof Error ? error.message : String(error)}`)
       return
     }
-    say(`“${name}” is seated behind ${entrance} as a labyrinth of its own. It stands the next time Solomon’s Key opens; walk in, and come back out with Escape.`)
+    say(`“${name}” is seated behind ${entrance} as a labyrinth of its own. It stands the next time Hexwright opens; walk in, and come back out with Escape.`)
   }
 
   /** `story unplug <id>`: put away, never deleted. The tile stands; the
@@ -159,7 +159,7 @@ export class StoryQueenBee extends QueenBee {
     }
     if (!result) { say(`No story add-on called “${id}” — story list names them.`); return }
     if (!result.ok) { say(`Could not put “${result.name}” away.`); return }
-    say(`“${result.name}” is unplugged — put away, not deleted. story plug ${id} takes it back; either way it counts the next time Solomon’s Key opens.`)
+    say(`“${result.name}” is unplugged — put away, not deleted. story plug ${id} takes it back; either way it counts the next time Hexwright opens.`)
   }
 
   /** `story plug <sig>`: the bundle is read whole or refused whole, then
@@ -178,7 +178,7 @@ export class StoryQueenBee extends QueenBee {
       }
       if (!tile) { say(`No story add-on called “${sig}” — to plug a new one in, give its signature.`); return }
       if (!tile.unplugged) { say(`“${sig}” is plugged in already.`); return }
-      say(await replugStory(tile.sig) ? `“${sig}” is plugged in again. It stands the next time Solomon’s Key opens.` : `Could not take “${sig}” back.`)
+      say(await replugStory(tile.sig) ? `“${sig}” is plugged in again. It stands the next time Hexwright opens.` : `Could not take “${sig}” back.`)
       return
     }
     const store = get<StoreShape>('@hypercomb.social/Store')
@@ -199,7 +199,7 @@ export class StoryQueenBee extends QueenBee {
     }
     const places = [...bundle.worlds, ...bundle.chambers, ...bundle.caverns].map(place => place.id), labyrinths = bundle.labyrinths.map(labyrinth => labyrinth.definition.id)
     const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
-    say(`“${bundle.name}” is plugged in — ${count(places.length, 'place')}${places.length ? ` (${places.join(', ')})` : ''}, ${count(labyrinths.length, 'labyrinth')}${labyrinths.length ? ` (${labyrinths.join(', ')})` : ''}, ${count(bundle.seats.length, 'seat')}. It stands the next time Solomon’s Key opens.`)
+    say(`“${bundle.name}” is plugged in — ${count(places.length, 'place')}${places.length ? ` (${places.join(', ')})` : ''}, ${count(labyrinths.length, 'labyrinth')}${labyrinths.length ? ` (${labyrinths.join(', ')})` : ''}, ${count(bundle.seats.length, 'seat')}. It stands the next time Hexwright opens.`)
   }
 
   async #list(): Promise<void> {

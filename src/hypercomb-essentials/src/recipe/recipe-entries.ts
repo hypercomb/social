@@ -74,7 +74,7 @@ import {
 } from '../pools/room-entries.js'
 import { fetchWithDeadline, mapBounded } from '../sharing/bounded-fetch.js'
 import { originOf, zoneDoor } from '../sharing/zone-door.js'
-import { RECIPE_KIND, RECIPE_SLOT } from './recipe-slot.js'
+import { RECIPE_ENTRY_SLOT, RECIPE_KIND, RECIPE_SLOT } from './recipe-slot.js'
 import { loadRecipeAt, type RecipeStoreDeps } from './recipe-store.js'
 import {
   RECIPE_LIMITS,
@@ -271,6 +271,13 @@ async function deriveEntry(segments: readonly string[], deps: RecipeEntriesDeps)
   const named = recipeSignatures(recipe)
   const held = (await mapBounded(named, PIECES_AT_ONCE, async sig => (await localBlob(deps, sig)) ? sig : ''))
     .filter((sig): sig is string => !!sig)
+  const page = await pageOf(route, deps)
+  // A kept tile whose recipe is still the maker's offers the maker's own entry: the same row (B4).
+  const kept = tile.entry ? await localBytes(deps, tile.entry) : null
+  const maker = kept ? await parseRecipeEntry(kept) : null
+  if (maker?.ok && maker.entry.recipe === recipe.sig) {
+    return { ok: true, sig: maker.sig, bytes: kept!, entry: maker.entry, closure: [recipe.sig, ...held], page }
+  }
   const cover = recipeCover(recipe)
   const bytes = recipeEntryBytes({
     name: tile.name.trim(),
@@ -282,7 +289,7 @@ async function deriveEntry(segments: readonly string[], deps: RecipeEntriesDeps)
   if (!parsed.ok) {
     return refuse(t('recipe.entry.refuse.shape', 'This recipe could not be made into an entry: {reason}.', { reason: parsed.reason }))
   }
-  return { ok: true, sig: parsed.sig, bytes, entry: parsed.entry, closure: [recipe.sig, ...held], page: await pageOf(route, deps) }
+  return { ok: true, sig: parsed.sig, bytes, entry: parsed.entry, closure: [recipe.sig, ...held], page }
 }
 
 /** The entry's bytes as a resource. True only when the store answers the entry's own signature (S3). */
@@ -520,7 +527,10 @@ export async function findRecipeEntries(
       for (const member of members) {
         const parsed = await parseRecipeEntry(member.bytes, member.sig)
         if (!parsed.ok) continue
-        const nodes = member.hosts.map((host): PoolNode => ({ kind: 'domain', id: host, ...(own && host === own ? { you: true } : {}) }))
+        // A guest's row is theirs, under the domain that hosts them; every other row is the domain's.
+        const nodes = member.offers.map((by): PoolNode => by.guest
+          ? { kind: 'participant', id: by.pubkey, host: by.host }
+          : { kind: 'domain', id: by.host, ...(own && by.host === own ? { you: true } : {}) })
         found.set(member.sig, { entry: parsed.entry, nodes, host: member.host })
       }
     }
@@ -886,6 +896,10 @@ export function takeRecipeHome(
         pieces.push({ sig: recipe.template, bytes: layout, type: 'application/json' })
       }
       pieces.push({ sig: recipe.sig, bytes: opened.bytes.recipe, type: 'application/json' })
+      // The maker's entry, when its bytes are exactly the row offered: the kept tile then re-offers that same row (B4).
+      const makerEntry = recipeEntryBytes(offer.entry)
+      const sameRow = SIG.test(String(offer.sig ?? '')) && await signatureOf(makerEntry) === offer.sig
+      if (sameRow) pieces.push({ sig: offer.sig, bytes: makerEntry, type: 'application/json' })
       // The parts, then the document that names them, then the tile that names the document.
       for (const part of pieces) {
         const written = await store.putResource(new Blob([exact(part.bytes)], { type: part.type })).catch(() => '')
@@ -908,7 +922,8 @@ export function takeRecipeHome(
       const route = [...target, name]
       // The committer refuses by throwing (a hive viewing its past, a page not readable yet), answers
       // nothing, and says nothing when it did not write: the tile is read back either way.
-      await committer.importTree([{ segments: route, layer: { name, [RECIPE_SLOT]: [recipe.sig] } }]).catch(() => undefined)
+      const layer = { name, [RECIPE_SLOT]: [recipe.sig], ...(sameRow ? { [RECIPE_ENTRY_SLOT]: [offer.sig] } : {}) }
+      await committer.importTree([{ segments: route, layer }]).catch(() => undefined)
       const landed = await loadRecipeAt(route, { ...(deps.history ? { history: deps.history } : {}), store })
       if (landed.recipe?.sig !== recipe.sig) {
         return refuse(t('recipe.entry.take.unlanded', 'The recipe is kept, but its tile could not be made here.'))

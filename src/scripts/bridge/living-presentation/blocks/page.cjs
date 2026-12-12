@@ -301,25 +301,31 @@ svg.g{width:1em;height:1em;display:inline-block;vertical-align:-.15em;fill:none;
    the picture, a section a sentence: the one being said is lit, and a press on any plays from there. A visitor, and a
    page opened on its own, never sees the button or the panel. */
 .says{position:absolute;z-index:3;left:0;right:0;bottom:100%;margin:0 0 8px;padding:8px;list-style:none;text-align:left;
-  max-height:min(40vh,21em);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  max-height:min(30vh,15em);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
   background:color-mix(in srgb,var(--panel) 88%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
   border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow)}
 .says[hidden]{display:none}
 .says li{margin:0;padding:0}
-.say{display:block;width:100%;margin:0;padding:7px 10px;text-align:left;background:none;border:0;border-left:2px solid transparent;
-  border-radius:0;cursor:pointer;font:inherit;font-size:clamp(14px,1.6cqi,17px);line-height:1.5;color:var(--dim);text-wrap:pretty;
-  transition:color .15s,background .15s}
-.say:hover{color:var(--ink)}
+.say{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;column-gap:12px;width:100%;margin:0;padding:7px 10px;
+  text-align:left;background:none;border:0;border-left:2px solid transparent;border-radius:0;cursor:pointer;font:inherit;
+  font-size:clamp(14px,1.6cqi,17px);line-height:1.5;color:var(--dim);text-wrap:pretty;transition:color .15s,background .15s}
+.say:hover,.say.now{color:var(--ink)}
 .say:focus-visible{outline:2px solid var(--honey);outline-offset:-2px}
-.say.done{color:var(--faint-text)}
-.say.now{color:var(--ink);border-left-color:var(--honey);background:var(--honey-tint)}
+/* MANAGE SAYS WHAT IT IS (jwize 2026-12-08: "make it incredibly user friendly and obvious how to use when you're in
+   manage mode"). The list is numbered as the editor counts ("Sentence 3 of 9"), the sentence open in the editor wears
+   the honey rule the editor's words wear, and each row says in a word what plays for it. Nothing is greyed: a grey
+   row reads as one that cannot be pressed. */
+.say .n{font-family:var(--mono);font-size:11px;font-variant-numeric:tabular-nums;letter-spacing:var(--track-data);color:var(--faint-text)}
+.say .tag{font-family:var(--mono);font-size:10.5px;letter-spacing:var(--track-label);text-transform:uppercase;color:var(--faint-text);white-space:nowrap}
+.say .tag.stale{color:var(--honey-text)}
+.say.open,.says:not(.tagged) .say.now{color:var(--ink);border-left-color:var(--honey);background:var(--honey-tint)}
+.ib.manage{width:auto;gap:7px;padding:0 11px 0 9px;display:inline-flex;align-items:center;font-size:13px;color:var(--dim);border-color:var(--line)}
 .ib.manage svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round}
-.ib.manage[aria-pressed="true"]{color:var(--honey);border-color:var(--honey)}
+.ib.manage.on{color:var(--honey);border-color:var(--honey-deep)}
 .ib.manage[hidden]{display:none}
-.says.dubbable .say{cursor:cell}
-.say.dubbed::after{content:" \\25CF";font-size:.6em;vertical-align:.3em;color:var(--honey)}
+.says:not(.tagged) .say.dubbed .t::after{content:" \\25CF";font-size:.6em;vertical-align:.3em;color:var(--honey)}
 @keyframes rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-.transport{display:flex;align-items:center;gap:6px;margin:10px 0 0}
+.transport{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 0}
 .ib{width:34px;height:34px;display:inline-grid;place-items:center;background:none;border:1px solid transparent;border-radius:var(--r-ctl);
   color:var(--dim);cursor:pointer;padding:0;transition:border-color .15s,background .15s,color .15s;flex:none}
 .ib svg.g{width:16px;height:16px}
@@ -454,7 +460,11 @@ svg.g{width:1em;height:1em;display:inline-block;vertical-align:-.15em;fill:none;
   .hexb .t{font-size:11px}
   .count{display:none}
   .caption{max-height:36vh}
-  .says{max-height:38vh}
+  .says{max-height:30vh}
+}
+@container (max-width:480px){
+  .ib.manage{width:34px;padding:0;justify-content:center}
+  .ib.manage .manage-word{display:none}
 }
 @media (prefers-reduced-motion:reduce){
   .scene>*,.caption p.rise,.plate.beats [data-id],.fz.lights [data-id],.fz.duo .pane,.flow,.tick::after,.hexb .hx,.hexb .hx .in{transition:none!important;animation:none!important;transform:none!important}
@@ -814,18 +824,30 @@ const SCRIPT = `
     try { sessionStorage.setItem(KEY, String(at)) } catch {}
     markDub()
   }
-  // Every sentence in the words says whether it can be recorded here, whether
-  // a take plays for it, and reads the words the bank holds for it.
-  let syncManage = null
+  // Every sentence in the words reads the words the bank holds for it and says,
+  // in a word, what plays for it: your voice, an AI take in your voice, a
+  // soundbank's, or that it needs a new voice because its words changed (the
+  // bank's stateOf). A hive too old to say so marks a sentence with a take by a
+  // dot, as it always did.
+  let syncManage = null, managing = false
+  const TAGS = { yours: 'Your voice', ai: 'AI voice', bank: 'Soundbank' }
   const markDub = () => {
-    const b = bank(), can = !!(b && b.canRecord)
-    if (saysBox) saysBox.classList.toggle('dubbable', can)
+    const b = bank(), tags = !!(b && typeof b.stateOf === 'function')
+    if (saysBox) saysBox.classList.toggle('tagged', tags)
     if (syncManage) syncManage(!!(b && b.editing))
     says.forEach((n, k) => {
-      const said = sayOf(steps[k])
-      if (n.textContent !== said) n.textContent = said
+      const said = sayOf(steps[k]), words = n.querySelector('.t') || n
+      if (words.textContent !== said) words.textContent = said
       n.classList.toggle('dubbed', !!dubOf(steps[k]))
-      if (can) n.title = 'Record this sentence'; else n.removeAttribute('title')
+      const tag = n.querySelector('.tag')
+      if (!tag) return
+      let st = null
+      try { st = tags ? b.stateOf(steps[k].key) : null } catch {}
+      // A sentence built with no voice plays nothing, so nothing of it is stale.
+      const stale = !!(st && st.stale && !(st.sound === 'page' && !steps[k].voice))
+      const word = !st ? '' : stale ? 'Needs a new voice' : (TAGS[st.sound] || '')
+      if (tag.textContent !== word) tag.textContent = word
+      tag.classList.toggle('stale', stale)
     })
   }
   const paint = () => { pp.classList.toggle('playing', playing); pp.setAttribute('aria-label', playing ? 'Pause' : 'Play'); if (started) pp.classList.remove('lead') }
@@ -930,21 +952,37 @@ const SCRIPT = `
   // The button is the one toggle: a press that pauses also turns the
   // continuing off, so the next page waits to be asked.
   pp.onclick = () => { auto = false; if (playing) { try { sessionStorage.removeItem(CONTINUE) } catch {} } play(!playing) }
+  // THE EDITOR IS ASKED for the sentence on screen. FOLLOW: the reader moved the page themself while managing (back,
+  // next, a tick, an arrow key), so the editor comes along: at once without taking the focus, or, with a take not
+  // kept or words not saved, by asking first. Only a hive whose bank can say what plays (stateOf) is asked to follow:
+  // an older one reopens its editor on every ask and would drop a take in hand. Listen moving on by itself never asks.
+  // The list lights the sentence the editor holds: a newer hive says which (hc-dub-open), so the light never sits on
+  // a sentence the editor did not move to. An older hive says nothing (its editor closes by itself), so its list
+  // lights the sentence on screen, as it always did.
+  let openAt = -1
+  const markOpen = () => says.forEach((n, k) => n.classList.toggle('open', k === openAt))
+  const tells = () => { const b = bank(); return !!(b && typeof b.stateOf === 'function') }
+  el.addEventListener('hc-dub-open', (e) => { const k = e.detail && typeof e.detail.at === 'number' ? e.detail.at : -1; openAt = managing ? k : -1; markOpen() })
+  const askEditor = (follow) => {
+    const s = steps[at]
+    page.dispatchEvent(new CustomEvent('hc-sentence', { bubbles: true, detail: { key: s.key, say: sayOf(s), original: s.say, at, of: steps.length, route: location.pathname, rules: sayRules, follow } }))
+  }
+  const follows = () => { const b = bank(); return !!(b && b.editing && b.canRecord) && tells() }
+  const step = (i) => { go(i); if (follows()) askEditor(true) }
   const back = el.querySelector('[data-act=back]'), fwd = el.querySelector('[data-act=next]')
-  if (back) back.onclick = () => go(at - 1)
-  if (fwd) fwd.onclick = () => go(at + 1)
-  ticks.forEach((t, k) => { t.onclick = () => go(k) })
+  if (back) back.onclick = () => step(at - 1)
+  if (fwd) fwd.onclick = () => step(at + 1)
+  ticks.forEach((t, k) => { t.onclick = () => step(k) })
   // A press on a sentence plays from there. POINT AND CLICK TO DUB: with the
   // audio editor on, the press goes to the sentence, holds the scene, and asks
-  // the hive to record it. With no hive, or the editor off, it only plays.
+  // the hive's editor for it. With no hive, or the editor off, it only plays.
   says.forEach((n, k) => {
     n.onclick = () => {
       const b = bank()
       if (!(b && b.canRecord)) { go(k); return }
       if (playing) play(false)
       if (k !== at) go(k)
-      const s = steps[at]
-      page.dispatchEvent(new CustomEvent('hc-sentence', { bubbles: true, detail: { key: s.key, say: sayOf(s), original: s.say, at, of: steps.length, route: location.pathname, rules: sayRules } }))
+      askEditor(false)
     }
   })
   // MANAGE (jwize 2026-12-02: "a manager that allows us to edit the lines on the presentation while in the manage mode
@@ -952,8 +990,10 @@ const SCRIPT = `
   // narration panel is only for editing"), so its button is now the one switch: in the author's own hive, Manage lays
   // the scene's words over the foot of the picture a sentence at a time and opens the hive's editor on the sentence on
   // screen; a press on any other sentence edits that one, its words (typed or dictated) and its voice (recorded, added
-  // from a file, or voiced in your own voice). Pressed again, the words and the editor go. It is the hive's switch, the
-  // one the word dub throws, so it is off on every load; a visitor, and a page opened on its own, never see it.
+  // from a file, or voiced in your own voice). It is the hive's switch, the one the word dub throws, so it is off on
+  // every load; a visitor, and a page opened on its own, never see it. It SAYS what it is (jwize 2026-12-08: "make it
+  // incredibly user friendly and obvious"): the word Manage, last in the row, and Done while it is on, the one way out.
+  // A hive holding a take not kept, or words not saved, asks before it lets Done go (its bank's edit(false) holds).
   cap.addEventListener('scroll', () => cap.classList.toggle('more', cap.scrollHeight - cap.scrollTop - cap.clientHeight > 4), { passive: true })
   // EDITING is the author's own hive: a hive is here, it is not a visitor's, and its editor is here. A sealed frame
   // (foreign content in another hive, the revision viewer) hands the page a stand-in ioc with no editor in it, so a
@@ -964,21 +1004,37 @@ const SCRIPT = `
     if (armed || !manageBtn || !saysBox || !editing()) return
     armed = true
     manageBtn.hidden = false
-    let managing = false
+    const word = manageBtn.querySelector('.manage-word')
+    let pressing = false
     syncManage = (on) => {
       if (managing === on) return
       managing = on
+      // Leaving with the focus in the list (Escape there) or nowhere: it comes back to the switch.
+      const a = document.activeElement
+      const refocus = !on && (!a || a === document.body || saysBox.contains(a))
       saysBox.hidden = !on
-      manageBtn.setAttribute('aria-pressed', String(on))
+      manageBtn.classList.toggle('on', on)
+      manageBtn.setAttribute('aria-label', on ? 'Done managing' : 'Manage')
+      manageBtn.title = on ? 'Leave Manage' : 'Edit the words and the voice'
+      if (word) word.textContent = on ? 'Done' : 'Manage'
+      if (!on) { openAt = -1; markOpen() }
+      if (refocus) manageBtn.focus({ preventScroll: true })
       if (on && says[at]) saysBox.scrollTop = says[at].offsetTop - (saysBox.clientHeight - says[at].offsetHeight) / 2
+      // Turned on elsewhere (the word dub, or Manage left on from the page before): the editor opens on the
+      // sentence on screen, without taking the focus.
+      if (on && !pressing && follows()) askEditor(true)
     }
     manageBtn.onclick = () => {
       const b = bank()
       if (!b || typeof b.edit !== 'function') return
-      b.edit(!b.editing)
+      const was = !!b.editing
+      pressing = true
+      b.edit(!was)
       syncManage(!!b.editing)
-      // The editor opens on the sentence on screen, as a press on it would.
-      if (b.editing && says[at]) says[at].click()
+      pressing = false
+      // Turned on: the editor opens on the sentence on screen, as a press on it would. A Done the hive holds (a take
+      // not kept) is asked about in the editor, and the page stays where it is.
+      if (!was && b.editing && says[at]) says[at].click()
     }
   }
   armManage()
@@ -1019,9 +1075,11 @@ const SCRIPT = `
   const keys = (e) => {
     if (gone()) { removeEventListener('keydown', keys); halt(); return }
     const t = e.target
+    // Escape in the list of sentences leaves Manage, as Done does (the list answers Escape itself: data-escape-local).
+    if (e.key === 'Escape' && managing && t instanceof Element && t.closest('.says')) { e.preventDefault(); if (manageBtn) manageBtn.click(); return }
     if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t && t.isContentEditable)) return
-    if (e.key === 'ArrowRight') go(at + 1)
-    else if (e.key === 'ArrowLeft') go(at - 1)
+    if (e.key === 'ArrowRight') step(at + 1)
+    else if (e.key === 'ArrowLeft') step(at - 1)
     else if (e.key === ' ' && !(t instanceof HTMLButtonElement) && !(t instanceof HTMLAnchorElement)) { e.preventDefault(); play(!playing) }
   }
   addEventListener('keydown', keys)
@@ -1086,7 +1144,7 @@ const sceneHtml = (sc) => {
     <div class="dock">${sc.link ? `
       <a class="cta" href="${esc(sc.link.href)}" target="_blank" rel="noopener">${esc(sc.link.label)}${icon('external')}</a>` : ''}
       <div class="caption" aria-live="polite"><p></p></div>
-      <ol class="says" hidden aria-label="The words of this scene, a sentence at a time">${sc.steps.map(s => `<li><button type="button" class="say">${esc(s.say)}</button></li>`).join('')}</ol>
+      <ol class="says" hidden data-escape-local aria-label="The words of this scene, a sentence at a time">${sc.steps.map((s, k) => `<li><button type="button" class="say"><span class="n">${String(k + 1).padStart(2, '0')}</span><span class="t">${esc(s.say)}</span><span class="tag"></span></button></li>`).join('')}</ol>
       <nav class="transport" aria-label="Play">
         <button type="button" class="ib pp${voiced ? ' lead' : ''}" aria-label="Play">${icon('play', 'i-play')}${icon('pause', 'i-pause')}<span class="lead-text">Listen${sc.minutes ? ` · ${esc(sc.minutes)}` : ''}</span></button>${sc.steps.length > 1 ? `
         <button type="button" class="ib" data-act="back" aria-label="Back">${icon('left')}</button>
@@ -1094,8 +1152,9 @@ const sceneHtml = (sc) => {
         <span class="ticks">${sc.steps.map((s, k) => `<button type="button" class="tick" aria-label="${esc(`${k + 1}: ${s.say.slice(0, 60)}`)}"></button>`).join('')}</span>
         <span class="count">01 / ${String(sc.steps.length).padStart(2, '0')}</span>` : `
         <span class="ticks" aria-hidden="true"></span>`}
-        <button type="button" class="ib manage" hidden aria-pressed="false" aria-label="Manage" title="Manage: edit the words and the voice"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h6M11.5 4h2M2.5 8h2M7.5 8h6M2.5 12h7M12.5 12h1"/><circle cx="10" cy="4" r="1.5"/><circle cx="6" cy="8" r="1.5"/><circle cx="11" cy="12" r="1.5"/></svg></button>${voiced ? `
+${voiced ? `
         <button type="button" class="ib voice" aria-pressed="true" aria-label="Mute the voice">${icon('speaker', 'i-speaker')}${icon('muted', 'i-muted')}</button>` : ''}
+        <button type="button" class="ib manage" hidden aria-label="Manage" title="Edit the words and the voice"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h6M11.5 4h2M2.5 8h2M7.5 8h6M2.5 12h7M12.5 12h1"/><circle cx="10" cy="4" r="1.5"/><circle cx="6" cy="8" r="1.5"/><circle cx="11" cy="12" r="1.5"/></svg><span class="manage-word">Manage</span></button>
       </nav>
     </div>
     <script type="application/json">${JSON.stringify(steps).replace(/</g, '\\u003c')}</script>

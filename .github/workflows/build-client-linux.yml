@@ -131,7 +131,7 @@ jobs:
       # reader. See scripts/stage-host-shell.mjs.
       - name: Install workspace dependencies
         working-directory: src
-        run: npm install
+        run: npm ci
 
       - name: Build hypercomb-core
         working-directory: src
