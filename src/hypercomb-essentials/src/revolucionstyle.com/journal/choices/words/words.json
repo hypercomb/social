@@ -9,7 +9,10 @@
     "journal.choices.too-long": "That answer is too long to offer: {max} characters at most.",
     "journal.choices.unread": "Your earlier answers on {host} could not be read, so nothing was offered and nothing of yours was overwritten.",
     "journal.choices.moved": "Your answers on {host} changed in another place while “{value}” was being offered, so nothing was overwritten. Offer it again.",
-    "journal.choices.failed": "“{value}” was not offered: the host did not take it. Nothing of yours was overwritten."
+    "journal.choices.failed": "“{value}” was not offered: the host did not take it. Nothing of yours was overwritten.",
+    "journal.choices.cigar.house": "The house's example",
+    "journal.choices.cigar.said.one": "One person also said {words}",
+    "journal.choices.cigar.said.other": "{count} people also said {words}"
   },
   "ja": {
     "journal.choices.others": "ほかの人の回答",
@@ -21,7 +24,10 @@
     "journal.choices.too-long": "回答が長すぎて共有できません。最大 {max} 文字です。",
     "journal.choices.unread": "{host} にある以前の回答を読み込めなかったため、何も共有せず、あなたの回答も上書きしていません。",
     "journal.choices.moved": "「{value}」を共有している間に {host} のあなたの回答が別の場所で変更されたため、何も上書きしていません。もう一度共有してください。",
-    "journal.choices.failed": "「{value}」を共有できませんでした。ホストが受け付けませんでした。あなたの回答は上書きしていません。"
+    "journal.choices.failed": "「{value}」を共有できませんでした。ホストが受け付けませんでした。あなたの回答は上書きしていません。",
+    "journal.choices.cigar.house": "ハウスの見本",
+    "journal.choices.cigar.said.one": "ほかに1人が「{words}」と書いています",
+    "journal.choices.cigar.said.other": "ほかに{count}人が「{words}」と書いています"
   },
   "zh": {
     "journal.choices.others": "他人提供",
@@ -33,7 +39,10 @@
     "journal.choices.too-long": "这个答案太长，无法提供：最多 {max} 个字符。",
     "journal.choices.unread": "无法读取你在 {host} 上之前的答案，因此没有提供任何内容，也没有覆盖你的任何内容。",
     "journal.choices.moved": "在提供“{value}”时，你在 {host} 上的答案在别处被更改了，因此没有覆盖任何内容。请再提供一次。",
-    "journal.choices.failed": "未能提供“{value}”：主机没有接受。你的任何内容都没有被覆盖。"
+    "journal.choices.failed": "未能提供“{value}”：主机没有接受。你的任何内容都没有被覆盖。",
+    "journal.choices.cigar.house": "本店示例",
+    "journal.choices.cigar.said.one": "还有 1 人也写了“{words}”",
+    "journal.choices.cigar.said.other": "还有 {count} 人也写了“{words}”"
   },
   "es": {
     "journal.choices.others": "Ofrecidas por otros",
@@ -45,7 +54,10 @@
     "journal.choices.too-long": "Esa respuesta es demasiado larga para ofrecerla: {max} caracteres como máximo.",
     "journal.choices.unread": "No se pudieron leer tus respuestas anteriores en {host}, así que no se ofreció nada y no se sobrescribió nada tuyo.",
     "journal.choices.moved": "Tus respuestas en {host} cambiaron en otro lugar mientras se ofrecía «{value}», así que no se sobrescribió nada. Vuelve a ofrecerla.",
-    "journal.choices.failed": "No se ofreció «{value}»: el host no lo aceptó. No se sobrescribió nada tuyo."
+    "journal.choices.failed": "No se ofreció «{value}»: el host no lo aceptó. No se sobrescribió nada tuyo.",
+    "journal.choices.cigar.house": "Ejemplo de la casa",
+    "journal.choices.cigar.said.one": "Una persona también dijo {words}",
+    "journal.choices.cigar.said.other": "{count} personas también dijeron {words}"
   },
   "ar": {
     "journal.choices.others": "عرضها آخرون",
@@ -57,7 +69,10 @@
     "journal.choices.too-long": "هذه الإجابة أطول من أن تُعرض: {max} حرفًا على الأكثر.",
     "journal.choices.unread": "تعذّرت قراءة إجاباتك السابقة على {host}، لذلك لم يُعرض شيء ولم يُستبدل شيء مما لك.",
     "journal.choices.moved": "تغيّرت إجاباتك على {host} في مكان آخر أثناء عرض «{value}»، لذلك لم يُستبدل شيء. اعرضها مرة أخرى.",
-    "journal.choices.failed": "لم تُعرض «{value}»: لم يقبلها المضيف. لم يُستبدل شيء مما لك."
+    "journal.choices.failed": "لم تُعرض «{value}»: لم يقبلها المضيف. لم يُستبدل شيء مما لك.",
+    "journal.choices.cigar.house": "مثال من الدار",
+    "journal.choices.cigar.said.one": "قال شخص آخر أيضًا: {words}",
+    "journal.choices.cigar.said.other": "قال {count} أشخاص آخرون أيضًا: {words}"
   },
   "pt": {
     "journal.choices.others": "Oferecidas por outros",
@@ -69,7 +84,10 @@
     "journal.choices.too-long": "Essa resposta é longa demais para oferecer: no máximo {max} caracteres.",
     "journal.choices.unread": "Não foi possível ler suas respostas anteriores em {host}, então nada foi oferecido e nada seu foi sobrescrito.",
     "journal.choices.moved": "Suas respostas em {host} mudaram em outro lugar enquanto “{value}” era oferecido, então nada foi sobrescrito. Ofereça de novo.",
-    "journal.choices.failed": "“{value}” não foi oferecido: o host não o aceitou. Nada seu foi sobrescrito."
+    "journal.choices.failed": "“{value}” não foi oferecido: o host não o aceitou. Nada seu foi sobrescrito.",
+    "journal.choices.cigar.house": "Exemplo da casa",
+    "journal.choices.cigar.said.one": "Uma pessoa também disse {words}",
+    "journal.choices.cigar.said.other": "{count} pessoas também disseram {words}"
   },
   "fr": {
     "journal.choices.others": "Proposées par d'autres",
@@ -81,7 +99,10 @@
     "journal.choices.too-long": "Cette réponse est trop longue pour être proposée : {max} caractères au plus.",
     "journal.choices.unread": "Vos réponses précédentes sur {host} n'ont pas pu être lues : rien n'a donc été proposé, et rien de vous n'a été écrasé.",
     "journal.choices.moved": "Vos réponses sur {host} ont changé ailleurs pendant que « {value} » était proposé : rien n’a donc été écrasé. Proposez-le à nouveau.",
-    "journal.choices.failed": "« {value} » n’a pas été proposé : l’hôte ne l’a pas accepté. Rien de vous n’a été écrasé."
+    "journal.choices.failed": "« {value} » n’a pas été proposé : l’hôte ne l’a pas accepté. Rien de vous n’a été écrasé.",
+    "journal.choices.cigar.house": "Exemple de la maison",
+    "journal.choices.cigar.said.one": "Une personne a aussi dit {words}",
+    "journal.choices.cigar.said.other": "{count} personnes ont aussi dit {words}"
   },
   "de": {
     "journal.choices.others": "Von anderen angeboten",
@@ -93,7 +114,10 @@
     "journal.choices.too-long": "Diese Antwort ist zu lang zum Anbieten: höchstens {max} Zeichen.",
     "journal.choices.unread": "Deine früheren Antworten auf {host} konnten nicht gelesen werden. Darum wurde nichts angeboten und nichts von dir überschrieben.",
     "journal.choices.moved": "Deine Antworten auf {host} wurden an anderer Stelle geändert, während „{value}“ angeboten wurde. Darum wurde nichts überschrieben. Biete es noch einmal an.",
-    "journal.choices.failed": "„{value}“ wurde nicht angeboten: Der Host hat es nicht angenommen. Nichts von dir wurde überschrieben."
+    "journal.choices.failed": "„{value}“ wurde nicht angeboten: Der Host hat es nicht angenommen. Nichts von dir wurde überschrieben.",
+    "journal.choices.cigar.house": "Beispiel des Hauses",
+    "journal.choices.cigar.said.one": "Eine Person sagte auch {words}",
+    "journal.choices.cigar.said.other": "{count} Personen sagten auch {words}"
   },
   "ko": {
     "journal.choices.others": "다른 사람들이 제안한 답변",
@@ -105,7 +129,10 @@
     "journal.choices.too-long": "답변이 너무 길어 제안할 수 없습니다. 최대 {max}자입니다.",
     "journal.choices.unread": "{host}에 있는 이전 답변을 읽을 수 없어 아무것도 제안하지 않았고, 기존 답변도 덮어쓰지 않았습니다.",
     "journal.choices.moved": "“{value}”을(를) 제안하는 동안 {host}의 답변이 다른 곳에서 바뀌어 아무것도 덮어쓰지 않았습니다. 다시 제안해 주세요.",
-    "journal.choices.failed": "“{value}”을(를) 제안하지 못했습니다. 호스트가 받지 않았습니다. 기존 답변은 덮어쓰지 않았습니다."
+    "journal.choices.failed": "“{value}”을(를) 제안하지 못했습니다. 호스트가 받지 않았습니다. 기존 답변은 덮어쓰지 않았습니다.",
+    "journal.choices.cigar.house": "하우스의 예시",
+    "journal.choices.cigar.said.one": "다른 1명도 {words}라고 했습니다",
+    "journal.choices.cigar.said.other": "다른 {count}명도 {words}라고 했습니다"
   },
   "ru": {
     "journal.choices.others": "Предложено другими",
@@ -117,7 +144,10 @@
     "journal.choices.too-long": "Этот ответ слишком длинный, чтобы его предложить: не больше {max} символов.",
     "journal.choices.unread": "Не удалось прочитать ваши прежние ответы на {host}, поэтому ничего не предложено и ничего вашего не перезаписано.",
     "journal.choices.moved": "Пока предлагалось «{value}», ваши ответы на {host} изменились в другом месте, поэтому ничего не перезаписано. Предложите ещё раз.",
-    "journal.choices.failed": "«{value}» не предложено: хост не принял его. Ничего вашего не перезаписано."
+    "journal.choices.failed": "«{value}» не предложено: хост не принял его. Ничего вашего не перезаписано.",
+    "journal.choices.cigar.house": "Пример от дома",
+    "journal.choices.cigar.said.one": "Ещё один человек написал: {words}",
+    "journal.choices.cigar.said.other": "Ещё человек: {count}. Они написали: {words}"
   },
   "hi": {
     "journal.choices.others": "दूसरों के सुझाए उत्तर",
@@ -129,7 +159,10 @@
     "journal.choices.too-long": "यह उत्तर पेश करने के लिए बहुत लंबा है: अधिकतम {max} अक्षर।",
     "journal.choices.unread": "{host} पर आपके पिछले उत्तर पढ़े नहीं जा सके, इसलिए कुछ भी पेश नहीं किया गया और आपका कुछ भी नहीं मिटाया गया।",
     "journal.choices.moved": "“{value}” पेश करते समय {host} पर आपके उत्तर किसी और जगह बदल गए, इसलिए कुछ भी नहीं मिटाया गया। इसे फिर से पेश करें।",
-    "journal.choices.failed": "“{value}” पेश नहीं किया गया: होस्ट ने इसे स्वीकार नहीं किया। आपका कुछ भी नहीं मिटाया गया।"
+    "journal.choices.failed": "“{value}” पेश नहीं किया गया: होस्ट ने इसे स्वीकार नहीं किया। आपका कुछ भी नहीं मिटाया गया।",
+    "journal.choices.cigar.house": "हाउस का उदाहरण",
+    "journal.choices.cigar.said.one": "एक और व्यक्ति ने भी {words} कहा",
+    "journal.choices.cigar.said.other": "{count} और लोगों ने भी {words} कहा"
   },
   "id": {
     "journal.choices.others": "Ditawarkan orang lain",
@@ -141,7 +174,10 @@
     "journal.choices.too-long": "Jawaban itu terlalu panjang untuk ditawarkan: paling banyak {max} karakter.",
     "journal.choices.unread": "Jawaban Anda sebelumnya di {host} tidak dapat dibaca, jadi tidak ada yang ditawarkan dan tidak ada milik Anda yang ditimpa.",
     "journal.choices.moved": "Jawaban Anda di {host} berubah di tempat lain saat “{value}” sedang ditawarkan, jadi tidak ada yang ditimpa. Tawarkan lagi.",
-    "journal.choices.failed": "“{value}” tidak ditawarkan: host tidak menerimanya. Tidak ada milik Anda yang ditimpa."
+    "journal.choices.failed": "“{value}” tidak ditawarkan: host tidak menerimanya. Tidak ada milik Anda yang ditimpa.",
+    "journal.choices.cigar.house": "Contoh dari rumah",
+    "journal.choices.cigar.said.one": "Satu orang juga menyebut {words}",
+    "journal.choices.cigar.said.other": "{count} orang juga menyebut {words}"
   },
   "tr": {
     "journal.choices.others": "Başkalarının önerdikleri",
@@ -153,7 +189,10 @@
     "journal.choices.too-long": "Bu cevap önermek için çok uzun: en fazla {max} karakter.",
     "journal.choices.unread": "{host} üzerindeki önceki cevaplarınız okunamadı; bu yüzden hiçbir şey önerilmedi ve sizin hiçbir şeyinizin üzerine yazılmadı.",
     "journal.choices.moved": "“{value}” önerilirken {host} üzerindeki cevaplarınız başka bir yerde değişti; bu yüzden hiçbir şeyin üzerine yazılmadı. Yeniden önerin.",
-    "journal.choices.failed": "“{value}” önerilmedi: sunucu bunu kabul etmedi. Sizin hiçbir şeyinizin üzerine yazılmadı."
+    "journal.choices.failed": "“{value}” önerilmedi: sunucu bunu kabul etmedi. Sizin hiçbir şeyinizin üzerine yazılmadı.",
+    "journal.choices.cigar.house": "Evin örneği",
+    "journal.choices.cigar.said.one": "Bir kişi daha {words} dedi",
+    "journal.choices.cigar.said.other": "{count} kişi daha {words} dedi"
   },
   "it": {
     "journal.choices.others": "Proposte da altri",
@@ -165,6 +204,9 @@
     "journal.choices.too-long": "Questa risposta è troppo lunga da proporre: al massimo {max} caratteri.",
     "journal.choices.unread": "Non è stato possibile leggere le tue risposte precedenti su {host}, quindi non è stato proposto nulla e nulla di tuo è stato sovrascritto.",
     "journal.choices.moved": "Le tue risposte su {host} sono cambiate altrove mentre «{value}» veniva proposto, quindi nulla è stato sovrascritto. Proponilo di nuovo.",
-    "journal.choices.failed": "«{value}» non è stato proposto: l’host non l’ha accettato. Nulla di tuo è stato sovrascritto."
+    "journal.choices.failed": "«{value}» non è stato proposto: l’host non l’ha accettato. Nulla di tuo è stato sovrascritto.",
+    "journal.choices.cigar.house": "Esempio della casa",
+    "journal.choices.cigar.said.one": "Anche un'altra persona ha detto {words}",
+    "journal.choices.cigar.said.other": "Anche altre {count} persone hanno detto {words}"
   }
 }

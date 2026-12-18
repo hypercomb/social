@@ -8,21 +8,33 @@
 // is taken back off the page and can be tried again; the aspects are the
 // room's, found through the resolve seam as they stand on the tile (a trait
 // the tile was given, a module the tile names), and their drawer is the
-// choices seam's; the cigar is kept as its record and the entry names it;
+// choices seam's; the cigar is chosen the one way a cigar is chosen anywhere
+// (the humidor's offer: the catalog's cards, the few laid nearest, the
+// house's examples while nobody has written one), in that same drawer, and
+// is kept as its record with the entry naming it; that one way is asked of
+// the artifact naming the entry only where it wears the path, never of a
+// copy; a card that could not be kept names nothing; the drawer is asked on
+// the tile's journal, so the cigars written before are heard;
 // nothing out for one tile answers into another; Escape closes a drawer
 // before the page and gives the focus back to the line; a reader changes
 // nothing; the hive's keys are held while the page is up; a language heard
 // at once on opening is not a change; "Begin an entry" keeps the page up and
 // opens it on the tile the entry seam made.
 
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EffectBus } from '@hypercomb/core'
 import type { CatalogCigar } from '../../cigar/catalog-sources.js'
 import { makeCigarRecord, type CigarWords, type MadeCigarRecord } from '../../cigar/cigar-record.js'
 import type { DecorArtifact, DecorChoice } from '../../decor/kit/decor.js'
-import type { SceneChoicesAsk } from '../../decor/scene/seams/choices.js'
+import { sceneChoices, type SceneChoicesAsk } from '../../decor/scene/seams/choices.js'
 import { sceneResolve } from '../../decor/scene/seams/resolve.js'
 import { sceneTraits } from '../../decor/scene/seams/traits.js'
+import type { MatchEntry } from '../../discovery/match.js'
+import { cigarChooser } from '../choices/cigar-chooser.js'
+import { houseCigars } from '../choices/house-cigars.js'
 import type { Journal } from '../entry/journal-document.js'
 import type { EntryKept, EntryRead, JournalFields } from '../entry/journal-store.js'
 import { FLAT_JOURNAL_HOST_ID, FLAT_JOURNAL_OWNER, FlatJournalMount, type FlatJournalDeps } from './flat-journal-mount.js'
@@ -55,6 +67,14 @@ function setup(over: {
   readOnly?: boolean
   catalog?: FlatJournalDeps['catalog']
   resolve?: FlatJournalDeps['resolve']
+  /** The entries the cards laid nearest are found among. */
+  entries?: FlatJournalDeps['entries']
+  /** What the artifact naming the entry offers, in place of the seal's bare aspect. */
+  namer?: DecorArtifact['aspect']
+  /** The one path, handed in whole. */
+  chooser?: FlatJournalDeps['chooser']
+  /** Put the room's real drawer up, in place of the one the spec answers by hand. */
+  drawer?: boolean
 } = {}) {
   let held: JournalFields = { when: WHEN, aspects: { strength: ['full'] } }
   const read = vi.fn(async (_at: readonly string[], _options?: unknown): Promise<EntryRead> =>
@@ -71,7 +91,7 @@ function setup(over: {
   })
   const artifacts = [
     artifact('card', 'header'),
-    artifact('humidor', 'seal', { part: 'Cigar', names: true, choices: () => [] }),
+    artifact('humidor', 'seal', over.namer ?? { part: 'Cigar', names: true, choices: () => [] }),
     artifact('strength', 'prop', { part: 'Strength', choices: () => STRENGTH }),
     artifact('pairing', 'prop', { part: 'Pairing', choices: () => PAIRING }),
     artifact('flavour', 'tool', { part: 'Flavour', choices: () => [] }),
@@ -93,7 +113,7 @@ function setup(over: {
   const closed = vi.fn()
   const choices = {
     answers: vi.fn(async (_carried: string, aspect: NonNullable<DecorArtifact['aspect']>) => [...await aspect.choices()]),
-    offer: vi.fn((ask: SceneChoicesAsk) => { asks.push(ask); return { close: closed } }),
+    offer: vi.fn((ask: SceneChoicesAsk) => { asks.push(ask); return over.drawer ? sceneChoices.offer(ask) : { close: closed } }),
   }
   const begin = vi.fn()
   const deps: FlatJournalDeps = {
@@ -102,6 +122,8 @@ function setup(over: {
     resolve: resolve as never,
     choices,
     ...(over.catalog ? { catalog: over.catalog } : { catalog: () => undefined }),
+    ...(over.entries ? { entries: over.entries } : {}),
+    ...(over.chooser ? { chooser: over.chooser } : {}),
     resource: async () => null,
     hold: async () => 'h'.repeat(64),
     ratingWords: async () => ['draw', 'burn'],
@@ -423,7 +445,7 @@ describe('drawers', () => {
     if (!made.ok) throw new Error('record')
     let done: (value: MadeCigarRecord) => void = () => undefined
     const catalog = { load: async () => undefined, cigars: () => [], keep: vi.fn(() => new Promise<MadeCigarRecord>(resolve => { done = resolve })) }
-    const { mount, keep } = setup({ catalog: () => catalog })
+    const { mount, keep } = setup({ catalog: () => catalog, drawer: true })
     mount.open(['cigars', 'friday'])
     await flush()
     pressOn(mount, 'band')
@@ -444,32 +466,269 @@ describe('drawers', () => {
     expect(keep).not.toHaveBeenCalled()
     mount.close()
   })
+})
+
+describe('choosing the cigar: the one way a cigar is chosen', () => {
+  const E = (n: number): string => n.toString(16).padStart(64, '0')
+
+  const record = async (words: CigarWords) => {
+    const made = await makeCigarRecord(words)
+    if (!made.ok) throw new Error(made.refusal.code)
+    return made
+  }
+
+  /** A catalog that keeps as the hive's does: the record made, and the cigar held from then on. */
+  const catalogOf = (held: CatalogCigar[] = []) => {
+    const keep = vi.fn(async (written: CigarWords): Promise<MadeCigarRecord> => {
+      const made = await makeCigarRecord(written)
+      if (made.ok && !held.some(one => one.sig === made.sig)) held.push({ sig: made.sig, record: made.record, written, sources: ['mine'], hosts: [] })
+      return made
+    })
+    return { load: vi.fn(async () => undefined), cigars: () => held, keep }
+  }
 
   it('keeps a cigar chosen from the catalog as its record, and the entry names it', async () => {
-    const made = await makeCigarRecord({ brand: 'Padrón', line: '1964 Anniversary', vitola: 'Torpedo', wrapper: 'Maduro' })
-    if (!made.ok) throw new Error('record')
+    const made = await record({ brand: 'Padrón', line: '1964 Anniversary', vitola: 'Torpedo', wrapper: 'Maduro' })
     const cigar: CatalogCigar = { sig: made.sig, record: made.record, sources: ['mine'], hosts: [] }
     const kept = vi.fn(async (_written: CigarWords): Promise<MadeCigarRecord> => made)
     const catalog = { load: async () => undefined, cigars: () => [cigar], keep: kept }
-    const { mount, keep } = setup({ catalog: () => catalog })
+    const { mount, keep } = setup({ catalog: () => catalog, drawer: true })
     mount.open(['cigars', 'friday'])
     await flush()
     pressOn(mount, 'cigar')
     await flush()
-    const card = [...document.querySelectorAll<HTMLElement>('[role="option"], button')].find(one => one.textContent?.includes('padrón'))
+    const card = [...document.querySelectorAll<HTMLElement>('.hc-journal-picker-option')].find(one => one.textContent?.includes('Padrón 1964 Anniversary Torpedo'))
     expect(card, 'the cigar is dealt in the drawer').toBeTruthy()
+    // It says where it came from, and its wrapper, under its name.
+    expect(card!.textContent).toContain('Written by you')
+    expect(card!.textContent).toContain('Maduro')
     card!.click()
     await flush()
+    // Kept by words that make exactly its record: nothing is held under another signature.
     expect(kept).toHaveBeenCalledOnce()
+    expect((await record(kept.mock.calls[0]![0])).sig).toBe(made.sig)
     expect(keep.mock.calls.at(-1)![1].fields.cigar).toBe(made.sig)
-    expect(keyed(mount.page!.element, 'band')?.textContent).toContain('padrón')
+    expect(keyed(mount.page!.element, 'band')?.textContent?.toLowerCase()).toContain('padrón')
     // The cigar wears its bands now.
     expect(mount.page!.element.querySelector('.hc-jflat-cigar-bands')).toBeTruthy()
     mount.close()
   })
 
+  it('opens the same drawer the aspects open, on the one path\'s offer, with the cigar the entry names chosen', async () => {
+    const [padron, cohiba] = [await record({ brand: 'Padrón', vitola: 'Torpedo' }), await record({ brand: 'Cohiba', line: 'Siglo VI' })]
+    const held: CatalogCigar[] = [
+      { sig: padron.sig, record: padron.record, written: { brand: 'Padrón', vitola: 'Torpedo' }, sources: ['mine'], hosts: [] },
+      { sig: cohiba.sig, record: cohiba.record, written: { brand: 'Cohiba', line: 'Siglo VI' }, sources: ['shared'], hosts: [] },
+    ]
+    const catalog = catalogOf(held)
+    const { mount, asks, choices } = setup({
+      catalog: () => catalog,
+      read: { from: 'journal', sig: ENTRY_SIG, journal: journal({ when: WHEN, cigar: padron.sig }), text: '', wordsHeld: true },
+    })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'band')
+    await flush()
+    expect(choices.offer).toHaveBeenCalledOnce()
+    const ask = asks[0]!
+    expect(ask.artifact).toMatchObject({ name: 'humidor', label: flatEnglish('journal.flat.cigar.title'), aspect: { names: true } })
+    expect(ask.one).toBe(true)
+    expect(ask.chosen).toEqual([padron.sig])
+    // What is dealt is what the path deals for this catalog: no list of the page's own.
+    expect(ask.choices).toEqual(await cigarChooser({ catalog: () => catalog }).choices())
+    expect(ask.choices.map(card => [card.label, card.id])).toEqual([['Padrón Torpedo', padron.sig], ['Cohiba Siglo VI', cohiba.sig]])
+    expect((ask.choices as readonly { note?: string }[]).map(card => card.note)).toEqual(['Written by you', 'Offered by others'])
+    mount.close()
+  })
+
+  it('lays the suggestions nearest, from the same offer: cigars whose smokers said what this entry says', async () => {
+    const [padron, cohiba, oliva] = [
+      await record({ brand: 'Padrón', vitola: 'Torpedo' }), await record({ brand: 'Cohiba', line: 'Siglo VI' }), await record({ brand: 'Oliva', line: 'Serie V' }),
+    ]
+    const held: CatalogCigar[] = [padron, cohiba, oliva].map(made => ({ sig: made.sig, record: made.record, sources: ['shared'], hosts: [] }))
+    held[1] = { ...held[1]!, written: { brand: 'Cohiba', line: 'Siglo VI' } }
+    const catalog = catalogOf(held)
+    // The entry says `strength: full`: two people who smoked the Cohiba said so too, nobody who smoked the others.
+    const entries: MatchEntry[] = [
+      { sig: E(1), cigar: cohiba.sig, by: 'ana', aspects: { strength: ['full'] } },
+      { sig: E(2), cigar: cohiba.sig, by: 'ben', aspects: { strength: ['full'] } },
+      { sig: E(3), cigar: padron.sig, by: 'cleo', aspects: { strength: ['mild'] } },
+    ]
+    const { mount, asks } = setup({ catalog: () => catalog, entries: () => entries, drawer: true })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'band')
+    await flush()
+    const ask = asks[0]!
+    expect(ask.suggestions?.map(card => card.id)).toEqual([cohiba.sig])
+    expect((ask.suggestions![0] as { note?: string }).note).toBe('Offered by others · 2 people also said full')
+    // Each cigar once: the one laid nearest is not dealt again among the rest.
+    expect(ask.choices.map(card => card.id)).toEqual([padron.sig, oliva.sig])
+    // The very drawer the path deals, asked the same way.
+    const same = await cigarChooser({ catalog: () => catalog, wanted: () => undefined })
+      .drawer({ entries, read: word => (word === 'strength' ? ['full'] : []) })
+    expect({ choices: ask.choices, suggestions: ask.suggestions }).toEqual({ choices: same.items, suggestions: same.suggestions })
+    // On the page: under the drawer's own heading for what is laid nearest.
+    const nearest = document.querySelector<HTMLElement>('.hc-journal-picker-nearest')
+    expect(nearest, 'the suggestions have a row of their own').toBeTruthy()
+    expect(nearest!.textContent).toContain('Cohiba Siglo VI')
+    expect(nearest!.textContent).toContain('2 people also said full')
+    expect(nearest!.textContent).not.toContain('Padrón')
+    mount.close()
+  })
+
+  it('with a catalog nobody has written a cigar in, offers the house\'s examples, and choosing one puts a cigar record on the entry', async () => {
+    const catalog = catalogOf()
+    const { mount, keep } = setup({ catalog: () => catalog, drawer: true })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'cigar')
+    await flush()
+    const house = await houseCigars()
+    const cards = [...document.querySelectorAll<HTMLElement>('.hc-journal-picker-option')]
+    expect(cards.length).toBe(house.length)
+    for (const card of cards) {
+      expect(card.textContent).toContain('Revolución')
+      // Each says that it is the house's example: none passes for a cigar somebody wrote or offered.
+      expect(card.textContent).toContain('The house\'s example')
+      expect(card.textContent).not.toContain('Written by you')
+      expect(card.textContent).not.toContain('Offered by others')
+    }
+    // A way to name your own stands beside them.
+    expect(document.querySelector('.hc-journal-picker-write')).toBeTruthy()
+    const toro = house.find(one => one.words.vitola === 'Toro')!
+    cards.find(card => card.textContent?.includes('Toro'))!.click()
+    await flush()
+    expect(catalog.keep).toHaveBeenCalledWith(toro.words)
+    expect(keep).toHaveBeenCalledOnce()
+    expect(keep.mock.calls[0]![1].fields.cigar).toBe(toro.sig)
+    expect(toro.sig).toMatch(/^[0-9a-f]{64}$/)
+    expect(keyed(mount.page!.element, 'band')?.textContent).toContain('Revolución')
+    expect(mount.page!.element.querySelector('.hc-jflat-cigar-bands')).toBeTruthy()
+    // Opened again, the catalog holds the one chosen: it and the others are all still there, each still
+    // saying that it is the house's example. None vanished, and none reads as a cigar the participant wrote.
+    pressOn(mount, 'band')
+    await flush()
+    const again = [...document.querySelectorAll<HTMLElement>('.hc-journal-picker-option')]
+    expect(again.length).toBe(house.length)
+    for (const card of again) {
+      expect(card.textContent).toContain('The house\'s example')
+      expect(card.textContent).not.toContain('Written by you')
+    }
+    mount.close()
+  })
+
+  it('makes up no cigar where the hive has no catalog: the drawer still opens, on the blank card', async () => {
+    const { mount, asks } = setup({ drawer: true })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'cigar')
+    await flush()
+    expect(asks).toHaveLength(1)
+    expect(asks[0]!.choices).toEqual([])
+    expect(asks[0]!.suggestions).toBeUndefined()
+    expect(document.querySelector('.hc-journal-picker-write')).toBeTruthy()
+    mount.close()
+  })
+
+  it('asks the path of the artifact naming the entry on this tile where it wears it: the same offer, with what that artifact pencils', async () => {
+    const made = await record({ brand: 'Tatuaje', line: 'Black', vitola: 'Toro' })
+    const catalog = catalogOf([{ sig: made.sig, record: made.record, written: { brand: 'Tatuaje', line: 'Black', vitola: 'Toro' }, sources: ['mine'], hosts: [] }])
+    // The tile's own humidor: the one path, spread into its aspect, pencilling its vitola's measure.
+    const worn = cigarChooser({ catalog: () => catalog, pencilled: () => ['6 in × 50'], wanted: () => undefined })
+    const drawer = vi.fn(worn.drawer)
+    const chose = vi.fn(worn.chose)
+    const { mount, asks, keep } = setup({ catalog: () => catalog, namer: { part: 'Cigar', names: true, ...worn, drawer, chose } as never })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'band')
+    await flush()
+    // Asked with what this entry says, as the room's draft reads it, and on the journal the entry is in.
+    const asked = drawer.mock.calls[0]![0]!
+    expect(asked.read!('strength')).toEqual(['full'])
+    expect(asked.read!('cigar')).toEqual([])
+    expect(asked.journal).toEqual(['cigars'])
+    expect(asks[0]!.choices.map(card => [card.label, card.id, (card as { note?: string }).note])).toEqual([['Tatuaje Black Toro', made.sig, 'Written by you · 6 in × 50']])
+    asks[0]!.chose({ label: 'Tatuaje Black Toro', id: made.sig })
+    await flush()
+    expect(chose).toHaveBeenCalledOnce()
+    expect(keep.mock.calls.at(-1)![1].fields.cigar).toBe(made.sig)
+    mount.close()
+  })
+
+  it('never asks a copy of the offer an artifact keeps: one that does not wear the path is passed over for the path itself', async () => {
+    const made = await record({ brand: 'Tatuaje', line: 'Black' })
+    const drawer = vi.fn(async (_ask?: unknown) => ({ items: [{ label: 'Tatuaje Black', id: made.sig, note: 'from a copy' }], suggestions: [] }))
+    const chose = vi.fn(async (choice: DecorChoice) => String(choice.id))
+    const catalog = catalogOf()
+    const { mount, asks, keep } = setup({ catalog: () => catalog, namer: { part: 'Cigar', names: true, choices: () => [], drawer, chose } as never })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'band')
+    await flush()
+    const house = await houseCigars()
+    expect(asks[0]!.choices.map(card => card.id)).toEqual(house.map(one => one.sig))
+    asks[0]!.chose({ label: asks[0]!.choices[0]!.label, id: house[0]!.sig })
+    await flush()
+    expect(drawer).not.toHaveBeenCalled()
+    expect(chose).not.toHaveBeenCalled()
+    expect(keep.mock.calls.at(-1)![1].fields.cigar).toBe(house[0]!.sig)
+    mount.close()
+  })
+
+  it('names nothing on the entry, and says so, where the cigar chosen could not be kept', async () => {
+    const made = await record({ brand: 'Padrón', line: '1926' })
+    const failing = {
+      load: async () => undefined,
+      cigars: (): CatalogCigar[] => [{ sig: made.sig, record: made.record, sources: ['shared'], hosts: [] }],
+      keep: vi.fn(async (_written: CigarWords): Promise<MadeCigarRecord> => { throw new Error('store') }),
+    }
+    const { mount, asks, keep } = setup({ catalog: () => failing })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'band')
+    await flush()
+    asks[0]!.chose({ label: asks[0]!.choices[0]!.label, id: made.sig })
+    await flush()
+    expect(failing.keep).toHaveBeenCalledOnce()
+    expect(keep).not.toHaveBeenCalled()
+    expect(mount.fields?.cigar).toBeUndefined()
+    expect(mount.page!.element.querySelector('[role="alert"], [role="status"]')?.textContent).toContain(flatEnglish('journal.flat.state.failed'))
+    // A card whose id names no cigar offered here: the same, from a drawer opened again.
+    pressOn(mount, 'band')
+    await flush()
+    expect(asks).toHaveLength(2)
+    asks[1]!.chose({ label: 'Nobody', id: 'c'.repeat(64) })
+    await flush()
+    expect(failing.keep).toHaveBeenCalledOnce()
+    expect(keep).not.toHaveBeenCalled()
+    expect(mount.fields?.cigar).toBeUndefined()
+    mount.close()
+  })
+
+  it('opens the drawer on the tile\'s journal: the cigars its entries name are heard as the participant\'s, and dealt', async () => {
+    const made = await record({ brand: 'Oliva', line: 'Serie V' })
+    const held: CatalogCigar[] = []
+    const hearEntries = vi.fn(async (entries: readonly { readonly cigar?: string }[]) => {
+      if (entries.some(entry => entry.cigar === made.sig) && !held.length) held.push({ sig: made.sig, record: made.record, sources: ['mine'], hosts: [] })
+      return entries.length
+    })
+    const catalog = { ...catalogOf(held), hearEntries }
+    const own = vi.fn(async (_journal: readonly string[]) => [{ cigar: made.sig }])
+    const { mount, asks } = setup({ catalog: () => catalog, chooser: cigarChooser({ catalog: () => catalog, own, wanted: () => undefined }) })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'band')
+    await flush()
+    // The journal is the entry's parent. After a reload the catalog held nothing: what the entries name is back.
+    expect(own).toHaveBeenCalledWith(['cigars'])
+    expect(hearEntries).toHaveBeenCalledWith([{ cigar: made.sig }])
+    expect(asks[0]!.choices.map(card => card.id)).toEqual([made.sig])
+    mount.close()
+  })
+
   it('takes words written on the drawer\'s blank card to the band, and puts the band written there on', async () => {
-    const { mount, keep } = setup()
+    const { mount, keep } = setup({ drawer: true })
     mount.open(['cigars', 'friday'])
     await flush()
     pressOn(mount, 'band')
@@ -491,5 +750,47 @@ describe('drawers', () => {
     expect(keep.mock.calls.at(-1)![1].fields.cigar).toMatch(/^[0-9a-f]{64}$/)
     expect(keyed(mount.page!.element, 'band')?.textContent?.toLowerCase()).toContain('arturo fuente')
     mount.close()
+  })
+
+  it('reads the words written as a cigar\'s: a maker the catalog knows, then its line', async () => {
+    const padron = await record({ brand: 'Padrón', line: '1964 Anniversary' })
+    const catalog = catalogOf([{ sig: padron.sig, record: padron.record, written: { brand: 'Padrón', line: '1964 Anniversary' }, sources: ['mine'], hosts: [] }])
+    const { mount, asks, keep } = setup({ catalog: () => catalog })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'band')
+    await flush()
+    asks[0]!.chose({ label: 'Padrón 1926 Serie' })
+    await flush()
+    expect((keyed(mount.page!.element, 'band-brand') as HTMLInputElement).value).toBe('Padrón')
+    expect((keyed(mount.page!.element, 'band-line') as HTMLInputElement).value).toBe('1926 Serie')
+    // Nothing is kept until the band is put on.
+    expect(catalog.keep).not.toHaveBeenCalled()
+    expect(keep).not.toHaveBeenCalled()
+    mount.close()
+  })
+
+  it('lets a cigar drawer out for one tile answer nothing into another', async () => {
+    const catalog = catalogOf()
+    const { mount, asks, keep } = setup({ catalog: () => catalog })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'band')
+    await flush()
+    mount.open(['cigars', 'saturday'])
+    await flush()
+    asks[0]!.chose({ label: asks[0]!.choices[0]!.label, id: asks[0]!.choices[0]!.id! })
+    await flush()
+    expect(catalog.keep).not.toHaveBeenCalled()
+    expect(keep).not.toHaveBeenCalled()
+    mount.close()
+  })
+
+  it('keeps no list of cigars of its own, and no shim onto the catalog', () => {
+    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'flat-journal-mount.ts'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    expect(source).not.toContain('CigarCatalogService')
+    expect(source).not.toMatch(/\.cigars\(/)
+    expect(source).not.toMatch(/openPickerPanel|catalogSourceKey|cigarLine|makeCigarRecord/)
   })
 })

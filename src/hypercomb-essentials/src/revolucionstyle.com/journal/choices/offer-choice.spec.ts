@@ -258,7 +258,9 @@ describe('shared choices: what an offer says', () => {
     const fragment = JSON.parse(readFileSync(join(here, 'words', 'words.json'), 'utf8')) as Record<string, Record<string, string>>
     for (const [locale, table] of Object.entries(fragment)) {
       for (const [key, text] of Object.entries(table)) {
-        for (const [, name] of text.matchAll(/\{(\w+)\}/g)) expect(['value', 'host', 'max'], `${locale} ${key}`).toContain(name)
+        // The offer of cigars says its own words in this fragment (cigar-offer.ts), handed a count and the words said.
+        const handed = key.startsWith('journal.choices.cigar.') ? ['count', 'words'] : ['value', 'host', 'max']
+        for (const [, name] of text.matchAll(/\{(\w+)\}/g)) expect(handed, `${locale} ${key}`).toContain(name)
       }
     }
   })

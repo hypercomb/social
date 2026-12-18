@@ -32,11 +32,25 @@
 //     aspect's tile, then the artifact's own), and they are offered in the
 //     same drawer (`offer`), which hands the flavour aspect to the flavour
 //     wheel and takes back what the wheel lets go of.
-//   · THE CIGAR is chosen from the cigars the hive knows (the cigar catalog:
-//     yours and those others offered, each marked by where it came from) in
-//     the picker panel every picker opens in, or written by hand on a band.
-//     Either way it is kept as its record (CT5), its bytes held under its
-//     signature, and the entry names that signature.
+//   · THE CIGAR is chosen the one way a cigar is chosen anywhere (W3-R13):
+//     the humidor's offer, which is one path (journal/choices/
+//     cigar-chooser.ts). The page keeps no list of cigars: the catalog's
+//     cigars as cards, each saying where it came from, the few laid nearest
+//     for what this entry already says, and the house's examples while
+//     nobody has written a cigar. The path is asked of the artifact that
+//     names the entry on this tile (the humidor, or whatever module the tile
+//     put in its place, D-38) where that one WEARS the path (`wearsCigarPath`:
+//     the same path with what that artifact pencils on a card), and of the
+//     path itself otherwise: a copy of the offer an artifact still keeps is
+//     never a second way a cigar is chosen here. The path is told which
+//     journal the entry is in, so the cigars the participant wrote before
+//     are theirs to choose again. The cards are dealt in the same drawer
+//     the aspects open (scene/seams/choices.ts `offer`). A card chosen is
+//     kept by that path as its record (CT5) and the entry names its
+//     signature; a card that could not be kept names nothing. Words written
+//     on the blank card are read as a cigar's (maker, line, vitola) and laid
+//     on the band to be finished by hand; the band put on is kept by the
+//     same path.
 //   · THE MARKS are the rating words of the journal's default form
 //     (offer/post-form.json, through `defaultJournalForm`), with any word the
 //     entry already holds first.
@@ -55,19 +69,20 @@
 
 import { EffectBus } from '@hypercomb/core'
 import { isPublishedVisitorShell } from '../../../sharing/behavior-enablement.js'
-import { catalogSourceKey, type CatalogCigar } from '../../cigar/catalog-sources.js'
-import { cigarRecordRefusal, makeCigarRecord, parseCigarRecord, type CigarWords, type MadeCigarRecord } from '../../cigar/cigar-record.js'
-import { DECOR_REGISTRY_KEY, JOURNAL_VIEW, type DecorArtifact, type DecorChoice, type DecorRegistry } from '../../decor/kit/decor.js'
-import { openPickerPanel, placePickerPanel, type PickerPanel } from '../../decor/kit/picker-panel/picker-panel.js'
-import type { PickerItem } from '../../decor/kit/picker-panel/picker-match.js'
+import { catalogNow, cigarCatalog, type CatalogView } from '../../cigar/catalog-view.js'
+import { parseCigarRecord, type CigarWords } from '../../cigar/cigar-record.js'
+import { DECOR_REGISTRY_KEY, JOURNAL_VIEW, type DecorArtifact, type DecorChoice, type DecorRegistry, type DecorValue } from '../../decor/kit/decor.js'
 import { sceneChoices, type SceneChoices, type SceneChoicesPanel } from '../../decor/scene/seams/choices.js'
 import { sceneResolve, type SceneResolve } from '../../decor/scene/seams/resolve.js'
 import { journalSubWordAt, journalSubWordEffect, type JournalSubWordAsked } from '../../decor/scene/sub-words.js'
+import type { MatchEntry } from '../../discovery/match.js'
+import { cigarChooser, cigarOfferEnglish, wearsCigarPath, type CigarChooser, type CigarChooserAsk } from '../choices/cigar-chooser.js'
+import { CIGAR_WORD } from '../choices/cigar-offer.js'
+import { houseCigars } from '../choices/house-cigars.js'
 import { entryTitle } from '../entry/entry-create.js'
 import { journalRefusal } from '../entry/journal-document.js'
 import { JOURNAL_STORE_KEY, type EntryKept, type EntryRead, type EntryReadOptions, type JournalFields } from '../entry/journal-store.js'
 import { defaultJournalForm } from '../offer/journal-form.js'
-import { cigarLine } from '../wall/wall-read.js'
 import {
   FLAT_MINUTES, FLAT_RATINGS, aspectOfKey, answerOf, cigarOf, fieldsOf, isWheelWord, linesOf, minutesShown,
   ratingWords, ratingsOf, ratingsShown, shelfOf, storedOf, withAnswer, withMinutes, withRating, withoutAnswer,
@@ -95,7 +110,7 @@ const HOST_STYLE =
   'z-index:60001;overflow:hidden;'
 
 const STORE_KEY = '@hypercomb.social/Store'
-const CATALOG_KEY = '@revolucionstyle.com/CigarCatalogService'
+const SIG = /^[0-9a-f]{64}$/
 
 /** The store an entry is read and kept through, as far as this page asks of it. */
 export interface FlatEntryStore {
@@ -103,12 +118,9 @@ export interface FlatEntryStore {
   keep(at: readonly string[], change: { readonly fields: JournalFields; readonly text?: string }): Promise<EntryKept>
 }
 
-/** The cigar catalog, as far as this page asks of it. */
-export interface FlatCatalog {
-  load(): Promise<void>
-  cigars(query?: string): readonly CatalogCigar[]
-  keep(written: CigarWords): Promise<MadeCigarRecord>
-}
+/** The way a cigar is chosen, as far as this page asks of whoever offers one: the one path's drawer and its
+ *  choosing (journal/choices/cigar-chooser.ts). The artifact naming the entry offers it on its aspect. */
+export type FlatCigarPath = Pick<CigarChooser, 'drawer' | 'chose'>
 
 /** What the page does its work with. Every part optional: the hive's own stands in for any left out. */
 export interface FlatJournalDeps {
@@ -117,11 +129,17 @@ export interface FlatJournalDeps {
   /** How the words a tile asks for are found and brought: the room's own seam. */
   resolve?: Pick<SceneResolve, 'words' | 'bring'>
   choices?: Pick<SceneChoices, 'answers' | 'offer'>
-  catalog?(): FlatCatalog | undefined
+  /** The cigar catalog, through its one shim (cigar/catalog-view.ts). */
+  catalog?(): CatalogView | null | undefined
+  /** The one path a cigar is chosen by. Left out, it is made over `catalog`, `say` and `hold`. */
+  chooser?: CigarChooser
+  /** The entries the cards laid nearest are found among: what OTHER people wrote, as the match engine reads
+   *  them. Nothing in the hive reads these yet (the wall's cards carry no answers), so left out, none is laid. */
+  entries?(): Iterable<MatchEntry> | Promise<Iterable<MatchEntry>>
   /** The bytes held under a signature (a cigar's record). */
   resource?(sig: string): Promise<Blob | null | undefined>
   /** Hold a record's bytes when there is no catalog to keep the cigar. */
-  hold?(bytes: Uint8Array): Promise<string>
+  hold?(bytes: Uint8Array): Promise<unknown>
   /** The rating words the page offers beside the entry's own. */
   ratingWords?(): Promise<readonly string[]>
   readOnly?(): boolean
@@ -130,8 +148,6 @@ export interface FlatJournalDeps {
   locale?(): string
   /** Ask the journal to begin an entry on these segments. */
   begin?(segments: readonly string[]): void
-  /** The cigar drawer: the picker panel every picker opens in. */
-  picker?: typeof openPickerPanel
   /** The clock, in milliseconds (a spec hands its own in). */
   now?(): number
 }
@@ -141,15 +157,8 @@ const ioc = (): IocShape | undefined => (globalThis as { ioc?: IocShape }).ioc
 
 const liveStore = (): FlatEntryStore | undefined => ioc()?.get?.<FlatEntryStore>(JOURNAL_STORE_KEY)
 const liveRegistry = (): DecorRegistry | undefined => ioc()?.get?.<DecorRegistry>(DECOR_REGISTRY_KEY)
-const liveCatalog = (): FlatCatalog | undefined => ioc()?.get?.<FlatCatalog>(CATALOG_KEY)
 const liveResource = async (sig: string): Promise<Blob | null | undefined> =>
   ioc()?.get?.<{ getResource(sig: string): Promise<Blob | null | undefined> }>(STORE_KEY)?.getResource(sig)
-const liveHold = async (bytes: Uint8Array): Promise<string> => {
-  const store = ioc()?.get?.<{ putResource(blob: Blob): Promise<string> }>(STORE_KEY)
-  if (!store) throw new Error('no store')
-  const copy = bytes.slice()
-  return store.putResource(new Blob([copy.buffer as ArrayBuffer], { type: 'application/json' }))
-}
 const liveRatingWords = async (): Promise<readonly string[]> => {
   const made = await defaultJournalForm()
   return made.ok ? made.form.ratings : []
@@ -186,10 +195,8 @@ async function bytesOf(blob: Blob): Promise<Uint8Array> {
   throw new Error('a resource that cannot be read')
 }
 
-/** A cigar offered in the drawer: the catalog's cigar behind the card. */
-interface CigarItem extends PickerItem {
-  readonly cigar: CatalogCigar
-}
+/** The one path as an aspect offers it, where it wears it; null for an aspect that keeps a way of its own. */
+const pathOf = (aspect: DecorArtifact['aspect'] | undefined): FlatCigarPath | null => (wearsCigarPath(aspect) ? aspect : null)
 
 /** One change asked of the store, and its place in the order they were asked. */
 interface Asked {
@@ -225,12 +232,16 @@ export class FlatJournalMount {
   #standing: Standing = { kind: 'loading' }
   #aspects: FlatAspect[] = []
   #artifacts = new Map<string, DecorArtifact>()
+  /** The artifact that names the entry on this tile (the humidor, or the module the tile put in its place). */
+  #namer: DecorArtifact | null = null
+  /** The one path a cigar is chosen by, made when first asked for. */
+  #path: CigarChooser | null = null
   #ratingWords: readonly string[] = []
   /** The cigars this page has read or kept, by record signature: the band shows the one the entry names. */
   #cigars = new Map<string, FlatCigar>()
   #shown = new Set<string>()
   #band: Partial<CigarWords> | null = null
-  #panel: SceneChoicesPanel | PickerPanel | null = null
+  #panel: SceneChoicesPanel | null = null
   /** The drawer out now: its callbacks answer only while it is this one. */
   #ticket: object | null = null
   /** Where focus goes back to when the drawer closes, best first. */
@@ -409,8 +420,11 @@ export class FlatJournalMount {
     const choices = this.#deps.choices ?? sceneChoices
     const aspects: FlatAspect[] = []
     this.#artifacts.clear()
+    this.#namer = null
     for (const artifact of brought) {
       const aspect = artifact.aspect
+      // The one that names the entry is not a line on the page: it is asked when the cigar is chosen.
+      if (aspect?.names && !DRAWN_HERE.has(String(artifact.role))) this.#namer ??= artifact
       if (!aspect || aspect.names || DRAWN_HERE.has(String(artifact.role))) continue
       this.#artifacts.set(artifact.name, artifact)
       const part = aspect.partKey ? borrowed(this.#deps.say ?? flatWord, aspect.partKey, aspect.part) : aspect.part
@@ -420,18 +434,28 @@ export class FlatJournalMount {
     return aspects
   }
 
+  /** The hive's cigar catalog, through its one shim. */
+  #catalog(): CatalogView | null {
+    try { return (this.#deps.catalog ? this.#deps.catalog() : cigarCatalog()) ?? null } catch { return null }
+  }
+
+  /** The band of the cigar a signature names: as the catalog holds it (with the words as written, where it
+   *  still has them: a record keeps only their folded form), else one of the house's examples, else read
+   *  from the bytes held under the signature. */
   async #readCigar(sig: string | undefined): Promise<FlatCigar | null> {
     if (!sig) return null
     try {
+      const catalog = this.#catalog()
+      const known = (await catalogNow(catalog)).find(cigar => cigar.sig === sig)
+      if (known) return cigarOf(known.record, known.written)
+      if (catalog) {
+        const example = (await houseCigars().catch(() => [])).find(cigar => cigar.sig === sig)
+        if (example) return cigarOf(example.record, example.words)
+      }
       const blob = await (this.#deps.resource ?? liveResource)(sig)
       if (!blob) return null
       const parsed = await parseCigarRecord(await bytesOf(blob), sig)
-      if (!parsed.ok) return null
-      // The words as written, where the catalog still holds them: the record keeps only their folded form.
-      const catalog = (this.#deps.catalog ?? liveCatalog)()
-      await catalog?.load().catch(() => undefined)
-      const written = catalog?.cigars('').find(cigar => cigar.sig === sig)?.written
-      return cigarOf(parsed.record, written)
+      return parsed.ok ? cigarOf(parsed.record) : null
     } catch { return null }
   }
 
@@ -695,52 +719,128 @@ export class FlatJournalMount {
 
   // ── the cigar ────────────────────────────────────────────────────────────
 
+  /** The one path a cigar is chosen by, over this page's catalog, its words and its way of holding bytes. */
+  #chooser(): CigarChooser {
+    if (this.#deps.chooser) return this.#deps.chooser
+    return this.#path ??= cigarChooser({
+      catalog: () => this.#catalog(),
+      // The page's own word where it has one; else the English of the fragment that owns the key.
+      say: (key, params) => {
+        const said = this.#say(key, params ? { ...params } : undefined)
+        return said && said !== key ? said : cigarOfferEnglish(key, params)
+      },
+      ...(this.#deps.hold ? { hold: this.#deps.hold } : {}),
+    })
+  }
+
+  /** What this entry already says, read by word as the room's draft reads it: its cigar, and each aspect's answers. */
+  #said(fields: JournalFields): (word: string) => readonly DecorValue[] {
+    return word => (word === CIGAR_WORD ? (fields.cigar ? [fields.cigar] : []) : [...(fields.aspects?.[word] ?? [])])
+  }
+
+  /**
+   * The drawer of cigars, and who dealt it: the one path, as the artifact that names the entry on this tile
+   * wears it; else the path itself. Either way it is the same offer, so the house's examples lie there where
+   * nobody has written a cigar. Asked on the tile's journal (the entry's parent), so the cigars its entries
+   * name are heard as the participant's first. Never rejects.
+   */
+  async #cigarDrawer(fields: JournalFields): Promise<{ via: FlatCigarPath; items: readonly DecorChoice[]; suggestions: readonly DecorChoice[] }> {
+    let entries: Iterable<MatchEntry> = []
+    try { entries = (await this.#deps.entries?.()) ?? [] } catch { entries = [] }
+    const ask: CigarChooserAsk = { entries, read: this.#said(fields), ...(this.#at.length ? { journal: this.#at.slice(0, -1) } : {}) }
+    const worn = pathOf(this.#namer?.aspect)
+    if (worn) {
+      try { return { via: worn, ...await worn.drawer(ask) } } catch { /* the path itself stands in */ }
+    }
+    const path = this.#chooser()
+    try { return { via: path, ...await path.drawer(ask) } } catch { return { via: path, items: [], suggestions: [] } }
+  }
+
+  /** Open the drawer of cigars beside the thing pressed: the same drawer the aspects open. */
   #chooseCigar(from: HTMLElement): void {
     const page = this.#page
-    if (!page || this.#standing.kind !== 'entry') return
+    const standing = this.#standing
+    if (!page || standing.kind !== 'entry') return
     this.#closePanel()
-    const catalog = (this.#deps.catalog ?? liveCatalog)()
-    const say = this.#deps.say ?? flatWord
     const turn = this.#turn
     const pressed = from.dataset['key'] ?? 'band'
-    const open = (cigars: readonly CatalogCigar[]): void => {
-      if (this.#page !== page || turn !== this.#turn || this.#standing.kind !== 'entry') return
-      const items: CigarItem[] = cigars.map(cigar => ({
-        label: cigarLine(cigar.written ?? cigar.record) || cigar.record.brand,
-        group: borrowed(say, catalogSourceKey(cigar.sources[0] ?? 'mine'), spelled(cigar.sources[0] ?? 'mine')),
-        cigar,
-      }))
+    const ticket = {}
+    this.#ticket = ticket
+    const live = (): boolean => this.#ticket === ticket && this.#page === page && turn === this.#turn && this.#standing.kind === 'entry'
+    void this.#cigarDrawer(standing.fields).then(({ via, items, suggestions }) => {
+      const now = this.#standing
+      if (!live() || now.kind !== 'entry') return
       const spot = this.#spotOf(from)
       this.#panelFrom = [pressed, 'band', 'cigar']
-      const ticket = {}
-      this.#ticket = ticket
-      const live = (): boolean => this.#ticket === ticket
-      const picker = this.#deps.picker ?? openPickerPanel
+      const chosen = now.fields.cigar
       page.drawer(true)
-      const panel = picker<CigarItem>({
+      const opened = (this.#deps.choices ?? sceneChoices).offer({
         host: page.surface,
-        title: this.#say('journal.flat.cigar.title'),
-        items,
-        one: true,
-        ...(this.#shownCigar() ? { chosen: [this.#shownCigar()!.line] } : {}),
-        name: 'hc-jflat-cigars',
-        chose: (item, how) => {
-          if (!live()) return
-          this.#closePanel()
-          if (how.typed || !('cigar' in item)) { this.#band = { brand: item.label }; this.#paint(); this.#focusFirst(['band-brand']); return }
-          void this.#keepCigar((item as CigarItem).cigar.written ?? (item as CigarItem).cigar.record)
+        artifact: {
+          ...(this.#namer ? { name: this.#namer.name } : {}),
+          label: this.#say('journal.flat.cigar.title'),
+          aspect: { names: true },
         },
+        choices: items,
+        ...(suggestions.length ? { suggestions } : {}),
+        ...(chosen ? { chosen: [chosen] } : {}),
+        one: true,
+        beside: spot,
+        at: spot,
+        chose: choice => { if (live()) void this.#cigarChosen(via, choice) },
         away: () => {
           if (!live()) return
           this.#closePanel()
           this.#focusFirst([pressed, 'band'])
         },
       })
-      placePickerPanel(panel.element, page.surface, { beside: spot, at: spot })
-      if (live()) this.#panel = panel
+      if (live()) this.#panel = opened
+    })
+  }
+
+  /**
+   * A card was chosen, or words were written on the blank card. A card is the cigar: whoever dealt it keeps
+   * it as its record, and the entry names that signature. Words are read as a cigar's (maker, line, vitola)
+   * and laid on the band, to be finished by hand.
+   */
+  async #cigarChosen(via: FlatCigarPath, choice: DecorChoice): Promise<void> {
+    const turn = this.#turn
+    const at = this.#at
+    const here = (): boolean => turn === this.#turn && at === this.#at && !!this.#host
+    this.#closePanel()
+    if (typeof choice.id !== 'string' || !SIG.test(choice.id)) {
+      const typed = String(choice.label ?? '').trim()
+      if (!typed) { this.#focusFirst(['band', 'cigar']); return }
+      let words: Partial<CigarWords> | null = null
+      try { words = await this.#chooser().written(typed) } catch { words = null }
+      if (!here()) return
+      this.#band = words ?? { brand: typed }
+      this.#paint()
+      this.#focusFirst(['band-brand'])
+      return
     }
-    if (!catalog) { open([]); return }
-    void catalog.load().catch(() => undefined).then(() => open(catalog.cigars('')))
+    // The draft the path sets the entry's cigar through: the page names it once the band can be read.
+    let named: string | null = null
+    const draft = { set: (word: string, values: readonly DecorValue[]): void => { if (word === CIGAR_WORD && typeof values[0] === 'string') named = values[0] } }
+    let sig: string | null
+    try { sig = (await via.chose(choice, draft)) ?? named } catch { sig = named }
+    if (!here()) return
+    if (!sig) {
+      this.#page?.say({ tone: 'failed', words: this.#say('journal.flat.state.failed') })
+      this.#paint()
+      return
+    }
+    await this.#nameCigar(sig, turn, at)
+  }
+
+  /** Name a kept cigar in the entry, on the tile it was chosen on, with its band where it can be read. */
+  async #nameCigar(sig: string, turn: number, at: readonly string[], band?: FlatCigar | null): Promise<void> {
+    const read = band ?? await this.#readCigar(sig)
+    // The page went to another tile, or down, meanwhile: the cigar is named on no entry here.
+    if (turn !== this.#turn || at !== this.#at || !this.#host) return
+    if (read) this.#cigars.set(sig, read)
+    this.#change(fields => ({ ...fields, cigar: sig }))
+    this.#focusFirst(['band', 'cigar'])
   }
 
   async #keepBand(words: CigarWords | null): Promise<void> {
@@ -749,19 +849,12 @@ export class FlatJournalMount {
     await this.#keepCigar(words)
   }
 
-  /** Keep a cigar as its record, held under its signature, and name it in the entry: on the tile it was chosen on. */
+  /** Keep a cigar written out on the band as its record, by the one path, and name it in the entry: on the
+   *  tile it was written on. */
   async #keepCigar(written: CigarWords): Promise<void> {
     const turn = this.#turn
     const at = this.#at
-    const catalog = (this.#deps.catalog ?? liveCatalog)()
-    let made: MadeCigarRecord
-    try {
-      if (catalog) made = await catalog.keep(written)
-      else {
-        made = await makeCigarRecord(written)
-        if (made.ok) await (this.#deps.hold ?? liveHold)(made.bytes)
-      }
-    } catch { made = { ok: false, refusal: cigarRecordRefusal('unread') } }
+    const made = await this.#chooser().kept(written)
     // The page went to another tile, or down, while the cigar was kept: it is not named on any entry here.
     if (turn !== this.#turn || at !== this.#at || !this.#host) return
     if (!made.ok) {
@@ -772,10 +865,7 @@ export class FlatJournalMount {
       this.#paint()
       return
     }
-    const band = cigarOf(made.record, written)
-    if (band) this.#cigars.set(made.sig, band)
-    this.#change(fields => ({ ...fields, cigar: made.sig }))
-    this.#focusFirst(['band', 'cigar'])
+    await this.#nameCigar(made.sig, turn, at, cigarOf(made.record, written))
   }
 
   // ── a new entry ──────────────────────────────────────────────────────────
