@@ -1383,7 +1383,6 @@ describe('doctrine ratchets', () => {
       // over the hive.
       // Solomon left this list on 2026-12-09 by the approved Hexwright plan.
       'hypercomb-essentials/src/games/arkanoid/overlay.ts',
-      'hypercomb-essentials/src/games/bubble/overlay.ts',
       'hypercomb-essentials/src/games/roper/overlay.ts',
     ], 'border-radius above the shape ladder')
   })

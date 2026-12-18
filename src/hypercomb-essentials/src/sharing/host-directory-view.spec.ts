@@ -10,8 +10,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import type { InstallNode, InstallRevision } from '@hypercomb/core'
-import { LIGHT_BRIGHTEST, LIGHT_DIMMEST, LIGHT_UNKNOWN, ageLevel, lightOf, runningStamp, NOTHING_PICKED, codeLines, codeName, filesPicked, pickAll, pickKey, pickMode, publishedCount, publishedOn, stackRows, stillPicked, directoryRows, domainRows, filesOf, hostBehind, isOlder, namedFromVerdict, namedWhenUninstalled, offerableRoots, offeredRevisions, picksRevisions, updateProgress, updatingSentence, restartReason, offAbove, replacedBeneath, revisionDate, revisionGroups, rootsFor, sourcePackagePaths, type ServedTree } from './host-directory.view'
+import { LIGHT_BRIGHTEST, LIGHT_DIMMEST, LIGHT_UNKNOWN, ageLevel, lightOf, runningStamp, NOTHING_PICKED, codeLines, codeName, filesPicked, pickAll, pickKey, pickMode, publishedCount, publishedOn, stackRows, stillPicked, directoryRows, domainRows, filesOf, hostBehind, isOlder, namedFromVerdict, namedWhenUninstalled, offerableRoots, offeredRevisions, picksRevisions, updateProgress, updatingSentence, restartReason, replacedBeneath, revisionDate, revisionGroups, rootsFor, sourcePackagePaths, type ServedTree } from './host-directory.view'
 import { ATTESTED_PACKAGES_KEY, attestPackage } from './package-attestation'
+import { offAbove } from './package-switch'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..', '..', '..')
@@ -240,7 +241,9 @@ describe('the host directory', () => {
 
   it('opens and closes on the hosts drone\'s word; the notice and /upgrade land in it', () => {
     expect(VIEW).toMatch(/EffectBus\.on<[^>]*>\('hosts:render'/)
-    expect(VIEW).toMatch(/EffectBus\.on<[^>]*>\('packages:open'[\s\S]{0,300}?EffectBus\.emit\('hosts:open', \{\}\)/)
+    expect(VIEW).toMatch(/EffectBus\.on<[^>]*>\('packages:open', \(p\) => this\.openDoor\(p\)\)/)
+    const door = VIEW.slice(VIEW.indexOf('  openDoor(door:'), VIEW.indexOf('  disconnectedCallback(): void {'))
+    expect(door).toMatch(/this\.#toList\([\s\S]{0,300}?EffectBus\.emit\('hosts:open', \{\}\)/)
     expect(VIEW).toMatch(/close: \(\) => EffectBus\.emit\('hosts:close', \{\}\)/)
     expect(INDICATOR).toMatch(/EffectBus\.emit\('packages:open'/)
     expect(UPGRADE).toMatch(/EffectBus\.emit\('packages:open', \{\}\)/)
@@ -696,9 +699,15 @@ describe('the host directory', () => {
     // jwize 2026-11-10: "shouldn't we be able to add and remove features in
     // realtime from the hosts window?"
     const toggle = VIEW.slice(VIEW.indexOf('async #toggle(row: DirectoryRow)'), VIEW.indexOf('async #takeUpdate('))
-    // Held bytes: the record is written, then the running hive is asked to match it.
-    expect(toggle.indexOf('await install.applyUnits()')).toBeLessThan(toggle.indexOf('await this.#live()'))
-    expect(toggle).toMatch(/\} else if \(await this\.#live\(\)\) \{[\s\S]{0,400}?return\s*\}\s*this\.#restart\(\)/)
+    // Held bytes go through the one switch (package-switch.ts, BUILD3 §1.48): the record is
+    // written, then the running hive is asked to match it; the desk restarts only when it cannot.
+    const SWITCH = readFileSync(join(here, 'package-switch.ts'), 'utf8')
+    const flip = SWITCH.slice(SWITCH.indexOf('async toggle(path: string)'), SWITCH.indexOf('async #recompose()'))
+    expect(flip.indexOf('await install.applyUnits()')).toBeGreaterThan(-1)
+    expect(flip.indexOf('await install.applyUnits()')).toBeLessThan(flip.indexOf('await this.#recompose()'))
+    expect(SWITCH).toMatch(/if \(\(await preloader\?\.recompose\?\.\(\)\) === true\) return true/)
+    expect(toggle).toMatch(/if \(row\.held\) \{ await this\.#switchHeld\(row\); return \}/)
+    expect(toggle).toMatch(/const outcome = await door\.toggle\(row\.path\)[\s\S]{0,200}?if \(outcome\.live\) return\s*this\.#why = door\.refusal\s*this\.#restart\(\)/)
     // A package only a host carries is picked in first, then asked of the same door.
     expect(toggle.indexOf('await install.pick(')).toBeLessThan(toggle.indexOf('await this.#live(true)'))
     // The window reaches the shell over IoC: a plain yes, or the word for why not.
