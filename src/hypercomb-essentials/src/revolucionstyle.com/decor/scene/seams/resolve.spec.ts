@@ -11,7 +11,11 @@
 //   - the filler: which tile fills each trait is read in one place, the
 //     settings reader (kit/settings/decor-settings.ts, W1-29), never a second
 //     resolution here;
-//   - bringing: what is on offer for the words, through the registry.
+//   - bringing: what is on offer for the words, through the registry, each
+//     stood on the tile (W2-00, D-38): hosted, so the code and the settings
+//     the tile names decide what stands and a change on the tile repaints it
+//     (the order, the refusals and the swap are held in
+//     kit/trait-code/trait-code.spec.ts).
 
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
@@ -122,6 +126,28 @@ describe('the resolve seam', () => {
       expect((await resolve.bring(registry, ['cigar', 'scroll'])).map(artifact => artifact.name)).toEqual(['cigar', 'scroll'])
       expect((registry as unknown as { loaded: string[][] }).loaded).toEqual([['cigar', 'scroll']])
       expect(await resolve.bring(null, ['cigar'])).toEqual([])
+    })
+
+    it('stands each on the tile, hosted; with nothing on the tile the package\'s artifact stands', async () => {
+      const { standingOf, traitHostOf } = await import('../../kit/trait-code/trait-host.js')
+      const registry = registryOf({ cigar: 'beside-header', scroll: 'surface' })
+      const brought = await resolve.bring(registry, ['cigar', 'scroll'], ['cigar-journal'])
+      expect(brought.map(artifact => !!traitHostOf(artifact))).toEqual([true, true])
+      expect(brought.map(artifact => traitHostOf(artifact)?.word)).toEqual(['cigar', 'scroll'])
+      // No settings reader can be asked here, so nothing on the tile: the
+      // registry's own artifact stands behind each.
+      expect(brought.map(artifact => standingOf(artifact))).toEqual([{ name: 'cigar' }, { name: 'scroll' }])
+    })
+
+    it('on the tile it is told, or else where the words were last asked about', async () => {
+      const { traitHosting } = await import('../../kit/trait-code/trait-host.js')
+      const host = vi.spyOn(traitHosting, 'hostAll')
+      const registry = registryOf({ cigar: 'beside-header' })
+      await resolve.words(registry, ['cigar-journal', 'entry'])
+      await resolve.bring(registry, ['cigar'])
+      await resolve.bring(registry, ['cigar'], ['another-journal'])
+      expect(host.mock.calls.map(call => call[2])).toEqual([['cigar-journal', 'entry'], ['another-journal']])
+      expect(host.mock.calls.map(call => call[0])).toEqual([registry, registry])
     })
 
     it('hands over the registry once its bee registers it, however late', () => {

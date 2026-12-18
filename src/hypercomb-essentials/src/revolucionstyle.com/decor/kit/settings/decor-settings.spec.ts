@@ -9,7 +9,9 @@
 //     someone else wrote, and nothing it carries runs;
 //   - the document is found through the trait's filler, is typed fields
 //     only, and is never written over when it cannot be read;
-//   - nothing throws, and no tile is ever made by keeping.
+//   - nothing throws, and no tile is ever made by keeping;
+//   - W2-00 (D-38): the code a tile runs is named, renamed and taken off by
+//     `name`, a commit like a keep, a signature or nothing.
 
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -634,6 +636,114 @@ describe('the module a tile runs (D-38)', () => {
     expect(await settings.keep(['a'], PEN, { size: 1.5 })).toMatchObject({ kept: true })
     expect(await hive.documentAt(['a', 'pen'])).toEqual({ version: DECOR_CONTRACT_VERSION, artifact: 'pen', props: { nib: 'broad', size: 1.5 } })
     expect(hive.resources.has(before)).toBe(true)
+  })
+})
+
+// ── W2-00: swapping the code on the tile ──────────────────────────────
+
+describe('swapping the code a tile runs (name)', () => {
+  const ANOTHER = sha('the pen, carved again')
+
+  it('names a module on the tile: a new document and a commit, the tile\'s fields carried', async () => {
+    const hive = twoJournals()
+    const settings = new DecorSettings(hive.services)
+    await settings.keep(['a'], PEN, { nib: 'fine', size: 1.5 })
+    const named = await settings.name(['a'], PEN, MODULE)
+    expect(named).toMatchObject({ kept: true, refused: [], tile: ['a', 'pen'], props: { ...DEFAULTS, nib: 'fine', size: 1.5 } })
+    expect(await hive.documentAt(['a', 'pen']))
+      .toEqual({ version: DECOR_CONTRACT_VERSION, artifact: 'pen', module: MODULE, props: { nib: 'fine', size: 1.5 } })
+    expect(hive.layerAt(['a', 'pen'])?.[DECOR_SETTINGS_SLOT]).toEqual([named.signature])
+    expect(await settings.read(['a'], PEN)).toEqual({ has: true, refused: [], props: { ...DEFAULTS, nib: 'fine', size: 1.5 }, module: MODULE })
+    // Only the tile that fills the word was written; the other journal's pen
+    // names nothing.
+    expect(hive.commits.map(c => c.route)).toEqual(['/a/pen', '/a/pen'])
+    expect(await settings.read(['b'], PEN)).not.toHaveProperty('module')
+  })
+
+  it('a tile with no settings yet is given a document that names the module and nothing else', async () => {
+    const hive = twoJournals()
+    const settings = new DecorSettings(hive.services)
+    expect(await settings.name(['a'], PEN, MODULE)).toMatchObject({ kept: true, props: DEFAULTS })
+    expect(await hive.documentAt(['a', 'pen'])).toEqual({ version: DECOR_CONTRACT_VERSION, artifact: 'pen', module: MODULE, props: {} })
+  })
+
+  it('renames it (a new version is a new signature), and taking it off brings the package\'s artifact back; every version stays', async () => {
+    const hive = twoJournals()
+    const settings = new DecorSettings(hive.services)
+    await hive.lay(['a', 'pen'], documentWith(MODULE))
+    const renamed = await settings.name(['a'], PEN, ANOTHER)
+    expect(renamed).toMatchObject({ kept: true })
+    expect((await settings.read(['a'], PEN)).module).toBe(ANOTHER)
+    const removed = await settings.name(['a'], PEN, null)
+    expect(removed).toMatchObject({ kept: true })
+    expect(await hive.documentAt(['a', 'pen'])).toEqual({ version: DECOR_CONTRACT_VERSION, artifact: 'pen', props: { nib: 'broad' } })
+    expect(await settings.read(['a'], PEN)).toEqual({ has: true, refused: [], props: { ...DEFAULTS, nib: 'broad' } })
+    // Each was its own document, and every one is still held.
+    expect(new Set([renamed.signature, removed.signature]).size).toBe(2)
+    expect(hive.resources.has(renamed.signature!)).toBe(true)
+  })
+
+  it('naming what the tile already names commits nothing', async () => {
+    const hive = twoJournals()
+    const settings = new DecorSettings(hive.services)
+    await hive.lay(['a', 'pen'], documentWith(MODULE))
+    expect(await settings.name(['a'], PEN, MODULE)).toMatchObject({ kept: false, why: 'unchanged', refused: [] })
+    // No module on a tile that names none, with a document or without one.
+    expect(await settings.name(['b'], PEN, null)).toMatchObject({ kept: false, why: 'unchanged' })
+    await settings.keep(['b'], PEN, { nib: 'fine' })
+    expect(await settings.name(['b'], PEN, null)).toMatchObject({ kept: false, why: 'unchanged' })
+    expect(hive.commits.map(c => c.route)).toEqual(['/b/pen'])
+  })
+
+  it.each([
+    ['words that are no signature', 'pen-v2', 'shape'],
+    ['a signature in capitals', MODULE.toUpperCase(), 'shape'],
+    ['an address to code', 'https://example.invalid/pen.js', 'shape'],
+    ['empty words', '', 'shape'],
+    ['code', { $code: 'alert(1)' }, 'kind'],
+    ['a number', 7, 'kind'],
+  ])('refuses %s, and nothing is read or written', async (_what, module, why) => {
+    const hive = twoJournals()
+    const settings = new DecorSettings(hive.services)
+    const named = await settings.name(['a'], PEN, module as string)
+    expect(named).toEqual({ kept: false, why: 'refused', refused: [{ field: 'module', why }], props: DEFAULTS })
+    expect(hive.commits).toEqual([])
+    expect(hive.asked).toEqual([])
+    expect(decorSettingsSaying('pen', named)).toEqual({ key: 'journal.settings.refused', params: { word: 'pen', fields: 'module' } })
+  })
+
+  it('a document whose module the reader refused is written over when none is asked for', async () => {
+    const hive = twoJournals()
+    const settings = new DecorSettings(hive.services)
+    await hive.lay(['a', 'pen'], documentWith('pen-v2'))
+    expect(await settings.name(['a'], PEN, null)).toMatchObject({ kept: true })
+    expect(await hive.documentAt(['a', 'pen'])).toEqual({ version: DECOR_CONTRACT_VERSION, artifact: 'pen', props: { nib: 'broad' } })
+  })
+
+  it('names only on this journal\'s own tile, never a cold one, and runs one at a time with keeps', async () => {
+    const hive = twoJournals()
+    const settings = new DecorSettings(hive.services)
+    // No tile fills the word: none is made.
+    hive.tile('c')
+    expect(await settings.name(['c'], PEN, MODULE)).toMatchObject({ kept: false, why: 'no-tile' })
+    // A filler elsewhere in the hive is read, never named from here.
+    hive.specs = [{ word: 'pen', own: false }]
+    expect(await settings.name(['c'], PEN, MODULE)).toMatchObject({ kept: false, why: 'elsewhere' })
+    hive.specs = [{ word: 'pen', own: true }, { word: 'cigar', own: true }]
+    // A cold bag is never written over.
+    hive.cold.add('/a/pen')
+    expect(await settings.name(['a'], PEN, MODULE)).toMatchObject({ kept: false, why: 'unreadable', tile: ['a', 'pen'] })
+    hive.cold.clear()
+    // A keep and a name asked together land in the order asked, each over the last.
+    const [kept, named] = await Promise.all([settings.keep(['b'], PEN, { nib: 'fine' }), settings.name(['b'], PEN, MODULE)])
+    expect(kept.kept && named.kept).toBe(true)
+    expect(await hive.documentAt(['b', 'pen'])).toEqual({ version: DECOR_CONTRACT_VERSION, artifact: 'pen', module: MODULE, props: { nib: 'fine' } })
+    expect(hive.commits.map(c => c.route)).toEqual(['/b/pen', '/b/pen'])
+  })
+
+  it('never throws: with no services, nothing is named', async () => {
+    const settings = new DecorSettings({ traits: () => undefined, history: () => undefined, store: () => undefined, committer: () => undefined })
+    expect(await settings.name(['a'], PEN, MODULE)).toMatchObject({ kept: false, why: 'unavailable' })
   })
 })
 

@@ -1,8 +1,8 @@
 // revolucionstyle.com/decor/kit/decor.ts
 //
-// THE ARTIFACT CONTRACT, VERSION 3 (CT1 in
+// THE ARTIFACT CONTRACT, VERSION 4 (CT1 in
 // documentation/cigar-journal-master-plan.md, section 6; version 3 is the
-// one revision gate G1 allows, section 9.2).
+// one revision gate G1 allowed, section 9.2; version 4 is W2-00's, D-38).
 //
 // A DECORATION IS ITS OWN ARTIFACT.
 //
@@ -64,6 +64,54 @@
 //   - `JOURNAL_TRAITS` is gone: the view's traits are derived from the
 //     registry (scene/seams/traits.ts), and nothing but specs read it.
 //
+// WHAT VERSION 4 ADDS (W2-00, D-38: "we should be able to replace traits by
+// swapping the tile code"; and W2-CT, what the contract and the scene still
+// owed the pilots). Every addition is optional, so whatever conformed to
+// version 3 conforms to version 4 as it is. From W2-CT:
+//
+//   - an instance may SAY ITS WORDS (`DecorInstance.spoken`): what it
+//     painted, said for the page's mirror (assistive tools). The header does;
+//   - it may say the PROPS IT SHOWS NOW (`showing`), after every set and
+//     whatever the entry chose, so a frame that makes it a second time (a
+//     still, a context got back) makes it as it stands, not as it came;
+//   - its page may SET ITS WORDS (`page.typeset`) and TURN to a page of
+//     them (`page.show`), so a writing box shows the lines it will paint,
+//     as heavy as it will paint them (`DecorTypeset.stroke`);
+//   - the context may lend the RENDERER the frame draws with
+//     (`DecorContext.renderer`), so nothing asks the browser for a second
+//     WebGL context to learn what the device can do;
+//   - the scene handle may say the LANGUAGE, the HEADER'S SPAN and how large
+//     the artifact is DRAWN (scene.ts `locale`, `headerSpan`,
+//     `pixelsPerUnit`);
+//   - an anchor may name each of its PLACES (`DecorAnchor.places`), where a
+//     `step` would put them all on one line;
+//   - a text field may be TAKEN ON ONE LINE and CUT to its length
+//     (`oneLine`, `cut`) rather than refused, as a tile's title must be;
+//   - `unwriteAspect` takes a decision back out of a page's words, beside
+//     `writeAspect` that puts one in.
+//
+// And from W2-00, the module door:
+//
+//   - the registry BRINGS AN ARTIFACT MODULE BY ITS SIGNATURE
+//     (`DecorRegistry.module`, `DecorModuleAnswer`): the module a tile's
+//     settings document names. The module offers its artifact here exactly
+//     as a shipped one does (`offer`, from its own code). While it is run,
+//     what is offered FOR THE WORD IT WAS ASKED ABOUT is held as THAT
+//     MODULE'S: it never stands for the word, never displaces the artifact
+//     the package offers, and is handed only to whoever asked for that
+//     signature. An offer for any other word meanwhile, the module's or a
+//     shipped bee's, goes to the words as always, but only into a place
+//     nothing holds: it is never lost and never displaces. It is heard until
+//     its evaluation settles (or a cap), not only until its asker is
+//     answered, so a module given up on (`failed`) that offers late never
+//     reaches the word. It is run at most once a page (a new version is a
+//     new signature), and what it brings is checked as any offer is: it
+//     answers to the word and stands in the role of the word's own artifact.
+//     Whether it may run at all is asked before it is run, by whoever runs
+//     it (kit/trait-code/trait-code.ts): only a signature in the hive's own
+//     bees pool, not held by the brood, marked as an artifact module and not
+//     already running as a bee, ever reaches `module`.
+//
 // What an artifact may ask of the scene that hosts it is the scene handle,
 // scene.ts.
 //
@@ -81,7 +129,7 @@ import type { DecorScene } from './scene.js'
  *  (`DecorScene.version`), and a settings document which one wrote it. A
  *  document an earlier version wrote is read as it is: its fields are typed
  *  values whatever wrote them (kit/settings/ reads any version from 1). */
-export const DECOR_CONTRACT_VERSION = 3
+export const DECOR_CONTRACT_VERSION = 4
 
 // ── roles, anchors, tiers ─────────────────────────────────────────────
 
@@ -126,6 +174,13 @@ export interface DecorContext {
    *  arrives late, so an artifact that wants it draws its plain version while
    *  this is absent, and never waits for it. */
   readonly extras?: typeof import('@pixi/3d/extras')
+  /** The renderer the frame draws with, lent (version 4) so that an
+   *  artifact reads what the device can do off it (look/materials.ts
+   *  `materialSupport`) and never asks the browser for a context of its own:
+   *  a cold page holds the one WebGL context the stage made. It is the
+   *  frame's: an artifact never draws with it, resizes it or lets it go.
+   *  Absent where the frame lends none (a spec, a conformance run). */
+  readonly renderer?: import('pixi.js').Renderer
   /** What it may ask of the scene that hosts it (scene.ts). Absent where
    *  nothing hosts it: a bare stage, a still, a harness. An artifact stands
    *  without it: at its defaults, in the base look, at full quality. */
@@ -148,8 +203,13 @@ export type DecorProps = Readonly<Record<string, DecorValue>>
 /** One field an artifact varies by: its kind, the value it has when nobody
  *  says otherwise, and the bounds a value must keep. */
 export type DecorField =
-  /** Words on one line. No longer than `max` (240 when left out). */
-  | { readonly kind: 'text'; readonly default: string; readonly max?: number }
+  /** Words on one line. No longer than `max` (240 when left out). Words
+   *  that break the line or run past `max` are refused, unless the field
+   *  says how to take them (version 4): `oneLine`, every run of breaks and
+   *  spaces is one space and the ends are trimmed; `cut`, words past `max`
+   *  are cut there, never inside a letter. A tile's title is taken so: it is
+   *  never refused, so a long one never leaves the old one up. */
+  | { readonly kind: 'text'; readonly default: string; readonly max?: number; readonly oneLine?: boolean; readonly cut?: boolean }
   /** A finite number, within `min` and `max` where they are given. */
   | { readonly kind: 'number'; readonly default: number; readonly min?: number; readonly max?: number }
   | { readonly kind: 'flag'; readonly default: boolean }
@@ -220,6 +280,23 @@ const isRecord = (value: unknown): value is Record<string, unknown> => {
   return kin === Object.prototype || kin === null
 }
 
+/** Words as a text field that says how takes them (`oneLine`, `cut`); any
+ *  other value, or a field that says nothing, as it is. */
+function normalised(field: DecorField, value: unknown): unknown {
+  if (field.kind !== 'text' || typeof value !== 'string') return value
+  let words = value
+  if (field.oneLine === true) words = words.replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim()
+  const max = field.max ?? TEXT_MAX
+  if (field.cut === true && words.length > max) {
+    let end = max
+    // Never between the two halves of one letter.
+    const unit = words.charCodeAt(end - 1)
+    if (unit >= 0xd800 && unit <= 0xdbff) end--
+    words = words.slice(0, end)
+  }
+  return words
+}
+
 /** Why a field refuses a value, or null when it takes it. */
 function refuses(field: DecorField, value: unknown): DecorRefusalReason | null {
   switch (field.kind) {
@@ -269,9 +346,10 @@ export function decorProps<S extends DecorPropsSchema>(schema: S | undefined, gi
     else {
       for (const name of Object.keys(given)) {
         const field = Object.prototype.hasOwnProperty.call(fields, name) ? fields[name] : undefined
-        const why = field ? refuses(field, given[name]) : 'unknown'
+        const value = field ? normalised(field, given[name]) : given[name]
+        const why = field ? refuses(field, value) : 'unknown'
         if (why) refused.push({ field: name, why })
-        else taken[name] = given[name] as DecorValue
+        else taken[name] = value as DecorValue
       }
     }
   }
@@ -318,8 +396,9 @@ export interface DecorSettingsDocument {
    * (installed with a package, or accepted through code admission,
    * documentation/code-admission.md). Any other fails closed: the shipped
    * artifact stands, a quiet notice says so, and the unknown code never
-   * runs. Whether a signature is admitted is the scene's to ask, never the
-   * reader's.
+   * runs. Whether a signature is admitted is asked where the trait is
+   * resolved (kit/trait-code/trait-code.ts), never by the reader; the
+   * registry then brings it (`DecorRegistry.module`, version 4).
    *
    * A value that is not a signature is refused (field `module`), and the
    * props the document carries still stand. Written from version 3.
@@ -366,6 +445,94 @@ export interface DecorSettingsReader {
 
 // ── an artifact, made ─────────────────────────────────────────────────
 
+/** One run of a set line in one ink (a word of the invitation, a name). */
+export interface DecorTypesetRun {
+  readonly start: number
+  readonly end: number
+  /** A name of the look's ink: what the run is painted in. */
+  readonly ink: string
+}
+
+/** One line of words as a page sets them, on its page of them. Offsets are
+ *  into the text set, in UTF-16 units; lengths are in the page's own. */
+export interface DecorTypesetLine {
+  readonly start: number
+  readonly end: number
+  readonly text: string
+  /** Which page of them it falls on, from 0, and its row there. */
+  readonly page: number
+  readonly row: number
+  /** How far in from the line's start edge it is set, and how wide. */
+  readonly inset: number
+  readonly width: number
+  readonly direction: 'ltr' | 'rtl'
+  readonly runs: readonly DecorTypesetRun[]
+}
+
+/**
+ * WORDS AS A PAGE SETS THEM (version 4): exactly the lines it will paint, in
+ * the hand it paints them in, so a writing box laid over it shows those
+ * lines and no others. Lengths are the page's own (`measure` across), and a
+ * frame scales them to the screen.
+ */
+export interface DecorTypeset {
+  /** What was set: the words, or where there are none, the invitation. */
+  readonly text: string
+  /** The lines are the invitation, not words. */
+  readonly invitation: boolean
+  /** How wide a line may run, how far one line is below the last, the
+   *  hand's letter size and the room after each letter. */
+  readonly measure: number
+  readonly line: number
+  readonly size: number
+  readonly tracking: number
+  /** The hand, as a page's style names it. */
+  readonly family: string
+  readonly italic: boolean
+  readonly weight: number
+  /** Lines to a page, and how many pages the words take. */
+  readonly perPage: number
+  readonly pages: number
+  readonly lines: readonly DecorTypesetLine[]
+  /** How wide a run of the text is set, tracking included. */
+  width(run: string): number
+  /** How wide the pen goes over each letter once it is filled, in the set's
+   *  units, on a copy drawn at `scale` of the set's size (a hand gone over in
+   *  ink, as the scroll's is, presses harder on a small copy). None where the
+   *  letters are only filled. What is typed over the page is set this heavy,
+   *  so it is as heavy as what will be painted. */
+  readonly stroke?: (scale: number) => number
+}
+
+/** Where on itself an artifact is written, as a part of its extent (0..1
+ *  each way from its top left). */
+export interface DecorPage {
+  readonly left: number
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+  /** How many lines of its hand the page holds, so the box writes at size. */
+  readonly lines: number
+  /** The room between its letters, as a part of the letter's size. */
+  readonly spacing: number
+  /** Set words as it will paint them (version 4). Asking changes nothing it
+   *  shows. Left out, a frame sets them in the look's hand at the page's
+   *  size. */
+  typeset?(words: string, invitation?: string): DecorTypeset
+  /** Turn to a page of its words, from 0 (version 4): what a writing box
+   *  asks while the caret is on a later page. Left out, it shows the first. */
+  show?(page: number): void
+}
+
+/** What an artifact painted, in words (version 4): a title, and where it
+ *  painted a day, the day as the reader's language writes it and as a
+ *  machine reads it (`YYYY-MM-DD`). No day, both are empty. */
+export interface DecorSpoken {
+  readonly title: string
+  readonly date?: string
+  readonly datetime?: string
+}
+
 /** One artifact, made and alive in some frame. */
 export interface DecorInstance<Props extends DecorProps = DecorProps> {
   /** Everything the artifact draws hangs from here. The frame places it. */
@@ -409,13 +576,19 @@ export interface DecorInstance<Props extends DecorProps = DecorProps> {
   write?(words: string, invitation?: string): void
   /** Where on itself the words go, as a part of its extent (0..1 each way
    *  from its top left), so a frame can lay a writing box over it. */
-  readonly page?: {
-    readonly left: number; readonly top: number; readonly right: number; readonly bottom: number
-    /** How many lines of its hand the page holds, so the box writes at size. */
-    readonly lines: number
-    /** The room between its letters, as a part of the letter's size. */
-    readonly spacing: number
-  }
+  readonly page?: DecorPage
+  /** The words it painted, said (version 4): what the page mirrors for
+   *  assistive tools where the artifact paints words into the 3D pass (the
+   *  header). A frame reads it each time it mirrors, after `set` and after
+   *  the language changes, and keeps none of it. */
+  readonly spoken?: DecorSpoken
+  /** The props it shows NOW (version 4): its own after every `set`, with
+   *  whatever the entry chose laid over them (the cigar that was smoked). A
+   *  frame that makes it a second time (a still, a context got back) makes
+   *  it with these, so the second is the first as it stands. Read each
+   *  time; only fields of its schema. An artifact typed against no schema
+   *  of its own may say them as plain props. */
+  readonly showing?: Props | DecorProps
   /** Show other props without being made again: the fields given change, the
    *  rest stay as they are. An artifact whose schema has fields has this. */
   set?(props: Partial<Props>): void
@@ -637,7 +810,19 @@ export interface DecorAnchor {
   /** From one thing to the next, when several stand here (the seals, the
    *  shelf). Left out, the anchor holds one. The shelf never leaves it out. */
   readonly step?: DecorPoint
+  /** Where each thing stands, one by one, in the order they arrive
+   *  (version 4): the first at `places[0]`, the next at `places[1]`. A row
+   *  that is not a line (two rows, a fan, seals turned a little as they
+   *  fell) is said so. The anchor holds as many as it lists; with a `step`
+   *  as well, the rest go on a step at a time from the last place. Left
+   *  out, the first stands at `at` and the rest as `step` says. */
+  readonly places?: readonly DecorPoint[]
 }
+
+/** How many things an anchor holds: as many as come, where it has a step;
+ *  else as many places as it names; else one. */
+export const anchorHolds = (anchor: Pick<DecorAnchor, 'step' | 'places'>): number =>
+  anchor.step ? Infinity : Math.max(1, Array.isArray(anchor.places) ? anchor.places.length : 0)
 
 /** An anchor for every role, and the shelf. */
 export type DecorAnchors = Readonly<Record<DecorAnchorName, DecorAnchor>>
@@ -719,6 +904,56 @@ interface DecorHeld {
 }
 
 /**
+ * Why a module brought by its signature does not stand for a word
+ * (`DecorRegistry.module`):
+ *  - `failed`    running it threw, or it did not finish within the limit
+ *                (whatever it offered, before or after);
+ *  - `nothing`   it ran and offered nothing for the word (or it was run for
+ *                another word: one module is heard for one word);
+ *  - `mismatch`  what it offered for the word stands in another role than
+ *                the word's own artifact, answers to another word, or could
+ *                not be brought.
+ */
+export type DecorModuleRefusal = 'failed' | 'nothing' | 'mismatch'
+
+/** What bringing an artifact module by its signature answers: the artifact
+ *  it offers for the word, or why there is none. Never both. */
+export type DecorModuleAnswer =
+  | { readonly artifact: DecorArtifact; readonly why?: undefined }
+  | { readonly artifact?: undefined; readonly why: DecorModuleRefusal }
+
+/** How long a module has to run before its asker is answered `failed`. */
+export const DECOR_MODULE_LIMIT_MS = 5_000
+/** How long, at most, a module is heard: what is offered for its word goes
+ *  on being its own (and so never reaches the word) until its evaluation
+ *  settles, or until this long has passed since it began. Never less than
+ *  the limit. */
+export const DECOR_MODULE_HEARING_MS = 30_000
+
+/** The limits a module is run within (`DecorRegistry.module`); each left
+ *  out is the registry's own. */
+export interface DecorModuleLimits {
+  /** Milliseconds before the asker is answered `failed`. */
+  readonly limit?: number
+  /** Milliseconds, at most, it is heard. */
+  readonly hearing?: number
+}
+
+/** What one module offered for the word it was run for, while it was heard. */
+interface DecorModuleRan {
+  /** The word it was run for: the word its first asker asked about. */
+  readonly word: string
+  /** What was offered for that word while it was heard, in order. */
+  readonly held: DecorHeld[]
+  /** It threw, or it did not finish within the limit. */
+  failed: boolean
+}
+
+/** A number of milliseconds given, where it is one. */
+const millis = (given: number | undefined, fallback: number): number =>
+  typeof given === 'number' && Number.isFinite(given) && given > 0 ? given : fallback
+
+/**
  * Every decoration and every setting this hive can show, by name. A module
  * that brings a new one adds it here; no frame is edited to learn of it.
  *
@@ -737,10 +972,22 @@ interface DecorHeld {
  * last answered, and a word never goes missing because a better artifact for
  * it was offered. When one that was brought lands the registry says `change`,
  * so whoever asked before asks again.
+ *
+ * A MODULE BROUGHT BY ITS SIGNATURE (version 4, `module`) is held apart: what
+ * is offered for its word while it is heard is its own, never the word's, so
+ * none of the above sees it. While it is heard, an offer for any other word
+ * takes its place only where nothing holds that place.
  */
 export class DecorRegistry extends EventTarget {
   readonly #words = new Map<string, { seal?: DecorHeld; own?: DecorHeld }>()
   readonly #settings = new Map<string, DecorSetting>()
+  /** Every module brought by its signature in this page, by signature. */
+  readonly #modules = new Map<string, Promise<DecorModuleRan>>()
+  /** The module being heard: what is offered for its word goes to it. */
+  #hearing: { readonly word: string; readonly held: DecorHeld[] } | null = null
+  /** Modules are heard one at a time, so what each offers is told apart: the
+   *  next waits until the last is no longer heard. */
+  #turn: Promise<unknown> = Promise.resolve()
 
   /** Add an artifact whose code is here. */
   add(artifact: DecorArtifact): void {
@@ -798,6 +1045,107 @@ export class DecorRegistry extends EventTarget {
     return [...this.#words].filter(([, word]) => !!word.own?.artifact && !!word.seal).map(([name]) => name)
   }
 
+  /**
+   * THE ARTIFACT A MODULE OFFERS FOR A WORD, the module brought by its
+   * signature (version 4, D-38): the code a tile names for its word.
+   *
+   * The first asking for a signature runs it (`run`, the module's whole
+   * evaluation: whoever asks has already found it admitted, and runs it
+   * with the hive's own evaluator), and the module is heard for that
+   * asking's word. While it is heard, everything offered or added FOR THAT
+   * WORD is held as the module's and not as the word's: it never stands for
+   * the word, the registry says no `change` for it, and the artifact the
+   * package offers for the word is untouched. Everything offered for ANY
+   * OTHER WORD meanwhile (by the module, or by a shipped bee arriving at the
+   * same moment) goes to the words as it always does, but only into a place
+   * nothing holds: a shipped bee's offer is never lost, and nothing offered
+   * then displaces what already stands or waits.
+   *
+   * A module is heard until its evaluation SETTLES, not only until its
+   * asker is answered: the asker is answered `failed` once `limits.limit`
+   * has passed (`DECOR_MODULE_LIMIT_MS`), and what the module offers for
+   * the word after that is still its own, and so is dropped. It stops being
+   * heard at the latest `limits.hearing` after it began
+   * (`DECOR_MODULE_HEARING_MS`). Modules are heard one at a time, so what
+   * each offers is told apart. A signature is run at most once a page; a
+   * later asking finds what it offered. A value that is not a signature is
+   * never run.
+   *
+   * What it offered for the word is checked as any offer is (`load`): it
+   * must stand in `role`, the role of the word's own artifact, since that is
+   * the place the room keeps for the word, and what it brings must answer to
+   * the word and stand in that role. Where it offered more than one in that
+   * role, the later stands. A module that threw, or did not finish in time,
+   * is `failed` whatever it offered. Never throws.
+   *
+   * WHAT IS TOLD APART, AND WHAT IS NOT. A module that offers as a shipped
+   * bee does (`whenReady`, then `offer`, while it is evaluated) is told
+   * apart. What is not: an offer the module makes after it is no longer
+   * heard reaches the words like any bee's, and a second shipped offer for
+   * the very word being heard, made while it is heard, is taken for the
+   * module's (whoever runs a module waits for the hive's bees to arrive
+   * first, kit/trait-code/trait-code.ts, so that is rare). What may run is
+   * decided before this is asked (the bees pool, the brood, the mark); this
+   * only keeps a well-made module's offer in its place.
+   */
+  async module(
+    signature: string,
+    word: string,
+    role: DecorRole,
+    run: () => Promise<unknown>,
+    limits: DecorModuleLimits = {},
+  ): Promise<DecorModuleAnswer> {
+    if (!isDecorModule(signature)) return { why: 'nothing' }
+    const ran = await this.#ran(signature, word, run, limits)
+    if (ran.failed) return { why: 'failed' }
+    if (ran.word !== word || !ran.held.length) return { why: 'nothing' }
+    const held = ran.held.filter(each => each.role === role).at(-1)
+    if (!held) return { why: 'mismatch' }
+    const artifact = await this.#brought(held)
+    return artifact ? { artifact } : { why: 'mismatch' }
+  }
+
+  /** Run a module once, in its turn, hearing what is offered for its word
+   *  until its evaluation settles or the hearing's cap passes; answered when
+   *  it settles or at the limit, whichever is first. */
+  #ran(signature: string, word: string, run: () => Promise<unknown>, limits: DecorModuleLimits): Promise<DecorModuleRan> {
+    const known = this.#modules.get(signature)
+    if (known) return known
+    const limit = millis(limits.limit, DECOR_MODULE_LIMIT_MS)
+    const hearing = Math.max(limit, millis(limits.hearing, DECOR_MODULE_HEARING_MS))
+    let heard: () => void = () => undefined
+    const over = new Promise<void>(resolve => { heard = resolve })
+    const ran = this.#turn.then(async (): Promise<DecorModuleRan> => {
+      const record: DecorModuleRan = { word, held: [], failed: false }
+      const sink = { word, held: record.held }
+      this.#hearing = sink
+      const stop = (): void => {
+        if (this.#hearing === sink) this.#hearing = null
+        heard()
+      }
+      const cap = setTimeout(stop, hearing)
+      const evaluation = Promise.resolve()
+        .then(run)
+        .then(() => true, (error: unknown) => {
+          console.warn(`[decor] the module ${signature.slice(0, 12)}… did not run:`, error)
+          return false
+        })
+      // Heard until it settles, whenever that is (within the cap).
+      void evaluation.then(() => { clearTimeout(cap); stop() })
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const late = new Promise<'late'>(resolve => { timer = setTimeout(() => resolve('late'), limit) })
+      const finished = await Promise.race([evaluation, late])
+      clearTimeout(timer)
+      if (finished === 'late') console.warn(`[decor] the module ${signature.slice(0, 12)}… did not finish in ${limit} ms; what it offers is dropped`)
+      record.failed = finished !== true
+      return record
+    })
+    // The next module waits until this one is no longer heard.
+    this.#turn = ran.then(() => over)
+    this.#modules.set(signature, ran)
+    return ran
+  }
+
   /** Add a setting. */
   addSetting(setting: DecorSetting): void {
     this.#settings.set(setting.name, setting)
@@ -830,9 +1178,18 @@ export class DecorRegistry extends EventTarget {
   }
 
   #hold(held: DecorHeld): void {
+    const hearing = this.#hearing
+    // Offered for the word a module is heard for: that module's own.
+    if (hearing && held.name === hearing.word) { hearing.held.push(held); return }
     const word = this.#words.get(held.name) ?? {}
-    if (held.role === 'seal') word.seal = held
-    else word.own = held
+    const place = held.role === 'seal' ? 'seal' : 'own'
+    // While a module is heard, an offer for another word takes its place only
+    // where nothing holds it: it is never lost, and it never displaces.
+    if (hearing && word[place]) {
+      console.warn(`[decor] ${held.name} was offered while a module was heard, and its place is held: the one there stays`)
+      return
+    }
+    word[place] = held
     this.#words.set(held.name, word)
     this.dispatchEvent(new CustomEvent('change'))
   }
@@ -921,6 +1278,9 @@ function schemaFaults(schema: DecorPropsSchema): string[] {
     if (field.kind === 'text' && field.max !== undefined && !(Number.isInteger(field.max) && field.max > 0)) {
       faults.push(`the field "${name}" has no length it could hold`)
     }
+    if (field.kind === 'text' && [field.oneLine, field.cut].some(said => said !== undefined && typeof said !== 'boolean')) {
+      faults.push(`the field "${name}" says how it takes words in something that is not yes or no`)
+    }
     if (field.kind === 'number') {
       const bounds = [field.min, field.max].filter(bound => bound !== undefined)
       if (!bounds.every(finite) || (field.min ?? -Infinity) > (field.max ?? Infinity)) {
@@ -959,6 +1319,20 @@ function instanceFaults(made: DecorInstance | undefined, hasFields: boolean): st
       faults.push('its page is not a part of itself')
     }
     if (typeof made.write !== 'function') faults.push('it has a page and no way to be written on')
+    for (const way of ['typeset', 'show'] as const) {
+      if (made.page[way] !== undefined && typeof made.page[way] !== 'function') faults.push(`its page's ${way} is not a way to ask it`)
+    }
+  }
+  if (made.spoken !== undefined) {
+    const spoken = made.spoken as Partial<Record<keyof DecorSpoken, unknown>> | null
+    if (typeof spoken !== 'object' || spoken === null || typeof spoken.title !== 'string'
+      || ![spoken.date, spoken.datetime].every(part => part === undefined || typeof part === 'string')) {
+      faults.push('what it says it painted is not words')
+    }
+  }
+  if (made.showing !== undefined && !(isRecord(made.showing)
+    && Object.values(made.showing).every(value => ['string', 'number', 'boolean'].includes(typeof value)))) {
+    faults.push('what it says it shows is not props')
   }
   if (hasFields && typeof made.set !== 'function') faults.push('its schema has fields and it has no set')
   for (const notice of ['hovered', 'carried'] as const) {
@@ -1125,6 +1499,14 @@ export function conformDecor<S extends DecorPropsSchema>(
           const after = instanceFaults(made, hasFields)
           for (const fault of after) fail(`${what}, set ${way.to}: ${fault}`)
           if (after.length) { sound = false; break }
+          // What it says it shows is what it was set to, where nothing hosts
+          // it (with a scene, what the entry chose is laid over the props).
+          const showing = made.showing
+          if (showing && schema && !context.scene) {
+            const off = Object.keys(showing).find(field =>
+              !Object.prototype.hasOwnProperty.call(schema, field) || showing[field] !== way.props[field])
+            if (off !== undefined) fail(`${what}, set ${way.to}: it says it shows ${off} otherwise than it was set`)
+          }
         }
       }
       if (sound) {
@@ -1154,6 +1536,18 @@ export function conformDecor<S extends DecorPropsSchema>(
         }
         const words = fixture.words
         if (words !== undefined && made.write) attempt(`${what} could not be written on`, () => made.write?.(words))
+        // A page that sets its own words sets these, as lines on pages.
+        const page = made.page
+        if (page && typeof page.typeset === 'function') {
+          attempt(`${what} could not set its words`, () => {
+            const set = page.typeset?.(words ?? '', words ? undefined : 'invitation')
+            if (!set || !Array.isArray(set.lines) || !(finite(set.pages) && set.pages >= 1) || !(finite(set.perPage) && set.perPage >= 1)
+              || typeof set.width !== 'function') throw new Error('what it set is not lines on pages')
+            if (set.stroke !== undefined && (typeof set.stroke !== 'function' || !(finite(set.stroke(1)) && set.stroke(1) >= 0))) throw new Error('how heavy its pen goes is not a width')
+            if (set.lines.some(line => !(finite(line.page) && line.page >= 0 && line.page < set.pages))) throw new Error('a line it set is on no page it has')
+          })
+        }
+        if (page && typeof page.show === 'function') attempt(`${what} could not turn to its first page`, () => page.show?.(0))
       }
     }
     letGo(made, what)
@@ -1245,6 +1639,9 @@ export function conformSetting(
     else if (name === DECOR_SHELF && anchor.step === undefined) {
       fail('its shelf has no step: what an anchor has no room for waits there, so it holds many')
     }
+    if (stands && anchor.places !== undefined && !(Array.isArray(anchor.places) && anchor.places.length > 0 && anchor.places.every(isPoint))) {
+      fail(`its anchor for "${name}" names places that are not points`)
+    }
   }
   for (const name of Object.keys(anchors)) {
     if (!known.includes(name)) fail(`it has an anchor "${name}" that no role or shelf is called`)
@@ -1286,8 +1683,12 @@ export function conformSetting(
       if (!known.includes(name)) { fail(`fixture "${fixture.name}" stands things at "${name}", which no role or shelf is called`); continue }
       if (!(typeof count === 'number' && Number.isInteger(count) && count >= 0)) { fail(`fixture "${fixture.name}" stands no count of things at "${name}"`); continue }
       // A shelf that holds one has been said already, once, above.
-      if (count > 1 && name !== DECOR_SHELF && anchors[name] && !anchors[name]?.step) {
-        fail(`fixture "${fixture.name}" stands ${count} things at "${name}", and that anchor holds one (the rest wait on the shelf, and are counted there)`)
+      const anchor = anchors[name]
+      const holds = anchor ? anchorHolds(anchor) : Infinity
+      if (count > holds && name !== DECOR_SHELF) {
+        fail(holds === 1
+          ? `fixture "${fixture.name}" stands ${count} things at "${name}", and that anchor holds one (the rest wait on the shelf, and are counted there)`
+          : `fixture "${fixture.name}" stands ${count} things at "${name}", and that anchor names ${holds} places (the rest wait on the shelf, and are counted there)`)
       }
     }
   }
@@ -1372,5 +1773,38 @@ export function writeAspect(words: string, part: string, decision: string, names
   const have = so.replace(/^[^:：]*[:：]/, '').split(',').map(fold)
   if (have.includes(fold(said))) return words
   lines[at] = /[:：]$/.test(so) ? `${so} ${said}` : `${so}, ${said}`
+  return lines.join('\n')
+}
+
+/**
+ * Take an aspect's decision back out of a page's words, and answer the new
+ * words (version 4): what `writeAspect` put in, taken out again, as when a
+ * seal's answer is lifted off the page.
+ *
+ * The decision is found by any of the ways it is said (`said`: its label
+ * as the page shows it, its id), each compared as the page folds a word. A
+ * naming aspect takes away a first line that is the name. Any other takes
+ * the decision off the line that opens `Part:`, and a line left with no
+ * decision on it goes with it. Words that hold no such decision are
+ * answered as they are.
+ */
+export function unwriteAspect(words: string, part: string, said: string | readonly string[], names = false): string {
+  const ways = (typeof said === 'string' ? [said] : [...said]).map(way => fold(way)).filter(Boolean)
+  if (!ways.length) return words
+  const lines = words.split(/\r?\n/)
+  const partOf = (line: string): string => /^\s*([^:：]{1,28})[:：]/.exec(line)?.[1] ?? ''
+  if (names) {
+    if (partOf(lines[0] ?? '') || !ways.includes(fold(lines[0] ?? ''))) return words
+    lines.shift()
+    return lines.join('\n')
+  }
+  const at = lines.findIndex(line => fold(partOf(line)) === fold(part))
+  if (at < 0) return words
+  const opening = /^[^:：]*[:：]/.exec(lines[at])?.[0] ?? `${part}:`
+  const have = lines[at].slice(opening.length).split(',').map(one => one.trim()).filter(Boolean)
+  const kept = have.filter(one => !ways.includes(fold(one)))
+  if (kept.length === have.length) return words
+  if (kept.length) lines[at] = `${opening} ${kept.join(', ')}`
+  else lines.splice(at, 1)
   return lines.join('\n')
 }

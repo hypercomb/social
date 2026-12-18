@@ -1,13 +1,22 @@
 // revolucionstyle.com/decor/kit/decor-contract.spec.ts
 //
-// The artifact contract, version 3 (decor.ts, scene.ts), held to:
+// The artifact contract, version 4 (decor.ts, scene.ts), held to:
 //
 //   - version 1 is still inside it, under its old names, but for the one
 //     name version 3 retired (`JOURNAL_TRAITS`), and whatever conformed to
-//     version 2 conforms to version 3 as it is;
+//     version 2 or 3 conforms to version 4 as it is;
 //   - what version 3 added (gate G1): the notices a frame gives what it
 //     handles, an artifact's named acts, what a room sets out, and the
 //     module a tile's settings document names (D-38), a signature only;
+//   - what version 4 added (W2-00, D-38): the registry brings an artifact
+//     module by its signature (`DecorRegistry.module`), runs it once a page,
+//     one at a time, and holds what is offered for its word while it is
+//     heard as that module's own: it never stands for the word, never
+//     displaces the package's artifact, and is checked as any offer is,
+//     against the role of the word's own artifact. It is heard until its
+//     evaluation settles (within a cap), so a module given up on at the
+//     limit that offers late never reaches the word; an offer for another
+//     word meanwhile (a shipped bee's) keeps its word, and never displaces;
 //   - conformance answers faults and never throws, whatever a set leaves;
 //   - props are typed fields and nothing else gets through;
 //   - a dedicated artifact stands in place of the generic seal for its word,
@@ -168,7 +177,7 @@ const without = (name: string): DecorSetting => {
 
 describe('the contract keeps version 1', () => {
   it('says which version it is', () => {
-    expect(DECOR_CONTRACT_VERSION).toBe(3)
+    expect(DECOR_CONTRACT_VERSION).toBe(4)
     expect(DECOR_DEPTH_LIMIT).toBe(2)
   })
 
@@ -632,6 +641,224 @@ describe('DecorRegistry', () => {
     expect(registry.setting('terrace')).toBeUndefined()
     // A setting is not an artifact: no word of the scene answers to it.
     expect(registry.names()).toEqual([])
+  })
+})
+
+// ── version 4: a module brought by its signature (D-38) ───────────────
+
+describe('DecorRegistry.module', () => {
+  const OTHER = 'b'.repeat(64)
+  const shipped = (): DecorArtifact => dedicated('cigar', 'beside-header')
+  /** A module that offers as a shipped bee does: while it is run. */
+  const offering = (registry: DecorRegistry, ...offers: { name: string; role: DecorRole; artifact: DecorArtifact }[]) =>
+    vi.fn(async () => {
+      for (const offer of offers) registry.offer({ name: offer.name, role: offer.role, load: async () => offer.artifact })
+    })
+
+  it('brings what the module offers for the word, and holds it as the module\'s own: the word is untouched', async () => {
+    const registry = new DecorRegistry()
+    const own = shipped(), swapped = dedicated('cigar', 'beside-header')
+    registry.offer({ name: 'cigar', role: 'beside-header', load: async () => own })
+    let changes = 0
+    registry.addEventListener('change', () => changes++)
+
+    const run = offering(registry, { name: 'cigar', role: 'beside-header', artifact: swapped })
+    expect(await registry.module(SIG, 'cigar', 'beside-header', run)).toEqual({ artifact: swapped })
+    expect(run).toHaveBeenCalledTimes(1)
+    // What it offered stands for no word: the package's artifact is the word's.
+    expect(await registry.load(['cigar'])).toEqual([own])
+    expect(registry.named('cigar')).toBe(own)
+    expect(registry.names()).toEqual(['cigar'])
+    expect(registry.superseded()).toEqual([])
+    // Only the package's artifact landing was said; the module's offer was not.
+    expect(changes).toBe(1)
+  })
+
+  it('runs a signature once a page, however many ask, and one module at a time', async () => {
+    const registry = new DecorRegistry()
+    const first = dedicated('cigar', 'beside-header'), second = dedicated('cigar', 'beside-header')
+    let open: () => void = () => undefined
+    const gate = new Promise<void>(resolve => { open = resolve })
+    const runFirst = vi.fn(async () => {
+      registry.offer({ name: 'cigar', role: 'beside-header', load: async () => first })
+      await gate
+    })
+    const runSecond = offering(registry, { name: 'cigar', role: 'beside-header', artifact: second })
+
+    const one = registry.module(SIG, 'cigar', 'beside-header', runFirst)
+    const two = registry.module(SIG, 'cigar', 'beside-header', runFirst)
+    const other = registry.module(OTHER, 'cigar', 'beside-header', runSecond)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    // The second module waits its turn while the first is still running.
+    expect(runFirst).toHaveBeenCalledTimes(1)
+    expect(runSecond).not.toHaveBeenCalled()
+    open()
+    expect(await one).toEqual({ artifact: first })
+    expect(await two).toEqual({ artifact: first })
+    // Each holds what it offered, told apart.
+    expect(await other).toEqual({ artifact: second })
+    expect(runSecond).toHaveBeenCalledTimes(1)
+    // Asked again later, neither is run again.
+    expect(await registry.module(SIG, 'cigar', 'beside-header', runFirst)).toEqual({ artifact: first })
+    expect(runFirst).toHaveBeenCalledTimes(1)
+    expect(registry.names()).toEqual([])
+  })
+
+  it('fails closed: nothing offered, a throw, another role, another word; the package\'s artifact goes on standing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const registry = new DecorRegistry()
+      const own = shipped()
+      registry.add(own)
+      const sig = (n: number): string => n.toString(16).padStart(64, '0')
+
+      expect(await registry.module(sig(1), 'cigar', 'beside-header', vi.fn(async () => undefined))).toEqual({ why: 'nothing' })
+      expect(await registry.module(sig(2), 'cigar', 'beside-header', vi.fn(async () => { throw new Error('it broke') }))).toEqual({ why: 'failed' })
+      // Offered for the word, in a place the room does not keep for it.
+      expect(await registry.module(sig(3), 'cigar', 'beside-header', offering(registry, { name: 'cigar', role: 'prop', artifact: dedicated('cigar', 'prop') })))
+        .toEqual({ why: 'mismatch' })
+      // Offered as the word, and what comes answers to another.
+      expect(await registry.module(sig(4), 'cigar', 'beside-header', offering(registry, { name: 'cigar', role: 'beside-header', artifact: dedicated('pen', 'beside-header') })))
+        .toEqual({ why: 'mismatch' })
+      // Offered in the right role, and what comes stands in another.
+      expect(await registry.module(sig(5), 'cigar', 'beside-header', offering(registry, { name: 'cigar', role: 'beside-header', artifact: dedicated('cigar', 'tool') })))
+        .toEqual({ why: 'mismatch' })
+      // Offered only for another word: nothing for this one (what it offered
+      // for the other went to the words, into a place nothing held).
+      expect(await registry.module(sig(6), 'cigar', 'beside-header', offering(registry, { name: 'pen', role: 'tool', artifact: dedicated('pen', 'tool') })))
+        .toEqual({ why: 'nothing' })
+      // Offered for the word, and then it threw: failed, whatever it offered.
+      expect(await registry.module(sig(7), 'cigar', 'beside-header', vi.fn(async () => {
+        registry.offer({ name: 'cigar', role: 'beside-header', load: async () => dedicated('cigar', 'beside-header') })
+        throw new Error('it broke after offering')
+      }))).toEqual({ why: 'failed' })
+      // Run for one word, asked about another: one module is heard for one word.
+      expect(await registry.module(sig(1), 'pen', 'tool', vi.fn(async () => undefined))).toEqual({ why: 'nothing' })
+
+      expect(registry.named('cigar')).toBe(own)
+      expect(registry.names()).toEqual(['cigar', 'pen'])
+    } finally { warn.mockRestore() }
+  })
+
+  it('a module given up on at the limit is failed, and what it offers for the word after that is dropped', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const registry = new DecorRegistry()
+      const own = shipped()
+      registry.add(own)
+      let changes = 0
+      registry.addEventListener('change', () => changes++)
+      const late = dedicated('cigar', 'beside-header')
+      const run = vi.fn(async () => {
+        await new Promise(resolve => setTimeout(resolve, 60))
+        registry.offer({ name: 'cigar', role: 'beside-header', load: async () => late })
+      })
+      expect(await registry.module(SIG, 'cigar', 'beside-header', run, { limit: 10 })).toEqual({ why: 'failed' })
+      // It settles after it was given up on, and offers the word then.
+      await new Promise(resolve => setTimeout(resolve, 120))
+      expect(registry.named('cigar')).toBe(own)
+      expect(await registry.load(['cigar'])).toEqual([own])
+      expect(changes).toBe(0)
+      // Asked again: still failed, never run twice.
+      expect(await registry.module(SIG, 'cigar', 'beside-header', run, { limit: 10 })).toEqual({ why: 'failed' })
+      expect(run).toHaveBeenCalledTimes(1)
+    } finally { warn.mockRestore() }
+  })
+
+  it('a module still running at the hearing\'s cap stops being heard, and the next is run', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const registry = new DecorRegistry()
+      const hangs = vi.fn(() => new Promise<void>(() => undefined))
+      const next = dedicated('cigar', 'beside-header')
+      const runNext = offering(registry, { name: 'cigar', role: 'beside-header', artifact: next })
+      const one = registry.module(SIG, 'cigar', 'beside-header', hangs, { limit: 10, hearing: 40 })
+      const other = registry.module('b'.repeat(64), 'cigar', 'beside-header', runNext, { limit: 1000 })
+      expect(await one).toEqual({ why: 'failed' })
+      // Heard until the cap: the next waits its turn, then is run and stands.
+      expect(runNext).not.toHaveBeenCalled()
+      expect(await other).toEqual({ artifact: next })
+      expect(runNext).toHaveBeenCalledTimes(1)
+    } finally { warn.mockRestore() }
+  })
+
+  it('while a module is heard, a shipped bee\'s offer for another word keeps its word, never displacing what is held', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const registry = new DecorRegistry()
+      const own = shipped(), seal = dedicated('cigar', 'seal'), swapped = dedicated('cigar', 'beside-header')
+      const pen = dedicated('pen', 'tool'), scroll = dedicated('scroll', 'surface'), scrollSeal = dedicated('scroll', 'seal')
+      const rival = dedicated('scroll', 'surface')
+      registry.add(own)
+      registry.add(scrollSeal)
+      registry.add(scroll)
+      let changes = 0
+      registry.addEventListener('change', () => changes++)
+      const run = vi.fn(async () => {
+        registry.offer({ name: 'cigar', role: 'beside-header', load: async () => swapped })
+        // The shipped side, arriving at the same moment: a word nothing holds
+        // yet, a place that is held, and the word being heard.
+        registry.offer({ name: 'pen', role: 'tool', load: async () => pen })
+        registry.offer({ name: 'scroll', role: 'surface', load: async () => rival })
+        registry.add(seal)
+      })
+      expect(await registry.module(SIG, 'cigar', 'beside-header', run)).toEqual({ artifact: swapped })
+      // The new word is the words' own, and said.
+      expect(registry.has('pen')).toBe(true)
+      expect(await registry.load(['pen'])).toEqual([pen])
+      // What was held for another word was not displaced.
+      expect(registry.named('scroll')).toBe(scroll)
+      expect(registry.superseded()).toEqual(['scroll'])
+      // The word being heard still answers with the package's own.
+      expect(registry.has('cigar')).toBe(true)
+      expect(registry.named('cigar')).toBe(own)
+      expect(registry.names()).toEqual(['cigar', 'scroll', 'pen'])
+      // Only the pen was said (taking its place, and landing).
+      expect(changes).toBe(2)
+      // Once it is no longer heard, offers go to the words as always.
+      registry.offer({ name: 'scroll', role: 'surface', load: async () => rival })
+      expect(await registry.load(['scroll'])).toEqual([rival])
+    } finally { warn.mockRestore() }
+  })
+
+  it('never runs what is not named by a signature', async () => {
+    const registry = new DecorRegistry()
+    for (const name of ['cigar', SIG.toUpperCase(), SIG.slice(1), `${SIG} `, './cigar.js']) {
+      const run = vi.fn(async () => undefined)
+      expect(await registry.module(name, 'cigar', 'beside-header', run), name).toEqual({ why: 'nothing' })
+      expect(run).not.toHaveBeenCalled()
+    }
+  })
+
+  it('where a module offers the word more than once in its role the later stands; another word goes only where nothing holds it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const registry = new DecorRegistry()
+      const held = dedicated('pen', 'tool')
+      registry.add(held)
+      const early = dedicated('cigar', 'beside-header'), late = dedicated('cigar', 'beside-header')
+      const run = offering(registry,
+        { name: 'cigar', role: 'beside-header', artifact: early },
+        { name: 'pen', role: 'tool', artifact: dedicated('pen', 'tool') },
+        { name: 'ashtray', role: 'prop', artifact: dedicated('ashtray', 'prop') },
+        { name: 'cigar', role: 'beside-header', artifact: late },
+        { name: 'cigar', role: 'seal', artifact: dedicated('cigar', 'seal') })
+      expect(await registry.module(SIG, 'cigar', 'beside-header', run)).toEqual({ artifact: late })
+      // It could not displace the pen; the ashtray took a place nothing held.
+      expect(registry.named('pen')).toBe(held)
+      expect(registry.names()).toEqual(['pen', 'ashtray'])
+      // Nothing it offered for its own word reached the word.
+      expect(registry.has('cigar')).toBe(false)
+    } finally { warn.mockRestore() }
+  })
+
+  it('tells apart only what is offered while it runs: an offer after it has settled reaches the words like any bee\'s', async () => {
+    const registry = new DecorRegistry()
+    let later: () => void = () => undefined
+    const run = vi.fn(async () => { later = () => registry.offer({ name: 'ashtray', role: 'prop', load: async () => dedicated('ashtray') }) })
+    expect(await registry.module(SIG, 'cigar', 'beside-header', run)).toEqual({ why: 'nothing' })
+    later()
+    expect(registry.has('ashtray')).toBe(true)
   })
 })
 
@@ -1277,5 +1504,121 @@ describe('the scene handle', () => {
     expect(await scene.resource(SIG)).toBe(pictures.get(SIG))
     expect(await scene.resource('b'.repeat(64))).toBeNull()
     expectTypeOf<DecorScene['resource']>().toEqualTypeOf<(signature: string) => Promise<Blob | null>>()
+  })
+})
+
+// ── version 4: what the contract and the scene still owed the pilots (W2-CT) ──
+
+describe('version 4 (W2-CT)', () => {
+  /** A sheet that says what it painted, what it shows, and sets its own words. */
+  const SHEET_PROPS = {
+    title: { kind: 'text', default: '', max: 12, oneLine: true, cut: true },
+    ink: { kind: 'choice', options: ['loud', 'red'], default: 'loud' },
+  } as const satisfies DecorPropsSchema
+  type SheetProps = DecorPropsOf<typeof SHEET_PROPS>
+  const typeset = (words: string, invitation = ''): kit.DecorTypeset => {
+    const text = words || invitation
+    const lines = text ? text.split('\n').map((line, row, all) => {
+      const start = all.slice(0, row).reduce((sum, one) => sum + one.length + 1, 0)
+      return { start, end: start + line.length + 1, text: line, page: Math.floor(row / 2), row: row % 2, inset: 0, width: line.length, direction: 'ltr' as const, runs: [{ start, end: start + line.length, ink: 'inkLoud' }] }
+    }) : []
+    return {
+      text, invitation: !words && !!invitation, measure: 40, line: 2, size: 1, tracking: 0, family: 'hand', italic: true, weight: 400,
+      perPage: 2, pages: Math.max(1, Math.ceil(lines.length / 2)), lines, width: run => run.length,
+      stroke: scale => Math.max(1.4, 0.7 / scale),
+    }
+  }
+  const sheetWith = (change: Partial<DecorInstance<SheetProps>> = {}): DecorArtifactV2<typeof SHEET_PROPS> => ({
+    name: 'sheet', label: 'a sheet', role: 'surface', schema: SHEET_PROPS, still: { at: 0 },
+    make: (_context, given = decorDefaults(SHEET_PROPS)) => {
+      let props = given
+      let words = ''
+      return {
+        node: node(), extent: { x: 2, y: 3, z: 0.1 }, update: () => undefined, dispose: () => undefined,
+        write: said => { words = said },
+        get spoken() { return { title: props.title || 'Journal', date: '', datetime: '' } },
+        get showing() { return props },
+        page: { left: 0.1, top: 0.1, right: 0.9, bottom: 0.9, lines: 2, spacing: 0, typeset, show: () => undefined },
+        set(next) { props = { ...props, ...next } },
+        get words() { return words },
+        ...change,
+      } as DecorInstance<SheetProps>
+    },
+  })
+  const SHEET_FIXTURES: readonly DecorFixture<typeof SHEET_PROPS>[] = [
+    { name: 'blank' },
+    { name: 'titled in red', props: { title: 'Padrón', ink: 'red' }, words: 'Padrón 1964\nFlavour: cedar\nmore' },
+  ]
+
+  it('is still version 4: every addition is optional, so what conformed before conforms now', () => {
+    expect(DECOR_CONTRACT_VERSION).toBe(4)
+    expect(conformDecor(pen, PEN_FIXTURES, { context: lent })).toEqual([])
+    expect(conformSetting(room, ROOM_FIXTURES)).toEqual([])
+    // A context written before version 4 has no renderer, and still is one.
+    expectTypeOf<DecorContext['renderer']>().toEqualTypeOf<import('pixi.js').Renderer | undefined>()
+    expectTypeOf<DecorScene['locale']>().toEqualTypeOf<string | undefined>()
+    expectTypeOf<DecorScene['pixelsPerUnit']>().toEqualTypeOf<number | undefined>()
+  })
+
+  it('takes an artifact that says what it painted, what it shows, and how its page sets and turns its words', () => {
+    expect(conformDecor(sheetWith(), SHEET_FIXTURES, { context: lent })).toEqual([])
+  })
+
+  it('refuses words that are not words, props that are not props, and a page that cannot set or turn', () => {
+    const fails = (change: Record<string, unknown>): string[] => conformDecor(sheetWith(change as never), SHEET_FIXTURES, { context: lent })
+    expect(fails({ spoken: { title: 3 } })).toContain('sheet: fixture "blank": what it says it painted is not words')
+    expect(fails({ showing: { title: {} } })).toContain('sheet: fixture "blank": what it says it shows is not props')
+    expect(fails({ page: { left: 0.1, top: 0.1, right: 0.9, bottom: 0.9, lines: 2, spacing: 0, typeset: 'lines' } }))
+      .toContain('sheet: fixture "blank": its page\'s typeset is not a way to ask it')
+    // Says it shows something it was never set to.
+    const stuck = fails({ showing: { title: 'stuck', ink: 'loud' } })
+    expect(stuck.some(fault => /it says it shows title otherwise than it was set/.test(fault))).toBe(true)
+    // A page whose lines fall on no page it has.
+    const lost = fails({ page: { left: 0.1, top: 0.1, right: 0.9, bottom: 0.9, lines: 2, spacing: 0, typeset: (words: string) => ({ ...typeset(words), lines: [{ ...typeset('a').lines[0]!, page: 7 }] }) } })
+    expect(lost.some(fault => /could not set its words: a line it set is on no page it has/.test(fault))).toBe(true)
+    // A pen that goes over its letters by no width at all.
+    const weightless = fails({ page: { left: 0.1, top: 0.1, right: 0.9, bottom: 0.9, lines: 2, spacing: 0, typeset: (words: string) => ({ ...typeset(words), stroke: () => -1 }) } })
+    expect(weightless.some(fault => /could not set its words: how heavy its pen goes is not a width/.test(fault))).toBe(true)
+  })
+
+  it('takes a title on one line and cut to its length, where the field says so, and still refuses where it does not', () => {
+    const read = decorProps(SHEET_PROPS, { title: '  Padrón\n1964   Anniversary  ' })
+    expect(read.refused).toEqual([])
+    expect(read.props.title).toBe('Padrón 1964 ')
+    // Never inside a letter: a pair cut in half is cut before it.
+    expect(decorProps(SHEET_PROPS, { title: `${'a'.repeat(11)}😀` }).props.title).toBe('a'.repeat(11))
+    // The pen's engraving says neither, and is refused as before.
+    expect(decorProps(PEN_PROPS, { engraving: 'J.\nW.' }).refused).toEqual([{ field: 'engraving', why: 'shape' }])
+    expect(decorProps(PEN_PROPS, { engraving: 'x'.repeat(25) }).refused).toEqual([{ field: 'engraving', why: 'range' }])
+    expect(conformDecor(wrong({ schema: { ...PEN_PROPS, engraving: { kind: 'text', default: '', oneLine: 'yes' } } }), PEN_FIXTURES))
+      .toContain('pen: the field "engraving" says how it takes words in something that is not yes or no')
+  })
+
+  it('holds one at each place an anchor names, and the rest wait on the shelf', () => {
+    const fanned = { ...ROOM_ANCHORS, seal: { at: at(0.42, 0.2), room: { x: 0.04, y: 0.04 }, places: [at(0.4, 0.2), at(0.45, 0.17), at(0.41, 0.12)] } }
+    expect(kit.anchorHolds(fanned.seal)).toBe(3)
+    expect(kit.anchorHolds(ROOM_ANCHORS.seal)).toBe(Infinity)
+    expect(kit.anchorHolds(ROOM_ANCHORS.header)).toBe(1)
+    const fixtures: readonly DecorSettingFixture[] = [{ name: 'three seals', standing: { seal: 3 } }]
+    expect(conformSetting(wrongRoom({ anchors: fanned }), fixtures)).toEqual([])
+    expect(conformSetting(wrongRoom({ anchors: fanned }), [{ name: 'four seals', standing: { seal: 4 } }]))
+      .toContain('spec-room: fixture "four seals" stands 4 things at "seal", and that anchor names 3 places (the rest wait on the shelf, and are counted there)')
+    expect(conformSetting(wrongRoom({ anchors: { ...fanned, seal: { ...fanned.seal, places: [] } } }), fixtures))
+      .toContain('spec-room: its anchor for "seal" names places that are not points')
+  })
+
+  it('takes a decision back out of the page\'s words by any way it is said, and a line left empty with it', () => {
+    const words = 'Padrón 1964\nFlavour: cedar, Leather\nBurn: even'
+    expect(kit.unwriteAspect(words, 'flavour', 'leather')).toBe('Padrón 1964\nFlavour: cedar\nBurn: even')
+    expect(kit.unwriteAspect(words, 'Flavour', ['wood-cedar', 'Cedar'])).toBe('Padrón 1964\nFlavour: Leather\nBurn: even')
+    expect(kit.unwriteAspect(words, 'burn', 'even')).toBe('Padrón 1964\nFlavour: cedar, Leather')
+    expect(kit.unwriteAspect(words, 'draw', 'easy')).toBe(words)
+    expect(kit.unwriteAspect(words, 'flavour', 'pepper')).toBe(words)
+    // The name is the first line, when it is the name.
+    expect(kit.unwriteAspect(words, 'cigar', 'padrón 1964', true)).toBe('Flavour: cedar, Leather\nBurn: even')
+    expect(kit.unwriteAspect(words, 'cigar', 'other', true)).toBe(words)
+    // What writeAspect puts in, unwriteAspect takes out.
+    const written = kit.writeAspect('Padrón 1964', 'Strength', 'medium')
+    expect(kit.unwriteAspect(written, 'Strength', 'medium')).toBe('Padrón 1964')
   })
 })

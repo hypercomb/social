@@ -48,6 +48,15 @@
 // and never brings it. A keep carries the module the tile names into the
 // new document, so changing the ink never swaps the pen back.
 //
+// SWAPPING THE CODE IS A COMMIT LIKE ANY OTHER (W2-00: "we should be able to
+// replace traits by swapping the tile code"). `name` writes a new document on
+// the same tile, through the same path a keep takes, carrying the fields the
+// tile holds and naming the module given, or none: naming a signature swaps
+// the trait to it, naming another swaps again (a new version is a new
+// signature), naming none brings the package's artifact back. It takes a
+// signature or nothing, never code and never an address. What runs is still
+// decided where the trait is resolved (kit/trait-code/trait-code.ts).
+//
 // NEVER THROWS. Reading answers the defaults when there is no filler, no
 // slot, no bytes, or no service to ask; writing answers what happened.
 //
@@ -195,9 +204,11 @@ const blobText = (blob: Blob): Promise<string> => {
 
 // ── what keeping answers ──────────────────────────────────────────────
 
-/** Why a keep did not commit.
- *  - `refused`      nothing given was a field the artifact takes;
- *  - `unchanged`    the tile already holds exactly these;
+/** Why a keep (or a `name`) did not commit.
+ *  - `refused`      nothing given was a field the artifact takes (naming:
+ *                   what was given is not a signature);
+ *  - `unchanged`    the tile already holds exactly these (naming: it names
+ *                   that module already, or none already);
  *  - `no-tile`      no tile fills the artifact's word here (its own version
  *                   stands, nothing anywhere, or several offered and none
  *                   chosen). No tile is ever made by keeping;
@@ -317,48 +328,114 @@ export class DecorSettings implements DecorSettingsReader {
     const answer = (why: DecorSettingsUnkept, props: DecorPropsOf<S>, tile?: readonly string[]): DecorSettingsKept<S> =>
       ({ kept: false, why, refused: asked.refused, props, ...(tile ? { tile } : {}) })
 
-    let holder: Holder
-    try { holder = await this.#filler(at, artifact.name, true) } catch { holder = { kind: 'none', why: 'unavailable' } }
-    const defaults = decorProps(artifact.schema).props
-    if (holder.kind === 'none') return answer(holder.why, defaults)
-    if (holder.kind === 'elsewhere') {
-      // What it is shown with stays that tile's own version.
-      const there = await this.#document(holder.layer, artifact).catch(() => ({ kind: 'unreadable' as const }))
-      return answer('elsewhere', there.kind === 'read' ? there.read.props : defaults)
-    }
-    // A tile is there whose layer is not read: never written over.
-    if (holder.kind === 'unreadable') return answer('unreadable', defaults, holder.route)
-
-    const found = await this.#document(holder.layer, artifact).catch(() => ({ kind: 'unreadable' as const }))
-    if (found.kind === 'unreadable') return answer('unreadable', defaults, holder.route)
-    const before: { read: DecorSettingsRead<S>; taken: Readonly<Record<string, DecorValue>> } =
-      found.kind === 'read' ? found : { read: { ...decorProps(artifact.schema), has: false }, taken: {} }
-    if (Object.keys(offered).length === 0) return answer('refused', before.read.props, holder.route)
+    const found = await this.#holding(at, artifact)
+    if (!found.ok) return answer(found.why, found.props, found.tile)
+    const { route, before } = found
+    if (Object.keys(offered).length === 0) return answer('refused', before.read.props, route)
 
     const merged: Record<string, DecorValue> = { ...before.taken, ...offered }
     const shown = decorProps(artifact.schema, merged).props
     const same = Object.keys(merged).length === Object.keys(before.taken).length
       && Object.keys(merged).every(name => Object.prototype.hasOwnProperty.call(before.taken, name) && before.taken[name] === merged[name])
-    if (same && before.read.has) return answer('unchanged', shown, holder.route)
+    if (same && before.read.has) return answer('unchanged', shown, route)
 
+    // The module the tile runs (D-38) goes on with it: a keep changes fields,
+    // never which code the tile runs. One the reader refused is not carried
+    // (it never ran); the document that named it stays in the tile's history.
+    const committed = await this.#commit(route, settingsDocumentText(artifact.name, merged, before.read.module))
+    if (!committed.ok) return answer(committed.why, before.read.props, route)
+    return { kept: true, refused: asked.refused, props: shown, tile: route, signature: committed.signature }
+  }
+
+  /**
+   * NAME THE CODE THE TILE RUNS FOR THE ARTIFACT'S WORD (D-38, W2-00): a new
+   * settings document on the tile that fills the word at `at`, carrying the
+   * fields the tile holds (those `artifact`'s schema takes: hand it the
+   * artifact that stands now, whose fields they are) and naming `module`, or
+   * no module at all where it is null. Naming a signature swaps the trait to
+   * that module once the scene resolves it again (a commit tells it);
+   * naming none brings the package's artifact back. The same path a keep
+   * takes: only this journal's own tile, never a cold one, one at a time,
+   * and every version stays in the tile's history.
+   *
+   * Only a signature (or null) is taken: anything else is refused under the
+   * field `module`, nothing is read or written, and the props answered are
+   * the artifact's defaults. Naming what the tile already
+   * names answers `unchanged`. Whether the module may run is not asked here:
+   * that is decided where the trait is resolved. Never throws.
+   */
+  name<S extends DecorPropsSchema>(at: readonly string[], artifact: DecorArtifact<S>, module: string | null): Promise<DecorSettingsKept<S>> {
+    const route = [...at]
+    const next = this.#keeping.catch(() => undefined).then(() => this.#nameNow(route, artifact, module))
+    this.#keeping = next
+    return next
+  }
+
+  async #nameNow<S extends DecorPropsSchema>(at: readonly string[], artifact: DecorArtifact<S>, module: unknown): Promise<DecorSettingsKept<S>> {
+    const refused: DecorRefusal[] = module === null || isDecorModule(module)
+      ? []
+      : [{ field: MODULE, why: typeof module === 'string' ? 'shape' : 'kind' }]
+    const answer = (why: DecorSettingsUnkept, props: DecorPropsOf<S>, tile?: readonly string[]): DecorSettingsKept<S> =>
+      ({ kept: false, why, refused, props, ...(tile ? { tile } : {}) })
+    const defaults = decorProps(artifact.schema).props
+    // Not a signature: nothing is read, nothing is written.
+    if (refused.length) return answer('refused', defaults)
+
+    const found = await this.#holding(at, artifact)
+    if (!found.ok) return answer(found.why, found.props, found.tile)
+    const { route, before } = found
+    const wanted = isDecorModule(module) ? module : undefined
+    // A document whose module the reader refused names none, but is written
+    // over when none is asked for, so what it carried is no longer there.
+    const refusedBefore = before.read.refused.some(refusal => refusal.field === MODULE)
+    if (before.read.module === wanted && !refusedBefore) return answer('unchanged', before.read.props, route)
+
+    const committed = await this.#commit(route, settingsDocumentText(artifact.name, before.taken, wanted))
+    if (!committed.ok) return answer(committed.why, before.read.props, route)
+    return { kept: true, refused, props: before.read.props, tile: route, signature: committed.signature }
+  }
+
+  /** The tile a keep or a name writes to, and what it holds for the artifact
+   *  now; or why there is none to write to, with what is shown meanwhile. */
+  async #holding<S extends DecorPropsSchema>(at: readonly string[], artifact: DecorArtifact<S>): Promise<
+    | { readonly ok: true; readonly route: readonly string[]; readonly before: { read: DecorSettingsRead<S>; taken: Readonly<Record<string, DecorValue>> } }
+    | { readonly ok: false; readonly why: DecorSettingsUnkept; readonly props: DecorPropsOf<S>; readonly tile?: readonly string[] }
+  > {
+    let holder: Holder
+    try { holder = await this.#filler(at, artifact.name, true) } catch { holder = { kind: 'none', why: 'unavailable' } }
+    const defaults = decorProps(artifact.schema).props
+    if (holder.kind === 'none') return { ok: false, why: holder.why, props: defaults }
+    if (holder.kind === 'elsewhere') {
+      // What it is shown with stays that tile's own version.
+      const there = await this.#document(holder.layer, artifact).catch(() => ({ kind: 'unreadable' as const }))
+      return { ok: false, why: 'elsewhere', props: there.kind === 'read' ? there.read.props : defaults }
+    }
+    // A tile is there whose layer is not read: never written over.
+    if (holder.kind === 'unreadable') return { ok: false, why: 'unreadable', props: defaults, ...(holder.route ? { tile: holder.route } : {}) }
+
+    const found = await this.#document(holder.layer, artifact).catch(() => ({ kind: 'unreadable' as const }))
+    if (found.kind === 'unreadable') return { ok: false, why: 'unreadable', props: defaults, tile: holder.route }
+    const before: { read: DecorSettingsRead<S>; taken: Readonly<Record<string, DecorValue>> } =
+      found.kind === 'read' ? found : { read: { ...decorProps(artifact.schema), has: false }, taken: {} }
+    return { ok: true, route: holder.route, before }
+  }
+
+  /** Keep a document as a resource and commit its signature to the tile's
+   *  settings slot. */
+  async #commit(route: readonly string[], text: string): Promise<{ readonly ok: true; readonly signature: string } | { readonly ok: false; readonly why: 'unavailable' | 'failed' }> {
     const store = this.#services.store()
     const committer = this.#services.committer()
-    const label = holder.route.at(-1)
-    if (!store || !committer || !label) return answer('unavailable', before.read.props, holder.route)
+    const label = route.at(-1)
+    if (!store || !committer || !label) return { ok: false, why: 'unavailable' }
     try {
-      // The module the tile runs (D-38) goes on with it: a keep changes
-      // fields, never which code the tile runs. One the reader refused is
-      // not carried (it never ran); the document that named it stays in the
-      // tile's history.
-      const text = settingsDocumentText(artifact.name, merged, before.read.module)
       const signature = await store.putResource(new Blob([text], { type: 'application/json' }))
-      if (!SIGNATURE.test(String(signature ?? ''))) return answer('failed', before.read.props, holder.route)
+      if (!SIGNATURE.test(String(signature ?? ''))) return { ok: false, why: 'failed' }
       // Only the settings slot is named, so nothing else on the tile is
       // touched; the value is a signature, never a name to resolve.
-      await committer.update([...holder.route], { name: label, [DECOR_SETTINGS_SLOT]: [signature] }, new Set())
-      return { kept: true, refused: asked.refused, props: shown, tile: holder.route, signature }
+      await committer.update([...route], { name: label, [DECOR_SETTINGS_SLOT]: [signature] }, new Set())
+      return { ok: true, signature }
     } catch {
-      return answer('failed', before.read.props, holder.route)
+      return { ok: false, why: 'failed' }
     }
   }
 
