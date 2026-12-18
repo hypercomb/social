@@ -433,6 +433,17 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   'arkanoid:levels',
   'solomon:levels',
   'journal:entries',
+  // Bubblebee's best score (essentials games/bubble/shell/best-score.ts): one
+  // number in one document, replaced when beaten. DOCUMENT, per participant,
+  // never replicated.
+  'bubblebee:best',
+  // Bubblebee's honey jar (essentials games/bubble/shell/honey-jar.ts): one
+  // number in one document, replaced on each save. DOCUMENT, per participant,
+  // never replicated.
+  'bubblebee:honey',
+  // Bubblebee's chosen difficulty (essentials games/bubble/shell/chosen-difficulty.ts):
+  // one word in one document. DOCUMENT, per participant, never replicated.
+  'bubblebee:difficulty',
   // What a HOST is offering — the package pointers a shim publishes for
   // clients to replicate from (runtime/host-pool.ts, consumed by
   // web/setup/ensure-install.ts). The address is DERIVED by every client for

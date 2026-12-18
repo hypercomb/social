@@ -250,6 +250,12 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   ['arkanoid:levels', 'document'],
   ['solomon:levels', 'document'],
   ['journal:entries', 'document'],
+  // Bubblebee's best score (essentials games/bubble/shell/best-score.ts).
+  ['bubblebee:best', 'document'],
+  // Bubblebee's honey jar (essentials games/bubble/shell/honey-jar.ts).
+  ['bubblebee:honey', 'document'],
+  // Bubblebee's chosen difficulty (essentials games/bubble/shell/chosen-difficulty.ts)
+  ['bubblebee:difficulty', 'document'],
   // Hand-authored insights, one current catalog via putPoolDoc — a PARTICIPANT'S
   // record, not a derivation. It was seeded 'index' (wipe-safe), which told the
   // collector a hand-written catalog could be thrown away.

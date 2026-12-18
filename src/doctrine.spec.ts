@@ -1382,7 +1382,6 @@ describe('doctrine ratchets', () => {
       // panel and menu all render inside the full-screen game shell, never
       // over the hive.
       'hypercomb-essentials/src/games/arkanoid/overlay.ts',
-      'hypercomb-essentials/src/games/bubble/overlay.ts',
       'hypercomb-essentials/src/games/roper/overlay.ts',
       'hypercomb-essentials/src/games/solomon/chamber-view.ts',
       'hypercomb-essentials/src/games/solomon/gain-screen.ts',

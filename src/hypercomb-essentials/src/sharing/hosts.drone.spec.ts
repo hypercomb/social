@@ -15,6 +15,7 @@ const wired = vi.hoisted(() => {
     lists: 0,
     adds: [] as string[],
     fail: false,
+    doors: [] as unknown[],
     registered: new Map<string, unknown>(),
     ready: new Map<string, (value: unknown) => void>(),
   }
@@ -23,6 +24,7 @@ const wired = vi.hoisted(() => {
     register: (key: string, value: unknown) => { if (!state.registered.has(key)) state.registered.set(key, value) },
     get: (key: string) => state.registered.get(key),
     has: (key: string) => state.registered.has(key),
+    unregister: (key: string) => { state.registered.delete(key) },
     list: () => [...state.registered.keys()],
     whenReady: (key: string, callback: (value: unknown) => void) => { state.ready.set(key, callback) },
   }
@@ -38,7 +40,7 @@ const standInView = (): Record<string, unknown> => {
     renders: { open?: boolean }[] = []
     connectedCallback(): void { EffectBus.on<{ open?: boolean }>('hosts:render', p => { this.renders.push(p) }) }
   }
-  return { HostDirectoryElement, hostDirectoryFacade: { open: true } }
+  return { HostDirectoryElement, hostDirectoryFacade: { open: true, door: (door: unknown) => { wired.doors.push(door) } } }
 }
 vi.mock('./community-hosts.js', () => ({
   addCommunityHost: async (raw: string) => { wired.adds.push(String(raw)); return '' },
@@ -198,5 +200,51 @@ describe('the hosts bee loads the host directory with its open', () => {
     // Only the retry's own load makes the face forward.
     expect((wired.registered.get(KEY) as { open: boolean }).open).toBe(true)
     expect(open).toBe(true)
+  })
+})
+
+describe('the hosts bee holds the one package switch (BUILD3 §1.48)', () => {
+  const SWITCH_KEY = '@diamondcoreprocessor.com/PackageSwitch'
+  type Door = { switchable?: unknown; toggle?: unknown; busy?: unknown }
+
+  it('registers one switch at its key, and lets it go when the bee is disposed', async () => {
+    await boot()
+    const door = wired.registered.get(SWITCH_KEY) as Door | undefined
+    expect(typeof door?.switchable).toBe('function')
+    expect(typeof door?.toggle).toBe('function')
+    expect(door?.busy).toBe(false)
+    const bee = wired.registered.get('@diamondcoreprocessor.com/HostsDrone') as { markDisposed(): void }
+    bee.markDisposed()
+    expect(wired.registered.has(SWITCH_KEY)).toBe(false)
+  })
+
+  it('never takes away a switch another bee registered in its place', async () => {
+    await boot()
+    const other = { other: true }
+    wired.registered.set(SWITCH_KEY, other)
+    ;(wired.registered.get('@diamondcoreprocessor.com/HostsDrone') as { markDisposed(): void }).markDisposed()
+    expect(wired.registered.get(SWITCH_KEY)).toBe(other)
+  })
+
+  it('hands a door that names a package to a desk that arrived after it was sent', async () => {
+    await boot()
+    wired.doors = []
+    // A program's door rides the transient channel: nothing replays it to a late desk.
+    EffectBus.emitTransient('packages:open', { at: 'games/bubble/packs/bubble-meadow' })
+    await vi.waitFor(() => expect(wired.doors).toEqual([{ at: 'games/bubble/packs/bubble-meadow' }]))
+    expect(wired.loads).toBe(1)
+    // Once the desk is here it hears doors itself: nothing more is handed over.
+    EffectBus.emitTransient('packages:open', { at: 'games/bubble' })
+    await settle()
+    expect(wired.doors).toHaveLength(1)
+  })
+
+  it('hands over nothing for a door that names no package — the bus replays those', async () => {
+    await boot()
+    wired.doors = []
+    EffectBus.emit('packages:open', {})
+    await vi.waitFor(() => expect(wired.loads).toBe(1))
+    await settle()
+    expect(wired.doors).toEqual([])
   })
 })

@@ -133,7 +133,6 @@
     "hypercomb-essentials/src/games/arkanoid/overlay.ts": 1,
     "hypercomb-essentials/src/games/arkanoid/theme.ts": 1,
     "hypercomb-essentials/src/games/audio.ts": 1,
-    "hypercomb-essentials/src/games/bubble/overlay.ts": 1,
     "hypercomb-essentials/src/games/tutor/scheduler.ts": 1,
     "hypercomb-essentials/src/history/active-genome.service.ts": 1,
     "hypercomb-essentials/src/history/history-cursor.service.ts": 1,
