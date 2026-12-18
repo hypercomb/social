@@ -139,7 +139,9 @@ describe('a parked panel opens on ONE press of its glyph', () => {
         const method = src.slice(at)
         body = method.slice(0, method.indexOf('\n  }\n') + 4)
       }
-      expect(body).toMatch(/this\.#open = !isWindowShowing\(/)
+      // The screen's answer may be held first (`const opening = !isWindowShowing(…)`)
+      // so a word switched off in Beehaviors can refuse the open before the flag moves.
+      expect(body).toMatch(/this\.#open = !isWindowShowing\(|const opening = !isWindowShowing\([\s\S]*this\.#open = opening/)
       // The old shape is the bug itself. It must never come back here.
       expect(body).not.toMatch(/this\.#open = !this\.#open/)
     })
