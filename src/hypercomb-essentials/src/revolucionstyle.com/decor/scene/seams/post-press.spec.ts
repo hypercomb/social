@@ -512,7 +512,7 @@ describe('a row of the wall in the room', () => {
     await vi.waitFor(() => { expect(row()?.hidden).toBe(false) }, { timeout: 2000, interval: 2 })
     const shown = row()!
     expect([...shown.querySelectorAll('.hc-journal-scene-wall-row-name')].map(one => one.textContent)).toEqual(['Mine', 'An evening on the porch'])
-    expect(shown.querySelector('.hc-journal-scene-wall-row-cigar')?.textContent).toBe('Padrón 1964 Anniversary')
+    expect(shown.querySelector('.hc-journal-scene-wall-row-heading')?.textContent).toBe('Padrón 1964 Anniversary')
     expect(shown.querySelector('.hc-journal-scene-wall-row-counts')?.textContent).toBe('2 entries · 2 writers')
     expect(shown.getAttribute('aria-label')).toBe('Padrón 1964 Anniversary. 2 entries · 2 writers. An evening on the porch, by Ana')
     expect(shown.type).toBe('button')

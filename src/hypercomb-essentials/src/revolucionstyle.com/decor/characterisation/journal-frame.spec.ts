@@ -45,6 +45,23 @@
 // (`textarea...:focus-visible`): the caret is where the writing is. The rules
 // go from 116 to 118. The guard is as before: every rule, by the same strict
 // parser, at every moment.
+//
+// RE-CUT after Wave 2's scene wiring (W2-17), which changed three things on
+// purpose:
+//   - `journal here` also makes the journal the tile's default view
+//     (commands/view-default.ts, a `view:default` record of `{ view:
+//     'journal' }`), so a marked tile opens as the journal when it is walked
+//     into; said again, the default is already the journal's and is left as
+//     it is. `unmark` takes that default off as well, only where it is the
+//     journal's. The guards are as before: one mark, replaced not doubled,
+//     and every journal mark off with "unmark".
+//   - the surface carries the wall's row (scene/seams/post-press.ts
+//     rowSheet): 26 more rules, 118 to 144; none of the others changed.
+//   - the stage is made only once the entry's standing has been told
+//     (post-press `stand`, awaited before the stage), which reads through
+//     modules brought on first use. So the bare word waits for the stage as
+//     `open` does, rather than a fixed number of turns; nothing else in that
+//     case changed (it opens on the word, one stage, and closes on the next).
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootToday, type Journal } from './today.test.js'
@@ -165,6 +182,9 @@ describe('the queen\'s words', () => {
     await boot()
     world.lineage.stand(JOURNAL)
     await journal.queen.invoke('')
+    expect(world.view.mode).toBe('journal')
+    // The stage follows the entry's standing (W2-17): waited for, as `open` does.
+    await vi.waitFor(() => { if (!world.stages.length) throw new Error('the scene is still opening') }, { timeout: 5000, interval: 2 })
     await settle()
     expect(world.view.mode).toBe('journal')
     expect(world.stages).toHaveLength(1)
@@ -197,11 +217,19 @@ describe('the queen\'s words', () => {
 
     const record = { kind: 'visual:journal:scene', appliesTo: JOURNAL, payload: { version: 1 }, mark: 'persistent' }
     const sig = sha256(JSON.stringify(record))
+    // W2-17: and the tile's default view is the journal, so it opens on walk-in.
+    const opens = { kind: 'view:default', appliesTo: JOURNAL, payload: { view: 'journal' }, mark: 'persistent' }
+    const opensSig = sha256(JSON.stringify(opens))
     expect(world.hive.text(sig)).toBe(JSON.stringify(record))
-    expect(world.hive.slotEdits).toEqual([{ op: 'append', segments: JOURNAL, slot: 'decorations', sig }])
-    expect(world.hive.layerAt(JOURNAL)?.['decorations']).toEqual([sig])
+    expect(world.hive.text(opensSig)).toBe(JSON.stringify(opens))
+    expect(world.hive.slotEdits).toEqual([
+      { op: 'append', segments: JOURNAL, slot: 'decorations', sig },
+      { op: 'append', segments: JOURNAL, slot: 'decorations', sig: opensSig },
+    ])
+    expect(world.hive.layerAt(JOURNAL)?.['decorations']).toEqual([sig, opensSig])
     expect(journal.emitted).toEqual([
       { effect: 'decorations:changed', payload: { segments: JOURNAL, op: 'append', sig, viaUpdate: true } },
+      { effect: 'decorations:changed', payload: { segments: JOURNAL, op: 'append', sig: opensSig, viaUpdate: true } },
       { effect: 'activity:log', payload: { message: 'This tile opens as a journal scene now', icon: ICON } },
     ])
     // A mark is not a view: the hive is still showing the hexagons.
@@ -213,14 +241,17 @@ describe('the queen\'s words', () => {
     world.lineage.stand(JOURNAL)
     await journal.queen.invoke('here')
     const sig = world.hive.slotEdits[0]!.sig
+    const opensSig = world.hive.slotEdits[1]!.sig
     await journal.queen.invoke('here')
 
+    // The mark is replaced; the default, already the journal's, is left alone (W2-17).
     expect(journal.emitted.filter(({ effect }) => effect === 'decorations:changed').map(({ payload }) => payload)).toEqual([
       { segments: JOURNAL, op: 'append', sig, viaUpdate: true },
+      { segments: JOURNAL, op: 'append', sig: opensSig, viaUpdate: true },
       { segments: JOURNAL, op: 'removeSig', sig },
       { segments: JOURNAL, op: 'append', sig, viaUpdate: true },
     ])
-    expect(world.hive.layerAt(JOURNAL)?.['decorations']).toEqual([sig])
+    expect([...(world.hive.layerAt(JOURNAL)?.['decorations'] as string[] | undefined) ?? []].sort()).toEqual([sig, opensSig].sort())
   })
 
   it('takes every journal mark off the tile with "unmark", and says so only when there was one', async () => {
@@ -232,8 +263,13 @@ describe('the queen\'s words', () => {
 
     await journal.queen.invoke('here')
     const sig = world.hive.slotEdits[0]!.sig
+    const opensSig = world.hive.slotEdits[1]!.sig
     await journal.queen.invoke('unmark')
-    expect(world.hive.slotEdits.at(-1)).toEqual({ op: 'remove', segments: JOURNAL, slot: 'decorations', sig })
+    // The mark, then the journal's default it brought (W2-17).
+    expect(world.hive.slotEdits.slice(-2)).toEqual([
+      { op: 'remove', segments: JOURNAL, slot: 'decorations', sig },
+      { op: 'remove', segments: JOURNAL, slot: 'decorations', sig: opensSig },
+    ])
     expect(world.hive.layerAt(JOURNAL)?.['decorations']).toEqual([])
     expect(journal.emitted.at(-1)).toEqual({ effect: 'activity:log', payload: { message: 'The journal scene is off this tile', icon: ICON } })
   })
@@ -335,10 +371,11 @@ describe('the surface', () => {
     expect(world.host?.querySelector('.hc-journal-scene-choices')).not.toBeNull()
     look()
 
-    // Today's hundred and eighteen rules, counting each selector of a list,
+    // Today's hundred and forty-four rules, counting each selector of a list,
     // each rule inside an @media and each keyframe stop: the frame's 36, the
-    // shelf names' 1, the writing box's 13 and the picker drawer's 68.
-    expect(Object.keys(rules(TODAY_CSS))).toHaveLength(118)
+    // shelf names' 1, the writing box's 13, the picker drawer's 68 and the
+    // wall's row's 26 (W2-17).
+    expect(Object.keys(rules(TODAY_CSS))).toHaveLength(144)
     expect(seen(moments)).toEqual(rules(TODAY_CSS))
   })
 })
@@ -473,7 +510,8 @@ describe('never trapped', () => {
  *                    the seals open since W1-07, a drawer of cards since
  *                    Stage 1B; its rules are the picker's own,
  *                    `.hc-journal-picker*`, where the bare listbox's were
- *                    `.hc-journal-scene-choices*`) */
+ *                    `.hc-journal-scene-choices*`)
+ *    the wall's row  scene/seams/post-press.ts rowSheet(LOOK) (W2-17) */
 const TODAY_CSS = `
 #hc-journal-scene-host canvas{z-index:1}
 #hc-journal-scene-host .hc-journal-scene-header{position:absolute;z-index:0;top:calc(11% + env(safe-area-inset-top,0px));left:0.5rem;margin:0 0.5rem 0 0;max-width:92%;box-sizing:border-box;padding:0 0.5rem 0.5rem;text-align:center;white-space:normal;overflow-wrap:anywhere;hyphens:auto;text-wrap:balance;color:var(--journal-ink-loud);font:600 2.5rem/1.15 "Source Serif 4","Iowan Old Style",Georgia,serif;border-bottom:0.0625rem solid var(--journal-hairline);pointer-events:none}
@@ -570,6 +608,28 @@ const TODAY_CSS = `
 @keyframes hc-journal-picker-write{from{opacity:0;transform:rotate(1.4deg) scale(0.94)}to{opacity:1;transform:none}}
 @keyframes hc-journal-picker-fade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.hc-journal-picker{animation:hc-journal-picker-fade 130ms linear both}.hc-journal-picker-list{animation:none}.hc-journal-picker-title,.hc-journal-picker-write,.hc-journal-picker-write:hover,.hc-journal-picker-write:active,.hc-journal-picker-heading,.hc-journal-picker-empty{transform:none}.hc-journal-picker-write{transition:box-shadow 130ms linear}.hc-journal-picker-search{animation:hc-journal-picker-fade 130ms linear both}.hc-journal-picker-option,.hc-journal-picker-option:hover,.hc-journal-picker-option:active,.hc-journal-picker-next{--hc-turn:var(--hc-lie,0deg);--hc-rise:0rem;--hc-lean-x:0deg;--hc-lean-y:0deg;scale:none}.hc-journal-picker-nearest .hc-journal-picker-option{--hc-turn:calc(var(--hc-lie,0deg) / 2)}.hc-journal-picker-option{transition:box-shadow 130ms linear,background-color 130ms linear;animation:hc-journal-picker-fade 130ms linear backwards;animation-delay:0ms}.hc-journal-picker-flight{display:none}}
+#hc-journal-scene-host .hc-journal-scene-wall-row{position:absolute;z-index:4;display:grid;gap:0.5rem;justify-items:start;min-width:11rem;min-height:2.75rem;padding:0.5rem;margin:0;border:0;background:none;color:var(--journal-ink-plain);font:italic 400 0.875rem/1.4 "Source Serif 4","Iowan Old Style",Georgia,serif;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#hc-journal-scene-host .hc-journal-scene-wall-row[hidden],#hc-journal-scene-host .hc-journal-scene-wall-row[data-fit="none"]{display:none}
+#hc-journal-scene-host .hc-journal-scene-wall-row,#hc-journal-scene-host .hc-journal-scene-wall-row[data-corner="bottom-left"]{left:calc(1.5rem + env(safe-area-inset-left,0px));bottom:calc(1.5rem + env(safe-area-inset-bottom,0px));top:auto;right:auto}
+#hc-journal-scene-host .hc-journal-scene-wall-row[data-corner="bottom-right"]{right:calc(1.5rem + env(safe-area-inset-right,0px));bottom:calc(1.5rem + env(safe-area-inset-bottom,0px));top:auto;left:auto;justify-items:end;text-align:right}
+#hc-journal-scene-host .hc-journal-scene-wall-row[data-corner="top-left"]{left:calc(1.5rem + env(safe-area-inset-left,0px));top:calc(1.5rem + env(safe-area-inset-top,0px));bottom:auto;right:auto}
+#hc-journal-scene-host .hc-journal-scene-wall-row[data-fit="small"]{min-width:2.75rem;padding:0.25rem}
+#hc-journal-scene-host .hc-journal-scene-wall-row[data-fit="small"][data-corner="bottom-left"]{left:calc(0.75rem + env(safe-area-inset-left,0px));bottom:calc(0.75rem + env(safe-area-inset-bottom,0px))}
+#hc-journal-scene-host .hc-journal-scene-wall-row[data-fit="small"][data-corner="bottom-right"]{right:calc(0.75rem + env(safe-area-inset-right,0px));bottom:calc(0.75rem + env(safe-area-inset-bottom,0px))}
+#hc-journal-scene-host .hc-journal-scene-wall-row[data-fit="small"][data-corner="top-left"]{left:calc(0.75rem + env(safe-area-inset-left,0px));top:calc(0.75rem + env(safe-area-inset-top,0px))}
+#hc-journal-scene-host .hc-journal-scene-wall-row:focus-visible{outline:0.125rem solid #8b651b;outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem #fffdf7;border-radius:var(--hc-radius-card,0.1875rem)}
+#hc-journal-scene-host .hc-journal-scene-wall-row .hc-journal-scene-wall-row-pile{position:relative;width:11rem;height:4.5rem}
+#hc-journal-scene-host .hc-journal-scene-wall-row[data-fit="small"] .hc-journal-scene-wall-row-pile{width:7.5rem;height:3.25rem}
+#hc-journal-scene-host .hc-journal-scene-wall-row .hc-journal-scene-wall-row-card{position:absolute;inset:0;display:grid;align-content:center;gap:0.125rem;padding:0.5rem 0.75rem;background-color:var(--journal-plate);background-image:linear-gradient(to bottom,var(--journal-ground-lit),var(--journal-plate) 70%);border-radius:var(--hc-radius-card,0.1875rem);box-shadow:0.03125rem 0.0625rem 0.125rem 0rem rgba(58,42,28,0.08),0.1875rem 0.625rem 1.5rem -0.75rem rgba(58,42,28,0.28);transform:var(--lie,none);transform-origin:20% 80%;transition:transform 130ms cubic-bezier(0.2,0.7,0.2,1),box-shadow 130ms cubic-bezier(0.2,0.7,0.2,1)}
+#hc-journal-scene-host .hc-journal-scene-wall-row[data-fit="small"] .hc-journal-scene-wall-row-card{padding:0.25rem 0.5rem}
+#hc-journal-scene-host .hc-journal-scene-wall-row .hc-journal-scene-wall-row-name{color:var(--journal-ink-loud);font:600 0.8125rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#hc-journal-scene-host .hc-journal-scene-wall-row .hc-journal-scene-wall-row-by{color:var(--journal-ink-quiet);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#hc-journal-scene-host .hc-journal-scene-wall-row .hc-journal-scene-wall-row-heading{color:var(--journal-ink-loud);font:600 0.8125rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+#hc-journal-scene-host .hc-journal-scene-wall-row .hc-journal-scene-wall-row-counts{color:var(--journal-ink-quiet)}
+#hc-journal-scene-host .hc-journal-scene-wall-row[data-fit="small"] .hc-journal-scene-wall-row-heading,#hc-journal-scene-host .hc-journal-scene-wall-row[data-fit="small"] .hc-journal-scene-wall-row-counts{display:none}
+#hc-journal-scene-host .hc-journal-scene-wall-row:hover .hc-journal-scene-wall-row-card,#hc-journal-scene-host .hc-journal-scene-wall-row:focus-visible .hc-journal-scene-wall-row-card{box-shadow:0.0625rem 0.125rem 0.1875rem 0rem rgba(58,42,28,0.1),0.375rem 1.125rem 2.125rem -0.875rem rgba(58,42,28,0.4)}
+#hc-journal-scene-host .hc-journal-scene-wall-row:hover .hc-journal-scene-wall-row-card:last-child,#hc-journal-scene-host .hc-journal-scene-wall-row:focus-visible .hc-journal-scene-wall-row-card:last-child{transform:translateY(-0.5rem) var(--lie,none)}
+@media (prefers-reduced-motion: reduce){#hc-journal-scene-host .hc-journal-scene-wall-row .hc-journal-scene-wall-row-card{transition:none}}
 `
 
 type Rules = Record<string, Record<string, string>>

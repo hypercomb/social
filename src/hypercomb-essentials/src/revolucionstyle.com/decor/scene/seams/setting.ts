@@ -224,7 +224,7 @@ async function choose(): Promise<void> {
 function hear(): void {
   if (hearing) return
   hearing = true
-  EffectBus.on(SETTING_CHOOSE, () => { void choose() })
+  void EffectBus.on(SETTING_CHOOSE, () => { void choose() })
 }
 
 export const sceneSetting: SceneSetting = {

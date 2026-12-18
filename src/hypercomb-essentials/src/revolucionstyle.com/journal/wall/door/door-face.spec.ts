@@ -627,7 +627,8 @@ describe('the door says only the journal\'s words', () => {
 
 describe('colour lives in the look', () => {
   it('no file of the door carries a colour literal', () => {
-    const sources = readdirSync(here).filter(name => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
+    // index.ts is the generated barrel (run-prepare, git-ignored): not a file of the door.
+    const sources = readdirSync(here).filter(name => name.endsWith('.ts') && !name.endsWith('.spec.ts') && name !== 'index.ts')
     expect(sources.length).toBe(3)
     for (const name of sources) {
       const code = readFileSync(join(here, name), 'utf8')

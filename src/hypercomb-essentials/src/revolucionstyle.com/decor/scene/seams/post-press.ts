@@ -542,9 +542,9 @@ function rowSheet(look: Look): string {
     `${scope}[data-fit="small"] .${ROW}-card{padding:${rem(SPACE.xs)} ${rem(SPACE.sm)}}`,
     `${scope} .${ROW}-name{color:${lookVar('inkLoud')};font:${fontOf('label')};overflow:hidden;white-space:nowrap;text-overflow:ellipsis}`,
     `${scope} .${ROW}-by{color:${lookVar('inkQuiet')};overflow:hidden;white-space:nowrap;text-overflow:ellipsis}`,
-    `${scope} .${ROW}-cigar{color:${lookVar('inkLoud')};font:${fontOf('label')}}`,
+    `${scope} .${ROW}-heading{color:${lookVar('inkLoud')};font:${fontOf('label')}}`,
     `${scope} .${ROW}-counts{color:${lookVar('inkQuiet')}}`,
-    `${scope}[data-fit="small"] .${ROW}-cigar,${scope}[data-fit="small"] .${ROW}-counts{display:none}`,
+    `${scope}[data-fit="small"] .${ROW}-heading,${scope}[data-fit="small"] .${ROW}-counts{display:none}`,
     `${scope}:hover .${ROW}-card,${scope}:focus-visible .${ROW}-card{box-shadow:${elevation('lifted', look)}}`,
     // The top card is the one laid last: it rises straight up, still lying as it lay.
     `${scope}:hover .${ROW}-card:last-child,${scope}:focus-visible .${ROW}-card:last-child{transform:translateY(${rem(-SPACE.sm)}) var(--lie,none)}`,
@@ -622,9 +622,9 @@ function paint(): void {
     face.append(element('span', 'name', card.name), element('span', 'by', card.by))
     stack.append(face)
   }
-  const cigar = element('span', 'cigar', pile.label)
+  const heading = element('span', 'heading', pile.label)
   const counts = element('span', 'counts', pile.counts)
-  row.append(stack, cigar, ...(pile.counts ? [counts] : []))
+  row.append(stack, heading, ...(pile.counts ? [counts] : []))
   const top = shown[0]!
   row.setAttribute('aria-label', [pile.label, pile.counts, `${top.name}, ${top.by}`].filter(Boolean).join('. '))
   row.hidden = false

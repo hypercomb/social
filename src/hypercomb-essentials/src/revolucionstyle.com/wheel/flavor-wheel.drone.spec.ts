@@ -104,7 +104,15 @@ describe('the flavor wheel bee', () => {
     expect([...wheel().selected].sort()).toEqual(['cedar', 'leather'])
 
     await vi.waitFor(() => expect(backdrop()?.style.display).toBe('flex'))
-    expect(drawn.texts.map(text => text.text)).toContain('2\nselected')
+    // RE-PIN after W2-13: the wheel is a paper disc of the page, no longer a
+    // Pixi canvas, and its rivet shows the count and the word that sets it
+    // down (was '2\nselected' drawn as Pixi text). Still drawn from the
+    // registered service: the count is the service's two flavours.
+    await vi.waitFor(() => expect(backdrop()?.querySelector('.fw-rivet-button')).not.toBeNull())
+    const rivet = backdrop()!.querySelector<HTMLButtonElement>('.fw-rivet-button')!
+    expect(rivet.querySelector('.fw-hub')?.textContent).toBe(String(wheel().count))
+    expect(rivet.querySelector('.fw-hub')?.textContent).toBe('2')
+    expect(rivet.querySelector('.fw-hub-cue')?.textContent).toMatch(/done/i)
   })
 
   it('closes the wheel through the same service', () => {
