@@ -35,6 +35,16 @@
 // and the scene never traps: the way back is always on the surface and goes
 // back to the hexagons. While the card stands the view is up (`view:active`),
 // so the hive is put away behind it and Back leaves it; leaving lets it go.
+//
+// RE-CUT after Wave 2's contract and scene package (W2-CT), which changed the
+// writing box's sheet on purpose: the page is never lifted onto a plate (the
+// `.lifted::before` rule is gone; a sheet too small to read is brought nearer
+// by the stage itself), the words are clipped to the sheet by a leaf that
+// carries the pen's stroke (`.leaf`), the caret is a nib (`.caret::after`),
+// and the clear box under the lines draws no focus ring of its own
+// (`textarea...:focus-visible`): the caret is where the writing is. The rules
+// go from 116 to 118. The guard is as before: every rule, by the same strict
+// parser, at every moment.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootToday, type Journal } from './today.test.js'
@@ -325,10 +335,10 @@ describe('the surface', () => {
     expect(world.host?.querySelector('.hc-journal-scene-choices')).not.toBeNull()
     look()
 
-    // Today's hundred and sixteen rules, counting each selector of a list,
+    // Today's hundred and eighteen rules, counting each selector of a list,
     // each rule inside an @media and each keyframe stop: the frame's 36, the
-    // shelf names' 1, the writing box's 11 and the picker drawer's 68.
-    expect(Object.keys(rules(TODAY_CSS))).toHaveLength(116)
+    // shelf names' 1, the writing box's 13 and the picker drawer's 68.
+    expect(Object.keys(rules(TODAY_CSS))).toHaveLength(118)
     expect(seen(moments)).toEqual(rules(TODAY_CSS))
   })
 })
@@ -451,9 +461,11 @@ describe('never trapped', () => {
 
 /** The scene's style sheets as they are today, copied here so a move cannot
  *  change them unseen. Re-read from the real chrome after Wave 1 Stage 1A
- *  (W1-05 light chrome, W1-01 stage v2, W1-07 picker panel), and the writing
+ *  (W1-05 light chrome, W1-01 stage v2, W1-07 picker panel), the writing
  *  box and the decisions again after Stage 1B (W1-22 the lines over the box,
- *  the picker drawer), in the order the parts give them to the surface:
+ *  the picker drawer), and the writing box again after Wave 2 (W2-CT: no
+ *  plate, the leaf, the nib caret, no focus ring on the clear box), in the
+ *  order the parts give them to the surface:
  *    the frame       scene/chrome/chrome-sheet.ts chromeSheet(LOOK)
  *    the shelf names scene/seams/layout.ts LAYOUT_CSS
  *    the writing box scene/writing/writing-desk.ts WRITING_CSS
@@ -497,13 +509,15 @@ const TODAY_CSS = `
 #hc-journal-scene-host .hc-journal-scene-aspect{position:absolute;z-index:0;transform:translateY(-50%);color:var(--journal-ink-quiet,#b89a55);font-family:"Source Serif 4","Iowan Old Style",Georgia,serif;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;pointer-events:none;opacity:.8}
 
 #hc-journal-scene-host .hc-journal-scene-writing{position:absolute;z-index:3;margin:0;padding:0;border:0;outline:0;resize:none;overflow:hidden;background:transparent;color:transparent;caret-color:transparent;font-style:italic;font-family:"Segoe Script","Bradley Hand","Snell Roundhand","Apple Chancery","Brush Script MT","Source Serif 4","Iowan Old Style",Georgia,serif;box-sizing:border-box}
+#hc-journal-scene-host textarea.hc-journal-scene-writing:focus-visible{outline:0}
 #hc-journal-scene-host .hc-journal-scene-writing::placeholder{color:transparent}
 #hc-journal-scene-host .hc-journal-scene-writing::selection{color:transparent;background:transparent}
-#hc-journal-scene-host .hc-journal-scene-writing-lines{position:absolute;z-index:3;margin:0;padding:0;box-sizing:border-box;overflow:visible;cursor:text;touch-action:none;user-select:none;-webkit-user-select:none;color:#31241a;font-kerning:normal;font-variant-ligatures:common-ligatures;transform-origin:0 0;transition:transform 360ms cubic-bezier(0.2,0.7,0.2,1)}
-#hc-journal-scene-host .hc-journal-scene-writing-lines.lifted::before{content:'';position:absolute;z-index:-1;top:calc(-1 * var(--hc-writing-pad));left:calc(-1 * var(--hc-writing-pad));right:calc(-1 * var(--hc-writing-pad));bottom:calc(-1 * var(--hc-writing-foot));background:#fffdf7;border-radius:var(--hc-radius-card,0.1875rem);box-shadow:0.0625rem 0.125rem 0.1875rem 0rem rgba(58,42,28,0.1),0.375rem 1.125rem 2.125rem -0.875rem rgba(58,42,28,0.4)}
+#hc-journal-scene-host .hc-journal-scene-writing-lines{position:absolute;z-index:3;margin:0;padding:0;box-sizing:border-box;overflow:visible;background:transparent;cursor:text;touch-action:none;user-select:none;-webkit-user-select:none;color:#31241a;font-kerning:normal;font-variant-ligatures:common-ligatures;transform-origin:0 0;transition:transform 360ms cubic-bezier(0.2,0.7,0.2,1)}
+#hc-journal-scene-host .hc-journal-scene-writing-lines .leaf{position:absolute;inset:0;overflow:hidden;-webkit-text-stroke-width:var(--hc-writing-pen,0px)}
 #hc-journal-scene-host .hc-journal-scene-writing-lines .row{position:absolute;left:0;right:0;white-space:pre;text-align:start}
 #hc-journal-scene-host .hc-journal-scene-writing-lines .chosen{background:rgba(184,147,63,0.32)}
-#hc-journal-scene-host .hc-journal-scene-writing-lines .caret{display:inline-block;width:0;height:1.05em;vertical-align:-0.2em;margin-inline-end:-0.125rem;border-inline-start:0.125rem solid #31241a;animation:hc-journal-caret 1.06s steps(1) infinite}
+#hc-journal-scene-host .hc-journal-scene-writing-lines .caret{position:relative;display:inline-block;width:0;height:1em;vertical-align:-0.18em;margin-inline-end:-0.0625em;border-inline-start:0.0625em solid #31241a;animation:hc-journal-caret 1.06s steps(1) infinite}
+#hc-journal-scene-host .hc-journal-scene-writing-lines .caret::after{content:'';position:absolute;bottom:-0.1em;inset-inline-start:-0.16em;width:0.26em;height:0.26em;background:#31241a;clip-path:polygon(50% 100%,0 0,100% 0)}
 #hc-journal-scene-host .hc-journal-scene-writing-lines .folio{position:absolute;left:0;right:0;text-align:center;white-space:nowrap;letter-spacing:0;color:#74603f}
 @keyframes hc-journal-caret{50%{opacity:0}}
 @media (prefers-reduced-motion: reduce){#hc-journal-scene-host .hc-journal-scene-writing-lines .caret{animation:none}#hc-journal-scene-host .hc-journal-scene-writing-lines{transition:none}}

@@ -16,7 +16,8 @@
 //                 the layer-slot registry, the cigar catalog, i18n.
 //   the screen    a measured host and header, since jsdom lays nothing out.
 //   the stage     a stand-in for the 3D stage that keeps what it was handed
-//                 (spots, words, held, presses). What each of today's
+//                 (spots, words, held, presses, and since W2-CT where a sheet
+//                 was asked to be brought nearer). What each of today's
 //                 artifacts says of itself when made (extent, page,
 //                 portable) is transcribed below from its own file.
 //
@@ -561,6 +562,9 @@ export class FakeStage {
   readonly said = new Map<string, { words: string; invitation: string | undefined }>()
   readonly writes: { name: string; words: string; invitation: string | undefined }[] = []
   readonly held = new Map<string, boolean>()
+  /** Where the scene last asked each artifact to be brought nearer, and
+   *  whether at once; `to` null, sent back to where it stands. */
+  readonly brought = new Map<string, { to: Spot | null; now: boolean }>()
   disposed = false
   readonly #seated: { name: string; made: Made }[]
   readonly #canvas: HTMLCanvasElement
@@ -602,6 +606,10 @@ export class FakeStage {
 
   still(name: string, held: boolean): void {
     if (this.#named(name)) this.held.set(name, held)
+  }
+
+  bring(name: string, to: Spot | null, now = false): void {
+    if (this.#named(name)) this.brought.set(name, { to: to ? { x: to.x, y: to.y, width: Math.max(1, to.width) } : null, now })
   }
 
   dispose(): void {
