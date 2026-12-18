@@ -163,7 +163,7 @@ export class EventQueenBee extends QueenBee {
     // Your own list reads no host; every other form names one.
     if (line.verb === 'kept') return this.#kept()
     if (line.verb === 'forget') return this.#forget(line)
-    if (!line.host) { tell('warning', 'Name the host: event 2026-10-24 at Yaletown on example.com, event list on example.com.'); return }
+    if (!line.host) { tell('warning', 'Name the host: event 2026-10-24 at Yaletown on yourdomain.com, event list on yourdomain.com.'); return }
     if (line.verb === 'make') return this.#make(line)
     if (line.verb === 'list') return this.#list(line.host)
     if (line.verb === 'join') return this.#join(line, 'yes')

@@ -32,7 +32,7 @@ export class FeaturesQueenBee extends QueenBee {
     { input: 'features', result: 'Lists the participant-only features' },
     { input: 'features participant assistant editor', result: 'Readers of your sites never load the assistant or the editor' },
     { input: 'features everyone editor', result: 'Gives the editor back to every reader' },
-    { input: 'features publish example.com', result: 'Sends the set, signed, to example.com' },
+    { input: 'features publish yourdomain.com', result: 'Sends the set, signed, to yourdomain.com' },
   ]
 
   // `publish` was itself a behaviour word (now `share`) — the whole line is this word's.

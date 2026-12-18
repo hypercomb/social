@@ -82,7 +82,7 @@ describe('arrival takes its host from its words', () => {
   it('with no @<host> it sends nothing and says how to name one', async () => {
     await new ArrivalQueenBee().invoke('revolucion ViewBee SiteViewDrone')
     expect(sent.arrival).not.toHaveBeenCalled()
-    expect(toasts.at(-1)).toMatchObject({ type: 'warning', message: expect.stringContaining('@example.com') })
+    expect(toasts.at(-1)).toMatchObject({ type: 'warning', message: expect.stringContaining('@yourdomain.com') })
   })
 
   it('with @<host> it signs the plan there — and the host is never taken for a bee', async () => {
@@ -168,7 +168,7 @@ describe('module: a publishing word names its host; a reading word still reads',
   it('commit with no @<host> is refused before anything is asked', async () => {
     await new ModuleQueenBee().invoke('commit fresh-rooms')
     expect(fetched).toEqual([])
-    expect(toasts.at(-1)).toEqual({ type: 'warning', message: 'No host is named to publish to — add @<host>, like module commit fresh-rooms @example.com.' })
+    expect(toasts.at(-1)).toEqual({ type: 'warning', message: 'No host is named to publish to — add @<host>, like module commit fresh-rooms @yourdomain.com.' })
   })
 
   it('trials with no @<host> still READS the public content host', async () => {

@@ -32,8 +32,8 @@ export class ArrivalQueenBee extends QueenBee {
   readonly command = 'arrival'
   override description = 'Name what a published branch\'s first view loads — the rest waits until the reader steps into the hive'
   override examples = [
-    { input: 'arrival revolucion ViewBee WebsiteQueenBee SiteViewDrone @example.com', result: 'revolucion arrives on three bees' },
-    { input: 'arrival revolucion none @example.com', result: 'revolucion loads its whole package again' },
+    { input: 'arrival revolucion ViewBee WebsiteQueenBee SiteViewDrone @yourdomain.com', result: 'revolucion arrives on three bees' },
+    { input: 'arrival revolucion none @yourdomain.com', result: 'revolucion loads its whole package again' },
   ]
 
   // A bee is named by its class, and a class has capitals: read as plain
@@ -50,7 +50,7 @@ export class ArrivalQueenBee extends QueenBee {
     const lineage = lineageOf(branch)
     if (!lineage || !host) {
       const said = get<I18nProvider>(I18N_IOC_KEY)?.t?.('arrival.usage')
-      say('warning', said && said !== 'arrival.usage' ? said : 'Name the branch, the bees and the host: arrival revolucion ViewBee SiteViewDrone @example.com.')
+      say('warning', said && said !== 'arrival.usage' ? said : 'Name the branch, the bees and the host: arrival revolucion ViewBee SiteViewDrone @yourdomain.com.')
       return
     }
     const withdraw = names.length === 1 && names[0]!.toLowerCase() === 'none'

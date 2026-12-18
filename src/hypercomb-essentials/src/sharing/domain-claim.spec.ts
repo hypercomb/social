@@ -551,7 +551,7 @@ describe('the domain word', () => {
       expect(census.complete('domain', 'cl')).toEqual(['claim ', 'clear'])
       const row = census.all().find(behaviour => behaviour.name === 'domain')
       expect(row?.options).toContain('claim <domain> [@<host>]')
-      expect(row?.examples?.map(example => example.input)).toContain('/domain claim example.org')
+      expect(row?.examples?.map(example => example.input)).toContain('/domain claim yourdomain.com')
     })
 
     it('waits for the toasts before it says anything at boot, so every expiry is shown', () => {

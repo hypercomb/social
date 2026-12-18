@@ -339,9 +339,9 @@ export class ModuleQueenBee extends QueenBee {
   override options = ['list', 'drop <path>', 'commit [<change>] @<host>', 'promote <change> [<channel>] @<host>', 'withdraw <change> @<host>', 'review <change> @<host>', 'assess <change> [accept|refuse|unclear <note>] @<host>', 'trials [@<host>]', 'changes <change> [@<host>]', 'take <change> [<path>] [@<host>]', 'focus @<host>', 'audit <change> [@<host>]']
   override examples = [
     { input: '/module', result: 'Lists the drafts picked over the installed package' },
-    { input: '/module commit fresh-rooms @example.com', result: 'Publishes what runs here to try-fresh-rooms.example.com, not to followers' },
-    { input: '/module promote fresh-rooms @example.com', result: 'fresh-rooms.example.com runs what try-fresh-rooms ran' },
-    { input: '/module promote fresh-rooms essentials @example.com', result: 'The live channel moves to the sandbox — followers are told' },
+    { input: '/module commit fresh-rooms @yourdomain.com', result: 'Publishes what runs here to try-fresh-rooms.yourdomain.com, not to followers' },
+    { input: '/module promote fresh-rooms @yourdomain.com', result: 'fresh-rooms.yourdomain.com runs what try-fresh-rooms ran' },
+    { input: '/module promote fresh-rooms essentials @yourdomain.com', result: 'The live channel moves to the sandbox — followers are told' },
   ]
   /** A MACHINE MAY LOOK, AND NOTHING ELSE (declarations audit, 2026-10-01).
    *  `drop` used to be offered too, declared editing at the network — wrong on
@@ -445,7 +445,7 @@ export class ModuleQueenBee extends QueenBee {
     const named = zoneDoor(rest.find(part => part.startsWith('@'))?.slice(1) ?? '')
     const host = named || (PUBLISHING.has(word) ? '' : zoneDoor(PUBLIC_CONTENT_HOSTS[0] ?? ''))
     const words = rest.filter(part => !part.startsWith('@'))
-    if (!host) { toast(t('module.nohost', 'No host is named to publish to — add @<host>, like module commit fresh-rooms @example.com.'), 'warning'); return }
+    if (!host) { toast(t('module.nohost', 'No host is named to publish to — add @<host>, like module commit fresh-rooms @yourdomain.com.'), 'warning'); return }
 
     if (word === 'promote') {
       const name = sandboxName(words[0] ?? '')
