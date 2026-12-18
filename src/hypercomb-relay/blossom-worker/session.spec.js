@@ -4,6 +4,8 @@ import worker from './worker.js'
 import { invite } from './session.js'
 import { publicationAdapter,signature } from './publication-adapter.js'
 import { defaults } from './session-contract.js'
+import { schnorr } from '@noble/curves/secp256k1.js'
+import { hexBytes } from './domain-history.js'
 
 const origin='https://club.example'
 const device='a'.repeat(64)
@@ -301,4 +303,38 @@ test('turning people on opens the conversation among exactly them; a modifier gi
   const kept=(await (await call('read',pass,{...cy,conversations:[own]})).json()).posts.filter(p=>p.conversation===own)
   assert.deepEqual(kept.map(p=>p.values.message),['Yes','Just us'])
   assert.deepEqual(kept.map(p=>p.author),[2,1])
+})
+
+test('the invitation door hands a pass only to a key that hosts meetings on the zone',async()=>{
+  const {env,call}=setup()
+  const hex=bytes=>Buffer.from(bytes).toString('hex')
+  const host=schnorr.utils.randomSecretKey?.()??schnorr.utils.randomPrivateKey(),stranger=schnorr.utils.randomSecretKey?.()??schnorr.utils.randomPrivateKey()
+  env.SESSION_HOSTS=JSON.stringify([hex(schnorr.getPublicKey(host))])
+  const door=origin+'/session/invite'
+  const signed=async(key,url=door,method='POST')=>{
+    const event={pubkey:hex(schnorr.getPublicKey(key)),created_at:Math.floor(Date.now()/1000),kind:27235,tags:[['u',url],['method',method]],content:''}
+    event.id=await signature(JSON.stringify([0,event.pubkey,event.created_at,event.kind,event.tags,event.content]))
+    event.sig=hex(schnorr.sign(hexBytes(event.id),key))
+    return 'Nostr '+btoa(JSON.stringify(event))
+  }
+  const ask=async(authorization,body={seats:3,hours:2})=>worker.fetch(new Request(door,{method:'POST',
+    headers:{'Content-Type':'application/json',...(authorization?{authorization}:{})},body:JSON.stringify(body)}),env,{})
+  const page=await worker.fetch(new Request(door),env,{})
+  assert.equal(page.status,200)
+  assert.match(await page.text(),/Invite people/)
+  assert.equal((await ask()).status,401)
+  assert.equal((await ask(await signed(stranger))).status,403)
+  assert.equal((await ask(await signed(host,origin+'/session'))).status,401)
+  assert.equal((await ask(await signed(host),{seats:51,hours:2})).status,400)
+  assert.equal((await ask(await signed(host),{seats:3,hours:25})).status,400)
+  const made=await (await ask(await signed(host))).json()
+  assert.equal(made.seats,3)
+  assert.ok(made.link.startsWith(origin+'/session#')&&made.qr.startsWith('<svg'))
+  assert.ok(Math.abs(made.expires-Date.now()-7200000)<5000)
+  // The pass it made opens a real meeting, for as many places as it says.
+  const pass=made.link.split('#')[1]
+  assert.equal((await call('join',pass)).status,200)
+  // Another origin has no door, and a host with no secret answers that meetings are not set up.
+  assert.notEqual((await worker.fetch(new Request('https://other.example/session/invite'),env,{})).status,200)
+  assert.equal((await worker.fetch(new Request(door,{method:'POST',headers:{authorization:await signed(host)},body:'{}'}),{...env,SESSION_SECRET:''},{})).status,503)
 })
