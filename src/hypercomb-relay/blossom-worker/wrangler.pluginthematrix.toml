@@ -178,6 +178,12 @@ run_worker_first = [
 binding = "CONTENT"
 bucket_name = "hypercomb-content"
 
+# Meeting rooms on jwize.com (the MEETINGS ON A ZONE block below). Private:
+# nothing public reads this bucket, and it never holds published content.
+[[r2_buckets]]
+binding = "SESSION_STORE"
+bucket_name = "hypercomb-sessions"
+
 [[kv_namespaces]]
 binding = "GRANTS"
 id = "11e24dcda743413ab24397e936671641"
@@ -220,18 +226,20 @@ service = "hypercomb-meet-open"
 binding = "MEET"
 service = "hypercomb-meet"
 
-# MEETINGS ON A ZONE (off until all of this is set). SESSION_ORIGIN names the
-# one zone root that opens /session; SESSION_HOSTS lists the keys that may ask
-# the invitation door (/session/invite) for a pass, beside that zone's
-# operator. They also need a private bucket bound as SESSION_STORE and a
-# secret of 32 characters or more: `wrangler secret put SESSION_SECRET`.
-#   [[r2_buckets]]
-#   binding = "SESSION_STORE"
-#   bucket_name = "<a private bucket, never the content one>"
-#   SESSION_ORIGIN = "https://jwize.com"
-#   SESSION_HOSTS = '["<host key, 64 hex>"]'
-
 [vars]
+# MEETINGS ON A ZONE (jwize 2026-12-18: "set it up on jwize.com").
+# SESSION_ORIGIN names the one zone root that opens /session. SESSION_HOSTS
+# lists the keys that may ask the invitation door (/session/invite) for a
+# pass, beside that zone's operator: jwize's own keys, the same three as
+# HOST_FRIENDS. SESSION_OFFERS is what a meeting there provides: the three
+# meeting templates and the hosted examples (session-contract.js). The rooms
+# live in the private SESSION_STORE bucket above, and the passes are signed
+# with the SESSION_SECRET secret (`wrangler secret put SESSION_SECRET`, 32
+# characters or more, never in this file). No shared AI key is set, so a
+# meeting there is guided chat only.
+SESSION_ORIGIN = "https://jwize.com"
+SESSION_HOSTS = '["3b94560cc3066e84ea952904f79ab81846822e7f8ffc95a732458b8d396ec7ae","fd2f10ba0f6046fba70bcb248724a08eb49e0c9515caf8ba7df9758433cf8cee","eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a"]'
+SESSION_OFFERS = '[{"format":1,"meaning":"meeting:introduction","description":"Introduce yourself","fields":{"name":{"text":true},"interests":{"text":true}}},{"format":1,"meaning":"community:question","description":"Ask the group a question","fields":{"question":{"text":true}}},{"format":1,"meaning":"meeting:topic","description":"Suggest a discussion topic","fields":{"topic":{"text":true},"details":{"text":true}}},{"format":1,"meaning":"guestbook:entry","description":"Sign the guestbook","fields":{"name":{"text":true},"message":{"text":true}}},{"format":1,"meaning":"club:welcome","description":"Say hello to the club","fields":{"name":{"text":true},"message":{"text":true}}},{"format":1,"meaning":"event:rsvp","description":"Answer the invitation","fields":{"name":{"text":true},"attending":{"choices":["Yes","Maybe","No"]},"guests":{"min":0,"max":8}}},{"format":1,"meaning":"recipe:card","description":"Share a recipe","fields":{"title":{"text":true},"ingredients":{"text":true},"steps":{"text":true}}},{"format":1,"meaning":"palette:swatch","description":"Add a colour to the palette","fields":{"name":{"text":true},"colour":{"colour":true}}}]'
 # WHO SPEAKS FOR A ZONE (worker.js siteOperators): the operator's signed index
 # may list pools for every door here (`hosts list <meaning> @hypercomb.com`)
 # and may carry the zone's binding artifact (`binding:<zone>`), which replaces
