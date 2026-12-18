@@ -206,9 +206,37 @@ export async function sessionRoute(request, env, readCapped) {
     if(!Array.isArray(targets)||!targets.every(m=>typeof m==='string'&&visible(existing,m)))return fail('This view is restricted. Ask the host for access.',403)
   }
   const message = typeof input.message === 'string' ? input.message.trim() : ''
-  if (!['join','read','match','share','post','ask'].includes(action)&&!(managed&&action==='domain')&&!(proof&&action==='verify')) return fail('Unknown action.')
+  if (!['join','read','match','share','among','copy','post','ask'].includes(action)&&!(managed&&action==='domain')&&!(proof&&action==='verify')) return fail('Unknown action.')
   if (action === 'ask' && (!message || message.length > 800)) return fail('Enter 1–800 characters.')
-  let record, context, shared, sharedTags, talk=false
+  let record, context, shared, sharedTags, talk=false, circle, copy
+  const single=need=>{const only=Object.values(need.fields);return only.length===1&&only[0].text===true}
+  // Turning people on opens the conversation among exactly them. Its
+  // identifier is signed with the host's secret over the room, the people and
+  // an optional modifier: one set of people always meets in the same place, a
+  // modifier gives them another, and no one outside can work either out.
+  if (action === 'among') {
+    if (!existing) return fail('Join first.',403)
+    const picked=input.people
+    if (!Array.isArray(picked)||picked.length>49||!picked.every(n=>Number.isSafeInteger(n))) return fail('Choose the people to include.')
+    const people=[...new Set([existing.number,...picked])].sort((a,b)=>a-b)
+    const here=Object.values(snapshot.participants).map(p=>p.number)
+    if (people.length<2||!people.every(n=>here.includes(n))) return fail('Choose at least one other person in this meeting.')
+    const modifier=typeof input.modifier==='string'?input.modifier.trim().slice(0,40):''
+    let need=offers.find(n=>single(n)&&meta.authoring[n.meaning].tags.includes('chat'))
+    if (!need) {
+      shared={format:1,meaning:'people:message',description:'Message people here',fields:{message:{text:true}}}
+      source[shared.meaning]={tags:['chat']}
+      need=shared
+    }
+    const id=hex(await crypto.subtle.sign('HMAC',await key(env.SESSION_SECRET),enc.encode('among:'+roomKey+':'+people.join(',')+':'+modifier)))
+    circle={id,people,modifier,meaning:need.meaning}
+  }
+  // Any conversation a person can read may be copied into another of its own.
+  if (action === 'copy') {
+    const target=offers.find(n=>n.meaning===input.meaning)
+    if (!target||!single(target)||![input.from,input.to].every(c=>typeof c==='string'&&/^[a-f0-9]{64}$/.test(c))||input.from===input.to) return fail('Choose a conversation to copy and a chat to copy it into.')
+    copy={from:input.from,to:input.to,meaning:target.meaning,template:await shape(target)}
+  }
   // A participant shares a template under a name of their own. It is hosted
   // beside the others for everyone in the room to adopt. A name already
   // hosted is never replaced.
@@ -269,14 +297,20 @@ export async function sessionRoute(request, env, readCapped) {
   // conversation. The identifier is a signature over a secret, so naming it
   // is holding the invitation.
   const known=Array.isArray(input.conversations)&&input.conversations.length<=20&&input.conversations.every(c=>typeof c==='string'&&/^[a-f0-9]{64}$/.test(c))?input.conversations:[]
-  const mine=p=>!p.conversation||known.includes(p.conversation)
+  const circles=(room,person)=>Object.entries(room.circles||{}).filter(([,c])=>c.people.includes(person.number)).map(([id,c])=>({id,...c}))
+  const reads=(room,person)=>{
+    const open=new Set([...known.filter(id=>!room.circles?.[id]),...circles(room,person).map(c=>c.id)])
+    return p=>!p.conversation||open.has(p.conversation)
+  }
   const state = (room,person) => {
+    const mine=reads(room,person)
     const groupRemaining=remaining(room,env.SESSION_CREDIT)
     const available=groupRemaining
     const verified=p=>proof?.current?.(p.profile.domain,p.verifiedKey)||undefined
     const access=managed?{profile:{...person.profile,verified:verified(person)},style:env.SESSION_STYLE,accessVersion:env.SESSION_ACCESS.version,
       people:Object.values(room.participants).map(p=>({number:p.number,name:p.profile.name,domain:p.profile.domain,verified:verified(p)})),
       allowed:offers.filter(n=>visible(person,n.meaning)).map(n=>n.meaning)}:{}
+    access.circles=circles(room,person)
     return {...access,posts:room.posts.filter(p=>mine(p)&&(!managed||visible(person,p.meaning))),guest:person.number,remaining:groupRemaining,ai,expires:+expiry,
       canDiscover:ai && available>=DECISION, canAsk:ai && available>=DECISION+EXTRACTION}
   }
@@ -343,7 +377,19 @@ export async function sessionRoute(request, env, readCapped) {
       if (room.shared.filter(s=>s.by===person.number).length >= 3) return fail('Three shared templates per guest in this meeting.',429)
       room.shared.push({need:shared,by:person.number,tags:source[shared.meaning].tags})
     }
+    if (action === 'among') {
+      if (shared && !(room.shared ??= []).some(s=>s.need.meaning===shared.meaning)) room.shared.push({need:shared,by:0,tags:['chat']})
+      ;(room.circles ??= {})[circle.id] ??= {people:circle.people,modifier:circle.modifier,meaning:circle.meaning}
+    }
+    if (action === 'copy') {
+      if (room.circles?.[copy.to]) return fail('Copy into a conversation of your own.',409)
+      const can=reads(room,person)
+      const taken=new Set(room.posts.filter(p=>p.conversation===copy.to).map(p=>p.sig))
+      const rows=room.posts.filter(p=>p.conversation===copy.from&&can(p)&&p.template===copy.template&&!taken.has(p.sig)).slice(0,400)
+      room.posts.unshift(...rows.map(p=>({...p,meaning:copy.meaning,conversation:copy.to})))
+    }
     if (action === 'post') {
+      if(record.conversation&&room.circles?.[record.conversation]&&!room.circles[record.conversation].people.includes(person.number))return fail('You are not in that conversation.',403)
       if(!visible(person,record.meaning))return fail('This view is restricted.',403)
       if (room.posts.some(p=>p.author===person.number && p.sig===record.sig)) return state(room,person)
       if (talk?person.messages>=400:person.posts >= 10) return fail(talk?'That is every message this meeting allows from one guest.':'Ten posts per guest in this session.',429)
@@ -367,6 +413,7 @@ export async function sessionRoute(request, env, readCapped) {
   if (result instanceof Response) return result
   const me={number:result.guest}
   if(action==='share') return json({...result,...await published([...offers,shared],me)})
+  if(action==='among') return json({...result,...await published(shared&&!offers.some(n=>n.meaning===shared.meaning)?[...offers,shared]:offers,me),circle})
   if(action==='join'){
     const catalogue=await published(offers,me)
     const views=[{title:'Meeting board',style:'feed'}]

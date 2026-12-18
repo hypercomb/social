@@ -81,6 +81,7 @@ ${skinCSS}
 .question{font-weight:600;color:var(--ink)}
 button.chip{min-height:34px;font-size:14px;color:inherit}button.chip.on{color:white}.kinds{margin:2px 0 6px}.worn{letter-spacing:.3px;text-transform:uppercase;font-size:11px}
 #thread.plain>.assistant,#thread.plain>.choices,#thread.plain>.deck,#thread.plain>.pick,#thread.plain>small:not(.stamp),#thread.plain>.user:not(.sent){display:none}
+#thread .heading{align-self:center;margin:6px 0 -6px;font-weight:600;color:var(--ink)}
 #thread .bubble{margin:0}#thread .stamp{margin:0 0 -14px}
 .failed{opacity:.5}.failed:after{content:' · not sent';font-size:12px}
 #assist{color:#55645f;font-size:13px}#assist[aria-pressed=true]{color:var(--ink)}
@@ -113,7 +114,7 @@ nav{flex:none}
 <section id="directory" hidden><h2>People</h2><p>Select whose posts to see in Views. Only your screen changes.</p>
 <div id="domainTools" hidden><p id="domainState"></p><button id="verify">Verify my domain</button><button id="domainEdit">Change</button><button id="domainRemove">Remove</button><small id="verification" role="status"></small></div>
 <input id="findPeople" type="search" placeholder="Search names or domains" aria-label="Search names or domains">
-<div class="line"><button id="everyone">Clear selection</button><button id="showPeople">Show all posts</button></div>
+<div class="line"><button id="everyone">Clear selection</button><button id="chatPeople" disabled>Chat with them</button><button id="showPeople">Show all posts</button></div>
 <div id="roster"></div></section>
 <section id="views" hidden><div class="line"><select id="layout" aria-label="Meeting view"></select><button id="refresh">Refresh</button></div><button hidden id="clearFilter"></button><div id="board"></div></section>
 <div id="busy" role="status">Joining…</div>
@@ -192,7 +193,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
      return result
    }
    Object.assign(state,result)
-   talkSync()
+   talkSync();knock()
    if(state.profile)paintAccount()
    if(result.views)$('layout').replaceChildren(...state.views.map(v=>new Option(v.title)))
    if(!state.canAsk)$('model').value=''
@@ -688,6 +689,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
      try{await navigator.clipboard.writeText(invitation);say('Copied. Whoever pastes it into their chat here joins this conversation. Without it no one can find it.')}
      catch{say('Send them this line to paste into their chat:\n'+invitation)}
    },'pick')
+   create(thread,'small',meaning+' · '+record.domains.map(called).join(', '),'stamp heading')
    talkSync()
    await farSync()
    box.placeholder='Message '+meaning+'…'
@@ -698,10 +700,63 @@ function client({valid,complete,catalog,template,fits,token},skin){
    list('Conversations',kept.map(([address,record])=>({name:record.name+' · '+record.domains.map(called).join(' · '),detail:address,
      pick:()=>converse(record.name,record.domains.filter(host=>host!==location.host),record.secret)})))
  }
+ // Turning people on is opening the conversation among exactly them. The
+ // host signs the set into an identifier, so the same people always meet in
+ // the same place, and a modifier gives the same people another one.
+ const knocked=new Set()
+ const namesOf=circle=>circle.people.filter(n=>n!==state.guest).map(n=>personName(state.people?.find(p=>p.number===n)||{number:n})).join(', ')+(circle.modifier?' · '+circle.modifier:'')
+ function openCircle(circle){
+   const need=state.offers.find(n=>n.meaning===circle.meaning)
+   if(!need)return say('That conversation’s template isn’t open to you here.')
+   closeDeck();mode(false)
+   knocked.add(circle.id)
+   talk={need,field:Object.keys(need.fields)[0],seen:new Set(),far:[],address:circle.id,circle}
+   $('assist').hidden=false
+   say('Conversation with '+namesOf(circle)+'. Only the people in it are handed its messages. I stay on this device, and “Assistant” below hides me. “copy to your:name” keeps a copy as a conversation of your own. “leave chat” closes it.')
+   create(thread,'small','Conversation with '+namesOf(circle),'stamp heading')
+   talkSync()
+   box.placeholder='Message '+namesOf(circle)+'…'
+ }
+ async function among(people,modifier){
+   const {circle}=await api('among',{people,modifier})
+   openCircle(circle)
+ }
+ function knock(){
+   for(const circle of state.circles||[]){
+     if(knocked.has(circle.id)||talk?.address===circle.id||!state.posts.some(p=>p.conversation===circle.id&&p.author!==state.guest))continue
+     knocked.add(circle.id)
+     action(thread,namesOf(circle)+' wrote to you · open the conversation',()=>openCircle(circle),'pick')
+     bottom()
+   }
+ }
+ async function copyTo(meaning){
+   if(!talk?.need)return say('Open a conversation on this host first, then copy it.')
+   await match()
+   if(!state.offers.some(n=>n.meaning===meaning))
+     await api('share',{tags:['chat'],need:{format:1,meaning,description:'Conversation · '+meaning.replace(':',' · '),fields:{message:{text:true}}}})
+   if(state.templates[meaning]!==shapeOf(talk.need))return say(meaning+' is made from another template, so this conversation can’t be copied into it.')
+   const record={format:1,name:meaning,template:state.templates[meaning],domains:[location.host],secret:hex(32)}
+   const address=await digest(JSON.stringify(record))
+   const kept=JSON.parse(localStorage.getItem(conversationsKey)||'{}')
+   kept[address]=record
+   localStorage.setItem(conversationsKey,JSON.stringify(kept))
+   await api('copy',{from:talk.address,to:address,meaning})
+   await converse(meaning,[],record.secret)
+ }
  async function traitCommand(text){
    const command=text.trim().replace(/[.?!]+$/,'')
-   if(draft&&!/^(?:share|next|previous|prev|back|list|swipe|close|done|templates?|chat|conversations?|combine|alias)\b/i.test(command))return false
+   if(draft&&!/^(?:share|next|previous|prev|back|list|swipe|close|done|templates?|chat|conversations?|combine|alias|copy)\b/i.test(command))return false
    if(/^(?:show |list )?(?:my )?conversations$/i.test(command)){conversations();return true}
+   const copied=command.match(/^copy(?: this)?(?: conversation)? (?:to|into) ([a-z][a-z0-9-]*:[a-z][a-z0-9-]*)$/i)
+   if(copied){await copyTo(copied[1].toLowerCase());return true}
+   const withPeople=state.people&&command.match(/^chat with (.+?)(?: about (.{1,40}))?$/i)
+   if(withPeople){
+     const wanted=withPeople[1].split(/,| and /).map(name=>name.trim().toLowerCase()).filter(Boolean)
+     const found=wanted.map(name=>state.people.find(p=>p.number!==state.guest&&[p.name?.toLowerCase(),p.domain,'guest '+p.number].includes(name)))
+     if(found.some(p=>!p))say('I couldn’t find '+wanted.filter((name,i)=>!found[i]).join(', ')+' here. Open People to see who joined.')
+     else await among(found.map(p=>p.number),withPeople[2]?.trim())
+     return true
+   }
    const combined=command.match(/^(?:conversation|combine) ([a-z][a-z0-9-]*:[a-z][a-z0-9-]*)((?: +(?!key )[a-z0-9.-]+)*)(?: +key ([a-f0-9]{64}))?$/i)
    if(combined){await converse(combined[1].toLowerCase(),combined[2].toLowerCase().split(' ').filter(Boolean),combined[3]?.toLowerCase());return true}
    const named=command.match(/^alias ([a-z0-9.:-]+)(?: (.{1,40}))?$/i)
@@ -1210,6 +1265,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
    const count=selectedPeople.size
    $('showPeople').textContent=count?'Show posts from '+count+(count===1?' person':' people'):'Show all posts'
    $('everyone').disabled=!count
+   $('chatPeople').disabled=![...selectedPeople].some(n=>n!==state.guest)
  }
  function roster(){
    const query=$('findPeople').value.trim().toLowerCase()
@@ -1249,6 +1305,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
    box.focus()
  }
  $('people').onclick=openPeople
+ $('chatPeople').onclick=()=>{if(busy)return;among([...selectedPeople]).catch(e=>{mode(false);say(e.message)})}
  $('findPeople').oninput=roster
  $('everyone').onclick=()=>{selectedPeople.clear();lastRoster='';roster()}
  $('showPeople').onclick=()=>{$('layout').selectedIndex=0;mode(true);board();refresh()}
