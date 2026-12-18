@@ -130,8 +130,10 @@ function validPhoto(value){
 export async function sessionRoute(request, env, readCapped) {
   const url = new URL(request.url)
   const {catalog,complete,template,traits,fits} = contracts()
-  const offers = catalog(env.SESSION_OFFERS ? JSON.parse(env.SESSION_OFFERS) : defaults)
-  const meta=publicationMetadata(offers,env.SESSION_AUTHORING)
+  // What the host provides, then what the people in the room shared beside it.
+  const hosted = catalog(env.SESSION_OFFERS ? JSON.parse(env.SESSION_OFFERS) : defaults)
+  const source = {...env.SESSION_AUTHORING}
+  let offers = hosted, meta = publicationMetadata(offers,source)
   const shape=need=>hash(JSON.stringify(template(need)))
   if (request.method === 'GET' && url.pathname==='/session') return url.searchParams.has('explore')?sessionPage():meetingChat()
   if(request.method==='GET'){
@@ -170,8 +172,13 @@ export async function sessionRoute(request, env, readCapped) {
   const who = await hash(id + device)
   const managed=!!env.SESSION_ACCESS
   const visible=(person,meaning)=>canView(env.SESSION_ACCESS,person.number,meaning)
-  const snapshot=managed?await (await bucket.get(roomKey))?.json():null
+  const snapshot=await (await bucket.get(roomKey))?.json()
   const existing=snapshot?.participants[who]
+  if(snapshot?.shared?.length){
+    offers=[...hosted,...snapshot.shared.map(s=>s.need)]
+    for(const s of snapshot.shared)source[s.need.meaning]={tags:s.tags}
+    meta=publicationMetadata(offers,source)
+  }
   if(managed&&!existing&&action==='join'&&!profile(input.profile))
     return json({identify:true,style:env.SESSION_STYLE,error:'Enter a display name to join.'},422)
   if(managed&&action!=='join'&&!existing)return fail('Join first.',403)
@@ -199,15 +206,37 @@ export async function sessionRoute(request, env, readCapped) {
     if(!Array.isArray(targets)||!targets.every(m=>typeof m==='string'&&visible(existing,m)))return fail('This view is restricted. Ask the host for access.',403)
   }
   const message = typeof input.message === 'string' ? input.message.trim() : ''
-  if (!['join','read','match','post','ask'].includes(action)&&!(managed&&action==='domain')&&!(proof&&action==='verify')) return fail('Unknown action.')
+  if (!['join','read','match','share','post','ask'].includes(action)&&!(managed&&action==='domain')&&!(proof&&action==='verify')) return fail('Unknown action.')
   if (action === 'ask' && (!message || message.length > 800)) return fail('Enter 1–800 characters.')
-  let record, context
+  let record, context, shared, sharedTags, talk=false
+  // A participant shares a template under a name of their own. It is hosted
+  // beside the others for everyone in the room to adopt. A name already
+  // hosted is never replaced.
+  if (action === 'share') {
+    try { [shared] = catalog([input.need]) } catch { return fail('A template needs a name like club:welcome, a short description and one to twelve trait words.') }
+    if (offers.some(n=>n.meaning===shared.meaning)) return fail('That name is already hosted here. Share yours beside it under another name.',409)
+    if (offers.length >= 20) return fail('This host already carries 20 templates.',409)
+    // A template nobody tagged has no meaning here: there is no pool to find it in.
+    sharedTags = [...new Set(traits(input.tags))].slice(0,6)
+    const worn = await shape(shared)
+    for (const n of offers) if (await shape(n) === worn) sharedTags.push(...meta.authoring[n.meaning].tags.filter(t=>!sharedTags.includes(t)))
+    if (!sharedTags.length) return fail('This template is not tagged, so it has no meaning here yet. Say what it is for.',422)
+    source[shared.meaning] = {tags:sharedTags.slice(0,6)}
+  }
   if (action === 'post') {
     const need = offers.find(n=>n.meaning===input.meaning)
     if (!need || input.contract !== await hash(JSON.stringify(need)) || !complete(need,input.values))
       return fail('The fields or contract changed. Refresh the community and review again.',409)
     if (!/^[a-f0-9-]{36}$/.test(input.id)) return fail('Invalid record ID.')
+    const only=Object.values(need.fields)
+    talk = !photo && only.length===1 && only[0].text===true
     record = {id:input.id, meaning:need.meaning, contract:input.contract, template:await shape(need), values:input.values}
+    // A message is tagged with the conversation it belongs to, so two
+    // conversations over one name stay apart.
+    if(input.conversation!==undefined){
+      if(!talk||!/^[a-f0-9]{64}$/.test(input.conversation))return fail('Invalid conversation.')
+      record.conversation=input.conversation
+    }
     if(photo&&!validPhoto(input.jpeg))return fail('Choose a smaller JPEG photo and try again.',400)
     record.sig = await hash(JSON.stringify(photo?{...record,jpeg:input.jpeg}:record))
   }
@@ -236,6 +265,11 @@ export async function sessionRoute(request, env, readCapped) {
   }
   const ai = !!env.SESSION_OPENROUTER_API_KEY
   const HOLD = candidates ? DECISION : DECISION+EXTRACTION
+  // A tagged message is returned only to a request that names its
+  // conversation. The identifier is a signature over a secret, so naming it
+  // is holding the invitation.
+  const known=Array.isArray(input.conversations)&&input.conversations.length<=20&&input.conversations.every(c=>typeof c==='string'&&/^[a-f0-9]{64}$/.test(c))?input.conversations:[]
+  const mine=p=>!p.conversation||known.includes(p.conversation)
   const state = (room,person) => {
     const groupRemaining=remaining(room,env.SESSION_CREDIT)
     const available=groupRemaining
@@ -243,19 +277,29 @@ export async function sessionRoute(request, env, readCapped) {
     const access=managed?{profile:{...person.profile,verified:verified(person)},style:env.SESSION_STYLE,accessVersion:env.SESSION_ACCESS.version,
       people:Object.values(room.participants).map(p=>({number:p.number,name:p.profile.name,domain:p.profile.domain,verified:verified(p)})),
       allowed:offers.filter(n=>visible(person,n.meaning)).map(n=>n.meaning)}:{}
-    return {...access,posts:managed?room.posts.filter(p=>visible(person,p.meaning)):room.posts,guest:person.number,remaining:groupRemaining,ai,expires:+expiry,
+    return {...access,posts:room.posts.filter(p=>mine(p)&&(!managed||visible(person,p.meaning))),guest:person.number,remaining:groupRemaining,ai,expires:+expiry,
       canDiscover:ai && available>=DECISION, canAsk:ai && available>=DECISION+EXTRACTION}
   }
   // The host matches the participant's trait words against the templates it
   // provides. Only words arrive here. What a trait holds stays on the device.
   const held=traits(input.traits)
-  const eligible=list=>list.filter(n=>fits(template(n),held)).map(n=>n.meaning)
+  const published=async(list,person)=>{
+    const available=managed?list.filter(n=>visible(person,n.meaning)):list
+    const shapes={},templates={}
+    for(const need of available){shapes[need.meaning]=await hash(JSON.stringify(need));templates[need.meaning]=await shape(need)}
+    // One pool per tag, holding the signatures of the templates that wear it.
+    const authoring=publicationMetadata(available,source).authoring,tags={}
+    for(const need of available)for(const tag of authoring[need.meaning].tags)
+      if(!(tags[tag]??=[]).includes(templates[need.meaning]))tags[tag].push(templates[need.meaning])
+    return {offers:available,shapes,templates,tags,authoring,
+      eligible:available.filter(n=>fits(template(n),held)).map(n=>n.meaning),...(managed?{allowed:available.map(n=>n.meaning)}:{})}
+  }
   if (action === 'read' || action === 'match') {
-    const room = await (await bucket.get(roomKey))?.json()
+    const room = snapshot
     const person = room?.participants[who]
     if (!person) return fail('Join first.',403)
     const now=state(room,person)
-    return json(action==='read'?now:{...now,eligible:eligible(managed?offers.filter(n=>visible(person,n.meaning)):offers)})
+    return json(action==='read'?now:{...now,...await published(offers,person)})
   }
   // A member is stored in the private host root. Publication is the
   // conditional addition to this room's index. No public CONTENT write.
@@ -264,7 +308,7 @@ export async function sessionRoute(request, env, readCapped) {
     const person=snapshot?.participants[who]
     if(!person) return fail('Join first.',403)
     if(snapshot.posts.some(p=>p.author===person.number&&p.sig===record.sig)) return json(state(snapshot,person))
-    if(person.posts>=10) return fail('Ten posts per guest in this session.',429)
+    if(talk?person.messages>=400:person.posts>=10) return fail(talk?'That is every message this meeting allows from one guest.':'Ten posts per guest in this session.',429)
     const {sig,...body}=record
     // Keep image bytes in the signed member only. Polling returns the lightweight index.
     if(photo)body.jpeg=input.jpeg
@@ -293,11 +337,18 @@ export async function sessionRoute(request, env, readCapped) {
       if(person.domainVersion!==existing.domainVersion||person.profile.domain!==existing.profile.domain)return fail('Domain changed. Please verify again.',409)
       person.verifiedKey=input.event.pubkey
     }
+    if (action === 'share') {
+      room.shared ??= []
+      if (room.shared.some(s=>s.need.meaning===shared.meaning) || hosted.length+room.shared.length >= 20) return fail('That name was just shared. Choose another.',409)
+      if (room.shared.filter(s=>s.by===person.number).length >= 3) return fail('Three shared templates per guest in this meeting.',429)
+      room.shared.push({need:shared,by:person.number,tags:source[shared.meaning].tags})
+    }
     if (action === 'post') {
       if(!visible(person,record.meaning))return fail('This view is restricted.',403)
       if (room.posts.some(p=>p.author===person.number && p.sig===record.sig)) return state(room,person)
-      if (person.posts >= 10) return fail('Ten posts per guest in this session.',429)
-      person.posts++
+      if (talk?person.messages>=400:person.posts >= 10) return fail(talk?'That is every message this meeting allows from one guest.':'Ten posts per guest in this session.',429)
+      if(talk)person.messages=(person.messages||0)+1
+      else person.posts++
       room.posts.unshift({ author:person.number,by:person.profile?.name||person.profile?.domain, ...record, at:Date.now() })
     }
     if (action === 'ask') {
@@ -314,16 +365,14 @@ export async function sessionRoute(request, env, readCapped) {
     return state(room,person)
   })
   if (result instanceof Response) return result
+  const me={number:result.guest}
+  if(action==='share') return json({...result,...await published([...offers,shared],me)})
   if(action==='join'){
-    const shapes={}
-    const available=managed?offers.filter(n=>result.allowed.includes(n.meaning)):offers
-    const allowedMeta=publicationMetadata(available,env.SESSION_AUTHORING)
-    const templates={}
-    for(const need of available) {shapes[need.meaning]=await hash(JSON.stringify(need));templates[need.meaning]=await shape(need)}
+    const catalogue=await published(offers,me)
     const views=[{title:'Meeting board',style:'feed'}]
     if(env.SESSION_GROUPED!==false)views.push({title:'By action',style:'grouped'})
-    views.push(...allowedMeta.views)
-    return json({...result,demo:env.SESSION_DEMO,offers:available,shapes,templates,eligible:eligible(available),models:ai?models:[],authoring:allowedMeta.authoring,views})
+    views.push(...publicationMetadata(catalogue.offers,source).views)
+    return json({...result,demo:env.SESSION_DEMO,...catalogue,models:ai?models:[],views})
   }
   if (action !== 'ask') return json(result)
 

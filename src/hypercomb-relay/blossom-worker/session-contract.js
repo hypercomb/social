@@ -63,3 +63,13 @@ export const defaults = [
   { format:1, meaning:'community:question', description:'Ask the group a question', fields:{ question:{text:true} } },
   { format:1, meaning:'meeting:topic', description:'Suggest a discussion topic', fields:{ topic:{text:true}, details:{text:true} } }
 ]
+
+// A few templates hosted as examples, each under a name of its own. Two of
+// them are one template under two names, so their records read the same.
+export const examples = [
+  { format:1, meaning:'guestbook:entry', description:'Sign the guestbook', fields:{ name:{text:true}, message:{text:true} } },
+  { format:1, meaning:'club:welcome', description:'Say hello to the club', fields:{ name:{text:true}, message:{text:true} } },
+  { format:1, meaning:'event:rsvp', description:'Answer the invitation', fields:{ name:{text:true}, attending:{choices:['Yes','Maybe','No']}, guests:{min:0,max:8} } },
+  { format:1, meaning:'recipe:card', description:'Share a recipe', fields:{ title:{text:true}, ingredients:{text:true}, steps:{text:true} } },
+  { format:1, meaning:'palette:swatch', description:'Add a colour to the palette', fields:{ name:{text:true}, colour:{colour:true} } }
+]

@@ -60,6 +60,31 @@ ${skinCSS}
 #thread .receipt{color:var(--ink);font-size:14px}
 #thread .photo{margin-left:0}
 #thread .choices .option:hover{background:var(--wash)}
+.deck{align-self:stretch;max-width:570px}
+.deckHead{display:flex;align-items:center;gap:2px}.deckHead small{margin-right:auto}
+.deckHead button{color:var(--ink);min-width:44px}.deckHead .step{font-size:24px}
+.cards{position:relative;display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:4px 0 10px;overscroll-behavior-x:contain}
+.cards:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:18px}
+.card{flex:0 0 86%;min-width:0;scroll-snap-align:center;display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #d5e0dc;border-radius:18px;background:white}
+.listed .cards{flex-direction:column;overflow:visible}.listed .card{flex:none}.listed .step{display:none}
+.card h4{margin:0;font:600 19px/1.3 var(--font);color:var(--ink)}
+.state.ready{color:var(--ink);font-weight:600}
+.sheet{flex:1;display:grid;align-content:start;gap:10px;padding:12px 14px;border-radius:12px;background:var(--wash)}
+.trait small{display:block;text-transform:capitalize}
+.held.open{color:#7c8a86;font-style:italic}
+.swatch{display:inline-block;width:22px;height:22px;margin-right:8px;border-radius:6px;border:1px solid #0002;vertical-align:middle}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{padding:2px 10px;border:1px solid #c8d6d1;border-radius:14px;background:white;font-size:14px}
+.chip.on{background:var(--ink);border-color:var(--ink);color:white}
+.attach{width:100%;border-radius:22px}.primary.attach:hover{background:var(--ink);opacity:.9}
+.card{opacity:.55;transition:opacity .2s}.card.using,.listed .card{opacity:1}.card.using{border-color:var(--ink)}
+.asking{outline:2px solid var(--ink);outline-offset:6px;border-radius:6px}
+.question{font-weight:600;color:var(--ink)}
+button.chip{min-height:34px;font-size:14px;color:inherit}button.chip.on{color:white}.kinds{margin:2px 0 6px}.worn{letter-spacing:.3px;text-transform:uppercase;font-size:11px}
+#thread.plain>.assistant,#thread.plain>.choices,#thread.plain>.deck,#thread.plain>.pick,#thread.plain>small:not(.stamp),#thread.plain>.user:not(.sent){display:none}
+#thread .bubble{margin:0}#thread .stamp{margin:0 0 -14px}
+.failed{opacity:.5}.failed:after{content:' · not sent';font-size:12px}
+#assist{color:#55645f;font-size:13px}#assist[aria-pressed=true]{color:var(--ink)}
+.together{min-height:0;padding:4px 0;text-align:left;font-size:13px;color:var(--ink)}
 #directory{flex:1;overflow:auto;padding:16px 20px;min-height:0}
 #directory h2{margin:0 0 4px;font-size:20px}
 #directory input[type=search]{width:100%;padding:10px 14px;margin:14px 0;border:1px solid #cedbd7;border-radius:14px}
@@ -94,6 +119,7 @@ nav{flex:none}
 <div id="busy" role="status">Joining…</div>
 <footer hidden><form><textarea rows="1" maxlength="800" aria-label="Message" placeholder="Message Hypercomb…"></textarea>
 <div class="tools"><button type="button" id="browse"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5h1m4 0h9M3 10h1m4 0h9M3 15h1m4 0h9"/></svg>Actions</button>
+<button type="button" id="assist" aria-pressed="true" hidden>Assistant</button>
 <select id="model" aria-label="Chat model"><option value="">Guided chat</option></select>
 <button id="send" aria-label="Send" disabled><svg width="21" height="21" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17V3m-6 6 6-6 6 6"/></svg></button></div></form><div id="status"></div></footer><div id="reply" hidden><form id="replyForm"><input aria-label="Group message" id="groupText" maxlength="500" placeholder="Message everyone…" required><button id="replySend">Send</button></form><small role="status" id="replyStatus"></small></div>
 </main><script nonce="${nonce}">const __name=fn=>fn;(${client.toString()})((${contracts.toString()})(),(${applySkin.toString()}))</script></body></html>`,
@@ -136,7 +162,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
  }
  async function api(action,data={}){
    const r=await fetch('/session',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',
-     signal:AbortSignal.timeout(48000),body:JSON.stringify({pass,device,action,...data})})
+     signal:AbortSignal.timeout(48000),body:JSON.stringify({pass,device,action,conversations:talk?.address&&action!=='ask'?[talk.address]:undefined,...data})})
    const result=await r.json()
    if(action==='challenge'&&r.ok)return result
    if(result.identify){
@@ -166,6 +192,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
      return result
    }
    Object.assign(state,result)
+   talkSync()
    if(state.profile)paintAccount()
    if(result.views)$('layout').replaceChildren(...state.views.map(v=>new Option(v.title)))
    if(!state.canAsk)$('model').value=''
@@ -237,7 +264,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
    }
    return h.map(x=>(x>>>0).toString(16).padStart(8,'0')).join('')
  }
- async function postExternal(need,values){
+ async function postExternal(need,values,quiet){
    const {name,access}=remote.get(need)
    if(access!=='write')throw Error('This pool does not accept public posts.')
    const body=JSON.stringify(values,Object.keys(values).sort())
@@ -257,6 +284,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
      text+=decoder.decode(chunk.value)
    }
    if(text.trim()!==member)throw Error('I couldn’t verify the receipt. Check the pool before retrying.')
+   if(quiet)return
    say('Published to '+need.meaning+' on '+name+'.')
    action(thread,'View published record',()=>publicView(need,[member]),'pick')
  }
@@ -317,7 +345,8 @@ function client({valid,complete,catalog,template,fits,token},skin){
        const prompt=authored.prompts?.[k]
        if(typeof prompt==='string'&&prompt.length<=200)prompts[k]=prompt
      }
-     remote.set(need,{name,access:rows[index].access,domain:name,order,prompts})
+     const tags=Array.isArray(authored.tags)?authored.tags.filter(tag=>typeof tag==='string'&&token(tag)).slice(0,6):[]
+     remote.set(need,{name,access:rows[index].access,domain:name,order,prompts,tags})
      return need
    })
  }
@@ -372,24 +401,173 @@ function client({valid,complete,catalog,template,fits,token},skin){
    return valid(field,value)?value:undefined
  }
  async function match(){return (await api('match',{traits:[...traits.keys()]})).eligible}
- async function templates(){
-   const words=[...traits.keys()],eligible=await match()
-   const rows=allActions().map(need=>{
+ // No template menu and no preview step. The template in view is the one in
+ // use: swipe to change it, swipe back to return to the other one. What was
+ // already answered follows by trait word, since one word means one thing in
+ // every template. The deck gathers the host's templates, the ones people
+ // here shared, and the ones offered by every followed domain.
+ let deck=null
+ function closeDeck(){
+   if(!deck)return
+   deck.root.remove();deck=null
+   if(draft?.deck)draft=null
+   box.placeholder='Message Hypercomb…'
+ }
+ function sheet(root,need,values,current){
+   for(const word of fields(need)){
+     const field=need.fields[word],value=values[word],label=word.replaceAll('-',' ')
+     const row=create(root,'div','','trait'+(word===current?' asking':''))
+     create(row,'small',label)
+     if(field.choices){
+       const line=create(row,'div','','chips')
+       for(const choice of field.choices){
+         if(word===current)action(line,choice,()=>submit(choice),'chip')
+         else create(line,'span',choice,'chip'+(choice===value?' on':''))
+       }
+     }else if(field.colour){
+       create(row,'span','','swatch').style.background=value||'#d5dedb'
+       create(row,'span',value||'a colour','held'+(value?'':' open'))
+     }else create(row,'p',value!==undefined?String(value):'min' in field?'a number from '+field.min+' to '+field.max:'your '+label,'held'+(value!==undefined?'':' open'))
+   }
+ }
+ function deckFill(need){
+   const values={}
+   for(const word of Object.keys(need.fields)){
+     const field=need.fields[word]
+     const value=Object.hasOwn(deck.pool,word)?deck.pool[word]:heldValue(field,word)
+     if(valid(field,value))values[word]=value
+   }
+   return values
+ }
+ function deckPaint(){
+   const {rows,cards,index}=deck
+   deck.count.textContent=(index+1)+' of '+cards.length
+   deck.back.disabled=index===0;deck.on.disabled=index===cards.length-1
+   cards.forEach((card,i)=>{
+     const {need,open,writable}=rows[i],using=i===index&&draft?.deck&&draft.need===need
+     card.replaceChildren()
+     card.classList.toggle('using',i===index)
+     const lacking=Object.keys(need.fields).filter(word=>!traits.has(word))
+     const worn=rows[i].changed?[]:tagsOf(need)
+     create(card,'small',worn.length?worn.join(' · '):'No tag · no meaning yet','worn')
+     create(card,'small',rows[i].changed?'Your change · not hosted yet':!writable?'View only here':open?'Open to your traits':'Asks for · '+lacking.join(' · '),'state'+(open?' ready':''))
+     create(card,'h4',need.description)
+     create(card,'small',rows[i].changed?'from '+need.meaning:domain(need)+' · '+need.meaning)
+     const values=using?draft.values:deckFill(need),next=using?missing():undefined
+     sheet(create(card,'div','','sheet'),need,values,next)
+     const same=peers(need).filter(other=>other!==need).map(other=>other.meaning)
+     if(same.length)action(card,'Same template as '+same.join(' · ')+' · read them together',()=>compatible(need),'together')
+     if(i!==index)return
+     if(isPhoto(need))action(card,'Choose a photo',()=>{closeDeck();begin(need,false)},'primary attach')
+     else if(rows[i].changed)create(card,'p','Changed. Type “share your:name” to host it beside the other.','question')
+     else if(!writable)action(card,remote.get(need).access==='read'?'Browse published records':'Not opened by this host',()=>inspect(need),'attach')
+     else{
+       if(!remote.has(need)&&fields(need).length===1&&need.fields[fields(need)[0]].text)action(card,'Open as a chat between people',()=>converse(need.meaning),'together')
+       if(!next)action(card,'Post',()=>submit('post'),'primary attach')
+       else create(card,'p',extra(need).prompts?.[next]||'What should I put for '+next.replaceAll('-',' ')+'?','question')
+     }
+   })
+   const {need,writable}=rows[index]
+   box.placeholder=!draft?.deck?'Swipe to another template…':missing()?'Your answer…':'Post or make a change…'
+ }
+ function deckUse(index){
+   if(draft?.deck)Object.assign(deck.pool,draft.values)
+   deck.index=Math.max(0,Math.min(deck.cards.length-1,index))
+   const {need,writable}=deck.rows[deck.index]
+   draft=writable&&!isPhoto(need)?{need,values:deckFill(need),id:hex(18),deck:true}:null
+   deckPaint()
+ }
+ async function gather(){
+   for(const name of follows){
+     if(results.has(name))continue
+     try{results.set(name,await publicActions(name))}catch{}
+   }
+ }
+ // A tag is a pool of its own that holds the signatures of the templates
+ // wearing it. It is never part of a name, so there is no order of tags for
+ // two hosts to disagree about, and a memorial template stays out of the way
+ // of an invitation. A template in no tag pool has no meaning yet.
+ const tagsOf=need=>remote.has(need)?remote.get(need).tags:Object.keys(state.tags||{}).filter(tag=>state.tags[tag].includes(shapeOf(need)))
+ async function templates(focus,kind){
+   const words=[...traits.keys()]
+   await gather()
+   const eligible=await match()
+   const every=allActions(),kinds=[...new Set(every.flatMap(tagsOf))].sort()
+   if(every.some(need=>!tagsOf(need).length))kinds.push('untagged')
+   let chosen=every
+   if(kind){
+     chosen=every.filter(need=>kind==='untagged'?!tagsOf(need).length:tagsOf(need).includes(kind))
+     if(!chosen.length)chosen=every.filter(need=>(need.meaning+' '+need.description).toLowerCase().split(/[^a-z0-9]+/).includes(kind))
+     if(!chosen.length){say('Nothing here is tagged “'+kind+'”. Showing every kind · '+kinds.join(' · ')+'.');chosen=every;kind=''}
+   }
+   const rows=chosen.map(need=>{
      const info=remote.get(need)
      return {need,shape:shapeOf(need)||'',writable:!info||info.access==='write',
        open:info?info.access==='write'&&fits(template(need),words):eligible.includes(need.meaning)}
    })
-   rows.sort((a,b)=>b.open-a.open||a.shape.localeCompare(b.shape))
-   const ready=rows.filter(r=>r.open).length
-   say(!traits.size?'You haven’t added any traits yet, so only templates that ask for nothing are open. Type “trait name Ada” to add one.':
-     ready+(ready===1?' template is':' templates are')+' open to your traits · '+words.join(' · ')+'.')
-   list('Templates',rows.map(({need,shape,open,writable})=>{
-     const wants=Object.keys(need.fields),lacking=wants.filter(word=>!traits.has(word))
-     const shared=rows.filter(r=>r.shape===shape).length-1
-     return {group:(open?'Eligible · ':'Not yet · ')+wants.join(' + '),name:need.description,
-       detail:domain(need)+' · '+need.meaning+(lacking.length?' · add '+lacking.join(', '):writable?'':' · not open for posts here')+
-         (shared>0?' · same template as '+shared+' other'+(shared===1?'':'s'):''),pick:()=>inspect(need)}
-   }))
+   const pool={...deck?.pool,...(draft?.deck?draft.values:{})}
+   closeDeck();clearChoices()
+   if(!rows.length)return say('No templates are hosted here yet.')
+   const root=create(thread,'section','','deck')
+   root.setAttribute('aria-label','Templates')
+   const head=create(root,'div','','deckHead'),count=create(head,'small')
+   const tags=create(root,'div','','chips kinds')
+   for(const tag of ['',...kinds]){
+     const chip=action(tags,tag||'all',()=>templates(undefined,tag),'chip'+(tag===(kind||'')?' on':''))
+     chip.setAttribute('aria-pressed',String(tag===(kind||'')))
+   }
+   const strip=create(root,'div','','cards')
+   strip.tabIndex=0
+   const cards=rows.map(()=>create(strip,'article','','card'))
+   const centre=card=>card.offsetLeft+card.clientWidth/2
+   const go=index=>{
+     deckUse(index)
+     const card=cards[deck.index]
+     if(root.classList.contains('listed'))card.scrollIntoView({behavior:'smooth',block:'nearest'})
+     else strip.scrollTo({left:centre(card)-strip.clientWidth/2,behavior:'smooth'})
+   }
+   const back=action(head,'‹',()=>go(deck.index-1),'step'),on=action(head,'›',()=>go(deck.index+1),'step')
+   back.setAttribute('aria-label','Previous template');on.setAttribute('aria-label','Next template')
+   const toggle=action(head,'List',()=>deck.layout(!root.classList.contains('listed')))
+   deck={root,rows,cards,count,back,on,index:0,pool,go,
+     layout(listed){root.classList.toggle('listed',listed);toggle.textContent=listed?'Swipe':'List';go(deck.index)}}
+   let settle
+   strip.onscroll=()=>{
+     if(!deck||root.classList.contains('listed'))return
+     clearTimeout(settle)
+     settle=setTimeout(()=>{
+       if(!deck||deck.root!==root||busy)return
+       const middle=strip.scrollLeft+strip.clientWidth/2
+       const nearest=cards.reduce((best,card,i)=>Math.abs(centre(card)-middle)<Math.abs(centre(cards[best])-middle)?i:best,0)
+       if(nearest!==deck.index)deckUse(nearest)
+     },140)
+   }
+   cards.forEach((card,i)=>card.onclick=()=>{if(deck&&i!==deck.index&&!busy)go(i)})
+   strip.onkeydown=e=>{
+     if(e.key==='ArrowRight')go(deck.index+1)
+     else if(e.key==='ArrowLeft')go(deck.index-1)
+   }
+   create(root,'small','Swipe to change the template. Swipe back to return to the other one. Your answers follow by trait. “template add word” or “template remove word” changes the one in view.')
+   const start=rows.findIndex(r=>r.need.meaning===focus)
+   deckUse(start<0?Math.max(0,rows.findIndex(r=>r.open)):start)
+   bottom()
+   if(deck.index)strip.scrollTo({left:centre(cards[deck.index])-strip.clientWidth/2})
+ }
+ // Sharing puts the template in view beside the hosted ones under a name of
+ // your own. Everyone in the room then finds it in their deck and adopts it
+ // by swiping to it, so two people can open a chat between themselves.
+ async function share(meaning,description,tags=[]){
+   const row=deck?.rows[deck.index],source=row?.need
+   if(!tags.length&&!(source&&!row.changed&&tagsOf(source).length))
+     return say('This template isn’t tagged, so it has no meaning here yet. Say what it is for: “share '+meaning+' tagged party invitation”.')
+   const shape=source?source.fields:Object.fromEntries([...traits.keys()].slice(0,12).map(word=>[word,{text:true}]))
+   if(!Object.keys(shape).length)return say('Add a trait first, or open “templates” and share the one in view.')
+   const words=meaning.split(':').map(word=>word.replaceAll('-',' ')).join(' · ')
+   await api('share',{tags,need:{format:1,meaning,description:description||source?.description||words,fields:shape}})
+   say('Shared '+meaning+' on this host. Anyone here can type “templates” and swipe to it. It holds '+Object.keys(shape).join(' · ')+'.')
+   const one=Object.values(shape)
+   if(one.length===1&&one[0].text)return converse(meaning)
+   await templates(meaning)
  }
  async function compatible(need){
    const shape=shapeOf(need),pools=peers(need)
@@ -403,14 +581,171 @@ function client({valid,complete,catalog,template,fits,token},skin){
    showRows({title,publicTitle:title,rows,need,shared:true,
      note:pools.length+' pools share this template'+(missed?' · '+missed+' could not be read':'')})
  }
+ // A chat is a pool both people adopted: what is typed goes to the
+ // participants and nothing else does. The assistant's lines exist only in
+ // this browser. It never posts, and it can be hidden to leave the people.
+ let talk=null
+ function talkSync(){
+   if(!talk?.need||!state.posts)return
+   const fresh=state.posts.filter(p=>p.meaning===talk.need.meaning&&p.conversation===talk.address&&!talk.seen.has(p.id)).reverse()
+   for(const p of fresh){
+     talk.seen.add(p.id)
+     const mine=p.author===state.guest
+     if(!mine)create(thread,'small',(p.by||'Guest '+p.author)+' · '+new Date(p.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),'stamp')
+     create(thread,'p',p.values[talk.field],mine?'user sent':'bubble')
+   }
+   if(fresh.length)bottom()
+ }
+ function plain(on){
+   thread.classList.toggle('plain',on)
+   $('assist').setAttribute('aria-pressed',String(!on))
+   $('assist').textContent=on?'Show assistant':'Assistant'
+   $('browse').hidden=on;$('model').hidden=on||!state.models.length
+   if(on)$('model').value=''
+   status();bottom()
+ }
+ function talkClose(){
+   plain(false);talk=null;$('assist').hidden=true
+   box.placeholder='Message Hypercomb…'
+   say('Left the chat. The messages stay in its pool.')
+ }
+ async function talkSend(text,node){
+   if(text.length>500){node.classList.add('sent','failed');return say('Please keep a message to 500 characters.')}
+   const id=hex(18),{need,field}=talk
+   node.classList.add('sent')
+   try{
+     if(need){talk.seen.add(id);await api('post',{id,meaning:need.meaning,contract:state.shapes[need.meaning],conversation:talk.address,values:{[field]:text}})}
+     else{
+       const door=talk.far.find(n=>remote.get(n).access==='write')
+       if(!door)throw Error('None of these domains takes posts. You can read this conversation here.')
+       talk.seen.add(domain(door)+'|'+JSON.stringify({[field]:text}))
+       await postExternal(door,{[field]:text},true)
+     }
+   }catch(error){node.classList.add('failed');throw error}
+ }
+ // A conversation is a name, the template it is made from, and the domains
+ // that hold its pool. The name is the parent: every domain keeps its part at
+ // sign(name), and the history is the union of those parts read together.
+ // The signature of that small record is the conversation's identifier: the
+ // same combination always gives the same one, and every message posted
+ // through this host is tagged with it. A domain is the participant. An
+ // alias is this reader's own label for it.
+ const aliasesKey='hypercomb-session:aliases',conversationsKey='hypercomb-session:conversations'
+ const aliases=new Map(Object.entries(JSON.parse(localStorage.getItem(aliasesKey)||'{}')).filter(([host,label])=>typeof label==='string'&&label.length<=40))
+ const called=host=>aliases.has(host)?aliases.get(host)+' · '+host:host
+ async function farSync(){
+   const open=talk
+   if(!open?.far.length)return
+   for(const need of open.far){
+     let rows
+     try{rows=await publicRows(need)}catch{continue}
+     if(talk!==open)return
+     for(const values of rows){
+       const mark=domain(need)+'|'+JSON.stringify(values)
+       if(open.seen.has(mark))continue
+       open.seen.add(mark)
+       create(thread,'small',called(domain(need)),'stamp')
+       create(thread,'p',String(values[open.field]),'bubble')
+     }
+   }
+   bottom()
+ }
+ async function converse(meaning,names=[],secret){
+   const bad=names.find(name=>!validHost(name))
+   if(bad)return say('“'+bad+'” is not a domain. Try “conversation '+meaning+' jwize.com hypercomb.io”.')
+   for(const name of names){
+     if(results.has(name))continue
+     try{results.set(name,await publicActions(name))}catch{say('I couldn’t read '+name+'. I’ll combine the others.')}
+   }
+   await match()
+   // Nothing holds the name yet: open it here as the plainest chat, one text trait.
+   if(!names.length&&!state.offers.some(n=>n.meaning===meaning))
+     await api('share',{tags:['chat'],need:{format:1,meaning,description:'Conversation · '+meaning.replace(':',' · '),fields:{message:{text:true}}}})
+   const local=state.offers.find(n=>n.meaning===meaning)
+   const found=[local,...names.map(name=>(results.get(name)||[]).find(n=>n.meaning===meaning&&remote.has(n)))].filter(Boolean)
+   if(!found.length)return say('Nothing here holds '+meaning+' yet. Type “share '+meaning+'” to open it on this host.')
+   const shape=shapeOf(found[0]),parts=found.filter(n=>shapeOf(n)===shape),words=Object.keys(parts[0].fields)
+   if(words.length!==1||!parts[0].fields[words[0]].text)return say(meaning+' holds '+words.join(' · ')+'. A conversation is made from a template with one text trait.')
+   // The opener's secret is signed in with the record, so the identifier is
+   // a signature no one can work out from the name and the domains. It
+   // reaches the other people only inside the invitation.
+   const kept=JSON.parse(localStorage.getItem(conversationsKey)||'{}')
+   const domains=parts.map(domain).sort()
+   const record=Object.values(kept).find(r=>r.name===meaning&&r.template===shape&&String(r.domains)===String(domains)&&(!secret||r.secret===secret))||
+     {format:1,name:meaning,template:shape,domains,secret:secret||hex(32)}
+   const address=await digest(JSON.stringify(record))
+   kept[address]=record
+   localStorage.setItem(conversationsKey,JSON.stringify(kept))
+   closeDeck()
+   talk={need:parts.includes(local)?local:null,field:words[0],seen:new Set(),address,
+     far:parts.filter(n=>remote.has(n)&&remote.get(n).access!=='session')}
+   $('assist').hidden=false
+   say('Conversation · '+meaning+' · '+record.domains.map(called).join(', ')+'.'+(found.length>parts.length?' '+(found.length-parts.length)+' left out for holding another template.':'')+
+     '\nWhat you type now goes to the people in it. I stay on this device: nothing I say is sent, and “Assistant” below hides me. Type “leave chat” to close it.')
+   create(thread,'small','Conversation identifier · '+address)
+   const invitation='conversation '+[meaning,...record.domains.filter(host=>host!==location.host)].join(' ')+' key '+record.secret
+   action(thread,'Copy the invitation for the people you include',async()=>{
+     try{await navigator.clipboard.writeText(invitation);say('Copied. Whoever pastes it into their chat here joins this conversation. Without it no one can find it.')}
+     catch{say('Send them this line to paste into their chat:\n'+invitation)}
+   },'pick')
+   talkSync()
+   await farSync()
+   box.placeholder='Message '+meaning+'…'
+ }
+ function conversations(){
+   const kept=Object.entries(JSON.parse(localStorage.getItem(conversationsKey)||'{}'))
+   if(!kept.length)return say('No conversations yet. Type “chat ada:bob” to open one here, or “conversation ada:bob jwize.com” to combine a name with the domains that hold it.')
+   list('Conversations',kept.map(([address,record])=>({name:record.name+' · '+record.domains.map(called).join(' · '),detail:address,
+     pick:()=>converse(record.name,record.domains.filter(host=>host!==location.host),record.secret)})))
+ }
  async function traitCommand(text){
    const command=text.trim().replace(/[.?!]+$/,'')
-   if(/^(?:show |list )?(?:my )?traits$/i.test(command)){
-     if(!traits.size)say('You have no traits yet. Type “trait name Ada” to add one. Traits stay on this device, and only the words are matched.')
-     else say('Your traits\n'+[...traits].map(([word,value])=>word+(value?' · '+value:'')).join('\n')+'\n\nType “templates” to see what they open, or “trait off name” to drop one.')
+   if(draft&&!/^(?:share|next|previous|prev|back|list|swipe|close|done|templates?|chat|conversations?|combine|alias)\b/i.test(command))return false
+   if(/^(?:show |list )?(?:my )?conversations$/i.test(command)){conversations();return true}
+   const combined=command.match(/^(?:conversation|combine) ([a-z][a-z0-9-]*:[a-z][a-z0-9-]*)((?: +(?!key )[a-z0-9.-]+)*)(?: +key ([a-f0-9]{64}))?$/i)
+   if(combined){await converse(combined[1].toLowerCase(),combined[2].toLowerCase().split(' ').filter(Boolean),combined[3]?.toLowerCase());return true}
+   const named=command.match(/^alias ([a-z0-9.:-]+)(?: (.{1,40}))?$/i)
+   if(named){
+     const host=named[1].toLowerCase()
+     if(named[2])aliases.set(host,named[2].trim());else aliases.delete(host)
+     localStorage.setItem(aliasesKey,JSON.stringify(Object.fromEntries(aliases)))
+     say(named[2]?'On this device '+host+' is now “'+named[2].trim()+'”. The domain stays its identity.':'Removed your label for '+host+'.')
      return true
    }
-   if(/^(?:(?:show |list )?(?:my |eligible )?templates|what am i eligible for)$/i.test(command)){await templates();return true}
+   const opened=command.match(/^(?:open )?chat(?: in| on)? ([a-z][a-z0-9-]*:[a-z][a-z0-9-]*)$/i)
+   if(opened){await converse(opened[1].toLowerCase());return true}
+   if(talk&&/^(?:leave|close|end) (?:the )?chat$/i.test(command)){talkClose();return true}
+   if(/^(?:show |list )?(?:my )?traits$/i.test(command)){
+     if(!traits.size)say('You have no traits yet. Type “trait name Ada” to add one. Traits stay on this device, and only the words are matched.')
+     else say('Your traits\n'+[...traits].map(([word,value])=>word+(value?' · '+value:'')).join('\n')+'\n\nType “templates” to swipe through what they open, or “trait off name” to drop one.')
+     return true
+   }
+   const asked=command.match(/^(?:(?:show |list |preview )?(?:my |eligible )?templates(?: (?:for |about |tagged )?([a-z0-9-]+))?|what am i eligible for)$/i)
+   if(asked){await templates(undefined,asked[1]?.toLowerCase());return true}
+   const shared=command.match(/^share(?: template)? ([a-z][a-z0-9-]*:[a-z][a-z0-9-]*)(?: tagged ([a-z0-9, -]+?))?(?: as ([\s\S]+))?$/i)
+   if(shared){await share(shared[1].toLowerCase(),shared[3]?.trim(),(shared[2]||'').toLowerCase().split(/[ ,]+/).filter(token));return true}
+   if(/^share(?: template)?$/i.test(command)){say('Give it a name of your own, two words joined by a colon, like “share ada:bob”.');return true}
+   const edit=deck&&command.match(/^template (add|remove|drop) (\S+)$/i)
+   if(edit){
+     const row=deck.rows[deck.index],word=edit[2].toLowerCase(),adding=edit[1].toLowerCase()==='add',shape={...row.need.fields}
+     if(adding?!token(word)||Object.hasOwn(shape,word)||Object.keys(shape).length>=12:!Object.hasOwn(shape,word)||Object.keys(shape).length<2){
+       say(adding?'A trait is one new word of letters, numbers and dashes, up to twelve in a template.':'This template has no trait “'+word+'” to take out, or it is the last one.')
+       return true
+     }
+     if(adding)shape[word]={text:true};else delete shape[word]
+     // The hosted template is never altered. This is a new one, yours until
+     // you share it beside the other under a name of your own.
+     Object.assign(row,{need:{format:1,meaning:row.need.meaning,description:row.need.description,fields:shape},changed:true,writable:false,open:false,shape:''})
+     if(draft?.deck){Object.assign(deck.pool,draft.values);draft=null}
+     deckPaint()
+     return true
+   }
+   if(deck){
+     if(/^next$/i.test(command)){deck.go(deck.index+1);return true}
+     if(/^(?:previous|prev|back)$/i.test(command)){deck.go(deck.index-1);return true}
+     if(/^(?:list|swipe)$/i.test(command)){deck.layout(/^list$/i.test(command));return true}
+     if(/^(?:close|done)$/i.test(command)){closeDeck();say('Closed the templates.');return true}
+   }
    const off=command.match(/^(?:trait off|remove trait|drop trait)\s+(\S+)$/i)
    if(off){
      const did=traits.delete(off[1].toLowerCase());saveTraits()
@@ -425,7 +760,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
    if(!traits.has(word)&&traits.size>=40){say('You hold 40 traits already. Drop one first with “trait off …”.');return true}
    traits.set(word,value);saveTraits()
    const open=(await match()).length
-   say('Added the trait “'+word+'”'+(value?' · '+value:'')+'. '+open+(open===1?' template here is':' templates here are')+' open to you. Type “templates” to see them.')
+   say('Added the trait “'+word+'”'+(value?' · '+value:'')+'. '+open+(open===1?' template here is':' templates here are')+' open to you. Type “templates” to swipe through them.')
    return true
  }
  function inspect(need){
@@ -529,6 +864,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
  function begin(need,echo=true){
    mode(false)
    thread.querySelectorAll('.pick').forEach(n=>n.remove())
+   closeDeck()
    if(draft && key(draft.need)===key(need)){askNext();return}
    const previous=suspended.findIndex(d=>key(d.need)===key(need))
    const saved=previous<0?null:suspended.splice(previous,1)[0]
@@ -600,6 +936,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
    bottom()
  }
  function askNext(){
+   if(draft.deck&&deck)return deckPaint()
    const {need,values}=draft
    if(isPhoto(need))return photoPrompt(draft)
    const k=missing()
@@ -657,7 +994,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
  }
  async function interview(text){
    if(/^cancel( draft)?[.!]?$/i.test(text)){
-     draft.panel?.remove()
+     draft.panel?.remove();closeDeck()
      draft=suspended.pop()||null;say('I’ve set that aside.');box.placeholder='Message Hypercomb…'
      if(draft)askNext();return
    }
@@ -698,6 +1035,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
        mode(true);board()
      },'pick')
      }
+     if(deck){deck.root.remove();deck=null}
      draft=suspended.pop()||null;box.placeholder='Message Hypercomb…'
      if(draft){say('Let’s finish the earlier request.');askNext()}
      return
@@ -737,7 +1075,8 @@ function client({valid,complete,catalog,template,fits,token},skin){
      const match=choices.find((v,i)=>String(i+1)===text||v.name.toLowerCase()===text.toLowerCase())
      if(match){box.value='';resize();return choose(match)}
    }
-   busy=true;box.value='';status();say(text,true)
+   busy=true;box.value='';status()
+   const typed=say(text,true)
 
    $('busy').hidden=false;$('busy').textContent='Working…'
    try{
@@ -750,6 +1089,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
        if(draft)askNext()
        return
      }
+     if(talk&&!draft&&thread.classList.contains('plain'))return await talkSend(text,typed)
      if(!draft&&state.people&&/^(?:people|participants|show people|who(?:’s|'s| is) here|who joined)[?.!]*$/i.test(text))return openPeople()
      if(!draft&&state.people&&/^(add|change|share) my domain[.!]?$/i.test(text))return promptDomain()
      if(!draft&&state.demo&&/^(?:show|open|view|read)(?: me)?(?: the)? (group chat|memory book|memories|photos|pictures|messages for the family)[.!]?$/i.test(text)){
@@ -758,13 +1098,14 @@ function client({valid,complete,catalog,template,fits,token},skin){
        if(index>=0){$('layout').selectedIndex=index;mode(true);board();await refresh();return}
      }
      if(draft&&isPhoto(draft))return await interview(text)
-     if(!draft&&await traitCommand(text))return
+     if((!draft||draft.deck)&&await traitCommand(text))return
      if(await domainCommand(text))return
      if(/^(?:(?:show|open|view|see|go to)(?: me)? )?(?:the )?(?:views?|board|meeting board|results|posts|contributions)[.?!]?$/i.test(text)){
        say('Opening Views. You can return here to continue.');mode(true);board();await refresh()
      }
      else if(/^(?:show |list )?(?:all )?(?:actions|applications|domains|apps)(?: please)?[.?!]?$/i.test(text))browse()
      else if(draft)await interview(text)
+     else if(talk)await talkSend(text,typed)
      else await discover(text)
    }catch(error){say(error.message)}
    finally{busy=false;$('busy').hidden=true;status();bottom()}
@@ -962,9 +1303,10 @@ function client({valid,complete,catalog,template,fits,token},skin){
  setInterval(async()=>{
    if(document.hidden||busy||refreshing||!state.views)return
    if(!$('directory').hidden||!$('views').hidden)return refresh()
-   if(state.allowed&&!draft){
+   if((state.allowed&&!draft)||talk){
      refreshing=true
      try{await api('read')}catch{}finally{refreshing=false}
+     if(talk?.far.length&&Date.now()-(talk.read||0)>20000){talk.read=Date.now();farSync()}
    }
  },4000)
  $('layout').onchange=board;$('refresh').onclick=()=>{
@@ -974,6 +1316,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
    refresh()
  }
  $('browse').onclick=()=>browse()
+ $('assist').onclick=()=>plain(!thread.classList.contains('plain'))
  $('model').onchange=()=>{status();if($('model').value)say('Shared AI is on. Your chat text may go through the host to OpenRouter. You can switch back to guided chat anytime.')}
  box.oninput=resize
  box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit(box.value)}}
@@ -1004,7 +1347,8 @@ function client({valid,complete,catalog,template,fits,token},skin){
      say('What would you like to do? You can type a reply or pick a number.')
      list('Available actions',options(state.offers))
    }else say('The host hasn’t opened any actions for you yet.').id='waiting'
-   if(!demo)say('You can also type “follow jwize.com” to explore another domain, or “trait name Ada” to add a trait and “templates” to see what your traits open.')
+   say('Type “templates” to swipe through what you can start from, or “chat ada:bob” to open a conversation with someone here.')
+   if(!demo)say('You can also type “follow jwize.com” to explore another domain, or “trait name Ada” to add a trait of your own.')
    status()
  }
  init().catch(e=>say(e.message)).finally(()=>{$('busy').hidden=true})
