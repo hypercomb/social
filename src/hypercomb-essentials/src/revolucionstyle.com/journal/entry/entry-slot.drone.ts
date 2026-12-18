@@ -14,6 +14,16 @@
 //     `JOURNAL_STORE_KEY`. It binds no aspect words: a caller reading an old
 //     page names them (`known`), or no line of the page is read as an answer.
 //
+//   · THE COVER (W3-R08). It declares the `journal-cover` slot beside the
+//     entry's (journal-cover.ts `JOURNAL_COVER_SLOT`; the store commits it
+//     itself, so no trigger either), and it is where a kept entry comes to
+//     be owed its picture: when a keep through the store changed the entry,
+//     the one that takes an entry's still is told (decor/scene/seams/
+//     still.ts `sceneStill.kept`), which takes it once the page is quiet and
+//     no scene is up. That seam is brought only then, never as this bee
+//     loads, and a keep never waits for it or fails for it: an entry with
+//     no cover is still an entry.
+//
 // It stays awake: it declares no `renders` and no `wakesOn`, so the startup
 // barrel loads it, and a scene that sleeps until its view is entered never
 // finds the slot undeclared. It does nothing when pulsed.
@@ -24,8 +34,9 @@
 // no storage of its own.
 
 import { Drone } from '@hypercomb/core'
+import { JOURNAL_COVER_SLOT } from './journal-cover.js'
 import { JOURNAL_SLOT } from './journal-document.js'
-import { JOURNAL_STORE_KEY, JournalStore, type EntryHive } from './journal-store.js'
+import { JOURNAL_STORE_KEY, JournalStore, type EntryChange, type EntryHive, type EntryKept } from './journal-store.js'
 import { LEGACY_INDEX_STORAGE_KEY } from './legacy-entries.js'
 import type { LegacyEntriesRead } from './legacy-entries.js'
 
@@ -40,6 +51,9 @@ type SlotRegistryShape = { register(slot: { slot: string; triggers: readonly str
 
 /** The slot an entry document is named in, with no trigger: the store commits it itself. */
 export const JOURNAL_SLOT_DECLARATION = Object.freeze({ slot: JOURNAL_SLOT, triggers: [] as string[] })
+
+/** The slot an entry's cover record is named in, with no trigger: the store commits it itself. */
+export const JOURNAL_COVER_SLOT_DECLARATION = Object.freeze({ slot: JOURNAL_COVER_SLOT, triggers: [] as string[] })
 
 /** The hive's services, asked for each time: undefined until the three it writes through are there; the notes when they are. */
 const hive = (): EntryHive | undefined => {
@@ -58,10 +72,31 @@ const retiredIndex = (): unknown => {
   } catch { return undefined }
 }
 
-/** The store, with the old records read the way the participant's old list was kept. */
+/**
+ * A kept entry is owed its cover. The one that takes an entry's still is
+ * brought now, not as the bee loads, and told the tile; it takes the picture
+ * when the page is quiet. Nothing waits for it and nothing fails for it.
+ */
+const oweCover = (at: readonly string[]): void => {
+  void import('../../decor/scene/seams/still.js')
+    .then(seam => { seam.sceneStill.kept(at) })
+    .catch(() => undefined)
+}
+
+/**
+ * The store, with the old records read the way the participant's old list
+ * was kept, and with every keep that changed an entry owing it its cover.
+ */
 class EntryStore extends JournalStore {
   override legacy(fallbackIndex: unknown = retiredIndex()): Promise<LegacyEntriesRead> {
     return super.legacy(fallbackIndex)
+  }
+
+  override keep(at: readonly string[], change: EntryChange): Promise<EntryKept> {
+    const route = [...at]
+    const kept = super.keep(route, change)
+    void kept.then(answer => { if (answer.ok && answer.changed) oweCover(route) }, () => undefined)
+    return kept
   }
 }
 
@@ -69,7 +104,7 @@ export class EntrySlotDrone extends Drone {
   readonly namespace = 'revolucionstyle.com'
 
   public override description =
-    'Declares the layer slot a journal entry is kept in, and keeps the store every entry is read and written through.'
+    'Declares the layer slots a journal entry and its cover are kept in, and keeps the store every entry is read and written through.'
 
   protected override sense = (): boolean => false
 }
@@ -77,6 +112,7 @@ export class EntrySlotDrone extends Drone {
 window.ioc.register(JOURNAL_STORE_KEY, new EntryStore(hive))
 window.ioc.whenReady<SlotRegistryShape>(SLOT_REGISTRY_KEY, slots => {
   slots.register(JOURNAL_SLOT_DECLARATION)
+  slots.register(JOURNAL_COVER_SLOT_DECLARATION)
 })
 
 window.ioc.register(ENTRY_SLOT_DRONE_KEY, new EntrySlotDrone())

@@ -8,6 +8,11 @@
 // last, reads a page's lines as answers only for words it is told are aspects,
 // answers unread (never none) when a read fails, writes over nothing it could
 // not read, and answers kept only when the head names what it committed.
+//
+// THE COVER BESIDE IT (W3-R08). A picture is named as the cover of the
+// document the tile holds now, in a slot of its own and by one commit naming
+// only that slot; it is answered only while it is of that document and its
+// picture is held; and no read or keep of the entry asks for it.
 
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -15,8 +20,9 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SignatureService, healLegacyLayer, isMetaEnvelope, metaPayloadOf, type MetaEnvelope } from '@hypercomb/core'
 import type { StarterList } from '../choices/choice-list.js'
+import { JOURNAL_COVER_SLOT, makeJournalCover, parseJournalCover } from './journal-cover.js'
 import { JOURNAL_SLOT, journalDocumentBytes, parseJournalDocument } from './journal-document.js'
-import { JournalStore, LEGACY_PAGE_SLOT, keptText, readPage, type EntryHive } from './journal-store.js'
+import { JournalStore, LEGACY_PAGE_SLOT, coverOfLayer, keptText, readPage, type EntryHive } from './journal-store.js'
 
 // ── the world ───────────────────────────────────────────────────────────────
 
@@ -672,11 +678,192 @@ describe('in the live hive\'s shape, where the history wraps every slot referenc
   })
 })
 
+// ── the cover ───────────────────────────────────────────────────────────────
+
+describe('the cover an entry carries', () => {
+  /** A picture this hive holds: its bytes, kept under their signature. */
+  const picture = (note = 'a picture'): Promise<string> => hive.hold(`\u0089PNG ${note}`)
+  const read = (sig: string): Promise<Blob | null | undefined> => hive.services.store.getResource(sig)
+  const entry = async (fields: Record<string, unknown> = {}): Promise<string> => {
+    const kept = await store.keep(ENTRY, { fields: { when: WHEN, ...fields }, text: 'Cedar, and a long finish.' })
+    if (!kept.ok) throw new Error('not kept')
+    return kept.sig
+  }
+
+  for (const wrapping of [false, true]) {
+    describe(wrapping ? 'where the history wraps every slot reference in an envelope' : 'where a slot holds the signature itself', () => {
+      beforeEach(() => { hive.wrapping = wrapping })
+
+      it('is named by one commit that names only its own slot, and read back by signature', async () => {
+        const journal = await entry()
+        const png = await picture()
+        const before = hive.layer(ENTRY)
+        const kept = await store.keepCover(ENTRY, { journal, picture: png })
+        expect(kept).toMatchObject({ ok: true, changed: true, cover: { journal, picture: png } })
+        if (!kept.ok) return
+
+        const commit = hive.commits.at(-1)!
+        expect(commit.segments).toEqual(ENTRY)
+        expect(Object.keys(commit.layer).sort()).toEqual([JOURNAL_COVER_SLOT, 'name'])
+        expect(commit.layer[JOURNAL_COVER_SLOT]).toEqual([kept.sig])
+        expect(commit.nameSlots).toEqual(new Set())
+        // The entry's own slot is as it was.
+        expect(hive.layer(ENTRY)?.[JOURNAL_SLOT]).toEqual(before?.[JOURNAL_SLOT])
+
+        // The slot reaches a record, and the record names the picture by signature.
+        const record = hive.resources.get(hive.reaches(hive.layer(ENTRY)?.[JOURNAL_COVER_SLOT]) ?? '')
+        const parsed = await parseJournalCover(record!, kept.sig)
+        expect(parsed).toMatchObject({ ok: true, cover: { journal, picture: png } })
+        expect(hive.resources.has(png)).toBe(true)
+
+        expect(await store.cover(ENTRY)).toEqual(kept.cover)
+        expect(await coverOfLayer(hive.layer(ENTRY), read)).toEqual(kept.cover)
+        expect(await coverOfLayer(hive.layer(ENTRY), read, journal)).toEqual(kept.cover)
+      })
+
+      it('is no cover once the entry says something else, until its picture is taken again', async () => {
+        const first = await entry()
+        const old = await picture('of the first')
+        expect(await store.keepCover(ENTRY, { journal: first, picture: old })).toMatchObject({ ok: true })
+        const second = await entry({ minutes: 50 })
+        expect(second).not.toBe(first)
+        // The keep named only the journal slot: the old record is still in its slot, and is not shown.
+        expect(hive.layer(ENTRY)?.[JOURNAL_COVER_SLOT]).toBeDefined()
+        expect(await store.cover(ENTRY)).toBeNull()
+        expect(await coverOfLayer(hive.layer(ENTRY), read, second)).toBeNull()
+
+        const now = await picture('of the second')
+        expect(await store.keepCover(ENTRY, { journal: second, picture: now })).toMatchObject({ ok: true, changed: true })
+        expect(await store.cover(ENTRY)).toMatchObject({ journal: second, picture: now })
+      })
+
+      it('is not named for a document the tile does not hold', async () => {
+        const first = await entry()
+        const png = await picture()
+        await entry({ minutes: 50 })
+        const commits = hive.commits.length
+        expect(await store.keepCover(ENTRY, { journal: first, picture: png })).toEqual({ ok: false, unkept: 'stale' })
+        expect(await store.keepCover(JOURNAL, { journal: first, picture: png })).toEqual({ ok: false, unkept: 'stale' })
+        expect(hive.commits).toHaveLength(commits)
+        expect(await store.cover(ENTRY)).toBeNull()
+      })
+
+      it('is not written twice: the same picture of the same entry is one record', async () => {
+        const journal = await entry()
+        const png = await picture()
+        const first = await store.keepCover(ENTRY, { journal, picture: png })
+        const commits = hive.commits.length, puts = hive.puts.length
+        const again = await store.keepCover(ENTRY, { journal, picture: png })
+        expect(again).toMatchObject({ ok: true, changed: false })
+        expect(again.ok && first.ok && again.sig).toBe(first.ok && first.sig)
+        expect(hive.commits).toHaveLength(commits)
+        expect(hive.puts).toHaveLength(puts)
+      })
+    })
+  }
+
+  it('is not named when this hive does not hold the picture', async () => {
+    const journal = await entry()
+    const absent = await sha(encoder.encode('a picture nobody kept'))
+    const commits = hive.commits.length
+    expect(await store.keepCover(ENTRY, { journal, picture: absent })).toEqual({ ok: false, unkept: 'picture' })
+    expect(hive.commits).toHaveLength(commits)
+  })
+
+  it('is no cover when its picture is no longer held, or its record is not', async () => {
+    const journal = await entry()
+    const png = await picture()
+    const kept = await store.keepCover(ENTRY, { journal, picture: png })
+    if (!kept.ok) throw new Error('not kept')
+    hive.resources.delete(png)
+    expect(await store.cover(ENTRY)).toBeNull()
+    hive.resources.set(png, encoder.encode('\u0089PNG a picture'))
+    expect(await store.cover(ENTRY)).toEqual(kept.cover)
+    hive.resources.delete(kept.sig)
+    expect(await store.cover(ENTRY)).toBeNull()
+  })
+
+  it('is no cover when the slot names something that is not a cover record', async () => {
+    const journal = await entry()
+    const png = await picture()
+    hive.tile(ENTRY, { [JOURNAL_COVER_SLOT]: [png] })
+    expect(await store.cover(ENTRY)).toBeNull()
+    // A record of another entry, set there by hand, is not this one's cover either.
+    const other = await makeJournalCover({ journal: await sha(encoder.encode('another entry')), picture: png })
+    if (!other.ok) throw new Error('not made')
+    hive.resources.set(other.sig, other.bytes)
+    hive.tile(ENTRY, { [JOURNAL_COVER_SLOT]: [other.sig] })
+    expect(await store.cover(ENTRY)).toBeNull()
+    expect(await coverOfLayer(hive.layer(ENTRY), read, journal)).toBeNull()
+  })
+
+  it('refuses what is not a cover before anything is written', async () => {
+    const journal = await entry()
+    const puts = hive.puts.length
+    expect(await store.keepCover(ENTRY, { journal, picture: 'a picture' })).toMatchObject({ ok: false, refusal: { code: 'notSignature', params: { field: 'picture' } } })
+    expect(await store.keepCover(ENTRY, { journal: 'the entry', picture: await picture() })).toMatchObject({ ok: false, refusal: { code: 'notSignature', params: { field: 'journal' } } })
+    expect(hive.puts).toHaveLength(puts)
+  })
+
+  it('says why the hive did not name it, and names nothing', async () => {
+    const journal = await entry()
+    const png = await picture()
+    expect(await store.keepCover([], { journal, picture: png })).toEqual({ ok: false, unkept: 'root' })
+    expect(await new JournalStore(() => undefined).keepCover(ENTRY, { journal, picture: png })).toEqual({ ok: false, unkept: 'hive' })
+
+    hive.layersBroken = true
+    expect(await store.keepCover(ENTRY, { journal, picture: png })).toMatchObject({ ok: false, unkept: 'head' })
+    hive.layersBroken = false
+
+    hive.lie = 'e'.repeat(64)
+    expect(await store.keepCover(ENTRY, { journal, picture: png })).toEqual({ ok: false, unkept: 'document' })
+
+    hive.skipping = true
+    expect(await store.keepCover(ENTRY, { journal, picture: png })).toEqual({ ok: false, unkept: 'unlanded' })
+    hive.skipping = false
+
+    hive.failing = new Error('the commit failed')
+    expect(await store.keepCover(ENTRY, { journal, picture: png })).toMatchObject({ ok: false, unkept: 'commit' })
+    expect(await store.cover(ENTRY)).toBeNull()
+
+    expect(await store.keepCover(ENTRY, { journal, picture: png })).toMatchObject({ ok: true, changed: true })
+  })
+
+  it('is kept in turn with the keeps: a cover asked after a keep is of what that keep left', async () => {
+    const first = await entry()
+    const png = await picture()
+    let open!: () => void
+    hive.gate = new Promise<void>(done => { open = done })
+    const keeping = store.keep(ENTRY, { fields: { when: WHEN, minutes: 50 } })
+    const covering = store.keepCover(ENTRY, { journal: first, picture: png })
+    const reading = store.cover(ENTRY)
+    open()
+    expect(await keeping).toMatchObject({ ok: true, changed: true })
+    // The entry had already moved on when the cover's turn came.
+    expect(await covering).toEqual({ ok: false, unkept: 'stale' })
+    expect(await reading).toBeNull()
+  })
+
+  it('is never asked for by a read or a keep of the entry: an entry without one is whole', async () => {
+    const journal = await entry()
+    const png = await picture()
+    await store.keepCover(ENTRY, { journal, picture: png })
+    const withCover = await store.read(ENTRY)
+    delete hive.layers.get(ENTRY.join('/'))![JOURNAL_COVER_SLOT]
+    expect(await store.read(ENTRY)).toEqual(withCover)
+    expect(await store.cover(ENTRY)).toBeNull()
+    expect(await store.cover(JOURNAL)).toBeNull()
+    expect(await new JournalStore(() => undefined).cover(ENTRY)).toBeNull()
+    hive.layersBroken = true
+    expect(await store.cover(ENTRY)).toBeNull()
+  })
+})
+
 // ── the binding rules ───────────────────────────────────────────────────────
 
 describe('what the entry\'s files never do', () => {
   const here = dirname(fileURLToPath(import.meta.url))
-  const sources = ['journal-store.ts', 'entry-slot.drone.ts', 'legacy-entries.ts']
+  const sources = ['journal-store.ts', 'journal-cover.ts', 'entry-slot.drone.ts', 'legacy-entries.ts']
     .map(name => ({ name, code: readFileSync(join(here, name), 'utf8') }))
 
   it('no raw storage write: durable state goes through the store and the committer', () => {

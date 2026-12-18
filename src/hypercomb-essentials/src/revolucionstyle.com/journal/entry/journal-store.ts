@@ -69,6 +69,24 @@
 // document, and their signature is the document's (`slotReach`,
 // `slotNames`). entry-create.ts reads its landed tile the same way.
 //
+// ── THE COVER, BESIDE THE ENTRY ────────────────────────────────────────────
+//
+// An entry carries its cover (journal-cover.ts, W3-R08): the picture its
+// writer took of it, named by signature in the tile's `journal-cover` slot
+// through a record that says which document the picture is of.
+//
+//   · `keepCover` names a picture as the cover of the document the tile holds
+//     NOW: one commit naming only the `journal-cover` slot, in turn with the
+//     keeps, and only when the head still names that document and this hive
+//     holds the picture. A picture of what the entry said before is not kept.
+//   · `cover` (and `coverOfLayer`, for a reader that already holds the
+//     layer) answers the cover only while it is of the document the tile
+//     holds and its picture is held here. Otherwise the entry has no cover.
+//   · `keep` never touches the cover: a changed entry simply has none until
+//     its picture is taken again, and the old record stays in the history.
+//
+// Never load-bearing: no read or keep of an entry asks for its cover.
+//
 // Pure: everything it reads and writes is handed in (`EntryHive`). No DOM, no
 // IoC, no registration; entry-slot.drone.ts binds it to the hive and
 // registers it. It says nothing to the participant: a refusal is a code
@@ -93,6 +111,7 @@ import {
   type JournalDocument,
   type JournalRefusal,
 } from './journal-document.js'
+import { JOURNAL_COVER_SLOT, makeJournalCover, parseJournalCover, type JournalCover, type JournalCoverDocument } from './journal-cover.js'
 import { readLegacyEntries, type LegacyEntriesRead, type LegacyEntriesSource } from './legacy-entries.js'
 
 /** Where the hive keeps the one store every caller shares (entry-slot.drone.ts registers it). */
@@ -272,6 +291,40 @@ export type EntryKept =
   /** The hive did not keep it: a service missing, a store that answered another signature, a commit that failed. Nothing is named by the slot. */
   | { readonly ok: false; readonly unkept: EntryUnkept; readonly error?: unknown }
 
+// ── what keeping a cover answers ────────────────────────────────────────────
+
+/** Why the hive did not name a picture as an entry's cover. */
+export type EntryCoverUnkept =
+  /** The root is never an entry. */
+  | 'root'
+  /** The history, the store or the committer is not there. */
+  | 'hive'
+  /** The tile could not be read: nothing was written. */
+  | 'head'
+  /** The tile does not hold the document the picture was taken of (any more): a picture of what the entry said before is not its cover. */
+  | 'stale'
+  /** This hive does not hold the picture: nothing may name it. */
+  | 'picture'
+  /** The store answered another signature for the record. */
+  | 'document'
+  /** The committer answered, but the head does not name the record (the history is rewound, a preview is showing). */
+  | 'unlanded'
+  /** The store or the commit failed. */
+  | 'commit'
+
+export type EntryCoverKept =
+  | {
+    readonly ok: true
+    /** False when the tile already named this picture for this document: nothing was written. */
+    readonly changed: boolean
+    /** The record's signature: what the slot names. */
+    readonly sig: string
+    readonly cover: JournalCover
+  }
+  /** The record is not one the format admits: nothing was written. */
+  | { readonly ok: false; readonly refusal: JournalRefusal }
+  | { readonly ok: false; readonly unkept: EntryCoverUnkept; readonly error?: unknown }
+
 // ── small things ────────────────────────────────────────────────────────────
 
 const utf8 = new TextDecoder('utf-8')
@@ -348,6 +401,37 @@ export async function slotNames(store: SlotReader, slot: unknown, sig: string): 
   const read = store.getResourceResolvedLocal ?? store.getResource
   if (!read) return false
   try { return (await slotReach(held => read.call(store, held), slot))?.sig === sig } catch { return false }
+}
+
+// ── the cover a layer names ─────────────────────────────────────────────────
+
+/**
+ * THE COVER AN ENTRY'S LAYER NAMES, or null: the record its `journal-cover`
+ * slot reaches (read by its bytes, as every slot is), when that record is of
+ * the document the tile holds and this device holds the picture. `journal`
+ * is that document's signature where the caller has already read it; left
+ * out, it is read from the layer's `journal` slot. `read` is the store's
+ * resolved read (the one `slotReach` takes).
+ *
+ * Null for a tile with no cover, a cover of an older version of the entry, a
+ * record that is not held or is refused, a picture that is not held, and a
+ * read that fails: an entry without a cover is still an entry. Never throws.
+ */
+export async function coverOfLayer(
+  layer: Record<string, unknown> | null | undefined,
+  read: (sig: string) => Promise<Blob | null | undefined>,
+  journal?: string,
+): Promise<JournalCover | null> {
+  try {
+    const reached = await slotReach(read, layer?.[JOURNAL_COVER_SLOT])
+    if (!reached?.bytes || !reached.sig) return null
+    const parsed = await parseJournalCover(reached.bytes, reached.sig)
+    if (!parsed.ok) return null
+    const held = journal ?? (await slotReach(read, layer?.[JOURNAL_SLOT]))?.sig
+    if (!held || parsed.cover.journal !== held) return null
+    if (!(await read(parsed.cover.picture))) return null
+    return parsed.cover
+  } catch { return null }
 }
 
 // ── reading an old page's words ─────────────────────────────────────────────
@@ -448,6 +532,37 @@ export class JournalStore {
   keep(at: readonly string[], change: EntryChange): Promise<EntryKept> {
     const segments = [...at]
     const next = this.#keeping.then(() => this.#keepNow(segments, change))
+    this.#keeping = next.catch(() => undefined)
+    return next
+  }
+
+  /**
+   * The cover the entry at a tile carries: the picture its writer took of
+   * the document the tile holds now, by signature, when this hive holds it.
+   * Null otherwise (`coverOfLayer`). A keep still on its way lands first.
+   * Never throws.
+   */
+  async cover(at: readonly string[]): Promise<JournalCover | null> {
+    await this.#keeping
+    const hive = this.#hive()
+    if (!hive) return null
+    try {
+      return await coverOfLayer(await layerAt(hive, at), sig => hive.store.getResource(sig))
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * Name a picture as the cover of the entry at a tile: the record as a
+   * resource, then one commit naming only the `journal-cover` slot. The
+   * picture is of ONE document (`cover.journal`), and is named only while the
+   * tile holds that document and this hive holds the picture. Runs in turn
+   * with the keeps asked before it. Never throws.
+   */
+  keepCover(at: readonly string[], cover: JournalCoverDocument): Promise<EntryCoverKept> {
+    const segments = [...at]
+    const next = this.#keeping.then(() => this.#keepCoverNow(segments, cover))
     this.#keeping = next.catch(() => undefined)
     return next
   }
@@ -565,6 +680,50 @@ export class JournalStore {
     if (typeof first?.text !== 'string') return null
     const text = keptText(first.text)
     return Object.freeze({ from: 'note', at: Object.freeze([...at]), text, ...readPage(text, options) })
+  }
+
+  async #keepCoverNow(at: string[], given: JournalCoverDocument): Promise<EntryCoverKept> {
+    const hive = this.#hive()
+    const label = at.at(-1)
+    if (!label) return { ok: false, unkept: 'root' }
+    if (!hive) return { ok: false, unkept: 'hive' }
+    try {
+      // Checked before anything is read or written: a refused record leaves nothing behind.
+      const made = await makeJournalCover({ journal: given?.journal, picture: given?.picture })
+      if (!made.ok) return { ok: false, refusal: made.refusal }
+      const read = (sig: string): Promise<Blob | null | undefined> => hive.store.getResource(sig)
+
+      let layer: Record<string, unknown> | null
+      try {
+        layer = await layerAt(hive, at)
+      } catch (error) {
+        return { ok: false, unkept: 'head', error }
+      }
+      // The picture is of one document: the tile must hold it still, read by
+      // the bytes its slot reaches (the history names its envelope there).
+      if (!(await slotNames(hive.store, layer?.[JOURNAL_SLOT], made.cover.journal))) return { ok: false, unkept: 'stale' }
+      if (!(await read(made.cover.picture).catch(() => null))) return { ok: false, unkept: 'picture' }
+      // Already its cover: the same picture of the same document is one record.
+      if ((await coverOfLayer(layer, read, made.cover.journal))?.sig === made.sig) {
+        return { ok: true, changed: false, sig: made.sig, cover: made.cover }
+      }
+
+      const put = await hive.store.putResource(new Blob([exact(made.bytes)], { type: 'application/json' }))
+      if (put !== made.sig) return { ok: false, unkept: 'document' }
+      // Only the cover's slot is named, so the entry and everything else on
+      // the tile stay as they are.
+      await hive.committer.update(at, { name: label, [JOURNAL_COVER_SLOT]: [made.sig] }, new Set())
+      let landed: boolean
+      try {
+        landed = await slotNames(hive.store, (await layerAt(hive, at))?.[JOURNAL_COVER_SLOT], made.sig)
+      } catch (error) {
+        return { ok: false, unkept: 'unlanded', error }
+      }
+      if (!landed) return { ok: false, unkept: 'unlanded' }
+      return { ok: true, changed: true, sig: made.sig, cover: made.cover }
+    } catch (error) {
+      return { ok: false, unkept: 'commit', error }
+    }
   }
 
   async #keepNow(at: string[], change: EntryChange): Promise<EntryKept> {
