@@ -106,6 +106,8 @@ export class JournalSceneDrone extends Drone {
   #reading: Promise<void> = Promise.resolve()
   /** Closes the routes the reach seam opened for the scene. */
   #release: (() => void) | null = null
+  /** Takes the row of the wall the post press laid in the room away. */
+  #unrow: (() => void) | null = null
   /** Says why the scene is waiting, if it still is after a moment. */
   #waitSaid: ReturnType<typeof setTimeout> | null = null
 
@@ -185,6 +187,10 @@ export class JournalSceneDrone extends Drone {
     if (this.#host && this.#shown === shown) return
     // One surface gives way to the next: the view stays up across it.
     this.#teardown(false)
+    // How the entry stands is said before a stage is made for it, so a stamp
+    // made on it never reads the standing kept for another entry: the stage
+    // waits below until it has been told.
+    const standing = scenePostPress.stand(segments)
 
     // The frame is up at once, in the room's look, saying it is loading
     // (after a moment), with the way out already on it. From now the view is
@@ -197,7 +203,8 @@ export class JournalSceneDrone extends Drone {
     try {
       // What is on offer is brought first; one that cannot be brought is
       // left out. Superseded meanwhile, the newer reconcile makes the stage.
-      const artifacts = await sceneResolve.bring(this.#registry, words)
+      // The entry's standing is told meanwhile, and before the stage is made.
+      const [artifacts] = await Promise.all([sceneResolve.bring(this.#registry, words), standing])
       made = gen === this.#gen && sceneLifecycle.open()
         ? await sceneSetting.stage(host, artifacts)
         : { ok: false, reason: 'renderer' }
@@ -257,6 +264,8 @@ export class JournalSceneDrone extends Drone {
     this.#resizer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.#layout()) : null
     this.#resizer?.observe(host)
     this.#release = sceneReach.offer({ host, stage })
+    // Once the entry is posted, its cigar's pile from the wall lies in the room.
+    this.#unrow = scenePostPress.offer(host, sceneSetting.look())
     this.#setActive(true)
   }
 
@@ -407,6 +416,8 @@ export class JournalSceneDrone extends Drone {
     this.#resizer = null
     this.#release?.()
     this.#release = null
+    this.#unrow?.()
+    this.#unrow = null
     this.#deciding = null
     this.#spots.clear()
     this.#draft.clear()

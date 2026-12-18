@@ -24,6 +24,7 @@
 // the scene waits, framed, and says quietly why; what cannot be shown shows
 // the frame's designed card instead of leaving; a context lost for good goes
 // back to the hexagons; and an answer the page already gives comes up chosen.
+// And from W2-17: how the entry stands is told before its stage is made.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
@@ -459,6 +460,31 @@ describe('the scene, as it is opened (W1-27)', () => {
     expect(world.host).toBeNull()
     expect(world.modes.log).toEqual([ACTIVE, INACTIVE])
     expect(logged()).toContainEqual({ message: sceneChrome.empty('renderer'), icon: ICON })
+  })
+
+  // The stamp keeps the last standing record on the bus and reads it the
+  // moment it is made: the record for the entry the scene opens on must be
+  // told before the stage (and with it the stamp) is made (W2-17).
+  it('tells how the entry stands before it makes the stage, however slowly that is read', async () => {
+    await boot()
+    const { scenePostPress } = await import('./seams/post-press.js')
+    const { EffectBus } = await import('@hypercomb/core')
+    // Whether the tile is lit is read slowly; the artifacts are brought at once.
+    scenePostPress.using({ lit: () => new Promise<boolean>(resolve => setTimeout(() => resolve(false), 150)) })
+    const told = vi.fn()
+    const stop = EffectBus.on('journal:stamp:news', told)
+    try {
+      await ask()
+      const { DecorStage } = await import('../stage/decor-stage.js')
+      const made = vi.mocked(DecorStage.create).mock.invocationCallOrder
+      expect(made).toHaveLength(1)
+      const standing = told.mock.calls.findIndex(([news]) => (news as { entry?: unknown }).entry === JOURNAL.join('/'))
+      expect(standing, 'no standing was told for the entry').toBeGreaterThanOrEqual(0)
+      expect(told.mock.invocationCallOrder[standing]).toBeLessThan(made[0]!)
+    } finally {
+      stop()
+      scenePostPress.using(null)
+    }
   })
 
   it('an answer the page already gives comes up chosen when the seal offers its decisions', async () => {

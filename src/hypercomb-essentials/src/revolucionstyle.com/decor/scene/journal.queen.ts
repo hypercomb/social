@@ -2,19 +2,34 @@
 //
 //   /journal         open or close the scene on the tile you stand on
 //   /journal new     start a new smoke in the journal you stand in, and open it
-//   /journal posts   the entries posted (answered by the posts package)
+//   /journal posts   open the journal for posts: "Collect from phones"
 //   /journal wall    the wall: everyone's smokes (answered by the wall's bee)
 //   /journal here    make this tile open as a journal scene
 //   /journal unmark  take that off this tile
 //   /journal off     back to the hexagons
 //
 // Each sub-word is a thin emitter (CT9, sub-words.ts): the queen emits
-// `journal:<word>` and whatever owns it answers. `new`, `here`, `unmark` and
-// `off` are answered here; `wall` by the wall's own bee (journal/wall/
-// journal-wall.drone.ts). Nothing answers `posts` yet (W2-17), so until
-// something does it still does what any other word after `journal` has
-// always done: it opens or closes the scene. The line offers every form that
-// is answered (`options`).
+// `journal:<word>` and whatever owns it answers. `new`, `posts`, `here`,
+// `unmark` and `off` are answered here; `wall` by the wall's own bee
+// (journal/wall/journal-wall.drone.ts). The line offers every form that is
+// answered (`options`).
+//
+// OPEN FOR POSTS (`journal posts`, W2-17) asks for the pools' "Collect from
+// phones" card (`ENTRY_POSTS_WANTED`), as `recipe posts` does: the journal's
+// own entry form is handed in there (journal/offer/journal-offer.drone.ts), so
+// the card opens a pool a phone posts a smoke to by its code, and brings the
+// posts home as entry tiles. It is the wall's own invitation ("journal posts"
+// to open your journal for posts). It neither opens nor closes the scene.
+//
+// THE MARK OPENS THE TILE (`journal here`, W1-MS1.4). The mark alone made a
+// tile able to show the journal, and only the word opened it. `here` also
+// makes the journal the tile's default view (commands/view-default.ts), so
+// the hive's own opener (view.bee) opens it when the participant walks in or
+// loads on it, and on every tile under it that carries the mark (each entry
+// is marked as it is made). `unmark` takes that default back where it is the
+// journal's, and leaves any other view's default alone. A tile marked before
+// this opens by the word until `here` is said on it again: nothing is
+// rewritten behind the participant's back.
 //
 // A NEW SMOKE (`journal new`) is answered by listening for `journal:new`, not
 // inside `execute`, because the line is not the only way it is asked: the
@@ -41,6 +56,8 @@
 import { QueenBee, EffectBus, type QueenUsageExample } from '@hypercomb/core'
 import type { VisualBeeRegistry } from '../../../commands/visual-bee-registry.js'
 import { listDecorations, removeDecorationAndWait, replaceDecoration } from '../../../commands/decoration-manifest.js'
+import { clearDefaultView, defaultViewAt, writeDefaultView } from '../../../commands/view-default.js'
+import { ENTRY_POSTS_WANTED } from '../../../pools/open-entries-forms.js'
 import { journalWord } from '../../journal/words/journal-words.js'
 import { ENABLEMENT_CHANGED, readGlobalOnKinds, seedCohortOn } from '../../../sharing/behavior-enablement.js'
 import { DECOR_REGISTRY_KEY, JOURNAL_COHORT, JOURNAL_KIND, JOURNAL_VIEW, type DecorRegistry } from '../kit/decor.js'
@@ -90,9 +107,8 @@ export class JournalQueenBee extends QueenBee {
   override slashPrototype = true
   override descriptionKey = 'slash.journal'
   override description = 'The journal as a scene — its decorations in three dimensions, to turn, draw on and knock the ash from'
-  // The forms the line offers: every sub-word something answers. `posts`
-  // joins them when the package that answers it arrives.
-  override options = ['new', 'wall', 'here', 'unmark', 'off']
+  // The forms the line offers: every sub-word something answers.
+  override options = ['new', 'posts', 'wall', 'here', 'unmark', 'off']
 
   constructor() {
     super()
@@ -123,20 +139,28 @@ export class JournalQueenBee extends QueenBee {
         payload: { version: 1 },
         mark: 'persistent',
       })
+      // Walked into or loaded on, the tile opens as the journal.
+      if (await defaultViewAt(segments) !== JOURNAL_VIEW) await writeDefaultView(segments, JOURNAL_VIEW)
       say(sceneWord('journal.scene.here'))
       return
     }
     if (word === 'unmark') {
       const existing = await listDecorations({ kind: JOURNAL_KIND, segments })
       await Promise.all(existing.map(record => removeDecorationAndWait({ sig: record.sig, segments })))
-      if (existing.length) say(sceneWord('journal.scene.unmark'))
+      // The default the mark brought goes with it; another view's stays.
+      const opened = await defaultViewAt(segments) === JOURNAL_VIEW
+      if (opened) await clearDefaultView(segments)
+      if (existing.length || opened) say(sceneWord('journal.scene.unmark'))
+      return
+    }
+    // Open for posts: the card is its own full-screen dialog, over whatever is up.
+    if (word === 'posts') {
+      EffectBus.emitTransient(ENTRY_POSTS_WANTED, {})
       return
     }
     // Answered by what listens for them: a new smoke below, the wall by its
     // own bee. Neither opens or closes the scene as well.
     if (word === 'new' || word === 'wall') return
-    // `posts` is said above and, with nothing answering it yet, goes on as
-    // any other word does: the scene opens or closes.
 
     const vm = sceneService<ViewModeShape>('@hypercomb.social/ViewMode')
     if (!vm) return
@@ -234,7 +258,9 @@ export const journalView: Parameters<VisualBeeRegistry['register']>[0] = {
   // bee and the trait provider the scene reads through. The same keys as the
   // lifecycle seam's `arrival` (seams/lifecycle.ts): the word's bee may not
   // import that seam, so they are stated here. Never the scene's own key, nor
-  // any sleeping bee's: a key named anywhere keeps that bee awake.
+  // any sleeping bee's: a key named anywhere keeps that bee awake. Every
+  // artifact of Wave 2 is named (W2-17), and the rooms' bees: the room the
+  // journal opens in is part of its first view.
   arrival: [
     '@revolucionstyle.com/JournalWordDrone',
     '@revolucionstyle.com/DecorRegistryDrone',
@@ -243,6 +269,21 @@ export const journalView: Parameters<VisualBeeRegistry['register']>[0] = {
     '@revolucionstyle.com/SealDecorDrone',
     '@revolucionstyle.com/HeaderDecorDrone',
     '@revolucionstyle.com/PenDecorDrone',
+    '@revolucionstyle.com/AshtrayDecorDrone',
+    '@revolucionstyle.com/BrandDecorDrone',
+    '@revolucionstyle.com/CutterDecorDrone',
+    '@revolucionstyle.com/FlavourWheelDecorDrone',
+    '@revolucionstyle.com/GlassDecorDrone',
+    '@revolucionstyle.com/HumidorDecorDrone',
+    '@revolucionstyle.com/LighterDecorDrone',
+    '@revolucionstyle.com/MomentDecorDrone',
+    '@revolucionstyle.com/PhotoDecorDrone',
+    '@revolucionstyle.com/RatingsDecorDrone',
+    '@revolucionstyle.com/SheafDecorDrone',
+    '@revolucionstyle.com/StampDecorDrone',
+    '@revolucionstyle.com/TimepieceDecorDrone',
+    '@revolucionstyle.com/DaylightDeskSettingDrone',
+    '@revolucionstyle.com/SettingPickDrone',
     '@diamondcoreprocessor.com/TraitQueenBee',
   ],
 }

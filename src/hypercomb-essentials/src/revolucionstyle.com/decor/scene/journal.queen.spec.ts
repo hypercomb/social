@@ -12,10 +12,12 @@
 // however the ask came (the line, or the wall's invitation on the bus), and
 // what could not be done is said in words. `wall` is answered by the wall's
 // own bee and, like `new`, no longer opens or closes the scene as well.
-// `posts` is said for the package that will answer it (W2-17) and, until it
-// does, changes nothing anyone sees (the carve's rule, W0-10d): it still
-// opens and closes the scene as any other word did. The line offers every
-// form that is answered.
+// `posts` is answered since W2-17: it asks for the pools' "Collect from
+// phones" card, as `recipe posts` does, and neither opens nor closes the
+// scene. `here` makes the journal the tile's default view as well as marking
+// it, so the hive's opener opens it on walking in or loading (W1-MS1.4), and
+// `unmark` takes that default back. The line offers every form that is
+// answered.
 //
 // NO SUB-WORD IS A BEHAVIOUR WORD OF ITS OWN: the command line runs every
 // behaviour word on a line as its own act. Checked against the census the
@@ -76,11 +78,10 @@ async function hear(): Promise<{ heard: { effect: string; payload: unknown }[]; 
 }
 
 describe('the sub-words', () => {
-  it('are new, posts, wall, here, unmark and off; the line offers every one something answers', async () => {
+  it('are new, posts, wall, here, unmark and off; the line offers every one, each answered', async () => {
     const { queen } = await boot()
     expect([...JOURNAL_SUB_WORDS]).toEqual(['new', 'posts', 'wall', 'here', 'unmark', 'off'])
-    // `posts` is not offered until the package that answers it arrives.
-    expect(queen.options).toEqual(['new', 'wall', 'here', 'unmark', 'off'])
+    expect(queen.options).toEqual([...JOURNAL_SUB_WORDS])
   })
 
   for (const word of JOURNAL_SUB_WORDS) {
@@ -154,29 +155,35 @@ describe('the sub-words', () => {
     expect(emitted.slice(before)).toEqual([])
   })
 
-  for (const word of ['posts']) {
-    it(`"${word}" is said, and until something answers it the scene opens and closes as before`, async () => {
-      const { queen, emitted } = await boot()
-      world.lineage.stand(JOURNAL)
-      const { heard, stop } = await hear()
-      const before = emitted.length
-      await queen.invoke(word)
-      await vi.waitFor(() => { expect(world.stages).toHaveLength(1) }, { timeout: 5000, interval: 2 })
-      await settle()
-      expect(world.view.mode).toBe('journal')
-      const stage = world.stages[0]!
-      expect(stage.disposed).toBe(false)
+  it('"posts" asks for the "Collect from phones" card, once per ask, and does not open or close the scene', async () => {
+    const { queen, emitted } = await boot()
+    world.lineage.stand(JOURNAL)
+    const { EffectBus } = await import('@hypercomb/core')
+    const { ENTRY_POSTS_WANTED } = await import('../../../pools/open-entries-forms.js')
+    const wanted: unknown[] = []
+    const off = EffectBus.on(ENTRY_POSTS_WANTED, payload => { wanted.push(payload) })
+    const { heard, stop } = await hear()
+    const before = emitted.length
+    await queen.invoke('posts')
+    await settle()
+    expect(wanted).toEqual([{}])
+    expect(world.view.mode).toBe('hexagons')
+    expect(world.view.set).toEqual([])
+    expect(world.stages).toEqual([])
 
-      await queen.invoke(word)
-      await settle()
-      stop()
-      expect(world.view.mode).toBe('hexagons')
-      expect(stage.disposed).toBe(true)
-      expect(heard.map(one => one.effect)).toEqual([`journal:${word}`, `journal:${word}`])
-      // Nothing else is said: no activity, no toast, as a word it does not know.
-      expect(emitted.slice(before)).toEqual([])
-    })
-  }
+    // Said again, the card is asked for again; the ask is never replayed to a late listener.
+    await queen.invoke('posts')
+    await settle()
+    off()
+    stop()
+    expect(wanted).toEqual([{}, {}])
+    expect(heard.map(one => one.effect)).toEqual(['journal:posts', 'journal:posts'])
+    const late: unknown[] = []
+    EffectBus.on(ENTRY_POSTS_WANTED, payload => { late.push(payload) })()
+    expect(late).toEqual([])
+    // Nothing else is said: no activity, no toast.
+    expect(emitted.slice(before)).toEqual([])
+  })
 
   it('the bare word and a word that is not one of them still open and close the scene', async () => {
     const { queen } = await boot()
@@ -296,6 +303,53 @@ describe('"journal new" starts a new smoke (W1-28, wired in W1-27)', () => {
   })
 })
 
+// ── the mark opens the tile (W1-MS1.4) ─────────────────────────────────
+
+describe('"here" makes the tile open as the journal; "unmark" takes that back', () => {
+  /** The decorations a tile carries, read back from what the hive holds. */
+  const decorations = (segments: readonly string[]): { kind: string; payload?: { view?: string } }[] =>
+    ((world.hive.layerAt(segments)?.['decorations'] ?? []) as string[]).map(sig => JSON.parse(world.hive.text(sig) ?? '{}'))
+  const defaults = (segments: readonly string[]): (string | undefined)[] =>
+    decorations(segments).filter(record => record.kind === 'view:default').map(record => record.payload?.view)
+
+  it('"here" marks the tile and makes the journal its default view, once however often it is said', async () => {
+    const { queen, view } = await boot()
+    world.lineage.stand(JOURNAL)
+    await queen.invoke('here')
+    expect(decorations(JOURNAL).map(record => record.kind)).toEqual([view.kind, 'view:default'])
+    expect(defaults(JOURNAL)).toEqual(['journal'])
+
+    const written = ((world.hive.layerAt(JOURNAL)?.['decorations'] ?? []) as string[])
+      .find(sig => JSON.parse(world.hive.text(sig) ?? '{}').kind === 'view:default')
+    const edits = world.hive.slotEdits.length
+    await queen.invoke('here')
+    // The mark is replaced as before; the default already says the journal, so it is not written again.
+    expect(world.hive.slotEdits.slice(edits).filter(edit => edit.sig === written)).toEqual([])
+    expect(defaults(JOURNAL)).toEqual(['journal'])
+    expect(world.view.mode).toBe('hexagons')
+  })
+
+  it('"unmark" takes the mark and the journal\'s default off, and says so', async () => {
+    const { queen } = await boot()
+    world.lineage.stand(JOURNAL)
+    await queen.invoke('here')
+    await queen.invoke('unmark')
+    expect(decorations(JOURNAL)).toEqual([])
+    expect(logged(journal!).at(-1)).toBe(ENGLISH['journal.scene.unmark'])
+  })
+
+  it('"unmark" leaves another view\'s default where it is', async () => {
+    const { queen } = await boot()
+    world.lineage.stand(JOURNAL)
+    const { writeDefaultView } = await import('../../../commands/view-default.js')
+    await writeDefaultView(JOURNAL, 'postit')
+    await queen.invoke('unmark')
+    expect(defaults(JOURNAL)).toEqual(['postit'])
+    // Nothing of the journal's was there: nothing is said.
+    expect(logged(journal!)).toEqual([])
+  })
+})
+
 // ── what the queen says, in the hive's language ────────────────────────
 
 describe('what the queen says', () => {
@@ -372,9 +426,10 @@ describe('no sub-word is a behaviour word of its own', () => {
     }
   })
 
-  it('every sub-word reads as the journal\'s with only the forms the line offers today', () => {
+  it('every sub-word reads as the journal\'s with only the forms the line offers today', async () => {
+    const { queen } = await boot()
     const lexicon = [
-      { name: 'journal', options: ['new', 'wall', 'here', 'unmark', 'off'] },
+      { name: 'journal', options: [...queen.options ?? []] },
       ...[...words].filter(word => word !== 'journal').map(name => ({ name })),
     ]
     for (const word of JOURNAL_SUB_WORDS) {
