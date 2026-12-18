@@ -19,5 +19,8 @@ export default defineConfig({
   splitting: false,
   clean: true,
   outDir: 'dist-lib',
-  external: ['@hypercomb/core', 'nostr-tools', 'pixi.js', '@pixi/3d'],
+  // `@pixi/3d/extras` is named though `@pixi/3d` already takes its subpaths
+  // here: the extras must never be bundled in, or they carry a second copy of
+  // the 3D library (scripts/build-module.ts `lentCoreReaches`).
+  external: ['@hypercomb/core', 'nostr-tools', 'pixi.js', '@pixi/3d', '@pixi/3d/extras'],
 })

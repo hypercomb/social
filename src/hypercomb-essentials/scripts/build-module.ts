@@ -23,7 +23,7 @@
 
 import { spawnSync } from 'child_process'
 import { createHash } from 'node:crypto'
-import { builtinModules } from 'node:module'
+import { builtinModules, createRequire } from 'node:module'
 import { TRANSFER_PACKS_MEANING, encodeTransferPack, gzipBytes } from '../../hypercomb-runtime/src/transfer-pack.js'
 import { hostPackagesPool, poolAddress } from './pool-address.js'
 import { knowledgeAtoms } from './knowledge-atoms.js'
@@ -34,7 +34,7 @@ import { TYPESCRIPT_STAGING, carriedFiles, typescriptAtoms, typescriptDigest, ty
 import { TYPESCRIPT_SLOT } from '../src/assistant/package-typescript.js'
 import { fileURLToPath } from 'url'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs'
-import { dirname, extname, join, relative, resolve } from 'path'
+import { dirname, extname, isAbsolute, join, relative, resolve } from 'path'
 import { build, type Plugin } from 'esbuild'
 
 // -------------------------------------------------
@@ -79,10 +79,75 @@ const NAMESPACE_SEGMENTS_MAX = 3
 const PACKAGE_SPECIFIER = '@hypercomb/essentials'
 const PLATFORM_EXTERNALS = ['@hypercomb/core', 'pixi.js']
 
+/** Pixi's 3D library, and its extended library (toon and portal materials,
+ *  particle systems, post effects, cameras: about 140 KB minified more). */
+const P3D = '@pixi/3d'
+const P3D_EXTRAS = '@pixi/3d/extras'
+
 /** Packages that are ALWAYS a shared lazy vendor atom, even with one importer:
  *  too big to inline into a bee (Pixi's 3D is ~500 KB minified), and a lazy
- *  `import('@pixi/3d')` must resolve through the import map in both shells. */
-const ALWAYS_VENDOR = new Set(['@pixi/3d'])
+ *  `import('@pixi/3d')` must resolve through the import map in both shells.
+ *  The extras above all: inlined, they would carry a second copy of every
+ *  class of the 3D library they reach, and a second copy disagrees with the
+ *  lent one about `instanceof` (see `lentCoreReaches`). */
+const ALWAYS_VENDOR = new Set([P3D, P3D_EXTRAS])
+
+/** Where the 3D library's extras sit inside the installed package. */
+const P3D_EXTRAS_DIR = join(dirname(createRequire(import.meta.url).resolve(`${P3D}/package.json`)), 'dist', 'extras')
+
+const isWithin = (dir: string, path: string): boolean => {
+  const rel = relative(dir, path)
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+}
+
+/** THE EXTRAS SHARE THE LENT 3D LIBRARY. `@pixi/3d/extras` reaches into the
+ *  library by relative path (`../../core/…`, `../../materials/…`), past its
+ *  own folder. Bundled as it stands, its atom would carry its own copy of
+ *  everything it reaches: a toon material that is no material of the lent
+ *  library, a particle system that is no particle container of it. So every
+ *  such reach, and any bare `@pixi/3d`, is sent to the lent library itself,
+ *  left external for the import map to answer with the one `@pixi/3d` atom
+ *  (the package's CDN build does the same: its extras import the core build
+ *  by name). Every name a reach takes must be one that atom exports; the
+ *  build links the two atoms to prove it (`linkP3dAtoms`). */
+const lentCoreReaches = (extrasDir: string): Plugin => ({
+  name: 'pixi3d-extras-lent-core',
+  setup(b) {
+    b.onResolve({ filter: /^@pixi\/3d$/ }, () => ({ path: P3D, external: true }))
+    b.onResolve({ filter: /^\.\.?\// }, args => {
+      if (!isWithin(extrasDir, args.importer)) return undefined
+      return isWithin(extrasDir, resolve(args.resolveDir, args.path)) ? undefined : { path: P3D, external: true }
+    })
+  },
+})
+
+/** Link the extras' atom against the library's, as a browser links them
+ *  through the import map: a name the extras take that the library's atom
+ *  does not export would load in the dev shell (which bundles one copy) and
+ *  fail on every host and visitor (`does not provide an export named`). */
+const linkP3dAtoms = async (atoms: ReadonlyMap<string, string>): Promise<void> => {
+  try {
+    await build({
+      stdin: { contents: `export * from '${P3D_EXTRAS}';\n`, resolveDir: PROJECT_ROOT, sourcefile: 'virtual:vendor-link', loader: 'js' },
+      bundle: true,
+      format: 'esm',
+      platform: 'browser',
+      write: false,
+      logLevel: 'silent',
+      external: PLATFORM_EXTERNALS,
+      plugins: [{
+        name: 'pixi3d-atoms',
+        setup(b) {
+          b.onResolve({ filter: /^@pixi\/3d(\/extras)?$/ }, args => ({ path: args.path, namespace: 'pixi3d-atom' }))
+          b.onLoad({ filter: /.*/, namespace: 'pixi3d-atom' }, args => ({ contents: atoms.get(args.path) ?? '', loader: 'js' }))
+        },
+      }],
+    })
+  } catch (error) {
+    const said = (error as { errors?: { text: string }[] }).errors?.slice(0, 8).map(e => e.text).join('; ') ?? String(error)
+    throw new Error(`[build-module] ${P3D_EXTRAS} does not link against the ${P3D} atom — it takes a name the library does not export: ${said}`)
+  }
+}
 
 /** `@pixi/3d` names Google's CDN for the Draco decoder and would fetch it the
  *  first time a Draco-compressed model is loaded — a third-party request from
@@ -1295,7 +1360,9 @@ const main = async (): Promise<void> => {
   // --- VENDOR ATOMS: each shared npm package, bundled once (VENDOR_PACKAGES).
   // The whole package (`export *`): a dynamic or namespace import reaches any
   // export, and one copy costs less than the smallest two.
+  const vendorText = new Map<string, string>()
   for (const pkg of VENDOR_PACKAGES) {
+    const extras = pkg === P3D_EXTRAS
     const r = await build({
       stdin: { contents: `export * from '${pkg}';\n`, resolveDir: PROJECT_ROOT, sourcefile: `virtual:vendor:${pkg}`, loader: 'ts' },
       bundle: true,
@@ -1304,23 +1371,41 @@ const main = async (): Promise<void> => {
       write: false,
       target: TARGET,
       sourcemap: false,
-      external: UNIT_EXTERNALS.filter(external => external !== pkg),
+      metafile: extras,
+      // The extras leave the library to `lentCoreReaches`, never to the
+      // externals: `@pixi/3d` there would take `@pixi/3d/extras` with it.
+      external: UNIT_EXTERNALS.filter(external => external !== pkg && !(extras && external === P3D)),
+      plugins: extras ? [lentCoreReaches(P3D_EXTRAS_DIR)] : [],
       // Pixi's 3D is ~1.3 MB unminified and its exports map hides the prebuilt min file, so minify here.
-      minify: pkg === '@pixi/3d',
+      minify: pkg === P3D || extras,
     })
     let text = r.outputFiles?.[0]?.text
     if (!text) throw new Error(`no output: vendor ${pkg}`)
-    if (pkg === '@pixi/3d') {
+    if (extras) {
+      // Only the extras' own files ride in their atom: a reach that came in
+      // anyway is a second copy of the library.
+      const strays = Object.keys(r.metafile?.inputs ?? {}).filter(input => !/^(virtual:|<stdin>)/.test(input) && !isWithin(P3D_EXTRAS_DIR, resolve(input)))
+      if (strays.length) {
+        throw new Error(`[build-module] ${pkg} carries ${strays.length} file(s) of the 3D library instead of reaching the lent ${P3D} (first: ${strays[0]})`)
+      }
+    }
+    if (pkg === P3D) {
       const hits = text.split(DRACO_CDN).length - 1
       if (hits !== DRACO_CDN_URLS) {
         throw new Error(`[build-module] expected exactly ${DRACO_CDN_URLS} Draco CDN URLs to localise in ${pkg}, found ${hits} — the package changed; re-check the decoder wiring`)
       }
       text = text.replaceAll(DRACO_CDN, DRACO_LOCAL)
     }
+    if (text.includes(DRACO_CDN)) throw new Error(`[build-module] ${pkg} names the Draco CDN — re-check the decoder wiring`)
+    vendorText.set(pkg, text)
     const bytes = textToBytes(`// ${pkg}\n${LAZY_MARKER_LINE}\n${text}`)
     const sig = await SignatureService.sign(toArrayBuffer(bytes))
     dependencyBytes.set(sig, bytes)
     atomAliasBySig.set(sig, pkg)
+  }
+  if (vendorText.has(P3D_EXTRAS)) {
+    if (!vendorText.has(P3D)) throw new Error(`[build-module] ${P3D_EXTRAS} is a vendor atom but ${P3D} is not: there is no library to lend it`)
+    await linkP3dAtoms(vendorText)
   }
   if (VENDOR_PACKAGES.length) console.log(`[build-module] vendor atoms: ${VENDOR_PACKAGES.join(', ')}`)
 

@@ -21,6 +21,12 @@
 // the runtime bundle under the two names below. A Pixi that evals (the dev
 // shell) exports neither, and needs nothing.
 //
+// The extended library, `@pixi/3d/extras` (lent apart: pixi3d-lender.ts
+// `lendExtras`), pushes no parser of its own, so this bridge serves it as it
+// stands. Its one piece of generated code, the particle spawner, asks Pixi
+// whether it may eval and writes through a polyfill when it may not. The spec
+// holds both, against the installed package.
+//
 // Pure: it is handed the parser list and the tables, and touches nothing else.
 // A parser it does not recognise is refused, never guessed at — the caller
 // then declines to draw rather than crash a frame.
