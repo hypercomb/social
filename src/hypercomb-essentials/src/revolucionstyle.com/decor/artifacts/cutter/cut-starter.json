@@ -1,0 +1,10 @@
+{
+  "kind": "choice-list",
+  "word": "cut",
+  "values": [
+    { "id": "straight", "was": ["Straight cut", "Guillotine"] },
+    { "id": "v-cut", "was": ["Wedge"] },
+    { "id": "punch", "was": ["Punch cut"] },
+    { "id": "pierce", "was": ["Pierced"] }
+  ]
+}

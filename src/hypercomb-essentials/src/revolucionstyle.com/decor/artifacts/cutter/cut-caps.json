@@ -1,0 +1,11 @@
+{
+  "kind": "cut-caps",
+  "word": "cut",
+  "caps": {
+    "straight": "disc",
+    "v-cut": "wedge",
+    "punch": "plug",
+    "pierce": "none"
+  },
+  "otherwise": "disc"
+}
