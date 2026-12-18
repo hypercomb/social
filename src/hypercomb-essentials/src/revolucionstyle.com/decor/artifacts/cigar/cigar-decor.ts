@@ -44,6 +44,26 @@
 // when the frame stands the cigar elsewhere), the ember glows without
 // flickering, and the ash that is knocked off is simply gone.
 //
+// BESIDE THE HEADER (W2-DESK, from Milestone 1: it stood 2.3 header sizes off
+// the words, 82 px at 1440 wide). Where a header stands level with it and to
+// its right, the cigar lays its lit end an eighth of the header's height
+// short of the header's box (`CIGAR_BESIDE`), so with the header's own
+// margin the air between the ash and the first letter is about half a
+// letter's height, and it turns about that end as it sways: the ash stays by
+// the words and the head swings. It reads where the header is drawn
+// (`DecorScene.headerSpan`) each step, never past its own room on the right,
+// so a longer title steps it left and a shorter one brings it in. While it
+// is carried, and with no header beside it, it lies in the middle of its
+// room as before.
+//
+// IT RESTS, SO IT CASTS A CONTACT SHADOW (Milestone 1 measured none under it
+// in any still): the look's `contact` elevation (look/light.ts
+// `makeContactShadow`), as long as the cigar and as wide, laid a little
+// behind it in its own frame so nothing of the cigar is ever behind it, and
+// moved each step so its middle lies straight under the cigar's middle
+// wherever the frame stands it and however it is turned. Asked a little
+// longer than the cigar, so it does not stop short of the ends.
+//
 // The cigar lies along its own X axis, head at -X, lit foot at +X.
 
 import type * as P from '@pixi/3d'
@@ -52,7 +72,8 @@ import { decorDefaults, decorProps, type DecorArtifactV2, type DecorContext, typ
 import { blankCanvas, canvasTexture, refreshTexture, type Ctx2D, type PaintCanvas } from '../../kit/canvas-texture.js'
 import { Owned } from '../../kit/dispose.js'
 import { lathe, ringNoise, type LatheArrays } from '../../kit/lathe.js'
-import { BURN_TINT, LOOK, MAP_DATA, MATERIAL_TINT, luminance, mix, toNumber, type Look, type Tier } from '../../look/journal-look.js'
+import { BURN_TINT, KEY_FROM, LOOK, MAP_DATA, MATERIAL_TINT, luminance, mix, toNumber, type Look, type Tier } from '../../look/journal-look.js'
+import { makeContactShadow, shadowFall } from '../../look/light.js'
 import {
   MATERIAL_MAP_SIZE, MATERIAL_PRESETS, makeMaterial, materialSupport, paintMaterialMaps, reliefToNormalMap,
   type MadeMaterial, type MaterialLent, type MaterialSupport,
@@ -143,6 +164,17 @@ const TILT = 0.05
 /** How short a new ash is, and the seconds it takes to grow back. */
 const ASH_SHORT = 0.06
 const ASH_GROW = 48
+/** Where the lit end lies beside a header, in the header's own height:
+ *  `air` short of the header's box (its margin adds about as much again
+ *  before the first letter), and never closer to its own room's right edge
+ *  than `margin` of a centimetre. How far it may be stepped either way,
+ *  at most, as a part of its own length. */
+export const CIGAR_BESIDE = Object.freeze({ air: 0.12, margin: 0.15, most: 0.5 })
+
+/** How far behind its own axis the cigar's shadow lies, in its radii: past
+ *  the ember's ring and the ash, so nothing of the cigar is behind it. */
+const SHADOW_BEHIND = 1.12
+
 /** Steps of burning (a sixtieth of a second each) before anyone looks: as
  *  long as the longest-lived mote lives, so the plume is already all the
  *  way across, and a calm cigar holds a whole plume, not half of one. */
@@ -271,6 +303,27 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   // ── the leaf ──
   const leafMesh = mesh(paper.material, rest)
 
+  // ── its shadow ──
+  // Under the whole cigar, laid in the cigar's own frame a little behind it
+  // (`SHADOW_BEHIND`) and moved each step so its middle lies straight
+  // under the cigar's (`placeShadow`). Made for the vitola it shows.
+  const ground = new p3d.Container3D({ parent: node })
+  ground.eventMode = 'none'
+  let shadow: ReturnType<typeof makeContactShadow> | null = null
+  const castShadow = (): void => {
+    shadow?.node.removeFromParent()
+    shadow?.destroy()
+    const length = measure.end - measure.head
+    const across = radiusAt(measure, measure.burn) * 2
+    // A little longer than the cigar: the kit's core is laid at most of the
+    // footprint, so asked as long as the cigar it stops short of its ends.
+    shadow = makeContactShadow(context, { look, fall: height => shadowFall(KEY_FROM, height) }, {
+      width: (length - across * 0.4) / 0.72, depth: across, lift: across / 2, level: 'contact', round: true, tier,
+    })
+    shadow.node.rotation.z = TILT
+    ground.addChild(shadow.node)
+  }
+
   // ── smoke ──
   const smokeCanvas = canvas(128, 128)
   paintSmoke(smokeCanvas.ctx, 128)
@@ -313,6 +366,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     shape.release()
     shape = next
     shownVitola = vitola
+    castShadow()
   }
 
   /** The kit's leaf in a shade, laid round the roll with what only a rolled
@@ -390,6 +444,73 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   const mouth = { x: 0, y: 0, z: 0 }
   const along = { x: 0, y: 0, z: 0 }
   let unit = 1
+  /** Carried in a hand: it lies in the middle of its room, not by the words. */
+  let held = false
+  /** How far along the world's x the cigar is stepped from its room's middle,
+   *  so its lit end lies beside the header; eased toward where it should be. */
+  let slide = 0
+  let slid = false
+
+  // Where the node's own axes point in the world, and how long a unit is
+  // there: read each step, so the cigar follows however the frame turns it.
+  const o = new p3d.Vector3(), ax = new p3d.Vector3(), ay = new p3d.Vector3(), az = new p3d.Vector3()
+  const ORIGIN = { x: 0, y: 0, z: 0 }, UX = { x: 1, y: 0, z: 0 }, UY = { x: 0, y: 1, z: 0 }, UZ = { x: 0, y: 0, z: 1 }
+  const axes = (): number => {
+    node.toGlobal(ORIGIN, o)
+    node.toGlobal(UX, ax); node.toGlobal(UY, ay); node.toGlobal(UZ, az)
+    ax.set(ax.x - o.x, ax.y - o.y, ax.z - o.z)
+    ay.set(ay.x - o.x, ay.y - o.y, ay.z - o.z)
+    az.set(az.x - o.x, az.y - o.y, az.z - o.z)
+    return Math.hypot(ax.x, ax.y, ax.z) || 1
+  }
+
+  /** How far along the world's x the lit end should be moved, from where it
+   *  lies with the cigar in the middle of its room, to lie beside the header;
+   *  0 with no header level with it and to its right, or while carried. */
+  const besideBy = (scale: number): number => {
+    const span = scene?.headerSpan
+    if (held || !span || !(span.width > 0 && span.height > 0)) return 0
+    const extent = cigarExtent(measure)
+    const half = (extent.x / 2) * scale
+    const left = span.x - span.width / 2
+    const right = o.x + half
+    // Level with the header, and beside it on its left: not carried off,
+    // not brought forward to be looked at, not a cigar standing alone.
+    const level = Math.abs(o.y - span.y) <= span.height / 2 + (extent.y / 2) * scale
+    if (!level || right > left + span.height || right < left - 2 * half) return 0
+    // The lit end's middle, and how far its face reaches past it in x.
+    const c = Math.cos(TILT), sn = Math.sin(TILT)
+    const footX = o.x + measure.end * (c * ax.x + sn * ay.x)
+    const rim = radiusAt(measure, measure.burn) * 1.06 * Math.hypot(-sn * ax.x + c * ay.x, az.x)
+    const target = Math.min(left - CIGAR_BESIDE.air * span.height, right - CIGAR_BESIDE.margin * scale)
+    const most = CIGAR_BESIDE.most * (measure.end - measure.head) * scale
+    return Math.max(-most, Math.min(most, target - (footX + rim)))
+  }
+
+  /** Step the cigar along the world's x by `slide`, and lay its shadow
+   *  straight under it, a little behind it in its own frame. */
+  const place = (scale: number): void => {
+    const k = slide / (scale * scale)
+    rest.position.set(k * ax.x, k * ay.x, k * az.x)
+    // The shadow's middle: where the cigar's middle falls in the world,
+    // straight under it, on a plane `SHADOW_BEHIND` radii behind its axis.
+    const behind = -SHADOW_BEHIND * radiusAt(measure, measure.burn)
+    const mx = rest.position.x * ax.x + rest.position.y * ay.x + rest.position.z * az.x - behind * az.x
+    const my = rest.position.x * ax.y + rest.position.y * ay.y + rest.position.z * az.y - behind * az.y
+    const det = ax.x * ay.y - ay.x * ax.y
+    if (Math.abs(det) > 1e-9) ground.position.set((mx * ay.y - ay.x * my) / det, (ax.x * my - mx * ax.y) / det, behind)
+    else ground.position.set(rest.position.x, rest.position.y, behind)
+  }
+
+  /** Where it lies this step: beside the header if one stands there, its
+   *  shadow under it. Eased, so a header that changes does not jump it. */
+  const lie = (seconds: number): void => {
+    const scale = axes()
+    const want = besideBy(scale)
+    slide = !slid || calm ? want : slide + (want - slide) * (1 - Math.exp(-Math.max(0, seconds) * 8))
+    slid = true
+    place(scale)
+  }
 
   const draw = (): void => {
     heat = 1
@@ -437,6 +558,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   const step = (seconds: number, time: number): void => {
     const dt = Math.min(0.05, Math.max(0, seconds))
     sinceDraw += dt
+    lie(seconds)
 
     // Ember: never still unless asked, and it remembers a draw for a second or two.
     heat = Math.max(0, heat - dt / 1.9)
@@ -483,6 +605,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     // cloud until the step after, once, so the warming costs no drawing.
     if (!warmed) {
       warmed = true
+      lie(0)
       findMouth()
       smoke.held = false
       for (let i = CIGAR_WARM_STEPS; i > 0; i--) smoke.step(1 / 60, time - i / 60, source, unit, 0)
@@ -550,6 +673,9 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     acts,
     update,
     tap,
+    carried(on: boolean): void {
+      held = !!on
+    },
     set(next: Partial<CigarProps>): void {
       if (disposed) return
       const fields = Object.keys(next).filter(field => next[field as keyof CigarProps] !== undefined)
@@ -570,6 +696,8 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
       unfollow()
       unwatch?.()
       try {
+        shadow?.destroy()
+        shadow = null
         owned.release(node)
       } finally {
         shape.release()

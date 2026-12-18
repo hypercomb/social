@@ -20,23 +20,31 @@
 // seals/flavour.ts until the scene hands the word on with none.)
 //
 // Conformance here is what is STATED. Making, stepping and letting go of a
-// seal needs a renderer (`conformDecor` with a lent context) and is not run
-// in this spec; the stills are the harness's (scripts/journal-harness).
+// seal with a renderer (`conformDecor` with a lent context) is not run in
+// this spec; the stills are the harness's (scripts/journal-harness). A seal
+// IS made here with stand-ins for the libraries, in a stand-in room (W2-DESK
+// fix round), to pin what its tag does: shown at rest only where its word is
+// the look's smallest text or larger and nothing near lies over it, unfolded
+// on a hover, away while carried, let go once.
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EffectBus, I18N_IOC_KEY } from '@hypercomb/core'
-import { DECOR_REGISTRY_KEY, DecorRegistry, conformDecor, decorRole, type DecorChoice } from '../../kit/decor.js'
-import { LOOK, MOTION } from '../../look/journal-look.js'
+import { DECOR_REGISTRY_KEY, DecorRegistry, conformDecor, decorRole, type DecorChoice, type DecorContext } from '../../kit/decor.js'
+import type { DecorScene } from '../../kit/scene.js'
+import { LOOK, MOTION, TYPE_FAMILY } from '../../look/journal-look.js'
 import { FLAVOR_CATEGORIES, FLAVOUR_STARTER, FLAVOUR_WORD } from '../../../wheel/flavor-data.js'
 import { fragmentProblems } from '../../../journal/words/assemble-words.mjs'
 import { choiceLabelKey } from '../../../journal/choices/choice-list.js'
 import type { ValueId } from '../../../cigar/cigar-words.js'
 import { starterAnswers } from './seal-answers.js'
-import { DEVICE_REACH, paintFace, sealDecor, type SealSpec } from './seal-decor.js'
+import { DEVICE_REACH, SEAL_FELL, SEAL_LAID, makeSeal, paintFace, sealDecor, type SealSpec } from './seal-decor.js'
 import { SEAL_POSES, handSpan, poseAt, pressAt } from './seal-pose.js'
+import {
+  SEAL_TAG, SEAL_TAG_FLOOR_PX, SEAL_TAG_ONE_LINE, SEAL_TAG_SHADOW, paintSealTag, sealTagBreaks, sealTagWord, tagMiddle,
+} from './seal-tag.js'
 import { SEAL_WORD_KEYS, sealEnglish, sealWord } from './seal-words.js'
 import { sealFixtures } from './seal.fixtures.js'
 import { burnSeal } from './seals/burn.js'
@@ -286,6 +294,439 @@ describe('the seals', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+// ── stand-ins for making a seal without a renderer ────────────────────
+
+/** A 2D context that keeps every word painted on it (with its font and
+ *  where), measures a letter as six tenths of its size, and answers every
+ *  other call with something that takes colour stops. */
+function brush(canvas: HTMLCanvasElement, words: { text: string; font: string; y: number }[]): unknown {
+  const size = (font: unknown): number => Number(/(\d+(?:\.\d+)?)px/.exec(String(font))?.[1] ?? 10)
+  const kept: Record<string, unknown> = { canvas, font: '10px sans-serif' }
+  return new Proxy(kept, {
+    get: (target, key: string) => key in target ? target[key]
+      : key === 'measureText' ? (text: string) => ({ width: [...text].length * size(target['font']) * 0.6 })
+      : key === 'fillText' ? (text: string, _x: number, y: number) => { words.push({ text, font: String(target['font']), y }) }
+      : () => ({ addColorStop() {} }),
+    set: (target, key: string, value) => { target[key] = value; return true },
+  })
+}
+
+class Point3 {
+  x = 0; y = 0; z = 0
+  set(x: number, y: number, z: number): this { this.x = x; this.y = y; this.z = z; return this }
+}
+/** A node: scaled, then turned about x, y and z, then offset, as the
+ *  stage's frames stand what they hold. */
+class Node3D {
+  label = ''
+  eventMode = 'auto'
+  visible = true
+  parent: Node3D | null = null
+  readonly children: Node3D[] = []
+  readonly position = new Point3()
+  readonly rotation = new Point3()
+  readonly scale = new Point3().set(1, 1, 1)
+  destroyed = 0
+  constructor(options: { parent?: Node3D } = {}) { options.parent?.addChild(this) }
+  addChild(child: Node3D): Node3D { return this.addChildAt(child, this.children.length) }
+  addChildAt(child: Node3D, at: number): Node3D {
+    child.removeFromParent()
+    child.parent = this
+    this.children.splice(at, 0, child)
+    return child
+  }
+  removeFromParent(): void {
+    if (!this.parent) return
+    this.parent.children.splice(this.parent.children.indexOf(this), 1)
+    this.parent = null
+  }
+  toGlobal(point: { x: number; y: number; z: number }, out = new Point3()): Point3 {
+    let { x, y, z } = point
+    for (let at: Node3D | null = this; at; at = at.parent) {
+      x *= at.scale.x; y *= at.scale.y; z *= at.scale.z
+      let c = Math.cos(at.rotation.x), s = Math.sin(at.rotation.x)
+      ;[y, z] = [y * c - z * s, y * s + z * c]
+      c = Math.cos(at.rotation.y); s = Math.sin(at.rotation.y)
+      ;[x, z] = [x * c + z * s, z * c - x * s]
+      c = Math.cos(at.rotation.z); s = Math.sin(at.rotation.z)
+      ;[x, y] = [x * c - y * s, x * s + y * c]
+      x += at.position.x; y += at.position.y; z += at.position.z
+    }
+    return out.set(x, y, z)
+  }
+  toLocal(point: { x: number; y: number; z: number }, from?: Node3D, out = new Point3()): Point3 {
+    const world = from ? from.toGlobal(point) : point
+    let { x, y, z } = world
+    const chain: Node3D[] = []
+    for (let at: Node3D | null = this; at; at = at.parent) chain.unshift(at)
+    for (const at of chain) {
+      x -= at.position.x; y -= at.position.y; z -= at.position.z
+      let c = Math.cos(-at.rotation.z), s = Math.sin(-at.rotation.z)
+      ;[x, y] = [x * c - y * s, x * s + y * c]
+      c = Math.cos(-at.rotation.y); s = Math.sin(-at.rotation.y)
+      ;[x, z] = [x * c + z * s, z * c - x * s]
+      c = Math.cos(-at.rotation.x); s = Math.sin(-at.rotation.x)
+      ;[y, z] = [y * c - z * s, y * s + z * c]
+      x /= at.scale.x; y /= at.scale.y; z /= at.scale.z
+    }
+    return out.set(x, y, z)
+  }
+  destroy(options?: { children?: boolean }): void {
+    this.destroyed++
+    if (options?.children) for (const child of [...this.children]) child.destroy(options)
+  }
+}
+class Geometry3D {
+  destroyed = 0
+  constructor(readonly arrays: unknown) {}
+  destroy(): void { this.destroyed++ }
+}
+class Made {
+  destroyed = 0
+  alpha = 1
+  constructor(readonly options: Record<string, unknown> = {}) {
+    if (typeof options['alpha'] === 'number') this.alpha = options['alpha'] as number
+  }
+  destroy(): void { this.destroyed++ }
+}
+class Material3D extends Made {}
+class PhongMaterial extends Made {}
+class FlatMaterial extends Made {}
+class PlaneGeometry extends Geometry3D {
+  constructor(readonly options: { width: number; height: number }) { super(options) }
+}
+class Mesh3D extends Node3D {
+  geometry: Geometry3D
+  material: Made
+  constructor(options: { geometry: Geometry3D; material: Made; parent?: Node3D; eventMode?: string }) {
+    super(options)
+    this.geometry = options.geometry
+    this.material = options.material
+    this.eventMode = options.eventMode ?? 'auto'
+  }
+}
+class Texture {
+  destroyed = 0
+  constructor(readonly options: { source: unknown }) {}
+  destroy(): void { this.destroyed++ }
+}
+class CanvasSource { constructor(readonly options: Record<string, unknown>) {} }
+class BufferImageSource { constructor(readonly options: Record<string, unknown>) {} }
+
+/** The libraries as far as a seal asks of them. */
+const LENT = {
+  pixi: { Texture, CanvasSource, BufferImageSource },
+  p3d: { Container3D: Node3D, Mesh3D, Geometry3D, PlaneGeometry, Material3D, PhongMaterial, FlatMaterial, Vector3: Point3 },
+}
+
+/** The scene handle as far as a seal asks: where it stands, how large it is
+ *  drawn, where the header is, its words, and being told of a change. */
+function sealScene(over: Record<string, unknown> = {}) {
+  const listeners = new Set<() => void>()
+  const fields: Record<string, unknown> = {
+    version: 4, word: 'strength', anchor: 'shelf', level: 0, tier: 'low', calm: false, look: LOOK,
+    words: (FRAGMENT as Record<string, Record<string, string>>)['en'], ...over,
+  }
+  const scene = {
+    get version() { return fields['version'] },
+    get word() { return fields['word'] },
+    get anchor() { return fields['anchor'] },
+    get level() { return fields['level'] },
+    get tier() { return fields['tier'] },
+    get calm() { return fields['calm'] },
+    get look() { return fields['look'] },
+    get headerSpan() { return fields['headerSpan'] },
+    get pixelsPerUnit() { return fields['pixelsPerUnit'] },
+    t: (key: string) => (fields['words'] as Record<string, string> | undefined)?.[key] ?? key,
+    watch: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+  } as unknown as DecorScene
+  return { scene, fields, listeners }
+}
+
+describe('the tag a seal wears', () => {
+  /** Every word painted on a canvas, with the font it was painted in and
+   *  where, in the canvas's pixels. */
+  let words: { text: string; font: string; y: number }[] = []
+  const px = (font: unknown): number => Number(/(\d+(?:\.\d+)?)px/.exec(String(font))?.[1] ?? 10)
+  beforeEach(() => {
+    words = []
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
+      return kind === '2d' ? brush(this, words) as never : null
+    } as never)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('paints its word in the look\'s label type at its one size, on a slip a little wider than the word', () => {
+    const tag = paintSealTag('Draw', LOOK, { px: 96 })!
+    expect(words.map(word => word.text)).toEqual(['Draw'])
+    expect(words[0]!.font).toContain('600')
+    expect(words[0]!.font).toContain(TYPE_FAMILY.sans)
+    expect(tag.font).toBe(SEAL_TAG.font)
+    expect(px(words[0]!.font)).toBeCloseTo(SEAL_TAG.font * 96, 0)
+    expect(tag.slip).toBeLessThanOrEqual(SEAL_TAG.most)
+    expect(tag.slip).toBeGreaterThanOrEqual(4 * SEAL_TAG.font * 0.6 + 2 * SEAL_TAG.pad - 1e-9)
+  })
+
+  it('never sets a word smaller: one too long for its slip is set on two lines, broken where a syllable opens', () => {
+    const tag = paintSealTag('Harmonização', LOOK, { px: 96 })!
+    expect(tag.lines).toEqual(['Harmo-', 'nização'])
+    expect(words.map(word => word.text)).toEqual(['Harmo-', 'nização'])
+    for (const word of words) expect(px(word.font)).toBeCloseTo(SEAL_TAG.font * 96, 0)
+    expect(tag.font).toBe(SEAL_TAG.font)
+    expect(tag.slip).toBeLessThanOrEqual(SEAL_TAG.most)
+    // Two words are set on two lines at their space, never broken inside.
+    expect(paintSealTag('Daun pembungkus', LOOK, { px: 96 })!.lines).toEqual(['Daun', 'pembungkus'])
+  })
+
+  it('breaks a word only before the consonants a syllable opens with, and a word of one syllable never', () => {
+    const broken = (word: string): string[] => sealTagBreaks(word).map(at => `${[...word].slice(0, at).join('')}-${[...word].slice(at).join('')}`)
+    expect(broken('Combustión')).toEqual(['Com-bustión', 'Combus-tión'])
+    expect(broken('Harmonização')).toContain('Harmo-nização')
+    expect(broken('Begleitung')).toEqual(['Be-gleitung', 'Beglei-tung'])
+    expect(broken('Deckblatt')).toEqual(['Deck-blatt'])
+    expect(broken('Крепость')).toEqual(['Кре-пость'])
+    expect(broken('Strength')).toEqual([])
+    expect(broken('Zug')).toEqual([])
+  })
+
+  it('paints every seal\'s name in every language the shell ships at its one size, on two lines at the most, never cut', () => {
+    for (const locale of LOCALES) {
+      const said = (FRAGMENT as Record<string, Record<string, string>>)[locale]!
+      for (const spec of SEALS) {
+        words = []
+        const name = sealTagWord(said[spec.labelKey] ?? '', spec.labelKey, spec.label)
+        const tag = paintSealTag(name, LOOK, { px: 48, lie: 'tucked' })!
+        expect(tag, `${locale} ${spec.name}`).not.toBeNull()
+        expect(tag.lines.length, `${locale} ${spec.name}`).toBeLessThanOrEqual(2)
+        for (const word of words) expect(px(word.font), `${locale} ${spec.name}`).toBeCloseTo(SEAL_TAG.font * 48, 1)
+        // Every letter is painted: the lines read back as the name.
+        const back = tag.lines.length === 2 && tag.lines[0]!.endsWith('-') && !name.includes(' ')
+          ? tag.lines[0]!.slice(0, -1) + tag.lines[1]
+          : tag.lines.join(' ')
+        expect(back, `${locale} ${spec.name}`).toBe(name.trim())
+      }
+    }
+    // Where the desk draws a seal at full size (some 19.5 px to its unit at
+    // 1440 wide, Milestone 1's measure), the word is the look's smallest
+    // text or larger: the size no word is ever set below.
+    expect(SEAL_TAG_FLOOR_PX).toBe(13)
+    expect(SEAL_TAG.font * 19.5).toBeGreaterThanOrEqual(SEAL_TAG_FLOOR_PX)
+  })
+
+  it('is not painted, word or slip, where its word would be drawn under the look\'s smallest text', () => {
+    expect(paintSealTag('Draw', LOOK, { px: 96, drawn: 18 })).toBeNull()
+    expect(words).toEqual([])
+    expect(paintSealTag('Draw', LOOK, { px: 96, drawn: 20 })).not.toBeNull()
+    expect(paintSealTag('  ', LOOK, { px: 96 })).toBeNull()
+  })
+
+  it('is tucked under the seal\'s lower edge, and its word is set below the wax', () => {
+    const tag = paintSealTag('Burn', LOOK, { px: 96 })!
+    // Its top under the wax (a seal is 2.2 across); its slip's middle below.
+    expect(SEAL_TAG.top).toBeGreaterThan(-1.1)
+    expect(SEAL_TAG.top).toBeLessThan(-0.5)
+    const middle = tagMiddle('tucked', tag.slip, tag.tall)
+    expect(middle.y + tag.tall / 2).toBeCloseTo(SEAL_TAG.top, 9)
+    expect(Math.abs(middle.x)).toBeLessThan(1e-9)
+    // The word's capitals (three quarters of its size above its middle)
+    // below the wax at its lowest, however far down its tag lies.
+    const wordMiddle = SEAL_TAG.top - (words[0]!.y / 96 - SEAL_TAG_SHADOW.near)
+    expect(wordMiddle + SEAL_TAG.font * 0.375).toBeLessThan(-SEAL_TAG.wax)
+    expect(SEAL_TAG_ONE_LINE).toBeCloseTo(tag.tall, 9)
+  })
+
+  it('lies beside a seal set out, its near end under the wax, its word clear of it', () => {
+    const left = paintSealTag('Strength', LOOK, { px: 96, lie: 'left' })!
+    const middle = tagMiddle('left', left.slip, left.tall)
+    // Its near end runs under the wax's edge, and no further.
+    expect(middle.x + left.slip / 2).toBeCloseTo(-(SEAL_TAG.rim - SEAL_TAG.tuck), 9)
+    expect(middle.x + left.slip / 2).toBeGreaterThan(-SEAL_TAG.rim)
+    const right = tagMiddle('right', left.slip, left.tall)
+    expect(right.x).toBeCloseTo(-middle.x, 9)
+  })
+
+  it('carries the seal\'s name in the participant\'s language, and its own English where nobody has the word', () => {
+    const key = 'journal.seal.strength.label'
+    expect(sealTagWord('Fuerza', key, 'Strength')).toBe('Fuerza')
+    expect(sealTagWord(key, key, 'Strength')).toBe('Strength')
+    expect(sealTagWord('', key, 'Strength')).toBe('Strength')
+    // Every seal's English is a word, never its key.
+    for (const spec of SEALS) expect(sealTagWord(spec.labelKey, spec.labelKey, spec.label), spec.name).not.toMatch(/^journal\./)
+  })
+
+  it('is not painted where there is nothing to paint with', () => {
+    vi.restoreAllMocks()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as never)
+    expect(paintSealTag('Draw', LOOK, { px: 96 })).toBeNull()
+  })
+
+  it('is the only file of the seal\'s own that paints a word: its face never does', () => {
+    const painters = readdirSync(here).filter(name => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
+      .filter(name => /fillText|strokeText/.test(readFileSync(join(here, name), 'utf8')))
+    expect(painters).toEqual(['seal-tag.ts'])
+  })
+
+  it('lies turned as it fell in the box, and turned eight to twelve degrees when it is laid out by hand', () => {
+    expect(SEAL_FELL).toBeGreaterThan(0)
+    expect(SEAL_FELL).toBeLessThanOrEqual(0.35)
+    expect(SEAL_LAID.least).toBeCloseTo((8 * Math.PI) / 180, 2)
+    expect(SEAL_LAID.most).toBeCloseTo((12 * Math.PI) / 180, 2)
+  })
+})
+
+describe('a seal, made, and its tag', () => {
+  let words: { text: string; font: string; y: number }[] = []
+  beforeEach(() => {
+    words = []
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
+      return kind === '2d' ? brush(this, words) as never : null
+    } as never)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  /** A room as the stage holds one: a root, and in it a frame for each
+   *  thing (scaled to the world's units, pitched back as a seal rests),
+   *  the seal in the first. */
+  function room(others: readonly { x: number; y: number }[] = [], unit = 1.7) {
+    const root = new Node3D()
+    const frame = new Node3D({ parent: root })
+    frame.position.set(-20, -30, 0)
+    frame.scale.set(unit, unit, unit)
+    frame.rotation.x = 0.1
+    const turn = new Node3D({ parent: frame })
+    for (const other of others) {
+      const near = new Node3D({ parent: root })
+      near.position.set(frame.position.x + other.x * unit, frame.position.y + other.y * unit, 0)
+      near.scale.set(unit, unit, unit)
+      new Node3D({ parent: near })
+    }
+    return { root, turn }
+  }
+
+  function made(spec: SealSpec, over: Record<string, unknown> = {}, others?: readonly { x: number; y: number }[]) {
+    const { scene, fields, listeners } = sealScene(over)
+    const seal = makeSeal(spec, { ...LENT, scene } as unknown as DecorContext)
+    const { root, turn } = room(others)
+    turn.addChild(seal.node as unknown as Node3D)
+    const tag = (seal.node as unknown as Node3D).children.find(child => child.label === 'journal:seal:tag')!
+    const body = (seal.node as unknown as Node3D).children.find(child => child.label === 'journal:seal:body')!
+    let time = 0
+    const step = (seconds = 0.3): void => { time += seconds; seal.update(seconds, time) }
+    return { seal, scene, fields, listeners, tag, body, root, step }
+  }
+
+  it('wears its tag at rest in the box where its word is drawn at the look\'s smallest text or larger, and none where smaller', () => {
+    const large = made(strengthSeal, { anchor: 'shelf', pixelsPerUnit: 20 })
+    large.step()
+    expect(large.tag.visible).toBe(true)
+    expect(words.map(word => word.text)).toEqual(['Strength'])
+    words = []
+    const small = made(strengthSeal, { anchor: 'shelf', pixelsPerUnit: 15 })
+    small.step()
+    expect(small.tag.visible).toBe(false)
+    expect(words).toEqual([])
+    // Drawn larger later (the page grew), it shows it then.
+    small.fields['pixelsPerUnit'] = 22
+    small.step()
+    expect(small.tag.visible).toBe(true)
+  })
+
+  it('wears none while it is carried, and its tag again once it is set down', () => {
+    const one = made(drawSeal, { anchor: 'shelf', pixelsPerUnit: 20 })
+    one.step()
+    expect(one.tag.visible).toBe(true)
+    one.seal.carried(true)
+    one.step()
+    expect(one.tag.visible).toBe(false)
+    one.seal.carried(false)
+    one.step()
+    expect(one.tag.visible).toBe(true)
+  })
+
+  it('wears none at rest in a box fitted too close for tags, and unfolds it on a hover, at the smallest text, in front of what lies near', () => {
+    // Row-mates closer than two tags and their air: a fitted box.
+    const close = made(burnSeal, { anchor: 'shelf', pixelsPerUnit: 16, calm: true }, [{ x: -3.3, y: 0 }, { x: 3.3, y: 0 }])
+    close.step()
+    expect(close.tag.visible).toBe(false)
+    close.seal.hovered(true)
+    close.step()
+    expect(close.tag.visible).toBe(true)
+    expect(close.tag.position.z).toBeGreaterThan(0)
+    expect(close.tag.scale.x * SEAL_TAG.font * 16).toBeGreaterThanOrEqual(SEAL_TAG_FLOOR_PX - 1e-9)
+    close.seal.hovered(false)
+    close.step()
+    expect(close.tag.visible).toBe(false)
+    // Far enough apart for two of the widest tags and air, it wears its own.
+    const apart = made(burnSeal, { anchor: 'shelf', pixelsPerUnit: 20 }, [{ x: -3.75, y: 0 }, { x: 3.75, y: 0 }])
+    apart.step()
+    expect(apart.tag.visible).toBe(true)
+    expect(apart.tag.position.z).toBeLessThan(0)
+  })
+
+  it('keeps a tag\'s height of air between its tag and the next row, or wears none', () => {
+    const reach = SEAL_TAG.top - SEAL_TAG.drop - SEAL_TAG_ONE_LINE - SEAL_TAG_ONE_LINE - 1.1
+    const tight = made(burnSeal, { anchor: 'shelf', pixelsPerUnit: 20 }, [{ x: 1.9, y: reach + 0.3 }])
+    tight.step()
+    expect(tight.tag.visible).toBe(false)
+    const clear = made(burnSeal, { anchor: 'shelf', pixelsPerUnit: 20 }, [{ x: 1.9, y: reach - 0.5 }])
+    clear.step()
+    expect(clear.tag.visible).toBe(true)
+  })
+
+  it('set out, wears its tag beside it on the side away from the header\'s middle', () => {
+    const left = made(vitolaSeal, { anchor: 'seal', pixelsPerUnit: 20, headerSpan: { x: 0, y: 30, width: 40, height: 8 } })
+    left.step()
+    expect(left.tag.visible).toBe(true)
+    const leftMesh = left.tag.children[0]!
+    expect(leftMesh.position.x).toBeLessThan(-SEAL_TAG.rim + SEAL_TAG.tuck)
+    const right = made(vitolaSeal, { anchor: 'seal', pixelsPerUnit: 20, headerSpan: { x: -80, y: 30, width: 40, height: 8 } })
+    right.step()
+    expect(right.tag.children[0]!.position.x).toBeGreaterThan(SEAL_TAG.rim - SEAL_TAG.tuck)
+    // Not where its word would be smaller than the smallest text.
+    const small = made(vitolaSeal, { anchor: 'seal', pixelsPerUnit: 12 })
+    small.step()
+    expect(small.tag.visible).toBe(false)
+  })
+
+  it('lies turned as it fell: in the box by its word, set out eight to twelve degrees, never square', () => {
+    for (const spec of SEALS) {
+      const boxed = made(spec, { anchor: 'shelf', pixelsPerUnit: 20 })
+      boxed.step()
+      expect(Math.abs(boxed.body.rotation.z), spec.name).toBeGreaterThan(0)
+      expect(Math.abs(boxed.body.rotation.z), spec.name).toBeLessThanOrEqual(SEAL_FELL)
+      const laid = made(spec, { anchor: 'seal', pixelsPerUnit: 20 })
+      laid.step()
+      expect(Math.abs(laid.body.rotation.z), spec.name).toBeGreaterThanOrEqual(SEAL_LAID.least - 1e-9)
+      expect(Math.abs(laid.body.rotation.z), spec.name).toBeLessThanOrEqual(SEAL_LAID.most + 1e-9)
+    }
+  })
+
+  it('says its tag again in the participant\'s new language', () => {
+    const one = made(strengthSeal, { anchor: 'shelf', pixelsPerUnit: 20 })
+    one.step()
+    one.fields['words'] = (FRAGMENT as Record<string, Record<string, string>>)['es']
+    for (const listener of one.listeners) listener()
+    one.step()
+    expect(words.map(word => word.text)).toEqual(['Strength', 'Fuerza'])
+  })
+
+  it('lets go of its tag\'s picture, shape and material once, and stops listening, when it is let go', () => {
+    const one = made(strengthSeal, { anchor: 'shelf', pixelsPerUnit: 20 })
+    one.step()
+    const mesh = one.tag.children[0] as Mesh3D
+    const texture = mesh.material.options['baseColorTexture'] as Texture
+    expect(one.listeners.size).toBe(1)
+    one.seal.dispose()
+    one.seal.dispose()
+    expect(mesh.geometry.destroyed).toBe(1)
+    expect(mesh.material.destroyed).toBe(1)
+    expect(texture.destroyed).toBe(1)
+    expect(one.listeners.size).toBe(0)
+    // Stepped after, it does nothing.
+    one.step()
   })
 })
 

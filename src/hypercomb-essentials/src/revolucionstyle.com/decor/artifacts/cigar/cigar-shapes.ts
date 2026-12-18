@@ -89,7 +89,9 @@ const ASH_MOST = 3.2
 const BURNED_AWAY = 0.02
 
 /** The main band starts this far from the head (past the taper of a
- *  pointed one), and is this wide; the second band follows a hair after it. */
+ *  pointed one), and is this wide; the second band follows a hair after it.
+ *  Both are the label's artwork as ruled (D-7): their widths are not the
+ *  journal's to change. */
 const BAND_FROM_HEAD = 2
 const BAND_WIDE = 1.8
 const SECOND_GAP = 0.12
@@ -299,14 +301,17 @@ export const ashSide = (measure: CigarMeasure): number => measure.ash / (measure
  * THE ASH, in its own space: from the burn line (0) out to its end. The end
  * is FLAT (2026-12-05): ash keeps the cigar's width all the way and stops at
  * a flat, slightly dished face, the way it stood against the leaf that
- * burned. Never a point, never a dome.
+ * burned. Never a point, never a dome. Where it meets the leaf it starts a
+ * hair narrower, so the ember's ring stands proud of it at the join (W2-DESK,
+ * from Milestone 1: the join was only a thin orange line).
  */
 export function ashProfile(measure: CigarMeasure, rings = 30): LatheRing[] {
   const out: LatheRing[] = []
   const wide = radiusAt(measure, measure.burn) * 1.012
   const ash = measure.ash
+  out.push({ x: 0, r: wide * 0.985 }, { x: 0.08, r: wide * 0.996 })
   const step = Math.max(0.06, (ash - 0.05) / rings)
-  for (let x = 0; x < ash - 0.05; x += step) out.push({ x, r: wide })
+  for (let x = 0.16; x < ash - 0.05; x += step) out.push({ x, r: wide })
   // A crumbled corner, not a curve.
   out.push({ x: ash - 0.05, r: wide })
   out.push({ x: ash, r: wide * 0.95 })
@@ -318,15 +323,17 @@ export function ashProfile(measure: CigarMeasure, rings = 30): LatheRing[] {
   return out
 }
 
-/** The glowing ring at the burn line. */
+/** The glowing ring at the burn line: a charred lip a little proud of the
+ *  leaf and the ash, an uneven thread of fire along it (its picture). */
 export function emberProfile(measure: CigarMeasure): LatheRing[] {
   const r = radiusAt(measure, measure.burn)
   return [
-    { x: -0.13, r: r * 1.004 },
-    { x: -0.06, r: r * 1.014 },
-    { x: 0, r: r * 1.02 },
-    { x: 0.07, r: r * 1.022 },
-    { x: 0.14, r: r * 1.018 },
+    { x: -0.16, r: r * 1.0 },
+    { x: -0.08, r: r * 1.022 },
+    { x: 0, r: r * 1.04 },
+    { x: 0.06, r: r * 1.044 },
+    { x: 0.12, r: r * 1.03 },
+    { x: 0.18, r: r * 1.0 },
   ]
 }
 
@@ -351,14 +358,17 @@ export interface CigarAshGroove {
   readonly depth: number
 }
 
-/** The ash's rings, the same for every cigar: where the smoker drew. */
+/** The ash's rings, the same for every cigar: where the smoker drew. Close
+ *  and many, as a good ash stacks like coins (W2-DESK: Milestone 1 saw an even
+ *  grey cylinder at 4x), a few cut deeper than the rest. */
 export function ashGrooves(): CigarAshGroove[] {
   const rand = seeded(77)
   const out: CigarAshGroove[] = []
-  let at = 0.08
-  while (at < 0.9) {
-    out.push({ at, width: 0.006 + rand() * 0.012, depth: 0.012 + rand() * 0.034 })
-    at += 0.05 + rand() * 0.17
+  let at = 0.07
+  while (at < 0.93) {
+    const deep = rand() < 0.3
+    out.push({ at, width: 0.006 + rand() * 0.01, depth: deep ? 0.03 + rand() * 0.025 : 0.012 + rand() * 0.016 })
+    at += 0.045 + rand() * 0.07
   }
   return out
 }
@@ -376,7 +386,9 @@ export function ashSurface(measure: CigarMeasure, grooves: readonly CigarAshGroo
     }
     const lump = 0.04 * ringNoise(x * 0.9, angle, 31)
     const flake = 0.026 * ringNoise(x * 2.3, angle, 5) + 0.008 * Math.sin(x * 37 + angle * 9)
+    // The end crumbles unevenly: its rim and its face wander with the angle.
+    const crumble = x > measure.ash - 0.12 ? 0.05 * ringNoise(3.1, angle, 57) + 0.02 * Math.sin(angle * 11 + 1.7) : 0
     const free = Math.min(1, x / 0.3)
-    return r * (1 + free * (lump + flake - Math.min(0.06, cut)))
+    return r * (1 + free * (lump + flake + crumble - Math.min(0.06, cut)))
   }
 }

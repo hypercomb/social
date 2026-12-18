@@ -8,7 +8,8 @@
 // its left on the line of its words, the sheet below, the pen beside the box
 // at the foot of the page, everything else waiting in the box; the full desk
 // sets every role out in room of its own, off a grid; the box holds the eight
-// seals at full size and any number fitted, every one inside it; the pen, the
+// seals at full size in two rows, each tag clear of the next, and any number
+// fitted, every one inside it, and is shut when nothing waits; the pen, the
 // cigar and a seal are drawn at their own size; the box is drawn where the
 // shelf is, closed at its corners, and lets go of everything it made. The 3D
 // library is stood in for by a few small classes that keep what they were
@@ -27,16 +28,17 @@ import { SHADOW_STRONGEST, contactShadowLayers, lightRig } from '../../look/ligh
 import { WORLD_PER_METRE, anchorPoint, anchorWidth, onSurface, roomLens, stageStandings, type StageArrival, type StageBox } from '../../stage/stage-room.js'
 import { penRoom } from '../../artifacts/pen/pen-shape.js'
 import { CIGAR_DEFAULT_VITOLA, cigarExtent, cigarMeasure } from '../../artifacts/cigar/cigar-shapes.js'
+import { SEAL_TAG, SEAL_TAG_ONE_LINE } from '../../artifacts/seal/seal-tag.js'
 import { fragmentProblems, paths, shippedLocales } from '../../../journal/words/assemble-words.mjs'
 import {
   DAYLIGHT_DESK_FRAMING, DAYLIGHT_DESK_LABEL_KEY, DAYLIGHT_DESK_NAME, DESK_ARRANGEMENTS, DESK_ARRANGEMENT_DEFAULT, DESK_ARRANGEMENT_NAMES,
-  DESK_BOX, DESK_SHELF_HOLDS, SHELF_ROOM,
-  daylightDesk, daylightDeskArranged, daylightDeskReady, deskStandings, deskWaiting, readyDaylightDesk, shelfRow, trayInside,
+  DESK_BOX, DESK_SHELF_HOLDS, JOURNAL_NAME_HALF, SHELF_PITCH_LEAST, SHELF_ROOM, SHELF_ROW_STEP, SHELF_TAG_REACH, SHELF_WAX_REACH,
+  daylightDesk, daylightDeskArranged, daylightDeskReady, deskStandings, deskWaiting, readyDaylightDesk, shelfRows, trayInside,
   type DaylightDeskSetting, type DeskArrangement,
 } from './daylight-desk.js'
 import { daylightDeskSetup } from './daylight-desk-setup.js'
 import { DAYLIGHT_SHEET_READING, DESK_ROSTER_WAITING, daylightDeskFixtures } from './daylight-desk.fixtures.js'
-import { TRAY_FLOOR_THICKNESS, TRAY_LINING_THICKNESS, trayPieces, trayShadowFootprint } from './desk-scenery.js'
+import { TRAY_FLOOR_THICKNESS, TRAY_LID_LIFT, TRAY_LID_THICKNESS, TRAY_LINING_THICKNESS, trayPieces, trayShadowFootprint } from './desk-scenery.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const FRAGMENT = JSON.parse(readFileSync(join(here, 'words', 'words.json'), 'utf8')) as Record<string, Record<string, string>>
@@ -81,13 +83,19 @@ const most = (name: string, arrangement: string): number => name === DECOR_SHELF
   ? Math.max(1, daylightDeskFixtures.find(fixture => fixture.name === arrangement)?.standing[DECOR_SHELF] ?? 0)
   : Math.max(1, ...daylightDeskFixtures.map(fixture => fixture.standing[name as DecorRole] ?? 0))
 
-/** Every place an arrangement may stand something, at the most each fixture stands. */
+/** Every place an arrangement may stand something, at the most each fixture
+ *  stands. The header is where it draws the journal's own name: its room is
+ *  as wide as a long title may be drawn, and the cigar beside it reads where
+ *  the header is drawn and steps left of a longer one (cigar-decor.ts). */
 const placesIn = (setting: DaylightDeskSetting, only?: readonly string[], shelf?: number): Place[] => {
   const out: Place[] = []
   for (const [name, anchor] of Object.entries(setting.anchors) as [string, DecorAnchor][]) {
     if (only && !only.includes(name)) continue
     const count = !anchor.step ? 1 : name === DECOR_SHELF && shelf !== undefined ? shelf : most(name, setting.arrangement)
-    for (let index = 0; index < count; index++) out.push(placeOf(`${name}#${index}`, anchor, index))
+    for (let index = 0; index < count; index++) {
+      const place = placeOf(`${name}#${index}`, anchor, index)
+      out.push(name === 'header' ? { ...place, left: anchor.at.x - JOURNAL_NAME_HALF, right: anchor.at.x + JOURNAL_NAME_HALF } : place)
+    }
   }
   return out
 }
@@ -128,12 +136,25 @@ describe('the daylight desk, as a setting', () => {
     expect(daylightDeskArranged()).toBe(daylightDesk)
     expect(daylightDeskArranged('composed')).toBe(daylightDesk)
     expect(daylightDeskArranged('set-out')).toBe(daylightDeskArranged('set-out'))
-    // Up to what the box holds at full size it is the one setting; past it,
-    // the same fitted one each time.
+    // Not told how many wait, or told what the box holds, it is the one
+    // setting, open; any other count is the same setting of its own each
+    // time, its rows laid for that many; none, its lid is down.
     expect(daylightDeskArranged('composed', { waiting: DESK_SHELF_HOLDS })).toBe(daylightDesk)
-    expect(daylightDeskArranged('composed', { waiting: 3 })).toBe(daylightDesk)
-    expect(daylightDeskArranged('composed', { waiting: 17 })).toBe(daylightDeskArranged('composed', { waiting: 17 }))
-    expect(daylightDeskArranged('composed', { waiting: 17 })).not.toBe(daylightDesk)
+    expect(daylightDeskArranged('composed', {})).toBe(daylightDesk)
+    expect(daylightDesk.shut).toBe(false)
+    expect(daylightDesk.waiting).toBe(DESK_SHELF_HOLDS)
+    for (const count of [3, 8, 17]) {
+      expect(daylightDeskArranged('composed', { waiting: count }), `${count}`).toBe(daylightDeskArranged('composed', { waiting: count }))
+      expect(daylightDeskArranged('composed', { waiting: count }), `${count}`).not.toBe(daylightDesk)
+      expect(daylightDeskArranged('composed', { waiting: count }).waiting).toBe(count)
+      expect(daylightDeskArranged('composed', { waiting: count }).shut).toBe(false)
+    }
+    const shut = daylightDeskArranged('composed', { waiting: 0 })
+    expect(shut.shut).toBe(true)
+    expect(shut).toBe(daylightDeskArranged('composed', { waiting: 0 }))
+    expect(shut).not.toBe(daylightDesk)
+    expect(shut.anchors).toBe(daylightDesk.anchors)
+    expect(daylightDeskArranged('set-out', { waiting: 0 }).shut).toBe(true)
     // A word it does not know is the composition, never a throw.
     expect(daylightDeskArranged('lounge' as never)).toBe(daylightDesk)
     expect(DAYLIGHT_DESK_FRAMING).toBe('room')
@@ -261,9 +282,14 @@ describe('jwize\'s composition', () => {
   it('centres the header; the cigar lies immediately on its left, on the line of its words', () => {
     expect(header.at.x).toBe(0)
     const h = placeOf('header', header), c = placeOf('cigar', cigar)
-    // Left of it, never over it, and no more than a centimetre short of it.
-    expect(c.right).toBeLessThanOrEqual(h.left)
-    expect(h.left - c.right).toBeLessThan(0.01)
+    // The journal's own name, as the header draws it in its room.
+    expect(JOURNAL_NAME_HALF).toBeCloseTo(anchorWidth(header, EXTENT.header) / 2, 3)
+    // Left of where the header draws the name, never over it, and no more
+    // than a centimetre short of it; a longer title is drawn wider, into the
+    // cigar's room, and the cigar steps left of it as it is drawn.
+    expect(c.right).toBeLessThanOrEqual(header.at.x - JOURNAL_NAME_HALF)
+    expect(header.at.x - JOURNAL_NAME_HALF - c.right).toBeLessThan(0.01)
+    expect(c.right).toBeGreaterThan(h.left)
     // On the header's line: its middle within the header's band, so the
     // smoke drifting from its lit end crosses the words.
     expect(cigar.at.y).toBeGreaterThan(h.bottom)
@@ -326,17 +352,132 @@ describe('jwize\'s composition', () => {
 
 describe('the box, however many wait', () => {
   const floor = boxInside(DESK_ARRANGEMENTS.composed)
-
-  it('fits its row to more than it holds: every one inside the box, none over another, none below it', () => {
-    for (const count of [DESK_SHELF_HOLDS + 1, DESK_ROSTER_WAITING, 40, 120]) {
-      const row = shelfRow(DESK_BOX, count)
-      const places = Array.from({ length: count }, (_, index) => placeOf(`shelf#${index}`, row, index))
-      for (const place of places) expect(inside(place, floor), `${count} ${place.what}`).toBe(true)
-      for (let index = 1; index < count; index++) expect(over(places[index - 1]!, places[index]!), `${count} ${index}`).toBe(false)
-      // As far out as the row at full size reaches, and in proportion.
-      expect(places[0]!.left).toBeCloseTo(placeOf('first', shelfRow(DESK_BOX), 0).left, 9)
-      expect(row.room.x).toBeLessThan(SHELF_ROOM)
+  /** The rows things lie in, top first: each row's middle, the mean of
+   *  its things' (which lie a little off it, as they fell). */
+  const rowsOf = (places: readonly Place[]): number[] => {
+    const ys = places.map(place => (place.bottom + place.top) / 2).sort((a, b) => b - a)
+    const rows: number[][] = []
+    for (const y of ys) {
+      const row = rows[rows.length - 1]
+      if (row && row[row.length - 1]! - y < 0.005) row.push(y)
+      else rows.push([y])
     }
+    return rows.map(row => row.reduce((sum, y) => sum + y, 0) / row.length)
+  }
+  const laid = (count: number): Place[] => {
+    const rows = shelfRows(DESK_BOX, count)
+    return Array.from({ length: count }, (_, index) => placeOf(`shelf#${index}`, rows, index))
+  }
+
+  it('lays as many as it holds in two rows, the second a half step along, the group and its tags in the middle of the box', () => {
+    for (const count of [2, 3, 8, DESK_SHELF_HOLDS]) {
+      const places = laid(count)
+      expect(rowsOf(places).length, `${count}`).toBe(2)
+      const group = span(places)
+      // In the middle of the box, to within how far each lies off its line:
+      // from the first row's wax to the last row's tags.
+      const middles = places.map(place => (place.bottom + place.top) / 2)
+      const block = { top: Math.max(...middles) + SHELF_WAX_REACH, bottom: Math.min(...middles) - SHELF_TAG_REACH }
+      expect(Math.abs((group.left + group.right) / 2 - DESK_BOX.at.x), `${count}`).toBeLessThan(0.002)
+      expect(Math.abs((block.bottom + block.top) / 2 - DESK_BOX.at.y), `${count}`).toBeLessThan(0.002)
+      // And the tags inside it.
+      expect(block.bottom, `${count}`).toBeGreaterThanOrEqual(floor.bottom - 1e-9)
+      expect(block.top, `${count}`).toBeLessThanOrEqual(floor.top + 1e-9)
+    }
+    // The first row takes the odd one; the second lies between the first's.
+    const nine = laid(DESK_SHELF_HOLDS)
+    const middle = (place: Place) => (place.left + place.right) / 2
+    expect(middle(nine[5]!)).toBeGreaterThan(middle(nine[0]!))
+    expect(middle(nine[5]!)).toBeLessThan(middle(nine[1]!))
+  })
+
+  it('lays none of them square: each a little off its line, the same each time', () => {
+    const places = laid(8)
+    const firstRow = places.slice(0, 4).map(place => (place.bottom + place.top) / 2)
+    expect(new Set(firstRow.map(y => y.toFixed(6))).size).toBeGreaterThan(1)
+    expect(Math.max(...firstRow) - Math.min(...firstRow)).toBeLessThan(0.002)
+    expect(shelfRows(DESK_BOX, 8)).toEqual(shelfRows(DESK_BOX, 8))
+  })
+
+  it('keeps a tag\'s height of air between a row\'s tags and the next row\'s wax', () => {
+    // A seal's unit at full size, in metres (a seal is 2.2 of them across).
+    const unit = SHELF_ROOM / EXTENT.seal.x
+    // The tag's foot: its top under the wax, as far down as it lies, a line.
+    const foot = (-SEAL_TAG.top + SEAL_TAG.drop + SEAL_TAG_ONE_LINE) * unit
+    expect(SHELF_TAG_REACH).toBeGreaterThanOrEqual(foot)
+    expect(SHELF_ROW_STEP - SHELF_TAG_REACH - SHELF_WAX_REACH).toBeGreaterThanOrEqual(SEAL_TAG_ONE_LINE * unit)
+    const places = laid(DESK_SHELF_HOLDS)
+    const [first, second] = rowsOf(places)
+    // Each lies up to 0.6 mm off its row, as it fell.
+    expect(first! - second!).toBeGreaterThanOrEqual(SHELF_ROW_STEP - 2 * 0.0006)
+  })
+
+  it('lays as many as it holds at full size, as loosely as a tag under each needs, and no more loosely than a hand', () => {
+    // A seal's tag, at its widest, is narrower than the least pitch.
+    expect(SEAL_TAG.most * SHELF_ROOM / EXTENT.seal.x).toBeLessThan(SHELF_PITCH_LEAST)
+    for (const count of [2, 5, 8, DESK_SHELF_HOLDS]) {
+      const rows = shelfRows(DESK_BOX, count)
+      expect(rows.room).toEqual({ x: SHELF_ROOM, y: SHELF_ROOM })
+      expect(rows.step!.x, `${count}`).toBeGreaterThanOrEqual(SHELF_PITCH_LEAST - 1e-9)
+      expect(rows.step!.x, `${count}`).toBeLessThanOrEqual(0.056 + 1e-9)
+    }
+  })
+
+  it('adds rows before it draws anything smaller, fitted by the box\'s depth as well as its length, the group in its middle', () => {
+    for (const count of [DESK_ROSTER_WAITING, 18]) {
+      const rows = shelfRows(DESK_BOX, count)
+      const places = laid(count)
+      expect(rowsOf(places).length, `${count}`).toBeGreaterThanOrEqual(3)
+      // Drawn at four fifths of full size and more: two rows drew them at
+      // less than three fifths.
+      expect(rows.room.x, `${count}`).toBeGreaterThanOrEqual(0.8 * SHELF_ROOM)
+      const group = span(places)
+      expect(Math.abs((group.left + group.right) / 2 - DESK_BOX.at.x), `${count}`).toBeLessThan(0.002)
+      expect(Math.abs((group.bottom + group.top) / 2 - DESK_BOX.at.y), `${count}`).toBeLessThan(0.002)
+    }
+  })
+
+  it('lays what waits in the box at least 44 px apart at 1440 wide, for the roster and more', () => {
+    const extents: Record<string, { x: number; y: number }> = { header: EXTENT.header, cigar: EXTENT.cigar, scroll: EXTENT.scroll, pen: EXTENT.penTrayed }
+    for (const waiting of [DESK_ROSTER_WAITING, 18]) {
+      const arrivals: StageArrival[] = [
+        { name: 'header', role: 'header' }, { name: 'cigar', role: 'beside-header' }, { name: 'scroll', role: 'surface' }, { name: 'pen', role: 'tool' },
+        ...Array.from({ length: waiting }, (_, index) => ({ name: `thing-${index}`, role: 'seal' as DecorRole })),
+      ]
+      const setting = daylightDeskArranged('composed', { waiting })
+      const boxes = [...deskStandings(arrivals, setting)].map(([name, stand]) => {
+        const anchor = setting.anchors[stand.anchor]
+        const at = anchorPoint(anchor, stand.index)
+        const extent = extents[name] ?? EXTENT.seal
+        const width = anchorWidth(anchor, extent) * u
+        return { x: at.x * u, y: at.y * u, width, height: width * (extent.y / extent.x) }
+      })
+      const surface = { width: 1440, height: 900 }
+      const lens = roomLens(boxes, surface)
+      const pitch = setting.anchors.shelf.step!.x * u / lens.unit
+      expect(pitch, `${waiting}`).toBeGreaterThanOrEqual(44)
+    }
+  })
+
+  it('fits its rows to more than it holds: every one inside the box, none over another', () => {
+    for (const count of [1, 2, 3, 8, DESK_SHELF_HOLDS, DESK_SHELF_HOLDS + 1, DESK_ROSTER_WAITING, 40, 120]) {
+      const places = laid(count)
+      for (const place of places) expect(inside(place, floor), `${count} ${place.what}`).toBe(true)
+      for (const a of places) for (const b of places) if (a.what < b.what) expect(over(a, b), `${count} ${a.what} ${b.what}`).toBe(false)
+      // Past what it holds with tags, never larger than full size.
+      if (count > DESK_SHELF_HOLDS) expect(shelfRows(DESK_BOX, count).room.x).toBeLessThanOrEqual(SHELF_ROOM)
+    }
+  })
+
+  it('is shut when nothing waits in it, and the setup asks for it so', async () => {
+    const four: StageArrival[] = [
+      { name: 'header', role: 'header' }, { name: 'cigar', role: 'beside-header' }, { name: 'scroll', role: 'surface' }, { name: 'pen', role: 'tool' },
+    ]
+    expect(deskWaiting(four, 'composed')).toBe(0)
+    const { context } = standIn()
+    expect((await daylightDeskSetup(context.p3d, { arrivals: four })).setting).toBe(daylightDeskArranged('composed', { waiting: 0 }))
+    // Not told what will stand, it is open.
+    expect((await daylightDeskSetup(context.p3d, {})).setting).toBe(daylightDesk)
   })
 
   it('is fitted by how many the arrivals leave waiting, and the setup asks for it so', async () => {
@@ -382,9 +523,24 @@ describe('the desk set out', () => {
     expect(Math.abs((box.left + box.right) / 2)).toBeLessThan(0.005)
   })
 
-  it('lays things off a grid: the seals in a slanting line, the things down the right each off the line of the others', () => {
-    const seal = setting.anchors.seal.step!
-    expect(Math.abs(seal.x)).toBeGreaterThan(0)
+  it('lays things off a grid: the seals in a loose line, the things down the right each off the line of the others', () => {
+    const seals = Array.from({ length: most('seal', 'set-out') }, (_, index) => placeOf('seal', setting.anchors.seal, index))
+    const xs = seals.map(place => (place.left + place.right) / 2)
+    expect(new Set(xs.map(x => x.toFixed(6))).size).toBeGreaterThan(1)
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(0.004 + 1e-9)
+    // Laid by hand: each 2 to 4 mm across from the next, to one side and
+    // then the other; the gaps a little longer and shorter by turns.
+    for (let i = 1; i < xs.length; i++) {
+      expect(Math.abs(xs[i]! - xs[i - 1]!), `${i}`).toBeGreaterThanOrEqual(0.002 - 1e-9)
+      expect(Math.abs(xs[i]! - xs[i - 1]!), `${i}`).toBeLessThanOrEqual(0.004 + 1e-9)
+    }
+    const ys = seals.map(place => (place.bottom + place.top) / 2)
+    const gaps = ys.slice(1).map((y, i) => ys[i]! - y)
+    const pitch = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length
+    for (const gap of gaps) expect(Math.abs(gap / pitch - 1)).toBeGreaterThanOrEqual(0.03)
+    for (const gap of gaps) expect(Math.abs(gap / pitch - 1)).toBeLessThanOrEqual(0.1)
+    // Never touching: a seal's room apart and more.
+    for (const gap of gaps) expect(gap).toBeGreaterThan(setting.anchors.seal.room.y)
     const right = (['press', 'stack', 'frame'] as const).map(role => setting.anchors[role].at.x)
     expect(new Set(right).size).toBe(right.length)
     expect(Math.max(...right) - Math.min(...right)).toBeGreaterThanOrEqual(0.005)
@@ -393,6 +549,12 @@ describe('the desk set out', () => {
   it('lays what has no place of its own in the box', () => {
     const floor = boxInside(arrangement)
     for (const place of placesIn(setting, [DECOR_SHELF])) expect(inside(place, floor), place.what).toBe(true)
+  })
+
+  it('keeps the seals well clear of the sheet\'s rollers: four centimetres, a seal and more', () => {
+    const sheet = placeOf('surface', setting.anchors.surface)
+    const seals = Array.from({ length: most('seal', 'set-out') }, (_, index) => placeOf('seal', setting.anchors.seal, index))
+    for (const seal of seals) expect(sheet.left - seal.right, seal.what).toBeGreaterThanOrEqual(0.04)
   })
 })
 
@@ -562,10 +724,11 @@ describe('what the daylight desk draws of itself', () => {
       const [shadow, body] = node.children
       expect(body!.label).toBe('daylight-desk:tray')
       expect(body!.position).toMatchObject({ x: tray.at.x * u, y: tray.at.y * u, z: tray.at.z * u })
-      // A floor, a lining, four walls, four lips, and nothing else.
+      // A floor, a lining, four walls, four lips, and the lid on them.
       const meshes = body!.children.filter(child => child.options?.geometry)
       expect(meshes).toHaveLength(10)
-      expect(body!.children).toHaveLength(10)
+      expect(body!.children).toHaveLength(11)
+      expect(body!.children.filter(child => child.label === 'daylight-desk:lid')).toHaveLength(1)
       // The shadow lies behind the box, and is the look's shadow, never black, never stronger than the look paints.
       expect(shadow!.position.z).toBeLessThan(body!.position.z - (TRAY_LINING_THICKNESS + TRAY_FLOOR_THICKNESS) * u)
       const flats = made.filter(thing => thing.kind === 'FlatMaterial')
@@ -619,6 +782,98 @@ describe('what the daylight desk draws of itself', () => {
     const walls = pieces.filter(piece => piece.kind === 'wall')
     for (const wall of walls.filter(piece => !piece.crosswise)) expect(wall.long).toBeCloseTo(DESK_BOX.length, 12)
     for (const wall of walls.filter(piece => piece.crosswise)) expect(wall.across + 2 * DESK_BOX.thickness).toBeCloseTo(DESK_BOX.width, 12)
+  })
+
+  it('puts its lid down when nothing waits in it: a board over the whole box, on its lips', async () => {
+    expect(trayPieces(DESK_BOX).some(piece => piece.kind === 'lid')).toBe(false)
+    const pieces = trayPieces({ ...DESK_BOX, shut: true })
+    const lid = pieces.filter(piece => piece.kind === 'lid')
+    expect(lid).toHaveLength(1)
+    const board = lid[0]!
+    expect(board.long).toBeGreaterThanOrEqual(DESK_BOX.length)
+    expect(board.across).toBeGreaterThanOrEqual(DESK_BOX.width)
+    expect(board.tall).toBe(TRAY_LID_THICKNESS)
+    // It lies on the lips, above everything else of the box.
+    const lips = pieces.filter(piece => piece.kind === 'lip')
+    const lipTop = Math.max(...lips.map(lip => lip.z + lip.across / 2))
+    expect(board.z - board.tall / 2).toBeCloseTo(lipTop, 9)
+    for (const piece of pieces) if (piece !== board) expect(piece.z, piece.kind).toBeLessThan(board.z)
+    // Drawn down in the setting that asks for it shut, lifted off in the others.
+    await readyDaylightDesk()
+    const { context } = standIn()
+    const down = (setting: DaylightDeskSetting): boolean => {
+      const scenery = setting.make!(context)
+      const lid = (scenery.node as unknown as Drawn).children[1]!.children.find(child => child.label === 'daylight-desk:lid')!
+      const shown = (lid as unknown as { visible: boolean }).visible
+      scenery.dispose()
+      return shown
+    }
+    expect(down(daylightDeskArranged('composed', { waiting: 0 }))).toBe(true)
+    expect(down(daylightDesk)).toBe(false)
+  })
+
+  it('lifts its lid off as something lies in it or is carried over it, keeps it off while anything lies there, and lays it down when it is empty', async () => {
+    await readyDaylightDesk()
+    const { context, Node } = standIn()
+    const scenery = daylightDeskArranged('composed', { waiting: 0 }).make!(context)
+    const room = new Node()
+    room.addChild(scenery.node as never)
+    const lid = (scenery.node as unknown as Drawn).children[1]!.children.find(child => child.label === 'daylight-desk:lid') as unknown as { visible: boolean; position: { z: number } }
+    const rests = lid.position.z
+    const thing = (x: number, y: number, z = 0) => {
+      const one = new Node()
+      one.position.set(x * u, y * u, z * u)
+      room.addChild(one)
+      return one
+    }
+    let time = 0
+    const step = (seconds: number): void => { time += seconds; scenery.update?.(seconds, time) }
+    step(1 / 60)
+    expect(lid.visible).toBe(true)
+    expect(lid.position.z).toBe(rests)
+    // Something lies in it: the lid rises, softly, and is gone.
+    const lying = thing(DESK_BOX.at.x, DESK_BOX.at.y)
+    step(1 / 60)
+    expect(lid.visible).toBe(true)
+    expect(lid.position.z).toBeGreaterThan(rests)
+    expect(lid.position.z).toBeLessThan(rests + TRAY_LID_LIFT * u)
+    for (let i = 0; i < 60; i++) step(1 / 60)
+    expect(lid.visible).toBe(false)
+    // Taken out, it is laid back down.
+    room.children.splice(room.children.indexOf(lying), 1)
+    for (let i = 0; i < 60; i++) step(1 / 60)
+    expect(lid.visible).toBe(true)
+    expect(lid.position.z).toBeCloseTo(rests, 9)
+    // Something carried over it, off the desk, lifts it; on the desk beside
+    // it, nothing does.
+    const beside = thing(DESK_BOX.at.x + DESK_BOX.length / 2 + 0.03, DESK_BOX.at.y)
+    for (let i = 0; i < 30; i++) step(1 / 60)
+    expect(lid.visible).toBe(true)
+    beside.position.set(beside.position.x, beside.position.y, 0.05 * u)
+    for (let i = 0; i < 60; i++) step(1 / 60)
+    expect(lid.visible).toBe(false)
+    scenery.dispose()
+  })
+
+  it('is not drawn where the room\'s camera does not take it in whole', async () => {
+    await readyDaylightDesk()
+    const { context, Node } = standIn()
+    class Camera3D extends Node { fov = 32 }
+    const lent = { ...context, p3d: { ...context.p3d, Camera3D }, renderer: { screen: { width: 1440, height: 900 } } } as unknown as DecorContext
+    const scenery = daylightDesk.make!(lent)
+    const room = new Node()
+    room.addChild(scenery.node as never)
+    const camera = new Camera3D()
+    room.addChild(camera)
+    // Over the middle of the desk, far enough back to see it all.
+    camera.position.set(0, -0.08 * u, 1.3 * u)
+    scenery.update?.(1 / 60, 1)
+    expect((scenery.node as unknown as { visible: boolean }).visible).toBe(true)
+    // Aimed at a phone's page, the box's foot off the bottom of the screen.
+    camera.position.set(0, 0, 0.6 * u)
+    scenery.update?.(1 / 60, 2)
+    expect((scenery.node as unknown as { visible: boolean }).visible).toBe(false)
+    scenery.dispose()
   })
 
   it('lets go of every geometry, material, picture and mask it made, once, however often it is asked', async () => {

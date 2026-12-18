@@ -14,7 +14,29 @@
 // separate grey bar a few millimetres off the wall, and it was taken out.
 //
 // The box is built lying along x, its grain along its length. It is never
-// turned: what lies in it lies in a row the stage lays along x.
+// turned: what lies in it lies in rows the stage lays along x.
+//
+// WHEN NOTHING WAITS IN IT, ITS LID IS DOWN (W2-DESK; Milestone 1, layout B:
+// the set-out desk showed an empty box): a board of the same cedar laid on
+// its walls, a hair wider than the box all round, so it reads as a closed
+// cigar box and not as an empty tray. THE LID FOLLOWS THE ROOM (W2-DESK fix
+// round, from its judges: it was decided once, when the room was made): the
+// box reads, as the room steps, whether anything lies in it or is carried
+// over it; the lid is lifted off as soon as something does, stays off while
+// anything lies there, and is laid back down when the box is empty. It is
+// LIFTED OFF, NOT SWUNG OPEN on a hinge: the stage's camera looks straight
+// down on the desk, and a lid standing open on its back edge was drawn over
+// what stands above the box (the first capture of this round: it covered
+// the foot of the ashtray in the full desk). It rises a little and is gone,
+// softly, and at once where less motion is asked for (the scenery is lent
+// no scene handle, so it asks the page, `prefers-reduced-motion`).
+//
+// A BOX THE CAMERA DOES NOT TAKE IN WHOLE IS NOT DRAWN (W2-DESK fix round,
+// from its judges: on a phone, where the frame spots everything on the page
+// and the room's camera is aimed at the page, the box showed as a sliver of
+// its rim along the screen's foot). The room's camera hangs in the room the
+// box does, and the box asks it, as the room steps, whether all four of its
+// corners are on the surface.
 //
 // IT IS BROUGHT ONLY WHEN A ROOM IS MADE (daylight-desk.ts
 // `readyDaylightDesk`), so a hive that never opens the journal never loads
@@ -35,6 +57,13 @@ import { makeMaterial, type MadeMaterial } from '../../look/materials.js'
 import { WORLD_PER_METRE } from '../../stage/stage-room.js'
 import type { DeskTray } from './daylight-desk.js'
 
+type Pixi3D = typeof import('@pixi/3d')
+
+/** Whether the page asks for less motion. */
+const lessMotion = (): boolean => {
+  try { return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches } catch { return false }
+}
+
 /** The floor's thickness under the lining, in metres. */
 export const TRAY_FLOOR_THICKNESS = 0.004
 /** The lining's thickness, in metres: a sheet of paper laid on the floor. */
@@ -44,6 +73,21 @@ export const TRAY_LINING_THICKNESS = 0.0012
 export const TRAY_WOOD = 'honey'
 /** What it is lined with (`MATERIAL_TINT.paper`): pale, warm paper. */
 export const TRAY_LINING = 'fibre'
+/** How thick the lid is, in metres, and how far it stands out past the
+ *  walls all round. */
+export const TRAY_LID_THICKNESS = 0.005
+export const TRAY_LID_OVERHANG = 0.001
+/** How far the lid rises off the box as it is lifted off, in metres,
+ *  before it is gone; and how far through its lifting it is gone. */
+export const TRAY_LID_LIFT = 0.02
+const LID_GONE = 0.6
+/** How quickly it swings: most of the way in three of these, in seconds. */
+const LID_EASE = 0.1
+/** How near the box, in metres, a thing carried over it lifts the lid. */
+const LID_NEAR = 0.06
+/** How far off the desk, in metres, a thing stands when it is carried (the
+ *  stage raises what it carries): higher than this, it is in the hand. */
+const LID_RAISED = 0.01
 /** How many times the wood's picture repeats along a piece, and across. */
 const GRAIN_REPEAT: readonly [number, number] = [3, 1]
 /** The seed the wood's grain is painted with: the same box each time. */
@@ -60,7 +104,7 @@ const GRAIN_SEED = 19
  * measure it without a library.
  */
 export interface TrayPiece {
-  readonly kind: 'floor' | 'lining' | 'wall' | 'lip'
+  readonly kind: 'floor' | 'lining' | 'wall' | 'lip' | 'lid'
   /** Its middle, from the box's middle. */
   readonly x: number
   readonly y: number
@@ -74,7 +118,7 @@ export interface TrayPiece {
   readonly crosswise: boolean
 }
 
-export function trayPieces(tray: Pick<DeskTray, 'length' | 'width' | 'wall' | 'thickness'>): TrayPiece[] {
+export function trayPieces(tray: Pick<DeskTray, 'length' | 'width' | 'wall' | 'thickness' | 'shut'>): TrayPiece[] {
   const length = Math.max(0, tray.length), width = Math.max(0, tray.width)
   const t = Math.max(0, Math.min(tray.thickness, length / 2, width / 2))
   const r = t / 2
@@ -84,7 +128,7 @@ export function trayPieces(tray: Pick<DeskTray, 'length' | 'width' | 'wall' | 't
   const wallZ = (top + bottom) / 2
   const innerLong = Math.max(0, length - 2 * t), innerWide = Math.max(0, width - 2 * t)
   const sideY = width / 2 - r, endX = length / 2 - r
-  return [
+  const pieces: TrayPiece[] = [
     { kind: 'floor', x: 0, y: 0, z: -TRAY_LINING_THICKNESS - TRAY_FLOOR_THICKNESS / 2, long: length, across: width, tall: TRAY_FLOOR_THICKNESS, crosswise: false },
     { kind: 'lining', x: 0, y: 0, z: -TRAY_LINING_THICKNESS / 2, long: innerLong, across: innerWide, tall: TRAY_LINING_THICKNESS, crosswise: false },
     // The long walls, front and back, the whole length.
@@ -99,11 +143,19 @@ export function trayPieces(tray: Pick<DeskTray, 'length' | 'width' | 'wall' | 't
     { kind: 'lip', x: endX, y: 0, z: top, long: width, across: t, tall: t, crosswise: true },
     { kind: 'lip', x: -endX, y: 0, z: top, long: width, across: t, tall: t, crosswise: true },
   ]
+  // Shut: the lid lies on the lips, over the whole box and a hair past it.
+  if (tray.shut) {
+    pieces.push({
+      kind: 'lid', x: 0, y: 0, z: top + r + TRAY_LID_THICKNESS / 2,
+      long: length + 2 * TRAY_LID_OVERHANG, across: width + 2 * TRAY_LID_OVERHANG, tall: TRAY_LID_THICKNESS, crosswise: false,
+    })
+  }
+  return pieces
 }
 
 /** How high the box stands off the desk, in metres: its walls' lips. */
-const trayHeight = (tray: Pick<DeskTray, 'wall' | 'thickness'>): number =>
-  TRAY_FLOOR_THICKNESS + TRAY_LINING_THICKNESS + Math.max(0, tray.wall) + Math.max(0, tray.thickness) / 2
+const trayHeight = (tray: Pick<DeskTray, 'wall' | 'thickness' | 'shut'>): number =>
+  TRAY_FLOOR_THICKNESS + TRAY_LINING_THICKNESS + Math.max(0, tray.wall) + Math.max(0, tray.thickness) / 2 + (tray.shut ? TRAY_LID_THICKNESS : 0)
 
 const trayShadowOptions = (width: number, depth: number, lift: number): ContactShadowOptions =>
   ({ width, depth, lift, level: 'contact', round: false })
@@ -157,6 +209,14 @@ export function makeDeskScenery(context: DecorContext, tray: DeskTray, room: Dec
   const shadows: ContactShadow[] = []
   const made: MadeMaterial[] = []
   let gone = false
+  let lid: P.Container3D | null = null
+  let lidRests = 0
+  /** The lid as far as it is lifted, 0 (down) to 1 (off). */
+  const lift = (open: number): void => {
+    if (!lid) return
+    lid.position.z = lidRests + open * TRAY_LID_LIFT * WORLD_PER_METRE
+    lid.visible = open < LID_GONE
+  }
 
   const dispose = (): void => {
     if (gone) return
@@ -191,7 +251,15 @@ export function makeDeskScenery(context: DecorContext, tray: DeskTray, room: Dec
     body.position.set(tray.at.x * u, tray.at.y * u, tray.at.z * u)
     node.addChild(body)
 
-    for (const piece of trayPieces(tray)) {
+    // The lid, on the box's lips, shut or lifted off.
+    const pieces = trayPieces({ ...tray, shut: true })
+    const lidPiece = pieces.find(piece => piece.kind === 'lid')!
+    lid = new p3d.Container3D()
+    lid.label = 'daylight-desk:lid'
+    lidRests = (lidPiece.z - lidPiece.tall / 2) * u
+    lid.position.set(0, 0, lidRests)
+    body.addChild(lid)
+    for (const piece of pieces) {
       let geometry: P.Geometry3D
       if (piece.kind === 'lip') {
         // A capsule stands along y; a lip along the box is laid down. Its
@@ -202,9 +270,11 @@ export function makeDeskScenery(context: DecorContext, tray: DeskTray, room: Dec
       }
       owned.push(geometry)
       const material = piece.kind === 'lining' ? lining.material : wood.material
-      const mesh = new p3d.Mesh3D({ geometry, material, parent: body, castShadow: false, receiveShadow: false })
+      const onLid = piece.kind === 'lid'
+      const mesh = new p3d.Mesh3D({ geometry, material, parent: onLid ? lid : body, castShadow: false, receiveShadow: false })
       mesh.eventMode = 'none'
-      mesh.position.set(piece.x * u, piece.y * u, piece.z * u)
+      if (onLid) mesh.position.set(0, 0, (piece.tall / 2) * u)
+      else mesh.position.set(piece.x * u, piece.y * u, piece.z * u)
       if (piece.kind === 'lip' && !piece.crosswise) mesh.rotation.z = Math.PI / 2
     }
 
@@ -213,12 +283,71 @@ export function makeDeskScenery(context: DecorContext, tray: DeskTray, room: Dec
     throw error
   }
 
+  // Shut as it was asked for, until the room says otherwise.
+  let open = tray.shut ? 0 : 1
+  let settled = false
+  lift(open)
+
   const textureBytes = made.reduce((sum, material) => sum + material.textureBytes, 0) + shadows.reduce((sum, shadow) => sum + shadow.textureBytes, 0)
   return {
     node,
     textureBytes,
-    // Nothing in the box moves of itself.
-    update(): void { /* still */ },
+    // Nothing in the box moves of itself but its lid, as the room changes
+    // round it; and it is drawn only where it is seen whole.
+    update(seconds: number): void {
+      if (gone) return
+      const want = boxWanted(node, tray, p3d) ? 1 : 0
+      open = !settled || lessMotion() ? want : open + (want - open) * (1 - Math.exp(-Math.max(0, seconds) / LID_EASE))
+      if (Math.abs(open - want) < 1e-3) open = want
+      settled = true
+      lift(open)
+      node.visible = boxSeen(node, tray, context, p3d)
+    },
     dispose,
   }
+}
+
+/** The things standing in the room a scenery hangs in: every node the room
+ *  holds but the scenery's own, its camera and its lamps. */
+function standing(node: P.Container3D, p3d: Pixi3D): P.Container3D[] {
+  const root = node.parent as P.Container3D | null
+  if (!root) return []
+  return root.children.filter(child => child !== node && child.visible !== false
+    && !(p3d.Camera3D && child instanceof p3d.Camera3D) && !(p3d.Light && child instanceof p3d.Light)) as P.Container3D[]
+}
+
+/** Whether the box's lid is wanted open: something lies in it, or is
+ *  carried over it or near it. Read off where the room stands each thing. */
+export function boxWanted(node: P.Container3D, tray: DeskTray, p3d: Pixi3D): boolean {
+  const u = WORLD_PER_METRE
+  const x = Math.max(0, tray.length / 2 - tray.thickness), y = Math.max(0, tray.width / 2 - tray.thickness)
+  for (const thing of standing(node, p3d)) {
+    const at = thing.position
+    const raised = at.z / u > tray.at.z + LID_RAISED
+    const reach = raised ? LID_NEAR : 0
+    if (Math.abs(at.x / u - tray.at.x) <= x + reach && Math.abs(at.y / u - tray.at.y) <= y + reach) return true
+  }
+  return false
+}
+
+/** Whether the room's camera draws the whole box on the surface: all four
+ *  of its top corners. True where there is no camera, no surface to read,
+ *  or no room. */
+export function boxSeen(node: P.Container3D, tray: DeskTray, context: Pick<DecorContext, 'renderer'>, p3d: Pixi3D): boolean {
+  const root = node.parent as P.Container3D | null
+  const screen = (context.renderer as { screen?: { width: number; height: number } } | null | undefined)?.screen
+  if (!root || !screen || !(screen.width > 0 && screen.height > 0) || !p3d.Camera3D) return true
+  const camera = root.children.find(child => child instanceof p3d.Camera3D) as (P.Container3D & { fov?: number }) | undefined
+  if (!camera || !(Number(camera.fov) > 0)) return true
+  const u = WORLD_PER_METRE
+  const reach = Math.tan((Number(camera.fov) * Math.PI) / 360)
+  const aspect = screen.width / screen.height
+  const z = (tray.at.z + tray.wall) * u
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+    const px = (tray.at.x + (sx * tray.length) / 2) * u, py = (tray.at.y + (sy * tray.width) / 2) * u
+    const away = camera.position.z - z
+    if (!(away > 0)) return false
+    if (Math.abs((px - camera.position.x) / (away * reach * aspect)) > 1 || Math.abs((py - camera.position.y) / (away * reach)) > 1) return false
+  }
+  return true
 }

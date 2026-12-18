@@ -300,7 +300,11 @@ export const HOUSE_NAME = 'REVOLUCIÓN'
 
 /** THE SECOND BAND — Revolución: a narrow ribbon under the main one in the
  *  house colours. White paper, a black edge, a yellow line inside it, the
- *  name in black repeated round it between yellow stars. */
+ *  name in black repeated round it between yellow stars. Its artwork is the
+ *  label's, as ruled on 2026-12-05 (D-7): what it shows and how wide it is
+ *  are not the journal's to change. At the size the desk draws the cigar
+ *  the name is too small to read (about 2.5 px a letter at 1440 wide), and
+ *  whether that is to change is jwize's decision under D-7 (W2-DESK). */
 export function paintSecondBand(ctx: Ctx2D, W: number, H: number): void {
   const { black, white, yellow } = BAND_TINT.house
   const k = H / 102
@@ -327,9 +331,22 @@ export function paintSecondBand(ctx: Ctx2D, W: number, H: number): void {
 
 // ── the ash and the fire ──────────────────────────────────────────────
 
-/** The ash: a warm grey, never a neutral one, ringed where the smoker drew,
- *  charred where it meets the leaf, its flat end face darker toward its
- *  middle. */
+/** Where the ash is ringed in its picture: each draw the smoker took left a
+ *  ring, and a good ash stacks like coins. A fraction of the side's length
+ *  each, with how dark its edge is. The shape's own grooves are among them. */
+function ashRings(grooves: readonly CigarAshGroove[]): { readonly at: number; readonly dark: number }[] {
+  const rand = seeded(616)
+  const out: { at: number; dark: number }[] = grooves.map(groove => ({ at: groove.at, dark: Math.min(1, 0.55 + groove.depth * 10) }))
+  for (let at = 0.05; at < 0.95; at += 0.028 + rand() * 0.03) out.push({ at, dark: 0.25 + rand() * 0.3 })
+  return out.sort((a, b) => a.at - b.at)
+}
+
+/** The ash: a warm grey, never a neutral one, ringed where the smoker drew in
+ *  close bands like stacked coins, its darkest a thin char line right behind
+ *  the ember's ring where it meets the leaf, and a flat end face that broke
+ *  unevenly: pale grey going to white, a crumbled rim, and dark flecks
+ *  scattered over all of it, its middle no darker than its rim (W2-DESK,
+ *  from Milestone 1 and its judges). */
 export function paintAsh(ctx: Ctx2D, W: number, H: number, measure: CigarMeasure, grooves: readonly CigarAshGroove[], look: Look): void {
   const { pale, mid, char } = BURN_TINT.ash
   const rand = seeded(4242)
@@ -337,10 +354,10 @@ export function paintAsh(ctx: Ctx2D, W: number, H: number, measure: CigarMeasure
   ctx.fillStyle = mid
   ctx.fillRect(0, 0, W, H)
 
-  for (let i = 0; i < 300; i++) {
-    const x = rand() * W, y = rand() * H, r = (8 + rand() * 46) * k
+  for (let i = 0; i < 220; i++) {
+    const x = rand() * W, y = rand() * H, r = (6 + rand() * 34) * k
     const light = rand() < 0.55
-    const a = 0.06 + rand() * 0.16
+    const a = 0.06 + rand() * 0.14
     // Round the roll it meets itself: a blotch over the seam is drawn again
     // on the far side, and only then.
     for (const at of [x, ...(x - r < 0 ? [x + W] : []), ...(x + r > W ? [x - W] : [])]) {
@@ -352,39 +369,47 @@ export function paintAsh(ctx: Ctx2D, W: number, H: number, measure: CigarMeasure
     }
   }
 
-  // The rings.
+  // The rings: each band between two rings a shade of its own, each ring a
+  // dark edge with a pale lip over it, never level all the way round.
   const sideH = ashSide(measure) * H
-  for (const groove of grooves) {
-    const v = groove.at
-    const y = v * sideH
+  const rings = ashRings(grooves)
+  const wobble = (x: number, v: number): number => (Math.sin((x / W) * Math.PI * 6 + v * 40) * 2.4 + Math.sin((x / W) * Math.PI * 14 + v * 90) * 1.2) * k
+  const ringPath = (v: number, shift: number): void => {
     ctx.beginPath()
     for (let x = 0; x <= W; x += 8) {
-      const a = (x / W) * Math.PI * 2
-      const wobble = (Math.sin(a * 3 + v * 40) * 3 + Math.sin(a * 7 + v * 90) * 1.6) * k
-      if (x === 0) ctx.moveTo(x, y + wobble)
-      else ctx.lineTo(x, y + wobble)
+      const y = v * sideH + wobble(x, v) + shift
+      if (x === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
     }
-    ctx.strokeStyle = withAlpha(deepen(char, 0.3, look), 0.2 + groove.depth * 9)
-    ctx.lineWidth = (2 + groove.width * H * 0.5) * k
+  }
+  rings.forEach((ring, index) => {
+    const next = rings[index + 1]?.at ?? 1
+    // The band under this ring: a little paler or a little darker.
+    ctx.fillStyle = withAlpha(index % 2 ? pale : mix(mid, char, 0.35), 0.16 + rand() * 0.12)
+    ctx.fillRect(0, ring.at * sideH, W, (next - ring.at) * sideH)
+  })
+  ctx.lineCap = 'round'
+  for (const ring of rings) {
+    ringPath(ring.at, 0)
+    ctx.strokeStyle = withAlpha(deepen(char, 0.35, look), 0.34 + ring.dark * 0.56)
+    ctx.lineWidth = (1.4 + ring.dark * 2.2) * k
     ctx.stroke()
-    ctx.strokeStyle = withAlpha(pale, 0.22)
-    ctx.lineWidth = 1.5 * k
-    ctx.translate(0, 5 * k)
+    ringPath(ring.at, -2.4 * k)
+    ctx.strokeStyle = withAlpha(pale, 0.36 + ring.dark * 0.22)
+    ctx.lineWidth = 1.2 * k
     ctx.stroke()
-    ctx.translate(0, -5 * k)
   }
 
   // Flakes and cracks.
-  ctx.lineCap = 'round'
-  for (let i = 0; i < 70; i++) {
-    let x = rand() * W, y = rand() * H
+  for (let i = 0; i < 60; i++) {
+    let x = rand() * W, y = rand() * sideH
     ctx.strokeStyle = withAlpha(deepen(char, 0.25, look), 0.12 + rand() * 0.22)
     ctx.lineWidth = (0.6 + rand() * 0.9) * k
     ctx.beginPath()
     ctx.moveTo(x, y)
     for (let s = 0; s < 3 + rand() * 4; s++) {
       x += (rand() - 0.5) * 26 * k
-      y += (rand() - 0.5) * 20 * k
+      y += (rand() - 0.5) * 14 * k
       ctx.lineTo(x, y)
     }
     ctx.stroke()
@@ -398,21 +423,64 @@ export function paintAsh(ctx: Ctx2D, W: number, H: number, measure: CigarMeasure
     }
   }
 
-  // Charred where it meets the leaf, greyer toward the tip.
+  // The char line right behind the ember's ring, where it meets the leaf:
+  // the darkest of the ash, thin and never level, then fading up the ash.
   const burnt = mix(char, look.shadow, 0.6)
-  const base = ctx.createLinearGradient(0, 0, 0, H * 0.1)
-  base.addColorStop(0, withAlpha(burnt, 0.96))
-  base.addColorStop(0.5, withAlpha(char, 0.6))
+  const line = H * 0.018
+  ctx.fillStyle = burnt
+  for (let x = 0; x < W; x += 2) {
+    const wander = (0.55 + 0.45 * Math.sin((x / W) * Math.PI * 10 + 0.8) * Math.sin((x / W) * Math.PI * 3 + 2.1)) * line
+    ctx.fillRect(x, 0, 2, line + wander)
+  }
+  const base = ctx.createLinearGradient(0, line, 0, line + H * 0.05)
+  base.addColorStop(0, withAlpha(char, 0.8))
   base.addColorStop(1, withAlpha(char, 0))
   ctx.fillStyle = base
-  ctx.fillRect(0, 0, W, H * 0.1)
-  // The end face: where the last ash broke away, darker toward its middle.
-  const face = ctx.createLinearGradient(0, sideH - H * 0.03, 0, H)
-  face.addColorStop(0, withAlpha(char, 0))
-  face.addColorStop(0.2, withAlpha(char, 0.3))
-  face.addColorStop(1, withAlpha(burnt, 0.72))
+  ctx.fillRect(0, line, W, H * 0.05)
+
+  // The end face, from its rim (sideH) to its middle (H), where the last ash
+  // broke away (W2-DESK, from Milestone 1's judges: a dark middle read as
+  // the open end of a tube). Compacted ash is pale, grey going to white, and
+  // no darker in its middle than at its rim: a pale crumbled rim, a few
+  // faint rings where it broke, and dark flecks scattered over the whole
+  // face, as many to each part of it, never gathered at its middle. A row
+  // of the picture near the middle is a small circle on the face, so a
+  // fleck there is drawn wider across and placed by area.
+  const faceTop = sideH - H * 0.01, faceTall = H - faceTop
+  ctx.fillStyle = mix(pale, mid, 0.3)
+  ctx.fillRect(0, faceTop, W, faceTall)
+  const face = ctx.createLinearGradient(0, faceTop, 0, H)
+  face.addColorStop(0, withAlpha(mid, 0.28))
+  face.addColorStop(0.25, withAlpha(pale, 0.22))
+  face.addColorStop(1, withAlpha(pale, 0.3))
   ctx.fillStyle = face
-  ctx.fillRect(0, sideH - H * 0.03, W, H)
+  ctx.fillRect(0, faceTop, W, faceTall)
+  for (let x = 0; x < W; x += 4 * k) {
+    const crumb = (0.03 + 0.04 * Math.abs(Math.sin((x / W) * Math.PI * 9 + 0.6)) + rand() * 0.03) * faceTall
+    ctx.fillStyle = withAlpha(pale, 0.45 + rand() * 0.25)
+    ctx.fillRect(x, faceTop, 4 * k + 1, crumb)
+  }
+  for (let i = 0; i < 4; i++) {
+    const v = faceTop + faceTall * (0.2 + i * 0.17 + rand() * 0.05)
+    ctx.beginPath()
+    for (let x = 0; x <= W; x += 8) {
+      const y = v + (Math.sin((x / W) * Math.PI * (4 + i) + i) * 3 + (rand() - 0.5) * 2) * k
+      if (x === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    }
+    ctx.strokeStyle = withAlpha(i % 2 ? pale : mix(mid, char, 0.4), 0.16 + rand() * 0.12)
+    ctx.lineWidth = (1 + rand() * 1.2) * k
+    ctx.stroke()
+  }
+  // The flecks: by area, so as many lie near the rim as near the middle.
+  for (let i = 0; i < 160; i++) {
+    const r = Math.sqrt(rand())
+    const y = H - r * faceTall
+    const tall = (1 + rand() * 2.2) * k
+    const wide = Math.min(W * 0.05, tall / Math.max(0.12, r))
+    ctx.fillStyle = withAlpha(rand() < 0.7 ? deepen(char, 0.2, look) : mix(char, mid, 0.4), 0.35 + rand() * 0.4)
+    ctx.fillRect(rand() * W, y - tall / 2, wide, tall)
+  }
 }
 
 /** What glows at the burn line: nothing (no light) except an uneven thread

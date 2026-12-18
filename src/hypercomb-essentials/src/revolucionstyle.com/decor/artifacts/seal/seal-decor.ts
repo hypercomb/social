@@ -40,12 +40,32 @@
 // picture says the same in every language, and the seal's name is still on
 // the shelf and in its label.
 //
+// LYING IN THE BOX (W2-DESK, from Milestone 1: the box read as an icon
+// toolbar, eight discs in a straight row, each told only by a glyph). A seal
+// lies as it fell: turned a little, by its own word, so no two lie square to
+// the box alike (`SEAL_FELL`); set out in its line it is laid by hand, eight
+// to twelve degrees one way or the other (`SEAL_LAID`). It wears a PAPER TAG
+// of its word (seal-tag.ts): in the box, a slip of card tucked under its
+// lower edge; set out, a slip beside it, its near end under the wax, on the
+// side away from the header's middle. The word is in the look's label type,
+// in the participant's language, and NEVER SMALLER THAN THE LOOK'S SMALLEST
+// TEXT (W2-DESK fix round, from its judges: words of 5 to 7 px are clutter):
+// the seal shows its tag at rest only where its word is drawn at 13 px or
+// more (`DecorScene.pixelsPerUnit`), where nothing near lies over it or
+// under it (a box fitted to many lays them too close for tags, and its tags
+// are left off), and where all of it is on the surface (seal-room.ts).
+// Where it cannot lie at rest, it UNFOLDS on a hover: as the seal rises, its
+// tag opens below it, in front of everything near, its word grown to the
+// look's smallest text, and folds away as the seal settles. Its own shadow
+// falls over a slip at rest. Carried, the tag is out of sight.
+//
 // MOTION SHOWS STATE (seal-pose.ts). At rest it lies still, touching the
 // shelf, with a contact shadow. Under the pointer it rises and tips toward
-// the hand and its shadow lengthens a little; carried, more so; pressed, it
-// sinks and comes back. The contract does not yet tell an artifact that a
-// pointer is over it or that it is carried (the stage scales and raises what
-// it carries on its own, so a carried seal does not grow again here):
+// the hand and its shadow lengthens (W2-DESK: longer than it was, so the
+// lift reads); carried, more so; pressed, it sinks and comes back. The
+// contract does not yet tell an artifact that a pointer is over it or that
+// it is carried (the stage scales and raises what it carries on its own,
+// so a carried seal does not grow again here):
 // `hovered` and `carried` are the notices the seal asks for (CT1), as the
 // pen asks for `carried`.
 //
@@ -66,6 +86,11 @@ import {
 import { makeContactShadow, shadowFall, type ContactShadow } from '../../look/light.js'
 import { MATERIAL_MAP_SIZE, materialSupport, reliefToNormalMap, type MaterialSupport } from '../../look/materials.js'
 import { SEAL_POSES, PRESS_DEPTH, handSpan, poseAt, pressAt, type SealHand, type SealMove, type SealPose } from './seal-pose.js'
+import { roomNeighbours, roomSeen, type RoomSurface } from './seal-room.js'
+import {
+  SEAL_TAG, SEAL_TAG_FLOOR_PX, SEAL_TAG_ONE_LINE, SEAL_TAG_PX, paintSealTag, sealTagArrays, sealTagWord, tagMiddle,
+  type SealTagLie, type SealTagPicture,
+} from './seal-tag.js'
 
 type Pixi3D = typeof import('@pixi/3d')
 type PixiLib = typeof import('pixi.js')
@@ -83,6 +108,42 @@ const ON_SHELF = THICK + 0.01
 const SHADOW_FOOT = 1.8
 /** The most of its strength a lifted seal's shadow is shown at. */
 const LIFTED_STRENGTH = 0.7
+/** How far the lifted shadow is thrown: from the height it is carried at,
+ *  all of it (it was four tenths, and a hover barely moved its shadow). */
+const LIFTED_LIFT = THICK * 2 + 0.5
+
+/** How far a seal lying in the box is turned as it fell, at the most, in
+ *  radians, by its word. */
+export const SEAL_FELL = 0.3
+/** How far a seal set out is turned, by its word, one way or the other: laid
+ *  by hand, eight to twelve degrees (W2-DESK fix round, from its judges: a
+ *  set-out line turned half as much as the box read as a column of icons). */
+export const SEAL_LAID = Object.freeze({ least: 0.14, most: 0.21 })
+/** How a seal rests: square to the viewer, its top tipped back a little. */
+const REST_PITCH = 0.1
+/** How far behind the seal's middle its tag lies (seal-tag.ts), flat on the
+ *  shelf as the seal is tipped: behind the seal's shadows, so its shadow
+ *  falls over the slip and the stage, drawing what is clear from the back,
+ *  draws the slip first; and in front of the shelf, which lies about 0.3 of
+ *  a seal's unit behind its middle where the box holds it at full size. */
+const TAG_DEPTH = ON_SHELF + 0.08
+/** How far in front of a seal its tag unfolds when hovered: in front of the
+ *  seal raised, and of everything lying near it. */
+const UNFOLD_FORWARD = 0.9
+/** How far a neighbour's wax reaches from its middle, its uneven edge and
+ *  all: what a tag keeps clear of. */
+const WAX_REACH = 1.1
+/** How often, in seconds, a seal asks again whether its tag can lie at rest
+ *  (`judge` in `makeSeal`): the room can change round it without its
+ *  being told. */
+const REJUDGE = 0.25
+
+/** A number from -1 to 1, the same each time, from a seal's seed: how it
+ *  fell, and how its tag lies. */
+function hashed(seed: number, salt: number): number {
+  const s = Math.sin((seed + 1) * salt) * 43758.5453
+  return (s - Math.floor(s)) * 2 - 1
+}
 
 /** One part of a device, drawn on a square 100 across with the die's middle
  *  at (50, 50); everything stays within `DEVICE_REACH` of the middle, inside
@@ -372,6 +433,7 @@ export function makeSeal(spec: SealSpec, context: DecorContext): SealInstance {
   node.label = `journal:seal:${spec.name}`
   // What rises and sinks: the wax and its face. The shadows stay on the shelf.
   const body = new p3d.Container3D({ parent: node })
+  body.label = 'journal:seal:body'
   const mesh = (arrays: LatheArrays, material: P.BaseMaterial3D): P.Mesh3D => {
     const shape = owned.thing(new p3d.Geometry3D(arrays))
     owned.thing(material)
@@ -405,22 +467,191 @@ export function makeSeal(spec: SealSpec, context: DecorContext): SealInstance {
     return fade
   }
   const touching = shadowOf('contact', THICK * 2)
-  const lifted = shadowOf('rest', THICK * 2 + SEAL_POSES.carried.lift * 0.4)
+  const lifted = shadowOf('rest', LIFTED_LIFT)
+
+  // As it fell: turned a little by its word. Set out in its line it is
+  // laid by hand, each turned eight to twelve degrees, one way or the other
+  // by its word, so the line never reads as a column of icons.
+  const fellBy = hashed(seed, 12.9898)
+  const fell = (): number => scene?.anchor === 'shelf' || !scene
+    ? fellBy * SEAL_FELL
+    : Math.sign(fellBy || 1) * (SEAL_LAID.least + (SEAL_LAID.most - SEAL_LAID.least) * Math.abs(fellBy))
+  // Its tag's own way of lying, by its word too.
+  const tagBy = hashed(seed, 78.233)
+
+  // ── its tag ──
+  // Laid behind the seal, flat on the shelf however the seal rests tipped,
+  // at its depth behind the seal's middle; or, unfolding on a hover, in
+  // front of it and everything near it.
+  const tagNode = new p3d.Container3D()
+  tagNode.label = 'journal:seal:tag'
+  node.addChildAt(tagNode, 0)
+  tagNode.eventMode = 'none'
+  tagNode.visible = false
+  interface Laid {
+    readonly word: string
+    readonly lie: SealTagLie
+    readonly picture: SealTagPicture
+    readonly parts: readonly { destroy(): void }[]
+  }
+  let laid: Laid | null = null
+  const dropTag = (): void => {
+    if (!laid) return
+    for (const part of laid.parts) { try { part.destroy() } catch { /* already gone */ } }
+    laid = null
+  }
+  /** The tag for its word, lying as `lie` says: painted again only when
+   *  the word or the way it lies changes. */
+  const lay = (lie: SealTagLie): Laid | null => {
+    if (laid && laid.word === word && laid.lie === lie) return laid
+    dropTag()
+    const picture = paintSealTag(word, look, {
+      px: SEAL_TAG_PX[tier], lie, most: lie === 'tucked' ? SEAL_TAG.most : SEAL_TAG.beside, seed: seed + 1,
+    })
+    if (!picture) return null
+    const texture = canvasTexture({ pixi }, picture.canvas, { repeat: false })
+    const geometry = new p3d.Geometry3D(sealTagArrays(picture.width, picture.height))
+    const material = new p3d.FlatMaterial({ baseColor: NEUTRAL(), baseColorTexture: texture, alphaMode: 'blend', fog: false })
+    const mesh = new p3d.Mesh3D({ geometry, material, parent: tagNode, castShadow: false, receiveShadow: false })
+    mesh.eventMode = 'none'
+    const middle = tagMiddle(lie, picture.slip, picture.tall, tagOff(lie))
+    mesh.position.set(middle.x + picture.offset.x, middle.y + picture.offset.y, 0)
+    laid = {
+      word, lie, picture,
+      parts: [{ destroy: () => mesh.removeFromParent() }, geometry, material, { destroy: () => texture.destroy(true) }],
+    }
+    return laid
+  }
+  /** How far its tag lies off the line the others lie on (seal-tag.ts
+   *  `tagMiddle`), by its word. */
+  const tagOff = (lie: SealTagLie): number =>
+    lie === 'tucked' ? SEAL_TAG.drop * (tagBy * 0.5 + 0.5) : lie === 'loose' ? 0 : SEAL_TAG.shift * tagBy
+  /** How its tag is turned: in the box with some of its seal's turn and a
+   *  little of its own; beside it, a little of its own. */
+  const tagTurn = (lie: SealTagLie): number =>
+    lie === 'tucked' ? fell() * SEAL_TAG.follow + tagBy * SEAL_TAG.turn : tagBy * SEAL_TAG.turn * 0.5
+
+  // Its word as the scene says it now, and the way its tag lies where it
+  // stands: in the box, under it; set out, beside it, on the side away from
+  // the header's middle (left of it, on the left).
+  let word = ''
+  let standing = ''
+  const hear = (): void => {
+    standing = scene?.anchor ?? ''
+    word = scene && (standing === 'shelf' || standing === 'seal')
+      ? sealTagWord(scene.t(spec.labelKey), spec.labelKey, spec.label)
+      : ''
+    judged = -Infinity
+  }
+  const restLie = (): SealTagLie | null => {
+    if (!word) return null
+    if (standing === 'shelf') return 'tucked'
+    if (standing !== 'seal') return null
+    const span = scene?.headerSpan
+    if (!span) return 'left'
+    return node.toGlobal({ x: 0, y: 0, z: 0 }, scratch).x <= span.x ? 'left' : 'right'
+  }
+  const scratch = new p3d.Vector3()
+
+  // Whether its tag can lie at rest where it stands (W2-DESK fix round): its
+  // word drawn at the look's smallest text or larger, nothing near lying
+  // over it or under it, and all of it on the surface. Judged again a few
+  // times a second, and every step until the frame has placed it.
+  let restsAs: SealTagLie | null = null
+  let judged = -Infinity
+  const drawnOn: RoomSurface = () => {
+    const screen = (context.renderer as { screen?: { width: number; height: number } } | null | undefined)?.screen
+    return screen ? { width: screen.width, height: screen.height } : null
+  }
+  const judge = (): void => {
+    const drawn = scene?.pixelsPerUnit
+    judged = drawn === 0 ? -Infinity : now
+    restsAs = null
+    const lie = restLie()
+    if (!lie) return
+    if (drawn !== undefined && !(SEAL_TAG.font * drawn >= SEAL_TAG_FLOOR_PX)) return
+    const tag = lay(lie)
+    if (!tag) return
+    const { slip, tall } = tag.picture
+    const middle = tagMiddle(lie, slip, tall, tagOff(lie))
+    const lean = Math.abs(Math.sin(tagTurn(lie))) * slip / 2
+    const box = {
+      left: middle.x - slip / 2, right: middle.x + slip / 2,
+      bottom: middle.y - tall / 2 - lean, top: middle.y + tall / 2 + lean,
+    }
+    for (const near of roomNeighbours(node, p3d)) {
+      if (lie === 'tucked') {
+        // Along its row, the next lies far enough for two tags and air.
+        if (Math.abs(near.y) < WAX_REACH) {
+          if (Math.abs(near.x) < (slip + SEAL_TAG.most) / 2 + SEAL_TAG.air) return
+          continue
+        }
+        // Below, the next row's wax keeps a tag's height clear under it.
+        if (near.y < 0 && Math.abs(near.x) < slip / 2 + WAX_REACH && near.y + WAX_REACH > box.bottom - SEAL_TAG_ONE_LINE) return
+        continue
+      }
+      // Beside it: no wax over the slip, and no tag of the same size beside
+      // the next one over it.
+      const overWax = near.x > box.left - WAX_REACH - SEAL_TAG.air && near.x < box.right + WAX_REACH + SEAL_TAG.air
+        && near.y > box.bottom - WAX_REACH - SEAL_TAG.air && near.y < box.top + WAX_REACH + SEAL_TAG.air
+      if (overWax) return
+      if (Math.abs(near.y) < tall + 2 * lean + SEAL_TAG.air && Math.abs(near.x) < slip + SEAL_TAG.air) return
+    }
+    const corners = [
+      { x: box.left, y: box.top }, { x: box.right, y: box.top },
+      { x: box.left, y: box.bottom }, { x: box.right, y: box.bottom },
+    ]
+    if (!roomSeen(node, corners, drawnOn, p3d)) return
+    restsAs = lie
+  }
+  hear()
 
   let now = 0
   let hand: SealHand = 'rest'
   let move: SealMove = { from: SEAL_POSES.rest, to: SEAL_POSES.rest, start: 0, span: 0 }
   let pressed = -1
   let gone = false
+  // A tag that cannot lie at rest unfolds while the seal is hovered, and
+  // folds away as it settles again.
+  let unfolds = false
+
+  /** Its tag, as the seal stands now: at rest where it can lie; unfolding,
+   *  as large as the look's smallest text and in front of everything near,
+   *  as far as the seal has risen toward its hovered pose; carried, away. */
+  const showTag = (pose: SealPose): void => {
+    const rise = unfolds ? Math.max(0, Math.min(1, pose.lift / SEAL_POSES.hover.lift)) : 0
+    if (unfolds && hand === 'rest' && rise < 1e-3) unfolds = false
+    if (hand === 'carried' || !word) { tagNode.visible = false; return }
+    if (restsAs && lay(restsAs)) {
+      tagNode.position.set(0, -TAG_DEPTH * Math.sin(REST_PITCH), -TAG_DEPTH * Math.cos(REST_PITCH))
+      tagNode.rotation.set(-REST_PITCH, 0, tagTurn(restsAs))
+      tagNode.scale.set(1, 1, 1)
+      tagNode.visible = true
+      return
+    }
+    if (rise > 1e-3 && lay('loose')) {
+      const drawn = scene?.pixelsPerUnit
+      const grow = drawn ? Math.max(1, SEAL_TAG_FLOOR_PX / (SEAL_TAG.font * drawn)) : 1
+      const k = grow * (0.6 + 0.4 * rise)
+      tagNode.position.set(0, 0, THICK + UNFOLD_FORWARD)
+      tagNode.rotation.set(-REST_PITCH, 0, tagTurn('loose'))
+      tagNode.scale.set(k, k, k)
+      tagNode.visible = true
+      return
+    }
+    tagNode.visible = false
+  }
 
   const stand = (pose: SealPose, sunk: number): void => {
     const s = pose.grow * (1 - sunk * PRESS_DEPTH)
     body.scale.set(s, s, s)
     body.position.set(0, 0, pose.lift - sunk * THICK * 0.5)
-    // The top edge tips toward the viewer.
+    // The top edge tips toward the viewer; it lies turned as it fell.
     body.rotation.x = -pose.tip
+    body.rotation.z = fell()
     fadeTo(touching, 1 - pose.shadow)
     fadeTo(lifted, pose.shadow * LIFTED_STRENGTH)
+    showTag(pose)
   }
   const show = (): void => {
     stand(poseAt(move, now), pressed < 0 ? 0 : pressAt(now - pressed, calm()))
@@ -428,16 +659,25 @@ export function makeSeal(spec: SealSpec, context: DecorContext): SealInstance {
   const handTo = (next: SealHand): void => {
     if (gone || next === hand) return
     move = { from: poseAt(move, now), to: SEAL_POSES[next], start: now, span: handSpan(hand, next, calm()) }
+    if (next === 'hover') unfolds = true
+    if (next === 'carried') unfolds = false
     hand = next
     show()
   }
   show()
 
+  // Stood elsewhere, or spoken to in another language: its tag follows.
+  const unwatch = scene?.watch?.(() => {
+    if (gone) return
+    hear()
+    show()
+  })
+
   return {
     node,
     extent: EXTENT,
     // It lies still: nothing loops for attention (look, motion).
-    rest: { yaw: 0, pitch: 0.1, sway: 0 },
+    rest: { yaw: 0, pitch: REST_PITCH, sway: 0 },
     portable: true,
     get hand() { return hand },
     hovered(on: boolean): void {
@@ -450,6 +690,8 @@ export function makeSeal(spec: SealSpec, context: DecorContext): SealInstance {
     update(_seconds: number, time: number): void {
       if (gone) return
       now = time
+      if (scene && scene.anchor !== standing) hear()
+      if (now - judged >= REJUDGE || now < judged) judge()
       show()
     },
     tap: (): DecorAsk => {
@@ -462,6 +704,8 @@ export function makeSeal(spec: SealSpec, context: DecorContext): SealInstance {
     dispose(): void {
       if (gone) return
       gone = true
+      unwatch?.()
+      dropTag()
       for (const fade of shadows.splice(0)) fade.made.destroy()
       owned.release(node)
     },

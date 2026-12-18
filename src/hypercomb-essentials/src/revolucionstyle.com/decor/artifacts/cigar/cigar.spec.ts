@@ -24,7 +24,7 @@ import type { DecorScene } from '../../kit/scene.js'
 import { readSettingsDocument, settingsDocumentText } from '../../kit/settings/decor-settings.js'
 import { EVENING_LOOK, LOOK, contrast, lookWith, luminance, mix, type Look } from '../../look/journal-look.js'
 import { makeCigarRecord } from '../../../cigar/cigar-record.js'
-import { CIGAR_BAND_MAX, CIGAR_BAND_WORD, CIGAR_KEYS, CIGAR_SCHEMA, CIGAR_WARM_STEPS, cigarDecor, type CigarInstance, type CigarProps } from './cigar-decor.js'
+import { CIGAR_BAND_MAX, CIGAR_BAND_WORD, CIGAR_BESIDE, CIGAR_KEYS, CIGAR_SCHEMA, CIGAR_WARM_STEPS, cigarDecor, type CigarInstance, type CigarProps } from './cigar-decor.js'
 import { CIGAR_CHOSEN_WORDS, followChosenCigar, type CigarChosen } from './cigar-chosen.js'
 import { HOUSE_NAME, bandWordAt } from './cigar-paint.js'
 import {
@@ -88,10 +88,22 @@ class Node3D {
     this.parent.children.splice(this.parent.children.indexOf(this), 1)
     this.parent = null
   }
-  /** Where a point of this node is in the world: offsets only, no turns. */
+  /** Where a point of this node is in the world: each node's scale, its
+   *  turn (about x, then y, then z) and its offset, from this one out, as a
+   *  frame stands what it holds (W2-DESK: offsets alone never tested the
+   *  cigar's own sums for a frame that scales and turns it). */
   toGlobal(point: { x: number; y: number; z: number }, out = new Point3()): Point3 {
     let { x, y, z } = point
-    for (let at: Node3D | null = this; at; at = at.parent) { x += at.position.x; y += at.position.y; z += at.position.z }
+    for (let at: Node3D | null = this; at; at = at.parent) {
+      x *= at.scale.x; y *= at.scale.y; z *= at.scale.z
+      let c = Math.cos(at.rotation.x), s = Math.sin(at.rotation.x)
+      ;[y, z] = [y * c - z * s, y * s + z * c]
+      c = Math.cos(at.rotation.y); s = Math.sin(at.rotation.y)
+      ;[x, z] = [x * c + z * s, z * c - x * s]
+      c = Math.cos(at.rotation.z); s = Math.sin(at.rotation.z)
+      ;[x, y] = [x * c - y * s, x * s + y * c]
+      x += at.position.x; y += at.position.y; z += at.position.z
+    }
     return out.set(x, y, z)
   }
   destroy(options?: { children?: boolean }): void {
@@ -123,10 +135,18 @@ class Made {
 }
 class Material3D extends Made {}
 class PhongMaterial extends Made {}
+/** What the light kit lays a contact shadow with: a flat quad, unlit. */
+class FlatMaterial extends Made {}
+class PlaneGeometry extends Geometry3D {
+  constructor(readonly options: { width: number; height: number }) {
+    const x = options.width / 2, y = options.height / 2
+    super({ positions: new Float32Array([-x, y, 0, x, y, 0, -x, -y, 0, x, -y, 0]), indices: new Uint32Array([0, 2, 1, 1, 2, 3]) })
+  }
+}
 class Mesh3D extends Node3D {
   geometry: Geometry3D
   material: Made
-  constructor(options: { geometry: Geometry3D; material: Made; parent?: Node3D; eventMode?: string }) {
+  constructor(options: { geometry: Geometry3D; material: Made; parent?: Node3D; eventMode?: string; castShadow?: boolean; receiveShadow?: boolean }) {
     super(options)
     this.geometry = options.geometry
     this.material = options.material
@@ -171,7 +191,7 @@ class Matrix {
 
 const lent = {
   pixi: { Texture, CanvasSource, BufferImageSource, Matrix },
-  p3d: { Container3D: Node3D, Mesh3D, Geometry3D, Material3D, PhongMaterial, PointLight, ParticleContainer3D, Vector3: Point3 },
+  p3d: { Container3D: Node3D, Mesh3D, Geometry3D, PlaneGeometry, Material3D, PhongMaterial, FlatMaterial, PointLight, ParticleContainer3D, Vector3: Point3 },
 } as unknown as DecorContext
 
 /** The scene handle as far as the cigar asks: the look, the tier, calm, being
@@ -189,6 +209,7 @@ function standInScene(over: Partial<DecorScene> = {}, resources: Record<string, 
     get tier() { return fields['tier'] },
     get calm() { return fields['calm'] },
     get look() { return fields['look'] },
+    get headerSpan() { return fields['headerSpan'] },
     t: (key: string) => key,
     watch: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) },
     resource: async (sig: string) => (resources[sig] ? new Blob([resources[sig] as BlobPart]) : null),
@@ -743,6 +764,148 @@ describe('the smoke', () => {
 })
 
 // ── its colours ───────────────────────────────────────────────────────
+
+describe('beside the header, on its shadow', () => {
+  /** The rest the leaf lies in, which the cigar steps along the world's x. */
+  const restOf = (made: CigarInstance): Node3D =>
+    meshes(made.node).reduce((most, mesh) => (mesh.geometry.arrays.positions.length > most.geometry.arrays.positions.length ? mesh : most)).parent!
+  /** The shadow's quads, and the node that lays them under the cigar. */
+  const shadowOf = (made: CigarInstance): Mesh3D[] => meshes(made.node).filter(mesh => mesh.material instanceof FlatMaterial)
+  /** Made in a scene with a header drawn at `span`, and stepped once. */
+  const besideOne = (span?: { x: number; y: number; width: number; height: number }, calm = true): CigarInstance => {
+    const { scene } = standInScene({ calm, ...(span ? { headerSpan: span } : {}) } as Partial<DecorScene>)
+    const made = make({}, { ...lent, scene })
+    made.update(1 / 60, 0)
+    return made
+  }
+
+  it('casts a contact shadow under itself, made for the vitola it shows, and lets it go', () => {
+    const made = besideOne()
+    const quads = shadowOf(made)
+    expect(quads.length).toBeGreaterThan(0)
+    // Behind it, so nothing of the cigar is behind its own shadow.
+    const ground = quads[0]!.parent!.parent!
+    expect(ground.position.z).toBeLessThan(-radiusAt(made.measure, made.measure.burn))
+    // Shown as another vitola, it casts that one's.
+    made.set({ vitola: 'churchill' })
+    const again = shadowOf(made)
+    expect(again.length).toBe(quads.length)
+    for (const quad of quads) expect((quad.material as Made).destroyed).toBe(1)
+    made.dispose()
+    for (const quad of again) {
+      expect((quad.material as Made).destroyed).toBe(1)
+      expect(quad.geometry.destroyed).toBe(1)
+    }
+  })
+
+  it('lies in the middle of its room with no header beside it', () => {
+    const made = besideOne()
+    expect(restOf(made).position.x).toBe(0)
+    made.dispose()
+    // A header far below it is not beside it.
+    const below = besideOne({ x: 20, y: -40, width: 20, height: 5 })
+    expect(restOf(below).position.x).toBe(0)
+    below.dispose()
+  })
+
+  it('lays its lit end an eighth of the header\'s height short of the header, and follows it', () => {
+    const half = cigarExtent(cigarMeasure('robusto')).x / 2
+    const near = besideOne({ x: half + 8, y: 0, width: 20, height: 5 })
+    const nearer = besideOne({ x: half + 6, y: 0, width: 20, height: 5 })
+    const a = restOf(near).position.x, b = restOf(nearer).position.x
+    // Its room's right edge is at `half`; the header's left at half - 2, then
+    // half - 4: the lit end follows it exactly, two units left.
+    expect(a - b).toBeCloseTo(2, 9)
+    // And it lies short of the header by the air asked for.
+    const foot = (made: CigarInstance): number => {
+      const tilt = 0.05
+      const r = radiusAt(made.measure, made.measure.burn) * 1.06 * Math.sin(tilt)
+      return restOf(made).position.x + made.measure.end * Math.cos(tilt) + r
+    }
+    expect(foot(near)).toBeCloseTo(half - 2 - CIGAR_BESIDE.air * 5, 9)
+    near.dispose()
+    nearer.dispose()
+  })
+
+  it('never lays its lit end past its own room, however far off the header is drawn', () => {
+    const half = cigarExtent(cigarMeasure('robusto')).x / 2
+    const far = besideOne({ x: half + 13, y: 0, width: 20, height: 5 })
+    const further = besideOne({ x: half + 14, y: 0, width: 20, height: 5 })
+    expect(restOf(far).position.x).toBeCloseTo(restOf(further).position.x, 9)
+    far.dispose()
+    further.dispose()
+  })
+
+  it('lies in the middle of its room while it is carried, and its shadow under it wherever it lies', () => {
+    const half = cigarExtent(cigarMeasure('robusto')).x / 2
+    const made = besideOne({ x: half + 6, y: 0, width: 20, height: 5 })
+    const rest = restOf(made)
+    expect(rest.position.x).toBeLessThan(0)
+    const ground = shadowOf(made)[0]!.parent!.parent!
+    expect(ground.position.x).toBeCloseTo(rest.position.x, 9)
+    made.carried?.(true)
+    made.update(1 / 60, 1 / 60)
+    expect(rest.position.x).toBe(0)
+    expect(ground.position.x).toBeCloseTo(0, 9)
+    made.carried?.(false)
+    made.update(1 / 60, 2 / 60)
+    expect(rest.position.x).toBeLessThan(0)
+    made.dispose()
+  })
+
+  it('eases toward the header as it moves, never jumps, unless less motion is asked for', () => {
+    const half = cigarExtent(cigarMeasure('robusto')).x / 2
+    const { scene, change } = standInScene({ calm: false, headerSpan: { x: half + 8, y: 0, width: 20, height: 5 } } as Partial<DecorScene>)
+    const made = make({}, { ...lent, scene })
+    made.update(1 / 60, 0)
+    const rest = restOf(made)
+    const from = rest.position.x
+    change({ headerSpan: { x: half + 6, y: 0, width: 20, height: 5 } } as never)
+    made.update(1 / 60, 1 / 60)
+    expect(rest.position.x).toBeLessThan(from)
+    expect(rest.position.x).toBeGreaterThan(from - 2)
+    for (let i = 2; i < 240; i++) made.update(1 / 60, i / 60)
+    expect(rest.position.x).toBeCloseTo(from - 2, 3)
+    made.dispose()
+  })
+
+  it('lies beside the header, over its own shadow, in a frame that scales it forty times and turns it', () => {
+    // As the stage holds it: in a frame far from the world's middle, drawn
+    // forty times its size, swayed about z and pitched about x.
+    const scale = 40
+    const frame = new Node3D()
+    frame.position.set(300, -120, 5)
+    frame.scale.set(scale, scale, scale)
+    frame.rotation.set(0.1, 0, 0.03)
+    const half = cigarExtent(cigarMeasure('robusto')).x / 2
+    // The header two units (of the cigar's own) inside its room's right
+    // edge, level with it, as tall as five.
+    const span = { x: 300 + (half - 2 + 10) * scale, y: -120, width: 20 * scale, height: 5 * scale }
+    const { scene } = standInScene({ calm: true, headerSpan: span } as Partial<DecorScene>)
+    const made = make({}, { ...lent, scene })
+    frame.addChild(made.node as unknown as Node3D)
+    made.update(1 / 60, 0)
+    const rest = restOf(made)
+    // The lit end, all the way round its rim: the furthest right of it lies
+    // the air asked for short of the header's left edge, in the world.
+    const r = radiusAt(made.measure, made.measure.burn) * 1.06
+    let furthest = -Infinity
+    for (let i = 0; i < 720; i++) {
+      const a = (i / 720) * Math.PI * 2
+      furthest = Math.max(furthest, rest.toGlobal({ x: made.measure.end, y: r * Math.cos(a), z: r * Math.sin(a) }).x)
+    }
+    // (Read at 720 points round the rim: within a thousandth of a world unit.)
+    expect(furthest).toBeCloseTo(span.x - span.width / 2 - CIGAR_BESIDE.air * span.height, 3)
+    // Its shadow's middle lies straight under the cigar's, in the world.
+    const ground = shadowOf(made)[0]!.parent!.parent!
+    const under = ground.toGlobal({ x: 0, y: 0, z: 0 }), middle = rest.toGlobal({ x: 0, y: 0, z: 0 })
+    expect(under.x).toBeCloseTo(middle.x, 6)
+    expect(under.y).toBeCloseTo(middle.y, 6)
+    // And behind it, away from the viewer.
+    expect(under.z).toBeLessThan(middle.z)
+    made.dispose()
+  })
+})
 
 describe('its colours', () => {
   it('names no colour of its own: every one is the look\'s', () => {

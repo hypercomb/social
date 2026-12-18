@@ -7,8 +7,8 @@
 //   rest     it lies on the shelf, touching it: a contact shadow, close in
 //   hover    under the pointer it rises off the shelf toward the hand, tips
 //            its top edge up a little and grows a touch; its shadow
-//            lengthens a little and falls further from the key, within the
-//            state time (130 ms)
+//            lengthens half way to its carried length and falls further
+//            from the key, within the state time (130 ms)
 //   carried  picked up: higher, tipped further, its shadow soft under it,
 //            over the settle time (220 ms). It does not grow: the stage
 //            already holds what it carries larger (decor-stage.ts #place),
@@ -40,7 +40,7 @@ export interface SealPose {
 
 export const SEAL_POSES: Readonly<Record<SealHand, SealPose>> = Object.freeze({
   rest: Object.freeze({ lift: 0, tip: 0, grow: 1, shadow: 0 }),
-  hover: Object.freeze({ lift: 0.2, tip: 0.16, grow: 1.05, shadow: 0.4 }),
+  hover: Object.freeze({ lift: 0.2, tip: 0.16, grow: 1.05, shadow: 0.5 }),
   carried: Object.freeze({ lift: 0.5, tip: 0.26, grow: 1, shadow: 1 }),
 })
 

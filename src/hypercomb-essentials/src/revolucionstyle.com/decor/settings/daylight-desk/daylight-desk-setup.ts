@@ -2,10 +2,11 @@
 //
 // HOW A STAGE IS MADE IN THE DAYLIGHT DESK (CT2, stage/decor-stage.ts
 // `DecorStageSetup`): the setting in the arrangement asked for, its box's
-// row fitted to how many will wait in it, lit by the light kit's own rig
-// (look/light.ts `SETTING_LIGHT_RIG`, which builds the room from the setting
-// it is handed and writes no lamp of its own), and the camera fitted to the
-// room, so the composition is the picture.
+// rows laid for how many will wait in it (its lid down when none will),
+// lit by the light kit's own rig (look/light.ts `SETTING_LIGHT_RIG`, which
+// builds the room from the setting it is handed and writes no lamp of its
+// own), and the camera fitted to the room, so the composition is the
+// picture.
 //
 // It brings what the desk draws of itself first (daylight-desk.ts
 // `readyDaylightDesk`), so the box is there from the first frame. Where
@@ -25,9 +26,9 @@ export interface DaylightDeskSetupOptions {
   readonly arrangement?: DeskArrangementName
   /** Left out, the top tier. */
   readonly tier?: DecorTier
-  /** What will stand in the room, in the order it arrives: the box's row is
-   *  fitted to how many of them wait in it. Left out, the row is at full
-   *  size and holds `DESK_SHELF_HOLDS`. */
+  /** What will stand in the room, in the order it arrives: the box's rows
+   *  are laid for how many of them wait in it, and its lid is down when none
+   *  do. Left out, the rows are laid for `DESK_SHELF_HOLDS` and it is open. */
   readonly arrivals?: readonly StageArrival[]
 }
 
@@ -35,7 +36,9 @@ export interface DaylightDeskSetupOptions {
  *  its artifacts. */
 export async function daylightDeskSetup(p3d: Pixi3D, options: DaylightDeskSetupOptions = {}): Promise<DecorStageSetup> {
   try { await readyDaylightDesk() } catch (error) { console.warn('[daylight-desk] the room stands without its box:', error) }
-  const waiting = options.arrivals ? deskWaiting(options.arrivals, options.arrangement) : 0
+  // Not told what will stand, the rows are laid for what the box holds and
+  // it is open; told, for how many will wait, and shut when none will.
+  const waiting = options.arrivals ? deskWaiting(options.arrivals, options.arrangement) : undefined
   return {
     p3d,
     setting: daylightDeskArranged(options.arrangement, { waiting }),
