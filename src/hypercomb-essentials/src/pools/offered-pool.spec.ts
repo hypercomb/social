@@ -1,33 +1,56 @@
 // pools/offered-pool.spec.ts : leaving a pool on a host and gathering it back,
 // against a fake host that serves atoms by signature and one signed index per
-// key. No network and no IoC: every collaborator is injected.
+// key. No network and no IoC: every collaborator is injected. Every bound is
+// read from the exported constants, never written as a number (W2-25 moved
+// them once already).
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { finalizeEvent, getPublicKey } from 'nostr-tools/pure'
 import { SignatureService, registerPoolMeaning } from '@hypercomb/core'
 import {
+  OFFERED_CLOSURE_MAX,
   OFFERED_HOST_MAX_MEMBERS,
+  OFFERED_KEY_MAX_MEMBERS,
   OFFERED_KEYS_MAX,
   OFFERED_MAX_MEMBERS,
+  OFFERED_PAGES_MAX,
   liveOfferedPublishDeps,
   offeredListBytes,
+  offeredListPages,
   offeredMembersOf,
+  offeredPageBytes,
+  offeredPageOf,
   offeredRootKey,
   publishOfferedPool,
   readOfferedPool,
   readOfferedPools,
+  type OfferedListPage,
   type OfferedPublishDeps,
   type OfferedReadIo,
 } from './offered-pool.js'
 
 const meaning = 'recipe:template'
 const enc = new TextEncoder()
+const dec = new TextDecoder()
 const sign = (bytes: Uint8Array): Promise<string> => SignatureService.sign(bytes.slice().buffer as ArrayBuffer)
 const atomOf = async (text: string): Promise<{ sig: string; bytes: Uint8Array }> => {
   const bytes = enc.encode(text)
   return { sig: await sign(bytes), bytes }
 }
 const keyOf = (ch: string): string => ch.repeat(64)
+/** `count` signatures that name nothing, the n-th spelled from `from + n`. */
+const sigsFrom = (count: number, from = 0): string[] =>
+  Array.from({ length: count }, (_, at) => (from + at).toString(16).padStart(64, '0'))
+/** A list's pages read back from bytes held, from the page `head` names, the first first. */
+const chainOf = (head: string | null, held: ReadonlyMap<string, Uint8Array>): (OfferedListPage & { sig: string })[] => {
+  const pages: (OfferedListPage & { sig: string })[] = []
+  for (let at = head; at; ) {
+    const page = offeredPageOf(held.get(at)!, meaning)!
+    pages.unshift({ ...page, sig: at })
+    at = page.older
+  }
+  return pages
+}
 
 /** A hive's side of a publish: a store, and a log of what was asked of the host in order. */
 const publishWorld = (held: Map<string, Uint8Array> = new Map()) => {
@@ -76,7 +99,20 @@ const readWorld = () => {
     roots.set(`${host}|${pubkey}`, { [offeredRootKey(meaning)]: listSig })
     return sigs
   }
-  return { io, keys, offerers, roots, atoms, asked, offer }
+  /** Offer members on a host under a key as a publish leaves them: the atoms, every page, the root naming the newest. */
+  const offerPages = async (host: string, pubkey: string, texts: readonly string[]): Promise<{ sigs: string[]; pages: string[] }> => {
+    const sigs: string[] = []
+    for (const text of texts) {
+      const atom = await atomOf(text)
+      atoms.set(`${host}|${atom.sig}`, atom.bytes)
+      sigs.push(atom.sig)
+    }
+    const pages = await offeredListPages(meaning, sigs)
+    for (const page of pages) atoms.set(`${host}|${page.sig}`, page.bytes)
+    roots.set(`${host}|${pubkey}`, { [offeredRootKey(meaning)]: pages.at(-1)!.sig })
+    return { sigs, pages: pages.map(page => page.sig) }
+  }
+  return { io, keys, offerers, roots, atoms, asked, offer, offerPages }
 }
 
 type World = { __HC_READONLY__?: boolean; ioc?: { get(key: string): unknown } }
@@ -109,6 +145,66 @@ describe('the list document', () => {
     const many = Array.from({ length: OFFERED_MAX_MEMBERS + 1 }, (_, at) => at.toString(16).padStart(64, '0'))
     expect(offeredMembersOf(enc.encode(JSON.stringify({ meaning, members: many })), meaning)).toBeNull()
     expect(offeredMembersOf(enc.encode(JSON.stringify({ meaning, members: [], pad: 'x'.repeat(70_000) })), meaning)).toBeNull()
+  })
+})
+
+describe('a list past one page', () => {
+  it('a page is the list document, naming the page before it when there is one', () => {
+    const [a, b] = sigsFrom(2)
+    expect(dec.decode(offeredPageBytes(meaning, [a!]))).toBe(dec.decode(offeredListBytes(meaning, [a!])))
+    expect(dec.decode(offeredPageBytes(meaning, [a!], null))).toBe(dec.decode(offeredListBytes(meaning, [a!])))
+    expect(dec.decode(offeredPageBytes(meaning, [a!, a!], b))).toBe(JSON.stringify({ meaning, members: [a], older: b }))
+    expect(offeredPageOf(offeredPageBytes(meaning, [a!], b), meaning)).toEqual({ members: [a], older: b })
+    expect(offeredPageOf(offeredListBytes(meaning, [a!]), meaning)).toEqual({ members: [a], older: null })
+    // An older that is no signature names no page; the page stands as an older reader reads it.
+    expect(offeredPageOf(enc.encode(JSON.stringify({ meaning, members: [a], older: 'the one before' })), meaning)).toEqual({ members: [a], older: null })
+    // A page of another meaning, or one page past the bound, is no page.
+    expect(offeredPageOf(offeredPageBytes('mail:template', [a!], b), meaning)).toBeNull()
+    expect(offeredPageOf(offeredPageBytes(meaning, sigsFrom(OFFERED_MAX_MEMBERS + 1), b), meaning)).toBeNull()
+    // An older reader reads a page as the list it always read.
+    expect(offeredMembersOf(offeredPageBytes(meaning, [a!], b), meaning)).toEqual([a])
+  })
+
+  it('up to one page of members is one page, the list document itself', async () => {
+    const members = sigsFrom(OFFERED_MAX_MEMBERS)
+    const pages = await offeredListPages(meaning, members)
+    expect(pages).toHaveLength(1)
+    expect(dec.decode(pages[0]!.bytes)).toBe(dec.decode(offeredListBytes(meaning, members)))
+    expect(pages[0]!.sig).toBe(await sign(offeredListBytes(meaning, members)))
+  })
+
+  it('past one page, the key names the newest members, and each page names the one before it, back to the first', async () => {
+    const members = sigsFrom(2 * OFFERED_MAX_MEMBERS + 5)
+    const pages = await offeredListPages(meaning, [...members, members[0]!])
+    const read = pages.map(page => offeredPageOf(page.bytes, meaning)!)
+
+    expect(pages).toHaveLength(1 + Math.ceil((members.length - OFFERED_MAX_MEMBERS) / OFFERED_MAX_MEMBERS))
+    for (const [at, page] of pages.entries()) {
+      expect(page.sig).toBe(await sign(page.bytes))
+      expect(read[at]!.members.length).toBeLessThanOrEqual(OFFERED_MAX_MEMBERS)
+      expect(read[at]!.older).toBe(at ? pages[at - 1]!.sig : null)
+    }
+    // Together, the first first, they are the members once each in the order given.
+    expect(read.flatMap(page => page.members)).toEqual(members)
+    // The page the key names holds the newest: what an older reader and a carrying host read.
+    expect(offeredMembersOf(pages.at(-1)!.bytes, meaning)).toEqual(members.slice(-OFFERED_MAX_MEMBERS))
+  })
+
+  it('adding members leaves every full older page as it was', async () => {
+    const members = sigsFrom(3 * OFFERED_MAX_MEMBERS + 1)
+    const was = await offeredListPages(meaning, members)
+    const full = Math.floor((members.length - OFFERED_MAX_MEMBERS) / OFFERED_MAX_MEMBERS)
+    for (const more of [1, OFFERED_MAX_MEMBERS + 3]) {
+      const now = await offeredListPages(meaning, [...members, ...sigsFrom(more, 100_000)])
+      expect(full).toBeGreaterThan(0)
+      expect(now.slice(0, full).map(page => page.sig)).toEqual(was.slice(0, full).map(page => page.sig))
+      expect(now.at(-1)!.sig).not.toBe(was.at(-1)!.sig)
+    }
+  })
+
+  it('as many members as one key offers fit in the pages one key\'s list runs to', async () => {
+    expect(OFFERED_KEY_MAX_MEMBERS).toBe(OFFERED_PAGES_MAX * OFFERED_MAX_MEMBERS)
+    expect(await offeredListPages(meaning, sigsFrom(OFFERED_KEY_MAX_MEMBERS))).toHaveLength(OFFERED_PAGES_MAX)
   })
 })
 
@@ -155,13 +251,14 @@ describe('publishOfferedPool', () => {
     expect(world.log).toEqual(['clear example.com pool:recipe:template'])
   })
 
-  it('refuses a meaning without a colon, too many members, a member that is no signature, and a missing host', async () => {
+  it('refuses a meaning without a colon, too many members, too many pieces, a member that is no signature, and a missing host', async () => {
     const world = publishWorld()
     const one = keyOf('a')
-    const many = Array.from({ length: OFFERED_MAX_MEMBERS + 1 }, (_, at) => at.toString(16).padStart(64, '0'))
+    const many = sigsFrom(OFFERED_KEY_MAX_MEMBERS + 1)
     for (const done of [
       await publishOfferedPool('example.com', 'recipes', [one], { deps: world.deps }),
       await publishOfferedPool('example.com', meaning, many, { deps: world.deps }),
+      await publishOfferedPool('example.com', meaning, [one], { closure: sigsFrom(OFFERED_CLOSURE_MAX + 1, 1), deps: world.deps }),
       await publishOfferedPool('example.com', meaning, ['not a signature'], { deps: world.deps }),
       await publishOfferedPool('', meaning, [one], { deps: world.deps }),
       await publishOfferedPool('192.168.1.4:8080', meaning, [one], { deps: world.deps }),
@@ -170,6 +267,107 @@ describe('publishOfferedPool', () => {
       expect(done.ok ? '' : done.reason).not.toBe('')
     }
     expect(world.log).toEqual([])
+  })
+
+  it('leaves a list past one page as pages, the first first, and stamps the page holding the newest', async () => {
+    const members = sigsFrom(OFFERED_MAX_MEMBERS + 10, 1)
+    const picture = await atomOf('a picture one names')
+    const held = new Map<string, Uint8Array>(members.map(sig => [sig, enc.encode(sig)]))
+    held.set(picture.sig, picture.bytes)
+    const world = publishWorld(held)
+
+    const done = await publishOfferedPool('example.com', meaning, members, { closure: [picture.sig], deps: world.deps })
+
+    const pages = await offeredListPages(meaning, members)
+    expect(pages).toHaveLength(2)
+    expect(done).toEqual({ ok: true, host: 'example.com', meaning, count: members.length })
+    expect(world.log).toEqual([
+      ...pages.map(page => `put ${page.sig}`),
+      `send example.com ${picture.sig}`,
+      ...members.map(sig => `send example.com ${sig}`),
+      ...pages.map(page => `send example.com ${page.sig}`),
+      `stamp example.com pool:recipe:template ${pages.at(-1)!.sig}`,
+    ])
+    // The bytes kept here read back as the list, the first first.
+    expect(chainOf(pages.at(-1)!.sig, world.held).flatMap(page => page.members)).toEqual(members)
+  })
+
+  it('offers as many members as one key may', async () => {
+    const members = sigsFrom(OFFERED_KEY_MAX_MEMBERS, 1)
+    const world = publishWorld(new Map<string, Uint8Array>(members.map(sig => [sig, enc.encode(sig)])))
+    const done = await publishOfferedPool('example.com', meaning, members, { deps: world.deps })
+    expect(done).toEqual({ ok: true, host: 'example.com', meaning, count: OFFERED_KEY_MAX_MEMBERS })
+    expect(world.log.filter(line => line.startsWith('put '))).toHaveLength(OFFERED_PAGES_MAX)
+  }, 20_000)
+
+  /** A hive that publishes again and again to one host, its own index answering what it stamped last. */
+  const republishing = (members: readonly string[]) => {
+    const world = publishWorld(new Map<string, Uint8Array>(members.map(sig => [sig, enc.encode(sig)])))
+    let stamped: string | null = null
+    world.deps.stamp = async (host, key, sig) => { stamped = sig; world.log.push(`stamp ${host} ${key} ${sig}`); return { ok: true } }
+    world.deps.current = async () => stamped
+    const hold = (sigs: readonly string[]) => { for (const sig of sigs) world.held.set(sig, enc.encode(sig)) }
+    return { world, hold, pages: () => chainOf(stamped, world.held) }
+  }
+
+  it('keeps the order its list was left in, so a Publish that adds members changes only the newest pages', async () => {
+    const first = sigsFrom(3 * OFFERED_MAX_MEMBERS + 1, 1)
+    const { world, hold, pages } = republishing(first)
+    await publishOfferedPool('example.com', meaning, first, { deps: world.deps })
+    const was = pages()
+
+    // The lit tiles read in another order, and two more of them.
+    const added = sigsFrom(2, 100_000)
+    hold(added)
+    const again = [added[0]!, ...[...first].reverse(), added[1]!]
+    world.log.length = 0
+    expect(await publishOfferedPool('example.com', meaning, again, { deps: world.deps })).toEqual({ ok: true, host: 'example.com', meaning, count: first.length + 2 })
+
+    const now = pages()
+    const full = Math.floor((first.length - OFFERED_MAX_MEMBERS) / OFFERED_MAX_MEMBERS)
+    expect(full).toBeGreaterThan(0)
+    expect(now.slice(0, full).map(page => page.sig)).toEqual(was.slice(0, full).map(page => page.sig))
+    expect(now.flatMap(page => page.members)).toEqual([...first, ...added])
+    // Without the list read back, the same Publish would have moved every member to another page.
+    expect((await offeredListPages(meaning, again))[0]!.sig).not.toBe(was[0]!.sig)
+  })
+
+  it('a member taken out changes its own page and the pages after it, never one before', async () => {
+    const first = sigsFrom(3 * OFFERED_MAX_MEMBERS + 1, 1)
+    const { world, pages } = republishing(first)
+    await publishOfferedPool('example.com', meaning, first, { deps: world.deps })
+    const was = pages()
+
+    const gone = was[1]!.members[3]!
+    await publishOfferedPool('example.com', meaning, first.filter(sig => sig !== gone), { deps: world.deps })
+
+    const now = pages()
+    expect(now[0]!.sig).toBe(was[0]!.sig)
+    expect(now[1]!.sig).not.toBe(was[1]!.sig)
+    expect(now.flatMap(page => page.members)).toEqual(first.filter(sig => sig !== gone))
+  })
+
+  it('cuts the list in the order given when its own pages cannot be read back, and leaves no member out', async () => {
+    const members = sigsFrom(2 * OFFERED_MAX_MEMBERS + 1, 1)
+    const { world, pages } = republishing(members)
+    world.deps.current = async () => keyOf('e')
+    const given = [...members].reverse()
+    expect(await publishOfferedPool('example.com', meaning, given, { deps: world.deps })).toMatchObject({ ok: true, count: members.length })
+    expect(pages().map(page => page.sig)).toEqual((await offeredListPages(meaning, given)).map(page => page.sig))
+
+    // An index that cannot be read is the same: the order given, every member offered.
+    world.deps.current = async () => { throw new Error('unreachable') }
+    expect(await publishOfferedPool('example.com', meaning, members, { deps: world.deps })).toMatchObject({ ok: true, count: members.length })
+    expect(pages().flatMap(page => page.members)).toEqual(members)
+  })
+
+  it('reads nothing back for a list of one page', async () => {
+    const members = sigsFrom(OFFERED_MAX_MEMBERS, 1)
+    const { world } = republishing(members)
+    const current = vi.fn(async () => null)
+    world.deps.current = current
+    await publishOfferedPool('example.com', meaning, members, { deps: world.deps })
+    expect(current).not.toHaveBeenCalled()
   })
 
   it('refuses a visitor hive, which cannot publish', async () => {
@@ -327,7 +525,9 @@ describe('readOfferedPool', () => {
 
   it('gives every key its own budget, and the host one total', async () => {
     const world = readWorld()
-    const keys = Array.from({ length: 9 }, (_, at) => keyOf(String(at + 1)))
+    // As many full one-page lists as fill the host, and one key more.
+    const fill = Math.ceil(OFFERED_HOST_MAX_MEMBERS / OFFERED_MAX_MEMBERS)
+    const keys = Array.from({ length: fill + 1 }, (_, at) => (at + 1).toString(16).padStart(64, 'c'))
     world.keys.set('example.com', keys)
     for (const [at, pubkey] of keys.entries()) {
       await world.offer('example.com', pubkey, Array.from({ length: OFFERED_MAX_MEMBERS }, (_, n) => `key ${at} member ${n}`))
@@ -335,11 +535,89 @@ describe('readOfferedPool', () => {
 
     const members = await readOfferedPool('example.com', meaning, { io: world.io })
 
-    // Eight full lists fill the host's 512; the ninth key is not crowded in by the first one.
-    expect(OFFERED_HOST_MAX_MEMBERS).toBe(8 * OFFERED_MAX_MEMBERS)
+    // The full lists fill the host; the last key is not crowded in by the first one.
     expect(members).toHaveLength(OFFERED_HOST_MAX_MEMBERS)
-    expect(new Set(members.map(member => member.pubkey)).size).toBe(8)
-    expect(members.some(member => member.pubkey === keys[8])).toBe(false)
+    expect(new Set(members.map(member => member.pubkey)).size).toBe(fill)
+    expect(members.some(member => member.pubkey === keys[fill])).toBe(false)
+    // Past the total, with nothing found that a key after it holds, the last key's list is never asked for.
+    const lastList = world.roots.get(`example.com|${keys[fill]}`)![offeredRootKey(meaning)]!
+    expect(world.asked).not.toContain(`example.com ${lastList}`)
+  }, 20_000)
+
+  it('reads a list past one page: the page the key names, then each page before it', async () => {
+    const world = readWorld()
+    world.keys.set('example.com', [keyOf('1')])
+    const { sigs } = await world.offerPages('example.com', keyOf('1'), Array.from({ length: 2 * OFFERED_MAX_MEMBERS + 7 }, (_, at) => `row ${at}`))
+
+    const members = await readOfferedPool('example.com', meaning, { io: world.io })
+
+    expect(members).toHaveLength(sigs.length)
+    expect(new Set(members.map(member => member.sig))).toEqual(new Set(sigs))
+    expect(members.every(member => member.pubkey === keyOf('1'))).toBe(true)
+    // The newest first.
+    expect(members.slice(0, OFFERED_MAX_MEMBERS).map(member => member.sig)).toEqual(sigs.slice(-OFFERED_MAX_MEMBERS))
+  }, 20_000)
+
+  it('reads every key\'s newest page before any key\'s older one, within the host\'s total', async () => {
+    const world = readWorld()
+    world.keys.set('example.com', [keyOf('1'), keyOf('2')])
+    const long = await world.offerPages('example.com', keyOf('1'), Array.from({ length: OFFERED_KEY_MAX_MEMBERS }, (_, at) => `long ${at}`))
+    const short = await world.offerPages('example.com', keyOf('2'), ['short 0', 'short 1', 'short 2'])
+
+    const members = await readOfferedPool('example.com', meaning, { io: world.io })
+
+    expect(members).toHaveLength(Math.min(OFFERED_HOST_MAX_MEMBERS, long.sigs.length + short.sigs.length))
+    // The long list does not crowd the short one out: its newest page, then the short list, then its older pages.
+    expect(members.slice(0, OFFERED_MAX_MEMBERS).map(member => member.sig)).toEqual(long.sigs.slice(-OFFERED_MAX_MEMBERS))
+    expect(members.slice(OFFERED_MAX_MEMBERS, OFFERED_MAX_MEMBERS + short.sigs.length).map(member => [member.sig, member.pubkey]))
+      .toEqual(short.sigs.map(sig => [sig, keyOf('2')]))
+  }, 20_000)
+
+  it('reads at most the pages one key\'s list runs to', async () => {
+    const world = readWorld()
+    world.keys.set('example.com', [keyOf('1')])
+    // A list one page longer than any publish leaves, one member a page.
+    const rows = await Promise.all(Array.from({ length: OFFERED_PAGES_MAX + 1 }, (_, at) => atomOf(`page ${at}`)))
+    let older: string | null = null
+    for (const row of rows) {
+      world.atoms.set(`example.com|${row.sig}`, row.bytes)
+      const page = offeredPageBytes(meaning, [row.sig], older)
+      older = await sign(page)
+      world.atoms.set(`example.com|${older}`, page)
+    }
+    world.roots.set(`example.com|${keyOf('1')}`, { [offeredRootKey(meaning)]: older! })
+
+    const members = await readOfferedPool('example.com', meaning, { io: world.io })
+
+    expect(members.map(member => member.sig)).toEqual(rows.slice(1).reverse().map(row => row.sig))
+  })
+
+  it('ends a key\'s list at a page that cannot be read, a forged page or one of another meaning, and keeps what was read', async () => {
+    const world = readWorld()
+    world.keys.set('missing.example', [keyOf('1')])
+    const missing = await world.offerPages('missing.example', keyOf('1'), Array.from({ length: 2 * OFFERED_MAX_MEMBERS + 3 }, (_, at) => `row ${at}`))
+    world.atoms.delete(`missing.example|${missing.pages[1]}`)
+    expect((await readOfferedPool('missing.example', meaning, { io: world.io })).map(member => member.sig))
+      .toEqual(missing.sigs.slice(-OFFERED_MAX_MEMBERS))
+
+    world.keys.set('forged.example', [keyOf('2')])
+    const forged = await world.offerPages('forged.example', keyOf('2'), Array.from({ length: OFFERED_MAX_MEMBERS + 1 }, (_, at) => `row ${at}`))
+    world.atoms.set(`forged.example|${forged.pages[0]}`, offeredPageBytes(meaning, [forged.sigs.at(-1)!]))
+    expect(await readOfferedPool('forged.example', meaning, { io: world.io })).toHaveLength(OFFERED_MAX_MEMBERS)
+
+    // A page of another meaning, though its bytes are its name, is not this list's.
+    world.keys.set('other.example', [keyOf('3')])
+    const stray = await atomOf('a member of another pool')
+    world.atoms.set(`other.example|${stray.sig}`, stray.bytes)
+    const other = offeredPageBytes('mail:template', [stray.sig])
+    const otherSig = await sign(other)
+    world.atoms.set(`other.example|${otherSig}`, other)
+    const [mine] = await world.offer('other.example', keyOf('3'), ['mine'])
+    const head = offeredPageBytes(meaning, [mine!], otherSig)
+    const headSig = await sign(head)
+    world.atoms.set(`other.example|${headSig}`, head)
+    world.roots.set(`other.example|${keyOf('3')}`, { [offeredRootKey(meaning)]: headSig })
+    expect((await readOfferedPool('other.example', meaning, { io: world.io })).map(member => member.sig)).toEqual([mine])
   })
 
   it('reads the own key on the own host even when the ledger has not listed it', async () => {
@@ -373,6 +651,50 @@ describe('readOfferedPool', () => {
     world.io.offerersOf = async () => { throw new Error('unreachable') }
     expect((await readOfferedPool('host.example', meaning, { io: world.io })).map(member => member.sig)).toEqual([primary])
   })
+
+  it('credits a member to the ledger key that offers it on an older page, never to a guest whose newest page was read first', async () => {
+    const world = readWorld()
+    world.keys.set('host.example', [keyOf('1')])
+    world.offerers.set('host.example', [keyOf('2')])
+    const ledger = await world.offerPages('host.example', keyOf('1'), Array.from({ length: OFFERED_MAX_MEMBERS + 5 }, (_, at) => `ledger row ${at}`))
+    expect(ledger.pages).toHaveLength(2)
+    // The guest's one page names the ledger key's oldest member beside a row of its own.
+    const [, own] = await world.offer('host.example', keyOf('2'), ['ledger row 0', 'guest row'])
+    const oldest = ledger.sigs[0]!
+
+    const members = await readOfferedPool('host.example', meaning, { io: world.io })
+
+    expect(members).toHaveLength(ledger.sigs.length + 1)
+    const credited = members.find(member => member.sig === oldest)!
+    expect([credited.pubkey, credited.guest ?? false]).toEqual([keyOf('1'), false])
+    expect(members.filter(member => member.sig !== own).every(member => member.pubkey === keyOf('1') && !member.guest)).toBe(true)
+    expect(members.find(member => member.sig === own)).toMatchObject({ pubkey: keyOf('2'), guest: true })
+    // Its bytes were fetched once, when the guest's page named it, and kept.
+    expect(world.asked.filter(line => line === `host.example ${oldest}`)).toHaveLength(1)
+    expect(dec.decode(credited.bytes)).toBe('ledger row 0')
+  })
+
+  it('past the host\'s total, reads a ledger key\'s older page only to credit what a guest already brought, and fetches no member more', async () => {
+    const world = readWorld()
+    world.keys.set('host.example', [keyOf('1')])
+    world.offerers.set('host.example', [keyOf('2')])
+    const ledger = await world.offerPages('host.example', keyOf('1'), Array.from({ length: OFFERED_KEY_MAX_MEMBERS }, (_, at) => `ledger row ${at}`))
+    // As many guest rows as fill the host before the ledger key's first page is read, the ledger key's oldest
+    // member among them on the guest's newest page.
+    const guestRows = Math.max(1, OFFERED_HOST_MAX_MEMBERS - (OFFERED_KEY_MAX_MEMBERS - OFFERED_MAX_MEMBERS))
+    await world.offerPages('host.example', keyOf('2'), [...Array.from({ length: guestRows - 1 }, (_, at) => `guest row ${at}`), 'ledger row 0'])
+    const firstPage = ledger.sigs.slice(0, OFFERED_MAX_MEMBERS)
+    const oldest = firstPage[0]!
+
+    const members = await readOfferedPool('host.example', meaning, { io: world.io })
+
+    expect(members).toHaveLength(OFFERED_HOST_MAX_MEMBERS)
+    const credited = members.find(member => member.sig === oldest)!
+    expect([credited.pubkey, credited.guest ?? false]).toEqual([keyOf('1'), false])
+    // The ledger key's first page was read for the credit; the host was full, so none of its other members was fetched.
+    expect(world.asked).toContain(`host.example ${ledger.pages[0]}`)
+    expect(firstPage.slice(1).filter(sig => world.asked.includes(`host.example ${sig}`))).toEqual([])
+  }, 20_000)
 
   it('answers an unreachable host, a thrown read and a bare-word meaning with nothing', async () => {
     const world = readWorld()
