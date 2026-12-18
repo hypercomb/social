@@ -33,6 +33,7 @@ import {
   keepTriedViews, readLaneOrientation, readTriedViews, type LaneLayout,
 } from './showcase-lanes'
 import type { LinkIcon, WelcomeLink } from './welcome'
+import { say as sayInLanguage } from '@hypercomb/runtime/root-screen'
 
 const SIG = /^[a-f0-9]{64}$/
 const HOSTNAME = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/
@@ -373,8 +374,10 @@ export const aggregateMatches = (entry: Aggregate, terms: readonly string[]): bo
  *  otherwise enough of the key that a ground-out look-alike cannot pass. */
 export const ownersLabel = (owners: readonly Owner[]): string => {
   const names = owners.map(owner => owner.label || `${owner.pubkey.slice(0, 16)}…`)
-  if (names.length <= 2) return names.join(' and ')
-  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
+  if (names.length < 2) return names[0] ?? ''
+  const pair = { first: names[0]!, second: names[1]! }
+  if (names.length === 2) return sayInLanguage('showcase.owners-pair', '{first} and {second}', pair)
+  return sayCount(names.length - 2, 'showcase.owners-and-more', '{first}, {second} and {count} more', '{first}, {second} and {count} more', pair)
 }
 
 /** The colours a hive with no picture wears — warm, deep and never flat. */
@@ -668,7 +671,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   const headerLinks = options.headerLinks ?? []
   if (headerLinks.length > 0) {
     const nav = el('nav', 'hero-links')
-    nav.setAttribute('aria-label', 'About hypercomb')
+    nav.setAttribute('aria-label', sayInLanguage('showcase.about-hypercomb', 'About hypercomb'))
     for (const link of headerLinks) {
       const button = el('a', 'hero-link')
       button.href = link.href
@@ -706,7 +709,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     join.href = options.swarm
     join.rel = 'noopener'
     const label = el('span')
-    label.textContent = 'Join the swarm'
+    label.textContent = sayInLanguage('showcase.join-the-swarm', 'Join the swarm')
     join.append(iconOf('hive'), label, iconOf('arrow'))
     brand.append(join)
   }
@@ -717,8 +720,8 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   const search = el('input')
   search.type = 'search'
   search.id = 'showcase-search'
-  search.placeholder = 'Search'
-  search.setAttribute('aria-label', 'Search')
+  search.placeholder = sayInLanguage('showcase.search', 'Search')
+  search.setAttribute('aria-label', search.placeholder)
   search.autocomplete = 'off'
   search.spellcheck = false
   // THE ONE INPUT (jwize 2026-11-04: "get rid of the bottom input and follow button … you just have a header search";
@@ -731,7 +734,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   // of the page and names the domain it adds.
   const searchAdd = el('button', 'foot-bar search-add')
   searchAdd.type = 'button'
-  searchAdd.textContent = 'Add domain'
+  searchAdd.textContent = sayInLanguage('showcase.add-domain', 'Add domain')
   searchAdd.hidden = true
   search.enterKeyHint = 'go'
   // The field and its link are one box, so the link sits inside the field's right end and takes no room beside it.
@@ -762,8 +765,8 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   })
   const manageButton = el('button', 'manage-toggle')
   manageButton.type = 'button'
-  manageButton.title = 'Manage'
-  manageButton.setAttribute('aria-label', 'Manage')
+  manageButton.title = sayInLanguage('showcase.manage', 'Manage')
+  manageButton.setAttribute('aria-label', manageButton.title)
   manageButton.setAttribute('aria-pressed', 'false')
   manageButton.append(iconOf('sliders'))
   const setManaging = (on: boolean): void => {
@@ -789,8 +792,8 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   const filesButton = el('button', 'page-files')
   filesButton.hidden = true
   filesButton.type = 'button'
-  filesButton.title = 'Files'
-  filesButton.setAttribute('aria-label', 'Files')
+  filesButton.title = sayInLanguage('showcase.files', 'Files')
+  filesButton.setAttribute('aria-label', filesButton.title)
   filesButton.setAttribute('aria-pressed', 'false')
   filesButton.append(iconOf('folder'))
   const setFilesOpen = (on: boolean): void => {
@@ -804,8 +807,8 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     // A close in the title row: the Files button is not the only way out of the sheet.
     const close = el('button', 'files-close')
     close.type = 'button'
-    close.title = 'Close'
-    close.setAttribute('aria-label', 'Close files')
+    close.title = sayInLanguage('showcase.close', 'Close')
+    close.setAttribute('aria-label', sayInLanguage('showcase.close-files', 'Close files'))
     close.append(iconOf('close'))
     close.addEventListener('click', () => { setFilesOpen(false); filesButton.focus() })
     files.querySelector('.files-head')?.append(close)
@@ -979,7 +982,8 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     const heading = el('h3', 'versions-title')
     heading.textContent = entry.title
     const whose = el('p', 'details-whose')
-    whose.textContent = [entry.kind === 'creation' ? 'Creation' : 'Hive', ownersLabel(lead.owners)].filter(Boolean).join(' · ')
+    whose.textContent = [entry.kind === 'creation' ? sayInLanguage('showcase.kind-creation', 'Creation') : sayInLanguage('showcase.kind-hive', 'Hive'),
+      ownersLabel(lead.owners)].filter(Boolean).join(' · ')
     const titles = el('div', 'details-titles')
     titles.append(heading, whose)
     head.append(miniOf(lead.head, lead.route), titles)
@@ -1008,7 +1012,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
         if (options.onOpenHead) {
           const files = el('button', 'version-files')
           files.type = 'button'
-          files.textContent = 'Files'
+          files.textContent = sayInLanguage('showcase.files', 'Files')
           const head = version.head
           const zone = place.zone
           files.addEventListener('click', () => {
@@ -1022,20 +1026,22 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     }
     if (!list.children.length) {
       const none = el('li', 'version')
-      none.textContent = 'Every domain holds the same version.'
+      none.textContent = sayInLanguage('showcase.every-domain-holds-the-same-version', 'Every domain holds the same version.')
       list.append(none)
     }
     // The way to put it in (or take it out): on this device when a hive of yours answers here, else by
     // handing the switch to the hive that has the key.
     const item = itemOf(entry, row)
     const inside = showcased(entry)
-    const label = inside ? 'Take it out of my showcase' : 'Put it in my showcase'
+    const label = inside ? sayInLanguage('showcase.take-it-out-of-my-showcase', 'Take it out of my showcase')
+      : sayInLanguage('showcase.put-it-in-my-showcase', 'Put it in my showcase')
     let act: HTMLElement | null = null
     if (item && stages()) {
       // Where the owners stage, the sheet stages too: publishing stays the one press across the foot.
       const button = el('button', 'version-act')
       button.type = 'button'
-      button.textContent = inCommunity(entry) ? 'Take it out of my community' : 'Add to my community (only you see it)'
+      button.textContent = inCommunity(entry) ? sayInLanguage('showcase.take-it-out-of-my-community', 'Take it out of my community')
+        : sayInLanguage('showcase.add-to-my-community-only-you-see-it', 'Add to my community (only you see it)')
       button.addEventListener('click', () => { closeVersions(); void stageTile(entry, row) })
       act = button
     } else if (item) {
@@ -1064,9 +1070,10 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     const share = el('button', 'version-share')
     share.type = 'button'
     if (typeof navigator.share === 'function') {
-      share.textContent = 'Share'
+      share.textContent = sayInLanguage('showcase.share', 'Share')
       share.addEventListener('click', () => { void navigator.share({ title: entry.title, url: place.href }).catch(() => undefined) })
-    } else offerCopy(share, place.href, { idle: 'Copy the link', done: 'Link copied' })
+    } else offerCopy(share, place.href, { idle: sayInLanguage('showcase.copy-the-link', 'Copy the link'),
+      done: sayInLanguage('showcase.link-copied', 'Link copied') })
 
     // WHAT IS SAID ABOUT IT: the item's details pool, the author first. Drawn when it arrives; nothing waits on it.
     const said = el('div', 'details-said')
@@ -1094,7 +1101,8 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
         const author = word.by === item.pubkey
         if (!author) {
           const from = el('p', 'details-from')
-          from.textContent = word.by === ownerKey ? 'Your note' : `From ${nameOfKey(word.by)}`
+          from.textContent = word.by === ownerKey ? sayInLanguage('showcase.your-note', 'Your note')
+            : sayInLanguage('showcase.note-from', 'From {name}', { name: nameOfKey(word.by) })
           block.append(from)
         }
         block.append(...partsView(word.parts))
@@ -1105,7 +1113,8 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
       if (others.length) {
         const more = el('details', 'details-more')
         const summary = el('summary')
-        summary.textContent = `${count(others.length, 'more note', 'more notes')} from other people`
+        summary.textContent = sayCount(others.length, 'showcase.more-notes-from-other-people',
+          '{count} more note from other people', '{count} more notes from other people')
         more.append(summary, ...others)
         blocks.push(more)
       }
@@ -1122,27 +1131,30 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     const write = options.owner?.details
     if (item && ownerKey && write && options.readDetails) {
       const label = el('label', 'details-label')
-      label.textContent = item.pubkey === ownerKey ? 'Say more about it' : 'Add your note'
+      label.textContent = item.pubkey === ownerKey ? sayInLanguage('showcase.say-more-about-it', 'Say more about it')
+        : sayInLanguage('showcase.add-your-note', 'Add your note')
       field.rows = 3
       field.maxLength = PART_TEXT_MAX
       field.addEventListener('input', () => { typed = true })
       label.append(field)
       const save = el('button', 'version-save')
       save.type = 'button'
-      save.textContent = 'Save'
+      save.textContent = sayInLanguage('showcase.save', 'Save')
       const told = el('p', 'details-told')
       told.setAttribute('role', 'status')
       save.addEventListener('click', () => {
         save.disabled = true
-        told.textContent = 'Saving…'
+        told.textContent = sayInLanguage('showcase.saving', 'Saving…')
         // Only the part the sheet writes changes: every other part this key named is carried as it is.
         const text = field.value.trim()
         const parts = [...(text ? [{ name: ABOUT_PART, text }] : []), ...own.filter(part => part.name !== ABOUT_PART)]
         void write({ zone: options.self, pubkey: item.pubkey, lineage: item.lineage, parts })
-          .catch(() => ({ ok: false as const, reason: 'failed' }))
+          .catch(() => ({ ok: false as const, reason: sayInLanguage('showcase.failed', 'failed') }))
           .then(result => {
             save.disabled = false
-            told.textContent = result.ok ? (result.changed ? 'Saved.' : 'Nothing changed.') : `Not saved: ${result.reason}`
+            told.textContent = result.ok
+              ? (result.changed ? sayInLanguage('showcase.saved', 'Saved.') : sayInLanguage('showcase.nothing-changed', 'Nothing changed.'))
+              : sayInLanguage('showcase.not-saved', 'Not saved: {reason}', { reason: result.reason })
             if (result.ok) { typed = false; readSaid() }
           })
       })
@@ -1151,7 +1163,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     const acts = el('div', 'details-acts')
     acts.append(...[act, share].filter((node): node is HTMLElement => !!node))
     const where = el('h4', 'details-part')
-    where.textContent = 'Where it differs'
+    where.textContent = sayInLanguage('showcase.where-it-differs', 'Where it differs')
     sheet.replaceChildren(head, said, wrote, acts, where, list)
     sheet.tabIndex = -1
     backdrop.hidden = false
@@ -1201,7 +1213,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   let picking = false
   const pickTile = async (entry: Aggregate, row: string): Promise<void> => {
     if (picking) return
-    if (!options.keepCommunity) { say('This page cannot keep a community.'); return }
+    if (!options.keepCommunity) { say(sayInLanguage('showcase.page-cannot-keep-a-community', 'This page cannot keep a community.')); return }
     const was = picks
     const on = !picked(entry)
     // ONE PER SUBDOMAIN, ON ANY DOMAIN (jwize 2026-11-05; a bare apex counts as one): a tile brought in from a host
@@ -1216,14 +1228,24 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     paint()
     const kept = await options.keepCommunity(picks).catch(() => false)
     picking = false
-    if (!kept) { picks = was; paint(); say(`Could not turn ${entry.title} ${on ? 'on' : 'off'}.`); return }
-    say(`${entry.title} is ${on ? 'on' : 'off'}.`)
+    const titled = { title: entry.title }
+    if (!kept) {
+      picks = was
+      paint()
+      say(on ? sayInLanguage('showcase.could-not-turn-on', 'Could not turn {title} on.', titled)
+        : sayInLanguage('showcase.could-not-turn-off', 'Could not turn {title} off.', titled))
+      return
+    }
+    say(on ? sayInLanguage('showcase.title-is-on', '{title} is on.', titled) : sayInLanguage('showcase.title-is-off', '{title} is off.', titled))
   }
   const tapTile = async (entry: Aggregate, row: string): Promise<void> => {
     if (tapping) return
     const on = !showcased(entry)
     const item = itemOf(entry, row)
-    if (!item) { say(`${entry.title} names no lineage to sign, so it cannot go live from here.`); return }
+    if (!item) {
+      say(sayInLanguage('showcase.no-lineage-to-sign', '{title} names no lineage to sign, so it cannot go live from here.', { title: entry.title }))
+      return
+    }
     // NOTHING TO MINIFY BY HAND (jwize 2026-11-13: "there is no minify or optimizations choices when you deploy these
     // things are done automatically"; "toggle from domain, toggle from off items in community to live, no other
     // interface"). Going live IS the promote: the key that signs it — the hive beside the page, or this phone's own —
@@ -1236,16 +1258,23 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
       const href = onPhone() ? null : showcaseHref(keyHome(), { zone: options.self, pubkey: item.pubkey, lineage: item.lineage, on,
         title: entry.title, back: location.href.split('#')[0]! })
       if (href) { window.open(href, '_blank', 'noopener'); return }
-      say(`Going live is signed with your hive's key, and no hive of yours answers in this browser. To promote ${entry.title} from here, `
-        + `type "keys allow ${options.self}" in your hive and open its link in this browser; or open ${options.self} where your hive runs.`)
+      // The words typed in the hive stay as they are typed: they fill the sentence, never translated.
+      say(sayInLanguage('showcase.going-live-needs-your-hive', 'Going live is signed with your hive\'s key, and no hive of yours answers in '
+        + 'this browser. To promote {title} from here, type "{command}" in your hive and open its link in this browser; or open {domain} '
+        + 'where your hive runs.', { title: entry.title, command: `keys allow ${options.self}`, domain: options.self }))
       return
     }
+    const titled = { title: entry.title }
     tapping = true
     ownerNote.hidden = false
-    ownerNote.textContent = on ? `Optimizing ${entry.title} and putting it in the showcase…` : `Taking ${entry.title} out of the showcase…`
+    ownerNote.textContent = on ? sayInLanguage('showcase.optimizing-into-the-showcase', 'Optimizing {title} and putting it in the showcase…', titled)
+      : sayInLanguage('showcase.taking-out-of-the-showcase', 'Taking {title} out of the showcase…', titled)
     const result = await bridge.toggle({ zone: options.self, pubkey: item.pubkey, lineage: item.lineage, on })
     tapping = false
-    ownerNote.textContent = result.ok ? (on ? `${entry.title} is in the showcase.` : `${entry.title} is out of the showcase.`) : `Not changed: ${result.reason}.`
+    ownerNote.textContent = result.ok
+      ? (on ? sayInLanguage('showcase.title-is-in-the-showcase', '{title} is in the showcase.', titled)
+        : sayInLanguage('showcase.title-is-out-of-the-showcase', '{title} is out of the showcase.', titled))
+      : sayInLanguage('showcase.not-changed', 'Not changed: {reason}.', { reason: result.reason })
     if (result.ok && result.changed) takeLedger(ledgerNow)
   }
   // ── A TAP IS A TOGGLE AND A CONFIRM (jwize 2026-11-05: "You should just be able to click and maybe confirm then it is
@@ -1350,7 +1379,10 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   const stageTile = async (entry: Aggregate, row: string): Promise<void> => {
     const owner = options.owner
     if (staging || publishing || !owner?.stage) return
-    if (!signed?.reached || signed.unreadable) { say('What is published here is not read yet. Try again in a moment.'); return }
+    if (!signed?.reached || signed.unreadable) {
+      say(sayInLanguage('showcase.not-read-yet', 'What is published here is not read yet. Try again in a moment.'))
+      return
+    }
     const into = !inCommunity(entry)
     // A tile only this browser picked goes back out here: the owners' list never named it.
     if (!into && picked(entry)) await pickTile(entry, row)
@@ -1360,7 +1392,10 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     if (!into && showcased(entry) && ownerKey) { await takeOutOne(entry); return }
     if (!into && !(signed.staged ? names(signed.staged.items, entry) : showcased(entry))) return
     const item = itemOf(entry, row)
-    if (into && !item) { say(`${entry.title} names no lineage, so it cannot be shared.`); return }
+    if (into && !item) {
+      say(sayInLanguage('showcase.no-lineage-cannot-be-shared', '{title} names no lineage, so it cannot be shared.', { title: entry.title }))
+      return
+    }
     // ONE PER SUBDOMAIN, ON ANY DOMAIN (jwize 2026-11-05; a bare apex counts as one), as a pick is: a tile brought in from
     // a host that already has one in the community takes that one's place.
     const hostOfEntry = (found: Aggregate, zone: string): string => laneHostOf(placeFor(found, zone).href, zone)
@@ -1381,10 +1416,18 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     let settled: () => void = () => {}
     stageSent = new Promise<void>(resolve => { settled = resolve })
     try {
-      const result = await owner.stage({ zone: options.self, on, off }).catch(() => ({ ok: false as const, reason: 'failed' }))
+      const result = await owner.stage({ zone: options.self, on, off })
+        .catch(() => ({ ok: false as const, reason: sayInLanguage('showcase.failed', 'failed') }))
       staging = false
-      if (!result.ok) { if (signed?.staged === next) signed = was; paint(); say(`Could not share ${entry.title}: ${result.reason}.`); return }
-      say(into ? `${entry.title} is in your community, for you only. Tap it there to share it with every visitor.` : `${entry.title} is out of your community.`)
+      if (!result.ok) {
+        if (signed?.staged === next) signed = was
+        paint()
+        say(sayInLanguage('showcase.could-not-share', 'Could not share {title}: {reason}.', { title: entry.title, reason: result.reason }))
+        return
+      }
+      say(into ? sayInLanguage('showcase.in-your-community-for-you-only',
+        '{title} is in your community, for you only. Tap it there to share it with every visitor.', { title: entry.title })
+        : sayInLanguage('showcase.out-of-your-community', '{title} is out of your community.', { title: entry.title }))
       paint()
       // ONE PER SUBDOMAIN, AND OUT IS AT ONCE: what this one replaces comes out of what visitors read now, since a
       // Publish only adds — inside this stage, so a Publish pressed meanwhile neither refuses it nor runs before it.
@@ -1403,7 +1446,9 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     publishBar.hidden = !changes && !publishing
     // Never dimmed while a stage is being signed (that is seconds on a phone): a press waits for it, then publishes.
     publishBar.disabled = publishing
-    publishBar.textContent = publishing ? 'Publishing your community…' : `Publish my community to every visitor (${count(changes, 'change', 'changes')})`
+    publishBar.textContent = publishing ? sayInLanguage('showcase.publishing-your-community', 'Publishing your community…')
+      : sayCount(changes, 'showcase.publish-my-community-changes',
+        'Publish my community to every visitor ({count} change)', 'Publish my community to every visitor ({count} changes)')
   }
   publishBar.addEventListener('click', () => { void publishCommunity() })
   const publishCommunity = async (): Promise<void> => {
@@ -1414,9 +1459,10 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     await stageSent
     const listed = signed?.staged
     if (!listed) { publishing = false; paint(); return }
-    const result = await owner.publish({ zone: options.self }).catch(() => ({ ok: false as const, reason: 'failed' }))
+    const result = await owner.publish({ zone: options.self })
+      .catch(() => ({ ok: false as const, reason: sayInLanguage('showcase.failed', 'failed') }))
     publishing = false
-    if (!result.ok) { paint(); say(`Not published: ${result.reason}.`); return }
+    if (!result.ok) { paint(); say(sayInLanguage('showcase.not-published', 'Not published: {reason}.', { reason: result.reason })); return }
     // What visitors read now: what was live and what was staged (a Publish only adds; the first record is the staged
     // list itself). The read that follows confirms it, whether or not this press changed anything.
     if (signed?.reached) {
@@ -1424,7 +1470,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
       const items = was ? [...was.items, ...listed.items.filter(item => !was.items.some(row => sameItem(row, item)))] : [...listed.items]
       signed = { ...signed, showcase: { ...(was ?? { zone: options.self, domains: [] }), items } }
     }
-    say('Your community is published. Every visitor sees it now.')
+    say(sayInLanguage('showcase.your-community-is-published', 'Your community is published. Every visitor sees it now.'))
     paint()
     takeLedger(ledgerNow)
   }
@@ -1441,8 +1487,9 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     if (!showcased(entry)) return
     if (canSign()) await tapTile(entry, from)
     // Say where it comes from and the one way out: a browser with no key can only change its own picks.
-    else say(`${entry.title} is in the community every visitor sees on ${options.self}, signed by your key. This browser holds `
-      + 'no key, so it cannot take it out: on a device that has one, turn on Manage, tap it to send it back, then Publish.')
+    else say(sayInLanguage('showcase.this-browser-holds-no-key', '{title} is in the community every visitor sees on {domain}, signed by your '
+      + 'key. This browser holds no key, so it cannot take it out: on a device that has one, turn on Manage, tap it to send it back, then '
+      + 'Publish.', { title: entry.title, domain: options.self }))
   }
   // ONE TAP, THEN ONE BUTTON ACROSS THE FOOT (jwize 2026-11-10: "it should be single click to activate with a red
   // confirm button across the bottom of the phone"; 2026-11-12: "not red like that" — it wears the page's primary). No sheet opens over the tiles: the tap names the tile, the bar says
@@ -1488,9 +1535,12 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     // showcase for the host"). Yes in another domain's row is this browser's pick alone — nothing is signed; going live
     // stays the act on your own domain's tiles.
     const host = row !== options.self
+    const titled = { title: entry.title }
     confirmBar.textContent = host
-      ? (into ? `Add ${entry.title} to my community` : `Take ${entry.title} out of my community`)
-      : (into ? `Put ${entry.title} in my showcase` : `Take ${entry.title} out of my showcase`)
+      ? (into ? sayInLanguage('showcase.add-title-to-my-community', 'Add {title} to my community', titled)
+        : sayInLanguage('showcase.take-title-out-of-my-community', 'Take {title} out of my community', titled))
+      : (into ? sayInLanguage('showcase.put-title-in-my-showcase', 'Put {title} in my showcase', titled)
+        : sayInLanguage('showcase.take-title-out-of-my-showcase', 'Take {title} out of my showcase', titled))
     // WITH THE KEY THE COMMUNITY IS THE PUBLISHED LIST (jwize 2026-11-14: "the community being published live is now
     // the community list on all visitors"; "either side if they have the key can add or remove items"). When a key of
     // yours answers here, a host's tile going into your community is signed into the list every visitor reads; without
@@ -1514,7 +1564,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   const openPublishOne = (entry: Aggregate, from: HTMLElement): void => {
     closeConfirm()
     picksOffered = true
-    confirmBar.textContent = `Publish ${entry.title} to every visitor`
+    confirmBar.textContent = sayInLanguage('showcase.publish-title-to-every-visitor', 'Publish {title} to every visitor', { title: entry.title })
     confirming = () => { void publishOne(entry) }
     confirmFrom = from
     from.classList.add('asking')
@@ -1523,9 +1573,13 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     document.addEventListener('pointerdown', onConfirmAway, true)
   }
   const publishOne = async (entry: Aggregate): Promise<void> => {
-    if (tapping || publishing || staging) { say('A change is still being signed. Try again when it is done.'); return }
+    if (tapping || publishing || staging) {
+      say(sayInLanguage('showcase.change-still-being-signed', 'A change is still being signed. Try again when it is done.'))
+      return
+    }
+    const titled = { title: entry.title }
     // It may have gone live while the bar was up (another device, a read since): nothing to do, and never a take-out.
-    if (showcased(entry)) { say(`${entry.title} is already live.`); return }
+    if (showcased(entry)) { say(sayInLanguage('showcase.already-live', '{title} is already live.', titled)); return }
     // Off a phone with no key yet, the hive is handed it now, while the press still counts as one (a window opened after
     // a wait is blocked); it asks once there and signs.
     if (!ownerKey && !onPhone()) { void askOwner(); await tapTile(entry, options.self); return }
@@ -1534,12 +1588,18 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     const owner = options.owner
     if (!owner || !ownerKey) { await tapTile(entry, options.self); return }
     const current = signed
-    if (!current?.reached || current.unreadable) { say('What is published here is not read yet. Try again in a moment.'); return }
+    if (!current?.reached || current.unreadable) {
+      say(sayInLanguage('showcase.not-read-yet', 'What is published here is not read yet. Try again in a moment.'))
+      return
+    }
     // The creation as staged, when it is: the item a later Publish will keep live.
     const listed = current.staged ?? null
     const stagedAs = listed?.items.find(row => itemsOfEntry(entry).some(item => sameItem(item, row)))
     const item = stagedAs ?? itemOf(entry, options.self)
-    if (!item) { say(`${entry.title} names no lineage, so it cannot go live from here.`); return }
+    if (!item) {
+      say(sayInLanguage('showcase.no-lineage-cannot-go-live', '{title} names no lineage, so it cannot go live from here.', titled))
+      return
+    }
     const first = !current.showcase
     if (owner.stage && !stagedAs && (listed || first)) {
       const base = stagedItems()
@@ -1547,27 +1607,33 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
       signed = { ...current, staged: next }
       staging = true
       paint()
-      const sent = owner.stage({ zone: options.self, on: [item], off: [] }).catch(() => ({ ok: false as const, reason: 'failed' }))
+      const sent = owner.stage({ zone: options.self, on: [item], off: [] })
+        .catch(() => ({ ok: false as const, reason: sayInLanguage('showcase.failed', 'failed') }))
       stageSent = sent
       const result = await sent
       staging = false
-      if (!result.ok) { if (signed?.staged === next) signed = current; paint(); say(`Could not publish ${entry.title}: ${result.reason}.`); return }
+      if (!result.ok) {
+        if (signed?.staged === next) signed = current
+        paint()
+        say(sayInLanguage('showcase.could-not-publish', 'Could not publish {title}: {reason}.', { ...titled, reason: result.reason }))
+        return
+      }
     }
     // No showcase yet: the toggle starts the first record from what visitors see and this one (device-owner.ts
     // toggleChange), and nothing else staged goes live with it — that waits for its own Publish.
-    if (showcased(entry)) { say(`${entry.title} is already live.`); paint(); return }
+    if (showcased(entry)) { say(sayInLanguage('showcase.already-live', '{title} is already live.', titled)); paint(); return }
     tapping = true
-    say(`Optimizing ${entry.title} and putting it live…`)
+    say(sayInLanguage('showcase.optimizing-and-putting-it-live', 'Optimizing {title} and putting it live…', titled))
     const result = await owner.toggle({ zone: options.self, pubkey: item.pubkey, lineage: item.lineage, on: true })
-      .catch(() => ({ ok: false as const, reason: 'failed' }))
+      .catch(() => ({ ok: false as const, reason: sayInLanguage('showcase.failed', 'failed') }))
     tapping = false
-    if (!result.ok) { paint(); say(`Not published: ${result.reason}.`); return }
+    if (!result.ok) { paint(); say(sayInLanguage('showcase.not-published', 'Not published: {reason}.', { reason: result.reason })); return }
     // Lit at once: what visitors read now names it; the read that follows confirms it.
     const now = signed
     if (now?.reached && now.showcase && !now.showcase.items.some(row => sameItem(row, item))) {
       signed = { ...now, showcase: { ...now.showcase, items: [...now.showcase.items, item] } }
     }
-    say(`${entry.title} is live. Every visitor sees it now.`)
+    say(sayInLanguage('showcase.title-is-live', '{title} is live. Every visitor sees it now.', titled))
     paint()
     if (result.changed) takeLedger(ledgerNow)
   }
@@ -1579,7 +1645,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   const openTakeOut = (entry: Aggregate, from: HTMLElement): void => {
     closeConfirm()
     picksOffered = true
-    confirmBar.textContent = `Take ${entry.title} out of my community`
+    confirmBar.textContent = sayInLanguage('showcase.take-title-out-of-my-community', 'Take {title} out of my community', { title: entry.title })
     confirming = () => { void takeOutOne(entry) }
     confirmFrom = from
     from.classList.add('asking')
@@ -1588,21 +1654,32 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     document.addEventListener('pointerdown', onConfirmAway, true)
   }
   const takeOutOne = async (entry: Aggregate, inner = false): Promise<void> => {
-    if (!inner && (tapping || publishing || staging)) { say('A change is still being signed. Try again when it is done.'); return }
-    if (!showcased(entry) && !inCommunity(entry)) { say(`${entry.title} is already out.`); return }
+    if (!inner && (tapping || publishing || staging)) {
+      say(sayInLanguage('showcase.change-still-being-signed', 'A change is still being signed. Try again when it is done.'))
+      return
+    }
+    const titled = { title: entry.title }
+    if (!showcased(entry) && !inCommunity(entry)) { say(sayInLanguage('showcase.already-out', '{title} is already out.', titled)); return }
     // A tile only this browser picked goes back out here: the owners' list never named it.
     if (picked(entry)) await pickTile(entry, options.self)
     // Opened only where a key of yours stages (the tap's route): nothing else signs here.
     const owner = options.owner
     if (!owner?.stage || !ownerKey) return
     const current = signed
-    if (!current?.reached || current.unreadable) { say('What is published here is not read yet. Try again in a moment.'); return }
+    if (!current?.reached || current.unreadable) {
+      say(sayInLanguage('showcase.not-read-yet', 'What is published here is not read yet. Try again in a moment.'))
+      return
+    }
     const items = itemsOfEntry(entry)
     const record = current.showcase
     // Shown because its whole domain is in the community, not as itself: there is no one creation of it to take out.
     if (record && showcased(entry) && !items.some(item => record.items.some(row => sameItem(row, item)))) {
       const whole = entry.zones.find(zone => record.domains.includes(zone))
-      if (whole) { say(`${entry.title} is shown because all of ${whole} is in your community. Take ${whole} out to remove it.`); return }
+      if (whole) {
+        say(sayInLanguage('showcase.shown-because-the-whole-domain-is-in', '{title} is shown because all of {domain} is in your community. '
+          + 'Take {domain} out to remove it.', { ...titled, domain: whole }))
+        return
+      }
     }
     // Out of the staged list first, so its domains' rows show it off and no later Publish brings it back. With no
     // showcase yet the staged list starts from what visitors see, less this one.
@@ -1614,25 +1691,31 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
       signed = { ...current, staged: next }
       staging = true
       paint()
-      const sent = owner.stage({ zone: options.self, on: [], off: items }).catch(() => ({ ok: false as const, reason: 'failed' }))
+      const sent = owner.stage({ zone: options.self, on: [], off: items })
+        .catch(() => ({ ok: false as const, reason: sayInLanguage('showcase.failed', 'failed') }))
       stageSent = sent
       const result = await sent
       staging = false
-      if (!result.ok) { if (signed?.staged === next) signed = current; paint(); say(`Could not take ${entry.title} out: ${result.reason}.`); return }
+      if (!result.ok) {
+        if (signed?.staged === next) signed = current
+        paint()
+        say(sayInLanguage('showcase.could-not-take-out', 'Could not take {title} out: {reason}.', { ...titled, reason: result.reason }))
+        return
+      }
     }
     // Then out of what every visitor reads: each creation of the tile the showcase names. With no showcase yet, the
     // toggle records what visitors see less this one (device-owner.ts toggleChange) — never a Publish of the whole staged
     // list, which would put whatever else is staged live unasked.
     const live = record ? items.filter(item => record.items.some(row => sameItem(row, item))) : items
-    if (!live.length) { say(`${entry.title} is out of your community.`); paint(); return }
+    if (!live.length) { say(sayInLanguage('showcase.out-of-your-community', '{title} is out of your community.', titled)); paint(); return }
     tapping = true
-    say(`Taking ${entry.title} out of your community…`)
+    say(sayInLanguage('showcase.taking-out-of-your-community', 'Taking {title} out of your community…', titled))
     const gone: ShowcaseItem[] = []
     let failed = ''
     let changed = false
     for (const item of live) {
       const result = await owner.toggle({ zone: options.self, pubkey: item.pubkey, lineage: item.lineage, on: false })
-        .catch(() => ({ ok: false as const, reason: 'failed' }))
+        .catch(() => ({ ok: false as const, reason: sayInLanguage('showcase.failed', 'failed') }))
       if (!result.ok) { failed = result.reason; break }
       gone.push(item)
       changed ||= result.changed
@@ -1644,8 +1727,9 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
       signed = { ...now, showcase: { ...now.showcase, items: now.showcase.items.filter(row => !gone.some(item => sameItem(item, row))) } }
     }
     say(failed
-      ? (gone.length ? `${entry.title} is partly out: ${failed}. Tap it again to take the rest out.` : `Not taken out: ${failed}.`)
-      : `${entry.title} is out of your community — off its domains too.`)
+      ? (gone.length ? sayInLanguage('showcase.partly-out', '{title} is partly out: {reason}. Tap it again to take the rest out.', { ...titled, reason: failed })
+        : sayInLanguage('showcase.not-taken-out', 'Not taken out: {reason}.', { reason: failed }))
+      : sayInLanguage('showcase.out-of-your-community-and-its-domains', '{title} is out of your community — off its domains too.', titled))
     paint()
     if (changed) takeLedger(ledgerNow)
   }
@@ -1666,11 +1750,13 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
       })
       if (!waiting.length) return
       picksOffered = true
-      confirmBar.textContent = `Share what this browser kept on every device (${waiting.length})`
+      confirmBar.textContent = sayInLanguage('showcase.share-what-this-browser-kept', 'Share what this browser kept on every device ({count})',
+        { count: String(waiting.length) })
       confirming = () => { void (async () => {
-        const result = await options.owner!.stage!({ zone: options.self, on: waiting, off: [] }).catch(() => ({ ok: false as const, reason: 'failed' }))
-        if (!result.ok) { say(`Not shared: ${result.reason}.`); return }
-        say('What this browser kept is shared on every device.')
+        const result = await options.owner!.stage!({ zone: options.self, on: waiting, off: [] })
+          .catch(() => ({ ok: false as const, reason: sayInLanguage('showcase.failed', 'failed') }))
+        if (!result.ok) { say(sayInLanguage('showcase.not-shared', 'Not shared: {reason}.', { reason: result.reason })); return }
+        say(sayInLanguage('showcase.what-this-browser-kept-is-shared', 'What this browser kept is shared on every device.'))
         takeLedger(ledgerNow)
       })() }
       confirmBar.hidden = false
@@ -1684,7 +1770,8 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     })
     if (!waiting.length) return
     picksOffered = true
-    confirmBar.textContent = `Publish my community to every visitor (${waiting.length})`
+    confirmBar.textContent = sayInLanguage('showcase.publish-my-community-count', 'Publish my community to every visitor ({count})',
+      { count: String(waiting.length) })
     confirming = () => { void (async () => { for (const row of waiting) if (!showcased(row.entry)) await tapTile(row.entry, row.zone) })() }
     confirmBar.hidden = false
     document.addEventListener('keydown', onConfirmKey, true)
@@ -1721,7 +1808,7 @@ ${entry.key}`
       // IN YOUR COMMUNITY, NOT SHARED, SAYS SO (jwize 2026-11-18: "what are the dotted lines. This is so confusing
       // especially on mobile"). A staged tile used to wear a dashed ring and nothing else; it now wears the words.
       const state = el('span', 'hex-state')
-      state.textContent = 'Only you'
+      state.textContent = sayInLanguage('showcase.only-you', 'Only you')
       label.append(name, address, state)
       // How many people own this name — said on the tile only when it is more than one.
       const owners = el('span', 'hex-owners')
@@ -1808,13 +1895,18 @@ ${entry.key}`
     // Somewhere else on the web opens in its own tab; this origin is this site still.
     if (view.tile.origin !== location.origin) { view.tile.target = '_blank'; view.tile.rel = 'noopener' }
     else { view.tile.removeAttribute('target'); view.tile.removeAttribute('rel') }
+    const where = { title: entry.title, address: place.address }
     view.tile.title = row !== options.self || managing
-        ? `${entry.title} · ${place.address} — tap to turn it ${lit ? 'off' : 'on'}, hold for ${row === options.self ? 'more' : 'its domains'}`
-        : `${entry.title} · ${place.address} — tap to visit, hold for more`
+      ? (row === options.self
+        ? (lit ? sayInLanguage('showcase.tile-tap-to-turn-off-hold-for-more', '{title} · {address} — tap to turn it off, hold for more', where)
+          : sayInLanguage('showcase.tile-tap-to-turn-on-hold-for-more', '{title} · {address} — tap to turn it on, hold for more', where))
+        : (lit ? sayInLanguage('showcase.tile-tap-to-turn-off-hold-for-its-domains', '{title} · {address} — tap to turn it off, hold for its domains', where)
+          : sayInLanguage('showcase.tile-tap-to-turn-on-hold-for-its-domains', '{title} · {address} — tap to turn it on, hold for its domains', where)))
+      : sayInLanguage('showcase.tile-tap-to-visit-hold-for-more', '{title} · {address} — tap to visit, hold for more', where)
     view.name.textContent = entry.title
     view.address.textContent = place.address
     view.owners.hidden = entry.owners < 2
-    view.owners.setAttribute('aria-label', count(entry.owners, 'owner', 'owners'))
+    view.owners.setAttribute('aria-label', sayCount(entry.owners, 'showcase.owners', '{count} owner', '{count} owners'))
     view.owners.replaceChildren(iconOf('people'), document.createTextNode(String(entry.owners)))
     return view.tile
   }
@@ -1836,7 +1928,7 @@ ${entry.key}`
       spring = el('div', 'spring')
       const grid = el('div', 'spring-grid')
       const dock = el('div', 'spring-dock')
-      dock.setAttribute('aria-label', 'Dock')
+      dock.setAttribute('aria-label', sayInLanguage('showcase.dock', 'Dock'))
       const home = el('div', 'spring-home')
       home.setAttribute('aria-hidden', 'true')
       spring.append(grid, dock, home)
@@ -1992,7 +2084,7 @@ ${entry.key}`
     comb.style.height = `${height}px`
     comb.style.setProperty('--lw', `${layout.tileWidth}px`)
     comb.style.setProperty('--lh', `${layout.tileHeight}px`)
-    state.turn.title = laneFlat ? 'Pointy-top tiles' : 'Flat-top tiles'
+    state.turn.title = laneFlat ? sayInLanguage('showcase.pointy-top-tiles', 'Pointy-top tiles') : sayInLanguage('showcase.flat-top-tiles', 'Flat-top tiles')
     state.turn.setAttribute('aria-label', state.turn.title)
     state.turn.dataset['flat'] = String(laneFlat)
     if (!state.turn.firstChild) state.turn.innerHTML = '<svg viewBox="-12 -12 24 24" aria-hidden="true" focusable="false"><polygon points="0,-10 8.66,-5 8.66,5 0,10 -8.66,5 -8.66,-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>'
@@ -2115,8 +2207,8 @@ ${entry.key}`
     if (!own) {
       const remove = el('button', 'dex-remove')
       remove.type = 'button'
-      remove.title = `Remove ${zone}`
-      remove.setAttribute('aria-label', `Remove ${zone}`)
+      remove.title = sayInLanguage('showcase.remove-domain', 'Remove {domain}', { domain: zone })
+      remove.setAttribute('aria-label', remove.title)
       remove.append(iconOf('close'))
       remove.addEventListener('click', event => { event.stopPropagation(); void removeDomain(zone) })
       section.append(remove)
@@ -2127,7 +2219,7 @@ ${entry.key}`
   }
   const hosted = el('div', 'hosted')
   const nothing = el('p', 'hosted-nothing')
-  nothing.textContent = 'Nothing matches your search.'
+  nothing.textContent = sayInLanguage('showcase.nothing-matches-your-search', 'Nothing matches your search.')
   // The domains this browser follows: its community, kept on this origin. Yours
   // to add to here, at the foot — a stranger follows nothing and sees only this
   // domain.
@@ -2140,13 +2232,16 @@ ${entry.key}`
   const removeDomain = async (zone: string): Promise<void> => {
     // A row that was only being checked, or was not found, was never kept: removing it is only forgetting it.
     if (pending.has(zone)) pending.delete(zone)
-    else if (options.unfollow && !(await options.unfollow(zone).catch(() => false))) { followNote.textContent = `Could not remove ${zone}.`; return }
+    else if (options.unfollow && !(await options.unfollow(zone).catch(() => false))) {
+      followNote.textContent = sayInLanguage('showcase.could-not-remove-domain', 'Could not remove {domain}.', { domain: zone })
+      return
+    }
     const at = held.indexOf(zone)
     if (at >= 0) held.splice(at, 1)
     rowViews.get(zone)?.section.remove()
     rowViews.delete(zone)
     if (openRow === zone) openRow = options.self
-    followNote.textContent = `Removed ${zone}.`
+    followNote.textContent = sayInLanguage('showcase.removed-domain', 'Removed {domain}.', { domain: zone })
     paint()
   }
   const dropMissing = (except = ''): void => {
@@ -2163,7 +2258,7 @@ ${entry.key}`
   // pages after All. A tab strip names them and a sideways swipe on the list
   // turns them; the accordion beneath stays the master list.
   const pager = el('div', 'pager')
-  pager.setAttribute('aria-label', 'Communities')
+  pager.setAttribute('aria-label', sayInLanguage('showcase.communities', 'Communities'))
   pager.hidden = true
   bandsHost.append(ownerNote, pager, hosted, nothing, followNote)
   /** The shape asked for on the address (`?view=launcher`), or none. */
@@ -2182,7 +2277,7 @@ ${entry.key}`
   // link beside the look's name, there only while the look tried here is not the one a visitor is shown.
   const publishLook = el('button', 'pager-publish')
   publishLook.type = 'button'
-  publishLook.textContent = 'Show visitors this look'
+  publishLook.textContent = sayInLanguage('showcase.show-visitors-this-look', 'Show visitors this look')
   publishLook.hidden = true
   let lookSigning = false
   publishLook.addEventListener('click', () => {
@@ -2190,10 +2285,11 @@ ${entry.key}`
     if (lookSigning || !bridge?.view || !ownerKey) return
     const view = showing()
     lookSigning = true
-    say(`Publishing the ${viewLabel(view)} look…`)
-    void bridge.view({ zone: options.self, view }).catch(() => ({ ok: false as const, reason: 'failed' })).then(result => {
+    say(sayInLanguage('showcase.publishing-the-look', 'Publishing the {look} look…', { look: lookName(view) }))
+    void bridge.view({ zone: options.self, view }).catch(() => ({ ok: false as const, reason: sayInLanguage('showcase.failed', 'failed') })).then(result => {
       lookSigning = false
-      say(result.ok ? `Visitors now see the ${viewLabel(view)} look.` : `Not changed: ${result.reason}.`)
+      say(result.ok ? sayInLanguage('showcase.visitors-now-see-the-look', 'Visitors now see the {look} look.', { look: lookName(view) })
+        : sayInLanguage('showcase.not-changed', 'Not changed: {reason}.', { reason: result.reason }))
       if (result.ok && result.changed) takeLedger(ledgerNow)
       else paint()
     })
@@ -2203,28 +2299,30 @@ ${entry.key}`
   // from then on a tap there publishes. The key never moves; the invite works once and runs out.
   const addPhone = el('button', 'pager-publish pager-phone')
   addPhone.type = 'button'
-  addPhone.textContent = 'Add a phone'
+  addPhone.textContent = sayInLanguage('showcase.add-a-phone', 'Add a phone')
   addPhone.hidden = true
   let inviting = false
   addPhone.addEventListener('click', () => {
     const bridge = options.owner
     if (inviting || !bridge?.invite || !ownerKey) return
     inviting = true
-    say('Making an invite…')
-    void bridge.invite({ zone: options.self }).catch(() => ({ ok: false as const, reason: 'failed' })).then(result => {
+    say(sayInLanguage('showcase.making-an-invite', 'Making an invite…'))
+    void bridge.invite({ zone: options.self }).catch(() => ({ ok: false as const, reason: sayInLanguage('showcase.failed', 'failed') })).then(result => {
       inviting = false
-      if (!result.ok) { say(`No invite: ${result.reason}.`); return }
+      if (!result.ok) { say(sayInLanguage('showcase.no-invite', 'No invite: {reason}.', { reason: result.reason })); return }
       ownerNote.hidden = true
       opener = addPhone
       const heading = el('h3', 'versions-title')
-      heading.textContent = 'Add a phone'
+      heading.textContent = sayInLanguage('showcase.add-a-phone', 'Add a phone')
       const words = el('p', 'invite-words')
       const minutes = Math.max(1, Math.round((result.until - Date.now() / 1000) / 60))
-      words.textContent = `Point the phone's camera at this and tap Allow there. It works once, within ${minutes} minute${minutes === 1 ? '' : 's'}. The phone makes its own key; yours never leaves this device.`
+      words.textContent = sayCount(minutes, 'showcase.invite-works-once',
+        'Point the phone\'s camera at this and tap Allow there. It works once, within {count} minute. The phone makes its own key; yours never leaves this device.',
+        'Point the phone\'s camera at this and tap Allow there. It works once, within {count} minutes. The phone makes its own key; yours never leaves this device.')
       const parts: HTMLElement[] = [heading]
       if (result.code) {
         const code = el('img', 'invite-code')
-        code.alt = 'The invite, as a code for a camera'
+        code.alt = sayInLanguage('showcase.invite-as-a-code-for-a-camera', 'The invite, as a code for a camera')
         code.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(result.code)}`
         parts.push(code)
       }
@@ -2235,8 +2333,10 @@ ${entry.key}`
       copy.type = 'button'
       const copied = el('p', 'invite-words invite-copied')
       copied.setAttribute('role', 'status')
-      const offer = offerCopy(copy, result.link, { idle: 'Copy the link instead', done: 'Link copied' }, done => {
-        copied.textContent = done ? 'The link is copied. To allow another browser on this machine, open it there.' : ''
+      const offer = offerCopy(copy, result.link, { idle: sayInLanguage('showcase.copy-the-link-instead', 'Copy the link instead'),
+        done: sayInLanguage('showcase.link-copied', 'Link copied') }, done => {
+        copied.textContent = done
+          ? sayInLanguage('showcase.link-is-copied-open-it-there', 'The link is copied. To allow another browser on this machine, open it there.') : ''
       })
       void offer.now()
       parts.push(words, copy, copied)
@@ -2249,8 +2349,9 @@ ${entry.key}`
   })
   const hint = el('p', 'pager-hint')
   hint.hidden = true
-  const HINT = 'Swipe sideways for another look. Tap a tile to turn it on or off.'
-  hint.textContent = HINT
+  /** Resolved each time it is drawn: the catalog may arrive after the page is built. */
+  const hintWords = (): string => sayInLanguage('showcase.swipe-for-another-look', 'Swipe sideways for another look. Tap a tile to turn it on or off.')
+  hint.textContent = hintWords()
   /** The template tried on this visit, by community key ('' is All). It wins over the signed one until the page is left. */
   const tried = new Map<string, ShowcaseView>()
   const namedCommunities = (): ShowcaseCommunity[] =>
@@ -2406,10 +2507,10 @@ ${entry.key}`
   //    full row can be the row"): a small empty icon in the shape the offerings wear in this view, and its words.
   //    Never a tile in the comb, never a link. ──
   const phantomRow = el('div', 'phantom-row')
-  phantomRow.title = 'Your first creation will go here'
+  phantomRow.title = sayInLanguage('showcase.your-first-creation-will-go-here', 'Your first creation will go here')
   phantomRow.hidden = true
   const phantomName = el('span', 'phantom-name')
-  phantomName.textContent = 'your first creation'
+  phantomName.textContent = sayInLanguage('showcase.your-first-creation', 'your first creation')
   phantomRow.append(el('span', 'phantom-icon'), phantomName)
   /** Every publish known now — the ledger's, then each domain's pools — one tile per name. */
   const bands = (): Band[] => {
@@ -2522,25 +2623,32 @@ ${entry.key}`
    *  While managing with no named set, the label is the domain whose tiles are open. */
   const paintPager = (communities: readonly ShowcaseCommunity[], shape: ShowcaseView): void => {
     const domains = managing && namedCommunities().length === 0
-    const names = domains ? zoneSets() : ['All', ...communities.map(row => row.name)]
+    const allLabel = sayInLanguage('showcase.all', 'All')
+    const names = domains ? zoneSets() : [allLabel, ...communities.map(row => row.name)]
     const keys = domains ? names : ['', ...communities.map(row => communityKey(row.name))]
     const at = Math.max(0, keys.indexOf(domains ? openRow : page))
-    label.textContent = names[at] ?? 'All'
-    label.setAttribute('aria-label', `${label.textContent}, group ${at + 1} of ${Math.max(1, names.length)}. Press for the next.`)
+    const showingName = names[at] ?? allLabel
+    label.textContent = showingName
+    label.setAttribute('aria-label', sayInLanguage('showcase.group-of-press-for-the-next', '{name}, group {position} of {total}. Press for the next.',
+      { name: showingName, position: String(at + 1), total: String(Math.max(1, names.length)) }))
     templateNote.hidden = !managing
-    templateNote.textContent = managing ? viewLabel(shape) : ''
+    templateNote.textContent = managing ? lookName(shape) : ''
     hint.hidden = !managing
     keyChip.hidden = !ownerKey && !managing
     keyChip.classList.toggle('has-key', !!ownerKey)
-    keyWords.textContent = ownerKey ? 'Your key' : 'No key here'
+    keyWords.textContent = ownerKey ? sayInLanguage('showcase.your-key', 'Your key') : sayInLanguage('showcase.no-key-here', 'No key here')
     keyChip.title = ownerKey
-      ? 'A key of yours signs on this page: what you share here is shared for every visitor, and Only you tiles follow you to your other devices.'
-      : 'No key of yours answers on this page: what you turn on stays in this browser. On your computer, Manage → Add a phone gives this device a key.'
+      ? sayInLanguage('showcase.your-key-signs-on-this-page', 'A key of yours signs on this page: what you share here is shared for every '
+        + 'visitor, and Only you tiles follow you to your other devices.')
+      : sayInLanguage('showcase.no-key-answers-on-this-page', 'No key of yours answers on this page: what you turn on stays in this browser. '
+        + 'On your computer, Manage → Add a phone gives this device a key.')
     publishLook.hidden = !managing || !ownerKey || !options.owner?.view || lookSigning || !!page || shape === (signed?.showcase?.view ?? 'hex')
     addPhone.hidden = !managing || !ownerKey || !options.owner?.invite || onPhone()
     // A phone with no key is told the one thing that gives it one.
     hint.textContent = managing && onPhone() && !ownerKey && !!options.owner && !ownerless
-      ? `${HINT} To publish from this phone, open ${options.self} on your computer, turn on Manage and press Add a phone.` : HINT
+      ? sayInLanguage('showcase.swipe-for-another-look-publish-from-this-phone', 'Swipe sideways for another look. Tap a tile to turn it on or '
+        + 'off. To publish from this phone, open {domain} on your computer, turn on Manage and press Add a phone.', { domain: options.self })
+      : hintWords()
     if (label.parentElement !== pager) pager.replaceChildren(label, templateNote, publishLook, addPhone, hint)
     pager.hidden = !managing && communities.length === 0
     if (pager.hidden) hosted.removeAttribute('aria-labelledby')
@@ -2619,7 +2727,9 @@ ${entry.key}`
       view.toggle.setAttribute('aria-expanded', String(open))
       view.section.hidden = !managing && !own
       const temp = pending.get(zone)
-      view.meta.textContent = temp ? (temp.state === 'checking' ? 'Checking…' : 'Not found') : count(items.length + (own ? links.length : 0), 'tile', 'tiles')
+      view.meta.textContent = temp
+        ? (temp.state === 'checking' ? sayInLanguage('showcase.checking', 'Checking…') : sayInLanguage('showcase.not-found', 'Not found'))
+        : sayCount(items.length + (own ? links.length : 0), 'showcase.tiles', '{count} tile', '{count} tiles')
       view.section.classList.toggle('missing', temp?.state === 'missing')
       if (own) {
         phantomRow.hidden = !(open && phantom)
@@ -2633,10 +2743,14 @@ ${entry.key}`
         return tile
       }), ...doors.map(link => linkTile(link))] : [], own ? shape : base)
       view.empty.hidden = !open || (own ? shown.length > 0 && !unread : total > 0)
-      view.empty.textContent = temp ? (temp.state === 'checking' ? `Checking ${zone}…` : `${zone} was not found — ${temp.reason}`)
-        : own && (!ledgerRead || unread) ? 'Reading what is published here…'
-        : own && signed && !ownerless && (!signed.reached || signed.unreadable) ? 'Could not read what is published here.'
-          : own ? 'Nothing is published here yet.' : `Nothing is published on ${zone} yet.`
+      view.empty.textContent = temp
+        ? (temp.state === 'checking' ? sayInLanguage('showcase.checking-domain', 'Checking {domain}…', { domain: zone })
+          : sayInLanguage('showcase.domain-was-not-found', '{domain} was not found — {reason}', { domain: zone, reason: temp.reason }))
+        : own && (!ledgerRead || unread) ? sayInLanguage('showcase.reading-what-is-published-here', 'Reading what is published here…')
+        : own && signed && !ownerless && (!signed.reached || signed.unreadable)
+          ? sayInLanguage('showcase.could-not-read-what-is-published-here', 'Could not read what is published here.')
+          : own ? sayInLanguage('showcase.nothing-published-here', 'Nothing is published here yet.')
+            : sayInLanguage('showcase.nothing-published-on-domain', 'Nothing is published on {domain} yet.', { domain: zone })
       rows.push(view.section)
     }
     // Re-insert only when the order changed: moving a row takes focus from it.
@@ -2655,15 +2769,15 @@ ${entry.key}`
     const candidate = followCandidate(search.value)
     offered = options.follow && candidate && !held.includes(candidate) && !within(candidate, options.self) ? candidate : ''
     searchAdd.hidden = !offered
-    if (offered) searchAdd.textContent = `Add ${offered}`
+    if (offered) searchAdd.textContent = sayInLanguage('showcase.add-named-domain', 'Add {domain}', { domain: offered })
     const hives = everything.filter(entry => entry.kind === 'hive')
     const creations = everything.length - hives.length
     stats.replaceChildren()
-    for (const [n, icon, one, many] of [[hives.length, 'hive', 'hive', 'hives'],
-      [creations, 'sparkle', 'shared creation', 'shared creations']] as const) {
+    for (const [n, icon, key, one, many] of [[hives.length, 'hive', 'showcase.hives', '{count} hive', '{count} hives'],
+      [creations, 'sparkle', 'showcase.shared-creations', '{count} shared creation', '{count} shared creations']] as const) {
       if (!n) continue
       const row = el('span')
-      row.append(iconOf(icon), document.createTextNode(count(n, one, many)))
+      row.append(iconOf(icon), document.createTextNode(sayCount(n, key, one, many)))
       stats.append(row)
     }
     paintPublish()
@@ -2676,7 +2790,7 @@ ${entry.key}`
     if (!options.follow || following) return
     following = true
     searchAdd.disabled = true
-    followNote.textContent = 'Checking…'
+    followNote.textContent = sayInLanguage('showcase.checking', 'Checking…')
     // The row appears NOW, before the host has been asked, so the person sees what is being looked for.
     const asked = followCandidate(raw)
     const temporary = !!asked && !held.includes(asked) && !within(asked, options.self)
@@ -2687,7 +2801,7 @@ ${entry.key}`
       if (!managing) setManaging(true)
       else paint()
     }
-    const result = await options.follow(raw).catch(() => ({ ok: false as const, reason: 'Could not add it.' }))
+    const result = await options.follow(raw).catch(() => ({ ok: false as const, reason: sayInLanguage('showcase.could-not-add-it', 'Could not add it.') }))
     searchAdd.disabled = false
     following = false
     if (!result.ok) {
@@ -2698,7 +2812,7 @@ ${entry.key}`
     if (asked) pending.delete(asked)
     pending.delete(result.zone)
     if (!held.includes(result.zone)) held.push(result.zone)
-    followNote.textContent = `Added ${result.zone}.`
+    followNote.textContent = sayInLanguage('showcase.added-domain', 'Added {domain}.', { domain: result.zone })
     openRow = result.zone
     // A domain just added is looked at in the filter: Manage turns on to show it.
     if (!managing) setManaging(true)
@@ -2829,7 +2943,15 @@ const READ_AGAIN_MS = 5_000
 /** A page left on screen reads it again this often. */
 const READ_ON_SCREEN_MS = 15_000
 
-const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
+/** A sentence with a count in it, in the visitor's language: `<key>.one` for one, `<key>.other` for any other count,
+ *  `{count}` filled in. The English lines are the fallbacks. */
+const sayCount = (n: number, key: string, one: string, many: string, params: Record<string, string> = {}): string =>
+  n === 1 ? sayInLanguage(`${key}.one`, one, { ...params, count: '1' }) : sayInLanguage(`${key}.other`, many, { ...params, count: String(n) })
+
+/** A look's name in the visitor's language; viewLabel's English is the fallback. */
+const LOOK_KEYS: Record<ShowcaseView, string> = { hex: 'showcase.look-hexagons', launcher: 'showcase.look-launcher',
+  iphone: 'showcase.look-iphone', list: 'showcase.look-list', tiles: 'showcase.look-tiles' }
+const lookName = (view: ShowcaseView): string => sayInLanguage(LOOK_KEYS[view], viewLabel(view))
 
 // A honeycomb, as a mask: one tile of the lattice, repeated.
 const LATTICE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='52' height='90' viewBox='0 0 51.96 90'%3E%3Cpath d='M25.98 0V15L51.96 30V60L25.98 75L0 60V30L25.98 15M25.98 75V90' fill='none' stroke='%23000' stroke-width='1.2'/%3E%3C/svg%3E")`

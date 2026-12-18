@@ -69,7 +69,7 @@ import { writeHostView, type HostView } from './host-view'
 import { manageRecord } from './manage-record'
 import { acquire, installPackage, installedPackageSig, type HostPackage, type InstallOutcome } from './replicate'
 import { builtInEntrances } from './root-screen'
-import { usableEntrances, type Entrance } from '@hypercomb/runtime/root-screen'
+import { say as sayInLanguage, usableEntrances, waitForWords, type Entrance } from '@hypercomb/runtime/root-screen'
 
 /** The two names a host sets its entrances under. */
 export const DEFAULT_ENTRY = { phone: 'mobile', desktop: 'desktop' } as const
@@ -138,6 +138,9 @@ export type DefaultEntryDeps = {
   readonly keep?: (view: HostView) => Promise<boolean>
   /** The host's own view was picked: the front page stands, and the switch goes up. */
   readonly onHost?: () => void
+  /** Load the visitor's language before the question or the first line (main.ts's
+   *  locales.ts): both stand before the runtime loads any catalog. */
+  readonly words?: () => Promise<void>
 }
 
 const STRIP = 'hc-default-entry'
@@ -180,7 +183,7 @@ export const askFirst = (names: readonly string[]): Promise<string | null> => ne
   const title = document.createElement('p')
   title.id = `${CHOICE}-title`
   title.style.cssText = 'margin:0;font-weight:600'
-  title.textContent = 'Open this host as'
+  title.textContent = sayInLanguage('default-entry.open-as', 'Open this host as')
   const row = document.createElement('div')
   row.style.cssText = 'display:flex;gap:.6rem;flex-wrap:wrap'
   const done = (name: string | null): void => { card.remove(); document.removeEventListener('keydown', onKey, true); resolve(name) }
@@ -188,7 +191,8 @@ export const askFirst = (names: readonly string[]): Promise<string | null> => ne
     const button = document.createElement('button')
     button.type = 'button'
     button.dataset['name'] = name
-    button.textContent = name[0]!.toUpperCase() + name.slice(1)
+    // The same words the switch at the foot uses; the choice is still the name.
+    button.textContent = sayInLanguage(`default-entry.view.${name}`, name[0]!.toUpperCase() + name.slice(1))
     button.style.cssText = [
       'flex:1 1 7rem', 'padding:.6rem .9rem', 'font:inherit', 'cursor:pointer', 'border-radius:4px', 'background:rgba(127,127,127,.14)',
       at === 0 ? 'border:1px solid #d9a441;color:#d9a441;font-weight:600' : 'border:1px solid rgba(127,127,127,.4);color:inherit',
@@ -198,7 +202,7 @@ export const askFirst = (names: readonly string[]): Promise<string | null> => ne
   })
   const back = document.createElement('p')
   back.style.cssText = 'margin:0;font-size:12.5px;color:#a8a59d'
-  back.textContent = 'Switch any time with mobile · desktop at the foot of the page, or add ?root to the address.'
+  back.textContent = sayInLanguage('default-entry.switch-back', 'Switch any time with mobile · desktop at the foot of the page, or add ?root to the address.')
   const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') done(null) }
   document.addEventListener('keydown', onKey, true)
   card.append(title, row, back)
@@ -206,7 +210,7 @@ export const askFirst = (names: readonly string[]): Promise<string | null> => ne
   ;(row.firstElementChild as HTMLButtonElement | null)?.focus()
 })
 
-const liveDeps = (rootAsked: boolean, chosen: HostView | null, onHost?: () => void, cacheImportMap?: () => Promise<void>): DefaultEntryDeps => ({
+const liveDeps = (rootAsked: boolean, chosen: HostView | null, onHost?: () => void, cacheImportMap?: () => Promise<void>, words?: () => Promise<void>): DefaultEntryDeps => ({
   installed: installedPackageSig,
   phone: onPhone,
   zone: () => hostZone(location.host),
@@ -223,6 +227,7 @@ const liveDeps = (rootAsked: boolean, chosen: HostView | null, onHost?: () => vo
   chosen,
   keep: writeHostView,
   ...(onHost ? { onHost } : {}),
+  ...(words ? { words } : {}),
 })
 
 /** Which package a name means here: the domain's newest under it first, the host's own entrance under it the floor. */
@@ -253,7 +258,12 @@ const open = async (deps: DefaultEntryDeps, name: string, { pkg, entrance }: Res
 
   let held = 0
   let painting = 0
-  const line = (): string => held ? `Opening ${name}… ${held} files` : `Opening ${name}…`
+  const opening = (): string => sayInLanguage('default-entry.opening', 'Opening {name}…', { name })
+  const line = (): string => held
+    ? sayInLanguage('default-entry.opening-files', 'Opening {name}… {files} files', { name, files: String(held) })
+    : opening()
+  // The switch's desktop press reaches here with no question asked: its line is the first one drawn.
+  if (deps.words) await waitForWords(deps.words)
   deps.say(line())
   const onHeld = (): void => {
     held += 1
@@ -264,7 +274,7 @@ const open = async (deps: DefaultEntryDeps, name: string, { pkg, entrance }: Res
   try { outcome = pkg ? await deps.install(pkg, onHeld) : await deps.installBuiltIn!(entrance!, onHeld) } catch { outcome = { ok: false } as InstallOutcome }
   window.clearTimeout(painting)
   if (!outcome.ok) { deps.say(null); return 'failed' }
-  deps.say(`Opening ${name}…`)
+  deps.say(opening())
   // The restart replays a frozen import map: cache the one this package makes.
   try { await deps.cacheImportMap?.() } catch { /* the boot re-derives it and reloads once */ }
   deps.restart()
@@ -299,7 +309,8 @@ export const enterDefault = async (deps: DefaultEntryDeps): Promise<DefaultEntry
   // The participant may have taken a package by hand while the offer was read.
   if (deps.installed()) return 'not-now'
 
-  // ASK FIRST: nothing below this line runs until the visitor picks.
+  // ASK FIRST: nothing below this line runs until the visitor picks — in the visitor's own language.
+  if (deps.words) await waitForWords(deps.words)
   const name = await deps.choose(names)
   if (name === null || !names.includes(name)) return 'declined'
   if (name === HOST_VIEW_NAME) {
@@ -321,9 +332,9 @@ export const enterDesktop = async (deps: DefaultEntryDeps): Promise<DefaultEntry
 }
 
 /** What the bootstrap hands the entry: whether the root screen was asked for, read before it was shown. */
-export const hostDefaultEntry = (rootAsked: boolean, chosen: HostView | null, onHost?: () => void, cacheImportMap?: () => Promise<void>): Promise<DefaultEntryOutcome> =>
-  enterDefault(liveDeps(rootAsked, chosen, onHost, cacheImportMap)).catch(() => 'failed' as const)
+export const hostDefaultEntry = (rootAsked: boolean, chosen: HostView | null, onHost?: () => void, cacheImportMap?: () => Promise<void>, words?: () => Promise<void>): Promise<DefaultEntryOutcome> =>
+  enterDefault(liveDeps(rootAsked, chosen, onHost, cacheImportMap, words)).catch(() => 'failed' as const)
 
 /** What the switch hands the entry for a desktop press. */
-export const hostEnterDesktop = (cacheImportMap?: () => Promise<void>): Promise<DefaultEntryOutcome> =>
-  enterDesktop(liveDeps(false, 'desktop', undefined, cacheImportMap)).catch(() => 'failed' as const)
+export const hostEnterDesktop = (cacheImportMap?: () => Promise<void>, words?: () => Promise<void>): Promise<DefaultEntryOutcome> =>
+  enterDesktop(liveDeps(false, 'desktop', undefined, cacheImportMap, words)).catch(() => 'failed' as const)

@@ -44,6 +44,11 @@ export type BootstrapContext = {
    *  (the entry's import-map.ts). Handed in because it reads the Store, which
    *  this bundle reaches through IoC and never bundles. */
   cacheImportMap?: () => Promise<void>
+  /** Load the visitor's own language before a screen this bundle draws ahead
+   *  of the runtime (the root screen, the first visit's question). Handed in
+   *  because the catalogs resolve through the entry's locales.ts. Absent from
+   *  an older entry: the screens then speak English, as before. */
+  words?: () => Promise<void>
 }
 
 export type Acquisition = {
@@ -100,7 +105,7 @@ export const boot = (context: BootstrapContext = {}): Acquisition => {
   const press = (next: HostView): void => {
     void writeHostView(next).then(() => {
       if (next === 'mobile') location.reload()
-      else void hostEnterDesktop(context.cacheImportMap)
+      else void hostEnterDesktop(context.cacheImportMap, context.words)
     })
   }
   // On the host's own page the view in effect is mobile; over a running package it is desktop.
@@ -120,10 +125,10 @@ export const boot = (context: BootstrapContext = {}): Acquisition => {
         return
       }
       rootAsked = rootIsAsked()
-      await hostRootScreen(context.cacheImportMap)
+      await hostRootScreen(context.cacheImportMap, context.words)
     },
     defaultEntry: async () => {
-      await hostDefaultEntry(rootAsked, await view(), () => { chosen = Promise.resolve('mobile'); showViewSwitch('mobile', press) }, context.cacheImportMap)
+      await hostDefaultEntry(rootAsked, await view(), () => { chosen = Promise.resolve('mobile'); showViewSwitch('mobile', press) }, context.cacheImportMap, context.words)
     },
     standsAlone: async () => hostStandsAlone(await view()),
   }

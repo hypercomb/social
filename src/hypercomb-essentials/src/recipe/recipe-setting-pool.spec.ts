@@ -291,6 +291,7 @@ describe('what the community offers', () => {
     const asked: string[] = []
     const io: OfferedReadIo = {
       keysOf: async host => [...roots.keys()].filter(key => key.startsWith(`${host}|`)).map(key => key.split('|')[1]),
+      offerersOf: async () => [],
       indexOf: async (host, pubkey) => roots.get(`${host}|${pubkey}`) ?? null,
       atom: async (host, sig) => { asked.push(`${host}|${sig}`); return atoms.get(`${host}|${sig}`) ?? null },
       own: async () => null,

@@ -109,6 +109,25 @@ describe('the switch', () => {
     expect(press).toHaveBeenCalledWith('desktop')
   })
 
+  it('speaks the visitor\'s language, and a press still takes the name', () => {
+    // jwize, 2026-12-09: "translate … the mobile · desktop switch too".
+    const german: Record<string, string> = { 'host-view.label': 'Ansicht', 'host-view.mobile': 'Mobil', 'host-view.desktop': 'Desktop' }
+    ;(globalThis as { ioc?: unknown }).ioc = {
+      get: (key: string) => key === '@hypercomb.social/I18n' ? { t: (word: string) => german[word] ?? word } : undefined,
+    }
+    try {
+      const press = vi.fn()
+      showViewSwitch('desktop', press)
+      expect(buttons().map(button => button.textContent)).toEqual(['Mobil', 'Desktop'])
+      expect(document.querySelector('hc-shim-view-switch')!.shadowRoot!.querySelector('nav')!.getAttribute('aria-label')).toBe('Ansicht')
+      buttons()[0]!.click()
+      expect(press).toHaveBeenCalledWith('mobile')
+    } finally { delete (globalThis as { ioc?: unknown }).ioc }
+    // Without a catalog the words are the names, as before.
+    showViewSwitch('mobile', () => {})
+    expect(buttons().map(button => button.textContent)).toEqual(['mobile', 'desktop'])
+  })
+
   it('never stands on a published website, and comes down when asked', () => {
     ;(globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ = true
     showViewSwitch('mobile', () => {})

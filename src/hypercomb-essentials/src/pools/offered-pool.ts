@@ -12,7 +12,9 @@
 //            no members the key is cleared: a withdrawal, never a delete, so
 //            bytes already on a host stay valid (H4, M3).
 //   GATHERING a reader learns a followed host's publisher keys from its
-//            ledger, reads each key's signed index, takes the key's list and
+//            ledger and from the host's listing of who offers the pool,
+//            sign('pool:<meaning>') (its guests and tenants, whom no ledger
+//            binds), reads each key's signed index, takes the key's list and
 //            fetches every member from that same host. The table is the union
 //            across hosts, one row per signature (M3, P1).
 //
@@ -32,18 +34,22 @@ import { prepareAnchorHosts, publisherKeyHex } from '../sharing/key-list.client.
 import { isPublishNode, originOf, zoneDoor } from '../sharing/zone-door.js'
 import { readBodyCapped } from './bounded-body.js'
 
-/** As many members as one host offers per meaning (sharing/published-pools.ts). */
+/** As many members as one key offers per meaning on one host (sharing/published-pools.ts). */
 export const OFFERED_MAX_MEMBERS = 64
+/** As many members as one read takes from one host, across all its keys. */
+export const OFFERED_HOST_MAX_MEMBERS = 512
 
 const SIG = /^[a-f0-9]{64}$/
 const LIST_MAX_BYTES = 64 * 1024
 const MEMBER_MAX_BYTES = 256 * 1024
 const LEDGER_MAX_BYTES = 1_000_000
+/** A host's listing of who offers one pool: keys, one per line. */
+const OFFERERS_MAX_BYTES = 64 * 1024
 const NAME_MAX = 160
 /** Atoms one publish carries beside its members: what the members name. */
 const CLOSURE_MAX = 512
-/** Publisher keys read on one host, the primary first. */
-const KEYS_MAX = 8
+/** Publisher keys read on one host, the primary first, then its guests (grow, don't cap). */
+export const OFFERED_KEYS_MAX = 32
 /** Hosts one gathering asks. */
 const HOSTS_MAX = 16
 const HOST_TIMEOUT_MS = 6_000
@@ -227,15 +233,23 @@ export interface OfferedMember {
   pubkey: string
   sig: string
   bytes: Uint8Array
+  /** The key is a guest on the host: only its listing of who offers the pool names it, no ledger does. */
+  guest?: true
 }
 
-/** A member of the union across hosts: `host` is the first that offered it, `hosts` every one that did. */
-export type OfferedMemberUnion = OfferedMember & { hosts: string[] }
+/** Who offered a member on one host: the first key there that did, and whether it is a guest. */
+export interface OfferedBy { host: string; pubkey: string; guest?: true }
+
+/** A member of the union across hosts: `host` is the first that offered it, `hosts` every one that
+ *  did, and `offers` who offered it on each of them. */
+export type OfferedMemberUnion = OfferedMember & { hosts: string[]; offers: OfferedBy[] }
 
 /** What a read does its work with. Every part optional: the live one stands in for any left out. */
 export interface OfferedReadIo {
   /** The publisher keys a host's ledger names for it, the primary first. */
   keysOf?(host: string): Promise<readonly string[]>
+  /** The keys a host lists as offering the pool `meaning`, at sign('pool:<meaning>'). */
+  offerersOf?(host: string, meaning: string): Promise<readonly string[]>
   /** One key's verified roots on a host, or null for none or not verified. */
   indexOf?(host: string, pubkey: string): Promise<Record<string, string> | null>
   /** The bytes a host serves under a signature, no larger than `limit`, or null. */
@@ -278,6 +292,21 @@ const liveKeysOf = async (host: string): Promise<readonly string[]> => {
   } catch { return [] }
 }
 
+/** The keys a host lists at sign('pool:<meaning>'): whose signed index there
+ *  names the pool (documentation/pools-guests-and-follower-hosts-plan.md, A3).
+ *  A host without the listing answers 204 or 404, and the ledger alone stands. */
+const liveOfferersOf = async (host: string, meaning: string): Promise<readonly string[]> => {
+  try {
+    const address = await signatureOf(new TextEncoder().encode(offeredRootKey(meaning)))
+    const response = await fetchWithDeadline(`${originOf(host)}/${address}/?held`, { cache: 'no-store' }, { timeoutMs: HOST_TIMEOUT_MS })
+    if (!response.ok || response.status === 204) return []
+    if ((response.headers?.get?.('content-type') ?? '').toLowerCase().includes('text/html')) return []
+    const bytes = await readBodyCapped(response, OFFERERS_MAX_BYTES)
+    if (!bytes) return []
+    return new TextDecoder().decode(bytes).split('\n').map(line => line.trim().toLowerCase()).filter(key => SIG.test(key))
+  } catch { return [] }
+}
+
 const liveIndexOf = async (host: string, pubkey: string): Promise<Record<string, string> | null> => {
   const read = await fetchHiveIndex(host, pubkey).catch(() => null)
   return read?.ok ? read.manifest.roots : null
@@ -304,12 +333,20 @@ const liveOwn = async (): Promise<{ host: string; pubkey: string } | null> => {
   return host && SIG.test(pubkey) ? { host, pubkey } : null
 }
 
+/** The live read functions, every one present: what a caller wraps (to read a
+ *  ledger or an index once across many meanings) and hands back as `io`. */
+export const liveOfferedReadIo = (): Required<OfferedReadIo> =>
+  ({ keysOf: liveKeysOf, indexOf: liveIndexOf, atom: liveAtom, own: liveOwn, offerersOf: liveOfferersOf })
+
 /**
  * The members one host offers of the pool `meaning`: its ledger's publisher
- * keys (and the participant's own key on their own host, so their offer reads
- * back before the ledger lists them), each key's list, each member fetched and
- * kept only when its bytes hash to its name. At most OFFERED_MAX_MEMBERS, once
- * each, the first key that offered one named beside it. Never throws.
+ * keys, then the keys it lists as offering the pool (its guests), and the
+ * participant's own key on their own host, so their offer reads back before
+ * the ledger lists them: at most OFFERED_KEYS_MAX keys. Each key's list, each
+ * member fetched and kept only when its bytes hash to its name. At most
+ * OFFERED_MAX_MEMBERS from a key and OFFERED_HOST_MAX_MEMBERS from the host,
+ * once each, the first key that offered one named beside it, marked `guest`
+ * when only the host's listing names that key. Never throws.
  */
 export async function readOfferedPool(
   host: string,
@@ -328,26 +365,38 @@ export async function readOfferedPool(
       return bytes && bytes.byteLength <= max && await signatureOf(bytes) === sig ? bytes : null
     }
 
-    const listed = (await (io.keysOf ?? liveKeysOf)(zone).catch(() => [] as readonly string[])).slice(0, KEYS_MAX)
+    const [ledger, offerers] = await Promise.all([
+      (io.keysOf ?? liveKeysOf)(zone).catch(() => [] as readonly string[]),
+      (io.offerersOf ?? liveOfferersOf)(zone, meaning).catch(() => [] as readonly string[]),
+    ])
+    const normal = (keys: readonly string[]): string[] =>
+      keys.map(key => String(key ?? '').trim().toLowerCase()).filter(key => SIG.test(key))
+    // The ledger's keys first (its primary leads), then the host's guests.
+    const listed = [...new Set([...normal(ledger), ...normal(offerers)])].slice(0, OFFERED_KEYS_MAX)
     const own = await (io.own ?? liveOwn)().catch(() => null)
-    const keys = [...new Set([...listed, ...(own && zoneDoor(own.host) === zone ? [own.pubkey] : [])]
-      .map(key => String(key ?? '').trim().toLowerCase()).filter(key => SIG.test(key)))]
+    const keys = [...new Set([...listed, ...normal(own && zoneDoor(own.host) === zone ? [own.pubkey] : [])])]
+
+    // A guest: a key only the host's listing names, never its ledger, never the reader's own.
+    const bound = new Set([...normal(ledger), ...normal(own && zoneDoor(own.host) === zone ? [own.pubkey] : [])])
 
     const key = offeredRootKey(meaning)
+    // Every key's index at once, a few at a time; the lists are then taken in key order.
+    const indexes = await mapBounded(keys, HOST_CONCURRENCY, pubkey => indexOf(zone, pubkey).catch(() => null))
     const found = new Map<string, OfferedMember>()
-    for (const pubkey of keys) {
-      if (found.size >= OFFERED_MAX_MEMBERS) break
-      const roots = await indexOf(zone, pubkey).catch(() => null)
-      const listSig = String(roots?.[key] ?? '').toLowerCase()
+    for (const [at, pubkey] of keys.entries()) {
+      if (found.size >= OFFERED_HOST_MAX_MEMBERS) break
+      const listSig = String(indexes[at]?.[key] ?? '').toLowerCase()
       if (!SIG.test(listSig)) continue
       const list = await verified(listSig, LIST_MAX_BYTES)
       const members = list ? offeredMembersOf(list, meaning) : null
       if (!members) continue
-      const wanted = members.filter(sig => !found.has(sig)).slice(0, OFFERED_MAX_MEMBERS - found.size)
+      // Each key has its own budget (its list is at most OFFERED_MAX_MEMBERS), the host one total.
+      const wanted = members.filter(sig => !found.has(sig)).slice(0, OFFERED_HOST_MAX_MEMBERS - found.size)
       const fetched = await mapBounded(wanted, HOST_CONCURRENCY, sig => verified(sig, limit))
-      wanted.forEach((sig, at) => {
-        const bytes = fetched[at]
-        if (bytes) found.set(sig, { host: zone, pubkey, sig, bytes })
+      const guest = !bound.has(pubkey)
+      wanted.forEach((sig, place) => {
+        const bytes = fetched[place]
+        if (bytes) found.set(sig, { host: zone, pubkey, sig, bytes, ...(guest ? { guest: true } : {}) })
       })
     }
     return [...found.values()]
@@ -357,7 +406,8 @@ export async function readOfferedPool(
 /**
  * The pool `meaning` as the union of what these hosts offer: at most sixteen
  * hosts, a few at once, one row per signature. A member keeps the first host
- * that offered it, in the order the hosts were given, and names them all.
+ * that offered it, in the order the hosts were given, and names them all,
+ * with the key that offered it on each.
  */
 export async function readOfferedPools(
   hosts: readonly string[],
@@ -370,8 +420,10 @@ export async function readOfferedPools(
   for (const members of answers) {
     for (const member of members ?? []) {
       const held = union.get(member.sig)
-      if (held) { if (!held.hosts.includes(member.host)) held.hosts.push(member.host) }
-      else union.set(member.sig, { ...member, hosts: [member.host] })
+      const by: OfferedBy = { host: member.host, pubkey: member.pubkey, ...(member.guest ? { guest: true as const } : {}) }
+      if (held) {
+        if (!held.hosts.includes(member.host)) { held.hosts.push(member.host); held.offers.push(by) }
+      } else union.set(member.sig, { ...member, hosts: [member.host], offers: [by] })
     }
   }
   return [...union.values()]

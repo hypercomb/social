@@ -1,4 +1,4 @@
-# Solomon's Key — story add-ons
+# Hexwright: story add-ons
 
 A story add-on is a participant's piece of the world: places they made — walked
 worlds, overhead chambers, side-view caverns — and the **seats** that plug them
@@ -7,13 +7,17 @@ in a place can be an entrance: a door, a signpost, a tablet, a chest, a stone in
 a room's wall, a patch of open air. What becomes an entrance is decided by the
 seat, never by what kind of thing it is.
 
-Code: `hypercomb-essentials/src/games/solomon/story-addons.ts` (reading and
-seating), `mossback.story.ts` (the worked example), `tile-surface.ts` (where the
-tiles live).
+Code, under `hypercomb-essentials/src/games/solomon/`: `places/story-addons.ts`
+(reading and seating), `places/mossback.story.ts` (the worked example),
+`hive/story-tiles.ts` and `hive/tile-surface.ts` (where the tiles live). The
+game as a whole, and why its stored words keep their spelling:
+`documentation/hexwright.md`.
 
 ## Where an add-on lives
 
-Under the game's own branch in the hive, beside its rooms and its menu:
+Under the game's own branch in the hive, beside its rooms and its menu. The
+branch and the layer field keep their first names (`solomon-maze-v1`,
+`solomonStory`): they are persisted words, and saved data never heals.
 
 ```
 solomon-maze-v1/
@@ -70,21 +74,25 @@ Plain data, JSON-shaped:
 
 - `id`, and every place id: `^[a-z0-9-]{1,64}$`. A place id must be **new** —
   nothing that already stands can be redefined.
-- `worlds` read through `sanitizeWorld` (worlds.ts): ground, people, signs,
-  caches, doors, groves — no shrines, riddles or sealed caverns, which belong to
-  the valley's own story.
+- `worlds` read through `sanitizeWorld` (`places/worlds.ts`): ground, people,
+  signs, caches, doors, groves — no shrines, riddles or sealed caverns, which
+  belong to the valley's own story. A door or area may carry a `look` word; a
+  look the game does not know is dropped and the door reads as before, never
+  refused.
 - `chambers` read through the same build every authored chamber goes through
   (`buildChamber`) and must be arrivable; the map's glyphs are the chamber
   legend's; a chamber may carry `foes`.
 - `caverns` are ASCII plans drawn exactly like the game's own (`drawCavern`):
   `art` lines of equal width with one `<` mouth, optional `>` deeper, `:` deep
   finds; `finds` a second layer of item glyphs.
-- `labyrinths` are rooms on the labyrinth engine — Solomon's Key rooms, as
-  the Designer saves them: each room's `level` reads through the Designer's
+- `labyrinths` are side-on rooms on the rooms' engine, as the Designer saves
+  them: each room's `level` reads through the Designer's
   own `sanitizeLevel` and must run; `doors` pair room to room
   (`targetRoomId`/`targetDoorId` by the rooms' short ids) and may be
   `keyed`; room ids are namespaced under the labyrinth's (`<labyrinth>-<room>`);
-  no sigil relics or gates — those are the valley's own story. A labyrinth
+  no sigil relics or gates — those are the valley's own story. These rooms
+  play by the classic rules; the Tower's rules, dangers and bosses are never
+  part of an add-on. A labyrinth
   is a **place of its own** (kind `labyrinth`, id = the labyrinth's): seat
   it with `{ "place": "<labyrinth id>" }`. (Never an arrival of the valley's
   one labyrinth place — whose own squares seat other places — or a place
@@ -96,25 +104,36 @@ Plain data, JSON-shaped:
   really has; nothing may be seated behind it yet; `arrive` names one of the
   seated place's arrivals when it has several.
 - The whole bundle may weigh at most 256 KB serialized.
+- The vocabulary of a bundle is version 1 and stays so: the Tower's own
+  words (its rooms' danger, boss and glyph words) are not part of it.
 
 Anything wrong anywhere refuses the **whole** add-on; the game says why, once,
 and goes on without it. Refusals: unreadable bundle; a place name that already
-stands; a seat behind a taken entrance; an entrance the host does not have; a
+stands (every built-in Hexwright place added since the Tower is named
+`hexwright-…`, so a bundle that already named a place `tower`, `chart-room` or
+`the-lookout` still installs); a seat behind a taken entrance; an entrance the host does not have; a
 place nobody knows; and a story that would put a place inside itself (the seats
 are checked with `validateStory` together with the built-in story).
 
 ## The worked example
 
-`mossback.story.ts`: one world, **The Mossback** — the ridge the Greenwood's
+`places/mossback.story.ts`: one world, **The Mossback** — the ridge the Greenwood's
 signpost names — seated behind that very signpost (`greenwood/grove-gate-sign`).
 It carries a shepherd, a cairn, a kite's nest and a shut mine (`old-mine`) —
 and behind the mine's timbers, the worked example of a **room** as an add-on:
-one Solomon's Key room (a key, a goblin, bricks) drawn as the Designer would
-save it, seated as the labyrinth `mossback-mine`. The Sump's down-stair stays
-seated by nobody: the open invitation.
+one side-on room (a key, a Bramble imp, which the bundle names by its kind
+word `goblin`, and bricks) drawn as the Designer would save it, seated as the
+labyrinth `mossback-mine`. Its bytes never change: an add-on already in a hive
+must keep reading the same. The Sump's down-stair stays seated by nobody: the
+open invitation.
 
 ## What an add-on cannot do (yet)
 
 - Redefine or reseat a built-in place, or an entrance the story already uses.
 - Carry attainment rows or guide steps; its places show in crumbs, saves and
   the found-set only.
+- Seat anything inside the Tower: it holds no entrances in this release.
+- Carry a picture scene, or travel to another host as offered content. Places
+  and scenes offered by other hosts, and offering your own, come in a later
+  release (`documentation/hexwright.md`, "What follows in a later release");
+  in this release an add-on travels as a tile, plugged by its signature.

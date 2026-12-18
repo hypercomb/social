@@ -109,7 +109,7 @@ jobs:
 
       - name: Install workspace dependencies
         working-directory: src
-        run: npm install
+        run: npm ci
 
       - name: Build hypercomb-core
         working-directory: src
