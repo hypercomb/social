@@ -220,6 +220,17 @@ service = "hypercomb-meet-open"
 binding = "MEET"
 service = "hypercomb-meet"
 
+# MEETINGS ON A ZONE (off until all of this is set). SESSION_ORIGIN names the
+# one zone root that opens /session; SESSION_HOSTS lists the keys that may ask
+# the invitation door (/session/invite) for a pass, beside that zone's
+# operator. They also need a private bucket bound as SESSION_STORE and a
+# secret of 32 characters or more: `wrangler secret put SESSION_SECRET`.
+#   [[r2_buckets]]
+#   binding = "SESSION_STORE"
+#   bucket_name = "<a private bucket, never the content one>"
+#   SESSION_ORIGIN = "https://jwize.com"
+#   SESSION_HOSTS = '["<host key, 64 hex>"]'
+
 [vars]
 # WHO SPEAKS FOR A ZONE (worker.js siteOperators): the operator's signed index
 # may list pools for every door here (`hosts list <meaning> @hypercomb.com`)

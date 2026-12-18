@@ -52,7 +52,9 @@ import { INSTANCE_HEAD_KEY, INSTANCE_HEAD_PATH, formatInstanceHead, parseInstanc
 import { KEY_LIST_MEANING } from '../../hypercomb-core/src/core/key-list.ts'
 import { publicationAdapter } from './publication-adapter.js'
 import { defaults as sessionDefaults } from './session-contract.js'
-import { handleSession } from './session.js'
+import { handleSession, invite as sessionPass } from './session.js'
+import { inviteDoorPage } from './session-invite-page.js'
+import { qrSvg } from '../../hypercomb-essentials/src/sharing/qr-code.ts'
 import { keyLists } from './key-lists.js'
 
 const SIG_RE = /^[0-9a-f]{64}$/
@@ -5696,6 +5698,40 @@ async function tenantOf(env, pubkey, now) {
   return { record, plan, standing: tenantStanding(record, env, now) }
 }
 
+// ── the invitation door ──────────────────────────────────────────────────────
+//
+// A meeting on a zone starts with a pass signed by the host's secret. The
+// door hands one out only to a key that hosts meetings here: the zone's
+// operator, or a key the operator lists in SESSION_HOSTS. The secret never
+// leaves the worker; the caller proves itself with one signed request.
+function sessionHosts(env, zone) {
+  let listed
+  try { listed = JSON.parse(String(env.SESSION_HOSTS || '[]')) } catch { listed = [] }
+  return [
+    ...siteOperators(env).filter(([name]) => name === zone).map(([, operator]) => operator),
+    ...(Array.isArray(listed) ? listed : []).map((key) => String(key || '').trim().toLowerCase()).filter((key) => SIG_RE.test(key)),
+  ]
+}
+
+async function sessionInvite(request, env, origin, zone, readCapped) {
+  if (request.method === 'GET') return inviteDoorPage()
+  if (request.method !== 'POST') return text(405, 'an invitation is asked for with POST')
+  if (!env.SESSION_STORE || !(String(env.SESSION_SECRET || '').length >= 32)) return text(503, 'meetings are not set up on this host')
+  const auth = await verifyNip98(request, parseAuthEvent(request), 'POST', env)
+  if (!auth.ok) return text(401, auth.reason)
+  if (!sessionHosts(env, zone).includes(auth.pubkey)) return text(403, 'only the keys that host meetings here issue invitations')
+  const bytes = await readCapped(request, 200)
+  let input
+  try { input = JSON.parse(new TextDecoder().decode(bytes)) } catch { return text(400, 'an invitation is {seats, hours}') }
+  const { seats, hours } = input || {}
+  if (!Number.isInteger(seats) || seats < 1 || seats > 50 || !Number.isInteger(hours) || hours < 1 || hours > 24) {
+    return text(400, 'an invitation is {seats: 1 to 50, hours: 1 to 24}')
+  }
+  const expires = Date.now() + hours * 3600000
+  const link = await sessionPass(origin, env.SESSION_SECRET, expires, seats)
+  return json(200, { link, qr: qrSvg(link), expires, seats }, { 'Cache-Control': 'no-store' })
+}
+
 const isOperator = (env, pubkey) => siteOperators(env).some(([, operator]) => operator === pubkey)
 
 // GET /plans — what this host offers, newest terms last: every member of the
@@ -8279,6 +8315,7 @@ const router = {
     })(request)
     if (sessionsHere && method === 'GET' && /^\/[a-f0-9]{64}$/.test(pathname)
         && request.headers.get('authorization')?.startsWith('Session ')) return handleSession(request,env,readCapped)
+    if (sessionsHere && pathname === '/session/invite' && !await cardDoorAt()) return sessionInvite(request, env, requestUrl.origin, requestUrl.hostname.toLowerCase(), readCapped)
     if (sessionsHere && pathname === '/session' && !await cardDoorAt()) return handleSession(request, env, readCapped)
     if (sessionsHere && pathname === '/' + await poolAddress('requirements:records') + '/' && !await cardDoorAt()) {
       return sessionShapes()
