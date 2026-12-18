@@ -13,7 +13,9 @@
     // Core's sources join the program, and a spec reaches into scripts/.
     "rootDir": "..",
     "paths": {
-      "@hypercomb/core": ["../hypercomb-core/src/index.ts"]
+      "@hypercomb/core": ["../hypercomb-core/src/index.ts"],
+      // A spec may load runtime's store to test against it; modules never do.
+      "@hypercomb/runtime/*": ["../hypercomb-runtime/src/*"]
     }
   }
 }
