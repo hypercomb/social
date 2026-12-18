@@ -9,10 +9,12 @@ export async function signature(text) {
 // enforced by the host before calling the adapter, independently of CORS.
 export const RECORD_REQUIREMENTS = 'requirements:records'
 export function publicationAdapter({ offers, read, lookup, write, origin='*', session=false, authoring={} }) {
-  const { catalog, complete } = contracts()
+  const { catalog, complete, template } = contracts()
   const needs = catalog(offers)
   const descriptions=Promise.all(needs.map(async need=>{
-    const body=JSON.stringify({need,access:session?'session':write?'write':'read',authoring:authoring[need.meaning]})
+    // The template signature rides beside the name, so any app can tell
+    // that two differently named pools hold the same kind of record.
+    const body=JSON.stringify({need,template:await signature(JSON.stringify(template(need))),access:session?'session':write?'write':'read',authoring:authoring[need.meaning]})
     return {body,sig:await signature(body)}
   }))
   const headers = { 'Access-Control-Allow-Origin':origin, 'Access-Control-Allow-Methods':'GET, HEAD, PUT, OPTIONS',

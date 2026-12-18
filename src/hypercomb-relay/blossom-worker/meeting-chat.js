@@ -100,7 +100,7 @@ nav{flex:none}
   {headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; img-src data: blob:; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}})
 }
 
-function client({valid,complete,catalog},skin){
+function client({valid,complete,catalog,template,fits,token},skin){
  const $=id=>document.getElementById(id)
  const thread=$('thread'),box=document.querySelector('textarea'),footer=document.querySelector('footer')
  const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('')
@@ -304,6 +304,7 @@ function client({valid,complete,catalog},skin){
    }))
    if(!rows.length)return []
    const needs=catalog(rows.map(r=>r.need))
+   for(const need of needs)shapes.set(need,await digest(JSON.stringify(template(need))))
    return needs.map((need,index)=>{
      const same=state.offers.find(n=>domain(n)===name&&JSON.stringify(n)===JSON.stringify(need))
      if(same && rows[index].access==='session')return same
@@ -326,27 +327,106 @@ function client({valid,complete,catalog},skin){
    for(const items of results.values())for(const item of items)all.add(item)
    return [...all]
  }
+ async function publicRows(need,ids){
+   const {name}=remote.get(need)
+   if(!ids){
+     const listing=await publicText(name,(await digest(need.meaning))+'/?held')
+     ids=[...new Set(listing.trim().split(/\s+/).filter(Boolean))].slice(0,20)
+   }
+   if(ids.some(s=>!/^[a-f0-9]{64}$/.test(s)))throw Error()
+   const rows=await Promise.all(ids.map(async sig=>{
+     const raw=await publicText(name,sig)
+     if(await digest(raw)!==sig)throw Error()
+     const values=JSON.parse(raw)
+     return complete(need,values)?values:null
+   }))
+   return rows.filter(Boolean)
+ }
+ function showRows(layout){
+   let index=state.views.findIndex(v=>v.publicTitle===layout.publicTitle)
+   if(index<0){index=state.views.push(layout)-1;$('layout').add(new Option(layout.title))}
+   else state.views[index]=layout
+   $('layout').selectedIndex=index;mode(true);board()
+ }
  async function publicView(need,ids){
    const {name}=remote.get(need)
    try{
-     if(!ids){
-       const listing=await publicText(name,(await digest(need.meaning))+'/?held')
-       ids=[...new Set(listing.trim().split(/\s+/).filter(Boolean))].slice(0,20)
-     }
-     if(ids.some(s=>!/^[a-f0-9]{64}$/.test(s)))throw Error()
-     const rows=await Promise.all(ids.map(async sig=>{
-       const raw=await publicText(name,sig)
-       if(await digest(raw)!==sig)throw Error()
-       const values=JSON.parse(raw)
-       return complete(need,values)?values:null
-     }))
      const title=name+' · '+need.meaning
-     let index=state.views.findIndex(v=>v.publicTitle===title)
-     const layout={title,publicTitle:title,rows:rows.filter(Boolean),need}
-     if(index<0){index=state.views.push(layout)-1;$('layout').add(new Option(title))}
-     else state.views[index]=layout
-     $('layout').selectedIndex=index;mode(true);board()
+     showRows({title,publicTitle:title,rows:await publicRows(need,ids),need})
    }catch{say('Could not verify the public records on '+name+'.')}
+ }
+
+ // The template is the starting point. Traits are the words this participant
+ // holds, kept on this device. A template is open when every trait it asks
+ // for is held, and every pool made from one template holds the same records.
+ const traitsKey='hypercomb-session:traits'
+ const traits=new Map(Object.entries(JSON.parse(localStorage.getItem(traitsKey)||'{}')).filter(([word,value])=>token(word)&&typeof value==='string'&&value.length<=500))
+ const saveTraits=()=>localStorage.setItem(traitsKey,JSON.stringify(Object.fromEntries(traits)))
+ const shapes=new WeakMap()
+ const shapeOf=need=>remote.has(need)?shapes.get(need):state.templates?.[need.meaning]
+ const peers=need=>allActions().filter(other=>shapeOf(other)&&shapeOf(other)===shapeOf(need))
+ function heldValue(field,word){
+   const text=traits.get(word)
+   if(!text)return
+   const value=field.choices?field.choices.find(c=>c.toLowerCase()===text.toLowerCase()):'min' in field?Number(text):text
+   return valid(field,value)?value:undefined
+ }
+ async function match(){return (await api('match',{traits:[...traits.keys()]})).eligible}
+ async function templates(){
+   const words=[...traits.keys()],eligible=await match()
+   const rows=allActions().map(need=>{
+     const info=remote.get(need)
+     return {need,shape:shapeOf(need)||'',writable:!info||info.access==='write',
+       open:info?info.access==='write'&&fits(template(need),words):eligible.includes(need.meaning)}
+   })
+   rows.sort((a,b)=>b.open-a.open||a.shape.localeCompare(b.shape))
+   const ready=rows.filter(r=>r.open).length
+   say(!traits.size?'You haven’t added any traits yet, so only templates that ask for nothing are open. Type “trait name Ada” to add one.':
+     ready+(ready===1?' template is':' templates are')+' open to your traits · '+words.join(' · ')+'.')
+   list('Templates',rows.map(({need,shape,open,writable})=>{
+     const wants=Object.keys(need.fields),lacking=wants.filter(word=>!traits.has(word))
+     const shared=rows.filter(r=>r.shape===shape).length-1
+     return {group:(open?'Eligible · ':'Not yet · ')+wants.join(' + '),name:need.description,
+       detail:domain(need)+' · '+need.meaning+(lacking.length?' · add '+lacking.join(', '):writable?'':' · not open for posts here')+
+         (shared>0?' · same template as '+shared+' other'+(shared===1?'':'s'):''),pick:()=>inspect(need)}
+   }))
+ }
+ async function compatible(need){
+   const shape=shapeOf(need),pools=peers(need)
+   const rows=state.posts.filter(p=>p.template===shape).map(p=>p.values)
+   let missed=0
+   for(const other of pools){
+     if(!remote.has(other)||remote.get(other).access==='session')continue
+     try{rows.push(...await publicRows(other))}catch{missed++}
+   }
+   const title='Compatible · '+Object.keys(need.fields).join(' + ')
+   showRows({title,publicTitle:title,rows,need,shared:true,
+     note:pools.length+' pools share this template'+(missed?' · '+missed+' could not be read':'')})
+ }
+ async function traitCommand(text){
+   const command=text.trim().replace(/[.?!]+$/,'')
+   if(/^(?:show |list )?(?:my )?traits$/i.test(command)){
+     if(!traits.size)say('You have no traits yet. Type “trait name Ada” to add one. Traits stay on this device, and only the words are matched.')
+     else say('Your traits\n'+[...traits].map(([word,value])=>word+(value?' · '+value:'')).join('\n')+'\n\nType “templates” to see what they open, or “trait off name” to drop one.')
+     return true
+   }
+   if(/^(?:(?:show |list )?(?:my |eligible )?templates|what am i eligible for)$/i.test(command)){await templates();return true}
+   const off=command.match(/^(?:trait off|remove trait|drop trait)\s+(\S+)$/i)
+   if(off){
+     const did=traits.delete(off[1].toLowerCase());saveTraits()
+     say(did?'Dropped the trait “'+off[1].toLowerCase()+'”.':'You don’t hold that trait.')
+     return true
+   }
+   const add=command.match(/^(?:add )?trait\s+(\S+)(?:\s+([\s\S]+))?$/i)
+   if(!add)return false
+   const word=add[1].toLowerCase(),value=(add[2]||'').trim()
+   if(!token(word)){say('A trait is one word of letters, numbers and dashes, like “name” or “home-town”.');return true}
+   if(value.length>500){say('Please keep what a trait holds to 500 characters.');return true}
+   if(!traits.has(word)&&traits.size>=40){say('You hold 40 traits already. Drop one first with “trait off …”.');return true}
+   traits.set(word,value);saveTraits()
+   const open=(await match()).length
+   say('Added the trait “'+word+'”'+(value?' · '+value:'')+'. '+open+(open===1?' template here is':' templates here are')+' open to you. Type “templates” to see them.')
+   return true
  }
  function inspect(need){
    const info=remote.get(need)
@@ -457,6 +537,12 @@ function client({valid,complete,catalog},skin){
    if(!saved&&state.demo&&state.profile&&!remote.has(need)&&need.meaning.startsWith('life:')&&need.fields.signature)
      draft.values.signature=state.profile.name||state.profile.domain
    if(echo)say(need.description,true)
+   if(!saved&&!isPhoto(need)){
+     const filled=Object.keys(need.fields).filter(word=>!Object.hasOwn(draft.values,word)&&heldValue(need.fields[word],word)!==undefined)
+     for(const word of filled)draft.values[word]=heldValue(need.fields[word],word)
+     if(filled.length)say('Filled from your traits · '+filled.join(' · ')+'. Type “change '+filled[0]+'” to revise.')
+   }
+   if(peers(need).length>1)action(thread,'Browse compatible records',()=>compatible(need),'pick')
    if(remote.has(need)){
      remember(domain(need))
      say('Public submission to '+domain(need)+' · '+need.meaning+'. Your answers stay on this device until you type “post”. Do not enter passwords or keys.')
@@ -672,6 +758,7 @@ function client({valid,complete,catalog},skin){
        if(index>=0){$('layout').selectedIndex=index;mode(true);board();await refresh();return}
      }
      if(draft&&isPhoto(draft))return await interview(text)
+     if(!draft&&await traitCommand(text))return
      if(await domainCommand(text))return
      if(/^(?:(?:show|open|view|see|go to)(?: me)? )?(?:the )?(?:views?|board|meeting board|results|posts|contributions)[.?!]?$/i.test(text)){
        say('Opening Views. You can return here to continue.');mode(true);board();await refresh()
@@ -698,7 +785,7 @@ function client({valid,complete,catalog},skin){
    $('clearFilter').textContent=(selectedPeople.size===1?personName(state.people.find(p=>selectedPeople.has(p.number))):selectedPeople.size+' people')+' · Clear filter ×'
    if(layout.publicTitle){
      $('reply').hidden=true;root.classList.remove('gallery')
-     create(root,'small',layout.publicTitle+' · Up to 20 verified public records')
+     create(root,'small',layout.publicTitle+' · '+(layout.note||'Up to 20 verified public records'))
      if(!layout.rows.length)create(root,'p','No matching records yet.')
      for(const values of layout.rows){
        const row=create(root,'article')
@@ -882,6 +969,7 @@ function client({valid,complete,catalog},skin){
  },4000)
  $('layout').onchange=board;$('refresh').onclick=()=>{
    const layout=state.views[$('layout').selectedIndex]
+   if(layout.shared)return compatible(layout.need)
    if(layout.publicTitle)return publicView(layout.need)
    refresh()
  }
@@ -916,7 +1004,7 @@ function client({valid,complete,catalog},skin){
      say('What would you like to do? You can type a reply or pick a number.')
      list('Available actions',options(state.offers))
    }else say('The host hasn’t opened any actions for you yet.').id='waiting'
-   if(!demo)say('You can also type “follow jwize.com” to explore another domain.')
+   if(!demo)say('You can also type “follow jwize.com” to explore another domain, or “trait name Ada” to add a trait and “templates” to see what your traits open.')
    status()
  }
  init().catch(e=>say(e.message)).finally(()=>{$('busy').hidden=true})

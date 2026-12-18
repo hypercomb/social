@@ -39,7 +39,23 @@ export function contracts() {
       Object.keys(values).length === Object.keys(need.fields).length &&
       Object.entries(need.fields).every(([k,f])=>Object.hasOwn(values,k) && valid(f,values[k]))
   }
-  return { catalog, valid, complete }
+  // A template is the shape alone: its trait words and what each one holds.
+  // No name is inside, so one template under any name has one signature,
+  // and every record made from it reads the same wherever it was posted.
+  function template(need) {
+    const fields = {}
+    for (const word of Object.keys(need.fields).sort()) fields[word] = need.fields[word]
+    return { format:need.format, fields }
+  }
+  // An application is the traits a participant holds. A template is open to
+  // it when it holds every trait the template asks for.
+  function traits(words) {
+    return Array.isArray(words) && words.length <= 40 && words.every(w => typeof w === 'string' && token(w)) ? words : []
+  }
+  function fits(shape, words) {
+    return Object.keys(shape.fields).every(word => words.includes(word))
+  }
+  return { catalog, valid, complete, template, traits, fits, token }
 }
 
 export const defaults = [

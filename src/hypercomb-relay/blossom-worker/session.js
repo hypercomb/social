@@ -129,9 +129,10 @@ function validPhoto(value){
 
 export async function sessionRoute(request, env, readCapped) {
   const url = new URL(request.url)
-  const {catalog,complete} = contracts()
+  const {catalog,complete,template,traits,fits} = contracts()
   const offers = catalog(env.SESSION_OFFERS ? JSON.parse(env.SESSION_OFFERS) : defaults)
   const meta=publicationMetadata(offers,env.SESSION_AUTHORING)
+  const shape=need=>hash(JSON.stringify(template(need)))
   if (request.method === 'GET' && url.pathname==='/session') return url.searchParams.has('explore')?sessionPage():meetingChat()
   if(request.method==='GET'){
     const [pass,device]=String(request.headers.get('authorization')||'').slice(8).split(' ')
@@ -198,7 +199,7 @@ export async function sessionRoute(request, env, readCapped) {
     if(!Array.isArray(targets)||!targets.every(m=>typeof m==='string'&&visible(existing,m)))return fail('This view is restricted. Ask the host for access.',403)
   }
   const message = typeof input.message === 'string' ? input.message.trim() : ''
-  if (!['join','read','post','ask'].includes(action)&&!(managed&&action==='domain')&&!(proof&&action==='verify')) return fail('Unknown action.')
+  if (!['join','read','match','post','ask'].includes(action)&&!(managed&&action==='domain')&&!(proof&&action==='verify')) return fail('Unknown action.')
   if (action === 'ask' && (!message || message.length > 800)) return fail('Enter 1–800 characters.')
   let record, context
   if (action === 'post') {
@@ -206,7 +207,7 @@ export async function sessionRoute(request, env, readCapped) {
     if (!need || input.contract !== await hash(JSON.stringify(need)) || !complete(need,input.values))
       return fail('The fields or contract changed. Refresh the community and review again.',409)
     if (!/^[a-f0-9-]{36}$/.test(input.id)) return fail('Invalid record ID.')
-    record = {id:input.id, meaning:need.meaning, contract:input.contract, values:input.values}
+    record = {id:input.id, meaning:need.meaning, contract:input.contract, template:await shape(need), values:input.values}
     if(photo&&!validPhoto(input.jpeg))return fail('Choose a smaller JPEG photo and try again.',400)
     record.sig = await hash(JSON.stringify(photo?{...record,jpeg:input.jpeg}:record))
   }
@@ -245,10 +246,16 @@ export async function sessionRoute(request, env, readCapped) {
     return {...access,posts:managed?room.posts.filter(p=>visible(person,p.meaning)):room.posts,guest:person.number,remaining:groupRemaining,ai,expires:+expiry,
       canDiscover:ai && available>=DECISION, canAsk:ai && available>=DECISION+EXTRACTION}
   }
-  if (action === 'read') {
+  // The host matches the participant's trait words against the templates it
+  // provides. Only words arrive here. What a trait holds stays on the device.
+  const held=traits(input.traits)
+  const eligible=list=>list.filter(n=>fits(template(n),held)).map(n=>n.meaning)
+  if (action === 'read' || action === 'match') {
     const room = await (await bucket.get(roomKey))?.json()
     const person = room?.participants[who]
-    return person ? json(state(room,person)) : fail('Join first.',403)
+    if (!person) return fail('Join first.',403)
+    const now=state(room,person)
+    return json(action==='read'?now:{...now,eligible:eligible(managed?offers.filter(n=>visible(person,n.meaning)):offers)})
   }
   // A member is stored in the private host root. Publication is the
   // conditional addition to this room's index. No public CONTENT write.
@@ -311,11 +318,12 @@ export async function sessionRoute(request, env, readCapped) {
     const shapes={}
     const available=managed?offers.filter(n=>result.allowed.includes(n.meaning)):offers
     const allowedMeta=publicationMetadata(available,env.SESSION_AUTHORING)
-    for(const need of available) shapes[need.meaning]=await hash(JSON.stringify(need))
+    const templates={}
+    for(const need of available) {shapes[need.meaning]=await hash(JSON.stringify(need));templates[need.meaning]=await shape(need)}
     const views=[{title:'Meeting board',style:'feed'}]
     if(env.SESSION_GROUPED!==false)views.push({title:'By action',style:'grouped'})
     views.push(...allowedMeta.views)
-    return json({...result,demo:env.SESSION_DEMO,offers:available,shapes,models:ai?models:[],authoring:allowedMeta.authoring,views})
+    return json({...result,demo:env.SESSION_DEMO,offers:available,shapes,templates,eligible:eligible(available),models:ai?models:[],authoring:allowedMeta.authoring,views})
   }
   if (action !== 'ask') return json(result)
 
