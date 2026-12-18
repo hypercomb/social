@@ -272,6 +272,26 @@ function baselineIn(ctx: Ctx2D, set: SheetTypeset): number {
   return (set.line - (ascent + descent)) / 2 + ascent
 }
 
+/** How far a run of the hand reaches below its baseline, as the canvas
+ *  measures it, in the page's pixels: the letters' own reach where the
+ *  canvas says it, else the font's, else a third of the hand. */
+function descentOf(ctx: Ctx2D, set: SheetTypeset, text: string): number {
+  ctx.save()
+  ctx.font = set.font
+  const metrics = ctx.measureText(text)
+  ctx.restore()
+  if (metrics.actualBoundingBoxDescent > 0) return metrics.actualBoundingBoxDescent
+  if (metrics.fontBoundingBoxDescent > 0) return metrics.fontBoundingBoxDescent
+  return set.size / 3
+}
+
+/** Half the flourish's diamond, from its middle to its tip, in the page's pixels. */
+const FLOURISH_HALF = 6
+/** What is kept clear between the name's lowest letter and the top of its
+ *  flourish: about three pixels as the sheet is read at the reader's own
+ *  size (a pixel is a sixteenth of a rem), in the page's pixels. */
+const FLOURISH_CLEAR = (3 / 16) * SHEET_PX_PER_REM
+
 /** A small flourish under the cigar's name: a rule in the name's ink that
  *  thins to nothing, from a gilt diamond at its start. */
 function flourish(ctx: Ctx2D, from: number, y: number, wide: number, toward: 1 | -1): void {
@@ -288,9 +308,9 @@ function flourish(ctx: Ctx2D, from: number, y: number, wide: number, toward: 1 |
   const at = from + toward * 18
   ctx.fillStyle = LOOK.gilt
   ctx.beginPath()
-  ctx.moveTo(at, y - 6)
+  ctx.moveTo(at, y - FLOURISH_HALF)
   ctx.lineTo(at + 8, y)
-  ctx.lineTo(at, y + 6)
+  ctx.lineTo(at, y + FLOURISH_HALF)
   ctx.lineTo(at - 8, y)
   ctx.closePath()
   ctx.fill()
@@ -349,12 +369,14 @@ export function paintScrollPage(ctx: Ctx2D, set: SheetTypeset, page: number, say
   }
   ctx.restore()
 
-  // The name's flourish, under the last line it takes, where that is on this page.
+  // The name's flourish, under the last line it takes, where that is on this
+  // page: below its lowest letter (W2-CT, MS1.13: it ran through the hand's
+  // descenders), with a little kept clear between.
   if (set.name !== null) {
     const named = set.lines.filter(line => line.paragraph === set.name)
     const last = named[named.length - 1]
     if (last && last.page === page && last.text) {
-      const y = SHEET_MARGIN_TOP + last.row * SHEET_LINE + sit + SHEET_LINE * 0.3
+      const y = SHEET_MARGIN_TOP + last.row * SHEET_LINE + sit + descentOf(ctx, set, last.text) + FLOURISH_CLEAR + FLOURISH_HALF
       const wide = Math.min(SHEET_MEASURE, last.width + 40)
       if (last.direction === 'rtl') flourish(ctx, SHEET_MARGIN_SIDE + last.inset + last.width, y, wide, -1)
       else flourish(ctx, SHEET_MARGIN_SIDE + last.inset, y, wide, 1)
@@ -568,7 +590,8 @@ function makeScroll(context: DecorContext): DecorInstance {
   const tier: Tier = scene?.tier ?? 'high'
   const calm = scene?.calm ?? askedLessMotion()
   const say: ScrollSay | undefined = scene ? (key, params) => scene.t(key, params) : undefined
-  const support = materialSupport({ p3d })
+  // The whole context: the renderer it is lent tells what the device can do.
+  const support = materialSupport(context)
 
   const geometry = (arrays: LatheArrays): P.Geometry3D => owned.thing(new p3d.Geometry3D(arrays))
   const mesh = (shape: P.Geometry3D, material: P.BaseMaterial3D, parent: P.Container3D): P.Mesh3D =>
@@ -797,7 +820,9 @@ function makeScroll(context: DecorContext): DecorInstance {
     bottom: 0.5 + (TOP - SHEET_TALL * (SHEET_MARGIN_BOTTOM / SHEET_PAGE_TALL)) / EXTENT.y,
     lines: SHEET_ROOM / SHEET_LINE,
     spacing: TYPE.hand.tracking ?? 0,
-    typeset: (text, invitation) => typesetSheet(text, invitation ?? '', measurer),
+    // Set as the sheet sets them, with the pen as heavy as it will paint them
+    // at the scale the page is drawn (`penOn`), so the box's lines carry it.
+    typeset: (text, invitation) => Object.assign(typesetSheet(text, invitation ?? '', measurer), { stroke: penOn }),
     show(at: number): void {
       if (gone) return
       // Asked for a page while one was being turned to, this one is meant.

@@ -20,12 +20,14 @@
 //
 // WHICH ANCHOR (CT1, kit/decor.ts `DecorAnchor`): the first thing to arrive
 // in a role keeps that role's anchor; an anchor with a `step` holds a row,
-// each one after the first a step further on; a later thing whose anchor
-// holds one waits on the shelf, after what is already there. A setting has
-// an anchor for every role, so no setting is edited when an artifact
-// arrives.
+// each one after the first a step further on; an anchor that names its
+// `places` holds one at each; a later thing whose anchor has no room left
+// waits on the shelf, after what is already there; and in a room that
+// says what it sets out, a role it does not set out waits there too. A
+// setting has an anchor for every role, so no setting is edited when an
+// artifact arrives.
 
-import { DECOR_SHELF, type DecorAnchor, type DecorAnchorName, type DecorAnchors, type DecorPoint, type DecorRole } from '../kit/decor.js'
+import { DECOR_SHELF, anchorHolds, type DecorAnchor, type DecorAnchorName, type DecorAnchors, type DecorPoint, type DecorRole } from '../kit/decor.js'
 
 /** World units in a metre. The world unit is the one the stage has always
  *  drawn in; see the head of this file. */
@@ -62,8 +64,17 @@ export interface StageArrival {
  * has no room for waits on the shelf after what is already there. A name
  * that arrives twice stands once, where it first stood. Where the setting has
  * no shelf (it does not conform), what has nowhere to go is left out.
+ *
+ * A room that names the roles it SETS OUT (`DecorSettingRecord.setOut`,
+ * contract version 3) stands only those at their anchors: anything in
+ * another role waits on the shelf, in the order it arrived. Left out, every
+ * role is set out.
  */
-export function stageStandings(arrivals: readonly StageArrival[], anchors: Partial<DecorAnchors>): Map<string, StageStanding> {
+export function stageStandings(
+  arrivals: readonly StageArrival[],
+  anchors: Partial<DecorAnchors>,
+  setOut?: readonly DecorRole[],
+): Map<string, StageStanding> {
   const held = new Map<DecorAnchorName, number>()
   const out = new Map<string, StageStanding>()
   const stand = (name: string, anchor: DecorAnchorName): void => {
@@ -73,18 +84,25 @@ export function stageStandings(arrivals: readonly StageArrival[], anchors: Parti
   }
   for (const { name, role } of arrivals) {
     if (out.has(name)) continue
-    const own = role ? anchors[role] : undefined
-    if (role && own && (!held.get(role) || own.step)) stand(name, role)
+    const own = role && (!setOut || setOut.includes(role)) ? anchors[role] : undefined
+    if (role && own && (held.get(role) ?? 0) < anchorHolds(own)) stand(name, role)
     else if (anchors[DECOR_SHELF]) stand(name, DECOR_SHELF)
   }
   return out
 }
 
-/** Where the `index`th thing at an anchor stands, in metres. */
+/** Where the `index`th thing at an anchor stands, in metres: at the place
+ *  the anchor names for it, else a step on from the last place it names
+ *  (from `at`, where it names none). */
 export function anchorPoint(anchor: DecorAnchor, index = 0): DecorPoint {
+  const places = Array.isArray(anchor.places) ? anchor.places : []
+  const named = places[index]
+  if (named) return { x: named.x, y: named.y, z: named.z }
+  const from = places.length ? places[places.length - 1] : anchor.at
+  const steps = places.length ? index - places.length + 1 : index
   const step = anchor.step
-  if (!step || !index) return { x: anchor.at.x, y: anchor.at.y, z: anchor.at.z }
-  return { x: anchor.at.x + step.x * index, y: anchor.at.y + step.y * index, z: anchor.at.z + step.z * index }
+  if (!step || steps <= 0) return { x: from.x, y: from.y, z: from.z }
+  return { x: from.x + step.x * steps, y: from.y + step.y * steps, z: from.z + step.z * steps }
 }
 
 /** How wide a thing of this shape is drawn at an anchor, in metres: as large

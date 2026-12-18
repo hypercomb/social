@@ -6,7 +6,7 @@
 // the stills cannot move.
 
 import { describe, expect, it } from 'vitest'
-import { DECOR_ANCHORS, type DecorAnchor, type DecorAnchors } from '../kit/decor.js'
+import { DECOR_ANCHORS, DECOR_ROLES, type DecorAnchor, type DecorAnchors } from '../kit/decor.js'
 import {
   PAGE_DISTANCE_METRES, STAGE_FOV, WORLD_PER_METRE,
   anchorPoint, anchorWidth, onSurface, pageLens, roomLens, stageStandings,
@@ -66,6 +66,37 @@ describe('which anchor each artifact stands at (CT1)', () => {
     const { shelf: _shelf, ...unshelved } = ROOM
     const stood = stageStandings([{ name: 'a', role: 'tool' }, { name: 'b', role: 'tool' }], unshelved)
     expect([...stood.keys()]).toEqual(['a'])
+  })
+
+  it('stands only the roles a room sets out at their anchors, and the rest on the shelf in the order they arrived', () => {
+    const arrivals = [
+      { name: 'header', role: 'header' as const },
+      { name: 'humidor', role: 'prop' as const },
+      { name: 'cigar', role: 'beside-header' as const },
+      { name: 'flavour', role: 'seal' as const },
+      { name: 'scroll', role: 'surface' as const },
+      { name: 'loose', role: undefined },
+      { name: 'strength', role: 'seal' as const },
+      { name: 'pen', role: 'tool' as const },
+    ]
+    const stood = stageStandings(arrivals, ROOM, ['header', 'beside-header', 'surface', 'tool'])
+    expect([...stood]).toEqual([
+      ['header', { anchor: 'header', index: 0 }],
+      ['humidor', { anchor: 'shelf', index: 0 }],
+      ['cigar', { anchor: 'beside-header', index: 0 }],
+      ['flavour', { anchor: 'shelf', index: 1 }],
+      ['scroll', { anchor: 'surface', index: 0 }],
+      ['loose', { anchor: 'shelf', index: 2 }],
+      ['strength', { anchor: 'shelf', index: 3 }],
+      ['pen', { anchor: 'tool', index: 0 }],
+    ])
+    // A role set out still holds only what its anchor has room for.
+    const tools = stageStandings([{ name: 'pen', role: 'tool' }, { name: 'cutter', role: 'tool' }], ROOM, ['tool'])
+    expect([...tools.values()]).toEqual([{ anchor: 'tool', index: 0 }, { anchor: 'shelf', index: 0 }])
+    // Every role set out, or none said: the rule alone.
+    expect(stageStandings(arrivals, ROOM, [...DECOR_ROLES])).toEqual(stageStandings(arrivals, ROOM))
+    // Nothing set out: everything waits on the shelf.
+    expect([...stageStandings(arrivals, ROOM, []).values()].every(stand => stand.anchor === 'shelf')).toBe(true)
   })
 })
 
@@ -133,5 +164,27 @@ describe('the camera', () => {
 
   it('reads the page when nothing stands in the room', () => {
     expect(roomLens([], { width: 1000, height: 700 })).toEqual(pageLens(700))
+  })
+})
+
+describe('an anchor that names its places (contract version 4, W2-CT)', () => {
+  const at = (x: number, y: number, z = 0) => ({ x, y, z })
+  const fan: DecorAnchor = { at: at(0.4, 0.2), room: { x: 0.04, y: 0.04 }, places: [at(0.4, 0.2), at(0.46, 0.16), at(0.41, 0.1)] }
+  const fanned: Partial<DecorAnchors> = { seal: fan, shelf: { at: at(0.5, 0.3), room: { x: 0.05, y: 0.05 }, step: at(0, -0.06) } }
+
+  it('stands the nth at the nth place it names, and holds as many as it names', () => {
+    const standing = stageStandings(['a', 'b', 'c', 'd'].map(name => ({ name, role: 'seal' as const })), fanned)
+    expect([...standing.values()]).toEqual([
+      { anchor: 'seal', index: 0 }, { anchor: 'seal', index: 1 }, { anchor: 'seal', index: 2 }, { anchor: 'shelf', index: 0 },
+    ])
+    expect([0, 1, 2].map(index => anchorPoint(fan, index))).toEqual([at(0.4, 0.2), at(0.46, 0.16), at(0.41, 0.1)])
+  })
+
+  it('steps on from the last place it names, where it also has a step', () => {
+    const both: DecorAnchor = { ...fan, step: at(0, -0.05) }
+    expect(anchorPoint(both, 2)).toEqual(at(0.41, 0.1))
+    expect(anchorPoint(both, 4)).toEqual({ x: 0.41, y: 0.1 - 0.1, z: 0 })
+    // With no step, past its places it stands at the last.
+    expect(anchorPoint(fan, 5)).toEqual(at(0.41, 0.1))
   })
 })

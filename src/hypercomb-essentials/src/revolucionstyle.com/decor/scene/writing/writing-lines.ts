@@ -4,61 +4,32 @@
 // line by line and page by page, and where in it a point or a caret falls.
 //
 // An artifact that is written on says how it sets its words: the page it
-// states may carry `typeset` (the scroll's does: artifacts/scroll/
-// scroll-type.ts), and then the box shows exactly the lines the artifact will
-// paint, scaled to the screen. A page that does not is set here, by the same
-// engine (kit/text-layout.ts), in the look's hand at the box's own size.
+// states may carry `typeset` (contract version 4, kit/decor.ts `DecorPage`;
+// the scroll's does: artifacts/scroll/scroll-type.ts), and then the box
+// shows exactly the lines the artifact will paint, scaled to the screen.
+// A page that does not is set here, by the same engine (kit/text-layout.ts),
+// in the look's hand at the box's own size.
 // Either way the lines come from the one engine, and a word is never left
 // off: what does not fit one page goes on to the next.
 
-import { layoutText, type TextDirection, type TextMeasurer } from '../../kit/text-layout.js'
+import type { DecorPage, DecorTypeset, DecorTypesetLine, DecorTypesetRun } from '../../kit/decor.js'
+import { layoutText, type TextMeasurer } from '../../kit/text-layout.js'
 import { LOOK, TYPE, TYPE_FAMILY } from '../../look/journal-look.js'
 
 /** A run of one line in one ink. */
-export interface WritingRun {
-  readonly start: number
-  readonly end: number
-  readonly ink: string
-}
+export type WritingRun = DecorTypesetRun
 
 /** One line, on its page, in the lengths of whoever set it. */
-export interface WritingLine {
-  readonly start: number
-  readonly end: number
-  readonly text: string
-  readonly page: number
-  readonly row: number
-  readonly inset: number
-  readonly width: number
-  readonly direction: TextDirection
-  readonly runs: readonly WritingRun[]
-}
+export type WritingLine = DecorTypesetLine
 
-/** The words set for the box: the shape the scroll's `typeset` answers. */
-export interface WritingTypeset {
-  readonly text: string
-  readonly invitation: boolean
-  readonly measure: number
-  readonly line: number
-  readonly size: number
-  readonly tracking: number
-  readonly family: string
-  readonly italic: boolean
-  readonly weight: number
-  readonly perPage: number
-  readonly pages: number
-  readonly lines: readonly WritingLine[]
-  width(run: string): number
-}
+/** The words set for the box: the shape a page's `typeset` answers
+ *  (kit/decor.ts `DecorTypeset`, contract version 4; the scroll's is one). */
+export type WritingTypeset = DecorTypeset
 
 /** The page an artifact states, with the way it sets its words where it
- *  has one, and the way to turn to a page of them. */
-export interface WritingPage {
-  readonly lines: number
-  readonly spacing: number
-  typeset?(words: string, invitation?: string): WritingTypeset
-  show?(page: number): void
-}
+ *  has one, and the way to turn to a page of them (kit/decor.ts
+ *  `DecorPage`). */
+export type WritingPage = Pick<DecorPage, 'lines' | 'spacing' | 'typeset' | 'show'>
 
 const SEGMENTER = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : undefined
 /** The text as the letters a reader sees. */

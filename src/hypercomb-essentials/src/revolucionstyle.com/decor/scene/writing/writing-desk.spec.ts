@@ -7,9 +7,13 @@
 // walk the engine's lines and pages; a press on the lines puts the caret
 // where it lands and keeps the pen down, and a second press on the same
 // place takes the word; putting the pen down paints the words on the
-// artifact, turns it to the page the caret was on, and keeps them. Where the
-// page is drawn too small to read, it is lifted toward the reader, the same
-// lines at a readable size.
+// artifact, turns it to the page the caret was on, and keeps them. The lines
+// lie on the page where the sheet is drawn, at the size it is drawn, clipped
+// to it, with nothing behind them (W2-CT, MS1.12: the lifted leaf is gone);
+// a sheet drawn too small to read is itself brought toward the reader by the
+// stage while it is written on, and the lines lie on its page there.
+// A tool that asks to write (the pen) opens the box on the room's surface,
+// and is told it is set down when the box closes.
 //
 // The scroll's own setting is used, with a stand-in measurer (jsdom has no
 // font): what is proven is that the box and the sheet are set by one layout.
@@ -323,37 +327,165 @@ describe('the box shows what the sheet will paint', () => {
     expect(leaves.shown).toBe(1)
   })
 
-  it('lifts the page toward the reader where its hand would be too small to read, with the same lines', () => {
+  it('lays the lines on the page where the sheet lies, at the size it is drawn, clipped to it, with nothing behind them', () => {
     const { host, scene } = standIn(LONG, true, SMALL)
     desk = new WritingDesk(scene)
     desk.write('scroll')
     const box = boxOf(host)
     const lines = linesOf(host)
     const set = typesetSheet(LONG, '', halfEm)
-    expect(lines.classList.contains('lifted')).toBe(true)
-    // A rem of hand (jsdom's rem is 16 px), the lines scaled from the set.
-    const scale = parseFloat(lines.style.width) / set.measure
-    expect(set.size * scale).toBeCloseTo(16, 6)
-    expect(parseFloat(lines.style.font.match(/(\d+(?:\.\d+)?)px/)![1]!)).toBeCloseTo(16, 6)
-    // The same lines, the same pages.
+    // The page as it lies on the sheet: a fifth in from each side of the sheet's spot.
+    const tall = SMALL.width * (SHAPE.y / SHAPE.x)
+    expect(parseFloat(lines.style.left)).toBeCloseTo(SMALL.x - SMALL.width / 2 + 0.2 * SMALL.width, 6)
+    expect(parseFloat(lines.style.top)).toBeCloseTo(SMALL.y - tall / 2 + 0.2 * tall, 6)
+    expect(parseFloat(lines.style.width)).toBeCloseTo(0.6 * SMALL.width, 6)
+    expect(parseFloat(lines.style.height)).toBeCloseTo(0.6 * tall, 6)
+    // The hand at the size the sheet paints it there, not lifted to a rem.
+    const scale = Math.min(parseFloat(lines.style.width) / set.measure, (parseFloat(lines.style.height) / (SHEET_ROOM / SHEET_LINE)) / set.line)
+    expect(parseFloat(lines.style.font.match(/(\d+(?:\.\d+)?)px/)![1]!)).toBeCloseTo(set.size * scale, 6)
+    expect(set.size * scale).toBeLessThan(16)
+    expect(lines.classList.contains('lifted')).toBe(false)
+    // The same lines, the same pages, inside the page's own clipped room.
     const last = set.pages - 1
     expect(rows(host)).toEqual(set.lines.filter(line => line.page === last).map(line => LONG.slice(line.start, writingRowEnd(set, line))))
+    expect([...lines.querySelectorAll('.row')].every(row => row.parentElement?.classList.contains('leaf'))).toBe(true)
     expect(folio(host)).toBe(`${set.pages} / ${set.pages}`)
+    const sheet = host.querySelector('style[data-journal-sheet="writing"]')?.textContent ?? ''
+    expect(sheet).toMatch(/\.leaf\{position:absolute;inset:0;overflow:hidden;/)
+    // Nothing laid behind the lines: no plate, no shadow, no paper of the box's own.
+    expect(sheet).not.toMatch(/::before|box-shadow|lifted/)
+    expect(sheet).toMatch(/hc-journal-scene-writing-lines\{[^}]*background:transparent/)
     // The text area stands under the lines, and is never set under a rem.
     expect(box.style.left).toBe(lines.style.left)
     expect(box.style.width).toBe(lines.style.width)
     expect(parseFloat(box.style.fontSize)).toBeGreaterThanOrEqual(16)
-    // In the middle across, inside the host.
-    expect(parseFloat(lines.style.left) + parseFloat(lines.style.width) / 2).toBeCloseTo(innerWidth / 2, 6)
-    expect(parseFloat(lines.style.top)).toBeGreaterThan(0)
   })
 
-  it('leaves the page where it lies where its hand reads there', () => {
+  it('brings a sheet drawn too small to read toward the reader, lays the lines on its page there, and sends it back when the pen is put down', async () => {
+    const { host, scene, said } = standIn(LONG, true, SMALL)
+    const brought: { to: { x: number; y: number; width: number } | null; now: boolean }[] = []
+    const stage = {
+      ...scene.stage,
+      bring: (name: string, to: { x: number; y: number; width: number } | null, now = false) => { if (name === 'scroll') brought.push({ to, now }) },
+    } as unknown as WritingScene['stage']
+    desk = new WritingDesk({ ...scene, stage })
+    desk.write('scroll')
+    const set = typesetSheet(LONG, '', halfEm)
+    const lines = linesOf(host)
+    // Where it lay its hand was under the look's smallest text (13 px at a 16 px rem).
+    const tall = SMALL.width * (SHAPE.y / SHAPE.x)
+    const lay = Math.min((0.6 * SMALL.width) / set.measure, ((0.6 * tall) / (SHEET_ROOM / SHEET_LINE)) / set.line)
+    expect(set.size * lay).toBeLessThan(13)
+    // The sheet itself is brought near, once, over the stage's time.
+    expect(brought).toHaveLength(1)
+    expect(brought[0]!.now).toBe(false)
+    const to = brought[0]!.to!
+    expect(to.width).toBeGreaterThan(SMALL.width)
+    // The lines lie on its page there, a fifth in from each side, clipped to it.
+    const near = to.width * (SHAPE.y / SHAPE.x)
+    expect(parseFloat(lines.style.left)).toBeCloseTo(to.x - to.width / 2 + 0.2 * to.width, 6)
+    expect(parseFloat(lines.style.top)).toBeCloseTo(to.y - near / 2 + 0.2 * near, 6)
+    expect(parseFloat(lines.style.width)).toBeCloseTo(0.6 * to.width, 6)
+    expect(parseFloat(lines.style.height)).toBeCloseTo(0.6 * near, 6)
+    expect(boxOf(host).style.left).toBe(lines.style.left)
+    // There, the hand is the look's smallest text, in the sheet's own lines.
+    const scale = Math.min(parseFloat(lines.style.width) / set.measure, (parseFloat(lines.style.height) / (SHEET_ROOM / SHEET_LINE)) / set.line)
+    expect(set.size * scale).toBeCloseTo(13, 6)
+    expect(parseFloat(lines.style.font.match(/(\d+(?:\.\d+)?)px/)![1]!)).toBeCloseTo(13, 6)
+    const last = set.pages - 1
+    expect(rows(host)).toEqual(set.lines.filter(line => line.page === last).map(line => LONG.slice(line.start, writingRowEnd(set, line))))
+    // Nothing laid behind them; they travel with the sheet, in the look's depth and ease.
+    const sheet = host.querySelector('style[data-journal-sheet="writing"]')?.textContent ?? ''
+    expect(sheet).not.toMatch(/::before|box-shadow|lifted/)
+    expect(sheet).toMatch(/hc-journal-scene-writing-lines\{[^}]*transition:transform 360ms cubic-bezier\(0\.2,0\.7,0\.2,1\)/)
+    expect(sheet).toMatch(/@media \(prefers-reduced-motion: reduce\)\{[^}]*\}#hc-journal-scene-host \.hc-journal-scene-writing-lines\{transition:none\}/)
+    // The surface moves while it is near: it is laid again at once.
+    desk.seat()
+    expect(brought.at(-1)?.now).toBe(true)
+    // The pen put down: it goes back with its words, over the stage's time.
+    boxOf(host).blur()
+    await Promise.resolve()
+    expect(brought.at(-1)).toEqual({ to: null, now: false })
+    expect(said.at(-1)).toMatchObject({ name: 'scroll', words: LONG })
+  })
+
+  it('leaves a sheet drawn large enough to read where it lies', () => {
+    const { host, scene } = standIn(LONG)
+    const brought: unknown[] = []
+    desk = new WritingDesk({ ...scene, stage: { ...scene.stage, bring: (...asked: unknown[]) => { brought.push(asked) } } as unknown as WritingScene['stage'] })
+    desk.write('scroll')
+    expect(brought).toEqual([])
+    expect(parseFloat(linesOf(host).style.left)).toBeCloseTo(SPOT.x - SPOT.width / 2 + 0.2 * SPOT.width, 6)
+    desk.drop()
+    desk = null
+    expect(brought).toEqual([])
+  })
+
+  it('shows a nib\'s stroke for the caret, never the browser\'s, and no ring round the page', () => {
     const { host, scene } = standIn('Name')
     desk = new WritingDesk(scene)
     desk.write('scroll')
-    expect(linesOf(host).classList.contains('lifted')).toBe(false)
-    expect(parseFloat(boxOf(host).style.fontSize)).toBeGreaterThanOrEqual(16)
+    expect(linesOf(host).querySelector('.caret')).not.toBeNull()
+    const sheet = host.querySelector('style[data-journal-sheet="writing"]')?.textContent ?? ''
+    expect(sheet).toContain('caret-color:transparent')
+    expect(sheet).toMatch(/\.caret::after\{[^}]*clip-path:polygon/)
+    // Above a frame's ring for every focused thing: the caret is the focus mark.
+    expect(sheet).toContain('#hc-journal-scene-host textarea.hc-journal-scene-writing:focus-visible{outline:0}')
+  })
+
+  it('sets what is typed as heavy as the page paints it, its pen over each letter at the size drawn', () => {
+    const plain = standIn('Name')
+    desk = new WritingDesk(plain.scene)
+    desk.write('scroll')
+    expect(linesOf(plain.host).style.getPropertyValue('--hc-writing-pen')).toBe('0px')
+    desk.drop()
+    document.body.replaceChildren()
+    const inked = standIn('Name')
+    const page = inked.scene.stage.page('scroll')!
+    const pressed: number[] = []
+    const heavy = { ...page, typeset: (text: string, invitation?: string) => ({ ...page.typeset!(text, invitation), stroke: (scale: number) => { pressed.push(scale); return Math.max(1.4, 0.7 / scale) } }) }
+    desk = new WritingDesk({ ...inked.scene, stage: { ...inked.scene.stage, page: () => heavy } as unknown as WritingScene['stage'] })
+    desk.write('scroll')
+    const scale = pressed.at(-1)!
+    expect(scale).toBeGreaterThan(0)
+    expect(parseFloat(linesOf(inked.host).style.getPropertyValue('--hc-writing-pen'))).toBeCloseTo(Math.max(1.4, 0.7 / scale) * scale, 6)
+    const sheet = inked.host.querySelector('style[data-journal-sheet="writing"]')?.textContent ?? ''
+    expect(sheet).toMatch(/\.leaf\{[^}]*-webkit-text-stroke-width:var\(--hc-writing-pen,0px\)/)
+  })
+
+  it('opens on the surface when a tool asks to write, and sets the tool down when the box closes', async () => {
+    const { host, scene, said } = standIn('Name')
+    const told: string[] = []
+    const page = scene.stage.page('scroll')
+    const stage = {
+      ...scene.stage,
+      page: (name: string) => name === 'scroll' ? page : null,
+      names: ['pen', 'header', 'scroll'],
+      role: (name: string) => ({ pen: 'tool', header: 'header', scroll: 'surface' } as Record<string, string>)[name] ?? null,
+      carried: (name: string, on: boolean) => { told.push(`${name} ${on}`) },
+    } as unknown as WritingScene['stage']
+    desk = new WritingDesk({ ...scene, stage })
+    desk.write('pen')
+    const box = boxOf(host)
+    expect(box.dataset['name']).toBe('scroll')
+    expect(said.at(-1)).toMatchObject({ name: 'scroll', words: '', invitation: '' })
+    expect(told).toEqual([])
+    box.blur()
+    await Promise.resolve()
+    expect(told).toEqual(['pen false'])
+    expect(said.at(-1)?.name).toBe('scroll')
+    // Asked on the surface itself, nothing is set down.
+    desk.write('scroll')
+    boxOf(host).blur()
+    await Promise.resolve()
+    expect(told).toEqual(['pen false'])
+    // Something else with no page asks: it is not a tool, so no box.
+    desk.write('header')
+    expect(boxOf(host)).toBeNull()
+    // A stage with nothing that has a page: no box at all.
+    const bare = new WritingDesk({ ...scene, stage: { ...stage, page: () => null } as unknown as WritingScene['stage'] })
+    bare.write('pen')
+    expect(boxOf(host)).toBeNull()
   })
 
   it('sets the words itself, in the look\'s hand, for a page that does not say how', () => {

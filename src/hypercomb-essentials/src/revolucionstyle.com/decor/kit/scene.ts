@@ -25,30 +25,35 @@
 // contract added those to the artifact and nothing to this handle.
 //
 // TYPES ONLY. Nothing here runs. The frame and the view implement it between
-// them; where each member comes from today:
+// them. Since W2-CT the STAGE lends every artifact it makes a handle of its
+// own (stage/decor-stage.ts `#handle`), and the scene may lend the members
+// only it can (`DecorStageSetup.lend`). Where each member comes from:
 //
-//   member          lent today by
+//   member          lent by
 //   ──────────────  ─────────────────────────────────────────────────────
-//   word, anchor    the stage's seat and spot (decor-stage.ts `spot`), the
-//                   view's layout (journal-scene.drone.ts `#layout`)
-//   level, enter,   the view: a tile that IS a decoration shows it alone,
-//   back            and `#leave` is the one way out
+//   version, word   the stage: the contract it speaks, the seat's word
+//   anchor          the stage: where the seat stands (its anchor, else its
+//                   role's), and `watch` is told when it is stood elsewhere
+//   level, enter,   the scene, through `lend`: a tile that IS a decoration
+//   back            shows it alone, and `#leave` is the one way out. Not
+//                   lent, the room itself (0), nothing to enter, no way back
 //   tier            the stage (its quality tiers)
-//   calm            nobody yet: reduced motion is new with version 2
-//   look            nobody yet: there is one room today, and its colours are
-//                   written into the stage and the artifacts. The view lends
-//                   it once a room is a setting: the base look with that
-//                   setting's overrides laid over it (journal-look `lookWith`)
-//   t               the view (`#invitation` reads the words it hands over)
-//   ask             the stage's `onAsk`, raised from a press (`tap`)
+//   calm            the stage: `prefers-reduced-motion`, and its writable
+//                   `calm` (the reach sets it); `watch` is told
+//   look            the stage: the room's look (journal-look `lookWith`)
+//   locale          the stage: the I18n provider's language, else the page's;
+//                   `watch` is told when the page's language changes
+//   headerSpan,     the stage, read when asked: where the room's header is
+//   pixelsPerUnit   drawn, and how large the artifact itself is drawn
+//   t               the stage: the journal's words (journal-words.ts)
+//   ask             the stage's `onAsk`, as a press would raise it
 //   hold            the stage's `still(name, held)`
-//   draft           the view: `#written`, `writeAspect`, `#keep`
-//   keep            the view keeps a written artifact's words on its own
-//                   tile (`page` slot); settings go the same way (`decor`)
-//   resource        nobody yet for an artifact. The view reads its own kept
-//                   words from the store by signature (`#pageAt`), and reads
-//                   for an artifact the same way
-//   watch           the registry's and the lineage's `change`, the resize
+//   draft           the scene, through `lend`; not lent, the stage keeps one
+//                   of its own that every artifact it makes reads and writes
+//                   (its stills included), so what one sets another sees
+//   keep            the scene, through `lend`; not lent, nothing is kept
+//   resource        the scene, through `lend`; not lent, nothing is held
+//   watch           the stage, as above
 
 import type { Look } from '../look/journal-look.js'
 import type { DecorAnchorName, DecorAsk, DecorTier, DecorValue } from './decor.js'
@@ -100,6 +105,22 @@ export interface DecorScene {
    *  or it would paint daylight ink in the evening lounge. It changes when
    *  the setting does (`watch`). With no handle, the base look is the look. */
   readonly look: Look
+  /** The participant's language (version 4), as the app keys it (`en`,
+   *  `ja`): what a date or a list is written in. It changes when they
+   *  choose another (`watch`). Absent where the scene cannot say; an
+   *  artifact then reads the page's own `lang`. */
+  readonly locale?: string
+  /** Where the room's header is drawn (version 4), in the world's units
+   *  (stage/stage-room.ts `WORLD_PER_METRE`): its middle and how wide and
+   *  tall it is. What a thing beside the header reaches across (the
+   *  cigar's smoke). Read when it is needed: it follows the layout without
+   *  `watch` being told. Absent while no header stands. */
+  readonly headerSpan?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+  /** How many CSS pixels one of the artifact's own units is drawn across
+   *  now (version 4): what a picture of it is painted for, so it is sharp
+   *  and no larger than it needs to be. Read when it is needed. 0 before
+   *  the frame has placed it; absent where the frame cannot say. */
+  readonly pixelsPerUnit?: number
 
   /** A word of the journal in the participant's language, by its key; the
    *  key itself when nobody has the word. `{token}` is filled from `params`. */
@@ -131,6 +152,7 @@ export interface DecorScene {
   resource(signature: string): Promise<Blob | null>
 
   /** Be told when anything it reads above changes (its place, the level,
-   *  the tier, calm, the look). Answers the way to stop being told. */
+   *  the tier, calm, the look, the language). Answers the way to stop being
+   *  told. */
   watch(listener: () => void): () => void
 }

@@ -25,23 +25,41 @@
 // holds the page it is turned to to the pages its words fill), so the words
 // just written are the words that show.
 //
-// EVERY WORD STAYS READABLE WHILE IT IS WRITTEN. Where the page is drawn so
-// small that its hand would be smaller than the reader's own reading size
-// (one rem: a phone, or a sheet that is a small thing in its room), the
-// page is LIFTED off the sheet toward the reader: the same lines, the same
-// breaks and the same pages, on a leaf of the sheet's paper brought forward
-// and scaled until the hand is a rem, or until the leaf is as wide as the
-// screen. It comes forward from where the page lies (at once, where less
-// motion was asked for) and goes back when the pen is put down: Escape, a
-// press anywhere else. The text area is never set smaller than a rem, so a
-// phone does not zoom in on it while it is written in.
+// ON THE SHEET, AT ITS SIZE (W2-CT, MS1.12). The lines lie on the page the
+// artifact states and nowhere else: clipped to it, with nothing behind them
+// (no leaf, no plate, no box: the sheet itself is the paper), in the hand
+// the sheet paints in, at the size and the weight it paints them. What is
+// typed is where and how it will be painted. The caret is a nib's stroke of
+// ink, not the browser's; the text area under the lines is never set smaller
+// than a rem, so a phone does not zoom in on it while it is written in.
+//
+// EVERY WORD STAYS READABLE WHILE IT IS WRITTEN. Where the sheet is drawn so
+// small that its hand would be smaller than the look's smallest text
+// (journal-look `SMALLEST_TEXT_REM`, 13 px at the reader's rem: a phone, or a
+// sheet that is a small thing in its room), the SHEET ITSELF is brought
+// toward the reader while it is written on (the stage's `bring`): drawn
+// larger, in front of the room, until its hand is that size or its page is
+// as wide as the screen leaves room for, and laid where its page is on the
+// screen. Nothing is laid over it: no leaf, no plate, no shadow, no second
+// sheet; the lines lie on the page of the sheet brought near, clipped to it,
+// at the size it is drawn there. The lines come forward with the sheet, in
+// the look's time and ease for a step into depth (at once where less motion
+// is asked for), and the sheet goes back when the pen is put down. A stage
+// that cannot bring a sheet near leaves the lines where the sheet lies.
+//
+// A TOOL ASKS TO WRITE (contract version 3, `DecorAsk`). A press on the pen
+// asks to write and the pen (a `tool`) has no page: the box opens on the
+// room's surface (the artifact standing in the `surface` role, else the
+// first that has a page), and when it closes the pen is told it is set down
+// (`carried(false)`), so it lies down again from its writing posture.
+// Anything else with no page that asks opens no box.
 //
 // One desk per scene: it writes on that scene's stage and goes with it.
 
 import { I18N_IOC_KEY, type I18nProvider } from '@hypercomb/core'
 import type { DecorSpot, DecorStage } from '../../stage/decor-stage.js'
 import { domMeasurer, type TextMeasurer } from '../../kit/text-layout.js'
-import { EASE, LOOK, MATERIAL_TINT, MOTION, RADIUS, SPACE, TYPE, TYPE_FAMILY, easeCss, elevation, fontOf, rgba } from '../../look/journal-look.js'
+import { EASE, LOOK, MOTION, SMALLEST_TEXT_REM, SPACE, TYPE, TYPE_FAMILY, easeCss, fontOf, rgba } from '../../look/journal-look.js'
 import { journalWord } from '../../../journal/words/journal-words.js'
 import { sceneService, sceneSheet } from '../scene-host.js'
 import {
@@ -53,7 +71,11 @@ import { en as ENGLISH } from './words/words.json'
 /** The scene a desk writes in. */
 export interface WritingScene {
   readonly host: HTMLElement
-  readonly stage: Pick<DecorStage, 'page' | 'shape' | 'still' | 'write'>
+  /** The stage written on. What stands there, where each belongs and how to
+   *  tell one it is set down are what a tool's ask to write needs; bringing
+   *  a sheet near (and whether less motion is asked for) is what keeps a
+   *  small sheet's words readable. */
+  readonly stage: Pick<DecorStage, 'page' | 'shape' | 'still' | 'write'> & Partial<Pick<DecorStage, 'names' | 'role' | 'carried' | 'bring' | 'calm'>>
   /** Where an artifact stands on the surface. */
   spot(name: string): DecorSpot | undefined
   /** What is written on an artifact now. */
@@ -111,21 +133,10 @@ interface Seat {
   /** The set's lengths to the screen's px, across and down. */
   readonly across: number
   readonly down: number
-  /** The page is lifted off the sheet toward the reader. */
-  readonly lifted: boolean
 }
 
 const LINES_CLASS = 'hc-journal-scene-writing-lines'
 
-/** The page is lifted when its hand would be drawn smaller than this, in
- *  rem: the reader's own reading size. */
-const LIFT_UNDER_REM = 1
-/** The room kept round the lifted leaf, and the leaf's paper round its
- *  lines, in rem. */
-const LIFT_MARGIN_REM = SPACE.xs
-const LIFT_PAD_REM = SPACE.sm
-/** The room under the lifted lines for the page's number, in lines. */
-const LIFT_FOOT_LINES = 0.9
 /** The text area's letters are never smaller than this, in rem, so a phone
  *  does not zoom in on it when it takes the pen. */
 const TYPE_LEAST_REM = 1
@@ -133,6 +144,9 @@ const TYPE_LEAST_REM = 1
  *  takes the word. A browser does not count presses for a pointer. */
 const TWICE_MS = 500
 const TWICE_REM = 0.625
+
+/** The room kept round a sheet's page brought near, on every side, in rem. */
+const NEAR_MARGIN_REM = SPACE.xs
 
 /** The reader's reading size: one rem, in px. */
 function remPx(): number {
@@ -150,9 +164,57 @@ function seenDown(host: HTMLElement): number {
   return seen > 0 ? Math.min(tall, seen) : tall
 }
 
+/** A box on the screen, in px. */
+interface Box {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+}
+
+/**
+ * Where a sheet drawn at `spot` is to be brought so its hand, drawn at
+ * `hand` px where it lies, reads at `least` px: scaled until it does, or
+ * until its page is as wide as the screen leaves room for, its page kept
+ * where it was as far as the screen allows. Answers the sheet's spot and its
+ * page there; null where it needs no bringing or cannot grow.
+ */
+export function nearerSheet(
+  spot: DecorSpot,
+  shape: { readonly x: number; readonly y: number },
+  page: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number },
+  hand: number,
+  screen: { readonly width: number; readonly seen: number; readonly least: number; readonly margin: number },
+): { readonly spot: DecorSpot; readonly page: Box } | null {
+  const tall = spot.width * (shape.y / shape.x)
+  const lies: Box = {
+    left: spot.x - spot.width / 2 + page.left * spot.width,
+    top: spot.y - tall / 2 + page.top * tall,
+    width: (page.right - page.left) * spot.width,
+    height: (page.bottom - page.top) * tall,
+  }
+  if (!(hand > 0) || !(lies.width > 0) || hand >= screen.least - 1e-6) return null
+  const room = screen.width - 2 * screen.margin
+  const by = Math.min(screen.least / hand, room / lies.width)
+  if (!(by > 1 + 1e-3)) return null
+  const width = lies.width * by, height = lies.height * by
+  const middle = { x: lies.left + lies.width / 2, y: lies.top + lies.height / 2 }
+  const left = Math.max(screen.margin, Math.min(middle.x - width / 2, screen.width - screen.margin - width))
+  const top = Math.max(screen.margin, Math.min(middle.y - height / 2, screen.seen - screen.margin - height))
+  const across = spot.width * by, down = tall * by
+  return {
+    page: { left, top, width, height },
+    spot: { x: left - page.left * across + across / 2, y: top - page.top * down + down / 2, width: across },
+  }
+}
+
 export class WritingDesk {
   readonly #scene: WritingScene
   #box: HTMLTextAreaElement | null = null
+  /** The tool that asked to write, while the box it asked for is open. */
+  #tool: string | null = null
+  /** Where the sheet written on was brought near, while it is. */
+  #near: DecorSpot | null = null
   #lines: HTMLDivElement | null = null
   #set: WritingTypeset | null = null
   #seat: Seat | null = null
@@ -180,10 +242,17 @@ export class WritingDesk {
   }
 
   /** Let the participant write on an artifact, starting from `opening` or
-   *  from what is written on it. */
-  write(name: string, opening?: string): void {
+   *  from what is written on it. Asked by a tool (an artifact in the `tool`
+   *  role with no page: the pen), the box opens on the room's surface, and
+   *  the tool is told it is set down when the box closes. Anything else with
+   *  no page opens no box. */
+  write(asked: string, opening?: string): void {
     const { host, stage } = this.#scene
-    if (this.#box || !stage.page(name)) return
+    if (this.#box) return
+    // A tool asks for the surface's page; anything else with no page, for none.
+    const name = stage.page(asked) ? asked : stage.role?.(asked) === 'tool' ? this.#surface() : null
+    if (!name) return
+    this.#tool = name === asked ? null : asked
     sceneSheet(host, 'writing', WRITING_CSS)
     const box = document.createElement('textarea')
     box.className = 'hc-journal-scene-writing'
@@ -225,8 +294,9 @@ export class WritingDesk {
     this.#render()
   }
 
-  /** Keep the box over the page it writes on, or lifted toward the reader
-   *  where the page is drawn too small to read (see the head of this file). */
+  /** Keep the box on the page it writes on: where the page lies on the
+   *  sheet, as large as the sheet is drawn, the sheet brought near where it
+   *  is drawn too small to read (see the head of this file). */
   seat(): void {
     const box = this.#box, stage = this.#scene.stage, host = this.#scene.host
     const name = box?.dataset['name'] ?? ''
@@ -234,45 +304,85 @@ export class WritingDesk {
     if (!box || !spot || !shape || !page) return
     const tall = spot.width * (shape.y / shape.x)
     // The page as it lies on the sheet.
-    const lies = {
+    const lies: Box = {
       left: spot.x - spot.width / 2 + page.left * spot.width,
       top: spot.y - tall / 2 + page.top * tall,
       width: (page.right - page.left) * spot.width,
       height: (page.bottom - page.top) * tall,
     }
-    this.#place(box, lies, lies.height / page.lines, page.spacing)
-    const set = this.#typeset(box.value)
-    let at = lies, line = lies.height / page.lines, lifted = false
+    let at = lies, line = lies.height / page.lines
+    this.#place(box, at, line, page.spacing)
+    let set = this.#typeset(box.value)
+    // The hand as the sheet draws it where it lies; too small, the sheet is
+    // brought near, where the stage can bring it.
     const rem = remPx()
-    if (line / TYPE.hand.line < LIFT_UNDER_REM * rem - 1e-6 && set.size > 0 && set.measure > 0) {
-      // As large as a rem of hand, or as wide as the host leaves room for.
-      const margin = LIFT_MARGIN_REM * rem, pad = LIFT_PAD_REM * rem
-      const wide = host.clientWidth || innerWidth
-      const scale = Math.min((LIFT_UNDER_REM * rem) / set.size, Math.max(0, wide - 2 * (margin + pad)) / set.measure)
-      if (scale > Math.min(lies.width / set.measure, line / set.line)) {
-        lifted = true
-        line = set.line * scale
-        const width = set.measure * scale, height = page.lines * line
-        const most = seenDown(host) - margin - pad - line * LIFT_FOOT_LINES - height
-        at = { left: (wide - width) / 2, top: Math.max(margin + pad, Math.min(lies.top, most)), width, height }
-        this.#place(box, at, line, page.spacing)
-      }
+    const hand = set.size * Math.min(lies.width / set.measure, line / set.line)
+    const near = stage.bring
+      ? nearerSheet(spot, shape, page, hand, {
+        width: host.clientWidth || innerWidth,
+        seen: seenDown(host),
+        least: SMALLEST_TEXT_REM * rem,
+        margin: NEAR_MARGIN_REM * rem,
+      })
+      : null
+    const was = this.#near
+    if (near) {
+      at = near.page
+      line = at.height / page.lines
+      this.#place(box, at, line, page.spacing)
+      set = this.#typeset(box.value)
+      // Already near (the surface moved): there at once, with the lines.
+      stage.bring!(name, near.spot, !!was)
+      this.#near = near.spot
+    } else if (was) {
+      stage.bring?.(name, null, true)
+      this.#near = null
     }
     const lines = this.#lines
     if (lines) {
-      const was = this.#seat
       lines.style.left = `${at.left}px`
       lines.style.top = `${at.top}px`
       lines.style.width = `${at.width}px`
       lines.style.height = `${at.height}px`
-      lines.classList.toggle('lifted', lifted)
-      lines.style.setProperty('--hc-writing-pad', `${LIFT_PAD_REM * rem}px`)
-      lines.style.setProperty('--hc-writing-foot', `${LIFT_PAD_REM * rem + line * LIFT_FOOT_LINES}px`)
-      // Lifted just now: it comes forward from where the page lies.
-      if (lifted && !was?.lifted) this.#rise(lines, lies, at)
+      // Brought near just now: the lines come with the sheet, from where its
+      // page lay, in the stage's time and ease.
+      if (near && !was && !stage.calm) this.#rise(lines, lies, at)
     }
-    this.#seat = { ...at, line, across: at.width / set.measure, down: line / set.line, lifted }
+    this.#seat = { ...at, line, across: at.width / set.measure, down: line / set.line }
     this.#render()
+  }
+
+  /** The lines come forward from where the page lay to where it is brought,
+   *  as the sheet does (CSS: `transition` on the lines, the look's depth). */
+  #rise(lines: HTMLElement, from: Box, to: Box): void {
+    lines.style.transition = 'none'
+    lines.style.transform = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`
+    void lines.offsetWidth
+    lines.style.transition = ''
+    lines.style.transform = ''
+  }
+
+  /** The sheet written on goes back to where it stands, if it was brought near. */
+  #sendBack(name: string, now: boolean): void {
+    if (!this.#near) return
+    this.#near = null
+    this.#scene.stage.bring?.(name, null, now)
+  }
+
+  /** The room's surface: what a tool's ask to write opens the box on. The
+   *  artifact standing in the `surface` role, else the first with a page. */
+  #surface(): string | null {
+    const stage = this.#scene.stage
+    const names = stage.names ?? []
+    const paged = names.filter(name => !!stage.page(name))
+    return paged.find(name => stage.role?.(name) === 'surface') ?? paged[0] ?? null
+  }
+
+  /** The tool that asked for the box is set down again. */
+  #setTool(): void {
+    const tool = this.#tool
+    this.#tool = null
+    if (tool) this.#scene.stage.carried?.(tool, false)
   }
 
   /** Stand the text area over the lines, its letters the hand at this line,
@@ -289,15 +399,6 @@ export class WritingDesk {
     box.style.letterSpacing = `${size * spacing}px`
   }
 
-  /** The leaf comes forward from where the page lies to where it is lifted. */
-  #rise(lines: HTMLElement, from: { left: number; top: number; width: number }, to: { left: number; top: number; width: number }): void {
-    lines.style.transition = 'none'
-    lines.style.transform = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`
-    void lines.offsetWidth
-    lines.style.transition = ''
-    lines.style.transform = ''
-  }
-
   /** Put the pen down: what is written is painted and kept. */
   blur(): void {
     this.#box?.blur()
@@ -309,6 +410,8 @@ export class WritingDesk {
     const box = this.#box
     if (box) void this.#scene.keep(box.dataset['name'] ?? '', box.value.replace(/\s+$/, '')).catch(() => undefined)
     this.#letGo()
+    this.#sendBack(box?.dataset['name'] ?? '', true)
+    this.#setTool()
   }
 
   /** The pen is down: paint the words on the artifact and keep them on its
@@ -322,6 +425,9 @@ export class WritingDesk {
     this.#letGo()
     box.remove()
     this.#scene.stage.still(name, false)
+    // Brought near to be written on, it goes back with its words.
+    this.#sendBack(name, false)
+    this.#setTool()
     // The words first: the artifact holds a page to the pages its words fill,
     // and while the pen was down it held none.
     this.#scene.stage.write(name, text, writingInvitation())
@@ -390,7 +496,14 @@ export class WritingDesk {
 
     lines.style.font = `${set.italic ? 'italic ' : ''}${set.weight} ${set.size * scale}px/${seat.line}px ${set.family}`
     lines.style.letterSpacing = `${set.tracking * scale}px`
+    // As heavy as the page paints it: its pen over each letter, at this size.
+    const pen = set.stroke ? set.stroke(scale) * scale : 0
+    lines.style.setProperty('--hc-writing-pen', `${Number.isFinite(pen) && pen > 0 ? pen : 0}px`)
     lines.replaceChildren()
+    // The page's own room: what is set lies in it and is clipped to it.
+    const leaf = document.createElement('div')
+    leaf.className = 'leaf'
+    lines.appendChild(leaf)
     const focused = document.activeElement === box
     for (const line of set.lines) {
       if (line.page !== page) continue
@@ -420,7 +533,7 @@ export class WritingDesk {
       put(writingRowEnd(set, line))
       // A caret past the end of an empty line, or on a line of nothing.
       if (caretHere && !placed) put(caret)
-      lines.appendChild(row)
+      leaf.appendChild(row)
     }
     if (!set.invitation && set.pages > 1) {
       const folio = document.createElement('div')
@@ -532,17 +645,28 @@ export class WritingDesk {
 }
 
 /** The text area takes the words and shows none of them; the lines over it
- *  show them in the hand, on the paper, in the daylight inks the sheet is
- *  written in (journal-look `HUE_PAPER`). */
+ *  show them in the sheet's hand, on the sheet itself, in the daylight inks
+ *  the sheet is written in (journal-look `HUE_PAPER`): nothing behind them,
+ *  clipped to the page, and as heavy as the page paints them. The caret is a
+ *  nib's stroke: a hairline of ink with the nib's point under it, held still
+ *  where less motion was asked for. It is the box's focus mark: the box
+ *  takes no ring, not even the one a frame hands every focused thing (the
+ *  reach's, scene/reach/reach-sheet.ts), since a ring round the page is the
+ *  browser's box over the sheet (MS1.12). While the box has focus, and only
+ *  then, the caret or the chosen words show where it is. Brought near with
+ *  the sheet, the lines travel as the sheet does: the look's depth, its
+ *  arriving ease, and not at all where less motion was asked for. */
 const WRITING_CSS = `
 #hc-journal-scene-host .hc-journal-scene-writing{position:absolute;z-index:3;margin:0;padding:0;border:0;outline:0;resize:none;overflow:hidden;background:transparent;color:transparent;caret-color:transparent;font-style:italic;font-family:${TYPE_FAMILY.hand};box-sizing:border-box}
+#hc-journal-scene-host textarea.hc-journal-scene-writing:focus-visible{outline:0}
 #hc-journal-scene-host .hc-journal-scene-writing::placeholder{color:transparent}
 #hc-journal-scene-host .hc-journal-scene-writing::selection{color:transparent;background:transparent}
-#hc-journal-scene-host .${LINES_CLASS}{position:absolute;z-index:3;margin:0;padding:0;box-sizing:border-box;overflow:visible;cursor:text;touch-action:none;user-select:none;-webkit-user-select:none;color:${LOOK.inkLoud};font-kerning:normal;font-variant-ligatures:common-ligatures;transform-origin:0 0;transition:transform ${MOTION.depth}ms ${easeCss(EASE.arrive)}}
-#hc-journal-scene-host .${LINES_CLASS}.lifted::before{content:'';position:absolute;z-index:-1;top:calc(-1 * var(--hc-writing-pad));left:calc(-1 * var(--hc-writing-pad));right:calc(-1 * var(--hc-writing-pad));bottom:calc(-1 * var(--hc-writing-foot));background:${MATERIAL_TINT.paper.sheet};border-radius:${RADIUS.card};box-shadow:${elevation('lifted')}}
+#hc-journal-scene-host .${LINES_CLASS}{position:absolute;z-index:3;margin:0;padding:0;box-sizing:border-box;overflow:visible;background:transparent;cursor:text;touch-action:none;user-select:none;-webkit-user-select:none;color:${LOOK.inkLoud};font-kerning:normal;font-variant-ligatures:common-ligatures;transform-origin:0 0;transition:transform ${MOTION.depth}ms ${easeCss(EASE.arrive)}}
+#hc-journal-scene-host .${LINES_CLASS} .leaf{position:absolute;inset:0;overflow:hidden;-webkit-text-stroke-width:var(--hc-writing-pen,0px)}
 #hc-journal-scene-host .${LINES_CLASS} .row{position:absolute;left:0;right:0;white-space:pre;text-align:start}
 #hc-journal-scene-host .${LINES_CLASS} .chosen{background:${rgba(LOOK.hairline, 0.32)}}
-#hc-journal-scene-host .${LINES_CLASS} .caret{display:inline-block;width:0;height:1.05em;vertical-align:-0.2em;margin-inline-end:-0.125rem;border-inline-start:0.125rem solid ${LOOK.inkLoud};animation:hc-journal-caret 1.06s steps(1) infinite}
+#hc-journal-scene-host .${LINES_CLASS} .caret{position:relative;display:inline-block;width:0;height:1em;vertical-align:-0.18em;margin-inline-end:-0.0625em;border-inline-start:0.0625em solid ${LOOK.inkLoud};animation:hc-journal-caret 1.06s steps(1) infinite}
+#hc-journal-scene-host .${LINES_CLASS} .caret::after{content:'';position:absolute;bottom:-0.1em;inset-inline-start:-0.16em;width:0.26em;height:0.26em;background:${LOOK.inkLoud};clip-path:polygon(50% 100%,0 0,100% 0)}
 #hc-journal-scene-host .${LINES_CLASS} .folio{position:absolute;left:0;right:0;text-align:center;white-space:nowrap;letter-spacing:0;color:${LOOK.inkQuiet}}
 @keyframes hc-journal-caret{50%{opacity:0}}
 @media (prefers-reduced-motion: reduce){#hc-journal-scene-host .${LINES_CLASS} .caret{animation:none}#hc-journal-scene-host .${LINES_CLASS}{transition:none}}

@@ -13,8 +13,11 @@
 // so the two never say different things. The frame that hosts the header
 // (the scene, through its chrome) calls this with what the header instance
 // reports as `spoken`, again whenever that changes, and `unmirrorHeader` when
-// it takes the header down. Nothing here knows of a stage or a library: it
-// imports only the words.
+// it takes the header down (scene/seams/chrome.ts). Nothing here knows of a
+// stage or a library: it imports only the words. What it is handed is the
+// contract's `DecorSpoken` (kit/decor.ts, version 4), which the header's own
+// `HeaderSpoken` is, so any artifact that says what it painted can be
+// mirrored the same way.
 //
 // A TITLE CUT TO BE PAINTED IS SAID WHOLE. A tile's title past the longest
 // the header paints is painted cut, with the cut shown (header-words.ts
@@ -23,7 +26,8 @@
 // a `full` that would not be painted as `spoken.title` is someone else's
 // title, and the painted words stand.
 
-import { headerOneLine, headerTitle, type HeaderSpoken } from './header-words.js'
+import type { DecorSpoken } from '../../kit/decor.js'
+import { headerOneLine, headerTitle } from './header-words.js'
 
 /** The class the mirror is found by in its surface. */
 export const HEADER_MIRROR_CLASS = 'hc-journal-header-mirror'
@@ -41,7 +45,7 @@ const HIDDEN =
  * date. It is put first in the surface, so it is read before the scene.
  * `full` is the tile's whole title, said in place of a title painted cut.
  */
-export function mirrorHeader(host: HTMLElement, spoken: HeaderSpoken, full?: string): HTMLElement {
+export function mirrorHeader(host: HTMLElement, spoken: DecorSpoken, full?: string): HTMLElement {
   const doc = host.ownerDocument
   let mirror = host.querySelector<HTMLElement>(`:scope > .${HEADER_MIRROR_CLASS}`)
   if (!mirror) {
@@ -65,7 +69,7 @@ export function mirrorHeader(host: HTMLElement, spoken: HeaderSpoken, full?: str
       time = doc.createElement('time')
       mirror.append(time)
     }
-    time.dateTime = spoken.datetime
+    time.dateTime = spoken.datetime ?? ''
     if (time.textContent !== spoken.date) time.textContent = spoken.date
   }
   return mirror

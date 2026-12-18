@@ -3,7 +3,10 @@
 // SEAM (CT11): the writing box. Owner once its stage starts: W1-22.
 //
 // Today's text box (scene/writing/writing-desk.ts): a clear box laid over an
-// artifact's page, in its hand, and the words an empty page invites.
+// artifact's page, in its hand, and the words an empty page invites; a sheet
+// drawn too small to read is brought toward the reader by the stage while it
+// is written on. A tool that asks to write (the pen, which has no page) opens
+// it on the room's surface, and is told it is set down when it closes (W2-CT).
 
 import { WritingDesk, writingInvitation, type WritingScene } from '../writing/writing-desk.js'
 
