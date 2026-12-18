@@ -1,0 +1,114 @@
+{
+  "en": {
+    "journal.choices.share.offer": "Offer to everyone's answers",
+    "journal.choices.share.answer": "“{value}”",
+    "journal.choices.share.on": "on {host}",
+    "journal.choices.share.label": "Offer “{value}” to everyone's answers on {host}. It is shared only if you press.",
+    "journal.choices.share.sending": "Offering…",
+    "journal.choices.share.again": "Press the tag to offer it again."
+  },
+  "ja": {
+    "journal.choices.share.offer": "みんなの回答に加える",
+    "journal.choices.share.answer": "「{value}」",
+    "journal.choices.share.on": "{host} で",
+    "journal.choices.share.label": "「{value}」を {host} でみんなの回答に加えます。押したときだけ共有されます。",
+    "journal.choices.share.sending": "共有しています…",
+    "journal.choices.share.again": "もう一度共有するにはタグを押してください。"
+  },
+  "zh": {
+    "journal.choices.share.offer": "提供给所有人的答案",
+    "journal.choices.share.answer": "“{value}”",
+    "journal.choices.share.on": "在 {host}",
+    "journal.choices.share.label": "在 {host} 上将“{value}”提供给所有人作为答案。只有你按下时才会分享。",
+    "journal.choices.share.sending": "正在提供…",
+    "journal.choices.share.again": "按下标签即可再次提供。"
+  },
+  "es": {
+    "journal.choices.share.offer": "Ofrecer a las respuestas de todos",
+    "journal.choices.share.answer": "«{value}»",
+    "journal.choices.share.on": "en {host}",
+    "journal.choices.share.label": "Ofrecer «{value}» a las respuestas de todos en {host}. Solo se comparte si lo pulsas.",
+    "journal.choices.share.sending": "Ofreciendo…",
+    "journal.choices.share.again": "Pulsa la etiqueta para ofrecerla de nuevo."
+  },
+  "ar": {
+    "journal.choices.share.offer": "اعرضها ضمن إجابات الجميع",
+    "journal.choices.share.answer": "«{value}»",
+    "journal.choices.share.on": "على {host}",
+    "journal.choices.share.label": "اعرض «{value}» ضمن إجابات الجميع على {host}. لا تُشارك إلا إذا ضغطت.",
+    "journal.choices.share.sending": "جارٍ العرض…",
+    "journal.choices.share.again": "اضغط البطاقة لعرضها مرة أخرى."
+  },
+  "pt": {
+    "journal.choices.share.offer": "Oferecer às respostas de todos",
+    "journal.choices.share.answer": "“{value}”",
+    "journal.choices.share.on": "em {host}",
+    "journal.choices.share.label": "Oferecer “{value}” às respostas de todos em {host}. Só é compartilhado se você tocar.",
+    "journal.choices.share.sending": "Oferecendo…",
+    "journal.choices.share.again": "Toque na etiqueta para oferecer de novo."
+  },
+  "fr": {
+    "journal.choices.share.offer": "Proposer aux réponses de tous",
+    "journal.choices.share.answer": "« {value} »",
+    "journal.choices.share.on": "sur {host}",
+    "journal.choices.share.label": "Proposer « {value} » aux réponses de tous sur {host}. Rien n'est partagé tant que vous n'appuyez pas.",
+    "journal.choices.share.sending": "Envoi en cours…",
+    "journal.choices.share.again": "Appuyez sur l'étiquette pour la proposer à nouveau."
+  },
+  "de": {
+    "journal.choices.share.offer": "Den Antworten aller anbieten",
+    "journal.choices.share.answer": "„{value}“",
+    "journal.choices.share.on": "auf {host}",
+    "journal.choices.share.label": "„{value}“ auf {host} den Antworten aller anbieten. Geteilt wird nur, wenn du drückst.",
+    "journal.choices.share.sending": "Wird angeboten…",
+    "journal.choices.share.again": "Drücke den Anhänger, um es noch einmal anzubieten."
+  },
+  "ko": {
+    "journal.choices.share.offer": "모두의 답변에 보태기",
+    "journal.choices.share.answer": "“{value}”",
+    "journal.choices.share.on": "{host}에서",
+    "journal.choices.share.label": "{host}에서 “{value}”을(를) 모두의 답변에 보탭니다. 누를 때만 공유됩니다.",
+    "journal.choices.share.sending": "공유하는 중…",
+    "journal.choices.share.again": "다시 공유하려면 태그를 누르세요."
+  },
+  "ru": {
+    "journal.choices.share.offer": "Предложить в общие ответы",
+    "journal.choices.share.answer": "«{value}»",
+    "journal.choices.share.on": "на {host}",
+    "journal.choices.share.label": "Предложить «{value}» в общие ответы на {host}. Ответ отправится, только если вы нажмёте.",
+    "journal.choices.share.sending": "Отправляем…",
+    "journal.choices.share.again": "Нажмите на бирку, чтобы предложить ещё раз."
+  },
+  "hi": {
+    "journal.choices.share.offer": "सबके उत्तरों में जोड़ें",
+    "journal.choices.share.answer": "“{value}”",
+    "journal.choices.share.on": "{host} पर",
+    "journal.choices.share.label": "“{value}” को {host} पर सबके उत्तरों में जोड़ें। यह तभी साझा होगा जब आप दबाएँगे।",
+    "journal.choices.share.sending": "जोड़ा जा रहा है…",
+    "journal.choices.share.again": "फिर से जोड़ने के लिए टैग दबाएँ।"
+  },
+  "id": {
+    "journal.choices.share.offer": "Tawarkan ke jawaban semua orang",
+    "journal.choices.share.answer": "“{value}”",
+    "journal.choices.share.on": "di {host}",
+    "journal.choices.share.label": "Tawarkan “{value}” ke jawaban semua orang di {host}. Hanya dibagikan jika Anda menekannya.",
+    "journal.choices.share.sending": "Sedang menawarkan…",
+    "journal.choices.share.again": "Tekan label untuk menawarkannya lagi."
+  },
+  "tr": {
+    "journal.choices.share.offer": "Herkesin cevaplarına ekle",
+    "journal.choices.share.answer": "“{value}”",
+    "journal.choices.share.on": "{host} üzerinde",
+    "journal.choices.share.label": "“{value}” cevabını {host} üzerinde herkesin cevaplarına ekle. Yalnızca basarsan paylaşılır.",
+    "journal.choices.share.sending": "Ekleniyor…",
+    "journal.choices.share.again": "Yeniden eklemek için etikete bas."
+  },
+  "it": {
+    "journal.choices.share.offer": "Offri alle risposte di tutti",
+    "journal.choices.share.answer": "«{value}»",
+    "journal.choices.share.on": "su {host}",
+    "journal.choices.share.label": "Offri «{value}» alle risposte di tutti su {host}. Viene condiviso solo se premi.",
+    "journal.choices.share.sending": "Invio in corso…",
+    "journal.choices.share.again": "Premi l'etichetta per offrirla di nuovo."
+  }
+}
