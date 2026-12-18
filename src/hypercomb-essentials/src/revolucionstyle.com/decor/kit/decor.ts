@@ -1,8 +1,10 @@
 // revolucionstyle.com/decor/kit/decor.ts
 //
-// THE ARTIFACT CONTRACT, VERSION 4 (CT1 in
+// THE ARTIFACT CONTRACT, VERSION 5 (CT1 in
 // documentation/cigar-journal-master-plan.md, section 6; version 3 is the
-// one revision gate G1 allowed, section 9.2; version 4 is W2-00's, D-38).
+// one revision gate G1 allowed, section 9.2; version 4 is W2-00's, D-38;
+// version 5 is W3-R01's, seats, documentation/journal-traits-and-units.md
+// section 3.7).
 //
 // A DECORATION IS ITS OWN ARTIFACT.
 //
@@ -112,6 +114,33 @@
 //     bees pool, not held by the brood, marked as an artifact module and not
 //     already running as a bee, ever reaches `module`.
 //
+// WHAT VERSION 5 ADDS (W3-R01: one artifact holds another, and neither
+// imports the other). Every addition is optional, so whatever conformed to
+// version 4 conforms to version 5 as it is:
+//
+//   - an instance may offer SEATS (`DecorInstance.seats`, `DecorSeat`):
+//     named places on itself where another artifact may be stood. A seat
+//     says where it is, how much room it has, which way its guest lies, and
+//     what it takes: words, roles, or anything. The ashtray's rest takes the
+//     cigar, a box takes the seals, a tray the tools;
+//   - a seat is FILLED BY THE FRAME, never by the artifact that offers it.
+//     The guest is an artifact brought by its word like any other (the
+//     registry, and the tile's own module where its settings name one,
+//     D-38), made by its own code with its own tile's settings. The host
+//     lends a place and holds nothing: it imports no other artifact, makes
+//     none, and is no parent of its guest. A seat nothing was brought for
+//     stays empty;
+//   - a seat may ASK FOR ITS GUEST (`DecorSeat.asks`): a word and the props
+//     to show it with, where the host itself says what stands there and how
+//     many (a humidor's cigars, each its own vitola). The frame brings the
+//     word and makes it; the host still makes nothing;
+//   - two NOTICES for the host: a seat of its was filled or emptied
+//     (`seated`), and a press landed on a guest it asked for (`tapSeat`);
+//   - `seatTakes` and `isDecorSeat`: the one reading of what a seat takes
+//     and of whether a seat is one, for every frame.
+//
+// A guest learns it sits in a seat from its scene handle (scene.ts `seat`).
+//
 // What an artifact may ask of the scene that hosts it is the scene handle,
 // scene.ts.
 //
@@ -129,7 +158,7 @@ import type { DecorScene } from './scene.js'
  *  (`DecorScene.version`), and a settings document which one wrote it. A
  *  document an earlier version wrote is read as it is: its fields are typed
  *  values whatever wrote them (kit/settings/ reads any version from 1). */
-export const DECOR_CONTRACT_VERSION = 4
+export const DECOR_CONTRACT_VERSION = 5
 
 // ── roles, anchors, tiers ─────────────────────────────────────────────
 
@@ -592,6 +621,24 @@ export interface DecorInstance<Props extends DecorProps = DecorProps> {
   /** Show other props without being made again: the fields given change, the
    *  rest stay as they are. An artifact whose schema has fields has this. */
   set?(props: Partial<Props>): void
+  /** The places on itself where another artifact may be stood (version 5,
+   *  `DecorSeat`). A frame reads the list each time it places what sits in
+   *  it and keeps none of it: `set` may move a seat, add one or take one
+   *  away, and a guest whose seat is gone is stood back in the room. Left
+   *  out, it holds nothing. */
+  readonly seats?: readonly DecorSeat[]
+  /** A seat of its was filled (the guest's word) or emptied (null), version
+   *  5. Only a frame that fills seats says so. It shows its own part of
+   *  holding something (a shadow under it, a lid left open); it never draws
+   *  the guest and never moves it. */
+  seated?(seat: string, guest: string | null): void
+  /** A press landed on the guest of a seat that ASKED for it
+   *  (`DecorSeat.asks`), version 5: what stands there is the host's own
+   *  arrangement, so what a press on it means is the host's to say (which
+   *  cigar of the humidor was picked). Left out, the press is the guest's
+   *  own, as anywhere. A guest brought to a seat that only TAKES it always
+   *  reads its own presses. */
+  tapSeat?(seat: string): DecorAsk | void
   /** Release everything it made: shapes, surfaces, pictures, listeners. The
    *  frame takes `node` out of the scene. Nothing of it is used afterwards,
    *  and a second call does nothing. */
@@ -628,6 +675,94 @@ export interface DecorAct {
   /** Do it, as a press on the part it belongs to would, and answer what
    *  that press asks of the frame, if anything. */
   run(): DecorAsk | void
+}
+
+/**
+ * A SEAT (version 5): a place an artifact lends another. The ashtray's rest,
+ * a slot of the seal box, a groove of the tools tray.
+ *
+ * THE HOST LENDS A PLACE AND NOTHING ELSE. It never makes its guest, never
+ * imports it and never holds it: the FRAME brings the guest by its word, as
+ * it brings anything (the registry; the tile's own module where its
+ * settings name one, D-38), stands it in the seat, and takes it out again.
+ * A guest keeps its own tile, its own settings and its own presses.
+ *
+ * WHERE AND HOW LARGE. Everything a seat says is in the HOST's own units,
+ * from the host's node, in the host's own frame (x to its right, y up, z
+ * toward whoever looks at it). The guest is drawn as large as the seat's
+ * `room` allows, no wider and no taller, exactly as an anchor's room is
+ * read (stage/stage-room.ts `anchorWidth`): the host says how much room
+ * there is, never how large its guest is.
+ *
+ * HOW THE GUEST LIES. Every artifact is modelled as it is looked at from
+ * the front: its own x to the right, its own y up. `right` and `up` say
+ * where those two point once it is in the seat; left out, they are the
+ * host's own, and the guest faces as the host faces. A cigar laid in a rest
+ * of an ashtray that is itself seen from above lies along the rest
+ * (`right`) with its own up out of the desk (`up` is the host's z). In a
+ * seat a guest keeps none of how it likes to be looked at (`rest`): it is
+ * turned as the seat says, and it does not sway.
+ *
+ * WHAT OF THE GUEST GOES AT `at`. Its middle, unless `by` says otherwise.
+ * A thing that lies ON its seat is seated by its underside (`{ y: -1 }`),
+ * so it rests on the seat whatever size it comes to be drawn at.
+ *
+ * WHAT IT TAKES. The words it takes, the roles it takes, or, with neither
+ * said, anything. `seatTakes` is the one reading of it.
+ *
+ * A SEAT THAT ASKS (`asks`) says what stands in it itself: a word, and the
+ * props to show it with. The frame brings that word and makes it there, one
+ * for each seat that asks, so a humidor shows as many cigars as it has
+ * seats, each at its own vitola. Such a seat takes nothing else, and its
+ * guest is the host's arrangement: it is not carried off, and the host may
+ * read a press on it (`DecorInstance.tapSeat`). Where the word cannot be
+ * brought the seat stays empty, and the host draws what it draws without it.
+ */
+export interface DecorSeat {
+  /** What the seat is called: a word, no two seats of one artifact the same. */
+  readonly name: string
+  /** Where the guest goes, in the host's own units, from its node. */
+  readonly at: DecorPoint
+  /** The room the guest may take there, in the host's own units, along the
+   *  guest's own right (`x`) and up (`y`): it is drawn no wider and no
+   *  taller. */
+  readonly room: { readonly x: number; readonly y: number }
+  /** Which way the guest's own right points, in the host's frame. Any
+   *  length but none. Left out, the host's own right. */
+  readonly right?: DecorPoint
+  /** Which way the guest's own up points, in the host's frame. Any length
+   *  but none, and never along `right`; a frame squares it to `right`.
+   *  Left out, the host's own up. */
+  readonly up?: DecorPoint
+  /** The point of the guest that is put at `at`, as a part of the guest's
+   *  own room from its middle: -1 is its left, its underside, its back, and
+   *  1 its right, its top, its front. Left out, 0 each way: its middle. */
+  readonly by?: { readonly x?: number; readonly y?: number; readonly z?: number }
+  /** The words it takes (`cigar`). */
+  readonly words?: readonly string[]
+  /** The roles it takes (`seal`). With neither words nor roles said, it
+   *  takes anything. */
+  readonly roles?: readonly DecorRole[]
+  /** The guest it asks for itself: the frame brings the word and makes it
+   *  here with these props (its schema's; the rest at their defaults). */
+  readonly asks?: { readonly word: string; readonly props?: DecorProps }
+}
+
+/**
+ * Whether a seat takes an artifact, by the word it is asked for and the role
+ * it stands in. A seat that asks for its own guest takes no other. One that
+ * names words or roles takes what is named by either; one that names neither
+ * takes anything. Every frame asks here, so no frame reads a seat its own way.
+ */
+export function seatTakes(
+  seat: Pick<DecorSeat, 'words' | 'roles' | 'asks'>,
+  guest: { readonly word: string; readonly role?: DecorRole },
+): boolean {
+  if (seat.asks) return false
+  const words = Array.isArray(seat.words) ? seat.words : undefined
+  const roles = Array.isArray(seat.roles) ? seat.roles : undefined
+  if (!words && !roles) return true
+  return !!words?.includes(guest.word) || (guest.role !== undefined && !!roles?.includes(guest.role))
 }
 
 /** One thing an aspect can be decided as. */
@@ -1300,6 +1435,75 @@ function schemaFaults(schema: DecorPropsSchema): string[] {
   return faults
 }
 
+/** How nearly along one another two ways may point before a seat's `up`
+ *  is no way up from its `right`: the sine of the angle between them. */
+const SEAT_SQUARE_LEAST = 1e-3
+
+/** What is wrong with one seat, as sentences without a subject; none where
+ *  it is a seat. */
+function seatFaults(seat: unknown): string[] {
+  if (!isRecord(seat)) return ['is not a seat']
+  const faults: string[] = []
+  if (!isWord(seat['name'])) faults.push('is not called by a word')
+  if (!isPoint(seat['at'])) faults.push('has no place on its host')
+  const room = seat['room']
+  if (!isRecord(room) || ![room['x'], room['y']].every(side => finite(side) && side > 0)) faults.push('has no room a guest could take')
+  const ways = (['right', 'up'] as const).map(way => {
+    const said = seat[way]
+    if (said === undefined) return way === 'right' ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 }
+    if (!isPoint(said) || !(Math.hypot(said.x, said.y, said.z) > 0)) { faults.push(`says its guest's ${way} in no way it could point`); return null }
+    return said
+  })
+  const [right, up] = ways
+  if (right && up) {
+    const cross = Math.hypot(right.y * up.z - right.z * up.y, right.z * up.x - right.x * up.z, right.x * up.y - right.y * up.x)
+    if (!(cross > SEAT_SQUARE_LEAST * Math.hypot(right.x, right.y, right.z) * Math.hypot(up.x, up.y, up.z))) faults.push("says its guest's up along its right")
+  }
+  const by = seat['by']
+  if (by !== undefined && !(isRecord(by) && [by['x'], by['y'], by['z']].every(part => part === undefined || (finite(part) && part >= -1 && part <= 1)))) {
+    faults.push('is taken by no point of its guest')
+  }
+  const words = seat['words']
+  if (words !== undefined && !(Array.isArray(words) && words.length > 0 && words.every(isWord))) faults.push('takes words that are not a list of words')
+  const roles = seat['roles']
+  if (roles !== undefined && !(Array.isArray(roles) && roles.length > 0 && roles.every(role => (DECOR_ROLES as readonly unknown[]).includes(role)))) {
+    faults.push('takes roles that are not a list of the roles')
+  }
+  const asks = seat['asks']
+  if (asks !== undefined) {
+    if (!isRecord(asks) || !isWord(asks['word'])) faults.push('asks for no word')
+    else if (asks['props'] !== undefined && !(isRecord(asks['props'])
+      && Object.values(asks['props']).every(value => ['string', 'number', 'boolean'].includes(typeof value)))) {
+      faults.push('asks for its guest with what is not props')
+    }
+  }
+  return faults
+}
+
+/**
+ * Whether something an artifact offers as a seat is one a frame can fill: a
+ * word for a name, a place, room above nothing, ways its guest could lie,
+ * and a clean say of what it takes. A frame fills only these and passes over
+ * anything else, so a seat said wrongly holds nothing rather than something
+ * standing askew.
+ */
+export const isDecorSeat = (seat: unknown): seat is DecorSeat => seatFaults(seat).length === 0
+
+/** What is wrong with the seats an artifact offers, by name. */
+function seatsFaults(seats: unknown): string[] {
+  if (seats === undefined) return []
+  if (!Array.isArray(seats)) return ['its seats are not a list']
+  const faults: string[] = []
+  const called = new Set<string>()
+  for (const seat of seats as readonly unknown[]) {
+    const name = isRecord(seat) && typeof seat['name'] === 'string' ? seat['name'] : ''
+    for (const fault of seatFaults(seat)) faults.push(name ? `its seat "${name}" ${fault}` : `a seat of it ${fault}`)
+    if (name && called.has(name)) faults.push(`two of its seats are called "${name}"`)
+    if (name) called.add(name)
+  }
+  return faults
+}
+
 /** What is wrong with something made, as sentences without a subject. */
 function instanceFaults(made: DecorInstance | undefined, hasFields: boolean): string[] {
   if (!made || typeof made !== 'object') return ['it made nothing']
@@ -1335,10 +1539,14 @@ function instanceFaults(made: DecorInstance | undefined, hasFields: boolean): st
     faults.push('what it says it shows is not props')
   }
   if (hasFields && typeof made.set !== 'function') faults.push('its schema has fields and it has no set')
-  for (const notice of ['hovered', 'carried'] as const) {
+  for (const notice of ['hovered', 'carried', 'seated'] as const) {
     if (made[notice] !== undefined && typeof made[notice] !== 'function') faults.push(`its ${notice} is not a notice it can be given`)
   }
+  if (made.tapSeat !== undefined && typeof made.tapSeat !== 'function') faults.push('its tapSeat is not a way to press what it asked for')
   faults.push(...actFaults(made.acts))
+  // Read inside a guard: a list said by a getter may throw, and conformance
+  // answers faults and never throws.
+  try { faults.push(...seatsFaults(made.seats)) } catch (error) { faults.push(`its seats could not be read (${reason(error)})`) }
   return faults
 }
 
@@ -1385,7 +1593,13 @@ function actFaults(acts: unknown): string[] {
  * notices it takes (`hovered`, `carried`) and its named acts. Made, it is
  * given each notice it takes, on and off, stepped between, and each act is
  * asked whether it can be done; an act is never done here, since doing one
- * is a press, and conformance presses nothing. A fixture that a set left in
+ * is a press, and conformance presses nothing. Its seats (version 5) are
+ * looked over with the rest, after every set as before it, since a set may
+ * move one: each is a seat a frame can fill (`isDecorSeat`) and no two
+ * share a name. Made, it is told each seat was filled and emptied where it
+ * takes that notice (`seated`), and stepped between; a guest is never made
+ * here, since bringing one is the frame's, and `tapSeat` is never called,
+ * since that is a press. A fixture that a set left in
  * no known state (the set threw, or what it left does not keep the
  * contract) is said to fail there and is asked nothing more: not handled,
  * its acts not asked, not written on. Conformance answers faults and never
@@ -1519,6 +1733,17 @@ export function conformDecor<S extends DecorPropsSchema>(
             made.update(1 / 60, at)
             made.carried?.(false)
             made.hovered?.(false)
+            made.update(1 / 60, at)
+          })
+        }
+        // Told its seats were filled and emptied, as a frame that fills them
+        // tells it. Sound, so each seat is one; only the notice it takes.
+        const seats: readonly DecorSeat[] = Array.isArray(made.seats) ? made.seats : []
+        if (seats.length && typeof made.seated === 'function') {
+          attempt(`${what} could not be told its seats were filled`, () => {
+            for (const seat of seats) made.seated?.(seat.name, seat.asks?.word ?? 'guest')
+            made.update(1 / 60, at)
+            for (const seat of seats) made.seated?.(seat.name, null)
             made.update(1 / 60, at)
           })
         }

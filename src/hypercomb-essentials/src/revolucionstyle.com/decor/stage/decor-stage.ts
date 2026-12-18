@@ -82,8 +82,46 @@
 // let go (`carried`). `carried(name, false)` says it for the scene, when a
 // writing box a tool asked for closes.
 //
+// SEATS (contract version 5, W3-R01; kit/decor.ts `DecorSeat`). An artifact
+// may lend places on itself, and the stage fills them as it fills a
+// setting's anchors: it is told which artifact sits in which seat (`seat`,
+// as it is told who stands at which anchor, `stand`; stage-room.ts
+// `stageSeatings` beside `stageStandings`), and it stands the guest there.
+// The guest is one of the artifacts the stage was handed, brought by its
+// word like every other (the registry, and the tile's own module where its
+// settings name one, D-38): the host made none of it and imports none of
+// it. A guest hangs from its host, so it goes, turns and grows with it; it
+// is turned as the seat says and keeps none of its own posture; it is
+// pressed and hovered as anything is. A drag carries it, portable or not:
+// let go over the bare room it is SET OUT at its own role's anchor and
+// stays there; let go over a seat that takes it, it sits there; let go
+// anywhere else it goes back to its seat (`onSeated` says which, `onDrop`
+// says what it was let go over, as for anything carried). A seat is filled
+// only where it is one (`isDecorSeat`), free, and takes the guest
+// (`seatTakes`); a guest whose seat is gone is stood back in the room.
+// Nothing is ever seated by guessing.
+//
+// A seat that ASKS for its own guest (`DecorSeat.asks`) is filled by the
+// stage without being told: the word is one the stage was handed, else one
+// the scene brings for it (`DecorStageSetup.bring`, the same door every
+// artifact comes through), and it is made there with the seat's props, one
+// for each seat that asks. The stage never goes to the registry itself: an
+// artifact reached any other way than the scene's would not be the tile's
+// own. Where the word cannot be had the seat stays empty.
+//
 // The stage lets go of what it made: every artifact, what the setting drew,
 // the application and its context (`dispose`).
+//
+// WHAT IS LEFT TO OTHER RENDERERS WHEN IT LETS GO. Pixi keeps pools shared
+// by every renderer on the page (its batches, most of all), and an
+// application destroyed with `true` for its renderer RELEASES them: every
+// pooled batch is destroyed where it lies, the ones another live renderer
+// was handed and is about to draw among them, and that renderer's next
+// frame reads the geometry of a batch that has none (seen once at
+// Milestone 2: "reading 'geometry'" in the batcher's execute). The stage is
+// never the only renderer on the page (the hive draws beside it, a second
+// stage may stand), so it never releases what is shared: it takes its own
+// canvas away and lets its own context go, and nothing else.
 //
 // A STILL (`debug.frame`) is taken of a SECOND CAST, never of the one on
 // show. What stands in the room has lived through whatever frames this
@@ -107,16 +145,17 @@ import type * as P from '@pixi/3d'
 import { I18N_IOC_KEY, type I18nProvider } from '@hypercomb/core'
 import { bridgeNoEvalPixi } from '../../../presentation/tiles/pixi3d-no-eval.js'
 import { journalWord } from '../../journal/words/journal-words.js'
-import { DECOR_CONTRACT_VERSION, decorProps, decorRole } from '../kit/decor.js'
+import { DECOR_CONTRACT_VERSION, DECOR_SHELF, anchorHolds, decorProps, decorRole, isDecorSeat, seatTakes } from '../kit/decor.js'
 import type {
-  DecorAnchorName, DecorArtifact, DecorAsk, DecorContext, DecorInstance, DecorProps, DecorRole, DecorScenery, DecorSetting,
+  DecorAnchorName, DecorArtifact, DecorAsk, DecorContext, DecorInstance, DecorProps, DecorRole, DecorScenery, DecorSeat, DecorSetting,
   DecorSettingRecord, DecorSpoken, DecorTier, DecorValue,
 } from '../kit/decor.js'
 import type { DecorDraft, DecorScene } from '../kit/scene.js'
 import { EASE, MOTION, easeAt, lookWith, type Look } from '../look/journal-look.js'
 import {
-  STAGE_FOV, WORLD_PER_METRE, anchorPoint, anchorWidth, onSurface, pageLens, roomLens,
-  type StageBox, type StageLens, type StageStanding,
+  STAGE_FOV, WORLD_PER_METRE, anchorPoint, anchorWidth, frameBox, frameIn, frameTurn, fromFrame, intoFrame, onSurface, pageLens, roomLens,
+  seatFrame, standingFrame,
+  type StageBox, type StageFrame, type StageLens, type StageSeating, type StageStanding,
 } from './stage-room.js'
 import { leaveFrom, standOn } from './stage-on.js'
 
@@ -144,6 +183,10 @@ const CANVAS_STYLE = 'position:absolute;inset:0;width:100%;height:100%;display:b
 const BROUGHT_FORWARD = 0.12
 /** What the browser answers when less motion is asked for. */
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
+/** In the hand a thing is lifted this far off the table, in world units,
+ *  and held this much larger. */
+const HELD_RAISED = 6
+const HELD_LARGER = 1.25
 
 type MotionList = { readonly matches: boolean; addEventListener?(type: 'change', listener: () => void): void; removeEventListener?(type: 'change', listener: () => void): void }
 
@@ -315,7 +358,17 @@ export interface DecorStageSetup {
   /** What the scene lends each artifact that the stage cannot. Left out,
    *  the stage keeps an entry of its own and nothing is kept. */
   readonly lend?: DecorStageLending
+  /** Bring the artifact a seat asked for by its word (`DecorSeat.asks`),
+   *  where the stage was not handed it: the scene's own door, the one every
+   *  artifact comes through (the registry, and the tile's module where its
+   *  settings name one), so a guest is the tile's own like any other. It is
+   *  asked once for a word. Left out, or answering nothing, such a seat
+   *  stays empty: the stage reaches for no artifact any other way. */
+  readonly bring?: DecorStageBringing
 }
+
+/** How a stage is brought an artifact by its word (`DecorStageSetup.bring`). */
+export type DecorStageBringing = (word: string) => DecorArtifact | undefined | null | Promise<DecorArtifact | undefined | null>
 
 /** Makes the application a stage draws with, on its surface. The stage makes
  *  its own (`openStageApplication`); a spec hands it another. */
@@ -329,8 +382,17 @@ export class DecorStageRefusal extends Error {
   }
 }
 
+/**
+ * How the stage lets its renderer go: its canvas is taken out of the page
+ * and its context is let go, and the pools Pixi shares between every
+ * renderer on the page are LEFT. `true` here would release them (see the
+ * head of this file), and the next frame of any other renderer would draw a
+ * batch that was destroyed under it.
+ */
+export const STAGE_RENDERER_LET_GO = Object.freeze({ removeView: true })
+
 const destroyApplication = (app: PIXI.Application): void => {
-  try { app.destroy(true, { children: true }) } catch { /* never initialised, or already gone */ }
+  try { app.destroy(STAGE_RENDERER_LET_GO, { children: true }) } catch { /* never initialised, or already gone */ }
 }
 
 /** The WebGL version an application draws with; 0 where it is not WebGL. */
@@ -420,7 +482,45 @@ interface Seated {
    *  way there from where it stands, easing from `from` to `toward` over
    *  `of` seconds, `at` of them gone. Null where it stands as placed. */
   near: Near | null
+  /** The root of the room it was made in: where it hangs while it sits in
+   *  nobody's seat. */
+  root: P.Container3D
+  /** The seat of another artifact it sits in; null while it stands in the
+   *  room itself. */
+  sits: Sitting | null
+  /** What its own seats asked for (`DecorSeat.asks`), by seat. */
+  readonly asked: Map<string, Asked>
 }
+
+/** A guest in a seat of another artifact. */
+interface Sitting {
+  readonly host: Seated
+  /** What the host calls the seat. */
+  readonly seat: string
+  /** What stands it there: hung from the host's turn, so it goes where its
+   *  host goes; placed, turned and sized as the seat says. */
+  readonly node: P.Container3D
+}
+
+/** What a seat that asks for its own guest was given. */
+interface Asked {
+  /** The word and props it was asked with: asked otherwise, it is made again. */
+  readonly key: string
+  readonly word: string
+  /** Null where the word was brought and would not be made: it is not
+   *  tried again until the seat asks otherwise. */
+  readonly made: DecorInstance | null
+  readonly node: P.Container3D | null
+  readonly told: Told
+}
+
+/** What a seat asks for, as one string. */
+const askedAs = (seat: DecorSeat): string => `${seat.asks?.word ?? ''}\n${JSON.stringify(seat.asks?.props ?? {})}`
+
+/** Whether something brought for a word is an artifact that answers to it. */
+const answersTo = (brought: unknown, word: string): brought is DecorArtifact =>
+  typeof brought === 'object' && brought !== null
+  && (brought as DecorArtifact).name === word && typeof (brought as DecorArtifact).make === 'function'
 
 /** One artifact's scene handle, from the stage's side: who is listening for
  *  a change, and the seat it is about, once it is seated. */
@@ -467,6 +567,12 @@ export class DecorStage {
   /** The entry in progress where the scene lends none: one for the stage,
    *  read by every artifact it makes, its stills' included. */
   readonly #draft: DecorDraft = stageDraft()
+  /** The entry a guest that a seat asked for reads: never the one in
+   *  progress, so it shows what it was asked with and writes nothing down. */
+  readonly #aside: DecorDraft = stageDraft()
+  /** The artifacts brought for seats that asked, by word; null for a word
+   *  asked for that has not come, or that nothing came for. */
+  readonly #brought = new Map<string, DecorArtifact | null>()
   readonly #seated: Seated[] = []
   readonly #observer: ResizeObserver | null
   #app: PIXI.Application
@@ -478,6 +584,12 @@ export class DecorStage {
   /** A carried artifact was let go: over which artifact (if any), and where
    *  on the surface. */
   onDrop: ((carried: string, onto: string | null, at: { x: number; y: number }) => void) | null = null
+  /** A hand of the stage's moved a guest: into a seat (whose, and what its
+   *  host calls it), or out of one to its own anchor (both null). Also said
+   *  when a guest's seat is gone and it was stood back in the room. What the
+   *  scene tells the stage itself (`seat`, `stand`, `spot`) is not said
+   *  back. */
+  onSeated: ((guest: string, host: string | null, seat: string | null) => void) | null = null
   /** The context was lost too often to be got back. The stage has let go of
    *  everything by the time this is called. */
   onLost: (() => void) | null = null
@@ -663,8 +775,11 @@ export class DecorStage {
   spot(name: string, spot: DecorSpot): void {
     const seat = this.#named(name)
     if (!seat) return
+    // Told where it stands, it sits in nobody's seat: the last word wins.
+    const rose = this.#rise(seat)
     seat.spot = { x: spot.x, y: spot.y, width: Math.max(1, spot.width) }
     seat.stand = null
+    if (rose) this.#tell(seat.told)
   }
 
   /** Stand an artifact at an anchor of the setting: the `index`th of its row
@@ -674,10 +789,49 @@ export class DecorStage {
     const seat = this.#named(name)
     if (!seat || !this.#setting.anchors[anchor]) return
     const was = this.#anchorOf(seat)
+    // Told where it stands, it sits in nobody's seat: the last word wins.
+    const rose = this.#rise(seat)
     seat.stand = { anchor, index: Math.max(0, Math.floor(index)) }
     seat.spot = null
     // Its handle says where it stands: told when that is somewhere else.
-    if (anchor !== was) this.#tell(seat.told)
+    if (anchor !== was || rose) this.#tell(seat.told)
+  }
+
+  /** The seats an artifact offers now (kit/decor.ts `DecorSeat`): only
+   *  those a frame can fill (`isDecorSeat`), each name once. None for a
+   *  word not standing, and for one that holds nothing. */
+  seats(name: string): readonly DecorSeat[] {
+    const seat = this.#named(name)
+    return seat ? this.#seatsOf(seat) : []
+  }
+
+  /**
+   * Stand an artifact in a seat of another: `guest` in the seat `host`
+   * calls `seat`. It hangs from its host from then on (it goes, turns and
+   * grows with it) until it is stood somewhere else (`stand`, `spot`,
+   * another seat) or a hand takes it out. Answers whether it sits there.
+   *
+   * It is seated only where every one of these holds, and left exactly
+   * where it was otherwise: both are standing; the host offers that seat
+   * now, and it is a seat (`isDecorSeat`); the seat takes the guest, by its
+   * word or its role (`seatTakes`), so a seat that asks for its own guest
+   * takes none; nothing else sits in it; and the guest would not come to
+   * sit in itself, at any remove.
+   */
+  seat(guest: string, host: string, seat: string): boolean {
+    const one = this.#named(guest), holder = this.#named(host)
+    if (!one || !holder) return false
+    if (one.sits?.host === holder && one.sits.seat === seat) return true
+    if (!this.#takes(holder, seat, one)) return false
+    this.#sit(one, holder, seat)
+    return true
+  }
+
+  /** The seat an artifact sits in: whose, and what its host calls it. Null
+   *  while it stands in the room itself, and for a word not standing. */
+  seatOf(name: string): StageSeating | null {
+    const sits = this.#named(name)?.sits
+    return sits ? { host: sits.host.name, seat: sits.seat } : null
   }
 
   /** Where an artifact is drawn on the surface now, as a spot: the one it was
@@ -811,6 +965,7 @@ export class DecorStage {
     this.#hovering = null
     this.#unseat(this.#seated)
     this.#seated.length = 0
+    this.#brought.clear()
     this.#letGo()
   }
 
@@ -875,7 +1030,7 @@ export class DecorStage {
    * where the header is drawn and how large it is drawn itself, the words,
    * a press's asks), with what the scene lends laid over the rest.
    */
-  #handle(artifact: DecorArtifact, told: Told): Handle {
+  #handle(artifact: DecorArtifact, told: Told, within?: { readonly host: Seated; readonly seat: string }): Handle {
     const stage = this
     const lent: DecorStageLent = (() => {
       try { return this.#lend?.(artifact.name) ?? {} } catch (error) { console.warn(`[decor-stage] what the scene lends ${artifact.name} could not be had:`, error); return {} }
@@ -887,7 +1042,14 @@ export class DecorStage {
     const scene: DecorScene = {
       version: DECOR_CONTRACT_VERSION,
       word: artifact.name,
-      get anchor() { return stage.#anchorOf(holder.told.seat ?? { stand: null, artifact }) },
+      // A guest a seat asked for is where its host is, and says the seat
+      // it was made for; any other says the seat it sits in while it sits.
+      get anchor() { return stage.#anchorOf(within?.host ?? holder.told.seat ?? { stand: null, artifact }) },
+      get seat() {
+        if (within) return { host: within.host.name, name: within.seat }
+        const sits = holder.told.seat?.sits
+        return sits ? { host: sits.host.name, name: sits.seat } : undefined
+      },
       level: lent.level ?? 0,
       get tier() { return stage.#tier },
       get calm() { return stage.#calm },
@@ -897,16 +1059,21 @@ export class DecorStage {
       get pixelsPerUnit() { return stage.#pixelsPerUnit(seatOf()) },
       t: (key, params) => journalWord(key, params),
       ask: ask => {
-        if (ask === 'write' || ask === 'use') stage.onAsk?.(artifact.name, ask)
+        // What a seat asked for asks as its host: it has no word of its own
+        // in the room.
+        if (ask === 'write' || ask === 'use') stage.onAsk?.(within?.host.name ?? artifact.name, ask)
       },
       hold: held => {
         const seat = seatOf()
         if (seat) seat.still = !!held
       },
-      enter: () => lent.enter?.() ?? false,
-      back: () => { lent.back?.() },
-      draft: lent.draft ?? this.#draft,
-      keep: props => { lent.keep?.(props) },
+      // What a seat asked for is its host's arrangement: it goes nowhere,
+      // reads an entry of its own that nothing is written in, and keeps
+      // nothing on any tile.
+      enter: () => (within ? false : lent.enter?.() ?? false),
+      back: () => { if (!within) lent.back?.() },
+      draft: within ? this.#aside : lent.draft ?? this.#draft,
+      keep: props => { if (!within) lent.keep?.(props) },
       resource: signature => lent.resource?.(signature) ?? Promise.resolve(null),
       watch: listener => {
         const heard = holder.told
@@ -932,6 +1099,12 @@ export class DecorStage {
     const header = this.#seated.find(seat => seat.live && decorRole(seat.artifact) === 'header')
     if (!header) return undefined
     const lens = this.#lens(this.#seated)
+    if (header.sits) {
+      const frame = this.#frameOf(header, this.#seated, lens)
+      if (!frame) return undefined
+      const box = frameBox(frame, header.made.extent)
+      return { x: box.x, y: box.y, width: box.width, height: box.height }
+    }
     if (header.stand && this.#setting.anchors[header.stand.anchor]) {
       const box = this.#boxAt(header, header.stand)
       return { x: box.x, y: box.y, width: box.width, height: box.height }
@@ -952,6 +1125,11 @@ export class DecorStage {
    *  0 before it is seated. */
   #pixelsPerUnit(seat: Seated | null): number {
     if (!seat?.live) return 0
+    if (seat.sits) {
+      const lens = this.#lens(this.#seated)
+      const frame = this.#frameOf(seat, this.#seated, lens)
+      return frame ? frame.size * onSurface(lens, this.#surface(), frame.at).scale : 0
+    }
     const index = this.#seated.indexOf(seat)
     const spot = this.#spotOf(seat, this.#lens(this.#seated)) ?? (index >= 0 ? this.#share(this.#seated, index) : null)
     if (!spot) return 0
@@ -1067,7 +1245,7 @@ export class DecorStage {
       name: artifact.name, artifact, made, tilt, turn, live: true, spot: null, stand, said: null,
       yaw, pitch, toYaw: yaw, toPitch: pitch, close: 1, toClose: 1,
       touched: false, still: false, carry: { x: 0, y: 0 }, carried: false, hovered: false, heldUp: false, props: null, told,
-      handle, near: null,
+      handle, near: null, root: view.root, sits: null, asked: new Map(),
     }
     told.seat = seat
     return seat
@@ -1088,6 +1266,7 @@ export class DecorStage {
     seat.made = again.made
     seat.tilt = again.tilt
     seat.turn = again.turn
+    seat.root = again.root
     seat.live = true
     seat.carried = false
     seat.hovered = false
@@ -1105,9 +1284,196 @@ export class DecorStage {
   #unseat(seats: readonly Seated[]): void {
     for (const seat of seats) {
       if (!seat.live) continue
+      // What its seats asked for goes first, and it is not told: it is going.
+      for (const name of [...seat.asked.keys()]) this.#dropAsked(seat, name, true)
       seat.live = false
       try { seat.made.dispose() } catch (error) { console.warn('[decor-stage] an artifact did not let go cleanly:', error) }
       seat.told.listeners.clear()
+    }
+  }
+
+  // ── seats ────────────────────────────────────────────────────────────
+
+  /** The seats an artifact offers now: only those that are seats
+   *  (`isDecorSeat`), each name once. One that will not say holds nothing. */
+  #seatsOf(seat: Seated): DecorSeat[] {
+    if (!seat.live) return []
+    let said: unknown
+    try { said = seat.made.seats } catch { return [] }
+    if (!Array.isArray(said)) return []
+    const seats: DecorSeat[] = []
+    for (const one of said as readonly unknown[]) {
+      if (isDecorSeat(one) && !seats.some(had => had.name === one.name)) seats.push(one)
+    }
+    return seats
+  }
+
+  /** Whether one artifact sits, at any remove, in a seat of another. */
+  #within(one: Seated, holder: Seated): boolean {
+    for (let up = one.sits?.host ?? null; up; up = up.sits?.host ?? null) if (up === holder) return true
+    return false
+  }
+
+  /** Whether a seat of `host` may be given to `guest` now (see `seat`). */
+  #takes(host: Seated, name: string, guest: Seated): boolean {
+    if (host === guest || !host.live || !guest.live || this.#within(host, guest)) return false
+    const offered = this.#seatsOf(host).find(one => one.name === name)
+    if (!offered || !seatTakes(offered, { word: guest.name, role: decorRole(guest.artifact) })) return false
+    return !this.#seated.some(other => other !== guest && other.sits?.host === host && other.sits.seat === name)
+  }
+
+  /** Tell an artifact a seat of its was filled, or emptied. */
+  #noticeSeat(host: Seated, seat: string, guest: string | null): void {
+    if (!host.live) return
+    try { host.made.seated?.(seat, guest) } catch (error) { console.warn(`[decor-stage] ${host.name} could not be told of its seat ${seat}:`, error) }
+  }
+
+  /** Stand a guest in a seat of its host: hung from the host's turn, so it
+   *  goes where its host goes. Whether it may is asked before (`#takes`). */
+  #sit(guest: Seated, host: Seated, name: string): void {
+    this.#rise(guest)
+    const node = new this.#lib.Container3D()
+    host.turn.addChild(node)
+    node.addChild(guest.tilt)
+    guest.sits = { host, seat: name, node }
+    guest.spot = null
+    guest.stand = null
+    this.#noticeSeat(host, name, guest.name)
+    this.#tell(guest.told)
+  }
+
+  /** Hang every guest from its host again, after the cast was made again
+   *  (a context got back). One whose host did not come back is set out. */
+  #sitAgain(): void {
+    for (const guest of this.#seated) {
+      const was = guest.sits
+      if (!was) continue
+      guest.sits = null
+      if (this.#seated.includes(was.host) && was.host.live) this.#sit(guest, was.host, was.seat)
+      else this.#setOut(guest)
+    }
+  }
+
+  /** Take a guest out of its seat, back into the room it was made in.
+   *  Where it then stands is its caller's to say. Answers whether it sat. */
+  #rise(guest: Seated): boolean {
+    const was = guest.sits
+    if (!was) return false
+    guest.sits = null
+    try {
+      if (guest.live) guest.root.addChild(guest.tilt)
+      was.node.parent?.removeChild(was.node)
+      was.node.destroy()
+    } catch (error) { console.warn(`[decor-stage] ${guest.name} did not leave its seat cleanly:`, error) }
+    this.#noticeSeat(was.host, was.seat, null)
+    return true
+  }
+
+  /** Stand an artifact at its own role's anchor, at the first place there
+   *  that nothing stands at; where that anchor is full, on the shelf; in a
+   *  setting with neither, nowhere, and it takes its share of the surface. */
+  #setOut(seat: Seated): void {
+    const free = (anchor: DecorAnchorName): number | null => {
+      const named = this.#setting.anchors[anchor]
+      if (!named) return null
+      const used = new Set<number>()
+      for (const other of this.#seated) if (other !== seat && !other.sits && other.stand?.anchor === anchor) used.add(other.stand.index)
+      const holds = anchorHolds(named)
+      for (let index = 0; index <= used.size && index < holds; index++) if (!used.has(index)) return index
+      return null
+    }
+    const role = decorRole(seat.artifact)
+    const own = free(role)
+    const shelf = own === null ? free(DECOR_SHELF) : null
+    seat.spot = null
+    seat.stand = own !== null ? { anchor: role, index: own } : shelf !== null ? { anchor: DECOR_SHELF, index: shelf } : null
+  }
+
+  /** The artifact a seat asked for by its word: the one the stage was
+   *  handed, else the one the scene brings (asked once). Null while it has
+   *  not come, and where nothing answering to the word came: the stage has
+   *  no other way to an artifact. */
+  #broughtFor(word: string): DecorArtifact | null {
+    const standing = this.#seated.find(seat => seat.name === word)
+    if (standing) return standing.artifact
+    if (this.#brought.has(word)) return this.#brought.get(word) ?? null
+    this.#brought.set(word, null)
+    const bring = this.#setup.bring
+    if (typeof bring !== 'function') return null
+    const refused = (error: unknown): void => { console.warn(`[decor-stage] ${word} could not be brought for a seat:`, error) }
+    let coming: ReturnType<DecorStageBringing>
+    try { coming = bring(word) } catch (error) { refused(error); return null }
+    if (coming && typeof (coming as PromiseLike<unknown>).then === 'function') {
+      void Promise.resolve(coming).then(came => { if (!this.#disposed && answersTo(came, word)) this.#brought.set(word, came) }, refused)
+      return null
+    }
+    const came = answersTo(coming, word) ? coming : null
+    this.#brought.set(word, came)
+    return came
+  }
+
+  /** Make what a seat asked for, hung from its host. Null while the word
+   *  has not come; where it came and would not be made, that is kept, so it
+   *  is not tried again every frame. */
+  #makeAsked(host: Seated, seat: DecorSeat): Asked | null {
+    const word = seat.asks?.word ?? ''
+    const artifact = this.#broughtFor(word)
+    if (!artifact) return null
+    const told: Told = { listeners: new Set(), seat: null }
+    let made: DecorInstance | null = null
+    let node: P.Container3D | null = null
+    try {
+      const context = this.#contextFor(this.#handle(artifact, told, { host, seat: seat.name }))
+      const props = seat.asks?.props
+      made = props ? artifact.make(context, decorProps(artifact.schema, props).props as never) : artifact.make(context)
+      const extent = made?.extent
+      if (!made?.node || !extent || ![extent.x, extent.y, extent.z].every(side => Number.isFinite(side) && side > 0)) throw new Error('what it made takes no room')
+      node = new this.#lib.Container3D()
+      host.turn.addChild(node)
+      node.addChild(made.node)
+    } catch (error) {
+      console.warn(`[decor-stage] ${word} could not be made for the seat ${seat.name} of ${host.name}:`, error)
+      try { made?.dispose?.() } catch { /* it never stood */ }
+      made = null
+      node = null
+    }
+    const asked: Asked = { key: askedAs(seat), word, made, node, told }
+    host.asked.set(seat.name, asked)
+    if (made) this.#noticeSeat(host, seat.name, word)
+    return asked
+  }
+
+  /** Let go of what a seat asked for. */
+  #dropAsked(host: Seated, name: string, quiet = false): void {
+    const had = host.asked.get(name)
+    if (!had) return
+    host.asked.delete(name)
+    had.told.listeners.clear()
+    try { had.made?.dispose() } catch (error) { console.warn('[decor-stage] what a seat asked for did not let go cleanly:', error) }
+    try {
+      had.node?.parent?.removeChild(had.node)
+      had.node?.destroy()
+    } catch { /* gone with its room */ }
+    if (had.made && !quiet) this.#noticeSeat(host, name, null)
+  }
+
+  /** Fill each seat of an artifact that asks for its own guest, and stand
+   *  each guest as its seat says now. A seat that asks no more, or asks
+   *  otherwise, lets go of what it had. */
+  #fillAsked(host: Seated): void {
+    const asking = this.#seatsOf(host).filter(seat => seat.asks)
+    if (!asking.length && !host.asked.size) return
+    for (const [name, had] of [...host.asked]) {
+      const seat = asking.find(one => one.name === name)
+      if (!seat || askedAs(seat) !== had.key) this.#dropAsked(host, name)
+    }
+    for (const seat of asking) {
+      const asked = host.asked.get(seat.name) ?? this.#makeAsked(host, seat)
+      if (!asked?.made || !asked.node) continue
+      const within = seatFrame(seat, asked.made.extent)
+      asked.node.position.set(within.at.x, within.at.y, within.at.z)
+      asked.node.scale.set(within.size, within.size, within.size)
+      asked.node.quaternion = frameTurn(within)
     }
   }
 
@@ -1149,15 +1515,78 @@ export class DecorStage {
   }
 
   #spotOf(seat: Seated, lens: StageLens): DecorSpot | null {
+    if (seat.sits) {
+      const reach = this.#reach(seat, lens)
+      return reach ? { x: reach.x, y: reach.y, width: reach.width } : null
+    }
     if (seat.spot) return seat.spot
     return seat.stand && this.#setting.anchors[seat.stand.anchor] ? this.#projected(seat, seat.stand, lens) : null
+  }
+
+  /** What of the surface an artifact of the cast on show covers where it
+   *  belongs: its middle, and how wide and tall, in CSS pixels. Null for one
+   *  nobody placed, and for a guest whose seat is gone. */
+  #reach(seat: Seated, lens: StageLens): { x: number; y: number; width: number; height: number } | null {
+    if (seat.sits) {
+      const frame = this.#frameOf(seat, this.#seated, lens)
+      if (!frame) return null
+      const box = frameBox(frame, seat.made.extent)
+      const at = onSurface(lens, this.#surface(), box)
+      return { x: at.x, y: at.y, width: box.width * at.scale, height: box.height * at.scale }
+    }
+    const spot = this.#spotOf(seat, lens)
+    return spot ? { x: spot.x, y: spot.y, width: spot.width, height: spot.width * (seat.made.extent.y / seat.made.extent.x) } : null
+  }
+
+  /** Whether a point of the surface falls on an artifact where it belongs. */
+  #covers(seat: Seated, x: number, y: number, lens: StageLens): boolean {
+    const reach = this.#reach(seat, lens)
+    return !!reach && Math.abs(x - reach.x) <= reach.width / 2 && Math.abs(y - reach.y) <= reach.height / 2
+  }
+
+  /** Where an artifact that stands in the room itself belongs, and how many
+   *  world units one of its own units is there, before any hand lifts it,
+   *  carries it or brings it closer. */
+  #home(seat: Seated, seats: readonly Seated[], lens: StageLens): { x: number; y: number; z: number; size: number } {
+    if (seat.stand && this.#setting.anchors[seat.stand.anchor]) {
+      const box = this.#boxAt(seat, seat.stand)
+      return { x: box.x, y: box.y, z: box.z, size: box.width / seat.made.extent.x }
+    }
+    const index = seats.indexOf(seat)
+    const spot = seat.spot ?? (index >= 0 ? this.#share(seats, index) : null)
+    // One of another cast that nobody placed: the middle of what is seen.
+    if (!spot) return { x: lens.x, y: lens.y, z: 0, size: 1 }
+    const { width, height } = this.#surface()
+    return {
+      x: (spot.x - width / 2) * lens.unit + lens.x,
+      y: (height / 2 - spot.y) * lens.unit + lens.y,
+      z: 0,
+      size: (spot.width * lens.unit) / seat.made.extent.x,
+    }
+  }
+
+  /** An artifact's own frame in the world where it belongs, tipped and
+   *  turned as it is now: its own where it stands in the room, its host's
+   *  carried on by the seat where it sits in one. Null for a guest whose
+   *  seat is gone. */
+  #frameOf(seat: Seated, seats: readonly Seated[], lens: StageLens): StageFrame | null {
+    const sits = seat.sits
+    if (!sits) {
+      const home = this.#home(seat, seats, lens)
+      return standingFrame(home, home.size * seat.close, seat.pitch, seat.yaw)
+    }
+    const offered = this.#seatsOf(sits.host).find(one => one.name === sits.seat)
+    const host = offered ? this.#frameOf(sits.host, seats, lens) : null
+    if (!offered || !host) return null
+    const within = seatFrame(offered, seat.made.extent)
+    return frameIn(host, { ...within, size: within.size * seat.close })
   }
 
   /** The spot of an artifact nobody placed: its share of the surface, side
    *  by side, as large as fits. */
   #share(seats: readonly Seated[], index: number): DecorSpot {
     const { width, height } = this.#surface()
-    const unplaced = seats.filter(seat => !seat.spot && !seat.stand)
+    const unplaced = seats.filter(seat => !seat.spot && !seat.stand && !seat.sits)
     const column = width / Math.max(1, unplaced.length)
     const seat = seats[index]
     const at = unplaced.indexOf(seat)
@@ -1171,31 +1600,85 @@ export class DecorStage {
     const { width, height } = this.#surface()
     const lens = this.#lens(seats)
     if (this.#framing === 'room') this.#aim(view.camera, lens)
+    for (const seat of seats) {
+      if (seat.sits) this.#sitIn(seat, seats, lens)
+      else this.#standIn(seat, seats, lens)
+    }
+    // What its seats asked for, each where its seat says.
+    for (const seat of seats) this.#fillAsked(seat)
+  }
+
+  /** Stand one artifact of a cast in the room itself, where it was placed. */
+  #standIn(seat: Seated, seats: readonly Seated[], lens: StageLens): void {
+    const { width, height } = this.#surface()
+    const index = seats.indexOf(seat)
     // World units to one CSS pixel, on the plane the artifacts stand on.
     const unit = lens.unit
-    seats.forEach((seat, index) => {
-      // In the hand it is lifted off the table and held a little larger.
-      const lift = seat.carried ? 1.25 : 1
-      const raised = seat.carried ? 6 : 0
-      if (seat.stand && this.#setting.anchors[seat.stand.anchor]) {
-        const box = this.#boxAt(seat, seat.stand)
-        const size = (box.width / seat.made.extent.x) * seat.close
-        seat.tilt.position.set(box.x + seat.carry.x * unit, box.y - seat.carry.y * unit, box.z + raised)
-        seat.tilt.scale.set(size * lift, size * lift, size * lift)
-      } else {
-        const spot = seat.spot ?? this.#share(seats, index)
-        const size = ((spot.width * unit) / seat.made.extent.x) * seat.close
-        seat.tilt.position.set(
-          (spot.x + seat.carry.x - width / 2) * unit + lens.x,
-          (height / 2 - spot.y - seat.carry.y) * unit + lens.y,
-          raised,
-        )
-        seat.tilt.scale.set(size * lift, size * lift, size * lift)
+    // In the hand it is lifted off the table and held a little larger.
+    const lift = seat.carried ? HELD_LARGER : 1
+    const raised = seat.carried ? HELD_RAISED : 0
+    if (seat.stand && this.#setting.anchors[seat.stand.anchor]) {
+      const box = this.#boxAt(seat, seat.stand)
+      const size = (box.width / seat.made.extent.x) * seat.close
+      seat.tilt.position.set(box.x + seat.carry.x * unit, box.y - seat.carry.y * unit, box.z + raised)
+      seat.tilt.scale.set(size * lift, size * lift, size * lift)
+    } else {
+      const spot = seat.spot ?? this.#share(seats, index)
+      const size = ((spot.width * unit) / seat.made.extent.x) * seat.close
+      seat.tilt.position.set(
+        (spot.x + seat.carry.x - width / 2) * unit + lens.x,
+        (height / 2 - spot.y - seat.carry.y) * unit + lens.y,
+        raised,
+      )
+      seat.tilt.scale.set(size * lift, size * lift, size * lift)
+    }
+    if (seat.near) this.#bringOn(seat, seat.near, lens, { width, height })
+    seat.tilt.rotation.x = seat.pitch
+    seat.turn.rotation.y = -seat.yaw
+  }
+
+  /** Stand a guest in its seat: placed, turned and sized as the seat says
+   *  now, in its host's own units, and keeping none of its own posture. In
+   *  the hand it is lifted toward the viewer and held larger, and follows
+   *  the hand; let go, it slides back. One whose seat is gone (its host
+   *  offers it no more) is stood back in the room. */
+  #sitIn(guest: Seated, seats: readonly Seated[], lens: StageLens): void {
+    const sits = guest.sits
+    if (!sits) return
+    const offered = this.#seatsOf(sits.host).find(one => one.name === sits.seat)
+    if (!offered) {
+      this.#rise(guest)
+      // Only the cast on show is arranged; a still's stands as it was made.
+      if (seats === this.#seated) {
+        this.#setOut(guest)
+        this.#tell(guest.told)
+        const name = guest.name
+        queueMicrotask(() => { if (!this.#disposed) this.onSeated?.(name, null, null) })
       }
-      if (seat.near) this.#bringOn(seat, seat.near, lens, { width, height })
-      seat.tilt.rotation.x = seat.pitch
-      seat.turn.rotation.y = -seat.yaw
-    })
+      this.#standIn(guest, seats, lens)
+      return
+    }
+    const within = seatFrame(offered, guest.made.extent)
+    let at = within.at
+    if (guest.carried || guest.carry.x || guest.carry.y) {
+      const host = this.#frameOf(sits.host, seats, lens)
+      if (host) {
+        // The hand's reach in CSS pixels, as far in the host's own units,
+        // at the depth the guest lies at.
+        const deep = fromFrame(host, within.at).z
+        const unit = lens.unit * Math.max(1e-3, (lens.distance - deep) / lens.distance)
+        const carried = intoFrame(host, { x: guest.carry.x * unit, y: -guest.carry.y * unit, z: guest.carried ? HELD_RAISED : 0 })
+        at = { x: at.x + carried.x, y: at.y + carried.y, z: at.z + carried.z }
+      }
+    }
+    const size = within.size * guest.close * (guest.carried ? HELD_LARGER : 1)
+    sits.node.position.set(at.x, at.y, at.z)
+    sits.node.scale.set(size, size, size)
+    sits.node.quaternion = frameTurn(within)
+    guest.tilt.position.set(0, 0, 0)
+    guest.tilt.scale.set(1, 1, 1)
+    guest.tilt.rotation.x = 0
+    guest.turn.rotation.y = 0
   }
 
   /** Stand a brought artifact `near.amount` of the way from where it stood
@@ -1263,7 +1746,10 @@ export class DecorStage {
     }
     this.#place(seats, room.view)
 
-    for (const seat of seats) seat.made.update(seconds, time)
+    for (const seat of seats) {
+      seat.made.update(seconds, time)
+      for (const asked of seat.asked.values()) asked.made?.update(seconds, time)
+    }
     room.scenery?.update?.(seconds, time)
   }
 
@@ -1322,6 +1808,7 @@ export class DecorStage {
       this.#room = this.#makeRoom()
       const kept = this.#seated.filter(seat => this.#reseat(seat, this.#room.view))
       this.#seated.splice(0, this.#seated.length, ...kept)
+      this.#sitAgain()
     } catch (error) {
       console.warn('[decor-stage] the room could not be made again:', error)
       this.#giveUp()
@@ -1358,6 +1845,8 @@ export class DecorStage {
     const shownView = this.#room.view
     const room = this.#makeRoom()
     const cast: Seated[] = []
+    /** Each artifact on show, and the one made for the still in its place. */
+    const second = new Map<Seated, Seated>()
     shownView.visible = false
     try {
       for (const shown of this.#seated) {
@@ -1370,6 +1859,7 @@ export class DecorStage {
         const seat = this.#seat(shown.artifact, room.view, this.#propsToRemake(shown), shown.stand, shown.handle)
         if (!seat) continue
         cast.push(seat)
+        second.set(shown, seat)
         seat.spot = shown.spot
         seat.still = shown.still
         seat.props = shown.props
@@ -1381,6 +1871,13 @@ export class DecorStage {
         if (shown.heldUp) this.#notice(seat, 'carried', true)
         // Brought toward the reader as the first is now, already there.
         seat.near = shown.near ? { ...shown.near, spot: { ...shown.near.spot }, amount: shown.near.toward, from: shown.near.toward, at: 0, of: 0 } : null
+      }
+      // Seated as the first are seated: each guest in the same seat of the
+      // one made in its host's place. What a seat asked for is made by the
+      // first step, as it is in the room on show.
+      for (const [shown, seat] of second) {
+        const host = shown.sits && second.get(shown.sits.host)
+        if (shown.sits && host) this.#sit(seat, host, shown.sits.seat)
       }
       for (const { seconds, time } of stillSteps(at)) this.#step(cast, room, seconds, time)
       this.#app.render()
@@ -1405,15 +1902,78 @@ export class DecorStage {
 
   /** The artifact under a point of the surface; alone in the room, it is
    *  the one meant wherever the hand lands. */
-  #under(x: number, y: number): { seat: Seated; part: P.Container3D | null } | null {
+  #under(x: number, y: number): { seat: Seated; part: P.Container3D | null; asked?: string } | null {
     const hit = this.#room.view.raycast({ x, y })
     const part = (hit?.target ?? null) as P.Container3D | null
-    for (const seat of this.#seated) {
-      for (let at: P.Container3D | null = part; at; at = at.parent as P.Container3D | null) {
-        if (at === seat.made.node) return { seat, part }
+    const whose = part ? this.#whose(part) : null
+    if (whose) return { ...whose, part }
+    return this.#seated.length === 1 ? { seat: this.#seated[0], part: null } : null
+  }
+
+  /** Whose a part is: the artifact it hangs from, nearest first, so a part
+   *  of a guest is the guest's and never its host's. A part of what a seat
+   *  asked for is its host's, with the seat it hangs in. */
+  #whose(part: P.Container3D): { seat: Seated; asked?: string } | null {
+    for (let at: P.Container3D | null = part; at; at = at.parent as P.Container3D | null) {
+      for (const seat of this.#seated) {
+        if (at === seat.made.node) return { seat }
+        for (const [name, asked] of seat.asked) if (asked.made && at === asked.made.node) return { seat, asked: name }
       }
     }
-    return this.#seated.length === 1 ? { seat: this.#seated[0], part: null } : null
+    return null
+  }
+
+  /** The free seat nearest a point of the surface that takes `guest`, among
+   *  the seats of every artifact the point falls on. The seat it sits in
+   *  already is free to it. */
+  #seatUnder(x: number, y: number, guest: Seated): { host: Seated; seat: string } | null {
+    const lens = this.#lens(this.#seated)
+    const surface = this.#surface()
+    let best: { host: Seated; seat: string; far: number } | null = null
+    for (const host of this.#seated) {
+      if (host === guest || !this.#covers(host, x, y, lens)) continue
+      const frame = this.#frameOf(host, this.#seated, lens)
+      if (!frame) continue
+      for (const offered of this.#seatsOf(host)) {
+        const own = guest.sits?.host === host && guest.sits.seat === offered.name
+        if (!own && !this.#takes(host, offered.name, guest)) continue
+        const at = onSurface(lens, surface, fromFrame(frame, offered.at))
+        const far = Math.hypot(at.x - x, at.y - y)
+        if (!best || far < best.far) best = { host, seat: offered.name, far }
+      }
+    }
+    return best
+  }
+
+  /**
+   * A carried artifact was let go at a point of the surface: where it
+   * belongs from now on. Over a free seat that takes it, it sits there.
+   * Otherwise one that sat in a seat goes back to it when let go over any
+   * artifact (its host among them), and let go over the bare room is SET
+   * OUT at its own role's anchor; one that stood in the room goes home, as
+   * anything carried always has. It slides to where it now belongs from
+   * where it was let go, and whoever made the stage is told (`onSeated`)
+   * when where it belongs changed.
+   */
+  #setDown(seat: Seated, at: { x: number; y: number }): void {
+    const was = seat.sits
+    const from = this.#spotOf(seat, this.#lens(this.#seated))
+    const into = this.#seatUnder(at.x, at.y, seat)
+    if (into) {
+      if (was && was.host === into.host && was.seat === into.seat) return
+      this.#sit(seat, into.host, into.seat)
+    } else {
+      if (!was) return
+      const lens = this.#lens(this.#seated)
+      // What sits on the carried thing goes with it, and covers nothing.
+      if (this.#seated.some(other => other !== seat && !this.#within(other, seat) && this.#covers(other, at.x, at.y, lens))) return
+      this.#rise(seat)
+      this.#setOut(seat)
+      this.#tell(seat.told)
+    }
+    const to = this.#spotOf(seat, this.#lens(this.#seated))
+    if (from && to) seat.carry = { x: from.x + seat.carry.x - to.x, y: from.y + seat.carry.y - to.y }
+    this.onSeated?.(seat.name, seat.sits?.host.name ?? null, seat.sits?.seat ?? null)
   }
 
   /** The standing artifact whose spot a point of the surface falls in:
@@ -1421,7 +1981,8 @@ export class DecorStage {
   #over(x: number, y: number, except: Seated): Seated | null {
     const lens = this.#lens(this.#seated)
     for (const seat of this.#seated) {
-      if (seat === except || seat.made.portable) continue
+      // A guest is not what a thing is set down on: what it sits in is.
+      if (seat === except || seat.made.portable || seat.sits) continue
       const spot = this.#spotOf(seat, lens)
       if (!spot) continue
       const tall = spot.width * (seat.made.extent.y / seat.made.extent.x)
@@ -1469,7 +2030,8 @@ export class DecorStage {
     if (press) press.moved = true
     const seat = this.#held
     if (!seat || seat.still) return
-    if (seat.made.portable) {
+    // A guest is carried out of its seat by a drag, portable or not.
+    if (seat.made.portable || seat.sits) {
       // Picked up: it is told once, as the drag first carries it.
       if (!seat.carried) {
         seat.carried = true
@@ -1490,14 +2052,24 @@ export class DecorStage {
     this.#cancel(event)
     const at = this.#local(event)
     if (carried) {
+      // Where it belongs now is settled before whoever made the stage hears
+      // what it was let go over.
+      this.#setDown(carried, at)
       this.onDrop?.(carried.name, this.#over(at.x, at.y, carried)?.name ?? null, at)
       return
     }
     if (!press || press.moved || event.button !== 0) return
     const under = this.#under(at.x, at.y)
     if (!under?.part) return
-    const ask = under.seat.made.tap?.(under.part)
+    const ask = under.asked === undefined ? under.seat.made.tap?.(under.part) : this.#tapAsked(under.seat, under.asked, under.part)
     if (ask) this.onAsk?.(under.seat.name, ask)
+  }
+
+  /** A press on what a seat asked for: its host's to read where the host
+   *  reads them (`tapSeat`), else the guest's own. */
+  #tapAsked(host: Seated, seat: string, part: P.Container3D): DecorAsk | void {
+    if (typeof host.made.tapSeat === 'function') return host.made.tapSeat(seat)
+    return host.asked.get(seat)?.made?.tap?.(part)
   }
 
   /** What a pointer with no button down is over: told when it comes over
@@ -1508,10 +2080,7 @@ export class DecorStage {
     if (at) {
       const hit = this.#room.view.raycast({ x: at.x, y: at.y })
       const part = (hit?.target ?? null) as P.Container3D | null
-      over = part ? this.#seated.find(seat => {
-        for (let up: P.Container3D | null = part; up; up = up.parent as P.Container3D | null) if (up === seat.made.node) return true
-        return false
-      }) ?? null : null
+      over = part ? this.#whose(part)?.seat ?? null : null
     }
     if (over === this.#hovering) return
     const was = this.#hovering

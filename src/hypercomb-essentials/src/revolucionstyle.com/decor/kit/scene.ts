@@ -22,7 +22,9 @@
 // (decor.ts `DecorInstance`): a pointer over it (`hovered`), picked up or
 // set down (`carried`), shown with other props (`set`), and what a press on
 // it does, by name, which the frame reads off it (`acts`). Version 3 of the
-// contract added those to the artifact and nothing to this handle.
+// contract added those to the artifact and nothing to this handle. Version 5
+// (seats) tells a HOST on the artifact (`seated`, `tapSeat`) and lets a
+// GUEST ask here whose seat it sits in (`seat`).
 //
 // TYPES ONLY. Nothing here runs. The frame and the view implement it between
 // them. Since W2-CT the STAGE lends every artifact it makes a handle of its
@@ -34,6 +36,9 @@
 //   version, word   the stage: the contract it speaks, the seat's word
 //   anchor          the stage: where the seat stands (its anchor, else its
 //                   role's), and `watch` is told when it is stood elsewhere
+//   seat            the stage: the seat of another artifact it sits in while
+//                   it sits in one (version 5), and `watch` is told when it
+//                   is stood in one or taken out
 //   level, enter,   the scene, through `lend`: a tile that IS a decoration
 //   back            shows it alone, and `#leave` is the one way out. Not
 //                   lent, the room itself (0), nothing to enter, no way back
@@ -90,8 +95,20 @@ export interface DecorScene {
   readonly version: number
   /** The word this artifact was asked for by. */
   readonly word: string
-  /** Where it stands: its role's anchor, or the shelf while it waits there. */
+  /** Where it stands: its role's anchor, or the shelf while it waits there.
+   *  While it sits in a seat it still names the anchor it would stand at
+   *  were it taken out. */
   readonly anchor: DecorAnchorName
+  /** The seat it sits in, while it sits in one (version 5, decor.ts
+   *  `DecorSeat`): the word of the artifact that lends the place, and what
+   *  that artifact calls the seat. It says where it is and nothing of what
+   *  lends it: a guest never reaches its host. An artifact reads it to hold
+   *  itself as a thing laid down (its smoke rising from where it lies, no
+   *  posture of its own), and a guest that a seat ASKED for reads it to
+   *  show what it was made with rather than what the entry chose. It
+   *  changes when it is stood in a seat or taken out (`watch`). Absent
+   *  while it stands in the room itself, and where the frame fills no seats. */
+  readonly seat?: { readonly host: string; readonly name: string }
   /** How many presses in from the room it is shown: 0 is the room itself.
    *  Never more than `DECOR_DEPTH_LIMIT`. */
   readonly level: number
@@ -151,8 +168,8 @@ export interface DecorScene {
    *  does. */
   resource(signature: string): Promise<Blob | null>
 
-  /** Be told when anything it reads above changes (its place, the level,
-   *  the tier, calm, the look, the language). Answers the way to stop being
-   *  told. */
+  /** Be told when anything it reads above changes (its place, the seat it
+   *  sits in, the level, the tier, calm, the look, the language). Answers
+   *  the way to stop being told. */
   watch(listener: () => void): () => void
 }

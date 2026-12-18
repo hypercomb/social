@@ -26,8 +26,20 @@
 // says what it sets out, a role it does not set out waits there too. A
 // setting has an anchor for every role, so no setting is edited when an
 // artifact arrives.
+//
+// SEATS (contract version 5, kit/decor.ts `DecorSeat`). An artifact may
+// lend places on itself, and what sits in one is read through here as what
+// stands at an anchor is: which seat each arrival sits in (`stageSeatings`,
+// beside `stageStandings`), how large a guest is drawn in a seat's room
+// (the anchor's rule, `anchorWidth`), and where it comes to be in the world
+// (`StageFrame`: a thing's own frame, its host's frame carried on by the
+// seat). A seat is said in its host's own units and frame, so a guest moves,
+// turns and grows with its host and no sum here knows what either is.
 
-import { DECOR_SHELF, anchorHolds, type DecorAnchor, type DecorAnchorName, type DecorAnchors, type DecorPoint, type DecorRole } from '../kit/decor.js'
+import {
+  DECOR_SHELF, anchorHolds, seatTakes,
+  type DecorAnchor, type DecorAnchorName, type DecorAnchors, type DecorPoint, type DecorRole, type DecorSeat,
+} from '../kit/decor.js'
 
 /** World units in a metre. The world unit is the one the stage has always
  *  drawn in; see the head of this file. */
@@ -107,8 +119,183 @@ export function anchorPoint(anchor: DecorAnchor, index = 0): DecorPoint {
 
 /** How wide a thing of this shape is drawn at an anchor, in metres: as large
  *  as the anchor's room allows it, no wider and no taller. */
-export function anchorWidth(anchor: DecorAnchor, extent: { readonly x: number; readonly y: number }): number {
+export function anchorWidth(anchor: Pick<DecorAnchor, 'room'>, extent: { readonly x: number; readonly y: number }): number {
   return Math.min(anchor.room.x, anchor.room.y * (extent.x / extent.y))
+}
+
+// ── seats ─────────────────────────────────────────────────────────────
+
+/** A seat on offer: the artifact that lends it, by word, and the seat. */
+export interface StageSeatOffer {
+  readonly host: string
+  readonly seat: Pick<DecorSeat, 'name' | 'words' | 'roles' | 'asks'>
+}
+
+/** Where one thing sits: whose seat, and what its host calls it. */
+export interface StageSeating {
+  readonly host: string
+  readonly seat: string
+}
+
+/**
+ * Which arrival sits in which seat, by the rule a room's anchors are filled
+ * by: first come, first seated. Each seat on offer, in the order offered,
+ * takes the first arrival, in the order they arrived, that it takes
+ * (kit/decor.ts `seatTakes`), that is not seated yet, and that would not
+ * come to sit in itself (a thing is never its own guest, however many seats
+ * lie between). A seat that asks for its own guest takes none of them. A
+ * name that arrives twice is seated once.
+ *
+ * It is handed the arrivals that MAY be seated, and nothing else is: a
+ * layout that keeps a room's set-out things at their anchors hands it only
+ * what would otherwise wait on the shelf, then stands the rest
+ * (`stageStandings`) without those this seated.
+ */
+export function stageSeatings(arrivals: readonly StageArrival[], offers: readonly StageSeatOffer[]): Map<string, StageSeating> {
+  const out = new Map<string, StageSeating>()
+  /** Whether `host` sits, at any remove, in a seat of `name`. */
+  const within = (host: string, name: string): boolean => {
+    for (let at: string | undefined = host, turns = 0; at !== undefined && turns <= out.size; at = out.get(at)?.host, turns++) {
+      if (at === name) return true
+    }
+    return false
+  }
+  const taken = new Set<string>()
+  for (const { host, seat } of offers) {
+    const key = `${host}\n${seat.name}`
+    if (taken.has(key)) continue
+    const guest = arrivals.find(({ name, role }) => !out.has(name) && !within(host, name) && seatTakes(seat, { word: name, role }))
+    if (!guest) continue
+    taken.add(key)
+    out.set(guest.name, { host, seat: seat.name })
+  }
+  return out
+}
+
+/** Three numbers as a way to point or a place, whichever they are read as. */
+type Vec = DecorPoint
+
+const scaled = (v: Vec, by: number): Vec => ({ x: v.x * by, y: v.y * by, z: v.z * by })
+const added = (a: Vec, b: Vec): Vec => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z })
+const dot = (a: Vec, b: Vec): number => a.x * b.x + a.y * b.y + a.z * b.z
+const crossed = (a: Vec, b: Vec): Vec => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x })
+/** One long, the same way; null for no way at all. */
+const oneLong = (v: Vec): Vec | null => {
+  const long = Math.hypot(v.x, v.y, v.z)
+  return long > 1e-9 && Number.isFinite(long) ? scaled(v, 1 / long) : null
+}
+/** A way along three axes, each given in some outer frame. */
+const along = (x: Vec, y: Vec, z: Vec, v: Vec): Vec => added(added(scaled(x, v.x), scaled(y, v.y)), scaled(z, v.z))
+
+const RIGHT: Vec = Object.freeze({ x: 1, y: 0, z: 0 })
+const UP: Vec = Object.freeze({ x: 0, y: 1, z: 0 })
+const FRONT: Vec = Object.freeze({ x: 0, y: 0, z: 1 })
+
+/**
+ * A THING'S OWN FRAME, said in some outer frame: where its middle is, which
+ * way its own right (`x`), up (`y`) and front (`z`) point, each one long
+ * and square to the others, and how many of the outer frame's units one of
+ * its own units is.
+ */
+export interface StageFrame {
+  readonly at: DecorPoint
+  readonly x: DecorPoint
+  readonly y: DecorPoint
+  readonly z: DecorPoint
+  readonly size: number
+}
+
+/** The frame of a thing the stage stands itself, in the world: at a place,
+ *  so many world units to one of its own, tipped toward the viewer by
+ *  `pitch` and turned about its own upright by `yaw`, as the stage tips and
+ *  turns it (decor-stage.ts: its tilt, then its turn). */
+export function standingFrame(at: DecorPoint, size: number, pitch = 0, yaw = 0): StageFrame {
+  const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(-yaw), sy = Math.sin(-yaw)
+  // The turn (about y, by -yaw) and then the tilt (about x, by pitch).
+  return {
+    at: { x: at.x, y: at.y, z: at.z },
+    x: { x: cy, y: sp * sy, z: -cp * sy },
+    y: { x: 0, y: cp, z: sp },
+    z: { x: sy, y: -sp * cy, z: cp * cy },
+    size,
+  }
+}
+
+/** A point of a frame, in the frame it is said in. */
+export const fromFrame = (frame: StageFrame, point: DecorPoint): DecorPoint =>
+  added(frame.at, scaled(along(frame.x, frame.y, frame.z, point), frame.size))
+
+/** A way and a length said outside a frame, in the frame's own units and
+ *  axes: how far a thing must go in its host to go so far in the world. */
+export const intoFrame = (frame: StageFrame, way: DecorPoint): DecorPoint =>
+  scaled({ x: dot(way, frame.x), y: dot(way, frame.y), z: dot(way, frame.z) }, 1 / frame.size)
+
+/**
+ * HOW A GUEST SITS IN A SEAT: its own frame, in its host's (kit/decor.ts
+ * `DecorSeat`). It is drawn as large as the seat's room allows, by the rule
+ * of an anchor (`anchorWidth`); its right and up point where the seat says
+ * (the host's own where it does not), its up squared to its right; and the
+ * point of it the seat is taken `by` (its middle, where the seat does not
+ * say) is at the seat's place.
+ */
+export function seatFrame(
+  seat: Pick<DecorSeat, 'at' | 'room' | 'right' | 'up' | 'by'>,
+  extent: { readonly x: number; readonly y: number; readonly z: number },
+): StageFrame {
+  const x = (seat.right && oneLong(seat.right)) ?? RIGHT
+  // Its up, with what of it lies along its right taken away. An up along
+  // the right is no seat (`isDecorSeat`); should one come this far, any way
+  // square to the right will do, so nothing is ever drawn as nothing.
+  const square = (up: Vec): Vec | null => oneLong(added(up, scaled(x, -dot(up, x))))
+  const y = square(seat.up ?? UP) ?? square(UP) ?? square(FRONT) ?? UP
+  const z = crossed(x, y)
+  const size = anchorWidth(seat, extent) / extent.x
+  const by = seat.by
+  const held: Vec = { x: ((by?.x ?? 0) * extent.x) / 2, y: ((by?.y ?? 0) * extent.y) / 2, z: ((by?.z ?? 0) * extent.z) / 2 }
+  return { at: added(seat.at, scaled(along(x, y, z, held), -size)), x, y, z, size }
+}
+
+/** A frame said in another, carried out to the frame that one is said in:
+ *  a guest's frame in the world, from its host's. */
+export function frameIn(outer: StageFrame, inner: StageFrame): StageFrame {
+  return {
+    at: fromFrame(outer, inner.at),
+    x: along(outer.x, outer.y, outer.z, inner.x),
+    y: along(outer.x, outer.y, outer.z, inner.y),
+    z: along(outer.x, outer.y, outer.z, inner.z),
+    size: outer.size * inner.size,
+  }
+}
+
+/** How a frame is turned from the frame it is said in, as a quaternion: what
+ *  a node of the 3D library is turned by so that its own axes are the
+ *  frame's. */
+export function frameTurn(frame: Pick<StageFrame, 'x' | 'y' | 'z'>): { readonly x: number; readonly y: number; readonly z: number; readonly w: number } {
+  const { x: a, y: b, z: c } = frame
+  const trace = a.x + b.y + c.z
+  if (trace > 0) {
+    const s = 0.5 / Math.sqrt(trace + 1)
+    return { w: 0.25 / s, x: (b.z - c.y) * s, y: (c.x - a.z) * s, z: (a.y - b.x) * s }
+  }
+  if (a.x > b.y && a.x > c.z) {
+    const s = 2 * Math.sqrt(1 + a.x - b.y - c.z)
+    return { w: (b.z - c.y) / s, x: 0.25 * s, y: (b.x + a.y) / s, z: (c.x + a.z) / s }
+  }
+  if (b.y > c.z) {
+    const s = 2 * Math.sqrt(1 + b.y - a.x - c.z)
+    return { w: (c.x - a.z) / s, x: (b.x + a.y) / s, y: 0.25 * s, z: (c.y + b.z) / s }
+  }
+  const s = 2 * Math.sqrt(1 + c.z - a.x - b.y)
+  return { w: (a.y - b.x) / s, x: (c.x + a.z) / s, y: (c.y + b.z) / s, z: 0.25 * s }
+}
+
+/** The room a thing of this shape covers on the plane the camera looks at,
+ *  from its frame in the world: its middle, and how wide and tall it reaches
+ *  however it is turned. */
+export function frameBox(frame: StageFrame, extent: { readonly x: number; readonly y: number; readonly z: number }): StageBox & { readonly z: number } {
+  const reach = (side: 'x' | 'y'): number =>
+    (Math.abs(frame.x[side]) * extent.x + Math.abs(frame.y[side]) * extent.y + Math.abs(frame.z[side]) * extent.z) * frame.size
+  return { x: frame.at.x, y: frame.at.y, z: frame.at.z, width: reach('x'), height: reach('y') }
 }
 
 /** How the camera sees the room: how far back it stands and what it looks at,

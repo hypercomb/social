@@ -1,10 +1,17 @@
 // revolucionstyle.com/decor/kit/decor-contract.spec.ts
 //
-// The artifact contract, version 4 (decor.ts, scene.ts), held to:
+// The artifact contract, version 5 (decor.ts, scene.ts), held to:
 //
 //   - version 1 is still inside it, under its old names, but for the one
 //     name version 3 retired (`JOURNAL_TRAITS`), and whatever conformed to
-//     version 2 or 3 conforms to version 4 as it is;
+//     version 2, 3 or 4 conforms to version 5 as it is;
+//   - what version 5 added (W3-R01, seats): an artifact may lend places on
+//     itself (`DecorInstance.seats`, `DecorSeat`), say what each takes
+//     (`seatTakes`), ask for a seat's guest itself (`asks`), and be told a
+//     seat was filled or a guest of its asking pressed (`seated`,
+//     `tapSeat`); a guest reads its seat off its handle (`DecorScene.seat`).
+//     Every member is optional. Conformance looks every seat over, after
+//     every set, tells the notice, makes no guest and presses nothing;
 //   - what version 3 added (gate G1): the notices a frame gives what it
 //     handles, an artifact's named acts, what a room sets out, and the
 //     module a tile's settings document names (D-38), a signature only;
@@ -43,7 +50,7 @@ import {
   DECOR_SETTINGS_SLOT_DECLARATION, DECOR_SHELF, DecorRegistry,
   conformDecor, conformSetting, decorDefaults, decorProps, decorRole, decorWords, isDecorModule,
   type DecorAct, type DecorAnchors, type DecorArtifact, type DecorArtifactV2, type DecorAsk, type DecorContext, type DecorFixture,
-  type DecorInstance, type DecorPoint, type DecorPropsOf, type DecorPropsSchema, type DecorRole,
+  type DecorInstance, type DecorPoint, type DecorPropsOf, type DecorPropsSchema, type DecorRole, type DecorSeat,
   type DecorSetting, type DecorSettingFixture, type DecorSettingsDocument, type DecorSettingsRead,
 } from './decor.js'
 import type { DecorScene } from './scene.js'
@@ -177,7 +184,7 @@ const without = (name: string): DecorSetting => {
 
 describe('the contract keeps version 1', () => {
   it('says which version it is', () => {
-    expect(DECOR_CONTRACT_VERSION).toBe(4)
+    expect(DECOR_CONTRACT_VERSION).toBe(5)
     expect(DECOR_DEPTH_LIMIT).toBe(2)
   })
 
@@ -1550,8 +1557,8 @@ describe('version 4 (W2-CT)', () => {
     { name: 'titled in red', props: { title: 'Padrón', ink: 'red' }, words: 'Padrón 1964\nFlavour: cedar\nmore' },
   ]
 
-  it('is still version 4: every addition is optional, so what conformed before conforms now', () => {
-    expect(DECOR_CONTRACT_VERSION).toBe(4)
+  it('added only what is optional, so what conformed before version 4 conforms now', () => {
+    expect(DECOR_CONTRACT_VERSION).toBeGreaterThanOrEqual(4)
     expect(conformDecor(pen, PEN_FIXTURES, { context: lent })).toEqual([])
     expect(conformSetting(room, ROOM_FIXTURES)).toEqual([])
     // A context written before version 4 has no renderer, and still is one.
@@ -1620,5 +1627,150 @@ describe('version 4 (W2-CT)', () => {
     // What writeAspect puts in, unwriteAspect takes out.
     const written = kit.writeAspect('Padrón 1964', 'Strength', 'medium')
     expect(kit.unwriteAspect(written, 'Strength', 'medium')).toBe('Padrón 1964')
+  })
+})
+
+// ── version 5: seats, one artifact holding another (W3-R01) ───────────
+
+describe('version 5: seats (W3-R01)', () => {
+  /** A tray: the pen's shape, lending two places, and what it was told. */
+  const TRAY_SEATS: readonly DecorSeat[] = [
+    { name: 'groove', at: at(-3, 0, 0.4), room: { x: 6, y: 1 }, roles: ['tool'] },
+    { name: 'rest', at: at(3, 1, 0.4), room: { x: 5, y: 1.2 }, right: at(0, 2, 0), up: at(0, 0, 1), by: { y: -1 }, words: ['cigar'] },
+    { name: 'well', at: at(0, -1, 0), room: { x: 1, y: 1 }, asks: { word: 'ink', props: { colour: 'sepia', full: true, parts: 3 } } },
+  ]
+  interface TrayLog { told: string[]; pressed: number }
+  const trayWith = (seats: unknown = TRAY_SEATS, change: Record<string, unknown> = {}, log: TrayLog = { told: [], pressed: 0 }): DecorArtifact => ({
+    ...pen,
+    name: 'tray',
+    role: 'prop',
+    make: ((context: DecorContext, props?: PenProps) => ({
+      ...penMaker({ shown: [], made: 0, gone: 0 })(context, props),
+      seats,
+      seated: (seat: string, guest: string | null) => { log.told.push(`${seat} ${guest}`) },
+      tapSeat: () => { log.pressed++ },
+      ...change,
+    })) as never,
+  }) as unknown as DecorArtifact
+  const fails = (seats: unknown, change: Record<string, unknown> = {}): string[] =>
+    conformDecor(trayWith(seats, change), PEN_FIXTURES as never, { context: lent })
+  const seat = (change: Record<string, unknown>): unknown[] => [{ name: 'place', at: at(0, 0), room: { x: 1, y: 1 }, ...change }]
+  const said = (what: string): string => `tray: fixture "as it comes": its seat "place" ${what}`
+
+  it('is version 5: every addition is optional, so what conformed to version 4 conforms as it is', () => {
+    expect(DECOR_CONTRACT_VERSION).toBe(5)
+    // The pen offers no seat, takes no notice of one, and is an artifact still.
+    expect(conformDecor(pen, PEN_FIXTURES, { context: lent })).toEqual([])
+    expect(conformSetting(room, ROOM_FIXTURES)).toEqual([])
+    expectTypeOf<DecorInstance['seats']>().toEqualTypeOf<readonly DecorSeat[] | undefined>()
+    expectTypeOf<DecorInstance['seated']>().toEqualTypeOf<((seat: string, guest: string | null) => void) | undefined>()
+    expectTypeOf<DecorInstance['tapSeat']>().toEqualTypeOf<((seat: string) => DecorAsk | void) | undefined>()
+    expectTypeOf<DecorScene['seat']>().toEqualTypeOf<{ readonly host: string; readonly name: string } | undefined>()
+    // A seat is a place and its room; everything else about it may be left out.
+    expectTypeOf<{ name: string; at: DecorPoint; room: { x: number; y: number } }>().toMatchTypeOf<DecorSeat>()
+    for (const name of ['seatTakes', 'isDecorSeat']) expect(kit, name).toHaveProperty(name)
+  })
+
+  it('takes an artifact that lends places, tells it each was filled and emptied, makes no guest and presses nothing', () => {
+    const log: TrayLog = { told: [], pressed: 0 }
+    expect(conformDecor(trayWith(TRAY_SEATS, {}, log), PEN_FIXTURES as never, { context: lent })).toEqual([])
+    // For each fixture: every seat filled (a seat that asks, with its own
+    // word), then every seat emptied.
+    expect(log.told.slice(0, 6)).toEqual(['groove guest', 'rest guest', 'well ink', 'groove null', 'rest null', 'well null'])
+    expect(log.told).toHaveLength(6 * PEN_FIXTURES.length)
+    expect(log.pressed).toBe(0)
+    // Stated only, nothing is made and nothing is told.
+    const quiet: TrayLog = { told: [], pressed: 0 }
+    expect(conformDecor(trayWith(TRAY_SEATS, {}, quiet), PEN_FIXTURES as never)).toEqual([])
+    expect(quiet.told).toEqual([])
+    // One that lends places and takes no notice of them conforms too.
+    expect(fails(TRAY_SEATS, { seated: undefined, tapSeat: undefined })).toEqual([])
+    expect(fails([])).toEqual([])
+  })
+
+  it('refuses a seat that is no place a frame could fill, each by name', () => {
+    expect(fails('groove')).toContain('tray: fixture "as it comes": its seats are not a list')
+    expect(fails([null])).toContain('tray: fixture "as it comes": a seat of it is not a seat')
+    expect(fails([{ at: at(0, 0), room: { x: 1, y: 1 } }])).toContain('tray: fixture "as it comes": a seat of it is not called by a word')
+    expect(fails(seat({ name: 'Two Words' }))).toContain('tray: fixture "as it comes": its seat "Two Words" is not called by a word')
+    expect(fails([...seat({}), ...seat({})])).toContain('tray: fixture "as it comes": two of its seats are called "place"')
+    expect(fails(seat({ at: { x: 0, y: 0 } }))).toContain(said('has no place on its host'))
+    expect(fails(seat({ at: at(0, Infinity) }))).toContain(said('has no place on its host'))
+    for (const room of [undefined, { x: 1 }, { x: 0, y: 1 }, { x: 1, y: -2 }, { x: NaN, y: 1 }]) {
+      expect(fails(seat({ room })), JSON.stringify(room)).toContain(said('has no room a guest could take'))
+    }
+    expect(fails(seat({ right: at(0, 0, 0) }))).toContain(said("says its guest's right in no way it could point"))
+    expect(fails(seat({ up: 'out' }))).toContain(said("says its guest's up in no way it could point"))
+    // Up along its right, said or left to the host's own.
+    expect(fails(seat({ right: at(2, 0), up: at(-5, 0) }))).toContain(said("says its guest's up along its right"))
+    expect(fails(seat({ right: at(0, 3) }))).toContain(said("says its guest's up along its right"))
+    expect(fails(seat({ up: at(1, 0) }))).toContain(said("says its guest's up along its right"))
+    for (const by of [{ y: -2 }, { x: 1.5 }, { z: 'back' }, 'under']) {
+      expect(fails(seat({ by })), JSON.stringify(by)).toContain(said('is taken by no point of its guest'))
+    }
+    for (const words of [[], ['Cigar'], 'cigar', [3]]) {
+      expect(fails(seat({ words })), JSON.stringify(words)).toContain(said('takes words that are not a list of words'))
+    }
+    for (const roles of [[], ['holder'], 'seal']) {
+      expect(fails(seat({ roles })), JSON.stringify(roles)).toContain(said('takes roles that are not a list of the roles'))
+    }
+    expect(fails(seat({ asks: {} }))).toContain(said('asks for no word'))
+    expect(fails(seat({ asks: 'cigar' }))).toContain(said('asks for no word'))
+    expect(fails(seat({ asks: { word: 'cigar', props: { make: () => 1 } } }))).toContain(said('asks for its guest with what is not props'))
+    expect(fails(seat({ asks: { word: 'cigar', props: ['churchill'] } }))).toContain(said('asks for its guest with what is not props'))
+  })
+
+  it('refuses notices that cannot be given, and answers a fault where its seats will not be read', () => {
+    expect(fails(TRAY_SEATS, { seated: 'yes' })).toContain('tray: fixture "as it comes": its seated is not a notice it can be given')
+    expect(fails(TRAY_SEATS, { tapSeat: true })).toContain('tray: fixture "as it comes": its tapSeat is not a way to press what it asked for')
+    const unread = { get seats(): never { throw new Error('not today') } }
+    const made = (context: DecorContext, props?: PenProps) => Object.defineProperties(penMaker({ shown: [], made: 0, gone: 0 })(context, props), Object.getOwnPropertyDescriptors(unread))
+    expect(() => conformDecor({ ...pen, make: made } as never, PEN_FIXTURES, { context: lent })).not.toThrow()
+    expect(conformDecor({ ...pen, make: made } as never, PEN_FIXTURES, { context: lent }))
+      .toContain('pen: fixture "as it comes": its seats could not be read (not today)')
+    // A notice that throws is said, and the rest is still looked over.
+    const thrown = fails(TRAY_SEATS, { seated: () => { throw new Error('full') } })
+    expect(thrown).toContain('tray: fixture "as it comes" could not be told its seats were filled: full')
+  })
+
+  it('looks its seats over again after every set, since a set may move one', () => {
+    let broken = false
+    const moving = {
+      get seats() { return broken ? [{ name: 'groove', at: at(0, 0), room: { x: 0, y: 0 } }] : TRAY_SEATS },
+      set() { broken = true },
+    }
+    const made = (context: DecorContext, props?: PenProps) => {
+      broken = false
+      return Object.defineProperties(penMaker({ shown: [], made: 0, gone: 0 })(context, props), Object.getOwnPropertyDescriptors(moving))
+    }
+    const faults = conformDecor({ ...pen, make: made } as never, PEN_FIXTURES, { context: lent })
+    expect(faults.some(fault => /^pen: fixture "as it comes", set to .*: its seat "groove" has no room a guest could take$/.test(fault))).toBe(true)
+  })
+
+  it('reads what a seat takes one way: its words, its roles, anything where it says neither, nothing where it asks', () => {
+    const cigar = { word: 'cigar', role: 'beside-header' as DecorRole }
+    expect(kit.seatTakes({}, cigar)).toBe(true)
+    expect(kit.seatTakes({ words: ['cigar'] }, cigar)).toBe(true)
+    expect(kit.seatTakes({ words: ['pen'] }, cigar)).toBe(false)
+    expect(kit.seatTakes({ roles: ['beside-header'] }, cigar)).toBe(true)
+    expect(kit.seatTakes({ roles: ['seal'] }, cigar)).toBe(false)
+    // Either names it.
+    expect(kit.seatTakes({ words: ['pen'], roles: ['beside-header'] }, cigar)).toBe(true)
+    expect(kit.seatTakes({ words: ['cigar'], roles: ['seal'] }, cigar)).toBe(true)
+    // A word is never read as a role, nor a role as a word.
+    expect(kit.seatTakes({ words: ['seal'] }, { word: 'flavour', role: 'seal' })).toBe(false)
+    expect(kit.seatTakes({ roles: ['seal'] }, { word: 'seal' })).toBe(false)
+    // A seat that asks for its own guest takes no other, whatever else it says.
+    expect(kit.seatTakes({ asks: { word: 'cigar' } }, cigar)).toBe(false)
+    expect(kit.seatTakes({ asks: { word: 'cigar' }, words: ['cigar'] }, cigar)).toBe(false)
+  })
+
+  it('says whether a seat is one a frame can fill', () => {
+    for (const one of TRAY_SEATS) expect(kit.isDecorSeat(one), one.name).toBe(true)
+    expect(kit.isDecorSeat({ name: 'place', at: at(0, 0), room: { x: 1, y: 1 } })).toBe(true)
+    for (const not of [null, 'place', [], { name: 'place' }, { name: 'place', at: at(0, 0), room: { x: 1, y: 0 } },
+      { name: 'place', at: at(0, 0), room: { x: 1, y: 1 }, right: at(1, 0), up: at(1, 0) }, { name: 'place', at: at(0, 0), room: { x: 1, y: 1 }, roles: ['holder'] }]) {
+      expect(kit.isDecorSeat(not), JSON.stringify(not)).toBe(false)
+    }
   })
 })

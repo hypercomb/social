@@ -4,12 +4,18 @@
 // the rule of CT1, where in a row, how large, and how the camera sees it.
 // The page lens is held to the very numbers the stage always drew with, so
 // the stills cannot move.
+//
+// And SEATS (contract version 5): which arrival sits in which seat, by the
+// same first-come rule, and where a guest comes to be: its own frame in its
+// host's, carried out to the world.
 
 import { describe, expect, it } from 'vitest'
-import { DECOR_ANCHORS, DECOR_ROLES, type DecorAnchor, type DecorAnchors } from '../kit/decor.js'
+import { DECOR_ANCHORS, DECOR_ROLES, DECOR_SHELF, type DecorAnchor, type DecorAnchors, type DecorSeat } from '../kit/decor.js'
 import {
   PAGE_DISTANCE_METRES, STAGE_FOV, WORLD_PER_METRE,
-  anchorPoint, anchorWidth, onSurface, pageLens, roomLens, stageStandings,
+  anchorPoint, anchorWidth, frameBox, frameIn, frameTurn, fromFrame, intoFrame, onSurface, pageLens, roomLens, seatFrame, stageSeatings,
+  stageStandings, standingFrame,
+  type StageArrival, type StageSeatOffer,
 } from './stage-room.js'
 
 /** An anchor for every role and the shelf; the seals and the shelf hold rows. */
@@ -186,5 +192,180 @@ describe('an anchor that names its places (contract version 4, W2-CT)', () => {
     expect(anchorPoint(both, 4)).toEqual({ x: 0.41, y: 0.1 - 0.1, z: 0 })
     // With no step, past its places it stands at the last.
     expect(anchorPoint(fan, 5)).toEqual(at(0.41, 0.1))
+  })
+})
+
+// ── seats ─────────────────────────────────────────────────────────────
+
+describe('which seat each arrival sits in (version 5)', () => {
+  const offer = (host: string, name: string, takes: Partial<Pick<DecorSeat, 'words' | 'roles' | 'asks'>> = {}): StageSeatOffer => ({ host, seat: { name, ...takes } })
+
+  it('gives each seat, in the order offered, the first arrival it takes', () => {
+    const arrivals: StageArrival[] = [
+      { name: 'flavour', role: 'seal' }, { name: 'pen', role: 'tool' }, { name: 'burn', role: 'seal' }, { name: 'cigar', role: 'beside-header' },
+    ]
+    const seated = stageSeatings(arrivals, [
+      offer('box', 'one', { roles: ['seal'] }), offer('box', 'two', { roles: ['seal'] }), offer('box', 'three', { roles: ['seal'] }),
+      offer('ashtray', 'rest', { words: ['cigar'] }), offer('tray', 'groove'),
+    ])
+    expect([...seated]).toEqual([
+      ['flavour', { host: 'box', seat: 'one' }],
+      ['burn', { host: 'box', seat: 'two' }],
+      ['cigar', { host: 'ashtray', seat: 'rest' }],
+      // A seat that says nothing of what it takes takes anything.
+      ['pen', { host: 'tray', seat: 'groove' }],
+    ])
+  })
+
+  it('seats a name once, fills a seat once, and gives a seat that asks for its own guest to nobody', () => {
+    const arrivals: StageArrival[] = [{ name: 'pen', role: 'tool' }, { name: 'pen', role: 'tool' }, { name: 'cutter', role: 'tool' }]
+    const seated = stageSeatings(arrivals, [
+      offer('humidor', 'first', { asks: { word: 'cigar' } }),
+      offer('tray', 'groove', { roles: ['tool'] }), offer('tray', 'groove', { roles: ['tool'] }),
+    ])
+    expect([...seated]).toEqual([['pen', { host: 'tray', seat: 'groove' }]])
+  })
+
+  it('never seats a thing in itself, at any remove', () => {
+    const arrivals: StageArrival[] = [{ name: 'a', role: 'prop' }, { name: 'b', role: 'prop' }, { name: 'c', role: 'prop' }]
+    const seated = stageSeatings(arrivals, [offer('a', 'in'), offer('b', 'in'), offer('c', 'in')])
+    // a's seat takes b, never a itself. b's seat may not take a, since b
+    // sits in a; it takes c. c's seat is left with a alone, and c sits in b
+    // which sits in a: it stays empty.
+    expect([...seated]).toEqual([['b', { host: 'a', seat: 'in' }], ['c', { host: 'b', seat: 'in' }]])
+  })
+
+  it('seats what would wait on the shelf, and the rest stand without it', () => {
+    const arrivals: StageArrival[] = [
+      { name: 'sheet', role: 'surface' }, { name: 'pen', role: 'tool' }, { name: 'cutter', role: 'tool' }, { name: 'lighter', role: 'tool' },
+      { name: 'tray', role: 'prop' },
+    ]
+    const first = stageStandings(arrivals, ROOM)
+    const waiting = arrivals.filter(arrival => first.get(arrival.name)?.anchor === DECOR_SHELF)
+    expect(waiting.map(arrival => arrival.name)).toEqual(['cutter', 'lighter'])
+    const seated = stageSeatings(waiting, [offer('tray', 'left', { roles: ['tool'] }), offer('tray', 'right', { roles: ['tool'] })])
+    expect([...seated.keys()]).toEqual(['cutter', 'lighter'])
+    const standing = stageStandings(arrivals.filter(arrival => !seated.has(arrival.name)), ROOM)
+    expect([...standing.keys()]).toEqual(['sheet', 'pen', 'tray'])
+    expect([...standing.values()].some(stand => stand.anchor === DECOR_SHELF)).toBe(false)
+  })
+})
+
+describe('where a guest comes to be (version 5)', () => {
+  const near = (got: { x: number; y: number; z: number }, want: { x: number; y: number; z: number }): void => {
+    expect(got.x).toBeCloseTo(want.x, 10)
+    expect(got.y).toBeCloseTo(want.y, 10)
+    expect(got.z).toBeCloseTo(want.z, 10)
+  }
+  /** A way turned by a quaternion. */
+  const turned = (q: { x: number; y: number; z: number; w: number }, v: { x: number; y: number; z: number }) => {
+    const u = { x: q.x, y: q.y, z: q.z }
+    const cross = (a: typeof u, b: typeof u) => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x })
+    const t = cross(u, v), tt = cross(u, t)
+    return { x: v.x + 2 * (q.w * t.x + tt.x), y: v.y + 2 * (q.w * t.y + tt.y), z: v.z + 2 * (q.w * t.z + tt.z) }
+  }
+
+  it('draws a guest as large as the seat\'s room allows, by the rule of an anchor, its middle at the seat', () => {
+    const seat = { at: { x: 2, y: 3, z: 1 }, room: { x: 4, y: 2 } }
+    // Long and thin: the room's width holds it.
+    const long = seatFrame(seat, { x: 8, y: 1, z: 1 })
+    expect(long.size).toBe(0.5)
+    expect(long.size).toBe(anchorWidth(seat, { x: 8, y: 1 }) / 8)
+    // Tall: the room's height holds it.
+    expect(seatFrame(seat, { x: 2, y: 4, z: 1 }).size).toBe(0.5)
+    near(long.at, seat.at)
+    near(long.x, { x: 1, y: 0, z: 0 })
+    near(long.y, { x: 0, y: 1, z: 0 })
+    near(long.z, { x: 0, y: 0, z: 1 })
+  })
+
+  it('lays a guest along the seat\'s right with its up squared to it, right-handed', () => {
+    const lying = seatFrame({ at: { x: 0, y: 0, z: 0 }, room: { x: 4, y: 2 }, right: { x: 3, y: 3, z: 0 }, up: { x: 1, y: 0, z: 9 } }, { x: 4, y: 2, z: 2 })
+    const r = Math.SQRT1_2
+    near(lying.x, { x: r, y: r, z: 0 })
+    // What of its up lay along its right is gone; the three are square.
+    expect(lying.x.x * lying.y.x + lying.x.y * lying.y.y + lying.x.z * lying.y.z).toBeCloseTo(0, 12)
+    expect(Math.hypot(lying.y.x, lying.y.y, lying.y.z)).toBeCloseTo(1, 12)
+    expect(lying.y.z).toBeGreaterThan(0.99)
+    near(lying.z, { x: lying.x.y * lying.y.z - lying.x.z * lying.y.y, y: lying.x.z * lying.y.x - lying.x.x * lying.y.z, z: lying.x.x * lying.y.y - lying.x.y * lying.y.x })
+    // An up along the right is no seat; should one come this far it still
+    // stands square, and is never drawn as nothing.
+    const askew = seatFrame({ at: { x: 0, y: 0, z: 0 }, room: { x: 1, y: 1 }, right: { x: 0, y: 5, z: 0 }, up: { x: 0, y: 1, z: 0 } }, { x: 1, y: 1, z: 1 })
+    expect(Math.hypot(askew.y.x, askew.y.y, askew.y.z)).toBeCloseTo(1, 12)
+    expect(askew.x.x * askew.y.x + askew.x.y * askew.y.y + askew.x.z * askew.y.z).toBeCloseTo(0, 12)
+    expect(askew.size).toBe(1)
+  })
+
+  it('seats a guest by the point of it the seat names, whatever size it is drawn', () => {
+    const seat = { at: { x: 0, y: 0, z: 5 }, room: { x: 4, y: 2 }, up: { x: 0, y: 0, z: 1 }, by: { y: -1, x: 1 } }
+    const small = seatFrame(seat, { x: 8, y: 2, z: 2 }), large = seatFrame(seat, { x: 4, y: 2, z: 2 })
+    // Its underside on the seat, its right end at the seat's place.
+    for (const [frame, extent] of [[small, { x: 8, y: 2, z: 2 }], [large, { x: 4, y: 2, z: 2 }]] as const) {
+      near(fromFrame(frame, { x: extent.x / 2, y: -extent.y / 2, z: 0 }), seat.at)
+    }
+    expect(small.at.z).toBeCloseTo(5 + 0.5, 12)
+    expect(large.at.z).toBeCloseTo(5 + 1, 12)
+  })
+
+  it('says how a frame is turned as a quaternion that turns the axes onto it', () => {
+    const frames = [
+      seatFrame({ at: { x: 0, y: 0, z: 0 }, room: { x: 1, y: 1 } }, { x: 1, y: 1, z: 1 }),
+      seatFrame({ at: { x: 0, y: 0, z: 0 }, room: { x: 1, y: 1 }, right: { x: 0, y: 1, z: 0 }, up: { x: 0, y: 0, z: 1 } }, { x: 1, y: 1, z: 1 }),
+      seatFrame({ at: { x: 0, y: 0, z: 0 }, room: { x: 1, y: 1 }, right: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 } }, { x: 1, y: 1, z: 1 }),
+      seatFrame({ at: { x: 0, y: 0, z: 0 }, room: { x: 1, y: 1 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: -1, z: 0 } }, { x: 1, y: 1, z: 1 }),
+      seatFrame({ at: { x: 0, y: 0, z: 0 }, room: { x: 1, y: 1 }, right: { x: -1, y: 0.2, z: 0.1 }, up: { x: 0.1, y: -1, z: 0.3 } }, { x: 1, y: 1, z: 1 }),
+      seatFrame({ at: { x: 0, y: 0, z: 0 }, room: { x: 1, y: 1 }, right: { x: 0.3, y: -0.2, z: 0.9 }, up: { x: 0.5, y: 0.7, z: 0.1 } }, { x: 1, y: 1, z: 1 }),
+      standingFrame({ x: 0, y: 0, z: 0 }, 1, -0.62, 0.4),
+    ]
+    expect(frameTurn(frames[0]!)).toEqual({ x: 0, y: 0, z: 0, w: 1 })
+    for (const frame of frames) {
+      const q = frameTurn(frame)
+      expect(Math.hypot(q.x, q.y, q.z, q.w)).toBeCloseTo(1, 12)
+      near(turned(q, { x: 1, y: 0, z: 0 }), frame.x)
+      near(turned(q, { x: 0, y: 1, z: 0 }), frame.y)
+      near(turned(q, { x: 0, y: 0, z: 1 }), frame.z)
+    }
+  })
+
+  it('says the frame of what the stage stands itself as the stage tips and turns it', () => {
+    const plain = standingFrame({ x: 5, y: 6, z: 7 }, 3)
+    near(fromFrame(plain, { x: 1, y: 2, z: 3 }), { x: 8, y: 12, z: 16 })
+    // Tipped toward the viewer: what is up on it leans out of the page.
+    const tipped = standingFrame({ x: 0, y: 0, z: 0 }, 1, Math.PI / 2)
+    near(fromFrame(tipped, { x: 0, y: 1, z: 0 }), { x: 0, y: 0, z: 1 })
+    near(fromFrame(tipped, { x: 0, y: 0, z: 1 }), { x: 0, y: -1, z: 0 })
+    // Turned about its upright by a quarter, as the stage turns it (by -yaw).
+    const round = standingFrame({ x: 0, y: 0, z: 0 }, 1, 0, Math.PI / 2)
+    near(fromFrame(round, { x: 1, y: 0, z: 0 }), { x: 0, y: 0, z: 1 })
+    near(fromFrame(round, { x: 0, y: 0, z: 1 }), { x: -1, y: 0, z: 0 })
+    // The turn first, then the tilt: both, on one point.
+    const both = standingFrame({ x: 0, y: 0, z: 0 }, 2, Math.PI / 2, Math.PI / 2)
+    near(fromFrame(both, { x: 1, y: 0, z: 0 }), { x: 0, y: -2, z: 0 })
+  })
+
+  it('carries a guest\'s frame out to the world through its host, and a hand\'s reach back in', () => {
+    const host = standingFrame({ x: 10, y: 20, z: 0 }, 2, -0.62, 0.3)
+    const seat = { at: { x: 1, y: 2, z: 3 }, room: { x: 4, y: 2 }, right: { x: 0, y: 1, z: 0 }, up: { x: 0, y: 0, z: 1 } }
+    const within = seatFrame(seat, { x: 8, y: 1, z: 1 })
+    const world = frameIn(host, within)
+    expect(world.size).toBe(2 * 0.5)
+    near(world.at, fromFrame(host, within.at))
+    // A point of the guest goes the same way by either road.
+    const point = { x: 0.5, y: -0.25, z: 0.75 }
+    near(fromFrame(world, point), fromFrame(host, fromFrame(within, point)))
+    // What a hand moves in the world, the guest moves in its host's units.
+    const reach = { x: 6, y: -4, z: 2 }
+    const inside = intoFrame(host, reach)
+    near(fromFrame(host, { x: within.at.x + inside.x, y: within.at.y + inside.y, z: within.at.z + inside.z }),
+      { x: world.at.x + reach.x, y: world.at.y + reach.y, z: world.at.z + reach.z })
+  })
+
+  it('says the room a turned thing covers on the plane the camera looks at', () => {
+    const flat = frameBox(standingFrame({ x: 1, y: 2, z: 3 }, 2), { x: 4, y: 1, z: 1 })
+    expect(flat).toEqual({ x: 1, y: 2, z: 3, width: 8, height: 2 })
+    // A quarter round in the plane: as tall as it was wide.
+    const upright = frameBox(frameIn(standingFrame({ x: 0, y: 0, z: 0 }, 1), seatFrame({ at: { x: 0, y: 0, z: 0 }, room: { x: 4, y: 1 }, right: { x: 0, y: 1, z: 0 }, up: { x: -1, y: 0, z: 0 } }, { x: 4, y: 1, z: 1 })), { x: 4, y: 1, z: 1 })
+    expect(upright.width).toBeCloseTo(1, 12)
+    expect(upright.height).toBeCloseTo(4, 12)
   })
 })
