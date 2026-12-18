@@ -1,0 +1,495 @@
+// revolucionstyle.com/journal/flat/flat-journal-mount.spec.ts
+//
+// The flat journal on screen, against the journal's own seams handed in: it
+// reads the entry through the store and draws it; a press is kept through the
+// store as the entry's next fields and shown at once; changes are kept in
+// order and the last one asked decides what the page shows; words on their
+// way ride with every change made meanwhile; a change the store does not keep
+// is taken back off the page and can be tried again; the aspects are the
+// room's, found through the resolve seam as they stand on the tile (a trait
+// the tile was given, a module the tile names), and their drawer is the
+// choices seam's; the cigar is kept as its record and the entry names it;
+// nothing out for one tile answers into another; Escape closes a drawer
+// before the page and gives the focus back to the line; a reader changes
+// nothing; the hive's keys are held while the page is up; a language heard
+// at once on opening is not a change; "Begin an entry" keeps the page up and
+// opens it on the tile the entry seam made.
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { EffectBus } from '@hypercomb/core'
+import type { CatalogCigar } from '../../cigar/catalog-sources.js'
+import { makeCigarRecord, type CigarWords, type MadeCigarRecord } from '../../cigar/cigar-record.js'
+import type { DecorArtifact, DecorChoice } from '../../decor/kit/decor.js'
+import type { SceneChoicesAsk } from '../../decor/scene/seams/choices.js'
+import { sceneResolve } from '../../decor/scene/seams/resolve.js'
+import { sceneTraits } from '../../decor/scene/seams/traits.js'
+import type { Journal } from '../entry/journal-document.js'
+import type { EntryKept, EntryRead, JournalFields } from '../entry/journal-store.js'
+import { FLAT_JOURNAL_HOST_ID, FLAT_JOURNAL_OWNER, FlatJournalMount, type FlatJournalDeps } from './flat-journal-mount.js'
+import { keyed } from './flat-journal-page.js'
+import { flatEnglish } from './flat-journal-words.js'
+
+const ENTRY_SIG = 'e'.repeat(64)
+const WORDS_SIG = 'a'.repeat(64)
+const WHEN = Date.UTC(2026, 11, 11, 21, 40) / 1000
+
+afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); document.head.replaceChildren() })
+
+const flush = async (): Promise<void> => { for (let turn = 0; turn < 6; turn++) await new Promise(done => setTimeout(done, 0)) }
+
+const journal = (fields: JournalFields): Journal => ({ ...fields, salt: 's'.repeat(32), sig: ENTRY_SIG } as Journal)
+
+const artifact = (name: string, role: string | undefined, aspect?: DecorArtifact['aspect']): DecorArtifact =>
+  ({ name, label: name, ...(aspect ? { aspect } : {}), ...(role ? { role } : {}) } as DecorArtifact)
+
+const STRENGTH: DecorChoice[] = [{ label: 'Mild', id: 'mild' }, { label: 'Full', id: 'full' }]
+const PAIRING: DecorChoice[] = [{ label: 'Espresso' }, { label: 'Port wine' }]
+
+/** A keep the spec answers by hand. */
+interface Held { readonly change: { fields: JournalFields; text?: string }; land(kept?: EntryKept): void }
+
+function setup(over: {
+  read?: EntryRead
+  kept?: (fields: JournalFields) => EntryKept
+  hand?: boolean
+  readOnly?: boolean
+  catalog?: FlatJournalDeps['catalog']
+  resolve?: FlatJournalDeps['resolve']
+} = {}) {
+  let held: JournalFields = { when: WHEN, aspects: { strength: ['full'] } }
+  const read = vi.fn(async (_at: readonly string[], _options?: unknown): Promise<EntryRead> =>
+    over.read ?? { from: 'journal', sig: ENTRY_SIG, journal: journal(held), text: 'Even burn.', wordsHeld: true })
+  const hands: Held[] = []
+  const keep = vi.fn((_at: readonly string[], change: { fields: JournalFields; text?: string }): Promise<EntryKept> => {
+    const landed = (): EntryKept => {
+      held = change.text !== undefined ? { ...change.fields, words: WORDS_SIG } : change.fields
+      return { ok: true, changed: true, sig: ENTRY_SIG, journal: journal(held) }
+    }
+    if (over.hand) return new Promise(done => hands.push({ change, land: kept => done(kept ?? landed()) }))
+    if (over.kept) return Promise.resolve(over.kept(change.fields))
+    return Promise.resolve(landed())
+  })
+  const artifacts = [
+    artifact('card', 'header'),
+    artifact('humidor', 'seal', { part: 'Cigar', names: true, choices: () => [] }),
+    artifact('strength', 'prop', { part: 'Strength', choices: () => STRENGTH }),
+    artifact('pairing', 'prop', { part: 'Pairing', choices: () => PAIRING }),
+    artifact('flavour', 'tool', { part: 'Flavour', choices: () => [] }),
+    artifact('lamp', 'prop'),
+  ]
+  const load = vi.fn(async (names: readonly string[]) => artifacts.filter(one => names.includes(one.name)))
+  const registry = {
+    names: () => artifacts.map(one => one.name),
+    has: (name: string) => artifacts.some(one => one.name === name),
+    roleOf: (name: string) => artifacts.find(one => one.name === name)?.role as never,
+    load,
+  }
+  // The room's seam, as a hive without a trait provider answers: the view's words, brought as they are.
+  const resolve = over.resolve ?? {
+    words: vi.fn(async (from: unknown) => sceneTraits.of(from as never)),
+    bring: vi.fn(async (_from: unknown, words: readonly string[]) => load(words)),
+  }
+  const asks: SceneChoicesAsk[] = []
+  const closed = vi.fn()
+  const choices = {
+    answers: vi.fn(async (_carried: string, aspect: NonNullable<DecorArtifact['aspect']>) => [...await aspect.choices()]),
+    offer: vi.fn((ask: SceneChoicesAsk) => { asks.push(ask); return { close: closed } }),
+  }
+  const begin = vi.fn()
+  const deps: FlatJournalDeps = {
+    store: () => ({ read, keep }),
+    registry: () => registry as never,
+    resolve: resolve as never,
+    choices,
+    ...(over.catalog ? { catalog: over.catalog } : { catalog: () => undefined }),
+    resource: async () => null,
+    hold: async () => 'h'.repeat(64),
+    ratingWords: async () => ['draw', 'burn'],
+    readOnly: () => over.readOnly === true,
+    say: flatEnglish,
+    locale: () => 'en',
+    begin,
+  }
+  const mount = new FlatJournalMount(deps)
+  return { mount, read, keep, load, choices, asks, closed, begin, hands, registry, artifacts }
+}
+
+const pressOn = (mount: FlatJournalMount, key: string): HTMLElement => {
+  const found = keyed(mount.page!.element, key)
+  if (!found) throw new Error(`nothing drawn under ${key}`)
+  found.click()
+  return found
+}
+
+const escape = (mount: FlatJournalMount): void => {
+  ;(document.activeElement ?? mount.page!.element).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+}
+
+describe('reading', () => {
+  it('reads the entry on the tile and draws it, holding the hive\'s keys while it is up', async () => {
+    const said: unknown[] = []
+    const off = EffectBus.on<{ reason: string }>('keymap:hold', hold => said.push(hold))
+    const { mount, read } = setup()
+    mount.open(['cigars', 'friday'])
+    await flush()
+    expect(read.mock.calls[0]![0]).toEqual(['cigars', 'friday'])
+    expect(document.getElementById(FLAT_JOURNAL_HOST_ID)).toBeTruthy()
+    expect(mount.page!.element.textContent).toContain('Even burn.')
+    expect(keyed(mount.page!.element, 'off-strength-full')?.textContent).toContain('Full')
+    expect(said).toContainEqual({ reason: FLAT_JOURNAL_OWNER })
+    off()
+    mount.close()
+  })
+
+  it('offers the room\'s aspects: not the ones it draws itself, nor the one naming the cigar', async () => {
+    const { mount, load } = setup()
+    mount.open(['cigars', 'friday'])
+    await flush()
+    expect(load.mock.calls[0]![0]).not.toContain('card')
+    const shelf = [...mount.page!.element.querySelectorAll<HTMLElement>('[data-key^="shelf-"]')].map(tag => tag.dataset['key'])
+    expect(shelf).toEqual(['shelf-aspect:pairing', 'shelf-aspect:flavour', 'shelf-ratings', 'shelf-minutes'])
+    mount.close()
+  })
+
+  it('finds the aspects through the room\'s resolve seam, naming the tile, when none is handed in', async () => {
+    const words = vi.spyOn(sceneResolve, 'words').mockResolvedValue(['strength'])
+    const bring = vi.spyOn(sceneResolve, 'bring').mockResolvedValue([artifact('strength', 'prop', { part: 'Strength', choices: () => STRENGTH })])
+    // Made without a seam handed in: the room's own is the one asked.
+    const bare = new FlatJournalMount({
+      store: () => ({ read: async () => ({ from: 'none' }) as EntryRead, keep: async () => ({ ok: false, unkept: 'hive' }) as EntryKept }),
+      registry: () => ({ roleOf: () => 'prop' }) as never,
+      choices: { answers: async () => [], offer: () => ({ close: () => undefined }) },
+      ratingWords: async () => [],
+      readOnly: () => false,
+      say: flatEnglish,
+      locale: () => 'en',
+    })
+    bare.open(['cigars', 'friday'])
+    await flush()
+    expect(words).toHaveBeenCalledWith(expect.anything(), ['cigars', 'friday'])
+    expect(bring).toHaveBeenCalledWith(expect.anything(), ['strength'], ['cigars', 'friday'])
+    bare.close()
+  })
+
+  it('offers what stands on the tile: a trait the tile was given, and the module the tile names in place of the package\'s', async () => {
+    // The tile was given `pairing` with the `trait` word, and its filling tile names its own module for `strength`.
+    const SWAPPED: DecorChoice[] = [{ label: 'Smooth', id: 'smooth' }, { label: 'Punchy', id: 'punchy' }]
+    const given = artifact('pairing', 'prop', { part: 'Pairing', choices: () => PAIRING })
+    const swapped = artifact('strength', 'prop', { part: 'Body', choices: () => SWAPPED })
+    const resolve = {
+      words: vi.fn(async () => ['card', 'strength', 'pairing']),
+      bring: vi.fn(async (_registry: unknown, words: readonly string[]) => [swapped, given].filter(one => words.includes(one.name))),
+    }
+    const { mount, asks } = setup({ resolve })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    expect(resolve.words).toHaveBeenCalledWith(expect.anything(), ['cigars', 'friday'])
+    expect(resolve.bring).toHaveBeenCalledWith(expect.anything(), ['strength', 'pairing'], ['cigars', 'friday'])
+    // The swapped module's part names the line, and its answers are the ones offered.
+    expect(keyed(mount.page!.element, 'line-strength')?.textContent).toContain('Body')
+    expect(keyed(mount.page!.element, 'shelf-aspect:pairing')).toBeTruthy()
+    pressOn(mount, 'line-strength')
+    expect(asks[0]!.choices).toEqual(SWAPPED)
+    expect(asks[0]!.artifact.label).toBe('Body')
+    mount.close()
+  })
+
+  it('says a tile with no entry has none, asks the journal to begin one, and opens on the tile it made', async () => {
+    const { mount, begin, read } = setup({ read: { from: 'none' } as EntryRead })
+    mount.open(['cigars'])
+    await flush()
+    expect(mount.page!.element.textContent).toContain('No entry on this tile yet')
+    pressOn(mount, 'begin')
+    expect(begin).toHaveBeenCalledWith(['cigars'])
+    expect(mount.isOpen).toBe(true)
+    expect(mount.page!.element.textContent).toContain('Beginning an entry')
+    // Another view opening, or an old ask, is not the made tile.
+    EffectBus.emit('view:open-for-tile', { view: 'site', segments: ['elsewhere'], at: Date.now() })
+    expect(mount.at).toEqual(['cigars'])
+    EffectBus.emit('view:open-for-tile', { view: 'journal', segments: ['cigars', 'smoke-1'], at: Date.now() })
+    await flush()
+    expect(mount.isOpen).toBe(true)
+    expect(mount.at).toEqual(['cigars', 'smoke-1'])
+    expect(read.mock.calls.at(-1)![0]).toEqual(['cigars', 'smoke-1'])
+    mount.close()
+  })
+
+  it('shows an old page as it was kept, and changes nothing on it', async () => {
+    const { mount, keep } = setup({ read: { from: 'page', at: ['cigars'], pageSig: 'p'.repeat(64), text: 'An old page.', held: true, aspects: { strength: ['mild'] } } as never })
+    mount.open(['cigars'])
+    await flush()
+    expect(mount.page!.element.textContent).toContain('An old page.')
+    expect(mount.page!.element.textContent).toContain('written before entries had a place of their own')
+    expect(keyed(mount.page!.element, 'sheet')).toBeNull()
+    expect(keep).not.toHaveBeenCalled()
+    mount.close()
+  })
+
+  it('does not take the language the bus hands it on opening for a change: the page keeps its focus and is read once', async () => {
+    EffectBus.emit('locale:changed', { locale: 'en' })
+    const { mount, read } = setup()
+    mount.open(['cigars', 'friday'])
+    expect(mount.page!.element.contains(document.activeElement)).toBe(true)
+    await flush()
+    expect(read).toHaveBeenCalledOnce()
+    expect(mount.page!.element.contains(document.activeElement)).toBe(true)
+    // A language chosen while it is up draws it again.
+    EffectBus.emit('locale:changed', { locale: 'de' })
+    await flush()
+    expect(read).toHaveBeenCalledTimes(2)
+    mount.close()
+  })
+})
+
+describe('keeping', () => {
+  it('keeps a mark as the entry\'s next fields, and says it was kept', async () => {
+    const { mount, keep } = setup()
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'shelf-ratings')
+    pressOn(mount, 'rate-draw-4')
+    await flush()
+    expect(keep).toHaveBeenCalledOnce()
+    expect(keep.mock.calls[0]![1].fields.ratings).toEqual({ draw: 4 })
+    expect(mount.fields?.ratings).toEqual({ draw: 4 })
+    expect(mount.page!.element.querySelector('[role="status"]')?.textContent).toBe('Kept on this entry.')
+    mount.close()
+  })
+
+  it('keeps the words written on the sheet', async () => {
+    const { mount, keep } = setup()
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'sheet')
+    ;(keyed(mount.page!.element, 'box') as HTMLTextAreaElement).value = 'Even burn. Cedar.'
+    pressOn(mount, 'pen-down')
+    await flush()
+    expect(keep.mock.calls[0]![1]).toMatchObject({ text: 'Even burn. Cedar.' })
+    mount.close()
+  })
+
+  it('carries words on their way with a mark pressed meanwhile, and names the kept words from then on', async () => {
+    const { mount, keep, hands } = setup({ hand: true })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'sheet')
+    ;(keyed(mount.page!.element, 'box') as HTMLTextAreaElement).value = 'Cedar, then cocoa.'
+    pressOn(mount, 'pen-down')
+    pressOn(mount, 'shelf-ratings')
+    pressOn(mount, 'rate-draw-3')
+    expect(keep).toHaveBeenCalledTimes(2)
+    // The mark's keep names the words still on their way, never the old ones.
+    expect(keep.mock.calls[1]![1]).toMatchObject({ text: 'Cedar, then cocoa.', fields: { ratings: { draw: 3 } } })
+    hands[0]!.land()
+    await flush()
+    hands[1]!.land()
+    await flush()
+    expect(mount.text).toBe('Cedar, then cocoa.')
+    expect(mount.fields?.words).toBe(WORDS_SIG)
+    expect(mount.fields?.ratings).toEqual({ draw: 3 })
+    // A change after both landed names the kept words, and carries no words again.
+    pressOn(mount, 'rate-burn-2')
+    expect(keep.mock.calls[2]![1].text).toBeUndefined()
+    expect(keep.mock.calls[2]![1].fields.words).toBe(WORDS_SIG)
+    hands[2]!.land()
+    await flush()
+    mount.close()
+  })
+
+  it('lets the last change decide: one that failed under a later one that landed is not taken back', async () => {
+    const { mount, keep, hands } = setup({ hand: true })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'shelf-ratings')
+    pressOn(mount, 'rate-draw-4')
+    pressOn(mount, 'rate-burn-2')
+    expect(keep).toHaveBeenCalledTimes(2)
+    hands[0]!.land({ ok: false, unkept: 'commit' })
+    await flush()
+    // Still on its way, the later change carries the first: the page is not taken back.
+    expect(mount.fields?.ratings).toEqual({ draw: 4, burn: 2 })
+    hands[1]!.land()
+    await flush()
+    expect(mount.fields?.ratings).toEqual({ draw: 4, burn: 2 })
+    const region = mount.page!.element.querySelector('[role="status"]')!
+    expect(region.textContent).toBe('Kept on this entry.')
+    expect(keyed(mount.page!.element, 'again')).toBeNull()
+    // The next press is built on what is shown and kept, never on fields taken back.
+    pressOn(mount, 'rate-burn-3')
+    expect(keep.mock.calls[2]![1].fields.ratings).toEqual({ draw: 4, burn: 3 })
+    hands[2]!.land()
+    await flush()
+    mount.close()
+  })
+
+  it('takes a change that was not kept back off the page, says so, and tries it again on a press', async () => {
+    let fail = true
+    const { mount, keep } = setup({
+      kept: fields => fail
+        ? { ok: false, unkept: 'commit' }
+        : { ok: true, changed: true, sig: ENTRY_SIG, journal: journal(fields) },
+    })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'off-strength-full')
+    expect(mount.fields?.aspects).toBeUndefined()
+    await flush()
+    expect(mount.fields?.aspects).toEqual({ strength: ['full'] })
+    const region = mount.page!.element.querySelector('[role="status"]')!
+    expect(region.textContent).toContain('That change was not kept.')
+    fail = false
+    pressOn(mount, 'again')
+    await flush()
+    expect(keep).toHaveBeenCalledTimes(2)
+    expect(mount.fields?.aspects).toBeUndefined()
+    mount.close()
+  })
+
+  it('changes nothing for a reader', async () => {
+    const { mount, keep } = setup({ readOnly: true })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    const buttons = [...mount.page!.element.querySelectorAll('button')].map(button => button.dataset['key'])
+    expect(buttons).toEqual(['leave'])
+    expect(keep).not.toHaveBeenCalled()
+    mount.close()
+  })
+})
+
+describe('drawers', () => {
+  it('opens an aspect\'s drawer through the choices seam, keeps what is chosen, and Escape closes the drawer before the page', async () => {
+    const { mount, asks, closed, keep } = setup()
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'line-strength')
+    expect(asks).toHaveLength(1)
+    expect(asks[0]!.host).toBe(mount.page!.surface)
+    expect(asks[0]!.choices).toEqual(STRENGTH)
+    expect(asks[0]!.chosen).toEqual(['full'])
+    expect(mount.page!.element.classList.contains('has-drawer')).toBe(true)
+    asks[0]!.chose({ label: 'Mild', id: 'mild' })
+    await flush()
+    expect(keep.mock.calls[0]![1].fields.aspects).toEqual({ strength: ['full', 'mild'] })
+    mount.page!.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(closed).toHaveBeenCalled()
+    expect(mount.isOpen).toBe(true)
+    expect(mount.page!.element.classList.contains('has-drawer')).toBe(false)
+    mount.page!.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(mount.isOpen).toBe(false)
+  })
+
+  it('gives the focus back to the line a part came onto when its drawer from the shelf is closed by Escape', async () => {
+    const { mount, asks } = setup()
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'shelf-aspect:pairing')
+    asks[0]!.chose({ label: 'Espresso' })
+    await flush()
+    expect(keyed(mount.page!.element, 'shelf-aspect:pairing')).toBeNull()
+    escape(mount)
+    expect(mount.isOpen).toBe(true)
+    expect((document.activeElement as HTMLElement).dataset['key']).toBe('line-pairing')
+    // And the page still hears the next Escape.
+    escape(mount)
+    expect(mount.isOpen).toBe(false)
+  })
+
+  it('hands the flavour aspect to the same seam, which gives it to the wheel', async () => {
+    const { mount, asks } = setup()
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'shelf-aspect:flavour')
+    expect(asks[0]!.artifact.name).toBe('flavour')
+    mount.close()
+  })
+
+  it('lets a drawer out for one tile answer nothing into another', async () => {
+    const { mount, asks, closed, keep } = setup()
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'line-strength')
+    mount.open(['cigars', 'saturday'])
+    expect(closed).toHaveBeenCalled()
+    await flush()
+    asks[0]!.chose({ label: 'Mild', id: 'mild' })
+    asks[0]!.unchose?.({ label: 'Full', id: 'full' })
+    await flush()
+    expect(keep).not.toHaveBeenCalled()
+    mount.close()
+  })
+
+  it('names a cigar kept after the page went to another tile on no entry', async () => {
+    const made = await makeCigarRecord({ brand: 'Padrón', vitola: 'Torpedo' })
+    if (!made.ok) throw new Error('record')
+    let done: (value: MadeCigarRecord) => void = () => undefined
+    const catalog = { load: async () => undefined, cigars: () => [], keep: vi.fn(() => new Promise<MadeCigarRecord>(resolve => { done = resolve })) }
+    const { mount, keep } = setup({ catalog: () => catalog })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'band')
+    await flush()
+    document.querySelector<HTMLElement>('.hc-journal-picker-write')!.click()
+    const field = document.querySelector<HTMLInputElement>('.hc-journal-picker-search')!
+    field.value = 'Padrón'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    ;[...document.querySelectorAll<HTMLElement>('.hc-journal-picker-option')].find(one => one.textContent?.includes('Padrón'))!.click()
+    await flush()
+    pressOn(mount, 'band-keep')
+    await flush()
+    expect(catalog.keep).toHaveBeenCalledOnce()
+    mount.open(['cigars', 'saturday'])
+    await flush()
+    done(made)
+    await flush()
+    expect(keep).not.toHaveBeenCalled()
+    mount.close()
+  })
+
+  it('keeps a cigar chosen from the catalog as its record, and the entry names it', async () => {
+    const made = await makeCigarRecord({ brand: 'Padrón', line: '1964 Anniversary', vitola: 'Torpedo', wrapper: 'Maduro' })
+    if (!made.ok) throw new Error('record')
+    const cigar: CatalogCigar = { sig: made.sig, record: made.record, sources: ['mine'], hosts: [] }
+    const kept = vi.fn(async (_written: CigarWords): Promise<MadeCigarRecord> => made)
+    const catalog = { load: async () => undefined, cigars: () => [cigar], keep: kept }
+    const { mount, keep } = setup({ catalog: () => catalog })
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'cigar')
+    await flush()
+    const card = [...document.querySelectorAll<HTMLElement>('[role="option"], button')].find(one => one.textContent?.includes('padrón'))
+    expect(card, 'the cigar is dealt in the drawer').toBeTruthy()
+    card!.click()
+    await flush()
+    expect(kept).toHaveBeenCalledOnce()
+    expect(keep.mock.calls.at(-1)![1].fields.cigar).toBe(made.sig)
+    expect(keyed(mount.page!.element, 'band')?.textContent).toContain('padrón')
+    // The cigar wears its bands now.
+    expect(mount.page!.element.querySelector('.hc-jflat-cigar-bands')).toBeTruthy()
+    mount.close()
+  })
+
+  it('takes words written on the drawer\'s blank card to the band, and puts the band written there on', async () => {
+    const { mount, keep } = setup()
+    mount.open(['cigars', 'friday'])
+    await flush()
+    pressOn(mount, 'band')
+    await flush()
+    document.querySelector<HTMLElement>('.hc-journal-picker-write')!.click()
+    const field = document.querySelector<HTMLInputElement>('.hc-journal-picker-search')!
+    field.value = 'Arturo Fuente'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    const typed = [...document.querySelectorAll<HTMLElement>('.hc-journal-picker-option')].find(one => one.textContent?.includes('Arturo Fuente'))
+    expect(typed, 'the words written are offered as the answer').toBeTruthy()
+    typed!.click()
+    await flush()
+    const brand = keyed(mount.page!.element, 'band-brand') as HTMLInputElement
+    expect(brand.value).toBe('Arturo Fuente')
+    expect(document.activeElement).toBe(brand)
+    ;(keyed(mount.page!.element, 'band-vitola') as HTMLInputElement).value = 'Hemingway'
+    pressOn(mount, 'band-keep')
+    await flush()
+    expect(keep.mock.calls.at(-1)![1].fields.cigar).toMatch(/^[0-9a-f]{64}$/)
+    expect(keyed(mount.page!.element, 'band')?.textContent?.toLowerCase()).toContain('arturo fuente')
+    mount.close()
+  })
+})
