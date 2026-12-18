@@ -44,11 +44,15 @@
 // `secp256k1.js` is the one subpath both noble 1.x (this package's lock) and
 // 2.x (the monorepo root, which the root vitest suite resolves) export.
 import { schnorr } from '@noble/curves/secp256k1.js'
+import {keyMarker} from './domain-history.js'
 import { HOST_LISTING_FLOOR, listedMeanings } from '../host-listing.js'
 import { nostrJson } from '../nip05-names.js'
 import { decodeTransferPack, encodeTransferPack, gunzipBytes, gzipBytes } from '../../hypercomb-runtime/src/transfer-pack.ts'
 import { INSTANCE_HEAD_KEY, INSTANCE_HEAD_PATH, formatInstanceHead, parseInstanceHead } from '../../hypercomb-runtime/src/instance-head.ts'
 import { KEY_LIST_MEANING } from '../../hypercomb-core/src/core/key-list.ts'
+import { publicationAdapter } from './publication-adapter.js'
+import { defaults as sessionDefaults } from './session-contract.js'
+import { handleSession } from './session.js'
 import { keyLists } from './key-lists.js'
 
 const SIG_RE = /^[0-9a-f]{64}$/
@@ -8197,6 +8201,11 @@ const router = {
     const requestUrl = new URL(request.url)
     const { pathname } = requestUrl
     const method = request.method
+    if(env.DOMAIN_PUBLIC_KEYS){
+      const marker=pathname.match(/^\/([0-9a-f]{64})\/(\d{4})$/)
+      if(marker&&marker[1]===await poolAddress(requestUrl.hostname))
+        return keyMarker(request,env,requestUrl.hostname,marker[1],Number(marker[2]))
+    }
     // A WebSocket upgrade on a front door with a relay goes to the relay,
     // before any other routing on that host (relayPassthrough).
     const relayed = relayPassthrough(request, env, requestUrl)
@@ -8261,6 +8270,19 @@ const router = {
       return cardDoor
     }
     scope.cardDoorAt = cardDoorAt
+
+    // Opt-in session entrance on the operator's origin only. Leave all other
+    // routes, published sites and card-only doors on their existing paths.
+    const sessionsHere = env.SESSION_ORIGIN === requestUrl.origin && isZoneRoot(env, requestUrl.hostname)
+    const sessionShapes = () => publicationAdapter({
+      offers: env.SESSION_OFFERS ? JSON.parse(env.SESSION_OFFERS) : sessionDefaults, session:true, authoring:env.SESSION_AUTHORING
+    })(request)
+    if (sessionsHere && method === 'GET' && /^\/[a-f0-9]{64}$/.test(pathname)
+        && request.headers.get('authorization')?.startsWith('Session ')) return handleSession(request,env,readCapped)
+    if (sessionsHere && pathname === '/session' && !await cardDoorAt()) return handleSession(request, env, readCapped)
+    if (sessionsHere && pathname === '/' + await poolAddress('requirements:records') + '/' && !await cardDoorAt()) {
+      return sessionShapes()
+    }
 
     // A SITE DOOR MANAGEMENT MAY OPEN ON (serveManagement): a published site
     // under a zone — never an apex, a front door, the host door, a try- door or
@@ -8530,6 +8552,10 @@ const router = {
         // and this host's publications and trials (jwize 2026-09-25: no named
         // route answers them).
         if (heap.status === 404 && !isAlias && !named) {
+          if (sessionsHere && !await cardDoorAt()) {
+            const shape = await sessionShapes()
+            if (shape.status === 200) return shape
+          }
           const locale = await localeAtAddress(env, sigMatch[2])
           if (locale) return serveTranslations(request, env, locale)
           if (sigMatch[2] === await poolAddress(HOST_PUBLICATIONS_MEANING)) return ledgerAnswer(request, (await route()).env, ctx)
