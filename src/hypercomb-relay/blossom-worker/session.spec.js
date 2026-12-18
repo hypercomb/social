@@ -1,0 +1,154 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import worker from './worker.js'
+import { invite } from './session.js'
+import { publicationAdapter,signature } from './publication-adapter.js'
+import { defaults } from './session-contract.js'
+
+const origin='https://club.example'
+const device='a'.repeat(64)
+function setup(){
+  let etag=0
+  const objects=new Map()
+  const store={
+    async get(key){return objects.get(key)},
+    async put(key,data,{onlyIf}){
+      const old=objects.get(key)
+      if(old ? onlyIf.etagMatches!==old.etag : onlyIf.etagDoesNotMatch!=='*') return null
+      const next={etag:String(++etag),json:async()=>JSON.parse(data),text:async()=>data}
+      objects.set(key,next)
+      return next
+    }
+  }
+  const env={SESSION_ORIGIN:origin,SESSION_SECRET:'s'.repeat(40),SESSION_STORE:store,SESSION_OPENROUTER_API_KEY:'fake',
+    SITE_OPERATORS:JSON.stringify({'club.example':'1'.repeat(64)})}
+  const call=async(action,pass,extra={})=>worker.fetch(new Request(origin+'/session',{method:'POST',
+    headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({action,pass,device,...extra})}),env,{})
+  return {env,call,link:async(seats=1,ms=60000)=>(await invite(origin,env.SESSION_SECRET,Date.now()+ms,seats)).split('#')[1]}
+}
+test('mobile entrance, valid passes only, expiry, last seat race and reload',async()=>{
+  const {env,call,link}=setup()
+  const page=await worker.fetch(new Request(origin+'/session'),env,{})
+  assert.match(await page.text(),/Community session/)
+  const pass=await link()
+  assert.equal((await call('join',pass.slice(0,-3)+'abcx')).status,403)
+  assert.equal((await call('join',await link(1,-100))).status,410)
+  const joins=await Promise.all([call('join',pass),call('join',pass,{device:'b'.repeat(64)})])
+  assert.deepEqual(joins.map(r=>r.status).sort(),[200,409])
+  assert.equal((await call('join',pass,{device:joins[0].ok?device:'b'.repeat(64)})).status,200)
+})
+test('concurrent asks cannot double-spend, uncertain billing retains the hold, posting remains free',async t=>{
+  const {call,link}=setup()
+  const pass=await link(2,36000000)
+  await call('join',pass)
+  let calls=0
+  t.mock.method(globalThis,'fetch',async()=>{calls++;if(calls===1) await new Promise(r=>setTimeout(r,30));throw Error('timeout')})
+  const ask=()=>call('ask',pass,{message:'hello',meaning:defaults[1].meaning,current:'question'})
+  const results=await Promise.all([ask(),ask()])
+  assert.deepEqual(results.map(r=>r.status).sort(),[429,502])
+  let now=Date.now()
+  const tick=t.mock.method(Date,'now',()=>now)
+  for(let i=0;i<420;i++) {now+=61000;await ask()}
+  tick.mock.restore()
+  assert.equal(calls,407)
+  assert.equal((await (await call('join',pass)).json()).remaining,116000)
+  const contract=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(defaults[1])))).toString('hex')
+  const data={meaning:defaults[1].meaning,values:{question:'Coffee?'},contract,id:crypto.randomUUID()}
+  assert.equal((await call('post',pass,{...data,values:{extra:true}})).status,409)
+  for(let i=0;i<2;i++) assert.equal((await call('post',pass,data)).status,200)
+  const other=await (await call('join',pass,{device:'c'.repeat(64)})).json()
+  assert.equal(other.posts.length,1)
+  assert.equal(other.remaining,116000)
+})
+test('verified usage settles to microdollars',async t=>{
+  const {call,link}=setup()
+  const pass=await link()
+  await call('join',pass)
+  t.mock.method(globalThis,'fetch',async()=>Response.json({usage:{cost:0.000073},answers:{route:{choice:'direct'}}}))
+  assert.equal((await (await call('ask',pass,{message:'hello',meaning:defaults[1].meaning,current:'question'})).json()).remaining,4999927)
+})
+test('flat shape and record pools validate writes and project only matching rows',async()=>{
+  const rows=[{secret:true}]
+  const adapter=publicationAdapter({offers:defaults,origin,lookup:async()=>JSON.stringify(rows.at(-1)),read:async()=>rows,write:async row=>rows.push(row.values)})
+  const directory=origin+'/'+await signature('requirements:records')+'/'
+  const {env}=setup()
+  const listing=await worker.fetch(new Request(directory),env,{})
+  const names=(await listing.text()).trim().split('\n')
+  assert.equal(names.length,3)
+  const first=await worker.fetch(new Request(origin+'/'+names[0]),{...env,CONTENT:{get:async()=>null}},{})
+  assert.equal(await signature(await first.text()),names[0])
+  const path=origin+'/'+await signature(defaults[1].meaning)+'/'
+  const contract=await signature(JSON.stringify(defaults[1]))
+  const post=async body=>adapter(new Request(path+await signature(body),{method:'PUT',
+    headers:{'If-Match':'"'+contract+'"'},body}))
+  assert.equal((await post('{}')).status,400)
+  const body=JSON.stringify({question:'When?'})
+  assert.equal((await post(body)).status,201)
+  const name=(await (await adapter(new Request(path))).text()).trim()
+  assert.equal(name,await signature(body))
+  assert.equal(await (await adapter(new Request(origin+'/'+name))).text(),body)
+})
+
+test('existing database pilot exposes a read-only projection by flat signature',async()=>{
+  const {DatabaseSync}=await import('node:sqlite')
+  const db=new DatabaseSync(':memory:')
+  try {
+    db.exec("CREATE TABLE tickets (subject TEXT, private_note TEXT); INSERT INTO tickets VALUES ('Where is the meetup?', 'internal')")
+    // Map one existing column. Only projected bytes enter the lookup.
+    const resources=new Map()
+    const adapter=publicationAdapter({
+      offers:[defaults[1]],
+      read:async()=>{
+        const rows=db.prepare('SELECT subject AS question FROM tickets').all()
+        for (const row of rows) {
+          const bytes=JSON.stringify(row)
+          resources.set(await signature(bytes),bytes)
+        }
+        return rows
+      },
+      lookup:async sig=>resources.get(sig)
+    })
+    const pool=origin+'/'+await signature('community:question')+'/'
+    const sig=(await (await adapter(new Request(pool))).text()).trim()
+    const body=await (await adapter(new Request(origin+'/'+sig))).text()
+    assert.equal(await signature(body),sig)
+    assert.deepEqual(JSON.parse(body),{question:'Where is the meetup?'})
+    assert.equal((await adapter(new Request(pool+sig,{method:'PUT'}))).status,405)
+    assert.equal(db.prepare('SELECT private_note FROM tickets').get().private_note,'internal')
+  } finally {db.close()}
+})
+
+test('private host root requires the same room and a joined guest',async()=>{
+  const {call,link,env}=setup()
+  const pass=await link(),other=await link()
+  const {shapes}=await (await call('join',pass)).json()
+  const meaning=defaults[1].meaning
+  await call('join',other)
+  const {posts}=await (await call('post',pass,{meaning,contract:shapes[meaning],values:{question:'Private'},id:crypto.randomUUID()})).json()
+  const sig=posts[0].sig
+  const get=token=>worker.fetch(new Request(origin+'/'+sig,{headers:{authorization:'Session '+token+' '+device}}),env,{})
+  assert.equal((await get(other)).status,404)
+  assert.equal(await signature(await (await get(pass)).text()),sig)
+  assert.equal((await (await call('read',other)).json()).posts.length,0)
+})
+test('provider proxy enforces a shared room limit and accepts only declared actions',async t=>{
+  const {env,call,link}=setup()
+  const pass=await link(2), second='b'.repeat(64)
+  env.SESSION_CREDIT=15000
+  await call('join',pass);await call('join',pass,{device:second})
+  let calls=0
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    calls++
+    assert.equal(url,'https://openrouter.ai/api/v1/decisions')
+    assert.equal(opts.headers.Authorization,'Bearer fake')
+    return Response.json({answers:{a0:{choice:'match'}},usage:{cost:.005}})
+  })
+  const question={purpose:'discover',message:'questions',meanings:[defaults[1].meaning]}
+  assert.equal((await call('ask',pass,{...question,model:'unknown'})).status,403)
+  assert.equal((await call('ask',pass,{...question,meanings:['other:app']})).status,403)
+  const decision=await (await call('ask',pass,question)).json()
+  assert.equal(decision.answer,'[0]')
+  assert.equal(decision.remaining,10000)
+  assert.equal((await call('ask',pass,{...question,device:second})).status,429)
+  assert.equal(calls,1)
+})
