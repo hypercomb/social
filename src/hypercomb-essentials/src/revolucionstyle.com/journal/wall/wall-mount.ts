@@ -24,7 +24,12 @@
 //   - a source that did not answer is named, with a way to read again, and
 //     the empty wall's invitation is shown only when every source answered;
 //   - the invitation's one press asks the journal's `new` sub-word, through
-//     the same path the queen says it (decor/scene/sub-words.ts).
+//     the same path the queen says it (decor/scene/sub-words.ts);
+//   - each card's cover still is shown as a published door shows it
+//     (wall-covers.ts): asked for as its card comes near the window, from what
+//     this device holds first, then from the hosts that offered the row, every
+//     picture let go when the wall comes down; "Try again" asks again for
+//     the stills that got no answer.
 //
 // Nothing is kept: what was read lives while the wall is up. A shell that only
 // reads (a visitor) asks no pool of its own and offers no Hide.
@@ -44,7 +49,11 @@ import type { HideEntryResult } from '../../../pools/open-entries-flows.js'
 import { isPublishedVisitorShell } from '../../../sharing/behavior-enablement.js'
 import { journalSubWordAt, journalSubWordEffect, type JournalSubWordAsked } from '../../decor/scene/sub-words.js'
 import { JOURNAL_ENTRY_MEANING } from '../entry/journal-row.js'
+import type { ScenePostPress } from '../../decor/scene/seams/post-press.js'
+import { pageStamp, type PageStamp, type PageStampMade } from '../post/stamp-page-press.js'
 import { journalWord } from '../words/journal-words.js'
+import type { JournalDoorIo } from './door/door-face-read.js'
+import { WallCovers } from './wall-covers.js'
 import {
   readJournalWall,
   wallCounts,
@@ -58,6 +67,10 @@ import {
   type WallSources,
 } from './wall-read.js'
 import { journalWall, type WallViewHandle } from './wall-view.js'
+import { FLAVOUR_STARTER } from '../../wheel/flavor-data.js'
+import { holdFlavourWheel, type FlavourWheelHold, type FlavourWheelOpener } from '../../wheel/flavour-wheel-hold.js'
+import { FLAVOUR_WHEEL_MARK_CLASS } from '../../wheel/flavour-tag.js'
+import { valueKey } from '../choices/choice-list.js'
 
 /** Who asks the shelf to show and hold the keys while the wall is up. */
 export const JOURNAL_WALL_OWNER = 'journal-wall'
@@ -81,9 +94,45 @@ export interface WallMountDeps {
   /** The sources as the kept off-list says, for a shell with no domain shelf. */
   sources?(): Promise<SourcesState>
   readOnly?(): boolean
+  /** How a card's cover still is read (door/door-face-read.ts): this device's own bytes, then the row's hosts. */
+  covers?: JournalDoorIo
   /** Where the wall is put. */
   parent?(): HTMLElement
   say?(key: string, params?: Record<string, string | number>): string
+  /** How the one flavour wheel is opened as the wall's filter (wheel/flavour-wheel-hold.ts). */
+  wheel?: FlavourWheelOpener
+  /** Whether a wheel is there to open. */
+  wheelHere?(): boolean
+  /** Whether the tile the wall was asked on holds an entry of the participant's own journal, and what it is: the cigar
+   *  as its record names it ('' for none) and its day, so the stamp says which entry it posts. Left out, the journal's
+   *  store says. True: an entry, unnamed. */
+  entry?(segments: readonly string[]): Promise<boolean | WallStampEntry>
+  /** The seam that answers the stamp's press (scene/seams/post-press.ts): told which entry the wall stands at. */
+  post?: Pick<ScenePostPress, 'stand'>
+  /** The stamp set out in the table's head (journal/post/stamp-page-press.ts), made as it is handed. Left out, the stamp's own press on the bus. */
+  stamp?(made: PageStampMade): PageStamp
+  /** The room's stamp's own still, as the stamp's face (journal/flat/flat-journal-stills.ts, role `press`). Left out, the hive's. */
+  face?(segments: readonly string[]): Promise<string | null>
+  /** The language the entry's day is written in. Left out, the hive's. */
+  locale?(): string
+}
+
+/** The participant's entry the wall was asked on, as its stamp names it. */
+export interface WallStampEntry {
+  /** The cigar, as its record names it; '' where the entry names none. */
+  readonly cigar: string
+  /** When it was smoked, in seconds. */
+  readonly when: number
+}
+
+const STORE_KEY = '@hypercomb.social/Store'
+type HeldStore = { getResourceLocal?(sig: string): Promise<Blob | null>; getResource?(sig: string): Promise<Blob | null> }
+
+/** The bytes this device holds under a signature: a hive's own posted entries' stills. Never a host. */
+const liveHeld = async (sig: string): Promise<Uint8Array | null> => {
+  const store = (globalThis as { ioc?: { get?<T>(key: string): T | undefined } }).ioc?.get?.<HeldStore>(STORE_KEY)
+  const blob = store?.getResourceLocal ? await store.getResourceLocal(sig) : await store?.getResource?.(sig)
+  return blob ? new Uint8Array(await blob.arrayBuffer()) : null
 }
 
 const liveHide = async (input: HideInput): Promise<HideEntryResult> =>
@@ -93,6 +142,66 @@ const liveSources = async (): Promise<SourcesState> => {
   const { followedZones, readSourcesOff, sourcesState } = await import('../../../pools/pool-sources.js')
   const [zones, off] = await Promise.all([followedZones().catch((): string[] => []), readSourcesOff().catch((): string[] => [])])
   return sourcesState(zones, off, '')
+}
+
+type Ioc = { get?<T>(key: string): T | undefined }
+const liveIoc = (): Ioc | undefined => (globalThis as { ioc?: Ioc }).ioc
+
+/** The cigar as its record names it, read from this device's own bytes: brand, line and vitola. '' where it cannot be read. */
+const liveCigarSaid = async (sig: unknown): Promise<string> => {
+  if (typeof sig !== 'string' || !sig) return ''
+  try {
+    const blob = await liveIoc()?.get?.<HeldStore>(STORE_KEY)?.getResource?.(sig)
+    if (!blob) return ''
+    const { parseCigarRecord } = await import('../../cigar/cigar-record.js')
+    const parsed = await parseCigarRecord(new Uint8Array(await blob.arrayBuffer()), sig)
+    if (!parsed.ok) return ''
+    const record = parsed.record as { brand?: string; line?: string; vitola?: string }
+    return [record.brand, record.line, record.vitola].map(word => String(word ?? '').replace(/-/g, ' ').trim()).filter(Boolean).join(' ')
+  } catch { return '' }
+}
+
+/** Whether the tile holds an entry of the participant's own journal, as the journal's store reads it, and what it is. */
+const liveEntry = async (segments: readonly string[]): Promise<boolean | WallStampEntry> => {
+  const { JOURNAL_STORE_KEY } = await import('../entry/journal-store.js')
+  const store = liveIoc()?.get?.<{ read(at: readonly string[]): Promise<{ from: string; journal?: { when?: unknown; cigar?: unknown } }> }>(JOURNAL_STORE_KEY)
+  const read = await store?.read(segments)
+  if (read?.from !== 'journal') return false
+  const when = typeof read.journal?.when === 'number' ? read.journal.when : 0
+  return { cigar: await liveCigarSaid(read.journal?.cigar), when }
+}
+
+const liveStand: Pick<ScenePostPress, 'stand'> = {
+  stand: async route => (await import('../../decor/scene/seams/post-press.js')).scenePostPress.stand(route),
+}
+
+/** The room's stamp's still, drawn as the flat page draws its stills, held once for the session; null where none can be. */
+const liveFace = async (segments: readonly string[]): Promise<string | null> => {
+  const [{ DECOR_REGISTRY_KEY }, { sceneResolve }, { flatSessionStills, FLAT_STILL_ROLES }] = await Promise.all([
+    import('../../decor/kit/decor.js'),
+    import('../../decor/scene/seams/resolve.js'),
+    import('../flat/flat-journal-stills.js'),
+  ])
+  type Registry = import('../flat/flat-journal-stills.js').FlatStillRegistry & import('../../decor/kit/decor.js').DecorRegistry
+  const registry = liveIoc()?.get?.<Registry>(DECOR_REGISTRY_KEY)
+  const stills = flatSessionStills()
+  if (!registry || stills.stopped) return null
+  const words = await sceneResolve.words(registry, segments)
+  const word = words.find(one => String(registry.roleOf(one)) === FLAT_STILL_ROLES.stamp)
+  if (!word) return null
+  const ask = { of: 'stamp' as const, word, at: [...segments], fields: null, cigar: null }
+  return stills.shown(ask) ?? stills.ask(registry, ask)
+}
+
+const liveLocale = (): string => {
+  const i18n = liveIoc()?.get?.<{ locale?: string }>('@hypercomb.social/I18n')
+  return i18n?.locale || (typeof navigator !== 'undefined' ? navigator.language : '') || 'en'
+}
+
+/** A day as the language writes it, by the platform's own format: no word of ours. */
+const dayOf = (when: number, locale: string): string => {
+  const day = new Date(when * 1000)
+  try { return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(day) } catch { return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(day) }
 }
 
 const liveReadOnly = (): boolean =>
@@ -105,6 +214,7 @@ export class JournalWallMount {
   readonly #deps: WallMountDeps
   #host: HTMLElement | null = null
   #view: WallViewHandle | null = null
+  #covers: WallCovers | null = null
   #offs: (() => void)[] = []
   #back: HTMLElement | null = null
 
@@ -126,6 +236,13 @@ export class JournalWallMount {
   #shelf = false
   /** The tile the wall was asked on: where an entry it invites is begun. */
   #segments: readonly string[] = []
+  /** The flavours chosen on the wheel as the wall's filter, as stored, while the wall is up. */
+  #flavours: readonly string[] = []
+  /** The wheel, while it is up as the filter. */
+  #hold: FlavourWheelHold | null = null
+  /** The stamp in the table's head, while the wall is up on an entry of the participant's own (W3-R17). */
+  #stamp: PageStamp | null = null
+  #stampTurn = 0
 
   constructor(deps: WallMountDeps = {}) { this.#deps = deps }
 
@@ -133,7 +250,40 @@ export class JournalWallMount {
 
   /** What is on screen now: the cards read, as the shelf says to show them. For a spec and a still. */
   get shown(): readonly WallCard[] {
-    return wallShown(this.#cards, { off: wallOffKeys(this.#state), query: this.#state?.query })
+    return wallShown(this.#cards, { off: wallOffKeys(this.#state), query: this.#state?.query, flavours: this.#flavours })
+  }
+
+  /** The flavours the wall is showing only, as stored: chosen on the one wheel. */
+  get flavours(): readonly string[] { return this.#flavours }
+
+  /** Open the one flavour wheel as the wall's filter, rising from `from`: the wall shows what tasted of every flavour it holds, as it is turned. */
+  flavour(from: HTMLElement | null = null): void {
+    if (!this.#host) return
+    this.#hold?.close()
+    const mark = from
+    this.#hold = (this.#deps.wheel ?? holdFlavourWheel)({
+      chosen: this.#flavours,
+      // It rises out of the small wheel itself, not the words beside it.
+      from: (mark?.querySelector(`.${FLAVOUR_WHEEL_MARK_CLASS}`) ?? mark)?.getBoundingClientRect() ?? null,
+      changed: selected => { this.#flavours = [...selected]; this.#paint() },
+      away: () => {
+        this.#hold = null
+        // Set down: the keys come back to the small wheel it rose from.
+        if (mark?.isConnected && (document.activeElement === document.body || !document.activeElement)) mark.focus()
+      },
+    })
+  }
+
+  /** Take one flavour out of the wall's filter. */
+  unflavour(stored: string): void {
+    const key = valueKey(FLAVOUR_STARTER, stored)
+    this.#flavours = this.#flavours.filter(one => valueKey(FLAVOUR_STARTER, one) !== key)
+    this.#paint()
+    if (!this.#flavours.length) (this.#view?.element.querySelector<HTMLElement>('[data-part="flavour"]') ?? this.#view?.element)?.focus()
+  }
+
+  #wheelHere(): boolean {
+    try { return (this.#deps.wheelHere ?? (() => EffectBus.listens('wheel:open')))() } catch { return false }
   }
 
   #say(key: string, params?: Record<string, string | number>): string {
@@ -146,14 +296,20 @@ export class JournalWallMount {
 
   /** Put the wall up, or bring it forward when it is up. `segments`: the tile it was asked on. */
   open(segments: readonly string[] = []): void {
+    const moved = segments.join('/') !== this.#segments.join('/')
     this.#segments = [...segments]
-    if (this.#host) { this.#view?.element.focus(); return }
+    if (this.#host) {
+      if (moved) void this.#placeStamp()
+      this.#view?.element.focus()
+      return
+    }
     this.#back = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const host = document.createElement('div')
     host.id = JOURNAL_WALL_HOST_ID
     host.setAttribute('style', HOST_STYLE)
     host.setAttribute('data-consumes-wheel', '')
     this.#host = host
+    this.#covers = new WallCovers({ local: liveHeld, ...this.#deps.covers }, () => this.#view)
     this.#build()
     ;(this.#deps.parent?.() ?? document.body).appendChild(host)
     this.#view?.element.focus()
@@ -174,10 +330,16 @@ export class JournalWallMount {
     if (!host) return
     this.#host = null
     this.#read++
+    this.#hold?.close()
+    this.#hold = null
+    this.#flavours = []
     for (const off of this.#offs.splice(0)) { try { off() } catch { /* already gone */ } }
+    this.#dropStamp()
     this.#view?.dispose()
     this.#view = null
     host.remove()
+    this.#covers?.dispose()
+    this.#covers = null
     if (this.#shelf) EffectBus.emitTransient<DomainShelfWanted>(DOMAIN_SHELF_WANTED, { owner: JOURNAL_WALL_OWNER, wanted: false })
     this.#shelf = false
     if (!this.#readOnly()) {
@@ -214,16 +376,77 @@ export class JournalWallMount {
         sources: () => this.chooseSources(),
         write: () => this.write(),
       }),
+      want: (card: WallCard) => this.#covers?.want(card),
+      // Reading only: the filter is offered to every reader, a visitor too.
+      flavour: (from: HTMLElement) => this.flavour(from),
+      unflavour: (stored: string) => this.unflavour(stored),
     }, (key, params) => this.#say(key, params))
     this.#view = view
     host.replaceChildren(view.element)
+    // The stamp is set out again on the table made now, in its words.
+    void this.#placeStamp()
+  }
+
+  /**
+   * Set the stamp out in the table's head where the wall was asked on an entry of the participant's own: the
+   * one way it is posted, or taken back, from here (W3-R17). Its press is the stamp's own, said on the bus; the
+   * seam that answers it is told first which entry the wall stands at, and the stamp is put up only once the
+   * seam has told how THAT entry stands (it folds in no record kept for another entry; where the seam could not
+   * tell, none is offered over a guess). It says which entry it posts (the cigar and the day), as nothing else
+   * on a wall of other people's smokes does; its card turns up as a layer, so the table stays where it lies;
+   * and a post or a take-back it carried makes the wall read again, so the entry is seen there among the others.
+   * A reader is offered none.
+   */
+  async #placeStamp(): Promise<void> {
+    const turn = ++this.#stampTurn
+    this.#dropStamp()
+    const segments = [...this.#segments]
+    if (!this.#host || this.#readOnly() || !segments.length) return
+    let mine: boolean | WallStampEntry = false
+    try { mine = await (this.#deps.entry ?? liveEntry)(segments) } catch { mine = false }
+    if (turn !== this.#stampTurn || !this.#host || !this.#view || !mine) return
+    const made: PageStampMade = {
+      entry: segments.join('/'),
+      float: true,
+      ...(typeof mine === 'object' ? this.#named(mine) : {}),
+      answered: (_kind, ok) => { if (ok && this.#host) void this.#readAll() },
+    }
+    const stamp = (this.#deps.stamp ?? (given => pageStamp({ ...given, name: 'wall' })))(made)
+    this.#stamp = stamp
+    await Promise.resolve((this.#deps.post ?? liveStand).stand(segments)).catch(() => undefined)
+    if (turn !== this.#stampTurn || this.#stamp !== stamp || !this.#host || !this.#view) return
+    if (!stamp.heard) { this.#dropStamp(); return }
+    this.#view.stamp(stamp.element)
+    const face = await (this.#deps.face ?? liveFace)(segments).catch((): null => null)
+    if (face && this.#stamp === stamp) stamp.face(face)
+  }
+
+  /** The words that name the entry on the stamp: its card's question and the line beside it. None where the words are not there. */
+  #named(entry: WallStampEntry): Pick<PageStampMade, 'title' | 'about'> {
+    let date = ''
+    try { date = entry.when > 0 ? dayOf(entry.when, (this.#deps.locale ?? liveLocale)()) : '' } catch { date = '' }
+    if (!date) return {}
+    const cigar = entry.cigar.trim()
+    const word = (key: string): string => {
+      const said = this.#say(key, cigar ? { cigar, date } : { date })
+      return said && said !== key ? said : ''
+    }
+    const title = word(cigar ? 'journal.wall.stamp.title' : 'journal.wall.stamp.title-day')
+    const about = word(cigar ? 'journal.wall.stamp.about' : 'journal.wall.stamp.about-day')
+    return { ...(title ? { title } : {}), ...(about ? { about } : {}) }
+  }
+
+  #dropStamp(): void {
+    this.#view?.stamp(null)
+    this.#stamp?.dispose()
+    this.#stamp = null
   }
 
   /** The card just hidden, while it may still be turned face up and nothing else offers it: it lies face down where it lay. */
   #facedown(shown: readonly WallCard[]): WallCard | null {
     const card = this.#undo
     if (!card || shown.some(one => one.sig === card.sig)) return null
-    return wallShown([card], { off: wallOffKeys(this.#state), query: this.#state?.query }).length ? card : null
+    return wallShown([card], { off: wallOffKeys(this.#state), query: this.#state?.query, flavours: this.#flavours }).length ? card : null
   }
 
   #paint(): void {
@@ -243,12 +466,16 @@ export class JournalWallMount {
       unreached: loading ? [] : this.#unreached,
       failed: !loading && this.#failed,
       undoable: this.#undo !== null && !this.#undoing,
+      ...(this.#covers ? { pictures: this.#covers.pictures } : {}),
+      flavours: this.#flavours,
+      flavourable: this.#wheelHere(),
     })
   }
 
   /** Read every source again: the wall's "Try again". */
   retry(): void {
     if (!this.#host) return
+    this.#covers?.forgetMisses()
     if (this.#zones === null) { void this.#fallback(); return }
     void this.#readAll()
   }

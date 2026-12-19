@@ -21,9 +21,13 @@
 //     card lifts, and its press opens the wall.
 // Every means is stood in for (`using`): nothing here reaches a host.
 
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { JOURNAL_ENTRY_MEANING } from '../../../journal/entry/journal-row.js'
 import type { WallCard } from '../../../journal/wall/wall-read.js'
+import { bandPrint, makerBandStyle } from '../../kit/parts/band/band.js'
 import type { PostPressIo, PostPressPublished, PostPressWall, ScenePostPress } from './post-press.js'
 
 const ENTRY = ['cigar-journal', 'padron-1964-2026-12-11-a1b2c3']
@@ -231,6 +235,69 @@ describe('the count of others, read from the wall', () => {
 
   it('never counts the participant: two smokes of one cigar by one person count nobody', async () => {
     expect(await counted([THIS, card('b'.repeat(64), OWN), card('d'.repeat(64), 'e5'.repeat(32), true)])).toBeUndefined()
+  })
+
+  it('lays the entry\'s own card alone in the room where no one else wrote about its cigar, saying it is the first', async () => {
+    const read = vi.fn(async () => ({ cards: [], pools: 0 }))
+    vi.doMock('../../../journal/wall/wall-read.js', async original => ({ ...(await original<object>()), readJournalWall: read }))
+    const { wall: _wall, ...rest } = hive.io()
+    seam.using(rest)
+    seam.stand(ENTRY)
+    const surface = document.createElement('div')
+    surface.id = 'hc-journal-scene-host'
+    document.body.append(surface)
+    seam.offer(surface)
+    press('post', 'published', 1)
+    await settled(1)
+    const row = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>('.hc-journal-scene-wall-row')
+    await vi.waitFor(() => { expect(row()?.hidden).toBe(false) }, { timeout: 5000, interval: 5 })
+    expect(read).toHaveBeenCalled()
+    const cards = [...row()!.querySelectorAll('.hc-journal-scene-wall-row-card')]
+    expect(cards).toHaveLength(1)
+    expect(row()!.querySelector('.hc-band-line')?.textContent).toBe('journal.wall.pile.first')
+    // Named in the one shape, never the tile's name: here no day and no cigar words are held, so "An entry".
+    expect(cards[0]!.firstChild?.textContent).toBe('journal.wall.card.entry')
+  })
+
+  /** The room's row once the entry is published, the wall read as `read` answers. */
+  async function laidAlone(read: () => Promise<unknown>): Promise<HTMLButtonElement> {
+    const reader = vi.fn(read)
+    vi.doMock('../../../journal/wall/wall-read.js', async original => ({ ...(await original<object>()), readJournalWall: reader }))
+    const { wall: _wall, ...rest } = hive.io()
+    seam.using(rest)
+    seam.stand(ENTRY)
+    const surface = document.createElement('div')
+    surface.id = 'hc-journal-scene-host'
+    document.body.append(surface)
+    seam.offer(surface)
+    press('post', 'published', 1)
+    await settled(1)
+    const row = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>('.hc-journal-scene-wall-row')
+    await vi.waitFor(() => { expect(row()?.hidden).toBe(false) }, { timeout: 5000, interval: 5 })
+    expect(reader).toHaveBeenCalled()
+    return row()!
+  }
+
+  it('where the wall could not be read, the entry\'s card lies alone and claims no first', async () => {
+    const row = await laidAlone(async () => { throw new Error('no wall') })
+    expect(row.querySelectorAll('.hc-journal-scene-wall-row-card')).toHaveLength(1)
+    expect(row.querySelector('.hc-band-line')).toBeNull()
+    expect(row.getAttribute('aria-label')).not.toContain('journal.wall.pile.first')
+  })
+
+  it('where a source did not answer, it claims no first either', async () => {
+    const row = await laidAlone(async () => ({ cards: [], pools: 0, unreached: ['localhost'] }))
+    expect(row.querySelector('.hc-band-line')).toBeNull()
+  })
+
+  it('where the read failed as a whole, it claims no first either', async () => {
+    const row = await laidAlone(async () => ({ cards: [], pools: 0, failed: true }))
+    expect(row.querySelector('.hc-band-line')).toBeNull()
+  })
+
+  it('read in part, the participant\'s own pile says what was read, never that it is the first', async () => {
+    const row = await laidAlone(async () => ({ cards: [THIS, card('b'.repeat(64), OWN)], pools: 0, unreached: ['elsewhere.example'] }))
+    expect(row.querySelector('.hc-band-line')?.textContent).not.toBe('journal.wall.pile.first')
   })
 
   it('counts every other writer once', async () => {
@@ -474,6 +541,7 @@ describe('a row of the wall in the room', () => {
   const PILE: PostPressWall = {
     others: 1,
     pile: {
+      cigar: 'c'.repeat(64),
       label: 'Padrón 1964 Anniversary',
       counts: '2 entries · 2 writers',
       cards: [
@@ -511,9 +579,18 @@ describe('a row of the wall in the room', () => {
     await settled(1)
     await vi.waitFor(() => { expect(row()?.hidden).toBe(false) }, { timeout: 2000, interval: 2 })
     const shown = row()!
-    expect([...shown.querySelectorAll('.hc-journal-scene-wall-row-name')].map(one => one.textContent)).toEqual(['Mine', 'An evening on the porch'])
-    expect(shown.querySelector('.hc-journal-scene-wall-row-heading')?.textContent).toBe('Padrón 1964 Anniversary')
-    expect(shown.querySelector('.hc-journal-scene-wall-row-counts')?.textContent).toBe('2 entries · 2 writers')
+    // The entries' own cards, laid as paper in the one press, the newest last (on top).
+    const cards = [...shown.querySelectorAll<HTMLElement>('.hc-journal-scene-wall-row-card')]
+    expect(cards.map(one => one.firstChild?.textContent)).toEqual(['Mine', 'An evening on the porch'])
+    expect(cards.map(one => [one.tagName, one.classList.contains('hc-journal-card')])).toEqual([['SPAN', true], ['SPAN', true]])
+    expect(shown.querySelector('.hc-journal-scene-wall-row-pile')?.getAttribute('aria-hidden')).toBe('true')
+    expect(shown.querySelectorAll('button')).toHaveLength(0)
+    // Under the cigar's band, as the wall bands it.
+    const band = shown.querySelector<HTMLElement>('.hc-journal-scene-wall-row-band')!
+    expect(band.classList.contains('hc-band')).toBe(true)
+    expect(band.dataset['print']).toBe(bandPrint('Padrón 1964 Anniversary'))
+    expect(band.querySelector('.hc-band-name')?.textContent).toBe('Padrón 1964 Anniversary')
+    expect(band.querySelector('.hc-band-line')?.textContent).toBe('2 entries · 2 writers')
     expect(shown.getAttribute('aria-label')).toBe('Padrón 1964 Anniversary. 2 entries · 2 writers. An evening on the porch, by Ana')
     expect(shown.type).toBe('button')
 
@@ -523,6 +600,65 @@ describe('a row of the wall in the room', () => {
     shown.click()
     off()
     expect(asked).toEqual([{ word: 'wall', segments: ENTRY, rest: '', at: expect.any(Number) }])
+  })
+
+  it('a lone card says the cigar and the card, and no counts where there are none', async () => {
+    hive.lit = true
+    hive.wall = { others: 0, pile: { cigar: '', label: 'Unnamed', counts: '', cards: [{ sig: 'a'.repeat(64), name: 'Dec 18, 2026', by: '' }] } }
+    seam.stand(ENTRY)
+    seam.offer(host())
+    await vi.waitFor(() => { expect(row()?.hidden).toBe(false) }, { timeout: 2000, interval: 2 })
+    expect(row()!.getAttribute('aria-label')).toBe('Unnamed. Dec 18, 2026')
+    expect(row()!.querySelector<HTMLElement>('.hc-journal-scene-wall-row-band')?.dataset['print']).toBe('cream')
+    expect(row()!.querySelector('.hc-band-line')).toBeNull()
+  })
+
+  it('an entry only shared with the room circle is on no wall: its own card never lies alone', async () => {
+    hive.wall = { others: 0, pile: { cigar: 'c'.repeat(64), label: 'Padrón 1964 Anniversary', counts: 'journal.wall.pile.first', cards: [{ sig: 'r'.repeat(64), name: '', by: '' }], alone: true } }
+    seam.stand(ENTRY)
+    seam.offer(host())
+    press('post', 'circle', 1)
+    await settled(1)
+    expect(standings().at(-1)?.['posted']).toBe('circle')
+    await seam.settled()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(row()?.hidden).toBe(true)
+  })
+
+  it('an entry shared with the room circle lays the cigar\'s pile where the wall has one', async () => {
+    hive.wall = PILE
+    seam.stand(ENTRY)
+    seam.offer(host())
+    press('post', 'circle', 1)
+    await settled(1)
+    await vi.waitFor(() => { expect(row()?.hidden).toBe(false) }, { timeout: 2000, interval: 2 })
+    expect(row()!.querySelector('.hc-band-line')?.textContent).toBe('2 entries · 2 writers')
+  })
+
+  it('under the band each card prints its day; the cigar stays in its words for a reader, and it is paper, never handled alone', async () => {
+    const when = Date.UTC(2026, 11, 18, 16) / 1000
+    hive.lit = true
+    hive.wall = { ...PILE, pile: { ...PILE.pile!, cards: [{ sig: 'a'.repeat(64), name: 'An evening on the porch', when, said: 'Padrón 1964 Anniversary', by: 'by Ana' }] } }
+    seam.stand(ENTRY)
+    const surface = host()
+    seam.offer(surface)
+    await vi.waitFor(() => { expect(row()?.hidden).toBe(false) }, { timeout: 2000, interval: 2 })
+    const card = row()!.querySelector<HTMLElement>('.hc-journal-scene-wall-row-card')!
+    const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(when * 1000))
+    expect(card.querySelector('.hc-journal-wall-name-day')?.textContent).toBe(day)
+    expect(card.querySelector('.hc-journal-wall-name-said')?.textContent).toBe('Padrón 1964 Anniversary')
+    // The whole name is still the card's first words, and the pile's label says it.
+    expect(card.firstChild?.textContent).toMatch(/^Padrón 1964 Anniversary.+/)
+    expect(row()!.getAttribute('aria-label')).toContain(`${card.firstChild?.textContent}, by Ana`)
+    // The name its writer gave it is pencilled under the day.
+    expect(card.querySelector('.hc-journal-wall-own')?.textContent).toBe('An evening on the porch')
+    // Laid as paper: it neither lifts nor straightens alone under the pointer; the pile is the press.
+    expect(card.dataset['laid']).toBe('paper')
+    const sheet = surface.querySelector('style[data-journal-sheet="wall-row"]')?.textContent ?? ''
+    expect(sheet).toMatch(/\.hc-journal-card\[data-laid="paper"\]:hover\{--hc-turn:[^;]+;--hc-rise:0rem;scale:none;z-index:auto;/)
+    expect(sheet).toMatch(/\.hc-journal-wall-name-said\{position:absolute;width:1px;height:1px;[^}]*clip-path:inset\(50%\)/)
+    // Small, a card is its day alone: who wrote it and its own name are said in the pile's label.
+    expect(sheet).toMatch(/\[data-fit="small"\] \.hc-journal-scene-wall-row-card :is\(\.hc-journal-card-note,\.hc-journal-wall-own\)\{display:none\}/)
   })
 
   it('shows the pile of an entry the room opens on already posted', async () => {
@@ -537,9 +673,16 @@ describe('a row of the wall in the room', () => {
     const surface = host()
     seam.offer(surface)
     const sheet = surface.querySelector('style[data-journal-sheet="wall-row"]')?.textContent ?? ''
-    expect(sheet).toContain('var(--journal-plate)')
+    expect(sheet).toContain('var(--journal-ink-plain)')
     expect(sheet).toContain('prefers-reduced-motion: reduce')
+    expect(sheet).toContain('prefers-reduced-motion: no-preference')
     expect(sheet).toContain(':focus-visible')
+    // The cards are the kit's, drawn by its sheet: the pile has no card style of its own.
+    expect(surface.querySelector('style[data-journal-sheet="card"]')).not.toBeNull()
+    expect(sheet).not.toMatch(/-row-card\{[^}]*background/)
+    // Every colour is a role of the look (the band's are the band part's): the seam writes none.
+    expect(sheet).toContain(makerBandStyle())
+    expect(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'post-press.ts'), 'utf8')).not.toMatch(/#[0-9a-fA-F]{3,8}\b(?![\w-])|\brgba?\(|\bhsla?\(/)
   })
 
   it('lies in the first corner where it covers nothing to press: whole, else small, else out of sight', async () => {
@@ -603,17 +746,22 @@ describe('a row of the wall in the room', () => {
     seam.offer(surface)
     await vi.waitFor(() => { expect(row()?.hidden).toBe(false) }, { timeout: 2000, interval: 2 })
     const faces = [...row()!.querySelectorAll<HTMLElement>('.hc-journal-scene-wall-row-card')]
-    // How each card lies is its own custom property, never an inline transform
-    // (that would beat the sheet's lift).
+    // How each card lies is the kit's lie, its own custom property, never an
+    // inline transform (that would beat the sheet's lift); how far it is
+    // fanned is its place in the pile.
     for (const face of faces) {
       expect(face.style.transform).toBe('')
-      expect(face.style.getPropertyValue('--lie')).toMatch(/^translate\(.+\) rotate\(.+deg\)$/)
+      expect(face.style.getPropertyValue('--hc-lie')).toMatch(/^-?[\d.]+deg$/)
     }
+    expect(faces.map(face => face.style.getPropertyValue('--fan'))).toEqual(['1', '0'])
+    // The same card lies the same way for every reader.
+    const again = (await import('../../kit/parts/lie.js')).lie('a'.repeat(64), (await import('../../kit/parts/lie.js')).LIE.pile)
+    expect(faces.at(-1)?.style.getPropertyValue('--hc-lie')).toBe(`${again.turn}deg`)
     // The newest is the top card: laid last.
     expect(faces.at(-1)?.textContent).toContain('An evening on the porch')
     const sheet = surface.querySelector('style[data-journal-sheet="wall-row"]')?.textContent ?? ''
-    expect(sheet).toMatch(/-card\{[^}]*transform:var\(--lie,none\)/)
-    expect(sheet).toMatch(/:hover \.hc-journal-scene-wall-row-card:last-child,[^{]*:focus-visible \.hc-journal-scene-wall-row-card:last-child\{transform:translateY\([^)]+\) var\(--lie,none\)\}/)
+    expect(sheet).toMatch(/-row-card\{[^}]*rotate:calc\(var\(--fan,0\) \* -3deg\)/)
+    expect(sheet).toMatch(/@media \(prefers-reduced-motion: no-preference\)\{[^{]*:hover \.hc-journal-scene-wall-row-card:last-child,[^{]*:focus-visible \.hc-journal-scene-wall-row-card:last-child\{--hc-rise:/)
     expect(sheet).not.toContain(':first-child')
   })
 })

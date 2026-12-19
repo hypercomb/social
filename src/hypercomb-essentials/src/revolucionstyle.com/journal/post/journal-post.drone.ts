@@ -58,6 +58,7 @@ import {
 import { isPublishedVisitorShell } from '../../../sharing/behavior-enablement.js'
 import { fetchWithDeadline } from '../../../sharing/bounded-fetch.js'
 import { newJournalSalt } from '../entry/journal-document.js'
+import { namedMarks } from '../marks/marks-words.js'
 import { JOURNAL_FORM_LIMITS, journalPostForm, journalPostRefusalWords, takesJournalPosts, type JournalForm } from '../offer/journal-form.js'
 import {
   JOURNAL_POST_CHANGES,
@@ -78,7 +79,10 @@ import {
   type JournalPostStanding,
   type RoomPost,
 } from './journal-post-entry.js'
+import { cigarLine } from '../wall/wall-read.js'
+import { journalWord } from '../words/journal-words.js'
 import { journalPostPage, type JournalPostPageHandle, type RoomCard, type RoomView } from './journal-post-page.js'
+import { holdFlavourWheel, type FlavourWheelOpener } from '../../wheel/flavour-wheel-hold.js'
 import { postLabel, postWord } from './journal-post-words.js'
 
 /** The keymap hold's owner while the page is up. */
@@ -106,6 +110,8 @@ export interface JournalPostDeps {
   newSalt?(): string
   /** Where the page is mounted. */
   mount?(): HTMLElement
+  /** How the one flavour wheel is opened for the flavour part (wheel/flavour-wheel-hold.ts). */
+  wheel?: FlavourWheelOpener
 }
 
 /** The person's own post in one pool, for as long as this tab lives. `at`: the stamp of its newest member. */
@@ -254,6 +260,8 @@ export class JournalPostDrone extends Drone {
         onPost: () => { void this.#post(session, false) },
         onTakeBack: () => { void this.#post(session, true) },
         onRetry: () => { void this.#retry(session) },
+        // Flavour is chosen on the one wheel, never on chips of the page's own (W3-R16).
+        wheel: this.#deps.wheel ?? holdFlavourWheel,
       }),
       form: null, read: null, posts: [], unread: 0, offset: 0, busy: false, sending: 'post', asking: false, full: false, gone: false,
       drawing: false, again: false, aside: [],
@@ -404,17 +412,19 @@ export class JournalPostDrone extends Drone {
     const ratingWords = session.form?.ratings ?? []
     const posts = session.posts
     const cardOf = (post: RoomPost): RoomCard => {
-      const cigar = post.cigar ? [post.cigar.brand, post.cigar.line, post.cigar.vitola, post.cigar.wrapper, post.cigar.origin].filter(Boolean).join(' · ') : ''
+      // Named as the wall names the same post: its cigar as the wall writes it, its title and its day.
+      const cigar = cigarLine(post.cigar)
       const answerWords = [...words, ...Object.keys(post.aspects).filter(word => !words.includes(word)).sort()]
-      const markWords = [...ratingWords, ...Object.keys(post.ratings).filter(word => !ratingWords.includes(word)).sort()]
       return {
-        member: post.member, cigar, by: post.label, own: !!this.#pubkey && post.signer === this.#pubkey,
+        member: post.member, sig: post.row ?? post.sig, title: post.title, ...(post.when !== undefined ? { when: post.when } : {}),
+        cigar, by: post.label, own: !!this.#pubkey && post.signer === this.#pubkey,
         ...(post.lines ? { lines: post.lines } : {}),
         answers: answerWords.flatMap(word => {
           const values = Object.hasOwn(post.aspects, word) ? post.aspects[word] ?? [] : []
           return values.length ? [{ label: postLabel('aspect', word), values: values.map(value => answerLabel(word, value)) }] : []
         }),
-        marks: markWords.flatMap(word => Object.hasOwn(post.ratings, word) ? [{ label: postLabel('rating', word), mark: post.ratings[word] as number }] : []),
+        // The one model of marks reads them, in the rows and by the names the room's board reads them (journal/marks).
+        marks: namedMarks(post.ratings, ratingWords, journalWord).filter(row => row.mark > 0).map(({ label, mark }) => ({ label, mark })),
       }
     }
     const tonight = roomTonight(posts)

@@ -40,6 +40,8 @@ export interface JournalDoorIo {
   readonly wall?: WallIo
   /** The bytes a host serves under a signature, no larger than `limit`, or null. Believed only when they hash to it. */
   cover?(host: string, sig: string, limit: number): Promise<Uint8Array | null>
+  /** The bytes this device holds under a signature, or null: asked before any host. A door has none. Believed only when they hash to it. */
+  local?(sig: string): Promise<Uint8Array | null>
 }
 
 /** What the door's wall holds once read. */
@@ -138,6 +140,13 @@ export async function journalDoorCoverRead(card: Pick<WallCard, 'cover' | 'hosts
   const sig = card.cover ?? ''
   if (!SIG.test(sig)) return { miss: 'definite' }
   const fetchAtom = io.cover ?? journalDoorAtom
+  if (io.local) {
+    const held = await io.local(sig).catch(() => null)
+    if (held?.byteLength && held.byteLength <= PICTURE_HELD_BYTES && await SignatureService.sign(exact(held)).catch(() => '') === sig) {
+      const kind = pictureKindOf(held)
+      if (kind) return { picture: { bytes: held, kind } }
+    }
+  }
   const hosts = [...new Set(card.hosts.map(one => zoneDoor(one)).filter(Boolean))]
   let silent = hosts.length === 0
   for (const host of hosts) {

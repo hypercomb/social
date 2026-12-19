@@ -41,6 +41,7 @@ import {
   type JournalPostDocument,
   type JournalRefusal,
 } from '../entry/journal-document.js'
+import { makeJournalRow } from '../entry/journal-row.js'
 import type { JournalFormDocument } from '../offer/journal-form.js'
 import { borrowedWord, postWord, spelledWord } from './journal-post-words.js'
 
@@ -364,6 +365,11 @@ export interface RoomPost {
   readonly at: number
   /** The entry's signature. */
   readonly sig: string
+  /** Its row's signature, as the wall knows the same post (journal/entry/
+   *  journal-row.ts `journalRowOfPost`); the entry's where its title names no row. */
+  readonly row?: string
+  /** Its day, in seconds, as its writer dated it: what its card is named by. */
+  readonly when?: number
   /** The cigar as written, and its record's signature. */
   readonly cigar?: CigarWords
   readonly cigarSig?: string
@@ -395,8 +401,10 @@ export async function readRoomPosts(rows: readonly EntryRow[]): Promise<{ readon
         const read = await parseJournalPost(row.content)
         if (read.ok) {
           const said = read.said
+          const made = await makeJournalRow({ name: row.title, journal: read.sig }).catch(() => null)
           post = Object.freeze({
             member: row.member, signer: row.signer, label: row.label, title: row.title, at: row.at, sig: read.sig,
+            row: made?.ok ? made.sig : read.sig, when: read.journal.when,
             ...(said.cigar ? { cigar: said.cigar } : {}),
             ...(read.journal.cigar ? { cigarSig: read.journal.cigar } : {}),
             ...(said.words ? { lines: said.words.text } : {}),

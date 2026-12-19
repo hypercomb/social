@@ -9,7 +9,9 @@
 //   - A still is wanted when its print comes near the window (the view watches
 //     each print), and no more than HOST_CONCURRENCY covers are asked at once,
 //     as the wall's own reader asks hosts (../wall-read.ts, mapBounded). A door
-//     with hundreds of entries asks for the few on show, a few at a time.
+//     with hundreds of entries asks for the few on show, a few at a time. The
+//     queue is the wall's own (../wall-covers.ts): the wall and the door show
+//     their stills the same way.
 //   - A cover that got no answer is asked again on "Try again"; one whose
 //     bytes were served and were not its picture is not.
 //   - With no zone to read (anywhere that is not a published door) there is
@@ -30,10 +32,10 @@
 // or the door's landing. Nothing here registers.
 
 import { EffectBus } from '@hypercomb/core'
-import { HOST_CONCURRENCY } from '../../../../sharing/bounded-fetch.js'
 import { journalWord } from '../../words/journal-words.js'
+import { WallCovers } from '../wall-covers.js'
 import type { WallCard, WallGroup } from '../wall-read.js'
-import { JournalDoorCovers, journalDoorZone, readJournalDoor, type JournalDoorIo, type JournalDoorRead } from './door-face-read.js'
+import { journalDoorZone, readJournalDoor, type JournalDoorIo, type JournalDoorRead } from './door-face-read.js'
 import { journalDoorWall, type JournalDoorViewHandle } from './door-face-view.js'
 
 /** Who holds the keys while the door's wall is up. */
@@ -72,7 +74,7 @@ export class JournalDoorFace {
   readonly #deps: JournalDoorDeps
   #host: HTMLElement | null = null
   #view: JournalDoorViewHandle | null = null
-  #covers: JournalDoorCovers | null = null
+  #covers: WallCovers | null = null
   #offs: (() => void)[] = []
   #back: HTMLElement | null = null
   #zone = ''
@@ -81,11 +83,6 @@ export class JournalDoorFace {
   #failed = false
   #loading = false
   #read = 0
-  #pictures = new Map<string, string>()
-  /** Covers wanted and not yet asked, oldest first; every one queued or asked, by signature. */
-  #queue: WallCard[] = []
-  #wanted = new Set<string>()
-  #asking = 0
 
   constructor(deps: JournalDoorDeps = {}) { this.#deps = deps }
 
@@ -99,7 +96,7 @@ export class JournalDoorFace {
   }
 
   /** How many covers are being asked for now. For a spec. */
-  get asking(): number { return this.#asking }
+  get asking(): number { return this.#covers?.asking ?? 0 }
 
   /** Put the door's wall up, or bring it forward when it is up. Not on a page with no zone, unless it can be left. */
   open(): void {
@@ -114,7 +111,7 @@ export class JournalDoorFace {
     host.setAttribute('style', HOST_STYLE)
     host.setAttribute('data-consumes-wheel', '')
     this.#host = host
-    this.#covers = new JournalDoorCovers(this.#deps.io ?? {})
+    this.#covers = new WallCovers(this.#deps.io ?? {}, () => this.#view)
     this.#zone = zone
     this.#build()
     ;(this.#deps.parent?.() ?? document.body).appendChild(host)
@@ -136,10 +133,6 @@ export class JournalDoorFace {
     host.remove()
     this.#covers?.dispose()
     this.#covers = null
-    this.#queue = []
-    this.#wanted.clear()
-    this.#asking = 0
-    this.#pictures.clear()
     this.#groups = []
     this.#unreached = []
     this.#failed = false
@@ -166,7 +159,7 @@ export class JournalDoorFace {
       ...(this.#deps.leavable ? { close: () => this.close() } : {}),
       ...(this.#deps.open ? { open: (card: WallCard) => this.#deps.open?.(card) } : {}),
       ...(this.#deps.write ? { write: () => this.#deps.write?.() } : {}),
-      want: (card: WallCard) => this.#want(card),
+      want: (card: WallCard) => this.#covers?.want(card),
     }, (key, params) => this.#say(key, params))
     this.#view = view
     host.replaceChildren(view.element)
@@ -179,7 +172,7 @@ export class JournalDoorFace {
       loading: this.#loading,
       unreached: this.#loading ? [] : this.#unreached,
       failed: !this.#loading && this.#failed,
-      pictures: this.#pictures,
+      ...(this.#covers ? { pictures: this.#covers.pictures } : {}),
     })
   }
 
@@ -204,35 +197,5 @@ export class JournalDoorFace {
     this.#failed = read.failed === true
     this.#loading = false
     this.#paint()
-  }
-
-  /** A print came near the window: ask for its still, once, behind at most HOST_CONCURRENCY others. */
-  #want(card: WallCard): void {
-    const sig = card.cover
-    if (!sig || !this.#host || !this.#covers || this.#pictures.has(sig) || this.#wanted.has(sig)) return
-    this.#wanted.add(sig)
-    this.#queue.push(card)
-    this.#pump()
-  }
-
-  #pump(): void {
-    const covers = this.#covers
-    while (covers && this.#host && this.#asking < HOST_CONCURRENCY && this.#queue.length) {
-      const card = this.#queue.shift()!
-      const sig = card.cover ?? ''
-      this.#asking++
-      void covers.urlFor(card).catch(() => null).then(url => {
-        if (this.#covers !== covers || !this.#host) return
-        this.#asking--
-        this.#wanted.delete(sig)
-        if (url) {
-          this.#pictures.set(sig, url)
-          this.#view?.picture(sig, url)
-        } else {
-          this.#view?.missing(sig)
-        }
-        this.#pump()
-      })
-    }
   }
 }

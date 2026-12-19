@@ -1,13 +1,14 @@
 // revolucionstyle.com/journal/wall/door/door-face.spec.ts
 //
 // The wall as a published door's face (W2-22): it reads the door's own zone
-// and nothing else, through the wall's own reader; cards are the entries'
-// stills, fetched by signature from the hosts that offered the row, believed
-// only by their hash and shown only when they are a picture; groups are by
-// cigar; a count is said only above zero; an empty wall invites the first
-// smoke, and does not while the zone did not answer; it is read only; a print
-// turns over and back by press and by Escape; and its words and colours are
-// the journal's.
+// and nothing else, through the wall's own reader; it is the wall's own
+// table and the entries' own cards (W3-R12: journal/wall/wall-table.ts and
+// wall-card.ts, never the wall written again), each card's window its still,
+// fetched by signature from the hosts that offered the row, believed only by
+// its hash and shown only when it is a picture; groups are by cigar; a count
+// is said only above zero; an empty wall invites the first smoke, and does
+// not while the zone did not answer; it is read only; a card turns over and
+// back by press and by Escape; and its words and colours are the journal's.
 
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -30,7 +31,10 @@ import {
   journalDoorZone,
   readJournalDoor,
 } from './door-face-read.js'
-import { JOURNAL_DOOR_CSS, JOURNAL_DOOR_STYLE_ID, journalDoorHeadWords, journalDoorWall } from './door-face-view.js'
+import { entryCardName } from '../wall-card.js'
+import { JOURNAL_WALL_STYLE_ID, STILL_SHAPE, WALL_CSS } from '../wall-table.js'
+import { STILL_CARD } from '../../../decor/kit/still.js'
+import { journalDoorHeadWords, journalDoorWall } from './door-face-view.js'
 import { JOURNAL_DOOR_HOST_ID, JournalDoorFace } from './door-face.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -67,6 +71,10 @@ const group = (cards: readonly WallCard[], over: Partial<WallGroup> = {}): WallG
   cigar: key('c'), label: 'Padrón 1964 Torpedo', cards, writers: new Set(cards.map(one => one.writer.key)).size, hosts: 1, ...over,
 })
 const text = (root: ParentNode, selector: string): string[] => [...root.querySelectorAll(selector)].map(node => node.textContent ?? '')
+/** The faces of the cards laid, and the picture each shows in its window ('' for none yet). */
+const faces = (root: ParentNode): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('.hc-journal-wall-face')]
+const pictureOf = (face: HTMLElement): string => face.style.getPropertyValue('--hc-card-picture')
+const pictured = (root: ParentNode): string[] => faces(root).map(pictureOf).filter(Boolean)
 
 let urls = 0
 const revoked: string[] = []
@@ -79,7 +87,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   document.body.replaceChildren()
-  document.getElementById(JOURNAL_DOOR_STYLE_ID)?.remove()
+  document.getElementById(JOURNAL_WALL_STYLE_ID)?.remove()
   delete document.documentElement.dataset['hypercombMode']
   EffectBus.clear()
 })
@@ -254,40 +262,40 @@ describe('the door\'s wall, drawn', () => {
       groups: [group([card(), card({ sig: key('d'), writer: { key: key('2'), host: 'door.example', name: 'Ben' } })]), group([card({ sig: key('e'), cigar: '' })], { cigar: '', label: '' })],
       zone: 'door.example', loading: false,
     })
-    expect(text(view.element, '.hc-journal-door-total')).toEqual(['3 entries · 1 cigar'])
-    expect(text(view.element, '.hc-journal-door-counts')).toEqual(['2 entries · 2 writers', '1 entry · 1 writer'])
-    expect(text(view.element, '.hc-journal-door-lead')).toEqual(['Smokes shared on door.example, gathered by cigar.'])
-    expect(text(view.element, '.hc-journal-door-group-name')).toEqual(['Padrón 1964 Torpedo', ENGLISH['journal.wall.group.unnamed']])
+    expect(text(view.element, '.hc-journal-wall-total')).toEqual(['3 entries · 1 cigar'])
+    expect(text(view.element, '.hc-journal-wall-counts')).toEqual(['2 entries · 2 writers', '1 entry · 1 writer'])
+    expect(text(view.element, '.hc-journal-wall-lead')).toEqual(['Smokes shared on door.example, gathered by cigar.'])
+    expect(text(view.element, '.hc-journal-wall-group-name')).toEqual(['Padrón 1964 Torpedo', ENGLISH['journal.wall.group.unnamed']])
     expect(journalDoorHeadWords(say, '', []).total).toBe('')
     view.update({ groups: [], zone: 'door.example', loading: false })
     expect(view.element.textContent).not.toMatch(/\b0\b/)
-    expect(text(view.element, '.hc-journal-door-total')).toEqual([''])
+    expect(text(view.element, '.hc-journal-wall-total')).toEqual([''])
   })
 
   it('an empty wall is a pinned card: pressed as a whole to begin an entry where it can, inviting nothing where it cannot', () => {
     const write = vi.fn()
     const view = mounted({ write })
     view.update({ groups: [], zone: 'door.example', loading: false })
-    expect(text(view.element, '.hc-journal-door-note-title')).toEqual([ENGLISH['journal.wall.door.empty.title']])
-    expect(text(view.element, '.hc-journal-door-note-body')).toEqual([say('journal.wall.door.empty.body', { zone: 'door.example' })])
+    expect(text(view.element, '.hc-journal-wall-note-title')).toEqual([ENGLISH['journal.wall.door.empty.title']])
+    expect(text(view.element, '.hc-journal-wall-note-body')).toEqual([say('journal.wall.door.empty.body', { zone: 'door.example' })])
     view.element.querySelector<HTMLButtonElement>('[data-part="write"]')?.click()
     expect(write).toHaveBeenCalledTimes(1)
-    view.element.querySelector<HTMLElement>('.hc-journal-door-note-body')!.click()
+    view.element.querySelector<HTMLElement>('.hc-journal-wall-note-body')!.click()
     expect(write).toHaveBeenCalledTimes(2)
-    expect(view.element.querySelector('.hc-journal-door-note')!.classList.contains('hc-journal-door-pressable')).toBe(true)
+    expect(view.element.querySelector('.hc-journal-wall-note')!.classList.contains('hc-journal-wall-pressable')).toBe(true)
     const quiet = mounted()
     quiet.update({ groups: [], zone: 'door.example', loading: false })
-    expect(text(quiet.element, '.hc-journal-door-note-title')).toEqual([ENGLISH['journal.wall.door.quiet.title']])
-    expect(text(quiet.element, '.hc-journal-door-note-body')).toEqual([say('journal.wall.door.quiet.body', { zone: 'door.example' })])
+    expect(text(quiet.element, '.hc-journal-wall-note-title')).toEqual([ENGLISH['journal.wall.door.quiet.title']])
+    expect(text(quiet.element, '.hc-journal-wall-note-body')).toEqual([say('journal.wall.door.quiet.body', { zone: 'door.example' })])
     expect(quiet.element.querySelector('[data-part="write"]')).toBeNull()
-    expect(quiet.element.querySelector('.hc-journal-door-note')!.classList.contains('hc-journal-door-pressable')).toBe(false)
+    expect(quiet.element.querySelector('.hc-journal-wall-note')!.classList.contains('hc-journal-wall-pressable')).toBe(false)
     quiet.update({ groups: [], zone: '', loading: false })
-    expect(text(quiet.element, '.hc-journal-door-note-body')).toEqual([ENGLISH['journal.wall.door.quiet.body-here']])
+    expect(text(quiet.element, '.hc-journal-wall-note-body')).toEqual([ENGLISH['journal.wall.door.quiet.body-here']])
   })
 
   it('the ruled card rules every line of its words: the rule pitch is the line of the lead', () => {
     const line = TYPE.lead.size * TYPE.lead.line
-    const rule = JOURNAL_DOOR_CSS.match(/\.hc-journal-door-note-body\{[^}]*\}/)?.[0] ?? ''
+    const rule = WALL_CSS.match(/\.hc-journal-wall-note-body\{[^}]*\}/)?.[0] ?? ''
     expect(rule).toContain(`${line}rem`)
     expect(rule).toMatch(/font:400 1\.125rem\/1\.5 /)
   })
@@ -296,104 +304,122 @@ describe('the door\'s wall, drawn', () => {
     const retry = vi.fn()
     const view = mounted({ retry })
     view.update({ groups: [], zone: 'door.example', loading: true })
-    expect(view.element.querySelector('.hc-journal-door-note')).toBeNull()
-    expect(text(view.element, '.hc-journal-door-loading')).toEqual([ENGLISH['journal.wall.loading']])
+    expect(view.element.querySelector('.hc-journal-wall-note')).toBeNull()
+    expect(text(view.element, '.hc-journal-wall-loading')).toEqual([ENGLISH['journal.wall.loading']])
     view.update({ groups: [], zone: 'door.example', loading: false, unreached: ['door.example'] })
-    expect(view.element.querySelector('.hc-journal-door-note')).toBeNull()
-    expect((view.element.querySelector('.hc-journal-door-notice') as HTMLElement).hidden).toBe(false)
-    expect(text(view.element, '.hc-journal-door-trouble-text')).toEqual([say('journal.wall.error.unreached', { hosts: 'door.example' })])
+    expect(view.element.querySelector('.hc-journal-wall-note')).toBeNull()
+    expect((view.element.querySelector('.hc-journal-wall-notice') as HTMLElement).hidden).toBe(false)
+    expect(text(view.element, '.hc-journal-wall-trouble-text')).toEqual([say('journal.wall.error.unreached', { hosts: 'door.example' })])
     view.element.querySelector<HTMLButtonElement>('[data-part="retry"]')?.click()
     expect(retry).toHaveBeenCalledTimes(1)
     // The note is pressed as a whole, and it is paper sealed in wax, not a banner with a glyph.
-    view.element.querySelector<HTMLElement>('.hc-journal-door-trouble-text')!.click()
+    view.element.querySelector<HTMLElement>('.hc-journal-wall-trouble-text')!.click()
     expect(retry).toHaveBeenCalledTimes(2)
-    expect(view.element.querySelector('.hc-journal-door-wax')?.getAttribute('aria-hidden')).toBe('true')
-    expect(view.element.querySelector('.hc-journal-door-trouble')?.textContent).not.toContain('!')
+    expect(view.element.querySelector('.hc-journal-wall-wax')?.getAttribute('aria-hidden')).toBe('true')
+    expect(view.element.querySelector('.hc-journal-wall-trouble')?.textContent).not.toContain('!')
     view.update({ groups: [], zone: 'door.example', loading: false, failed: true })
-    expect(text(view.element, '.hc-journal-door-trouble-text')).toEqual([ENGLISH['journal.wall.error.failed']])
+    expect(text(view.element, '.hc-journal-wall-trouble-text')).toEqual([ENGLISH['journal.wall.error.failed']])
   })
 
-  it('a print carries its words until its still arrives, then shows the still in place', () => {
+  it('a card carries its words, and its window the still once it arrives, shown in place', () => {
     const cover = key('f')
-    const view = mounted()
+    // The door asks for its stills (door-face.ts): a window is kept only where a still can come.
+    const view = mounted({ want: () => undefined })
     view.update({ groups: [group([card({ cover }), card({ sig: key('d') })])], zone: 'door.example', loading: false })
-    const prints = [...view.element.querySelectorAll<HTMLElement>('.hc-journal-door-print')]
-    expect(prints.map(print => print.classList.contains('has-picture'))).toEqual([false, false])
-    expect(text(view.element, '.hc-journal-door-words-name')).toEqual(['By the window', 'By the window'])
-    const first = view.element.querySelector('.hc-journal-door-card')
+    const laid = faces(view.element)
+    // Named in the one shape every entry card is: its cigar and its day.
+    const printed = entryCardName(say, card(), 'Padrón 1964 Torpedo')
+    expect(laid.map(face => face.firstChild?.textContent)).toEqual([printed, printed])
+    expect(text(view.element, '.hc-journal-wall-by')).toEqual(['by Ana', 'by Ana'])
+    // A still on its way keeps its window; a card with no still has none.
+    expect(laid.map(face => !!face.querySelector('.hc-journal-card-window'))).toEqual([true, false])
+    expect(pictured(view.element)).toEqual([])
+    const first = view.element.querySelector('.hc-journal-wall-card')
     view.picture(cover, 'blob:door/still')
-    const img = prints[0]!.querySelector('img') as HTMLImageElement
-    expect(img.getAttribute('src')).toBe('blob:door/still')
-    expect(img.alt).toBe('')
-    img.dispatchEvent(new Event('load'))
-    expect(prints[0]!.classList.contains('has-picture')).toBe(true)
-    expect(prints[1]!.querySelector('img')?.getAttribute('src')).toBeNull()
+    expect(pictureOf(laid[0]!)).toContain('blob:door/still')
+    expect(pictureOf(laid[1]!)).toBe('')
     // Shown in place: nothing was drawn again.
-    expect(view.element.querySelector('.hc-journal-door-card')).toBe(first)
+    expect(view.element.querySelector('.hc-journal-wall-card')).toBe(first)
     // A redraw keeps the picture it knows.
     view.update({ groups: [group([card({ cover })])], zone: 'door.example', loading: false, pictures: new Map([[cover, 'blob:door/still']]) })
-    expect(view.element.querySelector('.hc-journal-door-print img')?.getAttribute('src')).toBe('blob:door/still')
+    expect(pictured(view.element)).toHaveLength(1)
+    expect(pictured(view.element)[0]).toContain('blob:door/still')
   })
 
-  it('a print with no picture, or whose picture never came, is a card of words in its own right', () => {
+  it('a card whose still never came is a card of words in its own right', () => {
     const cover = key('f')
     const view = mounted()
     view.update({ groups: [group([card({ cover }), card({ sig: key('d') })])], zone: 'door.example', loading: false })
-    const prints = () => [...view.element.querySelectorAll<HTMLElement>('.hc-journal-door-print')]
-    // A still on its way keeps the picture's box; no still at all is a card of words.
-    expect(prints().map(print => print.classList.contains('is-words'))).toEqual([false, true])
-    expect(text(view.element, '.hc-journal-door-words-cigar')).toEqual(['Padrón 1964 Torpedo', 'Padrón 1964 Torpedo'])
+    const places = () => [...view.element.querySelectorAll<HTMLElement>('.hc-journal-wall-place')]
+    expect(places().map(place => place.classList.contains('is-words'))).toEqual([false, false])
+    expect(text(view.element, '.hc-journal-wall-back-cigar')).toEqual(['Padrón 1964 Torpedo', 'Padrón 1964 Torpedo'])
     view.missing(cover)
-    expect(prints().map(print => print.classList.contains('is-words'))).toEqual([true, true])
-    // Drawn again, it stays a card of words; the picture coming after all makes it a print again.
+    expect(places().map(place => place.classList.contains('is-words'))).toEqual([true, false])
+    // Drawn again, it stays a card of words; the picture coming after all puts it in the window again.
     view.update({ groups: [group([card({ cover }), card({ sig: key('d') })])], zone: 'door.example', loading: false })
-    expect(prints()[0]!.classList.contains('is-words')).toBe(true)
+    expect(places()[0]!.classList.contains('is-words')).toBe(true)
     view.picture(cover, 'blob:door/late')
-    expect(prints()[0]!.classList.contains('is-words')).toBe(false)
-    expect(JOURNAL_DOOR_CSS).toMatch(/\.hc-journal-door-print\.is-words\{aspect-ratio:auto;/)
+    expect(places()[0]!.classList.contains('is-words')).toBe(false)
+    expect(WALL_CSS).toContain('.hc-journal-wall-place.is-words .hc-journal-card-window{display:none;}')
   })
 
-  it('a print under another wears its day in the page\'s words', () => {
+  it('every card wears its day in the page\'s words, never the tile\'s machine name', () => {
     const view = mounted()
-    view.update({ groups: [group([card({ cover: key('f') }), card({ sig: key('d'), cover: key('e') })])], zone: 'door.example', loading: false })
-    const days = text(view.element, '.hc-journal-door-print-day')
-    expect(days).toHaveLength(2)
-    expect(days[0]).toBe(text(view.element, '.hc-journal-door-words-when')[0])
-    expect(days[0]).not.toBe('')
-    expect(JOURNAL_DOOR_CSS).toContain('.hc-journal-door-place:not(:last-child):not(.is-open) .hc-journal-door-print.has-picture .hc-journal-door-print-day{display:block;}')
+    view.update({ groups: [group([card({ name: 'Dec 18, 2026' }), card({ sig: key('d'), name: '2026-12-18-d5aaa7' })])], zone: 'door.example', loading: false })
+    const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(1_800_000_000_000))
+    const names = faces(view.element).map(face => face.firstChild?.textContent ?? '')
+    expect(new Set(names).size).toBe(1)
+    expect(names[0]).toContain(day)
+    expect(names[0]).toContain('Padrón 1964 Torpedo')
+    expect(view.element.textContent).not.toContain('2026-12-18-d5aaa7')
   })
 
-  it('the press that turns a print over is named by the entry, who wrote it and when', () => {
-    const view = mounted()
-    view.update({ groups: [group([card()])], zone: 'door.example', loading: false })
+  it('the door and the wall lay the same card: one fixture, one drawing', async () => {
+    const { journalWall } = await import('../wall-view.js')
+    const groups = [group([card({ cover: key('f') }), card({ sig: key('d'), writer: { key: key('2'), host: 'door.example', name: 'Ben' } })])]
+    const door = mounted()
+    door.update({ groups, zone: 'door.example', loading: false })
+    const wall = journalWall({ close: () => undefined }, say)
+    document.body.append(wall.element)
+    wall.update({ groups, loading: false, unsourced: false })
+    const drawn = (root: HTMLElement): string[] => [...root.querySelectorAll<HTMLElement>('.hc-journal-wall-pile')].map(pile => pile.innerHTML)
+    expect(drawn(door.element)).toEqual(drawn(wall.element))
+    expect(door.element.classList.contains('hc-journal-wall')).toBe(true)
+    wall.dispose()
+  })
+
+  it('the press that turns a card over is named by the entry, who wrote it and when', () => {
+    const view = mounted({ want: () => undefined })
+    view.update({ groups: [group([card({ cover: key('f') })])], zone: 'door.example', loading: false })
     const press = view.element.querySelector<HTMLButtonElement>('[data-part="front"]')!
-    expect(press.textContent).toContain('By the window')
+    expect(press.textContent).toContain(entryCardName(say, card(), 'Padrón 1964 Torpedo'))
     expect(press.textContent).toContain('by Ana')
-    expect(press.querySelector('.hc-journal-door-print')?.getAttribute('aria-hidden')).toBe('true')
+    expect(press.querySelector('.hc-journal-card-window')?.getAttribute('aria-hidden')).toBe('true')
   })
 
-  it('pressed, a print turns over; Escape and Turn back turn it face up; one at a time', () => {
+  it('pressed, a card turns over; Escape and Turn back turn it face up; one at a time', () => {
     const open = vi.fn()
     const view = mounted({ open })
     view.update({ groups: [group([card(), card({ sig: key('d') })])], zone: 'door.example', loading: false })
-    const [first, second] = [...view.element.querySelectorAll<HTMLElement>('.hc-journal-door-card')]
+    const [first, second] = [...view.element.querySelectorAll<HTMLElement>('.hc-journal-wall-card')]
     first!.querySelector<HTMLButtonElement>('[data-part="front"]')!.click()
     expect(first!.classList.contains('is-turned')).toBe(true)
     expect(first!.parentElement!.classList.contains('is-open')).toBe(true)
     expect(document.activeElement?.getAttribute('data-part')).toBe('open')
-    expect(text(first!, '.hc-journal-door-back-where')).toEqual([say('journal.wall.card.where', { hosts: 'door.example' })])
+    expect(text(first!, '.hc-journal-wall-back-where')).toEqual([say('journal.wall.card.where', { hosts: 'door.example' })])
     // The back says what the front does not: the cigar, the whole day, every place it was offered.
-    expect(text(first!, '.hc-journal-door-back-sign')).toEqual(['by Ana'])
-    expect(text(first!, '.hc-journal-door-back-cigar')).toEqual(['Padrón 1964 Torpedo'])
-    const stamp = first!.querySelector('.hc-journal-door-postmark')!
+    expect(text(first!, '.hc-journal-wall-back-sign')).toEqual(['by Ana'])
+    expect(text(first!, '.hc-journal-wall-back-cigar')).toEqual(['Padrón 1964 Torpedo'])
+    const stamp = first!.querySelector('.hc-journal-wall-postmark')!
     expect(stamp.getAttribute('aria-label')).toMatch(/2027/)
     expect(stamp.querySelectorAll('span')).toHaveLength(3)
-    first!.querySelector<HTMLButtonElement>('[data-part="open"]')!.click()
+    // Open lies on the slip under the card, not on the card.
+    first!.parentElement!.querySelector<HTMLButtonElement>('[data-part="open"]')!.click()
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ sig: key('a') }))
     // Opening is not turning back.
     expect(first!.classList.contains('is-turned')).toBe(true)
     // The whole back is the press that turns it face up.
-    first!.querySelector<HTMLElement>('.hc-journal-door-back-name')!.click()
+    first!.querySelector<HTMLElement>('.hc-journal-wall-back-name')!.click()
     expect(first!.classList.contains('is-turned')).toBe(false)
     first!.querySelector<HTMLButtonElement>('[data-part="front"]')!.click()
     second!.querySelector<HTMLButtonElement>('[data-part="front"]')!.click()
@@ -425,14 +451,19 @@ describe('the door\'s wall, drawn', () => {
     view.update({ groups, zone: 'door.example', loading: false })
     view.element.querySelectorAll<HTMLButtonElement>('[data-part="front"]')[1]!.focus()
     view.update({ groups, zone: 'door.example', loading: false })
-    expect((document.activeElement?.closest('.hc-journal-door-card') as HTMLElement | null)?.dataset['sig']).toBe(key('d'))
+    expect((document.activeElement?.closest('.hc-journal-wall-card') as HTMLElement | null)?.dataset['sig']).toBe(key('d'))
   })
 
-  it('anything pressed is at least the touch size, and a pile shows the top of each still', () => {
-    expect(JOURNAL_DOOR_CSS).toMatch(/\.hc-journal-door-mark\{[^}]*min-width:2\.75rem;min-height:2\.75rem/)
-    expect(JOURNAL_DOOR_CSS).toMatch(/\.hc-journal-door-print\{[^}]*aspect-ratio:4\/5/)
-    expect(JOURNAL_DOOR_CSS).toMatch(/\.hc-journal-door-place:not\(:last-child\)\{height:8rem;height:calc\(/)
-    expect(JOURNAL_DOOR_CSS).toContain('@media (prefers-reduced-motion:reduce)')
+  it('anything pressed is at least the touch size, and a still is shown whole, at its own shape', () => {
+    expect(WALL_CSS).toMatch(/\.hc-journal-wall-mark,\.hc-journal-wall-press\{[^}]*min-width:2\.75rem;min-height:2\.75rem/)
+    // An act on a turned card is a tag at least the touch size below the card it is tucked under.
+    expect(WALL_CSS).toMatch(/\.hc-journal-wall-act\{min-height:3\.5rem;[^}]*padding-top:1rem;/)
+    // The window is cut to the still's own shape (decor/kit/still.ts STILL_CARD), so cover never slices it.
+    const [wide, tall] = STILL_SHAPE.split('/').map(Number)
+    expect(wide! / tall!).toBeCloseTo(STILL_CARD.width / STILL_CARD.height, 6)
+    expect(WALL_CSS).toMatch(/\.hc-journal-wall-face\[data-size="full"\] \.hc-journal-card-window\{[^}]*aspect-ratio:4\/5;[^}]*background-size:cover;background-position:50% 50%;/)
+    expect(WALL_CSS).not.toMatch(/background-position:50% 0;/)
+    expect(WALL_CSS).toContain('@media (prefers-reduced-motion:reduce)')
   })
 })
 
@@ -454,11 +485,10 @@ describe('the door\'s wall on screen', () => {
     EffectBus.on('keymap:hold', reason => held.push(reason))
     face.open()
     expect(document.getElementById(JOURNAL_DOOR_HOST_ID)).not.toBeNull()
-    await until(() => document.querySelectorAll('.hc-journal-door-picture[src]').length === 2)
+    await until(() => pictured(document).length === 2)
     expect(zones).toEqual(['door.example'])
     expect(fetched).toHaveBeenCalledTimes(1)
-    const imgs = [...document.querySelectorAll<HTMLImageElement>('.hc-journal-door-picture')]
-    expect(imgs.map(img => img.getAttribute('src'))).toEqual(['blob:door/1', 'blob:door/1'])
+    expect(pictured(document).map(url => url.includes('blob:door/1'))).toEqual([true, true])
     expect(document.querySelector('[data-part="close"]')).toBeNull()
     face.close()
     expect(document.getElementById(JOURNAL_DOOR_HOST_ID)).toBeNull()
@@ -485,7 +515,7 @@ describe('the door\'s wall on screen', () => {
     await settle()
     expect(fetched).toHaveBeenCalledTimes(HOST_CONCURRENCY)
     expect(face.asking).toBe(HOST_CONCURRENCY)
-    const shown = () => document.querySelectorAll('.hc-journal-door-picture[src]').length
+    const shown = () => pictured(document).length
     for (let round = 0; round < 60 && (waiting.length || shown() < 20); round++) {
       for (const go of waiting.splice(0)) go()
       await settle()
@@ -494,11 +524,11 @@ describe('the door\'s wall on screen', () => {
     }
     expect(most).toBe(HOST_CONCURRENCY)
     expect(fetched).toHaveBeenCalledTimes(20)
-    expect(document.querySelectorAll('.hc-journal-door-picture[src]')).toHaveLength(20)
+    expect(pictured(document)).toHaveLength(20)
     face.close()
   })
 
-  it('asks only for the stills of prints near the window', async () => {
+  it('asks only for the stills of cards near the window', async () => {
     const watchers: { callback: IntersectionObserverCallback; seen: Element[] }[] = []
     class Watcher {
       readonly seen: Element[] = []
@@ -540,14 +570,14 @@ describe('the door\'s wall on screen', () => {
     face.open()
     await settle()
     expect(fetched).toHaveBeenCalledTimes(1)
-    const print = () => document.querySelector<HTMLElement>('.hc-journal-door-print')!
-    expect(print().classList.contains('is-words')).toBe(true)
+    const place = () => document.querySelector<HTMLElement>('.hc-journal-wall-place')!
+    expect(place().classList.contains('is-words')).toBe(true)
     silent = false
     face.retry()
-    await until(() => !!print().querySelector('img')?.getAttribute('src'))
+    await until(() => pictured(document).length === 1)
     expect(fetched).toHaveBeenCalledTimes(2)
-    expect(print().querySelector('img')?.getAttribute('src')).toBe('blob:door/1')
-    expect(print().classList.contains('is-words')).toBe(false)
+    expect(pictured(document)[0]).toContain('blob:door/1')
+    expect(place().classList.contains('is-words')).toBe(false)
     face.close()
   })
 
@@ -565,8 +595,8 @@ describe('the door\'s wall on screen', () => {
     await settle()
     expect(leavable.isOpen).toBe(true)
     expect(read).not.toHaveBeenCalled()
-    expect(document.querySelector('.hc-journal-door-note')).toBeNull()
-    expect(text(document, '.hc-journal-door-trouble-text')).toEqual([ENGLISH['journal.wall.error.failed']])
+    expect(document.querySelector('.hc-journal-wall-note')).toBeNull()
+    expect(text(document, '.hc-journal-wall-trouble-text')).toEqual([ENGLISH['journal.wall.error.failed']])
     expect(document.querySelector('[data-part="close"]')).not.toBeNull()
     leavable.close()
   })
@@ -579,11 +609,11 @@ describe('the door\'s wall on screen', () => {
     })
     face.open()
     await settle()
-    expect(document.querySelector('.hc-journal-door-note')).toBeNull()
+    expect(document.querySelector('.hc-journal-wall-note')).toBeNull()
     answer = 'empty'
     document.querySelector<HTMLButtonElement>('[data-part="retry"]')!.click()
     await settle()
-    expect(document.querySelector('.hc-journal-door-note')).not.toBeNull()
+    expect(document.querySelector('.hc-journal-wall-note')).not.toBeNull()
     face.close()
   })
 

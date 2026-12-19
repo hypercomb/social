@@ -9,7 +9,8 @@
 //              is put on it, by a drag or by the add press in a part's details.
 //              The parts: the name the poster goes by, the cigar, each aspect
 //              the form offers (the moment first, by default), a few lines,
-//              and the ratings. An aspect part is answered by HANDLING, not
+//              and the ratings (the room's board drawn flat, journal/marks,
+//              by the board's own model and words). An aspect part is answered by HANDLING, not
 //              typing (journal-art-direction.md, "Rich interaction, not work
 //              UX"): the answers people in the room already chose lie there
 //              as paper tags that lift under the pointer; pressing one flies
@@ -17,7 +18,22 @@
 //              sends it back. The text field is behind "Write your own",
 //              never first. A tag carries the answer's stored spelling (the
 //              starter id), so what is posted is the value, whatever the
-//              language the tag was read in (CT6).
+//              language the tag was read in (CT6). Every tag is the kit's
+//              paper tag (decor/kit/parts/tag/tag-page.ts).
+//   FLAVOUR    is chosen on the ONE wheel (W3-R16), never on chips of the
+//              page's own: the flavour part wears the wheel, small; pressed,
+//              the wheel rises from it (`options.wheel`, which the post bee
+//              hands in: wheel/flavour-wheel-hold.ts), and what it holds lies
+//              on the part as the wheel's own tags (wheel/flavour-tag.ts),
+//              each of which opens the wheel again. Words the wheel does not
+//              hold are written behind "Write your own". Where no wheel can
+//              be had, the part falls back to the room's tags and the words.
+//   THE STAMP  posts it (W3-R17): the stamp set out on a page (stamp-page.ts),
+//              the same stamp the flat page and the wall set out. Pressed,
+//              its card turns up: who can read the smoke and what the host
+//              keeps; pressed again, the smoke is posted; the wax that lands
+//              on the room's token, pressed, takes it back. No button of the
+//              page's own posts anything.
 //   THE ROOM   under the form, read back from the host: tonight's posts, the
 //              ones of the same cigar as the one typed, and the choices used.
 //
@@ -32,19 +48,34 @@ import { entryPartsTray, type EntryPartDrop } from '../../../pools/entry-parts-t
 import { ENTRY_LIMITS } from '../../../pools/open-entries.js'
 import { CIGAR_RECORD_FIELDS, CIGAR_RECORD_LIMITS, type CigarField } from '../../cigar/cigar-record.js'
 import { foldValue } from '../../cigar/cigar-words.js'
-import { EASE, MOTION, easeCss } from '../../decor/look/journal-look.js'
+import { cardSheet } from '../../decor/kit/parts/card/card.js'
+import { LIE } from '../../decor/kit/parts/lie.js'
+import { TAG_WORDS_CLASS, flyTagFrom, handleTag, makeTag, tagSheet } from '../../decor/kit/parts/tag/tag-page.js'
+import { FLAVOUR_WORD, flavourOf } from '../../wheel/flavor-data.js'
+import { flavourTag, flavourWheelMark } from '../../wheel/flavour-tag.js'
+import { WHEEL_GROUND, type FlavourWheelHold, type FlavourWheelOpener } from '../../wheel/flavour-wheel-hold.js'
 import { JOURNAL_LIMITS } from '../entry/journal-document.js'
+import { markPegs, markRow, marksHint, type MarkRowHandle } from '../marks/marks-flat.js'
+import { markName, marksWord } from '../marks/marks-words.js'
+import { entryCard, entryPaper } from '../wall/wall-card.js'
+import { journalWord } from '../words/journal-words.js'
 import type { JournalFormDocument } from '../offer/journal-form.js'
 import { POST_PART, aspectPart, type JournalPostFields } from './journal-post-entry.js'
 import { ensureJournalPostStyles } from './journal-post-style.js'
 import { postLabel, postWord, type PostWordKey } from './journal-post-words.js'
+import { stampPage, type StampPageView } from './stamp-page.js'
 
 // ── what the page is handed ─────────────────────────────────────────────────
 
 /** One posted smoke as a card shows it: every word already in the reader's language. */
 export interface RoomCard {
   readonly member: string
-  /** The cigar as written, or '' for none. */
+  /** Its row's signature, as the wall knows it: how its card lies. Left out, its member's. */
+  readonly sig?: string
+  /** The title it was posted under, and its day: with the cigar, what its card is named by, as the wall names it. */
+  readonly title?: string
+  readonly when?: number
+  /** The cigar as the wall writes it (journal/wall/wall-read.ts `cigarLine`), or '' for none. */
   readonly cigar: string
   /** The name the poster typed. */
   readonly by: string
@@ -52,7 +83,7 @@ export interface RoomCard {
   readonly lines?: string
   /** Each aspect answered: its label and its answers' labels. */
   readonly answers: readonly { readonly label: string; readonly values: readonly string[] }[]
-  /** Each mark: its label and the mark. */
+  /** Each mark: its label and the mark (read by the one model of marks, journal/marks). */
   readonly marks: readonly { readonly label: string; readonly mark: number }[]
 }
 
@@ -86,6 +117,8 @@ export interface JournalPostPageOptions {
   onTakeBack(): void
   /** Try again: ask the host once more for the same code. */
   onRetry?(): void
+  /** How the one flavour wheel is opened for the flavour part (wheel/flavour-wheel-hold.ts): null where there is none. */
+  wheel?: FlavourWheelOpener
 }
 
 export interface JournalPostPageHandle {
@@ -188,6 +221,10 @@ let pagesMade = 0
 export function journalPostPage(options: JournalPostPageOptions): JournalPostPageHandle {
   const doc = document
   ensureJournalPostStyles(doc)
+  // Every answer is the kit's paper tag: its sheet, once.
+  tagSheet(doc)
+  // The room's slips are the entry's card: its sheet, once.
+  cardSheet(doc.head ?? doc.documentElement)
   const serial = `hc-jpost-${++pagesMade}`
   let disposed = false
   let form: JournalFormDocument | null = null
@@ -209,6 +246,8 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
   root.tabIndex = -1
   // The page owns its surface: without this the hive's wheel handler takes the wheel and nothing scrolls.
   root.setAttribute('data-consumes-wheel', '')
+  // Set aside under the flavour wheel while it is up over the page.
+  root.setAttribute(WHEEL_GROUND, '')
   const heading = el('h1', 'hc-jpost-title', options.title)
   heading.id = `${serial}-title`
   const closeWords = postWord('journal.post.close')
@@ -249,6 +288,14 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
   /** One aspect the form offers: its chosen tags, the room's, and the words behind "Write your own". */
   interface Aspect {
     readonly word: string
+    /** The wheel's word: answered on the one wheel. */
+    readonly wheel: boolean
+    /** The small wheel the part wears, its press; null where the part is not the wheel's. */
+    readonly opener: HTMLButtonElement | null
+    /** The wheel, while it is up for this part. */
+    hold: FlavourWheelHold | null
+    /** No wheel could be had: the part answers as any other. */
+    wheelless: boolean
     picked: { readonly stored: string; readonly label: string }[]
     room: readonly RoomChip[]
     readonly pickedList: HTMLElement
@@ -351,7 +398,7 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
   let added: string[] = []
   const aspects = new Map<string, Aspect>()
   const marks = new Map<string, number>()
-  const markButtons = new Map<string, HTMLButtonElement[]>()
+  const markRows = new Map<string, MarkRowHandle>()
   let saidAtTray = false
 
   const tray = entryPartsTray({
@@ -408,53 +455,89 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
   /** A tag is one answer by its identity: the stored spelling folded. */
   const tagKey = (stored: string): string => foldValue(stored) || stored.trim().toLowerCase()
 
-  /** Whether moves are drawn: not where the reader asked for less motion, nor where nothing animates. */
-  const moves = (target: HTMLElement): boolean => {
-    try {
-      if (typeof target.animate !== 'function') return false
-      return !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    } catch { return false }
+  /** Whether a part is answered on the one wheel now: its word is the wheel's, a wheel is handed in, and one could be had. */
+  const onWheel = (one: Aspect): boolean => one.wheel && !!options.wheel && !one.wheelless
+
+  /** An answer as the paper tag it lies as: a flavour as the wheel's own tag, anything else as the kit's, its words as given. */
+  const tagOf = (one: Aspect, stored: string, words: string, as: 'button' | 'span', chosen: boolean): HTMLElement => {
+    const tag = one.wheel ? flavourTag(doc, stored, { as, chosen }) : makeTag(doc, { words, chosen }, { as })
+    if (one.wheel) {
+      const said = tag.querySelector(`.${TAG_WORDS_CLASS}`)
+      if (said) said.textContent = words
+    }
+    tag.classList.add('hc-jpost-token')
+    tag.dataset['stored'] = stored
+    if (as === 'button') handleTag(tag)
+    return tag
   }
 
-  /** A tag that moved flies from where it was to where it settles, lifted on the way. */
-  const fly = (tag: HTMLElement | null, from: DOMRect | null): void => {
-    if (!tag || !from || !moves(tag)) return
-    const to = tag.getBoundingClientRect()
-    const dx = from.left - to.left
-    const dy = from.top - to.top
-    if (!dx && !dy) return
-    tag.animate(
-      [{ transform: `translate(${dx}px,${dy}px) rotate(-4deg) scale(1.06)` }, { transform: 'translate(0,0) rotate(0) scale(1)' }],
-      { duration: MOTION.settle + MOTION.state, easing: easeCss(EASE.arrive) },
-    )
-  }
-
-  /** Draw an aspect's tags: the chosen ones on the part, the room's others below them. */
+  /** Draw an aspect's tags: the chosen ones on the part, the room's others below them (never for a part on the wheel: the wheel offers every flavour). */
   const drawAspect = (one: Aspect): void => {
     const chosen = new Set(one.picked.map(tag => tagKey(tag.stored)))
+    const wheel = onWheel(one)
     one.pickedList.replaceChildren(...one.picked.map(tag => {
       const item = el('li', '')
-      const press = el('button', 'hc-jpost-token is-picked', tag.label)
-      press.type = 'button'
-      press.dataset['stored'] = tag.stored
-      press.setAttribute('aria-label', postWord('journal.post.parts.remove', { label: tag.label }))
-      on(press, 'click', () => unpick(one, tag.stored, press.getBoundingClientRect()))
+      const label = one.wheel ? flavourOf(tag.stored).label : tag.label
+      const press = tagOf(one, tag.stored, label, 'button', true)
+      press.classList.add('is-picked')
+      if (wheel) {
+        // A flavour is the wheel's to let go of: pressing it brings the wheel up again, rising from it.
+        press.setAttribute('aria-label', postWord('journal.post.flavour.change', { value: label }))
+        press.setAttribute('aria-haspopup', 'dialog')
+        on(press, 'click', () => openWheel(one, press))
+      } else {
+        press.setAttribute('aria-label', postWord('journal.post.parts.remove', { label }))
+        on(press, 'click', () => unpick(one, tag.stored, press.getBoundingClientRect()))
+      }
       item.append(press)
       return item
     }))
     one.pickedList.hidden = !one.picked.length
-    const offered = one.room.filter(chip => !chosen.has(tagKey(chip.stored)))
+    const offered = wheel ? [] : one.room.filter(chip => !chosen.has(tagKey(chip.stored)))
     one.offeredList.replaceChildren(...offered.map(chip => {
       const item = el('li', '')
-      const press = el('button', 'hc-jpost-token', postWord('journal.post.room.chosen', { value: chip.label, count: chip.count }))
-      press.type = 'button'
-      press.dataset['stored'] = chip.stored
+      const press = tagOf(one, chip.stored, postWord('journal.post.room.chosen', { value: chip.label, count: chip.count }), 'button', false)
       press.setAttribute('aria-label', postWord('journal.post.aspect.use', { value: chip.label }))
       on(press, 'click', () => pick(one, chip, press.getBoundingClientRect()))
       item.append(press)
       return item
     }))
     one.used.hidden = !offered.length
+    if (one.opener) one.opener.hidden = !wheel
+  }
+
+  /**
+   * Bring the one wheel up for a part, rising from `from` (the small wheel,
+   * or a chosen flavour's tag), on what the part already says. While it is up
+   * the part lies as the wheel holds it; set down, the keys come back. Where
+   * no wheel can be had, the part answers as any other, and its words open.
+   */
+  const openWheel = (one: Aspect, from: HTMLElement): void => {
+    if (disposed || !options.wheel) return
+    one.hold?.close()
+    const hold = options.wheel({
+      chosen: one.picked.map(tag => tag.stored),
+      from: from.getBoundingClientRect(),
+      changed: selected => {
+        if (disposed) return
+        const had = new Map(one.picked.map(tag => [tagKey(tag.stored), tag]))
+        one.picked = selected.map(stored => had.get(tagKey(stored)) ?? { stored, label: flavourOf(stored).label })
+        drawAspect(one)
+        unmark()
+        changed()
+      },
+      away: () => {
+        one.hold = null
+        if (disposed) return
+        const back = from.isConnected ? from : one.picked.length ? tagIn(one.pickedList, one.picked[one.picked.length - 1]!.stored) : one.opener
+        const lost = !document.activeElement || document.activeElement === document.body || !root.contains(document.activeElement)
+        if (lost) (back ?? one.opener)?.focus({ preventScroll: true })
+      },
+    })
+    if (hold) { one.hold = hold; return }
+    one.wheelless = true
+    drawAspect(one)
+    openWriting(one)
   }
 
   const tagIn = (list: HTMLElement, stored: string): HTMLElement | null =>
@@ -466,7 +549,7 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
     one.picked.push({ stored: chip.stored, label: chip.label })
     drawAspect(one)
     const landed = tagIn(one.pickedList, chip.stored)
-    fly(landed, from)
+    flyTagFrom(landed, from)
     landed?.focus({ preventScroll: true })
     unmark()
     changed()
@@ -478,7 +561,7 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
     one.picked = one.picked.filter(tag => tagKey(tag.stored) !== tagKey(stored))
     drawAspect(one)
     const back = tagIn(one.offeredList, stored)
-    fly(back, from)
+    flyTagFrom(back, from)
     ;(back ?? one.write).focus({ preventScroll: true })
     changed()
   }
@@ -529,10 +612,21 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
       const offeredList = el('ul', 'hc-jpost-tokens')
       used.append(el('p', 'hc-jpost-chips-label', postWord('journal.post.aspect.used')), offeredList)
       used.hidden = true
-      const one: Aspect = { word, picked: [], room: [], pickedList, offeredList, used, write, writing, field }
+      // The wheel's word wears the wheel, small: the one way flavours are chosen.
+      const wheel = foldValue(word) === foldValue(FLAVOUR_WORD)
+      let opener: HTMLButtonElement | null = null
+      if (wheel && options.wheel) {
+        opener = el('button', 'hc-jpost-wheel')
+        opener.type = 'button'
+        opener.setAttribute('aria-haspopup', 'dialog')
+        opener.append(flavourWheelMark(doc), el('span', '', postWord('journal.post.flavour.wheel')))
+      }
+      const one: Aspect = { word, wheel, opener, hold: null, wheelless: false, picked: [], room: [], pickedList, offeredList, used, write, writing, field }
       on(write, 'click', () => openWriting(one))
+      if (opener) on(opener, 'click', () => openWheel(one, opener as HTMLButtonElement))
       aspects.set(word, one)
-      parts.set(key, { key, label, description: '', how, first: write, box: partBox(key, label, '', [pickedList, used, write, writing]) })
+      const body = opener ? [pickedList, opener, used, write, writing] : [pickedList, used, write, writing]
+      parts.set(key, { key, label, description: '', how, first: opener ?? write, box: partBox(key, label, '', body) })
       drawAspect(one)
     }
     parts.set(POST_PART.lines, linesPart)
@@ -541,39 +635,35 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
       const same = before && form && form.ratings.join(' ') === next.ratings.join(' ')
       if (same && before) parts.set(POST_PART.ratings, before)
       else {
-        markButtons.clear()
+        markRows.clear()
         const rows = el('div', 'hc-jpost-marks')
+        // How to mark, in the board's own words, said once for every row.
+        const hint = el('p', 'hc-marks-quiet', marksHint(journalWord))
+        hint.id = `${serial}-marks-hint`
+        rows.append(hint)
+        // The board's rows, drawn flat (journal/marks/marks-flat.ts): a press sets a mark, a press on the mark held takes it back.
         for (const word of next.ratings) {
-          const label = postLabel('rating', word)
-          const row = el('div', 'hc-jpost-mark-row')
-          row.setAttribute('role', 'group')
-          row.setAttribute('aria-label', label)
-          const dots = el('div', 'hc-jpost-dots')
-          const buttons: HTMLButtonElement[] = []
-          for (let mark = 1; mark <= JOURNAL_LIMITS.rating; mark++) {
-            const dot = el('button', 'hc-jpost-dot', String(mark))
-            dot.type = 'button'
-            dot.dataset['rating'] = word
-            dot.dataset['mark'] = String(mark)
-            dot.setAttribute('aria-label', postWord('journal.post.rating.marked', { rating: label, mark }))
-            on(dot, 'click', () => {
-              marks.set(word, marks.get(word) === mark ? 0 : mark)
-              if (!marks.get(word)) marks.delete(word)
+          const row = markRow({
+            word,
+            name: markName(word, journalWord),
+            mark: marks.get(word) ?? 0,
+            say: journalWord,
+            describedBy: hint.id,
+            onMark: mark => {
+              if (mark) marks.set(word, mark)
+              else marks.delete(word)
               paintMarks()
               changed()
-            })
-            buttons.push(dot)
-            dots.append(dot)
-          }
-          markButtons.set(word, buttons)
-          row.append(el('span', 'hc-jpost-sub', label), dots)
-          rows.append(row)
+            },
+          })
+          markRows.set(word, row)
+          rows.append(row.element)
         }
         const label = postWord('journal.post.ratings')
         const how = postWord('journal.post.ratings.about')
         parts.set(POST_PART.ratings, {
           key: POST_PART.ratings, label, description: '', how,
-          first: (markButtons.get(next.ratings[0] as string)?.[0]) ?? rows,
+          first: markRows.get(next.ratings[0] as string)?.holes[0] ?? rows,
           box: partBox(POST_PART.ratings, label, how, [rows]),
         })
         paintMarks()
@@ -584,30 +674,63 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
   }
 
   const paintMarks = (): void => {
-    for (const [word, buttons] of markButtons) {
-      const set = marks.get(word) ?? 0
-      buttons.forEach((button, at) => {
-        button.classList.toggle('is-on', at + 1 <= set)
-        button.setAttribute('aria-pressed', String(at + 1 === set))
-      })
-    }
+    for (const [word, row] of markRows) row.set(marks.get(word) ?? 0)
   }
 
   // ── the press, and what it came to ──────────────────────────────────────
 
-  const notice = el('p', 'hc-jpost-notice', postWord('journal.post.notice'))
   const measure = el('p', 'hc-jpost-measure')
   measure.setAttribute('aria-live', 'polite')
   measure.hidden = true
-  const post = el('button', 'hc-jpost-btn is-solid', postWord('journal.post.post'))
-  post.type = 'button'
-  const takeBack = el('button', 'hc-jpost-btn', postWord('journal.post.take-back'))
-  takeBack.type = 'button'
-  takeBack.hidden = true
-  on(post, 'click', () => { if (!post.disabled) options.onPost() })
-  on(takeBack, 'click', () => { if (!takeBack.disabled) options.onTakeBack() })
+  // THE STAMP (W3-R17): the smoke is posted by the stamp set out on the page (stamp-page.ts), the same stamp
+  // the flat page and the wall set out, never a button of this page's own. Its first press turns its card up:
+  // who can read the smoke (the one reach a phone has, this room, with what the host keeps and for how long);
+  // the second posts it, or posts the change; the wax that lands on the room's token, pressed, takes it back.
+  // What it posts with is this room's own post (`onPost`, `onTakeBack`): a phone posts into a leader's pool,
+  // not to a reach of a journal of its own, so the stamp's bus protocol has no seam to answer it here.
+  let stage: 'shut' | 'open' = 'shut'
+  let acts: { post: boolean; takeBack: boolean; posted: boolean; sending: 'post' | 'back' | null } =
+    { post: false, takeBack: false, posted: false, sending: null }
+  const stampView = (): StampPageView => {
+    const sending = acts.sending
+    const status = sending === 'post' ? postWord('journal.post.posting-press')
+      : sending === 'back' ? postWord('journal.post.taking-back-press')
+      : stage === 'shut' ? postWord('journal.post.stamp.open')
+      : acts.post ? postWord(acts.posted ? 'journal.post.stamp.change' : 'journal.post.stamp.post')
+      : acts.posted ? postWord('journal.post.stamp.posted') : ''
+    return {
+      stage: sending ? 'pressing' : stage,
+      title: postWord('journal.post.stamp.title'),
+      lines: [{ key: 'room', label: heading.textContent || postWord('journal.post.untitled'), chosen: true, open: true, posted: acts.posted }],
+      sentence: postWord('journal.post.notice'),
+      others: '',
+      status,
+      alert: false,
+      stays: '',
+      stands: acts.posted && !sending ? postWord('journal.post.stamp.stands') : '',
+      act: sending ? status : stage === 'shut' ? postWord('journal.post.stamp.turn') : postWord(acts.posted ? 'journal.post.change' : 'journal.post.post'),
+      take: postWord('journal.post.take-back'),
+      fold: postWord('journal.post.stamp.fold'),
+      ready: !sending && (stage === 'shut' || acts.post),
+      takeable: !sending && acts.takeBack,
+    }
+  }
+  const stamp = stampPage({
+    stamp: () => {
+      if (acts.sending) return
+      if (stage === 'shut') { stage = 'open'; paintStamp(); return }
+      if (acts.post) options.onPost()
+    },
+    // One reach: the room. There is nothing else to choose.
+    choose: () => undefined,
+    take: () => { if (!acts.sending && acts.posted && acts.takeBack) options.onTakeBack() },
+    fold: () => { if (stage === 'open' && !acts.sending) { stage = 'shut'; paintStamp() } },
+  }, doc)
+  offs.push(() => stamp.dispose())
+  function paintStamp(): void { if (!disposed) stamp.update(stampView()) }
+  paintStamp()
   const actions = el('div', 'hc-jpost-actions')
-  actions.append(post, takeBack)
+  actions.append(stamp.element)
   const said = el('p', 'hc-jpost-said')
   said.setAttribute('role', 'status')
 
@@ -625,7 +748,8 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
   }
 
   const entry = el('div', 'hc-jpost-entry')
-  entry.append(surface, notice, measure, actions, said)
+  // What the host keeps, and for how long, is said on the stamp's card, read before anything is posted.
+  entry.append(surface, measure, actions, said)
   const formBox = el('div', 'hc-jpost-form')
   formBox.setAttribute('role', 'form')
   formBox.setAttribute('aria-label', postWord('journal.post.surface'))
@@ -653,12 +777,20 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
   room.append(roomTitle, roomNote, tonight.box, same.box, choices.box)
 
   const cardOf = (card: RoomCard): HTMLElement => {
-    const item = el('li', 'hc-jpost-card')
+    // The entry's card (journal/wall/wall-card.ts), laid as paper: a slip is read, never pressed. Named in the one shape
+    // the wall names the same post by (its cigar and its day), and lying as its row lies there.
+    const item = entryPaper(entryCard({ sig: card.sig || card.member, name: card.title ?? '', when: card.when }, {
+      say: journalWord,
+      cigar: { said: card.cigar, folded: false },
+      by: postWord('journal.post.room.by', { name: card.by }),
+      byClass: 'hc-jpost-card-by',
+      size: 'small',
+      lieRange: LIE.pile,
+      className: 'hc-jpost-card',
+    }), 'li')
     item.dataset['member'] = card.member
-    item.append(el('p', 'hc-jpost-card-cigar', card.cigar || postWord('journal.post.room.no-cigar')))
-    const by = el('p', 'hc-jpost-card-by', postWord('journal.post.room.by', { name: card.by }))
-    if (card.own) by.append(el('span', 'hc-jpost-card-yours', postWord('journal.post.room.yours')))
-    item.append(by)
+    // The participant's own, sealed with the card's wax dot.
+    if (card.own) item.querySelector('.hc-jpost-card-by')?.append(el('span', 'hc-jpost-card-yours', postWord('journal.post.room.yours')))
     if (card.answers.length || card.marks.length) {
       const facts = el('dl', 'hc-jpost-card-facts')
       for (const answer of card.answers) {
@@ -667,8 +799,11 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
         facts.append(row)
       }
       for (const mark of card.marks) {
-        const row = el('div', '')
-        row.append(el('dt', '', mark.label), el('dd', '', postWord('journal.post.rating.of', { mark: mark.mark })))
+        const row = el('div', 'hc-jpost-card-marked')
+        // The board's pegs, small, and the mark in words beside them.
+        const dd = el('dd', 'hc-jpost-card-mark')
+        dd.append(markPegs(mark.mark, { small: true }), el('span', '', marksWord('journal.marks.of', journalWord, { mark: mark.mark })))
+        row.append(el('dt', '', mark.label), dd)
         facts.append(row)
       }
       item.append(facts)
@@ -697,9 +832,14 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
       const box = el('div', 'hc-jpost-choice')
       box.append(el('p', 'hc-jpost-chips-label', postLabel('aspect', one.word)))
       const list = el('ul', 'hc-jpost-tokens is-shown')
+      const wheel = foldValue(one.word) === foldValue(FLAVOUR_WORD)
       for (const chip of one.chips) {
         const item = el('li', '')
-        item.append(el('span', 'hc-jpost-token', postWord('journal.post.room.chosen', { value: chip.label, count: chip.count })))
+        const words = postWord('journal.post.room.chosen', { value: wheel ? flavourOf(chip.stored).label : chip.label, count: chip.count })
+        const tag = wheel ? flavourTag(doc, chip.stored) : makeTag(doc, { words }, { as: 'span' })
+        if (wheel) { const said = tag.querySelector(`.${TAG_WORDS_CLASS}`); if (said) said.textContent = words }
+        tag.classList.add('hc-jpost-token')
+        item.append(tag)
         list.append(item)
       }
       box.append(list)
@@ -722,7 +862,7 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
 
   return {
     element: root,
-    setTitle: title => { heading.textContent = title },
+    setTitle: title => { heading.textContent = title; paintStamp() },
     setState: (words, end = '') => {
       state.textContent = words
       ends.textContent = end
@@ -767,12 +907,8 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
     },
     setActions: next => {
       const sending = next.sending ?? null
-      post.disabled = !next.post || sending !== null
-      post.textContent = sending === 'post' ? postWord('journal.post.posting-press')
-        : next.posted ? postWord('journal.post.change') : postWord('journal.post.post')
-      takeBack.hidden = !next.posted
-      takeBack.disabled = !next.takeBack || sending !== null
-      takeBack.textContent = sending === 'back' ? postWord('journal.post.taking-back-press') : postWord('journal.post.take-back')
+      acts = { post: next.post, takeBack: next.takeBack, posted: next.posted, sending }
+      paintStamp()
       actions.setAttribute('aria-busy', String(sending !== null))
     },
     setSaid: (words, tone = 'plain', at) => {
@@ -817,6 +953,7 @@ export function journalPostPage(options: JournalPostPageOptions): JournalPostPag
     dispose: () => {
       if (disposed) return
       disposed = true
+      for (const one of aspects.values()) { one.hold?.close(); one.hold = null }
       for (const off of offs.splice(0)) off()
       root.remove()
     },

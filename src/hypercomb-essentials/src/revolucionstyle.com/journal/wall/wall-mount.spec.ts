@@ -252,7 +252,8 @@ describe('a hidden row does not appear', () => {
     expect(down?.classList.contains('is-down')).toBe(true)
     expect(down?.querySelector('.hc-journal-wall-stamp')?.textContent).toBe('journal.wall.card.face-down')
     expect(document.querySelector('.hc-journal-wall-total')?.textContent).toBe('journal.wall.count.entries {"count":1}')
-    down?.querySelector<HTMLButtonElement>('[data-part="face-up"]')?.click()
+    // The press that turns it face up lies on the slip under it.
+    down?.parentElement?.querySelector<HTMLButtonElement>('[data-part="face-up"]')?.click()
     await settle()
     expect(hide).toHaveBeenLastCalledWith({
       host: 'leader.example', pool: sig('9'), page: 'https://lounge.example', hide: false, line: { key: sig('4'), page: sig('8') },
@@ -272,6 +273,65 @@ describe('a hidden row does not appear', () => {
     expect(await wall.hide(posted)).toBe(false)
     expect(shownNames(wall)).toEqual(['posted-row'])
     expect(document.querySelector('.hc-journal-wall-said')?.textContent).toBe('journal.wall.hide.failed {"reason":"the host refused"}')
+  })
+})
+
+describe('each card shows its cover still, as a published door shows it', () => {
+  /** The first bytes of a PNG, and some more: a picture by what it is. */
+  const png = (n: number): Uint8Array => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, n, n, n, n])
+  const sha = async (bytes: Uint8Array): Promise<string> =>
+    [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice().buffer as ArrayBuffer))].map(byte => byte.toString(16).padStart(2, '0')).join('')
+  const pictured = (): string[] => [...document.querySelectorAll<HTMLElement>('.hc-journal-wall-face')]
+    .map(face => face.style.getPropertyValue('--hc-card-picture')).filter(Boolean)
+  let urls = 0
+  const revoked: string[] = []
+  const made = (URL as unknown as { createObjectURL?: unknown }).createObjectURL
+  const gone = (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL
+  afterEach(() => {
+    ;(URL as unknown as { createObjectURL?: unknown }).createObjectURL = made
+    ;(URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL = gone
+  })
+  const stubUrls = (): void => {
+    urls = 0
+    revoked.length = 0
+    ;(URL as unknown as { createObjectURL: (blob: Blob) => string }).createObjectURL = () => `blob:wall/${++urls}`
+    ;(URL as unknown as { revokeObjectURL: (url: string) => void }).revokeObjectURL = (url: string) => { revoked.push(url) }
+  }
+
+  it('a row with a cover gets its still in its window, from this device first, and lets it go when the wall comes down', async () => {
+    stubUrls()
+    const still = png(7)
+    const cover = await sha(still)
+    const local = vi.fn(async (asked: string) => (asked === cover ? still : null))
+    const hosts = vi.fn(async () => null)
+    const wall = mount({ read: async () => ({ cards: [card('c-row', 'a.example', { cover })], pools: 0 }), covers: { local, cover: hosts } })
+    EffectBus.emit<SourcesState>(SOURCES_CHANGED, sourcesState(['a.example'], [], ''))
+    wall.open()
+    for (let i = 0; i < 100 && !pictured().length; i++) await settle()
+    expect(pictured()).toEqual(['url("blob:wall/1")'])
+    expect(local).toHaveBeenCalledWith(cover)
+    // Held here, so no host was asked for it.
+    expect(hosts).not.toHaveBeenCalled()
+    wall.close()
+    expect(revoked).toEqual(['blob:wall/1'])
+  })
+
+  it('a still this device does not hold is asked of the hosts that offered the row; one that never comes leaves the card as words', async () => {
+    stubUrls()
+    const still = png(8)
+    const cover = await sha(still)
+    const missing = sig('9')
+    const hosts = vi.fn(async (_host: string, asked: string) => (asked === cover ? still : null))
+    const wall = mount({
+      read: async () => ({ cards: [card('d-row', 'a.example', { cover }), card('e-row', 'a.example', { cover: missing })], pools: 0 }),
+      covers: { local: async () => null, cover: hosts },
+    })
+    EffectBus.emit<SourcesState>(SOURCES_CHANGED, sourcesState(['a.example'], [], ''))
+    wall.open()
+    for (let i = 0; i < 100 && (!pictured().length || !document.querySelector('.hc-journal-wall-place.is-words')); i++) await settle()
+    expect(pictured()).toEqual(['url("blob:wall/1")'])
+    expect(hosts.mock.calls.some(([host, asked]) => host === 'a.example' && asked === cover)).toBe(true)
+    expect(document.querySelector<HTMLElement>(`.hc-journal-wall-place.is-words`)?.dataset['sig']).toBe(sig('e'))
   })
 })
 
