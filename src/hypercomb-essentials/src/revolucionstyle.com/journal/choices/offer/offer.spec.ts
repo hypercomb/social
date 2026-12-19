@@ -26,7 +26,9 @@ import { MOTION, TOUCH_MIN_REM } from '../../../decor/look/journal-look.js'
 import { findFragments, fragmentProblems, paths, shippedLocales } from '../../words/assemble-words.mjs'
 import { starterListOf, type StarterList } from '../choice-list.js'
 import type { ChoiceOfferAsk, ChoiceOfferResult } from '../offer-choice.js'
-import { OFFER_TAG_CSS, escapeHangingTag, hangingTag, layOfferTag, lieOf, tagWord, type OfferTagAsk } from './offer-tag.js'
+import { OFFER_TAG_CSS, escapeHangingTag, hangingTag, layOfferTag, tagWord, type OfferTagAsk } from './offer-tag.js'
+import { TAG_CLASS, TAG_CSS, TAG_PAGE } from '../../../decor/kit/parts/tag/tag-page.js'
+import { tagHang } from '../../../decor/kit/parts/tag/tag.js'
 import {
   hostOfStanding, offerTyped, starterOfDealt, typedOfferable, type TypedOfferDeps,
 } from './typed-offer.js'
@@ -367,11 +369,26 @@ describe('the offer tag', () => {
     expect(emitted).toHaveBeenCalledWith('keymap:unsuppress', { reason: tag.element.id })
   })
 
-  it('hangs at the same small turn every time for the same words', () => {
-    expect(lieOf('Rum and coffee')).toBe(lieOf('Rum and coffee'))
+  it('hangs at the same small turn every time for the same words: the kit\'s tag\'s turn', async () => {
+    expect(tagHang('Rum and coffee')).toBe(tagHang('Rum and coffee'))
     for (const words of ['a', 'Rum and coffee', 'Cold brew', '珈琲']) {
-      expect(Math.abs(lieOf(words))).toBeLessThanOrEqual(4)
+      expect(Math.abs(tagHang(words))).toBeLessThanOrEqual(4)
     }
+    const tag = (await lay({ host: surface(), deps: deps() }))!
+    expect(tag.element.style.getPropertyValue('--hc-tag-hang')).toBe(`${tagHang(tag.value)}deg`)
+  })
+
+  it('is the kit\'s paper tag with a brass eyelet, the tag\'s sheet given to its surface once', async () => {
+    const host = surface()
+    const tag = (await lay({ host, deps: deps() }))!
+    const card = cardOf(tag)
+    expect(card.classList.contains(TAG_CLASS)).toBe(true)
+    expect(card.dataset['mark']).toBe('eyelet')
+    expect(card.dataset['cut']).toBe('cut')
+    expect(host.querySelectorAll('style[data-journal-sheet="tag"]')).toHaveLength(1)
+    expect(host.querySelectorAll('style[data-journal-sheet="offer-tag"]')).toHaveLength(1)
+    // No face or eyelet of its own: the tag draws them.
+    expect(tag.element.querySelector('.hc-journal-offer-tag-face, .hc-journal-offer-tag-eyelet')).toBeNull()
   })
 })
 
@@ -383,17 +400,60 @@ describe('the look', () => {
       expect(source).not.toMatch(/#[0-9a-f]{3,8}\b/i)
       expect(source).not.toMatch(/\b(?:rgba?|hsla?)\(/i)
     }
-    expect(OFFER_TAG_CSS).toContain('var(--journal-plate,')
+    expect(TAG_CSS).toContain('var(--journal-plate,')
     expect(OFFER_TAG_CSS).toContain('var(--journal-alert,')
   })
 
   it('is a thing to press with a finger, its focus always seen, and still with reduced motion', () => {
-    expect(OFFER_TAG_CSS).toContain(`min-height:${TOUCH_MIN_REM}rem`)
-    expect(OFFER_TAG_CSS).toMatch(/-card:focus-visible\{outline:/)
+    expect(TAG_CSS).toContain(`min-height:${TOUCH_MIN_REM}rem`)
+    expect(TAG_CSS).toMatch(/\.hc-journal-tag:focus-visible\{outline:/)
+    expect(TAG_CSS).toContain('@media (prefers-reduced-motion:reduce)')
     expect(OFFER_TAG_CSS).toContain('@media (prefers-reduced-motion:reduce)')
+    // Its look is the tag's: no manila, eyelet or fly-away of its own.
+    expect(OFFER_TAG_CSS).not.toMatch(/-face\{|-eyelet\{|hc-journal-offer-away/)
     expect(OFFER_TAG_CSS).not.toMatch(/border:[^;]*solid[^;]*var\(--journal-hairline/) // no bordered chip
   })
+
+  it('rings its focus cased in plate: it hangs over the scene, not on one of the five surfaces', () => {
+    const ring = /\.hc-journal-tag:focus-visible\{([^}]*)\}/.exec(TAG_CSS)?.[1] ?? ''
+    expect(ring).toMatch(/outline:[^;]*var\(--journal-gilt,/)
+    expect(ring).toMatch(/box-shadow:0 0 0 [\d.]+rem var\(--journal-plate,/)
+    // No rule of the offer's own takes the casing away.
+    expect(OFFER_TAG_CSS).not.toMatch(/focus-visible/)
+  })
+
+  it('stands lifted, in its lifted shadow, while it is sent, whatever the pointer is over', async () => {
+    const { tag, card } = await layTagForLook()
+    // The kit's hover lift leaves a busy tag alone, so the offer's own lift holds.
+    expect(TAG_CSS).toMatch(/:not\(\[aria-disabled=true\],\[aria-busy=true\]\):hover/)
+    const sending = /\.hc-journal-offer-tag\[data-state=sending\] ([^{]*)\{([^}]*)\}/.exec(OFFER_TAG_CSS)
+    expect(sending?.[1]).toBe('.hc-journal-offer-tag-card.hc-journal-offer-tag-card')
+    expect(sending?.[2]).toMatch(/--hc-tag-rise:-/)
+    expect(sending?.[2]).toMatch(/filter:var\(--hc-tag-shadow,drop-shadow/)
+    expect(tag.element.contains(card)).toBe(true)
+  })
+
+  it('hangs from its eyelet on a string that runs up from it, plumb', async () => {
+    const { card } = await layTagForLook()
+    const string = card.querySelector('.hc-journal-offer-tag-string')
+    expect(string?.getAttribute('aria-hidden')).toBe('true')
+    const rule = /\.hc-journal-offer-tag-string\{([^}]*)\}/.exec(OFFER_TAG_CSS)?.[1] ?? ''
+    // Its foot at the eyelet's middle: half way down the tag, across at the kit's hole.
+    expect(rule).toContain('bottom:50%')
+    expect(rule).toContain(`inset-inline-start:calc(${TAG_PAGE.holeAt + TAG_PAGE.hole / 2}rem - `)
+    // Turned back against the tag's own turn.
+    expect(rule).toContain('rotate(calc(var(--hc-tag-hang,0deg) * -1))')
+    // The picture that flies away leaves its string behind.
+    expect(OFFER_TAG_CSS).toContain('.hc-journal-offer-tag-card[aria-hidden=true] .hc-journal-offer-tag-string{display:none}')
+  })
 })
+
+/** A tag laid on a surface for the look's checks. */
+async function layTagForLook(): Promise<{ tag: NonNullable<Awaited<ReturnType<typeof layOfferTag>>>; card: HTMLElement }> {
+  const tag = await lay({ host: surface(), deps: deps() })
+  if (!tag) throw new Error('no tag was laid')
+  return { tag, card: cardOf(tag) }
+}
 
 describe('the words', () => {
   it('is a sound fragment in every locale the shell ships, and names no key another fragment names', () => {

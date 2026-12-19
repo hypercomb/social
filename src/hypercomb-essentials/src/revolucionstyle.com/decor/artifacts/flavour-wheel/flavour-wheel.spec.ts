@@ -47,6 +47,7 @@ import {
 } from './flavour-wheel-geometry.js'
 import { DRAG_REACH, FACE_SHADOW, FlavourWheelFace, LIFT, SCROLL_STEP, nameSize } from './flavour-wheel-face.js'
 import { FOIL, FOIL_CASING, sliceTones } from './flavour-wheel-tones.js'
+import { TAG_CLASS, TAG_CSS } from '../../kit/parts/tag/tag-page.js'
 import {
   FACE_SIZE, PRINTED, WASHER, WHEEL_EXTENT, WHEEL_POSES, WHEEL_SCHEMA, WHEEL_SERVICE_KEY,
   flavourWheelDecor, makeFlavourWheel, notchArrays, paintWheelFace, printedTint, wheelAnswers, wheelPressAt,
@@ -345,6 +346,38 @@ describe('the lifted face', { timeout: 30_000 }, () => {
     expect(face.turn).toBe(turn)
   })
 
+  it('a press while the disc rises (turned and scaled on the page) lands on the slice drawn under it, read through the disc\'s own matrix (W3-R16)', () => {
+    // The disc as it stands a moment after it was opened: grown to three
+    // quarters, turned back eight degrees, away from the page's corner. The
+    // box round it says another place; the matrix says where it is drawn.
+    const turned = (-8 * Math.PI) / 180, scale = 0.75
+    const matrix = {
+      a: scale * Math.cos(turned), b: scale * Math.sin(turned), c: -scale * Math.sin(turned), d: scale * Math.cos(turned),
+      e: AWAY.left + 30, f: AWAY.top + 60,
+    }
+    ;(face.disc as unknown as { getScreenCTM: () => typeof matrix }).getScreenCTM = () => matrix
+    const drawnAt = (radius: number, angle: number): { x: number; y: number } => {
+      const at = polar(radius, angle)
+      return { x: matrix.a * at.x + matrix.c * at.y + matrix.e, y: matrix.b * at.x + matrix.d * at.y + matrix.f }
+    }
+    const middle = (RADII.family + RADII.flavour) / 2
+    for (const index of [3, 17, 29, 41, 58]) {
+      const point = drawnAt(middle, SLICES[index]!.middle + face.turn)
+      expect(face.hitAt(point.x, point.y)).toEqual({ ring: 'flavour', index })
+      tap(point)
+      expect(service.isSelected(SLICES[index]!.id)).toBe(true)
+    }
+    // The family ring and the rivet, as drawn, too.
+    const family = FAMILIES[2]!
+    expect(face.hitAt(...(Object.values(drawnAt((RADII.hub + RADII.family) / 2, (family.start + family.end) / 2 + face.turn)) as [number, number])))
+      .toEqual({ ring: 'family', family: family.index })
+    expect(face.hitAt(...(Object.values(drawnAt(RADII.hub / 2, 0)) as [number, number]))).toEqual({ ring: 'hub' })
+    // A page with no matrix to read (no layout) reads the box, as before.
+    ;(face.disc as unknown as { getScreenCTM: () => null }).getScreenCTM = () => null
+    const boxed = sliceMiddle(5, face.turn)
+    expect(face.hitAt(boxed.x, boxed.y)).toEqual({ ring: 'flavour', index: 5 })
+  })
+
   it('a press that never ended here does not hold the disc: the next press takes its place, and putting it away lets it go', () => {
     const a = face.notch + 1, b = face.notch + 3
     // A press whose up went somewhere else (off the disc, the window lost).
@@ -554,21 +587,66 @@ describe('the lifted face', { timeout: 30_000 }, () => {
     expect([...face.disc.querySelectorAll('.fw-rim-name')].map(text => text.textContent).join(' ')).toContain(`‹${at.family}›`)
   })
 
+  it('shown at once (the bee), it is drawn once, at its first fit, in the rings for the size it is shown at, and its fibre is laid after the disc is painted (W3-R16)', async () => {
+    face.dispose()
+    service.toggle('cedar')
+    face = new FlavourWheelFace(document, { service, onSetDown: () => setDown(), calm: true, shownAtOnce: true })
+    document.body.append(face.element)
+    const fibre = (): string => face.element.style.getPropertyValue('--fw-fibre')
+    // The disc is laid on its turning plate each time it is drawn.
+    const drawn = vi.spyOn(face.disc.querySelector<SVGGElement>('.fw-rot')!, 'replaceChildren')
+    // Nothing is drawn while it is made, nor when it opens for the first time.
+    expect(face.disc.querySelectorAll('.fw-slice')).toHaveLength(0)
+    face.reopen()
+    expect(drawn).not.toHaveBeenCalled()
+    // Fitted on a phone: drawn once, in the phone's rings, wearing what is chosen.
+    sized(PHONE_DISCS[0])
+    expect(drawn).toHaveBeenCalledTimes(1)
+    expect(face.radii).toBe(NARROW_RADII)
+    expect(face.disc.querySelectorAll('.fw-slice')).toHaveLength(SLICES.length)
+    expect(face.disc.querySelector('.fw-slice.is-chosen')?.getAttribute('data-index')).toBe(String(SLICES.find(slice => slice.id === 'cedar')!.index))
+    sized(PHONE_DISCS[0])
+    expect(drawn).toHaveBeenCalledTimes(1)
+    // The fibre waits for the frame after the disc is painted.
+    expect(fibre()).toBe('none')
+    expect(face.disc.querySelector('.fw-fibre')!.getAttribute('href')).toBeNull()
+    await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+    await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+    expect(fibre()).toMatch(/^url\("data:image\/svg\+xml,/)
+    expect(face.disc.querySelector('.fw-fibre')!.getAttribute('href')).toMatch(/^data:image\/svg\+xml,/)
+    expect(face.disc.style.getPropertyValue('--fw-fibre')).toBe(fibre())
+    // Opened again later, it is drawn again as any face is, and its fibre stays.
+    face.reopen()
+    expect(drawn).toHaveBeenCalledTimes(2)
+    expect(face.disc.querySelectorAll('.fw-slice')).toHaveLength(SLICES.length)
+    expect(fibre()).toMatch(/^url\(/)
+  })
+
   it('is a physical thing, not a form: paper tags laid by hand beside the disc, no panel, no rows, no capitals, foil on the chosen alone', () => {
     const text = css()
     // No panel behind the station and its tags; no capitals; no tick.
     expect(text).not.toMatch(/\.fw-scope\{[^}]*background/)
     expect(text).not.toMatch(/text-transform:\s*uppercase/)
     expect(face.element.textContent).not.toMatch(/[✓✔]/)
-    // Each tag is printed paper with its fibre, an eyelet and a die-cut end,
-    // laid a little off straight, never the same way twice in a row.
-    expect(text).toMatch(/\.fw-tag\{[^}]*background-color:var\(--fw-paper\)[^}]*background-image:var\(--fw-fibre\)[^}]*clip-path:polygon/)
+    // Each tag is the kit's paper tag (kit/parts/tag/tag-page.ts): printed on
+    // the wheel's paper with its fibre, its string through a drawn brass eyelet
+    // (no hole for a page behind it to read through, W3-R16), die-cut at its
+    // leading end, laid a little off straight, never the same way twice in a row.
+    expect(text).toContain(TAG_CSS)
+    expect(text).toMatch(/\.fw-tag\{[^}]*--hc-tag-paper:var\(--fw-paper\)[^}]*--hc-tag-fibre:var\(--fw-fibre\)/)
+    expect(TAG_CSS).toMatch(/\.hc-journal-tag::before\{[^}]*clip-path:polygon/)
+    for (const tag of tags()) {
+      expect(tag.classList.contains(TAG_CLASS)).toBe(true)
+      expect(tag.dataset['mark']).toBe('eyelet')
+    }
     expect(text).not.toMatch(/\.fw-tag[^{]*\{[^}]*var\(--pale\)/)
-    const tilts = tags().map(tag => parseFloat(tag.style.getPropertyValue('--tilt')))
+    const tilts = tags().map(tag => parseFloat(tag.style.getPropertyValue('--hc-tag-hang')))
     for (const tilt of tilts) expect(Math.abs(tilt)).toBeGreaterThanOrEqual(1.5)
     for (let k = 1; k < tilts.length; k++) expect(Math.sign(tilts[k]!)).not.toBe(Math.sign(tilts[k - 1]!))
     // Chosen: stamped with the foil and lifted, never flooded with the deep tone.
-    expect(text).toMatch(/\.fw-tag\.is-chosen::after\{background:var\(--fw-foil\)/)
+    expect(text).toMatch(/\.fw-tag\{[^}]*--hc-tag-foil:var\(--fw-foil\)/)
+    expect(TAG_CSS).toMatch(/\.hc-journal-tag\[data-chosen=true\]\{[^}]*--hc-tag-rise:-/)
+    for (const tag of tags()) expect(tag.dataset['chosen'] === 'true').toBe(tag.classList.contains('is-chosen'))
     expect(text).not.toMatch(/\.fw-tag\.is-chosen\{[^}]*background/)
     // At the notch: the index's own pointer, repeated at its tag; no outline.
     expect(text).toMatch(/\.fw-list li\.is-notch::before\{/)
@@ -1240,5 +1318,7 @@ describe('the flavour wheel\'s directory', () => {
     const bee = readFileSync(join(WHEEL_DIR, 'flavor-wheel.drone.ts'), 'utf8')
     expect(loadedAtLoad(bee).filter(spec => spec === 'pixi.js' || spec.startsWith('@pixi/'))).toEqual([])
     expect(bee).not.toMatch(/backgroundColor|getBoundingClientRect\(\)[\s\S]{0,80}e\.global/)
+    // The one ground it ever lays is the look's own paper, and only over a page (W3-R16).
+    expect([...bee.matchAll(/\bbackground:\s*([^,}\n]+)/g)].map(match => match[1]!.trim())).toEqual(['LOOK.ground'])
   })
 })

@@ -27,7 +27,9 @@
 // spec proves it with a stand-in measurer; the painter only lays it on.
 
 import type { Ctx2D } from '../../kit/canvas-texture.js'
-import { blankCanvas } from '../../kit/canvas-texture.js'
+import { letters } from '../../kit/parts/letters.js'
+import { fibreLays, paintPaperStock } from '../../kit/parts/paper-stock.js'
+import type { HungTagSize } from '../../kit/parts/tag/tag-paint.js'
 import { layoutText, textFont, type TextDirection, type TextFont, type TextMeasurer } from '../../kit/text-layout.js'
 import { LOOK, MATERIAL_TINT, TYPE, carriesHues, rgba, shadow, type Look, type TypeStyle } from '../../look/journal-look.js'
 import type { MaterialMaps } from '../../look/materials.js'
@@ -85,9 +87,27 @@ export interface FaceLayout {
  *  scatter the parts of a date written right to left. */
 const DIRECTION_MARKS = /[\u061c\u200e\u200f]/g
 
+/** The latest smoke a sheet names a day for, in whole seconds: the last
+ *  second of the year 9999. An entry is the community's data; a time past
+ *  this (or not a number) is no day at all, never a thrown error. */
+export const FACE_WHEN_MAX = 253_402_300_799
+
+/** Whether a smoke's time names a day a sheet can say. */
+export const faceWhen = (when: number): boolean => Number.isFinite(when) && when > 0 && when <= FACE_WHEN_MAX
+
+const twoDigits = (n: number): string => String(n).padStart(2, '0')
+
+/** The day of a smoke as a machine reads it (`YYYY-MM-DD`), the same local
+ *  day `faceDay` writes; empty where it names none. */
+export function faceDatetime(when: number): string {
+  if (!faceWhen(when)) return ''
+  const day = new Date(when * 1000)
+  return `${String(day.getFullYear()).padStart(4, '0')}-${twoDigits(day.getMonth() + 1)}-${twoDigits(day.getDate())}`
+}
+
 /** The day of a smoke, as the participant's language writes a date. */
 export function faceDay(when: number, locale: string): string {
-  if (!(when > 0)) return ''
+  if (!faceWhen(when)) return ''
   const day = new Date(when * 1000)
   let said: string
   try { said = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(day) } catch {
@@ -96,21 +116,16 @@ export function faceDay(when: number, locale: string): string {
   return said.replace(DIRECTION_MARKS, '')
 }
 
-const clustersOf = (text: string): string[] => {
-  const Segmenter = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter
-  return Segmenter ? Array.from(new Segmenter(undefined, { granularity: 'grapheme' }).segment(text), part => part.segment) : Array.from(text)
-}
-
 /** How wide a run is set in a font, its letter spacing in. */
 const setWidth = (text: string, font: TextFont, measurer: TextMeasurer): number =>
-  measurer.width(text, font.font) + Math.max(0, font.tracking ?? 0) * clustersOf(text).length
+  measurer.width(text, font.font) + Math.max(0, font.tracking ?? 0) * letters(text).length
 
 /** A line's words with the words' own "…" after them, shortened by whole
  *  letters until it fits the measure. */
 export function moreLine(text: string, font: TextFont, measurer: TextMeasurer, say: FaceSay, measure = FACE_MEASURE): string {
-  const letters = clustersOf(text.replace(/\s+$/, ''))
-  for (let keep = letters.length; keep >= 0; keep--) {
-    const line = say(SHEAF_KEYS.more, { words: letters.slice(0, keep).join('').replace(/\s+$/, '') })
+  const kept = letters(text.replace(/\s+$/, ''))
+  for (let keep = kept.length; keep >= 0; keep--) {
+    const line = say(SHEAF_KEYS.more, { words: kept.slice(0, keep).join('').replace(/\s+$/, '') })
     if (keep === 0 || setWidth(line, font, measurer) <= measure) return line
   }
   return say(SHEAF_KEYS.more, { words: '' })
@@ -168,46 +183,16 @@ export function layoutFace(sheet: SheafSheet | null, measurer: TextMeasurer, say
 
 // ── painting ────────────────────────────────────────────────────────────────
 
-/**
- * How the kit's fibre is laid on a face, as the scroll lays it on its sheet:
- * twice, each lay turned off the square by a step of whole pictures (`step`:
- * so many across, so many down, which keeps it tiling) and shrunk so that
- * `tiles` such steps cross the face, the second showing through the first by
- * its `weight`. A face is smaller than the scroll's page, so fewer steps
- * cross it, and a strand is as wide on it as on the scroll.
- */
-const FIBRE_LAYS = [
-  { step: [2, 1], tiles: 1.2, weight: 1 },
-  { step: [3, -1], tiles: 0.9, weight: 0.45 },
-] as const
-
-/** The fibre to lay over a face: one pattern of the kit's paper picture for
- *  each lay; null where none can be made. */
-export interface FaceFibre {
-  readonly size: number
-  readonly lays: readonly { readonly pattern: CanvasPattern; readonly step: readonly [number, number]; readonly tiles: number; readonly weight: number }[]
-}
-
-/** The fibre to lay over a face, from the kit's paper picture; null where none can be made. */
-export function fibrePattern(ctx: Ctx2D, maps: MaterialMaps | null): FaceFibre | null {
-  if (!maps || typeof ImageData !== 'function' || typeof DOMMatrix !== 'function') return null
-  try {
-    const tile = blankCanvas(maps.size, maps.size)
-    tile.ctx.putImageData(new ImageData(Uint8ClampedArray.from(maps.albedo), maps.size, maps.size), 0, 0)
-    const lays = FIBRE_LAYS.flatMap(lay => {
-      const pattern = ctx.createPattern(tile.canvas, 'repeat')
-      return pattern?.setTransform ? [{ pattern, step: lay.step, tiles: lay.tiles, weight: lay.weight }] : []
-    })
-    return lays.length ? { size: maps.size, lays } : null
-  } catch { return null }
-}
-
 /** The worn band at the edge: how far in it fades, and how deep it is at the edge itself. */
 const WORN = Object.freeze({ wide: 18, deepest: 0.42 })
 /** The deckle: how far inside the face's own edge the paper ends, and how far
  *  its edge wanders either way. The cell's border stays clear, so no sheet's
  *  paper bleeds into its neighbour's cell. */
 const DECKLE = Object.freeze({ inset: 5, wander: 2.2, every: 9 })
+/** How the kit's fibre is crossed on a face (kit/parts/paper-stock.ts): as the
+ *  scroll lays it on its sheet, with fewer steps across, a face being smaller
+ *  than the scroll's page, so a strand is as wide on it as on the scroll. */
+const FACE_LAYS = fibreLays(1.2, 0.9)
 
 /** A point's wander off a straight edge, the same for the same sheet. */
 const wanderAt = (t: number, seed: number): number =>
@@ -236,30 +221,15 @@ function deckledOutline(ctx: Ctx2D, W: number, H: number, seed: number): void {
   ctx.closePath()
 }
 
-/** The paper: its tint, the fibre laid over it, the worn edge fading in from
+/** The paper: the kit's stock with its fibre crossed over it (each sheet's
+ *  starting a little elsewhere on the picture), the worn edge fading in from
  *  its deckle, the pin's hole. Outside the deckle it is clear. */
-function paintPaper(ctx: Ctx2D, fibre: FaceFibre | null, look: Look, seed: number): void {
+function paintPaper(ctx: Ctx2D, maps: MaterialMaps | null, look: Look, seed: number): void {
   const W = FACE.wide, H = FACE.tall
   ctx.save()
   deckledOutline(ctx, W, H, seed)
   ctx.clip()
-  ctx.fillStyle = MATERIAL_TINT.paper.sheet
-  ctx.fillRect(0, 0, W, H)
-  if (fibre) {
-    const S = fibre.size
-    for (const lay of fibre.lays) {
-      // The face's pixels to the picture's, as the scroll lays them; each
-      // sheet's fibre starts a little elsewhere on the picture.
-      const [a, b] = lay.step
-      const k = S * lay.tiles
-      const shift = [(seed * 37) % S, (seed * 71) % S]
-      lay.pattern.setTransform(new DOMMatrix([(k * a) / W, (k * b) / W, (-k * b) / H, (k * a) / H, shift[0]!, shift[1]!]).inverse())
-      ctx.globalAlpha = lay.weight
-      ctx.fillStyle = lay.pattern
-      ctx.fillRect(0, 0, W, H)
-    }
-    ctx.globalAlpha = 1
-  }
+  paintPaperStock(ctx, W, H, { maps, lays: FACE_LAYS, seed })
   // The edge is worn: the paper's edge tint, deepest at the deckle, fading
   // inward with no line anywhere in it.
   const edges: readonly [number, number, number, number, number, number, number, number][] = [
@@ -291,10 +261,11 @@ function paintPaper(ctx: Ctx2D, fibre: FaceFibre | null, look: Look, seed: numbe
 /**
  * Paint one face into the cell of an atlas: the paper, then every line laid
  * out for it. `layout` null paints bare paper (a sheet still being read).
+ * `maps` is the kit's paper picture its fibre is laid from; null lays none.
  */
 export function paintFace(
   ctx: Ctx2D, cell: { readonly x: number; readonly y: number; readonly w: number; readonly h: number },
-  layout: FaceLayout | null, fibre: FaceFibre | null, look: Look, seed: number, seenLess = false,
+  layout: FaceLayout | null, maps: MaterialMaps | null, look: Look, seed: number, seenLess = false,
 ): void {
   ctx.save()
   ctx.beginPath()
@@ -302,7 +273,7 @@ export function paintFace(
   ctx.clip()
   ctx.translate(cell.x, cell.y)
   ctx.scale(cell.w / FACE.wide, cell.h / FACE.tall)
-  paintPaper(ctx, fibre, look, seed)
+  paintPaper(ctx, maps, look, seed)
   if (layout) {
     if (layout.rule !== null) {
       const rule = ctx.createLinearGradient(FACE_MARGIN, 0, FACE.wide - FACE_MARGIN, 0)
@@ -332,96 +303,15 @@ export function paintFace(
 }
 
 // ── the slip ────────────────────────────────────────────────────────────────
+//
+// The slip hung on the pin is the kit's paper tag (kit/parts/tag/), hung from
+// its top: its count large, what it counts under it, a punched hole where the
+// pin's eyelet goes through. Laid out by `layoutHungTag` and painted by
+// `paintHungTag`; only its size and where its hole is are the sheaf's.
 
-/** The slip hung on the pin, in its picture's pixels: as wide and tall as
- *  `SHEAF_SLIP` in the artifact's units, at this many to the unit. */
+/** The slip's size and its hole, in the sheaf's units. */
+export const SLIP_SIZE: HungTagSize = Object.freeze({ wide: SHEAF_SLIP.wide, tall: SHEAF_SLIP.tall, hole: SHEAF_SLIP.hole })
+/** Its picture's pixels to the sheaf's unit. */
 export const SLIP_PX_PER_UNIT = 128
-export const TAG = Object.freeze({ wide: Math.round(SHEAF_SLIP.wide * SLIP_PX_PER_UNIT), tall: Math.round(SHEAF_SLIP.tall * SLIP_PX_PER_UNIT) })
-/** Where the hole is, and how large; the band above the count is the hole's. */
-const SLIP_HOLE = Object.freeze({ y: SHEAF_SLIP.hole * SLIP_PX_PER_UNIT, r: 12, band: 72 })
-/** The slip's margin, where nothing is written. */
-const SLIP_MARGIN = 20
-/** The count: as large as this, smaller only where it is wide. */
-const SLIP_COUNT_PX = 112
-/** The words under the count: as large as this, two lines at the most, and
- *  never smaller than the floor (which is still more than 0.8125rem wherever
- *  the sheaf is drawn to be read). */
-const SLIP_WORDS_PX = 64
-const SLIP_WORDS_FLOOR = 50
-
-/** What the slip says and where: the count, set large, and under it what it
- *  counts, on one line or two. */
-export interface SlipLayout {
-  readonly count: { readonly text: string; readonly font: string; readonly baseline: number; readonly px: number }
-  readonly words: { readonly lines: readonly string[]; readonly font: string; readonly baselines: readonly number[]; readonly px: number; readonly tracking: number; readonly direction: TextDirection }
-}
-
-/** Lay out the slip: the count and what it counts, every line inside it. */
-export function layoutSlip(count: string, words: string, measurer: TextMeasurer): SlipLayout {
-  const room = TAG.wide - SLIP_MARGIN * 2
-  let countPx = SLIP_COUNT_PX
-  while (countPx > SLIP_WORDS_PX && measurer.width(count, textFont(TYPE.number, countPx).font) > room) countPx -= 4
-  const countFont = textFont(TYPE.number, countPx)
-  const countBaseline = SLIP_HOLE.band + countPx * 0.9
-  // What it counts: the largest size at which it is set in two lines or fewer.
-  let px = SLIP_WORDS_PX
-  let laid = layoutText(words, textFont(TYPE.label, px / TYPE.label.size), room, measurer)
-  while (laid.lines.length > 2 && px > SLIP_WORDS_FLOOR) {
-    px -= 2
-    laid = layoutText(words, textFont(TYPE.label, px / TYPE.label.size), room, measurer)
-  }
-  const wordsFont = textFont(TYPE.label, px / TYPE.label.size)
-  const lines = laid.lines.slice(0, 2).map(line => line.text)
-  const top = countBaseline + px * 0.55
-  const left = TAG.tall - SLIP_MARGIN - top
-  const step = Math.min(wordsFont.line, lines.length > 1 ? left / 2 : left)
-  const baselines = lines.map((_, at) => top + step * (at + 0.8))
-  return {
-    count: { text: count, font: countFont.font, baseline: countBaseline, px: countPx },
-    words: { lines, font: wordsFont.font, baselines, px, tracking: laid.tracking, direction: laid.lines[0]?.direction ?? 'ltr' },
-  }
-}
-
-/** Paint the slip: paper, its hole (the eyelet goes through it), the count in
- *  the loud ink and what it counts in the plain ink under it. */
-export function paintTag(ctx: Ctx2D, slip: SlipLayout, look: Look): void {
-  const W = TAG.wide, H = TAG.tall
-  ctx.clearRect(0, 0, W, H)
-  ctx.save()
-  const r = 14
-  ctx.beginPath()
-  ctx.moveTo(r, 2); ctx.lineTo(W - r, 2); ctx.quadraticCurveTo(W - 2, 2, W - 2, r)
-  ctx.lineTo(W - 2, H - r); ctx.quadraticCurveTo(W - 2, H - 2, W - r, H - 2)
-  ctx.lineTo(r, H - 2); ctx.quadraticCurveTo(2, H - 2, 2, H - r)
-  ctx.lineTo(2, r); ctx.quadraticCurveTo(2, 2, r, 2)
-  ctx.closePath()
-  ctx.clip()
-  ctx.fillStyle = MATERIAL_TINT.paper.sheet
-  ctx.fillRect(0, 0, W, H)
-  const fade = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.hypot(W, H) / 2)
-  fade.addColorStop(0, rgba(MATERIAL_TINT.paper.edge, 0))
-  fade.addColorStop(1, rgba(MATERIAL_TINT.paper.edge, 0.5))
-  ctx.fillStyle = fade
-  ctx.fillRect(0, 0, W, H)
-  // The hole, with the paper ring a tag is punched with.
-  ctx.fillStyle = rgba(MATERIAL_TINT.paper.edge, 0.85)
-  ctx.beginPath()
-  ctx.arc(W / 2, SLIP_HOLE.y, SLIP_HOLE.r + 9, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = shadow(0.4, look)
-  ctx.beginPath()
-  ctx.arc(W / 2, SLIP_HOLE.y, SLIP_HOLE.r, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'alphabetic'
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'
-  ctx.font = slip.count.font
-  ctx.fillStyle = LOOK.inkLoud
-  ctx.fillText(slip.count.text, W / 2, slip.count.baseline)
-  ctx.font = slip.words.font
-  if ('letterSpacing' in ctx) ctx.letterSpacing = `${slip.words.tracking}px`
-  ctx.direction = slip.words.direction
-  ctx.fillStyle = LOOK.inkPlain
-  slip.words.lines.forEach((line, at) => ctx.fillText(line, W / 2, slip.words.baselines[at]!))
-  ctx.restore()
-}
+/** Its picture, in pixels. */
+export const SLIP = Object.freeze({ wide: Math.round(SHEAF_SLIP.wide * SLIP_PX_PER_UNIT), tall: Math.round(SHEAF_SLIP.tall * SLIP_PX_PER_UNIT) })

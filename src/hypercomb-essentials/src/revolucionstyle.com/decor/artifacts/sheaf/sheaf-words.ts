@@ -17,6 +17,9 @@
 //   journal.sheaf.previous
 //   journal.sheaf.open
 //   journal.sheaf.gather
+//   journal.sheaf.holds      what it says it holds, at rest: how many sheets
+//   journal.sheaf.reading    what it says of the sheet drawn up: {cigar}, and that a press opens it
+//   journal.sheaf.opening    what it says of the sheet being opened: {cigar}
 //
 // A word is asked of the scene that hosts the sheaf where there is one, then
 // of the journal's words (`journalWord`: the shell's catalogs, then the
@@ -41,6 +44,9 @@ export const SHEAF_KEYS = Object.freeze({
   previous: 'journal.sheaf.previous',
   open: 'journal.sheaf.open',
   gather: 'journal.sheaf.gather',
+  holds: 'journal.sheaf.holds',
+  reading: 'journal.sheaf.reading',
+  opening: 'journal.sheaf.opening',
 } as const)
 
 /** What a word is filled with. */

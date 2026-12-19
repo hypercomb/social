@@ -6,33 +6,39 @@
 // type and loudest ink, in the participant's language: the seal is told by
 // its word where it lies, as a stationer's box tags what lies in it. The face
 // stays the die's alone (seal-decor.ts): no seal's face carries a letter in
-// any language, and this file is the only one of the seal's that paints a
-// word.
+// any language.
+//
+// THE TAG IS THE KIT'S (W3-R03). The slip is the one paper tag every surface
+// of the journal wears (kit/parts/tag/), painted by its painter
+// (`paintTag`) and laid on the kit's flat quad (`flatQuad`). This file holds
+// only what is the seal's own: where the slip lies against its seal, how much
+// of it the wax covers, and the seal's measure, which the kit's tag was cut
+// to.
+//
+// THE PAPER IS ALWAYS PAPER (art direction 2.4). Before the kit, a seal's
+// slip was a card in the room's own plate: in the evening lounge a dark card
+// with pale words. It is now the kit's daylight manila with its word in the
+// daylight loud ink in every room, as every other tag is, painted or on a
+// page; only its shadow is the room's.
 //
 // A WORD IS NEVER SMALLER THAN THE LOOK'S SMALLEST TEXT (W2-DESK fix round,
 // from its judges: tags at 3 to 7 px are clutter, not words). The word is
 // always set at the tag's one size (`SEAL_TAG.font`), never shrunk to fit:
-// a word too long for one line is broken onto two, at a space, or where a
-// word of the scripts that hyphenate breaks well, with a hyphen; one that
-// still does not fit is set as wide as it is, and whoever lays the slip
-// decides whether there is room for it. Whether that size is 13 px or more
-// on the screen is asked twice: by the maker, as the room steps (seal-decor.ts),
-// and by the painter when told how big it is drawn (`drawn`); where it is
-// not (`SEAL_TAG_FLOOR_PX`), no word is shown.
-//
-// A SLIP OF CARD, NOT A CAPTION (W2-DESK fix round: pure white slips level
-// with the screen read as captions under toolbar icons). It is the look's
-// card, a shade under its brightest white, cut at its free corners and a
-// little rough along its free edges, its tucked edge straight where it runs
-// under the wax; whoever lays it turns it with its seal and a little of its
-// own, and shifts it a little off the seal's middle.
+// a word too long for one line is broken onto two (the kit's `tagLines`);
+// one that still does not fit is set as wide as it is, and whoever lays the
+// slip decides whether there is room for it. Whether that size is 13 px or
+// more on the screen is asked twice: by the maker, as the room steps
+// (seal-decor.ts), and by the painter when told how big it is drawn
+// (`drawn`); where it is not (`SEAL_TAG_FLOOR_PX`), no word is shown.
 //
 // Painted once for a word and a way of lying, and laid on a flat quad
 // (seal-decor.ts `makeSeal`); every colour is the look's.
 
-import { blankCanvas, type Ctx2D } from '../../kit/canvas-texture.js'
-import { seeded, type LatheArrays } from '../../kit/lathe.js'
-import { SMALLEST_TEXT_REM, TYPE, TYPE_FAMILY, deepen, mix, rgba, type Look, type Tier } from '../../look/journal-look.js'
+import { flatQuad } from '../../kit/parts/flat-quad.js'
+import { TAG_FLOOR_PX, paintTag, type TagCover, type TagMeasure, type TagPicture } from '../../kit/parts/tag/tag-paint.js'
+import { tagBreaks, tagLines } from '../../kit/parts/tag/tag.js'
+import type { LatheArrays } from '../../kit/lathe.js'
+import type { Look, Tier } from '../../look/journal-look.js'
 
 /** The tag, in the seal's own units (a seal is 2.2 across, its wax about 1
  *  from its middle). */
@@ -82,7 +88,7 @@ export const SEAL_TAG_ONE_LINE = SEAL_TAG.wax + SEAL_TAG.top + SEAL_TAG.font * S
 
 /** The least a tag's word is shown at on the screen, in CSS pixels: the
  *  look's smallest text. Below it, no word is shown. */
-export const SEAL_TAG_FLOOR_PX = SMALLEST_TEXT_REM * 16
+export const SEAL_TAG_FLOOR_PX = TAG_FLOOR_PX
 
 /** The word a tag carries: the seal's name as the scene says it in the
  *  participant's language, or, where nobody has the word yet (the scene
@@ -99,77 +105,17 @@ export const SEAL_TAG_PX: Readonly<Record<Tier, number>> = { high: 48, mid: 40, 
  *  hair above and to the left. */
 export const SEAL_TAG_SHADOW = Object.freeze({ far: 0.14, near: 0.04 })
 
-// ── its lines ─────────────────────────────────────────────────────────
+/** The seal's measure of the kit's tag: its one size, its lines, its paper,
+ *  its cut corners. A seal's tag carries no hole: it is tucked, not hung. */
+const SEAL_MEASURE: TagMeasure = Object.freeze({
+  font: SEAL_TAG.font, line: SEAL_TAG.line, rise: SEAL_TAG.rise, pad: SEAL_TAG.pad,
+  corner: 0.12, note: 0.72, mark: 0.085, shadow: SEAL_TAG_SHADOW,
+})
 
-const VOWEL = /^[aeiouyàáâãäåæèéêëìíîïòóôõöøùúûüýÿœаеёиоуыэюяіїєαεηιουω]$/iu
-/** Letters that close a syllable and never open one. */
-const CLOSING = /^[ьъй]$/iu
-/** What a syllable may open with, where a word is broken: one consonant, a
- *  consonant and l or r, or the clusters that are written for one sound. */
-const OPENING = /^(?:[^aeiouyàáâãäåæèéêëìíîïòóôõöøùúûüýÿœаеёиоуыэюяіїєαεηιουω]|[bcfgkpv][lr]|[dt]r|[бвгкпф][лр]|[дт]р|s?ch|sch[lmnrw]|[stp]h)$/iu
-/** Scripts that break a word with a hyphen, and scripts that break anywhere. */
-const HYPHENATES = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}'’-]+$/u
-const ANYWHERE = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー・]+$/u
-
-/** Where a word of a script that hyphenates may be broken: before the
- *  consonants a syllable opens with (`Com-bus-tión`, `Har-mo-ni-za-ção`,
- *  `Kre-post'`), never inside the clusters written for one sound, never
- *  leaving fewer than two letters before the break or three after it. */
-export function sealTagBreaks(word: string): readonly number[] {
-  const letters = [...word.toLowerCase()]
-  const vowel = (i: number): boolean => VOWEL.test(letters[i] ?? '')
-  const breaks: number[] = []
-  for (let i = 2; i <= letters.length - 3; i++) {
-    if (vowel(i) || CLOSING.test(letters[i]!) || !/\p{L}/u.test(letters[i]!)) continue
-    if (!letters.slice(0, i).some((_, k) => vowel(k))) continue
-    let j = i
-    while (j < letters.length && !vowel(j)) j++
-    if (j >= letters.length) continue
-    if (!OPENING.test(letters.slice(i, j).join(''))) continue
-    // Not inside a cluster written for one sound, nor between a consonant
-    // and the l or r it opens a syllable with (`Be-gleitung`, not `Beg-`).
-    if (i > 0 && !vowel(i - 1) && j - i === 1 && OPENING.test(letters[i - 1]! + letters[i]!) && letters[i - 1] !== letters[i]) continue
-    if (/^(?:[cs]h|ck|[tp]h|s?ch)$/.test(letters.slice(Math.max(0, i - 1), i + 1).join(''))) continue
-    breaks.push(i)
-  }
-  return breaks
-}
-
-/**
- * A word in lines no wider than `room` (each line's width by `wide`): one
- * line if it fits; else two, at the space that leaves the two lines most
- * alike (even where one is still too wide: words are never broken where a
- * space can break them); else a single word broken in two where a syllable opens, with a
- * hyphen, in the scripts that write one (`sealTagBreaks`), or anywhere in
- * the scripts that need none, the two lines as alike as can be. What cannot
- * be made to fit is left as it is, on one line: never cut, never smaller.
- */
-export function sealTagLines(word: string, wide: (text: string) => number, room: number, most: 1 | 2 = 2): readonly string[] {
-  const one = word.trim().replace(/\s+/g, ' ')
-  if (!one || wide(one) <= room || most < 2) return [one]
-  let best: readonly string[] | null = null
-  let bestWide = Infinity
-  for (const at of [...one.matchAll(/ /g)].map(m => m.index!)) {
-    const two = [one.slice(0, at), one.slice(at + 1)]
-    const w = Math.max(...two.map(wide))
-    if (w < bestWide) { best = two; bestWide = w }
-  }
-  // Words apart keep whole: two lines at a space, even a little wide.
-  if (best) return best
-  const letters = [...one]
-  const at = HYPHENATES.test(one)
-    ? sealTagBreaks(one).map(i => [letters.slice(0, i).join('') + '-', letters.slice(i).join('')])
-    : ANYWHERE.test(one)
-      ? letters.slice(1).map((_, i) => [letters.slice(0, i + 1).join(''), letters.slice(i + 1).join('')])
-      : []
-  let broken: readonly string[] | null = null
-  let brokenWide = Infinity
-  for (const two of at) {
-    const w = Math.max(...two.map(wide))
-    if (w <= room && w < brokenWide) { broken = two; brokenWide = w }
-  }
-  return broken ?? [one]
-}
+/** Where a word of a script that hyphenates may be broken (the kit's tag's rule). */
+export const sealTagBreaks = tagBreaks
+/** A word in lines no wider than a room (the kit's tag's rule). */
+export const sealTagLines = tagLines
 
 // ── its picture ───────────────────────────────────────────────────────
 
@@ -178,21 +124,8 @@ export function sealTagLines(word: string, wide: (text: string) => number, room:
  *  out); or loose, clear of it (unfolded on a hover). */
 export type SealTagLie = 'tucked' | 'left' | 'right' | 'loose'
 
-/** A tag's picture, and its slip's measure. */
-export interface SealTagPicture {
-  readonly canvas: HTMLCanvasElement
-  /** The picture's size in seal units, shadow room and all. */
-  readonly width: number
-  readonly height: number
-  /** The slip alone, in seal units: across, and from its top to its foot. */
-  readonly slip: number
-  readonly tall: number
-  /** The lines its word was set in, and the size they were set at. */
-  readonly lines: readonly string[]
-  readonly font: number
-  /** From the slip's middle to the picture's middle (the shadow room). */
-  readonly offset: { readonly x: number; readonly y: number }
-}
+/** A tag's picture, and its slip's measure (the kit's). */
+export type SealTagPicture = TagPicture
 
 /** How a tag is painted: `px` canvas pixels to a seal's unit (`SEAL_TAG_PX`),
  *  how it lies, the widest its word is set to if it can be, the seed its
@@ -206,125 +139,31 @@ export interface SealTagPaint {
   readonly drawn?: number
 }
 
-/** The paper a tag is: the look's card, a shade under its brightest white. */
-export const tagCard = (look: Look): string => mix(look.plate, look.sunk, 0.55)
+/** What of the slip the wax lies over, as it lies: its top edge (tucked), or
+ *  the end that runs under the seal (beside it). */
+const coverOf = (lie: SealTagLie): TagCover =>
+  lie === 'tucked' ? { top: SEAL_TAG.wax + SEAL_TAG.top }
+    : lie === 'left' ? { right: SEAL_TAG.tuck }
+      : lie === 'right' ? { left: SEAL_TAG.tuck }
+        : {}
 
 /**
  * Paint a seal's tag for a word, lying as `lie` says, no wider than `most`
- * if its word can be set so: a slip of the look's card cut at its free
- * corners and a little rough along its free edges, a hairline edge, a soft
- * shadow off its lower right, the word in the look's label type in its
- * loudest ink, in the part of the slip the wax does not cover, on one line
- * or two (`sealTagLines`). Null where there is nothing to paint with, and
- * where it would be drawn too small to read: told how many CSS pixels a
- * seal's unit is drawn across (`drawn`), a word under the look's smallest
- * text (`SEAL_TAG_FLOOR_PX`) is not painted, and no slip without its word.
+ * if its word can be set so: the kit's paper tag with no mark, its word in
+ * the look's label type in the part of the slip the wax does not cover.
+ * Null where there is nothing to paint with, and where it would be drawn too
+ * small to read; no slip without its word.
  */
 export function paintSealTag(word: string, look: Look, options: SealTagPaint): SealTagPicture | null {
   const { px, lie = 'tucked', most = SEAL_TAG.most, seed = 1, drawn } = options
-  if (!word.trim()) return null
-  if (drawn !== undefined && !(SEAL_TAG.font * drawn >= SEAL_TAG_FLOOR_PX)) return null
-  const style = TYPE.label
-  const font = SEAL_TAG.font
-  const fontAt = `${style.weight} ${(font * px).toFixed(1)}px ${TYPE_FAMILY[style.family]}`
-  const spacing = `${((style.tracking ?? 0) * font * px).toFixed(2)}px`
-  const probe = blankCanvas(1, 1).ctx
-  if (!probe) return null
-  probe.font = fontAt
-  ;(probe as Ctx2D & { letterSpacing?: string }).letterSpacing = spacing
-  const wide = (text: string): number => probe.measureText(text).width / px
-  const coverTop = lie === 'tucked' ? SEAL_TAG.wax + SEAL_TAG.top : 0
-  const coverEnd = lie === 'left' || lie === 'right' ? SEAL_TAG.tuck : 0
-  const room = most - 2 * SEAL_TAG.pad - coverEnd
-  const lines = sealTagLines(word, wide, room)
-  const text = Math.max(0, ...lines.map(wide))
-  const lineTall = font * SEAL_TAG.line
-  const tall = coverTop + lines.length * lineTall + 2 * SEAL_TAG.rise
-  const slip = Math.max(tall * 1.3, text + 2 * SEAL_TAG.pad + coverEnd)
-  const { far, near } = SEAL_TAG_SHADOW
-  const width = slip + far + near, height = tall + far + near
-  const surface = blankCanvas(Math.ceil(width * px), Math.ceil(height * px))
-  const ctx = surface.ctx
-  if (!ctx) return null
-
-  // The slip's outline, from its top left, clockwise, in canvas pixels: its
-  // free corners cut, its free edges a little rough; the edge that runs
-  // under the wax is straight.
-  const x0 = near * px, y0 = near * px, w = slip * px, h = tall * px
-  const cut = 0.12 * px
-  const random = seeded(seed * 7 + 3)
-  const rough = (ax: number, ay: number, bx: number, by: number, free: boolean): void => {
-    const steps = free ? Math.max(2, Math.round(Math.hypot(bx - ax, by - ay) / (0.11 * px))) : 1
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps
-      const jitter = free && i < steps ? (random() - 0.5) * 0.045 * px : 0
-      // Across the edge: an edge along x wanders in y, one along y in x.
-      const alongX = Math.abs(bx - ax) >= Math.abs(by - ay)
-      ctx.lineTo(ax + (bx - ax) * t + (alongX ? 0 : jitter), ay + (by - ay) * t + (alongX ? jitter : 0))
-    }
-  }
-  const topFree = coverTop === 0
-  const leftFree = lie !== 'right', rightFree = lie !== 'left'
-  const slipPath = (): void => {
-    ctx.beginPath()
-    const tl = topFree && leftFree ? cut : 0, tr = topFree && rightFree ? cut : 0
-    const br = rightFree ? cut : 0, bl = leftFree ? cut : 0
-    ctx.moveTo(x0 + tl, y0)
-    rough(x0 + tl, y0, x0 + w - tr, y0, topFree)
-    ctx.lineTo(x0 + w, y0 + tr)
-    rough(x0 + w, y0 + tr, x0 + w, y0 + h - br, rightFree)
-    ctx.lineTo(x0 + w - br, y0 + h)
-    rough(x0 + w - br, y0 + h, x0 + bl, y0 + h, true)
-    ctx.lineTo(x0, y0 + h - bl)
-    rough(x0, y0 + h - bl, x0, y0 + tl, leftFree)
-    ctx.closePath()
-  }
-  ctx.clearRect(0, 0, surface.canvas.width, surface.canvas.height)
-  const card = tagCard(look)
-  // The slip, with its shadow falling away from the key.
-  ctx.save()
-  ctx.shadowColor = rgba(look.shadow, 0.28)
-  ctx.shadowBlur = 0.07 * px
-  ctx.shadowOffsetX = 0.04 * px
-  ctx.shadowOffsetY = 0.06 * px
-  slipPath()
-  ctx.fillStyle = card
-  ctx.fill()
-  ctx.restore()
-  slipPath()
-  ctx.strokeStyle = rgba(deepen(card, 0.3, look), 0.7)
-  ctx.lineWidth = Math.max(1, 0.022 * px)
-  ctx.stroke()
-  // The word, in the part of the slip the wax leaves.
-  ctx.font = fontAt
-  ;(ctx as Ctx2D & { letterSpacing?: string }).letterSpacing = spacing
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = look.inkLoud
-  const left = lie === 'right' ? coverEnd : 0
-  const across = x0 + (left + (slip - coverEnd) / 2) * px
-  lines.forEach((line, i) => {
-    ctx.fillText(line, across, y0 + (coverTop + SEAL_TAG.rise + (i + 0.5) * lineTall) * px)
+  return paintTag({ words: word, mark: 'none', cut: 'cut' }, look, {
+    px, measure: SEAL_MEASURE, most, cover: coverOf(lie), type: 'label', seed, ...(drawn === undefined ? {} : { drawn }),
   })
-  return {
-    canvas: surface.canvas, width, height, slip, tall, lines, font,
-    // The picture runs `near` before the slip and `far` after it, both ways
-    // (and down the picture is down the slip).
-    offset: { x: (far - near) / 2, y: -(far - near) / 2 },
-  }
 }
 
 /** A flat quad facing +Z, `w` by `h`, its picture upright: what a tag is
- *  laid on. */
-export function sealTagArrays(w: number, h: number): LatheArrays {
-  const x = w / 2, y = h / 2
-  return {
-    positions: new Float32Array([-x, y, 0, x, y, 0, -x, -y, 0, x, -y, 0]),
-    normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
-    uvs: new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
-    indices: new Uint32Array([0, 2, 1, 1, 2, 3]),
-  }
-}
+ *  laid on (the kit's flat quad). */
+export const sealTagArrays = (w: number, h: number): LatheArrays => flatQuad(w, h)
 
 /**
  * Where a tag's slip lies from its seal's middle, in the seal's units, as it

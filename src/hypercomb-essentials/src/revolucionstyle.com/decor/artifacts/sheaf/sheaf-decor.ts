@@ -54,6 +54,7 @@ import {
   type DecorInstance,
   type DecorPropsOf,
   type DecorPropsSchema,
+  type DecorSpoken,
 } from '../../kit/decor.js'
 import { blankCanvas, canvasTexture, refreshTexture, type PaintCanvas } from '../../kit/canvas-texture.js'
 import { Owned } from '../../kit/dispose.js'
@@ -62,7 +63,9 @@ import { canvasMeasurer, fontReady, textFont } from '../../kit/text-layout.js'
 import { EASE, KEY_FROM, LOOK, TYPE, easeAt, motionFor, type Ease, type Look, type Tier } from '../../look/journal-look.js'
 import { makeMaterial, materialPath, materialSupport, paintMaterialMaps, type MadeMaterial } from '../../look/materials.js'
 import { makeContactShadow, shadowFall, type ContactShadow } from '../../look/light.js'
-import { FACE, TAG, fibrePattern, layoutFace, layoutSlip, paintFace, paintTag, type FaceLayout } from './sheaf-face.js'
+import { flatQuad } from '../../kit/parts/flat-quad.js'
+import { layoutHungTag, paintHungTag } from '../../kit/parts/tag/tag-paint.js'
+import { FACE, SLIP, SLIP_PX_PER_UNIT, SLIP_SIZE, faceDatetime, faceDay, layoutFace, paintFace, type FaceLayout } from './sheaf-face.js'
 import {
   SHEAF_AT_REST, SHEAF_EXTENT, SHEAF_FAN, SHEAF_FLOOR, SHEAF_HOLDS, SHEAF_PIN, SHEAF_REST_Y, SHEAF_SHEET, SHEAF_SLIP, SHEAF_SLIP_TURN,
   pressed, sheetCorners, sheetMiddle, sheetPose, slipCorners, slipMiddle, stepLifted, type SheafHandling, type SheetPose,
@@ -122,6 +125,18 @@ const BLOCK_MOST = 0.6
 const CURL = 0.05
 /** How long an opened sheet stays up before the sheets gather, in seconds. */
 const OPENED_FOR = 0.9
+/**
+ * A PRESS IS NEVER LOST (milestone 2: pressed in the room, the sheaf did
+ * nothing). A press while it holds no sheet it can show (its sheets not
+ * read yet, or the hive's services not there when it first read them) is
+ * answered at once: the top sheets riffle up for `NUDGE_FOR` seconds, the
+ * sheets are read again, and where they come within `WAIT_FOR_SHEETS` the
+ * press is carried out. A press the scene took as a way in (`enter`) that
+ * led nowhere within `ENTER_GRACE` is carried out here.
+ */
+const NUDGE_FOR = 0.45
+const WAIT_FOR_SHEETS = 2
+const ENTER_GRACE = 1.2
 /** The most height a sheet's shadow is thrown from: a sheet drawn up toward
  *  the viewer still lays its shadow close beside the hand, so the shade never
  *  runs off as a second, darker sheet. */
@@ -218,17 +233,6 @@ export function sheetArrays(cell: number): ShapeArrays {
   return { positions, normals, uvs, indices }
 }
 
-/** A flat card facing the viewer, its middle at the origin. */
-function cardArrays(wide: number, tall: number): ShapeArrays {
-  const w = wide / 2, h = tall / 2
-  return {
-    positions: new Float32Array([-w, h, 0, w, h, 0, -w, -h, 0, w, -h, 0]),
-    normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
-    uvs: new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
-    indices: new Uint32Array([0, 2, 1, 1, 2, 3]),
-  }
-}
-
 // ── brought up to be read ─────────────────────────────────────────────
 
 /** A box in the artifact's units. */
@@ -320,6 +324,27 @@ const countIn = (count: number, locale: string): string => {
   try { return new Intl.NumberFormat(locale).format(count) } catch { return String(count) }
 }
 
+/**
+ * What a sheaf says it painted (version 4), for the page's mirror: what it is
+ * while its sheets are being read; the invitation while it holds none; how
+ * many it holds, at rest; the sheet drawn up to be read, its day, and that a
+ * second press opens it; the sheet being opened.
+ */
+export function sheafSpoken(
+  read: SheafRead | null, handling: SheafHandling,
+  word: (key: string, params?: Record<string, string | number>) => string, locale: string,
+): DecorSpoken {
+  if (!read) return { title: word(SHEAF_KEYS.label) }
+  if (read.count === 0 || read.sheets.length === 0) return { title: word(SHEAF_KEYS.empty) }
+  const at = handling.opening ?? handling.lifted
+  const sheet = handling.fanned && at !== null ? read.sheets[at] : undefined
+  if (!sheet) return { title: word(SHEAF_KEYS.holds, { count: countIn(read.count, locale) }) }
+  const cigar = sheet.cigar || word(SHEAF_KEYS.unnamed)
+  const day = faceDay(sheet.when, locale)
+  const title = word(handling.opening !== null ? SHEAF_KEYS.opening : SHEAF_KEYS.reading, { cigar })
+  return day ? { title, date: day, datetime: faceDatetime(sheet.when) } : { title }
+}
+
 /** Make one sheaf. `sourceOf` is where its sheets come from: the hive's own
  *  by default, the cigar's record asked of the scene where one hosts it; a
  *  spec or a harness hands in its own. */
@@ -357,6 +382,13 @@ export function makeSheaf(
     : SHEAF_AT_REST
   let openedAt = -1
   let reading = 0
+  /** When a press waiting for sheets came, when its riffle settles, when a
+   *  press was handed to the scene as a way in: scene seconds, or -1. */
+  let waitingSince = -1
+  let nudgedUntil = -1
+  let enteredAt = -1
+  /** Whether a pointer is over it, so a riffle a press made settles only where none is. */
+  let pointed = false
 
   const mesh = (geometry: P.Geometry3D, material: P.BaseMaterial3D, parent: P.Container3D, label: string): P.Mesh3D => {
     const made = new p3d.Mesh3D({ geometry, material, parent, castShadow: false, receiveShadow: false, eventMode: 'static', hitVolume: 'geometry' })
@@ -371,7 +403,6 @@ export function makeSheaf(
   const atlas: PaintCanvas = blankCanvas(cell.w * ATLAS.across, cell.h * ATLAS.down)
   const atlasTexture: Texture = owned.texture(canvasTexture({ pixi }, atlas.canvas, { repeat: false }))
   const maps = tier === 'low' ? null : paintMaterialMaps('paper', { tint: 'sheet', size: 128, seed: FIBRE_SEED })
-  const fibre = fibrePattern(atlas.ctx, maps)
   const measurer = canvasMeasurer(blankCanvas(1, 1).ctx)
   // Paper as the kit makes it and the scroll wears it (no gloss), its
   // deckled edge cut out of each sheet.
@@ -427,14 +458,14 @@ export function makeSheaf(
   }
   showPin(props.pin)
 
-  // The slip hung on the pin: its hole lies under the eyelet.
-  const tagCanvas = blankCanvas(TAG.wide, TAG.tall)
+  // The slip hung on the pin, the kit's paper tag: its hole lies under the eyelet.
+  const tagCanvas = blankCanvas(SLIP.wide, SLIP.tall)
   const tagTexture: Texture = owned.texture(canvasTexture({ pixi }, tagCanvas.canvas, { repeat: false }))
   const tagShows = { baseColorTexture: tagTexture, doubleSided: true, alphaMode: 'mask' as const, alphaCutoff: 0.5 }
   const tagMat = owned.thing(materialPath('paper', support, { tier }) === 'full'
     ? new p3d.Material3D({ ...tagShows, roughness: 1, metallic: 0, specular: { factor: 0.18 } })
     : new p3d.PhongMaterial({ ...tagShows, shininess: 4, specularStrength: 0 }))
-  const tag = mesh(shape(cardArrays(SHEAF_SLIP.wide, SHEAF_SLIP.tall)), tagMat, lifted, 'journal:sheaf:tag')
+  const tag = mesh(shape(flatQuad(SHEAF_SLIP.wide, SHEAF_SLIP.tall)), tagMat, lifted, 'journal:sheaf:tag')
 
   // Shadows. The bottom sheet's lies on the desk under the stack; in the fan
   // each sheet over it throws a light one of its own. Those are one shadow,
@@ -466,7 +497,7 @@ export function makeSheaf(
 
   const textureBytes = (): number => {
     const page = atlas.canvas.width * atlas.canvas.height * 4 * (4 / 3)
-    const slip = TAG.wide * TAG.tall * 4 * (4 / 3)
+    const slip = SLIP.wide * SLIP.tall * 4 * (4 / 3)
     return Math.round(page + slip + edgeMat.textureBytes + (pinParts.brass?.made.textureBytes ?? 0) + (pinParts.leather?.made.textureBytes ?? 0)
       + under.textureBytes + over.textureBytes)
   }
@@ -481,10 +512,10 @@ export function makeSheaf(
     atlas.ctx.clearRect(0, 0, atlas.canvas.width, atlas.canvas.height)
     faces.forEach((face, i) => {
       const layout: FaceLayout | null = face === 'blank' ? null : layoutFace(face, measurer, sayFace, lang)
-      paintFace(atlas.ctx, { x: (i % ATLAS.across) * cell.w, y: Math.floor(i / ATLAS.across) * cell.h, w: cell.w, h: cell.h }, layout, fibre, look, i + 1, tierNow() === 'low')
+      paintFace(atlas.ctx, { x: (i % ATLAS.across) * cell.w, y: Math.floor(i / ATLAS.across) * cell.h, w: cell.w, h: cell.h }, layout, maps, look, i + 1, tierNow() === 'low')
     })
     refreshTexture(atlasTexture)
-    paintTag(tagCanvas.ctx, layoutSlip(countIn(read?.count ?? 0, lang), word(SHEAF_KEYS.slip), measurer), look)
+    paintHungTag(tagCanvas.ctx, layoutHungTag(countIn(read?.count ?? 0, lang), word(SHEAF_KEYS.slip), measurer, SLIP_PX_PER_UNIT, SLIP_SIZE), { mark: 'hole', cut: 'round' }, look, SLIP_SIZE)
     refreshTexture(tagTexture)
   }
   // Paint again once the hands are in: a measure taken while a fallback
@@ -651,10 +682,20 @@ export function makeSheaf(
   }
   const readable = (): number => read?.sheets.length ?? 0
 
+  /** A press with no sheet to show: a riffle at once, the sheets read again,
+   *  and the press carried out if they come in time. */
+  const nudge = (): void => {
+    waitingSince = now
+    nudgedUntil = now + NUDGE_FOR
+    if (!handling.fanned && !handling.riffled) handle({ ...handling, riffled: true }, calm() ? 0 : motionFor(false).state / 1000)
+    reread()
+  }
+
   /** A press on sheet `index` (null: on anything else), as `pressed` reads it. */
   const press = (index: number | null): void => {
     const n = readable()
-    if (n === 0) return
+    if (n === 0) { nudge(); return }
+    waitingSince = -1
     const { next, open } = pressed(handling, index, n)
     if (next === handling) return
     handle(next)
@@ -672,6 +713,10 @@ export function makeSheaf(
     // A sheet that is gone cannot stay lifted.
     if (handling.fanned && (readable() === 0 || (handling.lifted ?? 0) >= readable())) handle(readable() ? pressed(SHEAF_AT_REST, 0, readable()).next : SHEAF_AT_REST, 0)
     else if (!handling.fanned && (scene?.level ?? 0) > 0 && readable() > 0) handle(pressed(SHEAF_AT_REST, 0, readable()).next, 0)
+    // A press that waited for these sheets is carried out now.
+    const waited = waitingSince >= 0 && now - waitingSince <= WAIT_FOR_SHEETS
+    waitingSince = -1
+    if (waited && !handling.fanned && readable() > 0) press(null)
     paint()
     poseAll(0)
     show()
@@ -728,12 +773,23 @@ export function makeSheaf(
     get handling() { return handling },
     get showing() { return props },
     get read() { return read },
+    get spoken() { return sheafSpoken(read, handling, word, locale()) },
     get textureBytes() { return textureBytes() },
     get reached() { return lifted.scale.x },
 
     update(_seconds: number, time: number): void {
       if (gone) return
       now = time
+      // A riffle a press made settles back, unless a pointer is over it.
+      if (nudgedUntil >= 0 && now >= nudgedUntil) {
+        nudgedUntil = -1
+        if (!pointed && !handling.fanned && handling.riffled) handle({ ...handling, riffled: false }, calm() ? 0 : motionFor(false).state / 1000 * 1.6)
+      }
+      // A press the scene took as a way in that led nowhere: it is spread here.
+      if (enteredAt >= 0 && now - enteredAt >= ENTER_GRACE) {
+        enteredAt = -1
+        if (!handling.fanned) press(null)
+      }
       // An opened sheet has gone where it was opened: the rest are gathered.
       if (handling.opening !== null && openedAt >= 0 && now - openedAt >= travel() + OPENED_FOR) {
         openedAt = -1
@@ -748,7 +804,7 @@ export function makeSheaf(
       if (!handling.fanned) {
         // One press in, where the scene has a depth for it; else it is
         // brought up and spread here.
-        if ((scene?.level ?? 0) === 0 && scene?.enter?.()) return
+        if ((scene?.level ?? 0) === 0 && scene?.enter?.()) { enteredAt = now; return }
         press(index)
         return
       }
@@ -756,6 +812,10 @@ export function makeSheaf(
     },
 
     hovered(on: boolean): void {
+      pointed = on
+      // A sheaf that read nothing reads again when a hand comes near: the
+      // hive's services may have come since (milestone 2).
+      if (on && !gone && readable() === 0) reread()
       if (gone || handling.fanned || handling.riffled === on) return
       handle({ ...handling, riffled: on }, calm() ? 0 : motionFor(false).state / 1000 * 1.6)
     },

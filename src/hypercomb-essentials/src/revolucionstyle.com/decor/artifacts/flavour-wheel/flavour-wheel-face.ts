@@ -78,6 +78,7 @@ import {
   type LiftedSlice, type PageBox, type RimLayout, type WheelHit, type WheelRadii,
 } from './flavour-wheel-geometry.js'
 import { FOIL, sliceTones, type SliceTones } from './flavour-wheel-tones.js'
+import { TAG_CSS, dressTag, leanTag, setTagAt, setTagChosen, setTagNear, stillTag } from '../../kit/parts/tag/tag-page.js'
 import { WHEEL_KEYS, wheelWord, type WheelAsk } from './flavour-wheel-words.js'
 
 export { LIFT } from './flavour-wheel-geometry.js'
@@ -107,6 +108,12 @@ export interface WheelFaceOptions {
   /** The turn it opens at; left out, the first chosen flavour's family, or
    *  the first family. */
   readonly turn?: number
+  /** It is shown at once, and fitted then (the wheel's bee): it is drawn
+   *  once, at its first `fit`, in the rings for the size it is shown at (never
+   *  first at the printed size and again at a phone's), and its paper's fibre
+   *  is laid a frame after the disc is first painted, so the disc comes up
+   *  first (W3-R16: the make budget on a phone). */
+  readonly shownAtOnce?: boolean
 }
 
 /** How far a press may wander before it is a drag (the old wheel's 6 px). */
@@ -159,8 +166,9 @@ function fibreTile(): string {
 }
 
 /** The custom properties a face draws with: the look's roles, the hues'
- *  paper, the paper's and the brass's tints, the foil, the fibre. */
-function faceVars(look: Look): string {
+ *  paper, the paper's and the brass's tints, the foil, the fibre (as
+ *  `fibre` says: its tile, or none until it is laid). */
+function faceVars(look: Look, fibre: string): string {
   const brass = MATERIAL_TINT.brass
   return [
     lookVars(look),
@@ -171,7 +179,7 @@ function faceVars(look: Look): string {
     `--fw-brass-base:${brass.base}`,
     `--fw-brass-shade:${brass.shade}`,
     `--fw-brass-shine:${soften(brass.bright, 0.45, look)}`,
-    `--fw-fibre:url("${fibreTile()}")`,
+    `--fw-fibre:${fibre}`,
   ].join(';')
 }
 
@@ -184,7 +192,7 @@ function faceCss(look: Look): string {
   const resting = capped('rest', look)
   const brassFace = `linear-gradient(to bottom,var(--fw-brass-bright),var(--fw-brass-base) 55%,var(--fw-brass-shade))`
   const engraved = `0 ${rem(0.0625)} 0 var(--fw-brass-shine)`
-  return `
+  return `${TAG_CSS}
 .fw-face{position:relative;display:flex;align-items:stretch;justify-content:center;margin:auto;max-width:100%;color:${lookVar('inkPlain')};font:${fontOf('body')};transform-origin:50% 50%}
 .fw-disc{position:relative;z-index:1;flex:0 0 auto;align-self:center;width:min(42rem,calc(100vw - 30rem),calc(100vh - 2rem));aspect-ratio:1;border-radius:50%;box-shadow:${lifted};background:var(--fw-paper);touch-action:none}
 .fw-svg{display:block;width:100%;height:100%;border-radius:50%;cursor:grab;outline:none}
@@ -208,19 +216,12 @@ function faceCss(look: Look): string {
 .fw-list li.is-chosen,.fw-list li.is-hover,.fw-list li:hover{filter:${cappedDrop('lifted', look)}}
 .fw-list li.is-notch::before{content:'';position:absolute;left:${rem(-1)};top:50%;width:${rem(0.875)};height:${rem(1.125)};margin-top:${rem(-0.5625)};background:${lookVar('inkLoud')};clip-path:polygon(0 0,100% 50%,0 100%)}
 .fw-list li:focus-within{${focusRingCased(look)}}
-.fw-tag{position:relative;display:flex;align-items:center;gap:${rem(SPACE.sm)};box-sizing:border-box;min-height:${rem(TOUCH_MIN_REM)};min-width:${rem(9)};max-width:${rem(12.5)};padding:${rem(SPACE.xs)} ${rem(SPACE.lg + 0.25)} ${rem(SPACE.xs)} ${rem(1.5)};background-color:var(--fw-paper);background-image:var(--fw-fibre);background-size:${rem(10)} ${rem(10)};color:var(--ink-on-paper);font:${fontOf('control')};cursor:pointer;user-select:none;clip-path:polygon(${rem(0.625)} 0,100% 0,100% 100%,${rem(0.625)} 100%,0 calc(100% - ${rem(0.625)}),0 ${rem(0.625)});transform:perspective(30rem) rotate(var(--tilt,0deg)) rotateX(calc(var(--ty,0) * -9deg)) rotateY(calc(var(--tx,0) * 9deg));transition:transform ${state},translate ${state}}
-.fw-tag::before{content:'';position:absolute;left:${rem(0.5)};top:50%;width:${rem(0.4375)};height:${rem(0.4375)};margin-top:${rem(-0.21875)};border-radius:50%;background:${lookVar('ground')};box-shadow:inset ${rem(0.03125)} ${rem(0.0625)} ${rem(0.0625)} ${shadow(FACE_SHADOW, look)},0 0 0 ${rem(0.125)} var(--fw-edge)}
-.fw-tag::after{content:'';position:absolute;right:0;top:0;bottom:0;width:${rem(0.5)};background:transparent;transform:scaleX(0);transform-origin:100% 50%;transition:transform ${state}}
-.fw-tag.is-chosen{translate:0 ${rem(-0.1875)}}
-.fw-tag.is-chosen::after{background:var(--fw-foil);border-left:${rem(0.125)} solid ${lookVar('inkLoud')};transform:scaleX(1)}
-.fw-tag.is-hover,.fw-list li:hover .fw-tag{translate:0 ${rem(-0.125)}}
-.fw-tag.is-chosen.is-hover,.fw-list li:hover .fw-tag.is-chosen{translate:0 ${rem(-0.25)}}
-.fw-tag.is-notch .fw-tag-name{font-weight:600}
+.fw-tag{--hc-tag-paper:var(--fw-paper);--hc-tag-stock:none;--hc-tag-fibre:var(--fw-fibre);--hc-tag-fibre-size:${rem(10)} ${rem(10)};--hc-tag-ink:var(--ink-on-paper);--hc-tag-ring:var(--fw-edge);--hc-tag-foil:var(--fw-foil);--hc-tag-shadow:none;flex-direction:row;align-items:center;gap:${rem(SPACE.sm)};min-width:${rem(9)};max-width:${rem(12.5)};user-select:none}
 .fw-check{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
 .fw-tag-name{flex:1 1 auto;overflow-wrap:anywhere;hyphens:auto}
 .fw-flight{position:fixed;left:0;top:0;width:${rem(0.75)};height:${rem(0.75)};border-radius:50%;background:var(--hue);pointer-events:none;box-shadow:${capped('contact', look)}}
 .fw-face.is-calm *,.fw-face.is-calm{transition-duration:0ms!important}
-.fw-face.is-calm .fw-tag{transform:rotate(var(--tilt,0deg))}
+.fw-face.is-calm .fw-tag{--hc-tag-lean-x:0deg;--hc-tag-lean-y:0deg}
 @media ${NARROW_MEDIA}{
 .fw-face{flex-direction:column;align-items:center}
 .fw-disc{width:min(calc(100vw - 1rem),26rem,calc(100vh - 20rem));min-width:min(calc(100vw - 1rem),16rem)}
@@ -229,8 +230,7 @@ function faceCss(look: Look): string {
 .fw-list{position:relative;inset:auto;display:flex;flex-direction:column;align-items:center;margin-top:${rem(SPACE.md)};pointer-events:auto}
 .fw-list li{position:relative;margin-top:${rem(-0.25)};transform:translateX(var(--fan-x,0)) rotate(var(--fan-turn,0deg))}
 .fw-tag{min-height:${rem(3)};min-width:${rem(13)};max-width:${rem(17)}}
-.fw-tag.is-notch{translate:${rem(0.5)} 0}
-.fw-tag.is-notch.is-chosen{translate:${rem(0.5)} ${rem(-0.1875)}}
+.fw-list li.is-notch .fw-tag{margin-inline-start:${rem(0.5)}}
 }`
 }
 
@@ -363,6 +363,12 @@ export class FlavourWheelFace {
   #written = 0
   #lifting: Animation | null = null
   #gone = false
+  /** Made and not yet shown: what the first `reopen` would draw is already drawn. */
+  #fresh = true
+  /** Made to be drawn at its first `fit` (`shownAtOnce`), and not drawn yet. */
+  #undrawn = false
+  /** The fibre's tile, until it is laid (`shownAtOnce`: a frame after the first paint). */
+  #fibre: (() => void) | null = null
   readonly #changed = (): void => { this.refresh() }
 
   constructor(document: Document, options: WheelFaceOptions) {
@@ -379,7 +385,12 @@ export class FlavourWheelFace {
 
     // ── the sheet ──
     this.element = el(document, 'div', 'fw-face')
-    this.element.setAttribute('style', faceVars(look))
+    const shownAtOnce = !!options.shownAtOnce
+    // The fibre's tile is made once (it is a small SVG of noise), and laid
+    // over the paper at once, or a frame after the first paint.
+    const fibre = fibreTile()
+    const vars = faceVars(look, shownAtOnce ? 'none' : `url("${fibre}")`)
+    this.element.setAttribute('style', vars)
     if (this.#calm) this.element.classList.add('is-calm')
     const style = el(document, 'style')
     style.textContent = faceCss(look)
@@ -391,7 +402,7 @@ export class FlavourWheelFace {
       class: 'fw-svg', viewBox: `0 0 ${VIEW} ${VIEW}`, role: 'slider', tabindex: '0',
       'aria-valuemin': '1', 'aria-valuemax': String(SLICES.length),
     }) as SVGSVGElement
-    this.#svg.setAttribute('style', faceVars(look))
+    this.#svg.setAttribute('style', vars)
     if (this.#calm) this.#svg.classList.add('is-calm')
     const svgStyle = svgEl(document, 'style')
     svgStyle.textContent = discCss(id)
@@ -416,10 +427,17 @@ export class FlavourWheelFace {
     this.#slicesLayer = svgEl(document, 'g', { class: 'fw-slices' }) as SVGGElement
     this.#svg.append(this.#rot)
     // The card's fibre, over the print as it would be on card stock.
-    this.#svg.append(svgEl(document, 'image', {
-      class: 'fw-fibre', href: fibreTile(), x: '0', y: '0', width: String(VIEW), height: String(VIEW),
+    const grain = svgEl(document, 'image', {
+      class: 'fw-fibre', x: '0', y: '0', width: String(VIEW), height: String(VIEW),
       preserveAspectRatio: 'none', 'clip-path': `url(#${id}-card)`,
-    }))
+    })
+    const layFibre = (): void => {
+      grain.setAttribute('href', fibre)
+      for (const target of [this.element, this.#svg]) target.style.setProperty('--fw-fibre', `url("${fibre}")`)
+    }
+    if (shownAtOnce) this.#fibre = layFibre
+    else grain.setAttribute('href', fibre)
+    this.#svg.append(grain)
     // The index, at three o'clock, in the paper's margin: standing still
     // while the disc turns, clear of every word printed on the disc.
     this.#pointer = svgEl(document, 'path', { class: 'fw-notch-pointer' })
@@ -479,7 +497,8 @@ export class FlavourWheelFace {
     const opening = options.turn ?? this.#openingTurn()
     this.#turn = this.#target = around(opening)
     this.#words()
-    this.#draw()
+    if (shownAtOnce) this.#undrawn = true
+    else this.#draw()
   }
 
   // ── what it reads ──
@@ -510,6 +529,7 @@ export class FlavourWheelFace {
       const flavour = tag.dataset['flavour'] ?? ''
       const chosen = this.#service.isSelected(flavour)
       tag.classList.toggle('is-chosen', chosen)
+      setTagChosen(tag, chosen)
       tag.parentElement?.classList.toggle('is-chosen', chosen)
       const check = tag.querySelector('input')
       if (check) check.checked = chosen
@@ -538,16 +558,26 @@ export class FlavourWheelFace {
   fit(): void {
     if (this.#gone) return
     const width = this.#svg.getBoundingClientRect().width
+    const undrawn = this.#undrawn
+    this.#undrawn = false
     if (width > 0) {
       this.#scale = width / VIEW
       const radii = this.#ringsFor(this.#scale)
-      if (radii !== this.#radii) {
+      if (radii !== this.#radii || undrawn) {
         this.#radii = radii
         this.#draw()
       } else this.#layRims()
       this.#write()
-    }
+    } else if (undrawn) this.#draw()
     this.#layTags()
+    // Drawn and about to be painted: its fibre is laid on the frame after.
+    const fibre = this.#fibre
+    if (fibre) {
+      this.#fibre = null
+      const view = this.#document.defaultView
+      if (typeof view?.requestAnimationFrame === 'function') view.requestAnimationFrame(() => view.requestAnimationFrame(() => { if (!this.#gone) fibre() }))
+      else fibre()
+    }
   }
 
   // ── drawing ──
@@ -772,6 +802,7 @@ export class FlavourWheelFace {
     for (const tag of this.#list.querySelectorAll<HTMLLabelElement>('.fw-tag')) {
       const here = tag.dataset['flavour'] === slice.id
       tag.classList.toggle('is-notch', here)
+      setTagAt(tag, here)
       tag.parentElement?.classList.toggle('is-notch', here)
     }
     this.#describeStation()
@@ -832,9 +863,12 @@ export class FlavourWheelFace {
       tag.dataset['index'] = String(slice.index)
       tonesOn(tag, tones, hue)
       tag.style.setProperty('--ink-on-paper', flavourInk(family.id))
-      // Laid down by hand: each a little off straight, never the same way
-      // twice in a row; on a phone fanned like cards from a hand.
-      tag.style.setProperty('--tilt', `${r2((at % 2 ? 1 : -1) * (1.6 + ((at * 7) % 5) * 0.2))}deg`)
+      // The kit's paper tag, its string through a brass eyelet (drawn, not a
+      // hole punched through: nothing behind the tag reads through it, over a
+      // page least of all). Laid down by hand: each a little off straight,
+      // never the same way twice in a row; on a phone fanned like cards from
+      // a hand.
+      dressTag(tag, { words: slice.id, mark: 'eyelet', cut: 'cut' }, { hang: (at % 2 ? 1 : -1) * (1.6 + ((at * 7) % 5) * 0.2) })
       const spread = middle > 0 ? (at - middle) / middle : 0
       item.style.setProperty('--fan-x', `${r2((0.3 - spread * spread * 0.6) * 1.5)}rem`)
       item.style.setProperty('--fan-turn', `${r2(spread * 1.8)}deg`)
@@ -849,14 +883,15 @@ export class FlavourWheelFace {
       const chosen = check.checked
       const notch = slice.index === this.#notch
       tag.classList.toggle('is-chosen', chosen)
+      setTagChosen(tag, chosen)
       item.classList.toggle('is-chosen', chosen)
       tag.classList.toggle('is-notch', notch)
+      setTagAt(tag, notch)
       item.classList.toggle('is-notch', notch)
       item.addEventListener('pointerenter', () => { this.#hoverOn(slice.index) })
       item.addEventListener('pointerleave', () => {
         this.#hoverOn(-1)
-        tag.style.removeProperty('--tx')
-        tag.style.removeProperty('--ty')
+        stillTag(tag)
       })
       item.append(tag)
       this.#list.append(item)
@@ -929,12 +964,7 @@ export class FlavourWheelFace {
   readonly #tip = (event: PointerEvent): void => {
     if (this.#calm || event.pointerType === 'touch') return
     const tag = (event.target as Element | null)?.closest?.('.fw-tag') as HTMLElement | null
-    if (!tag) return
-    const box = tag.getBoundingClientRect()
-    if (!(box.width > 0)) return
-    const clamp = (value: number): number => Math.max(-1, Math.min(1, value))
-    tag.style.setProperty('--tx', r2(clamp((event.clientX - box.left - box.width / 2) / (box.width / 2))))
-    tag.style.setProperty('--ty', r2(clamp((event.clientY - box.top - box.height / 2) / (box.height / 2))))
+    if (tag) leanTag(tag, event)
   }
 
   /** A token of the flavour flies to the rivet: the count is where it went. */
@@ -963,12 +993,32 @@ export class FlavourWheelFace {
     return this.#svg.getBoundingClientRect()
   }
 
+  /** A page point (a pointer's clientX, clientY) as a point of the face,
+   *  read through the disc's own matrix on the page (`getScreenCTM`): exact
+   *  wherever the disc stands and however it is drawn there, turned, scaled
+   *  or letterboxed, as it is while it rises out of the room and while it is
+   *  set down (W3-R16: a press in the first moments after it opened landed
+   *  beside where it was aimed, read against the box round a turned disc).
+   *  Where the page keeps no matrix (no layout), its box. */
+  #point(clientX: number, clientY: number): { x: number; y: number } | null {
+    const matrix = typeof this.#svg.getScreenCTM === 'function' ? this.#svg.getScreenCTM() : null
+    if (matrix) {
+      const { a, b, c, d, e, f } = matrix
+      const det = a * d - b * c
+      if ([a, b, c, d, e, f].every(Number.isFinite) && Math.abs(det) > 1e-9 && Number.isFinite(clientX) && Number.isFinite(clientY)) {
+        const x = clientX - e, y = clientY - f
+        return { x: (d * x - c * y) / det, y: (a * y - b * x) / det }
+      }
+    }
+    return facePoint(clientX, clientY, this.#box())
+  }
+
   /** What a page point falls on, read against the disc where it stands and
    *  as it is drawn: a slice standing out (at the notch, chosen) is what lies
    *  under the point where it has been moved to, over its neighbours and the
    *  band. */
   hitAt(clientX: number, clientY: number): WheelHit | null {
-    const at = facePoint(clientX, clientY, this.#box())
+    const at = this.#point(clientX, clientY)
     if (!at) return null
     const lifted: LiftedSlice[] = []
     if (this.#notch >= 0) lifted.push({ index: this.#notch, lift: this.#liftOf(this.#notch) })
@@ -985,12 +1035,14 @@ export class FlavourWheelFace {
     this.#slices[this.#hover]?.group.classList.remove('is-hover')
     for (const tag of this.#list.querySelectorAll<HTMLLabelElement>('.fw-tag.is-hover')) {
       tag.classList.remove('is-hover')
+      setTagNear(tag, false)
       tag.parentElement?.classList.remove('is-hover')
     }
     this.#hover = index
     this.#slices[index]?.group.classList.add('is-hover')
     const tag = this.#list.querySelector<HTMLLabelElement>(`.fw-tag[data-index="${index}"]`)
     tag?.classList.add('is-hover')
+    if (tag) setTagNear(tag, true)
     tag?.parentElement?.classList.add('is-hover')
   }
 
@@ -1017,7 +1069,7 @@ export class FlavourWheelFace {
       if (!event.isPrimary && press.moved && press.id !== event.pointerId) return
       this.#drop()
     }
-    const at = facePoint(event.clientX, event.clientY, this.#box())
+    const at = this.#point(event.clientX, event.clientY)
     // The pointer is NOT captured here: a press that never moves is a tap,
     // and the slice it lands on is the one under it (invariant 4).
     this.#press = {
@@ -1050,7 +1102,7 @@ export class FlavourWheelFace {
       this.#svg.classList.add('is-turning')
       this.#hoverOn(-1)
     }
-    const at = facePoint(event.clientX, event.clientY, this.#box())
+    const at = this.#point(event.clientX, event.clientY)
     if (!at) return
     this.#stop()
     const turn = held.turn + (around(angleOf(at.x, at.y) - held.angle + 180) - 180)
@@ -1185,9 +1237,21 @@ export class FlavourWheelFace {
     if (this.#gone) return
     this.#drop()
     this.#scrolled = 0
+    const fresh = this.#fresh
+    this.#fresh = false
+    const turn = around(this.#openingTurn())
+    // Every word it says is read afresh.
     this.#words()
-    this.#turn = this.#target = around(this.#openingTurn())
+    // Made a moment ago for this very opening: the disc is drawn as it opens
+    // (or is drawn at the first fit), and is not drawn twice.
+    if (fresh && turn === this.#turn) {
+      this.#stop()
+      if (!this.#undrawn) this.refresh()
+      return
+    }
+    this.#turn = this.#target = turn
     this.#stop()
+    if (this.#undrawn) return
     this.#draw()
   }
 

@@ -12,7 +12,10 @@
     "journal.sheaf.next": "Lift the next sheet",
     "journal.sheaf.previous": "Lift the sheet before",
     "journal.sheaf.open": "Open the lifted sheet",
-    "journal.sheaf.gather": "Gather the sheets"
+    "journal.sheaf.gather": "Gather the sheets",
+    "journal.sheaf.holds": "Earlier sheets: {count}",
+    "journal.sheaf.reading": "{cigar}, drawn up to be read. Press the sheet again to open its entry.",
+    "journal.sheaf.opening": "Opening {cigar}"
   },
   "ja": {
     "journal.sheaf.label": "これまでのシートの束",
@@ -27,7 +30,10 @@
     "journal.sheaf.next": "次のシートを持ち上げる",
     "journal.sheaf.previous": "前のシートを持ち上げる",
     "journal.sheaf.open": "持ち上げたシートを開く",
-    "journal.sheaf.gather": "シートをまとめる"
+    "journal.sheaf.gather": "シートをまとめる",
+    "journal.sheaf.holds": "これまでのシート：{count}",
+    "journal.sheaf.reading": "{cigar}を読めるように持ち上げました。もう一度シートを押すとエントリーが開きます。",
+    "journal.sheaf.opening": "{cigar}を開いています"
   },
   "zh": {
     "journal.sheaf.label": "一叠往日的纸",
@@ -42,7 +48,10 @@
     "journal.sheaf.next": "拿起下一张",
     "journal.sheaf.previous": "拿起上一张",
     "journal.sheaf.open": "打开拿起的那张纸",
-    "journal.sheaf.gather": "把纸收拢"
+    "journal.sheaf.gather": "把纸收拢",
+    "journal.sheaf.holds": "之前的纸页：{count}",
+    "journal.sheaf.reading": "{cigar}已拿起以便阅读。再按一次这页纸即可打开它的条目。",
+    "journal.sheaf.opening": "正在打开{cigar}"
   },
   "es": {
     "journal.sheaf.label": "un fajo de hojas anteriores",
@@ -57,7 +66,10 @@
     "journal.sheaf.next": "Levantar la hoja siguiente",
     "journal.sheaf.previous": "Levantar la hoja anterior",
     "journal.sheaf.open": "Abrir la hoja levantada",
-    "journal.sheaf.gather": "Recoger las hojas"
+    "journal.sheaf.gather": "Recoger las hojas",
+    "journal.sheaf.holds": "Hojas anteriores: {count}",
+    "journal.sheaf.reading": "{cigar}, levantada para leerla. Pulsa la hoja otra vez para abrir su entrada.",
+    "journal.sheaf.opening": "Abriendo {cigar}"
   },
   "ar": {
     "journal.sheaf.label": "رزمة من الأوراق السابقة",
@@ -72,7 +84,10 @@
     "journal.sheaf.next": "ارفع الورقة التالية",
     "journal.sheaf.previous": "ارفع الورقة السابقة",
     "journal.sheaf.open": "افتح الورقة المرفوعة",
-    "journal.sheaf.gather": "اجمع الأوراق"
+    "journal.sheaf.gather": "اجمع الأوراق",
+    "journal.sheaf.holds": "الأوراق السابقة: {count}",
+    "journal.sheaf.reading": "{cigar}، مرفوعة لتُقرأ. اضغط الورقة مرة أخرى لفتح مدخلها.",
+    "journal.sheaf.opening": "جارٍ فتح {cigar}"
   },
   "pt": {
     "journal.sheaf.label": "um maço de folhas anteriores",
@@ -87,7 +102,10 @@
     "journal.sheaf.next": "Levantar a próxima folha",
     "journal.sheaf.previous": "Levantar a folha anterior",
     "journal.sheaf.open": "Abrir a folha levantada",
-    "journal.sheaf.gather": "Juntar as folhas"
+    "journal.sheaf.gather": "Juntar as folhas",
+    "journal.sheaf.holds": "Folhas anteriores: {count}",
+    "journal.sheaf.reading": "{cigar}, erguida para ser lida. Toque na folha outra vez para abrir a entrada.",
+    "journal.sheaf.opening": "Abrindo {cigar}"
   },
   "fr": {
     "journal.sheaf.label": "une liasse de feuilles précédentes",
@@ -102,7 +120,10 @@
     "journal.sheaf.next": "Soulever la feuille suivante",
     "journal.sheaf.previous": "Soulever la feuille précédente",
     "journal.sheaf.open": "Ouvrir la feuille soulevée",
-    "journal.sheaf.gather": "Rassembler les feuilles"
+    "journal.sheaf.gather": "Rassembler les feuilles",
+    "journal.sheaf.holds": "Feuilles précédentes : {count}",
+    "journal.sheaf.reading": "{cigar}, soulevée pour être lue. Appuyez de nouveau sur la feuille pour ouvrir son entrée.",
+    "journal.sheaf.opening": "Ouverture de {cigar}"
   },
   "de": {
     "journal.sheaf.label": "ein Bündel früherer Blätter",
@@ -117,7 +138,10 @@
     "journal.sheaf.next": "Nächstes Blatt anheben",
     "journal.sheaf.previous": "Vorheriges Blatt anheben",
     "journal.sheaf.open": "Angehobenes Blatt öffnen",
-    "journal.sheaf.gather": "Blätter zusammenlegen"
+    "journal.sheaf.gather": "Blätter zusammenlegen",
+    "journal.sheaf.holds": "Frühere Blätter: {count}",
+    "journal.sheaf.reading": "{cigar}, zum Lesen hochgenommen. Drücke das Blatt noch einmal, um seinen Eintrag zu öffnen.",
+    "journal.sheaf.opening": "{cigar} wird geöffnet"
   },
   "ko": {
     "journal.sheaf.label": "이전 종이 묶음",
@@ -132,7 +156,10 @@
     "journal.sheaf.next": "다음 종이 들어 올리기",
     "journal.sheaf.previous": "앞 종이 들어 올리기",
     "journal.sheaf.open": "들어 올린 종이 열기",
-    "journal.sheaf.gather": "종이 모으기"
+    "journal.sheaf.gather": "종이 모으기",
+    "journal.sheaf.holds": "이전 시트: {count}",
+    "journal.sheaf.reading": "{cigar}, 읽을 수 있게 들어 올렸습니다. 시트를 한 번 더 누르면 항목이 열립니다.",
+    "journal.sheaf.opening": "{cigar} 여는 중"
   },
   "ru": {
     "journal.sheaf.label": "стопка прежних листов",
@@ -147,7 +174,10 @@
     "journal.sheaf.next": "Поднять следующий лист",
     "journal.sheaf.previous": "Поднять предыдущий лист",
     "journal.sheaf.open": "Открыть поднятый лист",
-    "journal.sheaf.gather": "Собрать листы"
+    "journal.sheaf.gather": "Собрать листы",
+    "journal.sheaf.holds": "Прежние листы: {count}",
+    "journal.sheaf.reading": "{cigar}: лист поднят, чтобы его прочесть. Нажмите на лист ещё раз, чтобы открыть запись.",
+    "journal.sheaf.opening": "Открывается {cigar}"
   },
   "hi": {
     "journal.sheaf.label": "पिछले कागज़ों की एक गड्डी",
@@ -162,7 +192,10 @@
     "journal.sheaf.next": "अगला कागज़ उठाएँ",
     "journal.sheaf.previous": "पिछला कागज़ उठाएँ",
     "journal.sheaf.open": "उठाया हुआ कागज़ खोलें",
-    "journal.sheaf.gather": "कागज़ समेटें"
+    "journal.sheaf.gather": "कागज़ समेटें",
+    "journal.sheaf.holds": "पिछले पन्ने: {count}",
+    "journal.sheaf.reading": "{cigar}, पढ़ने के लिए उठाया गया। इसकी प्रविष्टि खोलने के लिए पन्ने को फिर से दबाएँ।",
+    "journal.sheaf.opening": "{cigar} खुल रहा है"
   },
   "id": {
     "journal.sheaf.label": "seikat lembaran terdahulu",
@@ -177,7 +210,10 @@
     "journal.sheaf.next": "Angkat lembaran berikutnya",
     "journal.sheaf.previous": "Angkat lembaran sebelumnya",
     "journal.sheaf.open": "Buka lembaran yang diangkat",
-    "journal.sheaf.gather": "Kumpulkan lembaran"
+    "journal.sheaf.gather": "Kumpulkan lembaran",
+    "journal.sheaf.holds": "Lembaran terdahulu: {count}",
+    "journal.sheaf.reading": "{cigar}, diangkat untuk dibaca. Tekan lembaran itu sekali lagi untuk membuka entrinya.",
+    "journal.sheaf.opening": "Membuka {cigar}"
   },
   "tr": {
     "journal.sheaf.label": "önceki kâğıtlardan bir deste",
@@ -192,7 +228,10 @@
     "journal.sheaf.next": "Sonraki kâğıdı kaldır",
     "journal.sheaf.previous": "Önceki kâğıdı kaldır",
     "journal.sheaf.open": "Kaldırılan kâğıdı aç",
-    "journal.sheaf.gather": "Kâğıtları topla"
+    "journal.sheaf.gather": "Kâğıtları topla",
+    "journal.sheaf.holds": "Önceki sayfalar: {count}",
+    "journal.sheaf.reading": "{cigar}, okunmak üzere kaldırıldı. Kaydını açmak için sayfaya bir kez daha basın.",
+    "journal.sheaf.opening": "{cigar} açılıyor"
   },
   "it": {
     "journal.sheaf.label": "un fascio di fogli precedenti",
@@ -207,6 +246,9 @@
     "journal.sheaf.next": "Solleva il foglio successivo",
     "journal.sheaf.previous": "Solleva il foglio precedente",
     "journal.sheaf.open": "Apri il foglio sollevato",
-    "journal.sheaf.gather": "Raccogli i fogli"
+    "journal.sheaf.gather": "Raccogli i fogli",
+    "journal.sheaf.holds": "Fogli precedenti: {count}",
+    "journal.sheaf.reading": "{cigar}, sollevato per essere letto. Premi di nuovo il foglio per aprire la sua voce.",
+    "journal.sheaf.opening": "Apertura di {cigar}"
   }
 }

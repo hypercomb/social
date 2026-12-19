@@ -25,12 +25,13 @@ import { DECOR_REGISTRY_KEY, DecorRegistry, JOURNAL_VIEW, conformDecor, decorRol
 import type { TextMeasurer } from '../../kit/text-layout.js'
 import { LOOK } from '../../look/journal-look.js'
 import type { EntryRead } from '../../../journal/entry/journal-store.js'
-import { FACE, FACE_FOOT, FACE_MARGIN, FACE_MEASURE, TAG, faceDay, layoutFace, layoutSlip } from './sheaf-face.js'
+import { layoutHungTag } from '../../kit/parts/tag/tag-paint.js'
+import { FACE, FACE_FOOT, FACE_MARGIN, FACE_MEASURE, FACE_WHEN_MAX, SLIP, SLIP_PX_PER_UNIT, SLIP_SIZE, faceDatetime, faceDay, layoutFace } from './sheaf-face.js'
 import {
   SHEAF_AT_REST, SHEAF_EXTENT, SHEAF_FAN, SHEAF_FLOOR, SHEAF_HOLDS, SHEAF_PIN, fanPlace, pressed, sheetCorners, sheetMiddle, sheetPose,
   slipCorners, stepLifted, type SheafHandling,
 } from './sheaf-fan.js'
-import { SHEAF_READ, SHEAF_SCHEMA, reachFor, sheafDecor, type SheafSight } from './sheaf-decor.js'
+import { SHEAF_READ, SHEAF_SCHEMA, reachFor, sheafDecor, sheafSpoken, type SheafSight } from './sheaf-decor.js'
 import { SHEAF_SPARE, hiveSheaf, journalOf, nameDay, readSheaf, standing, type SheafHive, type SheafSheet } from './sheaf-source.js'
 import { SHEAF_KEYS, sheafEnglish, sheafWord } from './sheaf-words.js'
 import { sheafFixtures } from './sheaf.fixtures.js'
@@ -517,8 +518,17 @@ describe('a sheet\'s face', () => {
 
 // ── the slip ──────────────────────────────────────────────────────────
 
-describe('the slip on the pin', () => {
-  const room = TAG.wide - 40
+describe('the slip on the pin, the kit\'s paper tag hung from its top', () => {
+  const room = SLIP.wide - 40
+  const layoutSlip = (count: string, words: string, measurer: TextMeasurer) => {
+    const laid = layoutHungTag(count, words, measurer, SLIP_PX_PER_UNIT, SLIP_SIZE)
+    return { count: laid.words, words: laid.note, wide: laid.wide, tall: laid.tall }
+  }
+
+  it('is as large as the slip the sheaf hangs on its pin', () => {
+    const slip = layoutSlip('9', 'Earlier sheets', halfEm)
+    expect([slip.wide, slip.tall]).toEqual([SLIP.wide, SLIP.tall])
+  })
   const widthOf = (text: string, font: string): number => halfEm.width(text, font)
 
   it('sets the count large and what it counts under it, inside the slip', () => {
@@ -526,7 +536,7 @@ describe('the slip on the pin', () => {
     expect(slip.count.text).toBe('9')
     expect(slip.count.px).toBeGreaterThan(slip.words.px)
     expect(slip.words.lines.join(' ')).toBe('Earlier sheets')
-    for (const baseline of [slip.count.baseline, ...slip.words.baselines]) expect(baseline).toBeLessThan(TAG.tall)
+    for (const baseline of [slip.count.baseline, ...slip.words.baselines]) expect(baseline).toBeLessThan(SLIP.tall)
   })
 
   it('leaves a full line between the two lines of what it counts, so a tall script does not touch itself', () => {
@@ -710,5 +720,100 @@ describe('the sheaf\'s directory', () => {
       const code = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
       expect(code, path).not.toMatch(/\b(createEntry|keep\(|putResource|importTree|commit\w*\()/)
     }
+  })
+})
+
+// ── what it says ──────────────────────────────────────────────────────
+
+describe('what the sheaf says it painted (milestone 2: it said nothing)', () => {
+  const four = { sheets: [sheet({ cigar: 'Monte Verde Corona' }), sheet(), sheet(), sheet()], count: 4 }
+
+  it('says what it is while its sheets are read, and invites the first sheet where there is none', () => {
+    expect(sheafSpoken(null, SHEAF_AT_REST, say, 'en').title).toBe(sheafEnglish(SHEAF_KEYS.label))
+    expect(sheafSpoken({ sheets: [], count: 0 }, SHEAF_AT_REST, say, 'en').title).toBe(sheafEnglish(SHEAF_KEYS.empty))
+  })
+
+  it('says how many sheets it holds, at rest, in the participant\'s numbers', () => {
+    expect(sheafSpoken(four, SHEAF_AT_REST, say, 'en').title).toBe('Earlier sheets: 4')
+    expect(sheafSpoken({ ...four, count: 1200 }, SHEAF_AT_REST, say, 'de').title).toBe('Earlier sheets: 1.200')
+  })
+
+  it('names the sheet a press drew up, its day, and that a second press opens its entry', () => {
+    const spread = pressed(SHEAF_AT_REST, 0, 4)
+    const said = sheafSpoken(four, spread.next, say, 'en')
+    expect(said.title).toBe(sheafEnglish(SHEAF_KEYS.reading, { cigar: 'Monte Verde Corona' }))
+    expect(said.date).toBe(faceDay(four.sheets[0]!.when, 'en'))
+    expect(said.datetime).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    // A sheet with no cigar is said as the sheet says it.
+    expect(sheafSpoken({ ...four, sheets: [sheet({ cigar: '' })] }, spread.next, say, 'en').title)
+      .toBe(sheafEnglish(SHEAF_KEYS.reading, { cigar: sheafEnglish(SHEAF_KEYS.unnamed) }))
+    // Pressed again, it opens the entry it holds, and says so.
+    const opened = pressed(spread.next, 0, 4)
+    expect(opened.open).toBe(0)
+    expect(sheafSpoken(four, opened.next, say, 'en').title).toBe(sheafEnglish(SHEAF_KEYS.opening, { cigar: 'Monte Verde Corona' }))
+  })
+
+  it('never throws on a time an entry carries, however far off: there is just no day', () => {
+    const spread = pressed(SHEAF_AT_REST, 0, 1).next
+    for (const when of [1e13, Number.POSITIVE_INFINITY, Number.NaN, FACE_WHEN_MAX + 1, -5]) {
+      expect(faceDay(when, 'en'), String(when)).toBe('')
+      expect(faceDatetime(when), String(when)).toBe('')
+      const said = sheafSpoken({ sheets: [sheet({ when, cigar: 'Monte Verde Corona' })], count: 1 }, spread, say, 'en')
+      expect(said).toEqual({ title: sheafEnglish(SHEAF_KEYS.reading, { cigar: 'Monte Verde Corona' }) })
+      expect(() => layoutFace(sheet({ when }), halfEm, say, 'en')).not.toThrow()
+    }
+    expect(faceDatetime(FACE_WHEN_MAX)).toMatch(/^9999-12-31$|^10000-01-01$|^9999-12-3[01]$/)
+  })
+
+  it('gives the day it writes for a machine as the same local day, near midnight too', () => {
+    const was = process.env['TZ']
+    try {
+      for (const zone of ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'UTC']) {
+        process.env['TZ'] = zone
+        for (const [hour, minute] of [[0, 30], [23, 30]] as const) {
+          const when = new Date(2026, 11, 18, hour, minute).getTime() / 1000
+          expect(faceDatetime(when), `${zone} ${hour}:${minute}`).toBe('2026-12-18')
+          const said = sheafSpoken({ sheets: [sheet({ when })], count: 1 }, pressed(SHEAF_AT_REST, 0, 1).next, say, 'en')
+          expect(said.datetime, zone).toBe('2026-12-18')
+          expect(said.date, zone).toBe(faceDay(when, 'en'))
+          expect(said.date, zone).toContain('18')
+        }
+      }
+    } finally {
+      if (was === undefined) delete process.env['TZ']
+      else process.env['TZ'] = was
+    }
+  })
+
+  it('says it in every locale it has words for', () => {
+    for (const [locale, words] of Object.entries(WORDS as Record<string, Record<string, string>>)) {
+      for (const key of [SHEAF_KEYS.holds, SHEAF_KEYS.reading, SHEAF_KEYS.opening]) expect(words[key], `${locale} ${key}`).toBeTruthy()
+      expect(words[SHEAF_KEYS.holds], locale).toContain('{count}')
+      expect(words[SHEAF_KEYS.reading], locale).toContain('{cigar}')
+      expect(words[SHEAF_KEYS.opening], locale).toContain('{cigar}')
+    }
+  })
+})
+
+describe('a press is never lost (milestone 2: pressed in the room, the sheaf did nothing)', () => {
+  // The press itself is proven live by a pointer on the real stage
+  // (.tmp/W3-R03/sheaf-drive.ts): a sheaf made before the hive's entry store
+  // came read nothing and, pressed, only riffled. Here the code keeps the
+  // three ways it now answers such a press from being taken out unseen.
+  const code = readFileSync(join(here, 'sheaf-decor.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+
+  it('answers a press with nothing to show by riffling and reading again, then carries it out when the sheets come', () => {
+    expect(code).toMatch(/if \(n === 0\) \{ nudge\(\); return \}/)
+    expect(code).toMatch(/const nudge = \(\): void => \{[\s\S]{0,400}reread\(\)/)
+    expect(code).toMatch(/waitingSince >= 0 && now - waitingSince <= WAIT_FOR_SHEETS/)
+  })
+
+  it('reads again when a hand comes near a sheaf that read nothing', () => {
+    expect(code).toMatch(/hovered\(on: boolean\): void \{[\s\S]{0,200}if \(on && !gone && readable\(\) === 0\) reread\(\)/)
+  })
+
+  it('carries out a press the scene took as a way in that led nowhere', () => {
+    expect(code).toMatch(/scene\?\.enter\?\.\(\)\) \{ enteredAt = now; return \}/)
+    expect(code).toMatch(/now - enteredAt >= ENTER_GRACE/)
   })
 })
