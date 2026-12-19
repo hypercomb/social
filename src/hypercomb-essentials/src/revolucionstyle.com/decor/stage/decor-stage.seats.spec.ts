@@ -15,6 +15,8 @@
 //   - a seat that asks for its own guest is filled from the cast, else by
 //     what the scene brings, else not at all; the stage never reaches for
 //     an artifact itself;
+//   - a guest brought toward the reader (`bring`) comes out of its seat
+//     to the spot, facing the reader, and settles back; it sits there still;
 //   - a still shows the same seating; a context got back seats again;
 //   - letting the renderer go leaves what Pixi shares between renderers.
 //
@@ -84,8 +86,9 @@ interface Options {
   extent?: { x: number; y: number; z: number }
   /** The seats it offers, read each time. */
   seats?: () => unknown
-  /** Whether it reads a press on what its seats asked for. */
-  readsSeats?: boolean
+  /** Whether it reads a press on what its seats asked for; a function reads
+   *  them itself, after the press is written down. */
+  readsSeats?: boolean | ((seat: string) => DecorAsk | void)
   failsToMake?: boolean
 }
 
@@ -136,7 +139,8 @@ function world(size = { width: 800, height: 600 }) {
           set: (): void => { /* shown otherwise */ },
           dispose(): void { one.disposed = true },
         }
-        if (options.readsSeats) instance.tapSeat = (seat: string): DecorAsk => { one.told.push(`tapSeat ${seat}`); return 'use' }
+        const reads = options.readsSeats
+        if (reads) instance.tapSeat = (seat: string): DecorAsk | void => { one.told.push(`tapSeat ${seat}`); return typeof reads === 'function' ? reads(seat) : 'use' }
         return instance
       },
     }
@@ -205,6 +209,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   document.body.innerHTML = ''
+  document.documentElement.lang = ''
 })
 
 /** A tray that lends two places for tools, the second lying across it. */
@@ -343,6 +348,100 @@ describe('a guest in a seat', () => {
     expect(w.one('tray').told).toEqual(['seated left pen', 'seated left null'])
     expect(w.one('box').told).toEqual(['seated slot pen'])
     expect(holderOf(w.one('pen')).parent).toBe(turnOf(w.one('box')))
+  })
+})
+
+describe('a guest brought toward the reader', () => {
+  type Way = { x: number; y: number; z: number }
+  /** A point of a node in the world: each node's size, its turn (its
+   *  quaternion, else its angles about Z, then Y, then X, as the library
+   *  turns) and its place, from the node out. */
+  const worldOf = (node: Node, point: Way = { x: 0, y: 0, z: 0 }): Way => {
+    let { x, y, z } = point
+    for (let at: Node | null = node; at; at = at.parent) {
+      x *= at.scale.x; y *= at.scale.y; z *= at.scale.z
+      const q = at.quaternion
+      if (q) {
+        const tx = 2 * (q.y * z - q.z * y), ty = 2 * (q.z * x - q.x * z), tz = 2 * (q.x * y - q.y * x)
+        ;[x, y, z] = [x + q.w * tx + (q.y * tz - q.z * ty), y + q.w * ty + (q.z * tx - q.x * tz), z + q.w * tz + (q.x * ty - q.y * tx)]
+      } else {
+        let c = Math.cos(at.rotation.z), s = Math.sin(at.rotation.z)
+        ;[x, y] = [x * c - y * s, x * s + y * c]
+        c = Math.cos(at.rotation.y); s = Math.sin(at.rotation.y)
+        ;[x, z] = [x * c + z * s, z * c - x * s]
+        c = Math.cos(at.rotation.x); s = Math.sin(at.rotation.x)
+        ;[y, z] = [y * c - z * s, y * s + z * c]
+      }
+      x += at.position.x; y += at.position.y; z += at.position.z
+    }
+    return { x, y, z }
+  }
+  const less = (a: Way, b: Way): Way => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z })
+  const near = (got: Way, want: Way, digits = 9): void => {
+    expect(got.x).toBeCloseTo(want.x, digits)
+    expect(got.y).toBeCloseTo(want.y, digits)
+    expect(got.z).toBeCloseTo(want.z, digits)
+  }
+
+  it('comes out of its seat to the spot, facing the reader, where a thing standing in the room comes; it still sits there; sent back, it settles back', () => {
+    const w = world()
+    // The card stands in the room and is the same shape as the pen, so the
+    // two brought to one spot come to one place at one size.
+    const stage = w.mount([tray(w), pen(w), w.artifact('card', { extent: { x: 8, y: 1, z: 1 } })])
+    stage.stand('tray', 'prop')
+    // Lying across the tray, which keeps its own posture: tipped and turned.
+    expect(stage.seat('pen', 'tray', 'right')).toBe(true)
+    pump(2)
+    const guest = w.one('pen'), card = w.one('card')
+    const seatedAt = worldOf(guest.node), seatedRight = less(worldOf(guest.node, { x: 1, y: 0, z: 0 }), seatedAt)
+    const spotBefore = stage.spotOf('pen')
+
+    const spot = { x: 420, y: 260, width: 300 }
+    stage.bring('pen', spot, true)
+    stage.bring('card', spot, true)
+    pump(2)
+    const at = worldOf(guest.node), there = worldOf(card.node)
+    near(at, there)
+    // As large as the card is drawn, and turned to face the reader: its own
+    // right along the world's, its own up the world's up.
+    const size = Math.hypot(...Object.values(less(worldOf(card.node, { x: 1, y: 0, z: 0 }), there)))
+    expect(size).toBeGreaterThan(0)
+    near(less(worldOf(guest.node, { x: 1, y: 0, z: 0 }), at), { x: size, y: 0, z: 0 })
+    near(less(worldOf(guest.node, { x: 0, y: 1, z: 0 }), at), { x: 0, y: size, z: 0 })
+    near(less(worldOf(guest.node, { x: 0, y: 0, z: 1 }), at), { x: 0, y: 0, z: size })
+    // Where it belongs is not changed: it sits in the seat, and its spot,
+    // what a press and a layout find, is the seat's.
+    expect(stage.seatOf('pen')).toEqual({ host: 'tray', seat: 'right' })
+    expect(holderOf(guest).parent).toBe(turnOf(w.one('tray')))
+    expect(stage.spotOf('pen')).toEqual(spotBefore)
+
+    // Sent back, it lies in the seat again, as it lay.
+    stage.bring('pen', null, true)
+    pump(2)
+    near(worldOf(guest.node), seatedAt)
+    near(less(worldOf(guest.node, { x: 1, y: 0, z: 0 }), worldOf(guest.node)), seatedRight)
+  })
+
+  it('comes and goes over the look\'s time, passing between its seat and the spot', () => {
+    const w = world()
+    const stage = w.mount([tray(w), pen(w)])
+    stage.stand('tray', 'prop')
+    stage.seat('pen', 'tray', 'left')
+    pump(2)
+    const guest = w.one('pen')
+    const seatedAt = worldOf(guest.node)
+    stage.bring('pen', { x: 420, y: 260, width: 300 })
+    pump(1)
+    const early = worldOf(guest.node)
+    pump(240)
+    const there = worldOf(guest.node)
+    // On its way after a frame, neither in the seat nor there yet.
+    const gone = Math.hypot(...Object.values(less(early, seatedAt))), whole = Math.hypot(...Object.values(less(there, seatedAt)))
+    expect(whole).toBeGreaterThan(0)
+    expect(gone).toBeLessThan(whole)
+    stage.bring('pen', null)
+    pump(240)
+    near(worldOf(guest.node), seatedAt)
   })
 })
 
@@ -543,7 +642,7 @@ describe('a seat that asks for its own guest', () => {
     { name: 'first', at: { x: -2, y: 0, z: 0 }, room: { x: 3, y: 1 }, asks: { word: 'cigar', props: { kind: 'churchill' } } },
     { name: 'second', at: { x: 2, y: 0, z: 0 }, room: { x: 3, y: 1 }, asks: { word: 'cigar', props: { kind: 'robusto', nonsense: 3 } } },
   ]
-  const humidor = (w: ReturnType<typeof world>, seats: () => unknown = () => HUMIDOR_SEATS, readsSeats = false) =>
+  const humidor = (w: ReturnType<typeof world>, seats: () => unknown = () => HUMIDOR_SEATS, readsSeats: Options['readsSeats'] = false) =>
     w.artifact('humidor', { role: 'seal', extent: { x: 10, y: 4, z: 4 }, seats, readsSeats })
 
   it('is filled from the cast: the word is made there with the seat\'s props, once for each seat', () => {
@@ -617,6 +716,91 @@ describe('a seat that asks for its own guest', () => {
     pointer(plain.canvas, 'pointerup', 100, 100)
     expect(plain.one('cigar', 2).told).toContain('press')
     expect(asked).toHaveBeenLastCalledWith('humidor', 'use')
+  })
+
+  it('is pressed by its seat on a route with no pointer, as a pointer would press it; a press that fails is said, never thrown', () => {
+    const w = world()
+    const stage = w.mount([humidor(w, () => HUMIDOR_SEATS, true), w.artifact('cigar')])
+    const asked = vi.fn()
+    stage.onAsk = asked
+    pump()
+    // Its guests are no words of the room: the keys reach them by the
+    // host's word and the seats that ask.
+    expect(stage.names).toEqual(['humidor', 'cigar'])
+    expect(stage.seats('humidor').filter(seat => seat.asks).map(seat => seat.name)).toEqual(['first', 'second'])
+    expect(stage.pressSeat('humidor', 'second')).toBe('use')
+    expect(w.one('humidor').told).toContain('tapSeat second')
+    expect(w.one('cigar', 3).told).not.toContain('press')
+    expect(asked).toHaveBeenCalledWith('humidor', 'use')
+    // Nothing is pressed where the seat holds nothing it asked for.
+    asked.mockClear()
+    expect(stage.pressSeat('humidor', 'third')).toBeNull()
+    expect(stage.pressSeat('nobody', 'first')).toBeNull()
+    expect(stage.pressSeat('cigar', 'first')).toBeNull()
+    stage.dispose()
+    expect(stage.pressSeat('humidor', 'first')).toBeNull()
+    expect(asked).not.toHaveBeenCalled()
+
+    // A host that reads none hands it to the guest, which asks as its host.
+    const plain = world()
+    const other = plain.mount([humidor(plain), plain.artifact('cigar')])
+    other.onAsk = asked
+    pump()
+    expect(other.pressSeat('humidor', 'first')).toBe('use')
+    expect(plain.one('cigar', 2).told).toContain('press')
+    expect(asked).toHaveBeenLastCalledWith('humidor', 'use')
+
+    // A host that cannot read it: said, by the keys and a pointer alike.
+    const stuck = world()
+    const third = stuck.mount([humidor(stuck, () => HUMIDOR_SEATS, () => { throw new Error('the lid is stuck') }), stuck.artifact('cigar')])
+    third.onAsk = asked
+    pump()
+    asked.mockClear()
+    const warned = vi.mocked(console.warn)
+    warned.mockClear()
+    expect(third.pressSeat('humidor', 'first')).toBeNull()
+    stuck.aim(stuck.one('cigar', 2).part)
+    pointer(stuck.canvas, 'pointerdown', 100, 100)
+    pointer(stuck.canvas, 'pointerup', 100, 100)
+    expect(stuck.one('humidor').told.filter(said => said === 'tapSeat first')).toHaveLength(2)
+    expect(warned.mock.calls.filter(([said]) => String(said).includes('a press on the seat first of humidor failed'))).toHaveLength(2)
+    expect(asked).not.toHaveBeenCalled()
+    // And the stage goes on: the other seat still answers.
+    expect(third.pressSeat('humidor', 'second')).toBeNull()
+    expect(stuck.one('humidor').told).toContain('tapSeat second')
+  })
+
+  it('is told what its host is told: calm, the language, and where its host stands', async () => {
+    const w = world()
+    const stage = w.mount([humidor(w), w.artifact('cigar')])
+    pump()
+    const first = w.one('cigar', 2).scene!, second = w.one('cigar', 3).scene!
+    const heard = vi.fn(), heardToo = vi.fn()
+    first.watch(heard)
+    second.watch(heardToo)
+    expect(first.calm).toBe(false)
+    // Less motion asked for after it was made: its smoke must hear it.
+    stage.calm = true
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(heardToo).toHaveBeenCalledTimes(1)
+    expect(first.calm && second.calm).toBe(true)
+    stage.calm = false
+    expect(heard).toHaveBeenCalledTimes(2)
+    expect(first.calm).toBe(false)
+    // The page speaks another language.
+    document.documentElement.lang = 'ja'
+    for (let i = 0; i < 3; i++) await Promise.resolve()
+    expect(first.locale).toBe('ja')
+    expect(heard).toHaveBeenCalledTimes(3)
+    // Its host is stood elsewhere: it is where its host is.
+    expect(first.anchor).toBe('seal')
+    stage.stand('humidor', 'shelf')
+    expect(first.anchor).toBe('shelf')
+    expect(heard).toHaveBeenCalledTimes(4)
+    // Let go, it hears no more.
+    stage.dispose()
+    stage.calm = true
+    expect(heard).toHaveBeenCalledTimes(4)
   })
 
   it('is brought by the scene where the cast has no such word, now or later', async () => {
@@ -726,6 +910,34 @@ describe('the same seating, made again', () => {
     pump()
     expect(holderOf(w.one('pen', 2)).parent).toBe(turnOf(w.one('tray', 2)))
     expect(holderOf(w.one('pen', 2)).position).toMatchObject({ x: -3, y: 0, z: 1 })
+  })
+
+  it('sets a guest out at its own anchor, and says so, when its host does not come back with the context', async () => {
+    const w = world()
+    const shipped = tray(w)
+    let makings = 0
+    // A tray that is made once and will not be made again.
+    const once: DecorArtifact = { ...shipped, make: (context, props) => {
+      if (++makings > 1) throw new Error('the tray will not be made again')
+      return shipped.make(context, props)
+    } }
+    const stage = w.mount([once, pen(w)])
+    stage.stand('tray', 'prop')
+    stage.seat('pen', 'tray', 'left')
+    pump()
+    const seated = vi.fn()
+    stage.onSeated = seated
+    const old = w.canvas
+    old.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
+    old.dispatchEvent(new Event('webglcontextrestored'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(stage.names).toEqual(['pen'])
+    expect(stage.seatOf('pen')).toBeNull()
+    expect(seated).toHaveBeenCalledWith('pen', null, null)
+    expect(w.one('pen', 2).scene!.seat).toBeUndefined()
+    expect(w.one('pen', 2).scene!.anchor).toBe('tool')
+    pump()
+    expect(stage.spotOf('pen')).toEqual(stage.foresee(new Map([['pen', { anchor: 'tool', index: 0 }]])).get('pen'))
   })
 })
 

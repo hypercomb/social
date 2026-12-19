@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { DECOR_ANCHORS, DECOR_ROLES, DECOR_SHELF, type DecorAnchor, type DecorAnchors, type DecorSeat } from '../kit/decor.js'
 import {
   PAGE_DISTANCE_METRES, STAGE_FOV, WORLD_PER_METRE,
-  anchorPoint, anchorWidth, frameBox, frameIn, frameTurn, fromFrame, intoFrame, onSurface, pageLens, roomLens, seatFrame, stageSeatings,
+  anchorPoint, anchorWidth, frameBox, frameIn, frameToward, frameTurn, frameWithin, fromFrame, intoFrame, onSurface, pageLens, roomLens, seatFrame, stageSeatings,
   stageStandings, standingFrame,
   type StageArrival, type StageSeatOffer,
 } from './stage-room.js'
@@ -367,5 +367,60 @@ describe('where a guest comes to be (version 5)', () => {
     const upright = frameBox(frameIn(standingFrame({ x: 0, y: 0, z: 0 }, 1), seatFrame({ at: { x: 0, y: 0, z: 0 }, room: { x: 4, y: 1 }, right: { x: 0, y: 1, z: 0 }, up: { x: -1, y: 0, z: 0 } }, { x: 4, y: 1, z: 1 })), { x: 4, y: 1, z: 1 })
     expect(upright.width).toBeCloseTo(1, 12)
     expect(upright.height).toBeCloseTo(4, 12)
+  })
+
+  it('says a frame of the world in its host\'s own units and axes: what carrying it out undoes', () => {
+    const host = standingFrame({ x: 10, y: 20, z: -3 }, 2.5, -0.62, 0.3)
+    const world = frameIn(standingFrame({ x: 4, y: -1, z: 2 }, 3, 0.4, -1.1), seatFrame({ at: { x: 1, y: 2, z: 3 }, room: { x: 4, y: 2 }, right: { x: 0, y: 1, z: 0 }, up: { x: 0, y: 0, z: 1 } }, { x: 8, y: 1, z: 1 }))
+    const inside = frameWithin(host, world)
+    const back = frameIn(host, inside)
+    near(back.at, world.at)
+    near(back.x, world.x)
+    near(back.y, world.y)
+    near(back.z, world.z)
+    expect(back.size).toBeCloseTo(world.size, 12)
+    // The world's own axes, said in a host that is only turned, are the
+    // host's axes read the other way.
+    const facing = frameWithin(host, { at: host.at, x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 }, size: host.size })
+    near(facing.at, { x: 0, y: 0, z: 0 })
+    near(facing.x, { x: host.x.x, y: host.y.x, z: host.z.x })
+    expect(facing.size).toBe(1)
+  })
+
+  it('goes part of the way from one frame to another, always a frame a node can be turned to', () => {
+    const from = seatFrame({ at: { x: 1, y: 2, z: 3 }, room: { x: 4, y: 2 }, right: { x: 0, y: 1, z: 0 }, up: { x: 0, y: 0, z: 1 } }, { x: 8, y: 1, z: 1 })
+    const to = standingFrame({ x: -5, y: 7, z: 9 }, 3, 0.2, 0.4)
+    const same = (got: typeof from, want: typeof from): void => {
+      near(got.at, want.at); near(got.x, want.x); near(got.y, want.y); near(got.z, want.z)
+      expect(got.size).toBeCloseTo(want.size, 12)
+    }
+    same(frameToward(from, to, 0), from)
+    same(frameToward(from, to, 1), to)
+    // Past either end, or no amount at all, is held to the ends.
+    same(frameToward(from, to, -2), from)
+    same(frameToward(from, to, 7), to)
+    same(frameToward(from, to, Number.NaN), from)
+    const unit = (v: { x: number; y: number; z: number }): number => Math.hypot(v.x, v.y, v.z)
+    const dot = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number => a.x * b.x + a.y * b.y + a.z * b.z
+    for (const amount of [0.1, 0.25, 0.5, 0.75, 0.9]) {
+      const between = frameToward(from, to, amount)
+      // Its place and size by that much.
+      near(between.at, { x: from.at.x + (to.at.x - from.at.x) * amount, y: from.at.y + (to.at.y - from.at.y) * amount, z: from.at.z + (to.at.z - from.at.z) * amount })
+      expect(between.size).toBeCloseTo(from.size + (to.size - from.size) * amount, 12)
+      // Its axes one long, square to one another, and right-handed.
+      for (const axis of [between.x, between.y, between.z]) expect(unit(axis)).toBeCloseTo(1, 12)
+      expect(dot(between.x, between.y)).toBeCloseTo(0, 12)
+      expect(dot(between.y, between.z)).toBeCloseTo(0, 12)
+      const q = frameTurn(between)
+      near(turned(q, { x: 0, y: 0, z: 1 }), between.z)
+    }
+    // Turned half round about its up, it passes between at the half and
+    // never through no way at all.
+    const round = { ...from, x: { x: -from.x.x, y: -from.x.y, z: -from.x.z }, z: { x: -from.z.x, y: -from.z.y, z: -from.z.z } }
+    for (const amount of [0.49, 0.5, 0.51]) {
+      const between = frameToward(from, round, amount)
+      for (const axis of [between.x, between.y, between.z]) expect(unit(axis)).toBeCloseTo(1, 12)
+      expect(dot(between.x, between.y)).toBeCloseTo(0, 12)
+    }
   })
 })

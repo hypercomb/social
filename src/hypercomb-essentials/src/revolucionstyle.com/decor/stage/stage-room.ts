@@ -267,6 +267,36 @@ export function frameIn(outer: StageFrame, inner: StageFrame): StageFrame {
   }
 }
 
+/** A frame said in the frame `outer` is said in, said in `outer` itself
+ *  instead: what `frameIn` undoes. Where a node hung from a host is to be
+ *  set so that it comes to be at a place of the world. */
+export function frameWithin(outer: StageFrame, frame: StageFrame): StageFrame {
+  const way = (v: Vec): Vec => ({ x: dot(v, outer.x), y: dot(v, outer.y), z: dot(v, outer.z) })
+  return {
+    at: intoFrame(outer, added(frame.at, scaled(outer.at, -1))),
+    x: way(frame.x),
+    y: way(frame.y),
+    z: way(frame.z),
+    size: frame.size / outer.size,
+  }
+}
+
+/**
+ * A frame `amount` of the way from one to another (0 is `from`, 1 is `to`):
+ * its place and size by that much, and its axes turned by that much, its up
+ * squared to its right, so it is always a frame a node can be turned to. Two
+ * ways that point apart are passed between at the half, never through none.
+ */
+export function frameToward(from: StageFrame, to: StageFrame, amount: number): StageFrame {
+  const k = Math.max(0, Math.min(1, Number.isFinite(amount) ? amount : 0))
+  const mix = (a: Vec, b: Vec): Vec => added(scaled(a, 1 - k), scaled(b, k))
+  const nearer = k < 0.5 ? from : to
+  const x = oneLong(mix(from.x, to.x)) ?? oneLong(nearer.x) ?? RIGHT
+  const square = (up: Vec): Vec | null => oneLong(added(up, scaled(x, -dot(up, x))))
+  const y = square(mix(from.y, to.y)) ?? square(nearer.y) ?? square(UP) ?? square(FRONT) ?? UP
+  return { at: mix(from.at, to.at), x, y, z: crossed(x, y), size: from.size + (to.size - from.size) * k }
+}
+
 /** How a frame is turned from the frame it is said in, as a quaternion: what
  *  a node of the 3D library is turned by so that its own axes are the
  *  frame's. */
