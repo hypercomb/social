@@ -147,7 +147,8 @@ button:hover>.hxf,.bn:hover{filter:brightness(1.12)}
 <div style="position: absolute; right: 64px; top: 630px; display: flex; gap: 10px">
 <button type="button" class="bn" onClick="{{ go2 }}" aria-label="Back to decentralized" style="width: 46px; padding: 0; background: #1B202C; color: #F5F6F8"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
 <button type="button" class="bn" onClick="{{ resetDoms }}" aria-label="Start over" style="width: 46px; padding: 0; background: #1B202C; color: #F5F6F8"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg></button>
-<button type="button" class="bn" onClick="{{ pointAll }}" style="background: #f8b73a; color: #1a1206">Point a domain at every node</button>
+<button type="button" class="bn" onClick="{{ pointAll }}" style="background: #1B202C; color: #F5F6F8">Point a domain at every node</button>
+<a class="bn" href="https://protocol.hypercomb.com/" style="background: #f8b73a; color: #1a1206; text-decoration: none; box-sizing: border-box">How it works →</a>
 </div>
 </section>
 
@@ -233,9 +234,9 @@ class Component extends DCLogic {
     const tops = [264, 512, 760, 1008].map((x) => ({ x: x, y: 252 }));
     const cols = [0, 1, 2, 3, 4, 5].map((i) => 170 + 186 * i);
     const carries = [[0, 1], [0, 1], [1, 2], [2, 1], [2, 3], [3, 2]];
-    const names = ['press.example', 'school.example', 'market.example', 'clinic.example',
-      'zine.example', 'maps.example', 'radio.example', 'seeds.example', 'notes.example', 'music.example',
-      'class.example', 'coop.example', 'photo.example', 'repair.example', 'garden.example', 'bread.example'];
+    const names = ['press.com', 'school.com', 'market.com', 'clinic.com',
+      'zine.com', 'maps.com', 'radio.com', 'seeds.com', 'notes.com', 'music.com',
+      'class.com', 'coop.com', 'photo.com', 'repair.com', 'garden.com', 'bread.com'];
     const lines3 = [];
     const spots = [];
     const targets = tops.map((t, i) => ({ id: i, name: names[i], x: t.x, y: 186, sx: t.x, sy: 208, sh: 12 }));
