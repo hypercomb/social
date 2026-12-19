@@ -37,10 +37,17 @@ const LINEAGE_KEY = '@hypercomb.social/Lineage'
  *  can run for minutes on a big first-time branch. */
 const PROGRESS_NOTE_MS = 15_000
 
+import { inWords } from '../commands/in-words.js'
+
 interface LineageLike { explorerSegments?: () => readonly string[] }
 
+/** `inWords` and not `i18n?.t(...) ?? fallback`: the bare fallback does not
+ *  interpolate, so a hive with no provider registered said "Branch shared.
+ *  {link}" with the link itself missing. Most fallbacks here are template
+ *  literals and were never affected; four were plain strings and were.
+ *  See commands/in-words.ts. */
 const t = (i18n: I18nProvider | undefined, key: string, fallback: string, params?: Record<string, unknown>): string =>
-  i18n?.t(key, params as never) ?? fallback
+  inWords(i18n, key, fallback, params)
 
 const activity = (message: string, icon: string): void => {
   EffectBus.emit('activity:log', { message, icon })

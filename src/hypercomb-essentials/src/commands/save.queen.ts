@@ -20,6 +20,7 @@ import {
   afterSaveAs, fileUnder, holdsTiles, isBehaviourWord, readRootHead, savedRoots, savedWordOf, setRoot, slateFrom, wordIsTaken,
   type RootHistory,
 } from '../history/saved-roots.js'
+import { inWords } from './in-words.js'
 
 const HISTORY_KEY = '@diamondcoreprocessor.com/HistoryService'
 const COMMITTER_KEY = '@diamondcoreprocessor.com/LayerCommitter'
@@ -42,8 +43,10 @@ export class SaveQueenBee extends QueenBee {
 
   protected async execute(args: string): Promise<void> {
     const i18n = get(I18N_IOC_KEY) as I18nProvider | undefined
+    // One copy of the rule, in commands/in-words.ts: this hand-rolled the same
+    // interpolation, and differed from the catalog's on a null param.
     const t = (key: string, fallback: string, params?: Record<string, unknown>): string =>
-      i18n?.t(key, params as never) ?? fallback.replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? `{${name}}`))
+      inWords(i18n, key, fallback, params)
 
     const said = /^\s*as\s+(.+?)\s*$/i.exec(String(args ?? ''))
     if (!said) return this.#refuse(t('save.usage', 'Say save as <name> — it files this root under <name> and leaves you an empty root.'))
