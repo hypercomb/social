@@ -6,11 +6,14 @@
 // THE STILL-TAKER HAS A CALLER. kit/still.ts draws any artifact, or a whole
 // entry, once to a picture. This seam is the one place that asks it for an
 // ENTRY's picture: it says what is on the card, takes the still, keeps the
-// picture as a resource of its own and names it on the entry by signature
-// (journal/entry/journal-cover.ts, kept through the journal's one store). A
-// row then carries it (journal/entry/journal-row.ts `cover`), and the wall,
-// the door, the flat page and the phone show the artifacts themselves, as a
-// picture, where no stage stands.
+// picture as a resource of its own and, when asked by a post, names it on
+// the entry by signature (journal/entry/journal-cover.ts, kept through the
+// journal's one store). This seam makes no row. The row format has room for
+// a cover (journal/entry/journal-row.ts `cover`), and the cover a tile names
+// is read by `coverOfLayer` (journal/entry/journal-store.ts); whether a row
+// carries it, so the wall, the door, the flat page and the phone can show
+// the artifacts themselves where no stage stands, is the row-maker's rule
+// (journal/offer/journal-offer.ts), not this seam's.
 //
 // WHEN IT IS TAKEN.
 //   · KEPT (`kept`). An entry that was kept is owed its picture. The entry's
@@ -22,16 +25,20 @@
 //     idle. So a participant who is writing never pays for it, a still's
 //     WebGL context never stands beside a scene's (W1-01, kit/still.ts "one
 //     context at a time"), and however many times a visit kept the entry it
-//     owes one picture, of what the entry says last.
+//     owes one picture, of what the entry says last. THE PICTURE IS ONLY
+//     HELD: kept as a resource and remembered for the session against the
+//     version of the entry it is of, and NAMED ON NOTHING. The next post of
+//     that version names it at once, and draws nothing.
 //     NOT FROM THE FLAT PAGE. A keep made while the flat page is up
 //     (journal/flat/, the page of whoever cannot or will not use the room: a
 //     screen reader, a small device, a shell with no WebGL) owes nothing:
 //     the stage is never loaded behind that page's back. Nor is a picture
 //     taken in the background where the room's own setup answers the low
 //     tier.
-//   · POSTED (`cover`). Whoever is about to post an entry asks for its cover
-//     first and waits for it, at most as long as it says (`within`), so the
-//     row made for the post carries the picture of what is being posted. This
+//   · POSTED (`cover`). What a post is to ask before it makes the entry's
+//     row (the post's press, seams/post-press.ts, is the one place meant to
+//     ask; the seam answers whoever does): it waits, at most as long as it says
+//     (`within`), and names the picture of what is being posted now. This
 //     one is asked for at once, on the participant's own press: one frame on
 //     a context that is let go as soon as it is drawn (the one extra context
 //     an open scene allows, W1-01). Where a scene holds the stills
@@ -39,30 +46,23 @@
 // Either way an entry that already carries the cover of what it says now is
 // answered at once, and nothing is drawn.
 //
-// A ROW THAT IS OUT NEVER CHANGES BEHIND ITS POST. A row names its cover, so
-// naming a cover changes the row's signature, and a host is asked for a row
-// by that signature (seams/post-press.ts `holds`). Therefore:
+// ONLY A POST NAMES A COVER. Naming one is a commit on the entry's tile (one
+// step in its history, naming only the `journal-cover` slot:
+// journal/entry/journal-store.ts `keepCover`), and where a row carries its
+// cover, naming one changes the row's signature, by which a host is asked
+// for it (seams/post-press.ts `holds`). So it is made only on the participant's own
+// press, as part of it, and never from the background: an idle pass mints no
+// layer and no history step (CLAUDE.md, the optimize phase), a page's head
+// never moves while nobody is editing, and an undo never steps over a change
+// the participant did not make. Therefore:
 //   · A post that went on without its cover (out of time, or the still could
 //     not be taken) leaves that version of the entry WITHOUT one: a picture
-//     that lands after the post gave up is held as a resource and NOT named,
-//     and the background names none for that version. The next post names it
-//     before its own row is made (the held picture, at once).
-//   · The background names nothing on a tile that is lit: its row is on a
-//     host already. Only a post names a cover there.
-// Both answer `posted`. What the session knows of this is forgotten with the
-// session; that is enough, because only a keep that changes an entry owes a
-// picture, and a changed entry is a version no post has carried yet.
-//
-// WHAT NAMING COSTS. A cover named is one commit on the entry's tile, naming
-// only the `journal-cover` slot (journal/entry/journal-store.ts `keepCover`).
-// On a post it is part of the participant's own press. In the background it
-// is made without one, at most once a visit and after they have walked on:
-// the tile's history then holds one step more than the participant made, and
-// stepping back over it changes nothing they can see (the entry is as it
-// was; it has no cover until the step is taken forward again). That is the
-// price of the cover standing in the tile's history beside the version it is
-// of, and replicating with the tile; journal-store.spec.ts pins what the
-// step does.
+//     that lands after the post gave up is held and NOT named. The next post
+//     names it before its own row is made (the held picture, at once).
+//   · A row that is out never changes behind its post: nothing but a post
+//     names a cover.
+// What the session holds is forgotten with the session: a post after it
+// takes its picture again, on its own press.
 //
 // WHAT IS ON THE CARD. Nothing here picks an artifact (D-38): the words are
 // the view's own (seams/traits.ts, whatever the registry answers to, by
@@ -74,9 +74,8 @@
 // holds answers for (`aspects`, keyed by the artifact's own word), in the
 // view's order, a handful at the most so each stays readable in the row at
 // the card's foot. No word is named in this file. The entry's own photo is
-// not on the card, and stays the row's cover where the entry has one: the
-// still is the cover of an entry that has no photo (the row's rule,
-// journal/offer/journal-offer.ts).
+// not on the card. Whether a row prefers that photo to the still is the
+// row-maker's choice (journal/offer/journal-offer.ts), not this seam's.
 //
 // WHAT EACH PART IS GIVEN. The sheet carries the entry's words. The header is
 // handed the entry's title and its time, as the scene's frame hands them
@@ -135,14 +134,14 @@ import { sceneTraits } from './traits.js'
  *   late      it did not come within the time the asker gave. Its picture
  *             is held when it lands and NOT named: the post went on, and
  *             its row says no cover. The next post names it.
- *   posted    (the background only) this version went out without a cover,
- *             or the tile is lit: a row that is out is not changed behind
- *             its post
+ *   held      (the background only) the picture of what the entry says now
+ *             is taken and held, and named on nothing: only a post names a
+ *             cover, and the next one names this, at once
  *   tier      (the background only) the room answers the low tier here: no
  *             still is taken behind the participant's back
  */
 export type SceneCoverRefusal =
-  | 'visitor' | 'entry' | 'parts' | 'webgl' | 'renderer' | 'empty' | 'capture' | 'large' | 'store' | 'stale' | 'late' | 'posted' | 'tier'
+  | 'visitor' | 'entry' | 'parts' | 'webgl' | 'renderer' | 'empty' | 'capture' | 'large' | 'store' | 'stale' | 'late' | 'held' | 'tier'
 
 export type SceneCover =
   | {
@@ -190,9 +189,6 @@ export interface SceneStillIo {
   take(setup: DecorStageSetup, parts: readonly StillPart[], options: StillOptions): Promise<WallStillResult>
   /** Keep the picture as a resource, and answer its signature (kit/still.ts `keepStill`). */
   hold(still: WallStill): Promise<string | null>
-  /** Whether the tile is lit: published, on its own or by a branch above
-   *  it. Where that cannot be known it is taken to be. */
-  lit(at: readonly string[]): Promise<boolean>
   /** Whether the flat page is up now: what is kept on it owes no picture. */
   flatUp(): boolean
   /** Whether any journal surface is up now (the room's frame, the flat
@@ -215,8 +211,9 @@ export interface SceneStill {
    *  without the cover (`late`, or any refusal), that version is left
    *  without one until a post asks again. Never rejects. */
   cover(at: readonly string[], options?: SceneCoverOptions): Promise<SceneCover>
-  /** The entry at `at` was kept: it is owed its picture, taken once the
-   *  participant has walked on and the page is quiet. Answers at once. */
+  /** The entry at `at` was kept: it is owed its picture, taken and held once
+   *  the participant has walked on and the page is quiet, and named on
+   *  nothing (the next post names it). Answers at once. */
   kept(at: readonly string[]): void
   /** Everything owed has been taken, or given up on. */
   settled(): Promise<void>
@@ -447,15 +444,6 @@ const HIVE: SceneStillIo = {
   },
   take: (setup, parts, options) => takeStill(setup, parts, options),
   hold: still => keepStill(still),
-  // The light a Publish reads, as the stamp reads it (seams/post-press.ts `lit`).
-  lit: async at => {
-    try {
-      const label = at[at.length - 1] ?? ''
-      if (!label) return true
-      const { isCellPublic } = await import('../../../../presentation/tiles/tile-public.js')
-      return isCellPublic(`/${at.slice(0, -1).join('/')}`, label)
-    } catch { return true }
-  },
   flatUp: () => inPage(STILL_FLAT_PAGE_ID),
   surfaceUp: () => surfaceInPage() || stillsHeld(),
   standing: at => {
@@ -501,11 +489,10 @@ const taking = new Map<string, Promise<SceneCover>>()
 const pressed = new Set<string>()
 /** How many posts are waiting, by entry, for the picture being taken now. */
 const waiting = new Map<string, number>()
-/** The versions of an entry a post went on without their cover, by the
- *  entry document's signature, each with the picture taken of it since and
- *  held unnamed (null: none). The background names nothing for these; the
- *  next post does. */
-const passed = new Map<string, string | null>()
+/** The pictures taken and held but named on nothing, by the signature of the
+ *  entry document each is of: the background's, and those that landed after
+ *  their post went on. The next post of that version names it, at once. */
+const held = new Map<string, string>()
 /** The entries owed a picture, by entry, in the order they came to be owed. */
 const owed = new Map<string, string[]>()
 /** When an entry last came to be owed. */
@@ -524,12 +511,12 @@ const stopped = (): boolean => cannot || failures >= STILL_GIVE_UP
 // ── taking one ─────────────────────────────────────────────────────────
 
 /**
- * Take, hold and name the cover of the entry at `at`, where it may be.
- * `seen` is told the version being pictured once it is read. A post is
- * behind this taking while `pressed` holds its entry, and still waiting for
- * it while `waiting` does; with no post behind it, it is the background's.
+ * Take and hold the cover of the entry at `at`, where it may be, and name it
+ * on the entry when a post is waiting for it. A post is behind this taking
+ * while `pressed` holds its entry, and still waiting for it while `waiting`
+ * does; with no post behind it, it is the background's, which names nothing.
  */
-async function coverOf(key: string, at: readonly string[], seen: (journal: string) => void): Promise<SceneCover> {
+async function coverOf(key: string, at: readonly string[]): Promise<SceneCover> {
   if (cannot) return refused('webgl')
   if (await io.visitor()) return refused('visitor')
   const store = io.store()
@@ -538,36 +525,29 @@ async function coverOf(key: string, at: readonly string[], seen: (journal: strin
   // Half an entry is not pictured: its words are on their way.
   if (entry.from !== 'journal' || !entry.wordsHeld) return refused('entry')
   const journal = entry.sig
-  seen(journal)
   const named = await store.cover(at)
   if (named?.journal === journal) {
-    passed.delete(journal)
+    held.delete(journal)
     return Object.freeze({ ok: true, picture: named.picture, taken: false })
   }
 
-  /** A row that is out is not changed behind its post. A light that cannot
-   *  be read is taken to be lit. */
-  const out = async (): Promise<boolean> => {
-    if (pressed.has(key)) return false
-    if (passed.has(journal)) return true
-    try { return await io.lit(at) } catch { return true }
-  }
-  if (await out()) return refused('posted')
-
+  /** Only a post names a cover: one commit, on the participant's own press. */
   const name = async (picture: string): Promise<SceneCover> => {
     const kept = await store.keepCover(at, { journal, picture })
     if (!kept.ok) return refused('unkept' in kept && kept.unkept === 'stale' ? 'stale' : 'store')
-    passed.delete(journal)
+    held.delete(journal)
     return Object.freeze({ ok: true, picture, taken: true })
   }
 
-  // A post asking again for a version it went on without: the picture taken
-  // of it since is named now, before this post's row is made.
-  const landed = pressed.has(key) ? passed.get(journal) : null
-  if (landed) {
-    const answer = await name(landed)
+  // A picture of this version is held already: the background has nothing
+  // to do, and a post names it now, before its row is made.
+  const ready = held.get(journal)
+  if (ready) {
+    if (!pressed.has(key)) return refused('held')
+    const answer = await name(ready)
     if (answer.ok || answer.reason === 'stale') return answer
     // It is held no longer, or could not be named: taken again.
+    held.delete(journal)
   }
 
   const registry = io.registry()
@@ -592,40 +572,30 @@ async function coverOf(key: string, at: readonly string[], seen: (journal: strin
   if (taken.still.bytes.byteLength > PICTURE_HELD_BYTES) return refused('large')
   const picture = await io.hold(taken.still)
   if (!picture) return refused('store')
-  // Every post that asked has gone on: its row is out, and says no cover.
-  // The picture stays held, unnamed, for the next post.
-  if (pressed.has(key) && !waiting.has(key)) {
-    passed.set(journal, picture)
-    return refused('late')
+  // A post is waiting: the picture is named now, as part of its press.
+  if (waiting.has(key)) return name(picture)
+  // No post is waiting: the background's, or every post that asked has gone
+  // on (its row is out, and says no cover). Held, named on nothing, for the
+  // next post. The background holds only a picture of what the entry still
+  // says: where it changed while it was drawn, it is owed again.
+  const late = pressed.has(key)
+  if (!late) {
+    const now = await store.read(at).catch(() => null)
+    if (now && now.from !== 'unread' && (now.from !== 'journal' || now.sig !== journal)) return refused('stale')
   }
-  // The tile was lit while the background drew.
-  if (await out()) return refused('posted')
-  return name(picture)
+  // A post came while the version was read again: it is theirs to name.
+  if (waiting.has(key)) return name(picture)
+  held.set(journal, picture)
+  return refused(late ? 'late' : 'held')
 }
 
 async function coverNow(key: string, at: readonly string[]): Promise<SceneCover> {
-  let journal = ''
-  let answer: SceneCover
   try {
-    answer = await coverOf(key, at, sig => { journal = sig })
+    return await coverOf(key, at)
   } catch (error) {
     console.warn('[journal-still] an entry\'s cover could not be taken:', error)
-    answer = refused('capture')
+    return refused('capture')
   }
-  // A post that asked and got none goes on without one: the version it
-  // carries stays without a cover until a post asks again. Where the entry
-  // changed under the picture, that is the version the tile holds now.
-  if (!answer.ok && pressed.has(key)) {
-    const went = new Set(journal ? [journal] : [])
-    if (answer.reason === 'stale') {
-      try {
-        const now = await io.store()?.read(at)
-        if (now?.from === 'journal') went.add(now.sig)
-      } catch { /* the version read first stands */ }
-    }
-    for (const sig of went) if (!passed.has(sig)) passed.set(sig, null)
-  }
-  return answer
 }
 
 /** The one taking for an entry: asked again while it is being taken, the
@@ -661,7 +631,7 @@ async function drain(): Promise<void> {
     // A surface came up while this one waited its turn: it is owed still.
     if (io.surfaceUp()) { owed.set(key, at); owedAt = Date.now(); continue }
     const answer = await takingOf(key, at)
-    if (answer.ok) failures = 0
+    if (answer.ok || answer.reason === 'held') failures = 0
     else if (NOT_DRAWN.has(answer.reason)) failures++
     // It changed while its picture was taken. A keep made here owes it again
     // itself (the entry's bee says so); a change that came some other way
@@ -691,7 +661,6 @@ export const sceneStill: SceneStill = {
   cover: (at, options = {}) => {
     const key = keyOf(at)
     if (!key) return Promise.resolve(refused('entry'))
-    pressed.add(key)
     waiting.set(key, (waiting.get(key) ?? 0) + 1)
     let here = true
     /** This post waits no longer: it has its answer, or has gone on. */
@@ -702,7 +671,13 @@ export const sceneStill: SceneStill = {
       if (left > 0) waiting.set(key, left)
       else waiting.delete(key)
     }
-    const work = takingOf(key, at)
+    const ask = (): Promise<SceneCover> => {
+      pressed.add(key)
+      return takingOf(key, at)
+    }
+    // Joined the background's taking just as it held its picture: asked
+    // again while this post still waits, the held picture is named at once.
+    const work = ask().then(answer => !answer.ok && answer.reason === 'held' && here ? ask() : answer)
     const within = options.within
     if (typeof within !== 'number' || !Number.isFinite(within)) return work.finally(leave)
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -735,6 +710,6 @@ export const sceneStill: SceneStill = {
     cannot = false
     failures = 0
     owed.clear()
-    passed.clear()
+    held.clear()
   },
 }

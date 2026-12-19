@@ -19,8 +19,9 @@
 //     itself, so no trigger either), and it is where a kept entry comes to
 //     be owed its picture: when a keep through the store changed the entry,
 //     the one that takes an entry's still is told (decor/scene/seams/
-//     still.ts `sceneStill.kept`), which takes it once the page is quiet and
-//     no scene is up. That seam is brought only then, never as this bee
+//     still.ts `sceneStill.kept`), which takes and holds it once the page is
+//     quiet and no scene is up, and names it on nothing: only a post names a
+//     cover, on the participant's own press. That seam is brought only then, never as this bee
 //     loads, and a keep never waits for it or fails for it: an entry with
 //     no cover is still an entry.
 //
@@ -74,8 +75,8 @@ const retiredIndex = (): unknown => {
 
 /**
  * A kept entry is owed its cover. The one that takes an entry's still is
- * brought now, not as the bee loads, and told the tile; it takes the picture
- * when the page is quiet. Nothing waits for it and nothing fails for it.
+ * brought now, not as the bee loads, and told the tile; it takes and holds
+ * the picture when the page is quiet, and the next post names it. Nothing waits for it and nothing fails for it.
  */
 const oweCover = (at: readonly string[]): void => {
   void import('../../decor/scene/seams/still.js')

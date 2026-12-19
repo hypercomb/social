@@ -33,8 +33,9 @@
 //
 // An entry with no cover, a cover of an older version, a record this hive
 // cannot read or a picture it does not hold is an entry without a cover, and
-// reads, keeps, posts and shows exactly as it did before covers. A row
-// carries the cover when there is one (journal-row.ts `cover`), and a row
+// reads, keeps, posts and shows exactly as it did before covers. The row
+// format has room for a cover (journal-row.ts `cover`), a row-maker that
+// carries one reads it here (journal-store.ts `coverOfLayer`), and a row
 // without one still shows.
 //
 // ── STRICT ──────────────────────────────────────────────────────────────────

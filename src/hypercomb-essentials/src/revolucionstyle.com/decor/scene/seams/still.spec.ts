@@ -257,8 +257,6 @@ let sceneUp: boolean
 let quiet: Promise<void>
 /** The flat page is up. */
 let flatUp: boolean
-/** The tiles that are lit, by path. */
-let lit: Set<string>
 /** Where the participant stands, as a path; '' for somewhere else. */
 let stands: string
 /** Whoever waits for the participant to walk on: called, they look again. */
@@ -297,7 +295,6 @@ const means = (over: Partial<SceneStillIo> = {}): Partial<SceneStillIo> => ({
   setup: async () => ({ ...w.setup(), ...(tier ? { tier } : {}) }),
   take: (setup, parts, options) => { takes++; return really(setup, parts, options) },
   hold: still => keepStill(still, hive.services.store),
-  lit: async at => lit.has(at.join('/')),
   flatUp: () => flatUp,
   surfaceUp: () => sceneUp || flatUp,
   standing: at => stands === at.join('/'),
@@ -326,8 +323,9 @@ const walk = (to = ''): void => {
   for (const look of walks.splice(0)) look()
 }
 
-/** The row the tile offers, by the row's own rule (journal/offer/journal-offer.ts):
- *  the entry's first photo held here, else the cover the tile names. */
+/** The row the tile offers, by the rule handed to the row-maker
+ *  (journal/offer/journal-offer.ts `journalRowOfTile`, integrator note of
+ *  W3-R08): the entry's first photo held here, else the cover the tile names. */
 const rowOf = async (): Promise<string> => {
   const read = await store.read(ENTRY)
   if (read.from !== 'journal') throw new Error('no entry')
@@ -345,6 +343,21 @@ const keepFixture = async (fields: Record<string, unknown> = {}, text = WORDS): 
 }
 
 const later = (ms = 0): Promise<void> => new Promise(done => setTimeout(done, ms))
+
+/** A post of the entry at `at` names the picture the background held for
+ *  what it says now, at once: nothing is drawn. Answers the cover named. */
+const postNamesHeld = async (at: readonly string[] = ENTRY): Promise<{ picture: string; journal: string }> => {
+  const drawn = takes
+  const read = await store.read(at)
+  if (read.from !== 'journal') throw new Error('no entry')
+  expect(await store.cover(at), 'named before the post').toBeNull()
+  const answer = await sceneStill.cover(at)
+  expect(answer, at.join('/')).toMatchObject({ ok: true, taken: true })
+  expect(takes, 'drawn again').toBe(drawn)
+  if (!answer.ok) throw new Error('no cover')
+  expect(await store.cover(at)).toMatchObject({ journal: read.sig, picture: answer.picture })
+  return { picture: answer.picture, journal: read.sig }
+}
 
 beforeEach(() => {
   vi.stubGlobal('Blob', BytesBlob)
@@ -364,7 +377,6 @@ beforeEach(() => {
   sceneUp = false
   quiet = Promise.resolve()
   flatUp = false
-  lit = new Set()
   stands = ''
   walks = []
   tier = undefined
@@ -581,20 +593,21 @@ describe('a post that asks for its cover', () => {
     }))
     expect(await sceneStill.cover(ENTRY, { within: STILL_PRESS_WAIT_MS })).toEqual({ ok: false, reason: 'renderer' })
     const row = await rowOf()
-    // The page can draw again, and the entry is owed: that version went out, and stays as it went.
+    // The page can draw again, and the entry is owed: its picture is held, and that version stays as it went.
     failing = false
     sceneStill.kept(ENTRY)
     await sceneStill.settled()
-    expect(takes).toBe(1)
+    expect(takes).toBe(2)
     expect(await store.cover(ENTRY)).toBeNull()
     expect(await rowOf()).toBe(row)
 
-    // A changed entry is a version no post has carried: it is owed its picture as any is.
+    // A changed entry is owed its picture as any is, and only its post names it.
     const changed = await keepFixture({ minutes: 70 })
     sceneStill.kept(ENTRY)
     await sceneStill.settled()
-    expect(takes).toBe(2)
-    expect(await store.cover(ENTRY)).toMatchObject({ journal: changed })
+    expect(takes).toBe(3)
+    expect(await store.cover(ENTRY)).toBeNull()
+    expect(await postNamesHeld()).toMatchObject({ journal: changed })
   })
 
   it('leaves the version the tile holds now without one, where the entry changed under the post\'s picture', async () => {
@@ -609,11 +622,11 @@ describe('a post that asks for its cover', () => {
       },
     }))
     expect(await sceneStill.cover(ENTRY)).toEqual({ ok: false, reason: 'stale' })
-    // The post goes on with what the entry says now, and no cover.
+    // The post goes on with what the entry says now, and no cover; the background names none behind it.
     const row = await rowOf()
     sceneStill.kept(ENTRY)
     await sceneStill.settled()
-    expect(takes).toBe(1)
+    expect(takes).toBe(2)
     expect(await store.read(ENTRY)).toMatchObject({ sig: changed })
     expect(await store.cover(ENTRY)).toBeNull()
     expect(await rowOf()).toBe(row)
@@ -638,65 +651,70 @@ describe('a post that asks for its cover', () => {
 
 // ── a row that is out is not changed behind its post ───────────────────
 
-describe('an entry whose tile is lit', () => {
-  it('is named nothing in the background, and a post names its cover there', async () => {
+describe('only a post names a cover', () => {
+  it('the background holds the picture and names nothing: no commit, no step in any history, the row as it was', async () => {
     const journal = await keepFixture()
-    lit.add(ENTRY.join('/'))
     const row = await rowOf()
+    const commits = hive.commits
+    const layer = hive.layer(ENTRY)
     sceneStill.kept(ENTRY)
     await sceneStill.settled()
-    expect(takes).toBe(0)
+    expect(takes).toBe(1)
+    // The picture is held, as a resource of its own.
+    expect([...hive.kinds.values()]).toContain('image/png')
+    // And named on nothing: the tile, and the page above it, are as the participant left them.
+    expect(hive.commits).toBe(commits)
+    expect(hive.layer(ENTRY)).toEqual(layer)
+    expect(hive.layer(ENTRY)?.[JOURNAL_COVER_SLOT]).toBeUndefined()
     expect(await store.cover(ENTRY)).toBeNull()
     expect(await rowOf()).toBe(row)
 
-    expect(await sceneStill.cover(ENTRY)).toMatchObject({ ok: true, taken: true })
+    // Owed again with nothing changed: held already, nothing is drawn.
+    sceneStill.kept(ENTRY)
+    await sceneStill.settled()
+    expect(takes).toBe(1)
+    expect(hive.commits).toBe(commits)
+
+    // The post names it, on its own press: one commit, and the row it makes carries it.
+    const named = await postNamesHeld()
+    expect(named.journal).toBe(journal)
+    expect(hive.commits).toBe(commits + 1)
+    expect(await rowOf()).not.toBe(row)
+  })
+
+  it('a post that comes while the background draws names that picture, drawn once', async () => {
+    const journal = await keepFixture()
+    let open!: () => void
+    const gate = new Promise<void>(done => { open = done })
+    let drawing!: () => void
+    const begun = new Promise<void>(done => { drawing = done })
+    sceneStill.using(means({
+      take: async (setup, parts, options) => { takes++; drawing(); await gate; return really(setup, parts, options) },
+    }))
+    sceneStill.kept(ENTRY)
+    await begun
+    const post = sceneStill.cover(ENTRY)
+    open()
+    expect(await post).toMatchObject({ ok: true, taken: true })
+    expect(takes).toBe(1)
     expect(await store.cover(ENTRY)).toMatchObject({ journal })
   })
 
-  it('is named nothing where it was lit while the background drew its picture', async () => {
+  it('the background holds nothing of a version that changed while it drew, and is owed what it says now', async () => {
     await keepFixture()
+    let changed = ''
     sceneStill.using(means({
       take: async (setup, parts, options) => {
         takes++
         const taken = await really(setup, parts, options)
-        lit.add(ENTRY.join('/'))
+        if (!changed) changed = await keepFixture({ minutes: 70 })
         return taken
       },
     }))
     sceneStill.kept(ENTRY)
     await sceneStill.settled()
-    expect(takes).toBe(1)
-    expect(await store.cover(ENTRY)).toBeNull()
-    expect(hive.layer(ENTRY)?.[JOURNAL_COVER_SLOT]).toBeUndefined()
-  })
-
-  it('is taken to be lit where the light cannot be read', async () => {
-    await keepFixture()
-    sceneStill.using(means({ lit: async () => { throw new Error('no lights') } }))
-    sceneStill.kept(ENTRY)
-    await sceneStill.settled()
-    expect(takes).toBe(0)
-    expect(await store.cover(ENTRY)).toBeNull()
-  })
-
-  it('is known by the hive\'s own lights, the ones a Publish reads', async () => {
-    await keepFixture()
-    const { publicStorageKey } = await import('../../../../presentation/tiles/tile-public.js')
-    const page = publicStorageKey(`/${ENTRY[0]}`)
-    let lights = JSON.stringify([ENTRY[1]])
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(key => key === page ? lights : null)
-    const { lit: _lit, ...rest } = means()
-    sceneStill.using(rest)
-    sceneStill.kept(ENTRY)
-    await sceneStill.settled()
-    expect(takes).toBe(0)
-
-    // Its light is out: it is owed and pictured as any entry is.
-    lights = '[]'
-    sceneStill.kept(ENTRY)
-    await sceneStill.settled()
-    expect(takes).toBe(1)
-    expect(await store.cover(ENTRY)).not.toBeNull()
+    expect(takes).toBe(2)
+    expect(await postNamesHeld()).toMatchObject({ journal: changed })
   })
 })
 
@@ -817,9 +835,9 @@ describe('an entry that was kept', () => {
     open()
     await sceneStill.settled()
     expect(takes).toBe(1)
-    const cover = await store.cover(ENTRY)
+    const cover = await postNamesHeld()
     expect(cover).toMatchObject({ journal: last })
-    expect(pictureKindOf(hive.resources.get(cover!.picture)!)).toBe('image/png')
+    expect(pictureKindOf(hive.resources.get(cover.picture)!)).toBe('image/png')
   })
 
   it('answers at once, and never throws', async () => {
@@ -853,7 +871,7 @@ describe('an entry that was kept', () => {
     turns.shift()!()
     await sceneStill.settled()
     expect(takes).toBe(1)
-    expect(await store.cover(ENTRY)).not.toBeNull()
+    await postNamesHeld()
   })
 
   it('pictures each entry owed, one at a time', async () => {
@@ -876,8 +894,8 @@ describe('an entry that was kept', () => {
     await sceneStill.settled()
     expect(takes).toBe(2)
     expect(most).toBe(1)
-    expect(await store.cover(ENTRY)).not.toBeNull()
-    expect(await store.cover(OTHER)).not.toBeNull()
+    await postNamesHeld(ENTRY)
+    await postNamesHeld(OTHER)
   })
 
   it('owes one picture a visit: none is taken while the participant stands on the entry, however often they pause', async () => {
@@ -897,12 +915,16 @@ describe('an entry that was kept', () => {
     expect(hive.commits).toBe(2)
     expect(await store.cover(ENTRY)).toBeNull()
 
-    // They walk on: one picture, of what the entry says last, and one commit for it.
+    // They walk on: one picture, of what the entry says last, held, and NO commit: the page
+    // they walked back to gains no step they did not make.
     walk('cigar-journal')
     await sceneStill.settled()
     expect(takes).toBe(1)
+    expect(hive.commits).toBe(2)
+    expect(await store.cover(ENTRY)).toBeNull()
+    // Their post names it: the one commit, on their own press.
+    expect(await postNamesHeld()).toMatchObject({ journal: last })
     expect(hive.commits).toBe(3)
-    expect(await store.cover(ENTRY)).toMatchObject({ journal: last })
   })
 
   it('pictures an entry they have walked on from while they stand on another', async () => {
@@ -913,14 +935,14 @@ describe('an entry that was kept', () => {
     sceneStill.kept(ENTRY)
     sceneStill.kept(OTHER)
     await later(20)
-    expect(await store.cover(OTHER)).not.toBeNull()
-    expect(await store.cover(ENTRY)).toBeNull()
     expect(takes).toBe(1)
+    await postNamesHeld(OTHER)
+    expect(await store.cover(ENTRY)).toBeNull()
 
     walk()
     await sceneStill.settled()
     expect(takes).toBe(2)
-    expect(await store.cover(ENTRY)).not.toBeNull()
+    await postNamesHeld(ENTRY)
   })
 
   it('owes nothing for an entry kept on the flat page, and a post still takes its cover', async () => {
@@ -974,7 +996,7 @@ describe('an entry that was kept', () => {
     sceneStill.kept(ENTRY)
     await sceneStill.settled()
     expect(takes).toBe(2)
-    expect(await store.cover(ENTRY)).toMatchObject({ journal: second })
+    expect(await postNamesHeld()).toMatchObject({ journal: second })
   })
 
   it('is owed again only once: an entry that changes under every picture is left to its next keep', async () => {
@@ -996,8 +1018,9 @@ describe('an entry that was kept', () => {
 
   it('is pictured whenever it comes to be owed, the last breath of the turn before it included', async () => {
     const OTHER = ['cigar-journal', 'another-night']
-    // The other entry comes to be owed a few turns of the page after the first one's cover is
-    // named: every such moment, from "the taking is not yet answered" to "nothing is being done".
+    // The other entry comes to be owed a few turns of the page after the first one's picture is
+    // held (the entry read once more, to be sure it is still what was drawn): every such moment,
+    // from "the taking is not yet answered" to "nothing is being done".
     for (let breaths = 0; breaths < 24; breaths++) {
       hive = new Hive()
       let salt = 0
@@ -1005,25 +1028,28 @@ describe('an entry that was kept', () => {
       await keepFixture()
       await store.keep(OTHER, { fields: { when: WHEN + 86_400 }, text: 'A short one.' })
       const real = store
-      const named: SceneStillIo['store'] = () => ({
-        read: at => real.read(at),
-        cover: at => real.cover(at),
-        keepCover: async (at, cover) => {
-          const kept = await real.keepCover(at, cover)
-          if (at.join('/') === ENTRY.join('/')) {
+      let reads = 0
+      const watched: SceneStillIo['store'] = () => ({
+        read: async at => {
+          const read = await real.read(at)
+          if (at.join('/') === ENTRY.join('/') && ++reads === 2) {
             let left = breaths
             const breathe = (): void => { if (left-- > 0) queueMicrotask(breathe); else sceneStill.kept(OTHER) }
             queueMicrotask(breathe)
           }
-          return kept
+          return read
         },
+        cover: at => real.cover(at),
+        keepCover: (at, cover) => real.keepCover(at, cover),
       })
-      sceneStill.using(means({ store: named }))
+      sceneStill.using(means({ store: watched }))
+      const drawn = takes
       sceneStill.kept(ENTRY)
       await later(30)
       await sceneStill.settled()
-      expect(await store.cover(ENTRY), `first, ${breaths}`).not.toBeNull()
-      expect(await store.cover(OTHER), `owed ${breaths} breaths after`).not.toBeNull()
+      expect(takes - drawn, `both pictured, ${breaths} breaths after`).toBe(2)
+      await postNamesHeld(ENTRY)
+      await postNamesHeld(OTHER)
     }
   })
 
@@ -1055,7 +1081,7 @@ describe('an entry that was kept', () => {
     sceneStill.kept(ENTRY)
     await sceneStill.settled()
     expect(takes).toBe(1)
-    expect(await store.cover(ENTRY)).not.toBeNull()
+    await postNamesHeld()
   })
 
   it('by the hive\'s own wait: not while the scene\'s frame is up, and a moment after it has gone', async () => {
@@ -1082,7 +1108,7 @@ describe('an entry that was kept', () => {
     vi.useRealTimers()
     await sceneStill.settled()
     expect(takes).toBe(1)
-    expect(await store.cover(ENTRY)).toMatchObject({ picture: signature })
+    expect(await postNamesHeld()).toMatchObject({ picture: signature })
   })
 
   it('by the hive\'s own wait: not while the flat page is up either, wherever it was laid', async () => {
@@ -1105,7 +1131,7 @@ describe('an entry that was kept', () => {
     vi.useRealTimers()
     await sceneStill.settled()
     expect(takes).toBe(1)
-    expect(await store.cover(ENTRY)).not.toBeNull()
+    await postNamesHeld()
   })
 
   it('by the hive\'s own eyes: an entry kept while the flat page is up owes nothing', async () => {
@@ -1143,7 +1169,7 @@ describe('an entry that was kept', () => {
     vi.useRealTimers()
     await sceneStill.settled()
     expect(takes).toBe(1)
-    expect(await store.cover(ENTRY)).not.toBeNull()
+    await postNamesHeld()
   })
 
   it('by the hive\'s own eyes: a lineage that says nothing when they walk is looked at again', async () => {
