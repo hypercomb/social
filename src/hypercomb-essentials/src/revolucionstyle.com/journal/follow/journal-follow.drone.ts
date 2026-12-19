@@ -10,7 +10,7 @@
 //   · THE SEAM a surface says an interest through, so the wall, an entry's
 //     page or a writer's card needs no import of this directory:
 //
-//       journal:interest-say   { at, word, target, on, writer?, who?, host? }
+//       journal:interest-say   { at, word, target, on, writer?, who?, host?, stands? }
 //       journal:interest-said  { at, word, target, ok, on, changed, refusal?, line, host? }
 //       journal:interest-host  { at, zone }
 //       journal:interest-host-read { at, zone, line }
@@ -27,6 +27,10 @@
 //     so (`host`), and reading it is the participant's own second gesture:
 //     `journal:interest-host`. A host they follow and switched off on the
 //     shelf is theirs to switch back on, and is never offered to be added.
+//     A taking back may carry `stands`: whether the word stands for the
+//     participant in the view the surface shows (`interestSaid(view, word,
+//     target).you`). What another device of theirs said reaches this one only
+//     through a host, so the view, not this device's bucket, knows it stands.
 //
 //     A gesture is a write, so where the participant's key is a signer
 //     extension's and was not asked yet this session, the gesture asks it;
@@ -73,6 +77,8 @@ export interface InterestAsked {
   readonly who?: string
   /** For a follow: the host the writer's entries were read from. */
   readonly host?: string
+  /** For a taking back: whether the word stands for the participant in the view the surface shows. */
+  readonly stands?: boolean
 }
 
 /** What is answered. */
@@ -140,7 +146,11 @@ export class JournalFollowDrone extends Drone {
       if (!known) return
       const keep = await import('./journal-interest-keep.js')
       const writer = typeof asked?.writer === 'string' ? asked.writer : undefined
-      const done = await keep.sayInterest(known, target, on, writer ? { about: writer } : {})
+      const stands = typeof asked?.stands === 'boolean' ? asked.stands : undefined
+      const done = await keep.sayInterest(known, target, on, {
+        ...(writer ? { about: writer } : {}),
+        ...(stands === undefined ? {} : { stands }),
+      })
       if (!done.ok) {
         this.#answer({ at, word, target, ok: false, on: !on, changed: false, refusal: done.refusal, line: interestRefused(known, done.refusal) })
         return

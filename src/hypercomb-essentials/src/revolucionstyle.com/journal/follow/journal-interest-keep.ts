@@ -18,6 +18,17 @@
 // is read first, so pressing twice leaves one record, and taking back what was
 // never said leaves none.
 //
+// TAKEN BACK FOR THE PERSON, NOT THE DEVICE. A device bound to an anchor is
+// read as the anchor (WHOSE THEY ARE, below), so what another device of the
+// same person said, carried by a host, is theirs here too, and a surface
+// offers to take it back. This device's bucket does not hold that record, so
+// an empty bucket is no proof that nothing stands: the taking back is made
+// unless this device's own newest word on the target already takes it back,
+// or the caller, reading the person's view (journal-interest.ts
+// `interestSaid`), says nothing stands. The newer record of the pair is what
+// stands for the person (`standingInterests`), so the other device's word no
+// longer stands in this device's view.
+//
 // NOT YOUR OWN. A recommendation is for someone else's entry and a follow is
 // for someone else: either said about the participant's own key is refused in
 // words, and no key is made in order to find that out. A participant is known
@@ -347,17 +358,23 @@ export type InterestSayResult =
   }
   | { readonly ok: false; readonly word: JournalInterestWord; readonly refusal: InterestRefusal }
 
-/** How a word of the participant's own stands on one target, read from their one bucket. `known` false when it could not be read. */
-async function ownStanding(deps: InterestKeepDeps, word: JournalInterestWord, target: string, own: string): Promise<{ on: boolean; known: boolean }> {
+/**
+ * How a word of the participant's own stands on one target, read from this
+ * device's one bucket. `off` true when the bucket's newest record of the word
+ * takes it back. `known` false when it could not be read.
+ */
+async function ownStanding(deps: InterestKeepDeps, word: JournalInterestWord, target: string, own: string): Promise<{ on: boolean; off: boolean; known: boolean }> {
   try {
     const pool = await depositsPool(deps)
-    if (!pool) return { on: false, known: true }
+    if (!pool) return { on: false, off: false, known: true }
     const bucket = await ownBucket(pool, target, own)
-    if (!bucket) return { on: false, known: true }
+    if (!bucket) return { on: false, off: false, known: true }
     const { said, read } = await readBucket(deps, bucket, target, own)
+    // One bucket is one depositor and one target, so the word is one group: said and not standing is taken back.
     const stands = standingInterests(said).some(record => record.word === word)
-    return { on: stands, known: read }
-  } catch { return { on: false, known: false } }
+    const off = !stands && said.some(record => record.word === word)
+    return { on: stands, off, known: read }
+  } catch { return { on: false, off: false, known: false } }
 }
 
 const REFUSAL_OF: Readonly<Record<string, InterestRefusal>> = Object.freeze({
@@ -373,6 +390,10 @@ const REFUSAL_OF: Readonly<Record<string, InterestRefusal>> = Object.freeze({
  *   on      true to say it, false to take it back
  *   about   for a recommendation, the key that wrote the entry, when known:
  *           the participant's own entry is refused
+ *   stands  for a taking back, whether the word stands for the person in the
+ *           caller's view (`interestSaid(view, word, target).you`), when
+ *           read: what another device of theirs said is not in this
+ *           device's bucket
  *
  * Kept on this device at once; it leaves only with the participant's next
  * Publish. A gesture that writes: where the key is a signer extension's and
@@ -382,7 +403,7 @@ export async function sayInterest(
   word: JournalInterestWord,
   target: string,
   on: boolean,
-  options: { readonly about?: string; readonly deps?: InterestKeepDeps } = {},
+  options: { readonly about?: string; readonly stands?: boolean; readonly deps?: InterestKeepDeps } = {},
 ): Promise<InterestSayResult> {
   const deps = options.deps ?? {}
   const refuse = (refusal: InterestRefusal): InterestSayResult => ({ ok: false, word, refusal })
@@ -400,13 +421,25 @@ export async function sayInterest(
       if (!own) return refuse('signer')
     }
     // Their own is refused under either key they are known by: the device's, and the anchor it publishes for.
-    const mine = own ? [own, await publisherOf(deps, own)] : []
+    const publisher = own ? await publisherOf(deps, own) : ''
+    const mine = own ? [own, publisher] : []
     const writer = String(options.about ?? '').toLowerCase()
+    const unchanged: InterestSayResult = { ok: true, word, target: at, on, changed: false }
     if (on && (mine.includes(at) || mine.includes(writer))) return refuse('own')
+    // Saying it of their own key was always refused, so there is nothing of it to take back.
+    if (!on && mine.includes(at)) return unchanged
 
     if (own) {
       const standing = await ownStanding(deps, word, at, own)
-      if (standing.known && standing.on === on) return { ok: true, word, target: at, on, changed: false }
+      if (standing.known) {
+        if (on && standing.on) return unchanged
+        if (!on && publisher === own && !standing.on) return unchanged
+        // Read as an anchor: another device of the person's may have said it, so this bucket alone does not settle it.
+        if (!on && publisher !== own && !standing.on) {
+          if (options.stands === false) return unchanged
+          if (options.stands !== true && standing.off) return unchanged
+        }
+      }
     } else if (!on) {
       // No key and no signer that keeps one: nothing was ever said from here, so there is nothing to take back.
       return { ok: true, word, target: at, on: false, changed: false }

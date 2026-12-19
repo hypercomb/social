@@ -344,6 +344,69 @@ describe('a device that publishes for an anchor', () => {
     const self = await ask({ word: 'follow', target: anchor })
     expect(self).toMatchObject({ ok: false, refusal: 'own', line: 'This is you. Following is for someone else.' })
   })
+
+  it('takes back, from their other device, what one device of theirs said, and withdraws it with that device\'s Publish', async () => {
+    const anchor = getPublicKey(generateSecretKey())
+    const bind = (): void => { (window as any).__ioc['@hypercomb.social/AnchorBinding'] = { anchor: () => anchor, sources: () => [], ready: async () => undefined } }
+    bind()
+
+    // Device A recommends an entry and publishes under the anchor.
+    const entry = await fresh()
+    expect(await ask({ word: 'recommend', target: entry, writer: await fresh() })).toMatchObject({ ok: true, on: true, changed: true })
+    const deviceA = String(await readerPubkey())
+    const there = host()
+    expect(await publish(there)).toMatchObject({ ok: true, pools: [{ meaning: JOURNAL_INTEREST_POOL_MEANING, count: 1 }] })
+    const carried = there.roots.get(anchor)?.[offeredRootKey(JOURNAL_INTEREST_POOL_MEANING)]
+    expect(carried).toBeTruthy()
+
+    // Device B: its own key and its own store, bound to the same anchor. It has said nothing itself.
+    localStorage.clear()
+    resetReaderPubkey()
+    forgetOwnInterests()
+    store = makeStore()
+    setIoc()
+    bind()
+    const deviceB = String(await readerPubkey())
+    expect(deviceB).not.toBe(deviceA)
+    const listed = async (_host: string, key: string): Promise<ReadonlySet<string> | null> => key === anchor ? new Set([anchor, deviceA, deviceB]) : null
+
+    // B reads the host and finds the recommendation is theirs: the surface offers to take it back.
+    const before = await readInterestView({ zones: ['me.example.com'] }, { offered: there.readIo, listed })
+    expect(before.view.own).toBe(anchor)
+    expect(interestSaid(before.view, 'recommend', entry).you).toBe(true)
+
+    // B takes it back. Its own bucket was empty, yet the taking back is made: a deposit of the -off kind, signed by B.
+    const back = await ask({ word: 'recommend', target: entry, on: false })
+    expect(back).toMatchObject({ ok: true, on: false, changed: true, line: 'Taken back. It leaves your host the next time you publish.' })
+    const mine = await readInterestView({ zones: ['me.example.com'] }, { offered: there.readIo, listed })
+    expect(interestSaid(mine.view, 'recommend', entry).you).toBe(false)
+    const said = await (await import('./journal-interest-keep.js')).readOwnInterests()
+    expect(said.said.map(r => [r.word, r.off, r.target, r.depositor, r.person])).toEqual([['recommend', true, entry, deviceB, anchor]])
+
+    // Pressed again, nothing more is made.
+    expect(await ask({ word: 'recommend', target: entry, on: false })).toMatchObject({ ok: true, on: false, changed: false })
+    expect((await (await import('./journal-interest-keep.js')).readOwnInterests()).said).toHaveLength(1)
+
+    // And it is true that it leaves with B's Publish: the anchor's pool on the host is withdrawn.
+    expect(await publish(there)).toMatchObject({ ok: true })
+    expect(there.roots.get(anchor)?.[offeredRootKey(JOURNAL_INTEREST_POOL_MEANING)]).toBeUndefined()
+    expect(await readJournalInterests(['me.example.com'], { offered: there.readIo, listed })).toEqual([])
+  })
+
+  it('takes the surface\'s view as the word on whether a taking back has anything to take', async () => {
+    const anchor = getPublicKey(generateSecretKey())
+    ;(window as any).__ioc['@hypercomb.social/AnchorBinding'] = { anchor: () => anchor, sources: () => [], ready: async () => undefined }
+    // A device bound to an anchor holds a key of its own.
+    expect(String(await readerPubkey())).not.toBe(anchor)
+    const entry = await fresh()
+    // The view says nothing stands for the person: nothing is made.
+    expect(await ask({ word: 'recommend', target: entry, on: false, stands: false })).toMatchObject({ ok: true, on: false, changed: false })
+    expect((await (await import('./journal-interest-keep.js')).readOwnInterests()).said).toEqual([])
+    // The view says it stands: it is taken back, though this device's own newest word already takes it back.
+    expect(await ask({ word: 'recommend', target: entry, on: false })).toMatchObject({ ok: true, changed: true })
+    expect(await ask({ word: 'recommend', target: entry, on: false, stands: true })).toMatchObject({ ok: true, changed: true })
+    expect((await (await import('./journal-interest-keep.js')).readOwnInterests()).said.map(r => r.off)).toEqual([true, true])
+  })
 })
 
 describe('the hosts read by the hive\'s own defaults', () => {
