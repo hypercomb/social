@@ -14,6 +14,14 @@
 // breaks in the box where it will break on the sheet, and the first line is
 // in the name's red while it is typed.
 //
+// SET AS THE SHEET SETS IT, DRAWN WHERE THE SHEET PAINTS IT (W3-R19). The
+// box keeps no typesetting of its own: the font is the look's spelling of
+// the set's hand (`writingFont`), each run of a line stands in a box as wide
+// as the set says, after the runs before it, as the sheet's painter lays
+// them, and a letter a browser spaces otherwise than a canvas has a box of
+// its own. Compared pixel for pixel with the scroll's own painter: the words
+// typed are the words painted, letter on letter.
+//
 // NOTHING IS LOST. The words go on to a second page when the first is full;
 // the box shows the page the caret is on, and its number under it. PageUp
 // and PageDown turn the pages, the arrows walk the engine's lines, Home and
@@ -63,7 +71,7 @@ import { EASE, LOOK, MOTION, SMALLEST_TEXT_REM, SPACE, TYPE, TYPE_FAMILY, easeCs
 import { journalWord } from '../../../journal/words/journal-words.js'
 import { sceneService, sceneSheet } from '../scene-host.js'
 import {
-  deskTypeset, writingLineAt, writingOffsetAt, writingPieces, writingRowEnd, writingXOf,
+  deskTypeset, writingFont, writingLetterBoxes, writingLineAt, writingOffsetAt, writingPieces, writingRowEnd, writingRunsAt, writingXOf,
   type WritingLine, type WritingPage, type WritingTypeset,
 } from './writing-lines.js'
 import { en as ENGLISH } from './words/words.json'
@@ -494,7 +502,11 @@ export class WritingDesk {
     const here = set.lines[writingLineAt(set, caret)]
     const page = here?.page ?? 0
 
-    lines.style.font = `${set.italic ? 'italic ' : ''}${set.weight} ${set.size * scale}px/${seat.line}px ${set.family}`
+    // The hand in the look's own spelling (writing-lines.ts `writingFont`), in
+    // the family the set names, one line of it to the page's ruling.
+    lines.style.font = writingFont(set, scale)
+    lines.style.fontFamily = set.family
+    lines.style.lineHeight = `${seat.line}px`
     lines.style.letterSpacing = `${set.tracking * scale}px`
     // As heavy as the page paints it: its pen over each letter, at this size.
     const pen = set.stroke ? set.stroke(scale) * scale : 0
@@ -514,21 +526,49 @@ export class WritingDesk {
       row.style.height = `${seat.line}px`
       const caretHere = focused && from === to && line === here
       const pieces = set.invitation ? writingPieces(set, line, 0, 0) : writingPieces(set, line, from, to, caretHere ? caret : undefined)
+      // Each run stands where the sheet's painter puts it: after the runs
+      // before it, as wide as the set says (writingRunsAt), whatever the
+      // browser would make of the run before it.
+      const stretches = writingRunsAt(set, line)
+      let holder: HTMLElement = row
+      let holding = -1
       let placed = false
       const put = (at: number): void => {
         if (!caretHere || placed || at !== caret) return
         placed = true
         const mark = document.createElement('span')
         mark.className = 'caret'
-        row.appendChild(mark)
+        holder.appendChild(mark)
       }
       for (const piece of pieces) {
+        const index = stretches.findIndex(stretch => piece.start >= stretch.start && piece.start < stretch.end)
+        if (index >= 0 && index !== holding) {
+          holding = index
+          holder = document.createElement('span')
+          holder.className = 'run'
+          holder.style.display = 'inline-block'
+          holder.style.width = `${stretches[index]!.width * scale}px`
+          row.appendChild(holder)
+        }
         put(piece.start)
         const span = document.createElement('span')
-        span.textContent = set.text.slice(piece.start, piece.end)
         span.style.color = piece.ink
         if (piece.selected) span.className = 'chosen'
-        row.appendChild(span)
+        // Letters a browser spaces otherwise than the canvas, each where the
+        // sheet paints it (writing-lines.ts `writingLetterBoxes`).
+        const boxes = holding >= 0 ? writingLetterBoxes(set, stretches[holding]!, piece.start, piece.end) : null
+        if (!boxes) span.textContent = set.text.slice(piece.start, piece.end)
+        else for (const box of boxes) {
+          const letter = document.createElement('span')
+          letter.className = 'letter'
+          letter.style.display = 'inline-block'
+          letter.style.width = `${box.width * scale}px`
+          // A full-width stop alone in its box is not at a line's end: kept as wide as it is set.
+          letter.style.setProperty('text-spacing-trim', 'space-all')
+          letter.textContent = set.text.slice(box.start, box.end)
+          span.appendChild(letter)
+        }
+        holder.appendChild(span)
       }
       put(writingRowEnd(set, line))
       // A caret past the end of an empty line, or on a line of nothing.

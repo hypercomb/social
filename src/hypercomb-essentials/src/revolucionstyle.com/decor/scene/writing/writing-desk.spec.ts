@@ -24,11 +24,14 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TextMeasurer } from '../../kit/text-layout.js'
-import { LOOK, TYPE } from '../../look/journal-look.js'
-import { SHEET_LINE, SHEET_ROOM, SheetLeaves, sheetClusters, typesetSheet } from '../../artifacts/scroll/scroll-type.js'
+import { textFont, type TextMeasurer } from '../../kit/text-layout.js'
+import { letters } from '../../kit/parts/letters.js'
+import { LOOK, TYPE, TYPE_FAMILY } from '../../look/journal-look.js'
+import { SHEET_LINE, SHEET_ROOM, SheetLeaves, typesetSheet } from '../../artifacts/scroll/scroll-type.js'
 import { WRITING_KEYS, WritingDesk, writingInvitation, writingWord, type WritingScene } from './writing-desk.js'
-import { deskTypeset, writingLineAt, writingOffsetAt, writingPieces, writingRowEnd, writingXOf, type WritingTypeset } from './writing-lines.js'
+import {
+  deskTypeset, writingFont, writingLetterBoxes, writingLineAt, writingOffsetAt, writingPieces, writingRowEnd, writingRunsAt, writingXOf, type WritingTypeset,
+} from './writing-lines.js'
 import WORDS from './words/words.json'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -37,7 +40,7 @@ const pxOf = (font: string): number => Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1
 const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
 /** A measure faked the way a browser answers: wide letters an em, others half. */
 const halfEm: TextMeasurer = {
-  width: (text, font) => sheetClusters(text).reduce((sum, cluster) => sum + (WIDE.test(cluster) ? 1 : 0.5) * pxOf(font), 0),
+  width: (text, font) => letters(text).reduce((sum, cluster) => sum + (WIDE.test(cluster) ? 1 : 0.5) * pxOf(font), 0),
 }
 
 /** A colour as the page reads it back. */
@@ -120,11 +123,11 @@ describe('the box shows what the sheet will paint', () => {
     expect(lines.getAttribute('aria-hidden')).toBe('true')
     expect(lines.style.left).toBe(box.style.left)
     expect(lines.style.width).toBe(box.style.width)
-    const first = lines.querySelector('.row span:not(.caret)') as HTMLElement
+    const first = lines.querySelector('.row span:not(.caret):not(.run):not(.letter)') as HTMLElement
     expect(first.style.color).toBe(rgb(LOOK.nameRed))
     // The part's word wears its own ink, the rest the loud ink.
     const second = [...lines.querySelectorAll('.row')][set.lines.findIndex(line => line.paragraph === 1)]!
-    const inks = [...second.querySelectorAll('span:not(.caret)')].map(span => (span as HTMLElement).style.color)
+    const inks = [...second.querySelectorAll('span:not(.caret):not(.run):not(.letter)')].map(span => (span as HTMLElement).style.color)
     expect(inks[0]).not.toBe(rgb(LOOK.inkLoud))
     expect(inks.at(-1)).toBe(rgb(LOOK.inkLoud))
   })
@@ -137,8 +140,9 @@ describe('the box shows what the sheet will paint', () => {
     const line = parseFloat(box.style.lineHeight)
     expect(parseFloat(box.style.fontSize)).toBeCloseTo(line / TYPE.hand.line, 9)
     expect(parseFloat(box.style.letterSpacing)).toBeCloseTo((line / TYPE.hand.line) * TYPE.hand.tracking!, 9)
-    // The lines are set at the same size, scaled from the sheet's pixels.
-    expect(linesOf(host).style.font.replace(/\s+/g, '')).toContain(`/${line}px`)
+    // The lines are set at the same size, scaled from the sheet's pixels, one
+    // line of them to the page's ruling.
+    expect(linesOf(host).style.lineHeight).toBe(`${line}px`)
   })
 
   it('goes on to the next page when one is full, and shows the page the caret is on, with its number', () => {
@@ -266,9 +270,10 @@ describe('the box shows what the sheet will paint', () => {
     const box = boxOf(host)
     expect(box.placeholder).toBe(writingInvitation())
     expect(rows(host).join(' ').replace(/\s+/g, ' ')).toBe(writingInvitation())
-    const spans = [...linesOf(host).querySelectorAll('.row span:not(.caret)')] as HTMLElement[]
+    const spans = [...linesOf(host).querySelectorAll('.row span:not(.caret):not(.run):not(.letter)')] as HTMLElement[]
     expect(spans.every(span => span.style.color === rgb(LOOK.inkPlain))).toBe(true)
-    const first = linesOf(host).querySelector('.row')!
+    // The caret leads the first run, where the painter starts it.
+    const first = linesOf(host).querySelector('.row .run')!
     expect(first.firstElementChild?.className).toBe('caret')
     expect(folio(host)).toBeNull()
   })
@@ -285,7 +290,7 @@ describe('the box shows what the sheet will paint', () => {
     expect(rows(host)).toEqual(['Montecristo No. 2', 'Strength: full'])
     const caret = linesOf(host).querySelectorAll('.caret')
     expect(caret).toHaveLength(1)
-    expect(caret[0]!.parentElement!.textContent).toBe('Strength: full')
+    expect(caret[0]!.closest('.row')!.textContent).toBe('Strength: full')
   })
 
   it('paints the words when the pen is put down, turns the artifact to the caret\'s page, and keeps them', async () => {
@@ -342,7 +347,8 @@ describe('the box shows what the sheet will paint', () => {
     expect(parseFloat(lines.style.height)).toBeCloseTo(0.6 * tall, 6)
     // The hand at the size the sheet paints it there, not lifted to a rem.
     const scale = Math.min(parseFloat(lines.style.width) / set.measure, (parseFloat(lines.style.height) / (SHEET_ROOM / SHEET_LINE)) / set.line)
-    expect(parseFloat(lines.style.font.match(/(\d+(?:\.\d+)?)px/)![1]!)).toBeCloseTo(set.size * scale, 6)
+    // In the look's spelling of a font: its size to the hundredth of a px, as the sheet's.
+    expect(parseFloat(lines.style.font.match(/(\d+(?:\.\d+)?)px/)![1]!)).toBeCloseTo(set.size * scale, 2)
     expect(set.size * scale).toBeLessThan(16)
     expect(lines.classList.contains('lifted')).toBe(false)
     // The same lines, the same pages, inside the page's own clipped room.
@@ -391,7 +397,7 @@ describe('the box shows what the sheet will paint', () => {
     // There, the hand is the look's smallest text, in the sheet's own lines.
     const scale = Math.min(parseFloat(lines.style.width) / set.measure, (parseFloat(lines.style.height) / (SHEET_ROOM / SHEET_LINE)) / set.line)
     expect(set.size * scale).toBeCloseTo(13, 6)
-    expect(parseFloat(lines.style.font.match(/(\d+(?:\.\d+)?)px/)![1]!)).toBeCloseTo(13, 6)
+    expect(parseFloat(lines.style.font.match(/(\d+(?:\.\d+)?)px/)![1]!)).toBeCloseTo(13, 2)
     const last = set.pages - 1
     expect(rows(host)).toEqual(set.lines.filter(line => line.page === last).map(line => LONG.slice(line.start, writingRowEnd(set, line))))
     // Nothing laid behind them; they travel with the sheet, in the look's depth and ease.
@@ -527,6 +533,166 @@ describe('the lines, worked out', () => {
     expect(writingRowEnd(set, line)).toBe(painted + 1)
     expect(writingPieces(set, line, 2, 6).map(piece => [piece.start, piece.end, piece.selected])).toEqual([[0, 2, false], [2, 6, true], [6, painted, false], [painted, painted + 1, false]])
     expect(writingPieces(set, line, 0, 0, 3).map(piece => [piece.start, piece.end])).toEqual([[0, 3], [3, painted], [painted, painted + 1]])
+  })
+})
+
+describe('the box sets type as the sheet does (W3-R19)', () => {
+  it('sets a page that does not say how in the look\'s hand, measured in the font the look spells', () => {
+    const asked = new Set<string>()
+    const listening: TextMeasurer = { width: (text, font) => { asked.add(font); return halfEm.width(text, font) } }
+    const set = deskTypeset('Name\nFlavour: cocoa and cedar', '', 400, 39, { lines: 4, spacing: TYPE.hand.tracking! }, listening)
+    const size = 39 / TYPE.hand.line
+    const hand = textFont('hand', size / TYPE.hand.size)
+    // Every letter was measured in the hand as the look spells it, and nothing else.
+    expect([...asked]).toEqual([hand.font])
+    expect(set.size).toBeCloseTo(size, 9)
+    expect(set.family).toBe(TYPE_FAMILY.hand)
+    // The box draws it in the same font, at the set's own size.
+    expect(writingFont(set, 1).replace('/1 ', `/${TYPE.hand.line} `)).toBe(hand.font)
+    // A run is as wide as its letters, counted as a reader sees them (a base and its mark are one).
+    const mark = 'e\u0301'
+    expect(set.width(mark)).toBeCloseTo(halfEm.width(mark, hand.font) + set.tracking, 9)
+  })
+
+  it('keeps no typesetting of its own: no letter splitter, no font spelled by hand', () => {
+    for (const name of ['writing-lines.ts', 'writing-desk.ts']) {
+      const code = readFileSync(join(here, name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+      expect(code, name).not.toMatch(/Segmenter/)
+      expect(code, name).not.toMatch(/'italic ' : ''/)
+    }
+  })
+
+  it('draws the lines in the font the sheet measured, to the hundredth of a px', () => {
+    const { host, scene } = standIn('Padrón 1964\nFlavour: cocoa')
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    const lines = linesOf(host)
+    const set = typesetSheet('Padrón 1964\nFlavour: cocoa', '', halfEm)
+    const scale = Math.min(parseFloat(lines.style.width) / set.measure, (parseFloat(lines.style.height) / (SHEET_ROOM / SHEET_LINE)) / set.line)
+    expect(lines.style.font).toContain(`${Math.round(set.size * scale * 100) / 100}px`)
+    expect(lines.style.font).toContain('italic')
+  })
+
+  it('stands each run where the painter puts it: after the runs before it, as wide as the set says', () => {
+    // A measure that kerns a colon to the space after it, as a hand's face does.
+    const kerned: TextMeasurer = { width: (text, font) => halfEm.width(text, font) - 3 * (text.match(/: /g)?.length ?? 0) }
+    const set = typesetSheet('Name\nFlavour: cocoa', '', kerned)
+    const line = set.lines[1]!
+    const [word, rest] = writingRunsAt(set, line)
+    expect(set.text.slice(word!.start, word!.end)).toBe('Flavour:')
+    expect(rest!.from).toBeCloseTo(set.width('Flavour:'), 9)
+    // A caret two letters into the second run stands where the painter puts those letters,
+    // not where the line measured whole would (the kerned pair is the painter's to lose).
+    const at = rest!.start + 2
+    expect(writingXOf(set, line, at)).toBeCloseTo(set.width('Flavour:') + set.width(' c'), 9)
+    expect(writingXOf(set, line, at)).not.toBeCloseTo(set.width('Flavour: c'), 3)
+    // And a point there finds that place again.
+    expect(writingOffsetAt(set, line, writingXOf(set, line, at))).toBe(at)
+
+    // On the screen: each run in a box as wide as the set says, at the box's scale.
+    const { host, scene } = standIn('Name\nFlavour: cocoa')
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    const lines = linesOf(host)
+    const shown = typesetSheet('Name\nFlavour: cocoa', '', halfEm)
+    const scale = Math.min(parseFloat(lines.style.width) / shown.measure, (parseFloat(lines.style.height) / (SHEET_ROOM / SHEET_LINE)) / shown.line)
+    const row = [...lines.querySelectorAll('.row')][1]!
+    const runs = [...row.querySelectorAll('.run')] as HTMLElement[]
+    expect(runs.map(run => run.textContent)).toEqual(['Flavour:', ' cocoa'])
+    for (const run of runs) {
+      expect(run.style.display).toBe('inline-block')
+      expect(parseFloat(run.style.width)).toBeCloseTo(shown.width(run.textContent ?? '') * scale, 6)
+    }
+  })
+
+  it('gives each letter a browser spaces otherwise than the canvas a box of its own, where the sheet paints it', () => {
+    const set = deskTypeset('ココア、杉 ab', '', 1000, 40, { lines: 2, spacing: 0 }, halfEm)
+    const line = set.lines[0]!
+    const [stretch] = writingRunsAt(set, line)
+    const boxes = writingLetterBoxes(set, stretch!, stretch!.start, stretch!.end)!
+    // Each kana and ideograph alone; the full-width stop kept with the letter before it; the rest together.
+    expect(boxes.map(box => set.text.slice(box.start, box.end))).toEqual(['コ', 'コ', 'ア、', '杉', ' ab'])
+    // Each starts where the set measures it from the run's start, and together they are the run.
+    let from = 0
+    for (const box of boxes) {
+      expect(box.width).toBeCloseTo(set.width(set.text.slice(box.start, box.end)), 9)
+      from += box.width
+    }
+    expect(from).toBeCloseTo(stretch!.width, 9)
+    // A piece of the run (cut at a caret) is the same boxes, cut there.
+    expect(writingLetterBoxes(set, stretch!, stretch!.start, stretch!.start + 1)!.map(box => set.text.slice(box.start, box.end))).toEqual(['コ'])
+    // Letters that join are laid out whole, as the canvas lays them out.
+    const latin = deskTypeset('cocoa and cedar', '', 1000, 40, { lines: 2, spacing: 0 }, halfEm)
+    const [whole] = writingRunsAt(latin, latin.lines[0]!)
+    expect(writingLetterBoxes(latin, whole!, whole!.start, whole!.end)).toBeNull()
+
+    // On the screen: a box for each, as wide as the set says at the box's scale.
+    const { host, scene } = standIn('杉の夜')
+    desk = new WritingDesk(scene)
+    desk.write('scroll')
+    const lines = linesOf(host)
+    const shown = typesetSheet('杉の夜', '', halfEm)
+    const scale = Math.min(parseFloat(lines.style.width) / shown.measure, (parseFloat(lines.style.height) / (SHEET_ROOM / SHEET_LINE)) / shown.line)
+    const each = [...lines.querySelectorAll('.letter')] as HTMLElement[]
+    expect(each.map(letter => letter.textContent)).toEqual(['杉', 'の', '夜'])
+    for (const letter of each) expect(parseFloat(letter.style.width)).toBeCloseTo(shown.width(letter.textContent ?? '') * scale, 6)
+    expect(rows(host)).toEqual(['杉の夜'])
+  })
+
+  it('keeps the canvas\'s kerning: each box starts where the stretch measured to its end puts it, less its own width', () => {
+    // A face that pulls each two neighbouring wide letters together by k, as a page's kerning does.
+    const k = 3
+    const kerning: TextMeasurer = {
+      width: (text, font) => {
+        const each = letters(text)
+        let pairs = 0
+        for (let i = 0; i + 1 < each.length; i++) if (WIDE.test(each[i]!) && WIDE.test(each[i + 1]!)) pairs++
+        return halfEm.width(text, font) - k * pairs
+      },
+    }
+    const set = deskTypeset('杉の夜 ab', '', 1000, 40, { lines: 2, spacing: 0 }, kerning)
+    const [stretch] = writingRunsAt(set, set.lines[0]!)
+    const boxes = writingLetterBoxes(set, stretch!, stretch!.start, stretch!.end)!
+    const textOf = (box: { start: number; end: number }): string => set.text.slice(box.start, box.end)
+    expect(boxes.map(textOf)).toEqual(['杉', 'の', '夜', ' ab'])
+    const startOf = (box: { start: number; end: number }): number => set.width(set.text.slice(stretch!.start, box.end)) - set.width(textOf(box))
+    let sum = 0
+    boxes.forEach((box, i) => {
+      // Where the canvas draws its first letter when it draws the stretch whole.
+      if (i > 0) expect(startOf(box)).toBeCloseTo(startOf(boxes[i - 1]!) + boxes[i - 1]!.width, 9)
+      sum += box.width
+    })
+    expect(startOf(boxes[0]!)).toBeCloseTo(0, 9)
+    // Together they are the stretch, kerned as the canvas kerns it.
+    expect(sum).toBeCloseTo(stretch!.width, 9)
+    expect(stretch!.width).toBeCloseTo(['杉', 'の', '夜', ' ab'].reduce((total, each) => total + set.width(each), 0) - 2 * k, 9)
+    // And a box is not simply as wide as its own letters: the pair it makes with the next is kerned.
+    expect(boxes.some(box => Math.abs(box.width - set.width(textOf(box))) > 1)).toBe(true)
+    expect(boxes[0]!.width).toBeCloseTo(set.width('杉') - k, 9)
+  })
+
+  it('loses no letter when a piece ends inside a letter of a stretch that holds ideographs', () => {
+    const text = '杉e\u0301x夜'
+    const set = deskTypeset(text, '', 1000, 40, { lines: 2, spacing: 0 }, halfEm)
+    const line = set.lines[0]!
+    const [stretch] = writingRunsAt(set, line)
+    const join = (from: number, to: number, cut?: number): string => writingPieces(set, line, from, to, cut)
+      .filter(piece => piece.start >= stretch!.start && piece.end <= stretch!.end)
+      .map(piece => writingLetterBoxes(set, stretch!, piece.start, piece.end)!.map(box => set.text.slice(box.start, box.end)).join('|'))
+      .join('/')
+    // A caret between the e and its accent.
+    expect(join(0, 0, 2)).toBe('杉|e/\u0301x|夜')
+    // A selection that starts and ends inside letters.
+    expect(join(2, 3).replace(/[|/]/g, '')).toBe(text)
+    for (let at = stretch!.start; at <= stretch!.end; at++) expect(join(0, 0, at).replace(/[|/]/g, ''), `caret at ${at}`).toBe(text)
+    // Every box of a piece lies inside it, and the widths still add to the stretch.
+    const pieces = writingPieces(set, line, 0, 0, 2).filter(piece => piece.end <= stretch!.end)
+    let sum = 0
+    for (const piece of pieces) for (const box of writingLetterBoxes(set, stretch!, piece.start, piece.end)!) {
+      expect(box.start >= piece.start && box.end <= piece.end).toBe(true)
+      sum += box.width
+    }
+    expect(sum).toBeCloseTo(stretch!.width, 9)
   })
 })
 
