@@ -82,7 +82,7 @@ import { makeMaterial, materialSupport, type MaterialSupport } from '../../look/
 import {
   SHADOW_MASK_SIZE, makeContactShadow, paintShadowMask, shadowFall, type ContactShadow, type ContactShadowOptions,
 } from '../../look/light.js'
-import { FACE_DENSITY, paintFace, type FittedWords } from './ratings-face.js'
+import { FACE_DENSITY, paintFace, woodMaps, type FittedWords } from './ratings-face.js'
 import {
   RATINGS_WORD, draftValues, loweredMark, markOf, pressedMark, raisedMark, ratingDraftWord, ratingOfDraftWord, ratingRows,
 } from './ratings-marks.js'
@@ -318,12 +318,15 @@ function faceCanvas(width: number, height: number): PaintCanvas | null {
 function paintOn(built: Pick<Built, 'face' | 'layout'>, props: RatingsProps, placement: Placement): readonly FittedWords[] {
   const canvas = built.face.canvas
   if (!canvas) return []
+  const seed = props.wood === 'honey' ? 29 : 17
   return paintFace(canvas.ctx, canvas.canvas.width, canvas.canvas.height, {
     layout: built.layout,
     picture: built.face.picture,
     names: placement.names,
-    seed: props.wood === 'honey' ? 29 : 17,
+    seed,
     frameWood: woodTint(props.wood),
+    // The grain is the wood material's own picture, at its brass's size.
+    grain: { frame: woodMaps(props.wood, MATERIAL_TIER[placement.tier], seed), panel: woodMaps('pale', MATERIAL_TIER[placement.tier], seed + 2) },
     // The paint is the board's own: the base look's inks, in any room.
     inkLoud: LOOK.inkLoud,
     inkPlain: LOOK.inkPlain,

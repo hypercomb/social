@@ -71,6 +71,8 @@ import {
   type DecorPropsSchema,
 } from '../../kit/decor.js'
 import { blankCanvas, canvasTexture, type Ctx2D } from '../../kit/canvas-texture.js'
+import type { LatheArrays } from '../../kit/lathe.js'
+import { flatQuad } from '../../kit/parts/flat-quad.js'
 import { canvasMeasurer, fontReady, layoutText, textFont, type TextFont, type TextLayout, type TextMeasurer } from '../../kit/text-layout.js'
 import { EASE, LOOK, SPACE, TYPE, contrast, easeAt, motionFor, rgba, type Hex, type Look, type Tier, type TypeName, type TypeStyle } from '../../look/journal-look.js'
 import {
@@ -360,19 +362,9 @@ export function paintHeader(spoken: HeaderSpoken, look: Look, ink: string, px: n
 // ── the sheet it is worn on ───────────────────────────────────────────
 
 /** A flat sheet `width` by `height`, facing the viewer, its picture the right
- *  way up, drawn `forward` in front of the point it hangs from. */
-function sheetArrays(width: number, height: number, forward: number) {
-  const x = width / 2, y = height / 2
-  return {
-    // Top left, top right, bottom left, bottom right.
-    positions: new Float32Array([-x, y, forward, x, y, forward, -x, -y, forward, x, -y, forward]),
-    normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
-    // The canvas's top is v = 0.
-    uvs: new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
-    // Counter-clockwise seen from the front.
-    indices: new Uint32Array([0, 2, 1, 1, 2, 3]),
-  }
-}
+ *  way up, drawn `forward` in front of the point it hangs from: the kit's
+ *  flat piece. */
+const sheetArrays = (width: number, height: number, forward: number): LatheArrays => flatQuad(width, height, { at: [0, 0, forward] })
 
 /** One drawing of the header: what was made for it, to be let go together. */
 interface Drawing {

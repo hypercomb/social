@@ -36,6 +36,7 @@
 // what a writing box asks of the sheet (`write`, then `show`) can be proven
 // against the sheet's own state.
 
+import { letterCount } from '../../kit/parts/letters.js'
 import { layoutText, textFont, type TextDirection, type TextFont, type TextMeasurer } from '../../kit/text-layout.js'
 import { LOOK, TYPE, TYPE_FAMILY, wordInk, type Hex } from '../../look/journal-look.js'
 
@@ -127,13 +128,6 @@ const HARD_BREAK = /\r\n|[\n\r\u{2028}\u{2029}]/gu
 /** A line that opens with a word and a colon names a part. */
 const PART = /^([^:：]{1,28})[:：]/u
 
-const SEGMENTER = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : undefined
-/** How many letters a reader sees in a run (a conjunct or an emoji is one). */
-export function sheetClusters(text: string): string[] {
-  if (SEGMENTER) return Array.from(SEGMENTER.segment(text), part => part.segment)
-  return text.match(/\r\n|(?:\P{M}|^\p{M})(?:\p{M}|‍\P{M}\p{M}*)*/gsu) ?? []
-}
-
 /** The text's paragraphs, as the engine counts them. */
 function paragraphsOf(text: string): { from: number; to: number }[] {
   const out: { from: number; to: number }[] = []
@@ -188,7 +182,7 @@ export function typesetSheet(words: string, invitation: string, measurer: TextMe
     if (!run) return 0
     let raw = memo.get(run)
     if (raw === undefined) memo.set(run, (raw = measurer.width(run, hand.font)))
-    return raw + tracking * sheetClusters(run).length
+    return raw + tracking * letterCount(run)
   }
   const { runs, name } = inksOf(text, invited)
   const lines = layout.lines.map((line, index): SheetLine => {

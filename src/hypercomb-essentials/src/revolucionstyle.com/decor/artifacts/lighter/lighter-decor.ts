@@ -81,13 +81,14 @@ import {
 } from '../../kit/decor.js'
 import { Owned } from '../../kit/dispose.js'
 import { lathe } from '../../kit/lathe.js'
+import { flatQuad } from '../../kit/parts/flat-quad.js'
 import type { DecorScene } from '../../kit/scene.js'
 import { BURN_TINT, EASE, KEY_FROM, LOOK, MAP_DATA, MATERIAL_TINT, MOTION, easeAt, toNumber, type Look, type Tier } from '../../look/journal-look.js'
 import { makeContactShadow, shadowFall, type ContactShadow, type ContactShadowOptions } from '../../look/light.js'
-import { MATERIAL_MAP_SIZE, materialSupport, reliefToNormalMap, type MaterialSupport } from '../../look/materials.js'
+import { MATERIAL_MAP_SIZE, makeMaterial, materialSupport, reliefToNormalMap, type MaterialSupport } from '../../look/materials.js'
 import {
   CHIMNEY, EAR, FINISH_ROUGH, FLAME, FLAME_FOOT, HINGE, KNURL, LID_OPEN, LIFT_MOST, LIGHTER, LIGHTER_FACES, LIGHTER_FINISHES, LIGHTER_FLAMES, NECK, RIVET, WHEEL, WICK,
-  aboutHinge, cardArrays, earOutline, faceTones, flameCard, lidBand, lighterRoom, paintChimney, paintFace, paintFlame, slabArrays, slideAt, wheelProfile,
+  aboutHinge, earOutline, faceTones, flameCard, lidBand, lighterRoom, paintChimney, paintFace, paintFlame, slabArrays, slideAt, wheelProfile,
   type LighterFace, type LighterFinish, type LighterFlame, type ShapeArrays,
 } from './lighter-shape.js'
 import { LIGHTER_KEYS, LIGHT_WORD, lightAnswers, lightStarter, lighterChangeKey, lighterEnglish, type LighterField } from './lighter-words.js'
@@ -240,10 +241,26 @@ const pictureBytes = (width: number, height: number): number => Math.round(width
 /** How shiny each finish is on the plain road, where no metal map is drawn. */
 const PLAIN_SHINE: Readonly<Record<LighterFinish, number>> = Object.freeze({ polished: 90, satin: 40, aged: 34 })
 
-/** How rough the insert's brass is (its chimney, ears, wheel and rivet): the
- *  case's own metal, so a highlight runs down the chimney and catches the
- *  wheel's knurl as it does the case's edges. */
+/** How rough the chimney's brass is: the case's own metal, so a highlight
+ *  runs down the chimney as it does the case's edges. */
 const INSERT_ROUGH = 0.35
+
+/** The kit's brass (look/materials.ts, its `brass` preset) the lighter's
+ *  metal is made of, by finish: ONE tint for its rounded edges, its knuckle
+ *  and its insert (the neck, the ears, the wheel), so one set of pictures is
+ *  painted for it. How a finish has worn shows in its face and its chimney,
+ *  its own pictures (what is cut in them), on the same metal. */
+export const LIGHTER_BRASS: Readonly<Record<LighterFinish, BrassTint>> = Object.freeze({
+  polished: 'bright',
+  satin: 'base',
+  aged: 'base',
+})
+type BrassTint = keyof typeof MATERIAL_TINT.brass
+
+/** The size the kit's brass is made at, by the tier it is drawn at: its
+ *  edges, ears and wheel are a fingertip, so their pictures are made at the
+ *  middle size even at the finest, as the ratings board's pegs are. */
+export const LIGHTER_BRASS_TIER: Readonly<Record<Tier, Tier>> = Object.freeze({ high: 'mid', mid: 'mid', low: 'low' })
 
 /** Whether the face and the chimney take the full road (metal by a map,
  *  the room's reflections): the float colour buffer, above the low tier. */
@@ -368,15 +385,12 @@ function build(context: DecorContext, props: LighterProps, placement: Placement)
     }
 
     // ── what it is made of ──
-    // Its rounded edges and its knuckle: the face's brass, plain (an edge is
-    // too narrow to show a pattern, and a plain metal is made at once).
+    // Its rounded edges, its knuckle and its insert: the kit's brass, at
+    // the finish's tint (`LIGHTER_BRASS`), one material for all of them.
     const tones = faceTones(look, props.finish)
-    const brass = owned.thing(full
-      ? new p3d.Material3D({ label: 'journal:light:brass:full', baseColor: toNumber(tones.edge), metallic: 1, roughness: FINISH_ROUGH[props.finish].face })
-      : new p3d.PhongMaterial({
-        label: 'journal:light:brass:plain', baseColor: toNumber(tones.edge),
-        specularColor: toNumber(MATERIAL_TINT.brass.bright), shininess: PLAIN_SHINE[props.finish], specularStrength: 1,
-      }))
+    const kitBrass = owned.thing(makeMaterial(context, 'brass', { tint: LIGHTER_BRASS[props.finish], support, tier: LIGHTER_BRASS_TIER[tier] }))
+    textureBytes += kitBrass.textureBytes
+    const brass = kitBrass.material
 
     const size = Math.min(MATERIAL_MAP_SIZE[tier], support.maxTextureSize)
     const painted = paintFace(size, props.face, props.finish, look)
@@ -401,19 +415,13 @@ function build(context: DecorContext, props: LighterProps, placement: Placement)
     const chimney = owned.thing(full
       ? new p3d.Material3D({ ...pierced, label: 'journal:light:chimney:full', metallic: 1, roughness: INSERT_ROUGH })
       : new p3d.PhongMaterial({ ...pierced, ...insertShine, label: 'journal:light:chimney:plain' }))
-    const knurled = owned.thing(full
-      ? new p3d.Material3D({ label: 'journal:light:wheel:full', baseColor: toNumber(tones.insert), metallic: 1, roughness: INSERT_ROUGH })
-      : new p3d.PhongMaterial({ ...insertShine, label: 'journal:light:wheel:plain', baseColor: toNumber(tones.insert) }))
-    const ears = owned.thing(full
-      ? new p3d.Material3D({ label: 'journal:light:ears:full', baseColor: toNumber(tones.insert), metallic: 1, roughness: INSERT_ROUGH })
-      : new p3d.PhongMaterial({ ...insertShine, label: 'journal:light:ears:plain', baseColor: toNumber(tones.insert) }))
+    const knurled = brass
+    const ears = knurled
     const wick = owned.thing(new p3d.PhongMaterial({
       label: 'journal:light:wick', baseColor: toNumber(BURN_TINT.ash.char), specularColor: NEUTRAL(), shininess: 6, specularStrength: 0.04,
     }))
-    // The insert (its neck) and the dark inside of the chimney, seen through its holes.
-    const insert = owned.thing(full
-      ? new p3d.Material3D({ label: 'journal:light:insert:full', baseColor: toNumber(tones.base), metallic: 1, roughness: 0.5 })
-      : new p3d.PhongMaterial({ label: 'journal:light:insert:plain', baseColor: toNumber(tones.base), specularColor: toNumber(MATERIAL_TINT.brass.bright), shininess: 24, specularStrength: 0.5 }))
+    // The insert (its neck), and the dark inside of the chimney, seen through its holes.
+    const insert = knurled
     const inside = owned.thing(new p3d.PhongMaterial({
       label: 'journal:light:inside', baseColor: toNumber(tones.cut), specularColor: NEUTRAL(), shininess: 4, specularStrength: 0.02,
     }))
@@ -491,10 +499,10 @@ function build(context: DecorContext, props: LighterProps, placement: Placement)
     const wide = CHIMNEY.right - CHIMNEY.left, high = CHIMNEY.top - CHIMNEY.bottom, deep = CHIMNEY.front - CHIMNEY.back
     const middleX = (CHIMNEY.left + CHIMNEY.right) / 2, middleY = (CHIMNEY.bottom + CHIMNEY.top) / 2
     const walls: { arrays: ShapeArrays; x: number; z: number; turn: number }[] = [
-      { arrays: cardArrays(wide, high), x: middleX, z: CHIMNEY.front, turn: 0 },
-      { arrays: cardArrays(wide, high), x: middleX, z: CHIMNEY.back, turn: Math.PI },
-      { arrays: cardArrays(deep, high), x: CHIMNEY.left, z: (CHIMNEY.front + CHIMNEY.back) / 2, turn: -Math.PI / 2 },
-      { arrays: cardArrays(deep, high), x: CHIMNEY.right, z: (CHIMNEY.front + CHIMNEY.back) / 2, turn: Math.PI / 2 },
+      { arrays: flatQuad(wide, high), x: middleX, z: CHIMNEY.front, turn: 0 },
+      { arrays: flatQuad(wide, high), x: middleX, z: CHIMNEY.back, turn: Math.PI },
+      { arrays: flatQuad(deep, high), x: CHIMNEY.left, z: (CHIMNEY.front + CHIMNEY.back) / 2, turn: -Math.PI / 2 },
+      { arrays: flatQuad(deep, high), x: CHIMNEY.right, z: (CHIMNEY.front + CHIMNEY.back) / 2, turn: Math.PI / 2 },
     ]
     for (const each of walls) {
       const made = mesh(each.arrays, chimney, insertNode, 'chimney')
@@ -503,7 +511,7 @@ function build(context: DecorContext, props: LighterProps, placement: Placement)
     }
     // Its dark inside, just before its back wall: what the holes show, with
     // the foot of the flame in front of it.
-    mesh(cardArrays(wide - 0.06, high - 0.04), inside, insertNode, 'chimney').position.set(middleX, middleY, CHIMNEY.back + 0.04)
+    mesh(flatQuad(wide - 0.06, high - 0.04), inside, insertNode, 'chimney').position.set(middleX, middleY, CHIMNEY.back + 0.04)
 
     const wheel = add(insertNode, new p3d.Container3D())
     wheel.position.set(WHEEL.x, WHEEL.y, LIGHTER.depth / 2)
@@ -542,7 +550,7 @@ function build(context: DecorContext, props: LighterProps, placement: Placement)
     flame.position.set(FLAME_FOOT.x, FLAME_FOOT.y, FLAME_FOOT.z)
     const shape = FLAME[props.flame]
     const card = flameCard(props.flame)
-    const fireMesh = mesh(cardArrays(card.width, card.height), fire, flame, 'flame')
+    const fireMesh = mesh(flatQuad(card.width, card.height), fire, flame, 'flame')
     fireMesh.position.y = card.height / 2
     const glow = new p3d.PointLight({ color: toNumber(BURN_TINT.ember.glow), intensity: 0, range: FLAME_LIGHT.range, parent: flame })
     glow.position.set(0, shape.length * 0.35, 0.6)

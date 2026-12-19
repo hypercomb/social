@@ -29,10 +29,15 @@ import { mergeCatalog, type CatalogCigar, type HeardCigar } from '../../../cigar
 import { makeCigarRecord, type CigarWords } from '../../../cigar/cigar-record.js'
 import type { MatchEntry } from '../../../discovery/match.js'
 import {
-  BAND_SHAPE, FAN, PAD, PAD_INSIDE, bandArrays, bandHas, bandPlaces, keepInside, nameFit, namePoints, padArrays, paintBand, paintBandGilt, twoLines,
+  FAN, PAD, PAD_INSIDE, bandHas, bandPlaces, keepInside, namePoints, padArrays,
   type BandPlace,
 } from './brand-band.js'
-import type { BrandCatalog } from './brand-catalog.js'
+import type { CatalogView } from '../../../cigar/catalog-view.js'
+import { houseCigars } from '../../../journal/choices/house-cigars.js'
+import {
+  MAKER_BAND_SHAPE as BAND_SHAPE, makerBandArrays as bandArrays, nameFit, paintMakerBand as paintBand,
+  paintMakerBandGilt as paintBandGilt, twoLines,
+} from '../../kit/parts/band/band.js'
 import { BRAND_NAME, BRAND_SCHEMA, brandAspect, brandDecor, makeBrand, type BrandInstance } from './brand-decor.js'
 import {
   BANDS_MOST, BAND_PRINTS, bandPrint, bandsShown, brandCards, brandNamed, brandOfCigar, brandQuery, brandSaid, brandSuggestions, brandsOf,
@@ -216,7 +221,7 @@ function standInCatalog(start: CatalogCigar[]) {
   let held = [...start]
   const target = new EventTarget()
   const removed: string[] = []
-  const catalog: BrandCatalog & { removed: string[]; hear(next: CatalogCigar[]): void } = {
+  const catalog: CatalogView & { removed: string[]; hear(next: CatalogCigar[]): void } = {
     removed,
     load: async () => undefined,
     cigars: () => held,
@@ -535,6 +540,94 @@ describe('the makers people wrote about', () => {
     const cards = await brandAspect(() => standInCatalog(sigs.catalog)).choices()
     expect(cards.map(card => card.label)).toEqual(['Oliva', 'Padrón', 'Arturo Fuente'])
     expect(await brandAspect(() => null).choices()).toEqual([])
+  })
+
+  it('pressed in a hive whose catalog holds nothing yet, opens its drawer on the house\'s maker (MS2)', async () => {
+    const house = await houseCigars()
+    expect(house.length).toBeGreaterThan(0)
+    const cards = await brandAspect(() => standInCatalog([]), async () => house).choices()
+    expect(cards).toHaveLength(1)
+    expect(cards[0]!.label).toBe('Revolución')
+    expect(cards[0]).toEqual({ label: 'Revolución', group: 'The house\'s example', note: `The house's example · ${house.length} cigars` })
+    // Once the catalog holds a cigar someone wrote, the house steps aside.
+    const sigs = await someCigars()
+    const theirs = await brandAspect(() => standInCatalog(sigs.catalog), async () => house).choices()
+    expect(theirs.map(card => card.label)).toEqual(['Oliva', 'Padrón', 'Arturo Fuente'])
+    // No catalog at all: nothing is made up.
+    expect(await brandAspect(() => null, async () => house).choices()).toEqual([])
+  })
+
+  it('pressed where only others wrote, asks for what they offered and deals their makers once it is heard (MS2)', async () => {
+    // Four makers written on two hosts, none by the one pressing the book.
+    const offered = await Promise.all([
+      heard({ brand: 'Padrón', line: '1964 Anniversary', vitola: 'Torpedo' }, 'shared', ['one.example']),
+      heard({ brand: 'Arturo Fuente', line: 'Hemingway', vitola: 'Perfecto' }, 'shared', ['one.example']),
+      heard({ brand: 'Oliva', line: 'Serie V', vitola: 'Robusto' }, 'shared', ['two.example']),
+      heard({ brand: 'My Father', line: 'Le Bijou 1922', vitola: 'Toro' }, 'shared', ['two.example']),
+    ])
+    const catalog = standInCatalog([])
+    let wanted = 0
+    // What a press asks for lands while the drawer waits, as the shared catalog's bee answers.
+    const aspect = brandAspect(() => catalog, async () => [], {
+      wanted: () => { wanted++; setTimeout(() => catalog.hear(mergeCatalog(offered)), 5) },
+      wait: 2000,
+    })
+    const cards = await aspect.choices()
+    expect(wanted).toBe(1)
+    expect(cards.map(card => card.label).sort()).toEqual(['Arturo Fuente', 'My Father', 'Oliva', 'Padrón'])
+    for (const card of cards) expect(card.group).toBe('Offered by others')
+    // The wait let go of the catalog once it was heard.
+    expect(catalog.removed).toContain('change')
+  })
+
+  it('says a chooser is opening on every press, and waits no longer than its moment where nothing is heard', async () => {
+    const catalog = standInCatalog([])
+    let wanted = 0
+    const aspect = brandAspect(() => catalog, async () => [], { wanted: () => { wanted++ }, wait: 10 })
+    expect(await aspect.choices()).toEqual([])
+    expect(await aspect.choices()).toEqual([])
+    expect(wanted).toBe(2)
+    // A catalog that holds cigars already is dealt at once: nothing is waited for.
+    const sigs = await someCigars()
+    const full = standInCatalog(sigs.catalog)
+    const started = Date.now()
+    expect((await brandAspect(() => full, async () => [], { wanted: () => undefined, wait: 5000 }).choices()).length).toBe(3)
+    expect(Date.now() - started).toBeLessThan(2000)
+    // No catalog at all: nothing is asked for, and nothing is made up.
+    let asked = 0
+    expect(await brandAspect(() => null, async () => [], { wanted: () => { asked++ } }).choices()).toEqual([])
+    expect(asked).toBe(0)
+  })
+
+  it('asked with the journal the entry is in, hears the cigars its entries name first, as the cigar chooser does', async () => {
+    const mine = await heard({ brand: 'My Father', line: 'Le Bijou 1922', vitola: 'Toro' }, 'mine')
+    const house = await houseCigars()
+    const heardEntries: string[] = []
+    const catalog = standInCatalog([])
+    catalog.hearEntries = async entries => {
+      for (const entry of entries) if (entry.cigar) heardEntries.push(entry.cigar)
+      if (entries.some(entry => entry.cigar === mine.sig)) catalog.hear(mergeCatalog([mine]))
+      return entries.length
+    }
+    const asked: (readonly string[])[] = []
+    const aspect = brandAspect(() => catalog, async () => house, {
+      wanted: () => undefined,
+      wait: 10,
+      own: async journal => { asked.push(journal); return [{ cigar: mine.sig }] },
+    })
+    // Asked with nothing, nothing is heard: the house's maker is dealt.
+    expect((await aspect.choices()).map(card => card.label)).toEqual(['Revolución'])
+    expect(asked).toEqual([])
+    // Asked with the journal, its entries' cigar is heard as the participant's, and its maker is dealt.
+    const cards = await aspect.choices({ journal: ['journal'] })
+    expect(asked).toEqual([['journal']])
+    expect(heardEntries).toEqual([mine.sig])
+    expect(cards.map(card => card.label)).toEqual(['My Father'])
+    // A reader that cannot say, or never answers, holds the drawer no longer than its moment.
+    const slow = brandAspect(() => catalog, async () => house, { wanted: () => undefined, wait: 10, ownWait: 20, own: () => new Promise(() => undefined) })
+    const started = Date.now()
+    expect((await slow.choices({ journal: ['journal'] })).map(card => card.label)).toEqual(['My Father'])
+    expect(Date.now() - started).toBeLessThan(2000)
   })
 
   it('lays nearest the maker of the cigar the entry names, then the match engine\'s makers, each once', async () => {

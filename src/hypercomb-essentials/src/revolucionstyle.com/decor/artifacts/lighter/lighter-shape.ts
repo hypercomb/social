@@ -356,20 +356,6 @@ export function slabArrays(
   }
 }
 
-// ── a flat card, for the chimney's walls ──────────────────────────────
-
-/** A flat rectangle facing +z, `width` by `height`, centred on its middle,
- *  its picture laid once across it. */
-export function cardArrays(width: number, height: number): ShapeArrays {
-  const w = width / 2, h = height / 2
-  return {
-    positions: Float32Array.from([-w, -h, 0, w, -h, 0, w, h, 0, -w, h, 0]),
-    normals: Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
-    uvs: Float32Array.from([0, 1, 1, 1, 1, 0, 0, 0]),
-    indices: Uint32Array.from([0, 1, 2, 0, 2, 3]),
-  }
-}
-
 // ── turned shapes ─────────────────────────────────────────────────────
 
 /** The flint wheel's outline, turned about its own axis: a knurled rim

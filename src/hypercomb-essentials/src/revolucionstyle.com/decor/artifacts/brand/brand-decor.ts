@@ -10,8 +10,9 @@
 // prop: tan, as the pen's tray is, or cordovan; the look's leather tints),
 // its corners rounded and its edge turned down in a roll, the window's light
 // falling across its face, with a gilt rule pressed round it. On it lie the
-// bands of the cigars people wrote about, slipped off and pressed flat
-// (brand-band.ts), two to a row, every name in sight. Each band is printed
+// bands of the cigars people wrote about, slipped off and pressed flat (the
+// kit's maker's band, kit/parts/band/band.ts; where they lie, brand-band.ts),
+// two to a row, every name in sight. Each band is printed
 // in a pen ink or left cream, its name in a paper cartouche on its crest,
 // its gilt foil that catches the window. NO MAKER IS SHIPPED (D-25) and no
 // real label art is drawn (plan section 12): every band is the maker of a
@@ -62,7 +63,7 @@
 //
 // EVERY COLOUR IS THE LOOK'S: the leather and the brass are the materials'
 // own tints; the bands' prints, rules and names are the paper's, the inks'
-// and the brass's tints (brand-band.ts); the shadows are the room's
+// and the brass's tints (kit/parts/band/band-maker.ts); the shadows are the room's
 // (`DecorScene.look`).
 
 import type * as P from '@pixi/3d'
@@ -76,11 +77,17 @@ import { EASE, KEY_FROM, LOOK, MAP_DATA, MATERIAL_TINT, MOTION, TYPE_FAMILY, eas
 import { makeContactShadow, shadowFall, type ContactShadow } from '../../look/light.js'
 import { makeMaterial, materialSupport, type MadeMaterial, type MaterialSupport } from '../../look/materials.js'
 import type { MatchEntry, MatchOptions } from '../../../discovery/match.js'
+import { catalogHeld, catalogNow, cigarCatalog, hearOwnCigars, wantSharedCigars, type CatalogView } from '../../../cigar/catalog-view.js'
 import { foldValue } from '../../../cigar/cigar-words.js'
 import {
-  BAND, BAND_PAINT, BAND_SHAPE, FAN, PAD, bandArrays, bandPlaces, keepInside, padArrays, paintBand, paintBandGilt,
-} from './brand-band.js'
-import { brandCatalog, catalogHeld, catalogNow, type BrandCatalog } from './brand-catalog.js'
+  OWN_CIGARS_WAIT_MS, cigarOfferWord, houseBeside, journalCigars, type CigarChooserAsk, type CigarChooserDeps,
+} from '../../../journal/choices/cigar-chooser.js'
+import { CIGAR_OFFER_KEYS } from '../../../journal/choices/cigar-offer.js'
+import { houseCigars, houseOffered, type HouseCigar } from '../../../journal/choices/house-cigars.js'
+import {
+  MAKER_BAND, MAKER_BAND_PAINT, MAKER_BAND_SHAPE, makerBandArrays, paintMakerBand, paintMakerBandGilt,
+} from '../../kit/parts/band/band.js'
+import { FAN, PAD, bandPlaces, keepInside, padArrays } from './brand-band.js'
 import {
   BANDS_MOST, BRAND_CIGAR_WORD, BRAND_WORD, bandsShown, brandCards, brandNearest, brandQuery, brandSaid, brandsOf,
   type BandShown, type BrandCard,
@@ -135,7 +142,9 @@ export interface BrandSuggestionsAsk {
  *  about, the suggestions it offers a scene that asks, and what a choice
  *  puts in the entry's draft. */
 export interface BrandAspect extends DecorAspect {
-  choices(): Promise<BrandCard[]>
+  /** The makers to choose among. Asked with the journal the entry is in,
+   *  the cigars its entries name are heard first (`BrandChoicesAsk`). */
+  choices(ask?: BrandChoicesAsk): Promise<BrandCard[]>
   /** The cards laid nearest. Every band book standing lays them next. */
   suggestions(ask: BrandSuggestionsAsk): Promise<BrandCard[]>
   /** A card was chosen, or words were written: the entry's maker is these
@@ -152,13 +161,99 @@ export interface BrandAspect extends DecorAspect {
 const nearestHeard = new Set<(keys: readonly string[]) => void>()
 let nearestLast: readonly string[] = Object.freeze([])
 
-/** The aspect, asking the hive's catalog (or the one handed in, for a spec). */
-export function brandAspect(catalogOf: () => BrandCatalog | null = brandCatalog): BrandAspect {
+/** How long a band book pressed with nothing yet to deal waits for the
+ *  catalog to hear what others offered, in milliseconds: the moment the
+ *  cigar chooser waits for the participant's own cigars
+ *  (journal/choices/cigar-chooser.ts `OWN_CIGARS_WAIT_MS`). */
+export const BRAND_SHARED_WAIT_MS = 1200
+
+/** What the aspect asks with besides the catalog and the house's examples:
+ *  how it says a chooser is opening, and how long it waits for what that
+ *  gathers where it has nothing yet to deal; and, as the cigar chooser asks
+ *  them, the participant's own entries of a journal and how long it waits
+ *  for them (journal/choices/cigar-chooser.ts `CigarChooserDeps`). */
+export interface BrandAspectDeps extends Pick<CigarChooserDeps, 'wanted' | 'own' | 'ownWait'> {
+  readonly wait?: number
+}
+
+/** What a press may ask the band book's drawer with: the journal the entry
+ *  is in, as the cigar chooser's drawer is asked (`CigarChooserAsk`). A
+ *  scene that hands it in has the makers of the participant's own entries
+ *  dealt the first time, before the cigar chooser was ever opened. The
+ *  contract's `choices()` takes nothing yet: until it does, a scene that
+ *  asks with nothing is dealt what the catalog holds. */
+export type BrandChoicesAsk = Pick<CigarChooserAsk, 'journal'>
+
+/** The catalog said it changed, or the moment is over: whichever is first. */
+function heardOrOver(catalog: CatalogView, wait: number): Promise<void> {
+  return new Promise(done => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const heard = (): void => {
+      clearTimeout(timer)
+      try { catalog.removeEventListener?.('change', heard) } catch { /* it went */ }
+      done()
+    }
+    timer = setTimeout(heard, Math.max(0, wait))
+    try { catalog.addEventListener?.('change', heard) } catch { heard() }
+  })
+}
+
+/** The aspect, asking the hive's catalog (or the one handed in, for a
+ *  spec), and the house's examples (or those handed in).
+ *
+ *  PRESSED, IT OPENS ITS DRAWER (MS2). Like the cigar chooser's drawer
+ *  (journal/choices/cigar-chooser.ts), a press says a chooser is opening
+ *  (`wantSharedCigars`), so the cigars others offered on the hosts the
+ *  participant reads are gathered into the catalog, and the makers of every
+ *  cigar the catalog holds are dealt: the participant's own and others'.
+ *  Where it holds nothing yet, the band book waits a moment for what is
+ *  gathered (`BRAND_SHARED_WAIT_MS`). Where the catalog holds nothing but
+ *  the house's examples, their maker is dealt as the house's example, by
+ *  the chooser's own rule (`houseBeside`): a band book pressed in a new
+ *  hive opens a drawer to choose from, never a bare line. */
+export function brandAspect(
+  catalogOf: () => CatalogView | null = cigarCatalog,
+  houseOf: () => Promise<readonly HouseCigar[]> = houseCigars,
+  deps: BrandAspectDeps = {},
+): BrandAspect {
+  const dealt = async (catalog: CatalogView | null): Promise<BrandCard[]> => {
+    const held = await catalogNow(catalog)
+    let examples: readonly HouseCigar[] = []
+    try { examples = catalog ? await houseOf() : [] } catch { examples = [] }
+    const beside = houseBeside(held, examples, !!catalog)
+    const house = beside.length
+      ? { sigs: new Set(examples.map(one => one.sig)), note: cigarOfferWord(CIGAR_OFFER_KEYS.house) }
+      : undefined
+    return brandCards(brandsOf([...held, ...beside.map(houseOffered)]), brandWord, house)
+  }
+  /** The cigars the journal's entries name, handed the catalog as the
+   *  participant's by the chooser's own reader (`journalCigars`), waited
+   *  for the chooser's moment (`OWN_CIGARS_WAIT_MS`) and no longer. */
+  const ownHeard = async (catalog: CatalogView, journal: readonly string[] | undefined): Promise<void> => {
+    if (!journal || !catalog.hearEntries) return
+    const hear = async (): Promise<void> => {
+      const own = await (deps.own ?? journalCigars)(journal)
+      if (own) await hearOwnCigars(catalog, own)
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const waited = new Promise<void>(done => { timer = setTimeout(done, deps.ownWait ?? OWN_CIGARS_WAIT_MS) })
+    await Promise.race([hear().catch(() => undefined), waited])
+    clearTimeout(timer)
+  }
   return Object.freeze({
     part: brandEnglish(BRAND_KEYS.part),
     partKey: BRAND_KEYS.part,
-    async choices(): Promise<BrandCard[]> {
-      return brandCards(brandsOf(await catalogNow(catalogOf())), brandWord)
+    async choices(ask: BrandChoicesAsk = {}): Promise<BrandCard[]> {
+      let catalog: CatalogView | null = null
+      try { catalog = catalogOf() } catch { catalog = null }
+      if (!catalog) return []
+      // A chooser is opening: what others offered is gathered into the catalog.
+      try { (deps.wanted ?? wantSharedCigars)() } catch { /* nobody gathers */ }
+      await ownHeard(catalog, ask.journal)
+      const now = await dealt(catalog)
+      if (now.length || typeof catalog.addEventListener !== 'function') return now
+      await heardOrOver(catalog, deps.wait ?? BRAND_SHARED_WAIT_MS)
+      return dealt(catalog)
     },
     async suggestions(ask: BrandSuggestionsAsk): Promise<BrandCard[]> {
       const brands = brandsOf(await catalogNow(catalogOf()))
@@ -263,7 +358,7 @@ interface SharedShadow {
 }
 
 /** Make one band book. Exported for the harnesses that ask more of it. */
-export function makeBrand(context: DecorContext, given?: Partial<BrandProps>, catalogOf: () => BrandCatalog | null = brandCatalog): BrandInstance {
+export function makeBrand(context: DecorContext, given?: Partial<BrandProps>, catalogOf: () => CatalogView | null = cigarCatalog): BrandInstance {
   const { pixi, p3d, scene } = context
   const look: Look = scene?.look ?? LOOK
   const tier: Tier = scene?.tier ?? 'high'
@@ -334,8 +429,8 @@ export function makeBrand(context: DecorContext, given?: Partial<BrandProps>, ca
       edges.add(strip)
     }
     // One shadow for every band's strip and one for its crest, made once.
-    stripShadow = sharedShadow(BAND_SHAPE.stripLong * 2 * 0.94, BAND_SHAPE.stripTall * 2, false)
-    crestShadow = sharedShadow(BAND_SHAPE.crestX * 2 * 0.9, BAND_SHAPE.crestY * 2 * 0.9, true)
+    stripShadow = sharedShadow(MAKER_BAND_SHAPE.stripLong * 2 * 0.94, MAKER_BAND_SHAPE.stripTall * 2, false)
+    crestShadow = sharedShadow(MAKER_BAND_SHAPE.crestX * 2 * 0.9, MAKER_BAND_SHAPE.crestY * 2 * 0.9, true)
   } catch (error) {
     for (const one of shadows.splice(0)) one.destroy()
     for (const one of made.splice(0)) one.destroy()
@@ -346,14 +441,14 @@ export function makeBrand(context: DecorContext, given?: Partial<BrandProps>, ca
   // ── the bands ──
   const bandsNode = new p3d.Container3D({ parent: body })
   bandsNode.position.z = TOOLING.proud + 0.004
-  const longSide = BAND_PAINT[tier]
-  const tallSide = Math.round(longSide * (BAND.tall / BAND.long))
+  const longSide = MAKER_BAND_PAINT[tier]
+  const tallSide = Math.round(longSide * (MAKER_BAND.tall / MAKER_BAND.long))
   const anisotropy = Math.min(8, support.anisotropy)
   // The flat piece every band is painted on, and the gilt's mask, shared.
-  const quad = owned.thing(new p3d.Geometry3D(bandArrays()))
-  const giltMask = owned.texture(cachedTexture(context, { painter: 'journal:brand:gilt', version: 1 }, longSide, tallSide, paintBandGilt, { repeat: false, anisotropy }))
+  const quad = owned.thing(new p3d.Geometry3D(makerBandArrays()))
+  const giltMask = owned.texture(cachedTexture(context, { painter: 'journal:brand:gilt', version: 1 }, longSide, tallSide, paintMakerBandGilt, { repeat: false, anisotropy }))
   // The clip on a chosen band, shared.
-  const clipShape = owned.thing(cube(CLIP.wide, BAND_SHAPE.stripTall * 2 + CLIP.over * 2, CLIP.thick))
+  const clipShape = owned.thing(cube(CLIP.wide, MAKER_BAND_SHAPE.stripTall * 2 + CLIP.over * 2, CLIP.thick))
   let laidOwned = new Owned()
   let laidMade: BandMade[] = []
   let shown: BandShown[] = []
@@ -383,7 +478,7 @@ export function makeBrand(context: DecorContext, given?: Partial<BrandProps>, ca
     return holder
   }
 
-  const paintOf = (band: BandShown) => (ctx: CanvasRenderingContext2D, W: number, H: number): void => { paintBand(ctx, W, H, band.label, band.print) }
+  const paintOf = (band: BandShown) => (ctx: CanvasRenderingContext2D, W: number, H: number): void => { paintMakerBand(ctx, W, H, band.label, band.print) }
   const sourceOf = (band: BandShown) => ({
     painter: 'journal:brand:band', version: 2, name: band.label, print: band.print, face: faceReady(),
     paper: [MATERIAL_TINT.paper.sheet, MATERIAL_TINT.paper.fibre, MATERIAL_TINT.ink.sepia, MATERIAL_TINT.brass.bright, MATERIAL_TINT.brass.base, MATERIAL_TINT.brass.shade],
@@ -421,7 +516,7 @@ export function makeBrand(context: DecorContext, given?: Partial<BrandProps>, ca
       if (band.chosen && brass) {
         // The chosen band wears a brass clip over its strip's end.
         const clip = new p3d.Mesh3D({ geometry: clipShape, material: brass.material, parent: leaf, castShadow: false, receiveShadow: false, eventMode: 'static', hitVolume: 'geometry' })
-        clip.position.set(-BAND_SHAPE.stripLong + CLIP.inset, 0, CLIP.thick / 2 + 0.002)
+        clip.position.set(-MAKER_BAND_SHAPE.stripLong + CLIP.inset, 0, CLIP.thick / 2 + 0.002)
         bandOf.set(clip, k)
       }
       laidMade.push({ holder, leaf, shadow })

@@ -25,11 +25,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DECOR_REGISTRY_KEY, DecorRegistry, conformDecor, decorRole } from '../../kit/decor.js'
 import type { TextMeasurer } from '../../kit/text-layout.js'
 import { LOOK, TYPE, wordInk } from '../../look/journal-look.js'
-import { handsCopies, paintScrollPage, penOn, scrollDecor } from './scroll-decor.js'
+import type * as P from '@pixi/3d'
+import type { DecorContext } from '../../kit/decor.js'
+import type { DecorScene } from '../../kit/scene.js'
+import { PEN_COPIES, ROLLERS_MADE_AT, halveCopies, handsCopies, paintScrollPage, penOn, scrollDecor } from './scroll-decor.js'
 import {
-  INVITATION_INK, SHEET_LINE, SHEET_MEASURE, SHEET_PER_PAGE, SHEET_ROOM, SHEET_HAND_SIZE, SheetLeaves, sheetClusters, typesetSheet,
+  INVITATION_INK, SHEET_LINE, SHEET_MEASURE, SHEET_PER_PAGE, SHEET_ROOM, SHEET_HAND_SIZE, SheetLeaves, typesetSheet,
   type SheetTypeset,
 } from './scroll-type.js'
+import { letters } from '../../kit/parts/letters.js'
 import { SCROLL_KEYS, scrollWord } from './scroll-words.js'
 import { scrollFixtures } from './scroll.fixtures.js'
 import WORDS from './words/words.json'
@@ -118,7 +122,7 @@ describe('the scroll', () => {
 const pxOf = (font: string): number => Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 10)
 const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff00-\uffef]/u
 const halfEm: TextMeasurer = {
-  width: (text, font) => sheetClusters(text).reduce((sum, cluster) => sum + (WIDE.test(cluster) ? 1 : 0.5) * pxOf(font), 0),
+  width: (text, font) => letters(text).reduce((sum, cluster) => sum + (WIDE.test(cluster) ? 1 : 0.5) * pxOf(font), 0),
 }
 
 /** Every line is the text it says it is, the lines run end to end over the
@@ -384,6 +388,301 @@ describe('the scroll\'s page, painted', () => {
     const brush = new Brush()
     paintScrollPage(brush as unknown as CanvasRenderingContext2D, set, 0)
     expect(brush.words.every(word => word.direction === 'rtl' && word.align === 'right')).toBe(true)
+  })
+})
+
+// ── the scroll, made (a stand-in renderer) ────────────────────────────
+//
+// Made with lent libraries that only write down what they were asked: the
+// ribbon's leather is made only once there is a page to turn to, the
+// ribbon, its leather and the room round it each turn the page, a ribbon
+// whose leather cannot be made still leaves a page in reach, and the page
+// is shown at once and finished as the scroll hangs.
+
+/** Every word the scroll's brushes painted, in order. */
+const inked: string[] = []
+/** When true, the next material made throws, as a device that cannot make it would. */
+let materialsFail = false
+
+function canvasBrush(width: number, height: number): unknown {
+  const kept: Record<string | symbol, unknown> = {
+    canvas: { width, height },
+    measureText: (text: string) => ({ width: [...text].length * 6 }),
+    fillText: (text: string) => { inked.push(text) },
+    getImageData: (_x: number, _y: number, w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(255) }),
+    createImageData: (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+    createPattern: () => ({ setTransform() {} }),
+  }
+  return new Proxy(kept, {
+    get: (target, key) => (key in target ? target[key] : () => undefined),
+    set: (target, key, value) => { target[key] = value; return true },
+  })
+}
+
+class Spot3 {
+  x = 0; y = 0; z = 0
+  set(x: number, y = x, z = x): this { this.x = x; this.y = y; this.z = z; return this }
+}
+class Node3D {
+  label = ''
+  visible = true
+  parent: Node3D | null = null
+  readonly children: Node3D[] = []
+  readonly position = new Spot3()
+  readonly rotation = new Spot3()
+  readonly scale = new Spot3().set(1, 1, 1)
+  constructor(options: { parent?: Node3D } = {}) { options.parent?.addChild(this) }
+  addChild(child: Node3D): Node3D { child.parent?.children.splice(child.parent.children.indexOf(child), 1); child.parent = this; this.children.push(child); return child }
+  destroy(options?: { children?: boolean }): void { if (options?.children) for (const child of [...this.children]) child.destroy(options) }
+}
+class Shape {
+  constructor(readonly options: unknown = {}) {}
+  destroy(): void {}
+}
+const madeMaterials: Made[] = []
+class Made {
+  label = ''
+  uvTransform: unknown
+  destroyed = 0
+  constructor(readonly options: Record<string, unknown> = {}) {
+    if (materialsFail) throw new Error('no such material here')
+    this.uvTransform = options['uvTransform']
+    madeMaterials.push(this)
+  }
+  clone(over: Record<string, unknown> = {}): this {
+    const Kind = this.constructor as new (options: Record<string, unknown>) => this
+    return new Kind({ ...this.options, ...over })
+  }
+  destroy(): void { this.destroyed++ }
+}
+class Material3D extends Made {}
+class PhongMaterial extends Made {}
+class FlatMaterial extends Made {}
+class Mesh3D extends Node3D {
+  material: Made
+  constructor(options: { geometry: Shape; material: Made; parent?: Node3D }) {
+    super(options)
+    this.material = options.material
+  }
+}
+class StandInSource {
+  updates = 0
+  constructor(readonly options: Record<string, unknown>) {}
+  update(): void { this.updates++ }
+  destroy(): void {}
+}
+class StandInTexture {
+  destroyed = 0
+  constructor(readonly options: { source: StandInSource }) {}
+  get source(): StandInSource { return this.options.source }
+  destroy(): void { this.destroyed++ }
+}
+class StandInMatrix {
+  constructor(public a = 1, public b = 0, public c = 0, public d = 1, public tx = 0, public ty = 0) {}
+  set(a: number, b: number, c: number, d: number, tx: number, ty: number): this { Object.assign(this, { a, b, c, d, tx, ty }); return this }
+  scale(x: number, y: number): this { this.a *= x; this.d *= y; return this }
+}
+
+/** The libraries, lent: Pixi as old as one that makes a picture's smaller
+ *  copies itself, or as new as one that is handed them (`copied`). */
+function lentLibraries(copied: boolean): DecorContext {
+  const pixi: Record<string, unknown> = {
+    Texture: StandInTexture, CanvasSource: StandInSource, BufferImageSource: StandInSource, Matrix: StandInMatrix,
+    ...(copied ? { VERSION: '8.23.0', CompressedSource: StandInSource } : { VERSION: '8.17.0' }),
+  }
+  return {
+    pixi,
+    p3d: { Container3D: Node3D, Mesh3D, Geometry3D: Shape, PlaneGeometry: Shape, Material3D, PhongMaterial, FlatMaterial },
+  } as unknown as DecorContext
+}
+
+/** The scene's handle as far as the scroll asks: its tier, calm, and its
+ *  words said with their numbers, so the page's number can be read back. */
+function scrollScene(calm: boolean, tier: 'low' | 'mid' = 'low') {
+  return {
+    version: 3, word: 'scroll', anchor: 'surface', level: 0, tier, calm, look: LOOK,
+    t: (key: string, params?: Record<string, string | number>) => (params && 'page' in params ? `page ${params['page']} of ${params['pages']}` : key),
+  } as unknown as DecorScene
+}
+
+const madeScroll = (copied: boolean, calm = true, tier: 'low' | 'mid' = 'low') => {
+  const made = scrollDecor.make({ ...lentLibraries(copied), scene: scrollScene(calm, tier) } as DecorContext)
+  const node = made.node as unknown as Node3D
+  const meshes = node.children.filter((child): child is Mesh3D => child instanceof Mesh3D)
+  // The sheet is made first; the room round the ribbon is the one unseen pad.
+  const sheet = meshes[0]!
+  const reach = meshes.find(mesh => mesh.material instanceof FlatMaterial && mesh.material.options['alpha'] === 0)!
+  // The ribbon is the one container that holds nothing while there is one page.
+  const ribbon = node.children.find(child => !(child instanceof Mesh3D) && child.children.length === 0)!
+  return { made, node, sheet, reach, ribbon }
+}
+
+/** The page the sheet shows now, as the last page number it painted says. */
+const shownPage = (): string | undefined => [...inked].reverse().find(word => word.startsWith('page '))
+
+const manyPages = scrollFixtures.find(fixture => fixture.name === 'two pages')!.words!.repeat(3)
+
+describe('the scroll, made', () => {
+  beforeEach(() => {
+    inked.length = 0
+    madeMaterials.length = 0
+    materialsFail = false
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
+      return kind === '2d' ? canvasBrush(this.width, this.height) as never : null
+    } as never)
+  })
+  afterEach(() => { vi.restoreAllMocks(); materialsFail = false })
+
+  it('makes no leather for a scroll of one page, and hangs the ribbon in it once there is a second', () => {
+    const { made, ribbon, reach } = madeScroll(false)
+    made.write?.('Cedar and cocoa; an even burn.')
+    expect(madeMaterials.some(material => material.label.startsWith('journal:leather'))).toBe(false)
+    expect(ribbon.visible).toBe(false)
+    expect(reach.visible).toBe(false)
+    made.write?.(manyPages)
+    expect(ribbon.visible).toBe(true)
+    expect(reach.visible).toBe(true)
+    expect(ribbon.children).toHaveLength(1)
+    expect((ribbon.children[0] as Mesh3D).material.label.startsWith('journal:leather')).toBe(true)
+    // Written again, it is the same ribbon: its leather is made once.
+    made.write?.(`${manyPages} More.`)
+    expect(ribbon.children).toHaveLength(1)
+    expect(madeMaterials.filter(material => material.label.startsWith('journal:leather'))).toHaveLength(1)
+    made.dispose()
+  })
+
+  it('turns to the next page by the ribbon, its leather, or the room round it, the last back to the first', () => {
+    const { made, ribbon, reach } = madeScroll(false)
+    made.write?.(manyPages)
+    const pages = Number(/of (\d+)/.exec(shownPage()!)![1])
+    expect(pages).toBeGreaterThan(1)
+    expect(shownPage()).toBe(`page 1 of ${pages}`)
+    const leather = ribbon.children[0] as unknown as P.Container3D
+    for (const [i, part] of [leather, ribbon as unknown as P.Container3D, reach as unknown as P.Container3D].entries()) {
+      expect(made.tap?.(part), `press ${i}`).toBeUndefined()
+      expect(shownPage(), `press ${i}`).toBe(`page ${((i + 1) % pages) + 1} of ${pages}`)
+    }
+    made.dispose()
+  })
+
+  it('turns as it rolls, where more motion is welcome: up, to the next page, and down again', () => {
+    const { made, reach } = madeScroll(false, false)
+    made.write?.(manyPages)
+    for (let i = 0; i < 120; i++) made.update(1 / 30, i / 30)
+    expect(shownPage()).toMatch(/^page 1 of/)
+    made.tap?.(reach as unknown as P.Container3D)
+    for (let i = 0; i < 120; i++) made.update(1 / 30, 4 + i / 30)
+    expect(shownPage()).toMatch(/^page 2 of/)
+    made.dispose()
+  })
+
+  it('leaves the page in reach where the ribbon\'s leather cannot be made', () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { made, ribbon, reach } = madeScroll(false)
+    materialsFail = true
+    expect(() => made.write?.(manyPages)).not.toThrow()
+    materialsFail = false
+    expect(ribbon.children).toHaveLength(0)
+    expect(reach.visible).toBe(true)
+    made.tap?.(reach as unknown as P.Container3D)
+    expect(shownPage()).toMatch(/^page 2 of/)
+    expect(warned).toHaveBeenCalled()
+    made.dispose()
+  })
+
+  it('shows its page at once, and becomes its copies at every size as it hangs, where the library takes them', () => {
+    const { made, sheet } = madeScroll(true, true, 'mid')
+    made.write?.('Cedar and cocoa; an even burn.')
+    const first = sheet.material
+    const shown = first.options['baseColorTexture'] as StandInTexture
+    // Made, the page is one picture whose smaller copies the library makes.
+    expect(shown.source.options['autoGenerateMipmaps']).toBe(true)
+    for (let i = 0; i < 40; i++) made.update(1 / 60, i / 60)
+    // Hung a while, the sheet wears its own copies, a material of its own.
+    expect(sheet.material).not.toBe(first)
+    expect(first.destroyed).toBe(1)
+    expect(shown.destroyed).toBe(1)
+    const copies = (sheet.material.options['baseColorTexture'] as StandInTexture).source.options['resource'] as Uint8Array[]
+    expect(copies.length).toBeGreaterThan(PEN_COPIES)
+    expect(sheet.material.uvTransform).toBe(first.uvTransform)
+    // Its relief is laid on once whole: the normal map's source was told.
+    const relief = sheet.material.options['normalTexture'] as StandInTexture
+    expect(relief.source.updates).toBeGreaterThan(0)
+    made.dispose()
+  })
+
+  it('makes its rollers with the least tier\'s pictures, and paints each at the sheet\'s tier first as it hangs', () => {
+    const { made, node } = madeScroll(true, true, 'mid')
+    const rollers = node.children.filter(child => !(child instanceof Mesh3D) && child.children.length === 3) as Node3D[]
+    expect(rollers).toHaveLength(2)
+    const wearing = () => rollers.flatMap(one => one.children.map(part => (part as Mesh3D).material))
+    const madeFirst = wearing()
+    const paper = () => madeMaterials.filter(material => material.label.startsWith('journal:paper:edge'))
+    const brass = () => madeMaterials.filter(material => material.label.startsWith('journal:brass'))
+    // Made: one paper and one brass, at the least tier, worn by both rollers.
+    expect(ROLLERS_MADE_AT).toBe('low')
+    expect(paper()).toHaveLength(1)
+    expect(brass()).toHaveLength(1)
+    // The first frame paints the paper again at the sheet's tier, the next the brass.
+    made.update(1 / 60, 0)
+    expect(paper()).toHaveLength(2)
+    expect(brass()).toHaveLength(1)
+    expect(paper()[0]!.destroyed).toBe(1)
+    made.update(1 / 60, 1 / 60)
+    expect(brass()).toHaveLength(2)
+    expect(brass()[0]!.destroyed).toBe(1)
+    // Every part of both rollers wears the new one, and the barrel keeps its lay.
+    const now = wearing()
+    expect(now.every(material => !madeFirst.includes(material))).toBe(true)
+    expect(now.filter(material => material === paper()[1])).toHaveLength(2)
+    expect(now.filter(material => material === brass()[1])).toHaveLength(4)
+    expect(paper()[1]!.uvTransform).toEqual(paper()[0]!.uvTransform)
+    // Nothing is painted again after.
+    for (let i = 2; i < 40; i++) made.update(1 / 60, i / 60)
+    expect(paper()).toHaveLength(2)
+    expect(brass()).toHaveLength(2)
+    made.dispose()
+  })
+
+  it('paints its rollers once where the scene is at the least tier', () => {
+    const { made } = madeScroll(true, true, 'low')
+    for (let i = 0; i < 40; i++) made.update(1 / 60, i / 60)
+    expect(madeMaterials.filter(material => material.label.startsWith('journal:paper:edge'))).toHaveLength(1)
+    expect(madeMaterials.filter(material => material.label.startsWith('journal:brass'))).toHaveLength(1)
+    made.dispose()
+  })
+
+  it('keeps one picture where the library makes the smaller copies itself', () => {
+    const { made, sheet } = madeScroll(false)
+    const first = sheet.material
+    for (let i = 0; i < 40; i++) made.update(1 / 60, i / 60)
+    expect(sheet.material).toBe(first)
+    made.dispose()
+  })
+})
+
+describe('the page\'s smaller copies', () => {
+  const copy = (width: number, height: number, fill?: (x: number, y: number) => number[]) => {
+    const bytes = new Uint8Array(width * height * 4)
+    if (fill) for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) bytes.set(fill(x, y), (y * width + x) * 4)
+    return { canvas: { width, height } as HTMLCanvasElement, bytes }
+  }
+
+  it('halves each from the one before, four texels made one, odd sides and single rows included', () => {
+    const chain = [copy(4, 3, (x, y) => [x * 40, y * 80, 200, x === 0 ? 0 : 255]), copy(2, 1), copy(1, 1)]
+    halveCopies(chain, 0)
+    // (0,0),(1,0),(0,1),(1,1): reds 0,40,0,40; greens 0,0,80,80; alphas 0,255,0,255.
+    expect([...chain[1]!.bytes.slice(0, 4)]).toEqual([20, 40, 200, 128])
+    expect([...chain[1]!.bytes.slice(4, 8)]).toEqual([100, 40, 200, 255])
+    expect([...chain[2]!.bytes]).toEqual([60, 40, 200, 192])
+  })
+
+  it('leaves the copies above the one it starts from as they are', () => {
+    const chain = [copy(2, 2, () => [9, 9, 9, 9]), copy(1, 1, () => [1, 2, 3, 4])]
+    halveCopies(chain, 1)
+    expect([...chain[1]!.bytes]).toEqual([1, 2, 3, 4])
   })
 })
 

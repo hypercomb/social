@@ -34,8 +34,10 @@
 
 import type { DecorValue } from '../../kit/decor.js'
 import { CATALOG_SOURCES, catalogSourceKey, type CatalogCigar, type CatalogSource } from '../../../cigar/catalog-sources.js'
-import { foldValue, isValueId } from '../../../cigar/cigar-words.js'
-import { choiceLabelKey } from '../../../journal/choices/choice-list.js'
+import { unfoldedWord } from '../../../cigar/catalog-view.js'
+import { foldValue } from '../../../cigar/cigar-words.js'
+import { entryQuery, listedWords, starterName } from '../../../journal/choices/cigar-offer.js'
+import { BAND_PRINTS, bandPrint, type BandPrint } from '../../kit/parts/band/band.js'
 import { suggestCigars, type MatchEntry, type MatchOptions, type MatchQuery } from '../../../discovery/match.js'
 import { MOMENT_WORD } from '../../../experience/moment-words.js'
 import { FLAVOUR_WORD } from '../../../wheel/flavor-data.js'
@@ -61,10 +63,6 @@ const SIG = /^[0-9a-f]{64}$/
 /** A code-unit comparison, so an order is the same in every locale. */
 const byUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
-/** A record's folded word as words: hyphens to spaces, each word begun with
- *  its capital, as a maker's name is written. */
-const unfolded = (fold: string): string =>
-  fold.split('-').filter(Boolean).map(word => word.charAt(0).toLocaleUpperCase() + word.slice(1)).join(' ')
 
 // ── the makers ────────────────────────────────────────────────────────
 
@@ -116,7 +114,7 @@ export function brandsOf(catalog: readonly CatalogCigar[]): BrandHeard[] {
     .sort(([a], [b]) => byUnits(a, b))
     .map(([key, held]): BrandHeard => Object.freeze({
       key,
-      label: held.label ?? unfolded(key),
+      label: held.label ?? unfoldedWord(key),
       sources: Object.freeze(CATALOG_SOURCES.filter(source => held.sources.has(source))),
       cigars: Object.freeze([...held.cigars].sort(byUnits)),
       hosts: Object.freeze([...held.hosts].sort(byUnits)),
@@ -180,26 +178,40 @@ export function brandsDealt(brands: readonly BrandHeard[]): BrandHeard[] {
   return [...yours, ...theirs]
 }
 
+/** The house's examples lying beside the catalog (journal/choices/
+ *  house-cigars.ts): their signatures, and what a card of their maker says
+ *  where its source would be (`journal.choices.cigar.house`). */
+export interface BrandHouse {
+  readonly sigs: ReadonlySet<string>
+  readonly note: string
+}
+
+/** Whether a maker is only the house's: none of its cigars came from
+ *  anyone, and every one is a house example. */
+const onlyHouse = (brand: BrandHeard, house: BrandHouse | undefined): boolean =>
+  !!house && !brand.sources.length && brand.cigars.length > 0 && brand.cigars.every(sig => house.sigs.has(sig))
+
 /** Every maker as a card, in the order the drawer deals them
- *  (`brandsDealt`). A catalog with nothing in it deals nothing. */
-export function brandCards(brands: readonly BrandHeard[], say: BrandSay): BrandCard[] {
-  return brandsDealt(brands).map(brand => brandCard(brand, say))
+ *  (`brandsDealt`); a maker only the house's examples name is dealt last,
+ *  saying that it is the house's example, in the family of that name. A
+ *  catalog with nothing in it, and no house beside it, deals nothing. */
+export function brandCards(brands: readonly BrandHeard[], say: BrandSay, house?: BrandHouse): BrandCard[] {
+  const dealt = brandsDealt(brands)
+  const people = dealt.filter(brand => !onlyHouse(brand, house)).map(brand => brandCard(brand, say))
+  const houses = dealt.filter(brand => onlyHouse(brand, house)).map(brand => {
+    const card = brandCard(brand, say, house!.note)
+    return Object.freeze({ ...card, group: house!.note })
+  })
+  return [...people, ...houses]
 }
 
 // ── the suggestions ───────────────────────────────────────────────────
 
 /** What an entry holds under the words a suggestion is asked with, as the
- *  match engine's question. Only words the entry says anything under. */
-export function brandQuery(read: (word: string) => readonly DecorValue[], words: readonly string[] = BRAND_ASKS): MatchQuery {
-  const aspects: Record<string, readonly string[]> = {}
-  for (const word of words) {
-    let values: readonly DecorValue[] = []
-    try { values = read(word) ?? [] } catch { values = [] }
-    const said = values.filter((value): value is string => typeof value === 'string' && !!value.trim())
-    if (said.length) aspects[word] = said
-  }
-  return { aspects }
-}
+ *  match engine's question: the cigar offer's own (journal/choices/
+ *  cigar-offer.ts `entryQuery`), asked with the band book's words. */
+export const brandQuery = (read: (word: string) => readonly DecorValue[], words: readonly string[] = BRAND_ASKS): MatchQuery =>
+  entryQuery(read, words)
 
 /** What a suggestion is asked with and among. */
 export interface BrandSuggestAsk {
@@ -213,25 +225,6 @@ export interface BrandSuggestAsk {
   readonly cigar?: string | null
   readonly lists?: MatchOptions['lists']
   readonly limit?: number
-}
-
-/** The page's language, for lists. */
-const pageLanguage = (): string => {
-  try { return (globalThis as { document?: Document }).document?.documentElement?.lang || 'en' } catch { return 'en' }
-}
-
-/** Several things as the page's language lists them. */
-const listed = (items: readonly string[]): string => {
-  try { return new Intl.ListFormat(pageLanguage(), { type: 'conjunction' }).format(items) } catch { return items.join(', ') }
-}
-
-/** A starter answer's name (`journal.choice.<word>.<id>`), or the value as it was given. */
-const named = (say: BrandSay, word: string, value: string): string => {
-  const id = foldValue(value)
-  if (!isValueId(id)) return value
-  const key = choiceLabelKey(word, id)
-  const said = key ? say(key) : ''
-  return said && said !== key ? said : value
 }
 
 /**
@@ -261,8 +254,8 @@ export function brandNearest(ask: BrandSuggestAsk, say: BrandSay): { brand: Bran
   for (const suggestion of ranked) {
     if (out.length >= limit) break
     const words: string[] = []
-    for (const [word, values] of Object.entries(suggestion.because)) for (const value of values) words.push(named(say, word, value))
-    const why = words.length ? say(BRAND_KEYS.said, { count: suggestion.people, words: listed(words) }) : ''
+    for (const [word, values] of Object.entries(suggestion.because)) for (const value of values) words.push(starterName(say, word, value, value))
+    const why = words.length ? say(BRAND_KEYS.said, { count: suggestion.people, words: listedWords(words) }) : ''
     lay(brandOfCigar(ask.brands, suggestion.cigar), why)
   }
   return out
@@ -270,20 +263,10 @@ export function brandNearest(ask: BrandSuggestAsk, say: BrandSay): { brand: Bran
 
 // ── the bands on the pad ──────────────────────────────────────────────
 
-/** The print a band is in: one of the pen inks on paper, or cream. */
-export const BAND_PRINTS = Object.freeze(['cream', 'sepia', 'blueBlack', 'forest'] as const)
-export type BandPrint = (typeof BAND_PRINTS)[number]
-
-/** The print a maker's band is in. The same maker always lies in the same
- *  print, in every hive, however its name is typed; nothing here knows any
- *  maker. A blank band is cream. */
-export function bandPrint(key: string): BandPrint {
-  const fold = foldValue(key)
-  if (!fold) return 'cream'
-  let sum = 0
-  for (const letter of fold) sum = (sum * 31 + letter.codePointAt(0)!) >>> 0
-  return BAND_PRINTS[sum % BAND_PRINTS.length]!
-}
+/** The prints a band comes in, and the print a maker lies in: the band's
+ *  own (kit/parts/band/band.ts), so a maker lies in the same print in the
+ *  band book, on a cigar in the humidor and on a page. */
+export { BAND_PRINTS, bandPrint, type BandPrint }
 
 /** One band on the pad: whose (empty for the blank one), its name as it is
  *  printed, its print, and whether it is the one the entry says. */

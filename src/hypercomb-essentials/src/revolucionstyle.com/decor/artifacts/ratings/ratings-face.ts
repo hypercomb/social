@@ -16,10 +16,12 @@
 //   - below the top, a STRIP the frame's bevel and sides are cut from, its
 //     grain along its length: the frame is the face's own wood.
 //
-// THE PAINT IS THE BOARD'S OWN. The wood is the look's wood tints (its grain
-// is drawn here, line by line: a few hundred strokes cost far less to paint
-// than the materials' grain maps, and read finer), the ink is the base
-// look's loud and plain inks: a board printed in daylight ink stays so in
+// THE PAINT IS THE BOARD'S OWN; THE WOOD IS THE KIT'S. The wood is the
+// look's wood tints and its grain is the wood material's own picture
+// (look/materials.ts `paintMaterialMaps('wood')`, the rings and pores every
+// wooden thing in the room is made of), laid along each piece as the piece's
+// grain runs (`woodMaps`, `layGrain`). The ink is the base look's loud and
+// plain inks: a board printed in daylight ink stays so in
 // the evening lounge, where only its lamps are dimmer. Inked on the pale
 // panel, the loud ink holds about 9:1 and the plain about 5.4:1.
 //
@@ -27,9 +29,11 @@
 // smaller, then over two lines, then drawn narrower, and never clipped (art
 // direction, V10). Right-to-left words are set from the right edge.
 
-import { MATERIAL_TINT, TYPE_FAMILY, deepen, rgba as withAlpha, soften, type Hex } from '../../look/journal-look.js'
+import { MATERIAL_TINT, TYPE_FAMILY, deepen, rgba as withAlpha, soften, type Hex, type Tier } from '../../look/journal-look.js'
+import { MATERIAL_MAP_SIZE, paintMaterialMaps, type MaterialMaps } from '../../look/materials.js'
 import { seeded } from '../../kit/lathe.js'
 import type { Ctx2D } from '../../kit/canvas-texture.js'
+import { paperTile } from '../../kit/parts/paper-stock.js'
 import { HOLE, MARKS, PIPS, type BoardLayout, type FacePicture } from './ratings-shape.js'
 
 /** How many pixels of picture a centimetre of the board is painted with, by
@@ -37,14 +41,35 @@ import { HOLE, MARKS, PIPS, type BoardLayout, type FacePicture } from './ratings
  *  px a centimetre at its largest), and the same for either form. */
 export const FACE_DENSITY = Object.freeze({ high: 54, mid: 34, low: 20 } as const)
 
-/** How far apart the grain's lines run, in centimetres, and how many of
- *  them are darker: the late wood of a ring. */
-export const GRAIN = Object.freeze({ spacing: 0.11, ring: 0.18 })
+/** How the wood's picture is laid: one picture is `along` centimetres
+ *  along the grain and `across` across it (its six rings, so a ring every
+ *  five millimetres, as a quartered board shows them), and how strongly
+ *  it shows over the piece's own tint: fully on the frame, which is the
+ *  wood; less on the pale panel, whose grain is quiet and which must never
+ *  read past the pale wood (V4). */
+export const GRAIN = Object.freeze({ along: 7, across: 3, frame: 1, panel: 0.32 })
+
+/** The woods the board is cut from. */
+export type BoardWood = 'pale' | 'honey' | 'walnut'
+
+/** The wood's pictures already painted, by wood, size and seed: pure numbers
+ *  from the kit's wood recipe, so every board (and a still's second cast)
+ *  shares the painting. Bounded by the three woods, three tiers and the few
+ *  seeds a board is cut with. */
+const PAINTED_WOOD = new Map<string, MaterialMaps | null>()
+
+/** The wood material's own picture for a board's piece, painted once. */
+export function woodMaps(wood: BoardWood, tier: Tier, seed: number): MaterialMaps | null {
+  const size = MATERIAL_MAP_SIZE[tier]
+  const key = `${wood}|${size}|${seed}`
+  if (!PAINTED_WOOD.has(key)) PAINTED_WOOD.set(key, paintMaterialMaps('wood', { tint: wood, size, seed }))
+  return PAINTED_WOOD.get(key) ?? null
+}
 
 /** How much deeper the panel is painted than the look's pale wood, so that,
  *  lit by the room's key, fill and sky together, it reads as the pale wood
  *  and never past it (V4). */
-export const PANEL_DEPTH = 0.07
+export const PANEL_DEPTH = 0.1
 
 /** How each row's name is set, as a share of a centimetre of the board: its
  *  size, and the least it is set at before it is broken or pressed. */
@@ -63,6 +88,9 @@ export interface FacePaint {
   readonly seed: number
   /** The frame's wood tint. */
   readonly frameWood: Hex
+  /** The wood's pictures (`woodMaps`): the frame's and the pale panel's.
+   *  Left out (a spec, a page with no canvas), each piece is its tint alone. */
+  readonly grain?: { readonly frame: MaterialMaps | null; readonly panel: MaterialMaps | null }
   /** The inks: the base look's, never a room's. */
   readonly inkLoud: Hex
   readonly inkPlain: Hex
@@ -100,35 +128,28 @@ const RTL = /[֐-ࣿיִ-﷿ﹰ-﻿]/
 interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 
 /**
- * Draw wood's grain over what is already filled with its tint: fine lines
- * along the grain (along x, or up the board where `up`), each wandering a
- * little, a few of them darker. Every line is darker than the tint: grain is
- * the late wood, never a light streak. Inside whatever is clipped.
+ * Lay the wood's picture over what is already filled with its tint, its
+ * grain along x (or up the board where `up`): the kit's one wood, turned to
+ * run as the piece runs, `GRAIN.along` by `GRAIN.across` centimetres a
+ * picture, showing by `strength`. Each piece starts at its own place on the
+ * picture (`seed`), so two pieces never show one board. Inside whatever is
+ * clipped. With no picture, nothing is laid: the tint stands.
  */
-function grain(ctx: Ctx2D, box: Box, tint: Hex, perCm: number, up: boolean, seed: number, strength: number): void {
-  const random = seeded(seed)
-  const across = up ? box.w : box.h, along = up ? box.h : box.w
-  const step = Math.max(1.5, GRAIN.spacing * perCm)
-  const early = deepen(tint, 0.24), late = deepen(tint, 0.5)
+function layGrain(ctx: Ctx2D, box: Box, maps: MaterialMaps | null | undefined, perCm: number, up: boolean, seed: number, strength: number): void {
+  const tile = paperTile(maps)
+  if (!tile || strength <= 0 || typeof ctx.createPattern !== 'function' || typeof DOMMatrix !== 'function') return
+  const pattern = ctx.createPattern(tile, 'repeat')
+  if (!pattern?.setTransform) return
+  const S = tile.width
+  const along = (GRAIN.along * perCm) / S, across = (GRAIN.across * perCm) / S
+  const shift = ((seed * 0.618) % 1) * S
+  // The picture's rings run along its x; along the board, or turned up it.
+  const turn = up ? new DOMMatrix([0, along, -across, 0, box.x, box.y]) : new DOMMatrix([along, 0, 0, across, box.x, box.y])
+  pattern.setTransform(turn.translate(shift, shift * 0.37))
   ctx.save()
-  ctx.lineCap = 'round'
-  for (let at = random() * step; at < across; at += step * (0.6 + random() * 0.8)) {
-    const ring = random() < GRAIN.ring
-    ctx.strokeStyle = withAlpha(ring ? late : early, Math.min(0.85, (ring ? 0.24 : 0.11) * strength * (0.6 + random() * 0.8)))
-    ctx.lineWidth = Math.max(0.6, step * (ring ? 0.55 : 0.3) * (0.6 + random() * 0.8))
-    const wave = step * (0.8 + random() * 2.2), length = along * (0.35 + random() * 0.9), phase = random() * Math.PI * 2
-    const from = random() * along - length * 0.3
-    ctx.beginPath()
-    const points = 8
-    for (let k = 0; k <= points; k++) {
-      const t = from + (length * k) / points
-      const off = at + Math.sin(phase + (t / along) * Math.PI * (1.5 + seed % 3)) * wave
-      const x = up ? box.x + off : box.x + t, y = up ? box.y + t : box.y + off
-      if (k === 0) ctx.moveTo(x, y)
-      else ctx.lineTo(x, y)
-    }
-    ctx.stroke()
-  }
+  ctx.globalAlpha = Math.min(1, strength)
+  ctx.fillStyle = pattern
+  ctx.fillRect(box.x, box.y, box.w, box.h)
   ctx.restore()
 }
 
@@ -251,7 +272,7 @@ export function paintFace(ctx: Ctx2D, width: number, height: number, paint: Face
   ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(panel.right, panel.top); ctx.lineTo(panel.left, panel.top); ctx.closePath()
   ctx.moveTo(0, faceHigh); ctx.lineTo(width, faceHigh); ctx.lineTo(panel.right, panel.bottom); ctx.lineTo(panel.left, panel.bottom); ctx.closePath()
   ctx.clip()
-  grain(ctx, { x: 0, y: 0, w: width, h: faceHigh }, tones.frame, perCm, false, paint.seed, 2.6)
+  layGrain(ctx, { x: 0, y: 0, w: width, h: faceHigh }, paint.grain?.frame, perCm, false, paint.seed, GRAIN.frame)
   fleck(ctx, { x: 0, y: 0, w: width, h: faceHigh }, tones.frame, perCm, false, paint.seed)
   ctx.restore()
   ctx.save()
@@ -260,7 +281,7 @@ export function paintFace(ctx: Ctx2D, width: number, height: number, paint: Face
     ctx.moveTo(outer, 0); ctx.lineTo(inner, panel.top); ctx.lineTo(inner, panel.bottom); ctx.lineTo(outer, faceHigh); ctx.closePath()
   }
   ctx.clip()
-  grain(ctx, { x: 0, y: 0, w: width, h: faceHigh }, tones.frame, perCm, true, paint.seed + 1, 2.6)
+  layGrain(ctx, { x: 0, y: 0, w: width, h: faceHigh }, paint.grain?.frame, perCm, true, paint.seed + 1, GRAIN.frame)
   fleck(ctx, { x: 0, y: 0, w: width, h: faceHigh }, tones.frame, perCm, true, paint.seed + 1)
   ctx.restore()
   // The mitres themselves: a hairline of shadow where the two pieces meet.
@@ -277,7 +298,7 @@ export function paintFace(ctx: Ctx2D, width: number, height: number, paint: Face
   ctx.beginPath()
   ctx.rect(panel.left, panel.top, panel.right - panel.left, panel.bottom - panel.top)
   ctx.clip()
-  grain(ctx, { x: panel.left, y: panel.top, w: panel.right - panel.left, h: panel.bottom - panel.top }, tones.panel, perCm, false, paint.seed + 2, 0.65)
+  layGrain(ctx, { x: panel.left, y: panel.top, w: panel.right - panel.left, h: panel.bottom - panel.top }, paint.grain?.panel, perCm, false, paint.seed + 2, GRAIN.panel)
   ctx.restore()
   // Its light: the window's side a shade brighter, the far corner a shade deeper.
   const wash = ctx.createLinearGradient(panel.left, panel.top, panel.right, panel.bottom)
@@ -350,12 +371,15 @@ export function paintFace(ctx: Ctx2D, width: number, height: number, paint: Face
   const side = { x: 0, y: s0 * height, w: width, h: height - s0 * height }
   ctx.fillStyle = tones.frame
   ctx.fillRect(bevel.x, bevel.y, bevel.w, bevel.h)
-  grain(ctx, bevel, tones.frame, perCm, false, paint.seed + 3, 2.6)
+  layGrain(ctx, bevel, paint.grain?.frame, perCm, false, paint.seed + 3, GRAIN.frame)
   ctx.fillStyle = tones.side
   ctx.fillRect(side.x, side.y, side.w, side.h)
   ctx.save()
   ctx.beginPath(); ctx.rect(side.x, side.y, side.w, side.h); ctx.clip()
-  grain(ctx, side, tones.side, perCm, false, paint.seed + 4, 3)
+  layGrain(ctx, side, paint.grain?.frame, perCm, false, paint.seed + 4, GRAIN.frame)
+  // The side is the same wood, a shade deeper, turned from the window.
+  ctx.fillStyle = withAlpha(tones.side, 0.5)
+  ctx.fillRect(side.x, side.y, side.w, side.h)
   ctx.restore()
   // The arris under the bevel catches the light: a fine lighter line.
   ctx.fillStyle = withAlpha(tones.arris, 0.55)

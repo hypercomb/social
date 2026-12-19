@@ -25,12 +25,30 @@
 //
 // THE WORDS READ HOWEVER SMALL THE SHEET IS DRAWN. The page is one picture
 // with a smaller copy of itself for each halving of its size, which the
-// screen picks by how large the sheet is drawn. Each copy is painted at its
-// own size, not shrunk from the largest, and on each the pen presses as
-// hard as it must for its line to stay at least `PEN_LEAST` of a pixel of
-// that copy: the words keep their ink when the sheet is a small thing in a
-// room on a phone, without the sheet knowing how large it is drawn. Seen
-// close, it is the fountain pen's own line.
+// screen picks by how large the sheet is drawn. Each copy the words read on
+// is painted at its own size, not shrunk from the largest, and on each the
+// pen presses as hard as it must for its line to stay at least `PEN_LEAST`
+// of a pixel of that copy (the copies under those are halved from them, and
+// carry their ink down): the words keep their ink when the sheet is a small
+// thing in a room on a phone, without the sheet knowing how large it is
+// drawn. Seen close, it is the fountain pen's own line.
+//
+// IT IS MADE AT ONCE AND FINISHED AS IT HANGS (the make budget, CT10). Made,
+// the page is one picture, its words on the paper's tint, whose smaller
+// copies the library makes itself, so the sheet shows its words from its
+// first frame, and its rollers wear the least tier's pictures. Then, one
+// share a frame (`finish`), while the sheet unrolls: the rollers' paper and
+// brass are painted at the sheet's tier, a frame each;
+// then the paper's fibre is laid and the page painted over it; where the
+// library takes a picture's own smaller copies, the page becomes them (the
+// full page, and every smaller copy that page halved and halved again), and
+// the copies the words can still be read on (`PEN_COPIES`) are painted again
+// at their own size with the pen pressed as they need, each passing its ink
+// on to the copies under it; last, the fibre's relief is worked out a few
+// rows a frame (`RELIEF_ROWS`) and laid on the sheet once it is whole (until
+// then the sheet is flat paper; the relief is worked out once a session,
+// however many scrolls are made). Written on, the page is painted again at
+// once, and its copies again a frame at a time.
 //
 // THE PAPER is the kit's, laid finer and turned off the square: the kit's
 // picture is laid twice over, at two turns and two sizes, so its strands run
@@ -54,9 +72,11 @@ import { Owned } from '../../kit/dispose.js'
 import { canvasMeasurer, fontReady, textFont } from '../../kit/text-layout.js'
 import { KEY_FROM, LOOK, MATERIAL_TINT, TYPE, rgba, shadow, type Look, type Tier } from '../../look/journal-look.js'
 import {
-  MATERIAL_PRESETS, makeMaterial, materialPath, materialSupport, paintMaterialMaps, reliefToNormalMap, type MaterialMaps,
+  MATERIAL_PRESETS, makeMaterial, materialPath, materialSupport, paintMaterialMaps, reliefToNormalMap, type MadeMaterial, type MaterialMaps,
 } from '../../look/materials.js'
 import { makeContactShadow, shadowFall } from '../../look/light.js'
+import { flatQuad } from '../../kit/parts/flat-quad.js'
+import { fibreLays, paintPaperStock } from '../../kit/parts/paper-stock.js'
 import {
   SHEET_LINE, SHEET_MARGIN_BOTTOM, SHEET_MARGIN_SIDE, SHEET_MARGIN_TOP, SHEET_MEASURE, SHEET_PAGE_TALL, SHEET_PAGE_WIDE,
   SHEET_PX_PER_REM, SHEET_ROOM, SheetLeaves, typesetSheet, type SheetTypeset,
@@ -106,6 +126,13 @@ const PEN_LEAST = 0.7
 /** How deep the rollers' shadow reaches onto the sheet. */
 const ROLLER_SHADE = 64
 
+/** The rollers' two parts: the paper wound on them, and the brass at their ends. */
+type RollerPart = 'barrel' | 'finial'
+/** The tier the rollers' pictures are painted at when the scroll is made:
+ *  the least, a sixteenth of the high tier's painting. Each is painted at
+ *  the sheet's own tier in the frames after (`finish`). */
+export const ROLLERS_MADE_AT: Tier = 'low'
+
 /** How fast the sheet rolls, and how much faster it rolls to turn a page. */
 const ROLL_RATE = 4.5
 const TURN_RATE = 7
@@ -140,8 +167,17 @@ function tornOutline(ctx: Ctx2D, W: number, H: number): void {
  *  as finely as the sheet's relief map holds it (one strand of it a texel,
  *  not two). The same seed paints the same paper at either size. */
 const PAPER_SEED = 9021
-const paperMaps = (): MaterialMaps | null => paintMaterialMaps('paper', { tint: 'sheet', size: 256, seed: PAPER_SEED })
-const paperRelief = (): MaterialMaps | null => paintMaterialMaps('paper', { tint: 'sheet', size: 128, seed: PAPER_SEED })
+/** The paper at a size, painted once: the same seed paints the same paper,
+ *  so a scroll made again (a room made again, another look) reuses it. */
+const PAPER_PAINTED = new Map<number, MaterialMaps | null>()
+const paperAt = (size: number): MaterialMaps | null => {
+  if (!PAPER_PAINTED.has(size)) PAPER_PAINTED.set(size, paintMaterialMaps('paper', { tint: 'sheet', size, seed: PAPER_SEED }))
+  return PAPER_PAINTED.get(size) ?? null
+}
+/** The size the sheet's paper picture is painted at. */
+const PAPER_SIZE = 256
+const paperMaps = (): MaterialMaps | null => paperAt(PAPER_SIZE)
+const paperRelief = (): MaterialMaps | null => paperAt(128)
 
 /**
  * How the paper's picture is laid on the sheet. The kit's picture runs its
@@ -153,10 +189,7 @@ const paperRelief = (): MaterialMaps | null => paintMaterialMaps('paper', { tint
  * and each is a hair wide where the sheet is seen whole. The second lay
  * shows through the first by its `weight`.
  */
-const FIBRE_LAYS = [
-  { step: [2, 1], tiles: 2.2, weight: 1 },
-  { step: [3, -1], tiles: 1.6, weight: 0.45 },
-] as const
+const FIBRE_LAYS = fibreLays()
 
 /** How steep the sheet's fibre stands: enough to catch the light, too little
  *  to draw a shape. Its strands are finer than the kit's picture, so its
@@ -167,13 +200,6 @@ const SHEET_RELIEF = MATERIAL_PRESETS.paper.relief * 0.3
  *  whole step of the picture (two across, one down), so it meets itself
  *  without a seam; along the roller it runs three steps the other way. */
 const ROLLER_LAY = { around: [2, 1], along: [-3, 6] } as const
-
-/** Where a lay puts a point of the sheet (0..1 each way) on the kit's
- *  picture, in pictures. */
-function laid(lay: (typeof FIBRE_LAYS)[number], u: number, v: number): [number, number] {
-  const [a, b] = lay.step
-  return [(a * u - b * v) * lay.tiles, (b * u + a * v) * lay.tiles]
-}
 
 /** The kit's relief at a point of its picture (in pictures), smoothly. */
 function reliefAt(maps: MaterialMaps, x: number, y: number): number {
@@ -188,22 +214,66 @@ function reliefAt(maps: MaterialMaps, x: number, y: number): number {
   return top * (1 - ty) + bottom * ty
 }
 
-/** The sheet's relief, `size` texels each way over the whole sheet, laid as
- *  its picture is (`FIBRE_LAYS`). */
-function sheetRelief(maps: MaterialMaps, size: number): Float32Array {
-  const out = new Float32Array(size * size)
+/** How many texels the sheet's relief is worked out at, each way. */
+export const SHEET_RELIEF_SIZE = 512
+/** How many rows of the sheet's relief one frame works out: about a
+ *  sixtieth of a second's work at most, so no frame waits on it. */
+export const RELIEF_ROWS = 64
+
+/** The sheet's relief as a normal map, `size` texels each way, once it is
+ *  whole: a pure derivation of the paper, made once a session. */
+const SHEET_NORMALS = new Map<number, Uint8Array>()
+
+/** The sheet's relief being worked out: one for the session, advanced by
+ *  whichever scroll hangs, so two scrolls never work it out twice. */
+let reliefWork: { readonly size: number; readonly maps: MaterialMaps; readonly out: Float32Array; row: number } | null = null
+
+/** The sheet's relief as a normal map where it is whole; else a few more
+ *  rows of it are worked out (`rows`, all that are left where it is
+ *  `Infinity`) and null is answered until the last. */
+export function sheetNormalsStep(maps: MaterialMaps, size: number, rows: number): Uint8Array | null {
+  const made = SHEET_NORMALS.get(size)
+  if (made) return made
+  if (!reliefWork || reliefWork.size !== size || reliefWork.maps !== maps) {
+    reliefWork = { size, maps, out: new Float32Array(size * size), row: 0 }
+  }
+  const work = reliefWork
+  const end = Math.min(size, work.row + Math.max(1, rows))
+  sheetReliefRows(maps, size, work.out, work.row, end)
+  work.row = end
+  if (end < size) return null
+  reliefWork = null
+  const normals = reliefToNormalMap(work.out, size, SHEET_RELIEF)
+  SHEET_NORMALS.set(size, normals)
+  return normals
+}
+
+/** Rows `from` to `to` of the sheet's relief, `size` texels each way over
+ *  the whole sheet, laid as its picture is (`FIBRE_LAYS`), into `out`. */
+function sheetReliefRows(maps: MaterialMaps, size: number, out: Float32Array, from: number, to: number): void {
   const total = FIBRE_LAYS.reduce((sum, lay) => sum + lay.weight, 0)
-  for (let y = 0; y < size; y++) {
+  // Each lay's step and size, read once: the loop below runs for every
+  // texel, so it makes nothing in it. A lay puts a point of the sheet (0..1
+  // each way) on the kit's picture at (a·u − b·v, b·u + a·v) · tiles.
+  const lays = FIBRE_LAYS.map(lay => ({ a: lay.step[0], b: lay.step[1], tiles: lay.tiles, weight: lay.weight }))
+  for (let y = from; y < to; y++) {
+    const v = (y + 0.5) / size
     for (let x = 0; x < size; x++) {
-      const u = (x + 0.5) / size, v = (y + 0.5) / size
+      const u = (x + 0.5) / size
       let sum = 0
-      for (const lay of FIBRE_LAYS) {
-        const [px, py] = laid(lay, u, v)
-        sum += reliefAt(maps, px, py) * lay.weight
+      for (let k = 0; k < lays.length; k++) {
+        const { a, b, tiles, weight } = lays[k]!
+        sum += reliefAt(maps, (a * u - b * v) * tiles, (b * u + a * v) * tiles) * weight
       }
       out[y * size + x] = sum / total
     }
   }
+}
+
+/** A normal map that tilts nothing: the sheet's until its relief is whole. */
+function flatNormals(size: number): Uint8Array {
+  const out = new Uint8Array(size * size * 4)
+  for (let i = 0; i < out.length; i += 4) { out[i] = 128; out[i + 1] = 128; out[i + 2] = 255; out[i + 3] = 255 }
   return out
 }
 
@@ -220,26 +290,8 @@ function paintPaper(ctx: Ctx2D, W: number, H: number, maps: MaterialMaps | null,
   tornOutline(ctx, W, H)
   ctx.clip()
 
-  ctx.fillStyle = MATERIAL_TINT.paper.sheet
-  ctx.fillRect(0, 0, W, H)
-  if (maps && typeof ImageData === 'function' && typeof DOMMatrix === 'function') {
-    const tile = blankCanvas(maps.size, maps.size)
-    tile.ctx.putImageData(new ImageData(Uint8ClampedArray.from(maps.albedo), maps.size, maps.size), 0, 0)
-    const S = maps.size
-    for (const lay of FIBRE_LAYS) {
-      const fibre = ctx.createPattern(tile.canvas, 'repeat')
-      if (!fibre?.setTransform) continue
-      // The sheet's pixels to the picture's, as `laid` puts them; the
-      // pattern is handed the way back.
-      const [a, b] = lay.step
-      const k = S * lay.tiles
-      fibre.setTransform(new DOMMatrix([(k * a) / W, (k * b) / W, (-k * b) / H, (k * a) / H, 0, 0]).inverse())
-      ctx.globalAlpha = lay.weight
-      ctx.fillStyle = fibre
-      ctx.fillRect(0, 0, W, H)
-    }
-    ctx.globalAlpha = 1
-  }
+  // The kit's paper stock, its fibre crossed as the sheet's relief is laid.
+  paintPaperStock(ctx, W, H, { maps, lays: FIBRE_LAYS })
 
   // The torn edge is worn: the paper's edge tint, deepest at the tear.
   for (const [wide, alpha] of [[60, 0.3], [26, 0.5], [8, 0.85]] as const) {
@@ -484,15 +536,10 @@ function ribbonArrays(wide: number, long: number, notch: number): LatheArrays {
   }
 }
 
-/** A plain rectangle facing the viewer, its top edge at y = 0. */
+/** A plain rectangle facing the viewer, its top edge at y = 0: the kit's
+ *  flat piece, hung from its top edge. */
 function padArrays(wide: number, long: number): LatheArrays {
-  const w = wide / 2
-  return {
-    positions: new Float32Array([-w, 0, 0, w, 0, 0, -w, -long, 0, w, -long, 0]),
-    normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
-    uvs: new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
-    indices: new Uint32Array([0, 2, 1, 1, 2, 3]),
-  }
+  return flatQuad(wide, long, { at: [0, -long / 2, 0] })
 }
 
 // ── the page's copies ─────────────────────────────────────────────────
@@ -540,30 +587,62 @@ export function handsCopies(pixi: unknown): boolean {
   return major! > 8 || (major === 8 && minor! >= 23)
 }
 
-/** Paint every copy of one page: the bare paper drawn at the copy's size,
- *  the words on it with the pen as hard as that copy needs (`penOn`), and
- *  the copy read back with its colour weighed by how much of it there is,
- *  as the screen keeps a picture. */
-function paintCopies(copies: readonly PageCopy[], blank: HTMLCanvasElement, set: SheetTypeset, page: number, say?: ScrollSay): void {
-  for (const copy of copies) {
-    const { ctx, canvas } = copy
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
-    ctx.setTransform(copy.scaleX, 0, 0, copy.scaleY, 0, 0)
-    ctx.imageSmoothingEnabled = true
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(blank, 0, 0)
-    paintScrollPage(ctx, set, page, say, penOn(Math.min(copy.scaleX, copy.scaleY)))
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
-    const bytes = copy.bytes
-    for (let i = 0; i < data.length; i += 4) {
-      const a = data[i + 3]!
+/** How many copies of the page, the full one first, are each painted at
+ *  their own size with the pen pressed as they need: the full page, a half,
+ *  a quarter and an eighth. Under an eighth a line of the hand is a pixel or
+ *  two, and the copies under it are halved from the eighth, which carries
+ *  the pen's ink down. */
+export const PEN_COPIES = 4
+
+/** Paint one copy of one page: the bare paper drawn at the copy's size, the
+ *  words on it with the pen as hard as that copy needs (`penOn`), and the
+ *  copy read back with its colour weighed by how much of it there is, as the
+ *  screen keeps a picture. */
+function paintCopy(copy: PageCopy, blank: HTMLCanvasElement, set: SheetTypeset, page: number, say?: ScrollSay): void {
+  const { ctx, canvas } = copy
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.setTransform(copy.scaleX, 0, 0, copy.scaleY, 0, 0)
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(blank, 0, 0)
+  paintScrollPage(ctx, set, page, say, penOn(Math.min(copy.scaleX, copy.scaleY)))
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+  const bytes = copy.bytes
+  for (let i = 0; i < data.length; i += 4) {
+    const a = data[i + 3]!
+    if (a === 255) {
+      bytes[i] = data[i]!; bytes[i + 1] = data[i + 1]!; bytes[i + 2] = data[i + 2]!
+    } else {
       const k = a / 255
-      bytes[i] = a === 255 ? data[i]! : Math.round(data[i]! * k)
-      bytes[i + 1] = a === 255 ? data[i + 1]! : Math.round(data[i + 1]! * k)
-      bytes[i + 2] = a === 255 ? data[i + 2]! : Math.round(data[i + 2]! * k)
-      bytes[i + 3] = a
+      bytes[i] = Math.round(data[i]! * k); bytes[i + 1] = Math.round(data[i + 1]! * k); bytes[i + 2] = Math.round(data[i + 2]! * k)
+    }
+    bytes[i + 3] = a
+  }
+}
+
+/** Every copy after `from`, each the one before it halved: four texels made
+ *  one, as the screen makes a picture's smaller copies. The copies hold
+ *  their colour weighed already, so the halving is a plain mean. */
+export function halveCopies(copies: readonly Pick<PageCopy, 'bytes' | 'canvas'>[], from: number): void {
+  for (let k = from + 1; k < copies.length; k++) {
+    const above = copies[k - 1]!, here = copies[k]!
+    const W = above.canvas.width, H = above.canvas.height
+    const w = here.canvas.width, h = here.canvas.height
+    const src = above.bytes, out = here.bytes
+    // A side of one texel is not halved: its one row (or column) is read twice.
+    const down = H > 1 ? W * 4 : 0, across = W > 1 ? 4 : 0
+    let at = 0
+    for (let y = 0; y < h; y++) {
+      let a = y * 2 * W * 4
+      for (let x = 0; x < w; x++, a += 8, at += 4) {
+        const b = a + across, c = a + down, d = c + across
+        out[at] = (src[a]! + src[b]! + src[c]! + src[d]! + 2) >> 2
+        out[at + 1] = (src[a + 1]! + src[b + 1]! + src[c + 1]! + src[d + 1]! + 2) >> 2
+        out[at + 2] = (src[a + 2]! + src[b + 2]! + src[c + 2]! + src[d + 2]! + 2) >> 2
+        out[at + 3] = (src[a + 3]! + src[b + 3]! + src[c + 3]! + src[d + 3]! + 2) >> 2
+      }
     }
   }
 }
@@ -604,44 +683,38 @@ function makeScroll(context: DecorContext): DecorInstance {
   const node = new p3d.Container3D()
 
   // ── the sheet ──
-  // The bare paper is painted once; the page is that plus the words, at
-  // every size the screen may draw it (see the head of this file). Where the
-  // library cannot be handed its smaller copies, it makes them itself from
-  // the full page, as it does for any picture.
-  const maps = paperMaps()
+  // The bare paper; the page is that plus the words. Made, the page is one
+  // picture the library makes its own smaller copies of, and the paper is
+  // its tint, worn and shaded. As it hangs (`finish`), its fibre is laid,
+  // and where the library can be handed a picture's smaller copies the page
+  // becomes one at every size the screen may draw it, painted as the head
+  // of this file says, as the sheet begins to unroll.
   const blank = blankCanvas(SHEET_PAGE_WIDE, SHEET_PAGE_TALL)
-  paintPaper(blank.ctx, SHEET_PAGE_WIDE, SHEET_PAGE_TALL, maps, look)
+  paintPaper(blank.ctx, SHEET_PAGE_WIDE, SHEET_PAGE_TALL, null, look)
+  let fibred = false
   const Copied = handsCopies(pixi) ? (pixi as { CompressedSource?: typeof import('pixi.js').CompressedSource }).CompressedSource : undefined
-  const copies = typeof Copied === 'function' ? pageCopies() : []
-  const whole = copies.length ? null : blankCanvas(SHEET_PAGE_WIDE, SHEET_PAGE_TALL)
-  const pageTexture = owned.texture(Copied && copies.length
-    ? new pixi.Texture({
-      source: new Copied({
-        resource: copies.map(copy => copy.bytes),
-        width: SHEET_PAGE_WIDE,
-        height: SHEET_PAGE_TALL,
-        format: 'rgba8unorm',
-        // Weighed by how much of it there is when it is read back, as a
-        // canvas is when the screen takes it.
-        alphaMode: 'premultiplied-alpha',
-        scaleMode: 'linear',
-        mipmapFilter: 'linear',
-        maxAnisotropy: 8,
-        addressMode: 'clamp-to-edge',
-      }),
-    })
-    : canvasTexture({ pixi }, whole!.canvas, { repeat: false }))
+  /** The page at every size, once it is (`copiesDue`): none until then. */
+  let copies: PageCopy[] = []
+  let copiesDue = typeof Copied === 'function'
+  /** The page as one picture, until it is copies. */
+  let whole: ReturnType<typeof blankCanvas> | null = blankCanvas(SHEET_PAGE_WIDE, SHEET_PAGE_TALL)
+  let pageTexture: Texture = owned.texture(canvasTexture({ pixi }, whole.canvas, { repeat: false }))
   const measurer = canvasMeasurer(blankCanvas(1, 1).ctx)
 
   // The fibre's relief, laid as its picture is (`FIBRE_LAYS`), so the
-  // strands that are seen are the strands that catch the light.
+  // strands that are seen are the strands that catch the light. Where it is
+  // not worked out yet, the sheet is flat paper until it is (`finish`).
   let fibre: Texture | undefined
-  const relief = tier !== 'low' ? paperRelief() : null
-  if (relief) {
-    const across = 512
+  const across = SHEET_RELIEF_SIZE
+  let fibreBytes: Uint8Array | null = null
+  let reliefDue = false
+  if (tier !== 'low') {
+    const whole = SHEET_NORMALS.get(across)
+    fibreBytes = whole ?? flatNormals(across)
+    reliefDue = !whole
     fibre = owned.texture(new pixi.Texture({
       source: new pixi.BufferImageSource({
-        resource: reliefToNormalMap(sheetRelief(relief, across), across, SHEET_RELIEF),
+        resource: fibreBytes,
         width: across,
         height: across,
         format: 'rgba8unorm',
@@ -664,7 +737,7 @@ function makeScroll(context: DecorContext): DecorInstance {
     doubleSided: true,
     uvTransform: unrolled,
   }
-  const sheetMat: P.BaseMaterial3D = owned.thing(materialPath('paper', support, { tier }) === 'full'
+  let sheetMat: P.BaseMaterial3D = owned.thing(materialPath('paper', support, { tier }) === 'full'
     ? new p3d.Material3D({ ...sheetShows, roughness: 1, metallic: 0, specular: { factor: 0.18 } })
     : new p3d.PhongMaterial({ ...sheetShows, shininess: 4, specularStrength: 0 }))
   const sheet = mesh(geometry(sheetArrays()), sheetMat, node)
@@ -673,21 +746,51 @@ function makeScroll(context: DecorContext): DecorInstance {
   // ── the rollers ──
   // Paper wound tight, a shade deeper than the sheet, its fibre turned off
   // the square as the sheet's is (`ROLLER_LAY`); brass at each end.
-  const barrelMat = owned.thing(makeMaterial({ pixi, p3d }, 'paper', { tint: 'edge', support, tier, seed: 733 }))
+  // Both are painted at the sheet's own tier: the paper's strands are a
+  // hair wide, and a smaller picture of them reads as scratches beside the
+  // sheet's fine tooth (W3-R18 review). Painting them is most of what a make
+  // would cost (CT10), so made, they wear the least tier's pictures
+  // (`ROLLERS_MADE_AT`), and as the sheet unrolls each is painted at the
+  // sheet's tier, a frame of its own (`finish`), before anything else.
   const [aroundX, aroundY] = ROLLER_LAY.around, [alongX, alongY] = ROLLER_LAY.along
-  barrelMat.material.uvTransform = new pixi.Matrix(aroundX, aroundY, alongX, alongY, 0, 0)
-  const brassMat = owned.thing(makeMaterial({ pixi, p3d }, 'brass', { support, tier, seed: 1618 }))
+  const rollerMaterial = (part: RollerPart, at: Tier): MadeMaterial => {
+    const made = part === 'barrel'
+      ? makeMaterial({ pixi, p3d }, 'paper', { tint: 'edge', support, tier: at, seed: 733 })
+      : makeMaterial({ pixi, p3d }, 'brass', { support, tier: at, seed: 1618 })
+    if (part === 'barrel') made.material.uvTransform = new pixi.Matrix(aroundX, aroundY, alongX, alongY, 0, 0)
+    return owned.thing(made)
+  }
+  const rollerWears: Record<RollerPart, { made: MadeMaterial; meshes: P.Mesh3D[] }> = {
+    barrel: { made: rollerMaterial('barrel', ROLLERS_MADE_AT), meshes: [] },
+    finial: { made: rollerMaterial('finial', ROLLERS_MADE_AT), meshes: [] },
+  }
+  /** The roller parts still to be painted at the sheet's tier. */
+  const rollersDue: RollerPart[] = tier === ROLLERS_MADE_AT ? [] : ['barrel', 'finial']
   const barrelShape = geometry(lathe(barrelProfile(), 40))
   const finialShape = geometry(lathe(finialProfile(), 40))
 
   const roller = (): P.Container3D => {
     const made = new p3d.Container3D({ parent: node })
-    mesh(barrelShape, barrelMat.material, made)
-    mesh(finialShape, brassMat.material, made)
+    const wear = (part: RollerPart, shape: P.Geometry3D): P.Mesh3D => {
+      const one = mesh(shape, rollerWears[part].made.material, made)
+      rollerWears[part].meshes.push(one)
+      return one
+    }
+    wear('barrel', barrelShape)
+    wear('finial', finialShape)
     // The other end is the same shape turned about.
-    const other = mesh(finialShape, brassMat.material, made)
+    const other = wear('finial', finialShape)
     other.rotation.y = Math.PI
     return made
+  }
+  /** One roller part, painted at the sheet's tier and worn in place of the
+   *  least tier's: the same recipe, so nothing else changes. */
+  const paintRoller = (part: RollerPart): void => {
+    const wears = rollerWears[part]
+    const was = wears.made
+    wears.made = rollerMaterial(part, tier)
+    for (const one of wears.meshes) one.material = wears.made.material
+    was.destroy()
   }
   const upper = roller()
   upper.position.set(0, TOP, 0)
@@ -695,9 +798,24 @@ function makeScroll(context: DecorContext): DecorInstance {
 
   // ── the ribbon that turns the page ──
   // Leather, hanging from under the lower roller, where a hand reaches for
-  // the next page. It hangs only while there is one.
-  const leather = owned.thing(makeMaterial({ pixi, p3d }, 'leather', { tint: 'cordovan', support, tier, repeat: [1, 2], seed: 52 }))
-  const ribbon = mesh(geometry(ribbonArrays(RIBBON_WIDE, RIBBON_LONG, RIBBON_WIDE * 0.42)), leather.material, node)
+  // the next page. It hangs only while there is one, and its leather is
+  // made the first time it hangs: a scroll of one page never pays for it.
+  // It is a fingertip, so its picture is the middle size at most.
+  const ribbonTier: Tier = tier === 'high' ? 'mid' : tier
+  const ribbon = new p3d.Container3D({ parent: node })
+  const ribbonShape = geometry(ribbonArrays(RIBBON_WIDE, RIBBON_LONG, RIBBON_WIDE * 0.42))
+  let ribbonMesh: P.Mesh3D | undefined
+  const hangRibbon = (): void => {
+    if (ribbonMesh) return
+    // Leather that could not be made leaves the room round the ribbon, which
+    // a press still turns the page by: a page is never out of reach.
+    try {
+      const leather = owned.thing(makeMaterial({ pixi, p3d }, 'leather', { tint: 'cordovan', support, tier: ribbonTier, repeat: [1, 2], seed: 52 }))
+      ribbonMesh = mesh(ribbonShape, leather.material, ribbon)
+    } catch (error) {
+      console.warn('[scroll] the ribbon\'s leather could not be made:', error)
+    }
+  }
   // Unseen room round it that a press still finds it by.
   const reachMat = owned.thing(new p3d.FlatMaterial({ alphaMode: 'blend', alpha: 0, fog: false }))
   const reach = mesh(geometry(padArrays(RIBBON_REACH.wide, RIBBON_REACH.long)), reachMat, node)
@@ -712,18 +830,96 @@ function makeScroll(context: DecorContext): DecorInstance {
   const leaves = new SheetLeaves(measurer)
   let gone = false
 
+  /** The next copy of the page to paint at its own size, as it hangs; none
+   *  where every copy the words read on has been. */
+  let penDue = 0
   const repaint = (): void => {
     const set = leaves.set
-    if (copies.length) paintCopies(copies, blank.canvas, set, leaves.shown, say)
-    else if (whole) {
+    if (copies.length) {
+      // The full page now, the rest halved from it; each copy the words read
+      // on is painted again at its own size in the frames after (`finish`).
+      paintCopy(copies[0]!, blank.canvas, set, leaves.shown, say)
+      halveCopies(copies, 0)
+      penDue = 1
+    } else if (whole) {
       whole.ctx.clearRect(0, 0, SHEET_PAGE_WIDE, SHEET_PAGE_TALL)
       whole.ctx.drawImage(blank.canvas, 0, 0)
       paintScrollPage(whole.ctx, set, leaves.shown, say)
     }
     refreshTexture(pageTexture)
     const more = !set.invitation && set.pages > 1
+    if (more) hangRibbon()
     ribbon.visible = more
     reach.visible = more
+  }
+
+  /** One frame's share of what is left to make: the paper's fibre, laid
+   *  once and the page painted again over it; the next copy of the page
+   *  the words read on, painted at its own size and passed down; else a few
+   *  more rows of the fibre's relief, laid on the sheet once it is whole. */
+  const finish = (): void => {
+    const part = rollersDue.shift()
+    if (part) { paintRoller(part); return }
+    if (!fibred) {
+      // The paper's maps first, where they are still to be painted: a frame
+      // of their own.
+      if (!PAPER_PAINTED.has(PAPER_SIZE)) { paperMaps(); return }
+      fibred = true
+      paintPaper(blank.ctx, SHEET_PAGE_WIDE, SHEET_PAGE_TALL, paperMaps(), look)
+      repaint()
+      return
+    }
+    if (copiesDue) {
+      copiesDue = false
+      const made = Copied ? pageCopies() : []
+      if (!Copied || !made.length) return
+      // The page becomes its copies: painted, a new picture of them, and the
+      // sheet wears it in place of the one picture (a material's own copy,
+      // so nothing is compiled again).
+      copies = made
+      const shown = owned.texture(new pixi.Texture({
+        source: new Copied({
+          resource: copies.map(copy => copy.bytes),
+          width: SHEET_PAGE_WIDE,
+          height: SHEET_PAGE_TALL,
+          format: 'rgba8unorm',
+          // Weighed by how much of it there is when it is read back, as a
+          // canvas is when the screen takes it.
+          alphaMode: 'premultiplied-alpha',
+          scaleMode: 'linear',
+          mipmapFilter: 'linear',
+          maxAnisotropy: 8,
+          addressMode: 'clamp-to-edge',
+        }),
+      }))
+      const was = { material: sheetMat, texture: pageTexture }
+      pageTexture = shown
+      repaint()
+      sheetMat = owned.thing(was.material.clone({ baseColorTexture: shown }))
+      sheetMat.uvTransform = unrolled
+      sheet.material = sheetMat
+      try { was.material.destroy() } catch { /* already gone */ }
+      try { was.texture.destroy(true) } catch { /* already gone */ }
+      whole = null
+      return
+    }
+    if (penDue < Math.min(PEN_COPIES, copies.length)) {
+      const at = penDue++
+      paintCopy(copies[at]!, blank.canvas, leaves.set, leaves.shown, say)
+      halveCopies(copies, at)
+      refreshTexture(pageTexture)
+      return
+    }
+    if (reliefDue && fibre && fibreBytes) {
+      const maps = paperRelief()
+      const normals = maps ? sheetNormalsStep(maps, across, RELIEF_ROWS) : null
+      if (!maps) reliefDue = false
+      if (normals) {
+        fibreBytes.set(normals)
+        refreshTexture(fibre)
+        reliefDue = false
+      }
+    }
   }
 
   /** The hand may still be on its way: set the words again once it lands. */
@@ -772,6 +968,7 @@ function makeScroll(context: DecorContext): DecorInstance {
   hang()
 
   const update = (seconds: number): void => {
+    if (!gone) finish()
     if (turning !== null && open <= ROLLED + 0.03) {
       leaves.show(turning)
       turning = null
@@ -799,7 +996,7 @@ function makeScroll(context: DecorContext): DecorInstance {
 
   const tap = (part: P.Container3D): DecorAsk | void => {
     // The ribbon turns to the next page, the last back to the first.
-    if ((part === ribbon || part === reach) && ribbon.visible) {
+    if ((part === ribbon || part === ribbonMesh || part === reach) && ribbon.visible) {
       if (turning === null) turn(leaves.shown + 1)
       return
     }

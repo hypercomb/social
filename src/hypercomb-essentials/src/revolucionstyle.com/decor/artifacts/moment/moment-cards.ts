@@ -40,9 +40,9 @@
 
 import { canvasMeasurer, layoutText, textFont, type TextLayout, type TextMeasurer } from '../../kit/text-layout.js'
 import type { Ctx2D } from '../../kit/canvas-texture.js'
-import { seeded } from '../../kit/lathe.js'
-// The look's own `rgba`, by the name the other artifacts use for it.
-import { LOOK, MATERIAL_TINT, TYPE, fontOf, rgba as withAlpha, wordInk, type Hex, type Tier } from '../../look/journal-look.js'
+import { letterCount } from '../../kit/parts/letters.js'
+import { paintPaperStock } from '../../kit/parts/paper-stock.js'
+import { LOOK, MATERIAL_TINT, TYPE, fontOf, wordInk, type Hex, type Tier } from '../../look/journal-look.js'
 import type { MomentRun, MomentSentence } from './moment-sentence.js'
 
 // ── the card, in centimetres ──────────────────────────────────────────
@@ -223,9 +223,6 @@ const COUNT_GAP = '\u2003'
 /** How wide the gilt is at the very edge of a face, in centimetres. */
 const GILT_RIM = 0.07
 
-const SEGMENTER = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : undefined
-/** How many letters a reader sees in a run. */
-const clusterCount = (text: string): number => (SEGMENTER ? [...SEGMENTER.segment(text)].length : [...text].length)
 
 /** A paragraph whose first letter is of a right-to-left script. Named by
  *  script, not by a range of code points: a range typed as letters is
@@ -419,25 +416,11 @@ export function tabLines(
   return { lines, left: words.length - from }
 }
 
-/** Paper: the stock's own tint, a faint fall-off to its edge, and, where
- *  the picture is large enough to show them, a few fibres. */
-function paintPaper(ctx: Ctx2D, width: number, height: number, paper: Hex, seed: number, fibres: boolean): void {
-  ctx.fillStyle = paper
-  ctx.fillRect(0, 0, width, height)
-  const glow = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.3, width / 2, height / 2, Math.max(width, height) * 0.75)
-  glow.addColorStop(0, withAlpha(MATERIAL_TINT.paper.fibre, 0))
-  glow.addColorStop(1, withAlpha(MATERIAL_TINT.paper.edge, 0.22))
-  ctx.fillStyle = glow
-  ctx.fillRect(0, 0, width, height)
-  if (!fibres) return
-  const random = seeded(seed)
-  ctx.fillStyle = withAlpha(MATERIAL_TINT.paper.edge, 0.16)
-  const count = Math.round((width * height) / 900)
-  for (let i = 0; i < count; i++) {
-    const x = random() * width, y = random() * height
-    ctx.fillRect(x, y, 1 + random() * 2.4, 0.6 + random() * 0.6)
-  }
-}
+/** Paper: the kit's one paper stock (kit/parts/paper-stock.ts) in the
+ *  card's tint, a faint fall-off to its edge, and, where the picture is large
+ *  enough to show them, a few fibres. */
+const paintPaper = (ctx: Ctx2D, width: number, height: number, paper: Hex, seed: number, fibres: boolean): void =>
+  paintPaperStock(ctx, width, height, { tint: paper, worn: 0.22, flecks: fibres, seed })
 
 /** Plain paper over a whole picture: what a card shows for the moment
  *  before its words are written on it. */
@@ -507,7 +490,7 @@ function paintHeading(ctx: Ctx2D, text: string, x: number, baseline: number, px:
   ctx.fillText(text, x, baseline)
   ctx.strokeText(text, x, baseline)
   ctx.restore()
-  return canvasMeasurer(ctx).width(text, fontOf(style, px / style.size)) + tracking * clusterCount(text)
+  return canvasMeasurer(ctx).width(text, fontOf(style, px / style.size)) + tracking * letterCount(text)
 }
 
 /** Each stretch of a line in its ink, from the line's own start edge, gone
@@ -525,7 +508,7 @@ function paintLine(
   squeeze = Infinity,
 ): void {
   const tracking = pieces.some(piece => JOINED.test(piece.text)) ? 0 : set.tracking
-  const wides = pieces.map(piece => (piece.text ? measurer.width(piece.text, set.font) + tracking * clusterCount(piece.text) : 0))
+  const wides = pieces.map(piece => (piece.text ? measurer.width(piece.text, set.font) + tracking * letterCount(piece.text) : 0))
   const total = wides.reduce((sum, one) => sum + one, 0)
   const narrow = total > squeeze && squeeze > 0 ? squeeze / total : 1
   ctx.save()
@@ -691,7 +674,7 @@ export function paintMomentTab(ctx: Ctx2D, width: number, height: number, tab: n
   const sized = scaledHand(measurer, size * unit)
   let hand = handAt(size * unit)
   const tracking = (text: string): number => (JOINED.test(text) ? 0 : hand.tracking)
-  const wide = (text: string): number => sized.measurer.width(text, hand.font) + tracking(text) * clusterCount(text)
+  const wide = (text: string): number => sized.measurer.width(text, hand.font) + tracking(text) * letterCount(text)
   const over = (laid: TabLines): boolean =>
     laid.left > 0 || laid.lines.some((line, row) => wide(line.words + line.after) > rooms[row]! + 1e-6)
   let laid = tabLines(words.words, words.join, words.more, rooms, wide)
