@@ -5715,6 +5715,11 @@ function sessionHosts(env, zone) {
 
 async function sessionInvite(request, env, origin, zone, readCapped) {
   if (request.method === 'GET') return inviteDoorPage()
+  // A hive asks from its own origin (`session <domain>`), so a browser asks
+  // first whether it may. Saying yes opens nothing: the door answers a
+  // signature in the request and no cookie, so every origin stands where a
+  // terminal already stands.
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
   if (request.method !== 'POST') return text(405, 'an invitation is asked for with POST')
   if (!env.SESSION_STORE || !(String(env.SESSION_SECRET || '').length >= 32)) return text(503, 'meetings are not set up on this host')
   const auth = await verifyNip98(request, parseAuthEvent(request), 'POST', env)

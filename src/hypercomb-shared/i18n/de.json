@@ -6938,5 +6938,14 @@
   "walk.refused": "walk nimmt `every <Sekunden>` oder `stop`",
   "walk.stopped": "der Rundgang ist beendet — du bleibst hier",
   "walk.started": "Rundgang durch {page} — {stops} Stationen, alle {seconds} s eine. `walk stop` beendet ihn",
-  "offer.arrived": "„{name}“ wird in deinem Hive angeboten — schattiert, bis du es übernimmst; der erste Klick übernimmt eine Kachel, der zweite geht hinein"
+  "offer.arrived": "„{name}“ wird in deinem Hive angeboten — schattiert, bis du es übernimmst; der erste Klick übernimmt eine Kachel, der zweite geht hinein",
+  "slash.session": "Eine Einladung zu einem Treffen erstellen, das eine Domain ausrichtet, und sie als Code zeigen",
+  "session.say": "Sag session <Domain> <Personen> <Stunden>, etwa session example.com 8 4: 1 bis 50 Personen, 1 bis 24 Stunden.",
+  "session.nosigner": "Hier ist kein Signierschlüssel entsperrt, also kann {host} nicht gefragt werden. Eine Einladung wird von einem Schlüssel signiert, den {host} als Gastgeber seiner Treffen führt.",
+  "session.refused": "{host} hat für den Schlüssel {key} keine Einladung erstellt ({status}): {reason}",
+  "session.unreachable": "{host} hat nicht geantwortet: {reason}",
+  "session.notinvitation": "{host} hat mit etwas geantwortet, das keine Einladung zu {host} ist, also wurde nichts gezeigt oder kopiert.",
+  "session.qr.title": "Treffen auf {host}",
+  "session.qr.note": "Richte die Kamera eines Telefons hierauf. Das lässt {people} Personen für {hours} Stunden in ein Treffen auf {host}. Wer den Link hat, hat einen Platz, also zeig ihn nur den Menschen, die du einlädst.",
+  "session.copied": "Die Einladung zu {host} ist zu lang, um sie als Code zu zeichnen, also wurde ihr Link kopiert: {people} Personen, {hours} Stunden."
 }

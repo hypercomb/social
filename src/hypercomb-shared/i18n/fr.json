@@ -6938,5 +6938,14 @@
   "walk.refused": "walk accepte `every <secondes>` ou `stop`",
   "walk.stopped": "le parcours s'est arrêté — vous restez ici",
   "walk.started": "parcours de {page} — {stops} arrêts, un toutes les {seconds} s. `walk stop` y met fin",
-  "offer.arrived": "« {name} » est proposé dans votre ruche — grisé jusqu'à ce que vous le preniez ; le premier clic prend une tuile, le second y entre"
+  "offer.arrived": "« {name} » est proposé dans votre ruche — grisé jusqu'à ce que vous le preniez ; le premier clic prend une tuile, le second y entre",
+  "slash.session": "Créer une invitation à une réunion qu'un domaine héberge et l'afficher sous forme de code",
+  "session.say": "Dites session <domaine> <personnes> <heures>, comme session example.com 8 4 : de 1 à 50 personnes, de 1 à 24 heures.",
+  "session.nosigner": "Aucune clé de signature n'est déverrouillée ici, donc {host} ne peut pas être sollicité. Une invitation est signée par une clé que {host} liste comme hôte de ses réunions.",
+  "session.refused": "{host} n'a fait aucune invitation pour la clé {key} ({status}) : {reason}",
+  "session.unreachable": "{host} n'a pas répondu : {reason}",
+  "session.notinvitation": "{host} a répondu par quelque chose qui n'est pas une invitation à {host}, donc rien n'a été affiché ni copié.",
+  "session.qr.title": "Réunion sur {host}",
+  "session.qr.note": "Pointez l'appareil photo d'un téléphone ici. Cela laisse entrer {people} personnes dans une réunion sur {host} pendant {hours} heures. Qui détient le lien détient une place : montrez-le seulement aux personnes que vous invitez.",
+  "session.copied": "L'invitation à {host} est trop longue pour être dessinée en code, son lien a donc été copié : {people} personnes, {hours} heures."
 }

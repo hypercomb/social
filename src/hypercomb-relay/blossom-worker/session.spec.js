@@ -338,6 +338,12 @@ test('the invitation door hands a pass only to a key that hosts meetings on the 
   const page=await worker.fetch(new Request(door),env,{})
   assert.equal(page.status,200)
   assert.match(await page.text(),/Invite people/)
+  // A hive asks from its own origin: the browser's question first is answered yes, and it opens nothing.
+  const first=await worker.fetch(new Request(door,{method:'OPTIONS',headers:{origin:'https://hive.example','access-control-request-method':'POST','access-control-request-headers':'authorization,content-type'}}),env,{})
+  assert.equal(first.status,204)
+  assert.equal(first.headers.get('access-control-allow-origin'),'*')
+  assert.match(first.headers.get('access-control-allow-headers'),/Authorization/)
+  assert.equal(first.headers.get('access-control-allow-credentials'),null)
   assert.equal((await ask()).status,401)
   assert.equal((await ask(await signed(stranger))).status,403)
   assert.equal((await ask(await signed(host,origin+'/session'))).status,401)

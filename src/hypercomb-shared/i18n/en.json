@@ -6913,5 +6913,14 @@
   "walk.refused": "walk takes `every <seconds>` or `stop`",
   "walk.stopped": "the walk stopped — you stay here",
   "walk.started": "walking {page} — {stops} stops, one every {seconds} s. `walk stop` ends it",
-  "offer.arrived": "\"{name}\" is offered in your hive — shaded until you take it; the first click takes a tile, the second walks in"
+  "offer.arrived": "\"{name}\" is offered in your hive — shaded until you take it; the first click takes a tile, the second walks in",
+  "slash.session": "Make an invitation to a meeting a domain hosts and show it as a code",
+  "session.say": "Say session <domain> <people> <hours>, such as session example.com 8 4: 1 to 50 people, 1 to 24 hours.",
+  "session.nosigner": "No signing key is unlocked here, so {host} cannot be asked. An invitation is signed by a key {host} lists as a host of its meetings.",
+  "session.refused": "{host} made no invitation for the key {key} ({status}): {reason}",
+  "session.unreachable": "{host} did not answer: {reason}",
+  "session.notinvitation": "{host} answered with something that is not an invitation to {host}, so nothing was shown or copied.",
+  "session.qr.title": "Meet on {host}",
+  "session.qr.note": "Point a phone's camera at this. It lets {people} people into one meeting on {host} for {hours} hours. Whoever holds the link holds a place, so show it only to the people you invite.",
+  "session.copied": "The invitation to {host} is too long to draw as a code, so its link was copied: {people} people, {hours} hours."
 }

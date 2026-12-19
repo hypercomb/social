@@ -6938,5 +6938,14 @@
   "walk.refused": "walk에는 `every <seconds>` 또는 `stop`을 쓸 수 있습니다",
   "walk.stopped": "순회를 멈췄습니다 — 여기에 머뭅니다",
   "walk.started": "{page} 순회 중 — 정류장 {stops}곳, {seconds}초마다 하나씩. `walk stop`으로 끝냅니다",
-  "offer.arrived": "\"{name}\"이(가) 내 하이브에 제공되었습니다 — 가져가기 전까지 흐리게 표시됩니다. 처음 클릭하면 타일을 가져오고, 두 번째 클릭하면 안으로 들어갑니다"
+  "offer.arrived": "\"{name}\"이(가) 내 하이브에 제공되었습니다 — 가져가기 전까지 흐리게 표시됩니다. 처음 클릭하면 타일을 가져오고, 두 번째 클릭하면 안으로 들어갑니다",
+  "slash.session": "도메인이 주최하는 회의 초대를 만들어 코드로 표시",
+  "session.say": "session <도메인> <인원> <시간> 형식으로 입력하세요. 예: session example.com 8 4 (인원 1~50, 시간 1~24).",
+  "session.nosigner": "여기에는 잠금 해제된 서명 키가 없어 {host}에 요청할 수 없습니다. 초대는 {host}가 회의 주최자로 등록한 키로 서명합니다.",
+  "session.refused": "{host}가 키 {key}에 대한 초대를 만들지 않았습니다({status}): {reason}",
+  "session.unreachable": "{host}가 응답하지 않았습니다: {reason}",
+  "session.notinvitation": "{host}의 응답이 {host}에 대한 초대가 아니어서 아무것도 표시하거나 복사하지 않았습니다.",
+  "session.qr.title": "{host}에서 만나기",
+  "session.qr.note": "휴대폰 카메라로 이것을 비추세요. {people}명이 {hours}시간 동안 {host}의 한 회의에 들어올 수 있습니다. 링크를 가진 사람이 자리를 가지므로 초대하는 사람에게만 보여 주세요.",
+  "session.copied": "{host} 초대가 너무 길어 코드로 그릴 수 없어 링크를 복사했습니다: {people}명, {hours}시간."
 }

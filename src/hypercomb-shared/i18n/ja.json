@@ -6935,5 +6935,14 @@
   "walk.refused": "walk には `every <seconds>` または `stop` を指定します",
   "walk.stopped": "巡回を止めました — ここにとどまります",
   "walk.started": "{page} を巡回中 — {stops} か所、{seconds} 秒ごとに 1 か所。`walk stop` で終了します",
-  "offer.arrived": "「{name}」があなたのハイブに提供されています — 取り込むまで薄く表示されます。1 回目のクリックでタイルを取り込み、2 回目で中に入ります"
+  "offer.arrived": "「{name}」があなたのハイブに提供されています — 取り込むまで薄く表示されます。1 回目のクリックでタイルを取り込み、2 回目で中に入ります",
+  "slash.session": "ドメインが主催するミーティングへの招待を作り、コードで表示",
+  "session.say": "session <ドメイン> <人数> <時間> と入力してください（例：session example.com 8 4）。人数は1〜50、時間は1〜24です。",
+  "session.nosigner": "ここでは署名キーが解除されていないため、{host} に依頼できません。招待は、{host} がミーティングの主催者として登録したキーで署名されます。",
+  "session.refused": "{host} はキー {key} に招待を作りませんでした（{status}）：{reason}",
+  "session.unreachable": "{host} から応答がありません：{reason}",
+  "session.notinvitation": "{host} の応答は {host} への招待ではなかったため、何も表示もコピーもしませんでした。",
+  "session.qr.title": "{host} でミーティング",
+  "session.qr.note": "スマートフォンのカメラをここに向けてください。{people}人が {host} の一つのミーティングに{hours}時間入れます。リンクを持つ人が席を持つので、招待する人だけに見せてください。",
+  "session.copied": "{host} への招待は長すぎてコードにできないため、リンクをコピーしました：{people}人、{hours}時間。"
 }
