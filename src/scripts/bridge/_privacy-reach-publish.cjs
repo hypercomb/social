@@ -22,8 +22,10 @@ const { build, TITLE } = require('./_privacy-reach/build.cjs')
 const BRIDGE = process.env.BRIDGE_URL || 'ws://localhost:2401'
 const DRY = process.argv.includes('--dry')
 
-const BRANCH = ['hypercomb', 'presentations']
-const CELL = 'privacy-and-freedom-of-reach'
+// A top-level tile, so the zone's wildcard serves it at reach.<zone> once it is
+// shared; hypercomb.com's front page frames that address.
+const BRANCH = []
+const CELL = 'reach'
 const PAGE_KIND = 'visual:website:page'
 
 const NOTE = [
@@ -122,8 +124,6 @@ async function main() {
   }
 
   log('\nbranch')
-  await ensureCell([], BRANCH[0])
-  await ensureCell([BRANCH[0]], BRANCH[1])
   await ensureCell(BRANCH, CELL)
   const segments = [...BRANCH, CELL]
 
