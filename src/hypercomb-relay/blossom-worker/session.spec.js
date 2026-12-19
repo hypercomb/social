@@ -338,3 +338,20 @@ test('the invitation door hands a pass only to a key that hosts meetings on the 
   assert.notEqual((await worker.fetch(new Request('https://other.example/session/invite'),env,{})).status,200)
   assert.equal((await worker.fetch(new Request(door,{method:'POST',headers:{authorization:await signed(host)},body:'{}'}),{...env,SESSION_SECRET:''},{})).status,503)
 })
+
+test('every session page runs when a bundler has wrapped its functions in __name()',async()=>{
+  // A bundler that keeps function names turns `const f=x=>x` into
+  // `const f=__name(x=>x,'f')`, and a page that writes a function out as text
+  // carries that call along. Each page must therefore define __name itself.
+  const {inviteDoorPage}=await import('./session-invite-page.js')
+  const html=await inviteDoorPage().text()
+  const script=html.match(/<script nonce="[^"]+">([\s\S]*)<\/script>/)[1]
+  const plain='const $=id=>document.getElementById(id)'
+  assert.ok(script.includes(plain))
+  const bundled=script.replace(plain,()=>"const $=__name(id=>document.getElementById(id),'$')")
+  const form={},copy={}
+  const document={querySelector:()=>form,getElementById:()=>copy}
+  new Function('document','window','location','navigator',bundled)(document,{},{origin:'https://example.test'},{})
+  assert.equal(typeof form.onsubmit,'function')
+  assert.equal(typeof copy.onclick,'function')
+})
