@@ -43,7 +43,7 @@ import {
 } from '../../look/journal-look.js'
 import { makeContactShadow, shadowFall, type ContactShadow } from '../../look/light.js'
 import { makeMaterial, materialSupport, type MaterialSupport } from '../../look/materials.js'
-import { FLAVOR_INDEX, FLAVOUR_WORD } from '../../../wheel/flavor-data.js'
+import { FLAVOUR_WORD, flavourAnswers } from '../../../wheel/flavor-data.js'
 import { FAMILIES, RADII, SLICES, STEP, VIEW, familyTurn } from './flavour-wheel-geometry.js'
 import { FOIL, FOIL_CASING, sliceTones } from './flavour-wheel-tones.js'
 import { WHEEL_KEYS, wheelEnglish } from './flavour-wheel-words.js'
@@ -307,11 +307,11 @@ export function notchArrays(): LatheArrays {
 
 // ── its aspect ────────────────────────────────────────────────────────
 
-/** The wheel's own answers, read live from the wheel's list: the same the
- *  flavour seal offered, so the scene's answers seam finds the word answered
- *  (its line, and the wheel opening through the choices seam). */
-export const wheelAnswers = (): DecorChoice[] =>
-  [...FLAVOR_INDEX.values()].map(({ category, note }) => ({ label: note.label, group: category.label, id: note.id }))
+/** The wheel's own answers: the wheel's one list (wheel/flavor-data.ts
+ *  `flavourAnswers`), the same the flavour seal deals, so the scene's
+ *  answers seam finds the word answered (its line, and the wheel opening
+ *  through the choices seam). No copy of it is kept here (W3-R16). */
+export const wheelAnswers: () => DecorChoice[] = flavourAnswers
 
 const WHEEL_ASPECT: DecorAspect = Object.freeze({
   part: wheelEnglish(WHEEL_KEYS.part),

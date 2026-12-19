@@ -23,7 +23,7 @@ import type { OpenedSource } from '../../../pools/open-entries-leader.js'
 import { sourcesState, sourcesStateOf } from '../../../pools/pool-sources.js'
 import { makeCigarRecord, type CigarWords } from '../../cigar/cigar-record.js'
 import { makeJournalDocument, makeJournalPost, newJournalSalt } from '../entry/journal-document.js'
-import { JOURNAL_ENTRY_MEANING, makeJournalRow } from '../entry/journal-row.js'
+import { JOURNAL_ENTRY_MEANING, journalRowOfPost, makeJournalRow } from '../entry/journal-row.js'
 import {
   readJournalWall,
   wallCounts,
@@ -101,16 +101,18 @@ const names = (cards: readonly WallCard[]): string[] => cards.map(card => card.n
 const ORIGIN = 'https://lounge.example'
 
 /** A pool for posts, its posters' members, and the leader's Hide list, served by a stand-in for the page's host. */
-const postsPool = async (posts: readonly { secret: Uint8Array; page: string; title: string; label: string; cigar?: CigarWords }[], options: { hide?: readonly { key: string; page?: string }[]; hiddenServed?: boolean } = {}) => {
+const postsPool = async (posts: readonly { secret: Uint8Array; page: string; title: string; label: string; cigar?: CigarWords; aspects?: Readonly<Record<string, readonly string[]>> }[], options: { hide?: readonly { key: string; page?: string }[]; hiddenServed?: boolean } = {}) => {
   const address = key('a')
   const by = key('b')
   const until = 1_900_000_000
   const pool = await entryPoolName(address, by, until)
   const served = new Map<string, { bytes: Uint8Array; headers?: Record<string, string> }>()
   const names: string[] = []
+  const contents: string[] = []
   for (const post of posts) {
-    const made = await makeJournalPost({ when: 1_800_000_100, ...(post.cigar ? { cigar: post.cigar } : {}), words: { text: `${post.title}, slowly.` }, salt: newJournalSalt() })
+    const made = await makeJournalPost({ when: 1_800_000_100, ...(post.cigar ? { cigar: post.cigar } : {}), ...(post.aspects ? { aspects: post.aspects } : {}), words: { text: `${post.title}, slowly.` }, salt: newJournalSalt() })
     if (!made.ok) throw new Error(made.refusal.code)
+    contents.push(made.content)
     const signed = await signEntryMember({ pool, page: post.page, name: post.label, title: post.title, content: made.content, createdAt: 1_800_000_100 }, post.secret)
     if (!signed.ok) throw new Error(signed.reason)
     names.push(signed.name)
@@ -141,7 +143,7 @@ const postsPool = async (posts: readonly { secret: Uint8Array; page: string; tit
   const source: OpenedSource = {
     pool, record: key('c'), host: 'leader.example', page: ORIGIN, title: 'Tonight', meaning: JOURNAL_ENTRY_MEANING, template: key('d'), read: readPool,
   }
-  return { source, pool, hidden }
+  return { source, pool, hidden, contents }
 }
 
 // ── what never reaches the wall ────────────────────────────────────────────
@@ -325,6 +327,24 @@ describe('grouped by cigar record signature', () => {
     expect(groups[0]?.folded).toBeUndefined()
     expect(groups[1]).toMatchObject({ label: 'arturo fuente opus x robusto', folded: true })
     expect(groups[2]).toMatchObject({ cigar: '', label: '' })
+  })
+
+  it('one row read from a domain that served no document and from a pool that posted it keeps what it tasted of, under the wheel\'s filter too (W3-R16)', async () => {
+    const world = hosts()
+    const title = 'Cedar at the lounge'
+    const { source, contents } = await postsPool([{ secret: generateSecretKey(), page: key('8'), title, label: 'Cy', cigar: PADRON, aspects: { flavour: ['cedar', 'leather'] } }])
+    // The same row offered on a domain whose host holds the row and not the entry it names.
+    const row = await journalRowOfPost({ title, content: contents[0]! })
+    if (!row.ok) throw new Error(row.refusal.code)
+    await world.offer('a.example', key('1'), [{ name: title, row: row.sig, rowBytes: row.bytes, journal: row.row.journal, cigar: '', atoms: [row.bytes] }])
+
+    const wall = await readJournalWall({ zones: ['a.example'] }, { offered: world.io, posted: async () => [source], profileName: async () => null, ownHost: () => '' })
+    expect(wall.cards).toHaveLength(1)
+    const card = wall.cards[0]!
+    expect(card.hosts).toEqual(expect.arrayContaining(['a.example']))
+    expect(card.posted).toBeDefined()
+    expect(card.flavours).toEqual(['cedar', 'leather'])
+    expect(wallShown(wall.cards, { flavours: ['leather'] }).map(one => one.name)).toEqual([title])
   })
 
   it('a row whose entry cannot be read stays on the wall, among those that name no cigar', async () => {

@@ -13,6 +13,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { EffectBus } from '@hypercomb/core'
 import type { FlavorProfile } from '../journal/journal-entry.js'
+import { LOOK } from '../decor/look/journal-look.js'
+import { WHEEL_GROUND } from './flavour-wheel-hold.js'
 
 const drawn = vi.hoisted(() => ({ texts: [] as { text: string }[] }))
 
@@ -129,4 +131,46 @@ describe('the flavor wheel bee', () => {
     stop()
     expect(heard).toEqual([{ selected: expect.arrayContaining(['cedar', 'leather', 'oak']) }])
   })
+
+  it('holds the disc over the look\'s paper ground on a page, and lays nothing over the room (W3-R16)', async () => {
+    const settle = async (): Promise<void> => { for (let i = 0; i < 4; i++) await new Promise(done => setTimeout(done, 0)) }
+    // Over the room: nothing laid.
+    EffectBus.emit<{ profile?: FlavorProfile }>('wheel:open', { profile: { selected: [] } })
+    await settle()
+    expect(wheel().visible).toBe(true)
+    const ground = backdrop()!.querySelector<HTMLElement>('.hc-flavour-wheel-ground')!
+    expect(ground).not.toBeNull()
+    expect(ground.style.display).toBe('none')
+    EffectBus.emit('wheel:close', {})
+
+    // Over a page that asks to be set aside: the room's own light, under the face, taking no press.
+    const page = document.createElement('section')
+    page.setAttribute(WHEEL_GROUND, '')
+    document.body.prepend(page)
+    EffectBus.emit<{ profile?: FlavorProfile }>('wheel:open', { profile: { selected: [] } })
+    await settle()
+    expect(ground.style.display).toBe('block')
+    expect(ground.style.opacity).toBe(String(bee.GROUND_OPACITY))
+    expect(bee.GROUND_OPACITY).toBeGreaterThanOrEqual(0.85)
+    expect(bee.GROUND_OPACITY).toBeLessThan(1)
+    const paper = document.createElement('i')
+    paper.style.background = LOOK.ground
+    expect(ground.style.background).toBe(paper.style.background)
+    expect(ground.style.pointerEvents).toBe('none')
+    expect(ground.style.position).toBe('fixed')
+    expect(ground.compareDocumentPosition(backdrop()!.querySelector('.fw-face')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // Set down: taken up with it.
+    EffectBus.emit('wheel:close', {})
+    expect(ground.style.opacity).toBe('0')
+    expect(ground.style.display).toBe('none')
+
+    // A page that is hidden is not under the wheel.
+    page.hidden = true
+    EffectBus.emit<{ profile?: FlavorProfile }>('wheel:open', { profile: { selected: [] } })
+    await settle()
+    expect(ground.style.display).toBe('none')
+    EffectBus.emit('wheel:close', {})
+    page.remove()
+  })
+
 })

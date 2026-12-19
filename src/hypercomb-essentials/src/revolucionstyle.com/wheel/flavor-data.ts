@@ -33,7 +33,7 @@
 //
 // Data and pure derivations. Registers nothing.
 
-import { choiceGroupKey, choiceLabelKey, starterListOf, type StarterList } from '../journal/choices/choice-list.js'
+import { choiceGroupKey, choiceLabelKey, starterListOf, valueKey, type StarterList } from '../journal/choices/choice-list.js'
 import { journalWord } from '../journal/words/journal-words.js'
 import { flavourHue, toNumber } from '../decor/look/journal-look.js'
 import type { ValueId } from '../cigar/cigar-words.js'
@@ -113,3 +113,42 @@ for (const cat of FLAVOR_CATEGORIES) {
 }
 
 export const TOTAL_FLAVORS = FLAVOR_CATEGORIES.reduce((sum, c) => sum + c.flavors.length, 0)
+
+// ── one list, one reading (W3-R16) ────────────────────────────────────
+
+/** A flavour offered as an answer: its words, its family's, its id. */
+export interface FlavourAnswer {
+  readonly label: string
+  readonly group: string
+  readonly id: string
+}
+
+/**
+ * The wheel's own list as a line of answers: every flavour by its id, under
+ * its family, in the hive's language, read live. The ONE list anything that
+ * offers flavour as answers deals (the flavour seal, the wheel's artifact,
+ * the scene's answers seam through them): never a copy of its own.
+ */
+export const flavourAnswers = (): FlavourAnswer[] =>
+  [...FLAVOR_INDEX.values()].map(({ category, note }) => ({ label: note.label, group: category.label, id: note.id }))
+
+/** A stored flavour, as every page reads it. */
+export interface FlavourRead {
+  /** As the entry keeps it. */
+  readonly stored: string
+  /** The wheel's id for it, '' for words the wheel does not hold (written in by hand). */
+  readonly id: string
+  /** Its words in the hive's language; written words as written. */
+  readonly label: string
+  /** Its family's id, for its hue; '' for written words. */
+  readonly family: string
+}
+
+/** A stored flavour as it reads, by the wheel's own key: one reading for the
+ *  post page, the wall, the flat page and the wheel. */
+export function flavourOf(stored: string): FlavourRead {
+  const found = FLAVOR_INDEX.get(valueKey(FLAVOUR_STARTER, stored))
+  return found
+    ? { stored, id: found.note.id, label: found.note.label, family: found.category.id }
+    : { stored, id: '', label: String(stored ?? '').trim(), family: '' }
+}

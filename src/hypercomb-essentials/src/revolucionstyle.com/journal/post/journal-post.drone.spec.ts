@@ -114,8 +114,16 @@ const page = (): HTMLElement | null => document.querySelector('.hc-jpost')
 const stateText = (): string => page()?.querySelector('.hc-jpost-state')?.textContent ?? ''
 const said = (): string => page()?.querySelector('.hc-jpost-said')?.textContent ?? ''
 const formShown = (): boolean => !!page() && !(page()!.querySelector('[role="form"]') as HTMLElement).hidden
-const postPress = (): HTMLButtonElement => page()!.querySelectorAll<HTMLButtonElement>('.hc-jpost-actions button')[0]!
-const backPress = (): HTMLButtonElement => page()!.querySelectorAll<HTMLButtonElement>('.hc-jpost-actions button')[1]!
+/** The stamp the smoke is posted with (stamp-page.ts, W3-R17): the page has no post button of its own. */
+const stampPress = (): HTMLButtonElement => page()!.querySelector<HTMLButtonElement>('.hc-jstamp-press')!
+/** Turn the stamp's card up, if it is down: the first press of the stamp. */
+const turnUp = (): void => { if (stampPress().getAttribute('aria-expanded') !== 'true') stampPress().click() }
+/** Post: the stamp pressed with its card up. */
+const postNow = (): void => { turnUp(); stampPress().click() }
+/** The wax on the room's token, there only while the smoke is posted. */
+const waxSeal = (): HTMLButtonElement | null => page()!.querySelector<HTMLButtonElement>('.hc-jstamp-seal')
+/** A press of the stamp, card up, posts now. */
+const canPost = (): boolean => { turnUp(); return stampPress().getAttribute('aria-disabled') !== 'true' }
 const type = (field: HTMLInputElement | HTMLTextAreaElement, value: string): void => {
   field.value = value
   field.dispatchEvent(new Event('input'))
@@ -143,7 +151,8 @@ const speakSpanish = (): (() => void) => {
 const open = async (pool: Pool): Promise<void> => {
   await bee(pool).pulse('')
   announce(pool)
-  await vi.waitFor(() => expect(stateText()).toBe('This one is open. Add your smoke below.'))
+  // The first page a run opens reads its modules cold: under a loaded suite that can take past a second.
+  await vi.waitFor(() => expect(stateText()).toBe('This one is open. Add your smoke below.'), { timeout: 5000 })
 }
 
 beforeEach(() => {
@@ -243,7 +252,7 @@ describe('the page a phone sees', () => {
     expect(document.activeElement).toBe(root.querySelector('input[data-aspect="moment"]'))
     type(root.querySelector<HTMLTextAreaElement>('textarea')!, 'Even burn, a long finish.')
     root.querySelector<HTMLButtonElement>('[data-rating="overall"][data-mark="4"]')!.click()
-    postPress().click()
+    postNow()
     await vi.waitFor(() => expect(said()).toBe('Posted to Friday at the lounge at lounge.example.com.'))
     // What went well says so in plain ink with a tick.
     expect(page()!.querySelector('.hc-jpost-said.is-good > svg.hc-jpost-sign')).not.toBeNull()
@@ -262,11 +271,12 @@ describe('the page a phone sees', () => {
       expect(read.said.words?.text).toBe('Even burn, a long finish.')
     }
     await vi.waitFor(() => expect(page()!.querySelector('.hc-jpost-card-yours')?.textContent).toBe('Yours'))
-    expect(postPress().textContent).toBe('Post the change')
-    expect(backPress().hidden).toBe(false)
+    expect(stampPress().getAttribute('aria-label')).toBe('Post the change')
+    expect(waxSeal()).not.toBeNull()
+    expect(waxSeal()!.getAttribute('aria-label')).toBe('Take it back')
     expect(page()!.querySelector('.hc-jpost-measure')!.textContent).toBe('7 of 8 changes left.')
     // Taken back: the host keeps the take-back, the reader draws nothing of it.
-    backPress().click()
+    waxSeal()!.click()
     await vi.waitFor(() => expect(said()).toBe('Your smoke is taken back from Friday at the lounge at lounge.example.com.'))
     await vi.waitFor(() => expect(page()!.querySelector('.hc-jpost-card-yours')).toBeNull())
   })
@@ -276,7 +286,7 @@ describe('the page a phone sees', () => {
     await open(pool)
     putOn('lines')
     type(page()!.querySelector<HTMLTextAreaElement>('textarea')!, 'Lovely.')
-    postPress().click()
+    postNow()
     await vi.waitFor(() => expect(page()!.querySelector('.hc-parts-said')!.textContent).toBe('Write the name you go by: one line of 1 to 48 characters.'))
     expect(page()!.querySelector('.hc-parts-details')!.getAttribute('data-chosen')).toBe('name')
     expect(page()!.querySelector('.hc-parts-said > svg.hc-jpost-sign')).not.toBeNull()
@@ -295,13 +305,13 @@ describe('the page a phone sees', () => {
     expect(measure.hidden).toBe(false)
     expect(measure.classList.contains('is-near')).toBe(true)
     expect(measure.textContent).toMatch(/^Nearly full: \d+% of the room for one post is left\.$/)
-    expect(postPress().disabled).toBe(false)
+    expect(canPost()).toBe(true)
     type(lines, 'x'.repeat(4000))
     expect(measure.classList.contains('is-over')).toBe(true)
     expect(measure.textContent).toMatch(/^Too long to post, by about \d+%/)
     // Alert ink is never alone: the sign stands beside it.
     expect(measure.querySelector('svg.hc-jpost-sign')).not.toBeNull()
-    expect(postPress().disabled).toBe(true)
+    expect(canPost()).toBe(false)
   })
 
   it('reads the room back: the pool\'s posts, the same cigar as the one typed, and the choices used as tags that fly onto the part', async () => {
@@ -358,7 +368,7 @@ describe('the page a phone sees', () => {
       const part = root.querySelector<HTMLElement>('.hc-jpost-part[data-part="aspect:moment"]')!
       await vi.waitFor(() => expect(part.querySelector('.hc-jpost-used button')?.textContent).toBe('Anochecer (1)'))
       part.querySelector<HTMLButtonElement>('.hc-jpost-used button')!.click()
-      postPress().click()
+      postNow()
       await vi.waitFor(() => expect(said()).toBe('Posted to Friday at the lounge at lounge.example.com.'))
       const member = await readEntryMember(pool.puts[0]!.body, pool.H)
       const read = await parseJournalPost(member!.content)
@@ -396,7 +406,7 @@ describe('the page a phone sees', () => {
     type(page()!.querySelector<HTMLInputElement>('[data-part="name"] input')!, 'Ana')
     type(page()!.querySelector<HTMLTextAreaElement>('textarea')!, 'Hello.')
     pool.refuse = { status: 413, reason: 'an entry is at most 4096 bytes' }
-    postPress().click()
+    postNow()
     await vi.waitFor(() => expect(said()).toBe('Your smoke is too long for this host.'))
   })
 

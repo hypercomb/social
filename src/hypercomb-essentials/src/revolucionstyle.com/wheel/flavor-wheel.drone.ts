@@ -20,6 +20,13 @@
 //     fits a 375-wide screen.
 //   - It is set down by setting it down (the brass rivet in its middle, or a
 //     press anywhere off it) or by Escape, and the room is as it was.
+//   - Over a PAGE (the post page, the wall, the flat page: a root wearing
+//     `WHEEL_GROUND`, wheel/flavour-wheel-hold.ts) it is held over the look's
+//     own paper ground (W3-R16): the room's light, laid between the page and
+//     the disc, faded in as the disc rises and out as it is set down (at once
+//     with less motion), so a page's words never read between the wheel's
+//     tags. Light paper, never a dark veil; and never over the room, where
+//     what stands behind the wheel are the room's artifacts.
 //   - It hears `wheel:open` from the moment it is made, not from its first
 //     pulse (W1-23.8): the choices seam asks whether anything listens before
 //     it hands the wheel its word, and nothing pulses this bee in the room.
@@ -40,7 +47,9 @@
 
 import { Drone, I18N_IOC_KEY } from '@hypercomb/core'
 import type { FlavorProfile } from '../journal/journal-entry.js'
+import { EASE, LOOK, MOTION, easeCss } from '../decor/look/journal-look.js'
 import { FlavorWheelService } from './flavor-wheel.service.js'
+import { WHEEL_GROUND } from './flavour-wheel-hold.js'
 import type { FlavourWheelFace, WheelFaceBox } from '../decor/artifacts/flavour-wheel/flavour-wheel-face.js'
 
 /** What `wheel:open` may carry: the flavours already said, and where the
@@ -52,6 +61,20 @@ export interface WheelOpening {
 
 /** The layer the lifted wheel stands in, over the room and the shell. */
 const LAYER = '75000'
+
+/** How much of a page the paper ground under the wheel covers: the page set
+ *  aside, still there under the paper, never gone. */
+export const GROUND_OPACITY = 0.94
+
+/** Whether a page stands under the wheel and asks to be set aside under it
+ *  (a root wearing `WHEEL_GROUND`, shown now). */
+const pageUnder = (): boolean => {
+  for (const page of document.querySelectorAll<HTMLElement>(`[${WHEEL_GROUND}]`)) {
+    const seen = page as HTMLElement & { checkVisibility?: () => boolean }
+    if (typeof seen.checkVisibility === 'function' ? seen.checkVisibility() : !page.closest('[hidden]')) return true
+  }
+  return false
+}
 
 /** Less motion asked for, on this page. */
 const calm = (): boolean => {
@@ -84,6 +107,8 @@ export class FlavorWheelDrone extends Drone {
 
   /** The layer the face stands in. Made the first time the wheel opens. */
   #host: HTMLDivElement | null = null
+  /** The paper ground in it, laid only over a page. */
+  #ground: HTMLDivElement | null = null
   #lifted: FlavourWheelFace | null = null
   #bringing: Promise<FlavourWheelFace | null> | null = null
   #shown = false
@@ -151,6 +176,7 @@ export class FlavorWheelDrone extends Drone {
     if (!this.#shown) return
     face.reopen()
     face.fit()
+    this.#groundTo(pageUnder())
     face.liftFrom(this.#from)
     try { face.disc.focus({ preventScroll: true }) } catch { /* nothing to focus */ }
   }
@@ -180,9 +206,11 @@ export class FlavorWheelDrone extends Drone {
     const face = this.#lifted
     const before = this.#before
     this.#before = null
+    this.#groundTo(false)
     const away = (): void => {
       if (this.#shown || !host) return
       host.style.display = 'none'
+      if (this.#ground) this.#ground.style.display = 'none'
       if (before?.isConnected) { try { before.focus({ preventScroll: true }) } catch { /* gone */ } }
     }
     const settling = face?.setDownTo(this.#from)
@@ -209,9 +237,30 @@ export class FlavorWheelDrone extends Drone {
       if (event.target === host && this.#offDisc) this.#setDown()
       this.#offDisc = false
     })
+    // The paper ground: the room's own light, under the face, taking no press
+    // (a press on it is a press off the disc, which sets the wheel down).
+    const ground = document.createElement('div')
+    ground.className = 'hc-flavour-wheel-ground'
+    ground.setAttribute('aria-hidden', 'true')
+    Object.assign(ground.style, { position: 'fixed', inset: '0', display: 'none', opacity: '0', pointerEvents: 'none', background: LOOK.ground })
+    host.append(ground)
+    this.#ground = ground
     document.body.append(host)
     this.#host = host
     return host
+  }
+
+  /** Lay the paper ground (over a page), or take it up: with the disc's rise
+   *  and set-down, at once with less motion. */
+  #groundTo(up: boolean): void {
+    const ground = this.#ground
+    if (!ground || (!up && ground.style.display === 'none')) return
+    ground.style.transition = calm() ? 'none' : `opacity ${up ? MOTION.depth : MOTION.settle}ms ${easeCss(EASE.arrive)}`
+    if (up && ground.style.display === 'none') {
+      ground.style.display = 'block'
+      void ground.offsetWidth // laid from nothing, so it fades in
+    }
+    ground.style.opacity = up ? String(GROUND_OPACITY) : '0'
   }
 
   /** The face, brought and made once, in its layer. */
@@ -219,7 +268,8 @@ export class FlavorWheelDrone extends Drone {
     if (this.#lifted) return Promise.resolve(this.#lifted)
     this.#bringing ??= import('../decor/artifacts/flavour-wheel/flavour-wheel-face.js')
       .then(({ FlavourWheelFace }) => {
-        const face = new FlavourWheelFace(document, { service, onSetDown: () => this.#setDown(), calm: calm() })
+        // Shown and fitted at once: drawn once, at the size it is shown at, its fibre laid after the disc is painted.
+        const face = new FlavourWheelFace(document, { service, onSetDown: () => this.#setDown(), calm: calm(), shownAtOnce: true })
         this.#layer().append(face.element)
         this.#lifted = face
         return face
@@ -250,6 +300,7 @@ export class FlavorWheelDrone extends Drone {
     this.#bringing = null
     this.#host?.remove()
     this.#host = null
+    this.#ground = null
   }
 
   /** Where the wheel rises from: the flavour artifact's handle in the room,

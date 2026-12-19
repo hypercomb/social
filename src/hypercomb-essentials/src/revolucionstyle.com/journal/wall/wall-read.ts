@@ -63,6 +63,9 @@ import { originOf, zoneDoor } from '../../../sharing/zone-door.js'
 import { CIGAR_RECORD_LIMITS, parseCigarRecord, type CigarWords } from '../../cigar/cigar-record.js'
 import { JOURNAL_LIMITS, parseJournalDocument } from '../entry/journal-document.js'
 import { JOURNAL_ENTRY_MEANING, JOURNAL_ROW_LIMITS, journalRowOfPost, parseJournalRow } from '../entry/journal-row.js'
+import { valueKey } from '../choices/choice-list.js'
+import { foldValue } from '../../cigar/cigar-words.js'
+import { FLAVOUR_STARTER, FLAVOUR_WORD, flavourOf } from '../../wheel/flavor-data.js'
 
 const SIG = /^[0-9a-f]{64}$/
 const HOST_SYNC_KEY = '@diamondcoreprocessor.com/HostSyncService'
@@ -121,6 +124,8 @@ export interface WallCard {
   readonly hosts: readonly string[]
   /** Present when it was drawn from a pool this device opened. */
   readonly posted?: WallPosted
+  /** What it tasted of: the entry's flavours as it keeps them (the wheel's ids, or words as written), in its order. Left out for none. */
+  readonly flavours?: readonly string[]
 }
 
 /** One cigar's rows. */
@@ -263,16 +268,39 @@ async function entryOf(
   journal: string,
   hosts: readonly string[],
   atom: NonNullable<WallIo['atom']>,
-): Promise<{ when?: number; cigar: string; cigarSaid?: string; cigarFolded?: true }> {
+): Promise<{ when?: number; cigar: string; cigarSaid?: string; cigarFolded?: true; flavours?: readonly string[] }> {
   const bytes = await heldBy(hosts, journal, JOURNAL_LIMITS.documentBytes, atom)
   const read = bytes ? await parseJournalDocument(bytes, journal) : null
   if (!read?.ok) return { cigar: '' }
+  const tasted = flavoursOf(read.journal.aspects)
+  const flavours = tasted.length ? { flavours: tasted } : {}
   const cigar = read.journal.cigar ?? ''
-  if (!cigar) return { when: read.journal.when, cigar: '' }
+  if (!cigar) return { when: read.journal.when, cigar: '', ...flavours }
   const recordBytes = await heldBy(hosts, cigar, CIGAR_RECORD_LIMITS.bytes, atom)
   const record = recordBytes ? await parseCigarRecord(recordBytes, cigar) : null
   const said = record?.ok ? cigarLine(record.record) : ''
-  return { when: read.journal.when, cigar, ...(said ? { cigarSaid: said, cigarFolded: true as const } : {}) }
+  return { when: read.journal.when, cigar, ...(said ? { cigarSaid: said, cigarFolded: true as const } : {}), ...flavours }
+}
+
+/**
+ * What an entry tasted of: the answers under the wheel's word (`flavour`,
+ * however the entry spelled the word), as it keeps them, each once by the
+ * wheel's own key, in its order. Empty for none.
+ */
+export function flavoursOf(aspects: Readonly<Record<string, readonly string[]>> | undefined): string[] {
+  const wheel = foldValue(FLAVOUR_WORD)
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const [word, answers] of Object.entries(aspects ?? {})) {
+    if (foldValue(word) !== wheel || !Array.isArray(answers)) continue
+    for (const answer of answers) {
+      const key = typeof answer === 'string' ? valueKey(FLAVOUR_STARTER, answer) : ''
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      out.push(answer)
+    }
+  }
+  return out
 }
 
 /** One row from a pool this device opened, as a card. Null for a member that is not a journal post. */
@@ -281,6 +309,7 @@ async function postedCard(row: EntryRow, source: OpenedSource, ownKey: string): 
   if (!made.ok) return null
   const page = zoneDoor(source.page) || source.page
   const said = cigarLine(made.entry.said.cigar)
+  const tasted = flavoursOf(made.entry.journal.aspects)
   return {
     sig: made.sig,
     name: made.row.name,
@@ -288,6 +317,7 @@ async function postedCard(row: EntryRow, source: OpenedSource, ownKey: string): 
     cigar: made.entry.journal.cigar ?? '',
     ...(said ? { cigarSaid: said } : {}),
     when: made.entry.journal.when,
+    ...(tasted.length ? { flavours: tasted } : {}),
     writer: { key: row.signer, host: page, ...(row.label ? { typed: row.label } : {}) },
     nodes: [entryRowNode(row, ownKey)],
     hosts: [page],
@@ -363,8 +393,10 @@ export async function readJournalWall(sources: WallSources, io: WallIo = {}): Pr
           const card = await postedCard(row, source, ownKey)
           if (!card) continue
           const held = found.get(card.sig)
+          // One row from two sources: what it tasted of is the zone's, or the pool's where the zone's host served no document.
+          const tasted = held?.flavours?.length ? {} : card.flavours?.length ? { flavours: card.flavours } : {}
           found.set(card.sig, held
-            ? { ...held, nodes: uniquePoolNodes([...held.nodes, ...card.nodes]), hosts: [...new Set([...held.hosts, ...card.hosts])], posted: card.posted ?? held.posted }
+            ? { ...held, ...tasted, nodes: uniquePoolNodes([...held.nodes, ...card.nodes]), hosts: [...new Set([...held.hosts, ...card.hosts])], posted: card.posted ?? held.posted }
             : card)
         }
       }
@@ -420,21 +452,35 @@ export function wallOffKeys(state: SourcesState | undefined): Set<string> {
 /** The shelf's search: lowercase words, every one of which a card must say. */
 const wordsOf = (query: string | undefined): string[] => String(query ?? '').toLocaleLowerCase().split(/\s+/).filter(Boolean)
 
-/** What a card says, for the search: its name, its cigar, its writer and where it came from. */
+/** What a card says, for the search: its name, its cigar, its writer, where it came from, and what it tasted of in the reader's language. */
 const saidBy = (card: WallCard): string =>
-  [card.name, card.cigarSaid ?? '', card.writer.name ?? '', card.writer.typed ?? '', ...card.nodes.map(poolNodeTitle)].join('\n').toLocaleLowerCase()
+  [card.name, card.cigarSaid ?? '', card.writer.name ?? '', card.writer.typed ?? '', ...card.nodes.map(poolNodeTitle),
+    ...(card.flavours ?? []).map(one => flavourOf(one).label)].join('\n').toLocaleLowerCase()
 
 /**
  * The cards the wall shows: none whose every node is switched off (a guest or
  * poster turned off on the shelf, or a domain that is off), and with a search,
- * only those that say every word. A domain that is off was never asked; this
- * is the second gate, for the nodes that are not domains. Pure.
+ * only those that say every word; with flavours chosen on the wheel (the
+ * wall's filter), only those that tasted of every one. A domain that is off
+ * was never asked; this is the second gate, for the nodes that are not
+ * domains. Pure.
  */
-export function wallShown(cards: readonly WallCard[], options: { off?: ReadonlySet<string>; query?: string } = {}): WallCard[] {
+export function wallShown(
+  cards: readonly WallCard[],
+  options: { off?: ReadonlySet<string>; query?: string; flavours?: readonly string[] } = {},
+): WallCard[] {
   const off = options.off ?? new Set<string>()
   const wanted = wordsOf(options.query)
+  // The wheel's filter: a card shows when it tasted of EVERY flavour chosen
+  // on the wheel (as every word searched for must be said), each read by the
+  // wheel's own key, so an id and the words it reads as are one flavour.
+  const tastes = [...new Set((options.flavours ?? []).map(one => valueKey(FLAVOUR_STARTER, one)).filter(Boolean))]
   return cards.filter(card => {
     if (card.nodes.length && card.nodes.every(node => off.has(poolNodeKey(node)))) return false
+    if (tastes.length) {
+      const tasted = new Set((card.flavours ?? []).map(one => valueKey(FLAVOUR_STARTER, one)))
+      if (!tastes.every(one => tasted.has(one))) return false
+    }
     if (!wanted.length) return true
     const said = saidBy(card)
     return wanted.every(word => said.includes(word))
