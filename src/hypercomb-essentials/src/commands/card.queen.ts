@@ -66,7 +66,7 @@ export class CardQueenBee extends QueenBee {
     { input: '/card jaime-weise wear /jaime-weise/business-card/template', result: 'jaime-weise wears the template' },
     { input: '/card offer', result: 'Offers the template you stand on to the community, on the host you named' },
     { input: '/card templates', result: 'Lists the card templates your host and the hosts you follow offer' },
-    { input: '/card wear example.com:contour', result: 'This card wears the Contour template offered on example.com' },
+    { input: '/card wear theirdomain.com:contour', result: 'This card wears the Contour template offered on theirdomain.com' },
   ]
 
   // a template's route may contain a behaviour word (`template` is one) — the whole line is this word's

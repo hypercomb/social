@@ -51,8 +51,8 @@ export class ProfileQueenBee extends QueenBee {
   override examples = [
     { input: '/profile', result: 'Shows your npub and the profile your host holds for it' },
     { input: '/profile name jwize', result: 'Your signed profile names you jwize on your host; about and picture are kept' },
-    { input: '/profile picture https://example.com/me.png', result: 'Your profile shows that picture' },
-    { input: '/profile @example.com about I make hives', result: 'Sets the about of your profile on example.com instead of your own host' },
+    { input: '/profile picture https://yourdomain.com/me.png', result: 'Your profile shows that picture' },
+    { input: '/profile @yourdomain.com about I make hives', result: 'Sets the about of your profile on yourdomain.com instead of your own host' },
   ]
 
   // An about is prose and a picture a URL: no dot is a walk, no word another behaviour's.
@@ -98,7 +98,7 @@ export class ProfileQueenBee extends QueenBee {
 
     const word = parseProfileWord(args)
     if (word.form === 'usage') { usage(); return }
-    if (word.form === 'badhost') { toast(t('profile.badhost', '{host} is not a host name — put @<domain> right after profile, like profile @example.com.', { host: word.host || '@' }), 'warning'); return }
+    if (word.form === 'badhost') { toast(t('profile.badhost', '{host} is not a host name — put @<domain> right after profile, like profile @yourdomain.com.', { host: word.host || '@' }), 'warning'); return }
     // A show reads; a set writes, and only to a host the participant named.
     const host = word.host ?? (word.form === 'show' ? readHost() : ownHost())
     if (!host) { toast(t('profile.unpublished', 'Your profile was NOT published: {reason}', { reason: why('nohost') }), 'warning'); return }

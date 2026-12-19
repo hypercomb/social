@@ -26,8 +26,8 @@ export class TrustQueenBee {
   readonly options = ['<domain>', 'withdraw <domain>']
   readonly examples = [
     { input: '/trust', result: 'Shows the domains whose code you trust, or says you trust none yet' },
-    { input: '/trust example.com', result: 'Trusts example.com: the host directory and the activation prompt stop asking before they run its code' },
-    { input: '/trust withdraw example.com', result: 'Withdraws it: those ask about example.com’s code again. Code already running is not stopped. If your hive’s store is not ready, nothing changes and you are told' },
+    { input: '/trust theirdomain.com', result: 'Trusts theirdomain.com: the host directory and the activation prompt stop asking before they run its code' },
+    { input: '/trust withdraw theirdomain.com', result: 'Withdraws it: those ask about theirdomain.com’s code again. Code already running is not stopped. If your hive’s store is not ready, nothing changes and you are told' },
   ]
 
   slashComplete(args: string): readonly string[] {

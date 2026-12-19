@@ -17,7 +17,7 @@ export class CommunityQueenBee extends QueenBee {
   override descriptionKey = 'slash.community'
   override options = ['<domain>', 'publish']
   override examples = [
-    { input: '/community example.com', result: 'Opens the community of example.com' },
+    { input: '/community theirdomain.com', result: 'Opens the community of theirdomain.com' },
     { input: '/community publish', result: 'Signs the community for visitors' },
   ]
 
@@ -28,7 +28,7 @@ export class CommunityQueenBee extends QueenBee {
   // their press, and signing it for visitors is their word.
   override machine = {
     forms: '<domain>',
-    example: '/community example.com',
+    example: '/community theirdomain.com',
     reach: 'additive' as const,
     scope: 'local' as const,
     consequence: 'Opens the community window of that domain. It changes nothing: which tiles are on, and for whom, is the participant\'s press there.',

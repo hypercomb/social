@@ -121,8 +121,8 @@ export class ServeQueenBee extends QueenBee {
   override descriptionKey = 'slash.serve'
   override options = ['at <domain>', 'off <domain>']
   override examples = [
-    { input: '/serve at alice.example.com', result: 'alice.example.com opens this page, sealed as it is now' },
-    { input: '/serve off alice.example.com', result: 'alice.example.com opens nothing any more' },
+    { input: '/serve at yourdomain.com', result: 'yourdomain.com opens this page, sealed as it is now' },
+    { input: '/serve off yourdomain.com', result: 'yourdomain.com opens nothing any more' },
   ]
   override rawArgs = true
 
@@ -132,7 +132,7 @@ export class ServeQueenBee extends QueenBee {
     if (words[0]?.toLowerCase() === 'at' || off) words.shift()
     const raw = words.join(' ')
     if (!raw) {
-      this.#say(this.#t('serve.usage', 'Serve: say the domain — "serve at alice.example.com", or "serve off alice.example.com"'))
+      this.#say(this.#t('serve.usage', 'Serve: say the domain — "serve at yourdomain.com", or "serve off yourdomain.com"'))
       return
     }
     const domain = doorHost(raw)

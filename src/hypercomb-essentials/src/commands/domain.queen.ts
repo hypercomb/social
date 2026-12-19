@@ -54,8 +54,8 @@ export class DomainQueenBee extends QueenBee {
   override descriptionKey = 'slash.domain'
   override options = ['claim <domain> [@<host>]', 'requests', 'approve <domain>', 'refuse <domain>', '<ws:// or wss:// url>', 'remove <url>', 'list', 'clear']
   override examples = [
-    { input: '/domain claim example.org', result: 'Claims the domain: set the two nameservers it names at your registrar' },
-    { input: '/domain wss://relay.example.com', result: 'Adds the relay to the mesh' },
+    { input: '/domain claim yourdomain.com', result: 'Claims the domain: set the two nameservers it names at your registrar' },
+    { input: '/domain wss://relay.yourdomain.com', result: 'Adds the relay to the mesh' },
     { input: '/domain list', result: 'Lists configured relays with socket state' },
   ]
 
@@ -188,10 +188,10 @@ const toast = (message: string, type: 'info' | 'success' | 'warning', duration?:
 const tell = (report: ClaimReport): void => {
   switch (report.kind) {
     case 'usage':
-      toast(say('domain.claim.usage', 'Say domain claim <domain>, for example domain claim example.org — then set the two nameservers it names at your registrar.'), 'warning')
+      toast(say('domain.claim.usage', 'Say domain claim <domain>, for example domain claim yourdomain.com — then set the two nameservers it names at your registrar.'), 'warning')
       return
     case 'invalid':
-      toast(say('domain.claim.invalid', '{text} is not a domain name. Say domain claim example.org.', { text: report.text }), 'warning')
+      toast(say('domain.claim.invalid', '{text} is not a domain name. Say domain claim yourdomain.com.', { text: report.text }), 'warning')
       return
     case 'badhost':
       toast(say('domain.claim.badhost', '{host} is not a host. Say domain claim <domain> @<host>, or leave the host out.', { host: report.host }), 'warning')
@@ -261,7 +261,7 @@ const hearRequests = async (): Promise<void> => {
 
 const decide = async (raw: string, approve: boolean): Promise<void> => {
   const domain = claimDomain(raw)
-  if (!domain) { toast(say('domain.claim.invalid', '{text} is not a domain name. Say domain claim example.org.', { text: raw }), 'warning'); return }
+  if (!domain) { toast(say('domain.claim.invalid', '{text} is not a domain name. Say domain claim yourdomain.com.', { text: raw }), 'warning'); return }
   const refused = await decideRequest(liveClaimIo(), operatorHost(), domain, approve)
   if (refused) { toast(say('domain.decide.failed', '{domain} was not decided: {reason}', { domain, reason: refused }), 'warning'); return }
   toast(approve
