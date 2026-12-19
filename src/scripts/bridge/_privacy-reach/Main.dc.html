@@ -112,42 +112,44 @@ button:hover>.hxf,.bn:hover{filter:brightness(1.12)}
 <div class="comb" aria-hidden="true"></div>
 <h2 style="position: absolute; left: 64px; top: 74px; margin: 0; font-size: 104px; line-height: 100px; font-weight: 700; letter-spacing: -0.035em; text-transform: uppercase; white-space: nowrap; color: #f8b73a">Hypercomb</h2>
 <div style="position: absolute; right: 64px; top: 86px; width: 440px; font-size: 16px; line-height: 24px; color: #9AA3B5">
-<p style="margin: 0"><b style="color: #F5F6F8">Durable network, durable message.</b> What you write lands in your own store, then flows to the servers. Any node can take a domain.</p>
+<sc-if value="{{ calm3 }}" hint-placeholder-val="{{ true }}"><p style="margin: 0"><b style="color: #F5F6F8">You keep the original. Hosts carry copies.</b> Your domain points at your host, every place in your store gets its own address under it, and other hosts keep copies.</p></sc-if>
+<sc-if value="{{ lost3 }}" hint-placeholder-val="{{ false }}"><p style="margin: 0"><b style="color: #F5F6F8">Your host is down. Nothing is lost.</b> Your store has the original and {{othersLive}} other hosts carry copies. Point your domain at one of them.</p></sc-if>
+<sc-if value="{{ none3 }}" hint-placeholder-val="{{ false }}"><p style="margin: 0"><b style="color: #F5F6F8">Every host is down. The original is still yours.</b> It sits in your own store: start any host and every address comes back.</p></sc-if>
+<sc-if value="{{ moved3 }}" hint-placeholder-val="{{ false }}"><p style="margin: 0"><b style="color: #F5F6F8">you.com now points at {{carrier}}.</b> The same addresses and the same message, served by a different host.</p></sc-if>
 </div>
+<sc-for list="{{ h3Heads }}" as="c" hint-placeholder-count="0">
+<div style="position: absolute; left: {{c.x}}px; top: 226px; transform: translateX(-50%); text-align: center; white-space: nowrap"><div class="mn" style="font-size: 11px; line-height: 16px; letter-spacing: 0.12em; text-transform: uppercase; color: #f8b73a">{{c.no}} · {{c.name}}</div><div style="margin-top: 2px; font-size: 13px; line-height: 18px; color: #9AA3B5">{{c.say}}</div></div>
+</sc-for>
 <sc-for list="{{ h3Lines }}" as="l" hint-placeholder-count="0">
 <div class="ln" aria-hidden="true" style="left: {{l.x}}px; top: {{l.y}}px; width: {{l.len}}px; transform: rotate({{l.ang}}deg); background: {{l.bg}}"><i class="pk" style="display: {{l.pk}}; color: #ffe08a; animation-duration: 3s; animation-delay: {{l.delay}}s"></i></div>
 </sc-for>
-<sc-for list="{{ doms }}" as="d" hint-placeholder-count="0">
-<div style="position: absolute; left: 0; top: 0">
-<div aria-hidden="true" style="position: absolute; left: {{d.sx}}px; top: {{d.sy}}px; width: 1px; height: {{d.sh}}px; background: #9DB4E8"></div>
-<div class="mn" style="position: absolute; left: {{d.x}}px; top: {{d.y}}px; transform: translateX(-50%); height: 22px; box-sizing: border-box; padding: 0 8px; border: 1px solid #9DB4E8; border-radius: 6px; background: #0C1019; color: #DCE6FB; font-size: 11px; line-height: 20px; white-space: nowrap">{{d.name}}</div>
-</div>
+<div class="pt" aria-hidden="true" style="left: 150px; top: 410px; width: 18px; height: 18px; margin: -9px 0 0 -9px; background: #f8b73a; border-color: #F5F6F8"></div>
+<div aria-hidden="true" style="position: absolute; left: 380px; top: 410px; width: 64px; height: 72px; margin: -36px 0 0 -32px"><span class="hxf" style="color: #1a1206"><b class="hxa"></b><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"></ellipse><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"></path></svg></span></div>
+<sc-for list="{{ h3Places }}" as="p" hint-placeholder-count="0">
+<div aria-hidden="true" style="position: absolute; left: {{p.x}}px; top: {{p.y}}px; width: 26px; height: 30px; margin: -15px 0 0 -13px"><span class="hxf" style="background-color: #C98E1E"></span></div>
 </sc-for>
-<sc-for list="{{ stores }}" as="s" hint-placeholder-count="0">
-<div aria-hidden="true" style="position: absolute; left: {{s.x}}px; top: {{s.y}}px; width: 38px; height: 44px; margin: -22px 0 0 -19px"><span class="hxf" style="color: #1a1206"><b class="hxa"></b><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"></ellipse><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"></path></svg></span></div>
+<div class="mn" style="position: absolute; left: 486px; top: 554px; transform: translateX(-50%); font-size: 11px; line-height: 16px; letter-spacing: 0.06em; color: #9AA3B5; white-space: nowrap">places in your store</div>
+<sc-for list="{{ h3Hosts }}" as="h" hint-placeholder-count="0">
+<button type="button" class="hx" onClick="{{ h.toggle }}" aria-label="{{ h.label }}" style="left: {{h.x}}px; top: {{h.y}}px"><span class="hxf" style="background-color: {{h.base}}; color: {{h.ink}}"><b class="hxa" style="opacity: {{h.on}}"></b>
+<sc-if value="{{ h.live }}" hint-placeholder-val="{{ true }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"></rect><rect x="4" y="14" width="16" height="6" rx="1.5"></rect><path d="M8 7h.01M8 17h.01"></path></svg></sc-if>
+<sc-if value="{{ h.dead }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></sc-if>
+</span></button>
 </sc-for>
-<sc-for list="{{ folk }}" as="n" hint-placeholder-count="0">
-<div class="pt" aria-hidden="true" style="left: {{n.x}}px; top: {{n.y}}px; background: #05060a; border-color: #F5F6F8"></div>
+<sc-for list="{{ h3Chips }}" as="d" hint-placeholder-count="0">
+<div class="mn" style="position: absolute; left: {{d.x}}px; top: {{d.y}}px; transform: translateX({{d.shift}}); height: 22px; box-sizing: border-box; padding: 0 8px; border: 1px {{d.edge}} {{d.ring}}; border-radius: 6px; background: #0C1019; color: {{d.ink}}; font-size: 11px; line-height: 20px; white-space: nowrap; transition: color .35s, border-color .35s">{{d.name}}</div>
 </sc-for>
-<sc-for list="{{ places }}" as="p" hint-placeholder-count="0">
-<button type="button" onClick="{{ p.toggle }}" aria-label="{{ p.label }}" style="position: absolute; left: {{p.x}}px; top: {{p.y}}px; width: 44px; height: 44px; margin: -22px 0 0 -22px; box-sizing: border-box; padding: 8px 9px; border: 0; border-radius: 10px; background: none; cursor: pointer"><span class="hxf" style="background-color: {{p.fill}}"></span></button>
-</sc-for>
-<sc-for list="{{ h3Servers }}" as="h" hint-placeholder-count="0">
-<button type="button" class="hx" onClick="{{ h.toggle }}" aria-label="{{ h.label }}" style="left: {{h.x}}px; top: {{h.y}}px"><span class="hxf" style="color: #1a1206"><b class="hxa"></b><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"></rect><rect x="4" y="14" width="16" height="6" rx="1.5"></rect><path d="M8 7h.01M8 17h.01"></path></svg></span></button>
-</sc-for>
-<div style="position: absolute; left: 56px; top: 384px; width: 85px; text-align: right; font-size: 12px; line-height: 16px; color: #9AA3B5">own store</div>
-<div style="position: absolute; left: 56px; top: 444px; width: 97px; text-align: right; font-size: 12px; line-height: 16px; color: #9AA3B5">person</div>
-<div style="position: absolute; left: 56px; top: 494px; width: 67px; text-align: right; font-size: 12px; line-height: 16px; color: #9AA3B5">places</div>
+<div class="mn" style="position: absolute; left: 632px; top: 554px; font-size: 11px; line-height: 16px; letter-spacing: 0.06em; color: #9AA3B5; white-space: nowrap">subhosts: one per place</div>
 <div aria-hidden="true" style="position: absolute; left: 64px; right: 64px; top: 604px; height: 1px; background: rgba(255, 255, 255, 0.09)"></div>
 <div style="position: absolute; left: 64px; top: 622px; display: flex; gap: 48px">
-<div><div class="nm" style="color: #F5F6F8">4</div><div class="lb mn">Servers</div></div>
-<div><div class="nm" style="color: #f8b73a">6</div><div class="lb mn">People with their own store</div></div>
-<div><div class="nm"><span style="color: #9DB4E8">{{pointedCount}}</span><span style="color: #667089">/16</span></div><div class="lb mn">Nodes with a domain</div></div>
+<div><div class="nm" style="color: #f8b73a">1</div><div class="lb mn">Original, in your store</div></div>
+<div><div class="nm"><span style="color: {{ink3}}">{{hostsLive}}</span><span style="color: #667089">/4</span></div><div class="lb mn">Hosts with a copy</div></div>
+<div><div class="nm"><span style="color: #9DB4E8">{{addrLive}}</span><span style="color: #667089">/7</span></div><div class="lb mn">Addresses online</div></div>
 </div>
 <div style="position: absolute; right: 64px; top: 630px; display: flex; gap: 10px">
 <button type="button" class="bn" onClick="{{ go2 }}" aria-label="Back to decentralized" style="width: 46px; padding: 0; background: #1B202C; color: #F5F6F8"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
-<button type="button" class="bn" onClick="{{ resetDoms }}" aria-label="Start over" style="width: 46px; padding: 0; background: #1B202C; color: #F5F6F8"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg></button>
-<button type="button" class="bn" onClick="{{ pointAll }}" style="background: #1B202C; color: #F5F6F8">Point a domain at every node</button>
+<button type="button" class="bn" onClick="{{ reset3 }}" aria-label="Start over" style="width: 46px; padding: 0; background: #1B202C; color: #F5F6F8"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg></button>
+<sc-if value="{{ canDown }}" hint-placeholder-val="{{ true }}"><button type="button" class="bn" onClick="{{ downMine }}" style="background: #FF5C4D; color: #1A0705">Take down your host</button></sc-if>
+<sc-if value="{{ canMove }}" hint-placeholder-val="{{ false }}"><button type="button" class="bn" onClick="{{ moveDomain }}" style="background: #9DB4E8; color: #0C1019">Point you.com at {{carrier}}</button></sc-if>
 <a class="bn" href="https://protocol.hypercomb.com/" style="background: #f8b73a; color: #1a1206; text-decoration: none; box-sizing: border-box">How it works →</a>
 </div>
 </section>
@@ -171,7 +173,7 @@ button:hover>.hxf,.bn:hover{filter:brightness(1.12)}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"startOn":{"editor":"enum","options":["Centralized","Decentralized","Hypercomb"],"default":"Centralized"},"sparks":{"editor":"boolean","default":true},"$preview":{"width":1280,"height":720}}'>
 class Component extends DCLogic {
-  state = { scene: 0, down: false, seized: {}, spread: true, pointed: { 1: true, 6: true, 13: true } };
+  state = { scene: 0, down: false, seized: {}, spread: true, mineDown: false, othersDown: {}, moved: false };
 
   componentWillUnmount() { clearTimeout(this.timer); }
 
@@ -230,29 +232,21 @@ class Component extends DCLogic {
       }));
       frontier = next;
     }
-    // Scene 3: four servers, six people. Each person has a store above and two places below.
-    const tops = [264, 512, 760, 1008].map((x) => ({ x: x, y: 252 }));
-    const cols = [0, 1, 2, 3, 4, 5].map((i) => 170 + 186 * i);
-    const carries = [[0, 1], [0, 1], [1, 2], [2, 1], [2, 3], [3, 2]];
-    const names = ['press.com', 'school.com', 'market.com', 'clinic.com',
-      'zine.com', 'maps.com', 'radio.com', 'seeds.com', 'notes.com', 'music.com',
-      'class.com', 'coop.com', 'photo.com', 'repair.com', 'garden.com', 'bread.com'];
+    // Scene 3: one person, their store and its places, their host with the subhosts, and three other hosts.
+    const me = { x: 150, y: 410 }, store = { x: 380, y: 410 }, mine = { x: 660, y: 350 };
+    const others = [310, 420, 530].map((y) => ({ x: 1000, y: y }));
+    const subY = [449, 489, 529];
+    const placesAt = subY.map((y) => ({ x: 486, y: y }));
     const lines3 = [];
-    const spots = [];
-    const targets = tops.map((t, i) => ({ id: i, name: names[i], x: t.x, y: 186, sx: t.x, sy: 208, sh: 12 }));
-    cols.forEach((x, i) => {
-      const a = -((i * 0.7) % 3);
-      lines3.push(Object.assign(seg({ x: x, y: 452 }, { x: x, y: 392 }), { quiet: false, spark: true, delay: r1(a) }));
-      carries[i].forEach((s) => lines3.push(Object.assign(seg({ x: x, y: 392 }, tops[s]), { quiet: false, spark: true, delay: r1(a - 1.7) })));
-      [-26, 26].forEach((dx, side) => {
-        const id = 4 + i * 2 + side;
-        lines3.push(Object.assign(seg({ x: x, y: 452 }, { x: x + dx, y: 502 }), { quiet: true, spark: false, delay: 0 }));
-        spots.push({ id: id, x: x + dx, y: 502 });
-        targets.push({ id: id, name: names[id], x: x + (side ? 48 : -48), y: side ? 554 : 526, sx: x + dx, sy: 516, sh: side ? 38 : 10 });
-      });
-    });
-    [0, 1, 2].forEach((j) => lines3.push(Object.assign(j % 2 ? seg(tops[j + 1], tops[j]) : seg(tops[j], tops[j + 1]), { quiet: false, spark: true, delay: r1(-(0.4 + j * 1.1)) })));
-    this.g = { spokes: spokes, nodes: nodes, edges: edges, depth: depth, tops: tops, cols: cols, lines3: lines3, spots: spots, targets: targets };
+    const ln3 = (a, b, key, spark, delay) => lines3.push(Object.assign(seg(a, b), { key: key, spark: spark, delay: delay }));
+    ln3(me, store, 'me', true, -0.2);
+    ln3(store, mine, 'mine', true, -1.1);
+    others.forEach((o, i) => ln3(mine, o, 'o' + i, true, r1(-1.9 - i * 0.6)));
+    placesAt.forEach((p, i) => { ln3(store, p, 'quiet', false, 0); ln3(p, { x: 632, y: subY[i] }, 'sub', false, 0); });
+    ln3({ x: 620, y: 382 }, { x: 620, y: subY[2] }, 'sub', false, 0);
+    subY.forEach((y) => ln3({ x: 620, y: y }, { x: 632, y: y }, 'sub', false, 0));
+    const h3 = { mine: mine, others: others, placesAt: placesAt, subY: subY };
+    this.g = { spokes: spokes, nodes: nodes, edges: edges, depth: depth, lines3: lines3, h3: h3, seg: seg };
     return this.g;
   }
 
@@ -264,7 +258,6 @@ class Component extends DCLogic {
     const down = this.state.down;
     const seized = this.state.seized;
     const spread = this.state.spread;
-    const pointed = this.state.pointed;
     const LINE = 'rgba(127, 168, 255, 0.26)';
     const SOFT = 'rgba(201, 210, 227, 0.16)';
     const CUT = 'repeating-linear-gradient(90deg, rgba(255, 92, 77, 0.6) 0 5px, transparent 5px 11px)';
@@ -308,19 +301,39 @@ class Component extends DCLogic {
     }));
     const seizedCount = hosts.filter((h) => h.dead).length;
 
-    const flip = (id) => () => this.setState({ pointed: Object.assign({}, this.state.pointed, { [id]: !this.state.pointed[id] }) });
-    const h3Lines = g.lines3.map((l) => Object.assign({}, l, { bg: l.quiet ? SOFT : LINE, pk: show(l.spark) }));
-    const h3Servers = g.tops.map((t, i) => ({
-      x: t.x, y: t.y, toggle: flip(i),
-      label: (pointed[i] ? 'Remove the domain from server ' : 'Point a domain at server ') + (i + 1)
-    }));
-    const places = g.spots.map((p) => ({
-      x: p.x, y: p.y, toggle: flip(p.id),
-      fill: pointed[p.id] ? '#9DB4E8' : '#2A3142',
-      label: pointed[p.id] ? 'Remove the domain from this place' : 'Point a domain at this place'
-    }));
-    const doms = g.targets.filter((t) => pointed[t.id]);
-
+    const OTHER = ['friend.org', 'library.org', 'coop.net'];
+    const mineDown = this.state.mineDown, othersDown = this.state.othersDown;
+    const carrierAt = [0, 1, 2].find((i) => !othersDown[i]);
+    const carrier = carrierAt === undefined ? '' : OTHER[carrierAt];
+    const served = !mineDown || (this.state.moved && carrierAt !== undefined);
+    const othersLive = [0, 1, 2].filter((i) => !othersDown[i]).length;
+    const deadAt = { me: false, mine: mineDown, o0: mineDown || othersDown[0], o1: mineDown || othersDown[1], o2: mineDown || othersDown[2] };
+    const h3Lines = g.lines3.map((l) => {
+      const quiet = l.key === 'quiet' || l.key === 'sub';
+      const cut = l.key === 'sub' ? !served : !!deadAt[l.key];
+      return Object.assign({}, l, { bg: cut ? CUT : quiet ? SOFT : LINE, pk: show(l.spark && !cut) });
+    });
+    // Your domain moved: the carrier now answers for it.
+    if (mineDown && served) {
+      const from = g.h3.others[carrierAt];
+      h3Lines.push(Object.assign(g.seg({ x: from.x - 28, y: from.y }, { x: 736, y: 292 }), { bg: LINE, pk: show(true), delay: -0.5 }));
+    }
+    const hostBtn = (p, dead, label, toggle) => ({
+      x: p.x, y: p.y, dead: dead, live: !dead, toggle: toggle,
+      base: dead ? '#FF5C4D' : '#2A3142', on: dead ? 0 : 1, ink: dead ? '#1A0705' : '#1a1206',
+      label: (dead ? 'Bring back ' : 'Take down ') + label
+    });
+    const h3Hosts = [hostBtn(g.h3.mine, mineDown, 'your host', () => this.setState({ mineDown: !mineDown, moved: false }))]
+      .concat(g.h3.others.map((o, i) => hostBtn(o, !!othersDown[i], 'the host at ' + OTHER[i],
+        () => this.setState({ othersDown: Object.assign({}, othersDown, { [i]: !othersDown[i] }) }))));
+    const chip = (x, y, name, live, shift) => ({
+      x: x, y: y, name: name, shift: shift,
+      ring: live ? '#9DB4E8' : '#3A4356', ink: live ? '#DCE6FB' : '#667089', edge: live ? 'solid' : 'dashed'
+    });
+    const h3Chips = [chip(660, 281, served && mineDown ? 'you.com → ' + carrier : 'you.com', served, '-50%')]
+      .concat(['reach', 'garden', 'notes'].map((n, i) => chip(632, g.h3.subY[i] - 11, n + '.you.com', served, '0')))
+      .concat(g.h3.others.map((o, i) => chip(1040, o.y - 11, OTHER[i], !othersDown[i], '0')));
+    const hostsLive = (mineDown ? 0 : 1) + othersLive;
     return {
       trackY: -720 * (scene - 1),
       sceneNo: '0' + scene,
@@ -349,16 +362,23 @@ class Component extends DCLogic {
       },
       reset: () => { this.setState({ seized: {} }); this.replay(350); },
 
-      h3Lines: h3Lines, h3Servers: h3Servers, places: places, doms: doms,
-      stores: g.cols.map((x) => ({ x: x, y: 392 })),
-      folk: g.cols.map((x) => ({ x: x, y: 452 })),
-      pointedCount: doms.length,
-      pointAll: () => {
-        const all = {};
-        g.targets.forEach((t) => { all[t.id] = true; });
-        this.setState({ pointed: all });
-      },
-      resetDoms: () => this.setState({ pointed: { 1: true, 6: true, 13: true } })
+      h3Lines: h3Lines, h3Hosts: h3Hosts, h3Chips: h3Chips,
+      h3Places: g.h3.placesAt,
+      h3Heads: [
+        { x: 150, no: '01', name: 'You', say: 'write' },
+        { x: 380, no: '02', name: 'Your store', say: 'keeps the original' },
+        { x: 660, no: '03', name: 'Your host', say: 'serves your domain' },
+        { x: 1040, no: '04', name: 'Other hosts', say: 'carry copies' }
+      ],
+      calm3: !mineDown, lost3: mineDown && !served && othersLive > 0, none3: mineDown && othersLive === 0,
+      moved3: mineDown && served,
+      carrier: carrier, othersLive: othersLive, hostsLive: hostsLive,
+      ink3: hostsLive < 4 ? '#FF5C4D' : '#F5F6F8',
+      addrLive: (served ? 4 : 0) + othersLive,
+      canDown: !mineDown, canMove: mineDown && !served && carrierAt !== undefined,
+      downMine: () => this.setState({ mineDown: true, moved: false }),
+      moveDomain: () => this.setState({ moved: true }),
+      reset3: () => this.setState({ mineDown: false, othersDown: {}, moved: false })
     };
   }
 }
