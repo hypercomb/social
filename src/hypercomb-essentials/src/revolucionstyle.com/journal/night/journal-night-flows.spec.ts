@@ -507,9 +507,9 @@ describe('the night\'s room', () => {
     w.rows[standing.pool] = [row('1', 'a', '1'), row('2', 'b', '2')]
     const night = await w.announce()
     const holds = await openNightRoom({ host: HOST, event: night.event }, w.deps)
-    expect(holds).toEqual({ ok: false, refusal: 'holds', reason: say('journal.night.refusal.holds', { page: PAGE, count: 2, date: NIGHT.date, host: HOST }) })
-    // The sentence carries the very line that lets them go.
-    expect(!holds.ok && holds.reason).toContain(`journal night replace ${NIGHT.date} on ${HOST}`)
+    expect(holds).toEqual({ ok: false, refusal: 'holds', reason: say('journal.night.refusal.holds', { page: PAGE, count: 2 }) })
+    // The sentence says what to do as a surface does it, never a line to type.
+    expect(!holds.ok && holds.reason, 'no line to type: the line does not reach the bee').not.toContain('journal night')
     expect(w.poolKeys()).toEqual([entryIndexKeys(standing.pool).open])
     // Brought home, it goes in the same index write that opens the night's room.
     for (const one of w.rows[standing.pool]!) w.home.add(await sign(enc.encode(one.content)))
@@ -536,10 +536,10 @@ describe('the night\'s room', () => {
     const next = await w.announce({ date: '2027-01-22' })
     w.setClock(utc('2027-01-22', '12:00'))
     const unkept = await openNightRoom({ host: HOST, event: next.event }, w.deps)
-    expect(unkept).toEqual({ ok: false, refusal: 'unkept', reason: say('journal.night.refusal.unkept', { page: PAGE, earlier: NIGHT.date, date: '2027-01-22', host: HOST }) })
-    // The sentence carries both lines: the one that keeps the earlier night, by ITS day, and the one that lets its smokes go.
-    expect(!unkept.ok && unkept.reason).toContain(`journal night keep ${NIGHT.date} on ${HOST}`)
-    expect(!unkept.ok && unkept.reason).toContain(`journal night replace 2027-01-22 on ${HOST}`)
+    expect(unkept).toEqual({ ok: false, refusal: 'unkept', reason: say('journal.night.refusal.unkept', { page: PAGE, earlier: NIGHT.date }) })
+    // The sentence names the earlier night by ITS day, and says what to do with no line to type.
+    expect(!unkept.ok && unkept.reason).toContain(NIGHT.date)
+    expect(!unkept.ok && unkept.reason, 'no line to type: the line does not reach the bee').not.toContain('journal night')
     // Kept, its smokes are home and its record says what it held: the page is free for the next night.
     expect(await keepNight({ host: HOST, event: first.event }, w.deps)).toMatchObject({ ok: true, brought: 1 })
     const opened = await open(w, next.event)
@@ -556,8 +556,8 @@ describe('the night\'s room', () => {
     const night = await w.announce()
     w.failing.add(nightIndexKey(night.event))
     const first = await openNightRoom({ host: HOST, event: night.event }, w.deps)
-    expect(first).toEqual({ ok: false, refusal: 'unlinked', reason: say('journal.night.refusal.unlinked', { title: NIGHT.title, date: NIGHT.date, host: HOST }) })
-    expect(!first.ok && first.reason).toContain(`journal night open ${NIGHT.date} on ${HOST}`)
+    expect(first).toEqual({ ok: false, refusal: 'unlinked', reason: say('journal.night.refusal.unlinked', { title: NIGHT.title }) })
+    expect(!first.ok && first.reason, 'no line to type: the line does not reach the bee').not.toContain('journal night')
     expect(w.poolKeys(), 'the room is open').toHaveLength(1)
     expect(w.roots[nightIndexKey(night.event)], 'and the night does not name it yet').toBe(night.event)
     expect(w.shown, 'no code is shown for a room the night does not name').toEqual([])
@@ -581,9 +581,9 @@ describe('the night\'s room', () => {
     const again = await openNightRoom({ host: HOST, event: night.event }, w.deps)
     expect(again).toEqual({
       ok: false, refusal: 'room',
-      reason: say('journal.night.refusal.room-unsaid', { page: PAGE, title: NIGHT.title, date: NIGHT.date, host: HOST }),
+      reason: say('journal.night.refusal.room-unsaid', { page: PAGE, title: NIGHT.title }),
     })
-    expect(!again.ok && again.reason).toContain(`journal night replace ${NIGHT.date} on ${HOST}`)
+    expect(!again.ok && again.reason, 'no line to type: the line does not reach the bee').not.toContain('journal night')
     expect(w.shown, 'no code for a room the host has not said is open').toEqual([])
     expect(w.roots[nightIndexKey(night.event)], 'and the night still names only itself').toBe(night.event)
     expect(w.writes.some(write => (write.set?.[nightIndexKey(night.event)] ?? night.event) !== night.event)).toBe(false)
@@ -629,7 +629,7 @@ describe('the night\'s room', () => {
     const shown = w.shown.length
     // It is not answered as already open. It holds a smoke, so it goes only once the night is kept, as any night's room.
     const held = await openNightRoom({ host: HOST, event: moved.event }, w.deps)
-    expect(held).toEqual({ ok: false, refusal: 'unkept', reason: say('journal.night.refusal.unkept', { page: PAGE, earlier: '2027-01-16', date: '2027-01-16', host: HOST }) })
+    expect(held).toEqual({ ok: false, refusal: 'unkept', reason: say('journal.night.refusal.unkept', { page: PAGE, earlier: '2027-01-16' }) })
     expect(w.shown).toHaveLength(shown)
     expect(await keepNight({ host: HOST, event: moved.event }, w.deps)).toMatchObject({ ok: true, brought: 1 })
     const again = await openNightRoom({ host: HOST, event: moved.event }, w.deps)
@@ -649,8 +649,8 @@ describe('the night\'s room', () => {
     const w = await world()
     const night = await w.announce()
     const none = await showNightCode({ host: HOST, event: night.event }, w.deps)
-    expect(none).toEqual({ ok: false, refusal: 'no-room', reason: say('journal.night.refusal.no-room', { title: NIGHT.title, date: NIGHT.date, host: HOST }) })
-    expect(!none.ok && none.reason).toContain(`journal night open ${NIGHT.date} on ${HOST}`)
+    expect(none).toEqual({ ok: false, refusal: 'no-room', reason: say('journal.night.refusal.no-room', { title: NIGHT.title }) })
+    expect(!none.ok && none.reason, 'no line to type: the line does not reach the bee').not.toContain('journal night')
     const opened = await open(w, night.event)
     const shown = await showNightCode({ host: HOST, event: night.event }, w.deps)
     expect(shown).toEqual({ ok: true, said: say('journal.night.code.shown', { title: NIGHT.title }), link: opened.link, shown: true })
@@ -891,7 +891,7 @@ describe('keeping a night', () => {
     const w = await world()
     const night = await w.announce()
     const none = await keepNight({ host: HOST, event: night.event }, w.deps)
-    expect(none).toEqual({ ok: false, refusal: 'no-room', reason: say('journal.night.refusal.no-room', { title: NIGHT.title, date: NIGHT.date, host: HOST }) })
+    expect(none).toEqual({ ok: false, refusal: 'no-room', reason: say('journal.night.refusal.no-room', { title: NIGHT.title }) })
     await open(w, night.event)
     expect(await keepNight({ host: HOST, event: night.event }, w.otherDevice()))
       .toEqual({ ok: false, refusal: 'no-code', reason: say('journal.night.refusal.no-code', { title: NIGHT.title }) })
@@ -909,10 +909,10 @@ describe('keeping a night', () => {
     const opened = await open(w, night.event)
     w.rows[opened.room.pool] = [row('1', 'a', '1')]
     const silent: EntryPoolRead = { reached: false, state: null, rows: [], over: false, offset: 0, hidden: { named: null, list: null }, said: '' }
-    // The host did not answer: try again, on this device, with the line to say.
+    // The host did not answer: try again, on this device, as the surface keeps a night.
     const unreached = await keepNight({ host: HOST, event: night.event }, { ...w.deps, readPool: async () => silent })
-    expect(unreached).toEqual({ ok: false, refusal: 'unread', reason: say('journal.night.refusal.room-unread', { title: NIGHT.title, date: NIGHT.date, host: HOST }) })
-    expect(!unreached.ok && unreached.reason).toContain(`journal night keep ${NIGHT.date} on ${HOST}`)
+    expect(unreached).toEqual({ ok: false, refusal: 'unread', reason: say('journal.night.refusal.room-unread', { title: NIGHT.title }) })
+    expect(!unreached.ok && unreached.reason, 'no line to type: the line does not reach the bee').not.toContain('journal night')
     // It answered and said nothing of the pool: the same.
     expect(await keepNight({ host: HOST, event: night.event }, { ...w.deps, readPool: async () => ({ ...silent, reached: true }) })).toMatchObject({ ok: false, refusal: 'unread' })
     // The reader threw: the same.
@@ -984,7 +984,7 @@ describe('where each call is aimed', () => {
     const read = await readNightByCode(opened.link, { ...w.otherDevice(), publisherKey: async () => '' })
     expect(read).toMatchObject({ ok: true, host: DOOR, room: { read: true }, kept: { sig: kept.kept } })
     // The opening record from the page the code opens, then the leader's index and every record from that page's host.
-    expect(w.aimed.atom).toEqual([[PAGE, opened.room.record], [DOOR, night.event], [DOOR, opened.room.record], [DOOR, kept.kept]])
+    expect(w.aimed.atom, 'the page as the code spells it (open-entries.ts entryPageUrl)').toEqual([[`${PAGE}/`, opened.room.record], [DOOR, night.event], [DOOR, opened.room.record], [DOOR, kept.kept]])
     expect(w.aimed.atom.map(([at]) => bare(at)), 'never the host the leader named: a guest was not told it').toEqual([DOOR, DOOR, DOOR, DOOR])
     expect(w.aimed.index).toEqual([DOOR])
     expect(w.aimed.readPool).toEqual([PAGE])

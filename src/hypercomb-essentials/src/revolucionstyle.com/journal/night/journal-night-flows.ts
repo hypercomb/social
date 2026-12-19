@@ -738,8 +738,6 @@ export async function openNightRoom(input: OpenNightRoomInput, deps: JournalNigh
 
     const now = Math.floor(io.now() / 1000)
     const ends = nightRoomUntil(nightSpan(record, io.secondsOf), now)
-    /** What a sentence that says the line to type next is filled with. */
-    const typed = { date: record.date, host }
 
     // An open room is answered as it stands, while it stands.
     const named = night.room
@@ -784,17 +782,17 @@ export async function openNightRoom(input: OpenNightRoomInput, deps: JournalNigh
       if (last && mine && !input.letGo) {
         // The earlier press was refused by the pool's own flow and that still stands: nothing is named and no code goes up.
         if (!last.code) return refuse('no-code', 'journal.night.refusal.no-code', { title })
-        return { ok: false, refusal: 'room', reason: nightWord('journal.night.refusal.room-unsaid', { page, title, ...typed }) }
+        return { ok: false, refusal: 'room', reason: nightWord('journal.night.refusal.room-unsaid', { page, title }) }
       }
       if (last && !input.letGo) {
         // A night's room goes only once the night is kept: the kept record is what still says which smokes were its.
         if (lastNight && !lastNight.kept && last.entries !== 0) {
-          // The line names that night by its day, or by its signature when its record does not read.
+          // The sentence names that night by its day, or by its signature when its record does not read.
           const earlier = (await meetingOf(io, host, lastNight.event))?.date ?? lastNight.event
-          return refuse('unkept', 'journal.night.refusal.unkept', { page, earlier, ...typed })
+          return refuse('unkept', 'journal.night.refusal.unkept', { page, earlier })
         }
-        if (last.notHome === null) return refuse('holds', 'journal.night.refusal.holds-unread', { page, ...typed })
-        if (last.notHome !== 0) return refuse('holds', 'journal.night.refusal.holds', { page, count: last.notHome, ...typed })
+        if (last.notHome === null) return refuse('holds', 'journal.night.refusal.holds-unread', { page })
+        if (last.notHome !== 0) return refuse('holds', 'journal.night.refusal.holds', { page, count: last.notHome })
       }
       const template = (await io.templates().catch(() => [] as readonly EntryFormTemplate[]))[0]
       if (!template) return refuse('form', 'journal.night.refusal.form')
@@ -812,7 +810,7 @@ export async function openNightRoom(input: OpenNightRoomInput, deps: JournalNigh
     const key = nightIndexKey(event)
     const written = await io.changeRoots(host, { set: { [key]: room.record }, expect: { [key]: named?.record ?? event } })
       .catch(() => unwritten(host))
-    if (!written.ok) return refuse('unlinked', 'journal.night.refusal.unlinked', { title, ...typed })
+    if (!written.ok) return refuse('unlinked', 'journal.night.refusal.unlinked', { title })
     const shown = link ? io.showCode(link, title, room.until, true) : false
     return {
       ok: true, event, record, room, link, already: false, shown,
@@ -841,7 +839,7 @@ async function ownRoomOf(io: Live, input: { readonly host: string; readonly even
   const read = await gather(io, host, by, night)
   if (!read.ok) return read
   if (!read.room || read.room.state === 'gone') {
-    return refuse('no-room', 'journal.night.refusal.no-room', { title: read.gathering.record.title, date: read.gathering.record.date, host })
+    return refuse('no-room', 'journal.night.refusal.no-room', { title: read.gathering.record.title })
   }
   return { ok: true, host, read, room: read.room }
 }
@@ -927,7 +925,7 @@ export async function keepNight(input: { readonly host: string; readonly event: 
     if (!room.read) {
       if (!room.code) return refuse('no-code', 'journal.night.refusal.no-code', { title })
       if (room.hostState === 'expired') return refuse('expired', 'journal.night.refusal.expired', { title })
-      return refuse('unread', 'journal.night.refusal.room-unread', { title, date: read.gathering.record.date, host })
+      return refuse('unread', 'journal.night.refusal.room-unread', { title })
     }
 
     let brought = 0

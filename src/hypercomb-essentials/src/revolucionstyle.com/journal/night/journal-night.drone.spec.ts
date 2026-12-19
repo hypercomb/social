@@ -8,6 +8,9 @@
 // which flow an ask reaches, with what, and what is said back. What the flows
 // do is in journal-night-flows.spec.ts.
 
+import { readFileSync, readdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const registered = vi.hoisted(() => {
@@ -173,7 +176,7 @@ describe('the lounge night\'s bee', () => {
     const one = droneWith()
     expect(await one.drone.answer({ word: 'night', segments: [], rest: 'list on lounge.example', at: fresh() }))
       .toMatchObject({ act: 'list', ok: true, said: 'No lounge nights are named on lounge.example.' })
-    expect(one.calls.map(call => [call.flow, call.input])).toEqual([['readNights', { host: HOST, counts: true }]])
+    expect(one.calls.map(call => [call.flow, call.input])).toEqual([['readNights', { host: HOST, counts: 8 }]])
     const two = droneWith()
     two.answers['readNights'] = {
       ok: true, host: HOST, by: hexOf('5'), unread: 0,
@@ -198,7 +201,7 @@ describe('the lounge night\'s bee', () => {
     // There is no default host: a line that names none reads nothing and signs nothing.
     const three = droneWith()
     expect(await three.drone.answer({ word: 'night', segments: ['cigar-journal'], rest: 'open 2027-01-15', at: fresh() }))
-      .toMatchObject({ act: 'open', ok: false, said: 'Name the host the night is kept on, for example: on example.com' })
+      .toMatchObject({ act: 'open', ok: false, said: 'Name the host the night is kept on, such as example.com.' })
     expect(await three.drone.answer({ word: 'night', segments: ['cigar-journal'], rest: 'tonight, somewhere', at: fresh() })).toMatchObject({ act: '', ok: false })
     expect(await three.drone.answer({ at: fresh() })).toMatchObject({ act: '', ok: false })
     expect(three.calls).toEqual([])
@@ -210,4 +213,22 @@ describe('the lounge night\'s bee', () => {
     ;(five.flows as unknown as Record<string, unknown>)['keepNight'] = async () => { throw new Error('boom') }
     expect((await five.drone.answer({ at: fresh(), act: 'keep', host: HOST, event: E })).ok).toBe(false)
   })
+})
+
+describe('the build lets the bee sleep', () => {
+  it('until `journal:night` is said: the build reads its wake effect as written, and nothing in its directory reaches for it', async () => {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const classifier = pathToFileURL(join(here, '..', '..', '..', '..', 'scripts', 'passive-queen.ts')).href
+    type Verdict = { sleeps: boolean; why?: string; wakesOn?: string[] }
+    type Judge = (file: string, source: string, others: ReadonlyMap<string, string>) => Verdict
+    // Loaded at run time: the build's own classifier lives outside this package's rootDir.
+    const { effectSleeper } = await import(/* @vite-ignore */ classifier) as { effectSleeper: Judge }
+    const own = 'journal-night.drone.ts'
+    const others = new Map(readdirSync(here)
+      .filter(name => name.endsWith('.ts') && !name.endsWith('.spec.ts') && name !== own)
+      .map(name => [`revolucionstyle.com/journal/night/${name}`, readFileSync(join(here, name), 'utf8')] as const))
+    expect(others.size, 'the night\'s rules and flows are read beside it').toBe(2)
+    const verdict = effectSleeper(`revolucionstyle.com/journal/night/${own}`, readFileSync(join(here, own), 'utf8'), others)
+    expect(verdict).toEqual({ sleeps: true, wakesOn: ['journal:night'] })
+  }, 60_000)   // the classifier is loaded inside the test, slow on a busy machine
 })

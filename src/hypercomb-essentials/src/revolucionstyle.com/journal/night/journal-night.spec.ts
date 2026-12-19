@@ -78,6 +78,17 @@ describe('the night\'s words', () => {
     expect(Object.keys(EN).filter(key => !said.has(key)), 'in the fragment and never said').toEqual([])
   })
 
+  it('no sentence, in any locale, tells a person to type a line the command line cannot carry to the bee', () => {
+    // journal-night.drone.ts: `journal night ...` does not reach the bee until the line is wired
+    // (a merge condition for the first surface that asks `journal:night`). Until then every
+    // sentence says what to do as a surface does it.
+    const taught = Object.entries(FRAGMENT).flatMap(([locale, words]) =>
+      Object.entries(words as Record<string, string>)
+        .filter(([, text]) => /journal night|\bon example\.com|\bon <|\bopen\|/.test(text))
+        .map(([key]) => `${locale} ${key}`))
+    expect(taught).toEqual([])
+  })
+
   it('a word is its English with its params filled when no language service is loaded', () => {
     expect(nightWord('journal.night.joined', { name: 'Ana', title: 'Friday' })).toBe('Ana is coming to “Friday”.')
     expect(nightWord('journal.night.type')).toBe('Lounge night')
@@ -313,7 +324,7 @@ describe('a night said on the line', () => {
       act: 'announce', date: '2027-01-15', time: '19:30', ends: '23:00', where: 'Casa de Humo, back room', title: 'Friday at the lounge', type: '', host: 'lounge.example', replaces: '',
     })
     expect(parseNightLine('2027-01-15 at the lounge on https://Lounge.Example/')).toMatchObject({ act: 'announce', time: '', ends: '', where: 'the lounge', title: '', host: 'lounge.example' })
-    expect(parseNightLine('2027-01-15 7:30 at the lounge: Friday | Tasting on lounge.example')).toMatchObject({ act: 'announce', time: '7:30', title: 'Friday', type: 'Tasting' })
+    expect(parseNightLine('2027-01-15 7:30 at the lounge: Friday | Tasting on lounge.example')).toMatchObject({ act: 'announce', time: '07:30', title: 'Friday', type: 'Tasting' })
     expect(parseNightLine(`2027-01-22 20:00 at the lounge replaces ${sig('E').toUpperCase()} on lounge.example`)).toMatchObject({ act: 'announce', date: '2027-01-22', where: 'the lounge', replaces: sig('e') })
     // The line reads the same meeting the calendar's own record takes.
     const line = parseNightLine('2027-01-15 7:30-23:00 at the lounge: Friday on lounge.example')

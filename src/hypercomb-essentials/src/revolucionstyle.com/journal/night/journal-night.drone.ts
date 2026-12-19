@@ -20,6 +20,14 @@
 //   word of its own that does, as calendar/event.queen.ts is. Until one is
 //   chosen, only a surface's structured ask reaches this bee.
 //
+// SO NO SENTENCE TEACHES A LINE. Every refusal says what to do next as a
+// surface does it (keep that night first, open the night's room once more,
+// let the earlier room go), never as a line to type; journal-night.spec.ts
+// holds every locale to that. Wiring the line is a MERGE CONDITION for the
+// first surface that asks `journal:night`, not a note: that surface does not
+// land until the line reaches this bee verbatim, or until it is agreed the
+// night has no line at all. Only then may a sentence name a line again.
+//
 // AN ASK IS ANSWERED ONCE. The replay that wakes this bee is also what a later
 // subscriber would hear long after the ask was answered, so each ask's own
 // `at` is answered at most once.
