@@ -33,7 +33,7 @@
 
 import { collectClosure, signBytes } from './sealed-closure.js'
 import { openSealedVersion, publishSealed, type SealedPublishDeps } from './sealed-publish.js'
-import type { Nip44 } from './sealed-envelope.js'
+import { envelopeBytes, openEnvelope, parseEnvelope, sealEnvelope, type Nip44 } from './sealed-envelope.js'
 
 const SIG = /^[0-9a-f]{64}$/
 const HOST = /^[a-z0-9.-]+(:\d{1,5})?$/
@@ -327,6 +327,95 @@ type StoreLike = {
 const store = (): StoreLike | undefined => ioc<StoreLike>('@hypercomb.social/Store')
 
 /** The recovery record this hive keeps, or null. */
+// ── reseal: let a device paired since the backup in, without sending the hive again ──
+//
+// THE RECIPIENT SET IS FIXED AT BACKUP TIME, and that is the defect this answers (jwize 2026-12-03: a laptop was
+// paired THIRTEEN MINUTES after a backup and could not open it, on a hive of 8,857 files). `publishSealed` mints a
+// fresh door secret on every run, so a key added to the list afterwards has no seal, and the only way in was to send
+// the whole hive again. Nothing about the CONTENT changes when the audience does, though — so nothing about the
+// content needs to move. A reseal keeps the door and every sealed atom exactly where they are and writes ONE new
+// envelope: the same door secret, sealed to the key list as it stands now.
+//
+// ANY DEVICE THE BACKUP ALREADY OPENS CAN DO IT. NIP-44's conversation key is symmetric, so a member opens the seal
+// the publisher made for it, and the publisher opens its own; whoever reseals becomes the new envelope's `from`,
+// and every member reads against that. A device with no seal of its own cannot let itself in — which is the point.
+
+export type ResealDeps = {
+  readonly hosts: () => Promise<readonly string[]>
+  readonly publisher: () => Promise<string>
+  readonly own: () => Promise<string>
+  readonly devices: (host: string, publisher: string) => Promise<readonly string[]>
+  readonly recovery: (publisher: string) => Promise<string | null>
+  readonly nip44: () => Nip44 | null
+  readonly roots: RestoreDeps['roots']
+  readonly fetcher: RestoreDeps['fetcher']
+  readonly upload: (host: string) => SealedPublishDeps['upload']
+  /** Name the envelope under `key` in this key's signed index on `host`. */
+  readonly setRoot: (host: string, key: string, sig: string) => Promise<{ ok: boolean; reason?: string }>
+  readonly progress?: (progress: BackupProgress) => void
+}
+
+/** One host's backup after a reseal: the envelope that now names it, and which keys it let in. */
+export type ResealPlace = { readonly host: string; readonly envelope: string; readonly added: readonly string[]; readonly members: number }
+
+export type ResealResult =
+  | { ok: true; places: ResealPlace[]; failed: { host: string; reason: string }[] }
+  | { ok: false; reason: 'no-nip44' | 'no-signer' | 'no-host' | 'no-recovery' | 'nowhere'; failed?: { host: string; reason: string }[] }
+
+/** Seal the backup each host already holds to the key list as it stands now. The door and every atom stay as they
+ *  are: one envelope is written per host, and a host where every key is already in is reported and left alone. */
+export async function resealBackup(deps: ResealDeps): Promise<ResealResult> {
+  const nip44 = deps.nip44()
+  if (!nip44) return { ok: false, reason: 'no-nip44' }
+  const publisher = (await deps.publisher().catch(() => '')).toLowerCase()
+  const own = (await deps.own().catch(() => '')).toLowerCase()
+  if (!SIG.test(publisher) || !SIG.test(own)) return { ok: false, reason: 'no-signer' }
+  const recovery = String((await deps.recovery(publisher).catch(() => null)) ?? '').toLowerCase()
+  if (!SIG.test(recovery)) return { ok: false, reason: 'no-recovery' }
+  const hosts = [...new Set(await deps.hosts().catch(() => [] as string[]))]
+  if (!hosts.length) return { ok: false, reason: 'no-host' }
+
+  const places: ResealPlace[] = []
+  const failed: { host: string; reason: string }[] = []
+  for (const host of hosts) {
+    const note = (reason: string): void => { failed.push({ host, reason }) }
+    const roots = await deps.roots(host, publisher).catch(() => null)
+    if (!roots) { note('the index could not be read'); continue }
+    const named = String(roots[BACKUP_ROOT_KEY] ?? '').toLowerCase()
+    if (!SIG.test(named)) { note('no backup is kept here'); continue }
+    const bytes = await deps.fetcher(host)(named).catch(() => null)
+    if (!bytes || (await signBytes(bytes)) !== named) { note('the envelope is not served'); continue }
+    let raw: unknown
+    try { raw = JSON.parse(new TextDecoder().decode(bytes)) } catch { note('the envelope could not be read'); continue }
+    const envelope = parseEnvelope(raw)
+    if (!envelope) { note('the envelope could not be read'); continue }
+    // Opened, never assumed: a device with no seal here must not be able to write a new audience over the backup.
+    const secret = await openEnvelope(envelope, own, nip44).catch(() => null)
+    if (!secret) { note('this device cannot open the backup kept here'); continue }
+
+    const devices = (await deps.devices(host, publisher).catch(() => [] as string[])).map(key => String(key).toLowerCase()).filter(key => SIG.test(key))
+    const members = [...new Set([publisher, recovery, own, ...devices])]
+    const added = members.filter(key => !envelope.seals[key])
+    if (!added.length) { places.push({ host, envelope: named, added: [], members: Object.keys(envelope.seals).length }); continue }
+
+    deps.progress?.({ step: 'sealing', place: host, done: 0, total: 1 })
+    const resealed = await sealEnvelope({ door: envelope.door, secret, publisher: own, members }, nip44)
+    if (!resealed) { note('the envelope could not be sealed'); continue }
+    const data = envelopeBytes(resealed)
+    const sig = await signBytes(data)
+    // The bytes go first, the index after: the index only ever names what is served (as publishSealed).
+    deps.progress?.({ step: 'sending', place: host, done: 0, total: 1 })
+    const sent = await deps.upload(host)(new Map([[sig, data]])).catch(() => ({ ok: false as const, reason: 'the envelope could not be sent' }))
+    if (!sent.ok) { note(sent.reason); continue }
+    deps.progress?.({ step: 'naming', place: host, done: 0, total: 1 })
+    const set = await deps.setRoot(host, BACKUP_ROOT_KEY, sig).catch(() => ({ ok: false, reason: 'the index could not be named' }))
+    if (!set.ok) { note(set.reason ?? 'the index could not be named'); continue }
+    places.push({ host, envelope: sig, added, members: Object.keys(resealed.seals).length })
+  }
+  if (!places.length) return { ok: false, reason: 'nowhere', failed }
+  return { ok: true, places, failed }
+}
+
 export const readRecoveryRecord = async (): Promise<RecoveryRecord | null> => {
   const s = store()
   const pool = await (s?.openPool ?? s?.getPool)?.call(s, BACKUP_RECOVERY_MEANING).catch(() => undefined)
@@ -414,5 +503,26 @@ export const liveRestoreDeps = async (): Promise<RestoreDeps> => {
       } catch { return false }
     },
     nip44: nip44FromSecret,
+  }
+}
+
+/** This device, resealing: the backup collaborators for who may open it and where it is kept, and the restore ones
+ *  for reading the index and the envelope back. Composed from both rather than written again, so a change to either
+ *  reaches the reseal too. `liveBackupDeps` wants a seal to make a backup from; a reseal never makes one and never
+ *  calls it, so it is handed a thunk that has nothing to give. */
+export const liveResealDeps = async (): Promise<ResealDeps> => {
+  const backup = await liveBackupDeps(async () => null)
+  const restore = await liveRestoreDeps()
+  return {
+    hosts: backup.hosts,
+    publisher: backup.publisher,
+    own: backup.own,
+    devices: backup.devices,
+    recovery: backup.recovery,
+    nip44: backup.nip44,
+    upload: backup.upload,
+    setRoot: backup.setRoot,
+    roots: restore.roots,
+    fetcher: restore.fetcher,
   }
 }
