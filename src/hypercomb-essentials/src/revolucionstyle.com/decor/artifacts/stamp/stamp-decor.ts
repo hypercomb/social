@@ -6,9 +6,14 @@
 // its side, a round stick of the name-red sealing wax melted at one end, and
 // a printed card. The die carries the house's hexagon, or the initials its
 // tile's settings name, cut mirrored, so the wax reads it the right way
-// round. On the shelf it is the stamp and its wax alone; at its place the
-// card lies above them, turned down, showing large on its back where the
-// entry can be read now, and the stamp lies across below it (a column, so
+// round. The die and the wax it leaves are the kit's one wax mark (kit/parts/
+// wax, W3-R05): its face painted by the mark's painter, the wax a press
+// leaves standing in the mark's puddle. On the shelf it is the stamp and
+// its wax alone, and pressed there as anywhere (W3-R10 took its refusal
+// away: the depth shows its card up, or, with no depth to step into, the
+// card is laid out and turns up where it lies); at its place the card lies
+// above them, turned down, showing large on its back where the entry can
+// be read now, and the stamp lies across below it (a column, so
 // it stands as well in a phone's tall frame as in a wide one).
 //
 // WHAT A PRESS DOES (plan §10, acceptance step 6; D-19, D-30).
@@ -76,6 +81,9 @@ import {
 } from '../../kit/decor.js'
 import { Owned } from '../../kit/dispose.js'
 import { lathe, ringNoise, type LatheArrays, type LatheRing } from '../../kit/lathe.js'
+import type { WaxMark } from '../../kit/parts/wax/wax.js'
+import { paintWaxFace } from '../../kit/parts/wax/wax-paint.js'
+import { waxFaceHeight, waxFaceRadius, waxPuddle, type WaxPuddleOptions } from '../../kit/parts/wax/wax-shape.js'
 import { fontReady } from '../../kit/text-layout.js'
 import { cachedTexture, textureBytes as leaseBytes, type DecorPainter, type DecorSource, type DecorTextureLease } from '../../kit/texture-cache.js'
 import {
@@ -86,7 +94,7 @@ import {
   makeMaterial, materialSupport, paintMaterialMaps, reliefToNormalMap, type MadeMaterial, type MaterialMaps, type MaterialSupport,
 } from '../../look/materials.js'
 import { CARD, TOKENS, TOKEN_THICK, cardOutline, onCard, tokenOutline, type TokenPlan } from './stamp-layout.js'
-import { paintBack, paintFace, paintSeal, paintToken } from './stamp-paint.js'
+import { paintBack, paintFace, paintToken } from './stamp-paint.js'
 import {
   STAMP_NEWS_EFFECT, STAMP_PRESS_EFFECT, STAMP_REACHES, STAMP_SAID_EFFECT, STAMP_START, readNews, stampCanReach, stampCard, stampHeard,
   stampPressFor, stampWaited, type StampCard, type StampPress, type StampPressKind, type StampReach, type StampState,
@@ -135,6 +143,18 @@ const LYING = 0.55
 /** The die's face, and the seal it leaves. */
 const DIE = 0.47
 const SEAL = 0.5
+/** The wax a press leaves: the kit's puddle, low on its token, spread a
+ *  little past the die, its face as wide as the die that pressed it. */
+const WAX: WaxPuddleOptions = Object.freeze({ radius: SEAL * 1.14, thick: 0.14, face: 0.84, seed: 11 })
+/** How its wax clouded: the same for every stamp. */
+const WAX_SEED = 11
+
+/** What the card is printed in: paper is the daylight stock in every room,
+ *  and the words on it are in the daylight inks, read from the daylight look
+ *  (documentation/journal-art-direction.md, 2.4: the evening's own pale inks
+ *  are 1.26:1 on the paper). The wax the stamp presses on a token is the
+ *  room's own wax, lit in the room. */
+const ON_PAPER: Look = LOOK
 
 /** The card, in centimetres (stamp-layout.ts). */
 export const STAMP_CARD = CARD
@@ -179,7 +199,7 @@ const PICTURES: Readonly<Record<Tier, { readonly face: number; readonly back: nu
 const lower = (tier: Tier): Tier => (tier === 'high' ? 'mid' : 'low')
 /** What every painting of the stamp is versioned by: a change to a painter
  *  is a new number, so nothing painted before it is asked for again. */
-const PAINTED = 2
+const PAINTED = 3
 
 // ── the paper, painted once ───────────────────────────────────────────
 
@@ -196,17 +216,6 @@ function paper(): { maps: MaterialMaps | null; normal: Uint8Array | null } {
 }
 
 // ── shapes ────────────────────────────────────────────────────────────
-
-/** A flat rectangle facing +z, its picture upright (v runs down from its top edge). */
-export function quadArrays(wide: number, tall: number): LatheArrays {
-  const a = wide / 2, b = tall / 2
-  return {
-    positions: new Float32Array([-a, b, 0, a, b, 0, -a, -b, 0, a, -b, 0]),
-    normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
-    uvs: new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
-    indices: new Uint32Array([2, 3, 1, 2, 1, 0]),
-  }
-}
 
 /** A flat disc facing +z, its picture laid across it. */
 export function discArrays(radius: number, segments: number): LatheArrays {
@@ -286,12 +295,6 @@ export function turnedAlong(arrays: LatheArrays): LatheArrays {
     uvs[k + 1] = arrays.uvs[k]!
   }
   return { ...arrays, uvs }
-}
-
-/** The wax a press leaves: a low puddle with an uneven spread edge, its top
- *  where the die's face met it (`SEAL`), turned about x as a lathe is. */
-export function waxProfile(): LatheRing[] {
-  return [{ x: 0, r: SEAL * 1.14 }, { x: 0.03, r: SEAL * 1.1 }, { x: 0.07, r: SEAL * 1.02 }, { x: 0.1, r: SEAL * 0.97 }, { x: 0.11, r: SEAL * 0.95 }]
 }
 
 // ── motion ────────────────────────────────────────────────────────────
@@ -560,12 +563,15 @@ export function makeStamp(context: DecorContext, given?: Partial<StampProps>): S
   // The seal the stamp leaves, on the mark of the token it was posted at.
   const seal = new p3d.Container3D({ parent: tokens[0]!.lift })
   press('seal', seal)
-  const waxRim = new p3d.Container3D({ parent: seal })
-  waxRim.rotation.y = -Math.PI / 2
-  mesh(lathe(waxProfile(), turns, (x, angle, r) => (x < 0.05 ? r * (1 + 0.07 * ringNoise(x * 9, angle, 11)) : r)), plain(look.nameRed, 30, 0.25), waxRim, 'seal')
-  const waxMaterial = pictured(30, 0.25, false)
-  const waxTop = mesh(discArrays(SEAL * 0.96, turns), waxMaterial, seal, 'seal')
-  waxTop.position.z = 0.112
+  mesh(waxPuddle({ ...WAX, turns }), plain(look.nameRed, 30, 0.25), seal, 'seal')
+  // The wax's face as the wax mark's own trait lights it (kit/parts/wax/
+  // wax-decor.ts): a soft sheen where the renderer can weigh it, so the red
+  // reads as the wax's and not washed toward the paper; a plain shine where not.
+  const waxMaterial = support.floatColourBuffer && tier !== 'low'
+    ? owned.thing(new p3d.Material3D({ label: 'journal:stamp:wax', baseColor: toNumber(MAP_DATA.full), baseColorTexture: blank, roughness: 0.46, metallic: 0 }))
+    : pictured(30, 0.25, false)
+  const waxTop = mesh(discArrays(waxFaceRadius(WAX), turns), waxMaterial, seal, 'seal')
+  waxTop.position.z = waxFaceHeight(WAX) + 0.002
   seal.visible = false
 
   // ── its pictures ──
@@ -575,17 +581,19 @@ export function makeStamp(context: DecorContext, given?: Partial<StampProps>): S
   let backWords = true
   let waxPainted = false
   const lookSource = (): DecorSource => ({ ...look })
+  /** What the die carries: the initials its tile names, else the hexagon. */
+  const dieMark = (): WaxMark => ({ emblem: 'initials', initials: props.initials })
   const paintDevice = (): void => {
     const s = size.seal
     picture('die', dieMaterial, { look: lookSource(), initials: props.initials, size: s }, s, s,
-      (ctx, w) => paintSeal(ctx, w, MATERIAL_TINT.brass.shade, MATERIAL_TINT.brass.bright, props.initials, true, look))
+      (ctx, w) => paintWaxFace(ctx, w, dieMark(), { look, as: 'die', mirrored: true, edge: 'bleed' }))
     if (waxPainted) paintWax()
   }
   const paintWax = (): void => {
     waxPainted = true
     const s = size.seal
     picture('wax', waxMaterial, { look: lookSource(), initials: props.initials, size: s }, s, s,
-      (ctx, w) => paintSeal(ctx, w, look.nameRed, look.plate, props.initials, false, look))
+      (ctx, w) => paintWaxFace(ctx, w, dieMark(), { look, seed: WAX_SEED, edge: 'bleed' }))
   }
   const words = (): DecorSource => JSON.parse(JSON.stringify(cardWords)) as DecorSource
   const paintBackNow = (): void => {
@@ -593,17 +601,17 @@ export function makeStamp(context: DecorContext, given?: Partial<StampProps>): S
     const W = size.back, H = Math.round(size.back * (CARD.tall / CARD.wide))
     const card = cardWords
     const named = backWords
-    picture('back', backMaterial, { look: lookSource(), card: words(), paper: PAPER_SEED, words: named }, W, H, (ctx, w, h) => paintBack(ctx, w, h, look, card, paper().maps, named))
+    picture('back', backMaterial, { look: lookSource(), card: words(), paper: PAPER_SEED, words: named }, W, H, (ctx, w, h) => paintBack(ctx, w, h, ON_PAPER, card, paper().maps, named))
   }
   const paintFaceNow = (): void => {
     faceDirty = false
     const W = size.face, H = Math.round(size.face * (CARD.tall / CARD.wide))
     const card = cardWords
-    picture('face', faceMaterial, { look: lookSource(), card: words(), paper: PAPER_SEED }, W, H, (ctx, w, h) => paintFace(ctx, w, h, look, card, paper().maps))
+    picture('face', faceMaterial, { look: lookSource(), card: words(), paper: PAPER_SEED }, W, H, (ctx, w, h) => paintFace(ctx, w, h, ON_PAPER, card, paper().maps))
     for (const token of tokens) {
       const line = card.lines.find(one => one.reach === token.reach)!
       picture(`token:${token.reach}`, token.material, { look: lookSource(), plan: token.reach, line: { ...line }, community: card.community, paper: PAPER_SEED },
-        token.wide, token.tall, (ctx, w, h) => paintToken(ctx, w, h, look, token.plan, line, card.community, paper().maps))
+        token.wide, token.tall, (ctx, w, h) => paintToken(ctx, w, h, ON_PAPER, token.plan, line, card.community, paper().maps))
     }
   }
   let said = ''
@@ -663,8 +671,9 @@ export function makeStamp(context: DecorContext, given?: Partial<StampProps>): S
     const drawn = scene?.pixelsPerUnit
     const named = !(typeof drawn === 'number' && drawn > 0 && drawn < BACK_WORDS_AT)
     if (named !== backWords) { backWords = named; backDirty = true }
-    if (!shelf && (faceUp || motion.open.to > 0.5) && faceDirty) paintFaceNow()
-    if (!shelf && (!faceUp || motion.open.to < 0.5) && backDirty) paintBackNow()
+    const laidOut = !shelf || state.stage !== 'shut'
+    if (laidOut && (faceUp || motion.open.to > 0.5) && faceDirty) paintFaceNow()
+    if (laidOut && (!faceUp || motion.open.to < 0.5) && backDirty) paintBackNow()
 
     // The card: turned down at 0, face up at 1, lifted clear as it turns.
     flip.rotation.x = Math.PI * (1 - open)
@@ -672,7 +681,9 @@ export function makeStamp(context: DecorContext, given?: Partial<StampProps>): S
     face.visible = faceUp
     back.visible = !faceUp
     fadeTo(cardShadow, 1 - 0.7 * Math.sin(Math.PI * open))
-    card.visible = !shelf
+    // On the shelf the card is laid out only while it is up (a scene with no
+    // depth to step into turns it up where the stamp lies).
+    card.visible = laidOut
 
     // The tokens: the chosen one lifts clear and leans; the rest lie flat.
     for (const token of tokens) {
@@ -778,7 +789,9 @@ export function makeStamp(context: DecorContext, given?: Partial<StampProps>): S
    *  depth shows the card up, large), else the card turns over here. */
   const openCard = (): void => {
     if (state.stage !== 'shut') return
-    if (!shelf && level === 0 && scene && typeof scene.enter === 'function') {
+    // On the shelf too (W3-R10): the card is not laid out there, so the
+    // depth is where it is read.
+    if (level === 0 && scene && typeof scene.enter === 'function') {
       let entered = false
       try { entered = scene.enter() === true } catch { entered = false }
       if (entered) return
@@ -865,7 +878,6 @@ export function makeStamp(context: DecorContext, given?: Partial<StampProps>): S
     const add = (key: string, ready: () => boolean, run: () => DecorAsk | void): void => {
       list.push({ key, label: stampEnglish(key), ready, run })
     }
-    if (shelf) return list
     add(STAMP_KEYS.open, () => state.stage === 'shut', () => { openCard(); show() })
     for (const reach of STAMP_REACHES) {
       add(STAMP_KEYS.choose(reach), () => state.stage === 'open' && state.reach !== reach && stampCanReach(state, reach), () => { choose(reach); show() })
@@ -913,7 +925,7 @@ export function makeStamp(context: DecorContext, given?: Partial<StampProps>): S
       // A press on the whole of it (a route with no pointer) is a press of the stamp.
       const pressed = part === node ? 'stamp' : which(part)
       let asked: DecorAsk | void = undefined
-      if (shelf || !pressed) return
+      if (!pressed) return
       if (pressed === 'stamp') asked = pressStamp()
       else if (pressed === 'card') {
         if (state.stage === 'shut') openCard()

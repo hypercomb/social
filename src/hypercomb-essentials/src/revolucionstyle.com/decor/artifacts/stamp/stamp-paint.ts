@@ -1,7 +1,7 @@
 // revolucionstyle.com/decor/artifacts/stamp/stamp-paint.ts
 //
-// THE STAMP'S PICTURES, painted on canvases: the reach card's two sides, its
-// three tokens, and the device the die carries and the wax shows. Each
+// THE STAMP'S PICTURES, painted on canvases: the reach card's two sides and
+// its three tokens (the die and the wax are the kit's wax mark). Each
 // painter is handed a brush and a size and paints the whole picture, so a new
 // state is a new painting (kept by the texture cache under the signature of
 // what it shows: stamp-decor.ts).
@@ -11,7 +11,7 @@
 // a light falling away from the key's corner, and ink. Its BACK, which lies up
 // while the card is turned down, carries only large things: the house's
 // hexagon in the name red, the mark of where the entry can be read now and
-// its name, and the wax's device beside them where it is posted. Its FACE
+// its name, and the wax mark beside them where it is posted. Its FACE
 // carries the question, how many others wrote about this cigar (only above
 // zero), the sentence for the reach in focus in the room the tokens leave,
 // and at its foot what a press does now, and, while nothing is posted, that a
@@ -35,15 +35,22 @@
 // no colour for "good": posted is said in the plain ink, and the wax on the
 // token is what shows it.
 //
+// THE WAX IS THE KIT'S ONE WAX MARK (kit/parts/wax, W3-R05): the die and the
+// wax the stamp leaves are painted by it, and so is the small wax on the
+// card's back. The paper is the kit's paper stock (kit/parts/paper-stock.ts)
+// and the hexagon the kit's one hexagon (kit/parts/hexagon.ts); nothing of
+// either is drawn here.
+//
 // EVERY COLOUR IS THE LOOK'S (look/journal-look.ts): the stocks and the
 // card's edge are the paper's tints, the words its inks, the edge its gilt,
-// the device the name red on the back and the plate on the wax, the light's
-// fall its shadow.
+// the hexagon on the back the name red, the light's fall its shadow.
 
 import type { Ctx2D } from '../../kit/canvas-texture.js'
-import { blankCanvas } from '../../kit/canvas-texture.js'
+import { hexagonPath } from '../../kit/parts/hexagon.js'
+import { paintPaperStock } from '../../kit/parts/paper-stock.js'
+import { paintWax } from '../../kit/parts/wax/wax-paint.js'
 import { canvasMeasurer, layoutText, textFont, type TextFont, type TextLayout, type TextMeasurer } from '../../kit/text-layout.js'
-import { MATERIAL_TINT, TYPE, TYPE_FAMILY, deepen, soften, type Look, type TypeName } from '../../look/journal-look.js'
+import { MATERIAL_TINT, TYPE, soften, type Look, type TypeName } from '../../look/journal-look.js'
 import type { MaterialMaps } from '../../look/materials.js'
 import { CARD, EYELET, FACE_ZONES, REM_CM, tokenOutline, type TokenPlan } from './stamp-layout.js'
 import type { StampCard, StampLine, StampReach } from './stamp-press.js'
@@ -203,73 +210,7 @@ const paintPlaced = (ctx: Ctx2D, laid: Laid): void => {
   for (const one of laid.placed) setWords(ctx, one.fitted, one.x, one.top, one.measure, one.ink, one.align)
 }
 
-// ── the stock ─────────────────────────────────────────────────────────
-
-/** The fibre's tile, laid on a canvas once for the maps it shows. */
-let fibreKept: { readonly maps: MaterialMaps; readonly tile: HTMLCanvasElement | null } | null = null
-function fibreTile(maps: MaterialMaps): HTMLCanvasElement | null {
-  if (fibreKept?.maps === maps) return fibreKept.tile
-  let tile: HTMLCanvasElement | null = null
-  try {
-    const laid = blankCanvas(maps.size, maps.size)
-    const image = typeof laid.ctx?.createImageData === 'function' ? laid.ctx.createImageData(maps.size, maps.size) : null
-    if (image?.data) {
-      image.data.set(maps.albedo)
-      laid.ctx.putImageData(image, 0, 0)
-      tile = laid.canvas
-    }
-  } catch {
-    tile = null
-  }
-  fibreKept = { maps, tile }
-  return tile
-}
-
-/** Lay the paper's stock: its tint, the fibre's tiles over it (`maps`, the
- *  paper painted as numbers, laid `tile` px across), and the light falling
- *  away from the key's corner (top left) toward the far one, by a few
- *  hundredths of the shadow, no more, so words keep the sheet's floor. */
-export function paintStock(ctx: Ctx2D, W: number, H: number, stock: string, maps: MaterialMaps | null, tile: number, look: Look, lit = true): void {
-  ctx.save()
-  ctx.fillStyle = stock
-  ctx.fillRect(0, 0, W, H)
-  const laid = maps && tile > 1 ? fibreTile(maps) : null
-  if (laid) {
-    ctx.globalAlpha = stock === MATERIAL_TINT.paper.sheet ? 1 : 0.35
-    for (let y = 0; y < H; y += tile) for (let x = 0; x < W; x += tile) ctx.drawImage(laid, x, y, tile, tile)
-    ctx.globalAlpha = 1
-  }
-  if (lit) {
-    ctx.fillStyle = look.shadow
-    for (let band = 0; band < 8; band++) {
-      const s = 0.85 + band * 0.15
-      ctx.globalAlpha = 0.005
-      ctx.beginPath()
-      if (s <= 1) {
-        ctx.moveTo(s * W, 0); ctx.lineTo(W, 0); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.lineTo(0, s * H)
-      } else {
-        ctx.moveTo(W, (s - 1) * H); ctx.lineTo(W, H); ctx.lineTo((s - 1) * W, H)
-      }
-      ctx.closePath()
-      ctx.fill()
-    }
-  }
-  ctx.restore()
-}
-
 // ── marks ─────────────────────────────────────────────────────────────
-
-/** A hexagon's path, point up, around (x, y). */
-function hexagon(ctx: Ctx2D, x: number, y: number, r: number): void {
-  ctx.beginPath()
-  for (let i = 0; i < 6; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 3
-    const px = x + r * Math.cos(a), py = y + r * Math.sin(a)
-    if (i === 0) ctx.moveTo(px, py)
-    else ctx.lineTo(px, py)
-  }
-  ctx.closePath()
-}
 
 /** A reach's mark, in a square `s` across around (x, y): a keyhole for only
  *  me, a ring of six for a room circle, the hexagon for published (with
@@ -301,7 +242,7 @@ export function paintReachMark(ctx: Ctx2D, reach: StampReach, x: number, y: numb
     }
   } else {
     ctx.lineWidth = s * 0.07
-    hexagon(ctx, x, y, s * (wide ? 0.24 : 0.32))
+    hexagonPath(ctx, x, y, s * (wide ? 0.24 : 0.32))
     ctx.stroke()
     ctx.beginPath()
     ctx.arc(x, y, s * 0.07, 0, Math.PI * 2)
@@ -353,35 +294,12 @@ function alertMark(ctx: Ctx2D, x: number, y: number, s: number, ink: string, pap
   ctx.restore()
 }
 
-/** The wax's device, small, flat: a disc of the name red with its beaded
- *  ring and the hexagon in the plate. What the back shows beside a reach
- *  that is posted. */
-function waxMark(ctx: Ctx2D, x: number, y: number, r: number, look: Look): void {
-  ctx.save()
-  ctx.fillStyle = look.nameRed
-  ctx.beginPath()
-  ctx.arc(x, y, r, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = look.plate
-  for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * Math.PI * 2
-    ctx.beginPath()
-    ctx.arc(x + r * 0.78 * Math.cos(a), y + r * 0.78 * Math.sin(a), r * 0.045, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  ctx.strokeStyle = look.plate
-  ctx.lineWidth = r * 0.1
-  hexagon(ctx, x, y, r * 0.42)
-  ctx.stroke()
-  ctx.restore()
-}
-
 // ── the card ──────────────────────────────────────────────────────────
 
 /** The card's face, as a press of the stamp left it. */
 export function paintFace(ctx: Ctx2D, W: number, H: number, look: Look, card: StampCard, maps: MaterialMaps | null): void {
   const cm = W / CARD.wide
-  paintStock(ctx, W, H, MATERIAL_TINT.paper.sheet, maps, cm * 3, look)
+  paintPaperStock(ctx, W, H, { tint: MATERIAL_TINT.paper.sheet, maps, across: cm * 3, lit: look })
   const laid = layFace(card, W, look, canvasMeasurer(ctx))
   paintPlaced(ctx, laid)
   // A short gilt rule under the question: decoration only.
@@ -398,26 +316,26 @@ export function paintFace(ctx: Ctx2D, W: number, H: number, look: Look, card: St
 }
 
 /** The card's back: the house's hexagon in the name red, the mark and the
- *  name of where the entry can be read now, and the wax's device beside them
+ *  name of where the entry can be read now, and the wax mark beside them
  *  where it is posted. Large things only: it is what a turned-down card
  *  shows, often small; drawn too small for its name to be read (`words`
  *  false), it shows the marks alone, larger, and the name is said instead. */
 export function paintBack(ctx: Ctx2D, W: number, H: number, look: Look, card: StampCard, maps: MaterialMaps | null, words = true): void {
-  paintStock(ctx, W, H, MATERIAL_TINT.paper.sheet, maps, (W / CARD.wide) * 3, look)
+  paintPaperStock(ctx, W, H, { tint: MATERIAL_TINT.paper.sheet, maps, across: (W / CARD.wide) * 3, lit: look })
   ctx.save()
   ctx.strokeStyle = look.nameRed
   ctx.lineWidth = W * 0.02
-  hexagon(ctx, W / 2, H * 0.15, W * 0.09)
+  hexagonPath(ctx, W / 2, H * 0.15, W * 0.09)
   ctx.stroke()
   ctx.fillStyle = look.nameRed
-  hexagon(ctx, W / 2, H * 0.15, W * 0.045)
+  hexagonPath(ctx, W / 2, H * 0.15, W * 0.045)
   ctx.fill()
   ctx.restore()
   const standing = card.standing
   const markX = standing.posted ? W * 0.4 : W / 2
   const markY = words ? H * 0.43 : H * 0.56
   paintReachMark(ctx, standing.reach, markX, markY, W * (words ? 0.36 : 0.5), look.inkLoud, standing.reach === 'published' && card.community)
-  if (standing.posted) waxMark(ctx, W * 0.72, markY, W * (words ? 0.12 : 0.15), look)
+  if (standing.posted) paintWax(ctx, W * 0.72, markY, W * (words ? 0.12 : 0.15), {}, { look })
   if (words) paintPlaced(ctx, layBack(card, W, H, look, canvasMeasurer(ctx)))
 }
 
@@ -439,7 +357,7 @@ function tokenPath(ctx: Ctx2D, plan: TokenPlan, W: number, H: number, inset: num
 export function paintToken(ctx: Ctx2D, W: number, H: number, look: Look, plan: TokenPlan, line: StampLine, publicReach: boolean, maps: MaterialMaps | null): void {
   const cm = W / plan.wide
   const stock = MATERIAL_TINT.paper[plan.stock]
-  paintStock(ctx, W, H, stock, maps, cm * 3, look, false)
+  paintPaperStock(ctx, W, H, { tint: stock, maps, across: cm * 3 })
   const at = (x: number, y: number): [number, number] => [(x + plan.wide / 2) * cm, (plan.tall / 2 - y) * cm]
   if (plan.shape === 'tag') {
     const [ex, ey] = at(EYELET.x, EYELET.y)
@@ -475,68 +393,3 @@ export function paintToken(ctx: Ctx2D, W: number, H: number, look: Look, plan: T
     tick(ctx, tx, ty, cm * 0.36, look.gilt)
   }
 }
-
-// ── the die and the wax ───────────────────────────────────────────────
-
-/** What the die carries and the wax shows: a beaded ring and, inside it,
- *  the participant's initials where their tile names some, else the house's
- *  hexagon. `field` is what it is pressed into, `raised` the device. The die
- *  carries it mirrored, so the wax reads it the right way round. */
-export function paintSeal(ctx: Ctx2D, S: number, field: string, raised: string, initials: string, mirrored: boolean, look: Look): void {
-  ctx.save()
-  ctx.clearRect?.(0, 0, S, S)
-  const r = S / 2
-  const gradient = ctx.createRadialGradient?.(r * 0.85, r * 0.8, r * 0.1, r, r, r)
-  if (gradient) {
-    gradient.addColorStop(0, soften(field, 0.12, look))
-    gradient.addColorStop(0.75, field)
-    gradient.addColorStop(1, deepen(field, 0.35, look))
-    ctx.fillStyle = gradient
-  } else ctx.fillStyle = field
-  ctx.fillRect(0, 0, S, S)
-  if (mirrored) {
-    ctx.translate(S, 0)
-    ctx.scale(-1, 1)
-  }
-  const shade = deepen(field, 0.45, look)
-  const raise = (paint: (ink: string) => void): void => {
-    ctx.save()
-    ctx.translate(S * 0.012, S * 0.016)
-    paint(shade)
-    ctx.restore()
-    paint(raised)
-  }
-  // The beaded ring.
-  raise(ink => {
-    ctx.fillStyle = ink
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * Math.PI * 2
-      ctx.beginPath()
-      ctx.arc(r + r * 0.78 * Math.cos(a), r + r * 0.78 * Math.sin(a), S * 0.022, 0, Math.PI * 2)
-      ctx.fill()
-    }
-  })
-  const letters = [...initials.trim()].slice(0, 3).join('')
-  raise(ink => {
-    if (letters) {
-      const size = S * (letters.length >= 3 ? 0.26 : letters.length === 2 ? 0.34 : 0.44)
-      ctx.font = `600 ${Math.round(size)}px ${fontFamily}`
-      ctx.fillStyle = ink
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(letters, r, r + size * 0.04)
-    } else {
-      ctx.strokeStyle = ink
-      ctx.lineWidth = S * 0.05
-      hexagon(ctx, r, r, S * 0.24)
-      ctx.stroke()
-      ctx.fillStyle = ink
-      hexagon(ctx, r, r, S * 0.11)
-      ctx.fill()
-    }
-  })
-  ctx.restore()
-}
-
-/** The serif the initials are cut in: the look's, as its titles are. */
-const fontFamily = TYPE_FAMILY.serif

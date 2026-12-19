@@ -34,8 +34,9 @@ import {
 import type { DecorScene } from '../../kit/scene.js'
 import { fragmentProblems, paths, shippedLocales, type Words } from '../../../journal/words/assemble-words.mjs'
 import { LOOK } from '../../look/journal-look.js'
+import { flatQuad } from '../../kit/parts/flat-quad.js'
 import {
-  STAMP_CARD, STAMP_SCHEMA, discArrays, fanArrays, makeStamp, quadArrays, stampDecor, turnedAlong, wallArrays, type StampInstance, type StampPart,
+  STAMP_CARD, STAMP_SCHEMA, discArrays, fanArrays, makeStamp, stampDecor, turnedAlong, wallArrays, type StampInstance, type StampPart,
 } from './stamp-decor.js'
 import { CARD, TOKENS, cardOutline, onCard, tokenOutline } from './stamp-layout.js'
 import { fitWords, layBack, layFace, layToken, wordsOf } from './stamp-paint.js'
@@ -728,7 +729,8 @@ describe('the stamp\'s news and its card', () => {
 
 describe('the stamp\'s shapes', () => {
   it('lays a picture upright on a quad facing the viewer, and across a disc', () => {
-    const quad = quadArrays(2, 1)
+    // A flat picture is the kit's one flat quad (kit/parts/flat-quad.ts).
+    const quad = flatQuad(2, 1)
     expect([...quad.normals]).toEqual([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1])
     // The picture's top (v = 0) is the quad's top.
     expect(quad.positions[1]).toBeGreaterThan(0)
@@ -976,6 +978,18 @@ describe('the stamp\'s directory', () => {
       const loads = loadedAtLoad(readFileSync(path, 'utf8'))
       expect(loads.filter(spec => spec === 'pixi.js' || spec.startsWith('@pixi/')), path).toEqual([])
     }
+  })
+
+  it('draws no wax, paper or hexagon of its own: the die and the wax are the kit\'s one wax mark', () => {
+    const paint = readFileSync(join(here, 'stamp-paint.ts'), 'utf8')
+    const decor = readFileSync(join(here, 'stamp-decor.ts'), 'utf8')
+    // The copies the audit named (documentation/journal-traits-and-units.md 2.5): gone.
+    for (const copy of [/function paintSeal\b/, /function waxMark\b/, /function paintStock\b/, /function hexagon\b/, /function fibreTile\b/]) expect(paint).not.toMatch(copy)
+    for (const copy of [/function waxProfile\b/, /function quadArrays\b/]) expect(decor).not.toMatch(copy)
+    // What stands in their place.
+    expect(paint).toMatch(/from '\.\.\/\.\.\/kit\/parts\/wax\/wax-paint\.js'/)
+    expect(decor).toMatch(/paintWaxFace\(ctx, w, dieMark\(\), \{ look, as: 'die', mirrored: true/)
+    expect(decor).toMatch(/waxPuddle\(\{ \.\.\.WAX, turns \}\)/)
   })
 
   it('holds no colour of its own: every colour is the look\'s', () => {
