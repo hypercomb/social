@@ -32,6 +32,7 @@ import { cigarKey } from './cigar.js'
 import { ParticipantDocument } from '../../preferences/participant-document.js'
 import { journalWord } from '../journal/words/journal-words.js'
 import { cigarWordsSpelled, makeCigarRecord, type CigarWords, type MadeCigarRecord } from './cigar-record.js'
+import { journalDoorRefuses } from '../journal/door/door-reads.js'
 import {
   catalogSourceKey,
   cigarsOfEntries,
@@ -129,6 +130,8 @@ export class CigarCatalogService extends EventTarget {
     const key = cigarKey(cigar)
     const existing = this.#cache.get(key)
     if (existing) return existing.sig
+    // A shell that only reads (a door) adds nothing.
+    if (journalDoorRefuses('catalog')) return ''
 
     const store = window.ioc.get<Store>('@hypercomb.social/Store')
     if (!store) return ''
@@ -208,6 +211,8 @@ export class CigarCatalogService extends EventTarget {
   readonly keep = async (written: CigarWords): Promise<MadeCigarRecord> => {
     const made = await makeCigarRecord(written)
     if (!made.ok) return made
+    // A shell that only reads (a door): the record is made, a pure hash of the words, and nothing is held or added.
+    if (journalDoorRefuses('catalog')) return made
     const held = store()
     if (held) await held.putResource(new Blob([exact(made.bytes)], { type: 'application/json' }))
     this.#hearMine({ sig: made.sig, record: made.record, written: cigarWordsSpelled(written), source: 'mine' })

@@ -71,6 +71,7 @@ import {
   type DecorArtifact, type DecorPropsOf, type DecorPropsSchema, type DecorRefusal,
   type DecorSettingsDocument, type DecorSettingsRead, type DecorSettingsReader, type DecorValue,
 } from '../decor.js'
+import { journalDoorRefuses } from '../../../journal/door/door-reads.js'
 
 // ── what it asks of the hive ──────────────────────────────────────────
 
@@ -426,7 +427,8 @@ export class DecorSettings implements DecorSettingsReader {
     const store = this.#services.store()
     const committer = this.#services.committer()
     const label = route.at(-1)
-    if (!store || !committer || !label) return { ok: false, why: 'unavailable' }
+    // A shell that only reads (a door: journal/door/door-reads.ts) keeps nothing.
+    if (!store || !committer || !label || journalDoorRefuses('setting')) return { ok: false, why: 'unavailable' }
     try {
       const signature = await store.putResource(new Blob([text], { type: 'application/json' }))
       if (!SIGNATURE.test(String(signature ?? ''))) return { ok: false, why: 'failed' }

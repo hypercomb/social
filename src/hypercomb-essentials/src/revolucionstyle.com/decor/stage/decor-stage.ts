@@ -495,6 +495,9 @@ interface Seated {
   sits: Sitting | null
   /** What its own seats asked for (`DecorSeat.asks`), by seat. */
   readonly asked: Map<string, Asked>
+  /** Set aside (`aside`): drawn nowhere, with no spot and no anchor, until
+   *  it is stood, given a spot or seated again. */
+  aside: boolean
 }
 
 /** A guest in a seat of another artifact. */
@@ -784,7 +787,36 @@ export class DecorStage {
     const rose = this.#rise(seat)
     seat.spot = { x: spot.x, y: spot.y, width: Math.max(1, spot.width) }
     seat.stand = null
+    this.#unaside(seat)
     if (rose) this.#tellSeat(seat)
+  }
+
+  /**
+   * Set an artifact aside: drawn nowhere, at no spot and no anchor, offering
+   * no spot (`spotOf` null, so the reach layer offers it no handle) and
+   * taking no share of the surface, until it is stood, given a spot or
+   * seated again. What a layout asks of a holder that has nothing to hold
+   * where it is laid (scene/seams/layout.ts, W3-R10): it is not taken away
+   * (its seats are still offered, a hand can still be given it), only not
+   * shown. A guest in it is stood back in the room first.
+   */
+  aside(name: string): void {
+    const seat = this.#named(name)
+    if (!seat || seat.aside) return
+    const rose = this.#rise(seat)
+    seat.spot = null
+    seat.stand = null
+    seat.near = null
+    seat.aside = true
+    seat.tilt.visible = false
+    if (rose) this.#tellSeat(seat)
+  }
+
+  /** Shown again: stood, given a spot or seated. */
+  #unaside(seat: Seated): void {
+    if (!seat.aside) return
+    seat.aside = false
+    seat.tilt.visible = true
   }
 
   /** Stand an artifact at an anchor of the setting: the `index`th of its row
@@ -798,6 +830,7 @@ export class DecorStage {
     const rose = this.#rise(seat)
     seat.stand = { anchor, index: Math.max(0, Math.floor(index)) }
     seat.spot = null
+    this.#unaside(seat)
     // Its handle says where it stands: told when that is somewhere else.
     if (anchor !== was || rose) this.#tellSeat(seat)
   }
@@ -1270,7 +1303,7 @@ export class DecorStage {
       name: artifact.name, artifact, made, tilt, turn, live: true, spot: null, stand, said: null,
       yaw, pitch, toYaw: yaw, toPitch: pitch, close: 1, toClose: 1,
       touched: false, still: false, carry: { x: 0, y: 0 }, carried: false, hovered: false, heldUp: false, props: null, told,
-      handle, near: null, root: view.root, sits: null, asked: new Map(),
+      handle, near: null, root: view.root, sits: null, asked: new Map(), aside: false,
     }
     told.seat = seat
     return seat
@@ -1301,6 +1334,8 @@ export class DecorStage {
       try { seat.made.set?.({ ...seat.props }) } catch (error) { console.warn(`[decor-stage] ${seat.name} could not be shown as it was:`, error) }
     }
     if (seat.said) seat.made.write?.(seat.said.words, seat.said.invitation)
+    // Made again set aside, where it was.
+    if (seat.aside) seat.tilt.visible = false
     return true
   }
 
@@ -1363,6 +1398,7 @@ export class DecorStage {
     guest.sits = { host, seat: name, node }
     guest.spot = null
     guest.stand = null
+    this.#unaside(guest)
     this.#noticeSeat(host, name, guest.name)
     this.#tellSeat(guest)
   }
@@ -1547,6 +1583,7 @@ export class DecorStage {
       const reach = this.#reach(seat, lens)
       return reach ? { x: reach.x, y: reach.y, width: reach.width } : null
     }
+    if (seat.aside) return null
     if (seat.spot) return seat.spot
     return seat.stand && this.#setting.anchors[seat.stand.anchor] ? this.#projected(seat, seat.stand, lens) : null
   }
@@ -1614,7 +1651,7 @@ export class DecorStage {
    *  by side, as large as fits. */
   #share(seats: readonly Seated[], index: number): DecorSpot {
     const { width, height } = this.#surface()
-    const unplaced = seats.filter(seat => !seat.spot && !seat.stand && !seat.sits)
+    const unplaced = seats.filter(seat => !seat.spot && !seat.stand && !seat.sits && !seat.aside)
     const column = width / Math.max(1, unplaced.length)
     const seat = seats[index]
     const at = unplaced.indexOf(seat)
@@ -1637,6 +1674,8 @@ export class DecorStage {
 
   /** Stand one artifact of a cast in the room itself, where it was placed. */
   #standIn(seat: Seated, seats: readonly Seated[], lens: StageLens): void {
+    // Set aside: drawn nowhere, so stood nowhere.
+    if (seat.aside) return
     const { width, height } = this.#surface()
     const index = seats.indexOf(seat)
     // World units to one CSS pixel, on the plane the artifacts stand on.
@@ -1707,6 +1746,8 @@ export class DecorStage {
       const host = this.#frameOf(sits.host, seats, lens)
       if (host) stood = frameToward(stood, frameWithin(host, this.#broughtFrame(guest, guest.near.spot, lens)), guest.near.amount)
     }
+    // A seat out of sight (`DecorSeat.stowed`): held there, drawn nowhere.
+    sits.node.visible = offered.stowed !== true
     sits.node.position.set(stood.at.x, stood.at.y, stood.at.z)
     sits.node.scale.set(stood.size, stood.size, stood.size)
     sits.node.quaternion = frameTurn(stood)
@@ -1911,6 +1952,8 @@ export class DecorStage {
         seat.spot = shown.spot
         seat.still = shown.still
         seat.props = shown.props
+        // Set aside as the first is: a still shows nothing the room does not.
+        if (shown.aside) { seat.aside = true; seat.tilt.visible = false }
         if (shown.said) seat.made.write?.(shown.said.words, shown.said.invitation)
         // Held up as the first is held: lifted where it is carried to, and
         // told it is carried, so a seal shows held over the sheet.

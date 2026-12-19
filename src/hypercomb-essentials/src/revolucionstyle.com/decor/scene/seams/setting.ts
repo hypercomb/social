@@ -110,14 +110,15 @@ import { SETTING_CHOOSE, SETTING_DEFAULT_ROOM, SETTING_KEYS, SETTING_RECORD, SET
 import {
   DecorStage, type DecorStageBringing, type DecorStageLent, type DecorStageResult,
 } from '../../stage/decor-stage.js'
-import { JOURNAL_LIMITS } from '../../../journal/entry/journal-document.js'
+import { JOURNAL_ENTRY_FIELDS, JOURNAL_LIMITS } from '../../../journal/entry/journal-document.js'
 import { JOURNAL_STORE_KEY, type JournalStore } from '../../../journal/entry/journal-store.js'
 import { RATINGS_DRAFT_PREFIX, markOf, ratingOfDraftWord } from '../../../journal/marks/rating-marks.js'
 import { journalWord } from '../../../journal/words/journal-words.js'
 import { chromeSheet, paintFrame } from '../chrome/chrome-sheet.js'
 import { takeEscape } from '../reach/reach-escape.js'
 import { sceneService } from '../scene-host.js'
-import { journalSubWordEffect, sceneEnglish, type JournalSubWordAsked, type SceneWordOwed } from '../sub-words.js'
+import { journalDoorRefuses } from '../../../journal/door/door-reads.js'
+import { journalSubWordEffect, sceneEnglish, type JournalSubWordAsked } from '../sub-words.js'
 import { en as SCENE_ENGLISH } from '../words/words.json'
 
 export type SceneStage = DecorStage
@@ -202,9 +203,9 @@ const STORE = '@hypercomb.social/Store'
 const SIGNATURE = /^[0-9a-f]{64}$/
 /** The entry's own fields a draft word keeps (journal-document.ts), beside
  *  the marks (`rating:<word>`). Each is the document's field of that name. */
-const ENTRY_CIGAR = 'cigar'
-const ENTRY_MINUTES = 'minutes'
-const ENTRY_PHOTOS = 'photos'
+const ENTRY_CIGAR = JOURNAL_ENTRY_FIELDS.cigar
+const ENTRY_MINUTES = JOURNAL_ENTRY_FIELDS.minutes
+const ENTRY_PHOTOS = JOURNAL_ENTRY_FIELDS.photos
 /** How long the entry must stand unchanged before a field is kept on it, so
  *  a keep of the page's words right before it is never written back over. */
 const ENTRY_QUIET_MS = 250
@@ -236,13 +237,11 @@ const names = (at: readonly string[]): string[] => at.map(segment => String(segm
 const pause = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 
 /** The room a word names, ready to stage, in an arrangement: the registry's,
- *  or the daylight desk. A room reader that takes no arrangement yet is
- *  handed none (settings/pick/setting-rooms.ts takes it once W3-R10 lands). */
-const roomOf = (word: string, arrangement = ''): SettingRoom =>
-  (settingRoom as (registered?: DecorSetting, arrangement?: string) => SettingRoom)(registry()?.setting(word), arrangement)
+ *  or the daylight desk. */
+const roomOf = (word: string, arrangement = ''): SettingRoom => settingRoom(registry()?.setting(word), arrangement)
 
 /** The arrangement the journal at `at` keeps on its `setting` tile, '' for
- *  none (or a tile whose schema does not take one yet). Never rejects. */
+ *  none. Never rejects. */
 async function arrangementAt(at: readonly string[]): Promise<string> {
   try {
     const kept = ((await decorSettings.read(at, SETTING_RECORD)).props as { readonly arrangement?: unknown }).arrangement
@@ -265,7 +264,7 @@ const sameLook = (a: Look, b: Look): boolean => (Object.keys(LOOK) as (keyof Loo
 
 /** A word of the scene's own, in the participant's language; its English
  *  where nobody has the word. */
-const sceneWord = (key: keyof typeof SCENE_ENGLISH | SceneWordOwed, params: Record<string, string> = {}): string => {
+const sceneWord = (key: keyof typeof SCENE_ENGLISH, params: Record<string, string> = {}): string => {
   const said = journalWord(key, params)
   if (said && said !== key) return said
   return sceneEnglish(SCENE_ENGLISH, key).replace(/\{([A-Za-z0-9_]+)\}/g, (all, token: string) => params[token] ?? all)
@@ -342,6 +341,8 @@ function closeChooser(): void {
 
 /** Keep the room chosen on the journal's tile, and say what came of it. */
 async function keepRoom(at: readonly string[], room: string): Promise<void> {
+  // A door reads only: a room tried there is not kept.
+  if (journalDoorRefuses('setting')) return
   const kept = await settingChoice.keep(at, room)
   const message = kept.saying
     ? settingsWord(kept.saying.key, kept.saying.params)
@@ -415,6 +416,7 @@ function levelOf(at: readonly string[], known: (word: string) => boolean): numbe
  *  making the tile on this ask where there is none and the participant
  *  stands on the journal (the shell's create makes it where they stand). */
 async function keepArrangement(room: readonly string[], arrangement: string, standsThere: boolean): Promise<{ kept: boolean; saying: string }> {
+  if (journalDoorRefuses('setting')) return { kept: false, saying: '' }
   const keep = () => decorSettings.keep(room, SETTING_RECORD, { arrangement })
   let kept = await keep()
   if (!kept.kept && kept.why === 'no-tile' && standsThere) {
@@ -455,8 +457,10 @@ async function spread(asked: JournalSubWordAsked | undefined, woke = false): Pro
   }
 }
 // The bus hands the last ask over before `on` returns: that one is the replay.
+// Heard once the scene has woken (this seam is the scene's, never a startup
+// bee: the generator lists a module that subscribes bare at its top level).
 let spreadReplaying = true
-EffectBus.on<JournalSubWordAsked>(journalSubWordEffect(SPREAD), asked => { void spread(asked, spreadReplaying) })
+void EffectBus.on<JournalSubWordAsked>(journalSubWordEffect(SPREAD), asked => { void spread(asked, spreadReplaying) })
 spreadReplaying = false
 
 // ── depth ─────────────────────────────────────────────────────────────
@@ -555,6 +559,7 @@ async function heldIn(room: readonly string[]): Promise<{ held: Map<string, Deco
  *  unchanged for a moment: never onto an entry read before a keep of its
  *  words landed, which would put the older words back. */
 async function keepIn(room: readonly string[], values: ReadonlyMap<string, readonly DecorValue[]>): Promise<void> {
+  if (journalDoorRefuses('keep')) return
   const store = sceneService<EntryStoreShape>(JOURNAL_STORE_KEY)
   if (!store || !room.length) return
   let read = await store.read(room)
@@ -708,7 +713,7 @@ function lending(lent: SceneStageLent, artifacts: readonly DecorArtifact[]): (wo
       back: () => lent.back(),
       draft,
       keep: props => {
-        if (!artifact) return
+        if (!artifact || journalDoorRefuses('keep')) return
         void decorSettings.keep(standsAt(depth, word), artifact, props).then(kept => {
           const saying = decorSettingsSaying(word, kept)
           if (saying) say(settingsWord(saying.key, saying.params))

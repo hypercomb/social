@@ -150,8 +150,9 @@ describe('the layout seam, in a room', () => {
       ['wax', { anchor: 'seal', index: 0 }],
       ['gold', { anchor: 'seal', index: 1 }],
     ])
-    // What waits on the shelf and the seals in their row are named; the rest are not.
-    expect(arranged.placements.filter(placed => placed.label).map(placed => placed.name)).toEqual(['lighter', 'wax', 'gold'])
+    // What waits on the shelf is named; the rest are not, and a seal wears
+    // its own tag (W3-R10), so it has no name beside it in its row either.
+    expect(arranged.placements.filter(placed => placed.label).map(placed => placed.name)).toEqual(['lighter'])
     expect(arranged.headerLeft).toBe((WIDTH - HEADER.width) / 2)
     expect(arranged.shelved).toBe(true)
   })
@@ -180,10 +181,13 @@ describe('the names on the shelf', () => {
 
   it('are said in the hive\'s language where the artifact gives a key, and as given otherwise', () => {
     vi.stubGlobal('ioc', { get: () => ({ t: (key: string) => key === 'journal.artifact.wax.label' ? 'Cera' : key }) })
+    // Tools past the one place the room keeps for a tool, so they wait on
+    // the shelf, named (a seal wears its own tag and is named by none).
     const { room, host } = roomInTheSetting({
-      wax: { role: 'seal', label: 'Wax', labelKey: 'journal.artifact.wax.label' },
-      gold: { role: 'seal', label: 'Gold', labelKey: 'journal.artifact.unknown' },
-      band: { role: 'seal', label: 'Band' },
+      cutter: { role: 'tool' },
+      wax: { role: 'tool', label: 'Wax', labelKey: 'journal.artifact.wax.label' },
+      gold: { role: 'tool', label: 'Gold', labelKey: 'journal.artifact.unknown' },
+      band: { role: 'tool', label: 'Band' },
     })
     sceneLayout.show(room, sceneLayout.arrange(room)!, new Map())
     expect([...host.querySelectorAll('.hc-journal-scene-aspect')].map(label => label.textContent)).toEqual(['Cera', 'Gold', 'Band'])

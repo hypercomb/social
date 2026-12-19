@@ -229,10 +229,13 @@ describe('a lone artifact', () => {
     spotNear(stage, 'scroll', [720, 450, Math.min(1440 * 0.8, 900 * 0.8 * (13 / 13.6))])
   })
 
-  it('fills the room when the tile is the cigar, no wider than four fifths of the page', async () => {
+  // The cigar's tile shows its depth since W3-R20: its picker, the humidor,
+  // alone (kit/decor.ts `depth`: another's word shows that one).
+  it('fills the room when the tile is the cigar, with its picker, no wider than four fifths of the page', async () => {
     const { stage } = await sceneAt({ width: 1440, height: 900 }, { width: 240, height: 87 }, [...JOURNAL, 'cigar'])
-    expect(stage.names).toEqual(['cigar'])
-    spotNear(stage, 'cigar', [720, 450, 1440 * 0.8])
+    expect(stage.names).toEqual(['humidor'])
+    // Deeper than it is wide, the room's height bounds it before four fifths of its width do.
+    spotNear(stage, 'humidor', [720, 450, 720])
   })
 
   it('lays the writing box over a lone scroll\'s page', async () => {

@@ -91,6 +91,19 @@ export class SettingChoice {
     return room
   }
 
+  /** The arrangement the journal at `at` asks of its room: its `setting`
+   *  tile's `arrangement` (the daylight desk keeps `composed`, jwize's
+   *  composition, and `set-out`, the full desk), '' where it asks none or
+   *  the tile cannot be read; the room then opens in its own default. */
+  async arrangement(at: readonly string[]): Promise<string> {
+    try {
+      const asked = ((await this.#settings.read(at, SETTING_RECORD)).props as { readonly arrangement?: unknown }).arrangement
+      return typeof asked === 'string' ? asked.trim() : ''
+    } catch {
+      return ''
+    }
+  }
+
   /** Keep `room` as the journal's own, on its `setting` tile, making the tile
    *  first where there is none. Watchers hear the journal when it changed. */
   async keep(at: readonly string[], room: string): Promise<SettingKept> {
@@ -118,7 +131,7 @@ export class SettingChoice {
     try {
       return await this.#settings.keep(route, SETTING_RECORD, { room })
     } catch {
-      return { kept: false, why: 'failed', refused: [], props: { room: this.known(route) ?? SETTING_DEFAULT_ROOM } }
+      return { kept: false, why: 'failed', refused: [], props: { room: this.known(route) ?? SETTING_DEFAULT_ROOM, arrangement: '', out: '' } }
     }
   }
 }

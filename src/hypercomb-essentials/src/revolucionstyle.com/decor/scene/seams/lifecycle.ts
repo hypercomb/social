@@ -19,8 +19,9 @@
 //     `armWayBack`). The scene only learns where it was entered.
 //   - The word, the header toggle, a tile that opens as a journal: the scene
 //     comes up where the participant stands; leaving stays put.
-//   - A published door whose root opens as the journal: the page IS the
-//     site. There is no hive behind it to go back to, so at the door's root
+//   - A door whose root opens as the journal (a published door, or a shell
+//     started read-only; the door's own answer, journal/door/
+//     door-standing.ts): the page IS the site. There is no hive behind it to go back to, so at the door's root
 //     there is no way out (no close control, Escape and the back gesture
 //     change nothing); below it, back steps up toward it. What the root
 //     opens as is the hive's own answer (`defaultViewWithinSegments`, the
@@ -52,17 +53,14 @@
 // `arrival` names the rest, by IoC key, and never a sleeping bee's.
 
 import { EffectBus } from '@hypercomb/core'
-import { defaultViewWithinSegments } from '../../../../commands/decoration-kind-index.js'
 import type { BackGesture, BackGestureEntry } from '../../../../navigation/back-gesture.service.js'
 import { HEXAGONS, sameSegments, viewExitTarget, type ViewSpawn } from '../../../../presentation/tiles/view-spawn.js'
-import { isPublishedVisitorShell } from '../../../../sharing/behavior-enablement.js'
+import { journalDoorStanding } from '../../../journal/door/door-standing.js'
 import { JOURNAL_VIEW } from '../../kit/decor.js'
 import { sceneService } from '../scene-host.js'
 
 /** The effect a tile is asked to open as a view on. */
 const OPEN_FOR_TILE = 'view:open-for-tile'
-/** Where a published door says its creation is mounted (the visit engine). */
-const PREVIEW_MODE = 'preview:mode'
 /** A stamped ask older than this is the bus replaying it, not a press. */
 const FRESH_MS = 5_000
 
@@ -105,27 +103,24 @@ interface Session {
 // session the mode change begins.
 let session: Session | null = null
 let asked: { to: string[]; spawn: ViewSpawn; at: number } | null = null
-/** The published door's root, when this shell is one and says where. */
-let door: string[] | null = null
 /** A way back still owed after the journal gave way to another face: paid
  *  when the hexagons come up, taken up again if the journal does. */
 let owed: { session: Session; disarm: () => void } | null = null
 
-/** The root of a published door whose root opens as the journal: the page
- *  IS the site, there is nothing behind it. The root is as deep as the
- *  publisher's mount (the visit engine says where), else the first level, as
- *  the other door views read it. Null anywhere else, a door whose root opens
- *  as another face included: there the journal is only a way in. */
+/** The root of a door whose root opens as the journal: the page IS the
+ *  site, there is nothing behind it. The door's own answer (journal/door/
+ *  door-standing.ts): a published door or a shell started read-only, its
+ *  root as deep as the publisher's mount (the visit engine says where),
+ *  else the first level. Null anywhere else, a door whose root opens as
+ *  another face included: there the journal is only a way in. */
 function sealedRoot(at: readonly string[]): string[] | null {
-  if (!isPublishedVisitorShell()) return null
-  const root = door ?? at.slice(0, 1)
-  return defaultViewWithinSegments(root) === JOURNAL_VIEW ? root : null
+  const standing = journalDoorStanding(at)
+  return standing.own && standing.root ? [...standing.root] : null
 }
 
 /** At the root of a door the journal is the face of: no way out. */
 function atDoorRoot(at: readonly string[]): boolean {
-  const root = sealedRoot(at)
-  return !!root && at.length <= root.length
+  return journalDoorStanding(at).sealed
 }
 
 /** The level back stops at: the root of a door the journal is the face of,
@@ -302,8 +297,10 @@ export const sceneLifecycle: SceneLifecycle = {
     '@revolucionstyle.com/HeaderDecorDrone',
     '@revolucionstyle.com/PenDecorDrone',
     '@revolucionstyle.com/AshtrayDecorDrone',
+    '@revolucionstyle.com/BoxDecorDrone',
     '@revolucionstyle.com/BrandDecorDrone',
     '@revolucionstyle.com/CutterDecorDrone',
+    '@revolucionstyle.com/DrawerDecorDrone',
     '@revolucionstyle.com/FlavourWheelDecorDrone',
     '@revolucionstyle.com/GlassDecorDrone',
     '@revolucionstyle.com/HumidorDecorDrone',
@@ -314,7 +311,10 @@ export const sceneLifecycle: SceneLifecycle = {
     '@revolucionstyle.com/SheafDecorDrone',
     '@revolucionstyle.com/StampDecorDrone',
     '@revolucionstyle.com/TimepieceDecorDrone',
+    '@revolucionstyle.com/TrayDecorDrone',
     '@revolucionstyle.com/DaylightDeskSettingDrone',
+    '@revolucionstyle.com/HumidorRoomSettingDrone',
+    '@revolucionstyle.com/TerraceSettingDrone',
     '@revolucionstyle.com/SettingPickDrone',
     '@diamondcoreprocessor.com/TraitQueenBee',
   ]),
@@ -375,11 +375,6 @@ export const sceneLifecycle: SceneLifecycle = {
     }
     const backOff = sceneService<BackGesture>('@diamondcoreprocessor.com/BackGesture')?.register(entry) ?? null
 
-    const doorOff = EffectBus.on<{ active?: boolean; segments?: unknown } | null>(PREVIEW_MODE, preview => {
-      const root = preview?.active ? names(preview.segments) : []
-      door = root.length ? root : null
-    })
-
     // Woken by the mode itself: the session began before the scene listened.
     if (vm?.mode === JOURNAL_VIEW && !session) begin()
 
@@ -392,14 +387,12 @@ export const sceneLifecycle: SceneLifecycle = {
       vm?.removeEventListener('change', scene.change)
       window.removeEventListener('keydown', key, true)
       backOff?.()
-      doorOff()
       askOff()
       // A way back owed across another face stays armed: it is the hive's
       // exit that pays it, not the scene's (the icon dispatcher's holds the
       // same way).
       session = null
       asked = null
-      door = null
     }
   },
 }

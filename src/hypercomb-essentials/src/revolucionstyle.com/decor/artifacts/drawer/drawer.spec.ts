@@ -142,6 +142,10 @@ describe('the drawer\'s places', () => {
     const caseFront = drawerAt(layout, 1).caseY + body.y
     const showing = drawer.seats.slice(0, layout.perPage), hidden = drawer.seats.slice(layout.perPage)
     for (const seat of showing) expect(seat.at.y + seat.room.y / 2, seat.name).toBeLessThanOrEqual(caseFront + 1e-9)
+    // What lies on a page that does not show is stowed: held, drawn nowhere,
+    // so the second page's places never stand over the first's (W3-R10).
+    expect(showing.every(seat => !seat.stowed)).toBe(true)
+    expect(hidden.every(seat => seat.stowed === true)).toBe(true)
     for (const seat of hidden) {
       expect(seat.at.y - seat.room.y / 2, seat.name).toBeGreaterThanOrEqual(caseFront - 1e-9)
       expect(seat.at.z - body.z).toBeLessThan(DRAWER_CASE_TOP - DRAWER.case.top)

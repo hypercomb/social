@@ -55,8 +55,11 @@ export const sceneNarrow: SceneNarrow = {
 
     // Everything the layout placed, in the order it placed them, and then
     // anything on the stage it did not, so nothing is left where it was.
+    // What the layout set aside (a holder with nothing to hold, W3-R10) is
+    // laid in no row; the rest of what stands is.
+    const aside = arrangement.aside ?? []
     const order: string[] = arrangement.placements.map(placed => placed.name)
-    for (const name of room.stage.names) if (!order.includes(name)) order.push(name)
+    for (const name of room.stage.names) if (!order.includes(name) && !aside.includes(name)) order.push(name)
     const things: NarrowThing[] = []
     for (const name of order) {
       const shape = room.stage.shape(name)
@@ -84,6 +87,7 @@ export const sceneNarrow: SceneNarrow = {
       headerLeft: plan.headerLeft,
       placements: [...plan.spots.map(({ name, spot }) => ({ name, spot })), ...kept],
       shelved: true,
+      ...(aside.length ? { aside } : {}),
     }
   },
 }

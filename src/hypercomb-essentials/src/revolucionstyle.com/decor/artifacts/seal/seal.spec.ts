@@ -563,10 +563,11 @@ describe('the tag a seal wears', () => {
     expect(paintSealTag('Draw', LOOK, { px: 96 })).toBeNull()
   })
 
-  it('is the only file of the seal\'s own that paints a word: its face never does', () => {
+  it('paints no word of its own: its tag is the kit\'s paper tag, painted by the kit\'s painter (W3-R03)', () => {
     const painters = readdirSync(here).filter(name => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
       .filter(name => /fillText|strokeText/.test(readFileSync(join(here, name), 'utf8')))
-    expect(painters).toEqual(['seal-tag.ts'])
+    expect(painters).toEqual([])
+    expect(readFileSync(join(here, 'seal-tag.ts'), 'utf8')).toMatch(/\bpaintTag\(/)
   })
 
   it('lies turned as it fell in the box, and turned eight to twelve degrees when it is laid out by hand', () => {
@@ -850,7 +851,7 @@ describe('pressed or set down, a seal\'s answers open through the choices seam',
       // other flavour data, and no flavour written in it.
       expect(named(code).filter(spec => /flavor-data|flavour-starter|\.json$/.test(spec))).toEqual(['../../../../wheel/flavor-data.js'])
       expect(code).not.toMatch(/FLAVOR_CATEGORIES|FLAVOUR_STARTER/)
-      expect(code).toMatch(/FLAVOR_INDEX\.values\(\)/)
+      expect(code).toMatch(/choices:\s*flavourAnswers\b/)
       for (const value of FLAVOUR_STARTER.values) expect(code, value.id).not.toContain(`'${value.id}'`)
       // No label or id of the wheel's is anywhere in the seals' words.
       const english = JSON.stringify((FRAGMENT as Record<string, unknown>)['en'])

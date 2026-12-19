@@ -146,6 +146,9 @@ import { makeCigarRecord, type CigarWords } from '../../../cigar/cigar-record.js
 import {
   CIGAR_DEFAULT_SHADE, CIGAR_VITOLAS, CIGAR_VITOLA_SIZES, cigarFormOf, shadeOf, type CigarShade, type CigarVitola,
 } from '../../../cigar/cigar-form.js'
+import { CIGAR_OFFER_KEYS } from '../../../journal/choices/cigar-offer.js'
+import { cigarOfferWord } from '../../../journal/choices/cigar-chooser.js'
+import { houseCigars, houseOffered, type HouseCigar } from '../../../journal/choices/house-cigars.js'
 import { catalogHeld, catalogNow, humidorCatalog, type HumidorCatalog } from './humidor-catalog.js'
 import { cigarBandFoot, paintChart } from './humidor-chart.js'
 import {
@@ -496,8 +499,12 @@ export async function humidorRecordWords(cigar: CatalogCigar): Promise<CigarWord
   return null
 }
 
-/** The aspect, asking the hive's catalog (or the one handed in, for a spec). */
-export function humidorAspect(catalogOf: () => HumidorCatalog | null = humidorCatalog): HumidorAspect {
+/** The aspect, asking the hive's catalog (or the one handed in, for a spec),
+ *  and the house's examples where that catalog holds no cigar yet. */
+export function humidorAspect(
+  catalogOf: () => HumidorCatalog | null = humidorCatalog,
+  houseOf: () => Promise<readonly HouseCigar[]> = houseCigars,
+): HumidorAspect {
   // Every cigar dealt as a card, by its signature: a card chosen after the
   // catalog let it go is still that cigar.
   const dealt = new Map<string, CatalogCigar>()
@@ -521,9 +528,19 @@ export function humidorAspect(catalogOf: () => HumidorCatalog | null = humidorCa
     return cards
   }
   const choices = async (): Promise<HumidorCard[]> => {
-    const catalog = await catalogNow(catalogOf())
+    const source = catalogOf()
+    const catalog = await catalogNow(source)
     deal(catalog)
-    return humidorCards(catalog, humidorWord)
+    if (catalog.length || !source) return humidorCards(catalog, humidorWord)
+    // An empty humidor is not a bare box: it offers the house's own examples
+    // (journal/choices/house-cigars.ts, D-31), each saying it is one where a
+    // card says where it came from. Chosen, one is the participant's.
+    let house: readonly HouseCigar[] = []
+    try { house = await houseOf() } catch { house = [] }
+    const examples = house.map(houseOffered)
+    deal(examples)
+    const note = cigarOfferWord(CIGAR_OFFER_KEYS.house)
+    return examples.map(cigar => humidorCard(cigar, humidorWord, note))
   }
   return Object.freeze({
     part: humidorEnglish(HUMIDOR_KEYS.part),

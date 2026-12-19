@@ -76,6 +76,7 @@ import { CHOICE_LIST_KIND, type StarterList, type StarterValue } from '../../../
 import { foldValue, isValueId } from '../../../cigar/cigar-words.js'
 import { journalWord } from '../../../journal/words/journal-words.js'
 import { sceneService } from '../scene-host.js'
+import { journalDoorRefuses } from '../../../journal/door/door-reads.js'
 import { en as ENGLISH } from './draft/words/words.json'
 
 type NoteShape = { id: string; text: string }
@@ -272,6 +273,8 @@ class EntryDraft implements SceneDraft {
    *  entry the words were written for. Whether there is anything to keep is
    *  settled when the keep runs, against what has landed by then. */
   keep(name: string, text: string): Promise<void> {
+    // A door reads only: nothing written there is kept.
+    if (journalDoorRefuses('keep')) return Promise.resolve()
     // What the page says now is known at once; what is kept follows.
     this.#written.set(name, text)
     let seen = this.#seen.get(name)

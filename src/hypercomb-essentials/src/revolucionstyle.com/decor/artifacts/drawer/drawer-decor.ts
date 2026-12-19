@@ -155,6 +155,10 @@ export function drawerSeats(layout: DrawerLayout, takes: string, centre: { reado
     room,
     by: { z: -1 },
     ...taking,
+    // The pages that do not show lie inside the case, where the page that
+    // shows lies when it is pushed in: what sits there is not drawn, so a
+    // second page never stands over the first.
+    ...(cell.page === page ? {} : { stowed: true }),
   }))
 }
 

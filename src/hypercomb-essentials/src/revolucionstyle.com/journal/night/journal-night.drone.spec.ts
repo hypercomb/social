@@ -225,7 +225,7 @@ describe('the build lets the bee sleep', () => {
     const { effectSleeper } = await import(/* @vite-ignore */ classifier) as { effectSleeper: Judge }
     const own = 'journal-night.drone.ts'
     const others = new Map(readdirSync(here)
-      .filter(name => name.endsWith('.ts') && !name.endsWith('.spec.ts') && name !== own)
+      .filter(name => name.endsWith('.ts') && !name.endsWith('.spec.ts') && name !== own && name !== 'index.ts') // index.ts: the generator's barrel, when it has run
       .map(name => [`revolucionstyle.com/journal/night/${name}`, readFileSync(join(here, name), 'utf8')] as const))
     expect(others.size, 'the night\'s rules and flows are read beside it').toBe(2)
     const verdict = effectSleeper(`revolucionstyle.com/journal/night/${own}`, readFileSync(join(here, own), 'utf8'), others)

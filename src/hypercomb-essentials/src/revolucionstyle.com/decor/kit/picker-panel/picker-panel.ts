@@ -61,7 +61,8 @@
 // anything behind it.
 //
 // TOUCH. Every card and control is at least 2.75rem each way. A press
-// chooses; a press anywhere outside the drawer is "that will do" (`away`).
+// chooses; a press anywhere outside the drawer is "that will do" (`away`),
+// and so is a tap on its brass pull: the drawer is pushed in by its pull.
 //
 // VALUES (CT6). An answer keeps its starter id when it has one; words written
 // are offered as an answer of their own unless they already name one, in
@@ -754,6 +755,16 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
   }
   window.addEventListener('pointerdown', outside, true)
 
+  // A tap on the pull pushes the drawer in: "that will do", by touch as by
+  // the mouse (the pull is wood, not a control the keys reach; Escape is).
+  let pushed = false
+  pull.addEventListener('click', () => {
+    if (pushed || !open || !panel.isConnected) return
+    pushed = true
+    window.removeEventListener('pointerdown', outside, true)
+    ask.away()
+  })
+
   const before = document.activeElement as HTMLElement | null
   host.appendChild(panel)
   filter()
@@ -864,7 +875,8 @@ ${P}-search::-webkit-search-cancel-button,${P}-search::-webkit-search-decoration
 ${P}-search::placeholder{color:${role('inkQuiet')};opacity:1}
 ${P}-search:focus{${ring(`${EDGE},${lift('rest')}`)}}
 ${P}-list{position:relative;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0;padding:${r(SPACE.xs)} ${r(SPACE.md)} ${r(SPACE.lg)};border-radius:${RADIUS.control};background-color:${role('sunk')};background-image:radial-gradient(130% 90% at 18% 0%,${veil(role('plate'), 55)} 0%,transparent 62%);box-shadow:inset 0 ${r(0.3125)} ${r(SPACE.md)} -${r(0.125)} ${shade(0.26)},inset 0 ${r(SPACE.hair)} ${r(0.125)} ${shade(0.2)},inset 0 -${r(SPACE.hair)} 0 ${veil(WOOD.pale, 60)};animation:hc-journal-picker-slide ${SETTLE} ${ARRIVE} backwards;animation-delay:${Math.round(MOTION.state * 0.6)}ms}
-${P}-pull{position:relative;flex:none;height:${r(1.625)};margin:0 -${RIM};box-shadow:inset 0 ${r(0.125)} ${r(0.1875)} -${r(SPACE.hair)} ${shade(0.3)},inset 0 -${r(SPACE.hair)} 0 ${veil(WOOD.walnut, 55)}}
+${P}-pull{position:relative;flex:none;height:${r(1.625)};cursor:pointer;touch-action:manipulation;margin:0 -${RIM};box-shadow:inset 0 ${r(0.125)} ${r(0.1875)} -${r(SPACE.hair)} ${shade(0.3)},inset 0 -${r(SPACE.hair)} 0 ${veil(WOOD.walnut, 55)}}
+${P}-pull::before{content:"";position:absolute;left:0;right:0;top:-${r(0.5625)};bottom:-${r(0.5625)}}
 ${P}-pull::after{content:"";position:absolute;left:50%;top:50%;width:${r(3.5)};height:${r(SPACE.sm)};margin:-${r(0.1875)} 0 0 -${r(1.75)};border-radius:${RADIUS.pill};background-image:${BRASS_BAR};box-shadow:${r(SPACE.hair)} ${r(0.125)} ${r(0.1875)} ${shade(0.35)}}
 ${P}-section{position:relative;margin-top:${r(SPACE.md)}}
 ${P}-heading{position:relative;display:block;width:max-content;max-width:100%;box-sizing:border-box;margin:0;padding:0 ${r(SPACE.xs)} ${r(SPACE.hair * 2)};background-image:${PENCIL};background-size:100% ${r(SPACE.hair)};background-position:0 100%;background-repeat:no-repeat;font:${fontOf(NOTE)};letter-spacing:${r(NOTE.size * (NOTE.tracking ?? 0))};color:${role('inkPlain')};overflow-wrap:anywhere;transform:rotate(-1.5deg);transform-origin:0 100%}

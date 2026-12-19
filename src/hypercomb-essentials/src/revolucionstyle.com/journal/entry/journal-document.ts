@@ -90,6 +90,11 @@ export const JOURNAL_KEY = 'journal'
 /** The layer slot holding the entry document's signature, newest last. Names only: the entry store declares it. */
 export const JOURNAL_SLOT = 'journal'
 
+/** The entry's own fields a page or the scene sets by name, beside its words:
+ *  the cigar smoked (a record's signature), the minutes it lasted, the photos.
+ *  Named here, where the document is, so nothing else spells them. */
+export const JOURNAL_ENTRY_FIELDS = Object.freeze({ cigar: 'cigar', minutes: 'minutes', photos: 'photos' } as const)
+
 export const JOURNAL_LIMITS = Object.freeze({
   /** A held document, in bytes. */
   documentBytes: 32 * 1024,

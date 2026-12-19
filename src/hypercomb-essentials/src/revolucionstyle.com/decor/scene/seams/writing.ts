@@ -8,6 +8,7 @@
 // is written on. A tool that asks to write (the pen, which has no page) opens
 // it on the room's surface, and is told it is set down when it closes (W2-CT).
 
+import { journalDoorRefuses } from '../../../journal/door/door-reads.js'
 import { WritingDesk, writingInvitation, type WritingScene } from '../writing/writing-desk.js'
 
 /** The box a scene writes with, as the scene uses it. */
@@ -21,6 +22,18 @@ export interface SceneWriting {
 }
 
 export const sceneWriting: SceneWriting = {
-  invitation: writingInvitation,
-  desk: scene => new WritingDesk(scene),
+  // A door reads only (journal/door/door-reads.ts): an empty page invites
+  // nothing there, and the pen opens no box.
+  invitation: () => (journalDoorRefuses('write') ? '' : writingInvitation()),
+  desk: scene => {
+    const desk = new WritingDesk(scene)
+    return {
+      get holding() { return desk.holding },
+      get open() { return desk.open },
+      write: (...args: Parameters<WritingDesk['write']>) => { if (!journalDoorRefuses('write')) desk.write(...args) },
+      seat: () => desk.seat(),
+      blur: () => desk.blur(),
+      drop: () => desk.drop(),
+    }
+  },
 }

@@ -439,7 +439,7 @@ const HIVE: SceneStillIo = {
   },
   parts: (registry, at, wanted) => stillParts(registry, at, wanted),
   setup: async (at, registry, parts) => {
-    const room = settingRoom(registry.setting(await settingChoice.read(at)))
+    const room = settingRoom(registry.setting(await settingChoice.read(at)), await settingChoice.arrangement(at))
     return room.setup(await import('@pixi/3d'), parts.map(part => part.artifact))
   },
   take: (setup, parts, options) => takeStill(setup, parts, options),

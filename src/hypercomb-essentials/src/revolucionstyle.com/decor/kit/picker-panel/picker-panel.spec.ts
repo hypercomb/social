@@ -638,6 +638,15 @@ describe('by touch alone', () => {
     press(host)
     expect(aways).toBe(1)
   })
+  it('is pushed in by a tap on its pull, once (MS2 defect 4)', () => {
+    open()
+    const pull = el().querySelector('.hc-journal-picker-pull') as HTMLElement
+    press(pull)
+    expect(aways).toBe(0)
+    pull.click()
+    pull.click()
+    expect(aways).toBe(1)
+  })
 })
 
 // ── where it comes up ─────────────────────────────────────────────────

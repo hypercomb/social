@@ -67,24 +67,6 @@ export function journalSubWordAt(): number {
   return lastAt
 }
 
-// THE SCENE'S WORDS STILL OWED TO ITS FRAGMENT. `posts` and `spread` say seven
-// words the scene's fragment (words/words.json) does not hold yet: that file
-// is not this package's to write, so their text in all fourteen locales waits
-// for the words steward (.tmp/W3-R20/scene-words-7-keys.patch). Until it lands
-// a reader of these keys asks the fragment loosely and falls back to the key;
-// once it lands, the fragment answers and this list can go.
-export const SCENE_WORDS_OWED = [
-  'journal.scene.example.posts',
-  'journal.scene.example.spread',
-  'journal.scene.posts.first',
-  'journal.scene.spread.out',
-  'journal.scene.spread.composed',
-  'journal.scene.spread.root',
-  'journal.scene.spread.unkept',
-] as const
-
-export type SceneWordOwed = typeof SCENE_WORDS_OWED[number]
-
-/** A scene word's English from its fragment, or the key itself while the
- *  fragment does not hold it yet (SCENE_WORDS_OWED). */
+/** A scene word's English from its fragment, or the key itself where the
+ *  fragment holds none. */
 export const sceneEnglish = (fragment: Readonly<Record<string, string>>, key: string): string => fragment[key] ?? key

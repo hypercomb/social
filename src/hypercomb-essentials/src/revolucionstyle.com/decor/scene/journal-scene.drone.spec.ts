@@ -153,11 +153,14 @@ describe('the barrels the generator writes', () => {
     // Every artifact and every setting directory with a bee, read from the
     // tree: a new one is started by its own bee once the generator lists
     // it, with no list here to edit.
-    const bees = (folder: 'artifacts' | 'settings'): string[] => readdirSync(join(DECOR, folder), { withFileTypes: true })
+    const bees = (folder: 'artifacts' | 'settings' | 'kit/parts'): string[] => readdirSync(join(DECOR, folder), { withFileTypes: true })
       .filter(entry => entry.isDirectory() && existsSync(join(DECOR, folder, entry.name, `${entry.name}.drone.ts`)))
       .map(entry => `${folder}/${entry.name}/${entry.name}.drone`)
     const artifacts = bees('artifacts')
     const settings = bees('settings')
+    // A part of the kit that stands on a tile of its own (the band, the card,
+    // the tag, the wax: W3-R03..R07, D-38) offers its word by its own bee too.
+    const parts = bees('kit/parts')
     // The reading saw the artifacts the carve made, and the room the journal
     // opens in (W1-19), which adds itself to the registry from its own bee.
     expect(artifacts).toEqual(expect.arrayContaining(['cigar', 'scroll', 'seal'].map(word => `artifacts/${word}/${word}.drone`)))
@@ -165,6 +168,7 @@ describe('the barrels the generator writes', () => {
     expect(named.sort()).toEqual([
       ...artifacts,
       ...settings,
+      ...parts,
       'kit/registry.drone',
       // The word, and the bee that wires it and the view the hive lists.
       'scene/word/journal-word.drone',
@@ -558,8 +562,9 @@ describe('the scene, lent to its artifacts and stepped into (W3-R20)', () => {
     const cigar = handed.lend!('cigar')!
     const scroll = handed.lend!('scroll')!
     expect(cigar.level).toBe(0)
-    // The cigar states no depth: its press is its own.
-    expect(cigar.enter!()).toBe(false)
+    // The scroll states no depth: its press is its own. (The cigar's depth
+    // is its picker, the humidor, since W3-R20: its press steps in.)
+    expect(scroll.enter!()).toBe(false)
     expect(typeof cigar.back).toBe('function')
     expect(typeof cigar.keep).toBe('function')
     expect(await cigar.resource!('not a signature')).toBeNull()

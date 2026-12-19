@@ -104,6 +104,8 @@ export interface EntryTableActions {
   write?(): void
   hide?(card: WallCard): void
   open?(card: WallCard): void
+  /** Can this card be opened here: where it answers false, `open` is not offered on it. */
+  openable?(card: WallCard): boolean
   want?(card: WallCard): void
   /** Open the flavour wheel as the table's filter, rising from the press. */
   flavour?(from: HTMLElement): void
@@ -631,7 +633,7 @@ export function entryTable(
       acts.append(tag)
       return acts
     }
-    if (actions.open) acts.append(actTag('open', say('journal.wall.door.open'), 'open', () => actions.open?.(row)).tag)
+    if (actions.open && actions.openable?.(row) !== false) acts.append(actTag('open', say('journal.wall.door.open'), 'open', () => actions.open?.(row)).tag)
     if (row.posted && actions.hide) {
       const note = make('p', `${R}-acts-note`, say('journal.wall.card.hide-note', { page: row.hosts[0] ?? row.posted.page }))
       note.id = `${R}-note-${++described}`

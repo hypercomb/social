@@ -30,6 +30,8 @@
 // scripts/source-filters.ts isSpecFile, doctrine.spec.ts isSource).
 
 import { createHash } from 'node:crypto'
+import type { CatalogCigar } from '../../cigar/catalog-sources.js'
+import { makeCigarRecord } from '../../cigar/cigar-record.js'
 
 // ── small things ──────────────────────────────────────────────────────
 
@@ -408,10 +410,21 @@ export interface FakeCigar {
   brand: string; line: string; name: string; vitola: string; wrapper: string; origin: string; strength: string
 }
 
+/** The hive's cigar catalog as the humidor asks it (humidor-catalog.ts):
+ *  each cigar listed is a record of the participant's own, by its signature,
+ *  made from its words when the catalog is first read. */
 export class FakeCatalog {
-  constructor(readonly cigars: FakeCigar[]) {}
-  async load(): Promise<void> { /* kept already */ }
-  search(_query: string): FakeCigar[] { return [...this.cigars] }
+  #held: CatalogCigar[] = []
+  constructor(readonly listed: FakeCigar[]) {}
+  async load(): Promise<void> {
+    if (this.#held.length) return
+    for (const one of this.listed) {
+      const words = { brand: one.brand, line: `${one.line} ${one.name}`, vitola: one.vitola, wrapper: one.wrapper, origin: one.origin }
+      const made = await makeCigarRecord(words)
+      if (made.ok) this.#held.push({ sig: made.sig, record: made.record, written: words, sources: ['mine'], hosts: [] })
+    }
+  }
+  cigars(_query?: string): readonly CatalogCigar[] { return [...this.#held] }
 }
 
 export class FakeI18n {

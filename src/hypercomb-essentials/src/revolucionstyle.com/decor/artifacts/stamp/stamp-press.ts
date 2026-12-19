@@ -16,7 +16,10 @@
 //                        own: `open` (the card was turned up: say how the
 //                        entry stands), `post` (let the entry be read at
 //                        `reach`, and nowhere wider), `take` (take back what
-//                        was posted at `reach`). Each carries the `entry`
+//                        was posted at `reach`), `shut` (the card was turned
+//                        down: nothing is asked of the seam; the room sends
+//                        the stamp it brought near to be read home, scene/
+//                        seams/layout.ts, W3-R10). Each carries the `entry`
 //                        the card it was pressed on stands for (the seam's
 //                        own word for it, as the seam last said it; null
 //                        while it has said none). It is sent TRANSIENT
@@ -87,7 +90,7 @@ export const STAMP_NEWS_EFFECT = 'journal:stamp:news'
 export const STAMP_SAID_EFFECT = 'journal:stamp:said'
 
 /** What a press meant. */
-export type StampPressKind = 'open' | 'post' | 'take'
+export type StampPressKind = 'open' | 'post' | 'take' | 'shut'
 
 /** A press, as the stamp sends it. `seq` counts the presses of one stamp
  *  that wait for an answer; news with that `seq` answers it. `stamp` tells

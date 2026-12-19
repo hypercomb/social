@@ -39,7 +39,7 @@ import { bootToday, type Journal } from '../characterisation/today.test.js'
 import { FakeI18n, World, settle } from '../characterisation/world.test.js'
 import { DecorRegistry } from '../kit/decor.js'
 import { sceneTraits } from './seams/traits.js'
-import { JOURNAL_SUB_WORDS, journalSubWord, sceneEnglish, type SceneWordOwed } from './sub-words.js'
+import { JOURNAL_SUB_WORDS, journalSubWord, sceneEnglish } from './sub-words.js'
 import { en as ENGLISH } from './words/words.json'
 
 const JOURNAL = ['cigar-journal']
@@ -68,7 +68,7 @@ const logged = (journal: Journal): string[] =>
   journal.emitted.filter(one => one.effect === 'activity:log').map(one => (one.payload as { message: string }).message)
 
 /** The English a key says, its `{command}` filled. */
-const english = (key: keyof typeof ENGLISH | SceneWordOwed, command = 'journal new'): string => sceneEnglish(ENGLISH, key).replace('{command}', command)
+const english = (key: keyof typeof ENGLISH, command = 'journal new'): string => sceneEnglish(ENGLISH, key).replace('{command}', command)
 
 /** What each `journal:<word>` effect carried, in order. */
 async function hear(): Promise<{ heard: { effect: string; payload: unknown }[]; stop: () => void }> {

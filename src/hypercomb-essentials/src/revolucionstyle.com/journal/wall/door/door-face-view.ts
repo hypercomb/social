@@ -49,6 +49,8 @@ export interface JournalDoorViewActions {
   retry?(): void
   /** Open an entry where it can be read (the read-only scene). Offered only when given. */
   open?(card: WallCard): void
+  /** Can this card's entry be opened here: `open` is offered only on those. Left out, on every card. */
+  openable?(card: WallCard): boolean
   /** Begin an entry: the empty table's one press. Offered only when given. */
   write?(): void
   /** A card with a cover came near the window: its still is wanted. */
@@ -86,6 +88,7 @@ export function journalDoorWall(actions: JournalDoorViewActions = {}, say: WallS
     ...(actions.close ? { close: () => actions.close?.() } : {}),
     ...(actions.retry ? { retry: () => actions.retry?.() } : {}),
     ...(actions.open ? { open: (card: WallCard) => actions.open?.(card) } : {}),
+    ...(actions.openable ? { openable: (card: WallCard) => actions.openable?.(card) !== false } : {}),
     ...(actions.write ? { write: () => actions.write?.() } : {}),
     ...(actions.want ? { want: (card: WallCard) => actions.want?.(card) } : {}),
   }, say)

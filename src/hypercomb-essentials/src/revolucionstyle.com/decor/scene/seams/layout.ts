@@ -137,6 +137,7 @@ import { isNarrow } from '../narrow/narrow-plan.js'
 import { layRows } from '../narrow/rows.js'
 import { takeEscape } from '../reach/reach-escape.js'
 import { sceneSheet } from '../scene-host.js'
+import { journalDoorRefuses } from '../../../journal/door/door-reads.js'
 import { sceneEntry } from './entry.js'
 
 export type SceneSpot = DecorSpot
@@ -345,6 +346,8 @@ const keeping = new Map<string, Promise<void>>()
  *  made, as a room chosen makes it, and it is kept there. Nothing is said;
  *  where no tile can be made it stands out while the scene does. */
 function keepOut(route: readonly string[]): void {
+  // A door reads only: a guest set out there is not kept, and no tile is made.
+  if (journalDoorRefuses('keep')) return
   const key = route.join('/')
   const keepNow = async (): Promise<void> => {
     const words = [...outAt(route)].sort().join(' ')

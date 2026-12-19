@@ -58,6 +58,7 @@ import {
   parseJournalRow,
   type JournalRow,
 } from '../entry/journal-row.js'
+import { coverOfLayer } from '../entry/journal-store.js'
 import { offerWord } from './journal-form.js'
 
 /** Lit tiles read at once when the contribution is asked for its members. */
@@ -210,9 +211,15 @@ export async function journalRowOfTile(route: readonly string[], deps: JournalOf
       }
     }
 
-    const cover = journal.photos?.find(photo => held.includes(photo))
+    // An entry with no photo held here carries the cover its tile names
+    // (W3-R08): the picture of what the entry says now, through its record.
+    // A host carries the picture and the record that names it.
+    const photo = journal.photos?.find(one => held.includes(one))
+    const still = photo ? null : await coverOfLayer(layer, sig => localBlob(deps, sig), read.sig)
+    const cover = photo ?? still?.picture
+    const carried = still ? Object.freeze([...closure, still.sig, still.picture]) : closure
     const made = await makeJournalRow({ name: await rowNameOf(at, layer, deps), journal: read.sig, ...(cover ? { cover } : {}) })
-    return made.ok ? { ok: true, sig: made.sig, bytes: made.bytes, row: made.row, closure, maker: false } : { ok: false }
+    return made.ok ? { ok: true, sig: made.sig, bytes: made.bytes, row: made.row, closure: carried, maker: false } : { ok: false }
   } catch { return { ok: false } }
 }
 

@@ -63,6 +63,8 @@ export interface JournalDoorDeps {
   leavable?: boolean
   /** Open an entry where it can be read (the read-only scene), from a print's back. */
   open?(card: WallCard): void
+  /** Can this card's entry be opened here (the door's landing knows which a tile here holds): where it answers false, the card offers no way in. Left out, every card offers one where `open` is given. */
+  openable?(card: WallCard): boolean
   /** The empty wall's one press: begin an entry. */
   write?(): void
   /** Where it is put. */
@@ -158,6 +160,7 @@ export class JournalDoorFace {
       retry: () => this.retry(),
       ...(this.#deps.leavable ? { close: () => this.close() } : {}),
       ...(this.#deps.open ? { open: (card: WallCard) => this.#deps.open?.(card) } : {}),
+      ...(this.#deps.openable ? { openable: (card: WallCard) => this.#deps.openable?.(card) !== false } : {}),
       ...(this.#deps.write ? { write: () => this.#deps.write?.() } : {}),
       want: (card: WallCard) => this.#covers?.want(card),
     }, (key, params) => this.#say(key, params))

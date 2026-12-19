@@ -746,6 +746,10 @@ export interface DecorSeat {
   /** The guest it asks for itself: the frame brings the word and makes it
    *  here with these props (its schema's; the rest at their defaults). */
   readonly asks?: { readonly word: string; readonly props?: DecorProps }
+  /** A place out of sight (a page of a drawer that does not show, inside its
+   *  case): what sits there is still held there, and drawn nowhere until the
+   *  seat is said again without it. Left out, in sight. */
+  readonly stowed?: boolean
 }
 
 /**

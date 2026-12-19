@@ -37,7 +37,9 @@ import { SETTING_LIGHT_RIG } from '../../look/light.js'
 import { lookWith, type Look } from '../../look/journal-look.js'
 import type { DecorStageRig, DecorStageSetting, DecorStageSetup } from '../../stage/decor-stage.js'
 import { daylightDeskSetup } from '../daylight-desk/daylight-desk-setup.js'
-import { DAYLIGHT_DESK_NAME, DESK_ARRANGEMENT_DEFAULT, daylightDesk } from '../daylight-desk/daylight-desk.js'
+import {
+  DAYLIGHT_DESK_NAME, DESK_ARRANGEMENT_DEFAULT, daylightDesk, isDeskArrangement, type DeskArrangementName,
+} from '../daylight-desk/daylight-desk.js'
 
 type Pixi3D = typeof import('@pixi/3d')
 
@@ -82,26 +84,38 @@ const RIGS: Readonly<Record<string, () => Promise<DecorStageRig>>> = Object.free
 export const settingRig = async (word: string): Promise<DecorStageRig> =>
   Object.hasOwn(RIGS, word) ? RIGS[word]!() : SETTING_LIGHT_RIG
 
-/** The daylight desk in jwize's composition (D-1, D-27), its box fitted to
- *  what waits in it. */
-const DAYLIGHT: SettingRoom = Object.freeze({
-  name: DAYLIGHT_DESK_NAME,
-  look: lookWith(daylightDesk.look),
-  setup: async (p3d: Pixi3D, artifacts: readonly DecorArtifact[]): Promise<DecorStageSetup> => {
-    const setup = await daylightDeskSetup(p3d, {
-      arrangement: DESK_ARRANGEMENT_DEFAULT,
-      arrivals: artifacts.map(artifact => ({ name: artifact.name, role: decorRole(artifact) })),
-    })
-    return { ...setup, setting: arrangedRoom(setup.setting) }
-  },
-})
+/** The daylight desk in an arrangement (D-1, D-27: jwize's composition
+ *  unless the journal asks for the full desk), its shelf fitted to what
+ *  waits on it. One of each. */
+const DAYLIGHT = new Map<DeskArrangementName, SettingRoom>()
+function daylightIn(arrangement: DeskArrangementName): SettingRoom {
+  const kept = DAYLIGHT.get(arrangement)
+  if (kept) return kept
+  const room: SettingRoom = Object.freeze({
+    name: DAYLIGHT_DESK_NAME,
+    look: lookWith(daylightDesk.look),
+    setup: async (p3d: Pixi3D, artifacts: readonly DecorArtifact[]): Promise<DecorStageSetup> => {
+      const setup = await daylightDeskSetup(p3d, {
+        arrangement,
+        arrivals: artifacts.map(artifact => ({ name: artifact.name, role: decorRole(artifact) })),
+      })
+      return { ...setup, setting: arrangedRoom(setup.setting) }
+    },
+  })
+  DAYLIGHT.set(arrangement, room)
+  return room
+}
 
 /**
  * A room, ready to stage: `registered` is what the registry holds for the
- * word the journal keeps. The daylight desk where it holds nothing.
+ * word the journal keeps. The daylight desk where it holds nothing, in the
+ * `arrangement` the journal asks for (its `setting` tile's), or jwize's
+ * composition where it asks for none the desk keeps.
  */
-export function settingRoom(registered?: DecorSetting): SettingRoom {
-  if (!registered || registered.name === DAYLIGHT_DESK_NAME) return DAYLIGHT
+export function settingRoom(registered?: DecorSetting, arrangement = ''): SettingRoom {
+  if (!registered || registered.name === DAYLIGHT_DESK_NAME) {
+    return daylightIn(isDeskArrangement(arrangement) ? arrangement : DESK_ARRANGEMENT_DEFAULT)
+  }
   return {
     name: registered.name,
     look: lookWith(registered.look),

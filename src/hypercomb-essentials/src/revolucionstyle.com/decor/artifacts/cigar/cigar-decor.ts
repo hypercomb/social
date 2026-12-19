@@ -901,6 +901,9 @@ export const cigarDecor: DecorArtifactV2<typeof CIGAR_SCHEMA> = {
   // It stands beside the entry's header, its smoke crossing the words.
   role: 'beside-header',
   schema: CIGAR_SCHEMA,
+  // One press deeper is its picker: the humidor, where the cigar of this
+  // smoke is chosen (found in the registry by its word, never imported).
+  depth: 'humidor',
   // Four seconds in: the smoke has crossed and the ash has its length.
   still: { at: 4 },
   make: makeCigar,

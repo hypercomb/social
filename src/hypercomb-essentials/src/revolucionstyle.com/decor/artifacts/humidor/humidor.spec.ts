@@ -33,6 +33,7 @@ import {
   CIGAR_SHADES, CIGAR_VITOLAS, CIGAR_VITOLAS_BY_LENGTH, CIGAR_VITOLA_SIZES, cigarHeadLength, cigarLength, cigarPath, cigarRadius,
 } from '../../../cigar/cigar-form.js'
 import type { MatchEntry } from '../../../discovery/match.js'
+import { houseCigars } from '../../../journal/choices/house-cigars.js'
 import type { HumidorCatalog } from './humidor-catalog.js'
 import { chartBand, chartLayout, cigarBandFoot } from './humidor-chart.js'
 import {
@@ -440,10 +441,18 @@ describe('what it offers: the union of the cigars you wrote and the cigars other
     }
   })
 
-  it('invents nothing: an empty catalog deals no card, and no catalog at all deals none either', async () => {
+  it('invents nothing: no catalog deals no card; an empty one deals the house\'s examples, each saying it is one (W3-R20, D-31)', async () => {
     expect(humidorCards([], English)).toEqual([])
     await expect(humidorAspect(() => null).choices()).resolves.toEqual([])
-    await expect(humidorAspect(() => standInCatalog([])).choices()).resolves.toEqual([])
+    const house = await houseCigars()
+    expect(house.length).toBeGreaterThan(0)
+    const cards = await humidorAspect(() => standInCatalog([])).choices()
+    expect(cards.map(card => card.id)).toEqual(house.map(one => one.sig))
+    for (const card of cards) expect(card.note, card.label).toMatch(/^The house's example/)
+    // A catalog that holds a cigar deals what it holds, and no example beside it.
+    const { catalog } = await threeCigars()
+    const held = await humidorAspect(() => standInCatalog(catalog)).choices()
+    expect(held.map(card => card.id)).toEqual(catalog.map(cigar => cigar.sig))
   })
 
   it('is asked of the catalog the hive registered, and deals what it holds, in its order', async () => {

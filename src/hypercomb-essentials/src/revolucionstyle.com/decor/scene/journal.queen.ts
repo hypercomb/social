@@ -73,7 +73,7 @@ import { ENABLEMENT_CHANGED, readGlobalOnKinds, seedCohortOn } from '../../../sh
 import { DECOR_REGISTRY_KEY, JOURNAL_COHORT, JOURNAL_KIND, JOURNAL_VIEW, type DecorRegistry } from '../kit/decor.js'
 import { sceneService } from './scene-host.js'
 import { sceneTraits } from './seams/traits.js'
-import { journalSubWordAt, journalSubWord, journalSubWordEffect, sceneEnglish, type JournalSubWordAsked, type SceneWordOwed } from './sub-words.js'
+import { journalSubWordAt, journalSubWord, journalSubWordEffect, sceneEnglish, type JournalSubWordAsked } from './sub-words.js'
 import { en as ENGLISH } from './words/words.json'
 
 const HEXAGONS = 'hexagons'
@@ -87,7 +87,7 @@ const SPREAD_COMMAND = `${JOURNAL_VIEW} spread`
 
 type ViewModeShape = { mode: string; setMode(next: string): void }
 type LineageShape = { explorerSegments?: () => readonly string[] }
-type SceneWordKey = keyof typeof ENGLISH | SceneWordOwed
+type SceneWordKey = keyof typeof ENGLISH
 
 /** A text's `{token}`s filled from the params given. */
 const fill = (text: string, params?: Record<string, string | number>): string =>

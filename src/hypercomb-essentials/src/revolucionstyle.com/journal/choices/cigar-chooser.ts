@@ -70,6 +70,7 @@ import {
 import type { CigarWords, MadeCigarRecord } from '../../cigar/cigar-record.js'
 import type { MatchEntry, MatchOptions } from '../../discovery/match.js'
 import { en as CATALOG_ENGLISH } from '../../cigar/words/words.json'
+import { journalDoorRefuses } from '../door/door-reads.js'
 import { journalWord } from '../words/journal-words.js'
 import {
   CIGAR_WORD, cigarCards, cigarDrawer, cigarNamed, cigarPicked, cigarSuggestions, cigarWords, entryQuery,
@@ -169,6 +170,8 @@ export const cigarOfferWord: CigarSay = (key, params) => {
 
 /** Hold a record's bytes in the hive's store, where it has one. */
 const liveHold = async (bytes: Uint8Array): Promise<unknown> => {
+  // A shell that only reads (a door) holds nothing.
+  if (journalDoorRefuses('catalog')) return null
   const store = (globalThis as { ioc?: { get?: (key: string) => unknown } }).ioc
     ?.get?.('@hypercomb.social/Store') as { putResource?(blob: Blob): Promise<string> } | undefined
   if (!store?.putResource) throw new Error('no store')

@@ -227,26 +227,33 @@ describe('a seal offers its decisions', () => {
       ]))
     })
     stage.press('humidor', 'use')
-    await settle()
+    // The catalog's records are made (hashed) before the humidor deals them.
+    for (let wait = 0; wait < 200 && !world.panel; wait++) await new Promise<void>(done => setTimeout(done, 10))
 
     expect(world.panel?.getAttribute('aria-label')).toBe('Cigar')
-    expect([...world.panel!.querySelectorAll('.hc-journal-scene-choices-group')].map(heading => heading.textContent))
-      .toEqual(['Arturo Fuente', 'Padron'])
-    expect(labels()).toEqual([WRITE_YOUR_OWN, 'Arturo Fuente Opus X Robusto', 'Padron 1926 No. 9', 'Padron 1964 Anniversary Maduro'])
+    // Re-pinned for Wave 3: the humidor deals the kit's cards (W3-R04), each
+    // its cigar's name, then its vitola, where it came from and its leaf, in
+    // the catalog's order; no longer under a heading per maker.
+    const names = ['Padron 1964 Anniversary Maduro', 'Arturo Fuente Opus X Robusto', 'Padron 1926 No. 9']
+    expect(labels()[0]).toBe(WRITE_YOUR_OWN)
+    expect(labels().slice(1).map(label => names.find(name => label.startsWith(name)) ?? label)).toEqual(names)
     // One decision: the answers are not a multiple choice.
     expect(world.panel!.querySelector('[role="listbox"]')?.hasAttribute('aria-multiselectable')).toBe(false)
 
-    world.choice('Padron 1926 No. 9').click()
+    // The line names the record as its words make it: its name and its vitola (humidorRecordWords).
+    world.choices.find(card => (card.textContent ?? '').startsWith('Padron 1926 No. 9'))!.click()
     await settle()
-    expect(stage.said.get('scroll')?.words).toBe('Padron 1926 No. 9\nFlavour: Cocoa')
+    expect(stage.said.get('scroll')?.words).toBe('Padron 1926 No. 9 Robusto\nFlavour: Cocoa')
     expect(world.panel).toBeNull()
-    expect(pages()).toEqual(['Padron 1926 No. 9\nFlavour: Cocoa'])
+    expect(pages()).toEqual(['Padron 1926 No. 9 Robusto\nFlavour: Cocoa'])
   })
 
   it('opens the pen on the page as it is when the humidor has no kept cigars', async () => {
     const stage = await openWith('Flavour: Cocoa')
     stage.press('humidor', 'use')
-    await settle()
+    // The humidor asks its catalog before it answers (W3-R20: an empty one
+    // deals the house's examples), so the pen is waited for, not a turn count.
+    for (let wait = 0; wait < 200 && !world.box && !world.panel; wait++) await new Promise<void>(done => setTimeout(done, 10))
 
     expect(world.panel).toBeNull()
     expect(world.box?.value).toBe('Flavour: Cocoa')

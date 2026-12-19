@@ -247,9 +247,11 @@ describe('a journal keeps its room on its own tile', () => {
     expect((await choice.keep(['a'], 'evening-lounge')).kept).toBe(false)
   })
 
-  it('reads and keeps against the trait\'s record: its word and its one field, never drawn', () => {
+  it('reads and keeps against the trait\'s record: its word and its one document, never drawn', () => {
     expect(SETTING_RECORD.name).toBe(SETTING_WORD)
-    expect(Object.keys(SETTING_RECORD.schema ?? {})).toEqual(['room'])
+    // The room, the arrangement it is laid in, and what a hand set out of
+    // its holders (W3-R10): one document, so keeping one keeps the rest.
+    expect(Object.keys(SETTING_RECORD.schema ?? {})).toEqual(['room', 'arrangement', 'out'])
     expect(decorRole(SETTING_RECORD)).toBe('prop')
     expect(() => SETTING_RECORD.make({} as DecorContext)).toThrow()
   })
@@ -410,7 +412,8 @@ describe('the scene stages the room the journal keeps (scene/seams/setting.ts)',
     await sceneSetting.stage(other, cast())
     const [desk] = (await made())[1]!
     expect(desk.setting.name).toBe('daylight-desk')
-    expect(Object.keys(desk.setting.anchors).sort()).toEqual(['beside-header', 'header', 'shelf', 'surface', 'tool'])
+    // jwize's composition keeps a place for every role (W3-R10).
+    expect(Object.keys(desk.setting.anchors).sort()).toEqual(['beside-header', 'frame', 'header', 'press', 'prop', 'seal', 'shelf', 'stack', 'surface', 'tool'])
     expect(desk.framing).toBe('room')
     expect(other.style.backgroundColor).toBe(rgbOf(LOOK.ground))
     expect(sceneSetting.look()).toEqual(LOOK)

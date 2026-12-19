@@ -275,6 +275,12 @@ export interface PostPressIo {
   holds?(route: readonly string[]): Promise<boolean | null>
   /** Let the name on the sheet be the entry's cigar, where it names none. */
   nameCigar?(route: readonly string[]): Promise<void>
+  /** Name the entry's cover on its tile before its row is made: the picture
+   *  held for what it says now, else one taken now (seams/still.ts
+   *  `sceneStill.cover`), waited for at most `STILL_PRESS_WAIT_MS`. A post
+   *  that goes on without one posts a row with no cover. Asked on a post
+   *  only, never by `holds` or `learn`: naming a cover changes the row. */
+  cover?(route: readonly string[]): Promise<void>
   /** Offer the answers on the entry that are the participant's own words to
    *  their words' shared lists on the home host. */
   answers?(route: readonly string[]): Promise<void>
@@ -592,6 +598,10 @@ const HIVE: Required<PostPressIo> = {
     }
     return false
   }, null),
+  cover: route => quietly(async () => {
+    const { sceneStill, STILL_PRESS_WAIT_MS } = await import('./still.js')
+    await sceneStill.cover(route, { within: STILL_PRESS_WAIT_MS })
+  }, undefined),
   nameCigar: route => quietly(async () => {
     const { JOURNAL_STORE_KEY, readPage } = await import('../../../journal/entry/journal-store.js')
     const entries = sceneService<Pick<JournalStore, 'read' | 'keep'>>(JOURNAL_STORE_KEY)
@@ -880,6 +890,8 @@ async function post(route: readonly string[], reach: StampPostReach): Promise<bo
   // The name on the sheet is the entry's cigar before its row is made: after
   // the naming the card's turning up began, never beside it.
   await named(route)
+  // Its cover is named before its row is made, so the row carries it (W3-R08).
+  await io.cover(route)
   if (!(await io.row(route)).ok) return false
   if (reach === 'published') return publishEntry(route)
   // The room must be there to take it before anything wider is taken back.

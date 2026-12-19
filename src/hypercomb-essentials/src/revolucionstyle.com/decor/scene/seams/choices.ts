@@ -106,6 +106,7 @@ import { itemKey, saidKey, typedText } from '../../kit/picker-panel/picker-match
 import { openPickerPanel, placePickerPanel } from '../../kit/picker-panel/picker-panel.js'
 import type { DecorSpot } from '../../stage/decor-stage.js'
 import { sceneService } from '../scene-host.js'
+import { journalDoorRefuses } from '../../../journal/door/door-reads.js'
 
 export type SceneChoice = DecorChoice
 
@@ -522,6 +523,8 @@ async function othersOffered(word: string, came: readonly DecorChoice[]): Promis
 
 export const sceneChoices: SceneChoices = {
   async answers(carried, aspect, tile) {
+    // A door reads only: an aspect set down offers nothing to write.
+    if (journalDoorRefuses('use')) return []
     let choices: readonly DecorChoice[] = []
     try { choices = await aspect.choices() } catch (error) { console.warn(`[journal-scene] ${carried} has nothing to offer:`, error) }
     // THE CHOICES ARE TILES TOO: every tile under the aspect's own tile is an

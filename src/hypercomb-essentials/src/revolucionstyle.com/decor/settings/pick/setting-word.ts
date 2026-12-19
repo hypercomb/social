@@ -22,7 +22,7 @@
 
 import type { DecorArtifact, DecorPropsSchema } from '../../kit/decor.js'
 import { journalWord } from '../../../journal/words/journal-words.js'
-import { DAYLIGHT_DESK_NAME } from '../daylight-desk/daylight-desk.js'
+import { DAYLIGHT_DESK_NAME, DESK_ARRANGEMENT_DEFAULT } from '../daylight-desk/daylight-desk.js'
 import { en as ENGLISH } from './words/words.json'
 
 /** The trait's word. */
@@ -31,10 +31,19 @@ export const SETTING_WORD = 'setting'
 /** The room a journal stands in when its tile keeps none (D-1). */
 export const SETTING_DEFAULT_ROOM = DAYLIGHT_DESK_NAME
 
-/** What the tile keeps: the word of the room. A room's word is a tile's word
- *  (a setting's `name`), so it is short. */
+/** What the tile keeps: the word of the room (a room's word is a tile's
+ *  word, a setting's `name`, so it is short); which of the room's
+ *  arrangements it is laid in, where the room keeps more than one (the
+ *  daylight desk: `composed`, jwize's composition, and `set-out`, the full
+ *  desk; a word the room has no arrangement for opens its own default); and
+ *  what a hand set out of its holders, the words of the things, apart by
+ *  spaces, read and kept by the room's layout (scene/seams/layout.ts). One
+ *  document, so choosing a room keeps what was set out and setting a thing
+ *  out keeps the room. */
 export const SETTING_SCHEMA = {
   room: { kind: 'text', default: SETTING_DEFAULT_ROOM, max: 64 },
+  arrangement: { kind: 'text', default: DESK_ARRANGEMENT_DEFAULT, max: 32 },
+  out: { kind: 'text', default: '', max: 480, oneLine: true },
 } as const satisfies DecorPropsSchema
 
 export type SettingSchema = typeof SETTING_SCHEMA

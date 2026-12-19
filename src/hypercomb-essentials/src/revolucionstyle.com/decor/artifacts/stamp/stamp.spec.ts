@@ -284,12 +284,27 @@ describe('the stamp', () => {
     const cardOf = (stamp: StampInstance): Node3D => (stamp.parts.get('card') as unknown as Node3D).parent!
     expect(cardOf(shelf).visible).toBe(false)
     expect(cardOf(place).visible).toBe(true)
-    // On the shelf a press does nothing: the card is not there to turn.
+    // On the shelf it is pressed as anywhere (W3-R10): with no depth to
+    // step into, its card is laid out and turns up where it lies, and it
+    // says so, so the room brings it near to be read.
     const heard = listen()
     expect(pressOn(shelf, 'stamp')).toBeUndefined()
+    expect(shelf.state.stage).toBe('open')
+    shelf.update(1 / 60, 1)
+    expect(cardOf(shelf).visible).toBe(true)
+    expect(heard).toEqual([{ stamp: expect.any(String), seq: 0, kind: 'open', reach: 'me', entry: null }])
+    shelf.dispose(); place.dispose()
+  }, 60_000)
+
+  it('steps one press deeper from the shelf too, where the scene can', () => {
+    const heard = listen()
+    const enter = vi.fn(() => true)
+    const shelf = makeStamp({ ...lent, scene: standInScene({ anchor: 'shelf', enter }).scene })
+    pressOn(shelf, 'stamp')
+    expect(enter).toHaveBeenCalledTimes(1)
     expect(shelf.state.stage).toBe('shut')
     expect(heard).toEqual([])
-    shelf.dispose(); place.dispose()
+    shelf.dispose()
   }, 60_000)
 
   it('releases everything it made, and a second dispose does nothing', () => {

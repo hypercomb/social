@@ -803,6 +803,7 @@ export function makeStamp(context: DecorContext, given?: Partial<StampProps>): S
     aim(motion.open, 0, now, travel('depth'))
     focus = null
     setState({ ...state, stage: 'shut', why: null })
+    send('shut', state.reach)
   }
   const choose = (reach: StampReach): void => {
     if (state.stage !== 'open' || state.reach === reach) return

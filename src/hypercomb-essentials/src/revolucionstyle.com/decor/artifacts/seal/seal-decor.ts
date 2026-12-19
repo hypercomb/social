@@ -545,7 +545,10 @@ export function makeSeal(spec: SealSpec, context: DecorContext): SealInstance {
   }
   const restLie = (): SealTagLie | null => {
     if (!word) return null
-    if (standing === 'shelf') return 'tucked'
+    // In a holder (its seat) as on the shelf, its tag is the slip tucked
+    // under it: it still names the seal anchor there (kit/scene.ts `anchor`),
+    // but nothing stands beside it in a row to lie left or right of.
+    if (standing === 'shelf' || scene?.seat) return 'tucked'
     if (standing !== 'seal') return null
     const span = scene?.headerSpan
     if (!span) return 'left'

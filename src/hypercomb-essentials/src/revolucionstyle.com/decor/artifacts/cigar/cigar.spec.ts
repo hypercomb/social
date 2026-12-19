@@ -507,6 +507,19 @@ describe('what a press does, by name', () => {
     expect(knock.ready()).toBe(false)
     made.dispose()
   })
+
+  it('names its depth, the humidor, and its press stays its own puff (W3-R20)', () => {
+    // The depth shows the humidor on the cigar's own tile. A press does not
+    // step in yet: at a depth there is no sheet for the humidor's choice to
+    // land on, so the room's press stays a puff until the scene carries the
+    // entry's page down with it.
+    expect(cigarDecor.depth).toBe('humidor')
+    const enter = vi.fn(() => true)
+    const room = make(undefined, { ...lent, scene: Object.assign(standInScene().scene, { enter }) })
+    room.tap?.(room.node)
+    expect(enter).not.toHaveBeenCalled()
+    room.dispose()
+  })
 })
 
 // ── the look rules of 2026-12-05 ──────────────────────────────────────
