@@ -21,7 +21,8 @@
 //   THE SHEET under it, as wide as the composition's central share lets it
 //   be (V6 keeps the header and the sheet inside the middle 60% of the width
 //   at every size; `NARROW.central` stays a little inside that), and the pen
-//   in its tray under the sheet when there is height for both.
+//   in its tray under the sheet when there is height for both, the stamp
+//   set out beside the pen in its row (W3-R10), as it is set out on the desk.
 //
 //   EVERYTHING ELSE that waits (the seals first, then whatever else came)
 //   lies together under the sheet, in rows, as the seals lie together in the
@@ -32,7 +33,11 @@
 //   them, as it lies beside the box on the desk, where the width allows and
 //   the height asks. Each is drawn at least a finger's reach across
 //   (`TOUCH_MIN_REM`, 2.75rem) and a little more, and no two are nearer than
-//   that, so a press on one is a press on that one. The rows line up: a
+//   that, so a press on one is a press on that one. A thing much taller
+//   than it is wide is drawn no narrower than a finger's reach either,
+//   where its square alone would draw it narrower (Milestone 2 at 375: the
+//   stamp, in a margin, was 28 px wide, and its card's tokens lay under the
+//   pad a finger's reach lays over a small thing). The rows line up: a
 //   stagger of a few pixels reads as a column that failed to align, and a
 //   spot carries no turn to make it read as set down by hand.
 //
@@ -50,10 +55,16 @@
 // Nothing here knows a word: every artifact is placed by the role it states
 // (kit/decor.ts `DecorRole`) and by the shape of its extent, in arrival order.
 // An artifact the stage cannot measure is left out of the plan and keeps
-// whatever the layout gave it.
+// whatever the layout gave it. The holders (the box, the tray, the drawer)
+// come last, as the layout puts them down (scene/seams/layout.ts): on a
+// narrow surface nothing is seated in them, and they wait with the rest.
+//
+// ROWS ARE LAID BY THE ONE ROW ARITHMETIC (rows.ts), the room's shelf's and
+// the page's own.
 
 import type { DecorRole } from '../../kit/decor.js'
 import { TOUCH_MIN_REM } from '../../look/journal-look.js'
+import { inRun, layRows as rowsOf } from './rows.js'
 
 /** A spot on the surface: a thing's middle and how wide it is drawn, in CSS
  *  pixels (the stage's `DecorSpot`). */
@@ -164,6 +175,11 @@ export const NARROW = Object.freeze({
   share: Object.freeze({ before: 0.2, between: 0.4 }),
   /** The finger's reach, in rem: the look's own. */
   reachRem: TOUCH_MIN_REM,
+  /** The stamp beside the pen, of the pen's width (never narrower than a
+   *  thing in a margin), and the least of its own width the pen keeps beside
+   *  it; where it would keep less, the stamp waits in a margin. */
+  pressOfPen: 0.3,
+  penKeepsBeside: 0.55,
 })
 
 /** Whether a surface this size gets the narrow arrangement: held upright,
@@ -216,11 +232,22 @@ export function planNarrow(surface: NarrowSurface, things: readonly NarrowThing[
   const edge = clamp(width * NARROW.edge, NARROW.edgeLeast, NARROW.edgeMost)
   const gap = clamp(height * NARROW.gap, NARROW.gapLeast, NARROW.gapMost)
   const central = width * NARROW.central
+  /** How wide a thing is drawn in a square `room` across: as large as fits,
+   *  and never so narrow, nor so short, that a side of it is under a
+   *  finger's reach, as far as `most` allows it each way. */
+  const reachWidth = (thing: NarrowThing, room: number, most = Infinity): number => {
+    const ratio = thing.shape.y / thing.shape.x
+    let wide = Math.max(fitWidth(thing, room), reach, reach / ratio)
+    wide = Math.min(wide, most, most / ratio)
+    return Math.max(fitWidth(thing, room), wide)
+  }
 
   const header = takeFirst(left, 'header')
   const cigar = takeFirst(left, 'beside-header')
   const sheet = takeFirst(left, 'surface')
   let pen = takeFirst(left, 'tool')
+  // The stamp lies beside the pen when there is a pen (below).
+  let press = pen ? takeFirst(left, 'press') : null
   // The seals first, the rest as they came: the seals go to the left margin.
   const waiting = [...left.filter(thing => thing.role === 'seal'), ...left.filter(thing => thing.role !== 'seal')]
 
@@ -300,6 +327,43 @@ export function planNarrow(surface: NarrowSurface, things: readonly NarrowThing[
   // A thing in a margin: a finger's reach and a little more, larger beside a
   // larger sheet, never past the most.
   const thingLeast = reach + NARROW.thingOverReachPx
+
+  // THE STAMP BESIDE THE PEN (W3-R10): where the pen lies under the sheet,
+  // the stamp lies at its right in the same row, set out at its own place as
+  // it is on the desk, its narrow side a finger's reach and more. In a margin
+  // it was drawn 28 px wide at 375 by 812, and the tokens of the card it
+  // turns up lay under the pad a finger's reach lays over a thing that small
+  // (MS2), so a press on a token was a press of the whole stamp. The pen gives
+  // up what width the row lacks, never more than it keeps: a row that would
+  // leave the pen less than its share (`penKeepsBeside`) does not hold both,
+  // whatever lies beside it or however far the sheet was made smaller, and
+  // the stamp waits with the rest (W3-R10 fix round: the pen could be
+  // squeezed to a few pixels beside wide rows).
+  const pressRatio = press ? press.shape.y / press.shape.x : 0
+  const pressAtOf = (penAt: number): number => Math.max(thingLeast, penAt * NARROW.pressOfPen)
+  if (press && !(pen && Math.max(sheetWide, penWide) - gap - pressAtOf(penWide) >= penWide * NARROW.penKeepsBeside)) {
+    waiting.push(press)
+    press = null
+  }
+  /** The pen's row, at most `room` wide: the pen, and the stamp beside it
+   *  (`withPress`, where there is one). Null where the pen would keep less
+   *  than its share beside the stamp. */
+  type PenRow = { readonly pen: number; readonly press: number; readonly wide: number; readonly tall: number }
+  const penRow = (penAt: number, room: number, withPress = true): PenRow | null => {
+    if (!press || !withPress) return { pen: penAt, press: 0, wide: penAt, tall: penAt * penRatio }
+    const pressAt = pressAtOf(penAt)
+    const penFits = Math.min(penAt, room - gap - pressAt)
+    if (!(penFits >= penAt * NARROW.penKeepsBeside)) return null
+    return { pen: penFits, press: pressAt, wide: penFits + gap + pressAt, tall: Math.max(penFits * penRatio, pressAt * pressRatio) }
+  }
+  /** Lay the pen's row with its middle at (x, y). */
+  const placeRow = (placed: { name: string; spot: NarrowSpot }[], row: PenRow, x: number, y: number): void => {
+    if (!pen) return
+    if (!press || !row.press) { placed.push({ name: pen.name, spot: { x, y, width: row.pen } }); return }
+    const from = x - row.wide / 2
+    placed.push({ name: pen.name, spot: { x: from + row.pen / 2, y, width: row.pen } })
+    placed.push({ name: press.name, spot: { x: from + row.pen + gap + row.press / 2, y, width: row.press } })
+  }
   const sized = (columnWide: number): number => clamp(
     Math.min(Math.max(sheetWide, central) * NARROW.thingOfSheet, NARROW.thingMostRem * rem, columnWide),
     thingLeast, NARROW.thingMostRem * rem,
@@ -315,10 +379,15 @@ export function planNarrow(surface: NarrowSurface, things: readonly NarrowThing[
     const sideWide = Math.max(0, (width - centreWide) / 2 - edge - gap * 0.6)
     const thing = sized(sideWide)
     const pitch = thing + Math.max(thing * NARROW.thingGap, rem * 0.5)
-    const columnsIn = (wide: number): number => (wide >= thing ? Math.floor((wide - thing) / pitch) + 1 : 0)
-    const rowsIn = (tall: number): number => (tall >= thing ? Math.floor((tall - thing) / pitch) + 1 : 0)
+    const columnsIn = (wide: number): number => inRun(wide, thing, pitch)
+    const rowsIn = (tall: number): number => inRun(tall, thing, pitch)
     const sheetTall = sheet ? sheetAt * sheetRatio : 0
-    const penTall = pen ? penAt * penRatio : 0
+    // The stamp beside the pen where the row holds both; else it waits in a
+    // margin with the rest, and the pen lies alone.
+    const beside = penRow(penAt, centreWide)
+    const row = beside ?? penRow(penAt, centreWide, false)!
+    const list = beside || !press ? waiting : [...waiting, press]
+    const penTall = pen ? row.tall : 0
     const stacked = sheetTall + (pen ? (sheet ? gap : 0) + penTall : 0)
     const margin: Margin = (() => {
       const columns = columnsIn(sideWide), rows = rowsIn(body)
@@ -326,15 +395,14 @@ export function planNarrow(surface: NarrowSurface, things: readonly NarrowThing[
     })()
     // Half each side, the left taking the odd one; what a side cannot hold
     // goes to the other, then to rows under the pen.
-    const count = waiting.length
+    const count = list.length
     let onLeft = Math.min(margin.holds, Math.ceil(count / 2))
     const onRight = Math.min(margin.holds, count - onLeft)
     onLeft = Math.min(margin.holds, count - onRight)
-    const under = waiting.slice(onLeft + onRight)
+    const under = list.slice(onLeft + onRight)
     // Under the pen, within the sheet's width: the margins keep theirs.
-    const perRow = Math.max(1, columnsIn(centreWide))
-    const underRows = Math.ceil(under.length / perRow)
-    const underTall = underRows ? (stacked ? gap : 0) + thing + (underRows - 1) * pitch : 0
+    const underLaid = rowsOf({ count: under.length, thing, pitch, across: Math.max(thing, centreWide) })
+    const underTall = underLaid?.rows ? (stacked ? gap : 0) + underLaid.tall : 0
     const centreTall = stacked + underTall
     const fits = centreTall <= body + 0.5
 
@@ -353,7 +421,7 @@ export function planNarrow(surface: NarrowSurface, things: readonly NarrowThing[
     }
     if (pen) {
       if (sheet) y += gap + between
-      placed.push({ name: pen.name, spot: { x: width / 2, y: y + penTall / 2, width: penAt } })
+      placeRow(placed, row, width / 2, y + penTall / 2)
       y += penTall
     }
     const stackFoot = y
@@ -381,24 +449,19 @@ export function planNarrow(surface: NarrowSurface, things: readonly NarrowThing[
         // From the sheet outward: the first column is the nearest.
         const fromSheet = inner - ease - thing / 2 - column * pitch
         const x = side < 0 ? fromSheet : width - fromSheet
-        placed.push({ name: each.name, spot: { x, y: first + row * step, width: fitWidth(each, thing) } })
+        placed.push({ name: each.name, spot: { x, y: first + row * step, width: reachWidth(each, thing, Math.min(pitch, step || pitch)) } })
       })
     }
-    margins(waiting.slice(0, onLeft), -1)
-    margins(waiting.slice(onLeft, onLeft + onRight), 1)
+    margins(list.slice(0, onLeft), -1)
+    margins(list.slice(onLeft, onLeft + onRight), 1)
 
     // Rows under the pen, centred, each row as full as the width allows.
-    if (under.length) {
-      let rowTop = stackFoot + (stacked ? gap : 0)
-      for (let row = 0; row < underRows; row++) {
-        const inRow = under.slice(row * perRow, (row + 1) * perRow)
-        const rowWide = thing + (inRow.length - 1) * pitch
-        inRow.forEach((each, index) => placed.push({
-          name: each.name,
-          spot: { x: (width - rowWide) / 2 + thing / 2 + index * pitch, y: rowTop + thing / 2, width: fitWidth(each, thing) },
-        }))
-        rowTop += pitch
-      }
+    if (under.length && underLaid) {
+      const rowsTop = stackFoot + (stacked ? gap : 0)
+      under.forEach((each, index) => {
+        const at = underLaid.places[index]!
+        placed.push({ name: each.name, spot: { x: width / 2 + at.x, y: rowsTop + underLaid.tall / 2 + at.down, width: reachWidth(each, thing, pitch) } })
+      })
     }
     return { fits, placed }
   }
@@ -418,17 +481,20 @@ export function planNarrow(surface: NarrowSurface, things: readonly NarrowThing[
     const across = width - 2 * edge
     const rowLeast = thing + (NARROW.trayRowLeast - 1) * pitch
     const rowsWide = Math.min(across, Math.max(sheetAt, rowLeast))
-    const perRowMost = rowsWide >= thing ? Math.floor((rowsWide - thing) / pitch) + 1 : 0
-    if (count && !perRowMost) return none
-    const rows = count ? Math.ceil(count / perRowMost) : 0
-    if (rows > NARROW.trayRowsMost) return none
     // As even as the rows can be: eight in two rows is four and four.
-    const perRow = rows ? Math.ceil(count / rows) : 0
-    const groupWide = perRow ? thing + (perRow - 1) * pitch : 0
-    const rowsTall = rows ? thing + (rows - 1) * pitch : 0
+    const laid = rowsOf({ count, thing, pitch, across: rowsWide })
+    if (!laid) return none
+    const rows = laid.rows
+    if (rows > NARROW.trayRowsMost) return none
+    const groupWide = laid.wide
+    const rowsTall = laid.tall
     const sheetTall = sheet ? sheetAt * sheetRatio : 0
-    const penTall = pen ? penAt * penRatio : 0
-    if (penBeside && (!pen || !rows || groupWide + gap + penAt > across)) return none
+    const row = penRow(penAt, penBeside ? Math.max(0, across - groupWide - gap) : Math.max(sheetAt, penAt))
+    // A row that leaves the pen less than its share beside the stamp is
+    // refused here, and tried again smaller or in the margins.
+    if (!row) return none
+    const penTall = pen ? row.tall : 0
+    if (penBeside && (!pen || !rows || groupWide + gap + row.wide > across)) return none
     const band = penBeside ? Math.max(rowsTall, penTall) : rowsTall
     // The parts down the screen, in order, each with the share of the
     // spare height laid under it.
@@ -437,11 +503,9 @@ export function planNarrow(surface: NarrowSurface, things: readonly NarrowThing[
     const rowsAt: { name: string; spot: NarrowSpot }[] = []
     const layRowsFrom = (left: number, top: number): void => {
       waiting.forEach((each, index) => {
-        const row = Math.floor(index / perRow), column = index % perRow
-        const inRow = Math.min(perRow, count - row * perRow)
         // A shorter last row is centred under the full ones.
-        const start = left + (groupWide - (thing + (inRow - 1) * pitch)) / 2
-        rowsAt.push({ name: each.name, spot: { x: start + thing / 2 + column * pitch, y: top + thing / 2 + row * pitch, width: fitWidth(each, thing) } })
+        const at = laid.places[index]!
+        rowsAt.push({ name: each.name, spot: { x: left + groupWide / 2 + at.x, y: top + rowsTall / 2 + at.down, width: reachWidth(each, thing, pitch) } })
       })
     }
     if (sheet) parts.push({
@@ -451,15 +515,15 @@ export function planNarrow(surface: NarrowSurface, things: readonly NarrowThing[
     if (rows && penBeside) parts.push({
       tall: band, under: 0,
       lay: top => {
-        const left = (width - (groupWide + gap + penAt)) / 2
-        placed.push({ name: pen!.name, spot: { x: left + groupWide + gap + penAt / 2, y: top + band / 2, width: penAt } })
+        const left = (width - (groupWide + gap + row.wide)) / 2
+        placeRow(placed, row, left + groupWide + gap + row.wide / 2, top + band / 2)
         layRowsFrom(left, top + (band - rowsTall) / 2)
       },
     })
     else if (rows) parts.push({ tall: rowsTall, under: NARROW.trayShare.underRows, lay: top => layRowsFrom((width - groupWide) / 2, top) })
     if (pen && !penBeside) parts.push({
       tall: penTall, under: 0,
-      lay: top => placed.push({ name: pen!.name, spot: { x: width / 2, y: top + penTall / 2, width: penAt } }),
+      lay: top => placeRow(placed, row, width / 2, top + penTall / 2),
     })
     const centreTall = parts.reduce((sum, part) => sum + part.tall, 0) + gap * Math.max(0, parts.length - 1)
     if (centreTall > body + 0.5) return none

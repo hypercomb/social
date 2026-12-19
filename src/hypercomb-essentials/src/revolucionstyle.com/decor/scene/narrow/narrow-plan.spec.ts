@@ -4,7 +4,8 @@
 // the narrow sizes (the header centred, the cigar immediately left of it and
 // level with it, the header and the sheet inside the middle 60%, nothing off
 // the surface), and every thing waiting at least a finger's reach across with
-// no two near enough for one finger to press both (W1-MS1.5, W1-MS1.18).
+// no two near enough for one finger to press both (W1-MS1.5, W1-MS1.18);
+// the stamp set out beside the pen at a finger's reach and more (W3-R10).
 //
 // The shapes are the ones the harness read off the real artifacts at 375 by
 // 812 (.tmp/journal-harness/ms1/report.json): the header 118.7 by 34.8, the
@@ -230,6 +231,45 @@ describe('the room at phone width', () => {
     const pen = named(boxes, 'pen'), sheet = named(boxes, 'scroll')
     expect(pen.left >= sheet.right || pen.right <= sheet.left).toBe(true)
     reachable(boxes, [...SEALS, 'pen'])
+  })
+
+  it('sets the stamp out beside the pen, its narrow side a finger\'s reach and more, with no pad laid over its card (W3-R10)', () => {
+    // The live roster at a phone's width (Milestone 2): the stamp's own shape
+    // at its place (6.6 by 11.4 cm), the holders, and the props.
+    const props = ['ashtray', 'brand', 'cut', 'light', 'moment', 'ratings', 'timepiece', 'box', 'tray', 'drawer'].map(name => thing(name, 'prop', 6, 6))
+    const things = [...JOURNAL, ...props, thing('sheaf', 'stack', 8, 10), thing('photo', 'frame', 6, 7), thing('stamp', 'press', 6.6, 11.4)]
+    for (const surface of [{ width: 375, height: 812, headerTop: 89 }, { width: 768, height: 1024, headerTop: 120 }]) {
+      const plan = planNarrow(surface, things)!
+      const boxes = boxesOf(plan, things)
+      const stamp = named(boxes, 'stamp'), pen = named(boxes, 'pen'), sheet = named(boxes, 'scroll')
+      expect(Math.min(stamp.right - stamp.left, stamp.bottom - stamp.top), `${surface.width} the stamp a finger across`).toBeGreaterThanOrEqual(REACH)
+      expect(stamp.left, `${surface.width} the stamp right of the pen`).toBeGreaterThanOrEqual(pen.right)
+      expect(stamp.top < pen.bottom && pen.top < stamp.bottom, `${surface.width} the stamp in the pen\'s row`).toBe(true)
+      expect(stamp.top, `${surface.width} the stamp under the sheet`).toBeGreaterThan(sheet.bottom)
+      composed(boxes, surface.width, surface.height)
+      for (const box of boxes) if (box.name !== 'stamp') expect(overlap(box, stamp), `${surface.width} ${box.name} over the stamp`).toBe(false)
+    }
+  })
+
+  it('never squeezes the pen beside the stamp: it keeps its share of its width, or the stamp waits with the rest (W3-R10 fix round)', () => {
+    const stamp = thing('stamp', 'press', 6.6, 11.4)
+    // Rows beside the pen at phones of every size, with more and more beside
+    // them: at 360 by 640 the pen was left 38 px of its 83 (the old row).
+    for (const extra of [0, 2, 10, 14]) {
+      const props = Array.from({ length: extra }, (_, index) => thing(`prop-${index}`, 'prop', 6, 6))
+      const things = [...JOURNAL, ...props, stamp]
+      for (const surface of [{ width: 360, height: 640, headerTop: 70 }, { width: 375, height: 812, headerTop: 89 }, { width: 414, height: 700, headerTop: 77 }, { width: 500, height: 812, headerTop: 89 }, { width: 768, height: 1024, headerTop: 120 }, { width: 812, height: 375, headerTop: 41 }]) {
+        const plan = planNarrow(surface, things)!
+        const boxes = boxesOf(plan, things)
+        const pen = named(boxes, 'pen'), sheet = named(boxes, 'scroll'), pressed = named(boxes, 'stamp')
+        expect(pressed, `${surface.width} ${extra} the stamp placed`).toBeDefined()
+        const inRow = pressed.top < pen.bottom && pen.top < pressed.bottom && pressed.left >= pen.right
+        if (!inRow) continue
+        const penAt = (sheet.right - sheet.left) * NARROW.penOfSheet
+        expect(pen.right - pen.left, `${surface.width} ${extra} the pen keeps its share`).toBeGreaterThanOrEqual(penAt * NARROW.penKeepsBeside - 0.5)
+        for (const box of boxes) if (box.name !== 'stamp') expect(overlap(box, pressed), `${surface.width} ${extra} ${box.name} over the stamp`).toBe(false)
+      }
+    }
   })
 
   it('stands the cigar beside the frame\'s own words when no artifact is the header, moving the words over if it must', () => {

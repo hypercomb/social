@@ -1,44 +1,46 @@
 // revolucionstyle.com/decor/settings/daylight-desk/daylight-desk.spec.ts
 //
-// THE DAYLIGHT DESK (W1-19). It conforms in both arrangements (CT1
-// `conformSetting`), with and without a library to draw its box with, and
-// fitted to any number waiting; its light is a window from the upper left, a
-// warm fill, a faint rim, each a colour of the look by name; the composition
-// is jwize's (D-27): the header in the middle of the picture, the cigar on
-// its left on the line of its words, the sheet below, the pen beside the box
-// at the foot of the page, everything else waiting in the box; the full desk
-// sets every role out in room of its own, off a grid; the box holds the eight
-// seals at full size in two rows, each tag clear of the next, and any number
-// fitted, every one inside it, and is shut when nothing waits; the pen, the
-// cigar and a seal are drawn at their own size; the box is drawn where the
-// shelf is, closed at its corners, and lets go of everything it made. The 3D
-// library is stood in for by a few small classes that keep what they were
-// made with; the stills (.tmp/W1-19/) show it drawn.
+// THE DAYLIGHT DESK (W1-19), ARRANGED WITH HOLDERS (W3-R10, Option A). It
+// conforms in both arrangements (CT1 `conformSetting`), fitted to any number
+// waiting on its shelf; its light is a window from the upper left, a warm
+// fill, a faint rim, each a colour of the look by name; the composition is
+// jwize's (D-27, as Option A amends it): the header in the middle of the
+// picture, the cigar on its left on the line of its words, the sheet below,
+// the pen and the stamp set out on the right, and three holders at their
+// places (the seals' box on the left, the tools' tray on the right, the
+// drawer under the sheet), none over anything else; every role keeps a
+// place, so a thing a hand takes out of its holder has somewhere to stand;
+// the shelf lays any number in rows inside its band, by the one row
+// arithmetic; the full desk sets every role out in room of its own, off a
+// grid; who sits where and who stands where is the layout's rule
+// (scene/seams/layout.ts `sceneLayout.places`), measured here on the desk; the
+// camera fitted to it keeps the header in the middle at every viewport. The
+// stills (.tmp/W3-R10/) show it drawn.
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
-  DECOR_ANCHORS, DECOR_REGISTRY_KEY, DECOR_ROLES, DECOR_SHELF, DecorRegistry, conformSetting,
-  type DecorAnchor, type DecorContext, type DecorRole,
+  DECOR_ANCHORS, DECOR_ROLES, DECOR_SHELF, conformSetting,
+  type DecorAnchor, type DecorRole, type DecorSeat,
 } from '../../kit/decor.js'
 import { KEY_FROM, LOOK, lookWith, toNumber, type LookToken } from '../../look/journal-look.js'
-import { SHADOW_STRONGEST, contactShadowLayers, lightRig } from '../../look/light.js'
+import { lightRig } from '../../look/light.js'
 import { WORLD_PER_METRE, anchorPoint, anchorWidth, onSurface, roomLens, stageStandings, type StageArrival, type StageBox } from '../../stage/stage-room.js'
 import { penRoom } from '../../artifacts/pen/pen-shape.js'
 import { CIGAR_DEFAULT_VITOLA, cigarExtent, cigarMeasure } from '../../artifacts/cigar/cigar-shapes.js'
-import { SEAL_TAG, SEAL_TAG_ONE_LINE } from '../../artifacts/seal/seal-tag.js'
+import { sceneLayout, type RoomPlacesAsked } from '../../scene/seams/layout.js'
+import { arrangedRoom } from '../pick/setting-rooms.js'
 import { fragmentProblems, paths, shippedLocales } from '../../../journal/words/assemble-words.mjs'
 import {
   DAYLIGHT_DESK_FRAMING, DAYLIGHT_DESK_LABEL_KEY, DAYLIGHT_DESK_NAME, DESK_ARRANGEMENTS, DESK_ARRANGEMENT_DEFAULT, DESK_ARRANGEMENT_NAMES,
-  DESK_BOX, DESK_SHELF_HOLDS, JOURNAL_NAME_HALF, SHELF_PITCH_LEAST, SHELF_ROOM, SHELF_ROW_STEP, SHELF_TAG_REACH, SHELF_WAX_REACH,
-  daylightDesk, daylightDeskArranged, daylightDeskReady, deskStandings, deskWaiting, readyDaylightDesk, shelfRows, trayInside,
-  type DaylightDeskSetting, type DeskArrangement,
+  DESK_HELD, DESK_HOLDS, DESK_SHELF_LAID, HOLDER_ROOM, JOURNAL_NAME_HALF, SHELF_MOST,
+  daylightDesk, daylightDeskArranged, deskWaiting, shelfIn,
+  type DaylightDeskSetting,
 } from './daylight-desk.js'
 import { daylightDeskSetup } from './daylight-desk-setup.js'
-import { DAYLIGHT_SHEET_READING, DESK_ROSTER_WAITING, daylightDeskFixtures } from './daylight-desk.fixtures.js'
-import { TRAY_FLOOR_THICKNESS, TRAY_LID_LIFT, TRAY_LID_THICKNESS, TRAY_LINING_THICKNESS, trayPieces, trayShadowFootprint } from './desk-scenery.js'
+import { DAYLIGHT_SHEET_READING, DESK_ROSTER_WAITING, daylightDeskFixtures, deskFixtureArrangement } from './daylight-desk.fixtures.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const FRAGMENT = JSON.parse(readFileSync(join(here, 'words', 'words.json'), 'utf8')) as Record<string, Record<string, string>>
@@ -53,16 +55,27 @@ const u = WORLD_PER_METRE
 
 /** The shapes the artifacts state for themselves (`extent`), each in its own
  *  unit, the centimetre: the header a line of title over its date, the cigar
- *  of the default vitola lying down, the scroll, a seal (seal-decor.ts), the
- *  pen in its tray and bare (pen-shape.ts `penRoom`). */
+ *  of the default vitola lying down, the scroll, a seal, the pen bare
+ *  (pen-shape.ts `penRoom`), the stamp at its place with its card
+ *  (stamp-decor.ts), and the three holders as they come (W3-R09: the box of
+ *  nine labelled places three by three with its lid's room, the tray of four
+ *  tools, the drawer of two rows of three with the room it is pulled out
+ *  into; box-decor.ts, tray-decor.ts, drawer-decor.ts `extent`, to the
+ *  millimetre or so, from their layouts). */
 const EXTENT = {
   header: { x: 17, y: 5 },
   cigar: cigarExtent(cigarMeasure(CIGAR_DEFAULT_VITOLA)),
   scroll: { x: 13, y: 13.6 },
   seal: { x: 2.2, y: 2.2 },
-  penTrayed: penRoom(true).extent,
-  penBare: penRoom(false).extent,
+  pen: penRoom().extent,
+  stamp: { x: 6.6, y: 11.4 },
+  box: { x: 27.3, y: 31 },
+  tray: { x: 35.4, y: 25 },
+  drawer: { x: 32.8, y: 43.5 },
 }
+/** A seal's room in a labelled place of the box, in centimetres, and the
+ *  box's own width outside its lid's room (box-shape.ts). */
+const BOX_SEAL_ROOM = 4.2
 
 /** A place on the desk, in metres. */
 interface Place { readonly what: string; readonly left: number; readonly right: number; readonly bottom: number; readonly top: number }
@@ -70,42 +83,16 @@ const placeOf = (what: string, anchor: DecorAnchor, index = 0): Place => {
   const at = anchorPoint(anchor, index)
   return { what, left: at.x - anchor.room.x / 2, right: at.x + anchor.room.x / 2, bottom: at.y - anchor.room.y / 2, top: at.y + anchor.room.y / 2 }
 }
+/** Where a thing of this shape is drawn at an anchor's place: as wide as the
+ *  room allows it (stage-room.ts `anchorWidth`), as tall as its shape. */
+const drawnAt = (what: string, anchor: DecorAnchor, extent: { x: number; y: number }, index = 0): Place => {
+  const at = anchorPoint(anchor, index)
+  const wide = anchorWidth(anchor, extent), tall = wide * (extent.y / extent.x)
+  return { what, left: at.x - wide / 2, right: at.x + wide / 2, bottom: at.y - tall / 2, top: at.y + tall / 2 }
+}
 const over = (a: Place, b: Place): boolean => a.left < b.right - 1e-9 && b.left < a.right - 1e-9 && a.bottom < b.top - 1e-9 && b.bottom < a.top - 1e-9
 const inside = (a: Place, b: Place): boolean => a.left >= b.left - 1e-9 && a.right <= b.right + 1e-9 && a.bottom >= b.bottom - 1e-9 && a.top <= b.top + 1e-9
-
-/** Two places that may lie over each other: sheets of one stack, which is
- *  what a stack is. */
 const stacked = (a: Place, b: Place): boolean => a.what.startsWith('stack#') && b.what.startsWith('stack#')
-
-/** The most any fixture stands at an anchor (at least one); on the shelf,
- *  as many as the arrangement's own fixture lays there. */
-const most = (name: string, arrangement: string): number => name === DECOR_SHELF
-  ? Math.max(1, daylightDeskFixtures.find(fixture => fixture.name === arrangement)?.standing[DECOR_SHELF] ?? 0)
-  : Math.max(1, ...daylightDeskFixtures.map(fixture => fixture.standing[name as DecorRole] ?? 0))
-
-/** Every place an arrangement may stand something, at the most each fixture
- *  stands. The header is where it draws the journal's own name: its room is
- *  as wide as a long title may be drawn, and the cigar beside it reads where
- *  the header is drawn and steps left of a longer one (cigar-decor.ts). */
-const placesIn = (setting: DaylightDeskSetting, only?: readonly string[], shelf?: number): Place[] => {
-  const out: Place[] = []
-  for (const [name, anchor] of Object.entries(setting.anchors) as [string, DecorAnchor][]) {
-    if (only && !only.includes(name)) continue
-    const count = !anchor.step ? 1 : name === DECOR_SHELF && shelf !== undefined ? shelf : most(name, setting.arrangement)
-    for (let index = 0; index < count; index++) {
-      const place = placeOf(`${name}#${index}`, anchor, index)
-      out.push(name === 'header' ? { ...place, left: anchor.at.x - JOURNAL_NAME_HALF, right: anchor.at.x + JOURNAL_NAME_HALF } : place)
-    }
-  }
-  return out
-}
-
-/** The box's floor inside its walls, and the box outside them, as places. */
-const boxInside = (arrangement: DeskArrangement): Place => ({ what: 'box', ...trayInside(arrangement.tray) })
-const boxOutside = (arrangement: DeskArrangement): Place => {
-  const { at, length, width } = arrangement.tray
-  return { what: 'box', left: at.x - length / 2, right: at.x + length / 2, bottom: at.y - width / 2, top: at.y + width / 2 }
-}
 
 const span = (places: readonly Place[]) => ({
   left: Math.min(...places.map(place => place.left)),
@@ -114,20 +101,49 @@ const span = (places: readonly Place[]) => ({
   top: Math.max(...places.map(place => place.top)),
 })
 
-/** How wide a thing of this shape is drawn at an anchor, in metres, against
- *  its own size (its extent, in centimetres). */
+/** How wide a thing of this shape is drawn at an anchor, against its own size. */
 const drawnShare = (anchor: DecorAnchor, extent: { x: number; y: number }): number => anchorWidth(anchor, extent) / (extent.x / 100)
+
+/** Seats, as a holder offers them: its places, each taking what it takes. */
+const seats = (count: number, take: Pick<DecorSeat, 'words' | 'roles'>): DecorSeat[] =>
+  Array.from({ length: count }, (_, index) => ({ name: `place-${index + 1}`, at: { x: 0, y: 0, z: 0 }, room: { x: 1, y: 1 }, ...take }))
+/** The three holders as they come (W3-R09): the box takes seals, nine; the
+ *  tray takes tools and the cutter, the lighter, the ashtray and the glass,
+ *  four; the drawer anything, twelve. */
+const HOLDER_SEATS: Record<string, DecorSeat[]> = {
+  box: seats(9, { roles: ['seal'] }),
+  tray: seats(4, { words: ['cut', 'light', 'ashtray', 'pairing'], roles: ['tool'] }),
+  drawer: seats(12, {}),
+  // The ashtray offers a rest for a cigar: a seat, but it is no holder.
+  ashtray: seats(2, { words: ['cigar'] }),
+}
+const seatsOf = (name: string): readonly DecorSeat[] => HOLDER_SEATS[name] ?? []
+
+/** The live roster (Milestone 2): twenty-two things and the three holders,
+ *  in the order the registry lists them by role. */
+const ROSTER: StageArrival[] = [
+  { name: 'header', role: 'header' },
+  { name: 'cigar', role: 'beside-header' },
+  { name: 'scroll', role: 'surface' },
+  { name: 'pen', role: 'tool' },
+  ...['strength', 'wrapper', 'vitola', 'burn', 'draw'].map(name => ({ name, role: 'seal' as DecorRole })),
+  ...['ashtray', 'brand', 'cut', 'flavour', 'humidor', 'light', 'moment', 'ratings', 'timepiece', 'pairing', 'box', 'tray', 'drawer'].map(name => ({ name, role: 'prop' as DecorRole })),
+  { name: 'sheaf', role: 'stack' },
+  { name: 'stamp', role: 'press' },
+  { name: 'photo', role: 'frame' },
+]
 
 // ── the setting ───────────────────────────────────────────────────────
 
 describe('the daylight desk, as a setting', () => {
   it('conforms in both arrangements through its fixtures (CT1), and fitted to the whole roster', () => {
-    for (const setting of BOTH) expect(conformSetting(setting, daylightDeskFixtures), setting.arrangement).toEqual([])
-    for (const name of DESK_ARRANGEMENT_NAMES) {
-      const fitted = daylightDeskArranged(name, { waiting: DESK_ROSTER_WAITING })
-      expect(conformSetting(fitted, daylightDeskFixtures), `${name} fitted`).toEqual([])
+    for (const setting of BOTH) {
+      const own = daylightDeskFixtures.filter(fixture => deskFixtureArrangement(fixture.name) === setting.arrangement)
+      expect(conformSetting(setting, own), setting.arrangement).toEqual([])
+      const fitted = daylightDeskArranged(setting.arrangement, { waiting: DESK_ROSTER_WAITING })
+      expect(conformSetting(fitted, own), `${setting.arrangement} fitted`).toEqual([])
     }
-    expect(daylightDeskFixtures.map(fixture => fixture.name)).toEqual(['composed', 'composed-roster', 'set-out', 'first', 'empty'])
+    expect(daylightDeskFixtures.map(fixture => fixture.name)).toEqual(['composed', 'composed-out', 'composed-roster', 'set-out', 'first', 'empty'])
   })
 
   it('opens in jwize\'s composition, and is the same setting asked for again', () => {
@@ -136,28 +152,23 @@ describe('the daylight desk, as a setting', () => {
     expect(daylightDeskArranged()).toBe(daylightDesk)
     expect(daylightDeskArranged('composed')).toBe(daylightDesk)
     expect(daylightDeskArranged('set-out')).toBe(daylightDeskArranged('set-out'))
-    // Not told how many wait, or told what the box holds, it is the one
-    // setting, open; any other count is the same setting of its own each
-    // time, its rows laid for that many; none, its lid is down.
-    expect(daylightDeskArranged('composed', { waiting: DESK_SHELF_HOLDS })).toBe(daylightDesk)
+    // Not told how many wait, told none, or told its own count, it is the
+    // one setting; any other count is the same setting of its own each
+    // time, its shelf laid for that many.
+    expect(daylightDeskArranged('composed', { waiting: DESK_SHELF_LAID })).toBe(daylightDesk)
+    expect(daylightDeskArranged('composed', { waiting: 0 })).toBe(daylightDesk)
     expect(daylightDeskArranged('composed', {})).toBe(daylightDesk)
-    expect(daylightDesk.shut).toBe(false)
-    expect(daylightDesk.waiting).toBe(DESK_SHELF_HOLDS)
+    expect(daylightDesk.waiting).toBe(DESK_SHELF_LAID)
     for (const count of [3, 8, 17]) {
       expect(daylightDeskArranged('composed', { waiting: count }), `${count}`).toBe(daylightDeskArranged('composed', { waiting: count }))
       expect(daylightDeskArranged('composed', { waiting: count }), `${count}`).not.toBe(daylightDesk)
       expect(daylightDeskArranged('composed', { waiting: count }).waiting).toBe(count)
-      expect(daylightDeskArranged('composed', { waiting: count }).shut).toBe(false)
     }
-    const shut = daylightDeskArranged('composed', { waiting: 0 })
-    expect(shut.shut).toBe(true)
-    expect(shut).toBe(daylightDeskArranged('composed', { waiting: 0 }))
-    expect(shut).not.toBe(daylightDesk)
-    expect(shut.anchors).toBe(daylightDesk.anchors)
-    expect(daylightDeskArranged('set-out', { waiting: 0 }).shut).toBe(true)
     // A word it does not know is the composition, never a throw.
     expect(daylightDeskArranged('lounge' as never)).toBe(daylightDesk)
     expect(DAYLIGHT_DESK_FRAMING).toBe('room')
+    // It draws nothing of itself: its box is the box artifact now.
+    expect(daylightDesk.make).toBeUndefined()
   })
 
   it('is one setting in two arrangements, fitted or not: the same word, light, ground, exposure, look and traits', () => {
@@ -170,24 +181,19 @@ describe('the daylight desk, as a setting', () => {
     }
     expect(composed!.name).toBe(DAYLIGHT_DESK_NAME)
     expect(composed!.ground).toEqual({ color: 'ground' })
-    // The daylight look is the base look: nothing is laid over it.
     expect(composed!.look).toEqual({})
     expect(composed!.traits).toEqual([])
     expect(composed!.exposure).toBeGreaterThan(0)
   })
 
-  it('has an anchor for every role of CT1 and the shelf, and no other, in both', () => {
+  it('has an anchor for every role of CT1 and the shelf, and no other, in both; the room the stage is handed keeps them all', () => {
     for (const setting of BOTH) {
       expect(Object.keys(setting.anchors).sort(), setting.arrangement).toEqual([...DECOR_ANCHORS].sort())
       expect(setting.anchors[DECOR_SHELF].step, setting.arrangement).toBeDefined()
+      // Every role has a place, so a thing taken out of its holder has one.
+      expect([...setting.setOut].sort()).toEqual([...DECOR_ROLES].sort())
+      expect(Object.keys(arrangedRoom(setting).anchors).sort(), setting.arrangement).toEqual([...DECOR_ANCHORS].sort())
     }
-  })
-
-  it('gives a role the same place in both arrangements, so setting a thing out moves it to the same place either way', () => {
-    const [composed, setOut] = BOTH
-    for (const role of DECOR_ROLES) expect(setOut!.anchors[role], role).toEqual(composed!.anchors[role])
-    expect(setOut!.anchors.shelf).toEqual(composed!.anchors.shelf)
-    expect(DESK_ARRANGEMENTS.composed.tray).toBe(DESK_ARRANGEMENTS['set-out'].tray)
   })
 
   it('is called by a word, and said through the journal\'s words in every locale the shell ships', () => {
@@ -219,8 +225,6 @@ describe('the daylight desk, as a setting', () => {
     expect(warmth).toBeLessThanOrEqual(bounds.warmth.most)
   })
 })
-
-// ── the light ─────────────────────────────────────────────────────────
 
 describe('the daylight desk\'s light', () => {
   const light = daylightDesk.light
@@ -269,267 +273,190 @@ describe('the daylight desk\'s light', () => {
 
 // ── where things stand ────────────────────────────────────────────────
 
-describe('jwize\'s composition', () => {
-  const setting = daylightDeskArranged('composed')
-  const arrangement = DESK_ARRANGEMENTS.composed
-  const { header, surface, tool } = setting.anchors
-  const cigar = setting.anchors['beside-header']
+// ── jwize's composition, arranged with holders ────────────────────────
 
-  it('sets out the header, the cigar, the sheet, and the pen beside the box; nothing else', () => {
-    expect([...setting.setOut].sort()).toEqual(['beside-header', 'header', 'surface', 'tool'])
+describe('jwize\'s composition, arranged with holders (Option A)', () => {
+  const setting = daylightDeskArranged('composed')
+  const { header, surface, tool, press, prop } = setting.anchors
+  const cigar = setting.anchors['beside-header']
+  /** Everything the composition shows, drawn as large as its place allows. */
+  const drawn = (): Place[] => [
+    { ...placeOf('header', header), left: header.at.x - JOURNAL_NAME_HALF, right: header.at.x + JOURNAL_NAME_HALF },
+    drawnAt('cigar', cigar, EXTENT.cigar),
+    drawnAt('sheet', surface, EXTENT.scroll),
+    drawnAt('pen', tool, EXTENT.pen),
+    drawnAt('stamp', press, EXTENT.stamp),
+    drawnAt('box', prop, EXTENT.box, 0),
+    drawnAt('tray', prop, EXTENT.tray, 1),
+    drawnAt('drawer', prop, EXTENT.drawer, 2),
+  ]
+
+  it('keeps the seals, the props, the stack and the frame in holders; a holder of each kind has its place', () => {
+    expect([...setting.held].sort()).toEqual([...DESK_HELD].sort())
+    expect([...DESK_HELD].sort()).toEqual(['frame', 'prop', 'seal', 'stack'])
+    expect(setting.holds).toEqual(DESK_HOLDS)
+    expect(DESK_HOLDS).toEqual(['seal', 'tool', null])
+    expect(prop.places).toHaveLength(DESK_HOLDS.length)
+    expect(prop.room).toEqual(HOLDER_ROOM)
   })
 
   it('centres the header; the cigar lies immediately on its left, on the line of its words', () => {
     expect(header.at.x).toBe(0)
     const h = placeOf('header', header), c = placeOf('cigar', cigar)
-    // The journal's own name, as the header draws it in its room.
     expect(JOURNAL_NAME_HALF).toBeCloseTo(anchorWidth(header, EXTENT.header) / 2, 3)
-    // Left of where the header draws the name, never over it, and no more
-    // than a centimetre short of it; a longer title is drawn wider, into the
-    // cigar's room, and the cigar steps left of it as it is drawn.
     expect(c.right).toBeLessThanOrEqual(header.at.x - JOURNAL_NAME_HALF)
     expect(header.at.x - JOURNAL_NAME_HALF - c.right).toBeLessThan(0.01)
     expect(c.right).toBeGreaterThan(h.left)
-    // On the header's line: its middle within the header's band, so the
-    // smoke drifting from its lit end crosses the words.
     expect(cigar.at.y).toBeGreaterThan(h.bottom)
     expect(cigar.at.y).toBeLessThan(h.top)
-    // A small cigar: it takes well under the header's room.
     expect(cigar.room.x).toBeLessThanOrEqual(header.room.x * 0.6)
   })
 
-  it('puts the sheet below them, in the middle', () => {
-    const s = placeOf('surface', surface)
+  it('puts the sheet below them, in the middle, the box on its left, the tray on its right under the pen and the stamp, the drawer under it', () => {
+    const [, c, sheet, pen, stamp, box, tray, drawer] = drawn()
     expect(surface.at.x).toBe(0)
-    expect(s.top).toBeLessThan(placeOf('cigar', cigar).bottom)
-    expect(s.top).toBeLessThan(placeOf('header', header).bottom)
-  })
-
-  it('lays the box along the foot of the page, under the sheet, with the pen beside it', () => {
-    const box = boxOutside(arrangement), s = placeOf('surface', surface), pen = placeOf('tool', tool)
-    expect(box.top).toBeLessThan(s.bottom)
-    expect(pen.top).toBeLessThan(s.bottom)
-    // Side by side, level, the pen on the right (a right hand's side).
-    expect(pen.left).toBeGreaterThan(box.right)
-    expect(Math.abs(arrangement.tray.at.y - tool.at.y)).toBeLessThan(1e-9)
-    // The box reaches out to the cigar's left edge; the pen to its mirror.
-    expect(box.left).toBeCloseTo(placeOf('cigar', cigar).left, 9)
-    expect(pen.right).toBeCloseTo(-placeOf('cigar', cigar).left, 9)
-  })
-
-  it('keeps the header in the middle of the picture: the pen on the right balances the cigar on the left', () => {
-    for (const shelf of [8, DESK_ROSTER_WAITING]) {
-      const fitted = daylightDeskArranged('composed', { waiting: shelf })
-      const shown = [...placesIn(fitted, fitted.setOut), ...placesIn(fitted, [DECOR_SHELF], shelf), boxOutside(arrangement)]
-      const box = span(shown)
-      expect(Math.abs((box.left + box.right) / 2 - header.at.x), `${shelf}`).toBeLessThan(1e-9)
+    expect(sheet!.top).toBeLessThan(c!.bottom)
+    expect(box!.right).toBeLessThan(sheet!.left)
+    expect(tray!.left).toBeGreaterThan(sheet!.right)
+    expect(drawer!.top).toBeLessThan(sheet!.bottom)
+    expect(Math.abs((drawer!.left + drawer!.right) / 2)).toBeLessThan(1e-9)
+    // The pen and the stamp on the right, over the tray, where the hand that
+    // wrote reaches them; the stamp nearer the sheet.
+    for (const one of [pen!, stamp!]) {
+      expect(one.left, one.what).toBeGreaterThan(sheet!.right)
+      expect(one.bottom, one.what).toBeGreaterThan(tray!.top)
     }
+    expect(stamp!.right).toBeLessThan(pen!.left)
   })
 
-  it('holds the eight seals in the box at full size, and the whole roster fitted, every one inside it', () => {
-    const floor = boxInside(arrangement)
-    expect(DESK_SHELF_HOLDS).toBeGreaterThanOrEqual(9)
-    for (const place of placesIn(setting, [DECOR_SHELF], 8)) expect(inside(place, floor), place.what).toBe(true)
-    expect(setting.anchors.shelf.room).toEqual({ x: SHELF_ROOM, y: SHELF_ROOM })
-    const roster = daylightDeskArranged('composed', { waiting: DESK_ROSTER_WAITING })
-    for (const place of placesIn(roster, [DECOR_SHELF], DESK_ROSTER_WAITING)) expect(inside(place, floor), place.what).toBe(true)
-  })
-
-  it('stands nothing over anything else, the roles that wait included, nor over the box but what lies in it', () => {
-    for (const shelf of [8, DESK_ROSTER_WAITING]) {
-      const fitted = daylightDeskArranged('composed', { waiting: shelf })
-      const places = placesIn(fitted, undefined, shelf)
-      const box = boxOutside(arrangement)
-      const found: string[] = []
-      for (const a of places) {
-        if (!a.what.startsWith(DECOR_SHELF) && over(a, box)) found.push(`${a.what} over the box`)
-        for (const b of places) if (a.what < b.what && !stacked(a, b) && over(a, b)) found.push(`${a.what} over ${b.what}`)
-      }
-      expect(found, `${shelf}`).toEqual([])
-    }
-  })
-})
-
-describe('the box, however many wait', () => {
-  const floor = boxInside(DESK_ARRANGEMENTS.composed)
-  /** The rows things lie in, top first: each row's middle, the mean of
-   *  its things' (which lie a little off it, as they fell). */
-  const rowsOf = (places: readonly Place[]): number[] => {
-    const ys = places.map(place => (place.bottom + place.top) / 2).sort((a, b) => b - a)
-    const rows: number[][] = []
-    for (const y of ys) {
-      const row = rows[rows.length - 1]
-      if (row && row[row.length - 1]! - y < 0.005) row.push(y)
-      else rows.push([y])
-    }
-    return rows.map(row => row.reduce((sum, y) => sum + y, 0) / row.length)
-  }
-  const laid = (count: number): Place[] => {
-    const rows = shelfRows(DESK_BOX, count)
-    return Array.from({ length: count }, (_, index) => placeOf(`shelf#${index}`, rows, index))
-  }
-
-  it('lays as many as it holds in two rows, the second a half step along, the group and its tags in the middle of the box', () => {
-    for (const count of [2, 3, 8, DESK_SHELF_HOLDS]) {
-      const places = laid(count)
-      expect(rowsOf(places).length, `${count}`).toBe(2)
-      const group = span(places)
-      // In the middle of the box, to within how far each lies off its line:
-      // from the first row's wax to the last row's tags.
-      const middles = places.map(place => (place.bottom + place.top) / 2)
-      const block = { top: Math.max(...middles) + SHELF_WAX_REACH, bottom: Math.min(...middles) - SHELF_TAG_REACH }
-      expect(Math.abs((group.left + group.right) / 2 - DESK_BOX.at.x), `${count}`).toBeLessThan(0.002)
-      expect(Math.abs((block.bottom + block.top) / 2 - DESK_BOX.at.y), `${count}`).toBeLessThan(0.002)
-      // And the tags inside it.
-      expect(block.bottom, `${count}`).toBeGreaterThanOrEqual(floor.bottom - 1e-9)
-      expect(block.top, `${count}`).toBeLessThanOrEqual(floor.top + 1e-9)
-    }
-    // The first row takes the odd one; the second lies between the first's.
-    const nine = laid(DESK_SHELF_HOLDS)
-    const middle = (place: Place) => (place.left + place.right) / 2
-    expect(middle(nine[5]!)).toBeGreaterThan(middle(nine[0]!))
-    expect(middle(nine[5]!)).toBeLessThan(middle(nine[1]!))
-  })
-
-  it('lays none of them square: each a little off its line, the same each time', () => {
-    const places = laid(8)
-    const firstRow = places.slice(0, 4).map(place => (place.bottom + place.top) / 2)
-    expect(new Set(firstRow.map(y => y.toFixed(6))).size).toBeGreaterThan(1)
-    expect(Math.max(...firstRow) - Math.min(...firstRow)).toBeLessThan(0.002)
-    expect(shelfRows(DESK_BOX, 8)).toEqual(shelfRows(DESK_BOX, 8))
-  })
-
-  it('keeps a tag\'s height of air between a row\'s tags and the next row\'s wax', () => {
-    // A seal's unit at full size, in metres (a seal is 2.2 of them across).
-    const unit = SHELF_ROOM / EXTENT.seal.x
-    // The tag's foot: its top under the wax, as far down as it lies, a line.
-    const foot = (-SEAL_TAG.top + SEAL_TAG.drop + SEAL_TAG_ONE_LINE) * unit
-    expect(SHELF_TAG_REACH).toBeGreaterThanOrEqual(foot)
-    expect(SHELF_ROW_STEP - SHELF_TAG_REACH - SHELF_WAX_REACH).toBeGreaterThanOrEqual(SEAL_TAG_ONE_LINE * unit)
-    const places = laid(DESK_SHELF_HOLDS)
-    const [first, second] = rowsOf(places)
-    // Each lies up to 0.6 mm off its row, as it fell.
-    expect(first! - second!).toBeGreaterThanOrEqual(SHELF_ROW_STEP - 2 * 0.0006)
-  })
-
-  it('lays as many as it holds at full size, as loosely as a tag under each needs, and no more loosely than a hand', () => {
-    // A seal's tag, at its widest, is narrower than the least pitch.
-    expect(SEAL_TAG.most * SHELF_ROOM / EXTENT.seal.x).toBeLessThan(SHELF_PITCH_LEAST)
-    for (const count of [2, 5, 8, DESK_SHELF_HOLDS]) {
-      const rows = shelfRows(DESK_BOX, count)
-      expect(rows.room).toEqual({ x: SHELF_ROOM, y: SHELF_ROOM })
-      expect(rows.step!.x, `${count}`).toBeGreaterThanOrEqual(SHELF_PITCH_LEAST - 1e-9)
-      expect(rows.step!.x, `${count}`).toBeLessThanOrEqual(0.056 + 1e-9)
-    }
-  })
-
-  it('adds rows before it draws anything smaller, fitted by the box\'s depth as well as its length, the group in its middle', () => {
-    for (const count of [DESK_ROSTER_WAITING, 18]) {
-      const rows = shelfRows(DESK_BOX, count)
-      const places = laid(count)
-      expect(rowsOf(places).length, `${count}`).toBeGreaterThanOrEqual(3)
-      // Drawn at four fifths of full size and more: two rows drew them at
-      // less than three fifths.
-      expect(rows.room.x, `${count}`).toBeGreaterThanOrEqual(0.8 * SHELF_ROOM)
-      const group = span(places)
-      expect(Math.abs((group.left + group.right) / 2 - DESK_BOX.at.x), `${count}`).toBeLessThan(0.002)
-      expect(Math.abs((group.bottom + group.top) / 2 - DESK_BOX.at.y), `${count}`).toBeLessThan(0.002)
-    }
-  })
-
-  it('lays what waits in the box at least 44 px apart at 1440 wide, for the roster and more', () => {
-    const extents: Record<string, { x: number; y: number }> = { header: EXTENT.header, cigar: EXTENT.cigar, scroll: EXTENT.scroll, pen: EXTENT.penTrayed }
-    for (const waiting of [DESK_ROSTER_WAITING, 18]) {
-      const arrivals: StageArrival[] = [
-        { name: 'header', role: 'header' }, { name: 'cigar', role: 'beside-header' }, { name: 'scroll', role: 'surface' }, { name: 'pen', role: 'tool' },
-        ...Array.from({ length: waiting }, (_, index) => ({ name: `thing-${index}`, role: 'seal' as DecorRole })),
-      ]
-      const setting = daylightDeskArranged('composed', { waiting })
-      const boxes = [...deskStandings(arrivals, setting)].map(([name, stand]) => {
-        const anchor = setting.anchors[stand.anchor]
-        const at = anchorPoint(anchor, stand.index)
-        const extent = extents[name] ?? EXTENT.seal
-        const width = anchorWidth(anchor, extent) * u
-        return { x: at.x * u, y: at.y * u, width, height: width * (extent.y / extent.x) }
-      })
-      const surface = { width: 1440, height: 900 }
-      const lens = roomLens(boxes, surface)
-      const pitch = setting.anchors.shelf.step!.x * u / lens.unit
-      expect(pitch, `${waiting}`).toBeGreaterThanOrEqual(44)
-    }
-  })
-
-  it('fits its rows to more than it holds: every one inside the box, none over another', () => {
-    for (const count of [1, 2, 3, 8, DESK_SHELF_HOLDS, DESK_SHELF_HOLDS + 1, DESK_ROSTER_WAITING, 40, 120]) {
-      const places = laid(count)
-      for (const place of places) expect(inside(place, floor), `${count} ${place.what}`).toBe(true)
-      for (const a of places) for (const b of places) if (a.what < b.what) expect(over(a, b), `${count} ${a.what} ${b.what}`).toBe(false)
-      // Past what it holds with tags, never larger than full size.
-      if (count > DESK_SHELF_HOLDS) expect(shelfRows(DESK_BOX, count).room.x).toBeLessThanOrEqual(SHELF_ROOM)
-    }
-  })
-
-  it('is shut when nothing waits in it, and the setup asks for it so', async () => {
-    const four: StageArrival[] = [
-      { name: 'header', role: 'header' }, { name: 'cigar', role: 'beside-header' }, { name: 'scroll', role: 'surface' }, { name: 'pen', role: 'tool' },
-    ]
-    expect(deskWaiting(four, 'composed')).toBe(0)
-    const { context } = standIn()
-    expect((await daylightDeskSetup(context.p3d, { arrivals: four })).setting).toBe(daylightDeskArranged('composed', { waiting: 0 }))
-    // Not told what will stand, it is open.
-    expect((await daylightDeskSetup(context.p3d, {})).setting).toBe(daylightDesk)
-  })
-
-  it('is fitted by how many the arrivals leave waiting, and the setup asks for it so', async () => {
-    const arrivals: StageArrival[] = [
-      { name: 'header', role: 'header' }, { name: 'cigar', role: 'beside-header' }, { name: 'scroll', role: 'surface' }, { name: 'pen', role: 'tool' },
-      ...Array.from({ length: DESK_ROSTER_WAITING }, (_, index) => ({ name: `thing-${index}`, role: (index % 2 ? 'seal' : 'prop') as DecorRole })),
-    ]
-    expect(deskWaiting(arrivals, 'composed')).toBe(DESK_ROSTER_WAITING)
-    // Set out, the seals stand at their own place and one prop at its own.
-    expect(deskWaiting(arrivals, 'set-out')).toBe(Math.ceil(DESK_ROSTER_WAITING / 2) - 1)
-    const { context } = standIn()
-    const setup = await daylightDeskSetup(context.p3d, { arrivals })
-    expect(setup.setting).toBe(daylightDeskArranged('composed', { waiting: DESK_ROSTER_WAITING }))
-    const stood = deskStandings(arrivals, setup.setting as DaylightDeskSetting)
-    for (const [name, stand] of stood) {
-      if (stand.anchor !== DECOR_SHELF) continue
-      expect(inside(placeOf(name, setup.setting.anchors.shelf, stand.index), floor), name).toBe(true)
-    }
-  })
-})
-
-describe('the desk set out', () => {
-  const setting = daylightDeskArranged('set-out')
-  const arrangement = DESK_ARRANGEMENTS['set-out']
-
-  it('sets every role out at its own anchor', () => {
-    expect([...setting.setOut].sort()).toEqual([...DECOR_ROLES].sort())
-  })
-
-  it('stands nothing over anything else, nor over the box but what lies in it, at the most each fixture stands', () => {
-    const places = placesIn(setting)
-    const box = boxOutside(arrangement)
+  it('stands nothing it shows over anything else', () => {
+    const shown = drawn()
     const found: string[] = []
-    for (const a of places) {
-      if (!a.what.startsWith(DECOR_SHELF) && over(a, box)) found.push(`${a.what} over the box`)
-      for (const b of places) if (a.what < b.what && !stacked(a, b) && over(a, b)) found.push(`${a.what} over ${b.what}`)
+    for (const a of shown) for (const b of shown) if (a.what < b.what && over(a, b)) found.push(`${a.what} over ${b.what}`)
+    expect(found).toEqual([])
+  })
+
+  it('keeps every place a hand may set a thing out at clear of what it shows: the seals\' row, the sheaf, the photo, the shelf', () => {
+    const shown = drawn()
+    const room: Place[] = []
+    for (let index = 0; index < 8; index++) room.push(placeOf(`seal#${index}`, setting.anchors.seal, index))
+    for (let index = 0; index < 3; index++) room.push(placeOf(`stack#${index}`, setting.anchors.stack, index))
+    room.push(placeOf('frame#0', setting.anchors.frame))
+    for (let index = 0; index < DESK_ROSTER_WAITING; index++) room.push(placeOf(`shelf#${index}`, daylightDeskArranged('composed', { waiting: DESK_ROSTER_WAITING }).anchors.shelf, index))
+    const found: string[] = []
+    for (const a of room) {
+      for (const b of shown) if (over(a, b)) found.push(`${a.what} over ${b.what}`)
+      for (const b of room) if (a.what < b.what && !stacked(a, b) && over(a, b)) found.push(`${a.what} over ${b.what}`)
     }
     expect(found).toEqual([])
   })
 
+  it('keeps the header in the middle of the picture: the tray on the right balances the box on the left', () => {
+    const box = span(drawn())
+    expect(Math.abs((box.left + box.right) / 2 - header.at.x)).toBeLessThan(0.002)
+  })
+
+  it('draws the stamp, the pen and the cigar at nine tenths of their own size and more, and a holder of nine seals near its own', () => {
+    expect(drawnShare(press, EXTENT.stamp)).toBeGreaterThanOrEqual(0.9)
+    expect(drawnShare(tool, EXTENT.pen)).toBeGreaterThanOrEqual(0.9)
+    expect(drawnShare(cigar, EXTENT.cigar)).toBeGreaterThanOrEqual(0.9)
+    expect(drawnShare(prop, EXTENT.box)).toBeGreaterThanOrEqual(0.85)
+    expect(drawnShare(prop, EXTENT.tray)).toBeGreaterThanOrEqual(0.8)
+  })
+
+  it('draws a seal in the box, and one a hand set out in the seals\' row, a finger\'s reach across and more at 1440 by 900 (2.75rem, 44 px)', () => {
+    const boxes = drawn().filter(place => place.what !== 'header').map(place => ({
+      x: ((place.left + place.right) / 2) * u, y: ((place.bottom + place.top) / 2) * u, width: (place.right - place.left) * u, height: (place.top - place.bottom) * u,
+    }))
+    const surface = { width: 1440, height: 900 }
+    const lens = roomLens(boxes, surface)
+    const a = onSurface(lens, surface, { x: 0, y: 0, z: 0 }), b = onSurface(lens, surface, { x: u, y: 0, z: 0 })
+    const perMetre = Math.abs(b.x - a.x)
+    const seal = drawnShare(prop, EXTENT.box) * (BOX_SEAL_ROOM / 100) * perMetre
+    expect(seal).toBeGreaterThanOrEqual(44)
+    expect(anchorWidth(setting.anchors.seal, EXTENT.seal) * perMetre).toBeGreaterThanOrEqual(44)
+  })
+})
+
+// ── the shelf ─────────────────────────────────────────────────────────
+
+describe('the shelf, however many wait', () => {
+  const band = { at: { x: 0.1, y: -0.2, z: 0 }, across: 0.24, tall: 0.2 }
+  const bandPlace: Place = { what: 'band', left: band.at.x - band.across / 2, right: band.at.x + band.across / 2, bottom: band.at.y - band.tall / 2, top: band.at.y + band.tall / 2 }
+
+  it('lays any number in rows inside its band, none over another, never larger than a seal at twice its size', () => {
+    for (const count of [1, 2, 5, 9, 16, 30]) {
+      const shelf = shelfIn(band, count)
+      expect(shelf.places, `${count}`).toHaveLength(count)
+      expect(shelf.room.x, `${count}`).toBeLessThanOrEqual(SHELF_MOST + 1e-12)
+      const places = Array.from({ length: count }, (_, index) => placeOf(`shelf#${index}`, shelf, index))
+      for (const place of places) expect(inside(place, bandPlace), `${count} ${place.what}`).toBe(true)
+      for (const a of places) for (const b of places) if (a.what < b.what) expect(over(a, b), `${count} ${a.what} ${b.what}`).toBe(false)
+    }
+  })
+
+  it('adds rows before it draws anything smaller', () => {
+    const one = shelfIn(band, 4).room.x, many = shelfIn(band, 16).room.x
+    expect(many).toBeLessThan(one + 1e-12)
+    const rows = new Set(shelfIn(band, 16).places!.map(place => place.y.toFixed(3)))
+    expect(rows.size).toBeGreaterThan(1)
+  })
+
+  it('counts what may wait there: what waits in a holder, and what its own place has no room for', () => {
+    expect(deskWaiting(ROSTER, 'composed')).toBe(ROSTER.filter(one => DESK_HELD.includes(one.role!)).length)
+    expect(deskWaiting([{ name: 'pen', role: 'tool' }, { name: 'second-pen', role: 'tool' }], 'composed')).toBe(1)
+    expect(deskWaiting([{ name: 'loose', role: undefined }], 'set-out')).toBe(1)
+  })
+
+  it('is fitted by how many the arrivals leave waiting, and the setup asks for it so', async () => {
+    const setup = await daylightDeskSetup({} as never, { arrivals: ROSTER })
+    expect((setup.setting as DaylightDeskSetting).waiting).toBe(deskWaiting(ROSTER))
+    expect(setup.framing).toBe('room')
+    const bare = await daylightDeskSetup({} as never)
+    expect(bare.setting).toBe(daylightDesk)
+  })
+})
+
+// ── the full desk ─────────────────────────────────────────────────────
+
+describe('the desk set out', () => {
+  const setting = daylightDeskArranged('set-out')
+  const most = (role: string): number => Math.max(1, ...daylightDeskFixtures.filter(fixture => deskFixtureArrangement(fixture.name) === 'set-out').map(fixture => fixture.standing[role as DecorRole] ?? 0))
+  const places = (): Place[] => {
+    const out: Place[] = []
+    for (const [name, anchor] of Object.entries(setting.anchors) as [string, DecorAnchor][]) {
+      const count = !anchor.step && !anchor.places ? 1 : most(name)
+      for (let index = 0; index < count; index++) {
+        const place = placeOf(`${name}#${index}`, anchor, index)
+        out.push(name === 'header' ? { ...place, left: anchor.at.x - JOURNAL_NAME_HALF, right: anchor.at.x + JOURNAL_NAME_HALF } : place)
+      }
+    }
+    return out
+  }
+
+  it('sets every role out at its own anchor, and keeps nothing in a holder', () => {
+    expect([...setting.setOut].sort()).toEqual([...DECOR_ROLES].sort())
+    expect(setting.held).toEqual([])
+    expect(setting.holds).toEqual([])
+  })
+
+  it('stands nothing over anything else, at the most each fixture stands', () => {
+    const all = places()
+    const found: string[] = []
+    for (const a of all) for (const b of all) if (a.what < b.what && !stacked(a, b) && over(a, b)) found.push(`${a.what} over ${b.what}`)
+    expect(found).toEqual([])
+  })
+
   it('keeps the header in the middle, the sides balanced', () => {
-    const box = span([...placesIn(setting), boxOutside(arrangement)])
+    const box = span(places())
     expect(Math.abs((box.left + box.right) / 2)).toBeLessThan(0.005)
   })
 
   it('lays things off a grid: the seals in a loose line, the things down the right each off the line of the others', () => {
-    const seals = Array.from({ length: most('seal', 'set-out') }, (_, index) => placeOf('seal', setting.anchors.seal, index))
+    const seals = Array.from({ length: most('seal') }, (_, index) => placeOf('seal', setting.anchors.seal, index))
     const xs = seals.map(place => (place.left + place.right) / 2)
     expect(new Set(xs.map(x => x.toFixed(6))).size).toBeGreaterThan(1)
     expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(0.004 + 1e-9)
-    // Laid by hand: each 2 to 4 mm across from the next, to one side and
-    // then the other; the gaps a little longer and shorter by turns.
     for (let i = 1; i < xs.length; i++) {
       expect(Math.abs(xs[i]! - xs[i - 1]!), `${i}`).toBeGreaterThanOrEqual(0.002 - 1e-9)
       expect(Math.abs(xs[i]! - xs[i - 1]!), `${i}`).toBeLessThanOrEqual(0.004 + 1e-9)
@@ -539,98 +466,109 @@ describe('the desk set out', () => {
     const pitch = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length
     for (const gap of gaps) expect(Math.abs(gap / pitch - 1)).toBeGreaterThanOrEqual(0.03)
     for (const gap of gaps) expect(Math.abs(gap / pitch - 1)).toBeLessThanOrEqual(0.1)
-    // Never touching: a seal's room apart and more.
     for (const gap of gaps) expect(gap).toBeGreaterThan(setting.anchors.seal.room.y)
     const right = (['press', 'stack', 'frame'] as const).map(role => setting.anchors[role].at.x)
     expect(new Set(right).size).toBe(right.length)
     expect(Math.max(...right) - Math.min(...right)).toBeGreaterThanOrEqual(0.005)
   })
 
-  it('lays what has no place of its own in the box', () => {
-    const floor = boxInside(arrangement)
-    for (const place of placesIn(setting, [DECOR_SHELF])) expect(inside(place, floor), place.what).toBe(true)
-  })
-
   it('keeps the seals well clear of the sheet\'s rollers: four centimetres, a seal and more', () => {
     const sheet = placeOf('surface', setting.anchors.surface)
-    const seals = Array.from({ length: most('seal', 'set-out') }, (_, index) => placeOf('seal', setting.anchors.seal, index))
+    const seals = Array.from({ length: most('seal') }, (_, index) => placeOf('seal', setting.anchors.seal, index))
     for (const seal of seals) expect(sheet.left - seal.right, seal.what).toBeGreaterThanOrEqual(0.04)
   })
 })
 
-describe('things at their own size', () => {
-  it('draws the pen at nine tenths of its own size and more, in its tray or bare', () => {
-    const tool = daylightDesk.anchors.tool
-    expect(drawnShare(tool, EXTENT.penTrayed)).toBeGreaterThanOrEqual(0.9)
-    expect(drawnShare(tool, EXTENT.penBare)).toBeGreaterThanOrEqual(0.9)
+// ── who sits and stands where ─────────────────────────────────────────
+
+describe('who sits and stands where (the layout\'s rule, on the desk)', () => {
+  const composed = daylightDeskArranged('composed')
+  const placed = (input: Partial<RoomPlacesAsked> = {}) => sceneLayout.places({
+    arrivals: ROSTER, anchors: composed.anchors, holding: composed, seatsOf, ...input,
   })
 
-  it('draws the cigar of the default vitola at nine tenths of its own size and more', () => {
-    expect(drawnShare(daylightDesk.anchors['beside-header'], EXTENT.cigar)).toBeGreaterThanOrEqual(0.9)
+  it('seats the seals in the box, the tools in the tray, the rest in the drawer; sets out the header, cigar, sheet, pen and stamp; the holders at their places', () => {
+    const { standings, seated, hosts } = placed()
+    expect(hosts).toEqual(['box', 'tray', 'drawer'])
+    expect(standings.get('box')).toEqual({ anchor: 'prop', index: 0 })
+    expect(standings.get('tray')).toEqual({ anchor: 'prop', index: 1 })
+    expect(standings.get('drawer')).toEqual({ anchor: 'prop', index: 2 })
+    for (const [name, role] of [['header', 'header'], ['cigar', 'beside-header'], ['scroll', 'surface'], ['pen', 'tool'], ['stamp', 'press']] as const) {
+      expect(standings.get(name), name).toEqual({ anchor: role, index: 0 })
+    }
+    const host = (name: string): string | undefined => seated.get(name)?.host
+    for (const seal of ['strength', 'wrapper', 'vitola', 'burn', 'draw']) expect(host(seal), seal).toBe('box')
+    for (const tool of ['ashtray', 'cut', 'light', 'pairing']) expect(host(tool), tool).toBe('tray')
+    for (const rest of ['brand', 'flavour', 'humidor', 'moment', 'ratings', 'timepiece', 'sheaf', 'photo']) expect(host(rest), rest).toBe('drawer')
+    // Nothing waits on the shelf, and nothing both sits and stands.
+    expect([...standings.values()].filter(stand => stand.anchor === DECOR_SHELF)).toEqual([])
+    for (const name of seated.keys()) expect(standings.has(name), name).toBe(false)
   })
 
-  it('draws a seal at its own size and more, set out or in the box at full size', () => {
-    expect(drawnShare(daylightDesk.anchors.seal, EXTENT.seal)).toBeGreaterThanOrEqual(0.9)
-    expect(drawnShare(daylightDesk.anchors.shelf, EXTENT.seal)).toBeGreaterThanOrEqual(0.9)
-  })
-})
-
-describe('who stands where', () => {
-  const arrivals: StageArrival[] = [
-    { name: 'header', role: 'header' },
-    { name: 'cigar', role: 'beside-header' },
-    { name: 'scroll', role: 'surface' },
-    { name: 'pen', role: 'tool' },
-    { name: 'humidor', role: 'seal' },
-    { name: 'flavour', role: 'seal' },
-    { name: 'ashtray', role: 'prop' },
-    { name: 'glass', role: 'prop' },
-    { name: 'loose', role: undefined },
-    { name: 'second-title', role: 'header' },
-    { name: 'second-pen', role: 'tool' },
-  ]
-
-  it('in the composition, sets out the four and lays everything else in the box in the order it came', () => {
-    const stood = deskStandings(arrivals, daylightDeskArranged('composed'))
-    expect(stood.get('header')).toEqual({ anchor: 'header', index: 0 })
-    expect(stood.get('cigar')).toEqual({ anchor: 'beside-header', index: 0 })
-    expect(stood.get('scroll')).toEqual({ anchor: 'surface', index: 0 })
-    expect(stood.get('pen')).toEqual({ anchor: 'tool', index: 0 })
-    const shelf = ['humidor', 'flavour', 'ashtray', 'glass', 'loose', 'second-title', 'second-pen']
-    expect(shelf.map(name => stood.get(name))).toEqual(shelf.map((_, index) => ({ anchor: DECOR_SHELF, index })))
+  it('takes a thing whose seats all ask for their own guest for a guest: an open humidor, before the drawer, never takes the drawer\'s place', () => {
+    // The humidor's seats each ask for a cigar of its own (humidor-decor.ts):
+    // they lend no seat, so it is no holder, open or shut.
+    const asking: DecorSeat[] = Array.from({ length: 5 }, (_, index) => ({
+      name: `cigar-${index + 1}`, at: { x: 0, y: 0, z: 0 }, room: { x: 1, y: 1 }, asks: { word: 'cigar' },
+    }))
+    expect(ROSTER.findIndex(one => one.name === 'humidor')).toBeLessThan(ROSTER.findIndex(one => one.name === 'drawer'))
+    const { hosts, standings, seated } = placed({ seatsOf: name => (name === 'humidor' ? asking : seatsOf(name)) })
+    expect(hosts).toEqual(['box', 'tray', 'drawer'])
+    expect(standings.get('drawer')).toEqual({ anchor: 'prop', index: 2 })
+    expect(standings.has('humidor')).toBe(false)
+    expect(seated.get('humidor')?.host).toBe('drawer')
+    // A holder that also has seats that ask is a holder by the seats it lends.
+    const mixed = placed({ seatsOf: name => (name === 'drawer' ? [...asking, ...seatsOf('drawer')] : seatsOf(name)) })
+    expect(mixed.hosts).toEqual(['box', 'tray', 'drawer'])
+    expect([...mixed.seated.values()].every(sits => !sits.seat.startsWith('cigar-'))).toBe(true)
   })
 
-  it('in the full desk, is the contract\'s own rule', () => {
+  it('where no holder has come, keeps what would sit in one on the shelf, in the order it came', () => {
+    const arrivals = ROSTER.filter(one => !['box', 'tray', 'drawer'].includes(one.name))
+    const { standings, seated } = placed({ arrivals, seatsOf: () => [] })
+    expect(seated.size).toBe(0)
+    const waiting = arrivals.filter(one => DESK_HELD.includes(one.role!)).map(one => one.name)
+    expect(waiting).toHaveLength(DESK_ROSTER_WAITING)
+    expect(waiting.map(name => standings.get(name))).toEqual(waiting.map((_, index) => ({ anchor: DECOR_SHELF, index })))
+  })
+
+  it('stands a thing a hand set out at its own place: a seal in the seals\' row, a prop on the shelf; the rest sit as they sat', () => {
+    const { seated: before } = placed()
+    const { standings, seated } = placed({ out: new Set(['wrapper', 'cut']), sitting: name => before.get(name) ?? null })
+    expect(standings.get('wrapper')).toEqual({ anchor: 'seal', index: 0 })
+    expect(standings.get('cut')).toEqual({ anchor: DECOR_SHELF, index: 0 })
+    // Nothing shuffles: each that sat keeps its seat.
+    for (const [name, sits] of seated) expect(sits, name).toEqual(before.get(name))
+  })
+
+  it('seats nothing on a narrow surface: everything stands', () => {
+    const { seated, standings } = placed({ unseated: true })
+    expect(seated.size).toBe(0)
+    expect(standings.size).toBe(ROSTER.length)
+  })
+
+  it('in the full desk, with no holders, is the contract\'s own rule', () => {
     const setting = daylightDeskArranged('set-out')
-    expect(deskStandings(arrivals, setting)).toEqual(stageStandings(arrivals, setting.anchors))
-    const stood = deskStandings(arrivals, setting)
-    expect(stood.get('pen')).toEqual({ anchor: 'tool', index: 0 })
-    expect(stood.get('flavour')).toEqual({ anchor: 'seal', index: 1 })
-    expect(stood.get('glass')).toEqual({ anchor: DECOR_SHELF, index: 0 })
-  })
-
-  it('a setting that names nothing set out sets out every role, as the contract does', () => {
-    const anchors = daylightDesk.anchors
-    expect(deskStandings(arrivals, { anchors })).toEqual(stageStandings(arrivals, anchors))
+    const arrivals = ROSTER.filter(one => !['box', 'tray', 'drawer'].includes(one.name))
+    const { standings } = sceneLayout.places({ arrivals, anchors: setting.anchors, holding: setting, seatsOf: () => [] })
+    expect(standings).toEqual(stageStandings(arrivals, setting.anchors))
   })
 
   it('fits the camera with the header in the middle of the surface, at every viewport; the three in the central 60% where the surface is wider than tall', () => {
     const extents: Record<string, { x: number; y: number }> = {
-      header: EXTENT.header, cigar: EXTENT.cigar, scroll: EXTENT.scroll, pen: EXTENT.penTrayed,
-      humidor: EXTENT.seal, flavour: EXTENT.seal, ashtray: { x: 3, y: 3 }, glass: { x: 2, y: 3 }, loose: { x: 2, y: 2 },
-      'second-title': EXTENT.header, 'second-pen': EXTENT.penBare,
+      header: EXTENT.header, cigar: EXTENT.cigar, scroll: EXTENT.scroll, pen: EXTENT.pen, stamp: EXTENT.stamp,
+      box: EXTENT.box, tray: EXTENT.tray, drawer: EXTENT.drawer,
     }
-    const setting = daylightDeskArranged('composed')
-    const stood = deskStandings(arrivals, setting)
-    const boxes = new Map<string, StageBox>([...stood].map(([name, stand]) => {
-      const anchor = setting.anchors[stand.anchor]
+    const { standings } = placed()
+    const boxes = new Map<string, StageBox>([...standings].map(([name, stand]) => {
+      const anchor = composed.anchors[stand.anchor]
       const at = anchorPoint(anchor, stand.index)
       const width = anchorWidth(anchor, extents[name]!) * u
       return [name, { x: at.x * u, y: at.y * u, width, height: width * (extents[name]!.y / extents[name]!.x) }]
     }))
     for (const surface of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 768, height: 1024 }, { width: 375, height: 812 }]) {
       const lens = roomLens([...boxes.values()], surface)
-      const middle = onSurface(lens, surface, { x: setting.anchors.header.at.x * u, y: setting.anchors.header.at.y * u, z: 0 })
+      const middle = onSurface(lens, surface, { x: composed.anchors.header.at.x * u, y: composed.anchors.header.at.y * u, z: 0 })
       expect(Math.abs(middle.x - surface.width / 2) / surface.width, `${surface.width}`).toBeLessThan(0.02)
       if (surface.width <= surface.height) continue
       for (const name of ['header', 'cigar', 'scroll']) {
@@ -642,358 +580,4 @@ describe('who stands where', () => {
       }
     }
   })
-})
-
-// ── what it draws of itself ───────────────────────────────────────────
-
-/** A 3D library, as far as the box asks of it. */
-function standIn() {
-  const made: { kind: string; options: Record<string, unknown>; destroyed: number }[] = []
-  class Node {
-    children: Node[] = []
-    parent: Node | null = null
-    label = ''
-    eventMode = 'auto'
-    destroyed = 0
-    position = { x: 0, y: 0, z: 0, set(x: number, y: number, z: number) { this.x = x; this.y = y; this.z = z } }
-    rotation = { x: 0, y: 0, z: 0 }
-    addChild(child: Node): Node { child.parent = this; this.children.push(child); return child }
-    destroy(options?: { children?: boolean }): void {
-      this.destroyed++
-      if (options?.children) for (const child of this.children) child.destroy(options)
-    }
-  }
-  class Mesh3D extends Node {
-    constructor(readonly options: { parent?: Node; geometry: { kind?: string; options?: Record<string, number> }; material: unknown }) { super(); options.parent?.addChild(this) }
-  }
-  const thing = (kind: string) => class {
-    destroyed = 0
-    readonly kind = kind
-    constructor(readonly options: Record<string, unknown> = {}) {
-      made.push(this)
-      for (const group of ['sheen', 'clearcoat', 'specular']) if (options[group] !== undefined) (this as unknown as Record<string, unknown>)[group] = options[group]
-    }
-    destroy(): void { this.destroyed++ }
-  }
-  class Matrix { a = 1; d = 1; scale(x: number, y: number): this { this.a *= x; this.d *= y; return this } }
-  const context = {
-    pixi: { Texture: thing('Texture'), BufferImageSource: thing('BufferImageSource'), Matrix },
-    p3d: {
-      Container3D: Node, Mesh3D,
-      CubeGeometry: thing('CubeGeometry'), CapsuleGeometry: thing('CapsuleGeometry'), PlaneGeometry: thing('PlaneGeometry'),
-      FlatMaterial: thing('FlatMaterial'), Material3D: thing('Material3D'), PhongMaterial: thing('PhongMaterial'),
-    },
-  } as unknown as DecorContext
-  return { context, made, Node, Mesh3D }
-}
-
-type Drawn = { label: string; position: { x: number; y: number; z: number }; rotation: { z: number }; children: Drawn[]; options?: { geometry: { kind: string; options: Record<string, number> } } }
-
-describe('what the daylight desk draws of itself', () => {
-  beforeAll(() => {
-    // jsdom has no WebGL; the materials kit asks for it once and finds none.
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
-  })
-
-  it('is brought once, when asked, and the setup brings it before a stage is made', async () => {
-    const { p3d } = standIn().context
-    const setup = await daylightDeskSetup(p3d, { arrangement: 'set-out', tier: 'mid' })
-    expect(daylightDeskReady()).toBe(true)
-    expect(setup.setting).toBe(daylightDeskArranged('set-out'))
-    expect(setup.framing).toBe('room')
-    expect(setup.tier).toBe('mid')
-    expect((await daylightDeskSetup(p3d)).setting).toBe(daylightDesk)
-  })
-
-  it('conforms with something to draw it with: made, stepped, and let go twice', async () => {
-    await readyDaylightDesk()
-    for (const setting of [...BOTH, daylightDeskArranged('composed', { waiting: DESK_ROSTER_WAITING })]) {
-      const { context } = standIn()
-      expect(conformSetting(setting, daylightDeskFixtures, { context }), setting.arrangement).toEqual([])
-    }
-  })
-
-  it('draws the box where the shelf is, walled, lined, with a shadow falling away from the key', async () => {
-    await readyDaylightDesk()
-    for (const name of DESK_ARRANGEMENT_NAMES) {
-      const { context, made } = standIn()
-      const setting = daylightDeskArranged(name)
-      const tray = DESK_ARRANGEMENTS[name].tray
-      const scenery = setting.make!(context)
-      const node = scenery.node as unknown as Drawn
-      const [shadow, body] = node.children
-      expect(body!.label).toBe('daylight-desk:tray')
-      expect(body!.position).toMatchObject({ x: tray.at.x * u, y: tray.at.y * u, z: tray.at.z * u })
-      // A floor, a lining, four walls, four lips, and the lid on them.
-      const meshes = body!.children.filter(child => child.options?.geometry)
-      expect(meshes).toHaveLength(10)
-      expect(body!.children).toHaveLength(11)
-      expect(body!.children.filter(child => child.label === 'daylight-desk:lid')).toHaveLength(1)
-      // The shadow lies behind the box, and is the look's shadow, never black, never stronger than the look paints.
-      expect(shadow!.position.z).toBeLessThan(body!.position.z - (TRAY_LINING_THICKNESS + TRAY_FLOOR_THICKNESS) * u)
-      const flats = made.filter(thing => thing.kind === 'FlatMaterial')
-      expect(flats.length).toBe(shadow!.children.length)
-      expect(flats.length).toBeGreaterThan(0)
-      for (const flat of flats) {
-        expect(flat.options.baseColor).toBe(toNumber(LOOK.shadow))
-        expect(flat.options.alpha as number).toBeLessThanOrEqual(SHADOW_STRONGEST)
-      }
-      // Its layers move away from the key: right and down.
-      expect(shadow!.children.some(layer => layer.position.x > 0 && layer.position.y < 0)).toBe(true)
-      scenery.dispose()
-    }
-  })
-
-  it('closes its corners: each lip, as drawn, reaches exactly the outside of the box', async () => {
-    await readyDaylightDesk()
-    const { context } = standIn()
-    const tray = DESK_BOX
-    const scenery = daylightDesk.make!(context)
-    const body = (scenery.node as unknown as Drawn).children[1]!
-    const lips = body.children.filter(child => child.options?.geometry.kind === 'CapsuleGeometry')
-    expect(lips).toHaveLength(4)
-    for (const lip of lips) {
-      const { height, radius } = lip.options!.geometry.options as { height: number; radius: number }
-      const alongX = lip.rotation.z !== 0
-      const along = alongX ? lip.position.x : lip.position.y, across = alongX ? lip.position.y : lip.position.x
-      const halfLong = (alongX ? tray.length : tray.width) / 2, halfAcross = (alongX ? tray.width : tray.length) / 2
-      // Its whole length, rounded ends and all, reaches the box's outside, and no further.
-      expect(Math.abs(along) / u + height / 2 / u).toBeCloseTo(halfLong, 9)
-      expect(Math.abs(across) / u + radius / u).toBeCloseTo(halfAcross, 9)
-    }
-    // Two along it, two across it, each pair a mirror of the other.
-    expect(lips.filter(lip => lip.rotation.z !== 0)).toHaveLength(2)
-    scenery.dispose()
-  })
-
-  it('lines its floor inside its walls, the lining\'s top where what waits rests, and its walls standing above it', () => {
-    const pieces = trayPieces(DESK_BOX)
-    expect(pieces.map(piece => piece.kind)).toEqual(['floor', 'lining', 'wall', 'wall', 'wall', 'wall', 'lip', 'lip', 'lip', 'lip'])
-    const lining = pieces.find(piece => piece.kind === 'lining')!
-    expect(lining.z + lining.tall / 2).toBeCloseTo(0, 12)
-    const inside = trayInside(DESK_BOX)
-    expect(lining.long).toBeCloseTo(inside.right - inside.left, 12)
-    expect(lining.across).toBeCloseTo(inside.top - inside.bottom, 12)
-    for (const wall of pieces.filter(piece => piece.kind === 'wall')) {
-      expect(wall.z + wall.tall / 2).toBeCloseTo(DESK_BOX.wall, 12)
-      expect(wall.z - wall.tall / 2).toBeCloseTo(-(TRAY_LINING_THICKNESS + TRAY_FLOOR_THICKNESS), 12)
-    }
-    // The walls meet: the long ones the whole length, the short ones between them.
-    const walls = pieces.filter(piece => piece.kind === 'wall')
-    for (const wall of walls.filter(piece => !piece.crosswise)) expect(wall.long).toBeCloseTo(DESK_BOX.length, 12)
-    for (const wall of walls.filter(piece => piece.crosswise)) expect(wall.across + 2 * DESK_BOX.thickness).toBeCloseTo(DESK_BOX.width, 12)
-  })
-
-  it('puts its lid down when nothing waits in it: a board over the whole box, on its lips', async () => {
-    expect(trayPieces(DESK_BOX).some(piece => piece.kind === 'lid')).toBe(false)
-    const pieces = trayPieces({ ...DESK_BOX, shut: true })
-    const lid = pieces.filter(piece => piece.kind === 'lid')
-    expect(lid).toHaveLength(1)
-    const board = lid[0]!
-    expect(board.long).toBeGreaterThanOrEqual(DESK_BOX.length)
-    expect(board.across).toBeGreaterThanOrEqual(DESK_BOX.width)
-    expect(board.tall).toBe(TRAY_LID_THICKNESS)
-    // It lies on the lips, above everything else of the box.
-    const lips = pieces.filter(piece => piece.kind === 'lip')
-    const lipTop = Math.max(...lips.map(lip => lip.z + lip.across / 2))
-    expect(board.z - board.tall / 2).toBeCloseTo(lipTop, 9)
-    for (const piece of pieces) if (piece !== board) expect(piece.z, piece.kind).toBeLessThan(board.z)
-    // Drawn down in the setting that asks for it shut, lifted off in the others.
-    await readyDaylightDesk()
-    const { context } = standIn()
-    const down = (setting: DaylightDeskSetting): boolean => {
-      const scenery = setting.make!(context)
-      const lid = (scenery.node as unknown as Drawn).children[1]!.children.find(child => child.label === 'daylight-desk:lid')!
-      const shown = (lid as unknown as { visible: boolean }).visible
-      scenery.dispose()
-      return shown
-    }
-    expect(down(daylightDeskArranged('composed', { waiting: 0 }))).toBe(true)
-    expect(down(daylightDesk)).toBe(false)
-  })
-
-  it('lifts its lid off as something lies in it or is carried over it, keeps it off while anything lies there, and lays it down when it is empty', async () => {
-    await readyDaylightDesk()
-    const { context, Node } = standIn()
-    const scenery = daylightDeskArranged('composed', { waiting: 0 }).make!(context)
-    const room = new Node()
-    room.addChild(scenery.node as never)
-    const lid = (scenery.node as unknown as Drawn).children[1]!.children.find(child => child.label === 'daylight-desk:lid') as unknown as { visible: boolean; position: { z: number } }
-    const rests = lid.position.z
-    const thing = (x: number, y: number, z = 0) => {
-      const one = new Node()
-      one.position.set(x * u, y * u, z * u)
-      room.addChild(one)
-      return one
-    }
-    let time = 0
-    const step = (seconds: number): void => { time += seconds; scenery.update?.(seconds, time) }
-    step(1 / 60)
-    expect(lid.visible).toBe(true)
-    expect(lid.position.z).toBe(rests)
-    // Something lies in it: the lid rises, softly, and is gone.
-    const lying = thing(DESK_BOX.at.x, DESK_BOX.at.y)
-    step(1 / 60)
-    expect(lid.visible).toBe(true)
-    expect(lid.position.z).toBeGreaterThan(rests)
-    expect(lid.position.z).toBeLessThan(rests + TRAY_LID_LIFT * u)
-    for (let i = 0; i < 60; i++) step(1 / 60)
-    expect(lid.visible).toBe(false)
-    // Taken out, it is laid back down.
-    room.children.splice(room.children.indexOf(lying), 1)
-    for (let i = 0; i < 60; i++) step(1 / 60)
-    expect(lid.visible).toBe(true)
-    expect(lid.position.z).toBeCloseTo(rests, 9)
-    // Something carried over it, off the desk, lifts it; on the desk beside
-    // it, nothing does.
-    const beside = thing(DESK_BOX.at.x + DESK_BOX.length / 2 + 0.03, DESK_BOX.at.y)
-    for (let i = 0; i < 30; i++) step(1 / 60)
-    expect(lid.visible).toBe(true)
-    beside.position.set(beside.position.x, beside.position.y, 0.05 * u)
-    for (let i = 0; i < 60; i++) step(1 / 60)
-    expect(lid.visible).toBe(false)
-    scenery.dispose()
-  })
-
-  it('is not drawn where the room\'s camera does not take it in whole', async () => {
-    await readyDaylightDesk()
-    const { context, Node } = standIn()
-    class Camera3D extends Node { fov = 32 }
-    const lent = { ...context, p3d: { ...context.p3d, Camera3D }, renderer: { screen: { width: 1440, height: 900 } } } as unknown as DecorContext
-    const scenery = daylightDesk.make!(lent)
-    const room = new Node()
-    room.addChild(scenery.node as never)
-    const camera = new Camera3D()
-    room.addChild(camera)
-    // Over the middle of the desk, far enough back to see it all.
-    camera.position.set(0, -0.08 * u, 1.3 * u)
-    scenery.update?.(1 / 60, 1)
-    expect((scenery.node as unknown as { visible: boolean }).visible).toBe(true)
-    // Aimed at a phone's page, the box's foot off the bottom of the screen.
-    camera.position.set(0, 0, 0.6 * u)
-    scenery.update?.(1 / 60, 2)
-    expect((scenery.node as unknown as { visible: boolean }).visible).toBe(false)
-    scenery.dispose()
-  })
-
-  it('lets go of every geometry, material, picture and mask it made, once, however often it is asked', async () => {
-    await readyDaylightDesk()
-    const { context, made } = standIn()
-    const scenery = daylightDesk.make!(context)
-    expect((scenery as unknown as { textureBytes: number }).textureBytes).toBeGreaterThan(0)
-    scenery.update?.(1 / 60, 1)
-    scenery.dispose()
-    scenery.dispose()
-    const owned = made.filter(thing => ['CubeGeometry', 'CapsuleGeometry', 'PlaneGeometry', 'FlatMaterial', 'Texture'].includes(thing.kind))
-    expect(owned.length).toBeGreaterThan(0)
-    for (const thing of owned) expect(thing.destroyed, thing.kind).toBe(1)
-    expect((scenery.node as unknown as { destroyed: number }).destroyed).toBe(1)
-  })
-
-  it('asks for a shadow that reaches past the box\'s ends as far as past its sides, and only lengthens', () => {
-    const tray = DESK_BOX
-    const rig = lightRig(daylightDesk)
-    const wide = tray.length * u, tall = tray.width * u
-    const lift = 0.02 * u
-    const asked = trayShadowFootprint(rig, wide, tall, lift)
-    expect(asked.width).toBeGreaterThanOrEqual(wide)
-    expect(asked.depth).toBeGreaterThanOrEqual(tall)
-    const layers = contactShadowLayers(rig, { width: asked.width, depth: asked.depth, lift, level: 'contact', round: false })
-    const outer = { width: Math.max(...layers.map(layer => layer.width)), depth: Math.max(...layers.map(layer => layer.depth)) }
-    const spill = { x: (outer.width - wide) / 2, y: (outer.depth - tall) / 2 }
-    expect(spill.x).toBeGreaterThan(0)
-    expect(spill.y).toBeGreaterThan(0)
-    expect(Math.abs(spill.x - spill.y)).toBeLessThan(1e-6 * u)
-    // Asked as it is, the kit's shadow reaches past a long box's ends less
-    // far than past its sides: the box would rest on less at either end.
-    const plain = contactShadowLayers(rig, { width: wide, depth: tall, lift, level: 'contact', round: false })
-    const plainSpill = {
-      x: (Math.max(...plain.map(layer => layer.width)) - wide) / 2,
-      y: (Math.max(...plain.map(layer => layer.depth)) - tall) / 2,
-    }
-    expect(plainSpill.x).toBeLessThan(plainSpill.y)
-    expect(asked.width).toBeGreaterThan(wide)
-    // A square, or nothing, is asked for as it is.
-    expect(trayShadowFootprint(rig, 5, 5, 1)).toEqual({ width: 5, depth: 5 })
-    expect(trayShadowFootprint(rig, 0, 5, 1)).toEqual({ width: 0, depth: 5 })
-  })
-})
-
-describe('the box asked for before it is here', () => {
-  beforeEach(() => { vi.resetModules() })
-
-  it('makes an empty room at once, and lays the box in it when it arrives', async () => {
-    const fresh = await import('./daylight-desk.js')
-    const { context } = standIn()
-    const scenery = fresh.daylightDesk.make!(context)
-    const node = scenery.node as unknown as { children: unknown[] }
-    expect(node.children).toHaveLength(0)
-    await fresh.readyDaylightDesk()
-    await Promise.resolve()
-    expect(node.children).toHaveLength(1)
-    scenery.dispose()
-    scenery.dispose()
-  })
-
-  it('lays nothing in a room let go before the box arrives', async () => {
-    const fresh = await import('./daylight-desk.js')
-    const { context, made } = standIn()
-    const scenery = fresh.daylightDesk.make!(context)
-    scenery.dispose()
-    await fresh.readyDaylightDesk()
-    await Promise.resolve()
-    expect((scenery.node as unknown as { children: unknown[] }).children).toHaveLength(0)
-    expect(made.filter(thing => thing.kind === 'CubeGeometry')).toHaveLength(0)
-  })
-})
-
-// ── its bee ───────────────────────────────────────────────────────────
-
-function standInIoc() {
-  const services = new Map<string, unknown>()
-  const waiting = new Map<string, ((value: unknown) => void)[]>()
-  return {
-    services,
-    register(key: string, value: unknown): void {
-      if (services.has(key)) return
-      services.set(key, value)
-      const ready = waiting.get(key) ?? []
-      waiting.delete(key)
-      for (const then of ready) then(value)
-    },
-    get: (key: string): unknown => services.get(key),
-    has: (key: string): boolean => services.has(key),
-    whenReady(key: string, then: (value: unknown) => void): void {
-      if (services.has(key)) { then(services.get(key)); return }
-      waiting.set(key, [...(waiting.get(key) ?? []), then])
-    },
-  }
-}
-
-describe('the daylight desk\'s bee', () => {
-  let ioc: ReturnType<typeof standInIoc>
-  beforeEach(() => {
-    ioc = standInIoc()
-    ;(window as unknown as { ioc: unknown }).ioc = ioc
-    vi.resetModules()
-  })
-  afterEach(() => { Reflect.deleteProperty(window, 'ioc') })
-
-  it('adds the setting to the registry, in jwize\'s composition, whichever bee loads first', async () => {
-    const bee = await import('./daylight-desk.drone.js')
-    const registry = new DecorRegistry()
-    ioc.register(DECOR_REGISTRY_KEY, registry)
-    const added = registry.setting(DAYLIGHT_DESK_NAME) as DaylightDeskSetting | undefined
-    expect(added?.name).toBe(DAYLIGHT_DESK_NAME)
-    expect(added?.arrangement).toBe('composed')
-    expect(ioc.get('@revolucionstyle.com/DaylightDeskSettingDrone')).toBeInstanceOf(bee.DaylightDeskSettingDrone)
-  }, 30_000)
-
-  it('does nothing when pulsed', async () => {
-    await import('./daylight-desk.drone.js')
-    const drone = ioc.get('@revolucionstyle.com/DaylightDeskSettingDrone') as { pulse(grammar: string): Promise<void> }
-    const before = [...ioc.services.keys()]
-    await drone.pulse('')
-    expect([...ioc.services.keys()]).toEqual(before)
-  }, 30_000)
 })
