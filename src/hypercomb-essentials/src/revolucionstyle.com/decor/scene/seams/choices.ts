@@ -10,7 +10,8 @@
 // this; none replaces it.
 //
 //   answers  what an aspect offers: the tiles under its own tile first, then
-//            the ones it came with, each answer once. "Once" is CT6's rule:
+//            the ones it came with, then what other people offered for its
+//            word, each answer once. "Once" is CT6's rule:
 //            a starter value is its id, anything else the fold of its words
 //            (cigar/cigar-words.ts), so a tile `petit-corona` and a shipped
 //            "Petit Corona" are one answer; and a tile that says a shipped
@@ -30,6 +31,48 @@
 //            the counterpart of kit/decor.ts `writeAspect` (a line left with
 //            nothing on it goes). The contract has no such writer yet (CT1);
 //            until it has, this is the one.
+//   share    the answers on a published entry that are the participant's
+//            own words, offered to their words' shared lists on a host.
+//   using    work with other means (a spec, a fixture).
+//
+// WHAT OTHERS OFFERED (W3-R21). A word's answers are a shared list
+// (journal/choices/): each participant offers theirs on their own host, under
+// their own key, and a reader joins what the hosts it draws from hold. The
+// drawer reads that list for the aspect's word from the hosts the wall draws
+// from (the participant's home host, then the hosts they follow and have not
+// switched off, pools/pool-sources.ts), and deals what other people offered
+// after the aspect's own answers: read by the fold, so an answer someone
+// typed that is one the aspect ships, or a tile of the participant's, is not
+// dealt twice. The hosts are waited for ONE MOMENT AT A TIME, never a moment
+// for each word: the first word asked of them begins the wait, and every word
+// asked before it is over waits no longer than it does (a journal laid flat
+// asks each of its words in turn, and waits one moment in all). A host that
+// is slow leaves a word with what was heard by then; hosts that were still
+// reading when the moment was over are not waited for again, so a word first
+// asked after it is dealt without what others offered, and its read goes on
+// behind for the opening after. Only hosts that answered within a moment the
+// last time they were read are given another moment, for a word first asked
+// once the one before is over (a drawer opened later in the room). Every
+// opening of a word heard before is dealt what was last heard, at once, and
+// where that is older than a little while the hosts are read again behind the
+// open drawer, for the opening after. With no host to draw from nothing is
+// read and nothing is waited for. Never the wheel's flavours, and never the
+// aspect that names the cigar: its answers are the participant's cigars, not
+// a word's list.
+//
+// WHAT THE PARTICIPANT OFFERS (`share`). An answer becomes one others are
+// dealt only when its entry is published: the stamp's press, the
+// participant's own (./post-press.ts), hands the entry's answers here once
+// the host holds the entry. Each one that is not an answer its artifact
+// ships (however it was spelled) and not a flavour is offered to its word's
+// list on that host, under the participant's own key, through the offerer
+// the lists already have (journal/choices/offer-choice.ts, by
+// offer/typed-offer.ts): an answer they already offered there writes
+// nothing. What an artifact ships is what the drawer last dealt for the
+// word, else what its artifact says now (the registry); where neither is
+// known, an answer that reads as an id is left, since it may be one it
+// ships. Nothing is offered for an entry kept to only me or shared with a
+// room, by a read, or by choosing an answer.
 //
 // FLAVOURS ARE THE WHEEL'S. Flavours are chosen only in the flavour wheel
 // (wheel/flavor-wheel.drone.ts and its service), never dealt in the drawer.
@@ -52,14 +95,17 @@
 import { EffectBus } from '@hypercomb/core'
 import { titleForLabel } from '../../../../commands/decoration-kind-index.js'
 import { childNamesAt } from '../../../../commands/trait-read.js'
-import { foldValue } from '../../../cigar/cigar-words.js'
-import { valueKey } from '../../../journal/choices/choice-list.js'
+import { followedZones, readSourcesOff, sourcesState } from '../../../../pools/pool-sources.js'
+import { foldValue, isValueId } from '../../../cigar/cigar-words.js'
+import { choiceListName, valueKey, type StarterList } from '../../../journal/choices/choice-list.js'
+import type { ChoiceOfferAsk, ChoiceOfferResult } from '../../../journal/choices/offer-choice.js'
 import { journalWord } from '../../../journal/words/journal-words.js'
 import { FLAVOR_INDEX, FLAVOUR_STARTER, FLAVOUR_WORD } from '../../../wheel/flavor-data.js'
-import type { DecorAspect, DecorChoice } from '../../kit/decor.js'
+import { DECOR_REGISTRY_KEY, type DecorAspect, type DecorChoice, type DecorRegistry } from '../../kit/decor.js'
 import { itemKey, saidKey, typedText } from '../../kit/picker-panel/picker-match.js'
 import { openPickerPanel, placePickerPanel } from '../../kit/picker-panel/picker-panel.js'
 import type { DecorSpot } from '../../stage/decor-stage.js'
+import { sceneService } from '../scene-host.js'
 
 export type SceneChoice = DecorChoice
 
@@ -113,10 +159,59 @@ export interface SceneChoicesPanel {
   close(): void
 }
 
+/** One read of what others offered for a word. */
+export interface SceneChoicesRead {
+  /** The word's shared list, by name (journal/choices/choice-list.ts `choiceListName`). */
+  readonly word: string
+  /** The hosts asked, in the order the participant draws from them. */
+  readonly hosts: readonly string[]
+  /** The word's starter list, read from the ids of the aspect's own answers;
+   *  null where it ships none. */
+  readonly starter: StarterList | null
+  /** How long the hosts are waited for, in milliseconds. */
+  readonly wait: number
+  /** Hears what has been heard so far, each time a host answers. */
+  heard(choices: readonly DecorChoice[]): void
+}
+
+/** Everything the seam reads and offers shared answers with. The hive's own
+ *  stands in for any part a spec or a fixture leaves out. */
+export interface SceneChoicesIo {
+  /** The hosts the participant draws from: their home host first, then the
+   *  hosts they follow and have not switched off. None: nothing is read. */
+  hosts(): Promise<readonly string[]>
+  /** What other people offered for a word on those hosts, as answers the
+   *  drawer deals (none carries an id: a starter value is the aspect's own). */
+  read(ask: SceneChoicesRead): Promise<readonly DecorChoice[]>
+  /** How long the hosts are waited for at a time: one moment from the first
+   *  word asked of them, shared by every word asked before it is over. */
+  readonly wait: number
+  /** The answers a word's artifact ships, where no drawer dealt them yet;
+   *  null where nothing answers to the word. */
+  shipped(word: string): Promise<readonly DecorChoice[] | null>
+  /** Offer one answer to its word's shared list on a host. */
+  offer(ask: ChoiceOfferAsk): Promise<ChoiceOfferResult>
+}
+
+/** How one answer of a published entry was offered. */
+export interface SceneChoiceShared {
+  /** The word's shared list. */
+  readonly word: string
+  /** What was offered, as the list carries it. */
+  readonly value: string
+  readonly ok: boolean
+  /** It was already on the participant's list there: nothing was written. */
+  readonly already?: boolean
+  /** Why it was not offered (journal/choices/offer-choice.ts `ChoiceOfferFailure`). */
+  readonly reason?: string
+}
+
 export interface SceneChoices {
   /** Every answer an aspect offers: the tiles under its own tile first, then
-   *  the ones it came with, each once. `carried` names it in a warning;
-   *  `tile` is its own tile, asked for once its own answers are in. */
+   *  the ones it came with, then what others offered for its word, each
+   *  once. `carried` is the word it is asked for by, which names its shared
+   *  list (and names it in a warning); `tile` is its own tile, asked for
+   *  once its own answers are in. */
   answers(carried: string, aspect: DecorAspect, tile: () => readonly string[]): Promise<DecorChoice[]>
   /** Put the panel up. */
   offer(ask: SceneChoicesAsk): SceneChoicesPanel
@@ -127,6 +222,15 @@ export interface SceneChoices {
    *  whose words fold to the choice's, or that is its id. A line left with
    *  nothing on it goes; words with no such answer come back as they were. */
   unsaid(words: string, part: string, choice: DecorChoice): string
+  /** Offer the answers of a published entry that are the participant's own
+   *  words to their words' shared lists on `host`: `aspects` as the entry
+   *  keeps them (a starter value by its id, anything else as typed). Says
+   *  how each one offered went; what is not theirs to offer is left out.
+   *  Never throws. */
+  share(aspects: Readonly<Record<string, readonly string[]>> | undefined, host: string): Promise<SceneChoiceShared[]>
+  /** Read and offer shared answers with other means (a spec, a fixture);
+   *  null puts the hive's own back. What was heard and dealt is forgotten. */
+  using(io: Partial<SceneChoicesIo> | null): void
 }
 
 /** A word said in the hive's language when it states a key the hive knows,
@@ -257,6 +361,165 @@ const samePart = (line: string, part: string): boolean => partOf(line).trim().to
 const answersOf = (line: string): string[] =>
   line.replace(/^[^:：]*[:：]/, '').split(',').map(answer => answer.trim()).filter(Boolean)
 
+// ── what others offered, and what the participant offers ───────────────
+
+/** How long the hosts a drawer draws from are waited for at a time: one
+ *  moment, shared by every word asked during it. See `othersOffered`. */
+const HOSTS_WAIT_MS = 1_500
+/** How long what a read heard is dealt again without asking anyone. */
+const HEARD_FRESH_MS = 30_000
+
+/** The hive's own means: the hosts the wall draws from, the shared lists'
+ *  own reader and offerer, and the registry. Which hosts there are is asked
+ *  of the hive itself, with nothing brought first, so a drawer with no host
+ *  to draw from opens without waiting on anything; the readers are brought
+ *  only when there is a host to read. */
+const HIVE: SceneChoicesIo = {
+  hosts: async () => {
+    const [zones, off] = await Promise.all([
+      followedZones().catch((): string[] => []),
+      readSourcesOff().catch((): string[] => []),
+    ])
+    return sourcesState(zones, off, '').zones
+  },
+  read: async ask => {
+    const [{ readSharedChoices, toDecorChoices }, { liveChoiceReadDeps }] = await Promise.all([
+      import('../../../journal/choices/shared-choices.js'),
+      import('../../../journal/choices/live-choices.js'),
+    ])
+    // A starter value is the aspect's own answer and carries its id: what is left is what people offered.
+    const offered = (shared: Parameters<typeof toDecorChoices>[0]): DecorChoice[] =>
+      toDecorChoices(shared).filter(choice => choice.id === undefined)
+    const shared = await readSharedChoices(
+      { word: ask.word, starter: ask.starter, onChange: joined => ask.heard(offered(joined)) },
+      liveChoiceReadDeps(ask.hosts),
+      { deadlineMs: ask.wait },
+    )
+    return offered(shared)
+  },
+  wait: HOSTS_WAIT_MS,
+  shipped: async word => {
+    const aspect = sceneService<Pick<DecorRegistry, 'named'>>(DECOR_REGISTRY_KEY)?.named?.(word)?.aspect
+    if (!aspect) return null
+    return (await aspect.choices()).filter(choice => typeof choice?.label === 'string')
+  },
+  offer: async ask => (await import('../../../journal/choices/offer/typed-offer.js')).liveTypedOfferDeps().offer(ask),
+}
+
+let io: SceneChoicesIo = HIVE
+
+/** The answers each word's aspect came with, as its drawer last dealt them:
+ *  what the word's artifact ships, known without asking it again. */
+const dealt = new Map<string, readonly DecorChoice[]>()
+/** What a read last heard, by word and hosts, and when (0: heard so far by a
+ *  read that has not ended). */
+const heardOf = new Map<string, { readonly at: number; readonly choices: readonly DecorChoice[] }>()
+/** The reads under way, by word and hosts: one at a time for each. */
+const reads = new Map<string, Promise<readonly DecorChoice[]>>()
+/** When the moment the hosts are waited for is over, by hosts: shared by
+ *  every word asked of them before then. */
+const waits = new Map<string, number>()
+/** The hosts that were still reading when their moment was over, and have
+ *  not answered within a moment since: no word waits for them. */
+const slow = new Set<string>()
+
+/**
+ * What other people offered for a word, on the hosts the participant draws
+ * from. None with no host. Never throws.
+ *
+ * THE HOSTS ARE WAITED FOR ONE MOMENT AT A TIME (`io.wait`), never a moment
+ * for each word. A word never heard waits for its read until the hosts'
+ * moment is over and no longer: the first word asked of them begins it, and
+ * every word asked before it is over shares it, so words asked one after
+ * another (a journal laid flat asks each in turn) wait one moment in all. A
+ * slow host leaves a word with what was heard by then. Hosts still reading
+ * when their moment was over are not waited for again: a word first asked
+ * after it is dealt what was heard by then (often nothing), and its read goes
+ * on behind for the opening after. Hosts whose last read ended within a
+ * moment are given another moment, once the one before is over, for a word
+ * they were never asked (a drawer opened later). A word heard before is
+ * dealt what was last heard, at once; where that is older than a while the
+ * hosts are read again behind the drawer, for the opening after. Finding
+ * which hosts to read is this word's own, and is waited for no longer than
+ * one moment from when the word was asked.
+ */
+async function othersOffered(word: string, came: readonly DecorChoice[]): Promise<readonly DecorChoice[]> {
+  const since = Date.now()
+  const wait = Math.max(0, io.wait)
+  // What is dealt when the wait is over: what this read heard so far, else what the last one did.
+  const known: { now: readonly DecorChoice[] } = { now: [] }
+  // When this word stops waiting: one moment from when it was asked, while its hosts are not known;
+  // then no later than the moment those hosts share.
+  let over = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let wake = (): void => undefined
+  const late = new Promise<null>(resolve => { wake = () => resolve(null) })
+  const until = (end: number): void => {
+    if (over) return
+    clearTimeout(timer)
+    timer = setTimeout(wake, Math.max(0, end - Date.now()))
+  }
+  until(since + wait)
+  /** The hosts this word waits on a read of, once it does. */
+  let waiting = ''
+  const asked = (async (): Promise<readonly DecorChoice[]> => {
+    const hosts = [...await io.hosts()]
+    if (!hosts.length) return []
+    const drawn = hosts.join('\n')
+    const at = `${word}\n${drawn}`
+    const last = heardOf.get(at)
+    if (last) known.now = last.choices
+    if (last && Date.now() - last.at < HEARD_FRESH_MS) return last.choices
+    let reading = reads.get(at)
+    if (!reading) {
+      const { starterOfDealt } = await import('../../../journal/choices/offer/typed-offer.js')
+      const heard = (choices: readonly DecorChoice[]): void => {
+        known.now = [...choices]
+        if (!heardOf.get(at)?.at) heardOf.set(at, { at: 0, choices: known.now })
+      }
+      const begun = Date.now()
+      const read = Promise.resolve()
+        .then(() => io.read({ word, hosts, starter: starterOfDealt(word, came), wait, heard }))
+        .then(choices => {
+          const all = [...choices]
+          heardOf.set(at, { at: Date.now(), choices: all })
+          // The hosts answered within a moment: they may be waited for again.
+          if (Date.now() - begun < wait) slow.delete(drawn)
+          return all
+        })
+        .finally(() => { if (reads.get(at) === read) reads.delete(at) })
+      reads.set(at, read)
+      reading = read
+    }
+    if (!last) {
+      // Never heard: it waits for the read within the hosts' moment. The first word asked of them begins it;
+      // once it is over another begins only for hosts that answered within their last.
+      let end = waits.get(drawn)
+      if (end === undefined || (end <= Date.now() && !slow.has(drawn))) waits.set(drawn, end = since + wait)
+      waiting = drawn
+      until(Math.min(since + wait, end))
+      return reading
+    }
+    // Heard before: dealt at once, and this read is for the opening after.
+    reading.catch(error => { console.warn(`[journal-scene] what others offered for ${word} could not be read again:`, error) })
+    return last.choices
+  })()
+  try {
+    // A read that fails is as one that never answered: what was heard by then stands.
+    const failed = (error: unknown): null => {
+      console.warn(`[journal-scene] what others offered for ${word} could not be read:`, error)
+      return null
+    }
+    const answered = await Promise.race([asked.catch(failed), late])
+    // Still reading when the moment was over: these hosts are not waited for again until they answer within one.
+    if (answered === null && waiting && reads.has(`${word}\n${waiting}`)) slow.add(waiting)
+    return answered ?? known.now
+  } finally {
+    over = true
+    clearTimeout(timer)
+  }
+}
+
 export const sceneChoices: SceneChoices = {
   async answers(carried, aspect, tile) {
     let choices: readonly DecorChoice[] = []
@@ -283,7 +546,22 @@ export const sceneChoices: SceneChoices = {
       have.add(key)
       mine.push({ label })
     }
-    return [...mine, ...came]
+    // WHAT OTHERS OFFERED for the aspect's word comes last, each answer the
+    // drawer does not already hold. Flavours are the wheel's, and the aspect
+    // that names the cigar has no word's list.
+    const word = choiceListName(carried)
+    const theirs: DecorChoice[] = []
+    if (word && !answeredByWheel(carried) && !aspect.names) {
+      dealt.set(word, came)
+      for (const choice of await othersOffered(word, came)) {
+        const label = typedText(choice?.label)
+        const key = itemKey({ label })
+        if (!key || have.has(key)) continue
+        have.add(key)
+        theirs.push({ label, ...(typeof choice.group === 'string' && choice.group ? { group: choice.group } : {}) })
+      }
+    }
+    return [...mine, ...came, ...theirs]
   },
 
   offer(ask) {
@@ -331,6 +609,43 @@ export const sceneChoices: SceneChoices = {
     if (kept.length) lines[at] = `${PART_HEAD.exec(lines[at]!)?.[0] ?? `${part}:`} ${kept.join(', ')}`
     else lines.splice(at, 1)
     return lines.join('\n')
+  },
+
+  async share(aspects, host) {
+    const shared: SceneChoiceShared[] = []
+    const at = String(host ?? '').trim().toLowerCase()
+    if (!at || !aspects || typeof aspects !== 'object') return shared
+    try {
+      const { offerTyped, typedOfferable } = await import('../../../journal/choices/offer/typed-offer.js')
+      for (const [said, answers] of Object.entries(aspects)) {
+        const word = choiceListName(said)
+        if (!word || answeredByWheel(word) || !Array.isArray(answers)) continue
+        // What the word's artifact ships: as its drawer last dealt it, else as the artifact says now.
+        const shipped = dealt.get(word) ?? await Promise.resolve().then(() => io.shipped(word)).catch(() => null)
+        for (const answer of answers) {
+          // Not known what it ships: an answer that reads as an id may be one of its own, and is left.
+          if (!shipped && isValueId(answer)) continue
+          const offerable = typedOfferable({ word, typed: answer, dealt: shipped ?? [] })
+          if (!offerable.ok) continue
+          const result = await offerTyped(offerable, at, { offer: ask => io.offer(ask) })
+          shared.push(result.ok
+            ? { word, value: result.value, ok: true, already: result.already }
+            : { word, value: result.value, ok: false, reason: result.reason })
+        }
+      }
+    } catch (error) {
+      console.warn('[journal-scene] the answers of a published entry could not be offered:', error)
+    }
+    return shared
+  },
+
+  using(next) {
+    io = next ? { ...HIVE, ...next } : HIVE
+    dealt.clear()
+    heardOf.clear()
+    reads.clear()
+    waits.clear()
+    slow.clear()
   },
 }
 
