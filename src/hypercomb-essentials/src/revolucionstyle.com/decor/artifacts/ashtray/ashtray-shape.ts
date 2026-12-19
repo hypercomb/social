@@ -31,6 +31,8 @@
 // outside wall, the rim, the bowl. So one picture glazes the whole ashtray,
 // pooled where a glaze pools, and the bowl is shaded where a bowl is.
 
+import { CIGAR_DEFAULT_VITOLA, CIGAR_VITOLAS, cigarLength, cigarRadius } from '../../../cigar/cigar-form.js'
+import type { DecorSeat } from '../../kit/decor.js'
 import { lathe, ringNoise, type LatheArrays } from '../../kit/lathe.js'
 import type { Tier } from '../../look/journal-look.js'
 
@@ -839,6 +841,71 @@ export function cigarInRest(rest: AshtrayRest, cigar: { readonly length: number;
     y: middleY + middle * Math.sin(out),
     z: rest.at.z + cigar.radius,
     turn: rest.toward,
+  }
+}
+
+// ── a rest, said as a seat (contract v5) ──────────────────────────────
+
+/** What a cigar's box takes beyond the cigar itself, as the cigar says it
+ *  (artifacts/cigar/cigar-shapes.ts `CIGAR_ROOM_LIT`, `CIGAR_ROOM_ACROSS`):
+ *  `past` its lit foot (half its lit room, the box being centred), and
+ *  `across` over its gauge. Written here as numbers because no artifact
+ *  imports another; both artifacts' specs pin them to the same values, and
+ *  a seat that holds its guest at a scale it is told would retire them
+ *  (the integrator's). */
+export const CIGAR_BOX = Object.freeze({ past: 0.5, across: 2.4 })
+
+/** The cigar a rest is measured for: the cigar the journal draws when none
+ *  is said, at its own size. Every other vitola lies in the same rest,
+ *  sized to the room a robusto takes across. */
+const RESTED = CIGAR_DEFAULT_VITOLA
+
+/** The room a rest gives a cigar: along it, twice the longest cigar the
+ *  form has (a rest is open at both ends), so a cigar's length never
+ *  decides its size; across, a robusto's gauge and its box's room. A
+ *  robusto lies in it at its own size, lit or whole. */
+export const REST_ROOM = Object.freeze({
+  x: 2 * Math.max(...CIGAR_VITOLAS.map(vitola => cigarLength(vitola))),
+  y: 2 * cigarRadius(RESTED) + CIGAR_BOX.across,
+})
+
+/** Where the shadow on the desk under a cigar laid in a rest lies, measured
+ *  for the cigar a rest is measured for (`RESTED`), in centimetres out from
+ *  the ashtray's middle along the rest: its axis's height over the desk,
+ *  how wide the shadow is across it, and the strip under the part out past
+ *  the rim, no further than the shortest cigar burned down still reaches
+ *  (a petit corona's leaf alone lies out past 13.3): every cigar laid in a
+ *  rest is over all of it. */
+export const RESTED_UNDER = Object.freeze({
+  axis: ASHTRAY.height - REST.depth + cigarRadius(RESTED),
+  across: 2 * cigarRadius(RESTED) * 0.85,
+  desk: Object.freeze({ from: ASHTRAY.radius, to: ASHTRAY.radius + 5 }),
+})
+
+/** The name of a rest's seat: `rest-1`, `rest-2`, … in the order its rests
+ *  are said. */
+export const restSeatName = (index: number): string => `rest-${index + 1}`
+
+/** A rest said as the contract's seat, in the frame the rest was said in:
+ *  the cigar's foot end over the bowl, `FOOT_OVER` in from the lip as
+ *  `cigarInRest` lays it (its box ends a little past it, `CIGAR_BOX.past`),
+ *  its axis a robusto's radius above the bottom of the channel, its length
+ *  along the rest toward the bowl (`right`), its own up across the rest in
+ *  the desk's plane (`up`), so its own z, the way it faces when it lies on
+ *  a page, is out of the desk: its band's seal toward whoever looks down
+ *  at it, its shadow under it. It takes a cigar and nothing else. */
+export function restSeat(rest: AshtrayRest, index: number): DecorSeat {
+  const out = rest.toward + Math.PI
+  const middleX = rest.at.x - REST_OUT * Math.cos(out), middleY = rest.at.y - REST_OUT * Math.sin(out)
+  const end = ASHTRAY.lip - FOOT_OVER - CIGAR_BOX.past
+  return {
+    name: restSeatName(index),
+    at: { x: middleX + end * Math.cos(out), y: middleY + end * Math.sin(out), z: rest.at.z + cigarRadius(RESTED) },
+    room: REST_ROOM,
+    right: { x: Math.cos(rest.toward), y: Math.sin(rest.toward), z: 0 },
+    up: { x: -Math.sin(rest.toward), y: Math.cos(rest.toward), z: 0 },
+    by: { x: 1 },
+    words: ['cigar'],
   }
 }
 

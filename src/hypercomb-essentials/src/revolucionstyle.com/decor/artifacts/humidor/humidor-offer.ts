@@ -15,7 +15,8 @@
 // EVERY CARD SAYS WHERE IT CAME FROM, pencilled under it (the picker panel's
 // `note`): written by you, offered by others, or both, in the catalog's own
 // words (`journal.cigar.source.<source>`); then the vitola's measure, to
-// scale, where its words name one of the twelve (humidor-vitolas.ts), and
+// scale, where its words name one of the twelve (the one size table,
+// cigar/cigar-form.ts), and
 // the wrapper's shade where they name one of the nine. NO PRICE AND NO BUY
 // CONTROL: a card is a cigar people smoked, never a thing for sale (D-16).
 //
@@ -51,7 +52,7 @@ import { suggestCigars, type MatchEntry, type MatchOptions, type MatchQuery } fr
 import { MOMENT_WORD } from '../../../experience/moment-words.js'
 import { FLAVOUR_WORD } from '../../../wheel/flavor-data.js'
 import { HUMIDOR_KEYS, type HumidorSay } from './humidor-words.js'
-import { HUMIDOR_VITOLAS, vitolaOf, wrapperOf } from './humidor-vitolas.js'
+import { CIGAR_VITOLAS, CIGAR_VITOLA_SIZES, shadeOf, vitolaOf } from '../../../cigar/cigar-form.js'
 
 /** One cigar as a card in the drawer: its words, its maker (the family it is
  *  dealt in), its record's signature, and where it came from. */
@@ -117,8 +118,14 @@ const named = (say: HumidorSay, word: string, id: string, fallback: string): str
 export function cigarLabel(cigar: CatalogCigar, say?: HumidorSay): string {
   const vitola = wordOf(cigar, 'vitola')
   const shaped = vitolaOf(cigar.record.vitola)
-  const vitolaName = shaped && say && !cigar.written?.vitola ? named(say, 'vitola', shaped.word, vitola) : vitola
+  const vitolaName = shaped && say && !cigar.written?.vitola ? named(say, 'vitola', shaped, vitola) : vitola
   return [wordOf(cigar, 'brand'), wordOf(cigar, 'line'), vitolaName].filter(Boolean).join(' ')
+}
+
+/** What a cigar is called for short, as a shop's ticket tucked under its
+ *  band prints it: its line, else its maker. */
+export function cigarShortName(cigar: CatalogCigar): string {
+  return wordOf(cigar, 'line') || wordOf(cigar, 'brand')
 }
 
 /** Where a cigar came from, in the catalog's words: one source or both,
@@ -132,12 +139,14 @@ export function sourcesNote(cigar: CatalogCigar, say: HumidorSay): string {
  *  length in inches and its ring gauge. Null where they name none. */
 export function measureNote(cigar: CatalogCigar, say: HumidorSay): string | null {
   const vitola = vitolaOf(cigar.record.vitola)
-  return vitola ? say(HUMIDOR_KEYS.measure, { length: numeral(vitola.length), ring: vitola.ring }) : null
+  const size = vitola ? CIGAR_VITOLA_SIZES[vitola] : null
+  return size ? say(HUMIDOR_KEYS.measure, { length: numeral(size.inches), ring: size.ring }) : null
 }
 
-/** A cigar's wrapper, where its words name one of the nine shades. */
+/** A cigar's wrapper, where its words mean one of the nine shades (the
+ *  form's one reader: the last shade said wins). */
 export function wrapperNote(cigar: CatalogCigar, say: HumidorSay): string | null {
-  const shade = wrapperOf(cigar.record.wrapper)
+  const shade = shadeOf(cigar.record.wrapper)
   if (!shade) return null
   return named(say, 'wrapper', shade, cigar.written?.wrapper?.trim() || unfolded(shade))
 }
@@ -278,10 +287,10 @@ function vitolaSaidLast(words: readonly string[], say?: HumidorSay): { take: num
     if (vitola) return { take, word: said }
     if (!say) continue
     const folded = foldValue(said)
-    const local = HUMIDOR_VITOLAS.find(one => foldValue(named(say, 'vitola', one.word, '')) === folded)
+    const local = CIGAR_VITOLAS.find(one => foldValue(named(say, 'vitola', one, '')) === folded)
     // Said in the page's language: kept as the vitola's own word, so the
     // same cigar written in two languages is one record.
-    if (local) return { take, word: unfolded(local.word) }
+    if (local) return { take, word: unfolded(local) }
   }
   return null
 }

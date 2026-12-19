@@ -19,13 +19,23 @@
 // bottom of each rest), and the bowl shaded as a bowl is, under its lip and
 // where its floor turns up into its wall, so a clean bowl reads clean.
 //
-// THE CIGAR CAN REST IN IT. Its rests are cut for a cigar of any gauge, and
-// where they are is said (`AshtrayInstance.rests`, and `cigarInRest` for a
-// cigar of a given length and radius): its head lies out over the rim and
-// its lit foot over the bowl, so its ash falls in. The artifact draws no
-// cigar of its own (nothing imports another artifact); a frame that sets
-// the cigar down on it lays the cigar there (CT1 has no member for that yet,
-// the integrator's).
+// THE CIGAR RESTS IN IT. Its rests are cut for a cigar of any gauge, and
+// each is a seat (contract v5, `seats`: `rest-1`, `rest-2`, …) that takes the
+// real cigar artifact, which the stage lays there: its head out over the
+// rim, its lit foot over the bowl so its ash falls in, its own z out of the
+// desk so its band's seal faces whoever looks down at it (ashtray-shape.ts
+// `restSeat`). The seats follow it as it is lifted, carried, rocked and
+// tipped, so a cigar resting in it goes with it. A robusto lies there at
+// its own size, lit or whole; another vitola is sized to a robusto's room
+// across (`REST_ROOM`). It draws no cigar of its own and imports none: the
+// cigar is the cigar's. What it shows of holding one is its own: the
+// SHADOW on the desk under the part of a cigar laid in a rest that lies out
+// past its rim (`seated`; a cigar in a seat casts none of its own,
+// kit/decor.ts `seated`), falling away from the key as its own does, and
+// letting go as its own does when it is carried. None is laid in the bowl:
+// a flat shadow cannot follow the bowl up its wall, and the cigar is seen
+// lying in the notch of its rest. Where a rest is is also said as numbers
+// (`AshtrayInstance.rests`, `cigarInRest`) for a frame that lays one itself.
 //
 // WHERE THE ASH FALLS. What lies in its bowl is this smoke's and no other's
 // (plan 7.7: nothing shows that the entry does not hold). It comes from the
@@ -73,6 +83,7 @@ import {
   type DecorInstance,
   type DecorPropsOf,
   type DecorPropsSchema,
+  type DecorSeat,
 } from '../../kit/decor.js'
 import { Owned } from '../../kit/dispose.js'
 import { seeded } from '../../kit/lathe.js'
@@ -85,10 +96,10 @@ import { materialSupport, seeThroughBit, type MaterialSupport, type SeeThrough }
 import { makeContactShadow, shadowFall, type ContactShadow } from '../../look/light.js'
 import {
   ASH, ASHTRAY, ASHTRAY_BANDS, ASHTRAY_EXTENT, ASHTRAY_MADE, ASHTRAY_RESTS, ASHTRAY_SEGMENTS, DEPTH_EXTENT, DEPTH_SHIFT,
-  PIECE_BANDS, REST, REST_ANGLES, SAMPLE, SAMPLE_SEGMENTS,
+  PIECE_BANDS, REST, REST_ANGLES, RESTED_UNDER, SAMPLE, SAMPLE_SEGMENTS,
   ashBed, ashBedArrays, ashLaid, ashPieceArrays, ashtrayRests, ashtraySamples, bedPoint, giltLine, glassStreak, nearPiece, planeNoise, bedReach,
-  outlineAt, restCut, tokenArrays, turnAshtray,
-  type AshPiece, type AshtrayBand, type AshtrayMade, type AshtrayPart, type AshtrayRest, type AshtrayRests, type ShapeArrays,
+  outlineAt, restCut, restSeat, restSeatName, tokenArrays, turnAshtray,
+  type AshPiece, type AshtrayBand, type AshtrayMade, type AshtrayPart, type AshtrayRest, type AshtrayRests, type Point3, type ShapeArrays,
 } from './ashtray-shape.js'
 import { ASHTRAY_KEYS, ashtrayChangeKey, ashtrayEnglish, type AshtrayField } from './ashtray-words.js'
 
@@ -181,6 +192,9 @@ export interface AshtrayInstance extends DecorInstance<AshtrayProps> {
   /** Its rests, in its node's own frame (centimetres, its middle at the
    *  origin): where a frame lays a cigar to rest in it (`cigarInRest`). */
   readonly rests: readonly AshtrayRest[]
+  /** Its rests as seats that take the cigar, in its node's own frame as it
+   *  stands now (lifted, carried, rocked): read every frame by the stage. */
+  readonly seats: readonly DecorSeat[]
   /** Ash knocked into it: from 0 to 1 of a full ashtray. It shows it falling
    *  in and answers how much it holds now. Nothing is kept on the tile. */
   fallen(amount: number): number
@@ -601,6 +615,12 @@ function fadeOf(made: ContactShadow): Fade {
   return { made, alphas, weight: 1 }
 }
 
+/** A fade laid hidden, to be shown by `fadeTo`. */
+function hidden(fade: Fade): Fade {
+  fadeTo(fade, 0)
+  return fade
+}
+
 function fadeTo(fade: Fade, weight: number): void {
   if (Math.abs(fade.weight - weight) < 1e-4) return
   fade.weight = weight
@@ -610,6 +630,12 @@ function fadeTo(fade: Fade, weight: number): void {
 
 /** Where a shadow lies: a breath above the desk. */
 const ON_FLOOR = 0.01
+/** What the shadows on the desk under the cigars laid in its rests are
+ *  gathered in (beside its own two). */
+export const ASHTRAY_REST_SHADOWS = 'journal:ashtray:rest-shadows'
+/** What holds the shadow under a cigar laid in one rest, turned along it,
+ *  in that group. */
+export const ASHTRAY_REST_SHADOW = 'journal:ashtray:rest-shadow'
 /** How far below its node's middle the desk it stands on is: the ashtray is
  *  centred on its node. */
 export const ASHTRAY_DROP = ASHTRAY.height / 2
@@ -692,6 +718,9 @@ interface Built {
   readonly parts: Map<P.Container3D, AshtrayPart>
   readonly pressable: { readonly body: P.Mesh3D; readonly rim: P.Mesh3D; readonly well: P.Mesh3D }
   readonly shadows: { readonly rest: Fade; readonly up: Fade }
+  /** The shadow on the desk under a cigar laid in each rest, in the order
+   *  its rests are said. */
+  readonly cigars: readonly Fade[]
   /** The row one press deeper, by the node each is drawn from. */
   readonly choices: Map<P.Container3D, Choice>
   readonly textureBytes: number
@@ -765,6 +794,35 @@ function build(context: DecorContext, props: AshtrayProps, placement: Placement)
     const held = new p3d.Container3D()
     held.label = 'journal:ashtray:held'
     desk.addChild(held)
+
+    // The shadow on the desk under a cigar laid in each rest, shown while one
+    // lies there (`seated`): a strip along the rest under the part out past
+    // the rim (RESTED_UNDER). A cigar is not glass: each is a full shadow,
+    // whatever the ashtray is. Each is turned along its rest, and still
+    // falls away from the key.
+    const rested = new p3d.Container3D()
+    rested.label = ASHTRAY_REST_SHADOWS
+    desk.addChild(rested)
+    const cigars = ashtrayRests(props.rests).map(rest => {
+      const out = rest.toward + Math.PI
+      const span = RESTED_UNDER.desk
+      const back = (height: number) => {
+        const fall = shadowFall(KEY_FROM, height)
+        return { x: fall.x * Math.cos(out) + fall.y * Math.sin(out), y: fall.y * Math.cos(out) - fall.x * Math.sin(out) }
+      }
+      const made = owned.thing(makeContactShadow(context, { look, fall: back }, {
+        width: span.to - span.from, depth: RESTED_UNDER.across, lift: RESTED_UNDER.axis, level: 'contact', round: true, tier,
+      }))
+      textureBytes += made.textureBytes
+      const along = new p3d.Container3D()
+      along.label = ASHTRAY_REST_SHADOW
+      const middle = (span.from + span.to) / 2
+      along.position.set(middle * Math.cos(out), middle * Math.sin(out), ON_FLOOR)
+      along.rotation.z = out
+      along.addChild(made.node)
+      rested.addChild(along)
+      return hidden(fadeOf(made))
+    })
     const turned = turnAshtray(rests, tier)
     // The bowl is drawn first, so a glass wall is laid over the ash in it.
     const well = mesh(turned.well, inside, held, 'well')
@@ -823,7 +881,7 @@ function build(context: DecorContext, props: AshtrayProps, placement: Placement)
         }
       }
     }
-    return { desk, held, slot, owned, parts, shadows, choices, ash, textureBytes, pressable: { body, rim, well } }
+    return { desk, held, slot, owned, parts, shadows, cigars, choices, ash, textureBytes, pressable: { body, rim, well } }
   } catch (error) {
     if (ash) ash.owned.release(ash.group)
     owned.release(desk)
@@ -891,6 +949,8 @@ export function makeAshtray(context: DecorContext, given?: AshtrayProps): Ashtra
 
   let now = 0
   let posture: AshtrayPosture = 'rest'
+  /** The rests a cigar lies in now, by seat (`seated`). */
+  const filled = new Set<string>()
   let gone = false
   /** How high it is held, in centimetres; how much of the ash shows (0 to 1). */
   const motion = { raise: held_(0, EASE.arrive), shown: held_(1, EASE.arrive) }
@@ -924,6 +984,10 @@ export function makeAshtray(context: DecorContext, given?: AshtrayProps): Ashtra
     built.shadows.up.made.node.position.set(away.x, away.y, ON_FLOOR)
     fadeTo(built.shadows.rest, 1 - Math.min(1, share * 1.6))
     fadeTo(built.shadows.up, Math.min(1, share * 1.6))
+    // Under a cigar laid in a rest: it lets go as the ashtray's own does.
+    built.cigars.forEach((one, index) => {
+      fadeTo(one, filled.has(restSeatName(index)) ? 1 - Math.min(1, share * 1.6) : 0)
+    })
     // The row one press deeper: the chosen one raised, tipped toward the viewer.
     for (const choice of built.choices.values()) {
       const up = valueOf(choice.raise, now)
@@ -1086,6 +1150,27 @@ export function makeAshtray(context: DecorContext, given?: AshtrayProps): Ashtra
       return ashtrayRests(props.rests).map(rest => ({ ...rest, at: { x: rest.at.x, y: rest.at.y + shift, z: rest.at.z - ASHTRAY_DROP } }))
     },
 
+    get seats(): readonly DecorSeat[] {
+      if (gone) return []
+      const shift = placement.depth ? DEPTH_SHIFT : 0
+      const { position: lift, rotation: turn } = built.held
+      const cx = Math.cos(turn.x), sx = Math.sin(turn.x), cy = Math.cos(turn.y), sy = Math.sin(turn.y)
+      // As its held part is turned: about y, then about x (the 3D library
+      // turns about z, then y, then x, and it is never turned about z).
+      const turned = (v: Point3): Point3 => {
+        const x = v.x * cy + v.z * sy, z = v.z * cy - v.x * sy
+        return { x, y: v.y * cx - z * sx, z: v.y * sx + z * cx }
+      }
+      const placed = (p: Point3): Point3 => {
+        const t = turned(p)
+        return { x: t.x + lift.x, y: t.y + lift.y + shift, z: t.z + lift.z - ASHTRAY_DROP }
+      }
+      return ashtrayRests(props.rests).map((rest, index): DecorSeat => {
+        const seat = restSeat(rest, index)
+        return { ...seat, at: placed(seat.at), right: turned(seat.right!), up: turned(seat.up!) }
+      })
+    },
+
     get parts(): readonly AshtrayPressable[] {
       if (gone || (scene?.level ?? 0) <= 0) return []
       const on = { made: built.pressable.body, rests: built.pressable.rim } as const
@@ -1121,6 +1206,13 @@ export function makeAshtray(context: DecorContext, given?: AshtrayProps): Ashtra
     carried(on: boolean): void {
       if (gone) return
       poseTo(on ? 'carried' : 'rest')
+    },
+
+    seated(seat: string, guest: string | null): void {
+      if (gone) return
+      if (guest) filled.add(seat)
+      else filled.delete(seat)
+      show()
     },
 
     fallen(amount: number): number {

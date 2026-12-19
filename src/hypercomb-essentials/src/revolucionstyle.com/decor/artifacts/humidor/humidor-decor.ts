@@ -20,16 +20,51 @@
 // rim where the lid seals (humidor-shapes.ts); a brass clasp on its front,
 // two brass hinges at its back, an engraved brass plate and a hygrometer
 // with a cream face on its lid (humidor-paint.ts). Inside the lid is pasted
-// the chart of the twelve vitolas drawn to scale and the nine wrapper
-// shades (humidor-chart.ts, the site's art), on paper. Inside the box lie
-// the cigars of the catalog, the ones the participant wrote and the ones
-// others offered, each turned to its own vitola's shape at the same scale
-// (humidor-vitolas.ts), in its own wrapper's shade, wearing a paper band
-// with its maker's initials, each resting in its own soft shadow. The row
-// is laid where the front wall does not hide it. The cigar the entry has
-// chosen is taken out and lies on the desk in front of the chest, in its
-// own shadow, open or shut. With nothing in the catalog the box holds
-// nothing but its cedar: no cigar is made up to fill it (D-31).
+// the chart of the twelve vitolas drawn to scale from the one size table
+// (cigar/cigar-form.ts) and the nine wrapper shades (humidor-chart.ts), on
+// paper. Inside the box lie the cigars of the catalog, the ones the
+// participant wrote and the ones others offered. The row is laid where the
+// front wall does not hide it. The cigar the entry has chosen is taken out
+// and lies on the desk in front of the chest, open or shut. With nothing in
+// the catalog the box holds nothing but its cedar: no cigar is made up to
+// fill it (D-31).
+//
+// THE CIGARS IN IT ARE THE CIGAR (W3-R11). Each one is the real cigar
+// artifact, asked for by a seat of the humidor's (contract v5, `seats`,
+// one named `cigar-<its record's signature>` for each cigar laid) with its
+// vitola, its wrapper's shade, its maker and `lit: false`: whole, in its
+// own leaf, wearing its maker's band, drawn by the frame at its own size
+// (the seat's room is the cigar's length in inches, so the frame draws its
+// centimetres an inch to every 2.54). The humidor draws no cigar, band or
+// vitola of its own and imports none: it says where each lies, and lays
+// with it only what is its own: the SHADOW under it on the cedar (or the
+// desk), which stays on what it rests on and widens as the cigar rises out
+// of the row (a cigar in a seat casts none of its own: kit/decor.ts
+// `seated`); the box a press and a pointer find it by, a little larger
+// than the cigar and its band all round, so the pointer is never lost to
+// the cigar it lies over; the slip a cigar laid nearest wears; and the tag
+// that turns up on the one pointed at (both the kit's tag, kit/parts/tag).
+// Each lies rolled so its band's face is toward the eye, the row's a little
+// either way of it, so the maker's word on every band is read whole.
+//
+// A ROW LAID WHILE IT IS SEEN IS LAID ONE CIGAR A STEP. The frame makes a
+// cigar for a seat the step the seat is first read; a lid opened on five
+// would make five in one step. So what is laid at once when it is made (a
+// box made open, a still) is seated at once, and what is laid after (the
+// lid opened, the catalog grown) is seated a cigar a step, the chosen one
+// first, then the nearest, then the row; with less motion asked for, all
+// at once.
+//
+// ITS CHEST IS STILL ITS OWN. Its body is meant to be the box artifact
+// (artifacts/box), the cigars in the box's seats. It cannot be yet: an
+// artifact imports no other (D-38), and a guest the frame brings for a seat
+// that asks (the box, asked for by the humidor) has its own seats left
+// empty, so the cigars could not lie in it. Until the frame fills an asked
+// guest's seats, the chest below is the humidor's.
+//
+// The slip on a cigar laid nearest is a paper ticket printed with its line,
+// tucked under its band and bent round the leaf, lit by the room as paper
+// is, its rough cut edge and its little shadow on the wrapper painted.
 //
 // HANDLED, NOT A FORM (art direction, "Rich interaction, not work UX").
 // Under the pointer the lid lifts a crack. Pressed, it swings open over the
@@ -81,8 +116,7 @@
 // node, open or shut: the frame fits it without knowing it tips.
 //
 // IT IS QUICK TO MAKE. A chest made shut with no cigar chosen lays nothing
-// inside until it opens; each wrapper shade first wears the plain leaf of
-// the lowest tier and is painted on a later frame, one shade a frame.
+// inside until it opens, so it asks for no cigar until then.
 //
 // EVERY COLOUR IS THE LOOK'S. What the humidor is made of and what is
 // printed on it (its woods, its brass, its paper, its chart, its dial, its
@@ -94,12 +128,13 @@
 import type * as P from '@pixi/3d'
 import type { Texture } from 'pixi.js'
 import type {
-  DecorAct, DecorArtifactV2, DecorAsk, DecorAspect, DecorChoice, DecorContext, DecorInstance, DecorPropsOf, DecorValue,
+  DecorAct, DecorArtifactV2, DecorAsk, DecorAspect, DecorChoice, DecorContext, DecorInstance, DecorPropsOf, DecorSeat, DecorValue,
 } from '../../kit/decor.js'
 import type { DecorDraft } from '../../kit/scene.js'
 import { blankCanvas, canvasTexture } from '../../kit/canvas-texture.js'
 import { Owned } from '../../kit/dispose.js'
-import { lathe } from '../../kit/lathe.js'
+import { flatQuad } from '../../kit/parts/flat-quad.js'
+import { TAG_MEASURE, paintTag, type TagMeasure } from '../../kit/parts/tag/tag-paint.js'
 import {
   EASE, KEY_FROM, LOOK, MAP_DATA, MATERIAL_TINT, MOTION, deepen, easeAt, toNumber, type Look, type Tier,
 } from '../../look/journal-look.js'
@@ -108,18 +143,17 @@ import { makeMaterial, materialSupport, type MadeMaterial, type MaterialSupport 
 import type { MatchEntry, MatchOptions } from '../../../discovery/match.js'
 import type { CatalogCigar } from '../../../cigar/catalog-sources.js'
 import { makeCigarRecord, type CigarWords } from '../../../cigar/cigar-record.js'
+import {
+  CIGAR_DEFAULT_SHADE, CIGAR_VITOLAS, CIGAR_VITOLA_SIZES, cigarFormOf, shadeOf, type CigarShade, type CigarVitola,
+} from '../../../cigar/cigar-form.js'
 import { catalogHeld, catalogNow, humidorCatalog, type HumidorCatalog } from './humidor-catalog.js'
-import { paintChart } from './humidor-chart.js'
+import { cigarBandFoot, paintChart } from './humidor-chart.js'
 import {
   HUMIDOR_CIGAR_WORD, humidorCards, humidorCard, humidorDrawer, humidorNamed, humidorPicked, humidorQuery, humidorSuggestions,
-  humidorWords, type HumidorCard,
+  humidorWords, cigarShortName, type HumidorCard,
 } from './humidor-offer.js'
-import { BAND_SQUEEZE_RING, DIAL_READS, bandInitials, dialAngle, paintBand, paintDial, paintPlate, paintTag } from './humidor-paint.js'
-import { boardArrays, cardArrays, discArrays, type GrainTile } from './humidor-shapes.js'
-import {
-  BAND_AT, BAND_WIDE, HUMIDOR_STAND_IN, HUMIDOR_STAND_IN_WRAPPER, diameterOf, radiusAlong, vitolaOf, vitolaProfile, wrapperOf,
-  type HumidorVitola, type HumidorWrapper,
-} from './humidor-vitolas.js'
+import { DIAL_READS, dialAngle, paintDial, paintPlate } from './humidor-paint.js'
+import { boardArrays, discArrays, type GrainTile } from './humidor-shapes.js'
 import { HUMIDOR_KEYS, humidorEnglish, humidorWord } from './humidor-words.js'
 
 type Pixi3D = typeof import('@pixi/3d')
@@ -235,13 +269,15 @@ export function humidorPieces(): HumidorPiece[] {
 
 // ── what lies in it ───────────────────────────────────────────────────
 
-/** One cigar lying in the chest, or on the desk before it: which, its shape
- *  and shade, where its foot is, whether it is the one chosen, and whether
- *  it is laid nearest (a suggestion). */
+/** One cigar lying in the chest, or on the desk before it: which, its
+ *  vitola and shade (the one form's), its maker as its band is printed,
+ *  where its foot is, whether it is the one chosen, and whether it is laid
+ *  nearest (a suggestion). */
 export interface HumidorLaid {
   readonly sig: string
-  readonly vitola: HumidorVitola
-  readonly shade: HumidorWrapper
+  readonly vitola: CigarVitola
+  readonly shade: CigarShade
+  readonly maker: string
   /** Its foot, in inches from the chest's middle; it lies along +x from here. */
   readonly x: number
   /** Its axis. */
@@ -266,6 +302,19 @@ const CHOSEN_X = 0.35
 /** Where a cigar lying in the row is wholly seen, at the front. */
 const seenFrom = (r: number): number => SEEN.front + SEEN.slope * r
 
+/** A vitola's length and its radius, in inches: the one size table's. */
+export const inchesOf = (vitola: CigarVitola): number => CIGAR_VITOLA_SIZES[vitola].inches
+export const radiusOf = (vitola: CigarVitola): number => CIGAR_VITOLA_SIZES[vitola].ring / 128
+
+/** A maker's name as its band is printed: as someone wrote it, else its
+ *  fold unfolded. */
+const makerOf = (cigar: CatalogCigar): string => {
+  const written = cigar.written?.brand?.trim()
+  if (written) return written
+  const fold = cigar.record.brand ?? ''
+  return fold.split('-').filter(Boolean).map(word => word.charAt(0).toLocaleUpperCase() + word.slice(1)).join(' ')
+}
+
 /**
  * Where the catalog's cigars lie. In one row across the box, centred along
  * its length, as many as it holds (`HUMIDOR_HOLDS`) where the front wall
@@ -275,9 +324,13 @@ const seenFrom = (r: number): number => SEEN.front + SEEN.slope * r
  * chest. Pure.
  */
 export function humidorLaid(cigars: readonly CatalogCigar[], chosen: string | null = null, nearest: readonly string[] = []): HumidorLaid[] {
-  const shaped = (cigar: CatalogCigar): { vitola: HumidorVitola; shade: HumidorWrapper } => ({
-    vitola: vitolaOf(cigar.record.vitola) ?? HUMIDOR_STAND_IN,
-    shade: wrapperOf(cigar.record.wrapper) ?? HUMIDOR_STAND_IN_WRAPPER,
+  // Drawn as the vitola its words name, or are like; a robusto where they
+  // name none (its measure is never said for it). Its leaf the shade its
+  // wrapper's words mean, the cigar's own leaf where they mean none.
+  const shaped = (cigar: CatalogCigar): { vitola: CigarVitola; shade: CigarShade; maker: string } => ({
+    vitola: cigarFormOf(cigar.record.vitola).vitola,
+    shade: shadeOf(cigar.record.wrapper) ?? CIGAR_DEFAULT_SHADE,
+    maker: makerOf(cigar),
   })
   const bySig = new Map(cigars.map(cigar => [cigar.sig, cigar]))
   const near = nearest.filter(sig => bySig.has(sig))
@@ -285,12 +338,12 @@ export function humidorLaid(cigars: readonly CatalogCigar[], chosen: string | nu
   const order = [...near.map(sig => bySig.get(sig)!), ...cigars.filter(cigar => !nearSet.has(cigar.sig))]
   const picked = chosen ? bySig.get(chosen) : undefined
   const back = INSIDE.width / 2 - LAID_MARGIN
-  const row: { cigar: CatalogCigar; vitola: HumidorVitola; shade: HumidorWrapper; y: number; r: number }[] = []
+  const row: { cigar: CatalogCigar; vitola: CigarVitola; shade: CigarShade; maker: string; y: number; r: number }[] = []
   for (const cigar of order) {
     if (cigar === picked || row.some(one => one.cigar.sig === cigar.sig)) continue
     if (row.length >= HUMIDOR_HOLDS) break
     const one = shaped(cigar)
-    const r = diameterOf(one.vitola) / 2
+    const r = radiusOf(one.vitola)
     const last = row[row.length - 1]
     const y = last ? last.y + last.r + LAID_GAP + r : seenFrom(r)
     if (y + r > back) break
@@ -299,15 +352,15 @@ export function humidorLaid(cigars: readonly CatalogCigar[], chosen: string | nu
   // What room is left behind the row is shared out before and behind it.
   const slack = row.length ? Math.max(0, back - (row[row.length - 1]!.y + row[row.length - 1]!.r)) / 2 : 0
   const out: HumidorLaid[] = row.map(one => ({
-    sig: one.cigar.sig, vitola: one.vitola, shade: one.shade,
-    x: -one.vitola.length / 2, y: one.y + slack, z: FLOOR_TOP + one.r, chosen: false, near: nearSet.has(one.cigar.sig),
+    sig: one.cigar.sig, vitola: one.vitola, shade: one.shade, maker: one.maker,
+    x: -inchesOf(one.vitola) / 2, y: one.y + slack, z: FLOOR_TOP + one.r, chosen: false, near: nearSet.has(one.cigar.sig),
   }))
   if (picked) {
     const one = shaped(picked)
-    const r = diameterOf(one.vitola) / 2
+    const r = radiusOf(one.vitola)
     out.unshift({
-      sig: picked.sig, vitola: one.vitola, shade: one.shade,
-      x: CHOSEN_X - one.vitola.length / 2, y: -HUMIDOR_BOX.width / 2 - CHOSEN_OUT - r, z: BOTTOM + r, chosen: true, near: nearSet.has(picked.sig),
+      sig: picked.sig, vitola: one.vitola, shade: one.shade, maker: one.maker,
+      x: CHOSEN_X - inchesOf(one.vitola) / 2, y: -HUMIDOR_BOX.width / 2 - CHOSEN_OUT - r, z: BOTTOM + r, chosen: true, near: nearSet.has(picked.sig),
     })
   }
   return out
@@ -336,8 +389,10 @@ function corners(x: number, y: number, z: number, long: number, across: number, 
   return out
 }
 
-/** The longest and thickest cigar the chest lays, for the room it keeps. */
-const LONGEST = 7.5, THICKEST = 60 / 64
+/** The longest and thickest cigar the chest lays, for the room it keeps:
+ *  the one size table's. */
+const LONGEST = Math.max(...CIGAR_VITOLAS.map(inchesOf))
+const THICKEST = Math.max(...CIGAR_VITOLAS.map(radiusOf)) * 2
 
 /**
  * Everything the humidor draws with its lid open by `angle`, as it is seen
@@ -539,9 +594,41 @@ export interface HumidorInstance extends DecorInstance<HumidorProps> {
   hovering(sig: string | null, toward?: number): void
   /** Lay these cigars nearest (the drawer's suggestions, by signature). */
   suggest(sigs: readonly string[]): void
-  /** The leaf of a cigar in it, as a press would land on it; null for one not in it. */
+  /** The box of a cigar in it, as a press or a pointer lands on it; null
+   *  for one not in it. */
   partOf(sig: string): P.Container3D | null
+  /** A seat for each cigar laid, asking for the cigar itself (`cigar-<sig>`),
+   *  where it lies now: read every frame by the frame that draws it. */
+  readonly seats: readonly DecorSeat[]
+  /** A press on a cigar in a seat, by its seat's name: what a press on that
+   *  cigar does. */
+  tapSeat(seat: string): DecorAsk | void
 }
+
+/** The word each seat asks for: the cigar itself. */
+export const HUMIDOR_CIGAR_GUEST = 'cigar'
+/** Each cigar's box is labelled by its record (`journal:humidor:cigar:<sig>`),
+ *  so a frame or a harness can find it. */
+export const HUMIDOR_CIGAR_LABEL = 'journal:humidor:cigar:'
+/** A cigar's seat, by its record's signature, and the signature a seat names. */
+export const cigarSeatName = (sig: string): string => `cigar-${sig}`
+export const sigOfSeat = (seat: string): string | null => (seat.startsWith('cigar-') ? seat.slice('cigar-'.length) : null)
+
+/** How each cigar lies rolled about its own length, in radians: its band's
+ *  face toward the eye (the chest is tipped by `HUMIDOR_TILT`, so a face
+ *  turned back by as much is square to the viewer), the row's each a
+ *  little either way of it, so their bands are not all in one line. */
+export const HUMIDOR_ROLL = Object.freeze({ face: -HUMIDOR_TILT, variety: 0.15 })
+/** How a cigar lies rolled in the row, by its place in it (the one on the
+ *  desk lies square). */
+export const humidorRoll = (index: number, chosen: boolean): number =>
+  HUMIDOR_ROLL.face + (chosen ? 0 : (((index * 0.37) % 0.5) / 0.5 - 0.5) * 2 * HUMIDOR_ROLL.variety)
+/** The box a press and a pointer find a cigar by, against the cigar it lies
+ *  over: its radius times `round` all round (past its leaf's laps and its
+ *  band's step, which stand a little proud of its radius), and `past`
+ *  inches past each end, so a pointer over any of the cigar is over its box
+ *  first (the nearest hit is the one found). */
+export const HUMIDOR_HIT = Object.freeze({ round: 1.1, past: 0.05 })
 
 /** A tint that changes nothing: what a textured material is tinted with. */
 const NEUTRAL = (): number => toNumber(MAP_DATA.full)
@@ -549,40 +636,54 @@ const NEUTRAL = (): number => toNumber(MAP_DATA.full)
 /** The tier one step down: what is inside it, which is seen small. */
 const lower = (tier: Tier): Tier => (tier === 'high' ? 'mid' : 'low')
 
-/** How finely a cigar is turned, by tier: around, and rings per curve. */
-const TURNS: Readonly<Record<Tier, { readonly around: number; readonly steps: number }>> = {
-  high: { around: 24, steps: 8 }, mid: { around: 16, steps: 6 }, low: { around: 10, steps: 4 },
-}
 /** How large the chart is painted, by tier: its long side. */
 const CHART_SIZE: Readonly<Record<Tier, number>> = { high: 768, mid: 512, low: 384 }
-/** How finely the fittings, bands and tags are painted, in pixels to the inch. */
+/** How finely the fittings and tags are painted, in pixels to the inch. */
 const PAINT_PER_INCH: Readonly<Record<Tier, number>> = { high: 128, mid: 96, low: 72 }
-/** How much the chart and the tags glow with their own paper, so they read
+/** How much the chart and the dial glow with their own paper, so they read
  *  in a dim room as well as a bright one. */
 const PAPER_GLOW = 0.5
 /** How far a cigar stands out of the row: pointed at, and laid nearest. */
 const LIFT = Object.freeze({ pointed: 0.42, near: 0.14 })
 /** How far a pointed cigar leans toward the pointer, at most, in radians. */
 const LEAN = 0.1
-/** The slip on a cigar laid nearest, in inches: how long, how wide, and how
- *  much of it is under the band. */
-const SLIP = Object.freeze({ long: 1.1, wide: 0.22, under: 0.12 })
+/** The slip on a cigar laid nearest, in inches: the longest it is, how much
+ *  of it is under the band, and how far out from the cigar's axis it lies,
+ *  in the cigar's radii (on its leaf's laps, under its band's step). */
+export const HUMIDOR_SLIP = Object.freeze({ most: 1.7, under: 0.12, over: 1.035 })
+const SLIP = HUMIDOR_SLIP
 /** How wide a tag is, in inches. */
 const TAG_WIDE = 2.7
+/** The kit's tag cut for the humidor's inch: its words about a fifth of an
+ *  inch, as a tag tied to a cigar is lettered. Its sizes scale; its line and
+ *  its note are parts of its words' size and stay. */
+const TAG_INCH = 0.3
+const inchTag = (m: TagMeasure, k: number): TagMeasure => Object.freeze({
+  ...m, font: m.font * k, rise: m.rise * k, pad: m.pad * k, corner: m.corner * k, mark: m.mark * k,
+  shadow: Object.freeze({ far: m.shadow.far * k, near: m.shadow.near * k }),
+})
+const HUMIDOR_TAG = inchTag(TAG_MEASURE, TAG_INCH)
+/** The slip: the same tag, its words a little smaller (a shop's ticket),
+ *  its paper close round them. */
+const SLIP_TAG: TagMeasure = Object.freeze({ ...inchTag(TAG_MEASURE, TAG_INCH * 0.8), pad: 0.09, rise: 0.02 })
+/** Where a cigar's band ends toward its foot, in inches from its middle. */
+const bandOf = (vitola: CigarVitola, maker: string): { readonly foot: number } => ({ foot: cigarBandFoot(vitola, !!maker.trim()) })
 
 /** Where a cigar stands, in the chest: its middle, how it is turned on the
  *  desk (`yaw`) and about its own length (`roll`). */
 interface Pose { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number; readonly roll: number }
 
-/** One cigar as it is drawn: where it is going, how far it stands out of
- *  the row, its shadow, and the slip it wears when laid nearest. */
+/** One cigar as it lies: where it is going, how far it stands out of the
+ *  row, its shadow, the box it is found by, and the slip it wears when laid
+ *  nearest. */
 interface Held {
   spot: HumidorLaid
   readonly seat: P.Container3D
   readonly lifter: P.Container3D
   readonly roller: P.Container3D
-  readonly shadow: ContactShadow
-  slip: P.Mesh3D | null
+  readonly hit: P.Container3D
+  readonly shadow: ContactShadow | null
+  slip: { readonly mesh: P.Mesh3D; readonly owned: Owned; readonly bytes: number } | null
   from: Pose
   to: Pose
   start: number
@@ -607,14 +708,40 @@ function chartQuad(p3d: Pixi3D, wide: number, tall: number): P.Geometry3D {
 }
 
 /** A material handed a picture of its own, its surface kept: the picture
- *  once across the shape, and, where asked, a glow of its own colours. */
-function pictured(made: MadeMaterial, lent: DecorContext, picture: Texture, glow = 0): P.BaseMaterial3D {
+ *  once across the shape, and, where asked, a glow of its own colours; a
+ *  picture with clear edges (a slip, its shadow round it) is `cut`. */
+function pictured(made: MadeMaterial, lent: DecorContext, picture: Texture, glow = 0, cut = false): P.BaseMaterial3D {
   return made.material.clone({
     baseColor: NEUTRAL(),
     baseColorTexture: picture,
     uvTransform: new lent.pixi.Matrix(),
     ...(glow > 0 ? { emissive: { color: NEUTRAL(), strength: glow, texture: picture } } : {}),
+    ...(cut ? { alphaMode: 'blend' } : {}),
   } as P.BaseMaterial3DOptions)
+}
+
+/** A slip's picture bent round a cigar: a part of a tube of radius
+ *  `radius` about x, from `left` to `right` along it, its picture's middle
+ *  row on the tube's +z and its top row toward +y, `tall` round it. */
+export function slipArrays(left: number, right: number, tall: number, radius: number, steps = 8): { positions: Float32Array; normals: Float32Array; uvs: Float32Array; indices: Uint32Array } {
+  const positions: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
+  const sweep = tall / radius
+  for (let j = 0; j <= steps; j++) {
+    const v = j / steps
+    const angle = (0.5 - v) * sweep
+    const ny = Math.sin(angle), nz = Math.cos(angle)
+    for (const [x, u] of [[left, 0], [right, 1]] as const) {
+      positions.push(x, radius * ny, radius * nz)
+      normals.push(0, ny, nz)
+      uvs.push(u, v)
+    }
+  }
+  for (let j = 0; j < steps; j++) {
+    const a = j * 2, b = a + 1, c = a + 2, d = a + 3
+    // Counter-clockwise seen from outside the tube.
+    indices.push(a, c, b, b, c, d)
+  }
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals), uvs: new Float32Array(uvs), indices: new Uint32Array(indices) }
 }
 
 /** Make one humidor. Exported for the harnesses that ask more of it. */
@@ -634,7 +761,7 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
   let gone = false
   let paintedBytes = 0
 
-  const material = (name: 'wood' | 'brass' | 'leaf' | 'paper', options: Parameters<typeof makeMaterial>[2]): MadeMaterial => {
+  const material = (name: 'wood' | 'brass' | 'paper', options: Parameters<typeof makeMaterial>[2]): MadeMaterial => {
     const one = makeMaterial(context, name, { support, ...options })
     made.push(one)
     return one
@@ -664,7 +791,7 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
     new p3d.Geometry3D(boardArrays(long, across, tall, grain, tile, chamfer))
 
   // What it is made of: its wood outside, cedar inside, brass for its
-  // fittings, paper for its chart, its dial and its bands, each a material
+  // fittings, paper for its chart and its dial, each a material
   // of the look's presets. The grain is laid by the inch (humidor-shapes.ts),
   // so each picture is laid once across its tile.
   let outside = material('wood', { tint: props.wood, tier, seed: 23, repeat: [1, 1] })
@@ -718,7 +845,7 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
     const plate = mesh(board(plateWide, plateTall, plateThick, 'x', { along: 2, across: 1 }), brass.material, hinge)
     plate.position.set(0, -B.width / 2 - 1.25, B.lid + plateThick / 2)
     const plateTexture = painting(plateWide * perInch, plateTall * perInch, ctx => paintPlate(ctx, ctx.canvas.width, ctx.canvas.height))
-    const engraved = mesh(new p3d.Geometry3D(cardArrays(plateWide, plateTall)), owned.thing(pictured(brass, context, plateTexture)), hinge)
+    const engraved = mesh(new p3d.Geometry3D(flatQuad(plateWide, plateTall)), owned.thing(pictured(brass, context, plateTexture)), hinge)
     engraved.position.set(0, -B.width / 2 - 1.25, B.lid + plateThick + 0.002)
     clasp.delete(engraved)
     // The hygrometer, toward the back: a brass bezel, a cream face, a needle.
@@ -753,20 +880,20 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
     throw error
   }
 
-  // ── what lies in it ──
+  // ── what lies in it: the cigar itself, asked for by seat ──
+  // Each cigar is the cigar artifact, whole, asked for by a seat of the
+  // humidor's (`seats`), and drawn by the frame at true scale where the seat
+  // says. Here are only what the humidor itself lays with it: where it goes
+  // (a pose, a lift, a lean, its flight), the box a press and a pointer find
+  // it by, the slip a cigar laid nearest wears, and its tag.
   const contents = new p3d.Container3D({ parent: body })
-  const leaves = new Map<HumidorWrapper, MadeMaterial>()
-  /** Each shade's leaf meshes, so its painted leaf can be laid on them all. */
-  const leafMeshes = new Map<HumidorWrapper, Set<P.Mesh3D>>()
-  /** Shades still in their quick plain leaf, owed their painted one. */
-  const owedLeaves = new Set<HumidorWrapper>()
-  const shapes = new Map<string, { body: P.Geometry3D; band: P.Geometry3D; length: number }>()
-  const bands = new Map<string, P.BaseMaterial3D>()
   const held = new Map<string, Held>()
   const owner = new Map<P.Container3D, string>()
-  const turn = TURNS[tier]
-  const leafTier = lower(tier)
-  let slipShape: P.Geometry3D | null = null
+  // The cigars whose seats are said (`seats`): every one laid before the
+  // first step, then one more each step (`seatNext`); the row's only while
+  // the lid is up (`rowSeen`).
+  const revealed = new Set<string>()
+  let stepping = false
   let laid: HumidorLaid[] = []
   let chosen: string | null = null
   let nearest: readonly string[] = []
@@ -774,69 +901,12 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
   let stepped: string | null = null
   let now = 0
 
-  // A leaf is painted once per shade. So the make stays quick, a shade first
-  // wears the plain leaf of the lowest tier, and is painted on a later frame,
-  // one shade a frame (`paintOwedLeaf`): the box is shut then, or opening.
-  const leafOf = (shade: HumidorWrapper): MadeMaterial => {
-    let one = leaves.get(shade)
-    if (!one) {
-      leaves.set(shade, one = material('leaf', { tint: shade, tier: 'low', seed: 11 }))
-      if (leafTier !== 'low') owedLeaves.add(shade)
-    }
-    return one
-  }
-  const paintOwedLeaf = (): void => {
-    const shade = owedLeaves.values().next().value as HumidorWrapper | undefined
-    if (shade === undefined) return
-    owedLeaves.delete(shade)
-    const quick = leaves.get(shade)
-    const painted = material('leaf', { tint: shade, tier: leafTier, seed: 11 })
-    leaves.set(shade, painted)
-    for (const one of leafMeshes.get(shade) ?? []) one.material = painted.material
-    if (quick) {
-      made.splice(made.indexOf(quick), 1)
-      quick.destroy()
-    }
-  }
-  const shapeOf = (vitola: HumidorVitola): { body: P.Geometry3D; band: P.Geometry3D; length: number } => {
-    let one = shapes.get(vitola.word)
-    if (!one) {
-      const profile = vitolaProfile(vitola, turn.steps)
-      // The band, just shy of the cap, a hair proud of the leaf.
-      const from = vitola.length * BAND_AT
-      const r = radiusAlong(profile, from + BAND_WIDE / 2) * 1.04
-      const band = lathe([{ x: from, r: r * 0.92 }, { x: from, r }, { x: from + BAND_WIDE, r }, { x: from + BAND_WIDE, r: r * 0.92 }], turn.around)
-      // The band's picture runs once round it and once across it, edge to edge.
-      for (let k = 0; k < band.uvs.length / 2; k++) band.uvs[k * 2 + 1] = Math.min(1, Math.max(0, (band.positions[k * 3]! - from) / BAND_WIDE))
-      one = { body: owned.thing(new p3d.Geometry3D(lathe(profile, turn.around))), band: owned.thing(new p3d.Geometry3D(band)), length: vitola.length }
-      shapes.set(vitola.word, one)
-    }
-    return one
-  }
-  const bandOf = (maker: string): P.BaseMaterial3D => {
-    const initials = bandInitials(maker)
-    let one = bands.get(initials)
-    if (!one) {
-      // Its letters are drawn narrow, as the picture is stretched round the
-      // cigar more than across the band.
-      const wide = perInch * 2, tall = perInch / 4
-      const squeeze = (wide / (Math.PI * diameterOf({ word: '', length: 0, ring: BAND_SQUEEZE_RING, shape: 'parejo' }))) / (tall / BAND_WIDE)
-      const picture = painting(wide, tall, ctx => paintBand(ctx, ctx.canvas.width, ctx.canvas.height, initials, squeeze))
-      bands.set(initials, one = owned.thing(pictured(paper, context, picture)))
-    }
-    return one
-  }
-  const makerOf = (sig: string): string => {
-    const cigar = catalogHeld(catalogOf()).find(one => one.sig === sig)
-    return cigar ? (cigar.written?.brand ?? cigar.record.brand ?? '') : ''
-  }
-
-  /** Where a laid cigar rests. Row cigars are turned a little each, so
-   *  their bands are not all in one line. */
+  /** Where a laid cigar rests: rolled so its band faces the eye, the row's
+   *  a little either way (`humidorRoll`). */
   const restOf = (spot: HumidorLaid, index: number): Pose => ({
-    x: spot.x + spot.vitola.length / 2, y: spot.y, z: spot.z,
+    x: spot.x + inchesOf(spot.vitola) / 2, y: spot.y, z: spot.z,
     yaw: spot.chosen ? 0.05 : 0,
-    roll: spot.chosen ? 0 : ((index * 0.37) % 0.5) - 0.25,
+    roll: humidorRoll(index, spot.chosen),
   })
   const inBox = (pose: Pose): boolean => pose.y > -B.width / 2
   const poseAt = (one: Held, time: number): { pose: Pose; flying: boolean } => {
@@ -856,7 +926,7 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
   const flyTo = (one: Held, to: Pose): void => {
     const at = poseAt(one, now).pose
     if (calm()) { one.from = to; one.to = to; one.span = 0; return }
-    const r = diameterOf(one.spot.vitola) / 2
+    const r = radiusOf(one.spot.vitola)
     const crosses = inBox(at) !== inBox(to)
     // Over the front wall, or over the cigars beside it.
     const top = crosses ? RIM + B.lip + r + 0.3 : Math.max(at.z, to.z) + 2 * r + 0.15
@@ -866,59 +936,115 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
     one.start = now
     one.span = (MOTION.depth + MOTION.settle) / 1000
   }
+  /** The box a press and a pointer find a cigar by: as long and as thick as
+   *  the cigar lying in it and a little more (`HUMIDOR_HIT`), drawing
+   *  nothing. */
+  const hitOf = (spot: HumidorLaid, parent: P.Container3D): P.Container3D => {
+    const half = inchesOf(spot.vitola) / 2 + HUMIDOR_HIT.past, r = radiusOf(spot.vitola) * HUMIDOR_HIT.round
+    const hit = new p3d.Container3D({ parent })
+    hit.label = `${HUMIDOR_CIGAR_LABEL}${spot.sig}`
+    const Box = (p3d as unknown as { Box?: new (min: P.Vector3, max: P.Vector3) => unknown }).Box
+    if (Box) {
+      ;(hit as unknown as { hitVolume: unknown }).hitVolume = new Box(new p3d.Vector3(-half, -r, -r), new p3d.Vector3(half, r, r))
+    }
+    hit.eventMode = 'static'
+    return hit
+  }
+  /** The shadow the humidor lays under a cigar on what it rests on: as long
+   *  as the cigar, a little narrower than it is round, soft. Made once with
+   *  the cigar; it stays on the cedar (or the desk) while the cigar rises. */
+  const shadowOf = (spot: HumidorLaid): ContactShadow | null => {
+    try {
+      const r = radiusOf(spot.vitola)
+      const shadow = makeContactShadow(context, { look, fall }, { width: inchesOf(spot.vitola) * 0.94, depth: 2 * r * 0.8, lift: r, level: 'contact', round: true, tier: lower(tier) })
+      contents.addChildAt(shadow.node, 0)
+      return shadow
+    } catch { return null }
+  }
   const makeHeld = (spot: HumidorLaid, rest: Pose): Held => {
-    const shape = shapeOf(spot.vitola)
-    const r = diameterOf(spot.vitola) / 2
     const seat = new p3d.Container3D({ parent: contents })
     const lifter = new p3d.Container3D({ parent: seat })
     const roller = new p3d.Container3D({ parent: lifter })
-    const leafMade = leafOf(spot.shade)
-    const leaf = mesh(shape.body, leafMade.material, roller, false)
-    leaf.position.x = -shape.length / 2
-    let wearing = leafMeshes.get(spot.shade)
-    if (!wearing) leafMeshes.set(spot.shade, wearing = new Set())
-    wearing.add(leaf)
-    const band = mesh(shape.band, bandOf(makerOf(spot.sig)), roller, false)
-    band.position.x = -shape.length / 2
-    const shadow = makeContactShadow(context, { look, fall }, { width: shape.length * 0.94, depth: 2 * r * 0.8, lift: r, level: 'contact', round: true, tier: leafTier })
-    contents.addChildAt(shadow.node, 0)
-    const one: Held = { spot, seat, lifter, roller, shadow, slip: null, from: rest, to: rest, start: now, span: 0, arc: 0, lift: 0, lean: 0, toward: 0 }
-    for (const part of [leaf, band]) {
-      owner.set(part, spot.sig)
-      listen(part, spot.sig)
-    }
+    const hit = hitOf(spot, roller)
+    const one: Held = { spot, seat, lifter, roller, hit, shadow: shadowOf(spot), slip: null, from: rest, to: rest, start: now, span: 0, arc: 0, lift: 0, lean: 0, toward: 0 }
+    owner.set(hit, spot.sig)
+    listen(hit, spot.sig)
     return one
-  }
-  const dropHeld = (one: Held): void => {
-    for (const wearing of leafMeshes.values()) for (const leaf of wearing) if (isInside(leaf, one.seat)) wearing.delete(leaf)
-    for (const [part, sig] of owner) if (sig === one.spot.sig && isInside(part, one.seat)) owner.delete(part)
-    try { one.seat.destroy({ children: true }) } catch { /* already gone */ }
-    one.shadow.destroy()
   }
   const isInside = (part: P.Container3D, under: P.Container3D): boolean => {
     for (let at: P.Container3D | null = part; at; at = at.parent as P.Container3D | null) if (at === under) return true
     return false
   }
-  /** The slip a cigar laid nearest wears: a strip of paper tucked under its
-   *  band, lying along its back toward the foot, so it never reaches over the
-   *  cigar beside it. */
+  const dropHeld = (one: Held): void => {
+    slipOn(one, false)
+    revealed.delete(one.spot.sig)
+    for (const [part, sig] of owner) if (sig === one.spot.sig && isInside(part, one.seat)) owner.delete(part)
+    one.shadow?.destroy()
+    try { one.seat.destroy({ children: true }) } catch { /* already gone */ }
+  }
+  /** A tag of the kit's (kit/parts/tag), painted for the humidor's inch and
+   *  laid on a flat quad: the paper always paper, lit by nothing, its
+   *  shadow its own. Null where there is nothing to paint with. */
+  const tagPiece = (words: string, note: string, measure: TagMeasure, most: number, blank: boolean, cover?: { left: number }) => {
+    const picture = paintTag({ words, note, mark: blank ? 'none' : 'hole', cut: 'cut' }, look, {
+      px: perInch, measure, most, blank, ...(cover ? { cover } : {}),
+    })
+    if (!picture) return null
+    const mine = new Owned()
+    const texture = mine.texture(canvasTexture({ pixi }, picture.canvas, { repeat: false, anisotropy: Math.min(4, support.anisotropy) }))
+    const shape = mine.thing(new p3d.Geometry3D(flatQuad(picture.width, picture.height)))
+    const sheet = mine.thing(new p3d.FlatMaterial({ baseColor: NEUTRAL(), baseColorTexture: texture, alphaMode: 'blend', fog: false }))
+    const bytes = Math.round(picture.canvas.width * picture.canvas.height * 4 * (4 / 3))
+    return { picture, shape, sheet, owned: mine, bytes }
+  }
+  /** The slip a cigar laid nearest wears: the kit's tag printed with the
+   *  cigar's line, its end tucked under the band and the rest lying toward
+   *  the foot, bent round the leaf on the side the band faces (toward the
+   *  eye), so it never reaches over the cigar beside it. Paper lit by the
+   *  room (the paper preset), a little of its own glow so it reads in a dim
+   *  one; its rough cut edge and its shadow on the wrapper are painted. */
   const slipOn = (one: Held, on: boolean): void => {
     if (!on) {
-      if (one.slip) { owner.delete(one.slip); try { one.slip.destroy() } catch { /* already gone */ } one.slip = null }
+      if (one.slip) {
+        owner.delete(one.slip.mesh)
+        try { one.slip.mesh.destroy() } catch { /* already gone */ }
+        one.slip.owned.release()
+        one.slip = null
+      }
       return
     }
     if (one.slip) return
-    slipShape ??= owned.thing(new p3d.Geometry3D(cardArrays(SLIP.long, SLIP.wide)))
-    const r = diameterOf(one.spot.vitola) / 2
-    const slip = mesh(slipShape, paper.material, one.lifter, false)
-    slip.position.set(one.spot.vitola.length * (BAND_AT - 0.5) - SLIP.long / 2 + SLIP.under, 0, r + 0.01)
-    slip.rotation.z = 0.06
+    const cigar = catalogHeld(catalogOf()).find(each => each.sig === one.spot.sig)
+    const words = cigar ? cigarShortName(cigar) : ''
+    // Its covered end is its right (toward the band, +x), so its words read
+    // upright from the front.
+    const picture = paintTag({ words, note: '', mark: 'none', cut: 'cut' }, look, {
+      px: perInch * 2, measure: SLIP_TAG, most: SLIP.most, blank: true, cover: { right: SLIP.under },
+    })
+    if (!picture) return
+    const mine = new Owned()
+    const r = radiusOf(one.spot.vitola)
+    // Its covered end under the band's foot edge, the rest toward the foot
+    // (the cigar's foot lies toward -x in the chest); the picture runs
+    // `near` before the slip and `far` after it.
+    const band = bandOf(one.spot.vitola, one.spot.maker)
+    const { near, far } = SLIP_TAG.shadow
+    const right = band.foot + SLIP.under + far
+    const left = right - picture.width
+    const lie = r * SLIP.over
+    const shape = mine.thing(new p3d.Geometry3D(slipArrays(left, right, picture.height, lie)))
+    const texture = mine.texture(canvasTexture({ pixi }, picture.canvas, { repeat: false, anisotropy: Math.min(4, support.anisotropy) }))
+    const sheet = mine.thing(pictured(paper, context, texture, PAPER_GLOW * 0.3, true))
+    const slip = new p3d.Mesh3D({ geometry: shape, material: sheet, parent: one.roller, castShadow: false, receiveShadow: false, eventMode: 'static', hitVolume: 'geometry' })
+    // The slip's own middle on the face: the picture's middle is `far - near`
+    // past it, round the tube.
+    slip.rotation.x = ((far - near) / 2) / lie
     owner.set(slip, one.spot.sig)
-    one.slip = slip
+    one.slip = { mesh: slip, owned: mine, bytes: Math.round(picture.canvas.width * picture.canvas.height * 4 * (4 / 3)) }
   }
 
   // Nothing is laid in a shut box until it opens, or a cigar is chosen to
-  // lie in front of it: a chest that stays shut on the page never pays for
+  // lie in front of it: a chest that stays shut on the page never asks for
   // what is inside.
   let laidYet = false
   const lay = (): void => {
@@ -941,13 +1067,33 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
       slipOn(one, spot.near && !spot.chosen)
     }
     laid = next
+    if (!stepping || calm()) seatAll()
     if (stepped && !held.has(stepped)) stepped = null
     if (pointed && !held.has(pointed)) pointed = null
     showTag()
     place(0)
   }
+  /** Seat the next cigar laid and not yet seated: the chosen one first,
+   *  then the nearest, then the row as it lies. */
+  const seatNext = (): void => {
+    if (revealed.size >= held.size) return
+    const waiting = laid.filter(spot => held.has(spot.sig) && !revealed.has(spot.sig) && seatable(spot))
+    const next = waiting.find(spot => spot.chosen) ?? waiting.find(spot => spot.near) ?? waiting[0]
+    if (next) revealed.add(next.sig)
+  }
+  /** Seat every cigar that can be seated now. */
+  function seatAll(): void {
+    for (const one of held.values()) if (seatable(one.spot)) revealed.add(one.spot.sig)
+  }
+  /** Whether the row in the box is seen: the lid open or opening, or still
+   *  falling (a lid lifted a crack under the pointer shows nothing of it).
+   *  A shut box seats only the cigar on the desk: what lies inside it is
+   *  never made while nobody can see it. */
+  function rowSeen(): boolean { return open || angleAt(now) > HUMIDOR_AJAR + 0.05 }
+  function seatable(spot: HumidorLaid): boolean { return spot.chosen || rowSeen() }
 
-  // ── the tag ──
+  // ── the tag: the kit's, with the cigar's name and what is pencilled
+  // under its card ──
   let tag: { sig: string; mesh: P.Mesh3D; owned: Owned; bytes: number } | null = null
   const focus = (): string | null => pointed ?? stepped
   const showTag = (): void => {
@@ -963,26 +1109,20 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
     const cigar = sig ? catalogHeld(catalogOf()).find(each => each.sig === sig) : undefined
     if (!one || !cigar || !sig) return
     const card = humidorCard(cigar, humidorWord)
-    const mine = new Owned()
-    const canvas = blankCanvas(Math.round(TAG_WIDE * perInch), 8)
-    let height = 8
-    if (canvas.ctx) height = paintTag(canvas, { name: card.label, ...(card.note ? { note: card.note } : {}) }, canvas.canvas.width, perInch * 0.145).height
-    const bytes = Math.round(canvas.canvas.width * canvas.canvas.height * 4 * (4 / 3))
-    const picture = mine.texture(canvasTexture({ pixi }, canvas.canvas, { repeat: false, anisotropy: Math.min(4, support.anisotropy) }))
-    const tall = (height / canvas.canvas.width) * TAG_WIDE
-    const shape = mine.thing(new p3d.Geometry3D(cardArrays(TAG_WIDE, tall)))
-    const sheet = mine.thing(pictured(paper, context, picture, PAPER_GLOW))
-    const r = diameterOf(one.spot.vitola) / 2
-    const on = new p3d.Mesh3D({ geometry: shape, material: sheet, parent: one.lifter, castShadow: false, receiveShadow: false, eventMode: 'none' })
+    const piece = tagPiece(card.label, card.note ?? '', HUMIDOR_TAG, TAG_WIDE, false)
+    if (!piece) return
+    const r = radiusOf(one.spot.vitola)
+    const on = new p3d.Mesh3D({ geometry: piece.shape, material: piece.sheet, parent: one.lifter, castShadow: false, receiveShadow: false, eventMode: 'none' })
     // It lies on the cigar toward its foot, tipped up toward the viewer, a
     // little in front of it.
-    on.position.set(-one.spot.vitola.length / 2 + TAG_WIDE / 2 - 0.15, -r - tall * 0.3, r + 0.12)
+    const { slip, tall, offset } = piece.picture
+    on.position.set(-inchesOf(one.spot.vitola) / 2 + slip / 2 - 0.15 + offset.x, -r - tall * 0.3 + offset.y, r + 0.12)
     on.rotation.x = 0.45
     on.rotation.z = -0.04
-    tag = { sig, mesh: on, owned: mine, bytes }
+    tag = { sig, mesh: on, owned: piece.owned, bytes: piece.bytes }
   }
 
-  // ── the pointer, on each cigar ──
+  // ── the pointer, on each cigar's box ──
   function listen(part: P.Container3D, sig: string): void {
     const on = (part as unknown as { on?: (type: string, handler: (event: unknown) => void) => void }).on
     if (typeof on !== 'function') return
@@ -991,8 +1131,42 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
     on.call(part, 'pointermove', (event: unknown) => {
       const x = (event as { hit3D?: { localPoint?: { x?: number } } })?.hit3D?.localPoint?.x
       const one = held.get(sig)
-      if (typeof x === 'number' && one) instance.hovering(sig, (x / one.spot.vitola.length) * 2 - 1)
+      // The box is centred on the cigar, its cap toward +x.
+      if (typeof x === 'number' && one) instance.hovering(sig, x / (inchesOf(one.spot.vitola) / 2))
     })
+  }
+
+  /** Each cigar's seat, as it stands now: where its pose, its lift and its
+   *  lean put it in the chest, said in the node's own frame (the chest is
+   *  tipped by its tilt and centred on the node). The cigar lies along it
+   *  foot first toward -x, its own z out of what it lies on. */
+  const seatOf = (one: Held): DecorSeat => {
+    const { pose } = poseAt(one, now)
+    const cy = Math.cos(pose.yaw), sy = Math.sin(pose.yaw)
+    const cl = Math.cos(-one.lean), sl = Math.sin(-one.lean)
+    const cr = Math.cos(pose.roll), sr = Math.sin(pose.roll)
+    // About its own length (the roller), about y (the lifter), about z (the seat).
+    const turned = (v: V3): V3 => {
+      const rolled: V3 = [v[0], v[1] * cr - v[2] * sr, v[1] * sr + v[2] * cr]
+      const leant: V3 = [rolled[0] * cl + rolled[2] * sl, rolled[1], rolled[2] * cl - rolled[0] * sl]
+      return [leant[0] * cy - leant[1] * sy, leant[0] * sy + leant[1] * cy, leant[2]]
+    }
+    const placed = (p: V3): { x: number; y: number; z: number } => {
+      const seen = tipped(p)
+      return { x: seen[0] - HUMIDOR_MIDDLE[0], y: seen[1] - HUMIDOR_MIDDLE[1], z: seen[2] - HUMIDOR_MIDDLE[2] }
+    }
+    const way = (v: V3): { x: number; y: number; z: number } => { const seen = tipped(turned(v)); return { x: seen[0], y: seen[1], z: seen[2] } }
+    const { vitola, shade, maker } = one.spot
+    return {
+      name: cigarSeatName(one.spot.sig),
+      at: placed([pose.x, pose.y, pose.z + one.lift]),
+      // As long as the cigar, and wide enough for it: it is drawn at its
+      // own size, an inch to every 2.54 of its centimetres.
+      room: { x: inchesOf(vitola), y: INSIDE.width },
+      right: way([-1, 0, 0]),
+      up: way([0, -1, 0]),
+      asks: { word: HUMIDOR_CIGAR_GUEST, props: { vitola, shade, lit: false, maker } },
+    }
   }
 
   // ── the lid's motion ──
@@ -1028,7 +1202,8 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
   }
   show()
 
-  /** Stand every cigar where it is now: in flight, out of the row, leaning. */
+  /** Stand every cigar's box, slip and tag where it is now: in flight, out
+   *  of the row, leaning. Its seat is read from the same. */
   const place = (seconds: number): void => {
     // A state shows within its time: most of the way in a third of it.
     const toward = calm() ? 1 : 1 - Math.exp(-Math.max(0, seconds) / (MOTION.state / 3000))
@@ -1046,13 +1221,21 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
       // Leaning toward the pointer: that end rises.
       one.lifter.rotation.y = -one.lean
       one.roller.rotation.x = pose.roll
-      // Its shadow stays on what it rests on, and widens as it rises.
-      const rest = one.to
-      one.shadow.node.visible = !flying
-      one.shadow.node.position.set(rest.x, rest.y, (one.spot.chosen ? BOTTOM : FLOOR_TOP) + 0.004)
-      one.shadow.node.rotation.z = rest.yaw
-      const spread = 1 + one.lift * 0.8
-      one.shadow.node.scale.set(spread, spread, 1)
+      // The cigar itself is drawn by its seat; its box is not found while
+      // it flies, nor before it is seated.
+      const shown = revealed.has(sig)
+      one.hit.eventMode = flying || !shown ? 'none' : 'static'
+      if (one.slip) one.slip.mesh.visible = shown
+      // Its shadow stays on what it rests on (the cedar, or the desk for the
+      // one chosen), under where it rests, and widens as it rises.
+      if (one.shadow) {
+        const rest = one.to
+        one.shadow.node.visible = shown && !flying
+        one.shadow.node.position.set(rest.x, rest.y, (one.spot.chosen ? BOTTOM : FLOOR_TOP) + 0.004)
+        one.shadow.node.rotation.z = rest.yaw
+        const spread = 1 + one.lift * 0.8
+        one.shadow.node.scale.set(spread, spread, 1)
+      }
     }
   }
 
@@ -1098,6 +1281,13 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
     void aspect.chose({ label: '', id: sig }, draft)
   }
   const row = (): string[] => laid.filter(one => !one.chosen).map(one => one.sig)
+  /** A press on a cigar: shut, the box is opened to it; open, it is the one;
+   *  the one already chosen asks for the drawer. */
+  const pressCigar = (sig: string): DecorAsk | void => {
+    if (!open) { openLid(); return 'use' }
+    if (sig === chosen) return 'use'
+    take(sig)
+  }
 
   const acts: readonly DecorAct[] = Object.freeze([
     { key: HUMIDOR_KEYS.open, label: humidorEnglish(HUMIDOR_KEYS.open), ready: () => !open, run: (): DecorAsk => { openLid(); return 'use' } },
@@ -1137,7 +1327,15 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
     acts,
     get textureBytes() {
       return made.reduce((sum, one) => sum + one.textureBytes, 0) + shadows.reduce((sum, one) => sum + one.textureBytes, 0)
-        + [...held.values()].reduce((sum, one) => sum + one.shadow.textureBytes, 0) + paintedBytes + (tag?.bytes ?? 0)
+        + [...held.values()].reduce((sum, one) => sum + (one.slip?.bytes ?? 0) + (one.shadow?.textureBytes ?? 0), 0) + paintedBytes + (tag?.bytes ?? 0)
+    },
+    get seats(): readonly DecorSeat[] {
+      return gone ? [] : [...held.values()].filter(one => revealed.has(one.spot.sig)).map(seatOf)
+    },
+    tapSeat(seat: string): DecorAsk | void {
+      if (gone) return
+      const sig = sigOfSeat(seat)
+      if (sig && held.has(sig)) return pressCigar(sig)
     },
     get isOpen() { return open },
     get lid() { return angleAt(now) },
@@ -1160,7 +1358,7 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
       showTag()
     },
     partOf(sig: string): P.Container3D | null {
-      return held.get(sig)?.roller.children[0] as P.Container3D | undefined ?? null
+      return held.get(sig)?.hit ?? null
     },
     suggest(sigs: readonly string[]): void {
       if (gone) return
@@ -1172,20 +1370,19 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
     update(seconds: number, time: number): void {
       if (gone) return
       now = time
-      paintOwedLeaf()
+      // The row lets its seats go once the lid is down; from the first step
+      // on, what is laid is seated a cigar a step.
+      if (!rowSeen()) for (const one of held.values()) if (!one.spot.chosen) revealed.delete(one.spot.sig)
+      if (stepping && !calm()) seatNext()
+      else seatAll()
+      stepping = true
       show()
       place(seconds)
     },
     tap: (part?: P.Container3D): DecorAsk | void => {
       if (gone) return
       const sig = cigarOf(part)
-      if (sig) {
-        // A cigar: shut, the box is opened to it; open, it is the one.
-        if (!open) { openLid(); return 'use' }
-        if (sig === chosen) return 'use'
-        take(sig)
-        return
-      }
+      if (sig) return pressCigar(sig)
       if (isClasp(part) && open) { closeLid(); return }
       if (!open) openLid()
       // Anywhere else, open or opened: the drawer.
@@ -1213,7 +1410,11 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
       gone = true
       for (const unhook of unhooks.splice(0)) { try { unhook() } catch { /* already gone */ } }
       for (const shadow of shadows.splice(0)) shadow.destroy()
-      for (const one of held.values()) one.shadow.destroy()
+      for (const one of held.values()) {
+        try { slipOn(one, false) } catch { /* already gone */ }
+        one.shadow?.destroy()
+      }
+      revealed.clear()
       const lastTag = tag
       tag = null
       try { owned.release(node) } finally {
@@ -1221,11 +1422,6 @@ export function makeHumidor(context: DecorContext, given?: Partial<HumidorProps>
         held.clear()
         owner.clear()
         for (const one of made.splice(0)) one.destroy()
-        leaves.clear()
-        leafMeshes.clear()
-        owedLeaves.clear()
-        shapes.clear()
-        bands.clear()
       }
     },
   }

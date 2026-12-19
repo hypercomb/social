@@ -7,8 +7,10 @@
 // others offered, one card per record, each labelled by where it came from,
 // with no price, no buy control and no cigar nobody wrote; what it lays
 // nearest is the match engine's, among those cigars only; choosing one sets
-// the entry's cigar to its record's signature. The site's twelve vitolas
-// and nine wrapper shades are ported curve for curve. Its words are in all
+// the entry's cigar to its record's signature. The cigars in it are the
+// cigar artifact itself, asked for by a seat each, drawn at true scale
+// (W3-R11); its chart is the one size table's twelve, drawn by the one
+// outline, and the nine leaf shades. Its words are in all
 // fourteen languages; every colour is the look's; its bee offers the word
 // and imports none of its code; nothing here reaches into another artifact.
 //
@@ -19,27 +21,30 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  DECOR_REGISTRY_KEY, DecorRegistry, conformDecor, decorDefaults, decorRole, type DecorArtifact, type DecorContext, type DecorValue,
+  DECOR_REGISTRY_KEY, DecorRegistry, conformDecor, decorDefaults, decorRole, isDecorSeat, seatTakes, type DecorArtifact, type DecorContext, type DecorValue,
 } from '../../kit/decor.js'
+import { HOUSE_BAND_WIDTH } from '../../kit/parts/band/band.js'
+import { seatFrame } from '../../stage/stage-room.js'
 import type { DecorScene } from '../../kit/scene.js'
 import { MATERIAL_TINT } from '../../look/journal-look.js'
 import { mergeCatalog, type CatalogCigar, type HeardCigar } from '../../../cigar/catalog-sources.js'
 import { makeCigarRecord, type CigarWords, type MadeCigarRecord } from '../../../cigar/cigar-record.js'
+import {
+  CIGAR_SHADES, CIGAR_VITOLAS, CIGAR_VITOLAS_BY_LENGTH, CIGAR_VITOLA_SIZES, cigarHeadLength, cigarLength, cigarPath, cigarRadius,
+} from '../../../cigar/cigar-form.js'
 import type { MatchEntry } from '../../../discovery/match.js'
 import type { HumidorCatalog } from './humidor-catalog.js'
-import { chartLayout } from './humidor-chart.js'
+import { chartBand, chartLayout, cigarBandFoot } from './humidor-chart.js'
 import {
-  HUMIDOR_BOX, HUMIDOR_EXTENT, HUMIDOR_HOLDS, HUMIDOR_MIDDLE, HUMIDOR_NAME, HUMIDOR_OPEN, HUMIDOR_SCHEMA, humidorAspect, humidorBounds,
-  humidorDecor, humidorLaid, humidorPieces, humidorRecordWords, makeHumidor, type HumidorInstance,
+  HUMIDOR_BOX, HUMIDOR_CIGAR_GUEST, HUMIDOR_CIGAR_LABEL, HUMIDOR_EXTENT, HUMIDOR_HIT, HUMIDOR_HOLDS, HUMIDOR_MIDDLE, HUMIDOR_NAME, HUMIDOR_OPEN,
+  HUMIDOR_ROLL, HUMIDOR_SCHEMA, HUMIDOR_SLIP, HUMIDOR_TILT, cigarSeatName, humidorAspect, humidorBounds, humidorDecor, humidorLaid, humidorPieces,
+  humidorRecordWords, humidorRoll, inchesOf, makeHumidor, radiusOf, sigOfSeat, type HumidorInstance,
 } from './humidor-decor.js'
 import {
   HUMIDOR_CIGAR_WORD, cigarLabel, humidorCards, humidorDrawer, humidorNamed, humidorPicked, humidorQuery, humidorSuggestions, humidorWords,
 } from './humidor-offer.js'
-import { bandInitials, dialAngle, tagLayout } from './humidor-paint.js'
+import { dialAngle } from './humidor-paint.js'
 import { boardArrays } from './humidor-shapes.js'
-import {
-  HUMIDOR_VITOLAS, HUMIDOR_WRAPPERS, diameterOf, radiusAlong, vitolaOf, vitolaPath, vitolaProfile, wrapperOf,
-} from './humidor-vitolas.js'
 import { HUMIDOR_KEYS, humidorEnglish } from './humidor-words.js'
 import { humidorFixtures } from './humidor.fixtures.js'
 import WORDS from './words/words.json'
@@ -54,11 +59,14 @@ const LOCALES = ['en', 'ja', 'zh', 'es', 'ar', 'pt', 'fr', 'de', 'ko', 'ru', 'hi
 
 // ── lent libraries that only write down what they were asked ──────────
 
+/** Every word a brush was asked to write, in order. */
+const written: string[] = []
+
 function brush(width: number, height: number): unknown {
   const kept: Record<string | symbol, unknown> = {
     canvas: { width, height },
     measureText: (text: string) => ({ width: [...text].length * 6 }),
-    fillText: () => undefined,
+    fillText: (text: string) => { written.push(text) },
     getImageData: (_x: number, _y: number, w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
@@ -73,6 +81,11 @@ class Point3 {
   x = 0; y = 0; z = 0
   set(x: number, y: number, z: number): this { this.x = x; this.y = y; this.z = z; return this }
 }
+class Vector3 extends Point3 {
+  constructor(x = 0, y = 0, z = 0) { super(); this.set(x, y, z) }
+}
+/** The box a pointer finds a thing by: what it was given. */
+class Box { constructor(readonly min: Vector3, readonly max: Vector3) {} }
 class Node3D {
   label = ''
   eventMode = 'auto'
@@ -147,7 +160,7 @@ class Matrix {
 
 const lent = {
   pixi: { Texture, CanvasSource, BufferImageSource, Matrix },
-  p3d: { Container3D: Node3D, Mesh3D, Geometry3D, CubeGeometry, CylinderGeometry, PlaneGeometry, Material3D, PhongMaterial, FlatMaterial },
+  p3d: { Container3D: Node3D, Mesh3D, Geometry3D, CubeGeometry, CylinderGeometry, PlaneGeometry, Material3D, PhongMaterial, FlatMaterial, Vector3, Box },
 } as unknown as DecorContext
 
 /** The scene handle as far as the humidor asks: its level, its tier, calm,
@@ -183,6 +196,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  written.length = 0
   vi.restoreAllMocks()
   Reflect.deleteProperty(window, 'ioc')
 })
@@ -390,7 +404,9 @@ describe('what it offers: the union of the cigars you wrote and the cigars other
     // Three makers of one cigar each: no family of one is made.
     expect(byId.get(mine)!.label).toBe('Padrón 1964 Anniversary Torpedo')
     for (const card of cards) expect(card.group).toBeUndefined()
-    expect(byId.get(mine)!.note).toContain('6 in × 52 ring')
+    // The one size table's torpedo: six and an eighth inches.
+    expect(CIGAR_VITOLA_SIZES.torpedo.inches).toBe(6.125)
+    expect(byId.get(mine)!.note).toContain('6.13 in × 52 ring')
     expect(byId.get(mine)!.note).toContain('Maduro')
     expect(byId.get(shared)!.note).toContain('Connecticut')
   })
@@ -628,12 +644,23 @@ describe('choosing a cigar', () => {
     await settle()
     made.update(0, 0)
     const sig = made.laid[1]!.sig
-    const leaf = made.partOf(sig) as unknown as Node3D
-    expect(leaf).toBeInstanceOf(Mesh3D)
-    // The cigar's seat: what carries it from the row to the desk.
-    const seat = leaf.parent!.parent!.parent!
-    // A press on the cigar's leaf: it is the one.
-    expect(made.tap?.(leaf as never)).toBeUndefined()
+    // What a press finds the cigar by: a box as long and as thick as the
+    // cigar and a little more, drawing nothing (the cigar is the cigar
+    // artifact, in its seat).
+    const box = made.partOf(sig) as unknown as Node3D & { hitVolume?: Box }
+    expect(box).toBeInstanceOf(Node3D)
+    expect(box).not.toBeInstanceOf(Mesh3D)
+    expect(box.label).toBe(`${HUMIDOR_CIGAR_LABEL}${sig}`)
+    expect(box.eventMode).toBe('static')
+    const vitola = made.laid[1]!.vitola
+    expect(box.hitVolume).toBeInstanceOf(Box)
+    expect(box.hitVolume!.max.x - box.hitVolume!.min.x).toBeCloseTo(inchesOf(vitola) + 2 * HUMIDOR_HIT.past, 12)
+    expect(box.hitVolume!.max.z - box.hitVolume!.min.z).toBeCloseTo(2 * radiusOf(vitola) * HUMIDOR_HIT.round, 12)
+    expect(box.hitVolume!.max.y - box.hitVolume!.min.y).toBeCloseTo(2 * radiusOf(vitola) * HUMIDOR_HIT.round, 12)
+    // What carries it from the row to the desk.
+    const seat = box.parent!.parent!.parent!
+    // A press on the cigar: it is the one.
+    expect(made.tap?.(box as never)).toBeUndefined()
     await settle()
     expect(set).toHaveBeenLastCalledWith(HUMIDOR_CIGAR_WORD, [sig])
     expect(made.isOpen).toBe(true)
@@ -656,7 +683,7 @@ describe('what lies in it', () => {
   it('lies in one row inside its cedar, centred along it, clear of both end walls, where the front wall does not hide it, no more than it holds, and nothing when nothing was written', async () => {
     expect(humidorLaid([])).toEqual([])
     const many: HeardCigar[] = []
-    for (const vitola of HUMIDOR_VITOLAS) many.push(await heard({ brand: `House ${vitola.word}`, vitola: vitola.word }, 'mine'))
+    for (const vitola of CIGAR_VITOLAS) many.push(await heard({ brand: `House ${vitola}`, vitola }, 'mine'))
     const catalog = mergeCatalog(many)
     const laid = humidorLaid(catalog)
     expect(laid.length).toBeGreaterThan(2)
@@ -664,11 +691,12 @@ describe('what lies in it', () => {
     const { length, width, wall, cedar } = HUMIDOR_BOX
     const inside = { x: length / 2 - wall - cedar, y: width / 2 - wall - cedar }
     for (const one of laid) {
-      const r = diameterOf(one.vitola) / 2
+      const r = radiusOf(one.vitola)
+      expect(r).toBe(cigarRadius(one.vitola, 1))
       // Centred along the box, a quarter inch or more clear of each end.
-      expect(one.x + one.vitola.length / 2).toBeCloseTo(0, 9)
+      expect(one.x + inchesOf(one.vitola) / 2).toBeCloseTo(0, 9)
       expect(one.x).toBeGreaterThan(-inside.x + 0.25)
-      expect(one.x + one.vitola.length).toBeLessThan(inside.x - 0.25)
+      expect(one.x + inchesOf(one.vitola)).toBeLessThan(inside.x - 0.25)
       expect(one.y + r).toBeLessThanOrEqual(inside.y)
       // Wholly seen over the front wall, at the chest's tilt.
       expect(one.y).toBeGreaterThanOrEqual(-1.584 + 0.454 * r - 1e-9)
@@ -676,12 +704,12 @@ describe('what lies in it', () => {
     // Side by side: no two overlap.
     const row = [...laid].sort((a, b) => a.y - b.y)
     for (let i = 1; i < row.length; i++) {
-      expect(row[i]!.y - diameterOf(row[i]!.vitola) / 2).toBeGreaterThanOrEqual(row[i - 1]!.y + diameterOf(row[i - 1]!.vitola) / 2 - 1e-9)
+      expect(row[i]!.y - radiusOf(row[i]!.vitola)).toBeGreaterThanOrEqual(row[i - 1]!.y + radiusOf(row[i - 1]!.vitola) - 1e-9)
     }
     // The one chosen is out of the row, on the desk in front of the chest.
     const chosen = humidorLaid(catalog, catalog[3]!.sig)
     expect(chosen[0]).toMatchObject({ sig: catalog[3]!.sig, chosen: true })
-    expect(chosen[0]!.y + diameterOf(chosen[0]!.vitola) / 2).toBeLessThan(-width / 2)
+    expect(chosen[0]!.y + radiusOf(chosen[0]!.vitola)).toBeLessThan(-width / 2)
     expect(chosen.slice(1).map(one => one.sig)).not.toContain(catalog[3]!.sig)
     // The ones laid nearest go first, nearest the viewer, and say so.
     const near = humidorLaid(catalog, null, [catalog[7]!.sig])
@@ -753,12 +781,16 @@ describe('the cigars in it, handled', () => {
   const tags = (made: HumidorInstance): Node3D[] => partsOf(made.node).filter(part => part instanceof Mesh3D && part.eventMode === 'none' && part.geometry instanceof Geometry3D)
 
   it('raises the cigar under the pointer out of the row and leans it toward the pointer, with a paper tag; and lets it back down', async () => {
-    const { made } = await open()
+    const { made, sigs } = await open()
     const sig = made.laid[0]!.sig
     expect(tags(made)).toEqual([])
     made.hovering(sig, 1)
     expect(made.focused).toBe(sig)
     expect(tags(made)).toHaveLength(1)
+    // The kit's tag, every word of the cigar's name on it.
+    const name = cigarLabel(sigs.catalog.find(cigar => cigar.sig === sig)!, English)
+    expect(name.split(' ').length).toBeGreaterThan(2)
+    for (const word of name.split(' ')) expect(written.join(' '), word).toContain(word)
     // It shows within its time.
     made.update(0.13, 0.13)
     expect(made.lifted.get(sig)!).toBeGreaterThan(0.38)
@@ -772,27 +804,197 @@ describe('the cigars in it, handled', () => {
     made.dispose()
   })
 
-  it('wears a quick plain leaf when made, and is painted one shade a frame after (a low tier wears its plain leaf for good)', async () => {
-    const sigs = await threeCigars()
-    const service = standInCatalog(sigs.catalog)
-    const { scene } = standInScene({ level: 1, tier: 'high' })
-    const made = makeHumidor({ ...lent, scene }, decorDefaults(HUMIDOR_SCHEMA), () => service)
-    await settle()
-    const shades = new Set(made.laid.map(one => one.shade))
-    const leafOf = (sig: string): unknown => (made.partOf(sig) as unknown as { material: unknown }).material
-    const first = new Map(made.laid.map(one => [one.sig, leafOf(one.sig)]))
-    // One shade is painted each frame, every cigar of it at once.
-    made.update(1 / 60, 0)
-    expect(made.laid.filter(one => leafOf(one.sig) !== first.get(one.sig)).map(one => one.shade).filter((shade, i, all) => all.indexOf(shade) === i)).toHaveLength(1)
-    for (let i = 1; i < shades.size; i++) made.update(1 / 60, i / 60)
-    expect(made.laid.every(one => leafOf(one.sig) !== first.get(one.sig))).toBe(true)
+  it('asks for each cigar it lays by a seat: the cigar itself, whole, at its vitola, in its leaf, wearing its maker\'s band', async () => {
+    const { sigs, made } = await open()
+    const seats = made.seats
+    expect(seats.map(seat => seat.name)).toEqual(made.laid.map(one => cigarSeatName(one.sig)))
+    for (const seat of seats) {
+      expect(isDecorSeat(seat), seat.name).toBe(true)
+      expect(sigOfSeat(seat.name)).toMatch(/^[0-9a-f]{64}$/)
+      // It asks for its own guest, so it takes no other.
+      expect(seat.asks?.word).toBe(HUMIDOR_CIGAR_GUEST)
+      expect(seatTakes(seat, { word: 'cigar' })).toBe(false)
+    }
+    const asked = (sig: string) => seats.find(seat => seat.name === cigarSeatName(sig))!.asks!.props
+    // The one form's vitola and the one reader's shade; whole; its maker as written.
+    expect(asked(sigs.mine)).toEqual({ vitola: 'torpedo', shade: 'maduro', lit: false, maker: 'Padrón' })
+    expect(asked(sigs.shared)).toEqual({ vitola: 'perfecto', shade: 'connecticut', lit: false, maker: 'Arturo Fuente' })
+    expect(asked(sigs.both)).toEqual({ vitola: 'robusto', shade: 'habano', lit: false, maker: 'Oliva' })
+    // It draws no cigar of its own: no leaf, no band, nothing in a cigar's
+    // seat (the shadow under each is its own, laid on the cedar, not in it).
+    const meshes = (sig: string) => partsOf(made.partOf(sig)!.parent!.parent!.parent! as unknown as Node3D).filter(part => part instanceof Mesh3D)
+    for (const one of made.laid) expect(meshes(one.sig), one.sig).toEqual([])
     made.dispose()
-    const low = makeHumidor({ ...lent, scene: standInScene({ level: 1 }).scene }, decorDefaults(HUMIDOR_SCHEMA), () => service)
+    expect(made.seats).toEqual([])
+  })
+
+  it('seats each cigar at true scale where it lies: along the row, its head toward the hinge end, its own up out of the cedar', async () => {
+    const { made } = await open()
+    const tipped = (p: readonly [number, number, number]) => {
+      const c = Math.cos(HUMIDOR_TILT), s = Math.sin(HUMIDOR_TILT)
+      return { x: p[0], y: p[1] * c - p[2] * s, z: p[1] * s + p[2] * c }
+    }
+    for (const one of made.laid) {
+      const seat = made.seats.find(each => each.name === cigarSeatName(one.sig))!
+      const { vitola } = one
+      // The cigar's own room, as it states it whole: its length, and its
+      // stoutness with room about it (cigar.spec pins the 2.4).
+      const frame = seatFrame(seat, { x: cigarLength(vitola), y: 2 * cigarRadius(vitola) + 2.4, z: 2 * cigarRadius(vitola) + 1.2 })
+      // Its centimetres an inch to every 2.54: the humidor's inch.
+      expect(frame.size, vitola).toBeCloseTo(1 / 2.54, 12)
+      // Its middle where its middle lies, in the node's frame.
+      const middle = tipped([one.x + inchesOf(vitola) / 2, one.y, one.z])
+      expect(frame.at.x).toBeCloseTo(middle.x - HUMIDOR_MIDDLE[0], 9)
+      expect(frame.at.y).toBeCloseTo(middle.y - HUMIDOR_MIDDLE[1], 9)
+      expect(frame.at.z).toBeCloseTo(middle.z - HUMIDOR_MIDDLE[2], 9)
+      // Its head (its own -x) toward the chest's +x: the foot lies at `x`.
+      const right = tipped([-1, 0, 0])
+      expect(frame.x.x).toBeCloseTo(right.x, 6)
+      expect(frame.x.y).toBeCloseTo(right.y, 6)
+      expect(frame.x.z).toBeCloseTo(right.z, 6)
+      const foot = frame.at.x + frame.x.x * (cigarLength(vitola) / 2) * frame.size
+      expect(foot).toBeCloseTo(tipped([one.x, 0, 0]).x - HUMIDOR_MIDDLE[0], 9)
+      // Its own up (z, where its band's face is) turned about its length
+      // toward the eye (the node's +z, which the chest is tipped away from),
+      // a little either way in the row, square on the desk.
+      const floor = tipped([0, 0, 1])
+      const roll = Math.acos(Math.min(1, frame.z.x * floor.x + frame.z.y * floor.y + frame.z.z * floor.z))
+      expect(roll, vitola).toBeCloseTo(Math.abs(humidorRoll(made.laid.filter(each => !each.chosen).indexOf(one), one.chosen)), 6)
+      expect(frame.z.z, vitola).toBeGreaterThan(Math.cos(HUMIDOR_ROLL.variety + 1e-6))
+      if (one.chosen) expect(frame.z.z).toBeCloseTo(1, 9)
+      expect(frame.z.x * frame.x.x + frame.z.y * frame.x.y + frame.z.z * frame.x.z).toBeCloseTo(0, 9)
+    }
+    made.dispose()
+  })
+
+  it('rolls each cigar so its band faces the eye: square to the viewer, the row\'s within a little of it', () => {
+    expect(HUMIDOR_ROLL.face).toBeCloseTo(-HUMIDOR_TILT, 12)
+    expect(humidorRoll(3, true)).toBe(HUMIDOR_ROLL.face)
+    const rolls = Array.from({ length: HUMIDOR_HOLDS }, (_, index) => humidorRoll(index, false))
+    for (const roll of rolls) expect(Math.abs(roll - HUMIDOR_ROLL.face)).toBeLessThanOrEqual(HUMIDOR_ROLL.variety + 1e-12)
+    // Not all in one line.
+    expect(new Set(rolls.map(roll => roll.toFixed(6))).size).toBe(HUMIDOR_HOLDS)
+  })
+
+  it('finds a cigar by a box that holds all of it: past its ends, round its leaf\'s laps and its band\'s step', () => {
+    // How far the cigar stands from its axis at most, as the cigar artifact
+    // lays it (cigar.spec pins it: its leaf's laps and bunch to 1.03 of its
+    // radius, its band's step 0.041 over its leaf, 1.045 in all). The box
+    // must hold it, or a pointer over a band finds the cigar's mesh first
+    // (the nearest hit) and leaves the box: the tag and the lift flicker.
+    const PROUD = 1.045
+    expect(HUMIDOR_HIT.round).toBeGreaterThan(PROUD)
+    expect(HUMIDOR_HIT.past).toBeGreaterThan(0)
+    // The slip lies on the leaf and under the band's step.
+    expect(HUMIDOR_SLIP.over).toBeGreaterThan(1.03)
+    expect(HUMIDOR_SLIP.over).toBeLessThan(1.041)
+  })
+
+  it('lays the shadow under each cigar itself, on the cedar (the desk for the one chosen), widening as the cigar rises', async () => {
+    const { made } = await open()
+    const shadowsOf = (): Node3D[] => partsOf(made.node).filter(part => !(part instanceof Mesh3D) && part.children.length > 0
+      && part.children.every(child => child instanceof Mesh3D && child.geometry instanceof PlaneGeometry))
+    // The chest's own, and one under each cigar.
+    expect(shadowsOf()).toHaveLength(1 + made.laid.length)
+    const under = (one: (typeof made.laid)[number]) => shadowsOf().find(node =>
+      Math.abs(node.position.x - (one.x + inchesOf(one.vitola) / 2)) < 1e-9 && Math.abs(node.position.y - one.y) < 1e-9)
+    for (const one of made.laid) {
+      const shadow = under(one)
+      expect(shadow, one.sig).toBeDefined()
+      // On what it rests on, a hair above it, never in the cigar's seat.
+      expect(shadow!.position.z, one.sig).toBeCloseTo(one.z - radiusOf(one.vitola) + 0.004, 9)
+      expect(shadow!.visible).toBe(true)
+      expect(partsOf(made.partOf(one.sig)!.parent!.parent!.parent! as unknown as Node3D)).not.toContain(shadow)
+    }
+    const row = made.laid.find(one => !one.chosen)!
+    made.hovering(row.sig, 0)
+    made.update(1, 1)
+    expect(under(row)!.scale.x).toBeCloseTo(1 + 0.42 * 0.8, 6)
+    // A row's shadows are counted with its pictures, and let go with it.
+    expect(made.textureBytes).toBeGreaterThan(0)
+    const all = shadowsOf()
+    made.dispose()
+    expect(all.every(node => node.destroyed > 0)).toBe(true)
+  })
+
+  it('seats only the cigar on the desk while the box is shut: the row lets its seats go once the lid is down, and is seated again a cigar a step', async () => {
+    const { made, sigs } = await open()
+    const chosen = sigs.both
+    expect(made.tapSeat(cigarSeatName(chosen))).toBeUndefined()
     await settle()
-    const kept = new Map(low.laid.map(one => [one.sig, (low.partOf(one.sig) as unknown as { material: unknown }).material]))
-    for (let i = 0; i < 4; i++) low.update(1 / 60, i / 60)
-    expect(low.laid.every(one => (low.partOf(one.sig) as unknown as { material: unknown }).material === kept.get(one.sig))).toBe(true)
-    low.dispose()
+    expect(made.laid[0]).toMatchObject({ sig: chosen, chosen: true })
+    made.update(1, 1)
+    expect(made.seats).toHaveLength(3)
+    const close = made.acts!.find(act => act.key === HUMIDOR_KEYS.close)!
+    close.run()
+    // While the lid falls the row is still seen.
+    made.update(0.05, 1.05)
+    expect(made.seats).toHaveLength(3)
+    made.update(1, 2.05)
+    expect(made.lid).toBe(0)
+    expect(made.seats.map(seat => sigOfSeat(seat.name))).toEqual([chosen])
+    // A shut row is not pointed at.
+    for (const one of made.laid.filter(each => !each.chosen)) expect((made.partOf(one.sig) as unknown as Node3D).eventMode).toBe('none')
+    made.acts!.find(act => act.key === HUMIDOR_KEYS.open)!.run()
+    made.update(1 / 60, 2.06)
+    expect(made.seats).toHaveLength(2)
+    made.update(1 / 60, 2.08)
+    expect(made.seats).toHaveLength(3)
+    made.dispose()
+  })
+
+  it('seats a row laid while it is seen a cigar a step, the nearest first; all at once where less motion is asked for', async () => {
+    for (const calm of [false, true]) {
+      const sigs = await threeCigars()
+      const service = standInCatalog(sigs.catalog)
+      const stage = standInScene({ level: 0, calm })
+      const made = makeHumidor({ ...lent, scene: stage.scene }, decorDefaults(HUMIDOR_SCHEMA), () => service)
+      await settle()
+      made.update(0, 0)
+      made.suggest([sigs.shared])
+      expect(made.seats).toEqual([])
+      made.acts![0]!.run()
+      expect(made.laid).toHaveLength(3)
+      if (calm) {
+        expect(made.seats).toHaveLength(3)
+        made.dispose()
+        continue
+      }
+      // Laid, not yet seated: nothing for the frame to make, and no box a pointer finds.
+      expect(made.seats).toEqual([])
+      expect(made.laid.every(one => (made.partOf(one.sig) as unknown as Node3D).eventMode === 'none')).toBe(true)
+      const seated: string[][] = []
+      for (let step = 1; step <= 4; step++) {
+        made.update(1 / 60, step / 60)
+        seated.push(made.seats.map(seat => sigOfSeat(seat.name)!))
+      }
+      expect(seated.map(each => each.length)).toEqual([1, 2, 3, 3])
+      expect(seated[0]).toEqual([sigs.shared])
+      expect((made.partOf(sigs.shared) as unknown as Node3D).eventMode).toBe('static')
+      made.dispose()
+    }
+  })
+
+  it('moves a seat with its cigar, and reads a press in a seat as a press on its cigar', async () => {
+    const { made, set } = await open()
+    const sig = made.laid[1]!.sig
+    const name = cigarSeatName(sig)
+    const before = made.seats.find(seat => seat.name === name)!.at
+    made.hovering(sig, 1)
+    made.update(1, 1)
+    const raised = made.seats.find(seat => seat.name === name)!.at
+    // Raised out of the row, toward the viewer.
+    expect(Math.hypot(raised.x - before.x, raised.y - before.y, raised.z - before.z)).toBeCloseTo(0.42, 6)
+    made.hovering(null)
+    expect(made.tapSeat('no-such-seat')).toBeUndefined()
+    expect(made.tapSeat(name)).toBeUndefined()
+    await settle()
+    expect(set).toHaveBeenLastCalledWith(HUMIDOR_CIGAR_WORD, [sig])
+    expect(made.laid[0]).toMatchObject({ sig, chosen: true })
+    // Pressed again where it lies, it asks for the drawer.
+    expect(made.tapSeat(name)).toBe('use')
+    made.dispose()
+    expect(made.tapSeat(name)).toBeUndefined()
   })
 
   it('shows a hover at once where less motion is asked for, and nothing in a shut box', async () => {
@@ -820,8 +1022,17 @@ describe('the cigars in it, handled', () => {
     expect(laid.map(card => card.id)).toEqual([sigs.shared])
     expect(made.laid.find(one => one.sig === sigs.shared)).toMatchObject({ near: true })
     expect(made.laid.filter(one => !one.chosen)[0]!.sig).toBe(sigs.shared)
-    // Its slip.
+    // Its slip: a shop's ticket printed with its line, bent round the leaf
+    // on the side its band faces, tucked under its band.
     expect(partsOf(made.node).length).toBe(before + 1)
+    expect(written).toContain('Hemingway')
+    const slip = partsOf(made.partOf(sigs.shared)!.parent!.parent!.parent! as unknown as Node3D).find(part => part instanceof Mesh3D) as Mesh3D
+    expect(slip).toBeDefined()
+    const positions = (slip.geometry.options as { positions: Float32Array }).positions
+    const r = radiusOf(made.laid.find(one => one.sig === sigs.shared)!.vitola)
+    for (let i = 0; i < positions.length; i += 3) expect(Math.hypot(positions[i + 1]!, positions[i + 2]!)).toBeCloseTo(r * HUMIDOR_SLIP.over, 6)
+    const xs = Array.from(positions).filter((_, i) => i % 3 === 0)
+    expect(Math.max(...xs)).toBeGreaterThan(0)
     made.update(1, 1)
     expect(made.lifted.get(sigs.shared)).toBeCloseTo(0.14, 6)
     made.suggest([])
@@ -851,62 +1062,52 @@ describe('the cigars in it, handled', () => {
   })
 })
 
-// ── the site's art, ported ────────────────────────────────────────────
+// ── the chart, from the one size table ────────────────────────────────
 
-describe('the twelve vitolas and the nine shades, from the site', () => {
-  it('measures each vitola as the site did', () => {
-    expect(HUMIDOR_VITOLAS.map(v => [v.word, v.length, v.ring, v.shape])).toEqual([
-      ['petit-corona', 4.5, 42, 'parejo'], ['robusto', 5, 50, 'parejo'], ['perfecto', 5, 48, 'perfecto'],
-      ['corona', 5.5, 42, 'parejo'], ['belicoso', 5.5, 52, 'belicoso'], ['panatela', 6, 38, 'parejo'],
-      ['toro', 6, 50, 'parejo'], ['torpedo', 6, 52, 'torpedo'], ['gordo', 6, 60, 'parejo'],
-      ['lonsdale', 6.5, 42, 'parejo'], ['churchill', 7, 48, 'parejo'], ['lancero', 7.5, 38, 'parejo'],
-    ])
+describe('the chart inside the lid: the one size table\'s twelve, and the nine shades', () => {
+  it('draws the twelve, shortest first, by the one outline, at one scale', () => {
+    const chart = chartLayout(768, 487)
+    expect(chart.vitolas.map(one => one.vitola)).toEqual([...CIGAR_VITOLAS_BY_LENGTH])
+    expect(new Set(chart.vitolas.map(one => one.vitola)).size).toBe(12)
+    for (const { vitola, at } of chart.vitolas) {
+      expect(at.perInch).toBe(chart.perInch)
+      // The path the chart fills is the form's, and runs the vitola's length.
+      const path = cigarPath(vitola, at)
+      const xs = [...path.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(m => Number(m[1]))
+      expect(Math.min(...xs)).toBeCloseTo(at.x0, 2)
+      expect(Math.max(...xs)).toBeCloseTo(at.x0 + CIGAR_VITOLA_SIZES[vitola].inches * at.perInch, 2)
+    }
+    // A lancero is as much longer than a petit corona as it is in the hand.
+    const lengthOf = (word: string) => CIGAR_VITOLA_SIZES[word as keyof typeof CIGAR_VITOLA_SIZES].inches * chart.perInch
+    expect(lengthOf('lancero') / lengthOf('petit-corona')).toBeCloseTo(7.5 / 4.5, 12)
   })
 
-  it('draws each shape curve for curve as the site drew it (52 to the inch, its foot at 196)', () => {
-    // The site's own rows: row i is centred at i * 62 + 39. The strings are
-    // what the site's template (intel-build-revolucion-site.ts `vitolaSvg`)
-    // writes for those rows, run in Node from a copy of its lines.
-    const at = (row: number) => ({ x0: 196, yc: row * 62 + 39, perInch: 52 })
-    expect(vitolaPath(vitolaOf('robusto')!, at(1))).toBe('M196,80.6875 L435.6875,80.6875 A20.3125,20.3125 0 0 1 435.6875,121.3125 L196,121.3125 Z')
-    expect(vitolaPath(vitolaOf('torpedo')!, at(7))).toBe(
-      'M196,451.875 L444.625,451.875 Q495.325,456.945 508,473 Q495.325,489.055 444.625,494.125 L196,494.125 Z')
-    expect(vitolaPath(vitolaOf('belicoso')!, at(4))).toBe(
-      'M196,265.875 L443.975,265.875 Q482,275.17 482,287 Q482,298.83 443.975,308.125 L196,308.125 Z')
-    expect(vitolaPath(vitolaOf('perfecto')!, at(2))).toBe(
-      'M196,154.42 Q242.8,143.5 326,143.5 Q436.5,143.5 456,163 Q436.5,182.5 326,182.5 Q242.8,182.5 196,171.58 Z')
-  })
-
-  it('turns the same outline in the round: its length, its ring, a flat foot and a cap that meets the axis', () => {
-    for (const vitola of HUMIDOR_VITOLAS) {
-      const profile = vitolaProfile(vitola, 8)
-      expect(profile[0]).toEqual({ x: 0, r: 0 })
-      expect(profile.at(-1)!.x).toBeCloseTo(vitola.length, 9)
-      expect(profile.at(-1)!.r).toBeCloseTo(0, 9)
-      expect(Math.max(...profile.map(ring => ring.r))).toBeCloseTo(diameterOf(vitola) / 2, 9)
-      for (let i = 1; i < profile.length; i++) expect(profile[i]!.x).toBeGreaterThanOrEqual(profile[i - 1]!.x - 1e-9)
-      expect(radiusAlong(profile, vitola.length / 2)).toBeGreaterThan(0)
+  it('bands each where the cigar wears it: as wide, as far from its head', () => {
+    const chart = chartLayout(768, 487)
+    const cm = chart.perInch / 2.54
+    for (const { vitola, at } of chart.vitolas) {
+      const band = chartBand(vitola, at)
+      const head = at.x0 + CIGAR_VITOLA_SIZES[vitola].inches * at.perInch
+      expect(band.width).toBeCloseTo(HOUSE_BAND_WIDTH.hive * cm, 9)
+      expect(head - (band.x + band.width)).toBeCloseTo(Math.max(2, cigarHeadLength(vitola) + 0.6) * cm, 9)
+      expect(band.height).toBeGreaterThan(0)
+      expect(band.height).toBeLessThanOrEqual((CIGAR_VITOLA_SIZES[vitola].ring / 64) * at.perInch * 1.03)
+      // Where a slip is tucked in the box: the band's foot edge, from the
+      // middle, the head toward +x; the house band and its second further.
+      const inches = CIGAR_VITOLA_SIZES[vitola].inches
+      expect(cigarBandFoot(vitola, true)).toBeCloseTo(inches / 2 - (Math.max(2, cigarHeadLength(vitola) + 0.6) + HOUSE_BAND_WIDTH.hive) / 2.54, 12)
+      expect(cigarBandFoot(vitola, false)).toBeLessThan(cigarBandFoot(vitola, true))
     }
   })
 
-  it('knows its vitolas and shades by their words, and its shades are the look\'s nine leaf tints, lightest first', () => {
-    expect(vitolaOf('Petit Corona')?.word).toBe('petit-corona')
-    expect(vitolaOf('Double Corona')).toBeNull()
-    expect(HUMIDOR_WRAPPERS).toEqual(Object.keys(MATERIAL_TINT.leaf))
-    expect(wrapperOf('Maduro')).toBe('maduro')
-    expect(wrapperOf('Connecticut shade')).toBe('connecticut')
-    expect(wrapperOf('Colorado Maduro')).toBe('colorado-maduro')
-    expect(wrapperOf('Corojo')).toBeNull()
-  })
-
-  it('lays the chart inside the lid at one scale, every vitola inside its rule and none over another, the shades along its foot', () => {
+  it('lays the twelve inside its rule and none over another, the nine shades along its foot, lightest first', () => {
+    expect(CIGAR_SHADES).toEqual(Object.keys(MATERIAL_TINT.leaf))
     for (const [w, h] of [[768, 487], [384, 244]] as const) {
       const chart = chartLayout(w, h)
       const { frame } = chart
       const boxes = chart.vitolas.map(({ vitola, at }) => {
-        expect(at.perInch).toBe(chart.perInch)
-        const tall = (vitola.ring / 64) * at.perInch
-        return { left: at.x0, right: at.x0 + vitola.length * at.perInch, top: at.yc - tall / 2, bottom: at.yc + tall / 2 }
+        const tall = (CIGAR_VITOLA_SIZES[vitola].ring / 64) * at.perInch
+        return { left: at.x0, right: at.x0 + CIGAR_VITOLA_SIZES[vitola].inches * at.perInch, top: at.yc - tall / 2, bottom: at.yc + tall / 2 }
       })
       for (const box of boxes) {
         expect(box.left).toBeGreaterThanOrEqual(frame.x)
@@ -917,9 +1118,9 @@ describe('the twelve vitolas and the nine shades, from the site', () => {
       for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
         const a = boxes[i]!, b = boxes[j]!
         const apart = a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
-        expect(apart, `${chart.vitolas[i]!.vitola.word} and ${chart.vitolas[j]!.vitola.word}`).toBe(true)
+        expect(apart, `${chart.vitolas[i]!.vitola} and ${chart.vitolas[j]!.vitola}`).toBe(true)
       }
-      expect(chart.swatches.map(swatch => swatch.shade)).toEqual(HUMIDOR_WRAPPERS)
+      expect(chart.swatches.map(swatch => swatch.shade)).toEqual([...CIGAR_SHADES])
       const lowest = Math.max(...boxes.map(box => box.bottom))
       for (const swatch of chart.swatches) {
         expect(swatch.y).toBeGreaterThan(lowest)
@@ -927,25 +1128,26 @@ describe('the twelve vitolas and the nine shades, from the site', () => {
       }
     }
   })
+
+  it('keeps no size table, no cigar, no band and no tag of its own', () => {
+    const names = readdirSync(here)
+    expect(names).not.toContain('humidor-vitolas.ts')
+    for (const path of sourcesHere().filter(path => !path.endsWith('.spec.ts'))) {
+      const source = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+      // No vitola measured here: every length and ring is the form's.
+      expect(source, path).not.toMatch(/\b(?:inches|ring)\s*:\s*\d/)
+      expect(source, path).not.toMatch(/\b(?:paintBand|bandInitials|tagLayout|vitolaPath|vitolaProfile|lathe(?=\())\b/)
+    }
+    const decor = readFileSync(join(here, 'humidor-decor.ts'), 'utf8')
+    expect(decor).toContain(`from '../../kit/parts/tag/tag-paint.js'`)
+    expect(decor).toContain(`from '../../../cigar/cigar-form.js'`)
+  })
 })
 
 describe('what is painted on it', () => {
-  it('sets a band\'s initials from its maker, and the dial\'s scale either side of upright', () => {
-    expect(bandInitials('Arturo Fuente')).toBe('AF')
-    expect(bandInitials('Padrón')).toBe('P')
-    expect(bandInitials('  ')).toBe('')
+  it('sets the dial\'s scale either side of upright', () => {
     expect(dialAngle(50)).toBe(0)
     expect(dialAngle(0)).toBeCloseTo(-dialAngle(100), 9)
-  })
-
-  it('lays a tag\'s words out whole: every word of the name and of the note is on a line, none cut', () => {
-    const ctx = brush(300, 10) as CanvasRenderingContext2D
-    const name = 'Arturo Fuente Hemingway Perfecto', note = 'Offered by others · 5 in × 48 ring · Connecticut shade'
-    const layout = tagLayout(ctx, { name, note }, 300, 18)
-    expect(layout.name.lines.map(line => line.text).join(' ').replace(/\s+/g, ' ')).toBe(name)
-    expect(layout.note!.lines.map(line => line.text).join(' ').replace(/\s+/g, ' ')).toBe(note)
-    for (const line of [...layout.name.lines, ...layout.note!.lines]) expect(line.width).toBeLessThanOrEqual(300 - 2 * layout.pad + 1e-6)
-    expect(layout.height).toBeGreaterThan(layout.name.lines.length * layout.nameLine)
   })
 })
 

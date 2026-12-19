@@ -101,19 +101,6 @@ export function boardArrays(long: number, across: number, tall: number, grain: '
   return { positions, normals, uvs, indices }
 }
 
-/** A flat card lying in the x–y plane, facing `+z` (or `-z`), its picture
- *  once across it, its top row at `+y`. */
-export function cardArrays(wide: number, tall: number, facing: 1 | -1 = 1): ShapeArrays {
-  const a = wide / 2, b = tall / 2
-  return {
-    positions: new Float32Array([-a, -b, 0, a, -b, 0, -a, b, 0, a, b, 0]),
-    normals: new Float32Array([0, 0, facing, 0, 0, facing, 0, 0, facing, 0, 0, facing]),
-    // The picture's top row (v = 0 in a canvas) at +y.
-    uvs: new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]),
-    indices: new Uint32Array(facing === 1 ? [0, 1, 2, 2, 1, 3] : [0, 2, 1, 1, 2, 3]),
-  }
-}
-
 /** A disc lying in the x–y plane facing `+z`, its picture across it: a
  *  dial's face. */
 export function discArrays(radius: number, segments: number): ShapeArrays {

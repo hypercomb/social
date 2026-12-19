@@ -26,8 +26,7 @@
 import type { DecorScene } from '../../kit/scene.js'
 import type { DecorValue } from '../../kit/decor.js'
 import { parseCigarRecord } from '../../../cigar/cigar-record.js'
-import { foldValue } from '../../../cigar/cigar-words.js'
-import { isCigarShade, isCigarVitola, type CigarShade, type CigarVitola } from './cigar-shapes.js'
+import { shadeOf as formShade, vitolaOf as formVitola, type CigarShade, type CigarVitola } from '../../../cigar/cigar-form.js'
 
 /** The words the cigar reads the entry by. */
 export const CIGAR_CHOSEN_WORDS = Object.freeze({ cigar: 'cigar', vitola: 'vitola', wrapper: 'wrapper' } as const)
@@ -46,16 +45,12 @@ const lastText = (values: readonly DecorValue[]): string | undefined => {
   return undefined
 }
 
-/** A vitola or a shade from what was written: the fold of it, where the
- *  cigar has a shape for it. */
-const vitolaOf = (word: unknown): CigarVitola | undefined => {
-  const folded = foldValue(word)
-  return isCigarVitola(folded) ? folded : undefined
-}
-const shadeOf = (word: unknown): CigarShade | undefined => {
-  const folded = foldValue(word)
-  return isCigarShade(folded) ? folded : undefined
-}
+/** A vitola or a shade from what was written: the one form's readers
+ *  (cigar/cigar-form.ts), a vitola by its own name and a shade as the one
+ *  wrapper-to-leaf reader reads it (`Connecticut shade`, `Maduro San
+ *  Andrés`). Nothing where they name none. */
+const vitolaOf = (word: unknown): CigarVitola | undefined => formVitola(word) ?? undefined
+const shadeOf = (word: unknown): CigarShade | undefined => formShade(word) ?? undefined
 
 /** A blob's bytes. */
 const bytesOf = async (blob: Blob): Promise<Uint8Array> => {

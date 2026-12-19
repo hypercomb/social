@@ -2,10 +2,10 @@
 //
 // THE CIGAR'S PICTURES, painted on a canvas when it is made. Every colour is
 // the look's (look/journal-look.ts): the leaf is the kit's leaf in the
-// wrapper's shade, the bands are their own printed colours (`BAND_TINT`,
-// unchanged since 2026-12-05, owner decision D-7), the ash and the fire are
-// `BURN_TINT`, and a picture that is only a mask (a mote of smoke, the glow's
-// halo) is written from `MAP_DATA`. Nothing here names a colour of its own.
+// wrapper's shade, the ash and the fire are `BURN_TINT`, and a picture that
+// is only a mask (a mote of smoke, the glow's halo) is written from
+// `MAP_DATA`. Nothing here names a colour of its own. The bands are the band
+// part's (decor/kit/parts/band), painted there.
 //
 // Alpha is not a colour: a stroke laid thinly over the leaf is a look colour
 // with some of the leaf showing through, made by the look's own `rgba`
@@ -14,10 +14,11 @@
 import type { Ctx2D } from '../../kit/canvas-texture.js'
 import { seeded } from '../../kit/lathe.js'
 import {
-  BAND_TINT,
   BURN_TINT,
   MAP_DATA,
+  MATERIAL_TINT,
   deepen,
+  mapData,
   mix,
   soften,
   rgba as withAlpha,
@@ -47,9 +48,13 @@ export const LEAF_TILES_AROUND = 2
  *   · the cap's rounds of leaf pressed over the head;
  *   · the burn: the last of the leaf scorched, then charred, along an edge
  *     that is never straight.
+ *   · or, on a whole cigar (not lit), the roll's own end in the filler's
+ *     ground (`footGround`): the foot's face (`paintFootFace`) is laid
+ *     over it, and only its rim could ever be seen.
  *
  * `relief` paints the same marks as data: the tile is a normal map, and
- * only the tiles are laid (the lap is a real step in the shape).
+ * only the tiles are laid (the lap is a real step in the shape); the roll's
+ * end is laid flat, no leaf's veins across it.
  */
 export function paintWrapper(
   ctx: Ctx2D, W: number, H: number,
@@ -60,7 +65,14 @@ export function paintWrapper(
   for (let y = 0; y < H; y += side) {
     for (let x = 0; x < W; x += side) ctx.drawImage(tile, x, y, side, side)
   }
-  if (relief) return
+  const rim = Math.min(H - 1, vOf(measure.burn) * H)
+  if (relief) {
+    if (!measure.lit) {
+      ctx.fillStyle = mapData(0.5, 0.5, 1)
+      ctx.fillRect(0, rim, W, H - rim)
+    }
+    return
+  }
 
   const s = W / 1024
   const dark = deepen(shade, 0.7, look)
@@ -92,6 +104,14 @@ export function paintWrapper(
     ctx.beginPath(); ctx.moveTo(0, y - 3 * s); ctx.lineTo(W, y - 3 * s); ctx.stroke()
   }
 
+  // A whole cigar: its foot is cut flat; its face is laid over the roll's
+  // end, which is the filler's ground under it.
+  if (!measure.lit) {
+    ctx.fillStyle = footGround(shade, look)
+    ctx.fillRect(0, rim, W, H - rim)
+    return
+  }
+
   // The burn: about a third of a centimetre of scorch, then char.
   const rand = seeded(1959)
   const phase = [rand() * 6.28, rand() * 6.28, rand() * 6.28, rand() * 6.28]
@@ -111,6 +131,115 @@ export function paintWrapper(
   }
 }
 
+/** The cut foot of a whole cigar seen end on, as parts of its radius in
+ *  from its rim: the wrapper's thin ring, then the binder's under it; the
+ *  rest is the filler. */
+export const CIGAR_FOOT = Object.freeze({ wrapper: 0.045, binder: 0.065 })
+
+/** The filler's own ground: darker than the wrapper and redder, the leaf's
+ *  deeper shades. What the roll's own end is painted where the foot's face
+ *  covers it, and what the face is laid on. */
+export const footGround = (shade: Hex, look: Look): Hex => deepen(mix(shade, MATERIAL_TINT.leaf['colorado-maduro'], 0.5), 0.22, look)
+
+/**
+ * THE CUT FOOT of a whole cigar, seen end on: a square picture `S` across
+ * whose middle disc is the foot (its rim on the picture's edge). What a cut
+ * foot shows: a thin ring of the wrapper's own leaf, the binder's ring under
+ * it, and inside them the FILLER, the bunch's leaves folded and packed end
+ * on, darker than the wrapper and coarser, mottled in the leaf's own shades
+ * (paler toward the rim, the darkest rolled in the middle), its folds dark
+ * lines that wander as a folded leaf does, a light edge along each, and
+ * specks of broken leaf. It is laid on a face of its own (the roll's sheen
+ * would wash a face seen end on to the wrapper's own pale), matte. Every
+ * colour is the look's leaf tints, deepened and mixed the look's way.
+ */
+export function paintFootFace(ctx: Ctx2D, S: number, shade: Hex, look: Look): void {
+  if (!(S >= 8)) return
+  const R = S / 2, s = S / 256
+  const leaf = MATERIAL_TINT.leaf
+  const random = seeded(1964)
+  const ground = footGround(shade, look)
+  const filler = 1 - CIGAR_FOOT.wrapper - CIGAR_FOOT.binder
+  ctx.clearRect(0, 0, S, S)
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(R, R, R, 0, Math.PI * 2)
+  ctx.clip()
+  ctx.fillStyle = ground
+  ctx.fillRect(0, 0, S, S)
+  // Paler toward its rim, its darkest leaf rolled in the middle.
+  const middle = ctx.createRadialGradient(R, R, 0, R, R, R * filler)
+  middle.addColorStop(0, withAlpha(deepen(leaf.maduro, 0.3, look), 0.75))
+  middle.addColorStop(0.55, withAlpha(ground, 0))
+  middle.addColorStop(1, withAlpha(mix(shade, leaf.sumatra, 0.5), 0.4))
+  ctx.fillStyle = middle
+  ctx.fillRect(0, 0, S, S)
+  // Mottled: patches of the bunch's leaves, each its own shade.
+  const patches = [leaf.habano, leaf.colorado, leaf['colorado-maduro'], leaf.maduro, leaf.sumatra]
+  for (let i = 0; i < 60; i++) {
+    const rho = Math.sqrt(random()) * filler * 0.95, a = random() * Math.PI * 2
+    const size = (0.05 + random() * 0.1) * R
+    ctx.fillStyle = withAlpha(deepen(patches[Math.floor(random() * patches.length)]!, 0.12 + random() * 0.22, look), 0.22 + random() * 0.25)
+    ctx.beginPath()
+    ctx.ellipse(R + rho * R * Math.cos(a), R + rho * R * Math.sin(a), size, size * (0.5 + random() * 0.5), random() * Math.PI, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  // The folds: a dark line where each leaf is folded on itself, wandering
+  // back and forth as it goes, and a light edge beside it.
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  for (let i = 0; i < 34; i++) {
+    const rho = 0.08 + Math.sqrt(random()) * 0.74, a = random() * Math.PI * 2
+    let x = rho * Math.cos(a), y = rho * Math.sin(a)
+    let heading = random() * Math.PI * 2
+    const wave = 0.6 + random() * 0.9, phase = random() * 6.28, steps = 8 + Math.floor(random() * 14)
+    const line: { x: number; y: number }[] = [{ x, y }]
+    for (let k = 0; k < steps; k++) {
+      heading += Math.sin(k * wave + phase) * 0.6
+      x += Math.cos(heading) * 0.04
+      y += Math.sin(heading) * 0.04
+      if (Math.hypot(x, y) > filler - 0.02) break
+      line.push({ x, y })
+    }
+    const trace = (dx: number, dy: number): void => {
+      ctx.beginPath()
+      line.forEach((p, k) => (k ? ctx.lineTo : ctx.moveTo).call(ctx, R + p.x * R + dx, R + p.y * R + dy))
+      ctx.stroke()
+    }
+    ctx.strokeStyle = withAlpha(deepen(ground, 0.5, look), 0.8)
+    ctx.lineWidth = (1.2 + random() * 1.4) * s
+    trace(0, 0)
+    ctx.strokeStyle = withAlpha(soften(mix(shade, leaf.sumatra, 0.4), 0.2, look), 0.35)
+    ctx.lineWidth = Math.max(1, 0.8 * s)
+    trace(-1.2 * s, -1.2 * s)
+  }
+  // Specks of the broken leaf.
+  for (let i = 0; i < 220; i++) {
+    const rho = Math.sqrt(random()) * filler, a = random() * Math.PI * 2
+    ctx.fillStyle = withAlpha(random() < 0.6 ? deepen(ground, 0.45, look) : soften(ground, 0.25, look), 0.3 + random() * 0.35)
+    ctx.fillRect(R + rho * R * Math.cos(a), R + rho * R * Math.sin(a), (0.8 + random() * 1.4) * s, (0.8 + random() * 1.2) * s)
+  }
+  ctx.restore()
+  // The binder's ring, then the wrapper's own thin ring at the rim, the dark
+  // hair of the cut between them and the filler.
+  const ring = (from: number, to: number, colour: string): void => {
+    ctx.beginPath()
+    ctx.arc(R, R, R * to, 0, Math.PI * 2)
+    ctx.arc(R, R, R * from, 0, Math.PI * 2, true)
+    ctx.fillStyle = colour
+    ctx.fill()
+  }
+  ring(filler, 1 - CIGAR_FOOT.wrapper, deepen(mix(leaf.sumatra, shade, 0.45), 0.18, look))
+  ring(1 - CIGAR_FOOT.wrapper, 1, mix(shade, soften(shade, 0.3, look), 0.4))
+  ctx.strokeStyle = withAlpha(deepen(ground, 0.55, look), 0.85)
+  ctx.lineWidth = Math.max(1, 0.9 * s)
+  for (const at of [filler, 1 - CIGAR_FOOT.wrapper]) {
+    ctx.beginPath()
+    ctx.arc(R, R, R * at, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+}
+
 /** A tile held as numbers (the kit's `MaterialMaps`), as something a canvas
  *  draws from. */
 export function tileOf(bytes: Uint8Array, size: number, canvas: (w: number, h: number) => { canvas: HTMLCanvasElement; ctx: Ctx2D }): HTMLCanvasElement {
@@ -122,212 +251,10 @@ export function tileOf(bytes: Uint8Array, size: number, canvas: (w: number, h: n
 }
 
 // ── the bands ─────────────────────────────────────────────────────────
-
-const LETTERS = '"Helvetica Neue", Arial, sans-serif'
-
-function hexagon(ctx: Ctx2D, x: number, y: number, r: number): void {
-  // Pointy-top, as the Hypercomb mark stands.
-  ctx.beginPath()
-  for (let i = 0; i < 6; i++) {
-    const a = -Math.PI / 2 + (i / 6) * Math.PI * 2
-    ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r)
-  }
-  ctx.closePath()
-}
-
-/** The band's gold: pale to deep down a strip, as foil catches the light. */
-function gold(ctx: Ctx2D, y0: number, y1: number): CanvasGradient {
-  const g = ctx.createLinearGradient(0, y0, 0, y1)
-  g.addColorStop(0, BAND_TINT.hive.goldPale)
-  g.addColorStop(0.5, BAND_TINT.hive.gold)
-  g.addColorStop(1, BAND_TINT.hive.goldDeep)
-  return g
-}
-
-/** How the band's word is set, in the band's picture (`W` once round, `H`
- *  head to foot): the strip either side of the seal it stands on, how far
- *  round from the seal's middle that strip's middle is, the letters' size,
- *  the run of them, and each letter's advance. */
-export interface BandWordSetting {
-  /** From the middle of the picture (the seal) to each strip's middle,
-   *  across: a part of `W` is a part of the way round. */
-  readonly offset: number
-  readonly size: number
-  readonly run: number
-  readonly strip: number
-  readonly advances: readonly number[]
-}
-
-/** The space between letters, as a part of their size. */
-const TRACK = 0.12
-/** The size letters are measured at before they are set. */
-const MEASURED_AT = 100
-
-/**
- * Where the band's word goes, and how large. It is SEEN: on the face of the
- * band beside the seal, one strip either side of it as tight as the seal's
- * paper allows, so with the seal facing the viewer both copies lie on the
- * side of the band that faces them, about an eighth of a turn round from
- * its middle (they once stood a quarter round, on the band's very edge,
- * where nobody could read them). It is set ACROSS the band, head to foot,
- * so on a cigar lying head left, as the journal stands it, it reads left to
- * right with its letters upright; the mark and the Revolución band keep the
- * way they were printed (D-7). Its size is the most that keeps the whole
- * word between the band's inner gold rules: a longer word (up to the
- * schema's 14 letters) is set smaller, never cut.
- */
-export function bandWordAt(ctx: Ctx2D, W: number, H: number, word: string): BandWordSetting {
-  const k = H / 304
-  const letters = [...word.toLocaleUpperCase()]
-  ctx.font = `700 ${MEASURED_AT}px ${LETTERS}`
-  const widths = letters.map(letter => ctx.measureText(letter).width / MEASURED_AT)
-  // The word's length in letter-sizes, with the space between letters.
-  const em = widths.reduce((sum, width) => sum + width, 0) + TRACK * Math.max(0, letters.length - 1)
-  const across = H - 2 * 36 * k
-  const size = Math.min(34 * k, across / Math.max(em, 1e-6))
-  const strip = size * 1.3
-  // The seal's paper, half its width across: a pointy-top hexagon's flats.
-  const seal = (H * 0.34 + 12 * k) * Math.cos(Math.PI / 6)
-  return {
-    offset: Math.min(W * 0.2, seal + 7 * k + strip / 2),
-    size,
-    run: em * size,
-    strip,
-    advances: widths.map(width => (width + TRACK) * size),
-  }
-}
-
-/**
- * THE MAIN BAND — Hypercomb: near-black paper, a honeycomb pressed into it
- * in dull gold, the mark (a solid gold hexagon with the H cut out of it) as
- * the seal, and the band's word either side of it, where it is seen
- * (`bandWordAt`). The word is the cigar's `band` prop, HYPERCOMB unless a
- * tile says otherwise; a longer word is set smaller so it keeps to its strip.
- */
-export function paintHiveBand(ctx: Ctx2D, W: number, H: number, word: string): void {
-  const paper = BAND_TINT.hive.paper
-  ctx.fillStyle = paper
-  ctx.fillRect(0, 0, W, H)
-  const k = H / 304
-
-  // The comb: every cell an outline, brighter toward the middle of the band.
-  const cell = 21 * k
-  const stepX = cell * Math.sqrt(3), stepY = cell * 1.5
-  ctx.lineWidth = 2 * k
-  for (let row = -1; row * stepY < H + cell; row++) {
-    for (let col = -1; col * stepX < W + stepX; col++) {
-      const x = col * stepX + (row % 2 ? stepX / 2 : 0), y = row * stepY
-      const near = 1 - Math.min(1, Math.abs(y - H / 2) / (H / 2))
-      ctx.strokeStyle = withAlpha(BAND_TINT.hive.goldDeep, 0.16 + near * 0.34)
-      hexagon(ctx, x, y, cell - 1.5 * k)
-      ctx.stroke()
-    }
-  }
-
-  // Gold edges, a fine rule inside each.
-  for (const [y, h] of [[0, 18], [H / k - 18, 18], [26, 3], [H / k - 29, 3]] as const) {
-    ctx.fillStyle = gold(ctx, y * k, (y + h) * k)
-    ctx.fillRect(0, y * k, W, h * k)
-  }
-
-  // The word, on a clear strip of paper either side of the seal, on the
-  // face of the band where it is seen (`bandWordAt`).
-  const { offset, size, run, strip, advances } = bandWordAt(ctx, W, H, word)
-  const letters = [...word.toLocaleUpperCase()]
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'middle'
-  ctx.font = `700 ${size.toFixed(1)}px ${LETTERS}`
-  for (const side of [1, -1]) {
-    ctx.save()
-    // Across the band, head to foot: text that runs down the picture.
-    ctx.translate(W / 2 + side * offset, H / 2)
-    ctx.rotate(Math.PI / 2)
-    const pad = 6 * k
-    ctx.fillStyle = paper
-    ctx.fillRect(-run / 2 - pad, -strip / 2, run + pad * 2, strip)
-    ctx.fillStyle = gold(ctx, -strip / 2 - k, strip / 2 + k)
-    ctx.fillRect(-run / 2 - pad, -strip / 2 - k, run + pad * 2, 2 * k)
-    ctx.fillRect(-run / 2 - pad, strip / 2 - k, run + pad * 2, 2 * k)
-    ctx.fillStyle = gold(ctx, -size / 2, size / 2)
-    let x = -run / 2
-    letters.forEach((letter, i) => {
-      ctx.fillText(letter, x, size * 0.05)
-      x += advances[i] ?? 0
-    })
-    ctx.restore()
-  }
-  for (const x of [W * 0.01, W * 0.99]) {
-    ctx.fillStyle = gold(ctx, H / 2 - 10 * k, H / 2 + 10 * k)
-    hexagon(ctx, x, H / 2, 10 * k)
-    ctx.fill()
-  }
-
-  // The seal: the mark itself.
-  const cx = W / 2, cy = H / 2, r = H * 0.34
-  ctx.fillStyle = paper
-  hexagon(ctx, cx, cy, r + 12 * k)
-  ctx.fill()
-  ctx.strokeStyle = gold(ctx, cy - r, cy + r)
-  ctx.lineWidth = 3 * k
-  hexagon(ctx, cx, cy, r + 7 * k)
-  ctx.stroke()
-  ctx.fillStyle = gold(ctx, cy - r, cy + r)
-  hexagon(ctx, cx, cy, r - 2 * k)
-  ctx.fill()
-  // The H is cut out: the paper shows through it.
-  ctx.fillStyle = paper
-  const bar = r * 0.2, tall = r * 0.92, wide = r * 0.72
-  ctx.fillRect(cx - wide / 2, cy - tall / 2, bar, tall)
-  ctx.fillRect(cx + wide / 2 - bar, cy - tall / 2, bar, tall)
-  ctx.fillRect(cx - wide / 2, cy - bar / 2, wide, bar)
-}
-
-function star(ctx: Ctx2D, x: number, y: number, r: number, fill: Hex): void {
-  ctx.fillStyle = fill
-  ctx.beginPath()
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i / 10) * Math.PI * 2
-    const reach = i % 2 ? r * 0.42 : r
-    ctx.lineTo(x + Math.cos(a) * reach, y + Math.sin(a) * reach)
-  }
-  ctx.closePath()
-  ctx.fill()
-}
-
-/** The Revolución band's name, as the house writes it. It is the label's
- *  artwork (D-7), not a word of the journal, so no language changes it. */
-export const HOUSE_NAME = 'REVOLUCIÓN'
-
-/** THE SECOND BAND — Revolución: a narrow ribbon under the main one in the
- *  house colours. White paper, a black edge, a yellow line inside it, the
- *  name in black repeated round it between yellow stars. Its artwork is the
- *  label's, as ruled on 2026-12-05 (D-7): what it shows and how wide it is
- *  are not the journal's to change. At the size the desk draws the cigar
- *  the name is too small to read (about 2.5 px a letter at 1440 wide), and
- *  whether that is to change is jwize's decision under D-7 (W2-DESK). */
-export function paintSecondBand(ctx: Ctx2D, W: number, H: number): void {
-  const { black, white, yellow } = BAND_TINT.house
-  const k = H / 102
-  ctx.fillStyle = white
-  ctx.fillRect(0, 0, W, H)
-  for (const [y, h, ink] of [[0, 13, black], [102 - 13, 13, black], [13, 8, yellow], [102 - 21, 8, yellow]] as const) {
-    ctx.fillStyle = ink
-    ctx.fillRect(0, y * k, W, h * k)
-  }
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.font = `800 ${(40 * k).toFixed(1)}px ${LETTERS}`
-  // The word is set as one piece, so its letters keep their own widths.
-  ;(ctx as Ctx2D & { letterSpacing?: string }).letterSpacing = `${(3 * k).toFixed(1)}px`
-  ctx.fillStyle = black
-  for (let n = 0; n < 3; n++) ctx.fillText(HOUSE_NAME, W * (n + 0.5) / 3, H / 2 + 2 * k)
-  // A star between each name: black behind, yellow in front, so it holds
-  // its edge on white.
-  for (let n = 0; n <= 3; n++) {
-    star(ctx, W * n / 3, H / 2, 15 * k, black)
-    star(ctx, W * n / 3, H / 2, 10.5 * k, yellow)
-  }
-}
+//
+// The bands are not painted here: the house's two bands and a maker's band
+// are the band part's (decor/kit/parts/band, W3-R07), one painter for every
+// cigar and every page that wears them (W3-R11).
 
 // ── the ash and the fire ──────────────────────────────────────────────
 

@@ -26,9 +26,11 @@ import { EVENING_LOOK, LOOK, contrast, lookWith, luminance, mix, type Look } fro
 import { makeCigarRecord } from '../../../cigar/cigar-record.js'
 import { CIGAR_BAND_MAX, CIGAR_BAND_WORD, CIGAR_BESIDE, CIGAR_KEYS, CIGAR_SCHEMA, CIGAR_WARM_STEPS, cigarDecor, type CigarInstance, type CigarProps } from './cigar-decor.js'
 import { CIGAR_CHOSEN_WORDS, followChosenCigar, type CigarChosen } from './cigar-chosen.js'
-import { HOUSE_NAME, bandWordAt } from './cigar-paint.js'
+import { HOUSE_BAND_WIDTH, HOUSE_NAME, bandWordAt } from '../../kit/parts/band/band.js'
+import { CIGAR_VITOLAS as FORM_VITOLAS, cigarHeadLength, cigarLength, cigarRadius, cigarRadiusAt } from '../../../cigar/cigar-form.js'
 import {
-  CIGAR_SHADES, CIGAR_TIP, CIGAR_VITOLAS, CIGAR_VITOLA_SIZES, ashProfile, bodyProfile, cigarExtent, cigarMeasure, isCigarShade, isCigarVitola, radiusAt,
+  CIGAR_ROOM_ACROSS, CIGAR_ROOM_LIT, CIGAR_SHADES, CIGAR_TIP, CIGAR_VITOLAS, CIGAR_VITOLA_SIZES, ashProfile, bandProfile, bodyProfile, cigarExtent, cigarMeasure, isCigarShade, isCigarVitola,
+  leafSurface, radiusAt,
 } from './cigar-shapes.js'
 import { CIGAR_SMOKE, CigarSmoke, reachOf, smokeCapacity, smokeCeiling, smokeLaid, smokeMost } from './cigar-smoke.js'
 import { cigarFixtures } from './cigar.fixtures.js'
@@ -210,6 +212,7 @@ function standInScene(over: Partial<DecorScene> = {}, resources: Record<string, 
     get calm() { return fields['calm'] },
     get look() { return fields['look'] },
     get headerSpan() { return fields['headerSpan'] },
+    get seat() { return fields['seat'] },
     t: (key: string) => key,
     watch: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) },
     resource: async (sig: string) => (resources[sig] ? new Blob([resources[sig] as BlobPart]) : null),
@@ -262,7 +265,7 @@ describe('the cigar', () => {
   it('states its role, its schema, its still and its words, and conforms with its fixtures', () => {
     expect(cigarDecor.name).toBe('cigar')
     expect(cigarDecor.role).toBe('beside-header')
-    expect(Object.keys(cigarDecor.schema)).toEqual(['vitola', 'shade', 'band'])
+    expect(Object.keys(cigarDecor.schema)).toEqual(['vitola', 'shade', 'band', 'lit', 'maker'])
     expect(cigarDecor.still).toEqual({ at: 4 })
     expect(cigarDecor.labelKey).toBe(CIGAR_KEYS.label)
     expect(cigarDecor.hintKey).toBe(CIGAR_KEYS.hint)
@@ -315,7 +318,7 @@ describe('its props', () => {
   })
 
   it('tells a churchill, a robusto and a petit corona apart by their measure', () => {
-    const [churchill, robusto, petit] = (['churchill', 'robusto', 'petit-corona'] as const).map(cigarMeasure)
+    const [churchill, robusto, petit] = (['churchill', 'robusto', 'petit-corona'] as const).map(vitola => cigarMeasure(vitola))
     expect(churchill!.end - churchill!.head).toBeGreaterThan(robusto!.end - robusto!.head)
     expect(robusto!.end - robusto!.head).toBeGreaterThan(petit!.end - petit!.head)
     expect(robusto!.radius).toBeGreaterThan(petit!.radius)
@@ -334,7 +337,7 @@ describe('its props', () => {
     painted = []
     made.set({ vitola: 'churchill', shade: 'maduro', band: 'Diario' })
     expect(made.node).toBe(node)
-    expect(made.showing).toEqual({ vitola: 'churchill', shade: 'maduro', band: 'Diario' })
+    expect(made.showing).toEqual({ vitola: 'churchill', shade: 'maduro', band: 'Diario', lit: true, maker: '' })
     expect(made.extent).toEqual(cigarExtent(cigarMeasure('churchill')))
     expect(made.extent.x).toBeGreaterThan(before.x)
     expect(leaf.material).not.toBe(leafMaterial)
@@ -355,7 +358,7 @@ describe('its props', () => {
     expect(read.mine).toBe(true)
     expect(read.read.refused).toEqual([])
     const made = make(read.read.props as CigarProps)
-    expect(made.showing).toEqual({ vitola: 'petit-corona', shade: 'claro', band: 'CASA' })
+    expect(made.showing).toEqual({ vitola: 'petit-corona', shade: 'claro', band: 'CASA', lit: true, maker: '' })
     made.dispose()
     // Another artifact's document leaves it as it comes.
     const theirs = readSettingsDocument(settingsDocumentText('ashtray', { vitola: 'churchill' }), cigarDecor)
@@ -579,6 +582,214 @@ describe('the look rules of 2026-12-05', () => {
     expect(measure.second.to - measure.second.from).toBeLessThan(measure.band.to - measure.band.from)
     // The bands sit near the head, the ash at the foot.
     expect(measure.band.from - measure.head).toBeLessThan((measure.end - measure.head) / 3)
+    made.dispose()
+  })
+})
+
+// ── one cigar, one form, one band (W3-R11) ────────────────────────────
+
+describe('one cigar, one form, one band', () => {
+  it('is the one form\'s cigar: every vitola the form has, its length and gauge the trade\'s, its outline the form\'s', () => {
+    expect(CIGAR_VITOLAS).toEqual(FORM_VITOLAS)
+    // The sizes the old private table had wrong are the trade's now.
+    expect([CIGAR_VITOLA_SIZES.toro.ring, CIGAR_VITOLA_SIZES.panatela.ring, CIGAR_VITOLA_SIZES.churchill.ring]).toEqual([50, 38, 47])
+    for (const vitola of CIGAR_VITOLAS) {
+      const whole = cigarMeasure(vitola, false)
+      expect(whole.lit, vitola).toBe(false)
+      expect(whole.end - whole.head, vitola).toBeCloseTo(cigarLength(vitola), 9)
+      expect(whole.radius, vitola).toBeCloseTo(cigarRadius(vitola), 9)
+      expect(whole.ash, vitola).toBe(0)
+      // Whole, it is exactly the form's length: a holder that gives it that much room holds it to scale.
+      expect(cigarExtent(whole).x, vitola).toBeCloseTo(cigarLength(vitola), 9)
+      // Across, it takes the same room lit or whole: a rest holds it at one size either way.
+      expect(cigarExtent(whole).y, vitola).toBe(cigarExtent(cigarMeasure(vitola)).y)
+      expect(cigarExtent(whole).z, vitola).toBe(cigarExtent(cigarMeasure(vitola)).z)
+      expect(cigarExtent(whole).y, vitola).toBeCloseTo(2 * cigarRadius(vitola) + 2.4, 9)
+      // Its roll is the form's outline, ring for ring, from the head.
+      const profile = bodyProfile(whole)
+      for (const ring of profile.slice(0, -1)) expect(ring.r, `${vitola} at ${ring.x}`).toBeCloseTo(cigarRadiusAt(vitola, ring.x - whole.head), 9)
+      // A whole cigar's foot is cut flat: its last two rings stand at its foot, the last on the axis.
+      expect(profile.at(-1)!, vitola).toEqual({ x: whole.end, r: 0 })
+      expect(profile.at(-2)!.x, vitola).toBeCloseTo(whole.end, 9)
+      // Lit, it is the same cigar burned down: the same head, the same gauge, the leaf open at the burn.
+      const lit = cigarMeasure(vitola)
+      expect(lit.radius, vitola).toBe(whole.radius)
+      expect(lit.cap, vitola).toBe(whole.cap)
+      expect(bodyProfile(lit).at(-1)!.x, vitola).toBeCloseTo(lit.burn, 9)
+      expect(bodyProfile(lit).at(-1)!.r, vitola).toBeGreaterThan(0)
+    }
+  })
+
+  it('takes the room across that a holder is measured by: its gauge and the same room for its glow, lit or whole', () => {
+    // Holders that cannot import the cigar (D-38) write these numbers down
+    // (artifacts/ashtray `CIGAR_BOX`): a change here is a change there.
+    expect(CIGAR_ROOM_ACROSS).toEqual({ y: 2.4, z: 1.2 })
+    expect(CIGAR_ROOM_LIT).toBe(1)
+  })
+
+  it('wears its bands as wide as the band part paints them, at the same distance from the head, lit or whole', () => {
+    for (const vitola of CIGAR_VITOLAS) {
+      for (const measure of [cigarMeasure(vitola), cigarMeasure(vitola, false)]) {
+        expect(measure.band.to - measure.band.from).toBeCloseTo(HOUSE_BAND_WIDTH.hive, 9)
+        expect(measure.second.from - measure.band.to).toBeCloseTo(HOUSE_BAND_WIDTH.gap, 9)
+        expect(measure.second.to - measure.second.from).toBeCloseTo(HOUSE_BAND_WIDTH.second, 9)
+      }
+      expect(cigarMeasure(vitola, false).band.from - cigarMeasure(vitola, false).head).toBeCloseTo(cigarMeasure(vitola).band.from - cigarMeasure(vitola).head, 9)
+    }
+  })
+
+  it('stands no further from its axis than 1.045 of its radius anywhere: its leaf\'s laps, its bunch and its bands\' step and all', () => {
+    // A holder's box is cut to this (artifacts/humidor `HUMIDOR_HIT`, which
+    // cannot import the cigar, D-38, writes it down): a change here is a
+    // change there.
+    const PROUD = 1.045
+    for (const vitola of CIGAR_VITOLAS) {
+      for (const measure of [cigarMeasure(vitola), cigarMeasure(vitola, false)]) {
+        const surface = leafSurface(measure, x => (x - measure.head) / (measure.burn - measure.head))
+        let most = 0
+        for (let i = 0; i <= 160; i++) {
+          const x = measure.head + ((measure.burn - measure.head) * i) / 160
+          const r = radiusAt(measure, x)
+          for (let k = 0; k < 48; k++) most = Math.max(most, surface(x, (k / 48) * Math.PI * 2, r))
+        }
+        for (const ring of [...bandProfile(measure, measure.band.from, measure.band.to), ...bandProfile(measure, measure.second.from, measure.second.to)]) most = Math.max(most, ring.r)
+        expect(most / measure.radius, `${vitola} ${measure.lit ? 'lit' : 'whole'}`).toBeLessThanOrEqual(PROUD)
+        // Its band stands proud of its leaf, so the band is what a pointer meets first.
+        expect(most / measure.radius, vitola).toBeGreaterThan(1.03)
+      }
+    }
+  })
+
+  it('lays its band where the humidor\'s chart says it is: two centimetres from the head, or 0.6 past a longer head', () => {
+    // The rule is written twice (here and artifacts/humidor `bandFromHead`,
+    // which cannot import the cigar, D-38) until the form says it once:
+    // a change here is a change there (humidor.spec pins the other).
+    for (const vitola of CIGAR_VITOLAS) {
+      for (const measure of [cigarMeasure(vitola), cigarMeasure(vitola, false)]) {
+        expect(measure.band.from - measure.head, `${vitola} ${measure.lit ? 'lit' : 'whole'}`).toBeCloseTo(Math.max(2, cigarHeadLength(vitola) + 0.6), 9)
+      }
+    }
+  })
+
+  it('paints no band of its own: its bands are the band part\'s', async () => {
+    const paint = await import('./cigar-paint.js')
+    for (const painter of ['paintHiveBand', 'paintSecondBand', 'bandWordAt', 'HOUSE_NAME']) expect(Object.keys(paint), painter).not.toContain(painter)
+    const source = readFileSync(join(here, 'cigar-paint.ts'), 'utf8') + readFileSync(join(here, 'cigar-shapes.ts'), 'utf8')
+    // No table of its own: no ring gauge or length is written for a vitola here.
+    expect(source).not.toMatch(/inches:\s*\d/)
+    expect(source).not.toMatch(/ring:\s*\d/)
+  })
+
+  it('whole, shows its cut foot as a face of its own over the roll\'s end, matte, its rim the roll\'s own; lit, none', () => {
+    const made = make({ vitola: 'robusto', lit: false })
+    /** The foot's face: the one disc, every point of it at one x. */
+    const faces = (): Mesh3D[] => meshes(made.node).filter(mesh => {
+      const p = mesh.geometry.arrays.positions
+      if (!mesh.visible || p.length < 12) return false
+      for (let i = 3; i < p.length; i += 3) if (p[i] !== p[0]) return false
+      return true
+    })
+    expect(faces()).toHaveLength(1)
+    const face = faces()[0]!
+    const p = face.geometry.arrays.positions
+    expect(p[0]).toBeCloseTo(made.measure.end + 0.004, 5)
+    // Matte: not the leaf's material (its sheen would wash it pale), a picture of its own.
+    expect(face.material).toBeInstanceOf(PhongMaterial)
+    const leaf = meshes(made.node).reduce((most, mesh) => (mesh.geometry.arrays.positions.length > most.geometry.arrays.positions.length ? mesh : most))
+    expect(face.material).not.toBe(leaf.material)
+    // Its rim is the roll's rim, point for point: nothing of the roll's end shows past it.
+    const roll = leaf.geometry.arrays.positions
+    const rim: [number, number][] = []
+    for (let i = 0; i < roll.length; i += 3) if (Math.abs(roll[i]! - made.measure.end) < 1e-5 && Math.hypot(roll[i + 1]!, roll[i + 2]!) > 0.1) rim.push([roll[i + 1]!, roll[i + 2]!])
+    for (let i = 3; i < p.length; i += 3) {
+      expect(rim.some(([y, z]) => Math.abs(y - p[i + 1]!) < 1e-5 && Math.abs(z - p[i + 2]!) < 1e-5), `rim point ${i / 3}`).toBe(true)
+    }
+    made.set({ lit: true })
+    expect(faces()).toEqual([])
+    made.dispose()
+  })
+
+  it('whole, has no fire: no ash, no ember, no smoke; a press does nothing and neither act can be done', () => {
+    const made = make({ vitola: 'torpedo', lit: false })
+    made.update(1 / 60, 0)
+    made.update(1 / 60, 1 / 60)
+    expect(made.showing.lit).toBe(false)
+    expect(made.measure.lit).toBe(false)
+    expect(made.extent).toEqual(cigarExtent(cigarMeasure('torpedo', false)))
+    // Nothing of a fire was ever made: no cloud, no glow, no emissive part.
+    const node = made.node as unknown as Node3D
+    expect(node.children.some(child => child instanceof ParticleContainer3D)).toBe(false)
+    expect(meshes(node).some(mesh => (mesh.material as Made).emissive)).toBe(false)
+    expect(made.smoke.alive).toBe(0)
+    for (const act of made.acts) expect(act.ready(), act.key).toBe(false)
+    for (const mesh of meshes(node)) made.tap?.(mesh as never)
+    made.update(1, 2)
+    expect(made.smoke.alive).toBe(0)
+    made.dispose()
+  })
+
+  it('is lit and put out again without being made again, and burns a whole plume\'s life when lit', () => {
+    const made = make({ lit: false })
+    const node = made.node
+    made.update(1 / 60, 0)
+    made.set({ lit: true })
+    made.update(1 / 60, 1)
+    expect(made.node).toBe(node)
+    expect(made.measure.lit).toBe(true)
+    expect(made.extent).toEqual(cigarExtent(cigarMeasure(CIGAR_SCHEMA.vitola.default)))
+    expect(made.smoke.alive).toBeGreaterThan(0)
+    expect(made.acts.find(act => act.key === CIGAR_KEYS.draw)!.ready()).toBe(true)
+    made.set({ lit: false })
+    made.update(1 / 60, 2)
+    expect(made.measure.lit).toBe(false)
+    const cloud = cloudOf(made)
+    expect(cloud.visible).toBe(false)
+    for (const act of made.acts) expect(act.ready(), act.key).toBe(false)
+    made.dispose()
+  })
+
+  it('wears its maker\'s band when a maker is named, printed with the maker\'s name, and no second band; the house\'s again when none is', () => {
+    const made = make({ lit: false, maker: 'Padrón' })
+    // The band part prints the maker's name whole, in capitals, in its cartouches.
+    expect(painted).toContain('PADRÓN')
+    const node = made.node as unknown as Node3D
+    // The two bands are the two thin rings beside the leaf; the second is hidden.
+    const bands = meshes(node).filter(mesh => mesh.rotation.x !== 0)
+    expect(bands.length).toBe(2)
+    expect(bands.filter(mesh => mesh.visible).length).toBe(1)
+    const makerMaterial = bands.find(mesh => mesh.visible)!.material
+    painted = []
+    made.set({ maker: '' })
+    expect(bands.every(mesh => mesh.visible)).toBe(true)
+    expect(bands.find(mesh => mesh.visible && mesh.material !== makerMaterial)).toBeDefined()
+    made.set({ maker: 'Oliva' })
+    expect(painted).toContain('OLIVA')
+    expect(made.showing.maker).toBe('Oliva')
+    made.dispose()
+  })
+
+  it('in a seat lies as it was laid: no tilt of its own, no slide beside a header, and no shadow of its own (what holds it lays one)', () => {
+    const { scene, change } = standInScene({ calm: true, headerSpan: { x: 400, y: 100, width: 300, height: 60 }, seat: { host: 'humidor', name: 'cigar-1' } } as Partial<DecorScene>)
+    const made = make({ vitola: 'churchill', lit: false }, { ...lent, scene })
+    made.update(1 / 60, 0)
+    const leaf = meshes(made.node).reduce((most, mesh) => (mesh.geometry.arrays.positions.length > most.geometry.arrays.positions.length ? mesh : most))
+    const rest = leaf.parent!
+    expect(rest.rotation.z).toBe(0)
+    expect(rest.position).toMatchObject({ x: 0, y: 0, z: 0 })
+    // Its holder lays the shadow under it, on its own floor (the humidor's
+    // cedar, the ashtray's rest): the cigar cannot know where that is.
+    const shadows = (): Mesh3D[] => meshes(made.node).filter(mesh => mesh.material instanceof FlatMaterial)
+    expect(shadows()).toEqual([])
+    made.set({ vitola: 'robusto' })
+    made.update(1 / 60, 1 / 60)
+    expect(shadows()).toEqual([])
+    // Stood back in the room, it casts its own again; seated again, it lets it go.
+    change({ seat: undefined } as never)
+    made.update(1 / 60, 2 / 60)
+    expect(shadows().length).toBeGreaterThan(0)
+    change({ seat: { host: 'ashtray', name: 'rest-0' } } as never)
+    made.update(1 / 60, 3 / 60)
+    expect(shadows()).toEqual([])
     made.dispose()
   })
 })

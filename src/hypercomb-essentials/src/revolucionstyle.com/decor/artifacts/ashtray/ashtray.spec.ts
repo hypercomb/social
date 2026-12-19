@@ -29,18 +29,20 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type * as P from '@pixi/3d'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DECOR_REGISTRY_KEY, DecorRegistry, conformDecor, decorDefaults, decorRole, type DecorContext, type DecorValue } from '../../kit/decor.js'
+import { DECOR_REGISTRY_KEY, DecorRegistry, conformDecor, decorDefaults, decorRole, isDecorSeat, seatTakes, type DecorContext, type DecorValue } from '../../kit/decor.js'
+import { seatFrame } from '../../stage/stage-room.js'
+import { CIGAR_DEFAULT_VITOLA, CIGAR_VITOLAS, cigarLength, cigarRadius, type CigarVitola } from '../../../cigar/cigar-form.js'
 import type { DecorScene } from '../../kit/scene.js'
 import { BURN_TINT, EVENING_LOOK, KEY_FROM, LOOK, MATERIAL_TINT, TIERS, lookWith } from '../../look/journal-look.js'
 import { shadowFall } from '../../look/light.js'
 import { fragmentProblems, paths, shippedLocales, type Words } from '../../../journal/words/assemble-words.mjs'
 import {
-  ASH_MAP, ASH_PER_MINUTE, ASHTRAY_CHOICE_LABEL, ASHTRAY_DROP, ASHTRAY_HOLD, ASHTRAY_MINUTES_WORD, ASHTRAY_PART_LABEL, ASHTRAY_REST, ASHTRAY_SCHEMA,
+  ASH_MAP, ASH_PER_MINUTE, ASHTRAY_CHOICE_LABEL, ASHTRAY_DROP, ASHTRAY_HOLD, ASHTRAY_MINUTES_WORD, ASHTRAY_PART_LABEL, ASHTRAY_REST, ASHTRAY_REST_SHADOW, ASHTRAY_REST_SHADOWS, ASHTRAY_SCHEMA,
   ASH_CRUST, GLAZE_MAP, LIFTED_SHADE, ashOfMinutes, minutesHeld, paintAsh, paintGlaze,
   ashtrayDecor, ashtrayShade, ashtrayTones, makeAshtray, rockAt, type AshtrayInstance, type AshtrayProps,
 } from './ashtray-decor.js'
 import {
-  ASH, ASH_PIECE, ASHTRAY, ASHTRAY_BANDS, ASHTRAY_EXTENT, ASHTRAY_MADE, ASHTRAY_RESTS, DEPTH_EXTENT, DEPTH_SHIFT, FOOT_OVER, GLASS_STREAK, PIECE_BANDS, REST, REST_ANGLES,
+  ASH, ASH_PIECE, ASHTRAY, ASHTRAY_BANDS, CIGAR_BOX, REST_ROOM, RESTED_UNDER, restSeatName, ASHTRAY_EXTENT, ASHTRAY_MADE, ASHTRAY_RESTS, DEPTH_EXTENT, DEPTH_SHIFT, FOOT_OVER, GLASS_STREAK, PIECE_BANDS, REST, REST_ANGLES,
   ashBed, ashBedArrays, ashLaid, ashPieces, ashtrayOutline, ashtrayRests, ashtraySamples, ashtrayTriangles, bedPoint, cigarInRest, columnAngles, cutHeight, floorAt, nearPiece, restCut, turnAshtray,
 } from './ashtray-shape.js'
 import { ashtrayFixtures } from './ashtray.fixtures.js'
@@ -921,7 +923,7 @@ describe('the ashtray, made', () => {
 
   it('lifts a hair under the pointer, and in the hand is raised and tipped, its shadow letting go, lighter, and falling away from the key', () => {
     const made = makeWith(standInScene().scene)
-    const shadows = deskOf(made).children.filter(child => child.label !== 'journal:ashtray:held')
+    const shadows = deskOf(made).children.filter(child => child.label !== 'journal:ashtray:held' && child.label !== ASHTRAY_REST_SHADOWS)
     expect(shadows.length).toBe(2)
     const [rest, up] = shadows as [Node3D, Node3D]
     const strongest = (shadow: Node3D): number => Math.max(...meshesOf(shadow).map(mesh => Number((mesh.material as Made).options['alpha'])))
@@ -1037,6 +1039,167 @@ describe('the ashtray, made', () => {
 })
 
 // ── its words ─────────────────────────────────────────────────────────
+
+// ── its rests, as seats (W3-R11) ──────────────────────────────────────
+
+describe('its rests, as seats that hold the real cigar', () => {
+  /** A cigar's box as the cigar takes it (artifacts/cigar `cigarExtent`),
+   *  from the form's numbers: its length, a little over lit, and its gauge
+   *  with the same room across lit or whole. */
+  const boxOf = (vitola: CigarVitola, lit: boolean, length = cigarLength(vitola)) => ({
+    x: length + (lit ? 2 * CIGAR_BOX.past : 0),
+    y: 2 * cigarRadius(vitola) + CIGAR_BOX.across,
+    z: 2 * cigarRadius(vitola) + 1.2,
+  })
+  const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, digits = 9): void => {
+    expect(a.x).toBeCloseTo(b.x, digits)
+    expect(a.y).toBeCloseTo(b.y, digits)
+    expect(a.z).toBeCloseTo(b.z, digits)
+  }
+  const crossOf = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) =>
+    ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x })
+
+  it('says each rest as a seat a frame can fill, in order, taking a cigar and nothing else', () => {
+    for (const rests of ASHTRAY_RESTS) {
+      const made = makeWith(standInScene().scene, { rests })
+      expect(made.seats.map(seat => seat.name)).toEqual(made.rests.map((_, index) => restSeatName(index)))
+      for (const seat of made.seats) {
+        expect(isDecorSeat(seat), seat.name).toBe(true)
+        expect(seatTakes(seat, { word: 'cigar', role: 'beside-header' }), seat.name).toBe(true)
+        expect(seatTakes(seat, { word: 'pen', role: 'tool' }), seat.name).toBe(false)
+        expect(seat.asks, seat.name).toBeUndefined()
+      }
+      made.dispose()
+      expect(made.seats).toEqual([])
+    }
+  })
+
+  it('lays a lit cigar where cigarInRest lays it, its foot over the bowl, its head out past the rim, its own z out of the desk', () => {
+    const made = makeWith(standInScene().scene, { rests: 'four' })
+    made.update(0.016, 1)
+    made.seats.forEach((seat, index) => {
+      const rest = made.rests[index]!
+      // A lit robusto, part smoked: the cigar's own length as it burns down.
+      for (const length of [9.5, 11, 12.7]) {
+        const box = boxOf(CIGAR_DEFAULT_VITOLA, true, length)
+        const frame = seatFrame(seat, box)
+        expect(frame.size, seat.name).toBeCloseTo(1, 12)
+        const laid = cigarInRest(rest, { length, radius: ROBUSTO.radius })!
+        near(frame.at, laid)
+        // Along the rest toward the bowl; across it in the desk's plane; out of the desk.
+        near(frame.x, { x: Math.cos(rest.toward), y: Math.sin(rest.toward), z: 0 })
+        near(frame.z, { x: 0, y: 0, z: 1 })
+        // Its lit foot `FOOT_OVER` in from the bowl's lip, whatever is left of it.
+        const foot = Math.hypot(laid.x + frame.x.x * length / 2, laid.y + frame.x.y * length / 2)
+        expect(foot).toBeCloseTo(ASHTRAY.lip - FOOT_OVER, 9)
+      }
+      // Whole, its cut foot lies as far in as a lit one's box reaches.
+      const whole = seatFrame(seat, boxOf(CIGAR_DEFAULT_VITOLA, false))
+      expect(whole.size).toBeCloseTo(1, 12)
+      const footAt = { x: whole.at.x + whole.x.x * cigarLength(CIGAR_DEFAULT_VITOLA) / 2, y: whole.at.y + whole.x.y * cigarLength(CIGAR_DEFAULT_VITOLA) / 2, z: whole.at.z }
+      near(footAt, seat.at)
+      expect(whole.at.z - cigarRadius(CIGAR_DEFAULT_VITOLA)).toBeCloseTo(rest.at.z, 9)
+    })
+    made.dispose()
+  })
+
+  it('holds a robusto at its own size lit or whole, and every vitola at the room a robusto takes across, whatever its length', () => {
+    const made = makeWith(standInScene().scene)
+    const seat = made.seats[0]!
+    const robusto = 2 * cigarRadius(CIGAR_DEFAULT_VITOLA) + CIGAR_BOX.across
+    for (const vitola of CIGAR_VITOLAS) {
+      const lit = seatFrame(seat, boxOf(vitola, true)).size
+      const whole = seatFrame(seat, boxOf(vitola, false)).size
+      expect(whole, vitola).toBeCloseTo(lit, 12)
+      expect(whole, vitola).toBeCloseTo(robusto / (2 * cigarRadius(vitola) + CIGAR_BOX.across), 12)
+      // Never far from its own size: the stoutest a little smaller, the slimmest a little larger.
+      expect(whole, vitola).toBeGreaterThan(0.9)
+      expect(whole, vitola).toBeLessThan(1.15)
+    }
+    expect(seatFrame(seat, boxOf('robusto', false)).size).toBeCloseTo(1, 12)
+    made.dispose()
+  })
+
+  it('carries its seats as it is lifted, carried and tipped, so a cigar resting in it goes with it', () => {
+    const { scene } = standInScene({ calm: true })
+    const made = makeWith(scene, { rests: 'four' })
+    made.update(0.016, 1)
+    const resting = made.seats
+    made.carried(true)
+    made.update(0.016, 2)
+    const carried = made.seats
+    const tilt = ASHTRAY_HOLD.tilt
+    carried.forEach((seat, index) => {
+      const was = resting[index]!
+      // Its own z tips toward the viewer as the ashtray does.
+      near(crossOf(seat.right!, seat.up!), { x: 0, y: Math.sin(tilt), z: Math.cos(tilt) })
+      // Raised as high as the ashtray is, and turned as it is.
+      const y = was.at.y, z = was.at.z + ASHTRAY_DROP
+      near(seat.at, { x: was.at.x, y: y * Math.cos(-tilt) - z * Math.sin(-tilt), z: y * Math.sin(-tilt) + z * Math.cos(-tilt) + ASHTRAY_HOLD.carried - ASHTRAY_DROP })
+    })
+    made.carried(false)
+    made.update(0.016, 3)
+    made.seats.forEach((seat, index) => near(seat.at, resting[index]!.at))
+    made.dispose()
+  })
+
+  it('lays the shadow under a cigar laid in a rest itself, on the desk past its rim and none in its bowl; carried, it lets go', () => {
+    const { scene } = standInScene({ calm: true })
+    const made = makeWith(scene, { rests: 'four', made: 'glass' })
+    made.update(0.016, 1)
+    /** The shadow in each rest, and what turns it along its rest. */
+    const turned = (parent: Node3D): Node3D[] => parent.children.filter(child => child.label === ASHTRAY_REST_SHADOW)
+    const deskTurned = turned(deskOf(made).children.find(child => child.label === ASHTRAY_REST_SHADOWS)!)
+    expect(deskTurned).toHaveLength(4)
+    expect(turned(heldOf(made))).toHaveLength(0)
+    const onDesk = deskTurned.map(one => one.children[0]!)
+    expect(onDesk.every(node => !node.visible)).toBe(true)
+    made.seated?.(restSeatName(1), 'cigar')
+    made.update(0.016, 2)
+    expect(onDesk.map(node => node.visible)).toEqual([false, true, false, false])
+    // Along its rest, out from the middle, past the rim, a breath over the desk.
+    const rest = made.rests[1]!
+    const out = rest.toward + Math.PI
+    const along = (node: Node3D): number => node.position.x * Math.cos(out) + node.position.y * Math.sin(out)
+    expect(along(deskTurned[1]!) - (RESTED_UNDER.desk.to - RESTED_UNDER.desk.from) / 2).toBeCloseTo(ASHTRAY.radius, 9)
+    expect(deskTurned[1]!.position.z).toBeGreaterThan(0)
+    expect(deskTurned[1]!.position.z).toBeLessThan(0.05)
+    expect(deskTurned[1]!.rotation.z).toBeCloseTo(out, 9)
+    // Turned along its rest, it still falls away from the key, as the ashtray's own does.
+    const fall = shadowFall(KEY_FROM, 1)
+    const layersOf = (shadow: Node3D) => meshesOf(shadow).map(quad => quad.position)
+    const last = layersOf(onDesk[1]!).at(-1)!
+    const inDesk = { x: last.x * Math.cos(out) - last.y * Math.sin(out), y: last.x * Math.sin(out) + last.y * Math.cos(out) }
+    expect(inDesk.x * fall.x + inDesk.y * fall.y).toBeGreaterThan(0)
+    // A full shadow, even under heavy glass: a cigar is not glass.
+    const strongest = (shadow: Node3D): number => Math.max(...meshesOf(shadow).map(mesh => Number((mesh.material as Made).options['alpha'])))
+    const own = deskOf(made).children.find(child => child.label !== 'journal:ashtray:held' && child.label !== ASHTRAY_REST_SHADOWS)!
+    expect(strongest(onDesk[1]!)).toBeGreaterThan(strongest(own) * 2)
+    // Every cigar reaches past the desk's strip, burned down to its shortest
+    // (its leaf alone, four fifths of it left, drawn at a robusto's room across).
+    const reach = Math.min(...CIGAR_VITOLAS.map(vitola => cigarLength(vitola) * 0.78 * REST_ROOM.y / (2 * cigarRadius(vitola) + CIGAR_BOX.across)))
+    expect(RESTED_UNDER.desk.to).toBeLessThan(ASHTRAY.lip - FOOT_OVER + reach)
+    made.carried(true)
+    made.update(0.016, 3)
+    expect(onDesk[1]!.visible).toBe(false)
+    made.carried(false)
+    made.update(0.016, 4)
+    expect(onDesk[1]!.visible).toBe(true)
+    made.seated?.(restSeatName(1), null)
+    made.update(0.016, 5)
+    expect(onDesk.every(node => !node.visible)).toBe(true)
+    made.dispose()
+  })
+
+  it('measures its rests by the cigar\'s box as the cigar says it, from the one form', () => {
+    expect(CIGAR_BOX).toEqual({ past: 0.5, across: 2.4 })
+    expect(REST_ROOM.x).toBeGreaterThan(Math.max(...CIGAR_VITOLAS.map(vitola => cigarLength(vitola) + 2 * CIGAR_BOX.past)))
+    expect(REST_ROOM.y).toBeCloseTo(2 * ROBUSTO.radius + CIGAR_BOX.across, 12)
+    // The stoutest cigar the form has lies in a rest.
+    const stoutest = Math.max(...CIGAR_VITOLAS.map(vitola => cigarRadius(vitola)))
+    expect(cigarInRest(ashtrayRests('two')[0]!, { length: 15, radius: stoutest })).not.toBeNull()
+  })
+})
 
 describe('the ashtray\'s words', () => {
   const locales = shippedLocales(paths.catalogs)

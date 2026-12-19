@@ -1,83 +1,49 @@
 // revolucionstyle.com/decor/artifacts/cigar/cigar-shapes.ts
 //
-// THE CIGAR'S MEASURE: what each vitola is, and the outlines the lathe turns.
-// Pure numbers, no renderer, nothing kept.
+// THE CIGAR'S MEASURE: where on the one cigar form its parts lie, and the
+// outlines the lathe turns. Pure numbers, no renderer, nothing kept.
 //
-// One unit is a centimetre. A vitola is a length in inches and a ring gauge
-// in 64ths of an inch, as a cigar is sold; a pointed head (belicoso, torpedo,
-// perfecto) tapers over a length of its own. The cigar is shown LIT and part
-// smoked: what is left of the leaf, then the ash, which holds the shape of the
-// leaf it was until it falls.
+// One unit is a centimetre. WHAT A VITOLA IS is no longer said here: the one
+// size table, the one outline and the one wrapper-to-leaf reader are the
+// cigar form's (revolucionstyle.com/cigar/cigar-form.ts, W3-R06), and this
+// cigar is turned from them (W3-R11): its length and gauge are the trade's,
+// its round cap or pointed head and a perfecto's belly are the form's
+// outline, so the cigar on the desk, the cigars in the humidor, the chart
+// inside its lid and the flat pages are one cigar drawn four ways. What is
+// said here is only what the cigar ARTIFACT adds to the form: where its
+// bands lie, how far it has burned, its ash, its ember.
+//
+// The cigar is LIT and part smoked (the cigar of this smoke): what is left
+// of the leaf, then the ash, which holds the shape of the leaf it was until
+// it falls. Or it is WHOLE (`lit` false): a cigar lying in a box, its foot
+// cut flat, nothing burned.
 //
 // THE LOOK RULES OF 2026-12-05 live here as shapes:
 //   · the ash end is FLAT: blunt, the cigar's width all the way, ending in a
 //     flat, slightly dished face (`ashProfile`);
 //   · two bands, the Hypercomb band and the narrow Revolución band just below
 //     it, at a fixed distance from the head whatever the vitola
-//     (`CigarMeasure.band`, `.second`).
+//     (`CigarMeasure.band`, `.second`), as wide as the band part paints them
+//     (decor/kit/parts/band, `HOUSE_BAND_WIDTH`).
 //
-// The cigar lies along its own X axis, the head at -X and the lit foot at +X,
+// The cigar lies along its own X axis, the head at -X and the foot at +X,
 // centred on its node.
 
-import type { LatheRing } from '../../kit/lathe.js'
+import type { LatheArrays, LatheDisplace, LatheRing } from '../../kit/lathe.js'
 import { ringNoise, seeded } from '../../kit/lathe.js'
-import { MATERIAL_TINT } from '../../look/journal-look.js'
+import { HOUSE_BAND_WIDTH } from '../../kit/parts/band/band.js'
+import {
+  CIGAR_DEFAULT_VITOLA, CIGAR_VITOLA_SIZES, cigarHeadLength, cigarLength, cigarOutline, cigarRadius, cigarRadiusAt,
+  type CigarVitola,
+} from '../../../cigar/cigar-form.js'
 
-/** Every vitola the cigar can stand as, by the word the vitola seal folds to
- *  (cigar-words.ts `foldValue` of 'Petit corona' is 'petit-corona'). */
-export const CIGAR_VITOLAS = [
-  'petit-corona', 'corona', 'robusto', 'toro', 'gordo', 'churchill',
-  'lonsdale', 'lancero', 'panatela', 'belicoso', 'torpedo', 'perfecto',
-] as const
-export type CigarVitola = (typeof CIGAR_VITOLAS)[number]
-
-/** One vitola as it is sold. */
-export interface CigarVitolaSize {
-  /** Inches, head to foot, before it was lit. */
-  readonly inches: number
-  /** Ring gauge: the width across in 64ths of an inch. */
-  readonly ring: number
-  /** How long a pointed head tapers, in centimetres; 0 for a round cap. */
-  readonly taper: number
-  /** How much the middle swells over the ends (a perfecto's belly). */
-  readonly belly: number
-}
-
-/** The nine wrapper shades, lightest to darkest, by the wrapper seal's word:
- *  the kit's leaf tints (look/journal-look.ts `MATERIAL_TINT.leaf`). */
-export const CIGAR_SHADES = Object.freeze(Object.keys(MATERIAL_TINT.leaf) as (keyof typeof MATERIAL_TINT.leaf)[])
-export type CigarShade = keyof typeof MATERIAL_TINT.leaf
-
-/** The shade the kit's leaf is made in when nothing else is asked for. */
-export const CIGAR_DEFAULT_SHADE: CigarShade = 'habano'
-
-/** Is this word one of the nine shades? */
-export const isCigarShade = (word: unknown): word is CigarShade =>
-  typeof word === 'string' && Object.hasOwn(MATERIAL_TINT.leaf, word)
-
-/** The sizes the trade sells each vitola at, near enough to read as itself. */
-export const CIGAR_VITOLA_SIZES: Readonly<Record<CigarVitola, CigarVitolaSize>> = Object.freeze({
-  'petit-corona': { inches: 4.5, ring: 42, taper: 0, belly: 0 },
-  'corona': { inches: 5.5, ring: 42, taper: 0, belly: 0 },
-  'robusto': { inches: 5, ring: 50, taper: 0, belly: 0 },
-  'toro': { inches: 6, ring: 52, taper: 0, belly: 0 },
-  'gordo': { inches: 6, ring: 60, taper: 0, belly: 0 },
-  'churchill': { inches: 7, ring: 47, taper: 0, belly: 0 },
-  'lonsdale': { inches: 6.5, ring: 42, taper: 0, belly: 0 },
-  'lancero': { inches: 7.5, ring: 38, taper: 0, belly: 0 },
-  'panatela': { inches: 6, ring: 34, taper: 0, belly: 0 },
-  'belicoso': { inches: 5.5, ring: 52, taper: 1.8, belly: 0 },
-  'torpedo': { inches: 6.125, ring: 52, taper: 2.3, belly: 0 },
-  'perfecto': { inches: 5, ring: 48, taper: 1.9, belly: 0.09 },
-})
-
-export const CIGAR_DEFAULT_VITOLA: CigarVitola = 'robusto'
-
-/** Is this word a vitola the cigar can stand as? */
-export const isCigarVitola = (word: unknown): word is CigarVitola =>
-  typeof word === 'string' && (CIGAR_VITOLAS as readonly string[]).includes(word)
-
-const CM_PER_INCH = 2.54
+// What a vitola and a shade are, from the one form: said here again so what
+// reads the cigar's measure reads them where it always has.
+export {
+  CIGAR_DEFAULT_SHADE, CIGAR_DEFAULT_VITOLA, CIGAR_SHADES, CIGAR_TIP, CIGAR_VITOLAS, CIGAR_VITOLA_SIZES,
+  isCigarShade, isCigarVitola, pointedEase, pointedHead,
+  type CigarShade, type CigarVitola, type CigarVitolaSize,
+} from '../../../cigar/cigar-form.js'
 
 /** How much of the cigar has burned to ash, and the most and least ash it
  *  carries: a long cigar's ash is long, and no ash holds past three
@@ -88,14 +54,10 @@ const ASH_MOST = 3.2
 /** What is lost to the air as it burns, beyond what the ash keeps. */
 const BURNED_AWAY = 0.02
 
-/** The main band starts this far from the head (past the taper of a
- *  pointed one), and is this wide; the second band follows a hair after it.
- *  Both are the label's artwork as ruled (D-7): their widths are not the
- *  journal's to change. */
+/** The main band starts this far from the head (past the taper of a pointed
+ *  one). Its width and the second band's are the band part's (D-7): the
+ *  label's artwork as ruled, not the journal's to change. */
 const BAND_FROM_HEAD = 2
-const BAND_WIDE = 1.8
-const SECOND_GAP = 0.12
-const SECOND_WIDE = 0.6
 
 /** The wrapper leaf is wound on in a spiral: where its lap starts (in turns
  *  around), and one turn for this many centimetres of the roll. Paint and
@@ -108,15 +70,18 @@ const LAP_STEP = 0.017
 /** The cigar's measure, as one vitola, laid along X and centred. */
 export interface CigarMeasure {
   readonly vitola: CigarVitola
-  /** The radius of the roll. */
+  /** Whether it is lit: part smoked, with its ash. Unlit, it is whole. */
+  readonly lit: boolean
+  /** The radius of the roll where it is widest: half its ring gauge. */
   readonly radius: number
-  /** Where the head is, where the leaf burns to, where the ash ends. */
+  /** Where the head is, where the leaf ends (the burn line, or the cut
+   *  foot), where the cigar ends (the ash's end, or the foot). */
   readonly head: number
   readonly burn: number
   readonly end: number
-  /** How long the ash is. */
+  /** How long the ash is: nothing for a whole cigar. */
   readonly ash: number
-  /** How long the head's cap (round) or taper (pointed) runs. */
+  /** How long the head's cap (round) or taper (pointed) runs: the form's. */
   readonly cap: number
   readonly pointed: boolean
   readonly belly: number
@@ -127,48 +92,65 @@ export interface CigarMeasure {
   readonly lapTurns: number
 }
 
-/** The measure of a vitola, lit and part smoked. */
-export function cigarMeasure(vitola: CigarVitola): CigarMeasure {
+/** The measure of a vitola: lit and part smoked, or whole. */
+export function cigarMeasure(vitola: CigarVitola, lit = true): CigarMeasure {
   const size = CIGAR_VITOLA_SIZES[vitola] ?? CIGAR_VITOLA_SIZES[CIGAR_DEFAULT_VITOLA]
-  const length = size.inches * CM_PER_INCH
-  const radius = (size.ring / 64) * CM_PER_INCH / 2
-  const ash = Math.max(ASH_LEAST, Math.min(ASH_MOST, length * SMOKED))
-  const leaf = length * (1 - SMOKED - BURNED_AWAY)
+  const shown: CigarVitola = CIGAR_VITOLA_SIZES[vitola] ? vitola : CIGAR_DEFAULT_VITOLA
+  const length = cigarLength(shown)
+  const radius = cigarRadius(shown)
+  const ash = lit ? Math.max(ASH_LEAST, Math.min(ASH_MOST, length * SMOKED)) : 0
+  const leaf = lit ? length * (1 - SMOKED - BURNED_AWAY) : length
   const head = -(leaf + ash) / 2
   const burn = head + leaf
-  const pointed = size.taper > 0
-  const cap = pointed ? size.taper : radius * 0.92
+  const cap = cigarHeadLength(shown)
   const bandFrom = head + Math.max(BAND_FROM_HEAD, cap + 0.6)
-  const bandTo = bandFrom + BAND_WIDE
-  const secondFrom = bandTo + SECOND_GAP
+  const bandTo = bandFrom + HOUSE_BAND_WIDTH.hive
+  const secondFrom = bandTo + HOUSE_BAND_WIDTH.gap
   return {
-    vitola,
+    vitola: shown,
+    lit,
     radius,
     head,
     burn,
     end: burn + ash,
     ash,
     cap,
-    pointed,
+    pointed: size.taper > 0,
     belly: size.belly,
     band: { from: bandFrom, to: bandTo },
-    second: { from: secondFrom, to: secondFrom + SECOND_WIDE },
+    second: { from: secondFrom, to: secondFrom + HOUSE_BAND_WIDTH.second },
     lapTurns: leaf / LAP_CM_PER_TURN,
   }
 }
 
-/** The room the cigar takes, centred on its node: its length and a little
- *  over, and room above and below for the ember's glow. */
+/** How much room the cigar takes across, over its own gauge: above and
+ *  below for the ember's glow (`y`), in front and behind (`z`). The same
+ *  lit or whole, so a seat gives a cigar one room either way. */
+export const CIGAR_ROOM_ACROSS = Object.freeze({ y: 2.4, z: 1.2 })
+/** How much room a lit cigar takes past its length: its ash's glow. */
+export const CIGAR_ROOM_LIT = 1
+
+/** The room the cigar takes, centred on its node. Along it: its length,
+ *  and a little over when lit (`CIGAR_ROOM_LIT`); whole, exactly the
+ *  form's length (cigar-form.ts `cigarLength`), so a holder that gives it
+ *  a room that long holds it at true scale. Across: its gauge and the same
+ *  room for the glow lit or whole (`CIGAR_ROOM_ACROSS`), so a rest given
+ *  a robusto's room holds a robusto at true scale whether it is lit. */
 export function cigarExtent(measure: CigarMeasure): { readonly x: number; readonly y: number; readonly z: number } {
-  return { x: measure.end - measure.head + 1, y: measure.radius * 2 + 2.4, z: measure.radius * 2 + 1.2 }
+  const across = measure.radius * 2
+  return {
+    x: measure.end - measure.head + (measure.lit ? CIGAR_ROOM_LIT : 0),
+    y: across + CIGAR_ROOM_ACROSS.y,
+    z: across + CIGAR_ROOM_ACROSS.z,
+  }
 }
 
-/** The roll's radius at `x` along the body: the cigar's own, swelled in the
- *  middle where the vitola has a belly. */
+/** The roll's radius at `x` along the body: the form's outline there (a
+ *  perfecto drawn in toward both ends, a pointed head tapering), measured
+ *  from the very end of the head. Past the leaf it is the leaf's last. */
 export function radiusAt(measure: CigarMeasure, x: number): number {
-  if (!measure.belly) return measure.radius
-  const t = Math.max(0, Math.min(1, (x - measure.head) / (measure.burn - measure.head)))
-  return measure.radius * (1 + measure.belly * (Math.sin(Math.PI * t) - 0.5))
+  const along = Math.max(0, Math.min(measure.burn - measure.head, x - measure.head))
+  return cigarRadiusAt(measure.vitola, along)
 }
 
 // ── outlines ──────────────────────────────────────────────────────────
@@ -182,64 +164,15 @@ export const CIGAR_SEGMENTS = Object.freeze({
   low: { leaf: 56, round: 32, rings: 48 },
 } as const)
 
-/** How wide a pointed head is at its very tip, as a part of the roll's
- *  radius: a torpedo or a belicoso comes to a point, rounded off, never to a
- *  needle and never to a dome. */
-export const CIGAR_TIP = 0.1
-
-/** How a pointed head fills out, from its tip (`s` 0) to the roll (`s` 1),
- *  as a part of the roll's radius: a cone that eases into the roll, steep at
- *  the tip and level where it meets the body, so it reads as a point. The
- *  higher `ease`, the more of the taper is spent easing into the roll. */
-export const pointedHead = (s: number, ease = 1.6): number => {
-  const t = Math.max(0, Math.min(1, s))
-  return CIGAR_TIP + (1 - CIGAR_TIP) * (1 - (1 - t) ** ease)
-}
-
-/** How steeply every pointed head leaves its tip, in radii of the roll for
- *  each centimetre along it: a torpedo's 2.3 cm taper at its ease. */
-const TIP_STEEP = (1 - CIGAR_TIP) * 1.6 / 2.3
-
-/** The ease of a pointed head `cap` centimetres long: a point at the same
- *  angle whatever its length, so a short taper (a belicoso's) is a cone
- *  nearly all the way and never swells into a dome, and a long one (a
- *  torpedo's) spends more of its length easing into the roll. */
-export const pointedEase = (cap: number): number =>
-  Math.max(1.15, Math.min(1.6, TIP_STEEP * cap / (1 - CIGAR_TIP)))
-
-/** The body: the head (a round cap, or a pointed taper closed to a point),
- *  then the roll out to the burn line. */
+/** The body: the form's outline, head first, laid along X from the head.
+ *  Lit, it stops open at the burn line (the ash goes on from there); whole,
+ *  it runs to its foot and is closed flat there, as a cut foot is. */
 export function bodyProfile(measure: CigarMeasure, rings: number = CIGAR_SEGMENTS.high.rings): LatheRing[] {
-  const out: LatheRing[] = []
-  const { head, cap, burn } = measure
-  const steps = 12
-  if (measure.pointed) {
-    // The tip: a little round end, as a roller closes a point with a twist
-    // of leaf, then the cone out to the roll.
-    const tip = CIGAR_TIP * radiusAt(measure, head)
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * (Math.PI / 2)
-      out.push({ x: head - tip * Math.cos(a), r: tip * Math.sin(a) })
-    }
-    const ease = pointedEase(cap)
-    for (let i = 0; i <= steps; i++) {
-      const s = i / steps
-      const x = head + cap * s
-      out.push({ x, r: radiusAt(measure, x) * pointedHead(s, ease) })
-    }
-  } else {
-    // A quarter of an ellipse, closed at the very end.
-    for (let i = 0; i <= steps; i++) {
-      const a = (i / steps) * (Math.PI / 2)
-      const x = head + cap * (1 - Math.cos(a))
-      out.push({ x, r: radiusAt(measure, x) * Math.sin(a) })
-    }
-  }
-  const from = head + cap
-  const step = Math.max(0.09, (burn - from) / Math.max(8, rings))
-  for (let x = from + step; x < burn - step * 0.25; x += step) out.push({ x, r: radiusAt(measure, x) })
-  out.push({ x: burn, r: radiusAt(measure, burn) })
-  return out
+  const outline = cigarOutline(measure.vitola, {
+    steps: 12, rings,
+    ...(measure.lit ? { until: measure.burn - measure.head } : {}),
+  })
+  return outline.map(ring => ({ x: measure.head + ring.x, r: ring.r }))
 }
 
 /** How far down the leaf's picture each ring of the body is (0 head, 1
@@ -261,6 +194,39 @@ export function bodyV(profile: readonly LatheRing[]): (x: number) => number {
     }
     return 1
   }
+}
+
+/** How far proud of the roll's own end a whole cigar's foot face lies, in
+ *  centimetres: a hair, so it is drawn over it and never through it. */
+export const CIGAR_FOOT_PROUD = 0.004
+
+/**
+ * THE FACE OF A CUT FOOT: a whole cigar's foot as its own disc, a hair
+ * proud of the roll's end (`CIGAR_FOOT_PROUD`) and facing out along +x,
+ * its rim the roll's own rim point for point (`rim` displaced as the leaf
+ * is, with the same `segments` round), so nothing of the roll shows past
+ * it. Its picture is laid flat across it, the foot's disc in the middle of
+ * the picture, its rim on the picture's edge (cigar-paint.ts
+ * `paintFootFace`). Wound counter-clockwise seen from the foot.
+ */
+export function footArrays(measure: CigarMeasure, rim: number, segments: number, displace?: LatheDisplace): LatheArrays {
+  const around = Math.max(3, Math.floor(segments))
+  const x = measure.end + CIGAR_FOOT_PROUD
+  const count = around + 1
+  const positions = new Float32Array(count * 3), normals = new Float32Array(count * 3), uvs = new Float32Array(count * 2)
+  const indices = new Uint32Array(around * 3)
+  positions.set([x, 0, 0], 0)
+  uvs.set([0.5, 0.5], 0)
+  for (let j = 0; j < count; j++) normals.set([1, 0, 0], j * 3)
+  for (let j = 0; j < around; j++) {
+    const angle = (j / around) * Math.PI * 2
+    const r = Math.max(0, displace ? displace(measure.end, angle, rim) : rim)
+    positions.set([x, r * Math.cos(angle), r * Math.sin(angle)], (j + 1) * 3)
+    const k = rim > 0 ? r / rim : 0
+    uvs.set([0.5 + 0.5 * k * Math.cos(angle), 0.5 - 0.5 * k * Math.sin(angle)], (j + 1) * 2)
+    indices.set([0, 1 + j, 1 + ((j + 1) % around)], j * 3)
+  }
+  return { positions, normals, uvs, indices }
 }
 
 /** The body's surface: the leaf's lap is a real step that winds round it,

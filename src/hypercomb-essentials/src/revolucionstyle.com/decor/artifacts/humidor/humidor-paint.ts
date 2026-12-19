@@ -1,29 +1,23 @@
 // revolucionstyle.com/decor/artifacts/humidor/humidor-paint.ts
 //
 // WHAT IS PAINTED ON THE HUMIDOR'S FITTINGS, beside its chart
-// (humidor-chart.ts): the brass plate on its lid, the face of its
-// hygrometer, the paper band each cigar in it wears, and the paper tag a
-// cigar shows when it is pointed at or stepped to.
+// (humidor-chart.ts): the brass plate on its lid and the face of its
+// hygrometer. The cigars in it are the cigar artifact, which wears its own
+// band, and the tag a cigar shows when it is pointed at or stepped to is the
+// kit's (kit/parts/tag): neither is painted here (W3-R11).
 //
 //   the plate    brushed brass, an engraved double rule, a lozenge between
 //                two sprigs: no word, so it reads the same in every language
 //   the dial     a cream face, a tick at every two points of humidity and a
 //                longer one at every ten, the band a cigar keeps well in
 //                (65 to 72) laid in brass; no figure, for the same reason
-//   a band       paper, a brass rule at each edge, the maker's initials in
-//                ink where the band faces up out of the box
-//   a tag        paper, the cigar's name in the hand and what is pencilled
-//                under its card in the drawer (where it came from, its
-//                measure, who else smoked it and said so), every line laid
-//                out whole (kit/text-layout.ts): nothing is cut
 //
 // Every colour is a material's own tint (look/journal-look.ts
-// `MATERIAL_TINT`): the plate is brass, the face and the paper are paper,
-// what is written on them is ink. The same by day and in the evening.
+// `MATERIAL_TINT`): the plate is brass, the face is paper, what is
+// written on it is ink. The same by day and in the evening.
 
-import type { Ctx2D, PaintCanvas } from '../../kit/canvas-texture.js'
-import { canvasMeasurer, layoutText, textFont, type TextLayout } from '../../kit/text-layout.js'
-import { MATERIAL_TINT, deepen, fontOf, mix, soften } from '../../look/journal-look.js'
+import type { Ctx2D } from '../../kit/canvas-texture.js'
+import { MATERIAL_TINT, deepen, mix, soften } from '../../look/journal-look.js'
 import { seeded } from '../../kit/lathe.js'
 
 const BRASS = MATERIAL_TINT.brass
@@ -165,114 +159,4 @@ export function paintDial(ctx: Ctx2D, size: number): void {
   ctx.beginPath()
   ctx.arc(c, c, size * 0.04, 0, Math.PI * 2)
   ctx.fill()
-}
-
-/** A maker's initials, as a band carries them: the first letter of each of
- *  its first two words, in capitals. Empty for no maker. */
-export function bandInitials(maker: string): string {
-  const words = maker.trim().split(/\s+/).filter(word => /[\p{L}\p{N}]/u.test(word))
-  return words.slice(0, 2).map(word => [...word.replace(/^[^\p{L}\p{N}]+/u, '')][0] ?? '').join('').toLocaleUpperCase()
-}
-
-/** Where along a band's picture (once round the cigar) its face is: the
- *  part of it that faces up out of the box and a little toward the room. */
-export const BAND_FACE = 0.3
-/** The ring a band's letters are drawn narrow for: the middle of the twelve. */
-export const BAND_SQUEEZE_RING = 50
-
-/**
- * A cigar's band, painted once round: paper, a brass rule at each edge, and
- * the maker's initials in ink at its face (`BAND_FACE`) and again opposite,
- * so a cigar turned over still shows them. `squeeze` is how much narrower a
- * letter is drawn than it is tall, so it stands upright once wrapped round.
- */
-export function paintBand(ctx: Ctx2D, width: number, height: number, initials: string, squeeze = 1): void {
-  const ground = ctx.createLinearGradient(0, 0, 0, height)
-  ground.addColorStop(0, PAPER.sheet)
-  ground.addColorStop(1, PAPER.fibre)
-  ctx.fillStyle = ground
-  ctx.fillRect(0, 0, width, height)
-  const rule = Math.max(1, height * 0.12)
-  ctx.fillStyle = BRASS.base
-  ctx.fillRect(0, 0, width, rule)
-  ctx.fillRect(0, height - rule, width, rule)
-  if (!initials) return
-  ctx.fillStyle = INK
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.font = fontOf({ family: 'serif', size: 1, weight: 600, line: 1 }, Math.round(height * 0.5))
-  for (const at of [BAND_FACE, BAND_FACE + 0.5]) {
-    ctx.save()
-    ctx.translate(width * (at % 1), height / 2)
-    ctx.scale(squeeze, 1)
-    ctx.fillText(initials, 0, height * 0.03)
-    ctx.restore()
-  }
-}
-
-/** A tag's words: the cigar's name, and what is pencilled under its card. */
-export interface TagWords {
-  readonly name: string
-  readonly note?: string
-}
-
-/** How a tag is laid out: its size in px, and its lines. */
-export interface TagLayout {
-  readonly width: number
-  readonly height: number
-  readonly pad: number
-  readonly name: TextLayout
-  readonly note: TextLayout | null
-  readonly nameFont: string
-  readonly noteFont: string
-  readonly nameLine: number
-  readonly noteLine: number
-}
-
-/** The type a tag is written in, at `pxPerRem`: the name in the hand, what
- *  is pencilled under it in the caption's italic. */
-export function tagLayout(ctx: Ctx2D, words: TagWords, width: number, pxPerRem: number): TagLayout {
-  const measurer = canvasMeasurer(ctx)
-  const nameFont = textFont('hand', pxPerRem)
-  const noteFont = textFont('caption', pxPerRem)
-  const pad = Math.round(pxPerRem * 0.7)
-  const measure = width - 2 * pad
-  const name = layoutText(words.name, nameFont, measure, measurer)
-  const note = words.note ? layoutText(words.note, noteFont, measure, measurer) : null
-  const height = Math.ceil(pad * 2 + name.lines.length * nameFont.line + (note ? note.lines.length * noteFont.line + pad * 0.4 : 0))
-  return { width, height, pad, name, note, nameFont: nameFont.font, noteFont: noteFont.font, nameLine: nameFont.line, noteLine: noteFont.line }
-}
-
-/**
- * A paper tag: the sheet, a deeper edge, and every line of the name and of
- * the note, whole. The canvas is sized to what it holds.
- */
-export function paintTag(made: PaintCanvas, words: TagWords, width: number, pxPerRem: number): TagLayout {
-  const layout = tagLayout(made.ctx, words, width, pxPerRem)
-  made.canvas.width = layout.width
-  made.canvas.height = layout.height
-  const ctx = made.ctx
-  const { pad } = layout
-  const ground = ctx.createLinearGradient(0, 0, 0, layout.height)
-  ground.addColorStop(0, PAPER.sheet)
-  ground.addColorStop(1, mix(PAPER.sheet, PAPER.fibre, 0.6))
-  ctx.fillStyle = ground
-  ctx.fillRect(0, 0, layout.width, layout.height)
-  line(ctx, PAPER.edge, Math.max(1, pad * 0.18), 1, () => ctx.rect(0, 0, layout.width, layout.height))
-  const write = (lines: TextLayout, font: string, step: number, top: number, colour: string): number => {
-    ctx.font = font
-    ctx.fillStyle = colour
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'alphabetic'
-    if ('letterSpacing' in ctx) (ctx as { letterSpacing: string }).letterSpacing = `${lines.tracking}px`
-    let y = top
-    for (const one of lines.lines) {
-      y += step
-      ctx.fillText(one.text, pad + one.inset, y - step * 0.28)
-    }
-    return y
-  }
-  let y = write(layout.name, layout.nameFont, layout.nameLine, pad, INK)
-  if (layout.note) y = write(layout.note, layout.noteFont, layout.noteLine, y + pad * 0.4, MATERIAL_TINT.ink.sepia)
-  return layout
 }
