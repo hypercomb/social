@@ -2477,13 +2477,16 @@ describe('a staged presentation is the root, on a phone and on a desktop (jwize 
     try { run() } finally { vi.unstubAllGlobals() }
   }
 
-  it('shows the name, the line and the published hive in place, and no search button', () => {
+  it('shows the published hive in place, edge to edge: no name bar, no switch, no search button', () => {
     let hero!: HTMLElement
     phone(() => { hero = draw({ presentation: 'https://protocol.hypercomb.com/' }).hero })
     const front = hero.querySelector('.front') as HTMLElement
     expect(front.hidden).toBe(false)
-    expect(front.querySelector('h1')?.textContent).toBe('hypercomb')
-    expect(front.querySelector('.front-words p')?.textContent).toBe('an open protocol for humanity')
+    // EDGE TO EDGE (jwize 2026-12-19): the presentation alone, the name kept as the frame's title.
+    expect(front.children.length).toBe(1)
+    expect(front.querySelector('h1')).toBeNull()
+    expect(document.documentElement.hasAttribute('data-hc-front')).toBe(true)
+    expect(document.querySelector('hc-shim-view-switch')).toBeNull()
     const frame = front.querySelector('iframe') as HTMLIFrameElement
     expect(frame.getAttribute('src')).toBe('https://protocol.hypercomb.com/')
     expect(frame.title).toBe('hypercomb: an open protocol for humanity')

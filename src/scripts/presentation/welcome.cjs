@@ -38,7 +38,10 @@ const compose = (doors) => ({
   // The root is the protocol presentation, shown in place from the published hive, on every screen (jwize 2026-11-11:
   // "for hypercomb.com on the mobile we are going to put the protocol presentation" · "the desktop also has the
   // presentation as the root").
-  presentation: 'https://protocol.hypercomb.com/',
+  // jwize 2026-12-19: "it could be the front page since it is simple" · "yes, make it front". The root opens on
+  // privacy and freedom of reach (the /reach tile; scripts/bridge/_privacy-reach/), whose last scene leads into the
+  // protocol presentation ("How it works"), which stays whole at protocol.hypercomb.com and as the tour below.
+  presentation: 'https://reach.hypercomb.com/',
   // /hosts remains the operator console. It is not a door on this front page.
   links: [
     // The tour is the protocol hive (jwize 2026-11-10).
