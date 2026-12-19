@@ -16,17 +16,23 @@
 // Home, End and letters (to search), and a press outside it is "that will
 // do". Escape is the scene's, which closes it (scene/seams/setting.ts).
 //
-// THE PICTURE is painted as numbers and laid on the card as an image where
-// the page can turn numbers into one (a canvas); where it cannot, the window
-// is drawn by the sheet from the same colours (`roomColours`): the ground
-// pooled and fallen to its corners, the desk band and the sheet on it.
+// THE CARD is the journal's one card (kit/parts/card/card.ts), dealt with
+// its picture window: each room is an answer that carries its picture
+// (`PickerItem.picture`), and the drawer hands each room's own card back as it
+// deals it (`dress`), so the chooser never looks for a card by its words.
+//
+// THE PICTURE is painted as numbers and laid in the card's window as an
+// image where the page can turn numbers into one (a canvas); where it cannot,
+// the window is drawn by the sheet from the same colours (`roomColours`): the
+// ground pooled and fallen to its corners, the desk band and the sheet on it.
 //
 // EVERY COLOUR IS A LOOK'S. A card's window reads each of its room's colours
 // from a custom property set on that card from the room's look; this file
 // writes no colour. The rest of the card is the panel's.
 
+import { CARD_CLASS, CARD_PICTURE_PROPERTY } from '../../kit/parts/card/card.js'
 import { openPickerPanel, placePickerPanel, type PickerPanel } from '../../kit/picker-panel/picker-panel.js'
-import { RADIUS, SPACE, rem, type Look } from '../../look/journal-look.js'
+import { SPACE, rem, type Look } from '../../look/journal-look.js'
 import { ROOM_PICTURE, paintRoomWindow, roomColours, type RoomColours } from './setting-picture.js'
 import { SETTING_KEYS, settingWord } from './setting-word.js'
 
@@ -64,8 +70,9 @@ export const ROOM_CARD_COLOURS = ['lit', 'ground', 'far', 'corner', 'lamp', 'sha
 /** The custom property one of a room's colours is set on its card under. */
 export const roomCardProperty = (colour: keyof RoomColours): string => `--hc-room-${colour.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}`
 
-/** The custom property the room's picture is laid on its card under. */
-export const ROOM_PICTURE_PROPERTY = '--hc-room-picture'
+/** The custom property the room's picture is laid on its card under: the
+ *  card's own picture, in its window. */
+export const ROOM_PICTURE_PROPERTY = CARD_PICTURE_PROPERTY
 
 /** How finely a card's picture is painted: twice the window's size on the page. */
 export const ROOM_WINDOW_PIXELS = Object.freeze({ width: 240, height: 140 })
@@ -80,8 +87,9 @@ const pct = (part: number): string => `${Math.round(part * 1000) / 10}%`
 /** One layer of a card's window: what is drawn, where, and how large. */
 interface WindowLayer { readonly image: string; readonly at: string; readonly size: string }
 
-/** The window on each room's card: above its name, the width of the card. The
- *  picture where one was laid; under it, the same picture drawn by the sheet. */
+/** The window on each room's card (the card's own, above its name, the width
+ *  of the card): its edge the room's desk, and under the picture where one was
+ *  laid, the same picture drawn by the sheet. */
 function roomSheet(): string {
   const C = `.${SETTING_CHOOSER_CLASS}-room`
   const p = ROOM_PICTURE
@@ -105,8 +113,7 @@ function roomSheet(): string {
     // pushing its neighbour off the row.
     `${C}{flex:1 1 0;flex-flow:row wrap;min-width:${rem(SPACE.xxl * 3)};max-width:min(100%,${rem(SPACE.xxl * 4.4)})}`,
     `.${SETTING_CHOOSER_CLASS}[data-in-sight] .hc-journal-picker-write{display:none}`,
-    `${C}::after{content:"";order:-1;flex-basis:100%;box-sizing:border-box;height:${rem(SPACE.xxl * 1.75)};`
-      + `margin-block-end:${rem(SPACE.sm)};border-radius:${RADIUS.control};border:${rem(SPACE.hair)} solid ${room('deskEdge')};`
+    `${C} .${CARD_CLASS}-window{border:${rem(SPACE.hair)} solid ${room('deskEdge')};box-shadow:none;`
       + `background-color:${room('ground')};background-repeat:no-repeat;`
       + `background-image:${layers.map(layer => layer.image).join(',')};`
       + `background-position:${layers.map(layer => layer.at).join(',')};`
@@ -151,27 +158,25 @@ export function openSettingChooser(ask: SettingChooserAsk): PickerPanel {
     host: ask.host,
     title: settingWord(SETTING_KEYS.title),
     label: settingWord(SETTING_KEYS.ask),
-    items: ask.rooms.map(one => ({ label: one.label, id: one.name })),
+    // Each room carries its picture, painted in its own look.
+    items: ask.rooms.map(one => ({ label: one.label, id: one.name, picture: roomPictureUrl(one.look) })),
     chosen: byName.has(ask.current) ? [ask.current] : [],
     one: true,
     typed: false,
     name: SETTING_CHOOSER_CLASS,
     chose: item => { if (item.id && byName.has(item.id)) ask.chose(item.id) },
     away: () => ask.away(),
+    // Each room's own card, as it is dealt: its colours, for the window the
+    // sheet draws under the picture.
+    dress: (item, card) => {
+      const one = byName.get(item.id)
+      if (!one) return
+      card.classList.add(`${SETTING_CHOOSER_CLASS}-room`)
+      card.dataset['room'] = one.name
+      const colours = roomColours(one.look)
+      for (const colour of ROOM_CARD_COLOURS) card.style.setProperty(roomCardProperty(colour), colours[colour])
+    },
   })
-  // Each card is dealt in the order the rooms were given: paint its window.
-  const cards = [...panel.element.querySelectorAll<HTMLButtonElement>('.hc-journal-picker-option')]
-  const byLabel = new Map(ask.rooms.map(one => [one.label, one]))
-  for (const card of cards) {
-    const one = byLabel.get(card.childNodes[0]?.textContent ?? '')
-    if (!one) continue
-    card.classList.add(`${SETTING_CHOOSER_CLASS}-room`)
-    card.dataset['room'] = one.name
-    const colours = roomColours(one.look)
-    for (const colour of ROOM_CARD_COLOURS) card.style.setProperty(roomCardProperty(colour), colours[colour])
-    const url = roomPictureUrl(one.look)
-    if (url) card.style.setProperty(ROOM_PICTURE_PROPERTY, `url("${url}")`)
-  }
   // A few rooms, one of them chosen, are all in sight: nothing to search for.
   // The chosen card has the focus, so putting the blank card away takes none.
   if (ask.rooms.length <= SETTING_ROOMS_IN_SIGHT && byName.has(ask.current)) panel.element.dataset['inSight'] = ''

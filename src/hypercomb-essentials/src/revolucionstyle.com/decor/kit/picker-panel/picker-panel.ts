@@ -15,16 +15,20 @@
 // the same way.
 //
 // THINGS YOU HANDLE, NOT A FORM (art direction, "Rich interaction, not work
-// UX"). Every answer is a paper card, nothing printed round it: its edge is
-// the paper's own, lit at the upper left where the window is and showing its
-// thickness at the lower right, with a soft shadow under it. A family is a
-// small hand dealt onto the felt, each card lying over a part of the one
-// before it at a turn of its own (the same turn every time, from its
-// identity), the family's name pencilled on the felt above it. Under the
-// pointer a card is picked up: it straightens, rises toward the eye and tips
-// toward the pointer, its shadow longer; pressed, it sits down. Chosen, a copy
-// of it flies to the sheet in an arc while the card itself is pressed into
-// the felt, a gilt frame printed on it and a wax tick on its corner.
+// UX"). Every answer is the journal's one paper card (kit/parts/card/card.ts),
+// nothing printed round it: its edge is the paper's own, lit at the upper
+// left where the window is and showing its thickness at the lower right, with
+// a soft shadow under it. A family is a small hand dealt onto the felt, each
+// card lying over a part of the one before it at a turn of its own (the same
+// turn every time, from its identity), the family's name pencilled on the
+// felt above it. Under the pointer a card is picked up: it straightens, rises
+// toward the eye and tips toward the pointer, its shadow longer; pressed, it
+// sits down. Chosen, a copy of it flies to the sheet in an arc while the card
+// itself is pressed into the felt, a gilt frame printed on it and a wax tick
+// on its corner. The card is the card's; the drawer only deals it: the hand
+// it lies in, the order it comes in, the copy that flies. An answer that
+// carries a picture is dealt with a window onto it (`PickerItem.picture`),
+// and a caller may dress each card as it is dealt (`PickerAsk.dress`).
 // Suggestions are the cards laid nearest, first in the drawer and laid apart,
 // each with where it came from pencilled on it like a note. With reduced
 // motion nothing travels, rises or tips: every change is a fade at the state
@@ -67,16 +71,25 @@
 // LOOK. Every colour is a role of the look (look/journal-look.ts), read
 // through the scene's CSS variables with the daylight value behind each one
 // for a host that sets none, or a material's own tint from the look (the
-// drawer's wood, its brass). No colour is written here.
+// drawer's wood, its brass), laid in the look's recipes (look/surfaces.ts:
+// its wood grain, its brass, its paper, its ruled card). No colour is written
+// here.
 //
 // Framework-free DOM, drawn with depth: no second WebGL context, every word a
 // word the page holds. Registers nothing; the caller holds what it opens.
 
 import { EffectBus } from '@hypercomb/core'
 import {
-  EASE, ELEVATION, FOCUS, LOOK, MATERIAL_TINT, MOTION, RADIUS, SPACE, TOUCH_MIN_REM, TYPE,
-  easeCss, fontOf, lookVar, rem, type ElevationName, type LookToken, type TypeStyle,
+  EASE, MATERIAL_TINT, MOTION, RADIUS, SPACE, TOUCH_MIN_REM, TYPE, easeCss, fontOf,
 } from '../../look/journal-look.js'
+import {
+  BRASS_BAR, BRASS_HEAD, PAPER_EDGE, len as r, lift, ruled, role, shade, woodGrain,
+} from '../../look/surfaces.js'
+import { veil } from '../parts/colour-mix.js'
+import {
+  CARD_CHOSEN, CARD_CLASS, CARD_FRAME_CHOSEN, CARD_GROW, CARD_LIES, CARD_NOTE, CARD_PAPER, CARD_RISE, CARD_TIPPED,
+  ON_PAPER, cardRing as ring, cardSheet, leanCards, makeCard,
+} from '../parts/card/card.js'
 import { journalWord } from '../../../journal/words/journal-words.js'
 import {
   enterChoice, finds, itemKey, offersTyped, saidKey, typedText, wheelFlavour, type PickerItem,
@@ -116,6 +129,10 @@ export interface PickerAsk<T extends PickerItem = PickerItem> {
   chose(item: T | PickerItem, how: { readonly typed: boolean }): void
   /** A press outside the panel: "that will do". */
   away(): void
+  /** Each answer's card, as it is dealt, for a caller that dresses its cards
+   *  further (a room's colours under its window). The card is the answer's
+   *  own: the caller never finds it by its words. */
+  dress?(item: T, card: HTMLButtonElement): void
 }
 
 /** A panel that is up. */
@@ -229,26 +246,9 @@ export function placePickerPanel(panel: HTMLElement, host: HTMLElement, place: P
   keepInside(panel, host)
 }
 
-/** How far a card's turn goes as it lies in a hand, either way, in degrees:
- *  never straight, never so far that its words are hard to read. */
-const LIE_TURN = { least: 2, most: 4.5 } as const
-/** How far a card lies off its row, either way, in rem. */
-const LIE_NUDGE = 0.4
-
-/**
- * How a card lies in the drawer: a turn (degrees) and a nudge (rem), from its
- * identity, so the same answer lies the same way every time it is dealt, for
- * every reader. Dealt by hand: every card is turned a little one way or the
- * other, none of them straight.
- */
-export function pickerLie(key: string): { readonly turn: number; readonly nudge: number } {
-  let hash = 2166136261
-  for (let i = 0; i < key.length; i++) { hash ^= key.charCodeAt(i); hash = Math.imul(hash, 16777619) }
-  const unit = (bits: number): number => ((bits >>> 0) % 2001) / 1000 - 1
-  const way = unit(hash)
-  const turn = Math.sign(way || 1) * (LIE_TURN.least + Math.abs(way) * (LIE_TURN.most - LIE_TURN.least))
-  return { turn: Math.round(turn * 100) / 100, nudge: Math.round(unit(hash >>> 11) * LIE_NUDGE * 100) / 100 }
-}
+// How a card lies in the drawer is the card's (kit/parts/lie.ts, `LIE.hand`):
+// a turn and a nudge from its identity, so the same answer lies the same way
+// every time it is dealt, for every reader, none of them straight.
 
 // ── words ─────────────────────────────────────────────────────────────
 
@@ -291,15 +291,6 @@ const reduced = (): boolean => asks('(prefers-reduced-motion: reduce)')
 
 /** How many cards are dealt one after another before the rest come at once. */
 const DEALT = 12
-
-/** How far a card picked up tips toward the pointer, in degrees: about its
- *  upright (across) and about its level (down). */
-const LEAN = { across: 6, down: 5 } as const
-/** How far off a card picked up is seen from, in widths of itself. */
-const NEAR_BY = 1.5
-/** How deep the shade on the side of a card that dips goes, at the most, in
- *  percent of the setting's shadow. */
-const TIP_SHADE = 16
 
 /** How high a chosen card is carried on its way to the sheet, in rem. */
 const ARC = SPACE.xxl
@@ -428,25 +419,22 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
   }
 
   const button = (item: T | PickerItem, typed: boolean): HTMLButtonElement => {
-    const answer = document.createElement('button')
-    answer.type = 'button'
-    answer.className = 'hc-journal-picker-option'
+    // The journal's card, lying as it always lies (by its identity), dealt
+    // after the cards before it.
+    const answer = makeCard({
+      title: item.label,
+      note: item.note,
+      picture: item.picture,
+      lie: itemKey(item) || item.label,
+      className: 'hc-journal-picker-option',
+      noteClass: 'hc-journal-picker-note',
+    }).face
     answer.setAttribute('role', 'option')
     answer.tabIndex = -1
-    answer.textContent = item.label
-    // It lies as it always lies, and is dealt after the cards before it.
-    const lie = pickerLie(itemKey(item) || item.label)
-    answer.style.setProperty('--hc-lie', `${lie.turn}deg`)
-    answer.style.setProperty('--hc-nudge', `${lie.nudge}rem`)
     answer.style.setProperty('--hc-deal', String(Math.min(shown.length, DEALT)))
-    if (item.note) {
-      const quiet = document.createElement('span')
-      quiet.className = 'hc-journal-picker-note'
-      quiet.textContent = item.note
-      answer.appendChild(quiet)
-    }
     answer.addEventListener('click', () => choose(item, answer, typed))
     answer.addEventListener('focus', () => roam(answer))
+    ask.dress?.(item as T, answer)
     return answer
   }
 
@@ -492,7 +480,7 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
   }
   const paint = (answer: HTMLButtonElement, on: boolean): void => {
     answer.setAttribute('aria-selected', on ? 'true' : 'false')
-    answer.classList.toggle('chosen', on)
+    answer.classList.toggle(CARD_CHOSEN, on)
   }
   for (const one of shown) paint(one.button, said(one))
 
@@ -549,7 +537,7 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
         typedRow.setAttribute('role', 'group')
         typedButton = document.createElement('button')
         typedButton.type = 'button'
-        typedButton.className = 'hc-journal-picker-option hc-journal-picker-use'
+        typedButton.className = `${CARD_CLASS} hc-journal-picker-option hc-journal-picker-use`
         typedButton.setAttribute('role', 'option')
         typedButton.setAttribute('aria-selected', 'false')
         typedButton.tabIndex = -1
@@ -660,38 +648,13 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
 
   // ── the pointer: a card picked up tips toward it ────────────────────
   //
-  // The side under the pointer dips, as a card held at that corner does: up
-  // to `LEAN` degrees each way, seen from `NEAR_BY` of its own width so the
-  // tip reads on a small card and a large one alike, and the side that dips
-  // is shaded as far as it is tipped (`TIP_SHADE`).
+  // The card's own handling (kit/parts/card/card.ts `leanCards`): the side
+  // under a mouse dips toward it, a press sets it down flat, a finger never
+  // tips it, and with reduced motion nothing does.
 
   const cardAt = (event: Event): HTMLButtonElement | null =>
     (event.target as Element | null)?.closest?.('button.hc-journal-picker-option') as HTMLButtonElement | null
-  const straighten = (card: HTMLButtonElement): void => {
-    for (const name of ['--hc-lean-y', '--hc-lean-x', '--hc-near', '--hc-tip', '--hc-tip-at']) card.style.removeProperty(name)
-  }
-  list.addEventListener('pointermove', event => {
-    if (event.pointerType !== 'mouse' || reduced()) return
-    const card = cardAt(event)
-    if (!card) return
-    const box = card.getBoundingClientRect()
-    if (!box.width || !box.height) return
-    const across = Math.max(-1, Math.min(1, (event.clientX - box.left) / box.width * 2 - 1))
-    const down = Math.max(-1, Math.min(1, (event.clientY - box.top) / box.height * 2 - 1))
-    card.style.setProperty('--hc-lean-y', `${(across * LEAN.across).toFixed(2)}deg`)
-    card.style.setProperty('--hc-lean-x', `${(-down * LEAN.down).toFixed(2)}deg`)
-    card.style.setProperty('--hc-near', `${Math.round(card.offsetWidth * NEAR_BY) || 192}px`)
-    // Shaded toward where it dips: the way the pointer is from its middle.
-    card.style.setProperty('--hc-tip-at', `${Math.round(Math.atan2(across, -down) * 180 / Math.PI)}deg`)
-    card.style.setProperty('--hc-tip', `${Math.round(Math.min(1, Math.hypot(across, down)) * TIP_SHADE)}%`)
-  })
-  list.addEventListener('pointerout', event => {
-    const card = cardAt(event)
-    if (!card || card.contains(event.relatedTarget as Node | null)) return
-    straighten(card)
-  })
-  // Pressed, a card sits down flat.
-  list.addEventListener('pointerdown', event => { const card = cardAt(event); if (card) straighten(card) })
+  leanCards(list, 'button.hc-journal-picker-option')
 
   // ── keys ────────────────────────────────────────────────────────────
 
@@ -828,48 +791,29 @@ const remPixels = (): number => {
 }
 
 // ── the sheet ─────────────────────────────────────────────────────────
-
-/** A role as CSS: the scene's variable, with the daylight value behind it for
- *  a surface that sets none. */
-const role = (token: LookToken): string => lookVar(token).replace(/\)$/, `,${LOOK[token]})`)
-
-/** A length in rem, rounded so the sheet reads cleanly. */
-const r = (amount: number): string => rem(Math.round(amount * 10000) / 10000)
-
-/** A colour with some of what is behind it showing through. */
-const veil = (colour: string, percent: number): string => `color-mix(in srgb,${colour} ${Math.round(percent)}%,transparent)`
-
-/** Two colours mixed, `percent` of the first. */
-const blend = (one: string, other: string, percent: number): string => `color-mix(in srgb,${one} ${Math.round(percent)}%,${other})`
-
-/** The look's shadow at a strength, through the scene's variable, so an
- *  evening setting's shadow is the one thrown. */
-const shade = (alpha: number): string => veil(role('shadow'), alpha * 100)
-
-/** An elevation as a `box-shadow`, thrown in the setting's shadow. */
-const lift = (level: ElevationName): string =>
-  ELEVATION[level].map(layer => `${r(layer.x)} ${r(layer.y)} ${r(layer.blur)} ${r(layer.spread)} ${shade(layer.alpha)}`).join(',')
+//
+// The drawer's own manners: its wood, its label, the blank card, the felt
+// well, the front lip and its pull, and how its cards lie in it (a hand, the
+// suggestions laid apart, the one Enter will choose). The cards themselves
+// are the card's (kit/parts/card/card.ts `CARD_CSS`), given to the surface
+// first, so the drawer has the last word on how they lie in it. Its label,
+// its blank card and its note are paper too, and paper is the daylight stock
+// in every room (`ON_PAPER`): in the evening the wood and the felt are the
+// room's, and everything printed in the drawer is still a card.
 
 const WOOD = MATERIAL_TINT.wood
-const BRASS = MATERIAL_TINT.brass
 
-/** The hand, small: a note pencilled on a card. */
-const NOTE: TypeStyle = { ...TYPE.hand, size: 0.9375, line: 1.4, tracking: 0.03 }
-/** A card's printed word: the look's answer type. */
-const CARD: TypeStyle = TYPE.control
+/** The hand, small: a note pencilled on a card, or a family's name on the felt. */
+const NOTE = CARD_NOTE
 
 const TOUCH = r(TOUCH_MIN_REM)
 const STATE = `${MOTION.state}ms`
 const SETTLE = `${MOTION.settle}ms`
 const DEPTH = `${MOTION.depth}ms`
 const ARRIVE = easeCss(EASE.arrive)
-/** How far a card rises toward the eye when it is picked up. */
-const RISE = r(SPACE.md)
-/** How much larger a card lifted toward the eye looks. */
-const GROW = 1.04
-/** How near a card is seen from until the pointer says (a card picked up
- *  is seen from about its own width and a half, `--hc-near`), so a card
- *  tipped toward the pointer reads as tipped whatever its size. */
+/** How far a card rises toward the eye when it is picked up (the card's). */
+const RISE = r(CARD_RISE)
+/** How near a card being dealt is seen from. */
 const NEAR = r(12)
 /** How far a card in a family's hand lies over the one before it, in rem:
  *  about a sixth of a short card. Each card has that much more paper on both
@@ -883,49 +827,30 @@ const SIDE = r(SPACE.md + OVERLAP)
 /** The drawer's rim, all round but the front. */
 const RIM = r(SPACE.sm + SPACE.hair * 2)
 
-/** Paper, lit from the window at the upper left: the sheet's own tint, a
- *  little deeper away from the light. */
-const PAPER = `linear-gradient(160deg,${role('plate')} 0%,${role('plate')} 48%,${blend(role('plate'), role('sunk'), 45)} 100%)`
+/** Paper, lit from the window at the upper left: the card's stock. */
+const PAPER = CARD_PAPER
 /** A ruled card, for writing on. */
-const RULED = `repeating-linear-gradient(180deg,transparent 0 ${r(1.3125)},${veil(role('hairline'), 50)} ${r(1.3125)} ${r(1.375)})`
-/** The side of a card picked up that dips toward the pointer, turned from
- *  the window's light: shaded as far as it is tipped (`--hc-tip`, toward
- *  `--hc-tip-at`). */
-const TIPPED = `linear-gradient(var(--hc-tip-at,180deg),transparent 30%,color-mix(in srgb,${role('shadow')} var(--hc-tip,0%),transparent) 100%)`
-/** The paper's own edge, nothing printed round it: lit at the upper left,
- *  where the window is, and its thickness at the lower right. */
-const EDGE = `inset ${r(SPACE.hair)} ${r(SPACE.hair)} 0 ${role('plate')},inset -${r(SPACE.hair)} -${r(SPACE.hair)} 0 ${shade(0.18)}`
-/** The frame printed on a card once it is chosen, past a margin of plate:
- *  gilt marks the chosen card, and focus, nothing else. */
-const FRAME_CHOSEN = `inset 0 0 0 ${r(SPACE.xs)} ${role('plate')},inset 0 0 0 ${r(SPACE.xs + FOCUS.width)} ${role('gilt')}`
+const RULED = ruled(1.375)
+/** The paper's own edge. */
+const EDGE = PAPER_EDGE
 /** A pencilled stroke under a family's name on the felt. */
 const PENCIL = `linear-gradient(${veil(role('inkQuiet'), 55)},${veil(role('inkQuiet'), 55)})`
-/** Brass, as a small round head (a pin) or a bar (the pull). */
-const BRASS_ROUND = `radial-gradient(circle at 35% 30%,${BRASS.bright} 0%,${BRASS.base} 55%,${BRASS.shade} 100%)`
-const BRASS_BAR = `linear-gradient(180deg,${BRASS.bright} 0%,${BRASS.base} 55%,${BRASS.shade} 100%)`
 /** The drawer's wood: honey boards with a walnut grain, lighter where the
  *  window's light falls, deeper toward the front. */
-const GRAIN = [
-  `linear-gradient(180deg,${veil(WOOD.pale, 38)} 0%,transparent 35%,transparent 70%,${veil(WOOD.walnut, 22)} 100%)`,
-  `repeating-linear-gradient(1.5deg,transparent 0 ${r(0.85)},${veil(WOOD.walnut, 16)} ${r(0.85)} ${r(0.95)},transparent ${r(0.95)} ${r(2.2)},${veil(WOOD.pale, 34)} ${r(2.2)} ${r(2.32)})`,
-  `repeating-linear-gradient(-0.8deg,transparent 0 ${r(3.1)},${veil(WOOD.walnut, 10)} ${r(3.1)} ${r(3.55)})`,
-].join(',')
+const GRAIN = woodGrain('drawer')
 
-/** The focus ring, cased in plate so it holds on wood, felt and a chosen
- *  card alike; the thing's own edge and height kept under it. */
-const ring = (beneath?: string): string => `outline:${r(FOCUS.width)} solid ${role('gilt')};outline-offset:${r(FOCUS.offset)};`
-  + `box-shadow:0 0 0 ${r(FOCUS.offset + FOCUS.width + FOCUS.casing)} ${role('plate')}${beneath ? `,${beneath}` : ''}`
 const P = '.hc-journal-picker'
 
-/** The panel's manners, given to its surface once. */
+/** The panel's manners, given to its surface once, after the card's. */
 export const PICKER_CSS = `
+${P}-title,${P}-write,${P}-search,${P}-empty{${ON_PAPER}}
 ${P}{position:absolute;z-index:4;box-sizing:border-box;display:flex;flex-direction:column;width:min(27rem,calc(100% - 1rem));max-height:min(78%,44rem);margin:0;padding:${RIM} ${RIM} 0;overflow:hidden;border:0;border-radius:${RADIUS.floating};background-color:${WOOD.honey};background-image:${GRAIN};box-shadow:${lift('lifted')},inset 0 ${r(SPACE.hair)} 0 ${veil(WOOD.pale, 70)},inset 0 -${r(SPACE.hair)} 0 ${veil(WOOD.walnut, 60)};color:${role('inkPlain')};font:${fontOf('body')};text-align:start;transform-origin:var(--hc-picker-origin,0 50%);animation:hc-journal-picker-in ${DEPTH} ${ARRIVE} both}
 ${P}:focus{outline:none}
 ${P}:focus-visible{${ring(lift('lifted'))}}
 ${P} [hidden]{display:none!important}
 ${P}-head{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:${r(SPACE.sm)} ${r(SPACE.md)};padding:${r(SPACE.xs)} ${r(SPACE.xs)} ${r(SPACE.md)}}
 ${P}-title{position:relative;flex:1 1 11rem;min-width:0;margin:0;padding:${r(SPACE.sm)} ${r(SPACE.lg + SPACE.xs)};border-radius:${RADIUS.control};background-color:${role('plate')};background-image:${PAPER};box-shadow:${lift('rest')};font:${fontOf('title')};color:${role('inkLoud')};overflow-wrap:anywhere;transform:rotate(-0.6deg)}
-${P}-title::before,${P}-title::after{content:"";position:absolute;top:${r(SPACE.sm)};width:${r(0.4375)};height:${r(0.4375)};border-radius:${RADIUS.round};background-image:${BRASS_ROUND};box-shadow:${r(SPACE.hair)} ${r(SPACE.hair)} ${r(SPACE.hair)} ${shade(0.32)}}
+${P}-title::before,${P}-title::after{content:"";position:absolute;top:${r(SPACE.sm)};width:${r(0.4375)};height:${r(0.4375)};border-radius:${RADIUS.round};background-image:${BRASS_HEAD};box-shadow:${r(SPACE.hair)} ${r(SPACE.hair)} ${r(SPACE.hair)} ${shade(0.32)}}
 ${P}-title::before{inset-inline-start:${r(SPACE.sm)}}
 ${P}-title::after{inset-inline-end:${r(SPACE.sm)}}
 ${P}-write{position:relative;box-sizing:border-box;flex:0 1 auto;display:inline-flex;align-items:center;gap:${r(SPACE.xs)};min-height:${TOUCH};min-width:${TOUCH};max-width:100%;margin:0;padding:${r(SPACE.sm)} ${r(SPACE.md)};border:0;border-radius:${RADIUS.card};background-color:${role('plate')};background-image:${RULED},${PAPER};background-position:0 ${r(0.25)},0 0;box-shadow:${EDGE},${lift('rest')};color:${role('inkPlain')};font:${fontOf(NOTE)};letter-spacing:${r(NOTE.size * (NOTE.tracking ?? 0))};text-align:start;overflow-wrap:anywhere;cursor:pointer;-webkit-tap-highlight-color:transparent;transform:rotate(1.4deg);transition:transform ${STATE} ${ARRIVE},box-shadow ${STATE} ease}
@@ -945,32 +870,26 @@ ${P}-section{position:relative;margin-top:${r(SPACE.md)}}
 ${P}-heading{position:relative;display:block;width:max-content;max-width:100%;box-sizing:border-box;margin:0;padding:0 ${r(SPACE.xs)} ${r(SPACE.hair * 2)};background-image:${PENCIL};background-size:100% ${r(SPACE.hair)};background-position:0 100%;background-repeat:no-repeat;font:${fontOf(NOTE)};letter-spacing:${r(NOTE.size * (NOTE.tracking ?? 0))};color:${role('inkPlain')};overflow-wrap:anywhere;transform:rotate(-1.5deg);transform-origin:0 100%}
 ${P}-row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:${r(SPACE.md)} 0;padding-block:${r(SPACE.lg)} ${r(SPACE.xs)};padding-inline:${r(SPACE.xs)} ${r(SPACE.xs + OVERLAP)}}
 ${P}-nearest ${P}-row{gap:${r(SPACE.md)} ${r(SPACE.md)};padding-inline-end:${r(SPACE.xs)}}
-${P}-option{--hc-turn:var(--hc-lie,0deg);--hc-nudge:0rem;--hc-rise:0rem;--hc-lean-x:0deg;--hc-lean-y:0deg;position:relative;box-sizing:border-box;display:inline-flex;flex-flow:row wrap;align-items:center;min-height:${TOUCH};min-width:${r(TOUCH_MIN_REM + OVERLAP)};max-width:100%;margin:0;margin-inline-end:-${r(OVERLAP)};padding-block:${r(SPACE.sm + SPACE.xs)};padding-inline:${SIDE};border:0;border-radius:${RADIUS.card};background-color:${role('plate')};background-image:${PAPER};box-shadow:${EDGE},${lift('rest')};color:${role('inkLoud')};font:${fontOf(CARD)};text-align:start;overflow-wrap:anywhere;cursor:pointer;-webkit-tap-highlight-color:transparent;transform:perspective(var(--hc-near,${NEAR})) translateY(calc(var(--hc-nudge) + var(--hc-rise))) rotate(var(--hc-turn)) rotateX(var(--hc-lean-x)) rotateY(var(--hc-lean-y));transition:transform ${STATE} ${ARRIVE},scale ${STATE} ${ARRIVE},box-shadow ${STATE} ease,background-color ${STATE} ease;animation:hc-journal-picker-deal ${SETTLE} ${ARRIVE} backwards;animation-delay:calc(${MOTION.state}ms + var(--hc-deal,0) * 28ms)}
-${P}-nearest ${P}-option{--hc-turn:calc(var(--hc-lie,0deg) / 2);margin-inline-end:0;padding:${r(SPACE.sm + SPACE.xs)} ${r(SPACE.lg)}}
-@media (hover:hover){${P}-option:hover{--hc-turn:0deg;--hc-rise:-${RISE};scale:${GROW};z-index:3;background-image:${TIPPED},${PAPER};box-shadow:${EDGE},${lift('lifted')}}${P}-use:hover{background-image:${TIPPED},${RULED}}}
-${P}-next{--hc-turn:0deg;--hc-rise:-${RISE};scale:${GROW};z-index:2;padding-inline-end:${r(SPACE.xl + SPACE.md + OVERLAP)};box-shadow:${EDGE},${lift('lifted')}}
-${P}-option:active{--hc-rise:0rem;scale:1;box-shadow:${EDGE},${lift('contact')};transition-duration:${Math.round(MOTION.state / 2)}ms}
-${P}-option.chosen{--hc-rise:${r(SPACE.hair)};background-color:${role('sunk')};background-image:none;box-shadow:${FRAME_CHOSEN},${lift('contact')}}
-${P}-option.chosen::before{content:"\\2713";position:absolute;z-index:1;top:-${r(SPACE.md)};inset-inline-start:-${r(SPACE.sm)};display:grid;place-items:center;width:${r(1.625)};height:${r(1.625)};border-radius:47% 53% 50% 48% / 52% 46% 54% 48%;background-image:radial-gradient(circle at 35% 30%,${blend(role('nameRed'), role('plate'), 80)} 0%,${role('nameRed')} 55%,${blend(role('nameRed'), role('shadow'), 72)} 100%);box-shadow:0 0 0 ${r(0.125)} ${veil(role('nameRed'), 35)},${lift('contact')};color:${role('plate')};font:${fontOf('label')};font-style:normal;line-height:1}
+${P}-option{min-width:${r(TOUCH_MIN_REM + OVERLAP)};margin-inline-end:-${r(OVERLAP)};padding-inline:${SIDE};animation:hc-journal-picker-deal ${SETTLE} ${ARRIVE} backwards;animation-delay:calc(${MOTION.state}ms + var(--hc-deal,0) * 28ms)}
+${P}-nearest ${P}-option{--hc-lie-scale:0.5;margin-inline-end:0;padding:${r(SPACE.sm + SPACE.xs)} ${r(SPACE.lg)}}
+@media (hover:hover){${P}-use:hover{background-image:${CARD_TIPPED},${RULED}}}
+${P}-next{--hc-turn:0deg;--hc-rise:-${RISE};scale:${CARD_GROW};z-index:2;padding-inline-end:${r(SPACE.xl + SPACE.md + OVERLAP)};box-shadow:${EDGE},${lift('lifted')}}
 ${P}-next::after{content:"\\21B5";position:absolute;bottom:${r(SPACE.sm)};inset-inline-end:${r(SPACE.sm + SPACE.xs + OVERLAP)};font:${fontOf('label')};color:${role('inkQuiet')}}
-${P}-option:focus{outline:none}
-${P}-option:focus-visible{z-index:3;${ring(`${EDGE},${lift('lifted')}`)}}
-${P}-option.chosen:focus-visible{${ring(`${FRAME_CHOSEN},${lift('contact')}`)}}
 ${P}-use{background-color:${role('plate')};background-image:${RULED};background-position:0 ${r(0.4)};font:${fontOf(NOTE)};font-size:${r(1.0625)};color:${role('inkLoud')}}
-${P}-note{display:block;flex-basis:100%;margin-top:${r(SPACE.xs)};padding-top:${r(SPACE.xs)};border-top:${r(SPACE.hair)} dotted ${role('hairline')};font:${fontOf(NOTE)};letter-spacing:${r(NOTE.size * (NOTE.tracking ?? 0))};color:${role('inkLoud')}}
 ${P}-empty{max-width:22rem;margin:${r(SPACE.lg)} ${r(SPACE.xs)} 0;padding:${r(SPACE.sm)} ${r(SPACE.md)};border-radius:${RADIUS.control};background-color:${role('plate')};background-image:${PAPER};box-shadow:${lift('contact')};font:${fontOf(NOTE)};color:${role('inkPlain')};overflow-wrap:anywhere;transform:rotate(-0.8deg)}
 ${P}-quiet{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-${P}-option${P}-flight{position:absolute;z-index:5;margin:0;pointer-events:none;animation:none;transform:none;background-color:${role('plate')};background-image:${PAPER};box-shadow:${FRAME_CHOSEN},${lift('lifted')}}
+${P}-option${P}-flight{position:absolute;z-index:5;margin:0;pointer-events:none;animation:none;transform:none;background-color:${role('plate')};background-image:${PAPER};box-shadow:${CARD_FRAME_CHOSEN},${lift('lifted')}}
 @keyframes hc-journal-picker-in{from{opacity:0;transform:perspective(60rem) rotateX(28deg) scale(0.22)}40%{opacity:1}to{opacity:1;transform:none}}
 @keyframes hc-journal-picker-slide{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes hc-journal-picker-deal{from{opacity:0;transform:perspective(${NEAR}) translate(-${r(SPACE.xl)},-${r(SPACE.xxl + SPACE.xs)}) rotate(-16deg) scale(0.9)}}
 @keyframes hc-journal-picker-write{from{opacity:0;transform:rotate(1.4deg) scale(0.94)}to{opacity:1;transform:none}}
 @keyframes hc-journal-picker-fade{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion:reduce){${P}{animation:hc-journal-picker-fade ${STATE} linear both}${P}-list{animation:none}${P}-title,${P}-write,${P}-write:hover,${P}-write:active,${P}-heading,${P}-empty{transform:none}${P}-write{transition:box-shadow ${STATE} linear}${P}-search{animation:hc-journal-picker-fade ${STATE} linear both}${P}-option,${P}-option:hover,${P}-option:active,${P}-next{--hc-turn:var(--hc-lie,0deg);--hc-rise:0rem;--hc-lean-x:0deg;--hc-lean-y:0deg;scale:none}${P}-nearest ${P}-option{--hc-turn:calc(var(--hc-lie,0deg) / 2)}${P}-option{transition:box-shadow ${STATE} linear,background-color ${STATE} linear;animation:hc-journal-picker-fade ${STATE} linear backwards;animation-delay:0ms}${P}-flight{display:none}}
+@media (prefers-reduced-motion:reduce){${P}{animation:hc-journal-picker-fade ${STATE} linear both}${P}-list{animation:none}${P}-title,${P}-write,${P}-write:hover,${P}-write:active,${P}-heading,${P}-empty{transform:none}${P}-write{transition:box-shadow ${STATE} linear}${P}-search{animation:hc-journal-picker-fade ${STATE} linear both}${P}-next{--hc-turn:${CARD_LIES};--hc-rise:0rem;--hc-lean-x:0deg;--hc-lean-y:0deg;scale:none}${P}-option{animation:hc-journal-picker-fade ${STATE} linear backwards;animation-delay:0ms}${P}-flight{display:none}}
 `
 
-/** Give the surface the panel's sheet, once. */
+/** Give the surface the card's sheet and then the panel's, once. */
 function pickerSheet(host: HTMLElement): void {
+  cardSheet(host)
   if (host.querySelector('style[data-journal-sheet="picker"]')) return
   const style = document.createElement('style')
   style.dataset['journalSheet'] = 'picker'

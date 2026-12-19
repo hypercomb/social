@@ -697,7 +697,7 @@ const bodyOf = (card: { readonly node: unknown }): Node3D =>
 
 /** The card's face: its picture's source. */
 const faceOf = (card: { readonly node: unknown }): BufferImageSource | CanvasSource => {
-  const face = meshesOf(card.node as unknown as Node3D).find(mesh => mesh.geometry instanceof PlaneGeometry && mesh.material.options['label'] === 'journal:setting:face')!
+  const face = meshesOf(card.node as unknown as Node3D).find(mesh => mesh.material.options['label'] === 'journal:setting:face')!
   return (face.material.options['baseColorTexture'] as Texture).source
 }
 

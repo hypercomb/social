@@ -34,6 +34,10 @@ export interface PickerItem {
   readonly group?: string
   readonly id?: string
   readonly note?: string
+  /** A picture its card carries, in a window above its words: an image the
+   *  page can lay (a URL), or null for a window the caller draws itself.
+   *  Left out: no window (kit/parts/card/card.ts). */
+  readonly picture?: string | null
 }
 
 const spaced = (text: unknown): string => (typeof text === 'string' ? text : '').trim().replace(/\s+/g, ' ')

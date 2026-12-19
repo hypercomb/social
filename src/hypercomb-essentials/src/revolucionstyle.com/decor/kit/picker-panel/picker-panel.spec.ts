@@ -25,13 +25,15 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EffectBus, I18N_IOC_KEY } from '@hypercomb/core'
-import { MATERIAL_TINT, MOTION, TOUCH_MIN_REM } from '../../look/journal-look.js'
+import { LOOK, MATERIAL_TINT, MOTION, TOUCH_MIN_REM } from '../../look/journal-look.js'
 import { FLAVOR_CATEGORIES } from '../../../wheel/flavor-data.js'
 import { fragmentProblems, shippedLocales, paths as wordPaths } from '../../../journal/words/assemble-words.mjs'
 import {
   enterChoice, finds, itemKey, named, offersTyped, typedText, wheelFlavour, type PickerItem,
 } from './picker-match.js'
-import { PICKER_CSS, openPickerPanel, pickerLie, placePickerPanel, type PickerAsk, type PickerPanel } from './picker-panel.js'
+import { PICKER_CSS, openPickerPanel, placePickerPanel, type PickerAsk, type PickerPanel } from './picker-panel.js'
+import { CARD_CHOSEN, CARD_CLASS, CARD_CSS, CARD_PICTURE_PROPERTY, ON_PAPER, PAPER_ROLES } from '../parts/card/card.js'
+import { LIE, lie } from '../parts/lie.js'
 
 // The seam reads the tiles under an aspect's tile through the hive; here the
 // hive is a map.
@@ -826,37 +828,55 @@ describe('a chosen card flies to the sheet', () => {
 // ── the look ──────────────────────────────────────────────────────────
 
 describe('the look', () => {
-  const SOURCES = ['picker-panel.ts', 'picker-match.ts', '../../scene/seams/choices.ts']
+  const SOURCES = ['picker-panel.ts', 'picker-match.ts', '../../scene/seams/choices.ts', '../parts/card/card.ts']
   const COLOUR = /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(|\b(?:white|black)\b(?=\s*[;,)}])/i
+  /** Everything the drawer gives its surface: the card's sheet, then its own. */
+  const SHEETS = `${CARD_CSS}${PICKER_CSS}`
 
   it('writes no colour: no literal in its source, and every colour in its sheet a role or a material of the look', () => {
     for (const file of SOURCES) {
       const code = read(file).split('\n').filter(line => !/^\s*(\/\/|\/?\*)/.test(line)).join('\n')
       expect(COLOUR.test(code), `${file} holds a colour literal`).toBe(false)
     }
-    // The drawer is the look's wood and brass; everything else a role.
-    const materials = new Set<string>([...Object.values(MATERIAL_TINT.wood), ...Object.values(MATERIAL_TINT.brass)])
-    const values = PICKER_CSS.match(/(?:background|color|border(?:-top)?|outline):[^;}]*/g) ?? []
+    // The drawer is the look's wood and brass, and its paper the daylight
+    // look's paper roles (`ON_PAPER`); everything else a role.
+    const materials = new Set<string>([
+      ...Object.values(MATERIAL_TINT.wood), ...Object.values(MATERIAL_TINT.brass), ...PAPER_ROLES.map(token => LOOK[token]),
+    ])
+    const values = SHEETS.match(/(?:background|color|border(?:-top)?|outline):[^;}]*/g) ?? []
     for (const value of values) {
       if (/:(?:none|0|inherit|transparent)$/.test(value)) continue
       if (materials.has(value.slice(value.indexOf(':') + 1))) continue
       expect(value, value).toMatch(/var\(--journal-[a-z-]+,#[0-9a-f]{6}\)/)
     }
-    const loose = PICKER_CSS.replace(/var\(--journal-[a-z-]+,#[0-9a-f]{6}\)/g, '').match(/#[0-9a-f]{3,8}\b/gi) ?? []
+    const loose = SHEETS.replace(/var\(--journal-[a-z-]+,#[0-9a-f]{6}\)/g, '').match(/#[0-9a-f]{3,8}\b/gi) ?? []
     expect(loose.filter(hex => !materials.has(hex.toLowerCase()))).toEqual([])
     expect(loose.length).toBeGreaterThan(0)
-    expect(PICKER_CSS).not.toMatch(/rgba?\(|hsla?\(/)
+    expect(SHEETS).not.toMatch(/rgba?\(|hsla?\(/)
     // The browser's own clear button in a search field wears its colour, not the look's.
     expect(PICKER_CSS).toMatch(/search-cancel-button[^{]*\{-webkit-appearance:none;appearance:none\}/)
   })
 
+  const rule = (selector: string, css = PICKER_CSS): string => css.match(new RegExp(`\\n${selector.replace(/[.]/g, '\\.')}\\{([^}]*)\\}`))?.[1] ?? ''
+  const cardRule = (selector: string): string => rule(selector, CARD_CSS)
+
+  it('deals the journal\'s one card: each answer is it, with its parts named for the drawer, and the card\'s sheet goes up first', () => {
+    open({ suggestions: [{ label: 'Cava', note: 'others who smoked this' }] })
+    for (const card of answers()) expect(card.classList.contains(CARD_CLASS), card.textContent ?? '').toBe(true)
+    expect(el().querySelector(`.${CARD_CLASS}-note`)?.classList.contains('hc-journal-picker-note')).toBe(true)
+    const sheets = [...host.querySelectorAll('style')].map(style => (style as HTMLElement).dataset['journalSheet'])
+    expect(sheets).toEqual(['card', 'picker'])
+    // The drawer keeps none of the card's own look: no paper, edge, frame or tick of its own.
+    expect(read('picker-panel.ts')).not.toMatch(/function pickerLie|const (?:FRAME_CHOSEN|TIPPED|BRASS_ROUND|LEAN|TIP_SHADE) =|linear-gradient\(160deg|repeating-linear-gradient/)
+  })
+
   it('makes everything pressed at least 2.75rem each way', () => {
-    const rule = (selector: string): string => PICKER_CSS.match(new RegExp(`\\n${selector.replace(/[.]/g, '\\.')}\\{([^}]*)\\}`))?.[1] ?? ''
     expect(TOUCH_MIN_REM).toBe(2.75)
     // A card in a hand lies partly under the next: what still shows of it is
     // at least 2.75rem wide.
+    expect(cardRule(`.${CARD_CLASS}`)).toMatch(/min-height:2\.75rem;min-width:2\.75rem/)
     const card = rule('.hc-journal-picker-option')
-    const least = Number(/min-height:2\.75rem;min-width:([\d.]+)rem/.exec(card)?.[1])
+    const least = Number(/min-width:([\d.]+)rem/.exec(card)?.[1])
     const under = Number(/margin-inline-end:-([\d.]+)rem/.exec(card)?.[1])
     expect(under).toBeGreaterThan(0)
     expect(least - under).toBeGreaterThanOrEqual(2.75)
@@ -864,54 +884,55 @@ describe('the look', () => {
     expect(rule('.hc-journal-picker-search')).toMatch(/min-height:2\.75rem/)
   })
 
-  const rule = (selector: string): string => PICKER_CSS.match(new RegExp(`\\n${selector.replace(/[.]/g, '\\.')}\\{([^}]*)\\}`))?.[1] ?? ''
-
   it('makes answers paper cards, not bordered chips: no border, nothing printed round them, the paper\'s edge and a shadow under it', () => {
-    const card = rule('.hc-journal-picker-option')
+    const card = cardRule(`.${CARD_CLASS}`)
     expect(card).toMatch(/;border:0;/)
     // The edge is the paper's: lit at the upper left, its thickness at the lower right.
     expect(card).toMatch(/box-shadow:inset 0\.0625rem 0\.0625rem 0 var\(--journal-plate,#[0-9a-f]{6}\),inset -0\.0625rem -0\.0625rem 0 color-mix\(in srgb,var\(--journal-shadow,#[0-9a-f]{6}\) 18%,transparent\),[^;]*color-mix\(in srgb,var\(--journal-shadow,#[0-9a-f]{6}\) \d+%,transparent\)/)
     // No frame printed inside the edge (an inset ring), and no gilt, but on a chosen card and at focus.
     expect(card).not.toMatch(/inset 0 0 0 /)
     expect(card).not.toContain('--journal-gilt')
-    for (const lifted of [/\.hc-journal-picker-option:hover\{([^}]*)\}/, /\n\.hc-journal-picker-next\{([^}]*)\}/, /\n\.hc-journal-picker-option:active\{([^}]*)\}/]) {
-      expect(PICKER_CSS.match(lifted)?.[1] ?? '').not.toContain('--journal-gilt')
+    expect(rule('.hc-journal-picker-option')).not.toContain('--journal-gilt')
+    for (const lifted of [/\.hc-journal-card:hover\{([^}]*)\}/, /\n\.hc-journal-picker-next\{([^}]*)\}/, /\n\.hc-journal-card:active\{([^}]*)\}/]) {
+      expect(SHEETS.match(lifted)?.[1] ?? '', String(lifted)).not.toContain('--journal-gilt')
     }
     expect(card).toMatch(/background-color:var\(--journal-plate,#[0-9a-f]{6}\);background-image:linear-gradient\(160deg,/)
     // The drawer is no bordered box either: wood, with a felt well inside.
     expect(rule('.hc-journal-picker')).toMatch(/;border:0;[^;]*;background-color:#[0-9a-f]{6};background-image:/)
     expect(rule('.hc-journal-picker')).toContain(`background-color:${MATERIAL_TINT.wood.honey}`)
     expect(rule('.hc-journal-picker-list')).toMatch(/background-color:var\(--journal-sunk,#[0-9a-f]{6}\);[^;]*;box-shadow:inset /)
-    expect(PICKER_CSS).not.toMatch(/-option\{[^}]*border:[^0]/)
+    expect(SHEETS).not.toMatch(/-option\{[^}]*border:[^0]/)
+    expect(SHEETS).not.toMatch(/journal-card\{[^}]*border:[^0]/)
   })
 
   it('deals a family as a hand: each card turned its own way, never straight, lying over part of the one before it', () => {
     const turns: number[] = []
     for (const key of ['medium', 'apple-cider', 'a', '', ...DRINKS.map(itemKey), ...STRENGTH.map(itemKey)]) {
-      const lie = pickerLie(key)
-      expect(lie).toEqual(pickerLie(key))
-      expect(Math.abs(lie.turn)).toBeGreaterThanOrEqual(2)
-      expect(Math.abs(lie.turn)).toBeLessThanOrEqual(4.5)
-      expect(Math.abs(lie.nudge)).toBeLessThanOrEqual(0.4)
-      turns.push(lie.turn)
+      const lying = lie(key, LIE.hand)
+      expect(lying).toEqual(lie(key, LIE.hand))
+      expect(Math.abs(lying.turn)).toBeGreaterThanOrEqual(2)
+      expect(Math.abs(lying.turn)).toBeLessThanOrEqual(4.5)
+      expect(Math.abs(lying.nudge)).toBeLessThanOrEqual(0.4)
+      turns.push(lying.turn)
     }
     // Both ways, and not all alike.
     expect(turns.some(turn => turn > 0) && turns.some(turn => turn < 0)).toBe(true)
-    expect(new Set(STRENGTH.map(item => pickerLie(itemKey(item)).turn)).size).toBeGreaterThan(2)
+    expect(new Set(STRENGTH.map(item => lie(itemKey(item)).turn)).size).toBeGreaterThan(2)
     open()
-    expect(answer('Mild to medium').style.getPropertyValue('--hc-lie')).toBe(`${pickerLie('mild-medium').turn}deg`)
-    expect(answer('Mild to medium').style.getPropertyValue('--hc-nudge')).toBe(`${pickerLie('mild-medium').nudge}rem`)
-    const card = rule('.hc-journal-picker-option')
-    expect(card).toMatch(/--hc-turn:var\(--hc-lie,0deg\);/)
+    expect(answer('Mild to medium').style.getPropertyValue('--hc-lie')).toBe(`${lie('mild-medium').turn}deg`)
+    expect(answer('Mild to medium').style.getPropertyValue('--hc-nudge')).toBe(`${lie('mild-medium').nudge}rem`)
+    const card = cardRule(`.${CARD_CLASS}`)
+    expect(card).toMatch(/--hc-turn:calc\(var\(--hc-lie,0deg\) \* var\(--hc-lie-scale,1\)\);/)
     expect(card).toMatch(/transform:perspective\(var\(--hc-near,12rem\)\) translateY\(calc\(var\(--hc-nudge\) \+ var\(--hc-rise\)\)\) rotate\(var\(--hc-turn\)\) rotateX\(var\(--hc-lean-x\)\) rotateY\(var\(--hc-lean-y\)\)/)
     // Each lies over a sixth or so of the one before; its words keep clear of
     // a neighbour lying over it or picked up beside it (that much more paper
     // on both sides), and the row has room for the last card's overhang.
-    expect(card).toMatch(/margin-inline-end:-0\.875rem;/)
-    expect(card).toMatch(/padding-inline:1\.625rem;/)
+    const option = rule('.hc-journal-picker-option')
+    expect(option).toMatch(/margin-inline-end:-0\.875rem;/)
+    expect(option).toMatch(/padding-inline:1\.625rem;/)
     expect(rule('.hc-journal-picker-row')).toMatch(/gap:0\.75rem 0;[^}]*padding-inline:0\.25rem 1\.125rem/)
     // The suggestions are laid apart, not in a hand, and turned half as far.
-    expect(PICKER_CSS).toMatch(/\n\.hc-journal-picker-nearest \.hc-journal-picker-option\{--hc-turn:calc\(var\(--hc-lie,0deg\) \/ 2\);margin-inline-end:0;/)
+    expect(PICKER_CSS).toMatch(/\n\.hc-journal-picker-nearest \.hc-journal-picker-option\{--hc-lie-scale:0\.5;margin-inline-end:0;/)
     // A family's name is pencilled on the felt: the hand, no tab, no gilt.
     const name = rule('.hc-journal-picker-heading')
     expect(name).toMatch(/font:italic 400 0\.9375rem\//)
@@ -920,9 +941,9 @@ describe('the look', () => {
   })
 
   it('picks up a card under the pointer: straight, risen, larger and tipped toward it; the one Enter will choose risen too; set down when pressed', () => {
-    expect(PICKER_CSS).toMatch(/@media \(hover:hover\)\{\.hc-journal-picker-option:hover\{--hc-turn:0deg;--hc-rise:-0\.75rem;scale:1\.04;z-index:3;background-image:linear-gradient\(var\(--hc-tip-at,180deg\),transparent 30%,color-mix\(in srgb,var\(--journal-shadow,#[0-9a-f]{6}\) var\(--hc-tip,0%\),transparent\) 100%\),[^;]*;box-shadow:[^}]*0\.375rem 1\.125rem 2\.125rem -0\.875rem [^}]*\}/)
+    expect(CARD_CSS).toMatch(/@media \(hover:hover\)\{\.hc-journal-card:hover\{--hc-turn:0deg;--hc-rise:-0\.75rem;scale:1\.04;z-index:3;background-image:linear-gradient\(var\(--hc-tip-at,180deg\),transparent 30%,color-mix\(in srgb,var\(--journal-shadow,#[0-9a-f]{6}\) var\(--hc-tip,0%\),transparent\) 100%\),[^;]*;box-shadow:[^}]*0\.375rem 1\.125rem 2\.125rem -0\.875rem [^}]*\}/)
     expect(PICKER_CSS).toMatch(/\n\.hc-journal-picker-next\{--hc-turn:0deg;--hc-rise:-0\.75rem;scale:1\.04;/)
-    expect(PICKER_CSS).toMatch(/\.hc-journal-picker-option:active\{--hc-rise:0rem;scale:1;box-shadow:[^}]*;transition-duration:65ms\}/)
+    expect(CARD_CSS).toMatch(/\.hc-journal-card:active\{--hc-rise:0rem;scale:1;box-shadow:[^}]*;transition-duration:65ms\}/)
     open()
     const card = answer('Medium')
     card.getBoundingClientRect = () => ({ left: 100, top: 100, width: 200, height: 50, right: 300, bottom: 150, x: 100, y: 100, toJSON: () => ({}) })
@@ -971,37 +992,60 @@ describe('the look', () => {
   })
 
   it('writes where a suggestion came from on it like a note, in the hand', () => {
-    expect(rule('.hc-journal-picker-note')).toMatch(/font:italic 400 0\.9375rem\//)
+    expect(cardRule(`.${CARD_CLASS}-note`)).toMatch(/font:italic 400 0\.9375rem\//)
     // Pencilled small, so in the loud ink: the plain ink read under 4.5 on the still.
-    expect(rule('.hc-journal-picker-note')).toMatch(/color:var\(--journal-ink-loud,#[0-9a-f]{6}\)/)
+    expect(cardRule(`.${CARD_CLASS}-note`)).toMatch(/color:var\(--journal-ink-loud,#[0-9a-f]{6}\)/)
   })
 
   it('always shows focus: a cased gilt ring on the answers, the controls and the panel', () => {
-    for (const selector of ['.hc-journal-picker-option:focus-visible', '.hc-journal-picker-search:focus', '.hc-journal-picker:focus-visible', '.hc-journal-picker-write:focus-visible']) {
-      const rule = PICKER_CSS.split('\n').find(line => line.startsWith(`${selector}{`)) ?? ''
+    for (const selector of [`.${CARD_CLASS}:focus-visible`, `.${CARD_CLASS}.chosen:focus-visible`, '.hc-journal-picker-search:focus', '.hc-journal-picker:focus-visible', '.hc-journal-picker-write:focus-visible']) {
+      const rule = SHEETS.split('\n').find(line => line.startsWith(`${selector}{`)) ?? ''
       expect(rule, selector).toMatch(/outline:0\.125rem solid var\(--journal-gilt,#[0-9a-f]{6}\)/)
       expect(rule, selector).toMatch(/box-shadow:0 0 0 0\.4375rem var\(--journal-plate,#[0-9a-f]{6}\)/)
     }
     // Focus is never taken away without the ring put in its place.
-    expect(PICKER_CSS).not.toMatch(/:focus-visible\{[^}]*outline:(?:0|none)[;}]/)
+    expect(SHEETS).not.toMatch(/:focus-visible\{[^}]*outline:(?:0|none)[;}]/)
   })
 
   it('shows a chosen answer by more than colour: a wax tick, pressed into the felt, its frame heavier', () => {
-    expect(PICKER_CSS).toMatch(/\.hc-journal-picker-option\.chosen::before\{content:"\\2713";[^}]*background-image:radial-gradient\([^}]*var\(--journal-name-red,#[0-9a-f]{6}\)[^}]*color:var\(--journal-plate,#[0-9a-f]{6}\)/)
-    const chosenRule = rule('.hc-journal-picker-option.chosen')
-    expect(chosenRule).toMatch(/background-color:var\(--journal-sunk,#[0-9a-f]{6}\);background-image:none;/)
+    expect(CARD_CSS).toMatch(/\.hc-journal-card\.chosen::before\{content:"\\2713";[^}]*background-image:radial-gradient\([^}]*var\(--journal-name-red,#[0-9a-f]{6}\)[^}]*color:var\(--journal-plate,#[0-9a-f]{6}\)/)
+    // The wax is lit toward the key, so its crown is its brightest part in the evening too.
+    expect(CARD_CSS).toMatch(/\.chosen::before\{[^}]*radial-gradient\(circle at 35% 30%,color-mix\(in srgb,var\(--journal-name-red,#[0-9a-f]{6}\) 80%,var\(--journal-light-key,#[0-9a-f]{6}\)\)/)
+    const chosenRule = cardRule(`.${CARD_CLASS}.chosen`)
+    // Still paper, a shade deeper: the card's stock under a veil of its well, never a hole.
+    expect(chosenRule).toMatch(/background-color:var\(--journal-sunk,#[0-9a-f]{6}\);background-image:linear-gradient\(color-mix\(in srgb,var\(--journal-sunk,#[0-9a-f]{6}\) 60%,transparent\),[^;]*linear-gradient\(160deg,/)
+    // It lies over the card dealt after it, so its frame and tick are whole; a card picked up or focused lies over it.
+    expect(chosenRule).toMatch(/;z-index:2;/)
+    expect(CARD_CSS).toContain('@media (hover:hover){.hc-journal-card.chosen:hover{z-index:3}}')
+    expect(cardRule(`.${CARD_CLASS}:focus-visible`)).toMatch(/^z-index:3;/)
     expect(chosenRule).toMatch(/box-shadow:inset 0 0 0 0\.25rem var\(--journal-plate,#[0-9a-f]{6}\),inset 0 0 0 0\.375rem var\(--journal-gilt,#[0-9a-f]{6}\)/)
+    open({ chosen: ['medium'] })
+    expect(answer('Medium').classList.contains(CARD_CHOSEN)).toBe(true)
+  })
+
+  it('is paper in every room: the card, its back and the drawer\'s label, blank card and note wear the daylight paper\'s roles, the room keeps its shadow', () => {
+    for (const token of ['plate', 'sunk', 'inkLoud', 'inkPlain', 'inkQuiet', 'hairline', 'gilt'] as const) {
+      expect(ON_PAPER, token).toContain(`--journal-${token.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}:${LOOK[token]}`)
+    }
+    expect(ON_PAPER).not.toMatch(/--journal-(?:shadow|light-|ground)/)
+    expect(CARD_CSS.startsWith(`\n.${CARD_CLASS},.${CARD_CLASS}-turn{${ON_PAPER}}\n`)).toBe(true)
+    expect(PICKER_CSS).toContain(`\n.hc-journal-picker-title,.hc-journal-picker-write,.hc-journal-picker-search,.hc-journal-picker-empty{${ON_PAPER}}\n`)
+    // The well and the headings pencilled on the felt stay the room's.
+    expect(PICKER_CSS).not.toMatch(/\.hc-journal-picker-(?:list|heading)[^{]*\{--journal-/)
   })
 
   it('answers a state within 130 ms, and with reduced motion nothing travels: it only fades', () => {
-    expect(rule('.hc-journal-picker-option')).toMatch(/transition:transform 130ms cubic-bezier\([^)]*\),scale 130ms cubic-bezier\([^)]*\),box-shadow 130ms ease,background-color 130ms ease/)
+    expect(cardRule(`.${CARD_CLASS}`)).toMatch(/transition:transform 130ms cubic-bezier\([^)]*\),scale 130ms cubic-bezier\([^)]*\),box-shadow 130ms ease,background-color 130ms ease/)
     const still = PICKER_CSS.match(/@media \(prefers-reduced-motion:reduce\)\{(.*)\}\n/)?.[1] ?? ''
+    const cardStill = CARD_CSS.match(/@media \(prefers-reduced-motion:reduce\)\{(.*)\}\n/)?.[1] ?? ''
     expect(still).toMatch(/^\.hc-journal-picker\{animation:hc-journal-picker-fade 130ms/)
     expect(still).toMatch(/\.hc-journal-picker-list\{animation:none\}/)
     // Nothing rises, grows or tips, under the pointer or for Enter; the cards
     // lie as they were dealt (a lie is not a motion), and every change fades.
-    expect(still).toMatch(/\.hc-journal-picker-option,\.hc-journal-picker-option:hover,\.hc-journal-picker-option:active,\.hc-journal-picker-next\{--hc-turn:var\(--hc-lie,0deg\);--hc-rise:0rem;--hc-lean-x:0deg;--hc-lean-y:0deg;scale:none\}/)
-    expect(still).toMatch(/\.hc-journal-picker-option\{transition:box-shadow 130ms linear,background-color 130ms linear;animation:hc-journal-picker-fade 130ms linear backwards;animation-delay:0ms\}/)
+    expect(cardStill).toMatch(/^\.hc-journal-card,\.hc-journal-card:hover,\.hc-journal-card:active\{--hc-turn:calc\(var\(--hc-lie,0deg\) \* var\(--hc-lie-scale,1\)\);--hc-rise:0rem;--hc-lean-x:0deg;--hc-lean-y:0deg;scale:none\}/)
+    expect(cardStill).toMatch(/\.hc-journal-card\{transition:box-shadow 130ms linear,background-color 130ms linear\}/)
+    expect(still).toMatch(/\.hc-journal-picker-next\{--hc-turn:calc\(var\(--hc-lie,0deg\) \* var\(--hc-lie-scale,1\)\);--hc-rise:0rem;--hc-lean-x:0deg;--hc-lean-y:0deg;scale:none\}/)
+    expect(still).toMatch(/\.hc-journal-picker-option\{animation:hc-journal-picker-fade 130ms linear backwards;animation-delay:0ms\}/)
     expect(still).toMatch(/\.hc-journal-picker-title,[^{]*\.hc-journal-picker-write,[^{]*\{transform:none\}/)
     expect(still).toMatch(/\.hc-journal-picker-flight\{display:none\}/)
     // With reduced motion a pointer never tilts a card.
@@ -1016,12 +1060,30 @@ describe('the look', () => {
   })
 
   it('sizes its words in rem, none under 0.8125rem, and never cuts one off', () => {
-    const sizes = [...PICKER_CSS.matchAll(/ (\d*\.?\d+)rem\//g)].map(m => Number(m[1]))
+    const sizes = [...SHEETS.matchAll(/ (\d*\.?\d+)rem\//g)].map(m => Number(m[1]))
     expect(sizes.length).toBeGreaterThan(0)
     expect(Math.min(...sizes)).toBeGreaterThanOrEqual(0.8125)
-    expect(PICKER_CSS).not.toMatch(/text-overflow|line-clamp|font-size:[\d.]+(?:px|em)/)
+    expect(SHEETS).not.toMatch(/text-overflow|line-clamp|font-size:[\d.]+(?:px|em)/)
     // Long words wrap rather than run out of their answer.
-    expect(PICKER_CSS).toMatch(/\.hc-journal-picker-option\{[^}]*overflow-wrap:anywhere/)
+    expect(CARD_CSS).toMatch(/\.hc-journal-card\{[^}]*overflow-wrap:anywhere/)
+  })
+
+  it('deals an answer that carries a picture with a window onto it, and hands each card to its caller as it is dealt', () => {
+    const dressed: string[] = []
+    open({
+      items: [{ label: 'Daylight desk', id: 'daylight-desk', picture: 'data:image/png;base64,DAY' }, { label: 'Evening lounge', id: 'evening-lounge', picture: null }, { label: 'Bare', id: 'bare' }],
+      dress: (item, card) => { dressed.push(`${item.id}:${card.firstChild?.textContent}`); card.dataset['room'] = item.id },
+    })
+    expect(dressed).toEqual(['daylight-desk:Daylight desk', 'evening-lounge:Evening lounge', 'bare:Bare'])
+    const day = answer('Daylight desk'), evening = answer('Evening lounge'), bare = answer('Bare')
+    expect(day.dataset['room']).toBe('daylight-desk')
+    expect(day.querySelector(`.${CARD_CLASS}-window`)?.getAttribute('aria-hidden')).toBe('true')
+    expect(day.style.getPropertyValue(CARD_PICTURE_PROPERTY)).toBe('url("data:image/png;base64,DAY")')
+    expect(evening.querySelector(`.${CARD_CLASS}-window`)).not.toBeNull()
+    expect(evening.style.getPropertyValue(CARD_PICTURE_PROPERTY)).toBe('')
+    expect(bare.querySelector(`.${CARD_CLASS}-window`)).toBeNull()
+    // The window says nothing: the card is named by its words alone.
+    expect(day.textContent).toBe('Daylight desk')
   })
 })
 
