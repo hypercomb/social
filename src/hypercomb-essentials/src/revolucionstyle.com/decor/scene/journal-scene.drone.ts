@@ -31,6 +31,20 @@
 // artifact is found by its word and the role it states, through the
 // registry; nothing here switches on a word.
 //
+// DEPTH IS THE TILES (plan 7.6, W3-R20). A press that steps in walks into
+// the artifact's own tile, and the scene stands there showing its depth
+// alone (seams/setting.ts `depth`); back is the lifecycle's own step up.
+// The stage is lent what only the scene can lend (the level, the way in and
+// out, the entry in progress, keeping, content by signature) and is brought
+// a seat's guest through the scene's own door (seams/setting.ts `stage`).
+// The entry stands where the room is: the stamp's press posts the entry
+// however deep it was pressed.
+//
+// THE PEN IS SET DOWN BY ITS SECOND PRESS. The tool that opened the box,
+// asking to write while the box is open, or by the press that put it down,
+// is set down and the box stays shut. A box the sheet opened has no tool: a
+// pen pressed over it is taken up, as a first press is.
+//
 // NEVER TRAPS, AND NEVER A DEAD END. Until the registry's bee has offered
 // anything the scene waits, framed, and says quietly why. When the tile asks
 // for nothing the registry knows, or the scene cannot be drawn, the frame
@@ -57,7 +71,7 @@ import { sceneNarrow } from './seams/narrow.js'
 import { scenePostPress } from './seams/post-press.js'
 import { sceneReach } from './seams/reach.js'
 import { sceneResolve, type SceneRegistry } from './seams/resolve.js'
-import { sceneSetting, type SceneStage, type SceneStageMade } from './seams/setting.js'
+import { sceneSetting, type SceneDepth, type SceneStage, type SceneStageMade } from './seams/setting.js'
 import { sceneTraits } from './seams/traits.js'
 import { sceneWriting, type SceneWritingDesk } from './seams/writing.js'
 
@@ -110,6 +124,16 @@ export class JournalSceneDrone extends Drone {
   #unrow: (() => void) | null = null
   /** Says why the scene is waiting, if it still is after a moment. */
   #waitSaid: ReturnType<typeof setTimeout> | null = null
+  /** Where the scene stands among depths, while a scene is up. */
+  #depth: SceneDepth | null = null
+  /** The tool (the pen) that opened the box now open, if a tool did: only
+   *  its own second press sets it down. A box the sheet opened has none. */
+  #writer: string | null = null
+  /** The tool that had the box open as a press on the surface began: the
+   *  box the press put down as it began is not opened again by that tool. */
+  #pressedWriter: string | null = null
+  /** Stops listening to the surface's presses. */
+  #unpress: (() => void) | null = null
 
   constructor() {
     super()
@@ -178,7 +202,11 @@ export class JournalSceneDrone extends Drone {
     if (!sceneTraits.of(this.#registry).length) { this.#wait(); return }
 
     const segments = sceneEntry.at()
-    const words = await sceneResolve.words(this.#registry, segments)
+    const registry = this.#registry
+    // What the tile asks for, and at a depth (one of its artifacts' own
+    // tiles, walked into by a press) what that depth shows.
+    const depth = await sceneSetting.depth(registry, segments, await sceneResolve.words(registry, segments))
+    const words = [...depth.words]
     if (gen !== this.#gen || !sceneLifecycle.open()) return
     // WHERE is part of what is shown: every ordinary tile asks for the same
     // decorations, so the words alone would keep one tile's page up over
@@ -189,8 +217,8 @@ export class JournalSceneDrone extends Drone {
     this.#teardown(false)
     // How the entry stands is said before a stage is made for it, so a stamp
     // made on it never reads the standing kept for another entry: the stage
-    // waits below until it has been told.
-    const standing = scenePostPress.stand(segments)
+    // waits below until it has been told. At a depth the entry is the room.
+    const standing = scenePostPress.stand(depth.room)
 
     // The frame is up at once, in the room's look, saying it is loading
     // (after a moment), with the way out already on it. From now the view is
@@ -204,9 +232,22 @@ export class JournalSceneDrone extends Drone {
       // What is on offer is brought first; one that cannot be brought is
       // left out. Superseded meanwhile, the newer reconcile makes the stage.
       // The entry's standing is told meanwhile, and before the stage is made.
-      const [artifacts] = await Promise.all([sceneResolve.bring(this.#registry, words), standing])
+      // Each word is brought where it stands (seams/setting.ts `standsAt`):
+      // at a depth that shows another artifact (the humidor at the cigar's
+      // tile), that one stands in the room, where its own tile and the code
+      // it names are, never under the depth's tile.
+      const hostAt = words.length ? sceneSetting.standsAt(depth, words[0]!) : segments
+      const [artifacts] = await Promise.all([sceneResolve.bring(registry, words, hostAt), standing])
       made = gen === this.#gen && sceneLifecycle.open()
-        ? await sceneSetting.stage(host, artifacts)
+        ? await sceneSetting.stage(host, artifacts, {
+          depth,
+          // Back one level is the lifecycle's own step: out of the scene
+          // from the level it was entered at.
+          back: () => sceneLifecycle.leave(),
+          // A seat that asks for its guest is brought it through the same
+          // door as every artifact: the tile's own code, else the package's.
+          bring: async word => (await sceneResolve.bring(registry, [word], sceneSetting.standsAt(depth, word)))[0] ?? null,
+        })
         : { ok: false, reason: 'renderer' }
     } catch (error) {
       console.warn('[journal-scene] the scene could not be made:', error)
@@ -230,6 +271,7 @@ export class JournalSceneDrone extends Drone {
     this.#host = host
     this.#stage = stage
     this.#shown = shown
+    this.#depth = depth
     // A context lost for good: the stage has let go of itself and everything
     // it made; the scene goes back to the hexagons and says so.
     stage.onLost = () => {
@@ -248,9 +290,21 @@ export class JournalSceneDrone extends Drone {
       keep: (name, text) => this.#draft.keep(name, text),
     })
     this.#layout()
+    this.#unpress = this.#hearPresses(host)
     stage.onAsk = (name, ask) => {
       if (scenePostPress.pressed(name, ask)) return
-      if (ask === 'write') void this.#reading.then(() => { if (this.#stage === stage) this.#desk?.write(name) })
+      // The tool that opened the box (the pen), pressed again while the box
+      // is open, or by the press that put it down: it is set down, and the
+      // box stays shut. Any other press to write (the pen taken up over a
+      // box the sheet opened) is a first press.
+      if (ask === 'write' && !stage.page(name) && name === (this.#desk?.open ? this.#writer : this.#pressedWriter)) {
+        this.#pressedWriter = null
+        this.#writer = null
+        this.#desk?.blur()
+        stage.carried?.(name, false)
+        return
+      }
+      if (ask === 'write') void this.#reading.then(() => { if (this.#stage === stage) this.#write(name) })
       // A pressed aspect goes to the page as if it had been carried there.
       else if (ask === 'use') void this.#setDown(name, this.#pageName(), this.#spots.get(name) ?? null)
     }
@@ -264,9 +318,37 @@ export class JournalSceneDrone extends Drone {
     this.#resizer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.#layout()) : null
     this.#resizer?.observe(host)
     this.#release = sceneReach.offer({ host, stage })
-    // Once the entry is posted, its cigar's pile from the wall lies in the room.
-    this.#unrow = scenePostPress.offer(host, sceneSetting.look())
+    // Once the entry is posted, its cigar's pile from the wall lies in the
+    // room: the room itself, never a depth shown alone.
+    this.#unrow = depth.level === 0 ? scenePostPress.offer(host, sceneSetting.look()) : null
     this.#setActive(true)
+  }
+
+  /** Open the box on `name`, remembering the tool that opened it, if a tool
+   *  did. A box already open stays as it is, and so does who opened it. */
+  #write(name: string, opening?: string): void {
+    const desk = this.#desk
+    if (!desk || desk.open) return
+    desk.write(name, opening)
+    if (desk.open) this.#writer = this.#stage?.page(name) ? null : name
+  }
+
+  /** Which tool had the box open as each press on the surface began. Read
+   *  as the press begins (before the box loses its focus to it), and let go
+   *  once the stage has answered it. */
+  #hearPresses(host: HTMLElement): () => void {
+    const began = (): void => { this.#pressedWriter = this.#desk?.open ? this.#writer : null }
+    const ended = (): void => { this.#pressedWriter = null }
+    host.addEventListener('pointerdown', began, true)
+    host.addEventListener('pointerup', ended)
+    host.addEventListener('pointercancel', ended)
+    return () => {
+      host.removeEventListener('pointerdown', began, true)
+      host.removeEventListener('pointerup', ended)
+      host.removeEventListener('pointercancel', ended)
+      this.#pressedWriter = null
+      this.#writer = null
+    }
   }
 
   /** The way out the frame offers: none at the root of a published door
@@ -354,7 +436,7 @@ export class JournalSceneDrone extends Drone {
     if (this.#stage !== stage) return
     if (!choices.length) {
       // Nothing to choose among: open the line and hand over the pen.
-      this.#desk?.write(onto, this.#draft.withDecision(onto, aspect.part, '', !!aspect.names))
+      this.#write(onto, this.#draft.withDecision(onto, aspect.part, '', !!aspect.names))
       return
     }
     this.#decide(carried, onto, choices, at)
@@ -383,6 +465,9 @@ export class JournalSceneDrone extends Drone {
       at,
       chose: choice => {
         write(this.#draft.withDecision(onto, aspect.part, choice.label, !!aspect.names))
+        // The entry in progress hears it too: what reads it (the cigar, by
+        // its vitola and wrapper) follows at once.
+        this.#decided(carried, choice, !!aspect.names, true)
         // A naming aspect is one decision; the others can take several.
         if (aspect.names) this.#undecide()
       },
@@ -391,6 +476,7 @@ export class JournalSceneDrone extends Drone {
         const words = this.#draft.written(onto) ?? ''
         const left = sceneChoices.unsaid(words, aspect.part, choice)
         if (left !== words) write(left)
+        this.#decided(carried, choice, !!aspect.names, false)
       },
       away: () => { if (this.#deciding === offered) this.#undecide() },
     })
@@ -400,6 +486,14 @@ export class JournalSceneDrone extends Drone {
   #undecide(): void {
     this.#deciding?.close()
     this.#deciding = null
+  }
+
+  /** Tell the entry in progress a decision set down on its page: the
+   *  answer's id where it has one, else its words. */
+  #decided(word: string, choice: SceneChoice, names: boolean, chosen: boolean): void {
+    const depth = this.#depth
+    if (!depth) return
+    sceneSetting.decided(depth.room, { word, value: choice.id ?? choice.label, names, chosen })
   }
 
   /** Take down what is shown. `leaving` false: another surface is about to
@@ -412,6 +506,9 @@ export class JournalSceneDrone extends Drone {
     // being written is kept.
     this.#desk?.drop()
     this.#desk = null
+    this.#unpress?.()
+    this.#unpress = null
+    this.#depth = null
     this.#resizer?.disconnect()
     this.#resizer = null
     this.#release?.()

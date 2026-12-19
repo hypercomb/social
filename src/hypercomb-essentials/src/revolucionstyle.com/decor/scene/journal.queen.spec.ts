@@ -17,7 +17,10 @@
 // scene. `here` makes the journal the tile's default view as well as marking
 // it, so the hive's opener opens it on walking in or loading (W1-MS1.4), and
 // `unmark` takes that default back. The line offers every form that is
-// answered.
+// answered. W3-R20: `posts` at the root says to step into a journal first
+// (posts land in the journal stood in); an entry `new` makes opens as the
+// journal on walk-in where nothing above it does; `spread` asks the setting
+// seam for the arrangement and brings the scene up to show it.
 //
 // NO SUB-WORD IS A BEHAVIOUR WORD OF ITS OWN: the command line runs every
 // behaviour word on a line as its own act. Checked against the census the
@@ -36,7 +39,7 @@ import { bootToday, type Journal } from '../characterisation/today.test.js'
 import { FakeI18n, World, settle } from '../characterisation/world.test.js'
 import { DecorRegistry } from '../kit/decor.js'
 import { sceneTraits } from './seams/traits.js'
-import { JOURNAL_SUB_WORDS, journalSubWord } from './sub-words.js'
+import { JOURNAL_SUB_WORDS, journalSubWord, sceneEnglish, type SceneWordOwed } from './sub-words.js'
 import { en as ENGLISH } from './words/words.json'
 
 const JOURNAL = ['cigar-journal']
@@ -65,7 +68,7 @@ const logged = (journal: Journal): string[] =>
   journal.emitted.filter(one => one.effect === 'activity:log').map(one => (one.payload as { message: string }).message)
 
 /** The English a key says, its `{command}` filled. */
-const english = (key: keyof typeof ENGLISH, command = 'journal new'): string => ENGLISH[key].replace('{command}', command)
+const english = (key: keyof typeof ENGLISH | SceneWordOwed, command = 'journal new'): string => sceneEnglish(ENGLISH, key).replace('{command}', command)
 
 /** What each `journal:<word>` effect carried, in order. */
 async function hear(): Promise<{ heard: { effect: string; payload: unknown }[]; stop: () => void }> {
@@ -78,9 +81,9 @@ async function hear(): Promise<{ heard: { effect: string; payload: unknown }[]; 
 }
 
 describe('the sub-words', () => {
-  it('are new, posts, wall, here, unmark and off; the line offers every one, each answered', async () => {
+  it('are new, posts, wall, here, unmark, off and spread; the line offers every one, each answered', async () => {
     const { queen } = await boot()
-    expect([...JOURNAL_SUB_WORDS]).toEqual(['new', 'posts', 'wall', 'here', 'unmark', 'off'])
+    expect([...JOURNAL_SUB_WORDS]).toEqual(['new', 'posts', 'wall', 'here', 'unmark', 'off', 'spread'])
     expect(queen.options).toEqual([...JOURNAL_SUB_WORDS])
   })
 
@@ -99,6 +102,8 @@ describe('the sub-words', () => {
       // said in the next case's world.
       if (world.view.mode === 'journal') await vi.waitFor(() => { expect(world.stages.length).toBeGreaterThan(0) }, { timeout: 5000, interval: 2 })
       if (word === 'new') await vi.waitFor(() => { expect(logged(journal!)).toHaveLength(1) }, { timeout: 5000, interval: 2 })
+      // The arrangement: wait for the setting seam's answer, for the same reason.
+      if (word === 'spread') await vi.waitFor(() => { expect(logged(journal!).length).toBeGreaterThan(0) }, { timeout: 5000, interval: 2 })
     })
   }
 
@@ -185,6 +190,49 @@ describe('the sub-words', () => {
     expect(emitted.slice(before)).toEqual([])
   })
 
+  it('"posts" at the hive\'s root opens no card, and says to step into a journal first', async () => {
+    const { queen } = await boot()
+    world.lineage.stand([])
+    const { EffectBus } = await import('@hypercomb/core')
+    const { ENTRY_POSTS_WANTED } = await import('../../../pools/open-entries-forms.js')
+    const wanted: unknown[] = []
+    const off = EffectBus.on(ENTRY_POSTS_WANTED, payload => { wanted.push(payload) })
+    wanted.length = 0
+    await queen.invoke('posts')
+    await settle()
+    off()
+    expect(wanted).toEqual([])
+    expect(logged(journal!)).toEqual([english('journal.scene.posts.first', 'journal posts')])
+    expect(world.view.mode).toBe('hexagons')
+  })
+
+  it('"spread" brings the scene up to be seen laid out, and never puts it away', async () => {
+    const { queen } = await boot()
+    world.lineage.stand(JOURNAL)
+    await queen.invoke('spread')
+    await vi.waitFor(() => { expect(world.stages.length).toBeGreaterThan(0) }, { timeout: 5000, interval: 2 })
+    expect(world.view.mode).toBe('journal')
+    await queen.invoke('spread')
+    await settle()
+    expect(world.view.mode).toBe('journal')
+    expect(world.view.set).toEqual(['journal'])
+    await vi.waitFor(() => { expect(logged(journal!).length).toBeGreaterThan(1) }, { timeout: 5000, interval: 2 })
+  })
+
+  it('"spread" at the hive\'s root brings nothing up, and the queen herself says to step into a journal first', async () => {
+    const { queen } = await boot()
+    world.lineage.stand([])
+    // The setting seam sleeps with the scene in the real shell: nothing is
+    // asked of it at the root, so only the queen can answer.
+    const { heard, stop } = await hear()
+    await queen.invoke('spread')
+    await settle()
+    stop()
+    expect(heard).toEqual([])
+    expect(logged(journal!)).toEqual([english('journal.scene.spread.root', 'journal spread')])
+    expect(world.view.mode).toBe('hexagons')
+  })
+
   it('the bare word and a word that is not one of them still open and close the scene', async () => {
     const { queen } = await boot()
     world.lineage.stand(JOURNAL)
@@ -213,6 +261,7 @@ describe('"journal new" starts a new smoke (W1-28, wired in W1-27)', () => {
     const sceneEntry = await entrySeam()
     const made = [...JOURNAL, 'padron-1964-2026-12-11-a1b2c3']
     const begin = vi.spyOn(sceneEntry, 'begin').mockImplementation(async () => {
+      world.hive.tile(made)
       sceneEntry.open(made)
       return { ok: true, segments: made, name: made.at(-1)!, sig: 'a1b2c3'.padEnd(64, '0'), journal: {} as never, marked: true, titled: true }
     })
@@ -233,6 +282,28 @@ describe('"journal new" starts a new smoke (W1-28, wired in W1-27)', () => {
     expect(world.view.mode).toBe('journal')
     expect(world.view.set).toEqual(['journal'])
     expect(logged(journal!)).toEqual([])
+    // Walked into or loaded on, the new entry opens as the journal: nothing
+    // above it did, so its own default was written.
+    const { defaultViewAt } = await import('../../../commands/view-default.js')
+    await vi.waitFor(async () => { expect(await defaultViewAt(made)).toBe('journal') }, { timeout: 5000, interval: 2 })
+  })
+
+  it('writes no default on the new entry where the journal above it already opens as one', async () => {
+    const { queen } = await boot()
+    world.lineage.stand(JOURNAL)
+    await queen.invoke('here')
+    const sceneEntry = await entrySeam()
+    const made = [...JOURNAL, 'padron-1964-2026-12-11-d4e5f6']
+    vi.spyOn(sceneEntry, 'begin').mockImplementation(async () => {
+      world.hive.tile(made)
+      return { ok: true, segments: made, name: made.at(-1)!, sig: 'd4e5f6'.padEnd(64, '0'), journal: {} as never, marked: true, titled: true }
+    })
+    const { defaultViewAt, defaultViewWithinAt } = await import('../../../commands/view-default.js')
+    await queen.invoke('new')
+    await vi.waitFor(() => { expect(sceneEntry.begin).toHaveBeenCalledTimes(1) }, { timeout: 5000, interval: 2 })
+    await settle()
+    expect(await defaultViewWithinAt(made)).toBe('journal')
+    expect(await defaultViewAt(made)).toBe('')
   })
 
   it('answers the ask however it came: the wall\'s invitation, said on the bus', async () => {
@@ -368,8 +439,10 @@ describe('what the queen says', () => {
     expect(examples()).toEqual([
       { input: '/journal', result: ENGLISH['journal.scene.example.toggle'] },
       { input: '/journal new', result: ENGLISH['journal.scene.example.new'] },
+      { input: '/journal posts', result: sceneEnglish(ENGLISH, 'journal.scene.example.posts') },
       { input: '/journal here', result: ENGLISH['journal.scene.example.here'] },
       { input: '/journal unmark', result: ENGLISH['journal.scene.example.unmark'] },
+      { input: '/journal spread', result: sceneEnglish(ENGLISH, 'journal.scene.example.spread') },
     ])
     catalog['journal.scene.example.new'] = 'Empieza una nueva fumada en el diario en el que estás y la abre'
     expect(examples()[1]).toEqual({ input: '/journal new', result: 'Empieza una nueva fumada en el diario en el que estás y la abre' })

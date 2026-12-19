@@ -8,15 +8,16 @@
 //   journal here     make this tile open as a journal scene
 //   journal unmark   take that off this tile
 //   journal off      back to the hexagons
+//   journal spread   lay the desk out in full, or back in jwize's composition
 //
 // Each is a thin emitter: the queen says it was asked for, as the effect
 // `journal:<word>`, and the package that owns it answers. Sent with replay, so
 // a bee that sleeps until the effect still hears it when it wakes. The queen
 // answers `new` (the entry tile, journal/entry/entry-create.ts), `here`,
-// `unmark` and `off` herself; the wall's own bee answers `wall`. Nothing
-// answers `posts` yet, so after saying it she does what she has always done
-// with a word she does not know: opens or closes the scene. The line does not
-// offer it until it is answered.
+// `unmark`, `off` and `posts` herself; the wall's own bee answers `wall`;
+// the scene's setting seam answers `spread` (scene/seams/setting.ts), which
+// keeps the arrangement on the journal's `setting` tile beside its room,
+// and the queen brings the scene up so it is seen.
 //
 // NO SUB-WORD IS A BEHAVIOUR WORD OF ITS OWN: the command line runs every
 // behaviour word on a line as its own act. The word that takes the mark off
@@ -33,7 +34,7 @@
 // Kept apart from the queen so a package that answers one can import the
 // names without loading the queen.
 
-export const JOURNAL_SUB_WORDS = ['new', 'posts', 'wall', 'here', 'unmark', 'off'] as const
+export const JOURNAL_SUB_WORDS = ['new', 'posts', 'wall', 'here', 'unmark', 'off', 'spread'] as const
 
 export type JournalSubWord = typeof JOURNAL_SUB_WORDS[number]
 
@@ -65,3 +66,25 @@ export function journalSubWordAt(): number {
   lastAt = Math.max(Date.now(), lastAt + 1)
   return lastAt
 }
+
+// THE SCENE'S WORDS STILL OWED TO ITS FRAGMENT. `posts` and `spread` say seven
+// words the scene's fragment (words/words.json) does not hold yet: that file
+// is not this package's to write, so their text in all fourteen locales waits
+// for the words steward (.tmp/W3-R20/scene-words-7-keys.patch). Until it lands
+// a reader of these keys asks the fragment loosely and falls back to the key;
+// once it lands, the fragment answers and this list can go.
+export const SCENE_WORDS_OWED = [
+  'journal.scene.example.posts',
+  'journal.scene.example.spread',
+  'journal.scene.posts.first',
+  'journal.scene.spread.out',
+  'journal.scene.spread.composed',
+  'journal.scene.spread.root',
+  'journal.scene.spread.unkept',
+] as const
+
+export type SceneWordOwed = typeof SCENE_WORDS_OWED[number]
+
+/** A scene word's English from its fragment, or the key itself while the
+ *  fragment does not hold it yet (SCENE_WORDS_OWED). */
+export const sceneEnglish = (fragment: Readonly<Record<string, string>>, key: string): string => fragment[key] ?? key

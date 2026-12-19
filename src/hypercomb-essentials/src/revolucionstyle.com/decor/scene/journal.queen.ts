@@ -7,11 +7,16 @@
 //   /journal here    make this tile open as a journal scene
 //   /journal unmark  take that off this tile
 //   /journal off     back to the hexagons
+//   /journal spread  lay the desk out in full; again, back in jwize's composition
 //
 // Each sub-word is a thin emitter (CT9, sub-words.ts): the queen emits
 // `journal:<word>` and whatever owns it answers. `new`, `posts`, `here`,
 // `unmark` and `off` are answered here; `wall` by the wall's own bee
-// (journal/wall/journal-wall.drone.ts). The line offers every form that is
+// (journal/wall/journal-wall.drone.ts); `spread` by the scene's setting seam
+// (seams/setting.ts), which keeps the arrangement on the journal's `setting`
+// tile, and here the scene is brought up so the desk is seen laid out; at
+// the hive's root, where there is no journal and the seam sleeps with the
+// scene, the queen says so herself. The line offers every form that is
 // answered (`options`).
 //
 // OPEN FOR POSTS (`journal posts`, W2-17) asks for the pools' "Collect from
@@ -20,6 +25,9 @@
 // the card opens a pool a phone posts a smoke to by its code, and brings the
 // posts home as entry tiles. It is the wall's own invitation ("journal posts"
 // to open your journal for posts). It neither opens nor closes the scene.
+// Posts land in the journal stood in, so at the hive's root, where there is
+// none, the card is not opened: the participant is told to step into their
+// journal first (`journal.scene.posts.first`).
 //
 // THE MARK OPENS THE TILE (`journal here`, W1-MS1.4). The mark alone made a
 // tile able to show the journal, and only the word opened it. `here` also
@@ -29,7 +37,9 @@
 // is marked as it is made). `unmark` takes that default back where it is the
 // journal's, and leaves any other view's default alone. A tile marked before
 // this opens by the word until `here` is said on it again: nothing is
-// rewritten behind the participant's back.
+// rewritten behind the participant's back. An entry started with
+// `journal new` opens on walk-in too: where nothing above it already opens as
+// the journal, its own default is written as it is made.
 //
 // A NEW SMOKE (`journal new`) is answered by listening for `journal:new`, not
 // inside `execute`, because the line is not the only way it is asked: the
@@ -56,24 +66,28 @@
 import { QueenBee, EffectBus, type QueenUsageExample } from '@hypercomb/core'
 import type { VisualBeeRegistry } from '../../../commands/visual-bee-registry.js'
 import { listDecorations, removeDecorationAndWait, replaceDecoration } from '../../../commands/decoration-manifest.js'
-import { clearDefaultView, defaultViewAt, writeDefaultView } from '../../../commands/view-default.js'
+import { clearDefaultView, defaultViewAt, defaultViewWithinAt, writeDefaultView } from '../../../commands/view-default.js'
 import { ENTRY_POSTS_WANTED } from '../../../pools/open-entries-forms.js'
 import { journalWord } from '../../journal/words/journal-words.js'
 import { ENABLEMENT_CHANGED, readGlobalOnKinds, seedCohortOn } from '../../../sharing/behavior-enablement.js'
 import { DECOR_REGISTRY_KEY, JOURNAL_COHORT, JOURNAL_KIND, JOURNAL_VIEW, type DecorRegistry } from '../kit/decor.js'
 import { sceneService } from './scene-host.js'
 import { sceneTraits } from './seams/traits.js'
-import { journalSubWordAt, journalSubWord, journalSubWordEffect, type JournalSubWordAsked } from './sub-words.js'
+import { journalSubWordAt, journalSubWord, journalSubWordEffect, sceneEnglish, type JournalSubWordAsked, type SceneWordOwed } from './sub-words.js'
 import { en as ENGLISH } from './words/words.json'
 
 const HEXAGONS = 'hexagons'
 const ICON = 'local_fire_department'
 /** The words a participant types to start a new smoke. */
 const NEW_SMOKE_COMMAND = `${JOURNAL_VIEW} new`
+/** The words a participant types to open their journal for posts. */
+const POSTS_COMMAND = `${JOURNAL_VIEW} posts`
+/** The words a participant types to lay the desk out, or back. */
+const SPREAD_COMMAND = `${JOURNAL_VIEW} spread`
 
 type ViewModeShape = { mode: string; setMode(next: string): void }
 type LineageShape = { explorerSegments?: () => readonly string[] }
-type SceneWordKey = keyof typeof ENGLISH
+type SceneWordKey = keyof typeof ENGLISH | SceneWordOwed
 
 /** A text's `{token}`s filled from the params given. */
 const fill = (text: string, params?: Record<string, string | number>): string =>
@@ -84,7 +98,7 @@ const fill = (text: string, params?: Record<string, string | number>): string =>
  *  so a participant never reads the key. */
 const sceneWord = (key: SceneWordKey, params?: Record<string, string | number>): string => {
   const said = journalWord(key, params)
-  return said !== key ? said : fill(ENGLISH[key], params)
+  return said !== key ? said : fill(sceneEnglish(ENGLISH, key), params)
 }
 
 /** Say something in the activity log, under the journal's mark. */
@@ -95,8 +109,10 @@ const say = (message: string): void => { EffectBus.emit('activity:log', { messag
 const EXAMPLES: readonly (readonly [string, SceneWordKey])[] = [
   ['/journal', 'journal.scene.example.toggle'],
   ['/journal new', 'journal.scene.example.new'],
+  ['/journal posts', 'journal.scene.example.posts'],
   ['/journal here', 'journal.scene.example.here'],
   ['/journal unmark', 'journal.scene.example.unmark'],
+  ['/journal spread', 'journal.scene.example.spread'],
 ]
 
 export class JournalQueenBee extends QueenBee {
@@ -108,7 +124,7 @@ export class JournalQueenBee extends QueenBee {
   override descriptionKey = 'slash.journal'
   override description = 'The journal as a scene — its decorations in three dimensions, to turn, draw on and knock the ash from'
   // The forms the line offers: every sub-word something answers.
-  override options = ['new', 'posts', 'wall', 'here', 'unmark', 'off']
+  override options = ['new', 'posts', 'wall', 'here', 'unmark', 'off', 'spread']
 
   constructor() {
     super()
@@ -124,8 +140,15 @@ export class JournalQueenBee extends QueenBee {
     const [verb = ''] = args.trim().toLowerCase().split(/\s+/, 1)
     const segments = [...(sceneService<LineageShape>('@hypercomb.social/Lineage')?.explorerSegments?.() ?? [])]
 
-    // Say which sub-word was asked for, for whatever answers it.
     const word = journalSubWord(verb)
+    // At the hive's root there is no journal to lay out, and the seam that
+    // keeps the arrangement sleeps with the scene: the queen says so herself,
+    // with the words to type, and asks nobody.
+    if (word === 'spread' && !segments.length) {
+      say(sceneWord('journal.scene.spread.root', { command: SPREAD_COMMAND }))
+      return
+    }
+    // Say which sub-word was asked for, for whatever answers it.
     if (word) {
       const asked: JournalSubWordAsked = { word, segments, rest: args.trim().replace(/^\S+\s*/, ''), at: journalSubWordAt() }
       EffectBus.emit(journalSubWordEffect(word), asked)
@@ -154,7 +177,9 @@ export class JournalQueenBee extends QueenBee {
       return
     }
     // Open for posts: the card is its own full-screen dialog, over whatever is up.
+    // Posts land in the journal stood in: at the root there is none.
     if (word === 'posts') {
+      if (!segments.length) { say(sceneWord('journal.scene.posts.first', { command: POSTS_COMMAND })); return }
       EffectBus.emitTransient(ENTRY_POSTS_WANTED, {})
       return
     }
@@ -165,6 +190,11 @@ export class JournalQueenBee extends QueenBee {
     const vm = sceneService<ViewModeShape>('@hypercomb.social/ViewMode')
     if (!vm) return
     if (word === 'off') { vm.setMode(HEXAGONS); return }
+    // The arrangement is the setting seam's to keep; the desk is seen laid
+    // out only with the scene up, so it is brought up, never put away (the
+    // root was answered above). Bringing it up wakes the scene, and with it
+    // the seam, which hears the ask that woke it (seams/setting.ts).
+    if (word === 'spread') { if (vm.mode !== JOURNAL_VIEW) vm.setMode(JOURNAL_VIEW); return }
     vm.setMode(vm.mode === JOURNAL_VIEW ? HEXAGONS : JOURNAL_VIEW)
   }
 }
@@ -204,7 +234,8 @@ async function startSmoke(asked: JournalSubWordAsked | undefined): Promise<void>
     const segments = Array.isArray(asked?.segments) ? asked.segments : []
     if (!segments.length) { say(sceneWord('journal.scene.new.root', { command: NEW_SMOKE_COMMAND })); return }
     const made = await sceneEntry.begin({ at: asked!.at, segments })
-    if (made.ok || made.refusal === 'press') return
+    if (made.ok) { await opensAsJournal(made.segments); return }
+    if (made.refusal === 'press') return
     const key = REFUSED[made.refusal]
     say(key ? sceneWord(key, { command: NEW_SMOKE_COMMAND }) : sceneWord('journal.scene.new.failed', { command: NEW_SMOKE_COMMAND }))
   } catch (error) {
@@ -213,6 +244,20 @@ async function startSmoke(asked: JournalSubWordAsked | undefined): Promise<void>
   }
 }
 EffectBus.on<JournalSubWordAsked>(journalSubWordEffect('new'), asked => { void startSmoke(asked) })
+
+/** A new entry opens as the journal when it is walked into or loaded on:
+ *  where nothing above it opens so already (the cascade), its own default
+ *  is written. A default above it that is another view is left to rule,
+ *  and nothing is said when the write fails: the entry is made. */
+async function opensAsJournal(segments: readonly string[]): Promise<void> {
+  try {
+    const within = await defaultViewWithinAt(segments)
+    if (within) return
+    await writeDefaultView(segments, JOURNAL_VIEW)
+  } catch (error) {
+    console.warn('[journal] the new entry was not made to open as the journal:', error)
+  }
+}
 
 // ── the journal's kinds ─────────────────────────────────────────────────
 
@@ -259,8 +304,9 @@ export const journalView: Parameters<VisualBeeRegistry['register']>[0] = {
   // lifecycle seam's `arrival` (seams/lifecycle.ts): the word's bee may not
   // import that seam, so they are stated here. Never the scene's own key, nor
   // any sleeping bee's: a key named anywhere keeps that bee awake. Every
-  // artifact of Wave 2 is named (W2-17), and the rooms' bees: the room the
-  // journal opens in is part of its first view.
+  // artifact of Wave 2 is named (W2-17), the box, the drawer and the tray of
+  // Wave 3 (W3-R20), and the rooms' bees: the room the journal opens in is
+  // part of its first view.
   arrival: [
     '@revolucionstyle.com/JournalWordDrone',
     '@revolucionstyle.com/DecorRegistryDrone',
@@ -270,8 +316,10 @@ export const journalView: Parameters<VisualBeeRegistry['register']>[0] = {
     '@revolucionstyle.com/HeaderDecorDrone',
     '@revolucionstyle.com/PenDecorDrone',
     '@revolucionstyle.com/AshtrayDecorDrone',
+    '@revolucionstyle.com/BoxDecorDrone',
     '@revolucionstyle.com/BrandDecorDrone',
     '@revolucionstyle.com/CutterDecorDrone',
+    '@revolucionstyle.com/DrawerDecorDrone',
     '@revolucionstyle.com/FlavourWheelDecorDrone',
     '@revolucionstyle.com/GlassDecorDrone',
     '@revolucionstyle.com/HumidorDecorDrone',
@@ -282,7 +330,10 @@ export const journalView: Parameters<VisualBeeRegistry['register']>[0] = {
     '@revolucionstyle.com/SheafDecorDrone',
     '@revolucionstyle.com/StampDecorDrone',
     '@revolucionstyle.com/TimepieceDecorDrone',
+    '@revolucionstyle.com/TrayDecorDrone',
     '@revolucionstyle.com/DaylightDeskSettingDrone',
+    '@revolucionstyle.com/HumidorRoomSettingDrone',
+    '@revolucionstyle.com/TerraceSettingDrone',
     '@revolucionstyle.com/SettingPickDrone',
     '@diamondcoreprocessor.com/TraitQueenBee',
   ],

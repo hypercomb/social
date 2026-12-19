@@ -318,7 +318,8 @@ describe('the scene, as it is opened (W1-27)', () => {
     expect(made).toHaveLength(1)
     const setting = made[0]![0].setting as { name?: string; anchors: Record<string, unknown> }
     expect(setting.name).toBe('daylight-desk')
-    expect(Object.keys(setting.anchors).sort()).toEqual(['beside-header', 'header', 'shelf', 'surface', 'tool'])
+    // Every role has its place in the composition (W3-R10), and the shelf.
+    expect(Object.keys(setting.anchors).sort()).toEqual(['beside-header', 'frame', 'header', 'press', 'prop', 'seal', 'shelf', 'stack', 'surface', 'tool'])
     expect(card()).toBeNull()
     expect(world.view.mode).toBe('journal')
   })
@@ -494,5 +495,197 @@ describe('the scene, as it is opened (W1-27)', () => {
     await settle()
     const chosen = world.choices.filter(button => button.getAttribute('aria-selected') === 'true').map(button => button.textContent)
     expect(chosen).toEqual(['Medium'])
+  })
+})
+
+// W3-R20: what the scene lends every artifact (`DecorStageSetup.lend`), the
+// depth a press steps into (the artifact's own tile), the pen set down by its
+// second press, and a decision on the page told to the entry in progress.
+describe('the scene, lent to its artifacts and stepped into (W3-R20)', () => {
+  const JOURNAL = ['cigar-journal']
+
+  let world: World
+  let journal: Journal | undefined
+  afterEach(() => { journal?.close(); journal = undefined })
+
+  type Lent = {
+    level?: number
+    enter?: () => boolean
+    back?: () => void
+    draft?: { read(word: string): readonly unknown[]; set(word: string, values: readonly unknown[]): void }
+    keep?: (props: Record<string, unknown>) => void
+    resource?: (sig: string) => Promise<Blob | null>
+  }
+  type Setup = { lend?: (word: string) => Lent | undefined; bring?: (word: string) => Promise<{ name: string } | null | undefined> }
+
+  /** A journal with a scroll child, and artifacts of these words added to
+   *  the registry: one that states a depth of its own, one tool with no page. */
+  async function boot(words?: string, extra: readonly { name: string; role?: string; depth?: string }[] = []): Promise<Journal> {
+    world = new World()
+    if (words === undefined) world.hive.tile([...JOURNAL, 'scroll'])
+    else world.hive.page([...JOURNAL, 'scroll'], words)
+    journal = await bootToday(world)
+    // The hive's own walk, as the scene's lifecycle and depth both use it.
+    world.ioc.register('@hypercomb.social/Navigation', { goRaw: (to: readonly string[]) => world.lineage.walk(to) })
+    for (const one of extra) {
+      ;(journal.registry as unknown as { add(artifact: unknown): void }).add({
+        ...one, label: one.name, make: () => { throw new Error('the stand-in stage makes nothing') },
+      })
+    }
+    return journal
+  }
+
+  async function ask(): Promise<void> {
+    world.lineage.stand(JOURNAL)
+    world.view.setMode('journal')
+    await vi.waitFor(() => { if (!world.stages.length) throw new Error('the scene is still opening') }, { timeout: 5000, interval: 2 })
+    await settle()
+  }
+
+  /** What the stage was handed when it was made, the last time. */
+  async function setup(): Promise<Setup> {
+    const { DecorStage } = await import('../stage/decor-stage.js')
+    const made = vi.mocked(DecorStage.create).mock.calls
+    return made.at(-1)![0] as unknown as Setup
+  }
+
+  it('lends every artifact the level, the way in, and one entry in progress; a seat is brought its guest', async () => {
+    await boot()
+    await ask()
+    const handed = await setup()
+    expect(typeof handed.lend).toBe('function')
+    expect(typeof handed.bring).toBe('function')
+    const cigar = handed.lend!('cigar')!
+    const scroll = handed.lend!('scroll')!
+    expect(cigar.level).toBe(0)
+    // The cigar states no depth: its press is its own.
+    expect(cigar.enter!()).toBe(false)
+    expect(typeof cigar.back).toBe('function')
+    expect(typeof cigar.keep).toBe('function')
+    expect(await cigar.resource!('not a signature')).toBeNull()
+    // One entry in progress for the room: what one artifact sets, another reads.
+    expect(scroll.draft).toBe(cigar.draft)
+    cigar.draft!.set('vitola', ['robusto'])
+    expect(scroll.draft!.read('vitola')).toEqual(['robusto'])
+    const guest = await handed.bring!('cigar')
+    expect(guest?.name).toBe('cigar')
+  })
+
+  it('a press that steps in walks into the artifact\'s own tile: it is shown alone, one level in, the entry stood on the room; back steps out', async () => {
+    await boot(undefined, [{ name: 'loupe', role: 'prop', depth: 'loupe' }])
+    const { EffectBus } = await import('@hypercomb/core')
+    const told = vi.fn()
+    const stop = EffectBus.on('journal:stamp:news', told)
+    try {
+      await ask()
+      const room = (await setup()).lend!('loupe')!
+      expect(room.enter!()).toBe(true)
+      await vi.waitFor(() => { if (world.stages.length < 2) throw new Error('not stepped in yet') }, { timeout: 5000, interval: 2 })
+      await settle()
+      expect(world.lineage.explorerSegments()).toEqual([...JOURNAL, 'loupe'])
+      expect(world.stage.asked).toEqual(['loupe'])
+      const deep = (await setup()).lend!('loupe')!
+      expect(deep.level).toBe(1)
+      // Already shown at its depth: no further in.
+      expect(deep.enter!()).toBe(false)
+      // However deep it is pressed, the entry is the room's.
+      const entries = told.mock.calls.map(([news]) => (news as { entry?: unknown }).entry)
+      expect(entries.at(-1)).toBe(JOURNAL.join('/'))
+      // Back is one level, and the journal stays up.
+      deep.back!()
+      await vi.waitFor(() => { if (world.stages.length < 3) throw new Error('not stepped back yet') }, { timeout: 5000, interval: 2 })
+      expect(world.lineage.explorerSegments()).toEqual(JOURNAL)
+      expect(world.view.mode).toBe('journal')
+      expect((await setup()).lend!('loupe')!.level).toBe(0)
+    } finally {
+      stop()
+    }
+  })
+
+  it('the pen\'s second press sets the pen down and shuts the box; so does a press that put it down as it began', async () => {
+    await boot(undefined, [{ name: 'quill', role: 'tool' }])
+    await ask()
+    const stage = world.stage as unknown as { role?: (name: string) => string | undefined; carried?: (name: string, on: boolean) => void; press(name: string, ask: string): void }
+    stage.role = name => (name === 'quill' ? 'tool' : undefined)
+    const carried = vi.fn()
+    stage.carried = carried
+
+    stage.press('quill', 'write')
+    await settle()
+    expect(world.box).not.toBeNull()
+    stage.press('quill', 'write')
+    await settle()
+    expect(world.box).toBeNull()
+    expect(carried).toHaveBeenCalledWith('quill', false)
+
+    // The press lands on the surface first: the box loses its focus to it and
+    // closes, then the pen asks again. It is set down, not taken up again.
+    stage.press('quill', 'write')
+    await settle()
+    expect(world.box).not.toBeNull()
+    carried.mockClear()
+    world.pointerDown(world.host!.querySelector('canvas')!)
+    world.box!.blur()
+    await settle()
+    expect(world.box).toBeNull()
+    stage.press('quill', 'write')
+    await settle()
+    expect(world.box).toBeNull()
+    expect(carried).toHaveBeenCalledWith('quill', false)
+  })
+
+  it('a pen taken up over a box the sheet opened is a first press: the box stays open, the pen is not set down', async () => {
+    await boot(undefined, [{ name: 'quill', role: 'tool' }])
+    await ask()
+    const stage = world.stage as unknown as { role?: (name: string) => string | undefined; carried?: (name: string, on: boolean) => void; press(name: string, ask: string): void }
+    stage.role = name => (name === 'quill' ? 'tool' : undefined)
+    const carried = vi.fn()
+    stage.carried = carried
+
+    // The sheet is pressed: the box opens on it, with no tool.
+    stage.press('scroll', 'write')
+    await settle()
+    expect(world.box).not.toBeNull()
+    // The pen is pressed once, to take it up (its first press asks to write).
+    world.pointerDown(world.host!.querySelector('canvas')!)
+    stage.press('quill', 'write')
+    await settle()
+    expect(world.box).not.toBeNull()
+    expect(carried).not.toHaveBeenCalledWith('quill', false)
+  })
+
+  it('a depth that shows another artifact brings it where it stands: in the room, where its own tile is', async () => {
+    await boot(undefined, [{ name: 'loupe', role: 'prop', depth: 'lens' }, { name: 'lens', role: 'prop' }])
+    await ask()
+    const { sceneResolve } = await import('./seams/resolve.js')
+    const bring = vi.spyOn(sceneResolve, 'bring')
+    try {
+      expect((await setup()).lend!('loupe')!.enter!()).toBe(true)
+      await vi.waitFor(() => { if (world.stages.length < 2) throw new Error('not stepped in yet') }, { timeout: 5000, interval: 2 })
+      await settle()
+      expect(world.lineage.explorerSegments()).toEqual([...JOURNAL, 'loupe'])
+      expect(world.stage.asked).toEqual(['lens'])
+      // The lens is brought (and so hosted, its tile's code and settings read)
+      // where its own trait tile is a child: the room, not the loupe's tile.
+      expect(bring.mock.calls.at(-1)!.slice(1)).toEqual([['lens'], JOURNAL])
+      // A seat's guest stands where it stands too.
+      await (await setup()).bring!('lens')
+      expect(bring.mock.calls.at(-1)!.slice(1)).toEqual([['lens'], JOURNAL])
+      await (await setup()).bring!('loupe')
+      expect(bring.mock.calls.at(-1)!.slice(1)).toEqual([['loupe'], [...JOURNAL, 'loupe']])
+    } finally {
+      bring.mockRestore()
+    }
+  })
+
+  it('a decision set down on the page is told to the entry in progress, so what reads it follows at once', async () => {
+    await boot('Padron 1964\nStrength: Medium')
+    await ask()
+    world.stage.press('strength', 'use')
+    await settle()
+    world.choice('Full').click()
+    await settle()
+    const draft = (await setup()).lend!('cigar')!.draft!
+    expect(draft.read('strength').map(value => String(value).toLowerCase())).toEqual(['full'])
   })
 })
