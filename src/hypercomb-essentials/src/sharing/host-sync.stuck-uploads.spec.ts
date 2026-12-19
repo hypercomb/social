@@ -179,6 +179,34 @@ const settle = async (turns = 40): Promise<void> => {
   for (let i = 0; i < turns; i++) await new Promise<void>(resolve => setImmediate(resolve))
 }
 
+/** Digests out on Node's thread pool now, and digests landed so far. Every
+ *  signature the service takes (SignatureService.sign) is one
+ *  crypto.subtle.digest, counted around the real one in beforeEach. */
+let digesting = 0
+let digested = 0
+
+/** Turn the event loop until no digest is out and a whole settle landed none:
+ *  whatever a landed digest set going has gone as far as it can without the
+ *  clock. A digest runs in REAL time, so a fixed settle can end before one
+ *  lands — on a loaded runner, before a drain already under way reaches the
+ *  upload a test asserts on (host-sync.verdict.spec.ts, advanceUntil). */
+const landed = async (): Promise<void> => {
+  for (;;) {
+    const before = digested
+    await settle()
+    if (digesting === 0 && digested === before) return
+  }
+}
+
+/** Fake timers: one step of the clock, taken only once every digest out has
+ *  landed — a fake clock does not wait for one, and steps taken while one is
+ *  out hand the service time no real clock would — and settled the same way. */
+const step = async (ms: number): Promise<void> => {
+  await landed()
+  await vi.advanceTimersByTimeAsync(ms)
+  await landed()
+}
+
 const makeWith = async (box: Box, ...pages: string[][]): Promise<Service> => {
   const resolver = new Resolver(depsOf(box))
   resolver.warm(null)
@@ -224,6 +252,12 @@ beforeEach(() => {
   // The meeting socket is open: a host silent now is the host, not the path.
   meshState('open')
   join(true)
+  // Count the digests out (see `landed`); afterEach restores the real one.
+  const digest = crypto.subtle.digest.bind(crypto.subtle)
+  vi.spyOn(crypto.subtle, 'digest').mockImplementation((algorithm, data) => {
+    digesting++
+    return digest(algorithm, data).finally(() => { digesting--; digested++ })
+  })
 })
 
 afterEach(() => {
@@ -258,7 +292,7 @@ const listen = <T>(effect: string): { seen: T[]; off: () => void } => {
 
 /** Fake timers: step the clock until `pred` holds (or the steps run out). */
 const advanceUntil = async (pred: () => boolean | Promise<boolean>, stepMs = 100, steps = 60): Promise<void> => {
-  for (let i = 0; i < steps && !(await pred()); i++) { await vi.advanceTimersByTimeAsync(stepMs); await settle() }
+  for (let i = 0; i < steps && !(await pred()); i++) { await step(stepMs) }
 }
 
 /** Real timers: poll until `pred` holds. */
@@ -341,7 +375,7 @@ const stageThenLand = async (count: number, label: string): Promise<{ service: S
   expect((await queued()).length).toBe(count)
   box.field = field
   service.swarmHostsFor(null) // the resolver looks again: its host field moved
-  await settle()
+  await landed()
   return { service, sigs }
 }
 
@@ -353,15 +387,17 @@ describe('(A) a host that answers a page at its HEAD is named — and pushed to'
     const apex = pageSite()
     vi.stubGlobal('fetch', router({ 'hypercomb.com': apex }))
     const { service } = await stageThenLand(9, 'entry')
+    // If a drain is already under way (the host field moved), this one
+    // returns at once, and that one goes on in real time: wait for it.
     await service.drain()
-    await settle()
+    await landed()
     // Never more than one HEAD per queued entry in a pass.
     expect(calls(apex, 'HEAD').length).toBeGreaterThanOrEqual(1)
     expect(calls(apex, 'HEAD').length).toBeLessThanOrEqual(9)
     expect(service.hostTrouble('hypercomb.com')).toMatchObject({ host: 'hypercomb.com', why: 'page' })
     // Still the room's host: a page at its door is not enough — its uploads decide.
     expect(service.swarmHostsFor(null)).toEqual({ hosts: ['hypercomb.com'], source: 'meeting', pending: false })
-    for (let step = 0; step < 80 && calls(apex, 'PUT').length < 2; step++) { await vi.advanceTimersByTimeAsync(100); await settle() }
+    for (let n = 0; n < 80 && calls(apex, 'PUT').length < 2; n++) { await step(100) }
     expect(calls(apex, 'PUT').length).toBeGreaterThanOrEqual(2)
     // Its second blocked upload is a refusal (B) — read from the browser's
     // side, so never remembered past this page. No door after it: it keeps
@@ -477,7 +513,7 @@ describe('(B) an upload the CORS preflight blocks is a refusal — on evidence, 
     // The first blocked upload alone could be one error page: it waits one
     // ladder step (2 s). The second, with the host still answering a HEAD,
     // decides — a refusal, never the silent host's two whole failure waves.
-    for (let step = 0; step < 40 && calls(relay, 'PUT').length < sigs.length; step++) { await vi.advanceTimersByTimeAsync(100); await settle() }
+    for (let n = 0; n < 40 && calls(relay, 'PUT').length < sigs.length; n++) { await step(100) }
     expect(calls(apex, 'PUT').length).toBeGreaterThanOrEqual(2)
     expect(calls(relay, 'PUT').sort()).toEqual(sigs.map(s => `https://jwize.com/${s}`).sort())
     expect(state.seen.find(p => p.host === 'hypercomb.com' && p.status === 'refused')).toMatchObject({ why: 'refused' })
@@ -508,7 +544,7 @@ describe('(B) an upload the CORS preflight blocks is a refusal — on evidence, 
     const state = listen<{ host: string; status: string }>('sync:state')
     const service = await make()
     const sigs = await three(service, 'one error page')
-    for (let step = 0; step < 40 && (await queued()).length > 0; step++) { await vi.advanceTimersByTimeAsync(250); await settle() }
+    for (let n = 0; n < 40 && (await queued()).length > 0; n++) { await step(250) }
     expect((await queued()).length).toBe(0)
     expect([...apexHeap.held.keys()]).toEqual(expect.arrayContaining(sigs))
     expect(state.seen.some(p => p.host === 'hypercomb.com' && p.status === 'refused')).toBe(false)
@@ -533,13 +569,13 @@ describe('(B) an upload the CORS preflight blocks is a refusal — on evidence, 
     await three(service, 'the wifi dropped')
     await advanceUntil(() => state.seen.some(p => p.host === 'hypercomb.com' && p.status === 'unreachable'), 50)
     expect(state.seen.some(p => p.host === 'hypercomb.com' && p.status === 'unreachable')).toBe(true)
-    for (let step = 0; step < 4; step++) { await vi.advanceTimersByTimeAsync(100); await settle() }
+    for (let n = 0; n < 4; n++) { await step(100) }
     // The first wave: on the ladder, still the room's host.
     expect(state.seen.some(p => p.host === 'hypercomb.com' && p.status === 'refused')).toBe(false)
     expect(service.swarmHostsFor(null).hosts).toEqual(['hypercomb.com'])
     // Silent on the next waves too — weak evidence, and it answered before:
     // a host the participant chose is never passed over for silence alone.
-    for (let step = 0; step < 40; step++) { await vi.advanceTimersByTimeAsync(250); await settle() }
+    for (let n = 0; n < 40; n++) { await step(250) }
     expect(service.swarmHostsFor(null)).toEqual({ hosts: ['hypercomb.com'], source: 'meeting', pending: false })
     expect(state.seen.some(p => p.host === 'hypercomb.com' && p.status === 'refused')).toBe(false)
     expect(session.has(DOWN_KEY)).toBe(false)
@@ -556,7 +592,7 @@ describe('(B) an upload the CORS preflight blocks is a refusal — on evidence, 
     await three(service, 'offline by the browser')
     await advanceUntil(() => state.seen.some(p => p.host === 'hypercomb.com' && p.status === 'unreachable'), 50)
     expect(state.seen.some(p => p.host === 'hypercomb.com' && p.status === 'unreachable')).toBe(true)
-    for (let step = 0; step < 4; step++) { await vi.advanceTimersByTimeAsync(100); await settle() }
+    for (let n = 0; n < 4; n++) { await step(100) }
     expect(state.seen.some(p => p.host === 'hypercomb.com' && p.status === 'refused')).toBe(false)
     expect(state.seen.filter(p => p.host === 'hypercomb.com').pop()).toMatchObject({ why: 'unreachable' })
     state.off()

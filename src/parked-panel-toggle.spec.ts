@@ -139,7 +139,19 @@ describe('a parked panel opens on ONE press of its glyph', () => {
         const method = src.slice(at)
         body = method.slice(0, method.indexOf('\n  }\n') + 4)
       }
-      expect(body).toMatch(/this\.#open = !isWindowShowing\(/)
+      // Every value the press gives `#open` is the screen's answer: either
+      // `!isWindowShowing(...)` itself, or a `const` that holds it — so a guard
+      // can sit between the reading and the assignment (hosts refuses while its
+      // word is dark) without the flag ever being read back into itself.
+      const screen = new Set(
+        [...body.matchAll(/\bconst (\w+) = !isWindowShowing\(/g)].map(m => m[1]),
+      )
+      const given = [...body.matchAll(/this\.#open = ([^\n;]+)/g)].map(m => m[1].trim())
+      expect(given.length, 'the press sets #open').toBeGreaterThan(0)
+      for (const value of given) {
+        const fromScreen = /^!isWindowShowing\(/.test(value) || screen.has(value)
+        expect(fromScreen, `this.#open = ${value}`).toBe(true)
+      }
       // The old shape is the bug itself. It must never come back here.
       expect(body).not.toMatch(/this\.#open = !this\.#open/)
     })

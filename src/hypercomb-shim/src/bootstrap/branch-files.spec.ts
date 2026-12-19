@@ -1,5 +1,5 @@
 import { canonicalLayerJson, SignatureService } from '@hypercomb/core'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   broadcastFace, diffBranches, loadAi, mintBranch, missionOrigin, packMint, publishInstanceHead, readBranch, unpackMint,
   type BranchRead,
@@ -173,8 +173,10 @@ describe('the mission the AI loads into', () => {
     const channel = new BroadcastChannel('hc:public-face')
     channel.addEventListener('message', event => { heard.push(event.data) })
     expect(broadcastFace(['b'.repeat(64), 'a'.repeat(64)])).toBe(true)
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(heard).toEqual([{ face: ['b'.repeat(64), 'a'.repeat(64)] }])
+    // Node hands a BroadcastChannel message over on its own schedule, not by the next timer: one setTimeout(0) was
+    // enough on a quiet machine and lost the race on a busy one (the whole suite on three workers). The claim is
+    // that the face is broadcast, so wait for it to arrive; a face never sent still fails here.
+    await vi.waitFor(() => expect(heard).toEqual([{ face: ['b'.repeat(64), 'a'.repeat(64)] }]), { timeout: 5_000 })
     channel.close()
   })
 
@@ -195,8 +197,8 @@ describe('the mission the AI loads into', () => {
     expect(plain?.derivation).toBeNull()
     expect(await publishInstanceHead({ package: 'nope' })).toBeNull()
     expect(await publishInstanceHead({ package: pkg, derivation: 'nope' })).toBeNull()
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(heard[0]).toEqual({ head: `${pkg}\n${derived}\n`, face: [pkg, derived] })
+    // Delivered on Node's schedule, not by the next timer (see the face broadcast above).
+    await vi.waitFor(() => expect(heard[0]).toEqual({ head: `${pkg}\n${derived}\n`, face: [pkg, derived] }), { timeout: 5_000 })
     channel.close()
   })
 })

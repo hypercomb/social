@@ -155,24 +155,43 @@ describe('a published creation that wears no picture (reach A5)', () => {
   })
 
   it('the fallback gets what the feeds left of the deadline, never a second window', async () => {
-    const started = Date.now()
-    const read = await readExplore('hyperdex', { deadlineMs: 400 }, {
-      hosts: async () => ['slow.test'],
-      note: () => {},
-      feed: hosts => ({
-        hosts: () => hosts,
-        // The pools take most of the window to say they are empty.
-        listing: async () => { await new Promise(resolve => setTimeout(resolve, 300)); return { state: 'absent' } },
-        roots: async () => null,
-        readJson: async () => null,
-        now: () => Date.now(),
-        // The ledger never answers.
-        document: () => new Promise<string | null>(() => {}),
-      }),
-    })
-    expect(read.ok).toBe(true)
-    // One 400 ms window for the whole read, not 300 + 400.
-    expect(Date.now() - started).toBeLessThan(600)
+    // ON A CLOCK THE TEST OWNS. Timed by the wall, a busy machine fires every
+    // timer late and the one window looks like more; on a fake clock the read
+    // ends at exactly the deadline, and a second window at 300 + 400. Only the
+    // timers and the date are faked: the hashing the read does still settles
+    // on the real event loop, which the drive below yields to between timers.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const started = Date.now()
+      const reading = readExplore('hyperdex', { deadlineMs: 400 }, {
+        hosts: async () => ['slow.test'],
+        note: () => {},
+        feed: hosts => ({
+          hosts: () => hosts,
+          // The pools take most of the window to say they are empty.
+          listing: async () => { await new Promise(resolve => setTimeout(resolve, 300)); return { state: 'absent' } },
+          roots: async () => null,
+          readJson: async () => null,
+          now: () => Date.now(),
+          // The ledger never answers.
+          document: () => new Promise<string | null>(() => {}),
+        }),
+      })
+      const state = { done: false }
+      void reading.finally(() => { state.done = true })
+      // Drive the clock: let what is pending on the real loop settle, then
+      // fire the next timer, until the read is done.
+      for (let turn = 0; !state.done && turn < 1_000; turn++) {
+        await new Promise(resolve => setImmediate(resolve))
+        if (!state.done) await vi.advanceTimersToNextTimerAsync()
+      }
+      const read = await reading
+      expect(read.ok).toBe(true)
+      // One 400 ms window for the whole read, not 300 + 400.
+      expect(Date.now() - started).toBeLessThanOrEqual(400)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('a stop during the fallback ends the read at once, and begins no further read', async () => {

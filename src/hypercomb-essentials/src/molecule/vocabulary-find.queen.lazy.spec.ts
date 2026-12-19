@@ -47,7 +47,8 @@ describe('/find-word — the lookup loads when it is asked for', () => {
       // An empty word opens the window without asking any host.
       EffectBus.emit(VOCABULARY_FIND, { word: '', at: Date.now() })
       EffectBus.emit(VOCABULARY_FIND, { word: '', at: Date.now() })
-      await vi.waitFor(() => expect(element.open$).toBe(true))
+      // The first real load of the view module (a cold transform can be slow).
+      await vi.waitFor(() => expect(element.open$).toBe(true), { timeout: 10_000 })
       // A fast load needs no second ask: the upgrade's replay opened it.
       expect(emit.mock.calls.filter(([effect]) => effect === VOCABULARY_FIND)).toHaveLength(2)
 

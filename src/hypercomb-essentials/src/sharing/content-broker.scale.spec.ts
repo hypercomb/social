@@ -172,10 +172,24 @@ describe('the holder: one copy for a crowd (SCALE-2)', () => {
     EffectBus.emit('swarm:page-announced', { location: '/', segments: [] })
     await sleep(20)
 
-    const asked = Date.now()
-    for (const a of ASKERS) mesh.deliver(channel, ask(a, sig))
-    await vi.waitFor(() => expect(mesh.answers(sig).length).toBeGreaterThan(0), { timeout: 1500 })
-    expect(mesh.answers(sig)[0]!.at - asked).toBeLessThan(100)
+    // ON A CLOCK THE TEST OWNS. Timed by the wall, a busy machine is slow to
+    // send even an answer given at once; on a fake clock it goes out at the
+    // millisecond it was asked for, and one held for its rank 700 ms later.
+    // Only the timers and the date are faked; the drive yields to the real
+    // loop (the hashing settles there) before firing each timer.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const asked = Date.now()
+      for (const a of ASKERS) mesh.deliver(channel, ask(a, sig))
+      for (let turn = 0; mesh.answers(sig).length === 0 && turn < 1_000; turn++) {
+        await new Promise(resolve => setImmediate(resolve))
+        if (mesh.answers(sig).length === 0) await vi.advanceTimersToNextTimerAsync()
+      }
+      expect(mesh.answers(sig).length).toBeGreaterThan(0)
+      expect(mesh.answers(sig)[0]!.at - asked, 'answered this many ms after the ask').toBeLessThan(100)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('an answer the relay already holds is not sent again: the holder stands down for the new asker\'s cancel', async () => {

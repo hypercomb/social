@@ -38,6 +38,7 @@
     "deploy:hypercomb.com": "node scripts/presentation/build.cjs && node scripts/presentation/deploy-azure.cjs",
     "docs": "npx -y http-server documentation -p 4290 -c-1",
     "docs:links": "node documentation/check-links.mjs",
+    "test": "vitest run",
     "build:core": "npm --prefix hypercomb-core run build",
     "build:essentials": "npm --prefix hypercomb-essentials run build && npm run build:module && npm --prefix hypercomb-web run runtime:core && node hypercomb-relay/check-running.mjs --warn",
     "relay:check": "node hypercomb-relay/check-running.mjs",

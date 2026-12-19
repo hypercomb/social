@@ -119,6 +119,9 @@ const store: Promise<StoreLike | undefined> = new Promise(resolve => {
   let polls = 0
   const later = (): void => { if (++polls < POLL_LIMIT) setTimeout(tick, POLL_MS); else resolve(undefined) }
   const tick = (): void => {
+    // No page any more (a spec's window torn down under a poll still
+    // running): no hive is coming, so the poll ends.
+    if (typeof window === 'undefined') return resolve(undefined)
     const ioc = window.ioc
     const found = ioc?.get?.(STORE_KEY) as StoreLike | undefined
     // The doctrine is read through the tree reader: wait for it too, or the

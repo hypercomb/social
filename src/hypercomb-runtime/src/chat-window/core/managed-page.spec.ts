@@ -23,13 +23,20 @@ const mark = (record: unknown): void => {
 afterEach(() => { document.getElementById('hc-manage')?.remove(); forgetManagedPageForTests() })
 
 describe('only the worker’s record counts', () => {
-  const plant = (where: HTMLElement, tag = 'script', type = 'application/json'): HTMLElement => {
-    const el = document.createElement(tag)
-    el.id = 'hc-manage'
-    if (tag === 'script') (el as HTMLScriptElement).type = type
-    el.textContent = JSON.stringify({ lineage: 'business-card' })
-    where.appendChild(el)
-    return el
+  // Planted as MARKUP, the way a website page mounted inline plants it. A
+  // script that arrives in parsed markup never runs (the parser marks it
+  // already started, and jsdom does the same), and that matters for the
+  // `text/javascript` case: built with createElement and appended, jsdom —
+  // which vitest runs with scripts enabled — evaluated the record as
+  // JavaScript, threw a SyntaxError on its `:`, and vitest reported it as an
+  // unhandled error, failing the run with every test green. The record stays a
+  // valid one, so only the type check can turn it away. The type attribute goes
+  // on every element (a <div> included), so the element check alone turns the
+  // <div> away.
+  const plant = (where: HTMLElement, tag = 'script', type = 'application/json'): void => {
+    where.insertAdjacentHTML('beforeend', `<${tag} id="hc-manage" type="${type}">${JSON.stringify({ lineage: 'business-card' })}</${tag}>`)
+    // It landed where it was planted, so each case is turned away by its own check.
+    expect(where.lastElementChild?.id).toBe('hc-manage')
   }
 
   it('is a JSON script directly in <head>: one in <body>, another element, or another type is not a record', () => {

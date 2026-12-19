@@ -101,6 +101,10 @@ const hostsWorld = () => {
 
 const PACK_ROWS = [world('mossy', 1), item('offer-embers'), room('pool-one', 'mossy'), room('pool-two', 'mossy', 'ghost', 'jar')]
 
+/** Every content a test made: its `full` gather lands after the test reads
+ *  `first`, and must land before the test's window is torn down (afterEach). */
+const made: HexwrightContent[] = []
+
 const contentOf = (
   suppliers: readonly PartSupplier[],
   options: HexwrightContentOptions = {},
@@ -116,6 +120,7 @@ const contentOf = (
     tuneReads: text => !text.includes('sour'),
     ...options,
   })
+  made.push(content)
   return { content, registry, proved }
 }
 
@@ -124,7 +129,15 @@ const ids = (state: HexwrightContentState, meaning: string): string[] =>
 const refusals = (state: HexwrightContentState): string[] =>
   state.refused.map(refusal => `${refusal.meaning} ${refusal.standing} ${refusal.code}`).sort()
 
-afterEach(() => { delete (globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ })
+afterEach(async () => {
+  // A test that reads only `first` leaves `full` on its way, and its landing
+  // dispatches a change: let it land while this test's window still stands.
+  // One whose hosts never answer never lands, so never dispatches: 2 s each.
+  const landedOrSilent = (full: Promise<unknown>): Promise<unknown> =>
+    Promise.race([full.catch(() => undefined), new Promise(resolve => setTimeout(resolve, 2_000))])
+  await Promise.all(made.splice(0).map(content => landedOrSilent(content.gather().full)))
+  delete (globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__
+})
 
 describe('admitting the Tower content', () => {
   it('admits the twelve built-in tunes with the real tune reader', async () => {
