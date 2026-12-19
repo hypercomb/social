@@ -5721,12 +5721,20 @@ async function sessionInvite(request, env, origin, zone, readCapped) {
   if (!auth.ok) return text(401, auth.reason)
   if (!sessionHosts(env, zone).includes(auth.pubkey)) return text(403, 'only the keys that host meetings here issue invitations')
   const bytes = await readCapped(request, 200)
+  if (!bytes) return text(413, 'an invitation is {seats, hours}')
+  // The signature names the exact request: what is asked for travels in the
+  // payload tag, so a signed request cannot be re-sent with other numbers.
+  const asked = parseAuthEvent(request)
+  if (String(tagValue(asked, 'payload') || '').toLowerCase() !== await sha256Hex(bytes)) return text(401, 'auth payload tag does not match the request body')
   let input
   try { input = JSON.parse(new TextDecoder().decode(bytes)) } catch { return text(400, 'an invitation is {seats, hours}') }
   const { seats, hours } = input || {}
   if (!Number.isInteger(seats) || seats < 1 || seats > 50 || !Number.isInteger(hours) || hours < 1 || hours > 24) {
     return text(400, 'an invitation is {seats: 1 to 50, hours: 1 to 24}')
   }
+  // One signed request, one invitation: its id is kept, and a second arrival
+  // of the same request inside the freshness window makes nothing.
+  if (!await env.SESSION_STORE.put('invite:' + String(asked.id).toLowerCase(), '1', { onlyIf: { etagDoesNotMatch: '*' } })) return text(409, 'this request already made its invitation')
   const expires = Date.now() + hours * 3600000
   const link = await sessionPass(origin, env.SESSION_SECRET, expires, seats)
   return json(200, { link, qr: qrSvg(link), expires, seats }, { 'Cache-Control': 'no-store' })
