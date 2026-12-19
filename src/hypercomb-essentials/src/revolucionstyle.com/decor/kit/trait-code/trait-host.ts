@@ -307,6 +307,18 @@ class Holder implements DecorInstance {
     return this.#gone ? undefined : this.#inner.tap?.(part)
   }
 
+  /** The seats the standing artifact offers (contract version 5): read
+   *  through, so a hosted holder is seen to offer them. */
+  get seats(): DecorInstance['seats'] { return this.#gone ? undefined : this.#inner.seats }
+
+  seated(seat: string, guest: string | null): void {
+    if (!this.#gone) this.#inner.seated?.(seat, guest)
+  }
+
+  tapSeat(seat: string): DecorAsk | void {
+    return this.#gone ? undefined : this.#inner.tapSeat?.(seat)
+  }
+
   hovered(on: boolean): void {
     this.#hovered = on
     if (!this.#gone) this.#inner.hovered?.(on)
