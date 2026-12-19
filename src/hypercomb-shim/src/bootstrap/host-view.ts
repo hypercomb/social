@@ -86,9 +86,14 @@ export const viewAskedBy = (search: string): HostView | null => {
   return asked === 'mobile' ? 'mobile' : null
 }
 
-/** May the switch stand on this page? Not on a managed site door, a published website or a sandbox door. */
+/** Set on the document while a host's front page shows its staged presentation (showcase.ts): edge to edge, no switch. */
+export const FRONT_ATTRIBUTE = 'data-hc-front'
+
+/** May the switch stand on this page? Not on a managed site door, a published website, a sandbox door, or a
+ *  host's front page while it shows its presentation (jwize 2026-12-19: no header or footer, "only for the first page"). */
 export const switchStandsHere = (): boolean =>
   !manageRecord()
+  && !document.documentElement.hasAttribute(FRONT_ATTRIBUTE)
   && (globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ !== true
   && !isSandboxDoor()
 

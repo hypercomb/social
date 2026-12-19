@@ -13,7 +13,8 @@
 // than rebuilt, so CSS transitions (the pan between scenes, the ripple, the
 // strike through the title) run, and the sparks keep their place in flight.
 //
-// The page scales its 1280x720 stage to the window. Keys: arrow down, page
+// The page scales its 1280x720 stage to the window, turned to landscape on a
+// phone held upright, and goes full screen on the first touch. Keys: arrow down, page
 // down or space for the next scene, arrow up or page up for the one before.
 // `#play` walks the whole story on its own (used to record the video).
 //
@@ -141,14 +142,42 @@ function runtime() {
     }
   })
 
-  // Fit the 1280x720 stage to the window, letterboxed.
+  // ALWAYS LANDSCAPE (jwize 2026-12-19: "It should always be landscape and
+  // needs to go full screen when you touch the screen first"). The 1280x720
+  // stage is fitted to the window, letterboxed; a window taller than it is
+  // wide (a phone held upright) gets the stage turned a quarter, so it plays
+  // landscape however the phone is held.
   const stage = document.getElementById('stage')
+  // Fixed, so the 1280px stage never widens a phone's layout; measured from
+  // the layout box, not innerWidth, which a pinch or a zoom-out changes.
   const fit = () => {
-    const k = Math.min(innerWidth / 1280, innerHeight / 720)
-    stage.style.transform = `translate(-50%, -50%) scale(${k})`
+    const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight
+    const upright = h > w
+    const k = upright ? Math.min(h / 1280, w / 720) : Math.min(w / 1280, h / 720)
+    stage.style.transform = `translate(-50%, -50%)${upright ? ' rotate(90deg)' : ''} scale(${k})`
   }
   addEventListener('resize', fit)
+  addEventListener('orientationchange', fit)
   fit()
+  requestAnimationFrame(fit)
+
+  // The first TOUCH asks for full screen, then for the landscape lock where
+  // the browser allows one (it needs full screen first). A mouse click never
+  // does: on a desktop the page stays as it is. The touch still does what it
+  // touched. Where neither is allowed (an iPhone, a frame without the
+  // fullscreen permission), the quarter turn above keeps it landscape.
+  const goFull = (e) => {
+    if (e.pointerType === 'mouse') return
+    removeEventListener('pointerdown', goFull, true)
+    const root = document.documentElement
+    const ask = root.requestFullscreen || root.webkitRequestFullscreen
+    if (!ask || document.fullscreenElement || document.webkitFullscreenElement) return
+    Promise.resolve(ask.call(root, { navigationUI: 'hide' }))
+      .then(() => screen.orientation && screen.orientation.lock ? screen.orientation.lock('landscape') : null)
+      .catch(() => {})
+      .finally(fit)
+  }
+  addEventListener('pointerdown', goFull, true)
 
   return {
     start(Component) {
@@ -210,7 +239,7 @@ function build() {
     `<link rel="icon" href="${icon}">`,
     '<style>',
     'html,body{margin:0;height:100%;background:#05060a;overflow:hidden}',
-    '#stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform-origin:50% 50%}',
+    '#stage{position:fixed;left:50%;top:50%;width:1280px;height:720px;transform-origin:50% 50%}',
     css,
     '</style>',
     '</head>',
