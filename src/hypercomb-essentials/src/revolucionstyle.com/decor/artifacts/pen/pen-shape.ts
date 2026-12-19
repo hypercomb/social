@@ -345,7 +345,7 @@ export function paintNib(nib: PenNib, size: number, inks: NibInks): { albedo: Ui
   return { albedo, relief }
 }
 
-// ── the clip, the crown's mark, the tray ──────────────────────────────
+// ── the clip and the crown's mark ─────────────────────────────────────
 
 /** The clip's stations along the cap: where, how high above it, how wide. */
 const CLIP_STATIONS = Object.freeze([
@@ -424,104 +424,6 @@ export function crownMarkArrays(radius = 0.27): ShapeArrays {
   return { positions: new Float32Array(positions), normals: new Float32Array(normals), uvs: new Float32Array(uvs), indices: new Uint32Array(indices) }
 }
 
-/** The tray the pen rests in at its place: a shallow leather dish with a
- *  rolled rim. The floor's top is the desk the pen lies on (z = 0). */
-export const TRAY = Object.freeze({
-  /** Room left round what it holds, inside the rim. */
-  margin: 0.55,
-  corner: 1.3,
-  /** From the outside of the rim to where the floor starts. */
-  rim: 0.4,
-  /** How far the dish stands below the floor's top, and the rim above it. */
-  below: 0.34,
-  above: 0.4,
-})
-
-/** The rim's section, swept round the tray: `inward` from its outer edge, `z` up. */
-const RIM: readonly { readonly inward: number; readonly z: number }[] = Object.freeze([
-  { inward: 0, z: -TRAY.below }, { inward: 0, z: 0.22 }, { inward: 0.03, z: 0.34 }, { inward: 0.12, z: TRAY.above },
-  { inward: 0.24, z: 0.37 }, { inward: 0.31, z: 0.26 }, { inward: 0.34, z: 0.06 }, { inward: TRAY.rim, z: 0 },
-])
-
-/** The tray's outline, round its corners counter-clockwise: each point with
- *  the way out of the tray there. */
-function trayPath(length: number, width: number, arcs: number): { x: number; y: number; ox: number; oy: number }[] {
-  const corner = Math.min(TRAY.corner, length / 2, width / 2)
-  const cx = length / 2 - corner, cy = width / 2 - corner
-  const centres = [[cx, cy], [-cx, cy], [-cx, -cy], [cx, -cy]] as const
-  const path: { x: number; y: number; ox: number; oy: number }[] = []
-  centres.forEach(([x, y], index) => {
-    for (let k = 0; k <= arcs; k++) {
-      const turn = (Math.PI / 2) * (index + k / arcs)
-      path.push({ x: x + corner * Math.cos(turn), y: y + corner * Math.sin(turn), ox: Math.cos(turn), oy: Math.sin(turn) })
-    }
-  })
-  path.push({ ...path[0]! })
-  return path
-}
-
-/** The tray, `length` by `width` from the outside of its rim, centred on
- *  its own origin and lying along x: its rim, and its floor. The picture
- *  repeats every three centimetres. */
-export function trayArrays(length: number, width: number, arcs: number): { readonly rim: ShapeArrays; readonly floor: ShapeArrays } {
-  const path = trayPath(length, width, arcs)
-  const rows = path.length, cols = RIM.length
-  const point = (k: number, j: number): Point3 => {
-    const p = path[k]!, r = RIM[j]!
-    return { x: p.x - p.ox * r.inward, y: p.y - p.oy * r.inward, z: r.z }
-  }
-  const positions = new Float32Array(rows * cols * 3)
-  const normals = new Float32Array(rows * cols * 3)
-  const uvs = new Float32Array(rows * cols * 2)
-  let around = 0
-  for (let k = 0; k < rows; k++) {
-    if (k > 0) around += Math.hypot(path[k]!.x - path[k - 1]!.x, path[k]!.y - path[k - 1]!.y)
-    let down = 0
-    for (let j = 0; j < cols; j++) {
-      const p = point(k, j)
-      if (j > 0) { const q = point(k, j - 1); down += Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) }
-      const at = k * cols + j
-      positions[at * 3] = p.x; positions[at * 3 + 1] = p.y; positions[at * 3 + 2] = p.z
-      // The path is closed (its last point is its first): its neighbours wrap.
-      const before = k === 0 ? rows - 2 : k - 1, after = k === rows - 1 ? 1 : k + 1
-      const along = sub(point(after, j), point(before, j))
-      const up = sub(point(k, Math.min(cols - 1, j + 1)), point(k, Math.max(0, j - 1)))
-      const n = cross(along, up)
-      const length3 = Math.hypot(n.x, n.y, n.z) || 1
-      normals[at * 3] = n.x / length3; normals[at * 3 + 1] = n.y / length3; normals[at * 3 + 2] = n.z / length3
-      uvs[at * 2] = around / 3
-      uvs[at * 2 + 1] = down / 3
-    }
-  }
-  const indices = new Uint32Array((rows - 1) * (cols - 1) * 6)
-  let w = 0
-  for (let k = 0; k < rows - 1; k++) {
-    for (let j = 0; j < cols - 1; j++) {
-      const a = k * cols + j, b = a + cols, c = b + 1, d = a + 1
-      indices[w++] = a; indices[w++] = b; indices[w++] = c
-      indices[w++] = a; indices[w++] = c; indices[w++] = d
-    }
-  }
-  // The floor: a fan from its middle to where the rim ends.
-  const ring = path.slice(0, -1).map((_, k) => point(k, cols - 1))
-  const floorPositions = new Float32Array((ring.length + 1) * 3)
-  const floorNormals = new Float32Array((ring.length + 1) * 3)
-  const floorUvs = new Float32Array((ring.length + 1) * 2)
-  ring.forEach((p, k) => {
-    floorPositions[(k + 1) * 3] = p.x; floorPositions[(k + 1) * 3 + 1] = p.y; floorPositions[(k + 1) * 3 + 2] = 0
-    floorUvs[(k + 1) * 2] = p.x / 3; floorUvs[(k + 1) * 2 + 1] = p.y / 3
-  })
-  for (let k = 0; k <= ring.length; k++) floorNormals[k * 3 + 2] = 1
-  const floorIndices = new Uint32Array(ring.length * 3)
-  for (let k = 0; k < ring.length; k++) {
-    floorIndices[k * 3] = 0; floorIndices[k * 3 + 1] = 1 + k; floorIndices[k * 3 + 2] = 1 + ((k + 1) % ring.length)
-  }
-  return {
-    rim: { positions, normals, uvs, indices },
-    floor: { positions: floorPositions, normals: floorNormals, uvs: floorUvs, indices: floorIndices },
-  }
-}
-
 // ── every shape, for one nib and tier ─────────────────────────────────
 
 export interface PenShapes {
@@ -540,13 +442,10 @@ export interface PenShapes {
   readonly clip: ShapeArrays
   readonly clipBall: ShapeArrays
   readonly crownMark: ShapeArrays
-  /** The tray, in its own frame; none where the pen lies bare (the shelf). */
-  readonly tray: { readonly rim: ShapeArrays; readonly floor: ShapeArrays } | null
 }
 
-export function penShapes(nib: PenNib, tier: Tier, trayed: boolean): PenShapes {
+export function penShapes(nib: PenNib, tier: Tier): PenShapes {
   const steps = PEN_SEGMENTS[tier]
-  const footprint = trayFootprint()
   return {
     rear: lathe(BODY_REAR, steps.around),
     window: lathe(BODY_WINDOW, steps.around),
@@ -560,7 +459,6 @@ export function penShapes(nib: PenNib, tier: Tier, trayed: boolean): PenShapes {
     clip: clipArrays(),
     clipBall: clipBallArrays(Math.max(6, steps.small / 2), steps.small),
     crownMark: crownMarkArrays(),
-    tray: trayed ? trayArrays(footprint.length, footprint.width, Math.max(3, steps.small / 2)) : null,
   }
 }
 
@@ -569,7 +467,6 @@ export function triangles(shapes: PenShapes): number {
   const all: ShapeArrays[] = [
     shapes.rear, shapes.window, shapes.front, ...shapes.bodyRings, shapes.feed, shapes.nib, shapes.bead,
     shapes.cap, ...shapes.capRings, shapes.clip, shapes.clipBall, shapes.crownMark,
-    ...(shapes.tray ? [shapes.tray.rim, shapes.tray.floor] : []),
   ]
   return all.reduce((sum, arrays) => sum + arrays.indices.length / 3, 0)
 }
@@ -588,6 +485,13 @@ export interface PenPose {
 
 /** At rest: the nib to the lower left, the barrel across the key light. */
 export const REST_TURN = Math.PI + 0.49
+/** In a seat of another artifact (a tray's place): how far the whole pen,
+ *  its cap with it, is turned from how it lies on the desk, so that it lies
+ *  straight along the seat, its nib to the left. A place in a holder is
+ *  laid along the holder's length, and a guest is turned as its seat says
+ *  (kit/decor.ts, `DecorSeat.right`): lying on its diagonal it would need a
+ *  place half again as deep (W3-R09 fix round). */
+export const SEATED_TURN = Math.PI - REST_TURN
 /** Writing: turned steeper, as a right hand holds it over a page. */
 export const WRITE_TURN = Math.PI + 0.9
 /** Writing: its end tipped up toward the viewer, the nib down at the page. */
@@ -618,40 +522,17 @@ export function place(pose: PenPose, point: Point3, pivot = 0): Point3 {
 export const onDesk = (pose: PenPose, point: Point3): Point3 => place(pose, point, PEN.pivot)
 
 /**
- * In its tray with its cap posted, the pen is longer than the tray (which is
- * made for the pen with its cap beside it, `trayFootprint`): the posted cap
- * reaches out over the rim at the pen's end, as a real pen's does, and the
- * pen lies tipped on that rim and on the gilt ring where its barrel meets
- * the section. Its pivot is then `z` above the floor and its end is tipped
- * up by `tilt`.
- */
-export const RIM_REST: { readonly z: number; readonly tilt: number } = (() => {
-  const ring = BODY_RINGS[1]!
-  const front = { x: (ring[0]!.x + ring[ring.length - 1]!.x) / 2, r: Math.max(...ring.map(one => one.r)) }
-  const top = RIM.reduce((high, one) => (one.z > high.z ? one : high))
-  // Where the rim's top is along the pen, and how wide the posted cap is there.
-  const over = -(TRAY.margin + TRAY.rim) + top.inward
-  const under = radiusAt(CAP_SHELL, over - CAP.posted)
-  const tilt = Math.asin((top.z + under - front.r) / (front.x - over))
-  return Object.freeze({ tilt, z: front.r - (PEN.pivot - front.x) * Math.sin(tilt) })
-})()
-
-/**
  * The pen's pose: `lifted` in the hand (0..1), `writing` held to write
  * (0..1, with `lifted` at 1), `posted` how far its cap is posted (0..1: it
- * then lies on the cap, which is wider), a hop of `hop` centimetres, and
- * whether it lies in its tray (posted there, it lies tipped on the rim,
- * `RIM_REST`).
+ * then lies on the cap, which is wider), and a hop of `hop` centimetres.
  *
  * In the hand and not writing, it is raised, turned a little toward the
  * writing hand and its end tipped up, about its middle, which stays over
  * where it lay. Held to write, its pivot stays where it lay, over the page.
  */
-export function penPose(lifted: number, writing: number, posted: number, hop = 0, trayed = false): PenPose {
+export function penPose(lifted: number, writing: number, posted: number, hop = 0): PenPose {
   const from = PEN.pivot - PEN.middle
-  const onRim = trayed ? posted * (1 - lifted) : 0
-  const flat = PEN.radius + posted * (CAP.radius - PEN.radius)
-  const rest = flat + onRim * (RIM_REST.z - flat)
+  const rest = PEN.radius + posted * (CAP.radius - PEN.radius)
   const up = lifted * (1 - writing)
   // Where the pivot lies, and where it is in the hand: there the middle is
   // where it lay, the desk's middle.
@@ -663,7 +544,7 @@ export function penPose(lifted: number, writing: number, posted: number, hop = 0
     y: lying.y + up * (held.y - lying.y),
     z: rest + up * LIFT_HEIGHT + writing * WRITE_HEIGHT + hop,
     turn: REST_TURN + up * LIFT_TURN + writing * (WRITE_TURN - REST_TURN),
-    tilt: onRim * RIM_REST.tilt + up * LIFT_TILT + writing * WRITE_TILT,
+    tilt: up * LIFT_TILT + writing * WRITE_TILT,
   }
 }
 
@@ -692,50 +573,39 @@ export function capPose(pen: PenPose, posted: number): PenPose {
   }
 }
 
-/** The tray's footprint: its middle on the desk, its length along the pen,
- *  its width across it, and its turn. It is made for the pen as it comes,
- *  with its cap laid beside it, and holds the pair in its middle, the same
- *  room left all round. Posted, the cap reaches over its rim (`RIM_REST`):
- *  the tray is never made longer for it. */
-export function trayFootprint(): { readonly centre: Point3; readonly length: number; readonly width: number; readonly turn: number } {
-  const inside = TRAY.margin + TRAY.rim
-  const from = -inside, to = PEN.length + inside
-  const left = -PEN.radius - inside, right = CAP.side + CAP.radius + inside
-  const centre = onDesk(penPose(0, 0, 0), { x: (from + to) / 2, y: (left + right) / 2, z: 0 })
-  return { centre: { x: centre.x, y: centre.y, z: 0 }, length: to - from, width: right - left, turn: REST_TURN }
-}
-
-/** The room the pen takes, and where its middle is in the desk frame: the
- *  pen with its cap beside it and posted (so the room never changes when the
- *  cap moves), in its tray or bare. A little is left round it for its shadow. */
-export function penRoom(trayed: boolean): { readonly centre: Point3; readonly extent: Point3 } {
+/** The room the pen takes, and where its middle is in the desk frame. It
+ *  lies bare: a tray it rests in is an artifact of its own (artifacts/tray),
+ *  which lends it a seat. A little is left round it for its shadow.
+ *
+ *  On the desk, the pen with its cap beside it and posted, so the room never
+ *  changes when the cap moves. In a seat (`seated`), turned `SEATED_TURN`
+ *  to lie straight, the pen with its cap beside it only: posted, the cap
+ *  reaches out past the holder's end, as it reached over the rim of the tray
+ *  the pen carried before W3-R09, and the room still never changes.
+ *
+ *  `_trayed` is retired (W3-R09) and read by nothing: the room is the same
+ *  whatever is passed. It stays only while the daylight desk's spec still
+ *  passes it, so that spec keeps compiling until its owner drops it. */
+export function penRoom(_trayed?: boolean, seated = false): { readonly centre: Point3; readonly extent: Point3 } {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-  const take = (x: number, y: number, reach = 0): void => {
+  const turn = seated ? SEATED_TURN : 0
+  const cr = Math.cos(turn), sr = Math.sin(turn)
+  const take = (px: number, py: number, reach = 0): void => {
+    const x = px * cr - py * sr, y = px * sr + py * cr
     minX = Math.min(minX, x - reach); maxX = Math.max(maxX, x + reach)
     minY = Math.min(minY, y - reach); maxY = Math.max(maxY, y + reach)
   }
-  let top = 2 * CAP.radius + CAP.clip
-  if (trayed) {
-    const tray = trayFootprint()
-    const cr = Math.cos(tray.turn), sr = Math.sin(tray.turn)
-    for (const [a, b] of [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const) {
-      const x = (a * tray.length) / 2, y = (b * tray.width) / 2
-      take(tray.centre.x + x * cr - y * sr, tray.centre.y + x * sr + y * cr)
-    }
-    // Posted, the cap reaches over the rim, and its crown stands highest.
-    const posted = capPosted(penPose(0, 0, 1, 0, true))
-    for (const x of [0, CAP.length]) { const p = place(posted, { x, y: 0, z: 0 }); take(p.x, p.y, CAP.radius) }
-    top = Math.max(top, place(posted, { x: CAP_RINGS[0]![0]!.x, y: 0, z: 0 }).z + CAP.radius + CAP.clip)
-  } else {
-    const rest = penPose(0, 0, 0)
-    for (const x of [0, PEN.length]) { const p = onDesk(rest, { x, y: 0, z: 0 }); take(p.x, p.y, PEN.radius) }
-    const beside = capBeside()
-    for (const x of [0, CAP.length]) { const p = place(beside, { x, y: 0, z: 0 }); take(p.x, p.y, CAP.radius) }
+  const top = 2 * CAP.radius + CAP.clip
+  const rest = penPose(0, 0, 0)
+  for (const x of [0, PEN.length]) { const p = onDesk(rest, { x, y: 0, z: 0 }); take(p.x, p.y, PEN.radius) }
+  const beside = capBeside()
+  for (const x of [0, CAP.length]) { const p = place(beside, { x, y: 0, z: 0 }); take(p.x, p.y, CAP.radius) }
+  if (!seated) {
     const posted = capPosted(penPose(0, 0, 1))
     const p = place(posted, { x: 0, y: 0, z: 0 }); take(p.x, p.y, CAP.radius)
   }
   const margin = 0.3
-  const bottom = trayed ? -TRAY.below : 0
+  const bottom = 0
   return {
     centre: { x: (minX + maxX) / 2, y: (minY + maxY) / 2, z: (bottom + top) / 2 },
     extent: { x: maxX - minX + 2 * margin, y: maxY - minY + 2 * margin, z: top - bottom },

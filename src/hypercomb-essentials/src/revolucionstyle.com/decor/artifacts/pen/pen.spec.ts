@@ -4,11 +4,12 @@
 // the contract asks (a role, a schema, a still, fixtures) and conforms; its
 // inks are the look's; its shapes keep the budget and are the parts asked
 // for (a nib with a breather hole and a slit, an ink window of glass between
-// gilt bars, a cap that rests beside or posted, a tray made for the pen and
-// its cap beside it); its words are a sound fragment in every locale; its bee
-// offers the word with its role and brings the pen only when the registry is
-// asked to; and nothing in the directory reaches into another artifact or
-// holds a colour of its own.
+// gilt bars, a cap that rests beside or posted; it lies bare, its tray
+// being an artifact of its own, artifacts/tray, and in a seat it lies
+// straight along it in a slim room); its words are a sound fragment in
+// every locale; its bee offers the word with its role and brings the pen
+// only when the registry is asked to; and nothing in the directory reaches
+// into another artifact or holds a colour of its own.
 //
 // AND IT IS MADE AND PRESSED, with a lent library that only writes down what
 // it was asked (as the cigar's spec does): it conforms with a lent context;
@@ -30,15 +31,13 @@ import type { DecorScene } from '../../kit/scene.js'
 import { EVENING_LOOK, KEY_FROM, LOOK, MATERIAL_TINT, MOTION, TIERS, contrast, mapData, toNumber } from '../../look/journal-look.js'
 import { shadowFall } from '../../look/light.js'
 import { fragmentProblems, paths, shippedLocales, type Words } from '../../../journal/words/assemble-words.mjs'
-import { MATERIAL_MAP_SIZE } from '../../look/materials.js'
 import {
-  HELD_SHADOW, LACQUER, PEN_INK_TINT, PEN_PART_LABEL, PEN_REST, PEN_SCHEMA, STREAK_REACH, TRAY_TIER, WINDOW_MAP, WINDOW_SLOT,
+  HELD_SHADOW, LACQUER, PEN_INK_TINT, PEN_PART_LABEL, PEN_REST, PEN_SCHEMA, STREAK_REACH, WINDOW_MAP, WINDOW_SLOT,
   heldShadowAt, makePen, paintWindow, penDecor, penTones, windowSlotAt, writeStreak, type PenInstance, type PenProps,
 } from './pen-decor.js'
 import {
-  BODY_RINGS, BREATHER, CAP, LIFT_HEIGHT, NIB, PEN, PEN_CAPS, PEN_INKS, PEN_NIBS, REST_TURN, RIM_REST, SLIT, TRAY, WINDOW,
-  capBeside, capPose, capPosted, nibArrays, nibHalf, onDesk, paintNib, penPose, penRoom, penShapes, place, radiusAt, trayFootprint, triangles,
-  CAP_SHELL,
+  BREATHER, CAP, LIFT_HEIGHT, NIB, PEN, PEN_CAPS, PEN_INKS, PEN_NIBS, REST_TURN, SEATED_TURN, SLIT, WINDOW,
+  capBeside, capPose, capPosted, nibArrays, nibHalf, onDesk, paintNib, penPose, penRoom, penShapes, place, triangles,
 } from './pen-shape.js'
 import { penFixtures } from './pen.fixtures.js'
 import { PEN_KEYS, penChangeKey, penChoiceKey, penDescribed, penEnglish, penWord } from './pen-words.js'
@@ -223,23 +222,17 @@ describe('the pen\'s colours', () => {
 // ── its shapes ────────────────────────────────────────────────────────
 
 describe('the pen\'s shapes', () => {
-  it('keeps within the triangle budget at every tier, in its tray and bare', () => {
+  it('keeps within the triangle budget at every tier', () => {
     for (const tier of TIERS) {
       for (const nib of PEN_NIBS) {
-        for (const trayed of [true, false]) {
-          const shapes = penShapes(nib, tier, trayed)
-          expect(triangles(shapes), `${tier} ${nib} ${trayed ? 'in its tray' : 'bare'}`).toBeLessThan(TRIANGLE_BUDGET)
-          expect(!!shapes.tray).toBe(trayed)
-        }
+        const shapes = penShapes(nib, tier)
+        expect(triangles(shapes), `${tier} ${nib}`).toBeLessThan(TRIANGLE_BUDGET)
+        // It has no tray of its own: the tray is an artifact of its own (W3-R09).
+        expect(Object.keys(shapes)).not.toContain('tray')
       }
     }
     // The finest it draws, for the record.
-    expect(triangles(penShapes('medium', 'high', true))).toBeLessThan(12_000)
-  })
-
-  it('paints its tray\'s grain no finer than the middle size, so its making keeps to its time', () => {
-    for (const tier of TIERS) expect(MATERIAL_MAP_SIZE[TRAY_TIER[tier]], tier).toBeLessThanOrEqual(MATERIAL_MAP_SIZE.mid)
-    expect(TRAY_TIER.low).toBe('low')
+    expect(triangles(penShapes('medium', 'high'))).toBeLessThan(12_000)
   })
 
   it('has a nib whose face looks up out of the desk, narrowing to its tip', () => {
@@ -281,64 +274,27 @@ describe('the pen\'s shapes', () => {
     expect(Math.max(...relief)).toBeGreaterThan(0.6)
   })
 
-  it('lies in a tray made for it and its cap beside it, the pair in the middle, the same room left all round', () => {
-    const tray = trayFootprint()
-    /** Where a desk point is in the tray's own frame: along it and across it, from its middle. */
-    const inTray = (point: { x: number; y: number }): { along: number; across: number } => {
-      const dx = point.x - tray.centre.x, dy = point.y - tray.centre.y
-      return { along: dx * Math.cos(-tray.turn) - dy * Math.sin(-tray.turn), across: dx * Math.sin(-tray.turn) + dy * Math.cos(-tray.turn) }
-    }
-    const lying = penPose(0, 0, 0)
-    const end = inTray(onDesk(lying, { x: 0, y: 0, z: 0 })), tip = inTray(onDesk(lying, { x: PEN.length, y: 0, z: 0 }))
-    const crown = inTray(place(capBeside(), { x: 0, y: 0, z: 0 })), mouth = inTray(place(capBeside(), { x: CAP.length, y: 0, z: 0 }))
-    // Along: the pen spans it, with the same room at each end; the cap beside lies within.
-    const room = (tray.length - PEN.length) / 2
-    expect(room).toBeGreaterThan(TRAY.rim)
-    for (const along of [Math.abs(end.along), Math.abs(tip.along)]) expect(along).toBeCloseTo(PEN.length / 2, 6)
-    for (const along of [crown.along, mouth.along]) expect(Math.abs(along)).toBeLessThan(tray.length / 2 - room)
-    // Across: the pen's side and the cap's side are as far from their rims.
-    const penEdge = Math.abs(end.across) + PEN.radius, capEdge = Math.abs(crown.across) + CAP.radius
-    expect(tray.width / 2 - penEdge).toBeCloseTo(tray.width / 2 - capEdge, 6)
-    expect(Math.sign(end.across)).not.toBe(Math.sign(crown.across))
-    // It is never made longer for a posted cap.
-    expect(tray.length).toBeLessThan(PEN.length - CAP.posted)
-  })
-
-  it('posted in its tray, reaches its cap over the rim and lies tipped on it, as a real pen does', () => {
-    const tray = trayFootprint()
-    const posted = penPose(0, 0, 1, 0, true)
-    expect(RIM_REST.tilt).toBeGreaterThan(0)
-    expect(RIM_REST.tilt).toBeLessThan(0.1)
-    expect(posted.tilt).toBeCloseTo(RIM_REST.tilt, 9)
-    // It rests on the gilt ring where the barrel meets the section...
-    const ring = BODY_RINGS[1]!, ringAt = (ring[0]!.x + ring[ring.length - 1]!.x) / 2
-    const onRing = onDesk(posted, { x: ringAt, y: 0, z: 0 }).z
-    expect(onRing).toBeCloseTo(Math.max(...ring.map(one => one.r)), 3)
-    // ...and its cap's underside on the rim's top, where the cap reaches past the tray's end.
-    const over = -(TRAY.margin + TRAY.rim) + 0.12
-    const underside = onDesk(posted, { x: over, y: 0, z: 0 }).z - radiusAt(CAP_SHELL, over - CAP.posted)
-    expect(underside).toBeCloseTo(TRAY.above, 3)
-    const crown = place(capPosted(posted), { x: 0, y: 0, z: 0 })
-    const dx = crown.x - tray.centre.x, dy = crown.y - tray.centre.y
-    expect(Math.abs(dx * Math.cos(-tray.turn) - dy * Math.sin(-tray.turn))).toBeGreaterThan(tray.length / 2)
-    // Bare, or taken up, it is never tipped on a rim.
+  it('lies bare: posted, it lies on its cap, never tipped, and no tray of its own is under it', () => {
+    // Posted, its axis stands as high as the wider cap; its end is never tipped up at rest.
     expect(penPose(0, 0, 1).tilt).toBe(0)
-    expect(penPose(1, 1, 1, 0, true).tilt).toBeCloseTo(penPose(1, 1, 1).tilt, 9)
+    expect(penPose(0, 0, 1).z).toBeCloseTo(CAP.radius, 9)
+    expect(penPose(0, 0, 0).z).toBeCloseTo(PEN.radius, 9)
+    // Taken up, posted or not, it is tipped as the hand tips it.
+    expect(penPose(1, 1, 1).tilt).toBeCloseTo(penPose(1, 1, 0).tilt, 9)
+    // The desk it lies on is its floor: nothing of it is below z = 0.
+    expect(penRoom().centre.z - penRoom().extent.z / 2).toBeCloseTo(0, 9)
   })
 
-  it('takes one room, whether the cap lies beside it or is posted, in its tray or bare', () => {
-    const bare = penRoom(false), trayed = penRoom(true)
-    for (const room of [bare, trayed]) for (const side of [room.extent.x, room.extent.y, room.extent.z]) expect(side).toBeGreaterThan(0)
-    expect(trayed.extent.z).toBeGreaterThan(bare.extent.z)
-    const within = (room: ReturnType<typeof penRoom>, point: { x: number; y: number }): boolean =>
+  it('takes one room, whether the cap lies beside it or is posted', () => {
+    const room = penRoom()
+    for (const side of [room.extent.x, room.extent.y, room.extent.z]) expect(side).toBeGreaterThan(0)
+    const within = (point: { x: number; y: number }): boolean =>
       Math.abs(point.x - room.centre.x) <= room.extent.x / 2 && Math.abs(point.y - room.centre.y) <= room.extent.y / 2
-    for (const [room, trayedNow] of [[bare, false], [trayed, true]] as const) {
-      for (const posted of [0, 1]) {
-        const pose = penPose(0, 0, posted, 0, trayedNow)
-        for (const x of [0, PEN.length]) expect(within(room, onDesk(pose, { x, y: 0, z: 0 }))).toBe(true)
-        const cap = capPose(pose, posted)
-        for (const x of [0, CAP.length]) expect(within(room, place(cap, { x, y: 0, z: 0 }))).toBe(true)
-      }
+    for (const posted of [0, 1]) {
+      const pose = penPose(0, 0, posted)
+      for (const x of [0, PEN.length]) expect(within(onDesk(pose, { x, y: 0, z: 0 }))).toBe(true)
+      const cap = capPose(pose, posted)
+      for (const x of [0, CAP.length]) expect(within(place(cap, { x, y: 0, z: 0 }))).toBe(true)
     }
   })
 
@@ -405,7 +361,7 @@ describe('the pen\'s shapes', () => {
   })
 
   it('in the hand, its shadow lets go of it and falls away from the key, lighter than lying', () => {
-    const lying = heldShadowAt(0, 0, true), held = heldShadowAt(1, 0, true)
+    const lying = heldShadowAt(0, 0), held = heldShadowAt(1, 0)
     const away = shadowFall(KEY_FROM, 1)
     const moved = { x: held.x - lying.x, y: held.y - lying.y }
     // It moves the way the key throws shadows, by more than the pen is wide.
@@ -528,7 +484,7 @@ const fullRoad = { ...lent, renderer: { name: 'webgpu' } } as unknown as DecorCo
 
 /** The scene handle as far as the pen asks: where it stands, how deep, the
  *  tier, calm, the look, keeping its props, and being told of a change. */
-function standInScene(over: Partial<Record<'anchor' | 'level' | 'tier' | 'calm' | 'look', unknown>> = {}) {
+function standInScene(over: Partial<Record<'anchor' | 'level' | 'tier' | 'calm' | 'look' | 'seat', unknown>> = {}) {
   const listeners = new Set<() => void>()
   const fields: Record<string, unknown> = { anchor: 'tool', level: 0, tier: 'low', calm: false, look: LOOK, ...over }
   const keep = vi.fn((_props: Readonly<Record<string, DecorValue>>) => undefined)
@@ -540,6 +496,7 @@ function standInScene(over: Partial<Record<'anchor' | 'level' | 'tier' | 'calm' 
     get tier() { return fields['tier'] },
     get calm() { return fields['calm'] },
     get look() { return fields['look'] },
+    get seat() { return fields['seat'] },
     t: (key: string) => key,
     ask: () => undefined,
     hold: () => undefined,
@@ -554,7 +511,7 @@ function standInScene(over: Partial<Record<'anchor' | 'level' | 'tier' | 'calm' 
     scene,
     keep,
     listeners,
-    change(next: Partial<Record<'anchor' | 'level' | 'tier' | 'calm' | 'look', unknown>>) { Object.assign(fields, next); for (const listener of [...listeners]) listener() },
+    change(next: Partial<Record<'anchor' | 'level' | 'tier' | 'calm' | 'look' | 'seat', unknown>>) { Object.assign(fields, next); for (const listener of [...listeners]) listener() },
   }
 }
 
@@ -592,18 +549,22 @@ describe('the pen, made', () => {
     expect(conformDecor(penDecor, penFixtures, { context: { ...fullRoad, scene: standInScene({ tier: 'high', anchor: 'shelf' }).scene } })).toEqual([])
   }, 120_000)
 
-  it('in the room, a press anywhere asks to write and holds it to write; a second press sets it down; nothing is kept', () => {
+  it('in the room, a press anywhere asks to write and holds it to write; a second press sets it down and asks again, to shut the box; nothing is kept', () => {
     const { scene, keep } = standInScene()
     const pen = makeWith(scene)
     expect(pen.posture).toBe('rest')
     expect(press(pen, partOf(pen, 'barrel'))).toBe('write')
     expect(pen.posture).toBe('writing')
-    expect(press(pen, partOf(pen, 'barrel'))).toBeUndefined()
+    // The second press sets it down, and asks the scene again: the scene
+    // shuts the box it opened for the first (journal-scene.drone.spec.ts).
+    expect(press(pen, partOf(pen, 'barrel'))).toBe('write')
     expect(pen.posture).toBe('rest')
     // In the room its ink, its nib and its cap are the pen: a press there writes too.
     for (const part of ['ink', 'nib', 'cap']) {
       expect(press(pen, partOf(pen, part)), part).toBe('write')
-      expect(press(pen, partOf(pen, part)), part).toBeUndefined()
+      expect(pen.posture, part).toBe('writing')
+      expect(press(pen, partOf(pen, part)), part).toBe('write')
+      expect(pen.posture, part).toBe('rest')
     }
     expect(keep).not.toHaveBeenCalled()
     expect(pen.parts).toEqual([])
@@ -705,7 +666,7 @@ describe('the pen, made', () => {
 
   it('moves over the depth time, and with less motion asked for every move arrives at once and nothing hops', () => {
     const settled = (pen: PenInstance): number => penNode(pen).position.z
-    const lying = penPose(0, 0, 0, 0, true).z, writing = penPose(1, 1, 0, 0, true).z
+    const lying = penPose(0, 0, 0, 0).z, writing = penPose(1, 1, 0, 0).z
 
     const moving = makeWith(standInScene().scene)
     press(moving, partOf(moving, 'barrel'))
@@ -741,23 +702,58 @@ describe('the pen, made', () => {
     still.dispose()
   }, 60_000)
 
-  it('is made again when its place, its tier or its look changes: bare on the shelf, in its tray at its place', () => {
+  it('is made again when its tier or its look changes, and lies bare wherever it stands', () => {
     const { scene, change, listeners } = standInScene()
     const pen = makeWith(scene)
-    const trayed = meshesOf(pen.node).length, desk = deskOf(pen)
-    expect(pen.extent).toEqual(penRoom(true).extent)
+    const meshes = meshesOf(pen.node).length, desk = deskOf(pen)
+    expect(pen.extent).toEqual(penRoom().extent)
+    // A change of place makes nothing new: it is the same pen on the shelf as at its place.
     change({ anchor: 'shelf' })
+    expect(deskOf(pen)).toBe(desk)
+    expect(meshesOf(pen.node).length).toBe(meshes)
+    expect(pen.extent).toEqual(penRoom().extent)
+    change({ tier: 'mid' })
     expect(deskOf(pen)).not.toBe(desk)
     expect(desk.destroyed).toBeGreaterThan(0)
-    expect(meshesOf(pen.node).length).toBeLessThan(trayed)
-    expect(pen.extent).toEqual(penRoom(false).extent)
-    // The same place again makes nothing new.
     const bare = deskOf(pen)
-    change({ anchor: 'shelf' })
-    expect(deskOf(pen)).toBe(bare)
     change({ look: EVENING_LOOK })
     expect(deskOf(pen)).not.toBe(bare)
     // Let go, it stops listening.
+    pen.dispose()
+    expect(listeners.size).toBe(0)
+  }, 60_000)
+
+  it('in a seat, lies straight along it, its nib to the left and its cap beside it, in a slim room; stood back in the room, on its diagonal again', () => {
+    const { scene, change, listeners } = standInScene()
+    const pen = makeWith(scene)
+    const desk = deskOf(pen)
+    expect(desk.rotation.z).toBe(0)
+    change({ seat: { host: 'tray', name: 'place-1' } })
+    const seated = deskOf(pen)
+    expect(seated).not.toBe(desk)
+    expect(seated.rotation.z).toBeCloseTo(SEATED_TURN, 9)
+    expect(pen.extent).toEqual(penRoom(undefined, true).extent)
+    // Straight: its nib and its end knob level, the nib to the left.
+    const c = Math.cos(SEATED_TURN), s = Math.sin(SEATED_TURN)
+    const turned = (p: { x: number; y: number }) => ({ x: p.x * c - p.y * s, y: p.x * s + p.y * c })
+    const nib = turned(onDesk(penPose(0, 0, 0), { x: PEN.length, y: 0, z: 0 })), knob = turned(onDesk(penPose(0, 0, 0), { x: 0, y: 0, z: 0 }))
+    expect(nib.y - knob.y).toBeCloseTo(0, 9)
+    expect(nib.x).toBeLessThan(knob.x)
+    // Slim: nearly four times as long as it is deep, where on its diagonal it is under twice.
+    expect(pen.extent.x / pen.extent.y).toBeGreaterThan(3.5)
+    expect(penRoom().extent.x / penRoom().extent.y).toBeLessThan(2)
+    // The pen and its cap beside it lie inside that room.
+    const room = penRoom(undefined, true)
+    for (const x of [0, PEN.length]) {
+      const p = turned(onDesk(penPose(0, 0, 0), { x, y: 0, z: 0 }))
+      expect(Math.abs(p.x - room.centre.x) + PEN.radius).toBeLessThanOrEqual(room.extent.x / 2 + 1e-9)
+    }
+    const cap = turned(place(capBeside(), { x: CAP.length / 2, y: 0, z: 0 }))
+    expect(Math.abs(cap.y - room.centre.y) + CAP.radius).toBeLessThanOrEqual(room.extent.y / 2 + 1e-9)
+    // Stood back in the room, it lies as it lay.
+    change({ seat: undefined })
+    expect(deskOf(pen).rotation.z).toBe(0)
+    expect(pen.extent).toEqual(penRoom().extent)
     pen.dispose()
     expect(listeners.size).toBe(0)
   }, 60_000)

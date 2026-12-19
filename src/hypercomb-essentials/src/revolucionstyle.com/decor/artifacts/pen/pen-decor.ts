@@ -17,12 +17,16 @@
 // its crown. The cap rests laid beside the pen or posted on its end. Brass is
 // the only metal (look: there is no silver or steel).
 //
-// WHERE IT RESTS. At its place in the room it lies in a shallow tan leather
-// tray made for the pen and its cap laid beside it, the pair in the tray's
-// middle; on the shelf it lies bare. Posted, the cap reaches out over the
-// tray's rim, as a real pen's does, and the pen lies tipped on that rim. The
-// room it takes holds both, so the frame never has to fit it again when the
-// cap moves.
+// WHERE IT RESTS. It lies bare, wherever it stands, its cap laid beside it
+// or posted. A tray it rests in is not the pen's: it is the tray, an
+// artifact of its own (artifacts/tray, W3-R09), which lends it a seat, as a
+// box lends a seal one. The room it takes holds the pen with its cap beside
+// it and posted, so the frame never has to fit it again when the cap moves.
+// In a seat it lies straight along it, nib to the left, its cap beside it
+// (`SEATED_TURN`): a holder's place is laid along the holder's length, and
+// on its diagonal the pen would need one twice as deep. There its room is
+// the pen and its cap beside it; posted, the cap reaches out past the
+// holder's end, as it reached over the rim of the tray the pen once carried.
 //
 // WHAT A PRESS DOES. In the room, a press anywhere on it takes it up to
 // write: it rises off the desk, turns as a right hand holds a pen over a
@@ -32,7 +36,10 @@
 // (scene/writing/writing-desk.ts `write`), so a press shows the pen ready to
 // write and no box takes the keys yet: the scene sending a tool's `write` to
 // the sheet is the integrator's (the pen's report, CT1). A second press sets
-// it back down, and so does `carried(false)`, from any posture.
+// it back down and asks to `write` again, so the scene that opened a box for
+// it shuts that box (scene/journal-scene.drone.ts: a page-less tool's write
+// while the box is open sets the pen down); `carried(false)` sets it down
+// too, from any posture.
 //
 // One press deeper (its depth is its own word: the pen alone and whole), a
 // press on its ink window changes its ink, on its nib changes its nib, on its
@@ -57,10 +64,10 @@
 // EVERY COLOUR IS THE LOOK'S, as the room has it (`DecorScene.look`): the
 // lacquer is the room's `nameRed`, the feed its loud ink deepened, every
 // shadow its shadow; the inks are the look's pen inks (MATERIAL_TINT.ink),
-// the gilt its brass tints, the glass's glint its glass tint, the tray its
-// leather, and the materials the look's presets (look/materials.ts) where one
-// fits. Its contact shadows (look/light.ts) fall away from the look's key, as
-// every shadow does.
+// the gilt its brass tints, the glass's glint its glass tint, and the
+// materials the look's presets (look/materials.ts) where one fits. Its
+// contact shadows (look/light.ts) fall away from the look's key, as every
+// shadow does, however it is turned.
 
 import type * as P from '@pixi/3d'
 import type { Texture } from 'pixi.js'
@@ -82,8 +89,8 @@ import {
 import { MATERIAL_MAP_SIZE, makeMaterial, materialPath, materialSupport, reliefToNormalMap, type MadeMaterial, type MaterialSupport } from '../../look/materials.js'
 import { makeContactShadow, shadowFall, type ContactShadow, type ContactShadowOptions } from '../../look/light.js'
 import {
-  CAP, NIB_TIP, PEN, PEN_CAPS, PEN_INKS, PEN_NIBS, REST_TURN, TRAY, WINDOW,
-  beadAt, capBeside, capPose, onDesk, paintNib, penPose, penRoom, penShapes, place, trayFootprint, HOP_HEIGHT,
+  CAP, NIB_TIP, PEN, PEN_CAPS, PEN_INKS, PEN_NIBS, REST_TURN, SEATED_TURN, WINDOW,
+  beadAt, capBeside, capPose, onDesk, paintNib, penPose, penRoom, penShapes, place, HOP_HEIGHT,
   type PenInk, type Point3, type ShapeArrays,
 } from './pen-shape.js'
 import { PEN_KEYS, penChangeKey, penEnglish } from './pen-words.js'
@@ -353,8 +360,10 @@ function nibMaterialOf(p3d: Pixi3D, albedo: Texture, normal: Texture | undefined
 interface Placement {
   readonly look: Look
   readonly tier: Tier
-  readonly trayed: boolean
   readonly support: MaterialSupport
+  /** Whether it sits in a seat of another artifact: there it lies straight,
+   *  turned `SEATED_TURN` as a whole. */
+  readonly seated: boolean
 }
 
 /** What changes with the ink: the window and the bead at the tip. */
@@ -401,11 +410,11 @@ function inkedFor(context: DecorContext, ink: PenInk, placement: Placement): Ink
 
 // ── shadows ───────────────────────────────────────────────────────────
 
-/** A contact shadow laid along something turned `turn` in the desk's plane:
- *  its node is turned with it, so the way it falls is turned back first and
- *  it still falls away from the look's key. */
-function shadowAlong(lent: DecorContext, look: Look, turn: number, options: ContactShadowOptions): ContactShadow {
-  const cr = Math.cos(-turn), sr = Math.sin(-turn)
+/** A contact shadow laid along something turned `turn` in the desk's plane,
+ *  on a desk itself turned `whole`: its node is turned with it, so the way
+ *  it falls is turned back first and it still falls away from the look's key. */
+function shadowAlong(lent: DecorContext, look: Look, turn: number, options: ContactShadowOptions, whole = 0): ContactShadow {
+  const cr = Math.cos(-turn - whole), sr = Math.sin(-turn - whole)
   const fall = (height: number): { x: number; y: number } => {
     const away = shadowFall(KEY_FROM, height)
     return { x: away.x * cr - away.y * sr, y: away.x * sr + away.y * cr }
@@ -440,9 +449,6 @@ function fadeTo(fade: Fade, weight: number): void {
 /** Where a shadow lies: a breath above the floor it falls on. */
 const ON_FLOOR = 0.01
 
-/** The tier the tray's leather is painted at, for each tier the pen is drawn at. */
-export const TRAY_TIER: Readonly<Record<Tier, Tier>> = Object.freeze({ high: 'mid', mid: 'mid', low: 'low' })
-
 /** How far toward where the look's low key would throw it the shadow of a
  *  pen off the desk is drawn. Thrown all the way, a raised end's shadow lands
  *  a hand's width off and reads as something loose; the house's shadows stay
@@ -473,8 +479,8 @@ export function writeStreak(posted: number): { readonly centre: { x: number; y: 
 
 /** Where the shadow of the pen in the hand lies: under its middle, cast away
  *  from the key as far as its middle stands off the floor. */
-export function heldShadowAt(lifted: number, posted: number, trayed: boolean): { readonly x: number; readonly y: number; readonly turn: number } {
-  const pose = penPose(lifted, 0, posted, 0, trayed)
+export function heldShadowAt(lifted: number, posted: number): { readonly x: number; readonly y: number; readonly turn: number } {
+  const pose = penPose(lifted, 0, posted, 0)
   const middle = PEN.middle + ((CAP.posted + PEN.length) / 2 - PEN.middle) * posted
   const at = castOnFloor(onDesk(pose, { x: middle, y: 0, z: 0 }))
   return { x: at.x, y: at.y, turn: pose.turn }
@@ -493,7 +499,6 @@ const STREAK_SHADE = 0.8
 interface Built {
   readonly desk: P.Container3D
   readonly owned: Owned
-  readonly trayed: boolean
   readonly parts: Map<P.Container3D, PenPart>
   readonly pressable: { readonly ink: P.Mesh3D; readonly nib: P.Mesh3D; readonly cap: P.Mesh3D }
   readonly pen: { readonly outer: P.Container3D; readonly inner: P.Container3D }
@@ -515,14 +520,16 @@ function add<T extends P.Container3D>(parent: P.Container3D, child: T): T {
 
 function build(context: DecorContext, props: PenProps, placement: Placement): Built {
   const { pixi, p3d } = context
-  const { look, tier, trayed, support } = placement
+  const { look, tier, support } = placement
   const owned = new Owned()
   const parts = new Map<P.Container3D, PenPart>()
-  const shapes = penShapes(props.nib, tier, trayed)
-  const room = penRoom(trayed)
+  const shapes = penShapes(props.nib, tier)
+  const room = penRoom(undefined, placement.seated)
+  const whole = placement.seated ? SEATED_TURN : 0
   const desk = new p3d.Container3D()
   desk.label = 'journal:pen'
   desk.position.set(-room.centre.x, -room.centre.y, -room.centre.z)
+  desk.rotation.z = whole
   let inked: Inked | null = null
 
   try {
@@ -552,35 +559,15 @@ function build(context: DecorContext, props: PenProps, placement: Placement): Bu
     const nib = owned.thing(nibMaterialOf(p3d, nibFace, nibRelief, materialPath('brass', support, { tier }) === 'full', tones.nibGlint))
     inked = inkedFor(context, props.ink, placement)
 
-    // Its tray, at its place in the room.
-    if (shapes.tray) {
-      const foot = trayFootprint()
-      const tray = add(desk, new p3d.Container3D())
-      tray.position.set(foot.centre.x, foot.centre.y, 0)
-      tray.rotation.z = foot.turn
-      // Its grain is painted at the middle size even at the finest tier: the
-      // finest costs about four times as long to paint (most of the pen's
-      // make time, past CT10's 120 ms) and the grain still reads at the
-      // closest view, where three centimetres of it fill a palm.
-      const leather = owned.thing(makeMaterial(context, 'leather', { tint: 'tan', support, tier: TRAY_TIER[tier], repeat: [1, 1] }))
-      mesh(shapes.tray.rim, leather.material, tray, 'barrel')
-      mesh(shapes.tray.floor, leather.material, tray, 'barrel')
-      const under = owned.thing(shadowAlong(context, look, foot.turn, {
-        width: foot.length, depth: foot.width, lift: TRAY.below + TRAY.above, level: 'rest', round: false, tier,
-      }))
-      under.node.position.set(foot.centre.x, foot.centre.y, -TRAY.below + ON_FLOOR)
-      desk.addChild(under.node)
-    }
-
     // Its shadows: lying, in the hand, held to write; and its cap's, beside it.
     const shade = (turn: number, options: Omit<ContactShadowOptions, 'tier'>): Fade => {
-      const made = owned.thing(shadowAlong(context, look, turn, { ...options, tier }))
+      const made = owned.thing(shadowAlong(context, look, turn, { ...options, tier }, whole))
       desk.addChild(made.node)
       return fadeOf(made)
     }
     const across = PEN.radius * 1.9
     const streak = writeStreak(0)
-    const inHand = heldShadowAt(1, 0, trayed)
+    const inHand = heldShadowAt(1, 0)
     const shadows = {
       rest: shade(REST_TURN, { width: PEN.length, depth: across, lift: PEN.radius, level: 'contact' }),
       // In the hand it touches nothing: no dark edge where it lay, a broad
@@ -618,7 +605,7 @@ function build(context: DecorContext, props: PenProps, placement: Placement): Bu
     mesh(shapes.crownMark, brass.material, capInner, 'cap')
 
     return {
-      desk, owned, trayed, parts, room, shadows, window, bead, inked,
+      desk, owned, parts, room, shadows, window, bead, inked,
       pressable: { ink: window, nib: nibMesh, cap: capShell },
       beadSize: NIB_TIP[props.nib].bead,
       streakLength: streak.length,
@@ -643,7 +630,7 @@ function teardown(built: Built): void {
 /** Stand everything where the pose says: `lifted`, `writing` and `posted`
  *  from 0 to 1, and a hop in centimetres. */
 function stand(built: Built, lifted: number, writing: number, posted: number, hop: number): void {
-  const pen = penPose(lifted, writing, posted, hop, built.trayed)
+  const pen = penPose(lifted, writing, posted, hop)
   built.pen.outer.position.set(pen.x, pen.y, pen.z)
   built.pen.outer.rotation.z = pen.turn
   built.pen.inner.rotation.y = pen.tilt
@@ -659,14 +646,14 @@ function stand(built: Built, lifted: number, writing: number, posted: number, ho
   // The pen's shadow reaches over its posted cap too.
   const middle = PEN.middle + ((CAP.posted + PEN.length) / 2 - PEN.middle) * posted
   const long = 1 + ((PEN.length - CAP.posted) / PEN.length - 1) * posted
-  const lying = onDesk(penPose(0, 0, posted, 0, built.trayed), { x: middle, y: 0, z: 0 })
+  const lying = onDesk(penPose(0, 0, posted, 0), { x: middle, y: 0, z: 0 })
   const { rest, up, write, cap: capShadow } = built.shadows
   rest.made.node.position.set(lying.x, lying.y, ON_FLOOR)
   rest.made.node.scale.x = long
   // In the hand, its shadow lets go of it and moves away from the key as it rises.
   const inHand = lifted * (1 - writing)
   if (inHand > 1e-3) {
-    const away = heldShadowAt(lifted, posted, built.trayed)
+    const away = heldShadowAt(lifted, posted)
     up.made.node.position.set(away.x, away.y, ON_FLOOR)
     up.made.node.rotation.z = away.turn
     up.made.node.scale.x = long
@@ -708,9 +695,8 @@ function placementOf(scene: DecorScene | undefined, support: MaterialSupport): P
   return {
     look: scene?.look ?? LOOK,
     tier: scene?.tier ?? 'high',
-    // On the shelf it lies bare; at its place, in its tray.
-    trayed: (scene?.anchor ?? 'tool') !== 'shelf',
     support,
+    seated: !!scene?.seat,
   }
 }
 
@@ -796,7 +782,7 @@ export function makePen(context: DecorContext, given?: PenProps): PenInstance {
   const stop = scene?.watch(() => {
     if (gone) return
     const next = placementOf(scene, support)
-    if (next.look === placement.look && next.tier === placement.tier && next.trayed === placement.trayed) return
+    if (next.look === placement.look && next.tier === placement.tier && next.seated === placement.seated) return
     placement = next
     rebuild()
   })
@@ -826,9 +812,11 @@ export function makePen(context: DecorContext, given?: PenProps): PenInstance {
         change(which)
         return
       }
+      // The second press sets it down, and says so to the scene, which shuts
+      // the box the first press opened.
       if (posture === 'writing') {
         poseTo('rest')
-        return
+        return 'write'
       }
       poseTo('writing')
       return 'write'
