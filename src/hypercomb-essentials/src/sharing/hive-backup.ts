@@ -175,8 +175,12 @@ export type BackupTarget = {
   readonly setRoot: (publisher: string, key: string, sig: string) => Promise<{ ok: boolean; reason?: string }>
 }
 
+/** What one place took: the files written, and the files it already had and so were not sent again (jwize 2026-12-03:
+ *  "in the message you should put how many were skipped because they already existed"). Absent when it cannot tell. */
+export type BackupPlaceCount = { readonly name: string; readonly sent?: number; readonly held?: number }
+
 export type BackupResult =
-  | { ok: true; head: string; hosts: string[]; folder: string | null; atoms: number; failed: { host: string; reason: string }[] }
+  | { ok: true; head: string; hosts: string[]; folder: string | null; atoms: number; failed: { host: string; reason: string }[]; places: BackupPlaceCount[] }
   | { ok: false; reason: 'no-nip44' | 'no-signer' | 'no-host' | 'no-seal' | 'no-recovery' | 'nowhere'; failed?: { host: string; reason: string }[] }
 
 /** Keep the whole current hive on every upload host, as ciphertext only this key, its devices and the recovery key
@@ -220,6 +224,7 @@ export async function backupHive(deps: BackupDeps): Promise<BackupResult> {
   ]
   const kept: BackupTarget[] = []
   const failed: { host: string; reason: string }[] = []
+  const places: BackupPlaceCount[] = []
   let atoms = 0
   for (const target of targets) {
     const devices = (await target.devices().catch(() => [] as string[])).map(key => key.toLowerCase()).filter(key => SIG.test(key))
@@ -232,12 +237,20 @@ export async function backupHive(deps: BackupDeps): Promise<BackupResult> {
         return target.setRoot(publisher, BACKUP_ROOT_KEY, envelopes[0]!)
       },
     })
-    if (result.ok) { kept.push(target); atoms = result.atoms }
+    if (result.ok) {
+      kept.push(target)
+      atoms = result.atoms
+      places.push({
+        name: target.name,
+        ...(typeof result.sent === 'number' ? { sent: result.sent } : {}),
+        ...(typeof result.held === 'number' ? { held: result.held } : {}),
+      })
+    }
     else failed.push({ host: target.name, reason: result.detail ? `${result.reason}: ${result.detail}` : result.reason })
   }
   if (!kept.length) return { ok: false, reason: 'nowhere', failed }
   return {
-    ok: true, head, atoms, failed,
+    ok: true, head, atoms, failed, places,
     hosts: kept.filter(target => target.kind === 'host').map(target => target.name),
     folder: kept.find(target => target.kind === 'folder')?.name ?? null,
   }

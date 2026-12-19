@@ -48,11 +48,12 @@ const makeWorld = async () => {
     // A flat heap: an atom already held is not sent again (host-sync's HEAD).
     upload: host => async (atoms, onSent) => {
       let done = 0
+      let sent = 0
       for (const [sig, bytes] of atoms) {
-        if (!hosts[host]!.bytes.has(sig)) { hosts[host]!.bytes.set(sig, bytes); hosts[host]!.puts++ }
+        if (!hosts[host]!.bytes.has(sig)) { hosts[host]!.bytes.set(sig, bytes); hosts[host]!.puts++; sent++ }
         onSent?.(++done, atoms.size)
       }
-      return { ok: true }
+      return { ok: true, sent, held: atoms.size - sent }
     },
     setRoot: async (host, key, sig) => { hosts[host]!.roots[key] = sig; return { ok: true } },
     now: () => clock++,
@@ -139,10 +140,12 @@ describe('a host backup of the whole hive', () => {
     const nextHead = await signBytes(nextRoot)
     world.local.set(addedSig, added).set(nextHead, nextRoot)
     world.setSeal(nextHead)
-    await backupHive(world.backup())
+    const next = await backupHive(world.backup())
 
     // New: the added note, the new root, the carrier, the door and the envelope. The picture and old note are not sent.
     expect(world.hosts['one.example']!.puts - first).toBe(5)
+    // And the result says so, place by place: five sent, the picture and the old note already there.
+    expect(next.ok && next.places.find(place => place.name === 'one.example')).toEqual({ name: 'one.example', sent: 5, held: 2 })
     expect(world.hosts['one.example']!.roots[BACKUP_ROOT_KEY]).not.toBe(firstEnvelope)
     const { store, deps } = world.cleared()
     expect(await restoreHive(world.file(), deps)).toMatchObject({ ok: true, head: nextHead })
@@ -336,9 +339,14 @@ describe('a backup kept in a folder', () => {
     expect(first).toMatchObject({ ok: true, hosts: ['one.example', 'two.example'], folder: 'Backups' })
     const firstWrites = folder.writes()
 
-    await backupHive(withFolder())
+    const second = await backupHive(withFolder())
     // Same hive: the atoms are the same files; only the carrier, door, envelope and index are new.
     expect(folder.writes() - firstWrites).toBeLessThanOrEqual(4)
+    // The folder counts what it skipped: every sealed atom already there, only the new carrier, door and envelope sent.
+    const kept = second.ok ? second.places.find(place => place.name === 'Backups') : null
+    expect(kept?.sent).toBeLessThanOrEqual(3)
+    expect((kept?.sent ?? 0) + (kept?.held ?? 0)).toBe(second.ok ? second.atoms + 2 : -1)
+    expect(kept?.held).toBeGreaterThan(0)
   })
 
   it('names nothing for another key', async () => {

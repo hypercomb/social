@@ -26,7 +26,7 @@ export type SealedPublishDeps = {
   /** The plaintext closure's source: the local store, by signature. */
   readonly getBytes: (sig: string) => Promise<Uint8Array | null>
   /** Put bytes where hosts can serve them, each under its own signature; `onSent` hears each file as it is done. */
-  readonly upload: (atoms: ReadonlyMap<string, Uint8Array>, onSent?: (done: number, total: number) => void) => Promise<{ ok: true } | { ok: false; reason: string }>
+  readonly upload: (atoms: ReadonlyMap<string, Uint8Array>, onSent?: (done: number, total: number) => void) => Promise<UploadResult>
   /** Where a long publish is: each atom sealed, then each file sent. */
   readonly progress?: (step: 'sealing' | 'sending', done: number, total: number) => void
   /** Name these envelopes, first-to-try first, in the signed index for the branch. */
@@ -39,8 +39,12 @@ export type SealedPublishDeps = {
   readonly limit?: number
 }
 
+/** An upload's outcome. `sent` and `held` count the files written and the files the place already had (and so were
+ *  not sent again), when the place can tell them apart. */
+export type UploadResult = { ok: true; sent?: number; held?: number } | { ok: false; reason: string }
+
 export type SealedPublishResult =
-  | { ok: true; envelope: string; door: string; atoms: number }
+  | { ok: true; envelope: string; door: string; atoms: number; sent?: number; held?: number }
   | { ok: false; reason: 'no-head' | 'seal-failed' | 'envelope-failed' | 'upload-failed' | 'index-failed'; detail?: string }
 
 export async function publishSealed(head: string, members: readonly string[], deps: SealedPublishDeps): Promise<SealedPublishResult> {
@@ -64,7 +68,11 @@ export async function publishSealed(head: string, members: readonly string[], de
   if (!sent.ok) return { ok: false, reason: 'upload-failed', detail: sent.reason }
   const named = await deps.setSealed([envelopeSig, ...(deps.previous ?? []).filter(sig => sig !== envelopeSig)])
   if (!named.ok) return { ok: false, reason: 'index-failed', ...(named.reason ? { detail: named.reason } : {}) }
-  return { ok: true, envelope: envelopeSig, door: door.sig, atoms: sealed.sealed.size }
+  return {
+    ok: true, envelope: envelopeSig, door: door.sig, atoms: sealed.sealed.size,
+    ...(typeof sent.sent === 'number' ? { sent: sent.sent } : {}),
+    ...(typeof sent.held === 'number' ? { held: sent.held } : {}),
+  }
 }
 
 export type OpenedVersion = {
@@ -109,7 +117,7 @@ type StoreLike = {
 }
 type HostSyncLike = {
   publishAtoms?: (host: string, sigs: readonly string[], bytesOf: (sig: string) => Promise<Uint8Array | null>, options?: { lanes?: number; onProgress?: (done: number, total: number) => void; retryTimeouts?: boolean }) =>
-    Promise<{ ok: true } | { ok: false; error: string }>
+    Promise<{ ok: true; sent?: number; held?: number } | { ok: false; error: string }>
 }
 const get = <T,>(key: string): T | undefined => (window as any).ioc?.get?.(key) as T | undefined
 type SignerLike = {
@@ -143,12 +151,19 @@ export const liveGetBytes = async (sig: string): Promise<Uint8Array | null> => {
 /** How many files a sealed upload sends at once. */
 export const UPLOAD_LANES = 8
 
-export const liveUpload = (host: string) => async (atoms: ReadonlyMap<string, Uint8Array>, onSent?: (done: number, total: number) => void): Promise<{ ok: true } | { ok: false; reason: string }> => {
+export const liveUpload = (host: string) => async (atoms: ReadonlyMap<string, Uint8Array>, onSent?: (done: number, total: number) => void): Promise<UploadResult> => {
   const sync = get<HostSyncLike>('@diamondcoreprocessor.com/HostSyncService')
   if (!sync?.publishAtoms) return { ok: false, reason: 'host sync is not available here' }
   // Eight files at once: a sealed hive is thousands of round trips to a far host, one by one (host-sync publishAtoms).
   const sent = await sync.publishAtoms(host, [...atoms.keys()], async sig => atoms.get(sig) ?? null, { lanes: UPLOAD_LANES, retryTimeouts: true, ...(onSent ? { onProgress: onSent } : {}) })
-  return sent.ok ? { ok: true } : { ok: false, reason: sent.error }
+  if (!sent.ok) return { ok: false, reason: sent.error }
+  // Counts come back when this host sync reports them (an older build answers `{ ok: true }` alone).
+  const counts = sent as { sent?: unknown; held?: unknown }
+  return {
+    ok: true,
+    ...(typeof counts.sent === 'number' ? { sent: counts.sent } : {}),
+    ...(typeof counts.held === 'number' ? { held: counts.held } : {}),
+  }
 }
 
 /** The signature of bytes, as the rest of the system makes it (kept here so a caller needs one import). */
