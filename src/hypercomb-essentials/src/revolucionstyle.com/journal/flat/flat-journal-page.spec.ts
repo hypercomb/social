@@ -6,8 +6,8 @@
 // and put on with a wax seal; the sheet written on and kept when the pen is
 // laid down, and kept when the focus moves on without losing that move;
 // answers are tags that fly off at a press, while a flavour is never taken
-// off here; marks are ink dabs, the last one lifted by a second press;
-// burn time is a watch turned by the keys; focus kept across a redraw; a
+// off here; marks are the room's board drawn flat, a mark taken back by a
+// second press on it; burn time is the timepiece's watch turned by the keys; focus kept across a redraw; a
 // reader sees nothing to press but the way out; no colour that is not the
 // look's; every side logical; and every word is a key of this fragment, in
 // all fourteen languages.
@@ -16,6 +16,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TAG_CSS } from '../../decor/kit/parts/tag/tag-page.js'
 import { flatJournalPage, keyed, type FlatPageActions, type FlatSheet } from './flat-journal-page.js'
 import { FLAT_JOURNAL_STYLE_ID, flatJournalStyle } from './flat-journal-style.js'
 import { flatEnglish } from './flat-journal-words.js'
@@ -37,7 +38,7 @@ const sheet = (over: Partial<FlatSheet> = {}): FlatSheet => ({
   wordsHeld: true,
   lines: [
     { word: 'strength', part: 'Strength', wheel: false, answers: [{ stored: 'full', label: 'Full' }] },
-    { word: 'flavour', part: 'Flavour', wheel: true, answers: [{ stored: 'cedar', label: 'Cedar', family: 'wood' }] },
+    { word: 'flavour', part: 'Flavour', wheel: true, answers: [{ stored: 'cedar', label: 'Cedar' }] },
   ],
   ratings: [{ word: 'draw', label: 'Draw', mark: 3 }, { word: 'burn', label: 'Burn', mark: null }],
   minutes: 75,
@@ -133,11 +134,58 @@ describe('the header and the band', () => {
     const page = mount()
     page.update({ kind: 'sheet', sheet: sheet() })
     const art = page.element.querySelector('.hc-jflat-cigar-art')!
-    expect(art.querySelector('.hc-jflat-cigar-bands')).toBeTruthy()
-    // A torpedo's head comes to a point: its outline is a curve, not an arc.
-    expect([...art.querySelectorAll('path')].some(path => /C/.test(path.getAttribute('d') ?? ''))).toBe(true)
+    // Until its still comes: the house bands as the band part lays them, on the vitola's one outline.
+    expect(art.querySelector('.hc-jflat-cigar-bands .hc-band-house')).toBeTruthy()
+    const outline = (): string => page.element.querySelector('.hc-jflat-cigar-art > path')!.getAttribute('d') ?? ''
+    const torpedo = outline()
+    // The cigar form's outline: straight runs only (cigar/cigar-form.ts `cigarPath`), a torpedo's not a robusto's.
+    expect(torpedo).toMatch(/^M[\d.,\sLZ-]+Z$/)
     page.update({ kind: 'sheet', sheet: sheet({ cigar: { line: 'robusto', detail: [], vitola: 'robusto' } }) })
-    expect([...page.element.querySelectorAll('.hc-jflat-cigar-art path')].some(path => /A7 7/.test(path.getAttribute('d') ?? ''))).toBe(true)
+    expect(outline()).not.toBe(torpedo)
+  })
+
+  it('shows the cigar and the pen themselves once their stills have come, and says the same as before', () => {
+    const page = mount()
+    page.update({ kind: 'sheet', sheet: sheet() })
+    const said = keyed(page.element, 'cigar')!.getAttribute('aria-label')
+    page.update({ kind: 'sheet', sheet: sheet({ stills: { cigar: 'blob:the-cigar', pen: 'blob:the-pen' } }) })
+    const cigar = keyed(page.element, 'cigar')!
+    const still = cigar.querySelector<HTMLImageElement>('img.hc-jflat-cigar-art.is-still')!
+    expect(still.getAttribute('src')).toBe('blob:the-cigar')
+    expect(still.getAttribute('alt')).toBe('')
+    expect(still.getAttribute('aria-hidden')).toBe('true')
+    expect(cigar.querySelector('svg')).toBeNull()
+    expect(cigar.getAttribute('aria-label')).toBe(said)
+    expect(page.element.querySelector<HTMLImageElement>('.hc-jflat-pen.is-resting img.hc-jflat-pen-art')!.getAttribute('src')).toBe('blob:the-pen')
+    // The blank sheet knows no cigar: the pen is its picture, the cigar its stand-in without a band.
+    page.update({ kind: 'none', canBegin: true, stills: { cigar: 'blob:the-cigar', pen: 'blob:the-pen' } })
+    const blank = keyed(page.element, 'begin')!
+    expect([...blank.querySelectorAll('img.is-still')].map(image => image.getAttribute('src'))).toEqual(['blob:the-pen'])
+    expect(blank.querySelector('svg.hc-jflat-cigar-art')).toBeTruthy()
+    expect(blank.querySelector('.hc-jflat-cigar-bands')).toBeNull()
+    // Asking which cigar it was, the stand-in keeps its dashed edge where the band goes.
+    page.update({ kind: 'sheet', sheet: sheet({ cigar: null, stills: { cigar: 'blob:the-cigar' } }) })
+    expect(keyed(page.element, 'cigar')!.querySelector('svg.hc-jflat-cigar-art [stroke-dasharray]')).toBeTruthy()
+    // A sheet read that names no cigar shows no cigar's picture either: the bare stand-in.
+    page.update({ kind: 'sheet', sheet: sheet({ cigar: null, editable: false, stills: { cigar: 'blob:the-cigar' } }) })
+    const bare = page.element.querySelector('.hc-jflat-cigar')!
+    expect(bare.querySelector('img')).toBeNull()
+    expect(bare.querySelector('svg.hc-jflat-cigar-art')).toBeTruthy()
+    expect(bare.querySelector('.hc-jflat-cigar-bands, [stroke-dasharray]')).toBeNull()
+  })
+
+  it('lays the pen\'s mark, until its picture comes, lying where the picture goes and as large', () => {
+    const page = mount()
+    page.update({ kind: 'sheet', sheet: sheet() })
+    const mark = page.element.querySelector('.hc-jflat-pen.is-resting svg.hc-jflat-pen-art')!
+    // Drawn lying (its own turn and shadow inside the drawing), never the small square glyph the quiet presses wear.
+    expect(mark.classList.contains('is-lying')).toBe(true)
+    expect(mark.getAttribute('viewBox')).toBe('0 0 48 24')
+    expect(mark.querySelector('g[transform^="rotate("] ellipse')).toBeTruthy()
+    // The still's footprint: as wide, and as tall as the still's card is for that width (360 by 180).
+    const css = flatJournalStyle()
+    expect(css).toMatch(/\.hc-jflat-pen-art\{[^}]*width:7\.5rem;height:3\.75rem/)
+    expect(css).toMatch(/\.hc-jflat-pen-art\.is-still\{width:7\.5rem;height:auto;\}/)
   })
 
   it('opens the cigar drawer from the band and from the cigar, each saying what it changes', () => {
@@ -146,7 +194,10 @@ describe('the header and the band', () => {
     page.update({ kind: 'sheet', sheet: sheet() })
     const band = keyed(page.element, 'band')!
     expect(band.getAttribute('aria-label')).toBe('Change the cigar: padron 1964 torpedo, maduro')
-    expect(band.querySelector('.hc-jflat-band-ring .hc-jflat-crest')).toBeTruthy()
+    // The maker's band, the band part's, its name in its cartouche.
+    const ring = band.querySelector<HTMLElement>('.hc-jflat-band-ring.hc-band')!
+    expect(ring.querySelector('.hc-band-crest .hc-band-cartouche .hc-band-name')!.textContent).toBe('padron 1964 torpedo')
+    expect(ring.dataset['print']).toBeTruthy()
     band.click()
     expect(acts.cigar).toHaveBeenCalledWith(band)
     const cigar = keyed(page.element, 'cigar')!
@@ -191,6 +242,20 @@ describe('the header and the band', () => {
     ;(keyed(page.element, 'band-vitola') as HTMLInputElement).value = 'Torpedo'
     press(page.element, 'band-keep')
     expect(acts.band).toHaveBeenCalledWith({ brand: 'Padrón', vitola: 'Torpedo' })
+  })
+
+  it('lays one maker in one print: the band written for it, the band put on, and every cigar of that maker', () => {
+    const page = mount()
+    page.update({ kind: 'sheet', sheet: sheet({ cigar: null, band: { brand: 'Padrón', line: '1964', vitola: 'Torpedo' } }) })
+    const written = page.element.querySelector<HTMLElement>('.hc-jflat-band-face')!.dataset['print']
+    expect(written).toBeTruthy()
+    const ringOf = (line: string): string | undefined => {
+      page.update({ kind: 'sheet', sheet: sheet({ cigar: { line, detail: [], brand: 'padrón', vitola: 'torpedo' } }) })
+      return page.element.querySelector<HTMLElement>('.hc-jflat-band-ring')!.dataset['print']
+    }
+    // Put on, it keeps its print: the maker chooses it, never the whole line.
+    expect(ringOf('Padrón 1964 Torpedo')).toBe(written)
+    expect(ringOf('Padrón 1964 Anniversary Robusto')).toBe(written)
   })
 
   it('turns the band over for its wrapper and origin, keeping what is written on its face', () => {
@@ -323,14 +388,53 @@ describe('the lines, marks and burn time', () => {
     const line = keyed(page.element, 'line-flavour')!.closest('li')!
     const tag = line.querySelector<HTMLElement>('.hc-jflat-tag')!
     expect(tag.tagName).toBe('SPAN')
-    expect(tag.querySelector('.hc-jflat-hue')).toBeTruthy()
+    // The kit's tag, its family printed as its rule: the wheel's own flavour tag (wheel/flavour-tag.ts, W3-R16), the
+    // same tag a flavour is chosen as on the post page and shown as on the wall, never one this page dresses itself.
+    expect(tag.classList.contains('hc-journal-tag')).toBe(true)
+    expect(tag.classList.contains('hc-flavour-tag')).toBe(true)
+    expect(tag.dataset['flavour']).toBe('cedar')
+    expect(tag.style.getPropertyValue('--hc-tag-hue')).not.toBe('')
     expect(tag.textContent).toContain('Cedar')
     tag.click()
     expect(acts.line).toHaveBeenCalledWith('flavour', keyed(page.element, 'line-flavour'))
     expect(acts.takeOff).not.toHaveBeenCalled()
   })
 
-  it('sets a mark with ink dabs, by a press and by the arrow keys; the last dab pressed again lifts; Backspace clears', () => {
+  it('lays the entry\'s pictures as prints on the sheet, the count still what a reader hears', () => {
+    const page = mount()
+    page.update({ kind: 'sheet', sheet: sheet({ photos: 2 }) })
+    expect(page.element.querySelector('.hc-jflat-photos')!.textContent).toBe('2 pictures of this smoke')
+    expect(page.element.querySelector('.hc-jflat-print')).toBeNull()
+    const first = 'a'.repeat(64), second = 'b'.repeat(64)
+    page.update({ kind: 'sheet', sheet: sheet({ photos: 2, prints: [{ sig: first, url: 'blob:first' }, { sig: second, url: 'blob:second' }] }) })
+    const pile = page.element.querySelector<HTMLElement>('.hc-jflat-prints')!
+    expect(pile.getAttribute('aria-hidden')).toBe('true')
+    expect([...pile.querySelectorAll('.hc-jflat-print img')].map(image => image.getAttribute('src'))).toEqual(['blob:first', 'blob:second'])
+    // Each lies at the turn its signature gives it: the same print, the same turn.
+    const turns = [...pile.querySelectorAll<HTMLElement>('.hc-jflat-print')].map(print => print.style.getPropertyValue('--hc-jflat-lie'))
+    expect(turns.every(turn => /^-?\d+(\.\d+)?deg$/.test(turn))).toBe(true)
+    const count = page.element.querySelector('.hc-jflat-photos')!
+    expect(count.textContent).toBe('2 pictures of this smoke')
+    expect(count.classList.contains('is-heard')).toBe(true)
+  })
+
+  it('cuts nothing silently: where the pile does not hold every picture, the count stays in sight under it', () => {
+    const page = mount()
+    const laid = ['a', 'b', 'c'].map(letter => ({ sig: letter.repeat(64), url: `blob:${letter}` }))
+    page.update({ kind: 'sheet', sheet: sheet({ photos: 5, prints: laid }) })
+    expect(page.element.querySelectorAll('.hc-jflat-print')).toHaveLength(3)
+    const count = page.element.querySelector('.hc-jflat-photos')!
+    expect(count.textContent).toBe('5 pictures of this smoke')
+    expect(count.classList.contains('is-heard')).toBe(false)
+    // Two pictures, one held here: one print, and the count in sight.
+    page.update({ kind: 'sheet', sheet: sheet({ photos: 2, prints: laid.slice(0, 1) }) })
+    expect(page.element.querySelectorAll('.hc-jflat-print')).toHaveLength(1)
+    expect(page.element.querySelector('.hc-jflat-photos')!.classList.contains('is-heard')).toBe(false)
+    // Only what is visually hidden is the count every print already shows.
+    expect(flatJournalStyle()).toMatch(/\.hc-jflat-photos\.is-heard\{[^}]*clip-path:inset\(50%\)/)
+  })
+
+  it('sets a mark with the board\'s pegs, by a press and by the arrow keys; the mark pressed again is taken back; Backspace clears', () => {
     const acts = actions()
     const page = mount(acts)
     page.update({ kind: 'sheet', sheet: sheet() })
@@ -339,15 +443,16 @@ describe('the lines, marks and burn time', () => {
     expect(four.getAttribute('aria-label')).toBe('Draw: 4 of 5')
     expect(keyed(page.element, 'rate-draw-3')!.getAttribute('aria-checked')).toBe('true')
     expect(keyed(page.element, 'rate-draw-3')!.tabIndex).toBe(0)
-    // Three dabs of ink and two pencilled rings; nothing else says the count.
+    // Three pegs drawn up and two sitting in their holes; nothing else says the count.
     const row = four.closest('.hc-jflat-mark-row')!
-    expect(row.querySelectorAll('.hc-jflat-ink')).toHaveLength(3)
-    expect(row.querySelectorAll('.hc-jflat-pencil')).toHaveLength(2)
+    expect(row.querySelectorAll('.hc-marks-hole.is-up')).toHaveLength(3)
+    expect(row.querySelectorAll('.hc-marks-hole:not(.is-up)')).toHaveLength(2)
     expect(row.textContent).toBe('Draw')
     four.click()
     expect(acts.rate).toHaveBeenCalledWith('draw', 4)
+    // The mark held, pressed again, is taken back, as on the board.
     keyed(page.element, 'rate-draw-3')!.click()
-    expect(acts.rate).toHaveBeenLastCalledWith('draw', 2)
+    expect(acts.rate).toHaveBeenLastCalledWith('draw', null)
     key(keyed(page.element, 'rate-draw-3')!, 'ArrowLeft')
     expect(acts.rate).toHaveBeenLastCalledWith('draw', 2)
     key(keyed(page.element, 'rate-draw-3')!, 'ArrowRight')
@@ -364,7 +469,9 @@ describe('the lines, marks and burn time', () => {
     const dial = keyed(page.element, 'minutes-dial')!
     expect(dial.getAttribute('role')).toBe('slider')
     expect(dial.getAttribute('aria-valuetext')).toBe('75 minutes')
-    expect(dial.querySelector('.hc-jflat-watch-art')).toBeTruthy()
+    expect(dial.querySelector('.hc-marks-watch-art')).toBeTruthy()
+    // The timepiece's face: the burn time in figures, by the room's clock.
+    expect(dial.querySelector('.hc-marks-watch-figures')!.textContent).toBe('1:15')
     // No stepper buttons: the watch is the object turned.
     expect(keyed(page.element, 'minutes-more')).toBeNull()
     key(dial, 'ArrowUp')
@@ -475,7 +582,7 @@ describe('reach', () => {
   it('makes every press at least the touch size', () => {
     const css = flatJournalStyle()
     for (const name of [
-      'hc-jflat-leave', 'hc-jflat-tag', 'hc-jflat-dab', 'hc-jflat-part', 'hc-jflat-quiet', 'hc-jflat-band', 'hc-jflat-band-ask',
+      'hc-jflat-leave', 'hc-jflat-tag', 'hc-jflat-part', 'hc-jflat-quiet', 'hc-jflat-band', 'hc-jflat-band-ask',
       'hc-jflat-cigar', 'hc-jflat-pen', 'hc-jflat-seal', 'hc-jflat-band-line', 'hc-jflat-rule-input',
     ]) {
       const rule = new RegExp(`\\.${name}\\{[^}]*(min-height|height):2\\.75rem`)
@@ -493,15 +600,19 @@ describe('reach', () => {
   it('keeps every move to motion that reduced motion takes away', () => {
     const css = flatJournalStyle()
     const still = css.slice(css.indexOf('@media (prefers-reduced-motion:reduce)'))
-    for (const name of ['button.hc-jflat-tag:hover', '.hc-jflat-part', '.hc-jflat-blank:hover', '.hc-jflat-ghost', '.hc-jflat-cigar-bands.is-settling']) {
+    for (const name of ['.hc-jflat-part', '.hc-jflat-blank:hover', '.hc-jflat-ghost', '.hc-jflat-cigar-bands.is-settling']) {
       expect(still, name).toContain(name)
     }
+    // The tags' moves are the tag part's, and so is their stillness: no lean, and nothing flies (`tagMoves`).
+    expect(TAG_CSS.slice(TAG_CSS.indexOf('@media (prefers-reduced-motion:reduce)'))).toContain('--hc-tag-lean-x:0deg')
   })
 
   it('lays out by logical sides, so a right-to-left language mirrors the page', () => {
     const css = flatJournalStyle()
     expect(css).not.toMatch(/[{;](left|right|padding-left|padding-right|margin-left|margin-right):/)
-    expect(css).toMatch(/\.hc-jflat-tag::before\{[^}]*inset-inline-start:/)
+    // The tag's hole is the tag part's, set by a logical side.
+    expect(TAG_CSS).toMatch(/\.hc-journal-tag::after\{[^}]*inset-inline-start:/)
+    expect(TAG_CSS).not.toMatch(/[{;](left|right|padding-left|padding-right|margin-left|margin-right):/)
   })
 })
 

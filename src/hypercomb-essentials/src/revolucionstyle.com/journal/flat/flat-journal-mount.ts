@@ -52,8 +52,9 @@
 //     on the band to be finished by hand; the band put on is kept by the
 //     same path.
 //   · THE MARKS are the rating words of the journal's default form
-//     (offer/post-form.json, through `defaultJournalForm`), with any word the
-//     entry already holds first.
+//     (offer/post-form.json, through `defaultJournalForm`), then any word the
+//     entry holds a mark under that the form does not offer: the rows and
+//     the names the room's board reads them by (journal/marks, W3-R15).
 //
 // Everything that answers later (a keep, a drawer's choice, a cigar kept) is
 // tied to the tile it was asked on: once the page is on another tile, or
@@ -73,7 +74,9 @@ import { catalogNow, cigarCatalog, type CatalogView } from '../../cigar/catalog-
 import { parseCigarRecord, type CigarWords } from '../../cigar/cigar-record.js'
 import { DECOR_REGISTRY_KEY, JOURNAL_VIEW, type DecorArtifact, type DecorChoice, type DecorRegistry, type DecorValue } from '../../decor/kit/decor.js'
 import { sceneChoices, type SceneChoices, type SceneChoicesPanel } from '../../decor/scene/seams/choices.js'
+import { scenePostPress, type ScenePostPress } from '../../decor/scene/seams/post-press.js'
 import { sceneResolve, type SceneResolve } from '../../decor/scene/seams/resolve.js'
+import { pageStamp, type PageStamp, type PageStampMade } from '../post/stamp-page-press.js'
 import { journalSubWordAt, journalSubWordEffect, type JournalSubWordAsked } from '../../decor/scene/sub-words.js'
 import type { MatchEntry } from '../../discovery/match.js'
 import { cigarChooser, cigarOfferEnglish, wearsCigarPath, type CigarChooser, type CigarChooserAsk } from '../choices/cigar-chooser.js'
@@ -83,12 +86,16 @@ import { entryTitle } from '../entry/entry-create.js'
 import { journalRefusal } from '../entry/journal-document.js'
 import { JOURNAL_STORE_KEY, type EntryKept, type EntryRead, type EntryReadOptions, type JournalFields } from '../entry/journal-store.js'
 import { defaultJournalForm } from '../offer/journal-form.js'
+import { markRows } from '../marks/rating-marks.js'
+import { markName } from '../marks/marks-words.js'
 import {
   FLAT_MINUTES, FLAT_RATINGS, aspectOfKey, answerOf, cigarOf, fieldsOf, isWheelWord, linesOf, minutesShown,
-  ratingWords, ratingsOf, ratingsShown, shelfOf, storedOf, withAnswer, withMinutes, withRating, withoutAnswer,
+  ratingsOf, ratingsShown, shelfOf, storedOf, withAnswer, withMinutes, withRating, withoutAnswer,
   type FlatAspect, type FlatCigar,
 } from './flat-journal-model.js'
-import { flatJournalPage, type FlatPageHandle, type FlatPageView, type FlatSheet } from './flat-journal-page.js'
+import { FLAT_PRINTS_LAID, flatJournalPage, type FlatPageHandle, type FlatPageView, type FlatPrint, type FlatSheet } from './flat-journal-page.js'
+import { FLAT_STILL_ROLES, FlatStills, flatSessionStills, stillKey, type FlatStillAsk, type FlatStillOf, type FlatStillPictures, type FlatStillRegistry } from './flat-journal-stills.js'
+import { PictureUrls, type PictureStore } from '../../../presentation/tiles/picture-urls.js'
 import { borrowed, flatWord, spelled, type FlatSay } from './flat-journal-words.js'
 
 /** Who holds the hive's keys while the page is up. */
@@ -150,6 +157,20 @@ export interface FlatJournalDeps {
   begin?(segments: readonly string[]): void
   /** The clock, in milliseconds (a spec hands its own in). */
   now?(): number
+  /** The artifacts' own pictures for the page (flat-journal-stills.ts). Left out, the hive's, held for the session. */
+  stills?: FlatStills
+  /** A picture's URL by its signature, for the prints. Left out, the shell's over the hive's store. */
+  prints?(): FlatPrintUrls | null
+  /** The seam that answers the stamp's press (scene/seams/post-press.ts): told which entry the page stands at. */
+  post?: Pick<ScenePostPress, 'stand'>
+  /** The stamp set out at the sheet's foot (journal/post/stamp-page-press.ts), made for the entry it is handed. Left out, the stamp's own press on the bus. */
+  stamp?(made: PageStampMade): PageStamp
+}
+
+/** Pictures by signature as URLs (presentation/tiles/picture-urls.ts `PictureUrls`). */
+export interface FlatPrintUrls {
+  urlFor(sig: string, full: boolean): Promise<string | null>
+  dispose(): void
 }
 
 type IocShape = { get?: <T>(key: string) => T | undefined }
@@ -169,6 +190,28 @@ const liveLocale = (): string => {
   const i18n = ioc()?.get?.<{ locale?: string }>('@hypercomb.social/I18n')
   return i18n?.locale || (typeof navigator !== 'undefined' ? navigator.language : '') || 'en'
 }
+const livePrints = (): FlatPrintUrls => new PictureUrls(() => ioc()?.get?.<PictureStore>(STORE_KEY))
+
+/** The artifacts' pictures, one set for the session (shared with the wall's stamp): a picture is drawn once, however often the page is opened. */
+const liveStills = (): FlatStills => flatSessionStills()
+
+/** The page asks when it has nothing better to do, or after a moment. */
+function whenIdle(run: () => void): void {
+  const page = globalThis as { requestIdleCallback?: (then: () => void, options?: { timeout: number }) => unknown }
+  if (typeof page.requestIdleCallback === 'function') page.requestIdleCallback(run, { timeout: 1_500 })
+  else setTimeout(run, 0)
+}
+
+/** The word the view's registry answers to in each role a picture is of: the first in the view's order. */
+function stillWordsOf(registry: Pick<DecorRegistry, 'roleOf'>, words: readonly string[]): Partial<Record<FlatStillOf, string>> {
+  const found: Partial<Record<FlatStillOf, string>> = {}
+  for (const of of Object.keys(FLAT_STILL_ROLES) as FlatStillOf[]) {
+    const word = words.find(one => String(registry.roleOf(one)) === FLAT_STILL_ROLES[of])
+    if (word) found[of] = word
+  }
+  return found
+}
+
 const liveBegin = (segments: readonly string[]): void => {
   const asked: JournalSubWordAsked = { word: 'new', segments: [...segments], rest: '', at: journalSubWordAt() }
   EffectBus.emit(journalSubWordEffect('new'), asked)
@@ -252,6 +295,18 @@ export class FlatJournalMount {
   #failed: Asked | null = null
   /** "Begin an entry" was pressed and the made tile is awaited. */
   #beginning: { readonly since: number; readonly off: () => void; readonly timer: ReturnType<typeof setTimeout> } | null = null
+  /** The word each picture is of, as the view's registry answers for its role. */
+  #stillWords: Partial<Record<FlatStillOf, string>> = {}
+  /** The pictures asked for while the page is up, by what they are of. */
+  #stillsAsked = new Set<string>()
+  /** The prints' URLs, by their picture's signature (null: not held here), while the page is up. */
+  #prints: FlatPrintUrls | null = null
+  #printUrls = new Map<string, string | null>()
+  /** The stamp at the sheet's foot, and the entry it was set out for (the tile's route, as the seam names it). */
+  #stamp: PageStamp | null = null
+  #stampFor: string | null = null
+  /** The stamp is on the page: the seam told how its entry stands. */
+  #stampShown = false
 
   constructor(deps: FlatJournalDeps = {}) { this.#deps = deps }
 
@@ -330,6 +385,11 @@ export class FlatJournalMount {
     this.#shown.clear()
     this.#band = null
     this.#failed = null
+    this.#stillsAsked.clear()
+    this.#prints?.dispose()
+    this.#prints = null
+    this.#printUrls.clear()
+    this.#dropStamp()
     const back = this.#back
     this.#back = null
     if (back?.isConnected) back.focus()
@@ -340,6 +400,8 @@ export class FlatJournalMount {
     if (!host) return
     const view = this.#page
     this.#closePanel()
+    // The stamp is set out again on the page made now, in its words (it was said in the page's language).
+    this.#dropStamp()
     const editable = !this.#readOnly()
     const page = flatJournalPage({
       leave: () => this.#escape(),
@@ -402,6 +464,64 @@ export class FlatJournalMount {
       this.#standing = { kind: read.from === 'none' ? 'none' : 'unread' }
     }
     this.#paint()
+    this.#placeStamp()
+  }
+
+  // ── the stamp ────────────────────────────────────────────────────────────
+
+  /**
+   * Set the stamp out at the sheet's foot, where the page shows an entry that can be changed here: the one way
+   * it is posted from this page (W3-R17). Its press is the stamp's own, said on the bus; the seam that answers
+   * it is told first which entry the page stands at (`stand`, as the scene does before it makes a stage), and
+   * the stamp is put on the page only once the seam has told how THAT entry stands: made for the entry, it folds
+   * in no record kept on the bus for another, so its card never shows one entry's standing for another, and
+   * where the seam could not tell, no stamp is offered over a guess. A stamp set out for another entry is taken
+   * down first. Its face is the room's stamp's own still, once one is drawn.
+   */
+  #placeStamp(): void {
+    const page = this.#page
+    if (!page || this.#standing.kind !== 'entry' || this.#readOnly() || !this.#at.length) { this.#dropStamp(); return }
+    const entry = this.#at.join('/')
+    if (this.#stamp && this.#stampFor !== entry) this.#dropStamp()
+    if (this.#stamp) {
+      if (this.#stampShown) page.stamp(this.#stamp.element)
+      return
+    }
+    const made: PageStampMade = { entry }
+    const stamp = (this.#deps.stamp ?? (given => pageStamp({ ...given, name: 'flat' })))(made)
+    this.#stamp = stamp
+    this.#stampFor = entry
+    this.#stampShown = false
+    const route = [...this.#at]
+    void Promise.resolve()
+      .then(() => (this.#deps.post ?? scenePostPress).stand(route))
+      .catch(() => undefined)
+      .then(() => {
+        if (this.#stamp !== stamp || !this.#page || !this.#host) return
+        if (!stamp.heard) return
+        this.#stampShown = true
+        this.#page.stamp(stamp.element)
+        stamp.face(this.#stampFace())
+      })
+  }
+
+  #dropStamp(): void {
+    this.#page?.stamp(null)
+    this.#stamp?.dispose()
+    this.#stamp = null
+    this.#stampFor = null
+    this.#stampShown = false
+  }
+
+  /** The room's stamp's own still for the stamp's face, where it is held; asked for once the page is idle where it is not. */
+  #stampFace(): string | null {
+    const word = this.#stillWords.stamp
+    if (!word) return null
+    const stills = this.#deps.stills ?? liveStills()
+    const ask: FlatStillAsk = { of: 'stamp', word, at: [...this.#at], fields: null, cigar: null }
+    const url = stills.shown(ask)
+    if (!url) this.#askStill(stills, ask)
+    return url
   }
 
   /**
@@ -414,7 +534,10 @@ export class FlatJournalMount {
     const registry = (this.#deps.registry ?? liveRegistry)()
     if (!registry) return []
     const resolve = this.#deps.resolve ?? sceneResolve
-    const words = (await resolve.words(registry, at)).filter(word => !DRAWN_HERE.has(String(registry.roleOf(word))))
+    const all = await resolve.words(registry, at)
+    // The cigar beside the header and the pen are the page's pictures, by their roles: never a line.
+    this.#stillWords = stillWordsOf(registry, all)
+    const words = all.filter(word => !DRAWN_HERE.has(String(registry.roleOf(word))))
     // The tile is named, never left to where the seam was last asked about.
     const brought = await resolve.bring(registry, words, at)
     const choices = this.#deps.choices ?? sceneChoices
@@ -487,7 +610,10 @@ export class FlatJournalMount {
     const standing = this.#standing
     if (standing.kind === 'loading' || standing.kind === 'unread') return { kind: standing.kind }
     if (standing.kind === 'none') {
-      return { kind: 'none', canBegin: !this.#readOnly() && this.#at.length > 0, ...(this.#beginning ? { beginning: true } : {}) }
+      // Only the blank sheet shows a picture (the pen beside it; no cigar is known): a reader's empty tile asks for none.
+      const canBegin = !this.#readOnly() && this.#at.length > 0
+      const stills = canBegin ? this.#stillsFor(null, null) : undefined
+      return { kind: 'none', canBegin, ...(this.#beginning ? { beginning: true } : {}), ...(stills ? { stills } : {}) }
     }
     const say = this.#deps.say ?? flatWord
     const locale = (this.#deps.locale ?? liveLocale)()
@@ -511,8 +637,8 @@ export class FlatJournalMount {
     const editable = !this.#readOnly()
     const cigar = this.#cigarOf(fields)
     const line = cigar?.line ?? ''
-    const words = ratingWords(fields.ratings, this.#ratingWords)
-    const ratingLabel = (word: string): string => borrowed(say, `journal.post.rating.${word}`, spelled(word))
+    const words = markRows(fields.ratings, this.#ratingWords)
+    const ratingLabel = (word: string): string => markName(word, say)
     const sheet: FlatSheet = {
       name,
       title: entryTitle(line, fields.when, locale),
@@ -524,6 +650,7 @@ export class FlatJournalMount {
       ratings: this.#marks(fields, words, ratingLabel, editable),
       ...(minutesShown(fields, this.#shown) ? { minutes: typeof fields.minutes === 'number' ? fields.minutes : null } : {}),
       photos: fields.photos?.length ?? 0,
+      ...this.#picturesOf(fields, cigar),
       shelf: editable
         ? shelfOf(fields, this.#aspects, this.#shown, { ratings: say('journal.flat.shelf.ratings'), minutes: say('journal.flat.shelf.minutes') }, words.length > 0)
         : [],
@@ -531,6 +658,69 @@ export class FlatJournalMount {
       band: editable ? this.#band : null,
     }
     return { kind: 'sheet', sheet }
+  }
+
+  /** The stills and the prints the sheet shows, as far as they have come. */
+  #picturesOf(fields: JournalFields, cigar: FlatCigar | null): Pick<FlatSheet, 'stills' | 'prints'> {
+    const stills = this.#stillsFor(fields, cigar)
+    const prints = this.#printsFor(fields.photos)
+    return { ...(stills ? { stills } : {}), ...(prints ? { prints } : {}) }
+  }
+
+  /**
+   * The artifacts' own pictures (the cigar beside the header, the pen), where
+   * they have been drawn. One not drawn yet is asked for once the page is
+   * idle, and the page is drawn again when it comes. Never waited for. The
+   * cigar's only once the entry's cigar is known: the page shows no picture
+   * of a cigar nobody chose, so none is drawn for it.
+   */
+  #stillsFor(fields: JournalFields | null, cigar: FlatCigar | null): FlatStillPictures | undefined {
+    const stills = this.#deps.stills ?? liveStills()
+    const shown: Partial<Record<FlatStillOf, string>> = {}
+    for (const of of Object.keys(FLAT_STILL_ROLES) as FlatStillOf[]) {
+      const word = this.#stillWords[of]
+      // The stamp's face is the stamp's own (#stampFace), never a picture on the sheet.
+      if (!word || of === 'stamp' || (of === 'cigar' && !cigar)) continue
+      const ask: FlatStillAsk = { of, word, at: [...this.#at], fields, cigar }
+      const url = stills.shown(ask)
+      if (url) shown[of] = url
+      else this.#askStill(stills, ask)
+    }
+    return Object.keys(shown).length ? shown : undefined
+  }
+
+  #askStill(stills: FlatStills, ask: FlatStillAsk): void {
+    const key = stillKey(ask)
+    if (this.#stillsAsked.has(key) || stills.stopped) return
+    const registry = (this.#deps.registry ?? liveRegistry)() as FlatStillRegistry | undefined
+    if (!registry) return
+    this.#stillsAsked.add(key)
+    whenIdle(() => {
+      if (!this.#host || !sameAt(ask.at, this.#at)) { this.#stillsAsked.delete(key); return }
+      void stills.ask(registry, ask).then(url => {
+        if (!url || !this.#host || !sameAt(ask.at, this.#at)) return
+        if (ask.of === 'stamp') { if (this.#stampShown) this.#stamp?.face(url) } else this.#paint()
+      })
+    })
+  }
+
+  /** The prints laid on the sheet: the entry's first pictures held here, each read once while the page is up. */
+  #printsFor(photos: readonly string[] | undefined): readonly FlatPrint[] | undefined {
+    const laid: FlatPrint[] = []
+    for (const sig of (photos ?? []).filter(one => SIG.test(String(one))).slice(0, FLAT_PRINTS_LAID)) {
+      const url = this.#printUrls.get(sig)
+      if (url) { laid.push({ sig, url }); continue }
+      if (url === null) continue
+      const source = this.#prints ??= (() => { try { return (this.#deps.prints ?? livePrints)() } catch { return null } })()
+      if (!source) continue
+      this.#printUrls.set(sig, null)
+      void source.urlFor(sig, true).catch((): null => null).then(found => {
+        if (this.#prints !== source) return
+        this.#printUrls.set(sig, found)
+        if (found && this.#host) this.#paint()
+      })
+    }
+    return laid.length ? laid : undefined
   }
 
   // ── keeping ──────────────────────────────────────────────────────────────
@@ -713,7 +903,7 @@ export class FlatJournalMount {
 
   #firstMarkKey(): string {
     const fields = this.fields
-    const word = ratingWords(fields?.ratings, this.#ratingWords)[0]
+    const word = markRows(fields?.ratings, this.#ratingWords)[0]
     return word ? `rate-${word}-${fields?.ratings?.[word] ?? 1}` : ''
   }
 

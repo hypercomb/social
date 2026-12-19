@@ -34,10 +34,12 @@
 import { foldValue, isValueId } from '../../cigar/cigar-words.js'
 import type { CigarRecordDocument } from '../../cigar/cigar-record.js'
 import type { DecorChoice } from '../../decor/kit/decor.js'
-import { FLAVOR_INDEX, FLAVOUR_STARTER, FLAVOUR_WORD } from '../../wheel/flavor-data.js'
+import { FLAVOUR_STARTER, FLAVOUR_WORD, flavourOf } from '../../wheel/flavor-data.js'
 import { valueKey } from '../choices/choice-list.js'
 import { JOURNAL_LIMITS, type Journal } from '../entry/journal-document.js'
 import type { JournalFields } from '../entry/journal-store.js'
+import { minutesWithin } from '../marks/burn-clock.js'
+import { entryMark, isMark } from '../marks/rating-marks.js'
 
 // ── what the page is told about each aspect ────────────────────────────────
 
@@ -53,11 +55,11 @@ export interface FlatAspect {
   readonly choices: readonly DecorChoice[]
 }
 
-/** One answer on a line: what the entry stores, how it reads, and a flavour's family (for its hue, beside its word). */
+/** One answer on a line: what the entry stores, and how it reads. (A flavour's
+ *  hue is its tag's: wheel/flavour-tag.ts reads it from what is stored.) */
 export interface FlatAnswer {
   readonly stored: string
   readonly label: string
-  readonly family?: string
 }
 
 /** One aspect's line on the page. */
@@ -88,6 +90,10 @@ export interface FlatCigar {
   readonly line: string
   /** Wrapper and origin, when the record has them. */
   readonly detail: readonly string[]
+  /** The maker, as its record folds it: what its band's print is chosen by
+   *  (the band part's `bandPrint`), as the band written by hand and the
+   *  brand drawer choose it, so one maker lies in one print everywhere. */
+  readonly brand?: string
   /** The wrapper's word, folded: the shade the drawing of the cigar takes. */
   readonly wrapper?: string
   /** The vitola's word, folded: the shape of the drawing's head. */
@@ -101,8 +107,6 @@ export const flatAspectKey = (word: string): string => `aspect:${word}`
 /** The aspect word a shelf key names, or ''. */
 export const aspectOfKey = (key: string): string => key.startsWith('aspect:') ? key.slice('aspect:'.length) : ''
 
-/** How far one press moves the burn time. */
-export const MINUTES_STEP = 5
 
 // ── identity ───────────────────────────────────────────────────────────────
 
@@ -121,11 +125,8 @@ export const storedOf = (choice: Pick<DecorChoice, 'label' | 'id'>): string =>
 
 /** A stored answer as the page reads it. */
 export function answerOf(aspect: FlatAspect | undefined, word: string, stored: string): FlatAnswer {
-  if (isWheelWord(word)) {
-    const found = FLAVOR_INDEX.get(valueKey(FLAVOUR_STARTER, stored))
-    if (found) return { stored, label: found.note.label, family: found.category.id }
-    return { stored, label: stored }
-  }
+  // A flavour reads the one way every page reads it (the wheel's `flavourOf`).
+  if (isWheelWord(word)) return { stored, label: flavourOf(stored).label || stored }
   const key = answerKey(word, stored)
   const choice = aspect?.choices.find(one => (isValueId(one.id) && one.id === key) || foldValue(one.label) === key)
     ?? aspect?.choices.find(one => foldValue(one.label) === foldValue(stored))
@@ -156,18 +157,13 @@ export function linesOf(fields: Pick<JournalFields, 'aspects'>, aspects: readonl
     })
 }
 
-/** The rating words the page offers: the entry's own first, then the form's, each once. */
-export function ratingWords(held: Readonly<Record<string, number>> | undefined, offered: readonly string[]): string[] {
-  const words: string[] = []
-  for (const word of [...Object.keys(held ?? {}), ...offered]) if (word && !words.includes(word)) words.push(word)
-  return words.slice(0, JOURNAL_LIMITS.ratings)
-}
-
-/** The marks as the page draws them, when they are on the page. */
+/** The marks as the page draws them, when they are on the page: one per row
+ *  (journal/marks/rating-marks.ts `markRows`, the room's order), each read
+ *  by the one model of marks. */
 export function ratingsOf(fields: Pick<JournalFields, 'ratings'>, words: readonly string[], labelOf: (word: string) => string): FlatRating[] {
   return words.map(word => {
-    const mark = fields.ratings?.[word]
-    return { word, label: labelOf(word), mark: typeof mark === 'number' ? mark : null }
+    const mark = entryMark(fields.ratings, word)
+    return { word, label: labelOf(word), mark: mark || null }
   })
 }
 
@@ -211,7 +207,10 @@ export function cigarOf(
   const read = (word: string | undefined): string => String(word ?? '').replace(/-/g, ' ').trim()
   const line = [said.brand, said.line, said.vitola].map(read).filter(Boolean).join(' ')
   const detail = [said.wrapper, said.origin].map(read).filter(Boolean)
-  return { line, detail, ...(record.wrapper ? { wrapper: record.wrapper } : {}), ...(record.vitola ? { vitola: record.vitola } : {}) }
+  return {
+    line, detail, brand: record.brand,
+    ...(record.wrapper ? { wrapper: record.wrapper } : {}), ...(record.vitola ? { vitola: record.vitola } : {}),
+  }
 }
 
 // ── a press, as the entry's next fields ────────────────────────────────────
@@ -257,38 +256,21 @@ export function withAnswers(fields: JournalFields, word: string, stored: readonl
   return withAspects(fields, { ...(fields.aspects ?? {}), [word]: answers })
 }
 
-/** The fields with a mark set, or taken off (null). A mark is a whole number from 1 to the highest. */
+/** The fields with a mark set, or taken off (null). A mark is a whole number from 1 to the highest (`isMark`). */
 export function withRating(fields: JournalFields, word: string, mark: number | null): JournalFields {
   const { ratings: had, ...rest } = fields
   const ratings: Record<string, number> = { ...(had ?? {}) }
   if (mark === null) delete ratings[word]
-  else if (Number.isSafeInteger(mark) && mark >= 1 && mark <= JOURNAL_LIMITS.rating) {
+  else if (isMark(mark)) {
     if (!(word in ratings) && Object.keys(ratings).length >= JOURNAL_LIMITS.ratings) return fields
     ratings[word] = mark
   } else return fields
   return Object.keys(ratings).length ? { ...rest, ratings } : rest
 }
 
-/** The fields with the burn time set (whole minutes, held between one and a day), or taken off (null). */
+/** The fields with the burn time set (whole minutes, held between one and a day: the clock's `minutesWithin`), or taken off (null). */
 export function withMinutes(fields: JournalFields, minutes: number | null): JournalFields {
   const { minutes: _had, ...rest } = fields
-  if (minutes === null || !Number.isFinite(minutes)) return rest
-  const whole = Math.round(minutes)
-  if (whole < 1) return rest
-  return { ...rest, minutes: Math.min(whole, JOURNAL_LIMITS.minutes) }
-}
-
-/** The burn time one press further: up or down by a step, from the step when it was not timed. */
-export function stepMinutes(minutes: number | undefined, by: 1 | -1): number | null {
-  if (typeof minutes !== 'number') return by > 0 ? MINUTES_STEP : null
-  const next = by > 0 ? Math.floor(minutes / MINUTES_STEP) * MINUTES_STEP + MINUTES_STEP : Math.ceil(minutes / MINUTES_STEP) * MINUTES_STEP - MINUTES_STEP
-  return next < 1 ? null : Math.min(next, JOURNAL_LIMITS.minutes)
-}
-
-/** A number typed for the burn time, as minutes; null for nothing or nothing a burn time can be. */
-export function typedMinutes(text: string): number | null {
-  const digits = String(text ?? '').trim()
-  if (!/^\d{1,4}$/.test(digits)) return null
-  const minutes = Number(digits)
-  return minutes >= 1 && minutes <= JOURNAL_LIMITS.minutes ? minutes : null
+  const within = minutesWithin(minutes)
+  return within === null ? rest : { ...rest, minutes: within }
 }

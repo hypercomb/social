@@ -36,7 +36,6 @@
     "journal.flat.shelf.ratings": "Marks",
     "journal.flat.shelf.minutes": "Burn time",
     "journal.flat.ratings.title": "Marks",
-    "journal.flat.rating.mark": "{rating}: {mark} of {top}",
     "journal.flat.minutes.title": "Burn time",
     "journal.flat.minutes.count.one": "{count} minute",
     "journal.flat.minutes.count.other": "{count} minutes",
@@ -60,7 +59,6 @@
     "journal.flat.band.hint.origin": "Where it was rolled",
     "journal.flat.band.turn": "Turn the band over",
     "journal.flat.band.turnBack": "Turn it back to the face",
-    "journal.flat.ratings.hint": "Press a dab to mark; press the last one again to lift it. Backspace clears the row.",
     "journal.flat.minutes.dial": "Burn time: turn the watch, or use the arrow keys"
   },
   "ja": {
@@ -100,7 +98,6 @@
     "journal.flat.shelf.ratings": "評価",
     "journal.flat.shelf.minutes": "燃焼時間",
     "journal.flat.ratings.title": "評価",
-    "journal.flat.rating.mark": "{rating}：{top}中{mark}",
     "journal.flat.minutes.title": "燃焼時間",
     "journal.flat.minutes.count.one": "{count}分",
     "journal.flat.minutes.count.other": "{count}分",
@@ -124,7 +121,6 @@
     "journal.flat.band.hint.origin": "巻かれた場所",
     "journal.flat.band.turn": "バンドを裏返す",
     "journal.flat.band.turnBack": "表に戻す",
-    "journal.flat.ratings.hint": "点を押して評価します。最後の点をもう一度押すと消えます。Backspace でその行を消します。",
     "journal.flat.minutes.dial": "燃焼時間：時計を回すか、矢印キーを使います"
   },
   "zh": {
@@ -164,7 +160,6 @@
     "journal.flat.shelf.ratings": "评分",
     "journal.flat.shelf.minutes": "燃烧时间",
     "journal.flat.ratings.title": "评分",
-    "journal.flat.rating.mark": "{rating}：{mark}/{top}",
     "journal.flat.minutes.title": "燃烧时间",
     "journal.flat.minutes.count.one": "{count} 分钟",
     "journal.flat.minutes.count.other": "{count} 分钟",
@@ -188,7 +183,6 @@
     "journal.flat.band.hint.origin": "卷制的地方",
     "journal.flat.band.turn": "把环标翻过来",
     "journal.flat.band.turnBack": "翻回正面",
-    "journal.flat.ratings.hint": "按下一个墨点来评分；再按一次最后一个即可抬起它。Backspace 清除整行。",
     "journal.flat.minutes.dial": "燃烧时间：转动怀表，或使用方向键"
   },
   "es": {
@@ -228,7 +222,6 @@
     "journal.flat.shelf.ratings": "Notas",
     "journal.flat.shelf.minutes": "Tiempo de fumada",
     "journal.flat.ratings.title": "Notas",
-    "journal.flat.rating.mark": "{rating}: {mark} de {top}",
     "journal.flat.minutes.title": "Tiempo de fumada",
     "journal.flat.minutes.count.one": "{count} minuto",
     "journal.flat.minutes.count.other": "{count} minutos",
@@ -252,7 +245,6 @@
     "journal.flat.band.hint.origin": "Dónde se torció",
     "journal.flat.band.turn": "Dar la vuelta a la anilla",
     "journal.flat.band.turnBack": "Volver a la cara",
-    "journal.flat.ratings.hint": "Pulsa una mancha para puntuar; pulsa otra vez la última para quitarla. Retroceso borra la fila.",
     "journal.flat.minutes.dial": "Tiempo de fumada: gira el reloj o usa las flechas"
   },
   "ar": {
@@ -292,7 +284,6 @@
     "journal.flat.shelf.ratings": "الدرجات",
     "journal.flat.shelf.minutes": "مدة الاحتراق",
     "journal.flat.ratings.title": "الدرجات",
-    "journal.flat.rating.mark": "{rating}: {mark} من {top}",
     "journal.flat.minutes.title": "مدة الاحتراق",
     "journal.flat.minutes.count.one": "{count} دقيقة",
     "journal.flat.minutes.count.other": "{count} دقيقة",
@@ -316,7 +307,6 @@
     "journal.flat.band.hint.origin": "أين لُفّ",
     "journal.flat.band.turn": "اقلب الحلقة",
     "journal.flat.band.turnBack": "أعدها إلى وجهها",
-    "journal.flat.ratings.hint": "اضغط على بقعة لتضع الدرجة، واضغط الأخيرة مرة أخرى لترفعها. مفتاح المسح للخلف يمسح الصف.",
     "journal.flat.minutes.dial": "مدة الاحتراق: أدر الساعة أو استخدم مفاتيح الأسهم"
   },
   "pt": {
@@ -356,7 +346,6 @@
     "journal.flat.shelf.ratings": "Notas",
     "journal.flat.shelf.minutes": "Tempo de queima",
     "journal.flat.ratings.title": "Notas",
-    "journal.flat.rating.mark": "{rating}: {mark} de {top}",
     "journal.flat.minutes.title": "Tempo de queima",
     "journal.flat.minutes.count.one": "{count} minuto",
     "journal.flat.minutes.count.other": "{count} minutos",
@@ -380,7 +369,6 @@
     "journal.flat.band.hint.origin": "Onde foi enrolado",
     "journal.flat.band.turn": "Virar a anilha",
     "journal.flat.band.turnBack": "Voltar à frente",
-    "journal.flat.ratings.hint": "Toque numa mancha para dar nota; toque de novo na última para tirá-la. Backspace limpa a linha.",
     "journal.flat.minutes.dial": "Tempo de queima: gire o relógio ou use as setas"
   },
   "fr": {
@@ -420,7 +408,6 @@
     "journal.flat.shelf.ratings": "Notes",
     "journal.flat.shelf.minutes": "Durée de combustion",
     "journal.flat.ratings.title": "Notes",
-    "journal.flat.rating.mark": "{rating} : {mark} sur {top}",
     "journal.flat.minutes.title": "Durée de combustion",
     "journal.flat.minutes.count.one": "{count} minute",
     "journal.flat.minutes.count.other": "{count} minutes",
@@ -444,7 +431,6 @@
     "journal.flat.band.hint.origin": "Où il a été roulé",
     "journal.flat.band.turn": "Retourner la bague",
     "journal.flat.band.turnBack": "Revenir à l’endroit",
-    "journal.flat.ratings.hint": "Appuyez sur une tache pour noter ; appuyez encore sur la dernière pour l’enlever. Retour arrière efface la ligne.",
     "journal.flat.minutes.dial": "Durée de combustion : tournez la montre ou utilisez les flèches"
   },
   "de": {
@@ -484,7 +470,6 @@
     "journal.flat.shelf.ratings": "Wertungen",
     "journal.flat.shelf.minutes": "Brenndauer",
     "journal.flat.ratings.title": "Wertungen",
-    "journal.flat.rating.mark": "{rating}: {mark} von {top}",
     "journal.flat.minutes.title": "Brenndauer",
     "journal.flat.minutes.count.one": "{count} Minute",
     "journal.flat.minutes.count.other": "{count} Minuten",
@@ -508,7 +493,6 @@
     "journal.flat.band.hint.origin": "Wo sie gerollt wurde",
     "journal.flat.band.turn": "Bauchbinde umdrehen",
     "journal.flat.band.turnBack": "Zurück zur Vorderseite",
-    "journal.flat.ratings.hint": "Drücke einen Klecks, um zu werten; drücke den letzten noch einmal, um ihn abzuheben. Die Rücktaste leert die Zeile.",
     "journal.flat.minutes.dial": "Brenndauer: Uhr drehen oder Pfeiltasten verwenden"
   },
   "ko": {
@@ -548,7 +532,6 @@
     "journal.flat.shelf.ratings": "점수",
     "journal.flat.shelf.minutes": "연소 시간",
     "journal.flat.ratings.title": "점수",
-    "journal.flat.rating.mark": "{rating}: {top}점 중 {mark}점",
     "journal.flat.minutes.title": "연소 시간",
     "journal.flat.minutes.count.one": "{count}분",
     "journal.flat.minutes.count.other": "{count}분",
@@ -572,7 +555,6 @@
     "journal.flat.band.hint.origin": "말아진 곳",
     "journal.flat.band.turn": "밴드 뒤집기",
     "journal.flat.band.turnBack": "앞면으로 되돌리기",
-    "journal.flat.ratings.hint": "점을 눌러 점수를 매기고, 마지막 점을 다시 누르면 지워집니다. 백스페이스는 그 줄을 지웁니다.",
     "journal.flat.minutes.dial": "연소 시간: 시계를 돌리거나 화살표 키를 사용하세요"
   },
   "ru": {
@@ -612,7 +594,6 @@
     "journal.flat.shelf.ratings": "Оценки",
     "journal.flat.shelf.minutes": "Время курения",
     "journal.flat.ratings.title": "Оценки",
-    "journal.flat.rating.mark": "{rating}: {mark} из {top}",
     "journal.flat.minutes.title": "Время курения",
     "journal.flat.minutes.count.one": "{count} минута",
     "journal.flat.minutes.count.other": "{count} минут",
@@ -636,7 +617,6 @@
     "journal.flat.band.hint.origin": "Где её скрутили",
     "journal.flat.band.turn": "Перевернуть кольцо",
     "journal.flat.band.turnBack": "Вернуть лицевой стороной",
-    "journal.flat.ratings.hint": "Нажмите на кляксу, чтобы поставить оценку; нажмите последнюю ещё раз, чтобы снять её. Backspace очищает строку.",
     "journal.flat.minutes.dial": "Время курения: поверните часы или используйте стрелки"
   },
   "hi": {
@@ -676,7 +656,6 @@
     "journal.flat.shelf.ratings": "अंक",
     "journal.flat.shelf.minutes": "जलने का समय",
     "journal.flat.ratings.title": "अंक",
-    "journal.flat.rating.mark": "{rating}: {top} में से {mark}",
     "journal.flat.minutes.title": "जलने का समय",
     "journal.flat.minutes.count.one": "{count} मिनट",
     "journal.flat.minutes.count.other": "{count} मिनट",
@@ -700,7 +679,6 @@
     "journal.flat.band.hint.origin": "कहाँ लपेटा गया",
     "journal.flat.band.turn": "बैंड पलटें",
     "journal.flat.band.turnBack": "वापस सामने की ओर पलटें",
-    "journal.flat.ratings.hint": "अंक देने के लिए एक धब्बा दबाएँ; आख़िरी धब्बे को फिर दबाने पर वह हट जाता है। Backspace पूरी पंक्ति साफ़ करता है।",
     "journal.flat.minutes.dial": "जलने का समय: घड़ी घुमाएँ, या तीर कुंजियों का उपयोग करें"
   },
   "id": {
@@ -740,7 +718,6 @@
     "journal.flat.shelf.ratings": "Nilai",
     "journal.flat.shelf.minutes": "Waktu bakar",
     "journal.flat.ratings.title": "Nilai",
-    "journal.flat.rating.mark": "{rating}: {mark} dari {top}",
     "journal.flat.minutes.title": "Waktu bakar",
     "journal.flat.minutes.count.one": "{count} menit",
     "journal.flat.minutes.count.other": "{count} menit",
@@ -764,7 +741,6 @@
     "journal.flat.band.hint.origin": "Tempat digulung",
     "journal.flat.band.turn": "Balik cincinnya",
     "journal.flat.band.turnBack": "Balik lagi ke depan",
-    "journal.flat.ratings.hint": "Tekan satu noda untuk menilai; tekan yang terakhir lagi untuk mengangkatnya. Backspace mengosongkan baris.",
     "journal.flat.minutes.dial": "Waktu bakar: putar jam, atau gunakan tombol panah"
   },
   "tr": {
@@ -804,7 +780,6 @@
     "journal.flat.shelf.ratings": "Puanlar",
     "journal.flat.shelf.minutes": "Yanma süresi",
     "journal.flat.ratings.title": "Puanlar",
-    "journal.flat.rating.mark": "{rating}: {top} üzerinden {mark}",
     "journal.flat.minutes.title": "Yanma süresi",
     "journal.flat.minutes.count.one": "{count} dakika",
     "journal.flat.minutes.count.other": "{count} dakika",
@@ -828,7 +803,6 @@
     "journal.flat.band.hint.origin": "Nerede sarıldığı",
     "journal.flat.band.turn": "Bandı çevir",
     "journal.flat.band.turnBack": "Ön yüze çevir",
-    "journal.flat.ratings.hint": "Puan vermek için bir lekeye dokunun; sonuncusuna yeniden dokunursanız kalkar. Geri tuşu satırı temizler.",
     "journal.flat.minutes.dial": "Yanma süresi: saati çevirin ya da ok tuşlarını kullanın"
   },
   "it": {
@@ -868,7 +842,6 @@
     "journal.flat.shelf.ratings": "Voti",
     "journal.flat.shelf.minutes": "Durata della fumata",
     "journal.flat.ratings.title": "Voti",
-    "journal.flat.rating.mark": "{rating}: {mark} su {top}",
     "journal.flat.minutes.title": "Durata della fumata",
     "journal.flat.minutes.count.one": "{count} minuto",
     "journal.flat.minutes.count.other": "{count} minuti",
@@ -892,7 +865,6 @@
     "journal.flat.band.hint.origin": "Dove è stato arrotolato",
     "journal.flat.band.turn": "Gira la fascetta",
     "journal.flat.band.turnBack": "Torna al fronte",
-    "journal.flat.ratings.hint": "Premi una macchia per dare il voto; premi di nuovo l’ultima per toglierla. Backspace cancella la riga.",
     "journal.flat.minutes.dial": "Durata della fumata: gira l’orologio o usa le frecce"
   }
 }

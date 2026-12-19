@@ -7,9 +7,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Journal } from '../entry/journal-document.js'
 import type { JournalFields } from '../entry/journal-store.js'
+import { markRows } from '../marks/rating-marks.js'
+import { flavourOf } from '../../wheel/flavor-data.js'
 import {
-  FLAT_MINUTES, FLAT_RATINGS, MINUTES_STEP, answerKey, answerOf, aspectOfKey, cigarOf, fieldsOf, flatAspectKey, isWheelWord,
-  linesOf, minutesShown, ratingWords, ratingsOf, ratingsShown, shelfOf, stepMinutes, storedOf, typedMinutes,
+  FLAT_MINUTES, FLAT_RATINGS, answerKey, answerOf, aspectOfKey, cigarOf, fieldsOf, flatAspectKey, isWheelWord,
+  linesOf, minutesShown, ratingsOf, ratingsShown, shelfOf, storedOf,
   withAnswer, withAnswers, withMinutes, withRating, withoutAnswer, type FlatAspect,
 } from './flat-journal-model.js'
 
@@ -39,13 +41,16 @@ describe('an answer keeps its identity', () => {
     expect(answerOf(pairing, 'pairing', 'Port wine')).toEqual({ stored: 'Port wine', label: 'Port wine' })
   })
 
-  it('reads a flavour on the wheel\'s own data, with its family for its hue', () => {
+  it('reads a flavour the one way every page reads it: the wheel\'s own reading (W3-R16)', () => {
     expect(isWheelWord('Flavour')).toBe(true)
     expect(isWheelWord('pairing')).toBe(false)
     const cedar = answerOf(flavour, 'flavour', 'cedar')
-    expect(cedar.family).toBe('wood')
-    expect(cedar.stored).toBe('cedar')
+    expect(cedar).toEqual({ stored: 'cedar', label: flavourOf('cedar').label })
+    // An id and the words it reads as are one flavour, read the same.
+    expect(answerOf(flavour, 'flavour', flavourOf('cedar').label).label).toBe(flavourOf('cedar').label)
     expect(answerOf(flavour, 'flavour', 'Tonka bean')).toEqual({ stored: 'Tonka bean', label: 'Tonka bean' })
+    // Written words read as written, trimmed as the wheel trims them.
+    expect(answerOf(flavour, 'flavour', '  Tonka bean ')).toEqual({ stored: '  Tonka bean ', label: flavourOf('  Tonka bean ').label })
   })
 })
 
@@ -94,21 +99,6 @@ describe('a press is the entry\'s next fields', () => {
     expect(withMinutes(base, 44.6).minutes).toBe(45)
   })
 
-  it('steps the burn time on the step, from the step when it was untimed', () => {
-    expect(stepMinutes(undefined, 1)).toBe(MINUTES_STEP)
-    expect(stepMinutes(undefined, -1)).toBeNull()
-    expect(stepMinutes(72, 1)).toBe(75)
-    expect(stepMinutes(72, -1)).toBe(70)
-    expect(stepMinutes(5, -1)).toBeNull()
-  })
-
-  it('reads a typed burn time only as whole minutes it can be', () => {
-    expect(typedMinutes(' 90 ')).toBe(90)
-    expect(typedMinutes('0')).toBeNull()
-    expect(typedMinutes('1441')).toBeNull()
-    expect(typedMinutes('1 h')).toBeNull()
-  })
-
   it('takes what an entry said and lets go of its salt and signature', () => {
     const journal = { when: 1, cigar: 'c'.repeat(64), salt: 'a'.repeat(32), sig: 'b'.repeat(64), minutes: 3 } as Journal
     expect(fieldsOf(journal)).toEqual({ when: 1, cigar: 'c'.repeat(64), minutes: 3 })
@@ -148,20 +138,21 @@ describe('the page starts nearly empty', () => {
     expect(shelfOf(base, [], new Set(), { ratings: 'Marks', minutes: 'Burn time' }, false).map(item => item.key)).toEqual([FLAT_MINUTES])
   })
 
-  it('offers the entry\'s own rating words first, then the form\'s, once each', () => {
-    expect(ratingWords({ aroma: 4, draw: 2 }, ['draw', 'burn', 'construction', 'overall'])).toEqual(['aroma', 'draw', 'burn', 'construction', 'overall'])
+  it('reads the marks in the room\'s rows: the form\'s, then the entry\'s own words, once each (journal/marks)', () => {
+    expect(markRows({ aroma: 4, draw: 2 }, ['draw', 'burn', 'construction', 'overall'])).toEqual(['draw', 'burn', 'construction', 'overall', 'aroma'])
     const marks = ratingsOf({ ...base, ratings: { draw: 2 } }, ['draw', 'burn'], word => word.toUpperCase())
     expect(marks).toEqual([{ word: 'draw', label: 'DRAW', mark: 2 }, { word: 'burn', label: 'BURN', mark: null }])
   })
 
-  it('writes the cigar\'s band as it was written, else from its record, hyphens read as spaces', () => {
+  it('writes the cigar\'s band as it was written, else from its record, hyphens read as spaces; its maker as the record folds it', () => {
     expect(cigarOf({ brand: 'padron', line: '1964-anniversary', vitola: 'torpedo', wrapper: 'maduro', origin: 'nicaragua' })).toEqual({
-      line: 'padron 1964 anniversary torpedo', detail: ['maduro', 'nicaragua'], wrapper: 'maduro', vitola: 'torpedo',
+      line: 'padron 1964 anniversary torpedo', detail: ['maduro', 'nicaragua'], brand: 'padron', wrapper: 'maduro', vitola: 'torpedo',
     })
     expect(cigarOf(null)).toBeNull()
     const record = { brand: 'padron', line: '1964-anniversary', vitola: 'torpedo', wrapper: 'maduro' }
+    // The maker (what its band's print is chosen by) is the record's own fold, however the words were written.
     expect(cigarOf(record, { brand: 'Padrón', line: '1964 Anniversary', vitola: 'Torpedo', wrapper: 'Maduro' })).toEqual({
-      line: 'Padrón 1964 Anniversary Torpedo', detail: ['Maduro'], wrapper: 'maduro', vitola: 'torpedo',
+      line: 'Padrón 1964 Anniversary Torpedo', detail: ['Maduro'], brand: 'padron', wrapper: 'maduro', vitola: 'torpedo',
     })
   })
 })

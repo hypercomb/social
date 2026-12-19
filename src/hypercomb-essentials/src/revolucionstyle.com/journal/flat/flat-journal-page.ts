@@ -7,31 +7,59 @@
 //
 //   THE HEADER   centred on the sheet's axis: the journal's name, the
 //                entry's title, the day; the small cigar hangs off the
-//                title's left (D-39), in its wrapper's shade and shape,
-//                wearing the house's two bands once the cigar is known.
+//                title's left (D-39). Once the cigar is known it is the
+//                cigar artifact itself, its still (flat-journal-stills.ts),
+//                as the cigar chosen; until its picture comes, where none
+//                can be drawn, and wherever no cigar is known, a stand-in
+//                cut from the shared parts: the vitola's one outline in its
+//                wrapper's leaf (cigar/cigar-form.ts), wearing the house's
+//                two bands (the band part's `houseBandsArt`) once the cigar
+//                is known, bare before; while the page asks which cigar it
+//                was, its dashed edge where the band goes.
 //                Pressed, the drawer of cigars opens.
-//   THE BAND     the cigar's name on a narrow paper band under the header;
-//                before the cigar is known, a quiet "which cigar was it?"
-//                and a dashed edge on the cigar where its band goes. Written
-//                by hand, the band itself lies in a well to be written on:
-//                the brand across its face, line and vitola under it, wrapper
-//                and origin on its back; a wax seal puts it on, and it
-//                settles onto the cigar.
+//   THE BAND     the cigar's name on the maker's band (the band part's
+//                `makerBandElement`, in the print its maker always lies in:
+//                chosen by the maker, as the band written by hand is)
+//                under the header; before the cigar is known, a quiet "which
+//                cigar was it?" and a dashed edge on the cigar where its band
+//                goes. Written by hand, the band itself lies in a well to be
+//                written on: the brand across its cartouche, line and vitola
+//                under it, wrapper and origin on its back; the wax mark (the
+//                wax part's `makeWaxArt`) puts it on, and it settles onto the
+//                cigar.
 //   THE SHEET    the words in the hand, on faint rules. Pressed, the sheet is
-//                written on at the same size and leading; the pen lifts while
-//                it writes, and is laid down to keep them.
+//                written on at the same size and leading; the pen (its still,
+//                or until the still comes its mark drawn lying, at the size
+//                and in the place the still takes) lifts while it writes,
+//                and is laid down to keep them.
 //   THE LINES    one line for each aspect the entry holds: an index tab with
-//                its name, and its answers as paper tags. The whole line is
-//                pressed to open its drawer (the flavour wheel for flavours);
-//                a tag pressed lifts off and flies back to its drawer. A
-//                flavour is never taken off here: only the wheel does that.
-//   THE MARKS    five ink dabs a rating, pressed into the paper; an unset
-//                one is a faint pencil ring. The last dab pressed again lifts
-//                it; Backspace clears the row; the arrow keys move it.
-//   BURN TIME    a brass pocket watch, turned by dragging round its face or
-//                by the arrow keys; the minutes written by hand behind a
+//                its name, and its answers as the kit's paper tags (the tag
+//                part, tag-page.ts: its cut, its hole, its hang, a flavour's
+//                family printed as its rule). The whole line is pressed to
+//                open its drawer (the flavour wheel for flavours); a tag
+//                pressed lifts off and flies back to its drawer
+//                (`flyTagAway`). A flavour is never taken off here: only the
+//                wheel does that.
+//   THE MARKS    the room's ratings board drawn flat (journal/marks,
+//                W3-R15): five brass-ringed holes a rating, the pegs of
+//                the mark drawn up. A press sets a mark, a press on the mark
+//                held takes it back, the arrow keys move it, Backspace
+//                clears it: the board's own model and words.
+//   BURN TIME    the room's timepiece drawn flat, read through its own clock
+//                (journal/marks): turned by dragging round its face or by
+//                the arrow keys; the minutes written by hand behind a
 //                "write the minutes" press, on a short rule.
-//   THE SHELF    every part not on the page yet, as a tag on a wooden ledge.
+//   THE PRINTS   the entry's photographs, as prints lying on the sheet, each
+//                at the turn its signature gives it (the print, not a count);
+//                the count is still what a reader hears, and it stays in
+//                sight whenever the pile does not hold every picture.
+//   THE SHELF    every part not on the page yet, as a tag with a brass
+//                eyelet on a wooden ledge, the cabinet's own wood.
+//   THE STAMP    at the sheet's foot, the stamp set out on a page
+//                (journal/post/stamp-page.ts, W3-R17): the one way the
+//                entry is posted from here, by the stamp's own press. The
+//                mount hands it in (`stamp`); the page only gives it its
+//                place, and only on a sheet that can be changed.
 //
 // Everything pressed has its words; every group says what it is; focus is
 // kept across a redraw by each control's own key, and nothing is redrawn
@@ -42,15 +70,28 @@
 // place) sees the same page with nothing to press but the way out.
 //
 // PURE DOM. No IoC, no store, no EffectBus, no registration. What it shows is
-// handed in (`FlatPageView`), what a press asks goes out (`FlatPageActions`),
-// and every word is asked of `say`.
+// handed in (`FlatPageView`; the artifacts' stills and the prints as image
+// URLs), what a press asks goes out (`FlatPageActions`), and every word is
+// asked of `say`. Nothing here is drawn twice: the tag, the wax mark, the
+// band and the cigar's outline are the kit's and the cigar's own.
 
-import { BAND_TINT, BURN_TINT, LOOK, MATERIAL_TINT, MOTION, deepen, flavourHue, soften } from '../../decor/look/journal-look.js'
+import { BURN_TINT, LOOK, MATERIAL_TINT, MOTION, deepen, soften } from '../../decor/look/journal-look.js'
+import { CIGAR_DEFAULT_SHADE, cigarFormOf, cigarHeadLength, cigarLength, cigarPath, cigarRadiusAt, shadeOf } from '../../cigar/cigar-form.js'
 import { CIGAR_RECORD_FIELDS, type CigarField, type CigarWords } from '../../cigar/cigar-record.js'
+import { BAND_ROOT, HOUSE_BAND_WIDTH, bandPrint, houseBandsArt, makerBandElement } from '../../decor/kit/parts/band/band.js'
+import { LIE, lie } from '../../decor/kit/parts/lie.js'
+import { TAG_WORDS_CLASS, dressTag, flyTagAway, handleTag } from '../../decor/kit/parts/tag/tag-page.js'
+import { makeWaxArt } from '../../decor/kit/parts/wax/wax-page.js'
 import { JOURNAL_LIMITS } from '../entry/journal-document.js'
-import { MINUTES_STEP, typedMinutes, type FlatCigar, type FlatLine, type FlatRating, type FlatShelfItem } from './flat-journal-model.js'
+import { typedMinutes } from '../marks/burn-clock.js'
+import { markRow, marksHint } from '../marks/marks-flat.js'
+import { watchDial } from '../marks/watch-flat.js'
+import type { FlatCigar, FlatLine, FlatRating, FlatShelfItem } from './flat-journal-model.js'
+import type { FlatStillPictures } from './flat-journal-stills.js'
 import { ensureFlatJournalStyle } from './flat-journal-style.js'
 import { flatWord, type FlatSay } from './flat-journal-words.js'
+import { dressFlavourTag } from '../../wheel/flavour-tag.js'
+import { WHEEL_GROUND } from '../../wheel/flavour-wheel-hold.js'
 
 // ── what the page is handed ────────────────────────────────────────────────
 
@@ -78,7 +119,13 @@ export interface FlatSheet {
   readonly ratings: readonly FlatRating[] | null
   /** The burn time: absent when it is not on the page, null when it is there untimed. */
   readonly minutes?: number | null
+  /** How many pictures the entry holds: what a reader hears. */
   readonly photos: number
+  /** The prints laid on the sheet: those of its pictures held here, each by
+   *  its signature (how it lies) and an image URL. */
+  readonly prints?: readonly FlatPrint[]
+  /** The artifacts' own pictures, where they have been taken. */
+  readonly stills?: FlatStillPictures
   readonly shelf: readonly FlatShelfItem[]
   /** Whether anything on it may be changed here. */
   readonly editable: boolean
@@ -88,9 +135,18 @@ export interface FlatSheet {
   readonly band?: Partial<CigarWords> | null
 }
 
+/** One print on the sheet: the picture's signature, and an image URL for it. */
+export interface FlatPrint {
+  readonly sig: string
+  readonly url: string
+}
+
+/** The most prints laid on the sheet: a small pile, the count in sight under it when there are more. */
+export const FLAT_PRINTS_LAID = 3
+
 export type FlatPageView =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'none'; readonly canBegin: boolean; readonly beginning?: boolean }
+  | { readonly kind: 'none'; readonly canBegin: boolean; readonly beginning?: boolean; readonly stills?: FlatStillPictures }
   | { readonly kind: 'unread' }
   | { readonly kind: 'sheet'; readonly sheet: FlatSheet }
 
@@ -122,6 +178,9 @@ export interface FlatPageHandle {
   flush(): void
   /** Focus the control with this key, if it is drawn; answers whether it was. */
   focusKey(key: string): boolean
+  /** Set the stamp out at the sheet's foot (journal/post/stamp-page.ts, W3-R17), or take it away (null). It is
+   *  shown only on a sheet that can be changed here; the element is the caller's, kept across every redraw. */
+  stamp(element: HTMLElement | null): void
   /** A drawer is out beside the sheet (the shelf steps aside for it), or put away. */
   drawer(out: boolean): void
   /** Whether the participant is writing on the sheet now. */
@@ -141,17 +200,6 @@ const MARK = {
   turn: ['M5 9a7 7 0 0 1 12.4-2.6L19 8', 'M19 4v4h-4', 'M19 15a7 7 0 0 1-12.4 2.6L5 16', 'M5 20v-4h4'],
   pen: ['M4 20h4l10.5-10.5a2.8 2.8 0 0 0-4-4L4 16Z', 'M13.5 6.5l4 4'],
 } as const satisfies Record<string, readonly string[]>
-
-/** Ink pressed into the paper: five dabs, none quite round, as a finger and a nib leave them. */
-const DABS = [
-  'M12.4 3.6c3.1.2 6.3 2.4 7.4 5.6 1.1 3.3-.2 7.2-3.1 9.1-2.8 1.9-7 1.8-9.6-.3C4.5 16 3.4 12.2 4.6 9c1.2-3.3 4.6-5.6 7.8-5.4Z',
-  'M11.6 3.9c3.4-.4 7 1.6 8.2 4.8 1.2 3.1.1 7.1-2.6 9.2-2.7 2.2-6.9 2.5-9.8.6-2.8-1.8-4.1-5.6-3.1-8.8 1-3.1 4-5.4 7.3-5.8Z',
-  'M12.9 4.1c3 .5 5.8 2.9 6.6 6 .8 3.1-.6 6.7-3.3 8.4-2.8 1.8-6.7 1.6-9.2-.4C4.4 16 3.6 12.3 4.8 9.3c1.3-3 4.9-5.7 8.1-5.2Z',
-  'M12 3.7c3.3 0 6.6 2.1 7.6 5.2 1.1 3.2-.4 7.1-3.2 9-2.9 1.9-7 1.9-9.5-.2-2.6-2-3.6-5.9-2.4-8.9C5.7 5.6 8.8 3.6 12 3.7Z',
-  'M11.3 4c3.5-.6 7.4 1.2 8.6 4.3 1.3 3.2-.1 7.4-3 9.3-2.8 1.9-6.7 1.7-9.1-.3-2.5-2-3.6-5.6-2.6-8.6 1-3 3.1-4.2 6.1-4.7Z',
-] as const
-/** A ring pencilled where a dab may go: not quite closed. */
-const PENCIL_RING = 'M12.2 4.7c4.1.1 7.2 3.3 7.1 7.4-.1 4-3.4 7.2-7.4 7.1-4-.1-7.2-3.4-7.1-7.4.1-3.9 3.1-6.9 6.8-7.1'
 
 const strokes = (paths: readonly string[], className = 'hc-jflat-mark'): SVGSVGElement => {
   const svg = document.createElementNS(SVG, 'svg')
@@ -189,15 +237,6 @@ function gradient(id: string, stops: readonly (readonly [number, string, number?
   return made
 }
 
-/** The wrapper shade a cigar is drawn in: its wrapper's own when the look names it, else a middle shade. */
-const leafOf = (wrapper: string | undefined): string => {
-  const shades = MATERIAL_TINT.leaf as Readonly<Record<string, string>>
-  return (wrapper && shades[wrapper]) || MATERIAL_TINT.leaf.habano
-}
-
-/** The vitolas whose head comes to a point. */
-const POINTED = /torpedo|belicoso|pyramid|piramide|figurado|perfecto|diadema/
-
 interface CigarDrawn {
   readonly wrapper?: string
   readonly vitola?: string
@@ -211,173 +250,117 @@ interface CigarDrawn {
 
 let drawings = 0
 
+/** The stand-in's picture: the cigar lies along it, its foot at the left and its head at the right. */
+const STAND_IN = Object.freeze({ wide: 120, tall: 36, foot: 3, long: 113, ash: 0.085 })
+
 /**
- * The small cigar, lying with the window at the upper left: its ash and ember
- * at the foot, the roll shaded round with a highlight along its top and the
- * spiral of its wrapper, the head rounded or brought to a point as its vitola
- * is, and the house's two bands near the head in their own printed colours
- * (D-7): the Hypercomb band's dark paper and run of three golds, then the
- * Revolución band. Its contact shadow falls right and down. Decoration only:
- * the title and the band say what it is.
+ * The cigar until its own picture comes, or where none can be drawn, cut
+ * from the shared parts and nothing of its own: the vitola's one outline
+ * (cigar/cigar-form.ts `cigarPath`, lit, its ash at the foot) in its
+ * wrapper's leaf (`shadeOf`, the look's leaf tints), shaded round with the
+ * window at the upper left, and the house's two bands near the head as the
+ * band part lays them (`houseBandsArt`, at the label's own widths). Its
+ * contact shadow falls under it. Decoration only: the title and the band say
+ * what it is.
  */
-function cigarArt(drawn: CigarDrawn): SVGSVGElement {
+function cigarStandIn(drawn: CigarDrawn): SVGSVGElement {
   const id = `hc-jflat-c${++drawings}`
-  const svg = picture('0 0 120 36', 'hc-jflat-cigar-art')
-  const leaf = leafOf(drawn.wrapper)
-  const pointed = POINTED.test(String(drawn.vitola ?? ''))
+  const svg = picture(`0 0 ${STAND_IN.wide} ${STAND_IN.tall}`, 'hc-jflat-cigar-art')
+  const vitola = cigarFormOf(drawn.vitola).vitola
+  const leaf = MATERIAL_TINT.leaf[shadeOf(drawn.wrapper) ?? CIGAR_DEFAULT_SHADE]
+  const perInch = STAND_IN.long / cigarLength(vitola, 1)
+  const whole = cigarLength(vitola, perInch)
+  const ash = whole * STAND_IN.ash
+  const yc = STAND_IN.tall / 2 - 1
+  const burn = STAND_IN.foot + ash
+  const head = STAND_IN.foot + whole
+  const unit = perInch / 2.54
+  const radiusAt = (fromHead: number): number => cigarRadiusAt(vitola, fromHead, perInch)
+  const footR = radiusAt(whole - ash)
   const defs = shape('defs', {})
   defs.append(
     gradient(`${id}-roll`, [[0, soften(leaf, 0.28)], [0.32, leaf], [0.72, deepen(leaf, 0.12)], [1, deepen(leaf, 0.34)]]),
-    gradient(`${id}-gold`, [[0, BAND_TINT.hive.goldPale], [0.5, BAND_TINT.hive.gold], [1, BAND_TINT.hive.goldDeep]]),
     gradient(`${id}-ash`, [[0, BURN_TINT.ash.pale], [0.6, BURN_TINT.ash.mid], [1, BURN_TINT.ash.char]]),
   )
-  svg.append(defs)
-  const body = pointed
-    ? 'M14 11H94C103 11 109.5 14.6 114.5 18 109.5 21.4 103 25 94 25H14Z'
-    : 'M14 11H103.5A7 7 0 0 1 103.5 25H14Z'
   svg.append(
-    shape('ellipse', { cx: 64, cy: 29.5, rx: 52, ry: 2.6, fill: LOOK.shadow, 'fill-opacity': 0.2 }),
-    shape('path', { d: body, fill: `url(#${id}-roll)` }),
+    defs,
+    shape('ellipse', { cx: STAND_IN.foot + whole / 2, cy: yc + footR + 2.6, rx: whole / 2, ry: 2.2, fill: LOOK.shadow, 'fill-opacity': 0.2 }),
+    shape('path', { d: cigarPath(vitola, { x0: burn, yc, perInch }, { until: whole - ash }), fill: `url(#${id}-roll)` }),
+    // The window's light along the top of the roll.
+    shape('rect', { x: burn + 1.5, y: yc - footR * 0.72, width: Math.max(0, whole - ash - cigarHeadLength(vitola, perInch) - 3), height: Math.max(1, footR * 0.22), rx: 0.8, fill: LOOK.plate, 'fill-opacity': 0.24 }),
+    // A short ash at the foot, and the ember where it meets the leaf.
+    shape('rect', { x: STAND_IN.foot, y: yc - footR * 0.94, width: ash + 0.6, height: footR * 1.88, rx: Math.min(2.6, footR * 0.4), fill: `url(#${id}-ash)` }),
+    shape('rect', { x: burn - 0.4, y: yc - footR, width: 1.4, height: footR * 2, fill: BURN_TINT.ember.glow, 'fill-opacity': 0.85 }),
   )
-  // The wrapper's spiral: where one turn of the leaf laps the last.
-  for (let x = 24; x < (pointed ? 92 : 100); x += 11) {
-    svg.append(shape('path', { d: `M${x} 11.2l-4.2 13.6`, stroke: deepen(leaf, 0.3), 'stroke-opacity': 0.32, 'stroke-width': 0.6, fill: 'none' }))
-  }
-  svg.append(shape('rect', { x: 15, y: 12.4, width: pointed ? 78 : 86, height: 2, rx: 1, fill: LOOK.plate, 'fill-opacity': 0.24 }))
-  // The cap's pressed rounds at the head.
-  svg.append(shape('path', { d: pointed ? 'M100 14.2C104 15.4 107 16.6 109 18' : 'M104.5 12.6A5.4 5.4 0 0 1 104.5 23.4', stroke: deepen(leaf, 0.35), 'stroke-opacity': 0.45, 'stroke-width': 0.6, fill: 'none' }))
-  // The foot: a short ash, and the ember where the ash meets the leaf.
-  svg.append(
-    shape('rect', { x: 3.5, y: 11.4, width: 11.5, height: 13.2, rx: 3, fill: `url(#${id}-ash)` }),
-    shape('path', { d: 'M5.5 14.5h7M5 18h8M5.5 21.5h7', stroke: BURN_TINT.ash.char, 'stroke-opacity': 0.25, 'stroke-width': 0.5 }),
-    shape('rect', { x: 14, y: 11.4, width: 1.6, height: 13.2, fill: BURN_TINT.ember.glow, 'fill-opacity': 0.85 }),
-  )
-  const at = pointed ? 74 : 80
+  // The bands lie a little below the cap, at the label's own widths.
+  const wide = (HOUSE_BAND_WIDTH.second + HOUSE_BAND_WIDTH.gap + HOUSE_BAND_WIDTH.hive) * unit
+  const fromHead = cigarHeadLength(vitola, perInch) + 0.35 * unit
+  const at = head - fromHead - wide
+  const r = radiusAt(fromHead + wide / 2)
   if (drawn.banded) {
     const bands = shape('g', { class: `hc-jflat-cigar-bands${drawn.settling !== undefined ? ' is-settling' : ''}` }) as SVGGElement
     if (drawn.settling !== undefined) bands.style.animationDelay = `-${Math.round(drawn.settling)}ms`
-    const hive = BAND_TINT.hive
-    const house = BAND_TINT.house
-    bands.append(
-      // The Hypercomb band: dark paper, gold edges, a gold seal on its face.
-      shape('rect', { x: at, y: 10.2, width: 11, height: 15.6, rx: 1.2, fill: hive.paper }),
-      shape('rect', { x: at, y: 10.2, width: 11, height: 1.8, fill: `url(#${id}-gold)` }),
-      shape('rect', { x: at, y: 24, width: 11, height: 1.8, fill: `url(#${id}-gold)` }),
-      shape('circle', { cx: at + 5.5, cy: 18, r: 2.9, fill: `url(#${id}-gold)` }),
-      shape('circle', { cx: at + 5.5, cy: 18, r: 1.6, fill: hive.paper, 'fill-opacity': 0.65 }),
-      // The Revolución band: white paper, black edges, a yellow star.
-      shape('rect', { x: at + 12, y: 10.6, width: 5, height: 14.8, rx: 0.8, fill: house.white }),
-      shape('rect', { x: at + 12, y: 10.6, width: 5, height: 1.2, fill: house.black }),
-      shape('rect', { x: at + 12, y: 24.2, width: 5, height: 1.2, fill: house.black }),
-      shape('path', { d: `M${at + 14.5} 15.6l.75 1.55 1.7.2-1.25 1.15.35 1.7-1.55-.85-1.55.85.35-1.7-1.25-1.15 1.7-.2Z`, fill: house.yellow }),
-      // The roll's shade over the bands, so they sit round it.
-      shape('rect', { x: at, y: 18, width: 17, height: 8, fill: LOOK.shadow, 'fill-opacity': 0.12 }),
-    )
+    bands.append(houseBandsArt({ x: at, top: yc - r, tall: r * 2, unit, id: `${id}-band` }).node)
     svg.append(bands)
   } else if (drawn.dropEdge) {
-    svg.append(shape('rect', { x: at, y: 9.6, width: 17, height: 16.8, rx: 1.4, fill: 'none', stroke: LOOK.gilt, 'stroke-width': 1, 'stroke-dasharray': '2.2 1.6' }))
+    svg.append(shape('rect', { x: at, y: yc - r - 0.8, width: wide, height: r * 2 + 1.6, rx: 1.4, fill: 'none', stroke: LOOK.gilt, 'stroke-width': 1, 'stroke-dasharray': '2.2 1.6' }))
   }
   return svg
 }
 
-/** A fountain pen: barrel in the sepia ink's own colour, brass clip, ring and nib. */
-function penArt(): SVGSVGElement {
-  const id = `hc-jflat-p${++drawings}`
-  const svg = picture('0 0 132 24', 'hc-jflat-pen-art')
-  const sepia = MATERIAL_TINT.ink.sepia
-  const brass = MATERIAL_TINT.brass
-  const defs = shape('defs', {})
-  defs.append(
-    gradient(`${id}-barrel`, [[0, soften(sepia, 0.35)], [0.4, sepia], [1, deepen(sepia, 0.4)]]),
-    gradient(`${id}-brass`, [[0, brass.bright], [0.55, brass.base], [1, brass.shade]]),
-  )
-  svg.append(
-    defs,
-    shape('ellipse', { cx: 70, cy: 20.5, rx: 58, ry: 2, fill: LOOK.shadow, 'fill-opacity': 0.18 }),
-    shape('path', { d: 'M20 9.2L5 12l15 2.8Z', fill: `url(#${id}-brass)` }),
-    shape('path', { d: 'M8 12h10', stroke: brass.shade, 'stroke-width': 0.5 }),
-    shape('rect', { x: 19, y: 8.6, width: 12, height: 6.8, rx: 1.6, fill: deepen(sepia, 0.25) }),
-    shape('rect', { x: 30, y: 6.8, width: 70, height: 10.4, rx: 4, fill: `url(#${id}-barrel)` }),
-    shape('rect', { x: 98, y: 6.4, width: 2.4, height: 11.2, fill: `url(#${id}-brass)` }),
-    shape('rect', { x: 100, y: 6.4, width: 26, height: 11.2, rx: 5, fill: `url(#${id}-barrel)` }),
-    shape('rect', { x: 103, y: 4.6, width: 20, height: 2.4, rx: 1.2, fill: `url(#${id}-brass)` }),
-    shape('rect', { x: 32, y: 8.4, width: 92, height: 1.4, rx: 0.7, fill: LOOK.plate, 'fill-opacity': 0.22 }),
-  )
+/** An artifact's own picture, laid on the page: decoration, the page's words say what it is. */
+function stillPicture(url: string, className: string): HTMLImageElement {
+  const image = document.createElement('img')
+  image.className = className
+  image.src = url
+  image.alt = ''
+  image.setAttribute('aria-hidden', 'true')
+  image.decoding = 'async'
+  image.draggable = false
+  return image
+}
+
+/**
+ * The pen's mark drawn lying, in the place and at the size its picture takes
+ * (the still's card, flat-journal-stills.ts `FLAT_STILL_CARD`): the page's
+ * own line marks (a nib, its grip, the barrel, the capped end and its clip)
+ * with a wash of the same ink, turned as a pen lies on a sheet, its shadow
+ * under it. A pencilled outline of where the pen lies, never the pen itself:
+ * no material and no colour but the ink the page writes in.
+ */
+const PEN_LYING = Object.freeze({
+  view: '0 0 48 24',
+  turn: 'rotate(-8 24 12)',
+  body: ['M4.5 12L10 10.1v3.8Z', 'M10 10.2h4.6v3.6H10Z', 'M14.6 9.2H31v5.6H14.6Z', 'M31 8.8h10.4a2.6 3.2 0 0 1 0 6.4H31Z'],
+  lines: ['M6.4 12H10', 'M32.6 8.8v6.4', 'M34.2 8.8V7.3h7.6a1.3 1.3 0 0 1 1.3 1.3'],
+})
+
+function penLying(): SVGSVGElement {
+  const svg = picture(PEN_LYING.view, 'hc-jflat-mark hc-jflat-pen-art is-lying')
+  const pen = shape('g', { transform: PEN_LYING.turn })
+  pen.append(shape('ellipse', { cx: 24.5, cy: 16.6, rx: 19.5, ry: 1.3, fill: LOOK.shadow, 'fill-opacity': 0.16, stroke: 'none' }))
+  for (const d of PEN_LYING.body) pen.append(shape('path', { d, fill: 'currentColor', 'fill-opacity': 0.12 }))
+  for (const d of PEN_LYING.lines) pen.append(shape('path', { d }))
+  svg.append(pen)
   return svg
 }
 
-/** A wax seal: the house's red pressed thick, the hexagon of the hive in its middle. */
-function sealArt(): SVGSVGElement {
-  const id = `hc-jflat-s${++drawings}`
-  const svg = picture('0 0 48 48', 'hc-jflat-seal-art')
-  const wax = LOOK.nameRed
-  const defs = shape('defs', {})
-  const pool = shape('radialGradient', { id: `${id}-wax`, cx: 0.38, cy: 0.34, r: 0.7 })
-  pool.append(shape('stop', { offset: 0, 'stop-color': soften(wax, 0.22) }), shape('stop', { offset: 0.6, 'stop-color': wax }), shape('stop', { offset: 1, 'stop-color': deepen(wax, 0.35) }))
-  defs.append(pool)
-  svg.append(
-    defs,
-    shape('path', { d: 'M24.6 3.4c4.2.3 6.6 2.9 9.9 3.6 3.6.8 6.9 3.4 7.5 7.4.5 3.3 3 5.6 2.6 9.5-.4 3.7-2.9 5.9-3.4 9.4-.6 4-4 6.4-7.7 7.4-3.3.9-5.3 3.4-9.2 3.4-3.8 0-6-2.6-9.4-3.5-3.9-1-6.6-3.6-7.3-7.4-.6-3.4-3.1-5.7-2.7-9.5.4-3.6 3-5.8 3.6-9.3.7-3.9 4-6.3 7.7-7.2 3.3-.8 4.6-4.1 8.4-3.8Z', fill: `url(#${id}-wax)` }),
-    shape('circle', { cx: 24, cy: 24, r: 13, fill: 'none', stroke: deepen(wax, 0.3), 'stroke-width': 1.4 }),
-    shape('path', { d: 'M24 16.5l6.5 3.75v7.5L24 31.5l-6.5-3.75v-7.5Z', fill: 'none', stroke: soften(wax, 0.42), 'stroke-width': 1.6, 'stroke-linejoin': 'round' }),
-    shape('ellipse', { cx: 18, cy: 14, rx: 5, ry: 2.4, fill: LOOK.plate, 'fill-opacity': 0.18, transform: 'rotate(-28 18 14)' }),
-  )
-  return svg
-}
+/** The pen: its own picture where it has been taken, else its mark drawn lying where the picture goes. */
+const penPicture = (stills: FlatStillPictures | undefined): Element =>
+  stills?.pen ? stillPicture(stills.pen, 'hc-jflat-pen-art is-still') : penLying()
 
-/** The crest printed on a band's face: a gilt medallion with the hive's hexagon. */
-function crestArt(): SVGSVGElement {
-  const svg = picture('0 0 24 24', 'hc-jflat-crest')
-  svg.append(
-    shape('circle', { cx: 12, cy: 12, r: 10, fill: MATERIAL_TINT.brass.bright, stroke: MATERIAL_TINT.brass.shade, 'stroke-width': 1 }),
-    shape('circle', { cx: 12, cy: 12, r: 7.4, fill: 'none', stroke: MATERIAL_TINT.brass.shade, 'stroke-width': 0.6 }),
-    shape('path', { d: 'M12 7.6l3.8 2.2v4.4L12 16.4l-3.8-2.2V9.8Z', fill: LOOK.nameRed }),
-  )
-  return svg
-}
+/**
+ * The cigar: its own picture where it has been taken and the cigar is known,
+ * else the stand-in. Wherever no cigar is known (a blank sheet, a sheet that
+ * names none, the page asking which cigar it was) the stand-in stays, bare: a
+ * picture would show a band nobody chose. Asking, its dashed edge says where
+ * the band goes.
+ */
+const cigarPicture = (stills: FlatStillPictures | undefined, drawn: CigarDrawn): Element =>
+  stills?.cigar && drawn.banded && !drawn.dropEdge ? stillPicture(stills.cigar, 'hc-jflat-cigar-art is-still') : cigarStandIn(drawn)
 
-/** A pocket watch in brass, its hands at the minutes burned (an hour hand past the first hour). */
-function watchArt(minutes: number | null): { readonly svg: SVGSVGElement; set(minutes: number | null): void } {
-  const id = `hc-jflat-w${++drawings}`
-  const svg = picture('0 0 80 92', 'hc-jflat-watch-art')
-  const brass = MATERIAL_TINT.brass
-  const defs = shape('defs', {})
-  const caseFill = shape('radialGradient', { id: `${id}-case`, cx: 0.36, cy: 0.3, r: 0.75 })
-  caseFill.append(shape('stop', { offset: 0, 'stop-color': brass.bright }), shape('stop', { offset: 0.62, 'stop-color': brass.base }), shape('stop', { offset: 1, 'stop-color': brass.shade }))
-  defs.append(caseFill)
-  svg.append(
-    defs,
-    shape('ellipse', { cx: 44, cy: 88.5, rx: 30, ry: 2.6, fill: LOOK.shadow, 'fill-opacity': 0.2 }),
-    shape('circle', { cx: 40, cy: 8, r: 5.4, fill: 'none', stroke: brass.base, 'stroke-width': 2.6 }),
-    shape('rect', { x: 35, y: 11.5, width: 10, height: 8, rx: 2, fill: `url(#${id}-case)`, stroke: brass.shade, 'stroke-width': 0.6 }),
-    shape('circle', { cx: 40, cy: 54, r: 33, fill: `url(#${id}-case)` }),
-    shape('circle', { cx: 40, cy: 54, r: 28.5, fill: MATERIAL_TINT.paper.sheet, stroke: brass.shade, 'stroke-width': 1.2 }),
-  )
-  for (let tick = 0; tick < 12; tick++) {
-    const turn = (tick * Math.PI) / 6
-    const long = tick % 3 === 0
-    const from = long ? 21 : 23.5
-    svg.append(shape('line', {
-      x1: 40 + Math.sin(turn) * from, y1: 54 - Math.cos(turn) * from,
-      x2: 40 + Math.sin(turn) * 26, y2: 54 - Math.cos(turn) * 26,
-      stroke: long ? LOOK.inkLoud : LOOK.inkQuiet, 'stroke-width': long ? 1.6 : 0.9, 'stroke-linecap': 'round',
-    }))
-  }
-  const hour = shape('line', { x1: 40, y1: 56, x2: 40, y2: 41, stroke: LOOK.inkLoud, 'stroke-width': 2.4, 'stroke-linecap': 'round' })
-  const minute = shape('line', { x1: 40, y1: 58, x2: 40, y2: 32, stroke: LOOK.inkLoud, 'stroke-width': 1.3, 'stroke-linecap': 'round' })
-  svg.append(
-    hour, minute,
-    shape('circle', { cx: 40, cy: 54, r: 2, fill: brass.shade }),
-    shape('path', { d: 'M22 38a24 24 0 0 1 20-11', stroke: LOOK.plate, 'stroke-opacity': 0.55, 'stroke-width': 2.2, fill: 'none', 'stroke-linecap': 'round' }),
-  )
-  const set = (at: number | null): void => {
-    const m = at ?? 0
-    minute.setAttribute('transform', `rotate(${(m % 60) * 6} 40 54)`)
-    hour.setAttribute('transform', `rotate(${((m / 60) % 12) * 30} 40 54)`)
-  }
-  set(minutes)
-  return { svg, set }
-}
+/** The wax mark that seals: the wax part's own, run round its die. */
+const waxMark = (): SVGSVGElement => makeWaxArt({}, { spread: true, className: 'hc-jflat-seal-art' })
 
 // ── small builders ─────────────────────────────────────────────────────────
 
@@ -424,10 +407,6 @@ export function keyed(root: ParentNode, key: string): HTMLElement | null {
   return null
 }
 
-const stillness = (doc: Document): boolean => {
-  try { return !!doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches } catch { return false }
-}
-
 /** Build the page. Its caller reads the entry, mounts it, and acts on what a press asks. */
 export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWord): FlatPageHandle {
   const doc = document
@@ -465,6 +444,8 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
   root.setAttribute('aria-label', say('journal.flat.label'))
   root.tabIndex = -1
   root.dataset['key'] = 'page'
+  // Set aside under the flavour wheel while it is up over the page.
+  root.setAttribute(WHEEL_GROUND, '')
 
   const leave = button('hc-jflat-leave', 'leave')
   leave.setAttribute('aria-label', say('journal.flat.leave'))
@@ -478,6 +459,9 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
 
   /** Where drawers open: over the page, clear of its edges and of the way out. */
   const drawers = el('div', 'hc-jflat-drawers')
+  /** Where a tag taken back flies off (the tag part's `flyTagAway`): over the page, pressing nothing. */
+  const flights = el('div', 'hc-jflat-ghosts')
+  flights.setAttribute('aria-hidden', 'true')
 
   // The one live region, there and empty from the start, so its words are heard.
   const said = el('p', 'hc-jflat-said')
@@ -486,6 +470,11 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
   said.setAttribute('aria-live', 'polite')
   said.setAttribute('aria-atomic', 'true')
   let lastSaid: FlatSaid = { tone: 'none', words: '' }
+
+  // Where the stamp stands (W3-R17): at the sheet's foot, where a letter is sealed. One element for as long as
+  // the page stands, so a redraw never loses the card's state or the focus on it.
+  const stampAt = el('div', 'hc-jflat-stamp')
+  stampAt.dataset['key'] = 'stamp-at'
 
   // The box written in: one element for as long as the page stands, so a
   // redraw while writing never loses a letter or the caret.
@@ -498,7 +487,7 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
   const grow = (): void => { box.style.height = 'auto'; box.style.height = `${box.scrollHeight}px` }
   on(box, 'input', grow)
 
-  root.append(leave, scroll, drawers)
+  root.append(leave, scroll, drawers, flights)
 
   // ── a press under the pointer is never redrawn away ──────────────────────
   // Between the pointer going down and the click it makes, the thing pressed
@@ -574,27 +563,6 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
     return doc.activeElement === found
   }
 
-  /** A tag lifting off the sheet and flying back to its drawer: a picture of it, while the line is drawn without it. */
-  function flyAway(tag: HTMLElement): void {
-    if (stillness(doc)) return
-    const box_ = tag.getBoundingClientRect()
-    const frame = root.getBoundingClientRect()
-    if (!box_.width) return
-    const ghost = tag.cloneNode(true) as HTMLElement
-    ghost.removeAttribute('data-key')
-    ghost.removeAttribute('id')
-    ghost.setAttribute('aria-hidden', 'true')
-    ghost.tabIndex = -1
-    ghost.classList.add('hc-jflat-ghost')
-    ghost.style.left = `${box_.left - frame.left}px`
-    ghost.style.top = `${box_.top - frame.top}px`
-    ghost.style.width = `${box_.width}px`
-    root.append(ghost)
-    const gone = (): void => ghost.remove()
-    ghost.addEventListener('animationend', gone, { once: true })
-    setTimeout(gone, MOTION.depth + 120)
-  }
-
   // ── the parts ────────────────────────────────────────────────────────────
 
   function header(sheet: FlatSheet): HTMLElement {
@@ -605,7 +573,7 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
     if (lastCigar !== undefined && line !== null && line !== lastCigar) settledAt = now()
     lastCigar = line
     const since = now() - settledAt
-    const art = cigarArt({
+    const art = cigarPicture(sheet.stills, {
       ...(sheet.cigar?.wrapper ? { wrapper: sheet.cigar.wrapper } : {}),
       ...(sheet.cigar?.vitola ? { vitola: sheet.cigar.vitola } : {}),
       banded: !!sheet.cigar,
@@ -635,11 +603,17 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
     return head
   }
 
-  /** The cigar's name on its band: a narrow paper ring, its ends cut in a swallowtail, a crest on its face. */
+  /**
+   * The cigar's name on its maker's band (the band part's), in the print its
+   * maker always lies in: chosen by the maker, as the band written by hand
+   * and the brand drawer choose it, never by the whole line, so a maker's
+   * torpedo and robusto lie in one print and a band put on keeps its print.
+   */
   function bandRing(cigar: FlatCigar): HTMLElement {
-    const ring = el('span', 'hc-jflat-band-ring')
-    ring.append(crestArt(), el('span', 'hc-jflat-band-name', cigar.line))
-    return ring
+    return makerBandElement(
+      { print: bandPrint(cigar.brand ?? cigar.line), tag: 'span', className: 'hc-jflat-band-ring' },
+      el('span', `${BAND_ROOT}-name hc-jflat-band-name`, cigar.line),
+    )
   }
 
   function band(sheet: FlatSheet): HTMLElement {
@@ -718,10 +692,11 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
   }
 
   /**
-   * The band, out to be written on: a wide paper ribbon in a sunk well, gilt
-   * along both edges, a crest on its face. The brand is written across the
-   * face, line and vitola on the rule under it; wrapper and origin on its
-   * back, turned over by a press. A wax seal puts it on the cigar.
+   * The band, out to be written on: the maker's band (the band part's), in a
+   * sunk well, in the print of the maker written on it (cream while it is
+   * blank). The brand is written across its cartouche, line and vitola on
+   * the rule under it; wrapper and origin on its back, turned over by a
+   * press. The wax mark puts it on the cigar.
    */
   function bandCard(sheet: FlatSheet): HTMLElement {
     if (sheet.band !== bandSource) {
@@ -742,16 +717,13 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
       ribbon.classList.add('is-turning')
       ribbon.style.animationDelay = `-${Math.round(sinceTurn)}ms`
     }
-    const face = el('div', 'hc-jflat-band-face')
-    const back = el('div', 'hc-jflat-band-face is-back')
-    face.hidden = bandBack
-    back.hidden = !bandBack
-    const crest = el('span', 'hc-jflat-band-crest')
-    crest.append(crestArt())
+    const print = bandPrint(String(bandDraft.brand ?? ''))
     const pair = el('div', 'hc-jflat-band-pair')
     pair.append(bandLine('line', ''), bandLine('vitola', ''))
-    face.append(crest, bandLine('brand', 'is-brand'), pair)
-    for (const field of BAND_BACK) back.append(bandLine(field, ''))
+    const face = makerBandElement({ print, className: 'hc-jflat-band-face' }, bandLine('brand', 'is-brand'), pair)
+    const back = makerBandElement({ print, className: 'hc-jflat-band-face is-back' }, ...BAND_BACK.map(field => bandLine(field, '')))
+    face.hidden = bandBack
+    back.hidden = !bandBack
     ribbon.append(face, back)
     well.append(ribbon)
     card.append(caption, well)
@@ -773,7 +745,7 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
     })
     const seal = button('hc-jflat-seal', 'band-keep')
     seal.type = 'submit'
-    seal.append(sealArt(), el('span', 'hc-jflat-seal-words', say('journal.flat.band.keep')))
+    seal.append(waxMark(), el('span', 'hc-jflat-seal-words', say('journal.flat.band.keep')))
     const cancel = button('hc-jflat-quiet', 'band-cancel', say('journal.flat.band.cancel'))
     bind(cancel, 'click', putBandAway)
     acts.append(turn, seal, cancel)
@@ -801,7 +773,7 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
       area.append(box)
       // The pen, lifted while it writes: pressed, it is laid down and the words are kept.
       const down = button('hc-jflat-pen is-lifted', 'pen-down')
-      down.append(penArt(), el('span', 'hc-jflat-pen-words', say('journal.flat.sheet.done')))
+      down.append(penPicture(sheet.stills), el('span', 'hc-jflat-pen-words', say('journal.flat.sheet.done')))
       bind(down, 'click', () => { finishWriting(); focusKey('sheet') })
       area.append(down)
       return area
@@ -821,7 +793,7 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
       // The pen at rest on the sheet's edge: picked up, it writes (the sheet itself is the press for the keys).
       const rest = el('span', 'hc-jflat-pen is-resting')
       rest.setAttribute('aria-hidden', 'true')
-      rest.append(penArt())
+      rest.append(penPicture(sheet.stills))
       bind(rest, 'click', () => startWriting())
       area.append(rest)
     } else if (!empty) {
@@ -873,17 +845,16 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
         // A flavour is the wheel's to let go of: its tag is read, and pressing it opens the wheel.
         const canTake = sheet.editable && !!actions.takeOff && !line.wheel
         const tag = canTake ? button('hc-jflat-tag', `off-${line.word}-${answer.stored}`) : el('span', 'hc-jflat-tag')
-        if (answer.family) {
-          const hue = el('span', 'hc-jflat-hue')
-          hue.style.background = flavourHue(answer.family)
-          hue.setAttribute('aria-hidden', 'true')
-          tag.append(hue)
-        }
-        tag.append(el('span', '', answer.label))
+        // The kit's tag, its words in the loud ink. A flavour is the wheel's own tag (wheel/flavour-tag.ts):
+        // the same tag it is shown as on the post page and the wall, its family printed as its rule.
+        if (line.wheel) dressFlavourTag(tag, answer.stored)
+        else dressTag(tag, { words: answer.label, mark: 'hole' })
+        tag.append(el('span', TAG_WORDS_CLASS, answer.label))
         if (canTake) {
           tag.setAttribute('aria-label', say('journal.flat.line.off', { answer: answer.label, part: line.part }))
+          handleTag(tag)
           bind(tag, 'click', () => {
-            flyAway(tag)
+            void flyTagAway(tag, flights)
             actions.takeOff?.(line.word, answer.stored)
           })
         }
@@ -907,66 +878,30 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
     const can = sheet.editable && !!actions.rate
     let hintId = ''
     if (can) {
-      const hint = el('span', 'hc-jflat-quiet-words', say('journal.flat.ratings.hint'))
+      // How to mark, in the board's own words (journal/marks), said once for every row.
+      const hint = el('span', 'hc-jflat-quiet-words', marksHint(say))
       hint.id = hintId = `${serial}-marks-hint`
       block.append(hint)
     }
+    // The board's rows, drawn flat (journal/marks/marks-flat.ts): the same model and the same words as the room's.
     const list = el('ul', 'hc-jflat-marks')
-    const top = JOURNAL_LIMITS.rating
     for (const rating of ratings) {
-      const row = el('li', 'hc-jflat-mark-row')
-      const name = el('span', 'hc-jflat-mark-name', rating.label)
-      name.id = `${serial}-rating-${rating.word}`
-      const dabs = el('div', 'hc-jflat-dabs')
-      if (can) {
-        dabs.setAttribute('role', 'radiogroup')
-        dabs.setAttribute('aria-labelledby', name.id)
-        dabs.setAttribute('aria-describedby', hintId)
-        bind(dabs, 'keydown', event => {
-          const key = (event as KeyboardEvent).key
-          if (key !== 'Backspace' && key !== 'Delete') return
-          event.preventDefault()
-          if (rating.mark !== null) actions.rate?.(rating.word, null)
-          queueMicrotask(() => focusKey(`rate-${rating.word}-1`))
-        })
-      }
-      for (let mark = 1; mark <= top; mark++) {
-        const inked = rating.mark !== null && mark <= rating.mark
-        const art = picture('0 0 24 24', `hc-jflat-dab-art${inked ? ' is-inked' : ''}`)
-        art.append(inked
-          ? shape('path', { d: DABS[(mark - 1) % DABS.length]!, class: 'hc-jflat-ink' })
-          : shape('path', { d: PENCIL_RING, class: 'hc-jflat-pencil', transform: `rotate(${mark * 67} 12 12)` }))
-        if (can) {
-          const dab = button(`hc-jflat-dab${inked ? ' is-inked' : ''}`, `rate-${rating.word}-${mark}`)
-          dab.setAttribute('role', 'radio')
-          dab.setAttribute('aria-checked', String(rating.mark === mark))
-          dab.setAttribute('aria-label', say('journal.flat.rating.mark', { rating: rating.label, mark, top }))
-          dab.tabIndex = (rating.mark ?? 1) === mark ? 0 : -1
-          dab.append(art)
-          // The last dab pressed again lifts off the paper: the mark is one less.
-          bind(dab, 'click', () => actions.rate?.(rating.word, rating.mark === mark ? (mark > 1 ? mark - 1 : null) : mark))
-          bind(dab, 'keydown', event => {
-            const key = (event as KeyboardEvent).key
-            const at = rating.mark ?? 0
-            const next = key === 'ArrowRight' || key === 'ArrowUp' ? Math.min(top, at + 1)
-              : key === 'ArrowLeft' || key === 'ArrowDown' ? Math.max(1, at - 1)
-                : key === 'Home' ? 1 : key === 'End' ? top : 0
-            if (!next) return
-            event.preventDefault()
-            if (next !== at) actions.rate?.(rating.word, next)
-            queueMicrotask(() => focusKey(`rate-${rating.word}-${next}`))
-          })
-          dabs.append(dab)
-        } else {
-          const dab = el('span', `hc-jflat-dab${inked ? ' is-inked' : ''}`)
-          dab.setAttribute('aria-hidden', 'true')
-          dab.append(art)
-          dabs.append(dab)
-        }
-      }
-      row.append(name, dabs)
-      if (!can && rating.mark !== null) row.append(el('span', 'hc-jflat-quiet-words', say('journal.flat.rating.mark', { rating: rating.label, mark: rating.mark, top })))
-      list.append(row)
+      const item = el('li', 'hc-jflat-mark-row')
+      const row = markRow({
+        word: rating.word,
+        name: rating.label,
+        mark: rating.mark ?? 0,
+        say,
+        nameId: `${serial}-rating-${rating.word}`,
+        ...(hintId ? { describedBy: hintId } : {}),
+        ...(can ? {
+          onMark: (next: number) => actions.rate?.(rating.word, next || null),
+          keyOf: (mark: number) => `rate-${rating.word}-${mark}`,
+          focusOn: (mark: number) => { focusKey(`rate-${rating.word}-${mark}`) },
+        } : {}),
+      })
+      item.append(row.element)
+      list.append(item)
     }
     block.append(title, list)
     return block
@@ -983,86 +918,22 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
     const row = el('div', 'hc-jflat-minutes')
     const wordsOf = (at: number | null): string => (at === null ? say('journal.flat.minutes.none') : say('journal.flat.minutes.count', { count: at }))
     const can = sheet.editable && !!actions.minutes
-    const watch = watchArt(minutes)
-    const said_ = el('span', 'hc-jflat-minutes-said', wordsOf(minutes))
+    // The timepiece drawn flat (journal/marks/watch-flat.ts), read through the room's own clock.
+    const watch = watchDial({
+      minutes,
+      label: say('journal.flat.minutes.dial'),
+      wordsOf,
+      key: 'minutes-dial',
+      focusOn: () => { focusKey('minutes-dial') },
+      ...(can ? { onMinutes: (at: number | null) => actions.minutes?.(at) } : {}),
+    })
+    row.append(watch.dial, watch.said)
     if (can) {
-      const dial = el('div', 'hc-jflat-watch')
-      dial.dataset['key'] = 'minutes-dial'
-      dial.tabIndex = 0
-      dial.setAttribute('role', 'slider')
-      dial.setAttribute('aria-label', say('journal.flat.minutes.dial'))
-      dial.setAttribute('aria-valuemin', '0')
-      dial.setAttribute('aria-valuemax', String(JOURNAL_LIMITS.minutes))
-      dial.setAttribute('aria-valuenow', String(minutes ?? 0))
-      dial.setAttribute('aria-valuetext', wordsOf(minutes))
-      dial.append(watch.svg)
-      const clamp = (at: number): number | null => (at < 1 ? null : Math.min(JOURNAL_LIMITS.minutes, at))
-      bind(dial, 'keydown', event => {
-        const key = (event as KeyboardEvent).key
-        const at = minutes ?? 0
-        const next = key === 'ArrowRight' || key === 'ArrowUp' ? at + MINUTES_STEP
-          : key === 'ArrowLeft' || key === 'ArrowDown' ? at - MINUTES_STEP
-            : key === 'PageUp' ? at + MINUTES_STEP * 3
-              : key === 'PageDown' ? at - MINUTES_STEP * 3
-                : key === 'Home' || key === 'Backspace' || key === 'Delete' ? 0 : undefined
-        if (next === undefined) return
-        event.preventDefault()
-        const set = clamp(next)
-        if (set !== minutes) actions.minutes?.(set)
-        queueMicrotask(() => focusKey('minutes-dial'))
-      })
-      // Turned by dragging round its face: a whole turn is an hour, the hands follow, and it is kept when let go.
-      let turning: { readonly id: number; last: number; turned: number; at: number | null } | null = null
-      const angleOf = (event: PointerEvent): number => {
-        const frame = dial.getBoundingClientRect()
-        const cx = frame.left + frame.width / 2
-        const cy = frame.top + frame.height * (54 / 92)
-        return (Math.atan2(event.clientX - cx, cy - event.clientY) * 180) / Math.PI
-      }
-      bind(dial, 'pointerdown', event => {
-        const press = event as PointerEvent
-        if (press.button !== 0) return
-        turning = { id: press.pointerId, last: angleOf(press), turned: 0, at: minutes }
-        try { dial.setPointerCapture(press.pointerId) } catch { /* a pointer that cannot be held */ }
-        dial.classList.add('is-turning')
-      })
-      bind(dial, 'pointermove', event => {
-        const move = event as PointerEvent
-        if (!turning || move.pointerId !== turning.id) return
-        const angle = angleOf(move)
-        let delta = angle - turning.last
-        if (delta > 180) delta -= 360
-        if (delta < -180) delta += 360
-        turning.last = angle
-        turning.turned += delta
-        // Thirty degrees is five minutes, as the watch's face is marked.
-        turning.at = clamp((minutes ?? 0) + Math.round(turning.turned / 30) * MINUTES_STEP)
-        watch.set(turning.at)
-        said_.textContent = wordsOf(turning.at)
-      })
-      const letGo = (event: Event): void => {
-        const up = event as PointerEvent
-        if (!turning || up.pointerId !== turning.id) return
-        const at = turning.at
-        turning = null
-        dial.classList.remove('is-turning')
-        if (at !== minutes) actions.minutes?.(at)
-      }
-      bind(dial, 'pointerup', letGo)
-      bind(dial, 'pointercancel', letGo)
-      row.append(dial, said_)
       const write = button('hc-jflat-quiet', 'minutes-write')
       write.setAttribute('aria-expanded', String(minutesOpen))
       write.append(strokes(MARK.pen), el('span', '', say('journal.flat.minutes.write')))
       bind(write, 'click', () => { minutesOpen = !minutesOpen; minutesWrong = false; render(); if (minutesOpen) focusKey('minutes-box') })
       row.append(write)
-      // The slider says its minutes itself; the figures beside it are for the eye.
-      said_.setAttribute('aria-hidden', 'true')
-    } else {
-      const still = el('span', 'hc-jflat-watch is-still')
-      still.append(watch.svg)
-      still.setAttribute('aria-hidden', 'true')
-      row.append(still, said_)
     }
     block.append(title, row)
     if (can && minutesOpen) {
@@ -1124,7 +995,10 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
       const tag = button('hc-jflat-tag', `shelf-${item.key}`)
       tag.setAttribute('aria-describedby', hint.id)
       if (item.key.startsWith('aspect:')) tag.setAttribute('aria-haspopup', 'dialog')
-      tag.append(el('span', '', item.label))
+      // Waiting on the wood: the kit's tag with a brass eyelet.
+      dressTag(tag, { words: item.label, mark: 'eyelet' })
+      tag.append(el('span', TAG_WORDS_CLASS, item.label))
+      handleTag(tag)
       bind(tag, 'click', () => actions.shelf?.(item.key, tag))
       li.append(tag)
       tags.append(li)
@@ -1132,6 +1006,35 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
     ledge.append(tags)
     aside.append(title, hint, ledge)
     return aside
+  }
+
+  /**
+   * The entry's photographs as prints lying on the sheet, each at the turn
+   * its signature gives it (the kit's `lie`, as a print on a table lies), the
+   * first on top. What a reader hears is the count, as it always was. Where
+   * the pile holds every picture the count is theirs to hear and the eye sees
+   * the prints; where it does not (more than a pile holds, or some not held
+   * here), the count stays in sight under the pile: nothing is silently cut.
+   */
+  function prints(sheet: FlatSheet): HTMLElement {
+    const count = el('p', 'hc-jflat-photos', say('journal.flat.photos.count', { count: sheet.photos }))
+    const laid = (sheet.prints ?? []).slice(0, FLAT_PRINTS_LAID)
+    if (!laid.length) return count
+    const block = el('div', 'hc-jflat-prints-block')
+    const pile = el('div', 'hc-jflat-prints')
+    pile.setAttribute('aria-hidden', 'true')
+    laid.forEach((one, index) => {
+      const print = el('span', 'hc-jflat-print')
+      const { turn, nudge } = lie(one.sig, LIE.table)
+      print.style.setProperty('--hc-jflat-lie', `${turn}deg`)
+      print.style.setProperty('--hc-jflat-nudge', `${nudge}rem`)
+      print.style.zIndex = String(laid.length - index)
+      print.append(stillPicture(one.url, 'hc-jflat-print-picture'))
+      pile.append(print)
+    })
+    if (laid.length >= sheet.photos) count.classList.add('is-heard')
+    block.append(pile, count)
+    return block
   }
 
   function stateCard(heading: string | null, words: string, act?: { key: string; label: string; run: () => void }): HTMLElement {
@@ -1148,10 +1051,11 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
 
   /**
    * No entry on the tile: a fresh sheet lying on the desk, the cigar without
-   * its band and the pen beside it, and a word to press the sheet to begin.
+   * its band (the stand-in: no cigar is known) and the pen beside it, and a
+   * word to press the sheet to begin.
    * The whole sheet is the press; a small wax seal marks where.
    */
-  function blankSheet(beginning: boolean): HTMLElement {
+  function blankSheet(beginning: boolean, stills: FlatStillPictures | undefined): HTMLElement {
     const press = button(`hc-jflat-sheet hc-jflat-blank${beginning ? ' is-beginning' : ''}`, 'begin')
     press.setAttribute('aria-label', say('journal.flat.none.begin'))
     const caption = el('span', 'hc-jflat-blank-said', say(beginning ? 'journal.flat.begin.waiting' : 'journal.flat.none.said'))
@@ -1160,10 +1064,10 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
     if (beginning) press.setAttribute('aria-disabled', 'true')
     const things = el('span', 'hc-jflat-blank-things')
     things.setAttribute('aria-hidden', 'true')
-    things.append(cigarArt({ banded: false, dropEdge: false }), penArt())
+    things.append(cigarPicture(stills, { banded: false, dropEdge: false }), penPicture(stills))
     const seal = el('span', 'hc-jflat-blank-seal')
     seal.setAttribute('aria-hidden', 'true')
-    seal.append(sealArt())
+    seal.append(waxMark())
     press.append(el('span', 'hc-jflat-blank-title', say('journal.flat.none.title')), things, el('span', 'hc-jflat-blank-rules'), caption, seal)
     bind(press, 'click', () => { if (!beginning) actions.begin?.() })
     return press
@@ -1182,7 +1086,7 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
       parts.push(stateCard(null, say('journal.flat.loading')))
     } else if (view.kind === 'none') {
       parts.push(view.canBegin && actions.begin
-        ? blankSheet(view.beginning === true)
+        ? blankSheet(view.beginning === true, view.stills)
         : stateCard(say('journal.flat.none.title'), say('journal.flat.none.reading')))
     } else if (view.kind === 'unread') {
       parts.push(stateCard(null, say('journal.flat.unread.said'), actions.retry ? { key: 'retry', label: say('journal.flat.unread.retry'), run: () => actions.retry?.() } : undefined))
@@ -1198,7 +1102,7 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
       paper.append(sheetWords(sheet))
       const drawn = [lines(sheet), marks(sheet), burn(sheet)].filter((part): part is HTMLElement => !!part)
       paper.append(...drawn)
-      if (sheet.photos > 0) paper.append(el('p', 'hc-jflat-photos', say('journal.flat.photos.count', { count: sheet.photos })))
+      if (sheet.photos > 0) paper.append(prints(sheet))
       if (sheet.legacy && actions.begin) {
         const begin = button('hc-jflat-quiet', 'begin')
         begin.append(strokes(MARK.pen), el('span', '', say('journal.flat.none.begin')))
@@ -1206,6 +1110,9 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
         paper.append(begin)
       }
       paper.append(said)
+      // The stamp, at the very foot: the one way the entry is posted from this page (the stamp's own press).
+      // After the page's own line, so what a change came to is said first, and the stamp says what it did.
+      if (sheet.editable && !sheet.legacy && stampAt.firstChild) paper.append(stampAt)
       parts.push(paper)
       const ledge = shelf(sheet)
       if (ledge) parts.push(ledge)
@@ -1253,6 +1160,12 @@ export function flatJournalPage(actions: FlatPageActions, say: FlatSay = flatWor
     surface: drawers,
     get writing() { return writing },
     focusKey,
+    stamp(element) {
+      if (disposed) return
+      if (element) { if (stampAt.firstChild !== element) stampAt.replaceChildren(element) } else stampAt.replaceChildren()
+      if (pressing) { redrawOwed = true; return }
+      render()
+    },
     drawer(out) {
       root.classList.toggle('has-drawer', out)
     },
