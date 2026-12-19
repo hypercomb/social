@@ -66,7 +66,10 @@ async function routeAnswer(apiKey,message,context,current,candidates,model) {
   async function call(path,body,reserve) {
     cost+=reserve
     const response=await fetch('https://openrouter.ai/api/v1/'+path,{
-      method:'POST', redirect:'error', signal:AbortSignal.timeout(20000),
+      // 'manual', never 'error': the worker platform refuses to make a request
+      // that asks for 'error', so every call failed there. A redirect still
+      // ends the call, because its 3xx answer is not ok.
+      method:'POST', redirect:'manual', signal:AbortSignal.timeout(20000),
       headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
       body:JSON.stringify(body)
     })

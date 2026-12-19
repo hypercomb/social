@@ -66,8 +66,20 @@ test('verified usage settles to microdollars',async t=>{
   const {call,link}=setup()
   const pass=await link()
   await call('join',pass)
-  t.mock.method(globalThis,'fetch',async()=>Response.json({usage:{cost:0.000073},answers:{route:{choice:'direct'}}}))
+  const asked=[]
+  t.mock.method(globalThis,'fetch',async(url,init)=>{asked.push(init.redirect);return Response.json({usage:{cost:0.000073},answers:{route:{choice:'direct'}}})})
   assert.equal((await (await call('ask',pass,{message:'hello',meaning:defaults[1].meaning,current:'question'})).json()).remaining,4999927)
+  // The worker platform refuses a request that asks for redirect 'error'.
+  assert.deepEqual(asked,['manual'])
+})
+test('a provider that redirects gives no answer',async t=>{
+  const {call,link}=setup()
+  const pass=await link()
+  await call('join',pass)
+  t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:302,headers:{location:'https://elsewhere.example/'}}))
+  const reply=await call('ask',pass,{message:'hello',meaning:defaults[1].meaning,current:'question'})
+  assert.equal(reply.status,502)
+  assert.equal((await reply.json()).answer,'')
 })
 test('flat shape and record pools validate writes and project only matching rows',async()=>{
   const rows=[{secret:true}]
