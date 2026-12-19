@@ -24,8 +24,8 @@ function setup(){
   }
   const env={SESSION_ORIGIN:origin,SESSION_SECRET:'s'.repeat(40),SESSION_STORE:store,SESSION_OPENROUTER_API_KEY:'fake',
     SITE_OPERATORS:JSON.stringify({'club.example':'1'.repeat(64)})}
-  const call=async(action,pass,extra={})=>worker.fetch(new Request(origin+'/session',{method:'POST',
-    headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({action,pass,device,...extra})}),env,{})
+  const call=async(action,pass,extra={},settings=env)=>worker.fetch(new Request(origin+'/session',{method:'POST',
+    headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({action,pass,device,...extra})}),settings,{})
   return {env,call,link:async(seats=1,ms=60000)=>(await invite(origin,env.SESSION_SECRET,Date.now()+ms,seats)).split('#')[1]}
 }
 test('mobile entrance, valid passes only, expiry, last seat race and reload',async()=>{
@@ -311,13 +311,17 @@ test('the invitation door hands a pass only to a key that hosts meetings on the 
   const host=schnorr.utils.randomSecretKey?.()??schnorr.utils.randomPrivateKey(),stranger=schnorr.utils.randomSecretKey?.()??schnorr.utils.randomPrivateKey()
   env.SESSION_HOSTS=JSON.stringify([hex(schnorr.getPublicKey(host))])
   const door=origin+'/session/invite'
-  const signed=async(key,url=door,method='POST')=>{
-    const event={pubkey:hex(schnorr.getPublicKey(key)),created_at:Math.floor(Date.now()/1000),kind:27235,tags:[['u',url],['method',method]],content:''}
+  const wanted={seats:3,hours:2}
+  let asked=0
+  const signed=async(key,url=door,method='POST',body=wanted)=>{
+    // Each request is its own: the nonce tag keeps two made in one second apart.
+    const event={pubkey:hex(schnorr.getPublicKey(key)),created_at:Math.floor(Date.now()/1000),kind:27235,
+      tags:[['u',url],['method',method],['payload',await signature(JSON.stringify(body))],['nonce',String(++asked)]],content:''}
     event.id=await signature(JSON.stringify([0,event.pubkey,event.created_at,event.kind,event.tags,event.content]))
     event.sig=hex(schnorr.sign(hexBytes(event.id),key))
     return 'Nostr '+btoa(JSON.stringify(event))
   }
-  const ask=async(authorization,body={seats:3,hours:2})=>worker.fetch(new Request(door,{method:'POST',
+  const ask=async(authorization,body=wanted)=>worker.fetch(new Request(door,{method:'POST',
     headers:{'Content-Type':'application/json',...(authorization?{authorization}:{})},body:JSON.stringify(body)}),env,{})
   const page=await worker.fetch(new Request(door),env,{})
   assert.equal(page.status,200)
@@ -325,9 +329,15 @@ test('the invitation door hands a pass only to a key that hosts meetings on the 
   assert.equal((await ask()).status,401)
   assert.equal((await ask(await signed(stranger))).status,403)
   assert.equal((await ask(await signed(host,origin+'/session'))).status,401)
-  assert.equal((await ask(await signed(host),{seats:51,hours:2})).status,400)
-  assert.equal((await ask(await signed(host),{seats:3,hours:25})).status,400)
-  const made=await (await ask(await signed(host))).json()
+  for(const bad of [{seats:51,hours:2},{seats:3,hours:25}])assert.equal((await ask(await signed(host,door,'POST',bad),bad)).status,400)
+  // The signature names what is asked for: other numbers under it are refused.
+  assert.equal((await ask(await signed(host),{seats:50,hours:24})).status,401)
+  const once=await signed(host)
+  const made=await (await ask(once)).json()
+  // One signed request makes one invitation, however its id is spelled.
+  assert.equal((await ask(once)).status,409)
+  const shouted=JSON.parse(atob(once.slice(6)));shouted.id=shouted.id.toUpperCase()
+  assert.notEqual((await ask('Nostr '+btoa(JSON.stringify(shouted)))).status,200)
   assert.equal(made.seats,3)
   assert.ok(made.link.startsWith(origin+'/session#')&&made.qr.startsWith('<svg'))
   assert.ok(Math.abs(made.expires-Date.now()-7200000)<5000)
@@ -337,6 +347,35 @@ test('the invitation door hands a pass only to a key that hosts meetings on the 
   // Another origin has no door, and a host with no secret answers that meetings are not set up.
   assert.notEqual((await worker.fetch(new Request('https://other.example/session/invite'),env,{})).status,200)
   assert.equal((await worker.fetch(new Request(door,{method:'POST',headers:{authorization:await signed(host)},body:'{}'}),{...env,SESSION_SECRET:''},{})).status,503)
+})
+
+test('a standing invitation is listed by the host, opens a fresh room each day, and ends when unlisted',async()=>{
+  const {env,call}=setup()
+  const year=365*86400000
+  const link=await invite(origin,env.SESSION_SECRET,Date.now()+year,2)
+  const pass=link.split('#')[1],id=pass.split('.')[0]
+  // A pass that outlives a day and is on no list opens nothing.
+  const refused=await call('join',pass)
+  assert.equal(refused.status,403)
+  assert.match((await refused.json()).error,/switched off/)
+  env.SESSION_STANDING=JSON.stringify([{id,turns:10}])
+  const other='b'.repeat(64),third='c'.repeat(64)
+  assert.equal((await call('join',pass)).status,200)
+  assert.equal((await call('join',pass,{device:other})).status,200)
+  assert.notEqual((await call('join',pass,{device:third})).status,200)
+  // The next day the same pass opens a new room: the places start again.
+  const now=Date.now
+  try{
+    Date.now=()=>now()+86400000
+    assert.equal((await call('join',pass,{device:third})).status,200)
+  }finally{Date.now=now}
+  // A settings value that is not a list keeps nothing standing.
+  for(const broken of ['{','"x"','[null]'])assert.equal((await call('join',pass,{},{...env,SESSION_STANDING:broken})).status,403)
+  // Taken off the list, it is switched off; an ordinary pass is untouched.
+  env.SESSION_STANDING='[]'
+  assert.equal((await call('join',pass)).status,403)
+  const short=(await invite(origin,env.SESSION_SECRET,Date.now()+3600000,1)).split('#')[1]
+  assert.equal((await call('join',short)).status,200)
 })
 
 test('every session page runs when a bundler has wrapped its functions in __name()',async()=>{

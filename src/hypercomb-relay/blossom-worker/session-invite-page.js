@@ -38,10 +38,13 @@ function door(){
     try{
       note.textContent='Approve the request in your signer.'
       const url=location.origin+'/session/invite'
-      const signed=await window.nostr.signEvent({kind:27235,created_at:Math.floor(Date.now()/1000),tags:[['u',url],['method','POST']],content:''})
+      const body=JSON.stringify({seats:+$('seats').value,hours:+$('hours').value})
+      const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body)))
+      const payload=[...digest].map(b=>b.toString(16).padStart(2,'0')).join('')
+      const signed=await window.nostr.signEvent({kind:27235,created_at:Math.floor(Date.now()/1000),tags:[['u',url],['method','POST'],['payload',payload]],content:''})
       const reply=await fetch(url,{method:'POST',credentials:'omit',redirect:'error',
         headers:{'Content-Type':'application/json',Authorization:'Nostr '+btoa(JSON.stringify(signed))},
-        body:JSON.stringify({seats:+$('seats').value,hours:+$('hours').value})})
+        body})
       if(!reply.ok)throw Error((await reply.text()).trim()||'The host refused the request.')
       const made=await reply.json()
       link=made.link
