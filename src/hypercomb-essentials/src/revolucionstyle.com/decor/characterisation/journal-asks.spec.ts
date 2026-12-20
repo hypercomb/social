@@ -233,10 +233,17 @@ describe('a seal offers its decisions', () => {
     expect(world.panel?.getAttribute('aria-label')).toBe('Cigar')
     // Re-pinned for Wave 3: the humidor deals the kit's cards (W3-R04), each
     // its cigar's name, then its vitola, where it came from and its leaf, in
-    // the catalog's order; no longer under a heading per maker.
-    const names = ['Padron 1964 Anniversary Maduro', 'Arturo Fuente Opus X Robusto', 'Padron 1926 No. 9']
+    // the catalog's order. Re-pinned for the closing pass: a maker's cigars
+    // lie together under ONE heading of its name (it showed Padron twice and
+    // Arturo Fuente under none), each maker headed once a family is dealt.
+    const names = ['Padron 1964 Anniversary Maduro', 'Padron 1926 No. 9', 'Arturo Fuente Opus X Robusto']
     expect(labels()[0]).toBe(WRITE_YOUR_OWN)
     expect(labels().slice(1).map(label => names.find(name => label.startsWith(name)) ?? label)).toEqual(names)
+    const headings = [...world.panel!.querySelectorAll('[role="group"][aria-labelledby]')]
+      .map(group => (world.panel!.ownerDocument.getElementById(group.getAttribute('aria-labelledby')!)?.textContent ?? '').trim())
+      .filter(Boolean)
+    expect(headings.filter(heading => /padron/i.test(heading))).toHaveLength(1)
+    expect(headings.filter(heading => /fuente/i.test(heading))).toHaveLength(1)
     // One decision: the answers are not a multiple choice.
     expect(world.panel!.querySelector('[role="listbox"]')?.hasAttribute('aria-multiselectable')).toBe(false)
 

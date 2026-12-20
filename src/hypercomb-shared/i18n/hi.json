@@ -4122,7 +4122,7 @@
   "journal.choice.wrapper.oscuro": "ओस्कूरो",
   "journal.choice.wrapper.sumatra": "सुमात्रा",
   "journal.cigar.draw": "एक कश लें",
-  "journal.cigar.hint": "कश लेने के लिए सिगार दबाएँ। राख झाड़ने के लिए राख दबाएँ।",
+  "journal.cigar.hint": "जो सिगार आप पी रहे हैं उसे चुनने के लिए सिगार दबाएँ। राख झाड़ने के लिए राख दबाएँ।",
   "journal.cigar.knock": "राख झाड़ें",
   "journal.cigar.label": "जलता हुआ सिगार",
   "journal.header.hint": "प्रविष्टि का शीर्षक और वह दिन जब सिगार पिया गया।",
@@ -4834,5 +4834,6 @@
   "journal.wax.hint": "घराने के लाल मोम की एक बूँद, ठप्पे से दबाई हुई। इसे दबाइए, यह आपके हाथ के नीचे धँस जाती है।",
   "journal.wax.initials": "{letters} अक्षरों वाली मोम की मुहर",
   "journal.wax.label": "मोम की मुहर",
-  "journal.wax.press": "मोम दबाएँ"
+  "journal.wax.press": "मोम दबाएँ",
+  "journal.cigar.choose": "सिगार चुनें"
 }

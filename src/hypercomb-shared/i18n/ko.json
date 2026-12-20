@@ -4122,7 +4122,7 @@
   "journal.choice.wrapper.oscuro": "오스쿠로",
   "journal.choice.wrapper.sumatra": "수마트라",
   "journal.cigar.draw": "한 모금 피우기",
-  "journal.cigar.hint": "시가를 누르면 한 모금 피웁니다. 재를 누르면 재를 털어 냅니다.",
+  "journal.cigar.hint": "시가를 누르면 피우는 시가를 고를 수 있습니다. 재를 누르면 재를 털어냅니다.",
   "journal.cigar.knock": "재 털어 내기",
   "journal.cigar.label": "불을 붙인 시가",
   "journal.header.hint": "기록의 제목과 시가를 피운 날.",
@@ -4834,5 +4834,6 @@
   "journal.wax.hint": "도장으로 눌러 찍은, 이 집의 붉은 밀랍 한 방울. 누르면 손 아래로 가라앉습니다.",
   "journal.wax.initials": "{letters} 글자가 찍힌 밀랍 인장",
   "journal.wax.label": "밀랍 인장",
-  "journal.wax.press": "밀랍 누르기"
+  "journal.wax.press": "밀랍 누르기",
+  "journal.cigar.choose": "시가 고르기"
 }

@@ -338,6 +338,10 @@ export function entryCard(row: EntryCardRow, options: EntryCardOptions): PageCar
   const own = entryOwnName(row, name, cigar)
   if (own) face.firstChild?.after(make('span', `${ENTRY_CARD}-own`, own))
   if (card.back) {
+    // A face that turns over says so at its foot, under its words: the face
+    // keeps the room the hint takes (`data-turns`), so the two never lie one
+    // over the other.
+    face.dataset['turns'] = ''
     face.append(make('span', `${ENTRY_CARD}-hint`, say('journal.wall.card.turn')))
     const back = card.back
     const sign = make('span', `${ENTRY_CARD}-back-sign`)

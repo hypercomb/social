@@ -4122,7 +4122,7 @@
   "journal.choice.wrapper.oscuro": "Oscuro",
   "journal.choice.wrapper.sumatra": "Sumatra",
   "journal.cigar.draw": "Dar uma baforada",
-  "journal.cigar.hint": "Pressione o charuto para dar uma baforada. Pressione a cinza para derrubá-la.",
+  "journal.cigar.hint": "Toque no charuto para escolher qual está fumando. Toque na cinza para derrubá-la.",
   "journal.cigar.knock": "Derrubar a cinza",
   "journal.cigar.label": "um charuto aceso",
   "journal.header.hint": "O título do registro e o dia em que o charuto foi fumado.",
@@ -4834,5 +4834,6 @@
   "journal.wax.hint": "Uma gota do lacre vermelho da casa, prensada com um sinete. Pressione-a e ela afunda sob a sua mão.",
   "journal.wax.initials": "um selo de lacre com {letters}",
   "journal.wax.label": "um selo de lacre",
-  "journal.wax.press": "Pressionar o lacre"
+  "journal.wax.press": "Pressionar o lacre",
+  "journal.cigar.choose": "Escolher o charuto"
 }

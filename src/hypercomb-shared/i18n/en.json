@@ -6447,7 +6447,7 @@
   "journal.choice.wrapper.oscuro": "Oscuro",
   "journal.choice.wrapper.sumatra": "Sumatra",
   "journal.cigar.draw": "Take a puff",
-  "journal.cigar.hint": "Press the cigar to take a puff. Press the ash to knock it off.",
+  "journal.cigar.hint": "Press the cigar to choose which one you are smoking. Press the ash to knock it off.",
   "journal.cigar.knock": "Knock off the ash",
   "journal.cigar.label": "a lit cigar",
   "journal.header.hint": "The entry's title and the day it was smoked.",
@@ -7159,5 +7159,6 @@
   "journal.wax.hint": "A drop of the house's red wax, pressed with a die. Press it and it sinks under your hand.",
   "journal.wax.initials": "a wax seal pressed with {letters}",
   "journal.wax.label": "a wax seal",
-  "journal.wax.press": "Press the wax"
+  "journal.wax.press": "Press the wax",
+  "journal.cigar.choose": "Choose the cigar"
 }

@@ -97,7 +97,7 @@
 
 import { EffectBus } from '@hypercomb/core'
 import {
-  DECOR_DEPTH_LIMIT, DECOR_REGISTRY_KEY, JOURNAL_VIEW,
+  DECOR_DEPTH_LIMIT, DECOR_POSTED_WORD, DECOR_REGISTRY_KEY, JOURNAL_VIEW,
   type DecorArtifact, type DecorRegistry, type DecorSetting, type DecorValue,
 } from '../../kit/decor.js'
 import type { DecorDraft } from '../../kit/scene.js'
@@ -182,6 +182,11 @@ export interface SceneSetting {
   standsAt(depth: SceneDepth, word: string): readonly string[]
   /** Tell the entry in progress at `room` a decision set down on its page. */
   decided(room: readonly string[], decision: SceneDecision): void
+  /** Tell the entry in progress at `room` the reach it stands posted at
+   *  (null: nowhere), under the draft's `DECOR_POSTED_WORD`. Never kept on
+   *  the entry: the host holds whether it is posted. Only the draft of the
+   *  entry the scene stands at is told; another's is not made for it. */
+  posted(room: readonly string[], posted: string | null): void
   /** Make the stage the artifacts stand on, drawing into the surface. With
    *  `lent`, every artifact is lent the depth, the way in and out, the entry
    *  in progress, keeping, and content by signature; a seat is brought its
@@ -781,6 +786,13 @@ export const sceneSetting: SceneSetting = {
       if (SIGNATURE.test(value)) draft.set(ENTRY_CIGAR, decision.chosen ? [value] : [])
     } else if (decision.chosen) draft.add(word, value)
     else draft.remove(word, value)
+  },
+
+  posted: (room, posted) => {
+    const route = names(room).join('/')
+    if (!route) return
+    const draft = drafting?.route === route ? drafting : here().join('/') === route ? draftOf(room) : null
+    draft?.set(DECOR_POSTED_WORD, posted ? [posted] : [])
   },
 
   stage: async (host, artifacts, lent) => {

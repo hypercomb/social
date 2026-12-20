@@ -4122,7 +4122,7 @@
   "journal.choice.wrapper.oscuro": "أوسكورو",
   "journal.choice.wrapper.sumatra": "سومطرة",
   "journal.cigar.draw": "خذ نفَسًا",
-  "journal.cigar.hint": "اضغط على السيجار لتأخذ منه نفَسًا. اضغط على الرماد لتنفضه.",
+  "journal.cigar.hint": "اضغط على السيجار لتختار الذي تدخّنه. اضغط على الرماد لتنفضه.",
   "journal.cigar.knock": "انفض الرماد",
   "journal.cigar.label": "سيجار مشتعل",
   "journal.header.hint": "عنوان التدوينة واليوم الذي دُخِّن فيه السيجار.",
@@ -4834,5 +4834,6 @@
   "journal.wax.hint": "قطرة من شمع الدار الأحمر، مضغوطة بخاتم. اضغطها فتغوص تحت يدك.",
   "journal.wax.initials": "ختم من الشمع مطبوع عليه {letters}",
   "journal.wax.label": "ختم من الشمع",
-  "journal.wax.press": "اضغط الشمع"
+  "journal.wax.press": "اضغط الشمع",
+  "journal.cigar.choose": "اختر السيجار"
 }

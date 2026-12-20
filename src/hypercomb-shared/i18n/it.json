@@ -4122,7 +4122,7 @@
   "journal.choice.wrapper.oscuro": "Oscuro",
   "journal.choice.wrapper.sumatra": "Sumatra",
   "journal.cigar.draw": "Fare un tiro",
-  "journal.cigar.hint": "Premi il sigaro per fare un tiro. Premi la cenere per farla cadere.",
+  "journal.cigar.hint": "Premi il sigaro per scegliere quale stai fumando. Premi la cenere per farla cadere.",
   "journal.cigar.knock": "Far cadere la cenere",
   "journal.cigar.label": "un sigaro acceso",
   "journal.header.hint": "Il titolo della voce e il giorno in cui è stato fumato il sigaro.",
@@ -4834,5 +4834,6 @@
   "journal.wax.hint": "Una goccia della ceralacca rossa della casa, impressa con un sigillo. Premila e affonda sotto la tua mano.",
   "journal.wax.initials": "un sigillo di ceralacca con {letters}",
   "journal.wax.label": "un sigillo di ceralacca",
-  "journal.wax.press": "Premere la ceralacca"
+  "journal.wax.press": "Premere la ceralacca",
+  "journal.cigar.choose": "Scegli il sigaro"
 }

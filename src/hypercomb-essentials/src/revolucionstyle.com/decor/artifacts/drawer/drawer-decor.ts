@@ -14,7 +14,12 @@
 // time, and everything in it comes with it. It is pulled out by a press, by
 // its act, by its tile (`open`), and wherever it is shown one press in from
 // the room (its depth is its own word: the drawer alone and whole, pulled
-// out). Under the pointer, a shut drawer slides out a crack. The whole stays
+// out). Under the pointer, a shut drawer slides out a crack. HOLDING
+// SOMETHING, IT PEEKS (the closing pass): a shut drawer with a guest in it
+// rests a little way out (`DRAWER_PEEK`), so the front of its page shows
+// over the lip and a closed blank box is never all there is to see; it
+// invites the press that pulls it the rest of the way. Empty, it rests shut.
+// The whole stays
 // in the room it takes: as the drawer comes out, the case gives way behind,
 // so the frame never fits it again.
 //
@@ -114,6 +119,10 @@ export const DRAWER_TIER: Readonly<Record<Tier, Tier>> = Object.freeze({ high: '
 
 /** Under the pointer, how far a shut drawer slides out, as a part of the way. */
 export const DRAWER_CRACK = 0.06
+
+/** Shut but holding something, how far it rests out, as a part of the way:
+ *  enough that the front of its page shows over the lip. */
+export const DRAWER_PEEK = 0.3
 
 // ── its seats ─────────────────────────────────────────────────────────
 
@@ -370,7 +379,8 @@ export function makeDrawer(context: DecorContext, given?: Partial<DrawerProps>):
   const travel = (): number => (scene?.calm ? 0 : MOTION.depth / 1000)
   const outNow = (): number => {
     const out = valueOf(motion, now)
-    return Math.min(1, out + (hover && !opened && pending === null ? DRAWER_CRACK * (1 - out) : 0))
+    const rests = !opened && pending === null ? (holding.size ? DRAWER_PEEK : 0) + (hover ? DRAWER_CRACK : 0) : 0
+    return Math.min(1, out + rests * (1 - out))
   }
   const aim = (to: number, span: number): void => {
     motion.from = valueOf(motion, now)
@@ -533,8 +543,10 @@ export function makeDrawer(context: DecorContext, given?: Partial<DrawerProps>):
 
     seated(seat: string, guest: string | null): void {
       if (gone || !isPlace(seat)) return
+      const had = holding.size
       if (guest) holding.set(seat, guest)
       else holding.delete(seat)
+      if (!had !== !holding.size) show()
     },
 
     set(next: Partial<DrawerProps>): void {

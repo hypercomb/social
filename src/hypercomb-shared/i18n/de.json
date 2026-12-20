@@ -4122,7 +4122,7 @@
   "journal.choice.wrapper.oscuro": "Oscuro",
   "journal.choice.wrapper.sumatra": "Sumatra",
   "journal.cigar.draw": "Einen Zug nehmen",
-  "journal.cigar.hint": "Auf die Zigarre drücken, um einen Zug zu nehmen. Auf die Asche drücken, um sie abzustreifen.",
+  "journal.cigar.hint": "Drücke die Zigarre, um zu wählen, welche du rauchst. Drücke die Asche, um sie abzuklopfen.",
   "journal.cigar.knock": "Die Asche abstreifen",
   "journal.cigar.label": "eine brennende Zigarre",
   "journal.header.hint": "Der Titel des Eintrags und der Tag, an dem die Zigarre geraucht wurde.",
@@ -4834,5 +4834,6 @@
   "journal.wax.hint": "Ein Tropfen vom roten Siegellack des Hauses, mit einem Petschaft geprägt. Drück darauf, und er sinkt unter deiner Hand ein.",
   "journal.wax.initials": "ein Wachssiegel mit {letters}",
   "journal.wax.label": "ein Wachssiegel",
-  "journal.wax.press": "Das Wachs drücken"
+  "journal.wax.press": "Das Wachs drücken",
+  "journal.cigar.choose": "Die Zigarre wählen"
 }

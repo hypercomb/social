@@ -4122,7 +4122,7 @@
   "journal.choice.wrapper.oscuro": "Oscuro",
   "journal.choice.wrapper.sumatra": "Sumatra",
   "journal.cigar.draw": "Darle una calada",
-  "journal.cigar.hint": "Pulsa el puro para darle una calada. Pulsa la ceniza para hacerla caer.",
+  "journal.cigar.hint": "Pulsa el puro para elegir cuál estás fumando. Pulsa la ceniza para hacerla caer.",
   "journal.cigar.knock": "Hacer caer la ceniza",
   "journal.cigar.label": "un puro encendido",
   "journal.header.hint": "El título de la entrada y el día en que se fumó.",
@@ -4834,5 +4834,6 @@
   "journal.wax.hint": "Una gota del lacre rojo de la casa, prensada con un troquel. Púlsala y se hunde bajo tu mano.",
   "journal.wax.initials": "un sello de lacre con {letters}",
   "journal.wax.label": "un sello de lacre",
-  "journal.wax.press": "Presionar el lacre"
+  "journal.wax.press": "Presionar el lacre",
+  "journal.cigar.choose": "Elegir el puro"
 }

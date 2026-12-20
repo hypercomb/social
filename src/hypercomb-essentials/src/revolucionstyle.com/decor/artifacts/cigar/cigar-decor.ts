@@ -58,7 +58,11 @@
 // A PRESS means something:
 //   on the ash      the ash drops off, the cherry shows, and a new ash grows
 //   anywhere else   a draw: the ember flares and a thicker breath of smoke
-//                   follows it a moment later
+//                   follows it a moment later; and, standing in the room
+//                   (not in a seat), the press asks which cigar it is
+//                   (`use`): the scene offers its depth, the humidor's
+//                   drawer of cigars, in place beside it, and the cigar
+//                   chosen is the one it shows from then on
 //
 // Both are also NAMED (`acts`), each with its own words, so a route with no
 // pointer behind it (the keys, an assistive tool) can offer "take a puff"
@@ -95,7 +99,7 @@
 
 import type * as P from '@pixi/3d'
 import type { Texture } from 'pixi.js'
-import { decorDefaults, decorProps, type DecorArtifactV2, type DecorContext, type DecorInstance, type DecorPropsOf, type DecorPropsSchema } from '../../kit/decor.js'
+import { decorDefaults, decorProps, type DecorArtifactV2, type DecorAsk, type DecorContext, type DecorInstance, type DecorPropsOf, type DecorPropsSchema } from '../../kit/decor.js'
 import { blankCanvas, canvasTexture, refreshTexture, type PaintCanvas } from '../../kit/canvas-texture.js'
 import { Owned } from '../../kit/dispose.js'
 import { lathe, ringNoise, type LatheArrays } from '../../kit/lathe.js'
@@ -145,6 +149,7 @@ export const CIGAR_KEYS = Object.freeze({
   hint: 'journal.cigar.hint',
   draw: 'journal.cigar.draw',
   knock: 'journal.cigar.knock',
+  choose: 'journal.cigar.choose',
 } as const)
 
 /** The English of a key, from the cigar's own fragment. */
@@ -159,8 +164,9 @@ export interface CigarAct {
   readonly label: string
   /** Whether it can be done now: it is lit, and there is ash enough to knock off. */
   ready(): boolean
-  /** Do it, as a press on the part it belongs to would. */
-  run(): void
+  /** Do it, as a press on the part it belongs to would, and answer what
+   *  that press asks of the frame, if anything. */
+  run(): DecorAsk | void
 }
 
 /** What the cigar shows now. */
@@ -821,15 +827,20 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   /** Whether there is ash enough to knock off. */
   const knockable = (): boolean => lit() && ashLength > 0.3
 
-  const tap = (part: P.Container3D): void => {
-    if (!lit()) return
-    if (part === fire?.ash && knockable()) knock()
-    else draw()
+  /** Whether a press asks which cigar it is: standing in the room itself,
+   *  in a scene, never laid in a seat (a holder's press is the holder's). */
+  const asks = (): boolean => !disposed && !!scene && !scene.seat && (scene.level ?? 0) === 0
+
+  const tap = (part: P.Container3D): DecorAsk | void => {
+    if (lit() && part === fire?.ash && knockable()) { knock(); return }
+    if (lit()) draw()
+    return asks() ? 'use' : undefined
   }
 
   const acts: readonly CigarAct[] = Object.freeze([
     { key: CIGAR_KEYS.draw, label: english(CIGAR_KEYS.draw), ready: () => !disposed && lit(), run: () => { if (!disposed) draw() } },
     { key: CIGAR_KEYS.knock, label: english(CIGAR_KEYS.knock), ready: () => !disposed && knockable(), run: () => { if (!disposed && knockable()) knock() } },
+    { key: CIGAR_KEYS.choose, label: english(CIGAR_KEYS.choose), ready: asks, run: (): DecorAsk | void => (asks() ? 'use' : undefined) },
   ])
 
   return {

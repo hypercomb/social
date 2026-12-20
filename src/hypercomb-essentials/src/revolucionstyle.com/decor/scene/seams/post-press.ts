@@ -299,6 +299,10 @@ export interface ScenePostPress {
    *  shows once the entry is posted: the cigar's pile, or the entry's own card alone.
    *  Answers how to take it away. */
   offer(host: HTMLElement, look?: Look): () => void
+  /** Be told how the entry stands each time it is said: the entry's route
+   *  and the reach it stands posted at, null where nowhere. Answers the way
+   *  to stop being told. */
+  told(listener: (entry: readonly string[], posted: StampPostReach | null) => void): () => void
   /** Work with other means (a spec, a fixture); null puts the hive's own back. */
   using(io: Partial<PostPressIo> | null): void
   /** Every press said so far is answered, and what each left running after
@@ -726,7 +730,17 @@ async function standingOf(route: readonly string[]): Promise<StampNews> {
   }
 }
 
-const tell = (news: StampNews): void => { EffectBus.emit(NEWS_EFFECT, news) }
+/** Who is told how the entry stands, each time it is said (`told`). */
+const tellers = new Set<(entry: readonly string[], posted: StampPostReach | null) => void>()
+
+const tell = (news: StampNews): void => {
+  EffectBus.emit(NEWS_EFFECT, news)
+  if (!news.entry) return
+  const entry = news.entry.split('/')
+  for (const listener of [...tellers]) {
+    try { listener(entry, news.posted ?? null) } catch (error) { console.warn('[journal-scene] a listener to the stamp failed:', error) }
+  }
+}
 
 /** Say how the entry stands, as the answer to a press when one is given. */
 async function answer(route: readonly string[], press?: Press, failed = false): Promise<void> {
@@ -1177,6 +1191,11 @@ export const scenePostPress: ScenePostPress = {
       row.remove()
       if (room === mine) room = null
     }
+  },
+
+  told(listener) {
+    tellers.add(listener)
+    return () => { tellers.delete(listener) }
   },
 
   using(next) {

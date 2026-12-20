@@ -223,21 +223,23 @@ export function cigarCard(cigar: CatalogCigar, said: CigarSay | CigarOfferSaid, 
   })
 }
 
-/** The makers with more than one cigar among these, by the fold of their name. */
-const families = (cigars: readonly CatalogCigar[]): ReadonlySet<string> => {
-  const makers = new Map<string, number>()
-  for (const cigar of cigars) makers.set(cigar.record.brand, (makers.get(cigar.record.brand) ?? 0) + 1)
-  return new Set([...makers].filter(([, count]) => count > 1).map(([maker]) => maker))
-}
-
 /** Every cigar handed over as a card (the catalog's, and the house's
  *  examples lying beside them where the chooser says so), in the order
  *  given, each maker with more than one cigar dealt as a family under its
- *  name. Nothing handed over deals nothing. */
+ *  name. Nothing handed over deals nothing.
+ *
+ * ONE HEADING A MAKER (the closing pass): a maker's cigars are dealt
+ * together, where its first one falls in the order given, so no maker is
+ * headed twice; and once any maker is a family, every maker is dealt under
+ * its own name, a maker of one cigar too, so no card lies under another
+ * maker's heading. With no family at all (every maker one cigar) nothing is
+ * headed. */
 export function cigarCards(catalog: readonly CatalogCigar[], said: CigarSay | CigarOfferSaid): CigarCard[] {
   const held = catalog.filter(cigar => !!cigar && SIG.test(cigar.sig))
-  const family = families(held)
-  return held.map(cigar => cigarCard(cigar, said, undefined, family.has(cigar.record.brand) ? wordOf(cigar, 'brand') : undefined))
+  const makers = new Map<string, CatalogCigar[]>()
+  for (const cigar of held) makers.set(cigar.record.brand, [...(makers.get(cigar.record.brand) ?? []), cigar])
+  const headed = [...makers.values()].some(cigars => cigars.length > 1)
+  return [...makers.values()].flatMap(cigars => cigars.map(cigar => cigarCard(cigar, said, undefined, headed ? wordOf(cigars[0]!, 'brand') : undefined)))
 }
 
 /** The drawer, each cigar once: the cards laid nearest, then every other

@@ -5673,7 +5673,7 @@
   "journal.choice.wrapper.oscuro": "オスクーロ",
   "journal.choice.wrapper.sumatra": "スマトラ",
   "journal.cigar.draw": "一服する",
-  "journal.cigar.hint": "葉巻を押すと一服します。灰を押すと灰を落とします。",
+  "journal.cigar.hint": "葉巻を押すと、吸っている葉巻を選べます。灰を押すと灰を落とします。",
   "journal.cigar.knock": "灰を落とす",
   "journal.cigar.label": "火のついた葉巻",
   "journal.header.hint": "記録のタイトルと、その葉巻を吸った日。",
@@ -6385,5 +6385,6 @@
   "journal.wax.hint": "印章で押した、この店の赤い蝋のひとしずく。押すと手の下で沈みます。",
   "journal.wax.initials": "{letters} と押された封蝋",
   "journal.wax.label": "封蝋",
-  "journal.wax.press": "蝋を押す"
+  "journal.wax.press": "蝋を押す",
+  "journal.cigar.choose": "葉巻を選ぶ"
 }

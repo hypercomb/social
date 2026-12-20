@@ -419,7 +419,11 @@ describe('what it offers: the union of the cigars you wrote and the cigars other
     const padron = cards.filter(card => card.label.startsWith('Padrón'))
     expect(padron).toHaveLength(2)
     for (const card of padron) expect(card.group).toBe('Padrón')
-    expect(cards.filter(card => !card.label.startsWith('Padrón')).every(card => card.group === undefined)).toBe(true)
+    // Re-pinned for the closing pass: once a maker is a family every maker is
+    // headed (a maker of one too), and a maker's cigars lie together.
+    expect(cards.filter(card => !card.label.startsWith('Padrón')).every(card => !!card.group && card.label.startsWith(card.group))).toBe(true)
+    const runs = cards.map(card => card.group).filter((group, at, all) => at === 0 || group !== all[at - 1])
+    expect(new Set(runs).size).toBe(runs.length)
   })
 
   it('deals each cigar once in the drawer: the nearest first, and the rest without them', async () => {

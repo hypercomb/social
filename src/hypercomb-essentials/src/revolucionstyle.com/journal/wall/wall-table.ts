@@ -260,6 +260,7 @@ const STYLE = `
 .${R}-face[data-size="full"] .${C}-window{flex:0 0 min(100%,${rem(STILL_WIDE)});width:min(100%,${rem(STILL_WIDE)});height:auto;aspect-ratio:${STILL_SHAPE};
   margin-inline:calc((100% - min(100%,${rem(STILL_WIDE)})) / 2);background-size:cover;background-position:50% 50%;}
 .${R}-place.is-words .${C}-window{display:none;}
+.${R}-place .${R}-face[data-turns]{padding-bottom:${rem(TAIL)};}
 .${R}-hint{position:absolute;inset-inline-start:${rem(SPACE.lg + SPACE.xs)};inset-inline-end:${rem(SPACE.lg)};bottom:${rem(SPACE.md)};
   font:${fontOf(SMALL)};color:${v('inkLoud')};opacity:0;transition:opacity ${STATE};}
 .${R}-face:hover .${R}-hint,.${R}-face:focus-visible .${R}-hint,.${R}-place:last-child .${R}-hint{opacity:1;}

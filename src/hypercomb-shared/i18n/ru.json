@@ -4122,7 +4122,7 @@
   "journal.choice.wrapper.oscuro": "Оскуро",
   "journal.choice.wrapper.sumatra": "Суматра",
   "journal.cigar.draw": "Сделать затяжку",
-  "journal.cigar.hint": "Нажмите на сигару, чтобы сделать затяжку. Нажмите на пепел, чтобы стряхнуть его.",
+  "journal.cigar.hint": "Нажмите на сигару, чтобы выбрать, какую вы курите. Нажмите на пепел, чтобы стряхнуть его.",
   "journal.cigar.knock": "Стряхнуть пепел",
   "journal.cigar.label": "зажжённая сигара",
   "journal.header.hint": "Название записи и день, когда была выкурена сигара.",
@@ -4834,5 +4834,6 @@
   "journal.wax.hint": "Капля красного сургуча дома, оттиснутая печатью. Нажмите на неё, и она подастся под рукой.",
   "journal.wax.initials": "сургучная печать с буквами {letters}",
   "journal.wax.label": "сургучная печать",
-  "journal.wax.press": "Нажать на сургуч"
+  "journal.wax.press": "Нажать на сургуч",
+  "journal.cigar.choose": "Выбрать сигару"
 }

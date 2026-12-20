@@ -4122,7 +4122,7 @@
   "journal.choice.wrapper.oscuro": "奥斯库罗",
   "journal.choice.wrapper.sumatra": "苏门答腊",
   "journal.cigar.draw": "吸一口",
-  "journal.cigar.hint": "按一下雪茄，吸上一口。按一下烟灰，把它弹落。",
+  "journal.cigar.hint": "按一下雪茄，选择你正在抽的那支。按一下烟灰，把它弹落。",
   "journal.cigar.knock": "弹落烟灰",
   "journal.cigar.label": "一支点燃的雪茄",
   "journal.header.hint": "这条记录的标题，以及抽这支雪茄的日子。",
@@ -4834,5 +4834,6 @@
   "journal.wax.hint": "一滴本店的红色火漆，用印模压过。按下它，它会在你手下沉下去。",
   "journal.wax.initials": "压着 {letters} 的火漆印",
   "journal.wax.label": "一枚火漆印",
-  "journal.wax.press": "按下火漆"
+  "journal.wax.press": "按下火漆",
+  "journal.cigar.choose": "选择雪茄"
 }

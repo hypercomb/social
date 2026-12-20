@@ -658,6 +658,16 @@ export interface DecorInstance<Props extends DecorProps = DecorProps> {
 export type DecorAsk = 'write' | 'use'
 
 /**
+ * THE ENTRY IS POSTED, as the draft says it (kit/scene.ts `DecorDraft`): the
+ * reach it stands posted at (`published`, `circle`) under this word, nothing
+ * while it is posted nowhere. The scene says it (scene/seams/post-press.ts
+ * tells it each time it tells how the entry stands); the page reads it and
+ * wears the stamp's wax mark while it holds anything. A colon word, so no
+ * tile names it; it is never kept on the entry (it is the host's to say).
+ */
+export const DECOR_POSTED_WORD = 'stamp:posted'
+
+/**
  * ONE THING A PRESS ON AN ARTIFACT DOES, BY NAME: take a puff, knock off the
  * ash, change the ink. A frame offers it to whoever has no pointer to land a
  * press with (the keys, an assistive tool, a finger too broad for a small

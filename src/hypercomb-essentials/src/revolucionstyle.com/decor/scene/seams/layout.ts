@@ -150,7 +150,7 @@ export interface SceneRoom {
   readonly host: HTMLElement
   readonly header: HTMLElement
   readonly stage: Pick<DecorStage, 'names' | 'shape' | 'portable' | 'spot'>
-    & Partial<Pick<DecorStage, 'framing' | 'setting' | 'stand' | 'foresee' | 'seats' | 'seat' | 'seatOf' | 'spotOf' | 'onSeated' | 'bring'>>
+    & Partial<Pick<DecorStage, 'framing' | 'setting' | 'stand' | 'foresee' | 'seats' | 'seat' | 'seatOf' | 'spotOf' | 'onSeated' | 'bring' | 'set'>>
     & { aside?(name: string): void }
   /** Where an artifact belongs in a room. */
   roleOf(name: string): DecorRole | undefined
@@ -412,6 +412,10 @@ function bringNear(): void {
   const room = live
   if (!room || !room.host.isConnected || typeof room.stage.bring !== 'function') return
   const word = room.stage.names.find(name => room.roleOf(name) === 'press')
+  // Shown alone (its own depth, one press in), it already stands as large as
+  // the surface lets it, its card up: nothing is brought near, so the first
+  // Escape steps back to the room rather than sending home a card that never left.
+  if (room.stage.names.length <= 1) return
   const to = word ? nearSpot(room, word) : null
   if (!word || !to) return
   sendHome()
@@ -477,6 +481,49 @@ function seatOffers(hosts: readonly string[], seatsOf: (host: string) => readonl
   const offers = hosts.flatMap(host => lends(seatsOf(host)).map(seat => ({ host, seat })))
   const some = (offer: StageSeatOffer): boolean => !!(offer.seat.words?.length || offer.seat.roles?.length)
   return [...offers.filter(some), ...offers.filter(offer => !some(offer))]
+}
+
+/**
+ * A HOLDER FITS WHAT IT HOLDS (the closing pass). A holder whose props say
+ * how many places it has (`places`, a number of its own schema: the box,
+ * the tray, the drawer) is told, as a prop, how many guests are its own in
+ * this room: a holder of a kind (its seats take some roles or words) as
+ * many of the things that wait in a holder (the room's `held`) as its seats
+ * take, and the holder that takes anything as many of those as no holder of
+ * a kind takes. Things a hand set out still count, so each has a place
+ * to be put back in. So the seals' box has a compartment for each seal and
+ * no empty ones, and the drawer has a place (on its next page if it must)
+ * for everything that waits, so nothing that waits is left on the shelf
+ * under a loose caption. Nothing is imported: the holder is told by the
+ * stage's own `set`, as its tile's settings would tell it, and the room is
+ * the seam that knows how many there are. A holder already as large as that
+ * is told nothing.
+ */
+function fitHolders(room: SceneRoom, arrivals: readonly StageArrival[], holding: RoomHolding): void {
+  const { stage } = room
+  if (typeof stage.set !== 'function' || typeof stage.seats !== 'function') return
+  const kinds = holding.holds ?? []
+  const held = holding.held ?? []
+  const holders = arrivals.map(({ name }) => ({ name, kind: holderKind(stage.seats!(name)) }))
+    .filter((one): one is { name: string; kind: string | null } => one.kind !== undefined && (kinds as readonly (string | null)[]).includes(one.kind))
+  if (!holders.length) return
+  const hosts = new Set(holders.map(one => one.name))
+  const waiting = arrivals.filter(one => !hosts.has(one.name) && !!one.role && held.includes(one.role))
+  /** Whether some seat a holder lends of a kind takes this one (by its role or its word). */
+  const takes = (holder: string, one: StageArrival): boolean => lends(stage.seats!(holder))
+    .some(seat => (!!one.role && !!seat.roles?.includes(one.role)) || !!seat.words?.includes(one.name))
+  const kinded = holders.filter(one => one.kind !== null).map(one => one.name)
+  for (const holder of holders) {
+    const schema = (room.named(holder.name) as { readonly schema?: Record<string, { kind?: string; min?: number; max?: number }> } | undefined)?.schema
+    const places = schema?.['places']
+    if (places?.kind !== 'number') continue
+    const count = holder.kind !== null
+      ? waiting.filter(one => takes(holder.name, one)).length
+      : waiting.filter(one => !kinded.some(other => takes(other, one))).length
+    const want = Math.max(places.min ?? 1, Math.min(places.max ?? count, count))
+    if (!want || lends(stage.seats(holder.name)).length === want) continue
+    stage.set(holder.name, { places: want })
+  }
 }
 
 /**
@@ -615,6 +662,7 @@ function inTheRoom(room: SceneRoom, width: number, height: number): SceneArrange
   const route = 'onSeated' in stage ? routeHere() : null
   if (route) readOut(route, stage)
   const arrivals = stage.names.map(name => ({ name, role: room.roleOf(name) }))
+  if (!isNarrow(width, height)) fitHolders(room, arrivals, setting)
   const { standings, seated, hosts, aside } = roomPlaces({
     arrivals,
     anchors: setting.anchors,

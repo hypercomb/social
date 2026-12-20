@@ -165,12 +165,20 @@ export function humidorCard(cigar: CatalogCigar, say: HumidorSay, lead?: string,
 
 /** Every cigar in the catalog as a card, in the catalog's order, each maker
  *  with more than one cigar dealt as a family under its name. A catalog with
- *  nothing in it deals nothing. */
+ *  nothing in it deals nothing.
+ *
+ * ONE HEADING A MAKER (the closing pass): a maker's cigars are dealt
+ * together, where its first one falls in the order given, so no maker is
+ * headed twice; and once any maker is a family, every maker is dealt under
+ * its own name, a maker of one cigar too, so no card lies under another
+ * maker's heading. With no family at all (every maker one cigar) nothing is
+ * headed. */
 export function humidorCards(catalog: readonly CatalogCigar[], say: HumidorSay): HumidorCard[] {
   const held = catalog.filter(cigar => !!cigar && SIG.test(cigar.sig))
-  const makers = new Map<string, number>()
-  for (const cigar of held) makers.set(cigar.record.brand, (makers.get(cigar.record.brand) ?? 0) + 1)
-  return held.map(cigar => humidorCard(cigar, say, undefined, (makers.get(cigar.record.brand) ?? 0) > 1 ? wordOf(cigar, 'brand') : undefined))
+  const makers = new Map<string, CatalogCigar[]>()
+  for (const cigar of held) makers.set(cigar.record.brand, [...(makers.get(cigar.record.brand) ?? []), cigar])
+  const headed = [...makers.values()].some(cigars => cigars.length > 1)
+  return [...makers.values()].flatMap(cigars => cigars.map(cigar => humidorCard(cigar, say, undefined, headed ? wordOf(cigars[0]!, 'brand') : undefined)))
 }
 
 /** The drawer, each cigar once: the cards laid nearest, then every other

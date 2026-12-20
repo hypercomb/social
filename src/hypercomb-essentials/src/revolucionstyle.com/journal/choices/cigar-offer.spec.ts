@@ -96,15 +96,26 @@ describe('a cigar as a card', () => {
 })
 
 describe('the catalog as cards', () => {
+  // Re-pinned for the closing pass: once one maker is a family, every maker
+  // is headed (a maker of one too), so no card lies under another's heading.
   it('deals every cigar once, in the catalog\'s order, a maker with more than one as a family', async () => {
     const [a, b, c] = [await padron(), await padronToro(), await cohiba()]
     const cards = cigarCards([c, a, b], say)
     expect(cards.map(card => [card.label, card.group])).toEqual([
-      ['Cohiba Siglo VI', undefined],
+      ['Cohiba Siglo VI', 'Cohiba'],
       ['Padrón 1964 Anniversary Torpedo', 'Padrón'],
       ['Padrón 1926 Toro', 'Padrón'],
     ])
     expect(cards.map(card => card.id)).toEqual([c.sig, a.sig, b.sig])
+  })
+
+  it('deals a maker\'s cigars together, so no maker is headed twice (Padrón, Cohiba, Padrón)', async () => {
+    const [a, b, c] = [await padron(), await padronToro(), await cohiba()]
+    const cards = cigarCards([a, c, b], say)
+    expect(cards.map(card => card.group)).toEqual(['Padrón', 'Padrón', 'Cohiba'])
+    expect(cards.map(card => card.id)).toEqual([a.sig, b.sig, c.sig])
+    // Every maker one cigar: nothing is headed.
+    expect(cigarCards([a, c], say).map(card => card.group)).toEqual([undefined, undefined])
   })
 
   it('deals nothing from a catalog with nothing in it, and leaves out what is no record', async () => {

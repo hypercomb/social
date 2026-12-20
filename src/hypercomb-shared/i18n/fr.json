@@ -4122,7 +4122,7 @@
   "journal.choice.wrapper.oscuro": "Oscuro",
   "journal.choice.wrapper.sumatra": "Sumatra",
   "journal.cigar.draw": "Tirer une bouffée",
-  "journal.cigar.hint": "Appuyez sur le cigare pour en tirer une bouffée. Appuyez sur la cendre pour la faire tomber.",
+  "journal.cigar.hint": "Appuyez sur le cigare pour choisir celui que vous fumez. Appuyez sur la cendre pour la faire tomber.",
   "journal.cigar.knock": "Faire tomber la cendre",
   "journal.cigar.label": "un cigare allumé",
   "journal.header.hint": "Le titre de l’entrée et le jour où le cigare a été fumé.",
@@ -4834,5 +4834,6 @@
   "journal.wax.hint": "Une goutte de la cire rouge de la maison, pressée d'un sceau. Appuyez dessus et elle s'enfonce sous votre main.",
   "journal.wax.initials": "un cachet de cire marqué {letters}",
   "journal.wax.label": "un cachet de cire",
-  "journal.wax.press": "Presser la cire"
+  "journal.wax.press": "Presser la cire",
+  "journal.cigar.choose": "Choisir le cigare"
 }

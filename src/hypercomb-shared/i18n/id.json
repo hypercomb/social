@@ -4122,7 +4122,7 @@
   "journal.choice.wrapper.oscuro": "Oscuro",
   "journal.choice.wrapper.sumatra": "Sumatra",
   "journal.cigar.draw": "Isap sekali",
-  "journal.cigar.hint": "Tekan cerutu untuk mengisapnya. Tekan abunya untuk menjatuhkannya.",
+  "journal.cigar.hint": "Tekan cerutu untuk memilih yang sedang Anda isap. Tekan abunya untuk menjatuhkannya.",
   "journal.cigar.knock": "Jatuhkan abunya",
   "journal.cigar.label": "cerutu yang menyala",
   "journal.header.hint": "Judul catatan dan hari cerutu itu diisap.",
@@ -4834,5 +4834,6 @@
   "journal.wax.hint": "Setetes lilin merah khas rumah ini, dicap dengan stempel. Tekan, dan ia tenggelam di bawah tanganmu.",
   "journal.wax.initials": "segel lilin bertera {letters}",
   "journal.wax.label": "segel lilin",
-  "journal.wax.press": "Tekan lilinnya"
+  "journal.wax.press": "Tekan lilinnya",
+  "journal.cigar.choose": "Pilih cerutu"
 }

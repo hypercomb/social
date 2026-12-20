@@ -56,6 +56,12 @@
 // relief only catches the light (`FIBRE_LAYS`). The rollers wear the same
 // paper turned the same way.
 //
+// POSTED, IT WEARS THE WAX. While the entry stands posted (the draft's
+// `DECOR_POSTED_WORD`, said by the scene each time it says how the entry
+// stands), the page carries the stamp's wax mark at its foot, the kit's one
+// mark (kit/parts/wax), painted on the paper so it turns and rolls with it;
+// taken back, it goes.
+//
 // A press on a roller rolls it up or lets it down. A press on the sheet asks
 // the frame to let the participant write (`DecorAsk` 'write'); the frame
 // hands the words back with `write`.
@@ -65,7 +71,9 @@
 
 import type * as P from '@pixi/3d'
 import type { Texture } from 'pixi.js'
-import type { DecorArtifactV2, DecorAsk, DecorContext, DecorInstance } from '../../kit/decor.js'
+import { DECOR_POSTED_WORD, type DecorArtifactV2, type DecorAsk, type DecorContext, type DecorInstance } from '../../kit/decor.js'
+import { paintWax } from '../../kit/parts/wax/wax-paint.js'
+import { waxSeed } from '../../kit/parts/wax/wax.js'
 import { lathe, seeded, type LatheArrays, type LatheRing } from '../../kit/lathe.js'
 import { blankCanvas, canvasTexture, refreshTexture, type Ctx2D } from '../../kit/canvas-texture.js'
 import { Owned } from '../../kit/dispose.js'
@@ -112,6 +120,8 @@ const RIBBON_REACH = { wide: 1.7, long: 1.5 }
 /** Where the page's number sits, under the last line, over the lower
  *  roller's shadow. */
 const FOLIO_BASELINE = SHEET_PAGE_TALL - SHEET_MARGIN_BOTTOM + 46
+/** How large the wax of a posted entry is on the page, in its pixels. */
+const SEAL_RADIUS = 96
 /** The page's number is written in the same hand, a little smaller than
  *  the words, so it reads wherever the words do. */
 const FOLIO_SIZE = 0.8
@@ -381,7 +391,10 @@ export function penOn(scale: number): number {
  * line, and the page's number under the words when there is more than one.
  * `pen` is how wide the pen's line is, in the page's pixels (`penOn`).
  */
-export function paintScrollPage(ctx: Ctx2D, set: SheetTypeset, page: number, say?: ScrollSay, pen = PEN_WEIGHT): void {
+export function paintScrollPage(ctx: Ctx2D, set: SheetTypeset, page: number, say?: ScrollSay, pen = PEN_WEIGHT, seal?: Look | null): void {
+  // The wax of a posted entry first, at the page's foot: the words lie over
+  // nothing of it, and it is on every page the sheet turns to.
+  if (seal) paintWax(ctx, SHEET_PAGE_WIDE - SHEET_MARGIN_SIDE - SEAL_RADIUS * 0.4, SHEET_PAGE_TALL - SHEET_MARGIN_BOTTOM - SEAL_RADIUS * 0.2, SEAL_RADIUS, { emblem: 'hexagon' }, { look: seal, spread: true, seed: waxSeed('posted') })
   const sit = baselineIn(ctx, set)
   ctx.save()
   ctx.font = set.font
@@ -598,7 +611,7 @@ export const PEN_COPIES = 4
  *  words on it with the pen as hard as that copy needs (`penOn`), and the
  *  copy read back with its colour weighed by how much of it there is, as the
  *  screen keeps a picture. */
-function paintCopy(copy: PageCopy, blank: HTMLCanvasElement, set: SheetTypeset, page: number, say?: ScrollSay): void {
+function paintCopy(copy: PageCopy, blank: HTMLCanvasElement, set: SheetTypeset, page: number, say?: ScrollSay, seal?: Look | null): void {
   const { ctx, canvas } = copy
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, canvas.width, canvas.height)
@@ -606,7 +619,7 @@ function paintCopy(copy: PageCopy, blank: HTMLCanvasElement, set: SheetTypeset, 
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(blank, 0, 0)
-  paintScrollPage(ctx, set, page, say, penOn(Math.min(copy.scaleX, copy.scaleY)))
+  paintScrollPage(ctx, set, page, say, penOn(Math.min(copy.scaleX, copy.scaleY)), seal)
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
   const bytes = copy.bytes
@@ -829,6 +842,13 @@ function makeScroll(context: DecorContext): DecorInstance {
   // ── the words ──
   const leaves = new SheetLeaves(measurer)
   let gone = false
+  /** The look the wax of a posted entry is painted in; null while it is posted nowhere. */
+  const sealed = (): Look | null => {
+    let posted: readonly unknown[] = []
+    try { posted = scene?.draft?.read(DECOR_POSTED_WORD) ?? [] } catch { posted = [] }
+    return posted.length ? look : null
+  }
+  let wasSealed = !!sealed()
 
   /** The next copy of the page to paint at its own size, as it hangs; none
    *  where every copy the words read on has been. */
@@ -838,13 +858,13 @@ function makeScroll(context: DecorContext): DecorInstance {
     if (copies.length) {
       // The full page now, the rest halved from it; each copy the words read
       // on is painted again at its own size in the frames after (`finish`).
-      paintCopy(copies[0]!, blank.canvas, set, leaves.shown, say)
+      paintCopy(copies[0]!, blank.canvas, set, leaves.shown, say, sealed())
       halveCopies(copies, 0)
       penDue = 1
     } else if (whole) {
       whole.ctx.clearRect(0, 0, SHEET_PAGE_WIDE, SHEET_PAGE_TALL)
       whole.ctx.drawImage(blank.canvas, 0, 0)
-      paintScrollPage(whole.ctx, set, leaves.shown, say)
+      paintScrollPage(whole.ctx, set, leaves.shown, say, PEN_WEIGHT, sealed())
     }
     refreshTexture(pageTexture)
     const more = !set.invitation && set.pages > 1
@@ -905,7 +925,7 @@ function makeScroll(context: DecorContext): DecorInstance {
     }
     if (penDue < Math.min(PEN_COPIES, copies.length)) {
       const at = penDue++
-      paintCopy(copies[at]!, blank.canvas, leaves.set, leaves.shown, say)
+      paintCopy(copies[at]!, blank.canvas, leaves.set, leaves.shown, say, sealed())
       halveCopies(copies, at)
       refreshTexture(pageTexture)
       return
@@ -934,6 +954,15 @@ function makeScroll(context: DecorContext): DecorInstance {
       repaint()
     })
   }
+
+  // Posted or taken back: the page is painted again, with its wax or without.
+  const unseal = scene?.draft?.watch?.(word => {
+    if (gone || word !== DECOR_POSTED_WORD) return
+    const now = !!sealed()
+    if (now === wasSealed) return
+    wasSealed = now
+    repaint()
+  })
 
   const write = (next: string, invitation?: string): void => {
     if (gone) return
@@ -1040,6 +1069,7 @@ function makeScroll(context: DecorContext): DecorInstance {
     dispose(): void {
       if (gone) return
       gone = true
+      unseal?.()
       owned.release(node)
     },
   }

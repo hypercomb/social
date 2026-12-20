@@ -279,9 +279,10 @@ describe('the cigar', () => {
     expect(conformDecor(cigarDecor, cigarFixtures, { context: { ...lent, scene } })).toEqual([])
   }, 180_000)
 
+  // Re-pinned for the closing pass: a press on the cigar chooses which one it is.
   it('reads as it always has, in English, from its own words', () => {
     expect(cigarDecor.label).toBe('a lit cigar')
-    expect(cigarDecor.hint).toBe('Press the cigar to take a puff. Press the ash to knock it off.')
+    expect(cigarDecor.hint).toBe('Press the cigar to choose which one you are smoking. Press the ash to knock it off.')
     expect(cigarDecor.aspect).toBeUndefined()
   })
 
@@ -455,10 +456,12 @@ describe('what a press does, by name', () => {
   }
   const act = (made: CigarInstance, key: string) => made.acts.find(each => each.key === key)!
 
-  it('names its two gestures, each with its own words: take a puff, knock off the ash', () => {
+  // Re-pinned for the closing pass: a press on a cigar standing in the room
+  // also asks which cigar it is (the humidor's drawer, in place), a third act.
+  it('names its gestures, each with its own words: take a puff, knock off the ash, choose the cigar', () => {
     const made = make()
-    expect(made.acts.map(each => each.key)).toEqual([CIGAR_KEYS.draw, CIGAR_KEYS.knock])
-    expect(made.acts.map(each => each.label)).toEqual(['Take a puff', 'Knock off the ash'])
+    expect(made.acts.map(each => each.key)).toEqual([CIGAR_KEYS.draw, CIGAR_KEYS.knock, CIGAR_KEYS.choose])
+    expect(made.acts.map(each => each.label)).toEqual(['Take a puff', 'Knock off the ash', 'Choose the cigar'])
     const words = WORDS as Record<string, Record<string, string>>
     for (const locale of LOCALES) for (const each of made.acts) expect(words[locale]![each.key], `${locale} ${each.key}`).toBeTruthy()
     made.dispose()

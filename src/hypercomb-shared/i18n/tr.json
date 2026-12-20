@@ -4122,7 +4122,7 @@
   "journal.choice.wrapper.oscuro": "Oscuro",
   "journal.choice.wrapper.sumatra": "Sumatra",
   "journal.cigar.draw": "Bir nefes çek",
-  "journal.cigar.hint": "Bir nefes çekmek için puroya basın. Külü silkelemek için küle basın.",
+  "journal.cigar.hint": "İçtiğiniz puroyu seçmek için puroya basın. Külü silkmek için küle basın.",
   "journal.cigar.knock": "Külü silkele",
   "journal.cigar.label": "yanan bir puro",
   "journal.header.hint": "Kaydın başlığı ve puronun içildiği gün.",
@@ -4834,5 +4834,6 @@
   "journal.wax.hint": "Evin kırmızı mühür mumundan bir damla, bir damgayla basılmış. Üstüne bastırın, elinizin altında içeri göçer.",
   "journal.wax.initials": "{letters} basılmış mühür mumu",
   "journal.wax.label": "bir mühür mumu",
-  "journal.wax.press": "Mumu bastır"
+  "journal.wax.press": "Mumu bastır",
+  "journal.cigar.choose": "Puroyu seç"
 }

@@ -112,6 +112,8 @@ export class JournalSceneDrone extends Drone {
   readonly #spots = new Map<string, SceneSpot>()
   /** The words on every page, and where each is kept. */
   readonly #draft = sceneDraft.make()
+  /** The page a naming picker last set its name down on, as its first line. */
+  #named: string | null = null
   /** The box a page is written in, while a scene is up. */
   #desk: SceneWritingDesk | null = null
   /** The decisions an aspect is offering, while they are up. */
@@ -134,6 +136,8 @@ export class JournalSceneDrone extends Drone {
   #pressedWriter: string | null = null
   /** Stops listening to the surface's presses. */
   #unpress: (() => void) | null = null
+  /** Stops hearing how the entry stands. */
+  #unposted: (() => void) | null = null
 
   constructor() {
     super()
@@ -151,6 +155,9 @@ export class JournalSceneDrone extends Drone {
       this.#unwatch = sceneEntry.watch(this.#change)
       // A trait given or a child made while the scene is up changes the scene.
       this.onEffect('decorations:changed', this.#change)
+      // How the entry stands, each time it is told, is told to the entry in
+      // progress: the page wears the stamp's wax while it is posted.
+      this.#unposted = scenePostPress.told((entry, posted) => sceneSetting.posted(entry, posted))
       if (this.#registry) this.#listen(this.#registry)
       this.#bound = true
     }
@@ -158,6 +165,8 @@ export class JournalSceneDrone extends Drone {
   }
 
   protected override dispose(): void {
+    this.#unposted?.()
+    this.#unposted = null
     this.#unbind?.()
     this.#unbind = null
     this.#unwatch?.()
@@ -305,8 +314,9 @@ export class JournalSceneDrone extends Drone {
         return
       }
       if (ask === 'write') void this.#reading.then(() => { if (this.#stage === stage) this.#write(name) })
-      // A pressed aspect goes to the page as if it had been carried there.
-      else if (ask === 'use') void this.#setDown(name, this.#pageName(), this.#spots.get(name) ?? null)
+      // A pressed aspect goes to the page as if it had been carried there;
+      // a thing whose depth is one (the cigar's is its picker) offers it.
+      else if (ask === 'use') void this.#use(name)
     }
     stage.onDrop = (carried, onto, at) => { void this.#setDown(carried, onto, at) }
     this.#reading = this.#draft.read({
@@ -329,6 +339,14 @@ export class JournalSceneDrone extends Drone {
   #write(name: string, opening?: string): void {
     const desk = this.#desk
     if (!desk || desk.open) return
+    // A sheet whose words are the name a picker just set down as its first
+    // line, and nothing else, is carried on, not run into: the pen comes in
+    // on a fresh line under the name. Once only: what is written after is the
+    // participant's, as it is.
+    const named = this.#named === name
+    this.#named = null
+    const words = named && opening === undefined ? this.#draft.written(name) ?? '' : ''
+    if (words.trim() && !words.includes('\n')) opening = `${words}\n`
     desk.write(name, opening)
     if (desk.open) this.#writer = this.#stage?.page(name) ? null : name
   }
@@ -422,6 +440,28 @@ export class JournalSceneDrone extends Drone {
     return stage?.names.find(name => !!stage.page(name)) ?? null
   }
 
+  /**
+   * A press that asks `use`. An aspect goes to the page as if it had been
+   * carried there. A thing that is no aspect but whose depth is one that
+   * names the entry (the cigar: its depth is its picker, the humidor) offers
+   * that one's drawer IN PLACE, beside the thing pressed, over the room: one
+   * gesture, no step down a level, and the choice lands on the sheet that is
+   * in sight. The two are found by the registry's words, never imported
+   * (D-38): the scene is the seam that connects them.
+   */
+  async #use(name: string): Promise<void> {
+    const registry = this.#registry
+    let word = name
+    if (registry && !registry.named(name)?.aspect) {
+      const depth = registry.named(name)?.depth
+      if (!depth || depth === name || !registry.has(depth)) return
+      try { await registry.load([depth]) } catch { return }
+      if (!registry.named(depth)?.aspect?.names) return
+      word = depth
+    }
+    await this.#setDown(word, this.#pageName(), this.#spots.get(name) ?? null)
+  }
+
   /** An aspect set down on a page offers its decisions; with none, the line
    *  is opened and the pen handed over. */
   async #setDown(carried: string, onto: string | null, at: { x: number; y: number } | null): Promise<void> {
@@ -465,6 +505,22 @@ export class JournalSceneDrone extends Drone {
       at,
       chose: choice => {
         write(this.#draft.withDecision(onto, aspect.part, choice.label, !!aspect.names))
+        this.#named = aspect.names ? onto : null
+        // An aspect that names the entry by a record (the humidor) keeps the
+        // cigar chosen as its record first (its bytes held, so the entry
+        // naming it can be read back, a house example the participant's
+        // from now on), and the entry is told the record it kept: a cigar
+        // written on the blank card is a record too, never words alone.
+        const keeps = (aspect as { chose?: (choice: Pick<SceneChoice, 'label' | 'id'>, draft?: null) => Promise<string | null> }).chose
+        if (aspect.names && typeof keeps === 'function') {
+          const stage = this.#stage
+          void keeps.call(aspect, choice, null).catch(() => null).then(sig => {
+            if (this.#stage !== stage) return
+            this.#decided(carried, sig ? { ...choice, id: sig } : choice, true, true)
+          })
+          this.#undecide()
+          return
+        }
         // The entry in progress hears it too: what reads it (the cigar, by
         // its vitola and wrapper) follows at once.
         this.#decided(carried, choice, !!aspect.names, true)
