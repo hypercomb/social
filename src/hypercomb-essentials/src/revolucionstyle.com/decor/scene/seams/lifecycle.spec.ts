@@ -162,8 +162,8 @@ describe('the ways into the journal', () => {
     expect(world.lineage.explorerSegments()).toEqual(['revolucion'])
   })
 
-  it('the tile\'s icon: back steps from an entry to its journal, and leaves only at the level the scene was entered at', async () => {
-    await boot([...JOURNAL, 'scroll'], ENTRY)
+  it('the tile\'s icon: back steps from an entry to its journal and stays there; only the frame\'s way out leaves', async () => {
+    const lifecycle = await boot([...JOURNAL, 'scroll'], ENTRY)
     // The icon dispatcher walks to the tile and flips the surface itself
     // (visual-bee-icons.ts), and owes its own way back.
     navigation.goRaw(JOURNAL)
@@ -189,8 +189,19 @@ describe('the ways into the journal', () => {
     expect(world.view.mode).toBe('journal')
     expect(world.lineage.explorerSegments()).toEqual(JOURNAL)
 
-    // At the level it was entered at, back leaves, and the place stays.
+    // RE-PINNED 2026-12-20 (jwize: "when you're in the journal you're in the
+    // journal"): at the level it was entered at, Escape and the back gesture
+    // stay; the hive's own tiles are behind the frame's way out alone.
+    const entry = world.back.entries.find(registered => registered.owner === 'journal') as { exact?: boolean }
+    expect(entry.exact).toBe(true)
     world.key('Escape')
+    world.back.press('journal')
+    await settle()
+    expect(world.view.mode).toBe('journal')
+    expect(world.lineage.explorerSegments()).toEqual(JOURNAL)
+    expect(world.host).not.toBeNull()
+
+    lifecycle.leave()
     await settle()
     expect(world.view.mode).toBe('hexagons')
     expect(world.lineage.explorerSegments()).toEqual(JOURNAL)

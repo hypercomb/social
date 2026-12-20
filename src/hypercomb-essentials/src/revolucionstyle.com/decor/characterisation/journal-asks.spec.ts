@@ -341,7 +341,9 @@ describe('the pen and the decisions', () => {
     expect(world.panel).toBeNull()
   })
 
-  it('puts the decisions away on Escape, and leaves on the next', async () => {
+  // RE-PINNED 2026-12-20 (jwize: "when you're in the journal you're in the journal"): the
+  // next Escape stays; the frame's way out is the act that leaves.
+  it('puts the decisions away on Escape, and stays in the journal on the next', async () => {
     const stage = await openWith()
     stage.press('draw', 'use')
     await settle()
@@ -353,7 +355,7 @@ describe('the pen and the decisions', () => {
 
     world.key('Escape')
     await settle()
-    expect(world.view.mode).toBe('hexagons')
+    expect(world.view.mode).toBe('journal')
   })
 
   it('replaces the decisions on show when another seal is pressed', async () => {

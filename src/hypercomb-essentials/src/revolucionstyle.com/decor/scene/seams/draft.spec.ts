@@ -404,7 +404,8 @@ describe('the aspects on the stage are answers in the entry', () => {
 
 describe('words under the pen are kept however the scene is left', () => {
   const ways: [string, () => Promise<void> | void][] = [
-    ['the back gesture', () => world.back.press('journal')],
+    // The back gesture is no way out since 2026-12-20: at the level the
+    // journal was entered at it stays (seams/lifecycle.ts `back`).
     ['a walk to another tile', () => world.lineage.walk(['elsewhere'])],
     ['another view chosen', () => world.view.setMode('hexagons')],
     ['the queen\'s word "off"', () => journal!.queen.invoke('off')],

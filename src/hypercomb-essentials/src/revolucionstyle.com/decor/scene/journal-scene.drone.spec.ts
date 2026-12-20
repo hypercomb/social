@@ -399,7 +399,10 @@ describe('the scene, as it is opened (W1-27)', () => {
     })
   }
 
-  it('the back gesture leaves the card too, as the card\'s own way back does', async () => {
+  // RE-PINNED 2026-12-20 (jwize: "when you're in the journal you're in the
+  // journal"): the back gesture never drops to the hive's own tiles; the
+  // card's own way back (above) is the act that leaves.
+  it('the back gesture stays on the card; the card\'s own way back is the way out', async () => {
     await boot()
     world.stageWill = 'renderer'
     await ask()
@@ -407,9 +410,9 @@ describe('the scene, as it is opened (W1-27)', () => {
     expect(world.back.entries.map(entry => entry.owner)).toContain('journal')
     world.back.press('journal')
     await settle()
-    expect(world.view.mode).toBe('hexagons')
-    expect(world.host).toBeNull()
-    expect(world.modes.log).toEqual([ACTIVE, INACTIVE])
+    expect(world.view.mode).toBe('journal')
+    expect(card()?.getAttribute('data-state')).toBe('error')
+    expect(world.modes.log).toEqual([ACTIVE])
   })
 
   for (const will of ['renderer', 'throw'] as const) {

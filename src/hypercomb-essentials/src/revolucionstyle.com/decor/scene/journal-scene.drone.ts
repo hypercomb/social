@@ -194,11 +194,12 @@ export class JournalSceneDrone extends Drone {
   }
 
   /** Escape in the journal: while deciding it closes the decisions, while
-   *  writing it puts the pen down; the next one leaves. */
+   *  writing it puts the pen down; the next one goes back a level, and never
+   *  out to the hive's own tiles (the frame's way out is that act). */
   readonly #escape = (): void => {
     if (this.#deciding) this.#undecide()
     else if (this.#desk?.open) this.#desk.blur()
-    else sceneLifecycle.leave()
+    else sceneLifecycle.back()
   }
 
   async #reconcile(): Promise<void> {
@@ -252,7 +253,7 @@ export class JournalSceneDrone extends Drone {
           depth,
           // Back one level is the lifecycle's own step: out of the scene
           // from the level it was entered at.
-          back: () => sceneLifecycle.leave(),
+          back: () => sceneLifecycle.back(),
           // A seat that asks for its guest is brought it through the same
           // door as every artifact: the tile's own code, else the package's.
           bring: async word => (await sceneResolve.bring(registry, [word], sceneSetting.standsAt(depth, word)))[0] ?? null,

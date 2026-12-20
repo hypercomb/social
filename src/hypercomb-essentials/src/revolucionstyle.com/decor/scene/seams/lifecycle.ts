@@ -249,6 +249,13 @@ function answer(payload: unknown, replayed: boolean): void {
   openOn(names(ask.segments))
 }
 
+/** Whether leaving lands on a page that asked for the journal (a site, a
+ *  room), not on the hive's own hexagons. */
+function owesFace(): boolean {
+  const spawn = session?.spawn
+  return !!spawn && (spawn.mode || HEXAGONS) !== HEXAGONS
+}
+
 /** Leave the scene: back to the hexagons; the mode change pays the way back. */
 function exit(): void {
   viewMode()?.setMode(HEXAGONS)
@@ -267,6 +274,15 @@ export interface SceneLifecycle {
    *  at (an entry back to its journal), else out. Nothing at the root of a
    *  published door whose root opens as the journal. */
   leave(): void
+  /** Back, as Escape and the back gesture say it (jwize, 2026-12-20: "when
+   *  you're in the journal you're in the journal"): one level up while deeper
+   *  than the level the scene was entered at; at that level, out only to the
+   *  page that asked for the journal (a site, a room). Never out to the
+   *  hexagons: the hive's own tiles are reached by the frame's way out alone,
+   *  the one deliberate act. */
+  back(): void
+  /** Whether back does nothing where the participant stands. */
+  backStays(): boolean
   /** Out of the scene from any level. Nothing at the root of a published
    *  door whose root opens as the journal. */
   close(): void
@@ -329,6 +345,22 @@ export const sceneLifecycle: SceneLifecycle = {
     exit()
   },
 
+  back: () => {
+    const at = here()
+    if (atDoorRoot(at)) return
+    const floor = floorOf(at)
+    if (floor && within(at, floor) && at.length > floor.length && stepUp(at)) return
+    if (owesFace()) exit()
+  },
+
+  backStays: () => {
+    const at = here()
+    if (atDoorRoot(at)) return true
+    const floor = floorOf(at)
+    if (floor && within(at, floor) && at.length > floor.length) return false
+    return !owesFace()
+  },
+
   close: () => {
     if (atDoorRoot(here())) return
     exit()
@@ -370,8 +402,8 @@ export const sceneLifecycle: SceneLifecycle = {
     // back) never walks a visitor off the page.
     const entry: BackGestureEntry = {
       owner: JOURNAL_VIEW,
-      back: () => sceneLifecycle.leave(),
-      get exact() { return atDoorRoot(here()) },
+      back: () => sceneLifecycle.back(),
+      get exact() { return sceneLifecycle.backStays() },
     }
     const backOff = sceneService<BackGesture>('@diamondcoreprocessor.com/BackGesture')?.register(entry) ?? null
 

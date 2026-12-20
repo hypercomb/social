@@ -288,7 +288,8 @@ describe('the scene is pinned to the tile it was made for', () => {
 
 describe('words under the pen are kept however the scene is left', () => {
   const ways: [string, () => Promise<void> | void][] = [
-    ['the back gesture', () => world.back.press('journal')],
+    // The back gesture is no way out since 2026-12-20: at the level the
+    // journal was entered at it stays (seams/lifecycle.ts `back`).
     ['a walk to another tile', () => world.lineage.walk(['elsewhere'])],
     ['another view chosen', () => world.view.setMode('hexagons')],
     ['the queen\'s word "off"', () => journal.queen.invoke('off')],
@@ -313,7 +314,9 @@ describe('words under the pen are kept however the scene is left', () => {
     })
   }
 
-  it('puts the pen down on the first Escape and keeps the words, and leaves on the next', async () => {
+  // RE-PINNED 2026-12-20 (jwize: "when you're in the journal you're in the journal"): the
+  // next Escape stays; the frame's way out is the act that leaves.
+  it('puts the pen down on the first Escape and keeps the words, and stays in the journal on the next', async () => {
     world.hive.tile(SCROLL)
     const stage = await journal.open(JOURNAL)
     const box = await penDown(stage)
@@ -328,8 +331,8 @@ describe('words under the pen are kept however the scene is left', () => {
 
     world.key('Escape')
     await settle()
-    expect(world.view.mode).toBe('hexagons')
-    expect(world.host).toBeNull()
+    expect(world.view.mode).toBe('journal')
+    expect(world.host).not.toBeNull()
     expect(world.hive.commits).toHaveLength(1)
   })
 })
