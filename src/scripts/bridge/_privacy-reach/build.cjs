@@ -213,7 +213,7 @@ function runtime() {
       [1100, call('seizeNext')],
       [1100, call('seizeNext')],
       [3600, () => go(3)],
-      [4600, call('downMine')],
+      [6800, call('downMine')],
       [3800, call('moveDomain')],
     ]
     let t = 0
