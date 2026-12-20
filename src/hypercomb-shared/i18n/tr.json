@@ -6938,5 +6938,14 @@
   "walk.refused": "walk, `every <saniye>` ya da `stop` alır",
   "walk.stopped": "yürüyüş durdu — burada kalıyorsun",
   "walk.started": "{page} yürünüyor — {stops} durak, her {seconds} sn'de bir. `walk stop` onu bitirir",
-  "offer.arrived": "“{name}” kovanında sunuluyor — sen alana kadar gölgeli; ilk tıklama bir döşemeyi alır, ikincisi içine girer"
+  "offer.arrived": "“{name}” kovanında sunuluyor — sen alana kadar gölgeli; ilk tıklama bir döşemeyi alır, ikincisi içine girer",
+  "slash.session": "Bir alan adının ev sahipliği yaptığı toplantıya davet oluştur ve kod olarak göster",
+  "session.say": "session <alan adı> <kişi> <saat> yazın, örneğin session example.com 8 4: 1 ile 50 kişi, 1 ile 24 saat.",
+  "session.nosigner": "Burada kilidi açık bir imza anahtarı yok, bu yüzden {host} adresine sorulamıyor. Davet, {host} tarafından toplantılarının ev sahibi olarak listelenen bir anahtarla imzalanır.",
+  "session.refused": "{host}, {key} anahtarı için davet oluşturmadı ({status}): {reason}",
+  "session.unreachable": "{host} yanıt vermedi: {reason}",
+  "session.notinvitation": "{host}, {host} için bir davet olmayan bir şeyle yanıt verdi, bu yüzden hiçbir şey gösterilmedi veya kopyalanmadı.",
+  "session.qr.title": "{host} üzerinde buluş",
+  "session.qr.note": "Bir telefonun kamerasını buna tutun. {people} kişiyi {hours} saat boyunca {host} üzerindeki bir toplantıya alır. Bağlantıyı elinde tutan bir yer tutar, bu yüzden yalnızca davet ettiğiniz kişilere gösterin.",
+  "session.copied": "{host} daveti kod olarak çizilemeyecek kadar uzun, bu yüzden bağlantısı kopyalandı: {people} kişi, {hours} saat."
 }

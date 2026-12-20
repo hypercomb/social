@@ -6938,5 +6938,14 @@
   "walk.refused": "walk menerima `every <seconds>` atau `stop`",
   "walk.stopped": "keliling berhenti — Anda tetap di sini",
   "walk.started": "berkeliling {page} — {stops} perhentian, satu setiap {seconds} detik. `walk stop` mengakhirinya",
-  "offer.arrived": "\"{name}\" ditawarkan di sarang Anda — berbayang sampai Anda mengambilnya; klik pertama mengambil ubin, klik kedua masuk ke dalamnya"
+  "offer.arrived": "\"{name}\" ditawarkan di sarang Anda — berbayang sampai Anda mengambilnya; klik pertama mengambil ubin, klik kedua masuk ke dalamnya",
+  "slash.session": "Buat undangan ke pertemuan yang diselenggarakan sebuah domain dan tampilkan sebagai kode",
+  "session.say": "Ketik session <domain> <orang> <jam>, misalnya session example.com 8 4: 1 sampai 50 orang, 1 sampai 24 jam.",
+  "session.nosigner": "Tidak ada kunci penanda tangan yang terbuka di sini, jadi {host} tidak bisa diminta. Undangan ditandatangani oleh kunci yang didaftarkan {host} sebagai tuan rumah pertemuannya.",
+  "session.refused": "{host} tidak membuat undangan untuk kunci {key} ({status}): {reason}",
+  "session.unreachable": "{host} tidak menjawab: {reason}",
+  "session.notinvitation": "{host} menjawab dengan sesuatu yang bukan undangan ke {host}, jadi tidak ada yang ditampilkan atau disalin.",
+  "session.qr.title": "Bertemu di {host}",
+  "session.qr.note": "Arahkan kamera ponsel ke sini. Ini mengizinkan {people} orang masuk ke satu pertemuan di {host} selama {hours} jam. Siapa pun yang memegang tautannya memegang satu tempat, jadi tunjukkan hanya kepada orang yang Anda undang.",
+  "session.copied": "Undangan ke {host} terlalu panjang untuk digambar sebagai kode, jadi tautannya disalin: {people} orang, {hours} jam."
 }

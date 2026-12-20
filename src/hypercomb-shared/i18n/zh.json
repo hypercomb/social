@@ -6938,5 +6938,14 @@
   "walk.refused": "walk 接受 `every <seconds>` 或 `stop`",
   "walk.stopped": "漫游已停止 — 你留在这里",
   "walk.started": "正在漫游 {page} — 共 {stops} 站，每 {seconds} 秒一站。`walk stop` 结束",
-  "offer.arrived": "“{name}”已提供到你的蜂巢 — 在你获取之前以阴影显示；第一次点击获取磁贴，第二次点击走进去"
+  "offer.arrived": "“{name}”已提供到你的蜂巢 — 在你获取之前以阴影显示；第一次点击获取磁贴，第二次点击走进去",
+  "slash.session": "创建某个域名主办的会议邀请，并以二维码显示",
+  "session.say": "请输入 session <域名> <人数> <小时>，例如 session example.com 8 4：人数 1 到 50，小时 1 到 24。",
+  "session.nosigner": "这里没有已解锁的签名密钥，因此无法向 {host} 请求。邀请由 {host} 列为其会议主持人的密钥签名。",
+  "session.refused": "{host} 没有为密钥 {key} 生成邀请（{status}）：{reason}",
+  "session.unreachable": "{host} 没有应答：{reason}",
+  "session.notinvitation": "{host} 的应答不是指向 {host} 的邀请，因此没有显示或复制任何内容。",
+  "session.qr.title": "在 {host} 会面",
+  "session.qr.note": "用手机摄像头对准这里。它让 {people} 人在 {hours} 小时内进入 {host} 上的同一场会议。持有链接的人就持有一个席位，所以只给你邀请的人看。",
+  "session.copied": "{host} 的邀请太长，无法绘制成二维码，因此已复制其链接：{people} 人，{hours} 小时。"
 }

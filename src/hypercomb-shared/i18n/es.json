@@ -6938,5 +6938,14 @@
   "walk.refused": "walk admite `every <segundos>` o `stop`",
   "walk.stopped": "el recorrido se detuvo — te quedas aquí",
   "walk.started": "recorriendo {page} — {stops} paradas, una cada {seconds} s. `walk stop` lo termina",
-  "offer.arrived": "«{name}» se ofrece en tu colmena — sombreado hasta que lo tomes; el primer clic toma un mosaico, el segundo entra"
+  "offer.arrived": "«{name}» se ofrece en tu colmena — sombreado hasta que lo tomes; el primer clic toma un mosaico, el segundo entra",
+  "slash.session": "Crear una invitación a una reunión que aloja un dominio y mostrarla como código",
+  "session.say": "Di session <dominio> <personas> <horas>, como session example.com 8 4: de 1 a 50 personas, de 1 a 24 horas.",
+  "session.nosigner": "Aquí no hay ninguna clave de firma desbloqueada, así que no se puede preguntar a {host}. Una invitación la firma una clave que {host} lista como anfitriona de sus reuniones.",
+  "session.refused": "{host} no hizo ninguna invitación para la clave {key} ({status}): {reason}",
+  "session.unreachable": "{host} no respondió: {reason}",
+  "session.notinvitation": "{host} respondió con algo que no es una invitación a {host}, así que no se mostró ni se copió nada.",
+  "session.qr.title": "Reunión en {host}",
+  "session.qr.note": "Apunta la cámara de un teléfono aquí. Deja entrar a {people} personas en una reunión en {host} durante {hours} horas. Quien tiene el enlace tiene un lugar, así que muéstralo solo a quienes invites.",
+  "session.copied": "La invitación a {host} es demasiado larga para dibujarla como código, así que se copió su enlace: {people} personas, {hours} horas."
 }

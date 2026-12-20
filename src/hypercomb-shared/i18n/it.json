@@ -6938,5 +6938,14 @@
   "walk.refused": "walk accetta `every <seconds>` o `stop`",
   "walk.stopped": "il percorso si è fermato — resti qui",
   "walk.started": "percorro {page} — {stops} tappe, una ogni {seconds} s. `walk stop` lo termina",
-  "offer.arrived": "\"{name}\" è offerta nel tuo alveare — ombreggiata finché non la prendi; il primo clic prende una tessera, il secondo ci entra"
+  "offer.arrived": "\"{name}\" è offerta nel tuo alveare — ombreggiata finché non la prendi; il primo clic prende una tessera, il secondo ci entra",
+  "slash.session": "Crea un invito a una riunione ospitata da un dominio e mostralo come codice",
+  "session.say": "Scrivi session <dominio> <persone> <ore>, ad esempio session example.com 8 4: da 1 a 50 persone, da 1 a 24 ore.",
+  "session.nosigner": "Qui non c'è nessuna chiave di firma sbloccata, quindi non si può chiedere a {host}. Un invito è firmato da una chiave che {host} elenca come ospite delle sue riunioni.",
+  "session.refused": "{host} non ha creato alcun invito per la chiave {key} ({status}): {reason}",
+  "session.unreachable": "{host} non ha risposto: {reason}",
+  "session.notinvitation": "{host} ha risposto con qualcosa che non è un invito a {host}, quindi nulla è stato mostrato o copiato.",
+  "session.qr.title": "Riunione su {host}",
+  "session.qr.note": "Inquadra questo con la fotocamera di un telefono. Fa entrare {people} persone in una riunione su {host} per {hours} ore. Chi ha il link ha un posto, quindi mostralo solo alle persone che inviti.",
+  "session.copied": "L'invito a {host} è troppo lungo per essere disegnato come codice, quindi il suo link è stato copiato: {people} persone, {hours} ore."
 }
