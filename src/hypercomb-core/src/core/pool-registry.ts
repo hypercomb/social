@@ -432,7 +432,35 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   'patterns:palette',
   'arkanoid:levels',
   'solomon:levels',
+  // HEXWRIGHT (essentials games/solomon; the game's persisted id stays
+  // `solomon`). The Tower's content families, each a SET of member texts
+  // named by their own signature, left on a participant's own host and read
+  // as the union of the hosts a hive follows. TRUTH POOLS: never minted from
+  // the optimize phase.
+  'solomon:tower-world',
+  'solomon:tower-room',
+  'solomon:foe',
+  'solomon:item',
+  'solomon:tune',
+  // Hexwright's per-participant records: the climb in progress (one document
+  // per save slot), the best climb, the keepsakes kept across climbs, and the
+  // options. DOCUMENT, never replicated.
+  'solomon:run',
+  'solomon:best',
+  'solomon:keepsakes',
+  'solomon:options',
   'journal:entries',
+  // Bubblebee's best score (essentials games/bubble/shell/best-score.ts): one
+  // number in one document, replaced when beaten. DOCUMENT, per participant,
+  // never replicated.
+  'bubblebee:best',
+  // Bubblebee's honey jar (essentials games/bubble/shell/honey-jar.ts): one
+  // number in one document, replaced on each save. DOCUMENT, per participant,
+  // never replicated.
+  'bubblebee:honey',
+  // Bubblebee's chosen difficulty (essentials games/bubble/shell/chosen-difficulty.ts):
+  // one word in one document. DOCUMENT, per participant, never replicated.
+  'bubblebee:difficulty',
   // What a HOST is offering — the package pointers a shim publishes for
   // clients to replicate from (runtime/host-pool.ts, consumed by
   // web/setup/ensure-install.ts). The address is DERIVED by every client for

@@ -41,12 +41,20 @@
 // Never logs or echoes request bodies. Only dependency: @noble/curves
 // (schnorr verify — wrangler bundles it).
 
-import { schnorr } from '@noble/curves/secp256k1'
+// `secp256k1.js` is the one subpath both noble 1.x (this package's lock) and
+// 2.x (the monorepo root, which the root vitest suite resolves) export.
+import { schnorr } from '@noble/curves/secp256k1.js'
+import {keyMarker} from './domain-history.js'
 import { HOST_LISTING_FLOOR, listedMeanings } from '../host-listing.js'
 import { nostrJson } from '../nip05-names.js'
 import { decodeTransferPack, encodeTransferPack, gunzipBytes, gzipBytes } from '../../hypercomb-runtime/src/transfer-pack.ts'
 import { INSTANCE_HEAD_KEY, INSTANCE_HEAD_PATH, formatInstanceHead, parseInstanceHead } from '../../hypercomb-runtime/src/instance-head.ts'
 import { KEY_LIST_MEANING } from '../../hypercomb-core/src/core/key-list.ts'
+import { publicationAdapter } from './publication-adapter.js'
+import { defaults as sessionDefaults } from './session-contract.js'
+import { handleSession, invite as sessionPass } from './session.js'
+import { inviteDoorPage } from './session-invite-page.js'
+import { qrSvg } from '../../hypercomb-essentials/src/sharing/qr-code.ts'
 import { keyLists } from './key-lists.js'
 
 const SIG_RE = /^[0-9a-f]{64}$/
@@ -5337,6 +5345,14 @@ async function sha256Hex(bytes) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+// Bytes, not hex, go to schnorr: noble 2.x refuses hex strings, 1.x takes both.
+// Callers have already held `hex` to even-length lowercase-or-upper hex.
+function hexBytes(hex) {
+  const out = new Uint8Array(hex.length / 2)
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+  return out
+}
+
 // NIP-01 event verification: id = sha256 of the canonical serialization,
 // sig = BIP-340 schnorr over the id. Both checked — an event whose id
 // doesn't match its own content is a forgery regardless of the signature.
@@ -5348,7 +5364,7 @@ async function verifyEventSig(evt) {
   const serial = JSON.stringify([0, evt.pubkey, evt.created_at, evt.kind, evt.tags, evt.content])
   const id = await sha256Hex(new TextEncoder().encode(serial))
   if (String(evt.id || '').toLowerCase() !== id) return false
-  try { return schnorr.verify(evt.sig, id, evt.pubkey) } catch { return false }
+  try { return schnorr.verify(hexBytes(evt.sig), hexBytes(id), hexBytes(evt.pubkey)) } catch { return false }
 }
 
 // ── auth events ──────────────────────────────────────────────────────────────
@@ -5680,6 +5696,53 @@ async function tenantOf(env, pubkey, now) {
   const plan = await heldPlan(env, record.plan)
   if (!plan) return null
   return { record, plan, standing: tenantStanding(record, env, now) }
+}
+
+// ── the invitation door ──────────────────────────────────────────────────────
+//
+// A meeting on a zone starts with a pass signed by the host's secret. The
+// door hands one out only to a key that hosts meetings here: the zone's
+// operator, or a key the operator lists in SESSION_HOSTS. The secret never
+// leaves the worker; the caller proves itself with one signed request.
+function sessionHosts(env, zone) {
+  let listed
+  try { listed = JSON.parse(String(env.SESSION_HOSTS || '[]')) } catch { listed = [] }
+  return [
+    ...siteOperators(env).filter(([name]) => name === zone).map(([, operator]) => operator),
+    ...(Array.isArray(listed) ? listed : []).map((key) => String(key || '').trim().toLowerCase()).filter((key) => SIG_RE.test(key)),
+  ]
+}
+
+async function sessionInvite(request, env, origin, zone, readCapped) {
+  if (request.method === 'GET') return inviteDoorPage()
+  // A hive asks from its own origin (`session <domain>`), so a browser asks
+  // first whether it may. Saying yes opens nothing: the door answers a
+  // signature in the request and no cookie, so every origin stands where a
+  // terminal already stands.
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
+  if (request.method !== 'POST') return text(405, 'an invitation is asked for with POST')
+  if (!env.SESSION_STORE || !(String(env.SESSION_SECRET || '').length >= 32)) return text(503, 'meetings are not set up on this host')
+  const auth = await verifyNip98(request, parseAuthEvent(request), 'POST', env)
+  if (!auth.ok) return text(401, auth.reason)
+  if (!sessionHosts(env, zone).includes(auth.pubkey)) return text(403, 'only the keys that host meetings here issue invitations')
+  const bytes = await readCapped(request, 200)
+  if (!bytes) return text(413, 'an invitation is {seats, hours}')
+  // The signature names the exact request: what is asked for travels in the
+  // payload tag, so a signed request cannot be re-sent with other numbers.
+  const asked = parseAuthEvent(request)
+  if (String(tagValue(asked, 'payload') || '').toLowerCase() !== await sha256Hex(bytes)) return text(401, 'auth payload tag does not match the request body')
+  let input
+  try { input = JSON.parse(new TextDecoder().decode(bytes)) } catch { return text(400, 'an invitation is {seats, hours}') }
+  const { seats, hours } = input || {}
+  if (!Number.isInteger(seats) || seats < 1 || seats > 50 || !Number.isInteger(hours) || hours < 1 || hours > 24) {
+    return text(400, 'an invitation is {seats: 1 to 50, hours: 1 to 24}')
+  }
+  // One signed request, one invitation: its id is kept, and a second arrival
+  // of the same request inside the freshness window makes nothing.
+  if (!await env.SESSION_STORE.put('invite:' + String(asked.id).toLowerCase(), '1', { onlyIf: { etagDoesNotMatch: '*' } })) return text(409, 'this request already made its invitation')
+  const expires = Date.now() + hours * 3600000
+  const link = await sessionPass(origin, env.SESSION_SECRET, expires, seats)
+  return json(200, { link, qr: qrSvg(link), expires, seats }, { 'Cache-Control': 'no-store' })
 }
 
 const isOperator = (env, pubkey) => siteOperators(env).some(([, operator]) => operator === pubkey)
@@ -8187,6 +8250,11 @@ const router = {
     const requestUrl = new URL(request.url)
     const { pathname } = requestUrl
     const method = request.method
+    if(env.DOMAIN_PUBLIC_KEYS){
+      const marker=pathname.match(/^\/([0-9a-f]{64})\/(\d{4})$/)
+      if(marker&&marker[1]===await poolAddress(requestUrl.hostname))
+        return keyMarker(request,env,requestUrl.hostname,marker[1],Number(marker[2]))
+    }
     // A WebSocket upgrade on a front door with a relay goes to the relay,
     // before any other routing on that host (relayPassthrough).
     const relayed = relayPassthrough(request, env, requestUrl)
@@ -8251,6 +8319,20 @@ const router = {
       return cardDoor
     }
     scope.cardDoorAt = cardDoorAt
+
+    // Opt-in session entrance on the operator's origin only. Leave all other
+    // routes, published sites and card-only doors on their existing paths.
+    const sessionsHere = env.SESSION_ORIGIN === requestUrl.origin && isZoneRoot(env, requestUrl.hostname)
+    const sessionShapes = () => publicationAdapter({
+      offers: env.SESSION_OFFERS ? JSON.parse(env.SESSION_OFFERS) : sessionDefaults, session:true, authoring:env.SESSION_AUTHORING
+    })(request)
+    if (sessionsHere && method === 'GET' && /^\/[a-f0-9]{64}$/.test(pathname)
+        && request.headers.get('authorization')?.startsWith('Session ')) return handleSession(request,env,readCapped)
+    if (sessionsHere && pathname === '/session/invite' && !await cardDoorAt()) return sessionInvite(request, env, requestUrl.origin, requestUrl.hostname.toLowerCase(), readCapped)
+    if (sessionsHere && pathname === '/session' && !await cardDoorAt()) return handleSession(request, env, readCapped)
+    if (sessionsHere && pathname === '/' + await poolAddress('requirements:records') + '/' && !await cardDoorAt()) {
+      return sessionShapes()
+    }
 
     // A SITE DOOR MANAGEMENT MAY OPEN ON (serveManagement): a published site
     // under a zone — never an apex, a front door, the host door, a try- door or
@@ -8520,6 +8602,10 @@ const router = {
         // and this host's publications and trials (jwize 2026-09-25: no named
         // route answers them).
         if (heap.status === 404 && !isAlias && !named) {
+          if (sessionsHere && !await cardDoorAt()) {
+            const shape = await sessionShapes()
+            if (shape.status === 200) return shape
+          }
           const locale = await localeAtAddress(env, sigMatch[2])
           if (locale) return serveTranslations(request, env, locale)
           if (sigMatch[2] === await poolAddress(HOST_PUBLICATIONS_MEANING)) return ledgerAnswer(request, (await route()).env, ctx)

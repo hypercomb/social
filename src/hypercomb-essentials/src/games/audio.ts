@@ -8,6 +8,11 @@
 // gesture (autoplay policy); dispose() on unmount (Chrome caps ~6 live
 // AudioContexts per page, so overlays must not leak them). The mute toggle is
 // a participant-local preference in localStorage — UI config, NOT layer state.
+//
+// Two channels sit under the master: 'effects' (every tone, noise burst and
+// the ambience) and 'music' (a sequencer plays into output('music')). Their
+// levels are set by the game's own options and kept nowhere here; the shared
+// mute still silences both.
 
 export interface ToneOpts {
   freq: number
@@ -32,6 +37,10 @@ export interface NoiseOpts {
 
 const MASTER_LEVEL = 0.9
 const VOICE_CAP = 14   // concurrent one-shots; extras are silently skipped
+const LEVEL_GLIDE = 0.02   // seconds a level change takes to settle
+
+export type AudioChannel = 'music' | 'effects'
+export const AUDIO_CHANNELS: readonly AudioChannel[] = ['music', 'effects']
 
 export class GameAudio {
   #ctx: AudioContext | null = null
@@ -42,6 +51,8 @@ export class GameAudio {
   #noiseBuf: AudioBuffer | null = null
   #ambience: { gain: GainNode; stops: (() => void)[]; timer: number } | null = null
   #onVisibility: (() => void) | null = null
+  #levels: Record<AudioChannel, number> = { music: 1, effects: 1 }
+  #channels: Record<AudioChannel, GainNode> | null = null
 
   constructor(muteKey = 'hc:games-muted') {
     this.#muteKey = muteKey
@@ -61,6 +72,23 @@ export class GameAudio {
     return this.#muted
   }
 
+  /** A channel's level under the mute, 0..1 (1 = as built). Held in memory
+   *  only, and applied when the context is made. */
+  level(channel: AudioChannel, value: number): void {
+    if (!Number.isFinite(value)) return
+    const level = Math.max(0, Math.min(1, value))
+    this.#levels[channel] = level
+    if (this.#channels && this.#ctx) this.#channels[channel].gain.setTargetAtTime(level, this.#ctx.currentTime, LEVEL_GLIDE)
+  }
+
+  levelOf(channel: AudioChannel): number { return this.#levels[channel] }
+
+  /** The context and the node a channel's sound goes into; null until unlocked. */
+  output(channel: AudioChannel): { readonly context: AudioContext; readonly destination: AudioNode } | null {
+    if (!this.#ctx || !this.#channels) return null
+    return { context: this.#ctx, destination: this.#channels[channel] }
+  }
+
   /** Create (or resume) the context — call from the FIRST user gesture. */
   unlock(): void {
     if (!this.#ctx) {
@@ -74,6 +102,14 @@ export class GameAudio {
       this.#master = this.#ctx.createGain()
       this.#master.gain.value = this.#muted ? 0 : MASTER_LEVEL
       this.#master.connect(comp)
+      const ctx = this.#ctx, master = this.#master
+      const channel = (name: AudioChannel): GainNode => {
+        const gain = ctx.createGain()
+        gain.gain.value = this.#levels[name]
+        gain.connect(master)
+        return gain
+      }
+      this.#channels = { music: channel('music'), effects: channel('effects') }
       this.#onVisibility = () => { if (document.visibilityState === 'visible') void this.#ctx?.resume() }
       document.addEventListener('visibilitychange', this.#onVisibility)
     }
@@ -82,7 +118,7 @@ export class GameAudio {
 
   /** One synthesized tone: oscillator + exponential envelope, auto-disconnect. */
   tone(o: ToneOpts): void {
-    const ctx = this.#ctx, master = this.#master
+    const ctx = this.#ctx, master = this.#channels?.effects
     if (!ctx || !master || this.#muted || this.#voices >= VOICE_CAP) return
     const t0 = ctx.currentTime + (o.delay ?? 0)
     const osc = ctx.createOscillator()
@@ -105,7 +141,7 @@ export class GameAudio {
 
   /** Filtered noise burst from a shared buffer (impacts, sweeps, wind). */
   noise(o: NoiseOpts): void {
-    const ctx = this.#ctx, master = this.#master
+    const ctx = this.#ctx, master = this.#channels?.effects
     if (!ctx || !master || this.#muted || this.#voices >= VOICE_CAP) return
     const t0 = ctx.currentTime + (o.delay ?? 0)
     const src = ctx.createBufferSource()
@@ -148,7 +184,7 @@ export class GameAudio {
   /** A quiet dungeon bed: a low detuned drone that slowly breathes, plus an
    *  occasional water drip or wind swell. Idempotent; `level` scales it. */
   startAmbience(o: { level?: number } = {}): void {
-    const ctx = this.#ctx, master = this.#master
+    const ctx = this.#ctx, master = this.#channels?.effects
     if (!ctx || !master) return
     const level = o.level ?? 1
     if (this.#ambience) { this.#ambience.gain.gain.setTargetAtTime(0.05 * level, ctx.currentTime, 0.5); return }
@@ -214,6 +250,7 @@ export class GameAudio {
     const ctx = this.#ctx
     this.#ctx = null
     this.#master = null
+    this.#channels = null
     this.#noiseBuf = null
     if (ctx) void ctx.close().catch(() => { /* already closed */ })
   }

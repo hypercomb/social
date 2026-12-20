@@ -139,7 +139,7 @@ describe('what the door is made of', () => {
 
   it('is reached from the host console too, once a package that answers is up', () => {
     const packages = PANEL.slice(PANEL.indexOf('  #packages(zones: string[]): HTMLElement {'), PANEL.indexOf('  /** The first visit to a managed site door'))
-    expect(packages).toMatch(/desk\.textContent = 'Choose what runs here…'/)
+    expect(packages).toMatch(/desk\.textContent = sayInLanguage\('host-panel\.choose-what-runs-here', 'Choose what runs here…'\)/)
     // Hidden until something answers: the console is drawn before any package code.
     expect(packages).toMatch(/const reveal = \(\): void => \{ desk\.hidden = !deskAnswers\(\) \}/)
     expect(packages).toMatch(/window\.addEventListener\('hypercomb:runtime-ready', reveal, \{ once: true \}\)/)

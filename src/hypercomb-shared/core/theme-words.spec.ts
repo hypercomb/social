@@ -19,7 +19,8 @@ const root = process.cwd()
 const i18nDir = join(root, 'hypercomb-shared', 'i18n')
 const catalog = (locale: string): Record<string, string> => JSON.parse(readFileSync(join(i18nDir, `${locale}.json`), 'utf8'))
 const beehive = JSON.parse(readFileSync(join(root, 'hypercomb-essentials', 'src', 'commands', 'beehive.words.json'), 'utf8')) as Record<string, Record<string, string>>
-const PHEROMONE = /pheromon|feromon|phéromon|フェロモン|페로몬|信息素|феромон|فيرومون|फेरोमोन/i
+// Portuguese writes feromônio and Hindi फ़ेरोमोन (with a nukta): both slipped the older pattern.
+const PHEROMONE = /pheromon|feromon|feromôn|phéromon|フェロモン|페로몬|信息素|феромон|فيرومون|फेरोमोन|फ़ेरोमोन/i
 
 const service = async () => {
   vi.resetModules()
@@ -97,8 +98,12 @@ describe('the shipped vocabulary', () => {
   const locales = readdirSync(i18nDir).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5))
 
   it('no default catalog calls anything a pheromone — that word is for /deposit', () => {
+    // The two doors that work on real pheromones say the word in their own
+    // descriptions (deposit.queen.ts, interest.queen.ts). That is the word's
+    // proper use, not a label on a tile.
+    const doors = new Set(['slash.deposit', 'slash.interest'])
     for (const locale of locales) {
-      const said = Object.entries(catalog(locale)).filter(([, value]) => PHEROMONE.test(value)).map(([key]) => key)
+      const said = Object.entries(catalog(locale)).filter(([key, value]) => !doors.has(key) && PHEROMONE.test(value)).map(([key]) => key)
       expect(said, locale).toEqual([])
     }
   })

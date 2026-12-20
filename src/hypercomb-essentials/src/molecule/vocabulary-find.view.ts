@@ -467,12 +467,11 @@ export class VocabularyFindElement extends HTMLElement {
     }
 
     const doors = horizon.publishers.reduce((n, p) => n + p.hosts.length, 0)
+    // Counts are stated, never pluralized by gluing an English ending on:
+    // every language must be able to say this line.
     body.appendChild(note('hc-find-count', t('findword.asked',
-      'Asked {p} publisher{ps} across {d} door{ds}.',
-      {
-        p: horizon.publishers.length, ps: horizon.publishers.length === 1 ? '' : 's',
-        d: doors, ds: doors === 1 ? '' : 's',
-      })))
+      'Publishers asked: {p}. Doors: {d}.',
+      { p: horizon.publishers.length, d: doors })))
 
     const search = state.search
     if (!search) {

@@ -259,7 +259,24 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   ['patterns:palette', 'document'],
   ['arkanoid:levels', 'document'],
   ['solomon:levels', 'document'],
+  // Hexwright: the Tower's content families are sets of member texts; the
+  // climb, the best climb, the keepsakes and the options are documents.
+  ['solomon:tower-world', 'set'],
+  ['solomon:tower-room', 'set'],
+  ['solomon:foe', 'set'],
+  ['solomon:item', 'set'],
+  ['solomon:tune', 'set'],
+  ['solomon:run', 'document'],
+  ['solomon:best', 'document'],
+  ['solomon:keepsakes', 'document'],
+  ['solomon:options', 'document'],
   ['journal:entries', 'document'],
+  // Bubblebee's best score (essentials games/bubble/shell/best-score.ts).
+  ['bubblebee:best', 'document'],
+  // Bubblebee's honey jar (essentials games/bubble/shell/honey-jar.ts).
+  ['bubblebee:honey', 'document'],
+  // Bubblebee's chosen difficulty (essentials games/bubble/shell/chosen-difficulty.ts)
+  ['bubblebee:difficulty', 'document'],
   // Hand-authored insights, one current catalog via putPoolDoc — a PARTICIPANT'S
   // record, not a derivation. It was seeded 'index' (wipe-safe), which told the
   // collector a hand-written catalog could be thrown away.

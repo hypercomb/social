@@ -77,6 +77,7 @@ export const sleepers: readonly Sleeper[] = [
   { wakesOn: ["swarm:leader-moved"], load: () => import('./sharing/follow.drone') },
   { wakesOn: ["publish:turn-off"], load: () => import('./sharing/publish-turn-off.drone') },
   { command: "repush", description: "Re-push shared content to your host and report holes", load: () => import('./sharing/repush.queen') },
+  { command: "session", description: "Make an invitation to a meeting a domain hosts, signed by this hive, and show it as a code for phones", load: () => import('./sharing/session.queen') },
   { wakesOn: ["swarm:subscribe-request-received","swarm:consent-accept","swarm:consent-decline"], load: () => import('./sharing/subscribe-consent.drone') },
   { command: "trust", description: "Say whose code may run your hive — trust a domain, withdraw it, or list them.", load: () => import('./sharing/trust.queen') },
   { command: "heal", description: "Restore participant pictures a default overwrote", load: () => import('./substrate/heal.queen') },

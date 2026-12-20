@@ -1059,7 +1059,7 @@ export class CommandLineComponent implements AfterViewInit, OnDestroy {
   // site-view drone's `#hc-site-exit`), so exactly ONE control sits in the
   // corner instead of two stacked ones fighting the document actions.
 
-  // Arcade games (Solomon's Key, Bubble Bobble, Arkanoid, Roper, …) are no
+  // Arcade games (Solomon's Key, Bubblebee, Arkanoid, Roper, …) are no
   // longer per-game header icons here — they aggregate under the "games"
   // launch group, reached at /games or from the `/sets` landing, the same way
   // websites do. See hypercomb-shared/core/games-group.ts.

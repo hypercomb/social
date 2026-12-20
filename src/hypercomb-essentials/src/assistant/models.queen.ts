@@ -149,11 +149,12 @@ export class ModelQueenBee extends QueenBee {
       // On the list, never in use: the cheap model stays the everyday one.
       llmModelChoice.add(OWNER, modelId, false)
       if (tier) llmModelChoice.setTier(OWNER, modelId, tier)
-      toast(t('model.added', '{line} is on the list{only}.{unchecked}', {
-        line: modelLine(modelId),
-        only: tier ? ` for ${tier} work only` : '',
-        unchecked: check.loaded ? '' : ' The catalogue is not loaded, so the name was not checked.',
-      }), 'success')
+      // Whole sentences only, so every language can say them.
+      const line = modelLine(modelId)
+      const added = tier
+        ? t('model.added.tier', '{line} is on the list for {tier} work only.', { line, tier })
+        : t('model.added', '{line} is on the list.', { line })
+      toast(check.loaded ? added : `${added} ${t('model.added.unchecked', 'The catalogue is not loaded, so the name was not checked.')}`, 'success')
       EffectBus.emit('model:added', { model: modelId, ...(tier ? { tier } : {}) })
       return
     }

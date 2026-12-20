@@ -357,8 +357,8 @@ export class VocabularyElement extends HTMLElement {
       body.appendChild(note('hc-vocab-unknown', NO_READER))
     } else {
       body.appendChild(note('hc-vocab-count', t('vocabulary.count',
-        'This hive declares {n} word address{plural}.',
-        { n: model.addresses.length, plural: model.addresses.length === 1 ? '' : 'es' })))
+        'Word addresses this hive declares: {n}.',
+        { n: model.addresses.length })))
     }
     body.appendChild(note('hc-vocab-quiet', PANEL_PRIVATE))
 

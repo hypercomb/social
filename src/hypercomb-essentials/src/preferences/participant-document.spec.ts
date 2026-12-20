@@ -97,7 +97,7 @@ describe('ParticipantDocument (essentials)', () => {
     const root = join(process.cwd(), 'hypercomb-essentials', 'src')
     for (const file of [
       'games/arkanoid/levels.ts',
-      'games/solomon/levels.ts',
+      'games/solomon/hive/creations-store.ts',
       'sequence/sequence.service.ts',
       'sequence/frame.service.ts',
       'revolucionstyle.com/journal/journal.service.ts',

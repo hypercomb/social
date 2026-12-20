@@ -1,0 +1,2145 @@
+{
+ "adventure": {
+  "v1": {
+   "input": {
+    "version": 1,
+    "progress": {
+     "version": 1,
+     "relicIds": [
+      "mira-dawn-triangle"
+     ],
+     "score": 1000,
+     "fairyCount": 0
+    },
+    "sockets": [
+     "dawn-shrine:0"
+    ],
+    "met": [
+     "mira"
+    ],
+    "solved": [
+     "mira"
+    ],
+    "knowledge": [
+     [
+      "triangle:0",
+      "The first point answers the sun. Set it into the Dawn shrine; Sunseed’s amber shelves hide two more points. Seek the central hexagon beyond the turning loft."
+     ]
+    ]
+   },
+   "rewritten": "{\"version\":3,\"journey\":{\"version\":1,\"roomIds\":[],\"activeRoomId\":null,\"rooms\":[],\"progress\":{\"version\":1,\"relicIds\":[\"mira-dawn-triangle\"],\"score\":1000,\"fairyCount\":0},\"visited\":[],\"lastRooms\":[],\"arrivalDoorId\":null,\"stats\":{\"score\":1000,\"lives\":3,\"fairyCount\":0,\"sealCount\":0,\"pageTime\":false,\"pageSpace\":false,\"ammo\":[],\"ammoCap\":3,\"kit\":[],\"weapon\":null,\"spell\":null}},\"knowledge\":[[\"triangle:0\",\"The first point answers the sun. Set it into the Dawn shrine; Sunseed’s amber shelves hide two more points. Seek the central hexagon beyond the turning loft.\"]],\"path\":[{\"place\":\"island\",\"via\":null}],\"places\":[[\"island\",{\"version\":1,\"filledSockets\":[\"dawn-shrine:0\"],\"met\":[\"mira\"],\"solved\":[\"mira\"]}]],\"carried\":[],\"revealed\":[],\"found\":[]}"
+  },
+  "v2": {
+   "input": {
+    "version": 2,
+    "journey": {
+     "version": 1,
+     "roomIds": [
+      "sunseed-porch",
+      "sunseed-steps"
+     ],
+     "activeRoomId": "sunseed-steps",
+     "rooms": [],
+     "progress": {
+      "version": 1,
+      "relicIds": [
+       "elder-first-point",
+       "sunseed-point-1"
+      ],
+      "score": 2000,
+      "fairyCount": 0
+     },
+     "visited": [
+      "sunseed-porch",
+      "sunseed-steps"
+     ],
+     "lastRooms": [
+      [
+       "sunseed",
+       "sunseed-steps"
+      ]
+     ],
+     "arrivalDoorId": "return",
+     "stats": {
+      "score": 2000,
+      "lives": 3,
+      "fairyCount": 0,
+      "sealCount": 0,
+      "pageTime": false,
+      "pageSpace": false,
+      "ammo": [],
+      "ammoCap": 3
+     }
+    },
+    "world": {
+     "version": 2,
+     "player": {
+      "x": 85.5,
+      "y": 111.5,
+      "facing": "down"
+     },
+     "met": [
+      "mira"
+     ],
+     "solved": [
+      "mira"
+     ],
+     "journal": [
+      "cache:court-cache",
+      "person:mira",
+      "triangle:0"
+     ],
+     "filledSockets": [
+      "dawn-shrine:0"
+     ],
+     "wand": [],
+     "opened": [
+      "court-cache"
+     ]
+    },
+    "knowledge": [
+     [
+      "sunseed-point-1",
+      "The amber shelves lead to another point above the steps."
+     ],
+     [
+      "wayfarer-cavern-cycle",
+      "First the rain wakes the seed. Then the sun warms its leaves. Last the bloom greets the traveller. Let the garden grow."
+     ]
+    ],
+    "dungeons": [
+     [
+      0,
+      {
+       "version": 1,
+       "dungeonId": "wayfarer-cavern",
+       "player": {
+        "x": 13.5,
+        "y": 6.5
+       },
+       "readClues": [
+        "cycle"
+       ],
+       "openGates": [],
+       "progress": [
+        [
+         "cycle",
+         [
+          "rain"
+         ]
+        ]
+       ],
+       "discovered": [
+        [
+         "wayfarer-cavern-cycle",
+         "First the rain wakes the seed. Then the sun warms its leaves. Last the bloom greets the traveller. Let the garden grow."
+        ]
+       ],
+       "complete": false
+      }
+     ],
+     [
+      2,
+      {
+       "version": 1,
+       "dungeonId": "highland-cavern",
+       "player": {
+        "x": 42.5,
+        "y": 6.5
+       },
+       "readClues": [
+        "cycle",
+        "meaning"
+       ],
+       "openGates": [
+        "cycle",
+        "meaning"
+       ],
+       "progress": [
+        [
+         "cycle",
+         [
+          "dawn",
+          "noon",
+          "dusk"
+         ]
+        ],
+        [
+         "meaning",
+         [
+          "hexagon"
+         ]
+        ]
+       ],
+       "discovered": [
+        [
+         "highland-cavern-cycle",
+         "Dawn opens the eye. Noon fills it with light. Dusk lets it rest. Give the gate one whole day."
+        ]
+       ],
+       "complete": true
+      }
+     ]
+    ],
+    "location": {
+     "mode": "room",
+     "dungeon": null
+    }
+   },
+   "rewritten": "{\"version\":3,\"journey\":{\"version\":1,\"roomIds\":[],\"activeRoomId\":null,\"rooms\":[],\"progress\":{\"version\":1,\"relicIds\":[\"sunseed-point-1\"],\"score\":2000,\"fairyCount\":0},\"visited\":[],\"lastRooms\":[],\"arrivalDoorId\":null,\"stats\":{\"score\":2000,\"lives\":3,\"fairyCount\":0,\"sealCount\":0,\"pageTime\":false,\"pageSpace\":false,\"ammo\":[],\"ammoCap\":3,\"kit\":[],\"weapon\":null,\"spell\":null}},\"knowledge\":[[\"sunseed-point-1\",\"The amber shelves lead to another point above the steps.\"],[\"wayfarer-cavern-cycle\",\"First the rain wakes the seed. Then the sun warms its leaves. Last the bloom greets the traveller. Let the garden grow.\"],[\"highland-cavern-cycle\",\"Dawn opens the eye. Noon fills it with light. Dusk lets it rest. Give the gate one whole day.\"]],\"path\":[{\"place\":\"island\",\"via\":null},{\"place\":\"labyrinth\",\"via\":\"island/dawn-shrine\"}],\"places\":[[\"island\",{\"version\":2,\"player\":{\"x\":85.5,\"y\":111.5,\"facing\":\"down\"},\"met\":[\"mira\"],\"solved\":[\"mira\"],\"journal\":[\"cache:court-cache\",\"person:mira\",\"triangle:0\"],\"filledSockets\":[\"dawn-shrine:0\"],\"wand\":[],\"opened\":[\"court-cache\"]}],[\"wayfarer-cavern\",{\"version\":1,\"place\":\"wayfarer-cavern\",\"read\":[\"cycle\"],\"attuned\":[],\"runes\":[[\"cycle\",[\"rain\"]]],\"claimed\":false}],[\"highland-cavern\",{\"version\":1,\"place\":\"highland-cavern\",\"read\":[\"cycle\",\"meaning\"],\"attuned\":[\"cycle\",\"meaning\"],\"runes\":[[\"cycle\",[\"dawn\",\"noon\",\"dusk\"]],[\"meaning\",[\"hexagon\"]]],\"claimed\":true}]],\"carried\":[],\"revealed\":[],\"found\":[]}"
+  },
+  "v3": {
+   "input": {
+    "later": {
+     "field": "a newer version wrote this"
+    },
+    "version": 3,
+    "journey": {
+     "version": 1,
+     "roomIds": [
+      "sunseed-porch-ii"
+     ],
+     "activeRoomId": "sunseed-porch-ii",
+     "rooms": [
+      {
+       "id": "sunseed-porch-ii",
+       "topologyKey": "[\"sunseed-porch-ii\",\"sunseed\",0,[[\"deeper\",14,10,\"sunseed-steps-ii\",\"return\",[\"triangle\",1,null],true],[\"loop\",1,10,\"sunseed-heart-ii\",\"home\",[\"hexagon\"],false]],[[\"sunseed-point-1\",9,6,\"triangle\",1]],[[10,9,[\"triangle\",1,null]],[10,10,[\"triangle\",1,null]]]]",
+       "state": {
+        "version": 1,
+        "definitionKey": "735:a9f12ba6",
+        "terrain": [],
+        "runtime": {
+         "player": {
+          "x": 68.8,
+          "y": 320,
+          "w": 22.4,
+          "h": 32,
+          "vx": 0,
+          "vy": 0
+         },
+         "facing": 1,
+         "onGround": true,
+         "ducking": false,
+         "doorOpen": false,
+         "ammo": [
+          true,
+          false,
+          true,
+          false,
+          true,
+          false,
+          true,
+          false
+         ],
+         "ammoCap": 8,
+         "fairyCount": 0,
+         "sealCount": 0,
+         "zodiacHeld": false,
+         "wingsHeld": false,
+         "pageTime": false,
+         "pageSpace": false,
+         "life": 9950.000000000018,
+         "lives": 3,
+         "score": 0,
+         "state": "playing",
+         "coyote": 0.08,
+         "enemies": [
+          {
+           "kind": "goblin",
+           "dir": 1,
+           "alive": true,
+           "squash": 0,
+           "anim": 30.99999999999997,
+           "x": 227.47999999999993,
+           "y": 197.87,
+           "w": 23.04,
+           "h": 26.88,
+           "vx": 0,
+           "vy": 0,
+           "fireCd": 0.6999999999999997,
+           "smashCd": 0,
+           "ttl": 0,
+           "airY": null,
+           "state": "patrol",
+           "stateT": 0,
+           "telegraph": 0,
+           "lockX": 0,
+           "lockY": 0,
+           "homeY": 197.12,
+           "bounces": 0,
+           "guard": 2
+          }
+         ],
+         "fairies": [],
+         "fireballs": [],
+         "shots": [],
+         "items": [
+          {
+           "taken": false,
+           "hidden": false,
+           "reveal": 0
+          },
+          {
+           "taken": false,
+           "hidden": false,
+           "reveal": 0
+          },
+          {
+           "taken": false,
+           "hidden": false,
+           "reveal": 0
+          },
+          {
+           "taken": false,
+           "hidden": true,
+           "reveal": 0
+          },
+          {
+           "taken": false,
+           "hidden": true,
+           "reveal": 0
+          },
+          {
+           "taken": false,
+           "hidden": true,
+           "reveal": 0
+          },
+          {
+           "taken": false,
+           "hidden": true,
+           "reveal": 0
+          }
+         ],
+         "mirrors": [],
+         "kit": [],
+         "weapon": null,
+         "spell": null
+        },
+        "collectedSeals": [],
+        "groundRow": 10,
+        "fireCooldown": 0
+       }
+      }
+     ],
+     "progress": {
+      "version": 1,
+      "relicIds": [
+       "mira-dawn-triangle"
+      ],
+      "score": 0,
+      "fairyCount": 0
+     },
+     "visited": [
+      "sunseed-porch-ii"
+     ],
+     "lastRooms": [
+      [
+       "sunseed",
+       "sunseed-porch-ii"
+      ]
+     ],
+     "arrivalDoorId": "loop",
+     "stats": {
+      "score": 0,
+      "lives": 3,
+      "fairyCount": 0,
+      "sealCount": 0,
+      "pageTime": false,
+      "pageSpace": false,
+      "ammo": [
+       true,
+       false,
+       true,
+       false,
+       true,
+       false,
+       true,
+       false
+      ],
+      "ammoCap": 8,
+      "kit": [],
+      "weapon": null,
+      "spell": null
+     }
+    },
+    "knowledge": [
+     [
+      "sunseed-point-1",
+      "The amber shelves lead to another point above the steps."
+     ],
+     [
+      "wayfarer-cavern-cycle",
+      "First the rain wakes the seed. Then the sun warms its leaves. Last the bloom greets the traveller. Let the garden grow."
+     ],
+     [
+      "highland-cavern-cycle",
+      "Dawn opens the eye. Noon fills it with light. Dusk lets it rest. Give the gate one whole day."
+     ]
+    ],
+    "path": [
+     {
+      "place": "island",
+      "via": null
+     },
+     {
+      "place": "labyrinth",
+      "via": "island/dawn-shrine"
+     }
+    ],
+    "places": [
+     [
+      "island",
+      {
+       "version": 2,
+       "player": {
+        "x": 85.5,
+        "y": 111.5,
+        "facing": "down"
+       },
+       "met": [
+        "mira"
+       ],
+       "solved": [
+        "mira"
+       ],
+       "journal": [
+        "cache:court-cache",
+        "person:mira",
+        "triangle:0"
+       ],
+       "filledSockets": [
+        "dawn-shrine:0"
+       ],
+       "wand": [],
+       "opened": [
+        "court-cache"
+       ]
+      }
+     ],
+     [
+      "wayfarer-cavern",
+      {
+       "version": 1,
+       "place": "wayfarer-cavern",
+       "read": [
+        "cycle"
+       ],
+       "attuned": [],
+       "runes": [
+        [
+         "cycle",
+         [
+          "rain"
+         ]
+        ]
+       ],
+       "claimed": false
+      }
+     ],
+     [
+      "highland-cavern",
+      {
+       "version": 1,
+       "place": "highland-cavern",
+       "read": [
+        "cycle",
+        "meaning"
+       ],
+       "attuned": [
+        "cycle",
+        "meaning"
+       ],
+       "runes": [
+        [
+         "cycle",
+         [
+          "dawn",
+          "noon",
+          "dusk"
+         ]
+        ],
+        [
+         "meaning",
+         [
+          "hexagon"
+         ]
+        ]
+       ],
+       "claimed": true
+      }
+     ]
+    ],
+    "carried": [
+     {
+      "from": "old-data",
+      "value": {
+       "kept": true
+      }
+     }
+    ],
+    "revealed": [
+     "old-data:revealed"
+    ],
+    "found": [
+     "old-data:found"
+    ]
+   },
+   "rewritten": "{\"later\":{\"field\":\"a newer version wrote this\"},\"version\":3,\"journey\":{\"version\":1,\"roomIds\":[\"sunseed-porch-ii\"],\"activeRoomId\":\"sunseed-porch-ii\",\"rooms\":[{\"id\":\"sunseed-porch-ii\",\"topologyKey\":\"[\\\"sunseed-porch-ii\\\",\\\"sunseed\\\",0,[[\\\"deeper\\\",14,10,\\\"sunseed-steps-ii\\\",\\\"return\\\",[\\\"triangle\\\",1,null],true],[\\\"loop\\\",1,10,\\\"sunseed-heart-ii\\\",\\\"home\\\",[\\\"hexagon\\\"],false]],[[\\\"sunseed-point-1\\\",9,6,\\\"triangle\\\",1]],[[10,9,[\\\"triangle\\\",1,null]],[10,10,[\\\"triangle\\\",1,null]]]]\",\"state\":{\"version\":1,\"definitionKey\":\"735:a9f12ba6\",\"terrain\":[],\"runtime\":{\"player\":{\"x\":68.8,\"y\":320,\"w\":22.4,\"h\":32,\"vx\":0,\"vy\":0},\"facing\":1,\"onGround\":true,\"ducking\":false,\"doorOpen\":false,\"ammo\":[true,false,true,false,true,false,true,false],\"ammoCap\":8,\"fairyCount\":0,\"sealCount\":0,\"zodiacHeld\":false,\"wingsHeld\":false,\"pageTime\":false,\"pageSpace\":false,\"life\":9950.000000000018,\"lives\":3,\"score\":0,\"state\":\"playing\",\"coyote\":0.08,\"enemies\":[{\"kind\":\"goblin\",\"dir\":1,\"alive\":true,\"squash\":0,\"anim\":30.99999999999997,\"x\":227.47999999999993,\"y\":197.87,\"w\":23.04,\"h\":26.88,\"vx\":0,\"vy\":0,\"fireCd\":0.6999999999999997,\"smashCd\":0,\"ttl\":0,\"airY\":null,\"state\":\"patrol\",\"stateT\":0,\"telegraph\":0,\"lockX\":0,\"lockY\":0,\"homeY\":197.12,\"bounces\":0,\"guard\":2}],\"fairies\":[],\"fireballs\":[],\"shots\":[],\"items\":[{\"taken\":false,\"hidden\":false,\"reveal\":0},{\"taken\":false,\"hidden\":false,\"reveal\":0},{\"taken\":false,\"hidden\":false,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0}],\"mirrors\":[],\"kit\":[],\"weapon\":null,\"spell\":null},\"collectedSeals\":[],\"groundRow\":10,\"fireCooldown\":0}}],\"progress\":{\"version\":1,\"relicIds\":[\"mira-dawn-triangle\"],\"score\":0,\"fairyCount\":0},\"visited\":[\"sunseed-porch-ii\"],\"lastRooms\":[[\"sunseed\",\"sunseed-porch-ii\"]],\"arrivalDoorId\":\"loop\",\"stats\":{\"score\":0,\"lives\":3,\"fairyCount\":0,\"sealCount\":0,\"pageTime\":false,\"pageSpace\":false,\"ammo\":[true,false,true,false,true,false,true,false],\"ammoCap\":8,\"kit\":[],\"weapon\":null,\"spell\":null}},\"knowledge\":[[\"sunseed-point-1\",\"The amber shelves lead to another point above the steps.\"],[\"wayfarer-cavern-cycle\",\"First the rain wakes the seed. Then the sun warms its leaves. Last the bloom greets the traveller. Let the garden grow.\"],[\"highland-cavern-cycle\",\"Dawn opens the eye. Noon fills it with light. Dusk lets it rest. Give the gate one whole day.\"]],\"path\":[{\"place\":\"island\",\"via\":null},{\"place\":\"labyrinth\",\"via\":\"island/dawn-shrine\"}],\"places\":[[\"island\",{\"version\":2,\"player\":{\"x\":85.5,\"y\":111.5,\"facing\":\"down\"},\"met\":[\"mira\"],\"solved\":[\"mira\"],\"journal\":[\"cache:court-cache\",\"person:mira\",\"triangle:0\"],\"filledSockets\":[\"dawn-shrine:0\"],\"wand\":[],\"opened\":[\"court-cache\"]}],[\"wayfarer-cavern\",{\"version\":1,\"place\":\"wayfarer-cavern\",\"read\":[\"cycle\"],\"attuned\":[],\"runes\":[[\"cycle\",[\"rain\"]]],\"claimed\":false}],[\"highland-cavern\",{\"version\":1,\"place\":\"highland-cavern\",\"read\":[\"cycle\",\"meaning\"],\"attuned\":[\"cycle\",\"meaning\"],\"runes\":[[\"cycle\",[\"dawn\",\"noon\",\"dusk\"]],[\"meaning\",[\"hexagon\"]]],\"claimed\":true}]],\"carried\":[{\"from\":\"old-data\",\"value\":{\"kept\":true}}],\"revealed\":[\"old-data:revealed\"],\"found\":[\"old-data:found\"]}"
+  }
+ },
+ "journeyEightEmbers": {
+  "input": {
+   "version": 1,
+   "roomIds": [
+    "sunseed-porch-ii"
+   ],
+   "activeRoomId": "sunseed-porch-ii",
+   "rooms": [
+    {
+     "id": "sunseed-porch-ii",
+     "topologyKey": "[\"sunseed-porch-ii\",\"sunseed\",0,[[\"deeper\",14,10,\"sunseed-steps-ii\",\"return\",[\"triangle\",1,null],true],[\"loop\",1,10,\"sunseed-heart-ii\",\"home\",[\"hexagon\"],false]],[[\"sunseed-point-1\",9,6,\"triangle\",1]],[[10,9,[\"triangle\",1,null]],[10,10,[\"triangle\",1,null]]]]",
+     "state": {
+      "version": 1,
+      "definitionKey": "735:a9f12ba6",
+      "terrain": [],
+      "runtime": {
+       "player": {
+        "x": 68.8,
+        "y": 320,
+        "w": 22.4,
+        "h": 32,
+        "vx": 0,
+        "vy": 0
+       },
+       "facing": 1,
+       "onGround": true,
+       "ducking": false,
+       "doorOpen": false,
+       "ammo": [
+        true,
+        false,
+        true,
+        false,
+        true,
+        false,
+        true,
+        false
+       ],
+       "ammoCap": 8,
+       "fairyCount": 0,
+       "sealCount": 0,
+       "zodiacHeld": false,
+       "wingsHeld": false,
+       "pageTime": false,
+       "pageSpace": false,
+       "life": 9950.000000000018,
+       "lives": 3,
+       "score": 0,
+       "state": "playing",
+       "coyote": 0.08,
+       "enemies": [
+        {
+         "kind": "goblin",
+         "dir": 1,
+         "alive": true,
+         "squash": 0,
+         "anim": 30.99999999999997,
+         "x": 227.47999999999993,
+         "y": 197.87,
+         "w": 23.04,
+         "h": 26.88,
+         "vx": 0,
+         "vy": 0,
+         "fireCd": 0.6999999999999997,
+         "smashCd": 0,
+         "ttl": 0,
+         "airY": null,
+         "state": "patrol",
+         "stateT": 0,
+         "telegraph": 0,
+         "lockX": 0,
+         "lockY": 0,
+         "homeY": 197.12,
+         "bounces": 0,
+         "guard": 2
+        }
+       ],
+       "fairies": [],
+       "fireballs": [],
+       "shots": [],
+       "items": [
+        {
+         "taken": false,
+         "hidden": false,
+         "reveal": 0
+        },
+        {
+         "taken": false,
+         "hidden": false,
+         "reveal": 0
+        },
+        {
+         "taken": false,
+         "hidden": false,
+         "reveal": 0
+        },
+        {
+         "taken": false,
+         "hidden": true,
+         "reveal": 0
+        },
+        {
+         "taken": false,
+         "hidden": true,
+         "reveal": 0
+        },
+        {
+         "taken": false,
+         "hidden": true,
+         "reveal": 0
+        },
+        {
+         "taken": false,
+         "hidden": true,
+         "reveal": 0
+        }
+       ],
+       "mirrors": [],
+       "kit": [],
+       "weapon": null,
+       "spell": null
+      },
+      "collectedSeals": [],
+      "groundRow": 10,
+      "fireCooldown": 0
+     }
+    }
+   ],
+   "progress": {
+    "version": 1,
+    "relicIds": [
+     "mira-dawn-triangle"
+    ],
+    "score": 0,
+    "fairyCount": 0
+   },
+   "visited": [
+    "sunseed-porch-ii"
+   ],
+   "lastRooms": [
+    [
+     "sunseed",
+     "sunseed-porch-ii"
+    ]
+   ],
+   "arrivalDoorId": "loop",
+   "stats": {
+    "score": 0,
+    "lives": 3,
+    "fairyCount": 0,
+    "sealCount": 0,
+    "pageTime": false,
+    "pageSpace": false,
+    "ammo": [
+     true,
+     false,
+     true,
+     false,
+     true,
+     false,
+     true,
+     false
+    ],
+    "ammoCap": 8,
+    "kit": [],
+    "weapon": null,
+    "spell": null
+   }
+  },
+  "rewritten": "{\"version\":1,\"roomIds\":[\"sunseed-porch-ii\"],\"activeRoomId\":\"sunseed-porch-ii\",\"rooms\":[{\"id\":\"sunseed-porch-ii\",\"topologyKey\":\"[\\\"sunseed-porch-ii\\\",\\\"sunseed\\\",0,[[\\\"deeper\\\",14,10,\\\"sunseed-steps-ii\\\",\\\"return\\\",[\\\"triangle\\\",1,null],true],[\\\"loop\\\",1,10,\\\"sunseed-heart-ii\\\",\\\"home\\\",[\\\"hexagon\\\"],false]],[[\\\"sunseed-point-1\\\",9,6,\\\"triangle\\\",1]],[[10,9,[\\\"triangle\\\",1,null]],[10,10,[\\\"triangle\\\",1,null]]]]\",\"state\":{\"version\":1,\"definitionKey\":\"735:a9f12ba6\",\"terrain\":[],\"runtime\":{\"player\":{\"x\":68.8,\"y\":320,\"w\":22.4,\"h\":32,\"vx\":0,\"vy\":0},\"facing\":1,\"onGround\":true,\"ducking\":false,\"doorOpen\":false,\"ammo\":[true,false,true,false,true,false,true,false],\"ammoCap\":8,\"fairyCount\":0,\"sealCount\":0,\"zodiacHeld\":false,\"wingsHeld\":false,\"pageTime\":false,\"pageSpace\":false,\"life\":9950.000000000018,\"lives\":3,\"score\":0,\"state\":\"playing\",\"coyote\":0.08,\"enemies\":[{\"kind\":\"goblin\",\"dir\":1,\"alive\":true,\"squash\":0,\"anim\":30.99999999999997,\"x\":227.47999999999993,\"y\":197.87,\"w\":23.04,\"h\":26.88,\"vx\":0,\"vy\":0,\"fireCd\":0.6999999999999997,\"smashCd\":0,\"ttl\":0,\"airY\":null,\"state\":\"patrol\",\"stateT\":0,\"telegraph\":0,\"lockX\":0,\"lockY\":0,\"homeY\":197.12,\"bounces\":0,\"guard\":2}],\"fairies\":[],\"fireballs\":[],\"shots\":[],\"items\":[{\"taken\":false,\"hidden\":false,\"reveal\":0},{\"taken\":false,\"hidden\":false,\"reveal\":0},{\"taken\":false,\"hidden\":false,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0}],\"mirrors\":[],\"kit\":[],\"weapon\":null,\"spell\":null},\"collectedSeals\":[],\"groundRow\":10,\"fireCooldown\":0}}],\"progress\":{\"version\":1,\"relicIds\":[\"mira-dawn-triangle\"],\"score\":0,\"fairyCount\":0},\"visited\":[\"sunseed-porch-ii\"],\"lastRooms\":[[\"sunseed\",\"sunseed-porch-ii\"]],\"arrivalDoorId\":\"loop\",\"stats\":{\"score\":0,\"lives\":3,\"fairyCount\":0,\"sealCount\":0,\"pageTime\":false,\"pageSpace\":false,\"ammo\":[true,false,true,false,true,false,true,false],\"ammoCap\":8,\"kit\":[],\"weapon\":null,\"spell\":null}}"
+ },
+ "snapshotEightEmbers": {
+  "room": "sunseed-porch-ii",
+  "input": {
+   "version": 1,
+   "definitionKey": "735:a9f12ba6",
+   "terrain": [],
+   "runtime": {
+    "player": {
+     "x": 68.8,
+     "y": 320,
+     "w": 22.4,
+     "h": 32,
+     "vx": 0,
+     "vy": 0
+    },
+    "facing": 1,
+    "onGround": true,
+    "ducking": false,
+    "doorOpen": false,
+    "ammo": [
+     true,
+     false,
+     true,
+     false,
+     true,
+     false,
+     true,
+     false
+    ],
+    "ammoCap": 8,
+    "fairyCount": 0,
+    "sealCount": 0,
+    "zodiacHeld": false,
+    "wingsHeld": false,
+    "pageTime": false,
+    "pageSpace": false,
+    "life": 9950.000000000018,
+    "lives": 3,
+    "score": 0,
+    "state": "playing",
+    "coyote": 0.08,
+    "enemies": [
+     {
+      "kind": "goblin",
+      "dir": 1,
+      "alive": true,
+      "squash": 0,
+      "anim": 30.99999999999997,
+      "x": 227.47999999999993,
+      "y": 197.87,
+      "w": 23.04,
+      "h": 26.88,
+      "vx": 0,
+      "vy": 0,
+      "fireCd": 0.6999999999999997,
+      "smashCd": 0,
+      "ttl": 0,
+      "airY": null,
+      "state": "patrol",
+      "stateT": 0,
+      "telegraph": 0,
+      "lockX": 0,
+      "lockY": 0,
+      "homeY": 197.12,
+      "bounces": 0,
+      "guard": 2
+     }
+    ],
+    "fairies": [],
+    "fireballs": [],
+    "shots": [],
+    "items": [
+     {
+      "taken": false,
+      "hidden": false,
+      "reveal": 0
+     },
+     {
+      "taken": false,
+      "hidden": false,
+      "reveal": 0
+     },
+     {
+      "taken": false,
+      "hidden": false,
+      "reveal": 0
+     },
+     {
+      "taken": false,
+      "hidden": true,
+      "reveal": 0
+     },
+     {
+      "taken": false,
+      "hidden": true,
+      "reveal": 0
+     },
+     {
+      "taken": false,
+      "hidden": true,
+      "reveal": 0
+     },
+     {
+      "taken": false,
+      "hidden": true,
+      "reveal": 0
+     }
+    ],
+    "mirrors": [],
+    "kit": [],
+    "weapon": null,
+    "spell": null
+   },
+   "collectedSeals": [],
+   "groundRow": 10,
+   "fireCooldown": 0
+  },
+  "rewritten": "{\"version\":1,\"definitionKey\":\"735:a9f12ba6\",\"terrain\":[],\"runtime\":{\"player\":{\"x\":68.8,\"y\":320,\"w\":22.4,\"h\":32,\"vx\":0,\"vy\":0},\"facing\":1,\"onGround\":true,\"ducking\":false,\"doorOpen\":false,\"ammo\":[true,false,true,false,true,false,true,false],\"ammoCap\":8,\"fairyCount\":0,\"sealCount\":0,\"zodiacHeld\":false,\"wingsHeld\":false,\"pageTime\":false,\"pageSpace\":false,\"life\":9950.000000000018,\"lives\":3,\"score\":0,\"state\":\"playing\",\"coyote\":0.08,\"enemies\":[{\"kind\":\"goblin\",\"dir\":1,\"alive\":true,\"squash\":0,\"anim\":30.99999999999997,\"x\":227.47999999999993,\"y\":197.87,\"w\":23.04,\"h\":26.88,\"vx\":0,\"vy\":0,\"fireCd\":0.6999999999999997,\"smashCd\":0,\"ttl\":0,\"airY\":null,\"state\":\"patrol\",\"stateT\":0,\"telegraph\":0,\"lockX\":0,\"lockY\":0,\"homeY\":197.12,\"bounces\":0,\"guard\":2}],\"fairies\":[],\"fireballs\":[],\"shots\":[],\"items\":[{\"taken\":false,\"hidden\":false,\"reveal\":0},{\"taken\":false,\"hidden\":false,\"reveal\":0},{\"taken\":false,\"hidden\":false,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0}],\"mirrors\":[],\"kit\":[],\"weapon\":null,\"spell\":null},\"collectedSeals\":[],\"groundRow\":10,\"fireCooldown\":0}"
+ },
+ "routeJourney": {
+  "rewritten": "{\"version\":1,\"roomIds\":[\"starbloom-porch-ii\"],\"activeRoomId\":\"starbloom-porch-ii\",\"rooms\":[{\"id\":\"starbloom-porch-ii\",\"topologyKey\":\"[\\\"starbloom-porch-ii\\\",\\\"starbloom\\\",0,[[\\\"deeper\\\",1,3,\\\"starbloom-steps-ii\\\",\\\"return\\\",[\\\"star\\\"],true],[\\\"loop\\\",1,10,\\\"starbloom-heart-ii\\\",\\\"home\\\",[\\\"star\\\"],false]],[],[]]\",\"state\":{\"version\":1,\"definitionKey\":\"669:1e7f6007\",\"terrain\":[],\"runtime\":{\"player\":{\"x\":68.8,\"y\":320,\"w\":22.4,\"h\":32,\"vx\":0,\"vy\":0},\"facing\":1,\"onGround\":false,\"ducking\":false,\"doorOpen\":false,\"ammo\":[false,true],\"ammoCap\":3,\"fairyCount\":1,\"sealCount\":0,\"zodiacHeld\":false,\"wingsHeld\":false,\"pageTime\":false,\"pageSpace\":false,\"life\":10000,\"lives\":4,\"score\":55800,\"state\":\"playing\",\"coyote\":0,\"enemies\":[{\"kind\":\"dragon\",\"dir\":1,\"alive\":true,\"squash\":0,\"anim\":0,\"x\":194.24,\"y\":167.04,\"w\":27.52,\"h\":24.96,\"vx\":0,\"vy\":0,\"fireCd\":1.2,\"smashCd\":0,\"ttl\":0,\"airY\":null,\"state\":\"patrol\",\"stateT\":0,\"telegraph\":0,\"lockX\":0,\"lockY\":0,\"homeY\":167.04,\"bounces\":0,\"guard\":4},{\"kind\":\"goblin\",\"dir\":-1,\"alive\":true,\"squash\":0,\"anim\":0,\"x\":292.48,\"y\":325.12,\"w\":23.04,\"h\":26.88,\"vx\":0,\"vy\":0,\"fireCd\":1.2,\"smashCd\":0,\"ttl\":0,\"airY\":null,\"state\":\"patrol\",\"stateT\":0,\"telegraph\":0,\"lockX\":0,\"lockY\":0,\"homeY\":325.12,\"bounces\":0,\"guard\":2}],\"fairies\":[],\"fireballs\":[],\"shots\":[],\"items\":[{\"taken\":false,\"hidden\":false,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0},{\"taken\":false,\"hidden\":true,\"reveal\":0}],\"mirrors\":[],\"kit\":[],\"weapon\":null,\"spell\":null},\"collectedSeals\":[],\"groundRow\":10,\"fireCooldown\":0}}],\"progress\":{\"version\":1,\"relicIds\":[\"mira-dawn-triangle\",\"sunseed-point-1\",\"sunseed-point-2\",\"sunseed-center\",\"tideglass-point-3\",\"tideglass-point-4\",\"tideglass-point-5\",\"starbloom-heart\"],\"score\":55800,\"fairyCount\":1},\"visited\":[\"sunseed-porch-ii\",\"sunseed-steps-ii\",\"sunseed-loft-ii\",\"sunseed-heart-ii\",\"tideglass-porch-ii\",\"tideglass-steps-ii\",\"tideglass-loft-ii\",\"tideglass-heart-ii\",\"starbloom-porch-ii\",\"starbloom-steps-ii\",\"starbloom-loft-ii\",\"starbloom-heart-ii\"],\"lastRooms\":[[\"sunseed\",\"sunseed-porch-ii\"],[\"tideglass\",\"tideglass-porch-ii\"],[\"starbloom\",\"starbloom-porch-ii\"]],\"arrivalDoorId\":\"loop\",\"stats\":{\"score\":55800,\"lives\":4,\"fairyCount\":1,\"sealCount\":0,\"pageTime\":false,\"pageSpace\":false,\"ammo\":[false,true],\"ammoCap\":3,\"kit\":[],\"weapon\":null,\"spell\":null}}"
+ },
+ "layers": {
+  "room": {
+   "id": "old-data-room",
+   "labyrinthId": "old-data",
+   "depth": 0,
+   "level": {
+    "name": "Old Data",
+    "cols": 5,
+    "rows": 4,
+    "tiles": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     0,
+     2,
+     0,
+     1,
+     1,
+     0,
+     3,
+     0,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "player": {
+     "col": 1,
+     "row": 2
+    },
+    "door": {
+     "col": 3,
+     "row": 2
+    },
+    "enemies": [
+     {
+      "col": 3,
+      "row": 1,
+      "kind": "goblin",
+      "dir": -1
+     }
+    ],
+    "items": [
+     {
+      "col": 1,
+      "row": 1,
+      "kind": "key"
+     },
+     {
+      "col": 2,
+      "row": 1,
+      "kind": "jewel",
+      "hidden": true,
+      "secret": true,
+      "deep": true,
+      "value": 5000
+     }
+    ],
+    "mirrors": [
+     {
+      "col": 2,
+      "row": 2,
+      "kind": "saramandor"
+     }
+    ],
+    "theme": "verdant",
+    "lifeStart": 9000
+   },
+   "doors": [
+    {
+     "id": "deeper",
+     "col": 3,
+     "row": 2,
+     "targetRoomId": "old-data-vault",
+     "targetDoorId": "back",
+     "requires": {
+      "kind": "triangle",
+      "point": 1
+     }
+    }
+   ],
+   "relics": [
+    {
+     "id": "old-data-point",
+     "col": 1,
+     "row": 1,
+     "kind": "triangle",
+     "point": 1,
+     "lore": "kept"
+    }
+   ],
+   "gates": [
+    {
+     "col": 2,
+     "row": 1,
+     "requires": {
+      "kind": "hexagon"
+     }
+    }
+   ]
+  },
+  "updates": [
+   {
+    "segments": [
+     "solomon-maze-v1"
+    ],
+    "layer": {
+     "name": "solomon-maze-v1",
+     "solomonMaze": {
+      "version": 1
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room"
+    ],
+    "layer": {
+     "name": "old-data-room",
+     "solomonRoom": {
+      "version": 1,
+      "room": {
+       "id": "old-data-room",
+       "labyrinthId": "old-data",
+       "depth": 0
+      },
+      "level": {
+       "name": "Old Data",
+       "cols": 5,
+       "rows": 4,
+       "theme": "verdant",
+       "lifeStart": 9000
+      }
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-00-00"
+    ],
+    "layer": {
+     "name": "cell-00-00",
+     "solomonTile": {
+      "version": 1,
+      "col": 0,
+      "row": 0,
+      "code": 1,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-01-00"
+    ],
+    "layer": {
+     "name": "cell-01-00",
+     "solomonTile": {
+      "version": 1,
+      "col": 1,
+      "row": 0,
+      "code": 1,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-02-00"
+    ],
+    "layer": {
+     "name": "cell-02-00",
+     "solomonTile": {
+      "version": 1,
+      "col": 2,
+      "row": 0,
+      "code": 1,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-03-00"
+    ],
+    "layer": {
+     "name": "cell-03-00",
+     "solomonTile": {
+      "version": 1,
+      "col": 3,
+      "row": 0,
+      "code": 1,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-04-00"
+    ],
+    "layer": {
+     "name": "cell-04-00",
+     "solomonTile": {
+      "version": 1,
+      "col": 4,
+      "row": 0,
+      "code": 1,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-00-01"
+    ],
+    "layer": {
+     "name": "cell-00-01",
+     "solomonTile": {
+      "version": 1,
+      "col": 0,
+      "row": 1,
+      "code": 1,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-01-01"
+    ],
+    "layer": {
+     "name": "cell-01-01",
+     "solomonTile": {
+      "version": 1,
+      "col": 1,
+      "row": 1,
+      "code": 0,
+      "enemies": [],
+      "items": [
+       {
+        "col": 1,
+        "row": 1,
+        "kind": "key"
+       }
+      ],
+      "mirrors": [],
+      "doors": [],
+      "relics": [
+       {
+        "id": "old-data-point",
+        "col": 1,
+        "row": 1,
+        "kind": "triangle",
+        "point": 1,
+        "lore": "kept"
+       }
+      ],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-02-01"
+    ],
+    "layer": {
+     "name": "cell-02-01",
+     "solomonTile": {
+      "version": 1,
+      "col": 2,
+      "row": 1,
+      "code": 2,
+      "enemies": [],
+      "items": [
+       {
+        "col": 2,
+        "row": 1,
+        "kind": "jewel",
+        "hidden": true,
+        "secret": true,
+        "deep": true,
+        "value": 5000
+       }
+      ],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": [
+       {
+        "col": 2,
+        "row": 1,
+        "requires": {
+         "kind": "hexagon"
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-03-01"
+    ],
+    "layer": {
+     "name": "cell-03-01",
+     "solomonTile": {
+      "version": 1,
+      "col": 3,
+      "row": 1,
+      "code": 0,
+      "enemies": [
+       {
+        "col": 3,
+        "row": 1,
+        "kind": "goblin",
+        "dir": -1
+       }
+      ],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-04-01"
+    ],
+    "layer": {
+     "name": "cell-04-01",
+     "solomonTile": {
+      "version": 1,
+      "col": 4,
+      "row": 1,
+      "code": 1,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-00-02"
+    ],
+    "layer": {
+     "name": "cell-00-02",
+     "solomonTile": {
+      "version": 1,
+      "col": 0,
+      "row": 2,
+      "code": 1,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-01-02"
+    ],
+    "layer": {
+     "name": "cell-01-02",
+     "solomonTile": {
+      "version": 1,
+      "col": 1,
+      "row": 2,
+      "code": 0,
+      "player": true,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-02-02"
+    ],
+    "layer": {
+     "name": "cell-02-02",
+     "solomonTile": {
+      "version": 1,
+      "col": 2,
+      "row": 2,
+      "code": 3,
+      "enemies": [],
+      "items": [],
+      "mirrors": [
+       {
+        "col": 2,
+        "row": 2,
+        "kind": "saramandor"
+       }
+      ],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-03-02"
+    ],
+    "layer": {
+     "name": "cell-03-02",
+     "solomonTile": {
+      "version": 1,
+      "col": 3,
+      "row": 2,
+      "code": 0,
+      "door": true,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [
+       {
+        "id": "deeper",
+        "col": 3,
+        "row": 2,
+        "targetRoomId": "old-data-vault",
+        "targetDoorId": "back",
+        "requires": {
+         "kind": "triangle",
+         "point": 1
+        }
+       }
+      ],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-04-02"
+    ],
+    "layer": {
+     "name": "cell-04-02",
+     "solomonTile": {
+      "version": 1,
+      "col": 4,
+      "row": 2,
+      "code": 1,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-00-03"
+    ],
+    "layer": {
+     "name": "cell-00-03",
+     "solomonTile": {
+      "version": 1,
+      "col": 0,
+      "row": 3,
+      "code": 1,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-01-03"
+    ],
+    "layer": {
+     "name": "cell-01-03",
+     "solomonTile": {
+      "version": 1,
+      "col": 1,
+      "row": 3,
+      "code": 1,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-02-03"
+    ],
+    "layer": {
+     "name": "cell-02-03",
+     "solomonTile": {
+      "version": 1,
+      "col": 2,
+      "row": 3,
+      "code": 1,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-03-03"
+    ],
+    "layer": {
+     "name": "cell-03-03",
+     "solomonTile": {
+      "version": 1,
+      "col": 3,
+      "row": 3,
+      "code": 1,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "old-data-room",
+     "cell-04-03"
+    ],
+    "layer": {
+     "name": "cell-04-03",
+     "solomonTile": {
+      "version": 1,
+      "col": 4,
+      "row": 3,
+      "code": 1,
+      "enemies": [],
+      "items": [],
+      "mirrors": [],
+      "doors": [],
+      "relics": [],
+      "gates": []
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "stories"
+    ],
+    "layer": {
+     "name": "stories",
+     "solomonStories": {
+      "version": 1
+     }
+    }
+   },
+   {
+    "segments": [
+     "solomon-maze-v1",
+     "stories",
+     "mossback"
+    ],
+    "layer": {
+     "name": "mossback",
+     "solomonStory": {
+      "version": 1,
+      "bundle": {
+       "version": 1,
+       "id": "mossback",
+       "name": "The Mossback",
+       "worlds": [
+        {
+         "id": "mossback",
+         "name": "The Mossback",
+         "subtitle": "The ridge above the Greenwood, up to its snowy crown",
+         "island": {
+          "seed": 41,
+          "cols": 48,
+          "rows": 40,
+          "edge": "cliff",
+          "spine": {
+           "name": "The Crown",
+           "points": [
+            {
+             "x": 14,
+             "y": 10
+            },
+            {
+             "x": 24,
+             "y": 8
+            },
+            {
+             "x": 34,
+             "y": 12
+            }
+           ]
+          },
+          "forests": [
+           {
+            "x": 10,
+            "y": 30,
+            "r": 6
+           }
+          ],
+          "lakes": [
+           {
+            "x": 31,
+            "y": 27,
+            "r": 2
+           }
+          ],
+          "rivers": [
+           [
+            {
+             "x": 31,
+             "y": 25
+            },
+            {
+             "x": 22,
+             "y": 33
+            },
+            {
+             "x": 16,
+             "y": 38
+            }
+           ]
+          ],
+          "towns": [
+           {
+            "id": "shepherds-rest",
+            "name": "Shepherds’ Rest",
+            "x": 24,
+            "y": 28,
+            "plaza": {
+             "w": 4,
+             "h": 3
+            }
+           }
+          ],
+          "clearings": [
+           {
+            "id": "foot",
+            "x": 24,
+            "y": 36,
+            "r": 3
+           },
+           {
+            "id": "shoulder",
+            "x": 24,
+            "y": 17,
+            "r": 3
+           }
+          ],
+          "stamps": [],
+          "regions": [
+           {
+            "name": "The Crown",
+            "x": 24,
+            "y": 9,
+            "r": 8
+           },
+           {
+            "name": "The Shoulder",
+            "x": 24,
+            "y": 17,
+            "r": 5
+           }
+          ],
+          "roads": [
+           [
+            "foot",
+            "shepherds-rest"
+           ],
+           [
+            "shepherds-rest",
+            "shoulder"
+           ]
+          ],
+          "wilds": "The Mossback"
+         },
+         "start": {
+          "x": 24.5,
+          "y": 36.5
+         },
+         "residents": [
+          {
+           "id": "harl",
+           "name": "Harl",
+           "role": "Shepherd",
+           "x": 23.5,
+           "y": 27.5,
+           "color": "#8a7f5a",
+           "lines": [
+            "Up from the Greenwood by the signpost? Then you read the sign right: this ridge is the Mossback, and the wood is under your feet.",
+            "The old mine on the shoulder is shut. Whoever opens it will want a lamp."
+           ]
+          }
+         ],
+         "signs": [
+          {
+           "id": "crown-cairn",
+           "name": "Cairn",
+           "subtitle": "On the shoulder",
+           "x": 25.5,
+           "y": 16.5,
+           "text": "THE MOSSBACK. Below: the Greenwood. Above: the Crown, and snow. The mine is shut."
+          }
+         ],
+         "caches": [
+          {
+           "id": "kite-nest",
+           "name": "Kite Nest",
+           "subtitle": "At the crown",
+           "x": 24.5,
+           "y": 12.5,
+           "lore": "A ridge-kite’s nest, with what the wind brought up.",
+           "items": [
+            {
+             "kind": "feather",
+             "name": "Crown feather"
+            },
+            {
+             "kind": "gem",
+             "name": "Ridge quartz"
+            }
+           ]
+          }
+         ],
+         "doors": [
+          {
+           "id": "old-mine",
+           "name": "The old mine",
+           "subtitle": "Shut, on the shoulder",
+           "x": 27.5,
+           "y": 17.5,
+           "empty": "Timbers across the mouth. What is behind them waits for whoever makes it."
+          }
+         ],
+         "plots": [],
+         "areas": []
+        }
+       ],
+       "chambers": [],
+       "caverns": [],
+       "labyrinths": [
+        {
+         "id": "mossback-mine",
+         "name": "The Old Mine",
+         "description": "Timbers, then dark, then a goblin.",
+         "rooms": [
+          {
+           "id": "shaft",
+           "level": {
+            "name": "The Old Mine",
+            "cols": 16,
+            "rows": 12,
+            "tiles": [
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             1,
+             1,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             1,
+             1,
+             0,
+             0,
+             2,
+             2,
+             2,
+             0,
+             0,
+             0,
+             0,
+             2,
+             2,
+             2,
+             0,
+             0,
+             1,
+             1,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             1,
+             1,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             2,
+             2,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             1,
+             1,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             1,
+             1,
+             0,
+             2,
+             2,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             2,
+             2,
+             0,
+             1,
+             1,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             1,
+             1,
+             0,
+             0,
+             0,
+             0,
+             2,
+             2,
+             2,
+             2,
+             2,
+             2,
+             0,
+             0,
+             0,
+             0,
+             1,
+             1,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             0,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1,
+             1
+            ],
+            "player": {
+             "col": 1,
+             "row": 10
+            },
+            "door": {
+             "col": 14,
+             "row": 10
+            },
+            "enemies": [
+             {
+              "col": 11,
+              "row": 2,
+              "kind": "goblin",
+              "dir": -1
+             }
+            ],
+            "items": [
+             {
+              "col": 3,
+              "row": 2,
+              "kind": "key"
+             }
+            ],
+            "mirrors": []
+           }
+          }
+         ]
+        }
+       ],
+       "seats": [
+        {
+         "entrance": "greenwood/grove-gate-sign",
+         "place": "mossback"
+        },
+        {
+         "entrance": "mossback/old-mine",
+         "place": "mossback-mine"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "readRoom": "{\"room\":{\"id\":\"old-data-room\",\"labyrinthId\":\"old-data\",\"depth\":0,\"level\":{\"name\":\"Old Data\",\"cols\":5,\"rows\":4,\"theme\":\"verdant\",\"lifeStart\":9000,\"tiles\":[1,1,1,1,1,1,0,2,0,1,1,0,3,0,1,1,1,1,1,1],\"player\":{\"col\":1,\"row\":2},\"door\":{\"col\":3,\"row\":2},\"enemies\":[{\"col\":3,\"row\":1,\"kind\":\"goblin\",\"dir\":-1}],\"items\":[{\"col\":1,\"row\":1,\"kind\":\"key\"},{\"col\":2,\"row\":1,\"kind\":\"jewel\",\"hidden\":true,\"secret\":true,\"deep\":true,\"value\":5000}],\"mirrors\":[{\"col\":2,\"row\":2,\"kind\":\"saramandor\"}]},\"doors\":[{\"id\":\"deeper\",\"col\":3,\"row\":2,\"targetRoomId\":\"old-data-vault\",\"targetDoorId\":\"back\",\"requires\":{\"kind\":\"triangle\",\"point\":1}}],\"relics\":[{\"id\":\"old-data-point\",\"col\":1,\"row\":1,\"kind\":\"triangle\",\"point\":1,\"lore\":\"kept\"}],\"gates\":[{\"col\":2,\"row\":1,\"requires\":{\"kind\":\"hexagon\"}}]},\"level\":{\"name\":\"Old Data\",\"cols\":5,\"rows\":4,\"theme\":\"verdant\",\"lifeStart\":9000,\"tiles\":[1,1,1,1,1,1,0,2,0,1,1,0,3,0,1,1,1,1,1,1],\"player\":{\"col\":1,\"row\":2},\"door\":{\"col\":3,\"row\":2},\"enemies\":[{\"col\":3,\"row\":1,\"kind\":\"goblin\",\"dir\":-1}],\"items\":[{\"col\":1,\"row\":1,\"kind\":\"key\"},{\"col\":2,\"row\":1,\"kind\":\"jewel\",\"hidden\":true,\"secret\":true,\"deep\":true,\"value\":5000}],\"mirrors\":[{\"col\":2,\"row\":2,\"kind\":\"saramandor\"}]}}",
+  "readStories": "[{\"version\":1,\"id\":\"mossback\",\"name\":\"The Mossback\",\"worlds\":[{\"id\":\"mossback\",\"name\":\"The Mossback\",\"subtitle\":\"The ridge above the Greenwood, up to its snowy crown\",\"island\":{\"seed\":41,\"cols\":48,\"rows\":40,\"edge\":\"cliff\",\"spine\":{\"name\":\"The Crown\",\"points\":[{\"x\":14,\"y\":10},{\"x\":24,\"y\":8},{\"x\":34,\"y\":12}]},\"forests\":[{\"x\":10,\"y\":30,\"r\":6}],\"lakes\":[{\"x\":31,\"y\":27,\"r\":2}],\"rivers\":[[{\"x\":31,\"y\":25},{\"x\":22,\"y\":33},{\"x\":16,\"y\":38}]],\"towns\":[{\"id\":\"shepherds-rest\",\"name\":\"Shepherds’ Rest\",\"x\":24,\"y\":28,\"plaza\":{\"w\":4,\"h\":3}}],\"clearings\":[{\"id\":\"foot\",\"x\":24,\"y\":36,\"r\":3},{\"id\":\"shoulder\",\"x\":24,\"y\":17,\"r\":3}],\"stamps\":[],\"regions\":[{\"name\":\"The Crown\",\"x\":24,\"y\":9,\"r\":8},{\"name\":\"The Shoulder\",\"x\":24,\"y\":17,\"r\":5}],\"roads\":[[\"foot\",\"shepherds-rest\"],[\"shepherds-rest\",\"shoulder\"]],\"wilds\":\"The Mossback\"},\"start\":{\"x\":24.5,\"y\":36.5},\"residents\":[{\"id\":\"harl\",\"name\":\"Harl\",\"role\":\"Shepherd\",\"x\":23.5,\"y\":27.5,\"color\":\"#8a7f5a\",\"lines\":[\"Up from the Greenwood by the signpost? Then you read the sign right: this ridge is the Mossback, and the wood is under your feet.\",\"The old mine on the shoulder is shut. Whoever opens it will want a lamp.\"]}],\"signs\":[{\"id\":\"crown-cairn\",\"name\":\"Cairn\",\"subtitle\":\"On the shoulder\",\"x\":25.5,\"y\":16.5,\"text\":\"THE MOSSBACK. Below: the Greenwood. Above: the Crown, and snow. The mine is shut.\"}],\"caches\":[{\"id\":\"kite-nest\",\"name\":\"Kite Nest\",\"subtitle\":\"At the crown\",\"x\":24.5,\"y\":12.5,\"lore\":\"A ridge-kite’s nest, with what the wind brought up.\",\"items\":[{\"kind\":\"feather\",\"name\":\"Crown feather\"},{\"kind\":\"gem\",\"name\":\"Ridge quartz\"}]}],\"doors\":[{\"id\":\"old-mine\",\"name\":\"The old mine\",\"subtitle\":\"Shut, on the shoulder\",\"x\":27.5,\"y\":17.5,\"empty\":\"Timbers across the mouth. What is behind them waits for whoever makes it.\"}],\"plots\":[],\"areas\":[]}],\"chambers\":[],\"caverns\":[],\"labyrinths\":[{\"id\":\"mossback-mine\",\"name\":\"The Old Mine\",\"description\":\"Timbers, then dark, then a goblin.\",\"rooms\":[{\"id\":\"shaft\",\"level\":{\"name\":\"The Old Mine\",\"cols\":16,\"rows\":12,\"tiles\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,2,2,2,0,0,0,0,2,2,2,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,2,2,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,2,2,0,0,0,0,0,0,0,0,2,2,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,2,2,2,2,2,2,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],\"player\":{\"col\":1,\"row\":10},\"door\":{\"col\":14,\"row\":10},\"enemies\":[{\"col\":11,\"row\":2,\"kind\":\"goblin\",\"dir\":-1}],\"items\":[{\"col\":3,\"row\":2,\"kind\":\"key\"}],\"mirrors\":[]}}]}],\"seats\":[{\"entrance\":\"greenwood/grove-gate-sign\",\"place\":\"mossback\"},{\"entrance\":\"mossback/old-mine\",\"place\":\"mossback-mine\"}]}]"
+ },
+ "mossback": {
+  "bytes": "{\"version\":1,\"id\":\"mossback\",\"name\":\"The Mossback\",\"worlds\":[{\"id\":\"mossback\",\"name\":\"The Mossback\",\"subtitle\":\"The ridge above the Greenwood, up to its snowy crown\",\"island\":{\"seed\":41,\"cols\":48,\"rows\":40,\"edge\":\"cliff\",\"spine\":{\"name\":\"The Crown\",\"points\":[{\"x\":14,\"y\":10},{\"x\":24,\"y\":8},{\"x\":34,\"y\":12}]},\"forests\":[{\"x\":10,\"y\":30,\"r\":6}],\"lakes\":[{\"x\":31,\"y\":27,\"r\":2}],\"rivers\":[[{\"x\":31,\"y\":25},{\"x\":22,\"y\":33},{\"x\":16,\"y\":38}]],\"towns\":[{\"id\":\"shepherds-rest\",\"name\":\"Shepherds’ Rest\",\"x\":24,\"y\":28,\"plaza\":{\"w\":4,\"h\":3}}],\"clearings\":[{\"id\":\"foot\",\"x\":24,\"y\":36,\"r\":3},{\"id\":\"shoulder\",\"x\":24,\"y\":17,\"r\":3}],\"stamps\":[],\"regions\":[{\"name\":\"The Crown\",\"x\":24,\"y\":9,\"r\":8},{\"name\":\"The Shoulder\",\"x\":24,\"y\":17,\"r\":5}],\"roads\":[[\"foot\",\"shepherds-rest\"],[\"shepherds-rest\",\"shoulder\"]],\"wilds\":\"The Mossback\"},\"start\":{\"x\":24.5,\"y\":36.5},\"residents\":[{\"id\":\"harl\",\"name\":\"Harl\",\"role\":\"Shepherd\",\"x\":23.5,\"y\":27.5,\"color\":\"#8a7f5a\",\"lines\":[\"Up from the Greenwood by the signpost? Then you read the sign right: this ridge is the Mossback, and the wood is under your feet.\",\"The old mine on the shoulder is shut. Whoever opens it will want a lamp.\"]}],\"signs\":[{\"id\":\"crown-cairn\",\"name\":\"Cairn\",\"subtitle\":\"On the shoulder\",\"x\":25.5,\"y\":16.5,\"text\":\"THE MOSSBACK. Below: the Greenwood. Above: the Crown, and snow. The mine is shut.\"}],\"caches\":[{\"id\":\"kite-nest\",\"name\":\"Kite Nest\",\"subtitle\":\"At the crown\",\"x\":24.5,\"y\":12.5,\"lore\":\"A ridge-kite’s nest, with what the wind brought up.\",\"items\":[{\"kind\":\"feather\",\"name\":\"Crown feather\"},{\"kind\":\"gem\",\"name\":\"Ridge quartz\"}]}],\"doors\":[{\"id\":\"old-mine\",\"name\":\"The old mine\",\"subtitle\":\"Shut, on the shoulder\",\"x\":27.5,\"y\":17.5,\"empty\":\"Timbers across the mouth. What is behind them waits for whoever makes it.\"}],\"plots\":[],\"areas\":[]}],\"chambers\":[],\"caverns\":[],\"labyrinths\":[{\"id\":\"mossback-mine\",\"name\":\"The Old Mine\",\"description\":\"Timbers, then dark, then a goblin.\",\"rooms\":[{\"id\":\"shaft\",\"level\":{\"name\":\"The Old Mine\",\"cols\":16,\"rows\":12,\"tiles\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,2,2,2,0,0,0,0,2,2,2,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,2,2,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,2,2,0,0,0,0,0,0,0,0,2,2,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,2,2,2,2,2,2,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],\"player\":{\"col\":1,\"row\":10},\"door\":{\"col\":14,\"row\":10},\"enemies\":[{\"col\":11,\"row\":2,\"kind\":\"goblin\",\"dir\":-1}],\"items\":[{\"col\":3,\"row\":2,\"kind\":\"key\"}],\"mirrors\":[]}}]}],\"seats\":[{\"entrance\":\"greenwood/grove-gate-sign\",\"place\":\"mossback\"},{\"entrance\":\"mossback/old-mine\",\"place\":\"mossback-mine\"}]}",
+  "read": "{\"version\":1,\"id\":\"mossback\",\"name\":\"The Mossback\",\"worlds\":[{\"id\":\"mossback\",\"name\":\"The Mossback\",\"subtitle\":\"The ridge above the Greenwood, up to its snowy crown\",\"island\":{\"seed\":41,\"cols\":48,\"rows\":40,\"edge\":\"cliff\",\"spine\":{\"name\":\"The Crown\",\"points\":[{\"x\":14,\"y\":10},{\"x\":24,\"y\":8},{\"x\":34,\"y\":12}]},\"forests\":[{\"x\":10,\"y\":30,\"r\":6}],\"lakes\":[{\"x\":31,\"y\":27,\"r\":2}],\"rivers\":[[{\"x\":31,\"y\":25},{\"x\":22,\"y\":33},{\"x\":16,\"y\":38}]],\"towns\":[{\"id\":\"shepherds-rest\",\"name\":\"Shepherds’ Rest\",\"x\":24,\"y\":28,\"plaza\":{\"w\":4,\"h\":3}}],\"clearings\":[{\"id\":\"foot\",\"x\":24,\"y\":36,\"r\":3},{\"id\":\"shoulder\",\"x\":24,\"y\":17,\"r\":3}],\"stamps\":[],\"regions\":[{\"name\":\"The Crown\",\"x\":24,\"y\":9,\"r\":8},{\"name\":\"The Shoulder\",\"x\":24,\"y\":17,\"r\":5}],\"roads\":[[\"foot\",\"shepherds-rest\"],[\"shepherds-rest\",\"shoulder\"]],\"wilds\":\"The Mossback\"},\"start\":{\"x\":24.5,\"y\":36.5},\"shrines\":[],\"people\":[],\"dungeons\":[],\"residents\":[{\"kind\":\"resident\",\"id\":\"harl\",\"name\":\"Harl\",\"x\":23.5,\"y\":27.5,\"role\":\"Shepherd\",\"color\":\"#8a7f5a\",\"lines\":[\"Up from the Greenwood by the signpost? Then you read the sign right: this ridge is the Mossback, and the wood is under your feet.\",\"The old mine on the shoulder is shut. Whoever opens it will want a lamp.\"]}],\"plots\":[],\"caches\":[{\"kind\":\"cache\",\"id\":\"kite-nest\",\"name\":\"Kite Nest\",\"x\":24.5,\"y\":12.5,\"subtitle\":\"At the crown\",\"lore\":\"A ridge-kite’s nest, with what the wind brought up.\",\"items\":[{\"kind\":\"feather\",\"name\":\"Crown feather\"},{\"kind\":\"gem\",\"name\":\"Ridge quartz\"}]}],\"signs\":[{\"kind\":\"sign\",\"id\":\"crown-cairn\",\"name\":\"Cairn\",\"x\":25.5,\"y\":16.5,\"subtitle\":\"On the shoulder\",\"text\":\"THE MOSSBACK. Below: the Greenwood. Above: the Crown, and snow. The mine is shut.\"}],\"doors\":[{\"kind\":\"door\",\"id\":\"old-mine\",\"name\":\"The old mine\",\"x\":27.5,\"y\":17.5,\"subtitle\":\"Shut, on the shoulder\",\"empty\":\"Timbers across the mouth. What is behind them waits for whoever makes it.\"}],\"areas\":[]}],\"chambers\":[],\"caverns\":[],\"labyrinths\":[{\"definition\":{\"id\":\"mossback-mine\",\"name\":\"The Old Mine\",\"description\":\"Timbers, then dark, then a goblin.\",\"entryRoomId\":\"mossback-mine-shaft\",\"goalRelicId\":\"\",\"color\":\"#9aa8b5\"},\"rooms\":[{\"id\":\"mossback-mine-shaft\",\"labyrinthId\":\"mossback-mine\",\"depth\":0,\"level\":{\"name\":\"The Old Mine\",\"cols\":16,\"rows\":12,\"tiles\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,2,2,2,0,0,0,0,2,2,2,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,2,2,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,2,2,0,0,0,0,0,0,0,0,2,2,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,2,2,2,2,2,2,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],\"player\":{\"col\":1,\"row\":10},\"door\":{\"col\":14,\"row\":10},\"enemies\":[{\"col\":11,\"row\":2,\"kind\":\"goblin\",\"dir\":-1}],\"items\":[{\"col\":3,\"row\":2,\"kind\":\"key\",\"hidden\":false}],\"mirrors\":[],\"interconnected\":true},\"doors\":[],\"relics\":[],\"gates\":[]}]}],\"seats\":[{\"entrance\":\"greenwood/grove-gate-sign\",\"place\":\"mossback\"},{\"entrance\":\"mossback/old-mine\",\"place\":\"mossback-mine\"}]}"
+ },
+ "creations": {
+  "rows": [
+   {
+    "name": "Saved",
+    "cols": 6,
+    "rows": 4,
+    "tiles": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "player": {
+     "col": 1,
+     "row": 2
+    },
+    "door": {
+     "col": 4,
+     "row": 2
+    },
+    "enemies": [
+     {
+      "col": 3,
+      "row": 2,
+      "kind": "neul",
+      "dir": -1
+     }
+    ],
+    "items": [
+     {
+      "col": 2,
+      "row": 1,
+      "kind": "key"
+     }
+    ],
+    "mirrors": [
+     {
+      "col": 4,
+      "row": 1,
+      "kind": "demonhead"
+     }
+    ],
+    "lifeStart": 10000,
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "savedAt": 1765000000000
+   },
+   {
+    "name": "Before ids",
+    "cols": 6,
+    "rows": 4,
+    "tiles": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "player": {
+     "col": 1,
+     "row": 2
+    },
+    "door": {
+     "col": 4,
+     "row": 2
+    },
+    "enemies": [],
+    "items": [
+     {
+      "col": 3,
+      "row": 1,
+      "kind": "bell"
+     },
+     {
+      "col": 2,
+      "row": 2,
+      "kind": "key"
+     }
+    ],
+    "mirrors": []
+   },
+   {
+    "name": "Key and gems",
+    "cols": 6,
+    "rows": 4,
+    "tiles": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "player": {
+     "col": 1,
+     "row": 2
+    },
+    "door": {
+     "col": 4,
+     "row": 2
+    },
+    "key": {
+     "col": 3,
+     "row": 2
+    },
+    "gems": [
+     {
+      "col": 2,
+      "row": 1
+     },
+     {
+      "col": 3,
+      "row": 1
+     }
+    ],
+    "enemies": [
+     {
+      "col": 4,
+      "row": 1
+     }
+    ]
+   },
+   {
+    "name": "Secrets",
+    "cols": 6,
+    "rows": 4,
+    "tiles": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "player": {
+     "col": 1,
+     "row": 2
+    },
+    "door": {
+     "col": 4,
+     "row": 2
+    },
+    "theme": "crystal",
+    "enemies": [
+     {
+      "col": 3,
+      "row": 2,
+      "kind": "gargoil",
+      "dir": 1
+     }
+    ],
+    "items": [
+     {
+      "col": 2,
+      "row": 2,
+      "kind": "key"
+     },
+     {
+      "col": 3,
+      "row": 1,
+      "kind": "treasure",
+      "hidden": true,
+      "secret": true,
+      "deep": true,
+      "value": 2000
+     },
+     {
+      "col": 2,
+      "row": 1,
+      "kind": "stele",
+      "gives": "stand"
+     },
+     {
+      "col": 4,
+      "row": 1,
+      "kind": "barrier",
+      "needs": "sling"
+     }
+    ],
+    "mirrors": []
+   }
+  ],
+  "sanitized": [
+   "{\"name\":\"Saved\",\"cols\":6,\"rows\":4,\"tiles\":[1,1,1,1,1,1,1,0,0,0,0,1,1,0,0,0,0,1,1,1,1,1,1,1],\"player\":{\"col\":1,\"row\":2},\"door\":{\"col\":4,\"row\":2},\"enemies\":[{\"col\":3,\"row\":2,\"kind\":\"neul\",\"dir\":-1}],\"items\":[{\"col\":2,\"row\":1,\"kind\":\"key\",\"hidden\":false}],\"mirrors\":[{\"col\":4,\"row\":1,\"kind\":\"demonhead\"}],\"lifeStart\":10000}",
+   "{\"name\":\"Before ids\",\"cols\":6,\"rows\":4,\"tiles\":[1,1,1,1,1,1,1,0,0,0,0,1,1,0,0,0,0,1,1,1,1,1,1,1],\"player\":{\"col\":1,\"row\":2},\"door\":{\"col\":4,\"row\":2},\"enemies\":[],\"items\":[{\"col\":3,\"row\":1,\"kind\":\"bell\",\"hidden\":false},{\"col\":2,\"row\":2,\"kind\":\"key\",\"hidden\":false}],\"mirrors\":[]}",
+   "{\"name\":\"Key and gems\",\"cols\":6,\"rows\":4,\"tiles\":[1,1,1,1,1,1,1,0,0,0,0,1,1,0,0,0,0,1,1,1,1,1,1,1],\"player\":{\"col\":1,\"row\":2},\"door\":{\"col\":4,\"row\":2},\"enemies\":[{\"col\":4,\"row\":1,\"kind\":\"goblin\",\"dir\":1}],\"items\":[{\"col\":3,\"row\":2,\"kind\":\"key\"},{\"col\":2,\"row\":1,\"kind\":\"jewel\",\"value\":500},{\"col\":3,\"row\":1,\"kind\":\"jewel\",\"value\":500}],\"mirrors\":[]}",
+   "{\"name\":\"Secrets\",\"cols\":6,\"rows\":4,\"tiles\":[1,1,1,1,1,1,1,0,0,0,0,1,1,0,0,0,0,1,1,1,1,1,1,1],\"player\":{\"col\":1,\"row\":2},\"door\":{\"col\":4,\"row\":2},\"enemies\":[{\"col\":3,\"row\":2,\"kind\":\"gargoil\",\"dir\":1}],\"items\":[{\"col\":2,\"row\":2,\"kind\":\"key\",\"hidden\":false},{\"col\":3,\"row\":1,\"kind\":\"treasure\",\"hidden\":true,\"secret\":true,\"deep\":true,\"value\":2000},{\"col\":2,\"row\":1,\"kind\":\"stele\",\"hidden\":false,\"gives\":\"stand\"},{\"col\":4,\"row\":1,\"kind\":\"barrier\",\"hidden\":false,\"needs\":\"sling\"}],\"mirrors\":[],\"theme\":\"crystal\"}"
+  ]
+ }
+}

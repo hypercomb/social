@@ -117,8 +117,11 @@ export async function litTileRoutes(
     taken.add(key)
     routes.push([...segments])
   }
+  // A tile lit on its own is taken before any branch is walked: a wide lit
+  // branch never spends the limit a tile lit by hand would have used.
+  for (const tile of tiles) if (!tile.branch) take(tile.segments)
   for (const tile of tiles) {
-    if (!tile.branch) { take(tile.segments); continue }
+    if (!tile.branch) continue
     const queue: string[][] = [[...tile.segments]]
     while (queue.length && routes.length < limit) {
       const at = queue.shift() as string[]

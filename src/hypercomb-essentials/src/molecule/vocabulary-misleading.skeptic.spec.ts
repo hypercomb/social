@@ -157,7 +157,7 @@ describe('a THROWN declaredVocabulary()', () => {
     await el.refresh()
 
     const text = flat(el)
-    expect(text).toContain('declares 0 word address')
+    expect(text).toContain('Word addresses this hive declares: 0')
     expect(text).not.toContain(PANEL_WHOLE)
   })
 })
