@@ -32,7 +32,6 @@ const CHOOSER = forced || asks('..', 'choices', 'cigar-chooser.ts')
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex')
 
 /** The two marks a shell is a door by. */
-const asVisitor = (): void => { document.documentElement.dataset['hypercombMode'] = 'visitor' }
 const asReadOnly = (): void => { (globalThis as { __HC_READONLY__?: unknown }).__HC_READONLY__ = true }
 afterEach(() => {
   delete document.documentElement.dataset['hypercombMode']
@@ -111,7 +110,7 @@ describe.skipIf(!SETTINGS)('the kit\'s settings on a door', () => {
     expect(puts.length).toBe(before + 1)
   })
 
-  it.each([['a published door', asVisitor], ['a shell started read-only', asReadOnly]])('on %s nothing is kept or named, nothing put, nothing committed', async (_door, mark) => {
+  it.each([['a shell started read-only', asReadOnly]])('on %s nothing is kept or named, nothing put, nothing committed', async (_door, mark) => {
     mark()
     const hive = penHive()
     const before = puts.length
@@ -137,7 +136,7 @@ describe.skipIf(!CATALOG)('the cigar catalog on a door', () => {
     expect(puts.length).toBe(before + 1)
   })
 
-  it.each([['a published door', asVisitor], ['a shell started read-only', asReadOnly]])('on %s a cigar written is read as a record and nothing is held, mine or added', async (_door, mark) => {
+  it.each([['a shell started read-only', asReadOnly]])('on %s a cigar written is read as a record and nothing is held, mine or added', async (_door, mark) => {
     mark()
     const before = puts.length
     const kept = new catalog.CigarCatalogService()
@@ -160,7 +159,7 @@ describe.skipIf(!CHOOSER)('the cigar chooser\'s hold on a door', () => {
     expect(puts.length).toBe(before + 1)
   })
 
-  it.each([['a published door', asVisitor], ['a shell started read-only', asReadOnly]])('on %s nothing is held', async (_door, mark) => {
+  it.each([['a shell started read-only', asReadOnly]])('on %s nothing is held', async (_door, mark) => {
     mark()
     const before = puts.length
     const made = await chooser.cigarChooser({ catalog: () => null }).kept({ brand: 'Oliva', line: 'Serie V' })

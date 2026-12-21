@@ -89,7 +89,7 @@ import {
 import { veil } from '../parts/colour-mix.js'
 import {
   CARD_CHOSEN, CARD_CLASS, CARD_FRAME_CHOSEN, CARD_GROW, CARD_LIES, CARD_NOTE, CARD_PAPER, CARD_RISE, CARD_TIPPED,
-  ON_PAPER, cardRing as ring, cardSheet, leanCards, makeCard,
+  ON_PAPER, cardRing as ring, cardSheet, makeCard,
 } from '../parts/card/card.js'
 import { journalWord } from '../../../journal/words/journal-words.js'
 import {
@@ -686,15 +686,12 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
     flight.addEventListener?.('cancel', gone)
   }
 
-  // ── the pointer: a card picked up tips toward it ────────────────────
+  // ── the pointer ─────────────────────────────────────────────────────
   //
-  // The card's own handling (kit/parts/card/card.ts `leanCards`): the side
-  // under a mouse dips toward it, a press sets it down flat, a finger never
-  // tips it, and with reduced motion nothing does.
+  // The answers lie as rows of a list (`ROWS`): none tips toward the pointer.
 
   const cardAt = (event: Event): HTMLButtonElement | null =>
     (event.target as Element | null)?.closest?.('button.hc-journal-picker-option') as HTMLButtonElement | null
-  leanCards(list, 'button.hc-journal-picker-option')
 
   // ── keys ────────────────────────────────────────────────────────────
 
@@ -906,6 +903,20 @@ const GRAIN = woodGrain('drawer')
 
 const P = '.hc-journal-picker'
 
+/**
+ * THE ANSWERS ARE ROWS OF A LIST (jwize, 2026-12-21: "make the selectors
+ * normal row list items"). Each answer is one full-width row, one under the
+ * other, upright, at least a touch tall, its words starting at the leading
+ * edge: nothing overlaps, leans or is dealt at an angle. They are still the
+ * kit's cards (the paper, the edge, the chosen frame, the focus ring), laid
+ * as a list. Stated after the card's own manners so it is what holds.
+ */
+export const PICKER_ROWS_CSS = `
+${P}-row,${P}-nearest ${P}-row{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:${r(SPACE.xs)};padding-block:${r(SPACE.sm)} ${r(SPACE.xs)};padding-inline:0}
+${P}-row ${P}-option,${P}-nearest ${P}-row ${P}-option{display:flex;align-items:center;justify-content:flex-start;box-sizing:border-box;width:100%;min-width:0;min-height:${r(Math.max(TOUCH_MIN_REM, 3))};margin:0;padding:${r(SPACE.sm)} ${r(SPACE.lg)};text-align:start;transform:none!important;rotate:none!important;scale:none!important;animation:hc-journal-picker-fade ${STATE} linear backwards;animation-delay:0ms}
+${P}-heading{transform:none}
+`
+
 /** The panel's manners, given to its surface once, after the card's. */
 export const PICKER_CSS = `
 ${P}-title,${P}-write,${P}-search,${P}-empty{${ON_PAPER}}
@@ -942,6 +953,7 @@ ${P}-nearest ${P}-option{--hc-lie-scale:0.5;margin-inline-end:0;padding:${r(SPAC
 ${P}-next{--hc-turn:0deg;--hc-rise:-${RISE};scale:${CARD_GROW};z-index:2;padding-inline-end:${r(SPACE.xl + SPACE.md + OVERLAP)};box-shadow:${EDGE},${lift('lifted')}}
 ${P}-next::after{content:"\\21B5";position:absolute;bottom:${r(SPACE.sm)};inset-inline-end:${r(SPACE.sm + SPACE.xs + OVERLAP)};font:${fontOf('label')};color:${role('inkQuiet')}}
 ${P}-use{background-color:${role('plate')};background-image:${RULED};background-position:0 ${r(0.4)};font:${fontOf(NOTE)};font-size:${r(1.0625)};color:${role('inkLoud')}}
+${PICKER_ROWS_CSS}
 ${P}-empty{max-width:22rem;margin:${r(SPACE.lg)} ${r(SPACE.xs)} 0;padding:${r(SPACE.sm)} ${r(SPACE.md)};border-radius:${RADIUS.control};background-color:${role('plate')};background-image:${PAPER};box-shadow:${lift('contact')};font:${fontOf(NOTE)};color:${role('inkPlain')};overflow-wrap:anywhere;transform:rotate(-0.8deg)}
 ${P}-quiet{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 ${P}-option${P}-flight{position:absolute;z-index:5;margin:0;pointer-events:none;animation:none;transform:none;background-color:${role('plate')};background-image:${PAPER};box-shadow:${CARD_FRAME_CHOSEN},${lift('lifted')}}

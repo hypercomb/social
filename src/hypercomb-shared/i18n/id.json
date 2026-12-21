@@ -8060,5 +8060,10 @@
   "journal.chrome.page": "Baca sebagai halaman",
   "journal.chrome.up": "Kembali ke {place}",
   "journal.scene.example.page": "Menampilkan catatan sebagai halaman, dibaca dan ditulis tanpa ruangan",
-  "journal.stamp.posted-published": "Diterbitkan."
+  "journal.stamp.posted-published": "Diterbitkan.",
+  "journal.writing.done": "Selesai",
+  "journal.writing.line-down": "Turun",
+  "journal.writing.line-up": "Naik",
+  "journal.writing.offered": "Saran",
+  "journal.writing.rail": "Tambahkan ke halaman"
 }

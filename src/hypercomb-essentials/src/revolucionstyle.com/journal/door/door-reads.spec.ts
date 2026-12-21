@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { afterEach, describe, expect, it } from 'vitest'
 import { JOURNAL_VIEW } from '../../decor/kit/decor.js'
-import { JOURNAL_WRITING_PRESSES, journalDoorRefuses, journalReadsOnly, journalStartedReadOnly } from './door-reads.js'
+import { JOURNAL_SENDING_PRESSES, JOURNAL_WRITING_PRESSES, journalDoorRefuses, journalReadsOnly, journalStartedReadOnly, journalVisitorsDesk } from './door-reads.js'
 import { journalDoorStanding } from './door-standing.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -50,7 +50,23 @@ describe('does this shell only read', () => {
     ;(globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ = undefined
     document.documentElement.dataset['hypercombMode'] = 'visitor'
     expect(journalReadsOnly()).toBe(true)
-    for (const press of JOURNAL_WRITING_PRESSES) expect(journalDoorRefuses(press), press).toBe(true)
+  })
+
+  it('a shell started read-only refuses every writing press', () => {
+    for (const press of JOURNAL_WRITING_PRESSES) expect(journalDoorRefuses(press, { visitor: () => false, readOnly: () => true }), press).toBe(true)
+  })
+
+  it('a visitor\'s desk is theirs for the visit: only a press that sends is refused (D-44)', () => {
+    for (const readOnly of [true, false]) {
+      const deps = { visitor: () => true, readOnly: () => readOnly }
+      expect(journalVisitorsDesk(deps)).toBe(true)
+      for (const press of JOURNAL_WRITING_PRESSES) {
+        expect(journalDoorRefuses(press, deps), press).toBe((JOURNAL_SENDING_PRESSES as readonly string[]).includes(press))
+      }
+    }
+    expect([...JOURNAL_SENDING_PRESSES]).toEqual(['post'])
+    expect(journalVisitorsDesk({ visitor: () => false, readOnly: () => true })).toBe(false)
+    expect(journalVisitorsDesk({ visitor: () => { throw new Error('unread') } })).toBe(false)
   })
 
   it('the standing calls a shell a door exactly where it reads only', () => {

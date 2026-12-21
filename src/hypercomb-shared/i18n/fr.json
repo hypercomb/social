@@ -8060,5 +8060,10 @@
   "journal.chrome.page": "La lire comme une page",
   "journal.chrome.up": "Revenir à {place}",
   "journal.scene.example.page": "Affiche l'entrée comme une page, lue et écrite sans la pièce",
-  "journal.stamp.posted-published": "Publiée."
+  "journal.stamp.posted-published": "Publiée.",
+  "journal.writing.done": "Terminé",
+  "journal.writing.line-down": "Descendre",
+  "journal.writing.line-up": "Monter",
+  "journal.writing.offered": "Suggestions",
+  "journal.writing.rail": "Ajouter à la page"
 }

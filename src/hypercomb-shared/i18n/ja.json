@@ -8057,5 +8057,10 @@
   "journal.chrome.page": "ページとして読む",
   "journal.chrome.up": "{place} に戻る",
   "journal.scene.example.page": "記録を部屋なしで、読み書きできるページとして表示する",
-  "journal.stamp.posted-published": "日誌に公開しました。"
+  "journal.stamp.posted-published": "日誌に公開しました。",
+  "journal.writing.done": "完了",
+  "journal.writing.line-down": "下へ",
+  "journal.writing.line-up": "上へ",
+  "journal.writing.offered": "候補",
+  "journal.writing.rail": "ページに加える"
 }

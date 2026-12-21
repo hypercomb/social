@@ -8060,5 +8060,10 @@
   "journal.chrome.page": "Als Seite lesen",
   "journal.chrome.up": "Zurück zu {place}",
   "journal.scene.example.page": "Zeigt den Eintrag als Seite, gelesen und geschrieben ohne den Raum",
-  "journal.stamp.posted-published": "Veröffentlicht."
+  "journal.stamp.posted-published": "Veröffentlicht.",
+  "journal.writing.done": "Fertig",
+  "journal.writing.line-down": "Nach unten",
+  "journal.writing.line-up": "Nach oben",
+  "journal.writing.offered": "Vorschläge",
+  "journal.writing.rail": "Zur Seite hinzufügen"
 }

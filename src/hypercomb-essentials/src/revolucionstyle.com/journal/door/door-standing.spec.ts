@@ -46,10 +46,10 @@ describe('a shell that only reads', () => {
     expect(journalDoorStanding(['cigar-journal'])).toEqual({ door: false, root: null, own: false, lit: true, sealed: false })
   })
 
-  it('a published door reads only: every writing press is refused, no reading press is', () => {
+  it('a published door is a door, and its desk is the visitor\'s for the visit: only a post is refused, no reading press is', () => {
     visitor(true)
     expect(journalReadsOnly()).toBe(true)
-    for (const press of JOURNAL_WRITING_PRESSES) expect(journalDoorRefuses(press), press).toBe(true)
+    for (const press of JOURNAL_WRITING_PRESSES) expect(journalDoorRefuses(press), press).toBe(press === 'post')
     for (const press of READING) expect(journalDoorRefuses(press), press).toBe(false)
   })
 

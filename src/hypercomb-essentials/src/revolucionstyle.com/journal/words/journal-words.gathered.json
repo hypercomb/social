@@ -1107,8 +1107,13 @@
     "journal.wax.label": "a wax seal",
     "journal.wax.press": "Press the wax",
     "journal.writing.called": "Journal",
+    "journal.writing.done": "Done",
     "journal.writing.folio": "{page} / {pages}",
-    "journal.writing.invite": "Press here and tell this cigar’s story. Begin with its name, then give each part its own line, like Flavour: cocoa and cedar."
+    "journal.writing.invite": "Press here and tell this cigar’s story. Begin with its name, then give each part its own line, like Flavour: cocoa and cedar.",
+    "journal.writing.line-down": "Move down",
+    "journal.writing.line-up": "Move up",
+    "journal.writing.offered": "Suggestions",
+    "journal.writing.rail": "Add to the page"
   },
   "ar": {
     "journal.ashtray.ash.clean": "نظيفة، بلا رماد",
@@ -2218,8 +2223,13 @@
     "journal.wax.label": "ختم من الشمع",
     "journal.wax.press": "اضغط الشمع",
     "journal.writing.called": "اليوميات",
+    "journal.writing.done": "تم",
     "journal.writing.folio": "{page} / {pages}",
-    "journal.writing.invite": "اضغط هنا واروِ قصة هذا السيجار. ابدأ باسمه، ثم امنح كل جزء سطرًا خاصًا به، مثل النكهة: كاكاو وأرز."
+    "journal.writing.invite": "اضغط هنا واروِ قصة هذا السيجار. ابدأ باسمه، ثم امنح كل جزء سطرًا خاصًا به، مثل النكهة: كاكاو وأرز.",
+    "journal.writing.line-down": "إلى أسفل",
+    "journal.writing.line-up": "إلى أعلى",
+    "journal.writing.offered": "اقتراحات",
+    "journal.writing.rail": "أضف إلى الصفحة"
   },
   "de": {
     "journal.ashtray.ash.clean": "sauber, ohne Asche",
@@ -3329,8 +3339,13 @@
     "journal.wax.label": "ein Wachssiegel",
     "journal.wax.press": "Das Wachs drücken",
     "journal.writing.called": "Journal",
+    "journal.writing.done": "Fertig",
     "journal.writing.folio": "{page} / {pages}",
-    "journal.writing.invite": "Hier drücken und die Geschichte dieser Zigarre erzählen. Mit ihrem Namen beginnen, dann jedem Teil eine eigene Zeile geben, etwa Geschmack: Kakao und Zeder."
+    "journal.writing.invite": "Hier drücken und die Geschichte dieser Zigarre erzählen. Mit ihrem Namen beginnen, dann jedem Teil eine eigene Zeile geben, etwa Geschmack: Kakao und Zeder.",
+    "journal.writing.line-down": "Nach unten",
+    "journal.writing.line-up": "Nach oben",
+    "journal.writing.offered": "Vorschläge",
+    "journal.writing.rail": "Zur Seite hinzufügen"
   },
   "es": {
     "journal.ashtray.ash.clean": "limpio, sin ceniza",
@@ -4440,8 +4455,13 @@
     "journal.wax.label": "un sello de lacre",
     "journal.wax.press": "Presionar el lacre",
     "journal.writing.called": "Diario",
+    "journal.writing.done": "Listo",
     "journal.writing.folio": "{page} / {pages}",
-    "journal.writing.invite": "Pulsa aquí y cuenta la historia de este puro. Empieza por su nombre y dale a cada parte su propia línea, como Sabor: cacao y cedro."
+    "journal.writing.invite": "Pulsa aquí y cuenta la historia de este puro. Empieza por su nombre y dale a cada parte su propia línea, como Sabor: cacao y cedro.",
+    "journal.writing.line-down": "Bajar",
+    "journal.writing.line-up": "Subir",
+    "journal.writing.offered": "Sugerencias",
+    "journal.writing.rail": "Añadir a la página"
   },
   "fr": {
     "journal.ashtray.ash.clean": "propre, sans cendre",
@@ -5551,8 +5571,13 @@
     "journal.wax.label": "un cachet de cire",
     "journal.wax.press": "Presser la cire",
     "journal.writing.called": "Journal",
+    "journal.writing.done": "Terminé",
     "journal.writing.folio": "{page} / {pages}",
-    "journal.writing.invite": "Appuyez ici et racontez l’histoire de ce cigare. Commencez par son nom, puis donnez une ligne à chaque partie, comme Saveur : cacao et cèdre."
+    "journal.writing.invite": "Appuyez ici et racontez l’histoire de ce cigare. Commencez par son nom, puis donnez une ligne à chaque partie, comme Saveur : cacao et cèdre.",
+    "journal.writing.line-down": "Descendre",
+    "journal.writing.line-up": "Monter",
+    "journal.writing.offered": "Suggestions",
+    "journal.writing.rail": "Ajouter à la page"
   },
   "hi": {
     "journal.ashtray.ash.clean": "साफ़, बिना राख",
@@ -6662,8 +6687,13 @@
     "journal.wax.label": "मोम की मुहर",
     "journal.wax.press": "मोम दबाएँ",
     "journal.writing.called": "जर्नल",
+    "journal.writing.done": "हो गया",
     "journal.writing.folio": "{page} / {pages}",
-    "journal.writing.invite": "यहाँ दबाएँ और इस सिगार की कहानी लिखें। इसके नाम से शुरू करें, फिर हर हिस्से को अपनी पंक्ति दें, जैसे स्वाद: कोको और देवदार।"
+    "journal.writing.invite": "यहाँ दबाएँ और इस सिगार की कहानी लिखें। इसके नाम से शुरू करें, फिर हर हिस्से को अपनी पंक्ति दें, जैसे स्वाद: कोको और देवदार।",
+    "journal.writing.line-down": "नीचे",
+    "journal.writing.line-up": "ऊपर",
+    "journal.writing.offered": "सुझाव",
+    "journal.writing.rail": "पृष्ठ में जोड़ें"
   },
   "id": {
     "journal.ashtray.ash.clean": "bersih, tanpa abu",
@@ -7773,8 +7803,13 @@
     "journal.wax.label": "segel lilin",
     "journal.wax.press": "Tekan lilinnya",
     "journal.writing.called": "Jurnal",
+    "journal.writing.done": "Selesai",
     "journal.writing.folio": "{page} / {pages}",
-    "journal.writing.invite": "Tekan di sini dan ceritakan kisah cerutu ini. Mulai dengan namanya, lalu beri tiap bagian barisnya sendiri, seperti Rasa: kakao dan cedar."
+    "journal.writing.invite": "Tekan di sini dan ceritakan kisah cerutu ini. Mulai dengan namanya, lalu beri tiap bagian barisnya sendiri, seperti Rasa: kakao dan cedar.",
+    "journal.writing.line-down": "Turun",
+    "journal.writing.line-up": "Naik",
+    "journal.writing.offered": "Saran",
+    "journal.writing.rail": "Tambahkan ke halaman"
   },
   "it": {
     "journal.ashtray.ash.clean": "pulito, senza cenere",
@@ -8884,8 +8919,13 @@
     "journal.wax.label": "un sigillo di ceralacca",
     "journal.wax.press": "Premere la ceralacca",
     "journal.writing.called": "Diario",
+    "journal.writing.done": "Fatto",
     "journal.writing.folio": "{page} / {pages}",
-    "journal.writing.invite": "Premi qui e racconta la storia di questo sigaro. Comincia dal nome, poi dai a ogni parte la sua riga, come Sapore: cacao e cedro."
+    "journal.writing.invite": "Premi qui e racconta la storia di questo sigaro. Comincia dal nome, poi dai a ogni parte la sua riga, come Sapore: cacao e cedro.",
+    "journal.writing.line-down": "Giù",
+    "journal.writing.line-up": "Su",
+    "journal.writing.offered": "Suggerimenti",
+    "journal.writing.rail": "Aggiungi alla pagina"
   },
   "ja": {
     "journal.ashtray.ash.clean": "灰のない、きれいな状態",
@@ -9995,8 +10035,13 @@
     "journal.wax.label": "封蝋",
     "journal.wax.press": "蝋を押す",
     "journal.writing.called": "ジャーナル",
+    "journal.writing.done": "完了",
     "journal.writing.folio": "{page} / {pages}",
-    "journal.writing.invite": "ここを押して、この葉巻の物語を書きましょう。まず名前を、続いて各項目を一行ずつ。例：風味: カカオとシダー。"
+    "journal.writing.invite": "ここを押して、この葉巻の物語を書きましょう。まず名前を、続いて各項目を一行ずつ。例：風味: カカオとシダー。",
+    "journal.writing.line-down": "下へ",
+    "journal.writing.line-up": "上へ",
+    "journal.writing.offered": "候補",
+    "journal.writing.rail": "ページに加える"
   },
   "ko": {
     "journal.ashtray.ash.clean": "재가 없는 깨끗한 상태",
@@ -11106,8 +11151,13 @@
     "journal.wax.label": "밀랍 인장",
     "journal.wax.press": "밀랍 누르기",
     "journal.writing.called": "저널",
+    "journal.writing.done": "완료",
     "journal.writing.folio": "{page} / {pages}",
-    "journal.writing.invite": "여기를 눌러 이 시가의 이야기를 적어 보세요. 이름으로 시작하고, 각 항목을 한 줄씩 적습니다. 예: 풍미: 코코아와 삼나무."
+    "journal.writing.invite": "여기를 눌러 이 시가의 이야기를 적어 보세요. 이름으로 시작하고, 각 항목을 한 줄씩 적습니다. 예: 풍미: 코코아와 삼나무.",
+    "journal.writing.line-down": "아래로",
+    "journal.writing.line-up": "위로",
+    "journal.writing.offered": "추천",
+    "journal.writing.rail": "페이지에 추가"
   },
   "pt": {
     "journal.ashtray.ash.clean": "limpo, sem cinza",
@@ -12217,8 +12267,13 @@
     "journal.wax.label": "um selo de lacre",
     "journal.wax.press": "Pressionar o lacre",
     "journal.writing.called": "Diário",
+    "journal.writing.done": "Pronto",
     "journal.writing.folio": "{page} / {pages}",
-    "journal.writing.invite": "Toque aqui e conte a história deste charuto. Comece pelo nome e dê a cada parte a sua própria linha, como Sabor: cacau e cedro."
+    "journal.writing.invite": "Toque aqui e conte a história deste charuto. Comece pelo nome e dê a cada parte a sua própria linha, como Sabor: cacau e cedro.",
+    "journal.writing.line-down": "Descer",
+    "journal.writing.line-up": "Subir",
+    "journal.writing.offered": "Sugestões",
+    "journal.writing.rail": "Adicionar à página"
   },
   "ru": {
     "journal.ashtray.ash.clean": "чистая, без пепла",
@@ -13328,8 +13383,13 @@
     "journal.wax.label": "сургучная печать",
     "journal.wax.press": "Нажать на сургуч",
     "journal.writing.called": "Журнал",
+    "journal.writing.done": "Готово",
     "journal.writing.folio": "{page} / {pages}",
-    "journal.writing.invite": "Нажмите здесь и расскажите историю этой сигары. Начните с названия, затем дайте каждой части свою строку, например Вкус: какао и кедр."
+    "journal.writing.invite": "Нажмите здесь и расскажите историю этой сигары. Начните с названия, затем дайте каждой части свою строку, например Вкус: какао и кедр.",
+    "journal.writing.line-down": "Ниже",
+    "journal.writing.line-up": "Выше",
+    "journal.writing.offered": "Подсказки",
+    "journal.writing.rail": "Добавить на страницу"
   },
   "tr": {
     "journal.ashtray.ash.clean": "temiz, külsüz",
@@ -14439,8 +14499,13 @@
     "journal.wax.label": "bir mühür mumu",
     "journal.wax.press": "Mumu bastır",
     "journal.writing.called": "Günlük",
+    "journal.writing.done": "Bitti",
     "journal.writing.folio": "{page} / {pages}",
-    "journal.writing.invite": "Buraya basın ve bu puronun hikâyesini anlatın. Adıyla başlayın, sonra her bölüme kendi satırını verin; örneğin Tat: kakao ve sedir."
+    "journal.writing.invite": "Buraya basın ve bu puronun hikâyesini anlatın. Adıyla başlayın, sonra her bölüme kendi satırını verin; örneğin Tat: kakao ve sedir.",
+    "journal.writing.line-down": "Aşağı",
+    "journal.writing.line-up": "Yukarı",
+    "journal.writing.offered": "Öneriler",
+    "journal.writing.rail": "Sayfaya ekle"
   },
   "zh": {
     "journal.ashtray.ash.clean": "干净，没有烟灰",
@@ -15550,7 +15615,12 @@
     "journal.wax.label": "一枚火漆印",
     "journal.wax.press": "按下火漆",
     "journal.writing.called": "日志",
+    "journal.writing.done": "完成",
     "journal.writing.folio": "{page} / {pages}",
-    "journal.writing.invite": "按这里，写下这支雪茄的故事。先写它的名字，再让每个部分各占一行，例如 风味: 可可与雪松。"
+    "journal.writing.invite": "按这里，写下这支雪茄的故事。先写它的名字，再让每个部分各占一行，例如 风味: 可可与雪松。",
+    "journal.writing.line-down": "下移",
+    "journal.writing.line-up": "上移",
+    "journal.writing.offered": "建议",
+    "journal.writing.rail": "添加到页面"
   }
 }

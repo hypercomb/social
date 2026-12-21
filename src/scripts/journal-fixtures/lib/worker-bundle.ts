@@ -90,7 +90,7 @@ export async function bundleWorker(): Promise<WorkerBundle> {
   const findCurves: Plugin = {
     name: 'journal-fixtures-curves',
     setup(esbuild) {
-      esbuild.onResolve({ filter: /^@noble\/curves\/secp256k1$/ }, async args => {
+      esbuild.onResolve({ filter: /^@noble\/curves\/secp256k1(\.js)?$/ }, async args => {
         if ((args.pluginData as { direct?: boolean } | undefined)?.direct) return undefined
         const tries: [CurvesSource, string][] = [['worker-install', WORKER_DIR]]
         if (sharedWorkerDir !== WORKER_DIR) tries.push(['shared-install', sharedWorkerDir])

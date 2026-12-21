@@ -8060,5 +8060,10 @@
   "journal.chrome.page": "Читать как страницу",
   "journal.chrome.up": "Вернуться: {place}",
   "journal.scene.example.page": "Показывает запись как страницу: её читают и пишут без комнаты",
-  "journal.stamp.posted-published": "Опубликовано."
+  "journal.stamp.posted-published": "Опубликовано.",
+  "journal.writing.done": "Готово",
+  "journal.writing.line-down": "Ниже",
+  "journal.writing.line-up": "Выше",
+  "journal.writing.offered": "Подсказки",
+  "journal.writing.rail": "Добавить на страницу"
 }

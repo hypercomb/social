@@ -812,6 +812,17 @@ export interface DecorAspect {
   choices(): readonly DecorChoice[] | Promise<readonly DecorChoice[]>
 }
 
+/** One part of a small picture, on a square of 100 with its middle at
+ *  (50, 50). A `path` is absolute M, L, C, Q and Z steps: filled (a subpath
+ *  inside another is a hole) or, with `line`, drawn as a line that wide with
+ *  round ends. A `dot` is a filled circle: its middle and its radius. */
+export type DecorGlyphPart =
+  | { readonly path: string; readonly line?: number }
+  | { readonly dot: readonly [number, number, number] }
+
+/** An artifact's small picture. */
+export type DecorGlyph = readonly DecorGlyphPart[]
+
 /** How an artifact sits for its picture: the wall shows stills, never a
  *  live scene. */
 export interface DecorStill {
@@ -836,6 +847,10 @@ export interface DecorArtifact<S extends DecorPropsSchema = DecorPropsSchema> {
   readonly hintKey?: string
   /** What it tells a page when set down on one, if it is an aspect. */
   readonly aspect?: DecorAspect
+  /** Its small picture, where it has one: what stands for it in a list or on
+   *  a rail (the writing box's, scene/writing/writing-aids.ts). Optional and
+   *  additive: an artifact without one is shown by its word's first letter. */
+  readonly glyph?: DecorGlyph
   /** Where it belongs in a room. One that states none is read as version 1
    *  wrote it (`decorRole`). */
   readonly role?: DecorRole

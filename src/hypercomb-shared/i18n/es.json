@@ -8060,5 +8060,10 @@
   "journal.chrome.page": "Leerla como una página",
   "journal.chrome.up": "Volver a {place}",
   "journal.scene.example.page": "Muestra la entrada como una página, para leerla y escribirla sin la sala",
-  "journal.stamp.posted-published": "Publicada."
+  "journal.stamp.posted-published": "Publicada.",
+  "journal.writing.done": "Listo",
+  "journal.writing.line-down": "Bajar",
+  "journal.writing.line-up": "Subir",
+  "journal.writing.offered": "Sugerencias",
+  "journal.writing.rail": "Añadir a la página"
 }

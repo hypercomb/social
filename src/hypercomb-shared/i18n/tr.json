@@ -8060,5 +8060,10 @@
   "journal.chrome.page": "Sayfa olarak oku",
   "journal.chrome.up": "Geri dön: {place}",
   "journal.scene.example.page": "Kaydı odası olmadan okunup yazılan bir sayfa olarak gösterir",
-  "journal.stamp.posted-published": "Yayımlandı."
+  "journal.stamp.posted-published": "Yayımlandı.",
+  "journal.writing.done": "Bitti",
+  "journal.writing.line-down": "Aşağı",
+  "journal.writing.line-up": "Yukarı",
+  "journal.writing.offered": "Öneriler",
+  "journal.writing.rail": "Sayfaya ekle"
 }

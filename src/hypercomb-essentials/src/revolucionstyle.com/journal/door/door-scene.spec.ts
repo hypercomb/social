@@ -45,15 +45,15 @@ afterEach(() => {
   journal?.close()
   journal = null
   world = null
-  delete document.documentElement.dataset['hypercombMode']
+  delete (globalThis as { __HC_READONLY__?: unknown }).__HC_READONLY__
 })
 
-/** The journal with a written page, opened; on a door when `door`. */
+/** The journal with a written page, opened; on a door that only reads (a shell started read-only) when `door`. */
 async function opened(door: boolean): Promise<{ world: World; stage: FakeStage; before: { puts: number; asked: number } }> {
   world = new World()
   journal = await bootToday(world)
   world.hive.page(SCROLL, WORDS)
-  if (door) document.documentElement.dataset['hypercombMode'] = 'visitor'
+  if (door) (globalThis as { __HC_READONLY__?: unknown }).__HC_READONLY__ = true
   const stage = await journal.open(JOURNAL)
   return { world, stage, before: { puts: world.hive.puts.length, asked: world.hive.asked.length } }
 }

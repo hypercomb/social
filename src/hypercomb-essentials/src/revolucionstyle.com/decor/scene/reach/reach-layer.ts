@@ -360,6 +360,8 @@ export class ReachLayer {
       handle.dataset['route'] = route
       if (portable) handle.dataset['portable'] = ''
       handle.setAttribute('aria-label', label)
+      // Its name, shown on a small tag while the pointer, the keys or a finger are on it.
+      handle.dataset['said'] = label
       handle.setAttribute('aria-describedby', `${this.#id}-${route}`)
       let lift: HTMLElement | null = null
       if (portable) {
@@ -792,9 +794,12 @@ export class ReachLayer {
    *  the keys are on, the keys hold, or a hand is dragging. */
   #paintLifts(): void {
     for (const one of this.#reached.values()) {
-      if (!one.lift) continue
       const up = one.name === this.#hover || one.name === this.#focused
         || one.name === this.#held?.name || one.name === this.#pressing?.name
+      // The thing's name tag is up with it, whether or not it has a shadow to lift.
+      if (up) one.handle.dataset['over'] = ''
+      else delete one.handle.dataset['over']
+      if (!one.lift) continue
       if (up) one.lift.dataset['up'] = ''
       else delete one.lift.dataset['up']
     }

@@ -73,7 +73,7 @@ import { sceneReach } from './seams/reach.js'
 import { sceneResolve, type SceneRegistry } from './seams/resolve.js'
 import { sceneSetting, type SceneDepth, type SceneStage, type SceneStageMade } from './seams/setting.js'
 import { sceneTraits } from './seams/traits.js'
-import { sceneWriting, type SceneWritingDesk } from './seams/writing.js'
+import { sceneWriting, type SceneWritingAid, type SceneWritingDesk } from './seams/writing.js'
 
 /** The journal's mark, beside what the scene says in the activity log. */
 const ICON = 'local_fire_department'
@@ -315,6 +315,7 @@ export class JournalSceneDrone extends Drone {
       spot: name => this.#spots.get(name),
       written: name => this.#draft.written(name),
       keep: (name, text) => this.#draft.keep(name, text),
+      aids: onto => this.#aids(stage, onto),
     })
     this.#layout()
     this.#unpress = this.#hearPresses(host)
@@ -580,6 +581,35 @@ export class JournalSceneDrone extends Drone {
   /** What an aspect's line opens with on a page: the way the page already
    *  says its part, else the hive's language's word (seams/draft.ts
    *  `partsOf`), never the artifact's English alone. */
+  /**
+   * The things in the room that tell `onto` something, for the writing box's
+   * rail (writing/writing-aids.ts): each aspect standing on the stage, once
+   * for each part (two things that name the cigar are one), with its line's
+   * word as the page says it and its answers as its drawer deals them.
+   */
+  #aids(stage: SceneStage, onto: string): SceneWritingAid[] {
+    const out: SceneWritingAid[] = []
+    const seen = new Set<string>()
+    for (const name of stage.names) {
+      const artifact = this.#registry?.named(name)
+      const aspect = artifact?.aspect
+      if (!artifact || !aspect) continue
+      const part = this.#opener(onto, aspect)
+      const key = aspect.names ? '\u0000names' : part.trim().toLowerCase()
+      if (!part || seen.has(key)) continue
+      seen.add(key)
+      out.push({
+        name,
+        part,
+        label: artifact.label,
+        ...(aspect.names ? { names: true } : {}),
+        ...(artifact.glyph ? { glyph: artifact.glyph } : {}),
+        choices: async () => (await sceneChoices.answers(name, aspect, () => this.#draft.tileOf(name))).map(choice => choice.label),
+      })
+    }
+    return out
+  }
+
   #opener(onto: string, aspect: { readonly part: string; readonly partKey?: string }): string {
     return this.#draft.partsOf(onto, aspect)[0] ?? aspect.part
   }
