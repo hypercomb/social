@@ -1,0 +1,100 @@
+{
+  "en": {
+    "journal.offer.count.one": "{count} journal entry",
+    "journal.offer.count.other": "{count} journal entries",
+    "journal.offer.form.name": "Cigar journal",
+    "journal.offer.post.meaning": "This code is for something this page cannot take.",
+    "journal.offer.post.form": "This code asks for a form this page cannot fill in."
+  },
+  "ar": {
+    "journal.offer.count.one": "{count} مدخل في اليوميات",
+    "journal.offer.count.other": "{count} مدخلات في اليوميات",
+    "journal.offer.form.name": "يوميات السيجار",
+    "journal.offer.post.meaning": "هذا الرمز مخصص لشيء لا تستطيع هذه الصفحة استقباله.",
+    "journal.offer.post.form": "يطلب هذا الرمز نموذجًا لا تستطيع هذه الصفحة تعبئته."
+  },
+  "de": {
+    "journal.offer.count.one": "{count} Journaleintrag",
+    "journal.offer.count.other": "{count} Journaleinträge",
+    "journal.offer.form.name": "Zigarrenjournal",
+    "journal.offer.post.meaning": "Dieser Code gilt für etwas, das diese Seite nicht annehmen kann.",
+    "journal.offer.post.form": "Dieser Code verlangt ein Formular, das diese Seite nicht ausfüllen kann."
+  },
+  "es": {
+    "journal.offer.count.one": "{count} entrada del diario",
+    "journal.offer.count.other": "{count} entradas del diario",
+    "journal.offer.form.name": "Diario de puros",
+    "journal.offer.post.meaning": "Este código es para algo que esta página no puede recibir.",
+    "journal.offer.post.form": "Este código pide un formulario que esta página no puede rellenar."
+  },
+  "fr": {
+    "journal.offer.count.one": "{count} entrée de journal",
+    "journal.offer.count.other": "{count} entrées de journal",
+    "journal.offer.form.name": "Journal de cigares",
+    "journal.offer.post.meaning": "Ce code sert à quelque chose que cette page ne peut pas recevoir.",
+    "journal.offer.post.form": "Ce code demande un formulaire que cette page ne sait pas remplir."
+  },
+  "hi": {
+    "journal.offer.count.one": "{count} जर्नल प्रविष्टि",
+    "journal.offer.count.other": "{count} जर्नल प्रविष्टियाँ",
+    "journal.offer.form.name": "सिगार जर्नल",
+    "journal.offer.post.meaning": "यह कोड किसी ऐसी चीज़ के लिए है जिसे यह पेज स्वीकार नहीं कर सकता।",
+    "journal.offer.post.form": "यह कोड ऐसा फ़ॉर्म माँगता है जिसे यह पेज नहीं भर सकता।"
+  },
+  "id": {
+    "journal.offer.count.one": "{count} entri jurnal",
+    "journal.offer.count.other": "{count} entri jurnal",
+    "journal.offer.form.name": "Jurnal cerutu",
+    "journal.offer.post.meaning": "Kode ini untuk sesuatu yang tidak dapat diterima halaman ini.",
+    "journal.offer.post.form": "Kode ini meminta formulir yang tidak dapat diisi di halaman ini."
+  },
+  "it": {
+    "journal.offer.count.one": "{count} voce del diario",
+    "journal.offer.count.other": "{count} voci del diario",
+    "journal.offer.form.name": "Diario dei sigari",
+    "journal.offer.post.meaning": "Questo codice è per qualcosa che questa pagina non può ricevere.",
+    "journal.offer.post.form": "Questo codice chiede un modulo che questa pagina non sa compilare."
+  },
+  "ja": {
+    "journal.offer.count.one": "ジャーナルの記録 {count} 件",
+    "journal.offer.count.other": "ジャーナルの記録 {count} 件",
+    "journal.offer.form.name": "シガージャーナル",
+    "journal.offer.post.meaning": "このコードは、このページでは受け取れないもののためのものです。",
+    "journal.offer.post.form": "このコードが求めるフォームは、このページでは記入できません。"
+  },
+  "ko": {
+    "journal.offer.count.one": "저널 기록 {count}개",
+    "journal.offer.count.other": "저널 기록 {count}개",
+    "journal.offer.form.name": "시가 저널",
+    "journal.offer.post.meaning": "이 코드는 이 페이지가 받을 수 없는 것을 위한 것입니다.",
+    "journal.offer.post.form": "이 코드가 요구하는 양식은 이 페이지에서 작성할 수 없습니다."
+  },
+  "pt": {
+    "journal.offer.count.one": "{count} entrada do diário",
+    "journal.offer.count.other": "{count} entradas do diário",
+    "journal.offer.form.name": "Diário de charutos",
+    "journal.offer.post.meaning": "Este código é para algo que esta página não pode receber.",
+    "journal.offer.post.form": "Este código pede um formulário que esta página não consegue preencher."
+  },
+  "ru": {
+    "journal.offer.count.one": "{count} запись в журнале",
+    "journal.offer.count.other": "Записей в журнале: {count}",
+    "journal.offer.form.name": "Сигарный журнал",
+    "journal.offer.post.meaning": "Этот код предназначен для того, что эта страница принять не может.",
+    "journal.offer.post.form": "Этот код требует форму, которую эта страница заполнить не может."
+  },
+  "tr": {
+    "journal.offer.count.one": "{count} günlük kaydı",
+    "journal.offer.count.other": "{count} günlük kaydı",
+    "journal.offer.form.name": "Puro günlüğü",
+    "journal.offer.post.meaning": "Bu kod, bu sayfanın alamayacağı bir şey için.",
+    "journal.offer.post.form": "Bu kod, bu sayfanın dolduramayacağı bir form istiyor."
+  },
+  "zh": {
+    "journal.offer.count.one": "{count} 篇日志记录",
+    "journal.offer.count.other": "{count} 篇日志记录",
+    "journal.offer.form.name": "雪茄日志",
+    "journal.offer.post.meaning": "此代码对应的内容本页无法接收。",
+    "journal.offer.post.form": "此代码要求的表单本页无法填写。"
+  }
+}

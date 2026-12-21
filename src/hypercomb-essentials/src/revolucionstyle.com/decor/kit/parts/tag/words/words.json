@@ -1,0 +1,72 @@
+{
+  "en": {
+    "journal.tag.label": "a paper tag",
+    "journal.tag.hint": "A slip of manila with a word on it. Press it to stand it up as chosen, or let it lie again.",
+    "journal.tag.choose": "Choose the tag, or let it go"
+  },
+  "ja": {
+    "journal.tag.label": "紙のタグ",
+    "journal.tag.hint": "言葉をひとつ書いたマニラ紙の札。押すと選んだしるしに立ち上がり、もう一度押すとまた横たわります。",
+    "journal.tag.choose": "タグを選ぶ、または外す"
+  },
+  "zh": {
+    "journal.tag.label": "一张纸签",
+    "journal.tag.hint": "一张写着一个词的马尼拉纸签。按下它，它会立起来表示已选；再按一次，它又躺下。",
+    "journal.tag.choose": "选中这张纸签，或放下它"
+  },
+  "es": {
+    "journal.tag.label": "una etiqueta de papel",
+    "journal.tag.hint": "Una tira de papel manila con una palabra. Púlsala para ponerla en pie como elegida, o para que vuelva a reposar.",
+    "journal.tag.choose": "Elegir la etiqueta o soltarla"
+  },
+  "ar": {
+    "journal.tag.label": "بطاقة ورقية",
+    "journal.tag.hint": "قصاصة من ورق المانيلا عليها كلمة. اضغطها لتنتصب مختارةً، أو لتعود فتستلقي.",
+    "journal.tag.choose": "اختر البطاقة أو اتركها"
+  },
+  "pt": {
+    "journal.tag.label": "uma etiqueta de papel",
+    "journal.tag.hint": "Uma tira de papel manilha com uma palavra. Pressione para levantá-la como escolhida, ou para que volte a deitar-se.",
+    "journal.tag.choose": "Escolher a etiqueta ou soltá-la"
+  },
+  "fr": {
+    "journal.tag.label": "une étiquette de papier",
+    "journal.tag.hint": "Une bande de papier kraft portant un mot. Appuyez pour la dresser, choisie, ou pour qu’elle se recouche.",
+    "journal.tag.choose": "Choisir l’étiquette, ou la laisser"
+  },
+  "de": {
+    "journal.tag.label": "ein Papieranhänger",
+    "journal.tag.hint": "Ein Streifen Manilapapier mit einem Wort darauf. Drücken stellt ihn als gewählt auf, noch einmal legt ihn wieder hin.",
+    "journal.tag.choose": "Den Anhänger wählen oder loslassen"
+  },
+  "ko": {
+    "journal.tag.label": "종이 꼬리표",
+    "journal.tag.hint": "낱말 하나가 적힌 마닐라지 꼬리표. 누르면 선택된 표시로 일어서고, 다시 누르면 도로 눕습니다.",
+    "journal.tag.choose": "꼬리표를 고르거나 놓기"
+  },
+  "ru": {
+    "journal.tag.label": "бумажная бирка",
+    "journal.tag.hint": "Полоска манильской бумаги со словом. Нажмите, чтобы поднять её как выбранную, или чтобы она снова легла.",
+    "journal.tag.choose": "Выбрать бирку или отпустить её"
+  },
+  "hi": {
+    "journal.tag.label": "एक काग़ज़ी टैग",
+    "journal.tag.hint": "मनीला काग़ज़ की एक पर्ची जिस पर एक शब्द लिखा है। दबाएँ तो यह चुनी हुई होकर खड़ी हो जाती है, फिर दबाएँ तो फिर लेट जाती है।",
+    "journal.tag.choose": "टैग चुनें, या छोड़ दें"
+  },
+  "id": {
+    "journal.tag.label": "sebuah label kertas",
+    "journal.tag.hint": "Secarik kertas manila bertuliskan satu kata. Tekan untuk menegakkannya sebagai pilihan, atau agar ia berbaring lagi.",
+    "journal.tag.choose": "Pilih label ini, atau lepaskan"
+  },
+  "tr": {
+    "journal.tag.label": "bir kâğıt etiket",
+    "journal.tag.hint": "Üzerinde bir sözcük olan manila kâğıdından bir şerit. Basınca seçilmiş olarak dikilir, yeniden basınca yine yatar.",
+    "journal.tag.choose": "Etiketi seç ya da bırak"
+  },
+  "it": {
+    "journal.tag.label": "un cartellino di carta",
+    "journal.tag.hint": "Una striscia di carta manila con sopra una parola. Premila per alzarla come scelta, o perché torni a giacere.",
+    "journal.tag.choose": "Scegli il cartellino, o lascialo"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "kind": "choice-list",
+  "word": "burn",
+  "values": [
+    { "id": "razor-even" },
+    { "id": "even" },
+    { "id": "a-little-wavy" },
+    { "id": "canoed" },
+    { "id": "needed-relighting" }
+  ]
+}

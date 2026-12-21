@@ -1,6 +1,13 @@
 # Open entry pools: posting from the leader's domain
 
-**Status, 2026-11-25: DESIGN, fourth draft, approved to build. Nothing in this document is built yet.** Two
+**Status, 2026-12-18: BUILT in the tree. The text below is the design as approved on 2026-11-25 (fourth
+draft), kept as written; where it says "new" or "changes", read "built".** The app half is
+`hypercomb-essentials/src/pools/open-entries.ts`, `open-entries-flows.ts`, `open-entries-leader.ts`,
+`open-entries-panel.ts` and `open-entries-forms.ts`; the host half is `putEntryMember` in
+`hypercomb-relay/blossom-worker/worker.js`. Two features hand in an entry form: recipe
+(`recipe/recipe.queen.ts`) and the cigar journal (`revolucionstyle.com/journal/offer/journal-offer.drone.ts`).
+Those files were read on 2026-12-18; the table under "What changes in the app" was not re-checked row by
+row. This line says what is in the source, not what is deployed on any host. Two
 drafts were attacked by independent readers against the code, and every finding was checked by a second
 reader; what each round changed is at the end. The changes made after the second round, and the owner's
 changes below, have not themselves been attacked on paper: the build's own review covers them.

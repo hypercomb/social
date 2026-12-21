@@ -1,0 +1,86 @@
+{
+  "en": {
+    "journal.band.label": "a cigar band",
+    "journal.band.hint": "A band slipped off a cigar and kept: the house's, or a maker's.",
+    "journal.band.turn": "Turn the band over",
+    "journal.band.said": "Cigar band: {name}"
+  },
+  "ja": {
+    "journal.band.label": "シガーバンド",
+    "journal.band.hint": "シガーから外して取っておいたバンド。ハウスのものか、メーカーのものです。",
+    "journal.band.turn": "バンドを裏返す",
+    "journal.band.said": "シガーバンド：{name}"
+  },
+  "zh": {
+    "journal.band.label": "一枚雪茄环标",
+    "journal.band.hint": "从雪茄上取下并留存的环标：本店的，或某个制造商的。",
+    "journal.band.turn": "把环标翻过来",
+    "journal.band.said": "雪茄环标：{name}"
+  },
+  "es": {
+    "journal.band.label": "una anilla de puro",
+    "journal.band.hint": "Una anilla quitada de un puro y guardada: la de la casa o la de un fabricante.",
+    "journal.band.turn": "Dar la vuelta a la anilla",
+    "journal.band.said": "Anilla de puro: {name}"
+  },
+  "ar": {
+    "journal.band.label": "حلقة سيجار",
+    "journal.band.hint": "حلقة نُزعت عن سيجار واحتُفظ بها: حلقة الدار أو حلقة أحد الصانعين.",
+    "journal.band.turn": "اقلب الحلقة",
+    "journal.band.said": "حلقة سيجار: {name}"
+  },
+  "pt": {
+    "journal.band.label": "uma anilha de charuto",
+    "journal.band.hint": "Uma anilha tirada de um charuto e guardada: a da casa ou a de um fabricante.",
+    "journal.band.turn": "Virar a anilha",
+    "journal.band.said": "Anilha de charuto: {name}"
+  },
+  "fr": {
+    "journal.band.label": "une bague de cigare",
+    "journal.band.hint": "Une bague ôtée d'un cigare et gardée : celle de la maison, ou celle d'un fabricant.",
+    "journal.band.turn": "Retourner la bague",
+    "journal.band.said": "Bague de cigare : {name}"
+  },
+  "de": {
+    "journal.band.label": "eine Zigarrenbinde",
+    "journal.band.hint": "Eine von einer Zigarre abgezogene und aufbewahrte Binde: die des Hauses oder die eines Herstellers.",
+    "journal.band.turn": "Die Binde umdrehen",
+    "journal.band.said": "Zigarrenbinde: {name}"
+  },
+  "ko": {
+    "journal.band.label": "시가 밴드",
+    "journal.band.hint": "시가에서 벗겨 간직해 둔 밴드입니다. 하우스의 것이거나 제조사의 것입니다.",
+    "journal.band.turn": "밴드 뒤집기",
+    "journal.band.said": "시가 밴드: {name}"
+  },
+  "ru": {
+    "journal.band.label": "сигарное кольцо",
+    "journal.band.hint": "Кольцо, снятое с сигары и сохранённое: кольцо дома или кольцо производителя.",
+    "journal.band.turn": "Перевернуть кольцо",
+    "journal.band.said": "Сигарное кольцо: {name}"
+  },
+  "hi": {
+    "journal.band.label": "सिगार का बैंड",
+    "journal.band.hint": "सिगार से उतारकर सँभाला गया बैंड: घर का, या किसी निर्माता का।",
+    "journal.band.turn": "बैंड को पलटें",
+    "journal.band.said": "सिगार का बैंड: {name}"
+  },
+  "id": {
+    "journal.band.label": "sebuah cincin cerutu",
+    "journal.band.hint": "Cincin yang dilepas dari cerutu lalu disimpan: milik rumah, atau milik seorang pembuat.",
+    "journal.band.turn": "Balikkan cincinnya",
+    "journal.band.said": "Cincin cerutu: {name}"
+  },
+  "tr": {
+    "journal.band.label": "bir puro bandı",
+    "journal.band.hint": "Bir purodan çıkarılıp saklanan bant: evin ya da bir üreticinin.",
+    "journal.band.turn": "Bandı ters çevir",
+    "journal.band.said": "Puro bandı: {name}"
+  },
+  "it": {
+    "journal.band.label": "un anello da sigaro",
+    "journal.band.hint": "Un anello sfilato da un sigaro e conservato: quello della casa o quello di un produttore.",
+    "journal.band.turn": "Girare l'anello",
+    "journal.band.said": "Anello da sigaro: {name}"
+  }
+}

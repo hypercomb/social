@@ -19,9 +19,15 @@
 //   • order ascending, unset sorts last; that is the only stacking lever
 //   • a surface that self-portals to document.body is left where it moved to
 //   • remove() from the registry cascades the node out of the DOM
+//
+// And the body marks the Angular shells set in app.ts: the active view mode,
+// and `hc-view-covered` with the canvas neutralised under a full-surface view
+// (coverUnderViews, at the foot of this file).
 
 import { SHELL_SURFACE_REGISTRY_KEY } from '@hypercomb/runtime/shell-surface-registry'
 import type { ShellSurface, ShellSurfaceRegistry } from '@hypercomb/runtime/shell-surface-registry'
+import { VIEW_MODE_KEY, isTransientMode } from '@hypercomb/runtime/view-mode'
+import type { ViewModeService } from '@hypercomb/runtime/view-mode'
 
 /** Surfaces the shim mounted, by name. Survivors are reused, never rebuilt. */
 const mounted = new Map<string, HTMLElement>()
@@ -170,4 +176,67 @@ export const mountSurfaces = (): SurfaceReport => {
   // well past first paint. The registry announces every change.
   registry.addEventListener('change', () => render(registry))
   return surfaceReport()
+}
+
+// ── the view a surface opens over the hexagons ───────────────────────────────
+//
+// The other half of what the Angular shells do in app.ts: mirror the active
+// view mode (runtime view-mode.ts) onto <body> — `hc-view-<mode>`, plus the
+// generic `hc-view-covered` under every full-surface view — and neutralise the
+// Pixi canvas under the covered class. Without it a view opened on this host
+// (the journal's scene, a website, a deck) drew UNDER the reparented canvas
+// (#pixi-host is fixed at z-index 59989 with a pointer-events:auto canvas):
+// the hexagons bled over it and ate its clicks, and the visitor cover and the
+// approach, which read the covered class, never saw it come up.
+
+/** The one canvas-suppression rule, as the shells compile it from
+ *  hypercomb-shared/styles/_canvas-suppress.scss with
+ *  `@include suppress-canvas-under('.hc-view-covered')`. This host compiles no
+ *  stylesheet of its own, so it writes the compiled rule; surfaces.spec.ts
+ *  compiles the mixin and fails when the two disagree. Visibility and the
+ *  canvas's pointer-events, never display:none: the renderer is sized to the
+ *  host, and a 0×0 host corrupts its scale. */
+export const COVERED_CANVAS_RULE =
+  'body.hc-view-covered #pixi-host,body.hc-view-covered #pixi-host canvas{visibility:hidden !important;pointer-events:none !important}'
+
+const COVERED_RULE_ID = 'hc-view-covered-rule'
+
+/** Put the active mode on `body` exactly as the Angular shells do: every
+ *  previous `hc-view-*` class goes (modes are open-ended), the current mode's
+ *  class comes, and `hc-view-covered` when the mode takes the whole surface. */
+export const markViewMode = (body: HTMLElement, mode: string): void => {
+  for (const name of [...body.classList]) {
+    if (name.startsWith('hc-view-')) body.classList.remove(name)
+  }
+  body.classList.add(`hc-view-${mode}`)
+  if (isTransientMode(mode)) body.classList.add('hc-view-covered')
+}
+
+/** Whether <body> already follows the service: one listener, ever. */
+let followed = false
+
+/**
+ * Keep <body> marked with the active view, from now on, and write the
+ * canvas-suppression rule once. Bound through whenReady, so a service that
+ * registers after this call is still followed. Idempotent: a second call
+ * neither writes a second rule nor binds a second listener.
+ */
+export const coverUnderViews = (): void => {
+  if (!document.getElementById(COVERED_RULE_ID)) {
+    const style = document.createElement('style')
+    style.id = COVERED_RULE_ID
+    style.textContent = COVERED_CANVAS_RULE
+    document.head.appendChild(style)
+  }
+  const ioc = window.ioc
+  if (!ioc || followed) return
+  followed = true
+  const follow = (viewMode: ViewModeService): void => {
+    const mark = (): void => markViewMode(document.body, viewMode.mode)
+    viewMode.addEventListener('change', mark)
+    mark()
+  }
+  const now = ioc.get<ViewModeService>(VIEW_MODE_KEY)
+  if (now) follow(now)
+  else ioc.whenReady<ViewModeService>(VIEW_MODE_KEY, follow)
 }

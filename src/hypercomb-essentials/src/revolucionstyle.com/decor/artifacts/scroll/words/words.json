@@ -1,0 +1,72 @@
+{
+  "en": {
+    "journal.scroll.label": "a parchment scroll",
+    "journal.scroll.hint": "Press the page to write on it; press a roller to roll it up; press the ribbon to turn the page.",
+    "journal.scroll.folio": "{page} / {pages}"
+  },
+  "ja": {
+    "journal.scroll.label": "羊皮紙の巻物",
+    "journal.scroll.hint": "ページを押すと書き込めます。軸を押すと巻き上げ、リボンを押すとページをめくります。",
+    "journal.scroll.folio": "{page} / {pages}"
+  },
+  "zh": {
+    "journal.scroll.label": "一卷羊皮纸卷轴",
+    "journal.scroll.hint": "按纸页即可书写；按卷轴可将它卷起；按丝带可翻到下一页。",
+    "journal.scroll.folio": "{page} / {pages}"
+  },
+  "es": {
+    "journal.scroll.label": "un rollo de pergamino",
+    "journal.scroll.hint": "Pulsa la hoja para escribir en ella; pulsa un rodillo para enrollarla; pulsa la cinta para pasar la página.",
+    "journal.scroll.folio": "{page} / {pages}"
+  },
+  "ar": {
+    "journal.scroll.label": "لفافة من الرق",
+    "journal.scroll.hint": "اضغط على الصفحة لتكتب عليها، واضغط على إحدى البكرتين لتلفّها، واضغط على الشريط لتقلب الصفحة.",
+    "journal.scroll.folio": "{page} / {pages}"
+  },
+  "pt": {
+    "journal.scroll.label": "um rolo de pergaminho",
+    "journal.scroll.hint": "Toque na folha para escrever nela; toque num rolo para enrolá-la; toque na fita para virar a página.",
+    "journal.scroll.folio": "{page} / {pages}"
+  },
+  "fr": {
+    "journal.scroll.label": "un rouleau de parchemin",
+    "journal.scroll.hint": "Appuyez sur la feuille pour y écrire, sur un rouleau pour l’enrouler, sur le ruban pour tourner la page.",
+    "journal.scroll.folio": "{page} / {pages}"
+  },
+  "de": {
+    "journal.scroll.label": "eine Pergamentrolle",
+    "journal.scroll.hint": "Auf das Blatt drücken, um darauf zu schreiben; auf eine Rolle drücken, um es aufzurollen; auf das Band drücken, um umzublättern.",
+    "journal.scroll.folio": "{page} / {pages}"
+  },
+  "ko": {
+    "journal.scroll.label": "양피지 두루마리",
+    "journal.scroll.hint": "종이를 누르면 글을 쓸 수 있고, 축을 누르면 말아 올리며, 리본을 누르면 페이지를 넘깁니다.",
+    "journal.scroll.folio": "{page} / {pages}"
+  },
+  "ru": {
+    "journal.scroll.label": "пергаментный свиток",
+    "journal.scroll.hint": "Нажмите на лист, чтобы писать на нём; на валик — чтобы свернуть его; на ленту — чтобы перевернуть страницу.",
+    "journal.scroll.folio": "{page} / {pages}"
+  },
+  "hi": {
+    "journal.scroll.label": "चर्मपत्र का एक लपेटा हुआ पत्र",
+    "journal.scroll.hint": "लिखने के लिए पन्ने को दबाएँ; लपेटने के लिए किसी बेलन को दबाएँ; पन्ना पलटने के लिए फ़ीते को दबाएँ।",
+    "journal.scroll.folio": "{page} / {pages}"
+  },
+  "id": {
+    "journal.scroll.label": "sebuah gulungan perkamen",
+    "journal.scroll.hint": "Tekan lembarnya untuk menulis; tekan salah satu gulungan untuk menggulungnya; tekan pitanya untuk membalik halaman.",
+    "journal.scroll.folio": "{page} / {pages}"
+  },
+  "tr": {
+    "journal.scroll.label": "bir parşömen tomarı",
+    "journal.scroll.hint": "Yazmak için sayfaya, sarmak için bir merdaneye, sayfayı çevirmek için kurdeleye basın.",
+    "journal.scroll.folio": "{page} / {pages}"
+  },
+  "it": {
+    "journal.scroll.label": "un rotolo di pergamena",
+    "journal.scroll.hint": "Premi il foglio per scriverci; premi un rullo per arrotolarlo; premi il nastro per voltare pagina.",
+    "journal.scroll.folio": "{page} / {pages}"
+  }
+}

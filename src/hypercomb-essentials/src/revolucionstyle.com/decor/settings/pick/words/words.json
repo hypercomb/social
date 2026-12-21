@@ -1,0 +1,114 @@
+{
+  "en": {
+    "journal.setting-pick.label": "The room",
+    "journal.setting-pick.hint": "Choose the room this journal stands in",
+    "journal.setting-pick.choose": "Choose the room",
+    "journal.setting-pick.title": "Which room?",
+    "journal.setting-pick.ask": "Rooms this journal can stand in",
+    "journal.setting-pick.chosen": "The journal now stands in: {room}"
+  },
+  "ja": {
+    "journal.setting-pick.label": "部屋",
+    "journal.setting-pick.hint": "このジャーナルを置く部屋を選ぶ",
+    "journal.setting-pick.choose": "部屋を選ぶ",
+    "journal.setting-pick.title": "どの部屋にしますか？",
+    "journal.setting-pick.ask": "このジャーナルを置ける部屋",
+    "journal.setting-pick.chosen": "ジャーナルの部屋: {room}"
+  },
+  "zh": {
+    "journal.setting-pick.label": "房间",
+    "journal.setting-pick.hint": "选择这本日志所在的房间",
+    "journal.setting-pick.choose": "选择房间",
+    "journal.setting-pick.title": "选哪个房间？",
+    "journal.setting-pick.ask": "这本日志可以放在的房间",
+    "journal.setting-pick.chosen": "日志现在所在的房间：{room}"
+  },
+  "es": {
+    "journal.setting-pick.label": "La sala",
+    "journal.setting-pick.hint": "Elige la sala en la que está este diario",
+    "journal.setting-pick.choose": "Elegir la sala",
+    "journal.setting-pick.title": "¿Qué sala?",
+    "journal.setting-pick.ask": "Salas en las que puede estar este diario",
+    "journal.setting-pick.chosen": "El diario está ahora en: {room}"
+  },
+  "ar": {
+    "journal.setting-pick.label": "الغرفة",
+    "journal.setting-pick.hint": "اختر الغرفة التي توضع فيها هذه اليوميات",
+    "journal.setting-pick.choose": "اختر الغرفة",
+    "journal.setting-pick.title": "أي غرفة؟",
+    "journal.setting-pick.ask": "الغرف التي يمكن أن توضع فيها هذه اليوميات",
+    "journal.setting-pick.chosen": "اليوميات الآن في: {room}"
+  },
+  "pt": {
+    "journal.setting-pick.label": "A sala",
+    "journal.setting-pick.hint": "Escolha a sala onde este diário fica",
+    "journal.setting-pick.choose": "Escolher a sala",
+    "journal.setting-pick.title": "Qual sala?",
+    "journal.setting-pick.ask": "Salas onde este diário pode ficar",
+    "journal.setting-pick.chosen": "O diário agora está em: {room}"
+  },
+  "fr": {
+    "journal.setting-pick.label": "La pièce",
+    "journal.setting-pick.hint": "Choisir la pièce où se trouve ce journal",
+    "journal.setting-pick.choose": "Choisir la pièce",
+    "journal.setting-pick.title": "Quelle pièce ?",
+    "journal.setting-pick.ask": "Les pièces où ce journal peut se trouver",
+    "journal.setting-pick.chosen": "Le journal se trouve maintenant dans : {room}"
+  },
+  "de": {
+    "journal.setting-pick.label": "Der Raum",
+    "journal.setting-pick.hint": "Den Raum wählen, in dem dieses Journal steht",
+    "journal.setting-pick.choose": "Raum wählen",
+    "journal.setting-pick.title": "Welcher Raum?",
+    "journal.setting-pick.ask": "Räume, in denen dieses Journal stehen kann",
+    "journal.setting-pick.chosen": "Das Journal steht jetzt in: {room}"
+  },
+  "ko": {
+    "journal.setting-pick.label": "방",
+    "journal.setting-pick.hint": "이 저널을 둘 방을 고릅니다",
+    "journal.setting-pick.choose": "방 고르기",
+    "journal.setting-pick.title": "어느 방으로 할까요?",
+    "journal.setting-pick.ask": "이 저널을 둘 수 있는 방",
+    "journal.setting-pick.chosen": "저널의 방: {room}"
+  },
+  "ru": {
+    "journal.setting-pick.label": "Комната",
+    "journal.setting-pick.hint": "Выбрать комнату, в которой лежит этот журнал",
+    "journal.setting-pick.choose": "Выбрать комнату",
+    "journal.setting-pick.title": "Какая комната?",
+    "journal.setting-pick.ask": "Комнаты, в которых может лежать этот журнал",
+    "journal.setting-pick.chosen": "Журнал теперь здесь: {room}"
+  },
+  "hi": {
+    "journal.setting-pick.label": "कमरा",
+    "journal.setting-pick.hint": "वह कमरा चुनें जिसमें यह जर्नल रखा है",
+    "journal.setting-pick.choose": "कमरा चुनें",
+    "journal.setting-pick.title": "कौन सा कमरा?",
+    "journal.setting-pick.ask": "कमरे जिनमें यह जर्नल रखा जा सकता है",
+    "journal.setting-pick.chosen": "जर्नल अब यहाँ है: {room}"
+  },
+  "id": {
+    "journal.setting-pick.label": "Ruangan",
+    "journal.setting-pick.hint": "Pilih ruangan tempat jurnal ini berada",
+    "journal.setting-pick.choose": "Pilih ruangan",
+    "journal.setting-pick.title": "Ruangan yang mana?",
+    "journal.setting-pick.ask": "Ruangan tempat jurnal ini bisa berada",
+    "journal.setting-pick.chosen": "Jurnal kini berada di: {room}"
+  },
+  "tr": {
+    "journal.setting-pick.label": "Oda",
+    "journal.setting-pick.hint": "Bu günlüğün durduğu odayı seç",
+    "journal.setting-pick.choose": "Odayı seç",
+    "journal.setting-pick.title": "Hangi oda?",
+    "journal.setting-pick.ask": "Bu günlüğün durabileceği odalar",
+    "journal.setting-pick.chosen": "Günlük artık şurada: {room}"
+  },
+  "it": {
+    "journal.setting-pick.label": "La stanza",
+    "journal.setting-pick.hint": "Scegli la stanza in cui si trova questo diario",
+    "journal.setting-pick.choose": "Scegli la stanza",
+    "journal.setting-pick.title": "Quale stanza?",
+    "journal.setting-pick.ask": "Le stanze in cui può stare questo diario",
+    "journal.setting-pick.chosen": "Il diario ora è in: {room}"
+  }
+}
