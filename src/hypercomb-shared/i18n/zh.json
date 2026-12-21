@@ -8060,5 +8060,10 @@
   "journal.chrome.page": "以页面阅读",
   "journal.chrome.up": "返回{place}",
   "journal.scene.example.page": "把这条记录显示为一页，不进房间也能阅读和书写",
-  "journal.stamp.posted-published": "已发布到日志。"
+  "journal.stamp.posted-published": "已发布到日志。",
+  "journal.writing.done": "完成",
+  "journal.writing.line-down": "下移",
+  "journal.writing.line-up": "上移",
+  "journal.writing.offered": "建议",
+  "journal.writing.rail": "添加到页面"
 }

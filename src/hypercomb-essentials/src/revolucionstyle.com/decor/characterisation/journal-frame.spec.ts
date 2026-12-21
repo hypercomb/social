@@ -371,12 +371,13 @@ describe('the surface', () => {
     expect(world.host?.querySelector('.hc-journal-scene-choices')).not.toBeNull()
     look()
 
-    // Today's hundred and thirty-one rules, counting each selector of a list,
+    // Today's hundred and fifty-one rules, counting each selector of a list,
     // each rule inside an @media and each keyframe stop: re-cut after Wave 3
     // (the picker's answers are the kit's cards, W3-R04; the wall's row is
     // the one wall card under its band, W3-R12; the drawer's pull is pushed
-    // in by a tap, MS2 defect 4).
-    expect(Object.keys(rules(TODAY_CSS))).toHaveLength(131)
+    // in by a tap, MS2 defect 4), and again for the answers as rows of a list
+    // and the writing box's rail and offered rows (D-45).
+    expect(Object.keys(rules(TODAY_CSS))).toHaveLength(151)
     expect(seen(moments)).toEqual(rules(TODAY_CSS))
   })
 })
@@ -581,7 +582,7 @@ const TODAY_CSS = `
 #hc-journal-scene-host .hc-journal-scene-writing::placeholder{color:transparent}
 #hc-journal-scene-host .hc-journal-scene-writing::selection{color:transparent;background:transparent}
 #hc-journal-scene-host .hc-journal-scene-writing-lines{position:absolute;z-index:3;margin:0;padding:0;box-sizing:border-box;overflow:visible;background:transparent;cursor:text;touch-action:none;user-select:none;-webkit-user-select:none;color:#31241a;font-kerning:normal;font-variant-ligatures:common-ligatures;transform-origin:0 0;transition:transform 360ms cubic-bezier(0.2,0.7,0.2,1)}
-#hc-journal-scene-host .hc-journal-scene-writing-lines .leaf{position:absolute;inset:0;overflow:hidden;-webkit-text-stroke-width:var(--hc-writing-pen,0px)}
+#hc-journal-scene-host .hc-journal-scene-writing-lines .leaf{position:absolute;inset:0;clip-path:inset(0 -1em);-webkit-text-stroke-width:var(--hc-writing-pen,0px)}
 #hc-journal-scene-host .hc-journal-scene-writing-lines .row{position:absolute;left:0;right:0;white-space:pre;text-align:start}
 #hc-journal-scene-host .hc-journal-scene-writing-lines .chosen{background:rgba(184,147,63,0.32)}
 #hc-journal-scene-host .hc-journal-scene-writing-lines .caret{position:relative;display:inline-block;width:0;height:1em;vertical-align:-0.18em;margin-inline-end:-0.0625em;border-inline-start:0.0625em solid #31241a;animation:hc-journal-caret 1.06s steps(1) infinite}
@@ -623,6 +624,9 @@ const TODAY_CSS = `
 .hc-journal-picker-next{--hc-turn:0deg;--hc-rise:-0.75rem;scale:1.04;z-index:2;padding-inline-end:3.125rem;box-shadow:inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
 .hc-journal-picker-next::after{content:"\\21B5";position:absolute;bottom:0.5rem;inset-inline-end:1.625rem;font:600 0.8125rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--journal-ink-quiet,#74603f)}
 .hc-journal-picker-use{background-color:var(--journal-plate,#fffdf7);background-image:repeating-linear-gradient(180deg,transparent 0 1.3125rem,color-mix(in srgb,var(--journal-hairline,#b8933f) 50%,transparent) 1.3125rem 1.375rem);background-position:0 0.4rem;font:italic 400 0.9375rem/1.4 "Segoe Script","Bradley Hand","Snell Roundhand","Apple Chancery","Brush Script MT","Source Serif 4","Iowan Old Style",Georgia,serif;font-size:1.0625rem;color:var(--journal-ink-loud,#31241a)}
+.hc-journal-picker-row,.hc-journal-picker-nearest .hc-journal-picker-row{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0.25rem;padding-block:0.5rem 0.25rem;padding-inline:0}
+.hc-journal-picker-row .hc-journal-picker-option,.hc-journal-picker-nearest .hc-journal-picker-row .hc-journal-picker-option{display:flex;align-items:center;justify-content:flex-start;box-sizing:border-box;width:100%;min-width:0;min-height:3rem;margin:0;padding:0.5rem 1rem;text-align:start;transform:none!important;rotate:none!important;scale:none!important;animation:hc-journal-picker-fade 130ms linear backwards;animation-delay:0ms}
+.hc-journal-picker-heading{transform:none}
 .hc-journal-picker-quiet{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .hc-journal-picker-option.hc-journal-picker-flight{position:absolute;z-index:5;margin:0;pointer-events:none;animation:none;transform:none;background-color:var(--journal-plate,#fffdf7);background-image:linear-gradient(160deg,var(--journal-plate,#fffdf7) 0%,var(--journal-plate,#fffdf7) 48%,color-mix(in srgb,var(--journal-plate,#fffdf7) 45%,var(--journal-sunk,#efe7d6)) 100%);box-shadow:inset 0 0 0 0.25rem var(--journal-plate,#fffdf7),inset 0 0 0 0.375rem var(--journal-gilt,#8b651b),0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
 @keyframes hc-journal-picker-in{from{opacity:0;transform:perspective(60rem) rotateX(28deg) scale(0.22)}}
@@ -647,6 +651,20 @@ const TODAY_CSS = `
 @media (prefers-reduced-motion:reduce){.hc-journal-picker-next{--hc-turn:calc(var(--hc-lie,0deg) * var(--hc-lie-scale,1));--hc-rise:0rem;--hc-lean-x:0deg;--hc-lean-y:0deg;scale:none}}
 @media (prefers-reduced-motion:reduce){.hc-journal-picker-option{animation:hc-journal-picker-fade 130ms linear backwards;animation-delay:0ms}}
 @media (prefers-reduced-motion:reduce){.hc-journal-picker-flight{display:none}}
+#hc-journal-scene-host .hc-journal-writing-rail{position:absolute;z-index:5;inset-block:0;inset-inline-start:0;box-sizing:border-box;width:var(--hc-writing-rail,4.75rem);display:flex;flex-direction:column;align-items:stretch;margin:0;padding:0.25rem;background:var(--journal-plate);border-inline-end:0.0625rem solid var(--journal-sunk)}
+#hc-journal-scene-host .hc-journal-writing-rail .hc-journal-writing-rail-things{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;align-items:stretch;gap:0.25rem;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+#hc-journal-scene-host .hc-journal-writing-rail button{flex:none;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.125rem;min-height:3rem;margin:0;padding:0.25rem 0;border:0;border-radius:var(--hc-radius-card,0.1875rem);background:none;color:var(--journal-ink-plain);font:italic 400 0.875rem/1.4 "Source Serif 4","Iowan Old Style",Georgia,serif;text-align:center;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#hc-journal-scene-host .hc-journal-writing-rail button:hover,#hc-journal-scene-host .hc-journal-writing-rail button:active{background:var(--journal-sunk);color:var(--journal-ink-loud)}
+#hc-journal-scene-host .hc-journal-writing-rail button svg{flex:none;width:2rem;height:2rem;border-radius:50%;background:var(--journal-sunk);color:var(--journal-ink-loud)}
+#hc-journal-scene-host .hc-journal-writing-rail button span{display:block;max-width:100%;overflow-wrap:anywhere;line-height:1.15}
+#hc-journal-scene-host .hc-journal-writing-rail .hc-journal-writing-rail-foot{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:0.25rem;padding-top:0.25rem;border-top:0.0625rem solid var(--journal-sunk)}
+#hc-journal-scene-host .hc-journal-writing-rail .hc-journal-writing-rail-foot button{font:400 1rem/1.55 "Source Serif 4","Iowan Old Style",Georgia,serif;background:var(--journal-sunk)}
+#hc-journal-scene-host .hc-journal-writing-rail .hc-journal-writing-rail-foot .hc-journal-writing-rail-done{grid-column:1 / -1;background:var(--journal-ink-loud);color:var(--journal-plate);font:600 0.8125rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+#hc-journal-scene-host .hc-journal-writing-rail .hc-journal-writing-rail-foot .hc-journal-writing-rail-done:hover,#hc-journal-scene-host .hc-journal-writing-rail .hc-journal-writing-rail-foot .hc-journal-writing-rail-done:active{background:var(--journal-ink-plain);color:var(--journal-plate)}
+#hc-journal-scene-host .hc-journal-writing-offers{position:absolute;z-index:5;inset-inline:calc(var(--hc-writing-rail,4.75rem) + 0.5rem) 0.5rem;bottom:0;max-width:24rem;box-sizing:border-box;display:flex;flex-direction:column;margin:0;padding:0;max-height:45%;overflow-y:auto;overscroll-behavior:contain;background:var(--journal-plate);border:0.0625rem solid var(--journal-sunk);border-radius:var(--hc-radius-card,0.1875rem);filter:drop-shadow(0 0.25rem 0.5rem rgba(49,36,26,0.22))}
+#hc-journal-scene-host .hc-journal-writing-offers[hidden]{display:none}
+#hc-journal-scene-host .hc-journal-writing-offers button{flex:none;box-sizing:border-box;display:flex;align-items:center;width:100%;min-height:3rem;margin:0;padding:0.25rem 1rem;border:0;border-bottom:0.0625rem solid var(--journal-sunk);background:none;color:var(--journal-ink-loud);font:400 1rem/1.55 "Source Serif 4","Iowan Old Style",Georgia,serif;text-align:start;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#hc-journal-scene-host .hc-journal-writing-offers button:first-child,#hc-journal-scene-host .hc-journal-writing-offers button:hover,#hc-journal-scene-host .hc-journal-writing-offers button:active{background:var(--journal-sunk)}
 `
 
 type Rules = Record<string, Record<string, string>>

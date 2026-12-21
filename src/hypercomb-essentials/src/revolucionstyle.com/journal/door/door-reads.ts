@@ -21,6 +21,16 @@
 // still taken, a cigar kept in the catalog. One list, so no surface keeps its
 // own.
 //
+// A VISITOR'S DESK IS THEIRS FOR THE VISIT (D-44, jwize 2026-12-21: "Build
+// it"). The shell a visitor is served keeps everything in the page's own
+// memory (hypercomb-web setup/memory-filesystem.ts): nothing it writes
+// reaches the publisher's page or any host, and a refresh drops it. So on
+// that shell the desk is used as anywhere: the pen writes, a seal is set
+// down, a cigar is chosen. Only what would SEND is refused there
+// (`JOURNAL_SENDING_PRESSES`): a post. A shell started read-only that does
+// not wear the visitor mark still refuses every writing press, since what
+// its store is cannot be told from here.
+//
 // Light on purpose: it brings nothing but the visitor mark's reader, so the
 // kit, the catalog and the seams can ask it without bringing the door's
 // standing (door-standing.ts: the root, the mount, the lights) with it.
@@ -40,6 +50,11 @@ export const JOURNAL_WRITING_PRESSES = Object.freeze([
 export type JournalWritingPress = typeof JOURNAL_WRITING_PRESSES[number]
 
 const WRITING: ReadonlySet<string> = new Set(JOURNAL_WRITING_PRESSES)
+
+/** The presses that send what was written somewhere else. A visitor's desk refuses these and no other. */
+export const JOURNAL_SENDING_PRESSES = Object.freeze(['post'] as const)
+
+const SENDING: ReadonlySet<string> = new Set(JOURNAL_SENDING_PRESSES)
 
 /** What the answer reads. Left out, the live shell's. */
 export interface JournalReadsDeps {
@@ -64,7 +79,19 @@ export function journalReadsOnly(deps: JournalReadsDeps = {}): boolean {
   try { return (deps.visitor ?? isPublishedVisitorShell)() || (deps.readOnly ?? journalStartedReadOnly)() } catch { return true }
 }
 
-/** Is a press refused here: a writing press, on a shell that only reads. A reading press is never refused. */
+/**
+ * Is this the shell a visitor is served: what is written here stays in the
+ * page's memory for the visit. A shell whose mark cannot be read is not.
+ */
+export function journalVisitorsDesk(deps: JournalReadsDeps = {}): boolean {
+  try { return (deps.visitor ?? isPublishedVisitorShell)() } catch { return false }
+}
+
+/**
+ * Is a press refused here. A reading press never is. On a visitor's desk only
+ * a sending press is; on any other shell that only reads, every writing press.
+ */
 export function journalDoorRefuses(press: string, deps: JournalReadsDeps = {}): boolean {
-  return WRITING.has(press) && journalReadsOnly(deps)
+  if (!WRITING.has(press) || !journalReadsOnly(deps)) return false
+  return journalVisitorsDesk(deps) ? SENDING.has(press) : true
 }

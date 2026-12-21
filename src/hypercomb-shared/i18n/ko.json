@@ -8060,5 +8060,10 @@
   "journal.chrome.page": "페이지로 읽기",
   "journal.chrome.up": "{place}(으)로 돌아가기",
   "journal.scene.example.page": "기록을 방 없이 읽고 쓸 수 있는 페이지로 보여 줍니다",
-  "journal.stamp.posted-published": "일지에 게시했습니다."
+  "journal.stamp.posted-published": "일지에 게시했습니다.",
+  "journal.writing.done": "완료",
+  "journal.writing.line-down": "아래로",
+  "journal.writing.line-up": "위로",
+  "journal.writing.offered": "추천",
+  "journal.writing.rail": "페이지에 추가"
 }

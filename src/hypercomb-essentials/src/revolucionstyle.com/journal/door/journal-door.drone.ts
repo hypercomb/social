@@ -22,7 +22,7 @@
 
 import { Drone } from '@hypercomb/core'
 import { watchJournalDoor } from './door-landing.js'
-import { journalReadsOnly } from './door-reads.js'
+import { journalReadsOnly, journalVisitorsDesk } from './door-reads.js'
 
 const DRONE_KEY = '@revolucionstyle.com/JournalDoorDrone'
 
@@ -45,11 +45,12 @@ export class JournalDoorDrone extends Drone {
 
   protected override deps = {}
   protected override listens: string[] = ['preview:mode']
-  protected override emits: string[] = ['view:open-for-tile', 'keymap:hold', 'keymap:release', 'activity:log']
+  protected override emits: string[] = ['view:open-for-tile', 'keymap:hold', 'keymap:release', 'activity:log', 'loader:activate']
 
   readonly #door: () => boolean
   readonly #watch: () => () => void
   #stop: (() => void) | null = null
+  #woke = false
 
   constructor(options: JournalDoorDroneOptions = {}) {
     super()
@@ -65,6 +66,16 @@ export class JournalDoorDrone extends Drone {
     try { door = this.#door() } catch { door = false }
     if (door) {
       this.#stop ??= this.own(this.#watch())
+      // A VISITOR'S DESK IS USED (D-44): the arrival plan brought only what
+      // the first view draws, and left the catalog and the journal's own
+      // services asleep. A desk the visitor writes on needs them, so the rest
+      // of the package is woken once, as an approach wakes it. Never said as
+      // the hive's own approach (`reason: 'hive'`), which would bring the
+      // shell's chrome up: in the journal you stay in the journal.
+      if (!this.#woke && journalVisitorsDesk()) {
+        this.#woke = true
+        this.emitEffect('loader:activate', { reason: 'journal-desk' })
+      }
       return
     }
     this.#stop?.()

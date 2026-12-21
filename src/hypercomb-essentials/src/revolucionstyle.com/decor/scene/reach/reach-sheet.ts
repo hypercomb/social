@@ -117,6 +117,8 @@ ${SCOPE} .${HANDLE_CLASS}[data-outline="pill"]{border-radius:${RADIUS.pill}}
 ${SCOPE} .${HANDLE_CLASS}[data-pad]{pointer-events:auto;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:${shadow(0, look)}}
 ${SCOPE} .${HANDLE_CLASS}[data-pad][data-portable]{cursor:grab}
 ${SCOPE} .${HANDLE_CLASS}:focus-visible,${SCOPE} .${HANDLE_CLASS}[data-held]{${focusRingCased(look)}}
+${SCOPE} .${HANDLE_CLASS}[data-said]::after{content:attr(data-said);position:absolute;left:50%;bottom:calc(100% + ${rem(SPACE.xs)});transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:14rem;padding:${rem(SPACE.xs)} ${rem(SPACE.sm)};border-radius:${RADIUS.control};background:${lookVar('plate')};color:${lookVar('inkLoud')};font:${fontOf('caption')};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;filter:${outlineShadow('rest', look)};opacity:0;pointer-events:none;transition:opacity ${state} linear}
+${SCOPE} .${HANDLE_CLASS}[data-said][data-over]::after{opacity:1}
 ${SCOPE} .${LIFTS_CLASS}{position:absolute;inset:0;z-index:0;pointer-events:none}
 ${SCOPE} .${LIFT_CLASS}{position:absolute;border-radius:${RADIUS.round};background:radial-gradient(closest-side,${shadow(FALL.alpha, look)},${shadow(0, look)});opacity:0;transform:translate(${rem(FALL.x / 3)},${rem(FALL.y / 3)}) scale(.92);transition:opacity ${state} ${arrive},transform ${state} ${arrive}}
 ${SCOPE} .${LIFT_CLASS}[data-up]{opacity:1;transform:translate(${rem(FALL.x)},${rem(FALL.y)}) scale(1.04)}

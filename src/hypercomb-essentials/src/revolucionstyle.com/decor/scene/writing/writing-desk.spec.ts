@@ -357,7 +357,7 @@ describe('the box shows what the sheet will paint', () => {
     expect([...lines.querySelectorAll('.row')].every(row => row.parentElement?.classList.contains('leaf'))).toBe(true)
     expect(folio(host)).toBe(`${set.pages} / ${set.pages}`)
     const sheet = host.querySelector('style[data-journal-sheet="writing"]')?.textContent ?? ''
-    expect(sheet).toMatch(/\.leaf\{position:absolute;inset:0;overflow:hidden;/)
+    expect(sheet).toMatch(/\.leaf\{position:absolute;inset:0;clip-path:inset\(0 -1em\);/)
     // Nothing laid behind the lines: no plate, no shadow, no paper of the box's own.
     expect(sheet).not.toMatch(/::before|box-shadow|lifted/)
     expect(sheet).toMatch(/hc-journal-scene-writing-lines\{[^}]*background:transparent/)

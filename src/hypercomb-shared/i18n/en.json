@@ -8035,5 +8035,10 @@
   "journal.chrome.page": "Read it as a page",
   "journal.chrome.up": "Back to {place}",
   "journal.scene.example.page": "Shows the entry as a page, read and written without the room",
-  "journal.stamp.posted-published": "Published."
+  "journal.stamp.posted-published": "Published.",
+  "journal.writing.done": "Done",
+  "journal.writing.line-down": "Move down",
+  "journal.writing.line-up": "Move up",
+  "journal.writing.offered": "Suggestions",
+  "journal.writing.rail": "Add to the page"
 }

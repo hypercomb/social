@@ -718,6 +718,8 @@ export function sealDecor(spec: SealSpec): DecorArtifactV2<Record<string, never>
     hint: spec.hint,
     hintKey: spec.hintKey,
     aspect: spec.aspect,
+    // What stands for it in a list: the picture its die presses.
+    glyph: spec.device,
     role: 'seal',
     schema: {},
     // A seal stands still until it is pressed.

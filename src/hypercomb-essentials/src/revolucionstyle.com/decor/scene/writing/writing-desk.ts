@@ -74,6 +74,7 @@ import {
   deskTypeset, writingFont, writingLetterBoxes, writingLineAt, writingOffsetAt, writingPieces, writingRowEnd, writingRunsAt, writingXOf,
   type WritingLine, type WritingPage, type WritingTypeset,
 } from './writing-lines.js'
+import { WritingAids, aidsRailWide, type WritingAid, type WritingAidWords } from './writing-aids.js'
 import { en as ENGLISH } from './words/words.json'
 
 /** The scene a desk writes in. */
@@ -90,6 +91,10 @@ export interface WritingScene {
   written(name: string): string | undefined
   /** Keep an artifact's words on its tile. */
   keep(name: string, text: string): Promise<void>
+  /** The things in the room that tell a page something, for the box's rail
+   *  and what it offers (writing-aids.ts). Left out, or none: the box stands
+   *  alone, on the sheet where it lies. */
+  aids?(name: string): readonly WritingAid[]
 }
 
 // ── its words ─────────────────────────────────────────────────────────
@@ -99,6 +104,11 @@ export const WRITING_KEYS = {
   invite: 'journal.writing.invite',
   called: 'journal.writing.called',
   folio: 'journal.writing.folio',
+  rail: 'journal.writing.rail',
+  offered: 'journal.writing.offered',
+  up: 'journal.writing.line-up',
+  down: 'journal.writing.line-down',
+  done: 'journal.writing.done',
 } as const
 
 const fill = (text: string, params?: Record<string, string | number>): string =>
@@ -216,8 +226,46 @@ export function nearerSheet(
   }
 }
 
+/**
+ * Where a sheet drawn at `spot` is brought so its page fills the screen
+ * (D-45: the text editor is full screen): as large as fits beside the rail
+ * (`inset`, at the leading edge) within the margin, its page in the middle of
+ * that room, its hand (`hand.drawn` where it lies) never under `hand.least`.
+ * Answers the sheet's spot and its page there; null where the
+ * sheet has no page to fill it with.
+ */
+export function fullSheet(
+  spot: DecorSpot,
+  shape: { readonly x: number; readonly y: number },
+  page: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number },
+  screen: { readonly width: number; readonly seen: number; readonly margin: number; readonly inset: number },
+  hand?: { readonly drawn: number; readonly least: number },
+): { readonly spot: DecorSpot; readonly page: Box } | null {
+  const tall = spot.width * (shape.y / shape.x)
+  const wide = (page.right - page.left) * spot.width, high = (page.bottom - page.top) * tall
+  const roomWide = screen.width - screen.inset - 2 * screen.margin, roomHigh = screen.seen - 2 * screen.margin
+  if (!(wide > 0) || !(high > 0) || !(roomWide > 0) || !(roomHigh > 0)) return null
+  // As large as fits, and never a hand under the smallest text: a page that
+  // cannot fit at that hand starts at the room's leading edge and its top.
+  const least = hand && hand.drawn > 0 ? hand.least / hand.drawn : 0
+  const by = Math.max(Math.min(roomWide / wide, roomHigh / high), least)
+  const width = wide * by, height = high * by
+  const left = screen.inset + screen.margin + Math.max(0, (roomWide - width) / 2)
+  const top = screen.margin + Math.max(0, (roomHigh - height) / 2)
+  const across = spot.width * by, down = tall * by
+  return {
+    page: { left, top, width, height },
+    spot: { x: left - page.left * across + across / 2, y: top - page.top * down + down / 2, width: across },
+  }
+}
+
+/** The room left around a sheet that fills the screen, in rem: the paper's own edge shows past its page. */
+export const FULL_MARGIN_REM = 1
+
 export class WritingDesk {
   readonly #scene: WritingScene
+  /** The rail and what is offered, while the pen is down and the room has aids. */
+  #aids: WritingAids | null = null
   #box: HTMLTextAreaElement | null = null
   /** The tool that asked to write, while the box it asked for is open. */
   #tool: string | null = null
@@ -291,6 +339,14 @@ export class WritingDesk {
     this.#lines = lines
     host.appendChild(box)
     host.appendChild(lines)
+    const aids = this.#scene.aids?.(name) ?? []
+    if (aids.length) {
+      const said: WritingAidWords = {
+        rail: writingWord(WRITING_KEYS.rail), offered: writingWord(WRITING_KEYS.offered),
+        up: writingWord(WRITING_KEYS.up), down: writingWord(WRITING_KEYS.down), done: writingWord(WRITING_KEYS.done),
+      }
+      this.#aids = new WritingAids(host, box, aids, said, () => box.blur())
+    }
     document.addEventListener('selectionchange', this.#selection)
     globalThis.visualViewport?.addEventListener('resize', this.#viewport)
     stage.still(name, true)
@@ -325,7 +381,13 @@ export class WritingDesk {
     // brought near, where the stage can bring it.
     const rem = remPx()
     const hand = set.size * Math.min(lies.width / set.measure, line / set.line)
-    const near = stage.bring
+    const screenWide = host.clientWidth || innerWidth
+    // With the rail up the editor is the whole screen: the sheet fills it.
+    const railWide = aidsRailWide(screenWide, rem)
+    this.#aids?.stand(railWide)
+    const near = stage.bring && this.#aids
+      ? fullSheet(spot, shape, page, { width: screenWide, seen: seenDown(host), margin: FULL_MARGIN_REM * rem, inset: railWide }, { drawn: hand, least: SMALLEST_TEXT_REM * rem })
+      : stage.bring
       ? nearerSheet(spot, shape, page, hand, {
         width: host.clientWidth || innerWidth,
         seen: seenDown(host),
@@ -447,6 +509,8 @@ export class WritingDesk {
     document.removeEventListener('selectionchange', this.#selection)
     globalThis.visualViewport?.removeEventListener('resize', this.#viewport)
     this.#pressed = null
+    this.#aids?.drop()
+    this.#aids = null
     this.#lines?.remove()
     this.#lines = null
     this.#box = null
@@ -702,7 +766,7 @@ const WRITING_CSS = `
 #hc-journal-scene-host .hc-journal-scene-writing::placeholder{color:transparent}
 #hc-journal-scene-host .hc-journal-scene-writing::selection{color:transparent;background:transparent}
 #hc-journal-scene-host .${LINES_CLASS}{position:absolute;z-index:3;margin:0;padding:0;box-sizing:border-box;overflow:visible;background:transparent;cursor:text;touch-action:none;user-select:none;-webkit-user-select:none;color:${LOOK.inkLoud};font-kerning:normal;font-variant-ligatures:common-ligatures;transform-origin:0 0;transition:transform ${MOTION.depth}ms ${easeCss(EASE.arrive)}}
-#hc-journal-scene-host .${LINES_CLASS} .leaf{position:absolute;inset:0;overflow:hidden;-webkit-text-stroke-width:var(--hc-writing-pen,0px)}
+#hc-journal-scene-host .${LINES_CLASS} .leaf{position:absolute;inset:0;clip-path:inset(0 -1em);-webkit-text-stroke-width:var(--hc-writing-pen,0px)}
 #hc-journal-scene-host .${LINES_CLASS} .row{position:absolute;left:0;right:0;white-space:pre;text-align:start}
 #hc-journal-scene-host .${LINES_CLASS} .chosen{background:${rgba(LOOK.hairline, 0.32)}}
 #hc-journal-scene-host .${LINES_CLASS} .caret{position:relative;display:inline-block;width:0;height:1em;vertical-align:-0.18em;margin-inline-end:-0.0625em;border-inline-start:0.0625em solid ${LOOK.inkLoud};animation:hc-journal-caret 1.06s steps(1) infinite}
