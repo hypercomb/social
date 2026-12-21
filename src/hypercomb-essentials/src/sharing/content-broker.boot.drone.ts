@@ -3027,6 +3027,8 @@ export class ContentBrokerDrone extends Drone {
    *  change of room, secret or membership. Runs once, at boot, as soon as
    *  the mesh is registered. */
   #subscribeBroadcastWithRetry = (attempts: number): void => {
+    // The page is gone (a closed window, a test's torn-down document): nothing left to wait for.
+    if (typeof window === 'undefined') return
     const mesh = this.#getMesh()
     if (!mesh?.subscribe) {
       if (attempts >= 50) return
@@ -3618,6 +3620,8 @@ export class ContentBrokerDrone extends Drone {
 
   #resolveMyPubkeyWithRetry = async (attempts: number): Promise<void> => {
     if (this.#myPubkey) return
+    // The page is gone (a closed window, a test's torn-down document): nothing left to wait for.
+    if (typeof window === 'undefined') return
     const signer = this.#getSigner()
     if (signer?.getPublicKeyHex) {
       try {
