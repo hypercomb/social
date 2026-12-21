@@ -5377,7 +5377,7 @@
   "root.why.unvouched": "नहीं लिया गया: वह रूट यहाँ कभी अपनाया नहीं गया, वह डिफ़ॉल्ट नहीं है, और यह डोमेन उसे नहीं परोसता।",
   "root.why.failed": "नहीं लिया गया, और कुछ नहीं बदला: {detail}",
   "default-entry.open-as": "इस होस्ट को इस रूप में खोलें",
-  "default-entry.switch-back": "पेज के नीचे मोबाइल · डेस्कटॉप से कभी भी बदलें, या पते में ?root जोड़ें।",
+  "default-entry.switch-back": "बाद में बदलने के लिए root mobile या root desktop टाइप करें, या पते में ?root जोड़ें।",
   "default-entry.opening": "{name} खुल रहा है…",
   "default-entry.opening-files": "{name} खुल रहा है… {files} फ़ाइलें",
   "default-entry.view.mobile": "मोबाइल",

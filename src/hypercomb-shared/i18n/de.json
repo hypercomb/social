@@ -5377,7 +5377,7 @@
   "root.why.unvouched": "Nicht übernommen: Diese Wurzel wurde hier nie übernommen, sie ist nicht der Standard, und diese Domain liefert sie nicht aus.",
   "root.why.failed": "Nicht übernommen, und nichts hat sich geändert: {detail}",
   "default-entry.open-as": "Diesen Host öffnen als",
-  "default-entry.switch-back": "Wechsle jederzeit mit Mobil · Desktop unten auf der Seite oder hänge ?root an die Adresse an.",
+  "default-entry.switch-back": "Zum späteren Wechseln tippe root mobile oder root desktop, oder hänge ?root an die Adresse an.",
   "default-entry.opening": "{name} wird geöffnet…",
   "default-entry.opening-files": "{name} wird geöffnet… {files} Dateien",
   "default-entry.view.mobile": "Mobil",

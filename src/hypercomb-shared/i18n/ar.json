@@ -5377,7 +5377,7 @@
   "root.why.unvouched": "لم يؤخذ: ذلك الجذر لم يُتبنَّ هنا قط، وليس الافتراضي، ولا يقدّمه هذا النطاق.",
   "root.why.failed": "لم يؤخذ، ولم يتغيّر شيء: {detail}",
   "default-entry.open-as": "اختر طريقة فتح هذا المضيف",
-  "default-entry.switch-back": "يمكنك التبديل في أي وقت عبر الجوال · سطح المكتب أسفل الصفحة، أو بإضافة ?root إلى العنوان.",
+  "default-entry.switch-back": "للتبديل لاحقًا، اكتب root mobile أو root desktop، أو أضف ?root إلى العنوان.",
   "default-entry.opening": "جارٍ فتح {name}…",
   "default-entry.opening-files": "جارٍ فتح {name}… الملفات: {files}",
   "default-entry.view.mobile": "الجوال",

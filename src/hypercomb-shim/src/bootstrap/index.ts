@@ -29,9 +29,8 @@
 import { hideHostPanel, showHostPanel } from './host-panel'
 import { hideHostsDoor, showHostsDoor } from './hosts-door'
 import { rootIsAsked } from '@hypercomb/runtime/root-ask'
-import { hostDefaultEntry, hostEnterDesktop } from './default-entry'
-import { hostStandsAlone, readHostView, showViewSwitch, viewAskedBy, writeHostView, type HostView } from './host-view'
-import { installedPackageSig } from './replicate'
+import { hostDefaultEntry } from './default-entry'
+import { hostStandsAlone, readHostView, viewAskedBy, writeHostView, type HostView } from './host-view'
 import { registerManagedPublish } from './managed-publish'
 import { hostRootScreen } from './root-screen'
 
@@ -101,23 +100,12 @@ export const boot = (context: BootstrapContext = {}): Acquisition => {
   // The view this browser chose, read once per boot (host-view.ts).
   let chosen: Promise<HostView | null> | null = null
   const view = (): Promise<HostView | null> => (chosen ??= readHostView())
-  // A press on the switch: keep the choice, and start the page again in that view.
-  const press = (next: HostView): void => {
-    void writeHostView(next).then(() => {
-      if (next === 'mobile') location.reload()
-      else void hostEnterDesktop(context.cacheImportMap, context.words)
-    })
-  }
-  // On the host's own page the view in effect is mobile; over a running package it is desktop.
-  const offerSwitch = async (current: HostView): Promise<void> => {
-    if (current === 'desktop' || installedPackageSig() || await view()) showViewSwitch(current, press)
-  }
   return {
     // The console and the door are the same place: only one of them is up.
-    prompt: () => { hideHostsDoor(); showHostPanel(); void offerSwitch('mobile') },
-    dismiss: () => { hideHostPanel(); showHostsDoor(); void offerSwitch('desktop') },
+    prompt: () => { hideHostsDoor(); showHostPanel() },
+    dismiss: () => { hideHostPanel(); showHostsDoor() },
     rootScreen: async () => {
-      // `?root=mobile` (the `root mobile` word) is the switch's press from the address: no screen, no package.
+      // `?root=mobile` (the `root mobile` word) chooses the host's own view from the address: no screen, no package.
       if (viewAskedBy(location.search) === 'mobile') {
         await writeHostView('mobile')
         chosen = Promise.resolve('mobile')
@@ -128,7 +116,7 @@ export const boot = (context: BootstrapContext = {}): Acquisition => {
       await hostRootScreen(context.cacheImportMap, context.words)
     },
     defaultEntry: async () => {
-      await hostDefaultEntry(rootAsked, await view(), () => { chosen = Promise.resolve('mobile'); showViewSwitch('mobile', press) }, context.cacheImportMap, context.words)
+      await hostDefaultEntry(rootAsked, await view(), () => { chosen = Promise.resolve('mobile') }, context.cacheImportMap, context.words)
     },
     standsAlone: async () => hostStandsAlone(await view()),
   }

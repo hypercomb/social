@@ -5377,7 +5377,7 @@
   "root.why.unvouched": "No tomada: esa raíz nunca se adoptó aquí, no es la predeterminada y este dominio no la sirve.",
   "root.why.failed": "No tomada, y no cambió nada: {detail}",
   "default-entry.open-as": "Abrir este host como",
-  "default-entry.switch-back": "Cambia cuando quieras con móvil · escritorio al pie de la página, o añade ?root a la dirección.",
+  "default-entry.switch-back": "Para cambiar más tarde, escribe root mobile o root desktop, o añade ?root a la dirección.",
   "default-entry.opening": "Abriendo {name}…",
   "default-entry.opening-files": "Abriendo {name}… {files} archivos",
   "default-entry.view.mobile": "Móvil",

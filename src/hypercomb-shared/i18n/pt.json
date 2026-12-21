@@ -5377,7 +5377,7 @@
   "root.why.unvouched": "Não usada: essa raiz nunca foi adotada aqui, não é a padrão e este domínio não a serve.",
   "root.why.failed": "Não usada, e nada mudou: {detail}",
   "default-entry.open-as": "Abrir este host como",
-  "default-entry.switch-back": "Troque quando quiser com celular · desktop no rodapé da página, ou adicione ?root ao endereço.",
+  "default-entry.switch-back": "Para trocar depois, digite root mobile ou root desktop, ou adicione ?root ao endereço.",
   "default-entry.opening": "Abrindo {name}…",
   "default-entry.opening-files": "Abrindo {name}… {files} arquivos",
   "default-entry.view.mobile": "Celular",

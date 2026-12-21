@@ -5377,7 +5377,7 @@
   "root.why.unvouched": "가져오지 않음: 그 루트는 여기서 채택된 적이 없고, 기본값도 아니며, 이 도메인이 제공하지도 않습니다.",
   "root.why.failed": "가져오지 않았고 아무것도 바뀌지 않았습니다: {detail}",
   "default-entry.open-as": "이 호스트를 열 방식을 고르세요",
-  "default-entry.switch-back": "페이지 아래쪽의 모바일 · 데스크톱으로 언제든 바꾸거나, 주소에 ?root를 붙이세요.",
+  "default-entry.switch-back": "나중에 바꾸려면 root mobile 또는 root desktop을 입력하거나, 주소에 ?root를 붙이세요.",
   "default-entry.opening": "{name} 여는 중…",
   "default-entry.opening-files": "{name} 여는 중… 파일 {files}개",
   "default-entry.view.mobile": "모바일",
