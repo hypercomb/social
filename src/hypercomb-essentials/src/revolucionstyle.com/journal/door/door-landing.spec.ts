@@ -41,6 +41,8 @@ function hive(over: Partial<JournalDoorLandingDeps> = {}, entries: ReadonlySet<s
   const state = { here: ['cigar-journal'] as string[], mode: JOURNAL_VIEW }
   const faces: Array<{ at: string[]; face: JournalDoorFaceLike & { opened: number } }> = []
   const deps: JournalDoorLandingDeps = {
+    // These pin a door that asks for its wall first; the live door opens on the desk (D-43, the first test).
+    wallFirst: true,
     standing: standingOf(),
     here: () => state.here,
     mode: () => state.mode,
@@ -63,6 +65,15 @@ function hive(over: Partial<JournalDoorLandingDeps> = {}, entries: ReadonlySet<s
 }
 
 describe('the door\'s landing', () => {
+  it('a door opens on the desk: with no wall asked for first, no face is laid and nothing is watched (D-43)', async () => {
+    const { deps, faces, walk } = hive({ wallFirst: undefined })
+    const stop = watchJournalDoor(deps)
+    await settle()
+    await walk(['cigar-journal'])
+    expect(faces).toHaveLength(0)
+    stop()
+  })
+
   it('at a writer\'s own door\'s root the door\'s wall is the journal\'s face, laid over the room', async () => {
     const { deps, faces } = hive()
     const stop = watchJournalDoor(deps)
@@ -232,7 +243,7 @@ describe('the live landing, with the wall\'s own face', () => {
       open: { history, bytes: { getResource: async () => null }, notice: text => said.push(text), say: word => word },
       face: { zone: () => ZONE, read: async zone => { asked.push(zone); return { zone, groups } }, say: word => word },
     })
-    const stop = watchJournalDoor({ ...deps, standing: standingOf() })
+    const stop = watchJournalDoor({ ...deps, standing: standingOf(), wallFirst: true })
     return { lineage, asked, said, stop, forget }
   }
 
@@ -375,7 +386,7 @@ describe('which cards open here', () => {
       open: { history: doorHistory(), bytes: { getResource: async () => null }, notice: () => undefined, say: word => word },
       face: { zone: () => 'door.example', read: async zone => ({ zone, groups }), say: word => word },
     })
-    const stop = watchJournalDoor({ ...deps, standing: standingOf() })
+    const stop = watchJournalDoor({ ...deps, standing: standingOf(), wallFirst: true })
     await settle()
     await settle()
     const host = document.getElementById(JOURNAL_DOOR_HOST_ID)!

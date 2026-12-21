@@ -36,6 +36,11 @@
 //   - The door's wall reads only the door's own zone (door-face-read.ts);
 //     nothing here reads anything else.
 //
+// D-43 (jwize, 2026-12-20, "Open the desk"): a door opens on the DESK. The
+// wall is laid over it on arrival only where the landing is handed
+// `wallFirst`; the live door is not, so everything above describes a door
+// that asks for its wall first. The desk's stamp opens the wall either way.
+//
 // The watcher is pure over its deps; the live ones are the hive's view mode,
 // its lineage, and the door face itself.
 
@@ -69,6 +74,12 @@ export interface JournalDoorLandingDeps {
   isEntry(at: readonly string[]): Promise<boolean>
   /** The door's wall for the journal at `at`, laid over its room: it can be left. */
   face(at: readonly string[]): JournalDoorFaceLike
+  /**
+   * Is the wall laid as the journal's face on arrival. Left out, it is not:
+   * the desk opens (D-43, jwize 2026-12-20: "Open the desk"), and the wall is
+   * reached from the desk, by its stamp.
+   */
+  readonly wallFirst?: boolean
 }
 
 type ViewModeShape = EventTarget & { mode?: string }
@@ -187,6 +198,8 @@ export function liveJournalDoorLanding(options: JournalDoorLandingOptions = {}):
  */
 export function watchJournalDoor(deps: JournalDoorLandingDeps = liveJournalDoorLanding()): () => void {
   if (!deps.standing(deps.here()).door) return () => undefined
+  // A door opens on the desk; the wall is laid over it only where the door asks for that.
+  if (!deps.wallFirst) return () => undefined
   /** The face laid, and the place it was laid for. */
   let shown: { at: readonly string[]; key: string; face: JournalDoorFaceLike } | null = null
   /** The journal whose face the visitor left: not laid again while they stay in it. */
