@@ -279,7 +279,8 @@ if (!contentOnly) {
 //
 // The interesting failure is the SPA fallback again (checks 4 and 9): a
 // redirect to / or a 200 of text/html means the rewrite ate the address.
-// An honest 404 is a host that has no packages yet — a warning, not a fail.
+// An honest 404, or an empty listing, is a host that has no packages yet — a
+// warning, not a fail.
 let floorListed = false   // check 11 reads it: does this host list at all?
 {
   const meaning = 'host:packages'
@@ -299,9 +300,18 @@ let floorListed = false   // check 11 reads it: does this host list at all?
     const entries = body.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
     const wellFormed = entries.length > 0 && entries.every(e => /^\d{8}$/.test(e) || SIG_RE.test(e))
     floorListed = wellFormed
-    record(wellFormed, 'serves the packages pool at its address',
-      `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} at ${path}, ${type || '(no content-type)'}`,
-      'the listing is one entry name per line — 8-digit marker names or 64-hex members — and nothing else')
+    // AN EMPTY LISTING IS A HOST THAT OFFERS NO PACKAGES — the same fact as the
+    // honest 404, said the quiet way (2026-09-25: a public pool with nothing in
+    // it answers 200 and no entries; hypercomb-runtime host-packages.ts stops
+    // its walk there). A warning, like the 404 below, never a fail.
+    if (entries.length === 0) {
+      record(null, 'serves the packages pool at its address', `an empty listing at ${path}, ${type || '(no content-type)'}`,
+        'this host offers no packages yet — fine for a shell host; a node cannot install from it')
+    } else {
+      record(wellFormed, 'serves the packages pool at its address',
+        `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} at ${path}, ${type || '(no content-type)'}`,
+        'the listing is one entry name per line — 8-digit marker names or 64-hex members — and nothing else')
+    }
     const fresh = cache.includes('no-store') || cache.includes('max-age=0') || cache.includes('no-cache')
     record(fresh ? true : null, 'the pool listing is not hard-cached', cache || '(no cache-control)',
       'a pool GROWS — cache the listing and every client stops at the head it first saw; set no-store on the pool directory')
