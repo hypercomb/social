@@ -30,6 +30,13 @@
 //     pointer's press does: the cigar draws, the pen asks to write. A stage
 //     that can be asked to press a thing by name (`press`) is asked instead.
 //
+// WHAT A THING OFFERS TO DO BY NAME (kit/decor.ts `DecorAct`: choose a reach
+// on the stamp's card, take a puff) is offered to the keys as it says it
+// should be: while the keys are on a thing, the acts it can do now hang under
+// it as paper tags, in its own words, the next stops after it. Enter does
+// one, as the press it stands for would; an act that can no longer be done
+// is taken away, and the keys go back to the thing.
+//
 // Escape otherwise steps back, as it always has (seams/lifecycle.ts): the
 // answers close, the pen is put down, or the scene is left. Wherever the keys
 // were when a panel or the pen took them, they come back there.
@@ -80,7 +87,8 @@ import {
   REACH_KEYS, pressableByRole, reachOrder, reachRoute, reachStep, type ReachKey, type ReachRoute,
 } from './reach-routes.js'
 import {
-  DROP_CLASS, HANDLE_CLASS, LIFTS_CLASS, LIFT_CLASS, QUIET_CLASS, REACH_CLASS, TARGET_CLASS, TARGET_WORDS_CLASS, reachSheet,
+  ACTS_CLASS, ACT_CLASS, DROP_CLASS, HANDLE_CLASS, LIFTS_CLASS, LIFT_CLASS, QUIET_CLASS, REACH_CLASS, TARGET_CLASS, TARGET_WORDS_CLASS,
+  reachSheet,
 } from './reach-sheet.js'
 import { reachSaid, reachWord, type ReachWordKey } from './reach-words.js'
 
@@ -96,12 +104,25 @@ export interface ReachStage {
   /** Whether a press reaches a thing: the stage hands it to the thing's
    *  `tap`. Today's stage cannot say (CT1); the reach then reads the role. */
   pressable?(name: string): boolean
-  /** Press a thing by name, as a pointer's press on it would. Today's stage
-   *  has no such door (CT1); the reach then hands it a press at the thing's
-   *  middle. */
+  /** Press a thing by name, as a pointer's press on it would (the stage's
+   *  `press`). A stage with no such door is handed a press at the thing's
+   *  middle instead. */
   press?(name: string): unknown
-  /** Less motion. Today's stage has none (CT1, reach-calm.ts). */
+  /** Less motion (the stage's settable `calm`, reach-calm.ts). */
   calm?: boolean
+  /** What a thing offers to do by name (kit/decor.ts `DecorAct`), which a
+   *  frame offers to whoever has no pointer. A stage that cannot say offers
+   *  none. */
+  acts?(name: string): readonly ReachAct[]
+  /** Do one of them, by its key, as the press it stands for would. */
+  act?(name: string, key: string): unknown
+}
+
+/** One thing an artifact offers to do by name, as far as the routes need it. */
+export interface ReachAct {
+  readonly key: string
+  readonly label: string
+  ready?(): boolean
 }
 
 /** What the registry says of an artifact, as far as the routes need it. */
@@ -164,6 +185,10 @@ interface Reached {
   readonly portable: boolean
   readonly handle: HTMLButtonElement
   readonly lift: HTMLElement | null
+  /** The acts it offers, hung under it while the keys are on it. */
+  readonly acts: HTMLElement
+  /** The keys of the acts hung there now, joined. */
+  hung: string
   /** Where it is drawn now, when it is drawn at all. */
   box: ReachBox | null
   /** Where its handle was last laid. */
@@ -217,6 +242,8 @@ export class ReachLayer {
   #hover: string | null = null
   /** The keys are on this thing. */
   #focused: string | null = null
+  /** The thing whose acts hang under it. */
+  #actsFor: string | null = null
   /** Touches a pad hands to the stage, and how far each is moved to land on
    *  the thing's middle. */
   readonly #forwarded = new Map<number, { x: number; y: number }>()
@@ -341,7 +368,13 @@ export class ReachLayer {
         lift.dataset['name'] = name
         this.#lifts.appendChild(lift)
       }
-      found.push({ name, route, label, portable, handle, lift, role, box: null, laid: null })
+      const acts = document.createElement('span')
+      acts.className = ACTS_CLASS
+      acts.dataset['name'] = name
+      acts.setAttribute('role', 'group')
+      acts.setAttribute('aria-label', label)
+      acts.hidden = true
+      found.push({ name, route, label, portable, handle, lift, acts, hung: '', role, box: null, laid: null })
     }
     // In the order the keys reach them, as they stand now.
     const placed = found.map(one => {
@@ -351,7 +384,8 @@ export class ReachLayer {
     })
     for (const { one } of reachOrder(placed)) {
       this.#reached.set(one.name, one)
-      this.#root.appendChild(one.handle)
+      // Its acts are the next stops after it.
+      this.#root.append(one.handle, one.acts)
     }
     for (const name of pages) {
       const edge = document.createElement('div')
@@ -388,6 +422,7 @@ export class ReachLayer {
       if (!box) {
         one.handle.hidden = true
         one.laid = null
+        if (one.name === this.#actsFor) this.#hang(one)
         continue
       }
       one.handle.hidden = false
@@ -395,6 +430,7 @@ export class ReachLayer {
       const pad = !page && needsPad(box, finger)
       const over = page ? this.#margined(box, page)
         : pad ? keptOnSurface(atLeast(box, finger), wide || Infinity, tall || Infinity) : box
+      if (one.name === this.#actsFor) this.#hang(one, over)
       if (sameBox(over, one.laid)) continue
       one.laid = over
       place(one.handle, over)
@@ -495,9 +531,84 @@ export class ReachLayer {
       if (this.#held && onto) this.#setDown(this.#held, onto)
       return
     }
+    if (pressed.classList.contains(ACT_CLASS)) {
+      const owner = this.#reached.get(pressed.dataset['name'] ?? '')
+      const act = pressed.dataset['act']
+      if (owner && act) this.#act(owner, act)
+      return
+    }
     if (event.detail !== 0) return
     const one = this.#reached.get(pressed.dataset['name'] ?? '')
     if (one) this.#press(one)
+  }
+
+  /** Do one act of a thing, as the press it stands for would. Whatever it
+   *  opens gives the keys back to the thing. */
+  #act(one: Reached, key: string): void {
+    this.#returnTo = one.handle
+    try { this.#stage.act?.(one.name, key) } catch (error) { console.warn(`[journal-reach] the act ${key} of ${one.name} failed:`, error) }
+    this.#measure()
+  }
+
+  /**
+   * Hang the acts a thing can do now under it, while the keys are on it: one
+   * paper tag each, in its own words, laid under the thing (over it where the
+   * surface ends first). Built again only when what can be done changed; the
+   * keys stay on the act they were on while it can still be done, and go
+   * back to the thing when it cannot.
+   */
+  #hang(one: Reached, over: ReachBox | null = one.laid): void {
+    const offered = this.#actsFor === one.name && over && typeof this.#stage.acts === 'function'
+      ? this.#readyActs(one.name) : []
+    const hung = offered.map(act => act.key).join('\n')
+    if (hung !== one.hung) {
+      const active = document.activeElement as HTMLElement | null
+      const was = active && one.acts.contains(active) ? active.dataset['act'] ?? null : null
+      one.acts.replaceChildren(...offered.map(act => {
+        const tag = document.createElement('button')
+        tag.type = 'button'
+        tag.className = ACT_CLASS
+        tag.dataset['name'] = one.name
+        tag.dataset['act'] = act.key
+        tag.textContent = reachSaid(act.key, act.label)
+        return tag
+      }))
+      one.hung = hung
+      if (was !== null) {
+        const again = [...one.acts.children].find(tag => (tag as HTMLElement).dataset['act'] === was) as HTMLElement | undefined
+        ;(again ?? one.handle).focus({ preventScroll: true })
+      }
+    }
+    one.acts.hidden = !offered.length
+    if (!offered.length || !over) return
+    const tall = one.acts.offsetHeight
+    const room = this.#host.clientHeight || Infinity
+    const below = over.y + over.height
+    const top = tall && below + tall > room ? Math.max(0, over.y - tall) : below
+    one.acts.style.left = `${over.x}px`
+    one.acts.style.top = `${top}px`
+    one.acts.style.minWidth = `${over.width}px`
+  }
+
+  /** The acts a thing can do now. One that cannot say whether it can is
+   *  taken to be able to. */
+  #readyActs(name: string): readonly ReachAct[] {
+    let acts: readonly ReachAct[] = []
+    try { acts = this.#stage.acts?.(name) ?? [] } catch { acts = [] }
+    return acts.filter(act => {
+      try { return typeof act.ready !== 'function' || act.ready() } catch { return false }
+    })
+  }
+
+  /** The keys came to a thing, or to one of its acts: its acts hang, and
+   *  whatever hung under another thing is taken away. */
+  #hangFor(name: string | null): void {
+    if (name === this.#actsFor) return
+    const was = this.#actsFor ? this.#reached.get(this.#actsFor) : undefined
+    this.#actsFor = name
+    if (was) this.#hang(was)
+    const now = name ? this.#reached.get(name) : undefined
+    if (now) this.#hang(now)
   }
 
   /** What a press does to one thing. */
@@ -701,6 +812,7 @@ export class ReachLayer {
     if (at.classList.contains(HANDLE_CLASS)) this.#measure()
     const name = at.classList.contains(HANDLE_CLASS) ? at.dataset['name'] ?? null : this.#focused
     if (name !== this.#focused) { this.#focused = name; this.#paintLifts() }
+    if (at.classList.contains(HANDLE_CLASS) || at.classList.contains(ACT_CLASS)) this.#hangFor(at.dataset['name'] ?? null)
   }
 
   readonly #focusOut = (event: FocusEvent): void => {
@@ -710,6 +822,8 @@ export class ReachLayer {
     if (this.#root.contains(from)) {
       const stays = !!to && this.#root.contains(to)
       if (!stays) this.#hold(false)
+      // The keys left the desk: nothing hangs.
+      if (!stays) this.#hangFor(null)
       // The keys went anywhere but to a place it can go, with something
       // held: it is put back.
       if (this.#held && !(to instanceof HTMLElement && to.classList.contains(TARGET_CLASS))) this.#putBack(false)
@@ -720,8 +834,12 @@ export class ReachLayer {
       return
     }
     // The keys were in something of the scene's own (the answers, the pen)
-    // and are going nowhere: that thing may be on its way out.
-    if (!to) this.#recover()
+    // and are going nowhere: that thing may be on its way out. Only once it
+    // is gone are they given back: Tab past the frame's last control (the
+    // way out) also goes nowhere, and pulling the keys back there made a
+    // ring of the things after the last press (milestone MS3, N1: after the
+    // humidor's drawer the sheet, the cigar and the seals were never reached).
+    if (!to) this.#recover(from)
   }
 
   /** The hive's shortcuts held while the keys are on the desk, and let go. */
@@ -734,11 +852,14 @@ export class ReachLayer {
   /** Give the keys back where they were before a panel or the pen took them,
    *  once that has gone and left them nowhere. Only for the keys: a hand that
    *  pressed elsewhere is not followed. */
-  #recover(): void {
+  #recover(from?: HTMLElement): void {
     if (!this.#awayInside) return
     const timer = setTimeout(() => {
       off()
       if (!this.#open || !this.#awayInside) return
+      // What the keys left is still there and still shown: they left the
+      // page on purpose, and are not followed.
+      if (from && from.isConnected && !from.hidden && !from.closest('[hidden]')) return
       const active = document.activeElement
       const nowhere = !active || active === document.body || active === document.documentElement || active === this.#host
       if (!nowhere) return

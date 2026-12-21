@@ -138,6 +138,10 @@ async function capture(
     if (open.ok && fixture.arrangement && open.arrangement !== fixture.arrangement) {
       problems.push(`the stage was not handed the arrangement "${fixture.arrangement}" (it was handed ${open.arrangement ?? 'the scene\'s own room'})`)
     }
+    // A fixture that names a room is a still of that room, or no still of it.
+    if (open.ok && fixture.room && open.room !== fixture.room) {
+      problems.push(`the journal was not stood in the room "${fixture.room}" (its stage was made in ${open.room ?? 'no room'})`)
+    }
     if (build === 'eval' && (open.noEvalTables || !open.evalAllowed || policy)) {
       problems.push('the eval page is not a plain evaluating Pixi (no-eval tables, a policy, or eval refused)')
     }

@@ -8056,5 +8056,9 @@
   "journal.wax.initials": "压着 {letters} 的火漆印",
   "journal.wax.label": "一枚火漆印",
   "journal.wax.press": "按下火漆",
-  "journal.cigar.choose": "选择雪茄"
+  "journal.cigar.choose": "选择雪茄",
+  "journal.chrome.page": "以页面阅读",
+  "journal.chrome.up": "返回{place}",
+  "journal.scene.example.page": "把这条记录显示为一页，不进房间也能阅读和书写",
+  "journal.stamp.posted-published": "已发布到日志。"
 }

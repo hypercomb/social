@@ -9,12 +9,16 @@
 //   journal unmark   take that off this tile
 //   journal off      back to the hexagons
 //   journal spread   lay the desk out in full, or back in jwize's composition
+//   journal page     the entry as a page, read and written without the room
 //
 // Each is a thin emitter: the queen says it was asked for, as the effect
 // `journal:<word>`, and the package that owns it answers. Sent with replay, so
 // a bee that sleeps until the effect still hears it when it wakes. The queen
 // answers `new` (the entry tile, journal/entry/entry-create.ts), `here`,
 // `unmark`, `off` and `posts` herself; the wall's own bee answers `wall`;
+// the flat journal's own bee answers `page` (journal/flat/flat-journal.drone.ts),
+// the way in for a screen reader, a low tier, a phone, a shell with no WebGL
+// (W3-12 F24: nothing said it before);
 // the scene's setting seam answers `spread` (scene/seams/setting.ts), which
 // keeps the arrangement on the journal's `setting` tile beside its room,
 // and the queen brings the scene up so it is seen.
@@ -34,7 +38,7 @@
 // Kept apart from the queen so a package that answers one can import the
 // names without loading the queen.
 
-export const JOURNAL_SUB_WORDS = ['new', 'posts', 'wall', 'here', 'unmark', 'off', 'spread'] as const
+export const JOURNAL_SUB_WORDS = ['new', 'posts', 'wall', 'here', 'unmark', 'off', 'spread', 'page'] as const
 
 export type JournalSubWord = typeof JOURNAL_SUB_WORDS[number]
 
@@ -66,6 +70,16 @@ export function journalSubWordAt(): number {
   lastAt = Math.max(Date.now(), lastAt + 1)
   return lastAt
 }
+
+/**
+ * Whether the journal's wall is up over the room, as state (the last word is
+ * replayed to a room made while it is up). The wall says it as it goes up and
+ * as it comes down (journal/wall/wall-mount.ts); the room's frame hears it
+ * and stands hidden and inert under the wall (journal-scene.drone.ts), so no
+ * sliver of the room shows past the wall's edge and nothing in it takes the
+ * keys (W3-12 F2, owed 3). One name, here, for both sides.
+ */
+export const JOURNAL_WALL_COVERS = 'journal-wall:covers'
 
 /** A scene word's English from its fragment, or the key itself where the
  *  fragment holds none. */

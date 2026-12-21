@@ -306,6 +306,9 @@ export const STAMP_CARD_KEYS = Object.freeze({
   busy: 'journal.stamp.busy',
   taking: 'journal.stamp.taking',
   posted: 'journal.stamp.posted',
+  /** Posted to the published journal: the reach is the posting, so it is
+   *  said alone, never "Published (Published)" (W3-12 F22). */
+  postedPublished: 'journal.stamp.posted-published',
   unposted: 'journal.stamp.unposted',
   stays: 'journal.stamp.stays',
   failed: 'journal.stamp.failed',
@@ -347,7 +350,9 @@ export function stampCard(state: StampState, say: StampSay, focus?: StampReach |
   })
   const lineOf = (reach: StampReach): StampLine => lines[STAMP_REACHES.indexOf(reach)]!
   const standing = lineOf(stampStanding(state))
-  const stands = state.posted ? say(K.posted, { reach: standing.label }) : say(K.unposted)
+  const stands = !state.posted ? say(K.unposted)
+    : state.posted === 'published' && !state.community ? say(K.postedPublished)
+      : say(K.posted, { reach: standing.label })
   const others = state.others > 0 ? say(K.others, { count: state.others }) : ''
   const alert = state.why !== null && state.stage !== 'pressing'
   const status = state.stage === 'pressing' ? say(state.waiting?.kind === 'take' ? K.taking : K.busy)

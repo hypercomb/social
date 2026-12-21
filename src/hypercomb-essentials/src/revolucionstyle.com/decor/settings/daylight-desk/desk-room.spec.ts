@@ -220,6 +220,22 @@ describe('a holder with nothing to hold where it is laid is set aside', () => {
     expect(arranged.placements.some(placed => placed.name === 'box')).toBe(false)
   })
 
+  it('never sets a holder aside at its own level, where it is shown alone, at any width (MS3, N6)', () => {
+    for (const holder of ['box', 'tray', 'drawer']) {
+      for (const size of [{ width: 375, height: 812 }, { width: 768, height: 1024 }, undefined]) {
+        const only = { [holder]: THINGS[holder]! }
+        const { stage, stands } = deskStage(daylightDeskArranged('composed'), only, offered())
+        const aside = new Set<string>()
+        const room = roomOf(Object.assign(stage, { aside: (name: string) => { aside.add(name) } }), only, {}, size)
+        const arranged = sceneLayout.arrange(room)!
+        sceneLayout.show(room, arranged, new Map())
+        expect(arranged.aside, `${holder} at ${size?.width ?? 'the desk'}`).toBeUndefined()
+        expect(aside.size, `${holder} at ${size?.width ?? 'the desk'}`).toBe(0)
+        expect(arranged.placements.some(placed => placed.name === holder) || stands.has(holder), `${holder} at ${size?.width ?? 'the desk'}`).toBe(true)
+      }
+    }
+  })
+
   it('stands an empty holder on the shelf, as before, where the stage cannot set a thing aside', () => {
     const { arranged, stands } = laid('set-out', undefined, false)
     expect(arranged.aside).toBeUndefined()

@@ -59,6 +59,12 @@ export interface OpenResult {
    *  the arrangement asked for could not be handed over. Absent in runs
    *  taken before fixtures had arrangements. */
   readonly arrangement?: string | null
+  /** The room the last stage was made in (the setting's word); null when no
+   *  stage was made. Absent in runs taken before fixtures had rooms. */
+  readonly room?: string | null
+  /** The fixture's room is one the hive's bees hold back, added to this
+   *  page's registry for the fixture (`Fixture.room`). */
+  readonly roomAdded?: boolean
 }
 
 export interface StillAsk {

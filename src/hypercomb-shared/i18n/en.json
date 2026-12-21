@@ -8031,5 +8031,9 @@
   "journal.wax.initials": "a wax seal pressed with {letters}",
   "journal.wax.label": "a wax seal",
   "journal.wax.press": "Press the wax",
-  "journal.cigar.choose": "Choose the cigar"
+  "journal.cigar.choose": "Choose the cigar",
+  "journal.chrome.page": "Read it as a page",
+  "journal.chrome.up": "Back to {place}",
+  "journal.scene.example.page": "Shows the entry as a page, read and written without the room",
+  "journal.stamp.posted-published": "Published."
 }

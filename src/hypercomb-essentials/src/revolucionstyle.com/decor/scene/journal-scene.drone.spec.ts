@@ -32,7 +32,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootToday, type Journal } from '../characterisation/today.test.js'
-import { World, settle } from '../characterisation/world.test.js'
+import { FakeI18n, World, settle } from '../characterisation/world.test.js'
 import { en as CHROME } from './chrome/words/words.json'
 import { en as SCENE } from './words/words.json'
 
@@ -422,7 +422,7 @@ describe('the scene, as it is opened (W1-27)', () => {
       await ask()
       expect(card()?.getAttribute('data-state')).toBe('error')
       expect(card()?.getAttribute('role')).toBe('alert')
-      expect(buttons()).toEqual([CHROME['journal.chrome.retry'], CHROME['journal.chrome.back']])
+      expect(buttons()).toEqual([CHROME['journal.chrome.retry'], CHROME['journal.chrome.page'], CHROME['journal.chrome.back']])
       expect(world.view.mode).toBe('journal')
       expect(logged()).toEqual([])
 
@@ -443,12 +443,22 @@ describe('the scene, as it is opened (W1-27)', () => {
     for (const stage of world.stages) expect(stage.disposed).toBe(true)
   })
 
-  it('no WebGL: the card offers only the way back, which goes back to the hexagons', async () => {
+  it('no WebGL: the card offers the entry as a page, first, and the way back, which goes back to the hexagons', async () => {
     await boot()
     world.stageWill = 'webgl'
     await ask()
     expect(card()?.getAttribute('data-state')).toBe('error')
-    expect(buttons()).toEqual([CHROME['journal.chrome.back']])
+    expect(buttons()).toEqual([CHROME['journal.chrome.page'], CHROME['journal.chrome.back']])
+    // The page is the one that mends it here: the primary.
+    expect(card()?.querySelector('button')?.className).toMatch(/-primary$/)
+    // Asked for, the page is said as `journal page` on the entry, for the flat journal's bee.
+    const { EffectBus } = await import('@hypercomb/core')
+    const asked: unknown[] = []
+    const stop = EffectBus.on('journal:page', payload => { asked.push(payload) })
+    asked.length = 0
+    press(CHROME['journal.chrome.page'])
+    stop()
+    expect(asked).toEqual([{ word: 'page', segments: JOURNAL, rest: '', at: expect.any(Number) }])
     press(CHROME['journal.chrome.back'])
     await settle()
     expect(world.view.mode).toBe('hexagons')
@@ -695,5 +705,154 @@ describe('the scene, lent to its artifacts and stepped into (W3-R20)', () => {
     await settle()
     const draft = (await setup()).lend!('cigar')!.draft!
     expect(draft.read('strength').map(value => String(value).toLowerCase())).toEqual(['full'])
+  })
+})
+
+// W3-12 F18: the room writes every line's opener in the hive's language, as
+// the flat page does, and finds a line by every way its part is said.
+describe('the room writes in the hive\'s language (W3-12 F18)', () => {
+  const JOURNAL = ['cigar-journal']
+  const GERMAN = { 'journal.seal.strength.part': 'Stärke' }
+
+  let world: World
+  let journal: Journal | undefined
+  afterEach(() => { journal?.close(); journal = undefined })
+
+  async function open(words: string): Promise<void> {
+    world = new World()
+    world.hive.page([...JOURNAL, 'scroll'], words)
+    journal = await bootToday(world, keys => world.ioc.register(keys.i18nKey, new FakeI18n(GERMAN)))
+    world.lineage.stand(JOURNAL)
+    world.view.setMode('journal')
+    await vi.waitFor(() => { if (!world.stages.length) throw new Error('the scene is still opening') }, { timeout: 5000, interval: 2 })
+    await settle()
+  }
+  const sheet = (): string => world.stage.said.get('scroll')?.words ?? ''
+
+  it('a German room writes "Stärke:", never "Strength:"', async () => {
+    await open('Padron 1964')
+    world.stage.press('strength', 'use')
+    await settle()
+    world.choice('Full').click()
+    await settle()
+    expect(sheet()).toMatch(/^Stärke: Full$/m)
+    expect(sheet()).not.toMatch(/Strength:/)
+  })
+
+  it('a line already opened in English is joined and shown chosen, never written twice', async () => {
+    await open('Padron 1964\nStrength: Medium')
+    world.stage.press('strength', 'use')
+    await settle()
+    const chosen = world.choices.filter(button => button.getAttribute('aria-selected') === 'true').map(button => button.textContent)
+    expect(chosen).toEqual(['Medium'])
+    world.choice('Full').click()
+    await settle()
+    expect(sheet().split('\n').filter(line => /^(Stärke|Strength):/.test(line))).toEqual(['Strength: Medium, Full'])
+  })
+
+  // W3-12F: the language changed since the line was written. A French hive
+  // still knows "Stärke:" as the strength's line (its word in every language
+  // the journal carries): it is shown chosen and joined, never doubled.
+  it('a line written in a language the hive no longer speaks is joined and shown chosen, never written twice', async () => {
+    world = new World()
+    world.hive.page([...JOURNAL, 'scroll'], 'Padron 1964\nStärke: Medium')
+    const french = { t: (key: string): string => ({ 'journal.seal.strength.part': 'Force' } as Record<string, string>)[key] ?? key, registerTranslations: (): void => undefined }
+    journal = await bootToday(world, keys => world.ioc.register(keys.i18nKey, french))
+    await import('../../journal/words/journal-words.drone.js')
+    world.lineage.stand(JOURNAL)
+    world.view.setMode('journal')
+    await vi.waitFor(() => { if (!world.stages.length) throw new Error('the scene is still opening') }, { timeout: 5000, interval: 2 })
+    await settle()
+    world.stage.press('strength', 'use')
+    await settle()
+    const chosen = world.choices.filter(button => button.getAttribute('aria-selected') === 'true').map(button => button.textContent)
+    expect(chosen).toEqual(['Medium'])
+    world.choice('Full').click()
+    await settle()
+    expect(sheet().split('\n').filter(line => /^(Stärke|Force|Strength):/.test(line))).toEqual(['Stärke: Medium, Full'])
+  })
+})
+
+describe('the room under the journal\'s wall (W3-12 F2, owed 3)', () => {
+  const JOURNAL = ['cigar-journal']
+  let journal: Journal | undefined
+  afterEach(() => { journal?.close(); journal = undefined })
+
+  it('stands hidden and inert while the wall is up over it, and comes back when the wall goes', async () => {
+    const world = new World()
+    world.hive.page([...JOURNAL, 'scroll'], 'Padron 1964')
+    journal = await bootToday(world)
+    world.lineage.stand(JOURNAL)
+    world.view.setMode('journal')
+    await vi.waitFor(() => { if (!world.stages.length) throw new Error('the scene is still opening') }, { timeout: 5000, interval: 2 })
+    await settle()
+    const frame = document.getElementById('hc-journal-scene-host')!
+    expect(frame.inert).toBe(false)
+    const { EffectBus } = await import('@hypercomb/core')
+    EffectBus.emit<boolean>('journal-wall:covers', true)
+    expect(frame.inert).toBe(true)
+    expect(frame.style.visibility).toBe('hidden')
+    EffectBus.emit<boolean>('journal-wall:covers', false)
+    expect(frame.inert).toBe(false)
+    expect(frame.style.visibility).toBe('')
+  })
+
+  // W3-12F: a frame being made when the wall's word comes is covered as it is
+  // adopted, and a room made while the wall is up (the word replayed) too.
+  it('a room made while the wall is up stands covered from the start, and comes back when the wall goes', async () => {
+    const world = new World()
+    world.hive.page([...JOURNAL, 'scroll'], 'Padron 1964')
+    journal = await bootToday(world)
+    const { EffectBus } = await import('@hypercomb/core')
+    const { JOURNAL_WALL_COVERS } = await import('./sub-words.js')
+    expect(JOURNAL_WALL_COVERS).toBe('journal-wall:covers')
+    EffectBus.emit<boolean>(JOURNAL_WALL_COVERS, true)
+    world.lineage.stand(JOURNAL)
+    world.view.setMode('journal')
+    await vi.waitFor(() => { if (!world.stages.length) throw new Error('the scene is still opening') }, { timeout: 5000, interval: 2 })
+    await settle()
+    const frame = document.getElementById('hc-journal-scene-host')!
+    expect(frame.inert).toBe(true)
+    expect(frame.style.visibility).toBe('hidden')
+    EffectBus.emit<boolean>(JOURNAL_WALL_COVERS, false)
+    expect(frame.inert).toBe(false)
+    expect(frame.style.visibility).toBe('')
+  })
+})
+
+// W3-16 round 1, the blank scroll: a change that finds this very scene already
+// shown leaves it standing, and the page read for it is still handed its words.
+describe('a change that changes nothing while the page is being read (W3-16)', () => {
+  const JOURNAL = ['cigar-journal']
+  let journal: Journal | undefined
+  afterEach(() => { journal?.close(); journal = undefined })
+
+  it('the sheet is handed its words, and the scene is not made again', async () => {
+    const world = new World()
+    world.hive.page([...JOURNAL, 'scroll'], 'Padron 1964')
+    const make = world.makeStage.bind(world)
+    let nudged = false
+    world.makeStage = (host, artifacts) => {
+      const made = make(host, artifacts)
+      if (made.ok) {
+        const page = made.stage.page.bind(made.stage)
+        // The first time the scene asks the new stage where a page is, a word
+        // comes that changes nothing it shows (as a bee loading late says).
+        made.stage.page = (name: string) => {
+          if (!nudged) { nudged = true; journal?.emit('decorations:changed', { segments: JOURNAL }) }
+          return page(name)
+        }
+      }
+      return made
+    }
+    journal = await bootToday(world)
+    world.lineage.stand(JOURNAL)
+    world.view.setMode('journal')
+    await vi.waitFor(() => { if (!world.stages.length) throw new Error('the scene is still opening') }, { timeout: 5000, interval: 2 })
+    await settle()
+    await vi.waitFor(() => { if (!world.stage.said.has('scroll')) throw new Error('the sheet was handed nothing') }, { timeout: 2000, interval: 5 })
+    expect(nudged).toBe(true)
+    expect(world.stages).toHaveLength(1)
+    expect(world.stage.said.get('scroll')?.words).toBe('Padron 1964')
   })
 })

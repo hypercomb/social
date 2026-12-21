@@ -18,6 +18,8 @@
 //                                     or press for `only` me to take it back
 //   journal.stamp.posted/unposted     where the entry stands: posted at a
 //                                     reach, or nowhere (only me)
+//   journal.stamp.posted-published    posted to the published journal, said
+//                                     alone (the reach is the posting)
 //   journal.stamp.failed/unheard      a press that posted nothing, and why
 //   journal.stamp.stays               a post stays until it is taken back
 //   journal.stamp.chosen              said after the chosen reach, aloud

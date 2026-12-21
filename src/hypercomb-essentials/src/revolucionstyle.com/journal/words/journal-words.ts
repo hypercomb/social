@@ -44,10 +44,32 @@ import { I18N_IOC_KEY, type I18nProvider } from '@hypercomb/core'
 /** The namespace the module's own words are registered under. */
 export const JOURNAL_WORDS_NAMESPACE = 'revolucionstyle.com'
 
+/** Where the bee that carries the journal's words in every language stands
+ *  (journal-words.drone.ts). Asked through the hive, never imported, so no
+ *  reader carries every language in its own code. */
+export const JOURNAL_WORDS_KEY = '@revolucionstyle.com/JournalWordsDrone'
+
+type Ioc = { get?: <T>(key: string) => T | undefined }
+const hiveIoc = (): Ioc | undefined => (globalThis as { ioc?: Ioc }).ioc
+
 /** The journal's word for a key, in the language the hive is speaking. */
 export const journalWord = (key: string, params?: Record<string, string | number>): string => {
-  const i18n = (globalThis as { ioc?: { get?: <T>(key: string) => T | undefined } }).ioc?.get?.<I18nProvider>(I18N_IOC_KEY)
+  const i18n = hiveIoc()?.get?.<I18nProvider>(I18N_IOC_KEY)
   if (!i18n) return key
   const shell = i18n.t(key, params)
   return shell !== key ? shell : i18n.t(key, params, JOURNAL_WORDS_NAMESPACE)
+}
+
+/**
+ * Every way the journal says a key: the hive's language first (with the
+ * participant's own word for it, where they gave one), then the word in each
+ * language the module carries. For reading back what was written in a
+ * language the hive no longer speaks: a line opened "Stärke:" in a German
+ * hive is still the strength's line once the hive speaks English (W3-12F).
+ * Never the key itself; empty where nothing says it.
+ */
+export const journalWordsEverywhere = (key: string): string[] => {
+  const words = hiveIoc()?.get?.<{ everyWay?(key: string): readonly string[] }>(JOURNAL_WORDS_KEY)
+  const ways = [journalWord(key), ...(words?.everyWay?.(key) ?? [])]
+  return [...new Set(ways.map(way => way.trim()).filter(way => way && way !== key))]
 }

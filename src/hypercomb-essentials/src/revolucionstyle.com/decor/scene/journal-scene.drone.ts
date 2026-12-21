@@ -62,7 +62,7 @@
 
 import { Drone } from '@hypercomb/core'
 import { sceneChoices, type SceneChoice, type SceneChoicesPanel } from './seams/choices.js'
-import { sceneChrome, type SceneEmpty } from './seams/chrome.js'
+import { sceneChrome, type SceneEmpty, type SceneWayOut } from './seams/chrome.js'
 import { sceneDraft } from './seams/draft.js'
 import { sceneEntry } from './seams/entry.js'
 import { sceneLayout, type SceneRoom, type SceneSpot } from './seams/layout.js'
@@ -80,6 +80,7 @@ const ICON = 'local_fire_department'
 /** What is shown while the registry offers nothing yet. A shown scene's key
  *  always holds a line break, so this one is never mistaken for one. */
 const WAITING = 'waiting'
+
 /** How long the scene waits for the registry before it says why it waits:
  *  a bee that is only a moment late is never reported. */
 const WAIT_SAID_MS = 2_000
@@ -138,6 +139,11 @@ export class JournalSceneDrone extends Drone {
   #unpress: (() => void) | null = null
   /** Stops hearing how the entry stands. */
   #unposted: (() => void) | null = null
+  /** Whether the journal's wall is up over the room (journal/wall,
+   *  `journal-wall:covers`): the room's frame then stands hidden and inert
+   *  under it, so no sliver of it shows past the wall's edge and nothing in
+   *  it takes the keys (W3-12 F2, owed 3). */
+  #covered = false
 
   constructor() {
     super()
@@ -151,7 +157,15 @@ export class JournalSceneDrone extends Drone {
 
   protected override heartbeat = async (): Promise<void> => {
     if (!this.#bound) {
-      this.#unbind = sceneLifecycle.bind({ change: this.#change, escape: this.#escape })
+      // The wall's word (`covered`, journal/wall/wall-mount.ts) covers the
+      // frame up now, and every frame is covered again as it is adopted
+      // (`#host = host`): one still being made when the word came is never
+      // left as it was.
+      this.#unbind = sceneLifecycle.bind({
+        change: this.#change,
+        escape: this.#escape,
+        covered: covered => { this.#covered = covered; this.#cover(this.#host) },
+      })
       this.#unwatch = sceneEntry.watch(this.#change)
       // A trait given or a child made while the scene is up changes the scene.
       this.onEffect('decorations:changed', this.#change)
@@ -234,8 +248,9 @@ export class JournalSceneDrone extends Drone {
     // (after a moment), with the way out already on it. From now the view is
     // up, so the hive is put away behind the frame and Back leaves it.
     const host = sceneChrome.frame(sceneSetting.look(), this.#wayOut())
+    this.#cover(host)
     this.#setActive(true)
-    if (!words.length) { this.#cannot(host, shown, 'nothing'); return }
+    if (!words.length) { this.#cannot(host, shown, 'nothing', depth.room); return }
 
     let made: SceneStageMade
     try {
@@ -273,12 +288,14 @@ export class JournalSceneDrone extends Drone {
     }
     if (!made.ok || !made.stage.count) {
       if (made.ok) made.stage.dispose()
-      this.#cannot(host, shown, made.ok || made.reason === 'renderer' ? 'renderer' : 'webgl')
+      this.#cannot(host, shown, made.ok || made.reason === 'renderer' ? 'renderer' : 'webgl', depth.room)
       return
     }
 
     const stage = made.stage
     this.#host = host
+    // The wall may have gone up or down while the stage was being made.
+    this.#cover(host)
     this.#stage = stage
     this.#shown = shown
     this.#depth = depth
@@ -323,7 +340,11 @@ export class JournalSceneDrone extends Drone {
     this.#reading = this.#draft.read({
       names: () => stage.names,
       page: name => !!stage.page(name),
-      current: () => gen === this.#gen && this.#stage === stage,
+      // The read is for as long as THIS stage stands. Never the generation:
+      // a reconcile that finds this very scene already shown returns having
+      // bumped it, and the read would hand the page nothing (W3-16 round 1:
+      // the blank scroll). A scene that gives way tears this stage down.
+      current: () => this.#stage === stage,
       hand: (name, text) => { if (this.#desk?.holding !== name) stage.write(name, text, sceneWriting.invitation()) },
     }).catch(() => undefined)
     this.#resizer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.#layout()) : null
@@ -370,10 +391,20 @@ export class JournalSceneDrone extends Drone {
     }
   }
 
+  /** The room's frame under the wall, or out from under it. */
+  #cover(host: HTMLElement | null): void {
+    if (!host) return
+    host.inert = this.#covered
+    host.style.visibility = this.#covered ? 'hidden' : ''
+  }
+
   /** The way out the frame offers: none at the root of a published door
-   *  whose root opens as the journal (there is nothing behind it). */
-  #wayOut(): (() => void) | undefined {
-    return sceneLifecycle.closable() ? () => sceneLifecycle.leave() : undefined
+   *  whose root opens as the journal (there is nothing behind it). Deeper
+   *  than the level the scene was entered at it steps one level up, and says
+   *  where to (W3-12 owed 1: the stamp's level, on touch). */
+  #wayOut(): SceneWayOut | undefined {
+    if (!sceneLifecycle.closable()) return undefined
+    return Object.assign(() => sceneLifecycle.leave(), { to: sceneLifecycle.stepsTo() })
   }
 
   /** Nothing on offer in the registry yet: the frame stands, saying it is
@@ -384,6 +415,7 @@ export class JournalSceneDrone extends Drone {
     this.#teardown(false)
     const host = sceneChrome.frame(sceneSetting.look(), this.#wayOut())
     this.#host = host
+    this.#cover(host)
     this.#shown = WAITING
     // The waiting frame is the view, up: the hive is put away behind it, and
     // Back (the phone's button, the right-click) leaves it.
@@ -397,8 +429,10 @@ export class JournalSceneDrone extends Drone {
   /** The scene cannot be shown on this surface: the frame's designed card
    *  says why, offers to try again where that can help, and the way back to
    *  the hexagons. The surface stays until the scene is left or tried again. */
-  #cannot(host: HTMLElement, shown: string, why: SceneEmpty): void {
+  #cannot(host: HTMLElement, shown: string, why: SceneEmpty, entry: readonly string[]): void {
     this.#host = host
+    // The wall may have gone up or down while the stage was being tried.
+    this.#cover(host)
     this.#shown = shown
     // The card is the view, up, for as long as it stands: the hive stays put
     // away behind it, and Back leaves it as the card's own way back does.
@@ -411,10 +445,12 @@ export class JournalSceneDrone extends Drone {
     }
     // Tried again, the scene is made afresh.
     const retry = (): void => { if (this.#host === host) { this.#shown = ''; this.#change() } }
+    // Where it cannot be drawn, the entry can still be read as a page.
+    const page = (): void => { sceneLifecycle.page(entry) }
     sceneChrome.state(host, why === 'nothing'
       ? { kind: 'empty', leave, retry }
-      // No WebGL is not mended by trying again: only the way back is offered.
-      : why === 'webgl' ? { kind: 'error', why, leave } : { kind: 'error', why, leave, retry })
+      // No WebGL is not mended by trying again: the page and the way back are offered.
+      : why === 'webgl' ? { kind: 'error', why, leave, page } : { kind: 'error', why, leave, retry, page })
   }
 
   /** Where everything stands, measured again; the writing box follows. */
@@ -477,7 +513,7 @@ export class JournalSceneDrone extends Drone {
     if (this.#stage !== stage) return
     if (!choices.length) {
       // Nothing to choose among: open the line and hand over the pen.
-      this.#write(onto, this.#draft.withDecision(onto, aspect.part, '', !!aspect.names))
+      this.#write(onto, this.#draft.withDecision(onto, this.#opener(onto, aspect), '', !!aspect.names))
       return
     }
     this.#decide(carried, onto, choices, at)
@@ -501,11 +537,11 @@ export class JournalSceneDrone extends Drone {
       host,
       artifact,
       choices,
-      chosen: sceneChoices.said(this.#draft.written(onto), aspect.part),
+      chosen: [...new Set(this.#draft.partsOf(onto, aspect).flatMap(way => sceneChoices.said(this.#draft.written(onto), way)))],
       beside: this.#spots.get(onto),
       at,
       chose: choice => {
-        write(this.#draft.withDecision(onto, aspect.part, choice.label, !!aspect.names))
+        write(this.#draft.withDecision(onto, this.#opener(onto, aspect), choice.label, !!aspect.names))
         this.#named = aspect.names ? onto : null
         // An aspect that names the entry by a record (the humidor) keeps the
         // cigar chosen as its record first (its bytes held, so the entry
@@ -531,13 +567,21 @@ export class JournalSceneDrone extends Drone {
       // An answer let go of (a flavour the wheel let go) leaves the page.
       unchose: choice => {
         const words = this.#draft.written(onto) ?? ''
-        const left = sceneChoices.unsaid(words, aspect.part, choice)
+        // Taken off the line by every way its part is said.
+        const left = this.#draft.partsOf(onto, aspect).reduce((now, way) => sceneChoices.unsaid(now, way, choice), words)
         if (left !== words) write(left)
         this.#decided(carried, choice, !!aspect.names, false)
       },
       away: () => { if (this.#deciding === offered) this.#undecide() },
     })
     this.#deciding = offered
+  }
+
+  /** What an aspect's line opens with on a page: the way the page already
+   *  says its part, else the hive's language's word (seams/draft.ts
+   *  `partsOf`), never the artifact's English alone. */
+  #opener(onto: string, aspect: { readonly part: string; readonly partKey?: string }): string {
+    return this.#draft.partsOf(onto, aspect)[0] ?? aspect.part
   }
 
   #undecide(): void {

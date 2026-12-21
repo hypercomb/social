@@ -8056,5 +8056,9 @@
   "journal.wax.initials": "{letters} अक्षरों वाली मोम की मुहर",
   "journal.wax.label": "मोम की मुहर",
   "journal.wax.press": "मोम दबाएँ",
-  "journal.cigar.choose": "सिगार चुनें"
+  "journal.cigar.choose": "सिगार चुनें",
+  "journal.chrome.page": "पन्ने के रूप में पढ़ें",
+  "journal.chrome.up": "{place} पर वापस जाएँ",
+  "journal.scene.example.page": "प्रविष्टि को पन्ने के रूप में दिखाता है, जिसे कमरे के बिना पढ़ा और लिखा जा सके",
+  "journal.stamp.posted-published": "प्रकाशित।"
 }

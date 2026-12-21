@@ -20,7 +20,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { conformDecor, decorRole } from '../../decor.js'
 import type { TextMeasurer } from '../../text-layout.js'
 import { LOOK, TOUCH_MIN_REM } from '../../../look/journal-look.js'
@@ -30,7 +30,7 @@ import {
   TAG_CLASS, TAG_CSS, TAG_NOTE_CLASS, TAG_WORDS_CLASS, dressTag, flyTagAway, flyTagFrom, handleTag, makeTag, setTagAt, setTagChosen,
   setTagNear, tagSheet,
 } from './tag-page.js'
-import { HUNG_TAG, TAG_FLOOR_PX, layoutHungTag, type HungTagSize } from './tag-paint.js'
+import { HUNG_TAG, TAG_FLOOR_PX, heldSlipMeasure, layoutHungTag, paintHeldSlip, type HungTagSize } from './tag-paint.js'
 import { TAG_KEYS, TAG_WORD, tagDecor, tagEnglish, tagSpoken } from './tag-decor.js'
 import { tagFixtures } from './tag.fixtures.js'
 import WORDS from './words/words.json'
@@ -73,6 +73,22 @@ describe('the tag, described once', () => {
     expect(tagLines('珈琲豆焙煎', wide, 3)).toHaveLength(2)
     expect(tagLines('Xyzzyq', wide, 2)).toEqual(['Xyzzyq'])
     expect(tagLines('Rum and coffee', wide, 4, 1)).toEqual(['Rum and coffee'])
+  })
+
+  it('breaks a word where a syllable opens where no space can make the words fit (W3-12 F19)', () => {
+    const wide = (text: string): number => [...text].length
+    // ru "Покровный лист": at the space, "Покровный" is still wider than the
+    // room; broken in its word, both lines fit, the last word kept whole.
+    expect(tagLines('Покровный лист', wide, 8)).toEqual(['Покров-', 'ный лист'])
+    // id "Daun pembungkus": the long word is broken, the short one kept.
+    const id = tagLines('Daun pembungkus', wide, 9)
+    expect(id).toHaveLength(2)
+    expect(Math.max(...id.map(wide))).toBeLessThanOrEqual(9)
+    expect(id.join(' ').replace('- ', '')).toBe('Daun pembungkus')
+    // Where the space fits, it is still the space that breaks it.
+    expect(tagLines('Покровный лист', wide, 9)).toEqual(['Покровный', 'лист'])
+    // Where nothing fits, the space's lines stand, a little wide: never cut.
+    expect(tagLines('Xyzzyq qqq', wide, 3)).toEqual(['Xyzzyq', 'qqq'])
   })
 })
 
@@ -263,6 +279,86 @@ describe('the painted form, hung from its top', () => {
     expect(laid.note.px).toBeGreaterThanOrEqual(HUNG_TAG.noteFloor * px)
     expect(laid.note.baselines).toHaveLength(laid.note.lines.length)
     expect(TAG_FLOOR_PX).toBeGreaterThanOrEqual(13)
+  })
+})
+
+// W3-12 F9: the box's, the tray's and the drawer's labels are this slip, tucked
+// under their edge. A long word is broken, then set smaller only where it is
+// known how large it is drawn, and never under the look's smallest text.
+describe('the slip a holder\'s label is written on', () => {
+  /** Every word painted, at the font it was painted in. */
+  let painted: { text: string; font: string }[] = []
+  const pxOf = (font: unknown): number => Number(/(\d+(?:\.\d+)?)px/.exec(String(font))?.[1] ?? 10)
+  beforeEach(() => {
+    painted = []
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
+      if (kind !== '2d') return null
+      const kept: Record<string, unknown> = { canvas: this, font: '10px sans-serif' }
+      return new Proxy(kept, {
+        get: (target, key: string) => key in target ? target[key]
+          : key === 'measureText' ? (text: string) => ({ width: Array.from(text).length * pxOf(target['font']) * 0.6 })
+          : key === 'fillText' ? (text: string) => { painted.push({ text, font: String(target['font']) }) }
+          : () => ({ addColorStop() {} }),
+        set: (target, key: string, value) => { target[key] = value; return true },
+      }) as never
+    } as never)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  const HOLDER = { tall: 3.4, tuck: 0.12, most: 8, letter: 0.46, pad: 0.55, px: 28 } as const
+
+  it('stands one line tall with its top under the holder\'s edge, its words at the slip\'s one size', () => {
+    const held = paintHeldSlip('Seals', LOOK, HOLDER)!
+    expect(held.picture).not.toBeNull()
+    expect(held.tall).toBeCloseTo(HOLDER.tall, 9)
+    expect(held.under).toBeCloseTo(HOLDER.tall * HOLDER.tuck, 9)
+    expect(held.font).toBeCloseTo(heldSlipMeasure(HOLDER.tall, HOLDER.tuck).font, 9)
+    expect(painted.map(word => word.text)).toEqual(['Seals'])
+    expect(pxOf(painted[0]!.font)).toBeCloseTo(held.font * HOLDER.px, 0)
+  })
+
+  it('never sets a long label smaller than its one size where its drawn size is unknown: it is broken, or the slip widens', () => {
+    const held = paintHeldSlip('Ablageschale für Zigarrenabschneider', LOOK, { ...HOLDER, most: 6 })!
+    expect(held.font).toBeCloseTo(heldSlipMeasure(HOLDER.tall, HOLDER.tuck).font, 9)
+    for (const word of painted) expect(pxOf(word.font)).toBeCloseTo(held.font * HOLDER.px, 0)
+    expect(held.picture!.lines.length).toBe(2)
+  })
+
+  it('where its drawn size is known, never draws a word under the look\'s smallest text: smaller first, then none', () => {
+    for (const label of ['Шкатулка', 'Ablageschale', 'Brrrrrrrrrrrrrrrrrrrrrrr']) {
+      for (const drawn of [4, 8, 12, 30]) {
+        painted = []
+        const held = paintHeldSlip(label, LOOK, { ...HOLDER, most: 5, drawn })
+        if (!held) {
+          // Too small to read at that size: no slip, and nothing painted.
+          expect(heldSlipMeasure(HOLDER.tall, HOLDER.tuck).font * drawn).toBeLessThan(TAG_FLOOR_PX)
+          expect(painted).toEqual([])
+          continue
+        }
+        expect(held.font * drawn).toBeGreaterThanOrEqual(TAG_FLOOR_PX - 1e-9)
+        for (const word of painted) expect(pxOf(word.font) / HOLDER.px * drawn).toBeGreaterThanOrEqual(TAG_FLOOR_PX - 0.1)
+      }
+    }
+  })
+
+  it('fills the frame it is slid into, its sides under the rim too, and lies plain where no canvas can be painted', () => {
+    const card = paintHeldSlip('Seals', LOOK, { ...HOLDER, most: 11.2, sides: 0.24, fill: true })!
+    expect(card.slip).toBeCloseTo(11.2, 9)
+    vi.restoreAllMocks()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as never)
+    const plain = paintHeldSlip('Seals', LOOK, HOLDER)!
+    expect(plain.picture).toBeNull()
+    expect(plain.tall).toBeCloseTo(HOLDER.tall, 9)
+    expect(plain.slip).toBeGreaterThan(0)
+    expect(paintHeldSlip('   ', LOOK, HOLDER)).toBeNull()
+  })
+
+  it('is the one painter: the holders keep none of their own', () => {
+    for (const holder of ['box/box-decor.ts', 'tray/tray-decor.ts', 'drawer/drawer-decor.ts']) {
+      const source = readFileSync(join(here, '..', '..', '..', 'artifacts', holder), 'utf8')
+      expect(source, holder).toMatch(/paintHeldSlip\(/)
+      expect(source, holder).not.toMatch(/fillText|measureText|px \*= room/)
+    }
   })
 })
 

@@ -33,7 +33,7 @@ import {
   CIGAR_SHADES, CIGAR_VITOLAS, CIGAR_VITOLAS_BY_LENGTH, CIGAR_VITOLA_SIZES, cigarHeadLength, cigarLength, cigarPath, cigarRadius,
 } from '../../../cigar/cigar-form.js'
 import type { MatchEntry } from '../../../discovery/match.js'
-import { houseCigars } from '../../../journal/choices/house-cigars.js'
+import { houseCigars, houseOffered } from '../../../journal/choices/house-cigars.js'
 import type { HumidorCatalog } from './humidor-catalog.js'
 import { chartBand, chartLayout, cigarBandFoot } from './humidor-chart.js'
 import {
@@ -453,17 +453,39 @@ describe('what it offers: the union of the cigars you wrote and the cigars other
     const cards = await humidorAspect(() => standInCatalog([])).choices()
     expect(cards.map(card => card.id)).toEqual(house.map(one => one.sig))
     for (const card of cards) expect(card.note, card.label).toMatch(/^The house's example/)
-    // A catalog that holds a cigar deals what it holds, and no example beside it.
+    // A catalog that holds a cigar deals what it holds first, and the house's examples stay
+    // offered beside it (W3-12 owed 2: choosing a cigar never takes them away).
     const { catalog } = await threeCigars()
     const held = await humidorAspect(() => standInCatalog(catalog)).choices()
-    expect(held.map(card => card.id)).toEqual(catalog.map(cigar => cigar.sig))
+    expect(held.map(card => card.id)).toEqual([...catalog.map(cigar => cigar.sig), ...house.map(one => one.sig)])
+    for (const card of held.slice(catalog.length)) expect(card.note, card.label).toMatch(/^The house's example/)
+  })
+
+  it('once one of the house\'s examples is chosen, the others stay offered beside it, and it still says it is one (W3-12 owed 2)', async () => {
+    const house = await houseCigars()
+    expect(house.length).toBeGreaterThan(1)
+    const chosen = { ...houseOffered(house[1]!), sources: Object.freeze(['mine' as const]) }
+    const cards = await humidorAspect(() => standInCatalog([chosen])).choices()
+    expect(cards.map(card => card.id)).toEqual([house[1]!.sig, ...house.filter((_, at) => at !== 1).map(one => one.sig)])
+    for (const card of cards) expect(card.note, card.label).toMatch(/^The house's example/)
+  })
+
+  it('once one of the house\'s examples is chosen, the others stay offered beside it, and it still says it is one (W3-12 owed 2)', async () => {
+    const house = await houseCigars()
+    expect(house.length).toBeGreaterThan(1)
+    const chosen = { ...houseOffered(house[1]!), sources: Object.freeze(['mine' as const]) }
+    const cards = await humidorAspect(() => standInCatalog([chosen])).choices()
+    expect(cards.map(card => card.id)).toEqual([house[1]!.sig, ...house.filter((_, at) => at !== 1).map(one => one.sig)])
+    for (const card of cards) expect(card.note, card.label).toMatch(/^The house's example/)
   })
 
   it('is asked of the catalog the hive registered, and deals what it holds, in its order', async () => {
     const { catalog } = await threeCigars()
     const service = standInCatalog(catalog)
     const cards = await humidorAspect(() => service).choices()
-    expect(cards.map(card => card.id)).toEqual(catalog.map(cigar => cigar.sig))
+    expect(cards.slice(0, catalog.length).map(card => card.id)).toEqual(catalog.map(cigar => cigar.sig))
+    // The house's examples after them, never taken away (W3-12 owed 2).
+    expect(cards.slice(catalog.length).map(card => card.id)).toEqual((await houseCigars()).map(one => one.sig))
   })
 
   it('reads a record that carries no words as written from its folds, and says no measure for a vitola it does not know', async () => {

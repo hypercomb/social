@@ -81,7 +81,7 @@
 
 import { EffectBus } from '@hypercomb/core'
 import {
-  EASE, MATERIAL_TINT, MOTION, RADIUS, SPACE, TOUCH_MIN_REM, TYPE, easeCss, fontOf,
+  EASE, MATERIAL_TINT, MOTION, RADIUS, SMALLEST_TEXT_REM, SPACE, TOUCH_MIN_REM, TYPE, easeCss, fontOf,
 } from '../../look/journal-look.js'
 import {
   BRASS_BAR, BRASS_HEAD, PAPER_EDGE, len as r, lift, ruled, role, shade, woodGrain,
@@ -276,6 +276,17 @@ const WORDS = {
   empty: (typed: boolean) => word(typed ? 'journal.picker.empty' : 'journal.picker.empty-closed'),
   matches: (count: number) => word(count === 1 ? 'journal.picker.matches.one' : 'journal.picker.matches.other', { count }),
   keys: () => word('journal.picker.keys'),
+}
+
+/**
+ * Whether a click on the drawer is the one the browser makes for the press
+ * that opened it (a finger's tap on the thing under the drawer, before the
+ * drawer was out): from a pointer (a click the keys make carries no count),
+ * made by the browser, with no press begun inside the drawer since it opened.
+ * Such a click chooses nothing and turns no card.
+ */
+export function openingClick(pressedInside: boolean, click: { readonly isTrusted: boolean; readonly detail: number }): boolean {
+  return !pressedInside && click.isTrusted && click.detail > 0
 }
 
 // ── the panel ─────────────────────────────────────────────────────────
@@ -496,12 +507,40 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
     if (answer) answer.tabIndex = 0
   }
 
+  /** The hint on the card written on fits it (V10): its letters drawn
+   *  smaller, never below the look's smallest text, rather than cut; where
+   *  even that would cut it, the shorter word stands (milestone MS3: at 375
+   *  "Search, or write your o…" was cut). Measured as the page sets it. */
+  const fitHint = (): void => {
+    field.style.removeProperty('--hc-hint-size')
+    field.placeholder = WORDS.searchHint(typedAllowed)
+    if (typeof getComputedStyle !== 'function' || typeof document === 'undefined') return
+    const style = getComputedStyle(field)
+    // A hair inside the card, so a letter rounded up is never the one cut.
+    const room = field.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0) - 2
+    const size = parseFloat(style.fontSize)
+    if (!(room > 0) || !(size > 0)) return
+    let ctx: CanvasRenderingContext2D | null = null
+    try { ctx = document.createElement('canvas').getContext('2d') } catch { ctx = null }
+    if (!ctx) return
+    ctx.font = style.font || `${style.fontStyle} ${style.fontWeight} ${size}px ${style.fontFamily}`
+    // The tracking is set in rem: it stays as wide when the letters are drawn smaller.
+    const spacing = parseFloat(style.letterSpacing) || 0
+    const least = SMALLEST_TEXT_REM * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)
+    for (const text of typedAllowed ? [field.placeholder, WORDS.search()] : [field.placeholder]) {
+      const letters = ctx.measureText(text).width, gaps = spacing * text.length
+      if (letters + gaps <= room) { field.placeholder = text; return }
+      const fits = Math.floor(size * ((room - gaps) / letters) * 10) / 10
+      if (fits >= least) { field.placeholder = text; field.style.setProperty('--hc-hint-size', `${fits}px`); return }
+    }
+  }
   /** Turn the blank card into the one written on, and give it the keys. */
   const reveal = (): void => {
     if (field.hidden) {
       field.hidden = false
       write.hidden = true
       write.setAttribute('aria-expanded', 'true')
+      fitHint()
     }
     field.focus({ preventScroll: true })
   }
@@ -755,6 +794,21 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
   }
   window.addEventListener('pointerdown', outside, true)
 
+  // THE PRESS THAT OPENED IT IS NOT A CHOICE. A finger's tap on the thing
+  // that opens the drawer is followed by the click the browser makes for
+  // it, where the finger was, and by then the drawer is out under it: on a
+  // phone that click turned the blank card and gave the keys to the field
+  // before anything was chosen (milestone MS3, the cigar's picker at 375).
+  // A click from a pointer counts only once a press has begun inside the
+  // drawer; a click from the keys (no pointer) always counts.
+  let pressedInside = false
+  panel.addEventListener('pointerdown', () => { pressedInside = true }, true)
+  panel.addEventListener('click', event => {
+    if (!openingClick(pressedInside, event)) return
+    event.preventDefault()
+    event.stopPropagation()
+  }, true)
+
   // A tap on the pull pushes the drawer in: "that will do", by touch as by
   // the mouse (the pull is wood, not a control the keys reach; Escape is).
   let pushed = false
@@ -872,7 +926,7 @@ ${P}-write:focus{outline:none}
 ${P}-write:focus-visible{${ring(`${EDGE},${lift('lifted')}`)}}
 ${P}-search{box-sizing:border-box;flex:1 1 100%;width:100%;min-height:${TOUCH};margin:0;padding:0 ${r(SPACE.md)};border:0;border-radius:${RADIUS.card};background-color:${role('plate')};background-image:${RULED};background-position:0 ${r(0.5)};box-shadow:${EDGE},${lift('rest')};color:${role('inkLoud')};font:${fontOf('hand')};letter-spacing:${r(TYPE.hand.size * (TYPE.hand.tracking ?? 0))};-webkit-appearance:none;appearance:none;animation:hc-journal-picker-write ${SETTLE} ${ARRIVE} both}
 ${P}-search::-webkit-search-cancel-button,${P}-search::-webkit-search-decoration{-webkit-appearance:none;appearance:none}
-${P}-search::placeholder{color:${role('inkQuiet')};opacity:1}
+${P}-search::placeholder{color:${role('inkQuiet')};opacity:1;font-size:var(--hc-hint-size,1em)}
 ${P}-search:focus{${ring(`${EDGE},${lift('rest')}`)}}
 ${P}-list{position:relative;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0;padding:${r(SPACE.xs)} ${r(SPACE.md)} ${r(SPACE.lg)};border-radius:${RADIUS.control};background-color:${role('sunk')};background-image:radial-gradient(130% 90% at 18% 0%,${veil(role('plate'), 55)} 0%,transparent 62%);box-shadow:inset 0 ${r(0.3125)} ${r(SPACE.md)} -${r(0.125)} ${shade(0.26)},inset 0 ${r(SPACE.hair)} ${r(0.125)} ${shade(0.2)},inset 0 -${r(SPACE.hair)} 0 ${veil(WOOD.pale, 60)};animation:hc-journal-picker-slide ${SETTLE} ${ARRIVE} backwards;animation-delay:${Math.round(MOTION.state * 0.6)}ms}
 ${P}-pull{position:relative;flex:none;height:${r(1.625)};cursor:pointer;touch-action:manipulation;margin:0 -${RIM};box-shadow:inset 0 ${r(0.125)} ${r(0.1875)} -${r(SPACE.hair)} ${shade(0.3)},inset 0 -${r(SPACE.hair)} 0 ${veil(WOOD.walnut, 55)}}

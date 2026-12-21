@@ -10,7 +10,7 @@
 // host's, carried out to the world.
 
 import { describe, expect, it } from 'vitest'
-import { DECOR_ANCHORS, DECOR_ROLES, DECOR_SHELF, type DecorAnchor, type DecorAnchors, type DecorSeat } from '../kit/decor.js'
+import { DECOR_ANCHORS, DECOR_ROLES, DECOR_SHELF, isDecorSeat, type DecorAnchor, type DecorAnchors, type DecorSeat } from '../kit/decor.js'
 import {
   PAGE_DISTANCE_METRES, STAGE_FOV, WORLD_PER_METRE,
   anchorPoint, anchorWidth, frameBox, frameIn, frameToward, frameTurn, frameWithin, fromFrame, intoFrame, onSurface, pageLens, roomLens, seatFrame, stageSeatings,
@@ -277,6 +277,18 @@ describe('where a guest comes to be (version 5)', () => {
     near(long.x, { x: 1, y: 0, z: 0 })
     near(long.y, { x: 0, y: 1, z: 0 })
     near(long.z, { x: 0, y: 0, z: 1 })
+  })
+
+  it('draws a guest at its own size where the seat says so, whatever its shape, taken by the point it names (W3-12F)', () => {
+    const seat = { name: 'held', at: { x: 2, y: 3, z: 1 }, room: { x: 4, y: 2 }, trueSize: true, by: { z: -1 } }
+    for (const extent of [{ x: 8, y: 1, z: 1 }, { x: 2, y: 4, z: 3 }, { x: 0.5, y: 0.5, z: 0.5 }]) {
+      const frame = seatFrame(seat, extent)
+      expect(frame.size).toBe(1)
+      // Its underside at the seat: its middle half its depth above it.
+      near(frame.at, { x: 2, y: 3, z: 1 + extent.z / 2 })
+    }
+    expect(isDecorSeat(seat)).toBe(true)
+    expect(isDecorSeat({ ...seat, trueSize: 'yes' })).toBe(false)
   })
 
   it('lays a guest along the seat\'s right with its up squared to it, right-handed', () => {

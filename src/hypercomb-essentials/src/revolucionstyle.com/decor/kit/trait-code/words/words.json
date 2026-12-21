@@ -77,14 +77,14 @@
     "journal.trait-code.pressed-cigar.roll": "Le faire rouler"
   },
   "de": {
-    "journal.trait-code.unknown": "Der Code {code}, den diese {word}-Kachel nennt, ist nicht in Ihrem Bienenstock, daher wird {word} wie gewohnt gezeigt",
-    "journal.trait-code.held": "Der Code {code}, den diese {word}-Kachel nennt, wird zurückgehalten. Geben Sie brood ein, um zu öffnen, was Ihr Bienenstock zurückhält, und lassen Sie ihn dort zu; bis dahin wird {word} wie gewohnt gezeigt",
-    "journal.trait-code.bee": "Der Code {code}, den diese {word}-Kachel nennt, ist eine der Bienen Ihres eigenen Bienenstocks und kein Artefakt, daher läuft er nicht noch einmal und {word} wird wie gewohnt gezeigt",
+    "journal.trait-code.unknown": "Der Code {code}, den diese {word}-Kachel nennt, ist nicht in deinem Bienenstock, daher wird {word} wie gewohnt gezeigt",
+    "journal.trait-code.held": "Der Code {code}, den diese {word}-Kachel nennt, wird zurückgehalten. Gib brood ein, um zu öffnen, was dein Bienenstock zurückhält, und lass ihn dort zu; bis dahin wird {word} wie gewohnt gezeigt",
+    "journal.trait-code.bee": "Der Code {code}, den diese {word}-Kachel nennt, ist eine der Bienen deines eigenen Bienenstocks und kein Artefakt, daher läuft er nicht noch einmal und {word} wird wie gewohnt gezeigt",
     "journal.trait-code.failed": "Der Code {code}, den diese {word}-Kachel nennt, ist nicht gelaufen, daher wird {word} wie gewohnt gezeigt",
     "journal.trait-code.nothing": "Der Code {code}, den diese {word}-Kachel nennt, liefert {word} nicht, daher wird {word} wie gewohnt gezeigt",
     "journal.trait-code.mismatch": "Der Code {code}, den diese {word}-Kachel nennt, passt nicht an den Platz von {word}, daher wird {word} wie gewohnt gezeigt",
     "journal.trait-code.pressed-cigar.label": "eine gepresste Zigarre",
-    "journal.trait-code.pressed-cigar.hint": "Drücken Sie auf die Zigarre, um sie zu rollen.",
+    "journal.trait-code.pressed-cigar.hint": "Drück auf die Zigarre, um sie zu rollen.",
     "journal.trait-code.pressed-cigar.roll": "Rollen"
   },
   "ko": {

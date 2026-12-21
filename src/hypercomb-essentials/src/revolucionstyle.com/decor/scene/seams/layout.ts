@@ -568,7 +568,11 @@ function roomPlaces(input: RoomPlacesAsked): RoomPlaces {
   // A holder with nothing to hold here is set aside, where it can be: one
   // whose kind the room keeps no place for, and on a narrow surface every
   // one. A holder at its place stands empty, so a hand can put one back.
-  const aside = input.setsAside
+  // Shown alone (its own level, one press in) it is what the level is for:
+  // it stands at any width, never set aside (milestone MS3, N6: the box,
+  // the tray and the drawer drew nothing at their own level on a phone).
+  const alone = arrivals.length === 1
+  const aside = input.setsAside && !alone
     ? arrivals.filter(({ name }) => holdsByKind(input.seatsOf(name)) && (input.unseated || !hosts.includes(name))).map(({ name }) => name)
     : []
 

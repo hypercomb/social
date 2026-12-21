@@ -697,6 +697,35 @@ describe('a trait is replaced by swapping the tile\'s code', () => {
       expect(shipped.made[0]!.disposed).toBe(false)
     })
 
+    it('a press by name (the holder\'s own node, no pointer) reaches the standing artifact\'s whole-press branch, across a swap', async () => {
+      // The stamp, the box, the drawer and the sheaf each test a press for
+      // their own node: the whole thing was pressed. The frame presses a
+      // hosted artifact by name on the holder's wrapper, so the holder must
+      // hand on the standing artifact's node, never its own.
+      const whole = (look: string): DecorArtifact => ({
+        name: 'cigar', label: look, role: 'beside-header',
+        make: () => {
+          const node = new Node(look) as unknown as DecorInstance['node']
+          return {
+            node, extent: { x: 1, y: 1, z: 1 }, update: () => undefined, dispose: () => undefined,
+            tap: (part: DecorInstance['node']) => (part === node ? 'use' : undefined),
+          }
+        },
+      })
+      const other = code.offering('another whole cigar', whole('other'))
+      hive.cigar('journal')
+      const host = await hostOn('journal')
+      const made = host.artifact.make(lent) as DecorInstance & { node: Node }
+      // The tile names code that tells its own node from its parts: what
+      // stands now is asked, whatever stood when the holder was made.
+      hive.cigar('journal', { module: other })
+      expect(await host.refresh()).toBe(true)
+      expect(made.node.children.map(child => child.label)).toEqual(['other'])
+      expect(made.tap?.(made.node as never)).toBe('use')
+      // A part that is not the whole is handed on as it is.
+      expect(made.tap?.(new Node('a part') as never)).toBeUndefined()
+    })
+
     it('listens only while something it made is alive; a bus replaying on joining is not a change', async () => {
       hive.cigar('journal')
       const replaying: TraitHostServices = {

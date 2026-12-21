@@ -7417,7 +7417,7 @@
   "journal.seal.vitola.label": "Vitola",
   "journal.seal.vitola.part": "Vitola",
   "journal.seal.wrapper.hint": "Daun yang membungkusnya.",
-  "journal.seal.wrapper.label": "Daun pembungkus",
+  "journal.seal.wrapper.label": "Pembungkus",
   "journal.seal.wrapper.part": "Daun pembungkus",
   "journal.setting.daylight-desk": "Meja tulis siang hari",
   "journal.setting.daylight-desk.composed": "Halaman yang lapang",
@@ -8056,5 +8056,9 @@
   "journal.wax.initials": "segel lilin bertera {letters}",
   "journal.wax.label": "segel lilin",
   "journal.wax.press": "Tekan lilinnya",
-  "journal.cigar.choose": "Pilih cerutu"
+  "journal.cigar.choose": "Pilih cerutu",
+  "journal.chrome.page": "Baca sebagai halaman",
+  "journal.chrome.up": "Kembali ke {place}",
+  "journal.scene.example.page": "Menampilkan catatan sebagai halaman, dibaca dan ditulis tanpa ruangan",
+  "journal.stamp.posted-published": "Diterbitkan."
 }

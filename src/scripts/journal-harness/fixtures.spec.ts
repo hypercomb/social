@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { resolve, sep } from 'node:path'
-import { BUILDS, FIXTURES, VIEWPORTS, fixtureNamed, stillPath, type FixtureTile } from './fixtures.js'
+import { ALL_FIXTURES, BUILDS, FIXTURES, LEVEL_PREFIX, MS3_ROOMS, MS3_ROOM_FIXTURES, VIEWPORTS, fixtureNamed, levelFixture, stillPath, type Fixture, type FixtureTile } from './fixtures.js'
 import { BUNDLE_DIR, HARNESS, HOST, OUT, PORT, ROOT, assertIgnored, labelDir } from './paths.js'
 
 const slashed = (path: string): string => path.split(sep).join('/')
@@ -66,6 +66,46 @@ describe('what is captured', () => {
     }
     expect(stillPath('default', '1440x900', 'noeval')).toBe('default/1440x900-noeval.png')
     expect(stillPath('default', '1440x900', 'eval', 'smoke-off')).toBe('default/1440x900-eval.smoke-off.png')
+  })
+})
+
+describe('milestone MS3: every setting, and every artifact at its own level', () => {
+  const opensOnItsHive = (fixture: Fixture): void => {
+    let tiles: readonly FixtureTile[] = fixture.tiles
+    for (const segment of fixture.at) {
+      const tile = tiles.find(candidate => candidate.name === segment)
+      expect(tile, `${fixture.name}: ${fixture.at.join('/')}`).toBeDefined()
+      tiles = tile?.children ?? []
+    }
+  }
+
+  it('stands the default journal in each room besides the desk, blank and written', () => {
+    expect([...MS3_ROOMS]).toEqual(['terrace', 'humidor-room', 'evening-lounge'])
+    expect(MS3_ROOM_FIXTURES.map(fixture => fixture.name)).toEqual(MS3_ROOMS.flatMap(room => [`room-${room}`, `room-${room}-written`]))
+    for (const fixture of MS3_ROOM_FIXTURES) {
+      expect(fixture.at).toEqual(['cigar-journal'])
+      expect(fixture.arrangement, fixture.name).toBeUndefined()
+      expect(fixture.room && fixture.name.startsWith(`room-${fixture.room}`), fixture.name).toBe(true)
+      expect(fixture.tiles[0]?.page === undefined, fixture.name).toBe(!fixture.name.endsWith('-written'))
+      expect(fixtureNamed(fixture.name)).toBe(fixture)
+      opensOnItsHive(fixture)
+    }
+  })
+
+  it('leaves every plain run as it was: no room fixture is captured unasked', () => {
+    for (const fixture of FIXTURES) expect(fixture.room, fixture.name).toBeUndefined()
+    expect(new Set(ALL_FIXTURES.map(fixture => fixture.name)).size).toBe(ALL_FIXTURES.length)
+  })
+
+  it('opens an artifact\'s own level on its own tile under the journal, made on asking', () => {
+    const stamp = fixtureNamed('level-stamp')
+    expect(stamp).toEqual(levelFixture('stamp'))
+    expect(stamp?.at).toEqual(['cigar-journal', 'stamp'])
+    expect(stamp?.name).toBe(`${LEVEL_PREFIX}stamp`)
+    opensOnItsHive(stamp!)
+    expect(fixtureNamed('level-humidor')?.at).toEqual(['cigar-journal', 'humidor'])
+    // Only a word that is a folder and a query value as it stands.
+    for (const name of ['level-', 'level-Stamp', 'level-a b', 'level-../x', 'level-1st']) expect(fixtureNamed(name), name).toBeUndefined()
   })
 })
 

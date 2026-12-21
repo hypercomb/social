@@ -160,6 +160,19 @@ describe('a tile named in words', () => {
     sceneChrome.dress(bare, ['2026-12-11-ac8483'], undefined, null)
     expect(heading(bare).textContent).toBe(medium('en'))
   })
+
+  it('heads an artifact\'s own level in an entry by its entry, never by the artifact\'s tile word (MS3)', () => {
+    const host = surface()
+    sceneChrome.dress(host, ['cigar-journal', ENTRY, 'stamp'], undefined, null)
+    const text = heading(host).textContent ?? ''
+    expect(text).toContain('padron 1964')
+    expect(text).toContain(medium('en'))
+    expect(text).not.toMatch(/stamp/)
+    // Not in an entry, a tile is headed by its own name, as before.
+    const loose = surface()
+    sceneChrome.dress(loose, ['cigar-journal', 'stamp'], undefined, null)
+    expect(heading(loose).textContent).toBe('stamp')
+  })
 })
 
 describe('one header', () => {

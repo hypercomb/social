@@ -8056,5 +8056,9 @@
   "journal.wax.initials": "un sigillo di ceralacca con {letters}",
   "journal.wax.label": "un sigillo di ceralacca",
   "journal.wax.press": "Premere la ceralacca",
-  "journal.cigar.choose": "Scegli il sigaro"
+  "journal.cigar.choose": "Scegli il sigaro",
+  "journal.chrome.page": "Leggila come una pagina",
+  "journal.chrome.up": "Torna a {place}",
+  "journal.scene.example.page": "Mostra la voce come una pagina, letta e scritta senza la stanza",
+  "journal.stamp.posted-published": "Pubblicata."
 }

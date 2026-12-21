@@ -60,7 +60,7 @@ import { Owned } from '../../kit/dispose.js'
 import { KEY_FROM, LOOK, MATERIAL_TINT, type Look, type Tier } from '../../look/journal-look.js'
 import { makeContactShadow, shadowFall } from '../../look/light.js'
 import { makeMaterial, materialSupport, type MadeMaterial, type MaterialSupport } from '../../look/materials.js'
-import { foldValue } from '../../../cigar/cigar-words.js'
+import { CIGAR_DEFAULT_SHADE, shadeOf } from '../../../cigar/cigar-form.js'
 import type { StarterList } from '../../../journal/choices/choice-list.js'
 import {
   CUTTER_POSES, handSpan, poseAt, snipAt, capAt, SNIP_SPAN, type CutterHand, type CutterMove, type CutterPose,
@@ -91,8 +91,9 @@ export type CutterProps = DecorPropsOf<typeof CUTTER_SCHEMA>
 /** The word whose answer says what leaf a cut cap is: the wrapper the page
  *  says the cigar wore. */
 export const CAP_LEAF_WORD = 'wrapper'
-/** The leaf a cap is when the page says no wrapper the look has a tint for. */
-export const CAP_LEAF_DEFAULT = 'colorado'
+/** The leaf a cap is when the page says no wrapper the look has a tint for:
+ *  the cigar's own default shade, as every other reader of a wrapper has it. */
+export const CAP_LEAF_DEFAULT = CIGAR_DEFAULT_SHADE
 
 /** How it likes to be looked at: a little from the side and from above, so
  *  the key light rakes along its arms and its body's top and its chamfers
@@ -125,11 +126,10 @@ const FILLER_LIGHTER = 3
 /** The tier one step down: what is seen small (its bright blade, a cap). */
 const lower = (tier: Tier): Tier => (tier === 'high' ? 'mid' : 'low')
 
-/** The leaf the look has a tint for, from a wrapper's words. */
-const leafOf = (word: unknown): string => {
-  const folded = foldValue(word)
-  return folded && Object.hasOwn(MATERIAL_TINT.leaf, folded) ? folded : CAP_LEAF_DEFAULT
-}
+/** The leaf the look has a tint for, from a wrapper's words: THE ONE
+ *  WRAPPER-TO-LEAF READER (cigar/cigar-form.ts `shadeOf`), which reads
+ *  `Maduro San Andrés` too (W3-12 F8). */
+const leafOf = (word: unknown): string => shadeOf(word) ?? CAP_LEAF_DEFAULT
 
 /** The filler under a wrapper: a few shades lighter along the look's leaf
  *  tints, or darker under a wrapper already near the lightest. */
