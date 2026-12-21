@@ -1,6 +1,6 @@
 // hypercomb-shim/src/bootstrap/host-view.ts
 //
-// THE TWO VIEWS OF A HOST, AND THE SWITCH BETWEEN THEM.
+// THE TWO VIEWS OF A HOST.
 //
 // jwize, 2026-12-05, after his phone opened the hive's phone editor from the
 // first-visit card: "We need the host mobile with the commmunity not some
@@ -22,16 +22,12 @@
 // every other durable record — never a browser key. A browser that never chose
 // keeps what it ran before: boot does not change what runs.
 //
-// THE SWITCH is one quiet line at the foot of every page the host draws or
-// runs, `mobile · desktop`, the view you are on lit: in the middle of the
-// host's own page, in the corner opposite `hosts` over a package. A press keeps the choice
-// and starts the page again in that view; desktop on a browser with nothing
-// installed opens the desktop entrance first. `?root=mobile` (the `root mobile`
-// word) is the same press from the address.
-
-import { isSandboxDoor } from '@hypercomb/core'
-import { say as sayInLanguage } from '@hypercomb/runtime/root-screen'
-import { manageRecord } from './manage-record'
+// THERE IS NO STANDING SWITCH (jwize, 2026-12-20: "we can't have a link on the
+// screen all the time that says desktop or mobile" · asked whether it may stand
+// at the start: "to start yes, all the time, no"). The view is asked once, by
+// the first-visit card (default-entry.ts), and the answer is kept. After that
+// the way to the other view is the root word, `root mobile` or `root desktop`
+// on the host's line or in its search, and `?root` on the address.
 
 export type HostView = 'mobile' | 'desktop'
 
@@ -85,87 +81,3 @@ export const viewAskedBy = (search: string): HostView | null => {
   const asked = new URLSearchParams(search).get('root')?.trim().toLowerCase()
   return asked === 'mobile' ? 'mobile' : null
 }
-
-/** May the switch stand on this page? Not on a managed site door, a published website or a sandbox door. */
-export const switchStandsHere = (): boolean =>
-  !manageRecord()
-  && (globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ !== true
-  && !isSandboxDoor()
-
-const TAG = 'hc-shim-view-switch'
-
-const STYLE = `
-:host { all: initial }
-:host([hidden]) { display: none }
-nav {
-  position: fixed; left: 50%; transform: translateX(-50%);
-  bottom: calc(.75rem + env(safe-area-inset-bottom, 0px));
-  /* Over the host's own page (2147483100) and any package, under the first-visit card (2147483200). */
-  z-index: 2147483150;
-  display: flex; align-items: center; gap: .15rem; padding: .15rem .3rem; border-radius: 99px;
-  background: rgba(18, 20, 26, .62); font: 13px/1.4 system-ui, sans-serif; letter-spacing: .02em;
-}
-/* Over a package the foot's middle is the package's own (the empty hive's card): the corner opposite hosts. */
-nav[data-place="corner"] { left: auto; right: calc(.75rem + env(safe-area-inset-right, 0px)); transform: none; }
-button {
-  padding: .15rem .5rem; border: 0; border-radius: 99px; background: none; color: #c9c6be;
-  font: inherit; opacity: .6; cursor: pointer; transition: opacity .15s ease, color .15s ease;
-}
-button[aria-pressed="true"] { opacity: 1; color: #d9a441; cursor: default; }
-button:hover, button:focus-visible { opacity: 1; }
-button:focus-visible { outline: 2px solid #d9a441; outline-offset: 2px; }
-span { color: #8d8a83; opacity: .6; }
-@media (prefers-reduced-motion: reduce) { button { transition: none; } }
-`
-
-/** What a press reaches for, handed in so the switch can be tested. */
-export type SwitchPress = (view: HostView) => void
-
-class ViewSwitchElement extends HTMLElement {
-  readonly #root = this.attachShadow({ mode: 'open' })
-  current: HostView = 'mobile'
-  press: SwitchPress = () => {}
-
-  connectedCallback(): void { this.render() }
-
-  render(): void {
-    const style = document.createElement('style')
-    style.textContent = STYLE
-    const nav = document.createElement('nav')
-    nav.setAttribute('aria-label', sayInLanguage('host-view.label', 'View'))
-    nav.dataset['place'] = this.current === 'desktop' ? 'corner' : 'middle'
-    const views: HostView[] = ['mobile', 'desktop']
-    views.forEach((view, at) => {
-      if (at) {
-        const dot = document.createElement('span')
-        dot.textContent = '·'
-        dot.setAttribute('aria-hidden', 'true')
-        nav.append(dot)
-      }
-      // A button, never a link: a link invites a second tab on the same hive.
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.dataset['view'] = view
-      // The words are the visitor's; the press still takes the name (`root mobile`, `root desktop`).
-      button.textContent = sayInLanguage(`host-view.${view}`, view)
-      button.setAttribute('aria-pressed', String(view === this.current))
-      button.addEventListener('click', () => { if (view !== this.current) this.press(view) })
-      nav.append(button)
-    })
-    this.#root.replaceChildren(style, nav)
-  }
-}
-
-/** Put the switch up, with the view this page is in lit. Idempotent. */
-export const showViewSwitch = (current: HostView, press: SwitchPress): void => {
-  if (!switchStandsHere()) return
-  if (!customElements.get(TAG)) customElements.define(TAG, ViewSwitchElement)
-  const existing = document.querySelector(TAG) as ViewSwitchElement | null
-  const element = existing ?? (document.createElement(TAG) as ViewSwitchElement)
-  element.current = current
-  element.press = press
-  if (existing) element.render()
-  else document.body.append(element)
-}
-
-export const hideViewSwitch = (): void => { document.querySelector(TAG)?.remove() }

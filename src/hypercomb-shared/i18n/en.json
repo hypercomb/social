@@ -5170,7 +5170,7 @@
   "root.why.unvouched": "Not taken: that root was never adopted here, it is not the default, and this domain does not serve it.",
   "root.why.failed": "Not taken, and nothing changed: {detail}",
   "default-entry.open-as": "Open this host as",
-  "default-entry.switch-back": "Switch any time with mobile · desktop at the foot of the page, or add ?root to the address.",
+  "default-entry.switch-back": "To change later, type root mobile or root desktop, or add ?root to the address.",
   "default-entry.opening": "Opening {name}…",
   "default-entry.opening-files": "Opening {name}… {files} files",
   "default-entry.view.mobile": "Mobile",

@@ -5377,7 +5377,7 @@
   "root.why.unvouched": "Alınmadı: o kök burada hiç benimsenmedi, varsayılan değil ve bu alan adı onu sunmuyor.",
   "root.why.failed": "Alınmadı ve hiçbir şey değişmedi: {detail}",
   "default-entry.open-as": "Bu sunucuyu nasıl açacağını seç",
-  "default-entry.switch-back": "Sayfanın altındaki mobil · masaüstü ile istediğin zaman geç ya da adrese ?root ekle.",
+  "default-entry.switch-back": "Sonradan değiştirmek için root mobile veya root desktop yaz ya da adrese ?root ekle.",
   "default-entry.opening": "{name} açılıyor…",
   "default-entry.opening-files": "{name} açılıyor… {files} dosya",
   "default-entry.view.mobile": "Mobil",

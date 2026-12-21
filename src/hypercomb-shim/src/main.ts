@@ -299,7 +299,7 @@ const boot = async (): Promise<void> => {
   // replication console before loading any adopted dependency or bee. A cold
   // hive keeps it; a warm hive yields to a surface after the first pulse.
   // The splash stays until the visitor's language is here (at most
-  // FIRST_PAGE_WORDS_WAIT_MS), so the front page and its switch draw in it.
+  // FIRST_PAGE_WORDS_WAIT_MS), so the front page draws in it.
   await visitorWordsWithin()
   document.getElementById('hc-splash')?.remove()
   if (!acquisition) {
@@ -327,8 +327,8 @@ const boot = async (): Promise<void> => {
 
   // THE HOST'S OWN VIEW (bootstrap/host-view.ts): a browser that chose `mobile` gets
   // the host and its community, drawn above, and no package code at all — so the
-  // boot stops here, before the first dependency. The switch at the foot of the
-  // page (`mobile · desktop`) and `?root` are the ways out. A pin without it goes on.
+  // boot stops here, before the first dependency. The root word (`root desktop`)
+  // and `?root` are the ways out. A pin without it goes on.
   if (await acquisition.standsAlone?.()) {
     ;(window as any).__hcBoot('the host stands alone: the mobile view, no package')
     return
