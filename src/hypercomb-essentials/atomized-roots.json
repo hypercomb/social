@@ -1,5 +1,5 @@
 {
-  "about": "The domains of hypercomb-essentials/src built as atomic modules (documentation/atomic-modules-plan.md). Read by scripts/build-module.ts and the doctrine ratchets, so the two never disagree. Step 6 adds one domain at a time.",
+  "about": "The domains of hypercomb-essentials/src built as atomic modules (documentation/atomic-modules-plan.md). Read by scripts/build-module.ts and the doctrine ratchets, so the two never disagree. Step 6 adds one domain at a time. A root may be a path below a domain (revolucionstyle.com/decor): the cigar journal's directories are atomized one by one, so an artifact's code loads only when its drone asks (cigar-journal-master-plan.md W1-31).",
   "roots": [
     "games",
     "notes",
@@ -48,6 +48,12 @@
     "mail",
     "recipe",
     "pools",
-    "intelligence"
+    "intelligence",
+    "revolucionstyle.com/cigar",
+    "revolucionstyle.com/decor",
+    "revolucionstyle.com/discovery",
+    "revolucionstyle.com/experience",
+    "revolucionstyle.com/journal",
+    "revolucionstyle.com/wheel"
   ]
 }

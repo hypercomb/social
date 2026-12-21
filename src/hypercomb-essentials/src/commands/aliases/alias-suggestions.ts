@@ -27,7 +27,7 @@ export const ALIAS_SUGGESTIONS: Readonly<Record<string, readonly string[]>> = Ob
   'arkanoid': ['breakout', 'bricks'],
   'behavior': ['behaviour', 'beehaviour'],
   'block-peer': ['blockpeer', 'block-pubkey', 'kick-peer'],
-  'bubble': ['bobble'],
+  'bubble': ['bubblebee'],
   'builds': ['build'],
   'clear-mesh': ['clearmesh', 'clear-relay', 'wipe-mesh'],
   'collections': ['sets'],

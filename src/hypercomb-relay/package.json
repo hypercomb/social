@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "nostr-tools": "^2.23.1",
-    "ws": "^8.18.0"
+    "ws": "^8.23.0"
   },
   "engines": {
     "node": ">=20.10.0"

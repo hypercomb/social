@@ -12,8 +12,17 @@
 // code announced again (popstate and hashchange both fire) is nothing new.
 //
 // WHAT IT DOES, IN ORDER
-//   1. reads the opening record at the page's own origin, and from it and the
-//      code works out the pool's address A and its name H (open-entries.ts);
+//   1. reads the opening record at the page's own origin BEFORE IT DRAWS
+//      ANYTHING, and from it and the code works out the pool's address A and
+//      its name H (open-entries.ts). A record whose meaning another post page
+//      takes (`OTHER_PAGE_MEANINGS`: the journal's post page takes
+//      `journal:entry` codes, revolucionstyle.com/journal/post/) is that
+//      page's to draw: this bee draws NOTHING for it, sets nothing inert, and
+//      keeps the code as seen, since a record read by its signature never
+//      changes its meaning. Any other code draws this page: a recipe's, one
+//      whose owner cannot be known yet (the host does not know the code, or
+//      did not answer), and one for a meaning no page takes, which is told
+//      in a sentence that this page cannot take it, never left blank;
 //   2. asks the host first: the pool's listing says open, closed, expired, or
 //      nothing, and the page says which in a plain sentence before anyone types;
 //   3. open: the form (recipe-post.ts), drawn from the pool's template, and
@@ -35,7 +44,11 @@
 // Closing the page lets the code go: the same code announced again opens the
 // form again. A record that did not arrive because the host did not answer is
 // said as that, never as a code this host does not know, and the code is let go
-// so the next announcement asks again.
+// so the next announcement asks again. When Try again then reads a record
+// whose meaning another post page takes, this page steps aside: it leaves, and
+// the code is announced once more on the bus (as the shell announces it again
+// on every popstate and hashchange), so the page that takes that meaning hears
+// it. A record for a meaning no page takes is said as that, here.
 //
 // It acts only on a published visitor page: a full hive handed someone else's
 // code is not in this change. The page never joins the room, opens no socket,
@@ -60,6 +73,7 @@ import {
   type EntryPoolPath,
   type EntryPoolRead,
   type EntryReadDeps,
+  type ParsedEntryRecord,
 } from '../pools/open-entries.js'
 import { isPublishedVisitorShell } from '../sharing/behavior-enablement.js'
 import { fetchWithDeadline } from '../sharing/bounded-fetch.js'
@@ -84,6 +98,23 @@ const HOST_TIMEOUT_MS = 8_000
 const SIG = /^[0-9a-f]{64}$/
 const NONCE = /^[0-9a-f]{32}$/
 
+/**
+ * The meanings another post page takes, so this page steps aside for their
+ * codes: `journal:entry`, the journal's post page (revolucionstyle.com/journal/
+ * post/journal-post.drone.ts, which takes exactly the records its
+ * `takesJournalPosts` accepts, journal/entry/journal-row.ts
+ * `JOURNAL_ENTRY_MEANING`). Any other meaning that is not a recipe's is no
+ * page's: this page is drawn for it and says it cannot take it.
+ *
+ * Spelled here rather than imported: a module imports only from core, and the
+ * journal's domain is not in the built package (essentials
+ * scripts/build-module.ts `EXCLUDED_DOMAINS`), so a relative import would inline
+ * that domain's code into this shipped bee. The spec boots the journal's own
+ * post bee beside this one on a record spelled with its own constant, so the
+ * two cannot drift apart unseen.
+ */
+const OTHER_PAGE_MEANINGS: ReadonlySet<string> = new Set(['journal:entry'])
+
 /** Every external this bee touches. Each optional: the live one stands in for any left out. */
 export interface RecipePostDeps {
   /** The page's own origin: where the pool is read and posted. */
@@ -104,6 +135,9 @@ export interface RecipePostDeps {
 
 /** The person's own entry in one pool, for as long as this tab lives. `at`: the stamp of its newest member. */
 type Mine = { page: string; used: number; standing: RecipePostStanding; name: string; title: string; at: number }
+
+/** The opening record as the host answered it: whether it answered at all, and the record when it reads by its signature. */
+type RecordRead = { reached: boolean; parsed: ParsedEntryRecord | null }
 
 /** One code being shown. */
 type Session = {
@@ -174,7 +208,7 @@ export class RecipePostDrone extends Drone {
     'The page a phone posts from: when a leader\'s code opens their page, asks the host about the pool, draws the form from its template, posts the entry with a key made for this page load, and shows what has been posted.'
 
   protected override listens: string[] = ['entries:code']
-  protected override emits: string[] = ['keymap:hold', 'keymap:release']
+  protected override emits: string[] = ['keymap:hold', 'keymap:release', 'entries:code']
 
   readonly #deps: RecipePostDeps
   #initialized = false
@@ -244,11 +278,21 @@ export class RecipePostDrone extends Drone {
     const visitor = this.#deps.visitor ?? (() => isPublishedVisitorShell() || (globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ === true)
     if (!visitor()) return
     this.#code = key
+    const origin = this.#origin()
+    // Step 1, before anything is drawn: whose code it is.
+    const first = await this.#readRecord(origin, record)
+    // A newer code arrived while this one was asked: that one is taken instead.
+    if (this.#code !== key) return
+    // A code another post page takes: that page draws it. Nothing is drawn or set inert here, a page this bee had up
+    // for an earlier code leaves, and the code stays seen: its record is read by its signature, so it never becomes
+    // this page's. A meaning no page takes is drawn here, and told (#ask).
+    const elsewhere = first.parsed?.ok === true && OTHER_PAGE_MEANINGS.has(first.parsed.record.meaning)
     this.#end()
-    // Made before anything is asked, so the poster's own rows are marked theirs from the first read.
+    if (elsewhere) return
+    // Made before the pool is asked, so the poster's own rows are marked theirs from the first read.
     this.#key()
     const session: Session = {
-      key, code: { record, nonce }, origin: this.#origin(),
+      key, code: { record, nonce }, origin,
       page: recipePostPage({
         say: t,
         title: t('recipe.post.title', 'Post an entry'),
@@ -274,7 +318,14 @@ export class RecipePostDrone extends Drone {
     }
     session.page.focus()
     EffectBus.emitTransient('keymap:hold', { reason: OWNER })
-    await this.#begin(session)
+    await this.#begin(session, first)
+  }
+
+  /** The opening record at the page's origin: whether the host answered, and the record when it reads by its signature. */
+  async #readRecord(origin: string, record: string): Promise<RecordRead> {
+    const answer = await readEntryAtomAnswer(origin, record, ENTRY_LIMITS.recordBytes, this.#readDeps())
+    if (!answer.bytes) return { reached: answer.reached, parsed: null }
+    return { reached: true, parsed: await parseEntryRecord(answer.bytes, record) }
   }
 
   /** Try again, after the host did not answer: the same code asked from the start, with the same key and the changes
@@ -286,18 +337,18 @@ export class RecipePostDrone extends Drone {
     await this.#begin(session)
   }
 
-  /** Steps 1 and 2: the record, the names, then the host's word on the pool. */
-  async #begin(session: Session): Promise<void> {
+  /** Steps 1 and 2: the record (read already when the code was taken), the names, then the host's word on the pool. */
+  async #begin(session: Session, first?: RecordRead): Promise<void> {
     session.asking = true
-    try { await this.#ask(session) } finally { session.asking = false }
+    try { await this.#ask(session, first) } finally { session.asking = false }
   }
 
-  async #ask(session: Session): Promise<void> {
+  async #ask(session: Session, first?: RecordRead): Promise<void> {
     session.page.setRetry(false)
     session.page.setState(t('recipe.post.state.asking', 'Asking this host about the code.'))
-    const answer = await readEntryAtomAnswer(session.origin, session.code.record, ENTRY_LIMITS.recordBytes, this.#readDeps())
+    const answer = first ?? await this.#readRecord(session.origin, session.code.record)
     if (session.gone) return
-    if (!answer.bytes && !answer.reached) {
+    if (!answer.reached) {
       // Not an answer about the code: the host did not answer. The next announcement of this code asks again, and so
       // does Try again.
       if (this.#session === session) this.#code = ''
@@ -307,12 +358,23 @@ export class RecipePostDrone extends Drone {
       session.page.setPosted(null)
       return
     }
-    const parsed = answer.bytes ? await parseEntryRecord(answer.bytes, session.code.record) : null
-    if (session.gone) return
+    const parsed = answer.parsed
     if (!parsed?.ok) { this.#unknown(session); return }
     const record = parsed.record
     if (record.meaning !== RECIPE_ENTRY_MEANING) {
+      if (OTHER_PAGE_MEANINGS.has(record.meaning)) {
+        // Only on Try again, after the host did not answer: the code is one another post page takes. This page steps
+        // aside, and the code is announced once more, as the shell announces it again on every popstate and
+        // hashchange, so that page hears it. It stays seen here: the same code announced again is nothing new to
+        // this bee.
+        this.#end()
+        EffectBus.emit('entries:code', { record: session.code.record, nonce: session.code.nonce })
+        return
+      }
+      // A meaning no page takes: the person who opened the link is told, never shown an empty shell.
       session.page.setState(t('recipe.post.state.meaning', 'This code is for something this page cannot take.'))
+      session.page.setForm(null)
+      session.page.setPosted(null)
       return
     }
     const address = await entryPoolAddress(session.code.record, session.code.nonce)

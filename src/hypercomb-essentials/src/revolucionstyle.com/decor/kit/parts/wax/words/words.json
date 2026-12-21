@@ -1,0 +1,86 @@
+{
+  "en": {
+    "journal.wax.label": "a wax seal",
+    "journal.wax.hint": "A drop of the house's red wax, pressed with a die. Press it and it sinks under your hand.",
+    "journal.wax.press": "Press the wax",
+    "journal.wax.initials": "a wax seal pressed with {letters}"
+  },
+  "ja": {
+    "journal.wax.label": "封蝋",
+    "journal.wax.hint": "印章で押した、この店の赤い蝋のひとしずく。押すと手の下で沈みます。",
+    "journal.wax.press": "蝋を押す",
+    "journal.wax.initials": "{letters} と押された封蝋"
+  },
+  "zh": {
+    "journal.wax.label": "一枚火漆印",
+    "journal.wax.hint": "一滴本店的红色火漆，用印模压过。按下它，它会在你手下沉下去。",
+    "journal.wax.press": "按下火漆",
+    "journal.wax.initials": "压着 {letters} 的火漆印"
+  },
+  "es": {
+    "journal.wax.label": "un sello de lacre",
+    "journal.wax.hint": "Una gota del lacre rojo de la casa, prensada con un troquel. Púlsala y se hunde bajo tu mano.",
+    "journal.wax.press": "Presionar el lacre",
+    "journal.wax.initials": "un sello de lacre con {letters}"
+  },
+  "ar": {
+    "journal.wax.label": "ختم من الشمع",
+    "journal.wax.hint": "قطرة من شمع الدار الأحمر، مضغوطة بخاتم. اضغطها فتغوص تحت يدك.",
+    "journal.wax.press": "اضغط الشمع",
+    "journal.wax.initials": "ختم من الشمع مطبوع عليه {letters}"
+  },
+  "pt": {
+    "journal.wax.label": "um selo de lacre",
+    "journal.wax.hint": "Uma gota do lacre vermelho da casa, prensada com um sinete. Pressione-a e ela afunda sob a sua mão.",
+    "journal.wax.press": "Pressionar o lacre",
+    "journal.wax.initials": "um selo de lacre com {letters}"
+  },
+  "fr": {
+    "journal.wax.label": "un cachet de cire",
+    "journal.wax.hint": "Une goutte de la cire rouge de la maison, pressée d'un sceau. Appuyez dessus et elle s'enfonce sous votre main.",
+    "journal.wax.press": "Presser la cire",
+    "journal.wax.initials": "un cachet de cire marqué {letters}"
+  },
+  "de": {
+    "journal.wax.label": "ein Wachssiegel",
+    "journal.wax.hint": "Ein Tropfen vom roten Siegellack des Hauses, mit einem Petschaft geprägt. Drück darauf, und er sinkt unter deiner Hand ein.",
+    "journal.wax.press": "Das Wachs drücken",
+    "journal.wax.initials": "ein Wachssiegel mit {letters}"
+  },
+  "ko": {
+    "journal.wax.label": "밀랍 인장",
+    "journal.wax.hint": "도장으로 눌러 찍은, 이 집의 붉은 밀랍 한 방울. 누르면 손 아래로 가라앉습니다.",
+    "journal.wax.press": "밀랍 누르기",
+    "journal.wax.initials": "{letters} 글자가 찍힌 밀랍 인장"
+  },
+  "ru": {
+    "journal.wax.label": "сургучная печать",
+    "journal.wax.hint": "Капля красного сургуча дома, оттиснутая печатью. Нажмите на неё, и она подастся под рукой.",
+    "journal.wax.press": "Нажать на сургуч",
+    "journal.wax.initials": "сургучная печать с буквами {letters}"
+  },
+  "hi": {
+    "journal.wax.label": "मोम की मुहर",
+    "journal.wax.hint": "घराने के लाल मोम की एक बूँद, ठप्पे से दबाई हुई। इसे दबाइए, यह आपके हाथ के नीचे धँस जाती है।",
+    "journal.wax.press": "मोम दबाएँ",
+    "journal.wax.initials": "{letters} अक्षरों वाली मोम की मुहर"
+  },
+  "id": {
+    "journal.wax.label": "segel lilin",
+    "journal.wax.hint": "Setetes lilin merah khas rumah ini, dicap dengan stempel. Tekan, dan ia tenggelam di bawah tanganmu.",
+    "journal.wax.press": "Tekan lilinnya",
+    "journal.wax.initials": "segel lilin bertera {letters}"
+  },
+  "tr": {
+    "journal.wax.label": "bir mühür mumu",
+    "journal.wax.hint": "Evin kırmızı mühür mumundan bir damla, bir damgayla basılmış. Üstüne bastırın, elinizin altında içeri göçer.",
+    "journal.wax.press": "Mumu bastır",
+    "journal.wax.initials": "{letters} basılmış mühür mumu"
+  },
+  "it": {
+    "journal.wax.label": "un sigillo di ceralacca",
+    "journal.wax.hint": "Una goccia della ceralacca rossa della casa, impressa con un sigillo. Premila e affonda sotto la tua mano.",
+    "journal.wax.press": "Premere la ceralacca",
+    "journal.wax.initials": "un sigillo di ceralacca con {letters}"
+  }
+}

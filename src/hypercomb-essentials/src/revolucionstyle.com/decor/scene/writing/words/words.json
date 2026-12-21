@@ -1,0 +1,72 @@
+{
+  "en": {
+    "journal.writing.invite": "Press here and tell this cigar’s story. Begin with its name, then give each part its own line, like Flavour: cocoa and cedar.",
+    "journal.writing.called": "Journal",
+    "journal.writing.folio": "{page} / {pages}"
+  },
+  "ja": {
+    "journal.writing.invite": "ここを押して、この葉巻の物語を書きましょう。まず名前を、続いて各項目を一行ずつ。例：風味: カカオとシダー。",
+    "journal.writing.called": "ジャーナル",
+    "journal.writing.folio": "{page} / {pages}"
+  },
+  "zh": {
+    "journal.writing.invite": "按这里，写下这支雪茄的故事。先写它的名字，再让每个部分各占一行，例如 风味: 可可与雪松。",
+    "journal.writing.called": "日志",
+    "journal.writing.folio": "{page} / {pages}"
+  },
+  "es": {
+    "journal.writing.invite": "Pulsa aquí y cuenta la historia de este puro. Empieza por su nombre y dale a cada parte su propia línea, como Sabor: cacao y cedro.",
+    "journal.writing.called": "Diario",
+    "journal.writing.folio": "{page} / {pages}"
+  },
+  "ar": {
+    "journal.writing.invite": "اضغط هنا واروِ قصة هذا السيجار. ابدأ باسمه، ثم امنح كل جزء سطرًا خاصًا به، مثل النكهة: كاكاو وأرز.",
+    "journal.writing.called": "اليوميات",
+    "journal.writing.folio": "{page} / {pages}"
+  },
+  "pt": {
+    "journal.writing.invite": "Toque aqui e conte a história deste charuto. Comece pelo nome e dê a cada parte a sua própria linha, como Sabor: cacau e cedro.",
+    "journal.writing.called": "Diário",
+    "journal.writing.folio": "{page} / {pages}"
+  },
+  "fr": {
+    "journal.writing.invite": "Appuyez ici et racontez l’histoire de ce cigare. Commencez par son nom, puis donnez une ligne à chaque partie, comme Saveur : cacao et cèdre.",
+    "journal.writing.called": "Journal",
+    "journal.writing.folio": "{page} / {pages}"
+  },
+  "de": {
+    "journal.writing.invite": "Hier drücken und die Geschichte dieser Zigarre erzählen. Mit ihrem Namen beginnen, dann jedem Teil eine eigene Zeile geben, etwa Geschmack: Kakao und Zeder.",
+    "journal.writing.called": "Journal",
+    "journal.writing.folio": "{page} / {pages}"
+  },
+  "ko": {
+    "journal.writing.invite": "여기를 눌러 이 시가의 이야기를 적어 보세요. 이름으로 시작하고, 각 항목을 한 줄씩 적습니다. 예: 풍미: 코코아와 삼나무.",
+    "journal.writing.called": "저널",
+    "journal.writing.folio": "{page} / {pages}"
+  },
+  "ru": {
+    "journal.writing.invite": "Нажмите здесь и расскажите историю этой сигары. Начните с названия, затем дайте каждой части свою строку, например Вкус: какао и кедр.",
+    "journal.writing.called": "Журнал",
+    "journal.writing.folio": "{page} / {pages}"
+  },
+  "hi": {
+    "journal.writing.invite": "यहाँ दबाएँ और इस सिगार की कहानी लिखें। इसके नाम से शुरू करें, फिर हर हिस्से को अपनी पंक्ति दें, जैसे स्वाद: कोको और देवदार।",
+    "journal.writing.called": "जर्नल",
+    "journal.writing.folio": "{page} / {pages}"
+  },
+  "id": {
+    "journal.writing.invite": "Tekan di sini dan ceritakan kisah cerutu ini. Mulai dengan namanya, lalu beri tiap bagian barisnya sendiri, seperti Rasa: kakao dan cedar.",
+    "journal.writing.called": "Jurnal",
+    "journal.writing.folio": "{page} / {pages}"
+  },
+  "tr": {
+    "journal.writing.invite": "Buraya basın ve bu puronun hikâyesini anlatın. Adıyla başlayın, sonra her bölüme kendi satırını verin; örneğin Tat: kakao ve sedir.",
+    "journal.writing.called": "Günlük",
+    "journal.writing.folio": "{page} / {pages}"
+  },
+  "it": {
+    "journal.writing.invite": "Premi qui e racconta la storia di questo sigaro. Comincia dal nome, poi dai a ogni parte la sua riga, come Sapore: cacao e cedro.",
+    "journal.writing.called": "Diario",
+    "journal.writing.folio": "{page} / {pages}"
+  }
+}

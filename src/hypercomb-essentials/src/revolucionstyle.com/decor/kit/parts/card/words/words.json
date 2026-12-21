@@ -1,0 +1,86 @@
+{
+  "en": {
+    "journal.card.label": "Card",
+    "journal.card.hint": "A paper card: press it to turn it over",
+    "journal.card.turn": "Turn it over",
+    "journal.card.face-up": "Turn it face up"
+  },
+  "ja": {
+    "journal.card.label": "カード",
+    "journal.card.hint": "紙のカード。押すと裏返ります",
+    "journal.card.turn": "裏返す",
+    "journal.card.face-up": "表に戻す"
+  },
+  "zh": {
+    "journal.card.label": "卡片",
+    "journal.card.hint": "一张纸卡片，按一下即可翻面",
+    "journal.card.turn": "翻到背面",
+    "journal.card.face-up": "翻回正面"
+  },
+  "es": {
+    "journal.card.label": "Tarjeta",
+    "journal.card.hint": "Una tarjeta de papel: púlsala para darle la vuelta",
+    "journal.card.turn": "Darle la vuelta",
+    "journal.card.face-up": "Ponerla boca arriba"
+  },
+  "ar": {
+    "journal.card.label": "بطاقة",
+    "journal.card.hint": "بطاقة ورقية: اضغطها لقلبها",
+    "journal.card.turn": "اقلبها",
+    "journal.card.face-up": "أعدها إلى وجهها"
+  },
+  "pt": {
+    "journal.card.label": "Cartão",
+    "journal.card.hint": "Um cartão de papel: toque nele para virá-lo",
+    "journal.card.turn": "Virar",
+    "journal.card.face-up": "Virar para cima"
+  },
+  "fr": {
+    "journal.card.label": "Carte",
+    "journal.card.hint": "Une carte en papier : appuyez dessus pour la retourner",
+    "journal.card.turn": "La retourner",
+    "journal.card.face-up": "La remettre à l'endroit"
+  },
+  "de": {
+    "journal.card.label": "Karte",
+    "journal.card.hint": "Eine Papierkarte: drücken, um sie umzudrehen",
+    "journal.card.turn": "Umdrehen",
+    "journal.card.face-up": "Mit der Vorderseite nach oben legen"
+  },
+  "ko": {
+    "journal.card.label": "카드",
+    "journal.card.hint": "종이 카드: 누르면 뒤집힙니다",
+    "journal.card.turn": "뒤집기",
+    "journal.card.face-up": "앞면으로 돌리기"
+  },
+  "ru": {
+    "journal.card.label": "Карточка",
+    "journal.card.hint": "Бумажная карточка: нажмите, чтобы перевернуть её",
+    "journal.card.turn": "Перевернуть",
+    "journal.card.face-up": "Перевернуть лицом вверх"
+  },
+  "hi": {
+    "journal.card.label": "कार्ड",
+    "journal.card.hint": "काग़ज़ का कार्ड: पलटने के लिए इसे दबाएँ",
+    "journal.card.turn": "पलटें",
+    "journal.card.face-up": "सीधा करें"
+  },
+  "id": {
+    "journal.card.label": "Kartu",
+    "journal.card.hint": "Kartu kertas: tekan untuk membaliknya",
+    "journal.card.turn": "Balikkan",
+    "journal.card.face-up": "Hadapkan ke atas"
+  },
+  "tr": {
+    "journal.card.label": "Kart",
+    "journal.card.hint": "Kâğıt bir kart: çevirmek için ona basın",
+    "journal.card.turn": "Çevir",
+    "journal.card.face-up": "Yüzünü çevir"
+  },
+  "it": {
+    "journal.card.label": "Cartoncino",
+    "journal.card.hint": "Un cartoncino: premilo per girarlo",
+    "journal.card.turn": "Giralo",
+    "journal.card.face-up": "Rimettilo dritto"
+  }
+}

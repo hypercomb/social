@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { InstallNode } from '@hypercomb/core'
 import type { BeeDoc } from './bee-meta'
-import { wayBackBeneath } from './host-directory.view'
+import { wayBackBeneath } from './package-switch'
 import { ALWAYS_LIT_WORDS, PACKAGE_WAY_BACK_WORDS } from '../commands/word-enablement'
 
 const sig = (n: number): string => n.toString(16).padStart(64, '0')

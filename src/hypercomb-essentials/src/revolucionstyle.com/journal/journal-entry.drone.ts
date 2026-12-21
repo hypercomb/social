@@ -1,6 +1,6 @@
 // revolucionstyle.com/journal/journal-entry.drone.ts
 import { EffectBus } from '@hypercomb/core'
-import type { JournalService } from './journal.service.js'
+import { JournalService } from './journal.service.js'
 import type { CigarRatings, FlavorProfile, Pairing } from './journal-entry.js'
 import type { CigarCatalogService } from '../cigar/cigar-catalog.service.js'
 import { FLAVOR_INDEX } from '../wheel/flavor-data.js'
@@ -500,6 +500,15 @@ export class JournalEntryDrone {
     return wrapper
   }
 }
+
+// THE BEE WIRES (documentation/atomic-modules-plan.md): a dependency registers
+// nothing; the bee that drives it registers it. The service goes in first:
+// this bee starts listening the moment it is made, and an action replayed to
+// it then must find the service it opens.
+window.ioc.register(
+  '@revolucionstyle.com/JournalService',
+  new JournalService(),
+)
 
 window.ioc.register(
   '@revolucionstyle.com/JournalEntryDrone',

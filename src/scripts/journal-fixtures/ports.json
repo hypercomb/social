@@ -1,0 +1,38 @@
+{
+  "about": "The cigar journal build's port table (documentation/cigar-journal-master-plan.md, section 5.4). A seat's ordinal n gives it three loopback ports: dev shell bases.dev + n, fixture relay bases.relay + n, fixture worker bases.worker + n. Look your package id up under seats. Ports the repo's own package.json scripts bind are under never (and their ordinals are holes), or, for a seat that keeps one, under scriptPorts with what must never run beside it. Check before you start anything: npx tsx scripts/journal-fixtures/check-ports.ts --seat <id>",
+  "bases": { "dev": 4250, "relay": 4400, "worker": 4600 },
+  "never": [
+    { "port": 4250, "why": "jwize's own dev shell and hive" },
+    { "port": 7777, "why": "the machine relay" },
+    { "port": 4297, "why": "in use on this machine; ordinal 47 would put a dev shell on it" },
+    { "port": 4298, "why": "another session's preview server, beside 4297, when this table was made (2026-12-08); ordinal 48 would put a dev shell on it" },
+    { "port": 4299, "why": "another session's preview server, started beside 4298 while this table was being proved (2026-12-08); ordinal 49 would put a dev shell on it" },
+    { "port": 4270, "why": "bound by hypercomb-shim/package.json \"start\" (node host/serve.mjs dist 4270), the shim's own host; ordinal 20 would put a dev shell on it. A minimal host for a proof is served on the seat's own dev port instead" },
+    { "port": 4290, "why": "bound by package.json \"docs\" (http-server documentation -p 4290); ordinal 40 would put a dev shell on it" },
+    { "port": 4336, "why": "bound by package.json \"revolucion:preview\" (http-server site-preview -p 4336; on the plan's do-not-run list); ordinal 86 would put a dev shell on it" }
+  ],
+  "scriptPorts": [
+    { "port": 4260, "script": "hypercomb-web/package.json \"start:4260\"", "seat": "W0-09", "why": "W0-09 keeps ordinal 10 through Stage 0A, where it may already be running; its dev shell on 4260 and hypercomb-web's start:4260 must never run side by side. Move W0-09 to a fresh ordinal when Stage 0A ends." }
+  ],
+  "holes": [20, 40, 47, 48, 49, 50, 51, 52, 86, 106],
+  "holesWhy": "20, 40, 86: their dev ports are bound by the repo's own scripts (4270, 4290, 4336, under never); the seats that sat there (W1-05, W1-25, W3-02) moved to 113, 114, 115 before they started. 47, 48, 49: their dev ports are never used (above). 50, 51, 52: kept clear, because whatever holds 4297 to 4299 has been taking the next port up (and 50's relay port, 4450, is where hypercomb-dev's start:4450 serves a dev shell). 106: a builder's scratch server (W0-06) was on 4356 before this table existed; no seat sits there, and W0-06's own seat is its ordinal below.",
+  "maxDevShells": 6,
+  "retired": ["W2-24"],
+  "seats": {
+    "W0-15": 1,
+    "W0-01": 2, "W0-02": 3, "W0-03": 4, "W0-04": 5, "W0-05": 6, "W0-06": 7, "W0-07": 8, "W0-08": 9,
+    "W0-09": 10, "W0-10": 11, "W0-11": 12, "W0-12": 13, "W0-13": 14, "W0-14": 15,
+    "W1-01": 16, "W1-02": 17, "W1-03": 18, "W1-04": 19, "W1-05": 113, "W1-06": 21, "W1-07": 22, "W1-08": 23,
+    "W1-09": 24, "W1-10": 25, "W1-11": 26, "W1-12": 27, "W1-13": 28, "W1-14": 29, "W1-15": 30, "W1-16": 31,
+    "W1-17": 32, "W1-18": 33, "W1-19": 34, "W1-20": 35, "W1-21": 36, "W1-22": 37, "W1-23": 38, "W1-24": 39,
+    "W1-25": 114, "W1-26": 41, "W1-27": 42, "W1-28": 43, "W1-29": 44, "W1-30": 45, "W1-31": 46,
+    "W2-01": 53, "W2-02": 54, "W2-03": 55, "W2-04": 56, "W2-05": 57, "W2-06": 58, "W2-07": 59, "W2-08": 60,
+    "W2-09": 61, "W2-10": 62, "W2-11": 63, "W2-12": 64, "W2-13": 65, "W2-14": 66, "W2-15": 67, "W2-16": 68,
+    "W2-17": 69, "W2-18": 70, "W2-19": 71, "W2-20": 72, "W2-21": 73, "W2-22": 74, "W2-23": 75, "W2-24": 76,
+    "W2-25": 77, "W2-26": 78, "W2-27": 79, "W2-28": 80, "W2-29": 81, "W2-30": 82, "W2-31": 83, "W2-32": 84,
+    "W3-01": 85, "W3-02": 115, "W3-03": 87, "W3-04": 88, "W3-05": 89, "W3-06": 90, "W3-07": 91, "W3-08": 92,
+    "W3-09": 93, "W3-10": 94, "W3-11": 95, "W3-12": 96, "W3-13": 97, "W3-14": 98, "W3-15": 99, "W3-16": 100,
+    "H-01": 101, "H-02": 102, "H-03": 103, "H-04": 104, "H-05": 105, "H-06": 107, "H-07": 108, "H-08": 109,
+    "integrator": 110, "bench": 111, "capture": 112
+  }
+}
