@@ -30,6 +30,10 @@
 // NOTHING HERE TAKES THE PEN. The box is put down when it loses the focus
 // (writing-desk.ts), so no press on the rail or on a row moves the focus:
 // each is held at its press and acts on its click.
+//
+// ONLY ITS OWN PRESS. A tap that opens the box is followed by the browser's
+// click, at the same place, where a button of the rail or a row may by then
+// stand. A button acts only on a click whose press began on it.
 
 import { LOOK, RADIUS, SPACE, TOUCH_MIN_REM, fontOf, lookVar, rem, rgba } from '../../look/journal-look.js'
 import { sceneSheet } from '../scene-host.js'
@@ -226,12 +230,12 @@ export const AIDS_RAIL_CLASS = 'hc-journal-writing-rail'
 export const AIDS_OFFERS_CLASS = 'hc-journal-writing-offers'
 /** How wide the rail stands at most, and at least, in rem. */
 export const AIDS_RAIL_REM = 4.75
-export const AIDS_RAIL_LEAST_REM = 3.5
+export const AIDS_RAIL_LEAST_REM = 4
 /** How wide the rail stands on a surface `wide` px across, in px: about a
- *  seventh of it, so a phone keeps its width for the page. The sheet is
+ *  sixth of it, so a phone keeps its width for the page. The sheet is
  *  brought near beside it. */
 export const aidsRailWide = (wide: number, remPx: number): number =>
-  Math.max(AIDS_RAIL_LEAST_REM * remPx, Math.min(AIDS_RAIL_REM * remPx, wide * 0.15))
+  Math.max(AIDS_RAIL_LEAST_REM * remPx, Math.min(AIDS_RAIL_REM * remPx, wide * 0.17))
 const RAIL_WIDE = `var(--hc-writing-rail,${rem(AIDS_RAIL_REM)})`
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -246,7 +250,7 @@ ${R} .${AIDS_RAIL_CLASS}-things{flex:1 1 auto;min-height:0;display:flex;flex-dir
 ${R} button{flex:none;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${rem(SPACE.hair * 2)};min-height:${TOUCH};margin:0;padding:${rem(SPACE.xs)} 0;border:0;border-radius:${RADIUS.card};background:none;color:${lookVar('inkPlain')};font:${fontOf('caption')};text-align:center;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 ${R} button:hover,${R} button:active{background:${lookVar('sunk')};color:${lookVar('inkLoud')}}
 ${R} button svg{flex:none;width:${rem(2)};height:${rem(2)};border-radius:${RADIUS.round};background:${lookVar('sunk')};color:${lookVar('inkLoud')}}
-${R} button span{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+${R} button span{display:block;max-width:100%;overflow-wrap:anywhere;line-height:1.15}
 ${R} .${AIDS_RAIL_CLASS}-foot{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:${rem(SPACE.xs)};padding-top:${rem(SPACE.xs)};border-top:${rem(SPACE.hair)} solid ${lookVar('sunk')}}
 ${R} .${AIDS_RAIL_CLASS}-foot button{font:${fontOf('body')};background:${lookVar('sunk')}}
 ${R} .${AIDS_RAIL_CLASS}-foot .${AIDS_RAIL_CLASS}-done{grid-column:1 / -1;background:${lookVar('inkLoud')};color:${lookVar('plate')};font:${fontOf('label')}}
@@ -376,11 +380,15 @@ export class WritingAids {
     word.textContent = text
     button.appendChild(word)
     if (called && called !== text) button.setAttribute('aria-label', called)
-    const hold = (event: Event): void => event.preventDefault()
+    // Pressed here: the click that follows is this button's own.
+    let pressed = false
+    const hold = (event: Event): void => { event.preventDefault(); pressed = true }
     button.addEventListener('pointerdown', hold)
     button.addEventListener('mousedown', hold)
     button.addEventListener('click', event => {
       event.preventDefault()
+      if (!pressed) return
+      pressed = false
       act()
       if (keeps && !this.#gone) this.#box.focus()
     })

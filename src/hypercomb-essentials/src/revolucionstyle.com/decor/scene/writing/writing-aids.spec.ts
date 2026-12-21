@@ -125,6 +125,11 @@ describe('on the screen', () => {
   }
   const rail = (host: HTMLElement): HTMLButtonElement[] => [...host.querySelectorAll<HTMLButtonElement>(`.${AIDS_RAIL_CLASS} button`)]
   const rows = (host: HTMLElement): HTMLButtonElement[] => [...host.querySelectorAll<HTMLButtonElement>(`.${AIDS_OFFERS_CLASS} button`)]
+  /** A press and its click, as a finger or a mouse gives them. */
+  const tap = (button: HTMLElement): void => {
+    button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    button.click()
+  }
   const heard = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0))
 
   it('stands a button for each thing, then the line moves and done; a press never takes the pen', async () => {
@@ -142,10 +147,20 @@ describe('on the screen', () => {
     expect(document.activeElement).toBe(box)
     await heard()
     expect(rows(host).map(row => row.textContent)).toEqual(['Razor even', 'Even', 'A little wavy', 'Canoed'])
-    rows(host)[1]!.click()
+    tap(rows(host)[1]!)
     expect(box.value).toBe('Toro\nBurn: Even')
-    rail(host)[6]!.click()
+    tap(rail(host)[6]!)
     expect(done.count).toBe(1)
+  })
+
+  it('a click whose press began elsewhere does nothing: the tap that opened the box cannot press what came up under it', async () => {
+    const { host, box, done } = setUp('Toro\n')
+    await heard()
+    rail(host)[2]!.click()
+    rows(host)[0]?.click()
+    rail(host)[6]!.click()
+    expect(box.value).toBe('Toro\n')
+    expect(done.count).toBe(0)
   })
 
   it('Tab writes the first row; Alt and an arrow move the line; dropped, nothing is left', async () => {

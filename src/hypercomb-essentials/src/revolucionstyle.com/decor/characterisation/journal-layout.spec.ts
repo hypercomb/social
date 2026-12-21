@@ -111,7 +111,7 @@ const TODAY: {
     viewport: { width: 375, height: 812 }, header: { width: 324, height: 44 }, words: 119.36,
     cigar: [56, 106.6, 96], scroll: [141.1, 472.5, 259.624],
     shelf: { x: 328.6, ys: [200.305, 278.075, 355.845, 433.615, 511.385, 589.155, 666.925, 744.695] }, label: null,
-    box: [72.25, 244.718, 286.75, 322.563, 25.945, 16, 1.04], brought: true, panel: [8, 128.075],
+    box: [80, 248.419, 280.17, 315.162, 25.35, 16, 1.04], brought: true, panel: [8, 128.075],
   },
   {
     viewport: { width: 768, height: 1024 }, header: { width: 408, height: 55 }, words: 180,
@@ -374,9 +374,9 @@ describe('the writing box', () => {
     }
     expect(lies.line / 1.95).toBeLessThan(13)
 
-    // The rail: 15% of the surface, never under 3.5 rem.
+    // The rail: 17% of the surface, never under 4 rem.
     const rail = world.host!.querySelector<HTMLElement>('.hc-journal-writing-rail')!
-    expect(rail.style.getPropertyValue('--hc-writing-rail')).toBe('56.25px')
+    expect(rail.style.getPropertyValue('--hc-writing-rail')).toBe('64px')
     // The stage is asked to bring the sheet nearer, in its own time; the spot
     // the layout gave it stands.
     const brought = stage.brought.get('scroll')!
@@ -385,12 +385,13 @@ describe('the writing box', () => {
     spotNear(stage, 'scroll', TODAY[0]!.scroll)
     const by = to.width / spot.width
     expect(by).toBeGreaterThan(1)
-    // The same page, larger by as much as the sheet is brought: as wide as
-    // the room beside the rail, a rem clear of it and of the far edge, its
-    // hand the smallest text or more, its own lines and its own breaks.
-    near(px(box.left), 56.25 + 16, 'a rem clear of the rail')
-    near(px(box.left) + px(box.width), 375 - 16, 'a rem clear of the far edge')
-    expect(px(box.lineHeight) / 1.95).toBeGreaterThanOrEqual(13)
+    // The same page, larger by as much as the sheet is brought: a rem clear
+    // of the rail, inside the surface, its hand the smallest text (the room
+    // beside the rail would fit it a hair smaller, and it is never drawn
+    // smaller than that), its own lines and its own breaks.
+    near(px(box.left), 64 + 16, 'a rem clear of the rail')
+    expect(px(box.left) + px(box.width)).toBeLessThanOrEqual(375 - 4 + 0.002)
+    near(px(box.lineHeight), 13 * 1.95, 'the hand the smallest text, its line 1.95 of it')
     // The clear box under the lines keeps its letters a rem, so a phone does
     // not zoom in on it.
     near(px(box.fontSize), 16, 'the clear box at a rem')
