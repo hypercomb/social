@@ -5377,7 +5377,7 @@
   "root.why.unvouched": "Non prise : cette racine n'a jamais été adoptée ici, ce n'est pas la racine par défaut, et ce domaine ne la sert pas.",
   "root.why.failed": "Non prise, et rien n'a changé : {detail}",
   "default-entry.open-as": "Ouvrir cet hôte en mode",
-  "default-entry.switch-back": "Changez à tout moment avec mobile · bureau en bas de la page, ou ajoutez ?root à l'adresse.",
+  "default-entry.switch-back": "Pour changer plus tard, tapez root mobile ou root desktop, ou ajoutez ?root à l'adresse.",
   "default-entry.opening": "Ouverture de {name}…",
   "default-entry.opening-files": "Ouverture de {name}… {files} fichiers",
   "default-entry.view.mobile": "Mobile",

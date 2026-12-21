@@ -5377,7 +5377,7 @@
   "root.why.unvouched": "未获取：该根从未在这里采纳过，不是默认根，此域名也不提供它。",
   "root.why.failed": "未获取，且没有任何更改：{detail}",
   "default-entry.open-as": "选择打开此主机的方式",
-  "default-entry.switch-back": "随时可用页面底部的「移动版 · 桌面版」切换，或在地址后加上 ?root。",
+  "default-entry.switch-back": "之后要切换，请输入 root mobile 或 root desktop，或在地址后加上 ?root。",
   "default-entry.opening": "正在打开 {name}…",
   "default-entry.opening-files": "正在打开 {name}… {files} 个文件",
   "default-entry.view.mobile": "移动版",
