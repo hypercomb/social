@@ -5377,7 +5377,7 @@
   "root.why.unvouched": "Não usada: essa raiz nunca foi adotada aqui, não é a padrão e este domínio não a serve.",
   "root.why.failed": "Não usada, e nada mudou: {detail}",
   "default-entry.open-as": "Abrir este host como",
-  "default-entry.switch-back": "Troque quando quiser com celular · desktop no rodapé da página, ou adicione ?root ao endereço.",
+  "default-entry.switch-back": "Para trocar depois, digite root mobile ou root desktop, ou adicione ?root ao endereço.",
   "default-entry.opening": "Abrindo {name}…",
   "default-entry.opening-files": "Abrindo {name}… {files} arquivos",
   "default-entry.view.mobile": "Celular",
@@ -8056,5 +8056,14 @@
   "journal.wax.initials": "um selo de lacre com {letters}",
   "journal.wax.label": "um selo de lacre",
   "journal.wax.press": "Pressionar o lacre",
-  "journal.cigar.choose": "Escolher o charuto"
+  "journal.cigar.choose": "Escolher o charuto",
+  "journal.chrome.page": "Ler como uma página",
+  "journal.chrome.up": "Voltar para {place}",
+  "journal.scene.example.page": "Mostra a entrada como uma página, lida e escrita sem a sala",
+  "journal.stamp.posted-published": "Publicada.",
+  "journal.writing.done": "Pronto",
+  "journal.writing.line-down": "Descer",
+  "journal.writing.line-up": "Subir",
+  "journal.writing.offered": "Sugestões",
+  "journal.writing.rail": "Adicionar à página"
 }

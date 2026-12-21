@@ -12,6 +12,9 @@ import { journalDoorRefuses } from '../../../journal/door/door-reads.js'
 import { WritingDesk, writingInvitation, type WritingScene } from '../writing/writing-desk.js'
 
 /** The box a scene writes with, as the scene uses it. */
+/** A thing in the room that tells a page something, as the writing box's rail offers it (writing/writing-aids.ts). */
+export type { WritingAid as SceneWritingAid } from '../writing/writing-aids.js'
+
 export type SceneWritingDesk = Pick<WritingDesk, 'holding' | 'open' | 'write' | 'seat' | 'blur' | 'drop'>
 
 export interface SceneWriting {

@@ -394,10 +394,10 @@
     "journal.wall.flavour.tasted": "Gezeigt wird, was nach {flavours} schmeckte",
     "journal.wall.flavour.none.title": "Nichts schmeckte danach",
     "journal.wall.flavour.none": "Kein Eintrag an der Wand schmeckte nach {flavours}. Dreh das Rad, um andere zu wählen.",
-    "journal.wall.stamp.title": "Wer Ihre {cigar} vom {date} lesen kann",
-    "journal.wall.stamp.title-day": "Wer Ihren Eintrag vom {date} lesen kann",
-    "journal.wall.stamp.about": "Ihre {cigar} vom {date}",
-    "journal.wall.stamp.about-day": "Ihr Eintrag vom {date}"
+    "journal.wall.stamp.title": "Wer deine {cigar} vom {date} lesen kann",
+    "journal.wall.stamp.title-day": "Wer deinen Eintrag vom {date} lesen kann",
+    "journal.wall.stamp.about": "Deine {cigar} vom {date}",
+    "journal.wall.stamp.about-day": "Dein Eintrag vom {date}"
   },
   "ko": {
     "journal.wall.label": "저널 담벼락",

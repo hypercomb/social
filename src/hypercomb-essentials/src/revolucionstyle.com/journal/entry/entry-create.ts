@@ -56,7 +56,7 @@ import { isBareLayer } from '../../../history/child-sig-guard.js'
 import { childNamesOfStrict, resolveCurrentLayer, type PlacementHistory } from '../../../history/layer-placement.js'
 import { makeCigarRecord, parseCigarRecord, type CigarRecordDocument, type CigarRecordRefusal, type CigarWords } from '../../cigar/cigar-record.js'
 import { DECOR_REGISTRY_KEY, JOURNAL_KIND } from '../../decor/kit/decor.js'
-import { isPublishedVisitorShell } from '../../../sharing/behavior-enablement.js'
+import { journalDoorRefuses } from '../door/door-reads.js'
 import { entryName, type EntryNameRefusal } from './entry-name.js'
 import {
   JOURNAL_LIMITS,
@@ -298,9 +298,8 @@ const liveTitle = async (route: readonly string[], text: string, locale: string)
 
 const liveLocale = (): string => live<I18nProvider>(I18N_IOC_KEY)?.locale || 'en'
 
-/** A visitor hive only reads: the published door stamps itself (`data-hypercomb-mode="visitor"`), as the journal's wall asks it (journal/wall/wall-mount.ts), or the shell says it is read-only. */
-const liveReadonly = (): boolean =>
-  isPublishedVisitorShell() || (globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ === true
+/** Is a new smoke refused here: the door's one answer (journal/door/door-reads.ts). A visitor's desk makes one, kept for the visit; any other shell that only reads does not. */
+const liveReadonly = (): boolean => journalDoorRefuses('new')
 
 /** The tile is on its page: said as a create says it, then one pass of the processor (the only one that synchronizes). */
 const liveAnnounce = (journal: readonly string[], name: string): void => {

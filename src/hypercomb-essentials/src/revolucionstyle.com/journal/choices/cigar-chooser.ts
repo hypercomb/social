@@ -216,13 +216,13 @@ export async function journalCigars(journal: readonly string[]): Promise<readonl
 const handedTo = new WeakMap<object, Set<string>>()
 
 /** The house's examples that lie beside this catalog: none where there is no
- *  catalog, none once it holds a cigar that is not one of them, and never
- *  one the catalog already holds (chosen once, it is dealt from the catalog,
- *  still saying that it is the house's example). */
+ *  catalog, and never one the catalog already holds (chosen once, it is dealt
+ *  from the catalog, still saying that it is the house's example). The rest
+ *  STAY OFFERED BESIDE whatever the catalog holds, the participant's own
+ *  cigars and others' too (W3-12 owed 2): choosing a cigar never takes the
+ *  house's examples away. */
 export function houseBeside(held: readonly CatalogCigar[], house: readonly HouseCigar[], hasCatalog: boolean): HouseCigar[] {
   if (!hasCatalog || !house.length) return []
-  const theirs = new Set(house.map(one => one.sig))
-  if (held.some(cigar => !theirs.has(cigar.sig))) return []
   const have = new Set(held.map(cigar => cigar.sig))
   return house.filter(one => !have.has(one.sig))
 }

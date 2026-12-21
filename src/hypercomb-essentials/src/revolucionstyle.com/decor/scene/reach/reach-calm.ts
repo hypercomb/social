@@ -8,14 +8,14 @@
 // where it was put (look/journal-look.ts `motionFor`).
 //
 // The page's own parts honour it in their style sheets (reach-sheet.ts). The
-// 3D pass can honour it only where the stage lends it, and THE STAGE OF
-// 2026-12-09 CANNOT BE TOLD: `DecorStage` has no `calm`, and nothing lends
-// `DecorScene.calm` to an artifact ("calm: nobody yet", kit/scene.ts), so the
-// cigar's smoke and sway keep moving under reduced motion. That is V11's
-// reduced-motion line, UNMET until the stage grows a settable `calm` (asked
-// for in the package's integrator notes). `calmStage` answers whether the
-// stage was told, and the reach says so on its layer (`data-calm`), so the
-// gap cannot pass quietly.
+// 3D pass honours it where the stage is told: `DecorStage` has a settable
+// `calm` (stage/decor-stage.ts) and lends it to every artifact as
+// `DecorScene.calm`, so the smoke and the sway hold still under reduced
+// motion (V11's reduced-motion line; the W3-12 audit measured 0.000% of the
+// room moving untouched). `calmStage` answers whether the stage was told,
+// and the reach says so on its layer (`data-calm`: `held`, or `unheld` for a
+// stage that cannot be told, such as a stand-in), so a stage that loses the
+// door cannot pass quietly.
 
 /** The query the browser answers. */
 export const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'

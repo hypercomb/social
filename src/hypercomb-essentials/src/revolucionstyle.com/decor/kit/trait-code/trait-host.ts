@@ -303,8 +303,12 @@ class Holder implements DecorInstance {
     if (!this.#gone) this.#inner.update(seconds, time)
   }
 
+  /** A press on the holder's own wrapper (a press by name, with no pointer)
+   *  is a press on the whole standing artifact: it is handed the artifact's
+   *  own node, so its whole-press branch answers. */
   tap(part: P.Container3D): DecorAsk | void {
-    return this.#gone ? undefined : this.#inner.tap?.(part)
+    if (this.#gone) return undefined
+    return this.#inner.tap?.(part === this.node ? this.#inner.node : part)
   }
 
   /** The seats the standing artifact offers (contract version 5): read

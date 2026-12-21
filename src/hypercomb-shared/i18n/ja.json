@@ -4878,7 +4878,7 @@
   "root.why.unvouched": "切り替えませんでした。そのルートはここで取り込まれたことがなく、既定のものでもなく、このドメインも配信していません。",
   "root.why.failed": "切り替えませんでした。何も変わっていません: {detail}",
   "default-entry.open-as": "このホストの開き方",
-  "default-entry.switch-back": "ページ下部の「モバイル · デスクトップ」でいつでも切り替えられます。アドレスに ?root を付けることもできます。",
+  "default-entry.switch-back": "あとで切り替えるには、root mobile または root desktop と入力するか、アドレスに ?root を付けます。",
   "default-entry.opening": "{name} を開いています…",
   "default-entry.opening-files": "{name} を開いています… {files} 個のファイル",
   "default-entry.view.mobile": "モバイル",
@@ -8053,5 +8053,14 @@
   "journal.wax.initials": "{letters} と押された封蝋",
   "journal.wax.label": "封蝋",
   "journal.wax.press": "蝋を押す",
-  "journal.cigar.choose": "葉巻を選ぶ"
+  "journal.cigar.choose": "葉巻を選ぶ",
+  "journal.chrome.page": "ページとして読む",
+  "journal.chrome.up": "{place} に戻る",
+  "journal.scene.example.page": "記録を部屋なしで、読み書きできるページとして表示する",
+  "journal.stamp.posted-published": "日誌に公開しました。",
+  "journal.writing.done": "完了",
+  "journal.writing.line-down": "下へ",
+  "journal.writing.line-up": "上へ",
+  "journal.writing.offered": "候補",
+  "journal.writing.rail": "ページに加える"
 }

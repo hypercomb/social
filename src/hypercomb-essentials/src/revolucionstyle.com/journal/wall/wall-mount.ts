@@ -47,7 +47,7 @@ import {
 } from '../../../pools/lights-contract.js'
 import type { HideEntryResult } from '../../../pools/open-entries-flows.js'
 import { isPublishedVisitorShell } from '../../../sharing/behavior-enablement.js'
-import { journalSubWordAt, journalSubWordEffect, type JournalSubWordAsked } from '../../decor/scene/sub-words.js'
+import { JOURNAL_WALL_COVERS, journalSubWordAt, journalSubWordEffect, type JournalSubWordAsked } from '../../decor/scene/sub-words.js'
 import { JOURNAL_ENTRY_MEANING } from '../entry/journal-row.js'
 import type { ScenePostPress } from '../../decor/scene/seams/post-press.js'
 import { pageStamp, type PageStamp, type PageStampMade } from '../post/stamp-page-press.js'
@@ -128,6 +128,36 @@ export interface WallStampEntry {
 const STORE_KEY = '@hypercomb.social/Store'
 type HeldStore = { getResourceLocal?(sig: string): Promise<Blob | null>; getResource?(sig: string): Promise<Blob | null> }
 
+/** What Tab stops at inside the wall: what can take the keys and is not put away. */
+const TAB_STOPS = 'button,[href],input,select,textarea,[tabindex]'
+const tabStops = (within: HTMLElement): HTMLElement[] =>
+  [...within.querySelectorAll<HTMLElement>(TAB_STOPS)].filter(one =>
+    one.tabIndex >= 0 && !(one as HTMLButtonElement).disabled && !one.closest('[hidden],[inert],[aria-hidden="true"]'))
+
+/**
+ * The keys stay on the wall while it covers the room (W3-12 F2): Tab past its
+ * last stop comes round to its first, and Shift+Tab before its first to its
+ * last, so focus never walks on into the room behind it, where Escape is not
+ * the wall's. What the wall opens outside itself (the wheel, the sources
+ * shelf) holds its own keys; this hears only Tab pressed on the wall.
+ */
+function keepTabOnWall(host: HTMLElement): () => void {
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.key !== 'Tab' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+    const stops = tabStops(host)
+    if (!stops.length) { event.preventDefault(); return }
+    const first = stops[0]!, last = stops[stops.length - 1]!
+    const at = document.activeElement
+    const outside = !(at instanceof HTMLElement) || !stops.includes(at)
+    if (event.shiftKey ? (at === first || outside) : at === last) {
+      event.preventDefault()
+      ;(event.shiftKey ? last : first).focus()
+    }
+  }
+  host.addEventListener('keydown', onKey)
+  return () => host.removeEventListener('keydown', onKey)
+}
+
 /** The bytes this device holds under a signature: a hive's own posted entries' stills. Never a host. */
 const liveHeld = async (sig: string): Promise<Uint8Array | null> => {
   const store = (globalThis as { ioc?: { get?<T>(key: string): T | undefined } }).ioc?.get?.<HeldStore>(STORE_KEY)
@@ -147,17 +177,24 @@ const liveSources = async (): Promise<SourcesState> => {
 type Ioc = { get?<T>(key: string): T | undefined }
 const liveIoc = (): Ioc | undefined => (globalThis as { ioc?: Ioc }).ioc
 
-/** The cigar as its record names it, read from this device's own bytes: brand, line and vitola. '' where it cannot be read. */
+/** The cigar as the band names it (the one catalog's `cigarLabel`: as it
+ *  was written where the catalog heard it so, else its record's folds
+ *  unfolded, each begun with its capital), read from this device's own
+ *  bytes. Never the record's ids (W3-12 F23). '' where it cannot be read. */
 const liveCigarSaid = async (sig: unknown): Promise<string> => {
   if (typeof sig !== 'string' || !sig) return ''
   try {
+    const [{ catalogHeld, cigarCatalog }, { cigarLabel }] = await Promise.all([
+      import('../../cigar/catalog-view.js'), import('../choices/cigar-offer.js'),
+    ])
+    const held = catalogHeld(cigarCatalog()).find(one => one.sig === sig)
+    if (held) return cigarLabel(held, journalWord)
     const blob = await liveIoc()?.get?.<HeldStore>(STORE_KEY)?.getResource?.(sig)
     if (!blob) return ''
     const { parseCigarRecord } = await import('../../cigar/cigar-record.js')
     const parsed = await parseCigarRecord(new Uint8Array(await blob.arrayBuffer()), sig)
     if (!parsed.ok) return ''
-    const record = parsed.record as { brand?: string; line?: string; vitola?: string }
-    return [record.brand, record.line, record.vitola].map(word => String(word ?? '').replace(/-/g, ' ').trim()).filter(Boolean).join(' ')
+    return cigarLabel({ sig, record: parsed.record, sources: [], hosts: [] }, journalWord)
   } catch { return '' }
 }
 
@@ -312,6 +349,8 @@ export class JournalWallMount {
     this.#covers = new WallCovers({ local: liveHeld, ...this.#deps.covers }, () => this.#view)
     this.#build()
     ;(this.#deps.parent?.() ?? document.body).appendChild(host)
+    this.#offs.push(keepTabOnWall(host))
+    EffectBus.emit<boolean>(JOURNAL_WALL_COVERS, true)
     this.#view?.element.focus()
 
     EffectBus.emitTransient('keymap:hold', { reason: JOURNAL_WALL_OWNER })
@@ -329,25 +368,35 @@ export class JournalWallMount {
     const host = this.#host
     if (!host) return
     this.#host = null
-    this.#read++
-    this.#hold?.close()
-    this.#hold = null
-    this.#flavours = []
-    for (const off of this.#offs.splice(0)) { try { off() } catch { /* already gone */ } }
-    this.#dropStamp()
-    this.#view?.dispose()
-    this.#view = null
-    host.remove()
-    this.#covers?.dispose()
-    this.#covers = null
-    if (this.#shelf) EffectBus.emitTransient<DomainShelfWanted>(DOMAIN_SHELF_WANTED, { owner: JOURNAL_WALL_OWNER, wanted: false })
-    this.#shelf = false
-    if (!this.#readOnly()) {
-      // The table is no longer on screen: the shelf drops its people and its counts.
-      EffectBus.emit<SourcesNodes>(SOURCES_NODES, { nodes: [] })
-      EffectBus.emit<SourcesCounted>(SOURCES_COUNTED, { meaning: JOURNAL_ENTRY_MEANING, counts: {} })
+    // The room comes back first, before anything on the way down that could
+    // fail: a teardown that throws never leaves the room hidden and inert
+    // under a wall that is gone (W3-12F). And before the keys are given back.
+    EffectBus.emit<boolean>(JOURNAL_WALL_COVERS, false)
+    try {
+      this.#read++
+      this.#hold?.close()
+      this.#hold = null
+      this.#flavours = []
+      for (const off of this.#offs.splice(0)) { try { off() } catch { /* already gone */ } }
+      this.#dropStamp()
+      this.#view?.dispose()
+      this.#view = null
+      host.remove()
+      this.#covers?.dispose()
+      if (this.#shelf) EffectBus.emitTransient<DomainShelfWanted>(DOMAIN_SHELF_WANTED, { owner: JOURNAL_WALL_OWNER, wanted: false })
+      this.#shelf = false
+      if (!this.#readOnly()) {
+        // The table is no longer on screen: the shelf drops its people and its counts.
+        EffectBus.emit<SourcesNodes>(SOURCES_NODES, { nodes: [] })
+        EffectBus.emit<SourcesCounted>(SOURCES_COUNTED, { meaning: JOURNAL_ENTRY_MEANING, counts: {} })
+      }
+    } finally {
+      // Whatever failed on the way down, the wall is off the screen and the keys go back.
+      this.#view = null
+      this.#covers = null
+      host.remove()
+      EffectBus.emitTransient('keymap:release', { reason: JOURNAL_WALL_OWNER })
     }
-    EffectBus.emitTransient('keymap:release', { reason: JOURNAL_WALL_OWNER })
     this.#zones = null
     this.#state = undefined
     this.#cards = []

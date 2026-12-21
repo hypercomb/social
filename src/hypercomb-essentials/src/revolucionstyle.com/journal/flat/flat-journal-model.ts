@@ -38,7 +38,7 @@ import { FLAVOUR_STARTER, FLAVOUR_WORD, flavourOf } from '../../wheel/flavor-dat
 import { valueKey } from '../choices/choice-list.js'
 import { JOURNAL_LIMITS, type Journal } from '../entry/journal-document.js'
 import type { JournalFields } from '../entry/journal-store.js'
-import { minutesWithin } from '../marks/burn-clock.js'
+import { burnMinutesOf, minutesWithin } from '../marks/burn-clock.js'
 import { entryMark, isMark } from '../marks/rating-marks.js'
 
 // ── what the page is told about each aspect ────────────────────────────────
@@ -167,10 +167,19 @@ export function ratingsOf(fields: Pick<JournalFields, 'ratings'>, words: readonl
   })
 }
 
+/** An aspect whose answers are burn times (`burn-75`, the timepiece's) is
+ *  the burn time itself: a burn time chosen on the sheet IS the entry's
+ *  minutes (marks/burn-clock.ts `burnMinutesOf`), which the page draws as
+ *  its own watch. Read from the answers it offers, never from its word. */
+export const isBurnTimeAspect = (aspect: Pick<FlatAspect, 'choices'>): boolean =>
+  aspect.choices.length > 0 && aspect.choices.every(choice => burnMinutesOf(choice.id) > 0)
+
 /**
  * The shelf: every part the page does not show yet. An aspect the entry has
  * answered is on the page; the marks are on the page once one is set (or the
  * participant put them there), the burn time once it is timed (likewise).
+ * The burn time is offered once, as the page's own watch: an aspect whose
+ * answers are burn times is not offered beside it (W3-12 F20).
  */
 export function shelfOf(
   fields: Pick<JournalFields, 'aspects' | 'ratings' | 'minutes'>,
@@ -181,7 +190,7 @@ export function shelfOf(
 ): FlatShelfItem[] {
   const held = new Set(Object.entries(fields.aspects ?? {}).filter(([, answers]) => answers.length).map(([word]) => word))
   const shelf: FlatShelfItem[] = aspects
-    .filter(aspect => !held.has(aspect.word))
+    .filter(aspect => !held.has(aspect.word) && !isBurnTimeAspect(aspect))
     .map(aspect => ({ key: flatAspectKey(aspect.word), label: aspect.part, ...(aspect.wheel ? { wheel: true } : {}) }))
   if (rates && !ratingsShown(fields, shown)) shelf.push({ key: FLAT_RATINGS, label: labels.ratings })
   if (!minutesShown(fields, shown)) shelf.push({ key: FLAT_MINUTES, label: labels.minutes })

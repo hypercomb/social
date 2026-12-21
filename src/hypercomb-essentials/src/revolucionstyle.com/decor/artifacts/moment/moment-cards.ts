@@ -20,6 +20,14 @@
 // tab, and stretches the plain paper at the picture's foot over the rest,
 // which is under the cards in front and never read.
 //
+// NOT THE KIT'S CARD, DECIDED (W3-12 F15, traits doc 2.2). The kit's
+// card body (kit/parts/card/card-body.ts) is one face shown whole. These are
+// a deck read by its tabs: a face cut in bands, its top band shown at the
+// paper's scale and its foot stretched under the cards in front. No other
+// thing in the journal is a tabbed deck, so the shape stays here; the paper,
+// the gilt's colour and the letters are the kit's and the look's. If the kit
+// card ever takes a tab edge, this deck wears it and its bands go.
+//
 // THE GILT IS PAINTED, at the very edge of every face, where the picture's
 // own smaller copies soften it however small the card is drawn. A card is a
 // sixteenth of a centimetre thick: an edge cut as a band of metal of that

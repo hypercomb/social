@@ -5377,7 +5377,7 @@
   "root.why.unvouched": "Не взято: этот корень никогда не принимали здесь, он не по умолчанию, и этот домен его не отдаёт.",
   "root.why.failed": "Не взято, ничего не изменилось: {detail}",
   "default-entry.open-as": "Открыть этот хост как",
-  "default-entry.switch-back": "Переключайтесь в любой момент через мобильный · настольный внизу страницы или добавьте ?root к адресу.",
+  "default-entry.switch-back": "Чтобы переключиться позже, введите root mobile или root desktop либо добавьте ?root к адресу.",
   "default-entry.opening": "Открывается {name}…",
   "default-entry.opening-files": "Открывается {name}… файлов: {files}",
   "default-entry.view.mobile": "Мобильный",
@@ -8056,5 +8056,14 @@
   "journal.wax.initials": "сургучная печать с буквами {letters}",
   "journal.wax.label": "сургучная печать",
   "journal.wax.press": "Нажать на сургуч",
-  "journal.cigar.choose": "Выбрать сигару"
+  "journal.cigar.choose": "Выбрать сигару",
+  "journal.chrome.page": "Читать как страницу",
+  "journal.chrome.up": "Вернуться: {place}",
+  "journal.scene.example.page": "Показывает запись как страницу: её читают и пишут без комнаты",
+  "journal.stamp.posted-published": "Опубликовано.",
+  "journal.writing.done": "Готово",
+  "journal.writing.line-down": "Ниже",
+  "journal.writing.line-up": "Выше",
+  "journal.writing.offered": "Подсказки",
+  "journal.writing.rail": "Добавить на страницу"
 }

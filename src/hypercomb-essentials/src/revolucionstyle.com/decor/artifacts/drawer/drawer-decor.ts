@@ -66,13 +66,13 @@ import {
   type DecorRole,
   type DecorSeat,
 } from '../../kit/decor.js'
-import { blankCanvas, canvasTexture, type Ctx2D } from '../../kit/canvas-texture.js'
+import { canvasTexture } from '../../kit/canvas-texture.js'
 import { Owned } from '../../kit/dispose.js'
 import { flatQuad } from '../../kit/parts/flat-quad.js'
 import { letterCount } from '../../kit/parts/letters.js'
-import { paintPaperStock } from '../../kit/parts/paper-stock.js'
+import { paintHeldSlip, type HeldSlip } from '../../kit/parts/tag/tag-paint.js'
 import type { DecorScene } from '../../kit/scene.js'
-import { EASE, KEY_FROM, LOOK, MAP_DATA, MOTION, TYPE, easeAt, fontOf, toNumber, type Look, type Tier } from '../../look/journal-look.js'
+import { EASE, KEY_FROM, LOOK, MAP_DATA, MOTION, easeAt, toNumber, type Look, type Tier } from '../../look/journal-look.js'
 import { makeContactShadow, shadowFall } from '../../look/light.js'
 import { makeMaterial, materialSupport, type MadeMaterial, type MaterialSupport } from '../../look/materials.js'
 import {
@@ -177,35 +177,23 @@ export const drawerLeaf = (layout: DrawerLayout, leaf: number): number =>
 
 // ── its label ─────────────────────────────────────────────────────────
 
-/** How its card is painted: how fine, how large its words are on it. */
-export const DRAWER_CARD = Object.freeze({ px: 160, letter: 0.42 })
+/** How its card is painted: how fine, how large its words are on it, and how
+ *  far its edges run under the frame's rim (a part of the rim). */
+export const DRAWER_CARD = Object.freeze({ px: 160, letter: 0.42, under: 0.6 })
 
-// SHARED-PART DEBT (D-40): this card is the box's and the tray's slip
-// painted a third way. Its one home is the kit's paper card or tag
-// (kit/parts/card, kit/parts/tag, W3-R03), asked for in W3-R09's
-// integrator notes; when it lands, this painter is deleted.
-/** The card in its frame, `wide` by `tall`, with the label on it; null
- *  where there is no label, or no canvas can be painted. */
-export function drawerCard(label: string, look: Look, wide: number, tall: number): HTMLCanvasElement | null {
-  const text = label.trim()
-  if (!text) return null
-  const H = DRAWER_CARD.px
-  const W = Math.round((H * wide) / tall)
-  const made = blankCanvas(W, H)
-  const ctx = made.ctx as Ctx2D | null
-  if (!ctx) return null
-  paintPaperStock(ctx, W, H, { tint: look.plate, flecks: true, seed: letterCount(text) + 3, worn: 0.25 })
-  const fontAt = (px: number): string => fontOf('label', px / TYPE.label.size)
-  let px = H * DRAWER_CARD.letter
-  ctx.font = fontAt(px)
-  const room = W * 0.88
-  const measured = ctx.measureText(text).width
-  if (measured > room && measured > 0) { px *= room / measured; ctx.font = fontAt(px) }
-  ctx.fillStyle = look.inkLoud
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(text, W / 2, H / 2 + px * 0.04)
-  return made.canvas
+/** The card in its frame, its window `wide` by `tall`, with the label on it:
+ *  the kit's tag (kit/parts/tag `paintHeldSlip`) cut to fill the window, its
+ *  edges run under the rim; the drawer's own painter, which shrank a long
+ *  word with no floor, is gone (W3-12 F9). A word too long for one line
+ *  breaks onto two, and the card is set into the window whole. Null where
+ *  there is no label. `drawn`: CSS pixels a unit is drawn across, if known. */
+export function drawerCard(label: string, look: Look, wide: number, tall: number, drawn?: number): HeldSlip | null {
+  const under = DRAWER.frame.rim * DRAWER_CARD.under
+  const high = tall + 2 * under
+  return paintHeldSlip(label, look, {
+    tall: high, tuck: under / high, most: wide + 2 * under, sides: under, fill: true, letter: DRAWER_CARD.letter * tall / high, pad: 0.06 * wide / high,
+    px: DRAWER_CARD.px / high, seed: letterCount(label.trim()) + 3, ...(drawn ? { drawn } : {}),
+  })
 }
 
 // ── making it ─────────────────────────────────────────────────────────
@@ -276,18 +264,25 @@ function build(context: DecorContext, props: DrawerProps, placement: Placement):
     const tabs = tabSlabs(layout).map((slab, index) => mesh(slabsArrays([slab]), shade.material, `tab-${index + 1}`, caseNode, 'tab'))
     // Its label, only where it has one: a card in a brass frame.
     const frame = frameSlabs(layout)
-    const canvas = drawerCard(props.label, look, frame.card.wide, frame.card.tall)
-    if (props.label.trim()) {
-      mesh(slabsArrays(frame.edges), bright.material, 'frame', caseNode, 'case')
-      const picture = canvas ? owned.texture(canvasTexture({ pixi }, canvas, { repeat: false, anisotropy: Math.min(4, support.anisotropy) })) : undefined
+    const card = drawerCard(props.label, look, frame.card.wide, frame.card.tall, context.scene?.pixelsPerUnit)
+    if (props.label.trim()) mesh(slabsArrays(frame.edges), bright.material, 'frame', caseNode, 'case')
+    // Its card, where its words can be read at the size it is drawn.
+    if (card) {
+      const picture = card.picture ? owned.texture(canvasTexture({ pixi }, card.picture.canvas, { repeat: false, anisotropy: Math.min(4, support.anisotropy) })) : undefined
       const cardPaper = owned.thing(new p3d.PhongMaterial({
         label: 'journal:drawer:card',
         baseColor: picture ? NEUTRAL() : toNumber(look.plate),
         ...(picture ? { baseColorTexture: picture } : {}),
         specularColor: NEUTRAL(), shininess: 6, specularStrength: 0.06,
+        // Its shadow is the picture's own: drawn through.
+        ...(picture ? { alphaMode: 'blend' as const } : {}),
       }))
-      const card = mesh(flatQuad(frame.card.wide, frame.card.tall), cardPaper, 'card', caseNode, 'case')
-      card.position.set(frame.card.x, frame.card.y, DRAWER_CASE_TOP + DRAWER.frame.rise / 2)
+      // Set into the window whole: a card of two lines is set a little smaller, never past the rim.
+      const reach = { wide: frame.card.wide + 2 * card.under, tall: frame.card.tall + 2 * card.under }
+      const k = Math.min(1, reach.tall / card.tall, reach.wide / card.slip)
+      const laid = mesh(flatQuad(card.width * k, card.height * k), cardPaper, 'card', caseNode, 'case')
+      // The slip's middle on the window's: its top runs `under` beneath the rim, as do its sides and its foot.
+      laid.position.set(frame.card.x + card.offset.x * k, frame.card.y + card.offset.y * k, DRAWER_CASE_TOP + DRAWER.frame.rise / 2)
     }
 
     // The drawer, which slides out of the case's front.

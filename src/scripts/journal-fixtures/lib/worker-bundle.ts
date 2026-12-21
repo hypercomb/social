@@ -90,7 +90,6 @@ export async function bundleWorker(): Promise<WorkerBundle> {
   const findCurves: Plugin = {
     name: 'journal-fixtures-curves',
     setup(esbuild) {
-      // The worker names it `secp256k1.js` (the subpath noble 1.x and 2.x both export), an older one without `.js`.
       esbuild.onResolve({ filter: /^@noble\/curves\/secp256k1(\.js)?$/ }, async args => {
         if ((args.pluginData as { direct?: boolean } | undefined)?.direct) return undefined
         const tries: [CurvesSource, string][] = [['worker-install', WORKER_DIR]]
@@ -99,7 +98,7 @@ export async function bundleWorker(): Promise<WorkerBundle> {
           // Only an install in that very folder counts: a walk up to ROOT/node_modules is the 2.x
           // package, which answers this name with an error.
           if (!existsSync(join(resolveDir, 'node_modules', '@noble', 'curves', 'package.json'))) continue
-          const found = await esbuild.resolve(args.path, { resolveDir, kind: args.kind, pluginData: { direct: true } })
+          const found = await esbuild.resolve(CURVES, { resolveDir, kind: args.kind, pluginData: { direct: true } })
           if (found.errors.length === 0 && found.path) {
             curves = source
             curvesFile = found.path

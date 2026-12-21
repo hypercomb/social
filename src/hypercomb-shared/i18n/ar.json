@@ -5377,7 +5377,7 @@
   "root.why.unvouched": "لم يؤخذ: ذلك الجذر لم يُتبنَّ هنا قط، وليس الافتراضي، ولا يقدّمه هذا النطاق.",
   "root.why.failed": "لم يؤخذ، ولم يتغيّر شيء: {detail}",
   "default-entry.open-as": "اختر طريقة فتح هذا المضيف",
-  "default-entry.switch-back": "يمكنك التبديل في أي وقت عبر الجوال · سطح المكتب أسفل الصفحة، أو بإضافة ?root إلى العنوان.",
+  "default-entry.switch-back": "للتبديل لاحقًا، اكتب root mobile أو root desktop، أو أضف ?root إلى العنوان.",
   "default-entry.opening": "جارٍ فتح {name}…",
   "default-entry.opening-files": "جارٍ فتح {name}… الملفات: {files}",
   "default-entry.view.mobile": "الجوال",
@@ -8056,5 +8056,14 @@
   "journal.wax.initials": "ختم من الشمع مطبوع عليه {letters}",
   "journal.wax.label": "ختم من الشمع",
   "journal.wax.press": "اضغط الشمع",
-  "journal.cigar.choose": "اختر السيجار"
+  "journal.cigar.choose": "اختر السيجار",
+  "journal.chrome.page": "اقرأه كصفحة",
+  "journal.chrome.up": "العودة إلى {place}",
+  "journal.scene.example.page": "يعرض المدخل كصفحة تُقرأ ويُكتب فيها دون الغرفة",
+  "journal.stamp.posted-published": "نُشرت.",
+  "journal.writing.done": "تم",
+  "journal.writing.line-down": "إلى أسفل",
+  "journal.writing.line-up": "إلى أعلى",
+  "journal.writing.offered": "اقتراحات",
+  "journal.writing.rail": "أضف إلى الصفحة"
 }

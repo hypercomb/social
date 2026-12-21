@@ -760,6 +760,11 @@ export interface DecorSeat {
    *  case): what sits there is still held there, and drawn nowhere until the
    *  seat is said again without it. Left out, in sight. */
   readonly stowed?: boolean
+  /** The guest is drawn at its own size, a unit of it a unit of its host,
+   *  whatever its shape (a rest that takes every vitola at true scale, the
+   *  robusto's own and the gordo's own): the room then says only where it
+   *  may reach. Left out, as large as the room allows it. */
+  readonly trueSize?: boolean
 }
 
 /**
@@ -807,6 +812,17 @@ export interface DecorAspect {
   choices(): readonly DecorChoice[] | Promise<readonly DecorChoice[]>
 }
 
+/** One part of a small picture, on a square of 100 with its middle at
+ *  (50, 50). A `path` is absolute M, L, C, Q and Z steps: filled (a subpath
+ *  inside another is a hole) or, with `line`, drawn as a line that wide with
+ *  round ends. A `dot` is a filled circle: its middle and its radius. */
+export type DecorGlyphPart =
+  | { readonly path: string; readonly line?: number }
+  | { readonly dot: readonly [number, number, number] }
+
+/** An artifact's small picture. */
+export type DecorGlyph = readonly DecorGlyphPart[]
+
 /** How an artifact sits for its picture: the wall shows stills, never a
  *  live scene. */
 export interface DecorStill {
@@ -831,6 +847,10 @@ export interface DecorArtifact<S extends DecorPropsSchema = DecorPropsSchema> {
   readonly hintKey?: string
   /** What it tells a page when set down on one, if it is an aspect. */
   readonly aspect?: DecorAspect
+  /** Its small picture, where it has one: what stands for it in a list or on
+   *  a rail (the writing box's, scene/writing/writing-aids.ts). Optional and
+   *  additive: an artifact without one is shown by its word's first letter. */
+  readonly glyph?: DecorGlyph
   /** Where it belongs in a room. One that states none is read as version 1
    *  wrote it (`decorRole`). */
   readonly role?: DecorRole
@@ -1483,6 +1503,8 @@ function seatFaults(seat: unknown): string[] {
   if (roles !== undefined && !(Array.isArray(roles) && roles.length > 0 && roles.every(role => (DECOR_ROLES as readonly unknown[]).includes(role)))) {
     faults.push('takes roles that are not a list of the roles')
   }
+  const trueSize = seat['trueSize']
+  if (trueSize !== undefined && typeof trueSize !== 'boolean') faults.push('says whether its guest is drawn at its own size other than yes or no')
   const asks = seat['asks']
   if (asks !== undefined) {
     if (!isRecord(asks) || !isWord(asks['word'])) faults.push('asks for no word')

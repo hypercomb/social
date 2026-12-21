@@ -25,7 +25,7 @@
 //
 // It is the wheel of the old site (scripts/intel-build-revolucion-site.ts,
 // read, never run), kept to the owner's invariant, each one a NAMED check in
-// the click test (flavour-wheel.click.mjs):
+// the click test (scripts/journal-harness/flavour-wheel.click.mjs):
 //
 //   1. notch     an index at three o'clock, and its selector station
 //                beside it: the family and the flavour standing at it

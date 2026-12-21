@@ -5377,7 +5377,7 @@
   "root.why.unvouched": "未获取：该根从未在这里采纳过，不是默认根，此域名也不提供它。",
   "root.why.failed": "未获取，且没有任何更改：{detail}",
   "default-entry.open-as": "选择打开此主机的方式",
-  "default-entry.switch-back": "随时可用页面底部的「移动版 · 桌面版」切换，或在地址后加上 ?root。",
+  "default-entry.switch-back": "之后要切换，请输入 root mobile 或 root desktop，或在地址后加上 ?root。",
   "default-entry.opening": "正在打开 {name}…",
   "default-entry.opening-files": "正在打开 {name}… {files} 个文件",
   "default-entry.view.mobile": "移动版",
@@ -8056,5 +8056,14 @@
   "journal.wax.initials": "压着 {letters} 的火漆印",
   "journal.wax.label": "一枚火漆印",
   "journal.wax.press": "按下火漆",
-  "journal.cigar.choose": "选择雪茄"
+  "journal.cigar.choose": "选择雪茄",
+  "journal.chrome.page": "以页面阅读",
+  "journal.chrome.up": "返回{place}",
+  "journal.scene.example.page": "把这条记录显示为一页，不进房间也能阅读和书写",
+  "journal.stamp.posted-published": "已发布到日志。",
+  "journal.writing.done": "完成",
+  "journal.writing.line-down": "下移",
+  "journal.writing.line-up": "上移",
+  "journal.writing.offered": "建议",
+  "journal.writing.rail": "添加到页面"
 }

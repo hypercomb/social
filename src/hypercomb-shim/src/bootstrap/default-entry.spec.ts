@@ -285,7 +285,7 @@ describe('entering it', () => {
       const picked = askFirst(['mobile', 'desktop'])
       const card = document.getElementById('hc-default-entry-choice')!
       expect([...card.querySelectorAll('button')].map(button => button.dataset['name'])).toEqual(['mobile', 'desktop'])
-      expect(card.textContent).toContain('mobile · desktop at the foot of the page, or add ?root to the address')
+      expect(card.textContent).toContain('type root mobile or root desktop, or add ?root to the address')
       card.querySelector<HTMLButtonElement>('button[data-name="desktop"]')!.click()
       expect(await picked).toBe('desktop')
       expect(document.getElementById('hc-default-entry-choice')).toBeNull()
@@ -300,7 +300,7 @@ describe('entering it', () => {
     // catalog, so the entry asks for the visitor's language first (main.ts's locales.ts) and speaks it.
     const GERMAN: Record<string, string> = {
       'default-entry.open-as': 'Diesen Host öffnen als',
-      'default-entry.switch-back': 'Wechsle jederzeit mit Mobil · Desktop unten auf der Seite oder hänge ?root an die Adresse an.',
+      'default-entry.switch-back': 'Zum späteren Wechseln tippe root mobile oder root desktop, oder hänge ?root an die Adresse an.',
       'default-entry.view.desktop': 'Desktop',
       'default-entry.view.mobile': 'Mobil',
       'default-entry.opening': '{name} wird geöffnet…',
@@ -342,7 +342,7 @@ describe('entering it', () => {
         const picked = askFirst(['desktop', 'mobile'])
         const card = document.getElementById('hc-default-entry-choice')!
         expect(card.querySelector('p')!.textContent).toBe('Diesen Host öffnen als')
-        expect(card.textContent).toContain('Wechsle jederzeit mit Mobil · Desktop unten auf der Seite')
+        expect(card.textContent).toContain('Zum späteren Wechseln tippe root mobile oder root desktop')
         // jwize, 2026-12-09: the buttons speak it too, in the switch's own words; what they answer is the name `root` takes.
         const buttons = [...card.querySelectorAll('button')]
         expect(buttons.map(button => button.textContent)).toEqual(['Desktop', 'Mobil'])
@@ -467,7 +467,8 @@ describe('where the entry stands', () => {
     expect(BOOT).toMatch(/await hostDefaultEntry\(rootAsked, await view\(\),/)
     // The question is handed the visitor's language as the screen is: both stand before the runtime.
     expect(BOOT).toMatch(/await hostDefaultEntry\([^\n]*context\.cacheImportMap, context\.words\)/)
-    expect(BOOT).toMatch(/hostEnterDesktop\(context\.cacheImportMap, context\.words\)/)
+    // No switch stands on the page (jwize, 2026-12-20), so the bootstrap presses nothing itself.
+    expect(BOOT).not.toMatch(/hostEnterDesktop/)
   })
 
   it('asks before it installs: no install call stands before the question', () => {

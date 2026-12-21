@@ -23,15 +23,20 @@
 //   at every size; `NARROW.central` stays a little inside that), and the pen
 //   in its tray under the sheet when there is height for both, the stamp
 //   set out beside the pen in its row (W3-R10), as it is set out on the desk.
+//   THE SHEET LEADS (W3-12 owed 4, 2026-12-19): the pen and the stamp lie
+//   right under it, the tools at the page they write on, and what waits is
+//   laid under them; at 375 by 812 the whole roster used to stand down both
+//   margins, with the pen, the stamp and the photo low under them.
 //
 //   EVERYTHING ELSE that waits (the seals first, then whatever else came)
 //   lies together under the sheet, in rows, as the seals lie together in the
 //   box under the sheet on the desk: a set of things laid down in one place,
 //   never two flanking columns down the margins (those read as a phone's
 //   icon rail, not as wax laid in a box; W2-19 review). Two rows of four for
-//   the eight seals at a phone's width; the pen under the rows, or beside
+//   the eight seals at a phone's width; the pen over the rows, or beside
 //   them, as it lies beside the box on the desk, where the width allows and
-//   the height asks. Each is drawn at least a finger's reach across
+///   the height asks; as many rows as the whole roster asks for (the live
+//   room waits two dozen things), as long as they fit. Each is drawn at least a finger's reach across
 //   (`TOUCH_MIN_REM`, 2.75rem) and a little more, and no two are nearer than
 //   that, so a press on one is a press on that one. A thing much taller
 //   than it is wide is drawn no narrower than a finger's reach either,
@@ -156,17 +161,18 @@ export const NARROW = Object.freeze({
   thingSpreadMost: 2.4,
   /** The rows under the sheet: at least this many to a row (two rows of four
    *  for the eight seals), as wide as the sheet when that holds more, never
-   *  more rows than this; past it, the margins. */
+   *  more rows than this; past it, the margins. Five, so the live roster at
+   *  375 by 812 (two dozen things, six to a row) lies in rows (W3-12 owed 4). */
   trayRowLeast: 4,
-  trayRowsMost: 3,
+  trayRowsMost: 5,
   /** The sheet the rows may cost: tried at most this much smaller before
    *  the margins are taken instead (0.88 a step, two steps). */
   trayShrinkSteps: 2,
   /** The height left over, with the rows: before the sheet, under the
-   *  sheet, under the rows (when the pen is under them); the rest after.
-   *  The rows keep near the sheet they are set down on; the pen goes down
-   *  toward the thumb. */
-  trayShare: Object.freeze({ before: 0.2, underSheet: 0.2, underRows: 0.3 }),
+   *  sheet, under the pen's row (when the rows are under it); the rest
+   *  after, under the rows. The pen keeps near the sheet it writes on, and
+   *  what waits is laid under them toward the thumb (W3-12 owed 4). */
+  trayShare: Object.freeze({ before: 0.2, underSheet: 0.2, underPen: 0.3 }),
   /** The height left over, with the margins: before the sheet and between
    *  the sheet and the pen; the rest after the pen. The sheet keeps near the
    *  header it is read under, and the pen goes down toward the thumb, where a
@@ -467,7 +473,7 @@ export function planNarrow(surface: NarrowSurface, things: readonly NarrowThing[
   }
 
   // Lay what waits in rows under the sheet, at a sheet this wide: the pen
-  // under the rows, or (`penBeside`) beside them, as it lies beside the box
+  // between the sheet and the rows, or (`penBeside`) beside them, as it lies beside the box
   // on the desk. Fits only when the rows are few and everything is on the
   // surface.
   const layRows = (sheetAt: number, penAt: number, penBeside: boolean): {
@@ -481,8 +487,11 @@ export function planNarrow(surface: NarrowSurface, things: readonly NarrowThing[
     const across = width - 2 * edge
     const rowLeast = thing + (NARROW.trayRowLeast - 1) * pitch
     const rowsWide = Math.min(across, Math.max(sheetAt, rowLeast))
-    // As even as the rows can be: eight in two rows is four and four.
-    const laid = rowsOf({ count, thing, pitch, across: rowsWide })
+    // As even as the rows can be: eight in two rows is four and four. A
+    // roster too long for rows the sheet's width takes the surface's width
+    // before it takes the margins (W3-12 owed 4).
+    let laid = rowsOf({ count, thing, pitch, across: rowsWide })
+    if (laid && laid.rows > NARROW.trayRowsMost && rowsWide < across) laid = rowsOf({ count, thing, pitch, across })
     if (!laid) return none
     const rows = laid.rows
     if (rows > NARROW.trayRowsMost) return none
@@ -520,11 +529,12 @@ export function planNarrow(surface: NarrowSurface, things: readonly NarrowThing[
         layRowsFrom(left, top + (band - rowsTall) / 2)
       },
     })
-    else if (rows) parts.push({ tall: rowsTall, under: NARROW.trayShare.underRows, lay: top => layRowsFrom((width - groupWide) / 2, top) })
+    // The sheet leads: the pen's row right under it, what waits under that (W3-12 owed 4).
     if (pen && !penBeside) parts.push({
-      tall: penTall, under: 0,
+      tall: penTall, under: rows ? NARROW.trayShare.underPen : 0,
       lay: top => placeRow(placed, row, width / 2, top + penTall / 2),
     })
+    if (rows && !penBeside) parts.push({ tall: rowsTall, under: 0, lay: top => layRowsFrom((width - groupWide) / 2, top) })
     const centreTall = parts.reduce((sum, part) => sum + part.tall, 0) + gap * Math.max(0, parts.length - 1)
     if (centreTall > body + 0.5) return none
     const spare = body - centreTall

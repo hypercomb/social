@@ -92,6 +92,14 @@ export interface SceneSeam {
   arrange?(name: string): boolean
   /** The arrangement the last stage was handed by `arrange`, if any. */
   arranged?(): string | null
+  /**
+   * Stand the journal in this room, as its `setting` tile would keep it
+   * (`Fixture.room`). Answers whether it could, and whether the room had to
+   * be added to the registry because the hive's bees hold it back.
+   */
+  room?(name: string): Promise<{ readonly ok: boolean; readonly added: boolean }>
+  /** The room the last stage was made in, if any stage was made. */
+  roomed?(): string | null
 }
 
 const frame = (): Promise<number> => new Promise(resolve => requestAnimationFrame(resolve))
@@ -205,6 +213,8 @@ export function startHarness(seam: SceneSeam): void {
       evalAllowed: evalAllowed(),
       ...device(),
     }
+    /** The fixture's room had to be added to the registry (`Fixture.room`). */
+    let roomAdded = false
     const answer = (ok: boolean, reason?: string): OpenResult => ({
       ok, reason, ...about,
       names: seen ? [...seen.stage.names] : [],
@@ -215,11 +225,18 @@ export function startHarness(seam: SceneSeam): void {
       slots: hive.slots,
       traits: hive.traitsOf(seam.view),
       arrangement: seam.arranged?.() ?? null,
+      room: seam.roomed?.() ?? null,
+      roomAdded,
     })
     if (!fixture) return answer(false, `no fixture is named "${name}"`)
     try {
       if (fixture.arrangement && !seam.arrange?.(fixture.arrangement)) {
         return answer(false, `the room cannot be handed the arrangement "${fixture.arrangement}"`)
+      }
+      if (fixture.room) {
+        const stood = await seam.room?.(fixture.room)
+        if (!stood?.ok) return answer(false, `the journal cannot be stood in the room "${fixture.room}"`)
+        roomAdded = stood.added
       }
       await hive.plant(fixture)
       askedAt = performance.now()

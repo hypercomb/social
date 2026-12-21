@@ -97,9 +97,15 @@ export const PAPER_EDGE = `inset ${len(SPACE.hair)} ${len(SPACE.hair)} 0 ${role(
 export const printed = (margin: number, ink: LookToken = 'hairline', width: number = SPACE.hair): string =>
   `inset 0 0 0 ${len(margin)} ${role('plate')},inset 0 0 0 ${len(margin + width)} ${role(ink)}`
 
+/** The fibre of paper, barely there: fine strands across it, in `ink` (a
+ *  role, or a fixed tint for paper that is daylight in every look, as the
+ *  kit tag's is). The one recipe (W3-12 F16). */
+export const fibreOf = (ink: string): string =>
+  `repeating-linear-gradient(112deg,transparent 0 ${len(0.4375)},${veil(ink, 40)} ${len(0.4375)} ${len(0.5)})`
+
 /** The fibre of a card, barely there: fine strands across the paper. Laid
  *  over `paper()`. */
-export const FIBRE = `repeating-linear-gradient(112deg,transparent 0 ${len(0.4375)},${veil(role('sunk'), 40)} ${len(0.4375)} ${len(0.5)})`
+export const FIBRE = fibreOf(role('sunk'))
 
 /**
  * A whole sheet of paper with fibre in it, for the sheet that is written

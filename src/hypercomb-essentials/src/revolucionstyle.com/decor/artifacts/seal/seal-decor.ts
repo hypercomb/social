@@ -80,6 +80,7 @@ import type { DecorArtifactV2, DecorAsk, DecorAspect, DecorContext, DecorInstanc
 import { blankCanvas, canvasTexture, type Ctx2D } from '../../kit/canvas-texture.js'
 import { Owned } from '../../kit/dispose.js'
 import { lathe, ringNoise, seeded, type LatheArrays, type LatheRing } from '../../kit/lathe.js'
+import { flatQuad } from '../../kit/parts/flat-quad.js'
 import {
   KEY_FROM, LOOK, MAP_DATA, TYPE_FAMILY, deepen, mix, rgba, soften, toNumber, type Look, type Tier,
 } from '../../look/journal-look.js'
@@ -325,16 +326,8 @@ function waxProfile(): LatheRing[] {
   ]
 }
 
-/** A flat square facing +Z, for the pressed face's picture. */
-function faceArrays(): LatheArrays {
-  const h = FACE
-  return {
-    positions: new Float32Array([-h, h, 0, h, h, 0, -h, -h, 0, h, -h, 0]),
-    normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
-    uvs: new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
-    indices: new Uint32Array([0, 2, 1, 1, 2, 3]),
-  }
-}
+/** A flat square facing +Z, for the pressed face's picture: the kit's. */
+const faceArrays = (): LatheArrays => flatQuad(FACE * 2, FACE * 2)
 
 /** A picture held as numbers, as a texture, smoothed, with smaller copies. */
 function bytesTexture(pixi: PixiLib, bytes: Uint8Array, size: number): Texture {
@@ -725,6 +718,8 @@ export function sealDecor(spec: SealSpec): DecorArtifactV2<Record<string, never>
     hint: spec.hint,
     hintKey: spec.hintKey,
     aspect: spec.aspect,
+    // What stands for it in a list: the picture its die presses.
+    glyph: spec.device,
     role: 'seal',
     schema: {},
     // A seal stands still until it is pressed.

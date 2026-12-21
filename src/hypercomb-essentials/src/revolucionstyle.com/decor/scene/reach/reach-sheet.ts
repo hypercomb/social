@@ -33,6 +33,11 @@
 //            sheet by the lifted elevation's shadow, cast by the tag's own
 //            outline: no box, no border. Never wider than three fifths of the
 //            place, it wraps its words rather than cover the sheet it offers.
+//   acts     what a thing offers to do by name (kit/decor.ts `DecorAct`),
+//            hung under it while the keys are on it: the same paper tags,
+//            a row of slips laid by hand, each leaning its own way, that
+//            lift as the keys come to them. Never seen by a hand that has a
+//            pointer to land the press with itself.
 //
 // FOCUS IS ALWAYS VISIBLE: the writing box the pen opens on the sheet sets
 // its own outline to nothing, so the ring is given back to it here, bare,
@@ -60,6 +65,10 @@ export const DROP_CLASS = `${REACH_CLASS}-drop`
 export const TARGET_CLASS = `${REACH_CLASS}-target`
 /** The tag's words, after its nib. */
 export const TARGET_WORDS_CLASS = `${TARGET_CLASS}-words`
+/** The acts hung under a thing the keys are on. */
+export const ACTS_CLASS = `${REACH_CLASS}-acts`
+/** One act: a paper tag. */
+export const ACT_CLASS = `${REACH_CLASS}-act`
 /** Words for assistive tools only. */
 export const QUIET_CLASS = `${REACH_CLASS}-quiet`
 /** The writing box the pen opens (scene/writing/), given its ring back. */
@@ -108,6 +117,8 @@ ${SCOPE} .${HANDLE_CLASS}[data-outline="pill"]{border-radius:${RADIUS.pill}}
 ${SCOPE} .${HANDLE_CLASS}[data-pad]{pointer-events:auto;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:${shadow(0, look)}}
 ${SCOPE} .${HANDLE_CLASS}[data-pad][data-portable]{cursor:grab}
 ${SCOPE} .${HANDLE_CLASS}:focus-visible,${SCOPE} .${HANDLE_CLASS}[data-held]{${focusRingCased(look)}}
+${SCOPE} .${HANDLE_CLASS}[data-said]::after{content:attr(data-said);position:absolute;left:50%;bottom:calc(100% + ${rem(SPACE.xs)});transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:14rem;padding:${rem(SPACE.xs)} ${rem(SPACE.sm)};border-radius:${RADIUS.control};background:${lookVar('plate')};color:${lookVar('inkLoud')};font:${fontOf('caption')};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;filter:${outlineShadow('rest', look)};opacity:0;pointer-events:none;transition:opacity ${state} linear}
+${SCOPE} .${HANDLE_CLASS}[data-said][data-over]::after{opacity:1}
 ${SCOPE} .${LIFTS_CLASS}{position:absolute;inset:0;z-index:0;pointer-events:none}
 ${SCOPE} .${LIFT_CLASS}{position:absolute;border-radius:${RADIUS.round};background:radial-gradient(closest-side,${shadow(FALL.alpha, look)},${shadow(0, look)});opacity:0;transform:translate(${rem(FALL.x / 3)},${rem(FALL.y / 3)}) scale(.92);transition:opacity ${state} ${arrive},transform ${state} ${arrive}}
 ${SCOPE} .${LIFT_CLASS}[data-up]{opacity:1;transform:translate(${rem(FALL.x)},${rem(FALL.y)}) scale(1.04)}
@@ -121,9 +132,19 @@ ${SCOPE} .${TARGET_CLASS}[data-pressable]{pointer-events:auto}
 ${SCOPE} .${TARGET_CLASS}:active{filter:${outlineShadow('contact', look)}}
 ${SCOPE} .${TARGET_CLASS}:focus{outline:none}
 ${SCOPE} .${TARGET_CLASS}:focus-visible{${focusRingCased(look)}}
+${SCOPE} .${ACTS_CLASS}{position:absolute;display:flex;flex-wrap:wrap;align-items:flex-start;gap:${rem(SPACE.xs)} ${rem(SPACE.sm)};box-sizing:border-box;max-width:min(24rem,90%);padding:${rem(SPACE.xs)} 0;pointer-events:none}
+${SCOPE} .${ACTS_CLASS}[hidden]{display:none}
+${SCOPE} .${ACT_CLASS}{position:relative;box-sizing:border-box;display:flex;align-items:center;min-width:${touch};min-height:${touch};margin:0;padding:${rem(SPACE.sm)} calc(${fold} + ${rem(SPACE.xs)}) ${rem(SPACE.sm)} ${rem(SPACE.md)};border:0;border-radius:0;background:none;color:${lookVar('inkLoud')};font:${fontOf('caption')};text-align:start;white-space:normal;overflow-wrap:anywhere;isolation:isolate;filter:${outlineShadow('lifted', look)};transform:rotate(${LEAN});pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:${shadow(0, look)};animation:hc-journal-reach-hang ${settle} ${arrive} both;transition:transform ${state} ${arrive},filter ${state} ${arrive}}
+${SCOPE} .${ACT_CLASS}:nth-child(even){transform:rotate(1deg)}
+${SCOPE} .${ACT_CLASS}::before{content:"";position:absolute;inset:0;z-index:-1;background-color:${lookVar('plate')};background-image:linear-gradient(to bottom,${shadow(0, look)} 70%,${shadow(0.05, look)});clip-path:polygon(0 0,calc(100% - ${fold}) 0,100% ${fold},100% 100%,0 100%)}
+${SCOPE} .${ACT_CLASS}::after{content:"";position:absolute;top:0;right:0;width:${fold};height:${fold};background:linear-gradient(to left bottom,${shadow(0, look)} 50%,${shadow(0.22, look)} 50%,${lookVar('sunk')} 62%,${lookVar('plate')})}
+${SCOPE} .${ACT_CLASS}:focus{outline:none}
+${SCOPE} .${ACT_CLASS}:focus-visible{${focusRingCased(look)};transform:translateY(-${rem(SPACE.xs)}) rotate(0deg)}
+${SCOPE} .${ACT_CLASS}:active{filter:${outlineShadow('contact', look)}}
 ${SCOPE} .${QUIET_CLASS}{position:absolute;width:${rem(SPACE.hair)};height:${rem(SPACE.hair)};margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 ${SCOPE} .${WRITING_CLASS}:focus-visible{${focusRing(look)}}
 @keyframes hc-journal-reach-arrive{from{opacity:0;transform:translateX(-50%) translateY(-${rem(SPACE.sm)}) rotate(-4deg) scale(.94)}to{opacity:1;transform:${lean}}}
+@keyframes hc-journal-reach-hang{from{opacity:0;transform:translateY(-${rem(SPACE.sm)}) rotate(-4deg) scale(.94)}to{opacity:1;transform:rotate(${LEAN})}}
 @keyframes hc-journal-reach-fade{from{opacity:0}to{opacity:1}}
 @media (hover:hover) and (prefers-reduced-motion:no-preference){
 ${SCOPE} .${TARGET_CLASS}[data-pressable]:hover{transform:translateX(-50%) translateY(-${rem(SPACE.xs)}) rotate(0deg)}
@@ -131,6 +152,7 @@ ${SCOPE} .${TARGET_CLASS}[data-pressable]:hover{transform:translateX(-50%) trans
 @media (prefers-reduced-motion:reduce){
 ${SCOPE} .${LIFT_CLASS},${SCOPE} .${LIFT_CLASS}[data-up]{transform:translate(${rem(FALL.x)},${rem(FALL.y)});transition:opacity ${state} linear}
 ${SCOPE} .${TARGET_CLASS}{animation:hc-journal-reach-fade ${state} linear both;transition:filter ${state} linear}
+${SCOPE} .${ACT_CLASS},${SCOPE} .${ACT_CLASS}:nth-child(even),${SCOPE} .${ACT_CLASS}:focus-visible{transform:none;animation:hc-journal-reach-fade ${state} linear both;transition:filter ${state} linear}
 ${SCOPE} .${HANDLE_CLASS},${SCOPE} .${DROP_CLASS}{transition:opacity ${state} linear}
 }
 `

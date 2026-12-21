@@ -58,6 +58,7 @@ import { HEXAGONS, sameSegments, viewExitTarget, type ViewSpawn } from '../../..
 import { journalDoorStanding } from '../../../journal/door/door-standing.js'
 import { JOURNAL_VIEW } from '../../kit/decor.js'
 import { sceneService } from '../scene-host.js'
+import { JOURNAL_WALL_COVERS, journalSubWordAt, journalSubWordEffect, type JournalSubWordAsked } from '../sub-words.js'
 
 /** The effect a tile is asked to open as a view on. */
 const OPEN_FOR_TILE = 'view:open-for-tile'
@@ -274,6 +275,11 @@ export interface SceneLifecycle {
    *  at (an entry back to its journal), else out. Nothing at the root of a
    *  published door whose root opens as the journal. */
   leave(): void
+  /** Where `leave` steps to when it steps one level up rather than out:
+   *  the level above, while deeper than the level the scene was entered at;
+   *  null where it leaves (or, at a door's root, does nothing). The frame
+   *  says it on its button (W3-12 owed 1). */
+  stepsTo(): readonly string[] | null
   /** Back, as Escape and the back gesture say it (jwize, 2026-12-20: "when
    *  you're in the journal you're in the journal"): one level up while deeper
    *  than the level the scene was entered at; at that level, out only to the
@@ -291,13 +297,19 @@ export interface SceneLifecycle {
   closable(): boolean
   /** Back to the hexagons, saying why. */
   giveUp(message: string): void
+  /** Read an entry as a page instead (`journal page`, sub-words.ts): the
+   *  flat journal's own bee answers, over whatever is up. For a scene that
+   *  cannot be drawn here (W3-12 F24). */
+  page(entry: readonly string[]): void
   /** Tell the hive the view is up, or no longer. */
   active(up: boolean): void
   /** Listen for the view changing, for the ways out and for a tile asked to
    *  open as the journal: `change` when the view mode changes, `escape` for
-   *  an Escape pressed in the journal. The back gesture goes back. Answers
-   *  the way to stop listening. */
-  bind(scene: { change: () => void; escape: () => void }): () => void
+   *  an Escape pressed in the journal, `covered` whenever the journal's wall
+   *  goes up over the room or comes down (sub-words.ts `JOURNAL_WALL_COVERS`,
+   *  replayed: told at once where the wall is already up). The back gesture
+   *  goes back. Answers the way to stop listening. */
+  bind(scene: { change: () => void; escape: () => void; covered?: (covered: boolean) => void }): () => void
 }
 
 export const sceneLifecycle: SceneLifecycle = {
@@ -345,6 +357,13 @@ export const sceneLifecycle: SceneLifecycle = {
     exit()
   },
 
+  stepsTo: () => {
+    const at = here()
+    if (atDoorRoot(at) || !navigation()?.goRaw) return null
+    const floor = floorOf(at)
+    return floor && within(at, floor) && at.length > floor.length ? at.slice(0, -1) : null
+  },
+
   back: () => {
     const at = here()
     if (atDoorRoot(at)) return
@@ -371,6 +390,11 @@ export const sceneLifecycle: SceneLifecycle = {
   giveUp: message => {
     viewMode()?.setMode(HEXAGONS)
     EffectBus.emit('activity:log', { message, icon: 'local_fire_department' })
+  },
+
+  page: entry => {
+    const asked: JournalSubWordAsked = { word: 'page', segments: [...entry], rest: '', at: journalSubWordAt() }
+    EffectBus.emit(journalSubWordEffect('page'), asked)
   },
 
   active: up => {
@@ -413,6 +437,8 @@ export const sceneLifecycle: SceneLifecycle = {
     let replaying = true
     const askOff = EffectBus.on(OPEN_FOR_TILE, payload => answer(payload, replaying))
     replaying = false
+    // The wall's word, from the wall (journal/wall/wall-mount.ts) by the one name both sides import.
+    const coverOff = scene.covered ? EffectBus.on<boolean>(JOURNAL_WALL_COVERS, covered => scene.covered?.(covered === true)) : null
 
     return () => {
       vm?.removeEventListener('change', modeChanged)
@@ -420,6 +446,7 @@ export const sceneLifecycle: SceneLifecycle = {
       window.removeEventListener('keydown', key, true)
       backOff?.()
       askOff()
+      coverOff?.()
       // A way back owed across another face stays armed: it is the hive's
       // exit that pays it, not the scene's (the icon dispatcher's holds the
       // same way).

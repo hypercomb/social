@@ -13,7 +13,8 @@
 //            the way back.
 //   error    the scene could not be drawn. Alert words beside an icon, what
 //            failed and what to do, a way to try again where there is one,
-//            and the way back.
+//            the entry read as a page instead (`journal page`, where the
+//            scene offers it), and the way back.
 //
 // A state is one element on the surface; showing another replaces it, and
 // showing none takes it away. Every word is asked of chrome-words.ts.
@@ -40,7 +41,11 @@ export type SceneFailure = 'renderer' | 'webgl'
 export type SceneState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'empty'; readonly leave: () => void; readonly retry?: () => void }
-  | { readonly kind: 'error'; readonly why: SceneFailure; readonly leave: () => void; readonly retry?: () => void }
+  | {
+    readonly kind: 'error'; readonly why: SceneFailure; readonly leave: () => void; readonly retry?: () => void
+    /** Read the entry as a page instead: the flat journal (W3-12 F24). */
+    readonly page?: () => void
+  }
 
 /** The words a participant types to open the journal again. */
 export const OPEN_JOURNAL_COMMAND = JOURNAL_VIEW
@@ -139,16 +144,21 @@ function stateElement(state: SceneState): HTMLElement {
     mark(ALERT),
     title(state.why === 'webgl' ? 'journal.chrome.webgl.title' : 'journal.chrome.renderer.title'),
     body(state.why === 'webgl' ? 'journal.chrome.webgl.body' : 'journal.chrome.renderer.body'),
-    actions(choices(state.leave, state.retry)),
+    actions(choices(state.leave, state.retry, state.page)),
   )
   return section
 }
 
 /** The one primary action is the one that may mend it: trying again where
- *  that can help, else the way back. */
-function choices(leave: () => void, retry?: () => void): HTMLButtonElement[] {
-  const back = button(retry ? 'secondary' : 'primary', 'journal.chrome.back', leave)
-  return retry ? [button('primary', 'journal.chrome.retry', retry), back] : [back]
+ *  that can help, else reading the entry as a page where that is offered,
+ *  else the way back. */
+function choices(leave: () => void, retry?: () => void, page?: () => void): HTMLButtonElement[] {
+  const first = retry ? 'retry' : page ? 'page' : 'back'
+  const out: HTMLButtonElement[] = []
+  if (retry) out.push(button('primary', 'journal.chrome.retry', retry))
+  if (page) out.push(button(first === 'page' ? 'primary' : 'secondary', 'journal.chrome.page', page))
+  out.push(button(first === 'back' ? 'primary' : 'secondary', 'journal.chrome.back', leave))
+  return out
 }
 
 function title(key: ChromeWordKey): HTMLElement {
@@ -203,6 +213,13 @@ const CROSS = ['M6.5 6.5l11 11', 'M17.5 6.5l-11 11']
 
 /** The way out's mark, for the close button. */
 export const closeMark = (): SVGSVGElement => mark(CROSS, 'hc-journal-scene-close-mark')
+
+/** One step back: an arrow pointing the way the reading came from. */
+const ARROW = ['M14.5 6.5l-5.5 5.5 5.5 5.5']
+
+/** The way back's mark, for the same button where it steps one level up
+ *  (W3-12 owed 1): an arrow, never the cross, which says "out". */
+export const backMark = (): SVGSVGElement => mark(ARROW, 'hc-journal-scene-close-mark')
 
 function mark(paths: readonly string[], className = `${STATE_CLASS}-mark`): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg')

@@ -5377,7 +5377,7 @@
   "root.why.unvouched": "Non prise : cette racine n'a jamais été adoptée ici, ce n'est pas la racine par défaut, et ce domaine ne la sert pas.",
   "root.why.failed": "Non prise, et rien n'a changé : {detail}",
   "default-entry.open-as": "Ouvrir cet hôte en mode",
-  "default-entry.switch-back": "Changez à tout moment avec mobile · bureau en bas de la page, ou ajoutez ?root à l'adresse.",
+  "default-entry.switch-back": "Pour changer plus tard, tapez root mobile ou root desktop, ou ajoutez ?root à l'adresse.",
   "default-entry.opening": "Ouverture de {name}…",
   "default-entry.opening-files": "Ouverture de {name}… {files} fichiers",
   "default-entry.view.mobile": "Mobile",
@@ -8056,5 +8056,14 @@
   "journal.wax.initials": "un cachet de cire marqué {letters}",
   "journal.wax.label": "un cachet de cire",
   "journal.wax.press": "Presser la cire",
-  "journal.cigar.choose": "Choisir le cigare"
+  "journal.cigar.choose": "Choisir le cigare",
+  "journal.chrome.page": "La lire comme une page",
+  "journal.chrome.up": "Revenir à {place}",
+  "journal.scene.example.page": "Affiche l'entrée comme une page, lue et écrite sans la pièce",
+  "journal.stamp.posted-published": "Publiée.",
+  "journal.writing.done": "Terminé",
+  "journal.writing.line-down": "Descendre",
+  "journal.writing.line-up": "Monter",
+  "journal.writing.offered": "Suggestions",
+  "journal.writing.rail": "Ajouter à la page"
 }

@@ -26,7 +26,7 @@
 //   - its words and its directory.
 //
 // WHAT IT LOOKS LIKE, and every invariant under a real pointer, is proved by
-// flavour-wheel.click.mjs (Playwright, the journal harness), not here.
+// scripts/journal-harness/flavour-wheel.click.mjs (Playwright, the journal harness), not here.
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'

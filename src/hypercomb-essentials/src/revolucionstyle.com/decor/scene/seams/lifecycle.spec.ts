@@ -378,6 +378,18 @@ describe('the lifecycle seam', () => {
     expect(lineage.explorerSegments()).toEqual(['home'])
   })
 
+  it('says where leaving steps to while it steps one level up, and nothing where it leaves (W3-12 owed 1)', () => {
+    bind()
+    lineage.stand(['home'])
+    bus.emit('view:open-for-tile', { view: 'journal', segments: JOURNAL, at: Date.now() })
+    expect(lifecycle.stepsTo()).toBeNull()
+    bus.emit('view:open-for-tile', { view: 'journal', segments: ENTRY, at: Date.now() })
+    expect(lifecycle.stepsTo()).toEqual(JOURNAL)
+    lifecycle.leave()
+    expect(lineage.explorerSegments()).toEqual(JOURNAL)
+    expect(lifecycle.stepsTo()).toBeNull()
+  })
+
   it('an ask while the journal is up for a tile outside where it was entered is a new entrance', () => {
     bind()
     lineage.stand(['home'])

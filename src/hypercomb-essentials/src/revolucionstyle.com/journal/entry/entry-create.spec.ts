@@ -278,10 +278,9 @@ describe('a tile is made only by the participant\'s own press', () => {
     expect(hive.commits).toEqual([])
   })
 
-  it('makes nothing on a published door, which stamps itself a visitor, with nothing else saying so', async () => {
+  it('makes nothing on a shell started read-only, with nothing else saying so', async () => {
     const hive = new Hive().tile(JOURNAL)
-    const root = document.documentElement
-    root.dataset['hypercombMode'] = 'visitor'
+    ;(globalThis as { __HC_READONLY__?: unknown }).__HC_READONLY__ = true
     try {
       const made = await createEntry({ press: press(), journal: JOURNAL }, depsFor(hive, { readonly: undefined }))
       expect(made).toEqual({ ok: false, refusal: 'visitor' })
@@ -291,7 +290,7 @@ describe('a tile is made only by the participant\'s own press', () => {
         depsFor(hive, { readonly: undefined }))
       expect(brought).toEqual([{ ok: false, refusal: 'visitor' }])
     } finally {
-      delete root.dataset['hypercombMode']
+      delete (globalThis as { __HC_READONLY__?: unknown }).__HC_READONLY__
     }
     expect(hive.puts).toEqual([])
     expect(hive.commits).toEqual([])

@@ -538,7 +538,8 @@ describe('the makers people wrote about', () => {
   it('opens its drawer with those cards, asked of the hive\'s catalog', async () => {
     const sigs = await someCigars()
     const cards = await brandAspect(() => standInCatalog(sigs.catalog)).choices()
-    expect(cards.map(card => card.label)).toEqual(['Oliva', 'Padrón', 'Arturo Fuente'])
+    // The house's maker stays offered beside the makers people wrote about (W3-12 owed 2).
+    expect(cards.map(card => card.label)).toEqual(['Oliva', 'Padrón', 'Arturo Fuente', 'Revolución'])
     expect(await brandAspect(() => null).choices()).toEqual([])
   })
 
@@ -549,10 +550,10 @@ describe('the makers people wrote about', () => {
     expect(cards).toHaveLength(1)
     expect(cards[0]!.label).toBe('Revolución')
     expect(cards[0]).toEqual({ label: 'Revolución', group: 'The house\'s example', note: `The house's example · ${house.length} cigars` })
-    // Once the catalog holds a cigar someone wrote, the house steps aside.
+    // Once the catalog holds a cigar someone wrote, the house's maker stays beside it (W3-12 owed 2).
     const sigs = await someCigars()
     const theirs = await brandAspect(() => standInCatalog(sigs.catalog), async () => house).choices()
-    expect(theirs.map(card => card.label)).toEqual(['Oliva', 'Padrón', 'Arturo Fuente'])
+    expect(theirs.map(card => card.label)).toEqual(['Oliva', 'Padrón', 'Arturo Fuente', 'Revolución'])
     // No catalog at all: nothing is made up.
     expect(await brandAspect(() => null, async () => house).choices()).toEqual([])
   })
@@ -622,11 +623,11 @@ describe('the makers people wrote about', () => {
     const cards = await aspect.choices({ journal: ['journal'] })
     expect(asked).toEqual([['journal']])
     expect(heardEntries).toEqual([mine.sig])
-    expect(cards.map(card => card.label)).toEqual(['My Father'])
+    expect(cards.map(card => card.label)).toEqual(['My Father', 'Revolución'])
     // A reader that cannot say, or never answers, holds the drawer no longer than its moment.
     const slow = brandAspect(() => catalog, async () => house, { wanted: () => undefined, wait: 10, ownWait: 20, own: () => new Promise(() => undefined) })
     const started = Date.now()
-    expect((await slow.choices({ journal: ['journal'] })).map(card => card.label)).toEqual(['My Father'])
+    expect((await slow.choices({ journal: ['journal'] })).map(card => card.label)).toEqual(['My Father', 'Revolución'])
     expect(Date.now() - started).toBeLessThan(2000)
   })
 

@@ -14,6 +14,7 @@ import { DOMAIN_SHELF_WANTED, SOURCES_CHANGED, SOURCES_COUNTED, SOURCES_NODES, t
 import { sourcesState, sourcesStateOf } from '../../../pools/pool-sources.js'
 import type { WallCard, WallRead, WallSources } from './wall-read.js'
 import { JOURNAL_WALL_HOST_ID, JournalWallMount } from './wall-mount.js'
+import { JOURNAL_WALL_COVERS } from '../../decor/scene/sub-words.js'
 
 const registered: Record<string, unknown> = {}
 ;(window as unknown as { ioc: unknown }).ioc = {
@@ -140,6 +141,102 @@ describe('the shelf is kept in step', () => {
     await settle()
     expect(asked.at(-1)?.posted).toBe(false)
     expect(wanted).toEqual([])
+  })
+})
+
+describe('the keys stay on the wall while it covers the room (W3-12 F2)', () => {
+  const tab = (from: HTMLElement, shiftKey = false): KeyboardEvent => {
+    const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })
+    from.dispatchEvent(event)
+    return event
+  }
+
+  it('Tab past the last stop comes round to the first, and Shift+Tab before the first to the last; the room behind is never reached', async () => {
+    const room = document.createElement('button')
+    room.textContent = 'a thing in the room'
+    document.body.append(room)
+    const wall = mount({ read: async () => ({ cards: [A, B], pools: 0 }) })
+    EffectBus.emit<SourcesState>(SOURCES_CHANGED, sourcesState(['a.example', 'b.example'], [], ''))
+    wall.open()
+    await settle()
+    const host = document.getElementById(JOURNAL_WALL_HOST_ID)!
+    const stops = [...host.querySelectorAll<HTMLElement>('button,[href],input,select,textarea,[tabindex]')]
+      .filter(one => one.tabIndex >= 0 && !(one as HTMLButtonElement).disabled && !one.closest('[hidden],[inert],[aria-hidden="true"]'))
+    expect(stops.length).toBeGreaterThan(1)
+    const first = stops[0]!, last = stops[stops.length - 1]!
+    last.focus()
+    expect(tab(last).defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(first)
+    expect(tab(first, true).defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(last)
+    // Between the ends, Tab is the browser's own.
+    if (stops.length > 2) {
+      stops[1]!.focus()
+      expect(tab(stops[1]!).defaultPrevented).toBe(false)
+    }
+    // From the wall itself (where it puts the keys when it opens), Shift+Tab goes to its last stop, not the room.
+    host.querySelector<HTMLElement>('.hc-journal-wall')!.focus()
+    expect(tab(host.querySelector<HTMLElement>('.hc-journal-wall')!, true).defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(last)
+    expect(document.activeElement).not.toBe(room)
+  })
+
+  it('lets Tab go once the wall is down', async () => {
+    const wall = mount({ read: async () => ({ cards: [A], pools: 0 }) })
+    wall.open()
+    await settle()
+    const host = document.getElementById(JOURNAL_WALL_HOST_ID)!
+    const button = host.querySelector<HTMLElement>('button')!
+    wall.close()
+    host.append(button)
+    expect(tab(button).defaultPrevented).toBe(false)
+  })
+})
+
+describe('the room stands covered exactly while the wall is up (W3-12F)', () => {
+  /** The last word the wall said about covering the room, as a room made now would hear it. */
+  const lastCovers = (): boolean | undefined => {
+    let said: boolean | undefined
+    const off = EffectBus.on<boolean>(JOURNAL_WALL_COVERS, covered => { said = covered })
+    off()
+    return said
+  }
+
+  it('says it covers the room as it goes up, and that it does not as it comes down', async () => {
+    const wall = mount({ read: async () => ({ cards: [A], pools: 0 }) })
+    wall.open()
+    await settle()
+    expect(lastCovers()).toBe(true)
+    wall.close()
+    expect(lastCovers()).toBe(false)
+  })
+
+  it('gives the room back, and the keys, even when something on the way down throws', async () => {
+    const released: unknown[] = []
+    const offRelease = EffectBus.on('keymap:release', payload => { released.push(payload) })
+    // The stamp set out on an entry of the participant's own, whose taking down fails.
+    const stamp = {
+      element: document.createElement('div'), state: 'shut', heard: true,
+      face: (): void => undefined, focus: (): void => undefined,
+      dispose: (): void => { throw new Error('the stamp would not come down') },
+    }
+    const wall = mount({
+      read: async () => ({ cards: [A], pools: 0 }),
+      entry: async () => true,
+      post: { stand: async () => undefined },
+      stamp: () => stamp as never,
+      face: async () => null,
+    })
+    wall.open(['cigar-journal', 'padron-1964-2026-12-08-0a1b2c'])
+    await settle()
+    expect(lastCovers()).toBe(true)
+    expect(() => wall.close()).toThrow('the stamp would not come down')
+    expect(lastCovers()).toBe(false)
+    expect(wall.isOpen).toBe(false)
+    expect(document.getElementById(JOURNAL_WALL_HOST_ID)).toBeNull()
+    expect(released).toHaveLength(1)
+    offRelease()
+    open = null
   })
 })
 

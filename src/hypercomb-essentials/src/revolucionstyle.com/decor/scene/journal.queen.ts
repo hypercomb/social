@@ -8,6 +8,8 @@
 //   /journal unmark  take that off this tile
 //   /journal off     back to the hexagons
 //   /journal spread  lay the desk out in full; again, back in jwize's composition
+//   /journal page    the entry as a page, read and written without the room
+//                    (answered by the flat journal's own bee)
 //
 // Each sub-word is a thin emitter (CT9, sub-words.ts): the queen emits
 // `journal:<word>` and whatever owns it answers. `new`, `posts`, `here`,
@@ -113,6 +115,7 @@ const EXAMPLES: readonly (readonly [string, SceneWordKey])[] = [
   ['/journal here', 'journal.scene.example.here'],
   ['/journal unmark', 'journal.scene.example.unmark'],
   ['/journal spread', 'journal.scene.example.spread'],
+  ['/journal page', 'journal.scene.example.page'],
 ]
 
 export class JournalQueenBee extends QueenBee {
@@ -124,7 +127,7 @@ export class JournalQueenBee extends QueenBee {
   override descriptionKey = 'slash.journal'
   override description = 'The journal as a scene — its decorations in three dimensions, to turn, draw on and knock the ash from'
   // The forms the line offers: every sub-word something answers.
-  override options = ['new', 'posts', 'wall', 'here', 'unmark', 'off', 'spread']
+  override options = ['new', 'posts', 'wall', 'here', 'unmark', 'off', 'spread', 'page']
 
   constructor() {
     super()
@@ -183,9 +186,9 @@ export class JournalQueenBee extends QueenBee {
       EffectBus.emitTransient(ENTRY_POSTS_WANTED, {})
       return
     }
-    // Answered by what listens for them: a new smoke below, the wall by its
-    // own bee. Neither opens or closes the scene as well.
-    if (word === 'new' || word === 'wall') return
+    // Answered by what listens for them: a new smoke below, the wall and the
+    // page by their own bees. None opens or closes the scene as well.
+    if (word === 'new' || word === 'wall' || word === 'page') return
 
     const vm = sceneService<ViewModeShape>('@hypercomb.social/ViewMode')
     if (!vm) return

@@ -1049,7 +1049,7 @@ describe('its rests, as seats that hold the real cigar', () => {
   const boxOf = (vitola: CigarVitola, lit: boolean, length = cigarLength(vitola)) => ({
     x: length + (lit ? 2 * CIGAR_BOX.past : 0),
     y: 2 * cigarRadius(vitola) + CIGAR_BOX.across,
-    z: 2 * cigarRadius(vitola) + 1.2,
+    z: 2 * cigarRadius(vitola) + CIGAR_BOX.deep,
   })
   const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, digits = 9): void => {
     expect(a.x).toBeCloseTo(b.x, digits)
@@ -1096,27 +1096,29 @@ describe('its rests, as seats that hold the real cigar', () => {
       // Whole, its cut foot lies as far in as a lit one's box reaches.
       const whole = seatFrame(seat, boxOf(CIGAR_DEFAULT_VITOLA, false))
       expect(whole.size).toBeCloseTo(1, 12)
-      const footAt = { x: whole.at.x + whole.x.x * cigarLength(CIGAR_DEFAULT_VITOLA) / 2, y: whole.at.y + whole.x.y * cigarLength(CIGAR_DEFAULT_VITOLA) / 2, z: whole.at.z }
+      const footAt = { x: whole.at.x + whole.x.x * cigarLength(CIGAR_DEFAULT_VITOLA) / 2, y: whole.at.y + whole.x.y * cigarLength(CIGAR_DEFAULT_VITOLA) / 2, z: seat.at.z }
       near(footAt, seat.at)
       expect(whole.at.z - cigarRadius(CIGAR_DEFAULT_VITOLA)).toBeCloseTo(rest.at.z, 9)
     })
     made.dispose()
   })
 
-  it('holds a robusto at its own size lit or whole, and every vitola at the room a robusto takes across, whatever its length', () => {
-    const made = makeWith(standInScene().scene)
-    const seat = made.seats[0]!
-    const robusto = 2 * cigarRadius(CIGAR_DEFAULT_VITOLA) + CIGAR_BOX.across
-    for (const vitola of CIGAR_VITOLAS) {
-      const lit = seatFrame(seat, boxOf(vitola, true)).size
-      const whole = seatFrame(seat, boxOf(vitola, false)).size
-      expect(whole, vitola).toBeCloseTo(lit, 12)
-      expect(whole, vitola).toBeCloseTo(robusto / (2 * cigarRadius(vitola) + CIGAR_BOX.across), 12)
-      // Never far from its own size: the stoutest a little smaller, the slimmest a little larger.
-      expect(whole, vitola).toBeGreaterThan(0.9)
-      expect(whole, vitola).toBeLessThan(1.15)
-    }
-    expect(seatFrame(seat, boxOf('robusto', false)).size).toBeCloseTo(1, 12)
+  it('holds every vitola at its own size, lit or whole, lying on its underside in the channel (W3-12F owed 9)', () => {
+    const made = makeWith(standInScene().scene, { rests: 'four' })
+    made.update(0.016, 1)
+    made.seats.forEach((seat, index) => {
+      const rest = made.rests[index]!
+      expect(seat.trueSize, seat.name).toBe(true)
+      for (const vitola of CIGAR_VITOLAS) {
+        for (const lit of [true, false]) {
+          const frame = seatFrame(seat, boxOf(vitola, lit))
+          // A unit of the cigar a centimetre of the ashtray: the gordo its own gauge, the lancero its own.
+          expect(frame.size, vitola).toBe(1)
+          // Its axis its own radius over the bottom of the channel: never sunk into it, never floating.
+          expect(frame.at.z - cigarRadius(vitola), vitola).toBeCloseTo(rest.at.z, 9)
+        }
+      }
+    })
     made.dispose()
   })
 
@@ -1176,8 +1178,8 @@ describe('its rests, as seats that hold the real cigar', () => {
     const own = deskOf(made).children.find(child => child.label !== 'journal:ashtray:held' && child.label !== ASHTRAY_REST_SHADOWS)!
     expect(strongest(onDesk[1]!)).toBeGreaterThan(strongest(own) * 2)
     // Every cigar reaches past the desk's strip, burned down to its shortest
-    // (its leaf alone, four fifths of it left, drawn at a robusto's room across).
-    const reach = Math.min(...CIGAR_VITOLAS.map(vitola => cigarLength(vitola) * 0.78 * REST_ROOM.y / (2 * cigarRadius(vitola) + CIGAR_BOX.across)))
+    // (its leaf alone, four fifths of it left, at its own size).
+    const reach = Math.min(...CIGAR_VITOLAS.map(vitola => cigarLength(vitola) * 0.78))
     expect(RESTED_UNDER.desk.to).toBeLessThan(ASHTRAY.lip - FOOT_OVER + reach)
     made.carried(true)
     made.update(0.016, 3)
@@ -1192,7 +1194,7 @@ describe('its rests, as seats that hold the real cigar', () => {
   })
 
   it('measures its rests by the cigar\'s box as the cigar says it, from the one form', () => {
-    expect(CIGAR_BOX).toEqual({ past: 0.5, across: 2.4 })
+    expect(CIGAR_BOX).toEqual({ past: 0.5, across: 2.4, deep: 1.2 })
     expect(REST_ROOM.x).toBeGreaterThan(Math.max(...CIGAR_VITOLAS.map(vitola => cigarLength(vitola) + 2 * CIGAR_BOX.past)))
     expect(REST_ROOM.y).toBeCloseTo(2 * ROBUSTO.radius + CIGAR_BOX.across, 12)
     // The stoutest cigar the form has lies in a rest.

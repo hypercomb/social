@@ -147,7 +147,7 @@ import {
   CIGAR_DEFAULT_SHADE, CIGAR_VITOLAS, CIGAR_VITOLA_SIZES, cigarFormOf, shadeOf, type CigarShade, type CigarVitola,
 } from '../../../cigar/cigar-form.js'
 import { CIGAR_OFFER_KEYS } from '../../../journal/choices/cigar-offer.js'
-import { cigarOfferWord } from '../../../journal/choices/cigar-chooser.js'
+import { cigarOfferWord, houseBeside } from '../../../journal/choices/cigar-chooser.js'
 import { houseCigars, houseOffered, type HouseCigar } from '../../../journal/choices/house-cigars.js'
 import { catalogHeld, catalogNow, humidorCatalog, type HumidorCatalog } from './humidor-catalog.js'
 import { cigarBandFoot, paintChart } from './humidor-chart.js'
@@ -531,16 +531,22 @@ export function humidorAspect(
     const source = catalogOf()
     const catalog = await catalogNow(source)
     deal(catalog)
-    if (catalog.length || !source) return humidorCards(catalog, humidorWord)
+    if (!source) return humidorCards(catalog, humidorWord)
     // An empty humidor is not a bare box: it offers the house's own examples
     // (journal/choices/house-cigars.ts, D-31), each saying it is one where a
-    // card says where it came from. Chosen, one is the participant's.
+    // card says where it came from. Chosen, one is the participant's, and the
+    // others STAY OFFERED BESIDE IT (W3-12 owed 2): which examples lie beside
+    // the catalog is the one chooser's rule (`houseBeside`), never a second.
     let house: readonly HouseCigar[] = []
     try { house = await houseOf() } catch { house = [] }
-    const examples = house.map(houseOffered)
+    const examples = houseBeside(catalog, house, true).map(houseOffered)
     deal(examples)
     const note = cigarOfferWord(CIGAR_OFFER_KEYS.house)
-    return examples.map(cigar => humidorCard(cigar, humidorWord, note))
+    // An example the catalog holds (it was chosen once) still says it is the house's.
+    const theirs = new Set(house.map(one => one.sig))
+    const held = humidorCards(catalog, humidorWord).map(card => theirs.has(card.id)
+      ? humidorCard(catalog.find(cigar => cigar.sig === card.id)!, humidorWord, note, card.group) : card)
+    return [...held, ...examples.map(cigar => humidorCard(cigar, humidorWord, note))]
   }
   return Object.freeze({
     part: humidorEnglish(HUMIDOR_KEYS.part),
@@ -715,13 +721,15 @@ interface Held {
  *  shut, so it faces the room when the lid stands open; its top at the
  *  lid's free edge, which is uppermost then. */
 function chartQuad(p3d: Pixi3D, wide: number, tall: number): P.Geometry3D {
-  const a = wide / 2, b = tall / 2
-  return new p3d.Geometry3D({
-    positions: new Float32Array([-a, -b, 0, a, -b, 0, -a, b, 0, a, b, 0]),
-    normals: new Float32Array([0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1]),
-    uvs: new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
-    indices: new Uint32Array([0, 2, 1, 1, 2, 3]),
-  })
+  // The kit's flat quad turned over about its width (y and z negated, its
+  // winding kept), so its picture's top runs along its lower edge.
+  const quad = flatQuad(wide, tall)
+  for (let at = 0; at < quad.positions.length; at += 3) {
+    quad.positions[at + 1] = -quad.positions[at + 1]!
+    quad.positions[at + 2] = -quad.positions[at + 2]!
+    quad.normals[at + 2] = -quad.normals[at + 2]!
+  }
+  return new p3d.Geometry3D(quad)
 }
 
 /** A material handed a picture of its own, its surface kept: the picture

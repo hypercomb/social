@@ -15,13 +15,21 @@
 //                   it is given, its words large and its note under them,
 //                   fitted to it: the sheaf's count on its pin
 //
+// and `paintHeldSlip`, `paintTag` cut to a holder: a label slip tucked under
+// a box's front wall, a tray's lip or a drawer's brass frame (W3-12 F9: the
+// three holders' own slip painters are gone).
+//
 // A slip may lie partly under something (`cover`): where it does its edge is
 // straight (it runs under) and no word is set there; its free corners are cut
 // (or rounded) and its free edges a little rough.
 //
 // A WORD IS NEVER SMALLER THAN ITS TAG'S ONE SIZE on a slip: it is broken
 // onto two lines (`tagLines`), and where it would be drawn under the look's
-// smallest text (`drawn`), nothing is painted. A hung tag of a fixed size
+// smallest text (`drawn`), nothing is painted. Where it is known how large
+// it will be drawn and its words still will not fit in `most`, they are set
+// smaller, never under the look's smallest text, before the slip widens past
+// `most` (W3-12 F19): a slip wider than its place runs under its holder's
+// wall. A hung tag of a fixed size
 // sets its words as large as fit, never under a floor it is given.
 //
 // THE PAPER IS ALWAYS PAPER (art direction 2.4): the stock is the kit's paper
@@ -37,6 +45,7 @@
 import { blankCanvas, type Ctx2D } from '../../canvas-texture.js'
 import { seeded } from '../../lathe.js'
 import { layoutText, textFont, type TextDirection, type TextMeasurer } from '../../text-layout.js'
+import { letterCount } from '../letters.js'
 import { paperFall, paintPaperStock } from '../paper-stock.js'
 import {
   LOOK, MATERIAL_TINT, SMALLEST_TEXT_REM, TYPE, TYPE_FAMILY, flavourHue, rgba,
@@ -94,6 +103,8 @@ export interface TagPaint {
   readonly measure?: TagMeasure
   /** The widest it lies, if its words can be set so. */
   readonly most?: number
+  /** The narrowest it lies: a card that fills the frame it is slid into. */
+  readonly least?: number
   readonly cover?: TagCover
   /** The type its words are set in. Default: the look's label type. */
   readonly type?: TypeName
@@ -250,19 +261,15 @@ function paintMark(ctx: Ctx2D, mark: TagProps['mark'], x: number, y: number, r: 
  */
 export function paintTag(given: TagDescription, look: Look, options: TagPaint): TagPicture | null {
   const tag = tagOf(given)
-  const { px, measure: m = TAG_MEASURE, most = 3.6, cover = {}, type = 'label', seed = 1, drawn, blank = false } = options
+  const { px, measure: m = TAG_MEASURE, most = 3.6, least: narrowest = 0, cover = {}, type = 'label', seed = 1, drawn, blank = false } = options
   const words = tag.words.trim()
   if (!words && !blank) return null
   if (drawn !== undefined && !(m.font * drawn >= TAG_FLOOR_PX)) return null
   const style: TypeStyle = TYPE[type]
-  const font = m.font
-  const wordsFont = fontAt(style, font * px)
-  const spacing = `${((style.tracking ?? 0) * font * px).toFixed(2)}px`
   const noteStyle = TYPE.caption
-  const noteFont = fontAt(noteStyle, font * m.note * px)
   const probe = blankCanvas(1, 1).ctx
   if (!probe) return null
-  const wide = (text: string, set = wordsFont, gap = spacing): number => {
+  const measured = (text: string, set: string, gap: string): number => {
     probe.font = set
     spaced(probe, gap)
     return probe.measureText(text).width / px
@@ -272,13 +279,29 @@ export function paintTag(given: TagDescription, look: Look, options: TagPaint): 
   // A chosen tag keeps room at its far end for its foil, so no word runs under it.
   const foilRoom = tag.chosen ? 0.16 : 0
   const room = most - 2 * m.pad - coverLeft - coverRight - markRoom - foilRoom
-  const lines = words ? tagLines(words, text => wide(text), room) : []
-  const notes = tag.note.trim() ? tagLines(tag.note, text => wide(text, noteFont, '0px'), room) : []
-  const text = Math.max(0, ...lines.map(line => wide(line)), ...notes.map(line => wide(line, noteFont, '0px')))
+  /** Its words and note set at a size: their lines, and the widest. */
+  const setAt = (size: number) => {
+    const wordsFont = fontAt(style, size * px)
+    const spacing = `${((style.tracking ?? 0) * size * px).toFixed(2)}px`
+    const noteFont = fontAt(noteStyle, size * m.note * px)
+    const lines = words ? tagLines(words, text => measured(text, wordsFont, spacing), room) : []
+    const notes = tag.note.trim() ? tagLines(tag.note, text => measured(text, noteFont, '0px'), room) : []
+    const text = Math.max(0, ...lines.map(line => measured(line, wordsFont, spacing)), ...notes.map(line => measured(line, noteFont, '0px')))
+    return { size, wordsFont, spacing, noteFont, lines, notes, text }
+  }
+  let set = setAt(m.font)
+  if (set.text > room && drawn !== undefined && room > 0) {
+    // Smaller, before it is wider: never under the look's smallest text.
+    const least = TAG_FLOOR_PX / drawn
+    // A hair under the room, for the canvas font's rounding to a tenth of a pixel.
+    const size = Math.max(least, m.font * (room / set.text) * 0.99)
+    if (size < m.font) set = setAt(size)
+  }
+  const { size: font, wordsFont, spacing, noteFont, lines, notes, text } = set
   const lineTall = font * m.line
   const noteTall = font * m.note * m.line
   const tall = coverTop + Math.max(1, lines.length) * lineTall + notes.length * noteTall + 2 * m.rise
-  const slip = Math.max(tall * 1.3, text + 2 * m.pad + coverLeft + coverRight + markRoom + foilRoom)
+  const slip = Math.max(tall * 1.3, narrowest, text + 2 * m.pad + coverLeft + coverRight + markRoom + foilRoom)
   const { far, near } = m.shadow
   const width = slip + far + near, height = tall + far + near
   const surface = blankCanvas(Math.ceil(width * px), Math.ceil(height * px))
@@ -336,6 +359,99 @@ export function paintTag(given: TagDescription, look: Look, options: TagPaint): 
     // (and down the picture is down the slip).
     offset: { x: (far - near) / 2, y: -(far - near) / 2 },
   }
+}
+
+// ── tucked under a holder ─────────────────────────────────────────────
+
+/**
+ * The measure of a slip cut to a holder (a box's front wall, a tray's lip, a
+ * drawer's brass frame): one line of it stands `tall` units, `tuck` of that
+ * (a part of `tall`) under the holder's edge, its words `letter` of `tall`
+ * and the paper either side of them `pad` of it. Its shadow and its corners
+ * are the seal's tag's, in proportion to its words.
+ */
+export function heldSlipMeasure(tall: number, tuck: number, letter = 0.46, pad = 0.55): TagMeasure {
+  const font = letter * tall
+  const scale = font / TAG_MEASURE.font
+  return Object.freeze({
+    font,
+    line: TAG_MEASURE.line,
+    rise: Math.max(0, (tall * (1 - tuck) - font * TAG_MEASURE.line) / 2),
+    pad: pad * tall,
+    corner: TAG_MEASURE.corner * scale,
+    note: TAG_MEASURE.note,
+    mark: 0,
+    shadow: Object.freeze({ far: TAG_MEASURE.shadow.far * scale, near: TAG_MEASURE.shadow.near * scale }),
+  })
+}
+
+/** A holder's label slip: its picture (null where no canvas can be painted:
+ *  the slip still lies, in the plain paper), the slip alone, and how its
+ *  picture lies about the slip's middle. In the holder's units. */
+export interface HeldSlip {
+  readonly picture: TagPicture | null
+  /** The slip, across and from its top (under the holder's edge) to its foot. */
+  readonly slip: number
+  readonly tall: number
+  /** How much of its top lies under the holder's edge. */
+  readonly under: number
+  /** The picture's size, shadow room and all, and from the slip's middle to its middle. */
+  readonly width: number
+  readonly height: number
+  readonly offset: { readonly x: number; readonly y: number }
+  /** The size its words were set at, in units. */
+  readonly font: number
+}
+
+/** How a holder's slip is cut and painted. */
+export interface HeldSlipPaint {
+  /** One line of it, top to foot, and the part of that under the holder's edge. */
+  readonly tall: number
+  readonly tuck: number
+  /** The widest it lies, if its words can be set so. */
+  readonly most: number
+  /** How far its left and right edges run under the holder too (a frame
+   *  round a card); and whether it fills `most` whatever its words. */
+  readonly sides?: number
+  readonly fill?: boolean
+  readonly letter?: number
+  readonly pad?: number
+  /** Canvas pixels to one unit; at most `pxMost` across its picture. */
+  readonly px: number
+  readonly pxMost?: number
+  readonly seed?: number
+  /** How many CSS pixels one unit is drawn across, where that is known. */
+  readonly drawn?: number
+}
+
+/**
+ * A label on a slip tucked under a holder's edge: THE KIT'S TAG, its top edge
+ * straight where it runs under (`cover`), its free corners cut, its words in
+ * the look's label type. A long word breaks onto two lines, then is set
+ * smaller only where it is known how large it is drawn, never under the
+ * look's smallest text (W3-12 F9, V10): never shrunk to fit with no floor, as
+ * the box's, the tray's and the drawer's own painters did. Null where there
+ * are no words, or where it would be drawn too small to read.
+ */
+export function paintHeldSlip(words: string, look: Look, options: HeldSlipPaint): HeldSlip | null {
+  const text = words.trim()
+  if (!text) return null
+  const { tall, tuck, most, sides = 0, fill = false, letter = 0.46, pad = 0.55, seed = 1, drawn } = options
+  const measure = heldSlipMeasure(tall, tuck, letter, pad)
+  if (drawn !== undefined && !(measure.font * drawn >= TAG_FLOOR_PX)) return null
+  const under = tall * tuck
+  const shade = measure.shadow.far + measure.shadow.near
+  const px = Math.min(options.px, (options.pxMost ?? Infinity) / (most + shade))
+  const picture = paintTag({ words: text, mark: 'none', cut: 'cut' }, look, {
+    px, measure, most, ...(fill ? { least: most } : {}), cover: sides > 0 ? { top: under, left: sides, right: sides } : { top: under },
+    type: 'label', seed, ...(drawn === undefined ? {} : { drawn }),
+  })
+  if (picture) {
+    return { picture, slip: picture.slip, tall: picture.tall, under, width: picture.width, height: picture.height, offset: picture.offset, font: picture.font }
+  }
+  // No canvas to paint with: the slip lies plain, as wide as its words would be set.
+  const slip = fill ? most : Math.min(most, letterCount(text) * 0.55 * measure.font + 2 * measure.pad + 2 * sides)
+  return { picture: null, slip, tall, under, width: slip, height: tall, offset: { x: 0, y: 0 }, font: measure.font }
 }
 
 // ── hung from its top ─────────────────────────────────────────────────

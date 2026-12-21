@@ -57,7 +57,7 @@
 
 import { blend, veil } from '../colour-mix.js'
 import { tagHang, tagOf, type TagDescription } from './tag.js'
-import { BRASS_HEAD, PAPER_STOCK, len, role, shade } from '../../../look/surfaces.js'
+import { BRASS_HEAD, PAPER_STOCK, fibreOf, len, role, shade } from '../../../look/surfaces.js'
 import {
   EASE, ELEVATION, FOCUS, LOOK, MATERIAL_TINT, MOTION, RADIUS, SPACE, TOUCH_MIN_REM, TYPE,
   easeCss, fontOf, type ElevationName,
@@ -104,7 +104,7 @@ const drop = tagDrop
  *  and its own edge, lit along its top and left. */
 const MANILA = PAPER_STOCK.manila
 const DAY_STOCK = `linear-gradient(160deg,${LOOK.plate} 0%,${LOOK.plate} ${MANILA.lit}%,${blend(LOOK.plate, LOOK.sunk, MANILA.deep)} 100%)`
-const DAY_FIBRE = `repeating-linear-gradient(112deg,transparent 0 ${len(0.4375)},${veil(LOOK.sunk, 40)} ${len(0.4375)} ${len(0.5)})`
+const DAY_FIBRE = fibreOf(LOOK.sunk)
 const DAY_EDGE = `inset ${len(SPACE.hair)} ${len(SPACE.hair)} 0 ${LOOK.plate},inset -${len(SPACE.hair)} -${len(SPACE.hair)} 0 ${shade(0.18)}`
 
 /** The focus ring, cased (`focusRingCased`, read through the scene's

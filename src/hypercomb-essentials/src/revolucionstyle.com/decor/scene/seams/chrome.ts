@@ -43,7 +43,7 @@ import { mirrorHeader, unmirrorHeader } from '../../artifacts/header/header-mirr
 import type { DecorProps } from '../../kit/decor.js'
 import { LOOK, type Look } from '../../look/journal-look.js'
 import { JOURNAL_FRAME_ID, chromeSheet, paintFrame } from '../chrome/chrome-sheet.js'
-import { OPEN_JOURNAL_COMMAND, closeMark, showState, type SceneState } from '../chrome/chrome-states.js'
+import { OPEN_JOURNAL_COMMAND, backMark, closeMark, showState, type SceneState } from '../chrome/chrome-states.js'
 import { chromeWord } from '../chrome/chrome-words.js'
 import { sceneService, sceneSheet } from '../scene-host.js'
 import { stageOn, type StageSpeaking } from '../../stage/stage-on.js'
@@ -53,12 +53,21 @@ import { stageOn, type StageSpeaking } from '../../stage/stage-on.js'
  *  asks for none it knows), no way to draw it here, or no WebGL. */
 export type SceneEmpty = 'nothing' | 'renderer' | 'webgl'
 
+/** The way out the frame offers: a press runs it. Where it steps one level
+ *  up rather than out (the stamp's level back to its entry, W3-12 owed 1),
+ *  `to` names the level it steps to, and the button says so ("Back to the
+ *  entry", an arrow) instead of "Leave the journal" (a cross). */
+export interface SceneWayOut {
+  (): void
+  readonly to?: readonly string[] | null
+}
+
 export interface SceneChrome {
   /** The surface the stage draws into: the whole viewport between the rails,
    *  in the look given (daylight when none is), behind a transparent canvas.
    *  It says it is loading until `dress` is called. Given the way out, it
    *  shows it at once, so the participant can leave while it loads. */
-  frame(look?: Look, leave?: () => void): HTMLElement
+  frame(look?: Look, leave?: SceneWayOut): HTMLElement
   /** The page's own words on the surface: the journal's header above the
    *  scene, and a way out. The header is the tile's title, or its name in
    *  words; standing nowhere, it is the view's. Where the stage standing on
@@ -68,7 +77,7 @@ export interface SceneChrome {
    *  shown goes; a way out `frame` already showed is kept, and leaves by the
    *  `leave` given here. With no `leave` there is no way out on the surface
    *  (the root of a published door offers none: `sceneLifecycle.closable()`). */
-  dress(host: HTMLElement, at: readonly string[], leave?: () => void, stage?: StageSpeaking | null): void
+  dress(host: HTMLElement, at: readonly string[], leave?: SceneWayOut, stage?: StageSpeaking | null): void
   /** The header `dress` put on the surface. */
   header(host: HTMLElement): HTMLElement | null
   /** What is said on going back to the hexagons with no scene: what happened
@@ -98,7 +107,7 @@ export const sceneChrome: SceneChrome = {
   dress(host, at, leave, stage) {
     showState(host, null)
 
-    const name = at.at(-1) ?? ''
+    const name = headedBy(at)
     const header = document.createElement('h1')
     header.className = 'hc-journal-scene-header'
     header.textContent = headingFor(name)
@@ -108,8 +117,9 @@ export const sceneChrome: SceneChrome = {
       shown?.remove()
       host.append(header)
     } else if (shown) {
-      shown.onclick = () => leave()
-      host.insertBefore(header, shown)
+      const fresh = wayOut(leave)
+      shown.replaceWith(fresh)
+      host.insertBefore(header, fresh)
     } else host.append(header, wayOut(leave))
 
     speak(host, header, name, stage === undefined ? stageOn(host) : stage)
@@ -128,14 +138,16 @@ export const sceneChrome: SceneChrome = {
 
 
 /** The way out: a round button in the corner, its mark drawn and its words
- *  its label. */
-function wayOut(leave: () => void): HTMLButtonElement {
+ *  its label. Where it steps one level up, it says where to, with an arrow:
+ *  every label it wears is what a press does. */
+function wayOut(leave: SceneWayOut): HTMLButtonElement {
   const close = document.createElement('button')
   close.type = 'button'
   close.className = CLOSE_CLASS
-  close.title = chromeWord('journal.chrome.leave')
+  const to = leave.to
+  close.title = to ? chromeWord('journal.chrome.up', { place: headingFor(to.at(-1) ?? '') }) : chromeWord('journal.chrome.leave')
   close.setAttribute('aria-label', close.title)
-  close.appendChild(closeMark())
+  close.appendChild(to ? backMark() : closeMark())
   close.onclick = () => leave()
   return close
 }
@@ -164,6 +176,18 @@ function entryWords(entry: { readonly cigar: string; readonly when: number }, lo
   try { date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(day) } catch { date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(day) }
   if (!entry.cigar) return date
   try { return new Intl.ListFormat(locale, { style: 'short', type: 'unit' }).format([entry.cigar, date]) } catch { return `${entry.cigar} · ${date}` }
+}
+
+/** The tile a surface is headed by: the one it stands at, except an
+ *  artifact's own level in an entry (one press in, the stamp with its card
+ *  up), which is headed by its entry, never by the artifact's tile word
+ *  (milestone MS3: the stamp's level read "stamp"). A tile with a title of
+ *  its own keeps it. */
+function headedBy(at: readonly string[]): string {
+  const name = at.at(-1) ?? ''
+  const above = at.at(-2) ?? ''
+  if (!name || !above || entryNamed(name) || !entryNamed(above)) return name
+  return titleForLabel(name, activeTitleLocale()) ? name : above
 }
 
 /** The page's heading for a tile: its title in the hive's language, an

@@ -111,25 +111,25 @@ const TODAY: {
     viewport: { width: 375, height: 812 }, header: { width: 324, height: 44 }, words: 119.36,
     cigar: [56, 106.6, 96], scroll: [141.1, 472.5, 259.624],
     shelf: { x: 328.6, ys: [200.305, 278.075, 355.845, 433.615, 511.385, 589.155, 666.925, 744.695] }, label: null,
-    box: [4, 315.666, 280.17, 315.162, 25.35, 16, 1.04], brought: true, panel: [8, 128.075],
+    box: [80, 248.419, 280.17, 315.162, 25.35, 16, 1.04], brought: true, panel: [8, 128.075],
   },
   {
     viewport: { width: 768, height: 1024 }, header: { width: 408, height: 55 }, words: 180,
     cigar: [103.968, 135, 115.2], scroll: [262.2, 596, 482.448],
     shelf: { x: 567.224, ys: [291.5, 378.5, 465.5, 552.5, 639.5, 726.5, 813.5, 900.5] }, label: 610.724,
-    box: [120.249, 437.709, 283.902, 319.36, 25.688, 16, 1.04], brought: false, panel: [174, 228.5],
+    box: [92, 140.785, 660, 742.43, 59.717, 30.624, 1.991], brought: true, panel: [174, 228.5],
   },
   {
     viewport: { width: 1440, height: 900 }, header: { width: 648, height: 87 }, words: 396,
     cigar: [253.44, 133.8, 216], scroll: [598.2, 543, 622.279],
     shelf: { x: 973.14, ys: [258.188, 339.563, 420.938, 502.313, 583.688, 665.063, 746.438, 827.813] }, label: 1016.64,
-    box: [415.106, 338.83, 366.187, 411.922, 33.133, 16.991, 1.104], brought: false, panel: [1014, 189.563],
+    box: [372.186, 16, 771.628, 868, 69.817, 35.804, 2.327], brought: true, panel: [1014, 189.563],
   },
   {
     viewport: { width: 1920, height: 1080 }, header: { width: 648, height: 87 }, words: 636,
     cigar: [484.2, 153.8, 230], scroll: [838.2, 643, 763.176],
     shelf: { x: 1283.588, ys: [338.5, 425.5, 512.5, 599.5, 686.5, 773.5, 860.5, 947.5] }, label: 1327.088,
-    box: [613.65, 392.601, 449.1, 505.19, 40.635, 20.838, 1.354], brought: false, panel: [1325, 275.5],
+    box: [532.178, 16, 931.643, 1048, 84.296, 43.229, 2.81], brought: true, panel: [1325, 275.5],
   },
 ]
 
@@ -166,8 +166,8 @@ describe('today\'s page at the four sizes', () => {
       near(px(box.fontSize), fontSize!, 'box font size')
       near(px(box.letterSpacing), letterSpacing!, 'box letter spacing')
       // The lines the box shows lie where the box does: on the page of the
-      // sheet brought near where the page's hand would be drawn smaller than
-      // the smallest text; a page brought near is on the surface.
+      // sheet brought to fill the surface beside the rail (D-45: the editor
+      // is full screen); a page brought near is on the surface.
       const lines = linesOf(world)
       expect(!!stage.brought.get('scroll')?.to, 'brought').toBe(today.brought)
       expect(lines.classList.contains('lifted'), 'never lifted').toBe(false)
@@ -308,42 +308,57 @@ describe('the layout follows the surface', () => {
     world.resize(1440, 900)
     await settle()
     expect(world.host!.querySelectorAll('.hc-journal-scene-aspect')).toHaveLength(8)
-    // Large enough to read where it lies again: sent back at once, the box on
-    // the sheet where it stands.
-    expect(stage.brought.get('scroll')).toEqual({ to: null, now: true })
-    near(px(world.box?.style.left), TODAY[2]!.box[0]!, 'box left back on the sheet')
-    near(px(world.box?.style.top), TODAY[2]!.box[1]!, 'box top back on the sheet')
+    // Still written on: the sheet fills the surface as it is now, there at
+    // once, the box on its page.
+    expect(stage.brought.get('scroll')?.to, 'filling the surface at 1440').toBeTruthy()
+    expect(stage.brought.get('scroll')?.now).toBe(true)
+    near(px(world.box?.style.left), TODAY[2]!.box[0]!, 'box left on the page filling the surface')
+    near(px(world.box?.style.top), TODAY[2]!.box[1]!, 'box top on the page filling the surface')
   })
 })
 
 describe('the writing box', () => {
-  it('lies inside the scroll\'s spot, in a hand whose size follows its lines', async () => {
+  it('fills the surface beside the rail while it is written on, in a hand whose size follows its lines (D-45)', async () => {
     const { world, stage } = await sceneAt({ width: 1440, height: 900 }, { width: 648, height: 87 })
     stage.press('scroll', 'write')
     await settle()
     const box = world.box!.style
     const spot = stage.spots.get('scroll')!
-    const tall = spot.width * (13.6 / 13)
 
-    expect(px(box.left)).toBeGreaterThan(spot.x - spot.width / 2)
-    expect(px(box.left) + px(box.width)).toBeLessThan(spot.x + spot.width / 2)
-    expect(px(box.top)).toBeGreaterThan(spot.y - tall / 2)
-    expect(px(box.top) + px(box.height)).toBeLessThan(spot.y + tall / 2)
+    // The rail stands at the leading edge, 4.75 rem across; the page takes
+    // the rest of the surface, a rem clear of the rail and of every edge, as
+    // tall as the surface allows.
+    const rail = world.host!.querySelector<HTMLElement>('.hc-journal-writing-rail')!
+    expect(rail, 'the rail').toBeTruthy()
+    expect(rail.style.getPropertyValue('--hc-writing-rail')).toBe('76px')
+    expect(px(box.left)).toBeGreaterThanOrEqual(76 + 16 - 0.002)
+    expect(px(box.left) + px(box.width)).toBeLessThanOrEqual(1440 - 16 + 0.002)
+    near(px(box.top), 16, 'a rem under the top')
+    near(px(box.top) + px(box.height), 900 - 16, 'a rem over the foot')
+    // In the middle of the room beside the rail.
+    near(px(box.left) + px(box.width) / 2, 76 + (1440 - 76) / 2, 'in the middle of its room')
     near(px(box.lineHeight) * (920 / 74), px(box.height), 'the lines fill the page')
     // The look's hand (journal-look TYPE.hand): a line is 1.95 of the hand,
     // the letters 0.065 of it apart.
     near(px(box.fontSize), px(box.lineHeight) / 1.95, 'the hand to the line')
     near(px(box.letterSpacing), px(box.fontSize) * 0.065, 'the room between the letters')
-    // Its hand is the smallest text or more here, so the sheet is not
-    // brought near: the lines lie on the sheet where it stands, over the box.
-    expect(px(box.fontSize)).toBeGreaterThanOrEqual(13)
-    expect(stage.brought.get('scroll')).toBeUndefined()
+    // The sheet itself is brought there, the same page larger: the box lies
+    // on the page of the sheet where it is brought, and the spot the layout
+    // gave it stands.
+    const brought = stage.brought.get('scroll')!
+    const to = brought.to!
+    expect(to.width / spot.width).toBeGreaterThan(1)
+    const toTall = to.width * (13.6 / 13)
+    near(px(box.left), to.x - to.width / 2 + to.width * 0.20576923, 'on the brought page, across')
+    near(px(box.top), to.y - toTall / 2 + toTall * 0.18637455, 'on the brought page, down')
+    spotNear(stage, 'scroll', TODAY[2]!.scroll)
     const lines = linesOf(world)
     expect(lines.classList.contains('lifted')).toBe(false)
     for (const side of ['left', 'top', 'width', 'height'] as const) near(px(lines.style[side]), px(box[side]), `lines ${side}`)
+    onSurface(world, { width: 1440, height: 900 })
   })
 
-  it('brings a sheet drawn too small to read toward the reader: the sheet itself, the same page larger, its hand the smallest text, on the surface', async () => {
+  it('on a phone the rail is narrower and the page beside it never falls under the smallest text; put down, the sheet goes back', async () => {
     const { world, stage } = await sceneAt({ width: 375, height: 812 }, { width: 324, height: 44 })
     stage.press('scroll', 'write')
     await settle()
@@ -359,21 +374,26 @@ describe('the writing box', () => {
     }
     expect(lies.line / 1.95).toBeLessThan(13)
 
+    // The rail: 17% of the surface, never under 4 rem.
+    const rail = world.host!.querySelector<HTMLElement>('.hc-journal-writing-rail')!
+    expect(rail.style.getPropertyValue('--hc-writing-rail')).toBe('64px')
     // The stage is asked to bring the sheet nearer, in its own time; the spot
     // the layout gave it stands.
     const brought = stage.brought.get('scroll')!
     expect(brought.now).toBe(false)
     const to = brought.to!
     spotNear(stage, 'scroll', TODAY[0]!.scroll)
-    // The same page, larger by as much as the sheet is brought, its hand the
-    // smallest text, its own lines and its own breaks (the measure scaled
-    // with the line).
     const by = to.width / spot.width
     expect(by).toBeGreaterThan(1)
-    // The hand drawn is the line's (journal-look TYPE.hand: a line 1.95 of
-    // the hand); the clear box under the lines keeps its letters a rem, so a
-    // phone does not zoom in on it.
+    // The same page, larger by as much as the sheet is brought: a rem clear
+    // of the rail, inside the surface, its hand the smallest text (the room
+    // beside the rail would fit it a hair smaller, and it is never drawn
+    // smaller than that), its own lines and its own breaks.
+    near(px(box.left), 64 + 16, 'a rem clear of the rail')
+    expect(px(box.left) + px(box.width)).toBeLessThanOrEqual(375 - 4 + 0.002)
     near(px(box.lineHeight), 13 * 1.95, 'the hand the smallest text, its line 1.95 of it')
+    // The clear box under the lines keeps its letters a rem, so a phone does
+    // not zoom in on it.
     near(px(box.fontSize), 16, 'the clear box at a rem')
     near(px(box.lineHeight) * (920 / 74), px(box.height), 'the lines fill the page')
     near(px(box.width), lies.width * by, 'the page as much larger as the sheet')
@@ -382,17 +402,15 @@ describe('the writing box', () => {
     const toTall = to.width * (13.6 / 13)
     near(px(box.left), to.x - to.width / 2 + to.width * 0.20576923, 'on the brought page, across')
     near(px(box.top), to.y - toTall / 2 + toTall * 0.18637455, 'on the brought page, down')
-    // Kept a quarter rem inside the surface.
-    expect(px(box.left)).toBeGreaterThanOrEqual(4 - 0.002)
-    expect(px(box.left) + px(box.width)).toBeLessThanOrEqual(375 - 4 + 0.002)
     const lines = linesOf(world)
     expect(lines.classList.contains('lifted')).toBe(false)
     for (const side of ['left', 'top', 'width', 'height'] as const) near(px(lines.style[side]), px(box[side]), `lines ${side}`)
     onSurface(world, { width: 375, height: 812 })
 
-    // Put down: the sheet goes back to where it stands, in the stage's time.
+    // Put down: the rail goes, and the sheet goes back to where it stands, in the stage's time.
     world.box!.blur()
     await settle()
+    expect(world.host!.querySelector('.hc-journal-writing-rail')).toBeNull()
     expect(stage.brought.get('scroll')).toEqual({ to: null, now: false })
   })
 })

@@ -16,7 +16,7 @@
 // wall's: wall-mount.ts says it.)
 
 import { Drone } from '@hypercomb/core'
-import type { JournalSubWordAsked } from '../../decor/scene/sub-words.js'
+import { JOURNAL_WALL_COVERS, type JournalSubWordAsked } from '../../decor/scene/sub-words.js'
 import { JournalWallMount } from './wall-mount.js'
 
 const DRONE_KEY = '@revolucionstyle.com/JournalWallDrone'
@@ -33,6 +33,8 @@ export class JournalWallDrone extends Drone {
   protected override listens: string[] = ['journal:wall']
   protected override emits: string[] = [
     'pools:domain-shelf', 'pools:sources-counted', 'pools:sources-nodes', 'keymap:hold', 'keymap:release',
+    // Whether the wall is up over the room: the room stands hidden under it.
+    JOURNAL_WALL_COVERS,
     // The empty wall's invitation asks the journal's `new` sub-word, as the line would.
     'journal:new',
   ]

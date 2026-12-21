@@ -31,7 +31,7 @@ import { fragmentProblems, shippedLocales, paths as wordPaths } from '../../../j
 import {
   enterChoice, finds, itemKey, named, offersTyped, typedText, wheelFlavour, type PickerItem,
 } from './picker-match.js'
-import { PICKER_CSS, openPickerPanel, placePickerPanel, type PickerAsk, type PickerPanel } from './picker-panel.js'
+import { PICKER_CSS, openPickerPanel, openingClick, placePickerPanel, type PickerAsk, type PickerPanel } from './picker-panel.js'
 import { CARD_CHOSEN, CARD_CLASS, CARD_CSS, CARD_PICTURE_PROPERTY, ON_PAPER, PAPER_ROLES } from '../parts/card/card.js'
 import { LIE, lie } from '../parts/lie.js'
 
@@ -273,6 +273,21 @@ describe('closed and open', () => {
     // Holding words, it stays open when left.
     type('med')
     answer('Medium').focus()
+    expect(field().hidden).toBe(false)
+  })
+
+  it('takes no choice from the click a finger\'s tap leaves behind once the drawer is out under it (MS3)', () => {
+    // The browser's click for the tap that opened the drawer: from a pointer,
+    // made by the browser, with no press begun in the drawer. It turns no card.
+    expect(openingClick(false, { isTrusted: true, detail: 1 })).toBe(true)
+    // A press begun in the drawer, the keys (no count), or a click a script made: they count.
+    expect(openingClick(true, { isTrusted: true, detail: 1 })).toBe(false)
+    expect(openingClick(false, { isTrusted: true, detail: 0 })).toBe(false)
+    expect(openingClick(false, { isTrusted: false, detail: 1 })).toBe(false)
+    // On a drawer, a press begun on the blank card and its click turn it.
+    open()
+    press(write())
+    write().click()
     expect(field().hidden).toBe(false)
   })
 
@@ -949,36 +964,18 @@ describe('the look', () => {
     expect(name).toMatch(/transform:rotate\(-1\.5deg\)/)
   })
 
-  it('picks up a card under the pointer: straight, risen, larger and tipped toward it; the one Enter will choose risen too; set down when pressed', () => {
-    expect(CARD_CSS).toMatch(/@media \(hover:hover\)\{\.hc-journal-card:hover\{--hc-turn:0deg;--hc-rise:-0\.75rem;scale:1\.04;z-index:3;background-image:linear-gradient\(var\(--hc-tip-at,180deg\),transparent 30%,color-mix\(in srgb,var\(--journal-shadow,#[0-9a-f]{6}\) var\(--hc-tip,0%\),transparent\) 100%\),[^;]*;box-shadow:[^}]*0\.375rem 1\.125rem 2\.125rem -0\.875rem [^}]*\}/)
-    expect(PICKER_CSS).toMatch(/\n\.hc-journal-picker-next\{--hc-turn:0deg;--hc-rise:-0\.75rem;scale:1\.04;/)
-    expect(CARD_CSS).toMatch(/\.hc-journal-card:active\{--hc-rise:0rem;scale:1;box-shadow:[^}]*;transition-duration:65ms\}/)
+  it('lays the answers as rows of a list: full width, one under the other, upright, a touch tall, and none tips toward the pointer', () => {
+    expect(PICKER_CSS).toMatch(/\n\.hc-journal-picker-row,\.hc-journal-picker-nearest \.hc-journal-picker-row\{flex-direction:column;flex-wrap:nowrap;align-items:stretch;/)
+    expect(PICKER_CSS).toMatch(/\n\.hc-journal-picker-row \.hc-journal-picker-option,[^{]*\{display:flex;[^}]*width:100%;[^}]*min-height:3rem;margin:0;[^}]*text-align:start;transform:none!important;rotate:none!important;scale:none!important;/)
+    // Stated after the card's own manners, so it is what holds.
+    expect(PICKER_CSS.indexOf('flex-direction:column;flex-wrap:nowrap')).toBeGreaterThan(PICKER_CSS.indexOf('.hc-journal-picker-next{'))
     open()
     const card = answer('Medium')
     card.getBoundingClientRect = () => ({ left: 100, top: 100, width: 200, height: 50, right: 300, bottom: 150, x: 100, y: 100, toJSON: () => ({}) })
-    const pointer = (name: string, x: number, y: number, kind = 'mouse'): void => {
-      const event = new MouseEvent(name, { bubbles: true, clientX: x, clientY: y })
-      Object.defineProperty(event, 'pointerType', { value: kind })
-      card.dispatchEvent(event)
-    }
-    Object.defineProperty(card, 'offsetWidth', { configurable: true, value: 200 })
-    pointer('pointermove', 300, 100)
-    expect(card.style.getPropertyValue('--hc-lean-y')).toBe('6.00deg')
-    expect(card.style.getPropertyValue('--hc-lean-x')).toBe('5.00deg')
-    // Seen from a width and a half of itself; shaded toward the upper right
-    // corner it dips at, as far as it dips.
-    expect(card.style.getPropertyValue('--hc-near')).toBe('300px')
-    expect(card.style.getPropertyValue('--hc-tip-at')).toBe('45deg')
-    expect(card.style.getPropertyValue('--hc-tip')).toBe('16%')
-    pointer('pointermove', 150, 137.5)
-    expect(card.style.getPropertyValue('--hc-lean-y')).toBe('-3.00deg')
-    expect(card.style.getPropertyValue('--hc-lean-x')).toBe('-2.50deg')
-    // A press sits it down flat.
-    pointer('pointerdown', 300, 100)
+    const event = new MouseEvent('pointermove', { bubbles: true, clientX: 300, clientY: 100 })
+    Object.defineProperty(event, 'pointerType', { value: 'mouse' })
+    card.dispatchEvent(event)
     expect(card.style.getPropertyValue('--hc-lean-y')).toBe('')
-    expect(card.style.getPropertyValue('--hc-tip')).toBe('')
-    // A finger never tilts it.
-    pointer('pointermove', 100, 150, 'touch')
     expect(card.style.getPropertyValue('--hc-lean-x')).toBe('')
   })
 

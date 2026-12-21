@@ -134,15 +134,16 @@ describe('the room at phone width', () => {
     expect((foot - top) / 812).toBeGreaterThan(0.6)
   })
 
-  it('lays the seals together under the sheet, two rows of four, lined up, the margins empty', () => {
+  it('lays the seals together under the sheet and its pen, two rows of four, lined up, the margins empty', () => {
     const plan = planNarrow({ width: 375, height: 812, headerTop: 89, headerWidth: 281, headerHeight: 55 }, JOURNAL)!
     const boxes = boxesOf(plan, JOURNAL)
     const sheet = named(boxes, 'scroll'), pen = named(boxes, 'pen')
     const seals = SEALS.map(name => named(boxes, name))
-    // Between the sheet and the pen, as the box lies under the sheet.
+    // The sheet leads: the pen right under it, the seals under the pen (W3-12 owed 4).
+    expect(pen.top).toBeGreaterThan(sheet.bottom)
     for (const seal of seals) {
       expect(seal.top, `${seal.name} under the sheet`).toBeGreaterThan(sheet.bottom)
-      expect(seal.bottom, `${seal.name} over the pen`).toBeLessThan(pen.top)
+      expect(seal.top, `${seal.name} under the pen`).toBeGreaterThan(pen.bottom)
     }
     // Two rows of four, in the order they came, each row on one line and
     // each column on one line: no stagger.
@@ -182,9 +183,11 @@ describe('the room at phone width', () => {
       expect(box.top, `${box.name} under the sheet`).toBeGreaterThan(sheet.bottom)
       expect(box.left >= sheet.left - 10 && box.right <= sheet.right + 10, `${box.name} under the sheet, not in a margin`).toBe(true)
     }
-    // Read in rows: the seals before the others.
-    const order = [...waiting].sort((a, b) => (Math.abs(a.top - b.top) > 1 ? a.top - b.top : a.left - b.left)).map(box => box.name)
-    expect(order.slice(0, SEALS.length)).toEqual(SEALS)
+    // Read in rows: the seals before the others. The stamp lies beside the pen, over the rows (W3-R10, W3-12 owed 4).
+    const stamp = named(boxes, 'stamp'), pen = named(boxes, 'pen')
+    expect(stamp.top < pen.bottom && pen.top < stamp.bottom, 'the stamp in the pen\'s row').toBe(true)
+    const order = [...waiting.filter(box => box.name !== 'stamp')].sort((a, b) => (Math.abs(a.top - b.top) > 1 ? a.top - b.top : a.left - b.left)).map(box => box.name)
+    expect(order).toEqual([...SEALS, 'ashtray'])
     reachable(boxes, [...SEALS, 'ashtray', 'stamp'])
   })
 
@@ -210,7 +213,8 @@ describe('the room at phone width', () => {
     expect(ordered[reachStep(ordered, at('vitola'), 'ArrowUp')]!.name).toBe('humidor')
     expect(ordered[reachStep(ordered, at('humidor'), 'ArrowRight')]!.name).toBe('flavour')
     expect(ordered[reachStep(ordered, at('wrapper'), 'ArrowDown')]!.name).toBe('pairing')
-    expect(ordered[reachStep(ordered, at('pairing'), 'ArrowDown')]!.name).toBe('pen')
+    // The pen lies over the rows, under the sheet it writes on (W3-12 owed 4).
+    expect(ordered[reachStep(ordered, at('humidor'), 'ArrowUp')]!.name).toBe('pen')
     expect(ordered[reachStep(ordered, at('humidor'), 'Home')]!.name).toBe('header')
     expect(ordered[reachStep(ordered, at('humidor'), 'End')]!.name).toBe('pairing')
   })
@@ -249,6 +253,31 @@ describe('the room at phone width', () => {
       composed(boxes, surface.width, surface.height)
       for (const box of boxes) if (box.name !== 'stamp') expect(overlap(box, stamp), `${surface.width} ${box.name} over the stamp`).toBe(false)
     }
+  })
+
+  it('lays the whole live roster at 375 by 812 with the sheet leading: the pen and the stamp under it, the rest in rows under them, none in a margin, none over another (W3-12 owed 4)', () => {
+    // The room as the harness reads it at a phone's width on 2026-12-20: five seals, the
+    // wheel, the glass and the humidor standing for their words, the holders and the props.
+    const seals = ['strength', 'wrapper', 'vitola', 'burn', 'draw'].map(name => thing(name, 'seal', 2.2, 2.2))
+    const props = ['humidor', 'flavour', 'pairing', 'ashtray', 'brand', 'cut', 'light', 'moment', 'ratings', 'timepiece', 'setting', 'card', 'box', 'tray', 'drawer']
+      .map(name => thing(name, 'prop', 6, 6))
+    const things = [...JOURNAL.slice(0, 4), ...seals, ...props, thing('sheaf', 'stack', 8, 10), thing('photo', 'frame', 6, 7), thing('stamp', 'press', 6.6, 11.4)]
+    const plan = planNarrow({ width: 375, height: 812, headerTop: 89, headerWidth: 281, headerHeight: 55 }, things)!
+    const boxes = boxesOf(plan, things)
+    expect(boxes).toHaveLength(things.length)
+    composed(boxes, 375, 812)
+    const sheet = named(boxes, 'scroll'), pen = named(boxes, 'pen'), stamp = named(boxes, 'stamp')
+    expect(pen.top, 'the pen right under the sheet').toBeGreaterThan(sheet.bottom)
+    expect(stamp.top < pen.bottom && pen.top < stamp.bottom, 'the stamp in the pen\'s row').toBe(true)
+    const rest = boxes.filter(box => !['header', 'cigar', 'scroll', 'pen', 'stamp'].includes(box.name))
+    for (const box of rest) {
+      expect(box.top, `${box.name} under the pen's row`).toBeGreaterThan(Math.max(pen.bottom, stamp.bottom))
+      expect(box.left >= sheet.left - 80 && box.right <= sheet.right + 80, `${box.name} in the rows, not down a margin`).toBe(true)
+    }
+    for (let a = 0; a < boxes.length; a++) {
+      for (let b = a + 1; b < boxes.length; b++) expect(overlap(boxes[a]!, boxes[b]!), `${boxes[a]!.name} over ${boxes[b]!.name}`).toBe(false)
+    }
+    reachable(boxes, rest.map(box => box.name))
   })
 
   it('never squeezes the pen beside the stamp: it keeps its share of its width, or the stamp waits with the rest (W3-R10 fix round)', () => {

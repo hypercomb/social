@@ -51,13 +51,13 @@ import {
   type DecorRole,
   type DecorSeat,
 } from '../../kit/decor.js'
-import { blankCanvas, canvasTexture, type Ctx2D } from '../../kit/canvas-texture.js'
+import { canvasTexture } from '../../kit/canvas-texture.js'
 import { Owned } from '../../kit/dispose.js'
 import { flatQuad } from '../../kit/parts/flat-quad.js'
 import { letterCount } from '../../kit/parts/letters.js'
-import { paintPaperStock } from '../../kit/parts/paper-stock.js'
+import { paintHeldSlip, type HeldSlip } from '../../kit/parts/tag/tag-paint.js'
 import type { DecorScene } from '../../kit/scene.js'
-import { KEY_FROM, LOOK, MAP_DATA, TYPE, fontOf, toNumber, type Look, type Tier } from '../../look/journal-look.js'
+import { KEY_FROM, LOOK, MAP_DATA, toNumber, type Look, type Tier } from '../../look/journal-look.js'
 import { makeContactShadow, shadowFall } from '../../look/light.js'
 import { makeMaterial, materialSupport, type MadeMaterial, type MaterialSupport } from '../../look/materials.js'
 import { TRAY_MEASURES, TRAY_PLACE_KINDS, TRAY_PLACES_MOST, trayArrays, trayLayout, type ShapeArrays, type TrayLayout } from './tray-shape.js'
@@ -147,50 +147,16 @@ export function traySeats(layout: TrayLayout, takes: string, centre: { readonly 
  *  words are on it; the room either side of them; and how fine it is painted. */
 export const TRAY_SLIP = Object.freeze({ share: 0.085, least: 2.4, most: 4.4, tuck: 0.2, letter: 0.46, pad: 1.1, widest: 0.8, px: 96, pxMost: 1024 })
 
-// SHARED-PART DEBT (D-40): this slip is the box's painted again. Its one
-// home is the kit's tag or card (kit/parts/tag, W3-R03), asked for in
-// W3-R09's integrator notes; when it lands, this painter is deleted.
-
-/** The slip for a label on a tray `length` long: its size, and its picture
- *  where a canvas can be painted. */
-export function traySlip(label: string, look: Look, length: number): { readonly wide: number; readonly tall: number; readonly canvas: HTMLCanvasElement | null } | null {
-  const text = label.trim()
-  if (!text) return null
+/** The slip for a label on a tray `length` long: the kit's tag, its top edge
+ *  tucked under the lip (kit/parts/tag `paintHeldSlip`; the tray's own
+ *  painter, which shrank a long word with no floor, is gone: W3-12 F9).
+ *  `drawn`: how many CSS pixels a unit is drawn across, where it is known. */
+export function traySlip(label: string, look: Look, length: number, drawn?: number): HeldSlip | null {
   const tall = Math.max(TRAY_SLIP.least, Math.min(TRAY_SLIP.most, length * TRAY_SLIP.share))
-  const widest = length * TRAY_SLIP.widest
-  let H: number = TRAY_SLIP.px
-  const made = blankCanvas(1, H)
-  const ctx = made.ctx as Ctx2D | null
-  const fontAt = (px: number): string => fontOf('label', px / TYPE.label.size)
-  let textWide: number
-  if (ctx) {
-    ctx.font = fontAt(H * TRAY_SLIP.letter)
-    textWide = (ctx.measureText(text).width / H) * tall
-  } else {
-    textWide = letterCount(text) * 0.55 * TRAY_SLIP.letter * tall
-  }
-  const wide = Math.min(widest, textWide + TRAY_SLIP.pad * tall)
-  if (!ctx) return { wide, tall, canvas: null }
-  let W = Math.round((H * wide) / tall)
-  if (W > TRAY_SLIP.pxMost) { H = Math.max(24, Math.round((H * TRAY_SLIP.pxMost) / W)); W = TRAY_SLIP.pxMost }
-  made.canvas.width = W
-  made.canvas.height = H
-  paintPaperStock(ctx, W, H, { tint: look.plate, flecks: true, seed: letterCount(text), worn: 0.2 })
-  const inset = Math.max(2, H * 0.08)
-  ctx.strokeStyle = look.hairline
-  ctx.lineWidth = Math.max(1, H * 0.02)
-  ctx.strokeRect(inset, inset, W - 2 * inset, H - 2 * inset)
-  let px = H * TRAY_SLIP.letter
-  ctx.font = fontAt(px)
-  const room = W - 2 * inset - H * 0.3
-  const measured = ctx.measureText(text).width
-  if (measured > room && measured > 0) { px *= room / measured; ctx.font = fontAt(px) }
-  ctx.fillStyle = look.inkLoud
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  // Written in the middle of what shows of it, below what is tucked under.
-  ctx.fillText(text, W / 2, H * (0.5 + TRAY_SLIP.tuck / 2) + px * 0.04)
-  return { wide, tall, canvas: made.canvas }
+  return paintHeldSlip(label, look, {
+    tall, tuck: TRAY_SLIP.tuck, most: length * TRAY_SLIP.widest, letter: TRAY_SLIP.letter, pad: TRAY_SLIP.pad / 2,
+    px: TRAY_SLIP.px / tall, pxMost: TRAY_SLIP.pxMost, seed: letterCount(label.trim()), ...(drawn ? { drawn } : {}),
+  })
 }
 
 // ── making it ─────────────────────────────────────────────────────────
@@ -251,20 +217,23 @@ function build(context: DecorContext, props: TrayProps, placement: Placement): B
     body.addChild(under.node)
 
     // Its label, on a slip tucked under the front of its lip.
-    const slipped = traySlip(props.label, look, layout.length)
+    const slipped = traySlip(props.label, look, layout.length, context.scene?.pixelsPerUnit)
     let slip: P.Mesh3D | null = null
     if (slipped) {
-      const picture = slipped.canvas ? owned.texture(canvasTexture({ pixi }, slipped.canvas, { repeat: false, anisotropy: Math.min(4, support.anisotropy) })) : undefined
+      const picture = slipped.picture ? owned.texture(canvasTexture({ pixi }, slipped.picture.canvas, { repeat: false, anisotropy: Math.min(4, support.anisotropy) })) : undefined
       const paper = owned.thing(new p3d.PhongMaterial({
         label: 'journal:tray:slip',
         baseColor: picture ? NEUTRAL() : toNumber(look.plate),
         ...(picture ? { baseColorTexture: picture } : {}),
         specularColor: NEUTRAL(), shininess: 6, specularStrength: 0.06,
+        // Its cut corners and its shadow are the picture's own: drawn through.
+        ...(picture ? { alphaMode: 'blend' as const } : {}),
       }))
-      slip = mesh(flatQuad(slipped.wide, slipped.tall), paper, 'slip')
-      slip.position.set(0, -layout.width / 2 - slipped.tall / 2 + slipped.tall * TRAY_SLIP.tuck, -measure.below + ON_DESK)
+      slip = mesh(flatQuad(slipped.width, slipped.height), paper, 'slip')
+      // The slip's top runs under the lip; its picture lies about it.
+      slip.position.set(slipped.offset.x, -layout.width / 2 + slipped.under - slipped.tall / 2 + slipped.offset.y, -measure.below + ON_DESK)
     }
-    const overhang = slipped ? slipped.tall * (1 - TRAY_SLIP.tuck) : 0
+    const overhang = slipped ? slipped.tall - slipped.under : 0
     const centre = { x: 0, y: -overhang / 2, z: (measure.above - measure.below) / 2 }
     const extent = {
       x: layout.length + 2 * SHADOW_ROOM,
