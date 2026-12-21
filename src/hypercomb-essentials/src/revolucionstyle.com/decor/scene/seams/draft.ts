@@ -74,7 +74,7 @@ import {
 } from '../../../journal/entry/journal-store.js'
 import { CHOICE_LIST_KIND, type StarterList, type StarterValue } from '../../../journal/choices/choice-list.js'
 import { foldValue, isValueId } from '../../../cigar/cigar-words.js'
-import { journalWord } from '../../../journal/words/journal-words.js'
+import { journalWord, journalWordsEverywhere } from '../../../journal/words/journal-words.js'
 import { sceneService } from '../scene-host.js'
 import { journalDoorRefuses } from '../../../journal/door/door-reads.js'
 import { en as ENGLISH } from './draft/words/words.json'
@@ -118,6 +118,14 @@ export interface SceneDraft {
   written(name: string): string | undefined
   /** The words an artifact holds with an aspect's decision written in. */
   withDecision(name: string, part: string, decision: string, names: boolean): string
+  /** Every way an aspect's part opens a line on an artifact's page, the one
+   *  to write under first: the way the page already opens it, else the
+   *  hive's language's word, then its English, then its word in each other
+   *  language the journal carries. The room writes its lines in the hive's
+   *  language, as the flat page does, and finds one by any way it is said,
+   *  so a line written in another language, even one the hive no longer
+   *  speaks, is joined, never doubled (W3-12 F18, W3-12F). */
+  partsOf(name: string, aspect: Pick<DecorAspect, 'part' | 'partKey'>): string[]
   /** Hand every written artifact the words its entry holds. */
   read(reading: SceneDraftReading): Promise<void>
   /** Keep an artifact's words in the entry. One keep at a time, in order. */
@@ -239,6 +247,14 @@ class EntryDraft implements SceneDraft {
 
   withDecision(name: string, part: string, decision: string, names: boolean): string {
     return writeAspect(this.#written.get(name) ?? '', part, decision, names)
+  }
+
+  partsOf(name: string, aspect: Pick<DecorAspect, 'part' | 'partKey'>): string[] {
+    const ways = waysOf(aspect)
+    const text = this.#written.get(name) ?? ''
+    // A line is already open under a way where opening it again changes nothing.
+    const open = ways.find(way => writeAspect(text, way, '', false) === text)
+    return open ? [open, ...ways.filter(way => way !== open)] : ways
   }
 
   async read(reading: SceneDraftReading): Promise<void> {
@@ -448,28 +464,55 @@ interface StageAspects {
 }
 
 /**
+ * Every way an aspect's part opens a line, the one to write under first: the
+ * hive's language's word, then the artifact's English, then the word in each
+ * other language the journal carries. A line written while the hive spoke
+ * another language is still that part's line: its stored answers are read
+ * back from it, never dropped, and a decision joins it rather than opening a
+ * second line (W3-12F, after F18).
+ */
+function waysOf(aspect: Pick<DecorAspect, 'part' | 'partKey'>): string[] {
+  return distinct([...nearWaysOf(aspect), ...(aspect.partKey ? journalWordsEverywhere(aspect.partKey) : [])])
+}
+
+/** The hive's language's word for an aspect's part, then the artifact's English. */
+function nearWaysOf(aspect: Pick<DecorAspect, 'part' | 'partKey'>): string[] {
+  const said = aspect.partKey ? journalWord(aspect.partKey) : ''
+  return distinct([said !== aspect.partKey ? said : '', aspect.part])
+}
+
+const distinct = (ways: readonly string[]): string[] => [...new Set(ways.map(way => way.trim()).filter(Boolean))]
+
+/**
  * The aspects on the stage, as the lines that answer them open: each
- * artifact's stated part and the hive's word for it, folded as a tile name
- * folds, to the artifact's own word; and each word's aspect, which offers
- * its answers. A naming aspect writes the first line, not a part, and an
- * artifact whose word the entry format cannot keep is left out (its line
- * stays prose).
+ * artifact's stated part and its word in every language the journal
+ * carries, folded as a tile name folds, to the artifact's own word; and each
+ * word's aspect, which offers its answers. The hive's language and the
+ * English are claimed first, so a word one language shares with another
+ * part's is read as the hive's language means it. A naming aspect writes the
+ * first line, not a part, and an artifact whose word the entry format cannot
+ * keep is left out (its line stays prose).
  */
 function aspectsOnStage(names: readonly string[]): StageAspects {
   const registry = sceneService<Pick<DecorRegistry, 'named'>>(DECOR_REGISTRY_KEY)
   const openers = new Map<string, string>()
   const offered = new Map<string, Pick<DecorAspect, 'choices'>>()
+  const elsewhere: [string, readonly string[]][] = []
+  const claim = (word: string, ways: readonly string[]): void => {
+    for (const opener of ways) {
+      const folded = moleculeKey(opener)
+      if (folded && isJournalWord(folded) && !openers.has(folded)) openers.set(folded, word)
+    }
+  }
   for (const name of names) {
     const aspect = registry?.named?.(name)?.aspect
     const word = moleculeKey(name)
     if (!aspect || aspect.names || !isJournalWord(word)) continue
     if (!offered.has(word)) offered.set(word, aspect)
-    const said = aspect.partKey ? journalWord(aspect.partKey) : ''
-    for (const opener of [aspect.part, said !== aspect.partKey ? said : '']) {
-      const folded = opener ? moleculeKey(opener.trim()) : ''
-      if (folded && isJournalWord(folded) && !openers.has(folded)) openers.set(folded, word)
-    }
+    claim(word, nearWaysOf(aspect))
+    elsewhere.push([word, waysOf(aspect)])
   }
+  for (const [word, ways] of elsewhere) claim(word, ways)
   return { openers, offered }
 }
 

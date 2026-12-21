@@ -597,7 +597,9 @@ describe('the press that posts', () => {
     expect(seal.parent).toBe(tokenLift(again, 'published'))
     // Its back says where the entry stands, large; said aloud the same.
     expect(stampCard(again.state, stampEnglish).standing.label).toBe('Published')
-    expect(again.spoken.title).toContain('Posted (Published).')
+    // The reach is the posting: said alone, never "Posted (Published)" (W3-12 F22).
+    expect(again.spoken.title).toContain('Published.')
+    expect(again.spoken.title).not.toContain('(Published)')
     again.dispose()
   }, 60_000)
 
@@ -611,7 +613,7 @@ describe('the press that posts', () => {
     expect(card.standing.reach).toBe('published')
     const back = layBack(card, 320, 470, LOOK, standInMeasure)
     expect(back.placed.map(one => one.fitted.text)).toEqual(['Published'])
-    expect(stamp.spoken.title).toMatch(/^Who can read this\. Posted \(Published\)\./)
+    expect(stamp.spoken.title).toMatch(/^Who can read this\. Published\./)
     stamp.dispose()
   }, 60_000)
 
@@ -808,7 +810,7 @@ describe('the stamp\'s words', () => {
       STAMP_KEYS.label, STAMP_KEYS.hint, STAMP_KEYS.open, STAMP_KEYS.close, STAMP_KEYS.post, STAMP_KEYS.take,
       ...STAMP_REACHES.map(reach => STAMP_KEYS.choose(reach)),
       ...STAMP_SCHEMA.wood.options.map(wood => STAMP_KEYS.wood(wood)),
-      K.title, K.prompt, K.busy, K.taking, K.posted, K.unposted, K.stays, K.failed, K.unheard, K.chosen,
+      K.title, K.prompt, K.busy, K.taking, K.posted, K.postedPublished, K.unposted, K.stays, K.failed, K.unheard, K.chosen,
       ...(['open', 'choose', 'take', 'only'] as const).map(ask => K.ask(ask)),
       ...(['me', 'circle', 'published', 'public'] as const).map(reach => K.reach(reach)),
       ...(['me', 'circle', 'published', 'public', 'apart'] as const).map(said => K.said(said)),

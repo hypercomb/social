@@ -7,7 +7,7 @@
 // and in no other file of the harness (bundle-journal.spec.ts holds that), so
 // when the journal's files move, this is the only file that changes.
 //
-// It does five things and no more:
+// It does six things and no more:
 //   - installs `window.ioc` before any bee's module runs (import order);
 //   - listens in on the stage as the scene makes it: each artifact as it is
 //     made (how long it took, the node it hangs from), the stage itself, and
@@ -17,6 +17,9 @@
 //   - for a fixture that asks for one, hands the stage another arrangement
 //     of the same room (the full desk, milestone MS1), made by the setting's
 //     own code; the scene's own room otherwise;
+//   - for a fixture that names a room, stands the journal in it as its
+//     `setting` tile would keep it (milestone MS3), adding a room the
+//     hive's bees hold back for that page only;
 //   - hands that to the page's harness as a seam (page-harness.ts).
 //
 // The entry of both bundles (bundle-journal.ts); it runs in the page.
@@ -28,11 +31,14 @@ import { NO_EVAL_UNIFORM_TABLE } from '../../hypercomb-essentials/src/presentati
 
 // ── the journal's source: every import of it, and only here ───────────
 import {
-  DECOR_SHELF, JOURNAL_VIEW, decorRole, type DecorAnchor, type DecorAnchorName, type DecorAnchors, type DecorArtifact,
+  DECOR_REGISTRY_KEY, DECOR_SHELF, JOURNAL_VIEW, decorRole, type DecorAnchor, type DecorAnchorName, type DecorAnchors, type DecorArtifact,
+  type DecorRegistry, type DecorSetting,
 } from '../../hypercomb-essentials/src/revolucionstyle.com/decor/kit/decor.js'
 import { DecorStage, type DecorSpot, type DecorStageSetup } from '../../hypercomb-essentials/src/revolucionstyle.com/decor/stage/decor-stage.js'
 import { daylightDeskSetup } from '../../hypercomb-essentials/src/revolucionstyle.com/decor/settings/daylight-desk/daylight-desk-setup.js'
 import { DAYLIGHT_DESK_NAME, isDeskArrangement, type DeskArrangementName } from '../../hypercomb-essentials/src/revolucionstyle.com/decor/settings/daylight-desk/daylight-desk.js'
+import { settingChoice } from '../../hypercomb-essentials/src/revolucionstyle.com/decor/settings/pick/setting-choice.js'
+import { eveningLounge } from '../../hypercomb-essentials/src/revolucionstyle.com/decor/settings/evening-lounge/rig.js'
 // The journal's bees the hive starts with, as the generated startup barrel
 // lists them (bundle-journal.ts `startup:`): the registry's bee, each
 // artifact's bee, the journal's word. An artifact directory is in the page
@@ -110,10 +116,47 @@ async function rearranged(lib: DecorStageSetup, artifacts: readonly DecorArtifac
   return { ...lib, ...setup, setting: setOutRoom(setup.setting) }
 }
 
+// THE ROOM A FIXTURE ASKS FOR (fixtures.ts `room`, milestone MS3: every
+// setting in the default composition). The journal's room is what its
+// `setting` tile keeps, read through the one chooser (settings/pick/
+// setting-choice.ts); the stand-in hive has no such tile, so the chooser is
+// told to answer the fixture's room, as it answers once a participant has
+// chosen it. A room the hive's bees hold back (the evening lounge,
+// settings/pick/pick.drone.ts) is added to the registry first, for that
+// page only; the page says it was (`roomAdded`). The room the stage was
+// then made in is heard as it is made (`roomed`), never assumed.
+const HELD_BACK: Readonly<Record<string, DecorSetting>> = Object.freeze({ [eveningLounge.name]: eveningLounge })
+let madeIn: string | null = null
+
+async function standIn(name: string): Promise<{ ok: boolean; added: boolean }> {
+  const registry = await new Promise<DecorRegistry | undefined>(resolve => {
+    const now = window.ioc.get<DecorRegistry>(DECOR_REGISTRY_KEY)
+    if (now) { resolve(now); return }
+    const timer = setTimeout(() => resolve(undefined), 10_000)
+    window.ioc.whenReady<DecorRegistry>(DECOR_REGISTRY_KEY, ready => { clearTimeout(timer); resolve(ready) })
+  })
+  if (!registry) return { ok: false, added: false }
+  let added = false
+  if (!registry.setting(name)) {
+    const held = HELD_BACK[name]
+    if (!held) return { ok: false, added: false }
+    registry.addSetting(held)
+    added = true
+  }
+  const chooser = settingChoice as unknown as {
+    read(at: readonly string[]): Promise<string>
+    known(at: readonly string[]): string | undefined
+  }
+  chooser.read = async () => name
+  chooser.known = () => name
+  return { ok: true, added }
+}
+
 // The scene makes its stage through `DecorStage.create`. Stand in front of
 // it: the same stage is made from the same artifacts, and the harness hears.
 const create = DecorStage.create.bind(DecorStage)
 DecorStage.create = async (lib, host, artifacts) => {
+  madeIn = lib.setting.name
   const result = await create(await rearranged(lib, artifacts), host, artifacts.map(timed))
   if (!result.ok) return result
   const stage = result.stage
@@ -143,4 +186,6 @@ startHarness({
     return true
   },
   arranged: () => arranged,
+  room: standIn,
+  roomed: () => madeIn,
 })

@@ -760,6 +760,11 @@ export interface DecorSeat {
    *  case): what sits there is still held there, and drawn nowhere until the
    *  seat is said again without it. Left out, in sight. */
   readonly stowed?: boolean
+  /** The guest is drawn at its own size, a unit of it a unit of its host,
+   *  whatever its shape (a rest that takes every vitola at true scale, the
+   *  robusto's own and the gordo's own): the room then says only where it
+   *  may reach. Left out, as large as the room allows it. */
+  readonly trueSize?: boolean
 }
 
 /**
@@ -1483,6 +1488,8 @@ function seatFaults(seat: unknown): string[] {
   if (roles !== undefined && !(Array.isArray(roles) && roles.length > 0 && roles.every(role => (DECOR_ROLES as readonly unknown[]).includes(role)))) {
     faults.push('takes roles that are not a list of the roles')
   }
+  const trueSize = seat['trueSize']
+  if (trueSize !== undefined && typeof trueSize !== 'boolean') faults.push('says whether its guest is drawn at its own size other than yes or no')
   const asks = seat['asks']
   if (asks !== undefined) {
     if (!isRecord(asks) || !isWord(asks['word'])) faults.push('asks for no word')

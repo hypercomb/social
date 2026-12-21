@@ -134,6 +134,16 @@ describe('the page starts nearly empty', () => {
     expect(shelf).toEqual([])
   })
 
+  it('offers the burn time once: an aspect whose answers are burn times is the page\'s own watch (W3-12 F20)', () => {
+    const timepiece: FlatAspect = { word: 'timepiece', part: 'Brenndauer', wheel: false, choices: [{ id: 'burn-45', label: '0:45' }, { id: 'burn-90', label: '1:30' }] }
+    const shelf = shelfOf(base, [strength, timepiece], new Set(), { ratings: 'Wertungen', minutes: 'Brenndauer' }, true)
+    expect(shelf.map(item => item.key)).toEqual([flatAspectKey('strength'), FLAT_RATINGS, FLAT_MINUTES])
+    expect(shelf.filter(item => item.label === 'Brenndauer')).toHaveLength(1)
+    // Read from what it offers, never from its word: one that offers nothing yet stays.
+    expect(shelfOf(base, [{ ...timepiece, choices: [] }], new Set(), { ratings: 'Wertungen', minutes: 'Brenndauer' }, false).map(item => item.key))
+      .toEqual([flatAspectKey('timepiece'), FLAT_MINUTES])
+  })
+
   it('offers the marks only when there are rating words', () => {
     expect(shelfOf(base, [], new Set(), { ratings: 'Marks', minutes: 'Burn time' }, false).map(item => item.key)).toEqual([FLAT_MINUTES])
   })

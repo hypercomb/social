@@ -39,6 +39,7 @@
 // was used, and both callers apply that same figure.
 
 import { fontOf, TYPE, type TypeName, type TypeStyle } from '../look/journal-look.js'
+import { letters as clusters } from './parts/letters.js'
 
 // ── the font and the measurer ─────────────────────────────────────────
 
@@ -437,11 +438,6 @@ function firstStrong(text: string): TextDirection | undefined {
   return letter ? (RTL.test(letter[0]) ? 'rtl' : 'ltr') : undefined
 }
 
-const SEGMENTER = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : undefined
-
-/** The text as clusters: what a reader takes for one character, a conjunct
- *  or an emoji sequence included. */
-function clusters(text: string): string[] {
-  if (SEGMENTER) return Array.from(SEGMENTER.segment(text), part => part.segment)
-  return text.match(/\r\n|(?:\P{M}|^\p{M})(?:\p{M}|‍\P{M}\p{M}*)*/gsu) ?? []
-}
+// The text as clusters is the kit's one splitter (parts/letters.ts `letters`):
+// what a reader takes for one character, a conjunct or an emoji sequence
+// included (W3-12 F16).

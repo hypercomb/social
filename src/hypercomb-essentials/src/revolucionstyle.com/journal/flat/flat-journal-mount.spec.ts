@@ -694,8 +694,10 @@ describe('choosing the cigar: the one way a cigar is chosen', () => {
     expect(ask.chosen).toEqual([padron.sig])
     // What is dealt is what the path deals for this catalog: no list of the page's own.
     expect(ask.choices).toEqual(await cigarChooser({ catalog: () => catalog }).choices())
-    expect(ask.choices.map(card => [card.label, card.id])).toEqual([['Padrón Torpedo', padron.sig], ['Cohiba Siglo VI', cohiba.sig]])
-    expect((ask.choices as readonly { note?: string }[]).map(card => card.note)).toEqual(['Written by you', 'Offered by others'])
+    expect(ask.choices.slice(0, 2).map(card => [card.label, card.id])).toEqual([['Padrón Torpedo', padron.sig], ['Cohiba Siglo VI', cohiba.sig]])
+    expect((ask.choices.slice(0, 2) as readonly { note?: string }[]).map(card => card.note)).toEqual(['Written by you', 'Offered by others'])
+    // The house's examples stay offered after them (W3-12 owed 2).
+    expect(ask.choices.slice(2).map(card => card.id)).toEqual((await houseCigars()).map(one => one.sig))
     mount.close()
   })
 
@@ -721,7 +723,7 @@ describe('choosing the cigar: the one way a cigar is chosen', () => {
     expect(ask.suggestions?.map(card => card.id)).toEqual([cohiba.sig])
     expect((ask.suggestions![0] as { note?: string }).note).toBe('Offered by others · 2 people also said full')
     // Each cigar once: the one laid nearest is not dealt again among the rest.
-    expect(ask.choices.map(card => card.id)).toEqual([padron.sig, oliva.sig])
+    expect(ask.choices.map(card => card.id)).toEqual([padron.sig, oliva.sig, ...(await houseCigars()).map(one => one.sig)])
     // The very drawer the path deals, asked the same way.
     const same = await cigarChooser({ catalog: () => catalog, wanted: () => undefined })
       .drawer({ entries, read: word => (word === 'strength' ? ['full'] : []) })
@@ -806,7 +808,9 @@ describe('choosing the cigar: the one way a cigar is chosen', () => {
     expect(asked.read!('strength')).toEqual(['full'])
     expect(asked.read!('cigar')).toEqual([])
     expect(asked.journal).toEqual(['cigars'])
-    expect(asks[0]!.choices.map(card => [card.label, card.id, (card as { note?: string }).note])).toEqual([['Tatuaje Black Toro', made.sig, 'Written by you · 6 in × 50']])
+    expect(asks[0]!.choices.slice(0, 1).map(card => [card.label, card.id, (card as { note?: string }).note])).toEqual([['Tatuaje Black Toro', made.sig, 'Written by you · 6 in × 50']])
+    // The house's examples stay offered after it (W3-12 owed 2).
+    expect(asks[0]!.choices.slice(1).map(card => card.id)).toEqual((await houseCigars()).map(one => one.sig))
     asks[0]!.chose({ label: 'Tatuaje Black Toro', id: made.sig })
     await flush()
     expect(chose).toHaveBeenCalledOnce()
@@ -881,7 +885,7 @@ describe('choosing the cigar: the one way a cigar is chosen', () => {
     // The journal is the entry's parent. After a reload the catalog held nothing: what the entries name is back.
     expect(own).toHaveBeenCalledWith(['cigars'])
     expect(hearEntries).toHaveBeenCalledWith([{ cigar: made.sig }])
-    expect(asks[0]!.choices.map(card => card.id)).toEqual([made.sig])
+    expect(asks[0]!.choices.map(card => card.id)).toEqual([made.sig, ...(await houseCigars()).map(one => one.sig)])
     mount.close()
   })
 

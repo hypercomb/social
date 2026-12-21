@@ -8056,5 +8056,9 @@
   "journal.wax.initials": "un sello de lacre con {letters}",
   "journal.wax.label": "un sello de lacre",
   "journal.wax.press": "Presionar el lacre",
-  "journal.cigar.choose": "Elegir el puro"
+  "journal.cigar.choose": "Elegir el puro",
+  "journal.chrome.page": "Leerla como una página",
+  "journal.chrome.up": "Volver a {place}",
+  "journal.scene.example.page": "Muestra la entrada como una página, para leerla y escribirla sin la sala",
+  "journal.stamp.posted-published": "Publicada."
 }

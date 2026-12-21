@@ -80,11 +80,12 @@ afterEach(() => { journal?.close(); journal = undefined })
  * store (the default) it is registered where entry-slot.drone.ts registers
  * it, over the world's own history, store, committer and notes.
  */
-async function boot(ready?: (world: World) => void, options: { store?: boolean; words?: Record<string, string> } = {}): Promise<Journal> {
+async function boot(ready?: (world: World) => void, options: { store?: boolean; words?: Record<string, string>; i18n?: object } = {}): Promise<Journal> {
   world = new World()
   ready?.(world)
   journal = await bootToday(world, keys => {
-    if (options.words) world.ioc.register(keys.i18nKey, new FakeI18n(options.words))
+    if (options.i18n) world.ioc.register(keys.i18nKey, options.i18n)
+    else if (options.words) world.ioc.register(keys.i18nKey, new FakeI18n(options.words))
   })
   vi.stubGlobal('Blob', BytesBlob)
   if (options.store !== false) {
@@ -399,6 +400,32 @@ describe('the aspects on the stage are answers in the entry', () => {
     await writeAndLift(stage, 'Strength: Mild')
 
     expect((await entryAt(ENTRY))?.aspects).toEqual({ mood: ['quiet'], strength: ['mild'] })
+  })
+
+  // W3-12F (after F18): the room writes a line's opener in the hive's
+  // language. A line written while the hive spoke German is still the
+  // strength's line once it speaks French: its answer is read back from it on
+  // the next keep, never dropped from the entry.
+  it('keeps the answers of a line opened in a language the hive no longer speaks', async () => {
+    /** The hive's language service, whose language changes under the room. */
+    const hive = {
+      catalog: { 'journal.seal.strength.part': 'Stärke' } as Record<string, string>,
+      t(key: string): string { return this.catalog[key] ?? key },
+      registerTranslations(): void { /* the words bee hands its words; the spec reads its own catalog */ },
+    }
+    const running = await boot(undefined, { i18n: hive })
+    // The bee that carries the journal's words in every language, as the hive loads it.
+    await import('../../../journal/words/journal-words.drone.js')
+    await plant(ENTRY, { when: 1_765_000_000 })
+    let stage = await opened(running, ENTRY)
+    await writeAndLift(stage, 'Padron 1964\nStärke: Full')
+    expect((await entryAt(ENTRY))?.aspects).toEqual({ strength: ['full'] })
+
+    await leave()
+    hive.catalog = { 'journal.seal.strength.part': 'Force' }
+    stage = await opened(running, ENTRY)
+    await writeAndLift(stage, 'Padron 1964\nStärke: Full\nSlow and even to the band.')
+    expect((await entryAt(ENTRY))?.aspects).toEqual({ strength: ['full'] })
   })
 })
 

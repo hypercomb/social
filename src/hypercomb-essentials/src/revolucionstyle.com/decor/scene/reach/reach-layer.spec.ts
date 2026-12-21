@@ -15,7 +15,7 @@ import { sceneReach } from '../seams/reach.js'
 import { EVENING_LOOK, LOOK, lookVars } from '../../look/journal-look.js'
 import { reachLastInput } from './reach-escape.js'
 import { KEYS_POINTER_ID, REACH_KEYMAP_REASON, openReach, surfaceLook, type ReachRegistry, type ReachStage } from './reach-layer.js'
-import { DROP_CLASS, HANDLE_CLASS, LIFT_CLASS, REACH_CLASS, TARGET_CLASS } from './reach-sheet.js'
+import { ACTS_CLASS, ACT_CLASS, DROP_CLASS, HANDLE_CLASS, LIFT_CLASS, REACH_CLASS, TARGET_CLASS } from './reach-sheet.js'
 
 type Spot = { x: number; y: number; width: number }
 
@@ -382,6 +382,31 @@ describe('the routes laid over the stage', () => {
     expect(document.activeElement).toBe(sheet)
   })
 
+  it('lets the keys leave by Tab past the way out after a press, and never rings them back to it (MS3, N1)', async () => {
+    const { host, stage } = made()
+    close = openReach({ host, stage, registry })
+    // The frame's way out, after the desk.
+    const out = document.createElement('button')
+    out.className = 'hc-journal-scene-close'
+    host.appendChild(out)
+    const burn = handle(host, 'burn')
+    burn.focus()
+    pressByKeys(burn)
+    // The keys go on to the way out, still there, and past it, off the page.
+    out.focus()
+    out.blur()
+    await new Promise(resolve => setTimeout(resolve, 5))
+    expect(document.activeElement).not.toBe(burn)
+    expect(out.isConnected).toBe(true)
+    // Coming round again, the sheet and the cigar are reached, as before the press.
+    for (const name of ['cigar', 'scroll']) {
+      const one = handle(host, name)
+      expect(one.hidden, name).toBe(false)
+      one.focus()
+      expect(document.activeElement, name).toBe(one)
+    }
+  })
+
   it('does not follow a hand that pressed elsewhere', async () => {
     const { host, stage } = made()
     close = openReach({ host, stage, registry })
@@ -626,5 +651,97 @@ describe('the seam', () => {
     expect(pointer(canvas, 'pointerdown', 10, 10).defaultPrevented).toBe(false)
     expect(emit).not.toHaveBeenCalledWith('keymap:suppress', expect.anything())
     nothing()
+  })
+})
+
+describe('what a thing offers to do by name (F1: the stamp\'s reach, by the keys)', () => {
+  /** A stamp whose card offers its reaches, as stamp-decor.ts `acts` does. */
+  const stampActs = () => {
+    const state = { open: false, reach: 'me' }
+    const done: string[] = []
+    const acts = () => [
+      { key: 'journal.stamp.act.open', label: 'Turn the card up', ready: () => !state.open },
+      ...['circle', 'published'].map(reach => ({
+        key: `journal.stamp.act.choose.${reach}`, label: `Choose ${reach}`, ready: () => state.open && state.reach !== reach,
+      })),
+      { key: 'journal.stamp.act.post', label: 'Press the stamp', ready: () => state.open },
+    ]
+    const run = (key: string): DecorAsk | undefined => {
+      done.push(key)
+      if (key.endsWith('.open')) state.open = true
+      else if (key.includes('.choose.')) state.reach = key.slice(key.lastIndexOf('.') + 1)
+      else if (key.endsWith('.post')) return 'use'
+      return undefined
+    }
+    return { state, done, acts, run }
+  }
+
+  const tags = (host: HTMLElement, name: string): HTMLButtonElement[] =>
+    [...host.querySelectorAll<HTMLButtonElement>(`.${ACTS_CLASS}[data-name="${name}"] .${ACT_CLASS}`)]
+
+  it('hangs the acts a thing can do now under it while the keys are on it, the next stops after it, in its own words', () => {
+    const { host, stage } = made({ names: ['cigar', 'scroll'] })
+    const stamp = stampActs()
+    stage.acts = name => (name === 'cigar' ? stamp.acts() : [])
+    stage.act = vi.fn((name: string, key: string) => (name === 'cigar' ? stamp.run(key) : null))
+    close = openReach({ host, stage, registry })
+    const group = host.querySelector<HTMLElement>(`.${ACTS_CLASS}[data-name="cigar"]`)!
+    // Nothing hangs while the keys are elsewhere.
+    expect(group.hidden).toBe(true)
+    expect(tags(host, 'cigar')).toEqual([])
+    // The group follows its thing's handle, so Tab reaches it next.
+    expect(handle(host, 'cigar').nextElementSibling).toBe(group)
+    expect(group.getAttribute('aria-label')).toBe('Cigar')
+
+    handle(host, 'cigar').focus()
+    expect(group.hidden).toBe(false)
+    expect(tags(host, 'cigar').map(tag => tag.textContent)).toEqual(['Turn the card up'])
+    // Under the thing: its box is (100, 75, 200, 50).
+    expect(group.style.left).toBe('100px')
+    expect(group.style.top).toBe('125px')
+
+    // Done by the keys: the card turns up, and what can be done now hangs.
+    tags(host, 'cigar')[0]!.focus()
+    tags(host, 'cigar')[0]!.click()
+    expect(stage.act).toHaveBeenCalledWith('cigar', 'journal.stamp.act.open')
+    expect(tags(host, 'cigar').map(tag => tag.textContent)).toEqual(['Choose circle', 'Choose published', 'Press the stamp'])
+    // The act that went away gave the keys back to the thing.
+    expect(document.activeElement).toBe(handle(host, 'cigar'))
+
+    // Choose published: the keys stay on the tags, which change.
+    const published = tags(host, 'cigar').find(tag => tag.dataset['act']?.endsWith('published'))!
+    published.focus()
+    published.click()
+    expect(stamp.state.reach).toBe('published')
+    expect(tags(host, 'cigar').map(tag => tag.textContent)).toEqual(['Choose circle', 'Press the stamp'])
+    expect(document.activeElement).toBe(handle(host, 'cigar'))
+
+    // The keys leave the desk: nothing hangs.
+    const elsewhere = document.createElement('button')
+    document.body.appendChild(elsewhere)
+    elsewhere.focus()
+    expect(group.hidden).toBe(true)
+  })
+
+  it('an act that asks something of the frame is asked as the press it stands for would', () => {
+    const { host, stage } = made({ names: ['cigar', 'scroll'] })
+    const stamp = stampActs()
+    stamp.state.open = true
+    stage.acts = name => (name === 'cigar' ? stamp.acts() : [])
+    stage.act = vi.fn((_name: string, key: string) => stamp.run(key))
+    close = openReach({ host, stage, registry })
+    handle(host, 'cigar').focus()
+    const post = tags(host, 'cigar').find(tag => tag.dataset['act']?.endsWith('.post'))!
+    post.click()
+    expect(stamp.done).toEqual(['journal.stamp.act.post'])
+    // The act stands where it was: it can still be done.
+    expect(tags(host, 'cigar').some(tag => tag.dataset['act']?.endsWith('.post'))).toBe(true)
+  })
+
+  it('a stage that cannot say what a thing does by name hangs nothing', () => {
+    const { host, stage } = made({ names: ['cigar', 'scroll'] })
+    close = openReach({ host, stage, registry })
+    handle(host, 'cigar').focus()
+    expect(host.querySelector<HTMLElement>(`.${ACTS_CLASS}[data-name="cigar"]`)!.hidden).toBe(true)
   })
 })

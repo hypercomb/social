@@ -280,6 +280,27 @@ describe('the surface', () => {
       .toEqual(['hc-journal-scene-header', 'hc-journal-scene-close'])
   })
 
+  it('says where it goes where it steps one level up, with an arrow, not the cross (W3-12 owed 1: the stamp\'s level)', () => {
+    let pressed = 0
+    const up = Object.assign(() => { pressed++ }, { to: ['cigars', 'my_cigar--journal'] })
+    const host = sceneChrome.frame(undefined, up)
+    const loading = host.querySelector<HTMLButtonElement>('.hc-journal-scene-close')!
+    expect(loading.getAttribute('aria-label')).toBe('Back to my cigar journal')
+    const marked = (button: HTMLButtonElement): string => button.querySelector('path')?.getAttribute('d') ?? ''
+    const leaving = sceneChrome.frame(undefined, () => undefined).querySelector<HTMLButtonElement>('.hc-journal-scene-close')!
+    expect(marked(loading)).not.toBe(marked(leaving))
+
+    sceneChrome.dress(host, ['cigars', 'my_cigar--journal', 'stamp'], up)
+    const dressed = host.querySelectorAll<HTMLButtonElement>('.hc-journal-scene-close')
+    expect(dressed).toHaveLength(1)
+    expect([dressed[0]!.title, dressed[0]!.getAttribute('aria-label')]).toEqual(['Back to my cigar journal', 'Back to my cigar journal'])
+    dressed[0]!.click()
+    expect(pressed).toBe(1)
+    // Dressed again where it leaves (the level the scene was entered at): it says so again.
+    sceneChrome.dress(host, ['cigars', 'my_cigar--journal'], () => undefined)
+    expect(host.querySelector('.hc-journal-scene-close')?.getAttribute('aria-label')).toBe('Leave the journal')
+  })
+
   it('shows no way out where the scene gives none, taking away one it showed while loading', () => {
     // The root of a published door offers no way out (sceneLifecycle.closable).
     const host = sceneChrome.frame(undefined, () => undefined)

@@ -8056,5 +8056,9 @@
   "journal.wax.initials": "сургучная печать с буквами {letters}",
   "journal.wax.label": "сургучная печать",
   "journal.wax.press": "Нажать на сургуч",
-  "journal.cigar.choose": "Выбрать сигару"
+  "journal.cigar.choose": "Выбрать сигару",
+  "journal.chrome.page": "Читать как страницу",
+  "journal.chrome.up": "Вернуться: {place}",
+  "journal.scene.example.page": "Показывает запись как страницу: её читают и пишут без комнаты",
+  "journal.stamp.posted-published": "Опубликовано."
 }

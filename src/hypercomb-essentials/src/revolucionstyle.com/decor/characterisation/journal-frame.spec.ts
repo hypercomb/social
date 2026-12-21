@@ -449,16 +449,18 @@ describe('what is shown, and when it is made again', () => {
 describe('never trapped', () => {
   // The frame's own words (scene/chrome/words/words.json): a card titled for
   // what failed, no WebGL told apart from the other three, which say one
-  // thing; "Try again" where it can help, and always the way back.
+  // thing; "Try again" where it can help, the entry read as a page where the
+  // scene cannot be drawn (W3-12 F24), and always the way back.
   const NOT_DRAWN = 'The journal could not be drawn here'
   const WEBGL = 'This browser is not giving the journal its 3D'
   const RETRY = 'Try again'
   const BACK = 'Back to the hexagons'
+  const PAGE = 'Read it as a page'
   const failures: [string, World['stageWill'] | 'none', string, string[]][] = [
-    ['no WebGL', 'webgl', WEBGL, [BACK]],
-    ['a renderer that cannot be made', 'renderer', NOT_DRAWN, [RETRY, BACK]],
-    ['a stage that throws', 'throw', NOT_DRAWN, [RETRY, BACK]],
-    ['nothing that came up', 'none', NOT_DRAWN, [RETRY, BACK]],
+    ['no WebGL', 'webgl', WEBGL, [PAGE, BACK]],
+    ['a renderer that cannot be made', 'renderer', NOT_DRAWN, [RETRY, PAGE, BACK]],
+    ['a stage that throws', 'throw', NOT_DRAWN, [RETRY, PAGE, BACK]],
+    ['nothing that came up', 'none', NOT_DRAWN, [RETRY, PAGE, BACK]],
   ]
   const card = (): HTMLElement | null =>
     world.host?.querySelector<HTMLElement>('.hc-journal-scene-state:not([data-state="loading"])') ?? null
@@ -605,7 +607,7 @@ const TODAY_CSS = `
 .hc-journal-picker-write:focus-visible{outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7),inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
 .hc-journal-picker-search::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
 .hc-journal-picker-search::-webkit-search-decoration{-webkit-appearance:none;appearance:none}
-.hc-journal-picker-search::placeholder{color:var(--journal-ink-quiet,#74603f);opacity:1}
+.hc-journal-picker-search::placeholder{color:var(--journal-ink-quiet,#74603f);opacity:1;font-size:var(--hc-hint-size,1em)}
 .hc-journal-picker-search:focus{outline:0.125rem solid var(--journal-gilt,#8b651b);outline-offset:0.1875rem;box-shadow:0 0 0 0.4375rem var(--journal-plate,#fffdf7),inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 8%,transparent),0.1875rem 0.625rem 1.5rem -0.75rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 28%,transparent)}
 .hc-journal-picker-list{position:relative;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0;padding:0.25rem 0.75rem 1rem;border-radius:var(--hc-radius-control,0.125rem);background-color:var(--journal-sunk,#efe7d6);background-image:radial-gradient(130% 90% at 18% 0%,color-mix(in srgb,var(--journal-plate,#fffdf7) 55%,transparent) 0%,transparent 62%);box-shadow:inset 0 0.3125rem 0.75rem -0.125rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 26%,transparent),inset 0 0.0625rem 0.125rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 20%,transparent),inset 0 -0.0625rem 0 color-mix(in srgb,#e3cfa8 60%,transparent);animation:hc-journal-picker-slide 220ms cubic-bezier(0.2,0.7,0.2,1) backwards;animation-delay:78ms}
 .hc-journal-picker-pull{position:relative;flex:none;height:1.625rem;cursor:pointer;touch-action:manipulation;margin:0 -0.625rem;box-shadow:inset 0 0.125rem 0.1875rem -0.0625rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 30%,transparent),inset 0 -0.0625rem 0 color-mix(in srgb,#6e4a2c 55%,transparent)}

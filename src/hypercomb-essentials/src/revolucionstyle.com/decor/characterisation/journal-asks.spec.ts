@@ -236,9 +236,14 @@ describe('a seal offers its decisions', () => {
     // the catalog's order. Re-pinned for the closing pass: a maker's cigars
     // lie together under ONE heading of its name (it showed Padron twice and
     // Arturo Fuente under none), each maker headed once a family is dealt.
+    // Re-pinned for W3-12 owed 2: the house's examples stay offered BESIDE
+    // the kept cigars (the one chooser's `houseBeside`), after them.
     const names = ['Padron 1964 Anniversary Maduro', 'Padron 1926 No. 9', 'Arturo Fuente Opus X Robusto']
     expect(labels()[0]).toBe(WRITE_YOUR_OWN)
-    expect(labels().slice(1).map(label => names.find(name => label.startsWith(name)) ?? label)).toEqual(names)
+    expect(labels().slice(1, 1 + names.length).map(label => names.find(name => label.startsWith(name)) ?? label)).toEqual(names)
+    const beside = labels().slice(1 + names.length)
+    expect(beside.length).toBeGreaterThan(0)
+    expect(beside.every(label => label.startsWith('Revolución'))).toBe(true)
     const headings = [...world.panel!.querySelectorAll('[role="group"][aria-labelledby]')]
       .map(group => (world.panel!.ownerDocument.getElementById(group.getAttribute('aria-labelledby')!)?.textContent ?? '').trim())
       .filter(Boolean)

@@ -1,4 +1,7 @@
-// revolucionstyle.com/decor/artifacts/flavour-wheel/flavour-wheel.click.mjs
+// scripts/journal-harness/flavour-wheel.click.mjs
+//
+// (Moved here from the flavour wheel artifact's folder, W3-12 F16: a probe
+// is the harness's, never a file in a signed module's source tree.)
 //
 // THE FLAVOUR WHEEL, CLICKED FOR REAL (W2-13; MS1 W1-MS1.1 and W1-MS1.14).
 //
@@ -47,7 +50,7 @@
 // are named `.page.png`. Everything is written under the ignored
 // <worktree>/.tmp/W2-13/click/.
 //
-//   npx tsx hypercomb-essentials/src/revolucionstyle.com/decor/artifacts/flavour-wheel/flavour-wheel.click.mjs
+//   npx tsx scripts/journal-harness/flavour-wheel.click.mjs
 //   (from src/; port 4315 on 127.0.0.1; add --headed to watch)
 
 import { execFileSync } from 'node:child_process'
@@ -57,7 +60,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const ROOT = resolve(here, '../../../../../..')
+const ROOT = resolve(here, '../..')
 const OUT = resolve(ROOT, '..', '.tmp', 'W2-13', 'click')
 const BUNDLE = resolve(OUT, 'bundle')
 const PORT = 4315

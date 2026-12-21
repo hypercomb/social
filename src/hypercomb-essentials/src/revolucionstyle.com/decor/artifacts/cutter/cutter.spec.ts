@@ -314,6 +314,16 @@ describe('what it shows, as motion', () => {
 // ── what it cut ───────────────────────────────────────────────────────
 
 describe('what lies in its hole: what the page says was cut', () => {
+  it('reads the wrapper as every reader of a wrapper does: by the cigar\'s one shade reader (W3-12 F8)', () => {
+    const graded = make(standInScene({}, { cut: ['v-cut'], wrapper: ['Maduro San Andrés'] }).scene)
+    expect(graded.cap?.leaf).toBe('maduro')
+    graded.dispose()
+    // Words that name no shade: the cigar's own default, never a leaf of the cutter's own.
+    const unnamed = make(standInScene({}, { cut: ['v-cut'], wrapper: ['Something else'] }).scene)
+    expect(unnamed.cap?.leaf).toBe('habano')
+    unnamed.dispose()
+  })
+
   it('lies there at once when the page already says, in the wrapper\'s leaf', () => {
     const made = make(standInScene({}, { cut: ['v-cut'], wrapper: ['Maduro'] }).scene)
     expect(made.cap).toEqual({ shape: 'wedge', leaf: 'maduro' })

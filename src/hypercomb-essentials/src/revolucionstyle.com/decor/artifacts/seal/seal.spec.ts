@@ -39,6 +39,8 @@ import { FLAVOR_CATEGORIES, FLAVOUR_STARTER, FLAVOUR_WORD } from '../../../wheel
 import { fragmentProblems } from '../../../journal/words/assemble-words.mjs'
 import { choiceLabelKey } from '../../../journal/choices/choice-list.js'
 import type { ValueId } from '../../../cigar/cigar-words.js'
+import { CIGAR_VITOLAS } from '../../../cigar/cigar-form.js'
+import VITOLA_STARTER from './seals/vitola-starter.json'
 import { starterAnswers } from './seal-answers.js'
 import { DEVICE_REACH, SEAL_FELL, SEAL_LAID, makeSeal, paintFace, sealDecor, type SealSpec } from './seal-decor.js'
 import { SEAL_POSES, handSpan, poseAt, pressAt } from './seal-pose.js'
@@ -163,6 +165,10 @@ afterEach(() => {
 })
 
 describe('the seals', () => {
+  it('offers the vitolas the one size table has, in its order: the starter is data, and it never drifts from the form (W3-12 F16)', () => {
+    expect(VITOLA_STARTER.values.map(value => value.id)).toEqual([...CIGAR_VITOLAS])
+  })
+
   it('each states its role, its schema, its still and its keys, and conforms with the fixtures', () => {
     for (const spec of SEALS) {
       const seal = sealDecor(spec)
@@ -481,6 +487,21 @@ describe('the tag a seal wears', () => {
     expect(paintSealTag('Daun pembungkus', LOOK, { px: 96 })!.lines).toEqual(['Daun', 'pembungkus'])
   })
 
+  it('where it is known how large it is drawn, a word that will not fit is set smaller before the slip widens, never under the floor (W3-12 F19)', () => {
+    // No syllable opens in it: it cannot be broken.
+    const tag = paintSealTag('Brrrrrrrrrr', LOOK, { px: 48, drawn: 30 })!
+    expect(tag.font).toBeLessThan(SEAL_TAG.font)
+    expect(tag.font * 30).toBeGreaterThanOrEqual(SEAL_TAG_FLOOR_PX - 1e-9)
+    expect(tag.slip).toBeLessThanOrEqual(SEAL_TAG.most + 1e-9)
+    for (const word of words) expect(px(word.font)).toBeCloseTo(tag.font * 48, 0)
+    // Too long even so: set at the floor, and only then a little wider.
+    const longer = paintSealTag('Brrrrrrrrrrrrrr', LOOK, { px: 48, drawn: 30 })!
+    expect(longer.font * 30).toBeCloseTo(SEAL_TAG_FLOOR_PX, 6)
+    expect(longer.slip).toBeGreaterThan(SEAL_TAG.most)
+    // Not known how large: its one size, as always.
+    expect(paintSealTag('Brrrrrrrrrr', LOOK, { px: 48 })!.font).toBe(SEAL_TAG.font)
+  })
+
   it('breaks a word only before the consonants a syllable opens with, and a word of one syllable never', () => {
     const broken = (word: string): string[] => sealTagBreaks(word).map(at => `${[...word].slice(0, at).join('')}-${[...word].slice(at).join('')}`)
     expect(broken('Combustión')).toEqual(['Com-bustión', 'Combus-tión'])
@@ -502,11 +523,15 @@ describe('the tag a seal wears', () => {
         expect(tag, `${locale} ${spec.name}`).not.toBeNull()
         expect(tag.lines.length, `${locale} ${spec.name}`).toBeLessThanOrEqual(2)
         for (const word of words) expect(px(word.font), `${locale} ${spec.name}`).toBeCloseTo(SEAL_TAG.font * 48, 1)
-        // Every letter is painted: the lines read back as the name.
-        const back = tag.lines.length === 2 && tag.lines[0]!.endsWith('-') && !name.includes(' ')
+        // Every letter is painted: the lines read back as the name (a word
+        // broken where a syllable opens, the words round it kept whole).
+        const back = tag.lines.length === 2 && tag.lines[0]!.endsWith('-')
           ? tag.lines[0]!.slice(0, -1) + tag.lines[1]
           : tag.lines.join(' ')
         expect(back, `${locale} ${spec.name}`).toBe(name.trim())
+        // Never wider than the box lays its seals apart: no slip runs under
+        // the next compartment's wall (W3-12 F19, ru "Покровный лист").
+        expect(tag.slip, `${locale} ${spec.name}: ${tag.lines.join(' / ')}`).toBeLessThanOrEqual(SEAL_TAG.most + 1e-9)
       }
     }
     // Where the desk draws a seal at full size (some 19.5 px to its unit at

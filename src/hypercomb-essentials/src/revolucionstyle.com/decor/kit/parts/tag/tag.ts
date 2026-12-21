@@ -111,12 +111,13 @@ export function tagBreaks(word: string): readonly number[] {
 
 /**
  * Words in lines no wider than `room` (each line's width by `wide`): one line
- * if they fit; else two, at the space that leaves the two lines most alike
- * (even where one is still too wide: words are never broken where a space
- * can break them); else a single word broken in two where a syllable opens,
- * with a hyphen, in the scripts that write one (`tagBreaks`), or anywhere in
- * the scripts that need none, the two lines as alike as can be. What cannot
- * be made to fit is left as it is, on one line: never cut, never smaller.
+ * if they fit; else two, at the space that leaves the two lines most alike,
+ * where that fits; else one word broken in two where a syllable opens, with
+ * a hyphen, in the scripts that write one (`tagBreaks`), or anywhere in the
+ * scripts that need none, the words before it on the first line and those
+ * after it on the second, the narrowest that fits; else the space's two
+ * lines, a little wide. What cannot be made to fit is left as it is, on one
+ * line: never cut, never smaller.
  */
 export function tagLines(word: string, wide: (text: string) => number, room: number, most: 1 | 2 = 2): readonly string[] {
   const one = word.trim().replace(/\s+/g, ' ')
@@ -128,19 +129,27 @@ export function tagLines(word: string, wide: (text: string) => number, room: num
     const w = Math.max(...two.map(wide))
     if (w < bestWide) { best = two; bestWide = w }
   }
-  // Words apart keep whole: two lines at a space, even a little wide.
-  if (best) return best
-  const letters = [...one]
-  const at = HYPHENATES.test(one)
-    ? tagBreaks(one).map(i => [letters.slice(0, i).join('') + '-', letters.slice(i).join('')])
-    : ANYWHERE.test(one)
-      ? letters.slice(1).map((_, i) => [letters.slice(0, i + 1).join(''), letters.slice(i + 1).join('')])
-      : []
+  // Words apart keep whole: two lines at a space, where that fits.
+  if (best && bestWide <= room) return best
+  // Else one word broken where a syllable opens, with the words before it on
+  // the first line and those after it on the second (ru `Покров-` / `ный
+  // лист`, W3-12 F19), the narrowest that fits; where none fits, the space
+  // still breaks it, a little wide, and a single word stays whole.
+  const words = one.split(' ')
   let broken: readonly string[] | null = null
   let brokenWide = Infinity
-  for (const two of at) {
-    const w = Math.max(...two.map(wide))
-    if (w <= room && w < brokenWide) { broken = two; brokenWide = w }
-  }
-  return broken ?? [one]
+  words.forEach((word, n) => {
+    const letters = [...word]
+    const halves = HYPHENATES.test(word)
+      ? tagBreaks(word).map(i => [letters.slice(0, i).join('') + '-', letters.slice(i).join('')])
+      : ANYWHERE.test(word)
+        ? letters.slice(1).map((_, i) => [letters.slice(0, i + 1).join(''), letters.slice(i + 1).join('')])
+        : []
+    for (const [head, tail] of halves) {
+      const two = [[...words.slice(0, n), head].join(' '), [tail, ...words.slice(n + 1)].join(' ')]
+      const w = Math.max(...two.map(wide))
+      if (w <= room && w < brokenWide) { broken = two; brokenWide = w }
+    }
+  })
+  return broken ?? best ?? [one]
 }

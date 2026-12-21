@@ -8053,5 +8053,9 @@
   "journal.wax.initials": "{letters} と押された封蝋",
   "journal.wax.label": "封蝋",
   "journal.wax.press": "蝋を押す",
-  "journal.cigar.choose": "葉巻を選ぶ"
+  "journal.cigar.choose": "葉巻を選ぶ",
+  "journal.chrome.page": "ページとして読む",
+  "journal.chrome.up": "{place} に戻る",
+  "journal.scene.example.page": "記録を部屋なしで、読み書きできるページとして表示する",
+  "journal.stamp.posted-published": "日誌に公開しました。"
 }

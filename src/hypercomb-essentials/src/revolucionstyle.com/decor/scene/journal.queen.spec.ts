@@ -81,9 +81,9 @@ async function hear(): Promise<{ heard: { effect: string; payload: unknown }[]; 
 }
 
 describe('the sub-words', () => {
-  it('are new, posts, wall, here, unmark, off and spread; the line offers every one, each answered', async () => {
+  it('are new, posts, wall, here, unmark, off, spread and page; the line offers every one, each answered', async () => {
     const { queen } = await boot()
-    expect([...JOURNAL_SUB_WORDS]).toEqual(['new', 'posts', 'wall', 'here', 'unmark', 'off', 'spread'])
+    expect([...JOURNAL_SUB_WORDS]).toEqual(['new', 'posts', 'wall', 'here', 'unmark', 'off', 'spread', 'page'])
     expect(queen.options).toEqual([...JOURNAL_SUB_WORDS])
   })
 
@@ -443,6 +443,7 @@ describe('what the queen says', () => {
       { input: '/journal here', result: ENGLISH['journal.scene.example.here'] },
       { input: '/journal unmark', result: ENGLISH['journal.scene.example.unmark'] },
       { input: '/journal spread', result: sceneEnglish(ENGLISH, 'journal.scene.example.spread') },
+      { input: '/journal page', result: sceneEnglish(ENGLISH, 'journal.scene.example.page') },
     ])
     catalog['journal.scene.example.new'] = 'Empieza una nueva fumada en el diario en el que estás y la abre'
     expect(examples()[1]).toEqual({ input: '/journal new', result: 'Empieza una nueva fumada en el diario en el que estás y la abre' })

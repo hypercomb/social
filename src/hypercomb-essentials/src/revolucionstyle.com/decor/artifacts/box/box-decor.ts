@@ -69,13 +69,13 @@ import {
   type DecorRole,
   type DecorSeat,
 } from '../../kit/decor.js'
-import { blankCanvas, canvasTexture, type Ctx2D } from '../../kit/canvas-texture.js'
+import { canvasTexture } from '../../kit/canvas-texture.js'
 import { Owned } from '../../kit/dispose.js'
 import { flatQuad } from '../../kit/parts/flat-quad.js'
 import { letterCount } from '../../kit/parts/letters.js'
-import { paintPaperStock } from '../../kit/parts/paper-stock.js'
+import { paintHeldSlip, type HeldSlip } from '../../kit/parts/tag/tag-paint.js'
 import type { DecorScene } from '../../kit/scene.js'
-import { EASE, KEY_FROM, LOOK, MAP_DATA, MOTION, TYPE, easeAt, fontOf, toNumber, type Look, type Tier } from '../../look/journal-look.js'
+import { EASE, KEY_FROM, LOOK, MAP_DATA, MOTION, easeAt, toNumber, type Look, type Tier } from '../../look/journal-look.js'
 import { makeContactShadow, shadowFall, type ContactShadow } from '../../look/light.js'
 import { makeMaterial, materialSupport, type MadeMaterial, type MaterialSupport } from '../../look/materials.js'
 import {
@@ -184,50 +184,16 @@ export function boxSeats(layout: BoxLayout, takes: string, centre: { readonly x:
  *  edge, seen from above and a little off, never crosses its words. */
 export const BOX_SLIP = Object.freeze({ share: 0.085, least: 2.4, most: 4.4, tuck: 0.12, letter: 0.46, pad: 1.1, widest: 0.8, px: 96, pxMost: 1024, clear: 0.45 })
 
-// SHARED-PART DEBT (D-40): this painter is the tray's slip but for its tuck,
-// and the drawer's card is a third. Their one home is the kit's paper tag
-// (kit/parts/tag, W3-R03, its `cover` edge tucked under something), asked
-// for in W3-R09's integrator notes; when it lands, the copies are deleted.
-/** The slip for a label on a box `length` long: its size, and its picture
- *  where a canvas can be painted. */
-export function boxSlip(label: string, look: Look, length: number): { readonly wide: number; readonly tall: number; readonly canvas: HTMLCanvasElement | null } | null {
-  const text = label.trim()
-  if (!text) return null
+/** The slip for a label on a box `length` long: the kit's tag, its top edge
+ *  tucked under the front wall (kit/parts/tag `paintHeldSlip`; the box's own
+ *  painter, which shrank a long word with no floor, is gone: W3-12 F9).
+ *  `drawn`: how many CSS pixels a unit is drawn across, where it is known. */
+export function boxSlip(label: string, look: Look, length: number, drawn?: number): HeldSlip | null {
   const tall = Math.max(BOX_SLIP.least, Math.min(BOX_SLIP.most, length * BOX_SLIP.share))
-  const widest = length * BOX_SLIP.widest
-  let H: number = BOX_SLIP.px
-  const made = blankCanvas(1, H)
-  const ctx = made.ctx as Ctx2D | null
-  const fontAt = (px: number): string => fontOf('label', px / TYPE.label.size)
-  let textWide: number
-  if (ctx) {
-    ctx.font = fontAt(H * BOX_SLIP.letter)
-    textWide = (ctx.measureText(text).width / H) * tall
-  } else {
-    textWide = letterCount(text) * 0.55 * BOX_SLIP.letter * tall
-  }
-  const wide = Math.min(widest, textWide + BOX_SLIP.pad * tall)
-  if (!ctx) return { wide, tall, canvas: null }
-  let W = Math.round((H * wide) / tall)
-  if (W > BOX_SLIP.pxMost) { H = Math.max(24, Math.round((H * BOX_SLIP.pxMost) / W)); W = BOX_SLIP.pxMost }
-  made.canvas.width = W
-  made.canvas.height = H
-  paintPaperStock(ctx, W, H, { tint: look.plate, flecks: true, seed: letterCount(text), worn: 0.2 })
-  const inset = Math.max(2, H * 0.08)
-  ctx.strokeStyle = look.hairline
-  ctx.lineWidth = Math.max(1, H * 0.02)
-  ctx.strokeRect(inset, inset, W - 2 * inset, H - 2 * inset)
-  let px = H * BOX_SLIP.letter
-  ctx.font = fontAt(px)
-  const room = W - 2 * inset - H * 0.3
-  const measured = ctx.measureText(text).width
-  if (measured > room && measured > 0) { px *= room / measured; ctx.font = fontAt(px) }
-  ctx.fillStyle = look.inkLoud
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  // Written in the middle of what shows of it, below what is tucked under.
-  ctx.fillText(text, W / 2, H * (0.5 + BOX_SLIP.tuck / 2) + px * 0.04)
-  return { wide, tall, canvas: made.canvas }
+  return paintHeldSlip(label, look, {
+    tall, tuck: BOX_SLIP.tuck, most: length * BOX_SLIP.widest, letter: BOX_SLIP.letter, pad: BOX_SLIP.pad / 2,
+    px: BOX_SLIP.px / tall, pxMost: BOX_SLIP.pxMost, seed: letterCount(label.trim()), ...(drawn ? { drawn } : {}),
+  })
 }
 
 /** How far out of the front wall a slip lies: by the lid's edge and a
@@ -329,21 +295,24 @@ function build(context: DecorContext, props: BoxProps, placement: Placement): Bu
     }
 
     // Its label, on a slip tucked under its front wall, clear of the lid's edge.
-    const slipped = boxSlip(props.label, look, layout.length)
+    const slipped = boxSlip(props.label, look, layout.length, context.scene?.pixelsPerUnit)
     const clear = slipped ? boxSlipClear(props.lid) : 0
     if (slipped) {
-      const picture = slipped.canvas ? owned.texture(canvasTexture({ pixi }, slipped.canvas, { repeat: false, anisotropy: Math.min(4, support.anisotropy) })) : undefined
+      const picture = slipped.picture ? owned.texture(canvasTexture({ pixi }, slipped.picture.canvas, { repeat: false, anisotropy: Math.min(4, support.anisotropy) })) : undefined
       const paper = owned.thing(new p3d.PhongMaterial({
         label: 'journal:box:slip',
         baseColor: picture ? NEUTRAL() : toNumber(look.plate),
         ...(picture ? { baseColorTexture: picture } : {}),
         specularColor: NEUTRAL(), shininess: 6, specularStrength: 0.06,
+        // Its cut corners and its shadow are the picture's own: drawn through.
+        ...(picture ? { alphaMode: 'blend' as const } : {}),
       }))
-      const slip = mesh(flatQuad(slipped.wide, slipped.tall), paper, 'slip', 'front')
-      slip.position.set(0, -layout.width / 2 - clear - slipped.tall / 2 + slipped.tall * BOX_SLIP.tuck, ON_DESK)
+      const slip = mesh(flatQuad(slipped.width, slipped.height), paper, 'slip', 'front')
+      // The slip's top runs under the front wall; its picture lies about it.
+      slip.position.set(slipped.offset.x, -layout.width / 2 - clear + slipped.under - slipped.tall / 2 + slipped.offset.y, ON_DESK)
     }
 
-    const overhang = slipped ? clear + slipped.tall * (1 - BOX_SLIP.tuck) : 0
+    const overhang = slipped ? clear + slipped.tall - slipped.under : 0
     const behind = props.lid === 'swing' ? lidDepth : 0
     const bottom = -layout.width / 2 - Math.max(overhang, props.lid === 'none' ? 0 : BOX.lid.over + BOX.clasp.reach), top = layout.width / 2 + behind
     const high = BOX_WALL_TOP + (props.lid === 'none' ? 0 : BOX.lid.thick + BOX.clasp.thick)

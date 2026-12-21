@@ -233,13 +233,14 @@ export const intoFrame = (frame: StageFrame, way: DecorPoint): DecorPoint =>
 /**
  * HOW A GUEST SITS IN A SEAT: its own frame, in its host's (kit/decor.ts
  * `DecorSeat`). It is drawn as large as the seat's room allows, by the rule
- * of an anchor (`anchorWidth`); its right and up point where the seat says
+ * of an anchor (`anchorWidth`), or at its own size where the seat says so
+ * (`trueSize`: a unit of it a unit of its host); its right and up point where the seat says
  * (the host's own where it does not), its up squared to its right; and the
  * point of it the seat is taken `by` (its middle, where the seat does not
  * say) is at the seat's place.
  */
 export function seatFrame(
-  seat: Pick<DecorSeat, 'at' | 'room' | 'right' | 'up' | 'by'>,
+  seat: Pick<DecorSeat, 'at' | 'room' | 'right' | 'up' | 'by' | 'trueSize'>,
   extent: { readonly x: number; readonly y: number; readonly z: number },
 ): StageFrame {
   const x = (seat.right && oneLong(seat.right)) ?? RIGHT
@@ -249,7 +250,7 @@ export function seatFrame(
   const square = (up: Vec): Vec | null => oneLong(added(up, scaled(x, -dot(up, x))))
   const y = square(seat.up ?? UP) ?? square(UP) ?? square(FRONT) ?? UP
   const z = crossed(x, y)
-  const size = anchorWidth(seat, extent) / extent.x
+  const size = seat.trueSize === true ? 1 : anchorWidth(seat, extent) / extent.x
   const by = seat.by
   const held: Vec = { x: ((by?.x ?? 0) * extent.x) / 2, y: ((by?.y ?? 0) * extent.y) / 2, z: ((by?.z ?? 0) * extent.z) / 2 }
   return { at: added(seat.at, scaled(along(x, y, z, held), -size)), x, y, z, size }

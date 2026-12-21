@@ -38,6 +38,7 @@ import { decorProps } from '../../kit/decor.js'
 import { blankCanvas, canvasTexture, refreshTexture, type Ctx2D } from '../../kit/canvas-texture.js'
 import { Owned } from '../../kit/dispose.js'
 import { lathe, type LatheArrays, type LatheRing } from '../../kit/lathe.js'
+import { flatQuad } from '../../kit/parts/flat-quad.js'
 import {
   EASE, KEY_FROM, LOOK, MAP_DATA, MATERIAL_TINT, MOTION, easeAt, flavourHue, huePaper, mix, soften, toNumber, type Look, type Tier,
 } from '../../look/journal-look.js'
@@ -266,16 +267,6 @@ export const rivetProfile = (): LatheRing[] => {
   ]
 }
 
-/** A flat square facing +Z, `half` each way from its middle. */
-function faceArrays(half: number): LatheArrays {
-  return {
-    positions: new Float32Array([-half, half, 0, half, half, 0, -half, -half, 0, half, -half, 0]),
-    normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
-    uvs: new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
-    indices: new Uint32Array([0, 2, 1, 1, 2, 3]),
-  }
-}
-
 /** The index at three o'clock, in the darker brass of the washer: a flat
  *  wedge pointing in over the disc's edge, its top and its three sides. */
 export function notchArrays(): LatheArrays {
@@ -429,7 +420,7 @@ export function makeFlavourWheel(context: DecorContext, given?: Partial<WheelPro
   const faceMaterial = owned.thing(full
     ? new p3d.Material3D({ ...faceCommon, label: 'journal:flavour-wheel:face:full', roughness: 0.85, metallic: 0 })
     : new p3d.PhongMaterial({ ...faceCommon, label: 'journal:flavour-wheel:face:plain', specularColor: toNumber(MAP_DATA.full), shininess: 6, specularStrength: 0.05 }))
-  const printed = mesh(faceArrays(DISC), faceMaterial, disc, 'face')
+  const printed = mesh(flatQuad(DISC * 2, DISC * 2), faceMaterial, disc, 'face')
   printed.position.set(0, 0, DISC_THICK + 0.001)
   // The rivet's dome catches the light in the brass's bright tint; its
   // washer and the index are the brass's shade, so nothing on the card but

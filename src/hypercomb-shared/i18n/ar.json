@@ -8056,5 +8056,9 @@
   "journal.wax.initials": "ختم من الشمع مطبوع عليه {letters}",
   "journal.wax.label": "ختم من الشمع",
   "journal.wax.press": "اضغط الشمع",
-  "journal.cigar.choose": "اختر السيجار"
+  "journal.cigar.choose": "اختر السيجار",
+  "journal.chrome.page": "اقرأه كصفحة",
+  "journal.chrome.up": "العودة إلى {place}",
+  "journal.scene.example.page": "يعرض المدخل كصفحة تُقرأ ويُكتب فيها دون الغرفة",
+  "journal.stamp.posted-published": "نُشرت."
 }

@@ -60,6 +60,15 @@ export interface Fixture {
    *  the stage as the scene makes it (scene-entry.ts `arrange`), and the
    *  capture is reported as gone wrong if it could not. */
   readonly arrangement?: string
+  /** The room the journal stands in, by the room's word (a setting's
+   *  `name`: `terrace`, `humidor-room`, `evening-lounge`), as the journal's
+   *  `setting` tile would keep it (settings/pick/setting-choice.ts). Left
+   *  out, the journal keeps none and stands in the daylight desk. The page
+   *  stands the journal in it as the chooser would leave it (scene-entry.ts
+   *  `room`); a room the hive's bees hold back is added to the page's
+   *  registry for that fixture only, and the page says so (`roomAdded`).
+   *  Milestone MS3: every setting in the default composition. */
+  readonly room?: string
 }
 
 /** A page of the hand, in the shape the sheet's own invitation asks for: the
@@ -128,11 +137,59 @@ export const MILESTONE_FIXTURES: readonly Fixture[] = [
   },
 ]
 
-/** Every fixture a run can be asked for by name. */
-export const ALL_FIXTURES: readonly Fixture[] = [...FIXTURES, ...MILESTONE_FIXTURES]
+/**
+ * MILESTONE MS3 (plan 9.4 and 16): every setting in the default composition,
+ * beside the daylight desk (`default`, `written`). One fixture for each room
+ * the journal can stand in besides the desk, blank and written. Not in
+ * FIXTURES either, for the same reason as MS1's.
+ */
+export const MS3_ROOMS = ['terrace', 'humidor-room', 'evening-lounge'] as const
+
+export const MS3_ROOM_FIXTURES: readonly Fixture[] = MS3_ROOMS.flatMap(room => [
+  {
+    name: `room-${room}`,
+    says: `the default journal standing in the ${room}: jwize's composition, nothing written yet`,
+    at: ['cigar-journal'],
+    tiles: [{ name: 'cigar-journal' }],
+    room,
+  },
+  {
+    name: `room-${room}-written`,
+    says: `the default journal standing in the ${room}, with a page of words on the sheet`,
+    at: ['cigar-journal'],
+    tiles: [{ name: 'cigar-journal', page: WORDS }],
+    room,
+  },
+])
+
+/**
+ * MILESTONE MS3: ONE ARTIFACT AT ITS OWN LEVEL. Depth is the tiles (plan
+ * 7.6): an artifact's own tile under the journal shows it alone and whole,
+ * the level a press on it steps in to. The fixture `level-<word>` opens the
+ * scene on the tile `cigar-journal/<word>`. The word is whatever the room
+ * stands (the driver reads them off the stage), so no artifact is listed
+ * here: a word that names no artifact opens on a tile like any other.
+ */
+export const LEVEL_PREFIX = 'level-'
+
+/** The fixture that opens the scene on the artifact `word`'s own tile. */
+export function levelFixture(word: string): Fixture {
+  return {
+    name: `${LEVEL_PREFIX}${word}`,
+    says: `the artifact the word "${word}" names, alone at its own level under the journal`,
+    at: ['cigar-journal', word],
+    tiles: [{ name: 'cigar-journal', children: [{ name: word }] }],
+  }
+}
+
+/** Every fixture a run can be asked for by name (the levels are made on asking). */
+export const ALL_FIXTURES: readonly Fixture[] = [...FIXTURES, ...MILESTONE_FIXTURES, ...MS3_ROOM_FIXTURES]
+
+const WORD = /^[a-z][a-z0-9-]*$/
 
 export const fixtureNamed = (name: string): Fixture | undefined =>
   ALL_FIXTURES.find(fixture => fixture.name === name)
+  ?? (name.startsWith(LEVEL_PREFIX) && WORD.test(name.slice(LEVEL_PREFIX.length)) ? levelFixture(name.slice(LEVEL_PREFIX.length)) : undefined)
 
 /** The file a still is kept in, under its label's folder. */
 export const stillPath = (fixture: string, viewport: string, build: Build, variant = ''): string =>

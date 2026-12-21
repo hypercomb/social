@@ -58,6 +58,11 @@ const draftOf = () => {
 
 const quiet = { wanted: () => undefined }
 
+/** The labels the house's examples are dealt with (an empty catalog deals them alone): they
+ *  stay offered beside whatever the catalog holds (W3-12 owed 2). */
+const houseDealt = async (): Promise<string[]> =>
+  (await cigarChooser({ catalog: () => catalogOf(), ...quiet }).choices()).map(card => card.label)
+
 afterEach(() => {
   Reflect.deleteProperty(globalThis, 'ioc')
   vi.restoreAllMocks()
@@ -83,12 +88,13 @@ describe('the house\'s examples', () => {
     for (const one of await houseCigars()) expect(houseOffered(one).sources).toEqual([])
   })
 
-  it('lie beside a catalog only while it holds no cigar that is not one of them', async () => {
+  it('lie beside any catalog, whatever it holds, and never where there is none (W3-12 owed 2)', async () => {
     const house = await houseCigars()
     const padron = await cigar({ brand: 'Padrón' })
     expect(houseBeside([], house, true)).toEqual(house)
     expect(houseBeside([], house, false)).toEqual([])
-    expect(houseBeside([padron], house, true)).toEqual([])
+    // A cigar of the participant's own chosen: the examples stay offered beside it.
+    expect(houseBeside([padron], house, true)).toEqual(house)
     // One of them chosen is held by the catalog now: it is dealt once, from there, and the rest stay.
     const chosen = houseOffered(house[1]!)
     expect(houseBeside([{ ...chosen, sources: ['mine'] }], house, true)).toEqual(house.filter(one => one.sig !== house[1]!.sig))
@@ -115,13 +121,16 @@ describe('what is dealt', () => {
     }
   })
 
-  it('is the catalog\'s cigars, and no example, once someone has written or offered one', async () => {
+  it('is the catalog\'s cigars first, once someone has written or offered one, with the house\'s examples still beside them (W3-12 owed 2)', async () => {
     const held = [await cigar({ brand: 'Padrón', vitola: 'Torpedo' }), await cigar({ brand: 'Cohiba', line: 'Siglo VI' }, ['shared'])]
+    const house = await houseCigars()
     const cards = await cigarChooser({ catalog: () => catalogOf(held), ...quiet }).choices()
-    expect(cards.map(card => [card.label, card.id, card.note])).toEqual([
+    expect(cards.slice(0, 2).map(card => [card.label, card.id, card.note])).toEqual([
       ['Padrón Torpedo', held[0]!.sig, 'Written by you'],
       ['Cohiba Siglo VI', held[1]!.sig, 'Offered by others'],
     ])
+    expect(cards.slice(2).map(card => card.id)).toEqual(house.map(one => one.sig))
+    for (const card of cards.slice(2)) expect(card.note).toMatch(/^The house's example · /)
   })
 
   it('finds the hive\'s catalog by its key when none is handed in, each time it is asked', async () => {
@@ -130,7 +139,7 @@ describe('what is dealt', () => {
     const chooser = cigarChooser(quiet)
     expect((await chooser.choices()).length).toBe((await houseCigars()).length)
     held.push(await cigar({ brand: 'Padrón' }))
-    expect((await chooser.choices()).map(card => card.label)).toEqual(['Padrón'])
+    expect((await chooser.choices()).map(card => card.label)).toEqual(['Padrón', ...await houseDealt()])
   })
 
   it('carries what its caller pencils on a card: the humidor\'s measure', async () => {
@@ -153,7 +162,7 @@ describe('the drawer', () => {
     const drawer = await cigarChooser({ catalog: () => catalogOf([padron, cohiba, oliva]), ...quiet }).drawer({ entries, read: word => said[word] ?? [] })
     expect(drawer.suggestions.map(card => card.id)).toEqual([cohiba.sig])
     expect(drawer.suggestions[0]!.note).toMatch(/^Offered by others · One person also said /)
-    expect(drawer.items.map(card => card.id)).toEqual([padron.sig, oliva.sig])
+    expect(drawer.items.map(card => card.id)).toEqual([padron.sig, oliva.sig, ...(await houseCigars()).map(one => one.sig)])
   })
 
   it('never lays the cigar the entry already names, nor a house example nobody smoked', async () => {
@@ -162,9 +171,10 @@ describe('the drawer', () => {
     const said: Record<string, readonly string[]> = { flavour: ['cedar'], cigar: [padron.sig] }
     const drawer = await cigarChooser({ catalog: () => catalogOf([padron]), ...quiet }).drawer({ entries, read: word => said[word] ?? [] })
     expect(drawer.suggestions).toEqual([])
-    expect(drawer.items.map(card => card.id)).toEqual([padron.sig])
-    // An empty catalog: the examples are dealt, none laid nearest, whatever the entries say.
     const house = await houseCigars()
+    // The house's examples lie beside the catalog's cigar, never laid nearest (nobody smoked them).
+    expect(drawer.items.map(card => card.id)).toEqual([padron.sig, ...house.map(one => one.sig)])
+    // An empty catalog: the examples are dealt, none laid nearest, whatever the entries say.
     const about: MatchEntry[] = [{ sig: E(2), cigar: house[0]!.sig, by: 'ana', aspects: { flavour: ['cedar'] } }]
     const empty = await cigarChooser({ catalog: () => catalogOf(), ...quiet }).drawer({ entries: about, read: word => (word === 'flavour' ? ['cedar'] : []) })
     expect(empty.suggestions).toEqual([])
@@ -212,12 +222,14 @@ describe('a cigar chosen', () => {
     const chooser = cigarChooser({ catalog: () => catalog, ...quiet })
     await chooser.chose({ label: '', id: house[1]!.sig })
     await chooser.chose({ label: 'Padrón 1926' })
-    // A cigar somebody wrote is in: the unchosen examples go, the chosen one stays, labelled.
+    // A cigar somebody wrote is in: the chosen example stays, labelled, and the unchosen ones
+    // stay offered beside it under the same maker (W3-12 owed 2); the cigar written comes after.
     const cards = await chooser.choices()
-    expect(cards.map(card => [card.id, card.note])).toEqual([
-      [house[1]!.sig, 'The house\'s example · Maduro'],
-      [(await record({ brand: 'Padrón 1926' })).sig, 'Written by you'],
-    ])
+    const padron = (await record({ brand: 'Padrón 1926' })).sig
+    expect(cards.map(card => card.id)).toEqual([house[1]!.sig, ...house.filter((_, at) => at !== 1).map(one => one.sig), padron])
+    expect(cards[0]!.note).toBe('The house\'s example · Maduro')
+    for (const card of cards.slice(1, -1)) expect(card.note).toMatch(/^The house's example · /)
+    expect(cards.at(-1)!.note).toBe('Written by you')
     // Heard from another hive that offers it: what it is, then that others offer it. Never "written by you".
     const elsewhere = catalogOf([{ ...houseOffered(house[1]!), sources: ['mine', 'shared'], hosts: ['host.example'] }])
     const [card] = await cigarChooser({ catalog: () => elsewhere, ...quiet }).choices()
@@ -236,8 +248,8 @@ describe('a cigar chosen', () => {
     expect(sig).toBe((await record({ brand: 'Arturo Fuente Hemingway' })).sig)
     expect(draft.set).toHaveBeenCalledWith('cigar', [sig])
     expect(catalog.keep).toHaveBeenCalledWith({ brand: 'Arturo Fuente Hemingway' })
-    // A cigar someone really wrote is in: the examples go.
-    expect((await chooser.choices()).map(card => card.label)).toEqual(['Arturo Fuente Hemingway'])
+    // A cigar someone really wrote is in: the examples stay offered beside it (W3-12 owed 2).
+    expect((await chooser.choices()).map(card => card.label)).toEqual(['Arturo Fuente Hemingway', ...await houseDealt()])
   })
 
   it('a card of the catalog is that cigar: kept by words that make exactly its record', async () => {
@@ -355,7 +367,7 @@ describe('the participant\'s own cigars, heard when a drawer opens', () => {
     return view
   }
 
-  it('hands the catalog the cigars the journal\'s entries name, so they are dealt after the catalog was made anew, in place of the examples', async () => {
+  it('hands the catalog the cigars the journal\'s entries name, so they are dealt after the catalog was made anew, ahead of the examples', async () => {
     const [padron, cohiba] = [await cigar({ brand: 'Padrón' }), await cigar({ brand: 'Cohiba' })]
     const catalog = await hearing([padron, cohiba])
     const own = vi.fn(async (_journal: readonly string[]) => [{ cigar: padron.sig }, { cigar: padron.sig }, { cigar: cohiba.sig }, {}])
@@ -367,7 +379,7 @@ describe('the participant\'s own cigars, heard when a drawer opens', () => {
     expect(own).toHaveBeenCalledWith(['cigars'])
     // Each cigar once, however many entries name it.
     expect(catalog.hearEntries).toHaveBeenCalledWith([{ cigar: padron.sig }, { cigar: cohiba.sig }])
-    expect(drawer.items.map(card => card.label)).toEqual(['Padrón', 'Cohiba'])
+    expect(drawer.items.map(card => card.label)).toEqual(['Padrón', 'Cohiba', ...await houseDealt()])
   })
 
   it('hands over only what is new the next time, and tries again what the catalog could not read', async () => {
@@ -403,7 +415,7 @@ describe('the participant\'s own cigars, heard when a drawer opens', () => {
     // What was listed late is in the catalog the next time it is read.
     listed([{ cigar: padron.sig }])
     await new Promise(done => setTimeout(done, 0))
-    expect((await chooser.choices()).map(card => card.label)).toEqual(['Padrón'])
+    expect((await chooser.choices()).map(card => card.label)).toEqual(['Padrón', ...await houseDealt()])
   })
 
   it('hears nothing where the journal cannot be listed, the catalog cannot hear, or the listing fails', async () => {
@@ -452,7 +464,7 @@ describe('the humidor seal, the small way in', () => {
     const aspect = humidorSeal.aspect!
     expect(aspect.names).toBe(true)
     expect(await aspect.choices()).toEqual(await cigarChooser(quiet).choices())
-    expect((await aspect.choices()).map(card => card.id)).toEqual([held[0]!.sig])
+    expect((await aspect.choices()).map(card => card.id)).toEqual([held[0]!.sig, ...(await houseCigars()).map(one => one.sig)])
   })
 
   it('offers the house\'s examples where the hive\'s catalog is empty, and nothing where the hive has none', async () => {

@@ -35,7 +35,7 @@
     "journal.picker.typed": "„{text}“ verwenden",
     "journal.picker.yours": "Eigene Worte",
     "journal.picker.no-match": "Hier passt nichts zu „{text}“.",
-    "journal.picker.empty": "Noch nichts zur Auswahl. Schreiben Sie oben Ihre eigenen Worte.",
+    "journal.picker.empty": "Noch nichts zur Auswahl. Schreib oben deine eigenen Worte.",
     "journal.picker.empty-closed": "Noch nichts zur Auswahl.",
     "journal.picker.matches.one": "1 Antwort",
     "journal.picker.matches.other": "{count} Antworten",

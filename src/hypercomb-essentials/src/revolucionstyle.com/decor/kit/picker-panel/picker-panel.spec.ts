@@ -31,7 +31,7 @@ import { fragmentProblems, shippedLocales, paths as wordPaths } from '../../../j
 import {
   enterChoice, finds, itemKey, named, offersTyped, typedText, wheelFlavour, type PickerItem,
 } from './picker-match.js'
-import { PICKER_CSS, openPickerPanel, placePickerPanel, type PickerAsk, type PickerPanel } from './picker-panel.js'
+import { PICKER_CSS, openPickerPanel, openingClick, placePickerPanel, type PickerAsk, type PickerPanel } from './picker-panel.js'
 import { CARD_CHOSEN, CARD_CLASS, CARD_CSS, CARD_PICTURE_PROPERTY, ON_PAPER, PAPER_ROLES } from '../parts/card/card.js'
 import { LIE, lie } from '../parts/lie.js'
 
@@ -273,6 +273,21 @@ describe('closed and open', () => {
     // Holding words, it stays open when left.
     type('med')
     answer('Medium').focus()
+    expect(field().hidden).toBe(false)
+  })
+
+  it('takes no choice from the click a finger\'s tap leaves behind once the drawer is out under it (MS3)', () => {
+    // The browser's click for the tap that opened the drawer: from a pointer,
+    // made by the browser, with no press begun in the drawer. It turns no card.
+    expect(openingClick(false, { isTrusted: true, detail: 1 })).toBe(true)
+    // A press begun in the drawer, the keys (no count), or a click a script made: they count.
+    expect(openingClick(true, { isTrusted: true, detail: 1 })).toBe(false)
+    expect(openingClick(false, { isTrusted: true, detail: 0 })).toBe(false)
+    expect(openingClick(false, { isTrusted: false, detail: 1 })).toBe(false)
+    // On a drawer, a press begun on the blank card and its click turn it.
+    open()
+    press(write())
+    write().click()
     expect(field().hidden).toBe(false)
   })
 

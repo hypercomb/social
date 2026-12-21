@@ -152,7 +152,7 @@ import { bridgeNoEvalPixi } from '../../../presentation/tiles/pixi3d-no-eval.js'
 import { journalWord } from '../../journal/words/journal-words.js'
 import { DECOR_CONTRACT_VERSION, DECOR_SHELF, anchorHolds, decorProps, decorRole, isDecorSeat, seatTakes } from '../kit/decor.js'
 import type {
-  DecorAnchorName, DecorArtifact, DecorAsk, DecorContext, DecorInstance, DecorProps, DecorRole, DecorScenery, DecorSeat, DecorSetting,
+  DecorAct, DecorAnchorName, DecorArtifact, DecorAsk, DecorContext, DecorInstance, DecorProps, DecorRole, DecorScenery, DecorSeat, DecorSetting,
   DecorSettingRecord, DecorSpoken, DecorTier, DecorValue,
 } from '../kit/decor.js'
 import type { DecorDraft, DecorScene } from '../kit/scene.js'
@@ -948,6 +948,38 @@ export class DecorStage {
     const seat = this.#named(name)
     if (!seat?.live || typeof seat.made.tap !== 'function') return null
     return this.#pressOn(seat, seat.made.node)
+  }
+
+  /** What an artifact offers to do by name (`DecorInstance.acts`): take a
+   *  puff, choose a reach on the stamp's card. Empty where it offers none.
+   *  For a route with no pointer, which offers them (kit/decor.ts `DecorAct`). */
+  acts(name: string): readonly DecorAct[] {
+    const seat = this.#named(name)
+    if (!seat?.live) return []
+    try {
+      const acts = seat.made.acts
+      return Array.isArray(acts) ? acts : []
+    } catch { return [] }
+  }
+
+  /** Do one act of an artifact by its key, where it can be done now, as the
+   *  press it stands for would, and answer what it asked (and pass that on,
+   *  `onAsk`). Null where nothing was asked, or the act is not there. */
+  act(name: string, key: string): DecorAsk | null {
+    const seat = this.#named(name)
+    if (!seat?.live) return null
+    let ask: DecorAsk | void
+    try {
+      const one = this.acts(name).find(act => act.key === key)
+      if (!one || (typeof one.ready === 'function' && !one.ready())) return null
+      ask = one.run()
+    } catch (error) {
+      console.warn(`[decor-stage] the act ${key} of ${name} failed:`, error)
+      return null
+    }
+    if (!ask) return null
+    this.onAsk?.(seat.name, ask)
+    return ask
   }
 
   /** Press what a seat of an artifact asked for (`DecorSeat.asks`), by its
