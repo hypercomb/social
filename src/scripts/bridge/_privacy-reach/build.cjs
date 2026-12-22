@@ -213,8 +213,6 @@ function runtime() {
       [1100, call('seizeNext')],
       [1100, call('seizeNext')],
       [3600, () => go(3)],
-      [6800, call('downMine')],
-      [3800, call('moveDomain')],
     ]
     let t = 0
     steps.forEach(([wait, f]) => { t += wait; setTimeout(f, t) })

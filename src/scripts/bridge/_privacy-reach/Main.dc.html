@@ -114,9 +114,6 @@ button:hover>.hxf,.bn:hover{filter:brightness(1.12)}
 <div style="position: absolute; right: 64px; top: 86px; width: 440px; font-size: 16px; line-height: 24px; color: #9AA3B5">
 <sc-if value="{{ mesh3 }}" hint-placeholder-val="{{ true }}"><p style="margin: 0"><b style="color: #F5F6F8">Hypercomb is the network: no center.</b> Every node is a person with their own store, many of them run hosts, and the hosts copy each other. Now look at one of them.</p></sc-if>
 <sc-if value="{{ calm3 }}" hint-placeholder-val="{{ false }}"><p style="margin: 0"><b style="color: #F5F6F8">You keep the original. Hosts carry copies.</b> Your domain points at your host, every place in your store gets its own address under it, and other hosts keep copies.</p></sc-if>
-<sc-if value="{{ lost3 }}" hint-placeholder-val="{{ false }}"><p style="margin: 0"><b style="color: #F5F6F8">Your host is down. Nothing is lost.</b> Your store has the original and {{othersLive}} other hosts carry copies. Point your domain at one of them.</p></sc-if>
-<sc-if value="{{ none3 }}" hint-placeholder-val="{{ false }}"><p style="margin: 0"><b style="color: #F5F6F8">Every host is down. The original is still yours.</b> It sits in your own store: start any host and every address comes back.</p></sc-if>
-<sc-if value="{{ moved3 }}" hint-placeholder-val="{{ false }}"><p style="margin: 0"><b style="color: #F5F6F8">you.com now points at {{carrier}}.</b> The same addresses and the same message, served by a different host.</p></sc-if>
 </div>
 <div aria-hidden="true" style="position: absolute; inset: 0; transform-origin: 640px 470px; transform: {{meshT}}; opacity: {{meshOp}}; pointer-events: none; transition: transform 1.2s cubic-bezier(.7,0,.2,1), opacity .9s">
 <sc-for list="{{ m3Lines }}" as="l" hint-placeholder-count="0">
@@ -145,10 +142,7 @@ button:hover>.hxf,.bn:hover{filter:brightness(1.12)}
 </sc-for>
 <div class="mn" style="position: absolute; left: 486px; top: 554px; transform: translateX(-50%); font-size: 11px; line-height: 16px; letter-spacing: 0.06em; color: #9AA3B5; white-space: nowrap">places in your store</div>
 <sc-for list="{{ h3Hosts }}" as="h" hint-placeholder-count="0">
-<button type="button" class="hx" onClick="{{ h.toggle }}" aria-label="{{ h.label }}" style="left: {{h.x}}px; top: {{h.y}}px"><span class="hxf" style="background-color: {{h.base}}; color: {{h.ink}}"><b class="hxa" style="opacity: {{h.on}}"></b>
-<sc-if value="{{ h.live }}" hint-placeholder-val="{{ true }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"></rect><rect x="4" y="14" width="16" height="6" rx="1.5"></rect><path d="M8 7h.01M8 17h.01"></path></svg></sc-if>
-<sc-if value="{{ h.dead }}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></sc-if>
-</span></button>
+<div class="hx" aria-hidden="true" style="left: {{h.x}}px; top: {{h.y}}px; cursor: default"><span class="hxf" style="color: #1a1206"><b class="hxa"></b><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="6" rx="1.5"></rect><rect x="4" y="14" width="16" height="6" rx="1.5"></rect><path d="M8 7h.01M8 17h.01"></path></svg></span></div>
 </sc-for>
 <sc-for list="{{ h3Chips }}" as="d" hint-placeholder-count="0">
 <div class="mn" style="position: absolute; left: {{d.x}}px; top: {{d.y}}px; transform: translateX({{d.shift}}); height: 22px; box-sizing: border-box; padding: 0 8px; border: 1px {{d.edge}} {{d.ring}}; border-radius: 6px; background: #0C1019; color: {{d.ink}}; font-size: 11px; line-height: 20px; white-space: nowrap; transition: color .35s, border-color .35s">{{d.name}}</div>
@@ -163,16 +157,14 @@ button:hover>.hxf,.bn:hover{filter:brightness(1.12)}
 </div></sc-if>
 <sc-if value="{{ zoomOn }}" hint-placeholder-val="{{ false }}"><div style="position: absolute; left: 64px; top: 622px; display: flex; gap: 48px">
 <div><div class="nm" style="color: #f8b73a">1</div><div class="lb mn">Original, in your store</div></div>
-<div><div class="nm"><span style="color: {{ink3}}">{{hostsLive}}</span><span style="color: #667089">/4</span></div><div class="lb mn">Hosts with a copy</div></div>
-<div><div class="nm"><span style="color: #9DB4E8">{{addrLive}}</span><span style="color: #667089">/7</span></div><div class="lb mn">Addresses online</div></div>
+<div><div class="nm" style="color: #F5F6F8">4</div><div class="lb mn">Hosts with a copy</div></div>
+<div><div class="nm" style="color: #9DB4E8">4</div><div class="lb mn">Your addresses</div></div>
 </div></sc-if>
 <div style="position: absolute; right: 64px; top: 630px; display: flex; gap: 10px">
 <button type="button" class="bn" onClick="{{ go2 }}" aria-label="Back to decentralized" style="width: 46px; padding: 0; background: #1B202C; color: #F5F6F8"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
 <sc-if value="{{ meshOn }}" hint-placeholder-val="{{ true }}"><button type="button" class="bn" onClick="{{ zoomIn }}" style="background: #F5F6F8; color: #0C1019">Look at one</button></sc-if>
 <sc-if value="{{ zoomOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="bn" onClick="{{ zoomOut }}" aria-label="Back to the whole network" style="width: 46px; padding: 0; background: #1B202C; color: #F5F6F8"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-5-5M8 11h6"></path></svg></button></sc-if>
 <button type="button" class="bn" onClick="{{ reset3 }}" aria-label="Start over" style="width: 46px; padding: 0; background: #1B202C; color: #F5F6F8"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg></button>
-<sc-if value="{{ canDown }}" hint-placeholder-val="{{ true }}"><button type="button" class="bn" onClick="{{ downMine }}" style="background: #FF5C4D; color: #1A0705">Take down your host</button></sc-if>
-<sc-if value="{{ canMove }}" hint-placeholder-val="{{ false }}"><button type="button" class="bn" onClick="{{ moveDomain }}" style="background: #9DB4E8; color: #0C1019">Point you.com at {{carrier}}</button></sc-if>
 <a class="bn" href="https://protocol.hypercomb.com/" style="background: #f8b73a; color: #1a1206; text-decoration: none; box-sizing: border-box">How it works →</a>
 </div>
 </section>
@@ -196,7 +188,7 @@ button:hover>.hxf,.bn:hover{filter:brightness(1.12)}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"startOn":{"editor":"enum","options":["Centralized","Decentralized","Hypercomb"],"default":"Centralized"},"sparks":{"editor":"boolean","default":true},"$preview":{"width":1280,"height":720}}'>
 class Component extends DCLogic {
-  state = { scene: 0, down: false, seized: {}, spread: true, mineDown: false, othersDown: {}, moved: false, zoom: false };
+  state = { scene: 0, down: false, seized: {}, spread: true, zoom: false };
 
   componentWillUnmount() { clearTimeout(this.timer); clearTimeout(this.zt); }
 
@@ -213,7 +205,7 @@ class Component extends DCLogic {
 
   openMesh() {
     clearTimeout(this.zt);
-    this.setState({ zoom: false, mineDown: false, othersDown: {}, moved: false });
+    this.setState({ zoom: false });
     this.zt = setTimeout(() => this.setState({ zoom: true }), 3200);
   }
 
@@ -335,38 +327,15 @@ class Component extends DCLogic {
 
     const OTHER = ['friend.org', 'library.org', 'coop.net'];
     const zoom = !!this.state.zoom;
-    const mineDown = this.state.mineDown, othersDown = this.state.othersDown;
-    const carrierAt = [0, 1, 2].find((i) => !othersDown[i]);
-    const carrier = carrierAt === undefined ? '' : OTHER[carrierAt];
-    const served = !mineDown || (this.state.moved && carrierAt !== undefined);
-    const othersLive = [0, 1, 2].filter((i) => !othersDown[i]).length;
-    const deadAt = { me: false, mine: mineDown, o0: mineDown || othersDown[0], o1: mineDown || othersDown[1], o2: mineDown || othersDown[2], oo0: !!(othersDown[0] || othersDown[1]), oo1: !!(othersDown[1] || othersDown[2]) };
     const h3Lines = g.lines3.map((l) => {
       const quiet = l.key === 'quiet' || l.key === 'sub';
-      const cut = l.key === 'sub' ? !served : !!deadAt[l.key];
-      return Object.assign({}, l, { bg: cut ? CUT : quiet ? SOFT : LINE, pk: show(l.spark && !cut) });
+      return Object.assign({}, l, { bg: quiet ? SOFT : LINE, pk: show(l.spark) });
     });
-    // Your domain moved: the carrier now answers for it.
-    if (mineDown && served) {
-      const from = g.h3.others[carrierAt];
-      h3Lines.push(Object.assign(g.seg({ x: from.x - 28, y: from.y }, { x: 736, y: 292 }), { bg: LINE, pk: show(true), delay: -0.5 }));
-    }
-    const hostBtn = (p, dead, label, toggle) => ({
-      x: p.x, y: p.y, dead: dead, live: !dead, toggle: toggle,
-      base: dead ? '#FF5C4D' : '#2A3142', on: dead ? 0 : 1, ink: dead ? '#1A0705' : '#1a1206',
-      label: (dead ? 'Bring back ' : 'Take down ') + label
-    });
-    const h3Hosts = [hostBtn(g.h3.mine, mineDown, 'your host', () => this.setState({ mineDown: !mineDown, moved: false }))]
-      .concat(g.h3.others.map((o, i) => hostBtn(o, !!othersDown[i], 'the host at ' + OTHER[i],
-        () => this.setState({ othersDown: Object.assign({}, othersDown, { [i]: !othersDown[i] }) }))));
-    const chip = (x, y, name, live, shift) => ({
-      x: x, y: y, name: name, shift: shift,
-      ring: live ? '#9DB4E8' : '#3A4356', ink: live ? '#DCE6FB' : '#667089', edge: live ? 'solid' : 'dashed'
-    });
-    const h3Chips = [chip(660, 281, served && mineDown ? 'you.com → ' + carrier : 'you.com', served, '-50%')]
-      .concat(['reach', 'garden', 'notes'].map((n, i) => chip(632, g.h3.subY[i] - 11, n + '.you.com', served, '0')))
-      .concat(g.h3.others.map((o, i) => chip(1040, o.y - 11, OTHER[i], !othersDown[i], '0')));
-    const hostsLive = (mineDown ? 0 : 1) + othersLive;
+    const h3Hosts = [g.h3.mine].concat(g.h3.others);
+    const chip = (x, y, name, shift) => ({ x: x, y: y, name: name, shift: shift, ring: '#9DB4E8', ink: '#DCE6FB', edge: 'solid' });
+    const h3Chips = [chip(660, 281, 'you.com', '-50%')]
+      .concat(['reach', 'garden', 'notes'].map((n, i) => chip(632, g.h3.subY[i] - 11, n + '.you.com', '0')))
+      .concat(g.h3.others.map((o, i) => chip(1040, o.y - 11, OTHER[i], '0')));
     return {
       trackY: -720 * (scene - 1),
       sceneNo: '0' + scene,
@@ -410,16 +379,9 @@ class Component extends DCLogic {
       m3Hosts: g.nodes.slice(0, 7),
       m3Peers: g.nodes.slice(7).map((n, k) => ({ x: n.x, y: n.y, ring: k + 7 === 16 ? '#F5F6F8' : '#f8b73a' })),
       zoomIn: () => { clearTimeout(this.zt); this.setState({ zoom: true }); },
-      zoomOut: () => { clearTimeout(this.zt); this.setState({ zoom: false, mineDown: false, othersDown: {}, moved: false }); },
-      calm3: zoom && !mineDown, lost3: zoom && mineDown && !served && othersLive > 0, none3: zoom && mineDown && othersLive === 0,
-      moved3: zoom && mineDown && served,
-      carrier: carrier, othersLive: othersLive, hostsLive: hostsLive,
-      ink3: hostsLive < 4 ? '#FF5C4D' : '#F5F6F8',
-      addrLive: (served ? 4 : 0) + othersLive,
-      canDown: zoom && !mineDown, canMove: mineDown && !served && carrierAt !== undefined,
-      downMine: () => this.setState({ mineDown: true, moved: false }),
-      moveDomain: () => this.setState({ moved: true }),
-      reset3: () => this.setState({ mineDown: false, othersDown: {}, moved: false })
+      zoomOut: () => { clearTimeout(this.zt); this.setState({ zoom: false }); },
+      calm3: zoom,
+      reset3: () => this.openMesh()
     };
   }
 }
