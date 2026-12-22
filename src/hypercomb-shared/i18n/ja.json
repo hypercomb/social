@@ -8062,5 +8062,14 @@
   "journal.writing.line-down": "下へ",
   "journal.writing.line-up": "上へ",
   "journal.writing.offered": "候補",
-  "journal.writing.rail": "ページに加える"
+  "journal.writing.rail": "ページに加える",
+  "journal.ashtray.short": "灰皿",
+  "journal.band.short": "バンド",
+  "journal.pen.short": "ペン",
+  "journal.photo.short": "写真",
+  "journal.ratings.short": "評価",
+  "journal.sheaf.short": "以前",
+  "journal.stamp.short": "投稿",
+  "journal.tag.short": "タグ",
+  "journal.wax.short": "封蝋"
 }

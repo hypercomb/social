@@ -19,6 +19,7 @@ import { en as ENGLISH } from './words/words.json'
 /** The keys the board is named and explained by. */
 export const RATINGS_KEYS = Object.freeze({
   label: 'journal.ratings.label',
+  short: 'journal.ratings.short',
   hint: 'journal.ratings.hint',
   title: 'journal.ratings.title',
   raise: 'journal.ratings.raise',

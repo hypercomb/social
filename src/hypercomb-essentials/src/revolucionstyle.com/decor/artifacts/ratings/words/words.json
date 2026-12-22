@@ -1,6 +1,7 @@
 {
   "en": {
     "journal.ratings.label": "the ratings board",
+    "journal.ratings.short": "Ratings",
     "journal.ratings.hint": "Press a hole to set that mark, from one to five. Press it again to take the mark back.",
     "journal.ratings.title": "Marks out of five",
     "journal.ratings.raise": "{word}: one mark more",
@@ -25,6 +26,7 @@
   },
   "ja": {
     "journal.ratings.label": "評価ボード",
+    "journal.ratings.short": "評価",
     "journal.ratings.hint": "穴を押すと、その評価（1〜5）が付きます。もう一度押すと評価を取り消します。",
     "journal.ratings.title": "5 段階の評価",
     "journal.ratings.raise": "{word}：評価を一つ上げる",
@@ -49,6 +51,7 @@
   },
   "zh": {
     "journal.ratings.label": "评分板",
+    "journal.ratings.short": "评分",
     "journal.ratings.hint": "按下一个孔即可打出该分数，从一到五。再按一次即可撤回该分数。",
     "journal.ratings.title": "五分制评分",
     "journal.ratings.raise": "{word}：加一分",
@@ -73,6 +76,7 @@
   },
   "es": {
     "journal.ratings.label": "el tablero de valoraciones",
+    "journal.ratings.short": "Notas",
     "journal.ratings.hint": "Pulsa un agujero para poner esa marca, del uno al cinco. Púlsalo otra vez para quitarla.",
     "journal.ratings.title": "Marcas sobre cinco",
     "journal.ratings.raise": "{word}: una marca más",
@@ -97,6 +101,7 @@
   },
   "ar": {
     "journal.ratings.label": "لوحة التقييمات",
+    "journal.ratings.short": "التقييم",
     "journal.ratings.hint": "اضغط على ثقب لتضع تلك الدرجة، من واحد إلى خمسة. اضغط عليه مرة أخرى لسحب الدرجة.",
     "journal.ratings.title": "الدرجات من خمسة",
     "journal.ratings.raise": "{word}: درجة واحدة أكثر",
@@ -121,6 +126,7 @@
   },
   "pt": {
     "journal.ratings.label": "o quadro de notas",
+    "journal.ratings.short": "Notas",
     "journal.ratings.hint": "Toque num furo para dar essa nota, de um a cinco. Toque de novo para retirá-la.",
     "journal.ratings.title": "Notas de um a cinco",
     "journal.ratings.raise": "{word}: uma nota a mais",
@@ -145,6 +151,7 @@
   },
   "fr": {
     "journal.ratings.label": "le tableau des notes",
+    "journal.ratings.short": "Notes",
     "journal.ratings.hint": "Appuyez sur un trou pour donner cette note, de un à cinq. Appuyez de nouveau pour la retirer.",
     "journal.ratings.title": "Notes sur cinq",
     "journal.ratings.raise": "{word} : une note de plus",
@@ -169,6 +176,7 @@
   },
   "de": {
     "journal.ratings.label": "das Bewertungsbrett",
+    "journal.ratings.short": "Wertung",
     "journal.ratings.hint": "Drücke auf ein Loch, um diese Wertung zu setzen, von eins bis fünf. Drücke erneut darauf, um sie zurückzunehmen.",
     "journal.ratings.title": "Wertung bis fünf",
     "journal.ratings.raise": "{word}: eine Wertung mehr",
@@ -193,6 +201,7 @@
   },
   "ko": {
     "journal.ratings.label": "평가 보드",
+    "journal.ratings.short": "평점",
     "journal.ratings.hint": "구멍을 누르면 그 점수가 매겨집니다(1~5점). 다시 누르면 점수를 거둡니다.",
     "journal.ratings.title": "5점 만점",
     "journal.ratings.raise": "{word}: 한 점 올리기",
@@ -217,6 +226,7 @@
   },
   "ru": {
     "journal.ratings.label": "доска оценок",
+    "journal.ratings.short": "Оценки",
     "journal.ratings.hint": "Нажмите на отверстие, чтобы поставить эту оценку, от одного до пяти. Нажмите ещё раз, чтобы снять её.",
     "journal.ratings.title": "Оценки из пяти",
     "journal.ratings.raise": "{word}: на одну оценку выше",
@@ -241,6 +251,7 @@
   },
   "hi": {
     "journal.ratings.label": "रेटिंग बोर्ड",
+    "journal.ratings.short": "रेटिंग",
     "journal.ratings.hint": "कोई छेद दबाकर वह अंक लगाएँ, एक से पाँच तक। अंक हटाने के लिए उसे फिर से दबाएँ।",
     "journal.ratings.title": "पाँच में से अंक",
     "journal.ratings.raise": "{word}: एक अंक और",
@@ -265,6 +276,7 @@
   },
   "id": {
     "journal.ratings.label": "papan nilai",
+    "journal.ratings.short": "Nilai",
     "journal.ratings.hint": "Tekan sebuah lubang untuk memberi nilai itu, dari satu sampai lima. Tekan lagi untuk menariknya kembali.",
     "journal.ratings.title": "Nilai dari lima",
     "journal.ratings.raise": "{word}: tambah satu nilai",
@@ -289,6 +301,7 @@
   },
   "tr": {
     "journal.ratings.label": "puan tahtası",
+    "journal.ratings.short": "Puanlar",
     "journal.ratings.hint": "O puanı vermek için bir deliğe basın, birden beşe kadar. Puanı geri almak için yeniden basın.",
     "journal.ratings.title": "Beş üzerinden puan",
     "journal.ratings.raise": "{word}: bir puan artır",
@@ -313,6 +326,7 @@
   },
   "it": {
     "journal.ratings.label": "la tavoletta dei voti",
+    "journal.ratings.short": "Voti",
     "journal.ratings.hint": "Premi un foro per dare quel voto, da uno a cinque. Premilo di nuovo per toglierlo.",
     "journal.ratings.title": "Voti su cinque",
     "journal.ratings.raise": "{word}: un voto in più",

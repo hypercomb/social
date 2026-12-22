@@ -1,6 +1,7 @@
 {
   "en": {
     "journal.sheaf.label": "a sheaf of earlier sheets",
+    "journal.sheaf.short": "Earlier",
     "journal.sheaf.hint": "Press the sheaf to fan out your earlier sheets. Press a sheet to lift it, and press it again to open that entry. Press the slip on the pin to gather them again.",
     "journal.sheaf.slip": "Earlier sheets",
     "journal.sheaf.empty": "Your earlier sheets gather here once you have written one.",
@@ -19,6 +20,7 @@
   },
   "ja": {
     "journal.sheaf.label": "これまでのシートの束",
+    "journal.sheaf.short": "以前",
     "journal.sheaf.hint": "束を押すと、これまでのシートが扇のように広がります。シートを押すと持ち上がり、もう一度押すとそのエントリーが開きます。ピンの札を押すと、またまとまります。",
     "journal.sheaf.slip": "これまでのシート",
     "journal.sheaf.empty": "一枚書くと、これまでのシートがここに集まります。",
@@ -37,6 +39,7 @@
   },
   "zh": {
     "journal.sheaf.label": "一叠往日的纸",
+    "journal.sheaf.short": "往期",
     "journal.sheaf.hint": "按下这叠纸，往日的纸会像扇子一样展开。按下一张将它拿起，再按一次即可打开那个条目。按下别针上的签条，即可把纸重新收拢。",
     "journal.sheaf.slip": "往日的纸",
     "journal.sheaf.empty": "写下第一张后，往日的纸会汇集在这里。",
@@ -55,6 +58,7 @@
   },
   "es": {
     "journal.sheaf.label": "un fajo de hojas anteriores",
+    "journal.sheaf.short": "Antes",
     "journal.sheaf.hint": "Pulsa el fajo para abrir en abanico tus hojas anteriores. Pulsa una hoja para levantarla y vuelve a pulsarla para abrir esa entrada. Pulsa la etiqueta del alfiler para volver a recogerlas.",
     "journal.sheaf.slip": "Hojas anteriores",
     "journal.sheaf.empty": "Tus hojas anteriores se reúnen aquí cuando hayas escrito una.",
@@ -73,6 +77,7 @@
   },
   "ar": {
     "journal.sheaf.label": "رزمة من الأوراق السابقة",
+    "journal.sheaf.short": "السابق",
     "journal.sheaf.hint": "اضغط على الرزمة لتنفتح أوراقك السابقة كالمروحة. اضغط على ورقة لترفعها، ثم اضغط عليها مرة أخرى لفتح ذلك المدخل. اضغط البطاقة المعلّقة على الدبوس لتجمعها من جديد.",
     "journal.sheaf.slip": "الأوراق السابقة",
     "journal.sheaf.empty": "تجتمع أوراقك السابقة هنا بعد أن تكتب أول ورقة.",
@@ -91,6 +96,7 @@
   },
   "pt": {
     "journal.sheaf.label": "um maço de folhas anteriores",
+    "journal.sheaf.short": "Antes",
     "journal.sheaf.hint": "Toque no maço para abrir suas folhas anteriores em leque. Toque em uma folha para levantá-la e toque de novo para abrir essa entrada. Toque na etiqueta do alfinete para juntá-las de novo.",
     "journal.sheaf.slip": "Folhas anteriores",
     "journal.sheaf.empty": "Suas folhas anteriores se reúnem aqui depois que você escrever uma.",
@@ -109,6 +115,7 @@
   },
   "fr": {
     "journal.sheaf.label": "une liasse de feuilles précédentes",
+    "journal.sheaf.short": "Avant",
     "journal.sheaf.hint": "Appuyez sur la liasse pour déployer vos feuilles précédentes en éventail. Appuyez sur une feuille pour la soulever, puis appuyez de nouveau pour ouvrir cette entrée. Appuyez sur l’étiquette de l’œillet pour les rassembler.",
     "journal.sheaf.slip": "Feuilles précédentes",
     "journal.sheaf.empty": "Vos feuilles précédentes se rassemblent ici dès que vous en avez écrit une.",
@@ -127,6 +134,7 @@
   },
   "de": {
     "journal.sheaf.label": "ein Bündel früherer Blätter",
+    "journal.sheaf.short": "Früher",
     "journal.sheaf.hint": "Drücke auf das Bündel, um deine früheren Blätter aufzufächern. Drücke auf ein Blatt, um es anzuheben, und noch einmal, um diesen Eintrag zu öffnen. Drücke den Anhänger an der Öse, um sie wieder zu sammeln.",
     "journal.sheaf.slip": "Frühere Blätter",
     "journal.sheaf.empty": "Hier sammeln sich deine früheren Blätter, sobald du eines geschrieben hast.",
@@ -145,6 +153,7 @@
   },
   "ko": {
     "journal.sheaf.label": "이전 종이 묶음",
+    "journal.sheaf.short": "이전",
     "journal.sheaf.hint": "묶음을 누르면 이전 종이들이 부채처럼 펼쳐집니다. 종이를 누르면 들어 올려지고, 한 번 더 누르면 그 항목이 열립니다. 핀에 달린 꼬리표를 누르면 다시 모입니다.",
     "journal.sheaf.slip": "이전 종이",
     "journal.sheaf.empty": "한 장을 쓰고 나면 이전 종이들이 여기에 모입니다.",
@@ -163,6 +172,7 @@
   },
   "ru": {
     "journal.sheaf.label": "стопка прежних листов",
+    "journal.sheaf.short": "Ранее",
     "journal.sheaf.hint": "Нажмите на стопку, чтобы развернуть прежние листы веером. Нажмите на лист, чтобы поднять его, и ещё раз, чтобы открыть эту запись. Нажмите на бирку у булавки, чтобы снова собрать их.",
     "journal.sheaf.slip": "Прежние листы",
     "journal.sheaf.empty": "Прежние листы соберутся здесь, когда вы напишете первый.",
@@ -181,6 +191,7 @@
   },
   "hi": {
     "journal.sheaf.label": "पिछले कागज़ों की एक गड्डी",
+    "journal.sheaf.short": "पहले",
     "journal.sheaf.hint": "अपने पिछले कागज़ों को पंखे की तरह फैलाने के लिए गड्डी को दबाएँ। किसी कागज़ को उठाने के लिए उसे दबाएँ, और उस प्रविष्टि को खोलने के लिए उसे फिर से दबाएँ। पिन पर लगी पर्ची दबाएँ, कागज़ फिर से इकट्ठा हो जाएँगे।",
     "journal.sheaf.slip": "पिछले कागज़",
     "journal.sheaf.empty": "एक कागज़ लिखने के बाद आपके पिछले कागज़ यहाँ इकट्ठा होंगे।",
@@ -199,6 +210,7 @@
   },
   "id": {
     "journal.sheaf.label": "seikat lembaran terdahulu",
+    "journal.sheaf.short": "Dulu",
     "journal.sheaf.hint": "Tekan ikatan itu untuk membentangkan lembaran terdahulu seperti kipas. Tekan satu lembaran untuk mengangkatnya, lalu tekan lagi untuk membuka entri itu. Tekan label pada peniti untuk mengumpulkannya lagi.",
     "journal.sheaf.slip": "Lembaran terdahulu",
     "journal.sheaf.empty": "Lembaran terdahulu Anda akan terkumpul di sini setelah Anda menulis satu.",
@@ -217,6 +229,7 @@
   },
   "tr": {
     "journal.sheaf.label": "önceki kâğıtlardan bir deste",
+    "journal.sheaf.short": "Önceki",
     "journal.sheaf.hint": "Önceki kâğıtlarınızı yelpaze gibi açmak için desteye dokunun. Bir kâğıdı kaldırmak için ona dokunun, o kaydı açmak için yeniden dokunun. Toplamak için iğnedeki etikete basın.",
     "journal.sheaf.slip": "Önceki kâğıtlar",
     "journal.sheaf.empty": "Bir kâğıt yazdığınızda önceki kâğıtlarınız burada toplanır.",
@@ -235,6 +248,7 @@
   },
   "it": {
     "journal.sheaf.label": "un fascio di fogli precedenti",
+    "journal.sheaf.short": "Prima",
     "journal.sheaf.hint": "Premi il fascio per aprire a ventaglio i tuoi fogli precedenti. Premi un foglio per sollevarlo e premilo di nuovo per aprire quella voce. Premi l’etichetta sullo spillo per raccoglierli di nuovo.",
     "journal.sheaf.slip": "Fogli precedenti",
     "journal.sheaf.empty": "I tuoi fogli precedenti si raccolgono qui dopo che ne avrai scritto uno.",

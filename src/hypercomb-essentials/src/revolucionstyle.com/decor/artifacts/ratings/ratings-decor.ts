@@ -918,6 +918,7 @@ export const ratingsDecor: DecorArtifactV2<typeof RATINGS_SCHEMA> = {
   name: RATINGS_WORD,
   label: ratingsEnglish(RATINGS_KEYS.label),
   labelKey: RATINGS_KEYS.label,
+  shortKey: RATINGS_KEYS.short,
   hint: ratingsEnglish(RATINGS_KEYS.hint),
   hintKey: RATINGS_KEYS.hint,
   role: 'prop',

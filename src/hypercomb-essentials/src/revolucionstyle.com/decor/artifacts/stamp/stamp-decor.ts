@@ -999,6 +999,7 @@ export const stampDecor: DecorArtifactV2<typeof STAMP_SCHEMA> = {
   name: STAMP_NAME,
   label: stampEnglish(STAMP_KEYS.label),
   labelKey: STAMP_KEYS.label,
+  shortKey: STAMP_KEYS.short,
   hint: stampEnglish(STAMP_KEYS.hint),
   hintKey: STAMP_KEYS.hint,
   role: 'press',

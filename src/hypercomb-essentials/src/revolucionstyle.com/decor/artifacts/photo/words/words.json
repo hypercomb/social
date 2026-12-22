@@ -1,6 +1,7 @@
 {
   "en": {
     "journal.photo.label": "a photo frame",
+    "journal.photo.short": "Photo",
     "journal.photo.hint": "Add a picture of the smoke to the frame. Press it to look closer; up close, press again for the next picture.",
     "journal.photo.empty": "Add a picture of the smoke",
     "journal.photo.loading": "The picture is on its way",
@@ -25,6 +26,7 @@
   },
   "ja": {
     "journal.photo.label": "写真立て",
+    "journal.photo.short": "写真",
     "journal.photo.hint": "フレームにこの一服の写真を加えてください。押すと近くで見られます。近くで見ているときにもう一度押すと、次の写真になります。",
     "journal.photo.empty": "この一服の写真を加えましょう",
     "journal.photo.loading": "写真を読み込んでいます",
@@ -49,6 +51,7 @@
   },
   "zh": {
     "journal.photo.label": "相框",
+    "journal.photo.short": "照片",
     "journal.photo.hint": "给相框添加一张这支雪茄的照片。按一下可以凑近看；凑近时再按一下，看下一张照片。",
     "journal.photo.empty": "添加一张这支雪茄的照片",
     "journal.photo.loading": "照片正在路上",
@@ -73,6 +76,7 @@
   },
   "es": {
     "journal.photo.label": "un portarretratos",
+    "journal.photo.short": "Foto",
     "journal.photo.hint": "Añade una foto de esta fumada al marco. Púlsalo para verla de cerca; de cerca, vuelve a pulsar para ver la siguiente.",
     "journal.photo.empty": "Añade una foto de esta fumada",
     "journal.photo.loading": "La foto está en camino",
@@ -97,6 +101,7 @@
   },
   "ar": {
     "journal.photo.label": "إطار صورة",
+    "journal.photo.short": "صورة",
     "journal.photo.hint": "أضف صورة لجلسة التدخين إلى الإطار. اضغط عليه لتراها عن قرب، ثم اضغط مرة أخرى لترى الصورة التالية.",
     "journal.photo.empty": "أضف صورة لجلسة التدخين",
     "journal.photo.loading": "الصورة في الطريق",
@@ -121,6 +126,7 @@
   },
   "pt": {
     "journal.photo.label": "um porta-retratos",
+    "journal.photo.short": "Foto",
     "journal.photo.hint": "Adicione uma foto desta fumada à moldura. Toque nela para ver de perto; de perto, toque de novo para ver a próxima.",
     "journal.photo.empty": "Adicione uma foto desta fumada",
     "journal.photo.loading": "A foto está a caminho",
@@ -145,6 +151,7 @@
   },
   "fr": {
     "journal.photo.label": "un cadre photo",
+    "journal.photo.short": "Photo",
     "journal.photo.hint": "Ajoutez une photo de ce cigare au cadre. Appuyez dessus pour la voir de près ; de près, appuyez encore pour la suivante.",
     "journal.photo.empty": "Ajoutez une photo de ce cigare",
     "journal.photo.loading": "La photo arrive",
@@ -169,6 +176,7 @@
   },
   "de": {
     "journal.photo.label": "ein Bilderrahmen",
+    "journal.photo.short": "Foto",
     "journal.photo.hint": "Füg dem Rahmen ein Foto dieser Zigarre hinzu. Drück darauf, um es aus der Nähe zu sehen; aus der Nähe zeigt ein weiterer Druck das nächste Foto.",
     "journal.photo.empty": "Füg ein Foto dieser Zigarre hinzu",
     "journal.photo.loading": "Das Foto ist unterwegs",
@@ -193,6 +201,7 @@
   },
   "ko": {
     "journal.photo.label": "사진 액자",
+    "journal.photo.short": "사진",
     "journal.photo.hint": "액자에 이번 시가 사진을 추가하세요. 누르면 가까이에서 볼 수 있고, 가까이에서 다시 누르면 다음 사진이 나옵니다.",
     "journal.photo.empty": "이번 시가 사진을 추가하세요",
     "journal.photo.loading": "사진을 가져오는 중입니다",
@@ -217,6 +226,7 @@
   },
   "ru": {
     "journal.photo.label": "фоторамка",
+    "journal.photo.short": "Фото",
     "journal.photo.hint": "Добавьте в рамку снимок этой сигары. Нажмите на неё, чтобы рассмотреть поближе; вблизи нажмите ещё раз, чтобы увидеть следующий снимок.",
     "journal.photo.empty": "Добавьте снимок этой сигары",
     "journal.photo.loading": "Снимок уже в пути",
@@ -241,6 +251,7 @@
   },
   "hi": {
     "journal.photo.label": "एक फ़ोटो फ़्रेम",
+    "journal.photo.short": "फ़ोटो",
     "journal.photo.hint": "फ़्रेम में इस सिगार की एक तस्वीर जोड़ें। पास से देखने के लिए इसे दबाएँ; पास से देखते हुए फिर दबाएँ तो अगली तस्वीर आएगी।",
     "journal.photo.empty": "इस सिगार की एक तस्वीर जोड़ें",
     "journal.photo.loading": "तस्वीर आ रही है",
@@ -265,6 +276,7 @@
   },
   "id": {
     "journal.photo.label": "bingkai foto",
+    "journal.photo.short": "Foto",
     "journal.photo.hint": "Tambahkan foto cerutu ini ke bingkai. Tekan untuk melihat dari dekat; dari dekat, tekan lagi untuk foto berikutnya.",
     "journal.photo.empty": "Tambahkan foto cerutu ini",
     "journal.photo.loading": "Fotonya sedang dalam perjalanan",
@@ -289,6 +301,7 @@
   },
   "tr": {
     "journal.photo.label": "bir fotoğraf çerçevesi",
+    "journal.photo.short": "Fotoğraf",
     "journal.photo.hint": "Çerçeveye bu puronun bir fotoğrafını ekleyin. Yakından bakmak için ona basın; yakındayken bir kez daha basınca sıradaki fotoğraf gelir.",
     "journal.photo.empty": "Bu puronun bir fotoğrafını ekleyin",
     "journal.photo.loading": "Fotoğraf yolda",
@@ -313,6 +326,7 @@
   },
   "it": {
     "journal.photo.label": "una cornice per foto",
+    "journal.photo.short": "Foto",
     "journal.photo.hint": "Aggiungi alla cornice una foto di questa fumata. Premila per guardarla da vicino; da vicino, premi di nuovo per la foto successiva.",
     "journal.photo.empty": "Aggiungi una foto di questa fumata",
     "journal.photo.loading": "La foto sta arrivando",

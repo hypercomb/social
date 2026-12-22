@@ -129,7 +129,8 @@ export interface ReachAct {
 export interface ReachNamed {
   readonly label: string
   readonly labelKey?: string
-  readonly aspect?: unknown
+  readonly shortKey?: string
+  readonly aspect?: { readonly part?: string; readonly partKey?: string }
   readonly depth?: string
   readonly role?: DecorRole
 }
@@ -359,9 +360,15 @@ export class ReachLayer {
       handle.dataset['name'] = name
       handle.dataset['route'] = route
       if (portable) handle.dataset['portable'] = ''
+      if (role) handle.dataset['role'] = role
       handle.setAttribute('aria-label', label)
       // Its name, shown on a small tag while the pointer, the keys or a finger are on it.
       handle.dataset['said'] = label
+      // Its short name, drawn under it where the surface names what waits (a
+      // phone): the part it writes, else its own short word, else its label.
+      handle.dataset['tag'] = named?.aspect
+        ? reachSaid(named.aspect.partKey, named.aspect.part ?? label)
+        : reachSaid(named?.shortKey, label)
       handle.setAttribute('aria-describedby', `${this.#id}-${route}`)
       let lift: HTMLElement | null = null
       if (portable) {

@@ -47,7 +47,7 @@
 // is a fade at the state time.
 
 import {
-  EASE, ELEVATION, MOTION, RADIUS, SPACE, TOUCH_MIN_REM,
+  EASE, ELEVATION, MOTION, RADIUS, SMALLEST_TEXT_REM, SPACE, TOUCH_MIN_REM,
   dropEdge, easeCss, focusRing, focusRingCased, fontOf, lookVar, rem, shadow, type Look,
 } from '../../look/journal-look.js'
 import { JOURNAL_FRAME_ID } from '../chrome/chrome-sheet.js'
@@ -73,6 +73,16 @@ export const ACT_CLASS = `${REACH_CLASS}-act`
 export const QUIET_CLASS = `${REACH_CLASS}-quiet`
 /** The writing box the pen opens (scene/writing/), given its ring back. */
 const WRITING_CLASS = 'hc-journal-scene-writing'
+
+/** Worn by the surface while what waits lies in named cells (a phone:
+ *  narrow/narrow-plan.ts), with the cell's size beside it. Each thing's name
+ *  is then always shown, under its cell, not only while it is pointed at. */
+export const NAMED_ATTRIBUTE = 'data-journal-named'
+export const NAMED_CELL = '--hc-journal-cell'
+/** The line a name is set on, of its size. */
+export const NAME_LINE = 1.25
+/** A name under a cell: the smallest text, upright, on one line. */
+const NAME_TYPE = { family: 'sans', size: SMALLEST_TEXT_REM, weight: 500, line: NAME_LINE } as const
 
 const SCOPE = `#${JOURNAL_FRAME_ID}`
 
@@ -119,6 +129,7 @@ ${SCOPE} .${HANDLE_CLASS}[data-pad][data-portable]{cursor:grab}
 ${SCOPE} .${HANDLE_CLASS}:focus-visible,${SCOPE} .${HANDLE_CLASS}[data-held]{${focusRingCased(look)}}
 ${SCOPE} .${HANDLE_CLASS}[data-said]::after{content:attr(data-said);position:absolute;left:50%;bottom:calc(100% + ${rem(SPACE.xs)});transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:14rem;padding:${rem(SPACE.xs)} ${rem(SPACE.sm)};border-radius:${RADIUS.control};background:${lookVar('plate')};color:${lookVar('inkLoud')};font:${fontOf('caption')};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;filter:${outlineShadow('rest', look)};opacity:0;pointer-events:none;transition:opacity ${state} linear}
 ${SCOPE} .${HANDLE_CLASS}[data-said][data-over]::after{opacity:1}
+${SCOPE}[${NAMED_ATTRIBUTE}] .${HANDLE_CLASS}[data-tag]:not([data-route="write"]):not([data-role="header"]):not([data-role="beside-header"])::after,${SCOPE} [${NAMED_ATTRIBUTE}] .${HANDLE_CLASS}[data-tag]:not([data-route="write"]):not([data-role="header"]):not([data-role="beside-header"])::after{content:attr(data-tag);top:max(100%,calc(50% + var(${NAMED_CELL},${touch}) / 2 + ${rem(SPACE.hair)}));bottom:auto;max-width:calc(var(${NAMED_CELL},${touch}) + ${rem(SPACE.xs)});padding:0;border-radius:0;background:none;color:${lookVar('inkLoud')};font:${fontOf(NAME_TYPE)};text-align:center;filter:none;opacity:1}
 ${SCOPE} .${LIFTS_CLASS}{position:absolute;inset:0;z-index:0;pointer-events:none}
 ${SCOPE} .${LIFT_CLASS}{position:absolute;border-radius:${RADIUS.round};background:radial-gradient(closest-side,${shadow(FALL.alpha, look)},${shadow(0, look)});opacity:0;transform:translate(${rem(FALL.x / 3)},${rem(FALL.y / 3)}) scale(.92);transition:opacity ${state} ${arrive},transform ${state} ${arrive}}
 ${SCOPE} .${LIFT_CLASS}[data-up]{opacity:1;transform:translate(${rem(FALL.x)},${rem(FALL.y)}) scale(1.04)}

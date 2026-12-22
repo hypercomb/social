@@ -8065,5 +8065,14 @@
   "journal.writing.line-down": "Bajar",
   "journal.writing.line-up": "Subir",
   "journal.writing.offered": "Sugerencias",
-  "journal.writing.rail": "Añadir a la página"
+  "journal.writing.rail": "Añadir a la página",
+  "journal.ashtray.short": "Cenicero",
+  "journal.band.short": "Anilla",
+  "journal.pen.short": "Pluma",
+  "journal.photo.short": "Foto",
+  "journal.ratings.short": "Notas",
+  "journal.sheaf.short": "Antes",
+  "journal.stamp.short": "Publicar",
+  "journal.tag.short": "Etiqueta",
+  "journal.wax.short": "Lacre"
 }

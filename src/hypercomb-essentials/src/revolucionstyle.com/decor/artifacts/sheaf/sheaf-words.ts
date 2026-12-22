@@ -32,6 +32,7 @@ import { en as ENGLISH } from './words/words.json'
 /** Every key the sheaf says. */
 export const SHEAF_KEYS = Object.freeze({
   label: 'journal.sheaf.label',
+  short: 'journal.sheaf.short',
   hint: 'journal.sheaf.hint',
   slip: 'journal.sheaf.slip',
   empty: 'journal.sheaf.empty',

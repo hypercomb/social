@@ -873,6 +873,7 @@ export const sheafDecor: DecorArtifactV2<typeof SHEAF_SCHEMA> = {
   name: 'sheaf',
   label: sheafEnglish(SHEAF_KEYS.label),
   labelKey: SHEAF_KEYS.label,
+  shortKey: SHEAF_KEYS.short,
   hint: sheafEnglish(SHEAF_KEYS.hint),
   hintKey: SHEAF_KEYS.hint,
   role: 'stack',

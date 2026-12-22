@@ -900,7 +900,7 @@ describe('the photo frame\'s words', () => {
 
   it('say every key the frame uses, every value of every prop, every refusal, and nothing more, all under journal.photo', () => {
     const used = [
-      PHOTO_KEYS.label, PHOTO_KEYS.hint, PHOTO_KEYS.look, PHOTO_KEYS.next, PHOTO_KEYS.choose, PHOTO_KEYS.count,
+      PHOTO_KEYS.label, PHOTO_KEYS.short, PHOTO_KEYS.hint, PHOTO_KEYS.look, PHOTO_KEYS.next, PHOTO_KEYS.choose, PHOTO_KEYS.count,
       ...(['empty', 'loading', 'missing'] as const).map(photoWaitingKey),
       ...PHOTO_MOULDINGS.map(moulding => photoChoiceKey('moulding', moulding)),
       ...PHOTO_SHAPES.map(shape => photoChoiceKey('shape', shape)),

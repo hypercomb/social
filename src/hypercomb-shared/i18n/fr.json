@@ -8065,5 +8065,14 @@
   "journal.writing.line-down": "Descendre",
   "journal.writing.line-up": "Monter",
   "journal.writing.offered": "Suggestions",
-  "journal.writing.rail": "Ajouter à la page"
+  "journal.writing.rail": "Ajouter à la page",
+  "journal.ashtray.short": "Cendrier",
+  "journal.band.short": "Bague",
+  "journal.pen.short": "Stylo",
+  "journal.photo.short": "Photo",
+  "journal.ratings.short": "Notes",
+  "journal.sheaf.short": "Avant",
+  "journal.stamp.short": "Publier",
+  "journal.tag.short": "Étiquette",
+  "journal.wax.short": "Cire"
 }

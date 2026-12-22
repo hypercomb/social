@@ -8065,5 +8065,14 @@
   "journal.writing.line-down": "Giù",
   "journal.writing.line-up": "Su",
   "journal.writing.offered": "Suggerimenti",
-  "journal.writing.rail": "Aggiungi alla pagina"
+  "journal.writing.rail": "Aggiungi alla pagina",
+  "journal.ashtray.short": "Posacenere",
+  "journal.band.short": "Fascetta",
+  "journal.pen.short": "Penna",
+  "journal.photo.short": "Foto",
+  "journal.ratings.short": "Voti",
+  "journal.sheaf.short": "Prima",
+  "journal.stamp.short": "Pubblica",
+  "journal.tag.short": "Etichetta",
+  "journal.wax.short": "Ceralacca"
 }

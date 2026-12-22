@@ -48,6 +48,7 @@ export { WAX_SCHEMA }
 /** Every key it says, in its own fragment (words/words.json). */
 export const WAX_KEYS = Object.freeze({
   label: 'journal.wax.label',
+  short: 'journal.wax.short',
   hint: 'journal.wax.hint',
   press: 'journal.wax.press',
   initials: 'journal.wax.initials',
@@ -298,6 +299,7 @@ export const waxDecor: DecorArtifactV2<typeof WAX_SCHEMA> = Object.freeze({
   name: WAX_WORD,
   label: waxEnglish(WAX_KEYS.label),
   labelKey: WAX_KEYS.label,
+  shortKey: WAX_KEYS.short,
   hint: waxEnglish(WAX_KEYS.hint),
   hintKey: WAX_KEYS.hint,
   role: 'prop' as const,

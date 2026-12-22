@@ -8065,5 +8065,14 @@
   "journal.writing.line-down": "아래로",
   "journal.writing.line-up": "위로",
   "journal.writing.offered": "추천",
-  "journal.writing.rail": "페이지에 추가"
+  "journal.writing.rail": "페이지에 추가",
+  "journal.ashtray.short": "재떨이",
+  "journal.band.short": "밴드",
+  "journal.pen.short": "펜",
+  "journal.photo.short": "사진",
+  "journal.ratings.short": "평점",
+  "journal.sheaf.short": "이전",
+  "journal.stamp.short": "게시",
+  "journal.tag.short": "태그",
+  "journal.wax.short": "봉랍"
 }
