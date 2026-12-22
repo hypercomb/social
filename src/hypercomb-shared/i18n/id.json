@@ -8065,5 +8065,14 @@
   "journal.writing.line-down": "Turun",
   "journal.writing.line-up": "Naik",
   "journal.writing.offered": "Saran",
-  "journal.writing.rail": "Tambahkan ke halaman"
+  "journal.writing.rail": "Tambahkan ke halaman",
+  "journal.ashtray.short": "Asbak",
+  "journal.band.short": "Cincin",
+  "journal.pen.short": "Pena",
+  "journal.photo.short": "Foto",
+  "journal.ratings.short": "Nilai",
+  "journal.sheaf.short": "Dulu",
+  "journal.stamp.short": "Kirim",
+  "journal.tag.short": "Label",
+  "journal.wax.short": "Lilin"
 }

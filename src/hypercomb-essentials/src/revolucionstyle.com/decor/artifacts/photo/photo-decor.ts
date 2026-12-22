@@ -1099,6 +1099,7 @@ export const photoDecor: DecorArtifactV2<typeof PHOTO_SCHEMA> = {
   name: 'photo',
   label: photoEnglish(PHOTO_KEYS.label),
   labelKey: PHOTO_KEYS.label,
+  shortKey: PHOTO_KEYS.short,
   hint: photoEnglish(PHOTO_KEYS.hint),
   hintKey: PHOTO_KEYS.hint,
   role: 'frame',

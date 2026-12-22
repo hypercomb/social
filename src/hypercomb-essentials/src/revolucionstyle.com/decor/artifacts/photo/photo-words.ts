@@ -18,6 +18,7 @@ import type { PhotoMoulding, PhotoShape } from './photo-shape.js'
 /** The keys the frame is named, explained and pressed by. */
 export const PHOTO_KEYS = Object.freeze({
   label: 'journal.photo.label',
+  short: 'journal.photo.short',
   hint: 'journal.photo.hint',
   look: 'journal.photo.act.look',
   next: 'journal.photo.act.next',

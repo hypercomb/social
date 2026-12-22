@@ -100,6 +100,10 @@ export interface NarrowSurface {
   readonly headerHeight?: number
   /** One rem, in CSS pixels; 16 unless the reader chose otherwise. */
   readonly rem?: number
+  /** How tall the line of a name under a thing is drawn, in CSS pixels.
+   *  Given, what waits is laid in NAMED CELLS (see `planNarrow`); left out,
+   *  nothing is named and the rows are the bare ones. */
+  readonly nameTall?: number
 }
 
 /** Where everything goes. */
@@ -110,6 +114,10 @@ export interface NarrowPlan {
    *  the sheet, the pen, then what waits (the rows under the sheet, or the
    *  margins and the rows under the pen). */
   readonly spots: readonly { readonly name: string; readonly spot: NarrowSpot }[]
+  /** Set where what waits lies in named cells: how large a cell is, in CSS
+   *  pixels. A thing's name is drawn under its cell, half a cell below the
+   *  thing's middle. */
+  readonly cell?: number
 }
 
 /** The figures the arrangement is made from. Every length is a share of the
@@ -179,6 +187,19 @@ export const NARROW = Object.freeze({
    *  phone is held (W2-19 rounds 1 and 2: 0.3/0.2 left half of it empty under
    *  the pen; 0.36/0.28 parted the sheet from its header). */
   share: Object.freeze({ before: 0.2, between: 0.4 }),
+  /** NAMED CELLS (2026-12-21, jwize: "make the phone desk pieces bigger and
+   *  labeled"). At least and at most this many to a row; a cell never larger
+   *  than `cellMostRem`; between two cells, and between a thing and its
+   *  name, in rem; the least of the sheet it could have alone that the sheet
+   *  keeps above the cells. */
+  cellRowLeast: 4,
+  cellRowMost: 5,
+  cellMostRem: 5,
+  cellApartRem: 0.5,
+  cellNameGapRem: 0.125,
+  cellSheetLeast: 0.5,
+  /** The spare height, with named cells: before the sheet; under it. */
+  cellShare: Object.freeze({ before: 0.3, underSheet: 0.4 }),
   /** The finger's reach, in rem: the look's own. */
   reachRem: TOUCH_MIN_REM,
   /** The stamp beside the pen, of the pen's width (never narrower than a
@@ -308,6 +329,73 @@ export function planNarrow(surface: NarrowSurface, things: readonly NarrowThing[
   const bodyTop = lineFoot + gap
   const bodyFoot = height - edge
   const body = Math.max(0, bodyFoot - bodyTop)
+
+  // ── named cells ────────────────────────────────────────────────────
+  // What waits lies in cells, as few to a row as leaves the sheet its least,
+  // each thing as large as its cell and its name under it. The sheet keeps
+  // the middle, smaller than alone (a press on it fills the screen with the
+  // page), the pen at its left and the stamp at its right, each in a cell's
+  // height with its name under it.
+  const named = ((): NarrowPlan | null => {
+    const nameTall = surface.nameTall ?? 0
+    if (!(nameTall > 0) || !sheet || !waiting.length) return null
+    const ratio = sheet.shape.y / sheet.shape.x
+    const alone = Math.max(0, Math.min(central, body / ratio))
+    const across = width - 2 * edge
+    const apart = NARROW.cellApartRem * rem
+    const under = NARROW.cellNameGapRem * rem + nameTall
+    for (let perRow = NARROW.cellRowLeast; perRow <= NARROW.cellRowMost; perRow++) {
+      const cell = Math.min(NARROW.cellMostRem * rem, (across - (perRow - 1) * apart) / perRow)
+      if (cell < reach) return null
+      const laid = rowsOf({ count: waiting.length, thing: cell, pitch: cell + apart, rowPitch: cell + under + apart, across: across + 1e-6, perRowMost: perRow })
+      if (!laid) continue
+      const rowsTall = laid.tall + under
+      // Beside the sheet, the pen at its left and the stamp at its right: as
+      // wide as the margin allows, no taller than a cell unless that would
+      // draw it narrower than a finger's reach.
+      const fit = (sheetAt: number): { wide: number; side: number; tools: { thing: NarrowThing; at: -1 | 1; wide: number; tall: number }[] } | null => {
+        const side = (width - sheetAt) / 2 - edge - apart
+        const tools: { thing: NarrowThing; at: -1 | 1; wide: number; tall: number }[] = []
+        for (const [thing, at] of [[pen, -1], [press, 1]] as const) {
+          if (!thing) continue
+          if (side < reach) return null
+          const shape = thing.shape.y / thing.shape.x
+          const wide = Math.min(side, Math.max(reach, cell / shape))
+          tools.push({ thing, at, wide, tall: wide * shape })
+        }
+        return { wide: sheetAt, side, tools }
+      }
+      let sheetWide = Math.min(central, (body - gap - rowsTall) / ratio)
+      let band = fit(sheetWide)
+      // A tool taller than the sheet takes its height from the sheet.
+      const toolsTall = band ? Math.max(0, ...band.tools.map(tool => tool.tall + under)) : 0
+      if (band && toolsTall > sheetWide * ratio) {
+        sheetWide = Math.min(sheetWide, Math.max(0, (body - gap - rowsTall - (toolsTall - sheetWide * ratio)) / ratio))
+        band = fit(sheetWide)
+      }
+      if (!band || !(sheetWide >= alone * NARROW.cellSheetLeast)) continue
+      const sheetTall = sheetWide * ratio
+      const bandTall = Math.max(sheetTall, ...band.tools.map(tool => tool.tall + under))
+      const spare = body - bandTall - gap - rowsTall
+      if (spare < -0.5) continue
+      const placed: { name: string; spot: NarrowSpot }[] = []
+      const bandTop = bodyTop + Math.max(0, spare) * NARROW.cellShare.before
+      const middle = bandTop + bandTall / 2
+      placed.push({ name: sheet.name, spot: { x: width / 2, y: middle, width: sheetWide } })
+      for (const tool of band.tools) {
+        placed.push({ name: tool.thing.name, spot: { x: width / 2 + tool.at * (sheetWide / 2 + apart + band.side / 2), y: middle - under / 2, width: tool.wide } })
+      }
+      const list = waiting
+      const rowsTop = bandTop + bandTall + gap + Math.max(0, spare) * NARROW.cellShare.underSheet
+      list.forEach((each, index) => {
+        const at = laid.places[index]!
+        placed.push({ name: each.name, spot: { x: width / 2 + at.x, y: rowsTop + laid.tall / 2 + at.down, width: reachWidth(each, cell, cell) } })
+      })
+      return { headerLeft, spots: [...spots, ...placed], cell }
+    }
+    return null
+  })()
+  if (named) return named
 
   // The sheet alone, as large as the central share and the height allow;
   // with the pen under it when that costs the sheet little.

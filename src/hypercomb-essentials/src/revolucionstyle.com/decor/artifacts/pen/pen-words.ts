@@ -15,6 +15,7 @@ import type { PenCap, PenInk, PenNib } from './pen-shape.js'
 /** The keys the pen is named and explained by. */
 export const PEN_KEYS = Object.freeze({
   label: 'journal.pen.label',
+  short: 'journal.pen.short',
   hint: 'journal.pen.hint',
 } as const)
 

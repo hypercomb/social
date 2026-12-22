@@ -8065,5 +8065,14 @@
   "journal.writing.line-down": "नीचे",
   "journal.writing.line-up": "ऊपर",
   "journal.writing.offered": "सुझाव",
-  "journal.writing.rail": "पृष्ठ में जोड़ें"
+  "journal.writing.rail": "पृष्ठ में जोड़ें",
+  "journal.ashtray.short": "ऐशट्रे",
+  "journal.band.short": "बैंड",
+  "journal.pen.short": "कलम",
+  "journal.photo.short": "फ़ोटो",
+  "journal.ratings.short": "रेटिंग",
+  "journal.sheaf.short": "पहले",
+  "journal.stamp.short": "पोस्ट",
+  "journal.tag.short": "टैग",
+  "journal.wax.short": "लाख"
 }

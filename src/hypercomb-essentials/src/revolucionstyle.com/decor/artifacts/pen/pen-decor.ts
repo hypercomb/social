@@ -863,6 +863,7 @@ export const penDecor: DecorArtifactV2<typeof PEN_SCHEMA> = {
   name: 'pen',
   label: penEnglish(PEN_KEYS.label),
   labelKey: PEN_KEYS.label,
+  shortKey: PEN_KEYS.short,
   hint: penEnglish(PEN_KEYS.hint),
   hintKey: PEN_KEYS.hint,
   role: 'tool',

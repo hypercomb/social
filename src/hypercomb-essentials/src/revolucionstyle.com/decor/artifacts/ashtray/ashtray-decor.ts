@@ -1263,6 +1263,7 @@ export const ashtrayDecor: DecorArtifactV2<typeof ASHTRAY_SCHEMA> = {
   name: 'ashtray',
   label: ashtrayEnglish(ASHTRAY_KEYS.label),
   labelKey: ASHTRAY_KEYS.label,
+  shortKey: ASHTRAY_KEYS.short,
   hint: ashtrayEnglish(ASHTRAY_KEYS.hint),
   hintKey: ASHTRAY_KEYS.hint,
   role: 'prop',

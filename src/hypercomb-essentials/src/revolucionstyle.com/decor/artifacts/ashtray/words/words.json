@@ -1,6 +1,7 @@
 {
   "en": {
     "journal.ashtray.label": "an ashtray",
+    "journal.ashtray.short": "Ashtray",
     "journal.ashtray.hint": "A heavy ashtray beside the page: the cigar rests across it and its ash falls in as you smoke. Press it to empty the ash. Up close, what it can be made of and how many cigars it can rest are laid out in front of it: choose one.",
     "journal.ashtray.empty": "Empty the ashtray",
     "journal.ashtray.ash.clean": "clean, no ash",
@@ -15,6 +16,7 @@
   },
   "ja": {
     "journal.ashtray.label": "灰皿",
+    "journal.ashtray.short": "灰皿",
     "journal.ashtray.hint": "ページの横に置いた重い灰皿です。葉巻を渡して置くと、吸うにつれて灰がその中に落ちます。押すと灰を捨てます。近くで見ると、選べる素材と葉巻レストの数が手前に並びます。ひとつ選んでください。",
     "journal.ashtray.empty": "灰皿を空にする",
     "journal.ashtray.ash.clean": "灰のない、きれいな状態",
@@ -29,6 +31,7 @@
   },
   "zh": {
     "journal.ashtray.label": "一个烟灰缸",
+    "journal.ashtray.short": "烟灰缸",
     "journal.ashtray.hint": "放在页面旁的厚重烟灰缸：雪茄横放在上面，抽的时候烟灰落进缸里。按一下即可倒掉烟灰。近看时，可选的材质和雪茄托槽的数量会摆在它前面，选一个即可。",
     "journal.ashtray.empty": "倒空烟灰缸",
     "journal.ashtray.ash.clean": "干净，没有烟灰",
@@ -43,6 +46,7 @@
   },
   "es": {
     "journal.ashtray.label": "un cenicero",
+    "journal.ashtray.short": "Cenicero",
     "journal.ashtray.hint": "Un cenicero pesado junto a la página: el puro descansa sobre él y su ceniza cae dentro mientras fumas. Púlsalo para vaciar la ceniza. De cerca, los materiales posibles y cuántos puros puede sostener se disponen delante de él: elige uno.",
     "journal.ashtray.empty": "Vaciar el cenicero",
     "journal.ashtray.ash.clean": "limpio, sin ceniza",
@@ -57,6 +61,7 @@
   },
   "ar": {
     "journal.ashtray.label": "منفضة سيجار",
+    "journal.ashtray.short": "منفضة",
     "journal.ashtray.hint": "منفضة ثقيلة بجانب الصفحة: يستقر السيجار عليها ويسقط رماده فيها وأنت تدخّن. اضغط عليها لتفريغ الرماد. عن قرب، تُعرض أمامها المواد التي يمكن أن تُصنع منها وعدد السيجارات التي تسندها: اختر واحدًا.",
     "journal.ashtray.empty": "تفريغ المنفضة",
     "journal.ashtray.ash.clean": "نظيفة، بلا رماد",
@@ -71,6 +76,7 @@
   },
   "pt": {
     "journal.ashtray.label": "um cinzeiro",
+    "journal.ashtray.short": "Cinzeiro",
     "journal.ashtray.hint": "Um cinzeiro pesado ao lado da página: o charuto descansa sobre ele e a cinza cai dentro enquanto você fuma. Toque nele para esvaziar a cinza. De perto, os materiais possíveis e quantos charutos ele pode apoiar ficam dispostos à frente dele: escolha um.",
     "journal.ashtray.empty": "Esvaziar o cinzeiro",
     "journal.ashtray.ash.clean": "limpo, sem cinza",
@@ -85,6 +91,7 @@
   },
   "fr": {
     "journal.ashtray.label": "un cendrier",
+    "journal.ashtray.short": "Cendrier",
     "journal.ashtray.hint": "Un cendrier lourd à côté de la page : le cigare repose dessus et sa cendre tombe dedans à mesure que vous fumez. Appuyez dessus pour vider la cendre. De près, les matières possibles et le nombre de cigares qu’il peut accueillir sont disposés devant lui : choisissez-en un.",
     "journal.ashtray.empty": "Vider le cendrier",
     "journal.ashtray.ash.clean": "propre, sans cendre",
@@ -99,6 +106,7 @@
   },
   "de": {
     "journal.ashtray.label": "ein Aschenbecher",
+    "journal.ashtray.short": "Aschenbecher",
     "journal.ashtray.hint": "Ein schwerer Aschenbecher neben der Seite: Die Zigarre liegt quer darauf, und ihre Asche fällt beim Rauchen hinein. Drück darauf, um die Asche zu leeren. Aus der Nähe liegen vor ihm die möglichen Materialien und die Zahl der Zigarren, die er aufnehmen kann: Wähl eines aus.",
     "journal.ashtray.empty": "Den Aschenbecher leeren",
     "journal.ashtray.ash.clean": "sauber, ohne Asche",
@@ -113,6 +121,7 @@
   },
   "ko": {
     "journal.ashtray.label": "재떨이",
+    "journal.ashtray.short": "재떨이",
     "journal.ashtray.hint": "페이지 옆에 놓인 묵직한 재떨이입니다. 시가를 걸쳐 두면 피우는 동안 재가 그 안으로 떨어집니다. 누르면 재를 비웁니다. 가까이에서는 고를 수 있는 재질과 받칠 수 있는 시가 수가 앞에 놓입니다. 하나를 고르세요.",
     "journal.ashtray.empty": "재떨이 비우기",
     "journal.ashtray.ash.clean": "재가 없는 깨끗한 상태",
@@ -127,6 +136,7 @@
   },
   "ru": {
     "journal.ashtray.label": "пепельница",
+    "journal.ashtray.short": "Пепельница",
     "journal.ashtray.hint": "Тяжёлая пепельница рядом со страницей: сигара лежит на ней, а пепел падает внутрь, пока вы курите. Нажмите на неё, чтобы высыпать пепел. Вблизи перед ней разложены возможные материалы и число сигар, которые она держит: выберите одно.",
     "journal.ashtray.empty": "Очистить пепельницу",
     "journal.ashtray.ash.clean": "чистая, без пепла",
@@ -141,6 +151,7 @@
   },
   "hi": {
     "journal.ashtray.label": "एक ऐशट्रे",
+    "journal.ashtray.short": "ऐशट्रे",
     "journal.ashtray.hint": "पन्ने के पास रखी एक भारी ऐशट्रे: सिगार उस पर टिकता है और पीते समय उसकी राख उसमें गिरती है। राख खाली करने के लिए इसे दबाएँ। पास से देखने पर, यह किस सामग्री की हो सकती है और कितने सिगार टिका सकती है, यह सब इसके सामने रखा होता है: एक चुनें।",
     "journal.ashtray.empty": "ऐशट्रे खाली करें",
     "journal.ashtray.ash.clean": "साफ़, बिना राख",
@@ -155,6 +166,7 @@
   },
   "id": {
     "journal.ashtray.label": "sebuah asbak",
+    "journal.ashtray.short": "Asbak",
     "journal.ashtray.hint": "Asbak berat di samping halaman: cerutu bersandar di atasnya dan abunya jatuh ke dalam selagi Anda merokok. Tekan untuk membuang abunya. Dari dekat, pilihan bahan dan jumlah cerutu yang bisa disandarkan ditata di depannya: pilih salah satu.",
     "journal.ashtray.empty": "Kosongkan asbak",
     "journal.ashtray.ash.clean": "bersih, tanpa abu",
@@ -169,6 +181,7 @@
   },
   "tr": {
     "journal.ashtray.label": "bir kül tablası",
+    "journal.ashtray.short": "Küllük",
     "journal.ashtray.hint": "Sayfanın yanında ağır bir kül tablası: puro üzerine yaslanır ve siz içtikçe külü içine düşer. Külü boşaltmak için ona basın. Yakından bakınca, yapılabileceği malzemeler ve kaç puro taşıyabileceği önüne dizilir: birini seçin.",
     "journal.ashtray.empty": "Kül tablasını boşalt",
     "journal.ashtray.ash.clean": "temiz, külsüz",
@@ -183,6 +196,7 @@
   },
   "it": {
     "journal.ashtray.label": "un posacenere",
+    "journal.ashtray.short": "Posacenere",
     "journal.ashtray.hint": "Un posacenere pesante accanto alla pagina: il sigaro vi si appoggia e la cenere ci cade dentro mentre fumi. Premilo per svuotare la cenere. Da vicino, i materiali possibili e quanti sigari può reggere sono disposti davanti a lui: scegline uno.",
     "journal.ashtray.empty": "Svuota il posacenere",
     "journal.ashtray.ash.clean": "pulito, senza cenere",

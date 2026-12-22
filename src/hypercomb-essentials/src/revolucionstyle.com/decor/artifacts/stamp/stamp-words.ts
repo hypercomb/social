@@ -37,6 +37,7 @@ import { en as ENGLISH } from './words/words.json'
 /** Every key the stamp says, but the card's (stamp-press.ts STAMP_CARD_KEYS). */
 export const STAMP_KEYS = Object.freeze({
   label: 'journal.stamp.label',
+  short: 'journal.stamp.short',
   hint: 'journal.stamp.hint',
   wood: (wood: string): string => `journal.stamp.wood.${wood}`,
   open: 'journal.stamp.act.open',

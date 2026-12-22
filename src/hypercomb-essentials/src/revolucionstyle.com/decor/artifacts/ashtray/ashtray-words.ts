@@ -14,6 +14,7 @@ import type { AshtrayMade, AshtrayRests } from './ashtray-shape.js'
 /** The keys the ashtray is named and explained by, and its one act. */
 export const ASHTRAY_KEYS = Object.freeze({
   label: 'journal.ashtray.label',
+  short: 'journal.ashtray.short',
   hint: 'journal.ashtray.hint',
   empty: 'journal.ashtray.empty',
   clean: 'journal.ashtray.ash.clean',

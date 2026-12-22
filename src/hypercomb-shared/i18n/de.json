@@ -8065,5 +8065,14 @@
   "journal.writing.line-down": "Nach unten",
   "journal.writing.line-up": "Nach oben",
   "journal.writing.offered": "Vorschläge",
-  "journal.writing.rail": "Zur Seite hinzufügen"
+  "journal.writing.rail": "Zur Seite hinzufügen",
+  "journal.ashtray.short": "Aschenbecher",
+  "journal.band.short": "Bauchbinde",
+  "journal.pen.short": "Füller",
+  "journal.photo.short": "Foto",
+  "journal.ratings.short": "Wertung",
+  "journal.sheaf.short": "Früher",
+  "journal.stamp.short": "Posten",
+  "journal.tag.short": "Anhänger",
+  "journal.wax.short": "Siegel"
 }

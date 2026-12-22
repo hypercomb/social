@@ -8065,5 +8065,14 @@
   "journal.writing.line-down": "Ниже",
   "journal.writing.line-up": "Выше",
   "journal.writing.offered": "Подсказки",
-  "journal.writing.rail": "Добавить на страницу"
+  "journal.writing.rail": "Добавить на страницу",
+  "journal.ashtray.short": "Пепельница",
+  "journal.band.short": "Бант",
+  "journal.pen.short": "Ручка",
+  "journal.photo.short": "Фото",
+  "journal.ratings.short": "Оценки",
+  "journal.sheaf.short": "Ранее",
+  "journal.stamp.short": "Отправить",
+  "journal.tag.short": "Бирка",
+  "journal.wax.short": "Сургуч"
 }

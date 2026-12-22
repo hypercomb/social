@@ -77,6 +77,7 @@ export type BandProps = DecorPropsOf<typeof BAND_SCHEMA>
 /** Every key it says, in its own fragment (words/words.json). */
 export const BAND_KEYS = Object.freeze({
   label: 'journal.band.label',
+  short: 'journal.band.short',
   hint: 'journal.band.hint',
   turn: 'journal.band.turn',
   said: 'journal.band.said',
@@ -513,6 +514,7 @@ export const bandDecor: DecorArtifactV2<typeof BAND_SCHEMA> = Object.freeze({
   name: BAND_WORD,
   label: bandEnglish(BAND_KEYS.label),
   labelKey: BAND_KEYS.label,
+  shortKey: BAND_KEYS.short,
   hint: bandEnglish(BAND_KEYS.hint),
   hintKey: BAND_KEYS.hint,
   role: 'prop' as const,

@@ -8065,5 +8065,14 @@
   "journal.writing.line-down": "إلى أسفل",
   "journal.writing.line-up": "إلى أعلى",
   "journal.writing.offered": "اقتراحات",
-  "journal.writing.rail": "أضف إلى الصفحة"
+  "journal.writing.rail": "أضف إلى الصفحة",
+  "journal.ashtray.short": "منفضة",
+  "journal.band.short": "خاتم",
+  "journal.pen.short": "قلم",
+  "journal.photo.short": "صورة",
+  "journal.ratings.short": "التقييم",
+  "journal.sheaf.short": "السابق",
+  "journal.stamp.short": "نشر",
+  "journal.tag.short": "بطاقة",
+  "journal.wax.short": "شمع"
 }

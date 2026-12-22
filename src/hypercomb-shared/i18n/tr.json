@@ -8065,5 +8065,14 @@
   "journal.writing.line-down": "Aşağı",
   "journal.writing.line-up": "Yukarı",
   "journal.writing.offered": "Öneriler",
-  "journal.writing.rail": "Sayfaya ekle"
+  "journal.writing.rail": "Sayfaya ekle",
+  "journal.ashtray.short": "Küllük",
+  "journal.band.short": "Yüzük",
+  "journal.pen.short": "Kalem",
+  "journal.photo.short": "Fotoğraf",
+  "journal.ratings.short": "Puanlar",
+  "journal.sheaf.short": "Önceki",
+  "journal.stamp.short": "Paylaş",
+  "journal.tag.short": "Etiket",
+  "journal.wax.short": "Mühür"
 }

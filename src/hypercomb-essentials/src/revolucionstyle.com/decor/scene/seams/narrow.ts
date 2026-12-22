@@ -31,6 +31,8 @@
 // characterisation specs hold it there.
 
 import { planNarrow, isNarrow, type NarrowThing } from '../narrow/narrow-plan.js'
+import { SMALLEST_TEXT_REM } from '../../look/journal-look.js'
+import { NAMED_ATTRIBUTE, NAMED_CELL, NAME_LINE } from '../reach/reach-sheet.js'
 import type { SceneArrangement, ScenePlacement, SceneRoom } from './layout.js'
 
 export interface SceneNarrow {
@@ -45,13 +47,28 @@ function remPx(): number {
   return Number.isFinite(size) && size > 0 ? size : 16
 }
 
+/** The surface says whether what waits lies in named cells, and how large a
+ *  cell is: the reach layer draws each thing's name under its cell. */
+function named(host: HTMLElement, cell: number | undefined): void {
+  if (typeof host.setAttribute !== 'function' || !host.style) return
+  if (cell && cell > 0) {
+    host.setAttribute(NAMED_ATTRIBUTE, '')
+    host.style.setProperty(NAMED_CELL, `${Math.round(cell * 100) / 100}px`)
+  } else if (host.hasAttribute(NAMED_ATTRIBUTE)) {
+    host.removeAttribute(NAMED_ATTRIBUTE)
+    host.style.removeProperty(NAMED_CELL)
+  }
+}
+
 export const sceneNarrow: SceneNarrow = {
   arrange(arrangement, room) {
     // Only the room, and only a room with a shelf: a lone artifact fills
     // the surface as the layout gave it.
-    if (room.stage.framing !== 'room' || !arrangement.shelved) return arrangement
     const width = room.host.clientWidth, height = room.host.clientHeight
-    if (!isNarrow(width, height)) return arrangement
+    if (room.stage.framing !== 'room' || !arrangement.shelved || !isNarrow(width, height)) {
+      named(room.host, undefined)
+      return arrangement
+    }
 
     // Everything the layout placed, in the order it placed them, and then
     // anything on the stage it did not, so nothing is left where it was.
@@ -67,14 +84,17 @@ export const sceneNarrow: SceneNarrow = {
     }
 
     const header = room.header
+    const rem = remPx()
     const plan = planNarrow({
       width,
       height,
       headerTop: header.offsetTop,
       headerWidth: header.offsetWidth,
       headerHeight: header.offsetHeight,
-      rem: remPx(),
+      rem,
+      nameTall: SMALLEST_TEXT_REM * NAME_LINE * rem,
     }, things)
+    named(room.host, plan?.cell)
     if (!plan) return arrangement
 
     const planned = new Set(plan.spots.map(each => each.name))

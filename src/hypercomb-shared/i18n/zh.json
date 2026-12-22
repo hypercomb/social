@@ -8065,5 +8065,14 @@
   "journal.writing.line-down": "下移",
   "journal.writing.line-up": "上移",
   "journal.writing.offered": "建议",
-  "journal.writing.rail": "添加到页面"
+  "journal.writing.rail": "添加到页面",
+  "journal.ashtray.short": "烟灰缸",
+  "journal.band.short": "雪茄标",
+  "journal.pen.short": "钢笔",
+  "journal.photo.short": "照片",
+  "journal.ratings.short": "评分",
+  "journal.sheaf.short": "往期",
+  "journal.stamp.short": "发布",
+  "journal.tag.short": "标签",
+  "journal.wax.short": "火漆"
 }

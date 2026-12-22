@@ -1,6 +1,7 @@
 {
   "en": {
     "journal.pen.label": "a fountain pen",
+    "journal.pen.short": "Pen",
     "journal.pen.hint": "Press the pen to write with it. Up close, press its ink, its nib or its cap to change them.",
     "journal.pen.ink.sepia": "sepia ink",
     "journal.pen.ink.blue-black": "blue-black ink",
@@ -18,6 +19,7 @@
   },
   "ja": {
     "journal.pen.label": "万年筆",
+    "journal.pen.short": "ペン",
     "journal.pen.hint": "ペンを押すと、そのペンで書き始めます。近くで見ているときは、インク、ペン先、キャップを押すと変えられます。",
     "journal.pen.ink.sepia": "セピアのインク",
     "journal.pen.ink.blue-black": "ブルーブラックのインク",
@@ -35,6 +37,7 @@
   },
   "zh": {
     "journal.pen.label": "一支钢笔",
+    "journal.pen.short": "钢笔",
     "journal.pen.hint": "按一下钢笔，就用它书写。近看时，按墨水、笔尖或笔帽，可以更换它们。",
     "journal.pen.ink.sepia": "棕褐色墨水",
     "journal.pen.ink.blue-black": "蓝黑墨水",
@@ -52,6 +55,7 @@
   },
   "es": {
     "journal.pen.label": "una pluma estilográfica",
+    "journal.pen.short": "Pluma",
     "journal.pen.hint": "Pulsa la pluma para escribir con ella. De cerca, pulsa su tinta, su plumín o su capuchón para cambiarlos.",
     "journal.pen.ink.sepia": "tinta sepia",
     "journal.pen.ink.blue-black": "tinta azul negra",
@@ -69,6 +73,7 @@
   },
   "ar": {
     "journal.pen.label": "قلم حبر",
+    "journal.pen.short": "قلم",
     "journal.pen.hint": "اضغط على القلم لتكتب به. عن قرب، اضغط على حبره أو سنّه أو غطائه لتغييرها.",
     "journal.pen.ink.sepia": "حبر بلون السيبيا",
     "journal.pen.ink.blue-black": "حبر أزرق مسودّ",
@@ -86,6 +91,7 @@
   },
   "pt": {
     "journal.pen.label": "uma caneta-tinteiro",
+    "journal.pen.short": "Caneta",
     "journal.pen.hint": "Pressione a caneta para escrever com ela. De perto, pressione a tinta, a pena ou a tampa para trocá-las.",
     "journal.pen.ink.sepia": "tinta sépia",
     "journal.pen.ink.blue-black": "tinta azul-preta",
@@ -103,6 +109,7 @@
   },
   "fr": {
     "journal.pen.label": "un stylo-plume",
+    "journal.pen.short": "Stylo",
     "journal.pen.hint": "Appuyez sur le stylo pour écrire avec. De près, appuyez sur son encre, sa plume ou son capuchon pour les changer.",
     "journal.pen.ink.sepia": "encre sépia",
     "journal.pen.ink.blue-black": "encre bleu-noir",
@@ -120,6 +127,7 @@
   },
   "de": {
     "journal.pen.label": "ein Füllfederhalter",
+    "journal.pen.short": "Füller",
     "journal.pen.hint": "Auf den Füller drücken, um mit ihm zu schreiben. Aus der Nähe auf Tinte, Feder oder Kappe drücken, um sie zu wechseln.",
     "journal.pen.ink.sepia": "Sepiatinte",
     "journal.pen.ink.blue-black": "blauschwarze Tinte",
@@ -137,6 +145,7 @@
   },
   "ko": {
     "journal.pen.label": "만년필",
+    "journal.pen.short": "펜",
     "journal.pen.hint": "펜을 누르면 그 펜으로 씁니다. 가까이에서는 잉크, 펜촉, 뚜껑을 누르면 바꿀 수 있습니다.",
     "journal.pen.ink.sepia": "세피아 잉크",
     "journal.pen.ink.blue-black": "블루블랙 잉크",
@@ -154,6 +163,7 @@
   },
   "ru": {
     "journal.pen.label": "перьевая ручка",
+    "journal.pen.short": "Ручка",
     "journal.pen.hint": "Нажмите на ручку, чтобы писать ею. Вблизи нажмите на чернила, перо или колпачок, чтобы сменить их.",
     "journal.pen.ink.sepia": "чернила цвета сепии",
     "journal.pen.ink.blue-black": "сине-чёрные чернила",
@@ -171,6 +181,7 @@
   },
   "hi": {
     "journal.pen.label": "एक फ़ाउंटेन पेन",
+    "journal.pen.short": "कलम",
     "journal.pen.hint": "इससे लिखने के लिए पेन दबाएँ। पास से देखते समय स्याही, निब या ढक्कन बदलने के लिए उसे दबाएँ।",
     "journal.pen.ink.sepia": "सीपिया स्याही",
     "journal.pen.ink.blue-black": "नीली-काली स्याही",
@@ -188,6 +199,7 @@
   },
   "id": {
     "journal.pen.label": "sebuah pena tinta",
+    "journal.pen.short": "Pena",
     "journal.pen.hint": "Tekan pena untuk menulis dengannya. Dari dekat, tekan tintanya, mata penanya, atau tutupnya untuk menggantinya.",
     "journal.pen.ink.sepia": "tinta sepia",
     "journal.pen.ink.blue-black": "tinta biru kehitaman",
@@ -205,6 +217,7 @@
   },
   "tr": {
     "journal.pen.label": "bir dolma kalem",
+    "journal.pen.short": "Kalem",
     "journal.pen.hint": "Yazmak için kaleme basın. Yakından bakarken mürekkebine, ucuna ya da kapağına basarak onları değiştirin.",
     "journal.pen.ink.sepia": "sepya mürekkep",
     "journal.pen.ink.blue-black": "mavi-siyah mürekkep",
@@ -222,6 +235,7 @@
   },
   "it": {
     "journal.pen.label": "una penna stilografica",
+    "journal.pen.short": "Penna",
     "journal.pen.hint": "Premi la penna per scrivere con essa. Da vicino, premi l’inchiostro, il pennino o il cappuccio per cambiarli.",
     "journal.pen.ink.sepia": "inchiostro seppia",
     "journal.pen.ink.blue-black": "inchiostro blu-nero",

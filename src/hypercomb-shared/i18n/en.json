@@ -8040,5 +8040,14 @@
   "journal.writing.line-down": "Move down",
   "journal.writing.line-up": "Move up",
   "journal.writing.offered": "Suggestions",
-  "journal.writing.rail": "Add to the page"
+  "journal.writing.rail": "Add to the page",
+  "journal.ashtray.short": "Ashtray",
+  "journal.band.short": "Band",
+  "journal.pen.short": "Pen",
+  "journal.photo.short": "Photo",
+  "journal.ratings.short": "Ratings",
+  "journal.sheaf.short": "Earlier",
+  "journal.stamp.short": "Post",
+  "journal.tag.short": "Tag",
+  "journal.wax.short": "Wax"
 }
