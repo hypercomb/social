@@ -8112,5 +8112,19 @@
   "journal.pages.question.strength": "Какой она была крепости?",
   "journal.pages.question.timepiece": "Сколько она длилась?",
   "journal.pages.question.vitola": "Какой формы и размера она была?",
-  "journal.pages.question.wrapper": "Какой у неё был покровный лист?"
+  "journal.pages.question.wrapper": "Какой у неё был покровный лист?",
+  "journal.pages.entries": "Мои записи",
+  "journal.pages.entries.none": "Ваши записи появятся здесь, как только вы напишете первую.",
+  "journal.pages.keep": "Оставить",
+  "journal.pages.new": "Новая запись",
+  "journal.pages.posted": "Опубликовано",
+  "journal.pages.remove": "Удалить",
+  "journal.pages.remove.ask": "Удалить «{title}»?",
+  "journal.pages.remove.posted": "«{title}» опубликована. После удаления её не увидит никто.",
+  "journal.pages.remove.stayed": "Не удалось снять «{title}» с публикации, поэтому запись осталась. Попробуйте чуть позже.",
+  "journal.pages.removed": "«{title}» удалена.",
+  "journal.pages.stays.device": "Ваши записи хранятся на этом устройстве.",
+  "journal.pages.stays.visit": "Этот браузер ничего не сохраняет: записи останутся только до закрытия страницы.",
+  "journal.pages.undo": "Вернуть",
+  "journal.pages.untitled": "Без названия"
 }

@@ -8109,5 +8109,19 @@
   "journal.pages.question.strength": "強さはどうでしたか。",
   "journal.pages.question.timepiece": "どのくらい続きましたか。",
   "journal.pages.question.vitola": "形と大きさは？",
-  "journal.pages.question.wrapper": "ラッパーは何でしたか。"
+  "journal.pages.question.wrapper": "ラッパーは何でしたか。",
+  "journal.pages.entries": "自分の記録",
+  "journal.pages.entries.none": "書いた記録はここに集まります。",
+  "journal.pages.keep": "残す",
+  "journal.pages.new": "新しい記録",
+  "journal.pages.posted": "公開中",
+  "journal.pages.remove": "削除",
+  "journal.pages.remove.ask": "「{title}」を削除しますか？",
+  "journal.pages.remove.posted": "「{title}」は公開中です。削除すると、公開も取り消されます。",
+  "journal.pages.remove.stayed": "「{title}」の公開を取り消せなかったため、残しました。少ししてからもう一度お試しください。",
+  "journal.pages.removed": "「{title}」を削除しました。",
+  "journal.pages.stays.device": "記録はこの端末に保存されます。",
+  "journal.pages.stays.visit": "このブラウザでは保存できないため、記録はページを閉じるまでしか残りません。",
+  "journal.pages.undo": "元に戻す",
+  "journal.pages.untitled": "無題"
 }

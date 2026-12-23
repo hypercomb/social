@@ -118,6 +118,7 @@ import { chromeSheet, paintFrame } from '../chrome/chrome-sheet.js'
 import { takeEscape } from '../reach/reach-escape.js'
 import { sceneService } from '../scene-host.js'
 import { journalDoorRefuses } from '../../../journal/door/door-reads.js'
+import { openEntries, type OpenEntry } from '../../../journal/entry/entry-open.js'
 import { journalSubWordEffect, sceneEnglish, type JournalSubWordAsked } from '../sub-words.js'
 import { en as SCENE_ENGLISH } from '../words/words.json'
 
@@ -200,6 +201,8 @@ export interface SceneSetting {
   /** What the entry in progress at `room` holds beside its words: its marks,
    *  its pictures, the reach it is posted at. */
   holds(room: readonly string[]): ReadonlyMap<string, readonly DecorValue[]>
+  /** Take one value out of what the entry holds under a word, and keep that. */
+  takesOff(room: readonly string[], word: string, value: DecorValue): void
   /** Be told when any of it changes. Answers the way to stop. */
   hears(room: readonly string[], change: () => void): () => void
 }
@@ -556,10 +559,10 @@ function fieldsWith(journal: Readonly<Record<string, unknown>>, values: Readonly
 /** What the entry at `room` holds, by draft word: its answers under each
  *  aspect word, each mark under `rating:<word>`, and its cigar, minutes and
  *  photos under their own names. Nothing for a tile that is not an entry. */
-async function heldIn(room: readonly string[]): Promise<{ held: Map<string, DecorValue[]>; sig: string | null }> {
+async function heldIn(room: readonly string[] | null): Promise<{ held: Map<string, DecorValue[]>; sig: string | null }> {
   const held = new Map<string, DecorValue[]>()
   const store = sceneService<EntryStoreShape>(JOURNAL_STORE_KEY)
-  if (!store || !room.length) return { held, sig: null }
+  if (!store || !room?.length) return { held, sig: null }
   let read: Awaited<ReturnType<EntryStoreShape['read']>>
   try { read = await store.read(room) } catch { return { held, sig: null } }
   if (read.from !== 'journal') return { held, sig: null }
@@ -575,18 +578,28 @@ async function heldIn(room: readonly string[]): Promise<{ held: Map<string, Deco
 /** Keep the draft's own fields on the entry at `room`, once it has stood
  *  unchanged for a moment: never onto an entry read before a keep of its
  *  words landed, which would put the older words back. */
-async function keepIn(room: readonly string[], values: ReadonlyMap<string, readonly DecorValue[]>): Promise<void> {
+async function keepIn(opened: OpenEntry, values: ReadonlyMap<string, readonly DecorValue[]>): Promise<void> {
   if (journalDoorRefuses('keep')) return
   const store = sceneService<EntryStoreShape>(JOURNAL_STORE_KEY)
-  if (!store || !room.length) return
-  let read = await store.read(room)
+  if (!store || !opened.home.length) return
+  let room = opened.entry
+  let read: Awaited<ReturnType<EntryStoreShape['read']>> = room ? await store.read(room) : { from: 'none' }
+  if (read.from === 'unread') return
+  if (read.from !== 'journal') {
+    // The first thing kept makes the entry (D-51); letting go of what was never kept makes none.
+    if (![...values.values()].some(held => held.length)) return
+    room = await openEntries.make(opened)
+    if (!room) return
+    read = await store.read(room)
+  }
+  if (!room) return
   for (let look = 0; look < ENTRY_LOOKS; look++) {
     if (read.from !== 'journal') return
     await pause(ENTRY_QUIET_MS)
     const now = await store.read(room)
     if (now.from === 'journal' && now.sig === read.sig) {
       const fields = fieldsWith(now.journal as unknown as Record<string, unknown>, values)
-      if (fields) await store.keep(room, { fields: fields as never })
+      if (fields && (await store.keep(room, { fields: fields as never })).ok) openEntries.kept(room)
       return
     }
     read = now
@@ -638,12 +651,13 @@ function entryDraft(room: readonly string[]): EntryDraft {
   const flush = (): void => {
     timer = null
     if (!owed.size) return
+    const opened = openEntries.at(route)
     const words = [...owed]
     const values = new Map(words.map(word => [word, [...(held.get(word) ?? [])]] as const))
     owed.clear()
     for (const word of words) keepingWords.add(word)
     keeping = keeping
-      .then(() => keepIn(route, values))
+      .then(() => keepIn(opened, values))
       .catch(error => { console.warn('[journal-scene] the entry could not be kept:', error) })
       .finally(() => { for (const word of words) keepingWords.delete(word) })
   }
@@ -670,8 +684,9 @@ function entryDraft(room: readonly string[]): EntryDraft {
     return false
   }
   const refresh = (): void => {
-    void heldIn(route).then(({ held: read, sig }) => {
-      if (stopped) return
+    let opened: OpenEntry
+    void openEntries.settle(route).then(() => heldIn((opened = openEntries.at(route)).entry)).then(({ held: read, sig }) => {
+      if (stopped || openEntries.at(route) !== opened) return
       for (const [word, values] of read) if (!guarded(word, sig)) put(word, values, false)
       // What the entry held and holds no more (a line taken off the page)
       // is let go, unless it was set here since.
@@ -681,6 +696,20 @@ function entryDraft(room: readonly string[]): EntryDraft {
     }).catch(() => undefined)
   }
   refresh()
+  const unhear = openEntries.hears(route, {
+    // What was set is kept on the entry it was set on.
+    leaving: () => { if (timer) { clearTimeout(timer); flush() } },
+    turned: () => {
+      const had = [...held.keys()]
+      held.clear()
+      touched.clear()
+      keepingWords.clear()
+      fromEntry = new Set()
+      entrySig = null
+      for (const word of had) told(word)
+      refresh()
+    },
+  })
 
   return {
     route: route.join('/'),
@@ -704,6 +733,7 @@ function entryDraft(room: readonly string[]): EntryDraft {
       stopped = true
       // What was set is still kept: the participant set it.
       if (timer) { clearTimeout(timer); flush() }
+      unhear()
       listeners.clear()
     },
   }
@@ -802,15 +832,15 @@ export const sceneSetting: SceneSetting = {
       draft.set(word, decision.chosen ? [value] : [])
       // A naming aspect's answer names the entry's cigar where it is a
       // cigar's record (the document's `cigar` field, CT5).
-      if (SIGNATURE.test(value)) draft.set(ENTRY_CIGAR, decision.chosen ? [value] : [])
+      if (!decision.chosen || SIGNATURE.test(value)) draft.set(ENTRY_CIGAR, decision.chosen ? [value] : [])
     } else if (decision.chosen) draft.add(word, value)
     else draft.remove(word, value)
   },
 
   posted: (room, posted) => {
-    const route = names(room).join('/')
+    const route = names(openEntries.homeOf(room)).join('/')
     if (!route) return
-    const draft = drafting?.route === route ? drafting : here().join('/') === route ? draftOf(room) : null
+    const draft = drafting?.route === route ? drafting : here().join('/') === route ? draftOf(names(openEntries.homeOf(room))) : null
     draft?.set(DECOR_POSTED_WORD, posted ? [posted] : [])
   },
 
@@ -847,6 +877,8 @@ export const sceneSetting: SceneSetting = {
   enters: (depth, word) => enter(depth, undefined, word),
 
   holds: room => draftOf(room).all(),
+
+  takesOff: (room, word, value) => { if (!journalDoorRefuses('keep')) draftOf(room).remove(word, value) },
 
   hears: (room, change) => {
     const one = { route: names(room).join('/'), change }

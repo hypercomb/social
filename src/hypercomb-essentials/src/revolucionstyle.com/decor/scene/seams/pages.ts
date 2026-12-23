@@ -24,12 +24,13 @@ import { JournalPages, type PagesKept, type PagesRoom } from '../pages/journal-p
 import { pagesReader } from '../pages/pages-hear.js'
 import { pagesQuestion } from '../pages/pages-words.js'
 import { sceneService } from '../scene-host.js'
+import { sceneEntries } from './entries.js'
 import { sceneSetting } from './setting.js'
 
 export type ScenePagesView = Pick<JournalPages, 'changed' | 'back' | 'edit' | 'rest' | 'drop'>
 export type { PagesChoice as ScenePagesChoice, PagesThing as ScenePagesThing } from '../pages/journal-pages.js'
 /** What the scene hands the views; the seam answers the rest itself. */
-export type ScenePagesRoom = Omit<PagesRoom, 'writes' | 'everyone' | 'hear' | 'place' | 'kept' | 'picture' | 'watch'> & { readonly at: readonly string[] }
+export type ScenePagesRoom = Omit<PagesRoom, 'writes' | 'everyone' | 'hear' | 'place' | 'kept' | 'picture' | 'watch' | 'entries' | 'takeOff'> & { readonly reading: () => Promise<unknown>; readonly at: readonly string[] }
 
 export interface ScenePages {
   /** Whether a surface this size shows the pages rather than the room. */
@@ -99,6 +100,14 @@ export const scenePages: ScenePages = {
       kept: () => kept(room.at),
       picture,
       watch: change => sceneSetting.hears(room.at, change),
+      takeOff: sig => sceneSetting.takesOff(room.at, JOURNAL_ENTRY_FIELDS.photos, sig),
+      entries: sceneEntries.at(room.at) ? {
+        list: () => sceneEntries.list(room.at),
+        open: async entry => { await sceneEntries.open(room.at, entry); await room.reading() },
+        remove: entry => sceneEntries.remove(room.at, entry),
+        restore: gone => sceneEntries.restore(gone),
+        stays: () => sceneEntries.stays(),
+      } : undefined,
       writes: !journalDoorRefuses('write'),
       everyone: (parent, write) => everyone(parent, room.at, write),
       hear: async typed => {

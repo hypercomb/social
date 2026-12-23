@@ -8112,5 +8112,19 @@
   "journal.pages.question.strength": "Seberapa kuat?",
   "journal.pages.question.timepiece": "Berapa lama habisnya?",
   "journal.pages.question.vitola": "Apa bentuk dan ukurannya?",
-  "journal.pages.question.wrapper": "Apa pembungkus luarnya?"
+  "journal.pages.question.wrapper": "Apa pembungkus luarnya?",
+  "journal.pages.entries": "Catatan saya",
+  "journal.pages.entries.none": "Catatan Anda terkumpul di sini setelah Anda menulisnya.",
+  "journal.pages.keep": "Simpan",
+  "journal.pages.new": "Catatan baru",
+  "journal.pages.posted": "Diterbitkan",
+  "journal.pages.remove": "Hapus",
+  "journal.pages.remove.ask": "Hapus “{title}”?",
+  "journal.pages.remove.posted": "“{title}” sudah diterbitkan. Menghapusnya juga menariknya dari semua orang.",
+  "journal.pages.remove.stayed": "“{title}” tidak dapat ditarik, jadi tetap disimpan. Coba lagi sebentar lagi.",
+  "journal.pages.removed": "“{title}” dihapus.",
+  "journal.pages.stays.device": "Catatan Anda disimpan di perangkat ini.",
+  "journal.pages.stays.visit": "Peramban ini tidak menyimpan apa pun, jadi catatan Anda hanya bertahan sampai halaman ditutup.",
+  "journal.pages.undo": "Urungkan",
+  "journal.pages.untitled": "Tanpa judul"
 }

@@ -8112,5 +8112,19 @@
   "journal.pages.question.strength": "¿Qué fuerza tenía?",
   "journal.pages.question.timepiece": "¿Cuánto duró?",
   "journal.pages.question.vitola": "¿Qué forma y tamaño tenía?",
-  "journal.pages.question.wrapper": "¿Qué capa llevaba?"
+  "journal.pages.question.wrapper": "¿Qué capa llevaba?",
+  "journal.pages.entries": "Mis entradas",
+  "journal.pages.entries.none": "Tus entradas se reúnen aquí cuando escribas una.",
+  "journal.pages.keep": "Conservar",
+  "journal.pages.new": "Nueva entrada",
+  "journal.pages.posted": "Publicada",
+  "journal.pages.remove": "Quitar",
+  "journal.pages.remove.ask": "¿Quitar «{title}»?",
+  "journal.pages.remove.posted": "«{title}» está publicada. Al quitarla, también dejará de estar a la vista de todos.",
+  "journal.pages.remove.stayed": "No se pudo retirar «{title}», así que se conservó. Inténtalo de nuevo en un momento.",
+  "journal.pages.removed": "«{title}» se quitó.",
+  "journal.pages.stays.device": "Tus entradas se guardan en este dispositivo.",
+  "journal.pages.stays.visit": "Este navegador no guarda nada: tus entradas durarán solo hasta que cierres la página.",
+  "journal.pages.undo": "Deshacer",
+  "journal.pages.untitled": "Sin título"
 }

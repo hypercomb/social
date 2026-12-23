@@ -8087,5 +8087,19 @@
   "journal.pages.question.strength": "How strong was it?",
   "journal.pages.question.timepiece": "How long did it last?",
   "journal.pages.question.vitola": "What shape and size was it?",
-  "journal.pages.question.wrapper": "What wrapper did it have?"
+  "journal.pages.question.wrapper": "What wrapper did it have?",
+  "journal.pages.entries": "My entries",
+  "journal.pages.entries.none": "Your entries gather here once you write one.",
+  "journal.pages.keep": "Keep it",
+  "journal.pages.new": "New entry",
+  "journal.pages.posted": "Published",
+  "journal.pages.remove": "Remove",
+  "journal.pages.remove.ask": "Remove “{title}”?",
+  "journal.pages.remove.posted": "“{title}” is published. Removing it also takes it back from everyone.",
+  "journal.pages.remove.stayed": "“{title}” could not be taken back, so it was kept. Try again in a moment.",
+  "journal.pages.removed": "“{title}” was removed.",
+  "journal.pages.stays.device": "Your entries are saved on this device.",
+  "journal.pages.stays.visit": "This browser is not saving anything, so your entries last only until you close the page.",
+  "journal.pages.undo": "Undo",
+  "journal.pages.untitled": "Untitled"
 }

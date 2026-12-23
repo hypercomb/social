@@ -8112,5 +8112,19 @@
   "journal.pages.question.strength": "Sertliği nasıldı?",
   "journal.pages.question.timepiece": "Ne kadar sürdü?",
   "journal.pages.question.vitola": "Şekli ve boyutu neydi?",
-  "journal.pages.question.wrapper": "Sargısı neydi?"
+  "journal.pages.question.wrapper": "Sargısı neydi?",
+  "journal.pages.entries": "Kayıtlarım",
+  "journal.pages.entries.none": "Yazdığınız kayıtlar burada toplanır.",
+  "journal.pages.keep": "Kalsın",
+  "journal.pages.new": "Yeni kayıt",
+  "journal.pages.posted": "Yayında",
+  "journal.pages.remove": "Kaldır",
+  "journal.pages.remove.ask": "“{title}” kaldırılsın mı?",
+  "journal.pages.remove.posted": "“{title}” yayında. Kaldırırsanız herkesten de geri alınır.",
+  "journal.pages.remove.stayed": "“{title}” geri alınamadığı için yerinde bırakıldı. Birazdan yeniden deneyin.",
+  "journal.pages.removed": "“{title}” kaldırıldı.",
+  "journal.pages.stays.device": "Kayıtlarınız bu cihazda saklanır.",
+  "journal.pages.stays.visit": "Bu tarayıcı hiçbir şey saklamıyor; kayıtlarınız yalnızca sayfayı kapatana kadar kalır.",
+  "journal.pages.undo": "Geri al",
+  "journal.pages.untitled": "Başlıksız"
 }

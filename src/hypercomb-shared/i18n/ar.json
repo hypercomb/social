@@ -8112,5 +8112,19 @@
   "journal.pages.question.strength": "ما مدى قوته؟",
   "journal.pages.question.timepiece": "كم دام؟",
   "journal.pages.question.vitola": "ما شكله وحجمه؟",
-  "journal.pages.question.wrapper": "ما نوع لفافته؟"
+  "journal.pages.question.wrapper": "ما نوع لفافته؟",
+  "journal.pages.entries": "مدوّناتي",
+  "journal.pages.entries.none": "تتجمّع مدوّناتك هنا بعد أن تكتب واحدة.",
+  "journal.pages.keep": "إبقاء",
+  "journal.pages.new": "مدوّنة جديدة",
+  "journal.pages.posted": "منشورة",
+  "journal.pages.remove": "إزالة",
+  "journal.pages.remove.ask": "هل تريد إزالة «{title}»؟",
+  "journal.pages.remove.posted": "«{title}» منشورة. إزالتها تسحبها من الجميع أيضًا.",
+  "journal.pages.remove.stayed": "تعذّر سحب «{title}» فأُبقيت. حاول مجددًا بعد قليل.",
+  "journal.pages.removed": "أُزيلت «{title}».",
+  "journal.pages.stays.device": "تُحفظ مدوّناتك على هذا الجهاز.",
+  "journal.pages.stays.visit": "هذا المتصفح لا يحفظ شيئًا، لذا تبقى مدوّناتك حتى تغلق الصفحة فقط.",
+  "journal.pages.undo": "تراجع",
+  "journal.pages.untitled": "بلا عنوان"
 }

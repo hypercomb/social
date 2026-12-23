@@ -8112,5 +8112,19 @@
   "journal.pages.question.strength": "Quelle était sa force ?",
   "journal.pages.question.timepiece": "Combien de temps a-t-il duré ?",
   "journal.pages.question.vitola": "Quelle forme et quelle taille ?",
-  "journal.pages.question.wrapper": "Quelle cape avait-il ?"
+  "journal.pages.question.wrapper": "Quelle cape avait-il ?",
+  "journal.pages.entries": "Mes notes",
+  "journal.pages.entries.none": "Vos notes se rassemblent ici dès que vous en écrivez une.",
+  "journal.pages.keep": "Garder",
+  "journal.pages.new": "Nouvelle note",
+  "journal.pages.posted": "Publiée",
+  "journal.pages.remove": "Supprimer",
+  "journal.pages.remove.ask": "Supprimer « {title} » ?",
+  "journal.pages.remove.posted": "« {title} » est publiée. La supprimer la retire aussi pour tout le monde.",
+  "journal.pages.remove.stayed": "« {title} » n’a pas pu être retirée ; elle a donc été gardée. Réessayez dans un instant.",
+  "journal.pages.removed": "« {title} » a été supprimée.",
+  "journal.pages.stays.device": "Vos notes sont enregistrées sur cet appareil.",
+  "journal.pages.stays.visit": "Ce navigateur n’enregistre rien : vos notes durent jusqu’à la fermeture de la page.",
+  "journal.pages.undo": "Annuler",
+  "journal.pages.untitled": "Sans titre"
 }

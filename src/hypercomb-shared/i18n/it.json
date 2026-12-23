@@ -8112,5 +8112,19 @@
   "journal.pages.question.strength": "Quanto era forte?",
   "journal.pages.question.timepiece": "Quanto è durato?",
   "journal.pages.question.vitola": "Che forma e misura aveva?",
-  "journal.pages.question.wrapper": "Che fascia aveva?"
+  "journal.pages.question.wrapper": "Che fascia aveva?",
+  "journal.pages.entries": "Le mie note",
+  "journal.pages.entries.none": "Le tue note si raccolgono qui quando ne scrivi una.",
+  "journal.pages.keep": "Tieni",
+  "journal.pages.new": "Nuova nota",
+  "journal.pages.posted": "Pubblicata",
+  "journal.pages.remove": "Rimuovi",
+  "journal.pages.remove.ask": "Rimuovere “{title}”?",
+  "journal.pages.remove.posted": "“{title}” è pubblicata. Rimuovendola, sparisce anche per tutti gli altri.",
+  "journal.pages.remove.stayed": "Non è stato possibile ritirare “{title}”, quindi è rimasta. Riprova tra poco.",
+  "journal.pages.removed": "“{title}” è stata rimossa.",
+  "journal.pages.stays.device": "Le tue note sono salvate su questo dispositivo.",
+  "journal.pages.stays.visit": "Questo browser non salva nulla: le note durano solo finché non chiudi la pagina.",
+  "journal.pages.undo": "Annulla",
+  "journal.pages.untitled": "Senza titolo"
 }

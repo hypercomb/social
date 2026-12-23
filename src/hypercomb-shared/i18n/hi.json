@@ -8112,5 +8112,19 @@
   "journal.pages.question.strength": "वह कितना तेज़ था?",
   "journal.pages.question.timepiece": "वह कितनी देर चला?",
   "journal.pages.question.vitola": "उसका आकार और माप क्या था?",
-  "journal.pages.question.wrapper": "उस पर कौन सा रैपर था?"
+  "journal.pages.question.wrapper": "उस पर कौन सा रैपर था?",
+  "journal.pages.entries": "मेरी प्रविष्टियाँ",
+  "journal.pages.entries.none": "लिखने के बाद आपकी प्रविष्टियाँ यहाँ जमा होंगी।",
+  "journal.pages.keep": "रखें",
+  "journal.pages.new": "नई प्रविष्टि",
+  "journal.pages.posted": "प्रकाशित",
+  "journal.pages.remove": "हटाएँ",
+  "journal.pages.remove.ask": "“{title}” हटाएँ?",
+  "journal.pages.remove.posted": "“{title}” प्रकाशित है। हटाने पर यह सबके लिए भी हट जाएगी।",
+  "journal.pages.remove.stayed": "“{title}” वापस नहीं ली जा सकी, इसलिए रखी गई। थोड़ी देर में फिर कोशिश करें।",
+  "journal.pages.removed": "“{title}” हटा दी गई।",
+  "journal.pages.stays.device": "आपकी प्रविष्टियाँ इस डिवाइस पर सहेजी जाती हैं।",
+  "journal.pages.stays.visit": "यह ब्राउज़र कुछ नहीं सहेज रहा, इसलिए प्रविष्टियाँ पेज बंद करने तक ही रहेंगी।",
+  "journal.pages.undo": "वापस लाएँ",
+  "journal.pages.untitled": "बिना शीर्षक"
 }

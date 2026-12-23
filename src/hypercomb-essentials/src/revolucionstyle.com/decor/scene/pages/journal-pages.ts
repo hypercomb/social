@@ -43,6 +43,8 @@ export interface PagesChoice { readonly label: string; readonly id?: string }
 
 /** A thing in the room, as these views offer it. */
 export interface PagesThing extends PagePart {
+  /** It shows the earlier entries: over the pages, that is their own tab. */
+  readonly earlier?: boolean
   /** Its short name, under its icon. */
   readonly called: string
   readonly glyph?: readonly WritingGlyphPart[]
@@ -62,6 +64,28 @@ export interface PagesKept {
   readonly said: ReadonlySet<string>
 }
 
+/** One of the participant's entries, as the list shows it. */
+export interface PagesEntry {
+  readonly entry: readonly string[]
+  readonly title: string
+  /** Whole seconds since 1970; 0 where it is not known. */
+  readonly when: number
+  readonly posted: boolean
+  readonly open: boolean
+}
+
+/** The participant's entries, and what is done with one. `G`: what puts one back. */
+export interface PagesEntries<G = never> {
+  list(): Promise<readonly PagesEntry[]>
+  /** Show an entry on the page; null, a new one. Resolves once it is there. */
+  open(entry: readonly string[] | null): Promise<void>
+  /** Take one off; null where it stayed. */
+  remove(entry: readonly string[]): Promise<G | null>
+  restore(gone: G): Promise<boolean>
+  /** Where what is written stays. */
+  stays(): 'hive' | 'device' | 'visit'
+}
+
 /** What the views need of the scene. */
 export interface PagesRoom {
   readonly host: HTMLElement
@@ -78,6 +102,10 @@ export interface PagesRoom {
   kept?(): PagesKept
   picture?(sig: string): Promise<Blob | null>
   watch?(change: () => void): () => void
+  /** Take a picture out of the entry. */
+  takeOff?(sig: string): void
+  /** The participant's entries, where they can be looked after. */
+  readonly entries?: PagesEntries<any> | undefined
   /** Put words on the page, and keep them. */
   write(words: string): void
   /** Open a thing, as a press on it in the room. */
@@ -266,16 +294,19 @@ export class JournalPages {
 
   #draw(): void {
     this.#leave()
-    const { tab, view, community } = this.#standing
-    this.#switch(this.#tabs, JOURNAL_TABS, tab, one => one, one => this.#stand({ tab: one, view: 'page' }))
+    const { view, community } = this.#standing
+    const tab = this.#standing.tab === 'entries' && !this.#lists ? 'journal' : this.#standing.tab
+    this.#switch(this.#tabs, JOURNAL_TABS.filter(one => one !== 'entries' || this.#lists), tab, one => one, one => this.#stand({ tab: one, view: 'page' }))
     const bar = make('div', 'switch', undefined, { role: 'tablist' })
     if (tab === 'journal') this.#switch(bar, JOURNAL_VIEWS, view, one => one, one => this.#stand({ view: one }))
     else this.#switch(bar, COMMUNITY_VIEWS, community, one => one, one => this.#stand({ community: one }))
     // A reader who may not write has one way to see the entry: the page.
-    this.#top.replaceChildren(...(tab === 'journal' && !this.#room.writes ? [] : [bar]))
+    const fresh = press('press', say('new'), () => this.#begin(), { 'data-main': '' })
+    this.#top.replaceChildren(...(tab === 'entries' ? [fresh] : tab === 'journal' && !this.#room.writes ? [] : [bar]))
     this.#top.hidden = tab === 'journal' && !this.#room.writes && !this.#room.leaves
     this.#body.replaceChildren()
-    if (tab === 'community') { if (community === 'chat') this.#chat(); else this.#everyone() }
+    if (tab === 'entries') this.#entries()
+    else if (tab === 'community') { if (community === 'chat') this.#chat(); else this.#everyone() }
     else if (view === 'icons' && this.#room.writes) this.#icons()
     else if (view === 'list' && this.#room.writes) this.#list()
     else this.#page()
@@ -284,7 +315,10 @@ export class JournalPages {
   // ── icons ───────────────────────────────────────────────────────────
 
   #icon(thing: PagesThing): HTMLButtonElement {
-    const button = press('icon', undefined, () => this.#room.open(thing.name), { 'data-name': thing.name })
+    const button = press('icon', undefined, () => {
+      if (this.#lists && thing.earlier) this.#stand({ tab: 'entries' })
+      else this.#room.open(thing.name)
+    }, { 'data-name': thing.name })
     const plate = document.createElement('i')
     plate.appendChild(glyphPicture(thing.glyph, thing.called.trim().charAt(0).toUpperCase()))
     button.append(plate, make('span', '', thing.called))
@@ -308,6 +342,75 @@ export class JournalPages {
     this.#body.append(grid)
     this.#refresh = () => this.#mark(grid)
     this.#refresh()
+  }
+
+  // ── the participant's entries ───────────────────────────────────────
+
+  get #lists(): boolean { return this.#room.writes && !!this.#room.entries }
+
+  /** Another entry, or a new one, on the page. */
+  #begin(entry: readonly string[] | null = null): void {
+    const turn = this.#turn
+    // What the chat heard was about the entry before it.
+    this.#said.length = 0
+    this.#passed.clear()
+    this.#asked = null
+    void this.#room.entries!.open(entry).catch(() => undefined).then(() => {
+      if (turn === this.#turn && this.#root.isConnected) this.#stand({ tab: 'journal', view: 'page' })
+    })
+  }
+
+  #entries(): void {
+    const turn = this.#turn, entries = this.#room.entries!
+    const view = make('div', 'view')
+    view.classList.add(`${C}-entries`)
+    this.#body.append(view)
+    const locale = document.documentElement.lang || undefined
+    const day = (when: number): string => {
+      if (!when) return ''
+      const at = new Date(when * 1000)
+      try { return at.toLocaleDateString(locale, { dateStyle: 'long' }) } catch { return at.toLocaleDateString() }
+    }
+    const row = (one: PagesEntry): HTMLElement => {
+      const line = make('div', 'entry', undefined, one.open ? { 'data-open': '' } : {})
+      const title = one.title || say('untitled')
+      const show = (): void => {
+        const read = press('entry-read', undefined, () => this.#begin(one.entry), one.open ? { 'aria-current': 'true' } : {})
+        read.append(make('b', '', title), make('em', '', [day(one.when), one.posted ? say('posted') : ''].filter(Boolean).join(' · ')))
+        line.replaceChildren(read, press('entry-off', '\u00d7', ask, { 'aria-label': `${say('remove')}: ${title}` }))
+      }
+      const ask = (): void => {
+        const keep = press('press', say('keep'), () => { show(); line.querySelector<HTMLElement>('button:last-child')?.focus() })
+        line.replaceChildren(
+          make('p', '', say(one.posted ? 'remove.posted' : 'remove.ask', { title })),
+          press('press', say('remove'), () => { void off() }, { 'data-main': '' }), keep)
+        keep.focus()
+      }
+      const off = async (): Promise<void> => {
+        for (const button of line.querySelectorAll('button')) button.disabled = true
+        const gone = await entries.remove(one.entry).catch(() => null)
+        if (turn !== this.#turn) return
+        if (!gone) { line.replaceChildren(make('p', '', say('remove.stayed', { title })), press('press', say('keep'), show)); return }
+        const back = press('press', say('undo'), () => {
+          back.disabled = true
+          void entries.restore(gone).catch(() => false).then(done => { if (turn === this.#turn) { if (done) draw(); else back.disabled = false } })
+        })
+        line.replaceChildren(make('p', '', say('removed', { title })), back)
+        back.focus()
+      }
+      show()
+      return line
+    }
+    const draw = (): void => {
+      void entries.list().catch(() => null).then(list => {
+        if (turn !== this.#turn) return
+        const stays = entries.stays()
+        view.replaceChildren(
+          ...(list === null ? [make('p', 'invite', say('unreached'))] : list.length ? list.map(row) : [make('p', 'invite', say('entries.none'))]),
+          ...(stays === 'hive' ? [] : [make('p', 'note', say(stays === 'device' ? 'stays.device' : 'stays.visit'))]))
+      })
+    }
+    draw()
   }
 
   // ── the page ────────────────────────────────────────────────────────
@@ -355,7 +458,11 @@ export class JournalPages {
       const image = make('img', 'picture', undefined, { alt: called })
       let url = this.#pictures.get(sig)
       if (!url) this.#pictures.set(sig, url = read(sig).then(blob => blob ? URL.createObjectURL(blob) : null).catch(() => null))
-      const line = this.#line(name, [image])
+      const line = make('div', 'photo')
+      line.append(this.#line(name, [image]))
+      if (this.#room.writes && this.#room.takeOff) {
+        line.append(press('photo-off', '\u00d7', () => this.#room.takeOff!(sig), { 'aria-label': `${say('remove')}: ${called}` }))
+      }
       void url.then(at => { if (at) image.src = at; else line.remove() })
       return line
     })
@@ -384,7 +491,8 @@ export class JournalPages {
     })
     // The name, what it looked like, what is told of it, and its marks last.
     const named = lines[0]?.kind === 'name' ? 1 : 0
-    return [...set.slice(0, named), ...pictures, ...set.slice(named), ...marks]
+    const more = this.#lists ? [press('press', say('new'), () => this.#begin())] : []
+    return [...set.slice(0, named), ...pictures, ...set.slice(named), ...marks, ...more]
   }
 
   // ── the list ────────────────────────────────────────────────────────
@@ -407,7 +515,7 @@ export class JournalPages {
       const group = make('section', 'group', undefined, { 'data-name': thing.name })
       const head = make('h2', '')
       head.append(glyphPicture(thing.glyph, thing.called.trim().charAt(0).toUpperCase()), make('span', '', thing.called))
-      const rows = make('div', '', undefined, { role: thing.names ? 'radiogroup' : 'group', 'aria-label': thing.called })
+      const rows = make('div', '', undefined, { role: 'group', 'aria-label': thing.called })
       group.append(head, rows)
       view.append(group)
       let offered: readonly PagesChoice[] = []
@@ -426,8 +534,8 @@ export class JournalPages {
         const made = shown.map(choice => {
           const ticked = on.includes(fold(choice.label))
           const row = press('row', undefined, () => {
-            this.#room.choose(thing.name, choice, thing.names ? true : !ticked)
-          }, { role: thing.names ? 'radio' : 'checkbox', 'aria-checked': String(ticked) })
+            this.#room.choose(thing.name, choice, !ticked)
+          }, { role: 'checkbox', ...(thing.names ? { 'data-one': '' } : {}), 'aria-checked': String(ticked) })
           row.append(make('s', '', '\u2713', { 'aria-hidden': 'true' }), make('span', '', choice.label))
           return row
         })

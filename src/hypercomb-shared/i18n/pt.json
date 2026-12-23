@@ -8112,5 +8112,19 @@
   "journal.pages.question.strength": "Que força tinha?",
   "journal.pages.question.timepiece": "Quanto tempo durou?",
   "journal.pages.question.vitola": "Que forma e tamanho tinha?",
-  "journal.pages.question.wrapper": "Qual era a capa?"
+  "journal.pages.question.wrapper": "Qual era a capa?",
+  "journal.pages.entries": "Minhas entradas",
+  "journal.pages.entries.none": "Suas entradas se reúnem aqui quando você escrever uma.",
+  "journal.pages.keep": "Manter",
+  "journal.pages.new": "Nova entrada",
+  "journal.pages.posted": "Publicada",
+  "journal.pages.remove": "Remover",
+  "journal.pages.remove.ask": "Remover “{title}”?",
+  "journal.pages.remove.posted": "“{title}” está publicada. Ao removê-la, ela também deixa de aparecer para todos.",
+  "journal.pages.remove.stayed": "Não foi possível retirar “{title}”, por isso ela foi mantida. Tente de novo daqui a pouco.",
+  "journal.pages.removed": "“{title}” foi removida.",
+  "journal.pages.stays.device": "Suas entradas ficam salvas neste dispositivo.",
+  "journal.pages.stays.visit": "Este navegador não salva nada: suas entradas duram só até você fechar a página.",
+  "journal.pages.undo": "Desfazer",
+  "journal.pages.untitled": "Sem título"
 }

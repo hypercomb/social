@@ -596,6 +596,7 @@ export const sceneChoices: SceneChoices = {
       ...(wheel ? { wheel } : {}),
       name: SCENE_PANEL,
       chose: (item, how) => ask.chose(how.typed ? { label: item.label } : choiceOf(item)),
+      ...(ask.unchose ? { unchose: (item: DecorChoice | { readonly label: string }) => ask.unchose!(choiceOf(item)) } : {}),
       away: () => ask.away(),
     })
     placePickerPanel(panel.element, host, { beside: ask.beside, at: ask.at })

@@ -137,6 +137,7 @@ export class JournalSceneDrone extends Drone {
   #gen = 0
   #unbind: (() => void) | null = null
   #unwatch: (() => void) | null = null
+  #unopened: (() => void) | null = null
   #resizer: ResizeObserver | null = null
   /** Where each artifact was put, so a writing box can be laid over one. */
   readonly #spots = new Map<string, SceneSpot>()
@@ -282,7 +283,9 @@ export class JournalSceneDrone extends Drone {
     // How the entry stands is said before a stage is made for it, so a stamp
     // made on it never reads the standing kept for another entry: the stage
     // waits below until it has been told. At a depth the entry is the room.
-    const standing = scenePostPress.stand(depth.room)
+    await sceneEntry.settled(depth.room)
+    if (gen !== this.#gen) return
+    const standing = scenePostPress.stand(sceneEntry.opened(depth.room))
 
     // The frame is up at once, in the room's look, saying it is loading
     // (after a moment), with the way out already on it. From now the view is
@@ -357,6 +360,7 @@ export class JournalSceneDrone extends Drone {
       sceneLifecycle.giveUp(sceneChrome.empty('renderer'))
     }
     this.#draft.stand(segments)
+    this.#hearOpened(depth.room)
     sceneChrome.dress(host, segments, this.#wayOut())
     this.#head(host, depth)
     this.#desk = sceneWriting.desk({
@@ -392,6 +396,21 @@ export class JournalSceneDrone extends Drone {
     this.#follow(host)
     this.#routes()
     this.#setActive(true)
+  }
+
+  /** Another entry opened here, or the new one made: the stamp stands on it,
+   *  and the page reads it. */
+  #hearOpened(room: readonly string[]): void {
+    this.#unopened?.()
+    const stamp = (): void => { void scenePostPress.stand(sceneEntry.opened(room)) }
+    this.#unopened = sceneEntry.hears(room, {
+      made: stamp,
+      turned: () => {
+        stamp()
+        const stage = this.#stage
+        if (stage && this.#depth?.level === 0) this.#read(stage)
+      },
+    })
   }
 
   /** Read the words the entry holds, and hand each page what is new to it. */
@@ -506,7 +525,8 @@ export class JournalSceneDrone extends Drone {
     // What was done deeper is told to the entry: the page follows it now, and
     // again if its words are found to have changed.
     level.pages.changed()
-    void scenePostPress.stand(level.depth.room)
+    void scenePostPress.stand(sceneEntry.opened(level.depth.room))
+    this.#hearOpened(level.depth.room)
     this.#read(level.stage)
     this.#follow(level.host)
     this.#setActive(true)
@@ -694,6 +714,7 @@ export class JournalSceneDrone extends Drone {
       // At once, never later: the pages write only once `ready`, and their last
       // write is made as the scene is taken down.
       write: words => { if (this.#stage === stage) this.#writes(page, words) },
+      reading: () => this.#reading,
       open: name => { this.#openThing(stage, name) },
       choose: (name, choice, on) => { if (this.#stage === stage) this.#chooses(page, name, choice, on) },
     })
@@ -735,6 +756,7 @@ export class JournalSceneDrone extends Drone {
       seen.add(key)
       const thing: ScenePagesThing = {
         name,
+        ...(role === 'stack' ? { earlier: true } : {}),
         ways: ways.length ? ways : [artifact.label],
         called: aspect ? scenePages.said(aspect.partKey, aspect.part) : scenePages.said(artifact.shortKey ?? artifact.labelKey, artifact.label),
         tells: !!aspect || names,
@@ -838,9 +860,9 @@ export class JournalSceneDrone extends Drone {
       host,
       artifact,
       // Over the pages the thing itself is out of sight: the picker asks its question.
-      ...(this.#pages ? { asks: scenePages.asks(aspect.names ? 'cigar' : carried, scenePages.said(aspect.partKey, aspect.part)) } : {}),
+      ...(this.#pages ? { asks: scenePages.asks((aspect.names && this.#stage && this.#things(this.#stage, onto).find(one => one.names)?.name) || carried, scenePages.said(aspect.partKey, aspect.part)) } : {}),
       choices,
-      chosen: [...new Set(this.#draft.partsOf(onto, aspect).flatMap(way => sceneChoices.said(this.#draft.written(onto), way)))],
+      chosen: this.#said(onto, aspect),
       beside: this.#pages ? undefined : this.#spots.get(onto),
       at,
       chose: choice => {
@@ -879,10 +901,18 @@ export class JournalSceneDrone extends Drone {
     this.#decided(carried, choice, !!aspect.names, true)
   }
 
+  /** The answers a page gives for an aspect; for one that names the entry, its first line. */
+  #said(onto: string, aspect: SceneAspect): string[] {
+    const words = this.#draft.written(onto) ?? ''
+    if (aspect.names) return [words.split('\n', 1)[0]!.trim()].filter(Boolean)
+    return [...new Set(this.#draft.partsOf(onto, aspect).flatMap(way => sceneChoices.said(words, way)))]
+  }
+
   /** Take a decision off a page, by every way its part is said. */
   #unanswer(carried: string, onto: string, aspect: SceneAspect, choice: SceneChoice): void {
     const words = this.#draft.written(onto) ?? ''
-    const left = this.#draft.partsOf(onto, aspect).reduce((now, way) => sceneChoices.unsaid(now, way, choice), words)
+    const left = aspect.names ? this.#draft.withoutName(onto, choice)
+      : this.#draft.partsOf(onto, aspect).reduce((now, way) => sceneChoices.unsaid(now, way, choice), words)
     if (left !== words) this.#writes(onto, left)
     this.#decided(carried, choice, !!aspect.names, false)
   }
@@ -955,6 +985,8 @@ export class JournalSceneDrone extends Drone {
     this.#pages = null
     this.#unpress?.()
     this.#unpress = null
+    this.#unopened?.()
+    this.#unopened = null
     this.#depth = null
     this.#resizer?.disconnect()
     this.#resizer = null
