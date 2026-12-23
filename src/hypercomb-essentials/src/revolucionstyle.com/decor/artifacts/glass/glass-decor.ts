@@ -789,6 +789,10 @@ export const glassDecor: DecorArtifactV2<typeof GLASS_SCHEMA> & { readonly aspec
   labelKey: GLASS_KEYS.label,
   hint: glassEnglish(GLASS_KEYS.hint),
   hintKey: GLASS_KEYS.hint,
+  // Its small picture, for an icon and the writing rail.
+  glyph: [
+    { path: 'M28 26 L72 26 L67 76 L33 76 Z M34 32 L35.5 48 L64.5 48 L66 32 Z' },
+  ],
   aspect: GLASS_ASPECT,
   role: 'prop' as const,
   schema: GLASS_SCHEMA,

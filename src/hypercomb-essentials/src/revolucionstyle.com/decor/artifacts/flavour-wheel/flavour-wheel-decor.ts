@@ -546,6 +546,12 @@ export const flavourWheelDecor: DecorArtifactV2<typeof WHEEL_SCHEMA> = Object.fr
   labelKey: WHEEL_KEYS.label,
   hint: wheelEnglish(WHEEL_KEYS.hint),
   hintKey: WHEEL_KEYS.hint,
+  // Its small picture, for an icon and the writing rail.
+  glyph: [
+    { path: 'M21 50 C21 34.0 34.0 21 50 21 C66.0 21 79 34.0 79 50 C79 66.0 66.0 79 50 79 C34.0 79 21 66.0 21 50 Z', line: 5 },
+    { path: 'M50 21 L50 79 M25 35.5 L75 64.5 M25 64.5 L75 35.5', line: 3.5 },
+    { dot: [50, 50, 8] as const },
+  ],
   aspect: WHEEL_ASPECT,
   role: 'prop',
   schema: WHEEL_SCHEMA,

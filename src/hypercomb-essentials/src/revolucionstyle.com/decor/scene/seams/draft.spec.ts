@@ -544,6 +544,25 @@ describe('what was never shown is never written over', () => {
     expect(entry).toMatchObject({ when: 1_765_000_000, minutes: 40 })
   })
 
+  it('keeps change after change on a page the history names by an envelope, and never doubles it', async () => {
+    const running = await boot(w => { w.hive.tile(SCROLL) })
+    const store = world.ioc.get(JOURNAL_STORE_KEY) as JournalStore
+    const read = store.read.bind(store)
+    // Read back, a page is named by the envelope the history put round it.
+    store.read = async (at, options) => {
+      const found = await read(at, options)
+      return found.from === 'page' ? { ...found, pageSig: sha256(`envelope of ${found.pageSig}`) } : found
+    }
+    const stage = await opened(running, JOURNAL)
+    await writeAndLift(stage, 'Padron 1964')
+    await drain()
+    await writeAndLift(stage, 'Padron 1964\nStrength: Full')
+    await drain()
+    expect(logged(running, ARRIVED)).toBe(false)
+    const box = await penDown(stage)
+    expect(box.value).toBe('Padron 1964\nStrength: Full')
+  })
+
   it('never writes over words written on another device since the read', async () => {
     const running = await boot()
     await plant(ENTRY, { when: 1_765_000_000 }, 'Mine')
