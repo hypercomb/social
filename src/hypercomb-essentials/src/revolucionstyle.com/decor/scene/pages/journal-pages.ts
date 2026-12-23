@@ -167,6 +167,10 @@ export class JournalPages {
     return true
   }
 
+  /** Another level is about to lie over these views: the pen is put down, and
+   *  they wait as they stand. */
+  rest(): void { this.#editing?.done() }
+
   /** Write on the page: over all of it, in large type. The rail is the bar
    *  over it here (move a line, Done); its icons are the Icons view's. */
   edit(opening?: string): void {

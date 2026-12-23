@@ -19,7 +19,7 @@ import { JournalPages, type PagesRoom } from '../pages/journal-pages.js'
 import { pagesReader } from '../pages/pages-hear.js'
 import { sceneService } from '../scene-host.js'
 
-export type ScenePagesView = Pick<JournalPages, 'changed' | 'back' | 'edit' | 'drop'>
+export type ScenePagesView = Pick<JournalPages, 'changed' | 'back' | 'edit' | 'rest' | 'drop'>
 export type { PagesChoice as ScenePagesChoice, PagesThing as ScenePagesThing } from '../pages/journal-pages.js'
 /** What the scene hands the views; the seam answers the rest itself. */
 export type ScenePagesRoom = Omit<PagesRoom, 'writes' | 'everyone' | 'hear' | 'place'> & { readonly at: readonly string[] }

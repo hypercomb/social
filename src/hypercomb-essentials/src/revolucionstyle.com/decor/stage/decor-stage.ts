@@ -624,6 +624,8 @@ export class DecorStage {
   #time = 0
   /** Whether the scene has drawn a frame of its own yet. */
   #drawn = false
+  /** Resting: no frame is drawn (`rest`). */
+  #resting = false
   #disposed = false
   /** The context is lost: nothing is drawn until it is got back. */
   #dark = false
@@ -1826,7 +1828,7 @@ export class DecorStage {
   // ── the frame loop ───────────────────────────────────────────────────
 
   readonly #frame = (now: number): void => {
-    if (this.#disposed || this.#dark) return
+    if (this.#disposed || this.#dark || this.#resting) return
     this.#raf = requestAnimationFrame(this.#frame)
     // Taken out of the page: the frame that mounted it is gone.
     if (!this.#canvas.isConnected) { this.dispose(); return }
@@ -1872,6 +1874,17 @@ export class DecorStage {
       for (const asked of seat.asked.values()) asked.made?.update(seconds, time)
     }
     room.scenery?.update?.(seconds, time)
+  }
+
+  /** Rest while nobody can see the room (the pages lie over it, or a deeper
+   *  level does): no frame is drawn until it is asked back. Nothing else
+   *  changes: it is pressed, written on and measured as before. */
+  rest(resting: boolean): void {
+    if (this.#disposed || this.#resting === resting) return
+    this.#resting = resting
+    cancelAnimationFrame(this.#raf)
+    this.#last = 0
+    if (!resting && !this.#dark) this.#raf = requestAnimationFrame(this.#frame)
   }
 
   readonly #visibility = (): void => {

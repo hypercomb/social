@@ -192,11 +192,16 @@ export interface SceneSetting {
    *  in progress, keeping, and content by signature; a seat is brought its
    *  guest. */
   stage(host: HTMLElement, artifacts: readonly DecorArtifact[], lent?: SceneStageLent): Promise<SceneStageMade>
+  /** The scene stands again in a stage it kept while a deeper level was up. */
+  again(stage: SceneStage): void
+  /** Walk into the level a thing opens, as its own press would. False where
+   *  it opens none from here. */
+  enters(depth: SceneDepth, word: string): boolean
 }
 
 type LineageShape = { explorerSegments?: () => readonly string[]; explorerReplace?: (segments: readonly string[]) => void }
 type NavigationShape = { goRaw?: (segments: readonly string[]) => void }
-type ViewBeeShape = { holdSurfaceOnce?: () => void }
+type ViewBeeShape = { holdSurfaceOnce?: (to?: readonly string[]) => void }
 type StoreShape = { getResource?: (signature: string) => Promise<Blob | null> }
 type EntryStoreShape = Pick<JournalStore, 'read' | 'keep'>
 
@@ -297,8 +302,10 @@ interface Standing {
   readonly seen: { lent: boolean }
 }
 
-/** The stage this seam made last. */
+/** The stage this seam made last, or the one stood in again. */
 let standing: Standing | null = null
+/** Every stage this seam made, for as long as its scene keeps it. */
+const made = new WeakMap<DecorStage, Standing>()
 /** The room the scene last stood in. */
 let staged = SETTING_DEFAULT_ROOM
 /** The chooser, while it is up, or coming up. */
@@ -479,7 +486,7 @@ function walk(to: readonly string[]): boolean {
   // After the press that asked has been answered: the walk takes the stage
   // it was pressed on down.
   queueMicrotask(() => {
-    sceneService<ViewBeeShape>('@diamondcoreprocessor.com/ViewBee')?.holdSurfaceOnce?.()
+    sceneService<ViewBeeShape>('@diamondcoreprocessor.com/ViewBee')?.holdSurfaceOnce?.(to)
     if (navigation?.goRaw) navigation.goRaw([...to])
     else lineage!.explorerReplace!([...to])
   })
@@ -803,16 +810,27 @@ export const sceneSetting: SceneSetting = {
     paintRoom(host, room.look)
     const setup = await room.setup(await import('@pixi/3d'), artifacts)
     const seen = { lent: false }
-    const made = await DecorStage.create(
+    const result = await DecorStage.create(
       lent ? { ...setup, lend: lending(lent, artifacts), ...(lent.bring ? { bring: lent.bring } : {}) } : setup,
       host,
       artifacts.map(artifact => showing(artifact, room.name, seen)),
     )
     staged = room.name
-    if (made.ok) {
-      standing = { host, stage: made.stage, at, room: room.name, seen }
+    if (result.ok) {
+      standing = { host, stage: result.stage, at, room: room.name, seen }
+      made.set(result.stage, standing)
       hear()
     }
-    return made
+    return result
   },
+
+  again: stage => {
+    const known = made.get(stage)
+    if (!known) return
+    closeChooser()
+    standing = known
+    staged = known.room
+  },
+
+  enters: (depth, word) => enter(depth, undefined, word),
 }

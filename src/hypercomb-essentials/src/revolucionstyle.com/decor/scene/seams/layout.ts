@@ -415,7 +415,8 @@ function bringNear(): void {
   // Shown alone (its own depth, one press in), it already stands as large as
   // the surface lets it, its card up: nothing is brought near, so the first
   // Escape steps back to the room rather than sending home a card that never left.
-  if (room.stage.names.length <= 1) return
+  // Nor one in a room kept covered under a deeper level.
+  if (room.stage.names.length <= 1 || room.host.inert) return
   const to = word ? nearSpot(room, word) : null
   if (!word || !to) return
   sendHome()
@@ -424,7 +425,7 @@ function bringNear(): void {
   // page, Escape is not this room's to take.
   const letGo = takeEscape(() => {
     if (near?.room.stage !== room.stage) return false
-    const shown = near.room.host.isConnected
+    const shown = near.room.host.isConnected && !near.room.host.inert
     sendHome()
     return shown
   })

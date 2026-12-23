@@ -69,7 +69,7 @@ type ViewModeShape = EventTarget & { mode: string; setMode(next: string): void }
 type ModeRegistryShape = { enter(mode: string, owner: string): void; exit(mode: string, owner: string): void }
 type LineageShape = { explorerSegments?: () => readonly string[]; explorerReplace?: (segments: readonly string[]) => void }
 type NavigationShape = { goRaw?: (segments: readonly string[]) => void }
-type ViewBeeShape = { holdSurfaceOnce?: () => void }
+type ViewBeeShape = { holdSurfaceOnce?: (to?: readonly string[]) => void }
 
 const viewMode = (): ViewModeShape | undefined => sceneService<ViewModeShape>('@hypercomb.social/ViewMode')
 const lineage = (): LineageShape | undefined => sceneService<LineageShape>('@hypercomb.social/Lineage')
@@ -145,7 +145,7 @@ function walkTo(to: readonly string[]): void {
 function stepUp(at: readonly string[]): boolean {
   const nav = navigation()
   if (!nav?.goRaw || !at.length) return false
-  sceneService<ViewBeeShape>('@diamondcoreprocessor.com/ViewBee')?.holdSurfaceOnce?.()
+  sceneService<ViewBeeShape>('@diamondcoreprocessor.com/ViewBee')?.holdSurfaceOnce?.(at.slice(0, -1))
   nav.goRaw(at.slice(0, -1))
   return true
 }
