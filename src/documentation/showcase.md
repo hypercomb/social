@@ -52,6 +52,19 @@ recommendation").
 communities: any source of domains, your own included (jwize, 2026-11-14).
 A domain is not a colony; the level above it is.
 
+## The meeting, one row above the creations
+
+A host that runs a meeting says so at its address (jwize, 2026-12-20: "it should be the new chat/community directory
+as we have been creating"): one closed row, *Meeting · By invitation*, that opens in place onto what people post there
+and the way in (`hypercomb-shim/src/bootstrap/meeting-row.ts`).
+
+- It is read from what the host already publishes: the public pool `requirements:records`, each record checked
+  against its name, and only the ones that need an invitation (`access: "session"`). A host that lists none has no row.
+- **Who is in the meeting and what anybody posted is never on this page**, and the page never asks for it. The meeting
+  tells a guest their post goes to the meeting; making posts public would be a different promise, made before posting.
+- *Open the meeting* goes to `/?session`. The invitation stays a link its holder has: this page cannot make one.
+- The search finds the row by its name and by what people post. It steps aside while managing.
+
 ## Your community: domains are tiles (design — not built)
 
 Nothing in this section exists in the hive yet: no hive code calls `signShowcase` or the

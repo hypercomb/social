@@ -965,6 +965,9 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   'pools:sources',
   // Which tab of the cigar journal was left standing: one current record, never offered.
   'journal:standing',
+  // What a host's meeting takes, one record a member (relay blossom-worker/publication-adapter.js serves it; the
+  // community page reads it, hypercomb-shim/src/bootstrap/meeting-row.ts).
+  'requirements:records',
   // THE ENTRY POOLS A LEADER OPENED (documentation/open-entry-pools.md,
   // essentials pools/open-entries.ts): one current record of each pool's
   // opening record, its index name, host, page and title. NEVER the nonce: a
