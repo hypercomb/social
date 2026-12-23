@@ -1,10 +1,11 @@
 // revolucionstyle.com/decor/scene/seams/pages.ts
 //
-// SEAM: the journal at phone width (D-47): the page, the icons, the list, and
+// SEAM: the journal as pages (D-47): the page, the icons, the list, and
 // the community with its chat, over the room (scene/pages/journal-pages.ts).
-// The scene lays them wherever the room itself is up on a narrow surface, and
-// takes them away where it is wide or deeper than the room: there the scene
-// is seen as it always was.
+// The scene lays them wherever the room itself is up, on a surface of any size
+// (D-49, jwize 2026-12-23: "New pages everywhere"), and takes them away deeper
+// than the room. The desk under them stands whole: `wanted` alone decides
+// whether it is seen, and the desk's own specs answer it no.
 //
 // EVERYONE'S ENTRIES are the wall's own (journal/wall/): on a published door
 // the door's wall, reading only its zone; anywhere else the hive's wall, with
@@ -16,7 +17,6 @@ import { journalDoorStanding } from '../../../journal/door/door-standing.js'
 import { journalWord } from '../../../journal/words/journal-words.js'
 import { JournalPages, type PagesRoom } from '../pages/journal-pages.js'
 import { pagesReader } from '../pages/pages-hear.js'
-import { isNarrow } from '../narrow/narrow-plan.js'
 import { sceneService } from '../scene-host.js'
 
 export type ScenePagesView = Pick<JournalPages, 'changed' | 'back' | 'edit' | 'drop'>
@@ -48,7 +48,7 @@ async function everyone(parent: HTMLElement, at: readonly string[]): Promise<() 
 }
 
 export const scenePages: ScenePages = {
-  wanted: host => isNarrow(host.clientWidth, host.clientHeight),
+  wanted: host => host.clientWidth > 0 && host.clientHeight > 0,
 
   open: room => {
     const reader = pagesReader()

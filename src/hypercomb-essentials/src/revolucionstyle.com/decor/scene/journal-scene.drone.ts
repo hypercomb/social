@@ -484,8 +484,8 @@ export class JournalSceneDrone extends Drone {
   }
 
   /**
-   * The journal at phone width (D-47): laid over the room while the surface
-   * is narrow, taken away while it is wide. A depth (the photo's, the
+   * The journal as pages (D-47, D-49): laid over the room wherever the seam
+   * wants them. A depth (the photo's, the
    * stamp's) is one thing alone, and is shown as it is.
    */
   #standPages(host: HTMLElement, stage: SceneStage): void {
@@ -503,7 +503,9 @@ export class JournalSceneDrone extends Drone {
       // The read of this very stage begins just after the pages are laid.
       ready: Promise.resolve().then(() => this.#reading),
       words: () => this.#draft.written(page) ?? '',
-      write: words => { void this.#reading.then(() => { if (this.#stage === stage) this.#writes(page, words) }) },
+      // At once, never later: the pages write only once `ready`, and their last
+      // write is made as the scene is taken down.
+      write: words => { if (this.#stage === stage) this.#writes(page, words) },
       open: name => { this.#openThing(stage, name) },
       choose: (name, choice, on) => { this.#chooses(page, name, choice, on) },
     })
@@ -750,6 +752,8 @@ export class JournalSceneDrone extends Drone {
     // being written is kept.
     this.#desk?.drop()
     this.#desk = null
+    this.#pages?.drop()
+    this.#pages = null
     this.#unpress?.()
     this.#unpress = null
     this.#depth = null
@@ -759,8 +763,6 @@ export class JournalSceneDrone extends Drone {
     this.#release = null
     this.#unrow?.()
     this.#unrow = null
-    this.#pages?.drop()
-    this.#pages = null
     this.#deciding = null
     this.#spots.clear()
     this.#draft.clear()

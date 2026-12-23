@@ -52,9 +52,12 @@
 // that the box is inside the scroll's spot in a hand that follows its lines
 // where it is not brought, and that a page brought near lies on the surface.
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootToday, type Journal } from './today.test.js'
 import { World, settle, type FakeStage, type Size } from './world.test.js'
+
+// The desk itself is pinned here, not the pages over it (D-49).
+vi.mock('../scene/seams/pages.js', async load => (await import('./desk-seen.test.js')).deskSeen(load))
 
 const JOURNAL = ['cigar-journal']
 const SEALS = ['humidor', 'flavour', 'strength', 'wrapper', 'vitola', 'burn', 'draw', 'pairing']

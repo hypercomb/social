@@ -1,9 +1,10 @@
 // revolucionstyle.com/decor/scene/pages/journal-pages.ts
 //
-// THE JOURNAL AT PHONE WIDTH (D-47, jwize 2026-12-23: "the text needs to be
-// larger that's why we need to always be in the full view of the journal or
-// in the icon view or the List view", "there's no kind of scattered view
-// anymore"). Over the room, taking the whole surface, two tabs:
+// THE JOURNAL AS PAGES, on every surface (D-49; at phone width first, D-47,
+// jwize 2026-12-23: "the text needs to be larger that's why we need to always
+// be in the full view of the journal or in the icon view or the List view",
+// "there's no kind of scattered view anymore"). Over the room, taking the
+// whole surface, two tabs:
 //
 //   JOURNAL     the entry, one of three ways:
 //     Page      the full scroll and nothing beside it: the words set large to
