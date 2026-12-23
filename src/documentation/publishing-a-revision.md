@@ -155,6 +155,32 @@ Remove them and Azure's staged pool answers again. `npm run
 deploy:hypercomb.com` remains the act that redeploys the host card and shell;
 it is no longer how a package reaches the host.
 
+### A front door offers named packages
+
+*jwize, 2026-12-09:* "save a revision and then use that revision signature … to
+start my host's package on jwize.com."
+
+A front door (`frontDoor: true`) draws the host card, and the card's *Desktop* opens
+the newest package the domain offers as `desktop`, with the entrance pinned into the
+card as the floor (`root-override.md`). One field on its binding makes the offer:
+
+- `"packages": ["desktop", "essentials"]`: `sign('host:packages')`, at `/<pool>/`
+  and `/content/<pool>/`, lists one member per name, `<root>\n<name>`, each derived
+  from the primary publisher's signed `install:<name>`. No write reaches it: the
+  signature is the only thing that moves it, within about five seconds.
+- **Whole or absent.** A package the heap does not hold whole is left out, and the
+  others keep their numbers. With none held the door answers as it did without the
+  field, and the card falls back to its pinned entrance.
+- **The last name is the head**, which is what a desk compares with the publisher's
+  current revision. Keep `essentials` last, or every desk that carries the domain
+  reads the slim package as "hasn't got the newest version yet".
+- **It is not `installs`.** `installs` also limits the farm to package files; a front
+  door's farm is a mirror of the whole heap and stays one.
+
+The field is per domain and comes from the deployed var only, so one key can serve
+several domains and only the ones that list names offer them. Adding a name is a
+deploy; changing what a name means is a signature.
+
 **Deploying this worker change.** `npm --prefix hypercomb-relay/blossom-worker
 run deploy:pluginthematrix` builds the visitor engine from the working tree it
 runs in (`build:site` → `hypercomb-web build:visitor`, whose prebuild rebuilds
