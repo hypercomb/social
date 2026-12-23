@@ -53,6 +53,15 @@ export interface PagesThing extends PagePart {
   choices(): Promise<readonly PagesChoice[]>
 }
 
+/** What the entry holds beside its words. */
+export interface PagesKept {
+  /** Its marks out of `of`; `name`: the thing that sets them. */
+  readonly marks: { readonly name: string; readonly of: number; readonly rows: readonly { readonly called: string; readonly mark: number; readonly said: string }[] } | null
+  readonly pictures: { readonly name: string; readonly sigs: readonly string[] }
+  /** The things that have told the entry something this way. */
+  readonly said: ReadonlySet<string>
+}
+
 /** What the views need of the scene. */
 export interface PagesRoom {
   readonly host: HTMLElement
@@ -65,6 +74,10 @@ export interface PagesRoom {
   /** The words are here: until then the page is neither shown as empty nor asked about. */
   readonly ready: Promise<void>
   words(): string
+  /** What the entry holds beside them, a picture by its signature, and a way to be told when any of it changes. */
+  kept?(): PagesKept
+  picture?(sig: string): Promise<Blob | null>
+  watch?(change: () => void): () => void
   /** Put words on the page, and keep them. */
   write(words: string): void
   /** Open a thing, as a press on it in the room. */
@@ -76,7 +89,7 @@ export interface PagesRoom {
   /** Whether the frame has a way out in its corner. */
   readonly leaves: boolean
   /** Everyone's entries, put into `parent`; answers the way to take them down. */
-  everyone(parent: HTMLElement): Promise<() => void>
+  everyone(parent: HTMLElement, write: () => void): Promise<() => void>
   /** Read what was typed with the participant's own model; null where there is none. */
   hear?(typed: string): Promise<Heard | null>
 }
@@ -117,6 +130,9 @@ export class JournalPages {
   #editing: { done(): void } | null = null
   #turn = 0
   #ready = false
+  #unwatch: (() => void) | null = null
+  /** Each picture shown, once read. */
+  readonly #pictures = new Map<string, Promise<string | null>>()
   // The chat, for as long as the journal is up.
   readonly #said: { by: 'journal' | 'you'; text: string }[] = []
   readonly #passed = new Set<string>()
@@ -140,6 +156,7 @@ export class JournalPages {
     room.host.appendChild(root)
     room.host.setAttribute(PAGES_ATTRIBUTE, '')
     this.#draw()
+    this.#unwatch = room.watch?.(() => this.#refresh?.()) ?? null
     void room.ready.catch(() => undefined).then(() => {
       this.#ready = true
       if (!root.isConnected) return
@@ -219,6 +236,9 @@ export class JournalPages {
   drop(): void {
     this.#editing?.done()
     this.#leave()
+    this.#unwatch?.()
+    for (const shown of this.#pictures.values()) void shown.then(url => { if (url) URL.revokeObjectURL(url) })
+    this.#pictures.clear()
     this.#root.remove()
     this.#room.host.removeAttribute(PAGES_ATTRIBUTE)
   }
@@ -273,10 +293,10 @@ export class JournalPages {
 
   /** Mark the icons whose part the page already says. */
   #mark(within: HTMLElement): void {
-    const things = this.#room.things(), words = this.#room.words()
+    const things = this.#room.things(), words = this.#room.words(), kept = this.#room.kept?.().said
     for (const button of within.querySelectorAll<HTMLElement>(`.${C}-icon[data-name]`)) {
       const thing = things.find(one => one.name === button.dataset['name'])
-      button.toggleAttribute('data-said', !!thing?.tells && pageSays(words, thing, things))
+      button.toggleAttribute('data-said', !!thing && (!!kept?.has(thing.name) || thing.tells && pageSays(words, thing, things)))
     }
   }
 
@@ -304,10 +324,49 @@ export class JournalPages {
     this.#refresh()
   }
 
+  /** A line of the page that is one thing's: a press opens it. */
+  #line(name: string, inside: readonly Node[]): HTMLElement {
+    const line = this.#room.writes ? press('part', undefined, () => this.#room.open(name)) : make('div', 'part')
+    line.append(...inside)
+    return line
+  }
+
+  /** The entry's marks, and its pictures, set among its words. */
+  #marks(kept: PagesKept): HTMLElement[] {
+    const { marks } = kept
+    if (!marks) return []
+    const rows = marks.rows.map(row => {
+      const said = make('span', 'mark', undefined, { 'aria-label': row.said, role: 'img' })
+      const dots = make('i', '')
+      dots.append(...Array.from({ length: marks.of }, (_, at) => make('s', '', undefined, at < row.mark ? { 'data-on': '' } : {})))
+      said.append(make('em', '', row.called), dots)
+      return said
+    })
+    const called = this.#room.things().find(one => one.name === marks.name)?.called ?? ''
+    return [this.#line(marks.name, [...(called ? [make('b', '', called)] : []), ...rows])]
+  }
+
+  #shown(kept: PagesKept): HTMLElement[] {
+    const { name, sigs } = kept.pictures
+    const read = this.#room.picture
+    if (!read) return []
+    const called = this.#room.things().find(one => one.name === name)?.called ?? ''
+    return sigs.map(sig => {
+      const image = make('img', 'picture', undefined, { alt: called })
+      let url = this.#pictures.get(sig)
+      if (!url) this.#pictures.set(sig, url = read(sig).then(blob => blob ? URL.createObjectURL(blob) : null).catch(() => null))
+      const line = this.#line(name, [image])
+      void url.then(at => { if (at) image.src = at; else line.remove() })
+      return line
+    })
+  }
+
   /** The words, set to be read. */
   #set(words: string): HTMLElement[] {
     const lines = pageLines(words, this.#room.things())
-    if (!lines.length) {
+    const kept = this.#room.kept?.()
+    const marks = kept ? this.#marks(kept) : [], pictures = kept ? this.#shown(kept) : []
+    if (!lines.length && !marks.length && !pictures.length) {
       if (!this.#room.writes) return [make('p', 'invite', say('nothing'))]
       const ways = make('div', 'ways')
       ways.append(
@@ -317,16 +376,15 @@ export class JournalPages {
       )
       return [make('p', 'invite', say('begin')), ways]
     }
-    return lines.map(line => {
+    const set = lines.map(line => {
       if (line.kind === 'name') return make('h1', 'name', line.text)
       if (line.kind === 'prose') return make('p', 'prose', line.text)
       const inside = [make('b', '', line.part), make('em', '', line.answers.join(', ') || '…')]
-      const part = this.#room.writes
-        ? press('part', undefined, () => this.#room.open(line.name))
-        : make('div', 'part')
-      part.append(...inside)
-      return part
+      return this.#line(line.name, inside)
     })
+    // The name, what it looked like, what is told of it, and its marks last.
+    const named = lines[0]?.kind === 'name' ? 1 : 0
+    return [...set.slice(0, named), ...pictures, ...set.slice(named), ...marks]
   }
 
   // ── the list ────────────────────────────────────────────────────────
@@ -411,7 +469,7 @@ export class JournalPages {
     const list = make('div', 'everyone')
     view.append(list)
     this.#body.append(view)
-    void this.#room.everyone(list).then(off => {
+    void this.#room.everyone(list, () => this.#stand({ tab: 'journal', view: 'page' })).then(off => {
       if (turn !== this.#turn) off()
       else this.#everyoneOff = off
     }).catch(() => { if (turn === this.#turn) list.append(make('p', 'read', say('unreached'))) })

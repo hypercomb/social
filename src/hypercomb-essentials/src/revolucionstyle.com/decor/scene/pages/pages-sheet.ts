@@ -16,6 +16,9 @@ export const PAGES_ATTRIBUTE = 'data-journal-pages'
 /** The page's own reading sizes, in rem: larger than the desk's, for a hand's distance. */
 export const PAGES_TYPE = Object.freeze({ name: 2.125, answer: 1.5, prose: 1.3125, icon: 0.9375, row: 1.125 })
 
+/** On the surface while a picker is up over the views: they are dimmed, and a press on them only puts it away. */
+export const CHOOSING_ATTRIBUTE = 'data-journal-choosing'
+
 const HOST = '#hc-journal-scene-host'
 const P = `${HOST} .${PAGES_CLASS}`
 const v = lookVar
@@ -32,6 +35,7 @@ const sans = (size: number, weight = 500): string => `${weight} ${size}rem/1.25 
 
 export const PAGES_CSS = `
 ${HOST}[${PAGES_ATTRIBUTE}]>canvas,${HOST}[${PAGES_ATTRIBUTE}]>.hc-journal-scene-header,${HOST}[${PAGES_ATTRIBUTE}] .hc-journal-scene-reach{visibility:hidden}
+${HOST}[${CHOOSING_ATTRIBUTE}] .${PAGES_CLASS}::after{content:"";position:absolute;inset:0;z-index:8;background:color-mix(in srgb,${v('inkLoud')} 28%,transparent)}
 ${P}{container-type:size;position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;box-sizing:border-box;padding-top:${SAFE_TOP};background-color:${v('plate')};background-image:${paper('sheet')};color:${v('inkPlain')};text-align:start}
 ${P} *{box-sizing:border-box}
 ${P} [hidden]{display:none!important}
@@ -62,6 +66,12 @@ ${P}-part{display:block;width:100%;margin:0 0 ${rem(SPACE.lg)};padding:${rem(SPA
 ${P}-part b{display:block;font:${sans(0.875, 600)};letter-spacing:.06em;color:${v('inkQuiet')}}
 ${P}-part em{display:block;margin-top:${rem(SPACE.xs)};font:${serif(PAGES_TYPE.answer, 1.25, 400, true)};color:${v('inkLoud')};overflow-wrap:anywhere}
 ${P}-part+${`.${PAGES_CLASS}-prose`}{margin-top:${rem(SPACE.xxl)}}
+${P}-mark{display:flex;align-items:center;justify-content:space-between;gap:${rem(SPACE.lg)};max-width:24rem;padding:${rem(SPACE.xs)} 0}
+${P}-mark em{margin:0}
+${P}-mark i{flex:none;display:flex;gap:${rem(SPACE.sm)}}
+${P}-mark s{width:1rem;height:1rem;border-radius:50%;box-shadow:inset 0 0 0 .125rem ${v('hairline')}}
+${P}-mark s[data-on]{background:${v('nameRed')};box-shadow:none}
+${P}-picture{display:block;max-width:100%;max-height:26rem;border-radius:${RADIUS.card};box-shadow:${elevation('rest')}}
 ${P}-prose{margin:0 0 ${rem(SPACE.xl)};font:${serif(PAGES_TYPE.prose, 1.6)};color:${v('inkLoud')};white-space:pre-line;overflow-wrap:anywhere}
 ${P}-prose:first-of-type::first-letter{float:inline-start;margin:.04em .1em 0 0;font:${serif(3.5, 0.82, 600)};color:${v('nameRed')}}
 ${P}-invite{margin:0 0 ${rem(SPACE.xl)};font:${serif(1.75, 1.3, 400, true)};color:${v('inkPlain')};text-wrap:pretty}
@@ -129,13 +139,15 @@ ${P}-grid{grid-template-columns:repeat(6,minmax(0,1fr));max-width:60rem;margin-i
 ${P}-grid ${`.${PAGES_CLASS}-icon`} i{width:6rem;height:6rem}
 ${P}-grid ${`.${PAGES_CLASS}-icon`} svg{width:3.875rem;height:3.875rem}
 ${P}-grid ${`.${PAGES_CLASS}-icon`} span{font:${sans(PAGES_TYPE.row, 600)}}
-${P}-strip ${`.${PAGES_CLASS}-icon`}:first-child{margin-inline-start:auto}
-${P}-strip ${`.${PAGES_CLASS}-icon`}:last-child{margin-inline-end:auto}
+${P}-strip{flex-wrap:wrap;justify-content:center}
 ${P}-said,${P}-answers,${P}-tell{width:100%;max-width:${COLUMN};margin-inline:auto}
 ${P}-edit textarea{padding-inline:max(${rem(SPACE.xl)},calc(50% - ${COLUMN}/2 + ${rem(SPACE.lg)}))}
 ${P} .hc-journal-writing-offers{inset-inline-start:max(${rem(SPACE.sm)},calc(50% - ${COLUMN}/2))}
 ${P}-tabs{justify-content:center}
 ${P}-tabs button{flex:0 1 15rem}
+}
+@media (min-width:48rem){
+${HOST}[${PAGES_ATTRIBUTE}]>.hc-journal-picker{inset:0!important;margin:auto!important;width:min(34rem,calc(100% - 2rem))!important;height:fit-content;--hc-picker-origin:50% 60%!important}
 }
 @media (prefers-reduced-motion:no-preference){${P}-icon i{transition:transform 120ms}}
 `

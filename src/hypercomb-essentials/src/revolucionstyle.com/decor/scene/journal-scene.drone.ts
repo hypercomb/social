@@ -66,7 +66,7 @@ import { sceneChoices, type SceneChoice, type SceneChoicesPanel } from './seams/
 import { sceneChrome, type SceneEmpty, type SceneWayOut } from './seams/chrome.js'
 import { sceneDraft, type SceneDraft } from './seams/draft.js'
 import { sceneEntry } from './seams/entry.js'
-import { sceneLayout, type SceneRoom, type SceneSpot } from './seams/layout.js'
+import { sceneLayout, type SceneArrangement, type SceneRoom, type SceneSpot } from './seams/layout.js'
 import { sceneLifecycle } from './seams/lifecycle.js'
 import { sceneNarrow } from './seams/narrow.js'
 import { scenePages, type ScenePagesChoice, type ScenePagesThing, type ScenePagesView } from './seams/pages.js'
@@ -503,7 +503,9 @@ export class JournalSceneDrone extends Drone {
     sceneSetting.again(level.stage)
     this.#cover(level.host)
     if (level.focused instanceof HTMLElement && !this.#covered) level.focused.focus({ preventScroll: true })
-    // What was done deeper is told to the entry; the page follows if it changed.
+    // What was done deeper is told to the entry: the page follows it now, and
+    // again if its words are found to have changed.
+    level.pages.changed()
     void scenePostPress.stand(level.depth.room)
     this.#read(level.stage)
     this.#follow(level.host)
@@ -645,8 +647,23 @@ export class JournalSceneDrone extends Drone {
     this.#standPages(host, stage)
     const arrangement = sceneLayout.arrange(room)
     if (!arrangement) return
-    sceneLayout.show(room, sceneNarrow.arrange(arrangement, room), this.#spots)
+    sceneLayout.show(room, this.#underHeader(sceneNarrow.arrange(arrangement, room), room), this.#spots)
     this.#desk?.seat()
+  }
+
+  /** A thing shown alone at its own level stands under its title, never over
+   *  it, as large as the surface below it lets it be. */
+  #underHeader(arrangement: SceneArrangement, { host, header, stage }: SceneRoom): SceneArrangement {
+    const [only] = arrangement.placements
+    if (!only || arrangement.placements.length > 1 || !this.#depth?.level || !scenePages.wanted(host)) return arrangement
+    const shape = stage.shape(only.name)
+    if (!shape) return arrangement
+    const width = host.clientWidth, top = header.offsetTop + header.offsetHeight, tall = host.clientHeight - top
+    if (tall < 80) return arrangement
+    // Seen a little from above, a thing is drawn taller than it measures.
+    const wide = Math.min(width * 0.9, tall * 0.74 * (shape.x / shape.y))
+    // On a spot, never at the setting's own anchor for it.
+    return { ...arrangement, placements: [{ name: only.name, spot: { x: width / 2, y: top + tall / 2, width: wide } }] }
   }
 
   /**
@@ -820,6 +837,8 @@ export class JournalSceneDrone extends Drone {
     offered = sceneChoices.offer({
       host,
       artifact,
+      // Over the pages the thing itself is out of sight: the picker asks its question.
+      ...(this.#pages ? { asks: scenePages.asks(aspect.names ? 'cigar' : carried, scenePages.said(aspect.partKey, aspect.part)) } : {}),
       choices,
       chosen: [...new Set(this.#draft.partsOf(onto, aspect).flatMap(way => sceneChoices.said(this.#draft.written(onto), way)))],
       beside: this.#pages ? undefined : this.#spots.get(onto),
@@ -834,6 +853,7 @@ export class JournalSceneDrone extends Drone {
       away: () => { if (this.#deciding === offered) this.#undecide() },
     })
     this.#deciding = offered
+    host.toggleAttribute('data-journal-choosing', !!this.#pages)
   }
 
   /** Write a decision on a page, and tell the entry in progress. */
@@ -906,6 +926,7 @@ export class JournalSceneDrone extends Drone {
   #undecide(): void {
     this.#deciding?.close()
     this.#deciding = null
+    this.#host?.removeAttribute('data-journal-choosing')
   }
 
   /** Tell the entry in progress a decision set down on its page: the

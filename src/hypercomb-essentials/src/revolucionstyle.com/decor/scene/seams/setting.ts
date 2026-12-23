@@ -197,6 +197,11 @@ export interface SceneSetting {
   /** Walk into the level a thing opens, as its own press would. False where
    *  it opens none from here. */
   enters(depth: SceneDepth, word: string): boolean
+  /** What the entry in progress at `room` holds beside its words: its marks,
+   *  its pictures, the reach it is posted at. */
+  holds(room: readonly string[]): ReadonlyMap<string, readonly DecorValue[]>
+  /** Be told when any of it changes. Answers the way to stop. */
+  hears(room: readonly string[], change: () => void): () => void
 }
 
 type LineageShape = { explorerSegments?: () => readonly string[]; explorerReplace?: (segments: readonly string[]) => void }
@@ -592,10 +597,15 @@ async function keepIn(room: readonly string[], values: ReadonlyMap<string, reado
  *  entry and kept on it. One serves every stage made for the room. */
 interface EntryDraft extends DecorDraft {
   readonly route: string
+  /** Everything it holds, by word. */
+  all(): ReadonlyMap<string, readonly DecorValue[]>
   /** Read the entry again: what it holds now, for every word not set here. */
   refresh(): void
   stop(): void
 }
+
+/** Who is told when what an entry in progress holds changes, by its route. */
+const entryHeard = new Set<{ readonly route: string; readonly change: () => void }>()
 
 function entryDraft(room: readonly string[]): EntryDraft {
   const route = [...room]
@@ -620,6 +630,7 @@ function entryDraft(room: readonly string[]): EntryDraft {
   let stopped = false
 
   const told = (word: string): void => {
+    for (const one of [...entryHeard]) if (one.route === route.join('/')) one.change()
     for (const listener of [...listeners]) {
       try { listener(word) } catch (error) { console.warn('[journal-scene] a listener to the entry failed:', error) }
     }
@@ -673,6 +684,7 @@ function entryDraft(room: readonly string[]): EntryDraft {
 
   return {
     route: route.join('/'),
+    all: () => held,
     read: word => [...(held.get(word) ?? [])],
     add(word, value) {
       const values = held.get(word) ?? []
@@ -833,4 +845,12 @@ export const sceneSetting: SceneSetting = {
   },
 
   enters: (depth, word) => enter(depth, undefined, word),
+
+  holds: room => draftOf(room).all(),
+
+  hears: (room, change) => {
+    const one = { route: names(room).join('/'), change }
+    entryHeard.add(one)
+    return () => { entryHeard.delete(one) }
+  },
 }
