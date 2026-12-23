@@ -95,3 +95,30 @@ if (!live && !(GUARDED in net.Socket.prototype.connect)) {
   // points it at the guarded one too.
   syncBuiltinESMExports()
 }
+
+// A closed page takes its timers with it.
+//
+// Vitest gives each file a jsdom window over Node's own timers. When the file
+// ends the window goes and the timers stay, so a retry or a start-up delay that
+// code under test left pending can fire with no window: "window is not defined",
+// an unhandled error that fails a run whose tests all passed. Which file it lands
+// on is a matter of milliseconds, so it came and went from one CI run to the
+// next. In a browser it cannot happen: closing a page ends its timers. The same
+// holds here: a callback set while there was a window does not run once there is
+// none. Nothing else changes; a file with no window keeps Node's behaviour, and
+// fake timers replace these and give them back as they do Node's.
+const PAGED = Symbol.for('hypercomb.vitest.page-timers')
+for (const name of ['setTimeout', 'setInterval'] as const) {
+  const real = globalThis[name] as unknown as (...args: unknown[]) => unknown
+  if (PAGED in real) continue
+  const paged = function (this: unknown, callback: unknown, ...rest: unknown[]) {
+    if (typeof callback !== 'function' || typeof window === 'undefined') return Reflect.apply(real, this, [callback, ...rest])
+    return Reflect.apply(real, this, [function (this: unknown, ...args: unknown[]) {
+      if (typeof window !== 'undefined') return Reflect.apply(callback, this, args)
+    }, ...rest])
+  }
+  // Node hangs util.promisify's version on the function itself.
+  Object.defineProperties(paged, Object.getOwnPropertyDescriptors(real))
+  Object.defineProperty(paged, PAGED, { value: true })
+  Object.defineProperty(globalThis, name, { value: paged, configurable: true, writable: true, enumerable: true })
+}
