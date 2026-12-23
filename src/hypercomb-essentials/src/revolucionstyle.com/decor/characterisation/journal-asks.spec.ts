@@ -181,15 +181,18 @@ describe('a seal offers its decisions', () => {
     expect(world.hive.commits.every(commit => commit.segments.join('/') === SCROLL.join('/'))).toBe(true)
   })
 
-  it('does not write a decision twice', async () => {
+  it('takes a decision off when it is chosen again, and never writes it twice', async () => {
     const stage = await openWith('Padron 1964\nStrength: Medium')
     stage.press('strength', 'use')
     await settle()
     world.choice('Medium').click()
     await settle()
 
+    expect(stage.said.get('scroll')?.words).toBe('Padron 1964')
+
+    world.choice('Medium').click()
+    await settle()
     expect(stage.said.get('scroll')?.words).toBe('Padron 1964\nStrength: Medium')
-    expect(world.hive.commits).toEqual([])
   })
 
   it('opens the flavour wheel for the flavour seal, on no flavour the page does not say, and lays no panel', async () => {

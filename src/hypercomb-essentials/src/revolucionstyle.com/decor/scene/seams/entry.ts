@@ -37,6 +37,7 @@ import {
   type EntryCreateDeps,
   type EntryPress,
 } from '../../../journal/entry/entry-create.js'
+import { openEntries, type OpenEntryListener } from '../../../journal/entry/entry-open.js'
 import { JOURNAL_VIEW } from '../../kit/decor.js'
 import { sceneService } from '../scene-host.js'
 
@@ -60,6 +61,11 @@ export interface SceneEntry {
   watch(change: () => void): () => void
   /** Start a new smoke on the participant's press: make the entry tile in their journal and open the scene on it. Never throws. */
   begin(ask: SceneEntryAsk, deps?: EntryCreateDeps): Promise<EntryCreated>
+  /** The entry open where the scene stands, read once from what was left open:
+   *  its tile, or [] while a new one is not made (journal/entry/entry-open.ts). */
+  opened(room: readonly string[]): readonly string[]
+  settled(room: readonly string[]): Promise<void>
+  hears(room: readonly string[], listener: OpenEntryListener): () => void
   /** Open the scene on a tile. */
   open(segments: readonly string[]): void
 }
@@ -72,6 +78,9 @@ export const sceneEntry: SceneEntry = {
     sceneService<LineageShape>(LINEAGE)?.addEventListener?.('change', change)
     return () => { sceneService<LineageShape>(LINEAGE)?.removeEventListener?.('change', change) }
   },
+  opened: room => openEntries.at(room).entry ?? [],
+  settled: room => openEntries.settle(room),
+  hears: (room, listener) => openEntries.hears(room, listener),
   begin: async (ask, deps = {}) => {
     // Nothing is read for a press that will not be answered.
     if (readPress(ask, (deps.now ?? Date.now)()) !== 'fresh') return { ok: false, refusal: 'press' }

@@ -126,6 +126,9 @@ export interface SceneChoicesAsk {
      *  is one decision. */
     readonly aspect?: { readonly names?: boolean }
   }
+  /** What the panel asks, in place of what a press on the thing does: where
+   *  the thing itself is not in sight. */
+  readonly asks?: string
   readonly choices: readonly DecorChoice[]
   /** Answers offered in a row of their own, ahead of the rest, while nothing
    *  is searched (what others chose, what matches this cigar). */
@@ -583,7 +586,7 @@ export const sceneChoices: SceneChoices = {
     const label = said(artifact.labelKey, artifact.label)
     const panel = openPickerPanel<DecorChoice>({
       host,
-      title: artifact.hint !== undefined ? said(artifact.hintKey, artifact.hint) : label,
+      title: ask.asks ? ask.asks : artifact.hint !== undefined ? said(artifact.hintKey, artifact.hint) : label,
       label,
       items: ask.choices,
       ...(ask.suggestions ? { suggestions: ask.suggestions } : {}),
@@ -593,6 +596,7 @@ export const sceneChoices: SceneChoices = {
       ...(wheel ? { wheel } : {}),
       name: SCENE_PANEL,
       chose: (item, how) => ask.chose(how.typed ? { label: item.label } : choiceOf(item)),
+      ...(ask.unchose ? { unchose: (item: DecorChoice | { readonly label: string }) => ask.unchose!(choiceOf(item)) } : {}),
       away: () => ask.away(),
     })
     placePickerPanel(panel.element, host, { beside: ask.beside, at: ask.at })

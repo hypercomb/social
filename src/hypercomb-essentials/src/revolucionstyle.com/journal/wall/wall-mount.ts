@@ -101,6 +101,8 @@ export interface WallMountDeps {
   covers?: JournalDoorIo
   /** Put inside another view (the journal's community tab at phone width): it fills its parent, covers nothing, takes no focus and holds no keys. */
   readonly within?: boolean
+  /** What the invitation to write does there: the journal is already open around it. */
+  readonly write?: () => void
   /** Where the wall is put. */
   parent?(): HTMLElement
   say?(key: string, params?: Record<string, string | number>): string
@@ -515,7 +517,8 @@ export class JournalWallMount {
       groups: wallGroups(down ? [...shown, down] : shown),
       ...(down ? { facedown: down.sig } : {}),
       loading,
-      unsourced: !loading && !this.#failed && this.#zones?.length === 0 && this.#pools === 0,
+      // In the journal's own community the invitation is plain: nobody is told what to type.
+      unsourced: !this.#deps.within && !loading && !this.#failed && this.#zones?.length === 0 && this.#pools === 0,
       hiding: this.#hiding,
       said: this.#said,
       unreached: loading ? [] : this.#unreached,
@@ -545,6 +548,7 @@ export class JournalWallMount {
   /** The invitation's press: leave the wall and ask the journal's `new`, as `journal new` on the line would. */
   write(): void {
     if (!this.#host || this.#readOnly()) return
+    if (this.#deps.write) { this.#deps.write(); return }
     const segments = [...this.#segments]
     this.close()
     const asked: JournalSubWordAsked = { word: 'new', segments, rest: '', at: journalSubWordAt() }

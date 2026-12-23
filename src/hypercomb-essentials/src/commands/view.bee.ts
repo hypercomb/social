@@ -364,14 +364,23 @@ export class ViewBee extends Worker {
    *  of it, so the surface must not drop to the hexagons in between — the
    *  reported "the back changes webpages but glitches tiles in between"
    *  (jwize 2026-11-03). Armed by site-view only for a move that stays inside
-   *  the site and only when a move follows, so this very arrival consumes it. */
+   *  the site and only when a move follows, so this very arrival consumes it.
+   *
+   *  Given the place the move leads to, only the arrival THERE is held: an
+   *  arrival is decided a moment after the move, so a second move made
+   *  meanwhile (into a level and straight back out) would else spend its hold
+   *  on the first one's arrival, and drop the surface on its own. */
   #holdOnce = false
-  holdSurfaceOnce = (): void => { this.#holdOnce = true }
+  readonly #holdAt = new Set<string>()
+  holdSurfaceOnce = (to?: readonly string[]): void => {
+    if (to) this.#holdAt.add(to.join(SEGMENT_SEPARATOR))
+    else this.#holdOnce = true
+  }
   /** Take back a hold that no arrival spent. A view that arms the hold AHEAD
    *  of the next arrival (explore: the browser's back is read before it could
    *  arm one at the press) calls this when it closes, so the hold never
    *  carries into an unrelated arrival elsewhere. */
-  releaseSurfaceHold = (): void => { this.#holdOnce = false }
+  releaseSurfaceHold = (): void => { this.#holdOnce = false; this.#holdAt.clear() }
 
   isArrivalSurface = (): boolean => {
     if (!this.#autoOpenedView) return false
@@ -592,6 +601,12 @@ export class ViewBee extends Worker {
         isDefault: !!defaultView && v.view === defaultView,
       })
     }
+    // LATE: the participant has moved on while this place was being read. The
+    // place they stand at now has a pass of its own, and only that one may
+    // draw the strip and decide the surface; this one would drop the view that
+    // is up, or put up a face, for a place nobody stands at.
+    const now = (lineage?.explorerSegments?.() ?? []).map(s => String(s ?? '').trim()).filter(Boolean)
+    if (now.join(SEGMENT_SEPARATOR) !== segments.join(SEGMENT_SEPARATOR)) return
     this.#emit(toggles)
     // WHOSE PIN opened it: the place's own mark (its part is pinned) or one
     // inherited from an ancestor (the website is pinned above it) — the
@@ -640,7 +655,11 @@ export class ViewBee extends Worker {
     // on it, let the next trigger answer properly.
     if (layer === null) return
     const key = segments.join(SEGMENT_SEPARATOR)
+    // Answered or not, a hold for this place ends with its arrival.
+    const held = this.#holdAt.delete(key)
     if (this.#autoOpenedKey === key) return
+    // Holds for places passed through before they were decided are spent too.
+    this.#holdAt.clear()
     const prevArrival = this.#autoOpenedView
     // A RETREAT — landing on an ANCESTOR of the place just decided. Walking
     // in, a surface rides along; walking back out, nothing does: the place
@@ -661,8 +680,8 @@ export class ViewBee extends Worker {
     // its own pages. Nothing opens, nothing is released; the claim on the
     // surface (an arrival's, or the participant's) is unchanged. `held` tells
     // listeners this is the site's own step, not a walk into a new place.
-    if (this.#holdOnce) {
-      this.#holdOnce = false
+    if (held || this.#holdOnce) {
+      if (!held) this.#holdOnce = false
       EffectBus.emit('view:arrival', { segments: [...segments], view: vm.mode === DEFAULT_SURFACE ? '' : vm.mode, held: true })
       return
     }

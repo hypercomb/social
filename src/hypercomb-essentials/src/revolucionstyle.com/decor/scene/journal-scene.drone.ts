@@ -64,9 +64,9 @@
 import { Drone } from '@hypercomb/core'
 import { sceneChoices, type SceneChoice, type SceneChoicesPanel } from './seams/choices.js'
 import { sceneChrome, type SceneEmpty, type SceneWayOut } from './seams/chrome.js'
-import { sceneDraft } from './seams/draft.js'
+import { sceneDraft, type SceneDraft } from './seams/draft.js'
 import { sceneEntry } from './seams/entry.js'
-import { sceneLayout, type SceneRoom, type SceneSpot } from './seams/layout.js'
+import { sceneLayout, type SceneArrangement, type SceneRoom, type SceneSpot } from './seams/layout.js'
 import { sceneLifecycle } from './seams/lifecycle.js'
 import { sceneNarrow } from './seams/narrow.js'
 import { scenePages, type ScenePagesChoice, type ScenePagesThing, type ScenePagesView } from './seams/pages.js'
@@ -90,6 +90,27 @@ const WAIT_SAID_MS = 2_000
 /** An aspect, as the scene writes its answers. */
 type SceneAspect = NonNullable<NonNullable<ReturnType<SceneRegistry['named']>>['aspect']>
 
+/** How many levels wait under the one that is up: each keeps a renderer. */
+const KEPT_LEVELS = 2
+
+/** A level kept whole while a deeper one is up, so going back to it is only
+ *  uncovering it (jwize 2026-12-23: "when you click back it should never
+ *  reload just show the previous screen instantly"). */
+interface KeptLevel {
+  readonly route: string
+  readonly shown: string
+  readonly host: HTMLElement
+  readonly stage: SceneStage
+  readonly depth: SceneDepth
+  readonly draft: SceneDraft
+  readonly desk: SceneWritingDesk | null
+  readonly pages: ScenePagesView
+  readonly spots: ReadonlyMap<string, SceneSpot>
+  readonly unpress: (() => void) | null
+  /** What held the keys as it was covered. */
+  readonly focused: Element | null
+}
+
 export class JournalSceneDrone extends Drone {
   readonly namespace = 'revolucionstyle.com'
   override genotype = 'presentation'
@@ -103,6 +124,9 @@ export class JournalSceneDrone extends Drone {
   /** The words the view asked for when the registry was last listened to. */
   #heard = ''
   #host: HTMLElement | null = null
+  /** The frame of a level still being made: taken away at once if it is
+   *  walked back from before it is. */
+  #coming: HTMLElement | null = null
   #stage: SceneStage | null = null
   /** What is on the stage now, so a reconcile that changes nothing leaves a
    *  live scene alone. */
@@ -113,11 +137,14 @@ export class JournalSceneDrone extends Drone {
   #gen = 0
   #unbind: (() => void) | null = null
   #unwatch: (() => void) | null = null
+  #unopened: (() => void) | null = null
   #resizer: ResizeObserver | null = null
   /** Where each artifact was put, so a writing box can be laid over one. */
   readonly #spots = new Map<string, SceneSpot>()
   /** The words on every page, and where each is kept. */
-  readonly #draft = sceneDraft.make()
+  #draft = sceneDraft.make()
+  /** The levels waiting under the one that is up, the outermost first. */
+  #kept: KeptLevel[] = []
   /** The page a naming picker last set its name down on, as its first line. */
   #named: string | null = null
   /** The box a page is written in, while a scene is up. */
@@ -220,7 +247,9 @@ export class JournalSceneDrone extends Drone {
   readonly #escape = (): void => {
     if (this.#deciding) this.#undecide()
     else if (this.#desk?.open) this.#desk.blur()
-    else if (this.#pages?.back()) return
+    // Walked on already, and the next level not up yet: the step back is that
+    // level's, never a change of view on the one being left.
+    else if (this.#depth?.at.join('/') === sceneEntry.at().join('/') && this.#pages?.back()) return
     else sceneLifecycle.back()
   }
 
@@ -234,6 +263,9 @@ export class JournalSceneDrone extends Drone {
     if (!sceneTraits.of(this.#registry).length) { this.#wait(); return }
 
     const segments = sceneEntry.at()
+    // Back at a level kept under this one: it is uncovered now, before
+    // anything is read. What the tile asks for is read all the same, below.
+    this.#uncover(segments)
     const registry = this.#registry
     // What the tile asks for, and at a depth (one of its artifacts' own
     // tiles, walked into by a press) what that depth shows.
@@ -245,20 +277,25 @@ export class JournalSceneDrone extends Drone {
     // another tile.
     const shown = `${segments.join('/')}\n${words.join(' ')}`
     if (this.#host && this.#shown === shown) return
-    // One surface gives way to the next: the view stays up across it.
-    this.#teardown(false)
+    // One surface gives way to the next: the view stays up across it. A level
+    // deeper lies over this one, which waits for the way back.
+    if (!this.#keepUnder(segments)) this.#teardown(false)
     // How the entry stands is said before a stage is made for it, so a stamp
     // made on it never reads the standing kept for another entry: the stage
     // waits below until it has been told. At a depth the entry is the room.
-    const standing = scenePostPress.stand(depth.room)
+    await sceneEntry.settled(depth.room)
+    if (gen !== this.#gen) return
+    const standing = scenePostPress.stand(sceneEntry.opened(depth.room))
 
     // The frame is up at once, in the room's look, saying it is loading
     // (after a moment), with the way out already on it. From now the view is
     // up, so the hive is put away behind the frame and Back leaves it.
     const host = sceneChrome.frame(sceneSetting.look(), this.#wayOut())
+    this.#coming?.remove()
+    this.#coming = host
     this.#cover(host)
     this.#setActive(true)
-    if (!words.length) { this.#cannot(host, shown, 'nothing', depth.room); return }
+    if (!words.length) { this.#coming = null; this.#cannot(host, shown, 'nothing', depth.room); return }
 
     let made: SceneStageMade
     try {
@@ -294,6 +331,7 @@ export class JournalSceneDrone extends Drone {
       if (gen === this.#gen && !this.#host) this.#setActive(false)
       return
     }
+    this.#coming = null
     if (!made.ok || !made.stage.count) {
       if (made.ok) made.stage.dispose()
       this.#cannot(host, shown, made.ok || made.reason === 'renderer' ? 'renderer' : 'webgl', depth.room)
@@ -310,13 +348,21 @@ export class JournalSceneDrone extends Drone {
     // A context lost for good: the stage has let go of itself and everything
     // it made; the scene goes back to the hexagons and says so.
     stage.onLost = () => {
-      if (this.#stage !== stage) return
+      if (this.#stage !== stage) {
+        // Lost while it waited: it is made afresh if it is gone back to.
+        const waiting = this.#kept.find(level => level.stage === stage)
+        this.#kept = this.#kept.filter(level => level !== waiting)
+        if (waiting) this.#letGo(waiting)
+        return
+      }
       this.#stage = null
       this.#teardown()
       sceneLifecycle.giveUp(sceneChrome.empty('renderer'))
     }
     this.#draft.stand(segments)
+    this.#hearOpened(depth.room)
     sceneChrome.dress(host, segments, this.#wayOut())
+    this.#head(host, depth)
     this.#desk = sceneWriting.desk({
       host,
       stage,
@@ -346,7 +392,32 @@ export class JournalSceneDrone extends Drone {
       else if (ask === 'use') void this.#use(name)
     }
     stage.onDrop = (carried, onto, at) => { void this.#setDown(carried, onto, at) }
-    this.#reading = this.#draft.read({
+    this.#read(stage)
+    this.#follow(host)
+    this.#routes()
+    this.#setActive(true)
+  }
+
+  /** Another entry opened here, or the new one made: the stamp stands on it,
+   *  and the page reads it. */
+  #hearOpened(room: readonly string[]): void {
+    this.#unopened?.()
+    const stamp = (): void => { void scenePostPress.stand(sceneEntry.opened(room)) }
+    this.#unopened = sceneEntry.hears(room, {
+      made: stamp,
+      turned: () => {
+        stamp()
+        const stage = this.#stage
+        if (stage && this.#depth?.level === 0) this.#read(stage)
+      },
+    })
+  }
+
+  /** Read the words the entry holds, and hand each page what is new to it. */
+  #read(stage: SceneStage): void {
+    const draft = this.#draft
+    const before = new Map(stage.names.map(name => [name, draft.written(name)] as const))
+    this.#reading = draft.read({
       names: () => stage.names,
       page: name => !!stage.page(name),
       // The read is for as long as THIS stage stands. Never the generation:
@@ -354,15 +425,129 @@ export class JournalSceneDrone extends Drone {
       // bumped it, and the read would hand the page nothing (W3-16 round 1:
       // the blank scroll). A scene that gives way tears this stage down.
       current: () => this.#stage === stage,
-      hand: (name, text) => { if (this.#desk?.holding !== name) stage.write(name, text, sceneWriting.invitation()); this.#pages?.changed() },
+      hand: (name, text) => {
+        if (before.get(name) === text) return
+        if (this.#desk?.holding !== name) stage.write(name, text, sceneWriting.invitation())
+        this.#pages?.changed()
+      },
     }).catch(() => undefined)
-    this.#resizer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.#layout()) : null
+  }
+
+  /** Lay the level out again whenever its surface changes size. */
+  #follow(host: HTMLElement): void {
+    this.#resizer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { this.#layout(); this.#routes() }) : null
     this.#resizer?.observe(host)
-    this.#release = sceneReach.offer({ host, stage })
+  }
+
+  /** The room's own routes: the keys and touch over its things, and the pile
+   *  of a posted entry's cigar. Under the pages none of it is seen, so none
+   *  of it is offered, to a hand or to a screen reader. */
+  #routes(): void {
+    const host = this.#host, stage = this.#stage
+    if (!host || !stage) return
+    if (this.#pages) {
+      this.#release?.()
+      this.#release = null
+      this.#unrow?.()
+      this.#unrow = null
+      return
+    }
+    this.#release ??= sceneReach.offer({ host, stage })
     // Once the entry is posted, its cigar's pile from the wall lies in the
     // room: the room itself, never a depth shown alone.
-    this.#unrow = depth.level === 0 ? scenePostPress.offer(host, sceneSetting.look()) : null
+    if (this.#depth?.level === 0) this.#unrow ??= scenePostPress.offer(host, sceneSetting.look())
+  }
+
+  // ── the levels kept under the one that is up ────────────────────────
+
+  /** A level deeper than the one up is about to be shown: the one up waits
+   *  under it, whole. False where there is nothing to keep, or the way leads
+   *  elsewhere. Only a level seen as pages is kept: the desk is remade, since
+   *  what was done deeper may change what stands on it. */
+  #keepUnder(segments: readonly string[]): boolean {
+    const host = this.#host, stage = this.#stage, pages = this.#pages, depth = this.#depth
+    if (!host || !stage || !pages || !depth) return false
+    const at = depth.at
+    if (segments.length <= at.length || !at.every((segment, index) => segments[index] === segment)) return false
+    // The pen is put down and a picker closed; what was being written is kept.
+    pages.rest()
+    this.#desk?.blur()
+    this.#undecide()
+    this.#resizer?.disconnect()
+    this.#resizer = null
+    const focused = host.contains(document.activeElement) ? document.activeElement : null
+    this.#kept.push({
+      route: at.join('/'), shown: this.#shown, host, stage, depth, draft: this.#draft,
+      desk: this.#desk, pages, spots: new Map(this.#spots), unpress: this.#unpress, focused,
+    })
+    while (this.#kept.length > KEPT_LEVELS) this.#letGo(this.#kept.shift()!)
+    stage.rest?.(true)
+    // It stays in the page, under the next: its scroll and its drawing hold.
+    this.#hide(host, true)
+    this.#host = null
+    this.#stage = null
+    this.#pages = null
+    this.#desk = null
+    this.#depth = null
+    this.#unpress = null
+    this.#writer = null
+    this.#named = null
+    this.#spots.clear()
+    this.#shown = ''
+    this.#draft = sceneDraft.make()
+    return true
+  }
+
+  /** Standing at a kept level again: it is uncovered at once, whole, and the
+   *  one over it taken down. Kept levels the way no longer leads back to are
+   *  let go of. */
+  #uncover(segments: readonly string[]): void {
+    if (!this.#kept.length) return
+    const at = segments.join('/')
+    const level = this.#kept.find(one => one.route === at)
+    const waiting = this.#kept.filter(one => one !== level && at.startsWith(`${one.route}/`) )
+    for (const one of this.#kept) if (one !== level && !waiting.includes(one)) this.#letGo(one)
+    this.#kept = waiting
+    if (!level) return
+    this.#teardown(false)
+    this.#host = level.host
+    this.#stage = level.stage
+    this.#depth = level.depth
+    this.#pages = level.pages
+    this.#desk = level.desk
+    this.#draft = level.draft
+    this.#unpress = level.unpress
+    this.#shown = level.shown
+    for (const [name, spot] of level.spots) this.#spots.set(name, spot)
+    sceneSetting.again(level.stage)
+    this.#cover(level.host)
+    if (level.focused instanceof HTMLElement && !this.#covered) level.focused.focus({ preventScroll: true })
+    // What was done deeper is told to the entry: the page follows it now, and
+    // again if its words are found to have changed.
+    level.pages.changed()
+    void scenePostPress.stand(sceneEntry.opened(level.depth.room))
+    this.#hearOpened(level.depth.room)
+    this.#read(level.stage)
+    this.#follow(level.host)
     this.#setActive(true)
+  }
+
+  /** Take a kept level down for good. */
+  #letGo(level: KeptLevel): void {
+    level.desk?.drop()
+    level.pages.drop()
+    level.unpress?.()
+    level.draft.clear()
+    level.stage.dispose()
+    level.host.remove()
+  }
+
+  /** Head a thing's own level with the word its icon wears, not its tile's name. */
+  #head(host: HTMLElement, depth: SceneDepth): void {
+    const word = depth.level > 0 && scenePages.wanted(host) ? depth.at.at(-1)?.trim().toLowerCase() : undefined
+    const artifact = word ? this.#registry?.named(word) : undefined
+    const header = sceneChrome.header(host)
+    if (artifact && header) header.textContent = scenePages.said(artifact.shortKey ?? artifact.labelKey, artifact.label)
   }
 
   /** Open the box on `name`, remembering the tool that opened it, if a tool
@@ -404,9 +589,12 @@ export class JournalSceneDrone extends Drone {
 
   /** The room's frame under the wall, or out from under it. */
   #cover(host: HTMLElement | null): void {
-    if (!host) return
-    host.inert = this.#covered
-    host.style.visibility = this.#covered ? 'hidden' : ''
+    if (host) this.#hide(host, this.#covered)
+  }
+
+  #hide(host: HTMLElement, hidden: boolean): void {
+    host.inert = hidden
+    host.style.visibility = hidden ? 'hidden' : ''
   }
 
   /** The way out the frame offers: none at the root of a published door
@@ -479,8 +667,23 @@ export class JournalSceneDrone extends Drone {
     this.#standPages(host, stage)
     const arrangement = sceneLayout.arrange(room)
     if (!arrangement) return
-    sceneLayout.show(room, sceneNarrow.arrange(arrangement, room), this.#spots)
+    sceneLayout.show(room, this.#underHeader(sceneNarrow.arrange(arrangement, room), room), this.#spots)
     this.#desk?.seat()
+  }
+
+  /** A thing shown alone at its own level stands under its title, never over
+   *  it, as large as the surface below it lets it be. */
+  #underHeader(arrangement: SceneArrangement, { host, header, stage }: SceneRoom): SceneArrangement {
+    const [only] = arrangement.placements
+    if (!only || arrangement.placements.length > 1 || !this.#depth?.level || !scenePages.wanted(host)) return arrangement
+    const shape = stage.shape(only.name)
+    if (!shape) return arrangement
+    const width = host.clientWidth, top = header.offsetTop + header.offsetHeight, tall = host.clientHeight - top
+    if (tall < 80) return arrangement
+    // Seen a little from above, a thing is drawn taller than it measures.
+    const wide = Math.min(width * 0.9, tall * 0.74 * (shape.x / shape.y))
+    // On a spot, never at the setting's own anchor for it.
+    return { ...arrangement, placements: [{ name: only.name, spot: { x: width / 2, y: top + tall / 2, width: wide } }] }
   }
 
   /**
@@ -491,7 +694,12 @@ export class JournalSceneDrone extends Drone {
   #standPages(host: HTMLElement, stage: SceneStage): void {
     const page = this.#pageName()
     const wanted = !!page && this.#depth?.level === 0 && scenePages.wanted(host)
-    if (!wanted) { this.#pages?.drop(); this.#pages = null; return }
+    if (!wanted) {
+      this.#pages?.drop()
+      this.#pages = null
+      stage.rest?.(false)
+      return
+    }
     if (this.#pages) return
     this.#desk?.blur()
     this.#pages = scenePages.open({
@@ -506,9 +714,12 @@ export class JournalSceneDrone extends Drone {
       // At once, never later: the pages write only once `ready`, and their last
       // write is made as the scene is taken down.
       write: words => { if (this.#stage === stage) this.#writes(page, words) },
+      reading: () => this.#reading,
       open: name => { this.#openThing(stage, name) },
-      choose: (name, choice, on) => { this.#chooses(page, name, choice, on) },
+      choose: (name, choice, on) => { if (this.#stage === stage) this.#chooses(page, name, choice, on) },
     })
+    // Nothing of the room is seen under them: it draws no frames.
+    stage.rest?.(true)
   }
 
   /** The aspect a thing stands for: its own, else the one its depth is when that names the entry (the cigar's, the humidor). */
@@ -545,6 +756,7 @@ export class JournalSceneDrone extends Drone {
       seen.add(key)
       const thing: ScenePagesThing = {
         name,
+        ...(role === 'stack' ? { earlier: true } : {}),
         ways: ways.length ? ways : [artifact.label],
         called: aspect ? scenePages.said(aspect.partKey, aspect.part) : scenePages.said(artifact.shortKey ?? artifact.labelKey, artifact.label),
         tells: !!aspect || names,
@@ -559,12 +771,13 @@ export class JournalSceneDrone extends Drone {
     return out
   }
 
-  /** An icon pressed: a thing that tells the page something offers its answers; anything else is pressed as in the room. */
+  /** An icon pressed: a thing that tells the page something offers its answers;
+   *  one with a level of its own opens it; anything else is pressed as in the room. */
   #openThing(stage: SceneStage, name: string): void {
     void this.#aspectFor(name).then(word => {
       if (this.#stage !== stage) return
       if (word) void this.#setDown(word, this.#pageName(), null)
-      else stage.press(name)
+      else if (!this.#depth || !sceneSetting.enters(this.#depth, name)) stage.press(name)
     })
   }
 
@@ -646,8 +859,10 @@ export class JournalSceneDrone extends Drone {
     offered = sceneChoices.offer({
       host,
       artifact,
+      // Over the pages the thing itself is out of sight: the picker asks its question.
+      ...(this.#pages ? { asks: scenePages.asks((aspect.names && this.#stage && this.#things(this.#stage, onto).find(one => one.names)?.name) || carried, scenePages.said(aspect.partKey, aspect.part)) } : {}),
       choices,
-      chosen: [...new Set(this.#draft.partsOf(onto, aspect).flatMap(way => sceneChoices.said(this.#draft.written(onto), way)))],
+      chosen: this.#said(onto, aspect),
       beside: this.#pages ? undefined : this.#spots.get(onto),
       at,
       chose: choice => {
@@ -660,6 +875,7 @@ export class JournalSceneDrone extends Drone {
       away: () => { if (this.#deciding === offered) this.#undecide() },
     })
     this.#deciding = offered
+    host.toggleAttribute('data-journal-choosing', !!this.#pages)
   }
 
   /** Write a decision on a page, and tell the entry in progress. */
@@ -685,10 +901,18 @@ export class JournalSceneDrone extends Drone {
     this.#decided(carried, choice, !!aspect.names, true)
   }
 
+  /** The answers a page gives for an aspect; for one that names the entry, its first line. */
+  #said(onto: string, aspect: SceneAspect): string[] {
+    const words = this.#draft.written(onto) ?? ''
+    if (aspect.names) return [words.split('\n', 1)[0]!.trim()].filter(Boolean)
+    return [...new Set(this.#draft.partsOf(onto, aspect).flatMap(way => sceneChoices.said(words, way)))]
+  }
+
   /** Take a decision off a page, by every way its part is said. */
   #unanswer(carried: string, onto: string, aspect: SceneAspect, choice: SceneChoice): void {
     const words = this.#draft.written(onto) ?? ''
-    const left = this.#draft.partsOf(onto, aspect).reduce((now, way) => sceneChoices.unsaid(now, way, choice), words)
+    const left = aspect.names ? this.#draft.withoutName(onto, choice)
+      : this.#draft.partsOf(onto, aspect).reduce((now, way) => sceneChoices.unsaid(now, way, choice), words)
     if (left !== words) this.#writes(onto, left)
     this.#decided(carried, choice, !!aspect.names, false)
   }
@@ -732,6 +956,7 @@ export class JournalSceneDrone extends Drone {
   #undecide(): void {
     this.#deciding?.close()
     this.#deciding = null
+    this.#host?.removeAttribute('data-journal-choosing')
   }
 
   /** Tell the entry in progress a decision set down on its page: the
@@ -744,8 +969,12 @@ export class JournalSceneDrone extends Drone {
 
   /** Take down what is shown. `leaving` false: another surface is about to
    *  take its place, so the view stays up across the change (never down and
-   *  up again, which would drop and re-push the phone's Back entry). */
+   *  up again, which would drop and re-push the phone's Back entry).
+   *  A level kept under this one waits on, unless the scene is left. */
   #teardown(leaving = true): void {
+    if (leaving) for (const level of this.#kept.splice(0)) this.#letGo(level)
+    this.#coming?.remove()
+    this.#coming = null
     if (this.#waitSaid) clearTimeout(this.#waitSaid)
     this.#waitSaid = null
     // The pen is put down first: whatever way the scene is left, what was
@@ -756,6 +985,8 @@ export class JournalSceneDrone extends Drone {
     this.#pages = null
     this.#unpress?.()
     this.#unpress = null
+    this.#unopened?.()
+    this.#unopened = null
     this.#depth = null
     this.#resizer?.disconnect()
     this.#resizer = null
