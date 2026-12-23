@@ -28,6 +28,7 @@ import { EffectBus, hypercomb } from '@hypercomb/core'
 import { JOURNAL_SLOT } from './journal-document.js'
 import { createEntry, liveEntryHive } from './entry-create.js'
 import { journalVisitorsDesk } from '../door/door-reads.js'
+import { visitorDesk } from './visitor-desk.js'
 import { visitorEntries } from './visitor-entries.js'
 
 /** Which entry was left open is kept beside which tab was (decor/scene/pages/pages-keep.ts), as a record of its own. */
@@ -36,6 +37,7 @@ const OPEN_RECORD = 'open-entry'
 
 /** An entry's tile is on its page: said to the hive, and not in its activity log, since the journal shows its own list. */
 export const announceEntry = (journal: readonly string[], name: string): void => {
+  if (visitorDesk.has([...journal, name])) return
   EffectBus.emit('cell:added', { cell: name, segments: [...journal], viaUpdate: true, quiet: true })
   EffectBus.emitTransient('cell:committed', { cell: name, segments: [...journal] })
   void new hypercomb().act()
