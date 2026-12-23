@@ -118,8 +118,8 @@ export class SessionQueenBee {
   readonly description = 'Make an invitation to a meeting a domain hosts, signed by this hive, and show it as a code for phones'
   readonly descriptionKey = 'slash.session'
   readonly examples = [
-    { input: '/session example.com', result: `Asks example.com for an invitation for ${SESSION_PEOPLE} people that lasts ${SESSION_HOURS} hours, and shows it as a code with the link one press from the clipboard` },
-    { input: '/session example.com 20 2', result: 'An invitation for 20 people that lasts 2 hours' },
+    { input: '/session yourdomain.com', result: `Asks yourdomain.com for an invitation for ${SESSION_PEOPLE} people that lasts ${SESSION_HOURS} hours, and shows it as a code with the link one press from the clipboard` },
+    { input: '/session yourdomain.com 20 2', result: 'An invitation for 20 people that lasts 2 hours' },
   ]
   readonly options = ['<domain>', '<domain> <people>', '<domain> <people> <hours>']
 
@@ -129,7 +129,7 @@ export class SessionQueenBee {
     const people = count(numbers[0], SESSION_PEOPLE, PEOPLE_MAX)
     const hours = count(numbers[1], SESSION_HOURS, HOURS_MAX)
     if (!host || people === null || hours === null || numbers.length > 2) {
-      toast(t('session.say', 'Say session <domain> <people> <hours>, such as session example.com 8 4: 1 to 50 people, 1 to 24 hours.'), 'warning')
+      toast(t('session.say', 'Say session <domain> <people> <hours>, such as session yourdomain.com 8 4: 1 to 50 people, 1 to 24 hours.'), 'warning')
       return
     }
     const made = await askInvitation(host, people, hours)

@@ -201,7 +201,7 @@ describe('the lounge night\'s bee', () => {
     // There is no default host: a line that names none reads nothing and signs nothing.
     const three = droneWith()
     expect(await three.drone.answer({ word: 'night', segments: ['cigar-journal'], rest: 'open 2027-01-15', at: fresh() }))
-      .toMatchObject({ act: 'open', ok: false, said: 'Name the host the night is kept on, such as example.com.' })
+      .toMatchObject({ act: 'open', ok: false, said: 'Name the host the night is kept on, such as yourdomain.com.' })
     expect(await three.drone.answer({ word: 'night', segments: ['cigar-journal'], rest: 'tonight, somewhere', at: fresh() })).toMatchObject({ act: '', ok: false })
     expect(await three.drone.answer({ at: fresh() })).toMatchObject({ act: '', ok: false })
     expect(three.calls).toEqual([])
