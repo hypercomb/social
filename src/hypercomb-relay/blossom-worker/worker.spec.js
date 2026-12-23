@@ -5928,6 +5928,111 @@ test('an origin host that installs a channel answers its packages pool from the 
   })
 })
 
+// ── a front door offers named packages (jwize 2026-12-23) ───────────────────
+// "save a revision and then use that revision signature … to start my host's
+// package on jwize.com". The host card opens the newest package its domain
+// offers as `desktop`; the domain offers what its publisher signed.
+
+const OFFERING_DOOR = {
+  ...ONE_ZONE,
+  'jwize.com': { title: 'jwize', lineage: 'jwize.com', publishers: [{ pubkey, label: 'Jaime', primary: true }],
+    frontDoor: true, farm: ['relay.example'], packages: ['desktop', 'essentials'] },
+}
+
+async function offeringFixture(event, bindings = OFFERING_DOOR) {
+  const fixed = await fixture(event, bindings)
+  fixed.env.HOST_DOOR_ORIGIN = 'https://door.example'
+  const hold = (pkg) => { for (const [sig, text] of Object.entries(pkg.files)) fixed.env.CONTENT.held.set(sig, utf8(text)) }
+  const at = (path, method = 'GET', host = 'jwize.com') => worker.fetch(new Request(`https://${host}${path}`, { method }), fixed.env)
+  return { ...fixed, hold, at }
+}
+
+test('a front door offers the packages its publisher signed under the names its binding lists, at both addresses', async () => {
+  const pool = await sha256Hex('host:packages')
+  const [slim, whole] = [await packageFixture('slim'), await packageFixture('everything')]
+  const { hold, at } = await offeringFixture(await signedIndex({ 'install:desktop': slim.root, 'install:essentials': whole.root, 'install:swarm': slim.root }))
+  hold(slim); hold(whole)
+  await withUpstream(originPage, async (asked) => {
+    for (const base of ['', '/content']) {
+      const listing = await at(`${base}/${pool}/?held`)
+      assert.equal(listing.status, 200)
+      assert.equal(await listing.text(), '00000000\n00000001\n', 'only the names the binding lists')
+      assert.equal(listing.headers.get('cache-control'), 'no-store')
+      assert.equal(listing.headers.get('access-control-allow-origin'), '*')
+      const desktop = await at(`${base}/${pool}/00000000`)
+      assert.equal(await desktop.text(), `${slim.root}\ndesktop`)
+      assert.equal(desktop.headers.get('cache-control'), 'no-store', 'a member moves with the index')
+      assert.equal(await (await at(`${base}/${pool}/00000001`)).text(), `${whole.root}\nessentials`, 'the last name is the head')
+      assert.equal((await at(`${base}/${pool}/00000002`)).status, 404)
+      const probe = await at(`${base}/${pool}/00000000`, 'HEAD')
+      assert.deepEqual([probe.status, await probe.text()], [200, ''])
+    }
+    assert.deepEqual(asked, [], 'answered here, never by the card\'s origin')
+    assert.notEqual((await at(`/${pool}/00000000`, 'PUT')).status, 200, 'the pool is derived: nobody writes it')
+  })
+})
+
+test('serving another package as desktop is what changes the domain: the stamp moves it, nothing else', async () => {
+  const pool = await sha256Hex('host:packages')
+  const [before, after] = [await packageFixture('before'), await packageFixture('after')]
+  const { env, hold, at } = await offeringFixture(await signedIndex({ 'install:desktop': before.root }, 1_800_000_000))
+  hold(before); hold(after)
+  assert.equal(await (await at(`/${pool}/00000000`)).text(), `${before.root}\ndesktop`)
+  // The publisher's own write, as the desk's Serve makes it.
+  const url = `https://jwize.com/hive/${pubkey}`
+  const body = JSON.stringify(await signedIndex({ 'install:desktop': after.root }, 1_800_000_001))
+  const write = (headers) => worker.fetch(new Request(url, { method: 'PUT', headers, body }), env)
+  assert.equal((await write({})).status, 401)
+  assert.equal(await (await at(`/${pool}/00000000`)).text(), `${before.root}\ndesktop`, 'unsigned, it moves nothing')
+  assert.equal((await write({ authorization: await nip98(url, 'PUT') })).status, 200)
+  assert.equal(await (await at(`/${pool}/00000000`)).text(), `${after.root}\ndesktop`)
+})
+
+test('a package a front door does not hold whole is left out, and no other member moves; with none held the door answers as before', async () => {
+  const pool = await sha256Hex('host:packages')
+  const [slim, whole] = [await packageFixture('partial'), await packageFixture('complete')]
+  const index = await signedIndex({ 'install:desktop': slim.root, 'install:essentials': whole.root })
+  const { env, hold, at } = await offeringFixture(index)
+  const plain = await offeringFixture(index, { ...OFFERING_DOOR, 'jwize.com': { ...OFFERING_DOOR['jwize.com'], packages: undefined } })
+  await withUpstream((url) => new Response('the card', { status: 404 }), async () => {
+    // One file short of whole: this door is exactly the door without the field.
+    hold(slim); env.CONTENT.held.delete(slim.childBee)
+    for (const base of ['', '/content']) {
+      const [here, there] = [await at(`${base}/${pool}/`), await plain.at(`${base}/${pool}/`)]
+      assert.deepEqual([here.status, await here.text()], [there.status, await there.text()], base)
+      assert.equal((await at(`${base}/${pool}/00000000`)).status, 404)
+    }
+    hold(whole)
+    assert.equal(await (await at(`/${pool}/`)).text(), '00000001\n')
+    assert.equal(await (await at(`/${pool}/00000001`)).text(), `${whole.root}\nessentials`)
+    assert.equal((await at(`/${pool}/00000000`)).status, 404, 'never named while a file is missing')
+  })
+})
+
+test('only a front door that lists them offers packages, and offering them leaves its farm a whole mirror', async () => {
+  const pool = await sha256Hex('host:packages')
+  const pkg = await packageFixture('elsewhere')
+  const roots = { 'install:desktop': pkg.root, 'install:essentials': pkg.root }
+  const offers = async (binding, host = 'jwize.com', opens) => {
+    const fixed = await offeringFixture(await signedIndex(roots, 1_800_000_000, undefined, undefined, opens), { ...OFFERING_DOOR, 'jwize.com': { ...OFFERING_DOOR['jwize.com'], ...binding } })
+    fixed.hold(pkg)
+    return (await (await fixed.at(`/${pool}/`, 'GET', host)).text()).includes('0000000')
+  }
+  await withUpstream(originPage, async () => {
+    assert.equal(await offers({}), true)
+    assert.equal(await offers({ frontDoor: false }), false, 'a website is its creation')
+    assert.equal(await offers({ packages: ['Not A Name', '../x', ''] }), false)
+    assert.equal(await offers({}, 'pluginthematrix.com'), false, 'the same key on another domain changes nothing there')
+  })
+  // The farm still gives what is no part of any package (farmMayCopy).
+  const backup = 'a tile the publisher backed up'
+  const sig = await sha256(backup)
+  const { at } = await offeringFixture(await signedIndex(roots))
+  await withUpstream((url) => url === `https://relay.example/${sig}` ? sized(backup) : new Response('no', { status: 404 }), async () => {
+    assert.equal(await (await at(`/${sig}`)).text(), backup)
+  })
+})
+
 // A cold isolate used to re-walk the whole package (~72 serial storage round
 // trips, 12–15 s measured live) before answering the pool. A walk once earned
 // is kept as a member of the host's private pool, under the forget generation
