@@ -1,0 +1,114 @@
+{
+  "en": {
+    "journal.drawer.label": "Drawer",
+    "journal.drawer.hint": "A drawer with a brass pull. Shut, it keeps what it holds out of sight; pulled out, it shows them in rows, a brass tab for each page.",
+    "journal.drawer.open": "Pull the drawer out",
+    "journal.drawer.shut": "Push the drawer shut",
+    "journal.drawer.next": "Show the next things in the drawer",
+    "journal.drawer.previous": "Show the earlier things in the drawer"
+  },
+  "ja": {
+    "journal.drawer.label": "引き出し",
+    "journal.drawer.hint": "真鍮の取っ手がついた引き出し。閉じていると中身は見えず、引き出すと中の物が列になって現れ、ページごとに真鍮のタブがあります。",
+    "journal.drawer.open": "引き出しを開ける",
+    "journal.drawer.shut": "引き出しを閉める",
+    "journal.drawer.next": "引き出しの次の物を見る",
+    "journal.drawer.previous": "引き出しの前の物を見る"
+  },
+  "zh": {
+    "journal.drawer.label": "抽屉",
+    "journal.drawer.hint": "一只带黄铜拉手的抽屉。关着时里面的东西看不见；拉开后成排呈现，每一页都有一枚黄铜标签。",
+    "journal.drawer.open": "拉开抽屉",
+    "journal.drawer.shut": "推上抽屉",
+    "journal.drawer.next": "看抽屉里接下来的东西",
+    "journal.drawer.previous": "看抽屉里前面的东西"
+  },
+  "es": {
+    "journal.drawer.label": "Cajón",
+    "journal.drawer.hint": "Un cajón con tirador de latón. Cerrado, guarda lo que tiene fuera de la vista; abierto, lo muestra en filas, con una pestaña de latón por página.",
+    "journal.drawer.open": "Abrir el cajón",
+    "journal.drawer.shut": "Cerrar el cajón",
+    "journal.drawer.next": "Ver lo siguiente del cajón",
+    "journal.drawer.previous": "Ver lo anterior del cajón"
+  },
+  "ar": {
+    "journal.drawer.label": "درج",
+    "journal.drawer.hint": "درج بمقبض نحاسي. مغلقًا يخفي ما فيه؛ ومفتوحًا يعرضه في صفوف، ولكل صفحة لسان نحاسي.",
+    "journal.drawer.open": "اسحب الدرج",
+    "journal.drawer.shut": "ادفع الدرج ليُغلق",
+    "journal.drawer.next": "اعرض ما يلي في الدرج",
+    "journal.drawer.previous": "اعرض ما سبق في الدرج"
+  },
+  "pt": {
+    "journal.drawer.label": "Gaveta",
+    "journal.drawer.hint": "Uma gaveta com puxador de latão. Fechada, guarda o que tem longe da vista; aberta, mostra-o em filas, com uma aba de latão por página.",
+    "journal.drawer.open": "Abrir a gaveta",
+    "journal.drawer.shut": "Fechar a gaveta",
+    "journal.drawer.next": "Ver o que vem a seguir na gaveta",
+    "journal.drawer.previous": "Ver o que vem antes na gaveta"
+  },
+  "fr": {
+    "journal.drawer.label": "Tiroir",
+    "journal.drawer.hint": "Un tiroir à poignée de laiton. Fermé, il cache ce qu'il contient ; ouvert, il le montre en rangées, avec un onglet de laiton par page.",
+    "journal.drawer.open": "Ouvrir le tiroir",
+    "journal.drawer.shut": "Refermer le tiroir",
+    "journal.drawer.next": "Voir la suite du tiroir",
+    "journal.drawer.previous": "Voir ce qui précède dans le tiroir"
+  },
+  "de": {
+    "journal.drawer.label": "Schublade",
+    "journal.drawer.hint": "Eine Schublade mit Messinggriff. Geschlossen verbirgt sie, was sie enthält; herausgezogen zeigt sie es in Reihen, mit einem Messingreiter für jede Seite.",
+    "journal.drawer.open": "Schublade herausziehen",
+    "journal.drawer.shut": "Schublade zuschieben",
+    "journal.drawer.next": "Das Nächste in der Schublade zeigen",
+    "journal.drawer.previous": "Das Vorige in der Schublade zeigen"
+  },
+  "ko": {
+    "journal.drawer.label": "서랍",
+    "journal.drawer.hint": "황동 손잡이가 달린 서랍. 닫혀 있으면 안의 물건이 보이지 않고, 열면 줄지어 나타나며 페이지마다 황동 탭이 있습니다.",
+    "journal.drawer.open": "서랍 열기",
+    "journal.drawer.shut": "서랍 닫기",
+    "journal.drawer.next": "서랍의 다음 물건 보기",
+    "journal.drawer.previous": "서랍의 이전 물건 보기"
+  },
+  "ru": {
+    "journal.drawer.label": "Ящик",
+    "journal.drawer.hint": "Ящик с латунной ручкой. Закрытый, он прячет то, что в нём лежит; выдвинутый, показывает это рядами, и у каждой страницы своя латунная вкладка.",
+    "journal.drawer.open": "Выдвинуть ящик",
+    "journal.drawer.shut": "Задвинуть ящик",
+    "journal.drawer.next": "Показать дальше в ящике",
+    "journal.drawer.previous": "Показать предыдущее в ящике"
+  },
+  "hi": {
+    "journal.drawer.label": "दराज़",
+    "journal.drawer.hint": "पीतल के हत्थे वाली दराज़। बंद हो तो भीतर की चीज़ें छिपी रहती हैं; खींचने पर वे कतारों में दिखती हैं, और हर पन्ने का एक पीतल का टैब होता है।",
+    "journal.drawer.open": "दराज़ खींचें",
+    "journal.drawer.shut": "दराज़ बंद करें",
+    "journal.drawer.next": "दराज़ में आगे की चीज़ें दिखाएँ",
+    "journal.drawer.previous": "दराज़ में पिछली चीज़ें दिखाएँ"
+  },
+  "id": {
+    "journal.drawer.label": "Laci",
+    "journal.drawer.hint": "Laci dengan pegangan kuningan. Tertutup, isinya tersembunyi; ditarik, isinya tampak berjajar, dengan satu tab kuningan untuk tiap halaman.",
+    "journal.drawer.open": "Tarik laci",
+    "journal.drawer.shut": "Dorong laci hingga tertutup",
+    "journal.drawer.next": "Tampilkan isi laci berikutnya",
+    "journal.drawer.previous": "Tampilkan isi laci sebelumnya"
+  },
+  "tr": {
+    "journal.drawer.label": "Çekmece",
+    "journal.drawer.hint": "Pirinç kulplu bir çekmece. Kapalıyken içindekileri gizler; çekilince onları sıra sıra gösterir, her sayfa için bir pirinç sekme vardır.",
+    "journal.drawer.open": "Çekmeceyi çek",
+    "journal.drawer.shut": "Çekmeceyi kapat",
+    "journal.drawer.next": "Çekmecede sonrakileri göster",
+    "journal.drawer.previous": "Çekmecede öncekileri göster"
+  },
+  "it": {
+    "journal.drawer.label": "Cassetto",
+    "journal.drawer.hint": "Un cassetto con maniglia d'ottone. Chiuso, tiene nascosto ciò che contiene; aperto, lo mostra in file, con una linguetta d'ottone per pagina.",
+    "journal.drawer.open": "Apri il cassetto",
+    "journal.drawer.shut": "Chiudi il cassetto",
+    "journal.drawer.next": "Mostra il seguito del cassetto",
+    "journal.drawer.previous": "Mostra la parte precedente del cassetto"
+  }
+}

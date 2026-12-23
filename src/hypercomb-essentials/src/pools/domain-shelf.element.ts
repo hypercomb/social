@@ -663,12 +663,15 @@ export class DomainShelfElement extends HTMLElement {
       divider.setAttribute('aria-orientation', 'vertical')
       laid.push(divider)
     }
-    if (shown.length) {
-      const group = this.#group('people', t('pools.domains.group-people', 'People in the room'), buttons(shown))
-      const rest = people.length - PEOPLE_SHOWN
-      if (rest > 0) group.append(this.#more(rest))
-      laid.push(group)
-    }
+    // A guest is a key a followed domain hosts, not somebody in the room, so it has a group of its own.
+    const inRoom = shown.filter(node => !node.host)
+    const guests = shown.filter(node => node.host)
+    const groups: HTMLElement[] = []
+    if (inRoom.length) groups.push(this.#group('people', t('pools.domains.group-people', 'People in the room'), buttons(inRoom)))
+    if (guests.length) groups.push(this.#group('guests', t('pools.domains.group-guests', 'Guests of the domains you follow'), buttons(guests)))
+    const rest = people.length - PEOPLE_SHOWN
+    if (rest > 0) groups[groups.length - 1]?.append(this.#more(rest))
+    laid.push(...groups)
     row.replaceChildren(...laid)
     if (!this.#chips.has(this.#cursor)) this.#cursor = this.#chips.keys().next().value ?? ''
     if (held) this.#chips.get(this.#cursor)?.button.focus()

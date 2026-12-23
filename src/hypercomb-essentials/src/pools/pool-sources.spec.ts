@@ -167,6 +167,14 @@ describe('sourceParticipantNodes', () => {
     expect(sourceParticipantNodes([ANA, { kind: 'domain', id: 'a.example' }, BEN, ME, ANA])).toEqual([ME, ANA, BEN])
   })
 
+  it('keeps the domain that hosts a guest, and only a domain name', () => {
+    expect(sourceParticipantNodes([
+      { kind: 'participant', id: 'g1', host: 'jwize.com' },
+      { kind: 'participant', id: 'g2', host: 'not a host' },
+      { kind: 'participant', id: 'g3', host: 7 },
+    ])).toEqual([{ kind: 'participant', id: 'g1', host: 'jwize.com' }, { kind: 'participant', id: 'g2' }, { kind: 'participant', id: 'g3' }])
+  })
+
   it('gives a node mentioned twice the name it gained, and keeps its place', () => {
     expect(sourceParticipantNodes([{ kind: 'participant', id: ANA.id }, BEN, ANA])).toEqual([ANA, BEN])
   })

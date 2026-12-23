@@ -984,6 +984,24 @@ module.exports = {
     files: ['documentation/recents-and-the-quick-tray.md', 'hypercomb-essentials/src/presentation/tiles/shelf-placement.worker.ts'],
   },
 
+  'protocol/organized/expansion': {
+    eyebrow: 'expansion',
+    headline: 'Swap one signature, *swap the part*',
+    sub: 'A trait takes a whole signed part, data or behaviour. The tile names it, and where nothing fits, the version already there keeps working.',
+    plate: 'organized-expansion',
+    figcap: 'one trait, its own version, two kinds of filler',
+    beats: [
+      { say: 'A trait is a word a creation leaves open, and most already have a working version of their own, so nothing sits broken while it waits.', lit: ['trait', 'own'] },
+      { say: 'What replaces it is a whole signed part, and the tile names that part by its signature: swap the signature and you swap the part.', lit: ['trait', 'data', 'behaviour'] },
+      { say: 'A part made of data is checked against its signature and only ever read, because data cannot run.', lit: ['data', 'bars'] },
+      { say: 'A part made of code runs only if your hive has already admitted it. Otherwise nothing runs, and the working version stands.', lit: ['behaviour', 'bars', 'own'] },
+      { say: 'A behaviour brings its own way of drawing, so how a thing looks is decided by the package and never by the shell.', lit: ['behaviour', 'renderer'] },
+      { say: 'The drawing library is lent by the place a part opens in, so a part carries no copy of it and leans on no other part.', lit: ['tech', 'renderer'] },
+      { say: 'One signed record naming the part for every open place, that you could hand to someone else, is proposed and not built.', lit: ['configuration'] },
+    ],
+    files: ['documentation/trait-expansion.md', 'documentation/configuration-not-adoption.md', 'hypercomb-core/src/core/trait.ts'],
+  },
+
   'protocol/intelligent/interest': {
     eyebrow: 'attention',
     headline: 'A signal, never a *label*',

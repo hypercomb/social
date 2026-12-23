@@ -1,0 +1,15 @@
+{
+  "kind": "choice-list",
+  "word": "wrapper",
+  "values": [
+    { "id": "claro" },
+    { "id": "connecticut" },
+    { "id": "natural" },
+    { "id": "colorado" },
+    { "id": "colorado-maduro" },
+    { "id": "habano" },
+    { "id": "sumatra" },
+    { "id": "maduro" },
+    { "id": "oscuro" }
+  ]
+}

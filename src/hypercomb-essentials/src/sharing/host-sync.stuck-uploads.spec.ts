@@ -964,8 +964,11 @@ describe('(A) the first probe of a host goes alone — and only the first', () =
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { service } = await stageThenLand(6, 'unanswered')
     await service.drain()
-    // The pass is over once it has tried the push (and failed it).
-    await waitFor(() => calls(gone, 'PUT').length > 0)
+    // Wait for the batch itself, not for the first upload: on a busy machine the
+    // first entry's upload can go before the rest of the batch is asked. Once
+    // two probes are out together, or all six were asked, the pass has shown
+    // which it does (one at a time would leave `most` at 1).
+    await waitFor(() => most > 1 || calls(gone, 'HEAD').length >= 6)
     expect(calls(gone, 'HEAD').length).toBeGreaterThan(1)
     expect(most).toBeGreaterThan(1)
     warn.mockRestore()

@@ -34,7 +34,7 @@
 // every sentence whose words you changed and whose sound is older than them.
 
 import { Drone, EffectBus } from '@hypercomb/core'
-import { DUB_POOL, asDubRecord, asSoundbank, foldSentence, putDub, readDub, soundbankOf, unvoiced, type DubRecord, type DubStore, type Soundbank } from './dub-bank.js'
+import { DUB_POOL, asDubRecord, asSoundbank, foldSentence, putDub, readDub, soundStateOf, soundbankOf, unvoiced, type DubRecord, type DubStore, type SoundState, type Soundbank } from './dub-bank.js'
 import { CLONE_MODEL, SAMPLE_CLIPS, asSayRules, hasSpeechKey, secondsOf, speakWithOwnKey, spokenOf, wavClip, type SayRule, type VoicedAll, type VoiceOutcome } from './dub-voice.js'
 import { bankFor, claimDubPool, hostOf, publishSoundbank, readSoundbanksFrom, readTake, type DubPublishDeps, type OfferedBank } from './dub-network.js'
 import { DubQueenBee } from './dub.queen.js'
@@ -51,7 +51,7 @@ export const DUB_BANK_KEY = '@diamondcoreprocessor.com/DubBank'
 /** What the page says of a pressed sentence: `say` is what it shows now,
  *  `original` the words it was built with (the same unless reworded), and
  *  `rules` how its voice reads what is written (pronunciations.json). */
-type Sentence = { key?: unknown; say?: unknown; original?: unknown; at?: unknown; of?: unknown; rules?: unknown }
+type Sentence = { key?: unknown; say?: unknown; original?: unknown; at?: unknown; of?: unknown; rules?: unknown; follow?: unknown }
 
 type FullStore = DubStore & {
   getResourceLocal?: (signature: string) => Promise<Blob | null>
@@ -87,6 +87,9 @@ const CHOICE_DOC = 'choice'
 const SAMPLE_DOC = 'sample'
 /** The choice that means "no bank: my own takes, and the page's voice". */
 export const NO_BANK = '-'
+
+/** The editor's module, once a press has loaded it (never at boot). */
+type RecorderView = typeof import('./dub-recorder.js')
 
 const visitor = (): boolean => {
   try { return document.documentElement.dataset['hypercombMode'] === 'visitor' } catch { return true }
@@ -124,17 +127,28 @@ export class DubBank {
    *  a press on a sentence right after it already records. */
   edit = (on: boolean): void => { this.#onEdit(on) }
 
-  /** A press records only while the editor is on. A visitor's page plays; it
-   *  never records, whatever the switch says. */
+  /** A press opens the editor only while it is on. A visitor's page plays; it
+   *  never records, whatever the switch says. A browser with no microphone
+   *  still opens it: the words, a file of your own and the audio API need none
+   *  (the editor hides Record there). */
   get canRecord(): boolean {
     if (!this.editing || visitor()) return false
-    return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined'
+    return true
   }
 
   urlOf = (key: string): string => this.#urls.get(key) ?? ''
 
   /** The sentence's words when they were edited in place, or '' for the page's own. */
   textOf = (key: string): string => this.#texts.get(key) ?? ''
+
+  /** What plays for a sentence, for the Manage editor and the page's sentence
+   *  list: the page's voice, your recording, a take the audio API made, or a
+   *  soundbank's; and whether it says other words than the ones shown. Null
+   *  until the sentence has been read (`want`). */
+  stateOf = (key: string): SoundState | null => {
+    if (!this.#urls.has(key) && !this.#records.has(key)) return null
+    return soundStateOf(this.#records.get(key), !!this.#urls.get(key))
+  }
 
   /** Read the takes of these sentences ahead of their use. */
   want = (keys: readonly string[]): void => {
@@ -340,24 +354,35 @@ export class DubBank {
     return speakWithOwnKey(spokenOf(text, rules), clips)
   }
 
-  /** Your sentences whose words changed and whose sound does not say them yet. */
-  unvoiced = async (): Promise<DubRecord[]> => {
+  /** Your sentences whose words changed and whose sound does not say them yet;
+   *  with `keys`, only those sentences (the scene the editor is open on). */
+  unvoiced = async (keys?: readonly string[]): Promise<DubRecord[]> => {
     await this.#load()
     const held = store()
     const records: DubRecord[] = []
+    const only = keys ? new Set(keys) : null
     for (const key of this.#index) {
+      if (only && !only.has(key)) continue
       const record = this.#records.get(key) ?? await readDub(held, key)
       if (record) { this.#records.set(key, record); records.push(record) }
     }
     return unvoiced(records)
   }
 
-  /** Voice every sentence in `unvoiced`, one at a time, and keep each take.
-   *  Stops at the first refusal, since the next would be refused the same way. */
-  voiceUnvoiced = async (rules: readonly SayRule[], progress: (done: number, of: number) => void = () => undefined): Promise<VoicedAll> => {
-    const todo = await this.unvoiced()
+  /** Voice every sentence in `unvoiced` (of `keys` when given), one at a time,
+   *  and keep each take. Stops at the first refusal, since the next would be
+   *  refused the same way, and between sentences when `stop` says so: each
+   *  take is the participant's own credit spent. */
+  voiceUnvoiced = async (
+    rules: readonly SayRule[],
+    progress: (done: number, of: number) => void = () => undefined,
+    keys?: readonly string[],
+    stop: () => boolean = () => false,
+  ): Promise<VoicedAll> => {
+    const todo = await this.unvoiced(keys)
     let voiced = 0
     for (const record of todo) {
+      if (stop()) break
       progress(voiced, todo.length)
       const outcome = await this.voice(record.text, rules)
       if (!outcome.ok) return { voiced, of: todo.length, error: outcome.error, ...('missing' in outcome ? { missing: outcome.missing } : {}) }
@@ -461,6 +486,9 @@ export class DubDrone extends Drone {
   protected override emits = ['activity:log', 'toast:show']
 
   #bound = false
+  /** The editor's module once loaded, so turning Manage off can ask an open
+   *  editor, there and then, whether it holds a take you have not kept. */
+  #view: RecorderView | null = null
   readonly #bank = new DubBank(on => this.#setEditing(on))
   #onSentence = (event: Event): void => { void this.#record(event) }
 
@@ -489,15 +517,20 @@ export class DubDrone extends Drone {
   override dispose(): void {
     document.removeEventListener('hc-sentence', this.#onSentence)
     window.ioc.unregister?.(DUB_BANK_KEY)
-    void import('./dub-recorder.js').then(view => view.closeDubRecorder()).catch(() => undefined)
+    this.#view?.closeDubRecorder()
     this.#bound = false
   }
 
   #setEditing(on: boolean): void {
     const next = on && !visitor()
     if (this.#bank.editing === next) return
+    // ONE WAY OUT, AND IT NEVER THROWS WORK AWAY: Done on the page, Done in the
+    // editor and `dub off` all land here. An editor holding a take you have not
+    // kept, or words you have not saved, asks first and leaves Manage on; its
+    // answer (keep or throw away) comes back here to finish leaving.
+    if (!next && this.#view && !this.#view.leaveDubRecorder(() => this.#setEditing(false))) return
     this.#bank.editing = next
-    if (!next) void import('./dub-recorder.js').then(view => view.closeDubRecorder()).catch(() => undefined)
+    if (!next) this.#view?.closeDubRecorder()
     this.#bank.changed()
     EffectBus.emit('activity:log', { message: next
       ? t('dub.on', 'Audio editor on: press a sentence to record it or edit its words')
@@ -567,21 +600,46 @@ export class DubDrone extends Drone {
     const key = String(detail?.key ?? '')
     const say = String(detail?.say ?? '')
     if (!SIG.test(key) || !say.trim() || !this.#bank.canRecord) return
-    const { openDubRecorder } = await import('./dub-recorder.js')
+    const view = this.#view ??= await import('./dub-recorder.js')
+    // Manage may have gone off while the editor was loading: it opens only while it is on.
+    if (!this.#bank.canRecord) return
+    const { openDubRecorder } = view
     // The record is placed against the words the page was built with.
     const original = String(detail?.original ?? '').trim() || say
     const sentence = { key, say: original }
     // How the page's voice reads what is written, so a voiced take says it the same way.
     const rules = asSayRules(detail?.rules)
+    const at = Number(detail?.at) || 0
+    // The scene of the page that asked: the editor leaves when it does, steps
+    // through its sentences by pressing the page's own sentence buttons (every
+    // planted page has them), and reads the scene's sentences from its steps.
+    const above = event.target instanceof Element ? event.target.querySelector('.scene') : null
+    const steps = sceneSteps(above)
+    const keys = steps.map(step => step.key).filter(sceneKey => SIG.test(sceneKey))
+    // A sentence the page was built with no voice for plays nothing until it has a take.
+    const voiced = steps.length ? !!steps[at]?.voice : true
     openDubRecorder({
+      key,
       say,
       original,
-      at: Number(detail?.at) || 0,
+      at,
       of: Number(detail?.of) || 1,
+      follow: detail?.follow === true,
+      voiced,
       kept: this.#bank.urlOf(key),
       current: () => this.#bank.urlOf(key),
-      // The scene of the page that asked: the editor leaves when it does.
-      above: event.target instanceof Element ? event.target.querySelector('.scene') : null,
+      sound: () => {
+        const state = this.#bank.stateOf(key) ?? { sound: 'page' as const, seconds: 0, stale: false }
+        // Nothing plays, so nothing says earlier words.
+        return state.sound === 'page' && !voiced ? { ...state, sound: 'none' as const, stale: false } : state
+      },
+      above,
+      step: above ? (delta: number) => {
+        const row = above.querySelectorAll('.say')[at + delta]
+        if (row instanceof HTMLElement) row.click()
+      } : undefined,
+      done: () => this.#setEditing(false),
+      canVoice: () => hasSpeechKey(),
       t,
       keep: async (take, seconds, text, made) => {
         const ok = await this.#bank.keep(sentence, { take, seconds, text, ...(made ? { made } : {}) })
@@ -592,11 +650,13 @@ export class DubDrone extends Drone {
       made: `openrouter:${CLONE_MODEL}`,
       setSample: async (take, seconds) => {
         const ok = await this.#bank.setSample(take, seconds)
-        if (ok) EffectBus.emit('activity:log', { message: t('dub.sample-kept', 'Voice it speaks in this sample of your voice now') })
+        if (ok) EffectBus.emit('activity:log', { message: t('dub.sample-kept', 'Voice it with AI speaks in this sample of your voice now') })
         return ok
       },
-      unvoiced: async () => (await this.#bank.unvoiced()).length,
-      voiceUnvoiced: progress => this.#bank.voiceUnvoiced(rules, progress),
+      // The changed sentences of THIS scene: one press spends your credit on
+      // what you can see, never on every scene you ever reworded.
+      unvoiced: async () => (await this.#bank.unvoiced(keys)).length,
+      voiceUnvoiced: (progress, stop) => this.#bank.voiceUnvoiced(rules, progress, keys, stop),
       reword: async (text) => {
         const ok = await this.#bank.keep(sentence, { text })
         if (ok) EffectBus.emit('activity:log', { message: t('dub.reworded', 'The sentence reads your words now') })
@@ -604,11 +664,19 @@ export class DubDrone extends Drone {
       },
       originalVoice: async () => {
         const ok = await this.#bank.keep(sentence, { take: null })
-        if (ok) EffectBus.emit('activity:log', { message: t('dub.put-down', 'This sentence plays its original voice again') })
+        if (ok) EffectBus.emit('activity:log', { message: voiced ? t('dub.put-down', "The page's voice plays again") : t('dub.removed', 'This sentence has no voice now') })
         return ok
       },
     })
   }
+}
+
+/** A scene's sentences as the page carries them: its steps, in order. */
+const sceneSteps = (scene: Element | null): Array<{ key: string; voice: unknown }> => {
+  try {
+    const steps = JSON.parse(scene?.querySelector('script[type="application/json"]')?.textContent ?? '[]') as unknown
+    return Array.isArray(steps) ? steps.map(step => ({ key: String((step as { key?: unknown })?.key ?? ''), voice: (step as { voice?: unknown })?.voice ?? null })) : []
+  } catch { return [] }
 }
 
 const _dub = new DubDrone()

@@ -155,10 +155,14 @@ describe('incremental drain', () => {
     EffectBus.emit('content:wrote', { sig: drainedSig, bytes: drained.buffer as ArrayBuffer })
     await vi.advanceTimersByTimeAsync(20_000)
 
-    const after = JSON.parse(new TextDecoder().decode(
+    // The drain reads and writes in real time (digests, the folder): wait for it to
+    // land rather than read once after a single jump of the clock. vi.waitFor steps
+    // the fake clock between checks, so a drain scheduled late still runs.
+    const manifest = async (): Promise<{ files: Record<string, unknown>; closure: unknown; mode: unknown }> => JSON.parse(new TextDecoder().decode(
       await read(chosen, `hypercomb-backup/devices/${deviceId}/manifest.json`),
     ))
-    expect(after.files[drainedSig]).toBeDefined()
+    await vi.waitFor(async () => expect((await manifest()).files[drainedSig]).toBeDefined(), { timeout: 10_000 })
+    const after = await manifest()
     // A drain only ADDS bytes. Restating these erased the record of what was
     // missing and silently dropped the snapshot below the import bar.
     expect(after.closure).toEqual(before.closure)

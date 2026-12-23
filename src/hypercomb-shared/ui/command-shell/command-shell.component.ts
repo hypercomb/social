@@ -401,7 +401,7 @@ export class CommandShellComponent implements AfterViewInit, OnDestroy {
     isDefault?: boolean
   }[]>([])
 
-  // Arcade game toggles (Solomon's Key, Bubble Bobble, Arkanoid, …) are no
+  // Arcade game toggles (Solomon's Key, Bubblebee, Arkanoid, …) are no
   // longer per-game header icons — they aggregate under the "games" launch
   // group, reached at /games or from `/sets`. See games-group.ts.
 

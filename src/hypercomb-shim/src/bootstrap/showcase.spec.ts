@@ -427,6 +427,24 @@ describe('a vanilla hive shows one phantom tile where its first creation will go
     expect(phantoms(staged.bands)).toBe(0)
   })
 
+  it('speaks the visitor\'s language: the search, the empty row and its phantom (jwize, 2026-12-09)', async () => {
+    // "translate the front page and the mobile · desktop switch too": main.ts has the catalog in before the page draws.
+    const german: Record<string, string> = {
+      'showcase.search': 'Suchen',
+      'showcase.nothing-published-here': 'Hier ist noch nichts veröffentlicht.',
+      'showcase.your-first-creation': 'deine erste Kreation',
+    }
+    ;(globalThis as { ioc?: unknown }).ioc = {
+      get: (key: string) => key === '@hypercomb.social/I18n' ? { t: (word: string) => german[word] ?? word } : undefined,
+    }
+    try {
+      const { bands, hero } = draw()
+      await vi.waitFor(() => expect(bands.querySelector('.dex-row.own .hosted-empty:not([hidden])')?.textContent).toBe('Hier ist noch nichts veröffentlicht.'))
+      expect((hero.querySelector('input[type=search]') as HTMLInputElement).placeholder).toBe('Suchen')
+      await vi.waitFor(() => expect(bands.querySelector('.dex-row.own .phantom-name')?.textContent).toBe('deine erste Kreation'))
+    } finally { delete (globalThis as { ioc?: unknown }).ioc }
+  })
+
   it('is gone once the row holds something real, and never drawn when not asked for', async () => {
     const full = draw({ self: 'hypercomb.com', ledger: Promise.resolve(parseLedger(LEDGER)) })
     await vi.waitFor(() => expect(full.bands.querySelectorAll('.dex-row.own .hex').length).toBe(2))

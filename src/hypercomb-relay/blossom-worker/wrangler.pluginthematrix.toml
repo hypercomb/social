@@ -178,6 +178,12 @@ run_worker_first = [
 binding = "CONTENT"
 bucket_name = "hypercomb-content"
 
+# Meeting rooms on jwize.com (the MEETINGS ON A ZONE block below). Private:
+# nothing public reads this bucket, and it never holds published content.
+[[r2_buckets]]
+binding = "SESSION_STORE"
+bucket_name = "hypercomb-sessions"
+
 [[kv_namespaces]]
 binding = "GRANTS"
 id = "11e24dcda743413ab24397e936671641"
@@ -221,6 +227,26 @@ binding = "MEET"
 service = "hypercomb-meet"
 
 [vars]
+# MEETINGS ON A ZONE (jwize 2026-12-18: "set it up on jwize.com").
+# SESSION_ORIGIN names the one zone root that opens /session. SESSION_HOSTS
+# lists the keys that may ask the invitation door (/session/invite) for a
+# pass, beside that zone's operator: jwize's own keys, the same three as
+# HOST_FRIENDS. SESSION_OFFERS is what a meeting there provides: the three
+# meeting templates and the hosted examples (session-contract.js). The rooms
+# live in the private SESSION_STORE bucket above, and the passes are signed
+# with the SESSION_SECRET secret (`wrangler secret put SESSION_SECRET`, 32
+# characters or more, never in this file). No shared AI key is set, so a
+# meeting there is guided chat only.
+SESSION_ORIGIN = "https://jwize.com"
+SESSION_HOSTS = '["3b94560cc3066e84ea952904f79ab81846822e7f8ffc95a732458b8d396ec7ae","fd2f10ba0f6046fba70bcb248724a08eb49e0c9515caf8ba7df9758433cf8cee","eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a"]'
+# THE STANDING GUEST INVITATION (jwize 2026-12-19: "a standing invitation I hand
+# out every time"). A pass listed here by its id outlives a day and opens a
+# fresh room each day, turning over at `turns` (a UTC hour; 10 is the small
+# hours on the Pacific coast). TO SWITCH IT OFF: take the id out and deploy,
+# or at once and for every pass, `wrangler secret put SESSION_SECRET`. Only
+# the id is here: the pass itself is signed with the secret and is not.
+SESSION_STANDING = '[{"id":"f4abe791-ed2c-4e12-b834-7dc7e20a0392","turns":10}]'
+SESSION_OFFERS = '[{"format":1,"meaning":"meeting:introduction","description":"Introduce yourself","fields":{"name":{"text":true},"interests":{"text":true}}},{"format":1,"meaning":"community:question","description":"Ask the group a question","fields":{"question":{"text":true}}},{"format":1,"meaning":"meeting:topic","description":"Suggest a discussion topic","fields":{"topic":{"text":true},"details":{"text":true}}},{"format":1,"meaning":"guestbook:entry","description":"Sign the guestbook","fields":{"name":{"text":true},"message":{"text":true}}},{"format":1,"meaning":"club:welcome","description":"Say hello to the club","fields":{"name":{"text":true},"message":{"text":true}}},{"format":1,"meaning":"event:rsvp","description":"Answer the invitation","fields":{"name":{"text":true},"attending":{"choices":["Yes","Maybe","No"]},"guests":{"min":0,"max":8}}},{"format":1,"meaning":"recipe:card","description":"Share a recipe","fields":{"title":{"text":true},"ingredients":{"text":true},"steps":{"text":true}}},{"format":1,"meaning":"palette:swatch","description":"Add a colour to the palette","fields":{"name":{"text":true},"colour":{"colour":true}}}]'
 # WHO SPEAKS FOR A ZONE (worker.js siteOperators): the operator's signed index
 # may list pools for every door here (`hosts list <meaning> @hypercomb.com`)
 # and may carry the zone's binding artifact (`binding:<zone>`), which replaces
@@ -376,6 +402,14 @@ CLAIM_SCRIPT = "hypercomb-hosts"
 # name the zone. Exact bindings (replication., host-setup.) are their own zones and
 # keep opening as before.
 #
+# jwize.com is a front door that offers NAMED PACKAGES (`packages`, jwize
+# 2026-12-23): its host:packages pool lists what the publisher signed as
+# `install:desktop` and `install:essentials`, each only once the heap holds it
+# whole (frontDoorPackages). Its page opens `desktop`, so serving a package
+# under that name from the Hosts desk changes what jwize.com runs. The last name
+# is the head a desk compares with the current revision. It is not `installs`:
+# that field also limits the farm to package files, and this farm is a mirror.
+#
 # realones.online is a ZONE ANCHOR, not a site: it exists so resolveSite can
 # find the zone behind a `<label>.realones.online` request, and its apex is
 # never routed. Its lineage is deliberately the unreachable key
@@ -383,4 +417,4 @@ CLAIM_SCRIPT = "hypercomb-hosts"
 # so no hive location can ever mint a lineage containing a dot. A plausible
 # anchor lineage like "realones" would instead sit in the publications ledger's
 # `named` set and silently deny a real hive of that name its plate.
-SITE_BINDINGS = '{"pluginthematrix.com":{"title":"Plugin the Matrix","lineage":"pluginthematrix.com","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}],"frontDoor":true},"revolucion.pluginthematrix.com":{"title":"Revolución","lineage":"revolucion","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}]},"meetup.pluginthematrix.com":{"title":"Meetup","lineage":"revolucion/meetup","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}]},"arkanoid.pluginthematrix.com":{"title":"Arkanoid","lineage":"games/arkanoid","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}]},"realones.online":{"title":"Real Ones","lineage":"realones.online","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}],"frontDoor":true},"hypercomb.com":{"title":"Hypercomb","lineage":"hypercomb","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}],"routed":false,"installs":"essentials","farm":["relay.pluginthematrix.io"],"explicitDoors":true},"replication.hypercomb.com":{"title":"Replication by Signature","lineage":"hypercomb/architecture/replication-by-signature","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}]},"host-setup.hypercomb.com":{"title":"Host your hive","lineage":"hosting","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}]},"jwize.com":{"title":"jwize","lineage":"jwize.com","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}],"frontDoor":true,"relay":"relay.pluginthematrix.io","farm":["relay.pluginthematrix.io"]},"cafesociety.buzz":{"title":"Café Society","lineage":"cafesociety.buzz","publishers":[{"pubkey":"83814be50701e8cd997e7021f8cb2e3390281ec63b3fdc503bd17bf436686e0d","label":"Leanne","primary":true}],"frontDoor":true},"pointblanksolutions.ca":{"title":"pointblanksolutions.ca","lineage":"pointblanksolutions.ca","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}],"frontDoor":true,"explicitDoors":true},"susanpaulekasper.ca":{"title":"Susan Paule Kasper","lineage":"susanpaulekasper.ca","publishers":[{"pubkey":"a860e154a7a403ada721297b979663248bd38e5ee8d664e99809e3cf67ec2236","label":"Susan","primary":true}],"frontDoor":true}}'
+SITE_BINDINGS = '{"pluginthematrix.com":{"title":"Plugin the Matrix","lineage":"pluginthematrix.com","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}],"frontDoor":true},"revolucion.pluginthematrix.com":{"title":"Revolución","lineage":"revolucion","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}]},"meetup.pluginthematrix.com":{"title":"Meetup","lineage":"revolucion/meetup","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}]},"arkanoid.pluginthematrix.com":{"title":"Arkanoid","lineage":"games/arkanoid","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}]},"realones.online":{"title":"Real Ones","lineage":"realones.online","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}],"frontDoor":true},"hypercomb.com":{"title":"Hypercomb","lineage":"hypercomb","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}],"routed":false,"installs":"essentials","farm":["relay.pluginthematrix.io"],"explicitDoors":true},"replication.hypercomb.com":{"title":"Replication by Signature","lineage":"hypercomb/architecture/replication-by-signature","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}]},"host-setup.hypercomb.com":{"title":"Host your hive","lineage":"hosting","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}]},"jwize.com":{"title":"jwize","lineage":"jwize.com","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}],"frontDoor":true,"relay":"relay.pluginthematrix.io","packages":["desktop","essentials"],"farm":["relay.pluginthematrix.io"]},"cafesociety.buzz":{"title":"Café Society","lineage":"cafesociety.buzz","publishers":[{"pubkey":"83814be50701e8cd997e7021f8cb2e3390281ec63b3fdc503bd17bf436686e0d","label":"Leanne","primary":true}],"frontDoor":true},"pointblanksolutions.ca":{"title":"pointblanksolutions.ca","lineage":"pointblanksolutions.ca","publishers":[{"pubkey":"eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a","label":"Jaime","primary":true}],"frontDoor":true,"explicitDoors":true},"susanpaulekasper.ca":{"title":"Susan Paule Kasper","lineage":"susanpaulekasper.ca","publishers":[{"pubkey":"a860e154a7a403ada721297b979663248bd38e5ee8d664e99809e3cf67ec2236","label":"Susan","primary":true}],"frontDoor":true}}'

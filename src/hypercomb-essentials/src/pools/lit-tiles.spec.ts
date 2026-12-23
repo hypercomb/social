@@ -116,6 +116,17 @@ describe('litTileRoutes', () => {
     expect(routes[6]).toEqual(Array.from({ length: 7 }, () => 'loop'))
   })
 
+  it('takes a tile lit on its own before a wide branch spends the limit', async () => {
+    const endless = async (segments: readonly string[]): Promise<string[]> => [segments[segments.length - 1] ?? 'x']
+    const tiles: LitTile[] = [
+      { segments: ['games'], branch: true },
+      { segments: ['recipes', 'soup'], branch: false },
+    ]
+    const routes = await litTileRoutes(tiles, endless, 5)
+    expect(routes).toHaveLength(5)
+    expect(routes[0]).toEqual(['recipes', 'soup'])
+  })
+
   it('treats a branch whose children cannot be read as its root alone', async () => {
     const broken = async (): Promise<string[]> => { throw new Error('cold') }
     expect(await litTileRoutes([{ segments: ['recipes'], branch: true }], broken)).toEqual([['recipes']])

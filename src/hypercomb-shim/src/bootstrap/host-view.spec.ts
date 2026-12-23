@@ -1,17 +1,16 @@
 // host-view.spec.ts — the two views of a host (jwize, 2026-12-05: "just the host and the
 // commmunity plus the switch between the mobile and desktop views"). Mobile is the host
 // itself with no package; the choice is kept in a pool, so a refresh never asks again;
-// the switch is one quiet line, and the address can press it.
+// no switch stands on the page (jwize, 2026-12-20: "to start yes, all the time, no"), and
+// the address can choose the view.
 
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  HOST_VIEW_POOL, hideViewSwitch, hostStandsAlone, isHostView, readHostView, showViewSwitch, viewAskedBy, writeHostView,
+  HOST_VIEW_POOL, hostStandsAlone, isHostView, readHostView, viewAskedBy, writeHostView,
 } from './host-view'
-
-vi.mock('./manage-record', () => ({ manageRecord: vi.fn(() => null) }))
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -87,36 +86,13 @@ describe('the choice', () => {
   })
 })
 
-describe('the switch', () => {
-  const buttons = (): HTMLButtonElement[] =>
-    [...(document.querySelector('hc-shim-view-switch')?.shadowRoot?.querySelectorAll('button') ?? [])]
-
-  it('is one line, mobile · desktop, with the view the page is in lit', () => {
-    showViewSwitch('mobile', () => {})
-    expect(buttons().map(button => button.dataset['view'])).toEqual(['mobile', 'desktop'])
-    expect(buttons().map(button => button.getAttribute('aria-pressed'))).toEqual(['true', 'false'])
-    showViewSwitch('desktop', () => {})
-    expect(document.querySelectorAll('hc-shim-view-switch')).toHaveLength(1)
-    expect(buttons().map(button => button.getAttribute('aria-pressed'))).toEqual(['false', 'true'])
-  })
-
-  it('presses the other view, and the lit one does nothing', () => {
-    const press = vi.fn()
-    showViewSwitch('mobile', press)
-    buttons()[0]!.click()
-    expect(press).not.toHaveBeenCalled()
-    buttons()[1]!.click()
-    expect(press).toHaveBeenCalledWith('desktop')
-  })
-
-  it('never stands on a published website, and comes down when asked', () => {
-    ;(globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ = true
-    showViewSwitch('mobile', () => {})
-    expect(document.querySelector('hc-shim-view-switch')).toBeNull()
-    delete (globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__
-    showViewSwitch('mobile', () => {})
-    hideViewSwitch()
-    expect(document.querySelector('hc-shim-view-switch')).toBeNull()
+describe('no standing switch', () => {
+  it('draws nothing on the page: the view is asked once, then changed by the root word', () => {
+    // jwize, 2026-12-20: "we can't have a link on the screen all the time that says desktop or mobile".
+    const SOURCE = readFileSync(join(here, 'host-view.ts'), 'utf8')
+    const BOOT = readFileSync(join(here, 'index.ts'), 'utf8')
+    expect(SOURCE).not.toMatch(/customElements|createElement|HTMLElement/)
+    expect(BOOT).not.toMatch(/ViewSwitch/)
   })
 })
 

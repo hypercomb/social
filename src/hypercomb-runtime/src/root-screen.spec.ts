@@ -16,8 +16,8 @@ import { acquire, applySelection, forgetPreviousRoot, layersIoFor, previousRoots
 import { headPackage, offeredPackages, type ChannelRead } from './host-packages'
 import { INSTALLED_KEY } from './installed-package'
 import {
-  ROOT_ASK_KEY, askRootOverride, askedInAddress, planOverride, usableEntrances, readsAsPackageRoot, recentOrder, rootForWord, rootScreenGate, rootScreenHref, takeRoot,
-  type RootScreenShell, type Vouch,
+  ROOT_ASK_KEY, WORDS_WAIT_MS, askRootOverride, askedInAddress, planOverride, usableEntrances, readsAsPackageRoot, recentOrder, rootForWord, rootScreenGate, rootScreenHref, takeRoot,
+  waitForWords, type RootScreenShell, type Vouch,
 } from './root-screen'
 import { putAwayRoots, removeFromHistory } from './root-history'
 
@@ -334,6 +334,44 @@ describe('the gate', () => {
     expect(document.querySelector('[data-hc-root-screen]')).toBeNull()
     expect(acquire).not.toHaveBeenCalled()
     expect(applySelection).not.toHaveBeenCalled()
+  })
+
+  it('waits for the language the shell hands in, then draws in it', async () => {
+    // The minimal host draws the screen before the runtime loads any catalog: the shell's `words` loads the visitor's.
+    sessionStorage.setItem(ROOT_ASK_KEY, OTHER)
+    const catalog: Record<string, string> = {}
+    ;(globalThis as { ioc?: unknown }).ioc = {
+      get: (key: string) => key === '@hypercomb.social/I18n' ? { t: (word: string) => catalog[word] ?? word } : undefined,
+    }
+    try {
+      let land!: () => void
+      const words = (): Promise<void> => new Promise<void>(resolve => { land = () => { catalog['root.title'] = 'Paketwurzel'; resolve() } })
+      const gate = rootScreenGate({ ...shell, words })
+      await Promise.resolve()
+      // Nothing is drawn while the language is on its way.
+      expect(document.querySelector('[data-hc-root-screen]')).toBeNull()
+      land()
+      await vi.waitFor(() => expect(document.querySelector('[data-hc-root-screen] h1')?.textContent).toBe('Paketwurzel'))
+      // A line the catalog lacks still reads in English.
+      const screen = document.querySelector('[data-hc-root-screen]')!
+      const goOn = [...screen.querySelectorAll('button')].find(button => button.type === 'button' && !button.closest('li'))!
+      expect(goOn.textContent).toBe('Continue without changing')
+      goOn.click()
+      await gate
+    } finally {
+      delete (globalThis as { ioc?: unknown }).ioc
+    }
+  })
+
+  it('a language that never comes holds the screen no longer than the wait, and one that fails holds it not at all', async () => {
+    const started = Date.now()
+    await waitForWords(() => new Promise<void>(() => { /* never */ }), 30)
+    expect(Date.now() - started).toBeLessThan(1000)
+    await waitForWords(() => Promise.reject(new Error('offline')), 30)
+    await waitForWords(() => { throw new Error('no service') }, 30)
+    await waitForWords(undefined)
+    // A slow link gets the English soon, never a screen that does not come.
+    expect(WORDS_WAIT_MS).toBeLessThanOrEqual(2000)
   })
 
   it('stands aside on a published website', async () => {

@@ -44,6 +44,7 @@ import { updateScout } from './update-scout.service.js'
 import { closeWhenDark, refuseWhileDark } from '../commands/word-enablement.js'
 import { ATTESTATION_IOC_KEY } from '@hypercomb/core'
 import { packageAttestation } from './package-attestation.js'
+import { PACKAGE_SWITCH_IOC_KEY, PackageSwitch } from './package-switch.js'
 
 const STORE_KEY = '@hypercomb.social/Store'
 
@@ -124,7 +125,7 @@ export class HostsDrone extends Drone {
     'hosts:view-toggle', 'hosts:open', 'hosts:close', 'hosts:refresh', 'hosts:add', 'hosts:remove', 'hosts:own-host', 'packages:open',
     'hosts:group-save', 'hosts:group-remove',
   ]
-  protected override emits: string[] = ['hosts:render', 'activity:log']
+  protected override emits: string[] = ['hosts:render', 'activity:log', 'packages:changed']
 
   #open = false
   #loaded = false
@@ -133,6 +134,15 @@ export class HostsDrone extends Drone {
 
   constructor() {
     super()
+
+    // THE ONE PACKAGE SWITCH (package-switch.ts): the desk's bulbs and any
+    // program's own view of its packages go through this one instance, so one
+    // lock and one record serve them all. It leaves with this bee.
+    const packageSwitch = new PackageSwitch()
+    window.ioc.register(PACKAGE_SWITCH_IOC_KEY, packageSwitch)
+    this.own(() => {
+      if (window.ioc.get(PACKAGE_SWITCH_IOC_KEY) === packageSwitch) window.ioc.unregister?.(PACKAGE_SWITCH_IOC_KEY)
+    })
 
     // A press is a press NOW: the bus replays the last toggle to a listener
     // as it subscribes, and a drone loading after some earlier press would
@@ -174,10 +184,19 @@ export class HostsDrone extends Drone {
     // THE UPDATE DOOR. `packages:open` (the shell's pill, /upgrade, every
     // "packages on this host" door) is answered by the view, which scopes its
     // list and asks for `hosts:open`; it loads with the door, and the bus
-    // replays the door to it. This listener stays for good: the shell's floor
-    // asks the bus whether anything answers the door (package-floor.ts), and a
-    // package whose door goes unanswered is moved as too old to update itself.
-    this.onEffect('packages:open', () => this.#loadView())
+    // replays the door to it. A door that names a package (`{ at: path }`, a
+    // program's "Switch it on the hosts desk") opens the view on the list that
+    // holds that package's row. This listener stays for good: the shell's floor asks the bus whether anything
+    // answers the door (package-floor.ts), and a package whose door goes
+    // unanswered is moved as too old to update itself.
+    this.onEffect<{ zone?: unknown; at?: unknown }>('packages:open', (door) => {
+      const arriving = !directoryView
+      this.#loadView()
+      // A program's door is sent once, never replayed (doctrine: a command
+      // rides emitTransient), so a view still arriving would miss it: it is
+      // handed over the moment the view is here.
+      if (arriving && door?.at) void loadDirectory().then(view => view.hostDirectoryFacade.door(door)).catch(() => undefined)
+    })
 
     // Back where a change restarted the app from: the view reopens itself
     // from the note it left, once its code is here to read it.
