@@ -96,6 +96,18 @@ import '@hypercomb/runtime/lineage'
 import '@hypercomb/runtime/confirm-dialog'
 // The chat window, the same one the Angular shells mount (runtime chat-window.ts).
 import '@hypercomb/runtime/chat-window'
+// WHICH SURFACE IS UP: the hexagons, or a view that covers them. A shell
+// service until 2026-12-09, so this host had none, and every queen and view
+// drone that asks for it got undefined and handed the surface straight back to
+// the hexagons: no view opened on any door (the cigar journal's scene, the
+// cubes), and a view asleep until entered never woke. The site view read the
+// absence the other way, as "website on": a tile's page mounted wherever one
+// stood, under the hexagon canvas. Now a page waits for the website mode, as on
+// the shells (`website on`, or a place that opens as its website); a managed
+// site door is unchanged. Self-registering at module scope, like the services
+// above; the runtime keeps it now, and shared re-exports it. The body marks it
+// drives are coverUnderViews (./surfaces), bound below with the surfaces.
+import '@hypercomb/runtime/view-mode'
 import { PACKED_STORE_MEANING } from '@hypercomb/runtime/packed-store-engine'
 import { packedStoreBlocksBoot } from '@hypercomb/runtime/packed-store-gate'
 import { initializeRuntime } from '@hypercomb/runtime/runtime-initializer'
@@ -132,7 +144,7 @@ import { standAtManagedSite, type UrlBaseNavigation } from './bootstrap/manage-b
 // Locales resolve by signature from the host, never from this bundle.
 import { loadVisitorWords, signatureCatalogs, visitorWordsWithin } from './locales'
 
-import { mountSurfaces, scoreboardLine, surfaceReport } from './surfaces'
+import { coverUnderViews, mountSurfaces, scoreboardLine, surfaceReport } from './surfaces'
 // Only the ASKING half: the console's word and the address (storage and the
 // address, nothing else). The screen itself is acquisition and arrives with
 // the pinned bootstrap.
@@ -299,7 +311,7 @@ const boot = async (): Promise<void> => {
   // replication console before loading any adopted dependency or bee. A cold
   // hive keeps it; a warm hive yields to a surface after the first pulse.
   // The splash stays until the visitor's language is here (at most
-  // FIRST_PAGE_WORDS_WAIT_MS), so the front page and its switch draw in it.
+  // FIRST_PAGE_WORDS_WAIT_MS), so the front page draws in it.
   await visitorWordsWithin()
   document.getElementById('hc-splash')?.remove()
   if (!acquisition) {
@@ -327,8 +339,8 @@ const boot = async (): Promise<void> => {
 
   // THE HOST'S OWN VIEW (bootstrap/host-view.ts): a browser that chose `mobile` gets
   // the host and its community, drawn above, and no package code at all — so the
-  // boot stops here, before the first dependency. The switch at the foot of the
-  // page (`mobile · desktop`) and `?root` are the ways out. A pin without it goes on.
+  // boot stops here, before the first dependency. The root word (`root desktop`)
+  // and `?root` are the ways out. A pin without it goes on.
   if (await acquisition.standsAlone?.()) {
     ;(window as any).__hcBoot('the host stands alone: the mobile view, no package')
     return
@@ -362,6 +374,12 @@ const boot = async (): Promise<void> => {
   // subscribed, so a bee that registers a surface halfway through the pulse
   // still lands. Mounting first also means the count below is a floor, never
   // a race.
+  //
+  // The body follows the view mode from here on, as the Angular shells' app.ts
+  // does: `hc-view-<mode>`, and `hc-view-covered` with the canvas neutralised
+  // under every view that takes the whole surface. Before the pulse, so a bee
+  // that opens a view in its first pulse opens it over a covered canvas.
+  coverUnderViews()
   const report = mountSurfaces()
   ;(window as any).__hcBoot(`surfaces mounted pre-pulse (${report.mounted} element, ${report.unreachable} unreachable)`)
   ;(window as any).__hcSurfaces = surfaceReport

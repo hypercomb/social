@@ -2332,6 +2332,58 @@ test('writing an index that names list:<sign(name)> lists its offerer in that ne
   assert.equal(untouched.status, 204)
 })
 
+test('a guest who stamps pool:<meaning> is listed at sign(pool:<meaning>), and leaves it when the index drops the key', async () => {
+  const CONTENT = contentBag()
+  const env = { SITE_BINDINGS: '{}', HIVES: kvMap(), CONTENT, HOST_FRIENDS: assessor }
+  const url = `https://content.hypercomb.com/${INDEXES}/${assessor}`
+  const write = async (roots, at) => {
+    const body = JSON.stringify(await indexBy(assessorKey, roots, at))
+    const response = await worker.fetch(new Request(url, { method: 'PUT', headers: { authorization: await nip98(url, 'PUT', assessorKey) }, body }), env)
+    assert(response.ok, `index written (${response.status})`)
+  }
+  await write({ 'pool:recipe:entry': 'f'.repeat(64), 'pool:Not A Meaning': 'e'.repeat(64), 'pool:nocolon': 'e'.repeat(64) }, 1_800_000_100)
+  const pool = await sha256Hex('pool:recipe:entry')
+  assert(CONTENT.held.has(`${pool}/${assessor}`), 'the guest is a member, named by their key')
+  assert(CONTENT.held.has(`${await sha256Hex('pool:pools')}/${pool}`), 'and the address is named among the offered pools')
+  assert(!CONTENT.held.has(`${await sha256Hex('pool:pools')}/${await sha256Hex('pool:nocolon')}`), 'a word with no family opens no listing')
+  const listing = await worker.fetch(new Request(`https://content.hypercomb.com/${pool}/?held`), env)
+  assert.equal(listing.status, 200)
+  assert.equal(await listing.text(), `${assessor}\n`)
+  // A pool nobody offered here is a quiet 204.
+  const untouched = await worker.fetch(new Request(`https://content.hypercomb.com/${await sha256Hex('pool:recipe:template')}/?held`), env)
+  assert.equal(untouched.status, 204)
+  // A key whose held document is not a list for that meaning (a feature list) is no offered pool.
+  const features = JSON.stringify({ features: ['assistant'] })
+  const featuresSig = await sha256Hex(features)
+  CONTENT.held.set(featuresSig, new TextEncoder().encode(features))
+  const list = JSON.stringify({ meaning: 'recipe:template', members: [] })
+  const listSig = await sha256Hex(list)
+  CONTENT.held.set(listSig, new TextEncoder().encode(list))
+  await write({ 'pool:recipe:entry': 'f'.repeat(64), 'pool:features:participant': featuresSig, 'pool:recipe:template': listSig }, 1_800_000_150)
+  assert(!CONTENT.held.has(`${await sha256Hex('pool:features:participant')}/${assessor}`), 'a feature list is not listed')
+  assert(CONTENT.held.has(`${await sha256Hex('pool:recipe:template')}/${assessor}`), 'a held list for its meaning is')
+  assert(CONTENT.held.has(`${pool}/${assessor}`), 'and a list not held yet still is')
+  // Withdrawn: the key leaves the listing, and the listing stays an (empty) answer.
+  await write({}, 1_800_000_200)
+  assert(!CONTENT.held.has(`${pool}/${assessor}`), 'the withdrawn key leaves')
+  const empty = await worker.fetch(new Request(`https://content.hypercomb.com/${pool}/?held`), env)
+  assert.equal(empty.status, 200)
+  assert.equal(await empty.text(), '')
+})
+
+test('a key the host does not keep (an open grant) stamping pool:<meaning> is not listed', async () => {
+  const CONTENT = contentBag()
+  const env = { SITE_BINDINGS: '{}', HIVES: kvMap(), CONTENT }
+  const url = `https://content.hypercomb.com/${INDEXES}/${assessor}`
+  const body = JSON.stringify(await indexBy(assessorKey, { 'pool:recipe:entry': 'f'.repeat(64) }))
+  const response = await worker.fetch(new Request(url, { method: 'PUT', headers: { authorization: await nip98(url, 'PUT', assessorKey) }, body }), env)
+  assert.equal(response.status, 201)
+  const pool = await sha256Hex('pool:recipe:entry')
+  assert(!CONTENT.held.has(`${pool}/${assessor}`))
+  const listing = await worker.fetch(new Request(`https://content.hypercomb.com/${pool}/?held`), env)
+  assert.equal(listing.status, 204)
+})
+
 test('a try- door lists every signed assessment of its root, and the host AI verdict', async () => {
   const [root, reviewSig, goodRecord] = ['b'.repeat(64), 'd'.repeat(64), 'c'.repeat(64)]
   const HIVES = kvMap(new Map([
@@ -5876,6 +5928,111 @@ test('an origin host that installs a channel answers its packages pool from the 
   })
 })
 
+// ── a front door offers named packages (jwize 2026-12-23) ───────────────────
+// "save a revision and then use that revision signature … to start my host's
+// package on jwize.com". The host card opens the newest package its domain
+// offers as `desktop`; the domain offers what its publisher signed.
+
+const OFFERING_DOOR = {
+  ...ONE_ZONE,
+  'jwize.com': { title: 'jwize', lineage: 'jwize.com', publishers: [{ pubkey, label: 'Jaime', primary: true }],
+    frontDoor: true, farm: ['relay.example'], packages: ['desktop', 'essentials'] },
+}
+
+async function offeringFixture(event, bindings = OFFERING_DOOR) {
+  const fixed = await fixture(event, bindings)
+  fixed.env.HOST_DOOR_ORIGIN = 'https://door.example'
+  const hold = (pkg) => { for (const [sig, text] of Object.entries(pkg.files)) fixed.env.CONTENT.held.set(sig, utf8(text)) }
+  const at = (path, method = 'GET', host = 'jwize.com') => worker.fetch(new Request(`https://${host}${path}`, { method }), fixed.env)
+  return { ...fixed, hold, at }
+}
+
+test('a front door offers the packages its publisher signed under the names its binding lists, at both addresses', async () => {
+  const pool = await sha256Hex('host:packages')
+  const [slim, whole] = [await packageFixture('slim'), await packageFixture('everything')]
+  const { hold, at } = await offeringFixture(await signedIndex({ 'install:desktop': slim.root, 'install:essentials': whole.root, 'install:swarm': slim.root }))
+  hold(slim); hold(whole)
+  await withUpstream(originPage, async (asked) => {
+    for (const base of ['', '/content']) {
+      const listing = await at(`${base}/${pool}/?held`)
+      assert.equal(listing.status, 200)
+      assert.equal(await listing.text(), '00000000\n00000001\n', 'only the names the binding lists')
+      assert.equal(listing.headers.get('cache-control'), 'no-store')
+      assert.equal(listing.headers.get('access-control-allow-origin'), '*')
+      const desktop = await at(`${base}/${pool}/00000000`)
+      assert.equal(await desktop.text(), `${slim.root}\ndesktop`)
+      assert.equal(desktop.headers.get('cache-control'), 'no-store', 'a member moves with the index')
+      assert.equal(await (await at(`${base}/${pool}/00000001`)).text(), `${whole.root}\nessentials`, 'the last name is the head')
+      assert.equal((await at(`${base}/${pool}/00000002`)).status, 404)
+      const probe = await at(`${base}/${pool}/00000000`, 'HEAD')
+      assert.deepEqual([probe.status, await probe.text()], [200, ''])
+    }
+    assert.deepEqual(asked, [], 'answered here, never by the card\'s origin')
+    assert.notEqual((await at(`/${pool}/00000000`, 'PUT')).status, 200, 'the pool is derived: nobody writes it')
+  })
+})
+
+test('serving another package as desktop is what changes the domain: the stamp moves it, nothing else', async () => {
+  const pool = await sha256Hex('host:packages')
+  const [before, after] = [await packageFixture('before'), await packageFixture('after')]
+  const { env, hold, at } = await offeringFixture(await signedIndex({ 'install:desktop': before.root }, 1_800_000_000))
+  hold(before); hold(after)
+  assert.equal(await (await at(`/${pool}/00000000`)).text(), `${before.root}\ndesktop`)
+  // The publisher's own write, as the desk's Serve makes it.
+  const url = `https://jwize.com/hive/${pubkey}`
+  const body = JSON.stringify(await signedIndex({ 'install:desktop': after.root }, 1_800_000_001))
+  const write = (headers) => worker.fetch(new Request(url, { method: 'PUT', headers, body }), env)
+  assert.equal((await write({})).status, 401)
+  assert.equal(await (await at(`/${pool}/00000000`)).text(), `${before.root}\ndesktop`, 'unsigned, it moves nothing')
+  assert.equal((await write({ authorization: await nip98(url, 'PUT') })).status, 200)
+  assert.equal(await (await at(`/${pool}/00000000`)).text(), `${after.root}\ndesktop`)
+})
+
+test('a package a front door does not hold whole is left out, and no other member moves; with none held the door answers as before', async () => {
+  const pool = await sha256Hex('host:packages')
+  const [slim, whole] = [await packageFixture('partial'), await packageFixture('complete')]
+  const index = await signedIndex({ 'install:desktop': slim.root, 'install:essentials': whole.root })
+  const { env, hold, at } = await offeringFixture(index)
+  const plain = await offeringFixture(index, { ...OFFERING_DOOR, 'jwize.com': { ...OFFERING_DOOR['jwize.com'], packages: undefined } })
+  await withUpstream((url) => new Response('the card', { status: 404 }), async () => {
+    // One file short of whole: this door is exactly the door without the field.
+    hold(slim); env.CONTENT.held.delete(slim.childBee)
+    for (const base of ['', '/content']) {
+      const [here, there] = [await at(`${base}/${pool}/`), await plain.at(`${base}/${pool}/`)]
+      assert.deepEqual([here.status, await here.text()], [there.status, await there.text()], base)
+      assert.equal((await at(`${base}/${pool}/00000000`)).status, 404)
+    }
+    hold(whole)
+    assert.equal(await (await at(`/${pool}/`)).text(), '00000001\n')
+    assert.equal(await (await at(`/${pool}/00000001`)).text(), `${whole.root}\nessentials`)
+    assert.equal((await at(`/${pool}/00000000`)).status, 404, 'never named while a file is missing')
+  })
+})
+
+test('only a front door that lists them offers packages, and offering them leaves its farm a whole mirror', async () => {
+  const pool = await sha256Hex('host:packages')
+  const pkg = await packageFixture('elsewhere')
+  const roots = { 'install:desktop': pkg.root, 'install:essentials': pkg.root }
+  const offers = async (binding, host = 'jwize.com', opens) => {
+    const fixed = await offeringFixture(await signedIndex(roots, 1_800_000_000, undefined, undefined, opens), { ...OFFERING_DOOR, 'jwize.com': { ...OFFERING_DOOR['jwize.com'], ...binding } })
+    fixed.hold(pkg)
+    return (await (await fixed.at(`/${pool}/`, 'GET', host)).text()).includes('0000000')
+  }
+  await withUpstream(originPage, async () => {
+    assert.equal(await offers({}), true)
+    assert.equal(await offers({ frontDoor: false }), false, 'a website is its creation')
+    assert.equal(await offers({ packages: ['Not A Name', '../x', ''] }), false)
+    assert.equal(await offers({}, 'pluginthematrix.com'), false, 'the same key on another domain changes nothing there')
+  })
+  // The farm still gives what is no part of any package (farmMayCopy).
+  const backup = 'a tile the publisher backed up'
+  const sig = await sha256(backup)
+  const { at } = await offeringFixture(await signedIndex(roots))
+  await withUpstream((url) => url === `https://relay.example/${sig}` ? sized(backup) : new Response('no', { status: 404 }), async () => {
+    assert.equal(await (await at(`/${sig}`)).text(), backup)
+  })
+})
+
 // A cold isolate used to re-walk the whole package (~72 serial storage round
 // trips, 12–15 s measured live) before answering the pool. A walk once earned
 // is kept as a member of the host's private pool, under the forget generation
@@ -8938,4 +9095,169 @@ test('a name with no kept time, once the zone is kept, is stamped now, never "lo
     assert.equal((await putIndexAt(env, 'pluginthematrix.com', await deepIndex())).status, 201)
     assert.ok(JSON.parse(hives.values.get('deep-names:pluginthematrix.com'))[DEEP] >= before)
   })
+})
+
+// PART B (pools-guests-and-follower-hosts-plan.md): a host carries a followed
+// zone's offered pool once an operator listed `pool:<meaning>` and its people
+// follow the zone; the author's signed index is held unchanged; a withdrawal
+// upstream leaves this listing.
+test('a host carries what a followed zone offers of a listed pool, under the author, and lets go when it is withdrawn', async () => {
+  const listedKey = 'pool:recipe:entry'
+  const address = await sha256Hex(listedKey)
+  const author = keyOf(41)
+  const authorPub = pubOf(author)
+  const forger = keyOf(42)
+  const forgerPub = pubOf(forger)
+  const memberText = JSON.stringify({ 'recipe:entry': 1, name: 'soup' })
+  const memberSig = await sha256Hex(memberText)
+  const listText = JSON.stringify({ meaning: 'recipe:entry', members: [memberSig] })
+  const listSig = await sha256Hex(listText)
+  let authorIndex = await indexBy(author, { [listedKey]: listSig }, 1_800_000_100)
+  // An index served for one key but signed by another is never carried.
+  const forged = await indexBy(forger, { [listedKey]: listSig }, 1_800_000_100)
+  const hostRecord = JSON.stringify({ kind: 'visual:host:artifact', meaning: 'host:peer.example', payload: { zone: 'peer.example' } })
+  const operatorIndex = await signedIndex({}, 1_800_000_000, undefined, undefined, { listed: [listedKey] })
+  const env = {
+    SITE_BINDINGS: JSON.stringify(ONE_ZONE),
+    SITE_OPERATORS: JSON.stringify({ 'pluginthematrix.com': pubkey }),
+    HIVES: kvMap(new Map([[pubkey, JSON.stringify(operatorIndex)]])),
+    CONTENT: contentBag(new Map([[`${await sha256Hex('community:hosts')}/${await sha256Hex(hostRecord)}`, enc(hostRecord)]])),
+  }
+  let offerers = [authorPub, forgerPub]
+  const asked = []
+  const realFetch = globalThis.fetch
+  const realNow = Date.now
+  globalThis.fetch = async (url) => {
+    const { hostname, pathname } = new URL(String(url))
+    asked.push(`${hostname}${pathname}`)
+    if (hostname !== 'peer.example') return new Response('', { status: 404 })
+    if (pathname === `/${address}/`) return new Response(offerers.join('\n') + '\n')
+    if (pathname === `/${INDEXES}/${authorPub}`) return new Response(JSON.stringify(authorIndex))
+    if (pathname === `/${INDEXES}/${forgerPub}`) return new Response(JSON.stringify({ ...forged, pubkey: authorPub }))
+    if (pathname === `/${listSig}`) return new Response(listText)
+    if (pathname === `/${memberSig}`) return new Response(memberText)
+    return new Response('', { status: 404 })
+  }
+  try {
+    const listing = await worker.fetch(new Request(`https://${WRITE_FACE}/${address}/?held`), env)
+    assert.equal(listing.status, 200)
+    assert.equal(await listing.text(), `${authorPub}\n`, 'the author is listed here; the forged index is not')
+    assert(env.CONTENT.held.has(memberSig) && env.CONTENT.held.has(listSig), 'the list and its member are kept, by their signatures')
+    assert.equal((await env.CONTENT.head(`${address}/${authorPub}`)).customMetadata.carried, 'peer.example')
+    // The author's own signed index, unchanged, is what a reader of this host gets.
+    const index = await worker.fetch(new Request(`https://${WRITE_FACE}/${INDEXES}/${authorPub}?held`), env)
+    assert.equal(index.status, 200)
+    assert.deepEqual(await index.json(), authorIndex)
+    assert.equal((await worker.fetch(new Request(`https://${WRITE_FACE}/${memberSig}`), env)).status, 200)
+
+    // Once a minute: asked again at once, nobody is asked.
+    asked.length = 0
+    await worker.fetch(new Request(`https://${WRITE_FACE}/${address}/?held`), env)
+    assert.equal(asked.length, 0)
+
+    // Withdrawn upstream: the zone no longer lists the author, and the key leaves this listing; the bytes stay.
+    offerers = []
+    Date.now = () => realNow() + 120_000
+    const after = await worker.fetch(new Request(`https://${WRITE_FACE}/${address}/?held`), env)
+    assert.equal(await after.text(), '')
+    assert(env.CONTENT.held.has(memberSig), 'the carried bytes stay')
+  } finally {
+    globalThis.fetch = realFetch
+    Date.now = realNow
+  }
+})
+
+test('a pool no operator listed is not carried, though the zone is followed', async () => {
+  const listedKey = 'pool:recipe:entry'
+  const address = await sha256Hex(listedKey)
+  const hostRecord = JSON.stringify({ kind: 'visual:host:artifact', meaning: 'host:peer.example', payload: { zone: 'peer.example' } })
+  const operatorIndex = await signedIndex({}, 1_800_000_000, undefined, undefined, { listed: [] })
+  const env = {
+    SITE_BINDINGS: JSON.stringify(ONE_ZONE),
+    SITE_OPERATORS: JSON.stringify({ 'pluginthematrix.com': pubkey }),
+    HIVES: kvMap(new Map([[pubkey, JSON.stringify(operatorIndex)]])),
+    CONTENT: contentBag(new Map([[`${await sha256Hex('community:hosts')}/${await sha256Hex(hostRecord)}`, enc(hostRecord)]])),
+  }
+  const asked = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (url) => { asked.push(String(url)); return new Response('', { status: 404 }) }
+  try {
+    const listing = await worker.fetch(new Request(`https://${WRITE_FACE}/${address}/?held`), env)
+    assert.equal(listing.status, 204)
+    assert.equal(asked.length, 0, 'no followed zone is asked for a pool nobody listed')
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+// B3: what a carried row names is read on its first miss, only from the zone the
+// row came from; a signature no carried row names is never asked for.
+test('a carried row\'s pictures and their closure are read on first miss from the zone it came from, and nothing else is', async () => {
+  const listedKey = 'pool:recipe:entry'
+  const address = await sha256Hex(listedKey)
+  const author = keyOf(43)
+  const authorPub = pubOf(author)
+  const closureText = 'the picture\'s own layer'
+  const closureSig = await sha256Hex(closureText)
+  const pictureText = JSON.stringify({ layers: [closureSig] })
+  const pictureSig = await sha256Hex(pictureText)
+  const liarText = 'what the zone says is the second picture'
+  const liarSig = await sha256Hex('the second picture itself')
+  const strangerText = 'bytes no carried row names'
+  const strangerSig = await sha256Hex(strangerText)
+  const memberText = JSON.stringify({ 'recipe:entry': 1, name: 'soup', picture: pictureSig, also: liarSig })
+  const memberSig = await sha256Hex(memberText)
+  const listText = JSON.stringify({ meaning: 'recipe:entry', members: [memberSig] })
+  const listSig = await sha256Hex(listText)
+  const authorIndex = await indexBy(author, { [listedKey]: listSig }, 1_800_000_100)
+  const hostRecord = JSON.stringify({ kind: 'visual:host:artifact', meaning: 'host:peer.example', payload: { zone: 'peer.example' } })
+  const operatorIndex = await signedIndex({}, 1_800_000_000, undefined, undefined, { listed: [listedKey] })
+  const env = {
+    SITE_BINDINGS: JSON.stringify(ONE_ZONE),
+    SITE_OPERATORS: JSON.stringify({ 'pluginthematrix.com': pubkey }),
+    HIVES: kvMap(new Map([[pubkey, JSON.stringify(operatorIndex)]])),
+    CONTENT: contentBag(new Map([[`${await sha256Hex('community:hosts')}/${await sha256Hex(hostRecord)}`, enc(hostRecord)]])),
+  }
+  const asked = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    const { hostname, pathname } = new URL(String(url))
+    asked.push(`${hostname}${pathname}`)
+    if (hostname !== 'peer.example') return new Response('', { status: 404 })
+    if (pathname === `/${address}/`) return new Response(`${authorPub}\n`)
+    if (pathname === `/${INDEXES}/${authorPub}`) return new Response(JSON.stringify(authorIndex))
+    const bytes = { [listSig]: listText, [memberSig]: memberText, [pictureSig]: pictureText,
+      [closureSig]: closureText, [liarSig]: liarText, [strangerSig]: strangerText }[pathname.slice(1)]
+    return bytes === undefined ? new Response('', { status: 404 }) : new Response(bytes)
+  }
+  try {
+    await worker.fetch(new Request(`https://${WRITE_FACE}/${address}/?held`), env)
+    assert(env.CONTENT.held.has(memberSig), 'the member is carried')
+    assert(!env.CONTENT.held.has(pictureSig), 'its picture is not copied up front')
+    assert(!asked.some(a => a.endsWith(pictureSig)))
+
+    const picture = await worker.fetch(new Request(`https://${WRITE_FACE}/${pictureSig}`), env)
+    assert.equal(picture.status, 200)
+    assert.equal(picture.headers.get('X-Read-Through'), 'carried')
+    assert.equal(await picture.text(), pictureText)
+    assert.equal((await env.CONTENT.head(pictureSig)).customMetadata.picked, 'peer.example')
+    // What the picture names is read the same way, when it is asked.
+    const closure = await worker.fetch(new Request(`https://${WRITE_FACE}/${closureSig}`), env)
+    assert.equal(closure.status, 200)
+    assert.equal(await closure.text(), closureText)
+
+    // Bytes that do not hash to the name are refused, and not asked again within the minute.
+    asked.length = 0
+    assert.equal((await worker.fetch(new Request(`https://${WRITE_FACE}/${liarSig}`), env)).status, 404)
+    assert.equal((await worker.fetch(new Request(`https://${WRITE_FACE}/${liarSig}`), env)).status, 404)
+    assert.equal(asked.filter(a => a.endsWith(liarSig)).length, 1)
+    assert(!env.CONTENT.held.has(liarSig))
+
+    // A signature no carried row names is never asked of anyone.
+    asked.length = 0
+    assert.equal((await worker.fetch(new Request(`https://${WRITE_FACE}/${strangerSig}`), env)).status, 404)
+    assert(!asked.some(a => a.endsWith(strangerSig)), 'no open read-through')
+  } finally {
+    globalThis.fetch = realFetch
+  }
 })

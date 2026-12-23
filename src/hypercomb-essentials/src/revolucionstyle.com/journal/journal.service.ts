@@ -175,7 +175,6 @@ export class JournalService extends EventTarget {
   }
 }
 
-window.ioc.register(
-  '@revolucionstyle.com/JournalService',
-  new JournalService(),
-)
+// A dependency registers nothing (documentation/atomic-modules-plan.md): the
+// one instance the hive shares is made and registered by the bee that drives
+// it, journal-entry.drone.ts.

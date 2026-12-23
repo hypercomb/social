@@ -1381,16 +1381,9 @@ describe('doctrine ratchets', () => {
       // (door shapes, the island, the ruins) and its own gain card, Items
       // panel and menu all render inside the full-screen game shell, never
       // over the hive.
+      // Solomon left this list on 2026-12-09 by the approved Hexwright plan.
       'hypercomb-essentials/src/games/arkanoid/overlay.ts',
-      'hypercomb-essentials/src/games/bubble/overlay.ts',
       'hypercomb-essentials/src/games/roper/overlay.ts',
-      'hypercomb-essentials/src/games/solomon/chamber-view.ts',
-      'hypercomb-essentials/src/games/solomon/gain-screen.ts',
-      'hypercomb-essentials/src/games/solomon/items-table.ts',
-      'hypercomb-essentials/src/games/solomon/labyrinth-overlay.ts',
-      'hypercomb-essentials/src/games/solomon/labyrinth-view.ts',
-      'hypercomb-essentials/src/games/solomon/overlay.ts',
-      'hypercomb-essentials/src/games/solomon/rpg-overworld.ts',
     ], 'border-radius above the shape ladder')
   })
 
@@ -1900,10 +1893,7 @@ describe('doctrine ratchets', () => {
     }
     assertRatchet(actual.sort(), [
       'hypercomb-essentials/src/assistant/llm-provider-registry.ts',
-      'hypercomb-essentials/src/revolucionstyle.com/cigar/cigar-catalog.service.ts',
-      'hypercomb-essentials/src/revolucionstyle.com/journal/journal.service.ts',
       'hypercomb-essentials/src/revolucionstyle.com/lounge/lounge.queen.ts',
-      'hypercomb-essentials/src/revolucionstyle.com/wheel/flavor-wheel.service.ts',
     ], 'dependency self-registration')
   })
 

@@ -55,8 +55,7 @@ import {
   type AttestationVerdict,
   type WindowSession,
 } from '@hypercomb/core'
-import { PACKAGE_WAY_BACK_WORDS } from '../commands/word-enablement.js'
-import { bareBeeSig, beeDocsOf, beeWords, normalizeMeta, readBeeMeta, writeBeeMeta, type BeeDoc, type BeeMeta, type BeeWords } from './bee-meta.js'
+import { beeDocsOf, beeWords, normalizeMeta, readBeeMeta, writeBeeMeta, type BeeDoc, type BeeMeta, type BeeWords } from './bee-meta.js'
 import { codeClass, codeLanguage, codeThemeCss, tokenizeCode, type CodeLanguage, type CodeToken } from './code-theme.js'
 import {
   PANE_LIMITS, clampPane, crumbTrail, deskRecord, deskRecordText, drillPage, drillRows, finishedLast, resumePath,
@@ -71,6 +70,7 @@ import { hostOnlineBlock } from './host-online.js'
 import { trustCode, trustedCodeDomains } from './code-trust.js'
 import { attestPackage, readWitnessed } from './package-attestation.js'
 import { readInstallFollow, type InstallFollow } from './update-scout.service.js'
+import { PACKAGE_SWITCH_IOC_KEY, PackageSwitch, offAbove, switchRefusal, wayBackBeneath } from './package-switch.js'
 
 export const HOST_DIRECTORY_SURFACE = 'hc-host-directory'
 const OWNER = '@diamondcoreprocessor.com/HostDirectoryView'
@@ -236,45 +236,12 @@ const bareSig = (sig: string): string => sig.trim().toLowerCase().replace(/.(?:j
 const parentOf = (path: string): string =>
   path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
 
+/** A package path a door names, as the install tree spells it; '' for anything else. */
+const packagePathOf = (value: unknown): string =>
+  typeof value === 'string' ? value.trim().replace(/^\/+|\/+$/g, '') : ''
+
 const within = (path: string, ancestor: string): boolean =>
   ancestor === '' || path === ancestor || path.startsWith(`${ancestor}/`)
-
-/** The nearest branch ABOVE a path that is off, or `''`. */
-export const offAbove = (path: string, off: ReadonlySet<string>): string => {
-  for (let at = parentOf(path); at; at = parentOf(at)) if (off.has(at)) return at
-  return ''
-}
-
-/**
- * THE WAY BACK (documentation/beehaviors-and-packages.md). The way-back words a
- * package's bees answer, read from the docs of its own layer and of every layer
- * beneath it, because a path switched off takes everything under it. `unread`
- * lists the layers whose docs are not read yet: until they are, nobody can say
- * the path is safe to switch off.
- */
-export const wayBackBeneath = (
-  path: string,
-  nodes: readonly InstallNode[],
-  docsOf: (layer: string) => ReadonlyMap<string, BeeDoc> | undefined,
-  words: ReadonlySet<string> = PACKAGE_WAY_BACK_WORDS,
-): { words: string[]; unread: string[] } => {
-  const found = new Set<string>()
-  const unread: string[] = []
-  for (const node of nodes) {
-    if (!path || !within(node.path, path) || node.bees.length === 0) continue
-    const docs = docsOf(node.layerSig)
-    if (!docs) { unread.push(node.layerSig); continue }
-    for (const bee of node.bees) {
-      const doc = docs.get(bareBeeSig(bee))
-      if (!doc) continue
-      for (const word of [doc.command, ...doc.aliases]) {
-        const folded = word.trim().toLowerCase()
-        if (words.has(folded)) found.add(folded)
-      }
-    }
-  }
-  return { words: [...found].sort(), unread }
-}
 
 export type ServedTree = { root: string; nodes: InstallNode[] }
 
@@ -1025,6 +992,11 @@ type Port = {
 type Firewall = { zones(): string[]; paused(): string[] }
 const firewallOf = (): Firewall | undefined => (window as { __hcFirewall?: Firewall }).__hcFirewall
 
+/** THE ONE SWITCH (package-switch.ts), as the hosts bee registered it. A desk with no
+ *  bee behind it (a test, a hot reload) keeps one of its own, so its lock is still one. */
+let ownSwitch: PackageSwitch | null = null
+const packageSwitch = (): PackageSwitch => ioc<PackageSwitch>(PACKAGE_SWITCH_IOC_KEY) ?? (ownSwitch ??= new PackageSwitch())
+
 const port = (): Port | null => {
   const install = ioc<InstallProvider>(INSTALL_IOC_KEY)
   if (!install) return null
@@ -1222,12 +1194,11 @@ export class HostDirectoryElement extends HTMLElement {
         }
       }),
       // The notice, /upgrade and every "packages on this host" door land here.
-      EffectBus.on<{ zone?: unknown }>('packages:open', (p) => {
-        const zone = zoneOf(p?.zone)
-        this.#toList(zone && zone !== this.#home ? zone : '', '')
-        this.#resume = true
-        if (this.#panel) this.#render()
-        EffectBus.emit('hosts:open', {})
+      EffectBus.on<{ zone?: unknown; at?: unknown }>('packages:open', (p) => this.openDoor(p)),
+      // A switch made anywhere else (a program's own view, the controls bar) shows here:
+      // the rows are read again. The desk's own act in flight already has them in hand.
+      EffectBus.on('packages:changed', () => {
+        if (this.#panel && !this.#busy) void this.#read()
       }),
       EffectBus.on<{ available?: boolean; packageSig?: unknown; source?: unknown }>('update:available', (p) => {
         const sig = String(p?.packageSig ?? '').toLowerCase()
@@ -1273,6 +1244,18 @@ export class HostDirectoryElement extends HTMLElement {
         queueMicrotask(() => EffectBus.emit('hosts:open', {}))
       }
     } catch { /* storage unavailable — opens fresh */ }
+  }
+
+  /** A door to the packages: a host's list (`zone`), or the list that holds one
+   *  package's row, bulb and all (`at`, a program's "Switch it on the hosts desk").
+   *  The hosts bee hands a door to a desk that arrived after it was sent. */
+  openDoor(door: { zone?: unknown; at?: unknown } | null | undefined): void {
+    const zone = zoneOf(door?.zone)
+    this.#toList(zone && zone !== this.#home ? zone : '', parentOf(packagePathOf(door?.at)))
+    this.#resume = !this.#wanted
+    if (this.#panel) this.#render()
+    else if (this.#wanted) { this.#mount(); void this.#read() }
+    EffectBus.emit('hosts:open', {})
   }
 
   disconnectedCallback(): void {
@@ -2259,8 +2242,17 @@ export class HostDirectoryElement extends HTMLElement {
       bar.append(glyph('updatesIcon', 'hd-updates-glyph'), make('span', 'hd-updates-text', t('hosts.updated', 'Update finished — you are running the new version')))
       section.append(bar)
     }
+    // WHY NOTHING PRESSES, SAID ON THE SURFACE (jwize, 2026-12-09: "There's some
+    // light bulbs that don't do anything. There's some grayed out menu items that
+    // don't do anything"). The same reasons, in the same order, the one switch rule
+    // gives each light (switchRefusal, package-switch.ts): runs from source, no
+    // tool here that runs packages, nothing installed.
+    const fromSource = t('hosts.from-source', 'This shell loads its packages from source, so turning them on or off and picking revisions happens on a hive.')
+    if (!reach) {
+      section.append(make('p', 'hd-note', runsSource() ? fromSource : t('hosts.no-install', 'Nothing here switches on this shell: it has not loaded the tool that runs packages. The lights say what runs; they do not press.')))
+    }
     if (reach && !trunk) {
-      section.append(make('p', 'hd-note', t('hosts.from-source', 'This shell loads its packages from source, so turning them on or off and picking revisions happens on a hive.')))
+      section.append(make('p', 'hd-note', runsSource() ? fromSource : t('packages.switch-no-trunk', 'Nothing is installed here, so there is nothing to switch')))
     }
     if (this.#error) {
       const err = make('p', 'hd-error', this.#error)
@@ -2339,17 +2331,21 @@ export class HostDirectoryElement extends HTMLElement {
       try { home = zoneOf(localStorage.getItem(OWN_HOST_KEY) ?? '') } catch { home = '' }
       const acts = make('div', 'hd-package-acts')
       if (home) {
-        const serve = button('hd-primary', t('hosts.package.serve', 'Use as the root of {host}', { host: home }), t('hosts.package.serve-tip', 'Send every file of {name} to {host}, then name it there as install:{name} under your key', { name: saved.name, host: home }))
+        const serve = button('hd-primary', t('hosts.package.serve', 'Serve from {host} as {name}', { name: saved.name, host: home }), t('hosts.package.serve-tip', 'Send every file of {name} to {host}, then name it there as install:{name} under your key', { name: saved.name, host: home }))
         serve.disabled = !!this.#busy
         serve.addEventListener('click', () => { void this.#servePackage(home) })
         acts.append(serve)
       } else {
-        acts.append(make('span', 'hd-note', t('hosts.package.no-home', 'Name your Home Domain to use it as the root of that host.')))
+        acts.append(make('span', 'hd-note', t('hosts.package.no-home', 'Name your Home Domain to serve it from there.')))
       }
       const done = button('hd-quiet', t('hosts.package.done', 'Done'))
       done.addEventListener('click', () => { this.#saved = null; this.#packageNote = null; this.#renderBody() })
       acts.append(done)
       block.append(acts)
+      // SERVING NAMES A PACKAGE, and the name decides where it runs (blossom-worker): sitePackage reads
+      // `install:<name>` for the published place <name>, and a front door that lists `packages` opens the one
+      // named `desktop` (frontDoorPackages). The press used to read "Use as the root of {host}" for any name.
+      if (home) block.append(make('p', 'hd-note', t('hosts.package.serve-where', 'It runs at {name}.{host} once a creation named {name} is published there. {host} itself opens the one served as desktop, if it is set up to offer packages.', { name: saved.name, host: home })))
     }
     if (this.#packageNote) {
       const note = make('p', this.#packageNote.bad ? 'hd-error' : 'hd-note hd-package-ok', this.#packageNote.text)
@@ -3421,8 +3417,13 @@ export class HostDirectoryElement extends HTMLElement {
       item('updateIcon', t('hosts.update-newest', 'Update {name} to the newest', { name: row.path }), () => { void this.#takeUpdate(row) }, !acts || !recursive || !!this.#busy, '', true)
     }
     // On a root domain a package is on or off; its revisions are picked on a subdomain.
-    if (this.#revisionsHere) item('revisionsIcon', t('hosts.revisions.pick', 'Pick a revision…'), () => { void this.#openRevisions(row.path) }, !recursive)
+    if (this.#revisionsHere && recursive) item('revisionsIcon', t('hosts.revisions.pick', 'Pick a revision…'), () => { void this.#openRevisions(row.path) })
     item('codeIcon', t('hosts.code.look', 'Look at the code'), () => this.#lookAtCode(k, row, model[k]!.rows.map(candidate => candidate.path)))
+    const look = this.#lookFor(row.path)
+    if (look) item('visitIcon', t('hosts.look.open', 'Open its view'), () => look.openLook(row.path))
+
+    // A shaded item says why where it can be read: a disabled button's title never shows on touch.
+    if (blocked && reason) menu.append(make('p', 'hd-menu-why', reason))
 
     this.#arriving(`menu:${path}`, menu)
     panel.append(menu)
@@ -3436,28 +3437,41 @@ export class HostDirectoryElement extends HTMLElement {
   }
 
   /** Whether a package can be switched on or off here, and why not when it
-   *  cannot — one rule for the bulb on the row and the menu's first item. */
+   *  cannot — one rule for the bulb on the row, the menu's first item and every
+   *  other door (switchRefusal, package-switch.ts). A package only a host
+   *  carries is the desk's own to take, so it is refused only when none can. */
   #switchable(row: DirectoryRow): { blocked: boolean; reason: string } {
     const reach = port()
-    const acts = !!reach && !!this.#selection?.trunk
     const untakeable = !row.held && !this.#carrying(row.path)
     // The way back stays: a package carrying it never goes off whole, and one
     // whose docs are still being read waits until they say.
     const keeps = row.on && row.held && !row.fromSource ? this.#wayBack(row.path) : { words: [], unread: [] }
-    const blocked = !acts || !!this.#busy || !!row.blockedBy || (!row.held && !reach?.recursive) || untakeable
-      || keeps.words.length > 0 || keeps.unread.length > 0
-    const reason = row.blockedBy
-      ? t('hosts.blocked', 'Turn on {name} first', { name: row.blockedBy })
-      : keeps.words.length
-        ? t('hosts.way-back', '{name} carries the way back ({words}), so it stays on', { name: row.path, words: keeps.words.join(', ') })
-      : keeps.unread.length
-        ? t('hosts.way-back-reading', 'Reading what {name} carries…', { name: row.path })
-      : untakeable && this.#isBehind(this.#scope)
-        ? this.#behindText(this.#scope)
-        : !acts
-          ? t('hosts.from-source', 'This shell loads its packages from source, so turning them on or off and picking revisions happens on a hive.')
-          : ''
-    return { blocked, reason }
+    const reason = switchRefusal({
+      path: row.path,
+      fromSource: runsSource() || row.fromSource,
+      off: reach?.install.offUnits() ?? new Set(),
+      wayBack: keeps,
+      busy: !!this.#busy || packageSwitch().busy,
+      trunk: reach ? this.#selection?.trunk ?? null : null,
+      held: row.held,
+      notHeld: !reach?.recursive || untakeable
+        ? untakeable && this.#isBehind(this.#scope) ? this.#behindText(this.#scope) : t('hosts.nothing-to-take', 'none of your hosts carries it')
+        : '',
+    })
+    return { blocked: reason !== null, reason: reason ?? '' }
+  }
+
+  /** A program that draws its own view of a package path answers here: a bee in
+   *  IoC with `lookPaths` and `openLook(path)`. The desk never imports a program. */
+  #lookFor(path: string): { openLook(path: string): void } | null {
+    const c = (window as unknown as { ioc?: { list?(): readonly string[]; get?(key: string): unknown } }).ioc
+    for (const key of c?.list?.() ?? []) {
+      let bee: { lookPaths?: unknown; openLook?: unknown } | undefined
+      try { bee = c?.get?.(key) as typeof bee } catch { continue }
+      if (typeof bee?.openLook !== 'function' || !Array.isArray(bee.lookPaths)) continue
+      if (bee.lookPaths.some(root => typeof root === 'string' && root !== '' && within(path, root))) return bee as { openLook(path: string): void }
+    }
+    return null
   }
 
   /** The menu's door to the code: pick the package, so its files are the column
@@ -4009,7 +4023,10 @@ export class HostDirectoryElement extends HTMLElement {
       const keeps = this.#wayBack(row.path)
       if (keeps.words.length || keeps.unread.length) return
     }
-    if (!row.on && !row.held) {
+    // What runs here is switched by the one switch every door uses; the desk
+    // keeps only its own face of it — the shading, the error and the restart.
+    if (row.held) { await this.#switchHeld(row); return }
+    if (!row.on) {
       const tree = this.#carrying(row.path)
       const zones = tree && tree !== this.#next
         ? [...this.#served].filter(([, served]) => served === tree).map(([zone]) => zone)
@@ -4026,33 +4043,22 @@ export class HostDirectoryElement extends HTMLElement {
       const off = new Set(before)
       if (row.on) off.add(row.path); else off.delete(row.path)
       install.setOffUnits(off)
-      if (!row.held) {
-        const tree = this.#carrying(row.path)
-        const node = tree?.nodes.find(candidate => candidate.path === row.path)
-        const roots = [...this.#served.values()]
-          .filter((other): other is ServedTree => !!other && this.#offerable(other.root)
-            && other.nodes.some(n => n.path === row.path && n.layerSig === node?.layerSig))
-          .map(other => other.root)
-        const outcome = tree && node
-          ? await install.pick(row.path, { layer: node.layerSig, root: tree.root, roots }, this.#sources())
-          : { ok: false, error: this.#isBehind(this.#scope) ? this.#behindText(this.#scope) : t('hosts.nothing-to-take', 'none of your hosts carries it') }
-        if (!outcome.ok) { install.setOffUnits(before); this.#error = outcome.error ?? 'package incomplete'; return }
-        // A part taken from a host is another revision of the record: the same
-        // door, asked of a shell that frees a key before its replacement loads.
-        if (await this.#live(true)) {
-          EffectBus.emit('activity:log', { message: t('packages.turned-on', '{name} is on', { name: row.path }) })
-          taken = true
-          return
-        }
-      } else if (!(await install.applyUnits())) {
-        install.setOffUnits(before)
-        this.#error = t('hosts.not-held', 'what runs here could not be read back, so nothing changed')
-        return
-      } else if (await this.#live()) {
-        EffectBus.emit('packages:changed', { off: [...install.offUnits()] })
-        EffectBus.emit('activity:log', { message: row.on
-          ? t('packages.turned-off', '{name} is off', { name: row.path })
-          : t('packages.turned-on', '{name} is on', { name: row.path }) })
+      // A package only a host carries is picked in from that host first.
+      const tree = this.#carrying(row.path)
+      const node = tree?.nodes.find(candidate => candidate.path === row.path)
+      const roots = [...this.#served.values()]
+        .filter((other): other is ServedTree => !!other && this.#offerable(other.root)
+          && other.nodes.some(n => n.path === row.path && n.layerSig === node?.layerSig))
+        .map(other => other.root)
+      const outcome = tree && node
+        ? await install.pick(row.path, { layer: node.layerSig, root: tree.root, roots }, this.#sources())
+        : { ok: false, error: this.#isBehind(this.#scope) ? this.#behindText(this.#scope) : t('hosts.nothing-to-take', 'none of your hosts carries it') }
+      if (!outcome.ok) { install.setOffUnits(before); this.#error = outcome.error ?? 'package incomplete'; return }
+      // A part taken from a host is another revision of the record: the same
+      // door, asked of a shell that frees a key before its replacement loads.
+      if (await this.#live(true)) {
+        EffectBus.emit('activity:log', { message: t('packages.turned-on', '{name} is on', { name: row.path }) })
+        taken = true
         return
       }
       this.#restart()
@@ -4060,11 +4066,31 @@ export class HostDirectoryElement extends HTMLElement {
       install.setOffUnits(before)
       this.#error = error instanceof Error ? error.message : 'package could not be applied'
     } finally {
+      if (taken) EffectBus.emit('packages:changed', { off: [...install.offUnits()] })
       if (!this.#restarting) { this.#busy = ''; this.#renderBody() }
-      if (taken) {
-        EffectBus.emit('packages:changed', { off: [...install.offUnits()] })
-        await this.#read()
-      }
+      if (taken) await this.#read()
+    }
+  }
+
+  /** A package that runs here, on or off through the one switch (package-switch.ts):
+   *  it flips the record, puts it back when apply fails, asks the running hive to
+   *  match, and says so. The desk shades the row meanwhile, shows a refusal, and
+   *  restarts — where it was — when the hive cannot take it while it runs. */
+  async #switchHeld(row: DirectoryRow): Promise<void> {
+    const door = packageSwitch()
+    this.#busy = row.path
+    this.#error = ''
+    this.#renderBody()
+    try {
+      const outcome = await door.toggle(row.path)
+      if (!outcome.ok) { this.#error = outcome.reason ?? ''; return }
+      if (outcome.live) return
+      this.#why = door.refusal
+      this.#restart()
+    } catch (error) {
+      this.#error = error instanceof Error ? error.message : 'package could not be applied'
+    } finally {
+      if (!this.#restarting) { this.#busy = ''; this.#renderBody() }
     }
   }
 
@@ -4818,6 +4844,7 @@ ${S} .hd-menu-item .hd-glyph{color:var(--hd-ink-quiet);}
 ${S} .hd-menu-item:hover:not(:disabled){background:var(--hd-wash-strong);}
 ${S} .hd-menu-item:hover:not(:disabled) .hd-glyph{color:var(--hc-window-accent);}
 ${S} .hd-menu-item:disabled{cursor:default;opacity:.45;}
+${S} .hd-menu-why{order:-1;max-width:17rem;margin:0;padding:.4em .7em .5em;font-size:.8em;line-height:1.45;color:var(--hd-ink-quiet);}
 ${S} .hd-menu-item.accent,${S} .hd-menu-item.accent .hd-glyph{color:var(--hc-window-accent);}
 ${S} .hd-pkg-words{display:flex;flex-direction:column;gap:.1em;min-width:0;}
 ${S} .hd-pkg-about{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8em;color:var(--hd-ink-quiet);}
@@ -4911,6 +4938,8 @@ ${S} .hd-seg-label{display:none;}
 const facade = {
   current: null as HostDirectoryElement | null,
   get open(): boolean { return facade.current?.open ?? false },
+  /** A door sent before this view was here: the mounted element opens on it. */
+  door(door: { zone?: unknown; at?: unknown }): void { facade.current?.openDoor(door) },
 }
 
 type IocShape = {

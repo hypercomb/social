@@ -83,7 +83,7 @@ export class PoolsModeDrone extends Drone {
   ]
   protected override emits = [
     LIGHTS_PUBLISHED, LIGHTS_PUBLISH, LIGHTS_LEAVE, LIGHTS_JOIN_SWARM, DOMAIN_SHELF_WANTED, 'tile:action', 'activity:log',
-    'keymap:hold', 'keymap:release',
+    'keymap:hold', 'keymap:release', 'viewport:inset',
   ]
 
   #bound = false

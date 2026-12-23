@@ -143,6 +143,9 @@ export function sourceDomainNodes(zones: readonly string[], own = ''): PoolNode[
   return [...new Set(zones)].map((zone): PoolNode => ({ kind: 'domain', id: zone, ...(own && zone === own ? { you: true } : {}) }))
 }
 
+/** A guest's host as a surface announced it: a lowercase domain name, nothing else. */
+const HOST_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
+
 /** A name as one line of at most eighty characters: what a person typed in a room is never trusted to be short or plain. */
 const nodeName = (raw: unknown): string =>
   typeof raw === 'string' ? Array.from(raw.replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim()).slice(0, NODE_NAME_MAX).join('').trimEnd() : ''
@@ -161,7 +164,8 @@ export function sourceParticipantNodes(raw: unknown): PoolNode[] {
     if (node?.kind !== 'participant' || typeof node.id !== 'string') continue
     if (!node.id || node.id.length > NODE_ID_MAX || /[\s\u0000-\u001f\u007f]/.test(node.id)) continue
     const name = nodeName(node.name)
-    people.push({ kind: 'participant', id: node.id, ...(name ? { name } : {}), ...(node.you === true ? { you: true } : {}) })
+    const host = typeof node.host === 'string' && HOST_RE.test(node.host) ? node.host : ''
+    people.push({ kind: 'participant', id: node.id, ...(name ? { name } : {}), ...(host ? { host } : {}), ...(node.you === true ? { you: true } : {}) })
   }
   const once = uniquePoolNodes(people)
   return [...once.filter(node => node.you), ...once.filter(node => !node.you)]

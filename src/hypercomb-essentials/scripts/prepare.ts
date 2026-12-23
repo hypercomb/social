@@ -350,10 +350,20 @@ const buildMasterKeysContent = (allDomainKeys: Map<string, FolderSymbols[]>): st
     const domainProp = toCamel(domain.replace(/\.com$|\.ca$|\.io$/i, ''))
     lines.push(`  ${domainProp}: {`)
 
+    // Two folders in one domain may share a last name (games/bubble/parts,
+    // games/solomon/parts): those take their whole path, so no property repeats.
+    const leafOf = (rel: string): string => toCamel(rel.split('/').pop()!)
+    const leafCount = new Map<string, number>()
     for (const folder of folders) {
-      const folderProp = folder.folderRel
-        ? toCamel(folder.folderRel.split('/').pop()!)
-        : '_root'
+      if (folder.folderRel) leafCount.set(leafOf(folder.folderRel), (leafCount.get(leafOf(folder.folderRel)) ?? 0) + 1)
+    }
+
+    for (const folder of folders) {
+      const folderProp = !folder.folderRel
+        ? '_root'
+        : leafCount.get(leafOf(folder.folderRel))! > 1
+          ? toCamel(folder.folderRel.split('/').join('-'))
+          : leafOf(folder.folderRel)
 
       const symbols = Array.from(folder.symbols.keys()).sort()
       lines.push(`    ${folderProp}: { ${symbols.join(', ')} },`)
@@ -545,7 +555,7 @@ const computeTreeSignature = (): string => {
  *  sleeping-effects lane (queens, views, effect sleepers load on demand).
  *  sleepers:2 = a queen registering a service by a named key stays awake.
  *  sleepers:3 = a queen that declares a machine block stays awake. */
-const GENERATOR_SHAPE = 'sleepers:3'
+const GENERATOR_SHAPE = 'sleepers:3,keys:2'
 
 const treeSignature = computeTreeSignature()
 

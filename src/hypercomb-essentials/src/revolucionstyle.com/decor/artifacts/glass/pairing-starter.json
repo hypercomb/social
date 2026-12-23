@@ -1,0 +1,19 @@
+{
+  "kind": "choice-list",
+  "word": "pairing",
+  "values": [
+    { "id": "whiskey", "group": "spirits", "was": ["Whisky"] },
+    { "id": "bourbon", "group": "spirits" },
+    { "id": "scotch", "group": "spirits", "was": ["Scotch whisky"] },
+    { "id": "rum", "group": "spirits" },
+    { "id": "cognac", "group": "spirits" },
+    { "id": "wine", "group": "wine-and-beer" },
+    { "id": "port", "group": "wine-and-beer" },
+    { "id": "beer", "group": "wine-and-beer" },
+    { "id": "coffee", "group": "coffee-and-tea" },
+    { "id": "espresso", "group": "coffee-and-tea" },
+    { "id": "tea", "group": "coffee-and-tea" },
+    { "id": "water", "group": "soft" },
+    { "id": "soda", "group": "soft" }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  // The material-ball sheet's own typecheck (W1-02):
+  //   npx tsc -p scripts/journal-harness/material-balls/tsconfig.json --noEmit     (from src/)
+  //
+  // The same settings as the harness's (../tsconfig.json): one program for
+  // what runs in the page and what runs in Node. Only this folder is listed;
+  // the harness files and journal sources it imports are checked through it,
+  // and an error in a file outside this folder belongs to that file's owner.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "types": ["node"],
+    "paths": {
+      "@hypercomb/core": ["../../../hypercomb-core/src/index.ts"]
+    }
+  },
+  "include": [
+    "./*.ts",
+    "../../../hypercomb-essentials/src/global.d.ts"
+  ]
+}

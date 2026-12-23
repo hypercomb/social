@@ -56,6 +56,16 @@ describe('a game is identified by its launch descriptor, not a decoration', () =
     expect(gameKinds()).toEqual(['game:arkanoid', 'game:solomon'])
   })
 
+  it("lists a game's command words: its id first, then each word it declares, once and folded", () => {
+    installIoc({
+      '@x/Solomon': { ...fakeGame('solomon', "Solomon's Key"), gameWords: ['hexwright', '/Hexwright', ' solomon ', '', 7] },
+      '@x/Arkanoid': fakeGame('arkanoid', 'Arkanoid'),
+      '@x/Odd': { ...fakeGame('odd', 'Odd'), gameWords: 'not-a-list' },
+    })
+    const words = Object.fromEntries(gameCensus().map(g => [g.id, g.words]))
+    expect(words).toEqual({ arkanoid: ['arkanoid'], odd: ['odd'], solomon: ['solomon', 'hexwright'] })
+  })
+
   it('dormancy is the ONE global light — no location, so no wake and no binding', () => {
     localStorage.setItem(GLOBAL_ON_KEY, JSON.stringify(['game:roper']))
     bump()

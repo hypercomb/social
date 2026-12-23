@@ -94,6 +94,10 @@ today, and they are not the same thing:
   pools there yet: a host would have to project the signed key to that address, as
   it does for a language's catalogue. That is a host change.
 
+Two parts of the owner's model are not built yet: a host's guests are found only when
+the operator binds them as publishers of the zone, and a host that follows another
+carries nothing of its pools. The plan for both is `pools-guests-and-follower-hosts-plan.md`.
+
 In a room, where one host serves participants who have none of their own, the rows
 are small signed members at an address derived from the meaning and the room
 (`recipe-templates.md`, "One host, many participants").

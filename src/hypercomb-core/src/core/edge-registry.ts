@@ -97,10 +97,11 @@ export const EDGE_FIELDS: readonly string[] = Object.freeze([
  *     history never does — jwize 2026-10-18: "only the head identifier is
  *     exposed").
  *   - `sourceSha256` — the FINGERPRINT of an outside source a record was
- *     derived from (the bubble campaign's original game files,
- *     games/bubble/tile-surface.ts). It is compared, never fetched: no host
- *     holds those bytes, and the genome census counted the bubble branch as
- *     missing a resource that was never meant to exist (2026-11-12).
+ *     derived from (carried by hives' old `bubble-bobble-dos-v1` branches,
+ *     written by a game reconstruction since removed). It is compared, never
+ *     fetched: no host holds those bytes, and the genome census counted that
+ *     branch as missing a resource that was never meant to exist
+ *     (2026-11-12). It stays a referent so those branches stay readable.
  *
  * May grow as new referent fields are minted — adding here is how a new
  * pointer field opts out of every precise walker at once.

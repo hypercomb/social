@@ -1,0 +1,72 @@
+{
+  "en": {
+    "journal.draft.unkept": "The words on the scroll could not be kept",
+    "journal.draft.unread": "The words on the scroll were not kept: what this entry already holds has not arrived here yet. Try again in a moment.",
+    "journal.draft.arrived": "The words on the scroll were not kept: words written elsewhere arrived first. Both are on the scroll now; write again to keep them."
+  },
+  "ja": {
+    "journal.draft.unkept": "巻物の言葉を保存できませんでした",
+    "journal.draft.unread": "巻物の言葉は保存されませんでした。このエントリーにすでにある内容が、まだこの端末に届いていません。少し待ってからもう一度お試しください。",
+    "journal.draft.arrived": "巻物の言葉は保存されませんでした。別の場所で書かれた言葉が先に届きました。今は両方が巻物にあります。保存するには、もう一度書いてください。"
+  },
+  "zh": {
+    "journal.draft.unkept": "无法保存卷轴上的文字",
+    "journal.draft.unread": "卷轴上的文字未保存：此条目已有的内容尚未到达这里。请稍后再试。",
+    "journal.draft.arrived": "卷轴上的文字未保存：在别处写下的文字先到达了。现在两者都在卷轴上；再写一次即可保存。"
+  },
+  "es": {
+    "journal.draft.unkept": "No se pudieron guardar las palabras del pergamino",
+    "journal.draft.unread": "Las palabras del pergamino no se guardaron: lo que ya contiene esta entrada aún no ha llegado aquí. Vuelve a intentarlo en un momento.",
+    "journal.draft.arrived": "Las palabras del pergamino no se guardaron: llegaron antes unas palabras escritas en otro lugar. Ahora ambas están en el pergamino; vuelve a escribir para guardarlas."
+  },
+  "ar": {
+    "journal.draft.unkept": "تعذّر حفظ الكلمات المكتوبة على اللفافة",
+    "journal.draft.unread": "لم تُحفظ الكلمات المكتوبة على اللفافة: ما يحتويه هذا الإدخال لم يصل إلى هنا بعد. حاول مرة أخرى بعد قليل.",
+    "journal.draft.arrived": "لم تُحفظ الكلمات المكتوبة على اللفافة: وصلت أولاً كلمات كُتبت في مكان آخر. الكلمات كلها على اللفافة الآن؛ اكتب مرة أخرى لحفظها."
+  },
+  "pt": {
+    "journal.draft.unkept": "Não foi possível guardar as palavras do pergaminho",
+    "journal.draft.unread": "As palavras do pergaminho não foram guardadas: o que esta entrada já contém ainda não chegou aqui. Tente novamente daqui a pouco.",
+    "journal.draft.arrived": "As palavras do pergaminho não foram guardadas: chegaram primeiro palavras escritas noutro lugar. Agora ambas estão no pergaminho; escreva de novo para as guardar."
+  },
+  "fr": {
+    "journal.draft.unkept": "Les mots du parchemin n’ont pas pu être enregistrés",
+    "journal.draft.unread": "Les mots du parchemin n’ont pas été enregistrés : ce que contient déjà cette entrée n’est pas encore arrivé ici. Réessayez dans un instant.",
+    "journal.draft.arrived": "Les mots du parchemin n’ont pas été enregistrés : des mots écrits ailleurs sont arrivés avant. Les deux sont maintenant sur le parchemin ; écrivez de nouveau pour les enregistrer."
+  },
+  "de": {
+    "journal.draft.unkept": "Die Worte auf der Schriftrolle konnten nicht gespeichert werden",
+    "journal.draft.unread": "Die Worte auf der Schriftrolle wurden nicht gespeichert: Was dieser Eintrag bereits enthält, ist hier noch nicht angekommen. Versuche es gleich noch einmal.",
+    "journal.draft.arrived": "Die Worte auf der Schriftrolle wurden nicht gespeichert: Woanders geschriebene Worte sind zuerst angekommen. Jetzt stehen beide auf der Schriftrolle; schreibe noch einmal, um sie zu speichern."
+  },
+  "ko": {
+    "journal.draft.unkept": "두루마리의 글을 저장하지 못했습니다",
+    "journal.draft.unread": "두루마리의 글이 저장되지 않았습니다. 이 항목에 이미 있는 내용이 아직 이곳에 도착하지 않았습니다. 잠시 후 다시 시도하세요.",
+    "journal.draft.arrived": "두루마리의 글이 저장되지 않았습니다. 다른 곳에서 쓴 글이 먼저 도착했습니다. 이제 두 글이 모두 두루마리에 있습니다. 저장하려면 다시 쓰세요."
+  },
+  "ru": {
+    "journal.draft.unkept": "Не удалось сохранить слова на свитке",
+    "journal.draft.unread": "Слова на свитке не сохранены: то, что уже есть в этой записи, ещё не дошло сюда. Попробуйте ещё раз чуть позже.",
+    "journal.draft.arrived": "Слова на свитке не сохранены: раньше пришли слова, написанные в другом месте. Теперь на свитке и те, и другие; напишите ещё раз, чтобы сохранить их."
+  },
+  "hi": {
+    "journal.draft.unkept": "स्क्रॉल पर लिखे शब्द सहेजे नहीं जा सके",
+    "journal.draft.unread": "स्क्रॉल पर लिखे शब्द सहेजे नहीं गए: इस प्रविष्टि में पहले से जो है, वह अभी यहाँ नहीं पहुँचा है। थोड़ी देर में फिर से कोशिश करें।",
+    "journal.draft.arrived": "स्क्रॉल पर लिखे शब्द सहेजे नहीं गए: कहीं और लिखे गए शब्द पहले पहुँच गए। अब दोनों स्क्रॉल पर हैं; उन्हें सहेजने के लिए फिर से लिखें।"
+  },
+  "id": {
+    "journal.draft.unkept": "Kata-kata pada gulungan tidak dapat disimpan",
+    "journal.draft.unread": "Kata-kata pada gulungan tidak disimpan: isi entri ini yang sudah ada belum sampai di sini. Coba lagi sebentar lagi.",
+    "journal.draft.arrived": "Kata-kata pada gulungan tidak disimpan: kata-kata yang ditulis di tempat lain tiba lebih dulu. Sekarang keduanya ada di gulungan; tulis lagi untuk menyimpannya."
+  },
+  "tr": {
+    "journal.draft.unkept": "Parşömendeki sözcükler kaydedilemedi",
+    "journal.draft.unread": "Parşömendeki sözcükler kaydedilmedi: bu kaydın zaten içerdiği şey henüz buraya ulaşmadı. Birazdan yeniden deneyin.",
+    "journal.draft.arrived": "Parşömendeki sözcükler kaydedilmedi: başka bir yerde yazılmış sözcükler önce ulaştı. Şimdi ikisi de parşömende; kaydetmek için yeniden yazın."
+  },
+  "it": {
+    "journal.draft.unkept": "Non è stato possibile salvare le parole sulla pergamena",
+    "journal.draft.unread": "Le parole sulla pergamena non sono state salvate: ciò che questa voce contiene già non è ancora arrivato qui. Riprova tra poco.",
+    "journal.draft.arrived": "Le parole sulla pergamena non sono state salvate: sono arrivate prima parole scritte altrove. Ora ci sono entrambe sulla pergamena; scrivi di nuovo per salvarle."
+  }
+}

@@ -41,12 +41,21 @@
 // Never logs or echoes request bodies. Only dependency: @noble/curves
 // (schnorr verify — wrangler bundles it).
 
-import { schnorr } from '@noble/curves/secp256k1'
+// `secp256k1.js` is the one subpath both noble 1.x (this package's lock) and
+// 2.x (the monorepo root, which the root vitest suite resolves) export.
+import { schnorr } from '@noble/curves/secp256k1.js'
+import {keyMarker} from './domain-history.js'
 import { HOST_LISTING_FLOOR, listedMeanings } from '../host-listing.js'
 import { nostrJson } from '../nip05-names.js'
 import { decodeTransferPack, encodeTransferPack, gunzipBytes, gzipBytes } from '../../hypercomb-runtime/src/transfer-pack.ts'
 import { INSTANCE_HEAD_KEY, INSTANCE_HEAD_PATH, formatInstanceHead, parseInstanceHead } from '../../hypercomb-runtime/src/instance-head.ts'
 import { KEY_LIST_MEANING } from '../../hypercomb-core/src/core/key-list.ts'
+import { publicationAdapter } from './publication-adapter.js'
+import { defaults as sessionDefaults } from './session-contract.js'
+import { handleSession, invite as sessionPass } from './session.js'
+import { inviteDoorPage } from './session-invite-page.js'
+import { meetingChat } from './meeting-chat.js'
+import { qrSvg } from '../../hypercomb-essentials/src/sharing/qr-code.ts'
 import { keyLists } from './key-lists.js'
 
 const SIG_RE = /^[0-9a-f]{64}$/
@@ -165,12 +174,28 @@ function normalizeBinding(rawHost, raw) {
     // the primary publisher's signed `install:<installs>` (installedPackage).
     // Read from the var the worker was deployed with, as the farm is.
     ...(INSTALL_CHANNEL_RE.test(String(raw.installs || '')) ? { installs: String(raw.installs) } : {}),
+    // THE PACKAGES A FRONT DOOR OFFERS, by name, its head last: the domain's
+    // package pool is derived from the primary publisher's signed
+    // `install:<name>` of each (frontDoorPackages). Its page opens the one
+    // named `desktop`. Read from the var the worker was deployed with. Unlike
+    // `installs`, it says nothing about the farm: a front door's farm stays a
+    // mirror of the whole heap (farmMayCopy).
+    ...(raw.frontDoor === true && packageNames(raw.packages).length ? { packages: packageNames(raw.packages) } : {}),
   }]
 }
 
 /** An install channel name — the `<name>` of `install:<name>`, as publish
  *  makes one (hypercomb-essentials/scripts/publish.ts). */
 const INSTALL_CHANNEL_RE = /^[a-z][a-z0-9-]{0,47}$/
+
+/** How many named packages one front door may offer. */
+const DOOR_PACKAGES_MAX = 8
+
+/** A binding's offered package names: distinct channel names, in the order given. */
+function packageNames(raw) {
+  const names = (Array.isArray(raw) ? raw : []).map((name) => String(name || '')).filter((name) => INSTALL_CHANNEL_RE.test(name))
+  return [...new Set(names)].slice(0, DOOR_PACKAGES_MAX)
+}
 
 /** A binding's farm: distinct lowercase hostnames, in the order given. */
 function farmHosts(raw) {
@@ -1913,10 +1938,11 @@ async function servePoolListing(request, env, sig, ctx) {
   // A PAGE'S CONTRIBUTION POOL (its contributors' keys, read the same way). So is
   // AN ITEM'S DETAILS POOL (its speakers' keys, read the same way). So is
   // A NEED'S LIST POOL (its offerers' keys, read the same way). So is
+  // A MEANING'S OFFERED POOL (its publishers' keys, read the same way). So is
   // an EVENT'S RSVP POOL an organizer opened here, empty or not. So is A
   // PACKAGE ROOT'S ASSESSMENT POOL (the assessors' keys, read the same way). So is
   // A SUBJECT'S SAFETY CLAIM POOL (the claimers' keys, read the same way).
-  if (!listed && !await isAttestPool(env, sig) && !await isPicturePool(env, sig) && !await isPagePool(env, sig) && !await isDetailsPool(env, sig) && !await isListPool(env, sig) && !await isRsvpPool(env, sig) && !await isAssessPool(env, sig) && !await isSafetyPool(env, sig)) {
+  if (!listed && !await isAttestPool(env, sig) && !await isPicturePool(env, sig) && !await isPagePool(env, sig) && !await isDetailsPool(env, sig) && !await isListPool(env, sig) && !await isOfferedPool(env, sig) && !await isRsvpPool(env, sig) && !await isAssessPool(env, sig) && !await isSafetyPool(env, sig)) {
     // `?held` (2026-11-09): every word, name and record is an address a hive
     // derives and asks of every host it follows, so "no pool here" is the
     // common answer — asked with the flag it is a quiet 204, the same flag
@@ -1930,6 +1956,12 @@ async function servePoolListing(request, env, sig, ctx) {
   }
   // THE CALENDAR picks up what the community lists before it answers.
   if (listed && sig === await poolAddress(EVENTS_POOL_MEANING)) await pickUpEvents(env)
+  // AN OFFERED POOL AN OPERATOR LISTED carries what the followed zones offer of it first.
+  // The floor answers without an index read, so it is never asked this.
+  if (listed && !(await Promise.all(HOST_LISTING_FLOOR.map(poolAddress))).includes(sig)) {
+    const carriedKey = (await carriedPools(env)).get(sig)
+    if (carriedKey) await pickUpOffered(env, carriedKey)
+  }
   const prefix = `${sig}/`
   const names = []
   if (env.CONTENT?.list) {
@@ -2177,11 +2209,50 @@ async function installedPackage(request, env, url, defer) {
   const publisher = binding?.publishers?.find((p) => p.primary) || binding?.publishers?.[0]
   if (!binding?.installs || !publisher) return null
   try {
-    const index = await verifiedIndex(env, publisher.pubkey)
-    const root = String(index?.roots?.[`install:${binding.installs}`] || '').toLowerCase()
-    if (!SIG_RE.test(root) || !(await heapHoldsPackage(env, root, defer))) return null
-    return await answerPackage(request, url, { root }, binding.installs)
+    const root = await signedWholePackage(env, await verifiedIndex(env, publisher.pubkey), binding.installs, defer)
+    return root ? await answerPackage(request, url, { root }, binding.installs) : null
   } catch { return null }
+}
+
+/** The root an index names for a channel, once the heap holds that package
+ *  WHOLE, else null. */
+async function signedWholePackage(env, index, name, defer) {
+  const root = String(index?.roots?.[`install:${name}`] || '').toLowerCase()
+  return SIG_RE.test(root) && await heapHoldsPackage(env, root, defer) ? root : null
+}
+
+/** A FRONT DOOR'S PACKAGES (jwize 2026-12-09: "save a revision and then use
+ *  that revision signature … to start my host's package on jwize.com"). The
+ *  domain's page is the host card, and its card opens the newest package this
+ *  domain offers under the name `desktop` (hypercomb-shim default-entry.ts),
+ *  with the one pinned into the card as the floor. This pool is that offer:
+ *  one member per name in the binding's `packages`, each DERIVED from the
+ *  primary publisher's signed `install:<name>`, so serving a package under a
+ *  name is what changes the domain, and no deploy and no write does.
+ *
+ *  A member's number is its name's place in the list, so it never moves when
+ *  another is missing. A package the heap does not hold whole is left out;
+ *  with none held there is no pool here and the door lists as it did before.
+ *  The LAST name is the domain's head: what a desk compares with the
+ *  publisher's current revision. */
+async function frontDoorPackages(request, env, url, marker, defer) {
+  const binding = siteBindings(env)[url.hostname.toLowerCase()]
+  const publisher = binding?.publishers?.find((p) => p.primary) || binding?.publishers?.[0]
+  if (!binding?.packages || !publisher) return null
+  let members
+  try {
+    const index = await verifiedIndex(env, publisher.pubkey)
+    // One member asked is one package checked: a cold check reads every layer.
+    const roots = await Promise.all(binding.packages.map((name, at) =>
+      marker && at !== Number(marker) ? null : signedWholePackage(env, index, name, defer)))
+    members = new Map(roots.flatMap((root, at) => root ? [[String(at).padStart(8, '0'), `${root}\n${binding.packages[at]}`]] : []))
+  } catch { return null }
+  if (!marker && !members.size) return null
+  const text = marker ? members.get(marker) : `${[...members.keys()].join('\n')}\n`
+  return new Response(request.method === 'HEAD' ? null : text ?? 'not a member\n', {
+    status: text === undefined ? 404 : 200,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...CORS },
+  })
 }
 
 // ── a package's closure, by its signed structure ─────────────────────────────
@@ -2887,6 +2958,310 @@ async function noteListOfferers(env, pubkey, evt) {
 async function isListPool(env, sig) {
   if (!SIG_RE.test(sig) || !env.CONTENT?.head) return false
   return !!(await env.CONTENT.head(`${await poolAddress(LIST_POOLS_MEANING)}/${sig}`))
+}
+
+// ── who offers each pool (documentation/pools-guests-and-follower-hosts-plan.md, A3) ──
+//
+// A participant who publishes a pool of meaning stamps `pool:<meaning>` in their
+// OWN signed index (essentials pools/offered-pool.ts). The index write lists the
+// key as a member of sign('pool:<meaning>'), and the address among the offered
+// pools, sign('pool:pools'), so the listing route serves it. Members are KEYS,
+// never rows: a reader still reads each key's own signed index and list, and
+// checks every hash. Only the keys whose bytes this host keeps anyway count —
+// its people (operators, bound publishers, HOST_FRIENDS) and tenants in good
+// standing — never an open grant (decided 2026-12-04, D2). A key whose index no
+// longer names a pool, or that stopped counting, leaves that listing; the
+// bytes stay.
+const OFFERED_KEY_RE = /^pool:([a-z0-9-]+:[a-z0-9:-]+)$/
+const OFFERED_POOLS_MEANING = 'pool:pools'
+
+async function offersHere(env, pubkey) {
+  if (await isHostPerson(env, pubkey)) return true
+  const tenant = await tenantOf(env, pubkey, Math.floor(Date.now() / 1000)).catch(() => null)
+  return !!tenant && tenantWrites(tenant.standing)
+}
+
+// Some `pool:<family>:<name>` keys are not offered pools (`pool:features:participant`
+// names a feature list). When the document a key names is held here and is not a
+// list `{ meaning, members }` for that meaning, the key is not listed. A document
+// not held yet is given the benefit of the doubt: the reader checks it anyway.
+const OFFERED_LIST_SCAN_MAX = 256 * 1024
+
+async function isOfferedList(env, meaning, sig) {
+  const object = await env.CONTENT?.get?.(sig).catch(() => null)
+  if (!object) return true
+  if (typeof object.size === 'number' && object.size > OFFERED_LIST_SCAN_MAX) return false
+  try {
+    const doc = JSON.parse(new TextDecoder().decode(await object.arrayBuffer()))
+    return !!doc && doc.meaning === meaning && Array.isArray(doc.members)
+  } catch { return false }
+}
+
+async function noteOfferedPools(env, pubkey, evt) {
+  let roots = {}
+  try { roots = JSON.parse(evt.content)?.roots ?? {} } catch { return }
+  const named = new Set()
+  for (const [key, value] of Object.entries(roots)) {
+    const meaning = OFFERED_KEY_RE.exec(key)?.[1]
+    const sig = String(value ?? '').toLowerCase()
+    if (meaning && meaning.length <= 160 && SIG_RE.test(sig) && await isOfferedList(env, meaning, sig)) named.add(`pool:${meaning}`)
+  }
+  const registered = await poolMemberNames(env, OFFERED_POOLS_MEANING)
+  if (!named.size && !registered.length) return
+  const wanted = new Map()
+  if (named.size && await offersHere(env, pubkey)) {
+    for (const meaning of named) wanted.set(await poolAddress(meaning), meaning)
+  }
+  if (env.CONTENT?.delete && env.CONTENT?.head) {
+    for (const address of registered) {
+      if (wanted.has(address) || !SIG_RE.test(address)) continue
+      const key = `${address}/${pubkey}`
+      if (await env.CONTENT.head(key)) await env.CONTENT.delete(key)
+    }
+  }
+  for (const [address, meaning] of wanted) {
+    // The key's own word here outranks a copy carried from elsewhere: the carried mark goes.
+    const held = await env.CONTENT.head?.(`${address}/${pubkey}`)
+    if (held?.customMetadata?.carried) await env.CONTENT.put(`${address}/${pubkey}`, new Uint8Array(0))
+    else await addPoolMember(env, meaning, pubkey)
+    await addPoolMember(env, OFFERED_POOLS_MEANING, address)
+  }
+}
+
+/** Is `sig` the address of an offered pool's listing this host holds? */
+async function isOfferedPool(env, sig) {
+  if (!SIG_RE.test(sig) || !env.CONTENT?.head) return false
+  return !!(await env.CONTENT.head(`${await poolAddress(OFFERED_POOLS_MEANING)}/${sig}`))
+}
+
+// ── a host carries what its people follow (pools-guests-and-follower-hosts-plan.md, Part B) ──
+//
+// THE STANDING ACT (B1): this host carries a followed zone's pool only after
+// one of its people signed `follow:<zone>` (community:hosts, as the meetings
+// pickup reads it) AND an operator listed the pool's own key, `pool:<meaning>`,
+// in their signed `listed` (`hosts list pool:recipe:entry`). Nothing is carried
+// by default, and nothing is pushed to anyone. The followed zone is not asked
+// for permission (jwize 2026-12-04): signed bytes can be copied by anyone, and
+// whether a carried row is trusted is each reader's requirements.
+//
+// THE PICKUP (B2), when this host's listing is asked, at most once a minute per
+// pool per isolate and bounded in time: for each followed zone, its listing of
+// who offers the pool; for each key, its signed index there, verified; the
+// list that index names and every member it names, each kept only when it
+// hashes to its name. The author's index is held here UNCHANGED (decided D3: a
+// host may serve it, never alter it), never over one the key wrote here itself,
+// and only over an older carried one. The key joins this host's listing marked
+// `carried: <zone>`; on a later pickup a key the zone no longer lists, or whose
+// index dropped the pool, leaves it. Bytes stay.
+//
+// What a member names (its pictures, its closure) is not copied up front
+// (B3): each signature a carried member names is noted under
+// sign('host:carried') with the zone it came from, and the first read that
+// misses it here asks that zone, keeps the bytes when they hash to the name,
+// and notes what THEY name in turn. Only a signature a carried row names is
+// ever asked for, and only of the zone that row came from: never an open
+// read-through. An index signed by another key of the author's key list is
+// not carried.
+const CARRY_KEYS = 32
+const CARRY_MEMBERS = 64
+const CARRY_PASS_MEMBERS = 512
+const CARRY_LIST_MAX = 64 * 1024
+const CARRY_MEMBER_MAX = 256 * 1024
+const offeredPickedUp = new WeakMap()
+const carriedListings = new WeakMap()
+// B3: what a carried atom names, read on first miss from the zone it came from.
+const CARRIED_REFS_MEANING = 'host:carried'
+const CARRIED_REFS_PER_ATOM = 64
+const CARRIED_REF_SCAN_MAX = 256 * 1024
+const CARRIED_REF_MAX = 4 * 1024 * 1024
+const CARRIED_REF_RE = /[0-9a-f]{64}/g
+
+/** The offered pools an operator listed, by address: address → the listed key, `pool:<meaning>`. */
+async function carriedPools(env) {
+  const holder = env.HIVES ?? env
+  const held = carriedListings.get(holder)
+  if (held && Date.now() - held.at < LISTING_TTL_MS) return held.pools
+  const pools = new Map()
+  const read = indexReader(env)
+  for (const pubkey of new Set(siteOperators(env).map(([, operator]) => operator))) {
+    const index = await read(pubkey).catch(() => null)
+    for (const listed of index?.listed ?? []) {
+      const meaning = OFFERED_KEY_RE.exec(String(listed))?.[1]
+      if (meaning && meaning.length <= 160) pools.set(await poolAddress(listed), listed)
+    }
+  }
+  carriedListings.set(holder, { at: Date.now(), pools })
+  return pools
+}
+
+/** A key's signed index as a followed zone serves it, or null unless it is that key's own, verified. */
+async function carriedIndexFrom(zone, pubkey) {
+  const res = await fetchWithin(`https://${zone}/${await poolAddress(HIVE_INDEXES_MEANING)}/${pubkey}?held`)
+  if (!res.ok || res.status === 204) return null
+  const bytes = await readCapped(res, HIVE_MAX_BYTES)
+  if (!bytes) return null
+  let evt
+  try { evt = JSON.parse(new TextDecoder().decode(bytes)) } catch { return null }
+  if (Number(evt?.kind) !== HIVE_KIND || evt.pubkey !== pubkey) return null
+  if (!await verifyEventSig(evt) || !validHiveEventContent(evt)) return null
+  return evt
+}
+
+/** Hold a carried index: never over one the key wrote here, only over an older carried one. */
+async function holdCarriedIndex(env, pubkey, evt, zone) {
+  const key = `${await poolAddress(HIVE_INDEXES_MEANING)}/${pubkey}`
+  const held = await env.CONTENT.head(key)
+  if (held && !held.customMetadata?.picked) return
+  if (held) {
+    try {
+      const prior = JSON.parse(await readHeldIndex(env, pubkey) ?? 'null')
+      if (Number(prior?.created_at || 0) >= Number(evt.created_at || 0)) return
+    } catch { /* an unreadable carried copy is replaced */ }
+  }
+  try { await edgeCache()?.delete(await indexCacheKey(pubkey)) } catch { /* the window closes it */ }
+  await env.CONTENT.put(key, JSON.stringify(evt), {
+    httpMetadata: { contentType: 'application/json; charset=utf-8' },
+    customMetadata: { picked: zone },
+  })
+}
+
+/** Bytes a followed zone serves under `sig`, kept here when they hash to it. True when held after.
+ *  With `refs`, what newly kept bytes name is noted for fetch-on-miss (B3). */
+async function carryAtom(env, zone, sig, max, refs = false) {
+  if (await env.CONTENT.head(sig)) return true
+  const res = await fetchWithin(`https://${zone}/${sig}`)
+  if (!res.ok) return false
+  const bytes = await readCapped(res, max)
+  if (!bytes || await sha256Hex(bytes) !== sig) return false
+  await env.CONTENT.put(sig, bytes, { customMetadata: { picked: zone } })
+  if (refs) await noteCarriedRefs(env, zone, sig, bytes).catch(() => {})
+  return true
+}
+
+/** Note the signatures carried `bytes` name (not held here yet) as readable from `zone`. */
+async function noteCarriedRefs(env, zone, self, bytes) {
+  if (bytes.byteLength > CARRIED_REF_SCAN_MAX) return
+  const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+  if (!/^\s*[{[]/.test(text)) return
+  const refs = new Set()
+  for (const [ref] of text.toLowerCase().matchAll(CARRIED_REF_RE)) {
+    if (ref !== self) refs.add(ref)
+    if (refs.size >= CARRIED_REFS_PER_ATOM) break
+  }
+  const address = await poolAddress(CARRIED_REFS_MEANING)
+  for (const ref of refs) {
+    if (await env.CONTENT.head(ref)) continue
+    const key = `${address}/${ref}`
+    if (await env.CONTENT.head(key)) continue
+    await env.CONTENT.put(key, new Uint8Array(0), { customMetadata: { picked: zone } })
+  }
+}
+
+/** A bare signature this bucket lacks that a carried row names: read once from
+ *  the zone that row came from, kept when it hashes to its name. True when held after. */
+async function readThroughCarried(env, sig) {
+  if (!env.CONTENT?.put || !env.CONTENT?.head || typeof fetch !== 'function') return false
+  const note = await env.CONTENT.head(`${await poolAddress(CARRIED_REFS_MEANING)}/${sig}`).catch(() => null)
+  const zone = String(note?.customMetadata?.picked ?? '')
+  if (!zone || servedHere(env, zone)) return false
+  const key = `carried:${zone}\n${sig}`
+  const missed = farmMisses.get(key)
+  if (missed !== undefined && Date.now() - missed < FARM_MISS_MS) return false
+  farmMisses.delete(key)
+  const control = new AbortController()
+  const timer = setTimeout(() => control.abort(), FARM_READ_MS)
+  try {
+    const res = await fetch(`https://${zone}/${sig}`, { signal: control.signal, headers: { accept: '*/*', 'accept-encoding': 'identity' } })
+    const bytes = res.ok ? await readCapped(res, CARRIED_REF_MAX) : null
+    if (!res.ok) await res.body?.cancel?.()
+    if (bytes && await sha256Hex(bytes) === sig) {
+      const type = String(res.headers.get('content-type') || '')
+      await env.CONTENT.put(sig, bytes, {
+        ...(type && type.length <= 255 && !type.includes('text/html') ? { httpMetadata: { contentType: type } } : {}),
+        customMetadata: { picked: zone },
+      })
+      // Its closure is read the same way, when first asked.
+      await noteCarriedRefs(env, zone, sig, bytes).catch(() => {})
+      return true
+    }
+  } catch { /* that zone is slow or gone: a miss, as before */ }
+  finally { clearTimeout(timer) }
+  if (farmMisses.size >= FARM_MISSES_HELD) farmMisses.delete(farmMisses.keys().next().value)
+  farmMisses.set(key, Date.now())
+  return false
+}
+
+async function pickUpOffered(env, listed) {
+  if (!env.CONTENT?.put || !env.CONTENT?.list || typeof fetch !== 'function') return
+  const seen = offeredPickedUp.get(env.CONTENT) ?? new Map()
+  offeredPickedUp.set(env.CONTENT, seen)
+  if (Date.now() - (seen.get(listed) ?? 0) < PICKUP_TTL_MS) return
+  seen.set(listed, Date.now())
+  const followed = (await communityZones(env)).filter(zone => !servedHere(env, zone))
+  const address = await poolAddress(listed)
+  const meaning = listed.slice('pool:'.length)
+  // What this host carried before, and from where; a key listed here by its own word is not touched.
+  const carried = new Map()
+  const own = new Set()
+  let cursor
+  do {
+    const page = await env.CONTENT.list({ prefix: `${address}/`, cursor, limit: 1000, include: ['customMetadata'] })
+    for (const obj of page.objects ?? []) {
+      const name = String(obj.key).slice(address.length + 1)
+      if (!SIG_RE.test(name)) continue
+      const from = String(obj.customMetadata?.carried ?? '')
+      if (from) carried.set(name, from)
+      else own.add(name)
+    }
+    cursor = page.truncated ? page.cursor : undefined
+  } while (cursor)
+  if (!followed.length && !carried.size) return
+
+  let taken = 0
+  const kept = new Set()
+  const done = new Set()
+  const pickFrom = async (zone) => {
+    try {
+      const res = await fetchWithin(`https://${zone}/${address}/?held`)
+      if (res.status === 204 || res.status === 404) { done.add(zone); return }
+      if (!res.ok) return
+      for (const pubkey of (await listingOf(res)).slice(0, CARRY_KEYS)) {
+        if (taken >= CARRY_PASS_MEMBERS) return
+        const evt = await carriedIndexFrom(zone, pubkey)
+        let roots = {}
+        try { roots = JSON.parse(evt?.content ?? '{}')?.roots ?? {} } catch { roots = {} }
+        const listSig = String(roots[listed] ?? '').toLowerCase()
+        if (!evt || !SIG_RE.test(listSig)) continue
+        if (!await carryAtom(env, zone, listSig, CARRY_LIST_MAX)) continue
+        let list
+        try { list = JSON.parse(new TextDecoder().decode(await (await env.CONTENT.get(listSig)).arrayBuffer())) } catch { continue }
+        const members = Array.isArray(list?.members) ? list.members.map(m => String(m).toLowerCase()) : null
+        if (list?.meaning !== meaning || !members || members.length > CARRY_MEMBERS || !members.every(m => SIG_RE.test(m))) continue
+        for (const sig of members) {
+          if (taken >= CARRY_PASS_MEMBERS) break
+          if (await carryAtom(env, zone, sig, CARRY_MEMBER_MAX, true).catch(() => false)) taken++
+        }
+        kept.add(pubkey)
+        if (own.has(pubkey)) continue
+        await holdCarriedIndex(env, pubkey, evt, zone)
+        await env.CONTENT.put(`${address}/${pubkey}`, new Uint8Array(0), { customMetadata: { carried: zone } })
+        await addPoolMember(env, OFFERED_POOLS_MEANING, address)
+      }
+      done.add(zone)
+    } catch { /* that host is slow or gone; the rest still answer */ }
+  }
+  await Promise.race([
+    Promise.all(followed.map(pickFrom)),
+    new Promise(resolve => setTimeout(resolve, PICKUP_PASS_MS)),
+  ])
+  // Withdrawn upstream, or no longer followed: the key leaves this listing. Only
+  // a zone that answered in full is believed; an unfollowed zone is never asked.
+  const following = new Set(followed)
+  for (const [pubkey, zone] of carried) {
+    if (kept.has(pubkey)) continue
+    if (following.has(zone) && !done.has(zone)) continue
+    try { await env.CONTENT.delete(`${address}/${pubkey}`) } catch { /* next pickup */ }
+  }
 }
 
 // ── the calendar (documentation/calendar-events.md) ─────────────────────────
@@ -5026,6 +5401,14 @@ async function sha256Hex(bytes) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+// Bytes, not hex, go to schnorr: noble 2.x refuses hex strings, 1.x takes both.
+// Callers have already held `hex` to even-length lowercase-or-upper hex.
+function hexBytes(hex) {
+  const out = new Uint8Array(hex.length / 2)
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+  return out
+}
+
 // NIP-01 event verification: id = sha256 of the canonical serialization,
 // sig = BIP-340 schnorr over the id. Both checked — an event whose id
 // doesn't match its own content is a forgery regardless of the signature.
@@ -5037,7 +5420,7 @@ async function verifyEventSig(evt) {
   const serial = JSON.stringify([0, evt.pubkey, evt.created_at, evt.kind, evt.tags, evt.content])
   const id = await sha256Hex(new TextEncoder().encode(serial))
   if (String(evt.id || '').toLowerCase() !== id) return false
-  try { return schnorr.verify(evt.sig, id, evt.pubkey) } catch { return false }
+  try { return schnorr.verify(hexBytes(evt.sig), hexBytes(id), hexBytes(evt.pubkey)) } catch { return false }
 }
 
 // ── auth events ──────────────────────────────────────────────────────────────
@@ -5371,6 +5754,53 @@ async function tenantOf(env, pubkey, now) {
   return { record, plan, standing: tenantStanding(record, env, now) }
 }
 
+// ── the invitation door ──────────────────────────────────────────────────────
+//
+// A meeting on a zone starts with a pass signed by the host's secret. The
+// door hands one out only to a key that hosts meetings here: the zone's
+// operator, or a key the operator lists in SESSION_HOSTS. The secret never
+// leaves the worker; the caller proves itself with one signed request.
+function sessionHosts(env, zone) {
+  let listed
+  try { listed = JSON.parse(String(env.SESSION_HOSTS || '[]')) } catch { listed = [] }
+  return [
+    ...siteOperators(env).filter(([name]) => name === zone).map(([, operator]) => operator),
+    ...(Array.isArray(listed) ? listed : []).map((key) => String(key || '').trim().toLowerCase()).filter((key) => SIG_RE.test(key)),
+  ]
+}
+
+async function sessionInvite(request, env, origin, zone, readCapped) {
+  if (request.method === 'GET') return inviteDoorPage()
+  // A hive asks from its own origin (`session <domain>`), so a browser asks
+  // first whether it may. Saying yes opens nothing: the door answers a
+  // signature in the request and no cookie, so every origin stands where a
+  // terminal already stands.
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
+  if (request.method !== 'POST') return text(405, 'an invitation is asked for with POST')
+  if (!env.SESSION_STORE || !(String(env.SESSION_SECRET || '').length >= 32)) return text(503, 'meetings are not set up on this host')
+  const auth = await verifyNip98(request, parseAuthEvent(request), 'POST', env)
+  if (!auth.ok) return text(401, auth.reason)
+  if (!sessionHosts(env, zone).includes(auth.pubkey)) return text(403, 'only the keys that host meetings here issue invitations')
+  const bytes = await readCapped(request, 200)
+  if (!bytes) return text(413, 'an invitation is {seats, hours}')
+  // The signature names the exact request: what is asked for travels in the
+  // payload tag, so a signed request cannot be re-sent with other numbers.
+  const asked = parseAuthEvent(request)
+  if (String(tagValue(asked, 'payload') || '').toLowerCase() !== await sha256Hex(bytes)) return text(401, 'auth payload tag does not match the request body')
+  let input
+  try { input = JSON.parse(new TextDecoder().decode(bytes)) } catch { return text(400, 'an invitation is {seats, hours}') }
+  const { seats, hours } = input || {}
+  if (!Number.isInteger(seats) || seats < 1 || seats > 50 || !Number.isInteger(hours) || hours < 1 || hours > 24) {
+    return text(400, 'an invitation is {seats: 1 to 50, hours: 1 to 24}')
+  }
+  // One signed request, one invitation: its id is kept, and a second arrival
+  // of the same request inside the freshness window makes nothing.
+  if (!await env.SESSION_STORE.put('invite:' + String(asked.id).toLowerCase(), '1', { onlyIf: { etagDoesNotMatch: '*' } })) return text(409, 'this request already made its invitation')
+  const expires = Date.now() + hours * 3600000
+  const link = await sessionPass(origin, env.SESSION_SECRET, expires, seats)
+  return json(200, { link, qr: qrSvg(link), expires, seats }, { 'Cache-Control': 'no-store' })
+}
+
 const isOperator = (env, pubkey) => siteOperators(env).some(([, operator]) => operator === pubkey)
 
 // GET /plans — what this host offers, newest terms last: every member of the
@@ -5642,8 +6072,8 @@ function asScript(response) {
 
 /** Bytes the farm just gave this heap say so — the publish's replication
  *  (replicate-public-host.ts) counts what each run copied by it. */
-function readThrough(response) {
-  if (response.ok) response.headers.set('X-Read-Through', 'farm')
+function readThrough(response, from = 'farm') {
+  if (response.ok) response.headers.set('X-Read-Through', from)
   return response
 }
 
@@ -6588,7 +7018,7 @@ function nameDeepPlaces(env, pubkey, evt, ctx) {
  *  once it is another. */
 const INDEX_NOTES = [
   noteTranslators, noteAssessors, noteAttesters, noteSafetyClaimers, notePicturePublishers, notePageContributors,
-  noteDetailSpeakers, noteListOfferers, noteEvents, noteFollows, noteSharedPools,
+  noteDetailSpeakers, noteListOfferers, noteOfferedPools, noteEvents, noteFollows, noteSharedPools,
 ]
 async function noteAfterAnswer(env, pubkey, evt, ctx) {
   const stillHeld = async () => {
@@ -7876,6 +8306,11 @@ const router = {
     const requestUrl = new URL(request.url)
     const { pathname } = requestUrl
     const method = request.method
+    if(env.DOMAIN_PUBLIC_KEYS){
+      const marker=pathname.match(/^\/([0-9a-f]{64})\/(\d{4})$/)
+      if(marker&&marker[1]===await poolAddress(requestUrl.hostname))
+        return keyMarker(request,env,requestUrl.hostname,marker[1],Number(marker[2]))
+    }
     // A WebSocket upgrade on a front door with a relay goes to the relay,
     // before any other routing on that host (relayPassthrough).
     const relayed = relayPassthrough(request, env, requestUrl)
@@ -7940,6 +8375,35 @@ const router = {
       return cardDoor
     }
     scope.cardDoorAt = cardDoorAt
+
+    // Opt-in session entrance on the operator's origin only. Leave all other
+    // routes, published sites and card-only doors on their existing paths.
+    const sessionsHere = env.SESSION_ORIGIN === requestUrl.origin && isZoneRoot(env, requestUrl.hostname)
+    const sessionShapes = () => publicationAdapter({
+      offers: env.SESSION_OFFERS ? JSON.parse(env.SESSION_OFFERS) : sessionDefaults, session:true, authoring:env.SESSION_AUTHORING
+    })(request)
+    if (sessionsHere && method === 'GET' && /^\/[a-f0-9]{64}$/.test(pathname)
+        && request.headers.get('authorization')?.startsWith('Session ')) return handleSession(request,env,readCapped)
+    if (sessionsHere && pathname === '/session/invite' && !await cardDoorAt()) return sessionInvite(request, env, requestUrl.origin, requestUrl.hostname.toLowerCase(), readCapped)
+    // AN INVITATION OPENS THE APP AT THE ROOT (jwize 2026-12-23: "make the
+    // invitation link open straight into the app"). `/` alone is still the
+    // community page; `/?session` is the meeting, in the same place. An
+    // invitation keeps its address, `/session#<pass>`, so every link and code
+    // already handed out, and every hive that checks one, stays good: the
+    // redirect names no fragment, so the browser carries the pass across
+    // itself and this worker never sees it.
+    const sessionPageAsked = sessionsHere && (method === 'GET' || method === 'HEAD') && !requestUrl.searchParams.has('explore')
+    if (sessionPageAsked && pathname === '/session' && !await cardDoorAt()) {
+      return new Response(null, { status: 302, headers: { Location: '/?session', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } })
+    }
+    if (sessionPageAsked && pathname === '/' && requestUrl.searchParams.has('session') && !await cardDoorAt()) {
+      const page = meetingChat()
+      return method === 'HEAD' ? new Response(null, page) : page
+    }
+    if (sessionsHere && pathname === '/session' && !await cardDoorAt()) return handleSession(request, env, readCapped)
+    if (sessionsHere && pathname === '/' + await poolAddress('requirements:records') + '/' && !await cardDoorAt()) {
+      return sessionShapes()
+    }
 
     // A SITE DOOR MANAGEMENT MAY OPEN ON (serveManagement): a published site
     // under a zone — never an apex, a front door, the host door, a try- door or
@@ -8106,6 +8570,18 @@ const router = {
       }
     }
 
+    // A FRONT DOOR'S NAMED PACKAGES, at both spellings of the pool's address
+    // (frontDoorPackages). An apex that opens on a creation is that creation's
+    // page, so its own package answers instead.
+    const offered = pathname.match(/^\/(?:content\/)?([0-9a-f]{64})\/([0-9]{8})?$/)
+    if (offered && (method === 'GET' || method === 'HEAD')
+      && siteBindings(deployed)[requestUrl.hostname.toLowerCase()]?.packages
+      && offered[1] === await poolAddress(HOST_PACKAGES_MEANING)
+      && (await route()).site?.frontDoor === true) {
+      const answered = await frontDoorPackages(request, deployed, requestUrl, offered[2], ctx?.waitUntil ? (work) => ctx.waitUntil(work) : undefined)
+      if (answered) return answered
+    }
+
     // The only exposed location bag is this DNS door's own hashed name. Its
     // newest numbered marker is the head, but the publisher's signed index
     // must still authorize that exact route and agree with the marker.
@@ -8209,6 +8685,10 @@ const router = {
         // and this host's publications and trials (jwize 2026-09-25: no named
         // route answers them).
         if (heap.status === 404 && !isAlias && !named) {
+          if (sessionsHere && !await cardDoorAt()) {
+            const shape = await sessionShapes()
+            if (shape.status === 200) return shape
+          }
           const locale = await localeAtAddress(env, sigMatch[2])
           if (locale) return serveTranslations(request, env, locale)
           if (sigMatch[2] === await poolAddress(HOST_PUBLICATIONS_MEANING)) return ledgerAnswer(request, (await route()).env, ctx)
@@ -8218,6 +8698,8 @@ const router = {
           }
           // A bare signature this bucket lacks: the zone's farm may hold it.
           if (await readThroughFarm(deployed, requestUrl.hostname, sigMatch[2])) heap = readThrough(await fromHeap())
+          // …or a carried row names it: the zone the row came from is asked (B3).
+          else if (await readThroughCarried(env, sigMatch[2])) heap = readThrough(await fromHeap(), 'carried')
         }
         // An origin host's own root files (its card's pinned bootstrap) live on
         // the origin, not in the heap, so a bare miss asks it. A page there is
