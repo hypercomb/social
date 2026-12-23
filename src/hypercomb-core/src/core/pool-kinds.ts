@@ -248,6 +248,8 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   ['editor:size', 'document'],
   // Which followed hosts the domain shelf has switched off (essentials pools/pool-sources.ts).
   ['pools:sources', 'document'],
+  // Which tab of the cigar journal was left standing (essentials revolucionstyle.com decor/scene/pages).
+  ['journal:standing', 'document'],
   // Which table set the recipe desk sits on (essentials recipe/recipe-setting-pool.ts).
   ['recipe:desk', 'document'],
   // The entry pools a leader opened, without their nonces (essentials

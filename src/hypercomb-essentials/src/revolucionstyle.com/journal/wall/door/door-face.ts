@@ -51,6 +51,9 @@ const HOST_STYLE =
   'bottom:calc(max(var(--hc-controls-bottom,0px),var(--hc-safe-bottom,0px)) + var(--hc-mobile-row-lift,0px));' +
   'z-index:60001;overflow:hidden;'
 
+// Put inside a view that has its own frame (D-47): it fills the room it is given.
+const WITHIN_STYLE = 'position:absolute;inset:0;overflow:hidden;'
+
 /** What the door's wall does its work with. Every part optional. */
 export interface JournalDoorDeps {
   /** The zone read; the door the page was served from when left out. */
@@ -67,6 +70,8 @@ export interface JournalDoorDeps {
   openable?(card: WallCard): boolean
   /** The empty wall's one press: begin an entry. */
   write?(): void
+  /** Put inside another view (the journal's community tab at phone width): it fills its parent, covers nothing, takes no focus and holds no keys. */
+  readonly within?: boolean
   /** Where it is put. */
   parent?(): HTMLElement
   say?(key: string, params?: Record<string, string | number>): string
@@ -110,15 +115,17 @@ export class JournalDoorFace {
     this.#back = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const host = document.createElement('div')
     host.id = JOURNAL_DOOR_HOST_ID
-    host.setAttribute('style', HOST_STYLE)
+    host.setAttribute('style', this.#deps.within ? WITHIN_STYLE : HOST_STYLE)
     host.setAttribute('data-consumes-wheel', '')
     this.#host = host
     this.#covers = new WallCovers(this.#deps.io ?? {}, () => this.#view)
     this.#zone = zone
     this.#build()
     ;(this.#deps.parent?.() ?? document.body).appendChild(host)
-    this.#view?.element.focus()
-    EffectBus.emitTransient('keymap:hold', { reason: JOURNAL_DOOR_OWNER })
+    if (!this.#deps.within) {
+      this.#view?.element.focus()
+      EffectBus.emitTransient('keymap:hold', { reason: JOURNAL_DOOR_OWNER })
+    }
     this.#offs.push(EffectBus.on('locale:changed', () => { if (this.#host) { this.#build(); this.#paint() } }))
     void this.#readAll()
   }
@@ -139,7 +146,7 @@ export class JournalDoorFace {
     this.#unreached = []
     this.#failed = false
     this.#loading = false
-    EffectBus.emitTransient('keymap:release', { reason: JOURNAL_DOOR_OWNER })
+    if (!this.#deps.within) EffectBus.emitTransient('keymap:release', { reason: JOURNAL_DOOR_OWNER })
     const back = this.#back
     this.#back = null
     if (back?.isConnected) back.focus()

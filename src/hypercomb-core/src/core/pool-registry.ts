@@ -963,6 +963,8 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   // the domain shelf): one current record naming the hosts switched off. The
   // participant's own choice of source (T5, selection), never replicated.
   'pools:sources',
+  // Which tab of the cigar journal was left standing: one current record, never offered.
+  'journal:standing',
   // THE ENTRY POOLS A LEADER OPENED (documentation/open-entry-pools.md,
   // essentials pools/open-entries.ts): one current record of each pool's
   // opening record, its index name, host, page and title. NEVER the nonce: a

@@ -757,6 +757,10 @@ export const brandDecor: DecorArtifactV2<typeof BRAND_SCHEMA> & { readonly aspec
   labelKey: BRAND_KEYS.label,
   hint: brandEnglish(BRAND_KEYS.hint),
   hintKey: BRAND_KEYS.hint,
+  // Its small picture, for an icon and the writing rail.
+  glyph: [
+    { path: 'M16 42 L34 42 C36 30 64 30 66 42 L84 42 L84 60 L66 60 C64 72 36 72 34 60 L16 60 Z M42 51 L50 60 L58 51 L50 42 Z' },
+  ],
   aspect: brandAspect(),
   role: 'prop' as const,
   schema: BRAND_SCHEMA,

@@ -214,6 +214,8 @@ export interface SceneChoices {
    *  list (and names it in a warning); `tile` is its own tile, asked for
    *  once its own answers are in. */
   answers(carried: string, aspect: DecorAspect, tile: () => readonly string[]): Promise<DecorChoice[]>
+  /** Whether a word's answers are chosen on the flavour wheel, never dealt as rows. */
+  wheels(word: string): boolean
   /** Put the panel up. */
   offer(ask: SceneChoicesAsk): SceneChoicesPanel
   /** What a page's words already say for a part: the answers on its line, as
@@ -522,6 +524,8 @@ async function othersOffered(word: string, came: readonly DecorChoice[]): Promis
 }
 
 export const sceneChoices: SceneChoices = {
+  wheels: answeredByWheel,
+
   async answers(carried, aspect, tile) {
     // A door reads only: an aspect set down offers nothing to write.
     if (journalDoorRefuses('use')) return []

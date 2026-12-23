@@ -44,7 +44,7 @@ const rel = (path: string): string => relative(ESSENTIALS_SRC, path).replace(/\\
 /** The seam files CT11 names, in its table's order. */
 const SEAMS = [
   'draft', 'resolve', 'lifecycle', 'chrome', 'layout', 'choices', 'entry',
-  'writing', 'reach', 'setting', 'traits', 'narrow', 'post-press',
+  'writing', 'reach', 'setting', 'traits', 'narrow', 'post-press', 'pages',
 ]
 
 const parsed = (path: string): ts.SourceFile =>
