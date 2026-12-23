@@ -261,7 +261,7 @@ ${O} button{flex:none;box-sizing:border-box;display:flex;align-items:center;widt
 ${O} button:first-child,${O} button:hover,${O} button:active{background:${lookVar('sunk')}}
 `
 
-function glyphPicture(glyph: readonly WritingGlyphPart[] | undefined, initial: string): SVGSVGElement {
+export function glyphPicture(glyph: readonly WritingGlyphPart[] | undefined, initial: string): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg')
   svg.setAttribute('viewBox', '0 0 100 100')
   svg.setAttribute('aria-hidden', 'true')

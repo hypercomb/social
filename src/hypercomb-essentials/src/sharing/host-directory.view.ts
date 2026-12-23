@@ -2342,10 +2342,10 @@ export class HostDirectoryElement extends HTMLElement {
       done.addEventListener('click', () => { this.#saved = null; this.#packageNote = null; this.#renderBody() })
       acts.append(done)
       block.append(acts)
-      // SERVING NAMES A PACKAGE; IT DOES NOT SET THE BARE ADDRESS (blossom-worker sitePackage reads
-      // `install:<name>` for the published place <name>, and installedPackage answers a zone root only from its
-      // own binding). The press used to read "Use as the root of {host}", which no press here does.
-      if (home) block.append(make('p', 'hd-note', t('hosts.package.serve-where', 'It runs at {name}.{host} once a creation named {name} is published there. What {host} itself opens with is set on the host, not here.', { name: saved.name, host: home })))
+      // SERVING NAMES A PACKAGE, and the name decides where it runs (blossom-worker): sitePackage reads
+      // `install:<name>` for the published place <name>, and a front door that lists `packages` opens the one
+      // named `desktop` (frontDoorPackages). The press used to read "Use as the root of {host}" for any name.
+      if (home) block.append(make('p', 'hd-note', t('hosts.package.serve-where', 'It runs at {name}.{host} once a creation named {name} is published there. {host} itself opens the one served as desktop, if it is set up to offer packages.', { name: saved.name, host: home })))
     }
     if (this.#packageNote) {
       const note = make('p', this.#packageNote.bad ? 'hd-error' : 'hd-note hd-package-ok', this.#packageNote.text)

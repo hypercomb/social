@@ -1463,6 +1463,11 @@ export const humidorDecor: DecorArtifactV2<typeof HUMIDOR_SCHEMA> & { readonly a
   labelKey: HUMIDOR_KEYS.label,
   hint: humidorEnglish(HUMIDOR_KEYS.hint),
   hintKey: HUMIDOR_KEYS.hint,
+  // Its small picture, for an icon and the writing rail.
+  glyph: [
+    { path: 'M20 48 L80 48 L80 76 L20 76 Z M46 56 L46 64 L54 64 L54 56 Z' },
+    { path: 'M24 42 L30 26 L70 26 L76 42 Z' },
+  ],
   aspect: humidorAspect(),
   role: 'prop' as const,
   schema: HUMIDOR_SCHEMA,

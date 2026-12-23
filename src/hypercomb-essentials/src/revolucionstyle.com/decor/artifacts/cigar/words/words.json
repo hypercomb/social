@@ -4,97 +4,111 @@
     "journal.cigar.hint": "Press the cigar to choose which one you are smoking. Press the ash to knock it off.",
     "journal.cigar.draw": "Take a puff",
     "journal.cigar.knock": "Knock off the ash",
-    "journal.cigar.choose": "Choose the cigar"
+    "journal.cigar.choose": "Choose the cigar",
+    "journal.cigar.short": "Cigar"
   },
   "ja": {
     "journal.cigar.label": "火のついた葉巻",
     "journal.cigar.hint": "葉巻を押すと、吸っている葉巻を選べます。灰を押すと灰を落とします。",
     "journal.cigar.draw": "一服する",
     "journal.cigar.knock": "灰を落とす",
-    "journal.cigar.choose": "葉巻を選ぶ"
+    "journal.cigar.choose": "葉巻を選ぶ",
+    "journal.cigar.short": "シガー"
   },
   "zh": {
     "journal.cigar.label": "一支点燃的雪茄",
     "journal.cigar.hint": "按一下雪茄，选择你正在抽的那支。按一下烟灰，把它弹落。",
     "journal.cigar.draw": "吸一口",
     "journal.cigar.knock": "弹落烟灰",
-    "journal.cigar.choose": "选择雪茄"
+    "journal.cigar.choose": "选择雪茄",
+    "journal.cigar.short": "雪茄"
   },
   "es": {
     "journal.cigar.label": "un puro encendido",
     "journal.cigar.hint": "Pulsa el puro para elegir cuál estás fumando. Pulsa la ceniza para hacerla caer.",
     "journal.cigar.draw": "Darle una calada",
     "journal.cigar.knock": "Hacer caer la ceniza",
-    "journal.cigar.choose": "Elegir el puro"
+    "journal.cigar.choose": "Elegir el puro",
+    "journal.cigar.short": "Puro"
   },
   "ar": {
     "journal.cigar.label": "سيجار مشتعل",
     "journal.cigar.hint": "اضغط على السيجار لتختار الذي تدخّنه. اضغط على الرماد لتنفضه.",
     "journal.cigar.draw": "خذ نفَسًا",
     "journal.cigar.knock": "انفض الرماد",
-    "journal.cigar.choose": "اختر السيجار"
+    "journal.cigar.choose": "اختر السيجار",
+    "journal.cigar.short": "السيجار"
   },
   "pt": {
     "journal.cigar.label": "um charuto aceso",
     "journal.cigar.hint": "Toque no charuto para escolher qual está fumando. Toque na cinza para derrubá-la.",
     "journal.cigar.draw": "Dar uma baforada",
     "journal.cigar.knock": "Derrubar a cinza",
-    "journal.cigar.choose": "Escolher o charuto"
+    "journal.cigar.choose": "Escolher o charuto",
+    "journal.cigar.short": "Charuto"
   },
   "fr": {
     "journal.cigar.label": "un cigare allumé",
     "journal.cigar.hint": "Appuyez sur le cigare pour choisir celui que vous fumez. Appuyez sur la cendre pour la faire tomber.",
     "journal.cigar.draw": "Tirer une bouffée",
     "journal.cigar.knock": "Faire tomber la cendre",
-    "journal.cigar.choose": "Choisir le cigare"
+    "journal.cigar.choose": "Choisir le cigare",
+    "journal.cigar.short": "Cigare"
   },
   "de": {
     "journal.cigar.label": "eine brennende Zigarre",
     "journal.cigar.hint": "Drücke die Zigarre, um zu wählen, welche du rauchst. Drücke die Asche, um sie abzuklopfen.",
     "journal.cigar.draw": "Einen Zug nehmen",
     "journal.cigar.knock": "Die Asche abstreifen",
-    "journal.cigar.choose": "Die Zigarre wählen"
+    "journal.cigar.choose": "Die Zigarre wählen",
+    "journal.cigar.short": "Zigarre"
   },
   "ko": {
     "journal.cigar.label": "불을 붙인 시가",
     "journal.cigar.hint": "시가를 누르면 피우는 시가를 고를 수 있습니다. 재를 누르면 재를 털어냅니다.",
     "journal.cigar.draw": "한 모금 피우기",
     "journal.cigar.knock": "재 털어 내기",
-    "journal.cigar.choose": "시가 고르기"
+    "journal.cigar.choose": "시가 고르기",
+    "journal.cigar.short": "시가"
   },
   "ru": {
     "journal.cigar.label": "зажжённая сигара",
     "journal.cigar.hint": "Нажмите на сигару, чтобы выбрать, какую вы курите. Нажмите на пепел, чтобы стряхнуть его.",
     "journal.cigar.draw": "Сделать затяжку",
     "journal.cigar.knock": "Стряхнуть пепел",
-    "journal.cigar.choose": "Выбрать сигару"
+    "journal.cigar.choose": "Выбрать сигару",
+    "journal.cigar.short": "Сигара"
   },
   "hi": {
     "journal.cigar.label": "जलता हुआ सिगार",
     "journal.cigar.hint": "जो सिगार आप पी रहे हैं उसे चुनने के लिए सिगार दबाएँ। राख झाड़ने के लिए राख दबाएँ।",
     "journal.cigar.draw": "एक कश लें",
     "journal.cigar.knock": "राख झाड़ें",
-    "journal.cigar.choose": "सिगार चुनें"
+    "journal.cigar.choose": "सिगार चुनें",
+    "journal.cigar.short": "सिगार"
   },
   "id": {
     "journal.cigar.label": "cerutu yang menyala",
     "journal.cigar.hint": "Tekan cerutu untuk memilih yang sedang Anda isap. Tekan abunya untuk menjatuhkannya.",
     "journal.cigar.draw": "Isap sekali",
     "journal.cigar.knock": "Jatuhkan abunya",
-    "journal.cigar.choose": "Pilih cerutu"
+    "journal.cigar.choose": "Pilih cerutu",
+    "journal.cigar.short": "Cerutu"
   },
   "tr": {
     "journal.cigar.label": "yanan bir puro",
     "journal.cigar.hint": "İçtiğiniz puroyu seçmek için puroya basın. Külü silkmek için küle basın.",
     "journal.cigar.draw": "Bir nefes çek",
     "journal.cigar.knock": "Külü silkele",
-    "journal.cigar.choose": "Puroyu seç"
+    "journal.cigar.choose": "Puroyu seç",
+    "journal.cigar.short": "Puro"
   },
   "it": {
     "journal.cigar.label": "un sigaro acceso",
     "journal.cigar.hint": "Premi il sigaro per scegliere quale stai fumando. Premi la cenere per farla cadere.",
     "journal.cigar.draw": "Fare un tiro",
     "journal.cigar.knock": "Far cadere la cenere",
-    "journal.cigar.choose": "Scegli il sigaro"
+    "journal.cigar.choose": "Scegli il sigaro",
+    "journal.cigar.short": "Sigaro"
   }
 }

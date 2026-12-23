@@ -516,6 +516,12 @@ export const cutterDecor: DecorArtifactV2<typeof CUTTER_SCHEMA> = Object.freeze(
   labelKey: CUTTER_KEYS.label,
   hint: cutterEnglish(CUTTER_KEYS.hint),
   hintKey: CUTTER_KEYS.hint,
+  // Its small picture, for an icon and the writing rail.
+  glyph: [
+    { path: 'M21 50 C21 42.8 26.8 37 34 37 C41.2 37 47 42.8 47 50 C47 57.2 41.2 63 34 63 C26.8 63 21 57.2 21 50 Z', line: 5 },
+    { path: 'M53 50 C53 42.8 58.8 37 66 37 C73.2 37 79 42.8 79 50 C79 57.2 73.2 63 66 63 C58.8 63 53 57.2 53 50 Z', line: 5 },
+    { path: 'M50 32 L50 68', line: 5 },
+  ],
   aspect: ASPECT,
   role: 'prop' as const,
   schema: CUTTER_SCHEMA,

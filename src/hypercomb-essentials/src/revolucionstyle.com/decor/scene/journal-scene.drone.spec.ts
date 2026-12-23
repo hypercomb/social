@@ -36,6 +36,9 @@ import { FakeI18n, World, settle } from '../characterisation/world.test.js'
 import { en as CHROME } from './chrome/words/words.json'
 import { en as SCENE } from './words/words.json'
 
+// The desk itself is pinned here, not the pages over it (D-49).
+vi.mock('./seams/pages.js', async load => (await import('../characterisation/desk-seen.test.js')).deskSeen(load))
+
 const here = dirname(fileURLToPath(import.meta.url))
 const DECOR = join(here, '..')
 const ESSENTIALS_SRC = join(here, '..', '..', '..')
@@ -44,7 +47,7 @@ const rel = (path: string): string => relative(ESSENTIALS_SRC, path).replace(/\\
 /** The seam files CT11 names, in its table's order. */
 const SEAMS = [
   'draft', 'resolve', 'lifecycle', 'chrome', 'layout', 'choices', 'entry',
-  'writing', 'reach', 'setting', 'traits', 'narrow', 'post-press',
+  'writing', 'reach', 'setting', 'traits', 'narrow', 'post-press', 'pages',
 ]
 
 const parsed = (path: string): ts.SourceFile =>

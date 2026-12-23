@@ -212,10 +212,11 @@ a package…** (`sharing/host-package.ts`). Two acts, and they stay two:
   root carries a module you have not accepted, or when that cannot be told. Each
   failure says how far it got: nothing sent, the files did not all arrive (no pointer
   moved), or the host holds every file and the pointer did not move.
-  **It names a package; it does not set the bare address.** `<name>.<domain>` runs it
-  once a creation named `<name>` is published there (the worker's `sitePackage`). What
-  the bare domain opens with is the host's own binding: `installs`, honoured today only
-  on an origin host such as hypercomb.com. The old words claimed the bare domain.
+  **The name decides where it runs.** `<name>.<domain>` runs it once a creation named
+  `<name>` is published there (the worker's `sitePackage`). The bare domain opens the
+  package served as `desktop`, on a domain set up to offer packages (jwize.com since
+  2026-12-23; [publishing-a-revision.md](publishing-a-revision.md), *A front door offers
+  named packages*). The old words claimed the bare domain for any name.
 
 **A package only another root carries is saved with the rest** (*2026-12-01*, jwize:
 "follow other domains and use there packages as well … save a new root signature for

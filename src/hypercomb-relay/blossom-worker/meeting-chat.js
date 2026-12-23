@@ -132,7 +132,8 @@ function client({valid,complete,catalog,template,fits,token},skin){
  const thread=$('thread'),box=document.querySelector('textarea'),footer=document.querySelector('footer')
  const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('')
  const pass=location.hash.slice(1)||sessionStorage.getItem('meeting-pass')
- history.replaceState(null,'',location.pathname)
+ // The pass leaves the address bar; the place stays, so a reload is still the app.
+ history.replaceState(null,'',location.pathname+(new URLSearchParams(location.search).has('session')?'?session':''))
  const device=localStorage.getItem('meeting-device')||hex(32)
  localStorage.setItem('meeting-device',device)
  const state={}
