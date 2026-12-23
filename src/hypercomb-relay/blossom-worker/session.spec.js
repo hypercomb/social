@@ -30,7 +30,7 @@ function setup(){
 }
 test('mobile entrance, valid passes only, expiry, last seat race and reload',async()=>{
   const {env,call,link}=setup()
-  const page=await worker.fetch(new Request(origin+'/session'),env,{})
+  const page=await worker.fetch(new Request(origin+'/?session'),env,{})
   assert.match(await page.text(),/Community session/)
   const pass=await link()
   assert.equal((await call('join',pass.slice(0,-3)+'abcx')).status,403)
@@ -365,6 +365,36 @@ test('the invitation door hands a pass only to a key that hosts meetings on the 
   // Another origin has no door, and a host with no secret answers that meetings are not set up.
   assert.notEqual((await worker.fetch(new Request('https://other.example/session/invite'),env,{})).status,200)
   assert.equal((await worker.fetch(new Request(door,{method:'POST',headers:{authorization:await signed(host)},body:'{}'}),{...env,SESSION_SECRET:''},{})).status,503)
+})
+
+test('an invitation opens the app at the root, and the root alone does not',async()=>{
+  const {env,call,link}=setup()
+  const get=(path,method='GET',settings=env)=>worker.fetch(new Request(origin+path,{method,redirect:'manual'}),settings,{})
+  // The link keeps its address; opening it lands on the root. No fragment is
+  // named, so the browser carries the pass over and the host never sees it.
+  for(const method of ['GET','HEAD']){
+    const sent=await get('/session',method)
+    assert.equal(sent.status,302)
+    assert.equal(sent.headers.get('location'),'/?session')
+    assert.equal(sent.headers.get('cache-control'),'no-store')
+  }
+  const app=await get('/?session')
+  assert.equal(app.status,200)
+  assert.match(app.headers.get('cache-control'),/no-store/)
+  assert.match(app.headers.get('content-security-policy'),/default-src 'none'/)
+  assert.match(await app.text(),/Community session/)
+  const head=await get('/?session','HEAD')
+  assert.equal(head.status,200)
+  assert.equal(await head.text(),'')
+  // The community page keeps the bare root, and the public directory its address.
+  assert.doesNotMatch(await (await get('/')).text(),/Community session/)
+  assert.equal((await get('/session?explore')).status,200)
+  // The pass is spent where it always was.
+  assert.equal((await call('join',await link())).status,200)
+  // A host that opens no meetings has neither.
+  const closed={...env,SESSION_ORIGIN:'https://elsewhere.example'}
+  assert.notEqual((await get('/session','GET',closed)).headers.get('location'),'/?session')
+  assert.doesNotMatch(await (await get('/?session','GET',closed)).text(),/Community session/)
 })
 
 test('a standing invitation is listed by the host, opens a fresh room each day, and ends when unlisted',async()=>{

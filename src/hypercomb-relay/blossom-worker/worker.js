@@ -54,6 +54,7 @@ import { publicationAdapter } from './publication-adapter.js'
 import { defaults as sessionDefaults } from './session-contract.js'
 import { handleSession, invite as sessionPass } from './session.js'
 import { inviteDoorPage } from './session-invite-page.js'
+import { meetingChat } from './meeting-chat.js'
 import { qrSvg } from '../../hypercomb-essentials/src/sharing/qr-code.ts'
 import { keyLists } from './key-lists.js'
 
@@ -8329,6 +8330,21 @@ const router = {
     if (sessionsHere && method === 'GET' && /^\/[a-f0-9]{64}$/.test(pathname)
         && request.headers.get('authorization')?.startsWith('Session ')) return handleSession(request,env,readCapped)
     if (sessionsHere && pathname === '/session/invite' && !await cardDoorAt()) return sessionInvite(request, env, requestUrl.origin, requestUrl.hostname.toLowerCase(), readCapped)
+    // AN INVITATION OPENS THE APP AT THE ROOT (jwize 2026-12-23: "make the
+    // invitation link open straight into the app"). `/` alone is still the
+    // community page; `/?session` is the meeting, in the same place. An
+    // invitation keeps its address, `/session#<pass>`, so every link and code
+    // already handed out, and every hive that checks one, stays good: the
+    // redirect names no fragment, so the browser carries the pass across
+    // itself and this worker never sees it.
+    const sessionPageAsked = sessionsHere && (method === 'GET' || method === 'HEAD') && !requestUrl.searchParams.has('explore')
+    if (sessionPageAsked && pathname === '/session' && !await cardDoorAt()) {
+      return new Response(null, { status: 302, headers: { Location: '/?session', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } })
+    }
+    if (sessionPageAsked && pathname === '/' && requestUrl.searchParams.has('session') && !await cardDoorAt()) {
+      const page = meetingChat()
+      return method === 'HEAD' ? new Response(null, page) : page
+    }
     if (sessionsHere && pathname === '/session' && !await cardDoorAt()) return handleSession(request, env, readCapped)
     if (sessionsHere && pathname === '/' + await poolAddress('requirements:records') + '/' && !await cardDoorAt()) {
       return sessionShapes()
