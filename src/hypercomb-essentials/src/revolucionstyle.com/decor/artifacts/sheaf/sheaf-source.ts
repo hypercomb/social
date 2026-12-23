@@ -198,7 +198,7 @@ async function recordBytes(sig: string, hive: SheafHive): Promise<Blob | null> {
 }
 
 /** The cigar a record signature names, from the catalog, else its own bytes; empty where neither has it. */
-async function cigarOf(sig: string | undefined, hive: SheafHive, known: Map<string, string>): Promise<string> {
+export async function cigarOf(sig: string | undefined, hive: SheafHive, known: Map<string, string>): Promise<string> {
   if (!sig) return ''
   const had = known.get(sig)
   if (had !== undefined) return had

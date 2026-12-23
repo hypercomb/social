@@ -98,9 +98,6 @@ const rowsAt = async (home: readonly string[]): Promise<HeldEntry[]> =>
   ((await run<HeldEntry[]>('readonly', table => table.getAll()) ?? [])).filter(row => row.home === keyOf(home) && isSignature(row.sig))
 
 export const visitorEntries = {
-  /** Whether an entry here is the visitor's own, never one of the host's. */
-  owns: (entry: readonly string[]): boolean => ids.has(keyOf(entry)),
-
   /** Whether the last hold failed: what is written lasts only for the visit. */
   get failed(): boolean { return failed },
 
