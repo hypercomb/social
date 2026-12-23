@@ -1,0 +1,128 @@
+{
+  "en": {
+    "journal.tray.label": "Tray",
+    "journal.tray.hint": "A shallow tray with a rolled lip. A few tools lie in it, each ready to be taken up.",
+    "journal.tray.lining.leather": "Lined with leather",
+    "journal.tray.lining.cedar": "Lined with cedar",
+    "journal.tray.lining.paper": "Lined with paper",
+    "journal.tray.place.tool": "Places for tools",
+    "journal.tray.place.pen": "Places for pens, side by side"
+  },
+  "ja": {
+    "journal.tray.label": "トレイ",
+    "journal.tray.hint": "縁を丸めた浅いトレイ。道具がいくつか収まり、どれもすぐ手に取れます。",
+    "journal.tray.lining.leather": "革張り",
+    "journal.tray.lining.cedar": "シダー張り",
+    "journal.tray.lining.paper": "紙張り",
+    "journal.tray.place.tool": "道具を置く場所",
+    "journal.tray.place.pen": "ペンを並べて置く場所"
+  },
+  "zh": {
+    "journal.tray.label": "托盘",
+    "journal.tray.hint": "一只卷边的浅托盘。几件工具躺在里面，随手可取。",
+    "journal.tray.lining.leather": "皮革衬里",
+    "journal.tray.lining.cedar": "雪松木衬里",
+    "journal.tray.lining.paper": "纸衬里",
+    "journal.tray.place.tool": "放工具的位置",
+    "journal.tray.place.pen": "并排放笔的位置"
+  },
+  "es": {
+    "journal.tray.label": "Bandeja",
+    "journal.tray.hint": "Una bandeja baja con el borde redondeado. Guarda unas pocas herramientas, cada una lista para tomarla.",
+    "journal.tray.lining.leather": "Forrada de cuero",
+    "journal.tray.lining.cedar": "Forrada de cedro",
+    "journal.tray.lining.paper": "Forrada de papel",
+    "journal.tray.place.tool": "Huecos para herramientas",
+    "journal.tray.place.pen": "Huecos para plumas, una junto a otra"
+  },
+  "ar": {
+    "journal.tray.label": "صينية",
+    "journal.tray.hint": "صينية ضحلة بحافة ملفوفة. تستقر فيها بضع أدوات، كل منها جاهزة لتُلتقط.",
+    "journal.tray.lining.leather": "مبطّنة بالجلد",
+    "journal.tray.lining.cedar": "مبطّنة بخشب الأرز",
+    "journal.tray.lining.paper": "مبطّنة بالورق",
+    "journal.tray.place.tool": "أماكن للأدوات",
+    "journal.tray.place.pen": "أماكن للأقلام، جنبًا إلى جنب"
+  },
+  "pt": {
+    "journal.tray.label": "Bandeja",
+    "journal.tray.hint": "Uma bandeja rasa de borda arredondada. Guarda algumas ferramentas, cada uma pronta para ser pega.",
+    "journal.tray.lining.leather": "Forrada de couro",
+    "journal.tray.lining.cedar": "Forrada de cedro",
+    "journal.tray.lining.paper": "Forrada de papel",
+    "journal.tray.place.tool": "Lugares para ferramentas",
+    "journal.tray.place.pen": "Lugares para canetas, lado a lado"
+  },
+  "fr": {
+    "journal.tray.label": "Plateau",
+    "journal.tray.hint": "Un plateau peu profond au bord roulé. Quelques outils y reposent, chacun prêt à être pris.",
+    "journal.tray.lining.leather": "Doublé de cuir",
+    "journal.tray.lining.cedar": "Doublé de cèdre",
+    "journal.tray.lining.paper": "Doublé de papier",
+    "journal.tray.place.tool": "Places pour les outils",
+    "journal.tray.place.pen": "Places pour les stylos, côte à côte"
+  },
+  "de": {
+    "journal.tray.label": "Ablageschale",
+    "journal.tray.hint": "Eine flache Schale mit gerolltem Rand. Ein paar Werkzeuge liegen darin, jedes griffbereit.",
+    "journal.tray.lining.leather": "Mit Leder ausgeschlagen",
+    "journal.tray.lining.cedar": "Mit Zedernholz ausgeschlagen",
+    "journal.tray.lining.paper": "Mit Papier ausgeschlagen",
+    "journal.tray.place.tool": "Plätze für Werkzeuge",
+    "journal.tray.place.pen": "Plätze für Füller, Seite an Seite"
+  },
+  "ko": {
+    "journal.tray.label": "트레이",
+    "journal.tray.hint": "가장자리를 둥글게 만 얕은 트레이. 도구 몇 개가 놓여 있어 언제든 집어 들 수 있습니다.",
+    "journal.tray.lining.leather": "가죽 안감",
+    "journal.tray.lining.cedar": "삼나무 안감",
+    "journal.tray.lining.paper": "종이 안감",
+    "journal.tray.place.tool": "도구를 두는 자리",
+    "journal.tray.place.pen": "펜을 나란히 두는 자리"
+  },
+  "ru": {
+    "journal.tray.label": "Поднос",
+    "journal.tray.hint": "Неглубокий поднос с загнутым краем. В нём лежат несколько инструментов, каждый под рукой.",
+    "journal.tray.lining.leather": "Выстлан кожей",
+    "journal.tray.lining.cedar": "Выстлан кедром",
+    "journal.tray.lining.paper": "Выстлан бумагой",
+    "journal.tray.place.tool": "Места для инструментов",
+    "journal.tray.place.pen": "Места для ручек, бок о бок"
+  },
+  "hi": {
+    "journal.tray.label": "ट्रे",
+    "journal.tray.hint": "मुड़े किनारे वाली एक उथली ट्रे। इसमें कुछ औज़ार रखे हैं, हर एक उठाने को तैयार।",
+    "journal.tray.lining.leather": "चमड़े का अस्तर",
+    "journal.tray.lining.cedar": "देवदार का अस्तर",
+    "journal.tray.lining.paper": "काग़ज़ का अस्तर",
+    "journal.tray.place.tool": "औज़ारों के लिए जगहें",
+    "journal.tray.place.pen": "कलमों के लिए जगहें, साथ-साथ"
+  },
+  "id": {
+    "journal.tray.label": "Baki",
+    "journal.tray.hint": "Baki dangkal berbibir melengkung. Beberapa alat terletak di dalamnya, masing-masing siap diambil.",
+    "journal.tray.lining.leather": "Berlapis kulit",
+    "journal.tray.lining.cedar": "Berlapis kayu cedar",
+    "journal.tray.lining.paper": "Berlapis kertas",
+    "journal.tray.place.tool": "Tempat untuk alat",
+    "journal.tray.place.pen": "Tempat untuk pena, berdampingan"
+  },
+  "tr": {
+    "journal.tray.label": "Tepsi",
+    "journal.tray.hint": "Kenarı kıvrık, sığ bir tepsi. İçinde birkaç alet durur, her biri alınmaya hazır.",
+    "journal.tray.lining.leather": "Deri kaplı",
+    "journal.tray.lining.cedar": "Sedir kaplı",
+    "journal.tray.lining.paper": "Kâğıt kaplı",
+    "journal.tray.place.tool": "Aletler için yerler",
+    "journal.tray.place.pen": "Kalemler için yan yana yerler"
+  },
+  "it": {
+    "journal.tray.label": "Vassoio",
+    "journal.tray.hint": "Un vassoio basso dal bordo arrotondato. Vi riposano alcuni strumenti, ognuno pronto da prendere.",
+    "journal.tray.lining.leather": "Foderato in cuoio",
+    "journal.tray.lining.cedar": "Foderato in cedro",
+    "journal.tray.lining.paper": "Foderato in carta",
+    "journal.tray.place.tool": "Posti per gli attrezzi",
+    "journal.tray.place.pen": "Posti per le penne, una accanto all'altra"
+  }
+}

@@ -1308,6 +1308,25 @@ function buildPages(
     </section>
   </main>`)
 
+  // THE DOORWAY (cigar-journal-master-plan.md D-5, section 11, W3-11). There
+  // is ONE journal tile, top-level `cigar-journal`, and this script never
+  // plants it. The page below is the section's face; the journal itself is
+  // the scene on that tile. A doorway is a plain in-app link to the tile: it
+  // has no page, so the site view hands it to the view the tile opens as
+  // (site-view.drone.ts #resolveAndNavigate → #opensAs → #handTo, W1-17),
+  // and leaving the scene lands back on the page the link was pressed on.
+  // Pages are asked first, so the tile must never be given a website page.
+  //
+  // PLANT BEFORE YOU RUN (OA-11 before OA-12). A door needs the tile behind
+  // it: with no top-level `cigar-journal` in the hive (or in the published
+  // zone, D-28) the link walks out of the site to an empty place, and with
+  // the tile there but its journal view not lit the press does nothing.
+  // So every door here is an ADDED link that says only "open the journal";
+  // no link that already went to a working page was repointed at the tile.
+  // A visitor's door opens the scene read-only (W3-10), so the words never
+  // promise writing.
+  const JOURNAL_DOOR = '/cigar-journal'
+
   const journal = P('/revolucion/journal', 'The Journal', `
   <style>
     /* ── the parchment scroll ── the journal page IS a journal: an unrolled
@@ -1369,7 +1388,23 @@ function buildPages(
     .sealrow{display:flex;flex-direction:column;align-items:center;gap:.9rem;margin:4rem 0 .5rem;text-align:center}
     .sealrow svg{width:112px;height:auto;filter:drop-shadow(0 3px 5px rgba(59,42,24,.4))}
     .sealrow p{font-size:.72rem;letter-spacing:.34em;text-transform:uppercase;color:#6d5738}
+    /* ── the doorway ── the way into the journal itself (JOURNAL_DOOR): a
+       hand-inked line under the lede, and the wax seal that closes the page,
+       pressed like the object it is. The seal lifts and tilts under the
+       pointer or the keyboard's focus; with reduced motion only the ink of
+       its words changes. */
+    .sheet .door{clear:left;margin:.9rem 0 0;font-size:1.22rem;font-style:italic}
+    .sheet .door a{display:inline-block;padding:.8rem 0 .2rem;border-bottom-width:2px}
+    .sheet .door small{display:block;margin-top:.6rem;font-size:.9rem;font-style:normal;color:#52402a}
+    .sheet a.sealdoor{display:flex;flex-direction:column;align-items:center;gap:.9rem;border-bottom:0}
+    .sheet a.sealdoor span{font-size:1.12rem;font-style:italic;border-bottom:2px solid rgba(140,58,28,.35);padding-bottom:.12em}
+    .sheet a.sealdoor:hover span,.sheet a.sealdoor:focus-visible span{border-bottom-color:#5e2712}
+    .sheet .door a:focus-visible,.sheet a.sealdoor:focus-visible{outline:2px solid #8c3a1c;outline-offset:6px}
     @media (prefers-reduced-motion: no-preference){
+      .sealdoor svg{transition:transform .28s ease,filter .28s ease}
+      .sealdoor:hover svg,.sealdoor:focus-visible svg{transform:translateY(-5px) rotate(-6deg);
+        filter:drop-shadow(0 10px 9px rgba(59,42,24,.4))}
+      .sealdoor:active svg{transform:translateY(0) rotate(-2deg);transition-duration:.08s}
       .j-smoke{animation:jdrift 8s ease-in-out infinite}
       .j-hex{animation:jbob 7s ease-in-out infinite}
       .j-hex.h2{animation-delay:-2.4s}
@@ -1393,6 +1428,8 @@ function buildPages(
       <h1>Tell it like it <i>was</i>.</h1>
       <p class="lede">Not a form. A moment, captured as experience tiles — the cigar, what you
       tasted, what you drank, where you were, who you were with, and how it felt.</p>
+      <p class="door"><a href="${JOURNAL_DOOR}">Open the journal <span aria-hidden="true">→</span></a>
+      <small>The desk, the cigar, the sheet. Close it and you are back on this page.</small></p>
     </section>
 
     <div class="scenewrap"><svg viewBox="0 0 1200 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A golden-hour patio: an open journal on the table, a cigar resting, and the words of the moment rising as tiles">
@@ -1623,7 +1660,8 @@ function buildPages(
     </section>
 
     <div class="sealrow">
-      <svg viewBox="0 0 120 120" role="img" aria-label="A wax seal pressed with the Revolución hexagon">
+      <a class="sealdoor" href="${JOURNAL_DOOR}">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
         <path d="M60,8 C82,6 102,20 108,40 C114,60 112,84 96,98 C80,112 44,114 28,102 C12,90 6,66 12,44 C18,22 38,10 60,8 Z" fill="#7e2114"/>
         <path d="M60,14 C79,12 96,24 102,42 C107,59 105,80 92,92 C77,105 46,107 32,96 C18,85 13,64 18,46 C23,27 41,16 60,14 Z" fill="#93301c"/>
         <polygon points="60,30 84,44 84,72 60,86 36,72 36,44" fill="none" stroke="#c86a4a" stroke-width="2.5"/>
@@ -1631,6 +1669,8 @@ function buildPages(
         <text x="60" y="64" text-anchor="middle" font-size="17" font-style="italic" fill="#d8825e" font-family="Georgia,serif">R</text>
         <ellipse cx="46" cy="26" rx="14" ry="5" fill="rgba(255,255,255,.14)" transform="rotate(-18 46 26)"/>
       </svg>
+      <span>Open the journal</span>
+      </a>
       <p>journaled · sealed · yours</p>
     </div>
     </div>
@@ -1776,7 +1816,10 @@ function buildPages(
       if (m.length) sent += (sent ? ' &mdash; ' : '') + 'a ' + join(m) + ' evening';
       sent = cap(sent || join(w.concat(t, s, c, m, d)));
       line.innerHTML = '&ldquo;' + sent + '.&rdquo;';
-      tally.innerHTML = '<i>' + n + '</i> tile' + (n === 1 ? '' : 's') + ' in the scene &mdash; before the ash gets long';
+      // the doorway (JOURNAL_DOOR): it only opens the journal. The sentence
+      // composed here is not carried over, so the words promise nothing more.
+      tally.innerHTML = '<i>' + n + '</i> tile' + (n === 1 ? '' : 's') + ' in the scene &mdash; before the ash gets long' +
+        ' <span style="white-space:nowrap">&middot; <a href="${JOURNAL_DOOR}" style="display:inline-block;padding:.7rem 0">open the journal</a></span>';
     }
     zone.addEventListener('click', function(ev){
       var chip = ev.target.closest ? ev.target.closest('.chip') : null;

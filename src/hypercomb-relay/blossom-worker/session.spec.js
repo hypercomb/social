@@ -24,13 +24,13 @@ function setup(){
   }
   const env={SESSION_ORIGIN:origin,SESSION_SECRET:'s'.repeat(40),SESSION_STORE:store,SESSION_OPENROUTER_API_KEY:'fake',
     SITE_OPERATORS:JSON.stringify({'club.example':'1'.repeat(64)})}
-  const call=async(action,pass,extra={})=>worker.fetch(new Request(origin+'/session',{method:'POST',
-    headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({action,pass,device,...extra})}),env,{})
+  const call=async(action,pass,extra={},settings=env)=>worker.fetch(new Request(origin+'/session',{method:'POST',
+    headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({action,pass,device,...extra})}),settings,{})
   return {env,call,link:async(seats=1,ms=60000)=>(await invite(origin,env.SESSION_SECRET,Date.now()+ms,seats)).split('#')[1]}
 }
 test('mobile entrance, valid passes only, expiry, last seat race and reload',async()=>{
   const {env,call,link}=setup()
-  const page=await worker.fetch(new Request(origin+'/session'),env,{})
+  const page=await worker.fetch(new Request(origin+'/?session'),env,{})
   assert.match(await page.text(),/Community session/)
   const pass=await link()
   assert.equal((await call('join',pass.slice(0,-3)+'abcx')).status,403)
@@ -66,8 +66,20 @@ test('verified usage settles to microdollars',async t=>{
   const {call,link}=setup()
   const pass=await link()
   await call('join',pass)
-  t.mock.method(globalThis,'fetch',async()=>Response.json({usage:{cost:0.000073},answers:{route:{choice:'direct'}}}))
+  const asked=[]
+  t.mock.method(globalThis,'fetch',async(url,init)=>{asked.push(init.redirect);return Response.json({usage:{cost:0.000073},answers:{route:{choice:'direct'}}})})
   assert.equal((await (await call('ask',pass,{message:'hello',meaning:defaults[1].meaning,current:'question'})).json()).remaining,4999927)
+  // The worker platform refuses a request that asks for redirect 'error'.
+  assert.deepEqual(asked,['manual'])
+})
+test('a provider that redirects gives no answer',async t=>{
+  const {call,link}=setup()
+  const pass=await link()
+  await call('join',pass)
+  t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:302,headers:{location:'https://elsewhere.example/'}}))
+  const reply=await call('ask',pass,{message:'hello',meaning:defaults[1].meaning,current:'question'})
+  assert.equal(reply.status,502)
+  assert.equal((await reply.json()).answer,'')
 })
 test('flat shape and record pools validate writes and project only matching rows',async()=>{
   const rows=[{secret:true}]
@@ -311,23 +323,39 @@ test('the invitation door hands a pass only to a key that hosts meetings on the 
   const host=schnorr.utils.randomSecretKey?.()??schnorr.utils.randomPrivateKey(),stranger=schnorr.utils.randomSecretKey?.()??schnorr.utils.randomPrivateKey()
   env.SESSION_HOSTS=JSON.stringify([hex(schnorr.getPublicKey(host))])
   const door=origin+'/session/invite'
-  const signed=async(key,url=door,method='POST')=>{
-    const event={pubkey:hex(schnorr.getPublicKey(key)),created_at:Math.floor(Date.now()/1000),kind:27235,tags:[['u',url],['method',method]],content:''}
+  const wanted={seats:3,hours:2}
+  let asked=0
+  const signed=async(key,url=door,method='POST',body=wanted)=>{
+    // Each request is its own: the nonce tag keeps two made in one second apart.
+    const event={pubkey:hex(schnorr.getPublicKey(key)),created_at:Math.floor(Date.now()/1000),kind:27235,
+      tags:[['u',url],['method',method],['payload',await signature(JSON.stringify(body))],['nonce',String(++asked)]],content:''}
     event.id=await signature(JSON.stringify([0,event.pubkey,event.created_at,event.kind,event.tags,event.content]))
     event.sig=hex(schnorr.sign(hexBytes(event.id),key))
     return 'Nostr '+btoa(JSON.stringify(event))
   }
-  const ask=async(authorization,body={seats:3,hours:2})=>worker.fetch(new Request(door,{method:'POST',
+  const ask=async(authorization,body=wanted)=>worker.fetch(new Request(door,{method:'POST',
     headers:{'Content-Type':'application/json',...(authorization?{authorization}:{})},body:JSON.stringify(body)}),env,{})
   const page=await worker.fetch(new Request(door),env,{})
   assert.equal(page.status,200)
   assert.match(await page.text(),/Invite people/)
+  // A hive asks from its own origin: the browser's question first is answered yes, and it opens nothing.
+  const first=await worker.fetch(new Request(door,{method:'OPTIONS',headers:{origin:'https://hive.example','access-control-request-method':'POST','access-control-request-headers':'authorization,content-type'}}),env,{})
+  assert.equal(first.status,204)
+  assert.equal(first.headers.get('access-control-allow-origin'),'*')
+  assert.match(first.headers.get('access-control-allow-headers'),/Authorization/)
+  assert.equal(first.headers.get('access-control-allow-credentials'),null)
   assert.equal((await ask()).status,401)
   assert.equal((await ask(await signed(stranger))).status,403)
   assert.equal((await ask(await signed(host,origin+'/session'))).status,401)
-  assert.equal((await ask(await signed(host),{seats:51,hours:2})).status,400)
-  assert.equal((await ask(await signed(host),{seats:3,hours:25})).status,400)
-  const made=await (await ask(await signed(host))).json()
+  for(const bad of [{seats:51,hours:2},{seats:3,hours:25}])assert.equal((await ask(await signed(host,door,'POST',bad),bad)).status,400)
+  // The signature names what is asked for: other numbers under it are refused.
+  assert.equal((await ask(await signed(host),{seats:50,hours:24})).status,401)
+  const once=await signed(host)
+  const made=await (await ask(once)).json()
+  // One signed request makes one invitation, however its id is spelled.
+  assert.equal((await ask(once)).status,409)
+  const shouted=JSON.parse(atob(once.slice(6)));shouted.id=shouted.id.toUpperCase()
+  assert.notEqual((await ask('Nostr '+btoa(JSON.stringify(shouted)))).status,200)
   assert.equal(made.seats,3)
   assert.ok(made.link.startsWith(origin+'/session#')&&made.qr.startsWith('<svg'))
   assert.ok(Math.abs(made.expires-Date.now()-7200000)<5000)
@@ -337,4 +365,80 @@ test('the invitation door hands a pass only to a key that hosts meetings on the 
   // Another origin has no door, and a host with no secret answers that meetings are not set up.
   assert.notEqual((await worker.fetch(new Request('https://other.example/session/invite'),env,{})).status,200)
   assert.equal((await worker.fetch(new Request(door,{method:'POST',headers:{authorization:await signed(host)},body:'{}'}),{...env,SESSION_SECRET:''},{})).status,503)
+})
+
+test('an invitation opens the app at the root, and the root alone does not',async()=>{
+  const {env,call,link}=setup()
+  const get=(path,method='GET',settings=env)=>worker.fetch(new Request(origin+path,{method,redirect:'manual'}),settings,{})
+  // The link keeps its address; opening it lands on the root. No fragment is
+  // named, so the browser carries the pass over and the host never sees it.
+  for(const method of ['GET','HEAD']){
+    const sent=await get('/session',method)
+    assert.equal(sent.status,302)
+    assert.equal(sent.headers.get('location'),'/?session')
+    assert.equal(sent.headers.get('cache-control'),'no-store')
+  }
+  const app=await get('/?session')
+  assert.equal(app.status,200)
+  assert.match(app.headers.get('cache-control'),/no-store/)
+  assert.match(app.headers.get('content-security-policy'),/default-src 'none'/)
+  assert.match(await app.text(),/Community session/)
+  const head=await get('/?session','HEAD')
+  assert.equal(head.status,200)
+  assert.equal(await head.text(),'')
+  // The community page keeps the bare root, and the public directory its address.
+  assert.doesNotMatch(await (await get('/')).text(),/Community session/)
+  assert.equal((await get('/session?explore')).status,200)
+  // The pass is spent where it always was.
+  assert.equal((await call('join',await link())).status,200)
+  // A host that opens no meetings has neither.
+  const closed={...env,SESSION_ORIGIN:'https://elsewhere.example'}
+  assert.notEqual((await get('/session','GET',closed)).headers.get('location'),'/?session')
+  assert.doesNotMatch(await (await get('/?session','GET',closed)).text(),/Community session/)
+})
+
+test('a standing invitation is listed by the host, opens a fresh room each day, and ends when unlisted',async()=>{
+  const {env,call}=setup()
+  const year=365*86400000
+  const link=await invite(origin,env.SESSION_SECRET,Date.now()+year,2)
+  const pass=link.split('#')[1],id=pass.split('.')[0]
+  // A pass that outlives a day and is on no list opens nothing.
+  const refused=await call('join',pass)
+  assert.equal(refused.status,403)
+  assert.match((await refused.json()).error,/switched off/)
+  env.SESSION_STANDING=JSON.stringify([{id,turns:10}])
+  const other='b'.repeat(64),third='c'.repeat(64)
+  assert.equal((await call('join',pass)).status,200)
+  assert.equal((await call('join',pass,{device:other})).status,200)
+  assert.notEqual((await call('join',pass,{device:third})).status,200)
+  // The next day the same pass opens a new room: the places start again.
+  const now=Date.now
+  try{
+    Date.now=()=>now()+86400000
+    assert.equal((await call('join',pass,{device:third})).status,200)
+  }finally{Date.now=now}
+  // A settings value that is not a list keeps nothing standing.
+  for(const broken of ['{','"x"','[null]'])assert.equal((await call('join',pass,{},{...env,SESSION_STANDING:broken})).status,403)
+  // Taken off the list, it is switched off; an ordinary pass is untouched.
+  env.SESSION_STANDING='[]'
+  assert.equal((await call('join',pass)).status,403)
+  const short=(await invite(origin,env.SESSION_SECRET,Date.now()+3600000,1)).split('#')[1]
+  assert.equal((await call('join',short)).status,200)
+})
+
+test('every session page runs when a bundler has wrapped its functions in __name()',async()=>{
+  // A bundler that keeps function names turns `const f=x=>x` into
+  // `const f=__name(x=>x,'f')`, and a page that writes a function out as text
+  // carries that call along. Each page must therefore define __name itself.
+  const {inviteDoorPage}=await import('./session-invite-page.js')
+  const html=await inviteDoorPage().text()
+  const script=html.match(/<script nonce="[^"]+">([\s\S]*)<\/script>/)[1]
+  const plain='const $=id=>document.getElementById(id)'
+  assert.ok(script.includes(plain))
+  const bundled=script.replace(plain,()=>"const $=__name(id=>document.getElementById(id),'$')")
+  const form={},copy={}
+  const document={querySelector:()=>form,getElementById:()=>copy}
+  new Function('document','window','location','navigator',bundled)(document,{},{origin:'https://example.test'},{})
+  assert.equal(typeof form.onsubmit,'function')
+  assert.equal(typeof copy.onclick,'function')
 })

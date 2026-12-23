@@ -1,0 +1,24 @@
+{
+  "//": "The fixtures' own typecheck, closed over this folder: npx tsc -p scripts/journal-fixtures/tsconfig.json  (from ROOT; it writes nothing). The .mjs and .js helpers are read for their shapes and not checked: one is a preload for a plain node child, one is text for a browser page.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "allowJs": true,
+    "checkJs": false,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["*.ts", "lib/*.ts"]
+}

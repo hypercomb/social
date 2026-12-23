@@ -19,6 +19,8 @@ import {
 } from '@hypercomb/core'
 import { rewritePageRefs } from '../../sharing/decoration-closure.js'
 import { WEBSITE_SLOT } from '../../commands/website-slot.js'
+import { defaultViewWithinSegments, normalizeViewToken } from '../../commands/decoration-kind-index.js'
+import { defaultViewAt, defaultViewWithinAt } from '../../commands/view-default.js'
 import { composeDivision, hydrateSeatedParts } from './division-render.js'
 import { composeTraits } from '../../website/trait-seat.js'
 import { SEALED_PAGE_SANDBOX, mayRunPage, pagePublisherDomain, pageRunsSealed, sealedPageDocument, sealedPageWindow, sealedSourceAt } from './page-run-gate.js'
@@ -78,6 +80,12 @@ type MountState = {
   /** unmount handler — drops style/link/script nodes and listeners. */
   unmount: () => void
 }
+
+/** The effect a tile is asked to open as a view on (the tile icon, the tree,
+ *  the Views window, a site's link). The view's own drone answers it. */
+const OPEN_FOR_TILE = 'view:open-for-tile'
+/** How long a hand-off waits for the view it asked to come up. */
+const HAND_OFF_MS = 5_000
 
 /** The inline background longhands the hive's own backdrop occupies —
  *  CanvasBackgroundService paints `<body>` with a colour, a gradient image and
@@ -249,7 +257,7 @@ export class SiteViewDrone extends Drone {
    *  point"). The site's own moves remember the page left; the back gesture
    *  walks them in reverse and, on the page the site was entered on, steps out
    *  to the layer hosting it. Empty on the entry page. */
-  readonly #trail = new SiteTrail()
+  #trail = new SiteTrail()
   /** Where the reader was on each page of the trail when they left it (the
    *  host's scroll), restored when the back gesture returns to it — back
    *  only (jwize 2026-11-04: "keep the position on the page when you navigate
@@ -299,6 +307,24 @@ export class SiteViewDrone extends Drone {
    *  verdict for the entry page is back walking onto it, not the arrival that
    *  opened the site, and must not move the way out (#89). */
   #movedInSite = false
+  /** A LINK THAT HANDED ITS TILE TO ANOTHER VIEW (#handTo): the tile asked
+   *  for, the view asked, and the page and scroll the reader left. Held only
+   *  until that view comes up (then the session is parked) or anything else
+   *  happens to the surface. */
+  #handOff: { view: string; to: string[]; page: string[]; scroll: number; at: number } | null = null
+  /** THE SITE SESSION A HAND-OFF SET ASIDE: the view the link opened owns the
+   *  way back to the page (it asked from there), and when it brings the
+   *  website back on the tile it was handed, the site comes back as the same
+   *  session: its floor, its way out, the pages read before the link. Dropped
+   *  by a walk on the hexagons, or by any other website session. */
+  #parked: {
+    to: string[]; page: string[]; scroll: number
+    entry: readonly string[]; spawn: SiteSpawn | null; spawnPinned: boolean
+    trail: SiteTrail; trailScroll: number[]; movedInSite: boolean; enteredAt: string[] | null
+  } | null = null
+  /** The page a parked session is walking back to: that step is the return,
+   *  not a new visit for the trail. */
+  #returningTo: string[] | null = null
 
   /**
    * Raw-DOM exit overlay — the GUARANTEED way out of website mode. It is
@@ -341,7 +367,7 @@ export class SiteViewDrone extends Drone {
     store: '@hypercomb.social/Store',
   }
   protected override listens: string[] = []
-  protected override emits = ['view:active']
+  protected override emits = ['view:active', OPEN_FOR_TILE]
 
   protected override heartbeat = async (): Promise<void> => {
     if (!this.#registered) {
@@ -490,6 +516,9 @@ export class SiteViewDrone extends Drone {
     }
     this.#backOff?.()
     this.#backOff = null
+    this.#handOff = null
+    this.#parked = null
+    this.#returningTo = null
     closeSiteContextMenu()
     this.#removeExitOverlay()
     this.#teardown()
@@ -506,12 +535,22 @@ export class SiteViewDrone extends Drone {
       // was on it, so back can walk to it. A step back along the trail is
       // not a new visit.
       const vm = (window as { ioc?: { get: <T>(k: string) => T | undefined } }).ioc?.get<{ mode: string }>('@hypercomb.social/ViewMode')
-      if (vm?.mode === 'website' && this.#siteEntrySegments && !this.#trailStep) {
+      // Two steps are not visits: the walk to a tile a link handed to another
+      // view (that view comes up there, and the site is parked, #handTo), and
+      // the walk back from it onto the page the link was on (#captureSiteEntry).
+      const handOff = this.#handOff
+      const handing = !!handOff && Date.now() - handOff.at <= HAND_OFF_MS && sameSiteSegments(segments, handOff.to)
+      const returning = !!this.#returningTo && sameSiteSegments(segments, this.#returningTo)
+      this.#returningTo = null
+      if (vm?.mode === 'website' && this.#siteEntrySegments && !this.#trailStep && !handing && !returning) {
         this.#trail.left(this.#lastSegments, segments)
         this.#trailScroll.push(this.#mount?.host.scrollTop ?? 0)
         if (this.#trailScroll.length > 200) this.#trailScroll.shift()
         this.#movedInSite = true
       }
+      // A walk on the hexagons: the view a link opened was left somewhere
+      // else, and the site it was opened from is not coming back.
+      if ((vm?.mode ?? HEXAGONS_SURFACE) === HEXAGONS_SURFACE) this.#parked = null
       this.#prevSegments = this.#lastSegments
       this.#lastSegments = segments
     }
@@ -523,11 +562,25 @@ export class SiteViewDrone extends Drone {
     if (this.#restoringSpawn) return
     closeSiteContextMenu()
     const vm = (window as { ioc?: { get: <T>(k: string) => T | undefined } }).ioc?.get<{ mode: string }>('@hypercomb.social/ViewMode')
+    const handOff = this.#handOff
+    this.#handOff = null
     if (vm?.mode === 'website') {
       if (this.#siteEntrySegments === null) this.#captureSiteEntry()
     } else {
       const spawn = this.#spawn
       const entry = this.#siteEntrySegments
+      // THE VIEW A LINK ASKED FOR CAME UP (#handTo): set the session aside
+      // rather than end it. That view walks the reader back to the page when
+      // they leave it, and the website comes back as this same session.
+      if (handOff && entry && vm?.mode === handOff.view && Date.now() - handOff.at <= HAND_OFF_MS) {
+        this.#parked = {
+          to: handOff.to, page: handOff.page, scroll: handOff.scroll,
+          entry, spawn, spawnPinned: this.#spawnPinned,
+          trail: this.#trail, trailScroll: this.#trailScroll,
+          movedInSite: this.#movedInSite, enteredAt: this.#enteredAt,
+        }
+        this.#trail = new SiteTrail()
+      }
       this.#siteEntrySegments = null
       this.#spawn = null
       this.#spawnPinned = false
@@ -567,9 +620,30 @@ export class SiteViewDrone extends Drone {
   #captureSiteEntry(): void {
     const lineage = this.resolve<{ explorerSegments?: () => readonly string[] }>('lineage')
     const here = [...(lineage?.explorerSegments?.() ?? [])]
-    this.#siteEntrySegments = siteFloorFor(here, this.#publishedRoot)
     const vm = (window as { ioc?: { get: <T>(k: string) => T | undefined } }).ioc
       ?.get<{ previous?: string }>('@hypercomb.social/ViewMode')
+    // BACK FROM THE VIEW A LINK OPENED: it left to the hexagons and puts the
+    // website back on the tile it was handed, then walks to the page the link
+    // was on. That is the parked session resuming, not a new one opening on
+    // that tile: its floor, its way out and its pages read come back, and the
+    // page returns to where the reader was on it.
+    const parked = this.#parked
+    this.#parked = null
+    if (parked && sameSiteSegments(here, parked.to) && (vm?.previous || HEXAGONS_SURFACE) === HEXAGONS_SURFACE) {
+      this.#siteEntrySegments = parked.entry
+      this.#spawn = parked.spawn
+      // Settled when the site first opened: no later arrival rewrites it.
+      this.#spawnPinned = true
+      this.#steppedInFrom = null
+      this.#trail = parked.trail
+      this.#trailScroll = parked.trailScroll
+      this.#movedInSite = parked.movedInSite
+      this.#enteredAt = parked.enteredAt
+      this.#returningScroll = parked.scroll
+      this.#returningTo = parked.page
+      return
+    }
+    this.#siteEntrySegments = siteFloorFor(here, this.#publishedRoot)
     // The spawning PLACE starts as "right here"; a `view:arrival` verdict for
     // this same cell corrects it to the page the reader came from. A STEP-IN
     // (a website icon clicked somewhere in the tree) already said where that
@@ -2268,6 +2342,10 @@ export class SiteViewDrone extends Drone {
    *                 own about page; `/` → the site home, not the hive root).
    *   `a/b` `./x` → [...here, a, b] (child), else [...parent, a, b] (sibling),
    *                 else [...siteRoot, a, b] (site-relative).
+   *
+   * When no reading has a page, the first that is a tile opening as another
+   * view (the journal, a deck) is handed to that view (#handTo), wherever it
+   * stands: the Revolucion site's Journal link opens the journal on its tile.
    */
   async #resolveAndNavigate(href: string, segments: readonly string[]): Promise<void> {
     const entry = this.#siteEntrySegments ?? []
@@ -2307,9 +2385,91 @@ export class SiteViewDrone extends Drone {
     for (const c of uniq) {
       if (await this.#hasPage(c)) { await this.#navigate(c); return }
     }
+    // No page anywhere: a tile that OPENS AS ANOTHER VIEW (the journal, a
+    // deck) is not a dead end. The link hands it to that view, wherever the
+    // tile stands, inside the site's branch or not. Pages are asked first, so
+    // every link that resolved before still goes where it went.
+    for (const c of uniq) {
+      const view = await this.#opensAs(c)
+      if (view) { this.#handTo(view, c); return }
+    }
     // Nothing resolves to a page — navigate the literal reading. #navigate's
     // own dead-end guard still keeps us off a confirmed page-less cell.
     if (uniq[0]) await this.#navigate(uniq[0])
+  }
+
+  /** The view the tile at `segments` opens as, when a link may hand the tile
+   *  to it. Asked nearest first: the tile's own `view:default` mark (it
+   *  decides, whatever it names); else a view whose mark the tile wears (what
+   *  `/journal here` writes); else the nearest ancestor's `view:default`. The
+   *  view must be one the hive knows that walks to the tile and owes the way
+   *  back: not a way of walking (`behavior: 'navigation'`), not a view that
+   *  opens in place over the current layer (`opensOnTileClick`), and neither
+   *  a website nor the hexagons. '' otherwise, a tile not there or not read
+   *  yet included: the link then goes the way it always went. */
+  async #opensAs(segments: readonly string[]): Promise<string> {
+    type Bee = { view: string; behavior?: string; opensOnTileClick?: boolean }
+    const ioc = (window as { ioc?: { get: <T>(k: string) => T | undefined } }).ioc
+    const history = ioc?.get<{
+      sign: (l: { explorerSegments?: () => readonly string[] }) => Promise<string>
+      currentLayerAt: (sig: string) => Promise<unknown | null>
+    }>('@diamondcoreprocessor.com/HistoryService')
+    if (!history) return ''
+    const locSig = await history.sign({ explorerSegments: () => segments }).catch(() => null)
+    if (!locSig) return ''
+    const layer = await history.currentLayerAt(locSig).catch(() => null)
+    if (!layer) return ''
+    const registry = ioc?.get<{ get: (view: string) => Bee | undefined; byDecorationKind?: (kind: string) => Bee | undefined }>('@diamondcoreprocessor.com/VisualBeeRegistry')
+    // An in-place view answers the ask by coming up over the page, walking
+    // nowhere and owing no way back: the website would be left behind with
+    // no road to it. Only a view that walks to the tile is handed one.
+    const handable = (bee: Bee | undefined): bee is Bee => !!bee && !!bee.view
+      && bee.view !== 'website' && bee.view !== HEXAGONS_SURFACE
+      && bee.behavior !== 'navigation' && bee.opensOnTileClick !== true
+    const byDefault = (view: string): string => {
+      const bee = view && view !== HEXAGONS_SURFACE ? registry?.get(view) : undefined
+      return handable(bee) ? normalizeViewToken(bee.view) : ''
+    }
+
+    // 1. The tile's own default decides (a `hexagons` opt-out included).
+    const own = normalizeViewToken(await defaultViewAt(segments).catch(() => ''))
+    if (own) return byDefault(own)
+
+    // 2. A view whose mark the tile wears, in the order the tile wears them.
+    const store = ioc?.get<{ getResource?: (sig: string) => Promise<Blob | null> }>('@hypercomb.social/Store')
+    const slot = (layer as { decorations?: unknown }).decorations
+    const worn = Array.isArray(slot) ? slot.map(s => String(s)).filter(s => /^[0-9a-f]{64}$/.test(s)) : []
+    for (const sig of worn) {
+      let kind = ''
+      try {
+        const blob = await store?.getResource?.(sig)
+        kind = String((JSON.parse(await blob?.text() ?? '{}') as { kind?: unknown })?.kind ?? '')
+      } catch { /* unreadable here: not a mark this link can use */ }
+      const bee = kind ? registry?.byDecorationKind?.(kind) : undefined
+      if (handable(bee)) return normalizeViewToken(bee.view)
+    }
+
+    // 3. The nearest ancestor's default. The cold read first: a click is not
+    // a hot path, and the warm index answers with the nearest mark IT HAS
+    // WARMED, so a cold mark would lose to a warmed one further up. The warm
+    // index is asked only when the cold read finds nothing.
+    let inherited = normalizeViewToken(await defaultViewWithinAt(segments).catch(() => ''))
+    if (!inherited) inherited = normalizeViewToken(defaultViewWithinSegments(segments))
+    return byDefault(inherited)
+  }
+
+  /** Hand the tile at `to` to the view it opens as: ask for it the way the
+   *  tile's icon and the tree ask, stamped now, so a view that wakes for the
+   *  ask answers it once. The view walks there, comes up, and remembers this
+   *  page and the website as where it was asked from, so leaving it lands
+   *  back here (presentation/tiles/view-spawn.ts). The site session is parked
+   *  when that view comes up and resumes when the website comes back on the
+   *  tile it handed over (#onViewModeChange, #captureSiteEntry). */
+  #handTo(view: string, to: readonly string[]): void {
+    const page = [...(this.resolve<{ explorerSegments?: () => readonly string[] }>('lineage')?.explorerSegments?.() ?? [])]
+    const at = Date.now()
+    this.#handOff = { view, to: [...to], page, scroll: this.#mount?.host.scrollTop ?? 0, at }
+    EffectBus.emit(OPEN_FOR_TILE, { view, segments: [...to], at })
   }
 
   /** Up from `from` to the nearest page above it, never above `floor`. A cell

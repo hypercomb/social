@@ -263,9 +263,14 @@ a press takes is still the name, and the names typed after `root` stay as they a
   the pin that verified the host's bytes is what vouches for it.
 
 Nothing installs on a cold host by itself: a package starts only on the visitor's
-pick. A pool says what a domain **holds**: on the worker a host's pool is
-derived from the one name its binding installs, so offering two names there needs a
-worker change.
+pick. A pool says what a domain **holds**. On the worker, a front door's pool is
+derived from the names its binding lists (`packages`, 2026-12-23): one member for
+each `install:<name>` its publisher signed, left out until the host holds that
+package whole. So **a domain opens what its owner last served as `desktop`**: save a
+package under the name `desktop` on the Hosts desk and serve it from the domain, and
+the next first visit that picks desktop gets it. Nothing is redeployed, and serving
+an earlier package under the same name is the way back. `publishing-a-revision.md`,
+*A front door offers named packages*, has the host's side.
 
 ### `mobile` is the host itself, and the choice is kept (2026-12-05)
 

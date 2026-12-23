@@ -1,0 +1,8 @@
+{
+  "about": "The kindred and pairings' vocabulary (W3-07). Which aspect words make two people kin, how much each counts, the word a pairing is answered under, how many of each the board shows, and how many of the newest smokes have their entry document read when the wall's card does not carry its answers. Vocabulary in data: the code spells none of these words.",
+  "cigar": "cigar",
+  "kindred": ["flavour", "moment"],
+  "pairing": "pairing",
+  "weights": { "cigar": 2, "flavour": 1, "moment": 1 },
+  "most": { "people": 8, "cigars": 4, "pairings": 6, "alsoSmoked": 4, "documents": 64 }
+}

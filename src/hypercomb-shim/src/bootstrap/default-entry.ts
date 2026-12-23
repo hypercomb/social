@@ -141,7 +141,7 @@ export type DefaultEntryDeps = {
   readonly chosen?: HostView | null
   /** Keep the view picked. */
   readonly keep?: (view: HostView) => Promise<boolean>
-  /** The host's own view was picked: the front page stands, and the switch goes up. */
+  /** The host's own view was picked: the front page stands. */
   readonly onHost?: () => void
   /** Is this front page a staged presentation (welcome.ts)? Then nothing is asked over it. */
   readonly presents?: () => Promise<boolean>
@@ -198,7 +198,7 @@ export const askFirst = (names: readonly string[]): Promise<string | null> => ne
     const button = document.createElement('button')
     button.type = 'button'
     button.dataset['name'] = name
-    // The same words the switch at the foot uses; the choice is still the name.
+    // The visitor's words for the two views; the choice is still the name.
     button.textContent = sayInLanguage(`default-entry.view.${name}`, name[0]!.toUpperCase() + name.slice(1))
     button.style.cssText = [
       'flex:1 1 7rem', 'padding:.6rem .9rem', 'font:inherit', 'cursor:pointer', 'border-radius:4px', 'background:rgba(127,127,127,.14)',
@@ -209,7 +209,7 @@ export const askFirst = (names: readonly string[]): Promise<string | null> => ne
   })
   const back = document.createElement('p')
   back.style.cssText = 'margin:0;font-size:12.5px;color:#a8a59d'
-  back.textContent = sayInLanguage('default-entry.switch-back', 'Switch any time with mobile · desktop at the foot of the page, or add ?root to the address.')
+  back.textContent = sayInLanguage('default-entry.switch-back', 'To change later, type root mobile or root desktop, or add ?root to the address.')
   const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') done(null) }
   document.addEventListener('keydown', onKey, true)
   card.append(title, row, back)
@@ -270,7 +270,7 @@ const open = async (deps: DefaultEntryDeps, name: string, { pkg, entrance }: Res
   const line = (): string => held
     ? sayInLanguage('default-entry.opening-files', 'Opening {name}… {files} files', { name, files: String(held) })
     : opening()
-  // The switch's desktop press reaches here with no question asked: its line is the first one drawn.
+  // `root desktop` reaches here with no question asked: its line is the first one drawn.
   if (deps.words) await waitForWords(deps.words)
   deps.say(line())
   const onHeld = (): void => {
@@ -344,6 +344,3 @@ export const enterDesktop = async (deps: DefaultEntryDeps): Promise<DefaultEntry
 export const hostDefaultEntry = (rootAsked: boolean, chosen: HostView | null, onHost?: () => void, cacheImportMap?: () => Promise<void>, words?: () => Promise<void>): Promise<DefaultEntryOutcome> =>
   enterDefault(liveDeps(rootAsked, chosen, onHost, cacheImportMap, words)).catch(() => 'failed' as const)
 
-/** What the switch hands the entry for a desktop press. */
-export const hostEnterDesktop = (cacheImportMap?: () => Promise<void>, words?: () => Promise<void>): Promise<DefaultEntryOutcome> =>
-  enterDesktop(liveDeps(false, 'desktop', undefined, cacheImportMap, words)).catch(() => 'failed' as const)

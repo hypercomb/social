@@ -25,10 +25,18 @@ import {
   planNamedRemoval, planNamedRemovalFor, type DirectoryEntry,
 } from './directory-safety.js'
 import {
-  declarePoolKind, isPoolKind, poolKindFacts, poolKindOfAddress, poolKindOfMeaning,
-  poolKinds, readClaim, type PoolKind,
+  declarePoolKind, isPoolKind, poolCreditsMemberNames, poolKindFacts, poolKindOfAddress,
+  poolKindOfMeaning, poolKinds, readClaim, type PoolKind,
 } from './pool-kinds.js'
-import { registerPoolMeaning } from './pool-registry.js'
+import { createHash } from 'crypto'
+import {
+  SCOPED_POOL_MEANINGS, isPoolAddress, poolMeaningOf, registerPoolMeaning, reservedColonScopes,
+  spellPoolMeaning,
+} from './pool-registry.js'
+
+/** sign(meaning), computed without the registry — so asking about it proves
+ *  the SEED and not a derivation this file made. */
+const addressOf = (meaning: string): string => createHash('sha256').update(meaning, 'utf8').digest('hex')
 
 const SIG_A = 'a'.repeat(64)
 const SIG_B = 'b'.repeat(64)
@@ -89,6 +97,52 @@ describe('pool kinds — the four kinds and their facts', () => {
     expect(readClaim(null)).toBeNull()
     expect(isPoolKind('index')).toBe(true)
     expect(isPoolKind('shred')).toBe(false)
+  })
+})
+
+describe('the cigar journal seeds — four tables, reserved once with their kinds', () => {
+  const STATE = ['journal:entry', 'journal:setting', 'cigars:record'] as const
+  const DERIVED = 'journal:derived'
+
+  it('reserve no new scope, so a core that predates them spells them the same way', () => {
+    const seeds: readonly string[] = [...STATE, DERIVED]
+    // The scopes every OTHER seed reserves: what a core without these four holds.
+    const before = new Set(
+      SCOPED_POOL_MEANINGS.filter(meaning => !seeds.includes(meaning)).map(meaning => meaning.split(':')[0]),
+    )
+    for (const meaning of seeds) expect(before.has(meaning.split(':')[0]), meaning).toBe(true)
+    expect([...reservedColonScopes()].filter(scope => !before.has(scope))).toEqual([])
+    // `cigar` stays a user word: its colon is punctuation, on every core.
+    expect(reservedColonScopes().has('cigar')).toBe(false)
+    expect(spellPoolMeaning('cigar:record')).toBe('cigar-record')
+  })
+
+  it('are known pools before any module addresses them, spelled as they are written', async () => {
+    for (const meaning of [...STATE, DERIVED]) {
+      expect(SCOPED_POOL_MEANINGS, meaning).toContain(meaning)
+      expect(spellPoolMeaning(meaning), meaning).toBe(meaning)
+      // Nothing here derived the address through the registry: this is the seed.
+      expect(await isPoolAddress(addressOf(meaning)), meaning).toBe(true)
+      expect(await poolMeaningOf(addressOf(meaning)), meaning).toBe(meaning)
+    }
+  })
+
+  it('the three that hold state are sets, and the caches are a wipe-safe index', () => {
+    for (const meaning of STATE) {
+      expect(poolKindOfMeaning(meaning), meaning).toEqual(poolKindFacts('set'))
+      expect(poolCreditsMemberNames(poolKindOfMeaning(meaning)), meaning).toBe(true)
+    }
+    expect(poolKindOfMeaning(DERIVED)).toEqual(poolKindFacts('index'))
+    expect(poolKindOfMeaning(DERIVED)?.wipeSafe).toBe(true)
+    expect(poolCreditsMemberNames(poolKindOfMeaning(DERIVED))).toBe(false)
+  })
+
+  it('journal:entry is not journal:entries — the row table and the old list document never mix', async () => {
+    expect(addressOf('journal:entry')).not.toBe(addressOf('journal:entries'))
+    expect(await poolMeaningOf(addressOf('journal:entry'))).toBe('journal:entry')
+    expect(await poolMeaningOf(addressOf('journal:entries'))).toBe('journal:entries')
+    expect(poolKindOfMeaning('journal:entry')?.kind).toBe('set')
+    expect(poolKindOfMeaning('journal:entries')?.kind).toBe('document')
   })
 })
 

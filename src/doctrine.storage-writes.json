@@ -200,7 +200,6 @@
     "hypercomb-shared/core/tag-registry.ts": 1,
     "hypercomb-shared/core/theme.service.ts": 1,
     "hypercomb-shared/core/trust-service.ts": 1,
-    "hypercomb-shared/core/view-mode.service.ts": 1,
     "hypercomb-shared/ui/command-line/command-line.component.ts": 4,
     "hypercomb-shared/ui/command-line/tag-assign.behavior.ts": 1,
     "hypercomb-shared/ui/controls-bar/controls-bar.component.ts": 19,

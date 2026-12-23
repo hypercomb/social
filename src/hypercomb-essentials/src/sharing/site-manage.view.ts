@@ -40,6 +40,24 @@
 // other devices they arrive held (site-replica.ts restoreDrafts), and the bar
 // says how many came home.
 //
+// THE CARD TILE'S OWN FACE (the cigar journal build, W2-27): a tile can carry
+// the view it opens as (its `view:default` mark, commands/view-default.ts),
+// and the replica carries the publisher's mark with it. When the card tile
+// opens as a view (the journal, say), that view is the door's face: once the
+// tile is this page's own, and only when the view can come up on this page
+// (the shell has its view modes and knows the view), the door asks for it
+// the way every way in does (`view:open-for-tile`, stamped, so the runtime
+// wakes a sleeping view and the view walks to the tile). The card keeps
+// running while the ask waits, and stands aside only once the view is up.
+// While the view is up the bar steps down to the bottom edge so the view's
+// own header and close stay in reach; a view the face hands on to (the
+// journal's tree, say) keeps the card aside, until the hexagons come back.
+// Leaving is never a trap: the card runs again, and the bar offers the view
+// back by the name the view gives itself (its registered `labelKey`). A
+// `website` mark is the card itself, so it changes nothing here. Only the
+// tile's OWN mark counts: the door's hive holds the card and nothing the
+// publisher kept above it.
+//
 // A dependency: it exports the element and registers nothing. The bee beside
 // it (site-manage.drone.ts) defines it and adds it to the shell, only on a
 // page that carries the record.
@@ -56,6 +74,8 @@ import { managedSiteZone, updateSources } from './update-sources.js'
 import { managedRecordText } from './managed-record.js'
 import { SiteRevisionsPanel, revisionButtonWords, siteChatConvoId } from './site-revisions.view.js'
 import { codeReviewButton } from './site-code-review.js'
+import { HEXAGONS_SURFACE, defaultViewForSegments, normalizeViewToken } from '../commands/decoration-kind-index.js'
+import { defaultViewAt } from '../commands/view-default.js'
 import { carryDrafts, draftsOwed, planDrafts, portCarriesDependencyParts, portCarriesDrafts } from './site-drafts.js'
 import {
   BROKER_KEY, COMMITTER_KEY, HISTORY_KEY, LINEAGE_KEY, MANAGED_PUBLISH_KEY, STORE_KEY, SWARM_ADOPT_KEY,
@@ -98,6 +118,8 @@ type ModesLike = { enter(mode: string, owner: string): void; exit(mode: string, 
 const ioc = (): Ioc | undefined => (window as { ioc?: Ioc }).ioc
 const store = (): StoreLike | undefined => ioc()?.get?.<StoreLike>('@hypercomb.social/Store')
 const modes = (): ModesLike | undefined => ioc()?.get?.<ModesLike>('@diamondcoreprocessor.com/ModeRegistry')
+type ViewModeLike = EventTarget & { readonly mode?: string }
+const viewMode = (): ViewModeLike | undefined => ioc()?.get?.<ViewModeLike>('@hypercomb.social/ViewMode')
 type GestureLike = { register(entry: { owner: string; exact?: boolean; back: () => void }): () => void }
 const gesture = (): GestureLike | undefined => ioc()?.get?.<GestureLike>('@diamondcoreprocessor.com/BackGesture')
 const install = (): Pick<InstallProvider, 'installedSig' | 'acquire'> | undefined =>
@@ -132,6 +154,51 @@ export const RELIST_MS = 300
  *  asked what it did: long enough for its scripts to start and fail. */
 export const RUN_WAIT_MS = 2500
 export const RUN_SETTLE_MS = 1200
+
+/** The effect a tile is asked to open as a view on: the one way in every
+ *  view answers (the tile's icon, the tree, a site's link, this door). */
+const OPEN_FOR_TILE = 'view:open-for-tile'
+/** How long the door holds back the offer of the face after asking for it
+ *  (the card runs all the while): a view that refused, or never came up, is
+ *  offered again in the bar after this. */
+export const FACE_WAIT_MS = 5000
+/** The site's own surface (commands/view.bee.ts WEBSITE_VIEW): a card tile
+ *  that opens as its website opens as the card, which this door already runs. */
+const SITE_SURFACE = 'website'
+/** The views this shell knows: their words, and the names they give themselves. */
+const VIEWS_KEY = '@diamondcoreprocessor.com/VisualBeeRegistry'
+type ViewsLike = EventTarget & { get(view: string): { labelKey?: string; behavior?: string } | undefined }
+const views = (): ViewsLike | undefined => ioc()?.get?.<ViewsLike>(VIEWS_KEY)
+
+/** WHAT THE CARD TILE OPENS AS: its own `view:default` mark, the warm index
+ *  first, else the tile's decorations read cold. '' when it opens as itself
+ *  (no mark, an explicit `hexagons`, or `website`, the page this door already
+ *  runs): then the card is the face. A seam, so a test can say what the tile
+ *  opens as without a hive. */
+export const doorFace = {
+  read: async (route: readonly string[]): Promise<string> => {
+    if (!route.length) return ''
+    const warm = normalizeViewToken(String(defaultViewForSegments(route) ?? '').trim())
+    const view = warm || await defaultViewAt(route).catch(() => '')
+    return view && view !== HEXAGONS_SURFACE && view !== SITE_SURFACE ? view : ''
+  },
+}
+
+/** CAN THE FACE COME UP ON THIS PAGE? The shell has its view modes (a host
+ *  without them answers no ask), and it knows the view as a render surface
+ *  (its word is registered, whether or not its renderer still sleeps). */
+const faceCanComeUp = (face: string): boolean => {
+  if (!face || !viewMode()) return false
+  const known = views()?.get(face)
+  return !!known && known.behavior !== 'navigation'
+}
+
+/** The name a view gives itself (its registered `labelKey`), the token when
+ *  it gives none or the catalog lacks it: the one way a view is named. */
+const faceName = (face: string): string => {
+  const key = views()?.get(face)?.labelKey
+  return key ? t(key, face) : face
+}
 
 /** The services the replica needs, once each is registered (the bees are up). */
 function whenServices(): Promise<ReplicaServices> {
@@ -241,6 +308,24 @@ export class SiteManageElement extends ElementBase {
   /** How many times the card has started running, and when it last did. */
   #runs = 0
   #ranAt = 0
+  /** THE TILE'S FACE: the view the card tile is marked to open as, the face
+   *  the door offers ('' = the card: no mark, or a view that cannot come up
+   *  here yet), the face last asked for (asked once a visit, and again on
+   *  the owner's press), whether it is up, whether an ask is still waiting
+   *  for it, and whether the reader is inside the face's session (it came
+   *  up, and the hexagons have not come back since: a view it hands on to
+   *  keeps the card aside). */
+  #marked = ''
+  #face = ''
+  #faceAsked = ''
+  #faceUp = false
+  #facePending = false
+  #faceSession = false
+  #faceTimer = 0
+  #offFace: (() => void) | null = null
+  #offViews: (() => void) | null = null
+  #root: HTMLDivElement | null = null
+  #faceButton: HTMLButtonElement | null = null
 
   connectedCallback(): void {
     ensureStyles()
@@ -271,6 +356,19 @@ export class SiteManageElement extends ElementBase {
     this.#cover(false)
     clearTimeout(this.#failTimer)
     clearTimeout(this.#relist)
+    clearTimeout(this.#faceTimer)
+    this.#offFace?.()
+    this.#offFace = null
+    this.#offViews?.()
+    this.#offViews = null
+    this.#faceUp = false
+    this.#facePending = false
+    this.#faceSession = false
+    this.#faceAsked = ''
+    this.#face = ''
+    this.#marked = ''
+    // Mounted again, the door starts from the card and reads the face anew.
+    this.#placeFace()
     this.#offUpdate?.()
     this.#offUpdate = null
     this.#offChatState?.()
@@ -375,8 +473,121 @@ export class SiteManageElement extends ElementBase {
       // Where the revisions stand moves with the card (a change makes the
       // step in hand "changed"); read beside the card, never before it.
       if (state?.layer) void this.#panel?.refresh()
+      // What the card tile opens as, read once the tile is this page's own
+      // (a chat edit may mark it later): a face not asked for yet is asked.
+      if (state?.layer) {
+        const marked = await doorFace.read(replicaRoute(site.lineage)).catch(() => '')
+        if (life !== this.#life) return
+        this.#marked = marked
+        this.#considerFace()
+      }
     }
     await this.#show()
+  }
+
+  /** The face the tile is marked with, offered only when it can come up on
+   *  this page, and asked for once a visit. A face that cannot come up yet
+   *  (the shell's view modes or the view's word not here) leaves the card,
+   *  with no offer, and is weighed again when the shell learns a view. */
+  #considerFace(): void {
+    const marked = this.#marked
+    const ready = faceCanComeUp(marked)
+    this.#face = ready ? marked : ''
+    if (this.#face && this.#face !== this.#faceAsked) this.#openFace()
+    else this.#placeFace()
+    if (marked && !ready) this.#awaitViews()
+  }
+
+  /** Weigh the face again when the shell learns a view, or gets its view
+   *  modes: once a life, and only while the face waits for one. */
+  #awaitViews(): void {
+    if (this.#offViews) return
+    const life = this.#life
+    const again = (): void => {
+      if (life !== this.#life || !this.#covering || this.#face || !this.#marked) return
+      this.#considerFace()
+      if (this.#face) { this.#offViews?.(); this.#offViews = null }
+    }
+    const listen = (): void => {
+      const known = views()
+      if (!known || this.#offViews || life !== this.#life) return
+      known.addEventListener('change', again)
+      this.#offViews = () => known.removeEventListener('change', again)
+    }
+    listen()
+    if (!this.#offViews) ioc()?.whenReady?.(VIEWS_KEY, () => { listen(); again() })
+    if (!viewMode()) ioc()?.whenReady?.('@hypercomb.social/ViewMode', again)
+  }
+
+  /** ASK FOR THE TILE'S FACE, as every way in asks: the view walks to the
+   *  tile and comes up there (`view:open-for-tile`, stamped, so the runtime
+   *  wakes a sleeping view and the bus's replay of it is answered once). The
+   *  card keeps running while the ask waits, and stands aside only once the
+   *  view is up; the offer waits FACE_WAIT_MS, then the bar offers it again. */
+  #openFace(): void {
+    const face = this.#face
+    const lineage = this.#record?.lineage ?? ''
+    if (!face || !lineage || !this.#covering) return
+    this.#faceAsked = face
+    this.#watchFace()
+    clearTimeout(this.#faceTimer)
+    if (String(viewMode()?.mode ?? '').trim() === face) {
+      this.#faceSession = true
+      this.#faceUp = true
+      this.#facePending = false
+      this.#placeFace()
+      return
+    }
+    this.#facePending = true
+    this.#placeFace()
+    const life = this.#life
+    this.#faceTimer = window.setTimeout(() => {
+      if (life !== this.#life || !this.#facePending) return
+      this.#facePending = false
+      this.#placeFace()
+    }, FACE_WAIT_MS)
+    EffectBus.emit(OPEN_FOR_TILE, { view: face, segments: replicaRoute(lineage), at: Date.now() })
+  }
+
+  /** Follow the view mode while the door is up. The face coming up opens its
+   *  session and puts the card aside; any view the face hands on to keeps
+   *  the session (the journal's tree, a child the room opens elsewhere); only
+   *  the hexagons coming back close it and run the card again. One listener
+   *  a life, bound when the service is there. */
+  #watchFace(): void {
+    if (this.#offFace) return
+    const bind = (): void => {
+      const vm = viewMode()
+      if (!vm || this.#offFace || !this.#covering) return
+      const changed = (): void => {
+        const mode = String(vm.mode ?? '').trim()
+        if (!mode || mode === HEXAGONS_SURFACE) this.#faceSession = false
+        else if (this.#faceAsked && mode === this.#faceAsked) this.#faceSession = true
+        const up = this.#faceSession
+        if (up === this.#faceUp) return
+        this.#faceUp = up
+        if (up) { clearTimeout(this.#faceTimer); this.#facePending = false }
+        this.#placeFace()
+        if (!up) void this.#show()
+      }
+      vm.addEventListener('change', changed)
+      this.#offFace = () => vm.removeEventListener('change', changed)
+      changed()
+    }
+    bind()
+    if (!this.#offFace) ioc()?.whenReady?.('@hypercomb.social/ViewMode', bind)
+  }
+
+  /** Where the face stands, on the page: the card's frame aside only while
+   *  the face is up, the bar at the bottom edge while it is up, and the offer
+   *  of the face, by its own name, while the card is shown and no ask waits. */
+  #placeFace(): void {
+    if (this.#root) this.#root.dataset['face'] = this.#faceUp ? 'up' : this.#facePending ? 'asked' : ''
+    if (this.#frame) this.#frame.hidden = this.#faceUp
+    if (this.#faceButton) {
+      this.#faceButton.hidden = !this.#face || this.#faceUp || this.#facePending
+      this.#faceButton.textContent = this.#face ? faceName(this.#face) : ''
+    }
   }
 
   /**
@@ -589,6 +800,11 @@ export class SiteManageElement extends ElementBase {
     const frame = this.#frame
     if (!record || !frame) return
     const ticket = ++this.#ticket
+    // The tile's face is up: the card waits behind it, silent.
+    if (this.#faceUp) {
+      if (this.#cardNote.text || this.#cardNote.retry) this.#say('')
+      return
+    }
     const local = this.#state?.layer ?? null
     if (!local && !record.head) { this.#say(t('site-manage.nothing', 'Nothing is published here yet.')); return }
     // A re-run over a card already shown says nothing: the frame stays as it is
@@ -634,6 +850,7 @@ export class SiteManageElement extends ElementBase {
     this.#built = true
     const root = document.createElement('div')
     root.className = 'sm'
+    this.#root = root
 
     const frame = this.#frame = document.createElement('iframe')
     frame.className = 'sm-frame'
@@ -702,7 +919,13 @@ export class SiteManageElement extends ElementBase {
     // The drafts a model wrote here wait for the owner's hand: this opens the
     // brood, where they are read, accepted or refused (site-code-review.ts).
     const review = codeReviewButton('sm-btn sm-code-review')
-    bar.append(title, status, revisions, review.element, useNewer, publish, update, chat, back)
+    // The tile's face, offered back by its own name while the card is shown.
+    const face = this.#faceButton = document.createElement('button')
+    face.type = 'button'
+    face.className = 'sm-btn sm-face'
+    face.hidden = true
+    face.addEventListener('click', () => this.#openFace())
+    bar.append(title, status, face, revisions, review.element, useNewer, publish, update, chat, back)
 
     const note = this.#note = document.createElement('div')
     note.className = 'sm-note'
@@ -730,6 +953,7 @@ export class SiteManageElement extends ElementBase {
     if (this.#chat) this.#chat.textContent = t('site-manage.chat', 'Chat')
     if (this.#back) this.#back.textContent = t('site-manage.back', 'Back to the site')
     if (this.#retry) this.#retry.textContent = t('site-manage.retry', 'Try again')
+    if (this.#faceButton && this.#face) this.#faceButton.textContent = faceName(this.#face)
     if (this.#update) {
       this.#update.hidden = !this.#offer
       this.#update.disabled = this.#updating
@@ -806,7 +1030,7 @@ ${T} .sm-btn {
   background: rgba(255, 255, 255, 0.06); color: #e8e8ea; font: inherit; cursor: pointer; text-decoration: none;
 }
 ${T} .sm-btn:hover { background: rgba(255, 255, 255, 0.14); }
-${T} .sm-chat { border-color: rgba(200, 151, 90, 0.6); }
+${T} .sm-chat, ${T} .sm-face { border-color: rgba(200, 151, 90, 0.6); }
 ${T} .sm-update { border-color: rgba(120, 200, 140, 0.7); color: #bfe8c8; }
 ${T} .sm-publish { border-color: rgba(120, 200, 140, 0.7); color: #bfe8c8; }
 ${T} .sm-state { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #e3c48f; }
@@ -816,6 +1040,10 @@ ${T} .sm-note {
   gap: 0.6rem; padding: 0.45rem 0.8rem; border-radius: 4px; background: rgba(0, 0, 0, 0.78); color: #ddd;
   font: 0.8rem/1.4 system-ui, sans-serif;
 }
+${T} .sm[data-face="up"] .sm-bar {
+  top: auto; bottom: 0; border-bottom: 0; padding-bottom: calc(0.35rem + env(safe-area-inset-bottom, 0px));
+}
+${T} .sm[data-face="up"] .sm-note { top: auto; bottom: 3.2rem; }
 `
   document.head.appendChild(style)
 }

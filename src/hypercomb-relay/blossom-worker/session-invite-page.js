@@ -1,5 +1,7 @@
 // The invitation door's page. It holds no secret: the host's own signer signs
 // one request, and the worker answers with a pass only that key may ask for.
+// The page script is this module's own function, written out as text. A bundler
+// that keeps function names wraps each one in __name(), so the page defines it.
 export function inviteDoorPage(){
   const nonce=crypto.randomUUID()
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -20,7 +22,7 @@ button:disabled{opacity:.5}button.plain{background:none;color:#11574f;padding:0;
 <button id="make">Create the invitation</button></form>
 <p id="note" role="status"></p>
 <section id="result" hidden><img id="qr" alt="Invitation code to scan"><p id="link"></p><button type="button" class="plain" id="copy">Copy the link</button></section>
-</main><script nonce="${nonce}">(${door.toString()})()</script></body></html>`,
+</main><script nonce="${nonce}">const __name=fn=>fn;(${door.toString()})()</script></body></html>`,
   {headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer',
     'Content-Security-Policy':"default-src 'none'; img-src data:; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}})
 }
@@ -36,10 +38,13 @@ function door(){
     try{
       note.textContent='Approve the request in your signer.'
       const url=location.origin+'/session/invite'
-      const signed=await window.nostr.signEvent({kind:27235,created_at:Math.floor(Date.now()/1000),tags:[['u',url],['method','POST']],content:''})
+      const body=JSON.stringify({seats:+$('seats').value,hours:+$('hours').value})
+      const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body)))
+      const payload=[...digest].map(b=>b.toString(16).padStart(2,'0')).join('')
+      const signed=await window.nostr.signEvent({kind:27235,created_at:Math.floor(Date.now()/1000),tags:[['u',url],['method','POST'],['payload',payload]],content:''})
       const reply=await fetch(url,{method:'POST',credentials:'omit',redirect:'error',
         headers:{'Content-Type':'application/json',Authorization:'Nostr '+btoa(JSON.stringify(signed))},
-        body:JSON.stringify({seats:+$('seats').value,hours:+$('hours').value})})
+        body})
       if(!reply.ok)throw Error((await reply.text()).trim()||'The host refused the request.')
       const made=await reply.json()
       link=made.link

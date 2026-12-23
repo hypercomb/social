@@ -1,0 +1,11 @@
+{
+  "kind": "choice-list",
+  "word": "strength",
+  "values": [
+    { "id": "mild" },
+    { "id": "mild-medium", "was": ["Mild to medium"] },
+    { "id": "medium" },
+    { "id": "medium-full", "was": ["Medium to full"] },
+    { "id": "full" }
+  ]
+}

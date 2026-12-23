@@ -1,0 +1,12 @@
+{
+  "kind": "choice-list",
+  "word": "timepiece",
+  "values": [
+    { "id": "burn-30" },
+    { "id": "burn-45" },
+    { "id": "burn-60" },
+    { "id": "burn-75" },
+    { "id": "burn-90" },
+    { "id": "burn-120" }
+  ]
+}

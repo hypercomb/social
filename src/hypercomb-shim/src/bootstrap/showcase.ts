@@ -34,7 +34,6 @@ import {
 } from './showcase-lanes'
 import type { LinkIcon, WelcomeLink } from './welcome'
 import { say as sayInLanguage } from '@hypercomb/runtime/root-screen'
-import { FRONT_ATTRIBUTE, hideViewSwitch } from './host-view'
 
 const SIG = /^[a-f0-9]{64}$/
 const HOSTNAME = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/
@@ -844,7 +843,7 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   // search button"): the root is the presentation alone, and hypercomb.io is the default host for the rest.
   // EDGE TO EDGE (jwize 2026-12-19, of the privacy-and-reach page hypercomb.com opens on: "There shouldn't really be a
   // header or footer. That is for the presentation screens" · "but only for the first page"). The root is the presentation
-  // alone: no name bar above it, and the mobile · desktop switch keeps off it (host-view.ts switchStandsHere); `?root`
+  // alone: no name bar above it, and no first-visit question over it (default-entry.ts); `?root`
   // is still the way to either view. The name and line stay the frame's title, for a screen reader.
   if (options.presentation) {
     const front = el('section', 'front')
@@ -857,8 +856,6 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
     frame.src = options.presentation
     front.append(frame)
     hero.append(front)
-    document.documentElement.setAttribute(FRONT_ATTRIBUTE, '')
-    hideViewSwitch()
   }
 
   const bandsHost = el('div', 'bands')

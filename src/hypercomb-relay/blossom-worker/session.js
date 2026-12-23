@@ -18,6 +18,24 @@ export async function invite(origin, secret, expires, seats) {
   return origin + '/session#' + body + '.' + hex(mac)
 }
 
+// STANDING INVITATIONS. A pass normally ends within a day of being made. One
+// the host hands out again and again is listed by its id in SESSION_STANDING
+// ('[{"id":"<uuid>","turns":10}]'): it opens a fresh room each day, turning
+// over at that UTC hour, so places and the AI budget start again and no room
+// grows without end. Taking the id off the list switches the pass off, and a
+// pass that outlives a day without being listed is refused, so a long pass
+// can never be in use unseen.
+const DAY = 86400000
+export function standing(env, id) {
+  let list
+  try { list = JSON.parse(env.SESSION_STANDING || '[]') } catch { return null }
+  if (!Array.isArray(list)) return null
+  const found = list.find(entry => entry && entry.id === id)
+  if (!found) return null
+  const turns = Number.isInteger(found.turns) && found.turns >= 0 && found.turns < 24 ? found.turns : 10
+  return { turn: Math.floor((Date.now() - turns * 3600000) / DAY) }
+}
+
 // A private, flat R2 object per room. Conditional writes serialize joins,
 // reservations, settlements and board updates across Worker instances.
 async function change(bucket, id, apply) {
@@ -48,7 +66,10 @@ async function routeAnswer(apiKey,message,context,current,candidates,model) {
   async function call(path,body,reserve) {
     cost+=reserve
     const response=await fetch('https://openrouter.ai/api/v1/'+path,{
-      method:'POST', redirect:'error', signal:AbortSignal.timeout(20000),
+      // 'manual', never 'error': the worker platform refuses to make a request
+      // that asks for 'error', so every call failed there. A redirect still
+      // ends the call, because its 3xx answer is not ok.
+      method:'POST', redirect:'manual', signal:AbortSignal.timeout(20000),
       headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
       body:JSON.stringify(body)
     })
@@ -168,7 +189,9 @@ export async function sessionRoute(request, env, readCapped) {
     return fail('Invalid invitation.', 403)
   if (+seats<1 || +seats>50) return fail('Invalid room capacity.',403)
   if (+expiry <= Date.now()) return fail('This session has ended.', 410)
-  const roomKey = await hash('session:' + url.origin + ':' + id)
+  const kept = standing(env, id)
+  if (!kept && +expiry > Date.now() + DAY + 300000) return fail('This invitation is switched off.', 403)
+  const roomKey = await hash('session:' + url.origin + ':' + id + (kept ? ':' + kept.turn : ''))
   const who = await hash(id + device)
   const managed=!!env.SESSION_ACCESS
   const visible=(person,meaning)=>canView(env.SESSION_ACCESS,person.number,meaning)

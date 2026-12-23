@@ -1,0 +1,156 @@
+{
+  "en": {
+    "journal.reach.desk": "On the desk",
+    "journal.reach.keys": "Tab or the arrow keys go from one thing on the desk to the next. Enter uses the one in focus; Escape steps back.",
+    "journal.reach.write": "Press to write on it.",
+    "journal.reach.carry": "Press to pick it up, then choose where it goes.",
+    "journal.reach.use": "Press to use it.",
+    "journal.reach.target": "Write on the sheet",
+    "journal.reach.target-for": "Write “{object}” on the sheet",
+    "journal.reach.lifted": "You picked up “{object}”. Press Enter to write it on the sheet, or Escape to put it back.",
+    "journal.reach.put-back": "“{object}” is back in its place."
+  },
+  "ja": {
+    "journal.reach.desk": "机の上",
+    "journal.reach.keys": "Tabキーか矢印キーで、机の上の物から次の物へ移ります。Enterでフォーカス中の物を使い、Escapeで一つ戻ります。",
+    "journal.reach.write": "押すとこれに書けます。",
+    "journal.reach.carry": "押すと手に取り、置き場所を選べます。",
+    "journal.reach.use": "押すと使えます。",
+    "journal.reach.target": "紙に書く",
+    "journal.reach.target-for": "「{object}」を紙に書く",
+    "journal.reach.lifted": "「{object}」を手に取りました。Enterで紙に書き、Escapeで元に戻します。",
+    "journal.reach.put-back": "「{object}」を元の場所に戻しました。"
+  },
+  "zh": {
+    "journal.reach.desk": "桌上",
+    "journal.reach.keys": "用 Tab 键或方向键在桌上的物件之间依次移动。按 Enter 使用当前选中的物件，按 Escape 返回上一步。",
+    "journal.reach.write": "按下即可在上面书写。",
+    "journal.reach.carry": "按下拿起它，再选择放到哪里。",
+    "journal.reach.use": "按下即可使用。",
+    "journal.reach.target": "写在纸上",
+    "journal.reach.target-for": "把「{object}」写在纸上",
+    "journal.reach.lifted": "已拿起「{object}」。按 Enter 把它写在纸上，按 Escape 放回原处。",
+    "journal.reach.put-back": "「{object}」已放回原处。"
+  },
+  "es": {
+    "journal.reach.desk": "Sobre el escritorio",
+    "journal.reach.keys": "Tab o las flechas pasan de una cosa del escritorio a la siguiente. Intro usa la que tiene el foco y Escape vuelve atrás.",
+    "journal.reach.write": "Púlsalo para escribir en él.",
+    "journal.reach.carry": "Púlsalo para tomarlo y luego elige adónde va.",
+    "journal.reach.use": "Púlsalo para usarlo.",
+    "journal.reach.target": "Escribir en la hoja",
+    "journal.reach.target-for": "Escribir «{object}» en la hoja",
+    "journal.reach.lifted": "Has tomado «{object}». Pulsa Intro para escribirlo en la hoja o Escape para devolverlo a su sitio.",
+    "journal.reach.put-back": "«{object}» ha vuelto a su sitio."
+  },
+  "ar": {
+    "journal.reach.desk": "على المكتب",
+    "journal.reach.keys": "ينقلك مفتاح Tab أو مفاتيح الأسهم من شيء على المكتب إلى الذي يليه. يستخدم Enter الشيء المحدَّد، ويعود Escape خطوة إلى الوراء.",
+    "journal.reach.write": "اضغط لتكتب عليه.",
+    "journal.reach.carry": "اضغط لتحمله، ثم اختر أين تضعه.",
+    "journal.reach.use": "اضغط لتستخدمه.",
+    "journal.reach.target": "اكتب على الورقة",
+    "journal.reach.target-for": "اكتب «{object}» على الورقة",
+    "journal.reach.lifted": "حملتَ «{object}». اضغط Enter لتكتبه على الورقة، أو Escape لتعيده إلى مكانه.",
+    "journal.reach.put-back": "عاد «{object}» إلى مكانه."
+  },
+  "pt": {
+    "journal.reach.desk": "Sobre a mesa",
+    "journal.reach.keys": "Tab ou as setas passam de uma coisa da mesa para a seguinte. Enter usa a que está em foco e Esc volta um passo.",
+    "journal.reach.write": "Pressione para escrever nele.",
+    "journal.reach.carry": "Pressione para pegá-lo e depois escolha para onde vai.",
+    "journal.reach.use": "Pressione para usá-lo.",
+    "journal.reach.target": "Escrever na folha",
+    "journal.reach.target-for": "Escrever “{object}” na folha",
+    "journal.reach.lifted": "Você pegou “{object}”. Pressione Enter para escrevê-lo na folha ou Esc para devolvê-lo ao lugar.",
+    "journal.reach.put-back": "“{object}” voltou ao seu lugar."
+  },
+  "fr": {
+    "journal.reach.desk": "Sur le bureau",
+    "journal.reach.keys": "Tab ou les flèches passent d’un objet du bureau au suivant. Entrée utilise celui qui a le focus ; Échap revient en arrière.",
+    "journal.reach.write": "Appuyez pour écrire dessus.",
+    "journal.reach.carry": "Appuyez pour le prendre, puis choisissez où le poser.",
+    "journal.reach.use": "Appuyez pour l’utiliser.",
+    "journal.reach.target": "Écrire sur la feuille",
+    "journal.reach.target-for": "Écrire « {object} » sur la feuille",
+    "journal.reach.lifted": "Vous avez pris « {object} ». Appuyez sur Entrée pour l’écrire sur la feuille, ou sur Échap pour le remettre à sa place.",
+    "journal.reach.put-back": "« {object} » est remis à sa place."
+  },
+  "de": {
+    "journal.reach.desk": "Auf dem Schreibtisch",
+    "journal.reach.keys": "Mit Tab oder den Pfeiltasten von einem Ding auf dem Schreibtisch zum nächsten gehen. Die Eingabetaste benutzt das fokussierte, Escape geht einen Schritt zurück.",
+    "journal.reach.write": "Drücken, um darauf zu schreiben.",
+    "journal.reach.carry": "Drücken, um es aufzunehmen, dann wählen, wohin es kommt.",
+    "journal.reach.use": "Drücken, um es zu benutzen.",
+    "journal.reach.target": "Aufs Blatt schreiben",
+    "journal.reach.target-for": "„{object}“ aufs Blatt schreiben",
+    "journal.reach.lifted": "„{object}“ ist aufgenommen. Mit der Eingabetaste aufs Blatt schreiben, mit Escape zurücklegen.",
+    "journal.reach.put-back": "„{object}“ liegt wieder an seinem Platz."
+  },
+  "ko": {
+    "journal.reach.desk": "책상 위",
+    "journal.reach.keys": "Tab 키나 화살표 키로 책상 위의 물건에서 다음 물건으로 이동합니다. Enter로 선택한 물건을 사용하고, Escape로 한 단계 돌아갑니다.",
+    "journal.reach.write": "누르면 여기에 쓸 수 있습니다.",
+    "journal.reach.carry": "누르면 집어 들고, 놓을 곳을 고를 수 있습니다.",
+    "journal.reach.use": "누르면 사용할 수 있습니다.",
+    "journal.reach.target": "종이에 쓰기",
+    "journal.reach.target-for": "‘{object}’ — 종이에 쓰기",
+    "journal.reach.lifted": "‘{object}’을(를) 집어 들었습니다. Enter를 누르면 종이에 쓰고, Escape를 누르면 제자리에 돌려놓습니다.",
+    "journal.reach.put-back": "‘{object}’이(가) 제자리로 돌아갔습니다."
+  },
+  "ru": {
+    "journal.reach.desk": "На столе",
+    "journal.reach.keys": "Tab или стрелки переходят от одного предмета на столе к следующему. Enter использует выбранный, Escape возвращает на шаг назад.",
+    "journal.reach.write": "Нажмите, чтобы писать на нём.",
+    "journal.reach.carry": "Нажмите, чтобы взять, затем выберите, куда положить.",
+    "journal.reach.use": "Нажмите, чтобы использовать.",
+    "journal.reach.target": "Записать на листе",
+    "journal.reach.target-for": "Записать «{object}» на листе",
+    "journal.reach.lifted": "Вы взяли «{object}». Нажмите Enter, чтобы записать на листе, или Escape, чтобы вернуть на место.",
+    "journal.reach.put-back": "«{object}» — снова на своём месте."
+  },
+  "hi": {
+    "journal.reach.desk": "मेज़ पर",
+    "journal.reach.keys": "Tab या तीर कुंजियों से मेज़ पर एक चीज़ से अगली चीज़ पर जाएँ। Enter चुनी हुई चीज़ का उपयोग करता है, और Escape एक कदम पीछे ले जाता है।",
+    "journal.reach.write": "इस पर लिखने के लिए दबाएँ।",
+    "journal.reach.carry": "इसे उठाने के लिए दबाएँ, फिर चुनें कि यह कहाँ जाए।",
+    "journal.reach.use": "इसका उपयोग करने के लिए दबाएँ।",
+    "journal.reach.target": "पन्ने पर लिखें",
+    "journal.reach.target-for": "“{object}” पन्ने पर लिखें",
+    "journal.reach.lifted": "आपने “{object}” उठा लिया है। इसे पन्ने पर लिखने के लिए Enter दबाएँ, या वापस रखने के लिए Escape दबाएँ।",
+    "journal.reach.put-back": "“{object}” अपनी जगह पर वापस है।"
+  },
+  "id": {
+    "journal.reach.desk": "Di atas meja",
+    "journal.reach.keys": "Tab atau tombol panah berpindah dari satu benda di meja ke benda berikutnya. Enter memakai benda yang sedang difokuskan, Escape mundur satu langkah.",
+    "journal.reach.write": "Tekan untuk menulis di atasnya.",
+    "journal.reach.carry": "Tekan untuk mengambilnya, lalu pilih ke mana ia diletakkan.",
+    "journal.reach.use": "Tekan untuk memakainya.",
+    "journal.reach.target": "Tulis di lembar",
+    "journal.reach.target-for": "Tulis “{object}” di lembar",
+    "journal.reach.lifted": "Anda mengambil “{object}”. Tekan Enter untuk menuliskannya di lembar, atau Escape untuk mengembalikannya.",
+    "journal.reach.put-back": "“{object}” sudah kembali ke tempatnya."
+  },
+  "tr": {
+    "journal.reach.desk": "Masanın üstünde",
+    "journal.reach.keys": "Tab ya da ok tuşları masadaki bir şeyden sonrakine geçer. Enter odaktakini kullanır, Escape bir adım geri gider.",
+    "journal.reach.write": "Üzerine yazmak için basın.",
+    "journal.reach.carry": "Almak için basın, sonra nereye gideceğini seçin.",
+    "journal.reach.use": "Kullanmak için basın.",
+    "journal.reach.target": "Sayfaya yaz",
+    "journal.reach.target-for": "“{object}” ögesini sayfaya yaz",
+    "journal.reach.lifted": "“{object}” elinizde. Sayfaya yazmak için Enter'a, yerine koymak için Escape'e basın.",
+    "journal.reach.put-back": "“{object}” yerine döndü."
+  },
+  "it": {
+    "journal.reach.desk": "Sulla scrivania",
+    "journal.reach.keys": "Tab o le frecce passano da un oggetto della scrivania al successivo. Invio usa quello a fuoco, Esc torna indietro di un passo.",
+    "journal.reach.write": "Premi per scriverci sopra.",
+    "journal.reach.carry": "Premi per prenderlo, poi scegli dove va.",
+    "journal.reach.use": "Premi per usarlo.",
+    "journal.reach.target": "Scrivi sul foglio",
+    "journal.reach.target-for": "Scrivi «{object}» sul foglio",
+    "journal.reach.lifted": "Hai preso «{object}». Premi Invio per scriverlo sul foglio o Esc per rimetterlo a posto.",
+    "journal.reach.put-back": "«{object}» è tornato al suo posto."
+  }
+}
