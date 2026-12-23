@@ -235,4 +235,4 @@ it inside the desk.
 | Following = a pinned snapshot plus an update notice | decided 2026-11-11 (jwize) |
 | Compiling an experience through the mint | the mint is built in the shim; not reachable from the desk |
 | Save as a named member of your host's `host:packages` pool | built 2026-11-13: *Save as a package…* on this origin's pane (`sharing/host-package.ts`), through the runtime's commit; it does not yet record which components composed it |
-| Announcing a named package as `install:<name>` | built 2026-11-13 as its own press, *Use as the root of <Home Domain>*: every file first, then the signed pointer |
+| Announcing a named package as `install:<name>` | built 2026-11-13 as its own press, *Serve from <Home Domain> as <name>*: every file first, then the signed pointer |
