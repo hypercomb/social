@@ -5322,9 +5322,9 @@
   "hosts.package.copied": "Скопировано",
   "hosts.package.left-out": "Не вошло: {paths}",
   "hosts.package.held": "Не включено, всё ещё ждёт в выводке: {paths}",
-  "hosts.package.serve": "Сделать корнем {host}",
+  "hosts.package.serve": "Раздавать с {host} как {name}",
   "hosts.package.serve-tip": "Отправить все файлы {name} на {host}, затем назвать его там install:{name} под вашим ключом",
-  "hosts.package.no-home": "Укажите свой домашний домен, чтобы сделать его корнем этого хоста.",
+  "hosts.package.no-home": "Укажите свой домашний домен, чтобы раздавать его оттуда.",
   "hosts.package.done": "Готово",
   "hosts.package.saving": "Сохранение…",
   "hosts.package.unavailable": "В этой оболочке пока нельзя сохранить пакет: инструмент, который его создаёт, не загружен.",
@@ -8112,5 +8112,8 @@
   "journal.pages.question.strength": "Какой она была крепости?",
   "journal.pages.question.timepiece": "Сколько она длилась?",
   "journal.pages.question.vitola": "Какой формы и размера она была?",
-  "journal.pages.question.wrapper": "Какой у неё был покровный лист?"
+  "journal.pages.question.wrapper": "Какой у неё был покровный лист?",
+  "hosts.package.serve-where": "Он работает на {name}.{host}, как только там опубликовано творение с именем {name}. Сам {host} открывает пакет, который отдаётся под именем desktop, если настроен предлагать пакеты.",
+  "hosts.no-install": "В этой оболочке ничего не переключается: инструмент, запускающий пакеты, не загружен. Огоньки показывают, что работает; нажать их нельзя.",
+  "packages.switch-no-trunk": "Здесь ничего не установлено, поэтому переключать нечего"
 }

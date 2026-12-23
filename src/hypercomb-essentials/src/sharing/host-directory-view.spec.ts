@@ -635,7 +635,8 @@ describe('the host directory', () => {
       expect(picksRevisions(below), below).toBe(true)
     }
     const menu = VIEW.slice(VIEW.indexOf('#renderMenu(): void {'), VIEW.indexOf('#lookAtCode(k: number'))
-    expect(menu).toMatch(/if \(this\.#revisionsHere\) item\('revisionsIcon'/)
+    // …and only on a shell that can take one: an item that never presses is not listed.
+    expect(menu).toMatch(/if \(this\.#revisionsHere && recursive\) item\('revisionsIcon'/)
     // The switch and the update are never gated on it.
     expect(menu).not.toMatch(/#revisionsHere.*#(toggle|takeUpdate)/)
     expect(VIEW).toMatch(/readonly #revisionsHere = picksRevisions\(location\.host\)/)

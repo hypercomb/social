@@ -5322,9 +5322,9 @@
   "hosts.package.copied": "복사됨",
   "hosts.package.left-out": "여기서 제외됨: {paths}",
   "hosts.package.held": "포함되지 않고 아직 보육실에서 기다리는 중: {paths}",
-  "hosts.package.serve": "{host}의 루트로 사용",
+  "hosts.package.serve": "{host}에서 {name}(으)로 제공",
   "hosts.package.serve-tip": "{name}의 모든 파일을 {host}(으)로 보낸 뒤, 거기서 내 키로 install:{name}(이)라는 이름을 붙입니다",
-  "hosts.package.no-home": "그 호스트의 루트로 쓰려면 홈 도메인을 지정하세요.",
+  "hosts.package.no-home": "거기서 제공하려면 홈 도메인을 지정하세요.",
   "hosts.package.done": "완료",
   "hosts.package.saving": "저장 중…",
   "hosts.package.unavailable": "이 셸에서는 아직 패키지를 저장할 수 없습니다: 패키지를 만드는 도구를 불러오지 않았습니다.",
@@ -8112,5 +8112,8 @@
   "journal.pages.question.strength": "강도는 어땠나요?",
   "journal.pages.question.timepiece": "얼마나 오래 즐겼나요?",
   "journal.pages.question.vitola": "모양과 크기는요?",
-  "journal.pages.question.wrapper": "래퍼는 무엇이었나요?"
+  "journal.pages.question.wrapper": "래퍼는 무엇이었나요?",
+  "hosts.package.serve-where": "{name}(이)라는 창작물이 그곳에 게시되면 {name}.{host}에서 실행됩니다. {host} 자체는 패키지를 제공하도록 설정되어 있으면 desktop 이름으로 제공되는 패키지를 엽니다.",
+  "hosts.no-install": "이 셸에서는 아무것도 전환할 수 없습니다. 패키지를 실행하는 도구가 로드되지 않았습니다. 불빛은 무엇이 실행 중인지 보여 줄 뿐 눌리지 않습니다.",
+  "packages.switch-no-trunk": "여기에는 설치된 것이 없어 전환할 것이 없습니다"
 }

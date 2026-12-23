@@ -5322,9 +5322,9 @@
   "hosts.package.copied": "已复制",
   "hosts.package.left-out": "未包含在内：{paths}",
   "hosts.package.held": "未合入，仍在育巢中等待：{paths}",
-  "hosts.package.serve": "用作 {host} 的根",
+  "hosts.package.serve": "从 {host} 以 {name} 提供",
   "hosts.package.serve-tip": "把 {name} 的每个文件发送到 {host}，然后用你的密钥在那里将其命名为 install:{name}",
-  "hosts.package.no-home": "请先指定你自己的主机，才能把它用作该主机的根。",
+  "hosts.package.no-home": "请先指定你自己的主机，才能从那里提供它。",
   "hosts.package.done": "完成",
   "hosts.package.saving": "正在保存…",
   "hosts.package.unavailable": "暂时无法在此外壳上保存包：它尚未加载制作包的工具。",
@@ -8112,5 +8112,8 @@
   "journal.pages.question.strength": "劲道如何？",
   "journal.pages.question.timepiece": "抽了多久？",
   "journal.pages.question.vitola": "什么形状和尺寸？",
-  "journal.pages.question.wrapper": "用的是什么茄衣？"
+  "journal.pages.question.wrapper": "用的是什么茄衣？",
+  "hosts.package.serve-where": "名为 {name} 的作品在那里发布后，它就会在 {name}.{host} 运行。如果 {host} 设置为提供软件包，它自身会打开以 desktop 名称提供的那个。",
+  "hosts.no-install": "这个外壳中无法切换任何内容：运行软件包的工具尚未加载。灯只显示正在运行什么，不能按。",
+  "packages.switch-no-trunk": "这里没有安装任何内容，因此没有可切换的内容"
 }

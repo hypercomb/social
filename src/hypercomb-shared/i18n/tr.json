@@ -5322,9 +5322,9 @@
   "hosts.package.copied": "Kopyalandı",
   "hosts.package.left-out": "Ondan dışarıda bırakılanlar: {paths}",
   "hosts.package.held": "Eklenmedi, hâlâ kuluçkada bekliyor: {paths}",
-  "hosts.package.serve": "{host} kökü olarak kullan",
+  "hosts.package.serve": "{host} üzerinden {name} olarak sun",
   "hosts.package.serve-tip": "{name} paketinin her dosyasını {host} sunucusuna gönder, sonra orada anahtarınla install:{name} olarak adlandır",
-  "hosts.package.no-home": "O sunucunun kökü olarak kullanmak için Ana Alan Adı'na ad ver.",
+  "hosts.package.no-home": "Oradan sunmak için Ana Alan Adı'na ad ver.",
   "hosts.package.done": "Bitti",
   "hosts.package.saving": "Kaydediliyor…",
   "hosts.package.unavailable": "Bu kabukta henüz paket kaydedilemiyor: paket oluşturan aracı yüklemedi.",
@@ -8112,5 +8112,8 @@
   "journal.pages.question.strength": "Sertliği nasıldı?",
   "journal.pages.question.timepiece": "Ne kadar sürdü?",
   "journal.pages.question.vitola": "Şekli ve boyutu neydi?",
-  "journal.pages.question.wrapper": "Sargısı neydi?"
+  "journal.pages.question.wrapper": "Sargısı neydi?",
+  "hosts.package.serve-where": "{name} adlı bir eser orada yayımlandığında {name}.{host} adresinde çalışır. {host} adresinin kendisi, paket sunacak şekilde ayarlandıysa desktop adıyla sunulan paketi açar.",
+  "hosts.no-install": "Bu kabukta hiçbir şey açılıp kapatılamaz: paketleri çalıştıran araç yüklenmedi. Işıklar neyin çalıştığını gösterir; basılmazlar.",
+  "packages.switch-no-trunk": "Burada kurulu bir şey yok, bu yüzden açıp kapatılacak bir şey de yok"
 }

@@ -5322,9 +5322,9 @@
   "hosts.package.copied": "Copié",
   "hosts.package.left-out": "Laissés en dehors : {paths}",
   "hosts.package.held": "Non intégrés, toujours en attente dans le couvain : {paths}",
-  "hosts.package.serve": "Utiliser comme racine de {host}",
+  "hosts.package.serve": "Servir depuis {host} sous le nom {name}",
   "hosts.package.serve-tip": "Envoyer chaque fichier de {name} vers {host}, puis le nommer là-bas install:{name} sous votre clé",
-  "hosts.package.no-home": "Nommez votre Domaine principal pour l'utiliser comme racine de cet hôte.",
+  "hosts.package.no-home": "Nommez votre Domaine principal pour le servir depuis là.",
   "hosts.package.done": "Terminé",
   "hosts.package.saving": "Enregistrement…",
   "hosts.package.unavailable": "Un paquet ne peut pas encore être enregistré sur cette interface : elle n'a pas chargé l'outil qui en crée un.",
@@ -8112,5 +8112,8 @@
   "journal.pages.question.strength": "Quelle était sa force ?",
   "journal.pages.question.timepiece": "Combien de temps a-t-il duré ?",
   "journal.pages.question.vitola": "Quelle forme et quelle taille ?",
-  "journal.pages.question.wrapper": "Quelle cape avait-il ?"
+  "journal.pages.question.wrapper": "Quelle cape avait-il ?",
+  "hosts.package.serve-where": "Il s'exécute sur {name}.{host} dès qu'une création nommée {name} y est publiée. {host} lui-même ouvre celui qui est servi sous le nom desktop, s’il est configuré pour proposer des paquets.",
+  "hosts.no-install": "Rien ne se commute dans ce shell : il n'a pas chargé l'outil qui exécute les paquets. Les voyants disent ce qui tourne ; ils ne se pressent pas.",
+  "packages.switch-no-trunk": "Rien n'est installé ici, il n'y a donc rien à commuter"
 }
