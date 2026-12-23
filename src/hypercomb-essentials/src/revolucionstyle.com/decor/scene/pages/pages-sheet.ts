@@ -6,7 +6,7 @@
 // finger tall. Everything takes the whole surface: nothing of the room shows
 // beside it. Colours, type, space and corners are the look's.
 
-import { LOOK, RADIUS, SPACE, TOUCH_MIN_REM, TYPE_FAMILY, elevation, focusRing, fontOf, lookVar, rem } from '../../look/journal-look.js'
+import { LOOK, RADIUS, SPACE, TOUCH_MIN_REM, TYPE_FAMILY, elevation, focusRing, lookVar, rem } from '../../look/journal-look.js'
 import { PAPER_EDGE, paper } from '../../look/surfaces.js'
 
 export const PAGES_CLASS = 'hc-journal-pages'
@@ -15,14 +15,14 @@ export const PAGES_ATTRIBUTE = 'data-journal-pages'
 
 /** The page's own reading sizes, in rem: larger than the desk's, for a hand's distance. */
 export const PAGES_TYPE = Object.freeze({ name: 2.125, answer: 1.5, prose: 1.3125, icon: 0.9375, row: 1.125 })
-/** The side rail's width, in rem. */
-export const PAGES_RAIL_REM = 5
 
 const HOST = '#hc-journal-scene-host'
 const P = `${HOST} .${PAGES_CLASS}`
 const v = lookVar
 const SAFE_BOTTOM = 'max(env(safe-area-inset-bottom,0px),var(--hc-safe-bottom,0px))'
 const SAFE_TOP = 'max(env(safe-area-inset-top,0px),var(--hc-safe-top,0px),var(--hc-inset-top,0px))'
+/** The bar over the page while it is written on. */
+const BAR = '4rem'
 const TOUCH = rem(Math.max(3, TOUCH_MIN_REM))
 const serif = (size: number, line: number, weight = 400, italic = false): string =>
   `${italic ? 'italic ' : ''}${weight} ${size}rem/${line} ${TYPE_FAMILY.serif}`
@@ -45,7 +45,6 @@ ${P}-switch button[aria-selected="true"]{background:${v('plate')};color:${v('ink
 ${P}-body{position:relative;flex:1 1 auto;min-height:0;display:flex}
 ${P}-view{flex:1 1 auto;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 
-${P}-rail{flex:none;width:${rem(PAGES_RAIL_REM)};display:flex;flex-direction:column;gap:${rem(SPACE.sm)};padding:${rem(SPACE.md)} ${rem(SPACE.sm)} ${rem(SPACE.lg)};overflow-y:auto;scrollbar-width:none}
 
 ${P}-icon{display:flex;flex-direction:column;align-items:center;gap:${rem(SPACE.sm)};min-width:0;padding:${rem(SPACE.xs)} 0;text-align:center!important}
 ${P}-icon i{position:relative;display:grid;place-items:center;width:4rem;height:4rem;border-radius:${RADIUS.round};background-color:${v('plate')};background-image:${paper('card')};box-shadow:${PAPER_EDGE},${elevation('rest')};color:${v('inkLoud')}}
@@ -54,10 +53,6 @@ ${P}-icon span{display:block;max-width:100%;font:${sans(PAGES_TYPE.icon, 600)};c
 ${P}-icon:active i{transform:scale(.95)}
 ${P}-icon[data-said] i{box-shadow:inset 0 0 0 .125rem ${v('gilt')},${elevation('rest')}}
 ${P}-icon[data-said] i::after{content:"\\2713";position:absolute;top:-.375rem;inset-inline-end:-.375rem;display:grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;background:${v('accentFill')};color:${v('accentInk')};font:${sans(0.875, 600)}}
-${P}-rail ${`.${PAGES_CLASS}-icon`} i{width:3.25rem;height:3.25rem}
-${P}-rail ${`.${PAGES_CLASS}-icon`} svg{width:2.125rem;height:2.125rem}
-${P}-rail ${`.${PAGES_CLASS}-icon`} span{font:${sans(0.8125, 600)}}
-${P}-rail ${`.${PAGES_CLASS}-icon`}{gap:${rem(SPACE.xs)}}
 
 ${P}-read{padding:${rem(SPACE.sm)} ${rem(SPACE.xl)} ${rem(SPACE.xxxl)} ${rem(SPACE.lg)};cursor:text}
 ${P}-name{margin:0 0 ${rem(SPACE.xl)};padding-bottom:${rem(SPACE.lg)};border-bottom:${rem(SPACE.hair)} solid ${v('hairline')};font:${serif(PAGES_TYPE.name, 1.12, 600)};color:${v('nameRed')};overflow-wrap:anywhere;text-wrap:balance}
@@ -73,9 +68,9 @@ ${P} ${`.${PAGES_CLASS}-press`}{display:flex;align-items:center;justify-content:
 ${P} ${`.${PAGES_CLASS}-press`}[data-main]{background:${v('accentFill')};color:${v('accentInk')}}
 
 ${P}-edit{position:absolute;inset:0;z-index:6;background-color:${v('plate')};background-image:${paper('sheet')}}
-${P}-edit textarea{position:absolute;inset:0;inset-inline-start:var(--hc-writing-rail,4.75rem);width:calc(100% - var(--hc-writing-rail,4.75rem));height:100%;margin:0;padding:${rem(SPACE.lg)} ${rem(SPACE.lg)} 50vh;border:0;outline:0;resize:none;background:transparent;color:${v('inkLoud')};caret-color:${v('nameRed')};font:${serif(PAGES_TYPE.prose, 1.6)};overflow-y:auto}
+${P}-edit textarea{position:absolute;inset:${BAR} 0 0;width:100%;height:calc(100% - ${BAR});margin:0;padding:${rem(SPACE.lg)} ${rem(SPACE.xl)} 50vh;border:0;outline:0;resize:none;background:transparent;color:${v('inkLoud')};caret-color:${v('nameRed')};font:${serif(PAGES_TYPE.prose, 1.6)};overflow-y:auto}
+${P}-edit:has(>.hc-journal-writing-offers:not([hidden])) textarea{height:calc(55% - ${BAR})}
 ${P}-edit textarea:focus-visible{box-shadow:none;outline:none}
-${P}[data-leave] ${`.${PAGES_CLASS}-edit`} textarea{padding-top:4.5rem}
 ${P}-edit textarea::placeholder{color:${v('inkQuiet')};font-style:italic}
 
 ${P}-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:${rem(SPACE.xl)} ${rem(SPACE.sm)};padding:${rem(SPACE.lg)} ${rem(SPACE.md)} ${rem(SPACE.xxxl)};align-content:start}
@@ -114,8 +109,12 @@ ${P}-tabs{flex:none;display:flex;padding:0 0 ${SAFE_BOTTOM};background:${v('plat
 ${P}-tabs button{flex:1 1 0;min-height:3.75rem;text-align:center;font:${sans(1.0625, 600)};color:${v('inkPlain')};border-top:.1875rem solid transparent}
 ${P}-tabs button[aria-selected="true"]{color:${v('nameRed')};border-top-color:${v('nameRed')}}
 ${P}[data-editing] ${`.${PAGES_CLASS}-tabs`},${P}[data-editing] ${`.${PAGES_CLASS}-top`}{display:none}
-${P} .hc-journal-writing-rail button{font:${fontOf('label')}}
-${P} .hc-journal-writing-rail .hc-journal-writing-rail-things button svg{width:2.5rem;height:2.5rem}
+${P} .hc-journal-writing-rail{inset:0 0 auto;width:100%;height:${BAR};flex-direction:row;align-items:center;justify-content:flex-end;padding:0 ${rem(SPACE.md)};border:0;border-bottom:${rem(SPACE.hair)} solid ${v('sunk')}}
+${P}[data-leave] .hc-journal-writing-rail{padding-inline-end:4.25rem}
+${P} .hc-journal-writing-rail .hc-journal-writing-rail-things{display:none}
+${P} .hc-journal-writing-rail .hc-journal-writing-rail-foot{display:flex;flex:1 1 auto;gap:${rem(SPACE.sm)};padding:0;border:0}
+${P} .hc-journal-writing-rail .hc-journal-writing-rail-foot button{min-width:3.25rem;border-radius:${RADIUS.pill};font:${sans(PAGES_TYPE.row, 600)}}
+${P} .hc-journal-writing-rail .hc-journal-writing-rail-foot .hc-journal-writing-rail-done{margin-inline-start:auto;padding-inline:${rem(SPACE.xl)};font:${sans(PAGES_TYPE.row, 600)}}
 ${P} .hc-journal-writing-offers button{font:${sans(PAGES_TYPE.row)}}
 ${HOST}[${PAGES_ATTRIBUTE}] .hc-journal-picker .hc-journal-picker-row .hc-journal-picker-option{min-height:3.25rem;font-size:${PAGES_TYPE.row}rem}
 @media (prefers-reduced-motion:no-preference){${P}-icon i{transition:transform 120ms}}

@@ -6,10 +6,12 @@
 // anymore"). Over the room, taking the whole surface, two tabs:
 //
 //   JOURNAL     the entry, one of three ways:
-//     Page      the full scroll: the words set large to be read, and a few of
-//               the room's things down the side. A press on the words writes.
-//     Icons     a launcher, four across: every thing the room has. A press
-//               opens that thing's own picker.
+//     Page      the full scroll and nothing beside it: the words set large to
+//               be read. No pen is down until the words are pressed.
+//     Icons     a launcher, four across, over the whole surface: every thing
+//               the room has. A press opens that thing's own picker. The
+//               buttons and the page are never up together (jwize 2026-12-23:
+//               "full screen", "mutually exclusive"), nor while it is written.
 //     List      everything there is to add, down one scroll, to be ticked.
 //               Done comes back to the page.
 //   COMMUNITY   everyone's entries, or the chat; whichever was left stands
@@ -25,7 +27,7 @@
 // chat answers from the parts and their choices alone; where the participant
 // has a model of their own, what they type is read by it (`PagesRoom.hear`).
 
-import { AIDS_RAIL_LEAST_REM, WritingAids, aidsRailWide, glyphPicture, type WritingAid, type WritingGlyphPart } from '../writing/writing-aids.js'
+import { WritingAids, glyphPicture, type WritingAid, type WritingGlyphPart } from '../writing/writing-aids.js'
 import { sceneSheet } from '../scene-host.js'
 import { keepStanding, standingKept, standingNow } from './pages-keep.js'
 import {
@@ -57,7 +59,7 @@ export interface PagesRoom {
   readonly place: string
   /** The things in the room, once each, in its order. */
   things(): readonly PagesThing[]
-  /** The writing box's aids, for the rail while words are typed. */
+  /** The writing box's aids: the answers offered while words are typed. */
   aids(): readonly WritingAid[]
   /** The words are here: until then the page is neither shown as empty nor asked about. */
   readonly ready: Promise<void>
@@ -83,8 +85,6 @@ const fold = (text: string): string => text.normalize('NFKD').replace(/[\u0300-\
 /** The most answers shown for one thing before "Show all", and in the chat. */
 const ROWS_FIRST = 6
 const CHAT_ANSWERS = 8
-/** The things beside the page: the first few the room has. The rest are one press away. */
-const RAIL_THINGS = 4
 
 type Attributes = Record<string, string | undefined>
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, part: string, text?: string, attributes: Attributes = {}): HTMLElementTagNameMap[K] {
@@ -101,12 +101,6 @@ function press(part: string, text: string | undefined, act: (event: MouseEvent) 
   button.addEventListener('click', event => { event.stopPropagation(); act(event) })
   return button
 }
-
-/** Four squares: every icon there is. */
-const ALL_GLYPH: readonly WritingGlyphPart[] = [
-  { path: 'M 22 22 L 43 22 L 43 43 L 22 43 Z' }, { path: 'M 57 22 L 78 22 L 78 43 L 57 43 Z' },
-  { path: 'M 22 57 L 43 57 L 43 78 L 22 78 Z' }, { path: 'M 57 57 L 78 57 L 78 78 L 57 78 Z' },
-]
 
 export class JournalPages {
   readonly #room: PagesRoom
@@ -172,7 +166,8 @@ export class JournalPages {
     return true
   }
 
-  /** Write on the page: over all of it, in large type, with the rail beside. */
+  /** Write on the page: over all of it, in large type. The rail is the bar
+   *  over it here (move a line, Done); its icons are the Icons view's. */
   edit(opening?: string): void {
     if (!this.#room.writes || !this.#ready || this.#editing) return
     if (this.#standing.tab !== 'journal' || this.#standing.view !== 'page') this.#stand({ tab: 'journal', view: 'page' })
@@ -202,10 +197,13 @@ export class JournalPages {
     help = new WritingAids(area, box, aids, {
       rail: say('add'), offered: say('answers'), up: say('up'), down: say('down'), done: say('done'),
     }, done)
-    const size = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-    const wide = aidsRailWide(this.#root.clientWidth, size) || AIDS_RAIL_LEAST_REM * size
-    help.stand(wide)
-    area.style.setProperty('--hc-writing-rail', `${wide}px`)
+    help.stand(0)
+    // Written at the foot of the page: that line stays in sight over the answers offered.
+    box.addEventListener('input', () => {
+      if (box.selectionEnd !== box.value.length) return
+      const foot = box.scrollHeight - (parseFloat(getComputedStyle(box).paddingBottom) || 0)
+      box.scrollTop = Math.max(box.scrollTop, foot + 8 - box.clientHeight)
+    })
     box.addEventListener('keydown', event => { if (event.key !== 'Escape') event.stopPropagation() })
     box.addEventListener('blur', done)
     box.focus()
@@ -290,23 +288,12 @@ export class JournalPages {
   // ── the page ────────────────────────────────────────────────────────
 
   #page(): void {
-    if (this.#room.writes) {
-      const rail = make('nav', 'rail', undefined, { 'aria-label': say('add') })
-      rail.append(...this.#room.things().filter(one => one.tells).slice(0, RAIL_THINGS).map(thing => this.#icon(thing)))
-      const all = press('icon', undefined, () => this.#stand({ view: 'icons' }))
-      const plate = document.createElement('i')
-      plate.appendChild(glyphPicture(ALL_GLYPH, ''))
-      all.append(plate, make('span', '', say('all')))
-      rail.append(all)
-      this.#body.append(rail)
-    }
     const view = make('article', 'view')
     const read = make('div', 'read')
     view.append(read)
     view.addEventListener('click', () => { if (!globalThis.getSelection?.()?.toString()) this.edit() })
     this.#body.append(view)
     this.#refresh = () => {
-      this.#mark(this.#body)
       read.replaceChildren(...(this.#ready ? this.#set(this.#room.words()) : []))
     }
     this.#refresh()
