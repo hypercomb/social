@@ -62,6 +62,26 @@ describe('the journal at phone width', () => {
     expect(q('read')).toBeNull()
   })
 
+  it('shows the page or the buttons, never both, and puts no pen down until the words are pressed', async () => {
+    const at = room()
+    at.said = 'Robusto One'
+    pages = new JournalPages(at)
+    await settle()
+    const boxes = (): number => document.querySelectorAll('.hc-journal-pages textarea').length
+    expect(document.querySelectorAll('.hc-journal-pages-icon')).toHaveLength(0)
+    expect(boxes()).toBe(0)
+    tab('icons')
+    expect(document.querySelectorAll('.hc-journal-pages-icon')).toHaveLength(4)
+    expect(q('read')).toBeNull()
+    tab('page')
+    expect(document.querySelectorAll('.hc-journal-pages-icon')).toHaveLength(0)
+    expect(boxes()).toBe(0)
+    expect(document.activeElement?.tagName).not.toBe('TEXTAREA')
+    q('read')!.click()
+    expect(boxes()).toBe(1)
+    expect(document.activeElement?.tagName).toBe('TEXTAREA')
+  })
+
   it('neither calls the page empty nor asks about it before its words are here', async () => {
     let here = (): void => undefined
     const at = room({ ready: new Promise<void>(done => { here = done }) })
@@ -168,7 +188,6 @@ describe('the journal at phone width', () => {
 
   it('a reader who may not write is offered nothing to add', async () => {
     pages = new JournalPages(room({ writes: false }))
-    expect(q('rail')).toBeNull()
     expect(q('read')!.querySelector('button')).toBeNull()
     tab('community'); await settle()
     expect(q('strip')).toBeNull()

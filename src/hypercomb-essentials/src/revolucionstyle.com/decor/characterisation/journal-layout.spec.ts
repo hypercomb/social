@@ -374,13 +374,12 @@ describe('the writing box', () => {
     onSurface(world, { width: 1440, height: 900 })
   })
 
-  it('on a phone the page is written on in large type beside the rail, and what was written is on it when put down (D-47)', async () => {
+  it('on a phone the page is written on in large type over all of it, and what was written is on it when put down (D-47)', async () => {
     const { world, stage } = await sceneAt({ width: 375, height: 812 }, { width: 324, height: 44 })
     stage.press('scroll', 'write')
     await settle()
     const box = pageBox(world)!
-    const rail = world.host!.querySelector<HTMLElement>('.hc-journal-pages-edit .hc-journal-writing-rail')
-    expect(rail, 'no rail beside the page').toBeTruthy()
+    expect(world.host!.querySelectorAll('.hc-journal-pages-icon'), 'buttons beside the page').toHaveLength(0)
     box.value = 'Padron 1964'
     box.blur()
     await settle()
