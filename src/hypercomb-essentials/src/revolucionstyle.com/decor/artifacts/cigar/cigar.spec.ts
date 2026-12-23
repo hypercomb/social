@@ -1,0 +1,1265 @@
+// revolucionstyle.com/decor/artifacts/cigar/cigar.spec.ts
+//
+// THE CIGAR, AS AN ARTIFACT DIRECTORY (plan 5.1), and as the pilot of
+// Stage 1B (W1-21). It states what the contract asks (a role, a schema, a
+// still, fixtures, its words by key) and conforms: made, stepped, set to
+// every fixture and back and let go twice, with a lent library that only
+// writes down what it was asked. Its props are a vitola, a leaf shade and the
+// band's word; it is shown again, not made again, when the entry's cigar
+// changes; its settings come from its own tile's document. The 2026-12-05
+// look rules hold (a flat ash end, the Hypercomb band, the Revolución second
+// band), the smoke crosses to the right and never sinks onto the sheet,
+// keeps the header at 3:1, and holds still when less motion is asked for.
+// Every colour is the look's. Its bee offers the word and imports none of
+// the cigar's code; nothing in the directory reaches into another artifact.
+//
+// What it looks like is proved by stills (the W1-21 report), not here.
+
+import { readdirSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DECOR_REGISTRY_KEY, DecorRegistry, conformDecor, decorDefaults, decorRole, type DecorContext, type DecorValue } from '../../kit/decor.js'
+import type { DecorScene } from '../../kit/scene.js'
+import { readSettingsDocument, settingsDocumentText } from '../../kit/settings/decor-settings.js'
+import { EVENING_LOOK, LOOK, contrast, lookWith, luminance, mix, type Look } from '../../look/journal-look.js'
+import { makeCigarRecord } from '../../../cigar/cigar-record.js'
+import { CIGAR_BAND_MAX, CIGAR_BAND_WORD, CIGAR_BESIDE, CIGAR_KEYS, CIGAR_SCHEMA, CIGAR_WARM_STEPS, cigarDecor, type CigarInstance, type CigarProps } from './cigar-decor.js'
+import { CIGAR_CHOSEN_WORDS, followChosenCigar, type CigarChosen } from './cigar-chosen.js'
+import { HOUSE_BAND_WIDTH, HOUSE_NAME, bandWordAt } from '../../kit/parts/band/band.js'
+import { CIGAR_VITOLAS as FORM_VITOLAS, cigarHeadLength, cigarLength, cigarRadius, cigarRadiusAt } from '../../../cigar/cigar-form.js'
+import {
+  CIGAR_ROOM_ACROSS, CIGAR_ROOM_LIT, CIGAR_SHADES, CIGAR_TIP, CIGAR_VITOLAS, CIGAR_VITOLA_SIZES, ashProfile, bandProfile, bodyProfile, cigarExtent, cigarMeasure, isCigarShade, isCigarVitola,
+  leafSurface, radiusAt,
+} from './cigar-shapes.js'
+import { CIGAR_SMOKE, CigarSmoke, reachOf, smokeCapacity, smokeCeiling, smokeLaid, smokeMost } from './cigar-smoke.js'
+import { cigarFixtures } from './cigar.fixtures.js'
+import WORDS from './words/words.json'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const ARTIFACTS = resolve(here, '..')
+const BEE_KEY = '@revolucionstyle.com/CigarDecorDrone'
+// A cigar is made in jsdom by painting its pictures as numbers: seconds, not
+// milliseconds, on a busy machine.
+vi.setConfig({ testTimeout: 120_000 })
+
+const LOCALES = ['en', 'ja', 'zh', 'es', 'ar', 'pt', 'fr', 'de', 'ko', 'ru', 'hi', 'id', 'tr', 'it'] as const
+
+// ── lent libraries that only write down what they were asked ──────────
+
+/** Every word painted on any canvas, in order. */
+let painted: string[] = []
+
+/** A canvas brush for jsdom, which has canvases and no brush: it answers
+ *  every call, keeps every word, and hands back blank pixels. */
+function brush(width: number, height: number): unknown {
+  const kept: Record<string | symbol, unknown> = {
+    canvas: { width, height },
+    measureText: (text: string) => ({ width: [...text].length * Number(/(\d+(?:\.\d+)?)px/.exec(String(kept['font']))?.[1] ?? 10) * 0.6 }),
+    fillText: (text: string) => { painted.push(text) },
+    createImageData: (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    getImageData: (_x: number, _y: number, w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+    createPattern: () => ({}),
+    font: '10px serif',
+  }
+  return new Proxy(kept, {
+    get: (target, key) => (key in target ? target[key] : () => undefined),
+    set: (target, key, value) => { target[key] = value; return true },
+  })
+}
+
+class Point3 {
+  x = 0; y = 0; z = 0
+  set(x: number, y: number, z: number): this { this.x = x; this.y = y; this.z = z; return this }
+}
+class Node3D {
+  eventMode = 'auto'
+  visible = true
+  parent: Node3D | null = null
+  readonly children: Node3D[] = []
+  readonly position = new Point3()
+  readonly rotation = new Point3()
+  readonly scale = new Point3().set(1, 1, 1)
+  destroyed = 0
+  constructor(options: { parent?: Node3D } = {}) { options.parent?.addChild(this) }
+  addChild(child: Node3D): Node3D { child.removeFromParent(); child.parent = this; this.children.push(child); return child }
+  removeFromParent(): void {
+    if (!this.parent) return
+    this.parent.children.splice(this.parent.children.indexOf(this), 1)
+    this.parent = null
+  }
+  /** Where a point of this node is in the world: each node's scale, its
+   *  turn (about x, then y, then z) and its offset, from this one out, as a
+   *  frame stands what it holds (W2-DESK: offsets alone never tested the
+   *  cigar's own sums for a frame that scales and turns it). */
+  toGlobal(point: { x: number; y: number; z: number }, out = new Point3()): Point3 {
+    let { x, y, z } = point
+    for (let at: Node3D | null = this; at; at = at.parent) {
+      x *= at.scale.x; y *= at.scale.y; z *= at.scale.z
+      let c = Math.cos(at.rotation.x), s = Math.sin(at.rotation.x)
+      ;[y, z] = [y * c - z * s, y * s + z * c]
+      c = Math.cos(at.rotation.y); s = Math.sin(at.rotation.y)
+      ;[x, z] = [x * c + z * s, z * c - x * s]
+      c = Math.cos(at.rotation.z); s = Math.sin(at.rotation.z)
+      ;[x, y] = [x * c - y * s, x * s + y * c]
+      x += at.position.x; y += at.position.y; z += at.position.z
+    }
+    return out.set(x, y, z)
+  }
+  destroy(options?: { children?: boolean }): void {
+    this.destroyed++
+    if (options?.children) for (const child of [...this.children]) child.destroy(options)
+  }
+}
+class Geometry3D {
+  destroyed = 0
+  constructor(readonly arrays: { positions: Float32Array; indices: Uint32Array }) {}
+  destroy(): void { this.destroyed++ }
+}
+class Made {
+  destroyed = 0
+  emissive?: { strength: number }
+  baseColor?: number
+  constructor(readonly options: Record<string, unknown> = {}) {
+    for (const group of ['sheen', 'clearcoat', 'specular']) {
+      if (options[group] !== undefined) (this as unknown as Record<string, unknown>)[group] = options[group]
+    }
+    if (options['emissive']) this.emissive = { ...(options['emissive'] as { strength: number }) }
+    this.baseColor = options['baseColor'] as number | undefined
+  }
+  clone(options: Record<string, unknown> = {}): Made {
+    const kept = Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined))
+    return new (this.constructor as new (options: Record<string, unknown>) => Made)({ ...this.options, ...kept })
+  }
+  destroy(): void { this.destroyed++ }
+}
+class Material3D extends Made {}
+class PhongMaterial extends Made {}
+/** What the light kit lays a contact shadow with: a flat quad, unlit. */
+class FlatMaterial extends Made {}
+class PlaneGeometry extends Geometry3D {
+  constructor(readonly options: { width: number; height: number }) {
+    const x = options.width / 2, y = options.height / 2
+    super({ positions: new Float32Array([-x, y, 0, x, y, 0, -x, -y, 0, x, -y, 0]), indices: new Uint32Array([0, 2, 1, 1, 2, 3]) })
+  }
+}
+class Mesh3D extends Node3D {
+  geometry: Geometry3D
+  material: Made
+  constructor(options: { geometry: Geometry3D; material: Made; parent?: Node3D; eventMode?: string; castShadow?: boolean; receiveShadow?: boolean }) {
+    super(options)
+    this.geometry = options.geometry
+    this.material = options.material
+    this.eventMode = options.eventMode ?? 'auto'
+  }
+}
+class PointLight extends Node3D {
+  intensity: number
+  constructor(options: { intensity?: number; parent?: Node3D }) { super(options); this.intensity = options.intensity ?? 1 }
+}
+interface Mote { x: number; y: number; z: number; size: number; colour: number; alpha: number }
+class ParticleContainer3D extends Node3D {
+  readonly capacity: number
+  readonly blendMode: string
+  readonly motes = new Map<number, Mote>()
+  uploads = 0
+  constructor(options: { capacity: number; blendMode: string; parent?: Node3D }) {
+    super(options)
+    this.capacity = options.capacity
+    this.blendMode = options.blendMode
+  }
+  setParticleAt(i: number, x: number, y: number, z: number, size: number, _spin: number, colour: number, alpha: number): void {
+    this.motes.set(i, { x, y, z, size, colour, alpha })
+  }
+  upload(): void { this.uploads++ }
+}
+class Texture {
+  destroyed = 0
+  readonly source: { update?(): void }
+  constructor(options: { source: { update?(): void } }) { this.source = options.source }
+  destroy(): void { this.destroyed++ }
+}
+class CanvasSource { updates = 0; constructor(readonly options: Record<string, unknown>) {} update(): void { this.updates++ } }
+class BufferImageSource {
+  readonly resource: unknown
+  constructor(readonly options: Record<string, unknown>) { this.resource = options['resource'] }
+}
+class Matrix {
+  constructor(public a = 1, public b = 0, public c = 0, public d = 1, public tx = 0, public ty = 0) {}
+  scale(x: number, y: number): this { this.a *= x; this.d *= y; return this }
+}
+
+const lent = {
+  pixi: { Texture, CanvasSource, BufferImageSource, Matrix },
+  p3d: { Container3D: Node3D, Mesh3D, Geometry3D, PlaneGeometry, Material3D, PhongMaterial, FlatMaterial, PointLight, ParticleContainer3D, Vector3: Point3 },
+} as unknown as DecorContext
+
+/** The scene handle as far as the cigar asks: the look, the tier, calm, being
+ *  told of a change, the entry's words and the store's bytes by signature. */
+function standInScene(over: Partial<DecorScene> = {}, resources: Record<string, Uint8Array> = {}) {
+  const listeners = new Set<() => void>()
+  const watchers = new Set<(word: string) => void>()
+  const held = new Map<string, DecorValue[]>()
+  const fields: Record<string, unknown> = { version: 2, word: 'cigar', anchor: 'beside-header', level: 0, tier: 'high', calm: false, look: LOOK, ...over }
+  const scene = {
+    get version() { return fields['version'] },
+    get word() { return fields['word'] },
+    get anchor() { return fields['anchor'] },
+    get level() { return fields['level'] },
+    get tier() { return fields['tier'] },
+    get calm() { return fields['calm'] },
+    get look() { return fields['look'] },
+    get headerSpan() { return fields['headerSpan'] },
+    get seat() { return fields['seat'] },
+    t: (key: string) => key,
+    watch: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) },
+    resource: async (sig: string) => (resources[sig] ? new Blob([resources[sig] as BlobPart]) : null),
+    draft: {
+      read: (word: string) => held.get(word) ?? [],
+      add: (word: string, value: DecorValue) => { held.set(word, [...(held.get(word) ?? []), value]); for (const w of watchers) w(word) },
+      remove: () => {},
+      set: (word: string, values: readonly DecorValue[]) => { held.set(word, [...values]); for (const w of watchers) w(word) },
+      watch: (listener: (word: string) => void) => { watchers.add(listener); return () => watchers.delete(listener) },
+    },
+  } as unknown as DecorScene
+  return {
+    scene,
+    listeners,
+    watchers,
+    change(next: Partial<Record<'calm' | 'look' | 'tier', unknown>>) { Object.assign(fields, next); for (const listener of listeners) listener() },
+  }
+}
+
+const make = (props?: Partial<CigarProps>, context: DecorContext = lent): CigarInstance =>
+  cigarDecor.make(context, { ...decorDefaults(CIGAR_SCHEMA), ...props }) as CigarInstance
+
+/** Every mesh under a node, depth first. */
+const meshes = (node: unknown): Mesh3D[] => {
+  const out: Mesh3D[] = []
+  const walk = (at: Node3D): void => { if (at instanceof Mesh3D) out.push(at); for (const child of at.children) walk(child) }
+  walk(node as Node3D)
+  return out
+}
+const cloudOf = (made: CigarInstance): ParticleContainer3D =>
+  (made.node as unknown as Node3D).children.find(child => child instanceof ParticleContainer3D && child.blendMode === 'normal') as ParticleContainer3D
+
+/** Let the promises of a record's reading settle. */
+const settle = async (): Promise<void> => { for (let i = 0; i < 20; i++) await new Promise(done => setTimeout(done, 0)) }
+
+beforeEach(() => {
+  painted = []
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
+    return kind === '2d' ? brush(this.width, this.height) as never : null
+  } as never)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+// ── the artifact ──────────────────────────────────────────────────────
+
+describe('the cigar', () => {
+  it('states its role, its schema, its still and its words, and conforms with its fixtures', () => {
+    expect(cigarDecor.name).toBe('cigar')
+    expect(cigarDecor.role).toBe('beside-header')
+    expect(Object.keys(cigarDecor.schema)).toEqual(['vitola', 'shade', 'band', 'lit', 'maker'])
+    expect(cigarDecor.still).toEqual({ at: 4 })
+    expect(cigarDecor.labelKey).toBe(CIGAR_KEYS.label)
+    expect(cigarDecor.hintKey).toBe(CIGAR_KEYS.hint)
+    expect(cigarFixtures.length).toBeGreaterThan(3)
+    expect(conformDecor(cigarDecor, cigarFixtures)).toEqual([])
+  })
+
+  it('is made, stepped, set to every fixture and back, and let go twice, when lent the libraries', () => {
+    expect(conformDecor(cigarDecor, cigarFixtures, { context: lent })).toEqual([])
+    const { scene } = standInScene({ tier: 'low' })
+    expect(conformDecor(cigarDecor, cigarFixtures, { context: { ...lent, scene } })).toEqual([])
+  }, 180_000)
+
+  // Re-pinned for the closing pass: a press on the cigar chooses which one it is.
+  it('reads as it always has, in English, from its own words', () => {
+    expect(cigarDecor.label).toBe('a lit cigar')
+    expect(cigarDecor.hint).toBe('Press the cigar to choose which one you are smoking. Press the ash to knock it off.')
+    expect(cigarDecor.aspect).toBeUndefined()
+  })
+
+  it('has its words in all fourteen languages, every key under journal., none left in English', () => {
+    const words = WORDS as Record<string, Record<string, string>>
+    expect(Object.keys(words).sort()).toEqual([...LOCALES].sort())
+    const keys = Object.keys(words['en']!).sort()
+    expect(keys).toEqual(Object.values(CIGAR_KEYS).sort())
+    for (const locale of LOCALES) {
+      expect(Object.keys(words[locale]!).sort(), locale).toEqual(keys)
+      for (const key of keys) {
+        expect(key.startsWith('journal.')).toBe(true)
+        expect(words[locale]![key]!.trim().length, `${locale} ${key}`).toBeGreaterThan(0)
+        if (locale !== 'en') expect(words[locale]![key], `${locale} ${key}`).not.toBe(words['en']![key])
+      }
+    }
+  })
+})
+
+// ── what it varies by ─────────────────────────────────────────────────
+
+describe('its props', () => {
+  it('knows every vitola the vitola seal names and every shade of leaf the look has', () => {
+    expect(CIGAR_SCHEMA.vitola.options).toEqual(CIGAR_VITOLAS)
+    expect(CIGAR_SCHEMA.shade.options).toEqual(CIGAR_SHADES)
+    for (const vitola of CIGAR_VITOLAS) {
+      expect(isCigarVitola(vitola)).toBe(true)
+      const measure = cigarMeasure(vitola)
+      expect(measure.end - measure.head).toBeGreaterThan(5)
+      expect(measure.radius).toBeGreaterThan(0.4)
+    }
+    for (const shade of CIGAR_SHADES) expect(isCigarShade(shade)).toBe(true)
+    expect(isCigarVitola('cohiba')).toBe(false)
+  })
+
+  it('tells a churchill, a robusto and a petit corona apart by their measure', () => {
+    const [churchill, robusto, petit] = (['churchill', 'robusto', 'petit-corona'] as const).map(vitola => cigarMeasure(vitola))
+    expect(churchill!.end - churchill!.head).toBeGreaterThan(robusto!.end - robusto!.head)
+    expect(robusto!.end - robusto!.head).toBeGreaterThan(petit!.end - petit!.head)
+    expect(robusto!.radius).toBeGreaterThan(petit!.radius)
+    expect(CIGAR_VITOLA_SIZES.torpedo.taper).toBeGreaterThan(0)
+    expect(cigarMeasure('torpedo').pointed).toBe(true)
+  })
+
+  it('is set to another vitola, shade and band without being made again', () => {
+    const made = make()
+    made.update(1 / 60, 0)
+    const node = made.node
+    const before = made.extent
+    // The leaf is the largest shape it has.
+    const leaf = meshes(node).reduce((most, mesh) => (mesh.geometry.arrays.positions.length > most.geometry.arrays.positions.length ? mesh : most))
+    const leafMaterial = leaf.material
+    painted = []
+    made.set({ vitola: 'churchill', shade: 'maduro', band: 'Diario' })
+    expect(made.node).toBe(node)
+    expect(made.showing).toEqual({ vitola: 'churchill', shade: 'maduro', band: 'Diario', lit: true, maker: '' })
+    expect(made.extent).toEqual(cigarExtent(cigarMeasure('churchill')))
+    expect(made.extent.x).toBeGreaterThan(before.x)
+    expect(leaf.material).not.toBe(leafMaterial)
+    expect(painted.join('')).toContain('DIARIODIARIO')
+    made.dispose()
+  })
+
+  it('refuses a band word longer than the band, and keeps the one it shows', () => {
+    const made = make({ band: 'MINE' })
+    made.set({ band: 'X'.repeat(CIGAR_BAND_MAX + 1) })
+    expect(made.showing.band).toBe('MINE')
+    made.dispose()
+  })
+
+  it('reads its settings from its own tile\'s document', () => {
+    const text = settingsDocumentText('cigar', { vitola: 'petit-corona', shade: 'claro', band: 'CASA' })
+    const read = readSettingsDocument(text, cigarDecor)
+    expect(read.mine).toBe(true)
+    expect(read.read.refused).toEqual([])
+    const made = make(read.read.props as CigarProps)
+    expect(made.showing).toEqual({ vitola: 'petit-corona', shade: 'claro', band: 'CASA', lit: true, maker: '' })
+    made.dispose()
+    // Another artifact's document leaves it as it comes.
+    const theirs = readSettingsDocument(settingsDocumentText('ashtray', { vitola: 'churchill' }), cigarDecor)
+    expect(theirs.mine).toBe(false)
+    expect(theirs.read.props.vitola).toBe(CIGAR_SCHEMA.vitola.default)
+  })
+})
+
+// ── the cigar that was chosen ─────────────────────────────────────────
+
+describe('the cigar that was chosen', () => {
+  it('is the entry\'s: a seal\'s answer at once, the record over it when it comes', async () => {
+    const made = await makeCigarRecord({ brand: 'Padrón', line: '1964 Anniversary', vitola: 'Churchill', wrapper: 'Maduro' })
+    if (!made.ok) throw new Error(made.refusal.code)
+    const { scene } = standInScene({}, { [made.sig]: made.bytes })
+    const seen: CigarChosen[] = []
+    const stop = followChosenCigar(scene, chosen => seen.push(chosen))
+    expect(seen).toEqual([{}])
+
+    scene.draft.set(CIGAR_CHOSEN_WORDS.vitola, ['Petit Corona'])
+    expect(seen.at(-1)).toEqual({ vitola: 'petit-corona' })
+
+    scene.draft.set(CIGAR_CHOSEN_WORDS.cigar, [made.sig])
+    await settle()
+    expect(seen.at(-1)).toEqual({ vitola: 'churchill', shade: 'maduro' })
+
+    // A word it has no shape for changes nothing.
+    const count = seen.length
+    scene.draft.set(CIGAR_CHOSEN_WORDS.wrapper, ['plaid'])
+    expect(seen.length).toBe(count)
+
+    stop()
+    scene.draft.set(CIGAR_CHOSEN_WORDS.vitola, ['robusto'])
+    expect(seen.length).toBe(count)
+  })
+
+  it('is shown again, not made again, when the entry\'s cigar changes', async () => {
+    const record = await makeCigarRecord({ brand: 'Arturo Fuente', vitola: 'Torpedo', wrapper: 'Oscuro' })
+    if (!record.ok) throw new Error(record.refusal.code)
+    const { scene, watchers } = standInScene({}, { [record.sig]: record.bytes })
+    const made = make({ vitola: 'robusto', shade: 'habano' }, { ...lent, scene })
+    const node = made.node
+    expect(made.showing.vitola).toBe('robusto')
+    scene.draft.set(CIGAR_CHOSEN_WORDS.cigar, [record.sig])
+    await settle()
+    expect(made.node).toBe(node)
+    expect(made.showing).toMatchObject({ vitola: 'torpedo', shade: 'oscuro', band: CIGAR_BAND_WORD })
+    expect(made.measure.pointed).toBe(true)
+    // The settings still say robusto; the entry wins.
+    made.set({ vitola: 'lancero' })
+    expect(made.showing.vitola).toBe('torpedo')
+    made.dispose()
+    expect(watchers.size).toBe(0)
+  })
+
+  it('keeps the record of the cigar chosen now when an older read finishes after it', async () => {
+    const first = await makeCigarRecord({ brand: 'Padrón', vitola: 'Churchill', wrapper: 'Maduro' })
+    const second = await makeCigarRecord({ brand: 'Arturo Fuente', vitola: 'Torpedo', wrapper: 'Claro' })
+    if (!first.ok || !second.ok) throw new Error('no record')
+    // The store answers when it is told to, so the reads finish out of order.
+    const pending = new Map<string, (blob: Blob | null) => void>()
+    const { scene } = standInScene()
+    ;(scene as unknown as { resource: (sig: string) => Promise<Blob | null> }).resource =
+      sig => new Promise(done => pending.set(sig, done))
+    const seen: CigarChosen[] = []
+    const stop = followChosenCigar(scene, chosen => seen.push(chosen))
+
+    scene.draft.set(CIGAR_CHOSEN_WORDS.cigar, [first.sig])
+    scene.draft.set(CIGAR_CHOSEN_WORDS.cigar, [second.sig])
+    expect([...pending.keys()]).toEqual([first.sig, second.sig])
+    // The cigar chosen now arrives first; the one before it, after.
+    pending.get(second.sig)!(new Blob([second.bytes as BlobPart]))
+    await settle()
+    expect(seen.at(-1)).toEqual({ vitola: 'torpedo', shade: 'claro' })
+    pending.get(first.sig)!(new Blob([first.bytes as BlobPart]))
+    await settle()
+    expect(seen.at(-1)).toEqual({ vitola: 'torpedo', shade: 'claro' })
+    // And still the chosen one's, when anything else is said after.
+    scene.draft.set(CIGAR_CHOSEN_WORDS.wrapper, ['Maduro'])
+    expect(seen.at(-1)).toEqual({ vitola: 'torpedo', shade: 'claro' })
+    stop()
+  })
+})
+
+// ── what a press does, by name ────────────────────────────────────────
+
+describe('what a press does, by name', () => {
+  /** Every point light under a node: the ember's glow. */
+  const glowOf = (made: CigarInstance): PointLight => {
+    const found: PointLight[] = []
+    const walk = (at: Node3D): void => { if (at instanceof PointLight) found.push(at); for (const child of at.children) walk(child) }
+    walk(made.node as unknown as Node3D)
+    return found[0]!
+  }
+  const act = (made: CigarInstance, key: string) => made.acts.find(each => each.key === key)!
+
+  // Re-pinned for the closing pass: a press on a cigar standing in the room
+  // also asks which cigar it is (the humidor's drawer, in place), a third act.
+  it('names its gestures, each with its own words: take a puff, knock off the ash, choose the cigar', () => {
+    const made = make()
+    expect(made.acts.map(each => each.key)).toEqual([CIGAR_KEYS.draw, CIGAR_KEYS.knock, CIGAR_KEYS.choose])
+    expect(made.acts.map(each => each.label)).toEqual(['Take a puff', 'Knock off the ash', 'Choose the cigar'])
+    const words = WORDS as Record<string, Record<string, string>>
+    for (const locale of LOCALES) for (const each of made.acts) expect(words[locale]![each.key], `${locale} ${each.key}`).toBeTruthy()
+    made.dispose()
+  })
+
+  it('takes a puff without a press landing anywhere: the ember flares', () => {
+    const made = make()
+    for (let i = 0; i < 180; i++) made.update(1 / 60, i / 60)
+    const resting = glowOf(made).intensity
+    expect(act(made, CIGAR_KEYS.draw).ready()).toBe(true)
+    act(made, CIGAR_KEYS.draw).run()
+    made.update(1 / 60, 3)
+    expect(glowOf(made).intensity).toBeGreaterThan(resting + 3)
+    made.dispose()
+  })
+
+  it('knocks off the ash without a press landing on it, and offers it again only once the ash has grown back', () => {
+    const made = make()
+    made.update(1 / 60, 0)
+    const knock = act(made, CIGAR_KEYS.knock)
+    expect(knock.ready()).toBe(true)
+    knock.run()
+    expect(knock.ready()).toBe(false)
+    // Knocked again too soon, nothing happens; it is a puff that is offered.
+    knock.run()
+    expect(knock.ready()).toBe(false)
+    // The ash grows back on its own, about a minute's burning.
+    let seconds = 0
+    while (!knock.ready() && seconds < 120) { made.update(0.05, seconds); seconds += 0.05 }
+    expect(knock.ready()).toBe(true)
+    expect(seconds).toBeGreaterThan(5)
+    made.dispose()
+    expect(knock.ready()).toBe(false)
+  })
+
+  it('does what a press on the part does: on the ash it knocks it off, anywhere else it is a puff', () => {
+    const made = make()
+    made.update(1 / 60, 0)
+    const knock = act(made, CIGAR_KEYS.knock)
+    // The ash is the mesh the knocked-off piece wears the material of.
+    const all = meshes(made.node)
+    const ashMesh = all.find(mesh => all.some(other => other !== mesh && other.material === mesh.material && other.visible === false))!
+    made.tap?.(made.node)
+    expect(knock.ready()).toBe(true)
+    made.tap?.(ashMesh as never)
+    expect(knock.ready()).toBe(false)
+    made.dispose()
+  })
+
+  it('names its depth, the humidor, and its press stays its own puff (W3-R20)', () => {
+    // The depth shows the humidor on the cigar's own tile. A press does not
+    // step in yet: at a depth there is no sheet for the humidor's choice to
+    // land on, so the room's press stays a puff until the scene carries the
+    // entry's page down with it.
+    expect(cigarDecor.depth).toBe('humidor')
+    const enter = vi.fn(() => true)
+    const room = make(undefined, { ...lent, scene: Object.assign(standInScene().scene, { enter }) })
+    room.tap?.(room.node)
+    expect(enter).not.toHaveBeenCalled()
+    room.dispose()
+  })
+})
+
+// ── the look rules of 2026-12-05 ──────────────────────────────────────
+
+describe('the look rules of 2026-12-05', () => {
+  it('the ash end is flat: its face is no deeper than a twentieth of its width, for every vitola', () => {
+    for (const vitola of CIGAR_VITOLAS) {
+      const measure = cigarMeasure(vitola)
+      const rings = ashProfile(measure)
+      const wide = rings[0]!.r
+      // The face: every ring from where the side turns in, to the middle.
+      const face = rings.slice(rings.findIndex(ring => ring.r < wide * 0.97))
+      const xs = face.map(ring => ring.x)
+      expect(Math.max(...xs) - Math.min(...xs), vitola).toBeLessThan(wide * 2 / 20)
+      expect(face.at(-1)!.r).toBe(0)
+      // Not a point, not a dome: the side runs full width nearly to the end.
+      expect(rings.filter(ring => ring.r >= wide * 0.99).at(-1)!.x).toBeGreaterThan(measure.ash - 0.1)
+    }
+  })
+
+  it('a pointed head comes to a point: a cone from a small round tip, never a bullet nose', () => {
+    for (const vitola of CIGAR_VITOLAS.filter(name => cigarMeasure(name).pointed)) {
+      const measure = cigarMeasure(vitola)
+      const profile = bodyProfile(measure)
+      const at = (x: number): number => {
+        for (let i = 1; i < profile.length; i++) {
+          const a = profile[i - 1]!, b = profile[i]!
+          if (x <= b.x) return a.r + (b.r - a.r) * (b.x === a.x ? 1 : (x - a.x) / (b.x - a.x))
+        }
+        return profile.at(-1)!.r
+      }
+      const R = measure.radius
+      // Closed at the very end, and only a little round there.
+      expect(profile[0]!.r, vitola).toBe(0)
+      expect(at(measure.head), vitola).toBeLessThanOrEqual(CIGAR_TIP * R * 1.25)
+      // A quarter of the way along its taper it is still under half the roll.
+      expect(at(measure.head + measure.cap * 0.25), vitola).toBeLessThan(0.5 * R)
+      expect(at(measure.head + measure.cap * 0.5), vitola).toBeLessThan(0.75 * R)
+      // It leaves its tip at a point's angle however short its taper: three
+      // millimetres in, a belicoso is as narrow as a torpedo, not a dome.
+      expect(at(measure.head + 0.3), vitola).toBeLessThan(0.32 * R)
+      // And it meets the roll at the taper's end.
+      expect(at(measure.head + measure.cap), vitola).toBeCloseTo(radiusAt(measure, measure.head + measure.cap), 6)
+    }
+  })
+
+  it('sets the band\'s word where it is seen: on the band\'s face beside the seal, whole, for every word the band takes', () => {
+    const ctx = brush(1024, 304) as Parameters<typeof bandWordAt>[0]
+    const seal = (304 * 0.34 + 12) * Math.cos(Math.PI / 6)
+    for (const word of [CIGAR_BAND_WORD, 'DIARIO', 'X', 'Y'.repeat(CIGAR_BAND_MAX), 'CIGAR JOURNALS']) {
+      const set = bandWordAt(ctx, 1024, 304, word)
+      // Beside the seal, never under it, and within an eighth and a half of
+      // a turn of the band's middle, which faces whoever is looking.
+      expect(set.offset - set.strip / 2, word).toBeGreaterThanOrEqual(seal)
+      expect(set.offset + set.strip / 2, word).toBeLessThanOrEqual(1024 * 0.16)
+      // Whole, between the band's inner rules, and large enough to read.
+      expect(set.run, word).toBeLessThanOrEqual(304 - 72 + 1e-6)
+      expect(set.size, word).toBeGreaterThan(12)
+      expect(set.advances.length, word).toBe([...word].length)
+    }
+    // The word as it comes is set at its full size.
+    expect(bandWordAt(ctx, 1024, 304, CIGAR_BAND_WORD).size).toBeGreaterThan(30)
+  })
+
+  it('wears the Hypercomb band and the Revolución second band', () => {
+    const made = make()
+    // The band's word is set letter by letter, either side of the seal.
+    expect(painted.join('')).toContain(CIGAR_BAND_WORD + CIGAR_BAND_WORD)
+    expect(painted).toContain(HOUSE_NAME)
+    expect(HOUSE_NAME).toBe('REVOLUCIÓN')
+    const measure = made.measure
+    expect(measure.second.from).toBeGreaterThan(measure.band.to)
+    expect(measure.second.to - measure.second.from).toBeLessThan(measure.band.to - measure.band.from)
+    // The bands sit near the head, the ash at the foot.
+    expect(measure.band.from - measure.head).toBeLessThan((measure.end - measure.head) / 3)
+    made.dispose()
+  })
+})
+
+// ── one cigar, one form, one band (W3-R11) ────────────────────────────
+
+describe('one cigar, one form, one band', () => {
+  it('is the one form\'s cigar: every vitola the form has, its length and gauge the trade\'s, its outline the form\'s', () => {
+    expect(CIGAR_VITOLAS).toEqual(FORM_VITOLAS)
+    // The sizes the old private table had wrong are the trade's now.
+    expect([CIGAR_VITOLA_SIZES.toro.ring, CIGAR_VITOLA_SIZES.panatela.ring, CIGAR_VITOLA_SIZES.churchill.ring]).toEqual([50, 38, 47])
+    for (const vitola of CIGAR_VITOLAS) {
+      const whole = cigarMeasure(vitola, false)
+      expect(whole.lit, vitola).toBe(false)
+      expect(whole.end - whole.head, vitola).toBeCloseTo(cigarLength(vitola), 9)
+      expect(whole.radius, vitola).toBeCloseTo(cigarRadius(vitola), 9)
+      expect(whole.ash, vitola).toBe(0)
+      // Whole, it is exactly the form's length: a holder that gives it that much room holds it to scale.
+      expect(cigarExtent(whole).x, vitola).toBeCloseTo(cigarLength(vitola), 9)
+      // Across, it takes the same room lit or whole: a rest holds it at one size either way.
+      expect(cigarExtent(whole).y, vitola).toBe(cigarExtent(cigarMeasure(vitola)).y)
+      expect(cigarExtent(whole).z, vitola).toBe(cigarExtent(cigarMeasure(vitola)).z)
+      expect(cigarExtent(whole).y, vitola).toBeCloseTo(2 * cigarRadius(vitola) + 2.4, 9)
+      // Its roll is the form's outline, ring for ring, from the head.
+      const profile = bodyProfile(whole)
+      for (const ring of profile.slice(0, -1)) expect(ring.r, `${vitola} at ${ring.x}`).toBeCloseTo(cigarRadiusAt(vitola, ring.x - whole.head), 9)
+      // A whole cigar's foot is cut flat: its last two rings stand at its foot, the last on the axis.
+      expect(profile.at(-1)!, vitola).toEqual({ x: whole.end, r: 0 })
+      expect(profile.at(-2)!.x, vitola).toBeCloseTo(whole.end, 9)
+      // Lit, it is the same cigar burned down: the same head, the same gauge, the leaf open at the burn.
+      const lit = cigarMeasure(vitola)
+      expect(lit.radius, vitola).toBe(whole.radius)
+      expect(lit.cap, vitola).toBe(whole.cap)
+      expect(bodyProfile(lit).at(-1)!.x, vitola).toBeCloseTo(lit.burn, 9)
+      expect(bodyProfile(lit).at(-1)!.r, vitola).toBeGreaterThan(0)
+    }
+  })
+
+  it('takes the room across that a holder is measured by: its gauge and the same room for its glow, lit or whole', () => {
+    // Holders that cannot import the cigar (D-38) write these numbers down
+    // (artifacts/ashtray `CIGAR_BOX`): a change here is a change there.
+    expect(CIGAR_ROOM_ACROSS).toEqual({ y: 2.4, z: 1.2 })
+    expect(CIGAR_ROOM_LIT).toBe(1)
+  })
+
+  it('wears its bands as wide as the band part paints them, at the same distance from the head, lit or whole', () => {
+    for (const vitola of CIGAR_VITOLAS) {
+      for (const measure of [cigarMeasure(vitola), cigarMeasure(vitola, false)]) {
+        expect(measure.band.to - measure.band.from).toBeCloseTo(HOUSE_BAND_WIDTH.hive, 9)
+        expect(measure.second.from - measure.band.to).toBeCloseTo(HOUSE_BAND_WIDTH.gap, 9)
+        expect(measure.second.to - measure.second.from).toBeCloseTo(HOUSE_BAND_WIDTH.second, 9)
+      }
+      expect(cigarMeasure(vitola, false).band.from - cigarMeasure(vitola, false).head).toBeCloseTo(cigarMeasure(vitola).band.from - cigarMeasure(vitola).head, 9)
+    }
+  })
+
+  it('stands no further from its axis than 1.045 of its radius anywhere: its leaf\'s laps, its bunch and its bands\' step and all', () => {
+    // A holder's box is cut to this (artifacts/humidor `HUMIDOR_HIT`, which
+    // cannot import the cigar, D-38, writes it down): a change here is a
+    // change there.
+    const PROUD = 1.045
+    for (const vitola of CIGAR_VITOLAS) {
+      for (const measure of [cigarMeasure(vitola), cigarMeasure(vitola, false)]) {
+        const surface = leafSurface(measure, x => (x - measure.head) / (measure.burn - measure.head))
+        let most = 0
+        for (let i = 0; i <= 160; i++) {
+          const x = measure.head + ((measure.burn - measure.head) * i) / 160
+          const r = radiusAt(measure, x)
+          for (let k = 0; k < 48; k++) most = Math.max(most, surface(x, (k / 48) * Math.PI * 2, r))
+        }
+        for (const ring of [...bandProfile(measure, measure.band.from, measure.band.to), ...bandProfile(measure, measure.second.from, measure.second.to)]) most = Math.max(most, ring.r)
+        expect(most / measure.radius, `${vitola} ${measure.lit ? 'lit' : 'whole'}`).toBeLessThanOrEqual(PROUD)
+        // Its band stands proud of its leaf, so the band is what a pointer meets first.
+        expect(most / measure.radius, vitola).toBeGreaterThan(1.03)
+      }
+    }
+  })
+
+  it('lays its band where the humidor\'s chart says it is: two centimetres from the head, or 0.6 past a longer head', () => {
+    // The rule is written twice (here and artifacts/humidor `bandFromHead`,
+    // which cannot import the cigar, D-38) until the form says it once:
+    // a change here is a change there (humidor.spec pins the other).
+    for (const vitola of CIGAR_VITOLAS) {
+      for (const measure of [cigarMeasure(vitola), cigarMeasure(vitola, false)]) {
+        expect(measure.band.from - measure.head, `${vitola} ${measure.lit ? 'lit' : 'whole'}`).toBeCloseTo(Math.max(2, cigarHeadLength(vitola) + 0.6), 9)
+      }
+    }
+  })
+
+  it('paints no band of its own: its bands are the band part\'s', async () => {
+    const paint = await import('./cigar-paint.js')
+    for (const painter of ['paintHiveBand', 'paintSecondBand', 'bandWordAt', 'HOUSE_NAME']) expect(Object.keys(paint), painter).not.toContain(painter)
+    const source = readFileSync(join(here, 'cigar-paint.ts'), 'utf8') + readFileSync(join(here, 'cigar-shapes.ts'), 'utf8')
+    // No table of its own: no ring gauge or length is written for a vitola here.
+    expect(source).not.toMatch(/inches:\s*\d/)
+    expect(source).not.toMatch(/ring:\s*\d/)
+  })
+
+  it('whole, shows its cut foot as a face of its own over the roll\'s end, matte, its rim the roll\'s own; lit, none', () => {
+    const made = make({ vitola: 'robusto', lit: false })
+    /** The foot's face: the one disc, every point of it at one x. */
+    const faces = (): Mesh3D[] => meshes(made.node).filter(mesh => {
+      const p = mesh.geometry.arrays.positions
+      if (!mesh.visible || p.length < 12) return false
+      for (let i = 3; i < p.length; i += 3) if (p[i] !== p[0]) return false
+      return true
+    })
+    expect(faces()).toHaveLength(1)
+    const face = faces()[0]!
+    const p = face.geometry.arrays.positions
+    expect(p[0]).toBeCloseTo(made.measure.end + 0.004, 5)
+    // Matte: not the leaf's material (its sheen would wash it pale), a picture of its own.
+    expect(face.material).toBeInstanceOf(PhongMaterial)
+    const leaf = meshes(made.node).reduce((most, mesh) => (mesh.geometry.arrays.positions.length > most.geometry.arrays.positions.length ? mesh : most))
+    expect(face.material).not.toBe(leaf.material)
+    // Its rim is the roll's rim, point for point: nothing of the roll's end shows past it.
+    const roll = leaf.geometry.arrays.positions
+    const rim: [number, number][] = []
+    for (let i = 0; i < roll.length; i += 3) if (Math.abs(roll[i]! - made.measure.end) < 1e-5 && Math.hypot(roll[i + 1]!, roll[i + 2]!) > 0.1) rim.push([roll[i + 1]!, roll[i + 2]!])
+    for (let i = 3; i < p.length; i += 3) {
+      expect(rim.some(([y, z]) => Math.abs(y - p[i + 1]!) < 1e-5 && Math.abs(z - p[i + 2]!) < 1e-5), `rim point ${i / 3}`).toBe(true)
+    }
+    made.set({ lit: true })
+    expect(faces()).toEqual([])
+    made.dispose()
+  })
+
+  it('whole, has no fire: no ash, no ember, no smoke; a press does nothing and neither act can be done', () => {
+    const made = make({ vitola: 'torpedo', lit: false })
+    made.update(1 / 60, 0)
+    made.update(1 / 60, 1 / 60)
+    expect(made.showing.lit).toBe(false)
+    expect(made.measure.lit).toBe(false)
+    expect(made.extent).toEqual(cigarExtent(cigarMeasure('torpedo', false)))
+    // Nothing of a fire was ever made: no cloud, no glow, no emissive part.
+    const node = made.node as unknown as Node3D
+    expect(node.children.some(child => child instanceof ParticleContainer3D)).toBe(false)
+    expect(meshes(node).some(mesh => (mesh.material as Made).emissive)).toBe(false)
+    expect(made.smoke.alive).toBe(0)
+    for (const act of made.acts) expect(act.ready(), act.key).toBe(false)
+    for (const mesh of meshes(node)) made.tap?.(mesh as never)
+    made.update(1, 2)
+    expect(made.smoke.alive).toBe(0)
+    made.dispose()
+  })
+
+  it('is lit and put out again without being made again, and burns a whole plume\'s life when lit', () => {
+    const made = make({ lit: false })
+    const node = made.node
+    made.update(1 / 60, 0)
+    made.set({ lit: true })
+    made.update(1 / 60, 1)
+    expect(made.node).toBe(node)
+    expect(made.measure.lit).toBe(true)
+    expect(made.extent).toEqual(cigarExtent(cigarMeasure(CIGAR_SCHEMA.vitola.default)))
+    expect(made.smoke.alive).toBeGreaterThan(0)
+    expect(made.acts.find(act => act.key === CIGAR_KEYS.draw)!.ready()).toBe(true)
+    made.set({ lit: false })
+    made.update(1 / 60, 2)
+    expect(made.measure.lit).toBe(false)
+    const cloud = cloudOf(made)
+    expect(cloud.visible).toBe(false)
+    for (const act of made.acts) expect(act.ready(), act.key).toBe(false)
+    made.dispose()
+  })
+
+  it('wears its maker\'s band when a maker is named, printed with the maker\'s name, and no second band; the house\'s again when none is', () => {
+    const made = make({ lit: false, maker: 'Padrón' })
+    // The band part prints the maker's name whole, in capitals, in its cartouches.
+    expect(painted).toContain('PADRÓN')
+    const node = made.node as unknown as Node3D
+    // The two bands are the two thin rings beside the leaf; the second is hidden.
+    const bands = meshes(node).filter(mesh => mesh.rotation.x !== 0)
+    expect(bands.length).toBe(2)
+    expect(bands.filter(mesh => mesh.visible).length).toBe(1)
+    const makerMaterial = bands.find(mesh => mesh.visible)!.material
+    painted = []
+    made.set({ maker: '' })
+    expect(bands.every(mesh => mesh.visible)).toBe(true)
+    expect(bands.find(mesh => mesh.visible && mesh.material !== makerMaterial)).toBeDefined()
+    made.set({ maker: 'Oliva' })
+    expect(painted).toContain('OLIVA')
+    expect(made.showing.maker).toBe('Oliva')
+    made.dispose()
+  })
+
+  it('in a seat lies as it was laid: no tilt of its own, no slide beside a header, and no shadow of its own (what holds it lays one)', () => {
+    const { scene, change } = standInScene({ calm: true, headerSpan: { x: 400, y: 100, width: 300, height: 60 }, seat: { host: 'humidor', name: 'cigar-1' } } as Partial<DecorScene>)
+    const made = make({ vitola: 'churchill', lit: false }, { ...lent, scene })
+    made.update(1 / 60, 0)
+    const leaf = meshes(made.node).reduce((most, mesh) => (mesh.geometry.arrays.positions.length > most.geometry.arrays.positions.length ? mesh : most))
+    const rest = leaf.parent!
+    expect(rest.rotation.z).toBe(0)
+    expect(rest.position).toMatchObject({ x: 0, y: 0, z: 0 })
+    // Its holder lays the shadow under it, on its own floor (the humidor's
+    // cedar, the ashtray's rest): the cigar cannot know where that is.
+    const shadows = (): Mesh3D[] => meshes(made.node).filter(mesh => mesh.material instanceof FlatMaterial)
+    expect(shadows()).toEqual([])
+    made.set({ vitola: 'robusto' })
+    made.update(1 / 60, 1 / 60)
+    expect(shadows()).toEqual([])
+    // Stood back in the room, it casts its own again; seated again, it lets it go.
+    change({ seat: undefined } as never)
+    made.update(1 / 60, 2 / 60)
+    expect(shadows().length).toBeGreaterThan(0)
+    change({ seat: { host: 'ashtray', name: 'rest-0' } } as never)
+    made.update(1 / 60, 3 / 60)
+    expect(shadows()).toEqual([])
+    made.dispose()
+  })
+})
+
+// ── the smoke ─────────────────────────────────────────────────────────
+
+const ember = { x: 0, y: 0, z: 0 }
+
+describe('the smoke', () => {
+  it('is carried to the right, across the header, and never sinks onto the sheet', () => {
+    const smoke = new CigarSmoke(CIGAR_SMOKE.capacity.high)
+    smoke.lookAt(LOOK)
+    for (let i = 0; i < 600; i++) smoke.step(1 / 60, i / 60, ember, 1, i > 300 && i < 330 ? 1 : 0)
+    expect(smoke.alive).toBeGreaterThan(100)
+    expect(smoke.lowestAboveFloor()).toBeGreaterThanOrEqual(0)
+    expect(smoke.deepestUnderEmber()).toBeLessThanOrEqual(CIGAR_SMOKE.sink + 1e-6)
+    let right = 0, most = -Infinity
+    smoke.each(1, (_, mote) => { right += mote.x; most = Math.max(most, mote.x) })
+    expect(right / smoke.alive).toBeGreaterThan(4)
+    expect(most).toBeGreaterThan(15)
+  })
+
+  it('keeps the header at 3:1 under it, on the day\'s look and the evening\'s, laid as thick as the plume lays it', () => {
+    for (const look of [LOOK, lookWith(EVENING_LOOK)]) {
+      const ceiling = smokeCeiling(look)
+      expect(ceiling).toBeGreaterThan(0.3)
+      expect(contrast(mix(look.inkLoud, look.smoke, ceiling), mix(look.ground, look.smoke, ceiling))).toBeGreaterThanOrEqual(3)
+      const smoke = new CigarSmoke(64)
+      smoke.lookAt(look)
+      expect(smoke.most).toBeCloseTo(smokeMost(look), 9)
+      // As many motes as the plume lays one over another stay under it.
+      const laid = smokeLaid(smoke.most)
+      expect(laid).toBeLessThanOrEqual(ceiling + 1e-9)
+      expect(contrast(mix(look.inkLoud, look.smoke, laid), mix(look.ground, look.smoke, laid))).toBeGreaterThanOrEqual(3)
+      for (let i = 0; i < 240; i++) smoke.step(1 / 60, i / 60, ember, 1, 1)
+      smoke.each(1, (_, mote) => expect(mote.alpha).toBeLessThanOrEqual(smoke.most + 1e-9))
+    }
+  })
+
+  it('is seen alike on a light ground and a dark one, as far as the header lets it be', () => {
+    const changes = (look: Look, alpha: number): number => Math.abs(luminance(mix(look.ground, look.smoke, alpha)) - luminance(look.ground))
+    const evening = lookWith(EVENING_LOOK)
+    const day = smokeMost(LOOK), night = smokeMost(evening)
+    // In daylight a mote is as thick as it takes to be seen, and no thicker:
+    // it changes its ground by the strength asked, within a step.
+    expect(changes(LOOK, day)).toBeGreaterThanOrEqual(CIGAR_SMOKE.strength)
+    expect(changes(LOOK, day - 0.005)).toBeLessThan(CIGAR_SMOKE.strength)
+    expect(smokeLaid(day)).toBeLessThan(smokeCeiling(LOOK))
+    // Pale smoke on the evening's dark ground is seen far less for the same
+    // thickness, so the evening's plume is thicker: as thick as the header's
+    // 3:1 lets it be, and that is all (the art direction's evening limit, 6.3).
+    expect(night).toBeGreaterThan(day)
+    expect(changes(evening, night)).toBeLessThan(CIGAR_SMOKE.strength)
+    expect(smokeLaid(night)).toBeCloseTo(smokeCeiling(evening), 6)
+  })
+
+  it('reads on a light ground: its colour is the look\'s smoke, darker than the ground', () => {
+    const made = make()
+    made.update(1 / 60, 0)
+    const cloud = cloudOf(made)
+    const shown = [...cloud.motes.values()].filter(mote => mote.alpha > 0)
+    expect(shown.length).toBeGreaterThan(50)
+    expect(contrast(LOOK.smoke, LOOK.ground)).toBeGreaterThan(2)
+    made.dispose()
+  })
+
+  it('holds still when less motion is asked for, and moves again when it no longer is', () => {
+    const { scene, change } = standInScene({ calm: true })
+    const made = make({}, { ...lent, scene })
+    made.update(1 / 60, 0)
+    expect(made.calm).toBe(true)
+    expect(made.rest?.sway).toBe(0)
+    const cloud = cloudOf(made)
+    const before = JSON.stringify([...cloud.motes.entries()])
+    expect([...cloud.motes.values()].some(mote => mote.alpha > 0)).toBe(true)
+    for (let i = 1; i <= 120; i++) made.update(1 / 60, i / 60)
+    expect(JSON.stringify([...cloud.motes.entries()])).toBe(before)
+
+    change({ calm: false })
+    expect(made.calm).toBe(false)
+    expect(made.rest?.sway).toBeGreaterThan(0)
+    made.update(1 / 60, 3)
+    expect(JSON.stringify([...cloud.motes.entries()])).not.toBe(before)
+    made.dispose()
+  })
+
+  it('held still, is held at the ember: where the frame stands the cigar, its plume goes with it', () => {
+    const { scene } = standInScene({ calm: true })
+    const made = make({}, { ...lent, scene })
+    made.update(1 / 60, 0)
+    const cloud = cloudOf(made)
+    const before = new Map([...cloud.motes.entries()].filter(([, mote]) => mote.alpha > 0).map(([i, mote]) => [i, { ...mote }]))
+    expect(before.size).toBeGreaterThan(50)
+    const uploads = cloud.uploads
+    // Standing where it stood, nothing is written again.
+    made.update(1 / 60, 1 / 60)
+    expect(cloud.uploads).toBe(uploads)
+    // The frame stands it elsewhere: a resize, a hand carrying it, set down.
+    const node = made.node as unknown as Node3D
+    node.position.set(7, -3, 2)
+    made.update(1 / 60, 2 / 60)
+    expect(cloud.uploads).toBe(uploads + 1)
+    for (const [i, was] of before) {
+      const now = cloud.motes.get(i)!
+      expect(now.x - was.x).toBeCloseTo(7, 4)
+      expect(now.y - was.y).toBeCloseTo(-3, 4)
+      expect(now.z - was.z).toBeCloseTo(2, 4)
+      expect(now.alpha).toBe(was.alpha)
+    }
+    // Its floor went with it: no mote is further under the ember than ever.
+    expect(made.smoke.lowestAboveFloor()).toBeGreaterThanOrEqual(0)
+    expect(made.smoke.deepestUnderEmber()).toBeLessThanOrEqual(CIGAR_SMOKE.sink + 1e-4)
+    // Under the ember where it stands now, never under where it stood.
+    const mouthNow = -3 + made.measure.radius * 0.82
+    expect(made.smoke.lowest()).toBeGreaterThanOrEqual(mouthNow - CIGAR_SMOKE.sink - 1e-4)
+    made.dispose()
+  })
+
+  it('held still, is carried and sized about the ember when the cigar is stood at another size', () => {
+    const smoke = new CigarSmoke(smokeCapacity('high'))
+    smoke.lookAt(LOOK)
+    for (let i = 0; i < 300; i++) smoke.step(1 / 60, i / 60, ember, 1, 0)
+    smoke.held = true
+    expect(smoke.step(1 / 60, 5, ember, 1, 0)).toBe(false)
+    const was: { x: number; y: number }[] = []
+    smoke.each(1, (i, mote) => { was[i] = { x: mote.x, y: mote.y } })
+    // Stood half the size, somewhere else.
+    const there = { x: 10, y: 4, z: 0 }
+    expect(smoke.step(1 / 60, 6, there, 0.5, 0)).toBe(true)
+    smoke.each(0.5, (i, mote) => {
+      expect(mote.x).toBeCloseTo(there.x + was[i]!.x * 0.5, 4)
+      expect(mote.y).toBeCloseTo(there.y + was[i]!.y * 0.5, 4)
+    })
+    expect(smoke.lowestAboveFloor()).toBeGreaterThanOrEqual(0)
+    expect(smoke.deepestUnderEmber()).toBeLessThanOrEqual(CIGAR_SMOKE.sink * 0.5 + 1e-4)
+    expect(smoke.lowest()).toBeGreaterThanOrEqual(there.y - CIGAR_SMOKE.sink * 0.5 - 1e-4)
+    // Let go, it burns on from where it is.
+    smoke.held = false
+    expect(smoke.step(1 / 60, 7, there, 0.5, 0)).toBe(true)
+  })
+
+  it('holds a whole plume when calm: it burns as long as smoke lives before it holds', () => {
+    expect(CIGAR_WARM_STEPS / 60).toBeGreaterThanOrEqual(CIGAR_SMOKE.life * 1.25)
+    const farthest = (calm: boolean): number => {
+      const { scene } = standInScene({ calm })
+      const made = make({}, { ...lent, scene })
+      made.update(1 / 60, 0)
+      let most = -Infinity
+      made.smoke.each(1, (_, mote) => { if (mote.alpha > 0.01) most = Math.max(most, mote.x) })
+      made.dispose()
+      return most
+    }
+    // Held, it reaches as far as the plume of a cigar left to burn on.
+    const held = farthest(true)
+    expect(held).toBeGreaterThan(CIGAR_SMOKE.draft * CIGAR_SMOKE.life * 0.75)
+    expect(held).toBeCloseTo(farthest(false), 0)
+  })
+
+  it('carries its smoke as far across the world whatever size the cigar is stood at', () => {
+    // A cigar stood full size smokes at its own pace; one stood small has the
+    // draft quickened, never past its most.
+    expect(reachOf(1)).toBe(1)
+    expect(reachOf(0.48)).toBeGreaterThan(1.5)
+    expect(reachOf(0.01)).toBe(CIGAR_SMOKE.reachMost)
+    for (const unit of [1, 0.6, 0.45, 0.36]) {
+      const smoke = new CigarSmoke(smokeCapacity('high'))
+      smoke.lookAt(LOOK)
+      for (let i = 0; i < CIGAR_WARM_STEPS; i++) smoke.step(1 / 60, i / 60, ember, unit, 0)
+      let most = -Infinity
+      smoke.each(unit, (_, mote) => { if (mote.alpha > 0.01) most = Math.max(most, mote.x) })
+      // Across the world, as far as the header runs beside it (the stand-in
+      // for its span), or as far as the cigar's own pace takes it.
+      const reach = CIGAR_SMOKE.draft * CIGAR_SMOKE.life * unit * reachOf(unit)
+      expect(reach, String(unit)).toBeGreaterThanOrEqual(Math.min(CIGAR_SMOKE.reachWorld, CIGAR_SMOKE.draft * CIGAR_SMOKE.life * unit * CIGAR_SMOKE.reachMost) - 1e-9)
+      expect(most, String(unit)).toBeGreaterThan(reach * 0.75)
+      if (unit < 1) expect(most, String(unit)).toBeGreaterThan(CIGAR_SMOKE.reachWorld * 0.75)
+      // More leaves the ember, so the line is as dense, and there is room for it all.
+      expect(smoke.alive, String(unit)).toBeLessThan(smoke.capacity)
+      expect(smoke.lowestAboveFloor()).toBeGreaterThanOrEqual(0)
+      expect(smoke.deepestUnderEmber()).toBeLessThanOrEqual(CIGAR_SMOKE.sink * unit + 1e-6)
+    }
+  })
+})
+
+// ── its colours ───────────────────────────────────────────────────────
+
+describe('beside the header, on its shadow', () => {
+  /** The rest the leaf lies in, which the cigar steps along the world's x. */
+  const restOf = (made: CigarInstance): Node3D =>
+    meshes(made.node).reduce((most, mesh) => (mesh.geometry.arrays.positions.length > most.geometry.arrays.positions.length ? mesh : most)).parent!
+  /** The shadow's quads, and the node that lays them under the cigar. */
+  const shadowOf = (made: CigarInstance): Mesh3D[] => meshes(made.node).filter(mesh => mesh.material instanceof FlatMaterial)
+  /** Made in a scene with a header drawn at `span`, and stepped once. */
+  const besideOne = (span?: { x: number; y: number; width: number; height: number }, calm = true): CigarInstance => {
+    const { scene } = standInScene({ calm, ...(span ? { headerSpan: span } : {}) } as Partial<DecorScene>)
+    const made = make({}, { ...lent, scene })
+    made.update(1 / 60, 0)
+    return made
+  }
+
+  it('casts a contact shadow under itself, made for the vitola it shows, and lets it go', () => {
+    const made = besideOne()
+    const quads = shadowOf(made)
+    expect(quads.length).toBeGreaterThan(0)
+    // Behind it, so nothing of the cigar is behind its own shadow.
+    const ground = quads[0]!.parent!.parent!
+    expect(ground.position.z).toBeLessThan(-radiusAt(made.measure, made.measure.burn))
+    // Shown as another vitola, it casts that one's.
+    made.set({ vitola: 'churchill' })
+    const again = shadowOf(made)
+    expect(again.length).toBe(quads.length)
+    for (const quad of quads) expect((quad.material as Made).destroyed).toBe(1)
+    made.dispose()
+    for (const quad of again) {
+      expect((quad.material as Made).destroyed).toBe(1)
+      expect(quad.geometry.destroyed).toBe(1)
+    }
+  })
+
+  it('lies in the middle of its room with no header beside it', () => {
+    const made = besideOne()
+    expect(restOf(made).position.x).toBe(0)
+    made.dispose()
+    // A header far below it is not beside it.
+    const below = besideOne({ x: 20, y: -40, width: 20, height: 5 })
+    expect(restOf(below).position.x).toBe(0)
+    below.dispose()
+  })
+
+  it('lays its lit end an eighth of the header\'s height short of the header, and follows it', () => {
+    const half = cigarExtent(cigarMeasure('robusto')).x / 2
+    const near = besideOne({ x: half + 8, y: 0, width: 20, height: 5 })
+    const nearer = besideOne({ x: half + 6, y: 0, width: 20, height: 5 })
+    const a = restOf(near).position.x, b = restOf(nearer).position.x
+    // Its room's right edge is at `half`; the header's left at half - 2, then
+    // half - 4: the lit end follows it exactly, two units left.
+    expect(a - b).toBeCloseTo(2, 9)
+    // And it lies short of the header by the air asked for.
+    const foot = (made: CigarInstance): number => {
+      const tilt = 0.05
+      const r = radiusAt(made.measure, made.measure.burn) * 1.06 * Math.sin(tilt)
+      return restOf(made).position.x + made.measure.end * Math.cos(tilt) + r
+    }
+    expect(foot(near)).toBeCloseTo(half - 2 - CIGAR_BESIDE.air * 5, 9)
+    near.dispose()
+    nearer.dispose()
+  })
+
+  it('never lays its lit end past its own room, however far off the header is drawn', () => {
+    const half = cigarExtent(cigarMeasure('robusto')).x / 2
+    const far = besideOne({ x: half + 13, y: 0, width: 20, height: 5 })
+    const further = besideOne({ x: half + 14, y: 0, width: 20, height: 5 })
+    expect(restOf(far).position.x).toBeCloseTo(restOf(further).position.x, 9)
+    far.dispose()
+    further.dispose()
+  })
+
+  it('lies in the middle of its room while it is carried, and its shadow under it wherever it lies', () => {
+    const half = cigarExtent(cigarMeasure('robusto')).x / 2
+    const made = besideOne({ x: half + 6, y: 0, width: 20, height: 5 })
+    const rest = restOf(made)
+    expect(rest.position.x).toBeLessThan(0)
+    const ground = shadowOf(made)[0]!.parent!.parent!
+    expect(ground.position.x).toBeCloseTo(rest.position.x, 9)
+    made.carried?.(true)
+    made.update(1 / 60, 1 / 60)
+    expect(rest.position.x).toBe(0)
+    expect(ground.position.x).toBeCloseTo(0, 9)
+    made.carried?.(false)
+    made.update(1 / 60, 2 / 60)
+    expect(rest.position.x).toBeLessThan(0)
+    made.dispose()
+  })
+
+  it('eases toward the header as it moves, never jumps, unless less motion is asked for', () => {
+    const half = cigarExtent(cigarMeasure('robusto')).x / 2
+    const { scene, change } = standInScene({ calm: false, headerSpan: { x: half + 8, y: 0, width: 20, height: 5 } } as Partial<DecorScene>)
+    const made = make({}, { ...lent, scene })
+    made.update(1 / 60, 0)
+    const rest = restOf(made)
+    const from = rest.position.x
+    change({ headerSpan: { x: half + 6, y: 0, width: 20, height: 5 } } as never)
+    made.update(1 / 60, 1 / 60)
+    expect(rest.position.x).toBeLessThan(from)
+    expect(rest.position.x).toBeGreaterThan(from - 2)
+    for (let i = 2; i < 240; i++) made.update(1 / 60, i / 60)
+    expect(rest.position.x).toBeCloseTo(from - 2, 3)
+    made.dispose()
+  })
+
+  it('lies beside the header, over its own shadow, in a frame that scales it forty times and turns it', () => {
+    // As the stage holds it: in a frame far from the world's middle, drawn
+    // forty times its size, swayed about z and pitched about x.
+    const scale = 40
+    const frame = new Node3D()
+    frame.position.set(300, -120, 5)
+    frame.scale.set(scale, scale, scale)
+    frame.rotation.set(0.1, 0, 0.03)
+    const half = cigarExtent(cigarMeasure('robusto')).x / 2
+    // The header two units (of the cigar's own) inside its room's right
+    // edge, level with it, as tall as five.
+    const span = { x: 300 + (half - 2 + 10) * scale, y: -120, width: 20 * scale, height: 5 * scale }
+    const { scene } = standInScene({ calm: true, headerSpan: span } as Partial<DecorScene>)
+    const made = make({}, { ...lent, scene })
+    frame.addChild(made.node as unknown as Node3D)
+    made.update(1 / 60, 0)
+    const rest = restOf(made)
+    // The lit end, all the way round its rim: the furthest right of it lies
+    // the air asked for short of the header's left edge, in the world.
+    const r = radiusAt(made.measure, made.measure.burn) * 1.06
+    let furthest = -Infinity
+    for (let i = 0; i < 720; i++) {
+      const a = (i / 720) * Math.PI * 2
+      furthest = Math.max(furthest, rest.toGlobal({ x: made.measure.end, y: r * Math.cos(a), z: r * Math.sin(a) }).x)
+    }
+    // (Read at 720 points round the rim: within a thousandth of a world unit.)
+    expect(furthest).toBeCloseTo(span.x - span.width / 2 - CIGAR_BESIDE.air * span.height, 3)
+    // Its shadow's middle lies straight under the cigar's, in the world.
+    const ground = shadowOf(made)[0]!.parent!.parent!
+    const under = ground.toGlobal({ x: 0, y: 0, z: 0 }), middle = rest.toGlobal({ x: 0, y: 0, z: 0 })
+    expect(under.x).toBeCloseTo(middle.x, 6)
+    expect(under.y).toBeCloseTo(middle.y, 6)
+    // And behind it, away from the viewer.
+    expect(under.z).toBeLessThan(middle.z)
+    made.dispose()
+  })
+})
+
+describe('its colours', () => {
+  it('names no colour of its own: every one is the look\'s', () => {
+    const colour = /(?<![\w.])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b(?!\s*[=(:?!])|\b0x[0-9a-f]{6}\b|\b(?:rgba?|hsla?|oklch|oklab|color-mix)\(/i
+    const sources = sourcesHere().filter(path => !path.endsWith('.spec.ts'))
+    expect(sources.length).toBeGreaterThan(4)
+    for (const path of sources) expect(readFileSync(path, 'utf8'), path).not.toMatch(colour)
+  })
+})
+
+// ── its bee ───────────────────────────────────────────────────────────
+
+/** The hive's IoC as far as a bee asks of it: the first registration of a
+ *  key wins, and `whenReady` waits for a key that is not there yet. */
+function standInIoc() {
+  const services = new Map<string, unknown>()
+  const waiting = new Map<string, ((value: unknown) => void)[]>()
+  return {
+    services,
+    register(key: string, value: unknown): void {
+      if (services.has(key)) return
+      services.set(key, value)
+      const ready = waiting.get(key) ?? []
+      waiting.delete(key)
+      for (const then of ready) then(value)
+    },
+    get: (key: string): unknown => services.get(key),
+    has: (key: string): boolean => services.has(key),
+    whenReady(key: string, then: (value: unknown) => void): void {
+      if (services.has(key)) { then(services.get(key)); return }
+      waiting.set(key, [...(waiting.get(key) ?? []), then])
+    },
+  }
+}
+
+/** The modules a source runs at load: every value `import`/`export … from`
+ *  and every bare `import '…'`. Type-only imports are erased and left out. */
+function loadedAtLoad(source: string): string[] {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  const out: string[] = []
+  for (const m of code.matchAll(/^\s*(import|export)\s+(type\s+)?([^'"]*?)\s*from\s*['"]([^'"]+)['"]/gm)) {
+    if (m[2]) continue
+    const named = /^\{([^}]*)\}$/.exec(m[3]!.trim())
+    const typesOnly = m[1] === 'import' && !!named
+      && named[1]!.split(',').map(part => part.trim()).filter(Boolean).every(part => part.startsWith('type '))
+    if (!typesOnly) out.push(m[4]!)
+  }
+  for (const m of code.matchAll(/^\s*import\s*['"]([^'"]+)['"]/gm)) out.push(m[1]!)
+  return out
+}
+
+/** Every module a source names, at load or later. */
+const named = (source: string): string[] =>
+  [...source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').matchAll(/(?:\bfrom|\bimport)\s*\(?\s*['"]([^'"]+)['"]/g)]
+    .map(m => m[1]!)
+
+function sourcesHere(): string[] {
+  return (readdirSync(here, { recursive: true }) as string[]).filter(name => name.endsWith('.ts')).map(name => join(here, name))
+}
+
+describe('the cigar\'s bee', () => {
+  let ioc: ReturnType<typeof standInIoc>
+
+  beforeEach(() => {
+    ioc = standInIoc()
+    ;(window as unknown as { ioc: unknown }).ioc = ioc
+    vi.resetModules()
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'ioc')
+  })
+
+  it('offers the word with its role, and brings the cigar only when the registry is asked to', async () => {
+    await import('./cigar.drone.js')
+    // The registry's own bee may load after this one.
+    const registry = new DecorRegistry()
+    ioc.register(DECOR_REGISTRY_KEY, registry)
+
+    expect(registry.names()).toEqual(['cigar'])
+    expect(registry.has('cigar')).toBe(true)
+    expect(registry.roleOf('cigar')).toBe('beside-header')
+    expect(registry.named('cigar')).toBeUndefined()
+
+    const [brought] = await registry.load(['cigar'])
+    expect(brought?.name).toBe('cigar')
+    expect(brought?.label).toBe(cigarDecor.label)
+    expect(decorRole(brought!)).toBe('beside-header')
+    expect(registry.named('cigar')).toBe(brought)
+  })
+
+  it('registers itself, and does nothing when pulsed', async () => {
+    const bee = await import('./cigar.drone.js')
+    const drone = ioc.get(BEE_KEY) as { pulse(grammar: string): Promise<void>; iocKey: string }
+    expect(drone).toBeInstanceOf(bee.CigarDecorDrone)
+    expect(drone.iocKey).toBe(BEE_KEY)
+    const before = [...ioc.services.keys()]
+    await drone.pulse('')
+    expect([...ioc.services.keys()]).toEqual(before)
+  })
+})
+
+describe('the cigar\'s directory', () => {
+  it('has the parts every artifact has, its words among them', () => {
+    const names = readdirSync(here)
+    for (const part of ['cigar.drone.ts', 'cigar-decor.ts', 'cigar.fixtures.ts', 'cigar.spec.ts', 'words']) expect(names).toContain(part)
+    expect(readdirSync(join(here, 'words'))).toContain('words.json')
+  })
+
+  it('registers from its bee only, and the bee brings the cigar\'s code only when it is wanted', () => {
+    const bee = readFileSync(join(here, 'cigar.drone.ts'), 'utf8')
+    const atLoad = loadedAtLoad(bee)
+    expect(atLoad.filter(spec => spec.startsWith('.') && resolve(here, spec).startsWith(here + sep))).toEqual([])
+    expect(atLoad.sort()).toEqual(['../../kit/decor.js', '@hypercomb/core'])
+    expect(bee).toContain('import(\'./cigar-decor.js\')')
+
+    for (const path of sourcesHere().filter(path => !/\.(drone|spec)\.ts$/.test(path))) {
+      expect(readFileSync(path, 'utf8'), path).not.toMatch(/\bioc\b[\s\S]{0,8}\bregister\s*\(|whenReady\s*\(/)
+    }
+  })
+
+  it('imports nothing from another artifact', () => {
+    const strays = sourcesHere().flatMap(path => named(readFileSync(path, 'utf8'))
+      .filter(spec => spec.startsWith('.'))
+      .map(spec => resolve(dirname(path), spec))
+      .filter(to => to.startsWith(ARTIFACTS + sep) && !to.startsWith(here + sep))
+      .map(to => `${path} → ${to}`))
+    expect(strays).toEqual([])
+  })
+})

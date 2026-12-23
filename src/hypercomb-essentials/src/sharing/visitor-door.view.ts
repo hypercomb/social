@@ -128,8 +128,16 @@ export class VisitorDoorElement extends HTMLElement {
       this.#preview = p?.active ? p : null
       this.#render()
     }))
-    // Walking around the site changes where the door would take you.
-    this.#cleanup.push(EffectBus.on('navigate', () => this.#render()))
+    // Walking around the site changes where the door would take you. A walk
+    // is the WINDOW's `navigate` event (Navigation and Lineage dispatch it);
+    // nothing says it on the bus, so a door that listened there kept pointing
+    // at the mount. It matters most under a tile's face (the cigar journal
+    // build, W2-27): a view that is the door's face walks the reader itself
+    // (the journal into an entry and back), and the door must carry them to
+    // the tile the face stands on, not to the one they arrived at.
+    const walked = (): void => this.#render()
+    window.addEventListener('navigate', walked)
+    this.#cleanup.push(() => window.removeEventListener('navigate', walked))
   }
 
   disconnectedCallback(): void {

@@ -1,0 +1,156 @@
+{
+  "en": {
+    "journal.trait-code.unknown": "The code {code} named on this {word} tile is not in your hive, so {word} is shown as usual",
+    "journal.trait-code.held": "The code {code} named on this {word} tile is held. Type brood to open what your hive is holding and accept it there; until then {word} is shown as usual",
+    "journal.trait-code.bee": "The code {code} named on this {word} tile is one of your hive's own bees, not an artifact, so it is not run again and {word} is shown as usual",
+    "journal.trait-code.failed": "The code {code} named on this {word} tile did not run, so {word} is shown as usual",
+    "journal.trait-code.nothing": "The code {code} named on this {word} tile brings no {word}, so {word} is shown as usual",
+    "journal.trait-code.mismatch": "The code {code} named on this {word} tile does not fit where {word} stands, so {word} is shown as usual",
+    "journal.trait-code.pressed-cigar.label": "a box-pressed cigar",
+    "journal.trait-code.pressed-cigar.hint": "Press the cigar to roll it over.",
+    "journal.trait-code.pressed-cigar.roll": "Roll it over"
+  },
+  "ja": {
+    "journal.trait-code.unknown": "この{word}のタイルが指定するコード {code} はハイブにないため、{word}はいつもどおり表示されます",
+    "journal.trait-code.held": "この{word}のタイルが指定するコード {code} は保留中です。brood と入力してハイブが保留しているものを開き、そこで許可してください。それまで{word}はいつもどおり表示されます",
+    "journal.trait-code.bee": "この{word}のタイルが指定するコード {code} はアーティファクトではなくハイブ自身のビーの一つなので、もう一度実行はせず、{word}はいつもどおり表示されます",
+    "journal.trait-code.failed": "この{word}のタイルが指定するコード {code} は実行できなかったため、{word}はいつもどおり表示されます",
+    "journal.trait-code.nothing": "この{word}のタイルが指定するコード {code} は{word}を提供しないため、{word}はいつもどおり表示されます",
+    "journal.trait-code.mismatch": "この{word}のタイルが指定するコード {code} は{word}の置き場所に合わないため、{word}はいつもどおり表示されます",
+    "journal.trait-code.pressed-cigar.label": "ボックスプレスの葉巻",
+    "journal.trait-code.pressed-cigar.hint": "葉巻を押すと転がります。",
+    "journal.trait-code.pressed-cigar.roll": "転がす"
+  },
+  "zh": {
+    "journal.trait-code.unknown": "此{word}磁贴指定的代码 {code} 不在你的蜂巢中，因此{word}照常显示",
+    "journal.trait-code.held": "此{word}磁贴指定的代码 {code} 已被暂扣。输入 brood 打开你的蜂巢正在暂扣的内容，并在那里允许它；在此之前{word}照常显示",
+    "journal.trait-code.bee": "此{word}磁贴指定的代码 {code} 是你蜂巢自己的一只蜂，而不是一件器物，因此不会再次运行，{word}照常显示",
+    "journal.trait-code.failed": "此{word}磁贴指定的代码 {code} 未能运行，因此{word}照常显示",
+    "journal.trait-code.nothing": "此{word}磁贴指定的代码 {code} 没有带来{word}，因此{word}照常显示",
+    "journal.trait-code.mismatch": "此{word}磁贴指定的代码 {code} 与{word}所在的位置不符，因此{word}照常显示",
+    "journal.trait-code.pressed-cigar.label": "一支方压雪茄",
+    "journal.trait-code.pressed-cigar.hint": "按下雪茄即可让它翻滚。",
+    "journal.trait-code.pressed-cigar.roll": "让它翻滚"
+  },
+  "es": {
+    "journal.trait-code.unknown": "El código {code} indicado en esta tesela de {word} no está en tu colmena, así que {word} se muestra como siempre",
+    "journal.trait-code.held": "El código {code} indicado en esta tesela de {word} está retenido. Escribe brood para abrir lo que retiene tu colmena y acéptalo allí; hasta entonces {word} se muestra como siempre",
+    "journal.trait-code.bee": "El código {code} indicado en esta tesela de {word} es una de las abejas de tu propia colmena, no un artefacto, así que no se vuelve a ejecutar y {word} se muestra como siempre",
+    "journal.trait-code.failed": "El código {code} indicado en esta tesela de {word} no se ejecutó, así que {word} se muestra como siempre",
+    "journal.trait-code.nothing": "El código {code} indicado en esta tesela de {word} no aporta {word}, así que {word} se muestra como siempre",
+    "journal.trait-code.mismatch": "El código {code} indicado en esta tesela de {word} no encaja donde va {word}, así que {word} se muestra como siempre",
+    "journal.trait-code.pressed-cigar.label": "un puro prensado",
+    "journal.trait-code.pressed-cigar.hint": "Pulsa el puro para hacerlo rodar.",
+    "journal.trait-code.pressed-cigar.roll": "Hacerlo rodar"
+  },
+  "ar": {
+    "journal.trait-code.unknown": "الشيفرة {code} المذكورة في بلاطة {word} هذه ليست في خليتك، لذا يُعرض {word} كالمعتاد",
+    "journal.trait-code.held": "الشيفرة {code} المذكورة في بلاطة {word} هذه محتجزة. اكتب brood لفتح ما تحتجزه خليتك واقبلها هناك؛ وحتى ذلك الحين يُعرض {word} كالمعتاد",
+    "journal.trait-code.bee": "الشيفرة {code} المذكورة في بلاطة {word} هذه هي إحدى نحلات خليتك نفسها وليست قطعة، لذا لا تُشغَّل مرة أخرى ويُعرض {word} كالمعتاد",
+    "journal.trait-code.failed": "لم تعمل الشيفرة {code} المذكورة في بلاطة {word} هذه، لذا يُعرض {word} كالمعتاد",
+    "journal.trait-code.nothing": "الشيفرة {code} المذكورة في بلاطة {word} هذه لا تقدّم {word}، لذا يُعرض {word} كالمعتاد",
+    "journal.trait-code.mismatch": "الشيفرة {code} المذكورة في بلاطة {word} هذه لا تناسب مكان {word}، لذا يُعرض {word} كالمعتاد",
+    "journal.trait-code.pressed-cigar.label": "سيجار مضغوط بشكل مربّع",
+    "journal.trait-code.pressed-cigar.hint": "اضغط على السيجار لتدحرجه.",
+    "journal.trait-code.pressed-cigar.roll": "دحرجه"
+  },
+  "pt": {
+    "journal.trait-code.unknown": "O código {code} indicado neste bloco de {word} não está na sua colmeia, por isso {word} é mostrado como sempre",
+    "journal.trait-code.held": "O código {code} indicado neste bloco de {word} está retido. Digite brood para abrir o que a sua colmeia retém e aceite-o lá; até lá {word} é mostrado como sempre",
+    "journal.trait-code.bee": "O código {code} indicado neste bloco de {word} é uma das abelhas da sua própria colmeia, não um artefato, por isso não é executado de novo e {word} é mostrado como sempre",
+    "journal.trait-code.failed": "O código {code} indicado neste bloco de {word} não foi executado, por isso {word} é mostrado como sempre",
+    "journal.trait-code.nothing": "O código {code} indicado neste bloco de {word} não traz {word}, por isso {word} é mostrado como sempre",
+    "journal.trait-code.mismatch": "O código {code} indicado neste bloco de {word} não cabe onde fica {word}, por isso {word} é mostrado como sempre",
+    "journal.trait-code.pressed-cigar.label": "um charuto prensado",
+    "journal.trait-code.pressed-cigar.hint": "Toque no charuto para o fazer rolar.",
+    "journal.trait-code.pressed-cigar.roll": "Fazê-lo rolar"
+  },
+  "fr": {
+    "journal.trait-code.unknown": "Le code {code} indiqué sur cette tuile {word} n'est pas dans votre ruche, donc {word} s'affiche comme d'habitude",
+    "journal.trait-code.held": "Le code {code} indiqué sur cette tuile {word} est retenu. Tapez brood pour ouvrir ce que votre ruche retient et l'accepter là ; d'ici là, {word} s'affiche comme d'habitude",
+    "journal.trait-code.bee": "Le code {code} indiqué sur cette tuile {word} est l'une des abeilles de votre propre ruche, pas un artefact : il n'est donc pas relancé et {word} s'affiche comme d'habitude",
+    "journal.trait-code.failed": "Le code {code} indiqué sur cette tuile {word} ne s'est pas exécuté, donc {word} s'affiche comme d'habitude",
+    "journal.trait-code.nothing": "Le code {code} indiqué sur cette tuile {word} n'apporte pas de {word}, donc {word} s'affiche comme d'habitude",
+    "journal.trait-code.mismatch": "Le code {code} indiqué sur cette tuile {word} ne convient pas à la place de {word}, donc {word} s'affiche comme d'habitude",
+    "journal.trait-code.pressed-cigar.label": "un cigare pressé",
+    "journal.trait-code.pressed-cigar.hint": "Appuyez sur le cigare pour le faire rouler.",
+    "journal.trait-code.pressed-cigar.roll": "Le faire rouler"
+  },
+  "de": {
+    "journal.trait-code.unknown": "Der Code {code}, den diese {word}-Kachel nennt, ist nicht in deinem Bienenstock, daher wird {word} wie gewohnt gezeigt",
+    "journal.trait-code.held": "Der Code {code}, den diese {word}-Kachel nennt, wird zurückgehalten. Gib brood ein, um zu öffnen, was dein Bienenstock zurückhält, und lass ihn dort zu; bis dahin wird {word} wie gewohnt gezeigt",
+    "journal.trait-code.bee": "Der Code {code}, den diese {word}-Kachel nennt, ist eine der Bienen deines eigenen Bienenstocks und kein Artefakt, daher läuft er nicht noch einmal und {word} wird wie gewohnt gezeigt",
+    "journal.trait-code.failed": "Der Code {code}, den diese {word}-Kachel nennt, ist nicht gelaufen, daher wird {word} wie gewohnt gezeigt",
+    "journal.trait-code.nothing": "Der Code {code}, den diese {word}-Kachel nennt, liefert {word} nicht, daher wird {word} wie gewohnt gezeigt",
+    "journal.trait-code.mismatch": "Der Code {code}, den diese {word}-Kachel nennt, passt nicht an den Platz von {word}, daher wird {word} wie gewohnt gezeigt",
+    "journal.trait-code.pressed-cigar.label": "eine gepresste Zigarre",
+    "journal.trait-code.pressed-cigar.hint": "Drück auf die Zigarre, um sie zu rollen.",
+    "journal.trait-code.pressed-cigar.roll": "Rollen"
+  },
+  "ko": {
+    "journal.trait-code.unknown": "이 {word} 타일이 가리키는 코드 {code}이(가) 하이브에 없어서 {word}을(를) 평소대로 표시합니다",
+    "journal.trait-code.held": "이 {word} 타일이 가리키는 코드 {code}이(가) 보류되어 있습니다. brood를 입력해 하이브가 보류 중인 항목을 열고 그곳에서 허용하세요. 그전까지는 {word}을(를) 평소대로 표시합니다",
+    "journal.trait-code.bee": "이 {word} 타일이 가리키는 코드 {code}은(는) 아티팩트가 아니라 하이브의 비 중 하나이므로 다시 실행하지 않고 {word}을(를) 평소대로 표시합니다",
+    "journal.trait-code.failed": "이 {word} 타일이 가리키는 코드 {code}이(가) 실행되지 않아 {word}을(를) 평소대로 표시합니다",
+    "journal.trait-code.nothing": "이 {word} 타일이 가리키는 코드 {code}이(가) {word}을(를) 제공하지 않아 {word}을(를) 평소대로 표시합니다",
+    "journal.trait-code.mismatch": "이 {word} 타일이 가리키는 코드 {code}이(가) {word}의 자리에 맞지 않아 {word}을(를) 평소대로 표시합니다",
+    "journal.trait-code.pressed-cigar.label": "박스 프레스 시가",
+    "journal.trait-code.pressed-cigar.hint": "시가를 누르면 굴러갑니다.",
+    "journal.trait-code.pressed-cigar.roll": "굴리기"
+  },
+  "ru": {
+    "journal.trait-code.unknown": "Код {code}, указанный на этой плитке {word}, отсутствует в вашем улье, поэтому {word} показан как обычно",
+    "journal.trait-code.held": "Код {code}, указанный на этой плитке {word}, задержан. Введите brood, чтобы открыть то, что удерживает ваш улей, и разрешите его там; до тех пор {word} показан как обычно",
+    "journal.trait-code.bee": "Код {code}, указанный на этой плитке {word}, — одна из пчёл вашего собственного улья, а не артефакт, поэтому он не запускается повторно и {word} показан как обычно",
+    "journal.trait-code.failed": "Код {code}, указанный на этой плитке {word}, не запустился, поэтому {word} показан как обычно",
+    "journal.trait-code.nothing": "Код {code}, указанный на этой плитке {word}, не предоставляет {word}, поэтому {word} показан как обычно",
+    "journal.trait-code.mismatch": "Код {code}, указанный на этой плитке {word}, не подходит к месту {word}, поэтому {word} показан как обычно",
+    "journal.trait-code.pressed-cigar.label": "прессованная сигара",
+    "journal.trait-code.pressed-cigar.hint": "Нажмите на сигару, чтобы перекатить её.",
+    "journal.trait-code.pressed-cigar.roll": "Перекатить"
+  },
+  "hi": {
+    "journal.trait-code.unknown": "इस {word} टाइल पर बताया गया कोड {code} आपके हाइव में नहीं है, इसलिए {word} हमेशा की तरह दिखाया जा रहा है",
+    "journal.trait-code.held": "इस {word} टाइल पर बताया गया कोड {code} रोका गया है। आपका हाइव जो रोके हुए है उसे खोलने के लिए brood टाइप करें और वहीं इसे स्वीकार करें; तब तक {word} हमेशा की तरह दिखाया जाएगा",
+    "journal.trait-code.bee": "इस {word} टाइल पर बताया गया कोड {code} आपके हाइव की अपनी बीज़ में से एक है, कोई आर्टिफ़ैक्ट नहीं, इसलिए इसे दोबारा नहीं चलाया जाता और {word} हमेशा की तरह दिखाया जा रहा है",
+    "journal.trait-code.failed": "इस {word} टाइल पर बताया गया कोड {code} नहीं चला, इसलिए {word} हमेशा की तरह दिखाया जा रहा है",
+    "journal.trait-code.nothing": "इस {word} टाइल पर बताया गया कोड {code} कोई {word} नहीं देता, इसलिए {word} हमेशा की तरह दिखाया जा रहा है",
+    "journal.trait-code.mismatch": "इस {word} टाइल पर बताया गया कोड {code} {word} की जगह में फ़िट नहीं होता, इसलिए {word} हमेशा की तरह दिखाया जा रहा है",
+    "journal.trait-code.pressed-cigar.label": "दबाकर चौकोर बनाया गया सिगार",
+    "journal.trait-code.pressed-cigar.hint": "सिगार को लुढ़काने के लिए उसे दबाएँ।",
+    "journal.trait-code.pressed-cigar.roll": "लुढ़काएँ"
+  },
+  "id": {
+    "journal.trait-code.unknown": "Kode {code} yang disebut pada ubin {word} ini tidak ada di sarang Anda, jadi {word} ditampilkan seperti biasa",
+    "journal.trait-code.held": "Kode {code} yang disebut pada ubin {word} ini sedang ditahan. Ketik brood untuk membuka apa yang sedang ditahan sarang Anda dan terima di sana; sampai saat itu {word} ditampilkan seperti biasa",
+    "journal.trait-code.bee": "Kode {code} yang disebut pada ubin {word} ini adalah salah satu lebah sarang Anda sendiri, bukan artefak, jadi tidak dijalankan lagi dan {word} ditampilkan seperti biasa",
+    "journal.trait-code.failed": "Kode {code} yang disebut pada ubin {word} ini tidak berjalan, jadi {word} ditampilkan seperti biasa",
+    "journal.trait-code.nothing": "Kode {code} yang disebut pada ubin {word} ini tidak membawa {word}, jadi {word} ditampilkan seperti biasa",
+    "journal.trait-code.mismatch": "Kode {code} yang disebut pada ubin {word} ini tidak cocok dengan tempat {word}, jadi {word} ditampilkan seperti biasa",
+    "journal.trait-code.pressed-cigar.label": "cerutu yang dipres",
+    "journal.trait-code.pressed-cigar.hint": "Tekan cerutu untuk menggulingkannya.",
+    "journal.trait-code.pressed-cigar.roll": "Gulingkan"
+  },
+  "tr": {
+    "journal.trait-code.unknown": "Bu {word} karosunda adı geçen {code} kodu kovanınızda yok, bu yüzden {word} her zamanki gibi gösteriliyor",
+    "journal.trait-code.held": "Bu {word} karosunda adı geçen {code} kodu bekletiliyor. Kovanınızın beklettiklerini açmak için brood yazın ve orada onaylayın; o zamana kadar {word} her zamanki gibi gösterilir",
+    "journal.trait-code.bee": "Bu {word} karosunda adı geçen {code} kodu bir yapıt değil, kovanınızın kendi arılarından biri; bu yüzden yeniden çalıştırılmıyor ve {word} her zamanki gibi gösteriliyor",
+    "journal.trait-code.failed": "Bu {word} karosunda adı geçen {code} kodu çalışmadı, bu yüzden {word} her zamanki gibi gösteriliyor",
+    "journal.trait-code.nothing": "Bu {word} karosunda adı geçen {code} kodu bir {word} getirmiyor, bu yüzden {word} her zamanki gibi gösteriliyor",
+    "journal.trait-code.mismatch": "Bu {word} karosunda adı geçen {code} kodu {word} yerine uymuyor, bu yüzden {word} her zamanki gibi gösteriliyor",
+    "journal.trait-code.pressed-cigar.label": "preslenmiş bir puro",
+    "journal.trait-code.pressed-cigar.hint": "Yuvarlamak için puroya basın.",
+    "journal.trait-code.pressed-cigar.roll": "Yuvarla"
+  },
+  "it": {
+    "journal.trait-code.unknown": "Il codice {code} indicato su questa tessera {word} non è nel tuo alveare, quindi {word} viene mostrato come al solito",
+    "journal.trait-code.held": "Il codice {code} indicato su questa tessera {word} è trattenuto. Digita brood per aprire ciò che il tuo alveare trattiene e accettalo lì; fino ad allora {word} viene mostrato come al solito",
+    "journal.trait-code.bee": "Il codice {code} indicato su questa tessera {word} è una delle api del tuo alveare, non un artefatto, quindi non viene eseguito di nuovo e {word} viene mostrato come al solito",
+    "journal.trait-code.failed": "Il codice {code} indicato su questa tessera {word} non è stato eseguito, quindi {word} viene mostrato come al solito",
+    "journal.trait-code.nothing": "Il codice {code} indicato su questa tessera {word} non fornisce {word}, quindi {word} viene mostrato come al solito",
+    "journal.trait-code.mismatch": "Il codice {code} indicato su questa tessera {word} non si adatta al posto di {word}, quindi {word} viene mostrato come al solito",
+    "journal.trait-code.pressed-cigar.label": "un sigaro pressato",
+    "journal.trait-code.pressed-cigar.hint": "Premi il sigaro per farlo rotolare.",
+    "journal.trait-code.pressed-cigar.roll": "Farlo rotolare"
+  }
+}
