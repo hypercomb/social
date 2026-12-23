@@ -1002,6 +1002,11 @@ export const stampDecor: DecorArtifactV2<typeof STAMP_SCHEMA> = {
   shortKey: STAMP_KEYS.short,
   hint: stampEnglish(STAMP_KEYS.hint),
   hintKey: STAMP_KEYS.hint,
+  // Its small picture, for an icon and the writing rail.
+  glyph: [
+    { path: 'M42 24 L58 24 L55 48 L74 54 L74 64 L26 64 L26 54 L45 48 Z' },
+    { path: 'M26 74 L74 74', line: 5 },
+  ],
   role: 'press',
   schema: STAMP_SCHEMA,
   // One press deeper it is shown alone and whole, its card up, where it can be read.

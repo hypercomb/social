@@ -16,6 +16,7 @@
 //   choices    the decisions an aspect offers when set down on a page
 //   draft      the words each artifact holds, kept on its own tile
 //   entry      the tile the scene is made for
+//   pages      the journal at phone width: page, icons, list, community
 //   lifecycle  entering, the ways out, and going back
 //   reach      other routes to what a press does
 //   post-press the stamp's press
@@ -68,6 +69,7 @@ import { sceneEntry } from './seams/entry.js'
 import { sceneLayout, type SceneRoom, type SceneSpot } from './seams/layout.js'
 import { sceneLifecycle } from './seams/lifecycle.js'
 import { sceneNarrow } from './seams/narrow.js'
+import { scenePages, type ScenePagesChoice, type ScenePagesThing, type ScenePagesView } from './seams/pages.js'
 import { scenePostPress } from './seams/post-press.js'
 import { sceneReach } from './seams/reach.js'
 import { sceneResolve, type SceneRegistry } from './seams/resolve.js'
@@ -84,6 +86,9 @@ const WAITING = 'waiting'
 /** How long the scene waits for the registry before it says why it waits:
  *  a bee that is only a moment late is never reported. */
 const WAIT_SAID_MS = 2_000
+
+/** An aspect, as the scene writes its answers. */
+type SceneAspect = NonNullable<NonNullable<ReturnType<SceneRegistry['named']>>['aspect']>
 
 export class JournalSceneDrone extends Drone {
   readonly namespace = 'revolucionstyle.com'
@@ -117,6 +122,8 @@ export class JournalSceneDrone extends Drone {
   #named: string | null = null
   /** The box a page is written in, while a scene is up. */
   #desk: SceneWritingDesk | null = null
+  /** The journal at phone width, while it is laid over the room (D-47). */
+  #pages: ScenePagesView | null = null
   /** The decisions an aspect is offering, while they are up. */
   #deciding: SceneChoicesPanel | null = null
   /** The scene's first read of its words; nothing is written before it. */
@@ -213,6 +220,7 @@ export class JournalSceneDrone extends Drone {
   readonly #escape = (): void => {
     if (this.#deciding) this.#undecide()
     else if (this.#desk?.open) this.#desk.blur()
+    else if (this.#pages?.back()) return
     else sceneLifecycle.back()
   }
 
@@ -346,7 +354,7 @@ export class JournalSceneDrone extends Drone {
       // bumped it, and the read would hand the page nothing (W3-16 round 1:
       // the blank scroll). A scene that gives way tears this stage down.
       current: () => this.#stage === stage,
-      hand: (name, text) => { if (this.#desk?.holding !== name) stage.write(name, text, sceneWriting.invitation()) },
+      hand: (name, text) => { if (this.#desk?.holding !== name) stage.write(name, text, sceneWriting.invitation()); this.#pages?.changed() },
     }).catch(() => undefined)
     this.#resizer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.#layout()) : null
     this.#resizer?.observe(host)
@@ -360,6 +368,8 @@ export class JournalSceneDrone extends Drone {
   /** Open the box on `name`, remembering the tool that opened it, if a tool
    *  did. A box already open stays as it is, and so does who opened it. */
   #write(name: string, opening?: string): void {
+    // At phone width the page is written on in the pages' own box, in large type.
+    if (this.#pages) { this.#named = null; this.#pages.edit(opening); return }
     const desk = this.#desk
     if (!desk || desk.open) return
     // A sheet whose words are the name a picker just set down as its first
@@ -466,10 +476,112 @@ export class JournalSceneDrone extends Drone {
       roleOf: name => this.#registry?.roleOf(name),
       named: name => this.#registry?.named(name),
     }
+    this.#standPages(host, stage)
     const arrangement = sceneLayout.arrange(room)
     if (!arrangement) return
     sceneLayout.show(room, sceneNarrow.arrange(arrangement, room), this.#spots)
     this.#desk?.seat()
+  }
+
+  /**
+   * The journal at phone width (D-47): laid over the room while the surface
+   * is narrow, taken away while it is wide. A depth (the photo's, the
+   * stamp's) is one thing alone, and is shown as it is.
+   */
+  #standPages(host: HTMLElement, stage: SceneStage): void {
+    const page = this.#pageName()
+    const wanted = !!page && this.#depth?.level === 0 && scenePages.wanted(host)
+    if (!wanted) { this.#pages?.drop(); this.#pages = null; return }
+    if (this.#pages) return
+    this.#desk?.blur()
+    this.#pages = scenePages.open({
+      host,
+      at: [...this.#depth!.room],
+      leaves: sceneLifecycle.closable(),
+      things: () => this.#things(stage, page),
+      aids: () => this.#aids(stage, page),
+      // The read of this very stage begins just after the pages are laid.
+      ready: Promise.resolve().then(() => this.#reading),
+      words: () => this.#draft.written(page) ?? '',
+      write: words => { void this.#reading.then(() => { if (this.#stage === stage) this.#writes(page, words) }) },
+      open: name => { this.#openThing(stage, name) },
+      choose: (name, choice, on) => { this.#chooses(page, name, choice, on) },
+    })
+  }
+
+  /** The aspect a thing stands for: its own, else the one its depth is when that names the entry (the cigar's, the humidor). */
+  async #aspectFor(name: string): Promise<string | null> {
+    const registry = this.#registry
+    if (registry?.named(name)?.aspect) return name
+    const depth = registry?.named(name)?.depth
+    if (!registry || !depth || depth === name || !registry.has(depth)) return null
+    try { await registry.load([depth]) } catch { return null }
+    return registry.named(depth)?.aspect?.names ? depth : null
+  }
+
+  /** The things in the room as the pages offer them, once each, the cigar first. */
+  #things(stage: SceneStage, onto: string): ScenePagesThing[] {
+    const out: ScenePagesThing[] = []
+    const seen = new Set<string>()
+    const answers = async (name: string): Promise<readonly ScenePagesChoice[]> => {
+      const word = await this.#aspectFor(name)
+      const aspect = word ? this.#registry?.named(word)?.aspect : undefined
+      return word && aspect ? sceneChoices.answers(word, aspect, () => this.#draft.tileOf(word)) : []
+    }
+    for (const name of stage.names) {
+      const artifact = this.#registry?.named(name)
+      const role = this.#registry?.roleOf(name)
+      // The page itself, its header and the pen are the page view: no icon stands for them.
+      if (!artifact || role === 'header' || role === 'surface' || role === 'tool') continue
+      const aspect = artifact.aspect
+      const names = aspect ? !!aspect.names : !!artifact.depth && artifact.depth !== name
+      // One that tells the page nothing is offered by its picture; with none (what only holds others), it is not.
+      if (!aspect && !names && (!artifact.depth || !artifact.glyph)) continue
+      const ways = aspect && !names ? this.#draft.partsOf(onto, aspect) : []
+      const key = names ? '\u0000names' : aspect ? this.#opener(onto, aspect).trim().toLowerCase() : name
+      if (seen.has(key)) continue
+      seen.add(key)
+      const thing: ScenePagesThing = {
+        name,
+        ways: ways.length ? ways : [artifact.label],
+        called: aspect ? scenePages.said(aspect.partKey, aspect.part) : scenePages.said(artifact.shortKey ?? artifact.labelKey, artifact.label),
+        tells: !!aspect || names,
+        ...(names ? { names: true } : {}),
+        ...(sceneChoices.wheels(name) ? { own: true } : {}),
+        ...(artifact.glyph ? { glyph: artifact.glyph } : {}),
+        choices: () => answers(name),
+      }
+      if (names) out.unshift(thing)
+      else out.push(thing)
+    }
+    return out
+  }
+
+  /** An icon pressed: a thing that tells the page something offers its answers; anything else is pressed as in the room. */
+  #openThing(stage: SceneStage, name: string): void {
+    void this.#aspectFor(name).then(word => {
+      if (this.#stage !== stage) return
+      if (word) void this.#setDown(word, this.#pageName(), null)
+      else stage.press(name)
+    })
+  }
+
+  /** One answer ticked or let go of on the pages, written as its picker would write it. */
+  #chooses(onto: string, name: string, choice: SceneChoice, on: boolean): void {
+    const stage = this.#stage
+    void Promise.all([this.#aspectFor(name), this.#reading]).then(([word]) => {
+      const aspect = word ? this.#registry?.named(word)?.aspect : undefined
+      if (!word || !aspect || this.#stage !== stage) return
+      if (on) this.#answer(word, onto, aspect, choice)
+      else this.#unanswer(word, onto, aspect, choice)
+    })
+  }
+
+  /** The page's words as they are now, handed to the stage and kept. */
+  #writes(onto: string, words: string): void {
+    this.#stage?.write(onto, words, sceneWriting.invitation())
+    void this.#draft.keep(onto, words).catch(() => undefined)
+    this.#pages?.changed()
   }
 
   /** The artifact that is written on: where a pressed aspect goes. */
@@ -528,54 +640,55 @@ export class JournalSceneDrone extends Drone {
     const aspect = artifact?.aspect
     if (!host || !aspect) return
     this.#undecide()
-    /** The page's words as they are now, handed to the stage and kept. */
-    const write = (words: string): void => {
-      this.#stage?.write(onto, words, sceneWriting.invitation())
-      void this.#draft.keep(onto, words).catch(() => undefined)
-    }
     let offered: SceneChoicesPanel | null = null
     offered = sceneChoices.offer({
       host,
       artifact,
       choices,
       chosen: [...new Set(this.#draft.partsOf(onto, aspect).flatMap(way => sceneChoices.said(this.#draft.written(onto), way)))],
-      beside: this.#spots.get(onto),
+      beside: this.#pages ? undefined : this.#spots.get(onto),
       at,
       chose: choice => {
-        write(this.#draft.withDecision(onto, this.#opener(onto, aspect), choice.label, !!aspect.names))
-        this.#named = aspect.names ? onto : null
-        // An aspect that names the entry by a record (the humidor) keeps the
-        // cigar chosen as its record first (its bytes held, so the entry
-        // naming it can be read back, a house example the participant's
-        // from now on), and the entry is told the record it kept: a cigar
-        // written on the blank card is a record too, never words alone.
-        const keeps = (aspect as { chose?: (choice: Pick<SceneChoice, 'label' | 'id'>, draft?: null) => Promise<string | null> }).chose
-        if (aspect.names && typeof keeps === 'function') {
-          const stage = this.#stage
-          void keeps.call(aspect, choice, null).catch(() => null).then(sig => {
-            if (this.#stage !== stage) return
-            this.#decided(carried, sig ? { ...choice, id: sig } : choice, true, true)
-          })
-          this.#undecide()
-          return
-        }
-        // The entry in progress hears it too: what reads it (the cigar, by
-        // its vitola and wrapper) follows at once.
-        this.#decided(carried, choice, !!aspect.names, true)
+        this.#answer(carried, onto, aspect, choice)
         // A naming aspect is one decision; the others can take several.
         if (aspect.names) this.#undecide()
       },
       // An answer let go of (a flavour the wheel let go) leaves the page.
-      unchose: choice => {
-        const words = this.#draft.written(onto) ?? ''
-        // Taken off the line by every way its part is said.
-        const left = this.#draft.partsOf(onto, aspect).reduce((now, way) => sceneChoices.unsaid(now, way, choice), words)
-        if (left !== words) write(left)
-        this.#decided(carried, choice, !!aspect.names, false)
-      },
+      unchose: choice => { this.#unanswer(carried, onto, aspect, choice) },
       away: () => { if (this.#deciding === offered) this.#undecide() },
     })
     this.#deciding = offered
+  }
+
+  /** Write a decision on a page, and tell the entry in progress. */
+  #answer(carried: string, onto: string, aspect: SceneAspect, choice: SceneChoice): void {
+    this.#writes(onto, this.#draft.withDecision(onto, this.#opener(onto, aspect), choice.label, !!aspect.names))
+    this.#named = aspect.names ? onto : null
+    // An aspect that names the entry by a record (the humidor) keeps the
+    // cigar chosen as its record first (its bytes held, so the entry
+    // naming it can be read back, a house example the participant's
+    // from now on), and the entry is told the record it kept: a cigar
+    // written on the blank card is a record too, never words alone.
+    const keeps = (aspect as { chose?: (choice: Pick<SceneChoice, 'label' | 'id'>, draft?: null) => Promise<string | null> }).chose
+    if (aspect.names && typeof keeps === 'function') {
+      const stage = this.#stage
+      void keeps.call(aspect, choice, null).catch(() => null).then(sig => {
+        if (this.#stage !== stage) return
+        this.#decided(carried, sig ? { ...choice, id: sig } : choice, true, true)
+      })
+      return
+    }
+    // The entry in progress hears it too: what reads it (the cigar, by
+    // its vitola and wrapper) follows at once.
+    this.#decided(carried, choice, !!aspect.names, true)
+  }
+
+  /** Take a decision off a page, by every way its part is said. */
+  #unanswer(carried: string, onto: string, aspect: SceneAspect, choice: SceneChoice): void {
+    const words = this.#draft.written(onto) ?? ''
+    const left = this.#draft.partsOf(onto, aspect).reduce((now, way) => sceneChoices.unsaid(now, way, choice), words)
+    if (left !== words) this.#writes(onto, left)
+    this.#decided(carried, choice, !!aspect.names, false)
   }
 
   /** What an aspect's line opens with on a page: the way the page already
@@ -646,6 +759,8 @@ export class JournalSceneDrone extends Drone {
     this.#release = null
     this.#unrow?.()
     this.#unrow = null
+    this.#pages?.drop()
+    this.#pages = null
     this.#deciding = null
     this.#spots.clear()
     this.#draft.clear()

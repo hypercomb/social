@@ -812,6 +812,12 @@ export const timepieceDecor: DecorArtifactV2<typeof TIMEPIECE_SCHEMA> = {
   labelKey: TIMEPIECE_KEYS.label,
   hint: timepieceEnglish(TIMEPIECE_KEYS.hint),
   hintKey: TIMEPIECE_KEYS.hint,
+  // Its small picture, for an icon and the writing rail.
+  glyph: [
+    { path: 'M23 54 C23 39.1 35.1 27 50 27 C64.9 27 77 39.1 77 54 C77 68.9 64.9 81 50 81 C35.1 81 23 68.9 23 54 Z', line: 5 },
+    { path: 'M50 38 L50 54 L61 60', line: 5 },
+    { path: 'M43 18 L57 18', line: 6 },
+  ],
   role: 'prop',
   schema: TIMEPIECE_SCHEMA,
   // Set down on the sheet, it writes the burn time as the sheet's line.
