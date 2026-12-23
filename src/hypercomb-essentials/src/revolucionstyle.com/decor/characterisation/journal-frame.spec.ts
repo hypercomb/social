@@ -67,6 +67,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootToday, type Journal } from './today.test.js'
 import { FakeI18n, World, settle, sha256 } from './world.test.js'
 
+// The desk itself is pinned here, not the pages over it (D-49).
+vi.mock('../scene/seams/pages.js', async load => (await import('./desk-seen.test.js')).deskSeen(load))
+
 const JOURNAL = ['cigar-journal']
 const TRAITS = ['cigar', 'scroll', 'humidor', 'flavour', 'strength', 'wrapper', 'vitola', 'burn', 'draw', 'pairing']
 const ICON = 'local_fire_department'

@@ -37,6 +37,9 @@ import { entryHome } from '../../../journal/entry/entry-create.js'
 import { JOURNAL_SLOT, makeJournalDocument, parseJournalDocument, type Journal as Entry } from '../../../journal/entry/journal-document.js'
 import { JOURNAL_STORE_KEY, JournalStore } from '../../../journal/entry/journal-store.js'
 
+// The desk itself is pinned here, not the pages over it (D-49).
+vi.mock('./pages.js', async load => (await import('../../characterisation/desk-seen.test.js')).deskSeen(load))
+
 const JOURNAL = ['cigar-journal']
 const SCROLL = [...JOURNAL, 'scroll']
 const ENTRY = [...JOURNAL, 'padron-1964-2026-12-08-0a1b2c']

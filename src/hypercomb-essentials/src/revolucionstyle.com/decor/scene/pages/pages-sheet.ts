@@ -1,6 +1,6 @@
 // revolucionstyle.com/decor/scene/pages/pages-sheet.ts
 //
-// HOW THE VIEWS AT PHONE WIDTH LOOK (D-47). One rule over all of it: LARGE
+// HOW THE PAGES LOOK (D-47; on a wide surface the same, in one column, D-49). One rule over all of it: LARGE
 // AND PLAIN. The page is read at 1.25rem and up; an icon is a launcher's
 // size, four across, its name under it at a control's size; a row is a full
 // finger tall. Everything takes the whole surface: nothing of the room shows
@@ -21,6 +21,8 @@ const P = `${HOST} .${PAGES_CLASS}`
 const v = lookVar
 const SAFE_BOTTOM = 'max(env(safe-area-inset-bottom,0px),var(--hc-safe-bottom,0px))'
 const SAFE_TOP = 'max(env(safe-area-inset-top,0px),var(--hc-safe-top,0px),var(--hc-inset-top,0px))'
+/** How wide the words run on a wide surface. */
+const COLUMN = '44rem'
 /** The bar over the page while it is written on. */
 const BAR = '4rem'
 const TOUCH = rem(Math.max(3, TOUCH_MIN_REM))
@@ -30,7 +32,7 @@ const sans = (size: number, weight = 500): string => `${weight} ${size}rem/1.25 
 
 export const PAGES_CSS = `
 ${HOST}[${PAGES_ATTRIBUTE}]>canvas,${HOST}[${PAGES_ATTRIBUTE}]>.hc-journal-scene-header,${HOST}[${PAGES_ATTRIBUTE}] .hc-journal-scene-reach{visibility:hidden}
-${P}{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;box-sizing:border-box;padding-top:${SAFE_TOP};background-color:${v('plate')};background-image:${paper('sheet')};color:${v('inkPlain')};text-align:start}
+${P}{container-type:size;position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;box-sizing:border-box;padding-top:${SAFE_TOP};background-color:${v('plate')};background-image:${paper('sheet')};color:${v('inkPlain')};text-align:start}
 ${P} *{box-sizing:border-box}
 ${P} [hidden]{display:none!important}
 ${P} button{appearance:none;margin:0;border:0;background:none;color:inherit;font:${sans(1)};text-align:start;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
@@ -117,5 +119,23 @@ ${P} .hc-journal-writing-rail .hc-journal-writing-rail-foot button{min-width:3.2
 ${P} .hc-journal-writing-rail .hc-journal-writing-rail-foot .hc-journal-writing-rail-done{margin-inline-start:auto;padding-inline:${rem(SPACE.xl)};font:${sans(PAGES_TYPE.row, 600)}}
 ${P} .hc-journal-writing-offers button{font:${sans(PAGES_TYPE.row)}}
 ${HOST}[${PAGES_ATTRIBUTE}] .hc-journal-picker .hc-journal-picker-row .hc-journal-picker-option{min-height:3.25rem;font-size:${PAGES_TYPE.row}rem}
+@container (min-width:48rem){
+${P}-top{justify-content:center}
+${P}[data-leave] ${`.${PAGES_CLASS}-top`}{padding-inline:4.25rem}
+${P}-switch{flex:0 1 30rem}
+${P}-read,${P}-group,${P}-finish{max-width:${COLUMN};margin-inline:auto}
+${P}-read{padding:${rem(SPACE.xxl)} ${rem(SPACE.lg)} ${rem(SPACE.xxxl)}}
+${P}-grid{grid-template-columns:repeat(6,minmax(0,1fr));max-width:60rem;margin-inline:auto;gap:${rem(SPACE.xxl)} ${rem(SPACE.lg)}}
+${P}-grid ${`.${PAGES_CLASS}-icon`} i{width:6rem;height:6rem}
+${P}-grid ${`.${PAGES_CLASS}-icon`} svg{width:3.875rem;height:3.875rem}
+${P}-grid ${`.${PAGES_CLASS}-icon`} span{font:${sans(PAGES_TYPE.row, 600)}}
+${P}-strip ${`.${PAGES_CLASS}-icon`}:first-child{margin-inline-start:auto}
+${P}-strip ${`.${PAGES_CLASS}-icon`}:last-child{margin-inline-end:auto}
+${P}-said,${P}-answers,${P}-tell{width:100%;max-width:${COLUMN};margin-inline:auto}
+${P}-edit textarea{padding-inline:max(${rem(SPACE.xl)},calc(50% - ${COLUMN}/2 + ${rem(SPACE.lg)}))}
+${P} .hc-journal-writing-offers{inset-inline-start:max(${rem(SPACE.sm)},calc(50% - ${COLUMN}/2))}
+${P}-tabs{justify-content:center}
+${P}-tabs button{flex:0 1 15rem}
+}
 @media (prefers-reduced-motion:no-preference){${P}-icon i{transition:transform 120ms}}
 `
