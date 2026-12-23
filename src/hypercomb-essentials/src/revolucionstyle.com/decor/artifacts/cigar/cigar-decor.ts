@@ -146,6 +146,7 @@ export type CigarProps = DecorPropsOf<typeof CIGAR_SCHEMA>
 /** Every key the cigar says, in its own fragment (words/words.json). */
 export const CIGAR_KEYS = Object.freeze({
   label: 'journal.cigar.label',
+  short: 'journal.cigar.short',
   hint: 'journal.cigar.hint',
   draw: 'journal.cigar.draw',
   knock: 'journal.cigar.knock',
@@ -907,8 +908,14 @@ export const cigarDecor: DecorArtifactV2<typeof CIGAR_SCHEMA> = {
   name: 'cigar',
   label: english(CIGAR_KEYS.label),
   labelKey: CIGAR_KEYS.label,
+  shortKey: CIGAR_KEYS.short,
   hint: english(CIGAR_KEYS.hint),
   hintKey: CIGAR_KEYS.hint,
+  // Its small picture, for an icon and the writing rail.
+  glyph: [
+    { path: 'M18 47 L70 47 C78 47 82 51 82 55.5 C82 60 78 64 70 64 L18 64 Z M60 47 L60 64 L66 64 L66 47 Z' },
+    { path: 'M24 38 C18 31 30 28 24 20', line: 4 },
+  ],
   // It stands beside the entry's header, its smoke crossing the words.
   role: 'beside-header',
   schema: CIGAR_SCHEMA,

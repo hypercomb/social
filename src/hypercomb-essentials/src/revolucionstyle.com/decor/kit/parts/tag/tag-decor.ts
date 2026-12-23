@@ -46,6 +46,7 @@ export { TAG_SCHEMA }
 /** Every key it says, in its own fragment (words/words.json). */
 export const TAG_KEYS = Object.freeze({
   label: 'journal.tag.label',
+  short: 'journal.tag.short',
   hint: 'journal.tag.hint',
   choose: 'journal.tag.choose',
 } as const)
@@ -221,6 +222,7 @@ export const tagDecor: DecorArtifactV2<typeof TAG_SCHEMA> = Object.freeze({
   name: TAG_WORD,
   label: tagEnglish(TAG_KEYS.label),
   labelKey: TAG_KEYS.label,
+  shortKey: TAG_KEYS.short,
   hint: tagEnglish(TAG_KEYS.hint),
   hintKey: TAG_KEYS.hint,
   role: 'prop' as const,

@@ -365,7 +365,10 @@ class EntryDraft implements SceneDraft {
       return
     }
     const words = wordsOf(now)
-    if (words.trim() && there.from !== seen.from && keptText(words) !== keptText(text)) {
+    // The words last seen or kept here are nobody else's, whatever signature
+    // the history names them by now (it keeps a page in an envelope of its own).
+    const known = seen.text !== undefined && keptText(words) === keptText(seen.text)
+    if (words.trim() && !known && there.from !== seen.from && keptText(words) !== keptText(text)) {
       this.#arrived(plan, there, words, text)
       return
     }

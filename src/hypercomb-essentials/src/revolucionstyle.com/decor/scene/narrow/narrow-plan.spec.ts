@@ -338,3 +338,54 @@ describe('the room at phone width', () => {
     }
   })
 })
+
+// NAMED CELLS (2026-12-21, jwize: "make the phone desk pieces bigger and
+// labeled"). Given the height of a name's line, what waits lies in cells
+// larger than the bare rows drew it, each with room for its name under it.
+describe('the room at phone width, with names', () => {
+  const ROSTER: NarrowThing[] = [
+    ...JOURNAL.slice(0, 4),
+    thing('stamp', 'press', 4.8, 8.3),
+    ...Array.from({ length: 22 }, (_, index) => thing(`thing${index}`, index < 5 ? 'seal' : 'prop', 2.2, 2.2)),
+  ]
+  const surface = { width: 375, height: 812, headerTop: 100, headerWidth: 200, headerHeight: 46 }
+  const NAME = 16.25
+
+  it('lays the live roster in cells larger than the bare rows, V6 kept and all on the surface', () => {
+    const bare = planNarrow(surface, ROSTER)!
+    const plan = planNarrow({ ...surface, nameTall: NAME }, ROSTER)!
+    expect(bare.cell).toBeUndefined()
+    expect(plan.cell).toBeGreaterThanOrEqual(60)
+    const wide = (from: NarrowPlan, name: string): number => from.spots.find(spot => spot.name === name)!.spot.width
+    expect(wide(plan, 'thing0')).toBeGreaterThan(wide(bare, 'thing0') * 1.25)
+    expect(plan.spots.map(spot => spot.name).sort()).toEqual(ROSTER.map(each => each.name).sort())
+    composed(boxesOf(plan, ROSTER), surface.width, surface.height)
+  })
+
+  it('leaves room for a name under every cell, and under the pen and the stamp beside the sheet', () => {
+    const plan = planNarrow({ ...surface, nameTall: NAME }, ROSTER)!
+    const boxes = boxesOf(plan, ROSTER), cell = plan.cell!
+    const tagged = boxes.filter(box => !['header', 'cigar', 'scroll'].includes(box.name))
+    // A name's line: from the lower of the thing's foot and its cell's foot.
+    const lines = tagged.map(box => {
+      const middle = (box.top + box.bottom) / 2
+      const top = Math.max(box.bottom, middle + cell / 2)
+      return { name: `${box.name}'s name`, left: box.left, right: box.right, top, bottom: top + NAME }
+    })
+    for (const line of lines) {
+      expect(line.bottom, `${line.name} on the surface`).toBeLessThanOrEqual(surface.height)
+      for (const box of boxes) expect(overlap(line, box), `${line.name} under ${box.name}`).toBe(false)
+    }
+    const sheet = named(boxes, 'scroll'), pen = named(boxes, 'pen'), stamp = named(boxes, 'stamp')
+    expect(pen.right).toBeLessThan(sheet.left)
+    expect(stamp.left).toBeGreaterThan(sheet.right)
+    for (const box of tagged) {
+      expect(box.right - box.left, `${box.name} a finger's reach across`).toBeGreaterThanOrEqual(REACH - 0.01)
+    }
+  })
+
+  it('falls back to the bare rows where cells cannot fit (a phone on its side)', () => {
+    const plan = planNarrow({ width: 812, height: 375, headerTop: 30, headerWidth: 200, headerHeight: 46, nameTall: NAME }, ROSTER)!
+    expect(plan.cell).toBeUndefined()
+  })
+})

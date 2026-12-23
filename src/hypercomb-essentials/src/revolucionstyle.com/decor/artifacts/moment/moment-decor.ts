@@ -584,6 +584,12 @@ export const momentDecor: DecorArtifactV2<typeof MOMENT_SCHEMA> & { readonly asp
   labelKey: MOMENT_KEYS.label,
   hint: momentEnglish(MOMENT_KEYS.hint),
   hintKey: MOMENT_KEYS.hint,
+  // Its small picture, for an icon and the writing rail.
+  glyph: [
+    { path: 'M24 30 L76 30 L76 78 L24 78 Z M31 45 L31 71 L69 71 L69 45 Z' },
+    { path: 'M37 22 L37 34 M63 22 L63 34', line: 6 },
+    { dot: [50, 58, 6] as const },
+  ],
   aspect: momentAspect(),
   role: 'prop' as const,
   schema: MOMENT_SCHEMA,

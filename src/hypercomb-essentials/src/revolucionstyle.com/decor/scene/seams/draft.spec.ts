@@ -37,6 +37,9 @@ import { entryHome } from '../../../journal/entry/entry-create.js'
 import { JOURNAL_SLOT, makeJournalDocument, parseJournalDocument, type Journal as Entry } from '../../../journal/entry/journal-document.js'
 import { JOURNAL_STORE_KEY, JournalStore } from '../../../journal/entry/journal-store.js'
 
+// The desk itself is pinned here, not the pages over it (D-49).
+vi.mock('./pages.js', async load => (await import('../../characterisation/desk-seen.test.js')).deskSeen(load))
+
 const JOURNAL = ['cigar-journal']
 const SCROLL = [...JOURNAL, 'scroll']
 const ENTRY = [...JOURNAL, 'padron-1964-2026-12-08-0a1b2c']
@@ -542,6 +545,25 @@ describe('what was never shown is never written over', () => {
     const entry = await entryAt(ENTRY)
     expect(world.hive.text(entry?.words)).toBe('Their words\n\nMine')
     expect(entry).toMatchObject({ when: 1_765_000_000, minutes: 40 })
+  })
+
+  it('keeps change after change on a page the history names by an envelope, and never doubles it', async () => {
+    const running = await boot(w => { w.hive.tile(SCROLL) })
+    const store = world.ioc.get(JOURNAL_STORE_KEY) as JournalStore
+    const read = store.read.bind(store)
+    // Read back, a page is named by the envelope the history put round it.
+    store.read = async (at, options) => {
+      const found = await read(at, options)
+      return found.from === 'page' ? { ...found, pageSig: sha256(`envelope of ${found.pageSig}`) } : found
+    }
+    const stage = await opened(running, JOURNAL)
+    await writeAndLift(stage, 'Padron 1964')
+    await drain()
+    await writeAndLift(stage, 'Padron 1964\nStrength: Full')
+    await drain()
+    expect(logged(running, ARRIVED)).toBe(false)
+    const box = await penDown(stage)
+    expect(box.value).toBe('Padron 1964\nStrength: Full')
   })
 
   it('never writes over words written on another device since the read', async () => {

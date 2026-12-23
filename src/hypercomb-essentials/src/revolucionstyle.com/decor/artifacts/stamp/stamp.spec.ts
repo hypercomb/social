@@ -807,7 +807,7 @@ describe('the stamp\'s words', () => {
   it('say every key the stamp uses and nothing more, all under journal.stamp', () => {
     const K = STAMP_CARD_KEYS
     const used = [
-      STAMP_KEYS.label, STAMP_KEYS.hint, STAMP_KEYS.open, STAMP_KEYS.close, STAMP_KEYS.post, STAMP_KEYS.take,
+      STAMP_KEYS.label, STAMP_KEYS.short, STAMP_KEYS.hint, STAMP_KEYS.open, STAMP_KEYS.close, STAMP_KEYS.post, STAMP_KEYS.take,
       ...STAMP_REACHES.map(reach => STAMP_KEYS.choose(reach)),
       ...STAMP_SCHEMA.wood.options.map(wood => STAMP_KEYS.wood(wood)),
       K.title, K.prompt, K.busy, K.taking, K.posted, K.postedPublished, K.unposted, K.stays, K.failed, K.unheard, K.chosen,

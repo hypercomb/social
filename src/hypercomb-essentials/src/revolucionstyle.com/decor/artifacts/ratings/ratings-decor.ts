@@ -918,8 +918,13 @@ export const ratingsDecor: DecorArtifactV2<typeof RATINGS_SCHEMA> = {
   name: RATINGS_WORD,
   label: ratingsEnglish(RATINGS_KEYS.label),
   labelKey: RATINGS_KEYS.label,
+  shortKey: RATINGS_KEYS.short,
   hint: ratingsEnglish(RATINGS_KEYS.hint),
   hintKey: RATINGS_KEYS.hint,
+  // Its small picture, for an icon and the writing rail.
+  glyph: [
+    { path: 'M50 20 L58.8 39.9 L80.4 42.1 L64.3 56.6 L68.8 77.9 L50 67 L31.2 77.9 L35.7 56.6 L19.6 42.1 L41.2 39.9 Z' },
+  ],
   role: 'prop',
   schema: RATINGS_SCHEMA,
   // One press deeper it is shown alone and whole, where its holes are pressed.

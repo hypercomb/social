@@ -894,6 +894,11 @@ export const lighterDecor: DecorArtifactV2<typeof LIGHTER_SCHEMA> = {
   labelKey: LIGHTER_KEYS.label,
   hint: lighterEnglish(LIGHTER_KEYS.hint),
   hintKey: LIGHTER_KEYS.hint,
+  // Its small picture, for an icon and the writing rail.
+  glyph: [
+    { path: 'M32 50 L68 50 L68 80 L32 80 Z' },
+    { path: 'M50 18 C62 30 60 44 50 44 C40 44 38 32 50 18 Z' },
+  ],
   // A thing on the desk beside the page, as the ashtray and the glass are.
   role: 'prop',
   aspect: {

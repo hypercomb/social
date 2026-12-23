@@ -811,7 +811,7 @@ describe('the pen\'s words', () => {
 
   it('say every key the pen uses, every value of every prop, and nothing more, all under journal.pen', () => {
     const used = [
-      PEN_KEYS.label, PEN_KEYS.hint,
+      PEN_KEYS.label, PEN_KEYS.short, PEN_KEYS.hint,
       ...PEN_INKS.map(ink => penChoiceKey('ink', ink)),
       ...PEN_NIBS.map(nib => penChoiceKey('nib', nib)),
       ...PEN_CAPS.map(cap => penChoiceKey('cap', cap)),

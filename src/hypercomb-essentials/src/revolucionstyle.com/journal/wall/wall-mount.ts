@@ -85,6 +85,9 @@ const HOST_STYLE =
   'bottom:calc(max(var(--hc-controls-bottom,0px),var(--hc-safe-bottom,0px)) + var(--hc-mobile-row-lift,0px));' +
   'z-index:60001;overflow:hidden;'
 
+// Put inside a view that has its own frame (D-47): it fills the room it is given.
+const WITHIN_STYLE = 'position:absolute;inset:0;overflow:hidden;'
+
 type HideInput = Parameters<typeof import('../../../pools/open-entries-flows.js').setEntryHidden>[0]
 
 /** What the wall does its work with. Every part optional: the hive's own stands in for any left out. */
@@ -96,6 +99,8 @@ export interface WallMountDeps {
   readOnly?(): boolean
   /** How a card's cover still is read (door/door-face-read.ts): this device's own bytes, then the row's hosts. */
   covers?: JournalDoorIo
+  /** Put inside another view (the journal's community tab at phone width): it fills its parent, covers nothing, takes no focus and holds no keys. */
+  readonly within?: boolean
   /** Where the wall is put. */
   parent?(): HTMLElement
   say?(key: string, params?: Record<string, string | number>): string
@@ -343,17 +348,18 @@ export class JournalWallMount {
     this.#back = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const host = document.createElement('div')
     host.id = JOURNAL_WALL_HOST_ID
-    host.setAttribute('style', HOST_STYLE)
+    host.setAttribute('style', this.#deps.within ? WITHIN_STYLE : HOST_STYLE)
     host.setAttribute('data-consumes-wheel', '')
     this.#host = host
     this.#covers = new WallCovers({ local: liveHeld, ...this.#deps.covers }, () => this.#view)
     this.#build()
     ;(this.#deps.parent?.() ?? document.body).appendChild(host)
-    this.#offs.push(keepTabOnWall(host))
-    EffectBus.emit<boolean>(JOURNAL_WALL_COVERS, true)
-    this.#view?.element.focus()
-
-    EffectBus.emitTransient('keymap:hold', { reason: JOURNAL_WALL_OWNER })
+    if (!this.#deps.within) {
+      this.#offs.push(keepTabOnWall(host))
+      EffectBus.emit<boolean>(JOURNAL_WALL_COVERS, true)
+      this.#view?.element.focus()
+      EffectBus.emitTransient('keymap:hold', { reason: JOURNAL_WALL_OWNER })
+    }
     // A language chosen while the wall is up: drawn again in it.
     this.#offs.push(EffectBus.on('locale:changed', () => { if (this.#host) { this.#build(); this.#paint() } }))
     // State, not a command: the replay on subscribe is which sources are on right now.
@@ -371,7 +377,7 @@ export class JournalWallMount {
     // The room comes back first, before anything on the way down that could
     // fail: a teardown that throws never leaves the room hidden and inert
     // under a wall that is gone (W3-12F). And before the keys are given back.
-    EffectBus.emit<boolean>(JOURNAL_WALL_COVERS, false)
+    if (!this.#deps.within) EffectBus.emit<boolean>(JOURNAL_WALL_COVERS, false)
     try {
       this.#read++
       this.#hold?.close()
@@ -395,7 +401,7 @@ export class JournalWallMount {
       this.#view = null
       this.#covers = null
       host.remove()
-      EffectBus.emitTransient('keymap:release', { reason: JOURNAL_WALL_OWNER })
+      if (!this.#deps.within) EffectBus.emitTransient('keymap:release', { reason: JOURNAL_WALL_OWNER })
     }
     this.#zones = null
     this.#state = undefined

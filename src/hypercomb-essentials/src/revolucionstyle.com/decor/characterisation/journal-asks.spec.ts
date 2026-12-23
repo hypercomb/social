@@ -33,9 +33,12 @@
 // a decision is written through the scene as by the rule (now as the wheel
 // makes it).
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootToday, type Journal } from './today.test.js'
 import { FakeCatalog, World, settle, sha256, type FakeStage } from './world.test.js'
+
+// The desk itself is pinned here, not the pages over it (D-49).
+vi.mock('../scene/seams/pages.js', async load => (await import('./desk-seen.test.js')).deskSeen(load))
 
 const JOURNAL = ['cigar-journal']
 const SCROLL = [...JOURNAL, 'scroll']

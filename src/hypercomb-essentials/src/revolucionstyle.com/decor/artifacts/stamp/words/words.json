@@ -1,6 +1,7 @@
 {
   "en": {
     "journal.stamp.label": "a stamp that posts the entry",
+    "journal.stamp.short": "Post",
     "journal.stamp.hint": "Press the stamp to see who can read this entry. Choose on the card, then press the stamp again to post it.",
     "journal.stamp.title": "Who can read this",
     "journal.stamp.reach.me": "Only me",
@@ -41,6 +42,7 @@
   },
   "ja": {
     "journal.stamp.label": "エントリーを投稿するスタンプ",
+    "journal.stamp.short": "投稿",
     "journal.stamp.hint": "スタンプを押すと、このエントリーを誰が読めるかが表示されます。カードで選んでから、もう一度スタンプを押すと投稿されます。",
     "journal.stamp.title": "誰が読めるか",
     "journal.stamp.reach.me": "自分だけ",
@@ -81,6 +83,7 @@
   },
   "zh": {
     "journal.stamp.label": "发布这篇记录的印章",
+    "journal.stamp.short": "发布",
     "journal.stamp.hint": "按下印章，看看谁能读到这篇记录。在卡片上选好后，再按一次印章即可发布。",
     "journal.stamp.title": "谁能读到",
     "journal.stamp.reach.me": "仅自己",
@@ -121,6 +124,7 @@
   },
   "es": {
     "journal.stamp.label": "un sello que publica la entrada",
+    "journal.stamp.short": "Publicar",
     "journal.stamp.hint": "Presiona el sello para ver quién puede leer esta entrada. Elige en la tarjeta y vuelve a presionar el sello para publicarla.",
     "journal.stamp.title": "Quién puede leer esto",
     "journal.stamp.reach.me": "Solo yo",
@@ -161,6 +165,7 @@
   },
   "ar": {
     "journal.stamp.label": "ختم ينشر التدوينة",
+    "journal.stamp.short": "نشر",
     "journal.stamp.hint": "اضغط الختم لترى من يستطيع قراءة هذه التدوينة. اختر على البطاقة، ثم اضغط الختم مرة أخرى لنشرها.",
     "journal.stamp.title": "من يستطيع قراءة هذا",
     "journal.stamp.reach.me": "أنا فقط",
@@ -201,6 +206,7 @@
   },
   "pt": {
     "journal.stamp.label": "um carimbo que publica a entrada",
+    "journal.stamp.short": "Publicar",
     "journal.stamp.hint": "Pressione o carimbo para ver quem pode ler esta entrada. Escolha no cartão e pressione o carimbo de novo para publicá-la.",
     "journal.stamp.title": "Quem pode ler isto",
     "journal.stamp.reach.me": "Só eu",
@@ -241,6 +247,7 @@
   },
   "fr": {
     "journal.stamp.label": "un tampon qui publie l'entrée",
+    "journal.stamp.short": "Publier",
     "journal.stamp.hint": "Appuyez sur le tampon pour voir qui peut lire cette entrée. Choisissez sur la carte, puis appuyez de nouveau sur le tampon pour la publier.",
     "journal.stamp.title": "Qui peut lire ceci",
     "journal.stamp.reach.me": "Moi seul",
@@ -281,6 +288,7 @@
   },
   "de": {
     "journal.stamp.label": "ein Stempel, der den Eintrag veröffentlicht",
+    "journal.stamp.short": "Posten",
     "journal.stamp.hint": "Drücke den Stempel, um zu sehen, wer diesen Eintrag lesen kann. Wähle auf der Karte und drücke den Stempel noch einmal, um ihn zu veröffentlichen.",
     "journal.stamp.title": "Wer kann das lesen",
     "journal.stamp.reach.me": "Nur ich",
@@ -321,6 +329,7 @@
   },
   "ko": {
     "journal.stamp.label": "기록을 게시하는 도장",
+    "journal.stamp.short": "게시",
     "journal.stamp.hint": "도장을 누르면 이 기록을 누가 읽을 수 있는지 보입니다. 카드에서 고른 뒤 도장을 한 번 더 누르면 게시됩니다.",
     "journal.stamp.title": "누가 읽을 수 있나요",
     "journal.stamp.reach.me": "나만",
@@ -361,6 +370,7 @@
   },
   "ru": {
     "journal.stamp.label": "печать, которая публикует запись",
+    "journal.stamp.short": "Отправить",
     "journal.stamp.hint": "Нажмите на печать, чтобы увидеть, кто может прочитать эту запись. Выберите на карточке, затем нажмите на печать ещё раз, чтобы опубликовать.",
     "journal.stamp.title": "Кто может это прочитать",
     "journal.stamp.reach.me": "Только я",
@@ -401,6 +411,7 @@
   },
   "hi": {
     "journal.stamp.label": "प्रविष्टि प्रकाशित करने वाली मुहर",
+    "journal.stamp.short": "पोस्ट",
     "journal.stamp.hint": "यह देखने के लिए मुहर दबाएँ कि यह प्रविष्टि कौन पढ़ सकता है। कार्ड पर चुनें, फिर प्रकाशित करने के लिए मुहर फिर से दबाएँ।",
     "journal.stamp.title": "इसे कौन पढ़ सकता है",
     "journal.stamp.reach.me": "सिर्फ़ मैं",
@@ -441,6 +452,7 @@
   },
   "id": {
     "journal.stamp.label": "stempel yang menerbitkan catatan",
+    "journal.stamp.short": "Kirim",
     "journal.stamp.hint": "Tekan stempel untuk melihat siapa yang dapat membaca catatan ini. Pilih di kartu, lalu tekan stempel sekali lagi untuk menerbitkannya.",
     "journal.stamp.title": "Siapa yang dapat membaca ini",
     "journal.stamp.reach.me": "Hanya saya",
@@ -481,6 +493,7 @@
   },
   "tr": {
     "journal.stamp.label": "kaydı yayımlayan mühür",
+    "journal.stamp.short": "Paylaş",
     "journal.stamp.hint": "Bu kaydı kimin okuyabileceğini görmek için mühre bas. Kartta seç, sonra yayımlamak için mühre bir kez daha bas.",
     "journal.stamp.title": "Bunu kim okuyabilir",
     "journal.stamp.reach.me": "Yalnızca ben",
@@ -521,6 +534,7 @@
   },
   "it": {
     "journal.stamp.label": "un timbro che pubblica la voce",
+    "journal.stamp.short": "Pubblica",
     "journal.stamp.hint": "Premi il timbro per vedere chi può leggere questa voce. Scegli sul cartoncino, poi premi di nuovo il timbro per pubblicarla.",
     "journal.stamp.title": "Chi può leggere questo",
     "journal.stamp.reach.me": "Solo io",

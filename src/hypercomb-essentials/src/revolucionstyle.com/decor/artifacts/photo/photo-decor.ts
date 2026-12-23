@@ -1099,8 +1099,15 @@ export const photoDecor: DecorArtifactV2<typeof PHOTO_SCHEMA> = {
   name: 'photo',
   label: photoEnglish(PHOTO_KEYS.label),
   labelKey: PHOTO_KEYS.label,
+  shortKey: PHOTO_KEYS.short,
   hint: photoEnglish(PHOTO_KEYS.hint),
   hintKey: PHOTO_KEYS.hint,
+  // Its small picture, for an icon and the writing rail.
+  glyph: [
+    { path: 'M20 26 L80 26 L80 74 L20 74 Z M26 32 L26 68 L74 68 L74 32 Z' },
+    { path: 'M30 64 L44 46 L54 57 L61 50 L70 64 Z' },
+    { dot: [62, 41, 4] },
+  ],
   role: 'frame',
   schema: PHOTO_SCHEMA,
   // One press deeper it is shown alone and whole, the picture up close.

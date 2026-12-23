@@ -841,6 +841,10 @@ export interface DecorArtifact<S extends DecorPropsSchema = DecorPropsSchema> {
   readonly label: string
   /** The key `label` is said by in other languages. */
   readonly labelKey?: string
+  /** The key of its short name: one or two words for a small tag under it,
+   *  where a surface names what waits (a phone). An aspect is tagged by its
+   *  part instead; with neither, by its label. */
+  readonly shortKey?: string
   /** One line on what a press does, for a frame that has room to say it. */
   readonly hint?: string
   /** The key `hint` is said by in other languages. */
@@ -1654,7 +1658,7 @@ export function conformDecor<S extends DecorPropsSchema>(
   if (!isWord(artifact.name)) fail('its name is not a word a tile could be named')
   if (!stated(artifact.label)) fail('it has no label')
   const keys: readonly (readonly [string, unknown])[] = [
-    ['labelKey', artifact.labelKey], ['hintKey', artifact.hintKey], ['aspect.partKey', artifact.aspect?.partKey],
+    ['labelKey', artifact.labelKey], ['shortKey', artifact.shortKey], ['hintKey', artifact.hintKey], ['aspect.partKey', artifact.aspect?.partKey],
   ]
   for (const [field, key] of keys) {
     if (key !== undefined && !isKey(key)) fail(`its ${field} is not a key under ${WORDS_UNDER}`)

@@ -1263,8 +1263,14 @@ export const ashtrayDecor: DecorArtifactV2<typeof ASHTRAY_SCHEMA> = {
   name: 'ashtray',
   label: ashtrayEnglish(ASHTRAY_KEYS.label),
   labelKey: ASHTRAY_KEYS.label,
+  shortKey: ASHTRAY_KEYS.short,
   hint: ashtrayEnglish(ASHTRAY_KEYS.hint),
   hintKey: ASHTRAY_KEYS.hint,
+  // Its small picture, for an icon and the writing rail.
+  glyph: [
+    { path: 'M18 52 L82 52 L74 74 L26 74 Z' },
+    { path: 'M34 45 L74 30', line: 8 },
+  ],
   role: 'prop',
   schema: ASHTRAY_SCHEMA,
   // One press deeper it is shown alone and whole, with what it can be laid

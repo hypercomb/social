@@ -873,8 +873,14 @@ export const sheafDecor: DecorArtifactV2<typeof SHEAF_SCHEMA> = {
   name: 'sheaf',
   label: sheafEnglish(SHEAF_KEYS.label),
   labelKey: SHEAF_KEYS.label,
+  shortKey: SHEAF_KEYS.short,
   hint: sheafEnglish(SHEAF_KEYS.hint),
   hintKey: SHEAF_KEYS.hint,
+  // Its small picture, for an icon and the writing rail.
+  glyph: [
+    { path: 'M34 22 L76 22 L76 68 L70 68 L70 28 L34 28 Z' },
+    { path: 'M24 32 L66 32 L66 78 L24 78 Z M32 44 L32 48 L58 48 L58 44 Z M32 56 L32 60 L58 60 L58 56 Z' },
+  ],
   role: 'stack',
   schema: SHEAF_SCHEMA,
   // One press deeper it is shown alone, already spread.

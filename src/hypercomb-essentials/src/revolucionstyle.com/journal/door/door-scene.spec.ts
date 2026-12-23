@@ -19,9 +19,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootToday, type Journal } from '../../decor/characterisation/today.test.js'
 import { World, settle, type FakeStage } from '../../decor/characterisation/world.test.js'
+
+// The desk itself is pinned here, not the pages over it (D-49).
+vi.mock('../../decor/scene/seams/pages.js', async load => (await import('../../decor/characterisation/desk-seen.test.js')).deskSeen(load))
 
 const here = dirname(fileURLToPath(import.meta.url))
 const SEAMS = join(here, '..', '..', 'decor', 'scene', 'seams')
