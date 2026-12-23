@@ -986,20 +986,20 @@ module.exports = {
 
   'protocol/organized/expansion': {
     eyebrow: 'expansion',
-    headline: 'Expanded, never *filled in*',
-    sub: 'A trait is satisfied by a complete, signed part, and the trait says which kind it will take. Nothing here is a blank waiting for a value.',
+    headline: 'Swap one signature, *swap the part*',
+    sub: 'A trait takes a whole signed part, data or behaviour. The tile names it, and where nothing fits, the version already there keeps working.',
     plate: 'organized-expansion',
-    figcap: 'one trait, two bars, the root table',
+    figcap: 'one trait, its own version, two kinds of filler',
     beats: [
-      { say: 'A trait is a place a part leaves open, and what satisfies it is a whole signed part, never a value dropped into a slot.', lit: ['trait'] },
-      { say: 'The trait says which kind it will take, so what may fill it is decided by its own contract and not by whatever turned up.', lit: ['kind', 'bars'] },
-      { say: 'Fill it with data and the bytes are checked against their signature, which is all data needs, because data cannot run.', lit: ['data', 'bars'] },
-      { say: 'Fill it with a behaviour and three more gates stand first: it must carry what it imports, run on this core, and be accepted by you.', lit: ['behaviour', 'bars'] },
+      { say: 'A trait is a word a creation leaves open, and most already have a working version of their own, so nothing sits broken while it waits.', lit: ['trait', 'own'] },
+      { say: 'What replaces it is a whole signed part, and the tile names that part by its signature: swap the signature and you swap the part.', lit: ['trait', 'data', 'behaviour'] },
+      { say: 'A part made of data is checked against its signature and only ever read, because data cannot run.', lit: ['data', 'bars'] },
+      { say: 'A part made of code runs only if your hive has already admitted it. Otherwise nothing runs, and the working version stands.', lit: ['behaviour', 'bars', 'own'] },
       { say: 'A behaviour brings its own way of drawing, so how a thing looks is decided by the package and never by the shell.', lit: ['behaviour', 'renderer'] },
-      { say: 'A technology arrives by its signature only when something needs it, which is how the drawing library already works today.', lit: ['tech'] },
-      { say: 'The root is the table saying which signature each word means, and it is signed with the package instead of kept in the browser.', lit: ['root'] },
+      { say: 'The drawing library is lent by the place a part opens in, so a part carries no copy of it and leans on no other part.', lit: ['tech', 'renderer'] },
+      { say: 'One signed record naming the part for every open place, that you could hand to someone else, is proposed and not built.', lit: ['configuration'] },
     ],
-    files: ['documentation/trait-expansion.md', 'hypercomb-core/src/core/trait.ts'],
+    files: ['documentation/trait-expansion.md', 'documentation/configuration-not-adoption.md', 'hypercomb-core/src/core/trait.ts'],
   },
 
   'protocol/intelligent/interest': {

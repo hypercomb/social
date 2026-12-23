@@ -1,0 +1,9 @@
+{
+  "kind": "house-cigars",
+  "cigars": [
+    { "brand": "Revolución", "vitola": "Robusto", "wrapper": "Habano" },
+    { "brand": "Revolución", "vitola": "Toro", "wrapper": "Maduro" },
+    { "brand": "Revolución", "vitola": "Corona", "wrapper": "Connecticut" },
+    { "brand": "Revolución", "vitola": "Churchill", "wrapper": "Colorado" }
+  ]
+}

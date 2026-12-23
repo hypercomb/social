@@ -1,21 +1,18 @@
-# Trait expansion — one mechanism for data, behaviour, and the technologies they bring
+# Trait expansion: data, behaviour, and the technologies they bring
 
-**Status: decided in conversation, 2026-12-09 (jwize). Nothing here is built.**
-This page is the mechanism under
-[traits.md](traits.md) and the shape the behaviour syntax in
-[everything-is-a-beehavior.md](everything-is-a-beehavior.md) would be written
-against. It settles what a trait may expand to, who owns templating, how a
-technology arrives, and what resolves a name to a signature.
+**Status: principle from conversation, 2026-12-09 (jwize). Brought up to date
+2026-12-23** against what was built and proposed since. Each section says which
+of the two it is; the table near the end is the short form.
+
+This page answers one question: what may a trait expand to, who draws it, and
+who names what fills it. It sits on [traits.md](traits.md), which owns the
+trait itself and its rungs. Where the two ever disagree, traits.md is right.
 
 ## Where it came from
 
-jwize, 2026-12-09, in one pass, from the hosts desk outward:
+jwize, 2026-12-09:
 
-> "every run of hypercomb is just a signature install. It should be the minimum
-> hosts package manner and start up otherwise."
-
-> "It's just a signature install like everything else. If it's not it's some
-> sort of hack."
+> "every run of hypercomb is just a signature install."
 
 > "there's no restriction to the technologies you can use. It's just that
 > they're side loaded if they're needed."
@@ -25,162 +22,131 @@ jwize, 2026-12-09, in one pass, from the hosts desk outward:
 
 > "So really the behavior defines the templating which could be custom."
 
-> "Basically if we can give a namespace or a signature I think we could just
-> embed everything."
+> "we should be able to replace traits by swapping the tile code."
 
 ## The rule
 
-**A trait is a declared capability. What satisfies it is a complete, signed
-part.** Whether that part is data or a behaviour does not change the
-machinery: the root names the signature that satisfies the trait, composition
-validates the whole set, and the result seals into a signature of its own.
+**A trait is a word a creation leaves open. What fills it is a complete, signed
+part, data or behaviour.** The word is the same either way. What differs is
+what must be true before the part is used.
 
-That is the entire model. A template slot is a trait. A namespace is a trait —
-"something that provides this" — resolved by the root. A technology is reached
-through the trait of whatever needs it. There is no second mechanism for
-templates, no third for dependencies.
+**A trait is not owed.** Most traits already have a working version, the
+creation's own. A filler replaces it, and nothing replaces it by itself. A
+trait declared `needs` has no own version, and until something fills it the
+tile shows its silhouette. So an open trait is an ordinary state, not a failed
+install.
 
-It expands to any depth. A behaviour that satisfies a trait may declare traits
-of its own, and layers already compose recursively. No new machinery is needed
-for that, because the gate already validates the composed set rather than each
-part alone: `applySelection` re-runs every gate an install passes over the
-composition — complete, runnable by this shell's core, and the sideways check,
-no picked module importing a namespace the selection does not carry, refused by
-name.
+What *is* all or nothing is a **package**: a selection of packages composes
+whole or is refused (`applySelection`). The first version of this page ran the
+two together.
 
-## One mechanism, two admission bars
+## Who names the filler
 
-The mechanism is uniform. The bar is not, and conflating them is the one way
-this model opens a hole.
+Three records name signatures, and they answer different questions.
 
-- **A data trait** needs the bytes checked against the signature. That is all
-  it needs, because data cannot execute.
-- **A behaviour trait** needs three more things: the sideways check, runnable
-  by this shell's core, and the brood acceptance — nothing goes live that the
-  participant has not accepted, and foreign code never runs as you.
+| Record | Answers | State |
+|---|---|---|
+| **The tile** | What fills this word here: a `trait:fill` mark, or a child named the word. Where the filler is code, the filling tile's settings carry the module's signature | Built; the module signature in the cigar journal only |
+| **The configuration** | Which package fills each slot of a program, on this install | Proposed 2026-12-11, [configuration-not-adoption.md](configuration-not-adoption.md) |
+| **The package root** | Which modules and namespace bundles the package carries | Built |
 
-**So the trait declares which kind it admits.** This is the guard, and it is a
-declaration rather than a second mechanism. Without it the gate must infer the
-kind from whatever turned up, which is a path where a slot meant for content
-admits a behaviour and runs it with no acceptance step — the inline-code-in-input
-hole ([inline-code-in-input-audit.md](inline-code-in-input-audit.md)) in other
-clothes. With it, a data trait handed a behaviour is refused by name, the same
-way a missing namespace is.
+So a trait is replaced by swapping the signature its tile names. No code edit
+and no package rebuild. A new version is a new signature.
 
-This is also why the two are not in tension in the first place: **a template
-can be filled because filling data cannot execute; code cannot be filled
-because filling code would execute.** Content is data, behaviour is signed
-modules, and both are reached as traits.
+## What each kind must pass
+
+**Data** is checked against its signature and read as data. It is never
+evaluated or mounted as markup, so it needs no publisher you follow. The
+configuration design adds a typed shape to read it through, and drops any field
+the shape does not name.
+
+**Code** runs only by a route your hive already grants:
+
+| Route | Where it runs |
+|---|---|
+| Yours, or signed by a publisher you follow, and accepted | in the hive |
+| It meets your own safety requirements | sealed in a frame, never as you (proposed for configured parts) |
+| Neither | nowhere: the version already there stands |
+
+**It fails closed, to a version that works.** The journal does this today
+(`decor/kit/trait-code/trait-code.ts`): the signature must be in your own bees
+pool and not held in the brood, the bytes must hash to it, and the module must
+carry the artifact mark and offer the right word in the right role. Anything
+else, and the shipped artifact stands with a quiet notice.
+
+**The kind is read from the part, never from a label.** A part whose closure
+holds no bee and no dependency is data. The most a place will take belongs to
+that place's contract (`carries: data` or `carries: code`, proposed), so a
+place meant for content refuses a behaviour by name. It does not go on the
+tile's `trait:want` record: a trait stays one word.
 
 ## Behaviour owns its templating
 
-Templating is not a system concern. Whatever satisfies a trait brings its own:
-one behaviour draws with HTML templates, another with tagged literals, another
-with Pixi draw calls, another with a syntax nobody has written yet. The system
-knows traits and signatures and nothing else about how a surface is produced.
+Whatever fills a trait brings its own way of drawing: HTML templates, tagged
+literals, Pixi draw calls, a syntax nobody has written yet. The place it opens
+in says what it provides and what is wanted back, never how it is drawn.
 
-Two consequences, both wanted:
+**The boundary that stays:** a behaviour chooses how it draws its own surface,
+never how it reads the hive. Views share the grid engine, the same data source
+drawn differently, never a private walk.
 
-- **A trait contract declares what is provided, never how it is drawn.** The
-  moment a trait leaks template shape it has chosen a templating for its
-  satisfiers, and a framework has entered by the back door.
-- **A templating syntax is itself a behaviour satisfying a trait**, so it ships
-  as a package, is reviewed in the sandbox like anything else
-  ([module-sandbox.md](module-sandbox.md)), and is adopted by being followed.
-  Several can coexist. Nothing has to be right about the syntax up front, and
-  no syntax is privileged by living in the shell.
+## Technologies
 
-**The boundary that stays:** custom templating means how a behaviour draws its
-own surface, never how it reads the data. Views share the grid engine — the
-same data source, drawn differently, never a private walk. Without that line,
-"custom templating" becomes "custom data access", and every behaviour walks the
-hypergraph its own way. Each behaviour therefore gets its own surface
-container, so two differing templatings cannot trample each other; the
-`::ng-deep` and style-budget workarounds in the current code are what the
-absence of that container looks like.
+A technology arrives by signature when something needs it. Pixi is the running
+example: it lives with the packages and `hypercomb-shim/host/check-pure.mjs`
+refuses it in the harness.
 
-## Technologies side-load
+**A part does not import it.** The first version of this page had each part
+side-load its own. What was built is better: the place that opens a part
+**lends** it the libraries. The journal's artifacts import no renderer and no
+other artifact; the scene hands them Pixi. A part then depends on two things
+only, the contract of the place it fills and core, so any combination of parts
+composes and deleting one breaks no other. A part that needs something its
+place does not lend carries it in its own closure.
 
-A technology is a dependency reached by signature when a trait's satisfier
-needs it, and never otherwise. **Pixi is this already, in production:** every
-Pixi import lives in essentials, never the shell, and
-`hypercomb-shim/host/check-pure.mjs` refuses to package a `pixi.js` directory
-into the harness at all — *"belongs to a package, not the harness"*. That is
-not a special case built for Pixi. It is the general mechanism with one
-instance running.
+## Names and signatures
 
-So a framework, if a package wants one, side-loads exactly like Pixi: only the
-package that draws with it carries the bytes, nothing else learns it exists,
-and a package that drops it takes nothing with it. There is no shell-level
-framework decision to make, which is why "use what we like" is a sound position
-and not a loose one.
-
-One property comes free and is easy to miss: **the address is the content
-hash**, so two packages side-loading the same technology resolve to the same
-signature and share the bytes. Two packages on one version cost one copy; two
-on different versions get both, correctly, without negotiation. An import map
-has to work to fake that.
-
-## The root is the resolution table
-
-A signature import is immutable, which is the whole reason the alias
-indirection exists today: embed `/<sig>` at every import site and updating one
-shared dependency rewrites every importer, each importer's bytes change, its
-signature changes, and the change cascades upward.
-
-Hence **namespace or signature**, not signature alone:
-
-- **Signature** where it should be pinned and sealed — vendor code, and
-  anything a rescue must reach without asking anyone.
-- **Namespace** where it should be swappable, resolved by the root.
-
-The root is already that table: each pick's namespace dependencies come from
-its own root, a namespace under two picks belongs to the deeper, and the trunk
-supplies the rest ([packages-window.md](packages-window.md)). Making it the
-resolution table outright is what retires the import map — which
-`hypercomb-shim/src/import-map.ts` already says of itself:
-
-> SHORT-LIVED BY DESIGN … Phase 4 of `everything-is-a-beehavior.md` retires the
-> import map outright — once bee bundles import their dependencies by `/<sig>`
-> URL rather than by alias, this whole file, the `index.html` localStorage
-> replay and the one-time reload all delete together.
-
-The table moving inside the signed package is the part that matters beyond
-deleting three moving parts: today the map lives in browser storage, where a
-compromised build can rewrite it. Signed and composed, it cannot be.
+An import by signature is immutable, so changing a shared module changes every
+importer above it. That is why essentials' own bees still import by name, and
+why an import map exists. Phase 4 of
+[everything-is-a-beehavior.md](everything-is-a-beehavior.md) retires the map:
+the build writes the signature into each import, and nothing is resolved from
+browser storage any more. **Not built.** Parts do not wait for it, because they
+import nothing but core.
 
 ## What this does not mean
 
-- **Not runtime assembly.** Composition happens once, at activation, and seals.
-  Nothing runs with a slot unfilled: the set either resolves whole and is
-  written, or it is refused. Were it otherwise, there would be no stable root
-  for the sandbox to review, no way to verify what ran, and "foreign code never
-  runs as you" would fail open instead of closed.
-- **Not numbered holes or a parts shelf.** Placeholders are traits. A trait is
-  a capability a complete part satisfies; a hole is a gap waiting for a value.
-- **Not a private walk.** See the boundary above.
+- **Not a second mechanism for templates.** A trait is the placeholder.
+- **Not numbered holes or a parts shelf.** A trait is a word.
+- **Not a parent.** The filler stands alone and can fill other creations.
+- **Not inline code.** A tile, a configuration and a data part hold signatures
+  and values, never code.
 
-## Where the code stands today
+## Where it stands
 
-| Piece | Today |
+| Piece | State |
 |---|---|
-| Traits as marks, resolved by rungs | Built — `core/trait.ts` (`resolveTrait`), `trait-silhouette.ts` |
-| Composition validated as a set | Built — `acquire.ts` (`applySelection`, the sideways check) |
-| Technologies side-loaded by signature | Built, one instance — Pixi in essentials; `check-pure.mjs` keeps it out of the harness |
-| Trait declares the kind it admits | **Not built.** The guard this page adds |
-| Root as the resolution table | Partly — the root lists namespace bundles; imports still resolve by alias |
-| Import map retired | **Not built** — Phase 4; `import-map.ts` is marked short-lived |
-| Behaviour syntax written against this | **Not built** — the shape it would target |
+| Traits, own versions, needed traits, the fill, child, own and this-hive rungs | Built (`core/trait.ts`) |
+| A trait's code swapped by the tile's signature, failing closed | Built for the cigar journal (`decor/kit/trait-code`); not general |
+| Libraries lent to a part by the place it opens in | Built for the cigar journal |
+| Packages composed and checked as a set | Built (`applySelection`) |
+| Contracts, slots, `carries`, one configuration signature | Proposed, nothing built |
+| Followed hosts as a rung for fillers | Not built |
+| Import map retired | Not built (Phase 4) |
 
-## Open decisions (jwize's)
+## What became of the four open questions
 
-1. **How a trait says its kind.** A field on the `trait:want` record, or two
-   distinct mark meanings. A field keeps one mechanism; two meanings make a
-   mis-admission impossible to express rather than merely refused.
-2. **Whether a behaviour trait may be satisfied across hives** without a
-   separate acceptance, or always lands held in the brood first.
-3. **What the surface container is** per behaviour — shadow root, Pixi
-   container, or a declared surface trait — given that a behaviour brings its
-   own renderer.
-4. **Whether the resolution table is the root layer itself** or a named slot on
-   it, which decides whether swapping one entry is a new root signature.
+1. *How a trait says its kind.* Answered by the configuration proposal: the
+   place's contract says the most it will take, and the part's closure says
+   what it is.
+2. *Whether a behaviour may fill a trait across hives without acceptance.* No.
+   An unknown signature runs nothing and the working version stands.
+3. *What the surface container is.* Still open in general. The journal's answer
+   is that the scene lends one.
+4. *Whether the resolution table is the root layer.* Replaced by question 1 of
+   the configuration proposal: whether an instance names its configuration or a
+   root minted from it.
+
+**For jwize:** accept or change the configuration proposal, and say whether the
+journal's swap-by-signature should become general. The second needs no new
+theory, only its kit moved out of the journal.

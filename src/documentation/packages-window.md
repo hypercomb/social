@@ -204,13 +204,18 @@ a package…** (`sharing/host-package.ts`). Two acts, and they stay two:
   out, and anything not folded because its code still waits in the brood. Nothing
   leaves this hive. The package it was made from stays held; *Update all* or the
   root screen ([root-override.md](root-override.md)) goes back to it.
-- **Use as the root of <your Home Domain>.** The only press that leaves this hive.
+- **Serve from <your Home Domain> as <name>** (*Use as the root of <your Home Domain>*
+  until 2026-12-23). The only press that leaves this hive.
   Every file of the package is sent to the host (what it already holds is skipped),
   and only then is your signed pointer `install:<name>` moved to the new root, so
   nobody is ever pointed at a root the host cannot serve. Nothing is sent while the
   root carries a module you have not accepted, or when that cannot be told. Each
   failure says how far it got: nothing sent, the files did not all arrive (no pointer
   moved), or the host holds every file and the pointer did not move.
+  **It names a package; it does not set the bare address.** `<name>.<domain>` runs it
+  once a creation named `<name>` is published there (the worker's `sitePackage`). What
+  the bare domain opens with is the host's own binding: `installs`, honoured today only
+  on an origin host such as hypercomb.com. The old words claimed the bare domain.
 
 **A package only another root carries is saved with the rest** (*2026-12-01*, jwize:
 "follow other domains and use there packages as well … save a new root signature for

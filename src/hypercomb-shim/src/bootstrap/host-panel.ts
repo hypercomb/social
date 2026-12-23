@@ -19,6 +19,7 @@ import { keepCommunityTiles, readCommunityTiles } from './community-tiles'
 import { hostRouteName } from '@hypercomb/runtime/host-activation'
 import { askHostPackages, isDebuggerPackage } from '@hypercomb/runtime/host-packages'
 import { rootScreenHref } from '@hypercomb/runtime/root-ask'
+import { say as sayInLanguage } from '@hypercomb/runtime/root-screen'
 import { deskAnswers, openHostsDesk, showHostsDoor } from './hosts-door'
 import { debuggerPackage } from './debugger-package'
 import { acquire, installPackage, installedPackageSig, type HostPackage, type InstallOutcome, type InstallPhase } from './replicate'
@@ -413,7 +414,7 @@ const replicationMeter = (label: string): { element: HTMLElement; paint(done: nu
   track.append(fill)
   const count = document.createElement('span')
   count.className = 'replication-count'
-  count.textContent = 'Starting…'
+  count.textContent = sayInLanguage('host-panel.starting', 'Starting…')
   element.append(track, count)
   const paint = (done: number, total: number): void => {
     const known = total > 0
@@ -424,12 +425,15 @@ const replicationMeter = (label: string): { element: HTMLElement; paint(done: nu
       element.setAttribute('aria-valuemax', String(total))
       element.setAttribute('aria-valuenow', String(shown))
       fill.style.width = `${Math.round(100 * shown / total)}%`
-      count.textContent = `${shown} of ${total} files held`
+      count.textContent = sayInLanguage('host-panel.files-held-of-total', '{shown} of {total} files held',
+        { shown: String(shown), total: String(total) })
     } else {
       element.removeAttribute('aria-valuemax')
       element.removeAttribute('aria-valuenow')
       fill.style.width = ''
-      count.textContent = `${done} file${done === 1 ? '' : 's'} held`
+      count.textContent = done === 1
+        ? sayInLanguage('host-panel.files-held.one', '{count} file held', { count: '1' })
+        : sayInLanguage('host-panel.files-held.other', '{count} files held', { count: String(done) })
     }
   }
   // Once every file is held the count has nothing left to say, and a full bar
@@ -619,10 +623,12 @@ class HostPanelElement extends HTMLElement {
     const card = document.createElement('section')
     card.className = 'invite-card'
     card.setAttribute('role', 'region')
-    card.setAttribute('aria-label', 'Invitation to publish')
+    card.setAttribute('aria-label', sayInLanguage('host-panel.invitation-to-publish', 'Invitation to publish'))
     const words = document.createElement('p')
-    words.textContent = `This browser is invited to publish for ${parts.anchor.slice(0, 8)}… on ${parts.host}. `
-      + 'Allow makes a key for this browser and adds it to that list. The key never leaves this browser.'
+    words.textContent = sayInLanguage('host-panel.invited-to-publish',
+      'This browser is invited to publish for {anchor}… on {host}. '
+        + 'Allow makes a key for this browser and adds it to that list. The key never leaves this browser.',
+      { anchor: parts.anchor.slice(0, 8), host: parts.host })
     const note = document.createElement('p')
     note.className = 'invite-note'
     note.setAttribute('role', 'status')
@@ -631,19 +637,20 @@ class HostPanelElement extends HTMLElement {
     const allow = document.createElement('button')
     allow.type = 'button'
     allow.className = 'invite-allow'
-    allow.textContent = 'Allow'
+    allow.textContent = sayInLanguage('host-panel.allow', 'Allow')
     const later = document.createElement('button')
     later.type = 'button'
     later.className = 'invite-later'
-    later.textContent = 'Not now'
+    later.textContent = sayInLanguage('host-panel.not-now', 'Not now')
     later.addEventListener('click', () => { dropInvite(); card.remove() })
     allow.addEventListener('click', () => {
       allow.disabled = true
       later.disabled = true
-      note.textContent = 'Adding this browser to the list…'
+      note.textContent = sayInLanguage('host-panel.adding-this-browser-to-the-list', 'Adding this browser to the list…')
       void allowInvite(parts).then(result => {
         if (!result.ok) { note.textContent = result.reason; allow.disabled = false; later.disabled = false; return }
-        note.textContent = 'This browser publishes for you now. Turn on Manage and tap a tile in your row to go live.'
+        note.textContent = sayInLanguage('host-panel.this-browser-publishes-for-you',
+          'This browser publishes for you now. Turn on Manage and tap a tile in your row to go live.')
         // Drawn again so the page asks the new key who it publishes for.
         setTimeout(() => { void this.#render() }, 1200)
       })
@@ -780,7 +787,7 @@ class HostPanelElement extends HTMLElement {
       const curation = document.createElement('details')
       curation.className = 'technical'
       const curationSummary = document.createElement('summary')
-      curationSummary.textContent = 'Creations and sources'
+      curationSummary.textContent = sayInLanguage('host-panel.creations-and-sources', 'Creations and sources')
       curation.append(curationSummary)
       const fill = (): void => {
         if (curation.childElementCount > 1) return
@@ -803,22 +810,23 @@ class HostPanelElement extends HTMLElement {
     manage.addEventListener('toggle', () => { this.#manageOpen = manage.open })
     const manageSummary = document.createElement('summary')
     const manageNote = document.createElement('small')
-    manageNote.textContent = selecting ? 'packages, revisions and deployments'
-      : 'creations, sources, packages and deployments'
-    manageSummary.append(document.createTextNode('Manage this hive'), manageNote)
+    manageNote.textContent = selecting
+      ? sayInLanguage('host-panel.packages-revisions-and-deployments', 'packages, revisions and deployments')
+      : sayInLanguage('host-panel.creations-sources-packages-and-deployments', 'creations, sources, packages and deployments')
+    manageSummary.append(document.createTextNode(sayInLanguage('host-panel.manage-this-hive', 'Manage this hive')), manageNote)
     manage.append(manageSummary, manageBody)
     panel.append(filesSection)
     manageBody.append(this.#packages(zones))
     const technical = document.createElement('details')
     technical.className = 'technical'
     const summary = document.createElement('summary')
-    summary.textContent = 'Deployment tiles and revisions'
+    summary.textContent = sayInLanguage('host-panel.deployment-tiles-and-revisions', 'Deployment tiles and revisions')
     technical.append(summary)
     technical.addEventListener('toggle', () => {
       if (!technical.open || technical.childElementCount > 1) return
       const contents = document.createElement('div')
       contents.className = 'deployments'
-      contents.textContent = 'Reading local deployments…'
+      contents.textContent = sayInLanguage('host-panel.reading-local-deployments', 'Reading local deployments…')
       technical.append(contents)
       void this.#fillDeploymentDetails(contents)
     })
@@ -850,8 +858,13 @@ class HostPanelElement extends HTMLElement {
   async #follow(raw: string): Promise<{ ok: true; zone: string } | { ok: false; reason: string }> {
     const zone = hostZone(raw)
     const self = this.#self || location.hostname
-    if (!zone) return { ok: false, reason: `${String(raw).trim() || 'That'} is not a domain.` }
-    if (zone === self || zone.endsWith(`.${self}`)) return { ok: false, reason: 'That is this domain.' }
+    const typed = String(raw).trim()
+    if (!zone) return { ok: false, reason: typed
+      ? sayInLanguage('host-panel.typed-is-not-a-domain', '{typed} is not a domain.', { typed })
+      : sayInLanguage('host-panel.that-is-not-a-domain', 'That is not a domain.') }
+    if (zone === self || zone.endsWith(`.${self}`)) {
+      return { ok: false, reason: sayInLanguage('host-panel.that-is-this-domain', 'That is this domain.') }
+    }
     // A host answers one of three ways, across origins — /pin with a signature, a ledger, or a
     // package manifest — and says so with a good status and the right shape. Anything that merely
     // allows cross-origin reads is not a host.
@@ -866,9 +879,11 @@ class HostPanelElement extends HTMLElement {
       answers('/publications.json', json),
       answers('/content/manifest.json', (_body, type) => type.toLowerCase().includes('json'), 'HEAD'),
     ])).some(Boolean)
-    if (!host) return { ok: false, reason: `${zone} did not answer like a Hypercomb host.` }
+    if (!host) return { ok: false, reason: sayInLanguage('host-panel.did-not-answer-like-a-hypercomb-host',
+      '{zone} did not answer like a Hypercomb host.', { zone }) }
     const added = await addHostZone(zone)
-    return added ? { ok: true, zone: added } : { ok: false, reason: 'It could not be kept here.' }
+    return added ? { ok: true, zone: added }
+      : { ok: false, reason: sayInLanguage('host-panel.could-not-be-kept-here', 'It could not be kept here.') }
   }
 
   #frontDoor(door: FrontDoor): HTMLElement[] {
@@ -904,12 +919,15 @@ class HostPanelElement extends HTMLElement {
     note.className = 'selection-return waiting-note'
     const total = [...waiting.values()].reduce((sum, count) => sum + count, 0)
     const text = document.createElement('span')
-    text.textContent = `${total} selected tile${total === 1 ? '' : 's'} ${total === 1 ? 'waits' : 'wait'} to be turned on here`
+    text.textContent = total === 1
+      ? sayInLanguage('host-panel.selected-tiles-wait.one', '{count} selected tile waits to be turned on here', { count: '1' })
+      : sayInLanguage('host-panel.selected-tiles-wait.other', '{count} selected tiles wait to be turned on here',
+        { count: String(total) })
     note.append(text)
     for (const [source, count] of waiting) {
       const review = document.createElement('button')
       review.type = 'button'
-      review.textContent = `Review ${count} from ${source}`
+      review.textContent = sayInLanguage('host-panel.review-from', 'Review {count} from {source}', { count: String(count), source })
       review.addEventListener('click', () => { void this.#openPending(source) })
       note.append(review)
     }
@@ -921,7 +939,11 @@ class HostPanelElement extends HTMLElement {
     const section = document.createElement('section')
     section.className = 'review'
     const heading = document.createElement('h2')
-    heading.textContent = `Review ${reviews.length} selected revision${reviews.length === 1 ? '' : 's'} from ${this.#reviewSource}`
+    heading.textContent = reviews.length === 1
+      ? sayInLanguage('host-panel.review-selected-revisions.one', 'Review {count} selected revision from {source}',
+        { count: '1', source: this.#reviewSource })
+      : sayInLanguage('host-panel.review-selected-revisions.other', 'Review {count} selected revisions from {source}',
+        { count: String(reviews.length), source: this.#reviewSource })
     section.append(heading)
     const available = reviews.filter(review => review.offer && (review.alreadyOn
       || 'kind' in review.selection || review.localRoute))
@@ -935,16 +957,23 @@ class HostPanelElement extends HTMLElement {
       revision.className = 'pending-revision'
       revision.textContent = review.heldHead && review.heldHead !== review.selection.head
         ? `${review.heldHead.slice(0, 12)}… → ${review.selection.head.slice(0, 12)}…`
-        : review.alreadyOn ? 'This revision is already on here.'
-          : `Selected head ${review.selection.head.slice(0, 12)}…`
+        : review.alreadyOn ? sayInLanguage('host-panel.revision-already-on-here', 'This revision is already on here.')
+          : sayInLanguage('host-panel.selected-head', 'Selected head {head}…', { head: review.selection.head.slice(0, 12) })
       const proof = document.createElement('details')
       proof.className = 'pending-proof'
       const proofTitle = document.createElement('summary')
-      proofTitle.textContent = 'Signed details'
+      proofTitle.textContent = sayInLanguage('host-panel.signed-details', 'Signed details')
       const provenance = document.createElement('code')
-      provenance.textContent = `Publisher ${review.selection.pubkey}\nHead ${review.selection.head}`
-        + ('kind' in review.selection ? `\nMeaning ${review.selection.meaning}\nLocation ${review.selection.location}`
-          : `\nLocal route ${review.localRoute || 'unavailable'}`)
+      provenance.textContent = [
+        sayInLanguage('host-panel.provenance-publisher', 'Publisher {publisher}', { publisher: review.selection.pubkey }),
+        sayInLanguage('host-panel.provenance-head', 'Head {head}', { head: review.selection.head }),
+        ...('kind' in review.selection ? [
+          sayInLanguage('host-panel.provenance-meaning', 'Meaning {meaning}', { meaning: review.selection.meaning }),
+          sayInLanguage('host-panel.provenance-location', 'Location {location}', { location: review.selection.location }),
+        ] : [review.localRoute
+          ? sayInLanguage('host-panel.provenance-local-route', 'Local route {route}', { route: review.localRoute })
+          : sayInLanguage('host-panel.provenance-local-route-unavailable', 'Local route unavailable')]),
+      ].join('\n')
       provenance.style.whiteSpace = 'pre-wrap'
       proof.append(proofTitle, provenance)
       const actions = document.createElement('div')
@@ -955,11 +984,12 @@ class HostPanelElement extends HTMLElement {
         : visitHref(review.selection.route, review.selection.source)
       visit.target = '_blank'
       visit.rel = 'noopener'
-      visit.textContent = 'Inspect at source'
+      visit.textContent = sayInLanguage('host-panel.inspect-at-source', 'Inspect at source')
       const action = document.createElement('button')
       action.type = 'button'
-      action.textContent = !review.offer ? 'Dismiss changed tile'
-        : review.alreadyOn ? 'Already on · clear selection' : 'Turn on here'
+      action.textContent = !review.offer ? sayInLanguage('host-panel.dismiss-changed-tile', 'Dismiss changed tile')
+        : review.alreadyOn ? sayInLanguage('host-panel.already-on-clear-selection', 'Already on · clear selection')
+          : sayInLanguage('host-panel.turn-on-here', 'Turn on here')
       action.disabled = !!review.offer && !review.alreadyOn
         && !('kind' in review.selection) && !review.localRoute
       action.addEventListener('click', () => { void this.#completePending(review, action) })
@@ -973,7 +1003,7 @@ class HostPanelElement extends HTMLElement {
       actions.className = 'review-actions'
       const all = document.createElement('button')
       all.type = 'button'
-      all.textContent = `Turn on all ${available.length}`
+      all.textContent = sayInLanguage('host-panel.turn-on-all', 'Turn on all {count}', { count: String(available.length) })
       all.addEventListener('click', () => { void this.#completeAllPending(available, all) })
       actions.append(all)
       section.append(actions)
@@ -1014,18 +1044,22 @@ class HostPanelElement extends HTMLElement {
     if (this.#busy) return
     this.#busy = true
     button.disabled = true
-    button.textContent = review.offer ? 'Verifying revision…' : 'Dismissing changed tile…'
+    button.textContent = review.offer ? sayInLanguage('host-panel.verifying-revision', 'Verifying revision…')
+      : sayInLanguage('host-panel.dismissing-changed-tile', 'Dismissing changed tile…')
     const ok = await this.#commitPending(review, true, this.#meterFor(review))
     if (!ok) {
       this.#busy = false
       button.disabled = false
-      button.textContent = 'Try again'
-      this.#say('The selected tile could not be verified or installed. It remains pending.', 'bad')
+      button.textContent = sayInLanguage('host-panel.try-again', 'Try again')
+      this.#say(sayInLanguage('host-panel.selected-tile-could-not-be-verified',
+        'The selected tile could not be verified or installed. It remains pending.'), 'bad')
       return
     }
     await this.#refreshPendingReview(review.selection.source)
     this.#busy = false
-    this.#say(review.offer ? `${review.offer.title} is on in this hive.` : 'Changed selection dismissed.', 'good')
+    this.#say(review.offer
+      ? sayInLanguage('host-panel.title-is-on-in-this-hive', '{title} is on in this hive.', { title: review.offer.title })
+      : sayInLanguage('host-panel.changed-selection-dismissed', 'Changed selection dismissed.'), 'good')
   }
 
   /** Every action re-reads the signed current head before holding its closure. */
@@ -1065,14 +1099,17 @@ class HostPanelElement extends HTMLElement {
     button.disabled = true
     let completed = 0
     for (const [index, review] of reviews.entries()) {
-      button.textContent = `Verifying ${index + 1} of ${reviews.length}…`
+      button.textContent = sayInLanguage('host-panel.verifying-of-total', 'Verifying {index} of {total}…',
+        { index: String(index + 1), total: String(reviews.length) })
       if (await this.#commitPending(review, false, this.#meterFor(review))) completed++
     }
     await this.#refreshPendingReview(reviews[0]!.selection.source)
     this.#busy = false
     this.#say(completed === reviews.length
-      ? `${completed} selected revisions are on in this hive.`
-      : `${completed} of ${reviews.length} revisions are on. The others remain selected for review.`,
+      ? sayInLanguage('host-panel.selected-revisions-are-on', '{count} selected revisions are on in this hive.',
+        { count: String(completed) })
+      : sayInLanguage('host-panel.some-revisions-are-on', '{count} of {total} revisions are on. The others remain selected for review.',
+        { count: String(completed), total: String(reviews.length) }),
     completed === reviews.length ? 'good' : 'bad')
   }
 
@@ -1082,7 +1119,7 @@ class HostPanelElement extends HTMLElement {
     const tile = this.#reviewTiles.get(review)
     if (!tile || !review.offer || review.alreadyOn || 'kind' in review.selection) return undefined
     tile.querySelector('.replication')?.remove()
-    const meter = replicationMeter(`Replicating ${review.offer.title}`)
+    const meter = replicationMeter(sayInLanguage('host-panel.replicating-name', 'Replicating {name}', { name: review.offer.title }))
     tile.append(meter.element)
     return ({ done, total }) => meter.paint(done, total)
   }
@@ -1181,7 +1218,7 @@ class HostPanelElement extends HTMLElement {
     returnBar.className = 'selection-return'
     const returnNote = document.createElement('span')
     const returnLink = document.createElement('a')
-    returnLink.textContent = 'Return to my hive'
+    returnLink.textContent = sayInLanguage('host-panel.return-to-my-hive', 'Return to my hive')
     returnBar.append(returnNote, returnLink)
     const saveChoices = (): void => {
       const query = new URLSearchParams(location.search)
@@ -1209,22 +1246,22 @@ class HostPanelElement extends HTMLElement {
     const search = document.createElement('input')
     search.className = 'gallery-search'
     search.type = 'search'
-    search.placeholder = 'Search creations or a domain · hypercomb.com camel'
-    search.setAttribute('aria-label', 'Search domains and creations')
+    search.placeholder = sayInLanguage('host-panel.search-creations-or-a-domain', 'Search creations or a domain · hypercomb.com camel')
+    search.setAttribute('aria-label', sayInLanguage('host-panel.search-domains-and-creations', 'Search domains and creations'))
     search.addEventListener('input', () => { limit = 36; paint() })
     const sources = document.createElement('details')
     sources.className = 'source-filter'
     const sourcesSummary = document.createElement('summary')
     const sourcesName = document.createElement('span')
-    sourcesName.textContent = 'Sources'
+    sourcesName.textContent = sayInLanguage('host-panel.sources', 'Sources')
     const sourcesCount = document.createElement('small')
     sourcesSummary.append(sourcesName, sourcesCount)
     sources.append(sourcesSummary)
     const sourceSearch = document.createElement('input')
     sourceSearch.className = 'source-search'
     sourceSearch.type = 'search'
-    sourceSearch.placeholder = 'Find a domain to show or remove'
-    sourceSearch.setAttribute('aria-label', 'Find an added domain')
+    sourceSearch.placeholder = sayInLanguage('host-panel.find-a-domain-to-show-or-remove', 'Find a domain to show or remove')
+    sourceSearch.setAttribute('aria-label', sayInLanguage('host-panel.find-an-added-domain', 'Find an added domain'))
     sourceSearch.addEventListener('input', () => paint())
     const pinnedRows = document.createElement('div')
     pinnedRows.className = 'domain-list'
@@ -1239,7 +1276,7 @@ class HostPanelElement extends HTMLElement {
     const more = document.createElement('button')
     more.className = 'gallery-more'
     more.type = 'button'
-    more.textContent = 'Show more creations'
+    more.textContent = sayInLanguage('host-panel.show-more-creations', 'Show more creations')
     more.addEventListener('click', () => { limit += 36; paint() })
     let limit = 36
     let adoptions: Adoption[] = []
@@ -1275,24 +1312,29 @@ class HostPanelElement extends HTMLElement {
       label.href = domainVisitHref(zone, this.#self)
       label.target = '_blank'
       label.rel = 'noopener'
-      label.setAttribute('aria-label', `Visit ${zone} to select tiles for this hive`)
+      label.setAttribute('aria-label', sayInLanguage('host-panel.visit-zone-to-select-tiles', 'Visit {zone} to select tiles for this hive', { zone }))
       const offers = this.#galleryOffers.get(zone)
       const creations = this.#galleryCreations.get(zone)
       const pending = this.#pending.filter(row => row.source === zone).length
       const info = document.createElement(pending ? 'button' : 'span')
-      info.textContent = pending ? `${pending} selected`
-        : !offers && this.#galleryPending.has(zone) ? 'Reading…'
-        : offers && creations ? `${offers.length + creations.length} creation${offers.length + creations.length === 1 ? '' : 's'}` : ''
+      const offered = offers && creations ? offers.length + creations.length : 0
+      info.textContent = pending ? sayInLanguage('host-panel.count-selected', '{count} selected', { count: String(pending) })
+        : !offers && this.#galleryPending.has(zone) ? sayInLanguage('host-panel.reading', 'Reading…')
+        : offers && creations ? (offered === 1
+          ? sayInLanguage('host-panel.creations-count.one', '{count} creation', { count: '1' })
+          : sayInLanguage('host-panel.creations-count.other', '{count} creations', { count: String(offered) })) : ''
       if (pending) {
         info.className = 'update-mark'
         info.setAttribute('type', 'button')
-        info.setAttribute('aria-label', `Review ${pending} selected tiles from ${zone}`)
+        info.setAttribute('aria-label', sayInLanguage('host-panel.review-selected-tiles-from', 'Review {count} selected tiles from {zone}',
+          { count: String(pending), zone }))
         info.addEventListener('click', () => { void this.#openPending(zone) })
       }
       const pin = document.createElement('button')
       pin.type = 'button'
-      pin.textContent = selected ? 'Unpin' : 'Pin'
-      pin.setAttribute('aria-label', `${selected ? 'Unpin' : 'Pin'} ${zone}`)
+      pin.textContent = selected ? sayInLanguage('host-panel.unpin', 'Unpin') : sayInLanguage('host-panel.pin', 'Pin')
+      pin.setAttribute('aria-label', selected ? sayInLanguage('host-panel.unpin-zone', 'Unpin {zone}', { zone })
+        : sayInLanguage('host-panel.pin-zone', 'Pin {zone}', { zone }))
       pin.addEventListener('click', () => {
         if (selected) pins.delete(zone)
         else { pins.add(zone); this.#queueGalleryZone(zone) }
@@ -1304,8 +1346,8 @@ class HostPanelElement extends HTMLElement {
         const remove = document.createElement('button')
         remove.type = 'button'
         remove.className = 'source-remove'
-        remove.textContent = 'Remove'
-        remove.setAttribute('aria-label', `Remove ${zone} from added domains`)
+        remove.textContent = sayInLanguage('host-panel.remove', 'Remove')
+        remove.setAttribute('aria-label', sayInLanguage('host-panel.remove-zone-from-added-domains', 'Remove {zone} from added domains', { zone }))
         remove.addEventListener('click', () => { void this.#remove(zone) })
         row.append(remove)
       }
@@ -1314,9 +1356,17 @@ class HostPanelElement extends HTMLElement {
 
     const paint = (): void => {
       if (selecting && home) {
-        returnNote.textContent = `${choices.size} tile${choices.size === 1 ? '' : 's'} selected for ${home.protocol === 'hypercomb:' ? 'my local hive' : home.host}`
+        const chosen = String(choices.size)
+        returnNote.textContent = home.protocol === 'hypercomb:'
+          ? (choices.size === 1
+            ? sayInLanguage('host-panel.tiles-selected-for-my-local-hive.one', '{count} tile selected for my local hive', { count: chosen })
+            : sayInLanguage('host-panel.tiles-selected-for-my-local-hive.other', '{count} tiles selected for my local hive', { count: chosen }))
+          : (choices.size === 1
+            ? sayInLanguage('host-panel.tiles-selected-for-host.one', '{count} tile selected for {host}', { count: chosen, host: home.host })
+            : sayInLanguage('host-panel.tiles-selected-for-host.other', '{count} tiles selected for {host}', { count: chosen, host: home.host }))
         returnLink.href = returnHref(home, this.#self, [...choices.values()])
-        returnLink.setAttribute('aria-label', `Return to my hive with ${choices.size} selected tiles`)
+        returnLink.setAttribute('aria-label', sayInLanguage('host-panel.return-to-my-hive-with-selected-tiles',
+          'Return to my hive with {count} selected tiles', { count: chosen }))
       }
       const terms = searchTerms(search.value)
       const previous = previousByIdentity()
@@ -1328,8 +1378,9 @@ class HostPanelElement extends HTMLElement {
       const candidates = matchingSources.filter(zone => !pins.has(zone))
       foundRows.replaceChildren(...candidates.slice(0, 3).map(zone => domainRow(zone, false)))
       sourceNote.textContent = candidates.length > 3
-        ? `${candidates.length - 3} more domains · keep typing to narrow the list` : ''
-      sourcesCount.textContent = `${pins.size} shown`
+        ? sayInLanguage('host-panel.more-domains-keep-typing', '{count} more domains · keep typing to narrow the list',
+          { count: String(candidates.length - 3) }) : ''
+      sourcesCount.textContent = sayInLanguage('host-panel.count-shown', '{count} shown', { count: String(pins.size) })
       const domainTerms = terms.filter(term => zones.some(zone => zone.includes(term)))
       this.#gallerySearchZones = new Set(domainTerms.length
         ? zones.filter(zone => domainTerms.every(term => zone.includes(term))).slice(0, 12) : [])
@@ -1384,22 +1435,28 @@ class HostPanelElement extends HTMLElement {
         }))
       }
       sectionsHost.replaceChildren(...sectionsOut)
-      count.textContent = total
-        ? `${total} creation${total === 1 ? '' : 's'} across ${order.length} domain${order.length === 1 ? '' : 's'}`
-        : ''
+      const across = { count: String(total), domains: String(order.length) }
+      count.textContent = !total ? ''
+        : order.length === 1
+          ? (total === 1
+            ? sayInLanguage('host-panel.creations-across-one-domain.one', '{count} creation across {domains} domain', across)
+            : sayInLanguage('host-panel.creations-across-one-domain.other', '{count} creations across {domains} domain', across))
+          : (total === 1
+            ? sayInLanguage('host-panel.creations-across-domains.one', '{count} creation across {domains} domains', across)
+            : sayInLanguage('host-panel.creations-across-domains.other', '{count} creations across {domains} domains', across))
       more.hidden = total <= limit
     }
 
     const form = document.createElement('form')
     form.className = 'source-form'
     const input = document.createElement('input')
-    input.placeholder = 'Add a root domain'
+    input.placeholder = sayInLanguage('host-panel.add-a-root-domain', 'Add a root domain')
     input.spellcheck = false
     input.autocapitalize = 'off'
-    input.setAttribute('aria-label', 'Root domain to add')
+    input.setAttribute('aria-label', sayInLanguage('host-panel.root-domain-to-add', 'Root domain to add'))
     const add = document.createElement('button')
     add.type = 'submit'
-    add.textContent = 'Add domain'
+    add.textContent = sayInLanguage('host-panel.add-domain', 'Add domain')
     form.append(input, add)
     form.addEventListener('submit', event => { event.preventDefault(); void this.#add(input.value) })
     const status = document.createElement('p')
@@ -1432,7 +1489,7 @@ class HostPanelElement extends HTMLElement {
     head.className = 'domain-head'
     const kicker = document.createElement('span')
     kicker.className = 'lbl'
-    kicker.textContent = own ? 'On this domain' : 'From'
+    kicker.textContent = own ? sayInLanguage('host-panel.on-this-domain', 'On this domain') : sayInLanguage('host-panel.from', 'From')
     const name = document.createElement('h2')
     name.textContent = zone
     head.append(kicker, name)
@@ -1441,8 +1498,8 @@ class HostPanelElement extends HTMLElement {
       visit.href = domainVisitHref(zone, this.#self)
       visit.target = '_blank'
       visit.rel = 'noopener'
-      visit.textContent = 'Visit ↗'
-      visit.setAttribute('aria-label', `Visit ${zone}`)
+      visit.textContent = sayInLanguage('host-panel.visit', 'Visit ↗')
+      visit.setAttribute('aria-label', sayInLanguage('host-panel.visit-zone', 'Visit {zone}', { zone }))
       head.append(visit)
     }
     section.append(head)
@@ -1454,9 +1511,10 @@ class HostPanelElement extends HTMLElement {
     } else {
       const note = document.createElement('p')
       note.className = 'domain-empty'
-      note.textContent = state.reading ? 'Reading what this domain offers…'
-        : state.searching ? 'Nothing here matches your search.'
-          : own ? 'Nothing is published here yet.' : 'Nothing is offered here right now.'
+      note.textContent = state.reading ? sayInLanguage('host-panel.reading-what-this-domain-offers', 'Reading what this domain offers…')
+        : state.searching ? sayInLanguage('host-panel.nothing-matches-your-search', 'Nothing here matches your search.')
+          : own ? sayInLanguage('host-panel.nothing-is-published-here-yet', 'Nothing is published here yet.')
+            : sayInLanguage('host-panel.nothing-is-offered-here-right-now', 'Nothing is offered here right now.')
       section.append(note)
     }
     return section
@@ -1472,17 +1530,19 @@ class HostPanelElement extends HTMLElement {
     const main = document.createElement('button')
     main.type = 'button'
     main.className = 'offer-main'
-    main.setAttribute('aria-label', `Review ${title}, selected on ${row.source}`)
-    main.append(tileArt(title, 'SELECTED', row.head, creation ? undefined : { head: row.head, route: row.route }))
+    main.setAttribute('aria-label', sayInLanguage('host-panel.review-title-selected-on', 'Review {title}, selected on {source}',
+      { title, source: row.source }))
+    main.append(tileArt(title, sayInLanguage('host-panel.cover-label-selected', 'SELECTED'), row.head,
+      creation ? undefined : { head: row.head, route: row.route }))
     const copy = document.createElement('span')
     copy.className = 'offer-copy'
     const name = document.createElement('b')
     name.textContent = title
     const from = document.createElement('span')
-    from.textContent = `Selected on ${row.source}`
+    from.textContent = sayInLanguage('host-panel.selected-on', 'Selected on {source}', { source: row.source })
     const next = document.createElement('span')
     next.className = 'offer-visit'
-    next.textContent = 'Review to turn on here'
+    next.textContent = sayInLanguage('host-panel.review-to-turn-on-here', 'Review to turn on here')
     copy.append(name, from, next)
     main.append(copy)
     main.addEventListener('click', () => { void this.#openPending(row.source) })
@@ -1493,9 +1553,12 @@ class HostPanelElement extends HTMLElement {
   #updateBadge(source: string, title: string, selected: boolean): HTMLElement {
     const badge = selected ? document.createElement('button') : document.createElement('a')
     badge.className = 'offer-update'
-    badge.textContent = selected ? '↻ Selected revision · review here' : '↻ New revision · choose at source'
-    badge.setAttribute('aria-label', selected ? `Review selected revision of ${title}`
-      : `Visit ${source} to choose the new revision of ${title}`)
+    badge.textContent = selected ? sayInLanguage('host-panel.selected-revision-review-here', '↻ Selected revision · review here')
+      : sayInLanguage('host-panel.new-revision-choose-at-source', '↻ New revision · choose at source')
+    badge.setAttribute('aria-label', selected
+      ? sayInLanguage('host-panel.review-selected-revision-of', 'Review selected revision of {title}', { title })
+      : sayInLanguage('host-panel.visit-source-to-choose-the-new-revision', 'Visit {source} to choose the new revision of {title}',
+        { source, title }))
     if (badge instanceof HTMLButtonElement) {
       badge.type = 'button'
       badge.addEventListener('click', () => { void this.#openPending(source) })
@@ -1531,7 +1594,8 @@ class HostPanelElement extends HTMLElement {
     link.href = visitHref(offer.route, source)
     link.target = '_blank'
     link.rel = 'noopener'
-    link.append(tileArt(offer.title, 'CREATION', offer.head, { head: offer.head, route: offer.route }))
+    link.append(tileArt(offer.title, sayInLanguage('host-panel.cover-label-creation', 'CREATION'), offer.head,
+      { head: offer.head, route: offer.route }))
     const copy = document.createElement('span')
     copy.className = 'offer-copy'
     const name = document.createElement('b')
@@ -1540,11 +1604,11 @@ class HostPanelElement extends HTMLElement {
     address.textContent = new URL(offer.route).host
     const visit = document.createElement('span')
     visit.className = 'offer-visit'
-    visit.textContent = 'Explore creation ↗'
+    visit.textContent = sayInLanguage('host-panel.explore-creation', 'Explore creation ↗')
     copy.append(name, address, visit)
     if (update) {
       const mark = document.createElement('em')
-      mark.textContent = '↻ Update available'
+      mark.textContent = sayInLanguage('host-panel.update-available', '↻ Update available')
       copy.append(mark)
     }
     link.append(copy)
@@ -1555,9 +1619,11 @@ class HostPanelElement extends HTMLElement {
       const toggle = document.createElement('button')
       toggle.type = 'button'
       toggle.className = 'offer-select'
-      toggle.textContent = selected ? 'Turn off' : 'Turn on'
+      toggle.textContent = selected ? sayInLanguage('host-panel.turn-off', 'Turn off') : sayInLanguage('host-panel.turn-on', 'Turn on')
       toggle.setAttribute('aria-pressed', String(selected))
-      toggle.setAttribute('aria-label', `${selected ? 'Turn off' : 'Turn on'} ${offer.title} for my hive`)
+      toggle.setAttribute('aria-label', selected
+        ? sayInLanguage('host-panel.turn-off-title-for-my-hive', 'Turn off {title} for my hive', { title: offer.title })
+        : sayInLanguage('host-panel.turn-on-title-for-my-hive', 'Turn on {title} for my hive', { title: offer.title }))
       toggle.addEventListener('click', () => selection.toggleChoice(offer))
       tile.append(toggle)
     }
@@ -1584,15 +1650,22 @@ class HostPanelElement extends HTMLElement {
       else this.#expandedTiles.delete(detailKey)
     })
     const summary = document.createElement('summary')
-    summary.textContent = selection ? 'Inspect signed revision' : 'Details and revision'
+    summary.textContent = selection ? sayInLanguage('host-panel.inspect-signed-revision', 'Inspect signed revision')
+      : sayInLanguage('host-panel.details-and-revision', 'Details and revision')
     const provenance = document.createElement('code')
-    provenance.textContent = `From ${[...sources].join(', ')}\nLocal route ${localRoute || 'unavailable'}\nCurrent ${offer.head}${held ? `\nHeld ${held.head}` : ''}`
+    provenance.textContent = [
+      sayInLanguage('host-panel.provenance-from', 'From {sources}', { sources: [...sources].join(', ') }),
+      localRoute ? sayInLanguage('host-panel.provenance-local-route', 'Local route {route}', { route: localRoute })
+        : sayInLanguage('host-panel.provenance-local-route-unavailable', 'Local route unavailable'),
+      sayInLanguage('host-panel.provenance-current', 'Current {head}', { head: offer.head }),
+      ...(held ? [sayInLanguage('host-panel.provenance-held', 'Held {head}', { head: held.head })] : []),
+    ].join('\n')
     provenance.style.whiteSpace = 'pre-wrap'
     const files = document.createElement('div')
     files.className = 'offer-files'
     for (const [label, href] of [
-      ['Signed index', ''],
-      ['Payload bytes', new URL(offer.head, offer.route).href],
+      [sayInLanguage('host-panel.signed-index', 'Signed index'), ''],
+      [sayInLanguage('host-panel.payload-bytes', 'Payload bytes'), new URL(offer.head, offer.route).href],
     ]) {
       const file = document.createElement('a')
       file.href = href
@@ -1606,10 +1679,11 @@ class HostPanelElement extends HTMLElement {
     const action = installed ? document.createElement('button') : document.createElement('a')
     if (installed) {
       action.setAttribute('type', 'button')
-      action.textContent = 'Turn off here'
+      action.textContent = sayInLanguage('host-panel.turn-off-here', 'Turn off here')
       action.addEventListener('click', () => { void this.#turnOffOffering(offer, action as HTMLButtonElement) })
     } else {
-      action.textContent = live ? 'Visit host to review update' : 'Visit host to turn on'
+      action.textContent = live ? sayInLanguage('host-panel.visit-host-to-review-update', 'Visit host to review update')
+        : sayInLanguage('host-panel.visit-host-to-turn-on', 'Visit host to turn on')
       action.setAttribute('href', domainVisitHref(source, this.#self))
       action.setAttribute('target', '_blank')
       action.setAttribute('rel', 'noopener')
@@ -1619,7 +1693,7 @@ class HostPanelElement extends HTMLElement {
     if (!selection && live && !installed) {
       const off = document.createElement('button')
       off.type = 'button'
-      off.textContent = 'Turn off'
+      off.textContent = sayInLanguage('host-panel.turn-off', 'Turn off')
       off.addEventListener('click', () => { void this.#turnOffOffering(offer, off) })
       details.append(off)
     }
@@ -1658,8 +1732,8 @@ class HostPanelElement extends HTMLElement {
     const main = document.createElement('button')
     main.className = 'offer-main'
     main.type = 'button'
-    main.setAttribute('aria-label', `Inspect ${creation.title}`)
-    main.append(tileArt(creation.title, 'CREATION', creation.head))
+    main.setAttribute('aria-label', sayInLanguage('host-panel.inspect-title', 'Inspect {title}', { title: creation.title }))
+    main.append(tileArt(creation.title, sayInLanguage('host-panel.cover-label-creation', 'CREATION'), creation.head))
     const copy = document.createElement('span')
     copy.className = 'offer-copy'
     const name = document.createElement('b')
@@ -1668,11 +1742,11 @@ class HostPanelElement extends HTMLElement {
     address.textContent = `${creation.meaning} · ${creation.host}`
     const inspect = document.createElement('span')
     inspect.className = 'offer-visit'
-    inspect.textContent = 'Inspect creation ↓'
+    inspect.textContent = sayInLanguage('host-panel.inspect-creation', 'Inspect creation ↓')
     copy.append(name, address, inspect)
     if (accepted && !installed) {
       const mark = document.createElement('em')
-      mark.textContent = '↻ Update available'
+      mark.textContent = sayInLanguage('host-panel.update-available', '↻ Update available')
       copy.append(mark)
     }
     main.append(copy)
@@ -1690,20 +1764,31 @@ class HostPanelElement extends HTMLElement {
       const toggle = document.createElement('button')
       toggle.type = 'button'
       toggle.className = 'offer-select'
-      toggle.textContent = selected ? 'Turn off' : 'Turn on'
+      toggle.textContent = selected ? sayInLanguage('host-panel.turn-off', 'Turn off') : sayInLanguage('host-panel.turn-on', 'Turn on')
       toggle.setAttribute('aria-pressed', String(selected))
-      toggle.setAttribute('aria-label', `${selected ? 'Turn off' : 'Turn on'} ${creation.title} for my hive`)
+      toggle.setAttribute('aria-label', selected
+        ? sayInLanguage('host-panel.turn-off-title-for-my-hive', 'Turn off {title} for my hive', { title: creation.title })
+        : sayInLanguage('host-panel.turn-on-title-for-my-hive', 'Turn on {title} for my hive', { title: creation.title }))
       toggle.addEventListener('click', () => selection.toggleChoice(creation))
       tile.append(toggle)
     }
     const summary = document.createElement('summary')
-    summary.textContent = selection ? 'Inspect signed revision' : 'Details and revision'
+    summary.textContent = selection ? sayInLanguage('host-panel.inspect-signed-revision', 'Inspect signed revision')
+      : sayInLanguage('host-panel.details-and-revision', 'Details and revision')
     const provenance = document.createElement('code')
-    provenance.textContent = `From ${[...sources].join(', ')}\nLocation ${creation.location}\nCurrent ${creation.head}${accepted ? `\nAccepted ${accepted}` : ''}`
+    provenance.textContent = [
+      sayInLanguage('host-panel.provenance-from', 'From {sources}', { sources: [...sources].join(', ') }),
+      sayInLanguage('host-panel.provenance-location', 'Location {location}', { location: creation.location }),
+      sayInLanguage('host-panel.provenance-current', 'Current {head}', { head: creation.head }),
+      ...(accepted ? [sayInLanguage('host-panel.provenance-accepted', 'Accepted {head}', { head: accepted })] : []),
+    ].join('\n')
     provenance.style.whiteSpace = 'pre-wrap'
     const files = document.createElement('div')
     files.className = 'offer-files'
-    for (const [label, sig] of [['Signed meta', creation.head], ['Theme layer', creation.payload]] as const) {
+    for (const [label, sig] of [
+      [sayInLanguage('host-panel.signed-meta', 'Signed meta'), creation.head],
+      [sayInLanguage('host-panel.theme-layer', 'Theme layer'), creation.payload],
+    ] as const) {
       const file = document.createElement('a')
       file.href = new URL(`/${sig}`, publicCreationOrigin(creation.host)).href
       file.target = '_blank'
@@ -1715,13 +1800,15 @@ class HostPanelElement extends HTMLElement {
       ? document.createElement('button') : document.createElement('a')
     if (button instanceof HTMLButtonElement) {
       button.type = 'button'
-      button.textContent = installed ? 'Turn off' : accepted ? 'Turn on latest' : 'Turn on'
+      button.textContent = installed ? sayInLanguage('host-panel.turn-off', 'Turn off')
+        : accepted ? sayInLanguage('host-panel.turn-on-latest', 'Turn on latest') : sayInLanguage('host-panel.turn-on', 'Turn on')
       button.addEventListener('click', () => {
         if (installed) void this.#turnOffPublicCreation(creation, button)
         else void this.#addPublicCreation(creation, button)
       })
     } else {
-      button.textContent = accepted ? 'Visit host to review update' : 'Visit host to turn on'
+      button.textContent = accepted ? sayInLanguage('host-panel.visit-host-to-review-update', 'Visit host to review update')
+        : sayInLanguage('host-panel.visit-host-to-turn-on', 'Visit host to turn on')
       button.href = domainVisitHref(source, this.#self)
       button.target = '_blank'
       button.rel = 'noopener'
@@ -1736,13 +1823,16 @@ class HostPanelElement extends HTMLElement {
     if (this.#busy) return
     this.#busy = true
     button.disabled = true
-    button.textContent = 'Verifying creation…'
+    button.textContent = sayInLanguage('host-panel.verifying-creation', 'Verifying creation…')
     const ok = await addPublicCreation(creation).catch(() => false)
     this.#busy = false
     if (ok) await this.#render()
-    else { button.disabled = false; button.textContent = 'Turn on' }
-    this.#say(ok ? `${creation.title} is on in this hive at its accepted revision.`
-      : `Could not turn on ${creation.title}; its signed head or bytes did not verify.`, ok ? 'good' : 'bad')
+    else { button.disabled = false; button.textContent = sayInLanguage('host-panel.turn-on', 'Turn on') }
+    this.#say(ok
+      ? sayInLanguage('host-panel.creation-is-on-at-its-accepted-revision', '{title} is on in this hive at its accepted revision.',
+        { title: creation.title })
+      : sayInLanguage('host-panel.could-not-turn-on-creation', 'Could not turn on {title}; its signed head or bytes did not verify.',
+        { title: creation.title }), ok ? 'good' : 'bad')
   }
 
   async #turnOffPublicCreation(creation: PublicCreation, button: HTMLButtonElement): Promise<void> {
@@ -1753,8 +1843,9 @@ class HostPanelElement extends HTMLElement {
     this.#busy = false
     if (ok) await this.#render()
     else button.disabled = false
-    this.#say(ok ? `${creation.title} is off here. Its accepted bytes remain available.`
-      : `Could not turn off ${creation.title}.`, ok ? 'good' : 'bad')
+    this.#say(ok
+      ? sayInLanguage('host-panel.creation-is-off-here', '{title} is off here. Its accepted bytes remain available.', { title: creation.title })
+      : sayInLanguage('host-panel.could-not-turn-off', 'Could not turn off {title}.', { title: creation.title }), ok ? 'good' : 'bad')
   }
 
   async #turnOffOffering(offer: Offering, button: HTMLButtonElement): Promise<void> {
@@ -1765,8 +1856,9 @@ class HostPanelElement extends HTMLElement {
     this.#busy = false
     if (ok) await this.#render()
     else button.disabled = false
-    this.#say(ok ? `${offer.title} is off here. Its signed bytes remain addressable.`
-      : `Could not turn off ${offer.title}.`, ok ? 'good' : 'bad')
+    this.#say(ok
+      ? sayInLanguage('host-panel.offering-is-off-here', '{title} is off here. Its signed bytes remain addressable.', { title: offer.title })
+      : sayInLanguage('host-panel.could-not-turn-off', 'Could not turn off {title}.', { title: offer.title }), ok ? 'good' : 'bad')
   }
 
   async #takeHandoff(query = new URLSearchParams(location.search), clearQuery = true): Promise<void> {
@@ -1796,13 +1888,20 @@ class HostPanelElement extends HTMLElement {
         }
       }
     } catch {
-      this.#say('The tile selection is malformed.', 'bad')
+      this.#say(sayInLanguage('host-panel.tile-selection-is-malformed', 'The tile selection is malformed.'), 'bad')
       return
     }
     const chosenSource = source || (choices[0] && !('kind' in choices[0]) ? new URL(choices[0].add).host : '')
-    if (!chosenSource) { this.#say('The tile selection has no source domain.', 'bad'); return }
-    if (this.#self && chosenSource.endsWith(`.${this.#self}`)) { this.#say(`${chosenSource} is this host — what it publishes is already on the page.`); return }
-    this.#say(`Checking ${chosenSource}…`)
+    if (!chosenSource) {
+      this.#say(sayInLanguage('host-panel.tile-selection-has-no-source-domain', 'The tile selection has no source domain.'), 'bad')
+      return
+    }
+    if (this.#self && chosenSource.endsWith(`.${this.#self}`)) {
+      this.#say(sayInLanguage('host-panel.zone-is-this-host', '{zone} is this host — what it publishes is already on the page.',
+        { zone: chosenSource }))
+      return
+    }
+    this.#say(sayInLanguage('host-panel.checking-zone', 'Checking {zone}…', { zone: chosenSource }))
     try {
       const [offered, created] = await Promise.all([readOfferings(chosenSource), readPublicCreations(chosenSource)])
       const selected = choices.map(choice => 'kind' in choice
@@ -1810,11 +1909,16 @@ class HostPanelElement extends HTMLElement {
           && row.key === choice.key && row.location === choice.location && row.head === choice.head)
         : offered.find(row => row.route === choice.add && row.pubkey === choice.publisher
           && row.lineage === choice.lineage && (!choice.head || row.head === choice.head)))
-      if (selected.some(offer => !offer)) throw new Error('a tile changed or is absent from this domain’s signed pool')
+      if (selected.some(offer => !offer)) {
+        throw new Error(sayInLanguage('host-panel.tile-changed-or-absent', 'a tile changed or is absent from this domain’s signed pool'))
+      }
       let staged = 0
       for (const offer of selected) if (offer && await ('meaning' in offer
         ? stagePendingCreation(offer, chosenSource) : stagePendingSelection(offer, chosenSource))) staged++
-      if (staged !== selected.length) throw new Error(`only ${staged} of ${selected.length} selections could be stored`)
+      if (staged !== selected.length) {
+        throw new Error(sayInLanguage('host-panel.only-some-selections-stored', 'only {staged} of {total} selections could be stored',
+          { staged: String(staged), total: String(selected.length) }))
+      }
       if (chosenSource !== this.#self) {
         const added = await addHostZone(chosenSource)
         if (added) {
@@ -1835,10 +1939,17 @@ class HostPanelElement extends HTMLElement {
       this.#pending = await listPendingSelections()
       if (staged) await this.#openPending(chosenSource)
       else await this.#render()
-      this.#say(staged ? `${staged} revision${staged === 1 ? '' : 's'} selected from ${chosenSource}. Review them below.`
-        : `No tiles selected from ${chosenSource}.`, 'good')
+      this.#say(!staged ? sayInLanguage('host-panel.no-tiles-selected-from', 'No tiles selected from {zone}.', { zone: chosenSource })
+        : staged === 1
+          ? sayInLanguage('host-panel.revisions-selected-from.one', '{count} revision selected from {zone}. Review them below.',
+            { count: '1', zone: chosenSource })
+          : sayInLanguage('host-panel.revisions-selected-from.other', '{count} revisions selected from {zone}. Review them below.',
+            { count: String(staged), zone: chosenSource }), 'good')
     } catch (error) {
-      this.#say(`Could not stage tiles from ${chosenSource}: ${error instanceof Error ? error.message : 'verification failed'}.`, 'bad')
+      this.#say(sayInLanguage('host-panel.could-not-stage-tiles-from', 'Could not stage tiles from {zone}: {reason}.', {
+        zone: chosenSource,
+        reason: error instanceof Error ? error.message : sayInLanguage('host-panel.verification-failed', 'verification failed'),
+      }), 'bad')
     }
   }
 
@@ -1853,7 +1964,7 @@ class HostPanelElement extends HTMLElement {
     if (!active.length) {
       const empty = document.createElement('p')
       empty.className = 'lede'
-      empty.textContent = 'No deployment tiles are on here yet.'
+      empty.textContent = sayInLanguage('host-panel.no-deployment-tiles-are-on-here-yet', 'No deployment tiles are on here yet.')
       into.append(empty)
       return
     }
@@ -1864,14 +1975,15 @@ class HostPanelElement extends HTMLElement {
       title.textContent = route.lineage.split('/').at(-1)?.replace(/(^|-)([a-z])/g,
         (_match, _dash: string, letter: string) => ` ${letter.toUpperCase()}`).trim() || route.localRoute
       const address = document.createElement('p')
-      address.textContent = `${route.localRoute} · from ${route.source}`
+      address.textContent = sayInLanguage('host-panel.route-from-source', '{route} · from {source}',
+        { route: route.localRoute, source: route.source })
       const source = document.createElement('a')
       source.href = route.sourceRoute
       source.target = '_blank'
       source.rel = 'noopener'
-      source.textContent = 'Visit implementation'
+      source.textContent = sayInLanguage('host-panel.visit-implementation', 'Visit implementation')
       const current = document.createElement('p')
-      current.textContent = `Current revision ${route.head.slice(0, 12)}…`
+      current.textContent = sayInLanguage('host-panel.current-revision', 'Current revision {revision}…', { revision: route.head.slice(0, 12) })
       current.title = route.head
       tile.append(title, address, source, current)
       const known = new Set<string>()
@@ -1889,7 +2001,9 @@ class HostPanelElement extends HTMLElement {
       if (known.size) {
         const revisions = document.createElement('details')
         const summary = document.createElement('summary')
-        summary.textContent = `${known.size} known revision${known.size === 1 ? '' : 's'}`
+        summary.textContent = known.size === 1
+          ? sayInLanguage('host-panel.known-revisions.one', '{count} known revision', { count: '1' })
+          : sayInLanguage('host-panel.known-revisions.other', '{count} known revisions', { count: String(known.size) })
         const list = document.createElement('ul')
         for (const sig of known) {
           const item = document.createElement('li')
@@ -1918,20 +2032,20 @@ class HostPanelElement extends HTMLElement {
     const back = document.createElement('button')
     back.type = 'button'
     back.className = 'files-back'
-    back.textContent = '‹ Back'
+    back.textContent = sayInLanguage('host-panel.back', '‹ Back')
     back.addEventListener('click', () => {
       section.classList.remove('browsing')
       section.querySelector('.branch-view')?.remove()
     })
     const heading = document.createElement('h2')
     heading.className = 'lbl files-title'
-    heading.textContent = 'Files'
+    heading.textContent = sayInLanguage('host-panel.files', 'Files')
     head.append(back, heading)
     const body = document.createElement('div')
     body.className = 'files-body'
     const lede = document.createElement('p')
     lede.className = 'files-lede'
-    lede.textContent = 'Every revision is a set of files. Choose one to look inside it.'
+    lede.textContent = sayInLanguage('host-panel.every-revision-is-a-set-of-files', 'Every revision is a set of files. Choose one to look inside it.')
     const note = document.createElement('p')
     note.className = 'files-note'
     note.setAttribute('role', 'status')
@@ -1951,35 +2065,42 @@ class HostPanelElement extends HTMLElement {
       list.append(item)
     }
     const loaded = installedPackageSig()
-    if (loaded) row('Loaded here', `${loaded.slice(0, 12)}…`, () => { this.#openBranch(loaded, origin) })
+    if (loaded) row(sayInLanguage('host-panel.loaded-here', 'Loaded here'), `${loaded.slice(0, 12)}…`, () => { this.#openBranch(loaded, origin) })
     for (const zone of [this.#self, ...zones].filter((zone): zone is string => !!zone)) {
-      row(`Newest on ${zone}`, 'The latest revision it publishes', sub => {
+      row(sayInLanguage('host-panel.newest-on-zone', 'Newest on {zone}', { zone }),
+        sayInLanguage('host-panel.the-latest-revision-it-publishes', 'The latest revision it publishes'), sub => {
         const was = sub.textContent
-        sub.textContent = 'Looking…'
+        sub.textContent = sayInLanguage('host-panel.looking', 'Looking…')
         void this.#ask(zone).then(answer => {
           sub.textContent = was
           const pkg = answer.packages[0]
-          if (!pkg) { note.textContent = `${zone} has not published a revision yet.`; return }
+          if (!pkg) {
+            note.textContent = sayInLanguage('host-panel.zone-has-not-published-a-revision-yet', '{zone} has not published a revision yet.', { zone })
+            return
+          }
           this.#openBranch(pkg.packageSig, pkg.zone, pkg.base)
-        }, () => { sub.textContent = was; note.textContent = `${zone} did not answer.` })
+        }, () => { sub.textContent = was; note.textContent = sayInLanguage('host-panel.zone-did-not-answer', '{zone} did not answer.', { zone }) })
       })
     }
     const form = document.createElement('form')
     form.className = 'files-sig'
     const input = document.createElement('input')
-    input.placeholder = 'Or paste a revision signature'
+    input.placeholder = sayInLanguage('host-panel.or-paste-a-revision-signature', 'Or paste a revision signature')
     input.spellcheck = false
     input.autocapitalize = 'off'
     input.autocomplete = 'off'
-    input.setAttribute('aria-label', 'Revision signature to open')
+    input.setAttribute('aria-label', sayInLanguage('host-panel.revision-signature-to-open', 'Revision signature to open'))
     const open = document.createElement('button')
     open.type = 'submit'
-    open.textContent = 'Open'
+    open.textContent = sayInLanguage('host-panel.open', 'Open')
     form.append(input, open)
     form.addEventListener('submit', event => {
       event.preventDefault()
       const sig = input.value.trim().toLowerCase()
-      if (!/^[a-f0-9]{64}$/.test(sig)) { note.textContent = 'A signature is 64 characters: the numbers 0–9 and the letters a–f.'; return }
+      if (!/^[a-f0-9]{64}$/.test(sig)) {
+        note.textContent = sayInLanguage('host-panel.a-signature-is-64-characters', 'A signature is 64 characters: the numbers 0–9 and the letters a–f.')
+        return
+      }
       note.textContent = ''
       this.#openBranch(sig, origin)
     })
@@ -2023,7 +2144,7 @@ class HostPanelElement extends HTMLElement {
     section.className = 'packages'
     const heading = document.createElement('h2')
     heading.className = 'lbl'
-    heading.textContent = 'Package replication'
+    heading.textContent = sayInLanguage('host-panel.package-replication', 'Package replication')
 
     const revision = document.createElement('p')
     revision.className = 'revision'
@@ -2032,10 +2153,12 @@ class HostPanelElement extends HTMLElement {
       const code = document.createElement('code')
       code.textContent = sig
       const note = document.createElement('span')
-      note.textContent = 'Selected revision. Replicate another package to switch, or this one again to repair missing files.'
+      note.textContent = sayInLanguage('host-panel.selected-revision-replicate-another',
+        'Selected revision. Replicate another package to switch, or this one again to repair missing files.')
       revision.append(code, note)
     } else {
-      revision.textContent = 'No package revision selected. Choose a host offer or enter a known signature.'
+      revision.textContent = sayInLanguage('host-panel.no-package-revision-selected',
+        'No package revision selected. Choose a host offer or enter a known signature.')
     }
     section.append(heading, revision)
 
@@ -2047,9 +2170,11 @@ class HostPanelElement extends HTMLElement {
     const root = document.createElement('a')
     root.className = 'root-open'
     root.href = rootScreenHref(location.href)
-    root.textContent = sig ? 'Set another root…' : 'Set the root…'
-    root.title = 'Starts this page again on the root screen, before any package code loads: take a root by its signature, '
-      + 'from what this domain offers, or go back to one that ran here before.'
+    root.textContent = sig ? sayInLanguage('host-panel.set-another-root', 'Set another root…')
+      : sayInLanguage('host-panel.set-the-root', 'Set the root…')
+    root.title = sayInLanguage('host-panel.set-the-root-explained',
+      'Starts this page again on the root screen, before any package code loads: take a root by its signature, '
+        + 'from what this domain offers, or go back to one that ran here before.')
     // The two ways on from here stand on one line; what each does is its tooltip, not a paragraph.
     const rootActs = document.createElement('div')
     rootActs.className = 'root-acts'
@@ -2065,9 +2190,10 @@ class HostPanelElement extends HTMLElement {
       const desk = document.createElement('button')
       desk.type = 'button'
       desk.className = 'desk-open'
-      desk.textContent = 'Choose what runs here…'
-      desk.title = 'Opens the hosts desk of the package running here: turn packages on or off, use packages from the '
-        + 'domains you follow, and save what runs as a root of its own that your host can serve.'
+      desk.textContent = sayInLanguage('host-panel.choose-what-runs-here', 'Choose what runs here…')
+      desk.title = sayInLanguage('host-panel.choose-what-runs-here-explained',
+        'Opens the hosts desk of the package running here: turn packages on or off, use packages from the '
+          + 'domains you follow, and save what runs as a root of its own that your host can serve.')
       const reveal = (): void => { desk.hidden = !deskAnswers() }
       reveal()
       window.addEventListener('hypercomb:runtime-ready', reveal, { once: true })
@@ -2083,7 +2209,7 @@ class HostPanelElement extends HTMLElement {
     if (this.#self) {
       const box = this.#hostBox(this.#self, true)
       this.#selfAnswer ??= this.#ask(this.#self)
-      void this.#fill(box, this.#selfAnswer, 'Nothing published here yet.')
+      void this.#fill(box, this.#selfAnswer, sayInLanguage('host-panel.nothing-published-here-yet', 'Nothing published here yet.'))
       section.append(box)
     }
 
@@ -2092,16 +2218,19 @@ class HostPanelElement extends HTMLElement {
     const more = document.createElement('details')
     more.className = 'more-hosts'
     const summary = document.createElement('summary')
-    summary.textContent = zones.length
-      ? `Packages on ${zones.length} other host${zones.length === 1 ? '' : 's'}, or by signature`
-      : 'Replicate a package by signature'
+    summary.textContent = !zones.length
+      ? sayInLanguage('host-panel.replicate-a-package-by-signature', 'Replicate a package by signature')
+      : zones.length === 1
+        ? sayInLanguage('host-panel.packages-on-other-hosts.one', 'Packages on {count} other host, or by signature', { count: '1' })
+        : sayInLanguage('host-panel.packages-on-other-hosts.other', 'Packages on {count} other hosts, or by signature',
+          { count: String(zones.length) })
     more.append(summary)
     more.addEventListener('toggle', () => {
       if (!more.open || more.childElementCount > 1) return
       const contents = document.createElement('div')
       for (const zone of zones) {
         const box = this.#hostBox(zone, false)
-        void this.#fill(box, this.#ask(zone), 'Nothing published here.')
+        void this.#fill(box, this.#ask(zone), sayInLanguage('host-panel.nothing-published-here', 'Nothing published here.'))
         contents.append(box)
       }
       contents.append(this.#bySignature())
@@ -2142,18 +2271,18 @@ class HostPanelElement extends HTMLElement {
     const card = document.createElement('section')
     card.className = 'manage-setup'
     const title = document.createElement('h1')
-    title.textContent = `Setting up ${record.title}`
+    title.textContent = sayInLanguage('host-panel.setting-up-title', 'Setting up {title}', { title: record.title })
     const line = document.createElement('p')
-    line.textContent = 'Installing this page once, so your card and the chat can open here.'
+    line.textContent = sayInLanguage('host-panel.installing-this-page-once', 'Installing this page once, so your card and the chat can open here.')
     const status = document.createElement('p')
     status.className = 'package-status'
     const take = document.createElement('button')
     take.type = 'button'
-    take.textContent = 'Install'
+    take.textContent = sayInLanguage('host-panel.install', 'Install')
     take.hidden = true
     const back = document.createElement('a')
     back.href = MANAGE_LEAVE_HREF
-    back.textContent = 'Back to the site'
+    back.textContent = sayInLanguage('host-panel.back-to-the-site', 'Back to the site')
     card.append(title, line, status, take, back)
     this.#root.replaceChildren(style, card)
     const install = async (): Promise<void> => {
@@ -2166,7 +2295,8 @@ class HostPanelElement extends HTMLElement {
       const answer = named ? { packages: [named], answered: true } : await this.#ask(zone)
       const pkg = answer.packages.find(row => row === named || !isDebuggerPackage(row))
       if (!pkg) {
-        status.textContent = answer.answered ? 'This site offers no package yet.' : 'The host did not answer.'
+        status.textContent = answer.answered ? sayInLanguage('host-panel.this-site-offers-no-package-yet', 'This site offers no package yet.')
+          : sayInLanguage('host-panel.the-host-did-not-answer', 'The host did not answer.')
         take.hidden = false
         return
       }
@@ -2193,16 +2323,16 @@ class HostPanelElement extends HTMLElement {
   #bySignature(): HTMLElement {
     const form = document.createElement('form')
     const input = document.createElement('input')
-    input.placeholder = '64-character package signature'
+    input.placeholder = sayInLanguage('host-panel.package-signature-placeholder', '64-character package signature')
     input.spellcheck = false
     input.autocapitalize = 'off'
-    input.setAttribute('aria-label', 'Package signature')
+    input.setAttribute('aria-label', sayInLanguage('host-panel.package-signature', 'Package signature'))
     const take = document.createElement('button')
     take.type = 'submit'
-    take.textContent = 'Replicate'
+    take.textContent = sayInLanguage('host-panel.replicate', 'Replicate')
     const open = document.createElement('button')
     open.type = 'button'
-    open.textContent = 'Open'
+    open.textContent = sayInLanguage('host-panel.open', 'Open')
     open.addEventListener('click', () => {
       const sig = input.value.trim().toLowerCase()
       if (!/^[a-f0-9]{64}$/.test(sig)) return
@@ -2227,14 +2357,14 @@ class HostPanelElement extends HTMLElement {
     if (self) {
       const tag = document.createElement('span')
       tag.className = 'tag'
-      tag.textContent = 'this host'
+      tag.textContent = sayInLanguage('host-panel.this-host', 'this host')
       header.append(tag)
     }
     const body = document.createElement('div')
     body.className = 'body'
     const loading = document.createElement('p')
     loading.className = 'muted'
-    loading.textContent = 'Asking…'
+    loading.textContent = sayInLanguage('host-panel.asking', 'Asking…')
     body.append(loading)
     host.append(header, body)
     return host
@@ -2254,20 +2384,20 @@ class HostPanelElement extends HTMLElement {
     if (packages.length === 0) {
       const none = document.createElement('p')
       none.className = 'muted'
-      none.textContent = answered ? nothing : 'The host did not answer.'
+      none.textContent = answered ? nothing : sayInLanguage('host-panel.the-host-did-not-answer', 'The host did not answer.')
       body.append(none)
       return
     }
     const latest = document.createElement('p')
     latest.className = 'lbl'
-    latest.textContent = 'Latest offered revision'
+    latest.textContent = sayInLanguage('host-panel.latest-offered-revision', 'Latest offered revision')
     const list = document.createElement('ul')
     list.append(this.#packageRow(packages[0]!))
 
     const history = document.createElement('details')
     history.className = 'history'
     const summary = document.createElement('summary')
-    summary.textContent = 'Browse publication history'
+    summary.textContent = sayInLanguage('host-panel.browse-publication-history', 'Browse publication history')
     const contents = document.createElement('div')
     history.append(summary, contents)
     let loaded = false
@@ -2281,11 +2411,11 @@ class HostPanelElement extends HTMLElement {
 
   async #loadHistory(zone: string, into: HTMLElement, held: HostPackage[]): Promise<void> {
     const before = held.at(-1)?.poolIndex
-    into.textContent = 'Loading revisions…'
+    into.textContent = sayInLanguage('host-panel.loading-revisions', 'Loading revisions…')
     let page: HostPackage[]
     try { page = (await askHostPackages(zone, { limit: 25, ...(before !== undefined ? { before } : {}) })).packages }
     catch {
-      into.textContent = 'Could not read publication history.'
+      into.textContent = sayInLanguage('host-panel.could-not-read-publication-history', 'Could not read publication history.')
       return
     }
     if (!into.isConnected) return
@@ -2293,7 +2423,7 @@ class HostPanelElement extends HTMLElement {
     into.replaceChildren()
     const groups = new Map<string, HostPackage[]>()
     for (const row of rows) {
-      const name = row.label || 'Unlabeled'
+      const name = row.label || sayInLanguage('host-panel.unlabeled', 'Unlabeled')
       const group = groups.get(name) ?? []
       group.push(row)
       groups.set(name, group)
@@ -2310,7 +2440,7 @@ class HostPanelElement extends HTMLElement {
     if (page.length === 25 && rows.at(-1)?.poolIndex !== 0) {
       const more = document.createElement('button')
       more.type = 'button'
-      more.textContent = 'Load older revisions'
+      more.textContent = sayInLanguage('host-panel.load-older-revisions', 'Load older revisions')
       more.addEventListener('click', () => { void this.#loadHistory(zone, into, rows) })
       into.append(more)
     }
@@ -2321,24 +2451,31 @@ class HostPanelElement extends HTMLElement {
     const label = document.createElement('div')
     label.className = 'label'
     const title = document.createElement('b')
-    title.textContent = revision ? `Revision ${pkg.packageSig.slice(0, 12)}…` : pkg.label
+    const named = { revision: pkg.packageSig.slice(0, 12) }
+    title.textContent = revision ? sayInLanguage('host-panel.revision', 'Revision {revision}…', named) : pkg.label
     const detail = document.createElement('span')
     const atoms = pkg.bees.length + pkg.dependencies.length + pkg.layers.length
     detail.textContent = revision
       ? (pkg.at ? pkg.at.slice(0, 10) : pkg.packageSig)
       : atoms > 0
-        ? `Revision ${pkg.packageSig.slice(0, 12)}… · ${atoms} atoms · ` +
-          `${pkg.bees.length} bees, ${pkg.dependencies.length} deps, ${pkg.layers.length} layers`
-        : `Revision ${pkg.packageSig.slice(0, 12)}…${pkg.at ? ` · ${pkg.at.slice(0, 10)}` : ''}`
+        ? sayInLanguage('host-panel.revision-atoms-bees-dependencies-layers',
+          'Revision {revision}… · {atoms} atoms · {bees} bees, {dependencies} deps, {layers} layers', {
+            ...named, atoms: String(atoms), bees: String(pkg.bees.length),
+            dependencies: String(pkg.dependencies.length), layers: String(pkg.layers.length),
+          })
+        : pkg.at
+          ? sayInLanguage('host-panel.revision-on-date', 'Revision {revision}… · {date}', { ...named, date: pkg.at.slice(0, 10) })
+          : sayInLanguage('host-panel.revision', 'Revision {revision}…', named)
     detail.title = pkg.packageSig
     label.append(title, detail)
 
     const take = document.createElement('button')
     take.type = 'button'
-    take.textContent = pkg.packageSig === installedPackageSig() ? 'Repair' : 'Replicate'
+    take.textContent = pkg.packageSig === installedPackageSig() ? sayInLanguage('host-panel.repair', 'Repair')
+      : sayInLanguage('host-panel.replicate', 'Replicate')
     const open = document.createElement('button')
     open.type = 'button'
-    open.textContent = 'Open'
+    open.textContent = sayInLanguage('host-panel.open', 'Open')
     open.addEventListener('click', () => { this.#openBranch(pkg.packageSig, pkg.zone, pkg.base) })
     // A row that states its atoms gives the bar an end; one that does not
     // (admission derives the real inventory) moves as a count.
@@ -2354,12 +2491,12 @@ class HostPanelElement extends HTMLElement {
     if (this.#busy) return
     const sig = raw.trim().toLowerCase()
     if (!/^[a-f0-9]{64}$/.test(sig)) {
-      this.#sayPackages('Enter a 64-character package signature.', 'bad')
+      this.#sayPackages(sayInLanguage('host-panel.enter-a-package-signature', 'Enter a 64-character package signature.'), 'bad')
       return
     }
     const zones = [...new Set([this.#self, ...await listHostZones()].filter(Boolean))]
     if (zones.length === 0) {
-      this.#sayPackages('Add a domain that holds this package first.', 'bad')
+      this.#sayPackages(sayInLanguage('host-panel.add-a-domain-that-holds-this-package', 'Add a domain that holds this package first.'), 'bad')
       return
     }
     const form = button.closest('form') ?? button
@@ -2376,12 +2513,12 @@ class HostPanelElement extends HTMLElement {
     if (this.#busy) return
     this.#busy = true
     for (const other of this.#root.querySelectorAll('button')) other.disabled = true
-    const action = button.textContent ?? 'Replicate'
-    button.textContent = 'Replicating…'
-    this.#sayPackages(`Replicating ${sig.slice(0, 12)}…`)
+    const action = button.textContent ?? sayInLanguage('host-panel.replicate', 'Replicate')
+    button.textContent = sayInLanguage('host-panel.replicating', 'Replicating…')
+    this.#sayPackages(sayInLanguage('host-panel.replicating-revision', 'Replicating {revision}…', { revision: sig.slice(0, 12) }))
 
     // Under the row it replicates; a form is a single line, so beneath it.
-    const meter = replicationMeter(`Replicating ${sig.slice(0, 12)}`)
+    const meter = replicationMeter(sayInLanguage('host-panel.replicating-name', 'Replicating {name}', { name: sig.slice(0, 12) }))
     if (at.tagName === 'FORM') at.after(meter.element)
     else at.append(meter.element)
     // Files arrive by the hundred: count every one, paint at most every tenth
@@ -2397,7 +2534,9 @@ class HostPanelElement extends HTMLElement {
       window.clearTimeout(painting)
       painting = 0
       paint()
-      meter.say(phase === 'checking' ? 'Every file is held — checking the package…' : 'Putting the package in place…')
+      meter.say(phase === 'checking'
+        ? sayInLanguage('host-panel.every-file-is-held-checking-the-package', 'Every file is held — checking the package…')
+        : sayInLanguage('host-panel.putting-the-package-in-place', 'Putting the package in place…'))
     }
     const restore = (message: string): void => {
       window.clearTimeout(painting)
@@ -2411,11 +2550,11 @@ class HostPanelElement extends HTMLElement {
     let outcome: InstallOutcome
     try { outcome = await run(onHeld, onPhase) }
     catch (error) {
-      restore(error instanceof Error ? error.message : 'Replication failed.')
+      restore(error instanceof Error ? error.message : sayInLanguage('host-panel.replication-failed', 'Replication failed.'))
       return
     }
     if (!outcome.ok) {
-      restore(outcome.error ?? 'Replication failed.')
+      restore(outcome.error ?? sayInLanguage('host-panel.replication-failed', 'Replication failed.'))
       console.warn('[shim] replication incomplete', outcome)
       return
     }
@@ -2423,8 +2562,9 @@ class HostPanelElement extends HTMLElement {
     window.clearTimeout(painting)
     const count = outcome.fetched + outcome.present
     meter.paint(count, Math.max(total, count))
-    meter.say('Ready — restarting into it now…')
-    this.#sayPackages(`Held ${count} atoms (${outcome.fetched} fetched). Restarting…`, 'good')
+    meter.say(sayInLanguage('host-panel.ready-restarting-into-it-now', 'Ready — restarting into it now…'))
+    this.#sayPackages(sayInLanguage('host-panel.held-atoms-restarting', 'Held {count} atoms ({fetched} fetched). Restarting…',
+      { count: String(count), fetched: String(outcome.fetched) }), 'good')
     console.log('[shim] replication complete', outcome)
     // A reload, and only here. The import map has to be live BEFORE the first
     // module script evaluates, and the bees that just landed are exactly those
@@ -2457,14 +2597,20 @@ class HostPanelElement extends HTMLElement {
   async #add(raw: string): Promise<void> {
     if (this.#busy) return
     const zone = hostZone(raw)
-    if (!zone) { this.#say(`"${raw.trim()}" is not a hostname.`, 'bad'); return }
-    if (zone === this.#self || zone.endsWith(`.${this.#self}`)) { this.#say(`${zone} is this host — what it publishes is already on the page.`); return }
+    if (!zone) {
+      this.#say(sayInLanguage('host-panel.typed-is-not-a-hostname', '"{typed}" is not a hostname.', { typed: raw.trim() }), 'bad')
+      return
+    }
+    if (zone === this.#self || zone.endsWith(`.${this.#self}`)) {
+      this.#say(sayInLanguage('host-panel.zone-is-this-host', '{zone} is this host — what it publishes is already on the page.', { zone }))
+      return
+    }
     const added = await addHostZone(zone)
-    if (!added) { this.#say(`Could not add ${zone}.`, 'bad'); return }
+    if (!added) { this.#say(sayInLanguage('host-panel.could-not-add-zone', 'Could not add {zone}.', { zone }), 'bad'); return }
     this.#galleryPins?.add(added)
     this.#savePins()
     await this.#render()
-    this.#say(`Added ${added}.`, 'good')
+    this.#say(sayInLanguage('host-panel.added-zone', 'Added {zone}.', { zone: added }), 'good')
   }
 
   async #remove(zone: string): Promise<void> {
@@ -2473,7 +2619,7 @@ class HostPanelElement extends HTMLElement {
     this.#galleryPins?.delete(zone)
     this.#savePins()
     await this.#render()
-    this.#say(`Removed ${zone}.`)
+    this.#say(sayInLanguage('host-panel.removed-zone', 'Removed {zone}.', { zone }))
   }
 
 

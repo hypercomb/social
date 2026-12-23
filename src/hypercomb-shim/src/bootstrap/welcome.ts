@@ -32,6 +32,8 @@
 // host <domain>`; the showcase draws it first, as "Join the swarm". It hides
 // the room and its secret; whoever opens the page can join — by design.
 
+import { say as sayInLanguage } from '@hypercomb/runtime/root-screen'
+
 /** The pictures a link may wear: a closed set the shim draws itself, named by
  *  the staged card, so a door's look is data and never a guess from its words. */
 export const LINK_ICONS = ['tour', 'app', 'host', 'download', 'extension', 'docs', 'source'] as const
@@ -84,6 +86,26 @@ export const PLATFORM_LINKS: readonly WelcomeLink[] = [
   { label: 'source', href: 'https://github.com/hypercomb/social', note: 'AGPL-3.0', icon: 'source' },
   { label: 'licensing', href: 'https://github.com/hypercomb/social/blob/main/src/documentation/licensing.md', note: '', icon: 'docs' },
 ]
+
+/** The platform doors' own words, in the visitor's language. A label or note with no key here
+ *  (hypercomb.io, AGPL-3.0) is a name and reads the same in every language; a host's staged
+ *  links are its own words and are never translated. */
+const PLATFORM_WORDS: Readonly<Partial<Record<LinkIcon, { readonly label?: string; readonly note?: string }>>> = {
+  tour: { label: 'welcome.platform.tour', note: 'welcome.platform.tour-note' },
+  app: { note: 'welcome.platform.app-note' },
+  source: { label: 'welcome.platform.source' },
+  docs: { label: 'welcome.platform.licensing' },
+}
+
+const platformDoorInLanguage = (door: WelcomeLink): WelcomeLink => {
+  const words = door.icon ? PLATFORM_WORDS[door.icon] : undefined
+  if (!words) return door
+  return {
+    ...door,
+    label: words.label ? sayInLanguage(words.label, door.label) : door.label,
+    note: words.note && door.note ? sayInLanguage(words.note, door.note) : door.note,
+  }
+}
 
 // A VANILLA HIVE (jwize 2026-11-04, sharpened 2026-11-12: "These should only
 // show on hypercomb.com, not on every host. If anything just put a phantom tile
@@ -223,10 +245,10 @@ export const frontDoorOf = (welcome: Welcome | null, hostname: string, origin: s
   const links = welcome?.links ?? []
   return {
     title: welcome?.title || hostNameOf(hostname),
-    tagline: welcome?.tagline || DEFAULT_TAGLINE,
+    tagline: welcome?.tagline || sayInLanguage('welcome.tagline', DEFAULT_TAGLINE),
     links,
     swarm: welcome?.swarm ?? '',
-    footer: PLATFORM_LINKS.filter(door => !links.some(link => sameDoor(link.href, door.href, origin))),
+    footer: PLATFORM_LINKS.filter(door => !links.some(link => sameDoor(link.href, door.href, origin))).map(platformDoorInLanguage),
     phantom: links.length === 0,
     presentation: welcome?.presentation ?? '',
   }

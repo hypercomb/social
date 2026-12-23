@@ -1,0 +1,699 @@
+// revolucionstyle.com/decor/stage/decor-stage.spec.ts
+//
+// THE STAGE, version 2 (CT2): what it holds of its own and what it takes
+// from the setting, the one context it asks for, how it gets a lost one
+// back, what it lets go, and the room in metres. The 3D library and the Pixi
+// application are stood in for by the few things the stage asks of them, and
+// every light, view and application made is counted. The still is held by
+// decor-stage.debug.spec.ts; the bytes of a real one by the journal harness.
+
+import { readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as PIXI from 'pixi.js'
+import {
+  DecorStage, DecorStageRefusal, STAGE_TIERS,
+  type DecorStageOpener, type DecorStageRig, type DecorStageSetting, type DecorStageSetup,
+} from './decor-stage.js'
+import { WORLD_PER_METRE, anchorWidth, pageLens } from './stage-room.js'
+import { conformSetting, type DecorArtifact, type DecorInstance, type DecorScenery } from '../kit/decor.js'
+import { EVENING_LOOK, TIERS } from '../look/journal-look.js'
+import { eveningLounge, eveningLoungeRig } from '../settings/evening-lounge/rig.js'
+
+// ── stand-ins ─────────────────────────────────────────────────────────
+
+const triple = (x = 0, y = 0, z = 0) => ({
+  x, y, z,
+  set(nx: number, ny: number, nz: number): void { this.x = nx; this.y = ny; this.z = nz },
+})
+
+/** A node of the 3D scene: only what the stage touches. */
+class Node {
+  parent: Node | null = null
+  readonly children: Node[] = []
+  visible = true
+  destroyed = false
+  looked: unknown = null
+  readonly position = triple()
+  readonly scale = triple(1, 1, 1)
+  readonly rotation = triple()
+
+  constructor(options: { parent?: Node } = {}) {
+    options.parent?.addChild(this)
+  }
+
+  addChild(child: Node): Node {
+    child.parent?.removeChild(child)
+    child.parent = this
+    this.children.push(child)
+    return child
+  }
+
+  removeChild(child: Node): void {
+    const at = this.children.indexOf(child)
+    if (at >= 0) this.children.splice(at, 1)
+    child.parent = null
+  }
+
+  lookAt(target: unknown): void { this.looked = target }
+
+  destroy(options?: { children?: boolean }): void {
+    if (this.destroyed) return
+    this.destroyed = true
+    const children = [...this.children]
+    for (const child of children) this.removeChild(child)
+    this.parent?.removeChild(this)
+    if (options?.children) for (const child of children) child.destroy(options)
+  }
+}
+
+/** Every light class the 3D library has. The stage must make none of them. */
+const LIGHTS = ['DirectionalLight', 'PointLight', 'SpotLight', 'AmbientLight', 'Hemisphere'] as const
+
+function world() {
+  const lights: { kind: string; options: Record<string, unknown>; node: Node }[] = []
+  const views: View[] = []
+  /** What the stage set on a view of its own accord. */
+  const written: string[] = []
+  const apps: FakeApp[] = []
+  let live = 0, most = 0
+
+  class View extends Node {
+    readonly root = new Node()
+    readonly camera = { fov: 0, near: 0, far: 0, position: triple(), looked: null as unknown, lookAt(target: unknown): void { this.looked = target } }
+    constructor(readonly options?: Record<string, unknown>) {
+      super()
+      views.push(this)
+    }
+    set exposure(_: unknown) { written.push('exposure') }
+    set environment(_: unknown) { written.push('environment') }
+    set toneMapping(_: unknown) { written.push('toneMapping') }
+    raycast(): null { return null }
+    override destroy(options?: { children?: boolean }): void {
+      if (options?.children) this.root.destroy(options)
+      super.destroy()
+    }
+  }
+
+  const light = (kind: string) => class extends Node {
+    constructor(options: Record<string, unknown> = {}) {
+      super(options as { parent?: Node })
+      lights.push({ kind, options, node: this })
+    }
+  }
+  const lib = {
+    View3D: View, Container3D: Node,
+    ...Object.fromEntries(LIGHTS.map(kind => [kind, light(kind)])),
+  } as unknown as typeof import('@pixi/3d')
+
+  interface FakeApp {
+    readonly canvas: HTMLCanvasElement
+    readonly stage: Node
+    readonly renderer: { resize(width: number, height: number): void }
+    renders: number
+    destroyed: number
+    render(): void
+    destroy(): void
+  }
+  /** A new application: one context, counted while it is held. */
+  const openApp = (): FakeApp => {
+    const canvas = document.createElement('canvas')
+    canvas.toDataURL = (type?: string): string => `data:${type};base64,`
+    live++
+    most = Math.max(most, live)
+    const app: FakeApp = {
+      canvas,
+      stage: new Node(),
+      renderer: { resize(): void { /* the surface is whatever the host is */ } },
+      renders: 0,
+      destroyed: 0,
+      render(): void { app.renders++ },
+      destroy(): void {
+        app.destroyed++
+        if (app.destroyed > 1) return
+        live--
+        canvas.remove()
+      },
+    }
+    apps.push(app)
+    return app
+  }
+  /** What the stage asks for when it needs another application, with how
+   *  many were held at the moment it asked. */
+  const heldWhenAsked: number[] = []
+  let refuse: unknown = null
+  const open = vi.fn<DecorStageOpener>(async () => {
+    heldWhenAsked.push(live)
+    if (refuse) throw refuse
+    return openApp() as unknown as PIXI.Application
+  })
+
+  /** Artifacts, and every making of each. */
+  const made: { name: string; making: number; node: Node; written: string[]; steps: number; disposed: boolean }[] = []
+  const artifact = (name: string, options: { extent?: { x: number; y: number; z: number }; failsToLetGo?: boolean } = {}): DecorArtifact => {
+    let making = 0
+    return {
+      name, label: name,
+      make: (): DecorInstance => {
+        const one = { name, making: ++making, node: new Node(), written: [] as string[], steps: 0, disposed: false }
+        made.push(one)
+        return {
+          node: one.node as never,
+          extent: options.extent ?? { x: 2, y: 1, z: 1 },
+          update(): void { one.steps++ },
+          write(words: string): void { one.written.push(words) },
+          dispose(): void {
+            one.disposed = true
+            if (options.failsToLetGo) throw new Error(`${name} will not let go`)
+          },
+        }
+      },
+    }
+  }
+
+  const host = document.createElement('div')
+  Object.defineProperty(host, 'clientWidth', { value: 1440 })
+  Object.defineProperty(host, 'clientHeight', { value: 900 })
+  document.body.appendChild(host)
+
+  const setupOf = (over: Partial<DecorStageSetup> = {}): DecorStageSetup =>
+    ({ p3d: lib, setting: eveningLounge, rig: eveningLoungeRig, ...over })
+  const mount = (artifacts: readonly DecorArtifact[], over: Partial<DecorStageSetup> = {}): DecorStage =>
+    new DecorStage(setupOf(over), host, openApp() as unknown as PIXI.Application, artifacts, open)
+
+  return {
+    lib, lights, views, written, apps, made, host, open, heldWhenAsked, artifact, mount, setupOf, openApp,
+    refuse: (why: unknown): void => { refuse = why },
+    get live(): number { return live },
+    get most(): number { return most },
+    canvases: (): HTMLCanvasElement[] => [...host.querySelectorAll('canvas')],
+    one: (name: string, making: number) => made.find(m => m.name === name && m.making === making)!,
+  }
+}
+
+// The stage asks the browser for its frames; here they are handed out by hand.
+let frames = new Map<number, FrameRequestCallback>()
+let nextFrame = 0
+const pump = (now: number): void => {
+  const due = [...frames.values()]
+  frames = new Map()
+  for (const run of due) run(now)
+}
+
+beforeEach(() => {
+  frames = new Map()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback): number => { frames.set(++nextFrame, run); return nextFrame })
+  vi.stubGlobal('cancelAnimationFrame', (id: number): void => { frames.delete(id) })
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  document.body.innerHTML = ''
+})
+
+/** A context lost (or given back) on a canvas, as the browser says it. */
+const lose = (canvas: HTMLCanvasElement): Event => {
+  const event = new Event('webglcontextlost', { cancelable: true })
+  canvas.dispatchEvent(event)
+  return event
+}
+const restore = (canvas: HTMLCanvasElement): void => { canvas.dispatchEvent(new Event('webglcontextrestored')) }
+
+// ── light is the setting's ────────────────────────────────────────────
+
+describe('the stage constructs no light', () => {
+  /** A rig that makes a bare view and hangs nothing. */
+  const dark: DecorStageRig = {
+    canvas: () => ({ backgroundAlpha: 0 }),
+    view: ({ lib }) => new lib.View3D(),
+    lamps: () => undefined,
+  }
+
+  it('makes no lamp, no air, no exposure and no tone of its own: a rig that lights nothing gives a room with no light', () => {
+    const w = world()
+    const stage = w.mount([w.artifact('cigar'), w.artifact('scroll')], { rig: dark })
+    pump(1000)
+    stage.debug.frame(0.5)
+    expect(w.lights).toEqual([])
+    expect(w.written).toEqual([])
+    // Two rooms (the one on show and the still's), each made by the rig.
+    expect(w.views).toHaveLength(2)
+    expect(w.views.every(view => view.options === undefined)).toBe(true)
+  })
+
+  it('lights each room with the setting\'s lamps, through its rig, and with nothing else', () => {
+    const w = world()
+    const stage = w.mount([w.artifact('cigar')])
+    expect(w.views.map(view => view.options)).toEqual([{
+      autoResize: true,
+      toneMapping: 'aces',
+      exposure: 1.15,
+      environment: { skyColor: 0xffe2c4, groundColor: 0x2a1c14, intensity: 0.42 },
+    }])
+    const hung = (from: number) => w.lights.slice(from).map(({ kind, options, node }) => ({
+      kind, options, at: [node.position.x, node.position.y, node.position.z], looked: node.looked,
+    }))
+    const today = [
+      { kind: 'DirectionalLight', options: { color: 0xfff0dc, intensity: 3.1, castShadow: false, parent: w.views[0].root }, at: [-8, 14, 16], looked: { x: 0, y: 0, z: 0 } },
+      { kind: 'DirectionalLight', options: { color: 0xa8c4ff, intensity: 1.5, castShadow: false, parent: w.views[0].root }, at: [10, 6, -16], looked: { x: 0, y: 0, z: 0 } },
+    ]
+    expect(hung(0)).toEqual(today)
+    // A still's room is lit by the same rig, the same way.
+    stage.debug.frame()
+    expect(hung(2)).toEqual(today.map(lamp => ({ ...lamp, options: { ...lamp.options, parent: expect.any(Node) } })))
+    expect(w.lights).toHaveLength(4)
+  })
+
+  it('names no light, air, exposure, tone, background or colour anywhere in its own code', () => {
+    const here = dirname(fileURLToPath(import.meta.url))
+    // The look's own test for a colour literal (look/journal-look.spec.ts).
+    const COLOUR = /(?<![\w.])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b(?!\s*[=(:?!])|\b0x[0-9a-f]{6}\b|\b(?:rgba?|hsla?|oklch|oklab|color-mix)\(/i
+    const LIGHT = /\b(?:DirectionalLight|PointLight|SpotLight|AmbientLight|Hemisphere|ImageBasedLighting|exposure|environment|toneMapping|skyColor|groundColor|castShadow)\b|\bnew\s+[\w.]*View3D\b|\bbackground(?:Alpha)?\s*:\s*[-\d.#]/
+    const sources = readdirSync(here).filter(name => name.endsWith('.ts') && !/\.(spec|test)\.ts$/.test(name))
+    expect(sources).toEqual(expect.arrayContaining(['decor-stage.ts', 'stage-room.ts']))
+    const code = (path: string): string =>
+      readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
+    for (const name of sources) {
+      expect(code(join(here, name)).match(LIGHT)?.[0], `${name} lights a room`).toBeUndefined()
+      expect(code(join(here, name)).match(COLOUR)?.[0], `${name} holds a colour`).toBeUndefined()
+    }
+    // The rig does light a room, so the test above is looking.
+    expect(LIGHT.test(code(join(here, '..', 'settings', 'evening-lounge', 'rig.ts')))).toBe(true)
+    // And the rig names its colours by the look, never by a value.
+    expect(code(join(here, '..', 'settings', 'evening-lounge', 'rig.ts')).match(COLOUR)?.[0]).toBeUndefined()
+  })
+})
+
+describe('the setting', () => {
+  it('is the evening lounge as the scene has always stood in it, and conforms (CT1)', () => {
+    const fixtures = [
+      { name: 'today', standing: { 'beside-header': 1, 'surface': 1, 'seal': 8 } },
+      { name: 'everything', standing: { 'header': 1, 'beside-header': 1, 'surface': 1, 'tool': 1, 'seal': 3, 'prop': 1, 'stack': 2, 'press': 1, 'frame': 1, 'shelf': 4 } },
+    ]
+    expect(conformSetting({ ...eveningLounge, label: 'Evening lounge' }, fixtures)).toEqual([])
+    expect(eveningLounge.look).toBe(EVENING_LOOK)
+    // The canvas is clear where nothing is drawn, with no colour of its own.
+    expect(eveningLoungeRig.canvas({ lib: world().lib, setting: eveningLounge, look: EVENING_LOOK as never })).toEqual({ backgroundAlpha: 0 })
+  })
+
+  it('reads every colour through the room\'s look, so an override reaches the lamps and the air', () => {
+    const w = world()
+    const setting: DecorStageSetting = { ...eveningLounge, look: { ...EVENING_LOOK, lightKey: '#102030', lightSky: '#405060' } }
+    const stage = w.mount([w.artifact('cigar')], { setting })
+    expect(w.lights[0].options['color']).toBe(0x102030)
+    expect((w.views[0].options?.['environment'] as { skyColor: number }).skyColor).toBe(0x405060)
+    expect(stage.look.lightKey).toBe('#102030')
+    expect(stage.look.inkQuiet).toBe(EVENING_LOOK.inkQuiet)
+  })
+
+  it('hangs the key, a fill where there is one, and the rim, in that order, and no air where it has none', () => {
+    const w = world()
+    const setting: DecorStageSetting = {
+      ...eveningLounge,
+      light: { ...eveningLounge.light, fill: { color: 'lightFill', intensity: 0.7, from: { x: 0.1, y: 0, z: 0.1 } }, air: undefined },
+    }
+    w.mount([w.artifact('cigar')], { setting })
+    expect(w.lights.map(lamp => lamp.options['intensity'])).toEqual([3.1, 0.7, 1.5])
+    expect(w.views[0].options).not.toHaveProperty('environment')
+  })
+
+  it('stands what the setting draws of itself in every room, steps it, and lets it go with the room', () => {
+    const w = world()
+    const drawn: { node: Node; steps: number; disposed: number }[] = []
+    const setting: DecorStageSetting = {
+      ...eveningLounge,
+      make: (): DecorScenery => {
+        const one = { node: new Node(), steps: 0, disposed: 0 }
+        drawn.push(one)
+        return { node: one.node as never, update: () => { one.steps++ }, dispose: () => { one.disposed++ } }
+      },
+    }
+    const stage = w.mount([w.artifact('cigar')], { setting })
+    expect(drawn).toHaveLength(1)
+    expect(drawn[0].node.parent).toBe(w.views[0].root)
+    pump(1000)
+    pump(1016)
+    expect(drawn[0].steps).toBe(2)
+    stage.debug.frame(0.05)
+    expect(drawn).toHaveLength(2)
+    expect(drawn[1].steps).toBeGreaterThan(1)
+    expect(drawn[1].disposed).toBe(1)
+    expect(drawn[0].disposed).toBe(0)
+    stage.dispose()
+    expect(drawn[0].disposed).toBe(1)
+  })
+})
+
+// ── tiers ─────────────────────────────────────────────────────────────
+
+describe('quality tiers', () => {
+  it('has one for each of the look\'s tiers, the top one what the stage has always drawn', () => {
+    expect(Object.keys(STAGE_TIERS).sort()).toEqual([...TIERS].sort())
+    expect(STAGE_TIERS.high).toEqual({ resolution: 2, antialias: true })
+    expect(STAGE_TIERS.mid).toEqual({ resolution: 1.5, antialias: true })
+    expect(STAGE_TIERS.low).toEqual({ resolution: 1, antialias: false })
+  })
+
+  it('says which it draws at, and how its camera stands', () => {
+    const w = world()
+    expect(w.mount([w.artifact('cigar')]).tier).toBe('high')
+    expect(w.mount([w.artifact('cigar')], { tier: 'low', framing: 'room' })).toMatchObject({ tier: 'low', framing: 'room' })
+    expect(w.mount([w.artifact('cigar')]).framing).toBe('page')
+  })
+})
+
+// ── one context ───────────────────────────────────────────────────────
+
+describe('one context', () => {
+  it('asks the browser for no context to look whether it can draw: only the application it draws with', async () => {
+    const w = world()
+    const asked = vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
+    const made = await DecorStage.create(w.setupOf(), w.host, [w.artifact('cigar')], w.open)
+    expect(made.ok).toBe(true)
+    expect(asked).not.toHaveBeenCalled()
+    expect(w.open).toHaveBeenCalledTimes(1)
+    expect(w.live).toBe(1)
+    if (made.ok) made.stage.dispose()
+    expect(w.live).toBe(0)
+  })
+
+  it('answers why not, and leaves nothing behind, when there is no WebGL 2 or no renderer', async () => {
+    for (const [refusal, reason] of [
+      [new DecorStageRefusal('webgl'), 'webgl'],
+      [new DecorStageRefusal('renderer', new Error('no')), 'renderer'],
+      [new Error('anything else'), 'renderer'],
+    ] as const) {
+      const w = world()
+      w.refuse(refusal)
+      expect(await DecorStage.create(w.setupOf(), w.host, [w.artifact('cigar')], w.open)).toEqual({ ok: false, reason })
+      expect(w.canvases()).toEqual([])
+      expect(w.made).toEqual([])
+    }
+  })
+
+  it('lets go of the application it was given when the room cannot be made', async () => {
+    const w = world()
+    const broken: DecorStageRig = { ...eveningLoungeRig, lamps: () => { throw new Error('no lamps') } }
+    const opened = vi.fn<DecorStageOpener>(async () => w.openApp() as unknown as PIXI.Application)
+    expect(await DecorStage.create(w.setupOf({ rig: broken }), w.host, [w.artifact('cigar')], opened)).toEqual({ ok: false, reason: 'renderer' })
+    expect(w.live).toBe(0)
+    expect(w.canvases()).toEqual([])
+  })
+})
+
+// ── a lost context ────────────────────────────────────────────────────
+
+describe('a lost context', () => {
+  it('stops drawing and asks for it back', () => {
+    const w = world()
+    const stage = w.mount([w.artifact('cigar')])
+    pump(1000)
+    const renders = w.apps[0].renders
+    expect(lose(w.apps[0].canvas).defaultPrevented).toBe(true)
+    pump(1016)
+    pump(1033)
+    expect(w.apps[0].renders).toBe(renders)
+    expect(() => stage.debug.frame()).toThrow(/context is lost/)
+  })
+
+  it('makes everything again on a new surface when it is given back, as it stood', async () => {
+    const w = world()
+    const stage = w.mount([w.artifact('cigar'), w.artifact('scroll')])
+    stage.spot('cigar', { x: 300, y: 200, width: 180 })
+    stage.stand('scroll', 'surface')
+    stage.write('scroll', 'a good smoke', 'write here')
+    stage.still('scroll', true)
+    pump(1000)
+    const first = w.apps[0]
+    lose(first.canvas)
+    restore(first.canvas)
+    await vi.advanceTimersByTimeAsync(0)
+
+    // The old one was let go before a new one was asked for.
+    expect(w.heldWhenAsked).toEqual([0])
+    expect(first.destroyed).toBe(1)
+    expect(w.apps).toHaveLength(2)
+    expect(w.canvases()).toEqual([w.apps[1].canvas])
+    expect(w.apps[1].canvas.style.position).toBe('absolute')
+    // Every artifact made again, handed its words, where it stood.
+    expect(w.one('cigar', 1).disposed && w.one('scroll', 1).disposed).toBe(true)
+    expect(w.one('scroll', 2).written).toEqual(['a good smoke'])
+    expect(stage.names).toEqual(['cigar', 'scroll'])
+    expect(stage.spotOf('cigar')).toEqual({ x: 300, y: 200, width: 180 })
+    expect(stage.spotOf('scroll')).toEqual(w.mount([w.artifact('scroll')]).foresee(new Map([['scroll', { anchor: 'surface', index: 0 }]])).get('scroll'))
+    // And it draws again.
+    pump(2000)
+    expect(w.apps[1].renders).toBe(1)
+    expect(w.one('scroll', 2).steps).toBe(1)
+    expect(stage.debug.frame()).toMatch(/^data:image\/png/)
+  })
+
+  it('waits a moment for it, then makes a new one anyway', async () => {
+    const w = world()
+    w.mount([w.artifact('cigar')])
+    lose(w.apps[0].canvas)
+    await vi.advanceTimersByTimeAsync(1499)
+    expect(w.open).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(w.open).toHaveBeenCalledTimes(1)
+    expect(w.canvases()).toEqual([w.apps[1].canvas])
+  })
+
+  it('never holds two applications at once', async () => {
+    const w = world()
+    w.mount([w.artifact('cigar')])
+    for (let round = 0; round < 3; round++) {
+      const canvas = w.apps.at(-1)!.canvas
+      lose(canvas)
+      restore(canvas)
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    expect(w.apps).toHaveLength(4)
+    expect(w.most).toBe(1)
+    expect(w.heldWhenAsked).toEqual([0, 0, 0])
+  })
+
+  it('listens on the new surface, and not on the old one', async () => {
+    const w = world()
+    w.mount([w.artifact('cigar')])
+    const old = w.apps[0].canvas
+    lose(old)
+    restore(old)
+    await vi.advanceTimersByTimeAsync(0)
+    lose(old)
+    restore(old)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(w.open).toHaveBeenCalledTimes(1)
+    lose(w.apps[1].canvas)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(w.open).toHaveBeenCalledTimes(2)
+  })
+
+  it('gives up on a context lost again and again, lets go of everything, and says so', async () => {
+    const w = world()
+    const stage = w.mount([w.artifact('cigar')])
+    const lost = vi.fn()
+    stage.onLost = lost
+    for (let round = 0; round < 4; round++) {
+      const canvas = w.apps.at(-1)!.canvas
+      lose(canvas)
+      restore(canvas)
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    expect(w.open).toHaveBeenCalledTimes(3)
+    expect(lost).toHaveBeenCalledTimes(1)
+    expect(w.live).toBe(0)
+    expect(w.canvases()).toEqual([])
+    expect(w.made.every(one => one.disposed)).toBe(true)
+    expect(() => stage.debug.frame()).toThrow(/the stage is gone/)
+  })
+
+  it('forgets a loss long past', async () => {
+    const w = world()
+    const stage = w.mount([w.artifact('cigar')])
+    const lost = vi.fn()
+    stage.onLost = lost
+    for (let round = 0; round < 6; round++) {
+      const canvas = w.apps.at(-1)!.canvas
+      lose(canvas)
+      restore(canvas)
+      await vi.advanceTimersByTimeAsync(30_000)
+    }
+    expect(lost).not.toHaveBeenCalled()
+    expect(w.open).toHaveBeenCalledTimes(6)
+  })
+
+  it('gives up when no new one can be made', async () => {
+    const w = world()
+    const stage = w.mount([w.artifact('cigar')])
+    const lost = vi.fn()
+    stage.onLost = lost
+    w.refuse(new DecorStageRefusal('renderer'))
+    lose(w.apps[0].canvas)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(lost).toHaveBeenCalledTimes(1)
+    expect(w.live).toBe(0)
+    expect(w.made.every(one => one.disposed)).toBe(true)
+  })
+
+  it('says so in the console when it gives up and nothing that made it listens, and only then', async () => {
+    const warned = (): number => vi.mocked(console.warn).mock.calls.filter(call => String(call[0]).includes('onLost')).length
+    const heard = world()
+    heard.mount([heard.artifact('cigar')]).onLost = vi.fn()
+    heard.refuse(new DecorStageRefusal('renderer'))
+    lose(heard.apps[0].canvas)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(warned()).toBe(0)
+
+    const unheard = world()
+    unheard.mount([unheard.artifact('cigar')])
+    unheard.refuse(new DecorStageRefusal('renderer'))
+    lose(unheard.apps[0].canvas)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(warned()).toBe(1)
+    expect(unheard.live).toBe(0)
+  })
+
+  it('makes nothing again for a stage let go while it waited', async () => {
+    const w = world()
+    const stage = w.mount([w.artifact('cigar')])
+    lose(w.apps[0].canvas)
+    stage.dispose()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(w.open).not.toHaveBeenCalled()
+    expect(w.live).toBe(0)
+  })
+
+  it('lets go of a new application that arrives after the stage was let go', async () => {
+    const w = world()
+    const stage = w.mount([w.artifact('cigar')])
+    let release!: () => void
+    const late = new Promise<void>(resolve => { release = resolve })
+    w.open.mockImplementationOnce(async () => { await late; return w.openApp() as unknown as PIXI.Application })
+    lose(w.apps[0].canvas)
+    restore(w.apps[0].canvas)
+    await vi.advanceTimersByTimeAsync(0)
+    stage.dispose()
+    release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(w.apps).toHaveLength(2)
+    expect(w.live).toBe(0)
+    expect(w.canvases()).toEqual([])
+  })
+})
+
+// ── letting go ────────────────────────────────────────────────────────
+
+describe('letting go', () => {
+  it('lets go of every artifact and the application once, and hears nothing after', () => {
+    const w = world()
+    const stage = w.mount([w.artifact('cigar'), w.artifact('scroll')])
+    const canvas = w.apps[0].canvas
+    stage.dispose()
+    stage.dispose()
+    expect(w.made.every(one => one.disposed)).toBe(true)
+    expect(w.apps[0].destroyed).toBe(1)
+    expect(w.canvases()).toEqual([])
+    expect(lose(canvas).defaultPrevented).toBe(false)
+    expect(frames.size).toBe(0)
+  })
+
+  it('does not let an artifact that will not let go keep the rest', () => {
+    const w = world()
+    const stage = w.mount([w.artifact('cigar', { failsToLetGo: true }), w.artifact('scroll')])
+    stage.dispose()
+    expect(w.one('scroll', 1).disposed).toBe(true)
+    expect(w.live).toBe(0)
+  })
+})
+
+// ── the room in metres ────────────────────────────────────────────────
+
+describe('the room in metres', () => {
+  it('stands the camera to read the page as it always has', () => {
+    const w = world()
+    w.mount([w.artifact('cigar')])
+    const camera = w.views[0].camera
+    expect({ fov: camera.fov, near: camera.near, far: camera.far }).toEqual({ fov: 32, near: 1, far: 400 })
+    expect([camera.position.x, camera.position.y, camera.position.z]).toEqual([0, 0, 100])
+    expect(camera.looked).toEqual({ x: 0, y: 0, z: 0 })
+  })
+
+  it('stands an artifact at its anchor, as large as the anchor\'s room allows', () => {
+    const w = world()
+    const stage = w.mount([w.artifact('scroll', { extent: { x: 1, y: 1.4, z: 0.05 } })])
+    stage.stand('scroll', 'surface')
+    pump(1000)
+    const anchor = eveningLounge.anchors.surface
+    const tilt = w.one('scroll', 1).node.parent!.parent!
+    expect(tilt.position.x).toBeCloseTo(anchor.at.x * WORLD_PER_METRE, 9)
+    expect(tilt.position.y).toBeCloseTo(anchor.at.y * WORLD_PER_METRE, 9)
+    expect(tilt.scale.x).toBeCloseTo(anchorWidth(anchor, { x: 1, y: 1.4 }) * WORLD_PER_METRE, 9)
+    // Where it falls on the page: today's page puts the scroll there too.
+    const unit = pageLens(900).unit
+    const spot = stage.spotOf('scroll')!
+    expect(spot.x).toBeCloseTo(720 + (anchor.at.x * WORLD_PER_METRE) / unit, 6)
+    expect(spot.y).toBeCloseTo(450 - (anchor.at.y * WORLD_PER_METRE) / unit, 6)
+    expect(spot.x).toBeCloseTo(598.2, -1)
+    expect(spot.y).toBeCloseTo(543, -1)
+  })
+
+  it('stands a row at an anchor that holds one, a step at a time', () => {
+    const w = world()
+    const stage = w.mount([w.artifact('a'), w.artifact('b')])
+    stage.stand('a', 'seal', 0)
+    stage.stand('b', 'seal', 2)
+    const a = stage.spotOf('a')!, b = stage.spotOf('b')!
+    expect(b.x).toBeCloseTo(a.x, 9)
+    expect(b.y - a.y).toBeCloseTo((2 * -eveningLounge.anchors.seal.step!.y * WORLD_PER_METRE) / pageLens(900).unit, 6)
+  })
+
+  it('keeps an artifact where it was when asked to stand at an anchor the setting has not got, and goes back to a spot when given one', () => {
+    const w = world()
+    const { press: _press, ...anchors } = eveningLounge.anchors
+    const stage = w.mount([w.artifact('cigar')], { setting: { ...eveningLounge, anchors: anchors as typeof eveningLounge.anchors } })
+    stage.spot('cigar', { x: 10, y: 20, width: 30 })
+    stage.stand('cigar', 'press')
+    expect(stage.spotOf('cigar')).toEqual({ x: 10, y: 20, width: 30 })
+    stage.stand('cigar', 'surface')
+    stage.spot('cigar', { x: 40, y: 50, width: 60 })
+    expect(stage.spotOf('cigar')).toEqual({ x: 40, y: 50, width: 60 })
+    expect(stage.spotOf('nobody')).toBeNull()
+  })
+
+  it('foresees where things would fall without moving anything', () => {
+    const w = world()
+    const stage = w.mount([w.artifact('cigar'), w.artifact('scroll')])
+    stage.spot('cigar', { x: 1, y: 2, width: 3 })
+    const seen = stage.foresee(new Map([['cigar', { anchor: 'beside-header', index: 0 }], ['ghost', { anchor: 'surface', index: 0 }]]))
+    expect([...seen.keys()]).toEqual(['cigar'])
+    expect(stage.spotOf('cigar')).toEqual({ x: 1, y: 2, width: 3 })
+  })
+
+  it('fits the camera to the room, so whatever stands at an anchor is on the surface', () => {
+    const w = world()
+    const names = ['header-ish', 'cigar', 'scroll', 'tool', 'prop', 'press', 'frame']
+    const stage = w.mount(names.map(name => w.artifact(name)), { framing: 'room' })
+    const at = ['header', 'beside-header', 'surface', 'tool', 'prop', 'press', 'frame'] as const
+    names.forEach((name, index) => stage.stand(name, at[index]))
+    pump(1000)
+    const camera = w.views[0].camera
+    expect(camera.position.z).toBeGreaterThan(0)
+    expect(camera.near).toBeCloseTo(camera.position.z / 100, 9)
+    for (const name of names) {
+      const spot = stage.spotOf(name)!
+      expect(spot.x - spot.width / 2).toBeGreaterThanOrEqual(-1e-6)
+      expect(spot.x + spot.width / 2).toBeLessThanOrEqual(1440 + 1e-6)
+    }
+    // The camera is fitted to the room, not to one thing: the widest thing standing
+    // (the sheet, now the frame is a photo frame in the far right column) fills a good
+    // part of the surface, and the camera is not pulled back past it.
+    const widest = Math.max(...names.map(name => stage.spotOf(name)!.width))
+    expect(widest).toBeGreaterThan(1440 * 0.25)
+  })
+})

@@ -1,0 +1,100 @@
+{
+  "en": {
+    "journal.marks.marked": "{word}: {mark} of 5",
+    "journal.marks.unmarked": "{word}: not marked",
+    "journal.marks.of": "{mark} of 5",
+    "journal.marks.hint": "Press a hole to set that mark, from one to five. Press it again to take the mark back.",
+    "journal.marks.keys": "The arrow keys move the mark; Backspace takes it back."
+  },
+  "ja": {
+    "journal.marks.marked": "{word}：5 点中 {mark}",
+    "journal.marks.unmarked": "{word}：未評価",
+    "journal.marks.of": "5 点中 {mark}",
+    "journal.marks.hint": "穴を押すと、その評価（1〜5）が付きます。もう一度押すと評価を取り消します。",
+    "journal.marks.keys": "矢印キーで評価を動かし、Backspace で取り消します。"
+  },
+  "zh": {
+    "journal.marks.marked": "{word}：{mark}/5",
+    "journal.marks.unmarked": "{word}：未评分",
+    "journal.marks.of": "{mark}/5",
+    "journal.marks.hint": "按下一个孔即可打出该分数，从一到五。再按一次即可撤回该分数。",
+    "journal.marks.keys": "方向键移动评分；Backspace 取消评分。"
+  },
+  "es": {
+    "journal.marks.marked": "{word}: {mark} de 5",
+    "journal.marks.unmarked": "{word}: sin marcar",
+    "journal.marks.of": "{mark} de 5",
+    "journal.marks.hint": "Pulsa un agujero para poner esa marca, del uno al cinco. Púlsalo otra vez para quitarla.",
+    "journal.marks.keys": "Las flechas mueven la nota; Retroceso la quita."
+  },
+  "ar": {
+    "journal.marks.marked": "{word}: {mark} من 5",
+    "journal.marks.unmarked": "{word}: بلا تقييم",
+    "journal.marks.of": "{mark} من 5",
+    "journal.marks.hint": "اضغط على ثقب لتضع تلك الدرجة، من واحد إلى خمسة. اضغط عليه مرة أخرى لسحب الدرجة.",
+    "journal.marks.keys": "تحرّك مفاتيح الأسهم الدرجة، ومفتاح المسح للخلف يلغيها."
+  },
+  "pt": {
+    "journal.marks.marked": "{word}: {mark} de 5",
+    "journal.marks.unmarked": "{word}: sem nota",
+    "journal.marks.of": "{mark} de 5",
+    "journal.marks.hint": "Toque num furo para dar essa nota, de um a cinco. Toque de novo para retirá-la.",
+    "journal.marks.keys": "As setas movem a nota; Backspace retira-a."
+  },
+  "fr": {
+    "journal.marks.marked": "{word} : {mark} sur 5",
+    "journal.marks.unmarked": "{word} : sans note",
+    "journal.marks.of": "{mark} sur 5",
+    "journal.marks.hint": "Appuyez sur un trou pour donner cette note, de un à cinq. Appuyez de nouveau pour la retirer.",
+    "journal.marks.keys": "Les flèches déplacent la note ; Retour arrière la retire."
+  },
+  "de": {
+    "journal.marks.marked": "{word}: {mark} von 5",
+    "journal.marks.unmarked": "{word}: nicht bewertet",
+    "journal.marks.of": "{mark} von 5",
+    "journal.marks.hint": "Drücke auf ein Loch, um diese Wertung zu setzen, von eins bis fünf. Drücke erneut darauf, um sie zurückzunehmen.",
+    "journal.marks.keys": "Die Pfeiltasten verschieben die Wertung; die Rücktaste nimmt sie zurück."
+  },
+  "ko": {
+    "journal.marks.marked": "{word}: 5점 중 {mark}",
+    "journal.marks.unmarked": "{word}: 평가 안 함",
+    "journal.marks.of": "5점 중 {mark}",
+    "journal.marks.hint": "구멍을 누르면 그 점수가 매겨집니다(1~5점). 다시 누르면 점수를 거둡니다.",
+    "journal.marks.keys": "화살표 키로 점수를 옮기고, Backspace로 취소합니다."
+  },
+  "ru": {
+    "journal.marks.marked": "{word}: {mark} из 5",
+    "journal.marks.unmarked": "{word}: без оценки",
+    "journal.marks.of": "{mark} из 5",
+    "journal.marks.hint": "Нажмите на отверстие, чтобы поставить эту оценку, от одного до пяти. Нажмите ещё раз, чтобы снять её.",
+    "journal.marks.keys": "Стрелки меняют оценку; Backspace снимает её."
+  },
+  "hi": {
+    "journal.marks.marked": "{word}: 5 में से {mark}",
+    "journal.marks.unmarked": "{word}: कोई अंक नहीं",
+    "journal.marks.of": "5 में से {mark}",
+    "journal.marks.hint": "कोई छेद दबाकर वह अंक लगाएँ, एक से पाँच तक। अंक हटाने के लिए उसे फिर से दबाएँ।",
+    "journal.marks.keys": "तीर कुंजियाँ अंक बदलती हैं; Backspace उसे हटा देता है।"
+  },
+  "id": {
+    "journal.marks.marked": "{word}: {mark} dari 5",
+    "journal.marks.unmarked": "{word}: belum dinilai",
+    "journal.marks.of": "{mark} dari 5",
+    "journal.marks.hint": "Tekan sebuah lubang untuk memberi nilai itu, dari satu sampai lima. Tekan lagi untuk menariknya kembali.",
+    "journal.marks.keys": "Tombol panah menggeser nilai; Backspace menghapusnya."
+  },
+  "tr": {
+    "journal.marks.marked": "{word}: 5 üzerinden {mark}",
+    "journal.marks.unmarked": "{word}: puanlanmadı",
+    "journal.marks.of": "5 üzerinden {mark}",
+    "journal.marks.hint": "O puanı vermek için bir deliğe basın, birden beşe kadar. Puanı geri almak için yeniden basın.",
+    "journal.marks.keys": "Ok tuşları puanı değiştirir; Geri tuşu puanı kaldırır."
+  },
+  "it": {
+    "journal.marks.marked": "{word}: {mark} su 5",
+    "journal.marks.unmarked": "{word}: senza voto",
+    "journal.marks.of": "{mark} su 5",
+    "journal.marks.hint": "Premi un foro per dare quel voto, da uno a cinque. Premilo di nuovo per toglierlo.",
+    "journal.marks.keys": "Le frecce spostano il voto; Backspace lo toglie."
+  }
+}

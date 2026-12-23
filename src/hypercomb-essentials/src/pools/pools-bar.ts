@@ -20,7 +20,7 @@
 // every word a person, a file or a host supplied reaches the page as text,
 // never as markup.
 
-import { I18N_IOC_KEY, get, type I18nProvider } from '@hypercomb/core'
+import { EffectBus, I18N_IOC_KEY, get, type I18nProvider } from '@hypercomb/core'
 import type { LightsPublished } from './lights-contract.js'
 import type { PoolContribution } from './pool-contributions.js'
 
@@ -67,6 +67,9 @@ export interface PoolsBarOptions {
  *  select pill uses (selection/select-mode.drone.ts explains the number). The
  *  two never show together: the pools bar stands down while tiles are picked. */
 const BAR_Z = 59992
+/** Who holds the bottom reservation, and the clear space kept above the bar. */
+const INSET_OWNER = 'pools-bar'
+const INSET_GAP = 8
 /** The colour of a tile that is on, as the hover band and the badge draw it: the shell's role, which
  *  deepens on a bright pane (_material-tokens.scss), with the authored green where a shell names none. */
 const ON = 'var(--hc-pools-on,#6fd39a)'
@@ -278,5 +281,35 @@ export function poolsBar(options: PoolsBarOptions): { element: HTMLElement; upda
       : say('pools.bar.hint.shift', 'Shift-tap: the whole branch')
   }
 
-  return { element, update, dispose: () => element.remove() }
+  // The bar takes the bottom of the screen for as long as it is up, the way a
+  // docked window takes its edge (viewport:inset): the hive is fitted above
+  // it, so no tile sits under the bar.
+  let reserved = -1
+  let frame = 0
+  const reserve = (size: number): void => {
+    if (size === reserved) return
+    reserved = size
+    EffectBus.emit('viewport:inset', { owner: INSET_OWNER, side: 'bottom', size })
+  }
+  const measure = (): void => {
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(() => {
+      if (!element.isConnected) return
+      const rect = element.getBoundingClientRect()
+      if (rect.height <= 0) { reserve(0); return }
+      reserve(Math.max(0, Math.round(window.innerHeight - rect.top + INSET_GAP)))
+    })
+  }
+  const watcher = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
+  watcher?.observe(element)
+  window.addEventListener('resize', measure)
+  const dispose = (): void => {
+    watcher?.disconnect()
+    window.removeEventListener('resize', measure)
+    cancelAnimationFrame(frame)
+    element.remove()
+    reserve(0)
+  }
+
+  return { element, update: (state: PoolsBarState): void => { update(state); measure() }, dispose }
 }

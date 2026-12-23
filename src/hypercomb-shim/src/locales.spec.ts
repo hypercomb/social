@@ -76,3 +76,30 @@ describe('the visitor\'s own language, ahead of the runtime', () => {
     expect(registered).toEqual([])
   })
 })
+
+describe('the first page waits for it, and only so long', () => {
+  // jwize, 2026-12-09: "translate the front page and the mobile · desktop switch too". main.ts keeps the
+  // splash up until the language is here, so the front page draws in it; a slow link gets the English page.
+  it('returns once the catalog is registered', async () => {
+    const { registered } = await host('de')
+    const { visitorWordsWithin } = await import('./locales')
+    await visitorWordsWithin()
+    expect(registered).toHaveLength(1)
+  })
+
+  it('a language that never arrives holds the page no longer than the wait', async () => {
+    vi.useFakeTimers()
+    try {
+      await host('de')
+      vi.stubGlobal('fetch', vi.fn(() => new Promise(() => { /* never answers */ })))
+      const { FIRST_PAGE_WORDS_WAIT_MS, visitorWordsWithin } = await import('./locales')
+      let done = false
+      const waiting = visitorWordsWithin().then(() => { done = true })
+      await vi.advanceTimersByTimeAsync(FIRST_PAGE_WORDS_WAIT_MS - 1)
+      expect(done).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      await waiting
+      expect(done).toBe(true)
+    } finally { vi.useRealTimers() }
+  })
+})
