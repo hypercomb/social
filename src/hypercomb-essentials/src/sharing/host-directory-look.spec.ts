@@ -10,7 +10,7 @@
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import { EffectBus, INSTALL_IOC_KEY, parkWindows, resetWindowSession, type InstallNode } from '@hypercomb/core'
+import { EffectBus, INSTALL_IOC_KEY, MODULE_DRAFTS_IOC_KEY, parkWindows, resetWindowSession, type InstallNode } from '@hypercomb/core'
 
 vi.mock('./package-attestation.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -56,6 +56,8 @@ const install = {
   setOffUnits: (names: Iterable<string>) => { off = new Set(names) },
 }
 
+/** Where the desk reads your Home Domain (host-directory.view.ts). */
+const OWN_HOST_KEY = 'hc:nostrmesh:self-domain'
 const TAG = 'hc-host-directory'
 const UNREADY = Symbol('unready')
 let desk: HTMLElement | null = null
@@ -226,5 +228,67 @@ describe('one switch', () => {
     const bulb = row.querySelector<HTMLButtonElement>('.hd-bulb')!
     expect(bulb.disabled).toBe(true)
     expect(bulb.title).toContain('Turn on games/bubble/packs first')
+  })
+})
+
+// jwize, 2026-12-09: "There's some light bulbs that don't do anything. There's
+// some grayed out menu items that don't do anything. … It should be dead. Simple."
+describe('nothing on the desk is a control that cannot act', () => {
+  const notes = (): string => [...document.querySelectorAll('.hd-note')].map(note => note.textContent).join('\n')
+
+  it('a shaded menu item says why in the menu itself, not only in a title', async () => {
+    off = new Set(['games/bubble/packs'])
+    await openAt(MEADOW)
+    const [bulb] = await menuOf(MEADOW)
+    expect((bulb as HTMLButtonElement).disabled).toBe(true)
+    expect(document.querySelector('.hd-menu .hd-menu-why')?.textContent).toBe('Turn on games/bubble/packs first')
+  })
+
+  it('a menu whose items press gives no reason', async () => {
+    await openAt(MEADOW)
+    const items = await menuOf(MEADOW)
+    expect(items.some(item => (item as HTMLButtonElement).disabled)).toBe(false)
+    expect(document.querySelector('.hd-menu-why')).toBeNull()
+  })
+
+  it('with no tool that runs packages, the list says so once', async () => {
+    registered.delete(INSTALL_IOC_KEY)
+    EffectBus.emitTransient('packages:open', {})
+    EffectBus.emit('hosts:render', { open: true, zones: [], loaded: true })
+    await vi.waitFor(() => expect(notes()).toContain('it has not loaded the tool that runs packages'))
+  })
+
+  it('a shell that runs its working tree says that instead', async () => {
+    registered.delete(INSTALL_IOC_KEY)
+    registered.set('@hypercomb.social/DevSourceCatalog', {})
+    EffectBus.emitTransient('packages:open', {})
+    EffectBus.emit('hosts:render', { open: true, zones: [], loaded: true })
+    await vi.waitFor(() => expect(notes()).toContain('loads its packages from source'))
+    expect(notes()).not.toContain('it has not loaded the tool')
+  })
+
+  it('a saved package is served by name, says where it runs, and offers no take of what already runs', async () => {
+    const root = sigOf('mini')
+    const shell = globalThis as { hypercomb?: unknown }
+    const before = shell.hypercomb
+    shell.hypercomb = { root: vi.fn() }
+    localStorage.setItem(OWN_HOST_KEY, 'jwize.com')
+    registered.set(MODULE_DRAFTS_IOC_KEY, { commit: async () => ({ ok: true, rootSig: root, index: 1, atoms: [], files: [root], drafts: [], off: [], changes: [] }) })
+    try {
+      await openAt('games')
+      document.querySelector<HTMLButtonElement>('.hd-package-open')!.click()
+      const field = await vi.waitFor(() => { const found = document.querySelector<HTMLInputElement>('#hd-package-name'); expect(found).not.toBeNull(); return found! })
+      field.value = 'mini'
+      field.dispatchEvent(new Event('input'))
+      field.form!.dispatchEvent(new Event('submit', { cancelable: true }))
+      await vi.waitFor(() => expect(document.querySelector('.hd-package-root')?.textContent).toBe(root))
+      const acts = [...document.querySelectorAll('.hd-package-acts button')].map(act => act.textContent)
+      // Save already made it what runs here, and the root screen refuses a root that runs (planOverride 'running').
+      expect(acts).toEqual(['Serve from jwize.com as mini', 'Done'])
+      expect(document.querySelector('.hd-package')!.textContent).toContain('It runs at mini.jwize.com once a creation named mini is published there.')
+    } finally {
+      shell.hypercomb = before
+      localStorage.removeItem(OWN_HOST_KEY)
+    }
   })
 })

@@ -1,0 +1,4 @@
+{
+  "aspects": ["moment", "flavour", "strength", "pairing"],
+  "ratings": ["draw", "burn", "construction", "overall"]
+}

@@ -1,0 +1,72 @@
+{
+  "en": {
+    "journal.settings.refused": "{word} does not take these settings: {fields}",
+    "journal.settings.no-tile": "There is no {word} tile here to keep its settings on",
+    "journal.settings.not-kept": "The settings for {word} could not be kept"
+  },
+  "ja": {
+    "journal.settings.refused": "{word} はこれらの設定を受け付けません: {fields}",
+    "journal.settings.no-tile": "ここには設定を保存する {word} のタイルがありません",
+    "journal.settings.not-kept": "{word} の設定を保存できませんでした"
+  },
+  "zh": {
+    "journal.settings.refused": "{word} 不接受这些设置：{fields}",
+    "journal.settings.no-tile": "这里没有可保存设置的 {word} 磁贴",
+    "journal.settings.not-kept": "无法保存 {word} 的设置"
+  },
+  "es": {
+    "journal.settings.refused": "{word} no admite estos ajustes: {fields}",
+    "journal.settings.no-tile": "Aquí no hay ninguna tesela de {word} donde guardar sus ajustes",
+    "journal.settings.not-kept": "No se pudieron guardar los ajustes de {word}"
+  },
+  "ar": {
+    "journal.settings.refused": "لا يقبل {word} هذه الإعدادات: {fields}",
+    "journal.settings.no-tile": "لا توجد هنا بلاطة {word} لحفظ إعداداتها",
+    "journal.settings.not-kept": "تعذّر حفظ إعدادات {word}"
+  },
+  "pt": {
+    "journal.settings.refused": "{word} não aceita estas configurações: {fields}",
+    "journal.settings.no-tile": "Não há aqui nenhum bloco de {word} onde guardar as suas configurações",
+    "journal.settings.not-kept": "Não foi possível guardar as configurações de {word}"
+  },
+  "fr": {
+    "journal.settings.refused": "{word} n'accepte pas ces réglages : {fields}",
+    "journal.settings.no-tile": "Il n'y a ici aucune tuile {word} où garder ses réglages",
+    "journal.settings.not-kept": "Les réglages de {word} n'ont pas pu être gardés"
+  },
+  "de": {
+    "journal.settings.refused": "{word} nimmt diese Einstellungen nicht an: {fields}",
+    "journal.settings.no-tile": "Hier gibt es keine {word}-Kachel, auf der seine Einstellungen bleiben könnten",
+    "journal.settings.not-kept": "Die Einstellungen für {word} konnten nicht gespeichert werden"
+  },
+  "ko": {
+    "journal.settings.refused": "{word}은(는) 이 설정을 받지 않습니다: {fields}",
+    "journal.settings.no-tile": "여기에는 설정을 보관할 {word} 타일이 없습니다",
+    "journal.settings.not-kept": "{word}의 설정을 보관하지 못했습니다"
+  },
+  "ru": {
+    "journal.settings.refused": "{word} не принимает эти настройки: {fields}",
+    "journal.settings.no-tile": "Здесь нет плитки {word}, на которой можно сохранить её настройки",
+    "journal.settings.not-kept": "Не удалось сохранить настройки {word}"
+  },
+  "hi": {
+    "journal.settings.refused": "{word} ये सेटिंग्स स्वीकार नहीं करता: {fields}",
+    "journal.settings.no-tile": "यहाँ {word} की कोई टाइल नहीं है जिस पर उसकी सेटिंग्स रखी जा सकें",
+    "journal.settings.not-kept": "{word} की सेटिंग्स सहेजी नहीं जा सकीं"
+  },
+  "id": {
+    "journal.settings.refused": "{word} tidak menerima pengaturan ini: {fields}",
+    "journal.settings.no-tile": "Tidak ada ubin {word} di sini untuk menyimpan pengaturannya",
+    "journal.settings.not-kept": "Pengaturan untuk {word} tidak dapat disimpan"
+  },
+  "tr": {
+    "journal.settings.refused": "{word} bu ayarları kabul etmiyor: {fields}",
+    "journal.settings.no-tile": "Burada ayarlarının saklanacağı bir {word} karosu yok",
+    "journal.settings.not-kept": "{word} ayarları saklanamadı"
+  },
+  "it": {
+    "journal.settings.refused": "{word} non accetta queste impostazioni: {fields}",
+    "journal.settings.no-tile": "Qui non c'è alcuna tessera {word} su cui conservare le sue impostazioni",
+    "journal.settings.not-kept": "Non è stato possibile conservare le impostazioni di {word}"
+  }
+}

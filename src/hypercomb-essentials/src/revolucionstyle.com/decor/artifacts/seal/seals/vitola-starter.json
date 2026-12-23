@@ -1,0 +1,18 @@
+{
+  "kind": "choice-list",
+  "word": "vitola",
+  "values": [
+    { "id": "petit-corona" },
+    { "id": "corona" },
+    { "id": "robusto" },
+    { "id": "toro" },
+    { "id": "gordo" },
+    { "id": "churchill" },
+    { "id": "lonsdale" },
+    { "id": "lancero" },
+    { "id": "panatela" },
+    { "id": "belicoso" },
+    { "id": "torpedo" },
+    { "id": "perfecto" }
+  ]
+}

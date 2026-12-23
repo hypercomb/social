@@ -44,11 +44,18 @@
 // `secp256k1.js` is the one subpath both noble 1.x (this package's lock) and
 // 2.x (the monorepo root, which the root vitest suite resolves) export.
 import { schnorr } from '@noble/curves/secp256k1.js'
+import {keyMarker} from './domain-history.js'
 import { HOST_LISTING_FLOOR, listedMeanings } from '../host-listing.js'
 import { nostrJson } from '../nip05-names.js'
 import { decodeTransferPack, encodeTransferPack, gunzipBytes, gzipBytes } from '../../hypercomb-runtime/src/transfer-pack.ts'
 import { INSTANCE_HEAD_KEY, INSTANCE_HEAD_PATH, formatInstanceHead, parseInstanceHead } from '../../hypercomb-runtime/src/instance-head.ts'
 import { KEY_LIST_MEANING } from '../../hypercomb-core/src/core/key-list.ts'
+import { publicationAdapter } from './publication-adapter.js'
+import { defaults as sessionDefaults } from './session-contract.js'
+import { handleSession, invite as sessionPass } from './session.js'
+import { inviteDoorPage } from './session-invite-page.js'
+import { meetingChat } from './meeting-chat.js'
+import { qrSvg } from '../../hypercomb-essentials/src/sharing/qr-code.ts'
 import { keyLists } from './key-lists.js'
 
 const SIG_RE = /^[0-9a-f]{64}$/
@@ -167,12 +174,28 @@ function normalizeBinding(rawHost, raw) {
     // the primary publisher's signed `install:<installs>` (installedPackage).
     // Read from the var the worker was deployed with, as the farm is.
     ...(INSTALL_CHANNEL_RE.test(String(raw.installs || '')) ? { installs: String(raw.installs) } : {}),
+    // THE PACKAGES A FRONT DOOR OFFERS, by name, its head last: the domain's
+    // package pool is derived from the primary publisher's signed
+    // `install:<name>` of each (frontDoorPackages). Its page opens the one
+    // named `desktop`. Read from the var the worker was deployed with. Unlike
+    // `installs`, it says nothing about the farm: a front door's farm stays a
+    // mirror of the whole heap (farmMayCopy).
+    ...(raw.frontDoor === true && packageNames(raw.packages).length ? { packages: packageNames(raw.packages) } : {}),
   }]
 }
 
 /** An install channel name — the `<name>` of `install:<name>`, as publish
  *  makes one (hypercomb-essentials/scripts/publish.ts). */
 const INSTALL_CHANNEL_RE = /^[a-z][a-z0-9-]{0,47}$/
+
+/** How many named packages one front door may offer. */
+const DOOR_PACKAGES_MAX = 8
+
+/** A binding's offered package names: distinct channel names, in the order given. */
+function packageNames(raw) {
+  const names = (Array.isArray(raw) ? raw : []).map((name) => String(name || '')).filter((name) => INSTALL_CHANNEL_RE.test(name))
+  return [...new Set(names)].slice(0, DOOR_PACKAGES_MAX)
+}
 
 /** A binding's farm: distinct lowercase hostnames, in the order given. */
 function farmHosts(raw) {
@@ -2186,11 +2209,50 @@ async function installedPackage(request, env, url, defer) {
   const publisher = binding?.publishers?.find((p) => p.primary) || binding?.publishers?.[0]
   if (!binding?.installs || !publisher) return null
   try {
-    const index = await verifiedIndex(env, publisher.pubkey)
-    const root = String(index?.roots?.[`install:${binding.installs}`] || '').toLowerCase()
-    if (!SIG_RE.test(root) || !(await heapHoldsPackage(env, root, defer))) return null
-    return await answerPackage(request, url, { root }, binding.installs)
+    const root = await signedWholePackage(env, await verifiedIndex(env, publisher.pubkey), binding.installs, defer)
+    return root ? await answerPackage(request, url, { root }, binding.installs) : null
   } catch { return null }
+}
+
+/** The root an index names for a channel, once the heap holds that package
+ *  WHOLE, else null. */
+async function signedWholePackage(env, index, name, defer) {
+  const root = String(index?.roots?.[`install:${name}`] || '').toLowerCase()
+  return SIG_RE.test(root) && await heapHoldsPackage(env, root, defer) ? root : null
+}
+
+/** A FRONT DOOR'S PACKAGES (jwize 2026-12-09: "save a revision and then use
+ *  that revision signature … to start my host's package on jwize.com"). The
+ *  domain's page is the host card, and its card opens the newest package this
+ *  domain offers under the name `desktop` (hypercomb-shim default-entry.ts),
+ *  with the one pinned into the card as the floor. This pool is that offer:
+ *  one member per name in the binding's `packages`, each DERIVED from the
+ *  primary publisher's signed `install:<name>`, so serving a package under a
+ *  name is what changes the domain, and no deploy and no write does.
+ *
+ *  A member's number is its name's place in the list, so it never moves when
+ *  another is missing. A package the heap does not hold whole is left out;
+ *  with none held there is no pool here and the door lists as it did before.
+ *  The LAST name is the domain's head: what a desk compares with the
+ *  publisher's current revision. */
+async function frontDoorPackages(request, env, url, marker, defer) {
+  const binding = siteBindings(env)[url.hostname.toLowerCase()]
+  const publisher = binding?.publishers?.find((p) => p.primary) || binding?.publishers?.[0]
+  if (!binding?.packages || !publisher) return null
+  let members
+  try {
+    const index = await verifiedIndex(env, publisher.pubkey)
+    // One member asked is one package checked: a cold check reads every layer.
+    const roots = await Promise.all(binding.packages.map((name, at) =>
+      marker && at !== Number(marker) ? null : signedWholePackage(env, index, name, defer)))
+    members = new Map(roots.flatMap((root, at) => root ? [[String(at).padStart(8, '0'), `${root}\n${binding.packages[at]}`]] : []))
+  } catch { return null }
+  if (!marker && !members.size) return null
+  const text = marker ? members.get(marker) : `${[...members.keys()].join('\n')}\n`
+  return new Response(request.method === 'HEAD' ? null : text ?? 'not a member\n', {
+    status: text === undefined ? 404 : 200,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...CORS },
+  })
 }
 
 // ── a package's closure, by its signed structure ─────────────────────────────
@@ -5692,6 +5754,53 @@ async function tenantOf(env, pubkey, now) {
   return { record, plan, standing: tenantStanding(record, env, now) }
 }
 
+// ── the invitation door ──────────────────────────────────────────────────────
+//
+// A meeting on a zone starts with a pass signed by the host's secret. The
+// door hands one out only to a key that hosts meetings here: the zone's
+// operator, or a key the operator lists in SESSION_HOSTS. The secret never
+// leaves the worker; the caller proves itself with one signed request.
+function sessionHosts(env, zone) {
+  let listed
+  try { listed = JSON.parse(String(env.SESSION_HOSTS || '[]')) } catch { listed = [] }
+  return [
+    ...siteOperators(env).filter(([name]) => name === zone).map(([, operator]) => operator),
+    ...(Array.isArray(listed) ? listed : []).map((key) => String(key || '').trim().toLowerCase()).filter((key) => SIG_RE.test(key)),
+  ]
+}
+
+async function sessionInvite(request, env, origin, zone, readCapped) {
+  if (request.method === 'GET') return inviteDoorPage()
+  // A hive asks from its own origin (`session <domain>`), so a browser asks
+  // first whether it may. Saying yes opens nothing: the door answers a
+  // signature in the request and no cookie, so every origin stands where a
+  // terminal already stands.
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
+  if (request.method !== 'POST') return text(405, 'an invitation is asked for with POST')
+  if (!env.SESSION_STORE || !(String(env.SESSION_SECRET || '').length >= 32)) return text(503, 'meetings are not set up on this host')
+  const auth = await verifyNip98(request, parseAuthEvent(request), 'POST', env)
+  if (!auth.ok) return text(401, auth.reason)
+  if (!sessionHosts(env, zone).includes(auth.pubkey)) return text(403, 'only the keys that host meetings here issue invitations')
+  const bytes = await readCapped(request, 200)
+  if (!bytes) return text(413, 'an invitation is {seats, hours}')
+  // The signature names the exact request: what is asked for travels in the
+  // payload tag, so a signed request cannot be re-sent with other numbers.
+  const asked = parseAuthEvent(request)
+  if (String(tagValue(asked, 'payload') || '').toLowerCase() !== await sha256Hex(bytes)) return text(401, 'auth payload tag does not match the request body')
+  let input
+  try { input = JSON.parse(new TextDecoder().decode(bytes)) } catch { return text(400, 'an invitation is {seats, hours}') }
+  const { seats, hours } = input || {}
+  if (!Number.isInteger(seats) || seats < 1 || seats > 50 || !Number.isInteger(hours) || hours < 1 || hours > 24) {
+    return text(400, 'an invitation is {seats: 1 to 50, hours: 1 to 24}')
+  }
+  // One signed request, one invitation: its id is kept, and a second arrival
+  // of the same request inside the freshness window makes nothing.
+  if (!await env.SESSION_STORE.put('invite:' + String(asked.id).toLowerCase(), '1', { onlyIf: { etagDoesNotMatch: '*' } })) return text(409, 'this request already made its invitation')
+  const expires = Date.now() + hours * 3600000
+  const link = await sessionPass(origin, env.SESSION_SECRET, expires, seats)
+  return json(200, { link, qr: qrSvg(link), expires, seats }, { 'Cache-Control': 'no-store' })
+}
+
 const isOperator = (env, pubkey) => siteOperators(env).some(([, operator]) => operator === pubkey)
 
 // GET /plans — what this host offers, newest terms last: every member of the
@@ -8197,6 +8306,11 @@ const router = {
     const requestUrl = new URL(request.url)
     const { pathname } = requestUrl
     const method = request.method
+    if(env.DOMAIN_PUBLIC_KEYS){
+      const marker=pathname.match(/^\/([0-9a-f]{64})\/(\d{4})$/)
+      if(marker&&marker[1]===await poolAddress(requestUrl.hostname))
+        return keyMarker(request,env,requestUrl.hostname,marker[1],Number(marker[2]))
+    }
     // A WebSocket upgrade on a front door with a relay goes to the relay,
     // before any other routing on that host (relayPassthrough).
     const relayed = relayPassthrough(request, env, requestUrl)
@@ -8261,6 +8375,35 @@ const router = {
       return cardDoor
     }
     scope.cardDoorAt = cardDoorAt
+
+    // Opt-in session entrance on the operator's origin only. Leave all other
+    // routes, published sites and card-only doors on their existing paths.
+    const sessionsHere = env.SESSION_ORIGIN === requestUrl.origin && isZoneRoot(env, requestUrl.hostname)
+    const sessionShapes = () => publicationAdapter({
+      offers: env.SESSION_OFFERS ? JSON.parse(env.SESSION_OFFERS) : sessionDefaults, session:true, authoring:env.SESSION_AUTHORING
+    })(request)
+    if (sessionsHere && method === 'GET' && /^\/[a-f0-9]{64}$/.test(pathname)
+        && request.headers.get('authorization')?.startsWith('Session ')) return handleSession(request,env,readCapped)
+    if (sessionsHere && pathname === '/session/invite' && !await cardDoorAt()) return sessionInvite(request, env, requestUrl.origin, requestUrl.hostname.toLowerCase(), readCapped)
+    // AN INVITATION OPENS THE APP AT THE ROOT (jwize 2026-12-23: "make the
+    // invitation link open straight into the app"). `/` alone is still the
+    // community page; `/?session` is the meeting, in the same place. An
+    // invitation keeps its address, `/session#<pass>`, so every link and code
+    // already handed out, and every hive that checks one, stays good: the
+    // redirect names no fragment, so the browser carries the pass across
+    // itself and this worker never sees it.
+    const sessionPageAsked = sessionsHere && (method === 'GET' || method === 'HEAD') && !requestUrl.searchParams.has('explore')
+    if (sessionPageAsked && pathname === '/session' && !await cardDoorAt()) {
+      return new Response(null, { status: 302, headers: { Location: '/?session', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } })
+    }
+    if (sessionPageAsked && pathname === '/' && requestUrl.searchParams.has('session') && !await cardDoorAt()) {
+      const page = meetingChat()
+      return method === 'HEAD' ? new Response(null, page) : page
+    }
+    if (sessionsHere && pathname === '/session' && !await cardDoorAt()) return handleSession(request, env, readCapped)
+    if (sessionsHere && pathname === '/' + await poolAddress('requirements:records') + '/' && !await cardDoorAt()) {
+      return sessionShapes()
+    }
 
     // A SITE DOOR MANAGEMENT MAY OPEN ON (serveManagement): a published site
     // under a zone — never an apex, a front door, the host door, a try- door or
@@ -8427,6 +8570,18 @@ const router = {
       }
     }
 
+    // A FRONT DOOR'S NAMED PACKAGES, at both spellings of the pool's address
+    // (frontDoorPackages). An apex that opens on a creation is that creation's
+    // page, so its own package answers instead.
+    const offered = pathname.match(/^\/(?:content\/)?([0-9a-f]{64})\/([0-9]{8})?$/)
+    if (offered && (method === 'GET' || method === 'HEAD')
+      && siteBindings(deployed)[requestUrl.hostname.toLowerCase()]?.packages
+      && offered[1] === await poolAddress(HOST_PACKAGES_MEANING)
+      && (await route()).site?.frontDoor === true) {
+      const answered = await frontDoorPackages(request, deployed, requestUrl, offered[2], ctx?.waitUntil ? (work) => ctx.waitUntil(work) : undefined)
+      if (answered) return answered
+    }
+
     // The only exposed location bag is this DNS door's own hashed name. Its
     // newest numbered marker is the head, but the publisher's signed index
     // must still authorize that exact route and agree with the marker.
@@ -8530,6 +8685,10 @@ const router = {
         // and this host's publications and trials (jwize 2026-09-25: no named
         // route answers them).
         if (heap.status === 404 && !isAlias && !named) {
+          if (sessionsHere && !await cardDoorAt()) {
+            const shape = await sessionShapes()
+            if (shape.status === 200) return shape
+          }
           const locale = await localeAtAddress(env, sigMatch[2])
           if (locale) return serveTranslations(request, env, locale)
           if (sigMatch[2] === await poolAddress(HOST_PUBLICATIONS_MEANING)) return ledgerAnswer(request, (await route()).env, ctx)

@@ -1,0 +1,10 @@
+{
+  "kind": "choice-list",
+  "word": "light",
+  "values": [
+    { "id": "toasted-slowly", "group": "how-it-took" },
+    { "id": "lit-at-once", "group": "how-it-took" },
+    { "id": "took-a-few-passes", "group": "how-it-took" },
+    { "id": "needed-a-touch-up", "group": "how-it-took" }
+  ]
+}

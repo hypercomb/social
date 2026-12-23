@@ -1,0 +1,72 @@
+{
+  "en": {
+    "journal.setting.daylight-desk": "Daylight desk",
+    "journal.setting.daylight-desk.composed": "A clear page",
+    "journal.setting.daylight-desk.set-out": "Everything set out"
+  },
+  "ja": {
+    "journal.setting.daylight-desk": "昼光のデスク",
+    "journal.setting.daylight-desk.composed": "すっきりしたページ",
+    "journal.setting.daylight-desk.set-out": "すべてを並べて"
+  },
+  "zh": {
+    "journal.setting.daylight-desk": "日光书桌",
+    "journal.setting.daylight-desk.composed": "整洁的页面",
+    "journal.setting.daylight-desk.set-out": "全部摆开"
+  },
+  "es": {
+    "journal.setting.daylight-desk": "Escritorio a la luz del día",
+    "journal.setting.daylight-desk.composed": "Una página despejada",
+    "journal.setting.daylight-desk.set-out": "Todo dispuesto"
+  },
+  "ar": {
+    "journal.setting.daylight-desk": "مكتب في ضوء النهار",
+    "journal.setting.daylight-desk.composed": "صفحة خالية",
+    "journal.setting.daylight-desk.set-out": "كل شيء معروض"
+  },
+  "pt": {
+    "journal.setting.daylight-desk": "Escrivaninha à luz do dia",
+    "journal.setting.daylight-desk.composed": "Uma página limpa",
+    "journal.setting.daylight-desk.set-out": "Tudo disposto"
+  },
+  "fr": {
+    "journal.setting.daylight-desk": "Bureau en plein jour",
+    "journal.setting.daylight-desk.composed": "Une page dégagée",
+    "journal.setting.daylight-desk.set-out": "Tout disposé"
+  },
+  "de": {
+    "journal.setting.daylight-desk": "Schreibtisch bei Tageslicht",
+    "journal.setting.daylight-desk.composed": "Eine freie Seite",
+    "journal.setting.daylight-desk.set-out": "Alles ausgelegt"
+  },
+  "ko": {
+    "journal.setting.daylight-desk": "햇살 드는 책상",
+    "journal.setting.daylight-desk.composed": "깔끔한 페이지",
+    "journal.setting.daylight-desk.set-out": "모두 꺼내 놓기"
+  },
+  "ru": {
+    "journal.setting.daylight-desk": "Стол при дневном свете",
+    "journal.setting.daylight-desk.composed": "Чистая страница",
+    "journal.setting.daylight-desk.set-out": "Всё разложено"
+  },
+  "hi": {
+    "journal.setting.daylight-desk": "दिन के उजाले वाली मेज़",
+    "journal.setting.daylight-desk.composed": "खाली पन्ना",
+    "journal.setting.daylight-desk.set-out": "सब कुछ सजा हुआ"
+  },
+  "id": {
+    "journal.setting.daylight-desk": "Meja tulis siang hari",
+    "journal.setting.daylight-desk.composed": "Halaman yang lapang",
+    "journal.setting.daylight-desk.set-out": "Semua tertata"
+  },
+  "tr": {
+    "journal.setting.daylight-desk": "Gün ışığında masa",
+    "journal.setting.daylight-desk.composed": "Açık bir sayfa",
+    "journal.setting.daylight-desk.set-out": "Her şey ortada"
+  },
+  "it": {
+    "journal.setting.daylight-desk": "Scrivania alla luce del giorno",
+    "journal.setting.daylight-desk.composed": "Una pagina libera",
+    "journal.setting.daylight-desk.set-out": "Tutto disposto"
+  }
+}

@@ -56,12 +56,12 @@ const LAYOUT: RecipeTemplateDocument = {
 
 type Pool = Awaited<ReturnType<typeof world>>
 
-/** One leader's page: its record, its template, and its pool as the host keeps it. */
-const world = async (state: 'open' | 'closed' | 'expired' | null = 'open', meaning = 'recipe:entry') => {
-  const layout = recipeTemplateBytes(LAYOUT)
+/** One leader's page: its record, its template, and its pool as the host keeps it. `form`: another feature's template, by its bytes. */
+const world = async (state: 'open' | 'closed' | 'expired' | null = 'open', meaning = 'recipe:entry', form?: { title: string; bytes: Uint8Array }) => {
+  const layout = form?.bytes ?? recipeTemplateBytes(LAYOUT)
   const template = await sha(layout)
   const until = HOST_NOW + 86_400
-  const record = entryRecordBytes({ meaning, title: 'Tuesday class', template, by: LEADER, until })
+  const record = entryRecordBytes({ meaning, title: form?.title ?? 'Tuesday class', template, by: LEADER, until })
   const O = await sha(record)
   const A = await entryPoolAddress(O, NONCE)
   const H = await entryPoolName(A, LEADER, until)
@@ -277,18 +277,30 @@ describe('the page a phone sees', () => {
     expect((page()!.querySelector('.hc-recipe-post-posted') as HTMLElement).hidden).toBe(true)
   })
 
-  it('says a record that does not arrive, or is for another meaning, is not taken here', async () => {
+  it('says a record that does not arrive, or is for a meaning no page takes, is not taken here', async () => {
     const missing = await world()
     missing.atoms.delete(missing.O)
     await bee(missing).pulse('')
     announce(missing)
     await vi.waitFor(() => expect(stateText()).toBe('This host is not taking posts for this code.'))
     made.splice(0).forEach(drone => drone.markDisposed())
+    document.body.replaceChildren()
 
+    // A meaning no post page takes is told here, never left as an empty shell. Its pool is never asked, and the same
+    // code again is nothing new.
     const other = await world('open', 'calendar:entry')
     await bee(other).pulse('')
     announce(other)
     await vi.waitFor(() => expect(stateText()).toBe('This code is for something this page cannot take.'))
+    expect(formShown()).toBe(false)
+    // (The bus replays the code before it to the new bee on waking: only this code's record and pool are counted.)
+    expect(other.fetch.mock.calls.map(([url]) => String(url)).filter(url => url.includes(other.O) || url.includes(other.A)))
+      .toEqual([`${ORIGIN}/${other.O}`])
+    const calls = other.fetch.mock.calls.length
+    announce(other)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(other.fetch).toHaveBeenCalledTimes(calls)
+    expect(document.querySelectorAll('.hc-recipe-post')).toHaveLength(1)
   })
 
   it('posts with a key of its own, stamped with the host\'s time, at the page\'s own origin, and says where it went', async () => {
@@ -560,7 +572,8 @@ describe('what the phone audit found', () => {
     pool.listingDown = false
     page()!.querySelector<HTMLButtonElement>('.hc-recipe-post-retry')!.click()
     await vi.waitFor(() => expect(formShown()).toBe(true))
-    expect(page()!.querySelector('.hc-recipe-post-measure')?.textContent).toContain('6 of 8 changes left')
+    // The form is drawn before what was posted is listed, and the measure follows the list: waited for, not assumed.
+    await vi.waitFor(() => expect(page()!.querySelector('.hc-recipe-post-measure')?.textContent).toContain('6 of 8 changes left'))
     expect(press(0).textContent).toBe('Post the change')
   })
 
@@ -583,7 +596,9 @@ describe('what the phone audit found', () => {
     answer()
     await vi.waitFor(() => expect(said()).toBe('Posted to Tuesday class at class.example.com.'), { timeout: 5_000 })
     expect(pool.puts).toHaveLength(1)
-    expect(press(0).textContent).toBe('Post the change')
+    // The press is relabelled after the pool is read again, which follows the sentence: waited for, not assumed.
+    await vi.waitFor(() => expect(press(0).textContent).toBe('Post the change'), { timeout: 5_000 })
+    expect(pool.puts).toHaveLength(1)
   })
 
   it('puts focus on the heading, sets the shell under it inert while it is up, and gives that back when it leaves', async () => {
@@ -626,5 +641,165 @@ describe('what the phone audit found', () => {
     // Escape with nothing open leaves the page up.
     page()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     expect(page()).not.toBeNull()
+  })
+})
+
+// Each case boots two bees, each reading the record and the pool: given the room the full-pool case above is given.
+describe('the recipe page and the journal page, both awake on one visitor page', { timeout: 20_000 }, () => {
+  // A published page can carry both post bees: one announcement wakes both, and each page must mount only for its
+  // own codes. Real here: the journal's post bee, its form check and its page.
+  const journalPage = (): HTMLElement | null => document.querySelector('.hc-jpost')
+  const journalState = (): string => journalPage()?.querySelector('.hc-jpost-state')?.textContent ?? ''
+  const JOURNAL_OPEN = 'This one is open. Add your smoke below.'
+
+  /** A leader's journal pool on the same page: its record is spelled with the journal's own meaning constant (so the
+   *  recipe bee's spelling cannot drift from it unseen) and names the journal's default form. */
+  const journalWorld = async (): Promise<Pool> => {
+    const { defaultJournalForm, takesJournalPosts } = await import('../revolucionstyle.com/journal/offer/journal-form.js')
+    const { JOURNAL_ENTRY_MEANING } = await import('../revolucionstyle.com/journal/entry/journal-row.js')
+    expect(takesJournalPosts({ meaning: JOURNAL_ENTRY_MEANING })).toBe(true)
+    const form = await defaultJournalForm()
+    if (!form.ok) throw new Error('the journal\'s default form does not read')
+    return world('open', JOURNAL_ENTRY_MEANING, { title: 'Friday at the lounge', bytes: form.bytes })
+  }
+
+  /** One host serving every pool of the page: each asked in turn, the first that knows the address answers. */
+  const hostOf = (...pools: Pool[]) => {
+    const host = {
+      down: false,
+      fetch: vi.fn(async (url: string, init: RequestInit = {}): Promise<Response> => {
+        if (host.down) throw new TypeError('the host did not answer')
+        let answer: Response | undefined
+        for (const pool of pools) {
+          answer = await pool.fetch(url, init)
+          if (answer.status !== 404) return answer
+        }
+        return answer!
+      }),
+    }
+    return host
+  }
+
+  /** The shell under the pages, and both bees woken on it. */
+  const both = async (recipe: Pool, host: ReturnType<typeof hostOf>): Promise<HTMLElement> => {
+    const shell = document.createElement('div')
+    shell.className = 'the-shell'
+    document.body.append(shell)
+    const { JournalPostDrone } = await import('../revolucionstyle.com/journal/post/journal-post.drone.js')
+    const journal = new JournalPostDrone({
+      origin: () => ORIGIN, visitor: () => true, fetch: host.fetch, now: () => LOCAL_MS,
+      newSecretKey: () => secret, newPage: () => 'c'.repeat(64), newSalt: () => '1'.repeat(32),
+    })
+    made.push(journal)
+    await bee(recipe, { fetch: host.fetch }).pulse('')
+    await journal.pulse('')
+    return shell
+  }
+
+  const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 30))
+  /** Two bees read, check a form and sign on a loaded machine: the waits are given room, the assertions are not loosened. */
+  const ROOM = { timeout: 5_000 }
+
+  beforeEach(async () => {
+    const { forgetRoomPosts } = await import('../revolucionstyle.com/journal/post/journal-post-entry.js')
+    forgetRoomPosts()
+  })
+
+  it('a recipe code mounts the recipe page only: the journal page is never drawn', async () => {
+    const recipe = await world()
+    const journal = await journalWorld()
+    const shell = await both(recipe, hostOf(recipe, journal))
+    announce(recipe)
+    await vi.waitFor(() => expect(stateText()).toBe('This one is open. Write your entry below.'), ROOM)
+    await settle()
+    expect(journalPage()).toBeNull()
+    expect(document.querySelectorAll('.hc-recipe-post')).toHaveLength(1)
+    expect(page()!.hasAttribute('inert')).toBe(false)
+    expect([...document.querySelectorAll('[inert]')]).toEqual([shell])
+  })
+
+  it('a journal code mounts the journal page only: the recipe bee draws nothing and sets nothing inert', async () => {
+    const recipe = await world()
+    const journal = await journalWorld()
+    const host = hostOf(recipe, journal)
+    const shell = await both(recipe, host)
+    EffectBus.emit('entries:code', { record: journal.O, nonce: NONCE })
+    await vi.waitFor(() => expect(journalState()).toBe(JOURNAL_OPEN), ROOM)
+    await settle()
+    expect(page()).toBeNull()
+    expect(document.querySelectorAll('.hc-jpost')).toHaveLength(1)
+    expect(journalPage()!.hasAttribute('inert')).toBe(false)
+    expect([...document.querySelectorAll('[inert]')]).toEqual([shell])
+    // The recipe bee asked for the record once, and nothing of the journal's pool.
+    expect(host.fetch.mock.calls.filter(([url]) => String(url).includes(journal.A))).toHaveLength(1)
+  })
+
+  it('a recipe page up for one code leaves when a journal code arrives, and leaves the journal page reachable', async () => {
+    const recipe = await world()
+    const journal = await journalWorld()
+    const shell = await both(recipe, hostOf(recipe, journal))
+    announce(recipe)
+    await vi.waitFor(() => expect(stateText()).toBe('This one is open. Write your entry below.'), ROOM)
+    EffectBus.emit('entries:code', { record: journal.O, nonce: NONCE })
+    await vi.waitFor(() => expect(journalState()).toBe(JOURNAL_OPEN), ROOM)
+    await vi.waitFor(() => expect(page()).toBeNull(), ROOM)
+    expect(journalPage()!.hasAttribute('inert')).toBe(false)
+    expect([...document.querySelectorAll('[inert]')]).toEqual([shell])
+  })
+
+  it('a journal code whose host did not answer: the recipe page says so, and Try again hands the code to the journal page', async () => {
+    const recipe = await world()
+    const journal = await journalWorld()
+    const host = hostOf(recipe, journal)
+    const shell = await both(recipe, host)
+    host.down = true
+    EffectBus.emit('entries:code', { record: journal.O, nonce: NONCE })
+    // Whose code it is cannot be known yet: the recipe page says the host did not answer; the journal draws nothing.
+    await vi.waitFor(() => expect(stateText()).toBe('This host did not answer. Try again in a moment.'), ROOM)
+    await settle()
+    expect(journalPage()).toBeNull()
+    host.down = false
+    page()!.querySelector<HTMLButtonElement>('.hc-recipe-post-retry')!.click()
+    // The record now says it is the journal's: the recipe page steps aside, and the journal page takes the code.
+    await vi.waitFor(() => expect(journalState()).toBe(JOURNAL_OPEN), ROOM)
+    expect(page()).toBeNull()
+    expect(document.querySelectorAll('.hc-jpost')).toHaveLength(1)
+    expect(journalPage()!.hasAttribute('inert')).toBe(false)
+    expect([...document.querySelectorAll('[inert]')]).toEqual([shell])
+  })
+
+  it('a code for a meaning no page takes: the recipe page says it cannot take it, and the journal page draws nothing', async () => {
+    const recipe = await world()
+    const other = await world('open', 'calendar:entry')
+    const shell = await both(recipe, hostOf(recipe, other))
+    announce(other)
+    await vi.waitFor(() => expect(stateText()).toBe('This code is for something this page cannot take.'), ROOM)
+    await settle()
+    expect(formShown()).toBe(false)
+    expect(journalPage()).toBeNull()
+    expect(document.querySelectorAll('.hc-recipe-post')).toHaveLength(1)
+    expect([...document.querySelectorAll('[inert]')]).toEqual([shell])
+  })
+
+  it('Try again on a meaning no page takes: the sentence is said here, and the code is not announced again', async () => {
+    const recipe = await world()
+    const other = await world('open', 'calendar:entry')
+    const host = hostOf(recipe, other)
+    await both(recipe, host)
+    const recordAsked = (): number => host.fetch.mock.calls.filter(([url]) => String(url) === `${ORIGIN}/${other.O}`).length
+    host.down = true
+    announce(other)
+    await vi.waitFor(() => expect(stateText()).toBe('This host did not answer. Try again in a moment.'), ROOM)
+    await settle()
+    // Each bee asked for the record once; neither heard an answer.
+    expect(recordAsked()).toBe(2)
+    host.down = false
+    page()!.querySelector<HTMLButtonElement>('.hc-recipe-post-retry')!.click()
+    await vi.waitFor(() => expect(stateText()).toBe('This code is for something this page cannot take.'), ROOM)
+    await settle()
+    // Only the recipe bee asked again: an announcement would have sent the journal bee, which let the code go, to ask.
+    expect(recordAsked()).toBe(3)
+    expect(journalPage()).toBeNull()
+    expect(document.querySelectorAll('.hc-recipe-post')).toHaveLength(1)
   })
 })

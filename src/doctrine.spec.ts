@@ -1893,10 +1893,7 @@ describe('doctrine ratchets', () => {
     }
     assertRatchet(actual.sort(), [
       'hypercomb-essentials/src/assistant/llm-provider-registry.ts',
-      'hypercomb-essentials/src/revolucionstyle.com/cigar/cigar-catalog.service.ts',
-      'hypercomb-essentials/src/revolucionstyle.com/journal/journal.service.ts',
       'hypercomb-essentials/src/revolucionstyle.com/lounge/lounge.queen.ts',
-      'hypercomb-essentials/src/revolucionstyle.com/wheel/flavor-wheel.service.ts',
     ], 'dependency self-registration')
   })
 

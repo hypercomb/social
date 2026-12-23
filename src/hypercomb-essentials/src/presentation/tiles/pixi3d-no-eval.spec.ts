@@ -5,9 +5,9 @@
 // the parsers `@pixi/3d` actually ships, the tables Pixi's no-eval polyfill
 // actually keeps, and the names the two vendor builds actually export.
 
-import { describe, expect, it } from 'vitest'
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { dirname, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   NO_EVAL_UBO_TABLE, NO_EVAL_UNIFORM_TABLE, bridgeNoEvalParsers, bridgeNoEvalPixi,
@@ -123,6 +123,47 @@ describe('the bridge', () => {
   it('refuses tables that are not index for index', () => {
     const { uniform } = tables(2)
     expect(bridgeNoEvalParsers([...builtIn(2), ...shippedParsers()], uniform, tables(3).ubo)).toBe('unknown-parser')
+  })
+})
+
+describe('the extended library (@pixi/3d/extras) needs no bridge of its own', () => {
+  const extrasFiles = (): { file: string; text: string }[] => {
+    const dir = resolve(packageDir('@pixi/3d'), 'dist/extras')
+    const walk = (at: string): string[] => readdirSync(at, { withFileTypes: true })
+      .flatMap(item => item.isDirectory() ? walk(resolve(at, item.name)) : item.name.endsWith('.mjs') ? [resolve(at, item.name)] : [])
+    return walk(dir).map(file => ({ file: relative(dir, file).split(sep).join('/'), text: readFileSync(file, 'utf8') }))
+  }
+
+  // Loaded cold, Pixi, `@pixi/3d` and the extras take seconds (about two on an
+  // idle machine, past four when it is busy), close to the five vitest gives
+  // one test. They are loaded here, once, with time to spare, and Pixi's
+  // uniform parsers are counted twice on the way: with the library alone, and
+  // again once the extras are beside it. The test reads the two counts.
+  const parsers = { withLibrary: 0, withExtras: 0 }
+  beforeAll(async () => {
+    const pixi = await import('pixi.js')
+    await import('@pixi/3d')
+    parsers.withLibrary = pixi.uniformParsers.length
+    await import('@pixi/3d/extras')
+    parsers.withExtras = pixi.uniformParsers.length
+  }, 60_000)
+
+  it('pushes no uniform parser, so the tables the bridge fills still cover every parser', () => {
+    expect(extrasFiles().filter(({ text }) => /uniformParsers|addUniformParsers/.test(text)).map(({ file }) => file)).toEqual([])
+    expect(parsers.withLibrary).toBeGreaterThan(0)
+    expect(parsers.withExtras).toBe(parsers.withLibrary)
+  })
+
+  it('writes code at run time only where Pixi says it may, and through a polyfill where it may not', () => {
+    const files = extrasFiles()
+    expect(files.filter(({ text }) => /new Function\(|\beval\(/.test(text)).map(({ file }) => file)).toEqual(['particles/utils/generateSpawn.mjs'])
+    const burst = files.find(({ file }) => file === 'particles/utils/generateSpawnBurst.mjs')!.text
+    expect(burst).toMatch(/const codegen = unsafeEvalSupported\(\)/)
+    expect(burst).toMatch(/\(codegen \? generateSpawn : generateSpawnPolyfill\)/)
+    // Inside the extras, only that choice takes the evaluating spawner (the
+    // entry exports it as well, for a caller of its own).
+    expect(files.filter(({ text }) => /import\s*\{[^}]*\bgenerateSpawn\b[^}]*\}\s*from\s*"[^"]*\/generateSpawn\.mjs"/.test(text)).map(({ file }) => file).sort())
+      .toEqual(['index.mjs', 'particles/utils/generateSpawnBurst.mjs'])
   })
 })
 
