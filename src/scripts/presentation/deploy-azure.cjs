@@ -13,6 +13,7 @@ const fs = require('fs')
 const path = require('path')
 const { execFileSync } = require('child_process')
 const welcome = require('./welcome.cjs')
+const reach = require('../bridge/_privacy-reach/build.cjs')
 
 const root = __dirname
 const sourceRoot = path.join(root, '..', '..')
@@ -64,6 +65,12 @@ execFileSync(process.execPath, [
 // proved — the same doors the splash bakes in.
 const frontDoor = welcome.write()
 
+// The front page itself, one self-contained file, served here so the root does
+// not wait for a hive to load (welcome.cjs `presentation`).
+const front = path.join(root, 'dist', 'reach', 'index.html')
+fs.mkdirSync(path.dirname(front), { recursive: true })
+fs.writeFileSync(front, reach.build())
+
 const deploy = [
   path.join(shim, 'host', 'deploy-azure.mjs'),
   '--app', 'pbs-hypercomb-com',
@@ -73,6 +80,7 @@ const deploy = [
   '--tour-og', tourOg,
   '--welcome', frontDoor,
   '--page', `downloads=${downloads}`,
+  '--page', `reach=${front}`,
 ]
 if (process.argv.includes('--check-only')) deploy.push('--check-only')
 execFileSync(process.execPath, deploy, { cwd: sourceRoot, stdio: 'inherit' })

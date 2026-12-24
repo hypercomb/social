@@ -113,6 +113,36 @@
       <div class="m">hypercomb</div>
     </div>
 
+    <!-- THE FRONT PAGE, BEFORE THE HOST. A host whose presentation is one of its
+         own staged pages is given `<meta name="hypercomb:front">` when it is
+         deployed (host/deploy-azure.mjs), and the page is drawn here at once
+         instead of after the shell. Only where the shell would draw it too: the
+         bare address, no package installed, no root screen asked for. The shell
+         then leaves this frame standing (src/bootstrap/early-front.ts). -->
+    <script>
+      (function () {
+        var meta = document.querySelector('meta[name="hypercomb:front"]');
+        var address = meta && meta.content;
+        if (!address || !/^https:\/\//.test(address)) return;
+        if (location.pathname !== '/' || location.search || location.hash) return;
+        try {
+          if (localStorage.getItem('hc:shim:installed-package') || localStorage.getItem('sentinel.sync-signature')) return;
+          if (sessionStorage.getItem('hc:root-override') !== null) return;
+        } catch (e) {}
+        var frame = document.createElement('iframe');
+        frame.id = 'hc-front';
+        frame.title = document.title;
+        frame.setAttribute('allow', 'fullscreen; autoplay');
+        frame.setAttribute('allowfullscreen', '');
+        frame.setAttribute('referrerpolicy', 'no-referrer');
+        frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483101;background:#05060a';
+        frame.src = address;
+        document.body.appendChild(frame);
+        var splash = document.getElementById('hc-splash');
+        if (splash) splash.remove();
+      })();
+    </script>
+
     <script type="module" src="./main.js"></script>
   </body>
 </html>
