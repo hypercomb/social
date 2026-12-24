@@ -38,7 +38,8 @@
 // is "enabled" purely by being reachable from the current seal.
 
 import { EffectBus, get, I18N_IOC_KEY, QueenBee, type I18nProvider } from '@hypercomb/core'
-import { SNAPSHOTS_SLOT, readSnapshots, type SnapshotRecord } from '../history/snapshots-slot.js'
+import { SNAPSHOTS_SLOT, readSnapshots, snapshotNames, type SnapshotRecord } from '../history/snapshots-slot.js'
+import { inWords } from './in-words.js'
 import type { HistoryService } from '../history/history.service.js'
 
 const STORE_KEY = '@hypercomb.social/Store'
@@ -168,8 +169,15 @@ export class SnapshotQueenBee extends QueenBee {
     for (const r of records) {
       this.#activity(`${r.label} — ${r.seal.slice(0, 8)}`, '◆')
     }
+    // The NAMES, in the message. The activity log fades in ten seconds and
+    // shows one line at a time on a phone, so pointing at it told a
+    // participant nothing — and the name is the word `/restore` needs.
+    const { names, more } = snapshotNames(records)
     this.#toast('info', this.#t(i18n, 'snapshot.title', 'Snapshot'),
-      this.#t(i18n, 'snapshot.listed', '{count} snapshots — see the activity log.', { count: records.length }))
+      more > 0
+        ? this.#t(i18n, 'snapshot.listed-more', 'Your snapshots, newest first: {names} — and {more} older.',
+          { names, more })
+        : this.#t(i18n, 'snapshot.listed', 'Your snapshots, newest first: {names}', { names }))
   }
 
   /** `snapshot-N`, one past the snapshots already taken. */
@@ -180,8 +188,11 @@ export class SnapshotQueenBee extends QueenBee {
 
   // ── helpers ─────────────────────────────────────────────
 
+  /** `inWords` and not `i18n?.t(...) ?? fallback`: the bare fallback does not
+   *  interpolate, so a hive with no provider registered showed `{names}`
+   *  verbatim. See commands/in-words.ts. */
   #t = (i18n: I18nProvider | undefined, key: string, fallback: string, params?: Record<string, unknown>): string =>
-    i18n?.t(key, params as never) ?? fallback
+    inWords(i18n, key, fallback, params)
 
   #activity = (message: string, icon: string): void => {
     EffectBus.emit('activity:log', { message, icon })

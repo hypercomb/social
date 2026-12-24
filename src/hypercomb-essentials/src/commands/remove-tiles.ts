@@ -33,12 +33,13 @@ export type LayerCommitterLike = {
  * provenance-gated cleanup. NO confirmation of its own: callers own consent
  * (the queen passes the nested-children dialog via `opts.confirm`; the
  * tutorial only ever targets a tour-minted planner whose merkle sig is
- * verified unchanged). Returns true when a commit actually ran.
+ * verified unchanged). `quiet`: the caller says so itself, so the activity
+ * log does not. Returns true when a commit actually ran.
  */
 export async function removeTilesAt(
   segments: readonly string[],
   targets: readonly string[],
-  opts: { confirm?: (history: HistoryServiceLike, parent: { children?: readonly string[] }) => Promise<boolean> } = {},
+  opts: { quiet?: boolean; confirm?: (history: HistoryServiceLike, parent: { children?: readonly string[] }) => Promise<boolean> } = {},
 ): Promise<boolean> {
   if (targets.length === 0) return false
 
@@ -106,7 +107,7 @@ export async function removeTilesAt(
   // produce N history markers (one per event); with it, the whole
   // multi-delete collapses into a single marker.
   for (const name of targets) {
-    EffectBus.emit('cell:removed', { cell: name, segments, viaUpdate: true })
+    EffectBus.emit('cell:removed', { cell: name, segments, viaUpdate: true, ...(opts.quiet ? { quiet: true } : {}) })
   }
 
   // Other slots (decorations, notes, properties) ride through — the delta

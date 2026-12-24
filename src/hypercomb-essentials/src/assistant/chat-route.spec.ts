@@ -1370,12 +1370,21 @@ const twoExchanges = async (
   await seedTurn(store, pool, 'assistant', 'Several pages it is.', at + 400, convoId),
 ]
 
+/** Every roster a test started, stopped when that test ends. Starting one
+ *  starts provider discovery, which polls for a Store this file never
+ *  registers; `load` resets the module graph, so each test leaves its own
+ *  poll behind, and a poll still running when the environment is torn down
+ *  ticks with `window` gone — an unhandled error charged to this file. */
+const rosterStops: Array<() => void> = []
+afterEach(() => { for (const stop of rosterStops.splice(0)) stop() })
+
 /** The route module and the provider modules, from ONE module graph — the
  *  graph chat-route's lazy imports resolve into. */
 const loadFlows = async (store: ReturnType<typeof makeStore>) => {
   const loaded = await load(store)
   // The roster registers when the llm bee starts it (atomic-modules-plan.md).
   ;(await import('./providers/builtin-providers.js')).startBuiltinLlmProviders()
+  rosterStops.push((await import('./providers/provider-discovery.js')).stopProviderDiscovery)
   return {
     ...loaded,
     registry: (await import('./llm-provider-registry.js')).llmProviderRegistry(),

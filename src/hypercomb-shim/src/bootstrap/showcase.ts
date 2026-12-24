@@ -17,6 +17,7 @@
 // its own signature, never text.
 
 import { onPhone } from './device'
+import { keepEarlyFront } from './early-front'
 import type { HostCreation, HostOffering } from '@hypercomb/core'
 import { pictureOrigins, tilePicture } from './tile-picture'
 import {
@@ -33,6 +34,7 @@ import {
   keepTriedViews, readLaneOrientation, readTriedViews, type LaneLayout,
 } from './showcase-lanes'
 import type { LinkIcon, WelcomeLink } from './welcome'
+import { MEETING_ROW_STYLE, meetingRow } from './meeting-row'
 import { say as sayInLanguage } from '@hypercomb/runtime/root-screen'
 
 const SIG = /^[a-f0-9]{64}$/
@@ -634,6 +636,8 @@ export type ShowcaseOptions = {
   /** What is said about one item (item-details.ts readDetails): its details pool, read on the hosts named, the author
    *  first. Absent, a held tile says only what the ledger knows. */
   readonly readDetails?: (hosts: readonly string[], item: ShowcaseItem, also?: readonly string[]) => Promise<readonly ItemDetails[]>
+  /** What this host's meeting takes, when it runs one (meeting-row.ts readMeeting): one row above the creations. */
+  readonly readMeeting?: () => Promise<readonly string[]>
   /** Open this signature as files on the host page. */
   readonly onOpenHead?: (head: string, zone: string) => void
   /** The Files section (a signature to open, the latest revisions): kept out of the page's flow, opened as a sheet from the bar. */
@@ -841,26 +845,23 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   // answers with the head its publisher last signed, so a publish there is on this page at once, nothing is copied to
   // this host, and what the hive keeps stays with its own domain. There is no search button on it (jwize 2026-11-11: "no
   // search button"): the root is the presentation alone, and hypercomb.io is the default host for the rest.
-  if (options.presentation) {
+  // EDGE TO EDGE (jwize 2026-12-19, of the privacy-and-reach page hypercomb.com opens on: "There shouldn't really be a
+  // header or footer. That is for the presentation screens" · "but only for the first page"). The root is the presentation
+  // alone: no name bar above it, and no first-visit question over it (default-entry.ts); `?root`
+  // is still the way to either view. The name and line stay the frame's title, for a screen reader.
+  // A presentation this host serves itself is already on the screen, drawn by index.html before the shell loaded
+  // (early-front.ts): it stays as it is, and nothing is drawn a second time.
+  const frontTitle = options.tagline ? `${options.title}: ${options.tagline}` : options.title
+  if (!keepEarlyFront(options.presentation ?? '', frontTitle) && options.presentation) {
     const front = el('section', 'front')
     front.setAttribute('aria-label', options.title)
-    const bar = el('div', 'front-bar')
-    const frontMark = el('span', 'front-mark')
-    // its own ids: the header's mark is hidden on this page, and a gradient inside a hidden mark paints nothing
-    frontMark.innerHTML = GOLD_MARK.split('sc-').join('front-')
-    const frontWords = el('div', 'front-words')
-    const frontName = el('h1')
-    frontName.textContent = options.title
-    const frontLine = el('p')
-    frontLine.textContent = options.tagline
-    frontWords.append(frontName, frontLine)
-    bar.append(frontMark, frontWords)
     const frame = el('iframe', 'front-frame')
-    frame.title = options.tagline ? `${options.title}: ${options.tagline}` : options.title
+    frame.title = frontTitle
     frame.setAttribute('allow', 'fullscreen; autoplay')
+    frame.setAttribute('allowfullscreen', '')
     frame.setAttribute('referrerpolicy', 'no-referrer')
     frame.src = options.presentation
-    front.append(bar, frame)
+    front.append(frame)
     hero.append(front)
   }
 
@@ -2260,7 +2261,10 @@ ${entry.key}`
   const pager = el('div', 'pager')
   pager.setAttribute('aria-label', sayInLanguage('showcase.communities', 'Communities'))
   pager.hidden = true
-  bandsHost.append(ownerNote, pager, hosted, nothing, followNote)
+  // Opening the row moves the creations beneath it, and the lanes are measured from where they start.
+  const meeting = meetingRow(() => iconOf('people'), () => iconOf('chevron'), () => paint())
+  options.readMeeting?.().then(kinds => { if (kinds.length) { meeting.set(kinds); paint() } }).catch(() => undefined)
+  bandsHost.append(ownerNote, pager, meeting.element, hosted, nothing, followNote)
   /** The shape asked for on the address (`?view=launcher`), or none. */
   const viewAsked: ShowcaseView | undefined = (() => {
     try { return parseView(new URLSearchParams(location.search).get('view')) } catch { return undefined }
@@ -2763,7 +2767,9 @@ ${entry.key}`
     hosted.classList.toggle('none-open', managing && !rowZones.includes(openRow))
     hosted.classList.toggle('swipeable', (managing || communities.length > 0) && !terms.length)
     // A domain being checked or not found is a row on the page: the search that named it has not matched nothing.
-    nothing.hidden = !terms.length || visible > 0 || pending.size > 0
+    // The meeting is the page's own, like the platform's doors: not while managing, not on a community's page.
+    const met = meeting.show(!managing && !community, terms)
+    nothing.hidden = !terms.length || visible > 0 || met || pending.size > 0
     // THE SEARCH FILTERS; while its line is a valid domain nobody follows yet, the link at its right end offers to add it.
     // The link is never rebuilt, only shown or hidden, so a press that began on it still lands.
     const candidate = followCandidate(search.value)
@@ -3004,16 +3010,9 @@ export const SHOWCASE_STYLE = `
 /* the header's two rows are the page's own: the search sticks flush to the top of the scrolled
    page where the brand was, and the brand comes back when the page is scrolled back to it */
 .hero { display: contents; }
-/* the root of a host that stages a presentation: its name and line, and the published hive in place */
+/* the root of a host that stages a presentation: the published hive in place, edge to edge */
 .front { position: fixed; inset: 0; height: 100vh; height: 100dvh; z-index: 45; display: flex; flex-direction: column; background: var(--md-surface); }
 .front[hidden] { display: none; }
-.front-bar { flex: none; display: flex; align-items: center; gap: .65rem; padding: calc(.55rem + env(safe-area-inset-top, 0px)) .8rem .55rem;
-  border-bottom: 1px solid var(--md-outline); }
-.front-mark { flex: none; display: block; width: 1.6rem; height: 1.6rem; }
-.front-mark svg { display: block; width: 100%; height: 100%; }
-.front-words { flex: 1 1 auto; min-width: 0; }
-.front-words h1 { margin: 0; color: var(--md-on-surface-strong); font-size: 1.05rem; line-height: 1.2; letter-spacing: 0; }
-.front-words p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-on-surface-var); font-size: .82rem; line-height: 1.3; }
 .front-frame { flex: 1 1 auto; min-height: 0; width: 100%; border: 0; background: var(--md-surface-c-lowest); }
 .hero-brand { display: flex; align-items: center; gap: .75rem; min-width: 0; margin: 0 0 .15rem; }
 .hero-mark { flex: none; display: grid; width: 2.1rem; height: 2.1rem; }
@@ -3498,4 +3497,4 @@ a.version-visit { color: var(--md-primary); }
 @media (prefers-reduced-motion: reduce) {
   .hex-picture, .hex-motif, .versions, .pager-label { transition: none !important; animation: none !important; opacity: 1; }
 }
-`
+${MEETING_ROW_STYLE}`

@@ -50,6 +50,10 @@
 //     choosing by hand.
 //   • Not on a managed site door (it installs its publisher's own package), a
 //     published website or a sandbox door.
+//   • Not on a front page that is a staged presentation (jwize, 2026-12-23, of
+//     the box over hypercomb.com's first page: "Remove and deploy"). A stranger
+//     reads the presentation; nobody asked them to set up a host. `?root` still
+//     opens the choice, and a host with no presentation still asks.
 //   • Once per package per session: a pick that will not install leaves the
 //     front page standing instead of trying again on every load.
 //   • Declining (Escape) runs nothing; the front page stands.
@@ -67,6 +71,7 @@ import { onPhone } from './device'
 import { hostZone } from './hosts'
 import { writeHostView, type HostView } from './host-view'
 import { manageRecord } from './manage-record'
+import { readWelcome } from './welcome'
 import { acquire, installPackage, installedPackageSig, type HostPackage, type InstallOutcome } from './replicate'
 import { builtInEntrances } from './root-screen'
 import { say as sayInLanguage, usableEntrances, waitForWords, type Entrance } from '@hypercomb/runtime/root-screen'
@@ -138,6 +143,8 @@ export type DefaultEntryDeps = {
   readonly keep?: (view: HostView) => Promise<boolean>
   /** The host's own view was picked: the front page stands. */
   readonly onHost?: () => void
+  /** Is this front page a staged presentation (welcome.ts)? Then nothing is asked over it. */
+  readonly presents?: () => Promise<boolean>
   /** Load the visitor's language before the question or the first line (main.ts's
    *  locales.ts): both stand before the runtime loads any catalog. */
   readonly words?: () => Promise<void>
@@ -226,6 +233,7 @@ const liveDeps = (rootAsked: boolean, chosen: HostView | null, onHost?: () => vo
   rootAsked,
   chosen,
   keep: writeHostView,
+  presents: async () => !!(await readWelcome())?.presentation,
   ...(onHost ? { onHost } : {}),
   ...(words ? { words } : {}),
 })
@@ -301,6 +309,7 @@ export const enterDefault = async (deps: DefaultEntryDeps): Promise<DefaultEntry
   })
   if (!may || deps.chosen) return 'not-now'
   try { if (sessionStorage.getItem(DEFAULT_ENTRY_TRIED_KEY)) return 'not-now' } catch { return 'not-now' }
+  if (await deps.presents?.().catch(() => false)) return 'not-now'
   const resolve = await resolver(deps)
   // The host's own view needs no package; the package view needs one this host can open.
   const names = choiceOrder(deps.phone()).filter(name => name === HOST_VIEW_NAME || resolve(name) !== null)

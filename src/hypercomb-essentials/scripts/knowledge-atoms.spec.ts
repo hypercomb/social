@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { sectionIndex, sectionOf, minifyModuleBody } from '@hypercomb/core'
-import { knowledgeAtomText, knowledgeAtoms, quoteSource } from './knowledge-atoms'
+import { knowledgeAtomText, knowledgeAtoms, quoteSource } from './knowledge-atoms.js'
 
 const LAZY = '// lazy — an atom: it loads through the import map when something imports it'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')

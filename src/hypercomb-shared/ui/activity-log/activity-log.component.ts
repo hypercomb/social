@@ -71,14 +71,15 @@ export class ActivityLogComponent implements OnDestroy {
       }),
     )
     this.#unsubs.push(
-      EffectBus.on<{ cell: string }>('cell:added', p => {
-        if (!this.#ready || !p?.cell || HIDDEN.has('cell:added')) return
+      EffectBus.on<{ cell: string; quiet?: boolean }>('cell:added', p => {
+        // `quiet`: the surface that made it says so itself.
+        if (!this.#ready || !p?.cell || p.quiet || HIDDEN.has('cell:added')) return
         const msg = this.#i18n?.t('activity.added', { cell: p.cell }) ?? `added "${p.cell}"`
         if (this.#reverting) { this.#addEntry('+', msg); return }
         this.#addEntry('+', msg, () => this.#revertAdd(p.cell))
       }),
-      EffectBus.on<{ cell: string }>('cell:removed', p => {
-        if (!this.#ready || !p?.cell || HIDDEN.has('cell:removed')) return
+      EffectBus.on<{ cell: string; quiet?: boolean }>('cell:removed', p => {
+        if (!this.#ready || !p?.cell || p.quiet || HIDDEN.has('cell:removed')) return
         const msg = this.#i18n?.t('activity.removed', { cell: p.cell }) ?? `removed "${p.cell}"`
         if (this.#reverting) { this.#addEntry('\u2212', msg); return }
         this.#addEntry('\u2212', msg, () => this.#revertRemove(p.cell))

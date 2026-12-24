@@ -63,9 +63,9 @@ export class HostsQueenBee {
   readonly descriptionKey = 'slash.hosts'
   readonly examples = [
     { input: '/hosts', result: 'Opens your host directory, or closes it if it is already open' },
-    { input: '/hosts list hypercomb:windows @example.com', result: 'Signs hypercomb:windows into your index on example.com as a pool you ask it to list, and says so' },
-    { input: '/hosts follow meetups.example.org @example.com', result: 'Signs a follow of meetups.example.org into your index on example.com, and adds that door to your hive so event list can read its meetings' },
-    { input: '/hosts welcome example.com Example | What it is. @example.com', result: 'Signs a front-door card for example.com titled Example, with the tagline "What it is.", and says example.com now goes by "Example". A room link the card already carries is kept' },
+    { input: '/hosts list hypercomb:windows @yourdomain.com', result: 'Signs hypercomb:windows into your index on yourdomain.com as a pool you ask it to list, and says so' },
+    { input: '/hosts follow theirdomain.com @yourdomain.com', result: 'Signs a follow of theirdomain.com into your index on yourdomain.com, and adds that door to your hive so event list can read its meetings' },
+    { input: '/hosts welcome yourdomain.com Example | What it is. @yourdomain.com', result: 'Signs a front-door card for yourdomain.com titled Example, with the tagline "What it is.", and says yourdomain.com now goes by "Example". A room link the card already carries is kept' },
   ]
   // A card's title keeps its case ("Plugin the Matrix"); every sub-word and zone
   // below is folded where it is read.
@@ -92,7 +92,7 @@ export class HostsQueenBee {
       const rest = parts.slice(1).filter(p => !p.startsWith('@'))
       const zone = welcomeZone(rest[0])
       const [title = '', tagline = ''] = rest.slice(1).join(' ').split('|').map(part => part.trim())
-      if (!zone || !title) { toast(t('hosts.welcomesay', 'Say hosts welcome <zone> <title> | <tagline>, such as hosts welcome example.com Example | What it is.'), 'warning'); return }
+      if (!zone || !title) { toast(t('hosts.welcomesay', 'Say hosts welcome <zone> <title> | <tagline>, such as hosts welcome yourdomain.com Example | What it is.'), 'warning'); return }
       // A new title keeps the room the card carries (room host) — and a card
       // that could not be read is never written over blind.
       const own = await readOwnWelcome(host, zone)
@@ -105,7 +105,7 @@ export class HostsQueenBee {
 
     if (word === 'follow' || word === 'unfollow') {
       const zone = hostZone(parts.slice(1).find(p => !p.startsWith('@')) ?? '')
-      if (!zone) { toast(t('hosts.followsay', 'Say hosts {word} <door>, such as hosts follow meetups.example.com.', { word }), 'warning'); return }
+      if (!zone) { toast(t('hosts.followsay', 'Say hosts {word} <door>, such as hosts follow theirdomain.com.', { word }), 'warning'); return }
       // The worker follows only a public dotted hostname (publicHostName): a
       // port, a loopback name or a bare address would sign a follow no door
       // ever honours, so it is refused here instead of toasting success

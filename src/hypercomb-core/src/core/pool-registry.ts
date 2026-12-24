@@ -789,6 +789,13 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   //                    participant's own numbers, keyed by the signature they
   //                    derive from. DERIVED-CACHE POOL — minted only in the
   //                    optimize phase, wipe-safe, never load-bearing.
+  //   journal:waiting  AN ENTRY ON ITS WAY TO A SITE'S OWNER (D-52): what an
+  //                    open entry pool's record says its members are, closed
+  //                    so that only the owner reads them. Never `journal:entry`,
+  //                    so nothing that reads entries draws one, and never
+  //                    `journal:sealed`, which journal-sealed-rows.md keeps
+  //                    for rows sealed to named readers. No directory
+  //                    of this hive holds them; the word is taken so none may.
   // The first three are TRUTH POOLS, never minted from the optimize phase.
   //
   // NO NEW SCOPE. `journal` (journal:entries) and `cigars` (cigars:catalog)
@@ -802,6 +809,7 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   'journal:setting',
   'cigars:record',
   'journal:derived',
+  'journal:waiting',
   // THE STATIC ANATOMY'S LINEAGE BAG — the protocol + doctrine text every
   // model outside the machine is sent first (documentation/anatomy-context-
   // need.md §2). 8-digit `{ layerSig, at }` markers, the history service's
@@ -965,6 +973,9 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   'pools:sources',
   // Which tab of the cigar journal was left standing: one current record, never offered.
   'journal:standing',
+  // What a host's meeting takes, one record a member (relay blossom-worker/publication-adapter.js serves it; the
+  // community page reads it, hypercomb-shim/src/bootstrap/meeting-row.ts).
+  'requirements:records',
   // THE ENTRY POOLS A LEADER OPENED (documentation/open-entry-pools.md,
   // essentials pools/open-entries.ts): one current record of each pool's
   // opening record, its index name, host, page and title. NEVER the nonce: a

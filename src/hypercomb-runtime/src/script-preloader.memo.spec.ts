@@ -4,7 +4,7 @@
 // pointer + manifest text), and a bee that failed to load is remembered —
 // reported once, not retried every act — until the package changes.
 
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { INSTALLED_KEY } from './installed-package'
 
 vi.mock('@hypercomb/core', () => ({
@@ -100,8 +100,8 @@ const publish = (root: string): void => {
 const nextTask = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0))
 
 let ScriptPreloader: typeof import('./script-preloader')['ScriptPreloader']
-let warn: ReturnType<typeof vi.spyOn>
-let log: ReturnType<typeof vi.spyOn>
+let warn: MockInstance<typeof console.warn>
+let log: MockInstance<typeof console.log>
 
 beforeAll(async () => {
   ;(globalThis as unknown as { get: (key: string) => unknown }).get = (key) =>

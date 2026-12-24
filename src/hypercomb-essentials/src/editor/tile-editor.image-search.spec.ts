@@ -42,7 +42,7 @@ describe('tile editor — picture search', () => {
     })
     host = document.createElement('hc-tile-editor')
     document.body.appendChild(host)
-    service().open('honey', {}, null, [], 'dock')
+    service().open('honey', {}, null, [])
   })
 
   afterEach(() => {

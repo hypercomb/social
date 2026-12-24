@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import {
   executeHypercombObservationPlan,
   formatHypercombObservationReceipt,
@@ -8,6 +8,8 @@ import {
   type HypercombTreeReader,
   type ReadRepeats,
 } from './hypercomb-observation.js'
+
+type ReadNode = NonNullable<HypercombTreeReader['readNode']>
 
 describe('Hypercomb native tree observation grammar', () => {
   it('resolves bare /tree against the captured page and absolute roots literally', () => {
@@ -348,7 +350,7 @@ describe('/find under a route', () => {
   // failed, must not carry "searched the whole hive" (review of the
   // 2026-10-12 fix — the very claim the defect was about).
   it('never says the whole hive was searched when a root find stopped short or failed', async () => {
-    const rootFind = (read: Awaited<ReturnType<HypercombTreeReader['find']>>): HypercombTreeReader => ({
+    const rootFind = (read: Awaited<ReturnType<NonNullable<HypercombTreeReader['find']>>>): HypercombTreeReader => ({
       readTree: vi.fn(async () => ({ ok: false as const, root: '/', code: 'unavailable' as const })),
       validateSnapshots: vi.fn(async () => true),
       find: vi.fn(async () => read),
@@ -503,7 +505,7 @@ describe('LLM context projection substitutes for content on /read only', () => {
         : undefined,
     }
     const reader = readerFor()
-    const base = reader.readNode as ReturnType<typeof vi.fn>
+    const base = reader.readNode as Mock<ReadNode>
     const inner = base.getMockImplementation()!
     base.mockImplementation(async (segments, options) => ({
       ...(await inner(segments, options)),
@@ -544,7 +546,7 @@ describe('LLM context projection substitutes for content on /read only', () => {
         : undefined,
     }
     const reader = readerFor()
-    const base = reader.readNode as ReturnType<typeof vi.fn>
+    const base = reader.readNode as Mock<ReadNode>
     const inner = base.getMockImplementation()!
     base.mockImplementation(async (segments, options) => ({ ...(await inner(segments, options)), notes: ['Buy cedar', 'Light the burner'], noteCount: 2 }))
     const out = formatHypercombObservationReceipt(await executeHypercombObservationPlan(
@@ -559,7 +561,7 @@ describe('LLM context projection substitutes for content on /read only', () => {
     // find one file (business-card.jwize.com, 2026-11-15).
     const css = 'c'.repeat(64)
     const reader = readerFor()
-    const base = reader.readNode as ReturnType<typeof vi.fn>
+    const base = reader.readNode as Mock<ReadNode>
     const inner = base.getMockImplementation()!
     base.mockImplementation(async (segments, options) => ({
       ...(await inner(segments, options)),
@@ -575,7 +577,7 @@ describe('LLM context projection substitutes for content on /read only', () => {
   it('on the tile whose page is in parts, says the page follows its files', async () => {
     const shell = 'd'.repeat(64)
     const reader = readerFor()
-    const base = reader.readNode as ReturnType<typeof vi.fn>
+    const base = reader.readNode as Mock<ReadNode>
     const inner = base.getMockImplementation()!
     base.mockImplementation(async (segments, options) => ({
       ...(await inner(segments, options)),

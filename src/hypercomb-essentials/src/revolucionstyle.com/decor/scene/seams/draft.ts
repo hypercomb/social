@@ -59,7 +59,7 @@
 
 import { EffectBus, moleculeKey } from '@hypercomb/core'
 import { childNamesAt } from '../../../../commands/trait-read.js'
-import { DECOR_REGISTRY_KEY, writeAspect, type DecorAspect, type DecorRegistry } from '../../kit/decor.js'
+import { DECOR_REGISTRY_KEY, unwriteAspect, writeAspect, type DecorAspect, type DecorRegistry } from '../../kit/decor.js'
 import { JOURNAL_LIMITS, isJournalWord, journalRefusal, type Journal } from '../../../journal/entry/journal-document.js'
 import {
   JOURNAL_STORE_KEY,
@@ -77,6 +77,7 @@ import { foldValue, isValueId } from '../../../cigar/cigar-words.js'
 import { journalWord, journalWordsEverywhere } from '../../../journal/words/journal-words.js'
 import { sceneService } from '../scene-host.js'
 import { journalDoorRefuses } from '../../../journal/door/door-reads.js'
+import { openEntries, type OpenEntry } from '../../../journal/entry/entry-open.js'
 import { en as ENGLISH } from './draft/words/words.json'
 
 type NoteShape = { id: string; text: string }
@@ -118,6 +119,8 @@ export interface SceneDraft {
   written(name: string): string | undefined
   /** The words an artifact holds with an aspect's decision written in. */
   withDecision(name: string, part: string, decision: string, names: boolean): string
+  /** The words an artifact holds with the name an aspect set down taken off again. */
+  withoutName(name: string, choice: { readonly label: string; readonly id?: string }): string
   /** Every way an aspect's part opens a line on an artifact's page, the one
    *  to write under first: the way the page already opens it, else the
    *  hive's language's word, then its English, then its word in each other
@@ -203,8 +206,10 @@ const wordsOf = (found: EntryRead): string =>
 /** What a keep carries besides the words: settled when the words are handed. */
 interface KeepPlan {
   readonly name: string
-  /** The tile that is the entry, if its layer names one. */
-  readonly entry: readonly string[]
+  /** The entry open where it was written: the tile it is kept on, made by the first keep. */
+  readonly opened: OpenEntry | null
+  /** The artifact's own tile: the entry's stand-in at the root, which is never one. */
+  readonly own: readonly string[]
   /** The artifact's tile, or the journal's: where its page is kept. */
   readonly home: readonly string[]
   /** Where the read looked, in order. */
@@ -227,6 +232,7 @@ class EntryDraft implements SceneDraft {
   readonly #homes = new Map<string, string[]>()
   /** What each written artifact's page was made of. */
   readonly #seen = new Map<string, Seen>()
+  #unhear: (() => void) | null = null
   /** The aspects on the stage when it was read. */
   #stage: StageAspects = { openers: new Map(), offered: new Map() }
   #reading: SceneDraftReading | undefined
@@ -235,6 +241,16 @@ class EntryDraft implements SceneDraft {
 
   stand(at: readonly string[]): void {
     this.#at = [...at]
+    this.#unhear?.()
+    // A mark or a picture made the entry: the words already here go into it.
+    this.#unhear = openEntries.hears(at, { made: () => {
+      for (const [name, text] of this.#written) {
+        const seen = this.#seen.get(name)
+        if (!text.trim() || !seen?.held) continue
+        seen.text = undefined
+        void this.keep(name, text).catch(() => undefined)
+      }
+    } })
   }
 
   tileOf(name: string): string[] {
@@ -249,6 +265,10 @@ class EntryDraft implements SceneDraft {
     return writeAspect(this.#written.get(name) ?? '', part, decision, names)
   }
 
+  withoutName(name: string, choice: { readonly label: string; readonly id?: string }): string {
+    return unwriteAspect(this.#written.get(name) ?? '', '', [choice.label, choice.id ?? ''], true)
+  }
+
   partsOf(name: string, aspect: Pick<DecorAspect, 'part' | 'partKey'>): string[] {
     const ways = waysOf(aspect)
     const text = this.#written.get(name) ?? ''
@@ -260,6 +280,7 @@ class EntryDraft implements SceneDraft {
   async read(reading: SceneDraftReading): Promise<void> {
     // A keep still on its way (the scene before this one) lands first.
     await this.#keeping
+    await openEntries.settle(this.#at)
     const stage = aspectsOnStage(reading.names())
     for (const name of reading.names()) {
       if (!reading.page(name)) continue
@@ -267,8 +288,8 @@ class EntryDraft implements SceneDraft {
       const store = sceneService<EntryStoreShape>(JOURNAL_STORE_KEY)
       let seen: Seen
       if (store) {
-        const found = await store.read(this.#entryOf(name), this.#look(name, home))
-          .catch(failedRead)
+        const entry = this.#entryOf(name)
+        const found: EntryRead = entry ? await store.read(entry, this.#look(name, home)).catch(failedRead) : { from: 'none' }
         seen = seenOf(found)
       } else {
         seen = await this.#readPage(name, home)
@@ -298,7 +319,8 @@ class EntryDraft implements SceneDraft {
     const home = this.#homes.get(name) ?? this.tileOf(name)
     const plan: KeepPlan = {
       name,
-      entry: this.#entryOf(name),
+      opened: this.#at.length ? openEntries.at(this.#at) : null,
+      own: this.tileOf(name),
       home,
       look: this.#look(name, home),
       openers: new Map(this.#stage.openers),
@@ -317,18 +339,23 @@ class EntryDraft implements SceneDraft {
     this.#seen.clear()
     this.#stage = { openers: new Map(), offered: new Map() }
     this.#reading = undefined
+    this.#unhear?.()
+    this.#unhear = null
     this.#at = []
   }
 
   /** The tile an artifact's words belong to when it is an entry: the tile
    *  stood on; at the root, which is never an entry, the artifact's own. */
-  #entryOf(name: string): string[] {
-    return this.#at.length ? [...this.#at] : this.tileOf(name)
+  #entryOf(name: string): readonly string[] | null {
+    return this.#at.length ? openEntries.at(this.#at).entry : this.tileOf(name)
   }
 
   /** Where an artifact's words are looked for: its page's tile, then the
    *  journal's, then its own tile's first note. */
   #look(name: string, home: readonly string[]): Pick<EntryReadOptions, 'pages' | 'note'> {
+    // An entry of the journal's holds its own words; the journal's old page is not its.
+    const entry = this.#entryOf(name)
+    if (this.#at.length && entry?.join('/') !== this.#at.join('/')) return { pages: entry ? [[...entry]] : [] }
     return { pages: home.length > this.#at.length ? [[...home], [...this.#at]] : [[...home]], note: this.tileOf(name) }
   }
 
@@ -357,8 +384,8 @@ class EntryDraft implements SceneDraft {
     // What is there now, read after every keep before this one, so what
     // another part of the room wrote into the entry (a cigar, a rating)
     // stays, and words that arrived since the read are seen.
-    const now = await store.read(plan.entry, plan.look)
-      .catch(failedRead)
+    let entry = plan.opened ? plan.opened.entry : plan.own
+    let now: EntryRead = entry ? await store.read(entry, plan.look).catch(failedRead) : { from: 'none' }
     const there = seenOf(now)
     if (!there.held) {
       sayUnkept(draftWord('journal.draft.unread'), now)
@@ -372,13 +399,23 @@ class EntryDraft implements SceneDraft {
       this.#arrived(plan, there, words, text)
       return
     }
-    if (now.from !== 'journal') {
-      // Not an entry: the page, as it was kept before this build.
+    if (now.from !== 'journal' && plan.opened && text.trim()) {
+      // The first thing kept makes the entry (D-51).
+      const made = await openEntries.make(plan.opened)
+      const fresh = made ? await store.read(made).catch(failedRead) : null
+      if (made && fresh?.from === 'journal') { entry = made; now = fresh }
+    }
+    if (now.from !== 'journal' || !entry) {
+      // Nothing was opened, or none could be made: the page, as it was kept before.
+      if (plan.opened && !plan.opened.entry) {
+        if (text.trim()) sayUnkept(draftWord('journal.draft.unkept'), 'no entry could be made')
+        return
+      }
       await this.#keepPage(plan.home, text, seen)
       return
     }
     const lists = await startersOf(plan.offered)
-    const kept = await store.keep(plan.entry, {
+    const kept = await store.keep(entry, {
       fields: fieldsFor(now.journal, text, plan.openers, word => lists.get(word)),
       text,
     })
@@ -386,6 +423,7 @@ class EntryDraft implements SceneDraft {
       sayUnkept(unkeptMessage(kept), 'refusal' in kept ? kept.refusal : kept)
       return
     }
+    openEntries.kept(entry)
     seen.held = true
     seen.from = `journal:${kept.journal.words ?? ''}`
     seen.text = text

@@ -75,7 +75,8 @@ async function tileRemove(args: string[]): Promise<void> {
   }
 
   if (all) {
-    const count = res.data?.count ?? 0
+    const data = res.data as { count?: unknown } | undefined
+    const count = typeof data?.count === 'number' ? data.count : 0
     console.log(`[tile] removed all (${count} tiles)`)
   } else {
     for (const cell of args) {
@@ -92,7 +93,7 @@ async function tileList(): Promise<void> {
     process.exit(1)
   }
 
-  const cells: string[] = res.data ?? []
+  const cells: string[] = Array.isArray(res.data) ? res.data.map(String) : []
   if (cells.length === 0) {
     console.log('[tile] (empty)')
   } else {
@@ -127,7 +128,7 @@ async function tileHistory(): Promise<void> {
     process.exit(1)
   }
 
-  const ops: { op: string; cell: string; at: number }[] = res.data ?? []
+  const ops: { op: string; cell: string; at: number }[] = Array.isArray(res.data) ? res.data : []
   if (ops.length === 0) {
     console.log('[tile] (no history)')
   } else {

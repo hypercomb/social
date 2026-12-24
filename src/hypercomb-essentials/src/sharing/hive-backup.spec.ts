@@ -2,7 +2,8 @@
 // recovery file. The seal and NIP-44 are the real ones (core's ciphers, nostr-tools): the point under test is that a
 // key which never lived in the browser opens what the browser's own key sealed.
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { sealAtom } from '@hypercomb/core'
 import {
   BACKUP_ROOT_KEY, backupCarrierBytes, backupHive, mintRecoveryKey, nip44FromSecret, parseBackupCarrier,
   openBackup, parseRecoveryFile, recoveryFileText, restoreHive, type BackupDeps, type RestoreDeps,
@@ -48,11 +49,12 @@ const makeWorld = async () => {
     // A flat heap: an atom already held is not sent again (host-sync's HEAD).
     upload: host => async (atoms, onSent) => {
       let done = 0
+      let sent = 0
       for (const [sig, bytes] of atoms) {
-        if (!hosts[host]!.bytes.has(sig)) { hosts[host]!.bytes.set(sig, bytes); hosts[host]!.puts++ }
+        if (!hosts[host]!.bytes.has(sig)) { hosts[host]!.bytes.set(sig, bytes); hosts[host]!.puts++; sent++ }
         onSent?.(++done, atoms.size)
       }
-      return { ok: true }
+      return { ok: true, sent, held: atoms.size - sent }
     },
     setRoot: async (host, key, sig) => { hosts[host]!.roots[key] = sig; return { ok: true } },
     now: () => clock++,
@@ -95,6 +97,9 @@ describe('a backup says where it is', () => {
     const sent = seen.filter(p => p.step === 'sending' && p.place === 'one.example')
     expect(sent.at(-1)).toMatchObject({ done: sent.at(-1)!.total })
     expect(sent.at(-1)!.total).toBeGreaterThan(3)
+    // Sealing counts from none to every atom too: the carrier, the root, the note and the picture.
+    const sealing = seen.filter(p => p.step === 'sealing' && p.place === 'one.example')
+    expect([sealing[0], sealing.at(-1)]).toMatchObject([{ done: 0, total: 4 }, { done: 4, total: 4 }])
   })
 })
 
@@ -139,10 +144,12 @@ describe('a host backup of the whole hive', () => {
     const nextHead = await signBytes(nextRoot)
     world.local.set(addedSig, added).set(nextHead, nextRoot)
     world.setSeal(nextHead)
-    await backupHive(world.backup())
+    const next = await backupHive(world.backup())
 
     // New: the added note, the new root, the carrier, the door and the envelope. The picture and old note are not sent.
     expect(world.hosts['one.example']!.puts - first).toBe(5)
+    // And the result says so, place by place: five sent, the picture and the old note already there.
+    expect(next.ok && next.places.find(place => place.name === 'one.example')).toEqual({ name: 'one.example', sent: 5, held: 2 })
     expect(world.hosts['one.example']!.roots[BACKUP_ROOT_KEY]).not.toBe(firstEnvelope)
     const { store, deps } = world.cleared()
     expect(await restoreHive(world.file(), deps)).toMatchObject({ ok: true, head: nextHead })
@@ -236,6 +243,53 @@ describe('what a backup refuses', () => {
   })
 })
 
+describe('a backup on a busy machine', () => {
+  it('seals and opens many atoms at once, so the waits overlap instead of adding up', async () => {
+    // Every atom is several trips to the platform's crypto and, on a restore, a fetch from the host. One atom at a time,
+    // the hive past the ceiling above took fifteen seconds alone and ran out its four minutes on a busy runner: the
+    // waits added up. This holds the overlap itself, which no timing can hold steadily.
+    const world = await makeWorld()
+    const notes = await Promise.all(Array.from({ length: 40 }, async (_, i) => {
+      const bytes = enc(`lane note ${i}`)
+      const sig = await signBytes(bytes)
+      world.local.set(sig, bytes)
+      return sig
+    }))
+    const root = enc(JSON.stringify({ name: '', notes }))
+    const rootSig = await signBytes(root)
+    world.local.set(rootSig, root)
+    world.setSeal(rootSig)
+
+    let hashing = 0
+    let mostHashing = 0
+    const digest = crypto.subtle.digest.bind(crypto.subtle)
+    const spy = vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (...args: Parameters<SubtleCrypto['digest']>) => {
+      mostHashing = Math.max(mostHashing, ++hashing)
+      try { return await digest(...args) } finally { hashing-- }
+    })
+    try {
+      expect(await backupHive(world.backup({ hosts: async () => ['one.example'] }))).toMatchObject({ ok: true })
+    } finally { spy.mockRestore() }
+    expect(mostHashing).toBeGreaterThan(1)
+
+    let fetching = 0
+    let mostFetching = 0
+    const { store, deps } = world.cleared()
+    const restored = await restoreHive(world.file(), {
+      ...deps,
+      fetcher: host => async sig => {
+        mostFetching = Math.max(mostFetching, ++fetching)
+        // A host answers later, never in the same breath.
+        await Promise.resolve()
+        try { return world.hosts[host]?.bytes.get(sig) ?? null } finally { fetching-- }
+      },
+    })
+    expect(restored).toMatchObject({ ok: true, head: rootSig })
+    expect(store.size).toBe(41)
+    expect(mostFetching).toBeGreaterThan(1)
+  })
+})
+
 describe('what a restore refuses', () => {
   it('does not open with a different recovery key', async () => {
     const world = await makeWorld()
@@ -262,6 +316,46 @@ describe('what a restore refuses', () => {
     const restored = await restoreHive(world.file(), deps)
     expect(restored.ok).toBe(false)
     expect(store.size).toBe(0)
+  })
+
+  it('passes over a host that refuses one read while others are in flight, writes nothing from it, and opens from the next', async () => {
+    // A host answers a 429 or drops a request now and then, and the fetcher says null for it (sealed-publish.ts
+    // hostFetcher). Many reads are in flight at once; the one refusal still ends that host's read whole.
+    const world = await makeWorld()
+    const notes = await Promise.all(Array.from({ length: 40 }, async (_, i) => {
+      const bytes = enc(`refused read note ${i}`)
+      const sig = await signBytes(bytes)
+      world.local.set(sig, bytes)
+      return { sig, bytes }
+    }))
+    const root = enc(JSON.stringify({ name: '', notes: notes.map(note => note.sig) }))
+    const rootSig = await signBytes(root)
+    world.local.set(rootSig, root)
+    world.setSeal(rootSig)
+    expect(await backupHive(world.backup())).toMatchObject({ ok: true, hosts: ['one.example', 'two.example'] })
+
+    // Sealing is convergent, so the sixth note's ciphertext is known here: one.example will not serve it.
+    const refused = await signBytes((await sealAtom(notes[5]!.bytes)).bytes)
+    expect(world.hosts['one.example']!.bytes.has(refused)).toBe(true)
+    let readsOfOne = 0
+    let puts = 0
+    const { store, deps } = world.cleared()
+    const restored = await restoreHive(world.file(), {
+      ...deps,
+      fetcher: host => async sig => {
+        if (host === 'one.example') readsOfOne++
+        // A host answers later, never in the same breath.
+        await Promise.resolve()
+        return host === 'one.example' && sig === refused ? null : world.hosts[host]?.bytes.get(sig) ?? null
+      },
+      put: async (sig, bytes) => { puts++; store.set(sig, bytes); return true },
+    })
+    expect(restored).toMatchObject({ ok: true, head: rootSig, host: 'two.example' })
+    // Everything written came from two.example, each atom once: the root and the forty notes.
+    expect(puts).toBe(41)
+    expect(store.size).toBe(41)
+    // one.example's read ended at the refusal: its envelope, door and carrier, and fewer than its forty-one atoms.
+    expect(readsOfOne).toBeLessThan(3 + 41)
   })
 
   it('says no backup when the hosts name none, and which hosts could not be read', async () => {
@@ -336,9 +430,14 @@ describe('a backup kept in a folder', () => {
     expect(first).toMatchObject({ ok: true, hosts: ['one.example', 'two.example'], folder: 'Backups' })
     const firstWrites = folder.writes()
 
-    await backupHive(withFolder())
+    const second = await backupHive(withFolder())
     // Same hive: the atoms are the same files; only the carrier, door, envelope and index are new.
     expect(folder.writes() - firstWrites).toBeLessThanOrEqual(4)
+    // The folder counts what it skipped: every sealed atom already there, only the new carrier, door and envelope sent.
+    const kept = second.ok ? second.places.find(place => place.name === 'Backups') : null
+    expect(kept?.sent).toBeLessThanOrEqual(3)
+    expect((kept?.sent ?? 0) + (kept?.held ?? 0)).toBe(second.ok ? second.atoms + 2 : -1)
+    expect(kept?.held).toBeGreaterThan(0)
   })
 
   it('names nothing for another key', async () => {

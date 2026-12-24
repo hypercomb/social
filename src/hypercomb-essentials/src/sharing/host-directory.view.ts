@@ -2242,8 +2242,17 @@ export class HostDirectoryElement extends HTMLElement {
       bar.append(glyph('updatesIcon', 'hd-updates-glyph'), make('span', 'hd-updates-text', t('hosts.updated', 'Update finished — you are running the new version')))
       section.append(bar)
     }
+    // WHY NOTHING PRESSES, SAID ON THE SURFACE (jwize, 2026-12-09: "There's some
+    // light bulbs that don't do anything. There's some grayed out menu items that
+    // don't do anything"). The same reasons, in the same order, the one switch rule
+    // gives each light (switchRefusal, package-switch.ts): runs from source, no
+    // tool here that runs packages, nothing installed.
+    const fromSource = t('hosts.from-source', 'This shell loads its packages from source, so turning them on or off and picking revisions happens on a hive.')
+    if (!reach) {
+      section.append(make('p', 'hd-note', runsSource() ? fromSource : t('hosts.no-install', 'Nothing here switches on this shell: it has not loaded the tool that runs packages. The lights say what runs; they do not press.')))
+    }
     if (reach && !trunk) {
-      section.append(make('p', 'hd-note', t('hosts.from-source', 'This shell loads its packages from source, so turning them on or off and picking revisions happens on a hive.')))
+      section.append(make('p', 'hd-note', runsSource() ? fromSource : t('packages.switch-no-trunk', 'Nothing is installed here, so there is nothing to switch')))
     }
     if (this.#error) {
       const err = make('p', 'hd-error', this.#error)
@@ -2322,17 +2331,21 @@ export class HostDirectoryElement extends HTMLElement {
       try { home = zoneOf(localStorage.getItem(OWN_HOST_KEY) ?? '') } catch { home = '' }
       const acts = make('div', 'hd-package-acts')
       if (home) {
-        const serve = button('hd-primary', t('hosts.package.serve', 'Use as the root of {host}', { host: home }), t('hosts.package.serve-tip', 'Send every file of {name} to {host}, then name it there as install:{name} under your key', { name: saved.name, host: home }))
+        const serve = button('hd-primary', t('hosts.package.serve', 'Serve from {host} as {name}', { name: saved.name, host: home }), t('hosts.package.serve-tip', 'Send every file of {name} to {host}, then name it there as install:{name} under your key', { name: saved.name, host: home }))
         serve.disabled = !!this.#busy
         serve.addEventListener('click', () => { void this.#servePackage(home) })
         acts.append(serve)
       } else {
-        acts.append(make('span', 'hd-note', t('hosts.package.no-home', 'Name your Home Domain to use it as the root of that host.')))
+        acts.append(make('span', 'hd-note', t('hosts.package.no-home', 'Name your Home Domain to serve it from there.')))
       }
       const done = button('hd-quiet', t('hosts.package.done', 'Done'))
       done.addEventListener('click', () => { this.#saved = null; this.#packageNote = null; this.#renderBody() })
       acts.append(done)
       block.append(acts)
+      // SERVING NAMES A PACKAGE, and the name decides where it runs (blossom-worker): sitePackage reads
+      // `install:<name>` for the published place <name>, and a front door that lists `packages` opens the one
+      // named `desktop` (frontDoorPackages). The press used to read "Use as the root of {host}" for any name.
+      if (home) block.append(make('p', 'hd-note', t('hosts.package.serve-where', 'It runs at {name}.{host} once a creation named {name} is published there. {host} itself opens the one served as desktop, if it is set up to offer packages.', { name: saved.name, host: home })))
     }
     if (this.#packageNote) {
       const note = make('p', this.#packageNote.bad ? 'hd-error' : 'hd-note hd-package-ok', this.#packageNote.text)
@@ -3404,10 +3417,13 @@ export class HostDirectoryElement extends HTMLElement {
       item('updateIcon', t('hosts.update-newest', 'Update {name} to the newest', { name: row.path }), () => { void this.#takeUpdate(row) }, !acts || !recursive || !!this.#busy, '', true)
     }
     // On a root domain a package is on or off; its revisions are picked on a subdomain.
-    if (this.#revisionsHere) item('revisionsIcon', t('hosts.revisions.pick', 'Pick a revision…'), () => { void this.#openRevisions(row.path) }, !recursive)
+    if (this.#revisionsHere && recursive) item('revisionsIcon', t('hosts.revisions.pick', 'Pick a revision…'), () => { void this.#openRevisions(row.path) })
     item('codeIcon', t('hosts.code.look', 'Look at the code'), () => this.#lookAtCode(k, row, model[k]!.rows.map(candidate => candidate.path)))
     const look = this.#lookFor(row.path)
     if (look) item('visitIcon', t('hosts.look.open', 'Open its view'), () => look.openLook(row.path))
+
+    // A shaded item says why where it can be read: a disabled button's title never shows on touch.
+    if (blocked && reason) menu.append(make('p', 'hd-menu-why', reason))
 
     this.#arriving(`menu:${path}`, menu)
     panel.append(menu)
@@ -4828,6 +4844,7 @@ ${S} .hd-menu-item .hd-glyph{color:var(--hd-ink-quiet);}
 ${S} .hd-menu-item:hover:not(:disabled){background:var(--hd-wash-strong);}
 ${S} .hd-menu-item:hover:not(:disabled) .hd-glyph{color:var(--hc-window-accent);}
 ${S} .hd-menu-item:disabled{cursor:default;opacity:.45;}
+${S} .hd-menu-why{order:-1;max-width:17rem;margin:0;padding:.4em .7em .5em;font-size:.8em;line-height:1.45;color:var(--hd-ink-quiet);}
 ${S} .hd-menu-item.accent,${S} .hd-menu-item.accent .hd-glyph{color:var(--hc-window-accent);}
 ${S} .hd-pkg-words{display:flex;flex-direction:column;gap:.1em;min-width:0;}
 ${S} .hd-pkg-about{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8em;color:var(--hd-ink-quiet);}

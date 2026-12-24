@@ -271,7 +271,11 @@ const boot = async (): Promise<void> => {
   // into the packed store is not fully present in the flat layout, and
   // booting on it would silently build atop a partial hive. It renders its
   // own explanation and seals storage.
-  if (await packedStoreBlocksBoot(await Store.poolSignature(PACKED_STORE_MEANING))) return
+  if (await packedStoreBlocksBoot(await Store.poolSignature(PACKED_STORE_MEANING))) {
+    // Its explanation is not left under a front page index.html drew early (bootstrap/early-front.ts).
+    document.getElementById('hc-front')?.remove()
+    return
+  }
 
   // THE VISITOR'S LANGUAGE (locales.ts), asked for now so it loads beside the
   // bootstrap: the first page the bootstrap draws is in it. English loads nothing.

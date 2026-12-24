@@ -12,6 +12,35 @@ const text = (source: string): string => formatMessage(source).text
 const tags = (markup: string): string[] => [...new Set(Array.from(markup.matchAll(/<\/?([a-z0-9]+)/gi), m => m[1]!.toLowerCase()))].sort()
 const ALLOWED_TAGS = new Set(['a', 'blockquote', 'br', 'code', 'em', 'h1', 'h2', 'li', 'ol', 'p', 'strong', 'ul'])
 
+// A speed claim here is a multiple of a baseline timed in the same test, never a number of
+// milliseconds, which a loaded CI runner breaks without any code changing.
+
+/** The fastest of `tries` timings of `run`, in ms: the one least disturbed by whatever else the machine was doing. */
+const fastest = (run: () => unknown, tries = 2): number => {
+  let best = Infinity
+  for (let i = 0; i < tries; i++) {
+    const started = performance.now()
+    run()
+    best = Math.min(best, performance.now() - started)
+  }
+  return best
+}
+
+/**
+ * The fastest timing of `run`, tried until one comes in under `budget` ms (at most `tries`). A busy
+ * machine can disturb any one timing, so a try that misses is tried again; a slower algorithm misses
+ * on every try, as noise only ever adds time.
+ */
+const timedWithin = (run: () => unknown, budget: number, tries = 3): number => {
+  let best = Infinity
+  for (let i = 0; i < tries && best >= budget; i++) {
+    const started = performance.now()
+    run()
+    best = Math.min(best, performance.now() - started)
+  }
+  return best
+}
+
 describe('paragraphs and line breaks', () => {
   it('makes a paragraph per blank-line gap and keeps single line breaks', () => {
     expect(html('one\ntwo\n\nthree')).toBe('<p>one<br>two</p>\n<p>three</p>')
@@ -154,7 +183,7 @@ describe('hostile input', () => {
     expect(out).toContain('&amp;lt;script&amp;gt;')
   })
 
-  it('finishes fast on a megabyte of nested and unbalanced marks', () => {
+  it('finishes a megabyte of nested and unbalanced marks in a few times what ordinary writing of that length costs', () => {
     const MB = 1024 * 1024
     const cases = [
       '**_'.repeat(MB / 3) + 'x' + '_**'.repeat(MB / 3),
@@ -171,14 +200,22 @@ describe('hostile input', () => {
       Array.from({ length: MB / 4 }, (_, i) => (i % 2 ? '- x' : '1. y')).join('\n'),
       ' '.repeat(MB) + 'x',
     ]
+    // Weighed against ordinary writing — a line with bold and italic, over and over — formatted here,
+    // per character, never against the clock: a loaded CI runner slows both alike. Each case costs at
+    // most a few times its length of ordinary writing (alternating list items, the dearest, ≈8×); a mark
+    // that scanned ahead again for every opener would cost its whole length per opener.
+    const line = 'Thanks for the plans, **all of them** look good to me and _the second_ most of all.\n'
+    const ordinary = line.repeat(Math.ceil(MB / line.length))
+    const perCharacter = fastest(() => formatMessage(ordinary)) / ordinary.length
     for (const source of cases) {
-      const started = performance.now()
-      const out = formatMessage(source)
-      expect(performance.now() - started).toBeLessThan(2000)
-      expect(typeof out.html).toBe('string')
-      expect(typeof out.text).toBe('string')
+      const budget = 30 * perCharacter * source.length
+      let out: ReturnType<typeof formatMessage> | undefined
+      const took = timedWithin(() => { out = formatMessage(source) }, budget)
+      expect(took, `${JSON.stringify(source.slice(0, 12))}… in ${took.toFixed(0)} ms; as much ordinary writing in ${(perCharacter * source.length).toFixed(0)} ms`).toBeLessThan(budget)
+      expect(typeof out?.html).toBe('string')
+      expect(typeof out?.text).toBe('string')
     }
-  })
+  }, 30_000) // thirteen megabytes formatted, twice and more: a hang guard of its own, apart from vitest.config.ts's 20 s, as what is claimed is the ratio
 
   it('stops nesting quotes at a fixed depth, keeping the rest as text', () => {
     const out = html('> '.repeat(20) + 'deep')

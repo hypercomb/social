@@ -117,7 +117,7 @@ export class LanguageQueenBee extends QueenBee {
   override examples = [
     { input: '/language ja', result: 'UI switches to Japanese' },
     { input: '/language sync ja', result: 'Heals the Japanese UI with catalogs the hosts you follow publish' },
-    { input: '/language offer ja @example.com', result: 'Your own Japanese translations become a signed catalog on example.com' },
+    { input: '/language offer ja @yourdomain.com', result: 'Your own Japanese translations become a signed catalog on yourdomain.com' },
   ]
   override machine = {
     forms: 'language | language <locale>',

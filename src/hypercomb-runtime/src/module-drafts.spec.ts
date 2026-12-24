@@ -47,6 +47,10 @@ const world = async () => {
     picks: () => picks,
     apply: async (t, admitted, next) => { applied.push({ trunk: t, admitted, picks: next }); picks = next; return { ok: true } },
     now: () => 1_700_000_000_000,
+    // Nothing here commits: no pool to publish into, nothing turned off.
+    pool: async () => null,
+    off: () => new Set<string>(),
+    setOff: () => {},
   }
   return { heap, bees, beeSig, solomon, games, trunk, deps, applied, picksNow: () => picks }
 }
@@ -744,6 +748,10 @@ const depWorld = async () => {
     picks: () => picks,
     apply: async (t, admitted, next) => { acts.push('apply'); applied.push({ trunk: t, admitted, picks: next }); picks = next; return { ok: true } },
     now: () => 1_700_000_000_000,
+    // Nothing here commits: no pool to publish into, nothing turned off.
+    pool: async () => null,
+    off: () => new Set<string>(),
+    setOff: () => {},
     ...brood.deps,
   }
   // Every act, the brood's own among them, in one list.

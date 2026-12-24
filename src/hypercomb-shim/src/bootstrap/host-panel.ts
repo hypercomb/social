@@ -23,6 +23,7 @@ import { say as sayInLanguage } from '@hypercomb/runtime/root-screen'
 import { deskAnswers, openHostsDesk, showHostsDoor } from './hosts-door'
 import { debuggerPackage } from './debugger-package'
 import { acquire, installPackage, installedPackageSig, type HostPackage, type InstallOutcome, type InstallPhase } from './replicate'
+import { dropEarlyFront } from './early-front'
 import { frontDoorOf, readWelcome, type FrontDoor, type Welcome, type WelcomeLink } from './welcome'
 import { pictureOrigins, tilePicture } from './tile-picture'
 import { SHOWCASE_STYLE, doorOrigin, matchesDomain, readLedger, readLedgerAt, readPeerLedger, rootZones, searchTerms, showcase,
@@ -32,6 +33,7 @@ import { allowInvite, captureDeviceInvite, dropInvite, heldInvite } from './devi
 import { deviceOwner, eitherOwner } from './device-owner'
 import { readZoneOwners } from './showcase-record'
 import { readDetails } from './item-details'
+import { readMeeting } from './meeting-row'
 import { branchView } from './branch-view'
 import { beesOnDisk, MANAGE_LEAVE_HREF, manageRecord, siteDoorZone, type ManageRecord } from './manage-record'
 import { showManagedKey } from './managed-key'
@@ -587,6 +589,8 @@ class HostPanelElement extends HTMLElement {
     document.removeEventListener('visibilitychange', this.#refreshOnReturn)
     this.#nativeUnlisten?.()
     this.#nativeUnlisten = null
+    // The front page goes with the console it stands for; a console only moved keeps it.
+    queueMicrotask(() => { if (!this.isConnected) dropEarlyFront() })
   }
 
   async #listenNativeReview(): Promise<void> {
@@ -667,6 +671,7 @@ class HostPanelElement extends HTMLElement {
     // first visit it installs the host's package and goes straight to the card.
     const managed = manageRecord()
     if (managed) {
+      dropEarlyFront()
       // THE PAGE'S OWN KEY (managed-key.ts): the invite this page was opened
       // with, or the one line that gets one, in a corner of its own — it stays
       // when this card gives the page to the package's surfaces.
@@ -721,6 +726,7 @@ class HostPanelElement extends HTMLElement {
     const filesSection = this.#filesOpener(zones)
     this.#showFiles = null
     if (selecting) {
+      dropEarlyFront()
       this.#showcaseRefresh = null
       const [identity, ...doorLinks] = this.#frontDoor(door)
       panel.append(identity, ...doorLinks)
@@ -749,6 +755,7 @@ class HostPanelElement extends HTMLElement {
         readLedgerAt,
         // What is said about an item: its details pool, read where its owners' index and its own site are.
         readDetails,
+        readMeeting,
         // The hive beside this page signs when there is one; else this browser's own key, when it took its
         // owner's invite (device-owner.ts) — a phone, where no hive runs.
         // It signs where this domain's visitors read the index (device-owner.ts indexHomeFor): the ledger names

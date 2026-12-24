@@ -1198,7 +1198,7 @@ describe('readZoneOwners — how far a read got', () => {
   const owner = getPublicKey(secret)
   const zone = 'hypercomb.com'
   const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
-  const hash = async (data: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(b => b.toString(16).padStart(2, '0')).join('')
+  const hash = async (data: Uint8Array<ArrayBuffer>) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(b => b.toString(16).padStart(2, '0')).join('')
   const serve = async (atom: { zone?: string } | null, sigOverride?: string) => {
     const body = atom ? bytes({ kind: 'host:showcase', zone, items: [{ pubkey: owner, lineage: 'dylan' }], domains: [], ...atom }) : null
     const atomSig = sigOverride ?? (body ? await hash(body) : sig('e'))
@@ -1364,7 +1364,7 @@ describe('readZoneOwners — every owner counts', () => {
   const secretA = generateSecretKey(), secretB = generateSecretKey()
   const A = getPublicKey(secretA), B = getPublicKey(secretB)
   const zone = 'hypercomb.com'
-  const hash = async (data: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(b => b.toString(16).padStart(2, '0')).join('')
+  const hash = async (data: Uint8Array<ArrayBuffer>) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(b => b.toString(16).padStart(2, '0')).join('')
   const run = async (answers: Record<string, 'ok' | 'down' | 'missing'>) => {
     const indexes = await hash(new TextEncoder().encode('hive:indexes'))
     const index = (secret: Uint8Array) => finalizeEvent({ kind: 30564, created_at: 1, tags: [], content: JSON.stringify({ v: 1, roots: {}, doors: { dylan: [zone] } }) }, secret)
@@ -2477,13 +2477,14 @@ describe('a staged presentation is the root, on a phone and on a desktop (jwize 
     try { run() } finally { vi.unstubAllGlobals() }
   }
 
-  it('shows the name, the line and the published hive in place, and no search button', () => {
+  it('shows the published hive in place, edge to edge: no name bar, no search button', () => {
     let hero!: HTMLElement
     phone(() => { hero = draw({ presentation: 'https://protocol.hypercomb.com/' }).hero })
     const front = hero.querySelector('.front') as HTMLElement
     expect(front.hidden).toBe(false)
-    expect(front.querySelector('h1')?.textContent).toBe('hypercomb')
-    expect(front.querySelector('.front-words p')?.textContent).toBe('an open protocol for humanity')
+    // EDGE TO EDGE (jwize 2026-12-19): the presentation alone, the name kept as the frame's title.
+    expect(front.children.length).toBe(1)
+    expect(front.querySelector('h1')).toBeNull()
     const frame = front.querySelector('iframe') as HTMLIFrameElement
     expect(frame.getAttribute('src')).toBe('https://protocol.hypercomb.com/')
     expect(frame.title).toBe('hypercomb: an open protocol for humanity')
@@ -2491,6 +2492,26 @@ describe('a staged presentation is the root, on a phone and on a desktop (jwize 
     // NO SEARCH BUTTON (jwize 2026-11-11): the root is the presentation alone.
     expect(front.querySelector('button')).toBeNull()
     expect(hero.querySelector('.front-back')).toBeNull()
+  })
+
+  it('leaves the page index.html already drew standing, and takes down one that is not its presentation', () => {
+    const early = (src: string): HTMLIFrameElement => {
+      const frame = document.createElement('iframe')
+      frame.id = 'hc-front'
+      frame.setAttribute('src', src)
+      document.body.append(frame)
+      return frame
+    }
+    const own = early('https://hypercomb.com/reach/')
+    // Not drawn twice, and never moved: moving a frame starts it again.
+    expect(draw({ presentation: 'https://hypercomb.com/reach/' }).hero.querySelector('.front')).toBeNull()
+    expect(own.parentElement).toBe(document.body)
+    expect(own.title).toBe('hypercomb: an open protocol for humanity')
+    expect(draw({ presentation: 'https://protocol.hypercomb.com/' }).hero.querySelector('.front iframe')).not.toBeNull()
+    expect(own.isConnected).toBe(false)
+    const left = early('https://hypercomb.com/reach/')
+    draw()
+    expect(left.isConnected).toBe(false)
   })
 
   it('is there on a desktop too, and a host that stages no presentation is the search and the tiles', () => {

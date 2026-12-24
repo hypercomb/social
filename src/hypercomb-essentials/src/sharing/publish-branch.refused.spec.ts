@@ -90,7 +90,7 @@ let edition = 0
 
 type Result = { ok: boolean; failure?: string; reason?: string; refused?: { host: string; state: string; reason: string } }
 let publishBranch: (segments: readonly string[]) => Promise<Result>
-let hostCurrentBranch: () => Promise<void>
+let hostCurrentBranch: typeof import('./host-gesture.js').hostCurrentBranch
 
 const node = (put: () => Response) => {
   const fetch = vi.fn(async (_input: string, init?: RequestInit): Promise<Response> =>

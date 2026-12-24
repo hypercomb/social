@@ -93,7 +93,7 @@ export class KeysQueenBee extends QueenBee {
   override options = ['allow', 'accept <link>', 'off <place>']
   override examples = [
     { input: '/keys', result: 'Who publishes for you, and which place this is' },
-    { input: '/keys allow example.org', result: 'A link to open at example.org — good for ten minutes' },
+    { input: '/keys allow yourdomain.com', result: 'A link to open at yourdomain.com — good for ten minutes' },
     { input: '/keys accept <link>', result: 'This place publishes for the participant who sent the link' },
     { input: '/keys off desktop', result: 'The place named desktop no longer publishes for you' },
   ]

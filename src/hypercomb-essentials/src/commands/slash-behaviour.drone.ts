@@ -1154,7 +1154,7 @@ class DomainProvider implements SlashBehaviourProvider {
       description: queen?.description ?? 'Claim a domain with one word, or add, remove, or list mesh relay domains',
       descriptionKey: 'slash.domain',
       options: [...(queen?.options ?? ['claim <domain> [@<host>]', '<ws:// or wss:// url>', 'remove <url>', 'list', 'clear'])],
-      examples: queen?.examples ?? [{ input: '/domain claim example.org', result: 'Claims the domain: set the two nameservers it names at your registrar' }],
+      examples: queen?.examples ?? [{ input: '/domain claim yourdomain.com', result: 'Claims the domain: set the two nameservers it names at your registrar' }],
     }]
   }
 

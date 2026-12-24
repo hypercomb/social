@@ -110,7 +110,7 @@ describe('typed artifacts over immutable HTTP', () => {
   })
 
   it('asks a learned publisher once across a burst of unattributed misses', async () => {
-    const fetchMock = vi.fn(async () => new Response('', { status: 404 }))
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response('', { status: 404 }))
     vi.stubGlobal('fetch', fetchMock)
     const broker = new ContentBrokerDrone()
     broker.noteDomain('publisher.example')

@@ -46,7 +46,7 @@ describe('authors are shown unless a game asks to hide them', () => {
   it('lists the room and turns a person off without turning the others', () => {
     const ana = 'a'.repeat(64)
     const ben = 'b'.repeat(64)
-    ;(window as unknown as { ioc: { get: (key: string) => unknown } }).ioc = {
+    ;(window as unknown as { ioc: unknown }).ioc = {
       get: (key: string) => key.endsWith('SwarmDrone')
         ? { participantsInZone: () => [ana, ben] }
         : undefined,

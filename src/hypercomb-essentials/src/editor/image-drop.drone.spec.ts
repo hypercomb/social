@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const intake = vi.hoisted(() => ({
-  swap: vi.fn(async () => ({ replaced: true, held: 0 })),
+  swap: vi.fn(async (_segments: readonly string[], _cell: string, _blobs: Blob[]) => ({ replaced: true, held: 0 })),
   announce: vi.fn(),
 }))
 const armed = vi.hoisted(() => ({ arm: vi.fn(async () => {}) }))
@@ -79,7 +79,7 @@ describe('dropping a picture on a tile', () => {
   it('passes every picture in the drop, in order', async () => {
     document.body.dispatchEvent(dropFiles([picture('one.png'), picture('two.png')]))
     await vi.waitFor(() => expect(intake.swap).toHaveBeenCalled())
-    const blobs = intake.swap.mock.calls[0]?.[2] as Blob[]
+    const blobs = intake.swap.mock.calls[0]?.[2]
     expect(blobs).toHaveLength(2)
     expect(armed.arm).not.toHaveBeenCalled()
   })

@@ -154,6 +154,18 @@ describe('entering it', () => {
     expect(again.deps.choose).not.toHaveBeenCalled()
   })
 
+  it('asks nothing over a front page that is a staged presentation, and still asks where there is none', async () => {
+    const shown = world()
+    let asked = 0
+    const choose = async (): Promise<string | null> => { asked += 1; return null }
+    expect(await enterDefault({ ...shown.deps, choose, presents: async () => true })).toBe('not-now')
+    expect(asked).toBe(0)
+    expect(await enterDefault({ ...world().deps, choose, presents: async () => false })).toBe('declined')
+    // A card that cannot be read is no presentation: the question stands as before.
+    expect(await enterDefault({ ...world().deps, choose, presents: async () => { throw new Error('offline') } })).toBe('declined')
+    expect(asked).toBe(2)
+  })
+
   it('leaves the front page alone on a host that names neither entrance', async () => {
     const w = world({ offers: [offer(OTHER, 'essentials')] })
     expect(await enterDefault(w.deps)).toBe('no-default')

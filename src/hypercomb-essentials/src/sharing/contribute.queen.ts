@@ -23,7 +23,7 @@ export class ContributeQueenBee extends QueenBee {
   override options = ['', '<value>, <value>, ...', '[<value>, ...] @<host>']
   override examples = [
     { input: 'contribute', result: 'The names of the tiles under this one become a list for it, on the branch\'s host' },
-    { input: 'contribute soup, bread @example.com', result: 'Those values become a list for this tile on example.com, under your key' },
+    { input: 'contribute soup, bread @yourdomain.com', result: 'Those values become a list for this tile on yourdomain.com, under your key' },
   ]
   override machine = {
     forms: 'contribute [<value>, ...] [@<host>]',

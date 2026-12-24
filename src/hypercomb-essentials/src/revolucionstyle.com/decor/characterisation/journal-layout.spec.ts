@@ -52,9 +52,12 @@
 // that the box is inside the scroll's spot in a hand that follows its lines
 // where it is not brought, and that a page brought near lies on the surface.
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootToday, type Journal } from './today.test.js'
 import { World, settle, type FakeStage, type Size } from './world.test.js'
+
+// The desk itself is pinned here, not the pages over it (D-49).
+vi.mock('../scene/seams/pages.js', async load => (await import('./desk-seen.test.js')).deskSeen(load))
 
 const JOURNAL = ['cigar-journal']
 const SEALS = ['humidor', 'flavour', 'strength', 'wrapper', 'vitola', 'burn', 'draw', 'pairing']
@@ -374,13 +377,12 @@ describe('the writing box', () => {
     onSurface(world, { width: 1440, height: 900 })
   })
 
-  it('on a phone the page is written on in large type beside the rail, and what was written is on it when put down (D-47)', async () => {
+  it('on a phone the page is written on in large type over all of it, and what was written is on it when put down (D-47)', async () => {
     const { world, stage } = await sceneAt({ width: 375, height: 812 }, { width: 324, height: 44 })
     stage.press('scroll', 'write')
     await settle()
     const box = pageBox(world)!
-    const rail = world.host!.querySelector<HTMLElement>('.hc-journal-pages-edit .hc-journal-writing-rail')
-    expect(rail, 'no rail beside the page').toBeTruthy()
+    expect(world.host!.querySelectorAll('.hc-journal-pages-icon'), 'buttons beside the page').toHaveLength(0)
     box.value = 'Padron 1964'
     box.blur()
     await settle()

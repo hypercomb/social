@@ -655,7 +655,7 @@ describe('the profile word', () => {
       atoms.set(sha(note), note)
       const before = atoms.size
       const shipped = heap.size
-      expect((await say('@nobody about follow me')).message).toBe('nobody is not a host name — put @<domain> right after profile, like profile @example.com.')
+      expect((await say('@nobody about follow me')).message).toBe('nobody is not a host name — put @<domain> right after profile, like profile @yourdomain.com.')
       expect((await say('name Jaime Wize')).message).toContain('A name is lowercase letters')
       expect((await say('name jwize @localhost:4250')).message).toContain('For another host, put it first: profile @<host> name <name>.')
       expect((await say(`about ${'y'.repeat(281)}`)).message).toBe('A profile about is at most 280 characters.')
@@ -681,7 +681,7 @@ describe('the profile word', () => {
       try {
         expect(await say('name jwize')).toEqual({
           type: 'warning',
-          message: 'Your profile was NOT published: no host is named — put one first, like profile @example.com name <name>',
+          message: 'Your profile was NOT published: no host is named — put one first, like profile @yourdomain.com name <name>',
         })
         expect(asked).toEqual([])
         expect(heap.size).toBe(shipped)

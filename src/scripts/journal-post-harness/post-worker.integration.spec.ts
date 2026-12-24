@@ -141,7 +141,13 @@ const putOn = (key: string): void => {
   page()!.querySelector<HTMLButtonElement>(`.hc-parts-offer[data-part="${key}"]`)!.click()
   page()!.querySelector<HTMLButtonElement>('.hc-parts-add')!.click()
 }
-const postPress = (): HTMLButtonElement => page()!.querySelectorAll<HTMLButtonElement>('.hc-jpost-actions button')[0]!
+/** The stamp the smoke is posted with (stamp-page.ts): the page has no post button of its own. */
+const stampPress = (): HTMLButtonElement => page()!.querySelector<HTMLButtonElement>('.hc-jstamp-press')!
+/** Post: the stamp pressed with its card up (the first press turns it up), as journal-post.drone.spec.ts does. */
+const postNow = (): void => {
+  if (stampPress().getAttribute('aria-expanded') !== 'true') stampPress().click()
+  stampPress().click()
+}
 
 describe('a phone posts a smoke to a room on the real worker', () => {
   it('posts in words through the page, reads the room back, and is refused in its own words once the room closes', async () => {
@@ -185,7 +191,7 @@ describe('a phone posts a smoke to a room on the real worker', () => {
     type(root.querySelector<HTMLInputElement>('input[data-aspect="moment"]')!, 'Evening, Patio')
     type(root.querySelector<HTMLTextAreaElement>('textarea')!, 'Cedar first, then cocoa.\nAn even burn.')
     root.querySelector<HTMLButtonElement>('[data-rating="overall"][data-mark="5"]')!.click()
-    postPress().click()
+    postNow()
     const host = new URL(worker.origin).host
     await waitFor(() => text('.hc-jpost-said') === `Posted to Friday at the lounge at ${host}.`, 'the post to land')
     await waitFor(() => text('.hc-jpost-card-yours') === 'Yours', 'the post to be read back as yours')
@@ -215,7 +221,7 @@ describe('a phone posts a smoke to a room on the real worker', () => {
 
     // THE FIRST PHONE changes its smoke: the page reads the room again and finds the other one of the same cigar.
     type(root.querySelector<HTMLTextAreaElement>('textarea')!, 'Cedar first, then cocoa.\nAn even burn, a long finish.')
-    postPress().click()
+    postNow()
     await waitFor(() => text('.hc-jpost-said') === `Your change is posted to Friday at the lounge at ${host}.`, 'the change to land')
     const sections = (): HTMLElement[] => [...page()!.querySelectorAll<HTMLElement>('.hc-jpost-section')]
     await waitFor(() => sections()[0]!.querySelectorAll('.hc-jpost-card').length === 2, 'two posts tonight')
@@ -226,7 +232,7 @@ describe('a phone posts a smoke to a room on the real worker', () => {
     const closed = await as(LEADER, () => m.flows.closeEntryPool({ pool, record: code.record, host: WORKER, page: WORKER, until }, deps))
     expect(closed).toEqual({ ok: true, proved: true })
     type(root.querySelector<HTMLTextAreaElement>('textarea')!, 'One more line.')
-    postPress().click()
+    postNow()
     await waitFor(() => text('.hc-jpost-said') === 'This one is closed, so your smoke was not posted.', 'the host\'s refusal')
     await waitFor(() => text('.hc-jpost-state') === 'This one is closed. Here is what was posted.', 'the closed room')
     expect(worker.refused, 'the worker reached nothing beyond loopback').toEqual([])
