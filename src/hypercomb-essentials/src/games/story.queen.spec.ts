@@ -171,21 +171,21 @@ describe('story list', () => {
   })
 })
 
-describe('the word speaks of Hexwright', () => {
-  it('names the game Hexwright and the hero Wren in everything it says', async () => {
+describe("the word speaks of Solomon's Kingdom", () => {
+  it("names the game Solomon's Kingdom and the hero Wren in everything it says", async () => {
     const queen = new StoryQueenBee()
-    expect(queen.description).toBe('A story add-on for Hexwright — a participant’s places and seats, plugged into the story')
+    expect(queen.description).toBe("A story add-on for Solomon's Kingdom — a participant’s places and seats, plugged into the story")
     resources.set(SIG, JSON.stringify(MOSSBACK_STORY))
     await queen.invoke(`plug ${SIG}`)
-    expect(logs.at(-1)).toMatch(/2 seats\. It stands the next time Hexwright opens\.$/)
+    expect(logs.at(-1)).toMatch(/2 seats\. It stands the next time Solomon's Kingdom opens\.$/)
     surface.readStories.mockResolvedValue([MOSSBACK_STORY])
     await queen.invoke('unplug mossback')
-    expect(logs.at(-1)).toContain('either way it counts the next time Hexwright opens.')
+    expect(logs.at(-1)).toContain("either way it counts the next time Solomon's Kingdom opens.")
     await queen.invoke('plug mossback')
-    expect(logs.at(-1)).toBe('“mossback” is plugged in again. It stands the next time Hexwright opens.')
+    expect(logs.at(-1)).toBe("“mossback” is plugged in again. It stands the next time Solomon's Kingdom opens.")
     creations.push({ id: SAVED, savedAt: 1, level: savedRoom() })
     await queen.invoke('room cccccccc island/mira')
-    expect(logs.at(-1)).toContain('It stands the next time Hexwright opens; walk in, and come back out with Escape.')
+    expect(logs.at(-1)).toContain("It stands the next time Solomon's Kingdom opens; walk in, and come back out with Escape.")
     creations.length = 0
     creations.push({ id: SAVED, savedAt: 1, level: { ...savedRoom(), player: { col: 99, row: 99 } } })
     await queen.invoke('room cccccccc island/mira')
