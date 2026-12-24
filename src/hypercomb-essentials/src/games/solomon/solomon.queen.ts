@@ -70,7 +70,7 @@ async function runGameWord(args: string, options: readonly string[]): Promise<vo
 export class HexwrightQueenBee extends QueenBee {
   readonly namespace = 'diamondcoreprocessor.com'
   readonly command = 'hexwright'
-  override description = 'Hexwright — lay and lift stone to climb the Tower, plus a level designer'
+  override description = "Solomon's Kingdom — lay and lift stone to climb the Tower, plus a level designer"
   override descriptionKey = 'slash.hexwright'
   override options = [...HEXWRIGHT_OPTIONS]
   override examples = [{ input: '/hexwright tower', result: 'Opens the Tower run' }]
@@ -87,7 +87,7 @@ export class HexwrightQueenBee extends QueenBee {
 export class SolomonQueenBee extends QueenBee {
   readonly namespace = 'diamondcoreprocessor.com'
   readonly command = 'solomon'
-  override description = 'Hexwright — the same game as /hexwright: clues, shrines, caverns, tile labyrinths and the Tower'
+  override description = "Solomon's Kingdom — clues, shrines, caverns, tile labyrinths and the Tower"
   override descriptionKey = 'slash.solomon'
   override options = [...SOLOMON_OPTIONS]
   override examples = [{ input: '/solomon design', result: 'Opens the level designer' }]

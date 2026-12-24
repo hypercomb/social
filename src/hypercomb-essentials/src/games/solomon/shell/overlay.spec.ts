@@ -341,6 +341,9 @@ describe('the path shell', () => {
     button(crumbs()[0]).click()
     frame()
     expect(crumbs()).toEqual(['The Sevenfold Valley'])
+    const visiblePlaces = document.querySelectorAll('.sol-adventure-place:not([hidden])')
+    expect(visiblePlaces).toHaveLength(1)
+    expect(visiblePlaces[0].querySelector('.sol-rpg-map')).not.toBeNull()
   })
 })
 

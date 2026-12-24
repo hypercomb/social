@@ -19,7 +19,7 @@ const LOFT_SUPPLIER: PartSupplier = {
 export class LoftPackDrone extends Drone {
   readonly namespace = 'diamondcoreprocessor.com'
 
-  public override description = 'Hexwright: The Clock Loft pack (the fourth storey of the Tower).'
+  public override description = "Solomon's Kingdom: The Clock Loft pack (the fourth storey of the Tower)."
 
   protected override sense = (): boolean => false
 

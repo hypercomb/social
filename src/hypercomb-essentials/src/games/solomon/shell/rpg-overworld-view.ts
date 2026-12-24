@@ -101,6 +101,7 @@ export class RpgOverworldView {
    *  cue so a message never fights a nearby target's own bubble for space. */
   #status: HTMLDivElement | null = null
   #areaMarkers = new Map<string, HTMLDivElement>()
+  #returnMarker: HTMLDivElement | null = null
   #dialog: HTMLDivElement | null = null
   #lastFocus: HTMLElement | null = null
   #places = new Map<string, HTMLButtonElement>()
@@ -117,6 +118,7 @@ export class RpgOverworldView {
   #speechLayer: HTMLDivElement | null = null
   readonly #bubbles = new Map<string, { place: WorldEncounter; bubble: HTMLDivElement }>()
   readonly #speech = new Map<string, WorldSpeech>()
+  #approachedShrine: string | null = null
   #askSerial = 0
   #notice = ''
   readonly #camera: IslandCamera = { x: 0, y: 0, width: 0, height: 0, tile: 32, dpr: 1 }
@@ -136,6 +138,7 @@ export class RpgOverworldView {
   restoreState(raw: unknown): void {
     this.closeDialog()
     this.#speech.clear()
+    this.#approachedShrine = null
     this.model.restoreState(raw)
     this.#notice = ''
     this.#region = this.model.regionAt()
@@ -192,7 +195,7 @@ export class RpgOverworldView {
     heading.append(journal); root.append(heading)
     const map = element('div', 'sol-rpg-map')
     this.#map = map
-    map.setAttribute('role', 'group'); map.setAttribute('aria-label', 'Island map. Move with arrow keys or W A S D; the view follows you. Approach a person or entrance, then press Enter or E, or click, to interact. Z raises the wand at the cell in front of you.')
+    map.setAttribute('role', 'group'); map.setAttribute('aria-label', 'Island map. Move with arrow keys or W A S D; the view follows you. Walk into a marked entrance to enter. Interact with nearby people and shrines for options. Z raises the wand at the cell in front of you.')
     const canvas = element('canvas', 'sol-rpg-canvas')
     canvas.setAttribute('aria-hidden', 'true')
     this.#ctx = canvasContext(canvas)
@@ -235,6 +238,14 @@ export class RpgOverworldView {
       marker.append(element('span', 'sol-rpg-area-label', area.name))
       marker.setAttribute('aria-hidden', 'true')
       this.#areaMarkers.set(area.id, marker); layer.append(marker)
+    }
+    if (this.model.hooks.onReturn) {
+      const back = element('div', 'sol-rpg-return')
+      back.textContent = 'Return'
+      back.setAttribute('role', 'img')
+      back.setAttribute('aria-label', 'Walk here to return through the entrance')
+      this.#returnMarker = back
+      layer.append(back)
     }
     this.#player = element('canvas', 'sol-rpg-player')
     this.#player.width = 64; this.#player.height = 96
@@ -282,7 +293,10 @@ export class RpgOverworldView {
     const beforeX = this.model.player.x, beforeY = this.model.player.y
     const pushResult = this.model.update(dt, input)
     const moved = beforeX !== this.model.player.x || beforeY !== this.model.player.y
-    if (moved) this.#notice = ''
+    if (moved) {
+      this.#notice = ''
+      this.#offerNearbyShrine()
+    }
     if (pushResult) this.#notice = pushResult.message
     const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 0
     this.#time += step
@@ -492,6 +506,7 @@ export class RpgOverworldView {
     this.#dialog = null; this.#lastFocus = null
     this.#root?.remove(); this.#root = null; this.#map = null; this.#layer = null; this.#player = null
     this.#cue = null; this.#status = null; this.#areaMarkers.clear()
+    this.#returnMarker = null
     this.#guideMark = null; this.#guideArrow = null
     this.#places.clear(); this.#placeArt.clear(); this.#placeLooks.clear(); this.#bursts.length = 0
     this.#bubbles.clear(); this.#speech.clear(); this.#speechLayer = null
@@ -522,6 +537,10 @@ export class RpgOverworldView {
 
   #layout(): void {
     const tile = this.#camera.tile
+    if (this.#returnMarker) {
+      this.#returnMarker.style.left = `${this.model.world.start.x * tile}px`
+      this.#returnMarker.style.top = `${(this.model.world.start.y + FOOT) * tile}px`
+    }
     this.#map?.style.setProperty('--sprite-scale', String(Math.round(tile / 36 * 100) / 100))
     for (const place of this.model.encounters) {
       const marker = this.#places.get(place.id)
@@ -777,9 +796,18 @@ export class RpgOverworldView {
     queueMicrotask(() => { log.scrollTop = log.scrollHeight; if (!pending) input.focus({ preventScroll: true }) })
     return [close, log, form]
   }
-  /** The shrine's sockets sit in a bubble beside it. Placing a piece keeps
-   *  the bubble; the last piece opens the way and the bubble says so. */
+  /** Offer the sockets within interaction range, before the entrance. */
+  #offerNearbyShrine(): void {
+    const shrine = this.model.world.shrines.find(place => this.model.near(place) && this.model.shrineStatus(place.id) !== 'open')
+    const id = shrine?.id ?? null
+    if (id === this.#approachedShrine) return
+    this.#approachedShrine = id
+    if (shrine && !this.#speech.has(shrine.id)) this.#openShrine(shrine)
+  }
+
+  /** The last piece replaces the choices with an invitation to walk in. */
   #openShrine(shrine: WorldShrine, reply = ''): void {
+    this.#approachedShrine = shrine.id
     this.#ask(shrine, () => [
       element('p', '', 'Fill each marked socket with its matching piece. Every piece stays with you as a permanent ability.'),
       this.#shrinePattern(shrine),
@@ -805,7 +833,7 @@ export class RpgOverworldView {
       const socket = button('', () => {
         const result = this.model.fillSocket(shrine.id, index)
         if (result.ok && this.model.shrineStatus(shrine.id) === 'open') {
-          this.#speak(shrine, `${result.message} The way is open: walk in.`)
+          this.#speak(shrine, result.message)
           return
         }
         this.#openShrine(shrine, result.message)
@@ -863,6 +891,7 @@ const WORLD_STYLE = `
 .sol-rpg-place-shrine[data-state=open] .sol-rpg-place-label{color:#c6ffe0}.sol-rpg-place-plot .sol-rpg-place-label{border-style:dashed;color:#d8e6ee}
 .sol-rpg-place-door{width:26px;height:34px;justify-content:flex-end}.sol-rpg-place-door::before{content:'';display:block;width:22px;height:30px;border-radius:4px 4px 2px 2px;background:linear-gradient(180deg,#6b4a2c,#4a3018);border:1px solid #2c1c0d;box-shadow:inset -4px 0 0 #00000022}.sol-rpg-place-door[data-look]:not([data-look="door"])::before{display:none}.sol-rpg-place-door .sol-rpg-place-label{opacity:0}.sol-rpg-place-door[data-near] .sol-rpg-place-label{opacity:1}
 .sol-rpg-area{position:absolute;left:0;top:0;pointer-events:none;border:1px dashed #6f9a6f88;border-radius:4px;background:radial-gradient(ellipse at 50% 40%,#2d4a2d55,transparent 75%);transition:border-color .2s}.sol-rpg-area.is-near{border-color:#a9d9a9cc}.sol-rpg-area-label{position:absolute;left:50%;top:-1.6em;transform:translateX(-50%);white-space:nowrap;font-size:11px;color:#cfe8cf;background:rgba(14,22,26,.7);border-radius:4px;padding:2px 9px}
+.sol-rpg-return{position:absolute;z-index:18;transform:translate(-50%,-50%);padding:7px 10px;border:1px solid #d3c486;border-radius:50%;background:#263c37;color:#fff2bd;font-size:11px;pointer-events:none;box-shadow:0 2px 12px #0008}
 .sol-rpg-player{position:absolute;pointer-events:none;width:32px;height:48px;transform:translate(-50%,-46px) scale(var(--sprite-scale));transform-origin:50% 46px}
 .sol-rpg-region{position:absolute;z-index:4;left:50%;top:12%;transform:translateX(-50%);pointer-events:none;opacity:0;padding:7px 28px;font-size:clamp(14px,2.2vw,22px);font-weight:600;letter-spacing:.24em;text-transform:uppercase;white-space:nowrap;color:#fff3cf;border-top:1px solid #f1d99a99;border-bottom:1px solid #f1d99a99;background:linear-gradient(90deg,transparent,#0c1a1fcc 18%,#0c1a1fcc 82%,transparent);text-shadow:0 2px 3px #0008}.sol-rpg-region.is-shown{animation:sol-rpg-region 2.8s ease both}@keyframes sol-rpg-region{0%{opacity:0;transform:translate(-50%,-6px)}14%{opacity:1;transform:translate(-50%,0)}78%{opacity:1}100%{opacity:0}}
 .sol-rpg-minimap{position:absolute;z-index:4;right:10px;bottom:10px;width:152px;height:114px;border:1px solid #e9d9a488;border-radius:4px;background:#1d5274;opacity:.93;pointer-events:none;box-shadow:0 6px 18px #0006}

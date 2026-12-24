@@ -6,6 +6,7 @@
  *  itself, never a tile and never a menu action, so a seeded menu never changes. */
 
 import type { MenuOption } from '../hive/menu-words.js'
+import { GAME_TITLE } from '../identity.js'
 
 export const DEFAULT_MENU: readonly MenuOption[] = [
   { name: 'Continue', action: 'continue' },
@@ -101,7 +102,7 @@ export class GameMenu {
     this.element.hidden = true
     this.element.setAttribute('role', 'dialog')
     this.element.setAttribute('aria-modal', 'true')
-    this.element.setAttribute('aria-label', 'Hexwright menu')
+    this.element.setAttribute('aria-label', `${GAME_TITLE} menu`)
     const panel = node('div', 'sol-menu-panel')
     const header = node('div', 'sol-menu-status')
     header.append(...status)
@@ -109,7 +110,7 @@ export class GameMenu {
     this.#hive.setAttribute('role', 'group')
     this.#hive.setAttribute('aria-label', 'Menu options')
     this.#hive.dataset['locked'] = 'true'
-    panel.append(node('span', 'sol-menu-mark', '⬡'), node('h2', 'sol-menu-title', 'Hexwright'), header, this.#hive)
+    panel.append(node('span', 'sol-menu-mark', '⬡'), node('h2', 'sol-menu-title', GAME_TITLE), header, this.#hive)
     if (hooks.options) {
       const open = hooks.options
       const row = node('button', 'sol-menu-footer', MENU_OPTIONS_ROW)

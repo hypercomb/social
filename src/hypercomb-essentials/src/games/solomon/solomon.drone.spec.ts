@@ -73,12 +73,12 @@ describe('what the drone registers', () => {
 })
 
 describe('what the drone says about the game', () => {
-  it('keeps the launcher cell and the game id, declares /hexwright, and describes Hexwright', () => {
+  it('keeps one launcher entry under the solomon game id and uses the Kingdom title', () => {
     expect(drone.gameId).toBe('solomon')
-    expect(drone.gameLabel).toBe("Solomon's Key")
+    expect(drone.gameLabel).toBe("Solomon's Kingdom")
     expect(drone.gameWords).toEqual(['hexwright'])
-    expect(drone.description.startsWith('Hexwright — ')).toBe(true)
-    expect(drone.description).not.toMatch(/solomon/i)
+    expect(drone.description.startsWith("Solomon's Kingdom — ")).toBe(true)
+    expect(drone.description).not.toMatch(/hexwright/i)
   })
 })
 

@@ -19,7 +19,7 @@ const CROWN_SUPPLIER: PartSupplier = {
 export class CrownPackDrone extends Drone {
   readonly namespace = 'diamondcoreprocessor.com'
 
-  public override description = 'Hexwright: The Lantern Crown pack (the top storey of the Tower).'
+  public override description = "Solomon's Kingdom: The Lantern Crown pack (the top storey of the Tower)."
 
   protected override sense = (): boolean => false
 
