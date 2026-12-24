@@ -193,7 +193,7 @@ export const hostOnlineBlock = (helpers: Helpers): HTMLElement | null => {
     field.type = 'text'
     field.autocomplete = 'off'
     field.spellcheck = false
-    field.placeholder = t('host-online.domain-placeholder', 'your domain, e.g. example.org')
+    field.placeholder = t('host-online.domain-placeholder', 'your domain, e.g. yourdomain.com')
     field.setAttribute('aria-label', t('host-online.domain', 'Your domain'))
     const go = make('button', 'hd-quiet', state.busy === 'domain' ? t('host-online.trying-short', 'Going online…') : t('host-online.use-domain', 'Use my domain'))
     go.type = 'submit'

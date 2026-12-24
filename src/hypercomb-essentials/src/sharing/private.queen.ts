@@ -103,7 +103,7 @@ export class PrivateQueenBee extends QueenBee {
       // The host mark only: nothing is shared, so no plain byte leaves for it.
       const { addBranchHost, hostZone } = await import('./community-hosts.js')
       const zone = hostZone(on)
-      if (!zone) { this.#say(t('private.nodomain', 'Say the domain: private on <domain>, for example private on example.com.'), 'warning'); return }
+      if (!zone) { this.#say(t('private.nodomain', 'Say the domain: private on <domain>, for example private on yourdomain.com.'), 'warning'); return }
       await addBranchHost(segments, zone)
     }
     const result = await makePrivate(segments, liveVisibilityDeps())

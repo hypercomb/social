@@ -196,11 +196,11 @@ export class SafetyQueenBee extends QueenBee {
   override rawArgs = true
   override examples = [
     { input: 'safety <subject>', result: 'Who has claimed what about these bytes, on every host you know, and whether that meets your requirements' },
-    { input: 'safety <subject> on example.com', result: 'The same, asking that host only' },
-    { input: 'safety require sealed voice <key> of example.com', result: 'Count that key at the level sealed, for the domain you say it speaks for' },
+    { input: 'safety <subject> on theirdomain.com', result: 'The same, asking that host only' },
+    { input: 'safety require sealed voice <key> of theirdomain.com', result: 'Count that key at the level sealed, for the domain you say it speaks for' },
     { input: 'safety requirements', result: 'What you require, level by level. Kept in this hive until you publish it' },
-    { input: 'safety claim <subject> page safe sealed read every script by hand on example.com', result: 'Sign a claim with your key, in your own index on that host' },
-    { input: 'safety claim <subject> script unsafe it posts what you type to another host on example.com', result: 'Sign a flag' },
+    { input: 'safety claim <subject> page safe sealed read every script by hand on yourdomain.com', result: 'Sign a claim with your key, in your own index on that host' },
+    { input: 'safety claim <subject> script unsafe it posts what you type to another host on yourdomain.com', result: 'Sign a flag' },
   ]
 
   protected async execute(args: string): Promise<void> {
@@ -212,7 +212,7 @@ export class SafetyQueenBee extends QueenBee {
     if (line.verb === 'claim') {
       if (!line.as) { tell('warning', t('safety.bad.as', 'Say what the bytes are: page, script, image, content, template or bundle.')); return }
       if (!line.verdict) { tell('warning', t('safety.bad.verdict', 'Say what you found: safe, unsafe or unclear.')); return }
-      if (!line.host) { tell('warning', t('safety.nohost', 'Name the host your claim is signed on: … on example.com. Nothing was signed.')); return }
+      if (!line.host) { tell('warning', t('safety.nohost', 'Name the host your claim is signed on: … on yourdomain.com. Nothing was signed.')); return }
       const signed = await signSafetyClaim(line.host, {
         subject: line.subject, as: line.as, verdict: line.verdict,
         ...(line.level ? { level: line.level } : {}), powers: line.powers, how: line.how,
@@ -239,7 +239,7 @@ export class SafetyQueenBee extends QueenBee {
 
     // A host you name is the only one asked; with none named, every host this hive knows.
     const hosts = line.host ? safetyHostsOf([line.host]) : await knownSafetyHosts()
-    if (!hosts.length) { tell('warning', t('safety.nohosts', 'This hive knows no host to ask. Name one: safety <signature> on example.com.')); return }
+    if (!hosts.length) { tell('warning', t('safety.nohosts', 'This hive knows no host to ask. Name one: safety <signature> on theirdomain.com.')); return }
     const read = await readSafetyOf(line.subject, hosts)
     const { reading } = read
     if (!reading.claims.length && !reading.flags.length) {
@@ -337,7 +337,7 @@ export class SafetyQueenBee extends QueenBee {
       say(t('safety.requirements.private', 'safety: these are kept in this hive. A host holds only what you last published there with safety requirements publish on <host>.'))
       return
     }
-    if (!line.host) { tell('warning', t('safety.requirements.nohost', 'Name the host: safety requirements {act} on example.com. Nothing was changed.', { act: line.act })); return }
+    if (!line.host) { tell('warning', t('safety.requirements.nohost', 'Name the host: safety requirements {act} on yourdomain.com. Nothing was changed.', { act: line.act })); return }
     if (line.act === 'withdraw') {
       const withdrawn = await withdrawSafetyRequirements(line.host)
       if (!withdrawn.ok) { tell('error', t('safety.requirements.unwithdrawn', 'Your requirements were not withdrawn: {reason}', { reason: withdrawn.error })); return }
@@ -366,7 +366,7 @@ export class SafetyQueenBee extends QueenBee {
     const { level } = line
     // A host on this line is never dropped quietly: `voice <key> on <host>`
     // is not `of <domain>`, and `drop sealed on <host>` must not empty a level.
-    if (line.host) { tell('warning', t('safety.require.host', 'What you require is changed in this hive only, so a require or drop line names no host ({host}). Say a voice\'s domain with of: voice <key> of example.com. Nothing was changed.', { host: line.host })); return }
+    if (line.host) { tell('warning', t('safety.require.host', 'What you require is changed in this hive only, so a require or drop line names no host ({host}). Say a voice\'s domain with of: voice <key> of theirdomain.com. Nothing was changed.', { host: line.host })); return }
     if (!level) { tell('warning', t('safety.require.nolevel', 'Name the level: sealed or sealed-with-powers.')); return }
     if (!line.what) {
       tell('warning', line.verb === 'require'
@@ -381,7 +381,7 @@ export class SafetyQueenBee extends QueenBee {
       const key = line.key === 'me' ? await publisherKeyHex().catch(() => '') : line.key
       if (line.key === 'me' && !key) { tell('warning', t('safety.require.nokey', 'This hive has no key to call me yet.')); return }
       const voice = safetyVoice(key, line.domain)
-      if (!voice) { tell('warning', t('safety.require.badvoice', 'Name the voice by its key (64 hex) or me, and its domain as a bare host name: voice <key> of example.com.')); return }
+      if (!voice) { tell('warning', t('safety.require.badvoice', 'Name the voice by its key (64 hex) or me, and its domain as a bare host name: voice <key> of theirdomain.com.')); return }
       next = line.verb === 'require' ? withSafetyVoice(next, level, voice) : withoutSafetyVoice(next, level, voice.key)
     } else if (line.what === 'need') {
       if (!line.need || line.need > SAFETY_NEED_MAX || !next.levels[level]) {
@@ -391,7 +391,7 @@ export class SafetyQueenBee extends QueenBee {
       next = withSafetyNeed(next, level, line.need)
     } else if (line.what === 'node') {
       const tally = await safetyTally(line.node, line.verb === 'require' ? line.minDomains : 1, line.maxFlaggingDomains)
-      if (!tally) { tell('warning', t('safety.require.badnode', 'Name the colony or community by its keeper\'s domain and its name, and how many domains: colony example.com:makers domains 5.')); return }
+      if (!tally) { tell('warning', t('safety.require.badnode', 'Name the colony or community by its keeper\'s domain and its name, and how many domains: colony theirdomain.com:makers domains 5.')); return }
       next = line.verb === 'require' ? withSafetyTally(next, level, tally) : withoutSafetyTally(next, level, tally.node)
     } else {
       next = withoutSafetyLevel(next, level)

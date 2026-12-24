@@ -38,7 +38,7 @@ export class DubQueenBee extends QueenBee {
   override examples = [
     { input: '/dub', result: 'Toggles the audio editor' },
     { input: '/dub on', result: 'A press on a sentence opens the recorder' },
-    { input: '/dub offer @example.com', result: 'Your takes and words become a soundbank on example.com' },
+    { input: '/dub offer @yourdomain.com', result: 'Your takes and words become a soundbank on yourdomain.com' },
     { input: '/dub use none', result: 'Only your own takes play' },
   ]
 

@@ -57,14 +57,14 @@ export class DeriveQueenBee extends QueenBee {
   // the line arrives exactly as said, and nothing in it runs as another word.
   override rawArgs = true
   override examples = [
-    { input: 'derive on example.com', result: 'What the sites there run was derived from, and who has verified it' },
-    { input: 'derive verify on example.com', result: 'Re-derive it in this hive, and sign what came out' },
-    { input: 'derive attest <record> reproduced on example.com', result: 'Sign what a terminal verification found' },
+    { input: 'derive on theirdomain.com', result: 'What the sites there run was derived from, and who has verified it' },
+    { input: 'derive verify on theirdomain.com', result: 'Re-derive it in this hive, and sign what came out' },
+    { input: 'derive attest <record> reproduced on theirdomain.com', result: 'Sign what a terminal verification found' },
   ]
 
   protected async execute(args: string): Promise<void> {
     const { verb, record: named, outcome, host } = parseDeriveArgs(args)
-    if (!host) { tell('warning', 'Name the host: derive on example.com, derive verify on example.com.'); return }
+    if (!host) { tell('warning', 'Name the host: derive on theirdomain.com, derive verify on theirdomain.com.'); return }
 
     let record = named
     if (!record) {

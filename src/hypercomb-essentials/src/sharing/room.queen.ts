@@ -95,8 +95,8 @@ export class RoomQueenBee extends QueenBee {
     { input: 'room start', result: 'Tells everyone who has been in this room that the session is starting' },
     { input: 'room list', result: 'Shows the rooms this device remembers' },
     { input: 'room forget lecture', result: 'This device stops remembering the room "lecture"' },
-    { input: 'room host example.com', result: 'example.com\'s front page shows "Join the swarm" for this room' },
-    { input: 'room host off example.com', result: 'Takes the button off example.com\'s front page' },
+    { input: 'room host yourdomain.com', result: 'yourdomain.com\'s front page shows "Join the swarm" for this room' },
+    { input: 'room host off yourdomain.com', result: 'Takes the button off yourdomain.com\'s front page' },
   ]
 
   // What a room asks ARE behaviour words (`keep-alive`), and the command line
@@ -246,7 +246,7 @@ export class RoomQueenBee extends QueenBee {
     const rest = off ? words.slice(1) : words
     const domain = welcomeZone(rest.find(w => !w.startsWith('@')) ?? '')
     if (!domain) {
-      this.#say(this.#t('room.host.say', 'room host: name the domain whose front page shows the room — room host example.com'), 'warning')
+      this.#say(this.#t('room.host.say', 'room host: name the domain whose front page shows the room — room host yourdomain.com'), 'warning')
       return
     }
     const sync = get<HostSyncShape>(HOST_SYNC_KEY)
