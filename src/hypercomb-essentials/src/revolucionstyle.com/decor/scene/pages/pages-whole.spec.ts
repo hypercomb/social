@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { I18N_IOC_KEY } from '@hypercomb/core'
 import { JOURNAL_WORDS_KEY } from '../../../journal/words/journal-words.js'
 import GATHERED from '../../../journal/words/journal-words.gathered.json'
-import { pageOf } from './pages.js'
+import { pageOf } from './pages-whole.js'
 
 const WORDS = GATHERED as unknown as Record<string, Record<string, string>>
 const g = globalThis as { ioc?: unknown }
