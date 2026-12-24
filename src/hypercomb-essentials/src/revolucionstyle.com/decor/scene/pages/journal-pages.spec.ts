@@ -193,3 +193,84 @@ describe('the journal at phone width', () => {
     expect(q('strip')).toBeNull()
   })
 })
+
+describe('sending an entry to the site, and what waits for its owner (D-52)', () => {
+  it('sends nothing before it is asked and answered, and then says where it stands', async () => {
+    const at = room()
+    at.said = 'Robusto One'
+    let standing: 'waiting' | null = null
+    const send = vi.fn(async () => { standing = 'waiting'; return 'sent' as const })
+    pages = new JournalPages({ ...at, sends: { at: async () => ({ host: 'site.example', standing }), send } })
+    await settle()
+    const first = q('send')!.querySelector('button')!
+    first.click()
+    expect(send).not.toHaveBeenCalled()
+    expect(q('read'), 'asking opens no pen').toBeTruthy()
+    const asked = q('send')!.querySelectorAll('button')
+    expect(asked).toHaveLength(2)
+    asked[0]!.click()
+    await settle()
+    expect(send).toHaveBeenCalledOnce()
+    expect(q('send')!.querySelectorAll('button')).toHaveLength(0)
+    expect(q('send')!.textContent).toBeTruthy()
+  })
+
+  it('says why it did not go, and keeps the way back', async () => {
+    const at = room()
+    at.said = 'Robusto One'
+    pages = new JournalPages({ ...at, sends: { at: async () => ({ host: 'site.example', standing: null }), send: async () => 'full' as const } })
+    await settle()
+    q('send')!.querySelector('button')!.click()
+    q('send')!.querySelector('button')!.click()
+    await settle()
+    q('send')!.querySelector('button')!.click()
+    await settle()
+    expect(q('send')!.querySelectorAll('button')).toHaveLength(1)
+  })
+
+  it('has no waiting list but the owner\'s', async () => {
+    pages = new JournalPages(room())
+    tab('community')
+    await settle()
+    expect(document.querySelector('[data-view="waiting"]')).toBeNull()
+  })
+
+  it('shows the owner what waits, whole, and publishes only by a press', async () => {
+    const one = { title: 'Cedar', when: 1_798_000_000, words: 'Robusto One\nA long evening', marks: null }
+    const publish = vi.fn(async () => ({ ok: true as const }))
+    const waits = vi.fn(async () => ({ ok: true as const }))
+    const waiting = {
+      read: async () => ({ state: 'open' as const, page: 'https://site.example', until: 1_799_000_000, entries: [one], closed: 0 }),
+      take: async () => ({ ok: true as const }), stop: vi.fn(async () => ({ ok: true as const })), publish, waits,
+    }
+    pages = new JournalPages(room({ waiting }))
+    tab('community')
+    await settle()
+    const view = document.querySelector<HTMLElement>('[data-view="waiting"]')!
+    expect(view).toBeTruthy()
+    view.click()
+    await settle()
+    q('entry-read')!.click()
+    expect(q('read')!.textContent).toContain('A long evening')
+    expect(publish).not.toHaveBeenCalled()
+    expect(q('read')!.querySelector('textarea')).toBeNull()
+    const acts = (): NodeListOf<HTMLElement> => q('send')!.querySelectorAll('button')
+    acts()[1]!.click()
+    await settle()
+    expect(waits).toHaveBeenLastCalledWith(one, false)
+    acts()[0]!.click()
+    await settle()
+    expect(waits).toHaveBeenLastCalledWith(one, true)
+    acts()[0]!.click()
+    await settle()
+    expect(publish).toHaveBeenCalledExactlyOnceWith(one)
+    // Stopping is asked about first.
+    acts()[0]!.click()
+    await settle()
+    acts()[0]!.click()
+    expect(waiting.stop).not.toHaveBeenCalled()
+    acts()[0]!.click()
+    await settle()
+    expect(waiting.stop).toHaveBeenCalledOnce()
+  })
+})

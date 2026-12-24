@@ -897,9 +897,10 @@ export class LayerCommitter {
      *  that holds no edits of its own (jwize, 2026-11-13: "take the newer
      *  one"; essentials sharing/site-replica.ts takePublished). Every other
      *  caller COMBINES. Nothing is lost either way — the replaced head stays
-     *  one marker back. */
-    opts: { replace?: boolean } = {},
-  ): Promise<void> => this.#machine.enqueue(() => this.#importTree(updates, nameSlots, opts.replace === true))
+     *  one marker back.
+     *  `quiet`: the caller says what was added itself, so the activity log does not. */
+    opts: { replace?: boolean; quiet?: boolean } = {},
+  ): Promise<void> => this.#machine.enqueue(() => this.#importTree(updates, nameSlots, opts.replace === true, opts.quiet === true))
 
   /** COMMIT ACKNOWLEDGEMENT. Resolves once every commit enqueued before this
    *  call has actually run — the difference between "asked for" and "landed".
@@ -918,6 +919,7 @@ export class LayerCommitter {
     updates: { segments: readonly string[]; layer: { name?: string } & { [slot: string]: unknown } }[],
     nameSlots: ReadonlySet<string> = new Set(['children']),
     replace = false,
+    quiet = false,
   ): Promise<void> => {
     if (updates.length === 0) return
 
@@ -1161,7 +1163,7 @@ export class LayerCommitter {
           }),
         ])
         for (const n of newNames) if (!prevNames.has(n)) {
-          EffectBus.emit('cell:added', { cell: n, segments, fromCascade: true })
+          EffectBus.emit('cell:added', { cell: n, segments, fromCascade: true, ...(quiet ? { quiet } : {}) })
         }
         for (const n of prevNames) if (!newNames.has(n)) {
           EffectBus.emit('cell:removed', { cell: n, segments, fromCascade: true })

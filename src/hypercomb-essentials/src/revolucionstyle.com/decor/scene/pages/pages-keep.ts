@@ -60,6 +60,8 @@ export async function standingKept(place: string): Promise<PagesStanding> {
 export function keepStanding(next: PagesStanding, place: string): void {
   // The list of entries is somewhere to go from, never where the journal opens.
   if (next.tab === 'entries') next = { ...next, tab: 'journal' }
+  // Nor is the owner's waiting list: the community opens on everyone's.
+  if (next.community === 'waiting') next = { ...next, community: 'everyone' }
   places.set(place, next.tab)
   const same = held && held.tab === next.tab && held.community === next.community
   held = next

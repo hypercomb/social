@@ -297,6 +297,9 @@ export interface ScenePostPress {
   stand(at: readonly string[]): Promise<void>
   /** Whether an entry is published, as its own tile says. Never rejects. */
   lit(entry: readonly string[]): Promise<boolean>
+  /** Publish an entry, in turn with the stamp's presses, as the stamp's own
+   *  post does: true when the host holds it. Never rejects. */
+  publish(entry: readonly string[]): Promise<boolean>
   /** Take an entry back from every reach it is posted at, in turn with the
    *  stamp's presses: true when it stands nowhere. Never rejects. */
   takeBack(entry: readonly string[]): Promise<boolean>
@@ -1199,6 +1202,19 @@ export const scenePostPress: ScenePostPress = {
   },
 
   lit: entry => io.lit(entry).catch(() => false),
+
+  publish(entry) {
+    const route = [...entry], key = route.join('/')
+    const done = queue.then(async () => {
+      if (await io.visitor()) return false
+      changes.set(key, (changes.get(key) ?? 0) + 1)
+      const posted = await post(route, 'published')
+      if (posted) later(() => io.answers(route))
+      return posted
+    }).catch(() => false)
+    queue = done.then(() => undefined)
+    return done
+  },
 
   takeBack(entry) {
     const route = [...entry], key = route.join('/')

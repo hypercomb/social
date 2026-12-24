@@ -212,7 +212,7 @@ export interface EntryCreateHive {
   }
   readonly store: { putResource(blob: Blob): Promise<string> } & SlotReader
   readonly committer: {
-    importTree(updates: { segments: readonly string[]; layer: { name?: string; [slot: string]: unknown } }[]): Promise<void>
+    importTree(updates: { segments: readonly string[]; layer: { name?: string; [slot: string]: unknown } }[], nameSlots?: ReadonlySet<string>, opts?: { quiet?: boolean }): Promise<void>
   }
 }
 
@@ -545,7 +545,8 @@ async function make(request: MakeRequest, deps: EntryCreateDeps): Promise<EntryC
 
   try {
     const layer = { name, [JOURNAL_SLOT]: [candidate.sig], ...(row ? { [JOURNAL_ENTRY_SLOT]: [row.sig] } : {}) }
-    await hive.committer.importTree([{ segments: route, layer }])
+    // Quiet: `announce` says the tile is there, as this surface says it.
+    await hive.committer.importTree([{ segments: route, layer }], undefined, { quiet: true })
   } catch (error) {
     return refused('commit', { error })
   }
