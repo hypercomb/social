@@ -33,6 +33,7 @@ import {
   keepTriedViews, readLaneOrientation, readTriedViews, type LaneLayout,
 } from './showcase-lanes'
 import type { LinkIcon, WelcomeLink } from './welcome'
+import { MEETING_ROW_STYLE, meetingRow } from './meeting-row'
 import { say as sayInLanguage } from '@hypercomb/runtime/root-screen'
 
 const SIG = /^[a-f0-9]{64}$/
@@ -634,6 +635,8 @@ export type ShowcaseOptions = {
   /** What is said about one item (item-details.ts readDetails): its details pool, read on the hosts named, the author
    *  first. Absent, a held tile says only what the ledger knows. */
   readonly readDetails?: (hosts: readonly string[], item: ShowcaseItem, also?: readonly string[]) => Promise<readonly ItemDetails[]>
+  /** What this host's meeting takes, when it runs one (meeting-row.ts readMeeting): one row above the creations. */
+  readonly readMeeting?: () => Promise<readonly string[]>
   /** Open this signature as files on the host page. */
   readonly onOpenHead?: (head: string, zone: string) => void
   /** The Files section (a signature to open, the latest revisions): kept out of the page's flow, opened as a sheet from the bar. */
@@ -2260,7 +2263,10 @@ ${entry.key}`
   const pager = el('div', 'pager')
   pager.setAttribute('aria-label', sayInLanguage('showcase.communities', 'Communities'))
   pager.hidden = true
-  bandsHost.append(ownerNote, pager, hosted, nothing, followNote)
+  // Opening the row moves the creations beneath it, and the lanes are measured from where they start.
+  const meeting = meetingRow(() => iconOf('people'), () => iconOf('chevron'), () => paint())
+  options.readMeeting?.().then(kinds => { if (kinds.length) { meeting.set(kinds); paint() } }).catch(() => undefined)
+  bandsHost.append(ownerNote, pager, meeting.element, hosted, nothing, followNote)
   /** The shape asked for on the address (`?view=launcher`), or none. */
   const viewAsked: ShowcaseView | undefined = (() => {
     try { return parseView(new URLSearchParams(location.search).get('view')) } catch { return undefined }
@@ -2763,7 +2769,9 @@ ${entry.key}`
     hosted.classList.toggle('none-open', managing && !rowZones.includes(openRow))
     hosted.classList.toggle('swipeable', (managing || communities.length > 0) && !terms.length)
     // A domain being checked or not found is a row on the page: the search that named it has not matched nothing.
-    nothing.hidden = !terms.length || visible > 0 || pending.size > 0
+    // The meeting is the page's own, like the platform's doors: not while managing, not on a community's page.
+    const met = meeting.show(!managing && !community, terms)
+    nothing.hidden = !terms.length || visible > 0 || met || pending.size > 0
     // THE SEARCH FILTERS; while its line is a valid domain nobody follows yet, the link at its right end offers to add it.
     // The link is never rebuilt, only shown or hidden, so a press that began on it still lands.
     const candidate = followCandidate(search.value)
@@ -3498,4 +3506,4 @@ a.version-visit { color: var(--md-primary); }
 @media (prefers-reduced-motion: reduce) {
   .hex-picture, .hex-motif, .versions, .pager-label { transition: none !important; animation: none !important; opacity: 1; }
 }
-`
+${MEETING_ROW_STYLE}`

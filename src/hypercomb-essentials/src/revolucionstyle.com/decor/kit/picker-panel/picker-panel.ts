@@ -128,6 +128,9 @@ export interface PickerAsk<T extends PickerItem = PickerItem> {
   readonly name?: string
   /** An answer was chosen: one offered, or (`typed`) the words as typed. */
   chose(item: T | PickerItem, how: { readonly typed: boolean }): void
+  /** An answer already chosen was pressed again: it is let go of. Left out,
+   *  an answer once chosen stays chosen. */
+  unchose?(item: T | PickerItem): void
   /** A press outside the panel: "that will do". */
   away(): void
   /** Each answer's card, as it is dealt, for a caller that dresses its cards
@@ -490,6 +493,11 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
     for (const key of keys) chosen.add(key)
     for (const one of shown) if (keys.includes(one.key) || keys.includes(saidKey(one.item.label))) paint(one.button, true)
   }
+  const unmark = (item: PickerItem): void => {
+    const keys = [itemKey(item), saidKey(item.label)].filter(Boolean)
+    for (const key of keys) chosen.delete(key)
+    for (const one of shown) if (keys.includes(one.key) || keys.includes(saidKey(one.item.label))) paint(one.button, false)
+  }
   const paint = (answer: HTMLButtonElement, on: boolean): void => {
     answer.setAttribute('aria-selected', on ? 'true' : 'false')
     answer.classList.toggle(CARD_CHOSEN, on)
@@ -621,6 +629,11 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
 
   function choose(item: T | PickerItem, answer: HTMLButtonElement, typed: boolean): void {
     if (!open) return
+    if (ask.unchose && answer.getAttribute('aria-selected') === 'true') {
+      unmark(item)
+      ask.unchose(item)
+      return
+    }
     fly(answer)
     mark(item)
     paint(answer, true)
@@ -633,7 +646,8 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
     if (!saidKey(text)) return
     // Words that name an answer on offer are that answer.
     const same = shown.find(one => one.key === saidKey(text) || saidKey(one.item.label) === saidKey(text))
-    if (same) { choose(same.item, same.button, false); return }
+    // Words already chosen stay chosen: only a press on the answer lets go of it.
+    if (same) { if (same.button.getAttribute('aria-selected') !== 'true') choose(same.item, same.button, false); return }
     const item: PickerItem = { label: text }
     if (typedButton) fly(typedButton)
     if (!ask.one) {
@@ -710,7 +724,7 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
       event.preventDefault()
       const next = enter()
       if (!next) return
-      next.click()
+      if (next.getAttribute('aria-selected') !== 'true') next.click()
       // A choice made from the search clears it for the next one.
       if (open && field.value) { field.value = ''; filter() }
       if (open) field.focus({ preventScroll: true })

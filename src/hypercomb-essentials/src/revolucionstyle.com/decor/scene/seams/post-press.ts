@@ -295,6 +295,14 @@ export interface ScenePostPress {
    *  for the answer: it resolves once the record has been told (or the
    *  scene has walked on meanwhile). Never rejects. */
   stand(at: readonly string[]): Promise<void>
+  /** Whether an entry is published, as its own tile says. Never rejects. */
+  lit(entry: readonly string[]): Promise<boolean>
+  /** Publish an entry, in turn with the stamp's presses, as the stamp's own
+   *  post does: true when the host holds it. Never rejects. */
+  publish(entry: readonly string[]): Promise<boolean>
+  /** Take an entry back from every reach it is posted at, in turn with the
+   *  stamp's presses: true when it stands nowhere. Never rejects. */
+  takeBack(entry: readonly string[]): Promise<boolean>
   /** Lay the row of the wall on the room's surface, in the room's look. It
    *  shows once the entry is posted: the cigar's pile, or the entry's own card alone.
    *  Answers how to take it away. */
@@ -1191,6 +1199,33 @@ export const scenePostPress: ScenePostPress = {
       row.remove()
       if (room === mine) room = null
     }
+  },
+
+  lit: entry => io.lit(entry).catch(() => false),
+
+  publish(entry) {
+    const route = [...entry], key = route.join('/')
+    const done = queue.then(async () => {
+      if (await io.visitor()) return false
+      changes.set(key, (changes.get(key) ?? 0) + 1)
+      const posted = await post(route, 'published')
+      if (posted) later(() => io.answers(route))
+      return posted
+    }).catch(() => false)
+    queue = done.then(() => undefined)
+    return done
+  },
+
+  takeBack(entry) {
+    const route = [...entry], key = route.join('/')
+    const done = queue.then(async () => {
+      if (await io.visitor()) return true
+      if (!(await io.lit(route)) && circled.get(key) !== true) return true
+      changes.set(key, (changes.get(key) ?? 0) + 1)
+      return take(route)
+    }).catch(() => false)
+    queue = done.then(() => undefined)
+    return done
   },
 
   told(listener) {

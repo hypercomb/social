@@ -89,9 +89,9 @@ export function interviewNext(words: string, parts: readonly PagePart[], passed:
 
 // ── which view stands ─────────────────────────────────────────────────
 
-export const JOURNAL_TABS = Object.freeze(['journal', 'community'] as const)
+export const JOURNAL_TABS = Object.freeze(['journal', 'entries', 'community'] as const)
 export const JOURNAL_VIEWS = Object.freeze(['page', 'icons', 'list'] as const)
-export const COMMUNITY_VIEWS = Object.freeze(['everyone', 'chat'] as const)
+export const COMMUNITY_VIEWS = Object.freeze(['everyone', 'chat', 'waiting'] as const)
 export type JournalTab = typeof JOURNAL_TABS[number]
 export type JournalPageView = typeof JOURNAL_VIEWS[number]
 export type CommunityView = typeof COMMUNITY_VIEWS[number]

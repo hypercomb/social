@@ -56,6 +56,7 @@ import { isBareLayer } from '../../../history/child-sig-guard.js'
 import { childNamesOfStrict, resolveCurrentLayer, type PlacementHistory } from '../../../history/layer-placement.js'
 import { makeCigarRecord, parseCigarRecord, type CigarRecordDocument, type CigarRecordRefusal, type CigarWords } from '../../cigar/cigar-record.js'
 import { DECOR_REGISTRY_KEY, JOURNAL_KIND } from '../../decor/kit/decor.js'
+import { overVisitorsDesk, visitorDesk } from './visitor-desk.js'
 import { journalDoorRefuses } from '../door/door-reads.js'
 import { entryName, type EntryNameRefusal } from './entry-name.js'
 import {
@@ -211,7 +212,7 @@ export interface EntryCreateHive {
   }
   readonly store: { putResource(blob: Blob): Promise<string> } & SlotReader
   readonly committer: {
-    importTree(updates: { segments: readonly string[]; layer: { name?: string; [slot: string]: unknown } }[]): Promise<void>
+    importTree(updates: { segments: readonly string[]; layer: { name?: string; [slot: string]: unknown } }[], nameSlots?: ReadonlySet<string>, opts?: { quiet?: boolean }): Promise<void>
   }
 }
 
@@ -251,12 +252,12 @@ const LINEAGE_KEY = '@hypercomb.social/Lineage'
 const live = <T>(key: string): T | undefined =>
   (globalThis as { ioc?: { get?: (key: string) => unknown } }).ioc?.get?.(key) as T | undefined
 
-/** The hive's history, store and committer, when all three are there. */
+/** The hive's history, store and committer, when all three are there; on a visitor's shell, their desk over it. */
 export const liveEntryHive = (): EntryCreateHive | null => {
   const history = live<EntryCreateHive['history']>(HISTORY_KEY)
   const store = live<EntryCreateHive['store']>(STORE_KEY)
   const committer = live<EntryCreateHive['committer']>(COMMITTER_KEY)
-  return history && store?.putResource && committer?.importTree ? { history, store, committer } : null
+  return history && store?.putResource && committer?.importTree ? overVisitorsDesk({ history, store, committer }) : null
 }
 
 type LineageLike = { explorerSegments?(): readonly string[]; readonly domain?: unknown }
@@ -270,6 +271,7 @@ type LineageLike = { explorerSegments?(): readonly string[]; readonly domain?: u
 const liveTakenAt = async (route: readonly string[]): Promise<boolean> => {
   const history = live<PlacementHistory>(HISTORY_KEY)
   if (!history) throw new Error('no history')
+  if (visitorDesk.has(route)) return true
   const name = route[route.length - 1] ?? ''
   if (live<{ isSaved?(name: string): boolean }>(SAVED_ROOTS_KEY)?.isSaved?.(name) === true) return true
   const lineage = live<LineageLike>(LINEAGE_KEY)
@@ -287,10 +289,12 @@ const liveTakenAt = async (route: readonly string[]): Promise<boolean> => {
 const liveTraits = (): readonly string[] =>
   live<{ names?(): string[] }>(DECOR_REGISTRY_KEY)?.names?.() ?? []
 
-const liveMark = (route: readonly string[]): Promise<unknown> =>
-  replaceDecoration({ kind: JOURNAL_KIND, appliesTo: route, segments: route, payload: { version: 1 }, mark: 'persistent' })
+// Neither a mark nor a title is written on a visitor's entry: it has no tile in the tree to wear one.
+const liveMark = async (route: readonly string[]): Promise<unknown> =>
+  visitorDesk.has(route) ? undefined : replaceDecoration({ kind: JOURNAL_KIND, appliesTo: route, segments: route, payload: { version: 1 }, mark: 'persistent' })
 
 const liveTitle = async (route: readonly string[], text: string, locale: string): Promise<unknown> => {
+  if (visitorDesk.has(route)) return undefined
   const decorations = live<{ setTitle?(segments: readonly string[], text: string, locale?: string): Promise<unknown> }>(DECORATIONS_KEY)
   if (!decorations?.setTitle) throw new Error('no decorations')
   return await decorations.setTitle(route, text, locale)
@@ -303,6 +307,7 @@ const liveReadonly = (): boolean => journalDoorRefuses('new')
 
 /** The tile is on its page: said as a create says it, then one pass of the processor (the only one that synchronizes). */
 const liveAnnounce = (journal: readonly string[], name: string): void => {
+  if (visitorDesk.has([...journal, name])) return
   EffectBus.emit('cell:added', { cell: name, segments: [...journal], viaUpdate: true })
   EffectBus.emitTransient('cell:committed', { cell: name, segments: [...journal] })
   void new hypercomb().act()
@@ -540,7 +545,8 @@ async function make(request: MakeRequest, deps: EntryCreateDeps): Promise<EntryC
 
   try {
     const layer = { name, [JOURNAL_SLOT]: [candidate.sig], ...(row ? { [JOURNAL_ENTRY_SLOT]: [row.sig] } : {}) }
-    await hive.committer.importTree([{ segments: route, layer }])
+    // Quiet: `announce` says the tile is there, as this surface says it.
+    await hive.committer.importTree([{ segments: route, layer }], undefined, { quiet: true })
   } catch (error) {
     return refused('commit', { error })
   }

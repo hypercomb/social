@@ -40,6 +40,7 @@ import { JOURNAL_SLOT } from './journal-document.js'
 import { JOURNAL_STORE_KEY, JournalStore, type EntryChange, type EntryHive, type EntryKept } from './journal-store.js'
 import { LEGACY_INDEX_STORAGE_KEY } from './legacy-entries.js'
 import type { LegacyEntriesRead } from './legacy-entries.js'
+import { overVisitorsDesk } from './visitor-desk.js'
 
 const ENTRY_SLOT_DRONE_KEY = '@revolucionstyle.com/EntrySlotDrone'
 const SLOT_REGISTRY_KEY = '@diamondcoreprocessor.com/LayerSlotRegistry'
@@ -62,7 +63,7 @@ const hive = (): EntryHive | undefined => {
   const store = window.ioc.get<EntryHive['store']>(STORE_KEY)
   const committer = window.ioc.get<EntryHive['committer']>(COMMITTER_KEY)
   const notes = window.ioc.get<NonNullable<EntryHive['notes']>>(NOTES_KEY)
-  return history && store && committer ? { history, store, committer, ...(notes ? { notes } : {}) } : undefined
+  return history && store && committer ? overVisitorsDesk({ history, store, committer, ...(notes ? { notes } : {}) }) : undefined
 }
 
 /** What the retired key held, parsed; undefined when it holds nothing readable. Read only. */

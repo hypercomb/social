@@ -17,6 +17,8 @@
 //               Done comes back to the page.
 //   COMMUNITY   everyone's entries, or the chat; whichever was left stands
 //     Everyone  the public list, always from its top, under the same icons
+//     Waiting   on the owner's hive: what visitors sent, to be read, and
+//               published or not (D-52)
 //     Chat      an interview: it asks about one part after another, and what
 //               is answered is written on the page
 //
@@ -43,6 +45,8 @@ export interface PagesChoice { readonly label: string; readonly id?: string }
 
 /** A thing in the room, as these views offer it. */
 export interface PagesThing extends PagePart {
+  /** It shows the earlier entries: over the pages, that is their own tab. */
+  readonly earlier?: boolean
   /** Its short name, under its icon. */
   readonly called: string
   readonly glyph?: readonly WritingGlyphPart[]
@@ -51,6 +55,79 @@ export interface PagesThing extends PagePart {
   /** Its answers are chosen in a picker of its own, never as rows (the flavour wheel). */
   readonly own?: boolean
   choices(): Promise<readonly PagesChoice[]>
+}
+
+/** What the entry holds beside its words. */
+export interface PagesKept {
+  /** Its marks out of `of`; `name`: the thing that sets them. */
+  readonly marks: { readonly name: string; readonly of: number; readonly rows: readonly { readonly called: string; readonly mark: number; readonly said: string }[] } | null
+  readonly pictures: { readonly name: string; readonly sigs: readonly string[] }
+  /** The things that have told the entry something this way. */
+  readonly said: ReadonlySet<string>
+}
+
+/** One of the participant's entries, as the list shows it. */
+export interface PagesEntry {
+  readonly entry: readonly string[]
+  readonly title: string
+  /** Whole seconds since 1970; 0 where it is not known. */
+  readonly when: number
+  readonly posted: boolean
+  readonly open: boolean
+  /** Where one sent to the site stands. */
+  readonly sent?: PagesSent
+}
+
+/** Where an entry sent to the site stands: with its owner; changed here since; looked at by them. */
+export type PagesSent = 'waiting' | 'changed' | 'seen'
+
+/** Sending the entry on the page to the site it is written on. */
+export interface PagesSends {
+  /** The site, and where the entry stands with it; null where there is nothing to send, or nobody to take it. */
+  at(): Promise<{ readonly host: string; readonly standing: PagesSent | null } | null>
+  send(): Promise<'sent' | 'long' | 'full' | 'closed' | 'unreached'>
+}
+
+/** An entry a visitor sent, as its reader sees it. */
+export interface PagesWaitingEntry {
+  readonly title: string
+  readonly when: number
+  readonly words: string
+  readonly marks: PagesKept['marks']
+}
+
+/** `reason`: in words, '' where there is none to give. `kept`: it is in the owner's entries, not published. */
+export type PagesDone = { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly kept?: boolean }
+
+/** What visitors sent to the owner's site, and what the owner does with it. */
+export interface PagesWaiting<W extends PagesWaitingEntry = PagesWaitingEntry> {
+  read(): Promise<{
+    readonly state: 'unpublished' | 'unreached' | 'off' | 'open' | 'closed'
+    readonly page: string
+    /** When it stops by itself, whole seconds. */
+    readonly until: number
+    readonly entries: readonly W[]
+    /** How many this device could not open. */
+    readonly closed: number
+  }>
+  /** Take entries from visitors, or no more. */
+  take(): Promise<PagesDone>
+  stop(): Promise<PagesDone>
+  publish(one: W): Promise<PagesDone>
+  /** Whether one waits: false takes it off the list, true puts it back. */
+  waits(one: W, on: boolean): Promise<PagesDone>
+}
+
+/** The participant's entries, and what is done with one. `G`: what puts one back. */
+export interface PagesEntries<G = never> {
+  list(): Promise<readonly PagesEntry[]>
+  /** Show an entry on the page; null, a new one. Resolves once it is there. */
+  open(entry: readonly string[] | null): Promise<void>
+  /** Take one off; null where it stayed. `left`: the site it was sent to keeps its copy. */
+  remove(entry: readonly string[]): Promise<(G & { readonly left?: boolean }) | null>
+  restore(gone: G): Promise<boolean>
+  /** Where what is written stays. */
+  stays(): 'hive' | 'device' | 'visit'
 }
 
 /** What the views need of the scene. */
@@ -65,6 +142,18 @@ export interface PagesRoom {
   /** The words are here: until then the page is neither shown as empty nor asked about. */
   readonly ready: Promise<void>
   words(): string
+  /** What the entry holds beside them, a picture by its signature, and a way to be told when any of it changes. */
+  kept?(): PagesKept
+  picture?(sig: string): Promise<Blob | null>
+  watch?(change: () => void): () => void
+  /** Take a picture out of the entry. */
+  takeOff?(sig: string): void
+  /** The participant's entries, where they can be looked after. */
+  readonly entries?: PagesEntries<any> | undefined
+  /** Where the entry on the page can be sent to the site. */
+  readonly sends?: PagesSends | undefined
+  /** What waits for the participant, on their own site. */
+  readonly waiting?: PagesWaiting<any> | undefined
   /** Put words on the page, and keep them. */
   write(words: string): void
   /** Open a thing, as a press on it in the room. */
@@ -76,7 +165,7 @@ export interface PagesRoom {
   /** Whether the frame has a way out in its corner. */
   readonly leaves: boolean
   /** Everyone's entries, put into `parent`; answers the way to take them down. */
-  everyone(parent: HTMLElement): Promise<() => void>
+  everyone(parent: HTMLElement, write: () => void): Promise<() => void>
   /** Read what was typed with the participant's own model; null where there is none. */
   hear?(typed: string): Promise<Heard | null>
 }
@@ -117,6 +206,9 @@ export class JournalPages {
   #editing: { done(): void } | null = null
   #turn = 0
   #ready = false
+  #unwatch: (() => void) | null = null
+  /** Each picture shown, once read. */
+  readonly #pictures = new Map<string, Promise<string | null>>()
   // The chat, for as long as the journal is up.
   readonly #said: { by: 'journal' | 'you'; text: string }[] = []
   readonly #passed = new Set<string>()
@@ -140,6 +232,7 @@ export class JournalPages {
     room.host.appendChild(root)
     room.host.setAttribute(PAGES_ATTRIBUTE, '')
     this.#draw()
+    this.#unwatch = room.watch?.(() => this.#refresh?.()) ?? null
     void room.ready.catch(() => undefined).then(() => {
       this.#ready = true
       if (!root.isConnected) return
@@ -166,6 +259,10 @@ export class JournalPages {
     this.#stand({ tab: 'journal', view: 'page' })
     return true
   }
+
+  /** Another level is about to lie over these views: the pen is put down, and
+   *  they wait as they stand. */
+  rest(): void { this.#editing?.done() }
 
   /** Write on the page: over all of it, in large type. The rail is the bar
    *  over it here (move a line, Done); its icons are the Icons view's. */
@@ -215,6 +312,9 @@ export class JournalPages {
   drop(): void {
     this.#editing?.done()
     this.#leave()
+    this.#unwatch?.()
+    for (const shown of this.#pictures.values()) void shown.then(url => { if (url) URL.revokeObjectURL(url) })
+    this.#pictures.clear()
     this.#root.remove()
     this.#room.host.removeAttribute(PAGES_ATTRIBUTE)
   }
@@ -242,16 +342,25 @@ export class JournalPages {
 
   #draw(): void {
     this.#leave()
-    const { tab, view, community } = this.#standing
-    this.#switch(this.#tabs, JOURNAL_TABS, tab, one => one, one => this.#stand({ tab: one, view: 'page' }))
+    const { view } = this.#standing
+    const community = this.#standing.community === 'waiting' && !this.#room.waiting ? 'everyone' : this.#standing.community
+    const tab = this.#standing.tab === 'entries' && !this.#lists ? 'journal' : this.#standing.tab
+    this.#switch(this.#tabs, JOURNAL_TABS.filter(one => one !== 'entries' || this.#lists), tab, one => one, one => this.#stand({ tab: one, view: 'page' }))
     const bar = make('div', 'switch', undefined, { role: 'tablist' })
     if (tab === 'journal') this.#switch(bar, JOURNAL_VIEWS, view, one => one, one => this.#stand({ view: one }))
-    else this.#switch(bar, COMMUNITY_VIEWS, community, one => one, one => this.#stand({ community: one }))
+    else this.#switch(bar, COMMUNITY_VIEWS.filter(one => one !== 'waiting' || this.#room.waiting), community, one => one, one => this.#stand({ community: one }))
     // A reader who may not write has one way to see the entry: the page.
-    this.#top.replaceChildren(...(tab === 'journal' && !this.#room.writes ? [] : [bar]))
+    const fresh = press('press', say('new'), () => this.#begin(), { 'data-main': '' })
+    this.#top.replaceChildren(...(tab === 'entries' ? [fresh] : tab === 'journal' && !this.#room.writes ? [] : [bar]))
     this.#top.hidden = tab === 'journal' && !this.#room.writes && !this.#room.leaves
     this.#body.replaceChildren()
-    if (tab === 'community') { if (community === 'chat') this.#chat(); else this.#everyone() }
+    if (tab === 'entries') this.#entries()
+    else if (tab === 'community') {
+      if (community === 'chat') this.#chat()
+      else if (community === 'waiting') this.#waits()
+      else this.#everyone()
+      if (community !== 'waiting' && this.#room.waiting) this.#count()
+    }
     else if (view === 'icons' && this.#room.writes) this.#icons()
     else if (view === 'list' && this.#room.writes) this.#list()
     else this.#page()
@@ -260,7 +369,10 @@ export class JournalPages {
   // ── icons ───────────────────────────────────────────────────────────
 
   #icon(thing: PagesThing): HTMLButtonElement {
-    const button = press('icon', undefined, () => this.#room.open(thing.name), { 'data-name': thing.name })
+    const button = press('icon', undefined, () => {
+      if (this.#lists && thing.earlier) this.#stand({ tab: 'entries' })
+      else this.#room.open(thing.name)
+    }, { 'data-name': thing.name })
     const plate = document.createElement('i')
     plate.appendChild(glyphPicture(thing.glyph, thing.called.trim().charAt(0).toUpperCase()))
     button.append(plate, make('span', '', thing.called))
@@ -269,10 +381,10 @@ export class JournalPages {
 
   /** Mark the icons whose part the page already says. */
   #mark(within: HTMLElement): void {
-    const things = this.#room.things(), words = this.#room.words()
+    const things = this.#room.things(), words = this.#room.words(), kept = this.#room.kept?.().said
     for (const button of within.querySelectorAll<HTMLElement>(`.${C}-icon[data-name]`)) {
       const thing = things.find(one => one.name === button.dataset['name'])
-      button.toggleAttribute('data-said', !!thing?.tells && pageSays(words, thing, things))
+      button.toggleAttribute('data-said', !!thing && (!!kept?.has(thing.name) || thing.tells && pageSays(words, thing, things)))
     }
   }
 
@@ -286,6 +398,75 @@ export class JournalPages {
     this.#refresh()
   }
 
+  // ── the participant's entries ───────────────────────────────────────
+
+  get #lists(): boolean { return this.#room.writes && !!this.#room.entries }
+
+  /** Another entry, or a new one, on the page. */
+  #begin(entry: readonly string[] | null = null): void {
+    const turn = this.#turn
+    // What the chat heard was about the entry before it.
+    this.#said.length = 0
+    this.#passed.clear()
+    this.#asked = null
+    void this.#room.entries!.open(entry).catch(() => undefined).then(() => {
+      if (turn === this.#turn && this.#root.isConnected) this.#stand({ tab: 'journal', view: 'page' })
+    })
+  }
+
+  #day(when: number): string {
+    if (!when) return ''
+    const at = new Date(when * 1000)
+    try { return at.toLocaleDateString(document.documentElement.lang || undefined, { dateStyle: 'long' }) } catch { return at.toLocaleDateString() }
+  }
+
+  #entries(): void {
+    const turn = this.#turn, entries = this.#room.entries!
+    const view = make('div', 'view')
+    view.classList.add(`${C}-entries`)
+    this.#body.append(view)
+    const row = (one: PagesEntry): HTMLElement => {
+      const line = make('div', 'entry', undefined, one.open ? { 'data-open': '' } : {})
+      const title = one.title || say('untitled')
+      const show = (): void => {
+        const read = press('entry-read', undefined, () => this.#begin(one.entry), one.open ? { 'aria-current': 'true' } : {})
+        read.append(make('b', '', title), make('em', '', [this.#day(one.when), one.posted ? say('posted') : one.sent ? say(`sent.${one.sent}.short`) : ''].filter(Boolean).join(' · ')))
+        line.replaceChildren(read, press('entry-off', '\u00d7', ask, { 'aria-label': `${say('remove')}: ${title}` }))
+      }
+      const ask = (): void => {
+        const keep = press('press', say('keep'), () => { show(); line.querySelector<HTMLElement>('button:last-child')?.focus() })
+        line.replaceChildren(
+          make('p', '', say(one.posted ? 'remove.posted' : one.sent && one.sent !== 'seen' ? 'remove.sent' : 'remove.ask', { title })),
+          press('press', say('remove'), () => { void off() }, { 'data-main': '' }), keep)
+        keep.focus()
+      }
+      const off = async (): Promise<void> => {
+        for (const button of line.querySelectorAll('button')) button.disabled = true
+        const gone = await entries.remove(one.entry).catch(() => null)
+        if (turn !== this.#turn) return
+        if (!gone) { line.replaceChildren(make('p', '', say('remove.stayed', { title })), press('press', say('keep'), show)); return }
+        const back = press('press', say('undo'), () => {
+          back.disabled = true
+          void entries.restore(gone).catch(() => false).then(done => { if (turn === this.#turn) { if (done) draw(); else back.disabled = false } })
+        })
+        line.replaceChildren(make('p', '', say(gone.left ? 'removed.left' : 'removed', { title })), back)
+        back.focus()
+      }
+      show()
+      return line
+    }
+    const draw = (): void => {
+      void entries.list().catch(() => null).then(list => {
+        if (turn !== this.#turn) return
+        const stays = entries.stays()
+        view.replaceChildren(
+          ...(list === null ? [make('p', 'invite', say('unreached'))] : list.length ? list.map(row) : [make('p', 'invite', say('entries.none'))]),
+          ...(stays === 'hive' ? [] : [make('p', 'note', say(stays === 'device' ? 'stays.device' : 'stays.visit'))]))
+      })
+    }
+    draw()
+  }
+
   // ── the page ────────────────────────────────────────────────────────
 
   #page(): void {
@@ -294,16 +475,101 @@ export class JournalPages {
     view.append(read)
     view.addEventListener('click', () => { if (!globalThis.getSelection?.()?.toString()) this.edit() })
     this.#body.append(view)
+    const sending = this.#room.sends ? this.#sending(this.#room.sends) : null
     this.#refresh = () => {
-      read.replaceChildren(...(this.#ready ? this.#set(this.#room.words()) : []))
+      read.replaceChildren(...(this.#ready ? this.#set(this.#room.words(), sending?.node) : []))
+      if (this.#ready) sending?.look()
     }
     this.#refresh()
   }
 
+  /** Under the entry: send it to the site it was written on, and where it stands there. */
+  #sending(sends: PagesSends): { readonly node: HTMLElement; look(): void } {
+    const turn = this.#turn
+    const node = make('div', 'send', undefined, { 'aria-live': 'polite' })
+    node.addEventListener('click', event => event.stopPropagation())
+    // While it asks or sends, a change on the page does not redraw it.
+    let busy = false, looked = 0
+    const look = (): void => {
+      if (busy) return
+      const mine = ++looked
+      void sends.at().catch(() => null).then(at => {
+        if (turn !== this.#turn || busy || mine !== looked) return
+        if (!at) { node.replaceChildren(); return }
+        const { host, standing } = at
+        node.replaceChildren(
+          ...(standing ? [make('p', '', say(`sent.${standing}`, { host }))] : []),
+          ...(standing === 'waiting' || standing === 'seen' ? [] : [
+            press('press', standing ? say('send.again') : say('send', { host }), () => ask(host), { 'data-main': '' })]))
+      })
+    }
+    const again = (): void => { busy = false; look() }
+    const ask = (host: string): void => {
+      busy = true
+      const yes = press('press', say('send.yes'), () => { void go(host) }, { 'data-main': '' })
+      node.replaceChildren(
+        make('p', '', say('send.ask', { host })),
+        ...(this.#room.kept?.().pictures.sigs.length ? [make('p', '', say('send.pictures'))] : []),
+        yes, press('press', say('send.no'), again))
+      yes.focus()
+      yes.scrollIntoView?.({ block: 'nearest' })
+    }
+    const go = async (host: string): Promise<void> => {
+      node.replaceChildren(make('p', '', say('send.going')))
+      const came = await sends.send().catch(() => 'unreached' as const)
+      if (turn !== this.#turn) return
+      if (came === 'sent') { again(); return }
+      node.replaceChildren(make('p', '', say(`send.${came}`, { host })), press('press', say('send.back'), again))
+    }
+    return { node, look }
+  }
+
+  /** A line of the page that is one thing's: a press opens it. */
+  #line(name: string, inside: readonly Node[], fixed = false): HTMLElement {
+    const line = this.#room.writes && !fixed ? press('part', undefined, () => this.#room.open(name)) : make('div', 'part')
+    line.append(...inside)
+    return line
+  }
+
+  /** The entry's marks, and its pictures, set among its words. */
+  #marks({ marks }: Pick<PagesKept, 'marks'>, fixed = false): HTMLElement[] {
+    if (!marks) return []
+    const rows = marks.rows.map(row => {
+      const said = make('span', 'mark', undefined, { 'aria-label': row.said, role: 'img' })
+      const dots = make('i', '')
+      dots.append(...Array.from({ length: marks.of }, (_, at) => make('s', '', undefined, at < row.mark ? { 'data-on': '' } : {})))
+      said.append(make('em', '', row.called), dots)
+      return said
+    })
+    const called = this.#room.things().find(one => one.name === marks.name)?.called ?? ''
+    return [this.#line(marks.name, [...(called ? [make('b', '', called)] : []), ...rows], fixed)]
+  }
+
+  #shown(kept: PagesKept): HTMLElement[] {
+    const { name, sigs } = kept.pictures
+    const read = this.#room.picture
+    if (!read) return []
+    const called = this.#room.things().find(one => one.name === name)?.called ?? ''
+    return sigs.map(sig => {
+      const image = make('img', 'picture', undefined, { alt: called })
+      let url = this.#pictures.get(sig)
+      if (!url) this.#pictures.set(sig, url = read(sig).then(blob => blob ? URL.createObjectURL(blob) : null).catch(() => null))
+      const line = make('div', 'photo')
+      line.append(this.#line(name, [image]))
+      if (this.#room.writes && this.#room.takeOff) {
+        line.append(press('photo-off', '\u00d7', () => this.#room.takeOff!(sig), { 'aria-label': `${say('remove')}: ${called}` }))
+      }
+      void url.then(at => { if (at) image.src = at; else line.remove() })
+      return line
+    })
+  }
+
   /** The words, set to be read. */
-  #set(words: string): HTMLElement[] {
+  #set(words: string, sending?: HTMLElement): HTMLElement[] {
     const lines = pageLines(words, this.#room.things())
-    if (!lines.length) {
+    const kept = this.#room.kept?.()
+    const marks = kept ? this.#marks(kept) : [], pictures = kept ? this.#shown(kept) : []
+    if (!lines.length && !marks.length && !pictures.length) {
       if (!this.#room.writes) return [make('p', 'invite', say('nothing'))]
       const ways = make('div', 'ways')
       ways.append(
@@ -313,15 +579,20 @@ export class JournalPages {
       )
       return [make('p', 'invite', say('begin')), ways]
     }
+    const set = this.#told(lines)
+    // The name, what it looked like, what is told of it, and its marks last.
+    const named = lines[0]?.kind === 'name' ? 1 : 0
+    const more = this.#lists ? [press('press', say('new'), () => this.#begin())] : []
+    return [...set.slice(0, named), ...pictures, ...set.slice(named), ...marks, ...(sending ? [sending] : []), ...more]
+  }
+
+  /** The lines of an entry; `fixed`: to be read only. */
+  #told(lines: ReturnType<typeof pageLines>, fixed = false): HTMLElement[] {
     return lines.map(line => {
       if (line.kind === 'name') return make('h1', 'name', line.text)
       if (line.kind === 'prose') return make('p', 'prose', line.text)
       const inside = [make('b', '', line.part), make('em', '', line.answers.join(', ') || '…')]
-      const part = this.#room.writes
-        ? press('part', undefined, () => this.#room.open(line.name))
-        : make('div', 'part')
-      part.append(...inside)
-      return part
+      return this.#line(line.name, inside, fixed)
     })
   }
 
@@ -345,7 +616,7 @@ export class JournalPages {
       const group = make('section', 'group', undefined, { 'data-name': thing.name })
       const head = make('h2', '')
       head.append(glyphPicture(thing.glyph, thing.called.trim().charAt(0).toUpperCase()), make('span', '', thing.called))
-      const rows = make('div', '', undefined, { role: thing.names ? 'radiogroup' : 'group', 'aria-label': thing.called })
+      const rows = make('div', '', undefined, { role: 'group', 'aria-label': thing.called })
       group.append(head, rows)
       view.append(group)
       let offered: readonly PagesChoice[] = []
@@ -364,8 +635,8 @@ export class JournalPages {
         const made = shown.map(choice => {
           const ticked = on.includes(fold(choice.label))
           const row = press('row', undefined, () => {
-            this.#room.choose(thing.name, choice, thing.names ? true : !ticked)
-          }, { role: thing.names ? 'radio' : 'checkbox', 'aria-checked': String(ticked) })
+            this.#room.choose(thing.name, choice, !ticked)
+          }, { role: 'checkbox', ...(thing.names ? { 'data-one': '' } : {}), 'aria-checked': String(ticked) })
           row.append(make('s', '', '\u2713', { 'aria-hidden': 'true' }), make('span', '', choice.label))
           return row
         })
@@ -407,10 +678,116 @@ export class JournalPages {
     const list = make('div', 'everyone')
     view.append(list)
     this.#body.append(view)
-    void this.#room.everyone(list).then(off => {
+    void this.#room.everyone(list, () => this.#stand({ tab: 'journal', view: 'page' })).then(off => {
       if (turn !== this.#turn) off()
       else this.#everyoneOff = off
     }).catch(() => { if (turn === this.#turn) list.append(make('p', 'read', say('unreached'))) })
+  }
+
+  // ── what waits for the owner ────────────────────────────────────────
+
+  /** How many wait, on the bar. */
+  #count(): void {
+    const turn = this.#turn
+    void this.#room.waiting!.read().then(({ entries }) => {
+      const button = this.#top.querySelector<HTMLElement>('[data-view="waiting"]')
+      if (turn === this.#turn && button && entries.length) button.textContent = say('waiting.count', { count: entries.length })
+    }).catch(() => undefined)
+  }
+
+  #waits(): void {
+    const turn = this.#turn, waiting = this.#room.waiting!
+    const here = (): boolean => turn === this.#turn && this.#root.isConnected
+    const view = make('div', 'view')
+    view.classList.add(`${C}-entries`)
+    this.#body.append(view)
+
+    /** A press that is asked about first, then done: `ask` says all it does. */
+    const asked = (into: HTMLElement, ask: string, yes: string, act: () => Promise<PagesDone>, back: () => void): void => {
+      const go = press('press', yes, () => {
+        into.replaceChildren(make('p', '', say('waiting.busy')))
+        void act().catch((): PagesDone => ({ ok: false, reason: '' })).then(done => {
+          if (!here()) return
+          if (done.ok) { list(); return }
+          into.replaceChildren(make('p', '', done.reason || say('waiting.failed')), press('press', say('send.back'), back))
+        })
+      }, { 'data-main': '' })
+      into.replaceChildren(make('p', '', ask), go, press('press', say('send.no'), back))
+      go.focus()
+    }
+
+    /** One entry, whole, and what is done with it. */
+    const read = (one: PagesWaitingEntry): void => {
+      const page = make('article', 'read')
+      const acts = make('div', 'send', undefined, { 'aria-live': 'polite' })
+      const all = press('press', say('waiting.all'), list)
+      const off = async (): Promise<void> => {
+        acts.replaceChildren(make('p', '', say('waiting.busy')))
+        const done = await waiting.waits(one, false).catch((): PagesDone => ({ ok: false, reason: '' }))
+        if (!here()) return
+        if (!done.ok) { failed(done); return }
+        acts.replaceChildren(make('p', '', say('waiting.declined')), press('press', say('undo'), () => {
+          acts.replaceChildren(make('p', '', say('waiting.busy')))
+          void waiting.waits(one, true).catch((): PagesDone => ({ ok: false, reason: '' })).then(back => { if (here()) { if (back.ok) offer(); else failed(back) } })
+        }), all)
+      }
+      const on = async (): Promise<void> => {
+        acts.replaceChildren(make('p', '', say('waiting.publishing')))
+        const done = await waiting.publish(one).catch((): PagesDone => ({ ok: false, reason: '' }))
+        if (!here()) return
+        if (done.ok) acts.replaceChildren(make('p', '', say('waiting.published')), all)
+        else failed(done)
+      }
+      const failed = (done: Extract<PagesDone, { ok: false }>): void => {
+        acts.replaceChildren(make('p', '', done.reason || say(done.kept ? 'waiting.kept' : 'waiting.failed')), press('press', say('send.back'), offer))
+      }
+      const offer = (): void => {
+        acts.replaceChildren(
+          press('press', say('waiting.publish'), () => { void on() }, { 'data-main': '' }),
+          press('press', say('waiting.decline'), () => { void off() }), all)
+      }
+      offer()
+      page.append(make('p', 'note', this.#day(one.when)), ...this.#told(pageLines(one.words, this.#room.things()), true), ...this.#marks(one, true), acts)
+      view.replaceChildren(page)
+      view.scrollTop = 0
+    }
+
+    const list = (): void => {
+      view.replaceChildren(make('p', 'note', say('waiting.busy')))
+      void waiting.read().catch(() => null).then(now => {
+        if (!here()) return
+        if (!now || now.state === 'unreached') {
+          view.replaceChildren(make('p', 'invite', say('unreached')), press('press', say('send.back'), list))
+          return
+        }
+        const { state, page, entries, closed } = now
+        if (state === 'unpublished') { view.replaceChildren(make('p', 'invite', say('waiting.unpublished'))); return }
+        const site = page.replace(/^https?:\/\//, ''), until = this.#day(now.until)
+        const foot = make('div', 'send')
+        const stand = (): void => {
+          if (state === 'open') {
+            foot.replaceChildren(make('p', '', say('waiting.open', { page: site, until })),
+              press('press', say('waiting.stop'), () => asked(foot, say('waiting.stop.ask', { page: site }), say('waiting.stop'), () => waiting.stop(), stand)))
+          } else if (state === 'closed' && entries.length) foot.replaceChildren(make('p', '', say('waiting.first')))
+          else {
+            foot.replaceChildren(press('press', say('waiting.take'), () =>
+              asked(foot, say('waiting.take.ask', { page: site }), say('waiting.take'), () => waiting.take(), stand), { 'data-main': '' }))
+          }
+        }
+        stand()
+        const rows = entries.map((one: PagesWaitingEntry) => {
+          const line = make('div', 'entry')
+          const open = press('entry-read', undefined, () => read(one))
+          open.append(make('b', '', one.title), make('em', '', this.#day(one.when)))
+          line.append(open)
+          return line
+        })
+        view.replaceChildren(
+          ...(rows.length ? rows : [make('p', 'invite', say(state === 'open' ? 'waiting.none' : 'waiting.off', { page: site }))]),
+          ...(closed ? [make('p', 'note', say('waiting.closed', { count: closed }))] : []), foot)
+      })
+    }
+    list()
   }
 
   // ── the chat ────────────────────────────────────────────────────────

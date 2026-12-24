@@ -17,12 +17,15 @@ import { PAGES_FIRST, standingOf, type JournalTab, type PagesStanding } from './
 
 /** The pool the standing is kept in: a participant's own preference, never offered. */
 export const PAGES_STANDING_MEANING = 'journal:standing'
+/** Its record there. Which entry was left open is another (journal/entry/entry-open.ts):
+ *  a pool holding records by name holds no unnamed one, so each has its name. */
+const TABS_RECORD = 'tabs'
 
 interface StoreShape {
   initialize?(): Promise<void>
   getPool?(meaning: string): Promise<object | null>
   openPool?(meaning: string): Promise<object | null>
-  getPoolDoc?(pool: object): Promise<ArrayBuffer | null>
+  getPoolDoc?(pool: object, subKey?: string): Promise<ArrayBuffer | null>
   putPoolDoc?(pool: object, bytes: ArrayBuffer, subKey?: string, options?: { keep?: 'versions' | 'current' }): Promise<string | null>
 }
 
@@ -43,7 +46,7 @@ export async function standingKept(place: string): Promise<PagesStanding> {
     const from = store()
     await from?.initialize?.()
     const pool = await from?.openPool?.(PAGES_STANDING_MEANING)
-    const bytes = pool ? await from?.getPoolDoc?.(pool) : null
+    const bytes = pool ? await from?.getPoolDoc?.(pool, TABS_RECORD) : null
     // Something chosen while it was being read is newer than what was kept.
     if (!held && bytes) {
       held = standingOf(JSON.parse(new TextDecoder().decode(bytes)))
@@ -55,6 +58,10 @@ export async function standingKept(place: string): Promise<PagesStanding> {
 
 /** Leave a standing: held at once, kept behind. */
 export function keepStanding(next: PagesStanding, place: string): void {
+  // The list of entries is somewhere to go from, never where the journal opens.
+  if (next.tab === 'entries') next = { ...next, tab: 'journal' }
+  // Nor is the owner's waiting list: the community opens on everyone's.
+  if (next.community === 'waiting') next = { ...next, community: 'everyone' }
   places.set(place, next.tab)
   const same = held && held.tab === next.tab && held.community === next.community
   held = next
@@ -64,7 +71,7 @@ export function keepStanding(next: PagesStanding, place: string): void {
     const pool = await into?.getPool?.(PAGES_STANDING_MEANING)
     if (!pool) return
     const bytes = new TextEncoder().encode(JSON.stringify({ tab: next.tab, community: next.community }))
-    await into?.putPoolDoc?.(pool, bytes.buffer as ArrayBuffer, undefined, { keep: 'current' })
+    await into?.putPoolDoc?.(pool, bytes.buffer as ArrayBuffer, TABS_RECORD, { keep: 'current' })
   })().catch(() => undefined)
 }
 

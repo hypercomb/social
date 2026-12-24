@@ -37,6 +37,10 @@
 //     recipe/recipe-sharing.hosts.integration.spec.ts).
 //   · The leader's record and nonce stores, which live in the hive's store and
 //     secret store.
+//   · For the waiting list (D-52): the page a visitor gets and the layer its
+//     package names, the site's line in publications.json, and the address a
+//     loopback zone does not give. The index, the pool, its members and the
+//     hidden list are the worker's own.
 //   · The journal's entry form is handed to the leader's controls with the
 //     hive above, where the drone (offer/journal-offer.drone.ts) hands it the
 //     live one.
@@ -64,9 +68,17 @@
 import { createHash } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import { POST_SHELL_MARK_CONTENT, POST_SHELL_MARK_NAME, healLegacyLayer, isMetaEnvelope, metaPayloadOf, type MetaEnvelope } from '@hypercomb/core'
+
+// A host on this machine gives a creation no address of its own (publish-results.ts `implicitUrl`), as a real zone
+// does: its path stands in, for the one case (D-52) that asks which page the journal is on.
+vi.mock('../../../sharing/publish-results.js', async load => ({
+  ...await load<typeof import('../../../sharing/publish-results.js')>(),
+  doorsOfIndex: (manifest: { roots: Record<string, string> }, zone: string) => Object.keys(manifest.roots).filter(key => !key.includes(':'))
+    .map(key => ({ name: key, segments: key.split('/'), lineageKey: key, zone, address: `http://${zone}/${key}`, at: 0 })),
+}))
 
 // The host sync service and the IoC readers reach for `window`: in a node environment the window is the global.
 ;(globalThis as { window?: unknown }).window ??= globalThis
@@ -231,10 +243,13 @@ const signerOf = (who: Actor) => ({
 
 let current: Actor | null = null
 let hostSync: unknown = null
+/** What the hive's registry holds beside these, for the case that drives code taking no deps. */
+const services = new Map<string, unknown>()
 ;(globalThis as { ioc?: unknown }).ioc = {
   register: () => undefined,
   whenReady: () => undefined,
   get: (key: string): unknown => {
+    if (services.has(key)) return services.get(key)
     if (key === '@diamondcoreprocessor.com/NostrSigner') return current ? signerOf(current) : undefined
     if (key === '@hypercomb.social/Store') return current?.hive.store
     if (key === '@diamondcoreprocessor.com/HostSyncService') return hostSync
@@ -645,6 +660,146 @@ describe('the journal loop on two real hosts, two origins, no injected keys', ()
     const once = own.cards.filter(card => card.sig === maker.sig)
     expect(once, 'drawn from the pool and offered by Ben, it shows once').toHaveLength(1)
     expect(once[0]!.posted?.pool).toBe(pool)
+  }, 120_000)
+
+  it('a visitor\'s entry waits sealed for the owner, who alone reads it, and is published or declined (D-52)', async () => {
+    m.pointer.forgetIndexMisses()
+    const { deskSend } = await import('../desk/desk-send.js')
+    const waiting = await import('../desk/desk-waiting.js')
+    const { visitorEntries } = await import('../entry/visitor-entries.js')
+    const { nip44 } = await import('nostr-tools')
+    const { POST_CODE_EFFECT } = await import('@hypercomb/core')
+    const origin = hosts!.worker.origin
+
+    // The page a visitor gets, as the opening checks it: a visitor shell whose package carries the post form's bee.
+    const bee = 'b'.repeat(64)
+    const layer = utf8.encode(JSON.stringify({ bees: [bee], docs: { bees: { [bee]: { wakesOn: [POST_CODE_EFFECT] } } } }))
+    const page = `<!doctype html><meta name="${POST_SHELL_MARK_NAME}" content="${POST_SHELL_MARK_CONTENT}">`
+      + `<script id="hc-install" type="application/json">${JSON.stringify({ text: `${sha(layer)}\n` })}</script>`
+    const real = globalThis.fetch
+    const carried: string[] = []
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (url.split('?')[0] === `${origin}/cigar-journal`) return new Response(page)
+      if (url.split('?')[0] === `${origin}/${sha(layer)}`) return new Response(exact(layer))
+      if (url.split('?')[0] === `${origin}/publications.json`) {
+        return Response.json({ sites: [{ host: WORKER, publishers: [{ pubkey: ben.pubkey, primary: true }] }] })
+      }
+      const answer = await real(input, init)
+      if (url.startsWith(origin)) carried.push(await answer.clone().text())
+      return answer
+    }) as typeof fetch
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'location')
+    Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin, host: WORKER } })
+
+    /** The owner's own tab: their hive in the registry, their key opening what is sealed to it. */
+    const docs = new Map<string, ArrayBuffer>()
+    const asOwner = async <T>(run: () => Promise<T>): Promise<T> => {
+      services.set('@diamondcoreprocessor.com/NostrSigner', {
+        ...signerOf(ben),
+        nip44Decrypt: async (peer: string, payload: string) => nip44.decrypt(payload, nip44.getConversationKey(ben.secret, peer)),
+      })
+      services.set('@hypercomb.social/Store', {
+        ...ben.hive.store, openPool: async (meaning: string) => meaning, getPool: async (meaning: string) => meaning,
+        getPoolDoc: async (pool: string) => docs.get(pool) ?? null, putPoolDoc: async (pool: string, bytes: ArrayBuffer) => { docs.set(pool, bytes); return sha(new Uint8Array(bytes)) },
+      })
+      services.set('@diamondcoreprocessor.com/HistoryService', ben.hive.history)
+      services.set('@diamondcoreprocessor.com/LayerCommitter', ben.hive.committer)
+      services.set('@diamondcoreprocessor.com/HostSyncService', new Proxy(hostSync as object, {
+        get: (held, key) => {
+          if (key === 'publicHostDomain') return () => WORKER
+          const value = Reflect.get(held, key, held) as unknown
+          return typeof value === 'function' ? value.bind(held) : value
+        },
+      }))
+      try { return await as(ben, run) } finally { services.clear() }
+    }
+
+    /** The visitor's tab: the entries on their device, and no key of the owner's. */
+    const written = new Map<string, { sig: string; journal: unknown; text: string }>()
+    const write = async (name: string, text: string): Promise<string[]> => {
+      const made = await m.document.makeJournalPost({ when: 1_798_000_000, words: { text }, aspects: { strength: ['Full'] }, salt: m.document.newJournalSalt() })
+      if (!made.ok) throw new Error('not made')
+      written.set(name, { sig: made.sig, journal: made.journal, text })
+      return ['cigar-journal', name]
+    }
+    const asVisitor = async <T>(run: () => Promise<T>): Promise<T> => {
+      services.set('@revolucionstyle.com/JournalStore', {
+        read: async (at: readonly string[]) => {
+          const one = written.get(at[at.length - 1]!)
+          return one ? { from: 'journal', wordsHeld: true, ...one } : { from: 'none' }
+        },
+      })
+      deskSend.forget()
+      m.pointer.forgetIndexMisses()
+      try { return await run() } finally { services.clear() }
+    }
+
+    try {
+      expect(await asVisitor(() => deskSend.takes()), 'a site takes nothing until its owner says so').toBeNull()
+      expect(await asOwner(() => waiting.readWaiting(JOURNAL)), 'nor can its owner before the journal is on a page').toMatchObject({ state: 'unpublished' })
+
+      const rootLayer = await ben.hive.store.putResource(new Blob(['{"name":"cigar-journal"}']))
+      expect((await as(ben, () => m.pointer.setHiveRoot(WORKER, 'cigar-journal', rootLayer))).ok).toBe(true)
+      expect(await asOwner(() => waiting.readWaiting(JOURNAL))).toMatchObject({ state: 'off', page: `${origin}/cigar-journal` })
+      expect(await asOwner(() => waiting.takeEntries(JOURNAL, 'Entries'))).toEqual({ ok: true })
+      expect(await asOwner(() => waiting.readWaiting(JOURNAL))).toMatchObject({ state: 'open', entries: [], closed: 0 })
+
+      // The visitor finds it by the site alone, sends two, and changes the first.
+      expect(await asVisitor(() => deskSend.takes())).toBe(WORKER)
+      const first = await write('first', 'A secret of cedar'), second = await write('second', 'Another, of leather')
+      expect(await asVisitor(() => deskSend.send(first))).toBe('sent')
+      expect(await asVisitor(() => deskSend.send(second))).toBe('sent')
+      expect(visitorEntries.sent(first)!.signer, 'two entries by one person do not say so').not.toBe(visitorEntries.sent(second)!.signer)
+      await write('first', 'A secret of cedar and cocoa')
+      expect(await asVisitor(() => deskSend.standing(first, written.get('first')!.sig))).toBe('changed')
+      await wait(1100)
+      expect(await asVisitor(() => deskSend.send(first))).toBe('sent')
+      expect(await asVisitor(() => deskSend.standing(first, written.get('first')!.sig))).toBe('waiting')
+
+      // The owner reads both; nobody reads a word of them from the host.
+      const read = await asOwner(() => waiting.readWaiting(JOURNAL))
+      expect(read.closed).toBe(0)
+      expect(read.entries.map(one => one.said.words?.text).sort()).toEqual(['A secret of cedar and cocoa', 'Another, of leather'])
+      expect(carried.join('\n')).not.toMatch(/secret of cedar|leather|cocoa/i)
+
+      // Declined: off the list, and back on it.
+      const leather = read.entries.find(one => one.said.words?.text.includes('leather'))!
+      expect(await asOwner(() => waiting.setWaiting(JOURNAL, leather.row, false))).toEqual({ ok: true })
+      expect((await asOwner(() => waiting.readWaiting(JOURNAL))).entries).toHaveLength(1)
+      expect(await asVisitor(() => deskSend.standing(second))).toBe('seen')
+      expect(await asOwner(() => waiting.setWaiting(JOURNAL, leather.row, true))).toEqual({ ok: true })
+
+      // Published: a post that fails leaves it waiting, the next press finishes it, and one tile holds it.
+      const cedar = read.entries.find(one => one.said.words?.text.includes('cedar'))!
+      const tiles = ben.hive.entryRoutes(JOURNAL).length
+      const posts: string[] = []
+      expect(await asOwner(() => waiting.publishWaiting(JOURNAL, cedar, 'A secret of cedar', async () => false, making(ben)))).toMatchObject({ ok: false, kept: true })
+      expect((await asOwner(() => waiting.readWaiting(JOURNAL))).entries).toHaveLength(2)
+      expect(await asOwner(() => waiting.publishWaiting(JOURNAL, cedar, 'A secret of cedar', async at => { posts.push(pathOf(at)); return true }, making(ben)))).toEqual({ ok: true })
+      expect(ben.hive.entryRoutes(JOURNAL)).toHaveLength(tiles + 1)
+      expect((await entryAt(ben, posts[0]!.split('/')))?.sig, 'under its writer\'s own signature').toBe(written.get('first')!.sig)
+      expect((await asOwner(() => waiting.readWaiting(JOURNAL))).entries.map(one => one.said.words?.text)).toEqual(['Another, of leather'])
+
+      // It cannot begin again over one that waits; the visitor takes that one back.
+      expect((await asOwner(() => waiting.takeEntries(JOURNAL, 'Entries'))).ok).toBe(false)
+      await wait(1100)
+      expect(await asVisitor(() => deskSend.takeBack(second))).toBe('back')
+      expect(visitorEntries.sent(second)).toBeUndefined()
+      expect((await asOwner(() => waiting.readWaiting(JOURNAL))).entries).toEqual([])
+
+      // Stopped, nothing more is sent; begun again, a new list takes the place of the old.
+      expect(await asOwner(() => waiting.stopEntries(JOURNAL))).toEqual({ ok: true })
+      expect(await asVisitor(() => deskSend.takes())).toBeNull()
+      expect(await asVisitor(() => deskSend.send(second))).toBe('closed')
+      expect(await asOwner(() => waiting.takeEntries(JOURNAL, 'Entries'))).toEqual({ ok: true })
+      expect(await asVisitor(() => deskSend.send(second))).toBe('sent')
+      expect((await asOwner(() => waiting.readWaiting(JOURNAL))).entries).toHaveLength(1)
+    } finally {
+      globalThis.fetch = real
+      if (had) Object.defineProperty(globalThis, 'location', had)
+      else delete (globalThis as { location?: unknown }).location
+    }
   }, 120_000)
 
   it('in an envelope-wrapping history every making answers ok: four new smokes, then one bringing', () => {

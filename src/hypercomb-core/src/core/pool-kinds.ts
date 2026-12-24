@@ -201,6 +201,7 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   ['recipe:entry', 'set'],
   // The table sets a recipe desk can sit on (essentials recipe/recipe-setting.ts).
   ['recipe:setting', 'set'],
+  ['requirements:records', 'set'],
   // The cigar journal's tables (essentials revolucionstyle.com;
   // pool-registry.ts): one smoke offered as a row, the rooms a journal is
   // written in, and the canonical cigar two people join on. Members named by
@@ -208,6 +209,8 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   ['journal:entry', 'set'],
   ['journal:setting', 'set'],
   ['cigars:record', 'set'],
+  // Entries on their way to a site's owner: an open entry pool's members.
+  ['journal:waiting', 'set'],
   // DOCUMENTS — one CURRENT record, per-participant. Every earlier version of
   // a SAVE is kept and a numbered marker names the current one; a write the
   // software makes on its own keeps only the current (Store.putPoolDoc). They
