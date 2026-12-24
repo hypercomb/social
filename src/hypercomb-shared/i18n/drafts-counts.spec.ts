@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-type Globals = typeof globalThis & { register?: (key: string, value: unknown) => void; get?: (key: string) => unknown }
+type Globals = { register?: (key: string, value: unknown) => void; get?: (key: string) => unknown }
 const registry = new Map<string, unknown>()
 ;(globalThis as Globals).register = (key, value) => { registry.set(key, value) }
 ;(globalThis as Globals).get = (key) => registry.get(key)

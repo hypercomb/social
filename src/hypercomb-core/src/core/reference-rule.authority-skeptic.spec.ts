@@ -82,14 +82,14 @@ describe('a refused rule degrades to an UNSCOPED reference instead of refusing',
     expect(validateReferenceRule(refused).ok).toBe(false)
 
     expect(() => buildReferenceRulePayload({
-      name: 'members',
+      targetSegments: ['members'],
       requiredMarks: ['team'],
       rule: refused as never,
     }), 'a builder handed a rule it refuses must not return a payload that looks authored').toThrow(/hand-picked/)
   })
 
   it('CONTROL: a valid rule does land in the payload', () => {
-    const payload = buildReferenceRulePayload({ name: 'members', rule: RULE as never })
+    const payload = buildReferenceRulePayload({ targetSegments: ['members'], rule: RULE as never })
     expect('rule' in payload).toBe(true)
   })
 })

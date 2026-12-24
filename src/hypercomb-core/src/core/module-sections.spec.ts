@@ -2,7 +2,7 @@
 // sections a source path can name, read, and replace.
 
 import { describe, expect, it } from 'vitest'
-import { isSectionPath, replaceSection, sectionIndex, sectionOf } from './module-sections'
+import { isSectionPath, replaceSection, sectionIndex, sectionOf } from './module-sections.js'
 
 const MODULE = [
   'import { Drone } from "@hypercomb/core";',

@@ -19,14 +19,14 @@ import {
   replicateRevision, replicateTypescript, replicationOrder, replicationVerdict, typescriptVerdict,
 } from './replicate-public-host.js'
 
-const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
+const utf8 = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
 const sha = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 const POOL = sha(utf8('host:packages'))
 const STALE = 'b'.repeat(64)
 
 /** A package as publish makes one: root → child layer → a bee and a dependency. */
 function aPackage() {
-  const atoms = new Map<string, Uint8Array>()
+  const atoms = new Map<string, Uint8Array<ArrayBuffer>>()
   const add = (text: string): string => { const bytes = utf8(text); const sig = sha(bytes); atoms.set(sig, bytes); return sig }
   const bee = add('export class Bee { pulse() { return 1 } }')
   const dependency = add('// @hypercomb/essentials/thing\nexport const thing = 1')
@@ -43,8 +43,8 @@ function aPackage() {
  * given), else the origin's staged (older) package; the flat pool address is
  * the origin's page.
  */
-function aHost(signed: string, farm: Map<string, Uint8Array>, options: { derives?: boolean; lies?: Set<string>; flaky?: Set<string> } = {}) {
-  const heap = new Map<string, Uint8Array>()
+function aHost(signed: string, farm: Map<string, Uint8Array<ArrayBuffer>>, options: { derives?: boolean; lies?: Set<string>; flaky?: Set<string> } = {}) {
+  const heap = new Map<string, Uint8Array<ArrayBuffer>>()
   const bare: string[] = []
   const missedOnce = new Set<string>()
   const page = () => new Response('<!doctype html><title>origin</title>', { headers: { 'content-type': 'text/html' } })
@@ -72,7 +72,7 @@ function aHost(signed: string, farm: Map<string, Uint8Array>, options: { derives
   return { heap, bare, fetchImpl }
 }
 
-const reader = (atoms: Map<string, Uint8Array>) => async (sig: string) => atoms.get(sig) ?? null
+const reader = (atoms: Map<string, Uint8Array<ArrayBuffer>>) => async (sig: string) => atoms.get(sig) ?? null
 
 describe('replicateRevision — the host takes the root by signature', () => {
   it('pulls every atom through the host\'s farm, everything an atom names before it, the root last — and the pool flips', async () => {
@@ -274,9 +274,9 @@ describe('replicateTypescript — the host takes the source atoms the layers nam
    *  names none: a file directly in src/ has no atom); `big` adds two layers
    *  whose atoms are over a mebibyte. */
   function aTypedPackage(big = false) {
-    const layers = new Map<string, Uint8Array>()
-    const atoms = new Map<string, Uint8Array>()
-    const put = (into: Map<string, Uint8Array>, text: string): string => { const bytes = utf8(text); const sig = sha(bytes); into.set(sig, bytes); return sig }
+    const layers = new Map<string, Uint8Array<ArrayBuffer>>()
+    const atoms = new Map<string, Uint8Array<ArrayBuffer>>()
+    const put = (into: Map<string, Uint8Array<ArrayBuffer>>, text: string): string => { const bytes = utf8(text); const sig = sha(bytes); into.set(sig, bytes); return sig }
     const childAtom = put(atoms, '// @hypercomb/typescript/child\n// src/child/a.ts\nexport const a = 1\n')
     const sharingAtom = put(atoms, '// @hypercomb/typescript/sharing\n// src/sharing/b.ts\nexport const b = 1\n')
     const large = big ? [put(atoms, `// @hypercomb/typescript/large\n${'x'.repeat(1_200_000)}`), put(atoms, `// @hypercomb/typescript/larger\n${'y'.repeat(1_500_000)}`)] : []
@@ -290,8 +290,8 @@ describe('replicateTypescript — the host takes the source atoms the layers nam
   }
 
   /** The worker's contract for a bare read, faked, with a count of reads in flight. */
-  function aTypedHost(farm: Map<string, Uint8Array>, options: { head?: string; flaky?: Set<string>; lies?: Set<string>; sizes?: Map<string, number> } = {}) {
-    const heap = new Map<string, Uint8Array>()
+  function aTypedHost(farm: Map<string, Uint8Array<ArrayBuffer>>, options: { head?: string; flaky?: Set<string>; lies?: Set<string>; sizes?: Map<string, number> } = {}) {
+    const heap = new Map<string, Uint8Array<ArrayBuffer>>()
     const asked: string[] = []
     const missedOnce = new Set<string>()
     let inFlight = 0
@@ -493,9 +493,9 @@ describe('replicateTypescript — the host takes the source atoms the layers nam
     // A stalled stream used to hold the publish for minutes after PUBLISHED.
     // This fetch never settles and ignores its signal; only the ask's own
     // clock can end it. Ten atoms, so some are left when the pass stops.
-    const layers = new Map<string, Uint8Array>()
-    const atoms = new Map<string, Uint8Array>()
-    const put = (into: Map<string, Uint8Array>, text: string): string => { const bytes = utf8(text); const sig = sha(bytes); into.set(sig, bytes); return sig }
+    const layers = new Map<string, Uint8Array<ArrayBuffer>>()
+    const atoms = new Map<string, Uint8Array<ArrayBuffer>>()
+    const put = (into: Map<string, Uint8Array<ArrayBuffer>>, text: string): string => { const bytes = utf8(text); const sig = sha(bytes); into.set(sig, bytes); return sig }
     const cells = Array.from({ length: 10 }, (_, at) => put(layers, JSON.stringify({
       name: `folder${at}`, cells: [], bees: [], dependencies: [], typescript: put(atoms, `// @hypercomb/typescript/folder${at}\n`),
     })))

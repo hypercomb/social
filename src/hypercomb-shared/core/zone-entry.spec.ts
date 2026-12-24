@@ -48,7 +48,7 @@ const seedMeetPoint = (value: unknown): void => {
 }
 const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0))
 
-type Stores = { room: { value: string; set: (v: string, exact?: boolean) => void }; secret: { value: string; set: (v: string, exact?: boolean) => void } }
+type Stores = { room: import('./room-store').RoomStore; secret: import('./secret-store').SecretStore }
 const newTab = async (): Promise<Stores & { session: typeof import('./mesh-session') }> => {
   await settle()   // what the tab before wrote has reached the pool
   vi.resetModules()
@@ -124,7 +124,7 @@ describe('ZI-5 — text that looks the same is the same zone', () => {
     expect(tab.secret.value).toBe('joe’s')
     // Saving the selector unchanged is no move either.
     const changed = vi.fn()
-    tab.room.addEventListener?.('change', changed)
+    tab.room.addEventListener('change', changed)
     tab.room.set('garden  rose')
     tab.secret.set('joe’s')
     expect(changed).not.toHaveBeenCalled()

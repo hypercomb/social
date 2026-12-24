@@ -13,7 +13,7 @@
 
 import { describe, expect, it } from 'vitest'
 import * as core from './index.js'
-import floor from './export-surface.floor.json'
+import floor from './export-surface.floor.json' with { type: 'json' }
 
 describe('core export surface', () => {
   it('still exports every name an installed package may import', () => {

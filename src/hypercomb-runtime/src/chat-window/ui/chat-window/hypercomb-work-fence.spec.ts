@@ -976,8 +976,8 @@ describe('several write blocks in one reply', () => {
   })
 
   it('teaches it only to a model that may write', () => {
-    expect(workInstruction({ canRead: true, readsRunFreely: true, canChange: true, vocabulary: '', canWrite: false, canWriteFiles: true })).toContain('SEVERAL FILES IN ONE REPLY')
-    expect(workInstruction({ canRead: true, readsRunFreely: true, canChange: true, vocabulary: '', canWrite: false, canWriteFiles: false })).not.toContain('SEVERAL FILES IN ONE REPLY')
+    expect(workInstruction({ canRead: true, readsRunFreely: true, readsPerBlock: 2, canChange: true, vocabulary: '', canWrite: false, canWriteFiles: true })).toContain('SEVERAL FILES IN ONE REPLY')
+    expect(workInstruction({ canRead: true, readsRunFreely: true, readsPerBlock: 2, canChange: true, vocabulary: '', canWrite: false, canWriteFiles: false })).not.toContain('SEVERAL FILES IN ONE REPLY')
   })
 })
 
@@ -1021,7 +1021,7 @@ describe('a change block and write blocks in one reply', () => {
   })
 
   it('is taught to a model that may both change and write, and to no other', () => {
-    const powers = { canRead: true, readsRunFreely: true, vocabulary: '', canWrite: false }
+    const powers = { canRead: true, readsRunFreely: true, readsPerBlock: 2, vocabulary: '', canWrite: false }
     expect(workInstruction({ ...powers, canChange: true, canWriteFiles: true })).toContain('CHANGE, THEN WRITE, IN ONE REPLY')
     expect(workInstruction({ ...powers, canChange: false, canWriteFiles: true })).not.toContain('CHANGE, THEN WRITE')
     expect(workInstruction({ ...powers, canChange: true, canWriteFiles: false })).not.toContain('CHANGE, THEN WRITE')

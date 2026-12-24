@@ -9,7 +9,7 @@ import { SignatureService } from '@hypercomb/core'
 const RECORD = 'a'.repeat(64)
 const ALICE = '1'.repeat(64), BOB = '2'.repeat(64), CAROL = '3'.repeat(64)
 let indexes: Record<string, Record<string, string>>
-let heap: Map<string, Uint8Array>
+let heap: Map<string, Uint8Array<ArrayBuffer>>
 let listed: string[]
 
 vi.mock('./hive-pointer.js', () => ({

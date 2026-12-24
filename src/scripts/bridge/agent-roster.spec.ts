@@ -12,6 +12,14 @@ import { createRequire } from 'node:module'
 const require_ = createRequire(import.meta.url)
 const roster = require_('./agent-roster.cjs') as typeof import('./agent-roster.cjs')
 
+/** An entry of agent-bridges.json, as far as these specs read one (the roster
+ *  returns the parsed JSON untyped). */
+type Bridge = {
+  id: string; label: string; bin: string; docsUrl: string; argv: string[]
+  models: { name: string; id: string; tier?: string }[]; defaultModel: string
+}
+const shipped = (): Bridge[] => roster.declared()
+
 const agent = (over: Record<string, unknown> = {}) => ({
   id: 'probe-bridge',
   label: 'Probe',
@@ -29,7 +37,7 @@ const agent = (over: Record<string, unknown> = {}) => ({
 
 describe('the shipped roster', () => {
   it('declares bridges that are all well formed', () => {
-    const declared = roster.declared()
+    const declared = shipped()
     expect(declared.length).toBeGreaterThan(1)
     for (const a of declared) {
       expect(a.id, `${a.id} id`).toMatch(/^[a-z0-9-]+$/)
@@ -43,7 +51,7 @@ describe('the shipped roster', () => {
   })
 
   it('ships Claude Code, and no two bridges claim the same model word', () => {
-    const declared = roster.declared()
+    const declared = shipped()
     expect(declared.map(a => a.id)).toContain('claude-bridge')
     const words = declared.flatMap(a => a.models.map(m => m.name.toLowerCase()))
     expect(new Set(words).size).toBe(words.length)
@@ -83,7 +91,7 @@ describe('invocation', () => {
   })
 
   it('never leaks an unresolved placeholder into a vendor argument', () => {
-    for (const declared of roster.declared()) {
+    for (const declared of shipped()) {
       const { args } = roster.invocation({ ...declared, bin: 'node' }, 'a prompt', '')
       expect(args.join(' '), declared.id).not.toMatch(/\{(prompt|model)\}/)
       expect(args, declared.id).toContain('a prompt')
@@ -149,7 +157,7 @@ describe('read-only invocation', () => {
   })
 
   it("ships Claude Code's read-only template locked: restricted, no writing tools, nothing else approved", () => {
-    const claude = roster.declared().find(a => a.id === 'claude-bridge')
+    const claude = shipped().find(a => a.id === 'claude-bridge')
     const { args } = roster.invocation({ ...claude, bin: 'node' }, 'review', 'sonnet', { readOnly: true, allow: ['Bash(x)'] })
     expect(args).toContain('--restricted')
     expect(args).toContain('--strict-mcp-config')

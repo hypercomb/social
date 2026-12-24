@@ -32,5 +32,9 @@
     // `get()` globals that shared modules register themselves through at
     // module scope. Not reachable by import — it has to be a root.
     "../hypercomb-shared/global.d.ts"
-  ]
+  ],
+  // The specs run in Node (vitest) and read files with node:*, which this
+  // browser program must not be able to name ("types": []). They are checked
+  // in ../tsconfig.spec.json, with Node's types.
+  "exclude": ["src/**/*.spec.ts"]
 }

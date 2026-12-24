@@ -1,3 +1,7 @@
+// The build scripts (prepare, anatomy, glossary, build-module, publish, …) and
+// their specs. Nothing here is emitted: tsx runs every script from source, so
+// this config exists to typecheck them (`npm run typecheck` in src/), and a
+// script may import a source by its `.ts` name, as build-anatomy does.
 {
   "compilerOptions": {
     "target": "es2022",
@@ -5,7 +9,15 @@
     "moduleResolution": "nodenext",
     "sourceMap": false,
     "strict": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    // Core's SOURCE, not its built dist/: a fresh checkout has no dist/, and
+    // in a git worktree the dist/ that resolves is the main checkout's.
+    "paths": {
+      "@hypercomb/core": ["../hypercomb-core/src/index.ts"]
+    }
   },
-  "include": ["scripts"]
+  // The scripts reach into src/, which leans on the ambient `window.ioc`.
+  "include": ["scripts", "src/global.d.ts"]
 }

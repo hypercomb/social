@@ -145,7 +145,7 @@ const makeStore = () => {
             kind: 'file' as const,
             getFile: async () => ({ text: async () => files.get(name) ?? '' }),
             createWritable: async () => ({ write: async () => { /* unused in reads */ }, close: async () => { /* unused in reads */ } }),
-          }] as [string, { kind: 'file' }]
+          }] as const
         }
       },
     }
