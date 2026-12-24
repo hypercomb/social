@@ -5,7 +5,7 @@
 // a value (atomic-modules-plan.md), so it lives here, in a dependency both
 // import.
 
-import { EffectBus } from '@hypercomb/core'
+import { EffectBus, normalizeCell } from '@hypercomb/core'
 import { resolveCurrentLayer } from '../history/layer-placement.js'
 import type { PlacementHistory } from '../history/layer-placement.js'
 
@@ -76,12 +76,15 @@ export async function removeTilesAt(
   // removes delta applies to the page's head inside the commit queue, so
   // every sibling — cold, unread, or just added — rides through untouched.
   const childSigs = Array.isArray(parent.children) ? parent.children : []
-  const targetSet = new Set(targets)
+  // /remove parses a display name to its canonical cell address (lowercase,
+  // punctuation folded). Stored layer names can retain their display spelling,
+  // so compare both sides in that same canonical form before dropping a sig.
+  const targetSet = new Set(targets.map(normalizeCell))
   const removes: { sig: string; label: string }[] = []
   for (const sig of childSigs) {
     const child = await history.getLayerBySig(sig)
     // Remove only sigs we can positively identify as a target.
-    if (child && typeof child.name === 'string' && targetSet.has(child.name)) {
+    if (child && typeof child.name === 'string' && targetSet.has(normalizeCell(child.name))) {
       removes.push({ sig: String(sig), label: child.name })
     }
   }
