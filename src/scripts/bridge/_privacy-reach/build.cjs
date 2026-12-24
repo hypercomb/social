@@ -216,7 +216,8 @@ function runtime() {
     ]
     let t = 0
     steps.forEach(([wait, f]) => { t += wait; setTimeout(f, t) })
-    setTimeout(() => document.documentElement.setAttribute('data-played', '1'), t + 5000)
+    // The last scene opens on the network and zooms in after 3.2 s; hold long enough to read the chain.
+    setTimeout(() => document.documentElement.setAttribute('data-played', '1'), t + 12000)
   }
 }
 
