@@ -176,7 +176,10 @@ describe('the Lantern Crown pack', () => {
     }
   })
 
-  it('the showcase and the bell cage: the stored routes cross on the gusts, and no calm jump reaches across, though stones can bridge it', () => {
+  // A hang guard, not a budget: "every reachable rest was tried" is an
+  // exhaustive search, 36 s alone on a 20-core desktop (2026-12-11), past
+  // the suite's 20 s default and slower on a four-core CI runner.
+  it('the showcase and the bell cage: the stored routes cross on the gusts, and no calm jump reaches across, though stones can bridge it', { timeout: 180_000 }, () => {
     expect(GUST_CROSSINGS.map(crossing => crossing.id)).toContain(showcase().id)
     for (const { id, far } of GUST_CROSSINGS) {
       const room = rooms.find(room => room.id === id)!

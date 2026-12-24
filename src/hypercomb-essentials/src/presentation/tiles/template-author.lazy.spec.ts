@@ -59,7 +59,8 @@ describe('the targets window loads when it is asked for', () => {
       EffectBus.emit(TEMPLATE_VIEW_STATE, { open: false })
       const now = vi.spyOn(Date, 'now').mockReturnValue(asked + 11_000)
       try {
-        await vi.waitFor(() => expect(customElements.get(TAG)).toBeDefined())
+        // The first real load of the view module (a cold transform can be slow).
+        await vi.waitFor(() => expect(customElements.get(TAG)).toBeDefined(), { timeout: 10_000 })
         await new Promise(resolve => setTimeout(resolve, 0))
       } finally {
         now.mockRestore()

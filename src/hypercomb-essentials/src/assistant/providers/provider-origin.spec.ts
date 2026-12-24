@@ -6,7 +6,7 @@
 // The rule has to survive the participant disagreeing with it: turning a held
 // provider on must STICK across later probes, or the console argues with you.
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const iocMap = new Map<string, unknown>()
 ;(globalThis as unknown as { window: unknown }).window = {
@@ -16,7 +16,8 @@ const iocMap = new Map<string, unknown>()
   },
 }
 
-const { importProviderSpec, providerOrigin } = await import('./provider-discovery.js')
+const { importProviderSpec, providerOrigin, startProviderDiscovery, stopProviderDiscovery } =
+  await import('./provider-discovery.js')
 const { llmActivation } = await import('../llm-activation.js')
 
 const spec = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -76,5 +77,37 @@ describe('a provider a domain offered', () => {
       docsUrl: 'https://example.com/bridge',
     }, { origin: 'peer.example' })
     expect(llmActivation.isEnabled('peer-bridge')).toBe(true)
+  })
+})
+
+// THE WAIT FOR THE STORE ENDS WITH ITS OWNER. Discovery polls until a Store
+// answers, and this file never registers one — exactly a spec's position. A
+// poll nobody could stop outlived its test file and, once the environment was
+// torn down, threw `window is not defined` into the teardown (the suite's
+// unhandled error on CI). So: the owner can stop it, and a tick already due
+// when the page goes ends quietly instead of throwing.
+describe('the wait for the store', () => {
+  afterEach(() => { stopProviderDiscovery(); vi.useRealTimers() })
+
+  it('is cancelled by stopProviderDiscovery, so no tick outlives its owner', () => {
+    vi.useFakeTimers()
+    startProviderDiscovery()
+    expect(vi.getTimerCount()).toBe(1)   // no Store here: the poll is waiting
+    stopProviderDiscovery()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('ends quietly when the page is gone before its next tick', () => {
+    vi.useFakeTimers()
+    startProviderDiscovery()
+    // What an environment teardown does: `window` undeclared, not merely empty.
+    const page = Object.getOwnPropertyDescriptor(globalThis, 'window')!
+    delete (globalThis as { window?: unknown }).window
+    try {
+      expect(() => vi.advanceTimersToNextTimer()).not.toThrow()
+      expect(vi.getTimerCount()).toBe(0)   // and it does not ask again
+    } finally {
+      Object.defineProperty(globalThis, 'window', page)
+    }
   })
 })

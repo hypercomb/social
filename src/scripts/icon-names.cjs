@@ -11,7 +11,9 @@ const fs = require('fs'), path = require('path')
 // Resolved against the repo, not the cwd, so `require`ing this from
 // fetch-fonts.cjs gives the same list wherever it is invoked from.
 const REPO = path.resolve(__dirname, '..')
-const ROOTS = ['hypercomb-shared', 'hypercomb-web/src', 'hypercomb-dev/src', 'hypercomb-essentials/src']
+// hypercomb-runtime/src holds the chat window since #148; without it the
+// chat window's archive/restore and setup-complete glyphs looked unused.
+const ROOTS = ['hypercomb-shared', 'hypercomb-web/src', 'hypercomb-dev/src', 'hypercomb-essentials/src', 'hypercomb-runtime/src']
   .map(r => path.join(REPO, r))
 const EXT = new Set(['.html', '.ts', '.scss'])
 

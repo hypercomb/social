@@ -26,6 +26,35 @@ import { claimsUnranChange, unranChangeMessage } from './hypercomb-work-fence'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+// A speed claim here is a multiple of a baseline timed in the same test, never a number of
+// milliseconds, which a loaded CI runner breaks without any code changing.
+
+/** The fastest of `tries` timings of `run`, in ms: the one least disturbed by whatever else the machine was doing. */
+const fastest = (run: () => unknown, tries = 2): number => {
+  let best = Infinity
+  for (let i = 0; i < tries; i++) {
+    const started = performance.now()
+    run()
+    best = Math.min(best, performance.now() - started)
+  }
+  return best
+}
+
+/**
+ * The fastest timing of `run`, tried until one comes in under `budget` ms (at most `tries`). A busy
+ * machine can disturb any one timing, so a try that misses is tried again; a slower algorithm misses
+ * on every try, as noise only ever adds time.
+ */
+const timedWithin = (run: () => unknown, budget: number, tries = 3): number => {
+  let best = Infinity
+  for (let i = 0; i < tries && best >= budget; i++) {
+    const started = performance.now()
+    run()
+    best = Math.min(best, performance.now() - started)
+  }
+  return best
+}
+
 describe('the work fence', () => {
   it('finds a read block at the end of a reply and turns its lines into grammar', () => {
     const split = splitWork('Let me look.\n\n```hypercomb-read\nread here\nlist /business/people\n```')
@@ -309,17 +338,24 @@ describe('the stream guard', () => {
     expect(run([...mention]).shown).toBe(mention)
   })
 
-  it('stays quick on a long line and a long run of backticks', () => {
+  it('streams a long line and a long run of backticks in a few times what short lines of the same cost', () => {
     // Review of the 2026-10-12 fix: weighed on every character, an unanchored
     // search of the whole line took seconds on 2000 backticks, and on a long
     // line full of inline code — the chat froze while it streamed.
-    const started = Date.now()
-    const ticks = `a${'`'.repeat(2000)}${'b'.repeat(300)}`
     const pieces = (text: string): string[] => text.match(/[\s\S]{1,20}/g) ?? []
-    expect(run(pieces(ticks)).shown).toBe(ticks)
-    const inline = 'Use `x` and `y` here. '.repeat(1000)
-    expect(run(pieces(inline)).shown).toBe(inline)
-    expect(Date.now() - started).toBeLessThan(1500)
+    const ticks = pieces(`a${'`'.repeat(2000)}${'b'.repeat(300)}`)
+    expect(run(ticks).shown).toBe(ticks.join(''))
+    const inline = pieces('Use `x` and `y` here. '.repeat(1000))
+    expect(run(inline).shown).toBe(inline.join(''))
+    // Weighed against the same words, each sentence on its own line (and a line of letters as long
+    // as the backticks), streamed here, never against the clock: a loaded CI runner slows both alike.
+    // The one long line costs about five times the short ones; searching the whole line again on
+    // every character cost over eighty.
+    const lines = pieces('Use `x` and `y` here.\n'.repeat(1000))
+    const letters = pieces(`a${'c'.repeat(2000)}${'b'.repeat(300)}`)
+    const budget = 20 * fastest(() => { run(letters); run(lines) })
+    const took = timedWithin(() => { run(ticks); run(inline) }, budget)
+    expect(took, `streamed in ${took.toFixed(1)} ms; as short lines in ${(budget / 20).toFixed(1)} ms`).toBeLessThan(budget)
   })
 
   it('holds the tag spelling, whole on one line or opened mid-stream', () => {

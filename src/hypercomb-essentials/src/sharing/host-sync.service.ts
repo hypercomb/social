@@ -2086,16 +2086,27 @@ export class HostSyncService extends EventTarget {
    *  a host the tab did not meet at). Once one lands, the four go at once —
    *  or once FIRST_PUSH_WAIT_MS passes with it still sending: a large first
    *  upload on a slow uplink no longer idles the other three for its body.
+   *  Only to a host that has ANSWERED this session (its HEAD, its question,
+   *  an upload): from one that never has, the upload ahead is not sending a
+   *  body but waiting on silence — a mistyped name its resolver is slow to
+   *  call NXDOMAIN, a host switched off — and the others wait for its
+   *  failure, so silence costs one upload a wave, three in all, however long
+   *  each takes to fail inside the request deadline (BCL-1 / D2,
+   *  #neverAnswered; past REQUEST_TIMEOUT_MS it is a time-out, still one a
+   *  wave, on the ladder).
    *  `null`: the upload ahead failed, and this host is paused — not sent. */
   readonly #pushAlone = async (target: SyncTarget, entry: QueueEntry, active: (t: SyncTarget) => boolean): Promise<PushOutcome | null> => {
     const host = target.domain
     if (this.#pushedTo.has(host) && !this.#hostBackoff.has(host)) return this.#pushAndReceipt(target, entry)
     const ahead = this.#firstPush.get(host)
     if (ahead) {
-      let timer: ReturnType<typeof setTimeout> | undefined
-      try {
-        await Promise.race([ahead, new Promise<void>(resolve => { timer = setTimeout(resolve, FIRST_PUSH_WAIT_MS) })])
-      } finally { if (timer !== undefined) clearTimeout(timer) }
+      for (let settled = false; !settled;) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        try {
+          settled = await Promise.race([ahead.then(() => true), new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), FIRST_PUSH_WAIT_MS) })])
+        } finally { if (timer !== undefined) clearTimeout(timer) }
+        if (this.#answeredHosts.has(host) || this.#provenHosts.has(host)) break
+      }
       return active(target) ? this.#pushAndReceipt(target, entry) : null
     }
     let settle!: () => void
