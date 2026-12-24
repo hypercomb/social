@@ -45,6 +45,8 @@
 //   stage    reads the journal's room, paints the frame in its look, and
 //            makes the stage in it, lending every artifact what only the
 //            scene can (below).
+//   apart    a small stage of its own in that room's light, for the cigar
+//            over the pages (D-54).
 //
 // DEPTH IS THE TILES (plan 7.6, V9). One press goes one level in: an
 // artifact that states a depth (kit/decor.ts `depth`) and asks for it
@@ -193,6 +195,11 @@ export interface SceneSetting {
    *  in progress, keeping, and content by signature; a seat is brought its
    *  guest. */
   stage(host: HTMLElement, artifacts: readonly DecorArtifact[], lent?: SceneStageLent): Promise<SceneStageMade>
+  /** A small stage of its own on `host` for a few of the room's artifacts, in
+   *  the room's light, with nothing of the room in it: no furniture, no
+   *  chooser, no way in or out. What stands on it reads the entry through
+   *  `draft` and keeps nothing. Null where it cannot be drawn. */
+  apart(host: HTMLElement, depth: SceneDepth, artifacts: readonly DecorArtifact[], draft: DecorDraft): Promise<SceneStage | null>
   /** The scene stands again in a stage it kept while a deeper level was up. */
   again(stage: SceneStage): void
   /** Walk into the level a thing opens, as its own press would. False where
@@ -755,6 +762,12 @@ function draftOf(room: readonly string[], fresh = false): EntryDraft {
   return drafting
 }
 
+/** The content a signature names, from the store. */
+const resource = async (signature: string): Promise<Blob | null> => {
+  if (typeof signature !== 'string' || !SIGNATURE.test(signature)) return null
+  try { return (await sceneService<StoreShape>(STORE)?.getResource?.(signature)) ?? null } catch { return null }
+}
+
 /** What the scene lends each artifact of a stage made at `depth`. */
 function lending(lent: SceneStageLent, artifacts: readonly DecorArtifact[]): (word: string) => DecorStageLent {
   const { depth } = lent
@@ -773,10 +786,7 @@ function lending(lent: SceneStageLent, artifacts: readonly DecorArtifact[]): (wo
           if (saying) say(settingsWord(saying.key, saying.params))
         }).catch(() => undefined)
       },
-      resource: async signature => {
-        if (typeof signature !== 'string' || !SIGNATURE.test(signature)) return null
-        try { return (await sceneService<StoreShape>(STORE)?.getResource?.(signature)) ?? null } catch { return null }
-      },
+      resource,
     }
   }
 }
@@ -864,6 +874,16 @@ export const sceneSetting: SceneSetting = {
       hear()
     }
     return result
+  },
+
+  apart: async (host, depth, artifacts, draft) => {
+    const room = roomOf(await settingChoice.read(depth.room), await arrangementAt(depth.room))
+    const setup = await room.setup(await import('@pixi/3d'), artifacts)
+    const lent: DecorStageLent = { level: 0, enter: () => false, back: () => {}, draft, keep: () => {}, resource }
+    const made = await DecorStage.create({
+      ...setup, setting: { ...setup.setting, make: undefined }, framing: 'band', tier: 'mid', lend: () => lent,
+    }, host, artifacts)
+    return made.ok ? made.stage : null
   },
 
   again: stage => {

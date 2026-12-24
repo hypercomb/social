@@ -158,7 +158,7 @@ import type {
 import type { DecorDraft, DecorScene } from '../kit/scene.js'
 import { EASE, MOTION, easeAt, lookWith, type Look } from '../look/journal-look.js'
 import {
-  STAGE_FOV, WORLD_PER_METRE, anchorPoint, anchorWidth, frameBox, frameIn, frameToward, frameTurn, frameWithin, fromFrame, intoFrame, onSurface, pageLens, roomLens,
+  BAND_FOV, STAGE_FOV, WORLD_PER_METRE, anchorPoint, anchorWidth, bandLens, frameBox, frameIn, frameToward, frameTurn, frameWithin, fromFrame, intoFrame, onSurface, pageLens, roomLens,
   seatFrame, standingFrame,
   type StageBox, type StageFrame, type StageLens, type StageSeating, type StageStanding,
 } from './stage-room.js'
@@ -338,9 +338,10 @@ export interface DecorStageRig {
 export type DecorStageSetting = DecorSettingRecord & Partial<Pick<DecorSetting, 'make'>>
 
 /** How the camera stands: reading the PAGE (a reader's distance back,
- *  straight on, as the stage always has), or fitted to the ROOM, so that
- *  whatever stands at an anchor is on the surface. */
-export type DecorStageFraming = 'page' | 'room'
+ *  straight on, as the stage always has), fitted to the ROOM, so that
+ *  whatever stands at an anchor is on the surface, or further back from a
+ *  shallow wide BAND, so that nothing on it leans (`BAND_BACK`). */
+export type DecorStageFraming = 'page' | 'room' | 'band'
 
 /** What only the scene can lend an artifact through the stage's handle
  *  (kit/scene.ts), asked once for each artifact the stage makes, by its
@@ -892,7 +893,7 @@ export class DecorStage {
     }
     const lens = this.#framing === 'room'
       ? roomLens(stood.map(({ seat, stand }) => this.#boxAt(seat, stand)), this.#surface())
-      : pageLens(this.#surface().height)
+      : this.#straight()
     return new Map(stood.map(({ seat, stand }) => [seat.name, this.#projected(seat, stand, lens)]))
   }
 
@@ -1288,8 +1289,8 @@ export class DecorStage {
     const view = this.#rig.view(lit)
     this.#app.stage.addChild(view)
     const camera = view.camera
-    camera.fov = STAGE_FOV
-    this.#aim(camera, pageLens(this.#surface().height))
+    camera.fov = this.#framing === 'band' ? BAND_FOV : STAGE_FOV
+    this.#aim(camera, this.#straight())
     this.#rig.lamps(lit, view)
     let scenery: DecorScenery | null = null
     if (typeof this.#setting.make === 'function') {
@@ -1586,11 +1587,15 @@ export class DecorStage {
   /** How the camera sees a cast: the page, or the room fitted to whatever in
    *  it stands at an anchor. */
   #lens(seats: readonly Seated[]): StageLens {
-    const surface = this.#surface()
-    if (this.#framing !== 'room') return pageLens(surface.height)
+    if (this.#framing !== 'room') return this.#straight()
     const boxes: StageBox[] = []
     for (const seat of seats) if (seat.stand) boxes.push(this.#boxAt(seat, seat.stand))
-    return roomLens(boxes, surface)
+    return roomLens(boxes, this.#surface())
+  }
+
+  /** The camera straight on, fitted to nothing. */
+  #straight(): StageLens {
+    return (this.#framing === 'band' ? bandLens : pageLens)(this.#surface().height)
   }
 
   /** Where at an anchor an artifact stands and how much of the room it takes

@@ -32,7 +32,7 @@ import {
   CIGAR_ROOM_ACROSS, CIGAR_ROOM_LIT, CIGAR_SHADES, CIGAR_TIP, CIGAR_VITOLAS, CIGAR_VITOLA_SIZES, ashProfile, bandProfile, bodyProfile, cigarExtent, cigarMeasure, isCigarShade, isCigarVitola,
   leafSurface, radiusAt,
 } from './cigar-shapes.js'
-import { CIGAR_SMOKE, CigarSmoke, reachOf, smokeCapacity, smokeCeiling, smokeLaid, smokeMost } from './cigar-smoke.js'
+import { CIGAR_SMOKE, CigarSmoke, SMOKE_UP, reachOf, smokeCapacity, smokeCeiling, smokeLaid, smokeMost } from './cigar-smoke.js'
 import { cigarFixtures } from './cigar.fixtures.js'
 import WORDS from './words/words.json'
 
@@ -265,7 +265,7 @@ describe('the cigar', () => {
   it('states its role, its schema, its still and its words, and conforms with its fixtures', () => {
     expect(cigarDecor.name).toBe('cigar')
     expect(cigarDecor.role).toBe('beside-header')
-    expect(Object.keys(cigarDecor.schema)).toEqual(['vitola', 'shade', 'band', 'lit', 'maker'])
+    expect(Object.keys(cigarDecor.schema)).toEqual(['vitola', 'shade', 'band', 'lit', 'maker', 'smoke'])
     expect(cigarDecor.still).toEqual({ at: 4 })
     expect(cigarDecor.labelKey).toBe(CIGAR_KEYS.label)
     expect(cigarDecor.hintKey).toBe(CIGAR_KEYS.hint)
@@ -1261,5 +1261,216 @@ describe('the cigar\'s directory', () => {
       .filter(to => to.startsWith(ARTIFACTS + sep) && !to.startsWith(here + sep))
       .map(to => `${path} → ${to}`))
     expect(strays).toEqual([])
+  })
+})
+
+// ── it takes on the experience (D-54) ─────────────────────────────────
+
+describe('it takes on the experience', () => {
+  const lights = (made: CigarInstance): PointLight[] => {
+    const found: PointLight[] = []
+    const walk = (at: Node3D): void => { if (at instanceof PointLight) found.push(at); for (const child of at.children) walk(child) }
+    walk(made.node as unknown as Node3D)
+    return found
+  }
+  const burning = (props: Partial<CigarProps> = {}, over: Partial<DecorScene> = {}, held: Record<string, DecorValue[]> = {}) => {
+    const stood = standInScene(over)
+    for (const [word, values] of Object.entries(held)) stood.scene.draft.set(word, values)
+    const made = make(props, { ...lent, scene: stood.scene })
+    let at = 0
+    const run = (seconds: number): void => { for (const end = at + seconds; at < end; at += 1 / 60) made.update(1 / 60, at) }
+    run(0.5)
+    return { ...stood, made, run }
+  }
+
+  it('changes with each answer without being made again, and holds nothing that was let go, hidden or shown', () => {
+    const { scene, made, run } = burning()
+    const node = made.node
+    const alive = (when: string): void => {
+      for (const mesh of meshes(node)) {
+        expect(mesh.geometry.destroyed, when).toBe(0)
+        expect(mesh.material.destroyed, when).toBe(0)
+      }
+    }
+    const shapes = (): string => meshes(node).filter(mesh => mesh.visible).map(mesh => mesh.geometry.arrays.positions.reduce((sum, n, i) => sum + n * (i % 7), 0).toFixed(3)).join()
+    const plain = shapes()
+    for (const [word, value] of [['burn', 'canoed'], ['cut', 'v-cut'], ['cut', 'punch'], ['minutes', 120], ['vitola', 'toro']] as const) {
+      const before = shapes()
+      scene.draft.set(word, [value])
+      run(0.1)
+      expect(shapes(), `${word} ${value}`).not.toBe(before)
+      alive(`${word} ${value}`)
+    }
+    for (const word of ['burn', 'cut', 'minutes', 'vitola']) { scene.draft.set(word, []); run(0.1); alive(`no ${word}`) }
+    expect(shapes()).toBe(plain)
+    expect(made.node).toBe(node)
+    made.set({ lit: false })
+    run(0.1)
+    made.set({ lit: true })
+    run(0.1)
+    alive('lit again')
+    made.dispose()
+  })
+
+  it('turns no shape again for an answer that is not a shape', () => {
+    const { scene, made, run } = burning()
+    const held = meshes(made.node).map(mesh => mesh.geometry)
+    for (const [word, value] of [['draw', 'loose'], ['strength', 'full'], ['flavour', 'honey'], ['moment', 'rain'], ['rating:draw', 5], ['light', 'took-a-few-passes']] as const) scene.draft.set(word, [value])
+    run(1)
+    expect(meshes(made.node).map(mesh => mesh.geometry)).toEqual(held)
+    made.dispose()
+  })
+
+  it('takes one puff for one answer; none for the first reading, for another entry\'s many, or holding still', () => {
+    const glow = (made: CigarInstance): number => lights(made)[0]!.intensity
+    const { scene, made, run, change } = burning({}, {}, { cut: ['punch'] })
+    const resting = glow(made)
+    expect(resting).toBeLessThan(5)
+    scene.draft.set('cut', ['straight'])
+    run(0.05)
+    expect(glow(made)).toBeGreaterThan(resting + 3)
+    run(4)
+    expect(glow(made)).toBeLessThan(resting + 1)
+    // The same answer said again is not news, nor is a word it does not know.
+    scene.draft.set('cut', ['straight'])
+    scene.draft.set('pairing', ['rum'])
+    run(0.05)
+    expect(glow(made)).toBeLessThan(resting + 1)
+    // Another entry: many at once, and it simply is that cigar.
+    for (const [word, value] of [['burn', 'even'], ['cut', 'v-cut'], ['flavour', 'honey'], ['moment', 'rain'], ['minutes', 90]] as const) scene.draft.set(word, [value])
+    run(0.05)
+    expect(glow(made)).toBeLessThan(resting + 1)
+    expect(made.smoke.alive).toBeGreaterThan(100)
+    change({ calm: true })
+    scene.draft.set('cut', ['pierce'])
+    run(0.05)
+    expect(glow(made)).toBeLessThan(resting + 1)
+    made.dispose()
+  })
+
+  it('eases its smoke there over about a second, and leaves in the tints of the families told', () => {
+    const { scene, made, run } = burning()
+    const tints = (): Set<number> => new Set([...cloudOf(made).motes.values()].filter(mote => mote.alpha > 0).map(mote => mote.colour))
+    expect(tints().size).toBe(1)
+    const plain = [...tints()][0]!
+    scene.draft.set('flavour', ['berry', 'mint'])
+    run(0.1)
+    expect(tints().has(plain)).toBe(false)
+    const early = [...tints()].sort()
+    run(3)
+    expect([...tints()].sort()).not.toEqual(early)
+    expect(tints().size).toBe(2)
+    scene.draft.set('flavour', [])
+    run(4)
+    expect([...tints()]).toEqual([plain])
+    made.dispose()
+  })
+
+  it('keeps the header at 3:1 under its smoke, whatever is told', () => {
+    const channels = (n: number): `#${string}` => `#${n.toString(16).padStart(6, '0')}`
+    for (const look of [LOOK, lookWith(EVENING_LOOK)]) {
+      const { scene, made, run } = burning({}, { look } as Partial<DecorScene>)
+      for (const flavour of ['espresso', 'honey', 'butter', 'mint', 'berry']) {
+        for (const draw of ['tight', 'loose']) {
+          for (const strength of ['mild', 'full']) {
+            for (const [word, value] of [['flavour', flavour], ['draw', draw], ['strength', strength]] as const) scene.draft.set(word, [value])
+            run(0.05)
+            const { much, wide } = made.smoke.told
+            for (const mote of cloudOf(made).motes.values()) {
+              if (!(mote.alpha > 0.02)) continue
+              const laid = smokeLaid(mote.alpha, CIGAR_SMOKE.overlap * much * wide), tint = channels(mote.colour)
+              expect(contrast(mix(look.inkLoud, tint, laid), mix(look.ground, tint, laid)), `${flavour} ${draw} ${strength}`).toBeGreaterThanOrEqual(2.98)
+            }
+          }
+        }
+      }
+      made.dispose()
+    }
+  })
+
+  it('wears the maker\'s band the entry names, and the house\'s own for the house', async () => {
+    const record = await makeCigarRecord({ brand: 'Arturo Fuente', vitola: 'Toro' })
+    if (!record.ok) throw new Error(record.refusal.code)
+    const stood = standInScene({}, { [record.sig]: record.bytes })
+    const made = make({}, { ...lent, scene: stood.scene })
+    stood.scene.draft.set('brand', ['Padrón'])
+    expect(made.showing.maker).toBe('Padrón')
+    // The page's own answer first, the record's where the page says none.
+    stood.scene.draft.set('cigar', [record.sig])
+    await settle()
+    expect(made.showing.maker).toBe('Padrón')
+    stood.scene.draft.set('brand', [])
+    expect(made.showing.maker).toBe('arturo fuente')
+    stood.scene.draft.set('cigar', [])
+    for (const house of ['Revolución', 'revolucion', 'HYPERCOMB']) {
+      stood.scene.draft.set('brand', [house])
+      expect(made.showing.maker, house).toBe('')
+    }
+    made.dispose()
+  })
+
+  it('has a light of its own for a moment told, none without, and lets everything go', () => {
+    const { scene, made, run, watchers, listeners } = burning()
+    expect(lights(made).length).toBe(1)
+    scene.draft.set('moment', ['fireside'])
+    scene.draft.set('rating:overall', [5])
+    scene.draft.set('cut', ['punch'])
+    run(2)
+    expect(lights(made).length).toBe(2)
+    expect(lights(made)[1]!.intensity).toBeGreaterThan(1)
+    scene.draft.set('moment', [])
+    run(3)
+    expect(lights(made)[1]!.intensity).toBeLessThan(0.01)
+    scene.draft.set('moment', ['rain'])
+    run(1)
+    const all = meshes(made.node)
+    const glow = all.filter(mesh => mesh.rotation.x !== 0).map(mesh => mesh.material)
+    expect(glow.every(material => (material.emissive?.strength ?? 0) > 0)).toBe(true)
+    made.dispose()
+    for (const mesh of all) {
+      expect(mesh.geometry.destroyed).toBe(1)
+      expect(mesh.material.destroyed).toBe(1)
+    }
+    expect(watchers.size + listeners.size).toBe(0)
+  })
+
+  it('takes the vitola\'s room however far it has burned, and turns its head to be seen once it is cut', () => {
+    const { scene, made } = burning({ smoke: 'up' })
+    const room = made.extent
+    const yaw = made.rest!.yaw!
+    expect(yaw).toBeGreaterThan(0)
+    scene.draft.set('minutes', [120])
+    expect(made.measure.end - made.measure.head).toBeLessThan(room.x - 2)
+    expect(made.extent).toEqual(room)
+    scene.draft.set('cut', ['punch'])
+    expect(made.rest!.yaw!).toBeLessThan(0)
+    // What it shows says which way its smoke goes, so it is made again the same.
+    expect(made.showing.smoke).toBe('up')
+    made.set({ smoke: 'across' })
+    expect(made.showing.smoke).toBeUndefined()
+    made.dispose()
+  })
+
+  it('standing alone, its smoke climbs and curls back over its own length, never high, never far past its lit end', () => {
+    // Whichever way round it lies: `way` is 1 with its head to the left.
+    for (const [unit, way] of [[1, 1], [0.4, 1], [1, -1]] as const) {
+      const smoke = new CigarSmoke(smokeCapacity('high'))
+      smoke.lookAt(LOOK)
+      smoke.up = { x: -9 * way, z: 1 }
+      smoke.told.much = 1.5; smoke.told.wide = 1.9; smoke.told.tints = 3
+      let least = Infinity, most = -Infinity
+      for (let i = 0; i < 1500; i++) {
+        smoke.step(1 / 60, i / 60, ember, unit, i % 200 < 30 ? 1 : 0)
+        smoke.each(unit, (_, mote) => {
+          if (mote.y < -0.11 * unit || mote.y > SMOKE_UP.most * unit + 1e-5 || way * mote.x > SMOKE_UP.past * unit + 0.5 * unit) throw new Error(`out of its way: ${mote.x} ${mote.y}`)
+          least = Math.min(least, way * mote.x); most = Math.max(most, mote.y)
+        })
+      }
+      expect(SMOKE_UP.most).toBeLessThanOrEqual(5)
+      expect(most / unit).toBeGreaterThan(2)
+      expect(least / unit).toBeLessThan(-6)
+      expect(least / unit).toBeGreaterThan(-14)
+      expect(smoke.alive).toBeLessThan(smoke.capacity)
+    }
   })
 })

@@ -23,21 +23,30 @@ import { openEntries } from '../../../journal/entry/entry-open.js'
 import type { WallCard } from '../../../journal/wall/wall-read.js'
 import { JOURNAL_STORE_KEY, type JournalStore } from '../../../journal/entry/journal-store.js'
 import { isJournalRowName } from '../../../journal/entry/journal-row.js'
+import { GLASS_NAME, pairingHeld } from '../../artifacts/glass/glass-words.js'
 import { RATINGS_WORD } from '../../artifacts/ratings/ratings-marks.js'
 import { DECOR_POSTED_WORD } from '../../kit/decor.js'
 import { JournalPages, type PagesKept, type PagesOthers, type PagesRead, type PagesRoom, type PagesWaiting, type PagesWaitingEntry } from '../pages/journal-pages.js'
 import { pagesReader } from '../pages/pages-hear.js'
+import type { PagesSmokeMaking } from '../pages/pages-smoke.js'
+import { heldBy } from '../pages/pages-told.js'
 import { marksOf, pageOf } from '../pages/pages-whole.js'
 import { pagesQuestion, pagesWord } from '../pages/pages-words.js'
 import { sceneService } from '../scene-host.js'
 import { sceneEntries } from './entries.js'
 import { scenePostPress } from './post-press.js'
-import { sceneSetting } from './setting.js'
+import { sceneResolve, type SceneRegistry } from './resolve.js'
+import { sceneSetting, type SceneDepth } from './setting.js'
 
 export type ScenePagesView = Pick<JournalPages, 'changed' | 'back' | 'edit' | 'rest' | 'drop'>
 export type { PagesChoice as ScenePagesChoice, PagesThing as ScenePagesThing } from '../pages/journal-pages.js'
 /** What the scene hands the views; the seam answers the rest itself. */
-export type ScenePagesRoom = Omit<PagesRoom, 'writes' | 'others' | 'fixed' | 'hear' | 'kept' | 'picture' | 'watch' | 'entries' | 'sends' | 'waiting' | 'takeOff'> & { readonly reading: () => Promise<unknown>; readonly at: readonly string[] }
+export type ScenePagesRoom = Omit<PagesRoom, 'writes' | 'others' | 'fixed' | 'hear' | 'kept' | 'picture' | 'watch' | 'entries' | 'sends' | 'waiting' | 'takeOff' | 'smoke'> & {
+  readonly reading: () => Promise<unknown>
+  readonly at: readonly string[]
+  /** The room under the pages: where it stands, and what stands in it. */
+  readonly room: { readonly depth: SceneDepth; readonly registry: SceneRegistry | null; readonly names: readonly string[] }
+}
 
 export interface ScenePages {
   /** Whether a surface this size shows the pages rather than the room. */
@@ -70,6 +79,7 @@ function kept(room: readonly string[]): PagesKept {
       ...(marks.length ? [RATINGS_WORD] : []), ...(pictures.length ? [PHOTO] : []),
       ...(held.get(DECOR_POSTED_WORD)?.length ? [STAMP] : []),
     ]),
+    held,
   }
 }
 
@@ -118,7 +128,7 @@ async function wallEntry(card: WallCard): Promise<PagesRead | null> {
   if (!entry) return null
   const { words, marks } = pageOf(entry.said, card.cigarSaid || (entry.said.words ? '' : card.name))
   return {
-    words, marks, pictures: entry.photos,
+    words, marks, pictures: entry.photos, held: heldBy(entry.said),
     picture: async sig => {
       const read = await journalDoorCover({ cover: sig, hosts: card.hosts })
       return read ? new Blob([read.bytes as Uint8Array<ArrayBuffer>], { type: read.kind }) : null
@@ -136,7 +146,7 @@ async function ownEntry(entry: readonly string[]): Promise<PagesRead | null> {
       when, ...(read.text ? { words: { text: read.text } } : {}), ...(aspects ? { aspects } : {}), ...(ratings ? { ratings } : {}),
       ...(setting ? { setting } : {}), ...(minutes ? { minutes } : {}),
     }),
-    pictures: photos ?? [], picture,
+    pictures: photos ?? [], picture, held: heldBy(read.journal),
   }
 }
 
@@ -145,7 +155,7 @@ async function ownEntry(entry: readonly string[]): Promise<PagesRead | null> {
 /** One waiting entry, whole: whatever would be published is read first. */
 function waitingEntry(one: WaitingEntry): PagesWaitingEntry & { readonly one: WaitingEntry } {
   const { title, words, marks } = pageOf(one.said)
-  return { one, when: one.said.when, title: isJournalRowName(title) ? title : pagesWord('untitled'), words, marks }
+  return { one, when: one.said.when, title: isJournalRowName(title) ? title : pagesWord('untitled'), words, marks, held: heldBy(one.said) }
 }
 
 function waiting(room: readonly string[]): PagesWaiting<ReturnType<typeof waitingEntry>> {
@@ -168,6 +178,30 @@ async function picture(sig: string): Promise<Blob | null> {
   try { return (await sceneService<{ getResource?(sig: string): Promise<Blob | null> }>('@hypercomb.social/Store')?.getResource?.(sig)) ?? null } catch { return null }
 }
 
+// ── the cigar over the pages (D-54) ──────────────────────────────────
+
+/**
+ * What stands beside the room's header, on a stage of its own in the band,
+ * and by it the glass, each through the door every artifact comes through
+ * (a tile that swapped its code shows its own, D-38). The first is found by
+ * its role, so whatever a room stands there is what the band shows.
+ */
+const smoke = ({ depth, registry, names }: ScenePagesRoom['room']): PagesSmokeMaking => async (band, draft) => {
+  const name = names.find(word => registry?.roleOf(word) === 'beside-header')
+  if (!name) return null
+  const artifacts = await sceneResolve.bring(registry, [name, ...(names.includes(GLASS_NAME) ? [GLASS_NAME] : [])], sceneSetting.standsAt(depth, name))
+  const main = artifacts.find(one => one.name === name)
+  const stage = main ? await sceneSetting.apart(band, depth, artifacts, draft) : null
+  if (!main || !stage) return null
+  // Its smoke goes up, there being no header for it to cross.
+  stage.set(name, { smoke: 'up' })
+  return {
+    stage, name, called: scenePages.said(main.labelKey, main.label),
+    // Only a drink the glass knows how to show: an empty one says nothing.
+    ...(stage.names.includes(GLASS_NAME) ? { beside: { name: GLASS_NAME, told: told => pairingHeld(told.get(GLASS_NAME) ?? []) !== undefined } } : {}),
+  }
+}
+
 export const scenePages: ScenePages = {
   wanted: host => host.clientWidth > 0 && host.clientHeight > 0,
 
@@ -175,6 +209,7 @@ export const scenePages: ScenePages = {
     const reader = pagesReader()
     return new JournalPages({
       ...room,
+      smoke: smoke(room.room),
       fixed: () => openEntries.at(room.at).fixed,
       kept: () => kept(room.at),
       picture,

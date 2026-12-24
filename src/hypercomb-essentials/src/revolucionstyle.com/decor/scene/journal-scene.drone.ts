@@ -705,6 +705,7 @@ export class JournalSceneDrone extends Drone {
     this.#pages = scenePages.open({
       host,
       at: [...this.#depth!.room],
+      room: { depth: this.#depth!, registry: this.#registry, names: stage.names },
       leaves: sceneLifecycle.closable(),
       things: () => this.#things(stage, page),
       aids: () => this.#aids(stage, page),

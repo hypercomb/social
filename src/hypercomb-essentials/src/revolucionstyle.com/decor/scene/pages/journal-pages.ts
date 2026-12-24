@@ -18,6 +18,10 @@
 // and on the owner's hive what visitors sent (D-52). Arrows beside them turn
 // a leaf for whoever does not swipe.
 //
+// Over the strip stands the cigar of the entry in sight, live (D-54,
+// pages-smoke.ts): it follows what that entry says as it is said, and the
+// next one's as the strip is swiped.
+//
 // Which of Chat and App, and whose entries, are sticky (pages-keep.ts).
 //
 // ONLY WHAT IS NEAR IS READ. An entry's leaf is written when it is the one
@@ -39,6 +43,8 @@ import {
 } from './pages-model.js'
 import { inkLabel, inkLines } from './pages-ink.js'
 import { PAGES_ATTRIBUTE, PAGES_CLASS as C, PAGES_CSS } from './pages-sheet.js'
+import { PagesSmoke, type PagesSmokeMaking } from './pages-smoke.js'
+import { UNTOLD, toldOf, toldSaid, type Told } from './pages-told.js'
 import { pagesQuestion, pagesWord as say, type PagesWord } from './pages-words.js'
 
 /** One answer a thing offers. */
@@ -65,6 +71,8 @@ export interface PagesKept {
   readonly pictures: { readonly name: string; readonly sigs: readonly string[] }
   /** The things that have told the entry something this way. */
   readonly said: ReadonlySet<string>
+  /** Everything it holds, by word. */
+  readonly held?: Told
 }
 
 /** One of the participant's entries, as the list shows it. */
@@ -87,6 +95,8 @@ export interface PagesRead {
   readonly marks: PagesKept['marks']
   readonly pictures: readonly string[]
   picture(sig: string): Promise<Blob | null>
+  /** What it holds in its own fields, by word. */
+  readonly held?: Told
 }
 
 /** Somebody's published entry. */
@@ -125,6 +135,7 @@ export interface PagesWaitingEntry {
   readonly when: number
   readonly words: string
   readonly marks: PagesKept['marks']
+  readonly held?: Told
 }
 
 /** `reason`: in words, '' where there is none to give. `kept`: it is in the owner's entries, not published. */
@@ -201,6 +212,8 @@ export interface PagesRoom {
   readonly others: PagesOthers
   /** Read what was typed with the participant's own model; null where there is none. */
   hear?(typed: string): Promise<Heard | null>
+  /** Stand the cigar over the pages. */
+  readonly smoke?: PagesSmokeMaking
 }
 
 const fold = (text: string): string => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
@@ -266,6 +279,9 @@ export class JournalPages {
   #editing: { done(): void } | null = null
   #ready = false
   readonly #unwatch: ((() => void) | undefined)[] = []
+  readonly #smoke: PagesSmoke | null
+  /** What each entry that was read says, by its leaf; null where it could not be read. */
+  readonly #tells = new Map<string, Told | null>()
   /** Each picture shown, once read. */
   readonly #pictures = new Map<string, Promise<string | null>>()
   // The chat, for as long as the journal is up.
@@ -288,7 +304,9 @@ export class JournalPages {
     this.#strip = make('div', 'strip')
     this.#foot = make('div', 'foot')
     this.#body.append(this.#strip)
-    root.append(this.#top, this.#body, this.#foot)
+    this.#smoke = room.smoke ? new PagesSmoke(room.host, root, room.smoke, (called, told) =>
+      [called, ...toldSaid(told, count => say('waiting.minutes', { count }))].join(', ')) : null
+    root.append(this.#top, ...(this.#smoke ? [this.#smoke.node] : []), this.#body, this.#foot)
     // A press on this layer is never the room's beneath it.
     for (const type of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'touchstart', 'touchmove'] as const) {
       root.addEventListener(type, event => event.stopPropagation(), { passive: true })
@@ -308,6 +326,7 @@ export class JournalPages {
     void room.ready.catch(() => undefined).then(() => {
       this.#ready = true
       if (!root.isConnected) return
+      this.#smoke?.begin()
       this.#told()
       this.#chatDrawn?.()
       if (room.fixed?.() && !this.#moved) this.#go(LEAF_PAGE)
@@ -409,6 +428,7 @@ export class JournalPages {
   /** Take the views down; what was being typed is kept. */
   drop(): void {
     this.#editing?.done()
+    this.#smoke?.drop()
     for (const off of this.#unwatch) off?.()
     this.#hears.clear()
     for (const shown of this.#pictures.values()) void shown.then(url => { if (url) URL.revokeObjectURL(url) })
@@ -467,7 +487,7 @@ export class JournalPages {
       const was = this.#leaves.findIndex(one => one.key === this.#now)
       this.#leaves = next
       const keys = new Set(next.map(one => one.key))
-      for (const [key, node] of this.#nodes) if (!keys.has(key)) { node.remove(); this.#nodes.delete(key); this.#hears.delete(key) }
+      for (const [key, node] of this.#nodes) if (!keys.has(key)) { node.remove(); this.#nodes.delete(key); this.#hears.delete(key); this.#tells.delete(key) }
       next.forEach(({ key }, at) => {
         let node = this.#nodes.get(key)
         if (!node) this.#nodes.set(key, node = make('section', 'view', undefined, { 'data-leaf': key.split('/')[0]! }))
@@ -518,6 +538,7 @@ export class JournalPages {
       if (Math.abs(index - at) <= 1 && !node.hasAttribute('data-filled')) { node.setAttribute('data-filled', ''); fill(node) }
     })
     if (at > 0 && this.#show === 'all') this.#ask()
+    this.#light()
 
     const { writes, leaves } = this.#room
     const { add } = this.#standing
@@ -550,6 +571,28 @@ export class JournalPages {
       if (by || view) (this.#foot.querySelector<HTMLElement>(by ? `[data-by="${by}"]:not(:disabled)` : `[data-view="${view}"]`) ?? this.#foot.querySelector<HTMLElement>('[data-by]:not(:disabled)'))?.focus()
       if (this.#room.waiting) this.#count()
     }
+  }
+
+  /** The cigar over the pages is the one of the entry in sight. */
+  #light(): void {
+    if (!this.#smoke) return
+    const now = this.#now
+    if (now === LEAF_ADD || now === LEAF_PAGE) {
+      if (this.#ready) this.#smoke.show(toldOf(this.#room.words(), this.#room.things(), this.#room.kept?.().held, true))
+      return
+    }
+    // Still being read, the last one stays; where there is no entry, it is the plain cigar.
+    const entry = now.startsWith('mine/') || now.startsWith('all/')
+    const told = this.#tells.get(now)
+    if (told !== undefined || !entry) this.#smoke.show(told ?? UNTOLD)
+  }
+
+  /** What an entry on a leaf says, once it is read. */
+  #tell(node: HTMLElement, entry: { readonly words: string; readonly held?: Told } | null): void {
+    const leaf = [...this.#nodes].find(([, one]) => one === node)?.[0]
+    if (!leaf) return
+    this.#tells.set(leaf, entry && toldOf(entry.words, this.#room.things(), entry.held))
+    if (leaf === this.#now) this.#light()
   }
 
   #tabs(into: HTMLElement, tabs: readonly { view: string; word: string; on: boolean; chose: () => void }[]): void {
@@ -737,6 +780,7 @@ export class JournalPages {
     read.replaceChildren(make('h1', 'name', title || say('untitled')), make('p', 'note', say('waiting.busy')))
     void ask().catch(() => null).then(entry => {
       if (!node.isConnected) return
+      this.#tell(node, entry)
       if (!entry) {
         read.replaceChildren(make('h1', 'name', title || say('untitled')), make('p', 'invite', say('unreached')),
           this.#act(say('again'), () => this.#whole(node, title, ask, foot)), ...foot)
@@ -953,6 +997,7 @@ export class JournalPages {
 
     /** One entry, whole, and what is done with it. */
     const read = (one: PagesWaitingEntry): void => {
+      this.#tell(view, one)
       const page = make('article', 'read')
       const acts = make('div', 'send', undefined, { 'aria-live': 'polite' })
       const all = press('press', say('waiting.all'), list)
@@ -988,6 +1033,7 @@ export class JournalPages {
     }
 
     const list = (): void => {
+      this.#tell(view, null)
       view.replaceChildren(make('p', 'note', say('waiting.busy')))
       void waiting.read().catch(() => null).then(now => {
         if (!here()) return

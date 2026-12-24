@@ -16,6 +16,8 @@
 //   lit     whether it is lit (W3-R11): lit, it is part smoked, with its
 //           ash, its ember and its smoke; not lit, it is a whole cigar, its
 //           foot cut flat, as it lies in a humidor
+//   smoke   which way its smoke goes: across the header, or up and back over
+//           its own length where it stands alone (D-54)
 //   maker   whose band it wears (W3-R11): with a maker named, its band is
 //           that maker's, printed with the maker's name (the band part's
 //           maker band) and no second band; with none, the house's two
@@ -46,6 +48,21 @@
 // and that wins where it says anything: when the entry's cigar, or the vitola
 // or wrapper set down on the page, changes, the cigar is shown again as that
 // one without being made again (cigar-chosen.ts).
+//
+// IT TAKES ON THE EXPERIENCE (D-54; the owner: "it has to be taking on the
+// attributes of the person's experience, dynamically"). Everything else the
+// entry tells changes this one cigar too: its cut, its burn line, how it was
+// lit, how it drew, its strength, its flavours, its moment, its minutes, its
+// maker and its marks. Which answer does what is data (cigar-told.json, read
+// by cigar-told.ts); this file draws the numbers. A shape or a picture is
+// made again only when its own numbers change; the rest (smoke, ember, its own
+// light, the gilt) eases over about a second. One answer given or taken off
+// is noticed: it takes a puff by itself. Many at once is another entry's
+// cigar, which simply is that cigar. Told nothing, it is as it comes.
+//
+// ITS SMOKE GOES ONE OF TWO WAYS (`smoke`). `across`, beside the header, as
+// above. `up`, standing alone in a shallow wide band: it climbs from the
+// ember and curls back over the cigar's own length (cigar-smoke.ts).
 //
 // RELIT FOR DAYLIGHT. It has no light of its own but the ember's: the room
 // lights it. Its materials are the kit's (look/materials.ts), on the road the
@@ -104,20 +121,22 @@ import { blankCanvas, canvasTexture, refreshTexture, type PaintCanvas } from '..
 import { Owned } from '../../kit/dispose.js'
 import { lathe, ringNoise, type LatheArrays } from '../../kit/lathe.js'
 import { HOUSE_BAND_PICTURE, bandPrint, paintHiveBand, paintMakerBandWrapped, paintSecondBand } from '../../kit/parts/band/band.js'
-import { BURN_TINT, KEY_FROM, LOOK, MAP_DATA, MATERIAL_TINT, luminance, mix, toNumber, type Look, type Tier } from '../../look/journal-look.js'
+import { BURN_TINT, KEY_FROM, LOOK, MAP_DATA, MATERIAL_TINT, flavourHue, luminance, mix, toNumber, type Hex, type Look, type Tier } from '../../look/journal-look.js'
 import { makeContactShadow, shadowFall } from '../../look/light.js'
 import {
   MATERIAL_MAP_SIZE, MATERIAL_PRESETS, makeMaterial, materialSupport, paintMaterialMaps, reliefToNormalMap,
   type MadeMaterial, type MaterialLent, type MaterialSupport,
 } from '../../look/materials.js'
 import { followChosenCigar, type CigarChosen } from './cigar-chosen.js'
-import { paintAsh, paintCherry, paintEmberGlow, paintFootFace, paintHalo, paintSmoke, paintWrapper, tileOf } from './cigar-paint.js'
+import { paintAsh, paintCherry, paintCutFace, paintEmberGlow, paintFootFace, paintGilt, paintHalo, paintSmoke, paintWrapper, tileOf } from './cigar-paint.js'
 import {
   CIGAR_DEFAULT_SHADE, CIGAR_DEFAULT_VITOLA, CIGAR_SEGMENTS, CIGAR_SHADES, CIGAR_VITOLAS,
-  ashGrooves, ashProfile, ashSurface, bandProfile, bodyProfile, bodyV, cherryProfile, cigarExtent, cigarMeasure, emberProfile, footArrays, leafSurface, radiusAt,
+  alongBurn, ashGrooves, ashProfile, ashShare, ashSurface, bandProfile, bodyProfile, bodyV, burnLine, cherryProfile, cigarExtent, cigarMeasure,
+  cutArrays, cutProfile, emberProfile, footArrays, leafShare, leafSurface, pressCut, radiusAt,
   type CigarMeasure, type CigarShade, type CigarVitola,
 } from './cigar-shapes.js'
-import { CIGAR_SMOKE, CigarSmoke, smokeCapacity } from './cigar-smoke.js'
+import { CIGAR_SMOKE, CigarSmoke, SMOKE_STRANDS, smokeBound, smokeCapacity, type SmokeMote } from './cigar-smoke.js'
+import { CIGAR_UNTOLD, type CigarTold } from './cigar-told.js'
 import { en as ENGLISH } from './words/words.json'
 
 // ── what it varies by ─────────────────────────────────────────────────
@@ -139,6 +158,7 @@ export const CIGAR_SCHEMA = {
   band: { kind: 'text', default: CIGAR_BAND_WORD, max: CIGAR_BAND_MAX },
   lit: { kind: 'flag', default: true },
   maker: { kind: 'text', default: '', max: CIGAR_MAKER_MAX, oneLine: true, cut: true },
+  smoke: { kind: 'choice', default: 'across', options: ['across', 'up'] },
 } as const satisfies DecorPropsSchema
 
 export type CigarProps = DecorPropsOf<typeof CIGAR_SCHEMA>
@@ -171,12 +191,15 @@ export interface CigarAct {
 }
 
 /** What the cigar shows now. */
-export interface CigarShowing {
+export type CigarShowing = {
   readonly vitola: CigarVitola
   readonly shade: CigarShade
   readonly band: string
   readonly lit: boolean
   readonly maker: string
+  /** Said only where its smoke climbs: the frame makes the cigar again from
+   *  what it shows, and what is not said there is as it comes. */
+  readonly smoke?: 'up'
 }
 
 /** The cigar made, as a scene and a spec see it: what it shows now. */
@@ -239,6 +262,24 @@ const SHADOW_BEHIND = 1.12
  *  way across, and a calm cigar holds a whole plume, not half of one. */
 export const CIGAR_WARM_STEPS = Math.ceil(CIGAR_SMOKE.life * 1.25 * 60)
 
+/** The numbers that are eased, never drawn as a shape or a picture. */
+const EASED = ['much', 'wide', 'ember', 'deep', 'air', 'dim', 'gilt'] as const
+/** How quickly: all but there in a second. */
+const EASE_RATE = 3.6
+/** How it is held to be seen, by which way its smoke goes: round to its lit
+ *  end, or, once it is told how it was cut, round to its head. Standing
+ *  alone it lies all but level then, its head no lower than its foot. */
+const POSE = Object.freeze({
+  across: { yaw: 0.5, cut: -0.42, pitch: 0.2, sway: 0.42, level: TILT },
+  up: { yaw: 0.34, cut: -0.46, pitch: 0.16, sway: 0.16, level: -0.06 },
+} as const)
+/** Its own light: how many soft lights lie along behind it, and how strong
+ *  the lamp over it is at its fullest. */
+const AURA_MOTES = 7
+const LAMP = 40
+/** How many small lights run along the gilt of a band well liked. */
+const GLINTS = 2
+
 /** The tallest the wrapper's picture is drawn: the roll's length round it. */
 function leafHeight(width: number, measure: CigarMeasure, profile: readonly { x: number; r: number }[]): number {
   let arc = 0
@@ -256,11 +297,14 @@ interface Fire {
   readonly ashTexture: Texture
   readonly ash: P.Mesh3D
   readonly fallen: P.Mesh3D
+  readonly emberCanvas: PaintCanvas
+  readonly emberTexture: Texture
   readonly emberMat: P.Material3D
   readonly ember: P.Mesh3D
   readonly cherryMat: P.Material3D
   readonly cherry: P.Mesh3D
   readonly glow: P.PointLight
+  readonly haloTexture: Texture
   readonly halo: P.ParticleContainer3D
   readonly haloTint: number
   readonly cloud: P.ParticleContainer3D
@@ -281,8 +325,10 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   let calm = !!scene?.calm
   let props: CigarProps = { ...decorDefaults(CIGAR_SCHEMA), ...decorProps(CIGAR_SCHEMA, given ?? {}).props }
   let chosen: CigarChosen = {}
+  let told: CigarTold = CIGAR_UNTOLD
   const showingNow = (): CigarShowing => ({
-    vitola: chosen.vitola ?? props.vitola, shade: chosen.shade ?? props.shade, band: props.band, lit: props.lit, maker: props.maker,
+    vitola: chosen.vitola ?? props.vitola, shade: chosen.shade ?? props.shade, band: props.band, lit: props.lit, maker: told.maker || props.maker,
+    ...(props.smoke === 'up' ? { smoke: props.smoke } : {}),
   })
   /** Whether it lies in a seat of another now: it lies as it was laid. */
   const seated = (): boolean => !!scene?.seat
@@ -297,6 +343,8 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   const node = new p3d.Container3D()
   const rest = new p3d.Container3D({ parent: node })
   rest.rotation.z = seated() ? 0 : TILT
+  /** How much higher it holds its foot, standing: level once its head is what is shown. */
+  const tilt = (): number => (cutNow(props.lit) ? POSE[props.smoke].level : TILT)
 
   const canvas = (w: number, h: number): PaintCanvas => blankCanvas(w, h)
   const texture = (surface: PaintCanvas, repeat = true): Texture => canvasTexture({ pixi }, surface.canvas, { repeat })
@@ -334,7 +382,8 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   const secondTexture = owned.texture(texture(secondCanvas))
   const hiveMaterial = onPaper(hiveTexture, mirror())
   const band = mesh(hiveMaterial, rest)
-  const second = mesh(onPaper(secondTexture, mirror()), rest)
+  const secondMaterial = onPaper(secondTexture, mirror())
+  const second = mesh(secondMaterial, rest)
   // The seal faces whoever is looking, not the table.
   band.rotation.x = BAND_TURN
   second.rotation.x = BAND_TURN
@@ -348,6 +397,8 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   // (the leaf's sheen would wash a face seen end on pale), shown only whole.
   const footMesh = mesh(paper.material, rest)
   footMesh.visible = false
+  // What its cut opened at the head: made once it is told how it was cut.
+  let cutMesh: P.Mesh3D | null = null
 
   // ── its shadow ──
   // Under the whole cigar, laid in the cigar's own frame a little behind it
@@ -369,17 +420,28 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
 
   // ── shown as a vitola ──
   let measure = cigarMeasure(showingNow().vitola, showingNow().lit)
-  let shownVitola: CigarVitola | null = null
-  let shownLit: boolean | null = null
-  let shownShade: CigarShade | null = null
+  /** The room it takes: the vitola's own, however far it has burned down, so
+   *  a shorter cigar is seen shorter and never drawn larger to fill it. */
+  let room = cigarExtent(measure)
+  /** What its shapes, its leaf and its ember's thread were last made for. */
+  let shownShape = ''
+  let shownLeaf = ''
+  let shownEmber = ''
+  /** How it was cut, as shown: a whole cigar has not been. */
+  const cutNow = (lit: boolean): CigarTold['cut'] => (lit ? told.cut : '')
   let profile = bodyProfile(measure, segments.rings)
   let vOf = bodyV(profile)
 
+  /** Where along it the smoke leaves: the top of the burn line. */
+  let mouthAt = 0
+
   /** The fire's shapes for the vitola shown, into what that vitola made. */
   const shapeFire = (one: Fire, into: Owned): void => {
-    one.ember.geometry = geometry(lathe(emberProfile(measure), segments.round, (x, angle, r) => r * (1 + 0.006 * ringNoise(x * 9, angle, 8))), into)
-    one.cherry.geometry = geometry(lathe(cherryProfile(measure), Math.max(24, Math.round(segments.round * 0.6)), (x, angle, r) => r * (1 + 0.03 * ringNoise(x * 5, angle, 21))), into)
-    const ashShape = geometry(lathe(ashProfile(measure), segments.round, ashSurface(measure, one.grooves)), into)
+    const line = burnLine(measure, told)
+    one.ember.geometry = geometry(alongBurn(lathe(emberProfile(measure), segments.round, (x, angle, r) => r * (1 + 0.006 * ringNoise(x * 9, angle, 8))), line, () => 1), into)
+    one.cherry.geometry = geometry(alongBurn(lathe(cherryProfile(measure), Math.max(24, Math.round(segments.round * 0.6)), (x, angle, r) => r * (1 + 0.03 * ringNoise(x * 5, angle, 21))), line, x => 1 - x), into)
+    const ashShape = geometry(alongBurn(lathe(ashProfile(measure), segments.round, ashSurface(measure, one.grooves)), line, ashShare(measure)), into)
+    mouthAt = measure.burn + 0.04 + (line?.(0) ?? 0)
     one.ash.geometry = ashShape
     one.fallen.geometry = ashShape
     for (const at of [one.ember, one.cherry, one.ash]) at.position.x = measure.burn
@@ -401,11 +463,12 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     fallen.visible = false
     fallen.eventMode = 'none'
     const emberCanvas = canvas(512, 64)
-    paintEmberGlow(emberCanvas.ctx, 512, 64)
+    const emberTexture = owned.texture(texture(emberCanvas))
+    shownEmber = ''
     const emberMat = owned.thing(new p3d.Material3D({
       baseColor: char(),
       roughness: 1,
-      emissive: { color: toNumber(MAP_DATA.full), strength: 2, texture: owned.texture(texture(emberCanvas)) },
+      emissive: { color: toNumber(MAP_DATA.full), strength: 2, texture: emberTexture },
     }))
     const ember = mesh(emberMat, rest)
     const cherryCanvas = canvas(256, 128)
@@ -421,9 +484,10 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     // adds light, so on a light ground it is nearly gone, as it should be.
     const haloCanvas = canvas(64, 64)
     paintHalo(haloCanvas.ctx, 64)
+    const haloTexture = owned.texture(texture(haloCanvas, false))
     const halo = new p3d.ParticleContainer3D({
-      texture: owned.texture(texture(haloCanvas, false)),
-      capacity: 1,
+      texture: haloTexture,
+      capacity: 1 + GLINTS,
       blendMode: 'add',
       parent: node,
     })
@@ -438,10 +502,20 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     })
     cloud.eventMode = 'none'
     fire = {
-      grooves, ashWide, ashCanvas, ashTexture, ash, fallen, emberMat, ember, cherryMat, cherry, glow, halo,
+      grooves, ashWide, ashCanvas, ashTexture, ash, fallen, emberCanvas, emberTexture, emberMat, ember, cherryMat, cherry, glow, haloTexture, halo,
       haloTint: toNumber(mix(BURN_TINT.ember.glow, BURN_TINT.ember.deep, 0.4)), cloud,
     }
     return fire
+  }
+
+  /** The thread of fire along the burn line, as it is told. */
+  const paintThread = (one: Fire): void => {
+    const key = `${told.crisp}|${told.dead}|${told.flare}`
+    if (key === shownEmber) return
+    shownEmber = key
+    const { ctx, canvas: { width, height } } = one.emberCanvas
+    paintEmberGlow(ctx, width, height, told)
+    refreshTexture(one.emberTexture)
   }
 
   /** Show the fire, or put it out: a whole cigar has none. */
@@ -469,8 +543,38 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     shadow = makeContactShadow(context, { look, fall: height => shadowFall(KEY_FROM, height) }, {
       width: (length - across * 0.4) / 0.72, depth: across, lift: across / 2, level: 'contact', round: true, tier,
     })
-    shadow.node.rotation.z = TILT
+    shadow.node.rotation.z = tilt()
     ground.addChild(shadow.node)
+  }
+
+  // ── the gilt ──
+  // The bands' gold catches the light as well as the smoke was liked: a
+  // picture of only what is gilt, lit from the band itself. Made the first
+  // time a mark is told; with none, the bands are the plain paper they were.
+  const gilded = new Map<P.BaseMaterial3D, { from: PaintCanvas; mask: PaintCanvas; texture: Texture; material: P.Material3D }>()
+  const regild = (plain: P.BaseMaterial3D): void => {
+    const one = gilded.get(plain)
+    if (!one) return
+    paintGilt(one.from.ctx, one.mask.ctx, one.mask.canvas.width, one.mask.canvas.height)
+    refreshTexture(one.texture)
+  }
+  const gild = (plain: P.BaseMaterial3D, from: PaintCanvas): P.BaseMaterial3D => {
+    let one = gilded.get(plain)
+    if (!one) {
+      const mask = canvas(from.canvas.width, from.canvas.height)
+      const picture = owned.texture(texture(mask))
+      const material = owned.thing(plain.clone({ emissive: { color: toNumber(MAP_DATA.full), strength: 0, texture: picture } } as P.BaseMaterial3DOptions)) as P.Material3D
+      gilded.set(plain, one = { from, mask, texture: picture, material })
+      regild(plain)
+    }
+    return one.material
+  }
+  /** Whether the bands shine now. */
+  let shines = false
+  const wearBands = (): void => {
+    const main = second.visible || !maker ? { material: hiveMaterial, canvas: hiveCanvas } : maker
+    band.material = shines ? gild(main.material, main.canvas) : main.material
+    second.material = shines && second.visible ? gild(secondMaterial, secondCanvas) : secondMaterial
   }
 
   /** Paint the maker's band for the vitola shown, or put the house's back:
@@ -478,11 +582,8 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
    *  stretched round this cigar, so they stand upright once wound. */
   const paintMaker = (): void => {
     const name = showingNow().maker.trim()
-    if (!name) {
-      band.material = hiveMaterial
-      second.visible = true
-      return
-    }
+    second.visible = !name
+    if (!name) { wearBands(); return }
     const W = bandWide, H = hiveCanvas.canvas.height
     const wide = measure.band.to - measure.band.from
     const around = 2 * Math.PI * radiusAt(measure, (measure.band.from + measure.band.to) / 2)
@@ -497,28 +598,38 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
       paintMakerBandWrapped(maker.canvas.ctx, W, H, name, bandPrint(name), { squeeze })
       refreshTexture(maker.texture)
       maker.painted = key
+      regild(maker.material)
     }
-    band.material = maker.material
-    second.visible = false
+    wearBands()
   }
 
-  /** Turn every shape for a vitola, lit or whole. */
+  /** Turn every shape for a vitola, lit or whole, as it is told it burned
+   *  and was cut. */
   const turn = (vitola: CigarVitola, lit: boolean): void => {
     const next = new Owned()
-    measure = cigarMeasure(vitola, lit)
+    const cut = cutNow(lit)
+    measure = cigarMeasure(vitola, lit, told.burnt ?? 0)
+    room = cigarExtent(cigarMeasure(vitola, lit))
     profile = bodyProfile(measure, segments.rings)
+    if (cut) profile = cutProfile(measure, profile)
     vOf = bodyV(profile)
-    leafMesh.geometry = geometry(lathe(profile, segments.leaf, leafSurface(measure, vOf)), next)
+    const body = lathe(profile, segments.leaf, leafSurface(measure, vOf))
+    if (cut) pressCut(measure, cut, body)
+    leafMesh.geometry = geometry(alongBurn(body, lit ? burnLine(measure, told) : null, leafShare(measure)), next)
+    if (cut) cutMesh ??= mesh(paper.material, rest)
+    if (cutMesh) {
+      cutMesh.visible = !!cut
+      cutMesh.geometry = cut ? geometry(cutArrays(measure, cut, segments.round), next) : nothing
+    }
     footMesh.visible = !lit
-    if (!lit) footMesh.geometry = geometry(footArrays(measure, profile.at(-2)?.r ?? measure.radius, segments.leaf, leafSurface(measure, vOf)), next)
+    // Hidden, it holds no shape that is let go: the renderer still reads it.
+    footMesh.geometry = lit ? nothing : geometry(footArrays(measure, profile.at(-2)?.r ?? measure.radius, segments.leaf, leafSurface(measure, vOf)), next)
     band.geometry = geometry(lathe(bandProfile(measure, measure.band.from, measure.band.to), segments.round), next)
     second.geometry = geometry(lathe(bandProfile(measure, measure.second.from, measure.second.to), segments.round), next)
     showFire(lit)
     if (fire) shapeFire(fire, next)
     shape.release()
     shape = next
-    shownVitola = vitola
-    shownLit = lit
     castShadow()
     paintMaker()
   }
@@ -549,7 +660,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     const tall = leafHeight(wide, measure, profile)
     const base = MATERIAL_TINT.leaf[shade]
     const colour = canvas(wide, tall)
-    paintWrapper(colour.ctx, wide, tall, tileOf(albedo, tileSize, canvas), measure, vOf, base, look)
+    paintWrapper(colour.ctx, wide, tall, tileOf(albedo, tileSize, canvas), measure, vOf, base, look, false, told)
     const colourTexture = next.texture(texture(colour))
     let normalTexture: Texture | undefined
     if (relief) {
@@ -568,30 +679,43 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     if (made.textures.length > 1 && !normalTexture) next.thing(made)
     else made.destroy()
     leafMesh.material = material
-    // Its cut foot, whole: the filler seen end on, matte.
-    if (!measure.lit) {
+    // Its cut foot, whole, or its cut head, lit: the filler seen end on, matte.
+    const cut = cutNow(measure.lit)
+    const filler = (paint: (ctx: PaintCanvas['ctx'], side: number) => void): P.BaseMaterial3D => {
       const side = FOOT_WIDE[tier]
       const face = canvas(side, side)
-      paintFootFace(face.ctx, side, base, look)
-      footMesh.material = next.thing(new p3d.PhongMaterial({
+      paint(face.ctx, side)
+      return next.thing(new p3d.PhongMaterial({
         baseColor: toNumber(MAP_DATA.full), baseColorTexture: next.texture(texture(face, false)),
         shininess: 6, specularStrength: 0.04, specularColor: toNumber(MAP_DATA.full),
       } as P.BaseMaterial3DOptions))
-    } else footMesh.material = paper.material
+    }
+    footMesh.material = measure.lit ? paper.material : filler((ctx, side) => paintFootFace(ctx, side, base, look))
+    if (cutMesh) cutMesh.material = cut ? filler((ctx, side) => paintCutFace(ctx, side, base, look, cut !== 'straight')) : paper.material
     leaf.release()
     leaf = next
-    shownShade = shade
   }
 
-  /** Show what is chosen over the props: turn and wrap only what changed. */
+  /** Show what is chosen and told over the props: turn, wrap and paint only
+   *  what its own numbers changed. */
   const show = (): void => {
+    stale = false
     if (disposed) return
     const want = showingNow()
-    const turned = want.vitola !== shownVitola || want.lit !== shownLit
-    if (turned) turn(want.vitola, want.lit)
+    const { burnt, slant, wave, rag, crisp, soot, smudge, patch, toast } = told
+    const shape = JSON.stringify([want.vitola, want.lit, burnt, cutNow(want.lit), slant, wave, rag])
+    const leaf = JSON.stringify([shape, want.shade, crisp, soot, smudge, patch, toast])
+    if (shape !== shownShape) turn(want.vitola, want.lit)
     else paintMaker()
-    if (turned || want.shade !== shownShade) wrap(want.shade)
+    if (leaf !== shownLeaf) wrap(want.shade)
+    if (fire) paintThread(fire)
+    shownShape = shape
+    shownLeaf = leaf
   }
+  /** Told something it does not show yet: answers often come several at
+   *  once, so it is turned once, when it is next looked at or measured. */
+  let stale = false
+  const fresh = (): void => { if (stale) show() }
   show()
 
   // ── state ──
@@ -599,12 +723,26 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   let ashLength = 1
   /** 0 a resting ember, 1 a hard draw. */
   let heat = 0
+  /** The eased numbers as they stand, on their way to what is told. */
+  const now: Record<(typeof EASED)[number], number> = { much: 1, wide: 1, ember: 1, deep: 0, air: 0, dim: 0, gilt: 0 }
+  /** Each strand's colour (0 to 1 each) and how thick beside the look's most,
+   *  then the colour of its own light: as they stand, and as they are to be. */
+  const tints = new Float32Array(SMOKE_STRANDS * 4 + 3)
+  const wanted = new Float32Array(tints.length)
+  const AIR = SMOKE_STRANDS * 4
+  /** The words whose answers changed since it was last stepped. */
+  const news = new Set<string>()
   /** Seconds since the last draw; the smoke of a draw comes after the glow. */
   let sinceDraw = 99
   let warmed = false
   let painted = false
   const fall = { on: false, t: 0, x: 0, y: 0, vx: 0, vy: 0, turn: 0 }
+  /** Its own light: a lamp over it and a soft glow in the air behind it,
+   *  made the first time a moment is told. */
+  let air: { lamp: P.PointLight; aura: P.ParticleContainer3D } | null = null
   const source = new p3d.Vector3()
+  const spot = new p3d.Vector3()
+  const back = { x: 0, z: 0 }
   const reach = new p3d.Vector3()
   const mouth = { x: 0, y: 0, z: 0 }
   const along = { x: 0, y: 0, z: 0 }
@@ -636,7 +774,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   const besideBy = (scale: number): number => {
     const span = scene?.headerSpan
     if (held || seated() || !span || !(span.width > 0 && span.height > 0)) return 0
-    const extent = cigarExtent(measure)
+    const extent = room
     const half = (extent.x / 2) * scale
     const left = span.x - span.width / 2
     const right = o.x + half
@@ -645,7 +783,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     const level = Math.abs(o.y - span.y) <= span.height / 2 + (extent.y / 2) * scale
     if (!level || right > left + span.height || right < left - 2 * half) return 0
     // The lit end's middle, and how far its face reaches past it in x.
-    const c = Math.cos(TILT), sn = Math.sin(TILT)
+    const c = Math.cos(tilt()), sn = Math.sin(tilt())
     const footX = o.x + measure.end * (c * ax.x + sn * ay.x)
     const rim = radiusAt(measure, measure.burn) * 1.06 * Math.hypot(-sn * ax.x + c * ay.x, az.x)
     const target = Math.min(left - CIGAR_BESIDE.air * span.height, right - CIGAR_BESIDE.margin * scale)
@@ -665,7 +803,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
       return
     }
     if (!shadow) castShadow()
-    rest.rotation.z = TILT
+    rest.rotation.z = tilt()
     const k = slide / (scale * scale)
     rest.position.set(k * ax.x, k * ay.x, k * az.x)
     // The shadow's middle: where the cigar's middle falls in the world,
@@ -718,7 +856,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   /** Where the smoke leaves, wherever the frame has stood the cigar, and how
    *  long a centimetre of cigar is there. */
   const findMouth = (): void => {
-    mouth.x = measure.burn + 0.04
+    mouth.x = mouthAt
     mouth.y = radiusAt(measure, measure.burn) * 0.82
     mouth.z = 0
     rest.toGlobal(mouth, source)
@@ -727,19 +865,142 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     along.z = 0
     rest.toGlobal(along, reach)
     unit = Math.hypot(reach.x - source.x, reach.y - source.y, reach.z - source.z) || 1
+    if (props.smoke !== 'up') { smoke.up = null; return }
+    // Standing alone, the smoke turns back over it as far as its head.
+    along.x = measure.head
+    rest.toGlobal(along, reach)
+    back.x = (reach.x - source.x) / unit
+    back.z = (reach.z - source.z) / unit
+    smoke.up = back
+  }
+
+  // ── what is told, eased ──
+  const toward = (at: number, hex: Hex): void => {
+    const n = toNumber(hex)
+    wanted[at] = (n >> 16) / 255
+    wanted[at + 1] = ((n >> 8) & 255) / 255
+    wanted[at + 2] = (n & 255) / 255
+  }
+  const tintAt = (at: number): number =>
+    (Math.round(tints[at]! * 255) << 16) | (Math.round(tints[at + 1]! * 255) << 8) | Math.round(tints[at + 2]! * 255)
+
+  /** The colours it is to have, from what is told and the look: each strand
+   *  a family's hue laid in the look's smoke, darker the stronger the cigar,
+   *  and its own light from a cool grey-blue to the ember's amber. */
+  const aim = (): void => {
+    const { dark, thick, hues, warm } = told
+    const night = luminance(look.ground) < 0.2
+    // More and wider smoke lies deeper over the header: each mote is held
+    // thinner for it. Standing alone there are no words under it.
+    const layers = CIGAR_SMOKE.overlap * told.much * told.wide
+    for (let i = 0; i < SMOKE_STRANDS; i++) {
+      const hue = hues.length ? flavourHue(hues[i % hues.length]!) : null
+      let tint: Hex = hue ? mix(look.smoke, night ? mix(hue, look.inkLoud, 0.35) : hue, 0.54) : look.smoke
+      tint = dark < 0 ? mix(tint, look.ground, -0.5 * dark) : mix(tint, look.inkLoud, 0.5 * dark)
+      const most = smokeBound({ ...look, smoke: tint }, layers) * (props.smoke === 'up' ? 1.35 : 1)
+      toward(i * 4, tint)
+      wanted[i * 4 + 3] = Math.min(smoke.most * thick, most) / (smoke.most || 1)
+    }
+    toward(AIR, warm < 0
+      ? mix(look.lightRim, flavourHue('smoke-char'), 0.2 - 0.45 * warm)
+      : mix(mix(look.lightKey, BURN_TINT.ember.hot, 0.6), BURN_TINT.ember.glow, warm))
+  }
+
+  /** Bring every eased number and colour `part` of the way there. */
+  const ease = (part: number): void => {
+    for (const name of EASED) now[name] += (told[name] - now[name]) * part
+    for (let i = 0; i < tints.length; i++) tints[i]! += (wanted[i]! - tints[i]!) * part
+    smoke.told.much = now.much
+    smoke.told.wide = now.wide
+    smoke.told.tints = Math.max(1, told.hues.length)
+    const shine = now.gilt > 0.004
+    if (shine !== shines) { shines = shine; wearBands() }
+  }
+
+  /** It simply is what it is told: nothing eased, its smoke burned anew. */
+  const settle = (): void => {
+    ease(1)
+    smoke.clear()
+    warmed = false
+    painted = false
+    heat = 0
+    sinceDraw = 99
+  }
+
+  /** What changed since the last step. One answer is noticed: it eases there
+   *  and takes a puff. Many are another entry's cigar. Holding still, nothing
+   *  eases and nothing puffs. */
+  const notice = (): void => {
+    if (!news.size) return
+    if (news.size > 1 || calm) settle()
+    else if (warmed && !seated()) draw()
+    news.clear()
   }
 
   const writeSmoke = (cloud: P.ParticleContainer3D): void => {
-    const colour = toNumber(look.smoke)
-    for (let i = 0; i < smoke.capacity; i++) if (!smoke.has(i)) cloud.setParticleAt(i, 0, 0, 0, 0, 0, colour, 0)
-    smoke.each(unit, (i, mote) => cloud.setParticleAt(i, mote.x, mote.y, mote.z, mote.size, mote.spin, colour, mote.alpha))
+    for (let i = 0; i < smoke.capacity; i++) if (!smoke.has(i)) cloud.setParticleAt(i, 0, 0, 0, 0, 0, 0, 0)
+    writing = cloud
+    smoke.each(unit, writeMote)
     cloud.upload()
     painted = true
+  }
+  let writing: P.ParticleContainer3D | null = null
+  const writeMote = (i: number, mote: SmokeMote): void => {
+    const at = mote.strand * 4
+    writing!.setParticleAt(i, mote.x, mote.y, mote.z, mote.size, mote.spin, tintAt(at), mote.alpha * tints[at + 3]!)
+  }
+
+  /** Its own light: over it a lamp, behind it a soft glow along its length. */
+  const lightAir = (one: Fire, flicker: number): void => {
+    if (!air) {
+      if (now.air < 0.004) return
+      const lamp = new p3d.PointLight({ color: tintAt(AIR), intensity: 0, range: 14, parent: rest })
+      const aura = new p3d.ParticleContainer3D({ texture: one.haloTexture, capacity: AURA_MOTES, blendMode: 'normal', parent: rest })
+      aura.eventMode = 'none'
+      air = { lamp, aura }
+    }
+    const tint = tintAt(AIR), r = measure.radius
+    air.lamp.color = tint
+    air.lamp.range = 14 * unit
+    air.lamp.position.set(measure.head * 0.25, r * 3, r * 4.2)
+    air.lamp.intensity = now.air * LAMP * unit * unit
+    for (let i = 0; i < AURA_MOTES; i++) {
+      along.x = measure.head + (measure.end - measure.head) * (0.08 + 0.84 * i / (AURA_MOTES - 1))
+      along.y = 0
+      along.z = -r * 2.4
+      rest.toGlobal(along, spot)
+      air.aura.setParticleAt(i, spot.x, spot.y, spot.z, r * 7 * unit, 0, tint, now.air * (0.3 + 0.03 * flicker))
+    }
+    air.aura.upload()
+  }
+
+  /** The gilt's own sparks: small lights running slowly along the band. */
+  const glint = (one: Fire, time: number): void => {
+    for (let i = 0; i < GLINTS; i++) {
+      const at = 0.5 + 0.5 * Math.sin(time * 0.7 + i * 2.6 + 0.9), angle = Math.PI * (0.3 + 0.24 * i)
+      const r = radiusAt(measure, measure.band.to) * 1.06
+      along.x = measure.band.from + (measure.band.to - measure.band.from) * (i ? 1 - at : at)
+      along.y = r * Math.cos(angle)
+      along.z = r * Math.sin(angle)
+      rest.toGlobal(along, spot)
+      const shown = Math.max(0, now.gilt - 0.3) * (0.75 + 0.25 * Math.sin(time * 2.3 + i * 2))
+      one.halo.setParticleAt(1 + i, spot.x, spot.y, spot.z, (0.7 + 0.5 * now.gilt) * unit, 0, SPARK, shown)
+    }
+  }
+
+  const GREY = toNumber(mix(flavourHue('smoke-char'), BURN_TINT.ash.mid, 0.5)), BROWN = toNumber(MATERIAL_TINT.leaf['colorado-maduro']), SPARK = toNumber(BURN_TINT.ember.hot), CHAR = toNumber(BURN_TINT.ash.char)
+  const WHITE = toNumber(MAP_DATA.full), GLOW = toNumber(BURN_TINT.ember.glow), DEEP = toNumber(BURN_TINT.ember.deep)
+  /** Between two colours, as numbers. */
+  const blend = (a: number, b: number, t: number): number => {
+    if (t <= 0) return a
+    const at = (shift: number): number => Math.round(((a >> shift) & 255) + (((b >> shift) & 255) - ((a >> shift) & 255)) * t) << shift
+    return at(16) | at(8) | at(0)
   }
 
   const step = (seconds: number, time: number): void => {
     const dt = Math.min(0.05, Math.max(0, seconds))
     sinceDraw += dt
+    ease(calm ? 1 : 1 - Math.exp(-dt * EASE_RATE))
     lie(seconds)
     const one = fire
     if (!one || !lit()) return
@@ -748,9 +1009,21 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     heat = Math.max(0, heat - dt / 1.9)
     const flicker = calm ? 0.5 : 0.5 + 0.5 * Math.sin(time * 5.3) * Math.sin(time * 2.1 + 1.3)
     const glowing = Math.min(1, 0.26 + 0.1 * flicker + heat * 0.9)
-    if (one.emberMat.emissive) one.emberMat.emissive.strength = 0.7 + glowing * 5
-    if (one.cherryMat.emissive) one.cherryMat.emissive.strength = 1.2 + glowing * 4.5
-    one.glow.intensity = 1.2 + glowing * 7 + (ashLength < 0.3 ? 3 : 0)
+    const answers = now.ember
+    // The stronger the cigar the deeper it glows: the thread's light redder.
+    const deep = Math.max(0, now.deep)
+    for (const part of [one.emberMat, one.cherryMat]) {
+      if (!part.emissive) continue
+      part.emissive.strength = (part === one.emberMat ? 0.7 + glowing * 5 : 1.2 + glowing * 4.5) * answers
+      part.emissive.color = blend(WHITE, DEEP, deep * 0.6)
+    }
+    one.glow.intensity = (1.2 + glowing * 7 + (ashLength < 0.3 ? 3 : 0)) * answers
+    one.glow.color = blend(GLOW, DEEP, deep * 0.7)
+    // The gilt breathes a little, and catches the ember when it flares.
+    if (shines) {
+      const catches = now.gilt * (1.05 + 0.15 * flicker + heat * 0.6)
+      for (const { material } of gilded.values()) if (material.emissive) material.emissive.strength = catches
+    }
 
     // Ash: grows back on its own, unless everything is holding still.
     if (ashLength < 1 && !calm) ashLength = Math.min(1, ashLength + dt / ASH_GROW)
@@ -771,8 +1044,17 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     const breath = lag > 0 ? Math.min(1, lag / 0.25) * Math.exp(-Math.max(0, lag - 0.25) / 0.8) : 0
     const brightGround = luminance(look.ground)
     one.halo.setParticleAt(0, source.x, source.y - radiusAt(measure, measure.burn) * 0.5 * unit, source.z,
-      (2.2 + glowing * 3.2) * unit, 0, one.haloTint, (0.1 + glowing * 0.42) * (1 - 0.75 * brightGround))
+      (2.2 + glowing * 3.2) * unit, 0, one.haloTint, (0.1 + glowing * 0.42) * (1 - 0.75 * brightGround) * answers)
+    glint(one, calm ? 0 : time)
     one.halo.upload()
+    lightAir(one, flicker)
+    // The light it sits in, low for a late hour, grey for rain: the leaf, the
+    // ash and the bands together, and the bands duller where it was not liked.
+    const low = blend(WHITE, told.warm < 0 ? GREY : BROWN, now.dim * 0.62)
+    const dull = blend(low, BROWN, Math.max(0, -now.gilt) * 0.55)
+    leafMesh.material.baseColor = low
+    one.ash.material.baseColor = blend(WHITE, CHAR, now.dim * 0.45)
+    for (const part of [band, second]) part.material.baseColor = dull
 
     // Held, the plume is written again only when the ember has carried it.
     const moved = smoke.step(dt, time, source, unit, breath)
@@ -781,6 +1063,8 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
 
   const update = (seconds: number, time: number): void => {
     if (disposed) return
+    fresh()
+    notice()
     // A smoke's whole life of burning before anyone looks, so the plume is
     // already all the way across. Done on the first step it is lit, not when
     // made: only by then has the frame stood the cigar where its smoke should
@@ -801,10 +1085,17 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   // What the entry says of the cigar, followed for as long as it stands. A
   // cigar a seat asked for reads an entry that holds nothing (kit/scene.ts
   // `seat`), so it shows what it was asked with.
-  const unfollow = followChosenCigar(scene, next => {
+  aim()
+  const unfollow = followChosenCigar(scene, (next, tells, word) => {
     chosen = next
-    show()
+    told = tells
+    aim()
+    stale = true
+    if (word) news.add(word)
+    // The first reading is how it is made.
+    else show()
   })
+  ease(1)
 
   // The room's look, and calm, can change under it.
   const unwatch = scene?.watch(() => {
@@ -820,8 +1111,10 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
       fire.cherryMat.baseColor = char()
     }
     // The leaf and the ash are darkened toward the room's own shadow.
-    if (shownVitola && shownLit !== null) { const vitola = shownVitola, wasLit = shownLit; shownVitola = null; turn(vitola, wasLit) }
-    if (shownShade) wrap(shownShade)
+    shownShape = shownLeaf = ''
+    show()
+    aim()
+    ease(1)
     painted = false
   })
 
@@ -847,17 +1140,21 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   return {
     node,
     get extent() {
-      return cigarExtent(measure)
+      fresh()
+      return room
     },
     // Seen from a little round its lit end and a little above, turning idly
-    // unless less motion was asked for.
+    // unless less motion was asked for; from its head's side once it is told
+    // how it was cut, or the cut could not be seen.
     get rest() {
-      return { yaw: 0.5, pitch: 0.2, sway: calm ? 0 : 0.42 }
+      const pose = POSE[props.smoke]
+      return { yaw: cutNow(props.lit) ? pose.cut : pose.yaw, pitch: pose.pitch, sway: calm ? 0 : pose.sway }
     },
     get showing() {
       return showingNow()
     },
     get measure() {
+      fresh()
       return measure
     },
     get calm() {
@@ -877,12 +1174,14 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
       const refused = new Set(read.refused.map(refusal => refusal.field))
       const taken = Object.fromEntries(fields.filter(field => !refused.has(field)).map(field => [field, read.props[field as keyof CigarProps]]))
       const before = props.band
-      const wasLit = props.lit
+      const wasLit = props.lit, went = props.smoke
       props = { ...props, ...taken } as CigarProps
       if (props.band !== before) {
         paintHouse()
         refreshTexture(hiveTexture)
+        regild(hiveMaterial)
       }
+      if (props.smoke !== went) { aim(); settle() }
       // Lit again, it burns a whole plume's life before anyone looks.
       if (props.lit && !wasLit) warmed = false
       show()

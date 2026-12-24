@@ -18,6 +18,7 @@ import {
   MAP_DATA,
   MATERIAL_TINT,
   deepen,
+  luminance,
   mapData,
   mix,
   soften,
@@ -25,7 +26,8 @@ import {
   type Hex,
   type Look,
 } from '../../look/journal-look.js'
-import { CIGAR_LAP_START, ashSide, type CigarAshGroove, type CigarMeasure } from './cigar-shapes.js'
+import { CIGAR_UNTOLD, type CigarTold } from './cigar-told.js'
+import { CIGAR_LAP_START, CIGAR_NEAR, ashSide, type CigarAshGroove, type CigarMeasure } from './cigar-shapes.js'
 
 /** Something a canvas can draw from: the kit's leaf tile, painted once. */
 export type CigarTile = CanvasImageSource
@@ -47,7 +49,10 @@ export const LEAF_TILES_AROUND = 2
  *     lapped side a little in shadow, a thin shine on the upper lip;
  *   · the cap's rounds of leaf pressed over the head;
  *   · the burn: the last of the leaf scorched, then charred, along an edge
- *     that is never straight.
+ *     that is never straight, unless the burn is told razor even (`crisp`).
+ *     How it was lit is read here: how far the char reaches (`soot`), soot
+ *     smeared over the leaf behind it (`smudge`), one side burnt back where
+ *     it was touched up (`patch`), or a neat toasted ring (`toast`).
  *   · or, on a whole cigar (not lit), the roll's own end in the filler's
  *     ground (`footGround`): the foot's face (`paintFootFace`) is laid
  *     over it, and only its rim could ever be seen.
@@ -59,7 +64,7 @@ export const LEAF_TILES_AROUND = 2
 export function paintWrapper(
   ctx: Ctx2D, W: number, H: number,
   tile: CigarTile, measure: CigarMeasure, vOf: (x: number) => number,
-  shade: Hex, look: Look, relief = false,
+  shade: Hex, look: Look, relief = false, told: CigarTold = CIGAR_UNTOLD,
 ): void {
   const side = W / LEAF_TILES_AROUND
   for (let y = 0; y < H; y += side) {
@@ -115,11 +120,13 @@ export function paintWrapper(
   // The burn: about a third of a centimetre of scorch, then char.
   const rand = seeded(1959)
   const phase = [rand() * 6.28, rand() * 6.28, rand() * 6.28, rand() * 6.28]
-  const reach = Math.max(8, H * (0.38 / Math.max(1, measure.burn - measure.head)))
+  const cm = H / Math.max(1, measure.burn - measure.head)
+  const reach = Math.max(8, 0.38 * cm * told.soot)
+  const uneven = 1 - told.crisp
   const char = mix(BURN_TINT.ash.char, look.shadow, 0.55)
   for (let x = 0; x < W; x += 2) {
     const a = (x / W) * Math.PI * 2
-    const edge = H - reach * 0.22 + reach * (0.08 * Math.sin(a * 2 + phase[0]) + 0.05 * Math.sin(a * 5 + phase[1])
+    const edge = H - reach * 0.22 + uneven * reach * (0.08 * Math.sin(a * 2 + phase[0]) + 0.05 * Math.sin(a * 5 + phase[1])
       + 0.04 * Math.sin(a * 11 + phase[2]) + 0.03 * Math.sin(a * 23 + phase[3]))
     const g = ctx.createLinearGradient(0, edge - reach, 0, edge)
     g.addColorStop(0, withAlpha(dark, 0))
@@ -128,6 +135,52 @@ export function paintWrapper(
     g.addColorStop(1, withAlpha(char, 1))
     ctx.fillStyle = g
     ctx.fillRect(x, edge - reach, 2, H - edge + reach)
+  }
+  paintLighting(ctx, W, H, cm, shade, char, dark, shine, told)
+}
+
+/** How it was lit, over the burn: a smear, a side burnt back, a neat ring. */
+function paintLighting(ctx: Ctx2D, W: number, H: number, cm: number, shade: Hex, char: Hex, dark: Hex, shine: Hex, told: CigarTold): void {
+  const rand = seeded(271)
+  // On a leaf as dark as the char, soot shows by its ash: greyer, the darker the leaf.
+  const sooty = mix(char, BURN_TINT.ash.mid, 0.9 * Math.max(0, 1 - luminance(shade) / 0.14))
+  /** Soot laid soft at `x`, `y`, round the seam too. */
+  const soot = (x: number, y: number, rx: number, ry: number, ink: Hex, alpha: number, soft = 0.55): void => {
+    for (const at of [x, x - W, x + W]) {
+      if (at + rx < 0 || at - rx > W) continue
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx)
+      g.addColorStop(0, withAlpha(ink, alpha))
+      g.addColorStop(0.5, withAlpha(ink, alpha * soft))
+      g.addColorStop(1, withAlpha(ink, 0))
+      ctx.fillStyle = g
+      ctx.save()
+      ctx.translate(at, y)
+      ctx.scale(1, ry / rx)
+      ctx.fillRect(-rx, -rx, rx * 2, rx * 2)
+      ctx.restore()
+    }
+  }
+  // Each pass of the flame left a lick of soot, thinner the further back.
+  for (let i = 0; i < Math.round(told.smudge * 70); i++) {
+    const back = rand() ** 1.4 * 2.1
+    soot(rand() * W, H - back * cm, W * (0.03 + rand() * 0.06), (0.3 + rand() * 0.6) * cm, i % 3 ? sooty : dark, 0.8 - back * 0.24)
+  }
+  if (told.patch) {
+    const burnt = mix(sooty, dark, 0.4)
+    // The flame held to the one side that lagged: a tongue burnt back.
+    const x = (CIGAR_NEAR / (Math.PI * 2)) * W * 0.86
+    soot(x, H - 0.4 * cm, W * 0.17, 1.9 * cm, dark, 1, 0.9)
+    for (const [y, rx, ry] of [[0.8, 0.07, 0.9], [0.4, 0.11, 1]] as const) soot(x, H - y * cm, W * rx, ry * cm, burnt, 1, 0.95)
+  }
+  if (told.toast) {
+    // A ring browned evenly before the flame, a pale line where it stops.
+    const from = H - 0.62 * cm
+    ctx.fillStyle = withAlpha(dark, 0.55)
+    ctx.fillRect(0, from, W, H - from)
+    ctx.fillStyle = withAlpha(char, 0.8)
+    ctx.fillRect(0, from, W, 0.07 * cm)
+    ctx.fillStyle = withAlpha(shine, 0.8)
+    ctx.fillRect(0, from - 0.1 * cm, W, 0.1 * cm)
   }
 }
 
@@ -238,6 +291,28 @@ export function paintFootFace(ctx: Ctx2D, S: number, shade: Hex, look: Look): vo
     ctx.arc(R, R, R * at, 0, Math.PI * 2)
     ctx.stroke()
   }
+}
+
+/** What a cut opens at the head: the cut foot's own picture, in shadow where
+ *  the cut goes in. */
+export function paintCutFace(ctx: Ctx2D, S: number, shade: Hex, look: Look, inward: boolean): void {
+  paintFootFace(ctx, S, shade, look)
+  if (!inward) return
+  ctx.fillStyle = withAlpha(deepen(footGround(shade, look), 0.8, look), 0.72)
+  ctx.fillRect(0, 0, S, S)
+}
+
+/** What of a band is gilt, as light: a mask of its picture, bright where the
+ *  print is gold or yellow and nothing elsewhere. */
+export function paintGilt(from: Ctx2D, to: Ctx2D, W: number, H: number): void {
+  const read = from.getImageData(0, 0, W, H)
+  const out = to.createImageData(W, H)
+  for (let i = 0; i < read.data.length; i += 4) {
+    const gold = Math.max(0, Math.min(1, ((read.data[i]! - read.data[i + 2]!) / 255 - 0.3) * 2.2))
+    for (let k = 0; k < 3; k++) out.data[i + k] = read.data[i + k]! * gold
+    out.data[i + 3] = 255
+  }
+  to.putImageData(out, 0, 0)
 }
 
 /** A tile held as numbers (the kit's `MaterialMaps`), as something a canvas
@@ -411,18 +486,26 @@ export function paintAsh(ctx: Ctx2D, W: number, H: number, measure: CigarMeasure
 }
 
 /** What glows at the burn line: nothing (no light) except an uneven thread
- *  of fire through the cracks. An emission map: dark gives no light. */
-export function paintEmberGlow(ctx: Ctx2D, W: number, H: number): void {
+ *  of fire through the cracks. An emission map: dark gives no light. Told
+ *  razor even it is one thin steady line (`crisp`); relit, much of it has
+ *  gone out (`dead`). */
+export function paintEmberGlow(ctx: Ctx2D, W: number, H: number, told: Pick<CigarTold, 'crisp' | 'dead' | 'flare'> = CIGAR_UNTOLD): void {
   const { hot, glow, deep } = BURN_TINT.ember
   const rand = seeded(909)
+  const { crisp, dead, flare } = told
+  /** How much of the fire still burns at an angle: all of it, or patches. */
+  const alive = (a: number): number =>
+    dead ? Math.max(0, Math.min(1, (Math.sin(a * 2 + 0.6) + 0.6 * Math.sin(a * 5 + 1.1) - 2.6 * (dead - 0.5)) * 3)) : 1
   ctx.fillStyle = MAP_DATA.none
   ctx.fillRect(0, 0, W, H)
   ctx.globalCompositeOperation = 'lighter'
   for (let x = 0; x < W; x += 2) {
     const a = (x / W) * Math.PI * 2
-    const y = H * (0.5 + 0.1 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 8 + 2))
-    const open = Math.max(0.12, 0.55 + 0.3 * Math.sin(a * 5 + 0.4) + 0.25 * Math.sin(a * 13 + 2.2))
-    const reach = H * 0.3 * open
+    const y = H * (0.5 + (1 - crisp) * (0.1 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 8 + 2)))
+    const wild = Math.max(0.12, 0.55 + 0.3 * Math.sin(a * 5 + 0.4) + 0.25 * Math.sin(a * 13 + 2.2))
+    const open = (wild + (0.8 - wild) * crisp) * alive(a)
+    if (!open) continue
+    const reach = Math.min(H * 0.5, H * 0.3 * open * flare)
     const core = mix(glow, hot, Math.min(1, open))
     const g = ctx.createLinearGradient(0, y - reach, 0, y + reach)
     g.addColorStop(0, withAlpha(deep, 0))
@@ -435,10 +518,10 @@ export function paintEmberGlow(ctx: Ctx2D, W: number, H: number): void {
   }
   for (let i = 0; i < 90; i++) {
     const x = rand() * W
-    const y = H * (0.5 + (rand() - 0.5) * 0.5)
-    const rx = 4 + rand() * 14, ry = 2 + rand() * 6
+    const y = H * (0.5 + (rand() - 0.5) * 0.5 * (1 - crisp))
+    const rx = 4 + rand() * 14, ry = (2 + rand() * 6) * flare
     const spark = mix(glow, hot, rand())
-    const a = 0.4 + rand() * 0.5
+    const a = (0.4 + rand() * 0.5) * alive((x / W) * Math.PI * 2)
     for (const at of [x, x - W, x + W]) {
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx)
       g.addColorStop(0, withAlpha(spark, a))
@@ -511,6 +594,15 @@ export function paintSmoke(ctx: Ctx2D, S: number): void {
     hole.addColorStop(0, withAlpha(MAP_DATA.none, 0.25 + rand() * 0.3))
     hole.addColorStop(1, withAlpha(MAP_DATA.none, 0))
     ctx.fillStyle = hole
+    ctx.fillRect(x - r, y - r, r * 2, r * 2)
+  }
+  // A fine grain all through it: a mote is laid so thin that its even falloff
+  // would show as rings, one for each step of the screen's own colours.
+  for (let i = 0; i < 900; i++) {
+    const a = rand() * Math.PI * 2, d = c * Math.sqrt(rand()) * 0.94, r = S * (0.014 + rand() * 0.02)
+    const x = c + Math.cos(a) * d, y = c + Math.sin(a) * d
+    ctx.globalCompositeOperation = i % 2 ? 'destination-out' : 'source-over'
+    ctx.fillStyle = withAlpha(MAP_DATA.full, i % 2 ? 0.22 : 0.09 * (1 - d / c))
     ctx.fillRect(x - r, y - r, r * 2, r * 2)
   }
   ctx.globalCompositeOperation = 'source-over'

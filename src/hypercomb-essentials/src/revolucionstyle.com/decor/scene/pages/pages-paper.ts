@@ -62,7 +62,7 @@ export function pagesPaperCss(page: string, name: string): string {
   const other = `right var(--at) / ${torn} calc(${torn}*${TALL / WIDE}) repeat-y`
   const paper = `${page} .${name}-paper`
   return `
-${page}-view:has(>.${name}-sheet){background:radial-gradient(120% 90% at 8% 0%,${lookVar('groundLit')} 0%,${lookVar('ground')} 45%,${lookVar('groundFar')} 100%)}
+${page}-view:has(>.${name}-sheet){background:linear-gradient(${lookVar('plate')},transparent 16rem),radial-gradient(120% 90% at 8% 0%,${lookVar('groundLit')} 0%,${lookVar('ground')} 45%,${lookVar('groundFar')} 100%)}
 ${paper}{${lookVars(LOOK)};--torn:2rem;--at:0px;position:relative;isolation:isolate;width:100%;max-width:52rem;color:${lookVar('inkLoud')}}
 ${paper}::before,${paper}::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
 ${paper}::before{background:${SHEET_FIBRE},${MATERIAL_TINT.paper.sheet};mask:${left.mask} ${sides},${right.mask} ${other},linear-gradient(black,black) center / calc(100% - 2*${torn} + 2px) 100% no-repeat}

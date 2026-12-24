@@ -32,6 +32,8 @@ const COLUMN = '44rem'
 /** The bar over the page while it is written on. */
 const BAR = '4rem'
 const TOUCH = rem(Math.max(3, TOUCH_MIN_REM))
+/** What of the cigar's band is seen: all of it but its edges. */
+const SMOKE_FADE = 'linear-gradient(transparent,black 1.5rem,black calc(100% - .75rem),transparent),linear-gradient(90deg,transparent,black .75rem,black calc(100% - .75rem),transparent)'
 const serif = (size: number, line: number, weight = 400, italic = false): string =>
   `${italic ? 'italic ' : ''}${weight} ${size}rem/${line} ${TYPE_FAMILY.serif}`
 const sans = (size: number, weight = 500): string => `${weight} ${size}rem/1.25 ${TYPE_FAMILY.sans}`
@@ -62,6 +64,16 @@ ${P}-turn[data-by="-1"]::before{transform:rotate(-135deg)}
 [dir="rtl"] ${P}-turn[data-by="-1"]::before{transform:rotate(45deg)}
 ${P}-turn:disabled{opacity:.25;cursor:default}
 
+/* The cigar of the entry in sight, over the strip (pages-smoke.ts): its smoke fades at the edges of its band, never cut. */
+${P}-smoke{position:relative;flex:none;height:clamp(7.5rem,16cqh,8.5rem);overflow:hidden;-webkit-mask:${SMOKE_FADE};mask:${SMOKE_FADE};-webkit-mask-composite:source-in;mask-composite:intersect}
+/* While a picker is up it stands over the dimmed page, still lit, and the picker under it: an answer is seen as it is given. A press on it only puts the picker away. */
+${HOST}[${CHOOSING_ATTRIBUTE}] ${`.${PAGES_CLASS}-smoke`}{z-index:9;pointer-events:none}
+@media (min-height:40rem){${HOST}:has(${`.${PAGES_CLASS}-smoke[data-up]`})>.hc-journal-picker{top:calc(${SAFE_TOP} + 12.25rem)!important;max-height:calc(100% - ${SAFE_TOP} - 12.75rem - ${SAFE_BOTTOM})!important}}
+${P}-smoke>canvas{opacity:0}
+${P}-smoke[data-up]>canvas{opacity:1}
+${P}[data-editing] ${`.${PAGES_CLASS}-smoke`}{display:none}
+@media (pointer:coarse){${P}:has(textarea:focus) ${`.${PAGES_CLASS}-smoke`}{display:none}}
+@media (prefers-reduced-motion:no-preference){${P}-smoke>canvas{transition:opacity 400ms}}
 ${P}-body{position:relative;flex:1 1 auto;min-height:0;display:flex}
 ${P}-strip{flex:1 1 auto;min-width:0;display:flex;position:relative;overflow:auto hidden;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
 ${P}-strip::-webkit-scrollbar{display:none}
@@ -152,6 +164,7 @@ ${P} .hc-journal-writing-rail .hc-journal-writing-rail-foot .hc-journal-writing-
 ${P} .hc-journal-writing-offers button{font:${sans(PAGES_TYPE.row)}}
 ${HOST}[${PAGES_ATTRIBUTE}] .hc-journal-picker .hc-journal-picker-row .hc-journal-picker-option{min-height:3.25rem;font-size:${PAGES_TYPE.row}rem}
 @container (min-width:48rem){
+${P}-smoke{height:clamp(8.5rem,22cqh,12rem)}
 ${P}-entries:not(:has(>.${PAGES_CLASS}-sheet)){padding-inline:max(${rem(SPACE.lg)},calc(50% - ${COLUMN}/2))}
 ${P}-app>${`.${PAGES_CLASS}-lines`}{width:100%;max-width:60rem;margin-inline:auto}
 ${P}-log,${P}-said>${`.${PAGES_CLASS}-lines`}{width:100%;max-width:${COLUMN};margin-inline:auto}
@@ -165,8 +178,10 @@ ${P}-grid ${`.${PAGES_CLASS}-icon`} span{font:${sans(PAGES_TYPE.row, 600)}}
 ${P}-tell{width:100%;max-width:${COLUMN};margin-inline:auto}
 ${P} .hc-journal-writing-offers{inset-inline-start:max(${rem(SPACE.sm)},calc(50% - ${COLUMN}/2))}
 }
+@container (max-height:34rem){${P}-smoke{display:none}}
 @media (min-width:48rem){
 ${HOST}[${PAGES_ATTRIBUTE}]>.hc-journal-picker{inset:0!important;margin:auto!important;width:min(34rem,calc(100% - 2rem))!important;height:fit-content;--hc-picker-origin:50% 60%!important}
+@media (min-height:40rem){${HOST}[${PAGES_ATTRIBUTE}]:has(${`.${PAGES_CLASS}-smoke[data-up]`})>.hc-journal-picker{top:calc(${SAFE_TOP} + 15.5rem)!important;max-height:calc(100% - ${SAFE_TOP} - 16.5rem)!important}}
 }
 @media (prefers-reduced-motion:no-preference){${P}-icon i{transition:transform 120ms}}
 `

@@ -26,11 +26,18 @@
 //     (`CigarMeasure.band`, `.second`), as wide as the band part paints them
 //     (decor/kit/parts/band, `HOUSE_BAND_WIDTH`).
 //
+// WHAT THE ENTRY TELLS (D-54, cigar-told.ts) is shape here too: how far it
+// has burned down (`cigarMeasure`'s `burnt`), how its head was cut
+// (`pressCut`, `cutArrays`) and the line it burns along (`burnLine`), which
+// moves the last of the leaf, the ember and the start of the ash together and
+// never the ash's flat end. Told nothing, every shape is the plain cigar's.
+//
 // The cigar lies along its own X axis, the head at -X and the foot at +X,
 // centred on its node.
 
 import type { LatheArrays, LatheDisplace, LatheRing } from '../../kit/lathe.js'
 import { ringNoise, seeded } from '../../kit/lathe.js'
+import type { CigarCut, CigarTold } from './cigar-told.js'
 import { HOUSE_BAND_WIDTH } from '../../kit/parts/band/band.js'
 import {
   CIGAR_DEFAULT_VITOLA, CIGAR_VITOLA_SIZES, cigarHeadLength, cigarLength, cigarOutline, cigarRadius, cigarRadiusAt,
@@ -53,6 +60,11 @@ const ASH_LEAST = 2.2
 const ASH_MOST = 3.2
 /** What is lost to the air as it burns, beyond what the ash keeps. */
 const BURNED_AWAY = 0.02
+
+/** The least leaf left between the bands and the burn line however long it
+ *  burned, and the most of the whole cigar a long smoke takes off. */
+const LEAF_LEFT = 1.8
+const BURNED_MOST = 0.28
 
 /** The main band starts this far from the head (past the taper of a pointed
  *  one). Its width and the second band's are the band part's (D-7): the
@@ -92,17 +104,21 @@ export interface CigarMeasure {
   readonly lapTurns: number
 }
 
-/** The measure of a vitola: lit and part smoked, or whole. */
-export function cigarMeasure(vitola: CigarVitola, lit = true): CigarMeasure {
+/** The measure of a vitola: lit and part smoked, or whole. `burnt` is how
+ *  much of what can burn a long smoke has taken (0 to 1): the leaf is that
+ *  much shorter, its bands and `LEAF_LEFT` of it always there. */
+export function cigarMeasure(vitola: CigarVitola, lit = true, burnt = 0): CigarMeasure {
   const size = CIGAR_VITOLA_SIZES[vitola] ?? CIGAR_VITOLA_SIZES[CIGAR_DEFAULT_VITOLA]
   const shown: CigarVitola = CIGAR_VITOLA_SIZES[vitola] ? vitola : CIGAR_DEFAULT_VITOLA
   const length = cigarLength(shown)
   const radius = cigarRadius(shown)
   const ash = lit ? Math.max(ASH_LEAST, Math.min(ASH_MOST, length * SMOKED)) : 0
-  const leaf = lit ? length * (1 - SMOKED - BURNED_AWAY) : length
+  const cap = cigarHeadLength(shown)
+  const banded = Math.max(BAND_FROM_HEAD, cap + 0.6) + HOUSE_BAND_WIDTH.hive + HOUSE_BAND_WIDTH.gap + HOUSE_BAND_WIDTH.second
+  const full = length * (1 - SMOKED - BURNED_AWAY)
+  const leaf = lit ? full - Math.max(0, Math.min(1, burnt)) * Math.max(0, Math.min(length * BURNED_MOST, full - banded - LEAF_LEFT)) : length
   const head = -(leaf + ash) / 2
   const burn = head + leaf
-  const cap = cigarHeadLength(shown)
   const bandFrom = head + Math.max(BAND_FROM_HEAD, cap + 0.6)
   const bandTo = bandFrom + HOUSE_BAND_WIDTH.hive
   const secondFrom = bandTo + HOUSE_BAND_WIDTH.gap
@@ -174,6 +190,233 @@ export function bodyProfile(measure: CigarMeasure, rings: number = CIGAR_SEGMENT
   })
   return outline.map(ring => ({ x: measure.head + ring.x, r: ring.r }))
 }
+
+// ── how it was cut ────────────────────────────────────────────────────
+
+/** Each cut: how wide it opens (a radius, in the roll's own), how deep it
+ *  goes, in the same. A straight cut leans a little to the side it is seen
+ *  from, as a hand's does; a hole is made on that shoulder of the cap. */
+const CUTS: Readonly<Record<CigarCut, { readonly open: number; readonly deep: number }>> = Object.freeze({
+  'straight': { open: 0.8, deep: 0 },
+  'v-cut': { open: 0.72, deep: 0.85 },
+  'punch': { open: 0.36, deep: 0.4 },
+  'pierce': { open: 0.15, deep: 0.45 },
+})
+const CUT_LEAN = 0.42
+/** Where on the cap a hole is made: this wide, at this angle round. */
+const HOLE_AT = { r: 0.68, angle: Math.PI * 0.44 }
+/** A hole's dark lip, over the leaf round it, as a part of the radius: wide
+ *  enough to cover the leaf's own steps where it is pressed in. */
+const HOLE_LIP = 0.12
+/** How far proud of the leaf a cut's own shape lies. */
+const CUT_PROUD = 0.012
+
+/** Where along the head the roll is first `open` of its radius wide. */
+function openingAt(measure: CigarMeasure, open: number): number {
+  let near = measure.head, far = measure.head + measure.cap
+  for (let i = 0; i < 24; i++) {
+    const x = (near + far) / 2
+    if (radiusAt(measure, x) < measure.radius * open) near = x
+    else far = x
+  }
+  return far
+}
+
+/** The body in finer rings over its head, so a cut has something to press. */
+export function cutProfile(measure: CigarMeasure, profile: readonly LatheRing[]): LatheRing[] {
+  const fine: LatheRing[] = [profile[0]!]
+  for (let i = 1; i < profile.length; i++) {
+    const a = profile[i - 1]!, b = profile[i]!
+    const parts = a.x < measure.head + measure.cap ? 4 : 1
+    for (let k = 1; k < parts; k++) {
+      const x = a.x + (b.x - a.x) * (k / parts)
+      fine.push({ x, r: radiusAt(measure, x) })
+    }
+    fine.push(b)
+  }
+  return fine
+}
+
+type Point = readonly [number, number, number]
+
+/** A hole's middle on the cap, the way out of it, and the two ways across. */
+function holeAt(measure: CigarMeasure): { at: Point; out: Point; round: Point; along: Point } {
+  const x = openingAt(measure, HOLE_AT.r), r = radiusAt(measure, x)
+  const slope = (radiusAt(measure, x + 0.02) - radiusAt(measure, x - 0.02)) / 0.04
+  const long = Math.hypot(1, slope), c = Math.cos(HOLE_AT.angle), s = Math.sin(HOLE_AT.angle)
+  return {
+    at: [x, r * c, r * s],
+    out: [-slope / long, c / long, s / long],
+    round: [0, -s, c],
+    along: [1 / long, (slope * c) / long, (slope * s) / long],
+  }
+}
+
+/** The floor of a flat or a V cut, under a point of the head: its x there. */
+function floorAt(measure: CigarMeasure, cut: CigarCut, y: number, z: number): number {
+  const { open, deep } = CUTS[cut]
+  if (cut === 'straight') return openingAt(measure, open) + CUT_LEAN * z
+  return measure.head + 0.04 + deep * measure.radius * (1 - Math.abs(y) / (open * measure.radius))
+}
+
+/** Press a cut into a turned head: whatever of it stood in the cut is laid
+ *  on the cut's floor, where `cutArrays` covers it. */
+export function pressCut(measure: CigarMeasure, cut: CigarCut, arrays: LatheArrays): LatheArrays {
+  const { positions: p } = arrays
+  const past = measure.head + measure.cap + 0.4
+  const { open, deep } = CUTS[cut]
+  const hole = cut === 'punch' || cut === 'pierce' ? holeAt(measure) : null
+  const wide = (open + (hole ? HOLE_LIP / 2 : 0)) * measure.radius
+  const flat = cut === 'straight' ? openingAt(measure, open) : 0
+  for (let i = 0; i < p.length; i += 3) {
+    if (p[i]! > past) continue
+    if (!hole) {
+      p[i] = Math.max(p[i]!, cut === 'straight' ? flat + CUT_LEAN * p[i + 2]! : floorAt(measure, cut, p[i + 1]!, 0))
+      continue
+    }
+    const { at, out } = hole
+    const dx = p[i]! - at[0], dy = p[i + 1]! - at[1], dz = p[i + 2]! - at[2]
+    const up = dx * out[0] + dy * out[1] + dz * out[2]
+    if (Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - up * up)) > wide || up < -wide * 2) continue
+    const down = -deep * measure.radius - 0.03 - up
+    for (let k = 0; k < 3; k++) p[i + k]! += down * out[k]!
+  }
+  return arrays
+}
+
+/**
+ * WHAT A CUT OPENS: the filler, on a shape of its own just proud of the leaf.
+ * Straight, a flat face; punched or pierced, a round hole, its floor and its
+ * dark lip; a V, the wedge's two sides. Its picture is laid flat across it as
+ * a cut foot's is (cigar-paint.ts `paintFootFace`).
+ */
+export function cutArrays(measure: CigarMeasure, cut: CigarCut, segments: number): LatheArrays {
+  const positions: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
+  const point = (x: number, y: number, z: number, n: Point, u: number, v: number): void => {
+    positions.push(x, y, z); normals.push(...n); uvs.push(0.5 + 0.5 * u, 0.5 - 0.5 * v)
+  }
+  const R = measure.radius
+  const { open, deep } = CUTS[cut]
+
+  if (cut === 'straight') {
+    const long = Math.hypot(1, CUT_LEAN), n: Point = [-1 / long, 0, CUT_LEAN / long]
+    point(floorAt(measure, cut, 0, 0) - CUT_PROUD, 0, 0, n, 0, 0)
+    for (let j = 0; j <= segments; j++) {
+      const angle = (j / segments) * Math.PI * 2, c = Math.cos(angle), s = Math.sin(angle)
+      let r = R * open
+      for (let i = 0; i < 24; i++) r = radiusAt(measure, floorAt(measure, cut, 0, r * s))
+      r *= 1.012
+      point(floorAt(measure, cut, 0, r * s) - CUT_PROUD, r * c, r * s, n, c, s)
+      if (j) indices.push(0, j + 1, j)
+    }
+  } else if (cut === 'v-cut') {
+    // Rows of its floor from the middle to each lip, each as deep across as
+    // the head is round there. The lip is where the floor meets the outline.
+    const rows = 17, lean = Math.atan2(deep, open)
+    let wide = 0, past = open * R
+    for (let i = 0; i < 24; i++) {
+      const y = (wide + past) / 2
+      if (radiusAt(measure, floorAt(measure, cut, y, 0) - CUT_PROUD) > y) wide = y
+      else past = y
+    }
+    for (const side of [-1, 1]) {
+      const from = positions.length / 3
+      for (let i = 0; i < rows; i++) {
+        const y = side * wide * (i / (rows - 1))
+        const x = floorAt(measure, cut, y, 0) - CUT_PROUD
+        const r = radiusAt(measure, x) * 1.004
+        const z = Math.sqrt(Math.max(0, r * r - y * y))
+        for (const end of [-z, z]) point(x, y, end, [-Math.cos(lean), -side * Math.sin(lean), 0], y / R, end / R)
+        if (!i) continue
+        const a = from + (i - 1) * 2
+        // Counter-clockwise seen from the head.
+        if (side > 0) indices.push(a, a + 1, a + 2, a + 2, a + 1, a + 3)
+        else indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
+      }
+    }
+  } else {
+    const { at, out, round, along } = holeAt(measure)
+    const wide = open * R, floor = -deep * R
+    /** Where the cap's surface is, straight out over a point of the hole. */
+    const skin = (a: number, b: number): number => {
+      let low = -wide * 1.5, high = wide * 1.5
+      for (let i = 0; i < 20; i++) {
+        const h = (low + high) / 2
+        const q = [0, 1, 2].map(k => at[k]! + round[k]! * a + along[k]! * b + out[k]! * h)
+        if (Math.hypot(q[1]!, q[2]!) < (q[0]! < measure.head ? 0 : radiusAt(measure, q[0]!))) low = h
+        else high = h
+      }
+      return low
+    }
+    // Rings: the floor's middle and rim, the wall's foot and top, the lip.
+    const rings = [
+      { r: 0, h: () => floor, uv: 0, in: false }, { r: wide, h: () => floor, uv: 0.8, in: false },
+      { r: wide, h: () => floor, uv: 0.86, in: true }, { r: wide, h: skin, uv: 0.89, in: true },
+      { r: wide, h: skin, uv: 0.89, in: false }, { r: wide + HOLE_LIP * R, h: skin, uv: 0.91, in: false },
+    ]
+    for (const ring of rings) {
+      for (let j = 0; j <= segments; j++) {
+        const angle = (j / segments) * Math.PI * 2, c = Math.cos(angle), s = Math.sin(angle)
+        const a = ring.r * c, b = ring.r * s, h = ring.h(a, b) + (ring.uv > 0.88 ? CUT_PROUD : 0)
+        const [x, y, z] = [0, 1, 2].map(k => at[k]! + round[k]! * a + along[k]! * b + out[k]! * h) as [number, number, number]
+        const n = [0, 1, 2].map(k => (ring.in ? -round[k]! * c - along[k]! * s : out[k]!)) as unknown as Point
+        point(x, y, z, n, ring.uv * c, ring.uv * s)
+      }
+    }
+    for (const ring of [0, 2, 4]) {
+      for (let j = 0; j < segments; j++) {
+        const a = ring * (segments + 1) + j, b = a + segments + 1
+        indices.push(a, b, b + 1, a, b + 1, a + 1)
+      }
+    }
+  }
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals), uvs: new Float32Array(uvs), indices: new Uint32Array(indices) }
+}
+
+// ── the line it burns along ───────────────────────────────────────────
+
+/** The side of the roll that faces whoever looks, a little under the middle,
+ *  as the lathe counts round: where a canoe runs and a touch-up was needed. */
+export const CIGAR_NEAR = Math.PI * 0.68
+
+/** How far along x the burn line stands from where a straight one would, at
+ *  each angle round the roll: back toward the head on one side for a canoed
+ *  burn, up and down for a wavy one, torn for one relit. Null for a line as
+ *  straight as it comes. */
+export function burnLine(measure: CigarMeasure, told: Pick<CigarTold, 'slant' | 'wave' | 'rag'>): ((angle: number) => number) | null {
+  const { slant, wave, rag } = told
+  if (!slant && !wave && !rag) return null
+  const free = measure.burn - measure.second.to
+  const most = Math.min(1, free / 4.2)
+  return angle => {
+    const near = ((1 + Math.cos(angle - CIGAR_NEAR)) / 2) ** 1.5
+    return most * (
+      slant * (0.4 - 1.75 * near)
+      + wave * (0.2 * Math.sin(3 * angle + 0.4) + 0.13 * Math.sin(5 * angle + 2.1))
+      + rag * (0.1 * Math.sin(4 * angle + 1.2) + 0.09 * Math.sin(9 * angle + 0.3) + 0.06 * Math.sin(17 * angle))
+    )
+  }
+}
+
+/** Move a turned shape along x by the burn line, as much as `share` says at
+ *  each x: the leaf's last, the ember, the start of the ash. */
+export function alongBurn(arrays: LatheArrays, line: ((angle: number) => number) | null, share: (x: number) => number): LatheArrays {
+  if (!line) return arrays
+  const { positions, uvs } = arrays
+  for (let i = 0; i < positions.length / 3; i++) {
+    const part = share(positions[i * 3]!)
+    if (part > 0) positions[i * 3]! += part * line(uvs[i * 2]! * Math.PI * 2)
+  }
+  return arrays
+}
+
+/** How much of the burn line each part follows: the leaf more the nearer it
+ *  is to the burn and none of it near the bands, the ash none at its end. */
+export const leafShare = (measure: CigarMeasure): (x: number) => number => {
+  const from = measure.second.to + 0.15
+  return x => Math.max(0, (x - from) / (measure.burn - from)) ** 2
+}
+export const ashShare = (measure: CigarMeasure): (x: number) => number => x => Math.max(0, 1 - x / (measure.ash - 0.35))
 
 /** How far down the leaf's picture each ring of the body is (0 head, 1
  *  foot), by drawn length, exactly as the lathe lays its `v`. */

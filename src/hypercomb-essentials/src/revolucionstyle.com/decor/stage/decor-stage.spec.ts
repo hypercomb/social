@@ -624,6 +624,14 @@ describe('the room in metres', () => {
     expect(camera.looked).toEqual({ x: 0, y: 0, z: 0 })
   })
 
+  it('stands the camera further back from a band, with everything as large', () => {
+    const w = world()
+    expect(w.mount([w.artifact('cigar')], { framing: 'band' }).framing).toBe('band')
+    const camera = w.views[0].camera
+    expect(camera.position.z).toBe(400)
+    expect(camera.position.z * Math.tan((camera.fov * Math.PI) / 360)).toBeCloseTo(100 * Math.tan((32 * Math.PI) / 360), 9)
+  })
+
   it('stands an artifact at its anchor, as large as the anchor\'s room allows', () => {
     const w = world()
     const stage = w.mount([w.artifact('scroll', { extent: { x: 1, y: 1.4, z: 0.05 } })])

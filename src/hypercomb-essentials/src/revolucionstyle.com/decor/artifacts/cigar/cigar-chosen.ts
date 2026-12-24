@@ -13,7 +13,12 @@
 //   vitola   an answer the vitola seal set down on the page
 //   wrapper  an answer the wrapper seal set down on the page
 //
-// The record wins over a seal's answer: it is the cigar itself. A word the
+// EVERYTHING ELSE THE ENTRY TELLS (D-54) is read beside them: how it burned
+// and drew, what it tasted of, its moment, its minutes, its marks
+// (cigar-told.ts), and its MAKER, for the band: the `brand` said on the page,
+// else the record's. The house's own name keeps the house's bands.
+//
+// The record wins over a seal's vitola or wrapper: it is the cigar itself. A word the
 // cigar has no shape for (a vitola it does not know, a wrapper that is not
 // one of the nine shades) is left out, and the cigar keeps what it showed.
 // Where nothing is chosen the cigar is as its tile's settings say.
@@ -26,16 +31,37 @@
 import type { DecorScene } from '../../kit/scene.js'
 import type { DecorValue } from '../../kit/decor.js'
 import { parseCigarRecord } from '../../../cigar/cigar-record.js'
+import { foldValue } from '../../../cigar/cigar-words.js'
+import { ratingDraftWord, ratingRows } from '../../../journal/marks/rating-marks.js'
+import { HOUSE_BAND_WORD, HOUSE_NAME } from '../../kit/parts/band/band.js'
+import { CIGAR_TOLD_WORDS, cigarTold, isMarkWord, type CigarTold } from './cigar-told.js'
 import { shadeOf as formShade, vitolaOf as formVitola, type CigarShade, type CigarVitola } from '../../../cigar/cigar-form.js'
 
 /** The words the cigar reads the entry by. */
 export const CIGAR_CHOSEN_WORDS = Object.freeze({ cigar: 'cigar', vitola: 'vitola', wrapper: 'wrapper' } as const)
+/** The word a maker's name is said under. */
+const BRAND_WORD = 'brand'
 
 /** What the entry says of the cigar. Either may be absent. */
 export interface CigarChosen {
   readonly vitola?: CigarVitola
   readonly shade?: CigarShade
 }
+
+/** A name as two spellings of it meet: folded, its accents off. */
+const plainName = (name: string): string => foldValue(name).normalize('NFD').replace(/\p{M}+/gu, '')
+const HOUSE = [HOUSE_NAME, HOUSE_BAND_WORD].map(plainName)
+
+/** The maker whose band it wears: the brand said on the page, else the
+ *  record's, and nobody for the house's own cigars. The page is asked first:
+ *  a cigar named in words nobody knows is recorded with them as its maker. */
+function makerOf(said: string | undefined, recorded: string | undefined): string {
+  const name = said?.trim() || (recorded?.replace(/-/g, ' ') ?? '')
+  return HOUSE.includes(plainName(name)) ? '' : name
+}
+
+/** Every word that changes the cigar, but for the marks. */
+const WATCHED: ReadonlySet<string> = new Set([...Object.values(CIGAR_CHOSEN_WORDS), BRAND_WORD, ...CIGAR_TOLD_WORDS])
 
 const SIGNATURE = /^[0-9a-f]{64}$/
 
@@ -66,28 +92,33 @@ const bytesOf = async (blob: Blob): Promise<Uint8Array> => {
 
 /**
  * Follow what the entry says of the cigar. `show` is called with what is
- * chosen now, at once, and again whenever it changes. Answers the way to stop
- * following. Without a scene there is nothing to follow.
+ * chosen now and everything else that is told, at once, and again whenever
+ * either changes, with the word that changed it ('' the first time). Answers
+ * the way to stop following. Without a scene there is nothing to follow.
  */
-export function followChosenCigar(scene: DecorScene | undefined, show: (chosen: CigarChosen) => void): () => void {
+export function followChosenCigar(scene: DecorScene | undefined, show: (chosen: CigarChosen, told: CigarTold, word: string) => void): () => void {
   if (!scene?.draft) return () => {}
   const draft = scene.draft
-  let record: { sig: string; chosen: CigarChosen } | null = null
+  let record: { sig: string; chosen: CigarChosen; brand: string } | null = null
+  // The marks' rows: the form's, and any other the entry is told one under.
+  const marks = new Set(ratingRows().map(ratingDraftWord))
   let asking = ''
   let gone = false
   let last = ''
 
-  const tell = (): void => {
+  const tell = (word: string): void => {
     if (gone) return
     const sig = lastText(draft.read(CIGAR_CHOSEN_WORDS.cigar))
     const fromRecord = record && record.sig === sig ? record.chosen : {}
     const vitola = vitolaOf(lastText(draft.read(CIGAR_CHOSEN_WORDS.vitola)))
     const shade = shadeOf(lastText(draft.read(CIGAR_CHOSEN_WORDS.wrapper)))
     const chosen: CigarChosen = { ...(vitola ? { vitola } : {}), ...(shade ? { shade } : {}), ...fromRecord }
-    const said = JSON.stringify(chosen)
+    const maker = makerOf(lastText(draft.read(BRAND_WORD)), record && record.sig === sig ? record.brand : undefined)
+    const told = cigarTold(asked => draft.read(asked), [...marks], maker)
+    const said = JSON.stringify([chosen, told])
     if (said === last) return
     last = said
-    show(chosen)
+    show(chosen, told, word)
   }
 
   const ask = (): void => {
@@ -103,20 +134,21 @@ export function followChosenCigar(scene: DecorScene | undefined, show: (chosen: 
         if (gone || !parsed.ok || lastText(draft.read(CIGAR_CHOSEN_WORDS.cigar)) !== sig) return
         const vitola = vitolaOf(parsed.record.vitola)
         const shade = shadeOf(parsed.record.wrapper)
-        record = { sig, chosen: { ...(vitola ? { vitola } : {}), ...(shade ? { shade } : {}) } }
-        tell()
+        record = { sig, chosen: { ...(vitola ? { vitola } : {}), ...(shade ? { shade } : {}) }, brand: parsed.record.brand }
+        tell(CIGAR_CHOSEN_WORDS.cigar)
       })
       .catch(() => { /* not here: the cigar keeps what it shows */ })
       .finally(() => { if (asking === sig) asking = '' })
   }
 
   const stop = draft.watch(word => {
-    if (word !== CIGAR_CHOSEN_WORDS.cigar && word !== CIGAR_CHOSEN_WORDS.vitola && word !== CIGAR_CHOSEN_WORDS.wrapper) return
+    if (isMarkWord(word)) marks.add(word)
+    else if (!WATCHED.has(word)) return
     if (word === CIGAR_CHOSEN_WORDS.cigar) ask()
-    tell()
+    tell(word)
   })
   ask()
-  tell()
+  tell('')
   return () => {
     gone = true
     stop()
