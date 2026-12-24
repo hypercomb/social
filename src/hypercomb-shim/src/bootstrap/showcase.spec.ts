@@ -2494,6 +2494,26 @@ describe('a staged presentation is the root, on a phone and on a desktop (jwize 
     expect(hero.querySelector('.front-back')).toBeNull()
   })
 
+  it('leaves the page index.html already drew standing, and takes down one that is not its presentation', () => {
+    const early = (src: string): HTMLIFrameElement => {
+      const frame = document.createElement('iframe')
+      frame.id = 'hc-front'
+      frame.setAttribute('src', src)
+      document.body.append(frame)
+      return frame
+    }
+    const own = early('https://hypercomb.com/reach/')
+    // Not drawn twice, and never moved: moving a frame starts it again.
+    expect(draw({ presentation: 'https://hypercomb.com/reach/' }).hero.querySelector('.front')).toBeNull()
+    expect(own.parentElement).toBe(document.body)
+    expect(own.title).toBe('hypercomb: an open protocol for humanity')
+    expect(draw({ presentation: 'https://protocol.hypercomb.com/' }).hero.querySelector('.front iframe')).not.toBeNull()
+    expect(own.isConnected).toBe(false)
+    const left = early('https://hypercomb.com/reach/')
+    draw()
+    expect(left.isConnected).toBe(false)
+  })
+
   it('is there on a desktop too, and a host that stages no presentation is the search and the tiles', () => {
     expect(draw({ presentation: 'https://protocol.hypercomb.com/' }).hero.querySelector('.front iframe')?.getAttribute('src')).toBe('https://protocol.hypercomb.com/')
     expect(draw().hero.querySelector('.front')).toBeNull()

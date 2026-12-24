@@ -23,6 +23,7 @@ import { say as sayInLanguage } from '@hypercomb/runtime/root-screen'
 import { deskAnswers, openHostsDesk, showHostsDoor } from './hosts-door'
 import { debuggerPackage } from './debugger-package'
 import { acquire, installPackage, installedPackageSig, type HostPackage, type InstallOutcome, type InstallPhase } from './replicate'
+import { dropEarlyFront } from './early-front'
 import { frontDoorOf, readWelcome, type FrontDoor, type Welcome, type WelcomeLink } from './welcome'
 import { pictureOrigins, tilePicture } from './tile-picture'
 import { SHOWCASE_STYLE, doorOrigin, matchesDomain, readLedger, readLedgerAt, readPeerLedger, rootZones, searchTerms, showcase,
@@ -587,6 +588,8 @@ class HostPanelElement extends HTMLElement {
     document.removeEventListener('visibilitychange', this.#refreshOnReturn)
     this.#nativeUnlisten?.()
     this.#nativeUnlisten = null
+    // The front page goes with the console it stands for; a console only moved keeps it.
+    queueMicrotask(() => { if (!this.isConnected) dropEarlyFront() })
   }
 
   async #listenNativeReview(): Promise<void> {
@@ -667,6 +670,7 @@ class HostPanelElement extends HTMLElement {
     // first visit it installs the host's package and goes straight to the card.
     const managed = manageRecord()
     if (managed) {
+      dropEarlyFront()
       // THE PAGE'S OWN KEY (managed-key.ts): the invite this page was opened
       // with, or the one line that gets one, in a corner of its own — it stays
       // when this card gives the page to the package's surfaces.
@@ -721,6 +725,7 @@ class HostPanelElement extends HTMLElement {
     const filesSection = this.#filesOpener(zones)
     this.#showFiles = null
     if (selecting) {
+      dropEarlyFront()
       this.#showcaseRefresh = null
       const [identity, ...doorLinks] = this.#frontDoor(door)
       panel.append(identity, ...doorLinks)

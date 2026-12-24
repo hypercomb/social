@@ -41,7 +41,10 @@ const compose = (doors) => ({
   // jwize 2026-12-19: "it could be the front page since it is simple" · "yes, make it front". The root opens on
   // privacy and freedom of reach (the /reach tile; scripts/bridge/_privacy-reach/), whose last scene leads into the
   // protocol presentation ("How it works"), which stays whole at protocol.hypercomb.com and as the tour below.
-  presentation: 'https://reach.hypercomb.com/',
+  // jwize 2026-12-23: "Load it directly". It is this host's own copy, staged at /reach/ by deploy-azure.cjs from
+  // scripts/bridge/_privacy-reach/, so it is on the screen before the host has loaded. A change to it reaches the
+  // front page with a deploy; sharing the /reach tile updates reach.hypercomb.com alone.
+  presentation: 'https://hypercomb.com/reach/',
   // /hosts remains the operator console. It is not a door on this front page.
   links: [
     // The tour is the protocol hive (jwize 2026-11-10).

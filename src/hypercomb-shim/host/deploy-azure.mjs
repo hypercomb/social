@@ -388,6 +388,18 @@ try {
       throw new Error('--welcome must name a JSON object')
     }
     await writeFile(resolve(stage, 'welcome.json'), JSON.stringify(staged, null, 2) + '\n')
+
+    // A PRESENTATION THIS HOST SERVES ITSELF is named in index.html, which draws
+    // it before the shell loads (src/bootstrap/early-front.ts). One published
+    // anywhere else is left to the shell.
+    const front = pages.map(({ route }) => `https://${domain}/${route}/`).find(address => domain && address === staged.presentation)
+    if (front) {
+      const shell = resolve(stage, 'index.html')
+      const html = await readFile(shell, 'utf8')
+      if (html.split('</head>').length !== 2) throw new Error('index.html has no single </head> to name the front page in')
+      await writeFile(shell, html.replace('</head>', `  <meta name="hypercomb:front" content="${front}" />\n  </head>`))
+      console.log(`[deploy] the front page is this host's own ${front}`)
+    }
   }
 
   // Upload is the irreversible boundary. Verify the exact staged bytes first,

@@ -17,6 +17,7 @@
 // its own signature, never text.
 
 import { onPhone } from './device'
+import { keepEarlyFront } from './early-front'
 import type { HostCreation, HostOffering } from '@hypercomb/core'
 import { pictureOrigins, tilePicture } from './tile-picture'
 import {
@@ -845,11 +846,14 @@ export const showcase = (options: ShowcaseOptions): Showcase => {
   // header or footer. That is for the presentation screens" · "but only for the first page"). The root is the presentation
   // alone: no name bar above it, and no first-visit question over it (default-entry.ts); `?root`
   // is still the way to either view. The name and line stay the frame's title, for a screen reader.
-  if (options.presentation) {
+  // A presentation this host serves itself is already on the screen, drawn by index.html before the shell loaded
+  // (early-front.ts): it stays as it is, and nothing is drawn a second time.
+  const frontTitle = options.tagline ? `${options.title}: ${options.tagline}` : options.title
+  if (!keepEarlyFront(options.presentation ?? '', frontTitle) && options.presentation) {
     const front = el('section', 'front')
     front.setAttribute('aria-label', options.title)
     const frame = el('iframe', 'front-frame')
-    frame.title = options.tagline ? `${options.title}: ${options.tagline}` : options.title
+    frame.title = frontTitle
     frame.setAttribute('allow', 'fullscreen; autoplay')
     frame.setAttribute('allowfullscreen', '')
     frame.setAttribute('referrerpolicy', 'no-referrer')
