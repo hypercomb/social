@@ -20,11 +20,7 @@ jobs:
         with:
           node-version: '24.14.1'
           # Cache the npm download cache (~/.npm), keyed on the committed
-          # lockfile. This skips network fetches during the workspace
-          # `npm install` below WITHOUT changing the install itself — the
-          # `rm -rf node_modules package-lock.json && npm install` step is
-          # deliberate (npm 11 + workspace members break `npm ci`), so we
-          # only accelerate the tarball fetches, not the resolution logic.
+          # lockfile, so `npm ci` below skips the tarballs it already has.
           cache: 'npm'
           cache-dependency-path: src/package-lock.json
 
@@ -44,11 +40,12 @@ jobs:
           restore-keys: |
             hc-build-${{ runner.os }}-
 
+      # Installs exactly the tree src/package-lock.json records, so the site
+      # is built from the versions the repo was tested with; fails if a
+      # package.json has drifted from the lockfile.
       - name: Install workspace root dependencies
         working-directory: src
-        run: |
-          rm -rf node_modules package-lock.json
-          npm install
+        run: npm ci
 
       - name: Build hypercomb-core
         working-directory: src/hypercomb-core
