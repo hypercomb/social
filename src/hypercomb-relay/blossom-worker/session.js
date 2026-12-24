@@ -51,15 +51,17 @@ async function change(bucket, id, apply) {
 }
 
 // Amounts in micro-USD. Reserve against full model windows before sending.
-// Jev 262,144 inputs at $0.042/M; Nano up to 1.05M at $0.10/M plus
-// 512 output at $0.40/M. Keep headroom and never retry uncertain bills.
+// Jev 262,144 inputs at $0.042/M; a reader up to 1.05M at $0.10/M plus
+// 1,024 output at $0.40/M. Keep headroom and never retry uncertain bills.
 const GROUP_CAP = 5_000_000
 const remaining = (room,limit) => Math.min(limit ?? GROUP_CAP,GROUP_CAP) - Object.values(room.participants).reduce((sum,p)=>sum+p.used,0)
 const DECISION = 12_000
 const EXTRACTION = 110_000
+// Both are run by DeepInfra, a provider the host's OpenRouter account allows.
+// An account may name its providers: a model none of them runs is a 404.
 const models=[
-  {id:'openai/gpt-4.1-nano',name:'GPT-4.1 Nano'},
-  {id:'google/gemini-2.5-flash-lite',name:'Gemini Flash Lite'}
+  {id:'google/gemma-3-27b-it',name:'Gemma 3 27B'},
+  {id:'mistralai/mistral-small-3.2-24b-instruct',name:'Mistral Small 3.2'}
 ]
 async function routeAnswer(apiKey,message,context,current,candidates,model) {
   let cost=0, answer=''
@@ -78,7 +80,7 @@ async function routeAnswer(apiKey,message,context,current,candidates,model) {
       // words or the key. A request it turned away was never run, so nothing
       // was billed and its hold is given back; any other failure keeps it.
       const reason=(await response.json().catch(()=>null))?.error
-      console.warn('session ai refused',path,body.model,response.status,String(reason?.message||'').slice(0,200))
+      console.warn('session ai refused',path,body.model,response.status,String(reason?.message||'').slice(0,600))
       const refused=[400,401,402,403,404,429,503].includes(response.status)
       if(refused) cost-=reserve
       throw Object.assign(Error('Provider unavailable'),{refused})
