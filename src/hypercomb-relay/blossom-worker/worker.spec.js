@@ -5972,6 +5972,32 @@ test('a front door offers the packages its publisher signed under the names its 
   })
 })
 
+test('every package file a front door offers is at /content/<sig> too: the heap, then the farm, then the card\'s own', async () => {
+  const slim = await packageFixture('slim')
+  const { env, hold, at } = await offeringFixture(await signedIndex({ 'install:desktop': slim.root }))
+  hold(slim)
+  visitorAssets(env, [])
+  const farmed = 'export const farmed = 1'
+  const [farmedSig, ownSig, nowhere] = [await sha256(farmed), await sha256('the card\'s own'), await sha256('nowhere')]
+  await withUpstream((url) => String(url) === `https://relay.example/${farmedSig}` ? new Response(farmed)
+    : String(url) === `https://door.example/content/${ownSig}` ? new Response('the card\'s own')
+      : new Response('missing', { status: 404 }), async (asked) => {
+    for (const [sig, text] of Object.entries(slim.files)) {
+      const [nested, flat] = [await at(`/content/${sig}`), await at(`/${sig}`)]
+      assert.deepEqual([nested.status, await nested.text()], [200, text])
+      assert.equal(await flat.text(), text, 'both spellings are the same bytes')
+      assert.equal(nested.headers.get('content-type'), 'text/javascript; charset=utf-8', 'a module a browser will run')
+      assert.equal(nested.headers.get('access-control-allow-origin'), '*')
+    }
+    assert.equal((await at(`/content/${slim.root}`, 'HEAD')).status, 200)
+    assert.deepEqual(asked, [], 'held here, nobody else is asked')
+    assert.equal(await (await at(`/content/${farmedSig}`)).text(), farmed)
+    assert.ok(env.CONTENT.held.has(farmedSig), 'and kept')
+    assert.equal(await (await at(`/content/${ownSig}`)).text(), 'the card\'s own')
+    assert.equal((await at(`/content/${nowhere}`)).status, 404)
+  })
+})
+
 test('serving another package as desktop is what changes the domain: the stamp moves it, nothing else', async () => {
   const pool = await sha256Hex('host:packages')
   const [before, after] = [await packageFixture('before'), await packageFixture('after')]
