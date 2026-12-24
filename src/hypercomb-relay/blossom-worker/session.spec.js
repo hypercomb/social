@@ -72,6 +72,44 @@ test('verified usage settles to microdollars',async t=>{
   // The worker platform refuses a request that asks for redirect 'error'.
   assert.deepEqual(asked,['manual'])
 })
+const recipe={format:1,meaning:'recipe:card',description:'Share a recipe',fields:{title:{text:true},ingredients:{text:true},steps:{text:true}}}
+const spoken='Banana bread. '+'Mash three bananas, stir in flour, sugar and eggs, then bake it for an hour. '.repeat(20)
+test('everything said at once fills the whole form; a model that is turned away hands over to the other, and only the run call is billed',async t=>{
+  const {env,call,link}=setup()
+  env.SESSION_OFFERS=JSON.stringify([recipe])
+  const pass=await link()
+  await call('join',pass)
+  const asked=[],logged=[]
+  t.mock.method(console,'warn',(...words)=>logged.push(words.join(' ')))
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    const body=JSON.parse(init.body);asked.push(body.model)
+    if(url.endsWith('/decisions'))return Response.json({usage:{cost:0.00002},answers:{route:{choice:'extract'}}})
+    if(asked.length===2)return Response.json({error:{code:404,message:'No endpoints found'}},{status:404})
+    return Response.json({usage:{cost:0.0001},choices:[{message:{content:JSON.stringify({title:'Banana bread',ingredients:['3 bananas','flour'],steps:'Mash, mix, bake.',extra:'no'})}}]})
+  })
+  const reply=await call('ask',pass,{message:spoken,meaning:'recipe:card',current:'ingredients'})
+  const {answer,remaining}=await reply.json()
+  assert.equal(reply.status,200)
+  assert.deepEqual(JSON.parse(answer),{title:'Banana bread',ingredients:'3 bananas, flour',steps:'Mash, mix, bake.'})
+  assert.deepEqual(asked,['typesafe/jev-1.14','openai/gpt-4.1-nano','google/gemini-2.5-flash-lite'])
+  assert.equal(remaining,5000000-20-100,'the call that was turned away costs nothing')
+  assert.equal(logged.length,1)
+  assert.match(logged[0],/chat\/completions openai\/gpt-4.1-nano 404 No endpoints found/)
+  assert.ok(!logged[0].includes('fake')&&!logged[0].includes('Mash'),'neither the key nor the words')
+  assert.equal((await call('ask',pass,{message:'x'.repeat(4001),meaning:'recipe:card',current:'title'})).status,400)
+})
+test('a provider that fails while running keeps its hold and is not asked twice',async t=>{
+  const {call,link}=setup()
+  const pass=await link()
+  await call('join',pass)
+  let calls=0
+  t.mock.method(console,'warn',()=>{})
+  t.mock.method(globalThis,'fetch',async url=>{calls++;return url.endsWith('/decisions')?Response.json({usage:{cost:0},answers:{route:{choice:'extract'}}}):new Response('',{status:500})})
+  const reply=await call('ask',pass,{message:'hello',meaning:defaults[1].meaning,current:'question'})
+  assert.equal(reply.status,502)
+  assert.equal((await reply.json()).remaining,5000000-110000)
+  assert.equal(calls,2)
+})
 test('a provider that redirects gives no answer',async t=>{
   const {call,link}=setup()
   const pass=await link()
