@@ -4,7 +4,8 @@
 // it; a press is the entry's next fields, ordered and omitted, never empty;
 // the page starts nearly empty and the rest waits on the shelf.
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { I18N_IOC_KEY } from '@hypercomb/core'
 import type { Journal } from '../entry/journal-document.js'
 import type { JournalFields } from '../entry/journal-store.js'
 import { markRows } from '../marks/rating-marks.js'
@@ -41,6 +42,15 @@ describe('an answer keeps its identity', () => {
     expect(answerOf(pairing, 'pairing', 'Port wine')).toEqual({ stored: 'Port wine', label: 'Port wine' })
   })
 
+  it('reads an answer no drawer offers by its word: a stop of one that is', () => {
+    const burn: FlatAspect = { word: 'burn', part: 'Burn', wheel: false, choices: [{ label: 'Canoed', id: 'canoed' }] }
+    vi.stubGlobal('ioc', { get: (key: string) => key === I18N_IOC_KEY ? { t: (asked: string) => asked === 'journal.choice.burn.a-long-run' ? 'A long run' : asked } : undefined })
+    try {
+      expect(answerOf(burn, 'burn', 'a-long-run')).toEqual({ stored: 'a-long-run', label: 'A long run' })
+      expect(answerOf(burn, 'burn', 'deep-waves')).toEqual({ stored: 'deep-waves', label: 'deep-waves' })
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('reads a flavour the one way every page reads it: the wheel\'s own reading (W3-R16)', () => {
     expect(isWheelWord('Flavour')).toBe(true)
     expect(isWheelWord('pairing')).toBe(false)
@@ -74,6 +84,12 @@ describe('a press is the entry\'s next fields', () => {
     const empty = withoutAnswer(withoutAnswer(held, 'pairing', 'espresso'), 'strength', 'mild')
     expect(withoutAnswer(empty, 'strength', 'full')).toEqual(base)
     expect('aspects' in withoutAnswer(empty, 'strength', 'full')).toBe(false)
+  })
+
+  it('takes the stop an answer stood at off with it, and a stop alone leaves its answer', () => {
+    const held: JournalFields = { ...base, aspects: { burn: ['even', 'canoed', 'a-long-run'] } }
+    expect(withoutAnswer(held, 'burn', 'canoed').aspects).toEqual({ burn: ['even'] })
+    expect(withoutAnswer(held, 'burn', 'a-long-run').aspects).toEqual({ burn: ['even', 'canoed'] })
   })
 
   it('sets a word\'s answers to exactly the wheel\'s selection', () => {

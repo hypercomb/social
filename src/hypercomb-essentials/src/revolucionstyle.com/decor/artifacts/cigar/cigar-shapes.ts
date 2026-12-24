@@ -28,16 +28,18 @@
 //
 // WHAT THE ENTRY TELLS (D-54, cigar-told.ts) is shape here too: how far it
 // has burned down (`cigarMeasure`'s `burnt`), how its head was cut
-// (`pressCut`, `cutArrays`) and the line it burns along (`burnLine`), which
-// moves the last of the leaf, the ember and the start of the ash together and
-// never the ash's flat end. Told nothing, every shape is the plain cigar's.
+// (`pressCut`, `cutArrays`). The line it burns along, and what follows it, is
+// cigar-burn.ts's: here only the ash goes on back under the leaf
+// (`coreProfile`), as far as a line may run, so leaf burnt away shows ash and
+// never a hole. No line moves the ash, so its end is flat whatever burned.
 //
 // The cigar lies along its own X axis, the head at -X and the foot at +X,
 // centred on its node.
 
 import type { LatheArrays, LatheDisplace, LatheRing } from '../../kit/lathe.js'
 import { ringNoise, seeded } from '../../kit/lathe.js'
-import type { CigarCut, CigarTold } from './cigar-told.js'
+import type { CigarCut } from './cigar-told.js'
+import { BURN_PROUD } from './cigar-burn.js'
 import { HOUSE_BAND_WIDTH } from '../../kit/parts/band/band.js'
 import {
   CIGAR_DEFAULT_VITOLA, CIGAR_VITOLA_SIZES, cigarHeadLength, cigarLength, cigarOutline, cigarRadius, cigarRadiusAt,
@@ -181,12 +183,13 @@ export const CIGAR_SEGMENTS = Object.freeze({
 } as const)
 
 /** The body: the form's outline, head first, laid along X from the head.
- *  Lit, it stops open at the burn line (the ash goes on from there); whole,
- *  it runs to its foot and is closed flat there, as a cut foot is. */
-export function bodyProfile(measure: CigarMeasure, rings: number = CIGAR_SEGMENTS.high.rings): LatheRing[] {
+ *  Lit, it stops open at the burn line (the ash goes on from there), or
+ *  `past` it, where leaf may stand proud of the line; whole, it runs to its
+ *  foot and is closed flat there, as a cut foot is. */
+export function bodyProfile(measure: CigarMeasure, rings: number = CIGAR_SEGMENTS.high.rings, past = 0): LatheRing[] {
   const outline = cigarOutline(measure.vitola, {
     steps: 12, rings,
-    ...(measure.lit ? { until: measure.burn - measure.head } : {}),
+    ...(measure.lit ? { until: measure.burn - measure.head + past } : {}),
   })
   return outline.map(ring => ({ x: measure.head + ring.x, r: ring.r }))
 }
@@ -373,51 +376,6 @@ export function cutArrays(measure: CigarMeasure, cut: CigarCut, segments: number
   return { positions: new Float32Array(positions), normals: new Float32Array(normals), uvs: new Float32Array(uvs), indices: new Uint32Array(indices) }
 }
 
-// ── the line it burns along ───────────────────────────────────────────
-
-/** The side of the roll that faces whoever looks, a little under the middle,
- *  as the lathe counts round: where a canoe runs and a touch-up was needed. */
-export const CIGAR_NEAR = Math.PI * 0.68
-
-/** How far along x the burn line stands from where a straight one would, at
- *  each angle round the roll: back toward the head on one side for a canoed
- *  burn, up and down for a wavy one, torn for one relit. Null for a line as
- *  straight as it comes. */
-export function burnLine(measure: CigarMeasure, told: Pick<CigarTold, 'slant' | 'wave' | 'rag'>): ((angle: number) => number) | null {
-  const { slant, wave, rag } = told
-  if (!slant && !wave && !rag) return null
-  const free = measure.burn - measure.second.to
-  const most = Math.min(1, free / 4.2)
-  return angle => {
-    const near = ((1 + Math.cos(angle - CIGAR_NEAR)) / 2) ** 1.5
-    return most * (
-      slant * (0.4 - 1.75 * near)
-      + wave * (0.2 * Math.sin(3 * angle + 0.4) + 0.13 * Math.sin(5 * angle + 2.1))
-      + rag * (0.1 * Math.sin(4 * angle + 1.2) + 0.09 * Math.sin(9 * angle + 0.3) + 0.06 * Math.sin(17 * angle))
-    )
-  }
-}
-
-/** Move a turned shape along x by the burn line, as much as `share` says at
- *  each x: the leaf's last, the ember, the start of the ash. */
-export function alongBurn(arrays: LatheArrays, line: ((angle: number) => number) | null, share: (x: number) => number): LatheArrays {
-  if (!line) return arrays
-  const { positions, uvs } = arrays
-  for (let i = 0; i < positions.length / 3; i++) {
-    const part = share(positions[i * 3]!)
-    if (part > 0) positions[i * 3]! += part * line(uvs[i * 2]! * Math.PI * 2)
-  }
-  return arrays
-}
-
-/** How much of the burn line each part follows: the leaf more the nearer it
- *  is to the burn and none of it near the bands, the ash none at its end. */
-export const leafShare = (measure: CigarMeasure): (x: number) => number => {
-  const from = measure.second.to + 0.15
-  return x => Math.max(0, (x - from) / (measure.burn - from)) ** 2
-}
-export const ashShare = (measure: CigarMeasure): (x: number) => number => x => Math.max(0, 1 - x / (measure.ash - 0.35))
-
 /** How far down the leaf's picture each ring of the body is (0 head, 1
  *  foot), by drawn length, exactly as the lathe lays its `v`. */
 export function bodyV(profile: readonly LatheRing[]): (x: number) => number {
@@ -503,24 +461,48 @@ export function bandProfile(measure: CigarMeasure, from: number, to: number): La
   ]
 }
 
+/** How narrow the ash is beside its width further on, at `x` past a straight
+ *  burn line (under nought: beneath the leaf). */
+const ASH_UNDER = 0.955
+const ashTuck = (x: number): number => ASH_UNDER + (1 - ASH_UNDER) * Math.max(0, Math.min(1, (x - BURN_PROUD) / 0.55))
+
+/** The ash beneath the leaf, in the ash's own space: from `back` behind a
+ *  straight burn line to it, the shape of the leaf that lies over it. What is
+ *  seen where one side has burnt back. */
+export function coreProfile(measure: CigarMeasure, back: number): LatheRing[] {
+  const rings = Math.max(4, Math.ceil(back / 0.09))
+  return Array.from({ length: rings + 1 }, (_, i) => {
+    const x = -back * (1 - i / rings)
+    return { x, r: radiusAt(measure, measure.burn + x) * 1.012 * ASH_UNDER }
+  })
+}
+
 /** How far down the ash's picture its side runs; the rest is its end face. */
-export const ashSide = (measure: CigarMeasure): number => measure.ash / (measure.ash + measure.radius)
+export const ASH_SIDE = 0.68
+
+/** How far round and how long the ash is that a picture of it is painted for,
+ *  in centimetres: the near steps of its own, so a cigar a little shorter
+ *  or slimmer wears the same picture. */
+export interface AshGrain { readonly round: number; readonly long: number }
+export const ashGrain = (measure: CigarMeasure): AshGrain => {
+  const near = (of: number, step: number): number => Math.max(step, Math.round(of / step) * step)
+  return { round: near(radiusAt(measure, measure.burn) * Math.PI * 2, 1), long: near(measure.ash, 0.5) }
+}
 
 /**
  * THE ASH, in its own space: from the burn line (0) out to its end. The end
  * is FLAT (2026-12-05): ash keeps the cigar's width all the way and stops at
  * a flat, slightly dished face, the way it stood against the leaf that
- * burned. Never a point, never a dome. Where it meets the leaf it starts a
- * hair narrower, so the ember's ring stands proud of it at the join (W2-DESK,
- * from Milestone 1: the join was only a thin orange line).
+ * burned. Never a point, never a dome. As far as leaf may stand proud of the
+ * line it is a little narrower (`ashTuck`), so the leaf's broken edge always
+ * lies over it and is seen to have a thickness.
  */
 export function ashProfile(measure: CigarMeasure, rings = 30): LatheRing[] {
   const out: LatheRing[] = []
   const wide = radiusAt(measure, measure.burn) * 1.012
   const ash = measure.ash
-  out.push({ x: 0, r: wide * 0.985 }, { x: 0.08, r: wide * 0.996 })
   const step = Math.max(0.06, (ash - 0.05) / rings)
-  for (let x = 0.16; x < ash - 0.05; x += step) out.push({ x, r: wide })
+  for (let x = 0; x < ash - 0.05; x += step) out.push({ x, r: wide * ashTuck(x) })
   // A crumbled corner, not a curve.
   out.push({ x: ash - 0.05, r: wide })
   out.push({ x: ash, r: wide * 0.95 })
@@ -530,20 +512,6 @@ export function ashProfile(measure: CigarMeasure, rings = 30): LatheRing[] {
   out.push({ x: ash - 0.02, r: wide * 0.3 })
   out.push({ x: ash - 0.03, r: 0 })
   return out
-}
-
-/** The glowing ring at the burn line: a charred lip a little proud of the
- *  leaf and the ash, an uneven thread of fire along it (its picture). */
-export function emberProfile(measure: CigarMeasure): LatheRing[] {
-  const r = radiusAt(measure, measure.burn)
-  return [
-    { x: -0.16, r: r * 1.0 },
-    { x: -0.08, r: r * 1.022 },
-    { x: 0, r: r * 1.04 },
-    { x: 0.06, r: r * 1.044 },
-    { x: 0.12, r: r * 1.03 },
-    { x: 0.18, r: r * 1.0 },
-  ]
 }
 
 /** The cherry under the ash, shown when the ash is knocked off. */
@@ -582,11 +550,12 @@ export function ashGrooves(): CigarAshGroove[] {
   return out
 }
 
-/** The ash's surface: cut where it is ringed, lumpy, flaking, and left alone
- *  at the burn line so it meets the leaf cleanly. */
+/** The ash's surface: cut where it is ringed, lumpy, flaking. Where leaf may
+ *  lie over it, it is only ever cut into, never lumped out through the leaf;
+ *  beneath the leaf (`x` under nought) it goes on as it began. */
 export function ashSurface(measure: CigarMeasure, grooves: readonly CigarAshGroove[]): (x: number, angle: number, r: number) => number {
   return (x, angle, r) => {
-    const v = x / measure.ash
+    const v = Math.abs(x) / measure.ash
     let cut = 0
     for (const groove of grooves) {
       // A ring is never level all the way round: it wanders with the angle.
@@ -597,7 +566,8 @@ export function ashSurface(measure: CigarMeasure, grooves: readonly CigarAshGroo
     const flake = 0.026 * ringNoise(x * 2.3, angle, 5) + 0.008 * Math.sin(x * 37 + angle * 9)
     // The end crumbles unevenly: its rim and its face wander with the angle.
     const crumble = x > measure.ash - 0.12 ? 0.05 * ringNoise(3.1, angle, 57) + 0.02 * Math.sin(angle * 11 + 1.7) : 0
-    const free = Math.min(1, x / 0.3)
-    return r * (1 + free * (lump + flake + crumble - Math.min(0.06, cut)))
+    const free = Math.max(0, Math.min(1, (x - BURN_PROUD) / 0.4))
+    const rough = lump + flake
+    return r * (1 + crumble + (rough > 0 ? rough * free : rough * (0.45 + 0.55 * free)) - Math.min(0.06, cut) * (0.4 + 0.6 * free))
   }
 }

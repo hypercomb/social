@@ -35,11 +35,13 @@ import { foldValue, isValueId } from '../../cigar/cigar-words.js'
 import type { CigarRecordDocument } from '../../cigar/cigar-record.js'
 import type { DecorChoice } from '../../decor/kit/decor.js'
 import { FLAVOUR_STARTER, FLAVOUR_WORD, flavourOf } from '../../wheel/flavor-data.js'
-import { valueKey } from '../choices/choice-list.js'
+import { choiceLabelKey, valueKey } from '../choices/choice-list.js'
+import { tunedAnswer } from '../choices/choice-tuning.js'
 import { JOURNAL_LIMITS, type Journal } from '../entry/journal-document.js'
 import type { JournalFields } from '../entry/journal-store.js'
 import { burnMinutesOf, minutesWithin } from '../marks/burn-clock.js'
 import { entryMark, isMark } from '../marks/rating-marks.js'
+import { journalWord } from '../words/journal-words.js'
 
 // ── what the page is told about each aspect ────────────────────────────────
 
@@ -130,7 +132,11 @@ export function answerOf(aspect: FlatAspect | undefined, word: string, stored: s
   const key = answerKey(word, stored)
   const choice = aspect?.choices.find(one => (isValueId(one.id) && one.id === key) || foldValue(one.label) === key)
     ?? aspect?.choices.find(one => foldValue(one.label) === foldValue(stored))
-  return { stored, label: choice?.label ?? stored }
+  if (choice) return { stored, label: choice.label }
+  // Offered by no one here (a stop of an answer): by its word, else as it is kept.
+  const named = isValueId(key) ? choiceLabelKey(word, key) : ''
+  const said = named ? journalWord(named) : ''
+  return { stored, label: said && said !== named ? said : stored }
 }
 
 // ── reading the entry onto the page ────────────────────────────────────────
@@ -241,12 +247,12 @@ export function withAnswer(fields: JournalFields, word: string, stored: string):
   return withAspects(fields, { ...(fields.aspects ?? {}), [word]: [...had, answer] })
 }
 
-/** The fields with an answer taken off a word (by its identity); the word goes when nothing is left on it. */
+/** The fields with an answer taken off a word (by its identity), and the stop it stood at with it; the word goes when nothing is left on it. */
 export function withoutAnswer(fields: JournalFields, word: string, stored: string): JournalFields {
   const had = fields.aspects?.[word]
   if (!had) return fields
   const key = answerKey(word, stored)
-  const kept = had.filter(one => answerKey(word, one) !== key)
+  const kept = had.filter(one => answerKey(word, one) !== key && tunedAnswer(word, answerKey(word, one)) !== key)
   if (kept.length === had.length) return fields
   return withAspects(fields, { ...(fields.aspects ?? {}), [word]: kept })
 }

@@ -13,6 +13,7 @@ import EXPERIENCE_WORDS from '../../experience/words/words.json'
 import {
   JOURNAL_POST_CHANGES,
   NEAR_SHARE,
+  answerLabel,
   forgetRoomPosts,
   journalPostChanges,
   journalPostContent,
@@ -210,6 +211,13 @@ describe('the room read back', () => {
 })
 
 describe('the room read back in another language', () => {
+  it('reads a burn and the stop it stood at by their words, and typed words as typed', () => {
+    const hold = globalThis as { ioc?: unknown }, before = hold.ioc
+    const said: Record<string, string> = { 'journal.choice.burn.canoed': 'Canoed', 'journal.choice.burn.a-long-run': 'A long run' }
+    hold.ioc = { get: (key: string) => key === I18N_IOC_KEY ? { t: (asked: string) => said[asked] ?? asked } : undefined }
+    try { expect(['canoed', 'a-long-run', 'sideways', 'Went Out twice'].map(one => answerLabel('burn', one))).toEqual(['Canoed', 'A long run', 'sideways', 'Went Out twice']) } finally { hold.ioc = before }
+  })
+
   it('joins an answer posted as a Spanish label with the same value posted by its id, and reads both in the reader\'s words', async () => {
     const rows = await inSpanish(async () => {
       const one = await journalPostEntry(form, fields({ name: 'Ana', aspects: { moment: 'Anochecer' } }), { when: WHEN, salt: SALT })

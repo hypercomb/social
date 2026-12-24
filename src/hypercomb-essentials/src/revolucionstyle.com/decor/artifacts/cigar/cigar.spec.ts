@@ -29,10 +29,11 @@ import { CIGAR_CHOSEN_WORDS, followChosenCigar, type CigarChosen } from './cigar
 import { HOUSE_BAND_WIDTH, HOUSE_NAME, bandWordAt } from '../../kit/parts/band/band.js'
 import { CIGAR_VITOLAS as FORM_VITOLAS, cigarHeadLength, cigarLength, cigarRadius, cigarRadiusAt } from '../../../cigar/cigar-form.js'
 import {
-  CIGAR_ROOM_ACROSS, CIGAR_ROOM_LIT, CIGAR_SHADES, CIGAR_TIP, CIGAR_VITOLAS, CIGAR_VITOLA_SIZES, ashProfile, bandProfile, bodyProfile, cigarExtent, cigarMeasure, isCigarShade, isCigarVitola,
+  CIGAR_ROOM_ACROSS, CIGAR_ROOM_LIT, CIGAR_SHADES, CIGAR_TIP, CIGAR_VITOLAS, CIGAR_VITOLA_SIZES, ashProfile, bandProfile, bodyProfile, ashGrain, cigarExtent, cigarMeasure, isCigarShade, isCigarVitola,
   leafSurface, radiusAt,
 } from './cigar-shapes.js'
-import { CIGAR_SMOKE, CigarSmoke, SMOKE_UP, reachOf, smokeCapacity, smokeCeiling, smokeLaid, smokeMost } from './cigar-smoke.js'
+import { SmokeVeil } from './cigar-veil.js'
+import { CIGAR_SMOKE, CigarSmoke, reachOf, smokeCapacity, smokeCeiling, smokeLaid, smokeMost } from './cigar-smoke.js'
 import { cigarFixtures } from './cigar.fixtures.js'
 import WORDS from './words/words.json'
 
@@ -213,6 +214,7 @@ function standInScene(over: Partial<DecorScene> = {}, resources: Record<string, 
     get look() { return fields['look'] },
     get headerSpan() { return fields['headerSpan'] },
     get seat() { return fields['seat'] },
+    get pixelsPerUnit() { return fields['pixelsPerUnit'] },
     t: (key: string) => key,
     watch: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) },
     resource: async (sig: string) => (resources[sig] ? new Blob([resources[sig] as BlobPart]) : null),
@@ -228,7 +230,7 @@ function standInScene(over: Partial<DecorScene> = {}, resources: Record<string, 
     scene,
     listeners,
     watchers,
-    change(next: Partial<Record<'calm' | 'look' | 'tier', unknown>>) { Object.assign(fields, next); for (const listener of listeners) listener() },
+    change(next: Partial<Record<'calm' | 'look' | 'tier' | 'pixelsPerUnit', unknown>>) { Object.assign(fields, next); for (const listener of listeners) listener() },
   }
 }
 
@@ -1321,6 +1323,68 @@ describe('it takes on the experience', () => {
     made.dispose()
   })
 
+  /** Nothing is painted but on a canvas made for it. */
+  const canvases = (): number => vi.mocked(HTMLCanvasElement.prototype.getContext).mock.calls.length
+
+  it('is never held up by an answer: its shapes and its leaf are made over many steps, and put on whole', () => {
+    const { scene, made, run } = burning()
+    const shown = (): [Geometry3D, Made] => { const [leaf] = meshes(made.node).filter(mesh => mesh.visible && mesh.eventMode === 'static' && mesh.geometry.arrays.positions.length > 9000); return [leaf!.geometry, leaf!.material] }
+    const [shape, leaf] = shown()
+    // A clock so slow that a step is all there is time for.
+    let clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => clock += 1000)
+    scene.draft.set('vitola', ['toro'])
+    scene.draft.set('wrapper', ['maduro'])
+    made.update(1 / 60, 9)
+    expect(made.extent, 'its room is said at once').toEqual(cigarExtent(cigarMeasure('toro')))
+    expect(shown()).toEqual([shape, leaf])
+    let turned = 0, wrapped = 0
+    for (let i = 1; i < 2000 && !wrapped; i++) {
+      made.update(1 / 60, 9)
+      const [now, wears] = shown()
+      if (now !== shape && !turned) turned = i
+      if (wears !== leaf) wrapped = i
+    }
+    expect(turned).toBeGreaterThan(3)
+    expect(wrapped - turned).toBeGreaterThan(3)
+    vi.mocked(performance.now).mockRestore()
+    run(1)
+    made.dispose()
+  })
+
+  it('brought near again soon, wears the finer pictures it had, and going back paints none', () => {
+    const { made, run, change } = burning({ smoke: 'up' }, { pixelsPerUnit: 30 } as Partial<DecorScene>)
+    const far = canvases()
+    change({ pixelsPerUnit: 240 }); run(12)
+    const near = canvases()
+    expect(near).toBeGreaterThan(far + 4)
+    for (let i = 0; i < 3; i++) { change({ pixelsPerUnit: 30 }); run(1); change({ pixelsPerUnit: 240 }); run(1) }
+    expect(canvases()).toBe(near)
+    // Long since looked at closely, they are let go; what it wears is still the picture it had.
+    change({ pixelsPerUnit: 30 }); run(25)
+    expect(canvases()).toBe(near)
+    change({ pixelsPerUnit: 240 }); run(1)
+    expect(canvases()).toBeGreaterThan(near)
+    made.dispose()
+  })
+
+  it('wears the same picture of ash a little shorter', () => {
+    const grain = (burnt: number) => ashGrain(cigarMeasure('robusto', true, burnt))
+    expect(grain(0.2)).toEqual(grain(0.24))
+  })
+
+  it('standing alone and seen small, moves its smoke every other frame; seen near, every one', () => {
+    const steps = vi.spyOn(SmokeVeil.prototype, 'step')
+    const { made, run, change } = burning({ smoke: 'up' }, { pixelsPerUnit: 30 } as Partial<DecorScene>)
+    const over = (seconds: number): number => { steps.mockClear(); run(seconds); return steps.mock.calls.length }
+    expect(over(1)).toBeLessThan(33)
+    // As much time passes for it either way.
+    expect(steps.mock.calls.reduce((sum, [dt]) => sum + dt, 0)).toBeCloseTo(1, 1)
+    change({ pixelsPerUnit: 240 }); run(0.5)
+    expect(over(1)).toBeGreaterThan(58)
+    made.dispose()
+  })
+
   it('takes one puff for one answer; none for the first reading, for another entry\'s many, or holding still', () => {
     const glow = (made: CigarInstance): number => lights(made)[0]!.intensity
     const { scene, made, run, change } = burning({}, {}, { cut: ['punch'] })
@@ -1449,28 +1513,5 @@ describe('it takes on the experience', () => {
     made.set({ smoke: 'across' })
     expect(made.showing.smoke).toBeUndefined()
     made.dispose()
-  })
-
-  it('standing alone, its smoke climbs and curls back over its own length, never high, never far past its lit end', () => {
-    // Whichever way round it lies: `way` is 1 with its head to the left.
-    for (const [unit, way] of [[1, 1], [0.4, 1], [1, -1]] as const) {
-      const smoke = new CigarSmoke(smokeCapacity('high'))
-      smoke.lookAt(LOOK)
-      smoke.up = { x: -9 * way, z: 1 }
-      smoke.told.much = 1.5; smoke.told.wide = 1.9; smoke.told.tints = 3
-      let least = Infinity, most = -Infinity
-      for (let i = 0; i < 1500; i++) {
-        smoke.step(1 / 60, i / 60, ember, unit, i % 200 < 30 ? 1 : 0)
-        smoke.each(unit, (_, mote) => {
-          if (mote.y < -0.11 * unit || mote.y > SMOKE_UP.most * unit + 1e-5 || way * mote.x > SMOKE_UP.past * unit + 0.5 * unit) throw new Error(`out of its way: ${mote.x} ${mote.y}`)
-          least = Math.min(least, way * mote.x); most = Math.max(most, mote.y)
-        })
-      }
-      expect(SMOKE_UP.most).toBeLessThanOrEqual(5)
-      expect(most / unit).toBeGreaterThan(2)
-      expect(least / unit).toBeLessThan(-6)
-      expect(least / unit).toBeGreaterThan(-14)
-      expect(smoke.alive).toBeLessThan(smoke.capacity)
-    }
   })
 })

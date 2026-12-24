@@ -295,6 +295,8 @@ class Holder implements DecorInstance {
   get page(): DecorInstance['page'] { return this.#inner.page }
   get acts(): DecorInstance['acts'] { return this.#inner.acts }
   get spoken(): DecorInstance['spoken'] { return this.#inner.spoken }
+  /** Where the entry's words show on it (D-57): the standing artifact's own. */
+  get places(): DecorInstance['places'] { return this.#inner.places }
   /** What the standing artifact says it shows, else what it was made with
    *  and set to since (contract version 4). */
   get showing(): DecorProps { return this.#inner.showing ?? this.#shown }

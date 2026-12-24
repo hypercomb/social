@@ -2056,7 +2056,8 @@ export class ControlsBarComponent implements OnInit, AfterViewInit, OnDestroy {
     // line off the screen, and one drawn before the rail has a width would sit
     // wherever the fallback put it.
     const edge = side === 'left' ? left : right
-    if (!side || this.isMobile() || edge <= 0) {
+    // A view that hides the bar hides its edge.
+    if (!side || this.isMobile() || edge <= 0 || this.viewHidden()) {
       this.#edgeLine?.remove()
       this.#edgeLine = null
       return
@@ -2095,6 +2096,7 @@ export class ControlsBarComponent implements OnInit, AfterViewInit, OnDestroy {
     this.isMobile()
     this.isLandscape()
     this.toolsRowOpen()
+    this.viewHidden()
     queueMicrotask(this.#measureControlsEdge)
   })
 

@@ -125,6 +125,16 @@ function outsideAt(shape: VesselShape, h: number): number {
 // ── what it states ────────────────────────────────────────────────────
 
 describe('the glass', () => {
+  it('offers one place, for the drink itself: all of the glass, a little nearer than it stands (D-57)', () => {
+    const made = makeGlass(lent, { ...decorDefaults(GLASS_SCHEMA) } as GlassProps)
+    expect(Object.keys(made.places!)).toEqual([GLASS_NAME])
+    const { at, across } = made.places![GLASS_NAME]!
+    expect(at).toEqual({ x: 0, y: 0, z: 0 })
+    expect(across).toBeGreaterThan(made.extent.x)
+    expect(across).toBeLessThan(Math.max(made.extent.x, made.extent.y) * 1.5)
+    made.dispose()
+  })
+
   it('answers to the word `pairing` as a prop, states its schema, its still and its aspect, and conforms with its fixtures', () => {
     expect(glassDecor.name).toBe('pairing')
     expect(GLASS_NAME).toBe('pairing')

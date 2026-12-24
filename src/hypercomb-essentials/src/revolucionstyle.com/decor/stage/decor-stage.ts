@@ -153,7 +153,7 @@ import { journalWord } from '../../journal/words/journal-words.js'
 import { DECOR_CONTRACT_VERSION, DECOR_SHELF, anchorHolds, decorProps, decorRole, isDecorSeat, seatTakes } from '../kit/decor.js'
 import type {
   DecorAct, DecorAnchorName, DecorArtifact, DecorAsk, DecorContext, DecorInstance, DecorProps, DecorRole, DecorScenery, DecorSeat, DecorSetting,
-  DecorSettingRecord, DecorSpoken, DecorTier, DecorValue,
+  DecorPlace, DecorSettingRecord, DecorSpoken, DecorTier, DecorValue,
 } from '../kit/decor.js'
 import type { DecorDraft, DecorScene } from '../kit/scene.js'
 import { EASE, MOTION, easeAt, lookWith, type Look } from '../look/journal-look.js'
@@ -488,6 +488,9 @@ interface Seated {
    *  way there from where it stands, easing from `from` to `toward` over
    *  `of` seconds, `at` of them gone. Null where it stands as placed. */
   near: Near | null
+  /** Turned to where a word shows on it and brought near (`face`), or on its
+   *  way back from there; null where it stands as placed. */
+  faced: Faced | null
   /** The root of the room it was made in: where it hangs while it sits in
    *  nobody's seat. */
   root: P.Container3D
@@ -555,6 +558,36 @@ interface Near {
   of: number
 }
 
+/** Some of the surface: its top left corner and its size, in CSS pixels. */
+export interface DecorWithin { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+
+/** How a faced artifact is seen: where the point it is turned about falls on
+ *  the surface and how far before the plane that is, in CSS pixels, and how
+ *  many of them one of its own units is there. */
+interface Faces { readonly x: number; readonly y: number; readonly z: number; readonly pixels: number }
+
+/** An artifact turned to a word of it (`face`). */
+interface Faced {
+  /** The word it is turned to; null for the whole of it, or on its way back. */
+  readonly word: string | null
+  /** Going back to where it stands. */
+  readonly back: boolean
+  /** What of the surface it is to fill; null for all of it. */
+  within: DecorWithin | null
+  /** The point it is turned about, in its own units. */
+  about: DecorPlace['at']
+  /** How the place said it is turned, so a place that says otherwise later turns it by the difference. */
+  turn: DecorPlace['turn']
+  /** How it was seen when it set out, and how it was turned. */
+  readonly from: Faces & { readonly yaw: number; readonly pitch: number }
+  /** How much of the way it has come (0 to 1): `at` of `of` seconds gone. */
+  amount: number
+  at: number
+  readonly of: number
+  /** CSS pixels across one of its units, as last drawn. */
+  pixels: number
+}
+
 /** A room the stage made: the view, and what the setting drew in it. */
 interface Room {
   readonly view: P.View3D
@@ -608,6 +641,8 @@ export class DecorStage {
 
   #pointers = new Map<number, { x: number; y: number }>()
   #press: { x: number; y: number; moved: boolean } | null = null
+  /** Who was last asked to be faced (`face`): what a hand on the empty room means. */
+  #spoken: Seated | null = null
   #held: Seated | null = null
   #pinch = 0
   /** The artifact a pointer with no button down is over. */
@@ -627,6 +662,8 @@ export class DecorStage {
   #drawn = false
   /** Resting: no frame is drawn (`rest`). */
   #resting = false
+  /** The least seconds from one frame to the next (`pace`). */
+  #apart = 0
   #disposed = false
   /** The context is lost: nothing is drawn until it is got back. */
   #dark = false
@@ -810,6 +847,7 @@ export class DecorStage {
     seat.spot = null
     seat.stand = null
     seat.near = null
+    seat.faced = null
     seat.aside = true
     seat.tilt.visible = false
     if (rose) this.#tellSeat(seat)
@@ -1036,6 +1074,49 @@ export class DecorStage {
     seat.near = { spot, amount: of === 0 ? 1 : from, from, toward: 1, at: 0, of }
   }
 
+  /**
+   * Turn an artifact to where one of the entry's words shows on it, and bring
+   * that near (D-57): the place it offers for the word (`DecorInstance.places`)
+   * stands in the middle of `within` (CSS pixels on the surface, from its top
+   * left; the whole surface where left out), as much of it across as the place
+   * takes in. It is the same artifact on the same surface, drawn nearer,
+   * going there over the look's time for a step into depth, in the look's
+   * arriving ease; at once where less motion is asked for. Faced again with
+   * another word it goes on from however it stands, and a room that changes
+   * while it is faced is followed. A drag turns it from there, about the point
+   * it is faced at. Null sends it back to its spot and its rest, and out of
+   * any way a hand had turned it there.
+   *
+   * False, and the whole of it shown in `within`, for a word it has no place
+   * for. False and nothing done for an artifact that is not in the room, is
+   * set aside or sits in a seat. Its spot is not changed (`spotOf`).
+   */
+  face(name: string, word: string | null, within?: DecorWithin): boolean {
+    const seat = this.#named(name)
+    if (!seat || seat.aside || seat.sits) return false
+    this.#spoken = seat
+    const place = word === null ? undefined : seat.made.places?.[word]
+    const room = within ? { ...within } : null
+    const was = seat.faced
+    if (was && word !== null && !was.back && was.word === word) { was.within = room; return !!place }
+    const rest = seat.made.rest
+    const turn = place?.turn ?? { yaw: rest?.yaw ?? 0, pitch: rest?.pitch ?? 0 }
+    // However it was turned, it goes the shorter way round.
+    const round = Math.PI * 2
+    seat.yaw = turn.yaw + ((((seat.yaw - turn.yaw) % round) + round * 1.5) % round) - Math.PI
+    // At its spot already, it lets go of whatever way a hand turned it.
+    if (word === null && (!was || was.back)) { seat.touched = false; return false }
+    const lens = this.#lens(this.#seated)
+    const about = word === null ? was!.about : place?.at ?? { x: 0, y: 0, z: 0 }
+    const from = { ...this.#seen(this.#standsAt(seat, lens), about, lens), yaw: seat.yaw, pitch: seat.pitch }
+    seat.toYaw = turn.yaw
+    seat.toPitch = turn.pitch
+    seat.close = seat.toClose = 1
+    seat.touched = false
+    seat.faced = { word, back: word === null, within: room, about, turn, from, amount: 0, at: 0, of: this.#calm ? 0 : MOTION.depth / 1000, pixels: from.pixels }
+    return !!place
+  }
+
   /** Let go of everything the stage made: every artifact, what the setting
    *  drew, the application and its context. A second call does nothing. */
   dispose(): void {
@@ -1047,7 +1128,7 @@ export class DecorStage {
     document.removeEventListener('visibilitychange', this.#visibility)
     this.#unhear()
     leaveFrom(this.#host, this)
-    this.#hovering = null
+    this.#hovering = this.#spoken = null
     this.#unseat(this.#seated)
     this.#seated.length = 0
     this.#brought.clear()
@@ -1224,6 +1305,7 @@ export class DecorStage {
       return frame ? frame.size * onSurface(lens, this.#surface(), frame.at).scale : 0
     }
     const index = this.#seated.indexOf(seat)
+    if (seat.faced) return seat.faced.pixels
     const spot = this.#spotOf(seat, this.#lens(this.#seated)) ?? (index >= 0 ? this.#share(this.#seated, index) : null)
     if (!spot) return 0
     return (spot.width / Math.max(1e-6, seat.made.extent.x)) * seat.close
@@ -1338,7 +1420,7 @@ export class DecorStage {
       name: artifact.name, artifact, made, tilt, turn, live: true, spot: null, stand, said: null,
       yaw, pitch, toYaw: yaw, toPitch: pitch, close: 1, toClose: 1,
       touched: false, still: false, carry: { x: 0, y: 0 }, carried: false, hovered: false, heldUp: false, props: null, told,
-      handle, near: null, root: view.root, sits: null, asked: new Map(), aside: false,
+      handle, near: null, faced: null, root: view.root, sits: null, asked: new Map(), aside: false,
     }
     told.seat = seat
     return seat
@@ -1738,6 +1820,7 @@ export class DecorStage {
       seat.tilt.scale.set(size * lift, size * lift, size * lift)
     }
     if (seat.near) this.#bringOn(seat, seat.near, lens)
+    if (seat.faced) this.#faceOn(seat, seat.faced, seats, lens)
     seat.tilt.rotation.x = seat.pitch
     seat.turn.rotation.y = -seat.yaw
   }
@@ -1809,6 +1892,83 @@ export class DecorStage {
     scale.set(grown, grown, grown)
   }
 
+  /** An artifact's own frame in the world as it is drawn now: faced, on its
+   *  way, or where it stands. */
+  #standsAt(seat: Seated, lens: StageLens): StageFrame {
+    if (seat.faced) {
+      const { position, scale } = seat.tilt
+      return standingFrame({ x: position.x, y: position.y, z: position.z }, scale.x, seat.pitch, seat.yaw)
+    }
+    const home = this.#home(seat, this.#seated, lens)
+    return standingFrame(home, home.size * seat.close, seat.pitch, seat.yaw)
+  }
+
+  /** How a point of a frame is seen on the surface. */
+  #seen(frame: StageFrame, point: DecorPlace['at'], lens: StageLens): Faces {
+    const at = fromFrame(frame, point)
+    const { x, y, scale } = onSurface(lens, this.#surface(), at)
+    return { x, y, z: at.z / lens.unit, pixels: frame.size * scale }
+  }
+
+  /** Stand a faced artifact `faced.amount` of the way from where it set out:
+   *  the point it is turned about goes straight to the middle of its room,
+   *  growing evenly to the eye, held a little forward of what else stands
+   *  there. Going back, to that same point where it stands. */
+  #faceOn(seat: Seated, faced: Faced, seats: readonly Seated[], lens: StageLens): void {
+    const surface = this.#surface()
+    let to: Faces
+    if (faced.back) {
+      const home = this.#home(seat, seats, lens)
+      to = this.#seen(standingFrame(home, home.size * seat.close, seat.pitch, seat.yaw), faced.about, lens)
+    } else {
+      const { x, y, width, height } = faced.within ?? { x: 0, y: 0, ...surface }
+      const place = faced.word === null ? undefined : seat.made.places?.[faced.word]
+      const { extent } = seat.made
+      if (place) faced.about = place.at
+      const pixels = place ? width / Math.max(1e-6, place.across) : Math.min(width / extent.x, height / extent.y)
+      to = { x: x + width / 2, y: y + height / 2, z: (lens.distance * BROUGHT_FORWARD) / lens.unit, pixels: Math.max(1e-3, pixels) * seat.close }
+    }
+    const { from } = faced, k = faced.amount
+    const mid = (a: number, b: number): number => a + (b - a) * k
+    const pixels = Math.max(1e-6, from.pixels) ** (1 - k) * to.pixels ** k
+    const z = mid(from.z, to.z) * lens.unit, nearer = (lens.distance - z) / lens.distance
+    const size = pixels * lens.unit * nearer
+    const off = fromFrame(standingFrame({ x: 0, y: 0, z: 0 }, size, seat.pitch, seat.yaw), faced.about)
+    seat.tilt.position.set(
+      (mid(from.x, to.x) - surface.width / 2) * lens.unit * nearer + lens.x - off.x,
+      (surface.height / 2 - mid(from.y, to.y)) * lens.unit * nearer + lens.y - off.y,
+      z - off.z,
+    )
+    seat.tilt.scale.set(size, size, size)
+    faced.pixels = pixels
+  }
+
+  /** Bring a faced artifact on by `seconds`: turned with the way it has
+   *  come, and once there, by whatever hand turns it. */
+  #turnFaced(seat: Seated, faced: Faced, seconds: number, ease: number): void {
+    const { turn, from } = faced
+    const place = faced.word === null || faced.back ? undefined : seat.made.places?.[faced.word]
+    if (place && (place.turn.yaw !== turn.yaw || place.turn.pitch !== turn.pitch)) {
+      seat.toYaw += place.turn.yaw - turn.yaw
+      seat.toPitch += place.turn.pitch - turn.pitch
+      faced.turn = place.turn
+    }
+    const there = faced.amount >= 1
+    faced.at += seconds
+    const t = faced.of > 0 ? Math.min(1, faced.at / faced.of) : 1
+    faced.amount = t >= 1 ? 1 : easeAt(EASE.arrive, t)
+    seat.close += (seat.toClose - seat.close) * ease
+    seat.carry.x = seat.carry.y = 0
+    if (there) {
+      seat.yaw += (seat.toYaw - seat.yaw) * ease
+      seat.pitch += (seat.toPitch - seat.pitch) * ease
+    } else {
+      seat.yaw = from.yaw + (seat.toYaw - from.yaw) * faced.amount
+      seat.pitch = from.pitch + (seat.toPitch - from.pitch) * faced.amount
+    }
+    if (faced.back && faced.amount >= 1) seat.faced = null
+  }
+
   /** Where a brought artifact is drawn, in the world: its middle at its
    *  brought spot, held forward of the room and drawn smaller to match, so
    *  the spot is exactly where it falls on the surface, and facing the
@@ -1837,6 +1997,8 @@ export class DecorStage {
     this.#raf = requestAnimationFrame(this.#frame)
     // Taken out of the page: the frame that mounted it is gone.
     if (!this.#canvas.isConnected) { this.dispose(); return }
+    // A frame comes a little before or after its time.
+    if (this.#last && now - this.#last < this.#apart * 1000 - 4) return
     const seconds = this.#last ? Math.min(0.1, (now - this.#last) / 1000) : 0
     this.#last = now
     this.#time += seconds
@@ -1853,11 +2015,16 @@ export class DecorStage {
   #step(seats: readonly Seated[], room: Room, seconds: number, time: number): void {
     const ease = 1 - Math.exp(-seconds * 9)
     for (const seat of seats) {
+      if (seat.faced) { this.#turnFaced(seat, seat.faced, seconds, ease); continue }
       const rest = seat.made.rest
       let toYaw = seat.toYaw, toPitch = seat.toPitch
       if (seat.still) { toYaw = 0; toPitch = 0 }
       // Calm, nothing sways, whether or not the artifact reads calm itself.
-      else if (!seat.touched) toYaw = (rest?.yaw ?? 0) + Math.sin(time * 0.16) * (this.#calm ? 0 : rest?.sway ?? 0)
+      // An artifact may rest otherwise once it is told more, so its rest is read as it is now; a drag goes on from there.
+      else if (!seat.touched) {
+        toYaw = seat.toYaw = (rest?.yaw ?? 0) + Math.sin(time * 0.16) * (this.#calm ? 0 : rest?.sway ?? 0)
+        toPitch = seat.toPitch = rest?.pitch ?? 0
+      }
       seat.yaw += (toYaw - seat.yaw) * ease
       seat.pitch += (toPitch - seat.pitch) * ease
       seat.close += (seat.toClose - seat.close) * ease
@@ -1891,6 +2058,10 @@ export class DecorStage {
     this.#last = 0
     if (!resting && !this.#dark) this.#raf = requestAnimationFrame(this.#frame)
   }
+
+  /** Draw no more often than this many seconds apart, while nothing in the
+   *  room is watched closely; 0, every frame. Time runs on as it did. */
+  pace(apart: number): void { this.#apart = Math.max(0, apart) }
 
   readonly #visibility = (): void => {
     // A hidden tab gets no frames; do not let the gap arrive as one long step.
@@ -2012,6 +2183,13 @@ export class DecorStage {
         if (shown.heldUp) this.#notice(seat, 'carried', true)
         // Brought toward the reader as the first is now, already there.
         seat.near = shown.near ? { ...shown.near, spot: { ...shown.near.spot }, amount: shown.near.toward, from: shown.near.toward, at: 0, of: 0 } : null
+        // Turned to a word of it as the first is, already there.
+        if (shown.faced && !shown.faced.back) {
+          seat.faced = { ...shown.faced, at: 0, of: 0, amount: 1 }
+          seat.yaw = seat.toYaw = shown.toYaw
+          seat.pitch = seat.toPitch = shown.toPitch
+          seat.close = seat.toClose = shown.toClose
+        }
       }
       // Seated as the first are seated: each guest in the same seat of the
       // one made in its host's place. What a seat asked for is made by the
@@ -2041,14 +2219,15 @@ export class DecorStage {
 
   // ── hands ────────────────────────────────────────────────────────────
 
-  /** The artifact under a point of the surface; alone in the room, it is
-   *  the one meant wherever the hand lands. */
+  /** The artifact under a point of the surface. Alone in the room, or the one
+   *  being faced in it, it is the one meant wherever else the hand lands. */
   #under(x: number, y: number): { seat: Seated; part: P.Container3D | null; asked?: string } | null {
     const hit = this.#room.view.raycast({ x, y })
     const part = (hit?.target ?? null) as P.Container3D | null
     const whose = part ? this.#whose(part) : null
     if (whose) return { ...whose, part }
-    return this.#seated.length === 1 ? { seat: this.#seated[0], part: null } : null
+    const meant = this.#seated.length === 1 ? this.#seated[0] : this.#seated.find(seat => seat === this.#spoken && !seat.aside && !seat.sits)
+    return meant ? { seat: meant, part: null } : null
   }
 
   /** Whose a part is: the artifact it hangs from, nearest first, so a part
@@ -2172,7 +2351,7 @@ export class DecorStage {
     const seat = this.#held
     if (!seat || seat.still) return
     // A guest is carried out of its seat by a drag, portable or not.
-    if (seat.made.portable || seat.sits) {
+    if (!seat.faced && (seat.made.portable || seat.sits)) {
       // Picked up: it is told once, as the drag first carries it.
       if (!seat.carried) {
         seat.carried = true

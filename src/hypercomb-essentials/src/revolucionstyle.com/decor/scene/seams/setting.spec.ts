@@ -17,6 +17,7 @@
 
 import { EffectBus } from '@hypercomb/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openEntries } from '../../../journal/entry/entry-open.js'
 import { en as SCENE } from '../words/words.json'
 import { sceneEnglish } from '../sub-words.js'
 
@@ -206,6 +207,24 @@ describe('the entry in progress', () => {
     // A depth of the same entry lends the same one.
     const deep = await lentAt([...JOURNAL, 'loupe'], ['loupe'])
     expect(deep.setup.lend('loupe').draft).toBe(draft)
+  })
+
+  it('lends the entry\u2019s own second: the kept one, or the one it was begun once anything is told', async () => {
+    let journal: Record<string, unknown> = { when: 1_700_000_000, salt: 's', aspects: { burn: ['canoed'] } }
+    services.set('@revolucionstyle.com/JournalStore', { read: vi.fn(async () => ({ from: 'journal', sig: SIG('1'), journal })), keep: vi.fn() })
+    const kept = (await lentAt(['kept-journal'], ['cigar'])).setup.lend('cigar').draft
+    await vi.waitFor(() => { expect(kept.read('when')).toEqual([1_700_000_000]) })
+    journal = {}
+    services.set('@revolucionstyle.com/JournalStore', { read: vi.fn(async () => ({ from: 'none' })), keep: vi.fn() })
+    const begun = (await lentAt(['begun-journal'], ['cigar'])).setup.lend('cigar').draft
+    expect(begun.read('when'), 'nothing told: no second').toEqual([])
+    begun.set('burn', ['canoed'])
+    const [when] = begun.read('when')
+    expect(when).toBeGreaterThan(1_700_000_000)
+    begun.set('burn', ['canoed', 'a-long-run'])
+    expect(begun.read('when'), 'the same under their eyes').toEqual([when])
+    // What the keep is given is that very second (journal/entry/entry-open.spec.ts), so it is the same read back.
+    expect(openEntries.begun(openEntries.at(['begun-journal']))).toBe(when)
   })
 
   it('hears a decision set down on the page, and tells whoever watches it', async () => {

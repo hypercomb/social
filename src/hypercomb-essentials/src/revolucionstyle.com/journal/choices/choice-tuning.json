@@ -1,0 +1,9 @@
+{
+  "burn": {
+    "razor-even": ["a-hair-thin-line", "razor-even", "a-darker-broad-line"],
+    "even": ["slow-and-steady", "even", "a-little-ragged"],
+    "a-little-wavy": ["one-small-dip", "a-little-wavy", "waves-all-round", "deep-waves"],
+    "canoed": ["caught-early", "canoed", "a-long-run", "ran-right-down-one-side"],
+    "needed-relighting": ["relit-once", "needed-relighting", "relit-twice", "kept-going-out"]
+  }
+}

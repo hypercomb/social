@@ -72,7 +72,8 @@ import {
   type JournalFields,
   type JournalStore,
 } from '../../../journal/entry/journal-store.js'
-import { CHOICE_LIST_KIND, type StarterList, type StarterValue } from '../../../journal/choices/choice-list.js'
+import { CHOICE_LIST_KIND, choiceLabelKey, type StarterList, type StarterValue } from '../../../journal/choices/choice-list.js'
+import { tunedWhole, tuningOf } from '../../../journal/choices/choice-tuning.js'
 import { foldValue, isValueId } from '../../../cigar/cigar-words.js'
 import { journalWord, journalWordsEverywhere } from '../../../journal/words/journal-words.js'
 import { sceneService } from '../scene-host.js'
@@ -301,6 +302,8 @@ class EntryDraft implements SceneDraft {
       this.#homes.set(name, home)
       this.#seen.set(name, seen)
       this.#written.set(name, text)
+      // Words here before anything was told: a page written before entries were.
+      if (this.#at.length && text.trim()) openEntries.written(openEntries.at(this.#at))
       reading.hand(name, text)
     }
   }
@@ -557,10 +560,14 @@ function aspectsOnStage(names: readonly string[]): StageAspects {
   return { openers, offered }
 }
 
+/** Every way the journal says an answer: in the hive's language first, then in the others. */
+const waysSaid = (word: string, id: string): string[] => journalWordsEverywhere(choiceLabelKey(word, id as never))
+
 /**
  * Each aspect word's answers that carry an id, as a starter list: the id,
- * read from the id itself or from the label the aspect offers it under, so
- * the entry keeps the id (CT6) whatever language the line was written in.
+ * read from the id itself, from the label the aspect offers it under, or from
+ * its name in any language the journal carries, so the entry keeps the id
+ * (CT6) whatever language the line was written in.
  * A word whose aspect offers no id has no list, and its answers are kept as
  * written.
  */
@@ -568,15 +575,28 @@ async function startersOf(offered: ReadonlyMap<string, Pick<DecorAspect, 'choice
   const lists = new Map<string, StarterList>()
   for (const [word, aspect] of offered) {
     const choices = await Promise.resolve().then(() => aspect.choices()).catch(() => [])
-    const values: StarterValue[] = []
-    const ids = new Set<string>()
+    /** Each answer, and the way it is offered. */
+    const ids = new Map<string, string>()
     for (const choice of choices ?? []) {
       const id = choice?.id
       if (!isValueId(id) || ids.has(id)) continue
-      ids.add(id)
-      const label = typeof choice.label === 'string' && foldValue(choice.label) ? [choice.label] : []
-      values.push(label.length ? { id, was: label } : { id })
+      ids.set(id, typeof choice.label === 'string' ? choice.label : '')
+      // The stops of an answer are not offered beside it, and are kept by their ids as it is.
+      for (const stop of tuningOf(word, id)?.stops ?? []) if (isValueId(stop) && !ids.has(stop)) ids.set(stop, '')
     }
+    // Written while the hive spoke another language, a line still says its answers. What the hive's
+    // own language says is claimed first, so a word two languages share is read as it means it.
+    const claimed = new Map<string, string>([...ids.keys()].map(id => [id, id]))
+    const was = new Map<string, string[]>()
+    const claim = (id: string, way: string | undefined): void => {
+      const fold = foldValue(way)
+      if (!way || !fold || claimed.has(fold)) return
+      claimed.set(fold, id)
+      was.set(id, [...was.get(id) ?? [], way])
+    }
+    for (const [id, label] of ids) { claim(id, label); claim(id, journalWord(choiceLabelKey(word, id as never))) }
+    for (const id of ids.keys()) for (const way of waysSaid(word, id)) claim(id, way)
+    const values = [...ids.keys()].map((id): StarterValue => was.has(id) ? { id: id as never, was: was.get(id)! } : { id: id as never })
     if (values.length) lists.set(word, { kind: CHOICE_LIST_KIND, word, values })
   }
   return lists
@@ -610,7 +630,8 @@ function fieldsFor(
     if (!aspects.has(word) && aspects.size >= JOURNAL_LIMITS.aspects) continue
     const held = aspects.get(word) ?? []
     const folds = new Set(held.map(foldValue))
-    for (const answer of answers) {
+    // A stop written by itself is said with its answer, so whoever counts or looks finds it.
+    for (const answer of tunedWhole(word, answers)) {
       const fold = foldValue(answer)
       if (folds.has(fold) || held.length >= JOURNAL_LIMITS.values) continue
       folds.add(fold)

@@ -27,6 +27,8 @@ class Stage implements PagesSmokeStage {
   spot(name: string, spot: unknown): void { this.spots.set(name, spot) }
   aside(name: string): void { this.spots.delete(name) }
   rest(resting: boolean): void { this.resting = resting }
+  apart = 0
+  pace(apart: number): void { this.apart = apart }
   dispose(): void { this.disposed++ }
 }
 
@@ -70,7 +72,7 @@ describe('the cigar over the pages', () => {
     await settle()
     expect(at.made).toBe(1)
     expect([...stage.spots.keys()]).toEqual(['cigar'])
-    expect(band()!.getAttribute('role')).toBe('img')
+    expect(band()!.getAttribute('role')).toBe('group')
     expect(band()!.getAttribute('aria-label')).toBe('a lit cigar')
   })
 
@@ -159,6 +161,68 @@ describe('the cigar over the pages', () => {
     expect(stage.resting, 'the page is written on').toBe(true)
     pages!.back(); await settle()
     expect(stage.resting).toBe(false)
+  })
+
+  it('rests under a picker that lies over the whole band, and not under one that leaves some of it seen', async () => {
+    const { stage, host } = stand(); await settle()
+    vi.useFakeTimers()
+    try {
+      const picker = document.createElement('div')
+      document.body.append(picker)
+      vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 390, 844))
+      vi.spyOn(band()!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 57, 390, 135))
+      vi.spyOn(picker, 'getBoundingClientRect').mockReturnValue(new DOMRect(6, 20, 370, 370))
+      const over = (at: (x: number) => Element): void => { document.elementFromPoint = x => at(x) }
+      host.setAttribute(CHOOSING_ATTRIBUTE, '')
+      over(x => x < 100 ? band()! : picker)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(stage.resting, 'an end of it is seen').toBe(false)
+      over(() => picker)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(stage.resting).toBe(true)
+      host.removeAttribute(CHOOSING_ATTRIBUTE)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(stage.resting, 'put away').toBe(false)
+    } finally { vi.useRealTimers(); delete (document as { elementFromPoint?: unknown }).elementFromPoint }
+  })
+
+  it('is drawn half as often once it has been left alone, and every frame again when it is told something', async () => {
+    vi.useFakeTimers()
+    try {
+      const { room, stage } = stand()
+      await vi.advanceTimersByTimeAsync(100)
+      expect(stage.apart).toBe(0)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(stage.apart).toBeCloseTo(1 / 30)
+      room.write('Robusto\nStrength: Full')
+      expect(stage.apart).toBe(0)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(stage.apart).toBeCloseTo(1 / 30)
+      pages!.comeNear()
+      await vi.advanceTimersByTimeAsync(9000)
+      expect(stage.apart, 'close up it is watched').toBe(0)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('waits for the strip to come to rest before it is another entry\u2019s', async () => {
+    const { at, read } = stand({ entries: entries({ one: Promise.resolve({ words: 'One\nStrength: Mild' }) }) })
+    at.words = 'Now\nStrength: Full'
+    await settle(); pages!.changed()
+    turn(1); await settle()
+    const strip = document.querySelector<HTMLElement>('.hc-journal-pages-strip')!
+    for (const [n, leaf] of [...strip.children].entries()) Object.defineProperty(leaf, 'offsetLeft', { value: n * 390 })
+    strip.scrollLeft = 390
+    turn(1); await settle()
+    expect(read('strength'), 'on its way').toEqual(['Full'])
+    strip.dispatchEvent(new Event('scroll'))
+    expect(read('strength')).toEqual(['Full'])
+    strip.dispatchEvent(new Event('scrollend'))
+    expect(read('strength')).toEqual(['Mild'])
+    // A browser that never says it ended is found still.
+    strip.scrollLeft = 780
+    turn(-1); expect(read('strength')).toEqual(['Mild'])
+    await new Promise(done => setTimeout(done, 200))
+    expect(read('strength')).toEqual(['Full'])
   })
 
   it('lets go of everything when the pages are taken down, made or still being made', async () => {

@@ -95,6 +95,7 @@ import { journalWord } from '../../../journal/words/journal-words.js'
 import {
   enterChoice, finds, itemKey, offersTyped, saidKey, typedText, wheelFlavour, type PickerItem,
 } from './picker-match.js'
+import { answerRuler, type AnswerRuler, type RulerStop } from './answer-ruler.js'
 import FRAGMENT from './words/words.json'
 
 export type { PickerItem } from './picker-match.js'
@@ -131,6 +132,13 @@ export interface PickerAsk<T extends PickerItem = PickerItem> {
   /** An answer already chosen was pressed again: it is let go of. Left out,
    *  an answer once chosen stays chosen. */
   unchose?(item: T | PickerItem): void
+  /** The stops an answer comes in, from the least to the most, and which of
+   *  them it stands at; null for one that comes in none. While it is chosen
+   *  they lie under it as a ruler (answer-ruler.ts), and are never offered as
+   *  answers. */
+  tuning?(item: T | PickerItem): { readonly stops: readonly RulerStop[]; readonly at: number } | null
+  /** Its ruler was moved. `settled`: let go of there. */
+  tuned?(item: T | PickerItem, stop: RulerStop, settled: boolean): void
   /** A press outside the panel: "that will do". */
   away(): void
   /** Each answer's card, as it is dealt, for a caller that dresses its cards
@@ -501,8 +509,28 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
   const paint = (answer: HTMLButtonElement, on: boolean): void => {
     answer.setAttribute('aria-selected', on ? 'true' : 'false')
     answer.classList.toggle(CARD_CHOSEN, on)
+    rule(answer, on)
+  }
+  /** The ruler under each answer that has one, while it is chosen. */
+  const rulers = new Map<HTMLButtonElement, AnswerRuler>()
+  function rule(answer: HTMLButtonElement, on: boolean): void {
+    const one = shown.find(each => each.button === answer)
+    if (!one || one.suggested || !ask.tuning) return
+    if (!on) { rulers.get(answer)?.node.remove(); rulers.delete(answer); return }
+    if (rulers.has(answer)) return
+    const tuning = ask.tuning(one.item)
+    if (!tuning || tuning.stops.length < 2) return
+    const ruler = answerRuler({
+      host, called: one.item.label, ...tuning,
+      moving: stop => { if (open) ask.tuned?.(one.item, stop, false) },
+      settled: stop => { if (open) ask.tuned?.(one.item, stop, true) },
+    })
+    rulers.set(answer, ruler)
+    answer.after(ruler.node)
   }
   for (const one of shown) paint(one.button, said(one))
+  // What was chosen before is come back to with its ruler in reach.
+  if (rulers.size) globalThis.requestAnimationFrame?.(() => { if (open) [...rulers.values()][0]?.node.scrollIntoView?.({ block: 'nearest' }) })
 
   /** The answers a press or a key can reach now, in order on the screen. */
   const reachable = (): HTMLButtonElement[] =>
@@ -567,6 +595,8 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
     for (const one of shown) {
       const on = one.suggested ? !searching : finds(one.item, search)
       one.button.hidden = !on
+      const ruler = rulers.get(one.button)
+      if (ruler) ruler.node.hidden = !on
       if (on && !one.suggested) count++
     }
     for (const group of list.querySelectorAll<HTMLElement>('.hc-journal-picker-section')) {
@@ -635,9 +665,12 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
       return
     }
     fly(answer)
+    // Told first: where a ruler stands is read from what is said once it is.
+    ask.chose(item, { typed })
+    if (!open) return
     mark(item)
     paint(answer, true)
-    ask.chose(item, { typed })
+    rulers.get(answer)?.node.scrollIntoView?.({ block: 'nearest' })
   }
 
   function chooseTyped(raw: string): void {
@@ -648,6 +681,19 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
     const same = shown.find(one => one.key === saidKey(text) || saidKey(one.item.label) === saidKey(text))
     // Words already chosen stay chosen: only a press on the answer lets go of it.
     if (same) { if (same.button.getAttribute('aria-selected') !== 'true') choose(same.item, same.button, false); return }
+    // Words that name a stop are its answer, standing there.
+    for (const one of shown) {
+      const stops = one.suggested ? undefined : ask.tuning?.(one.item)?.stops
+      const at = stops ? stops.findIndex(stop => saidKey(stop.label) === saidKey(text)) : -1
+      if (at < 0) continue
+      if (one.button.getAttribute('aria-selected') !== 'true') choose(one.item, one.button, false)
+      if (!open) return
+      rulers.get(one.button)?.stand(at)
+      ask.tuned?.(one.item, stops![at]!, true)
+      field.value = ''
+      filter()
+      return
+    }
     const item: PickerItem = { label: text }
     if (typedButton) fly(typedButton)
     if (!ask.one) {
@@ -757,7 +803,7 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
     if (event.key === 'Escape') return
     // Kept from listeners further out as well as from the keymap (held below).
     event.stopPropagation()
-    if (event.target === field || event.defaultPrevented) return
+    if (event.target === field || event.defaultPrevented || (event.target as Element).closest?.('[role="slider"]')) return
     // An input method starting to compose writes on the card.
     if (event.isComposing || event.keyCode === 229 || event.key === 'Process') { reveal(); return }
     if (event.key === 'Backspace') {
@@ -968,6 +1014,7 @@ ${P}-next{--hc-turn:0deg;--hc-rise:-${RISE};scale:${CARD_GROW};z-index:2;padding
 ${P}-next::after{content:"\\21B5";position:absolute;bottom:${r(SPACE.sm)};inset-inline-end:${r(SPACE.sm + SPACE.xs + OVERLAP)};font:${fontOf('label')};color:${role('inkQuiet')}}
 ${P}-use{background-color:${role('plate')};background-image:${RULED};background-position:0 ${r(0.4)};font:${fontOf(NOTE)};font-size:${r(1.0625)};color:${role('inkLoud')}}
 ${PICKER_ROWS_CSS}
+${P}-row .hc-journal-ruler{margin-block:-${r(SPACE.xs)} ${r(SPACE.sm)};border-radius:0 0 ${RADIUS.card} ${RADIUS.card};background-color:${role('plate')};background-image:${PAPER};box-shadow:${EDGE},${lift('contact')};${ON_PAPER}}
 ${P}-empty{max-width:22rem;margin:${r(SPACE.lg)} ${r(SPACE.xs)} 0;padding:${r(SPACE.sm)} ${r(SPACE.md)};border-radius:${RADIUS.control};background-color:${role('plate')};background-image:${PAPER};box-shadow:${lift('contact')};font:${fontOf(NOTE)};color:${role('inkPlain')};overflow-wrap:anywhere;transform:rotate(-0.8deg)}
 ${P}-quiet{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 ${P}-option${P}-flight{position:absolute;z-index:5;margin:0;pointer-events:none;animation:none;transform:none;background-color:${role('plate')};background-image:${PAPER};box-shadow:${CARD_FRAME_CHOSEN},${lift('lifted')}}

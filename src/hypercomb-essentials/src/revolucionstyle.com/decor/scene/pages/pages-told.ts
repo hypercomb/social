@@ -33,14 +33,17 @@ export type Told = ReadonlyMap<string, readonly DecorValue[]>
 export const UNTOLD: Told = new Map()
 
 const { cigar: CIGAR, minutes: MINUTES } = JOURNAL_ENTRY_FIELDS
+/** The entry's own second, whole: what is its alone (how its burn ran) is drawn from it. */
+export const TOLD_WHEN = 'when'
 
 /** What an entry holds in its own fields, by word: its answers, its marks,
- *  its minutes, and its cigar, by its record or by the words it is written in. */
+ *  its minutes, its second, and its cigar, by its record or by the words it is written in. */
 export function heldBy(said: {
   readonly cigar?: string | object
   readonly aspects?: Readonly<Record<string, readonly string[]>>
   readonly ratings?: Readonly<Record<string, number>>
   readonly minutes?: number
+  readonly when?: number
 }): Told {
   const { cigar } = said
   return new Map<string, readonly DecorValue[]>([
@@ -49,6 +52,7 @@ export function heldBy(said: {
     ...Object.entries(said.aspects ?? {}),
     ...Object.entries(said.ratings ?? {}).map(([word, mark]) => [ratingDraftWord(word), [mark]] as const),
     ...(said.minutes ? [[MINUTES, [said.minutes]] as const] : []),
+    ...(said.when ? [[TOLD_WHEN, [said.when]] as const] : []),
   ])
 }
 

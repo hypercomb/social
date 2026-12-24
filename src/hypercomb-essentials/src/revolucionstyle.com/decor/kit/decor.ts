@@ -562,6 +562,16 @@ export interface DecorSpoken {
   readonly datetime?: string
 }
 
+/** A part of an artifact, as a frame shows it close: the point it is centred
+ *  on, in the artifact's own space and units; how it is turned to be seen
+ *  there (as `DecorInstance.rest` counts it); and how much of it, across, is
+ *  taken in. */
+export interface DecorPlace {
+  readonly at: { readonly x: number; readonly y: number; readonly z: number }
+  readonly turn: { readonly yaw: number; readonly pitch: number }
+  readonly across: number
+}
+
 /** One artifact, made and alive in some frame. */
 export interface DecorInstance<Props extends DecorProps = DecorProps> {
   /** Everything the artifact draws hangs from here. The frame places it. */
@@ -574,6 +584,11 @@ export interface DecorInstance<Props extends DecorProps = DecorProps> {
    *  round to its right the viewer stands, `pitch` how far above, `sway` how
    *  far it drifts either way on its own. Left out, it faces the front. */
   readonly rest?: { readonly yaw: number; readonly pitch: number; readonly sway: number }
+  /** Where on it each of the entry's words shows, by word (`DecorPlace`): what
+   *  a frame turns it to when that word is being read (D-57). Read each time,
+   *  since `set` or the entry may move them. A word left out shows on the
+   *  whole of it. */
+  readonly places?: Readonly<Record<string, DecorPlace>>
   /** It can be picked up and carried across the scene, and set down on
    *  another artifact. Left alone it goes back to its own spot. */
   readonly portable?: boolean

@@ -38,6 +38,7 @@ import { LOOK, MOTION, TYPE_FAMILY } from '../../look/journal-look.js'
 import { FLAVOR_CATEGORIES, FLAVOUR_STARTER, FLAVOUR_WORD } from '../../../wheel/flavor-data.js'
 import { fragmentProblems } from '../../../journal/words/assemble-words.mjs'
 import { choiceLabelKey } from '../../../journal/choices/choice-list.js'
+import { tuningOf } from '../../../journal/choices/choice-tuning.js'
 import type { ValueId } from '../../../cigar/cigar-words.js'
 import { CIGAR_VITOLAS } from '../../../cigar/cigar-form.js'
 import VITOLA_STARTER from './seals/vitola-starter.json'
@@ -767,7 +768,11 @@ describe('the seals\' words', () => {
     for (const spec of SEALS) {
       for (const key of [spec.labelKey, spec.hintKey, spec.aspect.partKey!]) stated.add(key)
       if (!STARTED.includes(spec.name)) continue
-      for (const answer of await spec.aspect.choices()) stated.add(choiceLabelKey(spec.name, answer.id as ValueId))
+      for (const answer of await spec.aspect.choices()) {
+        stated.add(choiceLabelKey(spec.name, answer.id as ValueId))
+        // An answer that is tuned names each of its stops too (D-56).
+        for (const stop of tuningOf(spec.name, answer.id ?? '')?.stops ?? []) stated.add(choiceLabelKey(spec.name, stop as ValueId))
+      }
     }
     expect([...stated].sort()).toEqual([...SEAL_WORD_KEYS].sort())
   })

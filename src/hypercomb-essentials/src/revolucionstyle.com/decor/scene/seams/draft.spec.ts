@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootToday, type Journal } from '../../characterisation/today.test.js'
 import { FakeI18n, World, settle, sha256, type FakeStage } from '../../characterisation/world.test.js'
+import { JOURNAL_WORDS_KEY } from '../../../journal/words/journal-words.js'
 import { DECOR_REGISTRY_KEY } from '../../kit/decor.js'
 import { entryHome } from '../../../journal/entry/entry-create.js'
 import { JOURNAL_SLOT, makeJournalDocument, parseJournalDocument, type Journal as Entry } from '../../../journal/entry/journal-document.js'
@@ -83,12 +84,13 @@ afterEach(() => { journal?.close(); journal = undefined })
  * store (the default) it is registered where entry-slot.drone.ts registers
  * it, over the world's own history, store, committer and notes.
  */
-async function boot(ready?: (world: World) => void, options: { store?: boolean; words?: Record<string, string>; i18n?: object } = {}): Promise<Journal> {
+async function boot(ready?: (world: World) => void, options: { store?: boolean; words?: Record<string, string>; everyWay?: Record<string, string[]>; i18n?: object } = {}): Promise<Journal> {
   world = new World()
   ready?.(world)
   journal = await bootToday(world, keys => {
     if (options.i18n) world.ioc.register(keys.i18nKey, options.i18n)
     else if (options.words) world.ioc.register(keys.i18nKey, new FakeI18n(options.words))
+    if (options.everyWay) world.ioc.register(JOURNAL_WORDS_KEY, { everyWay: (key: string) => options.everyWay![key] ?? [] })
   })
   vi.stubGlobal('Blob', BytesBlob)
   if (options.store !== false) {
@@ -367,6 +369,30 @@ describe('the aspects on the stage are answers in the entry', () => {
     expect(entry?.aspects).toEqual({ strength: ['medium-full', 'punchy'], flavour: ['cocoa', 'cedar'] })
     // The page keeps every line as written.
     expect(world.hive.text(entry?.words)).toBe(page)
+  })
+
+  it('keeps an answer\u2019s stop as its id, right after the answer', async () => {
+    const running = await boot(undefined, { words: { 'journal.choice.burn.canoed': 'Canoed', 'journal.choice.burn.a-long-run': 'A long run down one side' } })
+    await plant(ENTRY, { when: 1_765_000_000 })
+    await writeAndLift(await opened(running, ENTRY), 'Padron\nBurn: Canoed, A long run down one side')
+    expect((await entryAt(ENTRY))?.aspects).toEqual({ burn: ['canoed', 'a-long-run'] })
+  })
+
+  it('puts its answer before a stop written by itself, and in front of no other', async () => {
+    const running = await boot(undefined, { words: { 'journal.choice.burn.canoed': 'Canoed', 'journal.choice.burn.ran-right-down-one-side': 'Ran right down one side' } })
+    await plant(ENTRY, { when: 1_765_000_000 })
+    await writeAndLift(await opened(running, ENTRY), 'Padron\nBurn: Ran right down one side')
+    expect((await entryAt(ENTRY))?.aspects).toEqual({ burn: ['canoed', 'ran-right-down-one-side'] })
+  })
+
+  it('keeps the ids of a line written while the hive spoke another language', async () => {
+    const running = await boot(undefined, {
+      words: { 'journal.choice.burn.canoed': 'Canoed', 'journal.choice.burn.a-long-run': 'A long run' },
+      everyWay: { 'journal.choice.burn.canoed': ['Einseitig abgebrannt'], 'journal.choice.burn.a-long-run': ['Ein langer Schiefbrand'] },
+    })
+    await plant(ENTRY, { when: 1_765_000_000 })
+    await writeAndLift(await opened(running, ENTRY), 'Padron\nBurn: Einseitig abgebrannt, Ein langer Schiefbrand')
+    expect((await entryAt(ENTRY))?.aspects).toEqual({ burn: ['canoed', 'a-long-run'] })
   })
 
   it('keeps the answer as written where the aspect offers no id', async () => {

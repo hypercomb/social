@@ -1,0 +1,4 @@
+{
+  "order": ["wrapper", "brand", "vitola", "cut", "light", "burn", "draw", "strength", "flavour", "moment", "pairing", "*", "ratings", "timepiece"],
+  "shows": { "timepiece": "minutes" }
+}

@@ -34,13 +34,13 @@ import { parseCigarRecord } from '../../../cigar/cigar-record.js'
 import { foldValue } from '../../../cigar/cigar-words.js'
 import { ratingDraftWord, ratingRows } from '../../../journal/marks/rating-marks.js'
 import { HOUSE_BAND_WORD, HOUSE_NAME } from '../../kit/parts/band/band.js'
-import { CIGAR_TOLD_WORDS, cigarTold, isMarkWord, type CigarTold } from './cigar-told.js'
+import { CIGAR_TOLD_WORDS, CIGAR_WHEN_WORD, cigarTold, isMarkWord, type CigarTold } from './cigar-told.js'
 import { shadeOf as formShade, vitolaOf as formVitola, type CigarShade, type CigarVitola } from '../../../cigar/cigar-form.js'
 
 /** The words the cigar reads the entry by. */
 export const CIGAR_CHOSEN_WORDS = Object.freeze({ cigar: 'cigar', vitola: 'vitola', wrapper: 'wrapper' } as const)
 /** The word a maker's name is said under. */
-const BRAND_WORD = 'brand'
+export const BRAND_WORD = 'brand'
 
 /** What the entry says of the cigar. Either may be absent. */
 export interface CigarChosen {
@@ -61,7 +61,7 @@ function makerOf(said: string | undefined, recorded: string | undefined): string
 }
 
 /** Every word that changes the cigar, but for the marks. */
-const WATCHED: ReadonlySet<string> = new Set([...Object.values(CIGAR_CHOSEN_WORDS), BRAND_WORD, ...CIGAR_TOLD_WORDS])
+const WATCHED: ReadonlySet<string> = new Set([...Object.values(CIGAR_CHOSEN_WORDS), BRAND_WORD, CIGAR_WHEN_WORD, ...CIGAR_TOLD_WORDS])
 
 const SIGNATURE = /^[0-9a-f]{64}$/
 

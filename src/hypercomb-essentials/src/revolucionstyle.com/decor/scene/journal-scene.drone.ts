@@ -199,6 +199,7 @@ export class JournalSceneDrone extends Drone {
         change: this.#change,
         escape: this.#escape,
         covered: covered => { this.#covered = covered; this.#cover(this.#host) },
+        lies: () => !!this.#deciding || !!this.#pages?.near,
       })
       this.#unwatch = sceneEntry.watch(this.#change)
       // A trait given or a child made while the scene is up changes the scene.
@@ -717,6 +718,11 @@ export class JournalSceneDrone extends Drone {
       write: words => { if (this.#stage === stage) this.#writes(page, words) },
       reading: () => this.#reading,
       open: name => { this.#openThing(stage, name) },
+      stops: (name, answer, held) => sceneChoices.stops(name, { label: answer }, held),
+      tune: (name, answer, stop) => {
+        const aspect = this.#registry?.named(name)?.aspect
+        if (aspect && this.#stage === stage) this.#tunes(name, page, aspect, { label: answer }, stop)
+      },
       choose: (name, choice, on) => { if (this.#stage === stage) this.#chooses(page, name, choice, on) },
     })
     // Nothing of the room is seen under them: it draws no frames.
@@ -873,14 +879,27 @@ export class JournalSceneDrone extends Drone {
       },
       // An answer let go of (a flavour the wheel let go) leaves the page.
       unchose: choice => { this.#unanswer(carried, onto, aspect, choice) },
+      // Its ruler is moved: what stands over the pages follows the hand, and the page is told where it is let go.
+      tuned: (choice, stop, settled) => {
+        if (settled) this.#tunes(carried, onto, aspect, choice, stop)
+        this.#pages?.tries(carried, choice.id ?? choice.label, settled ? null : stop.id ?? stop.label)
+      },
       away: () => { if (this.#deciding === offered) this.#undecide() },
     })
     this.#deciding = offered
     host.toggleAttribute('data-journal-choosing', !!this.#pages)
+    this.#pages?.about(carried)
   }
 
   /** Write a decision on a page, and tell the entry in progress. */
   #answer(carried: string, onto: string, aspect: SceneAspect, choice: SceneChoice): void {
+    // A stop named by itself (typed, or heard) is its answer, standing there.
+    const stopped = sceneChoices.stopOf(carried, choice)
+    if (stopped) {
+      this.#answer(carried, onto, aspect, stopped.answer)
+      this.#tunes(carried, onto, aspect, stopped.answer, stopped.stop)
+      return
+    }
     this.#writes(onto, this.#draft.withDecision(onto, this.#opener(onto, aspect), choice.label, !!aspect.names))
     this.#named = aspect.names ? onto : null
     // An aspect that names the entry by a record (the humidor) keeps the
@@ -913,9 +932,22 @@ export class JournalSceneDrone extends Drone {
   #unanswer(carried: string, onto: string, aspect: SceneAspect, choice: SceneChoice): void {
     const words = this.#draft.written(onto) ?? ''
     const left = aspect.names ? this.#draft.withoutName(onto, choice)
-      : this.#draft.partsOf(onto, aspect).reduce((now, way) => sceneChoices.unsaid(now, way, choice), words)
+      : this.#draft.partsOf(onto, aspect).reduce((now, way) => sceneChoices.unsaid(now, way, choice, carried), words)
     if (left !== words) this.#writes(onto, left)
     this.#decided(carried, choice, !!aspect.names, false)
+    // The stop it stood at goes with it.
+    for (const stop of sceneChoices.stops(carried, choice, [])?.stops ?? []) this.#decided(carried, stop, false, false)
+  }
+
+  /** Stand an answer a page gives at one of its stops, and tell the entry in progress. */
+  #tunes(carried: string, onto: string, aspect: SceneAspect, choice: SceneChoice, stop: SceneChoice): void {
+    const words = this.#draft.written(onto) ?? ''
+    const now = this.#draft.partsOf(onto, aspect).reduce((said, way) => sceneChoices.tuned(said, way, carried, choice, stop), words)
+    if (now !== words) this.#writes(onto, now)
+    const stops = sceneChoices.stops(carried, choice, [])
+    if (!stops) return
+    const plain = stops.stops[stops.at]!.id
+    for (const one of stops.stops) if (one.id !== plain) this.#decided(carried, one, false, one.id === stop.id)
   }
 
   /** What an aspect's line opens with on a page: the way the page already
@@ -958,6 +990,7 @@ export class JournalSceneDrone extends Drone {
     this.#deciding?.close()
     this.#deciding = null
     this.#host?.removeAttribute('data-journal-choosing')
+    this.#pages?.about(null)
   }
 
   /** Tell the entry in progress a decision set down on its page: the

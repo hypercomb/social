@@ -11,8 +11,11 @@
 // from that record and know no answer by name. An answer the table does not
 // hold adds nothing.
 //
-//   burn       slant wave rag crisp   the burn line's own shape
-//              dead                   how much of the ember has gone out
+//   burn       tooth nick step round  the burn line's own shape, and the char
+//              run proud torn         along it (cigar-burn.ts says what each is)
+//              char sear relit
+//              crisp dead             how steady its thread of fire is, and how
+//                                     much of the ember has gone out
 //   light      soot flare             how far the char reaches and how wide the
 //                                     fire opens, x today's
 //              smudge patch toast     soot smeared on, one burnt side, a neat ring
@@ -28,6 +31,15 @@
 //                                     dulled under nought
 //   minutes                           how much of what can burn has burned
 //
+// AN ANSWER AT ONE OF ITS STOPS (D-56, journal/choices/choice-tuning.json: a
+// canoe caught early, one that ran right down). A stop's row says only what it
+// changes of its answer's, and is read over it. An entry holds the answer and
+// its stop; the two together are the stop, never the sum of both.
+//
+// NO TWO BURN ALIKE. `seed` is the entry's own whole second (the word `when`)
+// with how it burned: the same entry burns the same on every device, and a
+// stop moves nothing but how much. Nobody saying when, it is one seed for all.
+//
 // SEVERAL ANSWERS. Within one word, every answer pulls from the plain value
 // and the furthest pull each way counts once: canoed and wavy is both,
 // tight and loose meet in the middle. Between words the numbers that are
@@ -38,6 +50,7 @@
 import type { DecorValue } from '../../kit/decor.js'
 import { foldValue } from '../../../cigar/cigar-words.js'
 import { choiceGroupKey, choiceLabelKey, starterValueOf } from '../../../journal/choices/choice-list.js'
+import { tunedAnswer } from '../../../journal/choices/choice-tuning.js'
 import { RATINGS_DRAFT_PREFIX, markOf } from '../../../journal/marks/rating-marks.js'
 import { journalWordsEverywhere } from '../../../journal/words/journal-words.js'
 import { MOMENT_STARTER } from '../../../experience/moment-words.js'
@@ -49,7 +62,8 @@ export type CigarCut = 'straight' | 'v-cut' | 'punch' | 'pierce'
 
 /** A cigar nobody has told anything about: today's, in every number. */
 const PLAIN = {
-  slant: 0, wave: 0, rag: 0, crisp: 0, dead: 0,
+  run: 0, proud: 0, step: 0, round: 0, torn: 0, relit: 0, crisp: 0, dead: 0,
+  tooth: 1, nick: 1, char: 1, sear: 1,
   smudge: 0, patch: 0, toast: 0,
   dark: 0, deep: 0, air: 0, warm: 0, dim: 0, gilt: 0,
   soot: 1, flare: 1, much: 1, wide: 1, thick: 1, ember: 1,
@@ -59,7 +73,7 @@ const AMOUNTS = Object.keys(PLAIN) as Amount[]
 
 /** The most any of them comes to, however many answers pull one way. */
 const LEAST: Partial<Record<Amount, number>> = { dark: -1, deep: -1, warm: -1, gilt: -1, soot: 0.3, much: 0.3, wide: 0.35, thick: 0.4, ember: 0.35 }
-const MOST: Partial<Record<Amount, number>> = { soot: 3, flare: 1.8, much: 1.8, wide: 2.2, thick: 2, ember: 2 }
+const MOST: Partial<Record<Amount, number>> = { soot: 3, run: 5, step: 0.9, relit: 3, tooth: 3, nick: 3, char: 2.5, sear: 3, flare: 1.8, much: 1.8, wide: 2.2, thick: 2, ember: 2 }
 
 /** Everything an entry tells of the cigar, as numbers. */
 export type CigarTold = Readonly<Record<Amount, number>> & {
@@ -68,11 +82,18 @@ export type CigarTold = Readonly<Record<Amount, number>> & {
   readonly hues: readonly string[]
   /** How much of what can burn has burned, 0 to 1; null where nobody says. */
   readonly burnt: number | null
+  /** Where every tooth of its burn is: this entry's own. */
+  readonly seed: number
   /** The maker's name, for its band; '' for the house's own. */
   readonly maker: string
 }
 
-export const CIGAR_UNTOLD: CigarTold = Object.freeze({ ...PLAIN, cut: '', hues: Object.freeze([]), burnt: null, maker: '' })
+/** When the entry was, in whole seconds, as its pages say it: what makes its burn its own. */
+export const CIGAR_WHEN_WORD = 'when'
+/** The seed of a burn nobody says the when of. */
+const SEED = 1959
+
+export const CIGAR_UNTOLD: CigarTold = Object.freeze({ ...PLAIN, cut: '', hues: Object.freeze([]), burnt: null, seed: SEED, maker: '' })
 
 type Row = Readonly<Partial<Record<Amount, number>>> & { readonly cut?: string; readonly hue?: string; readonly like?: string }
 type Rows = Readonly<Record<string, Row>>
@@ -87,7 +108,16 @@ export const rowOf = (word: string, id: string): Row | undefined => {
   const rows = WORDS[word]
   if (!rows || !Object.hasOwn(rows, id)) return undefined
   const { like, ...row } = rows[id]!
+  const answer = tunedAnswer(word, id)
+  if (answer && answer !== id) return { ...rowOf(word, answer), ...row }
   return like ? { ...row, ...KINDS[like] } : row
+}
+
+/** One number for a run of numbers and letters. */
+function seedOf(...said: readonly unknown[]): number {
+  let h = 0x811c9dc5
+  for (const char of said.join('|')) h = Math.imul(h ^ char.codePointAt(0)!, 0x01000193)
+  return (h ^ (h >>> 15)) >>> 0
 }
 
 /** The id of `ids` an answer names: the id itself, or its label in any
@@ -100,19 +130,18 @@ function named(ids: Iterable<string>, answer: string, key: (id: string) => strin
   return all.find(id => journalWordsEverywhere(key(id)).some(way => foldValue(way) === fold)) ?? ''
 }
 
-/** The row an answer stands for, however it was written. A flavour stands
- *  for its family; a family's own name does too. */
-function readAnswer(word: string, answer: string): Row | undefined {
+/** The row's id an answer stands for, however it was written. A flavour
+ *  stands for its family; a family's own name does too. */
+function readAnswer(word: string, answer: string): string {
   const label = (id: string): string => choiceLabelKey(word, id as never)
   if (word === 'flavour') {
     const family = flavourOf(answer).family
       || FLAVOR_INDEX.get(named(FLAVOR_INDEX.keys(), answer, label))?.category.id
       || named(Object.keys(WORDS[word]!), answer, id => choiceGroupKey(word, id as never))
-    return family ? rowOf(word, family) : undefined
+    return family && rowOf(word, family) ? family : ''
   }
   const said = word === 'moment' ? starterValueOf(MOMENT_STARTER, answer)?.id ?? answer : answer
-  const id = named(Object.keys(WORDS[word] ?? {}), said, label)
-  return id ? rowOf(word, id) : undefined
+  return named(Object.keys(WORDS[word] ?? {}), said, label)
 }
 
 /** How much has burned after so many minutes: along the table's points. */
@@ -136,6 +165,8 @@ function burntAfter(values: readonly DecorValue[]): number | null {
 export function cigarTold(read: (word: string) => readonly DecorValue[], rows: readonly string[] = [], maker = ''): CigarTold {
   const all = { ...PLAIN } as Record<Amount, number>
   let cut = ''
+  let seed = SEED
+  const when = read(CIGAR_WHEN_WORD).at(-1)
   const hues: string[] = []
 
   /** Lay one word's answers over what the others said. */
@@ -155,8 +186,12 @@ export function cigarTold(read: (word: string) => readonly DecorValue[], rows: r
 
   for (const word of CIGAR_TOLD_WORDS) {
     const answers: Row[] = []
-    for (const value of read(word)) {
-      const row = typeof value === 'string' && word in WORDS ? readAnswer(word, value) : undefined
+    const ids = read(word).flatMap(value => (typeof value === 'string' && word in WORDS && readAnswer(word, value)) || [])
+    // An answer said with one of its stops is that stop.
+    const said = ids.filter(id => tunedAnswer(word, id) !== id || !ids.some(other => other !== id && tunedAnswer(word, other) === id))
+    if (word === 'burn' && (said.length || when !== undefined)) seed = seedOf(when ?? SEED, ...new Set(said.map(id => tunedAnswer(word, id) || id)))
+    for (const id of said) {
+      const row = rowOf(word, id)
       if (!row) continue
       answers.push(row)
       if (row.cut) cut = row.cut
@@ -177,7 +212,7 @@ export function cigarTold(read: (word: string) => readonly DecorValue[], rows: r
   for (const amount of AMOUNTS) {
     all[amount] = Math.max(LEAST[amount] ?? 0, Math.min(MOST[amount] ?? 1, all[amount]))
   }
-  return Object.freeze({ ...all, cut: cut as CigarCut | '', hues: Object.freeze(hues), burnt: burntAfter(read('minutes')), maker })
+  return Object.freeze({ ...all, cut: cut as CigarCut | '', hues: Object.freeze(hues), burnt: burntAfter(read('minutes')), seed, maker })
 }
 
 /** Whether a word of the entry is one of the marks. */

@@ -126,6 +126,8 @@ export interface EntryCreateRequest {
   readonly journal: readonly string[]
   /** The cigar as the participant wrote it or chose it, when they have. */
   readonly cigar?: CigarWords
+  /** The second it was begun, where that was before the press. */
+  readonly when?: number
 }
 
 /** Entries made elsewhere, to keep as they are (W1-08 `bring`): every one on one press. */
@@ -424,8 +426,8 @@ export function createEntry(request: EntryCreateRequest, deps: EntryCreateDeps =
   const pressed = readPress(request?.press, (deps.now ?? Date.now)())
   if (pressed !== 'fresh') return Promise.resolve(refused('press'))
   spend(request.press)
-  const { press: at, journal, cigar } = request
-  return inTurn(() => make({ press: at, journal, ...(cigar !== undefined ? { cigar } : {}) }, deps)).catch(error => refused('commit', { error }))
+  const { press: at, journal, cigar, when } = request
+  return inTurn(() => make({ press: at, journal, ...(cigar !== undefined ? { cigar } : {}), ...(when !== undefined ? { when } : {}) }, deps)).catch(error => refused('commit', { error }))
 }
 
 /**
@@ -507,7 +509,7 @@ async function make(request: MakeRequest, deps: EntryCreateDeps): Promise<EntryC
     brought = { sig: read.sig, bytes: entry.bytes, journal: read.journal, atoms, record, ...(row ? { row } : {}) }
   }
 
-  const when = brought ? brought.journal.when : Math.floor(request.press.at / 1000)
+  const when = brought ? brought.journal.when : request.when ?? Math.floor(request.press.at / 1000)
   if (!Number.isSafeInteger(when) || when < 0 || when > JOURNAL_LIMITS.when) return refused('entry')
 
   // The first document and the name it gives; a minted one is drawn again while its name is taken.

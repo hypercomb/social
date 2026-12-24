@@ -37,10 +37,7 @@
 // at another size, the held plume is carried with the ember (`step` answers
 // that it moved), so it never stays behind over what the cigar has left.
 //
-// STANDING ALONE (`up`). A cigar in a shallow band of its own has no header to
-// cross: its smoke climbs from the ember, turns back and curls over the
-// cigar's own length, never higher than `SMOKE_UP.most` above the ember and
-// never far past the lit end.
+// A cigar standing alone smokes in sheets instead (cigar-veil.ts).
 //
 // IN STRANDS. Every mote belongs to one of a few strands, and each strand has
 // its own colour and thickness, given by whoever draws it: a smoke that tasted
@@ -97,23 +94,6 @@ export const CIGAR_SMOKE = Object.freeze({
    *  dark ground the same plume measured 2.8 at most, so the header holds
    *  4.2:1 or better there, not the bare 3:1 this bound allows. */
   overlap: 3.7,
-} as const)
-
-/** How it moves standing alone, in centimetres of cigar and seconds. */
-export const SMOKE_UP = Object.freeze({
-  /** How fast it leaves the ember, and how high the lane it curls in runs. */
-  rise: 2.3,
-  lane: 1.45,
-  /** How hard it is held to that lane. */
-  hold: 0.55,
-  /** The highest a mote's middle is ever above the ember, and the furthest
-   *  past the lit end it is ever carried. */
-  most: 3.1,
-  past: 0.7,
-  /** How much a mote widens each second. */
-  widens: 0.27,
-  /** Motes a second, beside the header's: a shorter way, as thick a line. */
-  rate: 1.3,
 } as const)
 
 /** The strands motes are dealt to in turn. */
@@ -215,9 +195,6 @@ export class CigarSmoke {
   #heldAt: { x: number; y: number; z: number; unit: number } | null = null
   /** What is told of it; the artifact eases these numbers in place. */
   readonly told: SmokeTold = { much: 1, wide: 1, tints: 1 }
-  /** Standing alone, it curls back this far, in centimetres of cigar along
-   *  the world's x and z; null beside a header. */
-  up: { x: number; z: number } | null = null
   /** One mote, written again for each it hands out. */
   readonly #mote = { x: 0, y: 0, z: 0, size: 0, spin: 0, alpha: 0, strand: 0 }
 
@@ -300,10 +277,6 @@ export class CigarSmoke {
     this.#body[i]! *= wide
     if (wide > 1) this.#x[i]! += (this.#x[i]! - from.x) * (wide - 1) * 3
     this.#z[i]! += this.#aside(i) * 0.3 * unit
-    if (this.up) {
-      this.#rise[i] = SMOKE_UP.rise * (0.85 + (this.#rise[i]! / CIGAR_SMOKE.rise - 0.85) * 0.6)
-      this.#floor[i] = from.y - 0.1 * unit
-    }
   }
 
   /**
@@ -317,8 +290,7 @@ export class CigarSmoke {
   step(dt: number, time: number, from: SmokePoint, unit: number, breath: number): boolean {
     const u = unit || 1
     if (this.#held) return this.#follow(from, u)
-    const up = this.up
-    const reach = up ? SMOKE_UP.rate : reachOf(u)
+    const reach = reachOf(u)
     const draft = CIGAR_SMOKE.draft * reach
     this.#owed += (CIGAR_SMOKE.rate + (CIGAR_SMOKE.rateDraw - CIGAR_SMOKE.rate) * breath) * reach * this.told.much * dt
     while (this.#owed >= 1) {
@@ -329,7 +301,6 @@ export class CigarSmoke {
       if (this.#age[i] < 0) continue
       const a = (this.#age[i] += dt)
       if (a >= this.#life[i]) { this.#age[i] = -1; continue }
-      if (up) { this.#curl(i, a, dt, time, from, u, up); continue }
       // Every mote reads the same slow field, so neighbours move together and
       // the smoke holds as a ribbon; the field grows the further it has
       // travelled, which is where a ribbon wanders and then tears.
@@ -349,27 +320,6 @@ export class CigarSmoke {
       this.#z[i] += swayZ * u * dt
     }
     return true
-  }
-
-  /** Standing alone: up from the ember, back over the cigar, curling. */
-  #curl(i: number, a: number, dt: number, time: number, from: SmokePoint, u: number, back: { x: number; z: number }): void {
-    const aside = this.#aside(i)
-    const x = (this.#x[i]! - from.x) / u, y = (this.#y[i]! - from.y) / u
-    const turned = 1 - Math.exp(-a / 1.1)
-    // Neighbours read one field, so they roll together; each strand rolls a
-    // little after the last.
-    // No two motes keep quite one pace, and a thin thread keeps closer.
-    const loose = Math.sin(this.#spin[i]!) * Math.min(1, this.told.wide)
-    const roll = 1.25 * x + 0.5 * y + 1.5 * time + aside * 1.4 + loose * 0.5
-    const curl = turned * Math.min(1.05, 0.25 + 0.14 * Math.abs(x))
-    const pace = turned * (1 + 0.28 * loose) / (CIGAR_SMOKE.life * 0.85)
-    const lane = SMOKE_UP.lane + aside * 0.6 + 0.3 * Math.sin(0.55 * x + 0.4 * time) + turned * loose * 0.35
-    // Never far past the lit end, whichever way round the cigar was turned.
-    const way = back.x > 0 ? -1 : 1, past = way * (this.#x[i]! + (back.x * pace + curl * Math.cos(roll)) * u * dt - from.x)
-    this.#x[i] = from.x + way * Math.min(SMOKE_UP.past * u, past)
-    this.#z[i]! += (back.z * pace + curl * 0.3 * Math.sin(roll * 0.7)) * u * dt
-    const vy = this.#rise[i]! * Math.exp(-a * 0.8) + turned * (curl * Math.sin(roll) - SMOKE_UP.hold * (y - lane))
-    this.#y[i] = Math.max(this.#floor[i]!, Math.min(from.y + SMOKE_UP.most * u, this.#y[i]! + vy * u * dt))
   }
 
   /** Held: carry every mote, its height of leaving and its floor with the
@@ -400,7 +350,7 @@ export class CigarSmoke {
    *  handed out is one, written again each time: read it, never keep it. */
   each(unit: number, visit: (index: number, mote: SmokeMote) => void): void {
     const u = unit || 1
-    const widens = (this.up ? SMOKE_UP.widens : 0.66) * this.told.wide
+    const widens = 0.66 * this.told.wide
     for (let i = 0; i < this.capacity; i++) {
       const a = this.#age[i]
       if (a < 0) continue

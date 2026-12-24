@@ -59,6 +59,7 @@
 import type * as P from '@pixi/3d'
 import type { Texture } from 'pixi.js'
 import { seeded } from '../kit/lathe.js'
+import { whole, type Spread } from '../kit/spread.js'
 import {
   LOOK, MAP_DATA, MATERIALS, MATERIAL_TINT, deepen, soften, toNumber,
   type Hex, type MaterialName, type Tier,
@@ -331,7 +332,10 @@ function wrapNoise(size: number, cellsX: number, cellsY: number, random: () => n
 
 /** Noise at several scales, each finer one half as strong: a cloud, a
  *  mottle, the lie of a sheet. Levels from 0 to 1. */
-function wrapCloud(size: number, cells: number, octaves: number, random: () => number, stretch: readonly [number, number] = [1, 1]): Float32Array {
+const wrapCloud = (size: number, cells: number, octaves: number, random: () => number, stretch?: readonly [number, number]): Float32Array =>
+  whole(spreadCloud(size, cells, octaves, random, stretch))
+
+function* spreadCloud(size: number, cells: number, octaves: number, random: () => number, stretch: readonly [number, number] = [1, 1]): Spread<Float32Array> {
   const out = new Float32Array(size * size)
   let weight = 1, total = 0
   for (let octave = 0; octave < octaves; octave++) {
@@ -340,6 +344,7 @@ function wrapCloud(size: number, cells: number, octaves: number, random: () => n
     for (let i = 0; i < out.length; i++) out[i] += layer[i] * weight
     total += weight
     weight /= 2
+    yield
   }
   for (let i = 0; i < out.length; i++) out[i] /= total
   return out
@@ -407,40 +412,45 @@ const lerp = (a: Rgb, b: Rgb, t: number, out: number[]): number[] => {
 
 const tintsOf = (name: MaterialName): Record<string, string> => MATERIAL_TINT[name]
 
+/** The leaf, some rows at a time. */
+function* spreadLeaf(size: number, tint: string, random: () => number): Spread<MaterialMaps> {
+  const base = tintsOf('leaf')[tint]
+  const dark = rgbOf(deepen(base, 0.3, LOOK)), light = rgbOf(soften(base, 0.1, LOOK)), vein = rgbOf(soften(base, 0.26, LOOK))
+  const patches = yield* spreadCloud(size, 3, 4, random)
+  const fibre = wrapNoise(size, 5, 64, random)
+  yield
+  const net = yield* spreadCloud(size, 9, 2, random)
+  const warp = yield* spreadCloud(size, 2, 3, random)
+  const albedo = new Uint8Array(size * size * 4), relief = new Float32Array(size * size)
+  const c: number[] = [0, 0, 0]
+  for (let y = 0; y < size; y++) {
+    if (!(y % 8)) yield
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x, u = x / size, v = y / size
+      const wobble = 0.14 * (warp[i] - 0.5)
+      const main = onLine(u, v, 2, 1, wobble, 0.018)
+      const fine = onLine(u, v, 5, 3, wobble * 2, 0.008)
+      const walls = 1 - smooth(0, 0.06, Math.abs(net[i] - 0.5))
+      lerp(dark, light, smooth(0.2, 0.8, patches[i]), c)
+      const grain = (fibre[i] - 0.5) * 0.22
+      const towardVein = clamp01(main * 0.6 + fine * 0.3 + walls * 0.14)
+      put(albedo, i,
+        (c[0] + (vein[0] - c[0]) * towardVein) * (1 + grain),
+        (c[1] + (vein[1] - c[1]) * towardVein) * (1 + grain),
+        (c[2] + (vein[2] - c[2]) * towardVein) * (1 + grain))
+      relief[i] = clamp01(0.42 + main * 0.4 + fine * 0.16 + walls * 0.1 + grain * 0.5 + (patches[i] - 0.5) * 0.12)
+    }
+  }
+  return { size, albedo, relief }
+}
+
 const PAINTERS: Readonly<Partial<Record<MaterialName, Painter>>> = {
   // A cured leaf: patches darker where the oil sits and lighter where it
   // dried, fibre leaning one way, a net of fine cells between the veins, and
   // the veins themselves raised and paler. Taken all together it is the
   // wrapper's own shade: the dark patches weigh as much as the light ones
   // and the veins, so a habano reads as a habano and not as the next lighter.
-  leaf(size, tint, random) {
-    const base = tintsOf('leaf')[tint]
-    const dark = rgbOf(deepen(base, 0.3, LOOK)), light = rgbOf(soften(base, 0.1, LOOK)), vein = rgbOf(soften(base, 0.26, LOOK))
-    const patches = wrapCloud(size, 3, 4, random)
-    const fibre = wrapNoise(size, 5, 64, random)
-    const net = wrapCloud(size, 9, 2, random)
-    const warp = wrapCloud(size, 2, 3, random)
-    const albedo = new Uint8Array(size * size * 4), relief = new Float32Array(size * size)
-    const c: number[] = [0, 0, 0]
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const i = y * size + x, u = x / size, v = y / size
-        const wobble = 0.14 * (warp[i] - 0.5)
-        const main = onLine(u, v, 2, 1, wobble, 0.018)
-        const fine = onLine(u, v, 5, 3, wobble * 2, 0.008)
-        const walls = 1 - smooth(0, 0.06, Math.abs(net[i] - 0.5))
-        lerp(dark, light, smooth(0.2, 0.8, patches[i]), c)
-        const grain = (fibre[i] - 0.5) * 0.22
-        const towardVein = clamp01(main * 0.6 + fine * 0.3 + walls * 0.14)
-        put(albedo, i,
-          (c[0] + (vein[0] - c[0]) * towardVein) * (1 + grain),
-          (c[1] + (vein[1] - c[1]) * towardVein) * (1 + grain),
-          (c[2] + (vein[2] - c[2]) * towardVein) * (1 + grain))
-        relief[i] = clamp01(0.42 + main * 0.4 + fine * 0.16 + walls * 0.1 + grain * 0.5 + (patches[i] - 0.5) * 0.12)
-      }
-    }
-    return { size, albedo, relief }
-  },
+  leaf: (size, tint, random) => whole(spreadLeaf(size, tint, random)),
 
   // A sheet: its fibre unevenly laid, a few long strands, and the tooth of
   // its surface. Mixed only toward the fibre tint, so nothing on it is
@@ -555,26 +565,32 @@ const PAINTERS: Readonly<Partial<Record<MaterialName, Painter>>> = {
  * `makeMaterial` uploads. Glass and ink are not painted and answer null.
  */
 export function paintMaterialMaps(name: MaterialName, options: { readonly tint?: string; readonly size?: number; readonly seed?: number } = {}): MaterialMaps | null {
-  const painter = PAINTERS[name]
-  if (!painter) return null
-  const size = Math.max(4, 2 ** Math.round(Math.log2(Math.max(4, options.size ?? MATERIAL_MAP_SIZE.high))))
-  return painter(size, materialTint(name, options.tint), seeded(options.seed ?? 1959))
+  return PAINTERS[name]?.(mapSize(options.size), materialTint(name, options.tint), seeded(options.seed ?? 1959)) ?? null
 }
+
+const mapSize = (size: number = MATERIAL_MAP_SIZE.high): number => Math.max(4, 2 ** Math.round(Math.log2(Math.max(4, size))))
+
+/** The leaf's pictures as `paintMaterialMaps` has them, some rows at a time (kit/spread.ts). */
+export const spreadLeafMaps = (tint: string, size: number): Spread<MaterialMaps> => spreadLeaf(mapSize(size), materialTint('leaf', tint), seeded(1959))
 
 /**
  * A relief as a normal map, tiling as the relief does: the slope each way,
  * `strength` steep, pointing out of the surface. Green is up, as glTF
  * reads it. These are numbers, not colour.
  */
-export function reliefToNormalMap(relief: Float32Array, size: number, strength: number): Uint8Array {
+export const reliefToNormalMap = (relief: Float32Array, size: number, strength: number): Uint8Array => whole(spreadNormalMap(relief, size, strength))
+
+/** The same, some rows at a time (kit/spread.ts). */
+export function* spreadNormalMap(relief: Float32Array, size: number, strength: number): Spread<Uint8Array> {
   const out = new Uint8Array(size * size * 4)
   for (let y = 0; y < size; y++) {
+    if (!(y % 16)) yield
     const up = ((y + size - 1) % size) * size, down = ((y + 1) % size) * size
     for (let x = 0; x < size; x++) {
       const left = (x + size - 1) % size, right = (x + 1) % size
       const dx = (relief[y * size + right] - relief[y * size + left]) * strength
       const dy = (relief[down + x] - relief[up + x]) * strength
-      const length = Math.hypot(dx, dy, 1)
+      const length = Math.sqrt(dx * dx + dy * dy + 1)
       const at = (y * size + x) * 4
       out[at] = Math.round((-dx / length * 0.5 + 0.5) * 255)
       out[at + 1] = Math.round((-dy / length * 0.5 + 0.5) * 255)

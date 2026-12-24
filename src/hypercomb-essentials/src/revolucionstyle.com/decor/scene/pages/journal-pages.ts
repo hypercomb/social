@@ -20,7 +20,9 @@
 //
 // Over the strip stands the cigar of the entry in sight, live (D-54,
 // pages-smoke.ts): it follows what that entry says as it is said, and the
-// next one's as the strip is swiped.
+// next one's as the strip is swiped. Pressed, it comes forward to fill the
+// surface with that entry's story beside it (D-57, pages-close.ts); the pages
+// wait under it as they were.
 //
 // Which of Chat and App, and whose entries, are sticky (pages-keep.ts).
 //
@@ -35,7 +37,11 @@
 // has a model of their own, what they type is read by it (`PagesRoom.hear`).
 
 import { WritingAids, glyphPicture, type WritingAid, type WritingGlyphPart } from '../writing/writing-aids.js'
+import { tunedTo } from '../../../journal/choices/choice-tuning.js'
+import { answerRuler, type AnswerRuler, type RulerStop } from '../../kit/picker-panel/answer-ruler.js'
 import { sceneSheet } from '../scene-host.js'
+import { PagesClose, type CloseStep } from './pages-close.js'
+import { journeyOf, journeyWord } from './pages-journey.js'
 import { keepStanding, standingKept, standingNow } from './pages-keep.js'
 import {
   ADD_WAYS, PAGES_SHOWS, interviewNext, pageLines, pageSays, withStory,
@@ -44,7 +50,7 @@ import {
 import { inkLabel, inkLines } from './pages-ink.js'
 import { PAGES_ATTRIBUTE, PAGES_CLASS as C, PAGES_CSS } from './pages-sheet.js'
 import { PagesSmoke, type PagesSmokeMaking } from './pages-smoke.js'
-import { UNTOLD, toldOf, toldSaid, type Told } from './pages-told.js'
+import { UNTOLD, answerOf, toldOf, toldSaid, type Told } from './pages-told.js'
 import { pagesQuestion, pagesWord as say, type PagesWord } from './pages-words.js'
 
 /** One answer a thing offers. */
@@ -203,6 +209,10 @@ export interface PagesRoom {
   open(name: string): void
   /** Write one answer of a thing, or take it off. */
   choose(name: string, choice: PagesChoice, on: boolean): void
+  /** The stops one answer of a thing comes in, and which of them its line (`held`) says; null for one that comes in none (D-56). */
+  stops?(name: string, answer: string, held: readonly string[]): { readonly stops: readonly RulerStop[]; readonly at: number } | null
+  /** Stand an answer the page gives at one of its stops. */
+  tune?(name: string, answer: string, stop: RulerStop): void
   /** Whether the participant may write here. */
   readonly writes: boolean
   /** Whether the frame has a way out in its corner. */
@@ -237,6 +247,20 @@ function press(part: string, text: string | undefined, act: (event: MouseEvent) 
   return button
 }
 
+/** The entry in sight, whole, for its close-up. */
+interface InSight {
+  readonly title: string
+  /** Who and when. */
+  readonly note: string
+  readonly words: string
+  readonly marks: PagesKept['marks']
+  readonly pictures: readonly string[]
+  readonly picture?: PagesRoom['picture']
+  /** It is still being read. */
+  readonly busy?: boolean
+}
+const UNREAD: InSight = { title: '', note: '', words: '', marks: null, pictures: [] }
+
 /** A leaf of the strip. */
 interface Leaf {
   readonly key: string
@@ -245,6 +269,8 @@ interface Leaf {
 }
 
 const LEAF_ADD = 'add'
+/** How long the strip has stood still when it is at rest, in milliseconds. */
+const STRIP_RESTS = 140
 const LEAF_PAGE = 'page'
 const LEAF_GONE = 'gone'
 const LEAF_WAITING = 'waiting'
@@ -264,6 +290,9 @@ export class JournalPages {
   #now = ''
   /** The strip is on its way there by itself: what it passes is not chosen. */
   #aim = ''
+  /** Set while the strip moves; and whether the cigar is owed the leaf it rests on. */
+  #moving: ReturnType<typeof setTimeout> | undefined
+  #dim = false
   #moved = false
   /** What each written leaf does when the page's words or marks change. */
   readonly #hears = new Map<string, () => void>()
@@ -282,12 +311,21 @@ export class JournalPages {
   readonly #smoke: PagesSmoke | null
   /** What each entry that was read says, by its leaf; null where it could not be read. */
   readonly #tells = new Map<string, Told | null>()
+  /** The same entries whole, for their close-up. */
+  readonly #reads = new Map<string, InSight>()
+  /** The close-up, while it is up; and its rulers, each by the answer it is of. */
+  #close: PagesClose | null = null
+  readonly #rulers = new Map<string, AnswerRuler>()
+  /** An answer whose ruler is being moved: it is seen there before it is kept. */
+  #trying: { readonly name: string; readonly answer: string; readonly stop: string } | null = null
   /** Each picture shown, once read. */
   readonly #pictures = new Map<string, Promise<string | null>>()
   // The chat, for as long as the journal is up.
   readonly #said: { by: 'journal' | 'you'; text: string }[] = []
   readonly #passed = new Set<string>()
   #about: PagesThing | null = null
+  /** The chat has turned the cigar to what it asks about. */
+  #facing = false
   /** The chat is asking about an entry; until then it says how to begin. */
   #asking = false
   #chatDrawn: (() => void) | null = null
@@ -304,14 +342,24 @@ export class JournalPages {
     this.#strip = make('div', 'strip')
     this.#foot = make('div', 'foot')
     this.#body.append(this.#strip)
-    this.#smoke = room.smoke ? new PagesSmoke(room.host, root, room.smoke, (called, told) =>
-      [called, ...toldSaid(told, count => say('waiting.minutes', { count }))].join(', ')) : null
+    this.#smoke = room.smoke ? new PagesSmoke(room.host, root, room.smoke, {
+      label: (called, told) => [called, ...toldSaid(told, count => say('waiting.minutes', { count }))].join(', '),
+      near: say('near'),
+    }) : null
     root.append(this.#top, ...(this.#smoke ? [this.#smoke.node] : []), this.#body, this.#foot)
+    if (this.#smoke) {
+      this.#smoke.onNear = () => this.comeNear()
+      this.#smoke.onGone = () => { this.#close?.close(true); short.remove() }
+    }
+    // On a surface too short for the band, the close-up is still one press away.
+    const short = press('short', undefined, () => this.comeNear(), { 'aria-label': say('near'), 'aria-haspopup': 'dialog' })
+    if (this.#smoke) root.append(short)
     // A press on this layer is never the room's beneath it.
     for (const type of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'touchstart', 'touchmove'] as const) {
       root.addEventListener(type, event => event.stopPropagation(), { passive: true })
     }
-    this.#strip.onscroll = () => this.#swiped()
+    this.#strip.onscroll = () => { this.#moves(); this.#swiped() }
+    this.#strip.addEventListener('scrollend', () => this.#settled(), { passive: true })
     for (const type of ['scrollend', 'pointerdown', 'wheel'] as const) this.#strip.addEventListener(type, () => { this.#aim = '' }, { passive: true })
     room.host.appendChild(root)
     room.host.setAttribute(PAGES_ATTRIBUTE, '')
@@ -326,6 +374,7 @@ export class JournalPages {
     void room.ready.catch(() => undefined).then(() => {
       this.#ready = true
       if (!root.isConnected) return
+      short.append(glyphPicture(room.things().find(one => one.names)?.glyph, ''))
       this.#smoke?.begin()
       this.#told()
       this.#chatDrawn?.()
@@ -345,11 +394,30 @@ export class JournalPages {
 
   /** One step back: the pen down, else to where an entry is added. False where that already stands. */
   back(): boolean {
+    if (this.#close) { this.#close.close(); return true }
     if (this.#editing) { this.#editing.done(); return true }
     const home = this.#leaves[0]?.key
     if (!home || this.#now === home || this.#room.fixed?.()) return false
     this.#go(home)
     return true
+  }
+
+  /** The close-up is up. */
+  get near(): boolean { return !!this.#close }
+
+  /** Something is being chosen for a thing, or no more: what stands over the pages is turned to where it shows. */
+  about(name: string | null): void {
+    if (name === null) this.#trying = null
+    const word = name === null ? null : journeyWord(name)
+    if (this.#close) this.#close.about(word)
+    else this.#smoke?.face(word)
+    this.#light()
+  }
+
+  /** An answer is being moved along its stops; `stop` null: no more, what the page says stands. */
+  tries(name: string, answer: string, stop: string | null): void {
+    this.#trying = stop === null ? null : { name, answer: answerOf(name, answer), stop }
+    this.#light()
   }
 
   /** Another level is about to lie over these views: the pen is put down, and
@@ -360,6 +428,7 @@ export class JournalPages {
    *  over it here (move a line, Done); its icons are the Icons view's. */
   edit(opening?: string): void {
     if (!this.#room.writes || !this.#ready || this.#editing) return
+    this.#close?.close(true)
     this.#wanted = true
     this.#lay()
     this.#go('page', true)
@@ -427,7 +496,9 @@ export class JournalPages {
 
   /** Take the views down; what was being typed is kept. */
   drop(): void {
+    clearTimeout(this.#moving)
     this.#editing?.done()
+    this.#close?.close(true)
     this.#smoke?.drop()
     for (const off of this.#unwatch) off?.()
     this.#hears.clear()
@@ -441,6 +512,7 @@ export class JournalPages {
   #told(): void {
     this.#lay()
     for (const hear of this.#hears.values()) hear()
+    this.#close?.draw()
   }
 
   // ── the strip ───────────────────────────────────────────────────────
@@ -487,7 +559,7 @@ export class JournalPages {
       const was = this.#leaves.findIndex(one => one.key === this.#now)
       this.#leaves = next
       const keys = new Set(next.map(one => one.key))
-      for (const [key, node] of this.#nodes) if (!keys.has(key)) { node.remove(); this.#nodes.delete(key); this.#hears.delete(key); this.#tells.delete(key) }
+      for (const [key, node] of this.#nodes) if (!keys.has(key)) { node.remove(); this.#nodes.delete(key); this.#hears.delete(key); this.#tells.delete(key); this.#reads.delete(key) }
       next.forEach(({ key }, at) => {
         let node = this.#nodes.get(key)
         if (!node) this.#nodes.set(key, node = make('section', 'view', undefined, { 'data-leaf': key.split('/')[0]! }))
@@ -507,10 +579,24 @@ export class JournalPages {
     if (!node) return
     if (moved) this.#moved = true
     this.#now = key
-    this.#stand()
     const calm = still || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (!calm && Math.abs(this.#strip.scrollLeft - node.offsetLeft) > 1) this.#moves()
+    this.#stand()
     this.#aim = calm ? '' : key
     this.#strip.scrollTo?.({ left: node.offsetLeft, behavior: calm ? 'instant' : 'smooth' })
+  }
+
+  /** The strip moves: the cigar over it waits for the leaf it comes to rest on. */
+  #moves(): void {
+    clearTimeout(this.#moving)
+    this.#moving = setTimeout(() => this.#settled(), STRIP_RESTS)
+  }
+
+  #settled(): void {
+    if (this.#moving === undefined) return
+    clearTimeout(this.#moving)
+    this.#moving = undefined
+    if (this.#dim) { this.#dim = false; this.#light() }
   }
 
   /** The strip was swiped: the leaf most in sight is the one shown. */
@@ -573,26 +659,126 @@ export class JournalPages {
     }
   }
 
+  #unface(): void {
+    if (!this.#facing) return
+    this.#facing = false
+    this.about(null)
+  }
+
   /** The cigar over the pages is the one of the entry in sight. */
   #light(): void {
     if (!this.#smoke) return
+    if (this.#moving !== undefined) { this.#dim = true; return }
     const now = this.#now
+    if (this.#facing && (now !== LEAF_ADD || this.#standing.add !== 'chat')) { this.#unface(); return }
     if (now === LEAF_ADD || now === LEAF_PAGE) {
-      if (this.#ready) this.#smoke.show(toldOf(this.#room.words(), this.#room.things(), this.#room.kept?.().held, true))
+      if (!this.#ready) return
+      const told = toldOf(this.#room.words(), this.#room.things(), this.#room.kept?.().held, true), trying = this.#trying
+      const said = trying && told.get(trying.name)?.filter((one): one is string => typeof one === 'string')
+      this.#smoke.show(said?.includes(trying!.answer) ? new Map([...told, [trying!.name, tunedTo(trying!.name, trying!.answer, trying!.stop, said)] as const]) : told)
       return
     }
-    // Still being read, the last one stays; where there is no entry, it is the plain cigar.
+    // Still being read, the last one stays over the strip; close up it would be read as this one's. Where there is no entry, it is the plain cigar.
     const entry = now.startsWith('mine/') || now.startsWith('all/')
     const told = this.#tells.get(now)
-    if (told !== undefined || !entry) this.#smoke.show(told ?? UNTOLD)
+    if (told !== undefined || !entry || this.#close) this.#smoke.show(told ?? UNTOLD)
   }
 
+  #leafOf(node: HTMLElement): string | undefined { return [...this.#nodes].find(([, one]) => one === node)?.[0] }
+
   /** What an entry on a leaf says, once it is read. */
-  #tell(node: HTMLElement, entry: { readonly words: string; readonly held?: Told } | null): void {
-    const leaf = [...this.#nodes].find(([, one]) => one === node)?.[0]
+  #tell(node: HTMLElement, entry: { readonly words: string; readonly held?: Told; readonly marks?: PagesKept['marks']; readonly pictures?: readonly string[]; readonly picture?: PagesRoom['picture'] } | null, title = '', note = ''): void {
+    const leaf = this.#leafOf(node)
     if (!leaf) return
     this.#tells.set(leaf, entry && toldOf(entry.words, this.#room.things(), entry.held))
-    if (leaf === this.#now) this.#light()
+    this.#reads.set(leaf, { title, note, words: entry?.words ?? '', marks: entry?.marks ?? null, pictures: entry?.pictures ?? [], ...(entry?.picture ? { picture: entry.picture } : {}) })
+    if (leaf !== this.#now) return
+    this.#light()
+    this.#close?.draw()
+  }
+
+  // ── close up ────────────────────────────────────────────────────────
+
+  /** The cigar in sight comes forward to fill the surface, and its entry's story with it. */
+  comeNear(): void {
+    if (this.#close || !this.#smoke?.stands || !this.#ready) return
+    this.#editing?.done()
+    this.#settled()
+    this.#close = new PagesClose({
+      root: this.#root, smoke: this.#smoke, called: say('near.called'), words: { out: say('near.out') },
+      steps: () => this.#steps(), paper: inside => this.#scroll(inside),
+      // A ruler still held is let go of with it: the cigar stands as the entry says.
+      closed: () => { this.#close = null; this.#rulers.clear(); this.#trying = null; this.#light() },
+    })
+    this.#light()
+  }
+
+  #steps(): CloseStep[] {
+    const now = this.#now, here = now === LEAF_ADD || now === LEAF_PAGE
+    const writes = here && this.#room.writes
+    const kept = here ? this.#room.kept?.() : undefined
+    const row = this.#mine?.find(one => one.open)
+    const seen: InSight = here
+      ? { title: '', note: row ? this.#where(row).filter(Boolean).join(' \u00b7 ') : '', words: this.#room.words(), marks: kept?.marks ?? null, pictures: kept?.pictures.sigs ?? [], picture: this.#room.picture }
+      : this.#reads.get(now) ?? UNREAD
+    const things = this.#room.things(), namer = things.find(one => one.names)?.name
+    const photo = this.#room.kept?.().pictures.name ?? ''
+    const steps = journeyOf(pageLines(seen.words, things), { ...(seen.marks ? { marks: seen.marks.name } : {}), pictures: !!seen.pictures.length && !!seen.picture })
+    const open = (name?: string): { press?: () => void } => writes && name ? { press: () => this.#room.open(name) } : {}
+    return steps.map((step): CloseStep => {
+      if (step.kind === 'whole') {
+        // One with no name is listed by its first line, which is a step of its own here.
+        const listed = seen.words.includes(seen.title) ? '' : seen.title
+        const blank = steps.length === 1 && !step.text && !listed && !seen.busy
+        // One nobody named goes by its day, never by a word for having no name.
+        const name = step.text || listed || (seen.busy ? '' : seen.note) || say('untitled'), note = name === seen.note ? '' : seen.note
+        return {
+          ...step, says: `${blank}/${name}/${note}`, ...open(namer),
+          inside: () => blank ? [make('span', 'invite', say(writes ? 'near.invite' : 'nothing'))]
+            : [make('span', 'name', name), ...(note ? [make('span', 'near-note', note)] : [])],
+        }
+      }
+      if (step.kind === 'thing') {
+        // The ruler under an answer says its stop, so the line does not.
+        const stops = writes ? step.answers.flatMap(answer => this.#room.stops?.(step.name, answer, step.answers)?.stops.filter(one => one.id !== answerOf(step.name, answer)) ?? []) : []
+        const answers = step.answers.filter(answer => !stops.some(one => one.id === answerOf(step.name, answer)))
+        return {
+          ...step, says: `${step.part}/${answers.join('/')}`, ...open(step.name),
+          inside: () => [inkLabel(step.part), ' ', make('em', '', answers.join(', '))],
+          ...(writes ? { under: this.#stops(step.name, step.answers, this.#rulers) } : {}),
+        }
+      }
+      if (step.kind === 'marks') return { ...step, says: JSON.stringify(seen.marks), ...open(step.name), inside: () => this.#rows(seen.marks!) }
+      return {
+        ...step, says: `${step.text}/${seen.pictures.join('/')}`,
+        inside: () => {
+          const prose = make('p', 'prose')
+          prose.append(...inkLines(step.text))
+          return [...(step.text ? [prose] : []), ...this.#shown({ name: photo, sigs: seen.pictures }, seen.picture, true)]
+        },
+      }
+    })
+  }
+
+  /** The rulers of the answers on a line that come in stops: the same one for the same answer, for as long as it is said. */
+  #stops(name: string, answers: readonly string[], held: Map<string, AnswerRuler>): HTMLElement[] {
+    const out: HTMLElement[] = []
+    for (const [key] of held) if (key.startsWith(`${name}/`) && !answers.some(answer => key === `${name}/${answerOf(name, answer)}`)) held.delete(key)
+    for (const answer of answers) {
+      const tuning = this.#room.stops?.(name, answer, answers)
+      if (!tuning) continue
+      const key = `${name}/${answerOf(name, answer)}`
+      let ruler = held.get(key)
+      if (!ruler) {
+        held.set(key, ruler = answerRuler({
+          host: this.#room.host, called: answer, ...tuning,
+          moving: stop => this.tries(name, answer, stop.id),
+          settled: stop => { this.#room.tune?.(name, answer, stop); this.tries(name, answer, null) },
+        }))
+      } else if (this.#trying?.name !== name) ruler.stand(tuning.at)
+      out.push(ruler.node)
+    }
+    return out
   }
 
   #tabs(into: HTMLElement, tabs: readonly { view: string; word: string; on: boolean; chose: () => void }[]): void {
@@ -764,26 +950,29 @@ export class JournalPages {
       void this.#begin(one.entry).then(() => { if (this.#root.isConnected) this.#go(LEAF_PAGE, true) })
     }
     this.#off(acts, one, this.#act(say('change'), change, true))
-    this.#whole(node, one.title, () => this.#room.entries!.read(one.entry), [this.#note(this.#where(one)), acts])
+    this.#whole(node, one.title, () => this.#room.entries!.read(one.entry), [this.#note(this.#where(one)), acts], this.#where(one))
   }
 
   /** Somebody's. */
   #other(node: HTMLElement, one: PagesOther): void {
-    this.#whole(node, one.title, () => one.read(), [this.#note([one.by, this.#day(one.when)])])
+    const by = [one.by, this.#day(one.when)]
+    this.#whole(node, one.title, () => one.read(), [this.#note(by)], by)
   }
 
   /** An entry to be read: its name at once, the rest as it is heard. */
-  #whole(node: HTMLElement, title: string, ask: () => Promise<PagesRead | null>, foot: readonly HTMLElement[]): void {
+  #whole(node: HTMLElement, title: string, ask: () => Promise<PagesRead | null>, foot: readonly HTMLElement[], note: readonly string[]): void {
     const read = make('article', 'read')
     read.dataset['still'] = ''
     node.replaceChildren(this.#scroll(read))
     read.replaceChildren(make('h1', 'name', title || say('untitled')), make('p', 'note', say('waiting.busy')))
+    const leaf = this.#leafOf(node)
+    if (leaf) { this.#tells.delete(leaf); this.#reads.set(leaf, { ...UNREAD, title, note: say('waiting.busy'), busy: true }) }
     void ask().catch(() => null).then(entry => {
       if (!node.isConnected) return
-      this.#tell(node, entry)
+      this.#tell(node, entry, title, note.filter(Boolean).join(' \u00b7 '))
       if (!entry) {
         read.replaceChildren(make('h1', 'name', title || say('untitled')), make('p', 'invite', say('unreached')),
-          this.#act(say('again'), () => this.#whole(node, title, ask, foot)), ...foot)
+          this.#act(say('again'), () => this.#whole(node, title, ask, foot, note)), ...foot)
         return
       }
       const photo = this.#room.kept?.().pictures.name ?? ''
@@ -917,6 +1106,10 @@ export class JournalPages {
   /** The entry's marks, and its pictures, set among its words. */
   #marks({ marks }: Pick<PagesKept, 'marks'>, fixed = false): HTMLElement[] {
     if (!marks) return []
+    return [this.#line(marks.name, this.#rows(marks), fixed)]
+  }
+
+  #rows(marks: NonNullable<PagesKept['marks']>): HTMLElement[] {
     const rows = marks.rows.map(row => {
       const said = make('span', 'mark', undefined, { 'aria-label': row.said, role: 'img' })
       const dots = make('i', '')
@@ -925,7 +1118,7 @@ export class JournalPages {
       return said
     })
     const called = this.#room.things().find(one => one.name === marks.name)?.called ?? ''
-    return [this.#line(marks.name, [...(called ? [inkLabel(called)] : []), ...rows], fixed)]
+    return [...(called ? [inkLabel(called)] : []), ...rows]
   }
 
   #shown({ name, sigs }: PagesKept['pictures'], read: PagesRoom['picture'], fixed = false): HTMLElement[] {
@@ -997,7 +1190,7 @@ export class JournalPages {
 
     /** One entry, whole, and what is done with it. */
     const read = (one: PagesWaitingEntry): void => {
-      this.#tell(view, one)
+      this.#tell(view, one, one.title, this.#day(one.when))
       const page = make('article', 'read')
       const acts = make('div', 'send', undefined, { 'aria-live': 'polite' })
       const all = press('press', say('waiting.all'), list)
@@ -1120,6 +1313,7 @@ export class JournalPages {
     /** The answers to what is asked now. */
     const offer = (): void => {
       const thing = this.#about
+      this.#unface()
       const read = this.#act(say('chat.read'), () => this.#go(this.#nodes.has(LEAF_PAGE) || !this.#blank() ? LEAF_PAGE : LEAF_ADD))
       if (!thing) { answers.replaceChildren(read, this.#act(say('start.new'), () => { void this.#begin().then(() => { this.#asking = true; ask(); paint() }) })); return }
       const skip = this.#act(say('chat.skip'), () => { this.#passed.add(thing.name); ask(); paint() })
@@ -1133,7 +1327,20 @@ export class JournalPages {
           you(choice.label)
           this.#room.choose(thing.name, choice, true)
           this.#passed.add(thing.name)
-          ask(); paint()
+          // One that comes in stops is set on its ruler before the next thing is asked.
+          const rulers = this.#stops(thing.name, [choice.label], new Map())
+          if (!rulers.length) { ask(); paint(); return }
+          this.about(thing.name)
+          this.#facing = true
+          answers.replaceChildren(...rulers, this.#act(say('chat.next'), () => {
+            // Where it was left is said as one more answer, unless it is the answer itself.
+            const held = pageLines(this.#room.words(), this.#room.things()).flatMap(one => one.kind === 'part' && one.name === thing.name ? one.answers : [])
+            const at = this.#room.stops?.(thing.name, choice.label, held), stop = at?.stops[at.at]
+            if (stop && stop.id !== answerOf(thing.name, choice.label)) you(stop.label)
+            ask(); paint()
+          }, true))
+          paint()
+          rulers[0]!.querySelector<HTMLElement>('[role="slider"]')?.focus({ preventScroll: true })
         })), ...last)
         paint()
       }).catch(() => undefined)

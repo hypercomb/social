@@ -374,13 +374,14 @@ describe('the surface', () => {
     expect(world.host?.querySelector('.hc-journal-scene-choices')).not.toBeNull()
     look()
 
-    // Today's hundred and fifty-one rules, counting each selector of a list,
+    // Today's hundred and fifty-two rules, counting each selector of a list,
     // each rule inside an @media and each keyframe stop: re-cut after Wave 3
     // (the picker's answers are the kit's cards, W3-R04; the wall's row is
     // the one wall card under its band, W3-R12; the drawer's pull is pushed
     // in by a tap, MS2 defect 4), and again for the answers as rows of a list
-    // and the writing box's rail and offered rows (D-45).
-    expect(Object.keys(rules(TODAY_CSS))).toHaveLength(151)
+    // and the writing box's rail and offered rows (D-45), and for the ruler
+    // under an answer that comes in stops (D-56).
+    expect(Object.keys(rules(TODAY_CSS))).toHaveLength(152)
     expect(seen(moments)).toEqual(rules(TODAY_CSS))
   })
 })
@@ -630,6 +631,7 @@ const TODAY_CSS = `
 .hc-journal-picker-row,.hc-journal-picker-nearest .hc-journal-picker-row{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0.25rem;padding-block:0.5rem 0.25rem;padding-inline:0}
 .hc-journal-picker-row .hc-journal-picker-option,.hc-journal-picker-nearest .hc-journal-picker-row .hc-journal-picker-option{display:flex;align-items:center;justify-content:flex-start;box-sizing:border-box;width:100%;min-width:0;min-height:3rem;margin:0;padding:0.5rem 1rem;text-align:start;transform:none!important;rotate:none!important;scale:none!important;animation:hc-journal-picker-fade 130ms linear backwards;animation-delay:0ms}
 .hc-journal-picker-heading{transform:none}
+.hc-journal-picker-row .hc-journal-ruler{--journal-alert:#a63410;--journal-gilt:#8b651b;--journal-hairline:#b8933f;--journal-ink-loud:#31241a;--journal-ink-plain:#5c4630;--journal-ink-quiet:#74603f;--journal-name-red:#7a1616;--journal-plate:#fffdf7;--journal-sunk:#efe7d6;background-color:var(--journal-plate,#fffdf7);background-image:linear-gradient(160deg,var(--journal-plate,#fffdf7) 0%,var(--journal-plate,#fffdf7) 48%,color-mix(in srgb,var(--journal-plate,#fffdf7) 45%,var(--journal-sunk,#efe7d6)) 100%);border-radius:0 0 var(--hc-radius-card,0.1875rem) var(--hc-radius-card,0.1875rem);box-shadow:inset 0.0625rem 0.0625rem 0 var(--journal-plate,#fffdf7),inset -0.0625rem -0.0625rem 0 color-mix(in srgb,var(--journal-shadow,#3a2a1c) 18%,transparent),0.0313rem 0.0625rem 0.125rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 14%,transparent);margin-block:-0.25rem 0.5rem}
 .hc-journal-picker-quiet{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .hc-journal-picker-option.hc-journal-picker-flight{position:absolute;z-index:5;margin:0;pointer-events:none;animation:none;transform:none;background-color:var(--journal-plate,#fffdf7);background-image:linear-gradient(160deg,var(--journal-plate,#fffdf7) 0%,var(--journal-plate,#fffdf7) 48%,color-mix(in srgb,var(--journal-plate,#fffdf7) 45%,var(--journal-sunk,#efe7d6)) 100%);box-shadow:inset 0 0 0 0.25rem var(--journal-plate,#fffdf7),inset 0 0 0 0.375rem var(--journal-gilt,#8b651b),0.0625rem 0.125rem 0.1875rem 0rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 10%,transparent),0.375rem 1.125rem 2.125rem -0.875rem color-mix(in srgb,var(--journal-shadow,#3a2a1c) 40%,transparent)}
 @keyframes hc-journal-picker-in{from{opacity:0;transform:perspective(60rem) rotateX(28deg) scale(0.22)}}

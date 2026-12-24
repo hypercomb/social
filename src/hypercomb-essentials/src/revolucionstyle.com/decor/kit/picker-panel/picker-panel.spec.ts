@@ -1230,6 +1230,32 @@ describe('the choices seam', () => {
     })
   })
 
+  describe('an answer that comes in stops', () => {
+    it('says its stop right after it, one at a time, whatever else the line says', async () => {
+      const s = await seam()
+      const at = (page: string, stop: string): string => s.tuned(page, 'Burn', 'burn', { label: 'Canoed', id: 'canoed' }, { label: stop, id: stop })
+      const once = at('Padron\nBurn: Even, Canoed\nDraw: Easy', 'a-long-run')
+      expect(once).toBe('Padron\nBurn: Even, Canoed, a-long-run\nDraw: Easy')
+      expect(at(once, 'ran-right-down-one-side')).toBe('Padron\nBurn: Even, Canoed, ran-right-down-one-side\nDraw: Easy')
+      expect(at(once, 'canoed'), 'the plain stop is the answer alone').toBe('Padron\nBurn: Even, Canoed\nDraw: Easy')
+    })
+
+    it('goes with its answer, and only with its own', async () => {
+      const s = await seam()
+      const page = 'Padron\nBurn: Even, a-little-ragged, Canoed, a-long-run'
+      expect(s.unsaid(page, 'Burn', { label: 'Canoed', id: 'canoed' }, 'burn')).toBe('Padron\nBurn: Even, a-little-ragged')
+      expect(s.unsaid(page, 'Burn', { label: 'Even', id: 'even' }, 'burn')).toBe('Padron\nBurn: Canoed, a-long-run')
+    })
+
+    it('is known for what it is of, and says where it stands', async () => {
+      const s = await seam()
+      expect(s.stopOf('burn', { label: 'a-long-run' })?.answer.id).toBe('canoed')
+      expect(s.stopOf('burn', { label: 'Canoed', id: 'canoed' })).toBeNull()
+      expect(s.stops('burn', { label: 'Canoed', id: 'canoed' }, ['canoed', 'a-long-run'])).toMatchObject({ at: 2 })
+      expect(s.stops('draw', { label: 'Easy', id: 'easy' }, [])).toBeNull()
+    })
+  })
+
   describe('a flavour aspect', () => {
     /** The wheel as the hive has it: listening for `wheel:open` and
      *  `wheel:close` (wheel/flavor-wheel.drone.ts). */

@@ -97,7 +97,8 @@ import { titleForLabel } from '../../../../commands/decoration-kind-index.js'
 import { childNamesAt } from '../../../../commands/trait-read.js'
 import { followedZones, readSourcesOff, sourcesState } from '../../../../pools/pool-sources.js'
 import { foldValue, isValueId } from '../../../cigar/cigar-words.js'
-import { choiceListName, valueKey, type StarterList } from '../../../journal/choices/choice-list.js'
+import { choiceLabelKey, choiceListName, valueKey, type StarterList } from '../../../journal/choices/choice-list.js'
+import { tunedAnswer, tunedTo, tuningOf } from '../../../journal/choices/choice-tuning.js'
 import type { ChoiceOfferAsk, ChoiceOfferResult } from '../../../journal/choices/offer-choice.js'
 import { journalWord } from '../../../journal/words/journal-words.js'
 import { FLAVOR_INDEX, FLAVOUR_STARTER, FLAVOUR_WORD } from '../../../wheel/flavor-data.js'
@@ -105,6 +106,7 @@ import { DECOR_REGISTRY_KEY, type DecorAspect, type DecorChoice, type DecorRegis
 import { itemKey, saidKey, typedText } from '../../kit/picker-panel/picker-match.js'
 import { openPickerPanel, placePickerPanel } from '../../kit/picker-panel/picker-panel.js'
 import type { DecorSpot } from '../../stage/decor-stage.js'
+import { answerOf } from '../pages/pages-told.js'
 import { sceneService } from '../scene-host.js'
 import { journalDoorRefuses } from '../../../journal/door/door-reads.js'
 
@@ -154,6 +156,10 @@ export interface SceneChoicesAsk {
    *  (`unsaid`). Left out, nothing is taken off the page, and a flavour let
    *  go of on the wheel stays written. */
   unchose?(choice: DecorChoice): void
+  /** An answer that comes in stops was moved on its ruler to one of them;
+   *  `settled` where it was let go of there, and is to be kept (D-56). Left
+   *  out, no ruler lies under an answer. */
+  tuned?(choice: DecorChoice, stop: DecorChoice, settled: boolean): void
   /** A press anywhere else, or the wheel closed by its own hand: "that will do". */
   away(): void
 }
@@ -226,8 +232,18 @@ export interface SceneChoices {
   said(words: string | undefined, part: string): string[]
   /** The page's words with one answer taken off its part's line: the one
    *  whose words fold to the choice's, or that is its id. A line left with
-   *  nothing on it goes; words with no such answer come back as they were. */
-  unsaid(words: string, part: string, choice: DecorChoice): string
+   *  nothing on it goes; words with no such answer come back as they were.
+   *  With the `word` it answers, the stop it stood at goes with it. */
+  unsaid(words: string, part: string, choice: DecorChoice, word?: string): string
+  /** The stops an answer of a word comes in, named, and which of them these
+   *  answers say; null for one that comes in none. */
+  stops(word: string, choice: DecorChoice, held: readonly string[]): { readonly stops: readonly { readonly id: string; readonly label: string }[]; readonly at: number } | null
+  /** The answer whose stop a choice names, and that stop; null for a choice
+   *  that is no stop. A stop is never written without its answer. */
+  stopOf(word: string, choice: DecorChoice): { readonly answer: DecorChoice; readonly stop: DecorChoice } | null
+  /** The page's words with an answer of a part standing at a stop: said right
+   *  after it, and no other stop of it. */
+  tuned(words: string, part: string, word: string, choice: DecorChoice, stop: DecorChoice): string
   /** Offer the answers of a published entry that are the participant's own
    *  words to their words' shared lists on `host`: `aspects` as the entry
    *  keeps them (a starter value by its id, anything else as typed). Says
@@ -362,6 +378,8 @@ function toWheel(ask: SceneChoicesAsk): SceneChoicesPanel | null {
  *  part's word and its colon. */
 const PART_HEAD = /^\s*([^:：]{1,28})[:：]/
 const partOf = (line: string): string => PART_HEAD.exec(line)?.[1] ?? ''
+/** What an id is called in the hive's language. */
+const called = (word: string, id: string): string => { const key = choiceLabelKey(word, id as never), name = journalWord(key); return name === key ? id : name }
 const samePart = (line: string, part: string): boolean => partOf(line).trim().toLowerCase() === part.trim().toLowerCase()
 /** The answers a part's line holds, as written. */
 const answersOf = (line: string): string[] =>
@@ -566,7 +584,8 @@ export const sceneChoices: SceneChoices = {
       for (const choice of await othersOffered(word, came)) {
         const label = typedText(choice?.label)
         const key = itemKey({ label })
-        if (!key || have.has(key)) continue
+        // A stop is on its answer's ruler, never an answer beside it.
+        if (!key || have.has(key) || tunedAnswer(word, answerOf(word, label))) continue
         have.add(key)
         theirs.push({ label, ...(typeof choice.group === 'string' && choice.group ? { group: choice.group } : {}) })
       }
@@ -584,6 +603,10 @@ export const sceneChoices: SceneChoices = {
       if (handed) return handed
     }
     const label = said(artifact.labelKey, artifact.label)
+    const word = artifact.name ?? ''
+    const idOf = (item: { readonly label: string; readonly id?: string }): string => item.id ?? answerOf(word, item.label)
+    /** What the page says now, for where a ruler stands. */
+    let held = (ask.chosen ?? []).map(one => answerOf(word, one))
     const panel = openPickerPanel<DecorChoice>({
       host,
       title: ask.asks ? ask.asks : artifact.hint !== undefined ? said(artifact.hintKey, artifact.hint) : label,
@@ -595,8 +618,21 @@ export const sceneChoices: SceneChoices = {
       ...(ask.typed !== undefined ? { typed: ask.typed } : {}),
       ...(wheel ? { wheel } : {}),
       name: SCENE_PANEL,
-      chose: (item, how) => ask.chose(how.typed ? { label: item.label } : choiceOf(item)),
-      ...(ask.unchose ? { unchose: (item: DecorChoice | { readonly label: string }) => ask.unchose!(choiceOf(item)) } : {}),
+      chose: (item, how) => { held = [...held, idOf(item)]; ask.chose(how.typed ? { label: item.label } : choiceOf(item)) },
+      ...(ask.unchose ? {
+        unchose: (item: DecorChoice | { readonly label: string }) => {
+          const gone = idOf(item)
+          held = held.filter(one => one !== gone && tunedAnswer(word, one) !== gone)
+          ask.unchose!(choiceOf(item))
+        },
+      } : {}),
+      ...(ask.tuned ? {
+        tuning: (item: DecorChoice | { readonly label: string }) => sceneChoices.stops(word, choiceOf(item), held),
+        tuned: (item: DecorChoice | { readonly label: string }, stop: { readonly id: string; readonly label: string }, settled: boolean) => {
+          if (settled) held = tunedTo(word, idOf(item), stop.id, held)
+          ask.tuned!(choiceOf(item), stop, settled)
+        },
+      } : {}),
       away: () => ask.away(),
     })
     placePickerPanel(panel.element, host, { beside: ask.beside, at: ask.at })
@@ -609,13 +645,41 @@ export const sceneChoices: SceneChoices = {
     return line === undefined ? [] : answersOf(line)
   },
 
-  unsaid(words, part, choice) {
+  stops(word, choice, held) {
+    const answer = choice.id ?? answerOf(word, choice.label)
+    const tuning = tuningOf(word, answer, held.map(one => answerOf(word, one)))
+    return tuning && { stops: tuning.stops.map(id => ({ id, label: called(word, id) })), at: tuning.at }
+  },
+
+  stopOf(word, choice) {
+    const id = choice.id ?? answerOf(word, choice.label)
+    const answer = tunedAnswer(word, id)
+    return !answer || answer === id ? null : { answer: { id: answer, label: called(word, answer) }, stop: { id, label: called(word, id) } }
+  },
+
+  tuned(words, part, word, choice, stop) {
+    const lines = words.split(/\r?\n/)
+    const at = lines.findIndex(one => samePart(one, part))
+    if (at < 0) return words
+    const answer = choice.id ?? answerOf(word, choice.label)
+    const had = new Map(answersOf(lines[at]!).map(one => [saidKey(one) === saidKey(choice.label) ? answer : answerOf(word, one), one] as const))
+    if (!had.has(answer)) return words
+    const now = tunedTo(word, answer, stop.id ?? answerOf(word, stop.label), [...had.keys()])
+    lines[at] = `${PART_HEAD.exec(lines[at]!)?.[0] ?? `${part}:`} ${now.map(id => had.get(id) ?? called(word, id)).join(', ')}`
+    return lines.join('\n')
+  },
+
+  unsaid(words, part, choice, word) {
     const lines = words.split(/\r?\n/)
     const at = lines.findIndex(one => samePart(one, part))
     if (at < 0) return words
     const gone = new Set([saidKey(choice.label), choice.id ?? ''].filter(Boolean))
     const had = answersOf(lines[at]!)
-    const kept = had.filter(answer => !gone.has(saidKey(answer)))
+    const answer = word ? choice.id ?? answerOf(word, choice.label) : ''
+    const kept = had.filter(one => {
+      const id = answer ? answerOf(word!, one) : ''
+      return !gone.has(saidKey(one)) && !(answer && (id === answer || tunedAnswer(word!, id) === answer))
+    })
     if (kept.length === had.length) return words
     if (kept.length) lines[at] = `${PART_HEAD.exec(lines[at]!)?.[0] ?? `${part}:`} ${kept.join(', ')}`
     else lines.splice(at, 1)
@@ -636,6 +700,8 @@ export const sceneChoices: SceneChoices = {
         for (const answer of answers) {
           // Not known what it ships: an answer that reads as an id may be one of its own, and is left.
           if (!shipped && isValueId(answer)) continue
+          // A stop is the answer's before it, on a list already.
+          if (tunedAnswer(word, answerOf(word, answer))) continue
           const offerable = typedOfferable({ word, typed: answer, dealt: shipped ?? [] })
           if (!offerable.ok) continue
           const result = await offerTyped(offerable, at, { offer: ask => io.offer(ask) })

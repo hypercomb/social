@@ -231,6 +231,8 @@ const SIGNATURE = /^[0-9a-f]{64}$/
 const ENTRY_CIGAR = JOURNAL_ENTRY_FIELDS.cigar
 const ENTRY_MINUTES = JOURNAL_ENTRY_FIELDS.minutes
 const ENTRY_PHOTOS = JOURNAL_ENTRY_FIELDS.photos
+/** The entry's own second: what is its alone and no other's (how its burn ran) is drawn from it. */
+const ENTRY_WHEN = 'when'
 /** How long the entry must stand unchanged before a field is kept on it, so
  *  a keep of the page's words right before it is never written back over. */
 const ENTRY_QUIET_MS = 250
@@ -564,8 +566,8 @@ function fieldsWith(journal: Readonly<Record<string, unknown>>, values: Readonly
 }
 
 /** What the entry at `room` holds, by draft word: its answers under each
- *  aspect word, each mark under `rating:<word>`, and its cigar, minutes and
- *  photos under their own names. Nothing for a tile that is not an entry. */
+ *  aspect word, each mark under `rating:<word>`, and its cigar, minutes,
+ *  photos and second under their own names. Nothing for a tile that is not an entry. */
 async function heldIn(room: readonly string[] | null): Promise<{ held: Map<string, DecorValue[]>; sig: string | null }> {
   const held = new Map<string, DecorValue[]>()
   const store = sceneService<EntryStoreShape>(JOURNAL_STORE_KEY)
@@ -574,6 +576,7 @@ async function heldIn(room: readonly string[] | null): Promise<{ held: Map<strin
   try { read = await store.read(room) } catch { return { held, sig: null } }
   if (read.from !== 'journal') return { held, sig: null }
   const journal = read.journal
+  if (journal.when) held.set(ENTRY_WHEN, [journal.when])
   for (const [word, answers] of Object.entries(journal.aspects ?? {})) held.set(word, [...answers])
   for (const [word, mark] of Object.entries(journal.ratings ?? {})) held.set(`${RATINGS_DRAFT_PREFIX}${word}`, [mark])
   if (journal.cigar) held.set(ENTRY_CIGAR, [journal.cigar])
@@ -703,6 +706,12 @@ function entryDraft(room: readonly string[]): EntryDraft {
     }).catch(() => undefined)
   }
   refresh()
+  /** Its second: as it is kept, else the one it was begun, once anything is told of it. */
+  const second = (): readonly DecorValue[] => {
+    if (held.get(ENTRY_WHEN)?.length || ![...held.values()].some(values => values.length)) return held.get(ENTRY_WHEN) ?? []
+    const begun = openEntries.begun(openEntries.at(route))
+    return begun ? [begun] : []
+  }
   const unhear = openEntries.hears(route, {
     // What was set is kept on the entry it was set on.
     leaving: () => { if (timer) { clearTimeout(timer); flush() } },
@@ -720,8 +729,8 @@ function entryDraft(room: readonly string[]): EntryDraft {
 
   return {
     route: route.join('/'),
-    all: () => held,
-    read: word => [...(held.get(word) ?? [])],
+    all: () => new Map([...held, ...(second().length ? [[ENTRY_WHEN, second()] as const] : [])]),
+    read: word => [...(word === ENTRY_WHEN ? second() : held.get(word) ?? [])],
     add(word, value) {
       const values = held.get(word) ?? []
       if (!values.includes(value)) put(word, [...values, value], true)

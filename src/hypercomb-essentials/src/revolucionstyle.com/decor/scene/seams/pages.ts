@@ -23,13 +23,14 @@ import { openEntries } from '../../../journal/entry/entry-open.js'
 import type { WallCard } from '../../../journal/wall/wall-read.js'
 import { JOURNAL_STORE_KEY, type JournalStore } from '../../../journal/entry/journal-store.js'
 import { isJournalRowName } from '../../../journal/entry/journal-row.js'
+import { cigarTold } from '../../artifacts/cigar/cigar-told.js'
 import { GLASS_NAME, pairingHeld } from '../../artifacts/glass/glass-words.js'
 import { RATINGS_WORD } from '../../artifacts/ratings/ratings-marks.js'
 import { DECOR_POSTED_WORD } from '../../kit/decor.js'
 import { JournalPages, type PagesKept, type PagesOthers, type PagesRead, type PagesRoom, type PagesWaiting, type PagesWaitingEntry } from '../pages/journal-pages.js'
 import { pagesReader } from '../pages/pages-hear.js'
 import type { PagesSmokeMaking } from '../pages/pages-smoke.js'
-import { heldBy } from '../pages/pages-told.js'
+import { TOLD_WHEN, heldBy } from '../pages/pages-told.js'
 import { marksOf, pageOf } from '../pages/pages-whole.js'
 import { pagesQuestion, pagesWord } from '../pages/pages-words.js'
 import { sceneService } from '../scene-host.js'
@@ -38,7 +39,7 @@ import { scenePostPress } from './post-press.js'
 import { sceneResolve, type SceneRegistry } from './resolve.js'
 import { sceneSetting, type SceneDepth } from './setting.js'
 
-export type ScenePagesView = Pick<JournalPages, 'changed' | 'back' | 'edit' | 'rest' | 'drop'>
+export type ScenePagesView = Pick<JournalPages, 'changed' | 'back' | 'edit' | 'rest' | 'drop' | 'near' | 'about' | 'tries'>
 export type { PagesChoice as ScenePagesChoice, PagesThing as ScenePagesThing } from '../pages/journal-pages.js'
 /** What the scene hands the views; the seam answers the rest itself. */
 export type ScenePagesRoom = Omit<PagesRoom, 'writes' | 'others' | 'fixed' | 'hear' | 'kept' | 'picture' | 'watch' | 'entries' | 'sends' | 'waiting' | 'takeOff' | 'smoke'> & {
@@ -65,8 +66,11 @@ const STAMP = 'stamp'
 const SIGNATURE = /^[0-9a-f]{64}$/
 
 /** What the entry holds beside its words, as the page shows it. */
-function kept(room: readonly string[]): PagesKept {
-  const held = sceneSetting.holds(room)
+function kept(room: readonly string[], words: string): PagesKept {
+  const holds = sceneSetting.holds(room)
+  // Told in words alone so far: it is already the one begun then.
+  const begun = !holds.has(TOLD_WHEN) && words.trim() ? openEntries.begun(openEntries.at(room), true) : null
+  const held = begun ? new Map([...holds, [TOLD_WHEN, [begun]] as const]) : holds
   const marks = [...held].flatMap(([word, values]) => {
     const rating = ratingOfDraftWord(word), mark = markOf(values)
     return rating && mark ? [{ word: rating, mark }] : []
@@ -197,6 +201,7 @@ const smoke = ({ depth, registry, names }: ScenePagesRoom['room']): PagesSmokeMa
   stage.set(name, { smoke: 'up' })
   return {
     stage, name, called: scenePages.said(main.labelKey, main.label),
+    light: told => cigarTold(word => told.get(word) ?? []),
     // Only a drink the glass knows how to show: an empty one says nothing.
     ...(stage.names.includes(GLASS_NAME) ? { beside: { name: GLASS_NAME, told: told => pairingHeld(told.get(GLASS_NAME) ?? []) !== undefined } } : {}),
   }
@@ -211,7 +216,7 @@ export const scenePages: ScenePages = {
       ...room,
       smoke: smoke(room.room),
       fixed: () => openEntries.at(room.at).fixed,
-      kept: () => kept(room.at),
+      kept: () => kept(room.at, room.words()),
       picture,
       watch: change => sceneSetting.hears(room.at, change),
       takeOff: sig => sceneSetting.takesOff(room.at, JOURNAL_ENTRY_FIELDS.photos, sig),
