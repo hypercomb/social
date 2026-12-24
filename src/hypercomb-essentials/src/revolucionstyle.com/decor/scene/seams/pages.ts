@@ -17,7 +17,8 @@ import { journalDoorRefuses, journalReadsOnly, journalVisitorsDesk } from '../..
 import { journalDoorStanding } from '../../../journal/door/door-standing.js'
 import { RATING_MARKS, markOf, ratingOfDraftWord } from '../../../journal/marks/rating-marks.js'
 import { JOURNAL_ENTRY_FIELDS } from '../../../journal/entry/journal-document.js'
-import { journalWord } from '../../../journal/words/journal-words.js'
+import { choiceLabelKey } from '../../../journal/choices/choice-list.js'
+import { journalWord, journalWordsEverywhere } from '../../../journal/words/journal-words.js'
 import type { WaitingEntry } from '../../../journal/desk/desk-waiting.js'
 import type { JournalPostDocument } from '../../../journal/entry/journal-document.js'
 import { openEntries } from '../../../journal/entry/entry-open.js'
@@ -84,18 +85,23 @@ function kept(room: readonly string[]): PagesKept {
 
 const flat = (text: string): string => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[-_\s]+/g, ' ')
 
+const everyWay = (key: string): string[] => key ? journalWordsEverywhere(key) : []
+/** What a key says in the hive's language, else what was written. */
+const inWords = (key: string, written: string): string => (key && journalWord(key) !== key && journalWord(key)) || written
+
 /** Everything an entry says, as a page: an answer its words leave out is
  *  written under them, so nothing it holds goes unseen. */
-function pageOf(said: Omit<JournalPostDocument, 'salt'>, called = ''): { readonly title: string; readonly words: string; readonly marks: PagesKept['marks'] } {
+export function pageOf(said: Omit<JournalPostDocument, 'salt'>, called = ''): { readonly title: string; readonly words: string; readonly marks: PagesKept['marks'] } {
   const text = said.words?.text ?? ''
-  const cigar = said.cigar ? [said.cigar.brand, said.cigar.line, said.cigar.vitola, said.cigar.wrapper, said.cigar.origin].filter((word): word is string => !!word) : called ? [called] : []
+  const cigar = said.cigar ? [said.cigar.brand, said.cigar.line, said.cigar.vitola, said.cigar.wrapper, said.cigar.origin].filter((word): word is string => !!word) : called ? called.split(' ') : []
   const has = flat(text), unsaid = (word: string): boolean => !has.includes(flat(word))
   const more = Object.entries(said.aspects ?? {}).flatMap(([word, answers]) => {
-    const left = answers.filter(unsaid)
-    return left.length ? [`${word}: ${left.join(', ')}`] : []
+    // An answer is kept by its id and written by its name, in whatever language it was written in.
+    const left = answers.filter(id => [id, ...everyWay(choiceLabelKey(word, id as never))].every(unsaid))
+    return left.length ? [`${inWords(`journal.post.aspect.${word}`, word)}: ${left.map(id => inWords(choiceLabelKey(word, id as never), id)).join(', ')}`] : []
   })
   if (said.setting) more.push(said.setting)
-  if (said.minutes) more.push(pagesWord('waiting.minutes', { count: said.minutes }))
+  if (said.minutes && !new RegExp(`(?<!\\d)${said.minutes}(?!\\d)`).test(text)) more.push(pagesWord('waiting.minutes', { count: said.minutes }))
   const named = cigar.some(unsaid) ? cigar.join(' ') : ''
   const first = text.split('\n').find(line => line.trim())?.trim() || cigar.join(' ')
   return {
@@ -128,11 +134,12 @@ function others(at: readonly string[]): PagesOthers {
   return {
     near: door,
     read: async () => {
-      const read = await cards()
+      const read = await cards(), seen = new Set<string>()
       return {
         missing: read.missing,
-        entries: [...read.cards].sort(newest).map(card => ({
+        entries: [...read.cards].sort(newest).filter(card => !seen.has(card.journal) && seen.add(card.journal)).map(card => ({
           sig: card.journal, title: card.name, when: card.when ?? 0,
+          ...(card.nodes.some(node => 'you' in node && node.you) ? { mine: true } : {}),
           by: card.writer.name ?? card.writer.typed ?? card.writer.host,
           read: () => wallEntry(card),
         })),
@@ -147,7 +154,7 @@ async function wallEntry(card: WallCard): Promise<PagesRead | null> {
   ])
   const entry = await readWallEntry(card)
   if (!entry) return null
-  const { words, marks } = pageOf(entry.said, entry.said.words ? '' : card.cigarSaid || card.name)
+  const { words, marks } = pageOf(entry.said, card.cigarSaid || (entry.said.words ? '' : card.name))
   return {
     words, marks, pictures: entry.photos,
     picture: async sig => {

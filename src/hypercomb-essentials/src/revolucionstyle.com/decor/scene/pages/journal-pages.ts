@@ -97,6 +97,8 @@ export interface PagesOther {
   readonly when: number
   /** Who wrote it; '' where nothing says. */
   readonly by: string
+  /** The participant's own, read back from a host. */
+  readonly mine?: boolean
   read(): Promise<PagesRead | null>
 }
 
@@ -296,7 +298,13 @@ export class JournalPages {
     room.host.appendChild(root)
     room.host.setAttribute(PAGES_ATTRIBUTE, '')
     this.#lay()
-    this.#unwatch.push(room.watch?.(() => this.#told()), room.entries?.made?.(() => { void this.#list() }))
+    // Posted, or taken back: the list says so too, and with it what removing it would do.
+    const said = (): string => [...room.kept?.().said ?? []].sort().join('/')
+    let stood = said()
+    this.#unwatch.push(room.watch?.(() => {
+      this.#told()
+      if (stood !== (stood = said())) void this.#list()
+    }), room.entries?.made?.(() => { void this.#list() }))
     void room.ready.catch(() => undefined).then(() => {
       this.#ready = true
       if (!root.isConnected) return
@@ -309,7 +317,7 @@ export class JournalPages {
     void standingKept().then(kept => {
       if (!root.isConnected || this.#standing !== first || (kept.add === first.add && kept.show === first.show)) return
       this.#standing = kept
-      this.#lay()
+      this.#told()
     })
   }
 
@@ -438,8 +446,9 @@ export class JournalPages {
     if (this.#ready && (this.#wanted || !this.#blank() || !this.#room.writes && this.#room.fixed?.())) out.push({ key: LEAF_PAGE, fill: node => this.#page(node) })
     const mine = (this.#mine ?? []).filter(one => !one.open)
       .map(one => ({ when: one.when, leaf: { key: `mine/${one.entry.join('/')}`, fill: (node: HTMLElement) => this.#own(node, one) } }))
-    const known = new Set((this.#mine ?? []).flatMap(one => [one.sig ?? '', `${one.when}/${one.title}`]))
-    const others = show === 'all' ? (this.#others?.entries ?? []).filter(one => !known.has(one.sig) && !known.has(`${one.when}/${one.title}`))
+    // One of their own read back from a host is not shown twice, nor as it was before it was changed.
+    const known = new Set((this.#mine ?? []).flatMap(one => [one.sig, one.when]))
+    const others = show === 'all' ? (this.#others?.entries ?? []).filter(one => !known.has(one.sig) && !(one.mine && known.has(one.when)))
       .map(one => ({ when: one.when, leaf: { key: `all/${one.sig}`, fill: (node: HTMLElement) => this.#other(node, one) } })) : []
     out.push(...[...mine, ...others].sort((a, b) => b.when - a.when).map(one => one.leaf))
     // Something is always there to swipe to, and what did not answer is said.
@@ -472,6 +481,8 @@ export class JournalPages {
 
   /** Show a leaf. */
   #go(key: string, still = false, moved = true): void {
+    // The page is not among what waits: asked for there, the entries are shown again.
+    if (key === LEAF_PAGE && this.#show === 'waiting') { this.#standing = { ...this.#standing, show: 'all' }; this.#lay() }
     const node = this.#nodes.get(key)
     if (!node) return
     if (moved) this.#moved = true
@@ -532,10 +543,11 @@ export class JournalPages {
     // Drawn again only where it says something else, so a press is never pulled from under a finger.
     const says = JSON.stringify([shows, this.#show, at > 0, at < this.#leaves.length - 1])
     if (this.#foot.dataset['says'] !== says) {
-      const held = this.#foot.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset['by'] : undefined
+      const { by, view } = this.#foot.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : {}
       this.#foot.dataset['says'] = says
       this.#foot.replaceChildren(turn(-1), whose, turn(1))
-      if (held) this.#foot.querySelector<HTMLElement>(`[data-by="${held}"]`)?.focus()
+      // An arrow at its end cannot hold the focus: the other one does.
+      if (by || view) (this.#foot.querySelector<HTMLElement>(by ? `[data-by="${by}"]:not(:disabled)` : `[data-view="${view}"]`) ?? this.#foot.querySelector<HTMLElement>('[data-by]:not(:disabled)'))?.focus()
       if (this.#room.waiting) this.#count()
     }
   }
@@ -584,7 +596,7 @@ export class JournalPages {
 
   #title(): string { return this.#room.words().split('\n').find(line => line.trim())?.trim() ?? '' }
 
-  /** Another entry on the page, or a new one. A page nothing is on is the new one already. */
+  /** Another entry on the page, or a new one. On an entry's own tile, a page nothing is on is the new one already. */
   async #begin(entry: readonly string[] | null = null): Promise<void> {
     // What the chat heard was about the entry before it.
     this.#said.length = 0
@@ -593,9 +605,12 @@ export class JournalPages {
     this.#asking = false
     this.#wanted = false
     this.#gone = null
-    if (this.#room.entries && (entry || !this.#blank())) {
+    if (this.#room.entries && (entry || !this.#blank() || !this.#room.fixed?.())) {
       await this.#room.entries.open(entry).catch(() => undefined)
       if (!this.#root.isConnected) return
+      // The list is read again after this; what is pressed until then is about this entry, not the last.
+      const now = entry?.join('/')
+      this.#mine = this.#mine?.map(one => ({ ...one, open: one.entry.join('/') === now })) ?? null
       void this.#list()
     }
     this.#told()
@@ -736,12 +751,14 @@ export class JournalPages {
   /** Take an entry off, asked about first. */
   #off(into: HTMLElement, one: PagesEntry, ...before: HTMLElement[]): void {
     const entries = this.#room.entries!
-    const title = one.title || one.open && this.#title() || say('untitled')
+    const titled = (): string => one.open && this.#title() || one.title || say('untitled')
+    let title = titled()
     const show = (): void => {
       const stays = entries.stays()
       into.replaceChildren(...before, this.#act(say('remove'), ask), ...(stays === 'hive' ? [] : [make('p', 'note', say(stays === 'device' ? 'stays.device' : 'stays.visit'))]))
     }
     const ask = (): void => {
+      title = titled()
       const keep = this.#act(say('keep'), show)
       into.replaceChildren(
         make('p', '', say(one.posted ? 'remove.posted' : one.sent && one.sent !== 'seen' ? 'remove.sent' : 'remove.ask', { title })),
@@ -754,13 +771,17 @@ export class JournalPages {
       const back = await entries.remove(one.entry).catch(() => null)
       if (!this.#root.isConnected) return
       if (!back) { into.replaceChildren(make('p', '', say('remove.stayed', { title })), this.#act(say('keep'), show)); return }
-      if (one.open) await this.#begin()
+      // Stood on its own tile there is no other page to turn to: a new one would be made, and walked to.
+      if (one.open && !this.#room.fixed?.()) await this.#begin()
       this.#nodes.get(LEAF_GONE)?.remove()
       this.#nodes.delete(LEAF_GONE)
       this.#mine = (this.#mine ?? []).filter(each => each.entry.join('/') !== one.entry.join('/'))
+      // Taken back from its host too: what was read there before is not somebody else's.
+      if (this.#others) this.#others = { ...this.#others, entries: this.#others.entries.filter(each => each.sig !== one.sig && !(each.mine && each.when === one.when)) }
       this.#gone = { key: `mine/${one.entry.join('/')}`, title, back, left: !!back.left }
       this.#lay()
       this.#go(LEAF_GONE, true)
+      this.#nodes.get(LEAF_GONE)?.querySelector('button')?.focus({ preventScroll: true })
       void this.#list()
     }
     show()
@@ -778,7 +799,7 @@ export class JournalPages {
         if (!done) { undo.disabled = false; return }
         this.#gone = null
         this.#lay()
-        void this.#list().then(() => this.#go(key, true))
+        void this.#list().then(() => this.#go(this.#nodes.has(key) ? key : LEAF_PAGE, true))
       })
     }, true)
     read.append(make('p', 'invite', say(left ? 'removed.left' : 'removed', { title })), undo)
@@ -836,7 +857,7 @@ export class JournalPages {
       node.replaceChildren(make('p', '', say('send.going')))
       const came = await sends.send().catch(() => 'unreached' as const)
       if (!this.#root.isConnected) return
-      if (came === 'sent') { again(); return }
+      if (came === 'sent') { again(); void this.#list(); return }
       node.replaceChildren(make('p', '', say(`send.${came}`, { host })), press('press', say('send.back'), again))
     }
     return { node, look }
@@ -1053,7 +1074,7 @@ export class JournalPages {
     /** The answers to what is asked now. */
     const offer = (): void => {
       const thing = this.#about
-      const read = this.#act(say('chat.read'), () => this.#go(this.#nodes.has(LEAF_PAGE) ? LEAF_PAGE : LEAF_ADD))
+      const read = this.#act(say('chat.read'), () => this.#go(this.#nodes.has(LEAF_PAGE) || !this.#blank() ? LEAF_PAGE : LEAF_ADD))
       if (!thing) { answers.replaceChildren(read, this.#act(say('start.new'), () => { void this.#begin().then(() => { this.#asking = true; ask(); paint() }) })); return }
       const skip = this.#act(say('chat.skip'), () => { this.#passed.add(thing.name); ask(); paint() })
       const last = [...(thing.own ? [this.#act(say('wheel'), () => this.#room.open(thing.name))] : []), skip, ...(this.#blank() ? [] : [read])]
@@ -1091,9 +1112,16 @@ export class JournalPages {
     const submit = async (): Promise<void> => {
       const text = box.value.trim()
       if (!text || send.disabled) return
+      if (!this.#ready) {
+        // What is on the page is not known yet, so neither is whether this belongs to it.
+        send.disabled = true
+        await this.#room.ready.catch(() => undefined)
+        send.disabled = false
+        if (!this.#root.isConnected) return
+      }
       box.value = ''
-      // Told before anything was chosen: it is a new entry's, never an older one's.
-      if (!this.#asking) await this.#begin()
+      // Told before anything was chosen: it is a new entry's, never an older one's. On an entry's own tile it is that entry's.
+      if (!this.#asking && !this.#room.fixed?.()) await this.#begin()
       this.#asking = true
       you(text); paint()
       let ready = ''

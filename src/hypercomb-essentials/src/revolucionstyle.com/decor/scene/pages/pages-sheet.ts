@@ -49,6 +49,7 @@ ${P}-top,${P}-whose{display:flex;justify-content:center;min-width:0}
 ${P}-top{flex:none;min-height:3.5rem;padding:0 ${rem(SPACE.md)};border-bottom:${rem(SPACE.hair)} solid ${v('hairline')}}
 ${P}[data-leave] ${`.${PAGES_CLASS}-top`}{padding-inline:4.25rem}
 ${P}-top button,${P}-whose button{flex:0 1 11rem;min-width:0;min-height:3.5rem;padding:0 ${rem(SPACE.sm)};text-align:center;font:${sans(PAGES_TYPE.row, 600)};color:${v('inkPlain')};border-block:.1875rem solid transparent}
+${P}-top button{flex:1 1 auto;max-width:11rem}
 ${P}-top button[aria-selected="true"]{color:${v('nameRed')};border-bottom-color:${v('nameRed')}}
 ${P}-foot{flex:none;display:flex;align-items:stretch;justify-content:center;padding:0 ${rem(SPACE.xs)} ${SAFE_BOTTOM};background:${v('plate')};border-top:${rem(SPACE.hair)} solid ${v('hairline')}}
 ${P}-whose{flex:0 1 34rem}
@@ -84,6 +85,7 @@ ${pagesPaperCss(P, PAGES_CLASS)}
 ${P}-read{padding:${rem(SPACE.lg)} ${rem(SPACE.lg)} ${rem(SPACE.xxxl)};cursor:text}
 ${P}-name{margin:0 0 ${rem(SPACE.md)};font:${handFont(PAGES_TYPE.name, 1.3)};letter-spacing:.03em;color:${v('nameRed')};overflow-wrap:anywhere;text-wrap:balance}
 ${P} ${`.${PAGES_CLASS}-part`}{display:block;width:100%;margin:0;padding:0;font:${handFont(PAGES_TYPE.hand)};letter-spacing:.03em;color:${v('inkLoud')};overflow-wrap:anywhere}
+@media (pointer:coarse){${P} button${`.${PAGES_CLASS}-part`}{min-height:${TOUCH}}}
 ${P}-part b{font-weight:inherit}
 ${P}-part em{font-style:inherit}
 ${P}-part+${`.${PAGES_CLASS}-prose`},${P}-prose+${`.${PAGES_CLASS}-part`}{margin-top:${rem(SPACE.xl)}}
@@ -105,6 +107,8 @@ ${P}-leaf{position:absolute!important;inset:${BAR} 0 0;margin-inline:auto}
 ${P}-inks{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 ${P}-inks>div,${P}-edit textarea{margin:0;padding:${rem(SPACE.lg)} calc(${PAPER_EDGE_WIDE} + ${rem(SPACE.sm)}) 50vh;border:0;font:${handFont(PAGES_TYPE.hand)};letter-spacing:.03em;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;tab-size:4;text-align:start}
 ${P}-inks>div{color:${v('inkLoud')}}
+/* iOS sets a text box's words 3px further in, and no style can take that away. */
+@supports (-webkit-touch-callout:none){${P}-inks>div{padding-inline:calc(${PAPER_EDGE_WIDE} + ${rem(SPACE.sm)} + 3px)}}
 ${P}-edit textarea{position:absolute;inset:0;width:100%;height:100%;outline:0;resize:none;background:transparent;color:transparent;caret-color:${v('nameRed')};overflow-y:auto;scrollbar-width:none}
 ${P}-edit textarea::-webkit-scrollbar{display:none}
 ${P}-edit textarea::selection{color:transparent;background:color-mix(in srgb,${v('gilt')} 35%,transparent)}

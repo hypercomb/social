@@ -309,6 +309,101 @@ describe('swiping through the entries', () => {
     expect(shown().textContent).toContain('mine, whole')
   })
 
+  it('opened another: what is removed is that one, though the list is still being read', async () => {
+    const at = room()
+    at.said = 'first'
+    const pending = new Promise<PagesEntry[]>(() => undefined)
+    let slow = false
+    const remove = vi.fn(async () => null), list = [own('first', { open: true }), own('second')]
+    const entries = keeps(() => list, { remove, list: () => slow ? pending : Promise.resolve(list), open: async () => { at.said = 'second'; slow = true } })
+    pages = new JournalPages({ ...at, words: () => at.said, entries })
+    await settle(); turn(1); turn(1); await settle()
+    shown().querySelectorAll<HTMLButtonElement>('.hc-journal-pages-press')[0]!.click(); await settle()
+    expect(shown().dataset['leaf']).toBe('page')
+    const remover = (): HTMLButtonElement => [...shown().querySelectorAll<HTMLButtonElement>('.hc-journal-pages-press')].find(one => one.textContent === 'Remove')!
+    remover().click(); remover().click(); await settle()
+    expect(remove).toHaveBeenCalledExactlyOnceWith(['journal', 'second'])
+  })
+
+  it('stood on the entry itself: typed words are its own, and taking it off makes no other', async () => {
+    const at = room({ fixed: () => true })
+    at.said = 'Robusto One'
+    const open = vi.fn(async () => undefined), remove = vi.fn(async () => ({}) as never)
+    pages = new JournalPages({ ...at, words: () => at.said, entries: keeps(() => [own('robusto', { open: true })], { open, remove }) })
+    await settle()
+    tab('chat')
+    q('tell')!.querySelector('textarea')!.value = 'It tasted of cedar'
+    q('tell')!.dispatchEvent(new Event('submit', { cancelable: true })); await settle()
+    expect(open).not.toHaveBeenCalled()
+    expect(at.said).toBe('Robusto One\n\nIt tasted of cedar')
+    line('Remove').click(); line('Remove').click(); await settle()
+    expect(remove).toHaveBeenCalledOnce()
+    expect(open).not.toHaveBeenCalled()
+    expect(shown().dataset['leaf']).toBe('gone')
+    expect(document.activeElement).toBe(line('Undo'))
+  })
+
+  it('a new entry is a new one, though the one open shows no words', async () => {
+    const open = vi.fn(async () => undefined)
+    pages = new JournalPages(room({ entries: keeps(() => [own('timed', { open: true, title: '' })], { open }) }))
+    await settle()
+    line('Add a new journal entry').click(); await settle()
+    expect(open).toHaveBeenCalledExactlyOnceWith(null)
+  })
+
+  it('what is typed while the page is still being read waits for it', async () => {
+    let read = (): void => undefined
+    const at = room({ ready: new Promise<void>(done => { read = done }) })
+    const open = vi.fn(async () => { at.said = '' })
+    pages = new JournalPages({ ...at, words: () => at.said, entries: keeps(() => [], { open }) })
+    await settle()
+    q('tell')!.querySelector('textarea')!.value = 'It tasted of cedar'
+    q('tell')!.dispatchEvent(new Event('submit', { cancelable: true })); await settle()
+    expect(at.said).toBe('')
+    at.said = 'An older one'
+    read(); await settle()
+    expect(open).toHaveBeenCalledOnce()
+    expect(at.said).toBe('\nIt tasted of cedar')
+  })
+
+  it('says it is also taken back from everyone, once it is posted', async () => {
+    let tell = (): void => undefined, posted = false
+    const at = room({ watch: change => { tell = change; return () => undefined } })
+    at.said = 'Robusto One'
+    const said = (): ReadonlySet<string> => new Set(posted ? ['stamp'] : [])
+    pages = new JournalPages({ ...at, words: () => at.said, kept: () => ({ marks: null, pictures: { name: 'photo', sigs: [] }, said: said() }), entries: keeps(() => [own('robusto', { open: true, posted })]) })
+    await settle(); turn(1)
+    posted = true
+    tell(); await settle()
+    line('Remove').click()
+    expect(shown().textContent).toContain('also takes it back from everyone')
+  })
+
+  it('shows an entry of one\u2019s own once, changed since it was published or taken off', async () => {
+    let list = [own('mine', { when: 7, sig: 'new' })]
+    const at = room({ entries: keeps(() => list, { remove: async () => { list = []; return {} as never } }) })
+    at.others_.push({ ...other('old', 'As it was', 7), mine: true }, other('same-second', 'Theirs', 7))
+    pages = new JournalPages(at)
+    await settle()
+    expect(leaves()).toEqual(['add', 'mine', 'all'])
+    turn(1); await settle()
+    line('Remove').click(); line('Remove').click(); await settle()
+    expect(leaves()).toEqual(['add', 'gone', 'all'])
+    turn(1); await settle()
+    expect(shown().textContent).toContain('Theirs')
+  })
+
+  it('keeps the focus on what was pressed at the foot', async () => {
+    const at = room({ entries: keeps(() => [own('mine')]) })
+    pages = new JournalPages(at)
+    await settle()
+    q('foot')!.querySelector<HTMLElement>('[data-view="mine"]')!.focus()
+    tab('mine'); await settle()
+    expect((document.activeElement as HTMLElement).dataset['view']).toBe('mine')
+    q('foot')!.querySelector<HTMLElement>('[data-by="-1"]')!.focus(); turn(-1)
+    expect((document.activeElement as HTMLElement).dataset['by']).toBe('1')
+  })
+
   it('escape goes back to where an entry is added, then is the scene\u2019s', async () => {
     const at = room()
     at.said = 'Robusto One'
@@ -362,6 +457,16 @@ describe('sending an entry to the site, and what waits for its owner (D-52)', ()
     q('send')!.querySelector('button')!.click()
     await settle()
     expect(q('send')!.querySelectorAll('button')).toHaveLength(1)
+  })
+
+  it('from what waits, the page is still reached', async () => {
+    const at = room({ waiting: { read: async () => ({ state: 'unpublished', page: '', entries: [], closed: false }) } as never })
+    at.said = 'Robusto One'
+    pages = new JournalPages(at)
+    await settle(); tab('waiting'); await settle()
+    expect(leaves()).toEqual(['add', 'waiting'])
+    tab('app'); line('Adding to \u201cRobusto One\u201d').click()
+    expect(shown().dataset['leaf']).toBe('page')
   })
 
   it('has no waiting list but the owner\'s', async () => {
