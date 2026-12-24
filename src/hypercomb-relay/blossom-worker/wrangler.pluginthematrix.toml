@@ -235,8 +235,8 @@ service = "hypercomb-meet"
 # meeting templates and the hosted examples (session-contract.js). The rooms
 # live in the private SESSION_STORE bucket above, and the passes are signed
 # with the SESSION_SECRET secret (`wrangler secret put SESSION_SECRET`, 32
-# characters or more, never in this file). No shared AI key is set, so a
-# meeting there is guided chat only.
+# characters or more, never in this file). The assistant answers with
+# the SESSION_OPENROUTER_API_KEY secret; without it a meeting is guided chat only.
 SESSION_ORIGIN = "https://jwize.com"
 SESSION_HOSTS = '["3b94560cc3066e84ea952904f79ab81846822e7f8ffc95a732458b8d396ec7ae","fd2f10ba0f6046fba70bcb248724a08eb49e0c9515caf8ba7df9758433cf8cee","eacc0e65aeed6d421d12141b04f4cd47e2926ee470a835505c0a5ad2f1f75a9a"]'
 # THE STANDING GUEST INVITATION (jwize 2026-12-19: "a standing invitation I hand
