@@ -171,6 +171,8 @@ card as the floor (`root-override.md`). One field on its binding makes the offer
 - **Whole or absent.** A package the heap does not hold whole is left out, and the
   others keep their numbers. With none held the door answers as it did without the
   field, and the card falls back to its pinned entrance.
+- **The files are at both addresses.** `/<sig>` and `/content/<sig>` give the same
+  bytes: the heap's, then the farm's, then the card deployment's own.
 - **The last name is the head**, which is what a desk compares with the publisher's
   current revision. Keep `essentials` last, or every desk that carries the domain
   reads the slim package as "hasn't got the newest version yet".
