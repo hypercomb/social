@@ -39,10 +39,9 @@ Consequences:
   (`history/seal-restore.ts`) appends one marker at every place that differs,
   for `/restore` and for `/backup restore` alike. Undo is per place, so one undo
   cannot reverse it.
-- **The way back is a restore point**, and `/backup restore` takes one only
-  when the hive already has snapshots (`backup.queen.ts` `#makeLive`). A hive
-  that was never snapshotted has its old state still on disk, but no single
-  gesture returns to it.
+- **The way back is a restore point.** When this was written `/backup restore`
+  took one only when the hive already had snapshots; since 2026-12-03 it always
+  does (question 3). A place on its own still has only its own undo.
 
 None of this is wrong for editing. Per-page history is what makes an edit
 cost one marker and keeps an undo on one page. What it does not give is a
@@ -228,14 +227,13 @@ say* each have their own history.
    path?
 2. **Union by default.** Should a rewind keep tiles added since by default
    (proposed), or should "exactly as it was" be the default?
-3. **`/backup restore` meanwhile.** Before any of this is built: should it
-   always take a restore point when the browser already holds a hive, not only
-   when the hive has snapshots? That is a small change that closes the gap
-   now.
+3. **`/backup restore` meanwhile.** *Answered 2026-12-03: "make restore always
+   take a restore point".* It takes one every time, names it in its message, and
+   asks before going on when none could be kept (`backup.queen.ts` `#makeLive`).
 
 ## Order of work
 
-1. `/backup restore` always takes a restore point (open question 3).
+1. `/backup restore` always takes a restore point (done; question 3).
 2. `at` and `act` in the marker record.
 3. The staged pick view for tiles, with rewind-to-T and by-group presets.
 4. Preview, snapshot, and the union rule.
