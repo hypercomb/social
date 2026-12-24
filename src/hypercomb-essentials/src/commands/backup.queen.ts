@@ -36,6 +36,7 @@
 import { EffectBus, get, requestConfirm, I18N_IOC_KEY, QueenBee, type I18nProvider } from '@hypercomb/core'
 import { SNAPSHOTS_SLOT, readSnapshots } from '../history/snapshots-slot.js'
 import { applySealAt } from '../history/seal-restore.js'
+import type { HistoryService } from '../history/history.service.js'
 import {
   backupHive, liveBackupDeps, liveBackupHosts, liveDeviceOpener, liveRestoreDeps, mintRecoveryKey, openBackup, parseRecoveryFile,
   liveResealDeps, readRecoveryRecord, recoveryFileText, resealBackup, restoreHive, writeRecoveryRecord,
@@ -47,6 +48,7 @@ import {
 
 const LINEAGE_KEY = '@hypercomb.social/Lineage'
 const SNAPSHOT_QUEEN_KEY = '@diamondcoreprocessor.com/SnapshotQueenBee'
+const HISTORY_KEY = '@diamondcoreprocessor.com/HistoryService'
 
 interface SnapshotQueenLike { createRestorePoint?: (name: string) => Promise<boolean> }
 interface LineageLike { explorerSegments?: () => readonly string[] }
@@ -305,15 +307,20 @@ export class BackupQueenBee extends QueenBee {
     // only when the hive already had snapshots, so a browser that never snapshotted had no single way back: the restore
     // writes one marker in every place that differs, and undo is per place. The point is a seal — one signature that
     // enters the whole tree as it is now — so `/restore` brings it back from whatever root is live then.
+    // A hive that was never written (a new laptop) has nothing to come back to: no point, and no warning about one.
+    const nothingHere = await this.#hiveIsUntouched()
     const point = `before host restore ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`
-    const taken = await get<SnapshotQueenLike>(SNAPSHOT_QUEEN_KEY)?.createRestorePoint?.(point).catch(() => false) ?? false
-    if (!taken) {
-      // No way back could be kept: the participant decides, never the restore.
+    const taken = !nothingHere
+      && (await get<SnapshotQueenLike>(SNAPSHOT_QUEEN_KEY)?.createRestorePoint?.(point).catch(() => false) ?? false)
+    if (!taken && !nothingHere) {
+      // No way back could be kept: the participant decides, never the restore. Said in words, not keys: this module
+      // reaches a site before the site's own catalog does, and the dialog prints a key it cannot find.
       const anyway = await requestConfirm({
-        title: 'backup.restore.nopoint.title',
-        message: 'backup.restore.nopoint.message',
-        confirmLabel: 'backup.restore.nopoint.go',
-        cancelLabel: 'backup.restore.confirm.cancel',
+        title: this.#t(i18n, 'backup.restore.nopoint.title', 'No way back could be saved'),
+        message: this.#t(i18n, 'backup.restore.nopoint.message',
+          'A restore point of the hive here could not be taken, so after restoring there is no single step back to it. Restore anyway?'),
+        confirmLabel: this.#t(i18n, 'backup.restore.nopoint.go', 'Restore anyway'),
+        cancelLabel: this.#t(i18n, 'backup.restore.confirm.cancel', 'Not now'),
       })
       if (!anyway) {
         this.#toast('info', title, this.#t(i18n, 'backup.restore.nopoint.stopped',
@@ -335,6 +342,15 @@ export class BackupQueenBee extends QueenBee {
       : this.#t(i18n, 'backup.restore.done',
         'Restored the backup from {when} — {changed} places changed. Run /backup to save a new recovery file for this browser.',
         { when: new Date(result.at).toLocaleString(), changed: applied.changed }))
+  }
+
+  /** Nothing was ever written at the root of this hive. A doubt answers no, so the restore point is still tried. */
+  async #hiveIsUntouched(): Promise<boolean> {
+    try {
+      const history = get<HistoryService>(HISTORY_KEY)
+      if (!history?.isUntouched) return false
+      return await history.isUntouched(await history.sign({ explorerSegments: () => [] }))
+    } catch { return false }
   }
 
   #reportRestoreFailure(i18n: I18nProvider | undefined, title: string, result: Extract<RestoreResult, { ok: false }>): void {

@@ -1745,6 +1745,27 @@ export class HistoryService {
   }
 
   /**
+   * Has this location NEVER been written — no marker in its bag, no head
+   * known? True only on a certain answer: a bag that could not be read, or a
+   * remembered head whose bag is gone, is NOT an untouched location, so a
+   * caller that skips a safety step on `true` never skips it on a doubt.
+   * (`listMarkerFilenames` cannot say this: it answers `[]` for both.)
+   */
+  public readonly isUntouched = async (locationSig: string): Promise<boolean> => {
+    if (this.#headSigFor(locationSig)) return false
+    try {
+      const bag = await this.bagForRead(locationSig)
+      for await (const [name, handle] of (bag as any).entries()) {
+        if (handle.kind === 'file' && HistoryService.#MARKER_RE.test(name)) return false
+      }
+      return true
+    } catch (err) {
+      // A legacy bag that failed to move across also reads as absent here; only a finished move makes absence certain.
+      return this.#promotedBags.has(locationSig) && (err as { name?: string } | null)?.name === 'NotFoundError'
+    }
+  }
+
+  /**
    * Read and parse one marker by filename. Returns the raw bytes, the
    * parsed JSON (or null on parse failure — caller decides how to
    * surface it), the file's lastModified timestamp, and the bytes' sig.
