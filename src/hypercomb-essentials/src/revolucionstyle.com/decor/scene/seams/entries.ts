@@ -39,6 +39,8 @@ export interface SceneEntryRow {
   readonly posted: boolean
   /** The one on the page now. */
   readonly open: boolean
+  /** Its document. */
+  readonly sig: string
   /** Where a visitor's stands with the site they sent it to. */
   readonly sent?: SentStanding
 }
@@ -85,7 +87,7 @@ export const sceneEntries = {
         if (read?.from !== 'journal') continue
         const sent = await deskSend.standing(at, read.sig)
         rows.push({
-          ...(sent ? { sent } : {}), entry: at, title: firstLine(read.text) || await cigarOf(read.journal.cigar, live, known),
+          ...(sent ? { sent } : {}), sig: read.sig, entry: at, title: firstLine(read.text) || await cigarOf(read.journal.cigar, live, known),
           when: read.journal.when, posted: false, open: at.join('/') === open,
         })
       }
@@ -98,6 +100,7 @@ export const sceneEntries = {
     const now = openEntries.at(room).entry?.join('/')
     return Promise.all(read.sheets.map(async sheet => ({
       entry: sheet.segments,
+      sig: sheet.sig,
       title: firstLine(sheet.text) || sheet.cigar,
       when: sheet.when,
       posted: await scenePostPress.lit(sheet.segments),
@@ -112,6 +115,16 @@ export const sceneEntries = {
     if (entry) { if (entry.join('/') !== room.join('/')) sceneEntry.open(entry); return }
     await sceneEntry.begin({ at: Date.now(), segments: room })
   },
+
+  /** A page written before entries were lies on the journal's own tile: it is
+   *  made an entry, so it stays in the list when another is opened. */
+  async carry(room: readonly string[], words: string): Promise<void> {
+    const now = openEntries.at(room)
+    if (!now.fixed && words.trim() && !journalVisitorsDesk() && now.entry?.join('/') === room.join('/')) await openEntries.make(now)
+  },
+
+  /** Told when the page is first kept as an entry. */
+  made: (room: readonly string[], change: () => void): (() => void) => openEntries.hears(room, { made: change }),
 
   /** Take an entry off the journal. Null where it stayed. */
   async remove(room: readonly string[], entry: readonly string[]): Promise<SceneEntryGone | null> {

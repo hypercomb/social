@@ -37,10 +37,10 @@ describe('interviewNext', () => {
 
 describe('standingOf', () => {
   it('keeps the tab and the community view, and always comes back to the page', () => {
-    expect(standingOf({ tab: 'community', view: 'list', community: 'chat' })).toEqual({ tab: 'community', view: 'page', community: 'chat' })
+    expect(standingOf({ add: 'app', show: 'mine' })).toEqual({ add: 'app', show: 'mine' })
   })
   it('reads anything else as first opened', () => {
-    for (const bad of [null, 3, 'x', { tab: 'admin', community: 7 }]) expect(standingOf(bad)).toEqual(PAGES_FIRST)
+    for (const bad of [null, 3, 'x', { tab: 'community', add: 'admin', show: 7 }]) expect(standingOf(bad)).toEqual(PAGES_FIRST)
   })
 })
 

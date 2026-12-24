@@ -1,28 +1,28 @@
 // revolucionstyle.com/decor/scene/pages/journal-pages.ts
 //
-// THE JOURNAL AS PAGES, on every surface (D-49; at phone width first, D-47,
-// jwize 2026-12-23: "the text needs to be larger that's why we need to always
-// be in the full view of the journal or in the icon view or the List view",
-// "there's no kind of scattered view anymore"). Over the room, taking the
-// whole surface, two tabs:
+// THE JOURNAL AS PAGES, on every surface (D-49), as one strip that is swiped
+// (D-53, jwize 2026-12-23: "you should be able to view other entries in the
+// gallery by left and right swiping"). Over the room, taking the whole
+// surface. The strip's first leaf is where an entry is added, one of two ways,
+// each a tab at the top:
 //
-//   JOURNAL     the entry, one of three ways:
-//     Page      the full scroll and nothing beside it: the words set large to
-//               be read. No pen is down until the words are pressed.
-//     Icons     a launcher, four across, over the whole surface: every thing
-//               the room has. A press opens that thing's own picker. The
-//               buttons and the page are never up together (jwize 2026-12-23:
-//               "full screen", "mutually exclusive"), nor while it is written.
-//     List      everything there is to add, down one scroll, to be ticked.
-//               Done comes back to the page.
-//   COMMUNITY   everyone's entries, or the chat; whichever was left stands
-//     Everyone  the public list, always from its top, under the same icons
-//     Waiting   on the owner's hive: what visitors sent, to be read, and
-//               published or not (D-52)
-//     Chat      an interview: it asks about one part after another, and what
-//               is answered is written on the page
+//   CHAT   says first how it all works, a line for each thing there is to do,
+//          then asks about one part after another and writes the answers. An
+//          answer offered is a line of its own, never a capsule.
+//   APP    a launcher over the whole surface: every thing the room has, each
+//          opening its own picker.
 //
-// The tab, and which of Everyone and Chat, are sticky (pages-keep.ts).
+// After it, a leaf for each entry, every one the scroll it is written on
+// (pages-paper.ts, pages-ink.ts): the one being written first, then the rest,
+// newest first. At the foot, whose they are: the participant's own, or all;
+// and on the owner's hive what visitors sent (D-52). Arrows beside them turn
+// a leaf for whoever does not swipe.
+//
+// Which of Chat and App, and whose entries, are sticky (pages-keep.ts).
+//
+// ONLY WHAT IS NEAR IS READ. An entry's leaf is written when it is the one
+// shown or the next to it. Everyone's entries are asked for when the reader
+// first goes to see entries, or at once where only this very site is asked.
 //
 // NOTHING IS KEPT HERE. The entry is its words (pages-model.ts); every way of
 // adding to them goes through the scene (`PagesRoom`), which writes them as
@@ -34,9 +34,10 @@ import { WritingAids, glyphPicture, type WritingAid, type WritingGlyphPart } fro
 import { sceneSheet } from '../scene-host.js'
 import { keepStanding, standingKept, standingNow } from './pages-keep.js'
 import {
-  COMMUNITY_VIEWS, JOURNAL_TABS, JOURNAL_VIEWS, interviewNext, pageLines, pageSays, withStory,
-  type Heard, type PagePart, type PagesStanding,
+  ADD_WAYS, PAGES_SHOWS, interviewNext, pageLines, pageSays, withStory,
+  type Heard, type PagePart, type PagesShow, type PagesStanding,
 } from './pages-model.js'
+import { inkLabel, inkLines } from './pages-ink.js'
 import { PAGES_ATTRIBUTE, PAGES_CLASS as C, PAGES_CSS } from './pages-sheet.js'
 import { pagesQuestion, pagesWord as say, type PagesWord } from './pages-words.js'
 
@@ -74,8 +75,36 @@ export interface PagesEntry {
   readonly when: number
   readonly posted: boolean
   readonly open: boolean
+  /** Its document, by signature, where that is known: the same entry read from a host is not shown twice. */
+  readonly sig?: string
   /** Where one sent to the site stands. */
   readonly sent?: PagesSent
+}
+
+/** An entry whole, to be read. */
+export interface PagesRead {
+  readonly words: string
+  readonly marks: PagesKept['marks']
+  readonly pictures: readonly string[]
+  picture(sig: string): Promise<Blob | null>
+}
+
+/** Somebody's published entry. */
+export interface PagesOther {
+  /** Its document, by signature. */
+  readonly sig: string
+  readonly title: string
+  readonly when: number
+  /** Who wrote it; '' where nothing says. */
+  readonly by: string
+  read(): Promise<PagesRead | null>
+}
+
+/** Everyone's entries. */
+export interface PagesOthers {
+  /** Asked for at once: only this very site is read. */
+  readonly near: boolean
+  read(): Promise<{ readonly entries: readonly PagesOther[]; /** Some of them did not answer. */ readonly missing: boolean }>
 }
 
 /** Where an entry sent to the site stands: with its owner; changed here since; looked at by them. */
@@ -121,6 +150,9 @@ export interface PagesWaiting<W extends PagesWaitingEntry = PagesWaitingEntry> {
 /** The participant's entries, and what is done with one. `G`: what puts one back. */
 export interface PagesEntries<G = never> {
   list(): Promise<readonly PagesEntry[]>
+  read(entry: readonly string[]): Promise<PagesRead | null>
+  /** Told when what is on the page is first kept as an entry. */
+  made?(change: () => void): () => void
   /** Show an entry on the page; null, a new one. Resolves once it is there. */
   open(entry: readonly string[] | null): Promise<void>
   /** Take one off; null where it stayed. `left`: the site it was sent to keeps its copy. */
@@ -133,8 +165,6 @@ export interface PagesEntries<G = never> {
 /** What the views need of the scene. */
 export interface PagesRoom {
   readonly host: HTMLElement
-  /** The place whose entry this is. */
-  readonly place: string
   /** The things in the room, once each, in its order. */
   things(): readonly PagesThing[]
   /** The writing box's aids: the answers offered while words are typed. */
@@ -164,16 +194,16 @@ export interface PagesRoom {
   readonly writes: boolean
   /** Whether the frame has a way out in its corner. */
   readonly leaves: boolean
-  /** Everyone's entries, put into `parent`; answers the way to take them down. */
-  everyone(parent: HTMLElement, write: () => void): Promise<() => void>
+  /** The place is itself an entry: its page is what is shown first. */
+  fixed?(): boolean
+  readonly others: PagesOthers
   /** Read what was typed with the participant's own model; null where there is none. */
   hear?(typed: string): Promise<Heard | null>
 }
 
 const fold = (text: string): string => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
 
-/** The most answers shown for one thing before "Show all", and in the chat. */
-const ROWS_FIRST = 6
+/** The most answers the chat offers for one thing. */
 const CHAT_ANSWERS = 8
 
 type Attributes = Record<string, string | undefined>
@@ -192,71 +222,106 @@ function press(part: string, text: string | undefined, act: (event: MouseEvent) 
   return button
 }
 
+/** A leaf of the strip. */
+interface Leaf {
+  readonly key: string
+  /** Write it, once, when it is near. */
+  fill(node: HTMLElement): void
+}
+
+const LEAF_ADD = 'add'
+const LEAF_PAGE = 'page'
+const LEAF_GONE = 'gone'
+const LEAF_WAITING = 'waiting'
+const LEAF_LAST = 'last'
+
 export class JournalPages {
   readonly #room: PagesRoom
   readonly #root: HTMLElement
   readonly #top: HTMLElement
   readonly #body: HTMLElement
-  readonly #tabs: HTMLElement
+  readonly #strip: HTMLElement
+  readonly #foot: HTMLElement
   #standing: PagesStanding
-  /** Which view is drawn, so words written elsewhere are told only to it. */
-  #refresh: (() => void) | null = null
-  #everyoneOff: (() => void) | null = null
+  /** The leaves as they lie, each with its node, and which one is shown. */
+  #leaves: Leaf[] = []
+  readonly #nodes = new Map<string, HTMLElement>()
+  #now = ''
+  /** The strip is on its way there by itself: what it passes is not chosen. */
+  #aim = ''
+  #moved = false
+  /** What each written leaf does when the page's words or marks change. */
+  readonly #hears = new Map<string, () => void>()
+  /** The page is shown though nothing is on it: it is being written. */
+  #wanted = false
+  #mine: readonly PagesEntry[] | null = null
+  #others: { readonly entries: readonly PagesOther[]; readonly missing: boolean } | null = null
+  /** Everyone's entries are being asked for, or were. */
+  #asked: Promise<void> | null = null
+  #listed = 0
+  #gone: { readonly key: string; readonly title: string; readonly back: unknown; readonly left: boolean } | null = null
   /** The box being typed in, and the way to put it down. */
   #editing: { done(): void } | null = null
-  #turn = 0
   #ready = false
-  #unwatch: (() => void) | null = null
+  readonly #unwatch: ((() => void) | undefined)[] = []
   /** Each picture shown, once read. */
   readonly #pictures = new Map<string, Promise<string | null>>()
   // The chat, for as long as the journal is up.
   readonly #said: { by: 'journal' | 'you'; text: string }[] = []
   readonly #passed = new Set<string>()
-  #asked: PagesThing | null = null
+  #about: PagesThing | null = null
+  /** The chat is asking about an entry; until then it says how to begin. */
+  #asking = false
+  #chatDrawn: (() => void) | null = null
 
   constructor(room: PagesRoom) {
     this.#room = room
-    this.#standing = standingNow(room.place)
+    const first = this.#standing = standingNow()
     sceneSheet(room.host, 'pages', PAGES_CSS)
     const root = this.#root = make('div', '')
     root.className = C
     if (room.leaves) root.dataset['leave'] = ''
-    this.#top = make('div', 'top')
+    this.#top = make('div', 'top', undefined, { role: 'tablist' })
     this.#body = make('div', 'body')
-    this.#tabs = make('div', 'tabs', undefined, { role: 'tablist' })
-    root.append(this.#top, this.#body, this.#tabs)
+    this.#strip = make('div', 'strip')
+    this.#foot = make('div', 'foot')
+    this.#body.append(this.#strip)
+    root.append(this.#top, this.#body, this.#foot)
     // A press on this layer is never the room's beneath it.
     for (const type of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'touchstart', 'touchmove'] as const) {
       root.addEventListener(type, event => event.stopPropagation(), { passive: true })
     }
+    this.#strip.onscroll = () => this.#swiped()
+    for (const type of ['scrollend', 'pointerdown', 'wheel'] as const) this.#strip.addEventListener(type, () => { this.#aim = '' }, { passive: true })
     room.host.appendChild(root)
     room.host.setAttribute(PAGES_ATTRIBUTE, '')
-    this.#draw()
-    this.#unwatch = room.watch?.(() => this.#refresh?.()) ?? null
+    this.#lay()
+    this.#unwatch.push(room.watch?.(() => this.#told()), room.entries?.made?.(() => { void this.#list() }))
     void room.ready.catch(() => undefined).then(() => {
       this.#ready = true
       if (!root.isConnected) return
-      // Only the chat waited to be drawn; anything else is told, and stays as it stands.
-      if (this.#standing.tab === 'community' && this.#standing.community === 'chat') this.#draw()
-      else this.#refresh?.()
+      this.#told()
+      this.#chatDrawn?.()
+      if (room.fixed?.() && !this.#moved) this.#go(LEAF_PAGE)
+      void this.#list()
+      if (room.others.near) this.#ask()
     })
-    const first = this.#standing
-    void standingKept(room.place).then(kept => {
-      if (root.isConnected && this.#standing === first && (kept.tab !== first.tab || kept.community !== first.community)) {
-        this.#standing = kept
-        this.#draw()
-      }
+    void standingKept().then(kept => {
+      if (!root.isConnected || this.#standing !== first || (kept.add === first.add && kept.show === first.show)) return
+      this.#standing = kept
+      this.#lay()
     })
   }
 
   /** What is on the page changed (a picker wrote, the entry was read). */
-  changed(): void { this.#refresh?.() }
+  changed(): void { this.#told() }
 
-  /** One step back: the pen down, else to the page. False where the page already stands. */
+  /** One step back: the pen down, else to where an entry is added. False where that already stands. */
   back(): boolean {
     if (this.#editing) { this.#editing.done(); return true }
-    if (this.#standing.tab === 'journal' && this.#standing.view === 'page') return false
-    this.#stand({ tab: 'journal', view: 'page' })
+    const home = this.#leaves[0]?.key
+    if (!home || this.#now === home || this.#room.fixed?.()) return false
+    this.#go(home)
     return true
   }
 
@@ -268,14 +333,31 @@ export class JournalPages {
    *  over it here (move a line, Done); its icons are the Icons view's. */
   edit(opening?: string): void {
     if (!this.#room.writes || !this.#ready || this.#editing) return
-    if (this.#standing.tab !== 'journal' || this.#standing.view !== 'page') this.#stand({ tab: 'journal', view: 'page' })
+    this.#wanted = true
+    this.#lay()
+    this.#go('page', true)
     const area = make('div', 'edit')
+    // The words are typed in the box and read in the inks laid under it, letter on letter.
+    const leaf = make('div', 'leaf')
+    leaf.classList.add(`${C}-paper`)
+    const inks = make('div', 'inks', undefined, { 'aria-hidden': 'true' })
+    const inked = make('div', '')
+    inks.append(inked)
     const box = document.createElement('textarea')
     box.value = opening ?? this.#room.words()
     box.placeholder = say('invite')
     box.setAttribute('aria-label', say('write'))
-    area.append(box)
+    leaf.append(inks, box)
+    area.append(leaf)
     this.#body.append(area)
+    const ink = (): void => { inked.replaceChildren(...inkLines(box.value, true)) }
+    const follow = (): void => {
+      inked.style.transform = `translateY(${-box.scrollTop}px)`
+      leaf.style.setProperty('--at', `${-box.scrollTop}px`)
+    }
+    ink()
+    box.addEventListener('input', () => { ink(); follow() })
+    box.onscroll = follow
     this.#root.dataset['editing'] = ''
     let up = true
     const aids = this.#room.aids()
@@ -286,10 +368,11 @@ export class JournalPages {
       this.#editing = null
       help?.drop()
       const words = box.value.replace(/\s+$/, '')
+      sized?.disconnect()
       area.remove()
       delete this.#root.dataset['editing']
       if (words !== this.#room.words()) this.#room.write(words)
-      this.#refresh?.()
+      this.#told()
     }
     this.#editing = { done }
     help = new WritingAids(area, box, aids, {
@@ -297,11 +380,18 @@ export class JournalPages {
     }, done)
     help.stand(0)
     // Written at the foot of the page: that line stays in sight over the answers offered.
-    box.addEventListener('input', () => {
+    const seen = (): void => {
+      const offers = area.querySelector<HTMLElement>('.hc-journal-writing-offers')
+      leaf.style.bottom = offers?.offsetHeight ? `${area.clientHeight - offers.offsetTop + 8}px` : ''
       if (box.selectionEnd !== box.value.length) return
       const foot = box.scrollHeight - (parseFloat(getComputedStyle(box).paddingBottom) || 0)
       box.scrollTop = Math.max(box.scrollTop, foot + 8 - box.clientHeight)
-    })
+    }
+    box.addEventListener('input', seen)
+    // The answers come after the letter that asked for them, and the keyboard after both.
+    const sized = globalThis.ResizeObserver ? new ResizeObserver(seen) : null
+    sized?.observe(area)
+    for (const offers of area.querySelectorAll('.hc-journal-writing-offers')) sized?.observe(offers)
     box.addEventListener('keydown', event => { if (event.key !== 'Escape') event.stopPropagation() })
     box.addEventListener('blur', done)
     box.focus()
@@ -311,108 +401,265 @@ export class JournalPages {
   /** Take the views down; what was being typed is kept. */
   drop(): void {
     this.#editing?.done()
-    this.#leave()
-    this.#unwatch?.()
+    for (const off of this.#unwatch) off?.()
+    this.#hears.clear()
     for (const shown of this.#pictures.values()) void shown.then(url => { if (url) URL.revokeObjectURL(url) })
     this.#pictures.clear()
     this.#root.remove()
     this.#room.host.removeAttribute(PAGES_ATTRIBUTE)
   }
 
-  // ── which view stands ───────────────────────────────────────────────
-
-  #stand(next: Partial<PagesStanding>): void {
-    this.#editing?.done()
-    this.#standing = { ...this.#standing, ...next }
-    keepStanding(this.#standing, this.#room.place)
-    this.#draw()
+  /** The page's words, marks or pictures changed: whatever shows them says so. */
+  #told(): void {
+    this.#lay()
+    for (const hear of this.#hears.values()) hear()
   }
 
-  #leave(): void {
-    this.#turn++
-    this.#refresh = null
-    this.#everyoneOff?.()
-    this.#everyoneOff = null
-  }
-
-  #switch<T extends string>(into: HTMLElement, list: readonly T[], now: T, word: (one: T) => PagesWord, chose: (one: T) => void): void {
-    into.replaceChildren(...list.map(one =>
-      press('', say(word(one)), () => chose(one), { role: 'tab', 'aria-selected': String(one === now), 'data-view': one })))
-  }
-
-  #draw(): void {
-    this.#leave()
-    const { view } = this.#standing
-    const community = this.#standing.community === 'waiting' && !this.#room.waiting ? 'everyone' : this.#standing.community
-    const tab = this.#standing.tab === 'entries' && !this.#lists ? 'journal' : this.#standing.tab
-    this.#switch(this.#tabs, JOURNAL_TABS.filter(one => one !== 'entries' || this.#lists), tab, one => one, one => this.#stand({ tab: one, view: 'page' }))
-    const bar = make('div', 'switch', undefined, { role: 'tablist' })
-    if (tab === 'journal') this.#switch(bar, JOURNAL_VIEWS, view, one => one, one => this.#stand({ view: one }))
-    else this.#switch(bar, COMMUNITY_VIEWS.filter(one => one !== 'waiting' || this.#room.waiting), community, one => one, one => this.#stand({ community: one }))
-    // A reader who may not write has one way to see the entry: the page.
-    const fresh = press('press', say('new'), () => this.#begin(), { 'data-main': '' })
-    this.#top.replaceChildren(...(tab === 'entries' ? [fresh] : tab === 'journal' && !this.#room.writes ? [] : [bar]))
-    this.#top.hidden = tab === 'journal' && !this.#room.writes && !this.#room.leaves
-    this.#body.replaceChildren()
-    if (tab === 'entries') this.#entries()
-    else if (tab === 'community') {
-      if (community === 'chat') this.#chat()
-      else if (community === 'waiting') this.#waits()
-      else this.#everyone()
-      if (community !== 'waiting' && this.#room.waiting) this.#count()
-    }
-    else if (view === 'icons' && this.#room.writes) this.#icons()
-    else if (view === 'list' && this.#room.writes) this.#list()
-    else this.#page()
-  }
-
-  // ── icons ───────────────────────────────────────────────────────────
-
-  #icon(thing: PagesThing): HTMLButtonElement {
-    const button = press('icon', undefined, () => {
-      if (this.#lists && thing.earlier) this.#stand({ tab: 'entries' })
-      else this.#room.open(thing.name)
-    }, { 'data-name': thing.name })
-    const plate = document.createElement('i')
-    plate.appendChild(glyphPicture(thing.glyph, thing.called.trim().charAt(0).toUpperCase()))
-    button.append(plate, make('span', '', thing.called))
-    return button
-  }
-
-  /** Mark the icons whose part the page already says. */
-  #mark(within: HTMLElement): void {
-    const things = this.#room.things(), words = this.#room.words(), kept = this.#room.kept?.().said
-    for (const button of within.querySelectorAll<HTMLElement>(`.${C}-icon[data-name]`)) {
-      const thing = things.find(one => one.name === button.dataset['name'])
-      button.toggleAttribute('data-said', !!thing && (!!kept?.has(thing.name) || thing.tells && pageSays(words, thing, things)))
-    }
-  }
-
-  #icons(): void {
-    const grid = make('div', 'view')
-    const cells = make('div', 'grid')
-    cells.append(...this.#room.things().map(thing => this.#icon(thing)))
-    grid.append(cells)
-    this.#body.append(grid)
-    this.#refresh = () => this.#mark(grid)
-    this.#refresh()
-  }
-
-  // ── the participant's entries ───────────────────────────────────────
+  // ── the strip ───────────────────────────────────────────────────────
 
   get #lists(): boolean { return this.#room.writes && !!this.#room.entries }
 
-  /** Another entry, or a new one, on the page. */
-  #begin(entry: readonly string[] | null = null): void {
-    const turn = this.#turn
+  /** Whose entries are shown: only what there is a list of. */
+  get #show(): PagesShow {
+    const { show } = this.#standing
+    return show === 'mine' && !this.#lists || show === 'waiting' && !this.#room.waiting ? 'all' : show
+  }
+
+  #blank(): boolean {
+    const kept = this.#room.kept?.()
+    return !this.#room.words().trim() && !kept?.marks && !kept?.pictures.sigs.length
+  }
+
+  #order(): Leaf[] {
+    const show = this.#show, out: Leaf[] = []
+    if (this.#room.writes) out.push({ key: LEAF_ADD, fill: node => this.#add(node) })
+    if (this.#gone) out.push({ key: LEAF_GONE, fill: node => this.#removed(node) })
+    if (show === 'waiting') return [...out, { key: LEAF_WAITING, fill: node => this.#waits(node) }]
+    if (this.#ready && (this.#wanted || !this.#blank() || !this.#room.writes && this.#room.fixed?.())) out.push({ key: LEAF_PAGE, fill: node => this.#page(node) })
+    const mine = (this.#mine ?? []).filter(one => !one.open)
+      .map(one => ({ when: one.when, leaf: { key: `mine/${one.entry.join('/')}`, fill: (node: HTMLElement) => this.#own(node, one) } }))
+    const known = new Set((this.#mine ?? []).flatMap(one => [one.sig ?? '', `${one.when}/${one.title}`]))
+    const others = show === 'all' ? (this.#others?.entries ?? []).filter(one => !known.has(one.sig) && !known.has(`${one.when}/${one.title}`))
+      .map(one => ({ when: one.when, leaf: { key: `all/${one.sig}`, fill: (node: HTMLElement) => this.#other(node, one) } })) : []
+    out.push(...[...mine, ...others].sort((a, b) => b.when - a.when).map(one => one.leaf))
+    // Something is always there to swipe to, and what did not answer is said.
+    const entries = out.some(one => one.key !== LEAF_ADD && one.key !== LEAF_GONE)
+    const waits = show === 'all' ? !this.#others : this.#lists && !this.#mine
+    const state = waits ? 'busy' : show === 'all' && this.#others!.missing ? 'unreached' : entries ? '' : 'none'
+    if (state) out.push({ key: `${LEAF_LAST}/${show}/${state}`, fill: node => this.#last(node, state) })
+    return out
+  }
+
+  /** Lay the leaves as they should lie now. A leaf that stays is not touched. */
+  #lay(): void {
+    const next = this.#order()
+    const same = next.length === this.#leaves.length && next.every((one, at) => one.key === this.#leaves[at]!.key)
+    if (!same) {
+      const was = this.#leaves.findIndex(one => one.key === this.#now)
+      this.#leaves = next
+      const keys = new Set(next.map(one => one.key))
+      for (const [key, node] of this.#nodes) if (!keys.has(key)) { node.remove(); this.#nodes.delete(key); this.#hears.delete(key) }
+      next.forEach(({ key }, at) => {
+        let node = this.#nodes.get(key)
+        if (!node) this.#nodes.set(key, node = make('section', 'view', undefined, { 'data-leaf': key.split('/')[0]! }))
+        if (this.#strip.children[at] !== node) this.#strip.insertBefore(node, this.#strip.children[at] ?? null)
+      })
+      // The one shown stays shown; where it went, the one now in its place is.
+      const now = keys.has(this.#now) ? this.#now : next[Math.min(Math.max(was, 0), next.length - 1)]?.key ?? ''
+      this.#go(now, true, false)
+    } else this.#stand()
+  }
+
+  /** Show a leaf. */
+  #go(key: string, still = false, moved = true): void {
+    const node = this.#nodes.get(key)
+    if (!node) return
+    if (moved) this.#moved = true
+    this.#now = key
+    this.#stand()
+    const calm = still || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    this.#aim = calm ? '' : key
+    this.#strip.scrollTo?.({ left: node.offsetLeft, behavior: calm ? 'instant' : 'smooth' })
+  }
+
+  /** The strip was swiped: the leaf most in sight is the one shown. */
+  #swiped(): void {
+    const wide = this.#strip.clientWidth
+    const key = wide ? this.#leaves[Math.round(Math.abs(this.#strip.scrollLeft) / wide)]?.key : undefined
+    if (key && key === this.#aim) this.#aim = ''
+    if (!key || this.#aim || key === this.#now) return
+    this.#moved = true
+    this.#now = key
+    this.#stand()
+  }
+
+  #turn(by: -1 | 1): void {
+    const next = this.#leaves[this.#leaves.findIndex(one => one.key === this.#now) + by]
+    if (next) this.#go(next.key)
+  }
+
+  /** What is written and what can be pressed, for the leaf shown now. */
+  #stand(): void {
+    const at = this.#leaves.findIndex(one => one.key === this.#now)
+    this.#leaves.forEach(({ key, fill }, index) => {
+      const node = this.#nodes.get(key)!
+      node.inert = index !== at
+      if (Math.abs(index - at) <= 1 && !node.hasAttribute('data-filled')) { node.setAttribute('data-filled', ''); fill(node) }
+    })
+    if (at > 0 && this.#show === 'all') this.#ask()
+
+    const { writes, leaves } = this.#room
+    const { add } = this.#standing
+    const adding = this.#now === LEAF_ADD
+    this.#top.hidden = !writes && !leaves
+    this.#tabs(this.#top, writes ? ADD_WAYS.map(one => ({ view: one, word: say(one), on: adding && one === add, chose: () => this.#stick({ add: one }, LEAF_ADD) })) : [])
+    const shows = PAGES_SHOWS.filter(one => one === 'all' || (one === 'mine' ? this.#lists : !!this.#room.waiting))
+    const whose = make('div', 'whose', undefined, { role: 'tablist' })
+    this.#tabs(whose, shows.map(one => ({
+      view: one, word: say(one === 'mine' ? 'entries' : one), on: one === this.#show, chose: () => {
+        this.#gone = null
+        this.#stick({ show: one })
+        void this.#list()
+        if (one === 'all') { this.#asked = null; this.#ask() }
+        this.#go(this.#leaves[this.#room.writes ? 1 : 0]?.key ?? '')
+      },
+    })))
+    const turn = (by: -1 | 1): HTMLButtonElement => {
+      const button = press('turn', undefined, () => this.#turn(by), { 'aria-label': say(by < 0 ? 'before' : 'next'), 'data-by': String(by) })
+      button.disabled = !this.#leaves[at + by]
+      return button
+    }
+    // Drawn again only where it says something else, so a press is never pulled from under a finger.
+    const says = JSON.stringify([shows, this.#show, at > 0, at < this.#leaves.length - 1])
+    if (this.#foot.dataset['says'] !== says) {
+      const held = this.#foot.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset['by'] : undefined
+      this.#foot.dataset['says'] = says
+      this.#foot.replaceChildren(turn(-1), whose, turn(1))
+      if (held) this.#foot.querySelector<HTMLElement>(`[data-by="${held}"]`)?.focus()
+      if (this.#room.waiting) this.#count()
+    }
+  }
+
+  #tabs(into: HTMLElement, tabs: readonly { view: string; word: string; on: boolean; chose: () => void }[]): void {
+    const says = JSON.stringify(tabs)
+    if (into.dataset['says'] === says) return
+    const held = into.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset['view'] : undefined
+    into.dataset['says'] = says
+    into.replaceChildren(...tabs.map(({ view, word, on, chose }) => press('', word, chose, { role: 'tab', 'aria-selected': String(on), 'data-view': view })))
+    if (held) into.querySelector<HTMLElement>(`[data-view="${held}"]`)?.focus()
+  }
+
+  /** Choose one of the sticky two, and go to a leaf. */
+  #stick(next: Partial<PagesStanding>, to?: string): void {
+    this.#editing?.done()
+    this.#standing = { ...this.#standing, ...next }
+    keepStanding(this.#standing)
+    this.#lay()
+    this.#hears.get(LEAF_ADD)?.()
+    if (to) this.#go(to)
+  }
+
+  /** The participant's own entries, read again. */
+  async #list(): Promise<void> {
+    if (!this.#lists) return
+    const turn = ++this.#listed
+    await this.#room.entries!.list().catch(() => []).then(list => {
+      if (turn !== this.#listed || !this.#root.isConnected) return
+      this.#mine = list
+      this.#told()
+    })
+  }
+
+  /** Everyone's entries, asked for once. */
+  #ask(): void {
+    if (this.#asked) return
+    const asked: Promise<void> = this.#asked = this.#room.others.read().catch(() => ({ entries: [], missing: true })).then(read => {
+      if (asked !== this.#asked || !this.#root.isConnected) return
+      this.#others = read
+      this.#lay()
+    })
+  }
+
+  // ── adding ──────────────────────────────────────────────────────────
+
+  #title(): string { return this.#room.words().split('\n').find(line => line.trim())?.trim() ?? '' }
+
+  /** Another entry on the page, or a new one. A page nothing is on is the new one already. */
+  async #begin(entry: readonly string[] | null = null): Promise<void> {
     // What the chat heard was about the entry before it.
     this.#said.length = 0
     this.#passed.clear()
-    this.#asked = null
-    void this.#room.entries!.open(entry).catch(() => undefined).then(() => {
-      if (turn === this.#turn && this.#root.isConnected) this.#stand({ tab: 'journal', view: 'page' })
-    })
+    this.#about = null
+    this.#asking = false
+    this.#wanted = false
+    this.#gone = null
+    if (this.#room.entries && (entry || !this.#blank())) {
+      await this.#room.entries.open(entry).catch(() => undefined)
+      if (!this.#root.isConnected) return
+      void this.#list()
+    }
+    this.#told()
   }
+
+  /** A line that is pressed. */
+  #act(text: string, act: () => void, main = false): HTMLButtonElement {
+    return press('press', text, act, main ? { 'data-main': '' } : {})
+  }
+
+  /** Where an entry is added: the chat or the app, each made once. */
+  #add(node: HTMLElement): void {
+    const chat = make('div', 'chat'), app = make('div', 'app')
+    node.append(chat, app)
+    const drawn: { chat?: () => void; app?: () => void } = {}
+    const stand = (): void => {
+      const { add } = this.#standing
+      chat.hidden = add !== 'chat'
+      app.hidden = add !== 'app'
+      if (add === 'chat') (drawn.chat ??= this.#chat(chat))()
+      else (drawn.app ??= this.#app(app))()
+    }
+    this.#hears.set(LEAF_ADD, stand)
+    stand()
+  }
+
+  #app(into: HTMLElement): () => void {
+    const head = make('div', 'lines'), cells = make('div', 'grid')
+    into.append(head, cells)
+    const icon = (thing: PagesThing): HTMLButtonElement => {
+      const button = press('icon', undefined, () => {
+        if (this.#lists && thing.earlier) { this.#stick({ show: 'mine' }); this.#go(this.#leaves[1]?.key ?? '') }
+        else this.#room.open(thing.name)
+      }, { 'data-name': thing.name })
+      const plate = document.createElement('i')
+      plate.appendChild(glyphPicture(thing.glyph, thing.called.trim().charAt(0).toUpperCase()))
+      button.append(plate, make('span', '', thing.called))
+      return button
+    }
+    let drawn = ''
+    return () => {
+      const things = this.#room.things(), words = this.#room.words(), kept = this.#room.kept?.().said
+      const names = things.map(one => one.name).join('/')
+      if (names !== drawn) { drawn = names; cells.replaceChildren(...things.map(icon)) }
+      // An icon whose part the page already says is marked.
+      for (const button of cells.children as Iterable<HTMLElement>) {
+        const thing = things.find(one => one.name === button.dataset['name'])
+        button.toggleAttribute('data-said', !!thing && (!!kept?.has(thing.name) || thing.tells && pageSays(words, thing, things)))
+      }
+      const blank = this.#blank()
+      const says = `${blank}/${this.#title()}`
+      if (head.dataset['says'] === says) return
+      head.dataset['says'] = says
+      head.replaceChildren(
+        blank ? make('p', 'note', say('adding.new')) : this.#act(say('adding', { title: this.#title() || say('untitled') }), () => this.#go(LEAF_PAGE)),
+        this.#act(say('write'), () => this.edit()),
+        ...(!blank && this.#lists ? [this.#act(say('start.new'), () => { void this.#begin() })] : []))
+    }
+  }
+
+  // ── an entry ────────────────────────────────────────────────────────
+
+  /** Who, when, and which one of how many. */
+  #note(parts: readonly string[]): HTMLElement { return make('p', 'note', parts.filter(Boolean).join(' \u00b7 ')) }
 
   #day(when: number): string {
     if (!when) return ''
@@ -420,72 +667,143 @@ export class JournalPages {
     try { return at.toLocaleDateString(document.documentElement.lang || undefined, { dateStyle: 'long' }) } catch { return at.toLocaleDateString() }
   }
 
-  #entries(): void {
-    const turn = this.#turn, entries = this.#room.entries!
-    const view = make('div', 'view')
-    view.classList.add(`${C}-entries`)
-    this.#body.append(view)
-    const row = (one: PagesEntry): HTMLElement => {
-      const line = make('div', 'entry', undefined, one.open ? { 'data-open': '' } : {})
-      const title = one.title || say('untitled')
-      const show = (): void => {
-        const read = press('entry-read', undefined, () => this.#begin(one.entry), one.open ? { 'aria-current': 'true' } : {})
-        read.append(make('b', '', title), make('em', '', [this.#day(one.when), one.posted ? say('posted') : one.sent ? say(`sent.${one.sent}.short`) : ''].filter(Boolean).join(' · ')))
-        line.replaceChildren(read, press('entry-off', '\u00d7', ask, { 'aria-label': `${say('remove')}: ${title}` }))
-      }
-      const ask = (): void => {
-        const keep = press('press', say('keep'), () => { show(); line.querySelector<HTMLElement>('button:last-child')?.focus() })
-        line.replaceChildren(
-          make('p', '', say(one.posted ? 'remove.posted' : one.sent && one.sent !== 'seen' ? 'remove.sent' : 'remove.ask', { title })),
-          press('press', say('remove'), () => { void off() }, { 'data-main': '' }), keep)
-        keep.focus()
-      }
-      const off = async (): Promise<void> => {
-        for (const button of line.querySelectorAll('button')) button.disabled = true
-        const gone = await entries.remove(one.entry).catch(() => null)
-        if (turn !== this.#turn) return
-        if (!gone) { line.replaceChildren(make('p', '', say('remove.stayed', { title })), press('press', say('keep'), show)); return }
-        const back = press('press', say('undo'), () => {
-          back.disabled = true
-          void entries.restore(gone).catch(() => false).then(done => { if (turn === this.#turn) { if (done) draw(); else back.disabled = false } })
-        })
-        line.replaceChildren(make('p', '', say(gone.left ? 'removed.left' : 'removed', { title })), back)
-        back.focus()
-      }
-      show()
-      return line
+  /** The entry being written, live. */
+  #page(node: HTMLElement): void {
+    const read = make('div', 'read')
+    node.append(this.#scroll(read))
+    node.addEventListener('click', () => { if (!globalThis.getSelection?.()?.toString()) this.edit() })
+    const sending = this.#room.sends ? this.#sending(this.#room.sends) : null
+    const acts = make('div', 'send')
+    acts.addEventListener('click', event => event.stopPropagation())
+    let acting = ''
+    const hear = (): void => {
+      if (!this.#ready) return
+      const lines = pageLines(this.#room.words(), this.#room.things())
+      const kept = this.#room.kept?.()
+      const row = this.#mine?.find(one => one.open)
+      const set = this.#set(lines, kept?.marks ?? null, kept ? this.#shown(kept.pictures, this.#room.picture) : [])
+      read.replaceChildren(
+        ...(set.length ? set : [make('p', 'invite', say(this.#room.writes ? 'invite' : 'nothing'))]),
+        ...(row ? [this.#note(this.#where(row))] : []),
+        ...(sending ? [sending.node] : []), acts)
+      sending?.look()
+      // Asked whether to remove it, what is pressed is not drawn again.
+      const says = row ? `${row.entry.join('/')}/${row.posted}/${row.sent ?? ''}/${row.title}` : ''
+      if (says !== acting) { acting = says; if (row) this.#off(acts, row); else acts.replaceChildren() }
     }
-    const draw = (): void => {
-      void entries.list().catch(() => null).then(list => {
-        if (turn !== this.#turn) return
-        const stays = entries.stays()
-        view.replaceChildren(
-          ...(list === null ? [make('p', 'invite', say('unreached'))] : list.length ? list.map(row) : [make('p', 'invite', say('entries.none'))]),
-          ...(stays === 'hive' ? [] : [make('p', 'note', say(stays === 'device' ? 'stays.device' : 'stays.visit'))]))
-      })
-    }
-    draw()
+    this.#hears.set(LEAF_PAGE, hear)
+    hear()
   }
 
-  // ── the page ────────────────────────────────────────────────────────
+  #where(one: PagesEntry): string[] {
+    return [this.#day(one.when), one.posted ? say('posted') : one.sent ? say(`sent.${one.sent}.short`) : '']
+  }
 
-  #page(): void {
-    const view = make('article', 'view')
-    const read = make('div', 'read')
-    view.append(read)
-    view.addEventListener('click', () => { if (!globalThis.getSelection?.()?.toString()) this.edit() })
-    this.#body.append(view)
-    const sending = this.#room.sends ? this.#sending(this.#room.sends) : null
-    this.#refresh = () => {
-      read.replaceChildren(...(this.#ready ? this.#set(this.#room.words(), sending?.node) : []))
-      if (this.#ready) sending?.look()
+  /** Another of the participant's own. */
+  #own(node: HTMLElement, one: PagesEntry): void {
+    const acts = make('div', 'send')
+    const change = (): void => {
+      void this.#begin(one.entry).then(() => { if (this.#root.isConnected) this.#go(LEAF_PAGE, true) })
     }
-    this.#refresh()
+    this.#off(acts, one, this.#act(say('change'), change, true))
+    this.#whole(node, one.title, () => this.#room.entries!.read(one.entry), [this.#note(this.#where(one)), acts])
+  }
+
+  /** Somebody's. */
+  #other(node: HTMLElement, one: PagesOther): void {
+    this.#whole(node, one.title, () => one.read(), [this.#note([one.by, this.#day(one.when)])])
+  }
+
+  /** An entry to be read: its name at once, the rest as it is heard. */
+  #whole(node: HTMLElement, title: string, ask: () => Promise<PagesRead | null>, foot: readonly HTMLElement[]): void {
+    const read = make('article', 'read')
+    read.dataset['still'] = ''
+    node.replaceChildren(this.#scroll(read))
+    read.replaceChildren(make('h1', 'name', title || say('untitled')), make('p', 'note', say('waiting.busy')))
+    void ask().catch(() => null).then(entry => {
+      if (!node.isConnected) return
+      if (!entry) {
+        read.replaceChildren(make('h1', 'name', title || say('untitled')), make('p', 'invite', say('unreached')),
+          this.#act(say('again'), () => this.#whole(node, title, ask, foot)), ...foot)
+        return
+      }
+      const photo = this.#room.kept?.().pictures.name ?? ''
+      read.replaceChildren(
+        ...this.#set(pageLines(entry.words, this.#room.things()), entry.marks, this.#shown({ name: photo, sigs: entry.pictures }, entry.picture, true), true), ...foot)
+    })
+  }
+
+  /** Take an entry off, asked about first. */
+  #off(into: HTMLElement, one: PagesEntry, ...before: HTMLElement[]): void {
+    const entries = this.#room.entries!
+    const title = one.title || one.open && this.#title() || say('untitled')
+    const show = (): void => {
+      const stays = entries.stays()
+      into.replaceChildren(...before, this.#act(say('remove'), ask), ...(stays === 'hive' ? [] : [make('p', 'note', say(stays === 'device' ? 'stays.device' : 'stays.visit'))]))
+    }
+    const ask = (): void => {
+      const keep = this.#act(say('keep'), show)
+      into.replaceChildren(
+        make('p', '', say(one.posted ? 'remove.posted' : one.sent && one.sent !== 'seen' ? 'remove.sent' : 'remove.ask', { title })),
+        this.#act(say('remove'), () => { void off() }, true), keep)
+      keep.focus()
+      into.scrollIntoView?.({ block: 'nearest' })
+    }
+    const off = async (): Promise<void> => {
+      for (const button of into.querySelectorAll('button')) button.disabled = true
+      const back = await entries.remove(one.entry).catch(() => null)
+      if (!this.#root.isConnected) return
+      if (!back) { into.replaceChildren(make('p', '', say('remove.stayed', { title })), this.#act(say('keep'), show)); return }
+      if (one.open) await this.#begin()
+      this.#nodes.get(LEAF_GONE)?.remove()
+      this.#nodes.delete(LEAF_GONE)
+      this.#mine = (this.#mine ?? []).filter(each => each.entry.join('/') !== one.entry.join('/'))
+      this.#gone = { key: `mine/${one.entry.join('/')}`, title, back, left: !!back.left }
+      this.#lay()
+      this.#go(LEAF_GONE, true)
+      void this.#list()
+    }
+    show()
+  }
+
+  /** What was just taken off, and the way to put it back. */
+  #removed(node: HTMLElement): void {
+    const { key, title, back, left } = this.#gone!
+    const read = make('div', 'read')
+    read.dataset['still'] = ''
+    const undo = this.#act(say('undo'), () => {
+      undo.disabled = true
+      void this.#room.entries!.restore(back as never).catch(() => false).then(done => {
+        if (!this.#root.isConnected) return
+        if (!done) { undo.disabled = false; return }
+        this.#gone = null
+        this.#lay()
+        void this.#list().then(() => this.#go(key, true))
+      })
+    }, true)
+    read.append(make('p', 'invite', say(left ? 'removed.left' : 'removed', { title })), undo)
+    node.append(this.#scroll(read))
+  }
+
+  /** The end of the strip: still being asked for, not answered, or nothing yet. */
+  #last(node: HTMLElement, state: 'busy' | 'unreached' | 'none'): void {
+    const read = make('div', 'read')
+    read.dataset['still'] = ''
+    read.append(make('p', 'invite', say(state === 'busy' ? 'waiting.busy' : state === 'unreached' ? 'unreached' : this.#show === 'all' ? 'all.none' : 'entries.none')))
+    if (state === 'unreached') read.append(this.#act(say('again'), () => { this.#asked = null; this.#others = null; this.#lay(); this.#ask() }))
+    node.append(this.#scroll(read))
+  }
+
+  /** The scroll an entry is written on: torn down both sides, a roller at its head and its foot. */
+  #scroll(read: HTMLElement): HTMLElement {
+    const sheet = make('div', 'sheet')
+    sheet.classList.add(`${C}-paper`)
+    sheet.append(make('i', 'roller', undefined, { 'aria-hidden': 'true' }), read, make('i', 'roller', undefined, { 'aria-hidden': 'true' }))
+    return sheet
   }
 
   /** Under the entry: send it to the site it was written on, and where it stands there. */
   #sending(sends: PagesSends): { readonly node: HTMLElement; look(): void } {
-    const turn = this.#turn
     const node = make('div', 'send', undefined, { 'aria-live': 'polite' })
     node.addEventListener('click', event => event.stopPropagation())
     // While it asks or sends, a change on the page does not redraw it.
@@ -494,7 +812,7 @@ export class JournalPages {
       if (busy) return
       const mine = ++looked
       void sends.at().catch(() => null).then(at => {
-        if (turn !== this.#turn || busy || mine !== looked) return
+        if (!this.#root.isConnected || busy || mine !== looked) return
         if (!at) { node.replaceChildren(); return }
         const { host, standing } = at
         node.replaceChildren(
@@ -517,7 +835,7 @@ export class JournalPages {
     const go = async (host: string): Promise<void> => {
       node.replaceChildren(make('p', '', say('send.going')))
       const came = await sends.send().catch(() => 'unreached' as const)
-      if (turn !== this.#turn) return
+      if (!this.#root.isConnected) return
       if (came === 'sent') { again(); return }
       node.replaceChildren(make('p', '', say(`send.${came}`, { host })), press('press', say('send.back'), again))
     }
@@ -525,7 +843,7 @@ export class JournalPages {
   }
 
   /** A line of the page that is one thing's: a press opens it. */
-  #line(name: string, inside: readonly Node[], fixed = false): HTMLElement {
+  #line(name: string, inside: readonly (Node | string)[], fixed = false): HTMLElement {
     const line = this.#room.writes && !fixed ? press('part', undefined, () => this.#room.open(name)) : make('div', 'part')
     line.append(...inside)
     return line
@@ -542,12 +860,10 @@ export class JournalPages {
       return said
     })
     const called = this.#room.things().find(one => one.name === marks.name)?.called ?? ''
-    return [this.#line(marks.name, [...(called ? [make('b', '', called)] : []), ...rows], fixed)]
+    return [this.#line(marks.name, [...(called ? [inkLabel(called)] : []), ...rows], fixed)]
   }
 
-  #shown(kept: PagesKept): HTMLElement[] {
-    const { name, sigs } = kept.pictures
-    const read = this.#room.picture
+  #shown({ name, sigs }: PagesKept['pictures'], read: PagesRoom['picture'], fixed = false): HTMLElement[] {
     if (!read) return []
     const called = this.#room.things().find(one => one.name === name)?.called ?? ''
     return sigs.map(sig => {
@@ -555,8 +871,8 @@ export class JournalPages {
       let url = this.#pictures.get(sig)
       if (!url) this.#pictures.set(sig, url = read(sig).then(blob => blob ? URL.createObjectURL(blob) : null).catch(() => null))
       const line = make('div', 'photo')
-      line.append(this.#line(name, [image]))
-      if (this.#room.writes && this.#room.takeOff) {
+      line.append(this.#line(name, [image], fixed))
+      if (!fixed && this.#room.writes && this.#room.takeOff) {
         line.append(press('photo-off', '\u00d7', () => this.#room.takeOff!(sig), { 'aria-label': `${say('remove')}: ${called}` }))
       }
       void url.then(at => { if (at) image.src = at; else line.remove() })
@@ -564,143 +880,41 @@ export class JournalPages {
     })
   }
 
-  /** The words, set to be read. */
-  #set(words: string, sending?: HTMLElement): HTMLElement[] {
-    const lines = pageLines(words, this.#room.things())
-    const kept = this.#room.kept?.()
-    const marks = kept ? this.#marks(kept) : [], pictures = kept ? this.#shown(kept) : []
-    if (!lines.length && !marks.length && !pictures.length) {
-      if (!this.#room.writes) return [make('p', 'invite', say('nothing'))]
-      const ways = make('div', 'ways')
-      ways.append(
-        press('press', say('ways.chat'), () => this.#stand({ tab: 'community', community: 'chat' }), { 'data-main': '' }),
-        press('press', say('ways.list'), () => this.#stand({ view: 'list' })),
-        press('press', say('ways.write'), () => this.edit()),
-      )
-      return [make('p', 'invite', say('begin')), ways]
-    }
-    const set = this.#told(lines)
-    // The name, what it looked like, what is told of it, and its marks last.
+  /** The entry, set to be read: the name, what it looked like, what is told of it, and its marks last. */
+  #set(lines: ReturnType<typeof pageLines>, marks: PagesKept['marks'], pictures: readonly HTMLElement[], fixed = false): HTMLElement[] {
+    const set = this.#lines(lines, fixed)
     const named = lines[0]?.kind === 'name' ? 1 : 0
-    const more = this.#lists ? [press('press', say('new'), () => this.#begin())] : []
-    return [...set.slice(0, named), ...pictures, ...set.slice(named), ...marks, ...(sending ? [sending] : []), ...more]
+    return [...set.slice(0, named), ...pictures, ...set.slice(named), ...this.#marks({ marks }, fixed)]
   }
 
   /** The lines of an entry; `fixed`: to be read only. */
-  #told(lines: ReturnType<typeof pageLines>, fixed = false): HTMLElement[] {
+  #lines(lines: ReturnType<typeof pageLines>, fixed = false): HTMLElement[] {
     return lines.map(line => {
       if (line.kind === 'name') return make('h1', 'name', line.text)
-      if (line.kind === 'prose') return make('p', 'prose', line.text)
-      const inside = [make('b', '', line.part), make('em', '', line.answers.join(', ') || '…')]
+      if (line.kind === 'prose') {
+        const prose = make('p', 'prose')
+        prose.append(...inkLines(line.text))
+        return prose
+      }
+      const inside = [inkLabel(line.part), ' ', make('em', '', line.answers.join(', ') || '…')]
       return this.#line(line.name, inside, fixed)
     })
-  }
-
-  // ── the list ────────────────────────────────────────────────────────
-
-  /** What the page says for a thing, folded. */
-  #answered(thing: PagesThing): string[] {
-    const lines = pageLines(this.#room.words(), this.#room.things())
-    return thing.names
-      ? lines.flatMap(line => line.kind === 'name' ? [fold(line.text)] : [])
-      : lines.flatMap(line => line.kind === 'part' && line.name === thing.name ? line.answers.map(fold) : [])
-  }
-
-  #list(): void {
-    const turn = this.#turn
-    const view = make('div', 'view')
-    view.classList.add(`${C}-list`)
-    const refreshes: (() => void)[] = []
-    for (const thing of this.#room.things()) {
-      if (!thing.tells) continue
-      const group = make('section', 'group', undefined, { 'data-name': thing.name })
-      const head = make('h2', '')
-      head.append(glyphPicture(thing.glyph, thing.called.trim().charAt(0).toUpperCase()), make('span', '', thing.called))
-      const rows = make('div', '', undefined, { role: 'group', 'aria-label': thing.called })
-      group.append(head, rows)
-      view.append(group)
-      let offered: readonly PagesChoice[] = []
-      let all = false
-      const draw = (): void => {
-        const on = this.#answered(thing)
-        const known = new Set(offered.map(one => fold(one.label)))
-        // What was written in the participant's own words stands first, ticked.
-        const lines = pageLines(this.#room.words(), this.#room.things())
-        const written = (thing.names
-          ? lines.flatMap(line => line.kind === 'name' ? [line.text] : [])
-          : lines.flatMap(line => line.kind === 'part' && line.name === thing.name ? line.answers : []))
-          .filter(label => !known.has(fold(label))).map((label): PagesChoice => ({ label }))
-        const shown = thing.own ? [...written, ...offered.filter(one => on.includes(fold(one.label)))]
-          : [...written, ...(all ? offered : offered.filter((one, index) => index < ROWS_FIRST || on.includes(fold(one.label))))]
-        const made = shown.map(choice => {
-          const ticked = on.includes(fold(choice.label))
-          const row = press('row', undefined, () => {
-            this.#room.choose(thing.name, choice, !ticked)
-          }, { role: 'checkbox', ...(thing.names ? { 'data-one': '' } : {}), 'aria-checked': String(ticked) })
-          row.append(make('s', '', '\u2713', { 'aria-hidden': 'true' }), make('span', '', choice.label))
-          return row
-        })
-        const more = !thing.own && !all && offered.length > shown.length - written.length
-          ? [press('row', say('more', { count: offered.length }), () => { all = true; draw() }, { 'data-more': '' })] : []
-        const other = press('row', thing.own ? say('wheel') : say('other'), () => this.#room.open(thing.name), { 'data-more': '' })
-        rows.replaceChildren(...made, ...more, other)
-      }
-      refreshes.push(draw)
-      draw()
-      void thing.choices().then(heard => {
-        if (turn !== this.#turn) return
-        // The same answer from two hands is one row.
-        const seen = new Set<string>()
-        offered = heard.filter(one => { const key = fold(one.label); return !!key && !seen.has(key) && !!seen.add(key) })
-        draw()
-      }).catch(() => undefined)
-    }
-    const finish = make('div', 'finish')
-    finish.append(press('press', say('done'), () => this.#stand({ view: 'page' }), { 'data-main': '' }))
-    view.append(finish)
-    this.#body.append(view)
-    this.#refresh = () => { for (const draw of refreshes) draw() }
-  }
-
-  // ── the community ───────────────────────────────────────────────────
-
-  #everyone(): void {
-    const turn = this.#turn
-    const view = make('div', 'view')
-    view.classList.add(`${C}-community`)
-    if (this.#room.writes) {
-      const strip = make('nav', 'strip', undefined, { 'aria-label': say('add') })
-      strip.append(...this.#room.things().map(thing => this.#icon(thing)))
-      view.append(strip)
-      this.#refresh = () => this.#mark(strip)
-      this.#refresh()
-    }
-    const list = make('div', 'everyone')
-    view.append(list)
-    this.#body.append(view)
-    void this.#room.everyone(list, () => this.#stand({ tab: 'journal', view: 'page' })).then(off => {
-      if (turn !== this.#turn) off()
-      else this.#everyoneOff = off
-    }).catch(() => { if (turn === this.#turn) list.append(make('p', 'read', say('unreached'))) })
   }
 
   // ── what waits for the owner ────────────────────────────────────────
 
   /** How many wait, on the bar. */
   #count(): void {
-    const turn = this.#turn
     void this.#room.waiting!.read().then(({ entries }) => {
-      const button = this.#top.querySelector<HTMLElement>('[data-view="waiting"]')
-      if (turn === this.#turn && button && entries.length) button.textContent = say('waiting.count', { count: entries.length })
+      const button = this.#foot.querySelector<HTMLElement>('[data-view="waiting"]')
+      if (button && entries.length) button.textContent = say('waiting.count', { count: entries.length })
     }).catch(() => undefined)
   }
 
-  #waits(): void {
-    const turn = this.#turn, waiting = this.#room.waiting!
-    const here = (): boolean => turn === this.#turn && this.#root.isConnected
-    const view = make('div', 'view')
+  #waits(view: HTMLElement): void {
+    const waiting = this.#room.waiting!
+    const here = (): boolean => view.isConnected
     view.classList.add(`${C}-entries`)
-    this.#body.append(view)
 
     /** A press that is asked about first, then done: `ask` says all it does. */
     const asked = (into: HTMLElement, ask: string, yes: string, act: () => Promise<PagesDone>, back: () => void): void => {
@@ -747,8 +961,8 @@ export class JournalPages {
           press('press', say('waiting.decline'), () => { void off() }), all)
       }
       offer()
-      page.append(make('p', 'note', this.#day(one.when)), ...this.#told(pageLines(one.words, this.#room.things()), true), ...this.#marks(one, true), acts)
-      view.replaceChildren(page)
+      page.append(make('p', 'note', this.#day(one.when)), ...this.#lines(pageLines(one.words, this.#room.things()), true), ...this.#marks(one, true), acts)
+      view.replaceChildren(this.#scroll(page))
       view.scrollTop = 0
     }
 
@@ -792,12 +1006,12 @@ export class JournalPages {
 
   // ── the chat ────────────────────────────────────────────────────────
 
-  #chat(): void {
-    const turn = this.#turn
-    const view = make('div', 'view')
-    view.classList.add(`${C}-chat`)
-    const said = make('div', 'said', undefined, { role: 'log', 'aria-live': 'polite' })
-    const answers = make('div', 'answers')
+  /** Make the chat; answers what draws it again when it is come back to. */
+  #chat(view: HTMLElement): () => void {
+    const said = make('div', 'said')
+    const log = make('div', 'log', undefined, { role: 'log', 'aria-live': 'polite' })
+    const answers = make('div', 'lines')
+    said.append(log, answers)
     const tell = make('form', 'tell')
     const box = document.createElement('textarea')
     box.rows = 1
@@ -806,57 +1020,69 @@ export class JournalPages {
     const send = make('button', '', say('chat.send'))
     send.type = 'submit'
     tell.append(box, send)
-    view.append(said, answers, ...(this.#room.writes ? [tell] : []))
-    this.#body.append(view)
+    view.append(said, tell)
 
-    const paint = (): void => {
-      said.replaceChildren(...this.#said.map(line => make('p', '', line.text, { 'data-by': line.by })))
-      said.scrollTop = said.scrollHeight
-    }
     const tells = (): PagesThing[] => this.#room.things().filter(one => one.tells)
     const journal = (text: string): void => { this.#said.push({ by: 'journal', text }) }
     const you = (text: string): void => { this.#said.push({ by: 'you', text }) }
+    const paint = (): void => {
+      log.replaceChildren(...this.#said.map(line => make('p', '', line.text, { 'data-by': line.by })))
+      // What was asked last stands at the top of what is seen, with its answers under it.
+      const last = log.lastElementChild as HTMLElement | null
+      if (this.#asking && last) said.scrollTop = Math.max(0, last.offsetTop - said.offsetTop - 16)
+    }
+
+    /** How to begin, and what else there is: a line for each. */
+    const start = (): void => {
+      const blank = this.#blank()
+      const go = (fresh: boolean): void => {
+        void (fresh ? this.#begin() : Promise.resolve()).then(() => {
+          if (!this.#root.isConnected) return
+          this.#asking = true
+          ask(); paint()
+        })
+      }
+      answers.replaceChildren(
+        make('p', '', say('start')),
+        this.#act(say('start.new'), () => go(true), true),
+        ...(blank ? [] : [this.#act(say('start.on', { title: this.#title() || say('untitled') }), () => go(false))]),
+        this.#act(say('start.app'), () => this.#stick({ add: 'app' }, LEAF_ADD)),
+        make('p', '', say('start.swipe', { mine: say('entries'), all: say('all') })))
+    }
 
     /** The answers to what is asked now. */
     const offer = (): void => {
-      const thing = this.#asked
-      const quiet = { 'data-quiet': '' }
-      const read = press('', say('chat.read'), () => this.#stand({ tab: 'journal', view: 'page' }), quiet)
-      if (!thing) { answers.replaceChildren(read); return }
-      const skip = press('', say('chat.skip'), () => { this.#passed.add(thing.name); ask(); paint() }, quiet)
-      const last = [...(thing.own ? [press('', say('wheel'), () => this.#room.open(thing.name))] : []), skip, read]
+      const thing = this.#about
+      const read = this.#act(say('chat.read'), () => this.#go(this.#nodes.has(LEAF_PAGE) ? LEAF_PAGE : LEAF_ADD))
+      if (!thing) { answers.replaceChildren(read, this.#act(say('start.new'), () => { void this.#begin().then(() => { this.#asking = true; ask(); paint() }) })); return }
+      const skip = this.#act(say('chat.skip'), () => { this.#passed.add(thing.name); ask(); paint() })
+      const last = [...(thing.own ? [this.#act(say('wheel'), () => this.#room.open(thing.name))] : []), skip, ...(this.#blank() ? [] : [read])]
+      for (const one of last) one.dataset['quiet'] = ''
       answers.replaceChildren(...last)
       if (thing.own) return
       void thing.choices().then(heard => {
-        if (turn !== this.#turn || this.#asked !== thing) return
-        answers.replaceChildren(...heard.slice(0, CHAT_ANSWERS).map(choice => press('', choice.label, () => {
+        if (this.#about !== thing || !view.isConnected) return
+        answers.replaceChildren(...heard.slice(0, CHAT_ANSWERS).map(choice => this.#act(choice.label, () => {
           you(choice.label)
           this.#room.choose(thing.name, choice, true)
           this.#passed.add(thing.name)
           ask(); paint()
         })), ...last)
-        // The answers took room from the talk: what is asked stays in sight.
-        said.scrollTop = said.scrollHeight
+        paint()
       }).catch(() => undefined)
     }
     /** Ask about the next thing the page does not say; `ready`: said in place of the plain question. */
     const ask = (ready = ''): void => {
       const things = tells()
       const next = interviewNext(this.#room.words(), things, this.#passed)
-      this.#asked = things.find(one => one.name === next?.name) ?? null
-      journal(this.#asked ? ready || pagesQuestion(this.#asked.name, this.#asked.called) : say('chat.end'))
+      this.#about = things.find(one => one.name === next?.name) ?? null
+      journal(this.#about ? ready || pagesQuestion(this.#about.name, this.#about.called) : say('chat.end'))
       offer()
     }
 
-    if (!this.#room.writes) { answers.replaceChildren(); said.append(make('p', '', say('nothing'), { 'data-by': 'journal' })); return }
-    if (!this.#ready) return
-    if (!this.#said.length) { journal(say('chat.hello')); ask() }
-    else offer()
-    paint()
-
     /** Typed words with no model to read them: the answer to what was asked, else part of the story. */
     const plainly = (text: string): void => {
-      const thing = this.#asked
+      const thing = this.#about
       if (!thing) { this.#room.write(withStory(this.#room.words(), text)); return }
       const parts = thing.names ? [text.replace(/\s+/g, ' ')] : text.split(/[,，、\n]/)
       for (const part of parts.map(one => one.replace(/[:：]/g, ' ').trim()).filter(Boolean)) this.#room.choose(thing.name, { label: part }, true)
@@ -866,6 +1092,9 @@ export class JournalPages {
       const text = box.value.trim()
       if (!text || send.disabled) return
       box.value = ''
+      // Told before anything was chosen: it is a new entry's, never an older one's.
+      if (!this.#asking) await this.#begin()
+      this.#asking = true
       you(text); paint()
       let ready = ''
       if (this.#room.hear) {
@@ -883,7 +1112,6 @@ export class JournalPages {
           ready = heard.ask
         } else plainly(text)
       } else plainly(text)
-      if (turn !== this.#turn) return
       ask(ready); paint()
     }
     tell.addEventListener('submit', event => { event.preventDefault(); void submit() })
@@ -891,5 +1119,8 @@ export class JournalPages {
       if (event.key !== 'Escape') event.stopPropagation()
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); void submit() }
     })
+    const draw = (): void => { if (this.#ready && !this.#asking) { start(); paint() } }
+    this.#chatDrawn = draw
+    return draw
   }
 }
