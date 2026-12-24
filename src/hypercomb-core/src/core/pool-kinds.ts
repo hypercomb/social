@@ -201,6 +201,7 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   ['recipe:entry', 'set'],
   // The table sets a recipe desk can sit on (essentials recipe/recipe-setting.ts).
   ['recipe:setting', 'set'],
+  ['requirements:records', 'set'],
   // The cigar journal's tables (essentials revolucionstyle.com;
   // pool-registry.ts): one smoke offered as a row, the rooms a journal is
   // written in, and the canonical cigar two people join on. Members named by
