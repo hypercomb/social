@@ -22,7 +22,9 @@ import { resolveCurrentLayer, type PlacementHistory } from '../../../../history/
 import { removeTilesAt } from '../../../../commands/remove-tiles.js'
 import { journalVisitorsDesk } from '../../../journal/door/door-reads.js'
 import { announceEntry, openEntries } from '../../../journal/entry/entry-open.js'
+import { JOURNAL_STORE_KEY, type JournalStore } from '../../../journal/entry/journal-store.js'
 import { visitorDesk, type DeskEntry } from '../../../journal/entry/visitor-desk.js'
+import { deskSend, type SendOutcome, type SentStanding } from '../../../journal/desk/desk-send.js'
 import { visitorEntries } from '../../../journal/entry/visitor-entries.js'
 import { sceneService } from '../scene-host.js'
 import { sceneEntry } from './entry.js'
@@ -37,10 +39,12 @@ export interface SceneEntryRow {
   readonly posted: boolean
   /** The one on the page now. */
   readonly open: boolean
+  /** Where a visitor's stands with the site they sent it to. */
+  readonly sent?: SentStanding
 }
 
 /** An entry taken off: what puts it back. */
-export interface SceneEntryGone { readonly home: readonly string[]; readonly entry: readonly string[]; readonly sig?: string; readonly desk?: DeskEntry }
+export interface SceneEntryGone { readonly home: readonly string[]; readonly entry: readonly string[]; readonly sig?: string; readonly desk?: DeskEntry; readonly left?: boolean }
 
 /** More than anyone keeps in one journal; every one is listed. */
 const EVERY = 10_000
@@ -64,6 +68,9 @@ async function layerSigOf(home: readonly string[], name: string): Promise<string
 const firstLine = (text: string): string => text.split('\n').find(line => line.trim())?.trim() ?? ''
 
 export const sceneEntries = {
+  /** The journal of the place stood in. */
+  homeOf,
+
   /** Whether entries can be managed where the scene stands: never at the root. */
   at: (room: readonly string[]): boolean => room.length > 0,
 
@@ -76,8 +83,9 @@ export const sceneEntries = {
       for (const { at } of visitorDesk.under(home)) {
         const read = await live.store?.read([...at])
         if (read?.from !== 'journal') continue
+        const sent = await deskSend.standing(at, read.sig)
         rows.push({
-          entry: at, title: firstLine(read.text) || await cigarOf(read.journal.cigar, live, known),
+          ...(sent ? { sent } : {}), entry: at, title: firstLine(read.text) || await cigarOf(read.journal.cigar, live, known),
           when: read.journal.when, posted: false, open: at.join('/') === open,
         })
       }
@@ -108,11 +116,13 @@ export const sceneEntries = {
   /** Take an entry off the journal. Null where it stayed. */
   async remove(room: readonly string[], entry: readonly string[]): Promise<SceneEntryGone | null> {
     const home = entry.slice(0, -1), name = entry.at(-1)!
-    const desk = visitorDesk.take(entry)
-    if (desk) {
+    if (visitorDesk.has(entry)) {
+      const taken = await deskSend.takeBack(entry)
+      const desk = taken === 'unreached' ? null : visitorDesk.take(entry)
+      if (!desk) return null
       await visitorEntries.drop(entry)
       if (openEntries.at(room).entry?.join('/') === entry.join('/')) openEntries.turn(room, null)
-      return { home, entry, desk }
+      return { home, entry, desk, ...(taken === 'left' ? { left: true } : {}) }
     }
     if (!(await scenePostPress.takeBack(entry))) return null
     const sig = await layerSigOf(home, name)
@@ -130,6 +140,23 @@ export const sceneEntries = {
     announceEntry(gone.home, gone.entry.at(-1)!)
     openEntries.kept(gone.entry)
     return true
+  },
+
+  /** Where the visitor's open entry stands with the site, or that it can be
+   *  sent there; null where there is nothing to say. */
+  async sending(room: readonly string[]): Promise<{ readonly host: string; readonly standing: SentStanding | null } | null> {
+    if (!journalVisitorsDesk()) return null
+    const entry = openEntries.at(room).entry
+    if (!entry || !visitorDesk.has(entry)) return null
+    const [host, read] = await Promise.all([deskSend.takes(), sceneService<Pick<JournalStore, 'read'>>(JOURNAL_STORE_KEY)?.read([...entry])])
+    const standing = read?.from === 'journal' ? await deskSend.standing(entry, read.sig) : null
+    return standing || host ? { host: host ?? location.host, standing: host || standing !== 'changed' ? standing : 'waiting' } : null
+  },
+
+  /** Send the visitor's open entry to the site. */
+  async send(room: readonly string[]): Promise<SendOutcome> {
+    const entry = openEntries.at(room).entry
+    return entry && visitorDesk.has(entry) ? deskSend.send(entry) : 'unreached'
   },
 
   /** Where what is written stays: on this device, for the visit only (the

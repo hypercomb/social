@@ -11,7 +11,8 @@
 // brought from elsewhere is (entry-create.ts `keepBrought`): checked by its
 // own bytes, under its own signature.
 //
-// NOTHING LEAVES THE DEVICE by this. Where the browser keeps no database (a
+// NOTHING LEAVES THE DEVICE by this. An entry its writer sent to the site
+// (journal/desk/desk-send.ts) has beside it what takes it back. Where the browser keeps no database (a
 // private window), entries last for the visit, as they did.
 
 import { isSignature } from '@hypercomb/core'
@@ -25,6 +26,22 @@ const TABLE = 'entries'
 const SOON_MS = 250
 
 interface HeldAtom { readonly sig: string; readonly bytes: Uint8Array }
+
+/** An entry sent to the site's waiting list: where, by which key, and as what. */
+export interface VisitorSent {
+  readonly pool: string
+  readonly address: string
+  readonly by: string
+  readonly until: number
+  /** Which entry of that key's it is. */
+  readonly page: string
+  /** The secret drawn for this one entry, and the key it signs as. */
+  readonly key: string
+  readonly signer: string
+  /** The document as it was sent. */
+  readonly sig: string
+}
+
 interface HeldEntry extends HeldAtom {
   readonly id: string
   readonly home: string
@@ -33,6 +50,7 @@ interface HeldEntry extends HeldAtom {
   readonly at: number
   /** The person left a new page open after this one. */
   readonly closed?: boolean
+  readonly sent?: VisitorSent | undefined
 }
 
 let database: Promise<IDBDatabase | null> | null = null
@@ -62,6 +80,7 @@ async function run<T>(mode: IDBTransactionMode, act: (table: IDBObjectStore) => 
 const keyOf = (at: readonly string[]): string => at.join('/')
 /** Each entry's id in the database, by its tile. */
 const ids = new Map<string, string>()
+const sends = new Map<string, VisitorSent>()
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 let failed = false
 
@@ -90,7 +109,8 @@ async function hold(entry: readonly string[]): Promise<void> {
   // Taken off while it was being read.
   const id = ids.get(key)
   if (!id) return
-  const row: HeldEntry = { id, home: keyOf(entry.slice(0, -1)), ...found, at: Date.now() }
+  const sent = sends.get(key)
+  const row: HeldEntry = { id, home: keyOf(entry.slice(0, -1)), ...found, at: Date.now(), ...(sent ? { sent } : {}) }
   failed = await run('readwrite', table => table.put(row)) === null
 }
 
@@ -119,11 +139,28 @@ export const visitorEntries = {
     }
   },
 
+  /** How an entry was sent to the site; undefined where it was not. */
+  sent: (entry: readonly string[]): VisitorSent | undefined => sends.get(keyOf(entry)),
+
+  /** Hold how an entry was sent, or that it is there no longer. */
+  async keepSent(entry: readonly string[], sent: VisitorSent | null): Promise<void> {
+    const key = keyOf(entry), id = ids.get(key)
+    if (sent) sends.set(key, sent)
+    else sends.delete(key)
+    // One transaction: a hold of the words at the same moment is not undone.
+    if (id) await run('readwrite', table => {
+      const asked = table.get(id) as IDBRequest<HeldEntry | undefined>
+      asked.onsuccess = () => { if (asked.result) table.put({ ...asked.result, sent: sent ?? undefined }) }
+      return asked
+    })
+  },
+
   /** Let go of an entry; put it back with `hold`. */
   async drop(entry: readonly string[]): Promise<void> {
     const key = keyOf(entry), id = ids.get(key)
     clearTimeout(timers.get(key))
     ids.delete(key)
+    sends.delete(key)
     if (id) await run('readwrite', table => table.delete(id))
   },
 
@@ -144,6 +181,7 @@ export const visitorEntries = {
       made.forEach((one, index) => {
         if (!one.ok) { console.warn('[journal] an entry held on this device could not be put back:', one.refusal); return }
         ids.set(keyOf(one.segments), rows[index]!.id)
+        if (rows[index]!.sent) sends.set(keyOf(one.segments), rows[index]!.sent!)
         last = index === rows.length - 1 && !rows[index]!.closed ? one.segments : null
       })
       return last
