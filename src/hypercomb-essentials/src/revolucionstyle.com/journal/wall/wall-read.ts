@@ -61,7 +61,7 @@ import { HOST_CONCURRENCY, fetchWithDeadline, isSlowHost, mapBounded } from '../
 import { mergeFeeds, type Feed, type FeedValue } from '../../../sharing/need-feeds.js'
 import { originOf, zoneDoor } from '../../../sharing/zone-door.js'
 import { CIGAR_RECORD_LIMITS, parseCigarRecord, type CigarWords } from '../../cigar/cigar-record.js'
-import { JOURNAL_LIMITS, parseJournalDocument } from '../entry/journal-document.js'
+import { JOURNAL_LIMITS, parseJournalDocument, type JournalPostDocument } from '../entry/journal-document.js'
 import { JOURNAL_ENTRY_MEANING, JOURNAL_ROW_LIMITS, journalRowOfPost, parseJournalRow } from '../entry/journal-row.js'
 import { valueKey } from '../choices/choice-list.js'
 import { foldValue } from '../../cigar/cigar-words.js'
@@ -97,6 +97,8 @@ export interface WallPosted {
   /** The poster's key and the page of theirs this row stands for: one line of the Hide list. */
   readonly signer: string
   readonly line: string
+  /** The post as its writer sent it: no host serves its document. */
+  readonly said?: JournalPostDocument
 }
 
 /** One row on the wall: a smoke someone offered. */
@@ -303,6 +305,28 @@ export function flavoursOf(aspects: Readonly<Record<string, readonly string[]>> 
   return out
 }
 
+/** A card's entry whole, from the hosts that offered it, every part believed
+ *  only when it hashes to its name. Null where no host serves its document. */
+export async function readWallEntry(
+  card: Pick<WallCard, 'journal' | 'hosts' | 'posted'>, io: Pick<WallIo, 'atom'> = {},
+): Promise<{ readonly said: Omit<JournalPostDocument, 'salt'>; readonly photos: readonly string[] } | null> {
+  if (card.posted?.said) return { said: card.posted.said, photos: [] }
+  const atom = io.atom ?? liveAtom
+  const bytes = await heldBy(card.hosts, card.journal, JOURNAL_LIMITS.documentBytes, atom)
+  const read = bytes ? await parseJournalDocument(bytes, card.journal) : null
+  if (!read?.ok) return null
+  const { when, words, aspects, ratings, setting, minutes, photos } = read.journal
+  const written = words ? await heldBy(card.hosts, words, JOURNAL_LIMITS.text * 4, atom) : null
+  if (words && !written) return null
+  return {
+    said: {
+      when, ...(written ? { words: { text: new TextDecoder().decode(written) } } : {}), ...(aspects ? { aspects } : {}),
+      ...(ratings ? { ratings } : {}), ...(setting ? { setting } : {}), ...(minutes ? { minutes } : {}),
+    },
+    photos: photos ?? [],
+  }
+}
+
 /** One row from a pool this device opened, as a card. Null for a member that is not a journal post. */
 async function postedCard(row: EntryRow, source: OpenedSource, ownKey: string): Promise<WallCard | null> {
   const made = await journalRowOfPost({ title: row.title, content: row.content })
@@ -321,7 +345,7 @@ async function postedCard(row: EntryRow, source: OpenedSource, ownKey: string): 
     writer: { key: row.signer, host: page, ...(row.label ? { typed: row.label } : {}) },
     nodes: [entryRowNode(row, ownKey)],
     hosts: [page],
-    posted: { pool: source.pool, host: source.host, page: source.page, signer: row.signer, line: row.page },
+    posted: { pool: source.pool, host: source.host, page: source.page, signer: row.signer, line: row.page, said: made.entry.said },
   }
 }
 

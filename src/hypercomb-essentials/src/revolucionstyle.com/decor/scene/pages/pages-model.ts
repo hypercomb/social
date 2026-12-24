@@ -8,7 +8,7 @@
 //                   in the order the participant wrote them
 //   interviewNext   the next thing the chat asks about: a part the page does
 //                   not say yet and that was not passed over
-//   standing        which view stands, as it was left (the tabs are sticky)
+//   standing        which view stands, as it was left (both choices are sticky)
 //   askedWords      what a model is asked, and what its answer may write:
 //                   only parts the room has, only as words
 //
@@ -89,21 +89,20 @@ export function interviewNext(words: string, parts: readonly PagePart[], passed:
 
 // ── which view stands ─────────────────────────────────────────────────
 
-export const JOURNAL_TABS = Object.freeze(['journal', 'entries', 'community'] as const)
-export const JOURNAL_VIEWS = Object.freeze(['page', 'icons', 'list'] as const)
-export const COMMUNITY_VIEWS = Object.freeze(['everyone', 'chat', 'waiting'] as const)
-export type JournalTab = typeof JOURNAL_TABS[number]
-export type JournalPageView = typeof JOURNAL_VIEWS[number]
-export type CommunityView = typeof COMMUNITY_VIEWS[number]
+/** How an entry is added. */
+export const ADD_WAYS = Object.freeze(['chat', 'app'] as const)
+/** Whose entries are swiped through; what waits is the owner's alone. */
+export const PAGES_SHOWS = Object.freeze(['mine', 'all', 'waiting'] as const)
+export type PagesAdd = typeof ADD_WAYS[number]
+export type PagesShow = typeof PAGES_SHOWS[number]
 
 export interface PagesStanding {
-  readonly tab: JournalTab
-  readonly view: JournalPageView
-  readonly community: CommunityView
+  readonly add: PagesAdd
+  readonly show: PagesShow
 }
 
-/** Where a journal nobody has left yet opens: on the page; and its community, on everyone's list. */
-export const PAGES_FIRST: PagesStanding = Object.freeze({ tab: 'journal', view: 'page', community: 'everyone' })
+/** How a journal nobody has left yet opens: on the chat, which says how it works; and on everyone's entries. */
+export const PAGES_FIRST: PagesStanding = Object.freeze({ add: 'chat', show: 'all' })
 
 const oneOf = <T extends string>(list: readonly T[], value: unknown, or: T): T =>
   (list as readonly unknown[]).includes(value) ? value as T : or
@@ -111,12 +110,7 @@ const oneOf = <T extends string>(list: readonly T[], value: unknown, or: T): T =
 /** A standing read back from what was kept; anything unknown is as first opened. */
 export function standingOf(kept: unknown): PagesStanding {
   const held = (kept && typeof kept === 'object' ? kept : {}) as Record<string, unknown>
-  return {
-    tab: oneOf(JOURNAL_TABS, held['tab'], PAGES_FIRST.tab),
-    // Icons and the list are ways to add to the page: finished or left, the page is what is come back to.
-    view: 'page',
-    community: oneOf(COMMUNITY_VIEWS, held['community'], PAGES_FIRST.community),
-  }
+  return { add: oneOf(ADD_WAYS, held['add'], PAGES_FIRST.add), show: oneOf(PAGES_SHOWS, held['show'], PAGES_FIRST.show) }
 }
 
 // ── the chat's model, where the participant has one ───────────────────

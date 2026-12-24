@@ -74,6 +74,7 @@ import type { Texture } from 'pixi.js'
 import { DECOR_POSTED_WORD, type DecorArtifactV2, type DecorAsk, type DecorContext, type DecorInstance } from '../../kit/decor.js'
 import { paintWax } from '../../kit/parts/wax/wax-paint.js'
 import { waxSeed } from '../../kit/parts/wax/wax.js'
+import { TORN_STEPS, tornOffsets } from '../../kit/parts/torn-edge.js'
 import { lathe, seeded, type LatheArrays, type LatheRing } from '../../kit/lathe.js'
 import { blankCanvas, canvasTexture, refreshTexture, type Ctx2D } from '../../kit/canvas-texture.js'
 import { Owned } from '../../kit/dispose.js'
@@ -154,14 +155,7 @@ const TURN_RATE = 7
 function tornOutline(ctx: Ctx2D, W: number, H: number): void {
   const random = seeded(4417)
   const side = (x: number, inward: number, from: number, to: number): void => {
-    const steps = 46
-    let drift = 0
-    for (let i = 1; i <= steps; i++) {
-      const y = from + ((to - from) * i) / steps
-      drift = drift * 0.6 + (random() - 0.5) * 16
-      const bite = random() < 0.12 ? random() * 16 : 0
-      ctx.lineTo(x + inward * (12 + drift + bite + Math.sin(i * 0.5) * 5), y)
-    }
+    tornOffsets(random).forEach((offset, i) => ctx.lineTo(x + inward * offset, from + ((to - from) * (i + 1)) / TORN_STEPS))
   }
   ctx.beginPath()
   ctx.moveTo(14, 0)

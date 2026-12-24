@@ -85,9 +85,6 @@ const HOST_STYLE =
   'bottom:calc(max(var(--hc-controls-bottom,0px),var(--hc-safe-bottom,0px)) + var(--hc-mobile-row-lift,0px));' +
   'z-index:60001;overflow:hidden;'
 
-// Put inside a view that has its own frame (D-47): it fills the room it is given.
-const WITHIN_STYLE = 'position:absolute;inset:0;overflow:hidden;'
-
 type HideInput = Parameters<typeof import('../../../pools/open-entries-flows.js').setEntryHidden>[0]
 
 /** What the wall does its work with. Every part optional: the hive's own stands in for any left out. */
@@ -99,10 +96,6 @@ export interface WallMountDeps {
   readOnly?(): boolean
   /** How a card's cover still is read (door/door-face-read.ts): this device's own bytes, then the row's hosts. */
   covers?: JournalDoorIo
-  /** Put inside another view (the journal's community tab at phone width): it fills its parent, covers nothing, takes no focus and holds no keys. */
-  readonly within?: boolean
-  /** What the invitation to write does there: the journal is already open around it. */
-  readonly write?: () => void
   /** Where the wall is put. */
   parent?(): HTMLElement
   say?(key: string, params?: Record<string, string | number>): string
@@ -175,7 +168,8 @@ const liveHeld = async (sig: string): Promise<Uint8Array | null> => {
 const liveHide = async (input: HideInput): Promise<HideEntryResult> =>
   (await import('../../../pools/open-entries-flows.js')).setEntryHidden(input)
 
-const liveSources = async (): Promise<SourcesState> => {
+/** The sources as the participant left them on the shelf. */
+export const liveSources = async (): Promise<SourcesState> => {
   const { followedZones, readSourcesOff, sourcesState } = await import('../../../pools/pool-sources.js')
   const [zones, off] = await Promise.all([followedZones().catch((): string[] => []), readSourcesOff().catch((): string[] => [])])
   return sourcesState(zones, off, '')
@@ -350,18 +344,16 @@ export class JournalWallMount {
     this.#back = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const host = document.createElement('div')
     host.id = JOURNAL_WALL_HOST_ID
-    host.setAttribute('style', this.#deps.within ? WITHIN_STYLE : HOST_STYLE)
+    host.setAttribute('style', HOST_STYLE)
     host.setAttribute('data-consumes-wheel', '')
     this.#host = host
     this.#covers = new WallCovers({ local: liveHeld, ...this.#deps.covers }, () => this.#view)
     this.#build()
     ;(this.#deps.parent?.() ?? document.body).appendChild(host)
-    if (!this.#deps.within) {
-      this.#offs.push(keepTabOnWall(host))
-      EffectBus.emit<boolean>(JOURNAL_WALL_COVERS, true)
-      this.#view?.element.focus()
-      EffectBus.emitTransient('keymap:hold', { reason: JOURNAL_WALL_OWNER })
-    }
+    this.#offs.push(keepTabOnWall(host))
+    EffectBus.emit<boolean>(JOURNAL_WALL_COVERS, true)
+    this.#view?.element.focus()
+    EffectBus.emitTransient('keymap:hold', { reason: JOURNAL_WALL_OWNER })
     // A language chosen while the wall is up: drawn again in it.
     this.#offs.push(EffectBus.on('locale:changed', () => { if (this.#host) { this.#build(); this.#paint() } }))
     // State, not a command: the replay on subscribe is which sources are on right now.
@@ -379,7 +371,7 @@ export class JournalWallMount {
     // The room comes back first, before anything on the way down that could
     // fail: a teardown that throws never leaves the room hidden and inert
     // under a wall that is gone (W3-12F). And before the keys are given back.
-    if (!this.#deps.within) EffectBus.emit<boolean>(JOURNAL_WALL_COVERS, false)
+    EffectBus.emit<boolean>(JOURNAL_WALL_COVERS, false)
     try {
       this.#read++
       this.#hold?.close()
@@ -403,7 +395,7 @@ export class JournalWallMount {
       this.#view = null
       this.#covers = null
       host.remove()
-      if (!this.#deps.within) EffectBus.emitTransient('keymap:release', { reason: JOURNAL_WALL_OWNER })
+      EffectBus.emitTransient('keymap:release', { reason: JOURNAL_WALL_OWNER })
     }
     this.#zones = null
     this.#state = undefined
@@ -518,7 +510,7 @@ export class JournalWallMount {
       ...(down ? { facedown: down.sig } : {}),
       loading,
       // In the journal's own community the invitation is plain: nobody is told what to type.
-      unsourced: !this.#deps.within && !loading && !this.#failed && this.#zones?.length === 0 && this.#pools === 0,
+      unsourced: !loading && !this.#failed && this.#zones?.length === 0 && this.#pools === 0,
       hiding: this.#hiding,
       said: this.#said,
       unreached: loading ? [] : this.#unreached,
@@ -548,7 +540,6 @@ export class JournalWallMount {
   /** The invitation's press: leave the wall and ask the journal's `new`, as `journal new` on the line would. */
   write(): void {
     if (!this.#host || this.#readOnly()) return
-    if (this.#deps.write) { this.#deps.write(); return }
     const segments = [...this.#segments]
     this.close()
     const asked: JournalSubWordAsked = { word: 'new', segments, rest: '', at: journalSubWordAt() }
