@@ -430,6 +430,11 @@ class Member implements DecorInstance {
     return this.#made ? this.#made.acts : []
   }
 
+  /** Where a viewer may be turned to on the artifact. A stand-in has no places: the whole of it is shown. */
+  get places(): DecorInstance['places'] {
+    return this.#made?.places
+  }
+
   // ── what a frame tells it ────────────────────────────────────────────
 
   update(seconds: number, time: number): void {
