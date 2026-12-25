@@ -494,8 +494,8 @@ describe('readAdventureSave — v3 refusal table and the "is present, not is an 
 })
 
 describe('readAdventureSave — v3 bounds (§3.7 ADVENTURE_BOUNDS), never refusing the whole plan', () => {
-  it('caps knowledge at 256 entries and drops an over-long text, without refusing the plan', () => {
-    const many: [string, string][] = Array.from({ length: 300 }, (_, i) => [`k${i}`, 'ok'])
+  it('caps knowledge at its bound and drops an over-long text, without refusing the plan', () => {
+    const many: [string, string][] = Array.from({ length: ADVENTURE_BOUNDS.knowledge + 44 }, (_, i) => [`k${i}`, 'ok'])
     const tooLong: [string, string] = ['too-long', 'x'.repeat(ADVENTURE_BOUNDS.knowledgeText + 1)]
     const plan = readAdventureSave({ version: 3, journey: {}, knowledge: [...many, tooLong] })!
     expect(plan.knowledge).toHaveLength(ADVENTURE_BOUNDS.knowledge)
@@ -609,10 +609,19 @@ describe('writeAdventureSave — known-fields-win composition, sorted revealed/f
     expect(plan.extra).toEqual([['mood', 'curious']])
   })
 
+  it('keeps a secret found after hundreds of gathered rumours, and the first text of an id told twice', () => {
+    const parts = { journey: {}, path: [], places: new Map<string, unknown>(), carried: [], extra: [], revealed: [], found: [] }
+    const rumours = Array.from({ length: 1500 }, (_, i) => [`rumour:gathered-${i}.0`, 'Someone said so.'] as [string, string])
+    const written = writeAdventureSave({ ...parts, knowledge: [...rumours, ['secret:late', 'Found last.'], ['secret:late', 'Told again.']] })
+    const plan = readAdventureSave(JSON.parse(JSON.stringify(written)))!
+    expect(plan.knowledge).toHaveLength(1501)
+    expect(plan.knowledge.at(-1)).toEqual(['secret:late', 'Found last.'])
+  })
+
   it('caps knowledge/path/places/carried/revealed/found/extra on write, never producing an over-bounds payload', () => {
     const written = writeAdventureSave({
       journey: {},
-      knowledge: Array.from({ length: 300 }, (_, i) => [`k${i}`, 'ok'] as [string, string]),
+      knowledge: Array.from({ length: ADVENTURE_BOUNDS.knowledge + 44 }, (_, i) => [`k${i}`, 'ok'] as [string, string]),
       path: Array.from({ length: 30 }, (_, i) => ({ place: `p${i}`, via: i === 0 ? null : `p${i - 1}/x` })),
       places: new Map(Array.from({ length: 100 }, (_, i) => [`place-${i}`, { n: i }] as [string, unknown])),
       carried: Array.from({ length: 20 }, (_, i) => ({ from: `slot-${i}`, value: i })),

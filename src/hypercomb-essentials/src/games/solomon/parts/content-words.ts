@@ -18,6 +18,19 @@ export const ITEM_MEANING = 'solomon:item'
 /** A tune, written as text. */
 export const TUNE_MEANING = 'solomon:tune'
 
+// The living world's families (places/living-members.ts): who walks a world,
+// what it hides, how its places grow, and what its chests hold the next time.
+/** A person of a world: a temper, something they are after, and a day they keep. */
+export const PERSON_MEANING = 'solomon:world-person'
+/** A secret of a world: where it lies, what it asks for, and who lets slip what about it. */
+export const SECRET_MEANING = 'solomon:world-secret'
+/** One stage of a place's growth: what it asks for, what it builds, what people say then. */
+export const STAGE_MEANING = 'solomon:world-stage'
+/** What a chest holds the next time it is opened, and when. */
+export const FIND_MEANING = 'solomon:world-find'
+export const LIVING_MEANINGS = [PERSON_MEANING, SECRET_MEANING, STAGE_MEANING, FIND_MEANING] as const
+export type LivingMeaning = typeof LIVING_MEANINGS[number]
+
 /** A member's id: a short lowercase word, open to anyone. */
 export const MEMBER_ID = /^[a-z][a-z0-9-]{1,31}$/
 

@@ -2,7 +2,8 @@
 // the painters so a place can say how it looks without importing any art.
 
 /** A treasure the island hands out, as the item painter draws it. */
-export type TreasureKind = 'note' | 'gem' | 'coins' | 'feather' | 'key' | 'great-key' | 'map' | 'lodestone' | 'lantern'
+export const TREASURE_KINDS = ['note', 'gem', 'coins', 'feather', 'key', 'great-key', 'map', 'lodestone', 'lantern'] as const
+export type TreasureKind = typeof TREASURE_KINDS[number]
 
 /** A thing on the island or in a cavern, as the place painter draws it. */
 export type PlaceSprite = 'shrine' | 'pyramid' | 'cavern' | 'plot' | 'cache' | 'cache-open' | 'sign'

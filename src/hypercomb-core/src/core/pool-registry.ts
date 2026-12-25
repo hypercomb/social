@@ -442,6 +442,15 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   'solomon:foe',
   'solomon:item',
   'solomon:tune',
+  // The overworld's living families (essentials games/solomon/places/
+  // living-members.ts): who walks a world, what it hides, how its places
+  // grow, what its chests hold the next time. Each a SET of member texts
+  // named by their own signature, written as notes on lit tiles and left on a
+  // participant's own host (essentials pools/note-members.ts). TRUTH POOLS.
+  'solomon:world-person',
+  'solomon:world-secret',
+  'solomon:world-stage',
+  'solomon:world-find',
   // Hexwright's per-participant records: the climb in progress (one document
   // per save slot), the best climb, the keepsakes kept across climbs, and the
   // options. DOCUMENT, never replicated.

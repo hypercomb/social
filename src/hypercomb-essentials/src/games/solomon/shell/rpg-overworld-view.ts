@@ -4,16 +4,18 @@
 import { BURST_LIFE, IslandPainter, canvasContext, type IslandCamera, type WandBurst } from '../art/island-paint.js'
 import { VEIL_ZOOM, veilCanvasPicture, type VeilDirection, type VeilLeg, type VeilPicture } from './place-veil.js'
 import { drawPlace, type PlaceGlow } from '../art/island-places.js'
+import { LIVE_ACTIVITIES, LIVE_PROPS, PROP_LIGHT, drawDial, drawProp, drawTool, paintSky, type SkyLight } from '../art/living-paint.js'
 import { BAKED_LOOKS, islandFeatures, type IslandFeature } from '../art/island-features.js'
 import { ridgeCrest } from '../art/island-relief.js'
 import { drawWalker, lookFor, wrenWalkerLook } from '../art/island-sprites.js'
 import { playChestReveal } from '../art/island-treasure.js'
-import { appendResidentTurn, askResident, readResidentTalk, type ResidentTalk } from '../hive/resident-chat.js'
+import { appendResidentTurn, askResident, readResidentTalk, type ResidentTalk, type ResidentTurn } from '../hive/resident-chat.js'
 import type { EntranceLook, PlaceSprite } from '../places/look-words.js'
+import type { LivingContent, LivingProp } from '../places/living-world.js'
 import {
-  RELIC_LORE, RpgOverworld, SEVENFOLD_VALLEY, componentName,
+  RELIC_LORE, RpgOverworld, SEVENFOLD_VALLEY, TIER_WORDS, componentName,
   type ShrineComponent, type WorldCache, type WorldDefinition, type WorldEncounter, type WorldHooks, type WorldInput,
-  type WorldPerson, type WorldPlace, type WorldPlot, type WorldResident, type WorldShrine, type WorldSnapshot,
+  type WorldNews, type WorldPerson, type WorldPlace, type WorldPlot, type WorldResident, type WorldShrine, type WorldSnapshot,
 } from '../places/rpg-overworld.js'
 
 /** What a bubble beside a place holds: a line for a while, or a question with
@@ -48,13 +50,29 @@ function placeLook(place: WorldEncounter, model: RpgOverworld): readonly [PlaceS
   }
   if (place.kind === 'dungeon') return ['cavern', null]
   if (place.kind === 'plot') return ['plot', null]
-  if (place.kind === 'cache') return [model.opened.has(place.id) ? 'cache-open' : 'cache', null]
+  // A chest that has been filled again since it was opened stands shut once more.
+  if (place.kind === 'cache') return [model.cacheFull(place) ? 'cache' : 'cache-open', null]
   return ['sign', null]
 }
 const MINIMAP_DOT: Readonly<Record<WorldEncounter['kind'], string | null>> = {
   shrine: '#ffd978', dungeon: '#e8c79a', plot: '#bfe3ff', cache: '#f2c96b', door: '#c9a0dc', person: null, resident: null, sign: null,
 }
 const AREA_MINIMAP_DOT = '#8fcf9a'
+const PERSON_MINIMAP_DOT = '#fff4d6'
+/** How long a piece of news stays up, in seconds of play. */
+const NEWS_SECONDS = 9
+const NEWS_EYEBROW: Readonly<Record<WorldNews['kind'], string>> = { stage: 'THE PLACE HAS GROWN', rumour: 'A RUMOUR', secret: 'A SECRET FOUND' }
+const PHASE_WORDS = { dawn: 'Dawn', day: 'Day', dusk: 'Dusk', night: 'Night' } as const
+const WEATHER_WORDS = { clear: 'Clear', mist: 'Mist', rain: 'Rain' } as const
+/** How often the things a place has built, and the glints, are looked at again. */
+const PROPS_CHECK_SECONDS = 1
+
+/** Someone with a day of their own: drawn wide, so what they carry fits beside them. */
+interface LivingFigure { ctx: CanvasRenderingContext2D; walker: CanvasRenderingContext2D; drawn: string; x: number; y: number; label: HTMLElement; words: string }
+/** Something standing on the ground. It gets its element the first time it
+ *  comes on screen, and is left alone while it is off it. */
+interface GroundMark { x: number; y: number; lift: number; node: HTMLDivElement | null; tile: number }
+interface LivingPropMark extends GroundMark { prop: LivingProp; ctx: CanvasRenderingContext2D | null; drawn: string }
 
 /** The shrine's sigil is one hexagon standing on a point: a heart cell half
  *  its size, and six wedges between the heart and the rim, each wedge a
@@ -96,6 +114,7 @@ export class RpgOverworldView {
   #cue: HTMLDivElement | null = null
   /** What the cue bubble shows now, so it is rebuilt only when that changes. */
   #cueShown = ''
+  #cued: HTMLElement | null = null
   /** A fixed status echo for transient, non-targeted results — a wand cast,
    *  "Entering X.", an unseated portal's empty line — kept separate from the
    *  cue so a message never fights a nearby target's own bubble for space. */
@@ -115,18 +134,35 @@ export class RpgOverworldView {
    *  different." A question keeps its bubble open, with its choices inside,
    *  until it is answered or the player walks away. */
   #speechLayer: HTMLDivElement | null = null
-  readonly #bubbles = new Map<string, { place: WorldEncounter; bubble: HTMLDivElement }>()
+  readonly #bubbles = new Map<string, HTMLDivElement>()
   readonly #speech = new Map<string, WorldSpeech>()
   #askSerial = 0
+  /** The one resident chat that is open. The model holds that resident still. */
+  #chat: { readonly id: string } | null = null
+  /** Content that came while something was open, taken once it is closed. */
+  #waiting: LivingContent | null = null
   #notice = ''
   readonly #camera: IslandCamera = { x: 0, y: 0, width: 0, height: 0, tile: 32, dpr: 1 }
   /** Where the story's current step happens: a marker bobs over it when it
    *  is on screen, and an arrow on the map's edge points to it when not. */
-  #guide: WorldPlace | null = null
+  #guide: string | null = null
   #guideMark: HTMLDivElement | null = null
   #guideArrow: HTMLDivElement | null = null
   readonly #look = { x: 0, y: 0, ready: false }
   #time = 0
+  /** The hour and the weather, laid over everything. */
+  #sky: CanvasRenderingContext2D | null = null
+  #dial: CanvasRenderingContext2D | null = null
+  #dialDrawn = ''
+  #hudDay: HTMLElement | null = null
+  #hudHour: HTMLElement | null = null
+  #secretsButton: HTMLButtonElement | null = null
+  #newsStack: HTMLDivElement | null = null
+  readonly #newsShown: { node: HTMLElement; until: number }[] = []
+  readonly #figures = new Map<string, LivingFigure>()
+  readonly #props = new Map<string, LivingPropMark>()
+  readonly #glints = new Map<string, GroundMark>()
+  #propsAt = -Infinity
   #region = ''
   #pendingRegion = ''
   #pendingFor = 0
@@ -136,6 +172,7 @@ export class RpgOverworldView {
   restoreState(raw: unknown): void {
     this.closeDialog()
     this.#speech.clear()
+    this.#endChat()
     this.model.restoreState(raw)
     this.#notice = ''
     this.#region = this.model.regionAt()
@@ -208,11 +245,19 @@ export class RpgOverworldView {
       const marker = button('', () => this.interact(place.id), `sol-rpg-place sol-rpg-place-${place.kind}`)
       marker.setAttribute('aria-label', `${place.name}, ${placeDetail(place)}`)
       const walker = place.kind === 'person' || place.kind === 'resident'
-      const art = element('canvas', walker ? 'sol-rpg-figure' : 'sol-rpg-sprite')
-      art.width = walker ? 64 : 96; art.height = 96
+      // Someone with a day of their own is drawn wide: what they carry reaches out beside them.
+      const living = place.kind === 'resident' && this.model.doing(place.id) !== null
+      const art = element('canvas', living ? 'sol-rpg-figure sol-rpg-figure-wide' : walker ? 'sol-rpg-figure' : 'sol-rpg-sprite')
+      art.width = living ? 128 : walker ? 64 : 96; art.height = 96
       art.setAttribute('aria-hidden', 'true')
       const artContext = canvasContext(art)
-      if (artContext && walker) drawWalker(artContext, lookFor(place.id, place.color), 'down', 0)
+      const label = element('span', 'sol-rpg-place-label', place.name)
+      if (artContext && living) {
+        const scratch = element('canvas', '')
+        scratch.width = 64; scratch.height = 96
+        const walkerContext = canvasContext(scratch)
+        if (walkerContext) this.#figures.set(place.id, { ctx: artContext, walker: walkerContext, drawn: '', x: NaN, y: NaN, label, words: place.name })
+      } else if (artContext && walker) drawWalker(artContext, lookFor(place.id, place.color), 'down', 0)
       else if (artContext) this.#placeArt.set(place.id, artContext)
       // A door with no look is drawn by the house it sits in; a baked look is drawn by the ground.
       if (place.kind === 'door' && (!place.look || BAKED_LOOKS.has(place.look))) art.hidden = true
@@ -220,13 +265,13 @@ export class RpgOverworldView {
       if (baked.has(place.id)) art.hidden = true
       if (place.kind === 'door' && place.look) marker.dataset['look'] = place.look
       marker.style.zIndex = String(Math.round(place.y * 10))
-      marker.append(art, element('span', 'sol-rpg-place-label', place.name))
+      marker.append(art, label)
       this.#places.set(place.id, marker); layer.append(marker)
       if (place.kind !== 'dungeon' && place.kind !== 'cache' && place.kind !== 'door') {
         const bubble = element('div', `sol-rpg-bubble sol-rpg-bubble-${place.kind}`)
         bubble.dataset['for'] = place.id
         speech.append(bubble)
-        this.#bubbles.set(place.id, { place, bubble })
+        this.#bubbles.set(place.id, bubble)
       }
     }
     for (const area of this.model.world.areas) {
@@ -245,6 +290,24 @@ export class RpgOverworldView {
     const above = element('canvas', 'sol-rpg-canvas sol-rpg-above')
     above.setAttribute('aria-hidden', 'true')
     this.#above = canvasContext(above)
+    const sky = element('canvas', 'sol-rpg-canvas sol-rpg-sky')
+    sky.setAttribute('aria-hidden', 'true')
+    this.#sky = canvasContext(sky)
+    const hud = element('div', 'sol-rpg-hud')
+    const dial = element('canvas', 'sol-rpg-dial')
+    dial.width = 96; dial.height = 96
+    dial.setAttribute('aria-hidden', 'true')
+    this.#dial = canvasContext(dial)
+    this.#dialDrawn = ''
+    const words = element('div', 'sol-rpg-hud-words')
+    this.#hudDay = element('span', 'sol-rpg-hud-day')
+    this.#hudHour = element('span', 'sol-rpg-hud-hour')
+    words.append(this.#hudDay, this.#hudHour)
+    this.#secretsButton = button('', () => this.#openSecrets(), 'sol-rpg-secrets')
+    this.#secretsButton.hidden = true
+    hud.append(dial, words, this.#secretsButton)
+    this.#newsStack = element('div', 'sol-rpg-news')
+    this.#newsStack.setAttribute('aria-live', 'polite')
     this.#banner = element('div', 'sol-rpg-region')
     this.#banner.setAttribute('aria-hidden', 'true')
     const minimap = element('canvas', 'sol-rpg-minimap')
@@ -263,11 +326,11 @@ export class RpgOverworldView {
     this.#guideArrow.hidden = true
     this.#guideArrow.setAttribute('aria-hidden', 'true')
     this.#guideArrow.append(element('span', 'sol-rpg-guide-pointer'), element('span', 'sol-rpg-guide-label'))
-    map.append(canvas, layer, above, speech, this.#banner, minimap, this.#guideArrow)
+    map.append(canvas, layer, above, sky, speech, this.#banner, hud, this.#newsStack, minimap, this.#guideArrow)
     this.#status = element('div', 'sol-rpg-status')
     this.#status.setAttribute('aria-live', 'polite')
     const controls = element('div', 'sol-rpg-world-controls')
-    controls.append(element('span', '', 'WASD / arrows · Walk'), button('E · Interact', () => this.interact()), button('Z · Wand', () => this.cast()))
+    controls.append(element('span', '', 'WASD / arrows · Walk'), button('E · Interact or search', () => this.interact()), button('Z · Wand', () => this.cast()))
     root.append(map, this.#status, controls)
     host.append(root); this.#root = root
     this.#layout(); this.refresh(); this.#fit()
@@ -289,6 +352,7 @@ export class RpgOverworldView {
     for (const burst of this.#bursts) burst.age += step
     while (this.#bursts.length && this.#bursts[0]!.age >= BURST_LIFE) this.#bursts.shift()
     if (this.#player) this.#player.dataset['moving'] = String(moved)
+    for (const news of this.model.takeNews()) this.#announce(news)
     this.#trackRegion(step)
     this.refresh()
     this.#draw(step)
@@ -358,11 +422,21 @@ export class RpgOverworldView {
       this.#placeLooks.set(place.id, look)
       drawPlace(art, sprite, glow)
     }
-    for (const { place, bubble } of this.#bubbles.values()) {
+    this.#walkFigures()
+    this.#keepProps()
+    this.#keepHud()
+    for (const place of this.model.encounters) {
+      const bubble = this.#bubbles.get(place.id)
+      if (!bubble) continue
       const distance = Math.hypot(player.x - place.x, player.y - place.y)
       const spoken = this.#speech.get(place.id)
       if (spoken && (spoken.until < this.#time || distance > 4.5)) this.#speech.delete(place.id)
       const speech = this.#speech.get(place.id)
+      if (place.kind === 'resident' && this.model.doing(place.id)) {
+        // The bubble walks with whoever is speaking.
+        bubble.style.left = `${place.x * tile}px`
+        bubble.style.top = `${(place.y + FOOT) * tile}px`
+      }
       const signText = place.kind === 'sign' && distance < SIGN_READ ? place.text : ''
       const key = speech?.key ?? (signText ? `sign:${place.id}` : '')
       // Keep the words while fading out, so the bubble does not empty as it goes.
@@ -396,6 +470,244 @@ export class RpgOverworldView {
       }
     }
     for (const area of this.model.world.areas) this.#areaMarkers.get(area.id)?.classList.toggle('is-near', cue?.id === area.id)
+    // Whatever the cue names says its name there: its own label steps aside.
+    const cued = cue?.action === 'act' ? this.#places.get(cue.id) ?? null : null
+    if (cued !== this.#cued) {
+      this.#cued?.removeAttribute('data-cued')
+      cued?.setAttribute('data-cued', '')
+      this.#cued = cued
+    }
+    if (this.#chat && !this.#speech.has(this.#chat.id)) this.#endChat()
+    if (this.#waiting && !this.#occupied) this.setLiving(this.#waiting)
+  }
+
+  /** Something is open, or being said: drawing everyone anew would take it away. */
+  get #occupied(): boolean { return this.isDialogOpen || this.#speech.size > 0 }
+  /** The resident who was being spoken with may walk on. */
+  #endChat(): void {
+    if (!this.#chat) return
+    this.#chat = null
+    this.model.speakingWith(null)
+  }
+
+  /** Takes a new set of living-world members, as a gather admitted it. When
+   *  who stands in this world changed, everyone is drawn anew. It waits while
+   *  the traveller has something open. */
+  setLiving(content: LivingContent): void {
+    if (this.#root && this.#occupied) { this.#waiting = content; return }
+    this.#waiting = null
+    const changed = this.model.setLiving(content)
+    this.#propsAt = -Infinity
+    const host = this.#root?.parentElement
+    if (!changed || !host) { if (this.#root) this.refresh(); return }
+    const focused = [...this.#places].find(([, marker]) => marker === document.activeElement)?.[0]
+    const news = this.#newsShown.splice(0)
+    this.mount(host)
+    for (const card of news) { this.#newsStack?.append(card.node); this.#newsShown.push(card) }
+    if (focused) this.#places.get(focused)?.focus({ preventScroll: true })
+  }
+
+  /** Puts everyone with a day of their own where they are this moment, facing
+   *  the way they walk, with whatever they are busy with in their hands. */
+  #walkFigures(): void {
+    const tile = this.#camera.tile
+    for (const place of this.model.encounters) {
+      if (place.kind !== 'resident') continue
+      const figure = this.#figures.get(place.id)
+      const marker = this.#places.get(place.id)
+      const now = this.model.doing(place.id)
+      if (!figure || !marker || !now) continue
+      if (figure.x !== place.x || figure.y !== place.y) {
+        figure.x = place.x; figure.y = place.y
+        marker.style.left = `${place.x * tile}px`
+        marker.style.top = `${(place.y + FOOT) * tile}px`
+        marker.style.zIndex = String(Math.round(place.y * 10))
+      }
+      if (marker.hidden) continue
+      const step = now.moving ? Math.floor(this.#time * 8) % 4 : 0
+      const frame = LIVE_ACTIVITIES.has(now.doing) ? Math.floor(this.#time * 3) % 4 : 0
+      const key = `${now.facing}:${step}:${now.doing}:${frame}`
+      if (figure.drawn !== key) {
+        figure.drawn = key
+        drawWalker(figure.walker, lookFor(place.id, place.color), now.facing, step)
+        const ctx = figure.ctx
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+        if (now.doing === 'sleeping') ctx.globalAlpha = 0.82
+        ctx.drawImage(figure.walker.canvas, 32, 0)
+        ctx.globalAlpha = 1
+        drawTool(ctx, now.doing, now.facing, frame)
+      }
+      const words = now.doing === 'idle' || now.doing === 'walking' ? place.name : `${place.name} · ${now.doing}`
+      if (figure.words !== words) { figure.words = words; figure.label.textContent = words }
+    }
+  }
+
+  /** What the places here have built so far, and the glints over what is
+   *  hidden and heard of: looked at again every so often. */
+  #keepProps(): void {
+    if (!this.#layer || (this.#time - this.#propsAt < PROPS_CHECK_SECONDS && this.#time >= this.#propsAt)) return
+    this.#propsAt = this.#time
+    const standing = new Set<string>()
+    for (const prop of this.model.living.props()) {
+      const key = `${prop.look}@${prop.x},${prop.y}`
+      standing.add(key)
+      if (!this.#props.has(key)) this.#props.set(key, { prop, x: prop.x, y: prop.y, lift: FOOT, node: null, tile: 0, ctx: null, drawn: '' })
+    }
+    for (const [key, mark] of this.#props) if (!standing.has(key)) { mark.node?.remove(); this.#props.delete(key) }
+    const glinting = new Set<string>()
+    for (const secret of this.model.living.glints()) {
+      const key = `${secret.id}@${secret.x},${secret.y}`
+      glinting.add(key)
+      if (!this.#glints.has(key)) this.#glints.set(key, { x: secret.x, y: secret.y, lift: 0, node: null, tile: 0 })
+    }
+    for (const [key, mark] of this.#glints) if (!glinting.has(key)) { mark.node?.remove(); this.#glints.delete(key) }
+    const notes = this.model.secretNotes()
+    if (this.#secretsButton) {
+      this.#secretsButton.hidden = !notes.length
+      const words = `Secrets ${notes.filter(note => note.state === 'found').length} / ${notes.length}`
+      if (this.#secretsButton.textContent !== words) this.#secretsButton.textContent = words
+    }
+  }
+
+  /** Draws what was built, and the glints, where the camera looks. Anything
+   *  off screen is hidden once and then costs nothing. */
+  #drawProps(): void {
+    const lit = this.model.clock.dark > 0.35
+    for (const mark of this.#props.values()) {
+      if (!this.#stands(mark)) continue
+      if (!mark.node) {
+        const art = element('canvas', '')
+        art.width = 96; art.height = 96
+        this.#standUp(mark, 'sol-rpg-prop', 0).append(art)
+        mark.ctx = canvasContext(art)
+      }
+      this.#putDown(mark)
+      const look = mark.prop.look
+      const burns = look === 'bonfire' || look === 'signal-fire'
+      const glows = LIVE_PROPS.has(look) && lit
+      const frame = burns ? Math.floor(this.#time * 6) % 4 : 0
+      const state = `${glows}:${frame}`
+      if (mark.drawn === state || !mark.ctx) continue
+      mark.drawn = state
+      drawProp(mark.ctx, look, { lit: glows, frame })
+    }
+    for (const mark of this.#glints.values()) {
+      if (!this.#stands(mark)) continue
+      if (!mark.node) this.#standUp(mark, 'sol-rpg-glint', 1)
+      this.#putDown(mark)
+    }
+  }
+  /** Whether a mark is on or near the screen; one that has left it is hidden. */
+  #stands(mark: GroundMark): boolean {
+    const seen = !this.#offscreen(mark)
+    if (mark.node && mark.node.hidden === seen) mark.node.hidden = !seen
+    return seen
+  }
+  #standUp(mark: GroundMark, className: string, above: number): HTMLDivElement {
+    const node = element('div', className)
+    node.setAttribute('aria-hidden', 'true')
+    node.style.zIndex = String(Math.round(mark.y * 10) + above)
+    this.#layer?.append(node)
+    mark.node = node
+    return node
+  }
+  /** Places a mark, again only when the cell size has changed. */
+  #putDown(mark: GroundMark): void {
+    const tile = this.#camera.tile
+    if (!mark.node || mark.tile === tile) return
+    mark.tile = tile
+    mark.node.style.left = `${mark.x * tile}px`
+    mark.node.style.top = `${(mark.y + mark.lift) * tile}px`
+  }
+  /** Well clear of the view, by the margin that lets things walk in unseen. */
+  #offscreen(at: { readonly x: number; readonly y: number }): boolean {
+    const camera = this.#camera, margin = camera.tile * 3
+    const px = at.x * camera.tile, py = at.y * camera.tile
+    return px < camera.x - margin || px > camera.x + camera.width + margin || py < camera.y - margin || py > camera.y + camera.height + margin
+  }
+
+  /** The dial and its words: the day, the part of it, the hour and the weather. */
+  #keepHud(): void {
+    const clock = this.model.clock
+    const hour = clock.hour
+    const minutes = Math.floor(hour * 60 / 10) * 10
+    const drawn = `${minutes}:${clock.weather}`
+    if (drawn !== this.#dialDrawn) {
+      this.#dialDrawn = drawn
+      if (this.#dial) drawDial(this.#dial, hour, clock.dark, clock.weather)
+      if (this.#hudDay) this.#hudDay.textContent = `Day ${clock.day + 1} · ${PHASE_WORDS[clock.phase]}`
+      if (this.#hudHour) this.#hudHour.textContent = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')} · ${WEATHER_WORDS[clock.weather]}`
+    }
+    while (this.#newsShown.length && this.#newsShown[0]!.until < this.#time) this.#newsShown.shift()!.node.remove()
+  }
+
+  /** Something happened in the world: a place grew, a rumour was let slip, a
+   *  secret was found. It is said at the side, and play goes on. */
+  #announce(news: WorldNews): void {
+    // The shell's own reveal shows a found secret; without one, it is said here.
+    if (news.kind === 'secret' && this.model.hooks.gain) return
+    const stack = this.#newsStack
+    if (!stack) return
+    const card = element('div', 'sol-rpg-news-card')
+    card.dataset['kind'] = news.kind
+    card.append(element('span', 'sol-rpg-eyebrow', NEWS_EYEBROW[news.kind]), element('strong', '', news.title), element('p', '', news.text))
+    stack.append(card)
+    this.#newsShown.push({ node: card, until: this.#time + NEWS_SECONDS })
+    while (this.#newsShown.length > 3) this.#newsShown.shift()!.node.remove()
+  }
+
+  /** Every light standing in the world after dark: the lantern in hand, the
+   *  doors of the houses, what the places have lit, whoever carries a flame. */
+  #lights(): SkyLight[] {
+    const { player } = this.model
+    const lights: SkyLight[] = [{ x: player.x, y: player.y - 0.3, radius: 4.6, flicker: true }]
+    for (const place of this.model.encounters) {
+      if (place.kind === 'door') lights.push({ x: place.x, y: place.y - 0.4, radius: 2.5 })
+      else if (place.kind === 'shrine' && this.model.shrineStatus(place.id) !== 'missing') lights.push({ x: place.x, y: place.y - 0.5, radius: 3.2, cool: true })
+      else if (place.kind === 'resident' && this.model.present(place.id) && this.model.doing(place.id)?.doing === 'lamplighting') lights.push({ x: place.x, y: place.y - 1, radius: 3.4, flicker: true })
+    }
+    // Every house on screen has its windows lit: the front of each, where the door is.
+    const camera = this.#camera, tile = camera.tile
+    const c0 = Math.floor(camera.x / tile) - 2, c1 = Math.ceil((camera.x + camera.width) / tile) + 2
+    const r0 = Math.floor(camera.y / tile) - 2, r1 = Math.ceil((camera.y + camera.height) / tile) + 2
+    for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) {
+      if (this.model.terrainAt(col, row) !== 'house' || this.model.terrainAt(col, row + 1) === 'house') continue
+      lights.push({ x: col + 0.5, y: row + 0.7, radius: 1.9 })
+    }
+    for (const { prop } of this.#props.values()) {
+      const radius = PROP_LIGHT[prop.look]
+      if (radius) lights.push({ x: prop.x, y: prop.y - 0.6, radius, flicker: prop.look === 'bonfire' || prop.look === 'signal-fire' })
+    }
+    return lights
+  }
+
+  /** What is known of each secret of this world: found ones told in full, the
+   *  ones heard of with what was said and by whom, the rest only counted. */
+  #openSecrets(): void {
+    const notes = this.model.secretNotes()
+    const body = this.#openDialog(`Secrets of ${this.model.world.name}`, 'WHAT THE LAND KEEPS')
+    body.append(element('p', '', 'Nothing here is marked on a map. People let things slip when the hour, the weather or the day is right: listen, go where they say, and search the ground with E. The deepest ones ask for something learned in another world.'))
+    const ledger = element('div', 'sol-rpg-ledger')
+    for (const note of notes) {
+      const card = element('div', 'sol-rpg-secret')
+      card.dataset['state'] = note.state
+      const pips = element('div', 'sol-rpg-pips')
+      pips.setAttribute('aria-label', TIER_WORDS[note.secret.tier].toLowerCase())
+      for (let pip = 1; pip <= 4; pip++) pips.append(element('span', `sol-rpg-pip${pip <= note.secret.tier ? ' is-on' : ''}`))
+      card.append(pips, element('span', 'sol-rpg-eyebrow', TIER_WORDS[note.secret.tier]))
+      if (note.state === 'found') {
+        card.append(element('h3', '', note.secret.name), element('p', '', note.secret.found.words))
+        if (note.secret.found.items.length) card.append(element('p', 'sol-rpg-reply', `Found: ${note.secret.found.items.map(item => item.name).join(', ')}`))
+      } else if (note.state === 'rumoured') {
+        card.append(element('h3', '', 'Heard of'))
+        for (const rumour of note.rumours) card.append(element('p', '', rumour))
+      } else {
+        card.append(element('h3', '', 'Not yet heard of'), element('p', '', 'Someone knows. Nobody has said.'))
+      }
+      ledger.append(card)
+    }
+    body.append(ledger)
   }
 
   /** Look into a thing that leads somewhere and see a map of where: the
@@ -424,14 +736,18 @@ export class RpgOverworldView {
   /** Points the way to where the story's current step happens: an island
    *  encounter or area id, or null for nowhere in particular. */
   setGuide(id: string | null): void {
-    const target: WorldPlace | null = id ? this.model.encounters.find(place => place.id === id) ?? this.model.world.areas.find(area => area.id === id) ?? null : null
-    if (target === this.#guide) return
-    this.#guide = target
+    if (id === this.#guide) return
+    this.#guide = id
     this.#minimapKey = ''
     this.#placeGuide()
   }
+  /** Looked up each time: the one it names may walk, or be drawn anew. */
+  #guided(): WorldPlace | null {
+    const id = this.#guide
+    return id ? this.model.encounters.find(place => place.id === id) ?? this.model.world.areas.find(area => area.id === id) ?? null : null
+  }
   #placeGuide(): void {
-    const target = this.#guide, mark = this.#guideMark, arrow = this.#guideArrow, camera = this.#camera
+    const target = this.#guided(), mark = this.#guideMark, arrow = this.#guideArrow, camera = this.#camera
     if (!mark || !arrow) return
     if (!target || !camera.width || !camera.height) { mark.hidden = true; arrow.hidden = true; return }
     const tile = camera.tile
@@ -466,7 +782,13 @@ export class RpgOverworldView {
   interact(targetId?: string): void {
     if (this.isDialogOpen) return
     const result = this.model.interact(targetId)
-    if (!result.encounter) { this.#notice = result.ok ? '' : result.message; this.refresh(); return }
+    if (!result.encounter) {
+      // Open ground: a search. What it turned up is said, found or not.
+      this.#notice = result.ok && !result.secret ? '' : result.message
+      if (result.secret) this.#propsAt = -Infinity
+      this.refresh()
+      return
+    }
     const place = result.encounter
     // E opened this question, so E puts it away again.
     if (!targetId && this.#speech.get(place.id)?.nodes) { this.#speech.delete(place.id); this.#notice = ''; this.refresh(); return }
@@ -488,16 +810,23 @@ export class RpgOverworldView {
     this.refresh()
   }
   dispose(): void {
+    this.#stopReveal?.(); this.#stopReveal = null
+    this.#endChat()
+    // What was waiting for something to close belongs to the model all the same.
+    if (this.#waiting) { this.model.setLiving(this.#waiting); this.#waiting = null }
     this.#resize?.disconnect(); this.#resize = null
     this.#dialog = null; this.#lastFocus = null
     this.#root?.remove(); this.#root = null; this.#map = null; this.#layer = null; this.#player = null
-    this.#cue = null; this.#status = null; this.#areaMarkers.clear()
+    this.#cue = null; this.#cueShown = ''; this.#status = null; this.#areaMarkers.clear()
     this.#guideMark = null; this.#guideArrow = null
-    this.#places.clear(); this.#placeArt.clear(); this.#placeLooks.clear(); this.#bursts.length = 0
+    this.#places.clear(); this.#cued = null; this.#placeArt.clear(); this.#placeLooks.clear(); this.#bursts.length = 0
     this.#bubbles.clear(); this.#speech.clear(); this.#speechLayer = null
     this.#ctx = null; this.#above = null; this.#sprite = null; this.#spriteKey = ''; this.#painter = null
     this.#minimap = null; this.#minimapBase = null; this.#minimapKey = ''
     this.#regionTitle = null; this.#banner = null
+    this.#sky = null; this.#dial = null; this.#dialDrawn = ''; this.#hudDay = null; this.#hudHour = null; this.#secretsButton = null
+    this.#newsStack = null; this.#newsShown.length = 0
+    this.#figures.clear(); this.#props.clear(); this.#glints.clear(); this.#propsAt = -Infinity
     this.#camera.width = this.#camera.height = 0; this.#look.ready = false
   }
 
@@ -511,7 +840,7 @@ export class RpgOverworldView {
     const tile = clamp(Math.round(Math.min(width / 22, height / 13)), 26, 48)
     const rescaled = tile !== this.#camera.tile
     Object.assign(this.#camera, { width, height, dpr, tile })
-    for (const surface of [this.#ctx?.canvas, this.#above?.canvas]) {
+    for (const surface of [this.#ctx?.canvas, this.#above?.canvas, this.#sky?.canvas]) {
       if (surface) { surface.width = Math.round(width * dpr); surface.height = Math.round(height * dpr) }
     }
     if (rescaled) this.#layout()
@@ -529,10 +858,14 @@ export class RpgOverworldView {
       marker.style.left = `${place.x * tile}px`
       marker.style.top = `${(place.y + FOOT) * tile}px`
     }
-    for (const { place, bubble } of this.#bubbles.values()) {
+    for (const place of this.model.encounters) {
+      const bubble = this.#bubbles.get(place.id)
+      if (!bubble) continue
       bubble.style.left = `${place.x * tile}px`
       bubble.style.top = `${(place.y + FOOT) * tile}px`
     }
+    // Whoever walks is placed anew at this cell size.
+    for (const figure of this.#figures.values()) figure.x = NaN
     for (const area of this.model.world.areas) {
       const marker = this.#areaMarkers.get(area.id)
       if (!marker) continue
@@ -563,18 +896,25 @@ export class RpgOverworldView {
     const shift = `translate3d(${-camera.x}px, ${-camera.y}px, 0)`
     if (this.#layer) this.#layer.style.transform = shift
     if (this.#speechLayer) this.#speechLayer.style.transform = shift
+    this.#drawProps()
     if (this.#ctx && this.#painter) {
       this.#painter.paint(this.#ctx, this.#above, camera, this.#time)
       if (this.#above) this.#painter.paintOverlay(this.#above, camera, this.#time, this.#bursts, this.model.canCast() ? this.model.wandTarget() : null)
     }
+    if (this.#sky) {
+      const clock = this.model.clock, dark = clock.dark
+      paintSky(this.#sky, camera, {
+        dark, hour: clock.hour, weather: clock.weather, time: this.#time,
+        lights: dark > 0.01 ? this.#lights() : [],
+        meadow: (col, row) => this.model.terrainAt(col, row) === 'grass',
+      })
+    }
     // Only places on or near the screen take part in the focus order.
-    const margin = tile * 3
     for (const place of this.model.encounters) {
       const marker = this.#places.get(place.id)
       if (!marker) continue
-      const px = place.x * tile, py = place.y * tile
-      const offscreen = px < camera.x - margin || px > camera.x + camera.width + margin || py < camera.y - margin || py > camera.y + camera.height + margin
-      const unseen = offscreen || (place.kind === 'cache' && this.model.enclosed(place))
+      // Someone away in another world is not here to be seen or spoken to.
+      const unseen = this.#offscreen(place) || (place.kind === 'cache' && this.model.enclosed(place)) || (place.kind === 'resident' && !this.model.present(place.id))
       if (marker.hidden !== unseen) marker.hidden = unseen
     }
     this.#paintMinimap()
@@ -584,8 +924,9 @@ export class RpgOverworldView {
   #paintMinimap(): void {
     const ctx = this.#minimap, base = this.#minimapBase
     if (!ctx || !base) return
-    const { player } = this.model, camera = this.#camera
-    const key = `${camera.x},${camera.y},${camera.width},${camera.height},${camera.tile},${Math.round(player.x * 2)},${Math.round(player.y * 2)},${this.#guide?.id ?? ''}`
+    const { player } = this.model, camera = this.#camera, guided = this.#guided()
+    const walkers = this.model.encounters.filter(place => place.kind === 'resident' && this.#figures.has(place.id) && this.model.present(place.id))
+    const key = `${camera.x},${camera.y},${camera.width},${camera.height},${camera.tile},${Math.round(player.x * 2)},${Math.round(player.y * 2)},${guided ? `${guided.id}@${Math.round(guided.x)}.${Math.round(guided.y)}` : ''},${walkers.map(place => `${Math.round(place.x)}.${Math.round(place.y)}`).join()}`
     if (key === this.#minimapKey) return
     this.#minimapKey = key
     ctx.drawImage(base, 0, 0)
@@ -602,11 +943,13 @@ export class RpgOverworldView {
       ctx.fillStyle = AREA_MINIMAP_DOT
       ctx.fillRect(area.x - 2, area.y - 2, 4, 4)
     }
-    if (this.#guide) {
+    ctx.fillStyle = PERSON_MINIMAP_DOT
+    for (const place of walkers) ctx.fillRect(place.x - 1, place.y - 1, 2, 2)
+    if (guided) {
       ctx.strokeStyle = '#ffd76a'
       ctx.lineWidth = 2
       ctx.beginPath()
-      ctx.arc(this.#guide.x, this.#guide.y, 6, 0, Math.PI * 2)
+      ctx.arc(guided.x, guided.y, 6, 0, Math.PI * 2)
       ctx.stroke()
     }
     ctx.fillStyle = '#ffffff'
@@ -727,8 +1070,15 @@ export class RpgOverworldView {
    *  what fires quest-gated `later` reveals, see resident-chat.ts) seeds the
    *  conversation, then the player can type freely and the reply comes back
    *  in the resident's voice. Persisted per resident, so leaving and coming
-   *  back resumes exactly where it left off. */
+   *  back resumes where it left off, all but the rumours: those belong to
+   *  this journey, and the saved talk is shared by every one. */
   #openResidentChat(resident: WorldResident): void {
+    // One chat at a time: turning to someone else lets the first walk on.
+    if (this.#chat && this.#chat.id !== resident.id) this.#speech.delete(this.#chat.id)
+    const chat = this.#chat = { id: resident.id }
+    this.model.speakingWith(resident.id)
+    const open = (): boolean => this.#chat === chat
+    const unsaved: ResidentTurn[] = []
     let talk: ResidentTalk = { kind: 'resident-talk', residentId: resident.id, turns: [] }
     let pending = false
     const submit = (raw: string): void => {
@@ -739,20 +1089,38 @@ export class RpgOverworldView {
       render()
       void (async () => {
         talk = await appendResidentTurn(resident.id, 'user', message)
-        const reply = await askResident(resident, talk, message)
-        talk = await appendResidentTurn(resident.id, 'assistant', reply ?? this.model.talk(resident.id).message)
+        // They are asked with everything they said in view, the unsaved rumour too: it is what gets asked about.
+        const reply = await askResident(resident, { ...talk, turns: [...talk.turns, ...unsaved].sort((a, b) => a.at - b.at) }, message)
+        if (reply) talk = await appendResidentTurn(resident.id, 'assistant', reply)
+        else if (open()) await sayNext()
         pending = false
         render()
       })()
     }
-    const render = (): void => this.#ask(resident, () => this.#residentChatNodes(resident, talk, pending, submit), Infinity)
+    /** Their next scripted line. A refusal is the game speaking, not them. */
+    const sayNext = async (): Promise<void> => {
+      const said = this.model.talk(resident.id)
+      if (!said.ok) this.#notice = said.message
+      // It keeps the time of the turn it follows, so it is shown right after it.
+      // A rumour belongs to this journey, and a line told of them is not theirs: both are shown and neither is kept.
+      else if (said.told || this.#isRumour(said.message)) unsaved.push({ role: 'assistant', text: said.message, at: talk.turns.at(-1)?.at ?? 0 })
+      else if (said.message) talk = await appendResidentTurn(resident.id, 'assistant', said.message)
+    }
+    // A chat that was put away stays away: a late answer is only saved.
+    const render = (): void => {
+      if (!open()) return
+      const shown = { ...talk, turns: [...talk.turns, ...unsaved].sort((a, b) => a.at - b.at) }
+      this.#ask(resident, () => this.#residentChatNodes(resident, shown, pending, submit), Infinity)
+    }
     render()
     void (async () => {
       talk = await readResidentTalk(resident.id)
-      const seed = this.model.talk(resident.id).message
-      if (seed) talk = await appendResidentTurn(resident.id, 'assistant', seed)
+      if (open()) await sayNext()
       render()
     })()
+  }
+  #isRumour(text: string): boolean {
+    return this.model.living.content.secrets.some(secret => secret.hints.some(hint => hint.text === text))
   }
   /** The chat bubble's contents: the turn log, a "…thinking" line while a
    *  reply is in flight, and an input + send that stay out of the movement
@@ -860,6 +1228,7 @@ const WORLD_STYLE = `
 .sol-rpg-sprite{display:block;width:48px;height:48px}.sol-rpg-figure{display:block;width:32px;height:48px}
 .sol-rpg-place-label{margin-top:1px;white-space:nowrap;background:rgba(14,22,26,.76);border:1px solid rgba(255,240,200,.24);border-radius:4px;padding:2px 9px;color:#fff4d6;font-size:11px;font-weight:600;letter-spacing:.02em;line-height:1.3;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:opacity .25s}
 .sol-rpg-place-resident:not([data-near]) .sol-rpg-place-label,.sol-rpg-place-sign:not([data-near]) .sol-rpg-place-label,.sol-rpg-place-cache:not([data-near]) .sol-rpg-place-label{opacity:0}
+.sol-rpg-place[data-cued] .sol-rpg-place-label{opacity:0}
 .sol-rpg-place-shrine[data-state=open] .sol-rpg-place-label{color:#c6ffe0}.sol-rpg-place-plot .sol-rpg-place-label{border-style:dashed;color:#d8e6ee}
 .sol-rpg-place-door{width:26px;height:34px;justify-content:flex-end}.sol-rpg-place-door::before{content:'';display:block;width:22px;height:30px;border-radius:4px 4px 2px 2px;background:linear-gradient(180deg,#6b4a2c,#4a3018);border:1px solid #2c1c0d;box-shadow:inset -4px 0 0 #00000022}.sol-rpg-place-door[data-look]:not([data-look="door"])::before{display:none}.sol-rpg-place-door .sol-rpg-place-label{opacity:0}.sol-rpg-place-door[data-near] .sol-rpg-place-label{opacity:1}
 .sol-rpg-area{position:absolute;left:0;top:0;pointer-events:none;border:1px dashed #6f9a6f88;border-radius:4px;background:radial-gradient(ellipse at 50% 40%,#2d4a2d55,transparent 75%);transition:border-color .2s}.sol-rpg-area.is-near{border-color:#a9d9a9cc}.sol-rpg-area-label{position:absolute;left:50%;top:-1.6em;transform:translateX(-50%);white-space:nowrap;font-size:11px;color:#cfe8cf;background:rgba(14,22,26,.7);border-radius:4px;padding:2px 9px}
@@ -884,5 +1253,20 @@ const WORLD_STYLE = `
 .sol-rpg-bubble.is-below{transform:translate(-50%,calc(16px * var(--sprite-scale)))}.sol-rpg-bubble.is-below::after{bottom:auto;top:-7px;border:0;border-left:2px solid #1c1230;border-top:2px solid #1c1230}
 .sol-rpg-bubble.is-live{pointer-events:auto;max-width:290px;text-align:left}.sol-rpg-bubble p{margin:0 0 6px;font-size:12px;line-height:1.45}.sol-rpg-bubble p:last-child{margin-bottom:0}.sol-rpg-bubble .sol-rpg-clue{background:transparent;border-left:0;border-radius:0;padding:0}.sol-rpg-bubble h4{margin:6px 0 5px;font-size:12px;color:#3a2a10}.sol-rpg-bubble .sol-rpg-choices{display:grid;gap:5px;margin-bottom:2px}.sol-rpg-bubble .sol-rpg-choices button{padding:6px 9px;border:1px solid #8a7550;border-radius:4px;background:#fff6e0;color:#2a2118;text-align:left;font-size:11.5px;cursor:pointer}.sol-rpg-bubble .sol-rpg-choices button:hover,.sol-rpg-bubble .sol-rpg-choices button:focus-visible{background:#ffe9b8;outline:none}.sol-rpg-bubble .sol-rpg-reply{color:#7a4b0b!important;font-weight:600}.sol-rpg-bubble .sol-rpg-shrine-pattern{width:160px;margin:4px auto 2px}.sol-rpg-bubble .sol-rpg-shrine-pattern .sol-rpg-socket-glyph{font-size:14px}.sol-rpg-bubble .sol-rpg-pattern-key{font-size:10px!important;color:#5a4a30!important;margin:4px 0 0;text-align:left}
 .sol-rpg-chat-close{position:absolute;right:6px;top:4px;width:20px;height:20px;line-height:18px;text-align:center;padding:0;border:1px solid #8a7550;border-radius:50%;background:#fff6e0;color:#2a2118;font-size:14px}.sol-rpg-chat-log{max-height:170px;overflow-y:auto;margin:2px 0 6px;padding-right:18px}.sol-rpg-chat-turn{max-width:88%;padding:5px 9px;border-radius:4px;font-size:11.5px!important;line-height:1.4}.sol-rpg-chat-turn.is-assistant{margin-right:auto;background:#fff6e0;color:#2a2118!important}.sol-rpg-chat-turn.is-user{margin-left:auto;background:#3b5745;color:#eef6ee!important}.sol-rpg-chat-turn.is-pending{margin-right:auto;background:transparent;color:#7a6a50!important;font-style:italic}.sol-rpg-chat-form{display:flex;gap:6px}.sol-rpg-chat-input{flex:1;min-width:0;padding:6px 9px;border:1px solid #8a7550;border-radius:4px;background:#fff6e0;color:#2a2118;font-size:11.5px}.sol-rpg-chat-input::placeholder{color:#8a7c5c}.sol-rpg-chat-send{padding:6px 12px;border:1px solid #8a7550;border-radius:4px;background:#826f38;color:#fff4d8!important;font-size:11.5px!important;font-weight:650!important}
+.sol-rpg-figure-wide{width:64px;height:48px}.sol-rpg-sky{z-index:2;pointer-events:none}
+.sol-rpg-prop{position:absolute;left:0;top:0;pointer-events:none;width:48px;height:48px;transform:translate(-50%,-46px) scale(var(--sprite-scale));transform-origin:50% 46px}.sol-rpg-prop canvas{display:block;width:48px;height:48px}
+.sol-rpg-glint{position:absolute;left:0;top:0;pointer-events:none;width:22px;height:22px;transform:translate(-50%,-50%);background:radial-gradient(circle,#fffbe0 0 14%,#ffe08acc 34%,transparent 68%);clip-path:polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%);animation:sol-rpg-glint 1.6s ease-in-out infinite}
+@keyframes sol-rpg-glint{0%,100%{opacity:.2;scale:.6}50%{opacity:1;scale:1.3}}@media(prefers-reduced-motion:reduce){.sol-rpg-glint{animation:none}}
+.sol-rpg-hud{position:absolute;z-index:4;left:10px;top:10px;display:flex;align-items:center;gap:9px;padding:5px 8px 5px 5px;border-radius:999px;background:rgba(14,22,26,.74);border:1px solid rgba(255,240,200,.26);box-shadow:0 4px 14px #0006;pointer-events:none}
+.sol-rpg-dial{display:block;width:40px;height:40px}.sol-rpg-hud-words{display:flex;flex-direction:column;line-height:1.3;padding-right:4px}.sol-rpg-hud-day{font-size:12px;font-weight:650;color:#fff3cf;white-space:nowrap}.sol-rpg-hud-hour{font-size:10.5px;color:#b9cbc4;white-space:nowrap}
+.sol-rpg-secrets{pointer-events:auto;border:1px solid #d5b97099!important;background:#3a3423;border-radius:999px;padding:6px 12px;font-size:11px!important;color:#ffe9b0!important;font-weight:600!important;white-space:nowrap}
+.sol-rpg-news{position:absolute;z-index:4;left:10px;top:68px;display:flex;flex-direction:column;gap:6px;max-width:min(330px,72%);pointer-events:none}
+.sol-rpg-news-card{padding:8px 12px;border-radius:4px;background:rgba(14,22,26,.88);border:1px solid rgba(255,240,200,.3);border-left:3px solid #ffd76a;box-shadow:0 6px 16px #0006;animation:sol-rpg-news .4s ease both}.sol-rpg-news-card[data-kind=rumour]{border-left-color:#9fd0e8}.sol-rpg-news-card[data-kind=secret]{border-left-color:#c6ffe0}
+.sol-rpg-news-card .sol-rpg-eyebrow{font-size:9px}.sol-rpg-news-card strong{display:block;font-size:13px;color:#fff3cf;margin:2px 0}.sol-rpg-news-card p{margin:0;font-size:11.5px;line-height:1.45;color:#d5e2d9}
+@keyframes sol-rpg-news{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+.sol-rpg-ledger{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:10px;margin-top:14px}
+.sol-rpg-secret{padding:12px 12px 10px;border-radius:4px;border:1px dashed #6f8478;background:#15272b;min-height:104px}.sol-rpg-secret[data-state=rumoured]{border:1px solid #9fd0e8aa;background:#1b3038}.sol-rpg-secret[data-state=found]{border:1px solid #d8b769;background:linear-gradient(150deg,#4a4226,#2c3a2c)}
+.sol-rpg-secret .sol-rpg-eyebrow{font-size:9px}.sol-rpg-secret h3{margin:3px 0 4px!important;font-size:13px!important}.sol-rpg-secret p{margin:4px 0 0!important;font-size:11.5px!important;line-height:1.45!important}.sol-rpg-secret[data-state=unknown] h3,.sol-rpg-secret[data-state=unknown] p{color:#8fa39a!important}
+.sol-rpg-pips{display:flex;gap:5px;margin:1px 0 8px 2px}.sol-rpg-pip{width:7px;height:7px;transform:rotate(45deg);border:1px solid #d8b769}.sol-rpg-pip.is-on{background:#d8b769}
 .sol-rpg-treasure{display:block;width:100%;max-width:440px;aspect-ratio:240/130;margin:6px auto 2px;border-radius:4px;background:radial-gradient(ellipse at 50% 78%,#3d311d,#16130f 72%)}.sol-rpg-items{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px 0 4px;padding:0}.sol-rpg-item{padding:4px 11px;border-radius:4px;background:rgba(255,220,140,.12);border:1px solid rgba(255,220,140,.4);color:#ffe8b0;font-size:12px;font-weight:600}.sol-rpg-items.is-fresh .sol-rpg-item{animation:sol-rpg-item .45s ease both}@keyframes sol-rpg-item{from{opacity:0;transform:translateY(8px) scale(.9)}to{opacity:1;transform:none}}
 `

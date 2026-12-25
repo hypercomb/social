@@ -28,7 +28,9 @@
 //
 // It also registers what the game shows outside its own code: both command
 // words' queens, the parts registry, the parts catalog the look view reads,
-// and the look view's shell surface.
+// and the look view's shell surface. And what the overworld takes from the
+// pools: the people, secrets, place stages and chest finds written as notes
+// on lit tiles, offered on Publish (solomon-world.ts).
 
 import { Drone, EffectBus } from '@hypercomb/core'
 import { COMMAND_WORDS, GAME_ID, HEXWRIGHT_CATALOG_KEY } from './identity.js'
@@ -39,6 +41,8 @@ import { LazyOverlay } from '../lazy-overlay.js'
 import { HEXWRIGHT_PARTS_KEY, hexwrightParts } from './parts/parts-registry.js'
 import { BUILT_IN_SUPPLIER } from './parts/built-in-supplier.js'
 import type { CatalogFamily, GameCatalog } from './hive/catalog.js'
+import { registerPoolContribution } from '../../pools/pool-contributions.js'
+import { livingWorldContributions } from './solomon-world.js'
 
 /** Where `/hexwright tower` goes: the Tower's place id (places/places.ts). */
 const TOWER_PLACE_ID = 'hexwright-tower'
@@ -226,6 +230,10 @@ window.ioc.register('@diamondcoreprocessor.com/HexwrightQueenBee', new Hexwright
 // bee waits for the registry and adds its own.
 hexwrightParts.add(BUILT_IN_SUPPLIER)
 window.ioc.register(HEXWRIGHT_PARTS_KEY, hexwrightParts)
+
+// The overworld's pools: a lit tile whose note is a person, a secret, a stage
+// or a find leaves it in that family's pool when the participant publishes.
+for (const contribution of livingWorldContributions()) registerPoolContribution(contribution)
 
 // The look view: its catalog holder, and its home among the shell's surfaces.
 // The element is defined by the code that first shows it, never at boot:

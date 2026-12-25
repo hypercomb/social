@@ -49,6 +49,23 @@ may carry `later: { when, text }[]`, listed in story order. An answered person
 speaks the furthest `later` line that holds; a resident says a newly true line
 first, once, then keeps it in the lines they cycle through.
 
+## The living world
+
+The island and the Greenwood keep one clock (an hour is 30 seconds). People
+have days of their own and walk between their stops, some from one world to
+the other; places grow by steps and put new things on the ground; chests fill
+again; and each world hides at least five secrets, from close at hand to all
+but lost, that are found by hearing a rumour, going where it says at the
+hour it asks, and pressing E on the spot. **Secrets x / y** on the map opens
+the ledger of what is found and what has only been heard of.
+
+The model is `places/living-world.ts`, drawn by `art/living-paint.ts` through
+`shell/rpg-overworld-view.ts`. People, secrets, stages of a place and finds
+are members of four pools (`solomon:world-person`, `-secret`, `-stage`,
+`-find`): the build carries a set (`places/living-built-ins.ts`), and anyone
+adds one by writing a note on a lit tile. Format, needs and the pattern other
+applications reuse: `documentation/solomon-living-world.md`.
+
 ## Controls
 
 Arrows or WASD walk; E or Enter interacts with the nearest reachable thing;

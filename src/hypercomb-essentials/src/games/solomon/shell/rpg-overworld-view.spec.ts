@@ -2,6 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SEVENFOLD_VALLEY, componentKey, type ShrineComponent, type WorldHooks } from '../places/rpg-overworld.js'
 import { RpgOverworldView, shrinePolygon } from './rpg-overworld-view.js'
 import { PLAYER_LOOK, wrenWalkerLook } from '../art/island-sprites.js'
+import { BUILT_IN_LIVING } from '../places/living-built-ins.js'
+import { EMPTY_LIVING, type LivingContent, type LivingPerson, type LivingProp, type LivingSecret } from '../places/living-world.js'
+
+/** What the saved conversations hold, and what the model would answer. */
+const talks = vi.hoisted(() => ({ saved: [] as { role: 'user' | 'assistant'; text: string; at: number }[], asked: [] as string[][], reply: (): Promise<string | null> => Promise.resolve(null) }))
+vi.mock('../hive/resident-chat.js', () => {
+  const talk = (residentId: string) => ({ kind: 'resident-talk', residentId, turns: [...talks.saved] })
+  return {
+    readResidentTalk: async (id: string) => talk(id),
+    appendResidentTurn: async (id: string, role: 'user' | 'assistant', text: string) => { talks.saved.push({ role, text, at: Date.now() }); return talk(id) },
+    askResident: (_resident: unknown, given: { turns: { text: string }[] }) => { talks.asked.push(given.turns.map(turn => turn.text)); return talks.reply() },
+  }
+})
+const stopReveal = vi.hoisted(() => vi.fn())
+vi.mock('../art/island-treasure.js', async original => ({ ...await original<object>(), playChestReveal: () => stopReveal }))
 
 type Point = { x: number; y: number }
 /** Twice the signed area of a polygon. */
@@ -123,5 +138,210 @@ describe('the island view', () => {
       expect(looks).toContain('pass')
       expect(host.querySelector('style')?.textContent).toContain('.sol-rpg-place-door[data-look]:not([data-look="door"])::before{display:none}')
     } finally { view.dispose(); host.remove() }
+  })
+})
+
+describe('the living world on screen', () => {
+  let host: HTMLDivElement
+  let view: RpgOverworldView
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    host = document.createElement('div'); document.body.append(host)
+    talks.saved.length = 0; talks.asked.length = 0; talks.reply = () => Promise.resolve(null); stopReveal.mockClear()
+  })
+  afterEach(() => { view.dispose(); host.remove(); vi.restoreAllMocks() })
+
+  const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0))
+  const sized = (): void => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(880)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(520)
+  }
+  const mounted = (living: LivingContent = EMPTY_LIVING): RpgOverworldView => {
+    view = new RpgOverworldView({ ...hooks(), living })
+    view.mount(host)
+    return view
+  }
+  const place = (id: string) => view.model.encounters.find(candidate => candidate.id === id)!
+  const standBy = (id: string): void => { Object.assign(view.model.player, { x: place(id).x, y: place(id).y }) }
+  const bubble = (id: string) => host.querySelector<HTMLElement>(`.sol-rpg-bubble.is-shown[data-for="${id}"]`)
+  const say = (id: string, text: string): void => {
+    bubble(id)!.querySelector<HTMLInputElement>('input')!.value = text
+    bubble(id)!.querySelector<HTMLButtonElement>('.sol-rpg-chat-send')!.click()
+  }
+  const newcomer: LivingPerson = {
+    id: 'pim', who: 'island/pim', name: 'Pim', role: 'Tinker', color: '#aabbcc', temper: 'Cheerful.', wants: 'Tin.', lines: ['Hello.'],
+    stops: [{ hour: 0, world: SEVENFOLD_VALLEY.id, x: SEVENFOLD_VALLEY.start.x, y: SEVENFOLD_VALLEY.start.y, doing: 'idle' }],
+  }
+  const withNewcomer: LivingContent = { ...EMPTY_LIVING, persons: [newcomer] }
+  const arrived = (): boolean => host.querySelector('.sol-rpg-place[aria-label^="Pim,"]') !== null
+
+  it('still talks to everyone where they are after content that brings nobody new', () => {
+    mounted(BUILT_IN_LIVING)
+    view.setLiving({ ...BUILT_IN_LIVING, secrets: BUILT_IN_LIVING.secrets.slice(1) })
+    view.model.clock.advance(360)
+    view.update(0.1)
+    const here = view.model.encounters.filter(candidate => candidate.kind === 'resident' && view.model.present(candidate.id))
+    expect(here.length).toBeGreaterThan(4)
+    for (const { id } of here) {
+      standBy(id); view.interact(id); view.refresh()
+      expect(bubble(id)?.style.left, id).toBe(`${place(id).x * 32}px`)
+      view.dismiss()
+    }
+  })
+
+  it('keeps the guide on a resident who walks after new content', () => {
+    sized(); mounted(BUILT_IN_LIVING)
+    view.setGuide('ode')
+    const from = { x: place('ode').x, y: place('ode').y }
+    view.setLiving({ ...BUILT_IN_LIVING, secrets: BUILT_IN_LIVING.secrets.slice(1) })
+    const gone = (): number => Math.hypot(place('ode').x - from.x, place('ode').y - from.y)
+    for (let hour = 0; hour < 24 && !(gone() > 5 && view.model.present('ode')); hour++) { view.model.clock.advance(30); view.update(0.1) }
+    expect(gone()).toBeGreaterThan(5)
+    // Stood beside him, the camera has him in view, so the mark is over him.
+    for (let i = 0; i < 40; i++) { standBy('ode'); view.update(0.1) }
+    const mark = host.querySelector<HTMLElement>('.sol-rpg-guide-mark')!
+    expect(mark.hidden).toBe(false)
+    expect(parseFloat(mark.style.left)).toBeCloseTo(place('ode').x * 40, 1)
+  })
+
+  it('holds the resident being spoken with, and lets them go however the chat closes', async () => {
+    mounted()
+    const speaking = vi.spyOn(view.model, 'speakingWith')
+    const open = async (): Promise<void> => {
+      speaking.mockClear(); standBy('tamsin'); view.interact(); await settle()
+      expect(speaking.mock.calls).toEqual([['tamsin']])
+    }
+    await open(); view.interact()
+    expect(speaking).toHaveBeenLastCalledWith(null)
+    await open(); bubble('tamsin')!.querySelector<HTMLButtonElement>('.sol-rpg-chat-close')!.click()
+    expect(speaking).toHaveBeenLastCalledWith(null)
+    await open(); view.model.player.x += 6; view.refresh()
+    expect(speaking).toHaveBeenLastCalledWith(null)
+    await open(); view.dispose()
+    expect(speaking).toHaveBeenLastCalledWith(null)
+  })
+
+  it('never puts a refusal in a resident\'s mouth', async () => {
+    mounted(); standBy('tamsin'); view.interact('tamsin'); await settle()
+    vi.spyOn(view.model, 'talk').mockReturnValue({ ok: false, message: 'Walk closer to speak with them.' })
+    say('tamsin', 'Are you there?'); await settle()
+    expect(talks.saved.map(turn => turn.text)).toContain('Are you there?')
+    expect(JSON.stringify(talks.saved)).not.toContain('Walk closer')
+    expect(bubble('tamsin')?.textContent).not.toContain('Walk closer')
+    expect(host.querySelector('.sol-rpg-status')?.textContent).toContain('Walk closer')
+  })
+
+  it('leaves a chat closed when the answer comes late, and still saves it', async () => {
+    let answer = (_text: string): void => {}
+    talks.reply = () => new Promise(resolve => { answer = resolve })
+    mounted(); standBy('tamsin'); view.interact('tamsin'); await settle()
+    say('tamsin', 'What do you fish?'); await settle()
+    view.dismiss(); answer('Herring.'); await settle()
+    expect(view.isSpeaking).toBe(false)
+    expect(talks.saved.at(-1)?.text).toBe('Herring.')
+  })
+
+  it('shows a rumour in the chat but does not save it', async () => {
+    const rumour = 'When the bell rings, look under the pier.'
+    const secret: LivingSecret = {
+      id: 'pier', world: SEVENFOLD_VALLEY.id, name: 'The Pier', tier: 1, x: 5, y: 5, reach: 1, verb: 'search', needs: [],
+      hints: [{ by: 'island/tamsin', text: rumour, needs: [] }], close: '', found: { words: '', items: [] }, gossip: '',
+    }
+    mounted({ ...EMPTY_LIVING, secrets: [secret] })
+    standBy('tamsin'); view.interact('tamsin'); await settle()
+    expect(bubble('tamsin')?.textContent).toContain(rumour)
+    say('tamsin', 'Which pier?'); await settle()
+    const shown = bubble('tamsin')!.textContent!
+    expect(shown.indexOf(rumour)).toBeGreaterThan(-1)
+    expect(shown.indexOf('Which pier?')).toBeGreaterThan(shown.indexOf(rumour))
+    expect(talks.saved.map(turn => turn.text)).not.toContain(rumour)
+    expect(talks.saved[0]?.text).toBe('Which pier?')
+    // Whoever answers for them knows what they just said: it is what is being asked about.
+    expect(talks.asked.at(-1)).toEqual([rumour, 'Which pier?'])
+  })
+
+  it('shows a line told of someone who has nothing to say, and does not save it as theirs', async () => {
+    const quiet: LivingPerson = {
+      id: 'zed', who: 'island/zed', name: 'Zed', role: 'Stranger', color: '#112233', temper: 'Quiet.', wants: 'Peace.', lines: [],
+      stops: [{ hour: 0, world: SEVENFOLD_VALLEY.id, x: SEVENFOLD_VALLEY.start.x + 1, y: SEVENFOLD_VALLEY.start.y, doing: 'fishing' }],
+    }
+    mounted({ ...EMPTY_LIVING, persons: [quiet] })
+    standBy('zed'); view.interact('zed'); await settle()
+    expect(bubble('zed')?.textContent).toContain('Zed is busy fishing and only nods.')
+    expect(talks.saved).toEqual([])
+  })
+
+  it('takes new people only once the chat is closed', async () => {
+    mounted(); standBy('tamsin'); view.interact('tamsin'); await settle()
+    const input = bubble('tamsin')!.querySelector<HTMLInputElement>('input')!
+    input.value = 'half a thou'
+    view.setLiving(withNewcomer); view.update(0.1)
+    expect(bubble('tamsin')?.querySelector('input')).toBe(input)
+    expect(input.value).toBe('half a thou')
+    expect(arrived()).toBe(false)
+    view.dismiss()
+    expect(arrived()).toBe(true)
+    expect(view.model.encounters.some(candidate => candidate.id === 'pim')).toBe(true)
+  })
+
+  it('takes new people only once an opened chest is closed, and hands them to the model if the view goes first', () => {
+    mounted()
+    const cache = SEVENFOLD_VALLEY.caches[0]!
+    standBy(cache.id); view.interact(cache.id)
+    expect(view.isDialogOpen).toBe(true)
+    view.setLiving(withNewcomer)
+    expect(view.isDialogOpen).toBe(true)
+    expect(host.querySelector('[role=dialog]')).not.toBeNull()
+    view.closeDialog()
+    expect(arrived()).toBe(true)
+    view.interact(cache.id); view.setLiving(EMPTY_LIVING); view.dispose()
+    expect(view.model.encounters.some(candidate => candidate.id === 'pim')).toBe(false)
+  })
+
+  it('stops a running chest reveal when it is taken down', () => {
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(function (this: HTMLCanvasElement) {
+      return this.classList.contains('sol-rpg-treasure') ? {} : null
+    } as never)
+    mounted()
+    const cache = SEVENFOLD_VALLEY.caches[0]!
+    standBy(cache.id); view.interact(cache.id)
+    expect(stopReveal).not.toHaveBeenCalled()
+    view.dispose()
+    expect(stopReveal).toHaveBeenCalledTimes(1)
+  })
+
+  it('fills the cue again after everyone is drawn anew', () => {
+    mounted(); standBy('mira'); view.refresh()
+    const words = host.querySelector('.sol-rpg-cue')?.textContent
+    expect(words).toContain('Mira')
+    view.setLiving(withNewcomer)
+    expect(arrived()).toBe(true)
+    // The newcomer stands at the start, not beside Mira, so the cue is the same one.
+    expect(host.querySelector('.sol-rpg-cue')?.textContent).toBe(words)
+  })
+
+  it('spends nothing on props and glints that are off screen', () => {
+    sized(); mounted()
+    const { x, y } = view.model.player
+    const props: LivingProp[] = [{ look: 'bonfire', x, y }, { look: 'bonfire', x: x + 60, y }]
+    vi.spyOn(view.model.living, 'props').mockReturnValue(props)
+    vi.spyOn(view.model.living, 'glints').mockReturnValue([{ id: 'near', x, y }, { id: 'far', x: x + 60, y }] as never)
+    view.update(0.25); for (let i = 0; i < 5; i++) view.update(0.25)
+    const near = host.querySelectorAll<HTMLElement>('.sol-rpg-prop'), glints = host.querySelectorAll<HTMLElement>('.sol-rpg-glint')
+    expect(near).toHaveLength(1)
+    expect(glints).toHaveLength(1)
+    expect(near[0]!.hidden).toBe(false)
+    expect(near[0]!.style.left).toBe(`${x * 40}px`)
+    // Walk away: it is hidden once, and nothing more is written to it.
+    view.model.player.x = x + 60; view.refresh()
+    for (let i = 0; i < 20; i++) view.update(0.25)
+    expect(near[0]!.hidden).toBe(true)
+    expect(glints[0]!.hidden).toBe(true)
+    const left = near[0]!.style.left
+    near[0]!.style.left = '1px'
+    for (let i = 0; i < 5; i++) view.update(0.25)
+    expect(near[0]!.style.left).toBe('1px')
+    near[0]!.style.left = left
+    expect(host.querySelectorAll('.sol-rpg-prop:not([hidden])')).toHaveLength(1)
   })
 })
