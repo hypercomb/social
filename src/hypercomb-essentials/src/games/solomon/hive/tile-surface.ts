@@ -7,6 +7,7 @@ import type { Cell, LevelDef } from '../rooms/room-format.js'
 import { squareName, type RoomDef } from '../rooms/labyrinth-rooms.js'
 import { isMenuAction, type MenuOption } from './menu-words.js'
 import type { StorySeedTile } from '../places/story-addons.js'
+import { GAME_TITLE } from '../identity.js'
 
 export const SOLOMON_MAZE_BRANCH = 'solomon-maze-v1'
 /** The menu's layer, beside the rooms: one child tile per option. */
@@ -77,7 +78,7 @@ const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
 const safeName = (value: string): string => {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)) {
-    throw new Error(`Invalid Hexwright room address: ${value}`)
+    throw new Error(`Invalid ${GAME_TITLE} room address: ${value}`)
   }
   return value
 }
@@ -295,7 +296,7 @@ export class SolomonTileSurface {
     const data = layer['solomonRoom'] as RoomData | undefined
     if (!object(data) || data.version !== VERSION || !object(data.room) || !object(data.level)
       || data.room.id !== roomId) {
-      throw new Error(`The ${roomId} tile is not a compatible Hexwright room`)
+      throw new Error(`The ${roomId} tile is not a compatible ${GAME_TITLE} room`)
     }
     this.#validateDimensions(data.level)
     const level: LevelDef = {
@@ -421,7 +422,7 @@ export function createSolomonTileSurface(parentSegments?: readonly string[]): So
   const lineage = ioc?.get<{ domain?: unknown; explorerSegments?(): readonly string[] }>('@hypercomb.social/Lineage')
   if (!history?.currentLayerAt || !history.getLayerBySig || !committer?.importTree
     || (!parentSegments && !lineage?.explorerSegments)) {
-    throw new Error('Hypercomb tiles are not ready yet; reopen Hexwright when the hive has loaded')
+    throw new Error(`Hypercomb tiles are not ready yet; reopen ${GAME_TITLE} when the hive has loaded`)
   }
   return new SolomonTileSurface({
     history, committer, parentSegments: parentSegments ?? lineage!.explorerSegments!(), domain: lineage?.domain,
