@@ -1,112 +1,41 @@
 // revolucionstyle.com/journal/desk/desk-seal.ts
 //
-// THE WAITING LIST'S TWO SHAPES (D-52): how a site says it takes entries,
-// and how a visitor's entry is closed so that only its owner reads it.
-//
-// The list itself is an open entry pool (pools/open-entries.ts), whose code is
-// normally handed to people one at a time. Here every visitor may post, so
-// the owner's signed index names the code in the open, under DESK_ROOT:
+// THE JOURNAL'S WAITING LIST, BY NAME (D-52): what the site's desk and a
+// visitor's closed entry are called. The two shapes themselves, and the
+// sealing, are every feature's (pools/waiting-seal.ts):
 //
 //   { "journal:desk": 1, record, nonce, sealTo: [<key>, ...] }
-//
-// Anyone can then list the pool, so nothing readable may lie in it. A member
-// carries neutral words in its public name and title, and as its content:
-//
 //   { "journal:waiting": 1, to: [<NIP-44 payload>, ...], body: <base64> }
 //
-// `body` is the entry's words-only document (journal-document.ts), deflated
-// and sealed with a key drawn for this one sealing; `to` is that key, sealed
-// to each of the desk's keys in the desk's order (the owner's devices).
-//
-// Both readers are strict and never throw. An entry is a stranger's: what is
-// inflated is capped at what a words-only document may hold.
+// `body` is the entry's words-only document (journal-document.ts).
 
-import { SignatureService, isSignature } from '@hypercomb/core'
+import {
+  WAITING_DESK_BYTES, WAITING_DESK_KEYS, openWaiting, parseWaitingDesk, sealWaiting, waitingDeskBytes,
+  type WaitingDesk, type WaitingKind,
+} from '../../../pools/waiting-seal.js'
 import { JOURNAL_LIMITS } from '../entry/journal-document.js'
 
 /** What a member of the waiting list is. Not `journal:entry`: nothing that reads entries may draw one. */
 export const WAITING_MEANING = 'journal:waiting'
 /** The key of the owner's index that names the desk, and the document's own mark. */
 export const DESK_ROOT = 'journal:desk'
-export const DESK_BYTES = 1024
+export const DESK_BYTES = WAITING_DESK_BYTES
 /** The owner's devices an entry is sealed to: each costs the entry about 180 of its 4096 bytes. */
-export const DESK_KEYS = 3
+export const DESK_KEYS = WAITING_DESK_KEYS
 
-export interface JournalDesk {
-  /** The pool's opening record, by signature. */
-  readonly record: string
-  /** With the record, the pool's address. */
-  readonly nonce: string
-  readonly sealTo: readonly string[]
-}
+export type JournalDesk = WaitingDesk
 
-const NONCE = /^[0-9a-f]{32}$/
-const utf8 = new TextEncoder()
-const exact = (bytes: Uint8Array): ArrayBuffer => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+/** The journal's list, as the shared waiting list is told it. */
+export const JOURNAL_WAITING: WaitingKind = Object.freeze({ desk: DESK_ROOT, meaning: WAITING_MEANING, openBytes: JOURNAL_LIMITS.postBytes })
 
-export const deskBytes = (desk: JournalDesk): Uint8Array =>
-  utf8.encode(JSON.stringify({ [DESK_ROOT]: 1, record: desk.record, nonce: desk.nonce, sealTo: desk.sealTo }))
+export const deskBytes = (desk: JournalDesk): Uint8Array => waitingDeskBytes(JOURNAL_WAITING, desk)
 
-export async function parseDesk(bytes: Uint8Array | null, sig: string): Promise<JournalDesk | null> {
-  try {
-    if (!bytes || bytes.byteLength > DESK_BYTES || await SignatureService.sign(exact(bytes)) !== sig) return null
-    const doc = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown> | null
-    const { record, nonce, sealTo } = doc ?? {}
-    if (doc?.[DESK_ROOT] !== 1 || !isSignature(record) || typeof nonce !== 'string' || !NONCE.test(nonce)) return null
-    if (!Array.isArray(sealTo) || !sealTo.length || sealTo.length > DESK_KEYS || !sealTo.every(key => isSignature(key))) return null
-    return { record, nonce, sealTo: sealTo as string[] }
-  } catch { return null }
-}
-
-const to64 = (bytes: Uint8Array): string => btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''))
-const from64 = (text: string): Uint8Array => Uint8Array.from(atob(text), char => char.charCodeAt(0))
-
-/** Pass bytes through a stream; null once more than `most` come out. */
-async function through(bytes: Uint8Array, stream: CompressionStream | DecompressionStream, most: number): Promise<Uint8Array | null> {
-  const writer = stream.writable.getWriter()
-  // A refused write is heard by the read below.
-  void writer.write(bytes as Uint8Array<ArrayBuffer>).catch(() => undefined)
-  void writer.close().catch(() => undefined)
-  const reader = stream.readable.getReader()
-  const parts: Uint8Array[] = []
-  let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.byteLength
-    if (size > most) { void reader.cancel().catch(() => undefined); return null }
-    parts.push(value)
-  }
-  const out = new Uint8Array(size)
-  let at = 0
-  for (const part of parts) { out.set(part, at); at += part.byteLength }
-  return out
-}
-
-// The key is drawn for one sealing and never used again, so the counter starts at nothing.
-const ONCE = { name: 'AES-GCM', iv: new Uint8Array(12) }
+export const parseDesk = (bytes: Uint8Array | null, sig: string): Promise<JournalDesk | null> => parseWaitingDesk(JOURNAL_WAITING, bytes, sig)
 
 /** Close an entry's text to the desk's keys, by the key that will post it. */
-export async function sealEntry(content: string, sealTo: readonly string[], secret: Uint8Array): Promise<string> {
-  const { encrypt, getConversationKey } = await import('nostr-tools/nip44')
-  const raw = crypto.getRandomValues(new Uint8Array(32))
-  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt'])
-  const small = (await through(utf8.encode(content), new CompressionStream('deflate-raw'), Infinity))!
-  const body = new Uint8Array(await crypto.subtle.encrypt(ONCE, key, small as Uint8Array<ArrayBuffer>))
-  return JSON.stringify({ [WAITING_MEANING]: 1, to: sealTo.map(one => encrypt(to64(raw), getConversationKey(secret, one))), body: to64(body) })
-}
+export const sealEntry = (content: string, sealTo: readonly string[], secret: Uint8Array): Promise<string> =>
+  sealWaiting(JOURNAL_WAITING, content, sealTo, secret)
 
 /** Open an entry sealed to the desk's key at `index`; null where it is not one, or not for this key. */
-export async function openEntry(text: string, index: number, decrypt: (payload: string) => Promise<string | null>): Promise<string | null> {
-  try {
-    const doc = JSON.parse(text) as { to?: unknown; body?: unknown; [WAITING_MEANING]?: unknown } | null
-    const mine = Array.isArray(doc?.to) ? doc.to[index] : null
-    if (doc?.[WAITING_MEANING] !== 1 || typeof mine !== 'string' || typeof doc.body !== 'string') return null
-    const raw = await decrypt(mine)
-    if (!raw) return null
-    const key = await crypto.subtle.importKey('raw', from64(raw) as Uint8Array<ArrayBuffer>, 'AES-GCM', false, ['decrypt'])
-    const small = new Uint8Array(await crypto.subtle.decrypt(ONCE, key, from64(doc.body) as Uint8Array<ArrayBuffer>))
-    const bytes = await through(small, new DecompressionStream('deflate-raw'), JOURNAL_LIMITS.postBytes)
-    return bytes && new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch { return null }
-}
+export const openEntry = (text: string, index: number, decrypt: (payload: string) => Promise<string | null>): Promise<string | null> =>
+  openWaiting(JOURNAL_WAITING, text, index, decrypt)
