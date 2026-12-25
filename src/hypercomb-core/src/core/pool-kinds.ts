@@ -211,6 +211,13 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   ['cigars:record', 'set'],
   // Entries on their way to a site's owner: an open entry pool's members.
   ['journal:waiting', 'set'],
+  // A celebration and its pages (essentials celebration/): the celebration
+  // itself, a memory, a message for the family, and a page on its way to a
+  // keeper. Members named by their own signature, and they travel.
+  ['life:celebration', 'set'],
+  ['life:memory', 'set'],
+  ['life:condolence', 'set'],
+  ['celebration:waiting', 'set'],
   // DOCUMENTS — one CURRENT record, per-participant. Every earlier version of
   // a SAVE is kept and a numbered marker names the current one; a write the
   // software makes on its own keeps only the current (Store.putPoolDoc). They

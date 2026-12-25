@@ -16,6 +16,7 @@
 // private window), entries last for the visit, as they did.
 
 import { isSignature } from '@hypercomb/core'
+import type { WaitingSent } from '../../../pools/waiting-send.js'
 import { keepBrought, liveEntryHive } from './entry-create.js'
 import { JOURNAL_SLOT, journalSignatures, parseJournalDocument, type JournalAtom } from './journal-document.js'
 import { slotReach } from './journal-store.js'
@@ -28,19 +29,7 @@ const SOON_MS = 250
 interface HeldAtom { readonly sig: string; readonly bytes: Uint8Array }
 
 /** An entry sent to the site's waiting list: where, by which key, and as what. */
-export interface VisitorSent {
-  readonly pool: string
-  readonly address: string
-  readonly by: string
-  readonly until: number
-  /** Which entry of that key's it is. */
-  readonly page: string
-  /** The secret drawn for this one entry, and the key it signs as. */
-  readonly key: string
-  readonly signer: string
-  /** The document as it was sent. */
-  readonly sig: string
-}
+export type VisitorSent = WaitingSent
 
 interface HeldEntry extends HeldAtom {
   readonly id: string

@@ -109,6 +109,27 @@ export interface PagesOthers {
   read(): Promise<{ readonly entries: readonly PagesOther[]; /** Some of them did not answer. */ readonly missing: boolean }>
 }
 
+/** An entry as a list of them names it: enough to say which it is, and the way to its page. */
+export interface PagesIndexRow {
+  readonly title: string
+  readonly when: number
+  /** Who offers it; '' for one the participant keeps. */
+  readonly by: string
+  readonly mine: boolean
+  readonly posted: boolean
+  /** Its document, by signature; '' where that is not known. */
+  readonly sig: string
+  /** Turn the strip to its page. */
+  go(): void
+}
+
+/** A leaf of the room's own at the head of everyone's entries: all of them at once, drawn by the room. */
+export interface PagesIndex {
+  readonly element: HTMLElement
+  /** The entries as they lie now, newest first. `state`: still asked for, some did not answer, or neither. */
+  lay(rows: readonly PagesIndexRow[], state: '' | 'busy' | 'unreached'): void
+}
+
 /** Where an entry sent to the site stands: with its owner; changed here since; looked at by them. */
 export type PagesSent = 'waiting' | 'changed' | 'seen'
 
@@ -199,6 +220,8 @@ export interface PagesRoom {
   /** The place is itself an entry: its page is what is shown first. */
   fixed?(): boolean
   readonly others: PagesOthers
+  /** Everyone's entries open on a list of them. Absent, they are only swiped through, as the journal's are. */
+  readonly index?: PagesIndex | undefined
   /** Read what was typed with the participant's own model; null where there is none. */
   hear?(typed: string): Promise<Heard | null>
 }
@@ -234,6 +257,7 @@ interface Leaf {
 const LEAF_ADD = 'add'
 const LEAF_PAGE = 'page'
 const LEAF_GONE = 'gone'
+const LEAF_INDEX = 'index'
 const LEAF_WAITING = 'waiting'
 const LEAF_LAST = 'last'
 
@@ -441,22 +465,35 @@ export class JournalPages {
   #order(): Leaf[] {
     const show = this.#show, out: Leaf[] = []
     if (this.#room.writes) out.push({ key: LEAF_ADD, fill: node => this.#add(node) })
+    const index = show === 'all' ? this.#room.index : undefined
+    if (index) out.push({ key: LEAF_INDEX, fill: node => { node.append(index.element) } })
     if (this.#gone) out.push({ key: LEAF_GONE, fill: node => this.#removed(node) })
     if (show === 'waiting') return [...out, { key: LEAF_WAITING, fill: node => this.#waits(node) }]
     if (this.#ready && (this.#wanted || !this.#blank() || !this.#room.writes && this.#room.fixed?.())) out.push({ key: LEAF_PAGE, fill: node => this.#page(node) })
     const mine = (this.#mine ?? []).filter(one => !one.open)
-      .map(one => ({ when: one.when, leaf: { key: `mine/${one.entry.join('/')}`, fill: (node: HTMLElement) => this.#own(node, one) } }))
+      .map(one => ({ when: one.when, row: this.#row(one), leaf: { key: `mine/${one.entry.join('/')}`, fill: (node: HTMLElement) => this.#own(node, one) } }))
     // One of their own read back from a host is not shown twice, nor as it was before it was changed.
     const known = new Set((this.#mine ?? []).flatMap(one => [one.sig, one.when]))
     const others = show === 'all' ? (this.#others?.entries ?? []).filter(one => !known.has(one.sig) && !(one.mine && known.has(one.when)))
-      .map(one => ({ when: one.when, leaf: { key: `all/${one.sig}`, fill: (node: HTMLElement) => this.#other(node, one) } })) : []
-    out.push(...[...mine, ...others].sort((a, b) => b.when - a.when).map(one => one.leaf))
+      .map(one => ({ when: one.when, row: { title: one.title, by: one.by, mine: !!one.mine, posted: true, sig: one.sig }, leaf: { key: `all/${one.sig}`, fill: (node: HTMLElement) => this.#other(node, one) } })) : []
+    const laid = [...mine, ...others].sort((a, b) => b.when - a.when)
+    out.push(...laid.map(one => one.leaf))
     // Something is always there to swipe to, and what did not answer is said.
     const entries = out.some(one => one.key !== LEAF_ADD && one.key !== LEAF_GONE)
     const waits = show === 'all' ? !this.#others : this.#lists && !this.#mine
     const state = waits ? 'busy' : show === 'all' && this.#others!.missing ? 'unreached' : entries ? '' : 'none'
     if (state) out.push({ key: `${LEAF_LAST}/${show}/${state}`, fill: node => this.#last(node, state) })
+    if (index) {
+      // The one on the page is an entry too, and is listed where its day puts it.
+      const open = out.some(one => one.key === LEAF_PAGE) ? (this.#mine ?? []).filter(one => one.open) : []
+      const rows = [...open.map(one => ({ when: one.when, row: this.#row(one), leaf: { key: LEAF_PAGE } })), ...laid].sort((a, b) => b.when - a.when)
+      index.lay(rows.map(({ when, row, leaf }) => ({ ...row, when, go: () => this.#go(leaf.key, true) })), state === 'none' ? '' : state)
+    }
     return out
+  }
+
+  #row(one: PagesEntry): Omit<PagesIndexRow, 'when' | 'go'> {
+    return { title: one.title, by: '', mine: true, posted: one.posted, sig: one.sig ?? '' }
   }
 
   /** Lay the leaves as they should lie now. A leaf that stays is not touched. */
@@ -517,7 +554,7 @@ export class JournalPages {
       node.inert = index !== at
       if (Math.abs(index - at) <= 1 && !node.hasAttribute('data-filled')) { node.setAttribute('data-filled', ''); fill(node) }
     })
-    if (at > 0 && this.#show === 'all') this.#ask()
+    if ((at > 0 || this.#now === LEAF_INDEX) && this.#show === 'all') this.#ask()
 
     const { writes, leaves } = this.#room
     const { add } = this.#standing

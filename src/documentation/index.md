@@ -62,6 +62,7 @@ The complete reference. Every page is also reachable through `/help` in the app 
 
 ## Features
 
+- [celebration-of-life.md](celebration-of-life.md) — A place people are invited to post to, kept by several family hosts at once: the cigar journal's own strip of pages with other types of page in it, pages approved by the keeper whose page they came through and backed up by the others
 - [tutorial-courses.md](tutorial-courses.md) — Everything is a tutorial: independent lessons in four courses, flown by the bee
 - [cell-localization.md](cell-localization.md) — Tile label translation via the I18nProvider
 - [tile-overlay-architecture.md](tile-overlay-architecture.md) — Contextual actions, overlays, and particle animations

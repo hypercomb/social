@@ -1,0 +1,147 @@
+// celebration/celebration-words.ts
+//
+// EVERY WORD THE CELEBRATION SAYS, in English, by its key. The host's
+// catalogs (hypercomb-shared/i18n/<locale>.json) carry the same keys in every
+// language the app speaks; these are what is said where a catalog has no
+// answer, and what the keys-parity spec holds the catalogs to.
+//
+// Pure: it exports and never registers.
+
+import { I18N_IOC_KEY, get, type I18nProvider } from '@hypercomb/core'
+
+export const CELEBRATION_WORDS = Object.freeze({
+  'slash.celebration': 'Open a celebration of life on a tile: a place family and friends are invited to post to, kept by the family together',
+  'view.celebration': 'Celebration of life',
+  'view.celebration.description': 'A place people are invited to post memories and messages to. The family approves what is posted, and each family host keeps a copy.',
+  'celebration.word.root': 'Select a tile or step into one first: a celebration lives on a tile.',
+  'celebration.pool.pages.one': '{count} page',
+  'celebration.pool.pages.other': '{count} pages',
+  'celebration.pool.places.one': '{count} celebration',
+  'celebration.pool.places.other': '{count} celebrations',
+
+  'celebration.close': 'Back',
+  'celebration.look': 'Look',
+  'celebration.family': 'Family',
+  'celebration.unread': 'This celebration could not be read just now.',
+
+  'celebration.begin.title': 'Who is this celebration for?',
+  'celebration.begin.name': 'Their name',
+  'celebration.begin.words': 'A few words: their dates, a line about them',
+  'celebration.begin.picture': 'Choose a picture',
+  'celebration.begin.picture.change': 'Choose another picture',
+  'celebration.begin.go': 'Begin',
+  'celebration.begin.save': 'Save',
+  'celebration.begin.needsName': 'Write their name first.',
+  'celebration.begin.failed': 'The celebration could not be saved. Nothing was changed.',
+  'celebration.begin.pictureFailed': 'That picture could not be kept.',
+  'celebration.edit': 'Change the name, words or picture',
+
+  'celebration.write.cancel': 'Not now',
+  'celebration.write.lacks': 'Still to write: {what}',
+
+  'celebration.page.share': 'Share',
+
+  'celebration.share.failed': 'It could not be shared: {reason}',
+  'celebration.share.failedPlain': 'It could not be shared just now. Nothing was changed.',
+  'celebration.share.noHost': 'Name your home domain first, in the hosts window. That is where your pages are shared from.',
+  'celebration.share.done': 'Shared from {host}.',
+
+  'celebration.family.title': 'Kept by the family',
+  'celebration.family.close': 'Close',
+  'celebration.invite.title': 'Inviting people',
+  'celebration.invite.unpublished': 'Publish this tile as a page first. The address of that page is the invitation.',
+  'celebration.invite.open': 'Anyone with this link can write a page. Nothing they send is shared until you publish it.',
+  'celebration.invite.copy': 'Copy the link',
+  'celebration.invite.copied': 'Copied.',
+  'celebration.invite.until': 'Open until {date}.',
+  'celebration.invite.poolTitle': 'Pages for {name}',
+
+  'celebration.keepers.title': 'Kept by',
+  'celebration.keepers.words': 'Everyone here keeps a copy. Each approves what comes through their own page, and backs up what the others approved.',
+  'celebration.keepers.none': 'Nobody you follow keeps a copy yet.',
+  'celebration.keepers.own': 'yours',
+  'celebration.keepers.unshared': 'Yours is not shared yet, so the people who follow you cannot find it to keep a copy.',
+  'celebration.keepers.share': 'Share this celebration',
+  'celebration.keepers.shared': 'Yours is shared from {host}. Anyone who follows {host} can keep a copy.',
+  'celebration.keepers.lacks.one': '{host} has not backed up {count} page yet.',
+  'celebration.keepers.lacks.other': '{host} has not backed up {count} pages yet.',
+
+  'celebration.follow.host': 'Follow a family member',
+  'celebration.follow.hostWords': 'Type the domain they share from. You will then see what they keep, and what they approve.',
+  'celebration.follow.placeholder': 'family.example',
+  'celebration.follow.go': 'Follow',
+  'celebration.follow.bad': 'That is not a host name.',
+  'celebration.follow.done': 'You now follow {host}.',
+  'celebration.follow.title': 'Or keep a copy of one your family already has',
+  'celebration.follow.none': 'Nobody you follow shares a celebration yet.',
+  'celebration.follow.from': 'Kept by {hosts}',
+  'celebration.follow.keep': 'Keep a copy here',
+  'celebration.follow.failed': 'It could not be brought here whole. Nothing was changed.',
+  'celebration.cover.follow': 'To keep a copy of this celebration yourself, follow {host} in your own hive.',
+
+  'celebration.backup.title': 'Backing up',
+  'celebration.backup.none': 'Everything the family has approved is on your host too.',
+  'celebration.backup.some.one': '{count} page approved on another family host is not on yours yet.',
+  'celebration.backup.some.other': '{count} pages approved on other family hosts are not on yours yet.',
+  'celebration.backup.go': 'Back them up',
+  'celebration.backup.done.one': '{count} page backed up and shared from your host.',
+  'celebration.backup.done.other': '{count} pages backed up and shared from your host.',
+  'celebration.backup.keptOnly.one': '{count} page backed up. It could not be shared from your host just now.',
+  'celebration.backup.keptOnly.other': '{count} pages backed up. They could not be shared from your host just now.',
+  'celebration.backup.failed.one': '{count} page could not be backed up: a picture it names was not served.',
+  'celebration.backup.failed.other': '{count} pages could not be backed up: a picture they name was not served.',
+
+  'celebration.look.day': 'Day',
+  'celebration.look.evening': 'Evening',
+
+  // What the journal's pages say their own way here (celebration-view.drone.ts `voice`).
+  'celebration.pages.invite': 'Start with your name, then write what you would like to share about {name}.',
+  'celebration.pages.start': 'This is a celebration of the life of {name}. Here is what you can do:',
+  'celebration.pages.start.new': 'Add a new page',
+  'celebration.invite.where': 'To invite people, open “{waiting}” at the foot of the pages.',
+  'celebration.unshared.one': '{count} page is kept here and not shared yet.',
+  'celebration.unshared.other': '{count} pages are kept here and not shared yet.',
+
+  // What a page's parts are called. A part's word opens its line on the page, so each is short.
+  'celebration.part.signature': 'From',
+  'celebration.part.photograph': 'Photograph',
+  'celebration.template.life.memory.part.memory': 'Memory',
+  'celebration.template.life.condolence.part.message': 'Message',
+
+  'celebration.template.life.memory.prompt.memory': 'What is a moment with {name} that you would like to remember?',
+  'celebration.template.life.memory.prompt.signature': 'How would you like to sign your memory?',
+  'celebration.template.life.condolence.prompt.message': 'What would you like the family to know?',
+  'celebration.template.life.condolence.prompt.signature': 'How would you like to sign your message?',
+} as const)
+
+export type CelebrationWord = keyof typeof CELEBRATION_WORDS
+
+/** Words that count: the key's `.one` or `.other`, by `count`. */
+type Counted = { [K in CelebrationWord]: K extends `${infer Stem}.other` ? Stem : never }[CelebrationWord]
+
+const fill = (text: string, params?: Record<string, string | number>): string =>
+  params ? text.replace(/\{(\w+)\}/g, (hole, name: string) => name in params ? String(params[name]) : hole) : text
+
+/** What a key says in the reader's language, else in English. Never throws. */
+export function say(key: CelebrationWord, params?: Record<string, string | number>): string {
+  let said: string | undefined
+  try { said = get<I18nProvider>(I18N_IOC_KEY)?.t(key, params) } catch { said = undefined }
+  return fill(said && said !== key ? said : CELEBRATION_WORDS[key], params)
+}
+
+/** Words that count, in the reader's language (the provider picks the plural), else English's two. */
+export function sayCount(stem: Counted, count: number, params: Record<string, string | number> = {}): string {
+  const all = { ...params, count }
+  let said: string | undefined
+  try { said = get<I18nProvider>(I18N_IOC_KEY)?.t(stem, all) } catch { said = undefined }
+  if (said && said !== stem) return fill(said, all)
+  return fill(CELEBRATION_WORDS[`${stem}.${count === 1 ? 'one' : 'other'}` as CelebrationWord], all)
+}
+
+/** A key that may not be one of ours (a built-in template's words): its saying, else the fallback given. */
+export function sayOr(key: string | null, fallback: string, params?: Record<string, string | number>): string {
+  if (!key) return fill(fallback, params)
+  let said: string | undefined
+  try { said = get<I18nProvider>(I18N_IOC_KEY)?.t(key, params) } catch { said = undefined }
+  return fill(said && said !== key ? said : (CELEBRATION_WORDS as Record<string, string>)[key] ?? fallback, params)
+}

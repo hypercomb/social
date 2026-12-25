@@ -810,6 +810,34 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   'cigars:record',
   'journal:derived',
   'journal:waiting',
+  // A CELEBRATION'S PAGES (essentials celebration/, documentation/
+  // celebration-of-life.md): what people post to a place kept by several
+  // family hosts at once. Members are page artifacts named by their own
+  // signature (I1), each wearing the celebration it belongs to as a mark, so
+  // the same page is the same row on every host that carries it.
+  //   life:celebration A CELEBRATION ITSELF, offered by a keeper who shares it:
+  //                    its document, by signature. How the people who follow
+  //                    that keeper find it and keep a copy, and how a keeper
+  //                    learns who else keeps one (the same id, another host).
+  //   life:memory      A MEMORY OF SOMEBODY. The meeting's memory book
+  //                    (relay blossom-worker/meeting-catalog.js) names its
+  //                    template the same word, with the same fields: one
+  //                    table, two ways in.
+  //   life:condolence  A MESSAGE FOR THE FAMILY. The same.
+  //   celebration:waiting  A PAGE ON ITS WAY TO A KEEPER: what an open entry
+  //                    pool's record says its members are, closed so that only
+  //                    the keeper whose page it was sent through reads them
+  //                    (essentials pools/waiting-seal.ts). Never a page pool,
+  //                    so nothing that reads pages draws one.
+  // No directory of this hive holds any of the four: a page is a tile's own
+  // content, offered from its keeper's host. The words are taken so that the
+  // address is one spelling everywhere, and so no tile's molecule may be it.
+  // `life` and `celebration` are new scopes; with no directory behind them, a
+  // core that predates these seeds has nothing of theirs to open differently.
+  'life:celebration',
+  'life:memory',
+  'life:condolence',
+  'celebration:waiting',
   // THE STATIC ANATOMY'S LINEAGE BAG — the protocol + doctrine text every
   // model outside the machine is sent first (documentation/anatomy-context-
   // need.md §2). 8-digit `{ layerSig, at }` markers, the history service's
