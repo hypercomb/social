@@ -112,7 +112,7 @@ import { SETTING_CHOOSE, SETTING_DEFAULT_ROOM, SETTING_KEYS, SETTING_RECORD, SET
 import {
   DecorStage, type DecorStageBringing, type DecorStageLent, type DecorStageResult,
 } from '../../stage/decor-stage.js'
-import { JOURNAL_ENTRY_FIELDS, JOURNAL_LIMITS } from '../../../journal/entry/journal-document.js'
+import { JOURNAL_BAND_WORD, JOURNAL_ENTRY_FIELDS, JOURNAL_LIMITS } from '../../../journal/entry/journal-document.js'
 import { JOURNAL_STORE_KEY, type JournalStore } from '../../../journal/entry/journal-store.js'
 import { RATINGS_DRAFT_PREFIX, markOf, ratingOfDraftWord } from '../../../journal/marks/rating-marks.js'
 import { journalWord } from '../../../journal/words/journal-words.js'
@@ -210,6 +210,8 @@ export interface SceneSetting {
   holds(room: readonly string[]): ReadonlyMap<string, readonly DecorValue[]>
   /** Take one value out of what the entry holds under a word, and keep that. */
   takesOff(room: readonly string[], word: string, value: DecorValue): void
+  /** Hold exactly these under a word of the entry in progress at `room`, and keep that: the one band it wears, or none. */
+  sets(room: readonly string[], word: string, values: readonly DecorValue[]): void
   /** Be told when any of it changes. Answers the way to stop. */
   hears(room: readonly string[], change: () => void): () => void
 }
@@ -231,6 +233,9 @@ const SIGNATURE = /^[0-9a-f]{64}$/
 const ENTRY_CIGAR = JOURNAL_ENTRY_FIELDS.cigar
 const ENTRY_MINUTES = JOURNAL_ENTRY_FIELDS.minutes
 const ENTRY_PHOTOS = JOURNAL_ENTRY_FIELDS.photos
+const ENTRY_BAND = JOURNAL_ENTRY_FIELDS.band
+/** The draft's word for it: never a tile's word. */
+const BAND_WORD = JOURNAL_BAND_WORD
 /** The entry's own second: what is its alone and no other's (how its burn ran) is drawn from it. */
 const ENTRY_WHEN = 'when'
 /** How long the entry must stand unchanged before a field is kept on it, so
@@ -530,7 +535,7 @@ function enter(depth: SceneDepth, artifact: DecorArtifact | undefined, word: str
 
 /** Whether a draft word is one of the entry's own fields the draft keeps. */
 const keptWord = (word: string): boolean =>
-  word === ENTRY_CIGAR || word === ENTRY_MINUTES || word === ENTRY_PHOTOS || ratingOfDraftWord(word) !== null
+  word === ENTRY_CIGAR || word === ENTRY_MINUTES || word === ENTRY_PHOTOS || word === BAND_WORD || ratingOfDraftWord(word) !== null
 
 /** The entry's document with the draft's words laid over its own fields;
  *  null where nothing changes. Values a field cannot take leave it out. */
@@ -558,10 +563,13 @@ function fieldsWith(journal: Readonly<Record<string, unknown>>, values: Readonly
     } else if (word === ENTRY_PHOTOS) {
       const photos = held.filter((value): value is string => typeof value === 'string' && SIGNATURE.test(value)).slice(0, JOURNAL_LIMITS.photos)
       set(ENTRY_PHOTOS, photos.length ? photos : undefined)
+    } else if (word === BAND_WORD) {
+      // The band it wore: the one picture last named, by signature.
+      set(ENTRY_BAND, [...held].reverse().find(value => typeof value === 'string' && SIGNATURE.test(value)))
     }
   }
   set('ratings', Object.keys(ratings).length ? ratings : undefined)
-  const changed = [ENTRY_CIGAR, ENTRY_MINUTES, ENTRY_PHOTOS, 'ratings'].some(field => JSON.stringify(next[field]) !== JSON.stringify(journal[field]))
+  const changed = [ENTRY_CIGAR, ENTRY_MINUTES, ENTRY_PHOTOS, ENTRY_BAND, 'ratings'].some(field => JSON.stringify(next[field]) !== JSON.stringify(journal[field]))
   return changed ? next : null
 }
 
@@ -582,6 +590,7 @@ async function heldIn(room: readonly string[] | null): Promise<{ held: Map<strin
   if (journal.cigar) held.set(ENTRY_CIGAR, [journal.cigar])
   if (journal.minutes !== undefined) held.set(ENTRY_MINUTES, [journal.minutes])
   if (journal.photos?.length) held.set(ENTRY_PHOTOS, [...journal.photos])
+  if (journal.band) held.set(BAND_WORD, [journal.band])
   return { held, sig: typeof read.sig === 'string' ? read.sig : null }
 }
 
@@ -908,6 +917,8 @@ export const sceneSetting: SceneSetting = {
   holds: room => draftOf(room).all(),
 
   takesOff: (room, word, value) => { if (!journalDoorRefuses('keep')) draftOf(room).remove(word, value) },
+
+  sets: (room, word, values) => { if (!journalDoorRefuses('keep')) draftOf(room).set(word, values) },
 
   hears: (room, change) => {
     const one = { route: names(room).join('/'), change }

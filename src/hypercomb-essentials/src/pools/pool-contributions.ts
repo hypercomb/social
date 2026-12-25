@@ -34,7 +34,7 @@ import { mapBounded } from '../sharing/bounded-fetch.js'
 import { isPublishNode, zoneDoor } from '../sharing/zone-door.js'
 import type { LightsPublished, LightsPublishedPool } from './lights-contract.js'
 import { litTileRoutes, litTiles, liveChildrenOf, type LitTile } from './lit-tiles.js'
-import { OFFERED_MAX_MEMBERS, publishOfferedPool, type OfferedPublishResult } from './offered-pool.js'
+import { OFFERED_MAX_MEMBERS, publishOfferedPool, sendOfferedExtras, type OfferedPublishResult } from './offered-pool.js'
 
 const SIG = /^[a-f0-9]{64}$/
 const HOST_SYNC_KEY = '@diamondcoreprocessor.com/HostSyncService'
@@ -57,6 +57,24 @@ export interface PoolContribution {
   membersOf(routes: readonly (readonly string[])[]): Promise<readonly string[]>
   /** Every other atom those members name, which a reader needs beside them. */
   closureOf?(members: readonly string[]): Promise<readonly string[]>
+  /**
+   * Large files those members name that a reader fetches only when asked (a
+   * video, a voice note). They are sent one at a time AFTER EVERY POOL'S LIST
+   * IS ON THE HOST, and one that does not go stops nothing: the pool is
+   * published all the same, and the file is named in the result's `left`.
+   */
+  extrasOf?(members: readonly string[]): Promise<readonly string[]>
+  /**
+   * Such files that this device cannot send at all: not held here whole, or
+   * larger than a publish carries. Nothing of them is read or sent. The host
+   * is asked whether it holds each, and one it does not hold is named in the
+   * result's `stayed`: what was left behind is said, never passed over.
+   */
+  staysOf?(members: readonly string[]): Promise<readonly string[]>
+  /** What to say when `count` of those files did not go: the feature's own words, read when said. */
+  leftSaid?(count: number): string
+  /** What to say when `count` of those files could not go from this device at all. */
+  stayedSaid?(count: number): string
 }
 
 // Pinned on globalThis like EffectBus: a feature and the bar that publishes are
@@ -86,6 +104,8 @@ export interface LitPoolsDeps {
   childrenOf?: (segments: readonly string[]) => Promise<readonly string[]>
   contributions?: () => readonly PoolContribution[]
   publish?: (host: string, meaning: string, members: readonly string[], options?: { closure?: readonly string[] }) => Promise<OfferedPublishResult>
+  /** Send the large files beside a pool whose list is on the host, and ask after the ones that cannot go (pools/offered-pool.ts `sendOfferedExtras`). */
+  beside?: (host: string, files: { extras: readonly string[]; stays: readonly string[] }) => Promise<{ left: readonly string[]; stayed: readonly string[] }>
   /** Where a publish asks whether each lit tile could be read. With none to ask, no tile is known to be unread. */
   history?: LitHistory
   now?: () => number
@@ -163,10 +183,18 @@ export async function litPoolPreview(deps: LitPoolsDeps = {}): Promise<{ lit: nu
  * what the host holds is left as it is. `ok` only when every pool succeeded;
  * `reason` is the first failure's words. Emits nothing: the caller announces
  * the result. Never throws.
+ *
+ * THE LARGE FILES GO LAST. A video on a dropping line takes minutes, and no
+ * list waits for one: every pool is published first, exactly as a pool with
+ * no such files is, and only then are the files a pool's members name sent,
+ * pool by pool, one file at a time. What did not go is named in that pool's
+ * `left`, and what could not go from this device in its `stayed`.
  */
 export async function publishLitPools(deps: LitPoolsDeps = {}): Promise<LightsPublished> {
   const now = deps.now ?? Date.now
-  const pools: LightsPublishedPool[] = []
+  const pools: { meaning: string; count: number; left?: readonly string[]; stayed?: readonly string[] }[] = []
+  const left = new Set<string>()
+  const stayed = new Set<string>()
   let host = ''
   try {
     // The public host when one is named, else the home domain the hosts window
@@ -189,22 +217,71 @@ export async function publishLitPools(deps: LitPoolsDeps = {}): Promise<LightsPu
       reason = t('offered.publish.unreadTile', '"{tile}" could not be read just now, so what {host} holds was left as it is. Publish again in a moment.', { tile: unread[0].join('/'), host })
     }
     const publish = deps.publish ?? publishOfferedPool
+    const beside = deps.beside ?? ((to: string, files: { extras: readonly string[]; stays: readonly string[] }) => sendOfferedExtras(to, files))
     const asked = unread.length ? [] : (deps.contributions ?? poolContributions)()
+    /** The files that wait for every list: which pool's they are, the ones to send and the ones that cannot go. */
+    const waiting: { pool: typeof pools[number]; extras: string[]; stays: string[] }[] = []
     for (const contribution of asked) {
       let done: OfferedPublishResult
+      let extras: string[] = []
+      let stays: string[] = []
       try {
         const members = await membersFor(contribution, routes)
         const closure = members.length && contribution.closureOf ? sigsOf(await contribution.closureOf(members)) : []
+        // Asked for only where the contribution has such files: every pool's list is published exactly as it was.
+        if (members.length && contribution.extrasOf) extras = sigsOf(await contribution.extrasOf(members))
+        if (members.length && contribution.staysOf) stays = sigsOf(await contribution.staysOf(members)).filter(sig => !extras.includes(sig))
         done = await publish(host, contribution.meaning, members, { closure })
       } catch {
         // The contribution could not read what a lit tile carries: its pool is never published as a shorter one.
         done = { ok: false, reason: t('offered.publish.unread', 'What the lit tiles carry for {meaning} could not be read, so it was left as it is on {host}.', { meaning: contribution.meaning, host }) }
       }
-      if (done.ok) pools.push({ meaning: contribution.meaning, count: done.count })
-      else reason ??= done.reason
+      if (done.ok) {
+        const pool: typeof pools[number] = { meaning: contribution.meaning, count: done.count }
+        pools.push(pool)
+        if (done.count > 0 && (extras.length || stays.length)) waiting.push({ pool, extras, stays })
+      } else reason ??= done.reason
+    }
+    // Every list that could go is on the host. Now the large files, which may take their time and stop nothing.
+    for (const { pool, extras, stays } of waiting) {
+      let went: { left: readonly string[]; stayed: readonly string[] }
+      try { went = await beside(host, { extras, stays }) } catch { went = { left: extras, stayed: stays } }
+      const behind = sigsOf(went.left ?? []), here = sigsOf(went.stayed ?? [])
+      for (const sig of behind) left.add(sig)
+      for (const sig of here) stayed.add(sig)
+      if (behind.length) pool.left = behind
+      if (here.length) pool.stayed = here
     }
   } catch {
     reason ??= t('offered.publish.failed', 'The lit tiles could not be read.')
   }
-  return { at: now(), ok: reason === undefined, host, pools, ...(reason !== undefined ? { reason } : {}) }
+  const published: readonly LightsPublishedPool[] = pools
+  return {
+    at: now(), ok: reason === undefined, host, pools: published, ...(reason !== undefined ? { reason } : {}),
+    ...(left.size ? { left: [...left] } : {}), ...(stayed.size ? { stayed: [...stayed] } : {}),
+  }
+}
+
+/**
+ * What a publish left behind, in each feature's own words: one sentence for
+ * every pool that names files which did not go and whose contribution says
+ * how to say it (`leftSaid`), and one for files that could not go from this
+ * device at all (`stayedSaid`). Empty when everything went.
+ */
+export function publishedLeftSaid(
+  published: Pick<LightsPublished, 'pools'>,
+  contributionOf: (meaning: string) => Pick<PoolContribution, 'leftSaid' | 'stayedSaid'> | undefined = meaning => contributions.get(meaning),
+): string[] {
+  const said: string[] = []
+  const say = (words: () => unknown): void => {
+    let text = ''
+    try { text = String(words() ?? '').trim() } catch { text = '' }
+    if (text) said.push(text)
+  }
+  for (const pool of published.pools) {
+    const left = pool.left?.length ?? 0, stayed = pool.stayed?.length ?? 0
+    if (left) say(() => contributionOf(pool.meaning)?.leftSaid?.(left))
+    if (stayed) say(() => contributionOf(pool.meaning)?.stayedSaid?.(stayed))
+  }
+  return said
 }

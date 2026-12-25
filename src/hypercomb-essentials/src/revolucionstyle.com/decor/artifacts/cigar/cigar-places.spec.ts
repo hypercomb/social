@@ -49,6 +49,25 @@ describe('its places', () => {
     }
   })
 
+  it('its leaf is face on and level, says it fills, and is laid against the edge of its bands: the last of them at one side, leaf from there on', () => {
+    for (const vitola of CIGAR_VITOLAS) {
+      const told = cigarTold(() => [])
+      const measure = cigarMeasure(vitola, true, told.burnt ?? 0)
+      for (const one of [false, true]) {
+        const leaf = cigarPlaces(measure, told, 0, cigarExtent(measure).x, REST, one)['wrapper'] as { at: { x: number }; turn: { yaw: number; pitch: number }; across: number; fills?: boolean }
+        expect(leaf.fills, vitola).toBe(true)
+        expect(leaf.turn.yaw, vitola).toBe(0)
+        // Wearing one band (a maker's) its leaf begins where that band ends; wearing the house's two, where the second does.
+        const bare = one ? measure.band.to : measure.second.to
+        const from = leaf.at.x - leaf.across / 2
+        expect(from, vitola).toBeLessThanOrEqual(bare + 1e-9)
+        expect(from, vitola).toBeGreaterThan(bare - 0.6)
+        // And it stops short of the burn.
+        expect(leaf.at.x + leaf.across / 2, vitola).toBeLessThan(measure.burn + 0.5)
+      }
+    }
+  })
+
   it('takes in the whole of a long canoe', () => {
     expect(placesOf('churchill', { burn: ['ran-right-down-one-side'] }).places['burn']!.across)
       .toBeGreaterThan(placesOf('churchill', { burn: ['even'] }).places['burn']!.across + 2)

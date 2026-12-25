@@ -4,17 +4,21 @@ import type { DecorDraft } from '../../kit/scene.js'
 import { JournalPages, type PagesEntries, type PagesRoom, type PagesThing } from './journal-pages.js'
 import { forgetStanding } from './pages-keep.js'
 import { CHOOSING_ATTRIBUTE } from './pages-sheet.js'
-import { smokeSpots, type PagesSmokeMade, type PagesSmokeStage } from './pages-smoke.js'
+import { PagesSmoke, smokeSpots, type PagesSmokeMade, type PagesSmokeStage } from './pages-smoke.js'
+import { THROUGH_BURN_KEY, throughAlong, throughAim, type ThroughLies, type ThroughPlace, type ThroughShown, type ThroughView } from './pages-through.js'
+import { THROUGH_ATTRIBUTE, THROUGH_FOOT, THROUGH_HELD } from './pages-through-sheet.js'
 
 const settle = async (): Promise<void> => { for (let i = 0; i < 6; i++) await new Promise(done => setTimeout(done, 0)) }
 
-/** The band has a size, as it has wherever its sheet gives it one. */
+/** The band has a size, as it has wherever its sheet gives it one. And the journal screen, where a test gives it a surface: it says a viewport only on a surface that has a size. */
 let tall = 135
+let surface: readonly [number, number] | null = null
 beforeEach(() => {
   tall = 135
+  surface = null
   forgetStanding()
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.className === 'hc-journal-pages-smoke' ? tall : 0 })
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.className === 'hc-journal-pages-smoke' ? 390 : 0 })
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.className === 'hc-journal-pages-smoke' ? tall : this.className === 'hc-journal-screen' && surface ? surface[1] : 0 })
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.className === 'hc-journal-pages-smoke' ? 390 : this.className === 'hc-journal-screen' && surface ? surface[0] : 0 })
 })
 let pages: JournalPages | null = null
 afterEach(() => { pages?.drop(); pages = null; document.body.replaceChildren(); vi.restoreAllMocks() })
@@ -198,9 +202,17 @@ describe('the cigar over the pages', () => {
       expect(stage.apart).toBe(0)
       await vi.advanceTimersByTimeAsync(5000)
       expect(stage.apart).toBeCloseTo(1 / 30)
+      // Close up is the journal screen's viewport now (D-59), and a screen says a viewport only on a surface with a size: this one is a phone's.
+      surface = [390, 844]
       pages!.comeNear()
+      expect(band()!.hasAttribute(THROUGH_ATTRIBUTE), 'it stands in the viewport').toBe(true)
       await vi.advanceTimersByTimeAsync(9000)
       expect(stage.apart, 'close up it is watched').toBe(0)
+      // And left alone again once the screen is gone.
+      pages!.back()
+      await vi.advanceTimersByTimeAsync(9000)
+      expect(band()!.hasAttribute(THROUGH_ATTRIBUTE)).toBe(false)
+      expect(stage.apart).toBeCloseTo(1 / 30)
     } finally { vi.useRealTimers() }
   })
 
@@ -250,5 +262,266 @@ describe('where they stand on the band', () => {
       expect(to).toBeLessThanOrEqual(width - 12)
       expect(two.beside!.x - two.beside!.width / 2).toBeGreaterThanOrEqual(two.main.x + two.main.width / 2 - 1e-6)
     }
+  })
+})
+
+// ── seen through the journal screen's viewport (D-59) ─────────────────────
+
+/** A stage that keeps how it was asked to face what stands on it. */
+class Facing extends Stage {
+  readonly faced: unknown[][] = []
+  face(...how: unknown[]): boolean { this.faced.push(how); return true }
+}
+/** A robusto as its artifact lays it: head at -x, foot at +x. */
+const LIES: ThroughLies = {
+  head: -5.4, foot: 5.4, thick: 1.98, whole: 12.4, rest: { yaw: 0.5, pitch: 0.2 },
+  places: {
+    wrapper: { at: { x: 0.6, y: 0.03, z: 0.8 }, turn: { yaw: 0.1, pitch: 0.18 }, across: 3.8 },
+    burn: { at: { x: 3.6, y: 0.18, z: 0.9 }, turn: { yaw: 0.2, pitch: 0.12 }, across: 4.4 },
+  },
+}
+/** The viewport a phone's screen says: a box across the top, the whole cigar low in it. Here the screen's surface starts 24 pixels down the window. */
+const viewOf = (shown: ThroughShown | null = null, more: Partial<ThroughView> = {}): ThroughView => ({
+  box: { x: 0, y: 24, width: 390, height: 152 }, whole: { box: { x: 16, y: 104, width: 358, height: 64 }, lies: 'across', foot: 'left' }, opened: false, shown, beside: null, ...more,
+})
+const shownOf = (word: string): ThroughShown => ({ key: word, name: word, word, third: null, at: null })
+
+function through(lies: (() => ThroughLies | null) | null = () => LIES, making?: () => Promise<PagesSmokeMade | null>) {
+  const room = document.createElement('div'), leaves = document.createElement('div'), place = document.createElement('div')
+  document.body.append(room, place)
+  room.append(leaves)
+  const stage = new Facing()
+  const made: PagesSmokeMade = { stage, name: 'cigar', called: 'a lit cigar', beside: { name: 'pairing', told: told => !!told.get('pairing')?.length }, ...(lies ? { lies } : {}) }
+  const smoke = new PagesSmoke(room, leaves, making ?? (async () => made), { label: called => called, near: 'See it close up' })
+  const after = document.createElement('div')
+  leaves.append(smoke.node, after)
+  smoke.begin()
+  return { smoke, stage, made, leaves, place, after }
+}
+
+describe('the band, seen through the journal screen\u2019s viewport', () => {
+  it('waits for the screen\u2019s place, then lies there on the viewport\u2019s box: the same node, its room among the pages kept', async () => {
+    const { smoke, leaves, place, after } = through(); await settle()
+    const node = smoke.node
+    let into: HTMLElement | null = null
+    const way = smoke.through(() => into)
+    // The screen says its first viewport while it is still being made: there is nowhere to stand yet.
+    way.show(viewOf())
+    expect([smoke.seen, node.parentElement === leaves]).toEqual([false, true])
+    into = place
+    smoke.refit()
+    expect(smoke.seen).toBe(true)
+    expect(smoke.node, 'never a second band').toBe(node)
+    expect(document.querySelectorAll('.hc-journal-pages-smoke')).toHaveLength(1)
+    expect(node.parentElement).toBe(place)
+    expect(node.hasAttribute(THROUGH_ATTRIBUTE)).toBe(true)
+    expect([node.style.left, node.style.top, node.style.width, node.style.height]).toEqual(['0px', '24px', '390px', '152px'])
+    // What keeps its room stands where it stood, so nothing under the screen moves.
+    const held = leaves.querySelector<HTMLElement>(`.${THROUGH_HELD}`)!
+    expect(held.nextElementSibling).toBe(after)
+    expect(leaves.style.getPropertyValue(THROUGH_FOOT)).toBe('176px')
+    // The press that opens it is the screen's while it lies there.
+    expect(way.opener.hidden).toBe(true)
+  })
+
+  it('faces what stands there with a place worked out for that box, in the band\u2019s own pixels, at once the first time', async () => {
+    const { smoke, stage, place } = through(); await settle()
+    stage.faced.length = 0
+    const way = smoke.through(() => place)
+    way.show(viewOf())
+    expect(stage.faced).toHaveLength(1)
+    const [name, key, within, at, now] = stage.faced[0]!
+    const aim = throughAim({ ...viewOf(), box: { x: 0, y: 0, width: 390, height: 152 }, whole: { box: { x: 16, y: 80, width: 358, height: 64 }, lies: 'across', foot: 'left' } }, LIES, 'left')
+    expect(name).toBe('cigar')
+    expect(key).toBe(aim.key)
+    // The band lies on the box: what the screen said in the window's pixels is said to the stage in the band's.
+    expect(within).toEqual({ x: 16, y: 80, width: 358, height: 64 })
+    expect(at).toEqual(aim.place)
+    expect(now, 'no glide from where it stood in the band').toBe(true)
+    // The same viewport again faces nothing again: the stage is not asked every time the band is looked at.
+    smoke.refit(); way.show(viewOf())
+    expect(stage.faced).toHaveLength(1)
+    // Another thing shown is another place, and this time it moves there.
+    way.show(viewOf(shownOf('wrapper')))
+    expect(stage.faced).toHaveLength(2)
+    expect(stage.faced[1]![1]).not.toBe(aim.key)
+    expect((stage.faced[1]![3] as { at: { x: number } }).at.x).toBeCloseTo(0.6, 9)
+    expect(stage.faced[1]![4]).toBe(false)
+    // The box moved (the surface was turned): it is laid again and faced at once.
+    way.show(viewOf(shownOf('wrapper'), { box: { x: 0, y: 0, width: 844, height: 120 }, whole: { box: { x: 40, y: 40, width: 760, height: 60 }, lies: 'across', foot: 'left' } }))
+    expect(smoke.node.style.width).toBe('844px')
+    expect(stage.faced.at(-1)![4]).toBe(true)
+  })
+
+  it('keeps the drink aside, and brings it forward only when it is what is shown and the entry tells one', async () => {
+    const { smoke, stage, place } = through(); await settle()
+    smoke.show(new Map([['pairing', ['Whiskey']]]))
+    expect(stage.spots.has('pairing'), 'in the band it stands beside').toBe(true)
+    const way = smoke.through(() => place)
+    way.show(viewOf())
+    expect(stage.spots.has('pairing')).toBe(false)
+    way.show(viewOf(shownOf('pairing')))
+    expect(stage.spots.has('pairing')).toBe(true)
+    const spot = stage.spots.get('pairing') as { x: number; y: number; width: number }
+    expect(spot.x).toBeGreaterThan(0); expect(spot.x).toBeLessThan(390)
+    expect(spot.y).toBeGreaterThan(0); expect(spot.y).toBeLessThan(152)
+    way.show(viewOf(shownOf('wrapper')))
+    expect(stage.spots.has('pairing')).toBe(false)
+    // An entry that tells no drink has none to bring forward.
+    smoke.show(new Map())
+    way.show(viewOf(shownOf('pairing')))
+    expect(stage.spots.has('pairing')).toBe(false)
+  })
+
+  it('says where a thing is along the cigar from how it lies, and nothing where it cannot say', async () => {
+    const { smoke, place } = through(); await settle()
+    const way = smoke.through(() => place)
+    expect(way.where(shownOf('burn'))).toEqual(throughAlong(LIES, shownOf('burn')))
+    expect(way.where(shownOf('burn'))).not.toBeNull()
+    document.body.replaceChildren()
+    const plain = through(null); await settle()
+    const other = plain.smoke.through(() => plain.place)
+    expect(other.where(shownOf('burn'))).toBeNull()
+    // What cannot say how it lies is still turned to its own place for the word, in the box.
+    other.show(viewOf(shownOf('burn')))
+    expect(plain.stage.faced.at(-1)).toEqual(['cigar', 'burn', { x: 0, y: 0, width: 390, height: 152 }, null, true])
+    plain.smoke.drop()
+  })
+
+  it('is put back where it stood when the screen goes: the same node, nothing of the box left on it', async () => {
+    const { smoke, stage, leaves, place, after } = through(); await settle()
+    const node = smoke.node
+    const way = smoke.through(() => place)
+    way.show(viewOf(shownOf('wrapper')))
+    stage.faced.length = 0
+    way.show(null)
+    expect(smoke.seen).toBe(false)
+    expect(node.parentElement).toBe(leaves)
+    expect(node.nextElementSibling).toBe(after)
+    expect(leaves.querySelector(`.${THROUGH_HELD}`)).toBeNull()
+    expect(node.hasAttribute(THROUGH_ATTRIBUTE)).toBe(false)
+    expect([node.style.left, node.style.top, node.style.width, node.style.height]).toEqual(['', '', '', ''])
+    expect(leaves.style.getPropertyValue(THROUGH_FOOT)).toBe('')
+    expect(place.childElementCount).toBe(0)
+    // It stands as it does in the band, at once: no place handed, no word.
+    expect(stage.faced).toEqual([['cigar', null, undefined, null, true]])
+    expect(way.opener.hidden).toBe(false)
+    // And is not looked at again on the screen's behalf.
+    vi.useFakeTimers()
+    try { await vi.advanceTimersByTimeAsync(2000) } finally { vi.useRealTimers() }
+    expect(stage.faced).toHaveLength(1)
+  })
+
+  it('follows a stage that is made only after the screen is up', async () => {
+    let come: (made: PagesSmokeMade) => void = () => {}
+    const late = new Facing()
+    const { smoke, place } = through(() => LIES, () => new Promise(done => { come = done })); await settle()
+    const way = smoke.through(() => place)
+    way.show(viewOf())
+    expect(smoke.seen, 'the band lies on the box all the same').toBe(true)
+    expect(late.faced).toHaveLength(0)
+    vi.useFakeTimers()
+    try {
+      come({ stage: late, name: 'cigar', called: 'a lit cigar', lies: () => LIES })
+      await vi.advanceTimersByTimeAsync(600)
+    } finally { vi.useRealTimers() }
+    expect(late.faced.length).toBeGreaterThan(0)
+    expect(late.faced.at(-1)![3]).not.toBeNull()
+    expect(late.faced.at(-1)![2]).toEqual({ x: 16, y: 80, width: 358, height: 64 })
+  })
+
+  it('leaves nothing behind when the pages are taken down while it is seen', async () => {
+    const { smoke, stage, leaves, place } = through(); await settle()
+    const way = smoke.through(() => place)
+    way.show(viewOf())
+    smoke.drop()
+    expect(stage.disposed).toBe(1)
+    expect(leaves.querySelector(`.${THROUGH_HELD}`)).toBeNull()
+    stage.faced.length = 0
+    way.show(viewOf(shownOf('wrapper')))
+    expect(stage.faced).toHaveLength(0)
+    vi.useFakeTimers()
+    try { await vi.advanceTimersByTimeAsync(2000) } finally { vi.useRealTimers() }
+    expect(stage.faced).toHaveLength(0)
+  })
+})
+
+describe('the band, at a place of the smoke (the timeline)', () => {
+  /** A longer cigar, saying how it burns: lit at 7.5, at its last at 1, now burned to 3.6 with its ash to 6. */
+  const BURNS: ThroughLies = { ...LIES, head: -7.8, foot: 6, whole: 15.6, burn: { at: 3.6, lights: 7.5, ends: 1, smokes: 0.4 } }
+  const at = (t: number, settled: boolean, more: Partial<ThroughPlace> = {}): ThroughView => viewOf(null, { place: { t, burnt: t * 0.4, settled, ...more } })
+  const turn = (faced: unknown[]): { key: string; x: number; now: boolean } => ({ key: faced[1] as string, x: (faced[3] as { at: { x: number } }).at.x, now: faced[4] as boolean })
+
+  it('follows a hand where it goes, by the same turn, and travels to a place it is settled on, by another', async () => {
+    const { smoke, stage, place } = through(() => BURNS); await settle()
+    const way = smoke.through(() => place)
+    way.show(viewOf())
+    stage.faced.length = 0
+    // A thumb comes down on the rail: it sets off for where the thumb is.
+    way.show(at(0.7, false))
+    const first = turn(stage.faced.at(-1)!)
+    expect(first.key.startsWith(THROUGH_BURN_KEY)).toBe(true)
+    expect(first.now).toBe(false)
+    // The thumb moves: the very same turn again with another place, which a stage follows with no move of its own.
+    way.show(at(0.8, false)); way.show(at(0.9, false))
+    expect(stage.faced).toHaveLength(3)
+    expect(stage.faced.map(one => turn(one).key)).toEqual([first.key, first.key, first.key])
+    expect(turn(stage.faced[2]!).x).toBeLessThan(turn(stage.faced[1]!).x)
+    expect(stage.faced.every(one => one[4] === false)).toBe(true)
+    // It lies still: settled there, which is another turn, travelled to.
+    way.show(at(0.9, true))
+    const settled = turn(stage.faced.at(-1)!)
+    expect(settled.key).not.toBe(first.key)
+    expect(settled.now).toBe(false)
+    // The same settled place said again asks the stage nothing.
+    const asked = stage.faced.length
+    way.show(at(0.9, true))
+    expect(stage.faced).toHaveLength(asked)
+    // Named by a key or a press: each settled place is travelled to.
+    way.show(at(0.75, true))
+    expect(turn(stage.faced.at(-1)!).key).not.toBe(settled.key)
+    expect(turn(stage.faced.at(-1)!).now).toBe(false)
+    // The next thumb sets off from there, and is then followed again.
+    way.show(at(0.8, false))
+    const again = turn(stage.faced.at(-1)!)
+    way.show(at(0.85, false))
+    expect(turn(stage.faced.at(-1)!).key).toBe(again.key)
+    expect(new Set([first.key, settled.key, again.key]).size).toBe(3)
+  })
+
+  it('cuts to a place it is told to hold still at, and goes back to the whole of it when the place is given up', async () => {
+    const { smoke, stage, place } = through(() => BURNS); await settle()
+    const way = smoke.through(() => place)
+    way.show(viewOf())
+    const whole = stage.faced.at(-1)!
+    way.show(at(0.6, true, { still: true }))
+    expect(turn(stage.faced.at(-1)!).now).toBe(true)
+    way.show(viewOf())
+    expect(stage.faced.at(-1)!.slice(0, 4)).toEqual(whole.slice(0, 4))
+    expect(stage.faced.at(-1)![4]).toBe(false)
+  })
+
+  it('told the entry while it stands in the viewport, is faced as it lies in that same moment', async () => {
+    let lies = BURNS
+    const { smoke, stage, place } = through(() => lies); await settle()
+    const way = smoke.through(() => place)
+    way.show(at(0.8, true))
+    const asked = stage.faced.length
+    // The cigar burns to the place as it is told: its line stands a hair off where the hand left it.
+    lies = { ...BURNS, foot: 4.6, burn: { ...BURNS.burn!, at: 7.5 + (1 - 7.5) * 0.81 } }
+    smoke.show(new Map([['minutes', [60]]]))
+    expect(stage.faced.length).toBe(asked + 1)
+    expect(turn(stage.faced.at(-1)!).x).not.toBe(turn(stage.faced[asked - 1]!).x)
+  })
+
+  it('at rest asks the stage exactly what it always did, whether or not what stands there says how it burns', async () => {
+    const plain = through(); await settle()
+    const burns = through(() => ({ ...LIES, burn: BURNS.burn! })); await settle()
+    for (const one of [plain, burns]) {
+      const way = one.smoke.through(() => one.place)
+      one.stage.faced.length = 0
+      way.show(viewOf()); way.show(viewOf(shownOf('wrapper'))); way.show(viewOf())
+    }
+    expect(burns.stage.faced).toEqual(plain.stage.faced)
   })
 })

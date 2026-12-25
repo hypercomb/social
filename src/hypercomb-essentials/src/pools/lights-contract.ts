@@ -58,6 +58,19 @@ export interface LightsPublishedPool {
   readonly meaning: string
   /** How many members the lit tiles left in it. Zero means the pool was withdrawn. */
   readonly count: number
+  /**
+   * What its members name that did not go with them, each by signature (a
+   * contribution's `extrasOf`: a video, a voice note). The pool is published
+   * all the same, and the next publish sends them. Absent when everything went.
+   */
+  readonly left?: readonly string[]
+  /**
+   * What its members name that this device could not send at all and the
+   * host does not hold (a contribution's `staysOf`: a video that is not on
+   * this device, or larger than a publish carries). No publish from here
+   * sends them. Absent when there is none.
+   */
+  readonly stayed?: readonly string[]
 }
 
 export interface LightsPublished {
@@ -69,6 +82,10 @@ export interface LightsPublished {
   readonly pools: readonly LightsPublishedPool[]
   /** Why it did not happen, in words for the participant. */
   readonly reason?: string
+  /** Everything any pool left behind (`LightsPublishedPool.left`), once each. Absent when everything went. */
+  readonly left?: readonly string[]
+  /** Everything any pool could not send at all (`LightsPublishedPool.stayed`), once each. Absent when there is none. */
+  readonly stayed?: readonly string[]
 }
 
 export interface SourcesState {

@@ -7,7 +7,7 @@
 // document and a commit, and undo comes free (H2):
 //
 //   { "journal": 1, when, cigar?, setting?, words?, aspects?, ratings?,
-//     minutes?, photos?, salt }
+//     minutes?, photos?, clips?, band?, salt }
 //
 //   when     the smoke's time, whole seconds
 //   cigar    the cigar's record, by signature (cigar/cigar-record.ts)
@@ -23,10 +23,26 @@
 //   ratings  marks set by hand, keyed by word: whole numbers, 1 to 5
 //   minutes  how long it burned
 //   photos   pictures of it, by signature
+//   clips    videos and voice notes of it (D-55), keyed by the place in the
+//            smoke they belong to: `whole`, or a third (`first`, `second`,
+//            `final`). Each is a clip record by signature
+//            (journal/clips/clip-record.ts), which names the media. A place
+//            this build does not know is kept as it is, and shown with the
+//            whole smoke (`journalClipPlace`).
+//   band     the band of the cigar that was smoked: one picture of it, slipped
+//            off and pressed flat, by signature. The cigar wears it in place
+//            of the house's bands (decor/kit/parts/band/band-own.ts).
 //   salt     16 random bytes as hex
 //
 // Whatever can be shared, cached or versioned is a signature, never inline
-// (I2): the cigar, the words, every picture.
+// (I2): the cigar, the words, every picture, every clip, the band.
+//
+// AN ENTRY WITH NO CLIP IS THE ENTRY IT ALWAYS WAS. `clips` is spelled only
+// when it holds one, between `photos` and `salt`, so every entry written
+// before it keeps its bytes and its signature. A build from before clips
+// refuses an entry that has one (`unknownField`) and leaves it as it is.
+// `band` is the same: spelled only when the entry has one, between `clips`
+// and `salt`.
 //
 // ── THE SALT ────────────────────────────────────────────────────────────────
 //
@@ -93,7 +109,13 @@ export const JOURNAL_SLOT = 'journal'
 /** The entry's own fields a page or the scene sets by name, beside its words:
  *  the cigar smoked (a record's signature), the minutes it lasted, the photos.
  *  Named here, where the document is, so nothing else spells them. */
-export const JOURNAL_ENTRY_FIELDS = Object.freeze({ cigar: 'cigar', minutes: 'minutes', photos: 'photos' } as const)
+export const JOURNAL_ENTRY_FIELDS = Object.freeze({ cigar: 'cigar', minutes: 'minutes', photos: 'photos', clips: 'clips', band: 'band' } as const)
+
+/** The places in a smoke a clip belongs to that this build knows: the whole smoke, then its thirds in the order smoked. */
+export const JOURNAL_CLIP_PLACES = Object.freeze(['whole', 'first', 'second', 'final'] as const)
+export type JournalClipPlace = (typeof JOURNAL_CLIP_PLACES)[number]
+/** The place a clip belongs to when it belongs to no third. */
+export const JOURNAL_CLIP_WHOLE: JournalClipPlace = 'whole'
 
 export const JOURNAL_LIMITS = Object.freeze({
   /** A held document, in bytes. */
@@ -117,6 +139,8 @@ export const JOURNAL_LIMITS = Object.freeze({
   /** Burn time: up to a day. */
   minutes: 24 * 60,
   photos: 24,
+  /** Videos and voice notes in one entry, over all its places. */
+  clips: 8,
   /** The words on the sheet, in UTF-16 units. */
   text: 20_000,
 })
@@ -143,6 +167,10 @@ export interface JournalDocument {
   readonly minutes?: number
   /** Pictures, by signature, in the order given. */
   readonly photos?: readonly string[]
+  /** Videos and voice notes, by the place in the smoke they belong to: each a clip record's signature, in the order given. */
+  readonly clips?: Readonly<Record<string, readonly string[]>>
+  /** The band of the cigar that was smoked: one picture, by signature. */
+  readonly band?: string
   /** 32 lowercase hex (`newJournalSalt`). */
   readonly salt: string
 }
@@ -263,7 +291,7 @@ const BIDI = /[‪-‮⁦-⁩]/
 // Every name an object already answers to, and `prototype`: refused as a word,
 // so no lookup by word finds an inherited member where an answer was meant.
 const FORBIDDEN_WORDS: ReadonlySet<string> = new Set([...Object.getOwnPropertyNames(Object.prototype), 'prototype'])
-const DOCUMENT_KEYS: ReadonlySet<string> = new Set([JOURNAL_KEY, 'when', 'cigar', 'setting', 'words', 'aspects', 'ratings', 'minutes', 'photos', 'salt'])
+const DOCUMENT_KEYS: ReadonlySet<string> = new Set([JOURNAL_KEY, 'when', 'cigar', 'setting', 'words', 'aspects', 'ratings', 'minutes', 'photos', 'clips', 'band', 'salt'])
 
 const clip = (value: string, max = 40): string => (value.length > max ? `${value.slice(0, max)}…` : value)
 
@@ -333,6 +361,24 @@ const whole = (value: unknown, least: number, most: number): value is number =>
 export const newJournalSalt = (): string =>
   [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('')
 
+/**
+ * Whether bytes this build refused with `code` are an entry a NEWER version
+ * of the journal wrote: one that declares a later format number, or this
+ * format with a field this build does not know. Bytes that do not declare
+ * themselves an entry at all are refused with the same word as a later
+ * format (`version`) and are NOT one: only a whole number above this
+ * format's says "later".
+ */
+export function journalWrittenLater(bytes: Uint8Array, code: string): boolean {
+  if (code === 'unknownField') return true
+  if (code !== 'version') return false
+  try {
+    const doc: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    const declared = doc && typeof doc === 'object' && !Array.isArray(doc) ? (doc as Record<string, unknown>)[JOURNAL_KEY] : undefined
+    return typeof declared === 'number' && Number.isSafeInteger(declared) && declared > 1
+  } catch { return false }
+}
+
 // ── reading the fields ──────────────────────────────────────────────────────
 
 const onlyDocumentKeys = (doc: Record<string, unknown>): void => {
@@ -401,6 +447,33 @@ function readPhotos(value: unknown): readonly string[] | undefined {
   return Object.freeze([...(value as string[])])
 }
 
+/**
+ * Clips by place, in place order. A place is a journal word; a place with no
+ * clip is not content, and neither is a map with none. At most
+ * `JOURNAL_LIMITS.clips` in the entry, and no clip twice anywhere in it: one
+ * recording belongs to one place.
+ */
+function readClips(value: unknown): Readonly<Record<string, readonly string[]>> | undefined {
+  if (value === undefined) return undefined
+  if (!isPlainObject(value)) return refuse('notMap', { field: 'clips' })
+  const out: Record<string, readonly string[]> = {}
+  const seen = new Set<string>()
+  for (const place of Object.keys(value).sort()) {
+    if (!isJournalWord(place)) refuse('notWord', { field: 'clips', key: clip(place) })
+    const named = value[place]
+    if (named === undefined) continue
+    if (!Array.isArray(named)) return refuse('notList', { field: `clips.${place}` })
+    named.forEach((one: unknown, at: number) => {
+      if (!isSignature(one)) refuse('notSignature', { field: `clips.${place}[${at}]` })
+      if (seen.has(one)) refuse('repeated', { field: 'clips' })
+      seen.add(one)
+      if (seen.size > L.clips) refuse('tooMany', { field: 'clips', max: L.clips })
+    })
+    if (named.length) out[place] = Object.freeze([...(named as string[])])
+  }
+  return Object.keys(out).length ? Object.freeze(out) : undefined
+}
+
 /** What both forms say the same way: the time, the answers, the marks, the minutes, the salt. */
 function readShared(doc: Record<string, unknown>): Pick<JournalDocument, 'when' | 'aspects' | 'ratings' | 'minutes' | 'salt'> {
   // Said first: bytes that do not declare themselves an entry are not one, whatever else they hold.
@@ -420,7 +493,7 @@ function readShared(doc: Record<string, unknown>): Pick<JournalDocument, 'when' 
 /** The fields in the one order a document spells them. */
 const inOrder = (
   shared: ReturnType<typeof readShared>,
-  parts: { cigar?: string; setting?: string; words?: string; photos?: readonly string[] },
+  parts: { cigar?: string; setting?: string; words?: string; photos?: readonly string[]; clips?: Readonly<Record<string, readonly string[]>>; band?: string },
 ): JournalDocument => Object.freeze({
   when: shared.when,
   ...(parts.cigar !== undefined ? { cigar: parts.cigar } : {}),
@@ -430,10 +503,12 @@ const inOrder = (
   ...(shared.ratings ? { ratings: shared.ratings } : {}),
   ...(shared.minutes !== undefined ? { minutes: shared.minutes } : {}),
   ...(parts.photos ? { photos: parts.photos } : {}),
+  ...(parts.clips ? { clips: parts.clips } : {}),
+  ...(parts.band !== undefined ? { band: parts.band } : {}),
   salt: shared.salt,
 })
 
-/** The held form: the cigar, the words and every picture by signature. */
+/** The held form: the cigar, the words, every picture and every clip by signature. */
 function readHeld(doc: Record<string, unknown>): JournalDocument {
   const shared = readShared(doc)
   const cigar = doc['cigar']
@@ -443,7 +518,13 @@ function readHeld(doc: Record<string, unknown>): JournalDocument {
   const words = doc['words']
   if (words !== undefined && !isSignature(words)) return refuse('notSignature', { field: 'words' })
   const photos = readPhotos(doc['photos'])
-  return inOrder(shared, { ...(cigar !== undefined ? { cigar } : {}), ...(setting !== undefined ? { setting } : {}), ...(words !== undefined ? { words } : {}), ...(photos ? { photos } : {}) })
+  const clips = readClips(doc['clips'])
+  const band = doc['band']
+  if (band !== undefined && !isSignature(band)) return refuse('notSignature', { field: 'band' })
+  return inOrder(shared, {
+    ...(cigar !== undefined ? { cigar } : {}), ...(setting !== undefined ? { setting } : {}), ...(words !== undefined ? { words } : {}),
+    ...(photos ? { photos } : {}), ...(clips ? { clips } : {}), ...(band !== undefined ? { band } : {}),
+  })
 }
 
 interface PostRead {
@@ -491,6 +572,9 @@ async function readPost(doc: Record<string, unknown>): Promise<PostRead> {
   }
 
   if (doc['photos'] !== undefined) return refuse('notWordsOnly', { field: 'photos' })
+  // A clip is named by signature, and a words-only post names none.
+  if (doc['clips'] !== undefined) return refuse('notWordsOnly', { field: 'clips' })
+  if (doc['band'] !== undefined) return refuse('notWordsOnly', { field: 'band' })
 
   const said: JournalPostDocument = Object.freeze({
     when: shared.when,
@@ -524,6 +608,7 @@ const spell = (doc: JournalDocument | JournalPostDocument): string => {
   const aspects = ordered(doc.aspects, answers => answers.length === 0)
   const ratings = ordered(doc.ratings, () => false)
   const photos = (doc as JournalDocument).photos
+  const clips = ordered((doc as JournalDocument).clips, named => named.length === 0)
   return JSON.stringify({
     [JOURNAL_KEY]: 1,
     when: doc.when,
@@ -534,6 +619,8 @@ const spell = (doc: JournalDocument | JournalPostDocument): string => {
     ...(ratings ? { ratings } : {}),
     ...(doc.minutes !== undefined ? { minutes: doc.minutes } : {}),
     ...(photos?.length ? { photos: [...photos] } : {}),
+    ...(clips ? { clips } : {}),
+    ...((doc as JournalDocument).band !== undefined ? { band: (doc as JournalDocument).band } : {}),
     salt: doc.salt,
   })
 }
@@ -687,14 +774,65 @@ export async function parseJournalPost(content: string | Uint8Array): Promise<Pa
 
 // ── asking a document ───────────────────────────────────────────────────────
 
-/** Every signature a held document names: its cigar, its words, its pictures, a kept setting. What a reader must hold to show all of it. */
+/**
+ * Every signature a held document names: its cigar, its words, its pictures,
+ * its clips' records, a kept setting. What a reader must hold to show all of
+ * it. A clip's record names its own media and still (journal/clips/
+ * clip-record.ts); those are the record's to name, and are not listed here.
+ */
 export function journalSignatures(doc: JournalDocument): string[] {
   const out = new Set<string>()
   if (isSignature(doc.cigar)) out.add(doc.cigar)
   if (isSignature(doc.words)) out.add(doc.words)
   for (const photo of doc.photos ?? []) if (isSignature(photo)) out.add(photo)
+  for (const one of journalClips(doc)) out.add(one)
+  if (isSignature(doc.band)) out.add(doc.band)
   if (isSignature(doc.setting)) out.add(doc.setting)
   return [...out]
+}
+
+// ── asking about its clips ──────────────────────────────────────────────────
+
+/** The place a clip is SHOWN at: its own where this build knows it, otherwise the whole smoke. Its place in the entry is never rewritten. */
+export const journalClipPlace = (place: string): JournalClipPlace =>
+  (JOURNAL_CLIP_PLACES as readonly string[]).includes(place) ? place as JournalClipPlace : JOURNAL_CLIP_WHOLE
+
+/** The places an entry holds a clip under, as it keeps them: the known ones in the order smoked, then any other in word order. */
+export function journalClipPlaces(doc: Pick<JournalDocument, 'clips'>): string[] {
+  const held = Object.keys(doc.clips ?? {}).filter(place => (doc.clips?.[place]?.length ?? 0) > 0)
+  const known = JOURNAL_CLIP_PLACES.filter(place => held.includes(place))
+  return [...known, ...held.filter(place => !(JOURNAL_CLIP_PLACES as readonly string[]).includes(place)).sort()]
+}
+
+/** Every clip an entry names, once each, by place in the order `journalClipPlaces` gives. Only signatures. */
+export function journalClips(doc: Pick<JournalDocument, 'clips'>): string[] {
+  const out = new Set<string>()
+  for (const place of journalClipPlaces(doc)) for (const one of doc.clips?.[place] ?? []) if (isSignature(one)) out.add(one)
+  return [...out]
+}
+
+/**
+ * The clips SHOWN at a place, in the order given: a third's own, and for the
+ * whole smoke its own followed by those of every place this build does not
+ * know. Empty for a place with none.
+ */
+export function journalClipsAt(doc: Pick<JournalDocument, 'clips'>, place: JournalClipPlace): string[] {
+  return journalClipPlaces(doc)
+    .filter(held => journalClipPlace(held) === place)
+    .flatMap(held => (doc.clips?.[held] ?? []).filter((one): one is string => isSignature(one)))
+}
+
+/** The word a draft holds the entry's band under, beside its other fields: `band:picture`, one signature. Never a tile's word: it has a colon, so the band trait's own word (`band`) and what a page says under it are never taken for it. */
+export const JOURNAL_BAND_WORD = `${JOURNAL_ENTRY_FIELDS.band}:picture`
+
+/** The word a draft holds a place's clips under, beside an entry's other fields: `clips:<place>`. Never a tile's word: it has a colon. */
+export const clipsWord = (place: string): string => `${JOURNAL_ENTRY_FIELDS.clips}:${place}`
+
+/** The place a draft word holds clips for, or null when it is not such a word (`clipsWord`). */
+export const placeOfClipsWord = (word: unknown): string | null => {
+  if (typeof word !== 'string' || !word.startsWith(`${JOURNAL_ENTRY_FIELDS.clips}:`)) return null
+  const place = word.slice(JOURNAL_ENTRY_FIELDS.clips.length + 1)
+  return isJournalWord(place) ? place : null
 }
 
 /** The answers an entry holds under one aspect word, in the order given. Empty for a word it does not answer, whatever the word. */

@@ -201,6 +201,24 @@ describe('the first frame', () => {
     expect(made.places).toEqual({ sheet: { at: { x: 0, y: 0, z: 0 }, turn: { yaw: 0.1, pitch: 0.2 }, across: 3 } })
   })
 
+  it('passes the artifact\'s own measure on, as it stands each time it is read; a stand-in and an artifact with none tell none', () => {
+    const sheet = pretend('sheet', 'surface'), plain = pretend('plain', 'surface')
+    const [made, other] = progressive([sheet.artifact, plain.artifact]).artifacts.map(one => one.make(lent())) as [DecorInstance & { readonly measure?: unknown }, DecorInstance & { readonly measure?: unknown }]
+    expect(made.measure).toBeUndefined()
+    step([made, other])
+    step([made, other])
+    step([made, other])
+    expect(sheet.makes).toHaveLength(1)
+    const inner = sheet.made[0] as unknown as { measure?: unknown }
+    inner.measure = { head: -6, end: 5, radius: 1 }
+    expect(made.measure).toEqual({ head: -6, end: 5, radius: 1 })
+    // Read each time, never kept: it changes as the thing does (a cigar burns down).
+    inner.measure = { head: -6, end: 3, radius: 1 }
+    expect(made.measure).toEqual({ head: -6, end: 3, radius: 1 })
+    expect(plain.makes).toHaveLength(1)
+    expect(other.measure).toBeUndefined()
+  })
+
   it('is the stand-ins alone: nothing is made until the second step', () => {
     const sheet = pretend('sheet', 'surface')
     const { artifacts } = progressive([sheet.artifact])

@@ -306,16 +306,24 @@ export function flavoursOf(aspects: Readonly<Record<string, readonly string[]>> 
 }
 
 /** A card's entry whole, from the hosts that offered it, every part believed
- *  only when it hashes to its name. Null where no host serves its document. */
+ *  only when it hashes to its name. Null where no host serves its document.
+ *  `clips`: the videos and voice notes it names, by place, each the signature
+ *  of its record (journal/clips/); absent when it names none. Nothing of a
+ *  clip is fetched here: its record is read when it is drawn, its media only
+ *  when someone asks for it. An entry posted as words names none. */
 export async function readWallEntry(
   card: Pick<WallCard, 'journal' | 'hosts' | 'posted'>, io: Pick<WallIo, 'atom'> = {},
-): Promise<{ readonly said: Omit<JournalPostDocument, 'salt'>; readonly photos: readonly string[] } | null> {
+): Promise<{
+  readonly said: Omit<JournalPostDocument, 'salt'>
+  readonly photos: readonly string[]
+  readonly clips?: Readonly<Record<string, readonly string[]>>
+} | null> {
   if (card.posted?.said) return { said: card.posted.said, photos: [] }
   const atom = io.atom ?? liveAtom
   const bytes = await heldBy(card.hosts, card.journal, JOURNAL_LIMITS.documentBytes, atom)
   const read = bytes ? await parseJournalDocument(bytes, card.journal) : null
   if (!read?.ok) return null
-  const { when, words, aspects, ratings, setting, minutes, photos } = read.journal
+  const { when, words, aspects, ratings, setting, minutes, photos, clips } = read.journal
   const written = words ? await heldBy(card.hosts, words, JOURNAL_LIMITS.text * 4, atom) : null
   if (words && !written) return null
   return {
@@ -324,6 +332,7 @@ export async function readWallEntry(
       ...(ratings ? { ratings } : {}), ...(setting ? { setting } : {}), ...(minutes ? { minutes } : {}),
     },
     photos: photos ?? [],
+    ...(clips ? { clips } : {}),
   }
 }
 

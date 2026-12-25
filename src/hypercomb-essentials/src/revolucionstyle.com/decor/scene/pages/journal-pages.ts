@@ -38,9 +38,9 @@
 
 import { WritingAids, glyphPicture, type WritingAid, type WritingGlyphPart } from '../writing/writing-aids.js'
 import { tunedTo } from '../../../journal/choices/choice-tuning.js'
+import { headingFor, openPoint, pointText, pointTitleOf, tidyPoints } from '../../../journal/timeline/smoke-points.js'
 import { answerRuler, type AnswerRuler, type RulerStop } from '../../kit/picker-panel/answer-ruler.js'
 import { sceneSheet } from '../scene-host.js'
-import { PagesClose, type CloseStep } from './pages-close.js'
 import { journeyOf, journeyWord } from './pages-journey.js'
 import { keepStanding, standingKept, standingNow } from './pages-keep.js'
 import {
@@ -49,8 +49,17 @@ import {
 } from './pages-model.js'
 import { inkLabel, inkLines } from './pages-ink.js'
 import { PAGES_ATTRIBUTE, PAGES_CLASS as C, PAGES_CSS } from './pages-sheet.js'
+import { toldPictures, type ToldPictures } from './pages-screen-pictures.js'
 import { PagesSmoke, type PagesSmokeMaking } from './pages-smoke.js'
-import { UNTOLD, answerOf, toldOf, toldSaid, type Told } from './pages-told.js'
+import { THROUGH_PLAIN, throughShape } from './pages-through.js'
+import { THROUGH_CSS } from './pages-through-sheet.js'
+import { JournalScreen } from './screen/journal-screen.js'
+import SCREEN_RULES from './screen/screen-rules.json'
+import { pointOnlyLines, screenPointBlocks, screenTimeline, type TimelineFrom } from './screen/screen-points.js'
+import { levelOn } from './screen/screen-thirds.js'
+import type { ScreenEntry, ScreenStep } from './screen/screen-told.js'
+import { UNTOLD, answerOf, toldSaid, type Told } from './pages-told.js'
+import { toldAt } from './pages-told-at.js'
 import { pagesQuestion, pagesWord as say, type PagesWord } from './pages-words.js'
 
 /** One answer a thing offers. */
@@ -205,8 +214,8 @@ export interface PagesRoom {
   readonly waiting?: PagesWaiting<any> | undefined
   /** Put words on the page, and keep them. */
   write(words: string): void
-  /** Open a thing, as a press on it in the room. */
-  open(name: string): void
+  /** Open a thing, as a press on it in the room. With a `point` (a point of the smoke's timeline, by its id), what is chosen is written under that point's heading: a change at that place. Without one, into the whole smoke's words. */
+  open(name: string, point?: string | null): void
   /** Write one answer of a thing, or take it off. */
   choose(name: string, choice: PagesChoice, on: boolean): void
   /** The stops one answer of a thing comes in, and which of them its line (`held`) says; null for one that comes in none (D-56). */
@@ -224,6 +233,8 @@ export interface PagesRoom {
   hear?(typed: string): Promise<Heard | null>
   /** Stand the cigar over the pages. */
   readonly smoke?: PagesSmokeMaking
+  /** Whether the room the journal stands in is an evening one: what is read over it wears the evening's inks. */
+  evening?(): boolean
 }
 
 const fold = (text: string): string => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
@@ -256,6 +267,8 @@ interface InSight {
   readonly marks: PagesKept['marks']
   readonly pictures: readonly string[]
   readonly picture?: PagesRoom['picture']
+  /** Everything it holds, by word: read again when one third of it is in sight. */
+  readonly held?: Told
   /** It is still being read. */
   readonly busy?: boolean
 }
@@ -275,6 +288,10 @@ const LEAF_PAGE = 'page'
 const LEAF_GONE = 'gone'
 const LEAF_WAITING = 'waiting'
 const LEAF_LAST = 'last'
+/** A language read from the right is known by its own letters: the first letter of one of the journal's words in it. */
+const READ_FROM_RIGHT = /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}]/u
+/** Whether a leaf is an entry: the one being written, one of the participant's own, or somebody's. */
+const isEntry = (key: string): boolean => key === LEAF_PAGE || key.startsWith('mine/') || key.startsWith('all/')
 
 export class JournalPages {
   readonly #room: PagesRoom
@@ -313,8 +330,20 @@ export class JournalPages {
   readonly #tells = new Map<string, Told | null>()
   /** The same entries whole, for their close-up. */
   readonly #reads = new Map<string, InSight>()
-  /** The close-up, while it is up; and its rulers, each by the answer it is of. */
-  #close: PagesClose | null = null
+  /** The journal screen, while the entry in sight is read on it (D-59); and its rulers, each by the answer it is of. */
+  #close: JournalScreen | null = null
+  /** The place of the smoke it has in view, 0 (the light) to 1 (the last of it): the cigar over it is told as the entry stood then (pages-told-at.ts). Null: the whole smoke. */
+  #at: number | null = null
+  /** How the cigar lay with the whole smoke in view, and whose it was: the screen is laid for the whole cigar whatever place is in view. */
+  #rested: { readonly of: string; readonly shape: ScreenEntry['shape'] } | null = null
+  /** The frame the cigar is next told in (`#lightNext`); 0, none asked for. */
+  #lighting = 0
+  /** Whether the screen is to be drawn again after it. */
+  #drawing = false
+  /** The pictures of the answers it shows, let go of with it. */
+  #drawn: ToldPictures | null = null
+  /** The answers of the thing a third's stroke is drawn by, least to most, each as every way it is said: asked for once, the first time the screen stands. */
+  #scale: readonly (readonly string[])[] | null = null
   readonly #rulers = new Map<string, AnswerRuler>()
   /** An answer whose ruler is being moved: it is seen there before it is kept. */
   #trying: { readonly name: string; readonly answer: string; readonly stop: string } | null = null
@@ -334,6 +363,7 @@ export class JournalPages {
     this.#room = room
     const first = this.#standing = standingNow()
     sceneSheet(room.host, 'pages', PAGES_CSS)
+    sceneSheet(room.host, 'pages-through', THROUGH_CSS)
     const root = this.#root = make('div', '')
     root.className = C
     if (room.leaves) root.dataset['leave'] = ''
@@ -392,9 +422,14 @@ export class JournalPages {
   /** What is on the page changed (a picker wrote, the entry was read). */
   changed(): void { this.#told() }
 
-  /** One step back: the pen down, else to where an entry is added. False where that already stands. */
+  /** One step back: out of the screen as its own Escape goes, the pen down, else to where an entry is added. False where that already stands. */
   back(): boolean {
-    if (this.#close) { this.#close.close(); return true }
+    const screen = this.#close
+    if (screen) {
+      // The journal's Escape is heard before the screen's own keys, so the step is the screen's own to take (`back`): out of the opened viewport, else what a hand highlighted is given up, else the screen closes. A pointer only resting on a line is not what Escape is for, and the screen knows which it is.
+      screen.back()
+      return true
+    }
     if (this.#editing) { this.#editing.done(); return true }
     const home = this.#leaves[0]?.key
     if (!home || this.#now === home || this.#room.fixed?.()) return false
@@ -426,7 +461,7 @@ export class JournalPages {
 
   /** Write on the page: over all of it, in large type. The rail is the bar
    *  over it here (move a line, Done); its icons are the Icons view's. */
-  edit(opening?: string): void {
+  edit(opening?: string, at?: { readonly caret: number; readonly wrote?: readonly string[] }): void {
     if (!this.#room.writes || !this.#ready || this.#editing) return
     this.#close?.close(true)
     this.#wanted = true
@@ -463,7 +498,8 @@ export class JournalPages {
       up = false
       this.#editing = null
       help?.drop()
-      const words = box.value.replace(/\s+$/, '')
+      // A heading the press wrote for this writing that still has nothing under it goes again; words nobody touched since are exactly what they were.
+      const words = at?.wrote?.length && box.value === opening ? this.#room.words() : tidyPoints(box.value.replace(/\s+$/, ''), at?.wrote ?? [])
       sized?.disconnect()
       area.remove()
       delete this.#root.dataset['editing']
@@ -491,7 +527,14 @@ export class JournalPages {
     box.addEventListener('keydown', event => { if (event.key !== 'Escape') event.stopPropagation() })
     box.addEventListener('blur', done)
     box.focus()
-    box.setSelectionRange(box.value.length, box.value.length)
+    const caret = Math.max(0, Math.min(at?.caret ?? box.value.length, box.value.length))
+    box.setSelectionRange(caret, caret)
+    // Written in the middle of the page: that line is brought into sight.
+    if (caret < box.value.length) {
+      const lines = box.value.split('\n').length, line = box.value.slice(0, caret).split('\n').length
+      box.scrollTop = Math.max(0, box.scrollHeight * (line / lines) - box.clientHeight / 2)
+      follow()
+    }
   }
 
   /** Take the views down; what was being typed is kept. */
@@ -665,6 +708,20 @@ export class JournalPages {
     this.about(null)
   }
 
+  /** `#light`, in the next frame, once however often it is asked; `draw`: and the screen drawn again in the frame after. At once where no frame is coming. */
+  #lightNext(draw = false): void {
+    if (typeof requestAnimationFrame !== 'function' || document.hidden) { this.#light(); if (draw) this.#close?.draw(); return }
+    if (draw) this.#drawing = true
+    if (this.#lighting) return
+    this.#lighting = requestAnimationFrame(() => {
+      this.#lighting = 0
+      this.#light()
+      if (!this.#drawing) return
+      this.#drawing = false
+      requestAnimationFrame(() => this.#close?.draw())
+    })
+  }
+
   /** The cigar over the pages is the one of the entry in sight. */
   #light(): void {
     if (!this.#smoke) return
@@ -673,14 +730,16 @@ export class JournalPages {
     if (this.#facing && (now !== LEAF_ADD || this.#standing.add !== 'chat')) { this.#unface(); return }
     if (now === LEAF_ADD || now === LEAF_PAGE) {
       if (!this.#ready) return
-      const told = toldOf(this.#room.words(), this.#room.things(), this.#room.kept?.().held, true), trying = this.#trying
+      const told = toldAt(this.#room.words(), this.#room.things(), this.#room.kept?.().held, true, this.#at).told, trying = this.#trying
       const said = trying && told.get(trying.name)?.filter((one): one is string => typeof one === 'string')
       this.#smoke.show(said?.includes(trying!.answer) ? new Map([...told, [trying!.name, tunedTo(trying!.name, trying!.answer, trying!.stop, said)] as const]) : told)
       return
     }
     // Still being read, the last one stays over the strip; close up it would be read as this one's. Where there is no entry, it is the plain cigar.
     const entry = now.startsWith('mine/') || now.startsWith('all/')
-    const told = this.#tells.get(now)
+    // A place of its smoke in view on the screen: it is told as it stood then.
+    const read = this.#at !== null ? this.#reads.get(now) : undefined
+    const told = read && !read.busy && this.#tells.get(now) ? toldAt(read.words, this.#room.things(), read.held, false, this.#at).told : this.#tells.get(now)
     if (told !== undefined || !entry || this.#close) this.#smoke.show(told ?? UNTOLD)
   }
 
@@ -690,8 +749,8 @@ export class JournalPages {
   #tell(node: HTMLElement, entry: { readonly words: string; readonly held?: Told; readonly marks?: PagesKept['marks']; readonly pictures?: readonly string[]; readonly picture?: PagesRoom['picture'] } | null, title = '', note = ''): void {
     const leaf = this.#leafOf(node)
     if (!leaf) return
-    this.#tells.set(leaf, entry && toldOf(entry.words, this.#room.things(), entry.held))
-    this.#reads.set(leaf, { title, note, words: entry?.words ?? '', marks: entry?.marks ?? null, pictures: entry?.pictures ?? [], ...(entry?.picture ? { picture: entry.picture } : {}) })
+    this.#tells.set(leaf, entry && toldAt(entry.words, this.#room.things(), entry.held).told)
+    this.#reads.set(leaf, { title, note, words: entry?.words ?? '', marks: entry?.marks ?? null, pictures: entry?.pictures ?? [], ...(entry?.picture ? { picture: entry.picture } : {}), ...(entry?.held ? { held: entry.held } : {}) })
     if (leaf !== this.#now) return
     this.#light()
     this.#close?.draw()
@@ -699,65 +758,205 @@ export class JournalPages {
 
   // ── close up ────────────────────────────────────────────────────────
 
-  /** The cigar in sight comes forward to fill the surface, and its entry's story with it. */
+  /**
+   * The entry in sight is read on the journal screen (D-59, screen/journal-screen.ts):
+   * one column of large words on a phone, and across its top a viewport the very
+   * cigar that stands over the pages is seen through (pages-smoke.ts `through`).
+   * Nothing under it is made again: the pages wait as they stand.
+   */
   comeNear(): void {
     if (this.#close || !this.#smoke?.stands || !this.#ready) return
     this.#editing?.done()
     this.#settled()
-    this.#close = new PagesClose({
-      root: this.#root, smoke: this.#smoke, called: say('near.called'), words: { out: say('near.out') },
-      steps: () => this.#steps(), paper: inside => this.#scroll(inside),
+    const smoke = this.#smoke
+    this.#drawn = toldPictures()
+    let screen: JournalScreen | null = null
+    const called = say('near.called')
+    this.#close = screen = new JournalScreen({
+      root: this.#root, called,
+      ...(this.#room.evening?.() ? { evening: true } : {}),
+      // The hive's language is read from the right and nothing the journal stands in says so: the screen is told, so its foot leads from the right from its first viewport on.
+      ...(READ_FROM_RIGHT.test(called) && !this.#root.closest('[dir]') ? { direction: 'rtl' as const } : {}),
+      // It says its first viewport while it is being made: the band sees it once the screen stands (`refit`, below).
+      // Under the viewport's box lies the screen's own strip (what its style reads as `--hcs-strip`), on every surface: nothing of the page is read there while nothing is shown, so what the cigar gives off may fade out through it.
+      stage: smoke.through(() => screen?.stage ?? null, () => {
+        const node = screen?.node
+        return node ? parseFloat(node.style.getPropertyValue('--hcs-strip')) || 0 : 0
+      }),
+      entry: () => this.#entry(),
+      picture: of => this.#drawn?.of(of.name, answerOf(of.name, of.answer)) ?? null,
+      photo: sig => this.#photo(sig),
+      act: what => this.#ended(what),
+      turn: by => {
+        const next = this.#beside(by)
+        if (!next) return
+        this.#at = null
+        this.#go(next, true)
+        this.#close?.draw()
+      },
+      turns: by => !!this.#beside(by),
+      // The place in view: while a hand drags through it nothing is told (the viewport already says where to look); once it lies still the cigar is told what the entry tells there, once.
+      moved: (at, settled) => {
+        if (!settled || at === this.#at) return
+        const rested = this.#at === null
+        this.#at = at
+        // At a place of the smoke, the cigar is told in the frame after the screen has marked its own lines, and the screen drawn again (below) in the one after that: the three together were one long frame on a slow phone (seen in the app, 2026-12-25). Back to the whole smoke, at once.
+        const again = rested !== (at === null) && !!this.#room.writes
+        if (at === null) this.#light()
+        else this.#lightNext(again)
+        // The rulers under a line are the whole smoke's: they stand only while the whole smoke is in view.
+        if (again && at === null) this.#close?.draw()
+      },
+      ...(this.#room.writes ? { comment: (at: number | null) => this.#comment(at) } : {}),
       // A ruler still held is let go of with it: the cigar stands as the entry says.
-      closed: () => { this.#close = null; this.#rulers.clear(); this.#trying = null; this.#light() },
+      closed: () => {
+        this.#close = null
+        this.#rulers.clear()
+        this.#trying = null
+        this.#at = null
+        this.#rested = null
+        this.#drawn?.drop()
+        this.#drawn = null
+        this.#light()
+      },
     })
+    smoke.refit()
     this.#light()
+    // What a third's stroke is drawn by has its answers in order, least to most: asked for once, and the thirds are told again with where each stands.
+    const scaled = this.#scale ? undefined : this.#room.things().find(one => one.name === SCREEN_RULES.stroke.of)
+    void scaled?.choices().then(all => {
+      this.#scale = all.map(one => [one.label, ...(one.id ? [one.id] : [])])
+      this.#close?.draw()
+    }).catch(() => undefined)
   }
 
-  #steps(): CloseStep[] {
+  /** The entry before (-1) or after (1) the one in sight, among the leaves that are entries. */
+  #beside(by: -1 | 1): string | undefined {
+    const entries = this.#leaves.map(one => one.key).filter(isEntry)
+    const at = entries.indexOf(this.#now === LEAF_ADD ? LEAF_PAGE : this.#now)
+    return at < 0 ? (by > 0 ? entries[0] : undefined) : entries[at + by]
+  }
+
+  /** One of the acts the screen ends an entry with was pressed. */
+  #ended(what: string): void {
+    const now = this.#now
+    if (what === 'write') { this.edit(); return }
+    if (what === 'change') {
+      const one = this.#mine?.find(own => `mine/${own.entry.join('/')}` === now)
+      if (!one) return
+      this.#close?.close(true)
+      void this.#begin(one.entry).then(() => { if (this.#root.isConnected) this.#go(LEAF_PAGE, true) })
+      return
+    }
+    // It never came: it is asked for again, as its own leaf asks.
+    if (what === 'again') {
+      const node = this.#nodes.get(now)
+      if (node) this.#leaves.find(one => one.key === now)?.fill(node)
+    }
+  }
+
+  /** A photograph the entry in sight holds, for the screen. */
+  #photo(sig: string): HTMLElement | null {
+    const now = this.#now
+    const read = now === LEAF_ADD || now === LEAF_PAGE ? this.#room.picture : this.#reads.get(now)?.picture
+    if (!read) return null
+    const name = this.#room.kept?.().pictures.name ?? ''
+    const image = make('img', 'picture', undefined, { alt: this.#room.things().find(one => one.name === name)?.called ?? '' })
+    let url = this.#pictures.get(sig)
+    if (!url) this.#pictures.set(sig, url = read(sig).then(blob => blob ? URL.createObjectURL(blob) : null).catch(() => null))
+    void url.then(at => { if (at) image.src = at; else image.remove() })
+    return image
+  }
+
+  /** The entry in sight, as the screen reads it: what it tells, in the order it is read, and nothing it does not. */
+  #entry(): ScreenEntry {
     const now = this.#now, here = now === LEAF_ADD || now === LEAF_PAGE
     const writes = here && this.#room.writes
     const kept = here ? this.#room.kept?.() : undefined
-    const row = this.#mine?.find(one => one.open)
+    const own = here ? this.#mine?.find(one => one.open) : this.#mine?.find(one => `mine/${one.entry.join('/')}` === now)
+    const other = here ? undefined : this.#others?.entries.find(one => `all/${one.sig}` === now)
     const seen: InSight = here
-      ? { title: '', note: row ? this.#where(row).filter(Boolean).join(' \u00b7 ') : '', words: this.#room.words(), marks: kept?.marks ?? null, pictures: kept?.pictures.sigs ?? [], picture: this.#room.picture }
+      ? { title: '', note: '', words: this.#room.words(), marks: kept?.marks ?? null, pictures: kept?.pictures.sigs ?? [], picture: this.#room.picture }
       : this.#reads.get(now) ?? UNREAD
     const things = this.#room.things(), namer = things.find(one => one.names)?.name
-    const photo = this.#room.kept?.().pictures.name ?? ''
-    const steps = journeyOf(pageLines(seen.words, things), { ...(seen.marks ? { marks: seen.marks.name } : {}), pictures: !!seen.pictures.length && !!seen.picture })
+    // Told at points of its smoke (the thirds are three of them), the whole smoke's lines are its steps, with a line for each thing only points tell, and each point is a block after them; told as one smoke, these are all its lines.
+    const from = this.#from(here, seen, kept?.held)
+    const timeline = screenTimeline(from)
+    const steps = journeyOf([...pageLines(pointText(seen.words, null), things), ...pointOnlyLines(from)], { ...(seen.marks ? { marks: seen.marks.name } : {}), pictures: !!seen.pictures.length && !!seen.picture })
     const open = (name?: string): { press?: () => void } => writes && name ? { press: () => this.#room.open(name) } : {}
-    return steps.map((step): CloseStep => {
-      if (step.kind === 'whole') {
-        // One with no name is listed by its first line, which is a step of its own here.
-        const listed = seen.words.includes(seen.title) ? '' : seen.title
-        const blank = steps.length === 1 && !step.text && !listed && !seen.busy
-        // One nobody named goes by its day, never by a word for having no name.
-        const name = step.text || listed || (seen.busy ? '' : seen.note) || say('untitled'), note = name === seen.note ? '' : seen.note
-        return {
-          ...step, says: `${blank}/${name}/${note}`, ...open(namer),
-          inside: () => blank ? [make('span', 'invite', say(writes ? 'near.invite' : 'nothing'))]
-            : [make('span', 'name', name), ...(note ? [make('span', 'near-note', note)] : [])],
-        }
-      }
-      if (step.kind === 'thing') {
+    // With a place in view, what is chosen for a thing is a change at the point in view there.
+    const change = (name: string): { press?: () => void } => writes ? { press: () => { const point = this.#close?.point ?? null; if (point === null) this.#room.open(name); else this.#room.open(name, point) } } : {}
+    // One with no name of its own is listed by its first line, and goes by that; never by a word for having none.
+    const listed = seen.title && !seen.words.includes(seen.title) ? seen.title : ''
+    const entries = this.#leaves.map(one => one.key).filter(isEntry), at = entries.indexOf(now === LEAF_ADD ? LEAF_PAGE : now)
+    const lies = this.#smoke?.lies
+    // The whole smoke's cigar, whatever place is in view: how it lay the last time nothing was.
+    const lying = lies ? throughShape(lies) : THROUGH_PLAIN
+    if (this.#at === null || this.#rested?.of !== now) this.#rested = { of: now, shape: lying }
+    const shape = this.#rested.shape
+    const when = this.#day((own ?? other)?.when ?? 0)
+    const language = document.documentElement.lang
+    return {
+      steps: steps.map((step): ScreenStep => {
+        if (step.kind === 'whole') return { ...step, text: step.text || listed, ...open(namer) }
+        if (step.kind === 'marks') return { ...step, ...open(step.name) }
+        if (step.kind !== 'thing') return step
         // The ruler under an answer says its stop, so the line does not.
         const stops = writes ? step.answers.flatMap(answer => this.#room.stops?.(step.name, answer, step.answers)?.stops.filter(one => one.id !== answerOf(step.name, answer)) ?? []) : []
         const answers = step.answers.filter(answer => !stops.some(one => one.id === answerOf(step.name, answer)))
-        return {
-          ...step, says: `${step.part}/${answers.join('/')}`, ...open(step.name),
-          inside: () => [inkLabel(step.part), ' ', make('em', '', answers.join(', '))],
-          ...(writes ? { under: this.#stops(step.name, step.answers, this.#rulers) } : {}),
-        }
-      }
-      if (step.kind === 'marks') return { ...step, says: JSON.stringify(seen.marks), ...open(step.name), inside: () => this.#rows(seen.marks!) }
-      return {
-        ...step, says: `${step.text}/${seen.pictures.join('/')}`,
-        inside: () => {
-          const prose = make('p', 'prose')
-          prose.append(...inkLines(step.text))
-          return [...(step.text ? [prose] : []), ...this.#shown({ name: photo, sigs: seen.pictures }, seen.picture, true)]
-        },
-      }
-    })
+        // With a place in view the line says what stood then, which is not what these rulers move: they wait for the whole smoke.
+        return { ...step, answers, ...change(step.name), ...(writes && this.#at === null ? { under: this.#stops(step.name, step.answers, this.#rulers) } : {}) }
+      }),
+      thirds: screenPointBlocks(from).map(one => ({
+        ...one,
+        // The line the stroke is drawn by says where its answer stands among that thing's own, least to most.
+        lines: one.lines.map(line => {
+          if (line.kind !== 'part' || line.name !== SCREEN_RULES.stroke.of || !this.#scale) return line
+          const level = levelOn([...line.answers, ...line.answers.map(answer => answerOf(line.name, answer))], this.#scale)
+          return level === null ? line : { ...line, level }
+        }),
+      })),
+      // The rail lies under the cigar where the entry tells a point, and always on the one being written, so a first can be made.
+      ...(timeline.points.length || writes ? { timeline } : {}),
+      ...(when ? { date: when } : {}),
+      ...(other?.by ? { by: other.by } : {}),
+      // Their own only where it is one of their own that is in sight: a leaf that is no entry (one just removed, the end of the strip) is nobody's, and is offered no act.
+      whose: writes ? 'writing' : !here && own ? 'own' : 'other',
+      marks: seen.marks,
+      pictures: seen.picture ? seen.pictures : [],
+      ...(at >= 0 ? { count: { at: at + 1, of: entries.length } } : {}),
+      shape,
+      // Still being read, its words are late; one that could not be read never came.
+      ...(seen.busy ? { waits: 'late' as const } : !here && this.#tells.get(now) === null ? { waits: 'lost' as const } : {}),
+      ...(language ? { language } : {}),
+    }
+  }
+
+  /** What an entry's timeline is made from: its words, the room's things and what it holds in its own fields. */
+  #from(here: boolean, seen: Pick<InSight, 'words' | 'held'>, held?: Told): TimelineFrom {
+    const holds = here ? held : seen.held
+    return { words: seen.words, parts: this.#room.things(), ...(holds ? { held: holds } : {}), writing: here }
+  }
+
+  /**
+   * "Write about this moment", pressed on the entry being written with a place
+   * in view: the heading for that place is written into the words where it
+   * falls in the order smoked, if it is not there already, and the pen goes
+   * down on the line under it. On a tick, the point that is there is written
+   * under, as its heading stands. With no place in view, the pen goes down at
+   * the end of the page. Nothing else in the words changes, and a heading
+   * nothing is written under goes again with the pen.
+   */
+  #comment(at: number | null): void {
+    if (!this.#room.writes || !this.#ready) return
+    const words = this.#room.words()
+    if (at === null) { this.edit(); return }
+    const timeline = screenTimeline(this.#from(true, { words }, this.#room.kept?.().held))
+    const minutes = timeline.minutes ?? null
+    const on = timeline.points.find(point => Math.abs(point.at - at) <= SCREEN_RULES.timeline.on)
+    const id = on?.id ?? headingFor(at, { minutes }).id
+    const opened = openPoint(words, id, words.length, minutes)
+    this.edit(opened.text, { caret: opened.caret, wrote: opened.wrote ? [id] : [] })
   }
 
   /** The rulers of the answers on a line that come in stops: the same one for the same answer, for as long as it is said. */
@@ -823,7 +1022,8 @@ export class JournalPages {
 
   // ── adding ──────────────────────────────────────────────────────────
 
-  #title(): string { return this.#room.words().split('\n').find(line => line.trim())?.trim() ?? '' }
+  /** What the entry being written goes by: its first line that is not the heading of a third or of any other point of its smoke (D-55). */
+  #title(): string { return pointTitleOf(this.#room.words()) }
 
   /** Another entry on the page, or a new one. On an entry's own tile, a page nothing is on is the new one already. */
   async #begin(entry: readonly string[] | null = null): Promise<void> {

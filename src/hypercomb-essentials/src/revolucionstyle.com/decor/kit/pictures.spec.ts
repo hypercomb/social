@@ -217,6 +217,15 @@ describe('drawPicture and redrawPicture', () => {
     expect(toBlob.mock.contexts[0]).toMatchObject({ width: PICTURE_HELD_EDGE, height: 1536 })
   })
 
+  it('redraws at a smaller edge where one is asked for, never at a larger one than the held edge', async () => {
+    pretendBitmap(4032, 3024)
+    const toBlob = pretendEncoder(type => blobOf(type === 'image/webp' ? WEBP : JPEG, type))
+    await redrawPicture(blobOf(JPEG), 'image/jpeg', 1536)
+    expect(toBlob.mock.contexts[0]).toMatchObject({ width: 1536, height: 1152 })
+    await redrawPicture(blobOf(JPEG), 'image/jpeg', PICTURE_HELD_EDGE * 4)
+    expect(toBlob.mock.contexts[1]).toMatchObject({ width: PICTURE_HELD_EDGE, height: 1536 })
+  })
+
   it('where the engine writes no WebP, keeps a photograph as a JPEG', async () => {
     pretendBitmap(1200, 900)
     // Safari: asked for WebP, it answers PNG.

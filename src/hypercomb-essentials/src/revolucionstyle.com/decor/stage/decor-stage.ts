@@ -380,6 +380,21 @@ export type DecorStageBringing = (word: string) => DecorArtifact | undefined | n
  *  its own (`openStageApplication`); a spec hands it another. */
 export type DecorStageOpener = (host: HTMLElement, setup: DecorStageSetup, look: Look) => Promise<PIXI.Application>
 
+
+/**
+ * The scene handle as this stage lends it: the contract's (`DecorScene`), and
+ * HOW MUCH OF THE SURFACE IS OVER A POINT. `overhead(point)`: from a point of
+ * the world up to where the surface ends, in the world's units as they are
+ * drawn at that point. What rises from a thing (a cigar's smoke) reads it to
+ * be gone before the surface is, whatever size the surface (seen in the app,
+ * 2026-12-25: in a low wide box the smoke was a stub cut off at the top).
+ * OWED: it belongs in the contract itself (kit/scene.ts `DecorScene`), which
+ * was not this pass's to write; until it is there an artifact reads it as a
+ * thing a scene may or may not say, and does without where it does not.
+ */
+export interface DecorStageScene extends DecorScene {
+  overhead(point: { readonly x: number; readonly y: number; readonly z: number }): number
+}
 /** Why no application was made: no WebGL 2 to draw with, or a renderer that
  *  would not start. */
 export class DecorStageRefusal extends Error {
@@ -561,6 +576,21 @@ interface Near {
 /** Some of the surface: its top left corner and its size, in CSS pixels. */
 export interface DecorWithin { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 
+/** How an artifact lies, as it is now (`lies`): for a frame that fits it into
+ *  a room of its own, and says where on it a word shows. */
+export interface DecorLies {
+  /** The room it takes (`shape`). */
+  readonly extent: { readonly x: number; readonly y: number; readonly z: number }
+  /** How it rests when nobody has turned it; the front where it says nothing. */
+  readonly rest: { readonly yaw: number; readonly pitch: number }
+  /** Where each word shows on it; none where it offers none. */
+  readonly places: Readonly<Record<string, DecorPlace>>
+  /** Its own measure, where its instance tells one (an artifact with a length
+   *  says where its ends are). The stage does not read it: whoever knows what
+   *  stands there does. */
+  readonly measure: unknown
+}
+
 /** How a faced artifact is seen: where the point it is turned about falls on
  *  the surface and how far before the plane that is, in CSS pixels, and how
  *  many of them one of its own units is there. */
@@ -574,6 +604,9 @@ interface Faced {
   readonly back: boolean
   /** What of the surface it is to fill; null for all of it. */
   within: DecorWithin | null
+  /** A place handed over with the word, which it is turned to instead of the
+   *  artifact's own for it; null, the artifact's own. */
+  place: DecorPlace | null
   /** The point it is turned about, in its own units. */
   about: DecorPlace['at']
   /** How the place said it is turned, so a place that says otherwise later turns it by the difference. */
@@ -664,6 +697,9 @@ export class DecorStage {
   #resting = false
   /** The least seconds from one frame to the next (`pace`). */
   #apart = 0
+  /** The most device pixels to one CSS pixel it is asked to draw at (`sharp`); null: the tier's. */
+  #sharp: number | null = null
+  #sharpened = false
   #disposed = false
   /** The context is lost: nothing is drawn until it is got back. */
   #dark = false
@@ -806,6 +842,21 @@ export class DecorStage {
   shape(name: string): { x: number; y: number; z: number } | null {
     const made = this.#named(name)?.made
     return made ? { ...made.extent } : null
+  }
+
+  /** How an artifact lies, as it is now: its room, its rest, where each word
+   *  shows on it and its own measure, each read as it stands this moment. Null
+   *  for one that is not in the room. */
+  lies(name: string): DecorLies | null {
+    const made = this.#named(name)?.made
+    if (!made) return null
+    const rest = made.rest
+    return {
+      extent: { ...made.extent },
+      rest: { yaw: rest?.yaw ?? 0, pitch: rest?.pitch ?? 0 },
+      places: made.places ?? {},
+      measure: (made as { readonly measure?: unknown }).measure,
+    }
   }
 
   /** Whether an artifact is one that is carried about. */
@@ -1090,15 +1141,29 @@ export class DecorStage {
    * False, and the whole of it shown in `within`, for a word it has no place
    * for. False and nothing done for an artifact that is not in the room, is
    * set aside or sits in a seat. Its spot is not changed (`spotOf`).
+   *
+   * A PLACE HANDED OVER (`place`) is what it is turned to instead of its own
+   * for the word: a frame whose room is another shape than the artifact's
+   * places were written for (the journal screen's viewport, wide and low)
+   * works out how much of it that room can take in, and the word is then only
+   * what the turn is known by. The same word again with another place is
+   * followed like a room that changes. `now`: it is there at once, with no
+   * move, as it is where less motion is asked for.
    */
-  face(name: string, word: string | null, within?: DecorWithin): boolean {
+  face(name: string, word: string | null, within?: DecorWithin, place?: DecorPlace | null, now = false): boolean {
     const seat = this.#named(name)
     if (!seat || seat.aside || seat.sits) return false
     this.#spoken = seat
-    const place = word === null ? undefined : seat.made.places?.[word]
+    const given = word === null ? null : place ?? null
+    place = word === null ? undefined : given ?? seat.made.places?.[word]
     const room = within ? { ...within } : null
     const was = seat.faced
-    if (was && word !== null && !was.back && was.word === word) { was.within = room; return !!place }
+    if (was && word !== null && !was.back && was.word === word) {
+      was.within = room
+      was.place = given
+      if (now && was.of > 0) was.at = was.of
+      return !!place
+    }
     const rest = seat.made.rest
     const turn = place?.turn ?? { yaw: rest?.yaw ?? 0, pitch: rest?.pitch ?? 0 }
     // However it was turned, it goes the shorter way round.
@@ -1113,8 +1178,13 @@ export class DecorStage {
     seat.toPitch = turn.pitch
     seat.close = seat.toClose = 1
     seat.touched = false
-    seat.faced = { word, back: word === null, within: room, about, turn, from, amount: 0, at: 0, of: this.#calm ? 0 : MOTION.depth / 1000, pixels: from.pixels }
+    seat.faced = { word, back: word === null, within: room, place: given, about, turn, from, amount: 0, at: 0, of: this.#calm || now ? 0 : MOTION.depth / 1000, pixels: from.pixels }
     return !!place
+  }
+
+  /** The place a faced artifact is turned to: the one handed over, else its own for the word. */
+  #placeOf(seat: Seated, faced: Faced): DecorPlace | undefined {
+    return faced.word === null || faced.back ? undefined : faced.place ?? seat.made.places?.[faced.word]
   }
 
   /** Let go of everything the stage made: every artifact, what the setting
@@ -1213,7 +1283,7 @@ export class DecorStage {
     // handle speaks for the second cast's seat (`#still`).
     const holder: { told: Told } = { told }
     const seatOf = (): Seated | null => holder.told.seat
-    const scene: DecorScene = {
+    const scene: DecorStageScene = {
       version: DECOR_CONTRACT_VERSION,
       word: artifact.name,
       // A guest a seat asked for is where its host is, and says the seat
@@ -1231,6 +1301,10 @@ export class DecorStage {
       get locale() { return stage.#locale },
       get headerSpan() { return stage.#headerSpan() },
       get pixelsPerUnit() { return stage.#pixelsPerUnit(seatOf()) },
+      overhead: point => {
+        const drawn = onSurface(stage.#lens(stage.#seated), stage.#surface(), point)
+        return drawn.y / Math.max(1e-9, drawn.scale)
+      },
       t: (key, params) => journalWord(key, params),
       ask: ask => {
         // What a seat asked for asks as its host: it has no word of its own
@@ -1663,7 +1737,10 @@ export class DecorStage {
   #resize(): void {
     if (this.#dark || this.#disposed) return
     const { width, height } = this.#surface()
-    this.#app.renderer.resize(width, height)
+    // Its density is the application's own until somebody has said another (`sharp`).
+    if (!this.#sharpened) { this.#app.renderer.resize(width, height); return }
+    const tier = STAGE_TIERS[this.#tier] ?? STAGE_TIERS.high
+    this.#app.renderer.resize(width, height, Math.min(this.#sharp ?? tier.resolution, globalThis.devicePixelRatio || 1))
   }
 
   /** How the camera sees a cast: the page, or the room fitted to whatever in
@@ -1922,7 +1999,7 @@ export class DecorStage {
       to = this.#seen(standingFrame(home, home.size * seat.close, seat.pitch, seat.yaw), faced.about, lens)
     } else {
       const { x, y, width, height } = faced.within ?? { x: 0, y: 0, ...surface }
-      const place = faced.word === null ? undefined : seat.made.places?.[faced.word]
+      const place = this.#placeOf(seat, faced)
       const { extent } = seat.made
       if (place) faced.about = place.at
       const pixels = place ? width / Math.max(1e-6, place.across) : Math.min(width / extent.x, height / extent.y)
@@ -1947,7 +2024,7 @@ export class DecorStage {
    *  come, and once there, by whatever hand turns it. */
   #turnFaced(seat: Seated, faced: Faced, seconds: number, ease: number): void {
     const { turn, from } = faced
-    const place = faced.word === null || faced.back ? undefined : seat.made.places?.[faced.word]
+    const place = this.#placeOf(seat, faced)
     if (place && (place.turn.yaw !== turn.yaw || place.turn.pitch !== turn.pitch)) {
       seat.toYaw += place.turn.yaw - turn.yaw
       seat.toPitch += place.turn.pitch - turn.pitch
@@ -2062,6 +2139,22 @@ export class DecorStage {
   /** Draw no more often than this many seconds apart, while nothing in the
    *  room is watched closely; 0, every frame. Time runs on as it did. */
   pace(apart: number): void { this.#apart = Math.max(0, apart) }
+
+  /**
+   * Draw at up to `most` device pixels to one CSS pixel for as long as it is
+   * said, whatever the tier draws at; null: as the tier draws again. Never
+   * more than the device has. For a frame that brings what stands here near
+   * on a small surface (the journal screen's viewport on a phone), where the
+   * tier's own density, chosen for a whole room, is seen as softness beside
+   * the type. Whoever asks answers for how many pixels that is.
+   */
+  sharp(most: number | null): void {
+    const next = most === null || !(most > 0) ? null : most
+    if (this.#disposed || next === this.#sharp) return
+    this.#sharp = next
+    this.#sharpened = true
+    this.#resize()
+  }
 
   readonly #visibility = (): void => {
     // A hidden tab gets no frames; do not let the gap arrive as one long step.

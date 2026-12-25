@@ -43,12 +43,61 @@
 // Publish leaves the pool as it is published rather than withdraw a row on
 // the word of a failed read.
 //
+// AN ENTRY A NEWER VERSION WROTE KEEPS THE ROW IT HAS (D-55). An entry this
+// build refuses because it declares a later format, or holds a field this
+// build does not know, is not an entry with nothing to offer either: taken
+// for one, a publish from this build would withdraw it from the wall. And it
+// must not stop every other entry from being published or taken back. So the
+// row the participant's home host already lists for that document (the one
+// whose `journal` is the document's signature) is offered again exactly as
+// it is: the entry stays where it is and everything else goes on.
+//   · CHANGED SINCE IT WAS PUBLISHED. The newer version may have changed the
+//     entry and not published it again: the row on the host then names the
+//     entry as it was. So where no row names the document as it is now, the
+//     tile's own earlier documents are looked for among the rows, the newest
+//     first (the history keeps every layer the tile has had), and that row
+//     is the one carried over. The site goes on showing what the person
+//     published, until they publish again from the version that can read it.
+//   · Where the host lists none of them, it was never published and offers
+//     nothing. Only where the host's list, or the tile's own history, could
+//     not be read does the tile answer `unread`, and the pool is left as it
+//     is.
+//   · BYTES THAT ARE NO ENTRY ARE NOT A NEWER ONE. Something in an entry's
+//     slot that does not declare itself an entry at all is refused with the
+//     same word as a later format. It offers nothing, as it always did: it
+//     must never hold the whole pool back while a host does not answer.
+//
+// VIDEOS AND VOICE NOTES (journal/clips/). An entry names each by its
+// record. The record, and a video's still, go with the entry as a picture
+// does: they are in the row's closure. The media is megabytes: it is sent
+// after everything the list needs, one file at a time (`extrasOf`, pools/
+// offered-pool.ts), and one that does not go stops nothing. Sharing with a
+// room carries the closure only: the record and the still, never the media.
+//
+// WHAT CANNOT GO IS SAID (`staysOf`). Media this device does not hold whole
+// (an entry opened on another device: media is never backed up before a
+// publish) or that is larger than a publish carries (an entry brought from a
+// visitor's device) is never read and never sent. It is named all the same:
+// the host is asked whether it holds it, and where it does not, the publish
+// says so in words of its own. Nothing is left behind in silence.
+//
+// WORKING OUT A ROW SENDS NOTHING OF A CLIP. A row is worked out whenever the
+// stamp's card is turned up, published or not, and the store's own read hands
+// what it reads to the participant's backup. So a clip's record, its still
+// and its media are looked for where the store keeps them, and that is told
+// to nobody (journal/clips/clip-store.ts `heldQuietly`): the media is never
+// read at all, only measured. They leave when a publish sends them.
+//
 // It registers nothing: journal-offer.drone.ts hands the contribution in.
 
-import { isSignature } from '@hypercomb/core'
+import { SignatureService, isSignature } from '@hypercomb/core'
 import type { PoolContribution } from '../../../pools/pool-contributions.js'
 import { mapBounded } from '../../../sharing/bounded-fetch.js'
-import { JOURNAL_LIMITS, JOURNAL_SLOT, journalSignatures, parseJournalDocument, type Journal } from '../entry/journal-document.js'
+import { CLIP_RECORD_LIMITS, parseClipRecord } from '../clips/clip-record.js'
+import { heldQuietly, heldQuietlySize, type QuietStore } from '../clips/clip-store.js'
+import { clipsLeftSaid, clipsStayedSaid } from '../clips/clip-words.js'
+import CLIP_LIMITS from '../clips/clips.json'
+import { JOURNAL_LIMITS, JOURNAL_SLOT, journalClips, journalSignatures, journalWrittenLater, parseJournalDocument, type Journal } from '../entry/journal-document.js'
 import {
   JOURNAL_ENTRY_MEANING,
   JOURNAL_ENTRY_SLOT,
@@ -69,6 +118,14 @@ const PIECES_AT_ONCE = 4
 const HISTORY_KEY = '@diamondcoreprocessor.com/HistoryService'
 const STORE_KEY = '@hypercomb.social/Store'
 const DECORATIONS_KEY = '@diamondcoreprocessor.com/DecorationService'
+const HOST_SYNC_KEY = '@diamondcoreprocessor.com/HostSyncService'
+/** As many of a tile's earlier documents as are looked for among the host's rows, and as many of its layers as are opened to find them. */
+const EARLIER_MAX = 64
+const EARLIER_LAYERS_MAX = 256
+/** The largest media a publish sends (journal/clips/clips.json), never more than a record can say. */
+const MEDIA_MAX_BYTES = Math.min(CLIP_LIMITS.published.bytes, CLIP_RECORD_LIMITS.bytes)
+/** No page of a pool's list is larger (pools/offered-pool.ts). */
+const PAGE_MAX_BYTES = 64 * 1024
 
 /** The store as far as an offer reads and keeps. Every read is this device's own: a host is never asked. */
 export interface OfferStore {
@@ -78,12 +135,32 @@ export interface OfferStore {
   getResourceLocal?(sig: string): Promise<Blob | null>
   getResource?(sig: string): Promise<Blob | null>
   putResource?(blob: Blob): Promise<string>
+  /** Where the store keeps what it holds: a clip's parts are looked for there, which tells nobody. */
+  readonly hypercombRoot?: QuietStore['hypercombRoot']
 }
 
 export interface OfferHistory {
   sign(lineage: { explorerSegments: () => readonly string[] }): Promise<string>
   /** `stats.cold` beside a null: the head is known but could not be read just now. */
   currentLayerAt(locationSig: string, stats?: { cold?: boolean }): Promise<Record<string, unknown> | null | undefined>
+  /** Every layer the tile has had, by signature, the oldest first. Asked only for an entry a newer version of the journal wrote and then changed. */
+  listLayers?(locationSig: string): Promise<readonly { readonly layerSig: string }[]>
+  /** A layer by its signature; null where this device does not hold it. */
+  getLayerBySig?(layerSig: string): Promise<Record<string, unknown> | null>
+}
+
+/** A row the participant's home host lists in `journal:entry` now, under their own key. */
+export interface ListedJournalRow {
+  readonly sig: string
+  readonly bytes: Uint8Array
+  readonly row: JournalRow
+}
+
+/** A video or voice note an entry names: its record, the media the record names, and how long that is in bytes. */
+export interface JournalRowClip {
+  readonly clip: string
+  readonly media: string
+  readonly bytes: number
 }
 
 /** What the offer does its work with. Every part optional: the hive's own stands in for any left out. */
@@ -92,6 +169,13 @@ export interface JournalOfferDeps {
   readonly store?: OfferStore
   /** The tile's title in the writer's language, '' for none (DecorationService.titleOf). */
   readonly title?: (route: readonly string[]) => Promise<string>
+  /**
+   * The rows the participant's home host lists in `journal:entry` now. Null
+   * where that list could not be read (no home host, no key, a host that does
+   * not answer), which is never "it lists none". Asked only when a lit entry
+   * was written by a newer version of the journal.
+   */
+  readonly listed?: () => Promise<readonly ListedJournalRow[] | null>
 }
 
 /** The row a lit tile offers, or why none. `unread`: the tile itself could not be read, which is never "nothing to offer". */
@@ -105,6 +189,14 @@ export type JournalRowOfTile =
     readonly closure: readonly string[]
     /** The maker's own row, kept beside a brought entry. */
     readonly maker: boolean
+    /**
+     * The videos and voice notes the entry names whose records this device
+     * holds. Their records are in `closure`; their media is not, and goes
+     * after the row (`extrasOf`). Absent when it names none.
+     */
+    readonly clips?: readonly JournalRowClip[]
+    /** The row the home host already lists, offered again as it is: a newer version of the journal wrote the entry, and this build cannot read it. */
+    readonly carried?: true
   }
   | { readonly ok: false; readonly unread?: true }
 
@@ -155,6 +247,17 @@ const localBytes = async (deps: JournalOfferDeps, sig: string, limit: number): P
   try { return new Uint8Array(await blob.arrayBuffer()) } catch { return null }
 }
 
+/** How many bytes of one of a clip's parts this device holds, told to nobody; null where it holds none. */
+const clipPartSize = (deps: JournalOfferDeps, sig: string): Promise<number | null> => heldQuietlySize(storeOf(deps), sig)
+
+/** One of a clip's parts as this device holds it, told to nobody, never read whole when larger than `limit`. */
+const clipPartBytes = async (deps: JournalOfferDeps, sig: string, limit: number): Promise<Uint8Array | null> => {
+  const size = await clipPartSize(deps, sig)
+  if (size === null || size > limit) return null
+  const blob = await heldQuietly(storeOf(deps), sig)
+  try { return blob ? new Uint8Array(await blob.arrayBuffer()) : null } catch { return null }
+}
+
 /** The current layer at a route. Null where there is none; throws where it could not be read. */
 async function layerAt(route: readonly string[], deps: JournalOfferDeps): Promise<Record<string, unknown> | null> {
   const history = historyOf(deps)
@@ -173,6 +276,133 @@ const rowNameOf = async (route: readonly string[], layer: Record<string, unknown
   const named = layer['name']
   if (isJournalRowName(named)) return named
   return route[route.length - 1] ?? ''
+}
+
+// ── what the home host lists ────────────────────────────────────────────────
+
+/**
+ * The rows the participant's home host lists in `journal:entry` under their
+ * own key now: the index read from the host, the list page by page, each row
+ * from this device where it is held and from the host where it is not, kept
+ * only when its bytes hash to its name. Null where any of it could not be
+ * read. Never throws.
+ */
+async function liveListed(deps: JournalOfferDeps): Promise<readonly ListedJournalRow[] | null> {
+  try {
+    const sync = live<{ publicHostDomain?(): string; ownHostDomain?(): string }>(HOST_SYNC_KEY)
+    const named = sync?.publicHostDomain?.() || sync?.ownHostDomain?.() || ''
+    if (!named) return null
+    const [{ isPublishNode, zoneDoor }, { publisherKeyHex }, { fetchHiveIndex }, { OFFERED_PAGES_MAX, offeredPageOf, offeredRootKey }, { readEntryAtomAnswer }] = await Promise.all([
+      import('../../../sharing/zone-door.js'),
+      import('../../../sharing/key-list.client.js'),
+      import('../../../sharing/hive-pointer.js'),
+      import('../../../pools/offered-pool.js'),
+      import('../../../pools/open-entries.js'),
+    ])
+    const host = zoneDoor(named)
+    if (!host || !isPublishNode(host)) return null
+    const key = await publisherKeyHex({ known: true })
+    if (!key) return null
+    const index = await fetchHiveIndex(host, key, undefined, { fresh: true })
+    // No index there: the host lists nothing of this participant's.
+    if (!index.ok) return index.reason === 'http' && index.status === 404 ? [] : null
+    const members: string[] = []
+    let page = String(index.manifest.roots?.[offeredRootKey(JOURNAL_ENTRY_MEANING)] ?? '').trim().toLowerCase()
+    for (let depth = 0; page; depth++) {
+      if (depth >= OFFERED_PAGES_MAX) return null
+      const { bytes } = await readEntryAtomAnswer(host, page, PAGE_MAX_BYTES)
+      const read = bytes ? offeredPageOf(bytes, JOURNAL_ENTRY_MEANING) : null
+      if (!read) return null
+      members.push(...read.members)
+      page = read.older ?? ''
+    }
+    let unread = false
+    const rows = await mapBounded([...new Set(members)], PIECES_AT_ONCE, async (sig): Promise<ListedJournalRow | null> => {
+      let bytes = await localBytes(deps, sig, JOURNAL_ROW_LIMITS.bytes)
+      let row = bytes ? await parseJournalRow(bytes, sig) : null
+      if (!row?.ok) {
+        const answer = await readEntryAtomAnswer(host, sig, JOURNAL_ROW_LIMITS.bytes)
+        // A row neither here nor answered for may be the very one asked after.
+        if (!answer.bytes) { if (!answer.reached) unread = true; return null }
+        bytes = answer.bytes
+        row = await parseJournalRow(bytes, sig)
+      }
+      return row.ok && bytes ? { sig: row.sig, bytes, row: row.row } : null
+    })
+    return unread ? null : rows.filter((row): row is ListedJournalRow => !!row)
+  } catch { return null }
+}
+
+/**
+ * The documents the tile at `route` named before the one it names now, the
+ * newest first, each by the hash of its own bytes (a slot names through an
+ * envelope). At most EARLIER_MAX, from its newest EARLIER_LAYERS_MAX layers.
+ * Throws where the tile's history could not be listed; a history that cannot
+ * list answers none, and a layer this device no longer holds is passed over
+ * (one lost layer must not hold the whole pool back for good).
+ */
+async function earlierDocuments(route: readonly string[], now: string, deps: JournalOfferDeps): Promise<string[]> {
+  const history = historyOf(deps)
+  if (!history?.listLayers || !history.getLayerBySig) return []
+  const layers = await history.listLayers(await history.sign({ explorerSegments: () => route }))
+  const named: string[] = []
+  const opened = new Set<string>()
+  for (let at = layers.length - 1; at >= 0 && opened.size < EARLIER_LAYERS_MAX && named.length < EARLIER_MAX; at--) {
+    const layerSig = layers[at]?.layerSig
+    if (!isSignature(layerSig) || opened.has(layerSig)) continue
+    opened.add(layerSig)
+    let layer: Record<string, unknown> | null = null
+    try { layer = await history.getLayerBySig(layerSig) } catch { layer = null }
+    const slot = lastSig(layer?.[JOURNAL_SLOT])
+    if (slot && !named.includes(slot)) named.push(slot)
+  }
+  const earlier: string[] = []
+  for (const slot of named) {
+    const bytes = await localBytes(deps, slot, JOURNAL_LIMITS.documentBytes)
+    const sig = bytes ? await SignatureService.sign(exact(bytes)) : ''
+    if (sig && sig !== now && !earlier.includes(sig)) earlier.push(sig)
+  }
+  return earlier
+}
+
+/**
+ * The row for an entry this build cannot read because a newer version of the
+ * journal wrote it: the one the home host already lists for that document as
+ * it is now, else for the newest earlier document of the same tile (it was
+ * changed after it was published), as the host lists it. None where the host
+ * lists none of them; `unread` where its list, or the tile's history, could
+ * not be read.
+ */
+async function carriedOver(route: readonly string[], document: Uint8Array, deps: JournalOfferDeps): Promise<JournalRowOfTile> {
+  const journal = await SignatureService.sign(exact(document))
+  let listed: readonly ListedJournalRow[] | null
+  try { listed = await (deps.listed ? deps.listed() : liveListed(deps)) } catch { listed = null }
+  if (!listed) return { ok: false, unread: true }
+  let mine = listed.find(one => one.row.journal === journal)
+  if (!mine && listed.length) {
+    let earlier: string[]
+    try { earlier = await earlierDocuments(route, journal, deps) } catch { return { ok: false, unread: true } }
+    for (const before of earlier) if ((mine = listed.find(one => one.row.journal === before))) break
+  }
+  return mine
+    ? { ok: true, sig: mine.sig, bytes: mine.bytes, row: mine.row, closure: Object.freeze([mine.row.journal]), maker: false, carried: true }
+    : { ok: false }
+}
+
+/** The videos and voice notes among `held` records: each record read, with a video's still where this device holds it. The media is not read. Told to nobody. */
+async function clipsOf(journal: Journal, held: readonly string[], deps: JournalOfferDeps): Promise<{ clips: JournalRowClip[]; stills: string[] }> {
+  const clips: JournalRowClip[] = []
+  const stills: string[] = []
+  for (const clip of journalClips(journal)) {
+    if (!held.includes(clip)) continue
+    const bytes = await clipPartBytes(deps, clip, CLIP_RECORD_LIMITS.recordBytes)
+    const read = bytes ? await parseClipRecord(bytes, clip) : null
+    if (!read?.ok) continue
+    clips.push({ clip, media: read.record.media, bytes: read.record.bytes })
+    const still = read.record.still
+    if (still && !stills.includes(still) && !held.includes(still) && await clipPartSize(deps, still) !== null) stills.push(still)
+  }
+  return { clips, stills }
 }
 
 // ── the row a tile offers ───────────────────────────────────────────────────
@@ -194,12 +424,21 @@ export async function journalRowOfTile(route: readonly string[], deps: JournalOf
     // Read by what the bytes are: the slot may name the document through an envelope.
     const bytes = await localBytes(deps, named, JOURNAL_LIMITS.documentBytes)
     const read = bytes ? await parseJournalDocument(bytes) : null
+    // Written by a newer version of the journal: the row the host already lists for it, as it is.
+    // Bytes that declare no entry at all are refused with the same word and offer nothing, as they always did.
+    if (bytes && read && !read.ok && journalWrittenLater(bytes, read.refusal.code)) return await carriedOver(at, bytes, deps)
     if (!read?.ok) return { ok: false }
     const journal: Journal = read.journal
     const pieces = journalSignatures(journal)
-    const held = (await mapBounded(pieces, PIECES_AT_ONCE, async sig => (await localBlob(deps, sig)) ? sig : ''))
+    // A clip's record is looked for where the store keeps it: the store's own read would hand it to the backup.
+    const recorded = new Set(journalClips(journal))
+    const here = async (sig: string): Promise<boolean> => recorded.has(sig) ? await clipPartSize(deps, sig) !== null : !!(await localBlob(deps, sig))
+    const held = (await mapBounded(pieces, PIECES_AT_ONCE, async sig => (await here(sig)) ? sig : ''))
       .filter((sig): sig is string => !!sig)
-    const closure = Object.freeze([read.sig, ...held])
+    // A clip's record is among the pieces; a video's still goes with it. Its media goes after the row.
+    const { clips, stills } = journal.clips ? await clipsOf(journal, held, deps) : { clips: [], stills: [] }
+    const closure = Object.freeze([read.sig, ...held, ...stills])
+    const withClips = clips.length ? { clips: Object.freeze(clips) } : {}
 
     // A brought entry still as it came offers its maker's row.
     const makerAt = lastSig(layer[JOURNAL_ENTRY_SLOT])
@@ -207,7 +446,7 @@ export async function journalRowOfTile(route: readonly string[], deps: JournalOf
       const makerBytes = await localBytes(deps, makerAt, JOURNAL_ROW_LIMITS.bytes)
       const maker = makerBytes ? await parseJournalRow(makerBytes) : null
       if (maker?.ok && maker.row.journal === read.sig) {
-        return { ok: true, sig: maker.sig, bytes: makerBytes!, row: maker.row, closure, maker: true }
+        return { ok: true, sig: maker.sig, bytes: makerBytes!, row: maker.row, closure, maker: true, ...withClips }
       }
     }
 
@@ -219,7 +458,7 @@ export async function journalRowOfTile(route: readonly string[], deps: JournalOf
     const cover = photo ?? still?.picture
     const carried = still ? Object.freeze([...closure, still.sig, still.picture]) : closure
     const made = await makeJournalRow({ name: await rowNameOf(at, layer, deps), journal: read.sig, ...(cover ? { cover } : {}) })
-    return made.ok ? { ok: true, sig: made.sig, bytes: made.bytes, row: made.row, closure: carried, maker: false } : { ok: false }
+    return made.ok ? { ok: true, sig: made.sig, bytes: made.bytes, row: made.row, closure: carried, maker: false, ...withClips } : { ok: false }
   } catch { return { ok: false } }
 }
 
@@ -247,16 +486,33 @@ const COUNT_LABEL: PoolContribution['label'] = Object.freeze({
  * lit tile could not be read the members are not answered (it throws).
  */
 export function journalEntryContribution(deps: JournalOfferDeps = {}): PoolContribution {
-  let worked = new Map<string, { bytes: Uint8Array; closure: readonly string[] }>()
+  type Worked = { bytes: Uint8Array; closure: readonly string[]; clips: readonly JournalRowClip[] }
+  let worked = new Map<string, Worked>()
+  /** The members' media, each once: what a publish sends, and what it cannot. Measured where the store keeps it, never read. */
+  async function mediaOf(members: readonly string[]): Promise<{ goes: string[]; stays: string[] }> {
+    const goes = new Set<string>(), stays = new Set<string>()
+    for (const sig of members) {
+      for (const clip of worked.get(sig)?.clips ?? []) {
+        if (goes.has(clip.media) || stays.has(clip.media)) continue
+        const sendable = clip.bytes <= MEDIA_MAX_BYTES && await clipPartSize(deps, clip.media) === clip.bytes
+        if (sendable) goes.add(clip.media)
+        else stays.add(clip.media)
+      }
+    }
+    return { goes: [...goes], stays: [...stays] }
+  }
   return {
     meaning: JOURNAL_ENTRY_MEANING,
     label: COUNT_LABEL,
     membersOf: async routes => {
-      const made = await mapBounded(routes, ROUTES_AT_ONCE, route => journalRowOfTile(route, deps))
+      // What the home host lists is asked once for all the tiles, and only when one of them needs it.
+      let listing: Promise<readonly ListedJournalRow[] | null> | undefined
+      const asking: JournalOfferDeps = { ...deps, listed: () => listing ??= (deps.listed ? deps.listed() : liveListed(deps)).catch(() => null) }
+      const made = await mapBounded(routes, ROUTES_AT_ONCE, route => journalRowOfTile(route, asking))
       // A tile that holds no entry is left out. One that could not be read is not: its row may be in the pool now.
       if (made.some(row => !row || (!row.ok && row.unread))) throw new Error('a lit tile could not be read')
-      const next = new Map<string, { bytes: Uint8Array; closure: readonly string[] }>()
-      for (const row of made) if (row?.ok && !next.has(row.sig)) next.set(row.sig, { bytes: row.bytes, closure: row.closure })
+      const next = new Map<string, Worked>()
+      for (const row of made) if (row?.ok && !next.has(row.sig)) next.set(row.sig, { bytes: row.bytes, closure: row.closure, clips: row.clips ?? [] })
       worked = next
       return [...next.keys()]
     },
@@ -269,6 +525,12 @@ export function journalEntryContribution(deps: JournalOfferDeps = {}): PoolContr
       }
       return [...closure]
     },
+    // The media of the members' videos and voice notes, where this device holds it whole and a publish may send it.
+    extrasOf: async members => (await mediaOf(members)).goes,
+    // The media that cannot go from here: larger than a publish carries, or not held here whole. Said, never passed over.
+    staysOf: async members => (await mediaOf(members)).stays,
+    leftSaid: clipsLeftSaid,
+    stayedSaid: clipsStayedSaid,
   }
 }
 

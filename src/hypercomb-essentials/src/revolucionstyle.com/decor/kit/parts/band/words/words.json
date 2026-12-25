@@ -4,97 +4,181 @@
     "journal.band.short": "Band",
     "journal.band.hint": "A band slipped off a cigar and kept: the house's, or a maker's.",
     "journal.band.turn": "Turn the band over",
-    "journal.band.said": "Cigar band: {name}"
+    "journal.band.said": "Cigar band: {name}",
+    "journal.band.own.pick": "Use a photo of this cigar's band",
+    "journal.band.own.worn": "This cigar's own band",
+    "journal.band.own.change": "Choose another photo",
+    "journal.band.own.remove": "Take it off",
+    "journal.band.own.taking": "Putting it on…",
+    "journal.band.own.refused": "That picture could not be used."
   },
   "ja": {
     "journal.band.label": "シガーバンド",
     "journal.band.short": "バンド",
     "journal.band.hint": "シガーから外して取っておいたバンド。ハウスのものか、メーカーのものです。",
     "journal.band.turn": "バンドを裏返す",
-    "journal.band.said": "シガーバンド：{name}"
+    "journal.band.said": "シガーバンド：{name}",
+    "journal.band.own.pick": "このシガーのバンドの写真を使う",
+    "journal.band.own.worn": "このシガー自身のバンド",
+    "journal.band.own.change": "別の写真を選ぶ",
+    "journal.band.own.remove": "外す",
+    "journal.band.own.taking": "付けています…",
+    "journal.band.own.refused": "その写真は使えませんでした。"
   },
   "zh": {
     "journal.band.label": "一枚雪茄环标",
     "journal.band.short": "雪茄标",
     "journal.band.hint": "从雪茄上取下并留存的环标：本店的，或某个制造商的。",
     "journal.band.turn": "把环标翻过来",
-    "journal.band.said": "雪茄环标：{name}"
+    "journal.band.said": "雪茄环标：{name}",
+    "journal.band.own.pick": "使用这支雪茄环标的照片",
+    "journal.band.own.worn": "这支雪茄自己的环标",
+    "journal.band.own.change": "换一张照片",
+    "journal.band.own.remove": "取下",
+    "journal.band.own.taking": "正在戴上…",
+    "journal.band.own.refused": "这张图片无法使用。"
   },
   "es": {
     "journal.band.label": "una anilla de puro",
     "journal.band.short": "Anilla",
     "journal.band.hint": "Una anilla quitada de un puro y guardada: la de la casa o la de un fabricante.",
     "journal.band.turn": "Dar la vuelta a la anilla",
-    "journal.band.said": "Anilla de puro: {name}"
+    "journal.band.said": "Anilla de puro: {name}",
+    "journal.band.own.pick": "Usar una foto de la anilla de este puro",
+    "journal.band.own.worn": "La anilla de este puro",
+    "journal.band.own.change": "Elegir otra foto",
+    "journal.band.own.remove": "Quitarla",
+    "journal.band.own.taking": "Poniéndola…",
+    "journal.band.own.refused": "No se pudo usar esa imagen."
   },
   "ar": {
     "journal.band.label": "حلقة سيجار",
     "journal.band.short": "خاتم",
     "journal.band.hint": "حلقة نُزعت عن سيجار واحتُفظ بها: حلقة الدار أو حلقة أحد الصانعين.",
     "journal.band.turn": "اقلب الحلقة",
-    "journal.band.said": "حلقة سيجار: {name}"
+    "journal.band.said": "حلقة سيجار: {name}",
+    "journal.band.own.pick": "استخدم صورة لحلقة هذا السيجار",
+    "journal.band.own.worn": "حلقة هذا السيجار نفسه",
+    "journal.band.own.change": "اختر صورة أخرى",
+    "journal.band.own.remove": "انزعها",
+    "journal.band.own.taking": "جارٍ وضعها…",
+    "journal.band.own.refused": "تعذّر استخدام تلك الصورة."
   },
   "pt": {
     "journal.band.label": "uma anilha de charuto",
     "journal.band.short": "Anilha",
     "journal.band.hint": "Uma anilha tirada de um charuto e guardada: a da casa ou a de um fabricante.",
     "journal.band.turn": "Virar a anilha",
-    "journal.band.said": "Anilha de charuto: {name}"
+    "journal.band.said": "Anilha de charuto: {name}",
+    "journal.band.own.pick": "Usar uma foto da anilha deste charuto",
+    "journal.band.own.worn": "A anilha deste charuto",
+    "journal.band.own.change": "Escolher outra foto",
+    "journal.band.own.remove": "Tirar",
+    "journal.band.own.taking": "A colocar…",
+    "journal.band.own.refused": "Não foi possível usar essa imagem."
   },
   "fr": {
     "journal.band.label": "une bague de cigare",
     "journal.band.short": "Bague",
     "journal.band.hint": "Une bague ôtée d'un cigare et gardée : celle de la maison, ou celle d'un fabricant.",
     "journal.band.turn": "Retourner la bague",
-    "journal.band.said": "Bague de cigare : {name}"
+    "journal.band.said": "Bague de cigare : {name}",
+    "journal.band.own.pick": "Utiliser une photo de la bague de ce cigare",
+    "journal.band.own.worn": "La bague de ce cigare",
+    "journal.band.own.change": "Choisir une autre photo",
+    "journal.band.own.remove": "La retirer",
+    "journal.band.own.taking": "Mise en place…",
+    "journal.band.own.refused": "Cette image n’a pas pu être utilisée."
   },
   "de": {
     "journal.band.label": "eine Zigarrenbinde",
     "journal.band.short": "Bauchbinde",
     "journal.band.hint": "Eine von einer Zigarre abgezogene und aufbewahrte Binde: die des Hauses oder die eines Herstellers.",
     "journal.band.turn": "Die Binde umdrehen",
-    "journal.band.said": "Zigarrenbinde: {name}"
+    "journal.band.said": "Zigarrenbinde: {name}",
+    "journal.band.own.pick": "Ein Foto der Bauchbinde dieser Zigarre verwenden",
+    "journal.band.own.worn": "Die eigene Bauchbinde dieser Zigarre",
+    "journal.band.own.change": "Anderes Foto wählen",
+    "journal.band.own.remove": "Abnehmen",
+    "journal.band.own.taking": "Wird angelegt…",
+    "journal.band.own.refused": "Dieses Bild konnte nicht verwendet werden."
   },
   "ko": {
     "journal.band.label": "시가 밴드",
     "journal.band.short": "밴드",
     "journal.band.hint": "시가에서 벗겨 간직해 둔 밴드입니다. 하우스의 것이거나 제조사의 것입니다.",
     "journal.band.turn": "밴드 뒤집기",
-    "journal.band.said": "시가 밴드: {name}"
+    "journal.band.said": "시가 밴드: {name}",
+    "journal.band.own.pick": "이 시가 밴드의 사진 사용",
+    "journal.band.own.worn": "이 시가의 밴드",
+    "journal.band.own.change": "다른 사진 고르기",
+    "journal.band.own.remove": "벗기기",
+    "journal.band.own.taking": "씌우는 중…",
+    "journal.band.own.refused": "그 사진은 사용할 수 없습니다."
   },
   "ru": {
     "journal.band.label": "сигарное кольцо",
     "journal.band.short": "Бант",
     "journal.band.hint": "Кольцо, снятое с сигары и сохранённое: кольцо дома или кольцо производителя.",
     "journal.band.turn": "Перевернуть кольцо",
-    "journal.band.said": "Сигарное кольцо: {name}"
+    "journal.band.said": "Сигарное кольцо: {name}",
+    "journal.band.own.pick": "Взять фото банта этой сигары",
+    "journal.band.own.worn": "Бант этой сигары",
+    "journal.band.own.change": "Выбрать другое фото",
+    "journal.band.own.remove": "Снять",
+    "journal.band.own.taking": "Надеваем…",
+    "journal.band.own.refused": "Это изображение не подошло."
   },
   "hi": {
     "journal.band.label": "सिगार का बैंड",
     "journal.band.short": "बैंड",
     "journal.band.hint": "सिगार से उतारकर सँभाला गया बैंड: घर का, या किसी निर्माता का।",
     "journal.band.turn": "बैंड को पलटें",
-    "journal.band.said": "सिगार का बैंड: {name}"
+    "journal.band.said": "सिगार का बैंड: {name}",
+    "journal.band.own.pick": "इस सिगार के बैंड की फ़ोटो इस्तेमाल करें",
+    "journal.band.own.worn": "इस सिगार का अपना बैंड",
+    "journal.band.own.change": "दूसरी फ़ोटो चुनें",
+    "journal.band.own.remove": "उतारें",
+    "journal.band.own.taking": "लगाया जा रहा है…",
+    "journal.band.own.refused": "वह तस्वीर इस्तेमाल नहीं हो सकी।"
   },
   "id": {
     "journal.band.label": "sebuah cincin cerutu",
     "journal.band.short": "Cincin",
     "journal.band.hint": "Cincin yang dilepas dari cerutu lalu disimpan: milik rumah, atau milik seorang pembuat.",
     "journal.band.turn": "Balikkan cincinnya",
-    "journal.band.said": "Cincin cerutu: {name}"
+    "journal.band.said": "Cincin cerutu: {name}",
+    "journal.band.own.pick": "Pakai foto cincin cerutu ini",
+    "journal.band.own.worn": "Cincin cerutu ini sendiri",
+    "journal.band.own.change": "Pilih foto lain",
+    "journal.band.own.remove": "Lepaskan",
+    "journal.band.own.taking": "Memasang…",
+    "journal.band.own.refused": "Gambar itu tidak dapat dipakai."
   },
   "tr": {
     "journal.band.label": "bir puro bandı",
     "journal.band.short": "Yüzük",
     "journal.band.hint": "Bir purodan çıkarılıp saklanan bant: evin ya da bir üreticinin.",
     "journal.band.turn": "Bandı ters çevir",
-    "journal.band.said": "Puro bandı: {name}"
+    "journal.band.said": "Puro bandı: {name}",
+    "journal.band.own.pick": "Bu puronun yüzüğünün fotoğrafını kullan",
+    "journal.band.own.worn": "Bu puronun kendi yüzüğü",
+    "journal.band.own.change": "Başka bir fotoğraf seç",
+    "journal.band.own.remove": "Çıkar",
+    "journal.band.own.taking": "Takılıyor…",
+    "journal.band.own.refused": "O resim kullanılamadı."
   },
   "it": {
     "journal.band.label": "un anello da sigaro",
     "journal.band.short": "Fascetta",
     "journal.band.hint": "Un anello sfilato da un sigaro e conservato: quello della casa o quello di un produttore.",
     "journal.band.turn": "Girare l'anello",
-    "journal.band.said": "Anello da sigaro: {name}"
+    "journal.band.said": "Anello da sigaro: {name}",
+    "journal.band.own.pick": "Usa una foto della fascetta di questo sigaro",
+    "journal.band.own.worn": "La fascetta di questo sigaro",
+    "journal.band.own.change": "Scegli un’altra foto",
+    "journal.band.own.remove": "Toglila",
+    "journal.band.own.taking": "La sto mettendo…",
+    "journal.band.own.refused": "Non è stato possibile usare quell’immagine."
   }
 }

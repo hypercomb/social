@@ -22,6 +22,14 @@
 // through the store; then they are put in order by the smoke's own time. A
 // sheet that cannot be read is passed over, never mended.
 //
+// EXCEPT ONE WRITTEN BY A NEWER VERSION OF THE JOURNAL. An entry this build
+// refuses for its version, or for a field it does not know (a clip, on a
+// build from before clips), is still the participant's entry: passed over, it
+// would be a journal with an entry missing. A reader that asks for them
+// (`SheafAsk.newer`, the list of the participant's entries) is given it as a
+// sheet marked `newer`, by its tile and the day in its name, with nothing
+// read from it. The sheaf itself does not ask: it shows sheets to be read.
+//
 // THE CIGAR'S NAME comes from the catalog, else from the record the entry
 // names, which is content named by a signature: the scene lends it
 // (`DecorScene.resource`), and the store is asked only where no scene hosts
@@ -72,6 +80,8 @@ export interface SheafSheet {
   readonly text: string
   /** False when the entry names words this hive does not hold (yet). */
   readonly wordsHeld: boolean
+  /** This build cannot read it: it was written by a newer version of the journal. Its time is the day in its name; nothing else was read. */
+  readonly newer?: true
 }
 
 /** What the sheaf shows: the sheets read, in the order asked, and how many
@@ -85,6 +95,8 @@ export interface SheafRead {
 export interface SheafAsk {
   readonly order: 'newest' | 'oldest'
   readonly shown: number
+  /** Also the entries this build cannot read because a newer version of the journal wrote them, each marked `newer`. */
+  readonly newer?: boolean
 }
 
 /** Where the sheaf's sheets come from. */
@@ -182,6 +194,17 @@ export function nameDay(name: string): number {
   return found ? Number(found[1]) * 10000 + Number(found[2]) * 100 + Number(found[3]) : 0
 }
 
+/** The refusals that mean "written by a newer version": the format's number, or a field this build does not know. */
+const NEWER: ReadonlySet<string> = new Set(['version', 'unknownField'])
+
+/** The day an entry's name carries, as its noon in seconds since 1970; 0 when it carries none. */
+function nameWhen(name: string): number {
+  const day = nameDay(name)
+  if (!day) return 0
+  const at = Date.UTC(Math.floor(day / 10000), Math.floor(day / 100) % 100 - 1, day % 100, 12) / 1000
+  return Number.isFinite(at) ? at : 0
+}
+
 /** The cigar as a sheet says it: brand, line and vitola as written, else as the record folds them. */
 export function cigarSaid(found: Pick<CatalogCigar, 'record' | 'written'> | null | undefined): string {
   if (!found) return ''
@@ -243,6 +266,10 @@ export async function readSheaf(hive: SheafHive, ask: SheafAsk, known: Map<strin
       const segments = [...home, child.name]
       let read: EntryRead
       try { read = await store.read(segments) } catch { continue }
+      if (ask.newer && read.from === 'unread' && NEWER.has(read.refusal.code)) {
+        sheets.push({ segments, sig: read.sig ?? '', when: nameWhen(child.name), cigar: '', text: '', wordsHeld: false, newer: true })
+        continue
+      }
       if (read.from !== 'journal') continue
       sheets.push({
         segments,
@@ -264,7 +291,7 @@ export async function readSheaf(hive: SheafHive, ask: SheafAsk, known: Map<strin
 export function hiveSheaf(hive: SheafHive = liveSheafHive()): SheafSource {
   const known = new Map<string, string>()
   const last = new Map<string, SheafRead>()
-  const keyOf = (ask: SheafAsk): string => `${standing(hive.here()).join('/')}|${ask.order}|${ask.shown}`
+  const keyOf = (ask: SheafAsk): string => `${standing(hive.here()).join('/')}|${ask.order}|${ask.shown}${ask.newer ? '|newer' : ''}`
   return {
     held: ask => last.get(keyOf(ask)) ?? null,
     read: async ask => {

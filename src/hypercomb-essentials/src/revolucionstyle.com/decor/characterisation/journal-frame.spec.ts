@@ -374,14 +374,15 @@ describe('the surface', () => {
     expect(world.host?.querySelector('.hc-journal-scene-choices')).not.toBeNull()
     look()
 
-    // Today's hundred and fifty-two rules, counting each selector of a list,
+    // Today's hundred and fifty-three rules, counting each selector of a list,
     // each rule inside an @media and each keyframe stop: re-cut after Wave 3
     // (the picker's answers are the kit's cards, W3-R04; the wall's row is
     // the one wall card under its band, W3-R12; the drawer's pull is pushed
     // in by a tap, MS2 defect 4), and again for the answers as rows of a list
     // and the writing box's rail and offered rows (D-45), and for the ruler
-    // under an answer that comes in stops (D-56).
-    expect(Object.keys(rules(TODAY_CSS))).toHaveLength(152)
+    // under an answer that comes in stops (D-56), and for the Thirds button
+    // on the writing box's rail, drawn only where a room gives its word (D-55).
+    expect(Object.keys(rules(TODAY_CSS))).toHaveLength(153)
     expect(seen(moments)).toEqual(rules(TODAY_CSS))
   })
 })
@@ -664,6 +665,7 @@ const TODAY_CSS = `
 #hc-journal-scene-host .hc-journal-writing-rail button span{display:block;max-width:100%;overflow-wrap:anywhere;line-height:1.15}
 #hc-journal-scene-host .hc-journal-writing-rail .hc-journal-writing-rail-foot{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:0.25rem;padding-top:0.25rem;border-top:0.0625rem solid var(--journal-sunk)}
 #hc-journal-scene-host .hc-journal-writing-rail .hc-journal-writing-rail-foot button{font:400 1rem/1.55 "Source Serif 4","Iowan Old Style",Georgia,serif;background:var(--journal-sunk)}
+#hc-journal-scene-host .hc-journal-writing-rail .hc-journal-writing-rail-foot .hc-journal-writing-rail-thirds{grid-column:1 / -1;padding-inline:0.75rem}
 #hc-journal-scene-host .hc-journal-writing-rail .hc-journal-writing-rail-foot .hc-journal-writing-rail-done{grid-column:1 / -1;background:var(--journal-ink-loud);color:var(--journal-plate);font:600 0.8125rem/1.25 Inter,"Segoe UI Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
 #hc-journal-scene-host .hc-journal-writing-rail .hc-journal-writing-rail-foot .hc-journal-writing-rail-done:hover,#hc-journal-scene-host .hc-journal-writing-rail .hc-journal-writing-rail-foot .hc-journal-writing-rail-done:active{background:var(--journal-ink-plain);color:var(--journal-plate)}
 #hc-journal-scene-host .hc-journal-writing-offers{position:absolute;z-index:5;inset-inline:calc(var(--hc-writing-rail,4.75rem) + 0.5rem) 0.5rem;bottom:0;max-width:24rem;box-sizing:border-box;display:flex;flex-direction:column;margin:0;padding:0;max-height:45%;overflow-y:auto;overscroll-behavior:contain;background:var(--journal-plate);border:0.0625rem solid var(--journal-sunk);border-radius:var(--hc-radius-card,0.1875rem);filter:drop-shadow(0 0.25rem 0.5rem rgba(49,36,26,0.22))}

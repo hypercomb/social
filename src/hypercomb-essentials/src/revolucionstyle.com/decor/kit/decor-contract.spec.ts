@@ -1,10 +1,17 @@
 // revolucionstyle.com/decor/kit/decor-contract.spec.ts
 //
-// The artifact contract, version 5 (decor.ts, scene.ts), held to:
+// The artifact contract, version 6 (decor.ts, scene.ts), held to:
 //
 //   - version 1 is still inside it, under its old names, but for the one
 //     name version 3 retired (`JOURNAL_TRAITS`), and whatever conformed to
-//     version 2, 3 or 4 conforms to version 5 as it is;
+//     version 2, 3, 4 or 5 conforms to version 6 as it is;
+//   - what version 6 added (the one look): an aspect may picture its answers
+//     (`DecorAspect.pictures`, `AnswerPictures`), asked with an
+//     `AnswerPictureAsk`: whether an answer has a picture, the shipped
+//     picture's signature, what the entry's own is painted from and the
+//     painting as work spread over frames. Optional: an aspect without
+//     pictures is an aspect still. Conformance holds pictures that are
+//     offered to being a way to ask (`isAnswerPictures`) and paints nothing;
 //   - what version 5 added (W3-R01, seats): an artifact may lend places on
 //     itself (`DecorInstance.seats`, `DecorSeat`), say what each takes
 //     (`seatTakes`), ask for a seat's guest itself (`asks`), and be told a
@@ -44,16 +51,20 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import type * as P from '@pixi/3d'
 import { LOOK, lookWith, type Hex, type Look, type LookToken, type Tier } from '../look/journal-look.js'
+import type { PaintCanvas } from './canvas-texture.js'
 import * as kit from './decor.js'
 import {
   DECOR_ANCHORS, DECOR_CONTRACT_VERSION, DECOR_DEPTH_LIMIT, DECOR_ROLES, DECOR_SETTINGS_SLOT,
   DECOR_SETTINGS_SLOT_DECLARATION, DECOR_SHELF, DecorRegistry,
-  conformDecor, conformSetting, decorDefaults, decorProps, decorRole, decorWords, isDecorModule,
-  type DecorAct, type DecorAnchors, type DecorArtifact, type DecorArtifactV2, type DecorAsk, type DecorContext, type DecorFixture,
+  conformDecor, conformSetting, decorDefaults, decorProps, decorRole, decorWords, isAnswerPictures, isDecorModule,
+  type AnswerPictureAsk, type AnswerPictures,
+  type DecorAct, type DecorAnchors, type DecorArtifact, type DecorArtifactV2, type DecorAsk, type DecorAspect, type DecorContext, type DecorFixture,
   type DecorInstance, type DecorPoint, type DecorPropsOf, type DecorPropsSchema, type DecorRole, type DecorSeat,
-  type DecorSetting, type DecorSettingFixture, type DecorSettingsDocument, type DecorSettingsRead,
+  type DecorSetting, type DecorSettingFixture, type DecorSettingsDocument, type DecorSettingsRead, type DecorValue,
 } from './decor.js'
 import type { DecorScene } from './scene.js'
+import { spend, whole, type Spread } from './spread.js'
+import { sourceSignature, type DecorSource } from './texture-cache.js'
 
 // Nothing here is drawn, so the lent libraries are never touched.
 const lent = { pixi: {}, p3d: {} } as unknown as DecorContext
@@ -184,7 +195,7 @@ const without = (name: string): DecorSetting => {
 
 describe('the contract keeps version 1', () => {
   it('says which version it is', () => {
-    expect(DECOR_CONTRACT_VERSION).toBe(5)
+    expect(DECOR_CONTRACT_VERSION).toBe(6)
     expect(DECOR_DEPTH_LIMIT).toBe(2)
   })
 
@@ -1657,8 +1668,8 @@ describe('version 5: seats (W3-R01)', () => {
   const seat = (change: Record<string, unknown>): unknown[] => [{ name: 'place', at: at(0, 0), room: { x: 1, y: 1 }, ...change }]
   const said = (what: string): string => `tray: fixture "as it comes": its seat "place" ${what}`
 
-  it('is version 5: every addition is optional, so what conformed to version 4 conforms as it is', () => {
-    expect(DECOR_CONTRACT_VERSION).toBe(5)
+  it('added only what is optional, so what conformed to version 4 conforms as it is', () => {
+    expect(DECOR_CONTRACT_VERSION).toBeGreaterThanOrEqual(5)
     // The pen offers no seat, takes no notice of one, and is an artifact still.
     expect(conformDecor(pen, PEN_FIXTURES, { context: lent })).toEqual([])
     expect(conformSetting(room, ROOM_FIXTURES)).toEqual([])
@@ -1772,5 +1783,126 @@ describe('version 5: seats (W3-R01)', () => {
       { name: 'place', at: at(0, 0), room: { x: 1, y: 1 }, right: at(1, 0), up: at(1, 0) }, { name: 'place', at: at(0, 0), room: { x: 1, y: 1 }, roles: ['holder'] }]) {
       expect(kit.isDecorSeat(not), JSON.stringify(not)).toBe(false)
     }
+  })
+})
+
+// ── version 6: an answer's own picture (the one look) ─────────────────
+
+describe('version 6: the pictures of an aspect\'s answers', () => {
+  /** A canvas nothing is drawn on, and what was asked of it. */
+  const painted = (ask: AnswerPictureAsk): PaintCanvas =>
+    ({ canvas: { width: ask.width, height: ask.height }, ctx: {} }) as unknown as PaintCanvas
+  /** Pictures as an artifact offers them: two answers with a row, one of
+   *  them shipped, each painted a row of the canvas at a step. */
+  const ROWS: Readonly<Record<string, { readonly still: string | null; readonly rough: number }>> = {
+    'oily': { still: SIG, rough: 0.4 },
+    'dry': { still: null, rough: 0.56 },
+  }
+  const steps = { taken: 0 }
+  const pictures: AnswerPictures = {
+    has: (id, like) => Object.hasOwn(ROWS, id) || (like !== undefined && Object.hasOwn(ROWS, like)),
+    still: id => (Object.hasOwn(ROWS, id) ? ROWS[id]!.still : null),
+    source: ask => ({
+      painter: 'spec.answer', version: 1, row: ROWS[Object.hasOwn(ROWS, ask.id) ? ask.id : ask.like ?? '']?.rough ?? null,
+      seed: ask.seed, width: ask.width, height: ask.height, ink: ask.look.inkLoud, told: ask.read?.('wrapper').map(String) ?? [],
+    }),
+    *paint(ask) {
+      for (let row = 0; row < 3; row++) { steps.taken++; yield }
+      return painted(ask)
+    },
+  }
+  const ask = (change: Partial<AnswerPictureAsk> = {}): AnswerPictureAsk => ({ id: 'oily', seed: 7, width: 92, height: 46, look: LOOK, ...change })
+  /** A seal whose aspect offers these as its pictures. */
+  const pictured = (offered: unknown): DecorArtifact => ({
+    ...pen,
+    name: 'finish',
+    role: 'seal',
+    aspect: { part: 'Finish', choices: () => [{ label: 'Oily', id: 'oily' }], pictures: offered },
+  }) as unknown as DecorArtifact
+
+  it('is version 6: the one addition is optional, so what conformed to version 5 conforms as it is', () => {
+    expect(DECOR_CONTRACT_VERSION).toBe(6)
+    expect(conformDecor(pen, PEN_FIXTURES, { context: lent })).toEqual([])
+    expect(conformSetting(room, ROOM_FIXTURES)).toEqual([])
+    // An aspect that pictures nothing is an aspect, as every one was.
+    expectTypeOf<{ part: string; choices(): readonly kit.DecorChoice[] }>().toMatchTypeOf<DecorAspect>()
+    expectTypeOf<DecorAspect['pictures']>().toEqualTypeOf<AnswerPictures | undefined>()
+    expect(conformDecor(pictured(undefined), PEN_FIXTURES as never, { context: lent })).toEqual([])
+    expect(kit).toHaveProperty('isAnswerPictures')
+  })
+
+  it('types the ask and the four ways to ask', () => {
+    // Which answer, whose entry, how much room, in which look: the rest may be left out.
+    expectTypeOf<{ id: string; seed: number; width: number; height: number; look: Look }>().toMatchTypeOf<AnswerPictureAsk>()
+    expectTypeOf<AnswerPictureAsk['like']>().toEqualTypeOf<string | undefined>()
+    expectTypeOf<AnswerPictureAsk['read']>().toEqualTypeOf<((word: string) => readonly DecorValue[]) | undefined>()
+    expectTypeOf<AnswerPictures['has']>().toEqualTypeOf<(id: string, like?: string) => boolean>()
+    expectTypeOf<AnswerPictures['still']>().toEqualTypeOf<(id: string) => string | null>()
+    expectTypeOf<AnswerPictures['source']>().toEqualTypeOf<(ask: AnswerPictureAsk) => DecorSource>()
+    expectTypeOf<AnswerPictures['paint']>().toEqualTypeOf<(ask: AnswerPictureAsk) => Spread<PaintCanvas>>()
+    // A scene's draft is what an ask reads the entry by.
+    expectTypeOf<DecorScene['draft']['read']>().toMatchTypeOf<NonNullable<AnswerPictureAsk['read']>>()
+  })
+
+  it('takes an artifact whose aspect pictures its answers, and paints nothing to check it', () => {
+    steps.taken = 0
+    expect(conformDecor(pictured(pictures), PEN_FIXTURES as never, { context: lent })).toEqual([])
+    expect(conformDecor(pictured(pictures), PEN_FIXTURES as never)).toEqual([])
+    expect(steps.taken).toBe(0)
+  })
+
+  it('refuses pictures that are not a way to picture an answer', () => {
+    const said = "finish: its aspect's pictures are not a way to picture an answer"
+    const { paint: _paint, ...unpainted } = pictures
+    for (const not of [null, 'leaf.webp', [], {}, unpainted, { ...pictures, still: SIG }, { ...pictures, has: true }]) {
+      expect(conformDecor(pictured(not), PEN_FIXTURES as never), JSON.stringify(not)).toContain(said)
+      expect(isAnswerPictures(not), JSON.stringify(not)).toBe(false)
+    }
+    expect(isAnswerPictures(pictures)).toBe(true)
+    expect(isAnswerPictures(undefined)).toBe(false)
+  })
+
+  it('says whether an answer has a picture, by its own row or the one it is said to be like', () => {
+    expect(pictures.has('oily')).toBe(true)
+    expect(pictures.has('waxed')).toBe(false)
+    // An answer someone added, said to be like a shipped one.
+    expect(pictures.has('waxed', 'dry')).toBe(true)
+    expect(pictures.has('waxed', 'glazed')).toBe(false)
+    // The shipped picture is a signature or nothing: never bytes, never a name.
+    expect(pictures.still('oily')).toBe(SIG)
+    expect(pictures.still('dry')).toBeNull()
+    expect(pictures.still('waxed')).toBeNull()
+  })
+
+  it('keys the painted picture by everything it is painted from: the same ask is the same, another entry is another', () => {
+    const one = sourceSignature(pictures.source(ask()))
+    expect(sourceSignature(pictures.source(ask()))).toBe(one)
+    expect(sourceSignature(pictures.source(ask({ seed: 8 })))).not.toBe(one)
+    expect(sourceSignature(pictures.source(ask({ width: 160, height: 80 })))).not.toBe(one)
+    expect(sourceSignature(pictures.source(ask({ id: 'dry' })))).not.toBe(one)
+    // The look it is shown in is part of it: another room's ink is another picture.
+    expect(sourceSignature(pictures.source(ask({ look: lookWith({ inkLoud: TINT }) })))).not.toBe(one)
+    // So is what else the entry holds, where the picture takes it on.
+    expect(sourceSignature(pictures.source(ask({ read: () => ['maduro'] })))).not.toBe(one)
+    // An added answer is its neighbour's row under its own seed: a neighbour, never a copy.
+    expect(sourceSignature(pictures.source(ask({ id: 'waxed', like: 'dry', seed: 9 }))))
+      .not.toBe(sourceSignature(pictures.source(ask({ id: 'dry', seed: 7 }))))
+  })
+
+  it('paints as work that can be put down: whole where nobody waits, a step at a time where somebody looks', () => {
+    steps.taken = 0
+    const made = whole(pictures.paint(ask()))
+    expect(made.canvas.width).toBe(92)
+    expect(steps.taken).toBe(3)
+    // A clock that runs out at once: one step each time, and the picture on the last.
+    steps.taken = 0
+    const work = pictures.paint(ask({ width: 160, height: 80 }))
+    let tick = 0
+    const clock = (): number => tick++
+    const turns: (ReturnType<typeof spend<PaintCanvas>>)[] = []
+    for (let turn = 0; turn < 4; turn++) turns.push(spend(work, 0, clock))
+    expect(turns.slice(0, 3)).toEqual([null, null, null])
+    expect(turns[3]?.made.canvas.height).toBe(80)
+    expect(steps.taken).toBe(3)
   })
 })

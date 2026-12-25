@@ -1,0 +1,13 @@
+{
+  "recipes": {
+    "hive": { "gilt": 1, "fine": 0.25, "floor": 0.01, "reach": 0.05, "soft": 1.1, "depth": 4.2, "foil": 1 },
+    "second": { "gilt": 0.6, "fine": 0.7, "floor": 0.01, "reach": 0.09, "soft": 1, "depth": 3.6, "foil": 0.35 },
+    "maker": { "gilt": 1, "fine": 0.7, "floor": 0.01, "reach": 0.06, "soft": 0.9, "depth": 5.5, "foil": 1 },
+    "own": { "gilt": 0.85, "fine": 0.55, "floor": 0.04, "reach": 0.045, "soft": 1.3, "depth": 5, "foil": 0.9 }
+  },
+  "seam": { "at": 0.035, "ramp": 0.03, "lift": 0.55, "line": 0.3, "shade": 0.16 },
+  "foil": { "rough": 0.36, "metal": 0.8, "paper": 0.92 },
+  "maps": { "small": { "normal": 2.5, "foil": 8 }, "fine": { "normal": 1, "foil": 2 } },
+  "paper": { "lift": 0.052, "shoulder": 0.03 },
+  "own": { "tall": { "least": 0.8, "most": 2.5 }, "edge": 0.025, "feather": 0.04, "most": 1536 }
+}

@@ -23,6 +23,12 @@
 // one of the nine shades) is left out, and the cigar keeps what it showed.
 // Where nothing is chosen the cigar is as its tile's settings say.
 //
+// THE LEAF IT WEARS (`CigarTold.wrap`) is the wrapper the page tells, at the
+// stop it is told at, wherever that is the shade the cigar is shown in. Where
+// the record names another wrapper, or the page's words name a shade and no
+// answer the journal offers (`Maduro San Andrés`), it is that shade's own
+// leaf, plainly. Nobody saying a wrapper, it wears none: the plain cigar.
+//
 // The record arrives when it arrives. Nothing waits for it: the cigar shows
 // what it already knows, and is set again when the record comes. A record
 // that comes for a cigar no longer chosen is dropped, whenever it comes: it
@@ -34,11 +40,11 @@ import { parseCigarRecord } from '../../../cigar/cigar-record.js'
 import { foldValue } from '../../../cigar/cigar-words.js'
 import { ratingDraftWord, ratingRows } from '../../../journal/marks/rating-marks.js'
 import { HOUSE_BAND_WORD, HOUSE_NAME } from '../../kit/parts/band/band.js'
-import { CIGAR_TOLD_WORDS, CIGAR_WHEN_WORD, cigarTold, isMarkWord, type CigarTold } from './cigar-told.js'
+import { CIGAR_BANDS_OFF_WORD, CIGAR_BURNT_WORD, CIGAR_TOLD_WORDS, CIGAR_WHEN_WORD, CIGAR_WRAPPER_WORD, cigarTold, cigarWrap, isMarkWord, type CigarTold } from './cigar-told.js'
 import { shadeOf as formShade, vitolaOf as formVitola, type CigarShade, type CigarVitola } from '../../../cigar/cigar-form.js'
 
 /** The words the cigar reads the entry by. */
-export const CIGAR_CHOSEN_WORDS = Object.freeze({ cigar: 'cigar', vitola: 'vitola', wrapper: 'wrapper' } as const)
+export const CIGAR_CHOSEN_WORDS = Object.freeze({ cigar: 'cigar', vitola: 'vitola', wrapper: CIGAR_WRAPPER_WORD } as const)
 /** The word a maker's name is said under. */
 export const BRAND_WORD = 'brand'
 
@@ -61,7 +67,7 @@ function makerOf(said: string | undefined, recorded: string | undefined): string
 }
 
 /** Every word that changes the cigar, but for the marks. */
-const WATCHED: ReadonlySet<string> = new Set([...Object.values(CIGAR_CHOSEN_WORDS), BRAND_WORD, CIGAR_WHEN_WORD, ...CIGAR_TOLD_WORDS])
+const WATCHED: ReadonlySet<string> = new Set([...Object.values(CIGAR_CHOSEN_WORDS), BRAND_WORD, CIGAR_WHEN_WORD, CIGAR_BURNT_WORD, CIGAR_BANDS_OFF_WORD, ...CIGAR_TOLD_WORDS])
 
 const SIGNATURE = /^[0-9a-f]{64}$/
 
@@ -110,11 +116,16 @@ export function followChosenCigar(scene: DecorScene | undefined, show: (chosen: 
     if (gone) return
     const sig = lastText(draft.read(CIGAR_CHOSEN_WORDS.cigar))
     const fromRecord = record && record.sig === sig ? record.chosen : {}
-    const vitola = vitolaOf(lastText(draft.read(CIGAR_CHOSEN_WORDS.vitola)))
-    const shade = shadeOf(lastText(draft.read(CIGAR_CHOSEN_WORDS.wrapper)))
-    const chosen: CigarChosen = { ...(vitola ? { vitola } : {}), ...(shade ? { shade } : {}), ...fromRecord }
     const maker = makerOf(lastText(draft.read(BRAND_WORD)), record && record.sig === sig ? record.brand : undefined)
-    const told = cigarTold(asked => draft.read(asked), [...marks], maker)
+    const read = cigarTold(asked => draft.read(asked), [...marks], maker)
+    const vitola = vitolaOf(lastText(draft.read(CIGAR_CHOSEN_WORDS.vitola)))
+    // A wrapper answered in words the form does not read is the shade its answer is.
+    const shade = shadeOf(lastText(draft.read(CIGAR_CHOSEN_WORDS.wrapper))) ?? shadeOf(read.wrap?.of)
+    const chosen: CigarChosen = { ...(vitola ? { vitola } : {}), ...(shade ? { shade } : {}), ...fromRecord }
+    // The leaf is the shade's it is shown in: the page's own stop of it, else that shade plainly.
+    const told = chosen.shade && read.wrap?.of !== chosen.shade
+      ? Object.freeze({ ...read, wrap: cigarWrap(chosen.shade, draft.read(CIGAR_WHEN_WORD).at(-1)) })
+      : read
     const said = JSON.stringify([chosen, told])
     if (said === last) return
     last = said

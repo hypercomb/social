@@ -1,0 +1,16 @@
+{
+  "kind": "answer-pictures",
+  "word": "timepiece",
+  "about": "A burn time is drawn as the watch, its hand at the minute. An answer of your own that says its minutes sets the watch.",
+  "draws": "watch",
+  "room": [198, 58],
+  "reads": "minutes",
+  "rows": {
+    "burn-30": { "minutes": 30 },
+    "burn-45": { "minutes": 45 },
+    "burn-60": { "minutes": 60 },
+    "burn-75": { "minutes": 75 },
+    "burn-90": { "minutes": 90 },
+    "burn-120": { "minutes": 120 }
+  }
+}

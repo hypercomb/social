@@ -606,6 +606,33 @@ describe('its pace', () => {
   })
 })
 
+describe('how densely it draws', () => {
+  it('draws at up to what it is asked while that is said, never more than the device has, and as its tier draws once it is taken back', () => {
+    const w = world()
+    const stage = w.mount([w.artifact('cigar')])
+    const sized: unknown[][] = []
+    w.apps[0]!.renderer.resize = (...how: unknown[]): void => { sized.push(how) }
+    vi.stubGlobal('devicePixelRatio', 3)
+    try {
+      stage.sharp(3)
+      expect(sized.at(-1)![2]).toBe(3)
+      // The same again asks for nothing.
+      const asked = sized.length
+      stage.sharp(3)
+      expect(sized).toHaveLength(asked)
+      // More than the device has is the device's own.
+      stage.sharp(8)
+      expect(sized.at(-1)![2]).toBe(3)
+      vi.stubGlobal('devicePixelRatio', 2)
+      stage.sharp(2.5)
+      expect(sized.at(-1)![2]).toBe(2)
+      // Taken back: what its tier draws at (the top tier here, two), never more than the device has.
+      stage.sharp(null)
+      expect(sized.at(-1)![2]).toBe(2)
+    } finally { vi.unstubAllGlobals() }
+  })
+})
+
 describe('letting go', () => {
   it('lets go of every artifact and the application once, and hears nothing after', () => {
     const w = world()
@@ -861,5 +888,83 @@ describe('facing a word (D-57)', () => {
     run(1)
     const at = seen(places['foot']!.at)
     expect([at.x, at.y, at.pixels]).toEqual([expect.closeTo(500, 1), expect.closeTo(150, 1), expect.closeTo(160, 1)])
+  })
+
+  // A frame whose room is another shape than the places were written for
+  // hands over a place of its own (the journal screen's viewport, D-59).
+  const LOW = { x: 0, y: 0, width: 390, height: 152 }
+
+  it('is turned to a place handed over instead of its own for the word, by the same move', () => {
+    const { stage, places, run, seen, tilt, turn, w } = faced()
+    const mine: DecorPlace = { at: { x: 4, y: 0, z: 0 }, turn: { yaw: 2.6, pitch: 0.1 }, across: 13 }
+    expect(stage.face('cigar', 'foot', LOW, mine)).toBe(true)
+    run(3)
+    const at = seen(mine.at)
+    expect([at.x, at.y]).toEqual([expect.closeTo(195, 1), expect.closeTo(76, 1)])
+    expect(at.pixels).toBeCloseTo(390 / 13, 2)
+    expect(tilt.rotation.x).toBeCloseTo(0.1, 4)
+    expect(-turn.rotation.y).toBeCloseTo(2.6, 4)
+    // Its own place for the word is not what it is drawn by: that asks for 4 across, not 13.
+    expect(seen(places['foot']!.at).pixels).toBeLessThan(390 / 12)
+    // A word it has no place for is a place all the same when one is handed over.
+    expect(stage.face('cigar', 'whole', LOW, { ...mine, at: { x: 0, y: 0, z: 0 } })).toBe(true)
+    run(3)
+    expect(seen({ x: 0, y: 0, z: 0 }).x).toBeCloseTo(195, 1)
+    // The same surface and the same artifact all along.
+    expect(w.live).toBe(1)
+    expect(w.made.filter(one => one.name === 'cigar')).toHaveLength(1)
+  })
+
+  it('follows a handed place that changes under the same word, and goes back to its own when none is handed', () => {
+    const { stage, places, run, seen } = faced()
+    const mine: DecorPlace = { at: { x: 1, y: 0, z: 0 }, turn: { yaw: 0.3, pitch: 0.12 }, across: 10 }
+    stage.face('cigar', 'foot', LOW, mine)
+    run(2)
+    stage.face('cigar', 'foot', LOW, { ...mine, at: { x: -2, y: 0, z: 0 }, across: 6.5, turn: { yaw: 0.5, pitch: 0.12 } })
+    run(2)
+    const moved = seen({ x: -2, y: 0, z: 0 })
+    expect([moved.x, moved.y, moved.pixels]).toEqual([expect.closeTo(195, 1), expect.closeTo(76, 1), expect.closeTo(60, 1)])
+    stage.face('cigar', 'foot', LOW)
+    run(2)
+    const own = seen(places['foot']!.at)
+    expect([own.x, own.pixels]).toEqual([expect.closeTo(195, 1), expect.closeTo(390 / 4, 1)])
+  })
+
+  it('is there at once when asked to be, and back at once the same way', () => {
+    const { stage, run, seen } = faced()
+    const mine: DecorPlace = { at: { x: 0, y: 0, z: 0 }, turn: { yaw: 0.2, pitch: 0.05 }, across: 13 }
+    stage.face('cigar', 'whole', LOW, mine, true)
+    run(0.016)
+    const there = seen(mine.at)
+    expect([there.x, there.y, there.pixels]).toEqual([expect.closeTo(195, 1), expect.closeTo(76, 1), expect.closeTo(30, 1)])
+    // On its way to another word, the same word asked for at once ends the way.
+    stage.face('cigar', 'foot', LOW, { ...mine, at: { x: 4, y: 0, z: 0 }, across: 5 })
+    run(0.016)
+    stage.face('cigar', 'foot', LOW, { ...mine, at: { x: 4, y: 0, z: 0 }, across: 5 }, true)
+    run(0.016)
+    expect(seen({ x: 4, y: 0, z: 0 }).pixels).toBeCloseTo(78, 1)
+    stage.face('cigar', null, undefined, null, true)
+    run(0.016)
+    expect(seen({ x: 0, y: 0, z: 0 }).x).toBeCloseTo(700, 0)
+  })
+
+  it('says how an artifact lies: its room, its rest, its places, and its own measure where it tells one', () => {
+    const { stage, places } = faced()
+    const lies = stage.lies('cigar')!
+    expect(lies.extent).toEqual({ x: 14, y: 2.4, z: 2 })
+    expect(lies.rest).toEqual({ yaw: 0.2, pitch: 0.05 })
+    expect(lies.places).toBe(places)
+    expect(lies.measure).toBeUndefined()
+    // One whose instance tells its measure has it passed on as it is, read each time.
+    const w = world()
+    const plain = w.artifact('long', { extent: { x: 14, y: 2.4, z: 2 } })
+    const measure = { head: -7, end: 7 }
+    const told = w.mount([{ ...plain, make: (context, props) => Object.defineProperty(plain.make(context, props), 'measure', { get: () => ({ ...measure }) }) }], { framing: 'band' })
+    expect(told.lies('long')!.measure).toEqual({ head: -7, end: 7 })
+    measure.end = 5
+    expect(told.lies('long')!.measure).toEqual({ head: -7, end: 5 })
+    // One that says nothing of itself faces the front and offers no place.
+    expect(stage.lies('bare')).toMatchObject({ rest: { yaw: 0, pitch: 0 }, places: {} })
+    expect(stage.lies('nobody')).toBeNull()
   })
 })

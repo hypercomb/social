@@ -243,6 +243,26 @@ describe('the entry in progress', () => {
     expect(draft.read('vitola')).toEqual([])
   })
 
+  it('holds exactly what it is told under a word, and tells whoever reads the entry: the one band it wears, or none', async () => {
+    const { setup } = await lentAt(['band-journal'], ['cigar'])
+    const draft = setup.lend('cigar').draft
+    const { JOURNAL_BAND_WORD } = await import('../../../journal/entry/journal-document.js')
+    const heard: string[] = []
+    draft.watch(word => heard.push(word))
+    const changed = vi.fn()
+    const stop = sceneSetting.hears(['band-journal'], changed)
+    sceneSetting.sets(['band-journal'], JOURNAL_BAND_WORD, [SIG('b')])
+    expect(draft.read(JOURNAL_BAND_WORD)).toEqual([SIG('b')])
+    expect(sceneSetting.holds(['band-journal']).get(JOURNAL_BAND_WORD)).toEqual([SIG('b')])
+    sceneSetting.sets(['band-journal'], JOURNAL_BAND_WORD, [SIG('d')])
+    expect(draft.read(JOURNAL_BAND_WORD)).toEqual([SIG('d')])
+    sceneSetting.sets(['band-journal'], JOURNAL_BAND_WORD, [])
+    expect(draft.read(JOURNAL_BAND_WORD)).toEqual([])
+    expect(heard).toEqual([JOURNAL_BAND_WORD, JOURNAL_BAND_WORD, JOURNAL_BAND_WORD])
+    expect(changed).toHaveBeenCalledTimes(3)
+    stop()
+  })
+
   it('a word decided here gives way to the entry once the entry has moved on: the page changed, the draft follows', async () => {
     let journal: Record<string, unknown> = { when: 1, salt: 's', aspects: { vitola: ['toro'] } }
     let sig = SIG('1')

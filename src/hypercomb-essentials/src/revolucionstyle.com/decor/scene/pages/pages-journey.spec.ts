@@ -25,4 +25,22 @@ describe('the steps of a close-up', () => {
     expect(keys([part('timepiece', '9'), part('someday', 'x'), part('pairing', 'Tea')], { marks: 'ratings' })).toEqual(['whole', 'pairing', 'someday', 'ratings', 'timepiece'])
     expect(keys([], { pictures: true })).toEqual(['whole', 'words'])
   })
+
+  it('an entry told in thirds: a heading stands over the words under it, never by itself (D-55)', () => {
+    const prose = (text: string): PageLine => ({ kind: 'prose', text }) as PageLine
+    const lines = [
+      { kind: 'name', text: 'Padrón 1964' } as PageLine, part('wrapper', 'Maduro'),
+      prose('First third:'), part('flavour', 'Cedar'), prose('Sweet and easy.'),
+      prose('Second third:'), part('flavour', 'Cocoa'),
+      prose('Letztes Drittel：'), prose('It got hot.'), prose('And then it was over.'),
+    ]
+    const steps = journeyOf(lines)
+    expect(steps.map(one => one.key)).toEqual(['whole', 'wrapper', 'flavour', 'words'])
+    expect(steps[2]!.answers, 'an answer said in two thirds is one step').toEqual(['Cedar', 'Cocoa'])
+    expect(steps.at(-1)!.text).toBe('First third:\n\nSweet and easy.\n\nLetztes Drittel：\n\nIt got hot.\n\nAnd then it was over.')
+    // Headings and answers only: there are no words of the person's own, so there is no step for them.
+    expect(keys([prose('First third:'), part('flavour', 'Cedar'), prose('Final third:')])).toEqual(['whole', 'flavour'])
+    // A line that only looks like one is the person's own, as it ever was.
+    expect(journeyOf([prose('Note to self:'), prose('First third: cedar')]).at(-1)!.text).toBe('Note to self:\n\nFirst third: cedar')
+  })
 })

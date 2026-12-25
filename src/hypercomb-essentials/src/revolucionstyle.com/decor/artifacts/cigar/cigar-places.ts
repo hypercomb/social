@@ -20,9 +20,17 @@ const MARKS_WORD = 'ratings'
 
 interface Posture { readonly yaw: number; readonly pitch: number }
 
+/** A place on the cigar. One that `fills` is nothing but its surface (the
+ *  leaf): a frame may bring it nearer than the roll is thick, so the leaf
+ *  is all that is seen and its veins are plain (seen in the app, 2026-12-25:
+ *  held to the roll's whole thickness in a low box, the leaf was a brown bar
+ *  aslant with nothing of it to look at). */
+export interface CigarPlace extends DecorPlace { readonly fills?: boolean }
+
 /** The places on a cigar this measure, burned as `told`, lying at `tilt` in a
- *  room `across` wide and resting as `rest`. */
-export function cigarPlaces(measure: CigarMeasure, told: Pick<CigarTold, 'run' | 'step' | 'relit' | 'cut'>, tilt: number, across: number, rest: Posture): Readonly<Record<string, DecorPlace>> {
+ *  room `across` wide and resting as `rest`. `one`: it wears one band (a
+ *  maker's), so its leaf begins where that band ends. */
+export function cigarPlaces(measure: CigarMeasure, told: Pick<CigarTold, 'run' | 'step' | 'relit' | 'cut'>, tilt: number, across: number, rest: Posture, one = false): Readonly<Record<string, DecorPlace>> {
   const c = Math.cos(tilt), s = Math.sin(tilt)
   /** A point of the roll, `out` of its axis toward the reader and `up` over it. */
   const at = (x: number, up = 0, out = 0): DecorPlace['at'] => ({ x: c * x - s * up, y: s * x + c * up, z: out })
@@ -30,7 +38,10 @@ export function cigarPlaces(measure: CigarMeasure, told: Pick<CigarTold, 'run' |
   const r = radiusAt(measure, burn)
   const whole: DecorPlace = { at: at((head + end) / 2 * 0.12), turn: rest, across: across * 0.95 }
   const bands: DecorPlace = { at: at((band.from + second.to) / 2, 0, r * 0.8), turn: { yaw: -0.12, pitch: 0.1 }, across: (second.to - band.from) * 2 }
-  const leaf: DecorPlace = { at: at((second.to + burn) / 2, 0, r * 0.8), turn: { yaw: 0.1, pitch: 0.18 }, across: Math.max(3, Math.min(3.8, (burn - second.to) * 0.8)) }
+  // The leaf, face on and level, from just inside the bands: their edge at one side says what is looked at and how large.
+  const wide = Math.max(3, Math.min(3.8, (burn - second.to) * 0.8))
+  const bare = one ? band.to : second.to
+  const leaf: CigarPlace = { at: at(Math.min((bare + burn) / 2, bare - 0.25 + wide / 2), 0, r * 0.8), turn: { yaw: 0, pitch: 0.1 }, across: wide, fills: true }
   // A straight cut shows where it is, a little; a cut is looked into.
   const cut: DecorPlace = { at: at(head + 1), turn: { yaw: told.cut ? -1.02 : -0.55, pitch: 0.14 }, across: told.cut ? 4 : 5 }
   const words: Record<string, DecorPlace> = {

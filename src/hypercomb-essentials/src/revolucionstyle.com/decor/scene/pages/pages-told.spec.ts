@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18N_IOC_KEY } from '@hypercomb/core'
 import { JOURNAL_WORDS_KEY } from '../../../journal/words/journal-words.js'
 import GATHERED from '../../../journal/words/journal-words.gathered.json'
-import { UNTOLD, answerOf, heldBy, minutesSaid, toldDraft, toldOf, toldSaid, type Told } from './pages-told.js'
+import { THIRD_WORD, thirdInSight } from '../../../journal/thirds/page-thirds.js'
+import { UNTOLD, answerOf, heldBy, minutesSaid, toldDraft, toldOf, toldSaid, wornInThird, type Told } from './pages-told.js'
 import type { PagePart } from './pages-model.js'
 
 const WORDS = GATHERED as unknown as Record<string, Record<string, string>>
@@ -106,5 +107,88 @@ describe('the draft that is lent', () => {
     draft.show(new Map([['burn', ['even']]]))
     draft.add('burn', 'canoed'); draft.set('burn', []); draft.remove('burn', 'even')
     expect(draft.read('burn')).toEqual(['even'])
+  })
+})
+
+// ── told in thirds (D-55) ─────────────────────────────────────────────
+
+describe('what an entry told in thirds tells, by what is in sight', () => {
+  const ROOM = [...PARTS, part('flavour', ['Flavour'])]
+  const PAGE = [
+    'Robusto', 'Wrapper: Maduro', 'Strength: Medium', '',
+    'First third:', 'Strength: Mild', 'Burn: Canoed, A long run', '',
+    'Final third:', 'St\u00e4rke: Full', 'Flavour: Leather', 'Burn: Canoed, Caught early',
+  ].join('\n')
+  // What the entry keeps in its own fields: every third's answers together.
+  const HELD = heldBy({ aspects: { wrapper: ['maduro'], strength: ['medium', 'mild', 'full'], burn: ['canoed', 'caught-early'], flavour: ['leather'], aroma: ['smoky'] }, minutes: 45 })
+
+  it('the cigar never wears another third\u2019s answer', () => {
+    expect(plain(toldOf(PAGE, ROOM, HELD, false, 'first'))).toEqual({
+      wrapper: ['maduro'], strength: ['mild'], burn: ['canoed', 'a-long-run'], aroma: ['smoky'], minutes: [45], [THIRD_WORD]: ['first'],
+    })
+    // The second third says nothing of its own: the whole smoke's answers, and plain where only other thirds tell.
+    expect(plain(toldOf(PAGE, ROOM, HELD, false, 'second'))).toEqual({
+      wrapper: ['maduro'], strength: ['medium'], aroma: ['smoky'], minutes: [45], [THIRD_WORD]: ['second'],
+    })
+    expect(plain(toldOf(PAGE, ROOM, HELD, false, 'final'))).toEqual({
+      wrapper: ['maduro'], strength: ['full'], burn: ['canoed', 'caught-early'], flavour: ['leather'], aroma: ['smoky'], minutes: [45], [THIRD_WORD]: ['final'],
+    })
+    // Whether it is read or being written: a third's own answer, else the whole smoke's, else nothing.
+    const SAYS: Record<string, Record<string, string[]>> = {
+      whole: { strength: ['medium'] },
+      first: { strength: ['mild'], burn: ['canoed', 'a-long-run'] },
+      second: {},
+      final: { strength: ['full'], flavour: ['leather'], burn: ['canoed', 'caught-early'] },
+    }
+    for (const third of ['first', 'second', 'final']) for (const writing of [false, true]) {
+      const told = toldOf(PAGE, ROOM, HELD, writing, third)
+      for (const word of ['strength', 'burn', 'flavour']) {
+        expect(told.get(word) ?? [], `${third} ${word} ${writing}`).toEqual(SAYS[third]![word] ?? SAYS['whole']![word] ?? [])
+      }
+    }
+  })
+
+  it('with the whole smoke in sight, tells the whole smoke\u2019s line, and every answer of a part only thirds tell', () => {
+    expect(plain(toldOf(PAGE, ROOM, HELD))).toEqual({
+      wrapper: ['maduro'], strength: ['medium'], burn: ['canoed', 'caught-early'], flavour: ['leather'], aroma: ['smoky'], minutes: [45],
+    })
+    // One stop for an answer that comes in stops: the last third's (ruling 9).
+    expect(plain(toldOf('Robusto\n\nFirst third:\nBurn: Canoed, A long run, Even\n\nSecond third:\nBurn: Canoed', ROOM))).toEqual({ burn: ['canoed', 'even'] })
+    expect(toldOf(PAGE, ROOM, HELD).has(THIRD_WORD)).toBe(false)
+  })
+
+  it('on the entry being written, tells only what the page says for what is in sight', () => {
+    expect(plain(toldOf(PAGE, ROOM, HELD, true, 'second'))).toEqual({ wrapper: ['maduro'], strength: ['medium'], aroma: ['smoky'], [THIRD_WORD]: ['second'] })
+    expect(plain(toldOf(PAGE, ROOM, HELD, true))).toEqual({ wrapper: ['maduro'], strength: ['medium'], burn: ['canoed', 'caught-early'], flavour: ['leather'], aroma: ['smoky'] })
+  })
+
+  it('a third that holds only a clip tells the whole smoke\u2019s answers, burned to that third', () => {
+    const worn = wornInThird('Robusto\nStrength: Full', ROOM, UNTOLD, false, 'final')
+    expect(plain(worn.wears)).toEqual({ strength: ['full'], [THIRD_WORD]: ['final'] })
+    expect(worn.burnt).toBe(0.9)
+  })
+
+  it('says, for the cigar, what it wears and how far it has burned for the third in sight', () => {
+    expect(['first', 'second', 'final'].map(third => wornInThird(PAGE, ROOM, HELD, false, third).burnt)).toEqual([0.2, 0.55, 0.9])
+    const whole = wornInThird(PAGE, ROOM, HELD)
+    expect([whole.third, whole.burnt]).toEqual([null, null])
+    expect(plain(whole.wears)).toEqual(plain(toldOf(PAGE, ROOM, HELD)))
+    expect(wornInThird(PAGE, ROOM, HELD, false, 'fourth').third).toBeNull()
+    // And the cigar reads it back from the draft it is lent, as it reads any word.
+    const draft = toldDraft()
+    draft.show(wornInThird(PAGE, ROOM, HELD, false, 'second').wears)
+    expect(thirdInSight(word => draft.read(word))).toEqual({ third: 'second', burnt: 0.55 })
+    expect(draft.read('strength')).toEqual(['medium'])
+    expect(draft.read('flavour')).toEqual([])
+    draft.show(whole.wears)
+    expect(thirdInSight(word => draft.read(word))).toEqual({ third: null, burnt: null })
+  })
+
+  it('tells whoever watches only the words that change from one third to the next', () => {
+    const draft = toldDraft(), heard = vi.fn()
+    draft.show(toldOf(PAGE, ROOM, HELD, false, 'first'))
+    draft.watch(heard)
+    draft.show(toldOf(PAGE, ROOM, HELD, false, 'final'))
+    expect(heard.mock.calls.flat().sort()).toEqual(['burn', 'flavour', 'strength', THIRD_WORD].sort())
   })
 })

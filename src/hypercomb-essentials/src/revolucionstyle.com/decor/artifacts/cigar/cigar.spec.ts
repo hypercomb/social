@@ -26,15 +26,21 @@ import { EVENING_LOOK, LOOK, contrast, lookWith, luminance, mix, type Look } fro
 import { makeCigarRecord } from '../../../cigar/cigar-record.js'
 import { CIGAR_BAND_MAX, CIGAR_BAND_WORD, CIGAR_BESIDE, CIGAR_KEYS, CIGAR_SCHEMA, CIGAR_WARM_STEPS, cigarDecor, type CigarInstance, type CigarProps } from './cigar-decor.js'
 import { CIGAR_CHOSEN_WORDS, followChosenCigar, type CigarChosen } from './cigar-chosen.js'
+import { CIGAR_BANDS_OFF, CIGAR_BANDS_OFF_WORD, CIGAR_NUB, CIGAR_SMOKES, CIGAR_BURNT_WORD, CIGAR_SMOKED_STEPS, burntAfter } from './cigar-told.js'
 import { HOUSE_BAND_WIDTH, HOUSE_NAME, bandWordAt } from '../../kit/parts/band/band.js'
 import { CIGAR_VITOLAS as FORM_VITOLAS, cigarHeadLength, cigarLength, cigarRadius, cigarRadiusAt } from '../../../cigar/cigar-form.js'
 import {
   CIGAR_ROOM_ACROSS, CIGAR_ROOM_LIT, CIGAR_SHADES, CIGAR_TIP, CIGAR_VITOLAS, CIGAR_VITOLA_SIZES, ashProfile, bandProfile, bodyProfile, ashGrain, cigarExtent, cigarMeasure, isCigarShade, isCigarVitola,
-  leafSurface, radiusAt,
+  cigarWears, leafSurface, radiusAt,
 } from './cigar-shapes.js'
 import { SmokeVeil } from './cigar-veil.js'
 import { CIGAR_SMOKE, CigarSmoke, reachOf, smokeCapacity, smokeCeiling, smokeLaid, smokeMost } from './cigar-smoke.js'
 import { cigarFixtures } from './cigar.fixtures.js'
+import { CIGAR_LEAF_READS, LEAF_HELD } from './cigar-leaf.js'
+import { readLeafSet, type LeafSet } from '../../kit/parts/leaf/leaf-set.js'
+import type { LeafPictures, LeafPicturesAsk } from '../../kit/parts/leaf/leaf-pictures.js'
+import LEAF_RECORD from '../../kit/parts/leaf/leaf-set.json'
+import { pictureBytes } from '../../look/materials.js'
 import WORDS from './words/words.json'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -123,6 +129,11 @@ class Made {
   destroyed = 0
   emissive?: { strength: number }
   baseColor?: number
+  /** What the library's own materials have: their pictures by slot, and how they are blended. */
+  readonly textures: Record<string, unknown> = {}
+  alphaMode = 'opaque'
+  alpha = 1
+  label = ''
   constructor(readonly options: Record<string, unknown> = {}) {
     for (const group of ['sheen', 'clearcoat', 'specular']) {
       if (options[group] !== undefined) (this as unknown as Record<string, unknown>)[group] = options[group]
@@ -177,9 +188,11 @@ class ParticleContainer3D extends Node3D {
   upload(): void { this.uploads++ }
 }
 class Texture {
+  /** Every one made, so a spec can ask what is still held. */
+  static readonly made: Texture[] = []
   destroyed = 0
   readonly source: { update?(): void }
-  constructor(options: { source: { update?(): void } }) { this.source = options.source }
+  constructor(options: { source: { update?(): void } }) { this.source = options.source; Texture.made.push(this) }
   destroy(): void { this.destroyed++ }
 }
 class CanvasSource { updates = 0; constructor(readonly options: Record<string, unknown>) {} update(): void { this.updates++ } }
@@ -267,7 +280,7 @@ describe('the cigar', () => {
   it('states its role, its schema, its still and its words, and conforms with its fixtures', () => {
     expect(cigarDecor.name).toBe('cigar')
     expect(cigarDecor.role).toBe('beside-header')
-    expect(Object.keys(cigarDecor.schema)).toEqual(['vitola', 'shade', 'band', 'lit', 'maker', 'smoke'])
+    expect(Object.keys(cigarDecor.schema)).toEqual(['vitola', 'shade', 'band', 'lit', 'maker', 'bandPicture', 'smoke'])
     expect(cigarDecor.still).toEqual({ at: 4 })
     expect(cigarDecor.labelKey).toBe(CIGAR_KEYS.label)
     expect(cigarDecor.hintKey).toBe(CIGAR_KEYS.hint)
@@ -763,6 +776,31 @@ describe('one cigar, one form, one band', () => {
     const cloud = cloudOf(made)
     expect(cloud.visible).toBe(false)
     for (const act of made.acts) expect(act.ready(), act.key).toBe(false)
+    made.dispose()
+  })
+
+  it('keeps the seal of its bands to whoever looks: turned end for end by the frame they go round to the other side, and an idle sway does not move them', () => {
+    const made = make({ lit: false })
+    const frame = new Node3D()
+    frame.addChild(made.node as unknown as Node3D)
+    const bands = meshes(made.node).filter(mesh => mesh.rotation.x !== 0)
+    expect(bands.length).toBe(2)
+    made.update(0.016, 0)
+    const front = bands[0]!.rotation.x
+    // A sway about its upright: the paper stays where it is on the roll.
+    for (const yaw of [0.3, -0.4, 0.5]) {
+      frame.rotation.y = yaw
+      for (let i = 0; i < 40; i++) made.update(0.016, i * 0.016)
+      for (const band of bands) expect(band.rotation.x).toBeCloseTo(front, 9)
+    }
+    // Seen from its other side: both go half way round, together, over a moment and not at a jump.
+    frame.rotation.y = Math.PI
+    made.update(0.016, 1)
+    expect(Math.abs(bands[0]!.rotation.x - front)).toBeGreaterThan(0)
+    expect(Math.abs(bands[0]!.rotation.x - front)).toBeLessThan(1)
+    for (let i = 0; i < 200; i++) made.update(0.016, 1 + i * 0.016)
+    for (const band of bands) expect(Math.abs(Math.cos(band.rotation.x - front) + 1)).toBeLessThan(1e-3)
+    expect(bands[0]!.rotation.x).toBeCloseTo(bands[1]!.rotation.x, 9)
     made.dispose()
   })
 
@@ -1498,6 +1536,152 @@ describe('it takes on the experience', () => {
     expect(watchers.size + listeners.size).toBe(0)
   })
 
+  describe('at one place of its smoke (the timeline)', () => {
+    // A place is told as a share of the whole smoke, which along its timeline is the whole cigar whatever its minutes.
+    const END = CIGAR_SMOKES
+    const glow = (made: CigarInstance): number => lights(made)[0]!.intensity
+    const leafOf = (made: CigarInstance): Geometry3D => meshes(made.node).filter(mesh => mesh.visible && mesh.eventMode === 'static' && mesh.geometry.arrays.positions.length > 9000)[0]!.geometry
+    const shapesOf = (made: CigarInstance): Geometry3D[] => meshes(made.node).filter(mesh => mesh.visible).map(mesh => mesh.geometry)
+    const place = (scene: DecorScene, t: number | null): void => scene.draft.set(CIGAR_BURNT_WORD, t === null ? [] : [t * END])
+    /** How many of the shapes shown are the very ones that were. */
+    const same = (now: Geometry3D[], then: Geometry3D[]): number => now.filter((shape, i) => shape === then[i]).length
+
+    it('burns to the place it is told, from the light to its nub: shorter by the share of the smoke, its head and its bands\' places where they were, and back to the whole smoke when the place is given up', () => {
+      const { scene, made, run } = burning({}, {}, { minutes: [60] })
+      run(3)
+      const rest = { ...made.measure }
+      expect(rest.burn).toBeCloseTo(cigarMeasure('robusto', true, burntAfter([60])!).burn, 9)
+      let last = Infinity
+      for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+        place(scene, t); run(1)
+        const now = made.measure
+        expect(now.head, String(t)).toBe(rest.head)
+        expect(now.band, String(t)).toEqual(rest.band)
+        expect(now.second, String(t)).toEqual(rest.second)
+        expect(now.burn, String(t)).toBeCloseTo(rest.lights + (rest.ends - rest.lights) * t, 9)
+        expect(now.burn, String(t)).toBeLessThan(last)
+        last = now.burn
+        expect(made.extent, String(t)).toEqual(cigarExtent(cigarMeasure('robusto')))
+      }
+      // The last of the smoke is its nub: the last inch of leaf, far shorter than the whole smoke left it.
+      expect(made.measure.burn - made.measure.head).toBeCloseTo(CIGAR_NUB.least, 9)
+      expect(made.measure.burn).toBeLessThan(rest.burn - 3)
+      place(scene, 0.25); run(1)
+      place(scene, null); run(1)
+      expect({ ...made.measure }).toEqual(rest)
+      made.dispose()
+    })
+
+    it('slides its bands off as the burn nears them, and wears them again at a place before that and with the whole smoke: never a band on ash, never one left in the air', () => {
+      const { scene, made, run } = burning({}, {}, { minutes: [60] })
+      run(3)
+      const bands = meshes(made.node).filter(mesh => mesh.rotation.x !== 0)
+      expect(bands).toHaveLength(2)
+      const worn = (): boolean[] => bands.map(band => band.visible)
+      expect(worn()).toEqual([true, true])
+      // Wound once on the roll every place of the smoke is seen on.
+      place(scene, 0); run(1)
+      const shapes = bands.map(band => band.geometry)
+      let on = 2
+      for (let i = 0; i <= CIGAR_SMOKED_STEPS; i++) {
+        place(scene, i / CIGAR_SMOKED_STEPS); run(0.5)
+        const now = made.measure, tag = String(i)
+        expect(worn(), tag).toEqual([cigarWears(now, now.band.to), cigarWears(now, now.second.to)])
+        // One that is worn stands on leaf, the burn well short of it; and it is the very ring it was, where it was.
+        for (const [at, band] of bands.entries()) {
+          if (!band.visible) continue
+          expect(now.burn - [now.band, now.second][at]!.to, tag).toBeGreaterThanOrEqual(CIGAR_BANDS_OFF.near - 1e-9)
+          expect(band.geometry, tag).toBe(shapes[at])
+        }
+        const count = worn().filter(Boolean).length
+        expect(count, tag).toBeLessThanOrEqual(on)
+        on = count
+      }
+      expect(worn(), 'at its nub').toEqual([false, false])
+      // Back before the burn came near, and back to the whole smoke: worn again.
+      place(scene, 0.25); run(0.5)
+      expect(worn()).toEqual([true, true])
+      place(scene, 1); run(0.5)
+      place(scene, null); run(1)
+      expect(worn()).toEqual([true, true])
+      // Where the entry says when its band came off, it is off from there, however far the burn is.
+      scene.draft.set(CIGAR_BANDS_OFF_WORD, [0.25 * END])
+      place(scene, 0.125); run(0.5)
+      expect(worn()).toEqual([true, true])
+      place(scene, 0.25); run(0.5)
+      expect(worn()).toEqual([false, false])
+      place(scene, null); run(1)
+      expect(worn()).toEqual([true, true])
+      made.dispose()
+    })
+
+    it('is not news: no puff, no flare, however the place moves, and an answer told with it still takes its one puff', () => {
+      const { scene, made, run } = burning({}, {}, { minutes: [60] })
+      run(3)
+      const resting = glow(made)
+      let most = 0
+      for (const t of [0.5, 0.52, 0.9, 0.1, 0, 1, 0.33, null, 0.6]) {
+        place(scene, t)
+        for (let i = 0; i < 30; i++) { run(1 / 60); most = Math.max(most, glow(made)) }
+      }
+      expect(most).toBeLessThan(resting + 1)
+      // What is told of the entry is still news.
+      scene.draft.set('cut', ['punch'])
+      run(0.05)
+      expect(glow(made)).toBeGreaterThan(resting + 3)
+      made.dispose()
+    })
+
+    it('turns its roll once for the whole smoke, and going from place to place turns only its fire and shows as much of the roll as is still leaf there: a place come back to is the shapes it had', () => {
+      const { scene, made, run } = burning({}, {}, { minutes: [60] })
+      run(3)
+      place(scene, 0.5); run(2)
+      // The roll is turned once: every place shows the same turned leaf, as far as it is still leaf there.
+      const roll = leafOf(made).arrays.positions
+      const first = shapesOf(made)
+      const seen = new Set<Geometry3D>(first)
+      // A thumb dragged up and down the smoke: sixty places a pass.
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 0; i <= 60; i++) {
+          place(scene, pass % 2 ? 1 - i / 60 : i / 60); run(2 / 60)
+          expect(leafOf(made).arrays.positions, `${pass} ${i}`).toBe(roll)
+          for (const shape of shapesOf(made)) { seen.add(shape); expect(shape.destroyed, `${pass} ${i}`).toBe(0) }
+        }
+      }
+      // Next door and back, the very shapes: nothing is turned again (but the two thin strips that are laid along the burn line itself, which follow it).
+      place(scene, 0.5); run(1)
+      const here = shapesOf(made)
+      place(scene, 0.5 + 1 / CIGAR_SMOKED_STEPS); run(1)
+      expect(same(shapesOf(made), here)).toBeLessThan(here.length - 2)
+      place(scene, 0.5); run(1)
+      expect(same(shapesOf(made), here)).toBe(here.length - 2)
+      // Places within one step are one shape.
+      place(scene, 0.5 + 0.2 / CIGAR_SMOKED_STEPS); run(1)
+      expect(same(shapesOf(made), here)).toBe(here.length - 2)
+      // No more is kept than a few places' fire: what was let go was destroyed.
+      const kept = [...seen].filter(shape => !shape.destroyed).length
+      expect(seen.size).toBeGreaterThan(first.length + 20)
+      expect(kept).toBeLessThanOrEqual(first.length + 7 * 8)
+      // Taken down, it holds none of them.
+      made.dispose()
+      expect([...seen].filter(shape => !shape.destroyed)).toHaveLength(0)
+    })
+
+    it('shows everything else told at that moment as it always does: a burn told changes the line it burns on, the place kept', () => {
+      const { scene, made, run } = burning({}, {}, { minutes: [60] })
+      run(3)
+      place(scene, 0.5); run(2)
+      const sums = (): string => meshes(made.node).filter(mesh => mesh.visible).map(mesh => mesh.geometry.arrays.positions.reduce((sum, n, i) => sum + n * (i % 7), 0).toFixed(3)).join()
+      const even = sums(), at = made.measure.burn
+      scene.draft.set('burn', ['canoed']); run(2)
+      expect(sums()).not.toBe(even)
+      expect(made.measure.burn).toBe(at)
+      scene.draft.set('burn', []); run(2)
+      expect(sums()).toBe(even)
+      made.dispose()
+    })
+  })
+
   it('takes the vitola\'s room however far it has burned, and turns its head to be seen once it is cut', () => {
     const { scene, made } = burning({ smoke: 'up' })
     const room = made.extent
@@ -1513,5 +1697,527 @@ describe('it takes on the experience', () => {
     made.set({ smoke: 'across' })
     expect(made.showing.smoke).toBeUndefined()
     made.dispose()
+  })
+})
+
+// ── the leaf it wears ─────────────────────────────────────────────────
+
+describe('the leaf it is told', () => {
+  const MB = 1024 * 1024
+  /** The set the package ships, every file taken as shipped. */
+  const SET: LeafSet = readLeafSet(LEAF_RECORD, name => `sig:${name}`)
+  /** What a leaf's three maps take decoded as they are laid small: 512 wide each, 9.7 MB. */
+  const HELD_SMALL = 512 * 1594 * 4 * 3
+  /** Decoded pictures at hand now: answered and not yet let go, with what they take. */
+  const atHand = new Set<LeafPictures>()
+  const decoded = (): number => [...atHand].reduce((sum, one) => sum + (one.colour.width * one.colour.height + one.normal.width * one.normal.height + one.surface.width * one.surface.height) * 4, 0)
+  /** A leaf's maps as the files hold them, brought down to what is asked, as the page's decoder does. */
+  const picturesAt = (ask: LeafPicturesAsk = {}): LeafPictures => {
+    const fit = (wide: number, tall: number, most = 0) => (most > 0 && most < wide ? { width: most, height: Math.round(tall * (most / wide)) } : { width: wide, height: tall })
+    const one = {
+      colour: fit(1024, 3188, ask.colour), normal: fit(512, 1594, ask.maps), surface: fit(512, 1594, ask.maps),
+      release: () => { atHand.delete(one) },
+    } as unknown as LeafPictures
+    atHand.add(one)
+    return one
+  }
+  /** The set's readers, answering at once (or with no pictures): every leaf whose maps were asked for, by its colour's name. */
+  const reads = (come = true): string[] => {
+    const asked: string[] = []
+    atHand.clear()
+    vi.spyOn(CIGAR_LEAF_READS, 'set').mockImplementation(async () => SET)
+    vi.spyOn(CIGAR_LEAF_READS, 'pictures').mockImplementation(async (leaf, ask) => { asked.push(leaf.colour); return come ? picturesAt(ask) : null })
+    vi.spyOn(CIGAR_LEAF_READS, 'skin').mockImplementation(async () => ({ side: 1024, bytes: new Uint8Array(16), pxPerMm: 42.888 }))
+    vi.spyOn(CIGAR_LEAF_READS, 'signature').mockImplementation(name => `sig:${name}`)
+    return asked
+  }
+  /** Let what the readers answered arrive: they answer at once, so no clock is waited on. */
+  const come = async (): Promise<void> => { for (let i = 0; i < 12; i++) await Promise.resolve() }
+  /** A cigar in a scene that tells it `held`, stepped a frame at a time. */
+  const told = (held: Record<string, DecorValue[]>, over: Partial<DecorScene> = {}, props: Partial<CigarProps> = { smoke: 'up' }) => {
+    const stood = standInScene(over)
+    for (const [word, values] of Object.entries(held)) stood.scene.draft.set(word, values)
+    const made = make(props, { ...lent, scene: stood.scene })
+    let at = 0
+    const run = (seconds: number): void => { for (const end = at + seconds - 1e-9; at < end; at += 1 / 60) made.update(1 / 60, at) }
+    /** Step, letting what was asked for come, until `done` or `frames` have gone. */
+    const until = async (done: () => boolean, frames = 120): Promise<void> => { for (let i = 0; i < frames && !done(); i++) { await come(); run(1 / 60) } }
+    return { ...stood, made, run, until }
+  }
+  /** The roll's own mesh: the third made, after the two bands. */
+  const roll = (made: CigarInstance): Mesh3D => meshes(made.node)[2]!
+  const isWorn = (made: CigarInstance): boolean => roll(made).material.label.startsWith('journal:leaf:worn')
+  /** The meshes wearing a material, the roll's own apart. */
+  const over = (made: CigarInstance, material: Made): Mesh3D[] => meshes(made.node).filter(mesh => mesh !== roll(made) && mesh.material === material && mesh.scale.y > 1)
+
+  it('wears none where no wrapper is told: it is painted as before, and asks for nothing', async () => {
+    const asked = reads()
+    const { made, until } = told({ vitola: ['robusto'], burn: ['even'] })
+    await until(() => false, 40)
+    expect(asked).toEqual([])
+    expect(isWorn(made)).toBe(false)
+    expect(CIGAR_LEAF_READS.set).not.toHaveBeenCalled()
+    made.dispose()
+  })
+
+  it('wears none in a seat, whatever its wrapper: what holds it asked for it painted', async () => {
+    const asked = reads()
+    const { made, until } = told({ wrapper: ['maduro'] }, { seat: {} as never })
+    await until(() => false, 40)
+    expect(asked).toEqual([])
+    expect(isWorn(made)).toBe(false)
+    made.dispose()
+  })
+
+  it('is painted until its leaf has come, and stays painted on a device that cannot have it', async () => {
+    const asked = reads(false)
+    const { made, until } = told({ wrapper: ['maduro'] })
+    expect(isWorn(made)).toBe(false)
+    const painted = roll(made).material
+    await until(() => false, 40)
+    expect(asked).toEqual([SET.leaves['maduro']!.colour])
+    expect(isWorn(made)).toBe(false)
+    expect(roll(made).material).toBe(painted)
+    made.dispose()
+  })
+
+  it('crosses to its leaf when it comes: the painted one fades over it for 360 ms, then is let go', async () => {
+    reads()
+    const { made, run, until } = told({ wrapper: ['maduro'], when: [1766500000] })
+    // One step, so its smoke is made: from here on it has every mesh it stands with.
+    run(1 / 60)
+    const painted = roll(made).material, before = meshes(made.node).length
+    expect(isWorn(made)).toBe(false)
+    await until(() => isWorn(made))
+    expect(isWorn(made)).toBe(true)
+    // The one it wore lies over the roll and over its last to the burn, blended, a hair proud.
+    const fading = over(made, painted)
+    expect(fading.length).toBe(2)
+    expect(painted.alphaMode).toBe('blend')
+    expect(painted.destroyed).toBe(0)
+    const alphas: number[] = [painted.alpha]
+    for (let i = 0; i < 12; i++) { run(1 / 60); alphas.push(painted.alpha) }
+    // It never jumps: each frame a little less of the old one, and still some after 200 ms.
+    for (let i = 1; i < alphas.length; i++) {
+      expect(alphas[i]!).toBeLessThan(alphas[i - 1]!)
+      expect(alphas[i - 1]! - alphas[i]!).toBeLessThan(0.12)
+    }
+    expect(alphas.at(-1)!).toBeGreaterThan(0.1)
+    expect(over(made, painted).length).toBe(2)
+    run(0.36 - 12 / 60)
+    expect(over(made, painted).length).toBe(0)
+    expect(meshes(made.node).length).toBe(before)
+    expect(painted.alphaMode).toBe('opaque')
+    expect(painted.alpha).toBe(1)
+    expect(painted.destroyed).toBe(1)
+    expect(isWorn(made)).toBe(true)
+    made.dispose()
+  })
+
+  it('crosses in 130 ms where less motion is asked for', async () => {
+    reads()
+    const { made, run, until } = told({ wrapper: ['maduro'] }, { calm: true })
+    const painted = roll(made).material
+    await until(() => isWorn(made))
+    expect(over(made, painted).length).toBeGreaterThan(0)
+    run(0.1)
+    expect(over(made, painted).length).toBeGreaterThan(0)
+    run(0.05)
+    expect(over(made, painted).length).toBe(0)
+    expect(painted.destroyed).toBe(1)
+    made.dispose()
+  })
+
+  it('follows a stop that only moves numbers on the leaf already worn: nothing is painted, nothing crossed', async () => {
+    const asked = reads()
+    const { scene, made, run, until } = told({ wrapper: ['maduro'] })
+    await until(() => isWorn(made))
+    run(0.5)
+    const worn = roll(made).material, tint = worn.baseColor, held = Texture.made.length, count = meshes(made.node).length
+    scene.draft.set('wrapper', ['maduro', 'maduro-oily'])
+    let moved = 0
+    for (let i = 0; i < 40; i++) {
+      await come(); run(1 / 60)
+      expect(meshes(made.node).length).toBe(count)
+      expect(roll(made).material).toBe(worn)
+      if (i === 0) moved = worn.baseColor!
+    }
+    // Its numbers moved on the very next frame, and went on to the stop's own.
+    expect(moved).not.toBe(tint)
+    expect(worn.baseColor).not.toBe(moved)
+    expect(Texture.made.length).toBe(held)
+    expect(new Set(asked)).toEqual(new Set([SET.leaves['maduro']!.colour]))
+    made.dispose()
+  })
+
+  it('shows nothing of the painter\'s on the way to a leaf: what it wears stays until the leaf told has come', async () => {
+    reads()
+    // Readers that answer when they are told to: a leaf takes a few frames to come.
+    let give: (() => void) | null = null
+    const slowly = (): void => {
+      vi.mocked(CIGAR_LEAF_READS.pictures).mockImplementation((_leaf, ask) => new Promise(done => { give = () => done(picturesAt(ask)) }))
+    }
+    slowly()
+    // The first wrapper told: from the plain cigar straight to the leaf.
+    const first = told({ vitola: ['robusto'], burn: ['even'] })
+    first.run(0.5)
+    const plain = roll(first.made).material
+    first.scene.draft.set('wrapper', ['maduro'])
+    for (let i = 0; i < 20; i++) { await come(); first.run(1 / 60); expect(roll(first.made).material, `frame ${i}`).toBe(plain) }
+    expect(over(first.made, plain).length).toBe(0)
+    give!()
+    const seen = new Set<Made>([plain])
+    for (let i = 0; i < 120 && !isWorn(first.made); i++) { await come(); first.run(1 / 60); seen.add(roll(first.made).material) }
+    expect(isWorn(first.made)).toBe(true)
+    // Two cigars were ever on the roll: the plain one, and the leaf.
+    expect(seen.size).toBe(2)
+    expect(over(first.made, plain).length).toBe(2)
+    first.run(0.5)
+
+    // Another wrapper told: the leaf worn is not laid another way meanwhile.
+    const worn = roll(first.made).material
+    first.scene.draft.set('wrapper', ['claro'])
+    for (let i = 0; i < 20; i++) { await come(); first.run(1 / 60); expect(roll(first.made).material, `frame ${i}`).toBe(worn) }
+    give!()
+    const then = new Set<Made>([worn])
+    for (let i = 0; i < 120 && then.size < 2; i++) { await come(); first.run(1 / 60); then.add(roll(first.made).material) }
+    first.run(0.6)
+    then.add(roll(first.made).material)
+    expect(then.size).toBe(2)
+    expect(isWorn(first.made)).toBe(true)
+    first.made.dispose()
+  })
+
+  it('does not wait for a leaf that is long in coming, or that is not to be had: the painter draws it', async () => {
+    reads()
+    vi.mocked(CIGAR_LEAF_READS.pictures).mockImplementation(() => new Promise(() => {}))
+    const late = told({ vitola: ['robusto'] })
+    late.run(0.5)
+    const plain = roll(late.made).material
+    late.scene.draft.set('wrapper', ['maduro'])
+    for (let i = 0; i < 30; i++) { await come(); late.run(1 / 60) }
+    expect(roll(late.made).material).toBe(plain)
+    for (let i = 0; i < 120 && roll(late.made).material === plain; i++) { await come(); late.run(1 / 60) }
+    // A second and a half on, the painter's cigar of that shade.
+    expect(roll(late.made).material).not.toBe(plain)
+    expect(isWorn(late.made)).toBe(false)
+    late.made.dispose()
+
+    // One that is not to be had is known at once: nothing is waited for.
+    reads(false)
+    const none = told({ vitola: ['robusto'] })
+    none.run(0.5)
+    const bare = roll(none.made).material
+    none.scene.draft.set('wrapper', ['maduro'])
+    for (let i = 0; i < 12 && roll(none.made).material === bare; i++) { await come(); none.run(1 / 60) }
+    expect(roll(none.made).material).not.toBe(bare)
+    expect(isWorn(none.made)).toBe(false)
+    none.made.dispose()
+  })
+
+  it('made with a wrapper told, it wears the painter\'s at once: it is never bare while its leaf comes', async () => {
+    reads()
+    vi.mocked(CIGAR_LEAF_READS.pictures).mockImplementation(() => new Promise(() => {}))
+    const { made } = told({ wrapper: ['maduro'] })
+    expect(roll(made).material.label.startsWith('journal:leaf:worn')).toBe(false)
+    expect(roll(made).material).toBeTruthy()
+    made.dispose()
+  })
+
+  /** A cigar on a renderer where handing a picture to the GPU takes six
+   *  milliseconds, as on a slow phone: every picture handed over, with its frame. */
+  const onSlowGpu = (held: Record<string, DecorValue[]>) => {
+    const put: { frame: number; source: unknown }[] = []
+    let frame = 0, clock = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    const renderer = { texture: { initSource: (source: unknown) => { clock += 6; put.push({ frame, source }) } } }
+    const stood = standInScene({ tier: 'mid' })
+    for (const [word, values] of Object.entries(held)) stood.scene.draft.set(word, values)
+    const made = make({ smoke: 'up' }, { ...lent, renderer, scene: stood.scene } as unknown as DecorContext)
+    const step = async (): Promise<void> => { await come(); frame++; clock += 1000 / 60; made.update(1 / 60, frame / 60) }
+    const textureOf = (source: unknown): Texture => Texture.made.find(one => one.source === source)!
+    return { ...stood, made, put, step, textureOf, done: () => { made.dispose(); vi.mocked(performance.now).mockRestore() } }
+  }
+
+  it('hands a new leaf\'s three cards to the GPU in three frames, never all in the frame that first draws it', async () => {
+    reads()
+    const { scene, made, put, step, done } = onSlowGpu({ vitola: ['robusto'] })
+    for (let i = 0; i < 30; i++) await step()
+    put.length = 0
+    scene.draft.set('wrapper', ['maduro'])
+    for (let i = 0; i < 240 && !isWorn(made); i++) await step()
+    expect(isWorn(made)).toBe(true)
+    // Its colour, its normal and its surface: three, each in a frame of its own, each before it is worn.
+    expect(put).toHaveLength(3)
+    expect(new Set(put.map(one => one.frame)).size).toBe(3)
+    expect(new Set(put.map(one => one.source)).size).toBe(3)
+    const worn = roll(made).material
+    expect(put.map(one => one.source)).toContain((worn.options['baseColorTexture'] as Texture).source)
+    expect(put.map(one => one.source)).toContain((worn.options['normalTexture'] as Texture).source)
+    done()
+  })
+
+  it('a leaf left half laid lets go the cards it had already put up', async () => {
+    reads()
+    const { scene, made, put, step, textureOf, done } = onSlowGpu({ vitola: ['robusto'] })
+    for (let i = 0; i < 30; i++) await step()
+    put.length = 0
+    scene.draft.set('wrapper', ['maduro'])
+    // Until its first card is up, and no further.
+    for (let i = 0; i < 240 && !put.length; i++) await step()
+    expect(put).toHaveLength(1)
+    expect(isWorn(made)).toBe(false)
+    const early = textureOf(put[0]!.source)
+    expect(early.destroyed).toBe(0)
+    // Told another shape meanwhile: the leaf half laid is of a roll it no longer is.
+    scene.draft.set('vitola', ['churchill'])
+    for (let i = 0; i < 480 && !isWorn(made); i++) await step()
+    expect(isWorn(made)).toBe(true)
+    expect(early.destroyed).toBe(1)
+    // What it wears now is not that card: three more went up for the roll it is.
+    expect(roll(made).material.options['baseColorTexture']).not.toBe(early)
+    expect(put.length).toBe(4)
+    done()
+  })
+
+  it('never puts one stop\'s numbers on another stop\'s maps: a leaf with maps of its own keeps its numbers until it is crossed from', async () => {
+    reads()
+    // Either way along the ruler: from the stop with its own maps to one that is its answer's maps
+    // in other numbers, and back. (The oily stop: a tint under one shows in the stand-in's colour.)
+    for (const [from, to] of [['maduro-rustic', 'maduro-oily'], ['maduro-oily', 'maduro-rustic']] as const) {
+      const { scene, made, run, until } = told({ wrapper: ['maduro', from] })
+      await until(() => isWorn(made))
+      run(0.6)
+      const worn = roll(made).material, tint = worn.baseColor
+      scene.draft.set('wrapper', ['maduro', to])
+      // Until the other's maps have come, and all the while it is crossed from, it is the colour it was.
+      for (let i = 0; i < 90 && roll(made).material === worn; i++) {
+        await come(); run(1 / 60)
+        expect(worn.baseColor, `${from} to ${to}, frame ${i}`).toBe(tint)
+      }
+      const next = roll(made).material
+      expect(next, `${from} to ${to}`).not.toBe(worn)
+      // The leaf it crosses to has its own numbers from its first frame: it does not ease in from the other's.
+      const first = next.baseColor
+      expect(over(made, worn).length).toBe(2)
+      run(0.2)
+      expect(worn.baseColor, `${from} to ${to}, crossing`).toBe(tint)
+      expect(next.baseColor, `${from} to ${to}, crossing`).toBe(first)
+      made.dispose()
+    }
+  })
+
+  it('asks for a stop\'s own maps once the telling has rested, and for another wrapper\'s at once', async () => {
+    const asked = reads()
+    const { scene, made, run, until } = told({ wrapper: ['maduro'] })
+    await until(() => isWorn(made))
+    run(0.5)
+    const rustic = SET.leaves['maduro-rustic']!.colour, worn = roll(made).material
+    scene.draft.set('wrapper', ['maduro', 'maduro-rustic'])
+    run(0.15)
+    expect(asked).not.toContain(rustic)
+    // A thumb that moves on before it rests asks for nothing.
+    scene.draft.set('wrapper', ['maduro', 'maduro-oily'])
+    run(0.15)
+    scene.draft.set('wrapper', ['maduro', 'maduro-rustic'])
+    run(0.15)
+    expect(asked).not.toContain(rustic)
+    run(0.15)
+    expect(asked).toContain(rustic)
+    await until(() => roll(made).material !== worn)
+    expect(isWorn(made)).toBe(true)
+    expect(over(made, worn).length).toBe(2)
+    run(0.4)
+    expect(worn.destroyed).toBe(1)
+    scene.draft.set('wrapper', ['oscuro'])
+    run(1 / 60)
+    expect(asked).toContain(SET.leaves['oscuro']!.colour)
+    made.dispose()
+  })
+
+  it('goes back to the painted cigar, crossing, when its wrapper is no longer told', async () => {
+    reads()
+    const { scene, made, run, until } = told({ wrapper: ['maduro'] })
+    await until(() => isWorn(made))
+    run(0.5)
+    const worn = roll(made).material
+    scene.draft.set('wrapper', [])
+    await until(() => !isWorn(made))
+    expect(isWorn(made)).toBe(false)
+    expect(over(made, worn).length).toBe(2)
+    run(0.4)
+    expect(worn.destroyed).toBe(1)
+    made.dispose()
+  })
+
+  it('lies the same for the same entry on every opening, and otherwise for another entry', async () => {
+    reads()
+    const shape = async (when: number): Promise<number[]> => {
+      const { made, until } = told({ wrapper: ['maduro'], when: [when] })
+      await until(() => isWorn(made))
+      const positions = [...(roll(made).geometry.arrays.positions as Float32Array)]
+      made.dispose()
+      return positions
+    }
+    const [first, again, other] = [await shape(1766500000), await shape(1766500000), await shape(1766586400)]
+    // The roll's own step winds along the lap its leaf draws: the entry's.
+    expect(again).toEqual(first)
+    expect(other).not.toEqual(first)
+    expect(other.length).toBe(first.length)
+  })
+
+  it('holds no more than it is given: 16 MB seen small on any tier, its leaf 8.4 MB of them at most', async () => {
+    reads()
+    for (const [tier, vitola] of [['low', 'churchill'], ['mid', 'robusto'], ['mid', 'churchill'], ['high', 'churchill']] as const) {
+      // Every picture it can wear seen small: its leaf, both bands and their gilt, its ash and its fire.
+      const { made, run, until } = told({ vitola: [vitola], wrapper: ['maduro'], 'rating:overall': [5] }, { tier })
+      await until(() => isWorn(made))
+      // While it is laid its three decoded maps are at hand, no wider than it lays them, and counted.
+      expect(decoded(), `${tier} ${vitola}`).toBe(HELD_SMALL)
+      const laying = made.bytes
+      run(LEAF_HELD + 0.6)
+      expect(isWorn(made), `${tier} ${vitola}`).toBe(true)
+      // Laid, they are let go: nothing decoded is held, and it holds what it is given.
+      expect(decoded(), `${tier} ${vitola}`).toBe(0)
+      expect(atHand.size, `${tier} ${vitola}`).toBe(0)
+      expect(made.bytes / MB, `${tier} ${vitola}`).toBeLessThanOrEqual(16)
+      // The most it took meanwhile, for a second: those maps, and the painted
+      // leaf it was crossing from (5 MB at the most), over what it holds.
+      expect(laying, `${tier} ${vitola}`).toBeLessThanOrEqual(made.bytes + HELD_SMALL + 5 * MB)
+      made.dispose()
+      expect(atHand.size, `${tier} ${vitola} gone`).toBe(0)
+    }
+    // What the leaf itself adds to the painted cigar: its three maps at 512 in place of the painted two.
+    const plain = told({ vitola: ['churchill'] }, { tier: 'mid' })
+    plain.run(0.2)
+    const worn = told({ vitola: ['churchill'], wrapper: ['maduro'] }, { tier: 'mid' })
+    await worn.until(() => isWorn(worn.made))
+    worn.run(LEAF_HELD + 0.6)
+    expect((worn.made.bytes - plain.made.bytes) / MB).toBeLessThanOrEqual(8.4)
+    expect(worn.made.bytes).toBeGreaterThan(plain.made.bytes)
+    plain.made.dispose()
+    worn.made.dispose()
+  }, 300_000)
+
+  it('is seen from far with no grain: nothing is asked for where a texel is no larger than a pixel', async () => {
+    reads()
+    for (const tier of ['mid', 'high'] as const) {
+      // 512 texels round a roll of some six centimetres: about 82 a centimetre.
+      const { made, run, until, change } = told({ wrapper: ['maduro'] }, { tier, pixelsPerUnit: 40 })
+      await until(() => isWorn(made))
+      run(1)
+      change({ pixelsPerUnit: 70 })
+      await until(() => false, 60)
+      expect(CIGAR_LEAF_READS.skin, tier).not.toHaveBeenCalled()
+      made.dispose()
+    }
+  })
+
+  it('near on a middling device keeps its one size of leaf and takes the grain at half its size; the grain goes when it steps back', async () => {
+    reads()
+    const { made, run, until, change } = told({ wrapper: ['maduro'], vitola: ['churchill'], 'rating:overall': [5] }, { tier: 'mid', pixelsPerUnit: 40 })
+    await until(() => isWorn(made))
+    run(LEAF_HELD + 1)
+    const worn = roll(made).material, far = made.bytes
+    // Near enough for the grain, not for its finer pictures: the close-up on an ordinary screen.
+    change({ pixelsPerUnit: 100 })
+    await until(() => made.bytes !== far, 60)
+    expect(roll(made).material).toBe(worn)
+    expect(CIGAR_LEAF_READS.skin).toHaveBeenCalledTimes(1)
+    // The tile on the roll, and the bytes it was made from: both are held, and both counted.
+    expect(made.bytes - far).toBe(pictureBytes(512, 512) + 512 * 512 * 4)
+    expect(made.bytes / MB).toBeLessThanOrEqual(16)
+    // The leaf's own maps were not decoded again for it.
+    expect(atHand.size).toBe(0)
+    run(0.5)
+    expect(roll(made).material).toBe(worn)
+    change({ pixelsPerUnit: 40 })
+    await until(() => made.bytes === far, 60)
+    expect(made.bytes).toBe(far)
+    made.dispose()
+  })
+
+  it('no grain on a small device, however near', async () => {
+    reads()
+    const { made, until, change } = told({ wrapper: ['maduro'] }, { tier: 'low', pixelsPerUnit: 40 })
+    await until(() => isWorn(made))
+    change({ pixelsPerUnit: 400 })
+    await until(() => false, 90)
+    expect(CIGAR_LEAF_READS.skin).not.toHaveBeenCalled()
+    made.dispose()
+  })
+
+  it('near and still, where there is room, its colour is laid twice as fine with the grain over it; both go when it steps back', async () => {
+    reads()
+    const { made, run, until, change } = told({ wrapper: ['maduro'], vitola: ['churchill'] }, { tier: 'high', pixelsPerUnit: 40 })
+    await until(() => isWorn(made))
+    // Seen small its maps are decoded small, though this device lays them finer near.
+    expect(decoded()).toBe(HELD_SMALL)
+    run(LEAF_HELD + 1)
+    expect(decoded()).toBe(0)
+    const small = roll(made).material, far = made.bytes
+    change({ pixelsPerUnit: 400 })
+    await until(() => roll(made).material !== small)
+    // To lay it finer its maps were asked for again, its colour as wide as it is laid now.
+    expect(decoded()).toBe((1024 * 3188 + 512 * 1594 * 2) * 4)
+    const fine = roll(made).material
+    expect(fine.label.startsWith('journal:leaf:worn')).toBe(true)
+    // The same leaf, finer: put on, never crossed to, and the small one kept for when it steps back.
+    expect(over(made, small).length).toBe(0)
+    expect(small.destroyed).toBe(0)
+    // Only its colour is laid again, 1024 round and no taller than twice that: its other two maps are the ones it had.
+    expect(fine.options['normalTexture']).toBe(small.options['normalTexture'])
+    // With it the grain finer than a texel: one tile, whole, asked for once.
+    await until(() => made.bytes - far >= pictureBytes(1024, 2048) + pictureBytes(1024, 1024), 60)
+    expect(made.bytes - far).toBeGreaterThanOrEqual(pictureBytes(1024, 2048) + pictureBytes(1024, 1024))
+    expect(CIGAR_LEAF_READS.skin).toHaveBeenCalledTimes(1)
+    run(LEAF_HELD + 0.5)
+    // Laid, the decoded maps are let go again.
+    expect(decoded()).toBe(0)
+    expect(atHand.size).toBe(0)
+    const near = made.bytes
+    // It steps back: the grain goes at once, the finer colour with the other finer pictures, twenty seconds on.
+    change({ pixelsPerUnit: 40 })
+    await until(() => roll(made).material === small)
+    run(0.3)
+    expect(roll(made).material).toBe(small)
+    expect(near - made.bytes).toBeGreaterThanOrEqual(pictureBytes(1024, 1024))
+    for (let second = 0; second < 22; second++) made.update(1, 100 + second)
+    expect(made.bytes).toBe(far)
+    expect(fine.destroyed).toBe(1)
+    expect(small.destroyed).toBe(0)
+    made.dispose()
+  })
+
+  it('at rest it works out no look and writes no numbers as text: a frame with nothing told anew tunes nothing', async () => {
+    reads()
+    const { made, run, until } = told({ wrapper: ['maduro-oily'], vitola: ['robusto'] }, { tier: 'mid', pixelsPerUnit: 40 })
+    await until(() => isWorn(made))
+    run(LEAF_HELD + 1.5)
+    const worn = roll(made).material as unknown as { tuned?: unknown[] }
+    const texts = vi.spyOn(JSON, 'stringify')
+    run(1)
+    // The numbers a leaf is worn with were written out as text every frame to see whether they had changed.
+    const looks = texts.mock.calls.filter(([value]) => !!value && typeof value === 'object' && 'rougher' in (value as object) && 'glint' in (value as object))
+    texts.mockRestore()
+    expect(looks).toEqual([])
+    expect(isWorn(made)).toBe(true)
+    expect(roll(made).material).toBe(worn)
+    made.dispose()
+  })
+
+  it('lets go of every picture it made, with a leaf worn, mid-cross or not', async () => {
+    reads()
+    for (const wait of [0, 1]) {
+      const from = Texture.made.length
+      const { made, run, until } = told({ wrapper: ['maduro'], vitola: ['toro'] }, { tier: 'high', pixelsPerUnit: 400 })
+      await until(() => isWorn(made))
+      run(wait)
+      made.dispose()
+      made.dispose()
+      // All but what the look keeps for every leaf: one texel each for no surface map and no grain.
+      const held = Texture.made.slice(from).filter(texture => !texture.destroyed)
+      expect(held.length, `after ${wait}s`).toBeLessThanOrEqual(2)
+    }
   })
 })

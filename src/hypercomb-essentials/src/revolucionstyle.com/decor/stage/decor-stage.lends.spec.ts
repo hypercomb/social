@@ -258,6 +258,19 @@ describe('what an artifact is lent', () => {
     stage.dispose()
   })
 
+  it('says how much of the surface is over a point of the world, in the world\'s units there', () => {
+    const w = world()
+    const stage = w.mount([w.artifact('header', { role: 'header', extent: { x: 4, y: 1, z: 0.1 } }), w.artifact('cigar', { role: 'beside-header' })])
+    stage.spot('header', { x: 400, y: 100, width: 320 })
+    const scene = w.one('cigar').context.scene as unknown as { overhead(point: { x: number; y: number; z: number }): number; headerSpan: { width: number } }
+    // The page lens: every pixel the same part of a unit, the surface's middle the world's.
+    const unit = scene.headerSpan.width / 320
+    // The middle of a surface 600 high has 300 pixels over it; a point higher in the world has less.
+    expect(scene.overhead({ x: 0, y: 0, z: 0 })).toBeCloseTo(300 * unit)
+    expect(scene.overhead({ x: 5, y: 100 * unit, z: 0 })).toBeCloseTo(200 * unit)
+    stage.dispose()
+  })
+
   it('says where the header is drawn, in world units, and how large each artifact is drawn', () => {
     const w = world()
     const stage = w.mount([w.artifact('header', { role: 'header', extent: { x: 4, y: 1, z: 0.1 } }), w.artifact('cigar', { role: 'beside-header' })])

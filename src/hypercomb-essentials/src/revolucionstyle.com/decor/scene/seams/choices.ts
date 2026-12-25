@@ -105,6 +105,9 @@ import { FLAVOR_INDEX, FLAVOUR_STARTER, FLAVOUR_WORD } from '../../../wheel/flav
 import { DECOR_REGISTRY_KEY, type DecorAspect, type DecorChoice, type DecorRegistry } from '../../kit/decor.js'
 import { itemKey, saidKey, typedText } from '../../kit/picker-panel/picker-match.js'
 import { openPickerPanel, placePickerPanel } from '../../kit/picker-panel/picker-panel.js'
+import { OWN_BAND } from '../../kit/parts/band/band-own.js'
+import { bandPick } from '../../kit/parts/band/band-pick.js'
+import { holdPicture } from '../../kit/pictures.js'
 import type { DecorSpot } from '../../stage/decor-stage.js'
 import { answerOf } from '../pages/pages-told.js'
 import { sceneService } from '../scene-host.js'
@@ -162,6 +165,14 @@ export interface SceneChoicesAsk {
   tuned?(choice: DecorChoice, stop: DecorChoice, settled: boolean): void
   /** A press anywhere else, or the wheel closed by its own hand: "that will do". */
   away(): void
+  /**
+   * The aspect offers a picture of the thing itself beside its answers (its
+   * `wears`: the band of the cigar that was smoked): what the entry wears
+   * now, by its picture's signature, and the way to wear another or none.
+   * The row that chooses it is laid ahead of the answers; the picture is
+   * taken from the device's own picker, kept as a resource, and worn at once.
+   */
+  readonly wears?: { worn(): string | null; wear(sig: string | null): void }
 }
 
 /** A panel that is up. */
@@ -265,6 +276,9 @@ const said = (key: string | undefined, written: string): string => {
 
 /** The class the panel's parts carry for the scene. */
 const SCENE_PANEL = 'hc-journal-scene-choices'
+
+/** The hive's store, where a picture chosen is kept and read by its signature. */
+const PICTURE_STORE = '@hypercomb.social/Store'
 
 /** The wheel's own effects (wheel/flavor-wheel.drone.ts and its service). */
 const WHEEL_OPEN = 'wheel:open'
@@ -607,8 +621,21 @@ export const sceneChoices: SceneChoices = {
     const idOf = (item: { readonly label: string; readonly id?: string }): string => item.id ?? answerOf(word, item.label)
     /** What the page says now, for where a ruler stands. */
     let held = (ask.chosen ?? []).map(one => answerOf(word, one))
+    // A picture of the thing itself, where the aspect offers one: taken whole, drawn again no larger than a band is ever shown, and kept by the store.
+    const store = (): { putResource?(blob: Blob): Promise<string>; getResource?(sig: string): Promise<Blob | null> } | undefined => sceneService(PICTURE_STORE)
+    const own = ask.wears && !journalDoorRefuses('keep') ? bandPick(host, {
+      worn: ask.wears.worn,
+      wear: ask.wears.wear,
+      picture: async sig => (await store()?.getResource?.(sig)) ?? null,
+      take: async picture => {
+        const kept = store()
+        const held = await holdPicture(kept?.putResource ? { putResource: blob => kept.putResource!(blob) } : null, picture, { edge: OWN_BAND.most })
+        return held.ok ? held.sig : null
+      },
+    }) : null
     const panel = openPickerPanel<DecorChoice>({
       host,
+      ...(own ? { ahead: own.element } : {}),
       title: ask.asks ? ask.asks : artifact.hint !== undefined ? said(artifact.hintKey, artifact.hint) : label,
       label,
       items: ask.choices,
@@ -636,7 +663,7 @@ export const sceneChoices: SceneChoices = {
       away: () => ask.away(),
     })
     placePickerPanel(panel.element, host, { beside: ask.beside, at: ask.at })
-    return { close: () => panel.close() }
+    return { close: () => { own?.dispose(); panel.close() } }
   },
 
   said(words, part) {

@@ -1,0 +1,4 @@
+{
+  "day": { "ground": "#f4f1ea" },
+  "evening": { "ground": "#1a120c", "titles": ["#8fb6e0", "#86c6a4", "#c3a0d6"] }
+}

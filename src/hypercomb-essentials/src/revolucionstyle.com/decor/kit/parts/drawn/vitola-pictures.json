@@ -1,0 +1,24 @@
+{
+  "kind": "answer-pictures",
+  "word": "vitola",
+  "about": "A shape is drawn as the whole roll, true to scale beside the others: millimetres long, ring gauge in 64ths of an inch, and how head and foot are made. An answer of your own that says its size (5½ × 46) is read and drawn exactly.",
+  "draws": "shape",
+  "room": [224, 52],
+  "wears": "wrapper",
+  "leaf": "maduro",
+  "reads": "size",
+  "rows": {
+    "petit-corona": { "mm": 129, "ring": 42 },
+    "corona": { "mm": 142, "ring": 42 },
+    "robusto": { "mm": 124, "ring": 50 },
+    "toro": { "mm": 152, "ring": 50 },
+    "gordo": { "mm": 152, "ring": 60, "low": true },
+    "churchill": { "mm": 178, "ring": 47 },
+    "lonsdale": { "mm": 165, "ring": 42 },
+    "lancero": { "mm": 192, "ring": 38, "twist": true },
+    "panatela": { "mm": 152, "ring": 34 },
+    "belicoso": { "mm": 140, "ring": 52, "taper": 23, "bow": 2.1, "blunt": 3.4 },
+    "torpedo": { "mm": 156, "ring": 52, "taper": 44, "bow": 1.5, "blunt": 0.9 },
+    "perfecto": { "mm": 127, "ring": 48, "taper": 36, "bow": 1.75, "blunt": 1.6, "belly": true }
+  }
+}

@@ -23,13 +23,16 @@ import { openEntries } from '../../../journal/entry/entry-open.js'
 import type { WallCard } from '../../../journal/wall/wall-read.js'
 import { JOURNAL_STORE_KEY, type JournalStore } from '../../../journal/entry/journal-store.js'
 import { isJournalRowName } from '../../../journal/entry/journal-row.js'
+import { cigarMeasure, type CigarMeasure } from '../../artifacts/cigar/cigar-shapes.js'
 import { cigarTold } from '../../artifacts/cigar/cigar-told.js'
 import { GLASS_NAME, pairingHeld } from '../../artifacts/glass/glass-words.js'
 import { RATINGS_WORD } from '../../artifacts/ratings/ratings-marks.js'
 import { DECOR_POSTED_WORD } from '../../kit/decor.js'
+import { luminance } from '../../look/journal-look.js'
 import { JournalPages, type PagesKept, type PagesOthers, type PagesRead, type PagesRoom, type PagesWaiting, type PagesWaitingEntry } from '../pages/journal-pages.js'
 import { pagesReader } from '../pages/pages-hear.js'
 import type { PagesSmokeMaking } from '../pages/pages-smoke.js'
+import { throughLies, type ThroughLies } from '../pages/pages-through.js'
 import { TOLD_WHEN, heldBy } from '../pages/pages-told.js'
 import { marksOf, pageOf } from '../pages/pages-whole.js'
 import { pagesQuestion, pagesWord } from '../pages/pages-words.js'
@@ -37,12 +40,12 @@ import { sceneService } from '../scene-host.js'
 import { sceneEntries } from './entries.js'
 import { scenePostPress } from './post-press.js'
 import { sceneResolve, type SceneRegistry } from './resolve.js'
-import { sceneSetting, type SceneDepth } from './setting.js'
+import { sceneSetting, type SceneDepth, type SceneStage } from './setting.js'
 
 export type ScenePagesView = Pick<JournalPages, 'changed' | 'back' | 'edit' | 'rest' | 'drop' | 'near' | 'about' | 'tries'>
 export type { PagesChoice as ScenePagesChoice, PagesThing as ScenePagesThing } from '../pages/journal-pages.js'
 /** What the scene hands the views; the seam answers the rest itself. */
-export type ScenePagesRoom = Omit<PagesRoom, 'writes' | 'others' | 'fixed' | 'hear' | 'kept' | 'picture' | 'watch' | 'entries' | 'sends' | 'waiting' | 'takeOff' | 'smoke'> & {
+export type ScenePagesRoom = Omit<PagesRoom, 'writes' | 'others' | 'fixed' | 'hear' | 'kept' | 'picture' | 'watch' | 'entries' | 'sends' | 'waiting' | 'takeOff' | 'smoke' | 'evening'> & {
   readonly reading: () => Promise<unknown>
   readonly at: readonly string[]
   /** The room under the pages: where it stands, and what stands in it. */
@@ -185,6 +188,28 @@ async function picture(sig: string): Promise<Blob | null> {
 // ── the cigar over the pages (D-54) ──────────────────────────────────
 
 /**
+ * How what stands in the band lies, for the journal screen's viewport (D-59,
+ * pages/pages-through.ts): read from the stage each time, since it changes as
+ * the entry tells more. A cigar tells its own measure (where its head is,
+ * where it ends, its gauge), and how long it was whole is its vitola unlit.
+ * Whatever else a room stands there says no measure: it is taken as lying
+ * along its own room, whole.
+ *
+ * What is made behind the loading wrapper tells the same measure: the wrapper
+ * passes it on (kit/progressive.ts `measure`), as it passes its places.
+ */
+function lying(stage: SceneStage, name: string): ThroughLies | null {
+  const lies = stage.lies(name)
+  if (!lies) return null
+  const vitola = (lies.measure as Partial<CigarMeasure> | null | undefined)?.vitola
+  if (vitola) {
+    const whole = cigarMeasure(vitola, false)
+    return throughLies(lies, whole.end - whole.head)
+  }
+  return throughLies(lies)
+}
+
+/**
  * What stands beside the room's header, on a stage of its own in the band,
  * and by it the glass, each through the door every artifact comes through
  * (a tile that swapped its code shows its own, D-38). The first is found by
@@ -202,6 +227,7 @@ const smoke = ({ depth, registry, names }: ScenePagesRoom['room']): PagesSmokeMa
   return {
     stage, name, called: scenePages.said(main.labelKey, main.label),
     light: told => cigarTold(word => told.get(word) ?? []),
+    lies: () => lying(stage, name),
     // Only a drink the glass knows how to show: an empty one says nothing.
     ...(stage.names.includes(GLASS_NAME) ? { beside: { name: GLASS_NAME, told: told => pairingHeld(told.get(GLASS_NAME) ?? []) !== undefined } } : {}),
   }
@@ -215,6 +241,8 @@ export const scenePages: ScenePages = {
     return new JournalPages({
       ...room,
       smoke: smoke(room.room),
+      // An evening room is one whose ground is darker than what is written on it: read off the room's own look, never by its word.
+      evening: () => { const look = sceneSetting.look(); return luminance(look.ground) < luminance(look.inkLoud) },
       fixed: () => openEntries.at(room.at).fixed,
       kept: () => kept(room.at, room.words()),
       picture,

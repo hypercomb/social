@@ -37,10 +37,10 @@
 // centred on its node.
 
 import type { LatheArrays, LatheDisplace, LatheRing } from '../../kit/lathe.js'
-import { ringNoise, seeded } from '../../kit/lathe.js'
-import type { CigarCut } from './cigar-told.js'
+import { lathe, ringNoise, seeded } from '../../kit/lathe.js'
+import { CIGAR_BANDS_OFF, CIGAR_NUB, CIGAR_SMOKES, type CigarCut } from './cigar-told.js'
 import { BURN_PROUD } from './cigar-burn.js'
-import { HOUSE_BAND_WIDTH } from '../../kit/parts/band/band.js'
+import { BAND_PAPER, HOUSE_BAND_WIDTH } from '../../kit/parts/band/band.js'
 import {
   CIGAR_DEFAULT_VITOLA, CIGAR_VITOLA_SIZES, cigarHeadLength, cigarLength, cigarOutline, cigarRadius, cigarRadiusAt,
   type CigarVitola,
@@ -67,6 +67,11 @@ const BURNED_AWAY = 0.02
  *  burned, and the most of the whole cigar a long smoke takes off. */
 const LEAF_LEFT = 1.8
 const BURNED_MOST = 0.28
+
+/** Freshly lit (the light of its smoke, `smoked` 0): how much of its length
+ *  the flame took, and the first ash it wears; and how much ash each
+ *  centimetre burned leaves, until it is as long as ash holds. */
+const FRESH = Object.freeze({ gone: 0.15, ash: 0.3, kept: 0.9 })
 
 /** The main band starts this far from the head (past the taper of a pointed
  *  one). Its width and the second band's are the band part's (D-7): the
@@ -104,26 +109,78 @@ export interface CigarMeasure {
   readonly second: { readonly from: number; readonly to: number }
   /** How many turns the wrapper's lap makes head to foot. */
   readonly lapTurns: number
+  /** Where its burn line stood when it was lit, and where it stands at the
+   *  last of its smoke, along X: the head is where it is all the way, so a
+   *  place of the smoke between the two is a place between these. Whole, both
+   *  are its foot. */
+  readonly lights: number
+  readonly ends: number
+  /** How much of what can burn its whole smoke burns: what a place of the
+   *  smoke is told as a share of (cigar-told.ts `smokedThrough`). */
+  readonly smokes: number
+  /** Seen at one place of its smoke: how far along X a band may still reach
+   *  and be worn (`cigarWears`); one that reaches further has been slid off,
+   *  as a smoker does when the burn nears it. Null for the whole smoke, which
+   *  wears every band it has. */
+  readonly off: number | null
+  /** How near the head its burn line and its char may come: the foot's side
+   *  of the last band it still wears, or with none left where its head begins
+   *  to close. */
+  readonly clear: number
 }
+
+/** Whether a band that reaches as far as `to` along X is still on the cigar. */
+export const cigarWears = (measure: CigarMeasure, to: number): boolean => measure.off === null || to <= measure.off
 
 /** The measure of a vitola: lit and part smoked, or whole. `burnt` is how
  *  much of what can burn a long smoke has taken (0 to 1): the leaf is that
- *  much shorter, its bands and `LEAF_LEFT` of it always there. */
-export function cigarMeasure(vitola: CigarVitola, lit = true, burnt = 0): CigarMeasure {
+ *  much shorter, its bands and `LEAF_LEFT` of it always there.
+ *
+ *  AT ONE PLACE OF ITS SMOKE (`smoked`, 0 to 1; null: the whole smoke, as it
+ *  always was). 0 is freshly lit: all of its leaf but what the flame took,
+ *  and a first ash. 1 is the last of it: ITS NUB, the last inch or so of
+ *  leaf (cigar-told.json `smoked.nub`), whatever its minutes: along its
+ *  timeline the whole smoke is the whole cigar. Between, the burn line goes
+ *  evenly from the one to the other, and the ash grows with what has burned
+ *  until it is as long as ash holds. A BAND THE LINE HAS COME NEAR IS OFF
+ *  (`off`, `cigarWears`; `smoked.bandsOff`), so the line never meets one;
+ *  where the entry says when its band came off (`unbanded`, counted as
+ *  `smoked` is), every band is on until then and off from there.
+ *  THE HEAD STAYS WHERE THE WHOLE SMOKE'S IS, and the bands with it: only
+ *  the foot moves, so nothing of the leaf slides as it burns. `smokes` is
+ *  what a place is told as a share of, and is only said again. */
+export function cigarMeasure(vitola: CigarVitola, lit = true, burnt = 0, smoked: number | null = null, smokes: number = CIGAR_SMOKES, unbanded: number | null = null): CigarMeasure {
   const size = CIGAR_VITOLA_SIZES[vitola] ?? CIGAR_VITOLA_SIZES[CIGAR_DEFAULT_VITOLA]
   const shown: CigarVitola = CIGAR_VITOLA_SIZES[vitola] ? vitola : CIGAR_DEFAULT_VITOLA
   const length = cigarLength(shown)
   const radius = cigarRadius(shown)
-  const ash = lit ? Math.max(ASH_LEAST, Math.min(ASH_MOST, length * SMOKED)) : 0
+  const most = lit ? Math.max(ASH_LEAST, Math.min(ASH_MOST, length * SMOKED)) : 0
   const cap = cigarHeadLength(shown)
   const banded = Math.max(BAND_FROM_HEAD, cap + 0.6) + HOUSE_BAND_WIDTH.hive + HOUSE_BAND_WIDTH.gap + HOUSE_BAND_WIDTH.second
   const full = length * (1 - SMOKED - BURNED_AWAY)
-  const leaf = lit ? full - Math.max(0, Math.min(1, burnt)) * Math.max(0, Math.min(length * BURNED_MOST, full - banded - LEAF_LEFT)) : length
-  const head = -(leaf + ash) / 2
+  const unit = (n: number): number => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0))
+  /** The leaf left with so much of what can burn burned. */
+  const left = (part: number): number => full - unit(part) * Math.max(0, Math.min(length * BURNED_MOST, full - banded - LEAF_LEFT))
+  const whole = lit ? left(burnt) : length
+  // The light and the last of its smoke: its leaf at each.
+  // The last of it is its nub: the last inch or so of leaf, and on a pointed head never into its taper.
+  const fresh = lit ? Math.max(whole, length - FRESH.gone) : length
+  const last = lit ? Math.min(whole, Math.max(CIGAR_NUB.least, cap + CIGAR_NUB.pastHead)) : length
+  const at = lit && smoked !== null ? unit(smoked) : null
+  const leaf = at === null ? whole : fresh + (last - fresh) * at
+  // The ash is what burned, less what the air took, until it is as long as ash holds; at the last of it, as long as the whole smoke's.
+  const grown = Math.max(1e-6, Math.min(fresh - last, (most - FRESH.ash) / FRESH.kept))
+  const ash = at === null ? most : Math.min(most, FRESH.ash + (most - FRESH.ash) * Math.min(1, (fresh - leaf) / grown))
+  const head = -(whole + most) / 2
   const burn = head + leaf
   const bandFrom = head + Math.max(BAND_FROM_HEAD, cap + 0.6)
   const bandTo = bandFrom + HOUSE_BAND_WIDTH.hive
   const secondFrom = bandTo + HOUSE_BAND_WIDTH.gap
+  const secondTo = secondFrom + HOUSE_BAND_WIDTH.second
+  // A smoker slides a band off as the burn nears it: seen at one place of its smoke, one the line has come near is gone.
+  // Where the entry says when its band came off, every band is on until then (never nearer the line than a band can be) and off from there.
+  const off = at === null ? null : unbanded === null ? burn - CIGAR_BANDS_OFF.near : at >= unbanded ? head : burn - CIGAR_BANDS_OFF.least
+  const clear = off === null || secondTo <= off ? secondTo : bandTo <= off ? bandTo : Math.min(burn, head + cap)
   return {
     vitola: shown,
     lit,
@@ -136,8 +193,13 @@ export function cigarMeasure(vitola: CigarVitola, lit = true, burnt = 0): CigarM
     pointed: size.taper > 0,
     belly: size.belly,
     band: { from: bandFrom, to: bandTo },
-    second: { from: secondFrom, to: secondFrom + HOUSE_BAND_WIDTH.second },
+    second: { from: secondFrom, to: secondTo },
     lapTurns: leaf / LAP_CM_PER_TURN,
+    lights: head + fresh,
+    ends: head + last,
+    smokes: unit(smokes),
+    off,
+    clear,
   }
 }
 
@@ -430,13 +492,26 @@ export function footArrays(measure: CigarMeasure, rim: number, segments: number,
   return { positions, normals, uvs, indices }
 }
 
+
+/** A lap drawn somewhere else than this file winds it: how far round the
+ *  roll (in turns) its edge is at `v` of the leaf's drawn length from the
+ *  head, and which way it winds toward the foot. The leaf's own, where it is
+ *  worn from its maps (cigar-leaf.ts `lapOf`). */
+export interface LeafLap {
+  at(v: number): number
+  readonly way: 1 | -1
+}
+
 /** The body's surface: the leaf's lap is a real step that winds round it,
  *  and the bunch underneath is never perfectly round. */
-export function leafSurface(measure: CigarMeasure, vOf: (x: number) => number): (x: number, angle: number, r: number) => number {
+export function leafSurface(measure: CigarMeasure, vOf: (x: number) => number, drawn: LeafLap | null = null): (x: number, angle: number, r: number) => number {
   const lip = measure.head + measure.cap * 0.6
   return (x, angle, r) => {
     // How far past the lap line this point is, in turns: 0 right on the lip.
-    const turn = angle / (Math.PI * 2) - CIGAR_LAP_START - measure.lapTurns * vOf(x)
+    // A leaf worn from its maps has its lap drawn in them: the step is that lap's.
+    const turn = drawn
+      ? drawn.way * (angle / (Math.PI * 2) - drawn.at(vOf(x)))
+      : angle / (Math.PI * 2) - CIGAR_LAP_START - measure.lapTurns * vOf(x)
     const past = turn - Math.floor(turn)
     // Highest at the lip, sinking back to level over most of a turn. Faded
     // out on the head, which has its own rounds of leaf, and at the burn.
@@ -447,18 +522,39 @@ export function leafSurface(measure: CigarMeasure, vOf: (x: number) => number): 
   }
 }
 
+/** How far off the leaf a band stands, as a part of the roll's radius, over
+ *  the lap's own step: as every holder's box is cut to (`thin`: with the
+ *  roll, 1.045 of its radius in all), and as it stands in the room, where it
+ *  has a real paper's thickness to show (the band part's `BAND_PAPER`). */
+export const BAND_LIFT = Object.freeze({ thin: 0.024, raised: BAND_PAPER.lift })
+
 /** A paper band from `from` to `to`: lifted off the leaf by its own
- *  thickness, with an edge you can see. */
-export function bandProfile(measure: CigarMeasure, from: number, to: number): LatheRing[] {
-  const lift = measure.radius * (LAP_STEP + 0.024)
+ *  thickness (stiff printed paper, glued end over end), its cut edge
+ *  standing off the leaf and rounded over into its face, a soft shoulder
+ *  the light catches. `raised`: as thick as it shows in the room. */
+export function bandProfile(measure: CigarMeasure, from: number, to: number, raised = false): LatheRing[] {
+  const lift = measure.radius * (LAP_STEP + (raised ? BAND_LIFT.raised : BAND_LIFT.thin))
+  const shoulder = Math.min(measure.radius * BAND_PAPER.shoulder, (to - from) / 6)
   const at = (x: number): number => radiusAt(measure, x)
-  return [
-    { x: from, r: at(from) + measure.radius * 0.002 },
-    { x: from + 0.004, r: at(from) + lift },
-    { x: (from + to) / 2, r: at((from + to) / 2) + lift },
-    { x: to - 0.004, r: at(to) + lift },
-    { x: to, r: at(to) + measure.radius * 0.002 },
+  // Up off the leaf, then over: most of the rise in the first of the shoulder.
+  const edge = (x: number, into: 1 | -1): LatheRing[] => [
+    { x, r: at(x) + measure.radius * 0.002 },
+    { x: x + into * shoulder * 0.08, r: at(x) + lift * 0.62 },
+    { x: x + into * shoulder * 0.38, r: at(x) + lift * 0.9 },
+    { x: x + into * shoulder, r: at(x + into * shoulder) + lift },
   ]
+  return [...edge(from, 1), { x: (from + to) / 2, r: at((from + to) / 2) + lift }, ...edge(to, -1).reverse()]
+}
+
+/** A band turned, wearing its picture FLAT: `v` runs by how far along the
+ *  roll a point is, never by the outline's drawn length, so the print lies
+ *  across the band's face unstretched and the cut edge shows the picture's
+ *  own edge, its paper. */
+export function bandArrays(measure: CigarMeasure, from: number, to: number, segments: number, raised = false): LatheArrays {
+  const arrays = lathe(bandProfile(measure, from, to, raised), segments)
+  const span = to - from || 1
+  for (let i = 0; i < arrays.uvs.length / 2; i++) arrays.uvs[i * 2 + 1] = Math.max(0, Math.min(1, (arrays.positions[i * 3]! - from) / span))
+  return arrays
 }
 
 /** How narrow the ash is beside its width further on, at `x` past a straight

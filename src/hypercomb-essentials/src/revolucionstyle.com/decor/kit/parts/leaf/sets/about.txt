@@ -1,0 +1,58 @@
+THE LEAVES IN THIS FOLDER
+
+One folder a leaf: its colour, its normal map (green up the picture) and its
+surface map (green roughness, blue shine about a middle of 128, red shade).
+Each is laid from the head (the first row) and covers a roll of 50 ring,
+62.34 mm round, for 194 mm. Nine answers have all three; a stop has only the
+maps that are its own, and takes the rest from its answer; a stop that
+differs from its answer by colour and roughness alone has no folder, and is
+its answer's maps under the numbers in its row of ../leaf-set.json.
+
+WHERE THEY CAME FROM. All of them were grown by the drawing code, not
+photographed. Their grain alone (and ../near/skin.webp, the grain finer than
+a texel) was taken from the bare leaf of one photograph:
+
+  page      https://stocksnap.io/photo/cigar-box-Y2G1QVUJXE
+  licence   CC0
+
+The same two are in ../leaf-set.json under `grain`. The photograph is not
+shipped, and nothing of its bands, its box or its lettering is in any file
+here. No hash of it is written here or there: a signature typed into the
+source is a thing this package does not do, and the photograph is no file of
+its own to be addressed by one.
+
+THEIR VEINS ARE DRAWN WIDER THAN A LEAF'S ARE. The drawing code grows a
+side vein a fifth of a millimetre wide, as it is under a lens. On a cigar a
+hundred pixels across that is a third of a pixel: the first leaves shipped
+here showed their curing's clouds and no vein at all. These were grown again
+with every vein about four times as wide (a side vein 0.6 to 1.3 mm, which
+is what a wrapper's ribs measure), nearer together, darker, pressed deeper,
+and the clouds less. The numbers are the generator's own, multiplied:
+side veins 0.6 of the way apart, 4.2 times as wide; the rungs between them 3
+times; the net 1.6; a vein's dark 1.9 and its pale shoulder 1.15; its groove
+and its cord 3 times; the stain round it 1.3; the clouds 0.7. Cuban seed's
+pale net is kept thin (0.42), or at that width it read as marble.
+
+A STOP IS NOT ITS NEIGHBOUR'S COLOUR. As first grown, the darkest stop of one
+answer was the plain leaf of the next (colorado deep red and colorado
+maduro; colorado and colorado maduro mellow; connecticut veined and natural
+light), and a rustic maduro was a maduro to the eye. Each stop is moved off
+its neighbour: in its own colour map where it has one (both claro stops have
+one now, so a pale leaf is grown and not tinted), and in its row's `tint`
+where it has none. An oily stop is its answer darker and warmer and LESS
+ROUGH; it is not brighter (decor/look/materials.ts `LEAF_EDGE_MOST`).
+
+A BETTER PHOTOGRAPH REPLACES A LEAF BY SWAPPING FILES. Put the new maps in
+the leaf's folder (or a new one) and change that leaf's row in
+../leaf-set.json: the three names, what they cover in millimetres (`mm`),
+the colour map's size (`texels`), `from` ("photograph") and its `licence`.
+No code names a file, a size or a colour. A row taken out leaves that leaf
+to the painter.
+
+A MAP THAT CLOSES ROUND THE ROLL HAS AN APRON. A lossy picture is smoothed
+between neighbours but not across its own edge. So each file here is a
+little wider than its map: `apron` columns of its other side are repeated at
+each side of the colour map (half as many in a half-size map), and are cut
+off again when it is read. Keep the apron off a multiple of four, in a map a
+whole number of sixteens wide, so the cut falls inside a block of the codec.
+A map with no apron is read as it is, and its join may show.

@@ -260,6 +260,8 @@ ${P} .hc-journal-writing-rail .hc-journal-writing-rail-foot button{min-width:3.2
 ${P} .hc-journal-writing-rail .hc-journal-writing-rail-foot .hc-journal-writing-rail-done{margin-inline-start:auto;padding-inline:${rem(SPACE.xl)};font:${sans(PAGES_TYPE.row, 600)}}
 ${P} .hc-journal-writing-offers button{font:${sans(PAGES_TYPE.row)}}
 ${HOST}[${PAGES_ATTRIBUTE}] .hc-journal-picker .hc-journal-picker-row .hc-journal-picker-option{min-height:3.25rem;font-size:${PAGES_TYPE.row}rem}
+/* The row that chooses the cigar's own band is a row like the answers: as tall, its words as large. */
+${HOST}[${PAGES_ATTRIBUTE}] .hc-journal-picker .hc-journal-band-pick{min-height:3.25rem;font-size:${PAGES_TYPE.row}rem}
 @container (min-width:48rem){
 ${P}-smoke,${P}-body{--band:clamp(8.5rem,22cqh,12rem)}
 ${P}-entries:not(:has(>.${PAGES_CLASS}-sheet)){padding-inline:max(${rem(SPACE.lg)},calc(50% - ${COLUMN}/2))}

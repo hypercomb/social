@@ -31,6 +31,16 @@
 //
 // ITS HANDS ARE ITS OWN. A drag turns what stands here and never swipes the
 // strip; close up, a press puffs on it.
+//
+// SEEN THROUGH THE JOURNAL SCREEN'S VIEWPORT (D-59, `through`). The screen
+// works out a box and what it is to show; the very same band, with its one
+// stage, is taken out of the pages and laid exactly on that box, in the place
+// the screen keeps for it, over its ground and under its words. A holder keeps
+// the band's room among the pages, and leaving puts the same node back. In the
+// box the cigar is faced by a place worked out for that box (pages-through.ts):
+// the whole of it end to end, foot leading, or closed in on what is shown,
+// never past the box. Nothing is made again, and no hand there is the stage's:
+// a press, a swipe and the keys are the screen's.
 
 import type { DecorSpot } from '../../stage/decor-stage.js'
 import { BURN_TINT, LOOK, MOTION } from '../../look/journal-look.js'
@@ -38,6 +48,12 @@ import { veil } from '../../kit/parts/colour-mix.js'
 import { reachCalm } from '../reach/reach-calm.js'
 import { CHOOSING_ATTRIBUTE, NEAR_ATTRIBUTE, PAGES_CLASS } from './pages-sheet.js'
 import { UNTOLD, toldDraft, type Told } from './pages-told.js'
+import {
+  THROUGH_BURN_KEY, throughAim, throughAlong, throughBeside, throughFades, throughMoved, throughSharp,
+  type ThroughAlong, type ThroughLies, type ThroughShown, type ThroughView,
+} from './pages-through.js'
+import { THROUGH_ATTRIBUTE, THROUGH_FADES, THROUGH_FILLED, THROUGH_FOOT, THROUGH_HELD, THROUGH_WIDE } from './pages-through-sheet.js'
+import type { DecorPlace } from '../../kit/decor.js'
 import type { DecorDraft } from '../../kit/scene.js'
 
 /** A part of the surface, in CSS pixels. */
@@ -52,8 +68,21 @@ export interface PagesSmokeStage {
   pace?(apart: number): void
   dispose(): void
   onLost: (() => void) | null
-  /** Turn a thing to where a word shows on it, and bring it near; null: back as it stood. False where the whole of it is shown. */
-  face?(name: string, word: string | null, within?: SmokeRoom): boolean
+  /** Turn a thing to where a word shows on it, and bring it near; null: back as it stood. False where the whole of it is shown.
+   *  `place`: what it is turned to instead of its own place for the word; `now`: with no move. */
+  face?(name: string, word: string | null, within?: SmokeRoom, place?: DecorPlace | null, now?: boolean): boolean
+  /** Draw at up to this many device pixels to one CSS pixel; null: as it was made to. */
+  sharp?(most: number | null): void
+}
+
+/** What stands in the journal screen's viewport (screen/journal-screen.ts `ScreenStage` is this): the band's own stage, seen through it. */
+export interface SmokeThrough {
+  /** What opened the screen, which the focus is given back to. */
+  readonly opener: HTMLElement
+  /** The viewport, each time it or what it shows changes; null: the screen is gone, and the band is a band again. */
+  show(view: ThroughView | null): void
+  /** Where a shown thing's place is along what stands there, for the screen's key; null where it has none of its own. */
+  where(shown: ThroughShown): ThroughAlong | null
 }
 
 /** The light a moment casts: how much of it, cool to warm, and how low it leaves the rest; each a part of 1. */
@@ -69,6 +98,8 @@ export interface PagesSmokeMade {
   readonly beside?: { readonly name: string; told(told: Told): boolean }
   /** The light of the moment an entry tells. */
   light?(told: Told): SmokeLight
+  /** How what stands there lies now, and where each word shows on it: read each time, for the journal screen's viewport. Null while it cannot say. */
+  lies?(): ThroughLies | null
 }
 
 /** Make the stage in the band, the entry in sight read through `draft`; null where it cannot be. */
@@ -142,6 +173,8 @@ const TAP = 6
 const BAND_FACE = 2.1
 /** Left alone this many milliseconds in its band, it is drawn this many seconds apart. */
 const ALONE = Object.freeze({ after: 4000, apart: 1 / 30 })
+/** How often what stands in the screen's viewport is asked how it lies, in milliseconds: its measure changes as it is told more. */
+const FOLLOW = 250
 /** How often a picker is looked at to see whether it lies over the band, in milliseconds, and where along the band. */
 const COVER = Object.freeze({ every: 400, at: [0.1, 0.3, 0.5, 0.7, 0.9] })
 
@@ -176,6 +209,23 @@ export class PagesSmoke {
   #alone: ReturnType<typeof setTimeout> | undefined
   readonly #seen: MutationObserver
   readonly #sized: ResizeObserver | null
+  /** Seen through the journal screen's viewport: what it is to show, where the band stands while it does, and what keeps its room among the pages. */
+  #view: ThroughView | null = null
+  #into: (() => HTMLElement | null) | null = null
+  /** How far under the viewport's box the screen keeps room nothing is read in, in CSS pixels. */
+  #spare: (() => number) | null = null
+  #held: HTMLElement | null = null
+  /** The viewport is filled with the thing's surface now (`ThroughAim.fills`): the band is cut clean there. */
+  #filled = false
+  /** The end of the surface the foot leads at, as the screen last said it of a cigar lying across. */
+  #lead: 'left' | 'right' = 'left'
+  /** The box the band was last laid on, and how what stands in it was last faced. */
+  #laid = ''
+  #faced = ''
+  /** Turned to a place of the smoke: how many times it has set off for one, and whether a hand was still on the last. */
+  #pans = 0
+  #followed = false
+  #following: ReturnType<typeof setInterval> | undefined
 
   /** `surface`: what the pages lie on; `pages`: the pages themselves. */
   constructor(surface: HTMLElement, pages: HTMLElement, making: PagesSmokeMaking, says: PagesSmokeWords) {
@@ -212,8 +262,15 @@ export class PagesSmoke {
   show(told: Told): void {
     this.#told = told
     this.#stir()
-    this.#draft.show(told)
+    this.#tell()
     this.#place()
+    // In the screen's viewport, what it is told may be another place of its smoke: it is faced as it lies now, in the same moment it is told.
+    if (this.#view && this.#held) this.#see()
+  }
+
+  /** The draft is told the entry, as it is in every view: the light of its moment lies behind the thing however it is turned (the thing's own to see to), so what colour it is never depends on how it is laid. */
+  #tell(): void {
+    this.#draft.show(this.#told)
   }
 
   /** Whether anything stands here to be seen close up, or may yet. */
@@ -221,6 +278,147 @@ export class PagesSmoke {
 
   /** What opens it, which the focus is given back to. */
   get opener(): HTMLElement { return this.#open }
+
+  /**
+   * What the journal screen is handed to show its viewport through (D-59).
+   * `into` answers the screen's own place for it, once the screen stands: the
+   * screen says its first viewport while it is still being made, so what it
+   * said is kept, and seen as soon as there is somewhere to stand (`refit`).
+   */
+  through(into: () => HTMLElement | null, under: (() => number) | null = null): SmokeThrough {
+    return {
+      opener: this.#open,
+      show: view => {
+        if (this.#gone) return
+        if (!view) { this.#back(); return }
+        this.#into = into
+        this.#spare = under
+        this.#view = view
+        this.#stir()
+        this.#see()
+      },
+      where: shown => {
+        const lies = this.#made?.lies?.()
+        return lies ? throughAlong(lies, shown) : null
+      },
+    }
+  }
+
+  /** Whether it stands in the journal screen's viewport. */
+  get seen(): boolean { return !!this.#held }
+
+  /** How what stands here lies now; null until it stands, and where it cannot say. */
+  get lies(): ThroughLies | null { return this.#made?.lies?.() ?? null }
+
+  /** Lay the band on the viewport's box, in the screen's place for it, and face what stands there as the viewport says. */
+  #see(): void {
+    const view = this.#view, into = this.#into?.()
+    if (!view || !into || this.#gone) return
+    const { node } = this
+    const first = !this.#held
+    if (first) {
+      // Out of the pages: a holder keeps its room, so nothing under the screen moves.
+      const held = this.#held = document.createElement('div')
+      held.className = THROUGH_HELD
+      held.style.height = `${node.offsetHeight}px`
+      node.before(held)
+      this.#open.hidden = true
+      // The screen says what is read from here on: a word the band was turned to is let go.
+      this.#word = null
+      node.setAttribute(THROUGH_ATTRIBUTE, '')
+      this.#following = setInterval(() => this.#see(), FOLLOW)
+    }
+    if (node.parentElement !== into) into.append(node)
+    const box = { x: Math.round(view.box.x), y: Math.round(view.box.y), width: Math.max(1, Math.round(view.box.width)), height: Math.max(1, Math.round(view.box.height)) }
+    // Under the box, where the screen keeps room nothing is read in, what it gives off fades out instead of ending on the box's edge. The band lies over that room too, always, so nothing is sized again when the viewport closes in; how far down it is seen is the mask's (below).
+    const tail = view.opened ? 0 : Math.max(0, Math.round(this.#spare?.() ?? 0))
+    const laid = JSON.stringify([box, tail])
+    const moved = laid !== this.#laid
+    if (moved) {
+      this.#laid = laid
+      Object.assign(node.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height + tail}px` })
+      this.#fade(view, this.#filled)
+      // Opened to the whole surface there is room at its sides, and what drifts to them thins away over more of it.
+      node.toggleAttribute(THROUGH_WIDE, view.opened)
+      // While something is chosen over it the page is dimmed from under the viewport down, and the cigar stays lit.
+      this.#pages.style.setProperty(THROUGH_FOOT, `${box.y + box.height}px`)
+      // On a small box it is what is looked at, beside type drawn at the device's own density: it is drawn as densely as the count of pixels allows.
+      this.#made?.stage.sharp?.(throughSharp({ width: box.width, height: box.height + tail }))
+      this.#look()
+    }
+    // With nothing shown the room under the box is bare, and the light it gives off goes out through it; with something shown that room says what, and nothing is drawn under the box.
+    node.style.setProperty(THROUGH_FADES.to, `${box.height + (view.shown ? 0 : tail)}px`)
+    const made = this.#made
+    if (!made) return
+    if (view.whole.lies === 'across') this.#lead = view.whole.foot === 'right' ? 'right' : 'left'
+    const { stage, name, beside } = made
+    // Everything from here is in the band's own coordinates: it lies on the box.
+    const local = throughMoved(view, box)
+    const lies = made.lies?.() ?? null
+    const shown = view.shown
+    const forward = !!beside && !!shown && !view.beside && (shown.word === beside.name || shown.name === beside.name) && beside.told(this.#told)
+    const aim = lies ? throughAim(local, lies, this.#lead, forward) : null
+    if (!!aim?.fills !== this.#filled) this.#fade(view, this.#filled = !!aim?.fills)
+    // A place of the smoke settled on is another thing to have faced than the same place under a hand: what comes after it is travelled to.
+    const faced = JSON.stringify([aim, forward, local.box, shown?.word ?? null, aim?.key === THROUGH_BURN_KEY && !!view.place?.settled])
+    if (faced === this.#faced) return
+    const now = first || moved || !this.#faced
+    this.#faced = faced
+    if (aim?.key === THROUGH_BURN_KEY) {
+      // A PLACE OF THE SMOKE. Under a hand it is followed where it goes: the same turn again, which the stage follows with no move of its own. Settled on, and set off for the first time, it is another turn, which the stage travels to from however it stands.
+      const place = view.place
+      const follows = !!place && !place.settled && this.#followed
+      if (!follows) this.#pans++
+      this.#followed = !!place && !place.settled
+      stage.face?.(name, `${aim.key}/${this.#pans}`, aim.within, aim.place, now || !!place?.still)
+    } else if (aim) {
+      this.#followed = false
+      stage.face?.(name, aim.key, aim.within, aim.place, now)
+    }
+    // It cannot say how it lies: turned to its own place for the word, in the box.
+    else stage.face?.(name, shown?.word ?? null, local.box, null, now)
+    if (!beside) return
+    if (forward) stage.spot(beside.name, throughBeside(local, this.#lead))
+    else stage.aside(beside.name)
+  }
+
+  /** Where the band fades out in the viewport: softly at its edges, or, filled with the thing's surface, nowhere. */
+  #fade(view: ThroughView, filled: boolean): void {
+    const { node } = this, fades = throughFades(view, filled)
+    node.style.setProperty(THROUGH_FADES.top, `${fades.top}px`)
+    node.style.setProperty(THROUGH_FADES.from, `${fades.from}px`)
+    node.toggleAttribute(THROUGH_FILLED, filled)
+  }
+
+  /** The screen is gone: the same band is put back among the pages, and what stands in it stands as it did. */
+  #back(): void {
+    this.#view = null
+    this.#into = null
+    this.#spare = null
+    clearInterval(this.#following)
+    this.#following = undefined
+    const held = this.#held
+    if (!held) return
+    this.#held = null
+    this.#laid = this.#faced = ''
+    this.#followed = false
+    const { node } = this
+    node.removeAttribute(THROUGH_ATTRIBUTE)
+    node.removeAttribute(THROUGH_WIDE)
+    node.removeAttribute(THROUGH_FILLED)
+    this.#filled = false
+    for (const side of ['left', 'top', 'width', 'height', ...Object.values(THROUGH_FADES)]) node.style.removeProperty(side)
+    this.#made?.stage.sharp?.(null)
+    this.#pages.style.removeProperty(THROUGH_FOOT)
+    if (held.isConnected) held.replaceWith(node)
+    else node.remove()
+    const made = this.#made
+    made?.stage.face?.(made.name, null, undefined, null, true)
+    this.#open.hidden = !made
+    this.#stir()
+    this.#look()
+    this.#place()
+  }
 
   /** Lie over the whole surface, the things in the room `room` gives them; null: back in the band. */
   near(room: (() => SmokeRoom) | null): void {
@@ -262,6 +460,8 @@ export class PagesSmoke {
 
   /** The room they have is another: they stand, and are turned, in what it is now. */
   refit(): void {
+    // A viewport said before the screen stood is seen now that it does.
+    if (this.#view) { this.#see(); return }
     this.#place()
     const word = this.#word
     if (!word || !this.#made) return
@@ -290,6 +490,11 @@ export class PagesSmoke {
     this.#gone = true
     clearTimeout(this.#alone)
     clearInterval(this.#covering)
+    clearInterval(this.#following)
+    this.#view = null
+    this.#held?.remove()
+    this.#held = null
+    this.#pages.style.removeProperty(THROUGH_FOOT)
     this.#seen.disconnect()
     this.#sized?.disconnect()
     if (this.#way) cancelAnimationFrame(this.#way.frame)
@@ -314,7 +519,8 @@ export class PagesSmoke {
   #stir(): void {
     clearTimeout(this.#alone)
     this.#made?.stage.pace?.(0)
-    this.#alone = setTimeout(() => { if (!this.#room) this.#made?.stage.pace?.(ALONE.apart) }, ALONE.after)
+    // In the screen's viewport it is what is looked at: it is never drawn more seldom there.
+    this.#alone = setTimeout(() => { if (!this.#room && !this.#held) this.#made?.stage.pace?.(ALONE.apart) }, ALONE.after)
   }
 
   /** Watch whether what is being chosen from lies over the whole band, for as long as it is up. */
@@ -389,8 +595,10 @@ export class PagesSmoke {
       this.node.setAttribute('role', 'group')
       this.node.dataset['up'] = ''
       this.#open.setAttribute('aria-label', this.#says.near)
-      this.#open.hidden = !!this.#room
+      this.#open.hidden = !!this.#room || !!this.#held
       this.#stir()
+      // Made after the band was laid in the viewport (a surface too short for a band among the pages): it is laid again, so the stage is told its density and where to face.
+      if (this.#held) this.#laid = this.#faced = ''
       this.#place()
       this.#look()
       const word = this.#word
@@ -460,6 +668,8 @@ export class PagesSmoke {
       this.node.setAttribute('aria-label', this.#says.label(made.called, this.#told))
       this.#air()
     }
+    // In the screen's viewport they stand as it says, never at a spot of the band's.
+    if (this.#held) { this.#see(); return }
     const aim = this.#aim()
     if (!aim) return
     const { stage, name, beside } = made

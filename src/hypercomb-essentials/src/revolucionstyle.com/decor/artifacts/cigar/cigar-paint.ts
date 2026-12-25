@@ -127,6 +127,22 @@ export function* paintWrapper(
     ctx.beginPath(); ctx.moveTo(0, y - 3 * s); ctx.lineTo(W, y - 3 * s); ctx.stroke()
   }
 
+  yield* paintLeafMarks(ctx, W, H, measure, vOf, shade, look, told)
+}
+
+/**
+ * What only this smoke left on its leaf, over a picture of the leaf that
+ * covers the roll from its head: how it was lit (the soot behind the burn),
+ * or, whole, the filler's ground past its cut foot. Laid over the painted
+ * leaf above, and over a leaf worn from its maps (cigar-leaf.ts), which
+ * holds its own lap and cap and is given nothing else.
+ */
+export function* paintLeafMarks(
+  ctx: Ctx2D, W: number, H: number,
+  measure: CigarMeasure, vOf: (x: number) => number,
+  shade: Hex, look: Look, told: CigarTold = CIGAR_UNTOLD,
+): Spread {
+  const rim = Math.min(H - 1, vOf(measure.burn) * H)
   // A whole cigar: its foot is cut flat; its face is laid over the roll's
   // end, which is the filler's ground under it.
   if (!measure.lit) {
@@ -137,7 +153,7 @@ export function* paintWrapper(
 
   const cm = rim / Math.max(1, measure.burn - measure.head)
   const char = mix(BURN_TINT.ash.char, look.shadow, 0.55)
-  yield* paintLighting(ctx, W, rim, H, cm, shade, char, dark, shine, told)
+  yield* paintLighting(ctx, W, rim, H, cm, shade, char, deepen(shade, 0.7, look), soften(shade, 0.4, look), told)
 }
 
 /** How it was lit, behind the burn (`rim`): a smear, a side burnt back, a neat ring. */

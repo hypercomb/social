@@ -203,8 +203,30 @@ export interface OfferedPublishDeps {
 }
 
 export type OfferedPublishResult =
-  | { ok: true; host: string; meaning: string; count: number }
+  | {
+    ok: true; host: string; meaning: string; count: number
+    /** The extras that did not go, or were not tried once two had failed: the next publish sends them. Absent when every one went. */
+    left?: readonly string[]
+    /** The files this hive could not send at all (`stays`) that the host does not hold either: no publish from here sends them. Absent when there is none. */
+    stayed?: readonly string[]
+  }
   | { ok: false; reason: string }
+
+/** After this many extras failed, the rest wait for the next publish. */
+export const OFFERED_EXTRAS_FAILURES = 2
+
+/** The large files that go beside a list, and the ones that cannot go from here. */
+export interface OfferedBeside {
+  /** Files to send, one at a time. */
+  readonly extras?: readonly string[]
+  /** Files this hive cannot send (not held here whole, larger than a publish carries): the host is only asked whether it holds each. */
+  readonly stays?: readonly string[]
+  /** What was already sent with the list: never sent twice. */
+  readonly already?: Iterable<string>
+}
+
+/** What became of the files beside a list: those a later publish sends (`left`), and those no publish from here can (`stayed`). */
+export interface OfferedBesideResult { readonly left: string[]; readonly stayed: string[] }
 
 type PublishStore = {
   putResource?(blob: Blob, options?: { emit?: boolean }): Promise<string>
@@ -256,6 +278,55 @@ const sigsIn = (values: readonly string[]): string[] | null => {
   return [...out]
 }
 
+const sigsOnce = (values: Iterable<string> | undefined): string[] =>
+  [...new Set([...(values ?? [])].map(value => String(value ?? '').trim().toLowerCase()))].filter(sig => SIG.test(sig))
+
+/**
+ * Send the large files that go BESIDE a list (a video, a voice note), ONE
+ * FILE AT A TIME, to a host whose list is already stamped: a file a reader
+ * fetches only when asked must never hold back the list that names it, or
+ * any other pool's. One that does not go stops nothing and is named in
+ * `left`; once OFFERED_EXTRAS_FAILURES of them failed the rest are not tried,
+ * and are named in `left` too: the next publish sends them.
+ *
+ * `stays` are files this hive cannot send at all (not held here whole, or
+ * larger than a publish carries). Nothing of them is read or sent: the host
+ * is asked whether it holds each (another device may have sent it), and one
+ * it does not hold is named in `stayed`, so what was left behind is said and
+ * never passed over in silence. They are never counted as failures.
+ * Never throws.
+ */
+export async function sendOfferedExtras(host: string, beside: OfferedBeside, given?: OfferedPublishDeps): Promise<OfferedBesideResult> {
+  const left: string[] = []
+  const stayed: string[] = []
+  const already = new Set(sigsOnce(beside.already))
+  const extras = sigsOnce(beside.extras).filter(sig => !already.has(sig))
+  const stays = sigsOnce(beside.stays).filter(sig => !already.has(sig) && !extras.includes(sig))
+  if (!extras.length && !stays.length) return { left, stayed }
+  try {
+    const zone = zoneDoor(host)
+    const deps = given ?? liveOfferedPublishDeps()
+    if (!zone || !isPublishNode(zone) || !deps) return { left: extras, stayed: stays }
+    let failures = 0
+    for (const sig of extras) {
+      if (failures >= OFFERED_EXTRAS_FAILURES) { left.push(sig); continue }
+      const went = await deps.publish(zone, [sig], one => deps.bytesOf(one)).catch((): { ok: false } => ({ ok: false }))
+      if (went.ok) continue
+      failures++
+      left.push(sig)
+    }
+    // Handed no bytes, the sender can only find the file already held there.
+    for (const sig of stays) {
+      const there = await deps.publish(zone, [sig], () => Promise.resolve(null)).catch((): { ok: false } => ({ ok: false }))
+      if (!there.ok) stayed.push(sig)
+    }
+    return { left, stayed }
+  } catch {
+    // Nothing above throws once a file is on its way: what was not shown to have gone is said, never passed over.
+    return { left: extras, stayed: stays }
+  }
+}
+
 /**
  * Leave `members` in the pool `meaning` on `host`: every closure atom, every
  * member and the list's pages are sent, the first page first, and only then is
@@ -263,12 +334,19 @@ const sigsIn = (values: readonly string[]): string[] | null => {
  * members. Past one page, the order the key's list was left in is kept: what
  * it named stays where it was, what is new comes after. With no members the
  * key is cleared and nothing is sent. Never throws.
+ *
+ * `extras` are large files the members name and a reader fetches only when
+ * asked (a video, a voice note), and `stays` the ones this hive cannot send.
+ * They are dealt with AFTER THE LIST IS STAMPED (`sendOfferedExtras`): a
+ * large file on a dropping line takes minutes, and the list is already
+ * whole without it. A list that did not go, or a stamp that was refused,
+ * sends none. With neither, nothing here is different in any way.
  */
 export async function publishOfferedPool(
   host: string,
   meaning: string,
   members: readonly string[],
-  options: { closure?: readonly string[]; deps?: OfferedPublishDeps } = {},
+  options: { closure?: readonly string[]; extras?: readonly string[]; stays?: readonly string[]; deps?: OfferedPublishDeps } = {},
 ): Promise<OfferedPublishResult> {
   try {
     if ((globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ === true) {
@@ -327,9 +405,12 @@ export async function publishOfferedPool(
     })
     if (!sent.ok) return { ok: false, reason: sent.error }
     const stamped = await deps.stamp(zone, key, head)
-    return stamped.ok
-      ? { ok: true, host: zone, meaning, count: wanted.length }
-      : { ok: false, reason: stamped.reason ?? t('offered.refuse.index', 'The signed index refused the change.') }
+    if (!stamped.ok) return { ok: false, reason: stamped.reason ?? t('offered.refuse.index', 'The signed index refused the change.') }
+    // The list is on the host and named. What goes beside it follows, one file at a time. One that is not a signature names nothing.
+    const { left, stayed } = options.extras?.length || options.stays?.length
+      ? await sendOfferedExtras(zone, { ...(options.extras ? { extras: options.extras } : {}), ...(options.stays ? { stays: options.stays } : {}), already: [...atoms, ...paged.keys()] }, deps)
+      : { left: [], stayed: [] }
+    return { ok: true, host: zone, meaning, count: wanted.length, ...(left.length ? { left } : {}), ...(stayed.length ? { stayed } : {}) }
   } catch {
     return { ok: false, reason: t('offered.refuse.failed', 'The pool could not be published.') }
   }

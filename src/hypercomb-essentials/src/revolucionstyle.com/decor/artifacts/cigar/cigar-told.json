@@ -45,6 +45,36 @@
     "punch": { "cut": "punch" },
     "pierce": { "cut": "pierce" }
   },
+  "wrapper": {
+    "claro": { "leaf": "claro" },
+    "claro-straw": { "leaf": "claro-straw", "shine": 0.8 },
+    "claro-golden": { "leaf": "claro-golden", "shine": 1.25 },
+    "connecticut": { "leaf": "connecticut" },
+    "connecticut-silky": { "leaf": "connecticut-silky", "shine": 1.35, "tooth": 0.55 },
+    "connecticut-veined": { "leaf": "connecticut-veined", "tooth": 1.25 },
+    "natural": { "leaf": "natural" },
+    "natural-light": { "leaf": "natural-light", "shine": 0.9 },
+    "natural-sun-browned": { "leaf": "natural-sun-browned", "rough": 0.04, "shine": 0.85, "tooth": 1.15 },
+    "colorado": { "leaf": "colorado" },
+    "colorado-rosy": { "leaf": "colorado-rosy", "shine": 0.9 },
+    "colorado-deep-red": { "leaf": "colorado-deep-red", "shine": 1.25 },
+    "colorado-maduro": { "leaf": "colorado-maduro" },
+    "colorado-maduro-mellow": { "leaf": "colorado-maduro-mellow", "shine": 0.8 },
+    "colorado-maduro-oily": { "leaf": "colorado-maduro-oily", "shine": 1.1 },
+    "habano": { "leaf": "habano" },
+    "habano-satin": { "leaf": "habano-satin", "shine": 0.85 },
+    "habano-oily": { "leaf": "habano-oily", "shine": 1.1 },
+    "sumatra": { "leaf": "sumatra" },
+    "sumatra-fine": { "leaf": "sumatra-fine", "tooth": 0.65 },
+    "sumatra-toothy": { "leaf": "sumatra-toothy", "tooth": 1.8 },
+    "maduro": { "leaf": "maduro" },
+    "maduro-mellow": { "leaf": "maduro-mellow", "shine": 0.8 },
+    "maduro-oily": { "leaf": "maduro-oily", "shine": 1.1 },
+    "maduro-rustic": { "leaf": "maduro-rustic", "rough": 0.05, "shine": 0.85, "tooth": 1.6 },
+    "oscuro": { "leaf": "oscuro" },
+    "oscuro-dry": { "leaf": "oscuro-dry", "shine": 0.6 },
+    "oscuro-oily": { "leaf": "oscuro-oily", "shine": 1.1 }
+  },
   "flavour": {
     "earth": { "hue": "earth" },
     "wood": { "hue": "wood" },
@@ -87,5 +117,6 @@
     "cool": { "air": 0.7, "warm": -0.6, "dim": 0.15 },
     "cup": { "air": 0.5, "warm": 0.7, "dim": 0.12 }
   },
-  "minutes": [[10, 0], [45, 0.3], [90, 0.68], [150, 1]]
+  "minutes": [[10, 0], [45, 0.3], [90, 0.68], [150, 1]],
+  "smoked": { "steps": 24, "nub": { "least": 2.5, "pastHead": 0.9 }, "bandsOff": { "near": 1.2, "least": 0.5 } }
 }

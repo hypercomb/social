@@ -122,6 +122,34 @@
 // of one cigar by one person count nobody. It follows the standing it
 // amends, in a second standing record; the stamp shows it only above zero.
 //
+// WHAT A PUBLISH LEFT BEHIND (`left`, D-55). An entry's videos and voice
+// notes are sent after its row, one file at a time, and one that does not go
+// stops nothing: the entry is published, and the file is named in the
+// publish's `left`, or in its `stayed` where it could not go from this
+// device at all (pools/lights-contract.ts). Every publish of the journal's
+// pool is heard here, the stamp's own and the pools bar's (said on the bus
+// as `pools:published`, a last value), and what the last one left behind is
+// kept. `left(entry)` answers which of an entry's clips those are, by their
+// records, so the page can say under each that it did not go. A publish that
+// did not reach the journal's pool says nothing of its clips, and what was
+// known before stands.
+//   · AFTER A RELOAD THE SITE IS ASKED. What a publish said is in the page's
+//     memory and goes with the page, and a tab closed while a video was on
+//     its way heard no answer at all. So where this visit has heard no
+//     publish of the journal's pool, `left` asks the home host itself
+//     whether it holds each file of a PUBLISHED entry (one question a file,
+//     once a visit, never for an entry that is not published): the host has
+//     the last word here as it has on the row. Where it cannot be asked,
+//     nothing is said of a file.
+//
+// WHAT A ROOM IS NOT SENT (`roomLacks`, D-55). A room is sent an entry's row
+// and what the row names to be read: its words, its answers, its pictures and
+// each clip's record. A clip's media is never sent to a room. `roomLacks`
+// answers the clips of an entry that is in the room this tab is joined to, so
+// the page can say so once where they stand (journal/clips/clip-words.ts
+// `clipsRoomSaid`); what the stamp and the room's own line say after a share
+// is theirs.
+//
 // A ROW OF THE WALL IN THE ROOM (`offer`). Once the entry is posted, the
 // cigar's pile from the wall lies in a corner of the room: up to three of the
 // entries' own cards (journal/wall/wall-card.ts, the kit's card, each named
@@ -182,6 +210,9 @@ const NEWS_EFFECT = 'journal:stamp:news'
  *  (`JOURNAL_ENTRY_MEANING`; the spec holds the two the same). Said here so
  *  the scene does not load the row's code to read a publish. */
 const ENTRY_MEANING = 'journal:entry'
+/** A publish of the lit pools, as pools/lights-contract.ts names it
+ *  (`LIGHTS_PUBLISHED`; the spec holds the two the same). */
+const PUBLISHED_EFFECT = 'pools:published'
 /** The wall's sub-word, said as the queen says it. */
 const WALL_WORD = 'wall'
 /** How many cards of the pile lie in the room. */
@@ -198,9 +229,11 @@ interface Press {
   readonly entry: string | null
 }
 
-/** The entry's row, where the tile holds an entry this device can read. */
+/** The entry's row, where the tile holds an entry this device can read.
+ *  `clips`: its videos and voice notes, each record with the media it names;
+ *  absent when it names none. */
 export type PostPressRow =
-  | { readonly ok: true; readonly sig: string; readonly journal: string }
+  | { readonly ok: true; readonly sig: string; readonly journal: string; readonly clips?: readonly { readonly clip: string; readonly media: string }[] }
   | { readonly ok: false }
 
 /** One card of the pile: what its name is made from (journal/wall/wall-card.ts
@@ -234,8 +267,9 @@ export interface PostPressPile {
 
 /** What a publish of every lit pool came to (pools/lights-contract.ts): the
  *  pools that went, each with how many members it holds now (zero: it was
- *  withdrawn). `ok` is true only when every pool went. */
-export type PostPressPublished = Pick<LightsPublished, 'ok' | 'pools'>
+ *  withdrawn) and what its members name that did not go with them (`left`).
+ *  `ok` is true only when every pool went. */
+export type PostPressPublished = Pick<LightsPublished, 'ok' | 'pools' | 'left' | 'stayed'>
 
 /** What the wall says about the entry's cigar. */
 export interface PostPressWall {
@@ -284,6 +318,10 @@ export interface PostPressIo {
   /** Offer the answers on the entry that are the participant's own words to
    *  their words' shared lists on the home host. */
   answers?(route: readonly string[]): Promise<void>
+  /** Which of these files the participant's home host serves NOW, each asked
+   *  for by its signature and never fetched. Null where it cannot be asked
+   *  (no home host, a host that does not answer): nothing is then known. */
+  siteHolds?(sigs: readonly string[]): Promise<readonly string[] | null>
 }
 
 export interface ScenePostPress {
@@ -303,6 +341,20 @@ export interface ScenePostPress {
   /** Take an entry back from every reach it is posted at, in turn with the
    *  stamp's presses: true when it stands nowhere. Never rejects. */
   takeBack(entry: readonly string[]): Promise<boolean>
+  /** The entry's videos and voice notes whose media is not on the site, each
+   *  by its record's signature: the entry is published and the file did not
+   *  go, as the last publish heard in this visit said; where none was heard
+   *  (the page was loaded since), as the home host itself answers. Publishing
+   *  again sends every one this device can send. Empty when all went, when
+   *  the entry is not published, when it names none, or where nothing is
+   *  known. Never rejects. */
+  left(entry: readonly string[]): Promise<readonly string[]>
+  /** The entry's videos and voice notes where the entry is shared with the
+   *  room this tab is joined to, each by its record's signature: a room is
+   *  never sent a clip's media. Empty when the entry is not in the room,
+   *  when no room is joined, when it names none, or where it cannot be
+   *  known. Never rejects. */
+  roomLacks(entry: readonly string[]): Promise<readonly string[]>
   /** Lay the row of the wall on the room's surface, in the room's look. It
    *  shows once the entry is posted: the cigar's pile, or the entry's own card alone.
    *  Answers how to take it away. */
@@ -541,7 +593,9 @@ const HIVE: Required<PostPressIo> = {
   row: route => quietly(async () => {
     const { journalRowOfTile } = await import('../../../journal/offer/journal-offer.js')
     const made = await journalRowOfTile(route)
-    return made.ok ? { ok: true, sig: made.sig, journal: made.row.journal } : { ok: false }
+    if (!made.ok) return { ok: false }
+    const clips = (made.clips ?? []).map(({ clip, media }) => ({ clip, media }))
+    return { ok: true, sig: made.sig, journal: made.row.journal, ...(clips.length ? { clips } : {}) }
   }, { ok: false }),
   circle: () => quietly(async () => {
     const { journalCircleStanding } = await import('../../../journal/circle/journal-circle.js')
@@ -679,6 +733,26 @@ const HIVE: Required<PostPressIo> = {
     const { sceneChoices } = await import('./choices.js')
     await sceneChoices.share(read.journal.aspects, host)
   }, undefined),
+  siteHolds: sigs => quietly(async (): Promise<readonly string[] | null> => {
+    const host = await homeHost()
+    if (!host) return null
+    const [{ originOf }, { fetchWithDeadline }] = await Promise.all([
+      import('../../../../sharing/zone-door.js'),
+      import('../../../../sharing/bounded-fetch.js'),
+    ])
+    const origin = originOf(host)
+    if (!origin) return null
+    const held: string[] = []
+    for (const sig of sigs) {
+      // Asked for, never fetched: a video is megabytes, and the question is only whether it is there.
+      const answer = await fetchWithDeadline(`${origin}/${sig}`, { method: 'HEAD', cache: 'no-store', credentials: 'omit' })
+      // A page where a file should be is a site's answer for every address: it does not hold the file.
+      if (answer.ok) { if (!(answer.headers.get('content-type') ?? '').toLowerCase().includes('text/html')) held.push(sig) }
+      // Anything but "not here" is a host that could not say.
+      else if (answer.status !== 404 && answer.status !== 410) return null
+    }
+    return held
+  }, null),
 }
 
 let io: Required<PostPressIo> = HIVE
@@ -710,6 +784,35 @@ const walls = new Map<string, PostPressWall>()
  *  it back. The host never makes a lit entry less than published: where it
  *  lacks the newest row it may hold an older one, which anyone can read. */
 const onHost = new Set<string>()
+/** The media the last publish of the journal's pool left behind, by
+ *  signature: what did not go, and what could not go from this device. */
+let leftBehind: ReadonlySet<string> = new Set()
+/** Whether a publish of the journal's pool was heard in this visit. Until
+ *  one is, nothing here knows what the site holds, and the site is asked. */
+let publishKnown = false
+/** What the home host answered of a file in this visit, while no publish was
+ *  heard: whether it holds it. A file it could not answer for is not here. */
+const onSite = new Map<string, boolean>()
+
+/** Hear a publish of the lit pools: what the journal's pool left behind
+ *  replaces what was known. One that did not reach that pool says nothing. */
+function publishHeard(published: unknown): void {
+  const pools = (published as { readonly pools?: unknown } | null | undefined)?.pools
+  if (!Array.isArray(pools)) return
+  const pool = (pools as readonly { readonly meaning?: unknown; readonly left?: unknown; readonly stayed?: unknown }[]).find(one => one?.meaning === ENTRY_MEANING)
+  if (!pool) return
+  const named = (list: unknown): string[] => Array.isArray(list) ? list.filter((sig): sig is string => typeof sig === 'string') : []
+  leftBehind = new Set([...named(pool.left), ...named(pool.stayed)])
+  publishKnown = true
+  onSite.clear()
+}
+
+/** Publish every lit pool, and keep what it left behind. */
+async function publishLit(): Promise<PostPressPublished> {
+  const published = await io.publish()
+  publishHeard(published)
+  return published
+}
 /** How many presses that change where an entry stands were carried, by
  *  entry: what was learned before the latest of them is not kept. */
 const changes = new Map<string, number>()
@@ -845,7 +948,7 @@ async function went(route: readonly string[], published: PostPressPublished, pos
  *  every lit pool again, so what the host holds is what the lights say. */
 async function lightBack(route: readonly string[], on: boolean, published: PostPressPublished): Promise<void> {
   await io.light(route, on)
-  if (published.pools.length) await io.publish()
+  if (published.pools.length) await publishLit()
 }
 
 /** Light the tile and publish: true when the host now holds the entry's row.
@@ -854,7 +957,7 @@ async function lightBack(route: readonly string[], on: boolean, published: PostP
 async function publishEntry(route: readonly string[]): Promise<boolean> {
   const was = await io.lit(route)
   if (!was && !(await io.light(route, true))) return false
-  const published = await io.publish()
+  const published = await publishLit()
   if (await went(route, published, true)) return true
   if (was) return false
   await lightBack(route, false, published)
@@ -874,10 +977,10 @@ async function unpublishEntry(route: readonly string[]): Promise<boolean> {
     // Never lit, as far as the host says or can say: nothing to take back.
     if ((await hostHolds(route)) !== true) return true
     // Publishing what the lights say takes its row off the host.
-    return went(route, await io.publish(), false)
+    return went(route, await publishLit(), false)
   }
   if (!(await io.light(route, false))) return false
-  const published = await io.publish()
+  const published = await publishLit()
   if (await went(route, published, false)) return true
   await lightBack(route, true, published)
   return false
@@ -973,11 +1076,16 @@ async function carry(press: Press): Promise<void> {
 
 function listen(): void {
   if (listening) return
-  listening = EffectBus.on<unknown>(PRESS_EFFECT, payload => {
+  const presses = EffectBus.on<unknown>(PRESS_EFFECT, payload => {
     const press = read(payload)
     if (!press) return
     queue = queue.then(() => carry(press)).catch(error => { console.warn('[journal-scene] a press of the stamp could not be answered:', error) })
   })
+  // The pools bar publishes too: its word, and the last one said before the room opened.
+  // (Held by name, never a bare call at the start of a line: scripts/prepare.ts reads such a
+  // line as a module that must load at boot, and this seam loads only with the scene.)
+  const publishes = EffectBus.on<unknown>(PUBLISHED_EFFECT, publishHeard)
+  listening = () => { presses(); publishes() }
 }
 
 // ── the row of the wall in the room ────────────────────────────────────
@@ -1226,6 +1334,43 @@ export const scenePostPress: ScenePostPress = {
     }).catch(() => false)
     queue = done.then(() => undefined)
     return done
+  },
+
+  async left(entry) {
+    listen()
+    try {
+      const route = [...entry]
+      // What a publish heard in this visit said stands: it tried every lit entry's files.
+      if (publishKnown && !leftBehind.size) return []
+      const row = await io.row(route).catch((): PostPressRow => ({ ok: false }))
+      const clips = row.ok ? row.clips ?? [] : []
+      if (!clips.length) return []
+      if (publishKnown) return clips.filter(one => leftBehind.has(one.media)).map(one => one.clip)
+      // None heard: what the page knew went with the page. The site is asked, and only of an entry that is published.
+      const key = keyOf(route)
+      if (!(await io.lit(route).catch(() => false)) && !(key && onHost.has(key))) return []
+      const unasked = [...new Set(clips.map(one => one.media).filter(media => !onSite.has(media)))]
+      if (unasked.length) {
+        const held = await io.siteHolds(unasked).catch(() => null)
+        // A publish heard meanwhile knows better than an answer begun before it.
+        if (publishKnown) return clips.filter(one => leftBehind.has(one.media)).map(one => one.clip)
+        if (held) { const there = new Set(held); for (const media of unasked) onSite.set(media, there.has(media)) }
+      }
+      return clips.filter(one => onSite.get(one.media) === false).map(one => one.clip)
+    } catch { return [] }
+  },
+
+  async roomLacks(entry) {
+    try {
+      const route = [...entry]
+      const row = await io.row(route).catch((): PostPressRow => ({ ok: false }))
+      const clips = row.ok ? row.clips ?? [] : []
+      if (!clips.length) return []
+      if ((await io.circle().catch(() => null))?.joined !== true) return []
+      // What a press here did is known; anything else is read from the room.
+      const shared = circled.get(route.join('/')) ?? (await io.inCircle(route).catch(() => null)) === true
+      return shared ? clips.map(one => one.clip) : []
+    } catch { return [] }
   },
 
   told(listener) {

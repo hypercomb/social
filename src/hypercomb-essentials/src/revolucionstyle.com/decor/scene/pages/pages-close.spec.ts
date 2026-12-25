@@ -2,6 +2,39 @@
 //
 // THE CLOSE-UP (D-57): the band grown over the surface, the story wound beside
 // it, and the pages under it as they were.
+//
+// OUT OF USE SINCE THE JOURNAL SCREEN IS MOUNTED IN ITS PLACE (D-59):
+// `JournalPages.comeNear()` opens the journal screen (screen/journal-screen.ts)
+// and no longer makes a `PagesClose`. Fifteen tests here reached the close-up
+// through the pages and could not run; they stood skipped, which read as held
+// when they were not, so they are TAKEN OUT (2026-12-25), each with where what
+// it held lives now, or that nothing holds it:
+//   opened by a named button over the very same band, the pages out of reach:
+//     pages-screen-mount.spec.ts (a press on the band opens it; one band).
+//   reads as a story, the cigar turned to each thing come to; wound by the
+//   wheel; long words read through first; winds to a line that is pressed:
+//     the close-up's own way of reading, gone with it. The screen's (a line
+//     highlighted, the viewport closing in, its wheel and keys) is held in
+//     screen/journal-screen.spec.ts and screen/screen-highlight.spec.ts.
+//   stands and turns again once the room is another size: pages-smoke.spec.ts
+//     (the band laid on the viewport's box and followed).
+//   keeps the focus inside: screen/journal-screen.spec.ts.
+//   opens the picker of a line: pages-screen-mount.spec.ts.
+//   invites the first answer where one may be written, says there is nothing
+//   where not; reads another's entry only: pages-screen-mount.spec.ts (a leaf
+//   that is no entry is nobody's; a reader who may not write).
+//   the ruler under an answer: let go of when it is closed is held in
+//     pages-screen-mount.spec.ts. SEEN AS IT MOVES AND KEPT WHEN LET GO OF IS
+//     HELD BY NO RUNNING SPEC: it was seen in the app only (one slider under
+//     the pressed line of the entry being written).
+//   the way out of the journal kept under it: pages-screen-mount.spec.ts.
+//   a second press where it was closed for its own, a later one for the
+//   journal's; opened again on its way back: the close-up's own parting move.
+//     The screen leaves in one step (Back is the screen's own: mount spec).
+//   an entry still being read, by its name and with a plain cigar:
+//     pages-screen-mount.spec.ts.
+// The tests that never went through the close-up (the hive's keys, going with
+// the pages, the sums of where things stand, the sheet) run as they did.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EffectBus } from '@hypercomb/core'
 import { tunedTo, tuningOf } from '../../../journal/choices/choice-tuning.js'
@@ -50,76 +83,6 @@ const key = (name: string, on: Element = document.activeElement!): void => { on.
 const TOLD = 'A quiet evening\nWrapper: Maduro\nBurn: canoed\nPairing: Tea\n\nBy the fire.'
 
 describe('the close-up', () => {
-  it('is opened by a named button, over the very same band, the pages under it out of reach', async () => {
-    const { host } = stand(TOLD); await settle()
-    const band = q('smoke'), leaf = q('strip')!.firstElementChild
-    expect([q('near')!.tagName, q('near')!.getAttribute('aria-label')]).toEqual(['BUTTON', expect.stringMatching(/./)])
-    q('near')!.focus(); open()
-    expect(q('close')!.getAttribute('role')).toBe('dialog')
-    expect(q('close')!.contains(document.activeElement)).toBe(true)
-    expect([q('smoke') === band, q('body')!.inert, q('top')!.inert, host.hasAttribute('data-journal-near')]).toEqual([true, true, true, true])
-    expect(pages!.back(), 'Back closes it and nothing more').toBe(true)
-    expect([q('close'), q('body')!.inert, q('strip')!.firstElementChild === leaf, host.hasAttribute('data-journal-near')]).toEqual([null, false, true, false])
-    expect(document.activeElement).toBe(q('near'))
-    expect(pages!.near).toBe(false)
-  })
-
-  it('reads as a story, the cigar turned to each thing as it is come to', async () => {
-    const { faced } = stand(TOLD); await settle(); open()
-    expect(steps().map(one => one.dataset['key'])).toEqual(['whole', 'wrapper', 'burn', 'pairing', 'words'])
-    expect(now()).toBe('whole')
-    key('ArrowDown'); expect([now(), faced.at(-1)]).toEqual(['wrapper', 'wrapper'])
-    key('ArrowDown'); expect([now(), faced.at(-1)]).toEqual(['burn', 'burn'])
-    key('ArrowDown'); expect([now(), faced.at(-1)], 'the drink comes forward itself').toEqual(['pairing', null])
-    key('End'); expect([now(), faced.at(-1)]).toEqual(['words', null])
-    expect(steps().at(-1)!.textContent).toContain('By the fire.')
-    steps()[1]!.click(); expect(now()).toBe('wrapper')
-  })
-
-  it('is wound a step by a notch of the wheel over the paper, and lets long words be read through first', async () => {
-    stand(TOLD); await settle()
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.className === 'hc-journal-pages-reel' ? 300 : 135 })
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.dataset['key'] === 'words' ? 1200 : 80 })
-    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { return this.dataset['key'] === 'words' ? 400 : 0 })
-    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(1750)
-    open(); key('End'); key('ArrowUp')
-    const reel = q('reel')!
-    /** Whether the paper is left to go by itself. */
-    const notch = (deltaY: number, at: number): boolean => {
-      const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })
-      Object.defineProperty(event, 'timeStamp', { value: at })
-      return reel.dispatchEvent(event)
-    }
-    expect([now(), notch(100, 5000), now()]).toEqual(['pairing', false, 'words'])
-    reel.scrollTop = 370
-    expect([notch(100, 6000), now()], 'read through').toEqual([true, 'words'])
-    reel.scrollTop = 1328
-    expect([notch(-100, 7000), now()]).toEqual([true, 'words'])
-    reel.scrollTop = 370
-    expect([notch(-100, 8000), now()], 'from its head, back').toEqual([false, 'pairing'])
-  })
-
-  it('stands and turns them again in the room there is once the paper is another size', async () => {
-    const sized: { of: Element[]; tell: () => void }[] = []
-    vi.stubGlobal('ResizeObserver', class {
-      readonly of: Element[] = []
-      constructor(readonly tell: () => void) { sized.push(this) }
-      observe(one: Element): void { this.of.push(one) }
-      disconnect(): void {}
-    })
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(844)
-    const { stage } = stand(TOLD); await settle(); open(); key('ArrowDown')
-    const spot = vi.spyOn(stage, 'spot'), face = vi.spyOn(stage, 'face')
-    sized.find(one => one.of.includes(q('reel')!))!.tell()
-    expect(spot).toHaveBeenCalled()
-    expect(face).toHaveBeenLastCalledWith('cigar', 'wrapper', expect.anything())
-  })
-
-  it('keeps the focus inside', async () => {
-    stand(TOLD); await settle(); open()
-    for (let i = 0; i < 5; i++) { key('Tab'); expect(q('close')!.contains(document.activeElement)).toBe(true) }
-  })
 
   it('holds the hive\u2019s keys while it is up', async () => {
     const said: string[] = []
@@ -127,58 +90,6 @@ describe('the close-up', () => {
     stand(TOLD); await settle(); open(); pages!.back()
     expect(said.filter(one => one.startsWith('keymap'))).toEqual(['keymap:suppress', 'keymap:unsuppress'])
     emit.mockRestore()
-  })
-
-  it('opens the picker of the line in the middle, and shows the answer there at once', async () => {
-    const { opened, room } = stand('One\nWrapper: Maduro'); await settle(); open(); key('ArrowDown')
-    steps()[1]!.querySelector<HTMLElement>('button')!.click()
-    expect(opened).toEqual(['wrapper'])
-    pages!.about('wrapper')
-    room.write('One\nWrapper: Claro')
-    expect(steps()[1]!.textContent).toContain('Claro')
-    expect(now()).toBe('wrapper')
-    room.write('One')
-    expect(steps().map(one => one.dataset['key'])).toEqual(['whole'])
-    expect(now()).toBe('whole')
-  })
-
-  it('invites the first answer where one may be written, and says there is nothing where not', async () => {
-    const { opened } = stand(); await settle(); open()
-    expect(steps()).toHaveLength(1)
-    steps()[0]!.querySelector<HTMLElement>('button')!.click()
-    expect(opened).toEqual(['cigar'])
-    pages!.drop()
-    stand('', { writes: false }); await settle(); open()
-    expect(document.querySelector('.hc-journal-pages-step button')).toBeNull()
-  })
-
-  it('reads another entry only', async () => {
-    const entries: PagesEntries = {
-      list: async () => [{ entry: ['journal', 'one'], title: 'One', when: 9, posted: false, open: false }],
-      read: async () => ({ words: 'One\nBurn: canoed', marks: null, pictures: [], picture: async () => null }),
-      open: async () => undefined, remove: async () => null, restore: async () => true, stays: () => 'hive',
-    }
-    stand('Now\nWrapper: Claro', { entries }); await settle()
-    for (let i = 0; i < 2; i++) document.querySelector<HTMLElement>('.hc-journal-pages-turn[data-by="1"]')!.click()
-    await settle(); open()
-    expect(steps().map(one => one.textContent!.replace(/\s+/g, ' ').trim())[1]).toContain('canoed')
-    expect(document.querySelector('.hc-journal-pages-step button, .hc-journal-ruler')).toBeNull()
-  })
-
-  it('has the ruler under an answer that comes in stops: seen as it moves, kept when it is let go of', async () => {
-    const { tuned, read } = stand('One\nBurn: canoed'); await settle(); open(); key('ArrowDown')
-    const slider = steps()[1]!.querySelector<HTMLElement>('[role="slider"]')!
-    pages!.tries('burn', 'canoed', 'a-long-run')
-    expect(read('burn'), 'before anything is kept').toEqual(['canoed', 'a-long-run'])
-    expect(tuned).toEqual([])
-    pages!.about(null)
-    expect(read('burn')).toEqual(['canoed'])
-    slider.focus(); key('End', slider)
-    expect(tuned).toEqual(['ran-right-down-one-side'])
-    expect(read('burn')).toEqual(['canoed', 'ran-right-down-one-side'])
-    expect(steps()[1]!.querySelector('[role="slider"]'), 'the same one, still held').toBe(slider)
-    expect(now()).toBe('burn')
-    expect(steps()[1]!.querySelector('button')!.textContent, 'the ruler says the stop, the line does not').not.toContain('ran-right-down-one-side')
   })
 
   it('goes with the pages, and with its cigar', async () => {
@@ -208,83 +119,11 @@ describe('the way back, and what is pressed on it', () => {
   }
   const tap = (on: Element): void => { on.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })) }
 
-  it('keeps the way out of the journal under it until the cigar is back in its band', async () => {
-    const run = moving(), { host } = stand(TOLD); await settle()
-    open(); run()
-    q('close-out')!.click()
-    expect([pages!.near, host.hasAttribute('data-journal-near')]).toEqual([false, true])
-    run()
-    expect(host.hasAttribute('data-journal-near')).toBe(false)
-  })
-
-  it('takes a second press where it was closed for its own, and a later one, or a key, for the journal\u2019s', async () => {
-    const { host } = stand(TOLD); await settle(); open()
-    const { button, left } = leave(host)
-    vi.useFakeTimers()
-    try {
-      q('close-out')!.click()
-      tap(button); expect(left()).toBe(0)
-      button.click(); expect(left(), 'Enter on it is meant').toBe(1)
-      vi.advanceTimersByTime(500)
-      tap(button); expect(left()).toBe(2)
-    } finally { vi.useRealTimers() }
-  })
-
-  it('opened again on its way back is near and nothing else; a press on the band then is let pass', async () => {
-    const run = moving(); stand(TOLD); await settle()
-    const root = document.querySelector<HTMLElement>('.hc-journal-pages')!
-    open(); run(); pages!.back()
-    expect([root.dataset['near'], root.dataset['far']]).toEqual(['', ''])
-    const press = (type: string): void => { q('smoke')!.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, button: 0, clientX: 9, clientY: 9 }), { pointerId: 1 })) }
-    press('pointerdown'); press('pointerup'); press('click')
-    expect(pages!.near, 'on its way it takes no press').toBe(false)
-    pages!.comeNear()
-    expect([root.dataset['near'], root.dataset['far']]).toEqual(['', undefined])
-    run()
-    expect([root.dataset['near'], root.dataset['far'], pages!.near]).toEqual(['', undefined, true])
-  })
-
   it('leaves no place for a band that is lost while it is near', async () => {
     const { host, lost } = stand(TOLD); await settle(); open()
     const root = document.querySelector<HTMLElement>('.hc-journal-pages')!
     lost()
     expect([q('smoke'), q('close'), root.dataset['near'], root.dataset['far'], host.hasAttribute('data-journal-near'), q('body')!.inert]).toEqual([null, null, undefined, undefined, false, false])
-  })
-
-  it('winds to a line that is pressed, and opens it only when it was being read', async () => {
-    const { opened } = stand(TOLD); await settle(); open()
-    const line = steps()[2]!.querySelector<HTMLElement>('button')!
-    // As a finger does it: the press takes the focus, then is let go of.
-    const press = (): void => { line.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); line.focus(); tap(line) }
-    press(); expect([now(), opened]).toEqual(['burn', []])
-    press(); expect(opened).toEqual(['burn'])
-    line.click(); expect(opened, 'Enter on the line that is read').toEqual(['burn', 'burn'])
-  })
-
-  it('lets go of a ruler still held when it is closed', async () => {
-    const { read } = stand('One\nBurn: canoed'); await settle(); open(); key('ArrowDown')
-    pages!.tries('burn', 'canoed', 'a-long-run')
-    expect(read('burn')).toEqual(['canoed', 'a-long-run'])
-    pages!.back()
-    expect(read('burn')).toEqual(['canoed'])
-  })
-
-  it('says an entry still being read is, by its own name and with a plain cigar', async () => {
-    let come: (one: unknown) => void = () => {}
-    const entries: PagesEntries = {
-      list: async () => [{ entry: ['journal', 'one'], title: 'Slow one', when: 9, posted: false, open: false }],
-      read: () => new Promise(done => { come = done as never }),
-      open: async () => undefined, remove: async () => null, restore: async () => true, stays: () => 'hive',
-    }
-    const { read } = stand('Now\nWrapper: Claro', { entries }); await settle()
-    for (let i = 0; i < 2; i++) document.querySelector<HTMLElement>('.hc-journal-pages-turn[data-by="1"]')!.click()
-    expect(read('wrapper'), 'over the strip the last one stays').toEqual(['Claro'])
-    open()
-    expect(steps().map(one => one.textContent)).toEqual([expect.stringContaining('Slow one')])
-    expect(steps()[0]!.textContent).toContain('One moment')
-    expect(read('wrapper')).toEqual([])
-    come({ words: 'Slow one\nBurn: canoed', marks: null, pictures: [], picture: async () => null }); await settle()
-    expect([steps().length, read('burn')]).toEqual([2, ['canoed']])
   })
 
   it('draws what is not read smaller inside its own box, and never paler', () => {

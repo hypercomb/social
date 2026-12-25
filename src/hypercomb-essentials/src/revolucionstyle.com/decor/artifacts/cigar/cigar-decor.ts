@@ -72,6 +72,29 @@
 // the same matte paper recipe (the kit has no ash preset). Every colour is the
 // look's.
 //
+// IT WEARS THE LEAF IT IS TOLD (jwize, 2026-12-24: "requires real world
+// photo-perfect cigar wrapper or it just makes it feel generic"). Where the
+// entry tells its wrapper, the roll wears that leaf of the set (kit/parts/leaf;
+// which leaf, and how it lies on this entry's roll, is cigar-leaf.ts): its
+// colour, how its surface leans and how it takes the light, laid from the
+// head as far as the leaf is not yet burnt, with only how it was lit painted
+// over it. Its lap is the leaf's own, and the roll's step winds along it.
+//
+//   UNTIL THE LEAF HAS COME, and on a device that cannot have it, the roll is
+//   painted as before; when it comes the cigar CROSSES to it (`CROSS`), the
+//   one it wore fading over the one it wears, and never jumps. A wrapper
+//   nobody tells is the plain cigar, painted, as is one laid in a seat.
+//   A STOP OF THE SAME WRAPPER moves numbers on the leaf already worn, every
+//   frame (`LOOK_RATE`): no picture is painted for it. Where a stop has maps
+//   of its own they are asked for once the telling has rested (`LEAF_AFTER`),
+//   and crossed to.
+//   NEAR AND STILL (D-57), where the device has room for it, its colour is
+//   laid twice as fine. And wherever one of its texels covers more than one
+//   of the screen's pixels the grain finer than a texel is laid over it
+//   (`LEAF_GRAIN`: half as large a tile on a middling device, none on a
+//   small one). Both are let go when it steps back.
+//   WHAT IT HOLDS IS COUNTED (`bytes`): every picture kept, worn or not.
+//
 // A PRESS means something:
 //   on the ash      the ash drops off, the cherry shows, and a new ash grows
 //   anywhere else   a draw: the ember flares and a thicker breath of smoke
@@ -120,30 +143,41 @@ import { decorDefaults, decorProps, type DecorArtifactV2, type DecorAsk, type De
 import { blankCanvas, canvasTexture, type Ctx2D, type PaintCanvas } from '../../kit/canvas-texture.js'
 import { Owned } from '../../kit/dispose.js'
 import { spend, whole, type Spread } from '../../kit/spread.js'
-import { lathe, ringNoise, type LatheArrays } from '../../kit/lathe.js'
-import { HOUSE_BAND_PICTURE, bandPrint, paintHiveBand, paintMakerBandWrapped, paintSecondBand } from '../../kit/parts/band/band.js'
-import { BURN_TINT, KEY_FROM, LOOK, MAP_DATA, MATERIAL_TINT, flavourHue, luminance, mix, toNumber, type Hex, type Look, type Tier } from '../../look/journal-look.js'
+import { lathe, ringNoise, type LatheArrays, type LatheRing } from '../../kit/lathe.js'
+import {
+  BAND_RELIEF, HOUSE_BAND_PICTURE, OwnBand, bandMapSizes, bandPrint, ownBandTall, paintBandSeam, paintHiveBand, paintMakerBandWrapped, paintMakerBandWrappedGilt, paintOwnBand, paintSecondBand, spreadBandRelief,
+  type BandFoilRoad, type BandReliefKind,
+} from '../../kit/parts/band/band.js'
+import { drawPicture, pictureBlob } from '../../kit/pictures.js'
+import { JOURNAL_BAND_WORD } from '../../../journal/entry/journal-document.js'
+import { leafNearLie, type LeafRoll } from '../../kit/parts/leaf/leaf-pictures.js'
+import type { Leaf as LeafRow } from '../../kit/parts/leaf/leaf-set.js'
+import { BURN_TINT, KEY_FROM, LOOK, MAP_DATA, MATERIAL_TINT, flavourHue, luminance, mapData, mix, toNumber, type Hex, type Look, type Tier } from '../../look/journal-look.js'
 import { makeContactShadow, shadowFall } from '../../look/light.js'
 import {
-  MATERIAL_MAP_SIZE, MATERIAL_PRESETS, makeMaterial, materialSupport, spreadLeafMaps, spreadNormalMap,
-  type MadeMaterial, type MaterialLent, type MaterialSupport,
+  MATERIAL_MAP_SIZE, MATERIAL_PRESETS, leafSkinTexture, makeLeafMaterial, makeMaterial, materialSupport, pictureBytes, putUp, spreadLeafMaps, spreadNormalMap,
+  type LeafWorn, type MadeLeaf, type MadeMaterial, type MaterialLent, type MaterialSupport,
 } from '../../look/materials.js'
 import { followChosenCigar, type CigarChosen } from './cigar-chosen.js'
 import {
   BURN_PROUD, BURN_RELIGHTS, TurnedSurface, burnBack, burnLine, charStrip, deadLine, layChar, layLeaf, leafStrip, lineRound, worn, type CharWidths,
 } from './cigar-burn.js'
+import {
+  CIGAR_LEAF_READS, CigarLeaves, LEAF_CARD, LEAF_GRAIN, LEAF_HELD, LEAF_WAIT, LeafEase, cigarLeafLie, lapOf, layWorn, leafCard, leafLook, leafOneSize, leafRollOf,
+  type CigarLeafLie, type LeafHad, type LeafLook,
+} from './cigar-leaf.js'
 import { cigarPlaces } from './cigar-places.js'
-import { SmokeVeil } from './cigar-veil.js'
-import { paintAsh, paintChar, paintCherry, paintCutFace, paintFire, paintFootFace, paintGilt, paintHalo, paintPores, paintSmoke, paintStrands, paintWrapper, tileOf } from './cigar-paint.js'
+import { SMOKE_VEIL, SmokeVeil } from './cigar-veil.js'
+import { paintAsh, paintChar, paintCherry, paintCutFace, paintFire, paintFootFace, paintGilt, paintHalo, paintLeafMarks, paintPores, paintSmoke, paintStrands, paintWrapper, tileOf } from './cigar-paint.js'
 import {
   CIGAR_DEFAULT_SHADE, CIGAR_DEFAULT_VITOLA, CIGAR_SEGMENTS, CIGAR_SHADES, CIGAR_VITOLAS,
-  ASH_SIDE, ashGrain, ashGrooves, ashProfile, ashSurface, bandProfile, bodyProfile, bodyV, cherryProfile, cigarExtent, cigarMeasure, coreProfile,
+  ASH_SIDE, ashGrain, ashGrooves, ashProfile, ashSurface, bandArrays, bodyProfile, bodyV, cherryProfile, cigarExtent, cigarMeasure, cigarWears, coreProfile,
   cutArrays, cutProfile, footArrays, leafSurface, pressCut, radiusAt,
   type CigarMeasure, type CigarShade, type CigarVitola,
 } from './cigar-shapes.js'
 import { Pictures, type Picture, type PictureKind, type PictureSize } from './cigar-pictures.js'
 import { CIGAR_SMOKE, CigarSmoke, SMOKE_STRANDS, smokeBound, smokeCapacity, type SmokeMote } from './cigar-smoke.js'
-import { CIGAR_UNTOLD, CIGAR_WHEN_WORD, type CigarTold } from './cigar-told.js'
+import { CIGAR_BANDS_OFF_WORD, CIGAR_BURNT_WORD, CIGAR_UNTOLD, CIGAR_WHEN_WORD, cigarWrap, type CigarTold, type CigarWrap } from './cigar-told.js'
 import { en as ENGLISH } from './words/words.json'
 
 // ── what it varies by ─────────────────────────────────────────────────
@@ -165,6 +199,7 @@ export const CIGAR_SCHEMA = {
   band: { kind: 'text', default: CIGAR_BAND_WORD, max: CIGAR_BAND_MAX },
   lit: { kind: 'flag', default: true },
   maker: { kind: 'text', default: '', max: CIGAR_MAKER_MAX, oneLine: true, cut: true },
+  bandPicture: { kind: 'signature', default: '' },
   smoke: { kind: 'choice', default: 'across', options: ['across', 'up'] },
 } as const satisfies DecorPropsSchema
 
@@ -207,6 +242,8 @@ export type CigarShowing = {
   /** Said only where its smoke climbs: the frame makes the cigar again from
    *  what it shows, and what is not said there is as it comes. */
   readonly smoke?: 'up'
+  /** Said only where its settings name a band of its own, by signature (its entry's is the entry's to say). */
+  readonly bandPicture?: string
 }
 
 /** The cigar made, as a scene and a spec see it: what it shows now. */
@@ -221,6 +258,9 @@ export interface CigarInstance extends DecorInstance<CigarProps> {
   readonly calm: boolean
   /** The smoke, as numbers. */
   readonly smoke: CigarSmoke
+  /** The memory its pictures take now, in bytes: every one it keeps, worn or
+   *  not, with their smaller copies. Its shadow's is the look's, not counted. */
+  readonly bytes: number
   /** Shown as other props, without being made again: the cigar has one. */
   set(props: Partial<CigarProps>): void
 }
@@ -272,11 +312,19 @@ const SEATED_TIER: Tier = 'low'
 
 /** How far round the bands are turned, so the seal faces the viewer. */
 const BAND_TURN = -Math.PI * 0.5
+/** The seal keeps to whoever is looking (seen in the app, 2026-12-25: turned
+ *  end for end for the journal screen, the cigar showed the back of its bands
+ *  and the emblem was out of sight). It stays where it is while the eye is
+ *  within `slack` of it, so an idle sway does not drag the paper round the
+ *  roll; past that it goes round to the eye at `rate` a second. */
+const SEAL = Object.freeze({ slack: 0.6, rate: 7 })
 /** The foot rides a little higher than the head, as a cigar rests on its
  *  own. In a seat it lies as it was laid. */
 const TILT = 0.05
 /** How short a new ash is, and the seconds it takes to grow back. */
 const ASH_SHORT = 0.06
+/** At how many places of one smoke the fire's shapes are kept at once (`burnOn`). */
+const CIGAR_FIRES_KEPT = 6
 const ASH_GROW = 48
 /** Where the lit end lies beside a header, in the header's own height:
  *  `air` short of the header's box (its margin adds about as much again
@@ -308,11 +356,44 @@ const POSE = Object.freeze({
 /** Its own light: how many soft lights lie along behind it, and how strong
  *  the lamp over it is at its fullest. */
 const AURA_MOTES = 7
+/** The smoke of a cigar standing alone, and the room over it: `seen`, how
+ *  much of the height it is gone by is the height it is seen to (the rest is
+ *  the last of it, thinning); `most`, how many times a shallow band's room it
+ *  is ever let rise in; `least`, the smallest it is ever written. */
+const SMOKE_ROOM = Object.freeze({ seen: 0.82, most: 2.6, least: 0.25 })
 const LAMP = 40
 /** How finely the leaf's own skin is painted. */
 const PORES = 256
 /** How many small lights run along the gilt of a band well liked. */
 const GLINTS = 2
+
+/** How one leaf crosses to another: over how many seconds, and with less
+ *  motion asked for; how much prouder of the roll the one it wore is drawn
+ *  while it fades, and how far back its middle is set, in centimetres, so it
+ *  is drawn before the char and the ember along the burn. */
+const CROSS = Object.freeze({ seconds: 0.36, calm: 0.13, proud: 1.004, back: 0.0015 })
+/** How quickly the numbers a leaf is worn with follow what is told: all but
+ *  there in a fifth of a second. A ruler's thumb is followed every frame. */
+const LOOK_RATE = 14
+/** How long another stop of the wrapper it wears must have been the one told
+ *  before that stop's own maps are asked for, in seconds: a thumb passing
+ *  over a stop moves the numbers, and where it rests the leaf is crossed to. */
+const LEAF_AFTER = 0.22
+/** How quickly the grain finer than a texel comes up once it is near. */
+const GRAIN_RATE = 6
+
+/** How long an outline is drawn, ring to ring. */
+const arcOf = (profile: readonly { x: number; r: number }[]): number => {
+  let arc = 0
+  for (let i = 1; i < profile.length; i++) arc += Math.hypot(profile[i]!.x - profile[i - 1]!.x, profile[i]!.r - profile[i - 1]!.r)
+  return arc
+}
+
+/** How many bytes a texture takes, with its smaller copies. */
+const textureBytes = (made: Texture | undefined): number => {
+  const source = made?.source as { width?: number; height?: number; pixelWidth?: number; pixelHeight?: number } | undefined
+  return pictureBytes(source?.pixelWidth ?? source?.width ?? 0, source?.pixelHeight ?? source?.height ?? 0)
+}
 
 /** The tallest the wrapper's picture is drawn: the roll's length round it. */
 function leafHeight(width: number, measure: CigarMeasure, profile: readonly { x: number; r: number }[], most = 2048): number {
@@ -350,11 +431,26 @@ interface Fire {
 
 /** A picture on a canvas of its own. */
 interface Sheet extends Picture { readonly surface: PaintCanvas; readonly texture: Texture }
-/** The leaf in its shade, painted for the roll as it is turned. */
-interface Leaf extends Picture { readonly material: P.BaseMaterial3D }
+/** The leaf for the roll as it is turned: painted in its shade, or worn from its maps. */
+interface Leaf extends Picture {
+  readonly material: P.BaseMaterial3D
+  /** Which leaf it is. Another is crossed to; the same one is simply put on. */
+  readonly of?: string
+  /** Worn from its maps: its material's numbers, its pictures, and what the
+   *  grain finer than a texel is laid by. */
+  readonly worn?: { readonly made: MadeLeaf; readonly base: LeafWorn; readonly had: LeafHad; readonly roll: LeafRoll; readonly seed: number; readonly wide: number }
+}
+/** The painted leaf: one kind of leaf, whatever its shade. */
+const PAINTED = 'painted'
+/** A leaf's normal and surface maps as laid for one roll: both sizes of its colour wear the one pair. */
+interface LeafPair { readonly normal: Texture; readonly surface: Texture; readonly bytes: number; refs: number }
+/** The leaf it is told and has: what it wears from its maps. */
+interface Wearing { readonly had: LeafHad; readonly wrap: CigarWrap }
+/** A band's print, with the relief and the foil derived from it: null where it is not embossed. */
+interface BandSheet extends Sheet { readonly normal: Texture | null; readonly foil: Texture | null }
 /** A band: its paper, and the same lit where it is gilt, made the first time a mark is told. */
 interface Band {
-  readonly plain: PictureKind<Sheet>
+  readonly plain: PictureKind<BandSheet>
   readonly gilt: PictureKind<Sheet>
   material: P.BaseMaterial3D | null
   shining: P.Material3D | null
@@ -399,6 +495,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   const showingNow = (): CigarShowing => ({
     vitola: chosen.vitola ?? props.vitola, shade: chosen.shade ?? props.shade, band: props.band, lit: props.lit, maker: told.maker || props.maker,
     ...(props.smoke === 'up' ? { smoke: props.smoke } : {}),
+    ...(props.bandPicture ? { bandPicture: props.bandPicture } : {}),
   })
   /** Whether it lies in a seat of another now: it lies as it was laid. */
   const seated = (): boolean => !!scene?.seat
@@ -417,6 +514,13 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
 
   const canvas = (w: number, h: number): PaintCanvas => blankCanvas(w, h)
   const texture = (surface: PaintCanvas, repeat = true): Texture => canvasTexture({ pixi }, surface.canvas, { repeat })
+  /** What it holds for as long as it stands, in bytes: pictures made once. */
+  let lasting = 0
+  /** A picture made once and kept for as long as the cigar is. */
+  const kept = (surface: PaintCanvas, repeat = true): Texture => {
+    lasting += pictureBytes(surface.canvas.width, surface.canvas.height)
+    return owned.texture(texture(surface, repeat))
+  }
   const geometry = (arrays: LatheArrays, into: Owned): P.Geometry3D => into.thing(new p3d.Geometry3D(arrays))
   // Every mesh is made on this, and given its own shape at once (`turn`).
   const nothing = geometry(lathe([{ x: 0, r: 0 }, { x: 0.001, r: 0 }], 3), owned)
@@ -444,7 +548,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     Math.min(size === 'fine' ? FINE[name][tier] : { leaf: LEAF_WIDE, band: BAND_WIDE, char: CHAR_WIDE, ash: ASH_WIDE, foot: FOOT_WIDE }[name][tier], support.maxTextureSize)
   const sheet = (w: number, h: number, repeat = true): Sheet => {
     const surface = canvas(w, h), picture = texture(surface, repeat)
-    return { surface, texture: picture, release: () => { picture.destroy(true) } }
+    return { surface, texture: picture, bytes: pictureBytes(w, h), release: () => { picture.destroy(true) } }
   }
   /** Put a picture on a material that is worn already. */
   const put = (material: P.BaseMaterial3D | null, slot: 'baseColor' | 'emissive', { texture: picture }: Sheet): void => {
@@ -463,20 +567,70 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   second.rotation.x = BAND_TURN
   /** Whether the bands shine now. */
   let shines = false
-  /** A band of the words `words` says ('' none now), as tall beside its width as `tall`. */
-  const bandOf = (tall: number, words: () => string, paint: (ctx: Ctx2D, W: number, H: number) => void): Band => {
+  // The band of the cigar that was smoked (band-own.ts): a ring of its own,
+  // as tall as its picture makes it, worn in place of the house's two. Made
+  // the first time one is worn: a cigar never given a band holds no ring for it.
+  let own: P.Mesh3D | null = null
+  /** Its own band's shape, turned again when its picture or the roll changes. */
+  let ownShape = new Owned()
+  /** Which road the paper is lit by: what its foil is written for. */
+  const foilRoad: BandFoilRoad = paper.path === 'full' ? 'full' : 'plain'
+  /** Whether its bands stand a real paper's thickness off the leaf: in the room. In a seat it lies in a box cut to the thin band (cigar-shapes.ts `bandProfile`). */
+  const raised = (): boolean => !seated()
+  /** Whether its bands are embossed: not seen small in a seat, nor at the least tier, where their relief would be finer than a pixel. */
+  const embossed = (): boolean => !seated() && tier !== 'low'
+  /** A band's pictures as it wears them: its print, and the relief and the foil derived from it (band-relief.ts). */
+  const onBand = ({ texture: picture, normal, foil }: BandSheet): P.BaseMaterial3D =>
+    owned.thing(paper.material.clone({
+      baseColor: toNumber(MAP_DATA.full), baseColorTexture: picture, uvTransform: mirror(),
+      ...(normal ? { normalTexture: normal, normalScale: 1 } : {}),
+      ...(!foil ? {} : foilRoad === 'full'
+        ? { metallic: 1, roughness: 1, metallicRoughnessTexture: foil }
+        : { specularTexture: foil, specularColor: toNumber(MATERIAL_TINT.brass.bright), shininess: 36, specularStrength: 0.9 }),
+    } as P.BaseMaterial3DOptions))
+  /** Put a band's pictures on a material that wears a band already. */
+  const putBand = (material: P.BaseMaterial3D | null, made: BandSheet): void => {
+    const slots = material?.textures as Record<string, Texture> | undefined
+    if (!slots) return
+    slots['baseColor'] = made.texture
+    if (made.normal && 'normal' in slots) slots['normal'] = made.normal
+    const foil = foilRoad === 'full' ? 'metallicRoughness' : 'specular'
+    if (made.foil && foil in slots) slots[foil] = made.foil
+  }
+  /** A band of the words `words` says ('' none now), as tall beside its width as `tall` says, embossed as its `kind` is. */
+  const bandOf = (kind: BandReliefKind, tall: () => number, words: () => string, paint: (ctx: Ctx2D, W: number, H: number) => void, known?: (ctx: Ctx2D, W: number, H: number) => void): Band => {
     const one: Band = { material: null, shining: null, words: '', shone: '', plain: {
       key: words,
       * paint(size) {
-        const W = wideOf('band', size), made = sheet(W, Math.round(W * tall))
-        paint(made.surface.ctx, W, Math.round(W * tall))
-        return made
+        const W = wideOf('band', size), H = Math.max(2, Math.round(W * tall())), made = sheet(W, H)
+        paint(made.surface.ctx, W, H)
+        // Glued end over end at the back: the seam is on the print, and in its relief.
+        paintBandSeam(made.surface.ctx, W, H)
+        if (!embossed()) return { ...made, normal: null, foil: null }
+        yield
+        // Its relief and its foil: derived from the print alone, kept with it under its key, never written anywhere.
+        const sizes = bandMapSizes(W, H, size), raised = canvas(...sizes.normal), foiled = canvas(...sizes.foil)
+        // Where its painter knows what is gilt, it says so: pale gilt is foil all the same.
+        const mask = known ? canvas(W, H) : null
+        if (mask) known!(mask.ctx, W, H)
+        yield* spreadBandRelief({ canvas: made.surface.canvas, known: mask?.canvas }, BAND_RELIEF[kind], raised.ctx, foiled.ctx, foilRoad)
+        const normal = texture(raised), foil = texture(foiled)
+        return {
+          ...made, normal, foil, bytes: (made.bytes ?? 0) + pictureBytes(...sizes.normal) + pictureBytes(...sizes.foil),
+          release: () => { made.release(); normal.destroy(true); foil.destroy(true) },
+        }
       },
       wear(made) {
         one.words = words()
-        if (one.material) put(one.material, 'baseColor', made)
-        else one.material = onPaper(made.texture, mirror())
-        put(one.shining, 'baseColor', made)
+        // Its first relief makes its material: one that came plain is made again with it.
+        if (one.material && (!made.normal || 'normal' in ((one.material.textures as object | undefined) ?? {}))) putBand(one.material, made)
+        else {
+          const lit = (one.shining?.textures as Record<string, Texture> | undefined)?.['emissive']
+          one.material = onBand(made)
+          one.shining = lit ? owned.thing(one.material.clone({ emissive: { color: toNumber(MAP_DATA.full), strength: 0, texture: lit } } as P.BaseMaterial3DOptions)) as P.Material3D : null
+        }
+        putBand(one.shining, made)
+        if (one === ownBand) windOwn()
         wearBands()
       },
     }, gilt: {
@@ -497,24 +651,71 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     } }
     return one
   }
-  const hiveBand = bandOf(HIVE.tall / HIVE.wide, () => showingNow().band, (ctx, W, H) => paintHiveBand(ctx, W, H, showingNow().band))
-  const secondBand = bandOf(SECOND.tall / SECOND.wide, () => (showingNow().maker.trim() ? '' : 'second'), paintSecondBand)
+  const hiveBand = bandOf('hive', () => HIVE.tall / HIVE.wide, () => showingNow().band, (ctx, W, H) => paintHiveBand(ctx, W, H, showingNow().band))
+  const secondBand = bandOf('second', () => SECOND.tall / SECOND.wide, () => (showingNow().maker.trim() ? '' : 'second'), paintSecondBand)
+  /** The way round the roll where its band lies, in centimetres. */
+  const bandRound = (): number => 2 * Math.PI * radiusAt(rollOf, (rollOf.band.from + rollOf.band.to) / 2)
   /** The maker's letters are drawn as much narrower as the picture is
    *  stretched round this cigar, so they stand upright once wound. */
   const squeezed = (): number => {
     const wide = measure.band.to - measure.band.from
-    return (HIVE.wide / (2 * Math.PI * radiusAt(measure, (measure.band.from + measure.band.to) / 2))) / (HIVE.tall / wide)
+    return (HIVE.wide / bandRound()) / (HIVE.tall / wide)
   }
-  const makerBand = bandOf(HIVE.tall / HIVE.wide, () => { const name = showingNow().maker.trim(); return name && `${name}|${squeezed().toFixed(4)}` }, (ctx, W, H) => {
+  const makerBand = bandOf('maker', () => HIVE.tall / HIVE.wide, () => { const name = showingNow().maker.trim(); return name && `${name}|${squeezed().toFixed(4)}` }, (ctx, W, H) => {
     const name = showingNow().maker.trim()
     paintMakerBandWrapped(ctx, W, H, name, bandPrint(name), { squeeze: squeezed() })
+  }, (ctx, W, H) => paintMakerBandWrappedGilt(ctx, W, H, { squeeze: squeezed() }, showingNow().maker.trim()))
+  // ── a band of its own: the picture the entry names, or its tile's settings do ──
+  /** The picture of its band, asked of the scene by signature and drawn; nothing where there is none. */
+  const ownPicture = new OwnBand(
+    async (sig, most) => { const blob = await pictureBlob(context, sig); return blob ? drawPicture(blob, Math.min(most, support.maxTextureSize)) : null },
+    () => { if (!disposed) wearBands() },
+  )
+  /** The band the entry names (the entry's own field, by signature, under the draft's word for it), else the one its settings name. A cigar in a seat reads an entry that holds nothing. */
+  const bandDraft = scene?.draft
+  const bandTold = (): string => {
+    const held = bandDraft?.read(JOURNAL_BAND_WORD) ?? []
+    for (let i = held.length - 1; i >= 0; i--) if (typeof held[i] === 'string' && held[i]) return held[i] as string
+    return props.bandPicture
+  }
+  const unfollowBand = bandDraft?.watch(word => { if (word === JOURNAL_BAND_WORD && !disposed) wearBands() })
+  owned.thing({ destroy: () => { unfollowBand?.(); ownPicture.dispose(); ownShape.release() } })
+  /** How tall its own band is on this roll, head to foot, in centimetres. */
+  const ownTall = (): number => ownBandTall(ownPicture.picture?.aspect ?? 0, bandRound())
+  const ownBand: Band = bandOf('own', () => ownTall() / bandRound(), () => { const had = ownPicture.picture; return had ? `${had.sig}|${ownTall().toFixed(3)}|${bandRound().toFixed(3)}` : '' }, (ctx, W, H) => {
+    const had = ownPicture.picture
+    if (had) paintOwnBand(ctx, W, H, had)
   })
-  const bands = [hiveBand, secondBand, makerBand]
-  /** Its maker's band once it is painted, or the house's two. */
+  /** Turn its own band's ring: from where the house's band begins, as far toward the foot as its picture is tall. */
+  const windOwn = (): void => {
+    if (!ownPicture.picture) return
+    const next = new Owned()
+    if (!own) {
+      own = mesh(paper.material, rest)
+      own.visible = false
+      own.rotation.x = band.rotation.x
+    }
+    own.geometry = geometry(bandArrays(rollOf, rollOf.band.from, rollOf.band.from + ownTall(), segments.round, raised()), next)
+    ownShape.release()
+    ownShape = next
+  }
+  const bands = [hiveBand, secondBand, makerBand, ownBand]
+  /** Whether it wears a band of its own now: one is told, has come, and is painted for this roll. */
+  const wearsOwn = (): boolean => !!own && !!ownPicture.picture && !!ownBand.material && ownBand.words.startsWith(ownPicture.picture.sig)
+  /** Its own band where it has one; else its maker's band once it is painted, or the house's two. */
   const wearBands = (): void => {
-    const named = !!showingNow().maker.trim() && !!makerBand.material
+    // Told the band it is told already, nothing is asked again.
+    ownPicture.tell(bandTold())
+    const mine = wearsOwn()
+    const named = !mine && !!showingNow().maker.trim() && !!makerBand.material
     const worn = (one: Band): P.BaseMaterial3D => (shines && one.shone === one.words ? one.shining : null) ?? one.material ?? paper.material
-    second.visible = !named
+    // Seen at one place of its smoke, a band the burn has come near is off (cigar-shapes.ts `cigarWears`): never one on ash, never one left in the air.
+    band.visible = !mine && cigarWears(measure, measure.band.to)
+    second.visible = !named && !mine && cigarWears(measure, measure.second.to)
+    if (own) {
+      own.visible = mine && cigarWears(measure, measure.band.from + ownTall())
+      if (mine) own.material = worn(ownBand)
+    }
     band.material = worn(named ? makerBand : hiveBand)
     second.material = worn(secondBand)
   }
@@ -550,16 +751,65 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   // ── shown as a vitola ──
   let measure = cigarMeasure(showingNow().vitola, showingNow().lit)
   /** Its measure as it is told to be: what it is on its way to while its shapes are turned. */
-  const measured = (): CigarMeasure => cigarMeasure(showingNow().vitola, showingNow().lit, told.burnt ?? 0)
+  const measured = (): CigarMeasure => cigarMeasure(showingNow().vitola, showingNow().lit, told.burnt ?? 0, told.smoked, told.smokes, told.unbanded)
+  /** The measure its roll is turned and its leaf laid for. The whole smoke's
+   *  is its own. SEEN AT ONE PLACE OF ITS SMOKE it is the same cigar freshly
+   *  lit: every place of the smoke is then one roll wearing one leaf, burned
+   *  down to where it is told, and going from place to place turns only the
+   *  fire's shapes (`burnOn`), never the roll, and paints no leaf. */
+  const rolled = (of: CigarMeasure): CigarMeasure =>
+    told.smoked === null || !of.lit ? of : cigarMeasure(of.vitola, of.lit, told.burnt ?? 0, 0, told.smokes)
   /** The room it takes: the vitola's own, however far it has burned down, so
    *  a shorter cigar is seen shorter and never drawn larger to fill it. */
   let room = cigarExtent(measure)
-  /** What its shapes were last turned for. */
+  /** What its shapes were last turned for, and what its roll was: one roll serves every place of a smoke. */
   let shownShape = ''
+  let shownRoll = ''
+  /** The measure the roll shown was turned for (`rolled`). */
+  let rollOf = measure
   /** How it was cut, as shown: a whole cigar has not been. */
   const cutNow = (lit: boolean): CigarTold['cut'] => (lit ? told.cut : '')
   let profile = bodyProfile(measure, segments.rings)
   let vOf = bodyV(profile)
+
+  // ── the leaf it is told ──
+  /** Told something it does not show yet: answers often come several at
+   *  once, so it is turned once, when it is next stepped. */
+  let stale = false
+  /** Its leaves, asked for as its wrapper is told. One that comes is shown at the next step. */
+  /** The size its leaf is laid at now: finer only near, and only where there is room. */
+  let leafSize: PictureSize = 'small'
+  // Its maps are decoded no wider than they are laid now (cigar-leaf.ts `LEAF_CARD`).
+  const leaves = new CigarLeaves(() => { stale = true }, CIGAR_LEAF_READS, () => ({
+    colour: Math.min(LEAF_CARD[leafSize][tier], support.maxTextureSize), maps: Math.min(LEAF_CARD.maps, support.maxTextureSize),
+  }))
+  /** The wrapper it is told, standing in the room. In a seat it is as it was asked for: painted. */
+  const wrapNow = (): CigarWrap | null => (seated() ? null : told.wrap)
+  /** The leaf it wears from its maps now: the one told, once one has come. */
+  const wearing = (): Wearing | null => {
+    const wrap = wrapNow(), had = leaves.had
+    return wrap && had ? { had, wrap } : null
+  }
+  /** What of the leaf worn the roll's own shape follows: its lap, and how this entry's lies. */
+  const lapKey = (): unknown => {
+    const now = wearing()
+    return now ? [now.had.leaf.lap ?? 0, now.had.leaf.mm, now.wrap.seed] : 0
+  }
+  /** How the leaf lies on the roll as it is turned: null while it is painted. */
+  let lain: { readonly roll: LeafRoll; readonly lie: CigarLeafLie } | null = null
+  /** The wrapper whose leaf was last asked for, and how long another has been told. */
+  let askedOf = '', rested = 0
+  /** Ask for the leaf told. The first, and one of another wrapper, at once
+   *  (and `now`); another stop of the wrapper worn, once it has rested. */
+  const askLeaf = (seconds: number, now = false): void => {
+    const wrap = wrapNow(), id = wrap?.leaf ?? ''
+    if (id === leaves.wanted) { rested = 0; return }
+    rested += seconds
+    if (!now && wrap && leaves.had && wrap.of === askedOf && rested < LEAF_AFTER) return
+    rested = 0
+    askedOf = wrap?.of ?? ''
+    leaves.want(id)
+  }
 
   /** Whether it is lit now. */
   const lit = (): boolean => !!fire && measure.lit
@@ -583,7 +833,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
 
   /** The fire's shapes for a vitola, into what that vitola made. Put on when they are all turned. */
   function* shapeFire(one: Fire, measure: CigarMeasure, into: Owned): Spread<() => void> {
-    const back = burnBack(measure.burn - measure.second.to)
+    const back = burnBack(measure.burn - measure.clear)
     const cherry = geometry(lathe(cherryProfile(measure), Math.max(24, Math.round(segments.round * 0.6)), (x, angle, r) => r * (1 + 0.03 * ringNoise(x * 5, angle, 21))), into)
     const surface = ashSurface(measure, one.grooves)
     yield
@@ -619,7 +869,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
 
   /** How it is to burn, from what is told: its line, and each dead one behind it. */
   const aimBurn = (): void => {
-    const free = measure.burn - measure.second.to
+    const free = measure.burn - measure.clear
     lineRound(burnLine(free, told), columns, burnTo.line)
     const soft = worn(burnTo.line, Math.round(columns * WORN))
     for (let nth = 0; nth < Math.ceil(told.relit); nth++) deadLine(free, told, soft, nth + 1, burnTo.dead[nth])
@@ -652,7 +902,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     const one = fire
     if (!one || !onLeaf || !onAsh || !onCore) return
     const leaf = onLeaf, ash = onAsh, core = onCore, { burn } = measure
-    const radius = radiusAt(measure, burn), least = measure.second.to + 0.05
+    const radius = radiusAt(measure, burn), least = measure.clear + 0.05
     const under = (x: number, column: number): TurnedSurface => (x < burn ? core : ash).read(x, column)
     worn(burnNow.line, Math.round(columns * WORN), wornNow)
     layLeaf(one.leafEnd.arrays, leaf, burnNow.line, leafStops, burn)
@@ -696,7 +946,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     if (fire) return fire
     const grooves = ashGrooves()
     // Every picture of it is put on when it is painted.
-    const bare = owned.texture(texture(canvas(1, 1)))
+    const bare = kept(canvas(1, 1))
     const ash = mesh(onPaper(bare), rest)
     // The piece that has just been knocked off, on its way down.
     const fallen = mesh(ash.material, rest)
@@ -716,7 +966,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     const cherryMat = owned.thing(new p3d.Material3D({
       baseColor: char(),
       roughness: 1,
-      emissive: { color: toNumber(MAP_DATA.full), strength: 2.5, texture: owned.texture(texture(cherryCanvas)) },
+      emissive: { color: toNumber(MAP_DATA.full), strength: 2.5, texture: kept(cherryCanvas) },
     }))
     const cherry = mesh(cherryMat, rest)
     const glow = new p3d.PointLight({ color: toNumber(BURN_TINT.ember.glow), intensity: 3, range: 9, parent: rest })
@@ -724,7 +974,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     // adds light, so on a light ground it is nearly gone, as it should be.
     const haloCanvas = canvas(64, 64)
     paintHalo(haloCanvas.ctx, 64)
-    const haloTexture = owned.texture(texture(haloCanvas, false))
+    const haloTexture = kept(haloCanvas, false)
     const halo = new p3d.ParticleContainer3D({
       texture: haloTexture,
       capacity: 1 + GLINTS,
@@ -735,7 +985,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     const smokeCanvas = canvas(128, 128)
     paintSmoke(smokeCanvas.ctx, 128)
     const cloud = new p3d.ParticleContainer3D({
-      texture: owned.texture(texture(smokeCanvas, false)),
+      texture: kept(smokeCanvas, false),
       capacity: smoke.capacity,
       blendMode: 'normal',
       parent: node,
@@ -801,39 +1051,51 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
       width: (length - across * 0.4) / 0.72, depth: across, lift: across / 2, level: 'contact', round: true, tier,
     })
     shadow.node.rotation.z = tilt()
+    // Under its own middle: seen at one place of its smoke its head stays where it was, and its middle is not its node's.
+    const middle = (measure.head + measure.end) / 2
+    shadow.node.position.set(Math.cos(tilt()) * middle, Math.sin(tilt()) * middle, 0)
     ground.addChild(shadow.node)
   }
 
   /** Turn every shape for a vitola, lit or whole, as it is told it burned
    *  and was cut, and put them on together once they are all turned. */
-  function* turn(shape: string): Spread {
+  function* turn(shape: string, rollKey: string): Spread {
     const { vitola, lit: burns } = showingNow(), next = new Owned()
     const cut = cutNow(burns)
     const turned = measured()
-    let outline = bodyProfile(turned, segments.rings, burns ? BURN_PROUD : 0)
-    if (cut) outline = cutProfile(turned, outline)
+    // The roll: its own, or at one place of its smoke the freshly lit one, of which only as much as is left is shown.
+    const roller = rolled(turned)
+    let outline = bodyProfile(roller, segments.rings, burns ? BURN_PROUD : 0)
+    if (cut) outline = cutProfile(roller, outline)
     const down = bodyV(outline)
-    const body = lathe(outline, segments.leaf, leafSurface(turned, down))
+    // A leaf worn from its maps: how it lies on this roll, and its lap, which the roll's step follows.
+    const leafNow = wearing(), roll = leafRollOf(roller.radius, arcOf(outline))
+    const lying = leafNow ? lieOn(leafNow, roll, down((roller.band.from + roller.band.to) / 2), roller !== turned) : null
+    const lap = leafNow && lying ? lapOf(leafNow.had.leaf, roll, lying) : null
+    const body = lathe(outline, segments.leaf, leafSurface(roller, down, lap))
     yield
-    if (cut) pressCut(turned, cut, body)
+    if (cut) pressCut(roller, cut, body)
     // Lit, its own shape stops where no line ever runs back to; the rest is laid along the line.
-    let stop = outline.length - 1
-    if (burns) while (stop > 1 && outline[stop]!.x > turned.burn - burnBack(turned.burn - turned.second.to) - 0.02) stop--
-    const leaf = geometry({ ...body, indices: body.indices.slice(0, stop * segments.leaf * 6) }, next)
-    const opened = cut ? geometry(cutArrays(turned, cut, segments.round), next) : nothing
-    yield
-    const foot = burns ? nothing : geometry(footArrays(turned, outline.at(-2)?.r ?? turned.radius, segments.leaf, leafSurface(turned, down)), next)
-    const wound = [turned.band, turned.second].map(at => geometry(lathe(bandProfile(turned, at.from, at.to), segments.round), next))
+    // At one place of its smoke the one roll serves every place, shown as far as it is still leaf there (`leafAt`).
     if (burns) kindle()
-    const burnt = fire ? yield* shapeFire(fire, turned, next) : null
+    const flame = new Owned()
+    const leaf = leafAt(body, outline, turned, burns ? flame : next)
+    const opened = cut ? geometry(cutArrays(roller, cut, segments.round), next) : nothing
+    yield
+    const foot = burns ? nothing : geometry(footArrays(turned, outline.at(-2)?.r ?? turned.radius, segments.leaf, leafSurface(turned, down, lap)), next)
+    // The bands lie on the roll as it was rolled: burned down past where one was, it is off, and the roll under it is not this place's to say.
+    const wound = [roller.band, roller.second].map(at => geometry(bandArrays(roller, at.from, at.to, segments.round, raised()), next))
+    const burnt = fire ? yield* shapeFire(fire, turned, flame) : null
 
     measure = turned
+    rollOf = roller
     room = cigarExtent(cigarMeasure(vitola, burns))
     profile = outline
     vOf = down
-    leafStops = outline[stop]!.x
+    rolledBody = { body, outline }
+    lain = lying ? { roll, lie: lying } : null
     onLeaf = new TurnedSurface(body, segments.leaf, BURN_FINER)
-    leafMesh.geometry = leaf
+    leaf()
     if (cut) cutMesh ??= mesh(paper.material, rest)
     if (cutMesh) {
       cutMesh.visible = !!cut
@@ -844,12 +1106,97 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     footMesh.geometry = foot
     band.geometry = wound[0]!
     second.geometry = wound[1]!
+    windOwn()
     showFire(burns)
     burnt?.()
     shapes.release()
     shapes = next
+    // The fire's shapes at the places the last roll was seen at go with it.
+    quench()
+    if (burnt) fires.set(fireKey(turned), { owned: flame, put: () => { leaf(); burnt() } })
+    else flame.release()
     shownShape = shape
+    shownRoll = rollKey
+    wearBands()
     castShadow()
+  }
+
+  /** The roll shown, as it was turned: every place of a smoke is as much of it as is still leaf there. */
+  let rolledBody: { readonly body: LatheArrays; readonly outline: readonly LatheRing[] } | null = null
+  /** The roll as far as it is leaf at `of`: its own shape stops where no line
+   *  runs back to there (the leaf's last is laid from there along the line,
+   *  `layBurn`), so the leaf is as finely turned right up to its burn at the
+   *  light as at its nub. Answers what puts it on. */
+  const leafAt = (body: LatheArrays, outline: readonly LatheRing[], of: CigarMeasure, into: Owned): (() => void) => {
+    let stop = outline.length - 1
+    if (of.lit) while (stop > 1 && outline[stop]!.x > of.burn - burnBack(of.burn - of.clear) - 0.02) stop--
+    const leaf = geometry({ ...body, indices: body.indices.slice(0, stop * segments.leaf * 6) }, into), stops = outline[stop]!.x
+    return () => {
+      leafStops = stops
+      leafMesh.geometry = leaf
+      // The leaf it wore, if it is still fading, is this roll's shape too.
+      if (cross) cross.over[0]!.geometry = leaf
+    }
+  }
+
+  /** The fire's shapes at each place of the smoke this roll was lately seen
+   *  at, by where its burn line and its ash's end stand: gone back to, a
+   *  place is put on again and nothing is turned. The last few, the one worn
+   *  always among them; all let go with the roll. */
+  const fires = new Map<string, { readonly owned: Owned; readonly put: () => void }>()
+  const fireKey = (of: CigarMeasure): string => `${of.burn.toFixed(4)}|${of.ash.toFixed(4)}|${of.clear.toFixed(4)}`
+  const quench = (): void => {
+    for (const one of fires.values()) one.owned.release()
+    fires.clear()
+  }
+
+  /** Burn the roll shown to another place of its smoke: the fire's shapes
+   *  there, turned the first time and kept (`fires`), and the leaf's last and
+   *  its char laid along the line where it stands now, the roll shown as far
+   *  as it is still leaf there, and a band the line has come near slid off.
+   *  The roll and every picture of its leaf stay as they are. */
+  function* burnOn(shape: string): Spread {
+    const one = fire
+    if (!one) return
+    const turned = measured(), key = fireKey(turned)
+    let there = fires.get(key)
+    if (!there) {
+      const flame = new Owned()
+      const leaf = rolledBody ? leafAt(rolledBody.body, rolledBody.outline, turned, flame) : null
+      yield
+      const burnt = yield* shapeFire(one, turned, flame)
+      there = { owned: flame, put: () => { leaf?.(); burnt() } }
+    }
+    // Last used, last let go.
+    fires.delete(key)
+    fires.set(key, there)
+    for (const [old, kept] of fires) {
+      if (fires.size <= CIGAR_FIRES_KEPT) break
+      if (kept === there) continue
+      kept.owned.release()
+      fires.delete(old)
+    }
+    measure = turned
+    there.put()
+    shownShape = shape
+    wearBands()
+    castShadow()
+  }
+
+  /** How a leaf worn from its maps lies on the roll turned. On the roll of
+   *  one place of a smoke (`seen`), which is longer than the whole smoke's,
+   *  it lies as it does on that one: the same leaf where it was, as far as
+   *  its maps reach, so the cigar scrubbed through is the cigar that was
+   *  looked at. */
+  const lieOn = ({ had, wrap }: Wearing, roll: LeafRoll, splice: number, seen: boolean): CigarLeafLie => {
+    const lie = cigarLeafLie(had.leaf, roll, wrap.seed, splice)
+    if (!seen) return lie
+    const { vitola, lit: burns } = showingNow(), cut = cutNow(burns)
+    const rest = cigarMeasure(vitola, burns, told.burnt ?? 0)
+    let outline = bodyProfile(rest, segments.rings, burns ? BURN_PROUD : 0)
+    if (cut) outline = cutProfile(rest, outline)
+    const was = cigarLeafLie(had.leaf, leafRollOf(rest.radius, arcOf(outline)), wrap.seed, bodyV(outline)((rest.band.from + rest.band.to) / 2))
+    return { ...lie, along: Math.min(was.along, Math.max(0, 1 - lie.long)) }
   }
 
   // ── the leaf's pictures ──
@@ -893,31 +1240,299 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
 
   /** The kit's leaf in a shade, laid round the roll with what only a rolled
    *  cigar has painted over it. */
-  const wrapped: PictureKind<Leaf> = {
-    key: () => JSON.stringify([shownShape, showingNow().shade, told.smudge, told.patch, told.toast, looks]),
-    slow: () => near?.of !== nearOf(showingNow().shade),
-    * paint(size) {
-      const { shade } = showingNow(), base = MATERIAL_TINT.leaf[shade], next = new Owned()
-      const kit = kitOf(shade)
-      yield
-      const { colour, bumps, pores, dents } = yield* tilesOf(shade, size)
-      yield
-      const wide = wideOf('leaf', size)
-      const tall = leafHeight(wide, measure, profile, Math.min(support.maxTextureSize, size === 'fine' ? 4096 : 2048))
+  function* paintPainted(size: PictureSize): Spread<Leaf> {
+    const { shade } = showingNow(), base = MATERIAL_TINT.leaf[shade], next = new Owned()
+    const kit = kitOf(shade)
+    yield
+    const { colour, bumps, pores, dents } = yield* tilesOf(shade, size)
+    yield
+    const wide = wideOf('leaf', size)
+    const tall = leafHeight(wide, rollOf, profile, Math.min(support.maxTextureSize, size === 'fine' ? 4096 : 2048))
+    const laid = canvas(wide, tall)
+    yield* paintWrapper(laid.ctx, wide, tall, colour, rollOf, vOf, base, look, false, told, pores)
+    const raised = bumps ? canvas(wide, tall) : null
+    if (raised) yield* paintWrapper(raised.ctx, wide, tall, bumps!, rollOf, vOf, base, look, true, told, dents)
+    const material = next.thing(kit.material.clone({
+      baseColorTexture: next.texture(texture(laid)),
+      ...(raised ? { normalTexture: next.texture(texture(raised)) } : {}),
+      uvTransform: new pixi.Matrix(),
+    } as P.BaseMaterial3DOptions))
+    return letGo({ material, of: PAINTED, bytes: pictureBytes(wide, tall) * (raised ? 2 : 1) }, () => next.release())
+  }
+
+  /** A leaf's normal and surface maps as they lie on the roll, by what they are. */
+  const pairs = new Map<string, LeafPair>()
+
+  /** The leaf of the set it is told, worn from its maps: its colour laid
+   *  from the head as far as the leaf is not yet burnt, with how it was lit
+   *  painted over it; how its surface leans and takes the light, laid the
+   *  same way. Its lap and its cap are the maps' own. */
+  function* paintWorn(size: PictureSize, { had, wrap }: Wearing): Spread<Leaf> {
+    // Its decoded maps, at hand: `wrapped.ready` asks for them before this is.
+    const maps = had.pictures
+    // Never without `ready`: but a leaf with nothing to lay is the painter's.
+    if (!maps) return yield* paintPainted(size)
+    const { shade } = showingNow(), base = MATERIAL_TINT.leaf[shade], next = new Owned()
+    const roll = lain?.roll ?? leafRollOf(rollOf.radius, arcOf(profile))
+    const lying = lain?.lie ?? lieOn({ had, wrap }, roll, vOf((rollOf.band.from + rollOf.band.to) / 2), rollOf !== measure)
+    const card = leafCard(size, tier, roll, support.maxTextureSize)
+    const { wide, tall } = card.colour
+    /** Cards made here that nothing holds yet, and whether what was made became a leaf. */
+    let lone: Texture[] = [], kept = false
+    // EACH CARD IS HANDED TO THE GPU AS IT IS LAID, in a frame of its own
+    // (`putUp`): left to the frame that first draws the leaf, three new
+    // pictures went up in that one frame, and on a slow phone it was a long
+    // one. A leaf left half laid lets go what it had made (`finally`; the
+    // scheduler tells it so).
+    try {
       const laid = canvas(wide, tall)
-      yield* paintWrapper(laid.ctx, wide, tall, colour, measure, vOf, base, look, false, told, pores)
-      const raised = bumps ? canvas(wide, tall) : null
-      if (raised) yield* paintWrapper(raised.ctx, wide, tall, bumps!, measure, vOf, base, look, true, told, dents)
-      const material = next.thing(kit.material.clone({
-        baseColorTexture: next.texture(texture(laid)),
-        ...(raised ? { normalTexture: next.texture(texture(raised)) } : {}),
-        uvTransform: new pixi.Matrix(),
-      } as P.BaseMaterial3DOptions))
-      return { material, release: () => next.release() }
+      layWorn(laid.ctx, maps.colour, lying, wide, tall, 'colour')
+      yield
+      yield* paintLeafMarks(laid.ctx, wide, tall, rollOf, vOf, base, look, told)
+      const colour = next.texture(texture(laid))
+      putUp(lent, colour)
+      yield
+      // The other two are laid once for a roll, whatever size its colour is.
+      const of = JSON.stringify([shownRoll, had.maps, wrap.seed, card.maps])
+      let pair = pairs.get(of)
+      if (!pair) {
+        const { wide: w, tall: h } = card.maps
+        const leans = canvas(w, h), takes = canvas(w, h)
+        layWorn(leans.ctx, maps.normal, lying, w, h, 'normal')
+        if (!rollOf.lit) {
+          // Past a whole cigar's cut foot there is no leaf: flat.
+          const rim = Math.min(h - 1, vOf(rollOf.burn) * h)
+          leans.ctx.fillStyle = mapData(0.5, 0.5, 1)
+          leans.ctx.fillRect(0, rim, w, h - rim)
+        }
+        const normal = texture(leans)
+        lone.push(normal)
+        putUp(lent, normal)
+        yield
+        layWorn(takes.ctx, maps.surface, lying, w, h, 'surface')
+        const surface = texture(takes)
+        lone.push(surface)
+        putUp(lent, surface)
+        yield
+        // Another size may have laid them while this one was put down: then these two are let go.
+        pair = pairs.get(of)
+        if (!pair) {
+          pairs.set(of, pair = { normal, surface, bytes: pictureBytes(w, h) * 2, refs: 0 })
+          lone = []
+        }
+      }
+      const shared = pair
+      shared.refs++
+      const worn: LeafWorn = { colour, normal: shared.normal, surface: shared.surface }
+      const made = next.thing(makeLeafMaterial(lent, worn, { tier }))
+      kept = true
+      return letGo({
+        material: made.material, of: JSON.stringify([had.maps, wrap.seed]), bytes: pictureBytes(wide, tall),
+        worn: { made, base: worn, had, roll, seed: wrap.seed, wide },
+      }, () => {
+        next.release()
+        if (--shared.refs > 0) return
+        if (pairs.get(of) === shared) pairs.delete(of)
+        shared.normal.destroy(true)
+        shared.surface.destroy(true)
+      })
+    } finally {
+      for (const made of lone) { try { made.destroy(true) } catch { /* already gone */ } }
+      if (!kept) next.release()
+    }
+  }
+
+  // ── one leaf crossing to another ──
+  /** The leaf on the roll now. */
+  let wornLeaf: Leaf | null = null
+  /** The one it wore, fading over it: on the roll's own shape again and, lit,
+   *  on its last to the line; and how far through. Made for the cross, and
+   *  gone with it. */
+  let cross: { readonly from: Leaf; readonly over: P.Mesh3D[]; t: number } | null = null
+  /** Pictures let go while they were still being crossed from: released when the cross ends. */
+  const leaving = new Map<Leaf, () => void>()
+  /** Whether a picture put on now is seen to be: one put on before anyone has looked is simply worn. */
+  let live = false
+  /** A leaf with how it is let go: at once, or, while it is being crossed from, when that ends. */
+  const letGo = (leaf: Omit<Leaf, 'release'>, free: () => void): Leaf => {
+    const one: Leaf = { ...leaf, release: () => { if (cross?.from === one) leaving.set(one, free); else free() } }
+    return one
+  }
+  /** The cross is over: the one it wore is as it was, and let go if it was to be. */
+  const endCross = (): void => {
+    const done = cross
+    if (!done) return
+    cross = null
+    for (const part of done.over) {
+      part.removeFromParent()
+      part.destroy()
+    }
+    done.from.material.alphaMode = 'opaque'
+    done.from.material.alpha = 1
+    leaving.get(done.from)?.()
+    leaving.delete(done.from)
+  }
+  /** Begin to cross from the leaf it wore. */
+  const crossFrom = (from: Leaf): void => {
+    endCross()
+    from.material.alphaMode = 'blend'
+    from.material.alpha = 1
+    const over = [leafMesh.geometry, ...(fire && lit() ? [fire.leafEnd.geometry] : [])].map(shape => {
+      const part = mesh(from.material, rest)
+      part.geometry = shape
+      part.eventMode = 'none'
+      part.scale.set(1, CROSS.proud, CROSS.proud)
+      return part
+    })
+    cross = { from, over, t: 0 }
+    stepCross(0)
+  }
+  /** Bring the cross on by `seconds`; the one it wore is set a hair back
+   *  from the eye and a hair proud, wherever the frame stands the cigar. */
+  const stepCross = (seconds: number): void => {
+    if (!cross) return
+    cross.t += Math.max(0, seconds)
+    const part = Math.min(1, cross.t / (calm ? CROSS.calm : CROSS.seconds))
+    if (part >= 1) { endCross(); return }
+    // Off gently, and gone gently.
+    cross.from.material.alpha = 1 - part * part * (3 - 2 * part)
+    const k = -CROSS.back / (Math.hypot(ax.x, ax.y, ax.z) || 1)
+    const x = ax.z * k, y = ay.z * k, z = az.z * k
+    const c = Math.cos(rest.rotation.z), sn = Math.sin(rest.rotation.z)
+    for (const one of cross.over) one.position.set(c * x + sn * y, -sn * x + c * y, z)
+  }
+
+  // ── the numbers a worn leaf takes the light by ──
+  /** As they stand, on their way to what is told: at rest, nothing is done. */
+  const leafNumbers = new LeafEase()
+  /** The material they were last put on, and how far its grain had come up. */
+  let tunedOn: MadeLeaf | null = null, tunedGrain = -1
+  /** The answer the leaf it has is of. */
+  let hadOf: { readonly id: string; readonly of: string } | null = null
+  /** What the numbers were last worked out of, and what they came to: the
+   *  same leaf under the same wrapper is the same answer, worked out once. */
+  let aimed: { readonly of: LeafRow; readonly wrap: CigarWrap; readonly look: LeafLook } | null = null
+  /** The numbers the leaf worn is to have: its own row's with what the
+   *  wrapper told adds, and, while another stop of the same wrapper is told
+   *  THAT IS THE SAME MAPS, that stop's on the leaf already worn. A stop with
+   *  maps of its own is another leaf: its numbers are numbers on its own
+   *  maps, and put on these they are a colour neither stop has (a rustic
+   *  leaf lightened by half as the thumb passed to the mellow one, then
+   *  crossed). Until its maps come the leaf worn keeps its own, and then it
+   *  is crossed to. */
+  const lookAim = (): LeafLook | null => {
+    const wrap = wrapNow(), had = leaves.had
+    if (!wrap || !had) return null
+    if (hadOf?.id !== had.id) hadOf = { id: had.id, of: cigarWrap(had.id)?.of ?? '' }
+    const stop = hadOf.of === wrap.of ? leaves.row(wrap.leaf) : null
+    const row = stop && leaves.wears(stop) ? stop : null, of = row ?? had.leaf
+    if (aimed?.of === of && aimed.wrap === wrap) return aimed.look
+    const look = row ? leafLook(row, wrap) : leafLook(had.leaf, cigarWrap(had.id) ?? wrap)
+    aimed = { of, wrap, look }
+    return look
+  }
+
+  // ── the grain finer than a texel: near only, where there is room for it ──
+  // Near is where one texel of the leaf worn covers more than one of the
+  // screen's own pixels (`LEAF_GRAIN`): its maps are stretched there.
+  const grainy = LEAF_GRAIN.side[tier] > 0
+  let grainNear = false
+  let skin: { readonly texture: Texture; readonly side: number; readonly pxPerMm: number } | null = null
+  /** The picture whose material has it, and how far it has come up. */
+  let skinOn: Leaf | null = null
+  let grain = 0
+  /** Let the grain go: it has stepped back, or is another leaf. */
+  const ungrain = (): void => {
+    if (skinOn?.worn) skinOn.worn.made.wear(skinOn.worn.base)
+    skinOn = null
+    grain = 0
+    tunedOn = null
+  }
+  /** Lay the grain on the leaf worn while it is seen near, and let it go when it is not. */
+  const lieNear = (seconds: number): void => {
+    const leaf = wornLeaf?.worn
+    // How many of its texels a centimetre round the roll is, against how many pixels.
+    const texels = leaf && leaf.roll.around > 0 ? leaf.wide / (leaf.roll.around / 10) : Infinity
+    if (stayed >= FINE_AFTER) grainNear = seen > texels * (grainNear ? LEAF_GRAIN.until : LEAF_GRAIN.from)
+    const close = grainy && !!leaf && grainNear
+    if (!close) {
+      if (skinOn) ungrain()
+      if (skin) { skin.texture.destroy(true); skin = null }
+      // Its bytes with it: the tile is read again the next time it is near.
+      leaves.spareSkin()
+      return
+    }
+    if (!skin) {
+      const tile = leaves.skin(LEAF_GRAIN.side[tier])
+      if (tile) skin = { texture: leafSkinTexture(lent, tile.bytes, tile.side, support), side: tile.side, pxPerMm: tile.pxPerMm }
+    }
+    if (!skin) return
+    if (skinOn !== wornLeaf) {
+      if (skinOn) ungrain()
+      const lie = leafNearLie(leaf.had.leaf, skin, leaf.roll, null, leaf.seed)
+      leaf.made.wear({ ...leaf.base, near: { tile: skin.texture, repeat: lie.repeat, shift: lie.shift, grain: 0, glint: 0 } })
+      skinOn = wornLeaf
+      tunedOn = null
+    }
+    grain = calm ? 1 : Math.min(1, grain + Math.max(0, seconds) * GRAIN_RATE)
+  }
+
+  /** Bring the numbers on the leaf worn nearer what is told, and put them on
+   *  it. With nothing told anew, the numbers there and the grain as it was,
+   *  this is a few comparisons: nothing is worked out and nothing is made. */
+  const tune = (part: number): void => {
+    const leaf = wornLeaf?.worn
+    if (!leaf) return
+    const moved = leafNumbers.step(lookAim(), part)
+    const shown = skinOn === wornLeaf ? grain : 0
+    if (!moved && tunedOn === leaf.made && tunedGrain === shown) return
+    tunedOn = leaf.made
+    tunedGrain = shown
+    const look = leafNumbers.now
+    leaf.made.tune({ tint: look.tint, rougher: look.rougher, shine: look.shine, grain: look.grain * shown, glint: look.glint * shown })
+  }
+
+  /** The leaf of the roll: the one it is told, from its maps, once they have
+   *  come; painted in its shade until then, and wherever none is told. */
+  const wrapped: PictureKind<Leaf> = {
+    key: () => {
+      const now = wearing()
+      return JSON.stringify([shownRoll, showingNow().shade, told.smudge, told.patch, told.toast, looks, ...(now ? [now.had.maps, now.wrap.seed] : [])])
     },
-    wear({ material }) {
-      leafMesh.material = material
-      if (fire) fire.leafEnd.mesh.material = material
+    // A leaf from its maps is always shown small first: its fine colour is twice as wide.
+    slow: () => !!wearing() || near?.of !== nearOf(showingNow().shade),
+    // Where the device holds a worn leaf at one size, it is painted once.
+    sized: size => (wearing() && leafOneSize(tier) ? 'small' : size),
+    // A leaf's decoded maps are let go once they are laid (`spareMaps`): to
+    // lay it anew they are asked for again, and what it wears stays until they come.
+    ready: size => {
+      // The leaf told is on its way: what is worn stays until it has come,
+      // so neither the painter's cigar of that shade nor the last leaf laid
+      // another way is shown for a moment in between (cigar-leaf.ts `LEAF_WAIT`).
+      // Put on before anyone has looked, nothing is waited for: it is whole at once.
+      if (live && wornLeaf && leaves.pending && awaited < LEAF_WAIT) return false
+      if (!wearing()) return true
+      leafSize = size
+      if (leaves.held) return true
+      leaves.hold()
+      return false
+    },
+    * paint(size) {
+      const now = wearing()
+      return yield* (now ? paintWorn(size, now) : paintPainted(size))
+    },
+    wear(next) {
+      const last = wornLeaf
+      if (last === next) return
+      const other = !!last && (last.of ?? PAINTED) !== (next.of ?? PAINTED)
+      if (other && live) crossFrom(last!)
+      wornLeaf = next
+      leafMesh.material = next.material
+      if (fire) fire.leafEnd.mesh.material = next.material
+      // Another leaf has its own numbers at once: the cross is how it changes.
+      if (next.worn && (other || !last?.worn)) leafNumbers.have(lookAim())
+      tunedOn = null
+      tune(0)
     },
   }
 
@@ -935,7 +1550,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
         baseColor: toNumber(MAP_DATA.full), baseColorTexture: next.texture(texture(face, false)),
         shininess: 6, specularStrength: 0.04, specularColor: toNumber(MAP_DATA.full),
       } as P.BaseMaterial3DOptions))
-      return { material, release: () => next.release() }
+      return { material, bytes: pictureBytes(side, side), release: () => next.release() }
     },
     wear({ material }) {
       footMesh.material = measure.lit ? paper.material : material
@@ -944,6 +1559,21 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   }
 
   const pictures = new Pictures([wrapped, ends, ...burnt, ...bands.flatMap(one => [one.plain, one.gilt])] as PictureKind[])
+
+  /** How long the leaf told has been on its way. */
+  let awaited = 0
+  /** How long its leaf's decoded maps have been at hand with nothing left to lay from them. */
+  let laidFor = 0
+  /** Let its leaf's decoded maps go once they are laid: the roll wears its
+   *  cards, not them (cigar-leaf.ts `LEAF_HELD`). */
+  const spareMaps = (seconds: number): void => {
+    awaited = leaves.pending ? awaited + Math.max(0, seconds) : 0
+    if (!leaves.had?.pictures || pictures.owes(wrapped as PictureKind)) { laidFor = 0; return }
+    laidFor += Math.max(0, seconds)
+    if (laidFor < LEAF_HELD) return
+    laidFor = 0
+    leaves.spare()
+  }
 
   let seen = 0, stayed = 0, away = 0
   /** Seen near and standing there, it wears its finer pictures; seen from
@@ -967,25 +1597,29 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   const show = (now = false): void => {
     stale = false
     if (disposed) return
+    askLeaf(0, now)
     const want = showingNow()
-    const shape = JSON.stringify([want.vitola, want.lit, told.burnt, cutNow(want.lit)])
-    turning = shape === shownShape ? null : turn(shape)
+    // At one place of its smoke the roll is the freshly lit one's whatever the place; only where it has burned to is the place's own.
+    const seen = want.lit && told.smoked !== null
+    const roll = JSON.stringify([want.vitola, want.lit, seen ? [told.burnt, told.smokes] : told.burnt, cutNow(want.lit), lapKey()])
+    const shape = seen ? `${roll}@${told.smoked}@${told.unbanded}` : roll
+    turning = shape === shownShape ? null : roll === shownRoll && fire ? burnOn(shape) : turn(shape, roll)
     if (!turning) aimBurn()
     if (now) paint(Infinity)
     wearBands()
   }
   /** Bring it nearer what it is to show, for `ms` milliseconds: its shapes, then what they wear. */
   const paint = (ms: number): void => {
+    // What is put on before anyone has looked is simply worn; seen, another leaf is crossed to.
+    live = ms !== Infinity
     if (ms === Infinity) {
       if (turning) whole(turning)
       turning = null
       pictures.whole()
     } else if (!turning) pictures.step(ms)
     else if (spend(turning, ms)) turning = null
+    live = false
   }
-  /** Told something it does not show yet: answers often come several at
-   *  once, so it is turned once, when it is next stepped. */
-  let stale = false
   show(true)
 
   // ── state ──
@@ -1004,6 +1638,8 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   const AIR = SMOKE_STRANDS * 4
   /** The words whose answers changed since it was last stepped. */
   const news = new Set<string>()
+  /** It was taken to another place of its smoke since it was last stepped. */
+  let scrubbed = false
   /** Seconds since the last draw; the smoke of a draw comes after the glow. */
   let sinceDraw = 99
   let warmed = false
@@ -1099,6 +1735,34 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     slide = !slid || calm ? want : slide + (want - slide) * (1 - Math.exp(-Math.max(0, seconds) * 8))
     slid = true
     place(scale)
+    faceEye(seconds, scale)
+  }
+
+  /** Toward the eye, in the roll's own frame (the frame's eye looks down the
+   *  world's z): a unit, read each step from how the frame has turned it. */
+  const eye = { x: 0, y: 0, z: 1 }
+  /** How far round the roll the seal is turned from its own front, where it
+   *  is going, and whether it has been laid once. */
+  let sealAt = 0, sealTo = 0, sealed = false
+  const faceEye = (seconds: number, scale: number): void => {
+    const x = ax.z / scale, y = ay.z / scale, z = az.z / scale
+    const c = Math.cos(rest.rotation.z), sn = Math.sin(rest.rotation.z)
+    const long = Math.hypot(x, y, z)
+    // In a seat it lies as it was laid, and a frame that says nothing of how it turned it is the front.
+    if (seated() || !(long > 1e-6) || !Number.isFinite(long)) { eye.x = 0; eye.y = 0; eye.z = 1 }
+    else { eye.x = (c * x + sn * y) / long; eye.y = (-sn * x + c * y) / long; eye.z = z / long }
+    // Looked at along its length there is no side toward the eye: the seal stays.
+    if (Math.hypot(eye.y, eye.z) > 0.2) {
+      const round = Math.atan2(eye.y, eye.z)
+      const off = Math.atan2(Math.sin(round - sealTo), Math.cos(round - sealTo))
+      if (Math.abs(off) > SEAL.slack) sealTo += off
+    }
+    const left = sealTo - sealAt
+    sealAt = !sealed || calm ? sealTo : sealAt + left * (1 - Math.exp(-Math.max(0, seconds) * SEAL.rate))
+    sealed = true
+    band.rotation.x = BAND_TURN - sealAt
+    second.rotation.x = BAND_TURN - sealAt
+    if (own) own.rotation.x = BAND_TURN - sealAt
   }
 
   const draw = (): void => {
@@ -1147,8 +1811,26 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     const x = (reach.x - source.x) / unit, z = (reach.z - source.z) / unit
     const far = Math.hypot(x, z)
     veil.back.far = Math.max(2.5, far)
-    veil.back.x = far > 0.01 ? x / far : -1
-    veil.back.z = far > 0.01 ? z / far : 0
+    // Back over its own length as far as that length lies across what is seen: turned with an end to the eye, its smoke goes up and hardly back, or it would lie over the roll and its bands (seen in the app, 2026-12-25).
+    const side = far > 0.01 ? (Math.abs(x) / far) ** 2 : 1
+    veil.back.x = far > 0.01 ? (x / far) * side : -1
+    veil.back.z = far > 0.01 ? (z / far) * side : 0
+    roomOver()
+  }
+
+  /** How much of the surface is over its mouth, in centimetres of cigar: what
+   *  the scene says (stage/decor-stage.ts `overhead`), or nothing where the
+   *  scene does not say. */
+  let over = NaN
+  /** How much of its own size the smoke is written at: all of it wherever it
+   *  has the air, less in a low box, so it is a whole strand that thins away
+   *  under the edge and is never a stub cut off there. */
+  let fits = 1
+  const roomOver = (): void => {
+    const says = (scene as { overhead?(point: { x: number; y: number; z: number }): number } | undefined)?.overhead
+    let high = NaN
+    try { high = says ? says(source) / unit : NaN } catch { high = NaN }
+    over = Number.isFinite(high) && high > 0 ? high : NaN
   }
 
   // ── what is told, eased ──
@@ -1218,6 +1900,13 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
    *  and takes a puff. Many are another entry's cigar. Holding still, nothing
    *  eases and nothing puffs. */
   const notice = (): void => {
+    // Taken to another place of its smoke, it simply is what it was then: whatever else is told with the place is no news, nothing eases, and it takes no puff. Its smoke burns on.
+    if (scrubbed) {
+      scrubbed = false
+      if (news.size) ease(1)
+      news.clear()
+      return
+    }
     if (!news.size) return
     if (news.size > 1 || calm) settle()
     else if (warmed && !seated()) draw()
@@ -1238,7 +1927,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
   const writeVeil = (one: Fire): void => {
     const film = one.veil ??= filmOf(), { positions, colors, uvs } = film
     const { sheets, rows, across, at, deep, along: grain } = veil
-    const size = Math.hypot(ax.x, ax.y, ax.z) ** 2 || 1, k = unit / size
+    const size = Math.hypot(ax.x, ax.y, ax.z) ** 2 || 1, k = (unit / size) * fits
     const dx = source.x - o.x, dy = source.y - o.y, dz = source.z - o.z
     const bases = [ax, ay, az], from = bases.map(a => (dx * a.x + dy * a.y + dz * a.z) / size)
     for (let s = 0, i = 0; s < sheets; s++) {
@@ -1279,7 +1968,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     const grain = canvas(256, 256)
     paintStrands(grain.ctx, 256)
     const material = owned.thing(new p3d.FlatMaterial({
-      baseColor: WHITE, baseColorTexture: owned.texture(texture(grain)), alphaMode: 'blend', doubleSided: true, depthWrite: false, vertexColors: true,
+      baseColor: WHITE, baseColorTexture: kept(grain), alphaMode: 'blend', doubleSided: true, depthWrite: false, vertexColors: true,
     } as P.FlatMaterialOptions))
     const geometry = owned.thing(new p3d.Geometry3D({ positions, colors, uvs, indices, dynamic: true }))
     const part = mesh(material, node)
@@ -1306,12 +1995,15 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     const tint = tintAt(AIR), r = measure.radius
     air.lamp.color = tint
     air.lamp.range = 14 * unit
-    air.lamp.position.set(measure.head * 0.25, r * 3, r * 4.2)
+    // Over it and on the eye's side of it, however the frame has turned it: the side seen is the side lit.
+    air.lamp.position.set(measure.head * 0.25 + eye.x * r * 4.2, r * 3 + eye.y * r * 4.2, eye.z * r * 4.2)
     air.lamp.intensity = now.air * LAMP * unit * unit
     for (let i = 0; i < AURA_MOTES; i++) {
       along.x = measure.head + (measure.end - measure.head) * (0.08 + 0.84 * i / (AURA_MOTES - 1))
-      along.y = 0
-      along.z = -r * 2.4
+      // Behind it as it is seen, never between it and the eye (seen in the app, 2026-12-25: turned end for end the glow lay over the roll, and a blue band read black, a maduro leaf mid brown).
+      along.x -= eye.x * r * 2.4
+      along.y = -eye.y * r * 2.4
+      along.z = -eye.z * r * 2.4
       rest.toGlobal(along, spot)
       air.aura.setParticleAt(i, spot.x, spot.y, spot.z, r * 7 * unit, 0, tint, now.air * (0.3 + 0.03 * flicker))
     }
@@ -1345,14 +2037,26 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     const dt = Math.min(0.05, Math.max(0, seconds))
     sinceDraw += dt
     comeNear(seconds)
+    askLeaf(seconds)
     paint(PAINT_MS)
+    spareMaps(seconds)
     // Seen near there is room over it, and its smoke goes up into it.
-    const roomy = 1 + 0.4 * Math.max(0, Math.min(1, ((scene?.pixelsPerUnit ?? 0) - 45) / 40))
+    // Where the scene says how much of the surface is over it, that is the room: taller where there is more, and what is still too tall for it is written smaller (`fits`).
+    const reach = SMOKE_VEIL.most * SMOKE_ROOM.seen
+    const roomy = Number.isFinite(over)
+      ? Math.max(1, Math.min(SMOKE_ROOM.most, over / reach))
+      : 1 + 0.4 * Math.max(0, Math.min(1, ((scene?.pixelsPerUnit ?? 0) - 45) / 40))
+    const fit = Number.isFinite(over) ? Math.max(SMOKE_ROOM.least, Math.min(1, over / (reach * roomy))) : 1
+    fits = calm ? fit : fits + (fit - fits) * (1 - Math.exp(-dt * 1.6))
     // Holding still, it is burned anew for the room it has now.
     if (calm && alone() && Math.abs(roomy - veil.told.tall) > 0.1) { smoke.held = false; warmed = painted = false }
     veil.told.tall += (roomy - veil.told.tall) * (calm ? 1 : 1 - Math.exp(-dt * 1.6))
     ease(calm ? 1 : 1 - Math.exp(-dt * EASE_RATE))
     lie(seconds)
+    // The leaf it wears: its grain near, its numbers as they are told, and the one it wore fading.
+    lieNear(seconds)
+    tune(calm ? 1 : 1 - Math.exp(-dt * LOOK_RATE))
+    stepCross(seconds)
     const one = fire
     if (!one || !lit()) return
 
@@ -1405,9 +2109,10 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     // ash and the bands together, and the bands duller where it was not liked.
     const low = blend(WHITE, told.warm < 0 ? GREY : BROWN, now.dim * 0.62)
     const dull = blend(low, BROWN, Math.max(0, -now.gilt) * 0.55)
-    leafMesh.material.baseColor = low
+    // A leaf worn without its own lines of shader has its tint there instead.
+    if (wornLeaf?.worn?.made.bits !== false) leafMesh.material.baseColor = low
     one.ash.material.baseColor = blend(WHITE, CHAR, now.dim * 0.45)
-    for (const part of [band, second]) part.material.baseColor = dull
+    for (const part of own ? [band, second, own] : [band, second]) part.material.baseColor = dull
 
     // Held, the plume is written again only when the ember has carried it.
     one.cloud.visible = !alone()
@@ -1462,6 +2167,8 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     stale = true
     // When it was is no answer: nobody sees it said.
     if (word === CIGAR_WHEN_WORD) return
+    // Nor is a place of its smoke: it is where the cigar is looked at, and nothing that happened to it.
+    if (word === CIGAR_BURNT_WORD || word === CIGAR_BANDS_OFF_WORD) { scrubbed = true; return }
     if (word) news.add(word)
     // The first reading is how it is made.
     else show(true)
@@ -1481,7 +2188,7 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
       fire.cherryMat.baseColor = char()
     }
     // The leaf and the ash are darkened toward the room's own shadow.
-    shownShape = ''
+    shownShape = shownRoll = ''
     looks++
     show(true)
     aim()
@@ -1525,13 +2232,23 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
     },
     // Where each thing told shows on it, as it is now.
     get places() {
-      return cigarPlaces(measured(), told, tilt(), room.x, { yaw: POSE[props.smoke].yaw, pitch: POSE[props.smoke].pitch })
+      return cigarPlaces(measured(), told, tilt(), room.x, { yaw: POSE[props.smoke].yaw, pitch: POSE[props.smoke].pitch }, !!showingNow().maker.trim() || wearsOwn())
     },
     get measure() {
       return measured()
     },
     get calm() {
       return calm
+    },
+    get bytes() {
+      // What its textures take, and what is held decoded beside them: the
+      // maps of its leaf while they are laid, and the grain's tile.
+      let sum = lasting + pictures.bytes + leaves.bytes + (skin ? pictureBytes(skin.side, skin.side) : 0)
+      for (const pair of pairs.values()) sum += pair.bytes
+      // A picture let go while it is crossed from is held until the cross ends.
+      for (const leaf of leaving.keys()) sum += leaf.bytes ?? 0
+      for (const kit of [paper, ...kits.values()]) for (const made of kit.textures) sum += textureBytes(made)
+      return sum
     },
     smoke,
     acts,
@@ -1558,13 +2275,19 @@ function makeCigar(context: DecorContext, given?: CigarProps): CigarInstance {
       disposed = true
       unfollow()
       unwatch?.()
+      leaves.dispose()
+      endCross()
       try {
         shadow?.destroy()
         shadow = null
         owned.release(node)
       } finally {
         shapes.release()
+        quench()
         pictures.release()
+        skinOn = null
+        skin?.texture.destroy(true)
+        skin = null
       }
     },
   }

@@ -153,6 +153,8 @@ export class JournalSceneDrone extends Drone {
   #pages: ScenePagesView | null = null
   /** The decisions an aspect is offering, while they are up. */
   #deciding: SceneChoicesPanel | null = null
+  /** The point of the smoke's timeline the picker that is up writes under, by its id; null: the whole smoke (journal/timeline). */
+  #point: string | null = null
   /** The scene's first read of its words; nothing is written before it. */
   #reading: Promise<void> = Promise.resolve()
   /** Closes the routes the reach seam opened for the scene. */
@@ -717,7 +719,7 @@ export class JournalSceneDrone extends Drone {
       // write is made as the scene is taken down.
       write: words => { if (this.#stage === stage) this.#writes(page, words) },
       reading: () => this.#reading,
-      open: name => { this.#openThing(stage, name) },
+      open: (name, point) => { this.#openThing(stage, name, point ?? null) },
       stops: (name, answer, held) => sceneChoices.stops(name, { label: answer }, held),
       tune: (name, answer, stop) => {
         const aspect = this.#registry?.named(name)?.aspect
@@ -780,10 +782,10 @@ export class JournalSceneDrone extends Drone {
 
   /** An icon pressed: a thing that tells the page something offers its answers;
    *  one with a level of its own opens it; anything else is pressed as in the room. */
-  #openThing(stage: SceneStage, name: string): void {
+  #openThing(stage: SceneStage, name: string, point: string | null = null): void {
     void this.#aspectFor(name).then(word => {
       if (this.#stage !== stage) return
-      if (word) void this.#setDown(word, this.#pageName(), null)
+      if (word) void this.#setDown(word, this.#pageName(), null, point)
       else if (!this.#depth || !sceneSetting.enters(this.#depth, name)) stage.press(name)
     })
   }
@@ -836,7 +838,7 @@ export class JournalSceneDrone extends Drone {
 
   /** An aspect set down on a page offers its decisions; with none, the line
    *  is opened and the pen handed over. */
-  async #setDown(carried: string, onto: string | null, at: { x: number; y: number } | null): Promise<void> {
+  async #setDown(carried: string, onto: string | null, at: { x: number; y: number } | null, point: string | null = null): Promise<void> {
     const stage = this.#stage
     const aspect = this.#registry?.named(carried)?.aspect
     if (!stage || !aspect || !onto || !stage.page(onto)) return
@@ -846,22 +848,24 @@ export class JournalSceneDrone extends Drone {
     this.#desk?.blur()
     const choices = await sceneChoices.answers(carried, aspect, () => this.#draft.tileOf(carried))
     if (this.#stage !== stage) return
-    if (!choices.length) {
+    if (!choices.length && !this.#wears(aspect)) {
       // Nothing to choose among: open the line and hand over the pen.
       this.#write(onto, this.#draft.withDecision(onto, this.#opener(onto, aspect), '', !!aspect.names))
       return
     }
-    this.#decide(carried, onto, choices, at)
+    this.#decide(carried, onto, choices, at, point)
   }
 
   /** Offer an aspect's decisions, near where it was set down. What the page
    *  already says for the aspect's part comes up chosen. */
-  #decide(carried: string, onto: string, choices: readonly SceneChoice[], at: { x: number; y: number } | null): void {
+  #decide(carried: string, onto: string, choices: readonly SceneChoice[], at: { x: number; y: number } | null, point: string | null = null): void {
     const host = this.#host
     const artifact = this.#registry?.named(carried)
     const aspect = artifact?.aspect
     if (!host || !aspect) return
     this.#undecide()
+    // A point of the smoke's timeline in view on the pages: what is decided is written under its heading, and is a change there (D-60). A decision that names the cigar is no point's.
+    this.#point = aspect.names ? null : point
     let offered: SceneChoicesPanel | null = null
     offered = sceneChoices.offer({
       host,
@@ -872,6 +876,7 @@ export class JournalSceneDrone extends Drone {
       chosen: this.#said(onto, aspect),
       beside: this.#pages ? undefined : this.#spots.get(onto),
       at,
+      ...(this.#wearing(aspect)),
       chose: choice => {
         this.#answer(carried, onto, aspect, choice)
         // A naming aspect is one decision; the others can take several.
@@ -891,6 +896,24 @@ export class JournalSceneDrone extends Drone {
     this.#pages?.about(carried)
   }
 
+  /** The word of the entry an aspect holds a picture of the thing itself under (the band of the cigar that was smoked), where it says one: read off the aspect, never known by its word. */
+  #wears(aspect: SceneAspect): string | null {
+    const word = (aspect as { readonly wears?: unknown }).wears
+    return typeof word === 'string' && word ? word : null
+  }
+
+  /** What the drawer is handed for such an aspect: the picture the entry in progress wears now, and the way to wear another or none. */
+  #wearing(aspect: SceneAspect): { wears?: { worn(): string | null; wear(sig: string | null): void } } {
+    const word = this.#wears(aspect), room = this.#depth?.room
+    if (!word || !room) return {}
+    return {
+      wears: {
+        worn: () => [...(sceneSetting.holds(room).get(word) ?? [])].reverse().find((one): one is string => typeof one === 'string' && !!one) ?? null,
+        wear: sig => sceneSetting.sets(room, word, sig ? [sig] : []),
+      },
+    }
+  }
+
   /** Write a decision on a page, and tell the entry in progress. */
   #answer(carried: string, onto: string, aspect: SceneAspect, choice: SceneChoice): void {
     // A stop named by itself (typed, or heard) is its answer, standing there.
@@ -900,7 +923,7 @@ export class JournalSceneDrone extends Drone {
       this.#tunes(carried, onto, aspect, stopped.answer, stopped.stop)
       return
     }
-    this.#writes(onto, this.#draft.withDecision(onto, this.#opener(onto, aspect), choice.label, !!aspect.names))
+    this.#writes(onto, this.#draft.withDecision(onto, this.#opener(onto, aspect, this.#point), choice.label, !!aspect.names, this.#point))
     this.#named = aspect.names ? onto : null
     // An aspect that names the entry by a record (the humidor) keeps the
     // cigar chosen as its record first (its bytes held, so the entry
@@ -925,24 +948,30 @@ export class JournalSceneDrone extends Drone {
   #said(onto: string, aspect: SceneAspect): string[] {
     const words = this.#draft.written(onto) ?? ''
     if (aspect.names) return [words.split('\n', 1)[0]!.trim()].filter(Boolean)
-    return [...new Set(this.#draft.partsOf(onto, aspect).flatMap(way => sceneChoices.said(words, way)))]
+    const here = this.#draft.wordsAt(onto, this.#point)
+    return [...new Set(this.#draft.partsOf(onto, aspect, this.#point).flatMap(way => sceneChoices.said(here, way)))]
   }
 
   /** Take a decision off a page, by every way its part is said. */
   #unanswer(carried: string, onto: string, aspect: SceneAspect, choice: SceneChoice): void {
     const words = this.#draft.written(onto) ?? ''
     const left = aspect.names ? this.#draft.withoutName(onto, choice)
-      : this.#draft.partsOf(onto, aspect).reduce((now, way) => sceneChoices.unsaid(now, way, choice, carried), words)
+      : this.#edited(onto, text => this.#draft.partsOf(onto, aspect, this.#point).reduce((now, way) => sceneChoices.unsaid(now, way, choice, carried), text))
     if (left !== words) this.#writes(onto, left)
     this.#decided(carried, choice, !!aspect.names, false)
     // The stop it stood at goes with it.
     for (const stop of sceneChoices.stops(carried, choice, [])?.stops ?? []) this.#decided(carried, stop, false, false)
   }
 
+  /** A page's words changed by `edit`: all of them, as written, or with a point in view only what stands under that point's heading. */
+  #edited(onto: string, edit: (text: string) => string): string {
+    return this.#point === null ? edit(this.#draft.written(onto) ?? '') : this.#draft.within(onto, this.#point, edit)
+  }
+
   /** Stand an answer a page gives at one of its stops, and tell the entry in progress. */
   #tunes(carried: string, onto: string, aspect: SceneAspect, choice: SceneChoice, stop: SceneChoice): void {
     const words = this.#draft.written(onto) ?? ''
-    const now = this.#draft.partsOf(onto, aspect).reduce((said, way) => sceneChoices.tuned(said, way, carried, choice, stop), words)
+    const now = this.#edited(onto, text => this.#draft.partsOf(onto, aspect, this.#point).reduce((said, way) => sceneChoices.tuned(said, way, carried, choice, stop), text))
     if (now !== words) this.#writes(onto, now)
     const stops = sceneChoices.stops(carried, choice, [])
     if (!stops) return
@@ -982,13 +1011,14 @@ export class JournalSceneDrone extends Drone {
     return out
   }
 
-  #opener(onto: string, aspect: { readonly part: string; readonly partKey?: string }): string {
-    return this.#draft.partsOf(onto, aspect)[0] ?? aspect.part
+  #opener(onto: string, aspect: { readonly part: string; readonly partKey?: string }, point: string | null = null): string {
+    return this.#draft.partsOf(onto, aspect, point)[0] ?? aspect.part
   }
 
   #undecide(): void {
     this.#deciding?.close()
     this.#deciding = null
+    this.#point = null
     this.#host?.removeAttribute('data-journal-choosing')
     this.#pages?.about(null)
   }

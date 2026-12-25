@@ -1,0 +1,22 @@
+{
+  "kind": "answer-pictures",
+  "word": "pairing",
+  "about": "A drink is drawn in its vessel, filled: the vessel (a row of vessels.json), the light left of white after `deep` millimetres of it, how full, and what lies on top. These are the drink's own colours.",
+  "draws": "vessel",
+  "room": [198, 77],
+  "rows": {
+    "whiskey": { "vessel": "tumbler", "left": "#d08a3a", "deep": 34 },
+    "bourbon": { "vessel": "tumbler", "left": "#b9622a", "deep": 32, "fill": 30 },
+    "scotch": { "vessel": "tulip", "left": "#dfae55", "deep": 34 },
+    "rum": { "vessel": "small", "left": "#a34d1c", "deep": 30 },
+    "cognac": { "vessel": "snifter", "left": "#c46a26", "deep": 34 },
+    "wine": { "vessel": "wine", "left": "#8a1020", "deep": 22 },
+    "port": { "vessel": "port", "left": "#6d0b17", "deep": 16 },
+    "beer": { "vessel": "beer", "left": "#e2a63a", "deep": 56, "top": "#f4ead3", "fizz": 1 },
+    "coffee": { "vessel": "cup", "left": "#7a3a14", "deep": 4, "crust": "#3a2012" },
+    "espresso": { "vessel": "demitasse", "left": "#6a3010", "deep": 3, "top": "#a8703a", "crema": 1 },
+    "tea": { "vessel": "teacup", "left": "#c8702a", "deep": 26 },
+    "water": { "vessel": "straight", "left": "#eef5f6", "deep": 90 },
+    "soda": { "vessel": "straight", "left": "#eef4f4", "deep": 90, "fizz": 1, "fill": 100 }
+  }
+}

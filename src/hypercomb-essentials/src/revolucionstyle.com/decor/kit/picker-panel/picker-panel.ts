@@ -141,6 +141,11 @@ export interface PickerAsk<T extends PickerItem = PickerItem> {
   tuned?(item: T | PickerItem, stop: RulerStop, settled: boolean): void
   /** A press outside the panel: "that will do". */
   away(): void
+  /** A row of the caller's own, laid at the back of the drawer under the
+   *  blank card, ahead of the answers: something chosen another way than
+   *  among them (a picture of the thing itself). The caller makes it, hears
+   *  it and lets go of it; the drawer only gives it its place. */
+  readonly ahead?: HTMLElement
   /** Each answer's card, as it is dealt, for a caller that dresses its cards
    *  further (a room's colours under its window). The card is the answer's
    *  own: the caller never finds it by its words. */
@@ -382,6 +387,10 @@ export function openPickerPanel<T extends PickerItem>(ask: PickerAsk<T>): Picker
   field.setAttribute('enterkeyhint', 'done')
   field.setAttribute('aria-controls', `${id}-list`)
   head.appendChild(field)
+  if (ask.ahead) {
+    ask.ahead.classList.add('hc-journal-picker-ahead')
+    head.appendChild(ask.ahead)
+  }
   panel.appendChild(head)
 
   // The felt-lined well the cards are dealt into.

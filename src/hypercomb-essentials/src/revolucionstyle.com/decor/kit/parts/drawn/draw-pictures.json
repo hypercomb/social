@@ -1,0 +1,16 @@
+{
+  "kind": "answer-pictures",
+  "word": "draw",
+  "about": "A draw is drawn as the foot, unlit: pack 0 loose .. 1 tight, how closely its leaves lie.",
+  "draws": "foot",
+  "room": [198, 58],
+  "wears": "wrapper",
+  "leaf": "maduro",
+  "rows": {
+    "tight": { "pack": 0.95 },
+    "firm": { "pack": 0.78 },
+    "just-right": { "pack": 0.62 },
+    "easy": { "pack": 0.45 },
+    "loose": { "pack": 0.26 }
+  }
+}
