@@ -19,7 +19,7 @@ const CELLAR_SUPPLIER: PartSupplier = {
 export class CellarPackDrone extends Drone {
   readonly namespace = 'diamondcoreprocessor.com'
 
-  public override description = 'Hexwright: The Root Cellars pack (the first storey of the Tower).'
+  public override description = "Solomon's Kingdom: The Root Cellars pack (the first storey of the Tower)."
 
   protected override sense = (): boolean => false
 

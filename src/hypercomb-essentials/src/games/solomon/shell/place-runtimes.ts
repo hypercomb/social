@@ -66,6 +66,7 @@ export interface PlaceRuntime {
    *  the shell let go of its own input); absent when it holds none. */
   release?(): void
   readonly isDialogOpen: boolean
+  readonly isSpeaking?: boolean
   closeDialog(): void
   exportFacts(): unknown
   restoreFacts(raw: unknown): void
@@ -209,6 +210,7 @@ export class IslandRuntime implements PlaceRuntime {
       grantRelic: relic => shell.journey().grantRelic(relic),
       seat: id => shell.seat(this.place, id) !== null,
       onEntrance: id => shell.enter(this.place, id),
+      ...(world.id !== SEVENFOLD_VALLEY.id ? { onReturn: () => shell.leave(this.place) } : {}),
       onItems: () => shell.openItems(),
       onMessage: message => shell.message(message),
       gain: request => shell.gain(worldGainRequest(request)),
@@ -232,6 +234,10 @@ export class IslandRuntime implements PlaceRuntime {
    *  you stand where you went in. */
   show(arrival: RuntimeArrival): void {
     if (arrival.from === 'above') this.view.model.enterAtStart()
+    // A parent runtime stays mounted while its child is open, so its player
+    // position already marks the exact side and direction of the entrance.
+    // Keep that position on return; landing on the portal center puts the
+    // player inside its collision radius and leaves every movement step blocked.
     this.host.hidden = false
   }
   hide(): void { this.host.hidden = true }
@@ -239,7 +245,11 @@ export class IslandRuntime implements PlaceRuntime {
   interact(): void { this.view.interact() }
   cast(): void { this.view.cast() }
   key(_key: string, _down: boolean, _repeat: boolean): boolean { return false }
-  get isDialogOpen(): boolean { return this.view.isDialogOpen || this.view.isSpeaking }
+  // World speech bubbles are part of the island, not modal dialogs: the
+  // player must still be able to walk away from a question. Only a real
+  // dialog should make the shell hold movement keys.
+  get isDialogOpen(): boolean { return this.view.isDialogOpen }
+  get isSpeaking(): boolean { return this.view.isSpeaking }
   closeDialog(): void { if (this.view.isDialogOpen) this.view.closeDialog(); else this.view.dismiss() }
   exportFacts(): unknown { return this.view.exportState() }
   restoreFacts(raw: unknown): void { this.view.restoreState(raw) }
@@ -296,7 +306,7 @@ export class ChamberRuntime implements PlaceRuntime {
   prepare(_seat: StorySeat, _cancelled: () => boolean): true { return true }
   canResume(): boolean { return true }
   show(arrival: RuntimeArrival): void { this.host.hidden = false; this.view.show(arrival) }
-  hide(): void { this.view.hide() }
+  hide(): void { this.host.hidden = true; this.view.hide() }
   update(dt: number, input: MoveInput): void { this.view.update(dt, input) }
   interact(): void { this.view.interact() }
   cast(): void { this.view.cast() }

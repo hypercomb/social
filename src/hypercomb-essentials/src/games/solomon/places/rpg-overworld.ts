@@ -48,6 +48,8 @@ export interface WorldHooks {
    *  ('dawn-shrine', 'wayfarer-cavern', 'chandler-door', 'valley-grove', …),
    *  never a destination id. */
   onEntrance(id: string): void
+  /** Walk back through the physical arrival point to return to the parent. */
+  onReturn?(): void
   /** Renamed from onJournal (2) A6.4 — opens the Items surface. */
   onItems?(): void
   onMessage?(message: string): void
@@ -329,12 +331,8 @@ const WORLD_REARM_DISTANCE = 0.75
 /** The radius of the physical obstruction a portal presents — small enough
  *  that walking past one, rather than into it, never brushes it. */
 const PORTAL_RADIUS = 0.42
-/** How many cells a resumed traveller may be moved to step clear of a way in
- *  that was added where they stood. */
-const RESUME_CLEARANCE = 3
-/** The ways in added after saves were already being written: the Tower and
- *  the island's newer ways. Only these move a resumed traveller. */
-const NEWER_WAYS: ReadonlySet<string> = new Set(['hexwright-tower', ...ISLAND_WAY_DOORS.map(door => door.id), ...ISLAND_WAY_AREAS.map(area => area.id)])
+/** How far to look for walkable ground when a portal opens under the player. */
+const PORTAL_CLEARANCE = 3
 /** seed()'s picture size — a comfortable stretch of ground, matching a
  *  chamber's own typical footprint order of magnitude. */
 const WORLD_SEED_COLS = 24
@@ -638,6 +636,7 @@ export class RpgOverworld {
   readonly #pressure = new Map<string, number>()
   readonly #disarmed = new Set<string>()
   readonly #disarmedAt = new Map<string, { x: number; y: number }>()
+  #returnArmed = false
   readonly world: WorldDefinition
   /** The people, secrets, stages and finds of this world, read against the clock. */
   readonly living: LivingWorld
@@ -794,6 +793,7 @@ export class RpgOverworld {
   enterAtStart(): void {
     Object.assign(this.player, { x: this.world.start.x, y: this.world.start.y, facing: 'down' as const })
     this.#pressure.clear()
+    this.#returnArmed = false
   }
   regionAt(): string { return islandRegionAt(this.island, this.player.x, this.player.y) }
 
@@ -998,11 +998,11 @@ export class RpgOverworld {
         y = inside ? moved.y : NaN
       }
       if (typeof x === 'number' && typeof y === 'number' && this.#groundWalkable(x, y)) {
-        // A way in added since the save may stand where the traveller stood;
-        // every step from there would read as a push. Step them clear of it.
-        // Anywhere else the save is restored exactly.
+        // A portal may now occupy a saved position (including a position
+        // saved at its center by older return handling). The player cannot
+        // move from inside its collision radius, so resume on nearby ground.
         const blocking = this.#portalBlocking(x, y)
-        const clear = blocking && NEWER_WAYS.has(blocking) ? this.#clearOfPortals(x, y) : { x, y }
+        const clear = blocking ? this.#clearOfPortals(x, y) : { x, y }
         if (clear) { this.player.x = clear.x; this.player.y = clear.y }
       }
       if (facing === 'up' || facing === 'down' || facing === 'left' || facing === 'right') this.player.facing = facing
@@ -1017,16 +1017,26 @@ export class RpgOverworld {
     return this.#groundWalkable(x, y) && !this.#portalBlocking(x, y)
   }
 
-  /** The nearest cell centre within RESUME_CLEARANCE cells that can be
-   *  walked from; null when there is none (the start is used instead). */
+  /** The nearest walkable cell centre within PORTAL_CLEARANCE cells. */
   #clearOfPortals(x: number, y: number): { x: number; y: number } | null {
     let best: { x: number; y: number } | null = null, bestDistance = Infinity
-    for (let row = -RESUME_CLEARANCE; row <= RESUME_CLEARANCE; row++) for (let col = -RESUME_CLEARANCE; col <= RESUME_CLEARANCE; col++) {
+    for (let row = -PORTAL_CLEARANCE; row <= PORTAL_CLEARANCE; row++) for (let col = -PORTAL_CLEARANCE; col <= PORTAL_CLEARANCE; col++) {
       const cx = Math.floor(x) + col + 0.5, cy = Math.floor(y) + row + 0.5
       const distance = Math.hypot(cx - x, cy - y)
       if (distance < bestDistance && this.walkable(cx, cy)) { best = { x: cx, y: cy }; bestDistance = distance }
     }
     return best
+  }
+
+  #clearPlayerFromPortal(): void {
+    const { x, y, facing } = this.player
+    if (!this.#portalBlocking(x, y)) return
+    // Prefer the side the player walked in from. Keep their line of travel
+    // if stepping back along it clears the portal and the surrounding ground.
+    const [dx, dy] = WorldNavigation[facing]
+    const back = { x: x - dx * (PORTAL_RADIUS + 0.25), y: y - dy * (PORTAL_RADIUS + 0.25) }
+    const landing = this.walkable(back.x, back.y) ? back : this.#clearOfPortals(x, y)
+    if (landing) Object.assign(this.player, landing)
   }
 
   /** Terrain alone, no portal — what a resumed position is checked against
@@ -1103,6 +1113,8 @@ export class RpgOverworld {
     let dy = Number(!!input.down) - Number(!!input.up)
     this.#still = dx || dy ? 0 : this.#still + Math.min(dt, 0.25)
     if (!dx && !dy) return this.#stepPush(dt, null)
+    // A portal can become solid while the player is already standing on it.
+    this.#clearPlayerFromPortal()
     this.player.facing = dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down'
     const scale = SPEED * Math.min(dt, 0.25) / Math.hypot(dx, dy)
     dx *= scale; dy *= scale
@@ -1117,7 +1129,16 @@ export class RpgOverworld {
       if (this.walkable(this.player.x, ny)) this.player.y = ny
       else pushed = this.#portalBlocking(this.player.x, ny) ?? pushed
     }
-    return this.#stepPush(dt, pushed)
+    const pushedResult = this.#stepPush(dt, pushed)
+    if (pushedResult || !this.hooks.onReturn) return pushedResult
+    const fromArrival = Math.hypot(this.player.x - this.world.start.x, this.player.y - this.world.start.y)
+    if (!this.#returnArmed && fromArrival > 1.25) this.#returnArmed = true
+    else if (this.#returnArmed && fromArrival <= 0.7) {
+      this.#returnArmed = false
+      this.hooks.onReturn()
+      return this.#result(true, 'Returning through the entrance.')
+    }
+    return null
   }
 
   /** One step of the world itself: the clock, where everyone is, the trail
@@ -1374,9 +1395,11 @@ export class RpgOverworld {
     if (!this.owns(component)) return this.#result(false, `Find the ${componentName(component)} before filling this socket.`)
     this.filledSockets.add(`${shrineId}:${index}`)
     this.journal.add(componentKey(component))
-    return this.#result(true, this.shrineStatus(shrineId) === 'open'
-      ? `${shrine.name} is complete. The labyrinth is open; your pieces and their knowledge stay with you.`
-      : `${componentName(component)} placed. Its ability and knowledge stay with you.`)
+    if (this.shrineStatus(shrineId) === 'open') {
+      this.#clearPlayerFromPortal()
+      return this.#result(true, `${shrine.name} is complete. Walk in when you’re ready.`)
+    }
+    return this.#result(true, `${componentName(component)} placed. Its ability and knowledge stay with you.`)
   }
   /** Completes a push (or a click) on any portal — a shrine, a cave mouth,
    *  or a house door — by its OWN entrance id, replacing the old shrine-only

@@ -1,8 +1,8 @@
 // games/solomon/solomon.drone.ts
 //
-// SolomonDrone — owns the Hexwright game overlay's on/off lifecycle. The
+// SolomonDrone — owns the Solomon's Kingdom game overlay's on/off lifecycle. The
 // class, its IoC key and the game id `solomon` are persisted words and keep
-// their spelling; everything a player reads says Hexwright.
+// their spelling; the player-facing title is Solomon's Kingdom.
 //
 // The adventure mounts above the hive (shell/overlay.ts). Its room squares
 // are native Hypercomb child layers, with session-local simulation and durable
@@ -58,17 +58,17 @@ export class SolomonDrone extends Drone {
   // Launch descriptor — read by the games launch-group aggregator (which
   // discovers games by enumerating `genotype:'game'` bees in IoC, no roster).
   // gameId is the `<id>:toggle` effect prefix; gameIcon is a Material glyph.
-  // gameLabel is the /games launcher cell's name, which jwize kept on
-  // 2026-12-09: renaming it would mint a second cell in every hive.
+  // gameLabel is the /games launcher cell's name. Its stable gameId lets the
+  // launcher reconcile a renamed title to one live tile after modules load.
   readonly gameId = GAME_ID
-  readonly gameLabel = "Solomon's Key"
+  readonly gameLabel = "Solomon's Kingdom"
   readonly gameIcon = 'castle'
   // The game's other command words. They share the game's one light in the
   // roster (word-enablement.ts), so `/hexwright` goes dark with the game.
   readonly gameWords: readonly string[] = COMMAND_WORDS.filter(word => word !== GAME_ID)
 
   public override description =
-    'Hexwright — walk Hexmere, learn its clues, set the hexagon’s wedges, and climb the Tower room by room.'
+    "Solomon's Kingdom — walk Hexmere, learn its clues, set the hexagon's wedges, and climb the Tower room by room."
 
   protected override listens = ['solomon:toggle', 'keymap:invoke']
   protected override emits = ['solomon:state']

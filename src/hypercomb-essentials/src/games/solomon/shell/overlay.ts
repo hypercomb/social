@@ -61,7 +61,7 @@ import type { StoryFacts } from '../places/story-when.js'
 import { GainScreen, GAIN_CSS, type GainRequest } from './gain-screen.js'
 import { ItemsTable, ITEMS_CSS, type ItemsTab } from './items-table.js'
 import { installGameGuards } from '../../game-guards.js'
-import { HEXWRIGHT_CATALOG_KEY } from '../identity.js'
+import { GAME_TITLE, HEXWRIGHT_CATALOG_KEY } from '../identity.js'
 import { OptionsPanel } from '../../kit/options-panel.js'
 import { GAME_LOOK_OPEN, defineGameLook } from '../../look/game-look.js'
 import { hexwrightOptionSpecs, HEXWRIGHT_LOOK_HEADING, HEXWRIGHT_OPTIONS_NOTE, HEXWRIGHT_OPTIONS_TITLE, type HeldCharm } from './options.js'
@@ -252,7 +252,7 @@ export class SolomonLabyrinthOverlay {
     this.#oldFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const root = element('div', 'sol-adventure')
     root.setAttribute('role', 'dialog')
-    root.setAttribute('aria-label', 'Hexwright adventure')
+    root.setAttribute('aria-label', `${GAME_TITLE} adventure`)
     root.setAttribute('aria-modal', 'true')
     root.tabIndex = -1
     const style = element('style')
@@ -1015,7 +1015,7 @@ export class SolomonLabyrinthOverlay {
     if (this.#slotPanel) { this.#closeSlots(); this.#backToMenu(); return }
     if (this.#items?.isOpen) { this.#items.close(); this.#backToMenu(); return }
     if (this.#gain?.isOpen) { this.#gain.close(); return }
-    if (this.#here.isDialogOpen) { this.#here.closeDialog(); return }
+    if (this.#here.isDialogOpen || this.#here.isSpeaking) { this.#here.closeDialog(); return }
     if (this.#menu?.isOpen) { this.#closeMenu(); return }
     if (!this.#busy && this.#here.stepBack?.()) return
     if (this.#busy || this.#path.depth > 1) { this.#request({ kind: 'leave' }); return }

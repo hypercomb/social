@@ -351,6 +351,9 @@ describe('the path shell', () => {
     button(crumbs()[0]).click()
     frame()
     expect(crumbs()).toEqual(['The Sevenfold Valley'])
+    const visiblePlaces = document.querySelectorAll('.sol-adventure-place:not([hidden])')
+    expect(visiblePlaces).toHaveLength(1)
+    expect(visiblePlaces[0].querySelector('.sol-rpg-map')).not.toBeNull()
   })
 })
 
@@ -531,7 +534,12 @@ describe('saves v3 carry the labyrinth and the path across a reopen', () => {
     const after = island()
     expect(after['met']).toEqual(['mira'])
     expect(after['filledSockets']).toEqual(['dawn-shrine:0'])
-    expect(after['player']).toEqual(before['player'])
+    // The step moves her: she is never held by the shrine she stood at.
+    const stood = before['player'] as { x: number; y: number; facing: string }
+    const now = after['player'] as typeof stood
+    expect([now.x, now.facing]).toEqual([stood.x, 'down'])
+    expect(now.y).toBeGreaterThan(stood.y)
+    expect(now.y).toBeLessThan(stood.y + 0.5)
   })
 
   it('comes out of a labyrinth with Escape and goes back in at the room she left, before and after a reopen', async () => {

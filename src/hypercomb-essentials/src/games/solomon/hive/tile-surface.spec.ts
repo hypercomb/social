@@ -151,14 +151,14 @@ describe('Solomon native tile playing surface', () => {
     expect(conflict.writes()).toBe(0)
   })
 
-  it('names the game Hexwright when it refuses a room or opens too early', async () => {
+  it("names the game Solomon's Kingdom when it refuses a room or opens too early", async () => {
     const hive = nativeHive()
-    await expect(hive.surface().readRoom('Not A Name')).rejects.toThrow('Invalid Hexwright room address: Not A Name')
+    await expect(hive.surface().readRoom('Not A Name')).rejects.toThrow("Invalid Solomon's Kingdom room address: Not A Name")
     await hive.surface().ensureRoom(room())
     const loaded = await hive.surface().readRoom('threshold')
     hive.put(loaded!.roomSegments, { name: 'threshold', solomonRoom: { version: 0 } })
-    await expect(hive.surface().readRoom('threshold')).rejects.toThrow('The threshold tile is not a compatible Hexwright room')
-    expect(() => createSolomonTileSurface()).toThrow('Hypercomb tiles are not ready yet; reopen Hexwright when the hive has loaded')
+    await expect(hive.surface().readRoom('threshold')).rejects.toThrow("The threshold tile is not a compatible Solomon's Kingdom room")
+    expect(() => createSolomonTileSurface()).toThrow("Hypercomb tiles are not ready yet; reopen Solomon's Kingdom when the hive has loaded")
   })
 
   it('uses the parent manifest to avoid blocking first entry on an unrelated cold sibling', async () => {

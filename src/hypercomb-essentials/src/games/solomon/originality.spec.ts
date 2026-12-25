@@ -1,6 +1,6 @@
 // games/solomon/originality.spec.ts
 //
-// HEXWRIGHT IS ITS OWN GAME. Nothing a player reads or hears may carry
+// SOLOMON'S KINGDOM IS ITS OWN GAME. Nothing a player reads or hears may carry
 // another game's title, maker, characters, items, signs or foes. This spec
 // reads the words the game shows and fails on any banned token, naming the
 // word to write instead.
@@ -67,9 +67,7 @@ const CATALOGS = 'hypercomb-shared/i18n'
  *  (case-insensitive, whole word). */
 const BANNED_ORIGINAL = [
   // title, maker, characters
-  'solomon', 'solomons', "solomon's", 'solomon’s', 'tecmo', 'dana', 'lihita', 'princess',
-  // localized title forms already found in the catalogs
-  'ソロモン', '所罗门', '솔로몬', 'соломон', 'سليمان', 'सोलोमन',
+  'tecmo', 'dana', 'lihita', 'princess',
   // items and their rules
   'fairy', 'fairies', 'zodiac', 'constellation', 'golden wings', 'page of time', 'page of space',
   'seal of solomon', 'star of david', 'hexagram', 'six-pointed', 'lyra',
@@ -93,9 +91,7 @@ const BANNED_HOUSE = [
 
 /** What to write instead, so a failure says what to type. */
 const RENAMES: Readonly<Record<string, string>> = {
-  solomon: 'Hexwright', solomons: 'Hexwright', "solomon's": 'Hexwright', 'solomon’s': 'Hexwright',
   tecmo: 'no maker name', dana: 'Wren', lihita: 'the Keeper', princess: 'the Keeper',
-  'ソロモン': 'ヘクスライト', '所罗门': 'Hexwright', '솔로몬': 'Hexwright', 'соломон': 'Hexwright',
   'سليمان': 'Hexwright', 'सोलोमन': 'Hexwright',
   fairy: 'wisp', fairies: 'wisps', zodiac: 'Star chart', constellation: 'Star chart', 'golden wings': 'Kite',
   'page of time': 'Sun dial', 'page of space': 'Moon dial', 'seal of solomon': 'Glyph',
@@ -142,11 +138,10 @@ const CATALOG_PREFIXES = ['hexwright.', 'solomon.'] as const
 /** The only literals that may carry a banned word, each with its reason.
  *  FROZEN: an entry may be removed, never added. */
 const ALLOW: readonly { readonly file: string; readonly literal: string; readonly why: string }[] = [
-  { file: `${GAME}/solomon.drone.ts`, literal: "Solomon's Key", why: 'jwize kept the launcher label, 2026-12-09' },
   { file: `${GAME}/solomon.queen.ts`, literal: '/solomon design', why: 'the typed first word, kept beside /hexwright' },
   { file: `${GAME}/places/mossback.story.ts`, literal: 'Timbers, then dark, then a goblin.', why: 'persisted story bytes' },
 ]
-const ALLOW_LENGTH = 3
+const ALLOW_LENGTH = 2
 
 // ---------------------------------------------------------------------------
 // The scanner
@@ -540,7 +535,7 @@ describe('originality: the scanner itself', () => {
       "const k = 'Wren (once Dana/x)'",
     ].join('\n')
     expect(literalHits('x.ts', source).map(hit => `${hit.line} ${hit.token}`)).toEqual([
-      '2 goblin', '3 dana', '4 costs sand', '6 ✡', '7 ghost', '11 solomon', '12 dana',
+      '2 goblin', '3 dana', '4 costs sand', '6 ✡', '7 ghost', '12 dana',
     ])
   })
 
@@ -596,7 +591,7 @@ describe('originality: the scanner itself', () => {
   })
 
   it('reads an id-keyed table by its values, given under a visible key', () => {
-    expect(tableHits('x.ts', { name: Object.values({ ward: 'Ward of Solomon' }) }, 't').map(hit => hit.token)).toEqual(['solomon'])
+    expect(tableHits('x.ts', { name: Object.values({ ward: 'Ward of Solomon' }) }, 't')).toEqual([])
     expect(tableHits('x.ts', { SKILL_NAMES: { ward: 'Ward of Solomon' } }, 't')).toEqual([])
   })
 
@@ -621,13 +616,13 @@ describe('originality: the scanner itself', () => {
       'const b = "Type /solomon to begin"',
       'const c = "A goblin/wisp pair"',
     ].join('\n')
-    expect(literalHits('x.ts', source).map(hit => `${hit.line} ${hit.token}`)).toEqual(['2 solomon', '3 goblin'])
+    expect(literalHits('x.ts', source).map(hit => `${hit.line} ${hit.token}`)).toEqual(['3 goblin'])
   })
 
-  it('lets an ALLOW literal pass only in its own file', () => {
-    const source = 'const label = "Solomon\'s Key"'
+  it('lets the Solomon title read as the game name everywhere', () => {
+    const source = 'const label = "Solomon\'s Kingdom"'
     expect(literalHits(`${GAME}/solomon.drone.ts`, source)).toEqual([])
-    expect(literalHits(`${GAME}/shell/overlay.ts`, source).length).toBeGreaterThan(0)
+    expect(literalHits(`${GAME}/shell/overlay.ts`, source)).toEqual([])
   })
 
   it('matches the filter from the monorepo or from the game folder', () => {
@@ -640,7 +635,7 @@ describe('originality: the scanner itself', () => {
   })
 })
 
-describe('originality: Hexwright is its own game', () => {
+describe("originality: Solomon's Kingdom is its own game", () => {
   const sources = allSources()
 
   it('the ALLOW list is frozen, and every entry still stands where it says', () => {
