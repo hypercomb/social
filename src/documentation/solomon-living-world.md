@@ -171,6 +171,12 @@ solomon:world-secret 1
   in it.
 - Nobody is shown where a tier 3 or tier 4 secret lies; a tier 1 or 2 heard
   of glints when everything but the search itself holds.
+- A world inside the island is left by walking back onto the spot it was
+  entered by. A secret may lie there: the way out waits while a secret that
+  has been heard of would give itself up on that spot, and takes the
+  traveller out again once it is found. Do not put a secret that asks for
+  someone `beside` it there; whoever comes for it is walked out when that
+  person is elsewhere.
 
 ### A stage
 

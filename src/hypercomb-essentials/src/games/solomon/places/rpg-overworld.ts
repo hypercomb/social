@@ -1097,7 +1097,8 @@ export class RpgOverworld {
    *  pushed against. */
   #blockedByPortal(x: number, y: number): string | null {
     for (const place of this.encounters) {
-      if (this.#leadsIn(place) && Math.hypot(x - place.x, y - place.y) < PORTAL_RADIUS) return place.id
+      // Someone away in another world is not standing in the way of anything.
+      if (!this.#absent.has(place.id) && this.#leadsIn(place) && Math.hypot(x - place.x, y - place.y) < PORTAL_RADIUS) return place.id
     }
     const col = Math.floor(x), row = Math.floor(y)
     for (const area of this.world.areas) if (area.cells.some(([c, r]) => c === col && r === row)) return area.id
@@ -1135,6 +1136,10 @@ export class RpgOverworld {
     if (!this.#returnArmed && fromArrival > 1.25) this.#returnArmed = true
     else if (this.#returnArmed && fromArrival <= 0.7) {
       this.#returnArmed = false
+      // Something heard of lies where the traveller came in and would give
+      // itself up to whoever stopped here now: the way out waits for it.
+      // Walking off and back leaves as ever, and so does the menu.
+      if (this.#heldHere()) return null
       this.hooks.onReturn()
       return this.#result(true, 'Returning through the entrance.')
     }
@@ -1183,6 +1188,11 @@ export class RpgOverworld {
     this.hooks.gain?.({ id: `secret:${secret.id}`, title: secret.name, subtitle: `A SECRET · ${TIER_WORDS[secret.tier]}`, words: secret.found.words, items: secret.found.items, fresh: true })
     this.hooks.onMessage?.(secret.name)
     return { ok: true, message: secret.name, secret }
+  }
+
+  /** True when a search on this spot would find something, were the traveller to stand as long as it asks. */
+  #heldHere(): boolean {
+    return this.living.secrets.length > 0 && this.living.search(this.player.x, this.player.y, Infinity).kind === 'found'
   }
 
   /** The secret that would give itself up to a search on this spot, this moment. */

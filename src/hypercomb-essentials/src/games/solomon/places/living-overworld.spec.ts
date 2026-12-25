@@ -5,6 +5,7 @@ import {
   type LivingContent, type LivingFind, type LivingPerson, type LivingSecret, type LivingStage,
 } from './living-world.js'
 import { RpgOverworld, SEVENFOLD_VALLEY, type WorldHooks, type WorldResident } from './rpg-overworld.js'
+import { GREENWOOD } from './worlds.js'
 
 /** The most characters a save keeps for one place (ADVENTURE_BOUNDS.placeBytes,
  *  in hive/adventure-save.ts, which this folder may not import). */
@@ -275,6 +276,103 @@ describe('new members while a world is walked', () => {
     expect(island.setLiving({ ...EMPTY_LIVING, persons: [day] }), 'the same again').toBe(false)
     expect(island.setLiving({ ...EMPTY_LIVING, persons: [person()] }), 'a newcomer, and Ode stands still again').toBe(true)
     expect(island.setLiving({ ...EMPTY_LIVING, persons: [person({ name: 'Zedd' })] }), 'a new name').toBe(true)
+  })
+})
+
+describe('a world walked out of by the spot it was walked into', () => {
+  /** The Greenwood, with a way back out, and how often it was taken. */
+  function wood(living: LivingContent, known = new Map<string, string>()) {
+    const clock = new LivingClock()
+    let left = 0
+    const model = new RpgOverworld({
+      has: () => true, grantRelic: () => undefined, seat: () => false, onEntrance: () => undefined, holds: () => true,
+      living, clock, knows: id => known.has(id), learn: (id, text) => { known.set(id, text) }, onReturn: () => { left++ },
+    }, GREENWOOD)
+    const from = (): number => Math.hypot(model.player.x - GREENWOOD.start.x, model.player.y - GREENWOOD.start.y)
+    /** Walks off north until well clear of the arrival spot, then back onto it. */
+    const awayAndBack = (): void => {
+      for (let step = 0; step < 80 && from() < 2; step++) model.update(0.05, { up: true })
+      expect(from(), 'walked clear of the arrival spot').toBeGreaterThanOrEqual(2)
+      for (let step = 0; step < 80 && from() > 0.5 && left === 0; step++) model.update(0.05, { down: true })
+    }
+    return { model, known, from, awayAndBack, left: () => left }
+  }
+  const atTheGate = (over: Partial<LivingSecret> = {}): LivingSecret => ({
+    id: 'gate-secret', world: GREENWOOD.id, name: 'At the Gate', tier: 2, x: GREENWOOD.start.x, y: GREENWOOD.start.y, reach: 3, verb: 'wait', needs: [],
+    hints: [{ by: 'greenwood/moss', text: 'Wait at the gate.', needs: [] }], close: 'Not yet.', found: { words: 'Found.', items: [] }, gossip: '', ...over,
+  })
+
+  it('leaves when the traveller walks back onto it', () => {
+    const { awayAndBack, left } = wood(EMPTY_LIVING)
+    awayAndBack()
+    expect(left()).toBe(1)
+  })
+
+  it('waits while something heard of would give itself up there, and leaves as ever once it is found', () => {
+    for (const secret of [atTheGate(), atTheGate({ needs: [{ still: 4 }] })]) {
+      const { model, known, from, awayAndBack, left } = wood({ ...EMPTY_LIVING, secrets: [secret] })
+      known.set(rumourKey('gate-secret', 0), 'heard')
+      awayAndBack()
+      expect(left(), 'the way out waited').toBe(0)
+      expect(from()).toBeLessThanOrEqual(0.7)
+      // Standing there as long as it asks, the secret is taken.
+      for (let waited = 0; waited < 5; waited += 0.25) model.update(0.25)
+      expect(model.interact()).toMatchObject({ ok: true, message: 'At the Gate' })
+      // A step on the spot does not throw them out; walking off and back does.
+      model.update(0.05, { down: true }); model.update(0.05, { up: true })
+      expect(left()).toBe(0)
+      awayAndBack()
+      expect(left(), 'found, the way out is the way out again').toBe(1)
+    }
+  })
+
+  it('does not wait for something not yet heard of, or not yet ready', () => {
+    const unheard = wood({ ...EMPTY_LIVING, secrets: [atTheGate()] })
+    unheard.awayAndBack()
+    expect(unheard.left()).toBe(1)
+    const early = wood({ ...EMPTY_LIVING, secrets: [atTheGate({ needs: [{ days: 9 }] })] })
+    early.known.set(rumourKey('gate-secret', 0), 'heard')
+    early.awayAndBack()
+    expect(early.left()).toBe(1)
+  })
+
+  it('lets the Heart of the Wood be waited for at the gate, as its rumour says', () => {
+    const heart = BUILT_IN_LIVING.secrets.find(secret => secret.id === 'heart-of-the-wood')!
+    expect([heart.x, heart.y], 'it lies on the arrival spot itself').toEqual([GREENWOOD.start.x, GREENWOOD.start.y])
+    const { model, known, from, left } = wood(BUILT_IN_LIVING)
+    known.set(rumourKey('heart-of-the-wood', 1), 'heard')
+    for (const id of ['hollow-toll', 'black-morel', 'ring-carp', 'owl-post', 'tarn-stars']) known.set(secretKey(id), 'found')
+    // Dawn of the second day: the pond's signpost, the middle of Fernhollow, then the gate.
+    model.clock.seconds = DAY_SECONDS + 5.2 * HOUR_SECONDS
+    for (const [x, y] of [[27.5, 28.5], [37.5, 34.5]] as const) {
+      model.player.x = x; model.player.y = y
+      model.update(0.05, { left: true }); model.update(0.05, { right: true })
+    }
+    model.player.x = GREENWOOD.start.x; model.player.y = GREENWOOD.start.y - 2
+    for (let step = 0; step < 80 && from() > 0.5 && left() === 0; step++) model.update(0.05, { down: true })
+    expect(left(), 'walking onto the gate does not throw the traveller out').toBe(0)
+    expect(from()).toBeLessThanOrEqual(0.7)
+    expect(model.interact()).toMatchObject({ ok: true, message: 'The Heart of the Wood' })
+  })
+})
+
+describe('someone away in another world', () => {
+  it('does not stand in the way where they were last seen, even with a place behind them', () => {
+    const crosser = person({
+      stops: [
+        { hour: 0, world: 'island', x: START.x + 2, y: START.y, doing: 'fishing' },
+        { hour: 12, world: 'greenwood', x: 37.5, y: 48.5, doing: 'trading' },
+      ],
+    })
+    const { island, clock, run } = journey({ ...EMPTY_LIVING, persons: [crosser] }, { seat: id => id === 'zed' })
+    run(0.25)
+    const zed = island.encounters.find(place => place.id === 'zed')!
+    expect(island.present('zed')).toBe(true)
+    expect(island.walkable(zed.x, zed.y), 'here, the way in behind them is solid').toBe(false)
+    clock.seconds = 13 * HOUR_SECONDS
+    run(0.25)
+    expect(island.present('zed')).toBe(false)
+    expect(island.walkable(zed.x, zed.y), 'gone, the ground is open').toBe(true)
   })
 })
 

@@ -71,7 +71,10 @@ applications reuse: `documentation/solomon-living-world.md`.
 Arrows or WASD walk; E or Enter interacts with the nearest reachable thing;
 M steps back one level (out of a Tower room to its foot) or returns to the
 island; Escape, or the right mouse button as anywhere in the hive, closes a
-dialog or a table, or steps up one place. In side-on rooms: Space jumps, Z or
+dialog or a table, or steps up one place. In a world inside the island (the
+Greenwood), walking back onto the Return mark where you came in also steps up
+one place; it waits while a secret you have heard of would give itself up on
+that spot. In side-on rooms: Space jumps, Z or
 J casts or lifts with the wand, X or K throws an ember, R retries the room
 (labyrinths), C strikes with a held weapon, V casts a held spell, N cycles
 held weapons, and B cycles held spells. I opens the **Items** table from
@@ -292,10 +295,10 @@ a version 1 scroll-dungeon snapshot migrates into the matching cavern's own
 chamber facts. The labyrinth's stance, weapon and spell state rides inside
 the same opaque journey blob `LabyrinthJourney.exportState()` and
 `.restoreState()` always carried, and an old save simply restores with none
-of the three. A version 2 island snapshot that stood on a cell where a newer
-way now sits (the Tower door, the Spine Stair, the chart-house door) resumes
-beside it and can walk away; anywhere else it restores exactly
-(`places/island-resume.spec.ts`). Saves are `hive/adventure-save.ts`; the three
+of the three. A version 2 island snapshot that stood where a way in now
+blocks (a newer way, an older one, or a shrine that has since opened) resumes
+on the nearest clear ground beside it and can walk away; on open ground it
+restores exactly (`places/island-resume.spec.ts`). Saves are `hive/adventure-save.ts`; the three
 slots are `hive/save-slots.ts`, and starting a slot over also ends that
 slot's Tower climb.
 
