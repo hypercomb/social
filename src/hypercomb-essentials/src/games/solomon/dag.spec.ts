@@ -39,14 +39,14 @@ const IMPORTS_NOTHING = new Set(['identity.ts', 'rooms/room-format.ts'])
 const EXTERNAL: Readonly<Record<string, readonly string[]>> = {
   hive: [
     '@hypercomb/core', 'preferences/participant-document.ts', 'concealment/', 'assistant/llm-dispatch.ts',
-    'pools/content-gather.ts', 'pools/offered-pool.ts',
+    'pools/content-gather.ts', 'pools/offered-pool.ts', 'pools/note-members.ts',
   ],
   shell: [
     '@hypercomb/core', 'games/audio.ts', 'games/juice.ts', 'keyboard/typing-focus.ts', 'games/game-guards.ts',
     'games/kit/options-panel.ts', 'games/look/game-look.ts',
   ],
   sound: ['games/audio.ts', 'games/kit/music.ts'],
-  top: ['@hypercomb/core', 'games/game-enablement.ts', 'games/lazy-overlay.ts'],
+  top: ['@hypercomb/core', 'games/game-enablement.ts', 'games/lazy-overlay.ts', 'pools/note-members.ts', 'pools/pool-contributions.ts'],
   packs: ['@hypercomb/core'],
 }
 const SPEC_EXTRA: readonly (string | RegExp)[] = ['vitest', /^node:/, 'typescript']

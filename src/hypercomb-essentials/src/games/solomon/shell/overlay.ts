@@ -47,10 +47,13 @@ import { SceneRuntime } from './scene-runtime.js'
 import { optionsDoc } from '../hive/options-doc.js'
 import { bestDoc, keepsakesDoc, runDoc } from '../hive/tower-docs.js'
 import { HexwrightContent } from '../hive/content-pools.js'
+import { gatherLiving, orderLiving } from '../hive/living-content.js'
+import { BUILT_IN_LIVING } from '../places/living-built-ins.js'
+import { HOUR_SECONDS, LivingClock, type LivingContent } from '../places/living-world.js'
 import { HEXWRIGHT_PARTS_KEY, hexwrightParts, type HexwrightPartsRegistry } from '../parts/parts-registry.js'
 import { NOTHING_OFF } from '../parts/parts-switch.js'
 import { EffectBus, SignatureService } from '@hypercomb/core'
-import { readAdventureSave, writeAdventureSave, type CarriedEntry } from '../hive/adventure-save.js'
+import { readAdventureSave, writeAdventureSave, type AdventureSnapshotV3, type CarriedEntry } from '../hive/adventure-save.js'
 import { attainmentById, guideStep, heldAttainments, itemsBoards, useAttainment, type UseContext } from '../places/attainments.js'
 import { DEFAULT_MENU, GAME_MENU_CSS, GameMenu } from './game-menu.js'
 import type { MenuOption } from '../hive/menu-words.js'
@@ -164,6 +167,11 @@ export class SolomonLabyrinthOverlay {
   #restoreFailed = false
   readonly #loaded = new Map<string, LoadedTileRoom>()
   readonly #knowledge = new Map<string, string>()
+  /** The journey's one clock: the hour is the same in every world walked. */
+  readonly #clock = new LivingClock()
+  /** The living world's members: the game's own until the hive and its hosts have answered. */
+  #living: LivingContent = orderLiving(BUILT_IN_LIVING)
+  #livingRun = 0
   #revealed = new Set<string>()
   #found = new Set<string>()
   #crumbs: HTMLElement | null = null
@@ -192,7 +200,11 @@ export class SolomonLabyrinthOverlay {
   #slots: SaveSlotStore<unknown> | null = null
   #slotPanel: HTMLElement | null = null
   #saveStatus: HTMLElement | null = null
+  /** What was last saved, the clock left out, and what the clock read then. */
   #lastSaved = ''
+  #lastClock = 0
+  /** When this window last wrote or read its slot: a later time in storage is another window's save. */
+  #savedAt: number | null = null
   #lastRelic = ''
   #inventoryKey = ''
   #dirty = false
@@ -291,16 +303,34 @@ export class SolomonLabyrinthOverlay {
     })
     this.#backOff = this.#answerRightClick(root)
     this.#holdCatalog()
+    this.#gatherLiving()
     this.#path = PlacePath.root(ROOT_PLACE)
     this.#here.show({ from: 'save' })
     this.#updatePathUI()
     this.#updateInventory()
     void this.#restoreSlot()
     document.addEventListener('visibilitychange', this.#visibility)
-    window.addEventListener('pagehide', this.#save)
+    window.addEventListener('pagehide', this.#leaving)
     this.#lastTs = 0
     root.focus({ preventScroll: true })
     this.#raf = requestAnimationFrame(this.#loop)
+  }
+
+  /** Reads who walks the worlds, what they hide and how their places grow:
+   *  first from this hive, then from the hosts it follows. Each answer is
+   *  handed to every world already built; one built later starts with it. */
+  #gatherLiving(): void {
+    const run = ++this.#livingRun
+    const take = (content: LivingContent): void => {
+      if (run !== this.#livingRun || !this.#root) return
+      // The same members as before change nothing: nobody is drawn anew.
+      if (JSON.stringify(content) === JSON.stringify(this.#living)) return
+      this.#living = content
+      for (const runtime of this.#runtimes.values()) runtime.living?.(content)
+    }
+    const gathered = gatherLiving()
+    void gathered.first.then(answer => take(answer.content))
+    void gathered.full.then(answer => take(answer.content))
   }
 
   // -- the path shell -------------------------------------------------------
@@ -759,6 +789,8 @@ export class SolomonLabyrinthOverlay {
       instruments: place => this.#instruments(place),
       learn: (id, text) => { if (!this.#knowledge.has(id)) { this.#knowledge.set(id, text); this.#dirty = true } },
       knows: id => this.#knowledge.has(id),
+      clock: this.#clock,
+      living: () => this.#living,
       message: text => this.#message(text),
       sound: kind => this.#sound(kind),
       gain: request => this.#showGain(request),
@@ -1052,7 +1084,8 @@ export class SolomonLabyrinthOverlay {
     this.#runtimes.get(this.#path.here.place)?.release?.()
   }
 
-  #visibility = (): void => { this.#release(); if (document.hidden) this.#save() }
+  #visibility = (): void => { this.#release(); if (document.hidden) this.#save(true) }
+  #leaving = (): void => { this.#save(true) }
 
   /** §4.6's one input model, with combat's C/V/N/B folded straight in
    *  (M5) — a runtime's own `key()` decides what any of them do; the shell
@@ -1195,7 +1228,7 @@ export class SolomonLabyrinthOverlay {
 
   // -- saves (§4.9) -----------------------------------------------------------
 
-  #snapshot(): unknown {
+  #snapshot(): AdventureSnapshotV3 {
     const places = new Map<string, unknown>()
     for (const [place, facts] of this.#dormant) places.set(place, facts)
     for (const [place, runtime] of this.#runtimes) if (place !== LABYRINTH_PLACE.id) places.set(place, runtime.exportFacts())
@@ -1211,13 +1244,30 @@ export class SolomonLabyrinthOverlay {
     })
   }
 
-  #save = (): boolean => {
+  /** A snapshot as text without the clock its places carry: time passing is not by itself a change. */
+  #unclocked(snapshot: AdventureSnapshotV3): string {
+    return JSON.stringify({
+      ...snapshot,
+      places: snapshot.places.map(([place, facts]) => { const held = record(facts); return [place, held ? { ...held, clock: undefined } : facts] }),
+    })
+  }
+
+  /** Saves what changed. When only the clock moved, that is written once an
+   *  hour of the world, or at once when the game is being left (`leaving`). */
+  #save = (leaving = false): boolean => {
     if (!this.#slots || this.#restoreFailed || this.#busy) return false
     try {
-      const snapshot = this.#snapshot(), serialized = JSON.stringify(snapshot)
-      if (serialized === this.#lastSaved && !this.#slots.error) return true
+      const snapshot = this.#snapshot(), serialized = this.#unclocked(snapshot), clock = this.#clock.seconds
+      const clockIsNews = Math.abs(clock - this.#lastClock) >= (leaving ? 1 : HOUR_SECONDS)
+      const onlyClock = serialized === this.#lastSaved && !this.#slots.error
+      if (onlyClock && !clockIsNews) return true
+      // Time passing here is never worth another window's progress: when the
+      // slot was saved elsewhere since, a clock-only difference is not written.
+      if (onlyClock && this.#slots.storedAt() !== this.#savedAt) { this.#lastClock = clock; return true }
       if (!this.#slots.save(snapshot)) { this.#updateSaveStatus(); return false }
       this.#lastSaved = serialized
+      this.#lastClock = clock
+      this.#savedAt = this.#slots.storedAt()
       this.#dirty = false
       this.#updateSaveStatus()
       return true
@@ -1273,7 +1323,7 @@ export class SolomonLabyrinthOverlay {
     }
     const raw = this.#slots.read()
     this.#restoreFailed = false
-    this.#lastSaved = ''
+    this.#lastSaved = ''; this.#savedAt = this.#slots?.storedAt() ?? null
     const plan = readAdventureSave(raw, STORY)
     if (!plan) {
       if (raw !== null) { this.#restoreFailed = true; this.#message('This slot could not be read. Its saved adventure has been kept.') }
@@ -1348,7 +1398,9 @@ export class SolomonLabyrinthOverlay {
       this.#here.show({ from: 'save' })
       this.#updatePathUI()
       this.#updateInventory()
-      this.#lastSaved = JSON.stringify(this.#snapshot())
+      this.#lastSaved = this.#unclocked(this.#snapshot())
+      this.#lastClock = this.#clock.seconds
+      this.#savedAt = this.#slots.storedAt()
       this.#message(`Slot ${this.#slots.activeSlot} continued. Your progress saves automatically.`)
     } catch (error) {
       if (busy.cancelled || !this.#root) return
@@ -1436,6 +1488,7 @@ export class SolomonLabyrinthOverlay {
     this.#runtimes.clear()
     this.#loaded.clear()
     this.#knowledge.clear()
+    this.#clock.reset()
     this.#dormant.clear()
     this.#carried = []
     this.#extra = []
@@ -1448,12 +1501,12 @@ export class SolomonLabyrinthOverlay {
     this.#updatePathUI()
     this.#updateInventory()
     this.#root?.removeAttribute('aria-busy')
-    this.#lastSaved = ''
+    this.#lastSaved = ''; this.#savedAt = this.#slots?.storedAt() ?? null
   }
 
   async #switchSlot(id: number): Promise<void> {
     if (!this.#slots || id === this.#slots.activeSlot) return
-    if ((!this.#restoreFailed && !this.#save()) || !this.#slots.select(id)) { this.#openSlots(); return }
+    if ((!this.#restoreFailed && !this.#save(true)) || !this.#slots.select(id)) { this.#openSlots(); return }
     this.#closeSlots()
     this.#freshSession()
     await this.#restoreSlot()
@@ -1471,12 +1524,12 @@ export class SolomonLabyrinthOverlay {
 
   unmount(): void {
     if (this.#busy) this.#busy.cancelled = true
-    this.#save()
+    this.#save(true)
     this.#release()
     if (this.#raf) cancelAnimationFrame(this.#raf)
     this.#raf = 0
     document.removeEventListener('visibilitychange', this.#visibility)
-    window.removeEventListener('pagehide', this.#save)
+    window.removeEventListener('pagehide', this.#leaving)
     this.#guardsOff?.()
     this.#guardsOff = null
     this.#stopFocusWatch?.()
@@ -1526,6 +1579,8 @@ const ADVENTURE_CSS = `
 .sol-card strong{font-size:13px}.sol-card span{font-size:10.5px;color:#c3d3e6}.sol-card-up,.sol-card-surface{color:#ffdc96}
 .sol-card .sol-card-next{margin-top:5px;padding-top:5px;border-top:1px solid #a3bedb33;color:#ffe3a3;font-size:11px;line-height:1.4}
 .sol-adventure .sol-rpg-world-heading{display:none}
+/* The place card holds the top left and the menu the top right corner: the island's clock and its news stand under the menu. */
+.sol-adventure .sol-rpg-hud{left:auto;right:12px;top:62px}.sol-adventure .sol-rpg-news{left:auto;right:12px;top:120px;align-items:flex-end}
 .sol-adventure-message{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:20;width:max-content;max-width:min(92vw,760px);padding:6px 14px;border:1px solid #a3bedb33;border-radius:4px;text-align:center;font-size:12px;line-height:1.5;color:#dfd9bd;background:#0f1e30cc;pointer-events:none}
 .sol-adventure-message:empty{display:none}
 .sol-adventure[aria-busy=true] .sol-adventure-content{opacity:.65;pointer-events:none}.sol-adventure-touch{display:none;position:absolute;left:0;right:0;bottom:0;z-index:21;justify-content:center;gap:8px;padding:8px;touch-action:none;flex-wrap:wrap}

@@ -21,6 +21,7 @@ import type { LabyrinthJourney } from '../places/labyrinth-journey.js'
 import { LabyrinthRoomView, doorHue } from './labyrinth-view.js'
 import type { SolomonTileSurface, LoadedTileRoom } from '../hive/tile-surface.js'
 import { SEVENFOLD_VALLEY, type WorldDefinition, type WorldGainRequest } from '../places/rpg-overworld.js'
+import type { LivingClock, LivingContent } from '../places/living-world.js'
 import { RpgOverworldView } from './rpg-overworld-view.js'
 import type { MoveInput, ChamberDefinition } from '../places/chamber.js'
 import { ChamberView, type ChamberGainRequest, type ChamberInstruments, type ChamberSound } from './chamber-view.js'
@@ -81,6 +82,8 @@ export interface PlaceRuntime {
    *  true when it stepped. Escape, right-click and M ask this first, and
    *  leave only when it is absent or answers false. */
   stepBack?(): boolean
+  /** Takes the living world's members anew, for a place people walk in. */
+  living?(content: LivingContent): void
   dispose(): void
 }
 
@@ -118,6 +121,10 @@ export interface RuntimeShell {
   picture?(sig: string): Promise<ImageBitmap | null>
   /** The overlay's one held-items tooltip; a view makes its own without it. */
   heldTooltip?(): HeldTooltip | undefined
+  /** The journey's one clock: every world a traveller walks keeps the same hour. */
+  clock?: LivingClock
+  /** The living world's members as they stand now: its people, secrets, stages and finds. */
+  living?(): LivingContent
 }
 
 // ── the ONE reveal/progress bridge every runtime shares ────────────────────
@@ -210,9 +217,16 @@ export class IslandRuntime implements PlaceRuntime {
       found: id => shell.found(this.place, id),
       seatSeed: id => shell.seatSeed(this.place, id),
       holds: when => storyHolds(when, shell.facts()),
+      // What is heard in one world is known in every other: rumours and found
+      // secrets are kept with everything else the traveller knows.
+      knows: id => shell.knows(id),
+      learn: (id, text) => shell.learn(id, text),
+      ...(shell.clock ? { clock: shell.clock } : {}),
+      ...(shell.living ? { living: shell.living() } : {}),
     }, world)
     this.view.mount(host)
   }
+  living(content: LivingContent): void { this.view.setLiving(content) }
 
   prepare(_seat: StorySeat, _cancelled: () => boolean): true { return true }
   canResume(): boolean { return true }

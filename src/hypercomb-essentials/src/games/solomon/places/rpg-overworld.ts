@@ -12,6 +12,10 @@ import {
 } from './island.js'
 import type { EntranceLook, TreasureKind } from './look-words.js'
 import { ISLAND_WAY_AREAS, ISLAND_WAY_DOORS } from './island-ways.js'
+import {
+  EMPTY_LIVING, LivingClock, LivingGround, LivingWorld, PERSON_SPEED, routePoint, rumourKey, secretKey,
+  type Activity, type LivingContent, type LivingFacing, type LivingPresence, type LivingRoute, type LivingSecret,
+} from './living-world.js'
 import type { StoryWhen } from './story-when.js'
 
 export type ShrineComponent = { kind: 'triangle'; point: number } | { kind: 'hexagon' } | { kind: 'star' }
@@ -60,6 +64,29 @@ export interface WorldHooks {
   /** Reserved for the entrance-seed veil transition (Phase 3, (2) A2.6); not
    *  called by anything in this file yet. */
   seatSeed?(id: string): unknown
+  /** The living world's members (places/living-world.ts): the people with a
+   *  day of their own, the secrets, the stages places grow through and what
+   *  chests hold the next time. Absent: a still world, as it always was. */
+  living?: LivingContent
+  /** The journey's one clock, shared by every world. Absent: this world keeps its own. */
+  clock?: LivingClock
+  /** What the traveller knows, across every world: a rumour heard, a secret
+   *  found. Absent: this world remembers for itself, and saves it. */
+  knows?(id: string): boolean
+  learn?(id: string, text: string): void
+}
+/** Something that happened in the living world, for whoever is drawing it. */
+export interface WorldNews {
+  readonly kind: 'stage' | 'rumour' | 'secret'
+  readonly title: string
+  readonly text: string
+}
+/** One line of the secrets ledger: what the traveller knows of a secret of this world. */
+export interface WorldSecretNote {
+  readonly secret: LivingSecret
+  readonly state: 'found' | 'rumoured' | 'unknown'
+  /** What has been heard of it, each line with who said it. */
+  readonly rumours: readonly string[]
 }
 export interface WorldPlace { id: string; name: string; x: number; y: number }
 export interface WorldShrine extends WorldPlace {
@@ -86,6 +113,9 @@ export interface WorldResident extends WorldPlace {
   kind: 'resident'; role: string; color: string; lines: readonly string[]
   later?: readonly WorldLater[]
   persona?: string
+  /** Their temper, their aim and what they are doing this hour, kept current
+   *  by the living world and added to whatever voice they speak in. */
+  aside?: string
 }
 /** Ground laid out for a shrine nobody has built yet. A plot names no shrine:
  *  empty is a finished state, and a builder's shrine seats onto it later. */
@@ -161,6 +191,10 @@ export interface WorldResult {
   ok: boolean; message: string; encounter?: WorldEncounter; wand?: WandChange
   /** True only the first time a cache is opened. */
   fresh?: boolean
+  /** A secret this search just found. */
+  secret?: LivingSecret
+  /** The message tells of someone rather than being their own words. */
+  told?: true
 }
 export interface WorldSnapshot {
   /** 2 = island coordinates. Version 1 saves hold valley-local coordinates. */
@@ -173,6 +207,14 @@ export interface WorldSnapshot {
   /** Cells the wand changed, as `<place>:<col>,<row>` in that place's own coordinates. */
   wand: string[]
   opened: string[]
+  /** The journey's clock, in seconds of play. */
+  clock?: number
+  /** How far each growing place had come when last seen: `[place, step]`, the longest unchanged first. */
+  stages?: [string, number][]
+  /** Lines already said once, oldest first. */
+  said?: string[]
+  /** What this world remembers for itself, when nothing above it does: `[id, text]`. */
+  learned?: [string, string][]
 }
 
 /** The Brick Garden, one road east of the valley: a walled court whose seal
@@ -261,6 +303,22 @@ export function valleyPoint(col: number, row: number): { x: number; y: number } 
 export const WORLD_START: Readonly<{ x: number; y: number }> = valleyPoint(4, 12)
 const REACH = 1.8
 const SPEED = 4.2
+/** How often a world looks at whether its places have grown. */
+const STAGE_CHECK_SECONDS = 0.5
+/** How much of the living world a save holds: the same bounds on write and on
+ *  read. A family of members holds 256 at most. */
+const SAID_MAX = 256, SAID_KEY_MAX = 160, LEARNED_MAX = 128, LEARNED_TEXT_MAX = 600, STAGES_MAX = 256, FINDS_MAX = 256
+/** The most a save keeps for one place (hive/adventure-save.ts, `placeBytes`):
+ *  anything larger is left out of it whole. */
+const FACTS_MAX = 16384
+/** How much faster than their usual walk someone catches up with their day after a talk. */
+const CATCH_UP = 2
+const LIVING_ID = /^[a-z][a-z0-9-]{1,31}$/
+/** A find taken from a chest that filled again, as the opened set keeps it. */
+const FIND_KEY = /^find:[a-z][a-z0-9-]{1,31}$/
+const SEARCH_NOTHING = 'You search the ground. Nothing is hidden here, or nothing that shows itself now. People know things: ask them, and mind the hour.'
+/** How deep each secret lies, in the words the ledger and the reveal use. */
+export const TIER_WORDS: Readonly<Record<1 | 2 | 3 | 4, string>> = { 1: 'CLOSE AT HAND', 2: 'WELL HIDDEN', 3: 'DEEP', 4: 'ALL BUT LOST' }
 /** A chest has to be stood at; a sign can be read from a step away. */
 const REACH_OF: Readonly<Partial<Record<WorldEncounter['kind'], number>>> = { cache: 0.95, sign: 2.2 }
 /** (2) A2.3 — a portal is pushed, not walked over: the same delay the
@@ -580,13 +638,153 @@ export class RpgOverworld {
   readonly #disarmedAt = new Map<string, { x: number; y: number }>()
   #returnArmed = false
   readonly world: WorldDefinition
-  /** Everything standing in this world, in one list. */
-  readonly encounters: readonly WorldEncounter[]
+  /** The people, secrets, stages and finds of this world, read against the clock. */
+  readonly living: LivingWorld
+  readonly clock: LivingClock
+  /** Things that just happened, for the view to show; it takes them with `takeNews`. */
+  readonly #news: WorldNews[] = []
+  /** Everyone who is ever in this world: its own residents, newcomers and visitors. */
+  #residents: WorldResident[] = []
+  #encounters: WorldEncounter[] = []
+  /** `<world>/<resident>` for each resident standing here, and back. */
+  readonly #whoOf = new Map<string, string>()
+  readonly #idOf = new Map<string, string>()
+  readonly #absent = new Set<string>()
+  readonly #doing = new Map<string, { doing: Activity; facing: LivingFacing; moving: boolean; says: string }>()
+  readonly #stageSeen = new Map<string, number>()
+  readonly #learned = new Map<string, string>()
+  /** Who is being spoken with: they stay where they stand. */
+  #speaking: string | null = null
+  /** Whoever a talk made late, and the way they are walking back to their day. */
+  readonly #late = new Map<string, { readonly route: LivingRoute; walked: number } | null>()
+  /** Seconds since the traveller last moved. */
+  #still = 0
+  #sinceStages = 0
   constructor(hooks: WorldHooks, world: WorldDefinition = SEVENFOLD_VALLEY) {
     this.hooks = hooks
     this.world = world
-    this.encounters = worldEncounters(world)
+    this.clock = hooks.clock ?? new LivingClock()
+    this.living = new LivingWorld(
+      world.id, new LivingGround(islandOf(world.island), world.areas.flatMap(area => area.cells)), this.clock,
+      { knows: id => this.knows(id), holds: when => this.hooks.holds?.(when) === true },
+      hooks.living ?? EMPTY_LIVING,
+    )
+    // Someone a talk holds, or who is walking back from one, counts as standing where they are drawn.
+    this.living.standing = who => {
+      const id = this.#idOf.get(who)
+      if (!id || (id !== this.#speaking && !this.#late.has(id)) || this.#absent.has(id)) return null
+      const resident = this.#residents.find(candidate => candidate.id === id)
+      return resident ? { x: resident.x, y: resident.y } : null
+    }
+    this.#people()
     this.player = { x: world.start.x, y: world.start.y, facing: 'down' }
+    this.#walkPeople()
+  }
+
+  /** Everything standing in this world, in one list. */
+  get encounters(): readonly WorldEncounter[] { return this.#encounters }
+
+  /** Takes a new member set, as a gather admitted it. True when who stands
+   *  in this world changed, and the view must draw them anew. */
+  setLiving(content: LivingContent): boolean {
+    const before = this.#drawnPeople()
+    this.living.setContent(content)
+    this.#people()
+    this.#walkPeople()
+    return before !== this.#drawnPeople()
+  }
+
+  /** Everything a view draws once per person: who they are, how they are
+   *  named, and whether they have a day of their own to walk. */
+  #drawnPeople(): string {
+    return JSON.stringify(this.#residents.map(resident => [resident.id, resident.name, resident.role, resident.color, !!this.living.person(this.#whoOf.get(resident.id) ?? '')]))
+  }
+
+  /** The world's own residents, then whoever the living world brings: a
+   *  newcomer who lives here, a visitor from another world. Each is this
+   *  world's own copy, so walking one never moves a definition. */
+  #people(): void {
+    const residents: WorldResident[] = this.world.residents.map(resident => ({ ...resident }))
+    const taken = new Set(worldEncounters(this.world).map(place => place.id))
+    this.#whoOf.clear(); this.#idOf.clear()
+    for (const resident of residents) { this.#whoOf.set(resident.id, `${this.world.id}/${resident.id}`); this.#idOf.set(`${this.world.id}/${resident.id}`, resident.id) }
+    for (const person of this.living.persons) {
+      if (this.#idOf.has(person.who)) continue
+      const slash = person.who.indexOf('/')
+      const home = person.who.slice(0, slash), own = person.who.slice(slash + 1)
+      const id = home !== this.world.id && taken.has(own) ? `${home}-${own}` : own
+      const here = person.stops.find(stop => stop.world === this.world.id)
+      if (taken.has(id) || !here) continue
+      taken.add(id)
+      residents.push({ kind: 'resident', id, name: person.name, role: person.role, color: person.color, x: here.x, y: here.y, lines: [...person.lines] })
+      this.#whoOf.set(id, person.who); this.#idOf.set(person.who, id)
+    }
+    // Someone being spoken with, or on their way from it, stays who and where they were.
+    for (const before of this.#residents) {
+      if (before.id !== this.#speaking && !this.#late.has(before.id)) continue
+      const at = residents.findIndex(resident => resident.id === before.id)
+      if (at >= 0) residents[at] = Object.assign(before, residents[at], { x: before.x, y: before.y })
+    }
+    this.#residents = residents
+    const world = this.world
+    this.#encounters = [...world.shrines, ...world.people, ...world.dungeons, ...residents, ...world.plots, ...world.caches, ...world.signs, ...world.doors]
+  }
+
+  /** Puts everyone with a day of their own where the clock has them. */
+  #walkPeople(dt = 0): void {
+    for (const presence of this.living.presences()) {
+      const id = this.#idOf.get(presence.who)
+      const resident = id ? this.#residents.find(candidate => candidate.id === id) : undefined
+      if (!resident) continue
+      if (resident.id === this.#speaking) {
+        const now = this.#doing.get(resident.id)
+        if (now?.moving) this.#doing.set(resident.id, { ...now, moving: false })
+        continue
+      }
+      if (this.#late.has(resident.id) && this.#catchUp(resident, presence, dt)) continue
+      if (presence.here) this.#absent.delete(resident.id); else this.#absent.add(resident.id)
+      const moving = presence.here && presence.doing === 'walking' && (resident.x !== presence.x || resident.y !== presence.y)
+      if (presence.here) { resident.x = presence.x; resident.y = presence.y }
+      this.#doing.set(resident.id, { doing: presence.doing, facing: presence.facing, moving, says: presence.says })
+    }
+  }
+
+  /** Walks someone a talk held up back to where the clock has them now. False
+   *  once they are there, or their day has taken them to another world. */
+  #catchUp(resident: WorldResident, presence: LivingPresence, dt: number): boolean {
+    let leg = this.#late.get(resident.id) ?? null
+    if (!presence.here || Math.hypot(presence.x - resident.x, presence.y - resident.y) <= 1) { this.#late.delete(resident.id); return false }
+    // Their day may have moved on while they walked: then the rest of the way is a new one.
+    if (!leg || leg.walked >= leg.route.length) this.#late.set(resident.id, leg = { route: this.living.ground.route(resident.x, resident.y, presence.x, presence.y), walked: 0 })
+    leg.walked += dt * PERSON_SPEED * CATCH_UP
+    const point = routePoint(leg.route, leg.walked)
+    resident.x = point.x; resident.y = point.y
+    this.#doing.set(resident.id, { doing: 'walking', facing: point.facing, moving: true, says: '' })
+    return true
+  }
+
+  /** Says who is being spoken with. They stand where they are until it is
+   *  someone else or nobody; then they walk back to where the clock has them. */
+  speakingWith(id: string | null): void {
+    if (id === this.#speaking) return
+    if (this.#speaking !== null) this.#late.set(this.#speaking, null)
+    if (id !== null) this.#late.delete(id)
+    this.#speaking = id
+  }
+
+  /** Whether someone is in this world right now, and not away in another. */
+  present(id: string): boolean { return !this.#absent.has(id) }
+  /** What a resident is doing this moment; null for one with no day of their own. */
+  doing(id: string): { readonly doing: Activity; readonly facing: LivingFacing; readonly moving: boolean; readonly says: string } | null {
+    return this.#doing.get(id) ?? null
+  }
+  takeNews(): WorldNews[] { return this.#news.splice(0) }
+
+  /** What the traveller knows: asked of whoever holds it for every world, else of this one. */
+  knows(id: string): boolean { return this.hooks.knows ? this.hooks.knows(id) : this.#learned.has(id) }
+  #learn(id: string, text: string): void {
+    if (this.hooks.learn) this.hooks.learn(id, text)
+    else if (!this.#learned.has(id)) this.#learned.set(id, text)
   }
 
   get island(): Island { return islandOf(this.world.island) }
@@ -699,10 +897,25 @@ export class RpgOverworld {
   }
 
   exportState(): WorldSnapshot {
-    return {
+    const finds = [...this.opened].filter(key => FIND_KEY.test(key)).slice(-FINDS_MAX)
+    const stages = [...this.#stageSeen].slice(-STAGES_MAX)
+    const said = [...this.#heard].slice(-SAID_MAX)
+    const learned = [...this.#learned].slice(-LEARNED_MAX).map(([id, text]): [string, string] => [id, text.slice(0, LEARNED_TEXT_MAX)])
+    const snapshot: WorldSnapshot = {
       version: 2, player: { ...this.player }, met: [...this.met].sort(), solved: [...this.solved].sort(),
-      journal: [...this.journal].sort(), filledSockets: [...this.filledSockets].sort(), wand: this.#wandKeys(), opened: [...this.opened].sort(),
+      // A secret found is known, and saved as knowledge: nothing reads it back from the journal.
+      journal: [...this.journal].filter(key => !key.startsWith('secret:')).sort(), filledSockets: [...this.filledSockets].sort(), wand: this.#wandKeys(),
+      opened: [...[...this.opened].filter(key => !FIND_KEY.test(key)).sort(), ...finds],
+      clock: Math.round(this.clock.seconds),
+      stages, said, ...(this.hooks.learn ? {} : { learned }),
     }
+    // Too large, and a save would leave this place out whole: what is only
+    // remembered to keep from repeating it goes first, the oldest of it first.
+    let over = JSON.stringify(snapshot).length - FACTS_MAX
+    for (const list of [said, stages, ...(this.hooks.learn ? [] : [learned])] as unknown[][]) {
+      while (over > 0 && list.length) over -= JSON.stringify(list.shift()).length + (list.length ? 1 : 0)
+    }
+    return snapshot
   }
 
   /** Inventory is restored by the journey first. Only owned components can
@@ -712,10 +925,29 @@ export class RpgOverworld {
     this.met.clear(); this.solved.clear(); this.journal.clear(); this.filledSockets.clear()
     this.opened.clear(); this.#talks.clear(); this.#changed.clear()
     this.#pressure.clear(); this.#disarmed.clear(); this.#disarmedAt.clear()
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
+    this.#heard.clear(); this.#stageSeen.clear(); this.#learned.clear(); this.#news.length = 0; this.#still = 0
+    this.#speaking = null; this.#late.clear()
+    // Only the world a journey starts in sets the journey's clock; a world
+    // inside it reads the same one.
+    const owns = !this.hooks.clock || this.world === SEVENFOLD_VALLEY
+    const blank = !raw || typeof raw !== 'object' || Array.isArray(raw)
+      || ((raw as Record<string, unknown>)['version'] !== 1 && (raw as Record<string, unknown>)['version'] !== 2)
+    if (owns) this.clock.reset(blank ? undefined : (raw as Record<string, unknown>)['clock'])
+    this.#walkPeople()
+    if (blank) return
     const saved = raw as Record<string, unknown>
     const version = saved['version']
-    if (version !== 1 && version !== 2) return
+    if (Array.isArray(saved['stages'])) for (const entry of (saved['stages'] as unknown[]).slice(-STAGES_MAX)) {
+      if (Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'number' && LIVING_ID.test(entry[0])) this.#stageSeen.set(entry[0], entry[1])
+    }
+    if (Array.isArray(saved['said'])) for (const key of (saved['said'] as unknown[]).slice(-SAID_MAX)) if (typeof key === 'string' && key.length <= SAID_KEY_MAX) this.#heard.add(key)
+    if (!this.hooks.learn && Array.isArray(saved['learned'])) for (const entry of (saved['learned'] as unknown[]).slice(-LEARNED_MAX)) {
+      if (Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string' && entry[0].length <= 96) this.#learned.set(entry[0], entry[1].slice(0, LEARNED_TEXT_MAX))
+    }
+    if (Array.isArray(saved['opened'])) {
+      const finds = (saved['opened'] as unknown[]).filter((key): key is string => typeof key === 'string' && FIND_KEY.test(key))
+      for (const key of finds.slice(-FINDS_MAX)) this.opened.add(key)
+    }
     const includes = (field: string, id: string): boolean => Array.isArray(saved[field]) && (saved[field] as unknown[]).includes(id)
     for (const person of this.world.people) {
       const solved = includes('solved', person.id) && (!person.reward || this.owns(person.reward))
@@ -774,6 +1006,10 @@ export class RpgOverworld {
         if (clear) { this.player.x = clear.x; this.player.y = clear.y }
       }
       if (facing === 'up' || facing === 'down' || facing === 'left' || facing === 'right') this.player.facing = facing
+    }
+    // What already stands on loading is no news, even where the save had no room to say so.
+    for (const standing of this.living.standings()) {
+      if (standing.step > (this.#stageSeen.get(standing.place) ?? 0)) this.#see(standing.place, standing.step)
     }
   }
 
@@ -861,7 +1097,8 @@ export class RpgOverworld {
    *  pushed against. */
   #blockedByPortal(x: number, y: number): string | null {
     for (const place of this.encounters) {
-      if (this.#leadsIn(place) && Math.hypot(x - place.x, y - place.y) < PORTAL_RADIUS) return place.id
+      // Someone away in another world is not standing in the way of anything.
+      if (!this.#absent.has(place.id) && this.#leadsIn(place) && Math.hypot(x - place.x, y - place.y) < PORTAL_RADIUS) return place.id
     }
     const col = Math.floor(x), row = Math.floor(y)
     for (const area of this.world.areas) if (area.cells.some(([c, r]) => c === col && r === row)) return area.id
@@ -872,8 +1109,10 @@ export class RpgOverworld {
    *  unseated one) completes this frame, else null — most frames, null. */
   update(dt: number, input: WorldInput = {}): WorldResult | null {
     if (!Number.isFinite(dt) || dt <= 0) return null
+    this.#live(Math.min(dt, 0.25))
     let dx = Number(!!input.right) - Number(!!input.left)
     let dy = Number(!!input.down) - Number(!!input.up)
+    this.#still = dx || dy ? 0 : this.#still + Math.min(dt, 0.25)
     if (!dx && !dy) return this.#stepPush(dt, null)
     // A portal can become solid while the player is already standing on it.
     this.#clearPlayerFromPortal()
@@ -897,11 +1136,85 @@ export class RpgOverworld {
     if (!this.#returnArmed && fromArrival > 1.25) this.#returnArmed = true
     else if (this.#returnArmed && fromArrival <= 0.7) {
       this.#returnArmed = false
+      // Something heard of lies where the traveller came in and would give
+      // itself up to whoever stopped here now: the way out waits for it.
+      // Walking off and back leaves as ever, and so does the menu.
+      if (this.#heldHere()) return null
       this.hooks.onReturn()
       return this.#result(true, 'Returning through the entrance.')
     }
     return null
   }
+
+  /** One step of the world itself: the clock, where everyone is, the trail
+   *  underfoot, and any place that has grown since it was last looked at. */
+  #live(dt: number): void {
+    this.clock.advance(dt)
+    this.#walkPeople(dt)
+    this.living.track(this.player.x, this.player.y)
+    this.#sinceStages += dt
+    if (this.#sinceStages < STAGE_CHECK_SECONDS) return
+    this.#sinceStages = 0
+    for (const standing of this.living.standings()) {
+      const seen = this.#stageSeen.get(standing.place) ?? 0
+      if (standing.step <= seen) continue
+      this.#see(standing.place, standing.step)
+      // A place may come more than one step at once: each has its own arrival, lowest first.
+      for (const stage of this.living.reached()) {
+        if (stage.place !== standing.place || stage.step <= seen) continue
+        this.#news.push({ kind: 'stage', title: stage.name, text: stage.arrives })
+        this.hooks.onMessage?.(stage.arrives)
+      }
+    }
+  }
+  /** Remembers how far a place has come, the latest to change kept last. */
+  #see(place: string, step: number): void { this.#stageSeen.delete(place); this.#stageSeen.set(place, step) }
+
+  /** Seconds the traveller has stood without moving. */
+  get still(): number { return this.#still }
+
+  /** Looks for whatever is hidden where the traveller stands: what E does on
+   *  open ground. A secret gives itself up only when everything it asks for
+   *  holds; on the spot of one heard of, the ground says something is near. */
+  search(): WorldResult {
+    if (!this.living.secrets.length) return this.#result(false, 'Explore the world. Walk close to a person, shrine or cavern and press E to interact.')
+    const outcome = this.living.search(this.player.x, this.player.y, this.#still)
+    if (outcome.kind === 'close') return this.#result(false, outcome.secret.close)
+    if (outcome.kind === 'nothing') return this.#result(false, SEARCH_NOTHING)
+    const secret = outcome.secret
+    this.#learn(secretKey(secret.id), `${secret.name}. ${secret.found.words}`)
+    this.journal.add(`secret:${secret.id}`)
+    this.#news.push({ kind: 'secret', title: secret.name, text: secret.found.words })
+    this.hooks.gain?.({ id: `secret:${secret.id}`, title: secret.name, subtitle: `A SECRET · ${TIER_WORDS[secret.tier]}`, words: secret.found.words, items: secret.found.items, fresh: true })
+    this.hooks.onMessage?.(secret.name)
+    return { ok: true, message: secret.name, secret }
+  }
+
+  /** True when a search on this spot would find something, were the traveller to stand as long as it asks. */
+  #heldHere(): boolean {
+    return this.living.secrets.length > 0 && this.living.search(this.player.x, this.player.y, Infinity).kind === 'found'
+  }
+
+  /** The secret that would give itself up to a search on this spot, this moment. */
+  #ready(): LivingSecret | null {
+    if (!this.living.secrets.length) return null
+    const outcome = this.living.search(this.player.x, this.player.y, this.#still)
+    return outcome.kind === 'found' ? outcome.secret : null
+  }
+
+  /** What the traveller knows of each secret of this world, hardest last. */
+  secretNotes(): WorldSecretNote[] {
+    const nameOf = (who: string): string => this.living.content.persons.find(person => person.who === who)?.name
+      ?? this.#residents.find(resident => this.#whoOf.get(resident.id) === who)?.name ?? who.slice(who.indexOf('/') + 1)
+    return [...this.living.secrets].sort((a, b) => a.tier - b.tier || (a.id < b.id ? -1 : 1)).map(secret => {
+      const rumours = secret.hints.flatMap((hint, index) => this.knows(rumourKey(secret.id, index)) ? [`${nameOf(hint.by)}: ${hint.text}`] : [])
+      return { secret, state: this.living.found(secret) ? 'found' : rumours.length ? 'rumoured' : 'unknown', rumours }
+    })
+  }
+
+  /** A chest holds something: never opened, or filled again since. */
+  cacheFull(cache: WorldCache): boolean { return !this.opened.has(cache.id) || this.#waiting(cache) !== null }
+  #waiting(cache: WorldCache) { return this.living.find(cache.id, this.opened.has(cache.id), id => this.opened.has(`find:${id}`)) }
 
   /** (2) A2.3's refused-substep push detector, carried over to the island's
    *  continuous ground: a sustained refusal against the same portal for
@@ -923,6 +1236,7 @@ export class RpgOverworld {
   }
 
   near(encounter: WorldEncounter): boolean {
+    if (this.#absent.has(encounter.id)) return false
     return Math.hypot(this.player.x - encounter.x, this.player.y - encounter.y) <= (REACH_OF[encounter.kind] ?? REACH)
   }
   /** The closest place E acts on. Signs are read by walking up to them,
@@ -933,8 +1247,13 @@ export class RpgOverworld {
       Math.hypot(this.player.x - a.x, this.player.y - a.y) - Math.hypot(this.player.x - b.x, this.player.y - b.y))[0]
   }
   interact(targetId?: string): WorldResult {
+    // What is hidden here, at its hour, comes before whoever happens to stand beside it.
+    if (targetId === undefined && this.#ready()) return this.search()
     const encounter = targetId ? this.encounters.find(place => place.id === targetId) : this.nearest()
-    if (!encounter) return this.#result(false, 'Explore the world. Walk close to a person, shrine or cavern and press E to interact.')
+    if (!encounter) return this.search()
+    // An empty plot has little to say: on the spot of something heard of, the ground speaks instead.
+    if (targetId === undefined && encounter.kind === 'plot' && !this.#leadsIn(encounter)
+      && this.living.search(this.player.x, this.player.y, this.#still).kind === 'close') return this.search()
     // An explicit target (a click on a marker) treats a portal like a
     // completed push (M9); E-with-no-target never reaches one, since
     // nearest() already excludes every portal kind.
@@ -945,6 +1264,14 @@ export class RpgOverworld {
       this.journal.add(`person:${encounter.id}`)
     }
     if (encounter.kind === 'cache') {
+      // A chest opened before may have been filled again since.
+      const find = this.#waiting(encounter)
+      if (find) {
+        this.opened.add(`find:${find.id}`)
+        const filled: WorldCache = { ...encounter, name: find.name, subtitle: `${encounter.name}, filled again`, lore: find.lore, items: find.items }
+        this.hooks.gain?.({ id: `find:${find.id}`, title: find.name, subtitle: filled.subtitle, words: find.lore, items: find.items, fresh: true })
+        return { ok: true, message: find.name, encounter: filled, fresh: true }
+      }
       const fresh = !this.opened.has(encounter.id)
       this.opened.add(encounter.id)
       this.journal.add(`cache:${encounter.id}`)
@@ -956,10 +1283,16 @@ export class RpgOverworld {
   /** The bubble beside whatever E would act on or push through right now
    *  (M9): an act cue names its verb, a tag cue only names the destination. */
   cue(): { readonly id: string; readonly x: number; readonly y: number; readonly words: string; readonly action: 'act' | 'tag'; readonly leadsIn: boolean } | null {
+    // Everything a secret asks for holds, here and now: the ground says so first.
+    const ready = this.#ready()
+    if (ready) return { id: `secret:${ready.id}`, x: ready.x, y: ready.y, words: `Something is here · E to ${ready.verb}`, action: 'act', leadsIn: false }
     const target = this.nearest()
     if (target) {
       const leadsIn = this.#leadsIn(target)
-      return { id: target.id, x: target.x, y: target.y, words: `${target.name} · E to ${this.#actVerb(target)}${leadsIn ? ' · or walk in' : ''}`, action: 'act', leadsIn }
+      // Someone busy is named with what they are busy at.
+      const doing = target.kind === 'resident' ? this.doing(target.id)?.doing : undefined
+      const busy = doing && doing !== 'idle' && doing !== 'walking' ? `, ${doing}` : ''
+      return { id: target.id, x: target.x, y: target.y, words: `${target.name}${busy} · E to ${this.#actVerb(target)}${leadsIn ? ' · or walk in' : ''}`, action: 'act', leadsIn }
     }
     const portal = this.encounters.filter(place => this.#leadsIn(place) && this.near(place))
       .sort((a, b) => this.#distance(a) - this.#distance(b))[0]
@@ -970,13 +1303,16 @@ export class RpgOverworld {
       if (d <= REACH && d < best) { best = d; nearestLanding = { area, landing } }
     }
     if (nearestLanding) return { id: nearestLanding.area.id, x: nearestLanding.landing.x, y: nearestLanding.landing.y, words: `${nearestLanding.area.name} · ${nearestLanding.area.subtitle}`, action: 'tag', leadsIn: true }
+    // Something heard of, on its spot, at its hour: the ground says so.
+    const glint = this.living.glints().find(secret => Math.hypot(this.player.x - secret.x, this.player.y - secret.y) <= secret.reach)
+    if (glint) return { id: `secret:${glint.id}`, x: glint.x, y: glint.y, words: `Something is here · E to ${glint.verb}`, action: 'act', leadsIn: false }
     return null
   }
   #distance(place: WorldPlace): number { return Math.hypot(this.player.x - place.x, this.player.y - place.y) }
   #actVerb(target: WorldEncounter): string {
     return target.kind === 'person' || target.kind === 'resident' ? 'talk'
       : target.kind === 'plot' ? 'look'
-        : target.kind === 'cache' ? (this.opened.has(target.id) ? 'read again' : 'open')
+        : target.kind === 'cache' ? (this.cacheFull(target) ? 'open' : 'read again')
           : 'assemble'
   }
   answer(npcId: string, choiceIndex: number): WorldResult {
@@ -995,22 +1331,52 @@ export class RpgOverworld {
     }
     return this.#result(true, person.insight)
   }
-  /** A resident's next line. Something newly true in the story is said
-   *  first, once; then they cycle through everything they know by now. */
+  /** A resident's next line. Something new is said first, once: a turn in
+   *  the story, a stage their place has reached, a rumour they will let slip
+   *  right now, word of a secret someone found. Then they cycle through
+   *  everything they know by now, with what they are doing this hour. */
   talk(residentId: string): WorldResult {
-    const resident = this.world.residents.find(candidate => candidate.id === residentId)
-    if (!resident || !this.near(resident)) return this.#result(false, 'Walk closer to speak with them.')
+    const resident = this.#residents.find(candidate => candidate.id === residentId)
+    const who = (resident && this.#whoOf.get(resident.id)) ?? ''
+    const now = resident && this.#doing.get(resident.id)
+    const person = this.living.person(who)
+    if (resident && person) resident.aside = `${person.temper} What you want: ${person.wants}${now ? ` Right now you are ${now.doing}.` : ''}`
+    if (!resident || (resident.id !== this.#speaking && !this.near(resident))) return this.#result(false, 'Walk closer to speak with them.')
+    const say = (key: string, text: string): WorldResult => { this.#heard.add(key); return { ok: true, message: text, encounter: resident } }
     const later = (resident.later ?? []).map((line, index) => ({ line, key: `${resident.id}:${index}` }))
       .filter(({ line }) => this.hooks.holds?.(line.when) === true)
     const fresh = [...later].reverse().find(({ key }) => !this.#heard.has(key))
-    if (fresh) {
-      this.#heard.add(fresh.key)
-      return { ok: true, message: fresh.line.text, encounter: resident }
+    if (fresh) return say(fresh.key, fresh.line.text)
+    const staged = this.living.stageLines(who)
+    const stage = staged.find(line => !this.#heard.has(line.key))
+    if (stage) return say(stage.key, stage.text)
+    const rumours = this.living.rumours(who)
+    const rumour = rumours.find(candidate => !this.knows(candidate.key))
+    if (rumour) {
+      this.#learn(rumour.key, `${resident.name}: ${rumour.text}`)
+      // The rumour never names what it is about: that is for whoever finds it.
+      this.#news.push({ kind: 'rumour', title: `${resident.name} let something slip`, text: rumour.text })
+      return say(rumour.key, rumour.text)
     }
-    const known = [...resident.lines, ...later.map(({ line }) => line.text)]
+    const gossip = this.living.gossip(who, this.#residents.map(candidate => this.#whoOf.get(candidate.id) ?? ''))
+    const word = gossip.find(line => !this.#heard.has(`${resident.id}:${line.key}`))
+    if (word) return say(`${resident.id}:${word.key}`, word.text)
+    const known = [
+      ...(now?.says ? [now.says] : []), ...resident.lines, ...later.map(({ line }) => line.text),
+      ...staged.map(line => line.text), ...rumours.map(line => line.text), ...gossip.map(line => line.text),
+    ]
     const turn = this.#talks.get(resident.id) ?? 0
     this.#talks.set(resident.id, turn + 1)
-    return { ok: true, message: known[turn % known.length] ?? '', encounter: resident }
+    const line = known[turn % known.length]
+    if (line) return { ok: true, message: line, encounter: resident }
+    return { ok: true, message: this.#nod(resident.name, now?.doing), encounter: resident, told: true }
+  }
+  /** Someone with nothing to say is told of instead: nobody speaks an empty line. */
+  #nod(name: string, doing: Activity = 'idle'): string {
+    if (doing === 'walking') return `${name} is on the way somewhere and only nods.`
+    if (doing === 'sleeping') return `${name} is sleeping and does not stir.`
+    if (doing === 'idle') return `${name} has nothing to say just now and only nods.`
+    return `${name} is busy ${doing} and only nods.`
   }
   /** What an answered person says: the furthest point of the story they have
    *  something to say about, else their insight. */

@@ -206,7 +206,10 @@ const derivedPersona = (resident: WorldResident): string => {
 
 const buildSystemPrompt = (resident: WorldResident, memory: string | undefined): string => {
   const persona = resident.persona?.trim() || derivedPersona(resident)
-  return [FRAME, '', persona, ...(memory ? ['', `What you remember of talking with this player before: ${memory}`] : [])].join('\n')
+  // What the living world knows of them this moment: their temper, what they
+  // are after, what they are busy with (rpg-overworld.ts sets it as they speak).
+  const aside = resident.aside?.trim()
+  return [FRAME, '', persona, ...(aside ? ['', aside] : []), ...(memory ? ['', `What you remember of talking with this player before: ${memory}`] : [])].join('\n')
 }
 
 /**
