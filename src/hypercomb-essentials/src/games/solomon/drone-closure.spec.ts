@@ -1,8 +1,8 @@
 // games/solomon/drone-closure.spec.ts
 //
 // THE DRONE LOADS LIGHT. The drone is loaded with the page, so what it pulls
-// in when it loads must stay small: the game's identity, the queen and the
-// parts switchboard. Rooms, art, places, pack rows and the built-in parts
+// in when it loads must stay small: the game's identity, the queen, the
+// parts switchboard, and the names of the pools the overworld takes from. Rooms, art, places, pack rows and the built-in parts
 // arrive only with the game itself, through the drone's lazy import().
 // Type-only imports are erased by the compiler, so they are not followed.
 
@@ -18,9 +18,11 @@ const DRONE = 'solomon.drone.ts'
 /** The game files the drone may load with it. */
 const MAY_LOAD = new Set([
   DRONE, 'identity.ts', 'solomon.queen.ts', 'parts/parts-registry.ts', 'parts/parts-switch.ts', 'parts/built-in-supplier.ts',
+  // What lit tiles offer the overworld on Publish: the four pool names, and readers that load only when asked.
+  'solomon-world.ts', 'parts/content-words.ts',
 ])
 /** What the drone's closure may reach outside the game. */
-const MAY_LOAD_OUTSIDE = new Set(['@hypercomb/core', '../game-enablement.ts', '../lazy-overlay.ts'])
+const MAY_LOAD_OUTSIDE = new Set(['@hypercomb/core', '../game-enablement.ts', '../lazy-overlay.ts', '../../pools/pool-contributions.ts'])
 /** What must never load with the drone, whatever MAY_LOAD says. */
 const NEVER = [/^rooms\//, /^art\//, /^places\//, /^packs\/[^/]+\/[^/]+\.rows\.ts$/, /^parts\/built-ins\.ts$/]
 

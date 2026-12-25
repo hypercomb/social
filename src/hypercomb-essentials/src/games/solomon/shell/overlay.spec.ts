@@ -8,11 +8,20 @@ import { ChamberRuntime, IslandRuntime } from './place-runtimes.js'
 import { TOWER_NOT_BUILT } from './tower-runtime.js'
 import { GainScreen, type GainRequest } from './gain-screen.js'
 import { partText } from '../hive/catalog.js'
+import { BUILT_IN_LIVING } from '../places/living-built-ins.js'
+import { SEVENFOLD_VALLEY } from '../places/rpg-overworld.js'
+import { CLOCK_START, HOUR_SECONDS, type LivingContent } from '../places/living-world.js'
 
 const native = vi.hoisted(() => ({ ensure: vi.fn(), create: vi.fn() }))
 vi.mock('../hive/tile-surface.js', async importOriginal => {
   const real = await importOriginal<typeof import('../hive/tile-surface.js')>()
   return { ...real, createSolomonTileSurface: native.create }
+})
+/** What the gather of the living world answers; the real one when unset. */
+const living = vi.hoisted(() => ({ gather: null as null | (() => { first: Promise<unknown>; full: Promise<unknown> }) }))
+vi.mock('../hive/living-content.js', async importOriginal => {
+  const real = await importOriginal<typeof import('../hive/living-content.js')>()
+  return { ...real, gatherLiving: () => living.gather?.() ?? real.gatherLiving() }
 })
 /** Every level the overlays set on their sound: [channel, 0..1]. */
 const audioLevels = vi.hoisted((): [string, number][] => [])
@@ -147,6 +156,7 @@ function stored(): Record<string, unknown> {
 beforeEach(() => {
   localStorage.clear()
   time = nextFrame = 0
+  living.gather = null
   pendingFrames.clear()
   native.ensure.mockReset().mockImplementation(async (room: RoomDef) => hydrate(room))
   native.create.mockReset().mockImplementation(() => ({ ensureRoom: native.ensure }))
@@ -834,5 +844,185 @@ describe('keys and focus stay with the game', () => {
     root.focus()
     tap('Tab')
     expect(options.getAttribute('aria-expanded')).toBe('true')
+  })
+})
+
+describe('the living world in the shell', () => {
+  /** The game's own members, and Wander, who stands by the start and knows what lies under it. */
+  const WITH_WANDER: LivingContent = {
+    ...BUILT_IN_LIVING,
+    persons: [...BUILT_IN_LIVING.persons, {
+      id: 'wander', who: 'island/wander', name: 'Wander', role: 'Stranger', color: '#8899aa', temper: 'Quiet.', wants: 'Company.',
+      lines: ['Good day.'], stops: [{ hour: 0, world: 'island', x: SEVENFOLD_VALLEY.start.x - 1, y: SEVENFOLD_VALLEY.start.y, doing: 'idle' }],
+    }],
+    secrets: [...BUILT_IN_LIVING.secrets, {
+      id: 'under-start', world: 'island', name: 'The Thing Under The Path', tier: 1, x: SEVENFOLD_VALLEY.start.x, y: SEVENFOLD_VALLEY.start.y,
+      reach: 2, verb: 'search', needs: [], hints: [{ by: 'island/wander', text: 'Something lies under the path here.', needs: [] }],
+      close: 'Loose earth.', found: { words: 'A small brass key.', items: [] }, gossip: 'Somebody dug up the path.',
+    }],
+  }
+  const answers = (content: LivingContent): { first: Promise<unknown>; full: Promise<unknown> } => {
+    const answer = Promise.resolve({ content, added: 0, refused: [], network: 'none' })
+    return { first: answer, full: answer }
+  }
+  const factsOf = (place: string): Record<string, unknown> | undefined =>
+    (stored()['places'] as [string, Record<string, unknown>][]).find(([id]) => id === place)?.[1]
+  const clock = (): number => factsOf('island')!['clock'] as number
+  const known = (): string[] => (stored()['knowledge'] as [string, string][]).map(([id]) => id)
+  const hour = (): string => document.querySelector('.sol-rpg-hud')?.textContent ?? ''
+  const seconds = (count: number): void => { for (let i = 0; i < count * 20; i++) frame() }
+  async function learnBoth(): Promise<void> {
+    await settle()
+    frame()
+    marker('Wander').click()
+    // They speak once their earlier talk has been read.
+    await new Promise(resolve => setTimeout(resolve, 0))
+    await settle()
+    frame()
+    // The chat has the keys while its field is typed in: put it away, then search the ground.
+    button('×', document.querySelector('.sol-rpg-speech')!).click()
+    document.querySelector<HTMLElement>('.sol-adventure')!.focus()
+    tap('e')
+    closeGainIfOpen()
+  }
+
+  it('keeps the clock, a rumour heard and a secret found across a save and a reopen', async () => {
+    living.gather = () => answers(WITH_WANDER)
+    const first = mount()
+    await learnBoth()
+    seconds(HOUR_SECONDS + 5)
+    first.unmount()
+    expect(known()).toEqual(['rumour:under-start.0', 'secret:under-start'])
+    const left = clock()
+    expect(left).toBeGreaterThan(CLOCK_START + HOUR_SECONDS)
+
+    const second = mount()
+    await settle()
+    frame()
+    expect(hour()).toContain('09:')
+    // Found already: searching the same ground gives nothing up again.
+    tap('e')
+    expect(document.querySelector<HTMLElement>('.sol-gain')?.hidden).not.toBe(false)
+    second.unmount()
+    expect(known()).toEqual(['rumour:under-start.0', 'secret:under-start'])
+    expect(clock()).toBeGreaterThanOrEqual(left)
+  })
+
+  it('starts a reset slot at the eighth hour, knowing nothing', async () => {
+    living.gather = () => answers(WITH_WANDER)
+    const overlay = mount()
+    await learnBoth()
+    seconds(HOUR_SECONDS + 5)
+    expect(hour()).toContain('09:')
+    menuTile('Saves').click()
+    expect(known()).toEqual(['rumour:under-start.0', 'secret:under-start'])
+    button('Reset').click()
+    button('Reset Slot 1').click()
+    await settle()
+    frame()
+    expect(hour()).toContain('08:00')
+    overlay.unmount()
+    expect(known()).toEqual([])
+    expect(clock()).toBeLessThanOrEqual(CLOCK_START + 1)
+  })
+
+  it('loads a save written before the living world, at the eighth hour', async () => {
+    const first = mount()
+    solveMira()
+    first.unmount()
+    const saves = JSON.parse(localStorage.getItem(SAVE_SLOTS_KEY)!)
+    for (const [, facts] of saves.slots[1].payload.places) for (const field of ['clock', 'stages', 'said', 'learned']) delete facts[field]
+    localStorage.setItem(SAVE_SLOTS_KEY, JSON.stringify(saves))
+    const second = mount()
+    await settle()
+    frame()
+    expect(document.querySelector('.sol-adventure-message')?.textContent).toContain('Slot 1 continued')
+    expect(hour()).toContain('08:00')
+    seconds(3)
+    second.unmount()
+    expect(factsOf('island')!['met']).toEqual(['mira'])
+    expect(clock()).toBeGreaterThan(CLOCK_START)
+  })
+
+  it('closes while the members are still being gathered, and a late answer changes nothing', async () => {
+    let answer!: (value: unknown) => void
+    const late = new Promise<unknown>(done => { answer = done })
+    living.gather = () => ({ first: late, full: late })
+    const setLiving = vi.spyOn(IslandRuntime.prototype, 'living')
+    const overlay = mount()
+    await settle()
+    overlay.unmount()
+    answer({ content: WITH_WANDER, added: 2, refused: [], network: 'done' })
+    await settle()
+    expect(setLiving).not.toHaveBeenCalled()
+    expect(document.querySelector('.sol-adventure')).toBeNull()
+  })
+
+  it('ignores the answer of a gather an earlier opening began', async () => {
+    let answerFirst!: (value: unknown) => void
+    const first = new Promise<unknown>(done => { answerFirst = done })
+    living.gather = () => ({ first, full: first })
+    const overlay = mount()
+    await settle()
+    overlay.unmount()
+    // Opened again: this gather answers with the game's own members and is the one in force.
+    living.gather = () => answers(BUILT_IN_LIVING)
+    overlay.mount()
+    frame()
+    await settle()
+    const setLiving = vi.spyOn(IslandRuntime.prototype, 'living')
+    answerFirst({ content: WITH_WANDER, added: 2, refused: [], network: 'done' })
+    await settle()
+    expect(setLiving, 'the first opening\'s answer came too late to count').not.toHaveBeenCalled()
+    overlay.unmount()
+  })
+
+  it('writes a clock that only ticked once an hour of the world, and when the game is hidden or closed', async () => {
+    const overlay = mount()
+    await settle()
+    seconds(3)
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+    const saves = (): number => writes.mock.calls.filter(([key]) => key === SAVE_SLOTS_KEY).length
+    seconds(HOUR_SECONDS - 5)
+    expect(saves()).toBe(0)
+    seconds(8)
+    expect(saves()).toBe(1)
+    seconds(4)
+    expect(saves()).toBe(1)
+    const before = clock()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(saves()).toBe(2)
+    expect(clock()).toBeGreaterThan(before)
+    seconds(4)
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(saves()).toBe(3)
+    hidden.mockReturnValue(false)
+    // A real change is still written within the second.
+    walk('ArrowDown', 2)
+    seconds(1.1)
+    expect(saves()).toBe(4)
+    seconds(4)
+    overlay.unmount()
+    expect(saves()).toBe(5)
+  })
+
+  it('never writes its clock over a save another window made in the same slot', async () => {
+    const overlay = mount()
+    await settle()
+    seconds(3)
+    // Another window, further on in the same slot, saves.
+    const theirs = JSON.parse(localStorage.getItem(SAVE_SLOTS_KEY)!)
+    const island = (theirs.slots[1].payload.places as [string, Record<string, unknown>][]).find(([place]) => place === 'island')![1]
+    island['met'] = ['mira']
+    theirs.slots[1].updatedAt += 5
+    localStorage.setItem(SAVE_SLOTS_KEY, JSON.stringify(theirs))
+    // This one stands idle for more than an hour of the world, is hidden, then closed.
+    seconds(HOUR_SECONDS + 5)
+    expect(factsOf('island')!['met']).toEqual(['mira'])
+    window.dispatchEvent(new Event('pagehide'))
+    expect(factsOf('island')!['met']).toEqual(['mira'])
+    overlay.unmount()
+    expect(factsOf('island')!['met']).toEqual(['mira'])
   })
 })

@@ -191,6 +191,15 @@ describe('resident-chat — freeform AI conversation, never load-bearing', () =>
     expect(llm.calls[0]!.system).toContain('A gruff old smuggler who trusts no one.')
   })
 
+  it('what the living world knows of a resident this moment reaches the system prompt', async () => {
+    const talk = { kind: 'resident-talk' as const, residentId: 'tamsin', turns: [], memory: 'The player asked about the reef.' }
+    await mod.askResident({ ...resident, aside: ' Patient. What you want: a quiet harbour. Right now you are fishing. ' }, talk, 'Busy?')
+    const system = llm.calls[0]!.system!
+    expect(system).toContain('You are Tamsin')
+    expect(system).toContain('Patient. What you want: a quiet harbour. Right now you are fishing.')
+    expect(system).toContain('The player asked about the reef.')
+  })
+
   it('folds old turns into memory once the raw log passes the cap, keeping only the newest few', async () => {
     llm.reply = 'They spoke of the tide and the reef.'
     for (let i = 0; i < 25; i++) await mod.appendResidentTurn('tamsin', i % 2 ? 'assistant' : 'user', `turn ${i}`)

@@ -49,12 +49,32 @@ may carry `later: { when, text }[]`, listed in story order. An answered person
 speaks the furthest `later` line that holds; a resident says a newly true line
 first, once, then keeps it in the lines they cycle through.
 
+## The living world
+
+The island and the Greenwood keep one clock (an hour is 30 seconds). People
+have days of their own and walk between their stops, some from one world to
+the other; places grow by steps and put new things on the ground; chests fill
+again; and each world hides at least five secrets, from close at hand to all
+but lost, that are found by hearing a rumour, going where it says at the
+hour it asks, and pressing E on the spot. **Secrets x / y** on the map opens
+the ledger of what is found and what has only been heard of.
+
+The model is `places/living-world.ts`, drawn by `art/living-paint.ts` through
+`shell/rpg-overworld-view.ts`. People, secrets, stages of a place and finds
+are members of four pools (`solomon:world-person`, `-secret`, `-stage`,
+`-find`): the build carries a set (`places/living-built-ins.ts`), and anyone
+adds one by writing a note on a lit tile. Format, needs and the pattern other
+applications reuse: `documentation/solomon-living-world.md`.
+
 ## Controls
 
 Arrows or WASD walk; E or Enter interacts with the nearest reachable thing;
 M steps back one level (out of a Tower room to its foot) or returns to the
 island; Escape, or the right mouse button as anywhere in the hive, closes a
-dialog or a table, or steps up one place. In side-on rooms: Space jumps, Z or
+dialog or a table, or steps up one place. In a world inside the island (the
+Greenwood), walking back onto the Return mark where you came in also steps up
+one place; it waits while a secret you have heard of would give itself up on
+that spot. In side-on rooms: Space jumps, Z or
 J casts or lifts with the wand, X or K throws an ember, R retries the room
 (labyrinths), C strikes with a held weapon, V casts a held spell, N cycles
 held weapons, and B cycles held spells. I opens the **Items** table from
@@ -275,10 +295,10 @@ a version 1 scroll-dungeon snapshot migrates into the matching cavern's own
 chamber facts. The labyrinth's stance, weapon and spell state rides inside
 the same opaque journey blob `LabyrinthJourney.exportState()` and
 `.restoreState()` always carried, and an old save simply restores with none
-of the three. A version 2 island snapshot that stood on a cell where a newer
-way now sits (the Tower door, the Spine Stair, the chart-house door) resumes
-beside it and can walk away; anywhere else it restores exactly
-(`places/island-resume.spec.ts`). Saves are `hive/adventure-save.ts`; the three
+of the three. A version 2 island snapshot that stood where a way in now
+blocks (a newer way, an older one, or a shrine that has since opened) resumes
+on the nearest clear ground beside it and can walk away; on open ground it
+restores exactly (`places/island-resume.spec.ts`). Saves are `hive/adventure-save.ts`; the three
 slots are `hive/save-slots.ts`, and starting a slot over also ends that
 slot's Tower climb.
 
