@@ -154,6 +154,8 @@ export class AddSheetDrone extends Drone {
     this.#hint = null
     if (this.#historyTrap) {
       this.#historyTrap = false
+      // Said first, so a view this same press opens is not closed by our pop.
+      window.ioc.get<{ expectPop?: () => void }>('@diamondcoreprocessor.com/ViewBack')?.expectPop?.()
       try { window.history.back() } catch { /* noop */ }
     }
     EffectBus.emit('add:sheet-state', { open: false })

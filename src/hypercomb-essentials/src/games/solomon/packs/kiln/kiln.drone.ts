@@ -19,7 +19,7 @@ const KILN_SUPPLIER: PartSupplier = {
 export class KilnPackDrone extends Drone {
   readonly namespace = 'diamondcoreprocessor.com'
 
-  public override description = 'Hexwright: The Kiln Halls pack (the second storey of the Tower).'
+  public override description = "Solomon's Kingdom: The Kiln Halls pack (the second storey of the Tower)."
 
   protected override sense = (): boolean => false
 

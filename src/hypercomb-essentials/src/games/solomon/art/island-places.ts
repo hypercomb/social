@@ -47,7 +47,7 @@ function scratchContext(name: string, width: number, height: number): CanvasRend
 }
 
 /** Paints `art`, then stamps it onto `target` inside a solid ink outline. */
-function outlined(target: CanvasRenderingContext2D, ground: (ctx: CanvasRenderingContext2D) => void, art: (ctx: CanvasRenderingContext2D) => void): void {
+export function outlined(target: CanvasRenderingContext2D, ground: (ctx: CanvasRenderingContext2D) => void, art: (ctx: CanvasRenderingContext2D) => void): void {
   const { width, height } = target.canvas
   const scale = width / 24
   target.setTransform(1, 0, 0, 1, 0, 0)
@@ -81,7 +81,7 @@ function paint(ctx: CanvasRenderingContext2D, color: string, path: () => void): 
 }
 
 /** Fills a shape, shades its right-hand side, and inks its edge. */
-function part(ctx: CanvasRenderingContext2D, color: string, path: () => void, shadeFrom?: number): void {
+export function part(ctx: CanvasRenderingContext2D, color: string, path: () => void, shadeFrom?: number): void {
   paint(ctx, color, path)
   if (shadeFrom !== undefined) {
     ctx.save()
@@ -99,7 +99,7 @@ function part(ctx: CanvasRenderingContext2D, color: string, path: () => void, sh
   ctx.stroke()
 }
 
-function rounded(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+export function rounded(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   const radius = Math.min(r, w / 2, h / 2)
   ctx.moveTo(x + radius, y)
   ctx.arcTo(x + w, y, x + w, y + h, radius)

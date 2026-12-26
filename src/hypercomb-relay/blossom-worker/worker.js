@@ -6058,6 +6058,13 @@ async function serveModule(request, env, sig) {
   return asScript(response)
 }
 
+/** `/content/<sig>` on a door: this bucket, else the zone's farm. */
+async function serveDoorModule(request, env, deployed, sig) {
+  const module = await serveModule(request, env, sig)
+  if (module.status !== 404 || !await readThroughFarm(deployed, new URL(request.url).hostname, sig)) return module
+  return serveModule(request, env, sig)
+}
+
 /** The same bytes, typed as a module — a miss or an error is left as it is. */
 function asScript(response) {
   if (response.status !== 200 && response.status !== 206 && response.status !== 304) return response
@@ -8905,6 +8912,14 @@ const router = {
         const place = await rootPlaceAt(env, host, pathname)
         if (place) return serveRootPlace(request, env, host, place)
       }
+      // A signature under /content/ is the heap's here as on every site door:
+      // the packages this domain offers (frontDoorPackages) are read there. The
+      // card's own deployment answers only what the heap and the farm lack.
+      const module = pathname.match(ORIGIN_ATOM_RE)
+      if (module) {
+        const held = await serveDoorModule(request, env, deployed, module[1])
+        if (held.status !== 404) return held
+      }
       return serveFrontDoor(request, env)
     }
 
@@ -8922,13 +8937,8 @@ const router = {
       // but with a JavaScript MIME: browsers enforce strict MIME checks on
       // ES modules, and the SPA fallback was answering these with index.html
       // (an empty/HTML Content-Type), which bricked every module load.
-      const moduleMatch = pathname.match(/^\/content\/([0-9a-f]{64})$/)
-      if (moduleMatch) {
-        const module = await serveModule(request, env, moduleMatch[1])
-        // …and a module this bucket lacks may be on the zone's farm.
-        if (module.status !== 404 || !await readThroughFarm(deployed, requestUrl.hostname, moduleMatch[1])) return module
-        return serveModule(request, env, moduleMatch[1])
-      }
+      const module = pathname.match(ORIGIN_ATOM_RE)
+      if (module) return serveDoorModule(request, env, deployed, module[1])
       // A card door gives no other /content/ file: the engine's files are not
       // this origin's, and its one page is `/`.
       if (pathname.startsWith('/content/') && await cardDoorAt(true)) return text(404, 'not here')

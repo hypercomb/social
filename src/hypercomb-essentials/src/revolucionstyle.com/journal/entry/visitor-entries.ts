@@ -36,6 +36,7 @@
 // showing a journal with an entry missing.
 
 import { isSignature } from '@hypercomb/core'
+import type { WaitingSent } from '../../../pools/waiting-send.js'
 import { CLIP_RECORD_LIMITS, parseClipRecord } from '../clips/clip-record.js'
 import { visitorClips } from '../clips/visitor-clips.js'
 import { keepBrought, liveEntryHive } from './entry-create.js'
@@ -50,19 +51,7 @@ const SOON_MS = 250
 interface HeldAtom { readonly sig: string; readonly bytes: Uint8Array }
 
 /** An entry sent to the site's waiting list: where, by which key, and as what. */
-export interface VisitorSent {
-  readonly pool: string
-  readonly address: string
-  readonly by: string
-  readonly until: number
-  /** Which entry of that key's it is. */
-  readonly page: string
-  /** The secret drawn for this one entry, and the key it signs as. */
-  readonly key: string
-  readonly signer: string
-  /** The document as it was sent. */
-  readonly sig: string
-}
+export type VisitorSent = WaitingSent
 
 /** An entry held here that this build cannot read: it was written by a newer version of the journal. */
 export interface VisitorNewer {

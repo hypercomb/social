@@ -230,6 +230,8 @@ say* each have their own history.
 3. **`/backup restore` meanwhile.** *Answered 2026-12-03: "make restore always
    take a restore point".* It takes one every time, names it in its message, and
    asks before going on when none could be kept (`backup.queen.ts` `#makeLive`).
+   A hive that was never written, such as a new laptop's, has nothing to come
+   back to: no point is taken and nothing is asked (2026-12-24).
 
 ## Order of work
 

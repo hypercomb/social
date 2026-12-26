@@ -436,6 +436,8 @@ export class TileViewDrone extends Drone {
     // second back() would leave the page.
     if (this.#historyTrap) {
       this.#historyTrap = false
+      // Said first, so a view this same press opens is not closed by our pop.
+      window.ioc.get<{ expectPop?: () => void }>('@diamondcoreprocessor.com/ViewBack')?.expectPop?.()
       try { window.history.back() } catch { /* noop */ }
     }
   }

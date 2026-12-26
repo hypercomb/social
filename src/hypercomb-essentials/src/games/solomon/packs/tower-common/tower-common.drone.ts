@@ -19,7 +19,7 @@ const TOWER_COMMON_SUPPLIER: PartSupplier = {
 export class TowerCommonPackDrone extends Drone {
   readonly namespace = 'diamondcoreprocessor.com'
 
-  public override description = 'Hexwright: The Tower pack (its landing, its Vault, its offers and its charms).'
+  public override description = "Solomon's Kingdom: The Tower pack (its landing, its Vault, its offers and its charms)."
 
   protected override sense = (): boolean => false
 

@@ -118,7 +118,7 @@ nav{flex:none}
 <div id="roster"></div></section>
 <section id="views" hidden><div class="line"><select id="layout" aria-label="Meeting view"></select><button id="refresh">Refresh</button></div><button hidden id="clearFilter"></button><div id="board"></div></section>
 <div id="busy" role="status">Joining…</div>
-<footer hidden><form><textarea rows="1" maxlength="800" aria-label="Message" placeholder="Message Hypercomb…"></textarea>
+<footer hidden><form><textarea rows="1" maxlength="4000" aria-label="Message" placeholder="Message Hypercomb…"></textarea>
 <div class="tools"><button type="button" id="browse"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5h1m4 0h9M3 10h1m4 0h9M3 15h1m4 0h9"/></svg>Actions</button>
 <button type="button" id="assist" aria-pressed="true" hidden>Assistant</button>
 <select id="model" aria-label="Chat model"><option value="">Guided chat</option></select>
@@ -598,12 +598,15 @@ function client({valid,complete,catalog,template,fits,token},skin){
    }
    if(fresh.length)bottom()
  }
+ let resting=''
  function plain(on){
+   const was=thread.classList.contains('plain')
    thread.classList.toggle('plain',on)
    $('assist').setAttribute('aria-pressed',String(!on))
    $('assist').textContent=on?'Show assistant':'Assistant'
    $('browse').hidden=on;$('model').hidden=on||!state.models.length
-   if(on)$('model').value=''
+   if(on&&!was){resting=$('model').value;$('model').value=''}
+   if(!on&&was)$('model').value=state.canAsk?resting:''
    status();bottom()
  }
  function talkClose(){
@@ -916,8 +919,30 @@ function client({valid,complete,catalog,template,fits,token},skin){
    browse(offers)
  }
  const fields=need=>extra(need).order||Object.keys(need.fields)
+ // What someone said when they chose an action often already answers it, so
+ // the assistant reads it into the answers before any question is asked.
+ let told=''
+ const assisted=need=>!!$('model').value&&state.canAsk&&!remote.has(need)&&!isPhoto(need)
+ async function hear(need,values,current,text){
+   const result=await api('ask',{model:$('model').value,meaning:need.meaning,current,message:text})
+   const supplied=JSON.parse(result.answer)
+   let accepted=false
+   for(const field of fields(need))if(!Object.hasOwn(values,field)&&valid(need.fields[field],supplied[field])){
+     values[field]=supplied[field];accepted=true
+   }
+   return accepted
+ }
+ async function listen(text){
+   const {need,values}=draft,mine=!busy
+   if(mine){busy=true;status();$('busy').hidden=false;$('busy').textContent='Working…'}
+   try{await hear(need,values,missing(),text)}
+   catch{say('I couldn’t read that all at once, so I’ll ask one question at a time.')}
+   finally{if(mine){busy=false;$('busy').hidden=true;status()}}
+   if(draft?.need===need)askNext()
+ }
  const missing=()=>fields(draft.need).find(k=>!valid(draft.need.fields[k],draft.values[k]))
  function begin(need,echo=true){
+   const text=told;told=''
    mode(false)
    thread.querySelectorAll('.pick').forEach(n=>n.remove())
    closeDeck()
@@ -940,6 +965,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
      say('Public submission to '+domain(need)+' · '+need.meaning+'. Your answers stay on this device until you type “post”. Do not enter passwords or keys.')
      action(thread,'Browse published records',()=>publicView(need),'pick')
    }
+   if(text&&missing()&&assisted(need))return listen(text)
    askNext()
  }
  const isPhoto=need=>state.demo&&!remote.has(need)&&need.meaning==='meeting:photo'
@@ -1032,6 +1058,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
      say('Choose a line or type its number. I’ll ask for the details.')
      return browse()
    }
+   told=text.split(/\s+/).length>5?text:''
    const {scoped,local}=matches(text)
    if(!scoped.length)return say('That domain hasn’t published any actions to this meeting. Open Actions to see the available domains.')
    let found=local
@@ -1108,18 +1135,14 @@ function client({valid,complete,catalog,template,fits,token},skin){
    if(!k)return say('Type “post” to share, “cancel” to discard, or “change '+fields(need)[0]+' to …” to revise your answer.')
    const rule=need.fields[k]
    let v=rule.choices?rule.choices.find(c=>c.toLowerCase()===text.toLowerCase()):'min' in rule?Number(text):text
-   if(!remote.has(need) && !edit && $('model').value && state.canAsk && !rule.choices){
+   if(!edit && assisted(need) && !rule.choices){
      try{
-       const result=await api('ask',{model:$('model').value,meaning:need.meaning,current:k,message:text})
-       const supplied=JSON.parse(result.answer)
-       let accepted=false
-       for(const field of fields(need))if(!Object.hasOwn(values,field)&&valid(need.fields[field],supplied[field])){
-         values[field]=supplied[field];accepted=true
-       }
-       if(accepted)return askNext()
+       if(await hear(need,values,k,text))return askNext()
        return say('Could you clarify? '+lastPrompt)
      }catch{say('AI is unavailable. I’ll use your answer for this question only.')}
    }
+   // A long answer that does not fit goes back in the box, never away.
+   if(rule.text&&!valid(rule,v)){box.value=text;resize()}
    if(!valid(rule,v))return say(rule.choices?'Type one of these answers or select it from the list. '+rule.choices.join(' · '):rule.text?'Please keep your answer to 500 characters.':'Please check the format. '+lastPrompt)
    if(rule.choices)thread.querySelectorAll('.pick').forEach(n=>n.remove())
    values[k]=v;askNext()
@@ -1397,6 +1420,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
    $('browse').hidden=false;$('model').hidden=!state.models.length
    box.placeholder='Message Hypercomb…'
    for(const m of state.models)$('model').add(new Option(m.name,m.id))
+   if(state.canAsk&&state.models.length)$('model').value=state.models[0].id
    const demo=state.demo
    const where=!demo?'the meeting':demo.kind==='chat'?demo.title:demo.name?'the gathering for '+demo.name:'the celebration of life'
    const who=state.profile?.name||state.profile?.domain
@@ -1406,6 +1430,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
      list('Available actions',options(state.offers))
    }else say('The host hasn’t opened any actions for you yet.').id='waiting'
    say('Type “templates” to swipe through what you can start from, or “chat ada:bob” to open a conversation with someone here.')
+   if($('model').value)say('The assistant is on. Say everything in one go and it fills in the answers for you to check. It sends what you type here to OpenRouter. Choose “Guided chat” below to turn it off.')
    if(!demo)say('You can also type “follow jwize.com” to explore another domain, or “trait name Ada” to add a trait of your own.')
    status()
  }

@@ -20,7 +20,7 @@ export const HEXWRIGHT_OPTIONS_NOTE =
   'Tab walks the options, Space or Enter switches one, the arrow keys set a level. P or Esc plays on. '
   + 'Sound on or off is the games’ own mute; the music and effects levels sit under it.'
 /** The heading of the look view laid over the options. */
-export const HEXWRIGHT_LOOK_HEADING = 'Hexwright parts'
+export const HEXWRIGHT_LOOK_HEADING = "Solomon's Kingdom parts"
 /** How far one arrow press moves a slider. */
 export const OPTION_SLIDER_STEP = 5
 

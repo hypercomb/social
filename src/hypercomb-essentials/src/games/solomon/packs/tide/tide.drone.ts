@@ -19,7 +19,7 @@ const TIDE_SUPPLIER: PartSupplier = {
 export class TidePackDrone extends Drone {
   readonly namespace = 'diamondcoreprocessor.com'
 
-  public override description = 'Hexwright: The Tide Galleries pack (the third storey of the Tower).'
+  public override description = "Solomon's Kingdom: The Tide Galleries pack (the third storey of the Tower)."
 
   protected override sense = (): boolean => false
 

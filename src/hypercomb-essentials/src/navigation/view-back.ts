@@ -39,6 +39,13 @@
 //     the entry underneath. Without this every way back landed on the entrance
 //     (found 2026-11-07 with the lift view).
 //
+// A SHEET THAT DROPS ITS OWN ENTRY says so first (`expectPop`). The phone's
+// close-up, deck and add sheet each push an entry and take it back with
+// `history.back()` when they close, and that pop lands LATER. A view opened by
+// the same press (an icon in the close-up) armed its trap in between, the late
+// pop took that trap, and it read as the participant pressing BACK: the view
+// closed as it opened. So the trap waits until the sheet's pop has landed.
+//
 // The close-up keeps its own trap (it also SUSPENDS under surfaces it opened
 // and takes the screen back on BACK); while it is open this module stands
 // down entirely, so a press is never answered twice.
@@ -81,6 +88,10 @@ type NavigationLike = {
  *  return to the page it left, and the face would never come down. */
 export const REARM_MS = 250
 
+/** How long a sheet's announced pop is waited for. A browser that never
+ *  delivers it must not leave the open view without a trap. */
+export const POP_WAIT_MS = 500
+
 const VIEW_ACTIVE = 'view:active'
 /** Counts traps armed in this page, for their tokens. */
 let trapCount = 0
@@ -103,6 +114,9 @@ export class ViewBack {
    *  close that replaced it chose this place, and the pop must not undo it. */
   #carried: readonly string[] | null = null
   #rearmTimer: ReturnType<typeof setTimeout> | null = null
+  /** A sheet dropped its own entry and that pop has not landed yet. */
+  #sheetPops = 0
+  #sheetTimer: ReturnType<typeof setTimeout> | null = null
   /** The live trap's token ('' before the first arm). */
   #token = ''
   #unsubscribe: () => void
@@ -117,11 +131,32 @@ export class ViewBack {
   /** Is the trap up — our entry on top of the history stack? */
   get armed(): boolean { return this.#armed }
 
+  /** A sheet is about to drop the entry it pushed: its pop is not a press. */
+  expectPop = (): void => {
+    this.#sheetPops++
+    if (this.#sheetTimer !== null) clearTimeout(this.#sheetTimer)
+    this.#sheetTimer = setTimeout(() => {
+      this.#sheetTimer = null
+      this.#sheetPops = 0
+      if (this.#active) this.#arm()
+    }, POP_WAIT_MS)
+  }
+
+  #sheetPopLanded = (): void => {
+    if (--this.#sheetPops > 0) return
+    if (this.#sheetTimer !== null) clearTimeout(this.#sheetTimer)
+    this.#sheetTimer = null
+    if (this.#active) this.#arm()
+  }
+
   /** Stand down: for a spec that stands an instance up and takes it down. */
   dispose = (): void => {
     this.#target.removeEventListener('popstate', this.#onPopState)
     this.#unsubscribe()
     this.#cancelRearm()
+    if (this.#sheetTimer !== null) clearTimeout(this.#sheetTimer)
+    this.#sheetTimer = null
+    this.#sheetPops = 0
     // A drop still waiting on its microtask must not fire after we are gone:
     // its pop would land on a trap a successor armed.
     this.#popping = false
@@ -153,6 +188,7 @@ export class ViewBack {
   }
 
   #onPopState = (): void => {
+    if (this.#sheetPops > 0) { this.#sheetPopLanded(); return }
     if (this.#popping) {
       this.#popping = false
       this.#carryAddress()
@@ -186,7 +222,7 @@ export class ViewBack {
 
   #arm = (): void => {
     this.#cancelRearm()
-    if (this.#armed || this.#closeUpOwnsBack()) return
+    if (this.#armed || this.#sheetPops > 0 || this.#closeUpOwnsBack()) return
     try {
       // A token per trap, so a step pushed above it (navigation.ts copies it
       // as `hcOverTrap`) is known to be THIS trap's, never a stale one's.

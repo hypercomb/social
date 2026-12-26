@@ -6,7 +6,7 @@
 /** The game's persisted id: every save, pool and key is filed under it. Never changes. */
 export const GAME_ID = 'solomon'
 /** The game's name, as the player sees it. */
-export const GAME_TITLE = 'Hexwright'
+export const GAME_TITLE = "Solomon's Kingdom"
 /** The hero's name. */
 export const HERO_NAME = 'Wren'
 /** The command words that open the game. */
