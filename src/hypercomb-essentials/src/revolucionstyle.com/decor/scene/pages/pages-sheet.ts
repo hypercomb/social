@@ -56,7 +56,7 @@ ${P}-short svg{display:block;width:2.25rem;height:2.25rem}
 @container (max-height:34rem){${P} ${`.${PAGES_CLASS}-short`}{display:grid}}
 ${near} ${`.${PAGES_CLASS}-short`}{visibility:hidden}
 
-${near} ${band}{display:block;position:absolute;inset:0;z-index:5;height:auto;-webkit-mask:none;mask:none}
+${near} ${band}{display:block;position:absolute;inset:0;z-index:5;height:auto;-webkit-mask-image:none;mask-image:none}
 ${near} ${`.${PAGES_CLASS}-body`}{margin-top:var(--band)}
 ${P} ${band}::before{content:"";position:absolute;inset:0;opacity:0;pointer-events:none;background:linear-gradient(var(--dusk,transparent),var(--dusk,transparent)),radial-gradient(75% 60% at 50% 34%,var(--lit,transparent),transparent 78%),radial-gradient(130% 100% at 12% 0%,${v('groundLit')} 0%,${v('ground')} 48%,${v('groundFar')} 100%)}
 ${near}:not([data-far]) ${band}::before{opacity:1}

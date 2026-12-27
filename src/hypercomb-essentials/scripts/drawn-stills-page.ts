@@ -19,7 +19,7 @@ import { PICTURE_FILES } from '../src/revolucionstyle.com/decor/kit/parts/drawn/
 import { OpenedLeaves, liveLeafMapReads } from '../src/revolucionstyle.com/decor/kit/parts/drawn/leaf-maps.js'
 import type { OpenedLeaf } from '../src/revolucionstyle.com/decor/kit/parts/drawn/roll.js'
 import { leafOf, readLeafSet } from '../src/revolucionstyle.com/decor/kit/parts/leaf/leaf-set.js'
-import LEAF_RECORD from '../src/revolucionstyle.com/decor/kit/parts/leaf/leaf-set.json'
+import LEAF_RECORD from '../src/revolucionstyle.com/decor/kit/parts/leaf/leaf-set.json' with { type: 'json' }
 import { PictureRows } from '../src/revolucionstyle.com/decor/kit/parts/drawn/rows.js'
 import { openWindow, type DrawnWindow } from '../src/revolucionstyle.com/decor/kit/parts/drawn/window.js'
 import type { Spread } from '../src/revolucionstyle.com/decor/kit/spread.js'

@@ -14,7 +14,7 @@ import { holdClip, type ClipStore } from './clip-store.js'
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 const ENTRY = ['cigar-journal', 'padron-1964-2026-12-08-a1b2']
 const WHEN = 1_765_152_000
-const mp4 = (fill: number, size: number): Uint8Array => {
+const mp4 = (fill: number, size: number): Uint8Array<ArrayBuffer> => {
   const bytes = new Uint8Array(size).fill(fill)
   bytes.set([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d])
   return bytes
@@ -22,7 +22,7 @@ const mp4 = (fill: number, size: number): Uint8Array => {
 
 /** A hive that counts every write, by signature and by size. */
 function hive() {
-  const held = new Map<string, Uint8Array>()
+  const held = new Map<string, Uint8Array<ArrayBuffer>>()
   const layers = new Map<string, Record<string, unknown>>()
   const puts: { sig: string; size: number; emit: boolean | undefined }[] = []
   const store: ClipStore & EntryHive['store'] = {

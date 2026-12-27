@@ -54,7 +54,7 @@
 // feed may have been filled since.
 
 import { SignatureService } from '@hypercomb/core'
-import TABLE from './shipped.generated.json'
+import TABLE from './shipped.generated.json' with { type: 'json' }
 
 /** What the table says it is. */
 export const SHIPPED_KIND = 'shipped'

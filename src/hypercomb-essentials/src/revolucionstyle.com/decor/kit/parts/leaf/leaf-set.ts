@@ -34,7 +34,7 @@
 // are fetched when something wears it (leaf-pictures.ts), one leaf an entry.
 
 import { shippedSignature } from '../../shipped/shipped.js'
-import RECORD from './leaf-set.json'
+import RECORD from './leaf-set.json' with { type: 'json' }
 
 /** What a set says it is. */
 export const LEAF_SET_KIND = 'leaf-set'

@@ -25,17 +25,17 @@ import { shippedSignature } from '../../shipped/shipped.js'
 import { PictureRows } from './rows.js'
 import type { PlanAsk } from './compose.js'
 import type { DrawnPainter } from './drawn-paint.js'
-import BURN from './burn-pictures.json'
-import CUT from './cut-pictures.json'
-import DRAW from './draw-pictures.json'
-import FLAVOUR from './flavour-pictures.json'
-import LIGHT from './light-pictures.json'
-import MOMENT from './moment-pictures.json'
-import PAIRING from './pairing-pictures.json'
-import STRENGTH from './strength-pictures.json'
-import TIMEPIECE from './timepiece-pictures.json'
-import VITOLA from './vitola-pictures.json'
-import WRAPPER from './wrapper-pictures.json'
+import BURN from './burn-pictures.json' with { type: 'json' }
+import CUT from './cut-pictures.json' with { type: 'json' }
+import DRAW from './draw-pictures.json' with { type: 'json' }
+import FLAVOUR from './flavour-pictures.json' with { type: 'json' }
+import LIGHT from './light-pictures.json' with { type: 'json' }
+import MOMENT from './moment-pictures.json' with { type: 'json' }
+import PAIRING from './pairing-pictures.json' with { type: 'json' }
+import STRENGTH from './strength-pictures.json' with { type: 'json' }
+import TIMEPIECE from './timepiece-pictures.json' with { type: 'json' }
+import VITOLA from './vitola-pictures.json' with { type: 'json' }
+import WRAPPER from './wrapper-pictures.json' with { type: 'json' }
 
 /** Counted up when what is painted for the same row changes. */
 export const DRAWN_VERSION = 1

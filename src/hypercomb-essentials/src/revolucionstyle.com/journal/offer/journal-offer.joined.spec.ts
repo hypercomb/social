@@ -19,7 +19,7 @@ import { JOURNAL_ENTRY_MEANING, makeJournalRow } from '../entry/journal-row.js'
 import { splitOf, titleOf } from '../thirds/page-thirds.js'
 import { journalEntryContribution, journalRowOfTile, type JournalOfferDeps, type ListedJournalRow } from './journal-offer.js'
 
-const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
+const utf8 = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 const HOST = 'journal.example.com'
 const JOURNAL = ['cigar-journal']
@@ -33,13 +33,13 @@ const WORDS = ['Padrón 1964', '', 'First third:', 'Flavour: Cedar', 'Sweet from
 /** One participant's hive, and the host it publishes to: what is held, and everything the host was sent, in order. */
 function world() {
   const layers = new Map<string, Record<string, unknown>>()
-  const bytes = new Map<string, Uint8Array>()
+  const bytes = new Map<string, Uint8Array<ArrayBuffer>>()
   const failing = new Set<string>()
   const sent: string[] = []
   const stamped: string[] = []
   /** Everything the host was asked, a stamp among it, in the order it was asked. */
   const turns: string[] = []
-  const hold = (held: Uint8Array): string => { const sig = sha256(held); bytes.set(sig, held); return sig }
+  const hold = (held: Uint8Array): string => { const sig = sha256(held); bytes.set(sig, new Uint8Array(held)); return sig }
   const tile = (route: readonly string[], journal: string): void => { layers.set(route.join('/'), { name: route.at(-1) ?? '', journal: [journal] }) }
   const lit = new Set<string>()
   let listed: ListedJournalRow[] = []

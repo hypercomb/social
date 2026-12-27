@@ -19,7 +19,7 @@ import type { OpenedLeaf } from './roll.js'
 import type { PictureRows } from './rows.js'
 import type { PaintCanvas } from '../../canvas-texture.js'
 import type { Spread } from '../../spread.js'
-import VESSELS from './vessels.json'
+import VESSELS from './vessels.json' with { type: 'json' }
 
 /** How a picture is drawn: how many shots of how many passes, and whether
  *  a vessel is traced. */

@@ -17,15 +17,15 @@ import { makeJournalDocument } from '../entry/journal-document.js'
 import { JOURNAL_ENTRY_MEANING, makeJournalRow, parseJournalRow } from '../entry/journal-row.js'
 import { journalEntryContribution, journalRowOfTile, type JournalOfferDeps, type ListedJournalRow } from './journal-offer.js'
 
-const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
+const utf8 = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 const path = (segments: readonly string[]): string => segments.join('/')
-const mp4 = (fill: number, size = 64): Uint8Array => {
+const mp4 = (fill: number, size = 64): Uint8Array<ArrayBuffer> => {
   const bytes = new Uint8Array(size).fill(fill)
   bytes.set([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d])
   return bytes
 }
-const jpeg = (fill: number): Uint8Array => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, fill, fill, 0xff, 0xd9])
+const jpeg = (fill: number): Uint8Array<ArrayBuffer> => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, fill, fill, 0xff, 0xd9])
 
 const JOURNAL = ['cigar-journal']
 const ONE = [...JOURNAL, 'one']
@@ -48,13 +48,13 @@ class Hive {
     this.kept.set(sig, layer)
     return sig
   }
-  readonly bytes = new Map<string, Uint8Array>()
+  readonly bytes = new Map<string, Uint8Array<ArrayBuffer>>()
   readonly reads: string[] = []
   readonly puts: string[] = []
 
   hold(bytes: Uint8Array): string {
     const sig = sha256(bytes)
-    this.bytes.set(sig, bytes)
+    this.bytes.set(sig, new Uint8Array(bytes))
     return sig
   }
 

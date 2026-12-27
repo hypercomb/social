@@ -17,16 +17,16 @@ import { journalEntryContribution, journalRowOfTile, type JournalOfferDeps } fro
 import { clipMediaRead, clipStill, forgetClip, heldQuietly, heldQuietlySize, holdClip, readClip, type ClipStore } from './clip-store.js'
 
 // ── a directory in memory, as much of the hive's root as a write and a read need ──
-function memoryDirectory(): { root: FileSystemDirectoryHandle; files: Map<string, Uint8Array> } {
-  const files = new Map<string, Uint8Array>()
+function memoryDirectory(): { root: FileSystemDirectoryHandle; files: Map<string, Uint8Array<ArrayBuffer>> } {
+  const files = new Map<string, Uint8Array<ArrayBuffer>>()
   const missing = (): Error => { const error = new Error('not found'); error.name = 'NotFoundError'; return error }
   const fileHandle = (name: string) => ({
     kind: 'file', name,
     getFile: async () => new Blob([files.get(name)!.slice().buffer as ArrayBuffer]),
     createWritable: async () => {
-      const parts: Uint8Array[] = []
+      const parts: Uint8Array<ArrayBuffer>[] = []
       return {
-        write: async (data: ArrayBuffer | Uint8Array | Blob) => {
+        write: async (data: ArrayBuffer | Uint8Array<ArrayBuffer> | Blob) => {
           parts.push(data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data instanceof Uint8Array ? data : new Uint8Array(data))
         },
         close: async () => {
@@ -96,7 +96,7 @@ async function hiveWithAClip() {
   const words = await store.putResource(new Blob(['Padron 1964\n\nFinal third:\nIt got hot near the end.'], { type: 'text/plain' }), { emit: false })
   const made = await makeJournalDocument({ when: 1_798_070_400, words, clips: { final: [kept.sig] }, salt: 'ab'.repeat(16) })
   if (!made.ok) throw new Error(made.refusal.code)
-  const document = await store.putResource(new Blob([made.bytes], { type: 'application/json' }), { emit: false })
+  const document = await store.putResource(new Blob([new Uint8Array(made.bytes)], { type: 'application/json' }), { emit: false })
   const offer = (over: RealStore = store): JournalOfferDeps => ({
     store: over,
     history: { sign: async () => 'at', currentLayerAt: async () => ({ name: ROUTE[1], journal: [document] }) },

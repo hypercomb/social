@@ -13,20 +13,20 @@ import type { VisitorClip } from './visitor-clips.js'
 type ClipStoreModule = typeof import('./clip-store.js')
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
-const bytesOf = async (blob: Blob): Promise<Uint8Array> => new Uint8Array(await blob.arrayBuffer())
+const bytesOf = async (blob: Blob): Promise<Uint8Array<ArrayBuffer>> => new Uint8Array(await blob.arrayBuffer())
 
 /** The first box of an MP4 file, then filler that makes each take its own bytes. */
-const mp4 = (fill: number, size = 64): Uint8Array => {
+const mp4 = (fill: number, size = 64): Uint8Array<ArrayBuffer> => {
   const bytes = new Uint8Array(size).fill(fill)
   bytes.set([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d])
   return bytes
 }
-const m4a = (fill: number): Uint8Array => {
+const m4a = (fill: number): Uint8Array<ArrayBuffer> => {
   const bytes = mp4(fill, 48)
   bytes.set([0x4d, 0x34, 0x41, 0x20], 8)
   return bytes
 }
-const jpeg = (fill: number): Uint8Array => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, fill, fill, 0xff, 0xd9])
+const jpeg = (fill: number): Uint8Array<ArrayBuffer> => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, fill, fill, 0xff, 0xd9])
 
 /**
  * A store that behaves as the hive's own does where a clip is concerned
@@ -242,10 +242,10 @@ describe('somebody else\'s clip, from the hosts', () => {
 
   it('reads a record from the host, believed only when it hashes to its name', async () => {
     const made = await record()
-    serve(url => url.endsWith(made.sig) ? new Response(made.bytes) : new Response('', { status: 404 }))
+    serve(url => url.endsWith(made.sig) ? new Response(new Uint8Array(made.bytes)) : new Response('', { status: 404 }))
     expect(await clips.readClip(made.sig, [HOST], nothingHere.deps)).toEqual(made.record)
     const other = 'e'.repeat(64)
-    serve(() => new Response(made.bytes))
+    serve(() => new Response(new Uint8Array(made.bytes)))
     expect(await clips.readClip(other, [HOST], nothingHere.deps)).toBeNull()
   })
 

@@ -14,13 +14,13 @@ import { makeJournalDocument } from '../entry/journal-document.js'
 import type { ClipStore } from './clip-store.js'
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
-const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
-const mp4 = (fill: number, size = 64): Uint8Array => {
+const utf8 = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
+const mp4 = (fill: number, size = 64): Uint8Array<ArrayBuffer> => {
   const bytes = new Uint8Array(size).fill(fill)
   bytes.set([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d])
   return bytes
 }
-const jpeg = (fill: number): Uint8Array => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, fill, fill, 0xff, 0xd9])
+const jpeg = (fill: number): Uint8Array<ArrayBuffer> => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, fill, fill, 0xff, 0xd9])
 const SALT = '0123456789abcdef0123456789abcdef'
 const WHEN = 1_765_152_000
 const HOME = ['journal']
@@ -166,7 +166,7 @@ const write = async (name: string, said: string, clipsAt?: Record<string, readon
   const words = await store.putResource(new Blob([utf8(said)]))
   const made = await makeJournalDocument({ when: WHEN, words, ...(clipsAt ? { clips: clipsAt } : {}), salt: SALT })
   if (!made.ok) throw new Error(made.refusal.code)
-  await store.putResource(new Blob([made.bytes]))
+  await store.putResource(new Blob([new Uint8Array(made.bytes)]))
   const route = [...HOME, name]
   layers.set(route.join('/'), { journal: [made.sig] })
   return { route, sig: made.sig }
@@ -231,7 +231,7 @@ describe('a visitor\'s entry that names a clip', () => {
     expect(then).toBeGreaterThan(first)
 
     const row = db.rows('hc-journal-desk', 'entries')[0]!
-    const atoms = (row['atoms'] as { sig: string; bytes: Uint8Array }[])
+    const atoms = (row['atoms'] as { sig: string; bytes: Uint8Array<ArrayBuffer> }[])
     expect(atoms).toHaveLength(1)                         // the words, and nothing of the clip
     expect(atoms.some(atom => atom.sig === clip)).toBe(false)
     expect(atoms.reduce((size, atom) => size + atom.bytes.byteLength, 0)).toBeLessThan(64)
