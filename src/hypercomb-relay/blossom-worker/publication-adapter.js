@@ -44,7 +44,8 @@ export function publicationAdapter({ offers, read, lookup, write, origin='*', se
       if (!member || !need || !write) return reply('Read only',405)
       if(request.headers.get('if-match')!=='"'+await signature(JSON.stringify(need))+'"') return reply('Shape changed',412)
       const data=await request.text()
-      if (data.length>40000 || await signature(data)!==member) return reply('Invalid signature',400)
+      // A reader stops at 24,000 bytes, so nothing longer may enter a pool.
+      if (new TextEncoder().encode(data).length>24000 || await signature(data)!==member) return reply('Invalid signature',400)
       let values
       try { values=JSON.parse(data) } catch { return reply('Invalid JSON',400) }
       if (!complete(need,values)) return reply('Invalid record',400)

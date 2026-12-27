@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import worker from './worker.js'
 import { invite } from './session.js'
 import { publicationAdapter,signature } from './publication-adapter.js'
-import { defaults } from './session-contract.js'
+import { contracts, defaults } from './session-contract.js'
 import { schnorr } from '@noble/curves/secp256k1.js'
 import { hexBytes } from './domain-history.js'
 
@@ -79,10 +79,10 @@ test('everything said at once fills the whole form; a model that is turned away 
   env.SESSION_OFFERS=JSON.stringify([recipe])
   const pass=await link()
   await call('join',pass)
-  const asked=[],logged=[]
+  const asked=[],logged=[],waits=[]
   t.mock.method(console,'warn',(...words)=>logged.push(words.join(' ')))
   t.mock.method(globalThis,'fetch',async(url,init)=>{
-    const body=JSON.parse(init.body);asked.push(body.model)
+    const body=JSON.parse(init.body);asked.push(body.model);waits.push(init.signal)
     if(url.endsWith('/decisions'))return Response.json({usage:{cost:0.00002},answers:{route:{choice:'extract'}}})
     if(asked.length===2)return Response.json({error:{code:404,message:'No endpoints found'}},{status:404})
     return Response.json({usage:{cost:0.0001},choices:[{message:{content:JSON.stringify({title:'Banana bread',ingredients:['3 bananas','flour'],steps:'Mash, mix, bake.',extra:'no'})}}]})
@@ -93,10 +93,35 @@ test('everything said at once fills the whole form; a model that is turned away 
   assert.deepEqual(JSON.parse(answer),{title:'Banana bread',ingredients:'3 bananas, flour',steps:'Mash, mix, bake.'})
   assert.deepEqual(asked,['typesafe/jev-1.14','google/gemma-3-27b-it','mistralai/mistral-small-3.2-24b-instruct'])
   assert.equal(remaining,5000000-20-100,'the call that was turned away costs nothing')
+  assert.ok(waits[1]!==waits[0]&&waits[1]===waits[2],'both models share one deadline')
   assert.equal(logged.length,1)
   assert.match(logged[0],/chat\/completions google\/gemma-3-27b-it 404 No endpoints found/)
   assert.ok(!logged[0].includes('fake')&&!logged[0].includes('Mash'),'neither the key nor the words')
   assert.equal((await call('ask',pass,{message:'x'.repeat(4001),meaning:'recipe:card',current:'title'})).status,400)
+})
+test('a record of several fields holds a whole recipe; one text field alone stays a short message',async t=>{
+  const {env,call,link}=setup()
+  env.SESSION_OFFERS=JSON.stringify([recipe,defaults[1]])
+  const pass=await link()
+  await call('join',pass)
+  const steps='Bake at 350 for an hour. '.repeat(160).trim(),room=[]
+  assert.ok(steps.length>3900&&steps.length<=4000)
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    if(url.endsWith('/decisions'))return Response.json({usage:{cost:0},answers:{route:{choice:'extract'}}})
+    const {messages,max_tokens}=JSON.parse(init.body);room.push(messages[0].content.match(/at most (\d+) characters/)[1],max_tokens)
+    return Response.json({usage:{cost:0},choices:[{message:{content:JSON.stringify({title:'Bread',steps,question:steps})}}]})
+  })
+  const ask=async(need,current)=>JSON.parse((await (await call('ask',pass,{message:steps,meaning:need.meaning,current})).json()).answer)
+  assert.deepEqual(await ask(recipe,'steps'),{title:'Bread',steps})
+  assert.deepEqual(await ask(defaults[1],'question'),{})
+  assert.deepEqual(room,['4000',4096,'500',4096])
+  const post=async(need,values)=>(await call('post',pass,{id:crypto.randomUUID(),meaning:need.meaning,contract:await signature(JSON.stringify(contracts().catalog([need])[0])),values})).status
+  // Two full boxes in an alphabet of two bytes a letter still fit one post.
+  assert.equal(await post(recipe,{title:'Хлеб',ingredients:'м'.repeat(4000),steps:'ш'.repeat(4000)}),200)
+  assert.equal(await post(recipe,{title:'Bread',ingredients:'flour',steps:'x'.repeat(4001)}),409)
+  assert.equal(await post(recipe,{title:'х'.repeat(4000),ingredients:'х'.repeat(4000),steps:'х'.repeat(4000)}),413)
+  assert.equal(await post(defaults[1],{question:'x'.repeat(500)}),200)
+  assert.equal(await post(defaults[1],{question:'x'.repeat(501)}),409)
 })
 test('a provider that fails while running keeps its hold and is not asked twice',async t=>{
   const {call,link}=setup()
