@@ -37,7 +37,7 @@ import { sceneSetting } from './setting.js'
 export type ScenePagesView = Pick<JournalPages, 'changed' | 'back' | 'edit' | 'rest' | 'drop'>
 export type { PagesChoice as ScenePagesChoice, PagesThing as ScenePagesThing } from '../pages/journal-pages.js'
 /** What the scene hands the views; the seam answers the rest itself. */
-export type ScenePagesRoom = Omit<PagesRoom, 'writes' | 'others' | 'fixed' | 'hear' | 'kept' | 'picture' | 'watch' | 'entries' | 'sends' | 'waiting' | 'takeOff'> & { readonly reading: () => Promise<unknown>; readonly at: readonly string[] }
+export type ScenePagesRoom = Omit<PagesRoom, 'writes' | 'others' | 'fixed' | 'hear' | 'reads' | 'kept' | 'picture' | 'watch' | 'entries' | 'sends' | 'waiting' | 'takeOff'> & { readonly reading: () => Promise<unknown>; readonly at: readonly string[] }
 
 export interface ScenePages {
   /** Whether a surface this size shows the pages rather than the room. */
@@ -193,11 +193,8 @@ export const scenePages: ScenePages = {
       waiting: room.at.length && !journalReadsOnly() ? waiting(room.at) : undefined,
       writes: !journalDoorRefuses('write'),
       others: others(room.at),
-      hear: async typed => {
-        const read = await reader
-        const locale = sceneService<{ locale?: string }>('@hypercomb.social/I18n')?.locale || 'en'
-        return read ? read(typed, room.words(), room.things(), locale) : null
-      },
+      reads: async () => (await reader)?.by() ?? '',
+      hear: async (typed, asks, words, asked) => (await reader)?.read(typed, words, room.things(), asks, asked) ?? null,
     })
   },
 

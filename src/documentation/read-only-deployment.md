@@ -149,12 +149,15 @@ before. In your hive the same checks run, but nothing you keep is ever cut.
 | `bc.cards` | Your own cards: `{id, card, mark}`. `id` is `c<n>`; `card` holds only a card's own fields; `mark` is 64 number pairs, or nothing | 16 |
 | `bc.current`, `bc.default` | An id in `bc.cards` (`bc.default` may also be `site`, or empty) | — |
 | `bc.hyperdex` | The people you keep. `id` is `d<n>`; a note of where you met, at most 300 characters; then either a card received as a link, or an address with the versions you took (`sig`, `data`, `at`, `publishedAt`) | 500 people, 16 versions each |
+| `bc.groups` | Groups of the people you keep: `{id, name, of, at}`. `id` is `g<n>`; `name` at most 40 characters; `of` holds ids of people and of your own cards; `at` is the one last open | 64 groups |
+| `bc.group` | The active group: an id in `bc.groups`, or empty for everyone | — |
 | `bc.sigs` | A card's text by its SHA-256: a card, at most 65,536 characters, checked against its name on every load | — |
 | `bc.next` | The last id given out in each list, so an id is never given twice | — |
 | `bc.entrance`, `bc.entranceFor`, `bc.shake`, `bc.howto` | The page's own settings: fixed words, or `true` / `false` | — |
 
 Never kept on a card door: `bc.base` (the share address is the domain itself),
-`bc.ring` (an edit in progress ends with the page) and `bc.chooser`. Times are
+`bc.ring` (an edit in progress ends with the page), `bc.chooser`, and `bc.hear`
+(whether a model may read what is typed: only your own hive has one). Times are
 kept to the day and ids count up, so nothing kept says more about you than
 what you put on a card. The current version of each card you keep is held
 against its head again on every load; a version its head does not carry is

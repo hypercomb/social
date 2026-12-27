@@ -45,15 +45,26 @@ describe('standingOf', () => {
 })
 
 describe('what a model may write', () => {
-  it('names the parts there are', () => expect(askedWords(PARTS, 'fr')).toContain('Strength, Flavour'))
+  it('names the parts there are', () => expect(askedWords(PARTS)).toContain('Strength, Flavour'))
+  it('asks for no question of its own: the chat asks the next, with its answers under it', () => expect(askedWords(PARTS)).not.toContain('"ask"'))
   it('takes answers only for parts the room has, as plain words', () => {
     const heard = heardFrom('Sure: {"name":"Robusto: x","parts":{"Strength":["Full, Flavour: tar"],"Admin":["y"],"saveur":"cedar"},"story":"Good night.","ask":"Then?"}', PARTS)
     expect(heard?.name).toBe('Robusto x')
     expect(heard?.parts.map(one => [one.thing.name, one.answers])).toEqual([['strength', ['Full Flavour tar']], ['flavour', ['cedar']]])
-    expect(heard?.ask).toBe('Then?')
+    expect(heard?.story).toBe('Good night.')
+    expect(heard, 'a question of its own is dropped').not.toHaveProperty('ask')
   })
   it('is null for anything that is not an answer', () => {
     expect(heardFrom('I cannot', PARTS)).toBeNull()
+    // An ask is one of those it was given, and only where nothing was told.
+    const asks = [{ name: 'app', label: 'Use the app instead' }]
+    expect(askedWords(PARTS, asks)).toContain('- app: Use the app instead')
+    expect(askedWords(PARTS)).not.toContain('"do"')
+    expect(heardFrom('{"do":"app"}', PARTS, asks)?.does).toBe('app')
+    expect(heardFrom('{"do":"constructor"}', PARTS, asks)?.does).toBeUndefined()
+    const both = heardFrom('{"do":"app","story":"It rained."}', PARTS, asks)
+    expect(both?.does).toBeUndefined()
+    expect(both?.story).toBe('It rained.')
     expect(heardFrom('{broken}', PARTS)).toBeNull()
   })
 })

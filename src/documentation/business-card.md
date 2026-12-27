@@ -138,7 +138,10 @@ whole social layer of the card is that one act, seen from four sides.
    holds it against your signed index (the index must name that head and bind
    that address to your lineage), and when the head is newer than the version
    they hold, their row says **Update**. They choose Upgrade or Skip, and
-   nothing changes until they do; an older head is never offered. You never
+   nothing changes until they do; an older head is never offered. In the
+   chat, "See who has a newer card" names them, and a press opens that
+   person's row in the list on Upgrade and Skip, whichever group is active.
+   You never
    push, and you never learn who follows you: a host sees only anonymous
    reads, and keeping a follower list would be tracking.
 4. **You send someone a contact.** You hand them another person's address,
@@ -161,7 +164,12 @@ own. They make it on their own device, in the card page at someone else's
 address, and that address becomes their silo:
 
 - **Kept on their device, under that domain.** Their card and their Hyperdex
-  live in their browser's storage for that domain, and nowhere else.
+  live in their browser's storage for that domain, and nowhere else. When
+  that storage has no room left the page says so, "This browser has no room
+  left. What you add now is gone when you close the page", once each time the
+  room runs out. While something is still unkept, a chat first opened begins
+  with "This page forgets what you add when you close it." What could not be
+  kept is held by the page, and kept as soon as anything fits again.
 - **Shared with the people around them.** They can swap cards with the
   domain's owner, keep the contacts people send them, and add contacts by
   address, a domain that points at a person.
@@ -340,6 +348,12 @@ The card page opens on a phone as a directory of people
 ([using-a-creation.md](using-a-creation.md), "On a phone, the root is people"):
 the default card at the top, then your own cards and the site's card, then
 everyone in your Hyperdex, then "Create your own card" until you have one.
+Every card you made here has a row of its own, also two with the same name and
+email, and cards brought from a file keep that: two of the file's cards are
+never folded into one. A card here that was changed since the file was saved
+stands for the file's card nearest to it, so the other one still comes and the
+file's groups stay with the right cards. The site's card, and a copy of your
+card kept from a link, still show as that card's one row.
 Each row is the card made small, its name and title. Pulling up from the
 bottom of a card shrinks it into its row; past halfway it finishes on its own.
 Tapping a row grows it back into the card. The search sits at the top of the
@@ -352,6 +366,109 @@ a spin past the side you meant.
 Someone using another person's card site can make their own card the default
 there, and carry their cards and Hyperdex to another address in a file until
 they have a host of their own.
+
+### Chat and Info
+
+*jwize, 2026-12-24:* "Chat / Info"; "no group interface in the business cards
+only from the chat we can definitely show click options"; "click the Info link
+which shows your card".
+
+Two tabs stand at the top of the page. **Info** is the card, and the list
+behind it. **Chat** is where anything can be asked for: the same chat the cigar
+journal has ([interview.md](interview.md)). It opens on five common things and
+"List all options", and all of it may be typed instead: "find Ada", "make a
+group Makers with Ada and Ben", "call Ben", "change my title to Captain".
+
+What is typed is tried in this order: a line on offer, the question that is
+open, an option by its label or one of its everyday wordings ("who do I know at
+Northwind", "show my groups", "back up my cards"), your own card ("change my
+title to Captain", "title: Captain", "remove my phone number"), a group or a
+person by name, a card's address, and last a model where there is one. A free
+answer, such as where you met somebody, is never taken for a wish unless it is
+an option said whole or names a person or a group.
+
+- **Somebody is acted on only by a name they have.** "I met Ann" writes
+  nothing on Hannah's card; it says nobody here is called Ann. Two people with
+  one name are asked about. "Me" is your own card, and "her" is nobody.
+- **Removing, calling and writing wait for a press, or a typed yes.** "Keep
+  her" or "remove Ben", typed at "Remove Ben Okafor?", press those lines. A
+  line is pressed only by words of its own: "remove the group", typed at that
+  question, is about a group and removes nobody. Said in short with "the", a
+  line is still its line: "open the card" after Ada was found opens hers, and
+  "open the group" opens the group that was just made.
+- **"This group", "the group" and "my group"** are the active group, or the
+  only one. With neither, the chat asks which. "A group" and "a new group"
+  point at none, so they ask which as well. A group that really has the name
+  comes first: "rename the to do list to Chores" renames The to do list.
+- **"All"** answers what is asked: at "Which group?" it is everyone again, and
+  a group half made keeps its people. With nothing asked it lists the options.
+- **"None", "remove it" or "take it off"** to a question about your card takes
+  that line off, with Undo. "Skip" leaves it as it is, and "yes" asks again. A
+  card keeps its name whatever is said. Your own card is deleted where it is
+  edited, never from the chat. "Nothing", "done" or "skip" at "What would you
+  like to change?" leaves the card as it was.
+- **A question left open is drawn afresh** when you come back to it: who is
+  kept, which group is active and what your card says are read again, and a
+  change made here never goes over an edit that waits on the card itself.
+- **A wish nobody can be asked for is not listed.** With no phone number on
+  any card, "Call someone" is not among the options, and "call Ada" says she
+  has none.
+- **What is asked to be shown may be the app's.** "Show settings", "show help"
+  and "what is my code" do that option. "What is this" gets the honest "I do
+  not know that one" and the short list, never a search for somebody called
+  "this".
+- **What a model put on a new card is said before the next question.** "Name:
+  Sam. Email: sam@example.com. What is your title?" Nothing it read into a
+  sentence goes on a card unseen.
+- **AI reading is switched on by its own words, said whole.** "Turn on the AI"
+  does it. A sentence that only begins so, "let AI read Ada's card", is asked
+  about first, and nothing is sent until the line is pressed.
+- **A card kept by its address opens when it has been read**, unless by then a
+  card is being edited, or the chat is showing with a question open or a
+  sentence half typed. Then it is only said, once, "Added to your Hyperdex",
+  and the card waits in the list.
+- **A read that ends after the page is gone keeps nobody.** In the hive,
+  leaving the card page while an address is read lets the read go. Ask for the
+  address again. A page that is gone writes nothing, draws nothing, shows no
+  scene and says nothing: what the page that is up has kept or removed stays
+  so, an upgrade pressed as the page left is offered again, and a mark half
+  drawn chooses no card.
+- **Somebody removed while a question about them is open is left alone.** The
+  place they were met is not noted, and they are put in no group.
+
+Info goes back to the card that was open, else to your own card, else to the
+list. The tabs are away while a card is edited.
+
+### Groups
+
+A group is a name and the people in it. Groups are made, filled, renamed and
+removed **only in the chat**. A place you met several people, or a company
+several work for, is offered as a group ready made.
+
+- **One group is active, or none.** None is everyone, and is the default. The
+  active group stays until it is changed, on this device.
+- **On an open card, left and right** go to the next person in the active
+  group, round and round. **Up and down** go to the next group; everyone is one
+  of the places in that round. The arrow keys do the same.
+- **The list is not swiped.** It scrolls as always, and pulling up from the
+  bottom of a card still opens it. With a group active it shows that group's
+  people, in the order a swipe goes, with "Show everyone" under them. A search
+  still finds everyone.
+- **A group opens on the card last open in it**, else on its first (*jwize:*
+  "the first or last active card will be selected when the group is
+  activated").
+- **The active group shows in the card's frame**: its name, and a small hexagon
+  for each person with the one you are at lit. More than nine say "4 of 12".
+  Pressing it lists the groups in the chat. With everyone there is nothing at
+  all.
+- **With no groups nothing changes**: a drag turns the card over as it always
+  did. In a group, where a sideways swipe is the next person, the icon at the
+  card's corner turns it.
+- A group with nobody left in it is passed by. Removing a person takes them out
+  of every group. Groups travel in the file with your cards and Hyperdex.
+
+A group leaves the device only in a file you save yourself, and nobody is told
+they are in one.
 
 ### Editing a card in place
 
@@ -411,7 +528,10 @@ on the item … an expanded rectangle with the flag and any other options
 needed", and "don't make them up yet if you don't know".
 
 - **Hold a row** (or tap its ⋯) and it opens in place into a larger rectangle
-  with its options. The options are only what was asked for, or what the page
+  with its options, one to a line, and the list moves just far enough to show
+  all of them. A tap in the first moment after a row opens presses no option,
+  so the second tap of a double tap never lands on the one that moved under
+  the finger. The options are only what was asked for, or what the page
   already does for that kind of row:
   - every row: call, if the card has a phone, and its own entrance flag;
   - your own card: edit and make first;
@@ -424,12 +544,74 @@ needed", and "don't make them up yet if you don't know".
   the way a card collapses into its row. While manage is on, a tap opens any
   row instead of its card. The toggle and the list take the theme's second
   accent (red, not gold), so the mode is never mistaken for the ordinary list.
-  It stays on until the toggle is turned off. The toggle is the only way in:
+  It stays on until the toggle is turned off or the page is left: shown again,
+  the list is ordinary and the toggle is off. The toggle is the only way in:
   the search keeps its own long-press (paste).
 - **The defaults are toggles**: one tap moves a default to its next state, with
   no second level (*jwize:* "just click to change the state instantly"). There
   are two defaults, the only settings that exist: the card entrance, and shake
   to show your card.
+
+### How the page looks
+
+The card is the picture. The page around it is cold, flat and exact, and stays
+out of the card's way:
+
+- the ground is near black, and behind the list the card's own scene sinks
+  into shadow;
+- a row is a flat cell one shade above the ground with a faint hairline, never
+  a frame in the first accent. An open row has a firmer hairline and a
+  shadow, and its options run down it one to a line, each icon under the
+  row's icon and each word under its name;
+- a line of the how-to and a card offered on the scribble pad are that same
+  cell. Past four and a half of them the pad's cards scroll, so the pad stays
+  free to draw on;
+- corners are 2 pixels on a button or a field, 3 on a row or a cell, 4 on
+  something that floats (a sheet, a toast, the editing bars), and square on a
+  line of words;
+- nothing glows, nothing is a pill, and no line is dashed;
+- the two words, the search and the dock sit on the same frosted glass. Over
+  the list the two words and the search are one sheet, and its edge is the
+  hairline under the search. Where a browser cannot blur, the glass turns
+  nearly solid;
+- what you can do is written as words, one to a line: a row's options, and in
+  a person's details Nudge, Show card, Save to phone contacts, Pass it on and
+  Remove, and under an older version Use this and Forget. Only a form's own
+  last step is a filled or framed button (Done while editing, Open under a
+  pasted link, Send in the chat), and the one thing to do with a card you
+  received (Add to my Hyperdex). Back, beside Done, is a word on the glass;
+- a press is answered in the page's own colours, never by the browser's tap
+  flash, and what a pointer lights when it passes over is lit only where
+  there is a pointer.
+
+The theme of the page's own card sets the page's two accents (`chrome` in
+`themes.json`). The first is spent only on what is yours (your own cards) and
+on what can be pressed: icons, the words you can press (in a person's
+details, "Create your own card"), the main option in the chat, Send while the
+box holds words, and the short rule under the open tab. A setting's value and
+the word Update on a row wear it too. Other people's names are plain ink. The
+second accent is manage mode's: its icon takes a tint and one hard rule, and
+each row a faint hairline in it, firmer on the row that is open. A setting says what it is set
+to in plain words at the end of its row. The line you draw on the scribble pad
+is the first accent, thin, with no glow.
+
+The chat wears the same look: your own words are a quiet block at the far
+side, each option is one line that lifts under a pointer or a finger and
+points on, and a line you have ticked stays in ink with a light tick in the
+accent. Only this page's chat wears it (`card-chat.look.ts`); the journal
+keeps its own look through the same shared styles.
+
+A message that comes up for a moment is as wide as its words and sits clear of
+the dock, and of the chat's box at its resting height. With a high contrast setting on, what was
+drawn only as a ground (the rule under the open tab, manage mode's icon, the
+pull handles) takes a system colour so it is still seen.
+
+In the hive the page's styles are scoped to its tile
+(`cell-page-css-scope.ts`). That scoper used to take an at-rule for a selector
+when a comment stood before it, and the browser then dropped the rule. It now
+knows the rule past the comment, but a hive on an earlier revision still runs
+the old one. So no comment in `page.css` stands before an at-rule, and
+`build.spec.ts` holds the built page to it.
 
 ### The entrance
 
@@ -487,11 +669,13 @@ useful on day one, so it is the creation the concept is explained with:
 | The list as the root on a phone; pull a card up into its row, tap a row to grow it; the search always at the top; the dock | built in the card page |
 | Editing a card in place: select, type, drag, size, align and change the template on the card; default elements drawn faint; the ring until Done | built in the card page. The ring lives in the browser at that address, not yet in the hive's clipboard pool |
 | Each template naming its own default elements | not built. Every template offers the business card's |
-| A row held: call on the left, the rectangle of options, the card's own entrance flag | built in the card page. The per-card flag lives in the browser, keyed by the card's name and first way to reach it. Editing your own card carries the flag over; a held card that arrives again under a new name starts without one |
+| A row held: call on the left, the rectangle of options, the card's own entrance flag | built in the card page. The per-card flag lives in the browser, keyed by the card's name and first way to reach it. Two cards of your own that share both have a row each and share the one flag. Editing your own card carries the flag over; a held card that arrives again under a new name starts without one |
 | Manage: the toggle at the dock's corner, the defaults full screen collapsing into the list, toggles that change on one tap, the red accent | built in the card page |
 | Card options from the editor, and coming back to the edit from its row | built in the card page |
 | The entrance rule (starts, always, never; the link's flag; reduce motion) | built in the card page |
 | Making yourself the default on someone's card site; carrying cards and Hyperdex in a file | built in the card page |
+| Chat and Info; groups made in the chat; swiping through the people of a group and through the groups | built in the card page (`scripts/business-card/`), 2026-12-24. Not yet on any tile: the cards that are served still wear the page from before |
+| The page's source in the repo, put together by a build | built (`scripts/business-card/build.mjs`). The hive's own copy of the page is still one document per tile |
 | Staying on the page version you use when the site publishes a newer one | not built ([using-a-creation.md](using-a-creation.md)) |
 | Gestures and choosers as drone modules | design — the page carries a registry; nothing is a bee yet |
 | The Hyperdex as a collection in the hive, synced across the participant's devices | design — a private `/hyperdex` collection of link tiles. The pieces are built: collections, link tiles, and the confirm step (`link:intake`). Nothing yet writes a scanned or pasted card address into it. |

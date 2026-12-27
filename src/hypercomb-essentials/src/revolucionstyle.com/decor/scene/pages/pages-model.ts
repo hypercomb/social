@@ -16,6 +16,8 @@
 // part is the line `Part: answer, answer` (kit/decor.ts `writeAspect`), read
 // and written by the same rule everywhere.
 
+import { answerObject, plainWords, type InterviewOption } from '../../../../interview/interview-options.js'
+
 const fold = (text: string): string => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
 
 const PART = /^\s*([^:：]{1,28})[:：]\s*(.*)$/
@@ -116,38 +118,38 @@ export function standingOf(kept: unknown): PagesStanding {
 // ── the chat's model, where the participant has one ───────────────────
 
 /** What a model is told: the parts there are, and to answer as JSON only. */
-export function askedWords(parts: readonly PagePart[], language: string): string {
+export function askedWords(parts: readonly PagePart[], asks: readonly InterviewOption[] = []): string {
   const named = parts.filter(one => !one.names).map(one => one.ways[0]).join(', ')
   return [
     'You interview someone about a cigar they smoked, to fill in their journal page.',
     `The page has these parts: ${named}.`,
     'Read what they say and take from it only what they said. Never invent an answer.',
     'Answer with one JSON object and nothing else:',
-    '{"name": "what the cigar is called, or empty", "parts": {"<part, exactly as listed>": ["short answer"]}, "story": "anything else worth keeping, in their own words, or empty", "ask": "one short, warm follow-up question"}',
-    `Write "ask" in this language: ${language}.`,
+    '{"name": "what the cigar is called, or empty", "parts": {"<part, exactly as listed>": ["short answer"]}, "story": "anything else worth keeping, in their own words, or empty"}',
+    ...(asks.length ? [
+      'They may instead be asking the app to do one of these:',
+      ...asks.map(one => `- ${one.name}: ${one.means ?? one.label}`),
+      'Only when they ask for that and tell nothing about the cigar, answer {"do": "<its name, exactly as listed>"} and nothing else.',
+    ] : []),
   ].join('\n')
 }
 
 export interface Heard {
+  /** One of the things they could ask for, by its name; then nothing else was heard. */
+  readonly does?: string
   readonly name: string
   readonly parts: readonly { readonly thing: PagePart; readonly answers: readonly string[] }[]
   readonly story: string
-  readonly ask: string
 }
 
-const plain = (value: unknown, most: number): string =>
-  typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, most) : ''
-
 /** Plain text without the marks that would open something else on the page. */
-const spoken = (value: unknown, most: number, marks: RegExp): string => plain(plain(value, most).replace(marks, ' '), most)
+const spoken = (value: unknown, most: number, marks: RegExp): string => plainWords(plainWords(value, most).replace(marks, ' '), most)
 
 /** What a model's answer may write: words only, only for parts the room has.
  *  Null where it did not answer as asked. */
-export function heardFrom(answer: string, parts: readonly PagePart[]): Heard | null {
-  const from = answer.indexOf('{'), to = answer.lastIndexOf('}')
-  if (from < 0 || to <= from) return null
-  let doc: Record<string, unknown>
-  try { doc = JSON.parse(answer.slice(from, to + 1)) as Record<string, unknown> } catch { return null }
+export function heardFrom(answer: string, parts: readonly PagePart[], asks: readonly InterviewOption[] = []): Heard | null {
+  const doc = answerObject(answer)
+  if (!doc) return null
   const said = doc['parts'] && typeof doc['parts'] === 'object' && !Array.isArray(doc['parts']) ? doc['parts'] as Record<string, unknown> : {}
   const heard: { thing: PagePart; answers: string[] }[] = []
   for (const [part, values] of Object.entries(said)) {
@@ -157,7 +159,10 @@ export function heardFrom(answer: string, parts: readonly PagePart[]): Heard | n
     const answers = (Array.isArray(values) ? values : [values]).map(one => spoken(one, 60, /[,，、:：]/g)).filter(Boolean).slice(0, 8)
     if (answers.length) heard.push({ thing, answers })
   }
-  return { name: spoken(doc['name'], 80, /[:：]/g), parts: heard, story: plain(doc['story'], 1200), ask: plain(doc['ask'], 240) }
+  const name = spoken(doc['name'], 80, /[:：]/g), story = plainWords(doc['story'], 1200)
+  // Anything told is kept: only words that tell nothing are an ask.
+  const does = name || story || heard.length ? undefined : asks.find(one => one.name === doc['do'])?.name
+  return { ...(does ? { does } : {}), name, parts: heard, story }
 }
 
 /** The page with a paragraph added at its end, apart from what is there. */

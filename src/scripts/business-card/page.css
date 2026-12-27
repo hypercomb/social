@@ -1,0 +1,321 @@
+
+/* THE LOOK. Cold, flat and exact: a near-black ground, cells one shade above it, hairlines where frames used to
+   be, corners of two to four pixels, and nothing that glows. A card's theme sets the two accents (--gold-hi and
+   --red). The page spends them on what is yours and what can be pressed; other people's names are plain ink. */
+:root{
+  color-scheme:dark;
+  --bg:#07080a; --glass:rgba(16,17,21,.92); --glass-hi:rgba(24,25,30,.94); --ink:#f1f2f4; --muted:#a6aab2; --line:rgba(255,255,255,.09);
+  --bar:calc(3.25rem + env(safe-area-inset-top));
+  --red:#ff1f35; --red-rgb:255,31,53; --gold:#f2b63e; --gold-hi:#f6c453; --gold-rgb:242,182,62;
+  /* the page's own, which no theme sets */
+  --cell:rgba(18,19,23,.92); --lift:rgba(255,255,255,.06); --lift-hi:rgba(255,255,255,.1); --line-firm:rgba(255,255,255,.17);
+  --frost:rgba(7,8,10,.78); --on-accent:#0b0c0e; --shade:0 16px 40px rgba(0,0,0,.55);
+  --r-control:2px; --r-card:3px; --r-float:4px; --quick:.14s; --ease:cubic-bezier(.2,.7,.2,1);
+  --face:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;color:var(--ink);font:400 16px/1.45 var(--face);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+html{-webkit-tap-highlight-color:transparent   /* a press is answered by the rules below, never by the browser tap flash */}
+@supports (-webkit-touch-callout:none){html{-webkit-text-size-adjust:100%}}   /* an iPhone on its side keeps the type its size */
+html,body{background:#000}   /* nothing but black until the animation starts */
+html.card-open,html.pad-open,html.chat-on{overflow:hidden}
+::selection{background:rgba(var(--gold-rgb),.24)}
+*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+:focus-visible{outline:2px solid var(--gold-hi);outline-offset:2px}
+/* the card's world, live behind everything */
+#stageHost{position:fixed;top:0;bottom:0;left:var(--hc-inset-left,0px);right:var(--hc-inset-right,0px);z-index:0}
+#stageHost{opacity:0;transition:opacity .5s ease}   /* the scene stays out of sight until its animation starts, then rises out of the black */
+html.scene-live #stageHost{opacity:1}
+#stageHost three-d-stage{display:block;position:absolute;inset:0;width:100%;height:100%}
+/* behind the Hyperdex the scene sinks into shadow: a dark veil, deepest at the edges, lifted away when the card comes up */
+#stageHost::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:1;transition:opacity .6s ease;
+  background:radial-gradient(ellipse 70% 60% at 50% 45%,rgba(4,5,6,.78) 0%,rgba(4,5,6,.84) 60%,rgba(3,3,4,.94) 100%)}
+html.card-open #stageHost::after{opacity:0}
+main{position:relative;z-index:1;max-width:520px;margin:0 auto;padding:var(--bar) 16px calc(96px + env(safe-area-inset-bottom))}
+h2{font-size:.6875rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:2px 0 12px;font-weight:600;display:flex;align-items:center;gap:10px}
+button{font:inherit;cursor:pointer;color:inherit}
+.btn{display:inline-flex;align-items:center;gap:7px;min-height:2.5rem;border:1px solid var(--line-firm);background:var(--lift);color:var(--ink);border-radius:var(--r-control);padding:8px 14px;font-size:.9375rem;font-weight:500;transition:background var(--quick) var(--ease),border-color var(--quick) var(--ease),color var(--quick) var(--ease)}
+.btn:focus-visible{background:var(--lift-hi);border-color:rgba(var(--gold-rgb),.6)}
+.btn:active{background:var(--lift-hi)}
+@media (hover:hover){.btn:hover{background:var(--lift-hi);border-color:rgba(var(--gold-rgb),.6)}}
+.btn.small{min-height:2.75rem;padding:6px 14px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.hidden{display:none!important}
+.banner{margin:0 0 6px;padding:8px 0;font-size:.9375rem;color:var(--muted)}   /* a note, not a thing to press: plain words */
+label{display:block;font-size:.8125rem;letter-spacing:.02em;color:var(--muted);margin:12px 0 4px}
+input,textarea,select{width:100%;font:inherit;color:var(--ink);background:var(--lift);border:1px solid transparent;border-radius:var(--r-control);padding:10px 12px;transition:background var(--quick) var(--ease),border-color var(--quick) var(--ease)}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:.8}
+input:focus,textarea:focus{outline:none;background:var(--lift-hi);border-color:rgba(var(--gold-rgb),.65)}
+
+/* THE LIST — the root of the app on a phone: people first, the default card at the top. Each row is the card
+   itself made small (name and title), so pulling a card down lands it exactly on its row. */
+.mini{position:relative;scroll-margin:calc(var(--bar) + 4.5rem) 0 calc(4.5rem + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;height:68px;padding:0 6px 0 18px;margin:0 0 6px;border-radius:var(--r-card);cursor:pointer;
+  background:var(--cell);border:1px solid rgba(255,255,255,.07);transition:background var(--quick) var(--ease),border-color var(--quick) var(--ease)}
+@media (hover:hover){.mini:hover{background:rgba(26,27,32,.94);border-color:var(--line-firm)}}
+.mini:active:not(:has(button:active)){background:rgba(26,27,32,.94)}   /* held: the row answers the finger */
+.mini:focus-visible{outline-offset:-2px}
+.mini .who{flex:1;min-width:0}
+.mini b{display:block;color:var(--ink);font-weight:600;font-size:1.0625rem;letter-spacing:-.005em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini small{display:block;color:var(--muted);font-size:.8125rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini.me-add b,.mini.create b,.mini.howto-row b{color:var(--gold-hi)}   /* what you can do here */
+.mini:has(.act) b,.mini:has(small .ed) b{color:var(--gold-hi)}   /* yours. Its own rule: a browser that does not know :has() drops this one only */
+.mini .more{flex:none;border:none;background:none;color:var(--muted);width:44px;height:44px;font-size:1.25rem;letter-spacing:1px;border-radius:var(--r-control);transition:color var(--quick) var(--ease),background var(--quick) var(--ease)}
+.mini .more:focus-visible,.mini.open .more{color:var(--ink)}
+@media (hover:hover){.mini .more:hover{color:var(--ink)}}
+.mini.create{justify-content:center}
+.mini.create b{font-size:.9375rem}
+.mini.flash{animation:miniFlash .9s var(--ease)}
+@keyframes miniFlash{from{border-color:rgba(255,255,255,.42);background:rgba(36,38,44,.96)}}   /* no end frame: each row settles on its own look */
+/* the search stays under the two words, on frosted glass the rows pass beneath */
+.top{position:sticky;top:var(--bar);z-index:2;display:flex;gap:8px;margin:0 -16px 6px;padding:10px 16px;background:var(--frost);border-bottom:1px solid var(--line);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+@media (max-width:520px){html.dex-on:not(.card-open):not(.chat-on) .tabs{border-bottom-color:transparent}   /* over the list the two words and the search are one sheet of glass: its edge is under the search */}
+@media (min-width:521px){.top{margin-inline:0;padding-inline:0}}   /* on a wide screen the band is as wide as the rows */
+#search{flex:1;min-width:0;margin:0;height:2.75rem;text-overflow:ellipsis;-webkit-appearance:none;appearance:none}
+#search::-webkit-search-decoration{-webkit-appearance:none}
+/* MANAGE: the dock's bottom-right corner; on, the list takes the theme's second accent so the mode is never mistaken */
+.dock .manage{position:absolute;right:max(12px,env(safe-area-inset-right),calc(50% - 244px));bottom:calc(8px + env(safe-area-inset-bottom))}
+@media (max-width:374px){.dock .manage{position:static}}
+.dock .manage[aria-pressed="true"]{background:rgba(var(--red-rgb),.14);color:var(--red);box-shadow:inset 0 -2px 0 var(--red)}   /* a tint and one hard rule, as the open word above has */
+html.managing #search:focus{border-color:rgba(var(--red-rgb),.85)}
+html.managing .mini{border-color:rgba(var(--red-rgb),.22)}
+html.managing .mini .call,html.managing .mini .slot,html.managing .mini .act,html.managing .mini .more,html.managing .opts button svg{color:var(--red)}
+html.managing .mini.open{border-color:rgba(var(--red-rgb),.5)}
+
+.mini .act{flex:none;border:none;background:none;color:var(--gold-hi);width:44px;height:44px;display:grid;place-items:center;border-radius:var(--r-control)}
+.mini .act svg{width:20px;height:20px}
+.mini{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.mini .call,.mini .slot{flex:none;width:40px;height:44px;margin-left:-8px}
+.mini .call{width:44px;margin-left:-10px;margin-right:-2px;border:none;background:none;color:var(--gold-hi);display:grid;place-items:center;border-radius:var(--r-control)}
+.mini .call svg,.mini .slot svg{width:20px;height:20px}
+.mini .slot{display:grid;place-items:center;color:var(--gold-hi)}
+@media (hover:hover){.mini .act:hover,.mini .call:hover,.mini .more:hover{background:var(--lift)}}
+.mini .act:active,.mini .call:active,.mini .more:active{background:var(--lift-hi)}
+/* a setting says what it is set to in plain words at the end of its row */
+.mini .val{flex:none;margin-right:12px;color:var(--gold-hi);font-size:.9375rem;font-weight:600;text-align:end}
+html.managing .mini .val{color:var(--red)}
+#manageSheet .mini{cursor:pointer}
+.mini.setting b{white-space:normal;line-height:1.25}
+.mini small .ed,.mini small .up{font-style:normal;color:var(--gold-hi)}
+.mini small .up{font-weight:600}
+html.managing .mini small .ed{color:var(--red)}
+/* OPEN: a held row (or any row while managing) opens into a larger rectangle with its options, one to a line */
+.mini.open{height:auto;min-height:68px;flex-wrap:wrap;padding-top:12px;padding-bottom:12px;background:rgba(24,25,30,.96);border-color:var(--line-firm);box-shadow:var(--shade)}
+.opts{flex-basis:100%;margin:10px 12px 0 0;border-top:1px solid var(--line)}
+.opts button{display:flex;align-items:center;gap:20px;width:100%;min-height:2.75rem;padding:0 0 0 2px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:var(--ink);font-size:1.0625rem;font-weight:500;line-height:1.3;text-align:start;transition:color var(--quick) var(--ease)}
+.opts button:last-child{border-bottom:0}
+.opts button:focus-visible{outline-offset:-2px}
+.opts button:active{color:var(--gold-hi)}
+html.managing .opts button:active{color:var(--red)}
+@media (hover:hover){.opts button:hover{color:var(--gold-hi)}html.managing .opts button:hover{color:var(--red)}}
+.opts button svg{flex:none;width:20px;height:20px;color:var(--gold-hi)}
+/* THE DEFAULTS, full screen: pulled up, they collapse into the list's first rows */
+#manageView{justify-content:flex-start;align-items:stretch;padding:max(24px,env(safe-area-inset-top)) 16px 0;background:rgba(7,8,10,.97);overflow:hidden}
+#manageView .x{left:auto}
+/* THE HOW-TO: a headline, then a menu down the middle; each section opens on its own and closes again */
+#howtoView{justify-content:flex-start;align-items:stretch;padding:max(24px,env(safe-area-inset-top)) 16px 0;background:rgba(7,8,10,.97);overflow-y:auto}
+#howtoView .x{left:auto}
+#howtoView #howtoPull{position:fixed;left:0;right:0;background:linear-gradient(to top,rgba(7,8,10,.98) 45%,rgba(7,8,10,0))}   /* stays at the bottom while the menu scrolls under it */
+#howtoSheet{width:100%;max-width:420px;margin:52px auto 150px;text-align:center}
+.howto-head{font-size:1.5rem;line-height:1.25;letter-spacing:-.015em;color:var(--ink);font-weight:600;margin:0 0 10px;text-wrap:balance}
+.howto-intro{color:var(--muted);font-size:1rem;line-height:1.5;margin:0 auto 24px;max-width:34ch;text-wrap:pretty}
+.howto-menu{display:flex;flex-direction:column;gap:6px}
+.howto-menu button{display:flex;align-items:center;gap:20px;min-height:56px;padding:0 19px 0 20px;border:1px solid rgba(255,255,255,.07);border-radius:var(--r-card);background:var(--cell);color:var(--ink);font-size:1.0625rem;text-align:start;transition:background var(--quick) var(--ease),border-color var(--quick) var(--ease)}   /* the same cell a row of the list is */
+.howto-menu button:focus-visible{outline-offset:-2px}
+.howto-menu button:active{background:rgba(26,27,32,.94)}
+@media (hover:hover){.howto-menu button:hover{background:rgba(26,27,32,.94);border-color:var(--line-firm)}}
+.howto-menu button svg{width:20px;height:20px;color:var(--gold-hi);flex:none}
+.howto-menu button span{flex:1}
+.howto-menu button::after{content:'';flex:none;width:.4375rem;height:.4375rem;border:solid var(--muted);border-width:.09375rem .09375rem 0 0;transform:rotate(45deg);opacity:.6}
+.howto-menu .setups{margin:16px 0 4px;color:var(--muted);font-size:.6875rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase}
+.howto-end{color:var(--muted);font-size:.9375rem;line-height:1.5;margin:24px auto 0;max-width:34ch;text-wrap:pretty}
+#howtoPop{z-index:52}
+.howto-pop{max-width:420px;text-align:left;position:relative}
+.howto-pop .x{top:8px;right:8px}
+.pop-title{display:flex;align-items:center;gap:10px;font-size:1.25rem;font-weight:600;letter-spacing:-.01em;color:var(--ink);margin:4px 36px 12px 0}
+.pop-title svg{width:22px;height:22px;color:var(--muted);flex:none}
+.pop-body{line-height:1.55;margin:0}
+.pc{display:grid;gap:12px;margin-top:16px}
+.pc h3{font-size:.6875rem;letter-spacing:.14em;text-transform:uppercase;margin:0 0 6px;font-weight:600}
+.pc .pros h3{color:var(--ink)}
+.pc .cons h3{color:var(--muted)}
+.pc ul{margin:0;padding-left:18px}
+.pc li{margin:4px 0;line-height:1.45}
+.mini.howto-row,.mini.me-add,.mini.create{background:none;border-color:var(--line)   /* not a card: a thing you can do */}
+@media (hover:hover){.mini.howto-row:hover,.mini.me-add:hover,.mini.create:hover{background:var(--lift);border-color:var(--line-firm)}}
+div.mini.howto-row:active,div.mini.me-add:active,div.mini.create:active{background:var(--lift)}
+#manageSheet{width:100%;max-width:520px;margin:44px auto 0}
+#manageView .pull,#howtoView .pull{position:absolute;left:22%;right:22%;bottom:0;height:clamp(64px,15vh,130px);touch-action:none;cursor:ns-resize;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;padding-bottom:max(16px,calc(env(safe-area-inset-bottom) + 8px));color:var(--muted);font-size:.8125rem}
+#manageView .pull span,#howtoView .pull span{width:36px;height:3px;border-radius:0;background:rgba(255,255,255,.34)}
+/* IN-PLACE EDITING: the card is its own editor — handles over its own type, a bar along the bottom */
+#editLayer{position:fixed;inset:0;z-index:57;pointer-events:none;touch-action:none}
+#editLayer.on{pointer-events:auto}
+#editLayer .ln{position:fixed;border-radius:var(--r-control);outline:1px solid rgba(var(--gold-rgb),.3);cursor:pointer}
+#editLayer .ln.sel{outline:1px solid var(--gold-hi)}
+#editLayer .ln.ghost{outline:1px solid rgba(var(--gold-rgb),.14)}
+#editLayer .ln.ghost:active{outline-color:rgba(var(--gold-rgb),.7);background:rgba(var(--gold-rgb),.07)}
+@media (hover:hover){#editLayer .ln.ghost:hover{outline-color:rgba(var(--gold-rgb),.7);background:rgba(var(--gold-rgb),.07)}}
+#editLayer .blk{position:fixed;pointer-events:none;border:1px solid var(--gold-hi);border-radius:var(--r-card)}
+#editLayer .tools,#editLayer .bar,#editLayer .menu{position:fixed;display:flex;gap:2px;padding:4px;border-radius:var(--r-float);background:var(--glass-hi);border:1px solid var(--line-firm);box-shadow:var(--shade);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#editLayer .tools{left:50%;transform:translateX(-50%);bottom:calc(max(14px,calc(env(safe-area-inset-bottom) + 8px)) + 58px)}
+#editLayer .bar{left:50%;transform:translateX(-50%);bottom:max(14px,calc(env(safe-area-inset-bottom) + 8px));align-items:center;max-width:calc(100vw - 20px);overflow-x:auto}
+#editLayer button{flex:none;min-width:42px;height:42px;padding:0 8px;border:none;border-radius:var(--r-control);background:none;color:var(--ink);font:inherit;font-size:.875rem;display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
+@media (hover:hover){#editLayer :where(.tools,.bar,.menu) button:hover{background:var(--lift)}}   /* never the two corner words: Done keeps its fill */
+#editLayer button:active,#editLayer button[aria-pressed=true]{background:rgba(var(--gold-rgb),.18);color:var(--gold-hi)}
+#editLayer button svg{width:18px;height:18px}
+#editLayer .corner{position:fixed;top:max(12px,calc(env(safe-area-inset-top) + 6px));height:40px;padding:0 14px;background:var(--glass-hi);border:1px solid var(--line-firm);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#editLayer .corner.left{left:12px;background:var(--frost);border-color:transparent}   /* Back is a word on the same glass as the two words; only Done is solid */
+#editLayer .corner.right{right:12px}
+#editLayer .done{color:var(--on-accent);background:var(--gold-hi);border-color:transparent;font-weight:600}
+#editLayer .bar .tpl{min-width:84px;color:var(--ink)}
+#editLayer .menu{flex-direction:column;right:12px;bottom:calc(max(14px,calc(env(safe-area-inset-bottom) + 8px)) + 58px);min-width:230px}
+#editLayer .menu button{justify-content:flex-start;width:100%;color:var(--ink)}
+#editLayer .inl{position:fixed;margin:0;padding:0 5px;border:none;border-radius:var(--r-control);background:rgba(7,8,10,.97);color:var(--gold-hi);outline:1px solid var(--gold-hi);box-sizing:border-box;font-family:inherit}
+#cardView.editing .ico,#cardView.editing .plate,#cardView.editing .pull,#cardView.editing .keep{display:none!important}
+html.card-open main{visibility:hidden}
+main.peek{visibility:visible!important}
+/* the dock: five things to do, on the same frosted glass as the two words above */
+.dock{position:fixed;left:var(--hc-inset-left,0px);right:var(--hc-inset-right,0px);bottom:0;z-index:20;display:flex;justify-content:center;gap:4px;
+  padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--frost);border-top:1px solid var(--line);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.dock button{width:52px;height:48px;border:none;background:none;color:var(--ink);display:grid;place-items:center;border-radius:var(--r-control);transition:background var(--quick) var(--ease),color var(--quick) var(--ease)}
+.dock button:focus-visible{background:var(--lift);color:var(--gold-hi)}
+@media (hover:hover){.dock button:hover{background:var(--lift);color:var(--gold-hi)}}
+.dock button:active{background:var(--lift-hi)}
+.dock svg{width:24px;height:24px}
+html.card-open .dock{visibility:hidden}
+/* the card is the front door: the Hyperdex and its icons wait, unseen, until you go to them (jwize, 2026-10-11) */
+html:not(.dex-on) main,html:not(.dex-on) .dock{visibility:hidden}
+.dock.peek{visibility:visible!important}
+/* the card on its way to its row, or back: painted as a row is */
+#ghost{position:fixed;z-index:56;pointer-events:none;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-start;
+  background:rgb(18,19,23);border:1px solid rgba(255,255,255,.07)}
+#ghost b{color:var(--ink);font-weight:600;letter-spacing:-.005em;white-space:nowrap;font-size:var(--name,17px);line-height:1.25}
+#ghost small{color:var(--muted);white-space:nowrap;font-size:var(--title,13px);line-height:1.3}
+#ghost.fade{transition:opacity .28s ease;opacity:0!important}
+
+.versions{margin-top:12px}
+.ver{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:.9375rem;color:var(--muted)}
+.empty{color:var(--muted);text-align:center;padding:26px 10px;font-size:.9375rem}
+
+
+/* CHAT / INFO: two words over everything the page is; the card, the list and the chat all start under them */
+.tabs{--tab:min(9rem,calc((100% - 2rem) / 2));position:fixed;top:0;left:var(--hc-inset-left,0px);right:var(--hc-inset-right,0px);z-index:45;height:var(--bar);padding:env(safe-area-inset-top) 1rem 0;display:flex;justify-content:center;transition:opacity .35s ease,border-color .2s ease;
+  background:var(--frost);border-bottom:1px solid var(--line);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.tabs button{flex:0 1 min(9rem,50%);border:0;border-radius:0;background:none;color:var(--muted);font-size:.9375rem;font-weight:600;letter-spacing:.01em;touch-action:manipulation;transition:color var(--quick) var(--ease)}
+.tabs button:active{color:var(--ink)}
+@media (hover:hover){.tabs button:hover{color:var(--ink)}}
+.tabs button[aria-selected="true"]{color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--gold-hi);outline-offset:-4px}
+/* one short rule under the word that is open; it slides to the other */
+.tabs::after{content:'';position:absolute;bottom:-1px;left:calc(50% + var(--tab) / 2 - 1rem);width:2rem;height:2px;background:var(--gold-hi);transition:left .22s var(--ease)}
+html.chat-on .tabs::after{left:calc(50% - var(--tab) / 2 - 1rem)   /* it rests under Info and moves for Chat; no :has(), so no browser shows it under the wrong word */}
+@media (prefers-reduced-motion:reduce){.tabs::after{transition:none}}
+html:not(.card-up):not(.chat-on):not(.dex-on) .tabs,html.card-open:not(.card-up):not(.chat-on) .tabs{opacity:0;pointer-events:none}   /* they come with the card, never before it */
+html:has(#cardView.editing) .tabs{visibility:hidden}
+#chatView{position:fixed;top:0;bottom:0;left:var(--hc-inset-left,0px);right:var(--hc-inset-right,0px);z-index:44;padding-top:var(--bar);padding-bottom:env(safe-area-inset-bottom);display:flex;flex-direction:column;background:var(--bg)}
+html.chat-on main,html.chat-on .dock,html.chat-on #cardView{visibility:hidden}
+
+/* overlays */
+.overlay{position:fixed;top:0;bottom:0;left:var(--hc-inset-left,0px);right:var(--hc-inset-right,0px);z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;
+  background:rgba(5,6,8,.74);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--ink)}
+.overlay .x{position:absolute;z-index:1;top:max(12px,env(safe-area-inset-top));right:12px;width:44px;height:44px;border:none;border-radius:var(--r-control);background:none;color:var(--ink);font-size:1.25rem;display:grid;place-items:center;transition:background var(--quick) var(--ease)}
+.overlay .x:focus-visible{background:var(--lift)}
+@media (hover:hover){.overlay .x:hover{background:var(--lift)}}
+.overlay .x:active{background:var(--lift-hi)}
+.overlay .x svg{width:24px;height:24px}
+.qr{background:#fff;border-radius:var(--r-card);padding:12px;width:min(78vw,340px,calc(100vh - 10.5rem));aspect-ratio:1;box-shadow:var(--shade)}
+.qr svg{width:100%;height:100%;display:block}
+.sheet{background:var(--glass);border:1px solid var(--line);border-radius:var(--r-float);padding:16px;width:min(92vw,460px);max-height:86vh;overflow:auto;color:var(--ink);box-shadow:var(--shade);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.sheet dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:10px 0 0;font-size:.9375rem}
+.sheet dt{font-size:.6875rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);padding-top:4px}
+.sheet dd{margin:0;overflow-wrap:anywhere}
+.sheet a{color:inherit;text-decoration-color:rgba(var(--gold-rgb),.7);text-underline-offset:.2em}
+.sheet dd a{display:inline-block;padding-block:.25rem;margin-block:-.25rem}
+video{width:min(86vw,420px,calc(100vh - 15.5rem));aspect-ratio:1;object-fit:cover;border-radius:var(--r-card);background:#000;border:1px solid var(--line);box-shadow:var(--shade)}
+
+/* the card view: just its two icons, over the live scene */
+#cardView{top:var(--bar);padding:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;z-index:55;display:block;pointer-events:none;outline:none}
+#cardView button{pointer-events:auto}
+/* the two icons sit inside the card, the same distance in from each top corner */
+#cardView .ico{position:absolute;top:calc(var(--iy,30px) - var(--is,34px) / 2);z-index:2;width:var(--is,34px);height:var(--is,34px);padding:0;display:grid;place-items:center;background:none;border:none;color:var(--gold-hi);opacity:.9;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))}
+#cardView .ico:focus-visible,#cardView .ico:active{opacity:1;color:#fff}
+@media (hover:hover){#cardView .ico:hover{opacity:1;color:#fff}}
+#cardView .ico::after{content:'';position:absolute;inset:min(0px,calc((var(--is,34px) - 44px) / 2))}   /* the icon is as small as the card makes it; the finger still gets 44px */
+#cardView .ico,#cardView .pull{transition:opacity .35s ease}
+html:not(.card-up) #cardView .ico{opacity:0;pointer-events:none}   /* the icons wait until the card has landed, never only the backdrop */
+#cardView .ico svg{width:calc(var(--is,34px) * .56);height:calc(var(--is,34px) * .56)}
+#cardView .flip{left:calc(var(--ix,30px) - var(--is,34px) / 2)}
+#cardView .dex{right:calc(var(--ix,30px) - var(--is,34px) / 2)}
+/* the active group, between the two icons: its name, and a hexagon for each of its people */
+#cardView .plate{position:absolute;left:50%;top:var(--iy,30px);transform:translate(-50%,-50%);z-index:2;max-width:calc(100% - 2 * var(--ix,30px) - 1.4 * var(--is,34px));min-height:2.75rem;padding:0 .5rem;border:0;background:none;color:var(--gold-hi);display:grid;place-items:center;transition:opacity .35s ease}
+#cardView .plate b{max-width:100%;padding:.0625rem .5rem;border-radius:var(--r-control);background:rgba(7,8,10,.92);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9375rem;font-weight:600;letter-spacing:.01em;line-height:1.2}
+#cardView .plate small,#cardView .plate span{position:absolute;top:calc(50% + .75rem)}
+#cardView .plate small{font-size:.8125rem;color:var(--muted);line-height:1}
+#cardView .plate span{display:flex;gap:.25rem}
+#cardView .plate i{width:.625rem;height:.55rem;background:rgba(var(--gold-rgb),.35);clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
+#cardView .plate i.on{background:var(--gold-hi)}
+html:not(.card-up) #cardView .plate{opacity:0;pointer-events:none}
+html.card-away #cardView .plate,html.card-away #cardView .ico{opacity:0;transition-duration:.12s}
+/* the same group over the list, and the way back to everyone */
+.list-group{display:flex;gap:.625rem;width:100%;min-height:2.75rem;margin:0 0 .375rem;padding:0;border:0;border-radius:var(--r-control);background:none;color:var(--ink);font-size:1.25rem;font-weight:600;letter-spacing:-.01em;text-align:start;flex-wrap:wrap;align-items:baseline;align-content:center;scroll-margin:calc(var(--bar) + 4.5rem) 0 calc(4.5rem + env(safe-area-inset-bottom))}
+.list-group small{color:var(--muted);font-size:.9375rem;font-weight:400;letter-spacing:0}
+.list-group.quiet{justify-content:center;color:var(--muted);font-size:.9375rem;font-weight:500;letter-spacing:0;transition:color var(--quick) var(--ease)}
+.list-group.quiet:focus-visible,.list-group.quiet:active{color:var(--ink)}
+@media (hover:hover){.list-group.quiet:hover{color:var(--ink)}}
+/* pull up from the bottom: the card shrinks into its row in the list */
+#cardView .pull{position:absolute;left:22%;right:22%;bottom:0;height:clamp(64px,15vh,130px);z-index:1;pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;cursor:ns-resize;
+  display:flex;align-items:flex-end;justify-content:center;padding-bottom:calc(var(--m,16px) + 4px)}
+#cardView .pull span{width:36px;height:3px;border-radius:0;background:rgba(255,255,255,.4);box-shadow:0 1px 2px rgba(0,0,0,.6)}
+html:not(.card-up) #cardView .pull{opacity:0;pointer-events:none}
+#cardView .keep{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--m,16px) + 18px);z-index:2;min-height:2.75rem;background:var(--gold-hi);color:var(--on-accent);
+  border:0;border-radius:var(--r-control);padding:10px 20px;font-size:.9375rem;font-weight:600;white-space:nowrap;box-shadow:var(--shade)}
+.list-group:active{color:var(--gold-hi)}
+#cardView .plate:active{color:#fff}
+#cardView .keep:active{opacity:.85}
+.sheet a:active{text-decoration-color:currentColor}
+#qrView{z-index:58}
+
+/* scribble pad */
+#pad{z-index:60;padding:0;display:block;touch-action:none;background:rgba(5,6,8,.6)}
+#pad canvas{position:absolute;inset:0;width:100%;height:100%}
+#pad .hint{position:absolute;left:0;right:0;top:max(22%,90px);text-align:center;color:var(--ink);font-size:1.0625rem;font-weight:500;pointer-events:none;transition:opacity .2s}
+#pad .pick{position:absolute;left:0;right:0;bottom:max(28px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:stretch;gap:6px;max-width:520px;max-height:min(45%,16.125rem);margin-inline:auto;padding:0 16px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}   /* your own cards, one to a line, as the list shows them; past four and a half the column scrolls and the pad stays free */
+#pad .pick button{flex:none;min-height:3.25rem;padding:0 18px;border:1px solid rgba(255,255,255,.07);border-radius:var(--r-card);background:var(--cell);color:var(--gold-hi);font-size:1.0625rem;font-weight:600;text-align:start;transition:background var(--quick) var(--ease),border-color var(--quick) var(--ease)}
+#pad .pick button:focus-visible{outline-offset:-2px}
+#pad .pick button:active{background:rgba(26,27,32,.94)}
+@media (hover:hover){#pad .pick button:hover{background:rgba(26,27,32,.94);border-color:var(--line-firm)}}
+#pad .x{z-index:2}
+.toast{position:fixed;left:calc(var(--hc-inset-left,0px) + 16px);right:calc(var(--hc-inset-right,0px) + 16px);bottom:calc(5rem + env(safe-area-inset-bottom));width:fit-content;margin-inline:auto;transform:translateY(6px);background:var(--glass-hi);border:1px solid var(--line-firm);color:var(--ink);padding:10px 16px;border-radius:var(--r-float);font-size:.9375rem;line-height:1.4;z-index:70;opacity:0;transition:opacity .2s,transform .2s var(--ease);pointer-events:none;box-shadow:var(--shade);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}   /* as wide as its words, clear of the dock and of the chat box */
+.toast.on{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.toast{transition:opacity .2s;transform:none}}
+
+/* A PERSON'S DETAILS: what you can do with them is words down the sheet, one to a line, edge to edge */
+#contactView .sheet{max-height:min(86vh,calc(100% - 3.5rem - 2 * max(12px,env(safe-area-inset-top))))}   /* never over its own close */
+#contactSheet .row{flex-direction:column;flex-wrap:nowrap;gap:0;margin-inline:-16px}
+#contactSheet .row .btn{justify-content:flex-start;width:100%;min-height:2.75rem;padding:0 16px;border:0;border-top:1px solid var(--line);border-radius:0;background:none;color:var(--gold-hi);font-size:1.0625rem;font-weight:500;text-align:start}
+#contactSheet .row .btn.quiet{color:var(--muted)}
+#contactSheet .row .btn:focus-visible{outline-offset:-2px}
+#contactSheet .row .btn:active{background:var(--lift)}
+#contactSheet .ver .btn:active{color:var(--ink)}
+@media (hover:hover){#contactSheet .row .btn:hover{background:var(--lift)}#contactSheet .ver .btn:hover{color:var(--ink)}}
+#contactSheet .banner{margin-bottom:0;padding:0}
+#contactSheet .banner+.row{margin-top:0!important}   /* the nudge and the rest read as one list */
+#contactSheet .ver{flex-direction:column;align-items:stretch;justify-content:center;gap:0;padding:0;min-height:calc(2.75rem + 1px)}   /* an older version: its date, then Use this and Forget, each on its own line */
+#contactSheet .ver>span:first-child:not(:only-child){padding-block:.6875rem}
+#contactSheet .ver>span+span{display:flex;flex-direction:column}
+#contactSheet .ver .btn{justify-content:flex-start;min-height:2.75rem;padding:0;border:0;background:none;color:var(--gold-hi)}
+#contactSheet .ver .btn.quiet{color:var(--muted)}
+#scanView .sheet{width:min(86vw,420px)   /* as wide as the camera over it */}
+
+@media (max-width:374px){/* SMALL SCREENS: the editing bar keeps its last button on a 360px phone */ #editLayer .bar .tpl{min-width:0;max-width:5.75rem;white-space:normal;line-height:1.15}}
+@media (max-width:341px){#editLayer .bar{gap:0;padding:2px}#editLayer .bar .tpl{max-width:5.125rem;padding:0 4px}}
+
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){/* WHERE THE GLASS CANNOT BLUR it turns nearly solid, so no row shows through the words */ :root{--frost:rgba(7,8,10,.95)}}
+
+@media (forced-colors:active){/* FORCED COLOURS (a high contrast setting): what was drawn only as a ground gets a system colour, so the open word, the mode and the handles are still seen */
+input:focus,textarea:focus{outline:2px solid Highlight;outline-offset:-2px}
+.tabs::after{background:Highlight}
+.dock .manage[aria-pressed="true"],#editLayer button[aria-pressed="true"]{background:Highlight;color:HighlightText}
+#cardView .plate i{background:GrayText}
+#cardView .pull span,#manageView .pull span,#howtoView .pull span,#cardView .plate i.on{background:CanvasText}
+.opts button svg,html.managing .opts button svg,.howto-menu button svg,.pop-title svg{color:inherit}
+}
