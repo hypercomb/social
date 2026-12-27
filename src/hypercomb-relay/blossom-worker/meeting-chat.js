@@ -127,7 +127,7 @@ nav{flex:none}
   {headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; img-src data: blob:; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}})
 }
 
-function client({valid,complete,catalog,template,fits,token},skin){
+function client({valid,longest,complete,catalog,template,fits,token},skin){
  const $=id=>document.getElementById(id)
  const thread=$('thread'),box=document.querySelector('textarea'),footer=document.querySelector('footer')
  const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('')
@@ -164,7 +164,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
  }
  async function api(action,data={}){
    const r=await fetch('/session',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',
-     signal:AbortSignal.timeout(48000),body:JSON.stringify({pass,device,action,conversations:talk?.address&&action!=='ask'?[talk.address]:undefined,...data})})
+     signal:AbortSignal.timeout(75000),body:JSON.stringify({pass,device,action,conversations:talk?.address&&action!=='ask'?[talk.address]:undefined,...data})})
    const result=await r.json()
    if(action==='challenge'&&r.ok)return result
    if(result.identify){
@@ -437,7 +437,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
    for(const word of Object.keys(need.fields)){
      const field=need.fields[word]
      const value=Object.hasOwn(deck.pool,word)?deck.pool[word]:heldValue(field,word)
-     if(valid(field,value))values[word]=value
+     if(valid(field,value,longest(need)))values[word]=value
    }
    return values
  }
@@ -927,7 +927,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
    const result=await api('ask',{model:$('model').value,meaning:need.meaning,current,message:text})
    const supplied=JSON.parse(result.answer)
    let accepted=false
-   for(const field of fields(need))if(!Object.hasOwn(values,field)&&valid(need.fields[field],supplied[field])){
+   for(const field of fields(need))if(!Object.hasOwn(values,field)&&valid(need.fields[field],supplied[field],longest(need))){
      values[field]=supplied[field];accepted=true
    }
    return accepted
@@ -940,7 +940,7 @@ function client({valid,complete,catalog,template,fits,token},skin){
    finally{if(mine){busy=false;$('busy').hidden=true;status()}}
    if(draft?.need===need)askNext()
  }
- const missing=()=>fields(draft.need).find(k=>!valid(draft.need.fields[k],draft.values[k]))
+ const missing=()=>fields(draft.need).find(k=>!valid(draft.need.fields[k],draft.values[k],longest(draft.need)))
  function begin(need,echo=true){
    const text=told;told=''
    mode(false)
@@ -1142,8 +1142,9 @@ function client({valid,complete,catalog,template,fits,token},skin){
      }catch{say('AI is unavailable. I’ll use your answer for this question only.')}
    }
    // A long answer that does not fit goes back in the box, never away.
-   if(rule.text&&!valid(rule,v)){box.value=text;resize()}
-   if(!valid(rule,v))return say(rule.choices?'Type one of these answers or select it from the list. '+rule.choices.join(' · '):rule.text?'Please keep your answer to 500 characters.':'Please check the format. '+lastPrompt)
+   const most=longest(need)
+   if(rule.text&&!valid(rule,v,most)){box.value=text;resize()}
+   if(!valid(rule,v,most))return say(rule.choices?'Type one of these answers or select it from the list. '+rule.choices.join(' · '):rule.text?'Please keep your answer to '+most.toLocaleString()+' characters.':'Please check the format. '+lastPrompt)
    if(rule.choices)thread.querySelectorAll('.pick').forEach(n=>n.remove())
    values[k]=v;askNext()
  }
