@@ -430,6 +430,16 @@ class Member implements DecorInstance {
     return this.#made ? this.#made.acts : []
   }
 
+  /** Where a viewer may be turned to on the artifact. A stand-in has no places: the whole of it is shown. */
+  get places(): DecorInstance['places'] {
+    return this.#made?.places
+  }
+
+  /** The artifact's own measure, where it tells one (a thing with a length: where its head is, where it ends, how thick it is), read as it stands now. A frame that lays it by its measure (the journal screen's viewport, scene/pages/pages-through.ts) reads it here as it would off the artifact itself. A stand-in tells none, nor does an artifact that has none. */
+  get measure(): unknown {
+    return (this.#made as { readonly measure?: unknown } | null | undefined)?.measure
+  }
+
   // ── what a frame tells it ────────────────────────────────────────────
 
   update(seconds: number, time: number): void {

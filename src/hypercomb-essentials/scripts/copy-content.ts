@@ -30,6 +30,7 @@ import { LEGACY_BUILD_DIRECTORIES, LEGACY_DIRECTORIES } from '../../hypercomb-co
 import { TRANSFER_PACKS_MEANING } from '../../hypercomb-runtime/src/transfer-pack.js'
 import { TYPESCRIPT_STAGING } from './typescript-atoms.js'
 import { shipTypescript, typescriptShipLines } from './typescript-ship.js'
+import { feedShipped, shippedNow, type ShippedFeed, type ShippedManifest, type ShippedSource } from './shipped-files.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -179,6 +180,42 @@ const backfillFrom = (sources: string[], name: string, targetDir: string): boole
     return true
   }
   return false
+}
+
+/**
+ * THE SHIPPED FILES (shipped-files.ts): pictures the package's code names by
+ * signature and asks for one at a time, of the page's own origin
+ * (`content/<sig>`) and of no other host. No package names them, so no
+ * install carries them, dist does not hold them and retention does not know
+ * them: left to the mirror alone, a shell that is not the dev shell had none
+ * of them (239 pictures, 0 carried), and one put there by hand was removed
+ * as stale by the next build.
+ *
+ * So their signatures are held in `keep` before any target is mirrored, and
+ * the step this returns puts each file in a target under its signature once
+ * that target has been mirrored. It never removes a file and it cannot stop
+ * a ship: with the files unreadable it keeps nothing and carries nothing,
+ * and says so.
+ */
+export const carryShipped = (
+  keep: Set<string>,
+  read: () => { sources: readonly ShippedSource[]; manifest: ShippedManifest } = shippedNow,
+): ((targetDir: string) => ShippedFeed | null) => {
+  let shipped: { sources: readonly ShippedSource[]; manifest: ShippedManifest } | null = null
+  try {
+    shipped = read()
+    for (const row of Object.values(shipped.manifest.files)) keep.add(row.sig)
+  } catch (error) {
+    console.log(`[copy-content] shipped files — not carried (${error instanceof Error ? error.message : String(error)}); the package ships as before`)
+  }
+  return targetDir => {
+    if (!shipped || !Object.keys(shipped.manifest.files).length) return null
+    try {
+      return feedShipped(shipped.manifest, shipped.sources, targetDir)
+    } catch (error) {
+      return { copied: 0, held: 0, failed: [{ name: targetDir, why: error instanceof Error ? error.message : String(error) }] }
+    }
+  }
 }
 
 /** Exported, with the dist it reads as a parameter, so a spec can run the
@@ -459,12 +496,15 @@ const main = () => {
   const keep = retentionSet(retentionSources, HOST_PACKAGES_POOL)
   for (const member of poolOrder) for (const sig of packageClosure(DIST_ROOT, member.sig)) keep.add(sig)
   const sourceOrder = [...TARGETS].sort((a, b) => Number(b.additive) - Number(a.additive)).map(t => t.dir)
+  const carry = carryShipped(keep)
 
   for (const { dir, additive } of TARGETS) {
     const peers = sourceOrder.filter(d => d !== dir && existsSync(d))
     const { copied, skipped, removed, drained, healed, torn } = syncTarget(dir, additive, additive ? publishedOrder : poolOrder, keep, peers)
     console.log(`[copy-content] ${dir}${additive ? ' (additive/persistent)' : ''}`)
     console.log(`  ${copied} copied, ${skipped} unchanged, ${removed} removed${healed ? `, ${healed} backfilled for older versions` : ''}${torn ? `, ${torn} short copies replaced` : ''}${drained ? `, ${drained} drained from legacy dirs` : ''}`)
+    const fed = carry(dir)
+    if (fed) console.log(`  shipped files: ${fed.copied} copied, ${fed.held} already held${fed.failed.length ? `, ${fed.failed.length} NOT carried (${fed.failed[0]!.name}: ${fed.failed[0]!.why})` : ''}`)
   }
 }
 

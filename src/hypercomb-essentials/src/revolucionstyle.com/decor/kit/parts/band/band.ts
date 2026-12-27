@@ -12,6 +12,10 @@
 //   band-maker.ts   the maker's band, flat or wrapped, its print and its
 //                   gilt; whose print a maker lies in
 //   band-page.ts    both, as a page draws them
+//   band-relief.ts  any band's relief, derived from its picture: what is
+//                   gilt and what is fine stands, the seam at the back
+//   band-own.ts     the band of the cigar that was smoked: a picture by
+//                   signature, laid once round and never stretched
 
 export {
   HOUSE_BAND_PICTURE, HOUSE_BAND_WIDTH, HOUSE_BAND_WORD, HOUSE_BAND_WORD_MOST, HOUSE_NAME,
@@ -24,6 +28,14 @@ export {
   paintMakerBandGilt, paintMakerBandWrapped, paintMakerBandWrappedGilt, twoLines,
   type BandInks, type BandPrint, type WrappedBandOptions,
 } from './band-maker.js'
+export {
+  BAND_FOIL, BAND_MAPS, BAND_PAPER, BAND_RELIEF, BAND_SEAM, bandFoil, bandHeights, bandMapSizes, bandNormals, giltOf, knownOf, paintBandSeam, seamAt, spreadBandRelief,
+  type BandFoilRoad, type BandReliefFrom, type BandReliefKind, type BandReliefRecipe,
+} from './band-relief.js'
+export {
+  OWN_BAND, OwnBand, ownBandFit, ownBandPaper, ownBandTall, paintOwnBand,
+  type OwnBandDraw, type OwnBandPicture,
+} from './band-own.js'
 export {
   BAND_NAME, BAND_ROOT, houseBandsArt, makerBandElement, makerBandStyle,
   type HouseBandsPlace, type MakerBandPage,

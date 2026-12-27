@@ -79,6 +79,7 @@ import { makeMaterial, materialSupport, type MadeMaterial, type MaterialSupport 
 import type { MatchEntry, MatchOptions } from '../../../discovery/match.js'
 import { catalogHeld, catalogNow, cigarCatalog, hearOwnCigars, wantSharedCigars, type CatalogView } from '../../../cigar/catalog-view.js'
 import { foldValue } from '../../../cigar/cigar-words.js'
+import { JOURNAL_BAND_WORD } from '../../../journal/entry/journal-document.js'
 import {
   OWN_CIGARS_WAIT_MS, cigarOfferWord, houseBeside, journalCigars, type CigarChooserAsk, type CigarChooserDeps,
 } from '../../../journal/choices/cigar-chooser.js'
@@ -153,6 +154,11 @@ export interface BrandAspect extends DecorAspect {
   chose(choice: Pick<DecorChoice, 'label'>, draft?: Pick<DecorDraft, 'set'> | null): string | null
   /** A card was let go of: its words, by the fold, leave the draft. */
   unchose(choice: Pick<DecorChoice, 'label'>, draft?: Pick<DecorDraft, 'read' | 'set'> | null): void
+  /** The draft's word the band of the cigar itself is held under, a picture
+   *  by its signature (jwize 2026-12-25: "the actual band of the real cigar
+   *  can be replaced by the participant"). A scene that asks for it offers,
+   *  beside the makers, the participant's own picture of the band. */
+  readonly wears: string
 }
 
 /** Who hears the makers laid nearest, by the folds of their names: every
@@ -243,6 +249,7 @@ export function brandAspect(
   return Object.freeze({
     part: brandEnglish(BRAND_KEYS.part),
     partKey: BRAND_KEYS.part,
+    wears: JOURNAL_BAND_WORD,
     async choices(ask: BrandChoicesAsk = {}): Promise<BrandCard[]> {
       let catalog: CatalogView | null = null
       try { catalog = catalogOf() } catch { catalog = null }

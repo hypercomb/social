@@ -13,7 +13,13 @@
 //   that tells the page something (an aspect, kit/decor.ts `DecorAspect`):
 //   its picture and its word. A press goes to that part's line, opening one
 //   where the caret is if the page has none, and its answers are offered.
-//   At its foot, always in sight: move the line up, move it down, and done.
+//   At its foot, always in sight: move the line up, move it down, and done;
+//   and between them, where the room says its word for it, THIRDS (D-55):
+//   the first press writes the three headings a smoke is told in thirds
+//   under and goes under the first, each press after goes under the next.
+//   What is offered then follows the third the caret is in. A heading the
+//   button wrote that still has nothing under it is taken out again when
+//   the pen is put down; a heading the person wrote is never touched.
 //
 //   WHAT IS OFFERED, a list of rows under the line being written (over it
 //   where there is no room under; never on it): on a part's
@@ -35,6 +41,8 @@
 // click, at the same place, where a button of the rail or a row may by then
 // stand. A button acts only on a click whose press began on it.
 
+import { changesInThirds, openThirds, tidyThirds, type ThirdClips } from '../../../journal/thirds/page-thirds.js'
+import { pointSpan } from '../../../journal/timeline/smoke-points.js'
 import { LOOK, RADIUS, SPACE, TOUCH_MIN_REM, fontOf, lookVar, rem, rgba } from '../../look/journal-look.js'
 import { sceneSheet } from '../scene-host.js'
 
@@ -66,6 +74,8 @@ export interface WritingAidWords {
   readonly up: string
   readonly down: string
   readonly done: string
+  /** The Thirds button's word. Given, the button stands between the arrows and done; left out, there is none. */
+  readonly thirds?: string
 }
 
 // ── the text, with no page in sight ───────────────────────────────────
@@ -151,11 +161,15 @@ export function writingOffers(
       if (begins(label) && fold(label) !== wanted) out.push({ label, kind: 'name', aid: namer })
     }
   }
-  const said = partsSaid(text)
+  // What the caret's own point of the smoke says (a third, or any other heading that can be placed): a part one says is still to say at the next.
+  const span = pointSpan(text, caret)
+  const said = partsSaid(text.slice(span.from, span.to))
   // The first line is the cigar's name: parts are offered from the second on, or on a first line being typed.
   if (at.index > 0 || wanted) {
     for (const aid of aids) {
       if (aid.names || said.has(fold(aid.part))) continue
+      // Under a third's heading an empty line offers what changes from third to third; typed, any part is found.
+      if (span.point !== null && !wanted && !changesInThirds(aid.name)) continue
       if (!wanted || fold(aid.part).startsWith(wanted)) out.push({ label: `${aid.part}:`, kind: 'part', aid })
     }
   }
@@ -168,13 +182,14 @@ export interface WritingEdit { readonly text: string; readonly caret: number }
 /**
  * Go to an aid's line: the caret at its end where the page has it; else the
  * line is opened where the caret is (on the caret's own line where that is
- * blank, under it where it is not). The naming aid's line is the first.
+ * blank, under it where it is not). The naming aid's line is the first. On a
+ * page told in thirds, the line is the one in the caret's own third.
  */
 export function writingOpenPart(text: string, caret: number, aid: WritingAid): WritingEdit {
-  const lines = text.split('\n')
-  if (aid.names) return { text, caret: lines[0]!.length }
-  let offset = 0
-  for (const line of lines) {
+  if (aid.names) return { text, caret: text.split('\n')[0]!.length }
+  const span = pointSpan(text, caret)
+  let offset = span.from
+  for (const line of text.slice(span.from, span.to).split('\n')) {
     if (fold(PART.exec(line)?.[1] ?? '') === fold(aid.part)) {
       const end = offset + line.length
       // Ready for an answer: a part that says one already gets a comma.
@@ -253,6 +268,7 @@ ${R} button svg{flex:none;width:${rem(2)};height:${rem(2)};border-radius:${RADIU
 ${R} button span{display:block;max-width:100%;overflow-wrap:anywhere;line-height:1.15}
 ${R} .${AIDS_RAIL_CLASS}-foot{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:${rem(SPACE.xs)};padding-top:${rem(SPACE.xs)};border-top:${rem(SPACE.hair)} solid ${lookVar('sunk')}}
 ${R} .${AIDS_RAIL_CLASS}-foot button{font:${fontOf('body')};background:${lookVar('sunk')}}
+${R} .${AIDS_RAIL_CLASS}-foot .${AIDS_RAIL_CLASS}-thirds{grid-column:1 / -1;padding-inline:${rem(SPACE.md)}}
 ${R} .${AIDS_RAIL_CLASS}-foot .${AIDS_RAIL_CLASS}-done{grid-column:1 / -1;background:${lookVar('inkLoud')};color:${lookVar('plate')};font:${fontOf('label')}}
 ${R} .${AIDS_RAIL_CLASS}-foot .${AIDS_RAIL_CLASS}-done:hover,${R} .${AIDS_RAIL_CLASS}-foot .${AIDS_RAIL_CLASS}-done:active{background:${lookVar('inkPlain')};color:${lookVar('plate')}}
 ${O}{position:absolute;z-index:5;inset-inline:calc(${RAIL_WIDE} + ${rem(SPACE.sm)}) ${rem(SPACE.sm)};bottom:0;max-width:${rem(24)};box-sizing:border-box;display:flex;flex-direction:column;margin:0;padding:0;max-height:45%;overflow-y:auto;overscroll-behavior:contain;background:${lookVar('plate')};border:${rem(SPACE.hair)} solid ${lookVar('sunk')};border-radius:${RADIUS.card};filter:drop-shadow(0 ${rem(SPACE.xs)} ${rem(SPACE.sm)} ${rgba(LOOK.inkLoud, 0.22)})}
@@ -301,12 +317,23 @@ export class WritingAids {
   readonly #rail: HTMLElement
   readonly #offers: HTMLElement
   readonly #answers = new Map<string, readonly string[]>()
+  /** The thirds whose heading the Thirds button wrote while this pen was down. */
+  readonly #wrote = new Set<string>()
+  /** The words before the button wrote, and as it left them: untouched since, they go back as they were. */
+  #pressed: { readonly from: string; readonly to: string } | null = null
+  readonly #clips: (() => ThirdClips | undefined) | undefined
   #shown: WritingOffer[] = []
   #gone = false
 
-  constructor(host: HTMLElement, box: HTMLTextAreaElement, aids: readonly WritingAid[], words: WritingAidWords, done: () => void) {
+  /** `clips`: the videos and voice notes the entry keeps, by place, where it
+   *  has any: a heading over one is not an empty heading. */
+  constructor(
+    host: HTMLElement, box: HTMLTextAreaElement, aids: readonly WritingAid[], words: WritingAidWords, done: () => void,
+    clips?: () => ThirdClips | undefined,
+  ) {
     this.#box = box
     this.#aids = aids
+    this.#clips = clips
     sceneSheet(host, 'writing-aids', WRITING_AIDS_CSS)
 
     const rail = document.createElement('nav')
@@ -322,7 +349,12 @@ export class WritingAids {
     foot.className = `${AIDS_RAIL_CLASS}-foot`
     foot.appendChild(this.#button('\u2191', null, () => this.#apply(writingMoveLine(box.value, this.#caret(), -1)), words.up))
     foot.appendChild(this.#button('\u2193', null, () => this.#apply(writingMoveLine(box.value, this.#caret(), 1)), words.down))
-    const finish = this.#button(words.done, null, done, undefined, false)
+    if (words.thirds) {
+      const thirds = this.#button(words.thirds, null, () => this.#thirds())
+      thirds.classList.add(`${AIDS_RAIL_CLASS}-thirds`)
+      foot.appendChild(thirds)
+    }
+    const finish = this.#button(words.done, null, () => { this.#tidy(); done() }, undefined, false)
     finish.classList.add(`${AIDS_RAIL_CLASS}-done`)
     foot.appendChild(finish)
     rail.appendChild(foot)
@@ -339,6 +371,8 @@ export class WritingAids {
     host.appendChild(offers)
 
     box.addEventListener('keydown', this.#key, true)
+    // Before whoever keeps the words hears the pen is down.
+    box.addEventListener('blur', this.#tidy, true)
     for (const type of ['input', 'keyup', 'click', 'focus']) box.addEventListener(type, this.#refresh)
     globalThis.visualViewport?.addEventListener('resize', this.#foot)
     // Every part's answers, asked once; the rows follow as they are heard.
@@ -361,8 +395,10 @@ export class WritingAids {
 
   /** Take the aids away. */
   drop(): void {
+    this.#tidy()
     this.#gone = true
     this.#box.removeEventListener('keydown', this.#key, true)
+    this.#box.removeEventListener('blur', this.#tidy, true)
     for (const type of ['input', 'keyup', 'click', 'focus']) this.#box.removeEventListener(type, this.#refresh)
     globalThis.visualViewport?.removeEventListener('resize', this.#foot)
     this.#rail.remove()
@@ -410,6 +446,32 @@ export class WritingAids {
 
   #open(aid: WritingAid): void {
     this.#apply(writingOpenPart(this.#box.value, this.#caret(), aid))
+  }
+
+  /** The Thirds button: the headings where there are none yet, then from one to the next. */
+  #thirds(): void {
+    const from = this.#box.value
+    const opened = openThirds(from, this.#caret())
+    if (opened.wrote.length) {
+      this.#pressed = { from: this.#pressed?.to === from ? this.#pressed.from : from, to: opened.text }
+      for (const third of opened.wrote) this.#wrote.add(third)
+    }
+    this.#apply(opened)
+  }
+
+  /** The pen is going down (Done, the box left, the aids taken away): a
+   *  heading the button wrote here that still has nothing under it, no words
+   *  and no clip, goes again, and words nobody touched since the press are
+   *  again exactly what they were. Nobody is told: the words are about to be read. */
+  readonly #tidy = (): void => {
+    if (this.#gone || !this.#wrote.size) return
+    const now = this.#box.value
+    const clips = this.#clips?.()
+    const kept = [...this.#wrote].some(third => (clips?.[third]?.length ?? 0) > 0)
+    const tidied = this.#pressed?.to === now && !kept ? this.#pressed.from : tidyThirds(now, this.#wrote, clips)
+    if (tidied !== now) this.#box.value = tidied
+    this.#wrote.clear()
+    this.#pressed = null
   }
 
   readonly #refresh = (): void => {

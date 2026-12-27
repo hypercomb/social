@@ -94,7 +94,12 @@
     "journal.pages.start.new": "Add a new journal entry",
     "journal.pages.start.on": "Carry on with “{title}”",
     "journal.pages.start.app": "Use the app instead",
-    "journal.pages.start.swipe": "Swipe left or right, or use the arrows, to read the other entries. Choose “{mine}” or “{all}” at the bottom."
+    "journal.pages.start.swipe": "Swipe left or right, or use the arrows, to read the other entries. Choose “{mine}” or “{all}” at the bottom.",
+    "journal.pages.near": "See it close up",
+    "journal.pages.near.called": "The cigar, close up",
+    "journal.pages.near.out": "Back to the pages",
+    "journal.pages.near.invite": "Nothing is told of this cigar yet. Which one was it?",
+    "journal.pages.chat.next": "Next question"
   },
   "ja": {
     "journal.pages.chat": "チャット",
@@ -191,7 +196,12 @@
     "journal.pages.start.new": "新しい記録を追加する",
     "journal.pages.start.on": "「{title}」の続きを書く",
     "journal.pages.start.app": "代わりにアプリを使う",
-    "journal.pages.start.swipe": "左右にスワイプするか矢印を押すと、ほかの記録を読めます。下の「{mine}」か「{all}」を選んでください。"
+    "journal.pages.start.swipe": "左右にスワイプするか矢印を押すと、ほかの記録を読めます。下の「{mine}」か「{all}」を選んでください。",
+    "journal.pages.near": "近くで見る",
+    "journal.pages.near.called": "葉巻を近くで",
+    "journal.pages.near.out": "ページに戻る",
+    "journal.pages.near.invite": "この葉巻のことはまだ何も書かれていません。どの葉巻でしたか。",
+    "journal.pages.chat.next": "次の質問"
   },
   "zh": {
     "journal.pages.chat": "聊天",
@@ -288,7 +298,12 @@
     "journal.pages.start.new": "添加一篇新日记",
     "journal.pages.start.on": "继续写“{title}”",
     "journal.pages.start.app": "改用应用",
-    "journal.pages.start.swipe": "左右滑动或使用箭头，可以阅读其他记录。在底部选择“{mine}”或“{all}”。"
+    "journal.pages.start.swipe": "左右滑动或使用箭头，可以阅读其他记录。在底部选择“{mine}”或“{all}”。",
+    "journal.pages.near": "近看",
+    "journal.pages.near.called": "近看这支雪茄",
+    "journal.pages.near.out": "回到页面",
+    "journal.pages.near.invite": "这支雪茄还什么都没有记下。是哪一支?",
+    "journal.pages.chat.next": "下一个问题"
   },
   "es": {
     "journal.pages.chat": "Chat",
@@ -385,7 +400,12 @@
     "journal.pages.start.new": "Añadir una entrada nueva al diario",
     "journal.pages.start.on": "Seguir con «{title}»",
     "journal.pages.start.app": "Usar la aplicación",
-    "journal.pages.start.swipe": "Desliza a la izquierda o a la derecha, o usa las flechas, para leer las demás entradas. Elige «{mine}» o «{all}» abajo."
+    "journal.pages.start.swipe": "Desliza a la izquierda o a la derecha, o usa las flechas, para leer las demás entradas. Elige «{mine}» o «{all}» abajo.",
+    "journal.pages.near": "Verlo de cerca",
+    "journal.pages.near.called": "El puro, de cerca",
+    "journal.pages.near.out": "Volver a las páginas",
+    "journal.pages.near.invite": "Todavía no se cuenta nada de este puro. ¿Cuál era?",
+    "journal.pages.chat.next": "Siguiente pregunta"
   },
   "ar": {
     "journal.pages.chat": "الدردشة",
@@ -482,7 +502,12 @@
     "journal.pages.start.new": "إضافة مدوّنة جديدة",
     "journal.pages.start.on": "متابعة «{title}»",
     "journal.pages.start.app": "استخدام التطبيق بدلاً من ذلك",
-    "journal.pages.start.swipe": "اسحب يميناً أو يساراً، أو استخدم الأسهم، لقراءة المدوّنات الأخرى. اختر «{mine}» أو «{all}» في الأسفل."
+    "journal.pages.start.swipe": "اسحب يميناً أو يساراً، أو استخدم الأسهم، لقراءة المدوّنات الأخرى. اختر «{mine}» أو «{all}» في الأسفل.",
+    "journal.pages.near": "شاهده عن قرب",
+    "journal.pages.near.called": "السيجار عن قرب",
+    "journal.pages.near.out": "العودة إلى الصفحات",
+    "journal.pages.near.invite": "لم يُروَ شيء عن هذا السيجار بعد. أيّ سيجار كان؟",
+    "journal.pages.chat.next": "السؤال التالي"
   },
   "pt": {
     "journal.pages.chat": "Conversa",
@@ -579,7 +604,12 @@
     "journal.pages.start.new": "Adicionar uma nova entrada ao diário",
     "journal.pages.start.on": "Continuar “{title}”",
     "journal.pages.start.app": "Usar o aplicativo",
-    "journal.pages.start.swipe": "Deslize para a esquerda ou para a direita, ou use as setas, para ler as outras entradas. Escolha “{mine}” ou “{all}” embaixo."
+    "journal.pages.start.swipe": "Deslize para a esquerda ou para a direita, ou use as setas, para ler as outras entradas. Escolha “{mine}” ou “{all}” embaixo.",
+    "journal.pages.near": "Ver de perto",
+    "journal.pages.near.called": "O charuto, de perto",
+    "journal.pages.near.out": "Voltar às páginas",
+    "journal.pages.near.invite": "Ainda não se conta nada deste charuto. Qual era?",
+    "journal.pages.chat.next": "Próxima pergunta"
   },
   "fr": {
     "journal.pages.chat": "Discussion",
@@ -676,7 +706,12 @@
     "journal.pages.start.new": "Ajouter une nouvelle note au journal",
     "journal.pages.start.on": "Continuer « {title} »",
     "journal.pages.start.app": "Utiliser plutôt l’appli",
-    "journal.pages.start.swipe": "Balayez vers la gauche ou la droite, ou utilisez les flèches, pour lire les autres notes. Choisissez « {mine} » ou « {all} » en bas."
+    "journal.pages.start.swipe": "Balayez vers la gauche ou la droite, ou utilisez les flèches, pour lire les autres notes. Choisissez « {mine} » ou « {all} » en bas.",
+    "journal.pages.near": "Voir de près",
+    "journal.pages.near.called": "Le cigare, de près",
+    "journal.pages.near.out": "Revenir aux pages",
+    "journal.pages.near.invite": "Rien n’est encore raconté de ce cigare. Lequel était-ce ?",
+    "journal.pages.chat.next": "Question suivante"
   },
   "de": {
     "journal.pages.chat": "Chat",
@@ -773,7 +808,12 @@
     "journal.pages.start.new": "Einen neuen Eintrag hinzufügen",
     "journal.pages.start.on": "Mit „{title}“ weitermachen",
     "journal.pages.start.app": "Stattdessen die App benutzen",
-    "journal.pages.start.swipe": "Wische nach links oder rechts oder nimm die Pfeile, um die anderen Einträge zu lesen. Wähle unten „{mine}“ oder „{all}“."
+    "journal.pages.start.swipe": "Wische nach links oder rechts oder nimm die Pfeile, um die anderen Einträge zu lesen. Wähle unten „{mine}“ oder „{all}“.",
+    "journal.pages.near": "Aus der Nähe ansehen",
+    "journal.pages.near.called": "Die Zigarre aus der Nähe",
+    "journal.pages.near.out": "Zurück zu den Seiten",
+    "journal.pages.near.invite": "Von dieser Zigarre ist noch nichts erzählt. Welche war es?",
+    "journal.pages.chat.next": "Nächste Frage"
   },
   "ko": {
     "journal.pages.chat": "대화",
@@ -870,7 +910,12 @@
     "journal.pages.start.new": "새 기록 추가하기",
     "journal.pages.start.on": "“{title}” 이어서 쓰기",
     "journal.pages.start.app": "대신 앱 사용하기",
-    "journal.pages.start.swipe": "왼쪽이나 오른쪽으로 밀거나 화살표를 눌러 다른 기록을 읽어 보세요. 아래에서 “{mine}” 또는 “{all}”을 고르세요."
+    "journal.pages.start.swipe": "왼쪽이나 오른쪽으로 밀거나 화살표를 눌러 다른 기록을 읽어 보세요. 아래에서 “{mine}” 또는 “{all}”을 고르세요.",
+    "journal.pages.near": "가까이 보기",
+    "journal.pages.near.called": "가까이에서 본 시가",
+    "journal.pages.near.out": "페이지로 돌아가기",
+    "journal.pages.near.invite": "이 시가에 대해 아직 적힌 것이 없습니다. 어떤 시가였나요?",
+    "journal.pages.chat.next": "다음 질문"
   },
   "ru": {
     "journal.pages.chat": "Чат",
@@ -967,7 +1012,12 @@
     "journal.pages.start.new": "Добавить новую запись",
     "journal.pages.start.on": "Продолжить «{title}»",
     "journal.pages.start.app": "Открыть приложение",
-    "journal.pages.start.swipe": "Листайте влево или вправо или нажимайте стрелки, чтобы читать другие записи. Внизу выберите «{mine}» или «{all}»."
+    "journal.pages.start.swipe": "Листайте влево или вправо или нажимайте стрелки, чтобы читать другие записи. Внизу выберите «{mine}» или «{all}».",
+    "journal.pages.near": "Рассмотреть вблизи",
+    "journal.pages.near.called": "Сигара вблизи",
+    "journal.pages.near.out": "Вернуться к страницам",
+    "journal.pages.near.invite": "Об этой сигаре пока ничего не рассказано. Какая это была?",
+    "journal.pages.chat.next": "Следующий вопрос"
   },
   "hi": {
     "journal.pages.chat": "चैट",
@@ -1064,7 +1114,12 @@
     "journal.pages.start.new": "जर्नल में नई प्रविष्टि जोड़ें",
     "journal.pages.start.on": "“{title}” जारी रखें",
     "journal.pages.start.app": "इसके बजाय ऐप इस्तेमाल करें",
-    "journal.pages.start.swipe": "दूसरी प्रविष्टियाँ पढ़ने के लिए बाएँ या दाएँ स्वाइप करें, या तीर दबाएँ। नीचे “{mine}” या “{all}” चुनें।"
+    "journal.pages.start.swipe": "दूसरी प्रविष्टियाँ पढ़ने के लिए बाएँ या दाएँ स्वाइप करें, या तीर दबाएँ। नीचे “{mine}” या “{all}” चुनें।",
+    "journal.pages.near": "पास से देखें",
+    "journal.pages.near.called": "सिगार, पास से",
+    "journal.pages.near.out": "पन्नों पर लौटें",
+    "journal.pages.near.invite": "इस सिगार के बारे में अभी कुछ नहीं लिखा है। वह कौन-सा था?",
+    "journal.pages.chat.next": "अगला सवाल"
   },
   "id": {
     "journal.pages.chat": "Obrolan",
@@ -1161,7 +1216,12 @@
     "journal.pages.start.new": "Tambahkan catatan baru ke jurnal",
     "journal.pages.start.on": "Lanjutkan “{title}”",
     "journal.pages.start.app": "Gunakan aplikasi saja",
-    "journal.pages.start.swipe": "Geser ke kiri atau ke kanan, atau gunakan panah, untuk membaca catatan lain. Pilih “{mine}” atau “{all}” di bawah."
+    "journal.pages.start.swipe": "Geser ke kiri atau ke kanan, atau gunakan panah, untuk membaca catatan lain. Pilih “{mine}” atau “{all}” di bawah.",
+    "journal.pages.near": "Lihat dari dekat",
+    "journal.pages.near.called": "Cerutu dari dekat",
+    "journal.pages.near.out": "Kembali ke halaman",
+    "journal.pages.near.invite": "Belum ada cerita tentang cerutu ini. Cerutu yang mana?",
+    "journal.pages.chat.next": "Pertanyaan berikutnya"
   },
   "tr": {
     "journal.pages.chat": "Sohbet",
@@ -1258,7 +1318,12 @@
     "journal.pages.start.new": "Günlüğe yeni kayıt ekle",
     "journal.pages.start.on": "“{title}” ile devam et",
     "journal.pages.start.app": "Bunun yerine uygulamayı kullan",
-    "journal.pages.start.swipe": "Diğer kayıtları okumak için sola veya sağa kaydırın ya da okları kullanın. Altta “{mine}” veya “{all}” seçeneğini seçin."
+    "journal.pages.start.swipe": "Diğer kayıtları okumak için sola veya sağa kaydırın ya da okları kullanın. Altta “{mine}” veya “{all}” seçeneğini seçin.",
+    "journal.pages.near": "Yakından gör",
+    "journal.pages.near.called": "Puro, yakından",
+    "journal.pages.near.out": "Sayfalara dön",
+    "journal.pages.near.invite": "Bu puro için henüz bir şey anlatılmadı. Hangisiydi?",
+    "journal.pages.chat.next": "Sonraki soru"
   },
   "it": {
     "journal.pages.chat": "Chat",
@@ -1355,6 +1420,11 @@
     "journal.pages.start.new": "Aggiungi una nuova nota al diario",
     "journal.pages.start.on": "Continua con “{title}”",
     "journal.pages.start.app": "Usa l’app",
-    "journal.pages.start.swipe": "Scorri a sinistra o a destra, o usa le frecce, per leggere le altre note. In basso scegli “{mine}” o “{all}”."
+    "journal.pages.start.swipe": "Scorri a sinistra o a destra, o usa le frecce, per leggere le altre note. In basso scegli “{mine}” o “{all}”.",
+    "journal.pages.near": "Guardalo da vicino",
+    "journal.pages.near.called": "Il sigaro, da vicino",
+    "journal.pages.near.out": "Torna alle pagine",
+    "journal.pages.near.invite": "Di questo sigaro non si racconta ancora nulla. Quale era?",
+    "journal.pages.chat.next": "Prossima domanda"
   }
 }

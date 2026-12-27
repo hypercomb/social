@@ -52,6 +52,14 @@ export const STAGE_FOV = 32
  *  units, as it always has. */
 export const PAGE_DISTANCE_METRES = 0.78125
 
+/** How much further back the camera stands from a BAND, a surface far wider
+ *  than it is tall: from a reader's distance, what stands toward its ends is
+ *  seen from the side and leans away from the middle. */
+export const BAND_BACK = 4
+
+/** The field of view that shows a band as large from there. */
+export const BAND_FOV = (Math.atan(Math.tan((STAGE_FOV * Math.PI) / 360) / BAND_BACK) * 360) / Math.PI
+
 /** Of the surface, how much is kept clear around a room the camera is
  *  fitted to, on each side. */
 export const ROOM_MARGIN = 0.06
@@ -349,6 +357,12 @@ const across = (distance: number, height: number): number =>
 export function pageLens(height: number): StageLens {
   const distance = PAGE_DISTANCE_METRES * WORLD_PER_METRE
   return { distance, x: 0, y: 0, unit: across(distance, Math.max(1, height)) }
+}
+
+/** The camera on a band: everything as large as on the page, from further back. */
+export function bandLens(height: number): StageLens {
+  const page = pageLens(height)
+  return { ...page, distance: page.distance * BAND_BACK }
 }
 
 /** A thing's room on the plane: its middle and its size, in world units. */

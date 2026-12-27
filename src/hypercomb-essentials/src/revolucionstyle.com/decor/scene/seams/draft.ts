@@ -56,6 +56,14 @@
 // WITHOUT THE STORE (a hive whose entry bee is not loaded: an older package
 // set, or a world that does not load it) the seam reads and keeps the page
 // exactly as before this build. Nothing is lost for want of the bee.
+//
+// TOLD IN THIRDS (D-55). A third is a heading line in the same words
+// (journal/thirds/page-thirds.ts): a decision is written into the third it is
+// handed for, and into the whole smoke's words, before the first heading,
+// where it is handed for none. The entry's `aspects` stay the answers of the
+// whole page, every third's together: each answer once, and one that comes in
+// stops at one stop, the last third's. A page with no heading is written and
+// kept exactly as before there were thirds.
 
 import { EffectBus, moleculeKey } from '@hypercomb/core'
 import { childNamesAt } from '../../../../commands/trait-read.js'
@@ -72,7 +80,10 @@ import {
   type JournalFields,
   type JournalStore,
 } from '../../../journal/entry/journal-store.js'
-import { CHOICE_LIST_KIND, type StarterList, type StarterValue } from '../../../journal/choices/choice-list.js'
+import { CHOICE_LIST_KIND, choiceLabelKey, type StarterList, type StarterValue } from '../../../journal/choices/choice-list.js'
+import { tunedWhole, tuningOf } from '../../../journal/choices/choice-tuning.js'
+import { thirdsUnion } from '../../../journal/thirds/page-thirds.js'
+import { editPoint, pointText, pointsOf, pointsSmoked } from '../../../journal/timeline/smoke-points.js'
 import { foldValue, isValueId } from '../../../cigar/cigar-words.js'
 import { journalWord, journalWordsEverywhere } from '../../../journal/words/journal-words.js'
 import { sceneService } from '../scene-host.js'
@@ -117,8 +128,19 @@ export interface SceneDraft {
   tileOf(name: string): string[]
   /** What is written on an artifact now. */
   written(name: string): string | undefined
-  /** The words an artifact holds with an aspect's decision written in. */
-  withDecision(name: string, part: string, decision: string, names: boolean): string
+  /** The words an artifact holds with an aspect's decision written in: into
+   *  one point's words where a `point` of the smoke's timeline is handed, a
+   *  third or any other (its heading is written with its first words), else
+   *  into the whole smoke's. A decision that names the cigar is the first
+   *  line whichever is handed. */
+  withDecision(name: string, part: string, decision: string, names: boolean, point?: string | null): string
+  /** The words an artifact holds with one point's words changed by `edit`
+   *  and everything else left as it is (journal/timeline `editPoint`);
+   *  `point` null: the whole smoke's. */
+  within(name: string, point: string | null, edit: (text: string) => string): string
+  /** The words of one point of what an artifact holds, its heading left out;
+   *  `point` null: all it holds, as written. */
+  wordsAt(name: string, point: string | null): string
   /** The words an artifact holds with the name an aspect set down taken off again. */
   withoutName(name: string, choice: { readonly label: string; readonly id?: string }): string
   /** Every way an aspect's part opens a line on an artifact's page, the one
@@ -127,8 +149,9 @@ export interface SceneDraft {
    *  language the journal carries. The room writes its lines in the hive's
    *  language, as the flat page does, and finds one by any way it is said,
    *  so a line written in another language, even one the hive no longer
-   *  speaks, is joined, never doubled (W3-12 F18, W3-12F). */
-  partsOf(name: string, aspect: Pick<DecorAspect, 'part' | 'partKey'>): string[]
+   *  speaks, is joined, never doubled (W3-12 F18, W3-12F). With a `point`,
+   *  the way that point's own words open it; without, the whole smoke's. */
+  partsOf(name: string, aspect: Pick<DecorAspect, 'part' | 'partKey'>, point?: string | null): string[]
   /** Hand every written artifact the words its entry holds. */
   read(reading: SceneDraftReading): Promise<void>
   /** Keep an artifact's words in the entry. One keep at a time, in order. */
@@ -261,17 +284,27 @@ class EntryDraft implements SceneDraft {
     return this.#written.get(name)
   }
 
-  withDecision(name: string, part: string, decision: string, names: boolean): string {
-    return writeAspect(this.#written.get(name) ?? '', part, decision, names)
+  withDecision(name: string, part: string, decision: string, names: boolean, point: string | null = null): string {
+    // The cigar's name is the page's first line, which is no point's.
+    return this.within(name, names ? null : point, text => writeAspect(text, part, decision, names))
+  }
+
+  within(name: string, point: string | null, edit: (text: string) => string): string {
+    return editPoint(this.#written.get(name) ?? '', point, edit, null)
+  }
+
+  wordsAt(name: string, point: string | null): string {
+    const words = this.#written.get(name) ?? ''
+    return point === null ? words : pointText(words, point)
   }
 
   withoutName(name: string, choice: { readonly label: string; readonly id?: string }): string {
     return unwriteAspect(this.#written.get(name) ?? '', '', [choice.label, choice.id ?? ''], true)
   }
 
-  partsOf(name: string, aspect: Pick<DecorAspect, 'part' | 'partKey'>): string[] {
+  partsOf(name: string, aspect: Pick<DecorAspect, 'part' | 'partKey'>, point: string | null = null): string[] {
     const ways = waysOf(aspect)
-    const text = this.#written.get(name) ?? ''
+    const text = pointText(this.#written.get(name) ?? '', point)
     // A line is already open under a way where opening it again changes nothing.
     const open = ways.find(way => writeAspect(text, way, '', false) === text)
     return open ? [open, ...ways.filter(way => way !== open)] : ways
@@ -301,6 +334,8 @@ class EntryDraft implements SceneDraft {
       this.#homes.set(name, home)
       this.#seen.set(name, seen)
       this.#written.set(name, text)
+      // Words here before anything was told: a page written before entries were.
+      if (this.#at.length && text.trim()) openEntries.written(openEntries.at(this.#at))
       reading.hand(name, text)
     }
   }
@@ -557,10 +592,14 @@ function aspectsOnStage(names: readonly string[]): StageAspects {
   return { openers, offered }
 }
 
+/** Every way the journal says an answer: in the hive's language first, then in the others. */
+const waysSaid = (word: string, id: string): string[] => journalWordsEverywhere(choiceLabelKey(word, id as never))
+
 /**
  * Each aspect word's answers that carry an id, as a starter list: the id,
- * read from the id itself or from the label the aspect offers it under, so
- * the entry keeps the id (CT6) whatever language the line was written in.
+ * read from the id itself, from the label the aspect offers it under, or from
+ * its name in any language the journal carries, so the entry keeps the id
+ * (CT6) whatever language the line was written in.
  * A word whose aspect offers no id has no list, and its answers are kept as
  * written.
  */
@@ -568,15 +607,28 @@ async function startersOf(offered: ReadonlyMap<string, Pick<DecorAspect, 'choice
   const lists = new Map<string, StarterList>()
   for (const [word, aspect] of offered) {
     const choices = await Promise.resolve().then(() => aspect.choices()).catch(() => [])
-    const values: StarterValue[] = []
-    const ids = new Set<string>()
+    /** Each answer, and the way it is offered. */
+    const ids = new Map<string, string>()
     for (const choice of choices ?? []) {
       const id = choice?.id
       if (!isValueId(id) || ids.has(id)) continue
-      ids.add(id)
-      const label = typeof choice.label === 'string' && foldValue(choice.label) ? [choice.label] : []
-      values.push(label.length ? { id, was: label } : { id })
+      ids.set(id, typeof choice.label === 'string' ? choice.label : '')
+      // The stops of an answer are not offered beside it, and are kept by their ids as it is.
+      for (const stop of tuningOf(word, id)?.stops ?? []) if (isValueId(stop) && !ids.has(stop)) ids.set(stop, '')
     }
+    // Written while the hive spoke another language, a line still says its answers. What the hive's
+    // own language says is claimed first, so a word two languages share is read as it means it.
+    const claimed = new Map<string, string>([...ids.keys()].map(id => [id, id]))
+    const was = new Map<string, string[]>()
+    const claim = (id: string, way: string | undefined): void => {
+      const fold = foldValue(way)
+      if (!way || !fold || claimed.has(fold)) return
+      claimed.set(fold, id)
+      was.set(id, [...was.get(id) ?? [], way])
+    }
+    for (const [id, label] of ids) { claim(id, label); claim(id, journalWord(choiceLabelKey(word, id as never))) }
+    for (const id of ids.keys()) for (const way of waysSaid(word, id)) claim(id, way)
+    const values = [...ids.keys()].map((id): StarterValue => was.has(id) ? { id: id as never, was: was.get(id)! } : { id: id as never })
     if (values.length) lists.set(word, { kind: CHOICE_LIST_KIND, word, values })
   }
   return lists
@@ -588,6 +640,10 @@ async function startersOf(offered: ReadonlyMap<string, Pick<DecorAspect, 'choice
  * answers of words no artifact on the stage answers to), with the answers
  * the page's lines now give for the stage's aspects, by id where the aspect
  * offers one. The words themselves are handed to the store as text.
+ *
+ * A page told in thirds gives each word the answers of all of it: the whole
+ * smoke's, then each third's in the order smoked, every answer once, and one
+ * that comes in stops at one of them, the last third's.
  */
 function fieldsFor(
   base: Journal | undefined,
@@ -600,14 +656,13 @@ function fieldsFor(
   for (const [word, answers] of Object.entries(base?.aspects ?? {})) {
     if (!owned.has(word) && answers.length) aspects.set(word, [...answers])
   }
-  const lines = readPage(text, {
+  const read = (words: string): Readonly<Record<string, readonly string[]>> => readPage(words, {
     known: opener => openers.has(opener),
     listOf: opener => { const word = openers.get(opener); return word ? listOf(word) : undefined },
   }).aspects
-  for (const [opener, answers] of Object.entries(lines)) {
-    const word = openers.get(opener)
-    if (!word) continue
-    if (!aspects.has(word) && aspects.size >= JOURNAL_LIMITS.aspects) continue
+  /** Lay a word's answers into the entry: each once, as many as an entry keeps. */
+  const lay = (word: string, answers: readonly string[]): void => {
+    if (!aspects.has(word) && aspects.size >= JOURNAL_LIMITS.aspects) return
     const held = aspects.get(word) ?? []
     const folds = new Set(held.map(foldValue))
     for (const answer of answers) {
@@ -617,6 +672,27 @@ function fieldsFor(
       held.push(answer)
     }
     if (held.length) aspects.set(word, held)
+  }
+  // Every point the page is told at, once each, in the order smoked: the thirds, and any other.
+  const points = [...new Set(pointsSmoked(pointsOf(text, base?.minutes ?? null)).map(point => point.id))]
+  if (!points.length) {
+    for (const [opener, answers] of Object.entries(read(text))) {
+      const word = openers.get(opener)
+      // A stop written by itself is said with its answer, so whoever counts or looks finds it.
+      if (word) lay(word, tunedWhole(word, answers))
+    }
+  } else {
+    // Each point is read by itself, so a stop is known for the point that said it.
+    const told = new Map<string, string[][]>()
+    for (const point of [null, ...points]) {
+      const said = new Map<string, string[]>()
+      for (const [opener, answers] of Object.entries(read(pointText(text, point)))) {
+        const word = openers.get(opener)
+        if (word) said.set(word, [...said.get(word) ?? [], ...answers])
+      }
+      for (const [word, answers] of said) told.set(word, [...told.get(word) ?? [], answers])
+    }
+    for (const [word, each] of told) lay(word, thirdsUnion(word, each))
   }
   const kept: Record<string, unknown> = { ...base }
   for (const field of ['sig', 'salt', 'words', 'aspects']) delete kept[field]

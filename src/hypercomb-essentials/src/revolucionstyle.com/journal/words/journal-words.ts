@@ -73,3 +73,8 @@ export const journalWordsEverywhere = (key: string): string[] => {
   const ways = [journalWord(key), ...(words?.everyWay?.(key) ?? [])]
   return [...new Set(ways.map(way => way.trim()).filter(way => way && way !== key))]
 }
+
+/** Every key the journal has a word for that begins this way: the answers a
+ *  word offers, say, each by its id. Empty where nothing carries the words. */
+export const journalKeysUnder = (prefix: string): readonly string[] =>
+  hiveIoc()?.get?.<{ keysUnder?(prefix: string): readonly string[] }>(JOURNAL_WORDS_KEY)?.keysUnder?.(prefix) ?? []

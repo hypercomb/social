@@ -1,0 +1,7 @@
+{
+  "thirds": ["first", "second", "final"],
+  "whole": "whole",
+  "changes": ["flavour", "strength", "draw", "burn"],
+  "clips": ["video", "audio"],
+  "burnt": { "first": 0.2, "second": 0.55, "final": 0.9 }
+}

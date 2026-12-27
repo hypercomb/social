@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DECOR_REGISTRY_KEY, DecorRegistry, conformDecor, decorRole, type DecorContext } from '../../decor.js'
 import { decorTextureCache } from '../../texture-cache.js'
+import { BAND_PICK_KEYS } from './band-pick.js'
 import { BAND_KEYS, BAND_KINDS, BAND_SCHEMA, BAND_WORD, bandDecor, bandEnglish, bandSaid, makeBand, type BandInstance } from './band-decor.js'
 import { HOUSE_BAND_WIDTH, HOUSE_BAND_WORD, HOUSE_NAME, bandWordAt, paintHiveBand, paintSecondBand } from './band-house.js'
 import {
@@ -497,7 +498,8 @@ describe('the band on a page', () => {
 // ── its words ─────────────────────────────────────────────────────────
 
 describe('its words', () => {
-  const keys = Object.values(BAND_KEYS)
+  // The band's own, and the row's that chooses the cigar's own band (band-pick.ts): one fragment.
+  const keys: string[] = [...Object.values(BAND_KEYS), ...Object.values(BAND_PICK_KEYS)]
 
   it('are keyed under journal.band., in all fourteen languages', () => {
     expect(Object.keys(WORDS).sort()).toEqual([...LOCALES].sort())

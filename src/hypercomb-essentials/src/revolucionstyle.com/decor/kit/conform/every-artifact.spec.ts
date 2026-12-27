@@ -56,9 +56,9 @@ const namedBy = (source: string): string[] =>
   [...source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').matchAll(/(?:\bfrom|\bimport)\s*\(?\s*['"]([^'"]+)['"]/g)]
     .map(found => found[1]!)
 
-describe('every shipped artifact, under version 5', () => {
+describe('every shipped artifact, under version 6', () => {
   it('is held to the contract as it is now', () => {
-    expect(DECOR_CONTRACT_VERSION).toBe(5)
+    expect(DECOR_CONTRACT_VERSION).toBe(6)
     expect(DIRECTORIES.length).toBeGreaterThanOrEqual(18)
   })
 

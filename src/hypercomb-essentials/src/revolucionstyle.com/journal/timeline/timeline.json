@@ -1,0 +1,40 @@
+{
+  "word": "point",
+  "burnt": "burnt",
+  "bandsOff": {
+    "word": "bands-off",
+    "said": {
+      "en": ["The band came off", "Band off", "Took the band off"],
+      "ja": ["バンドを外した", "バンドが外れた"],
+      "zh": ["取下了标环", "取下标环"],
+      "es": ["Se quitó la anilla", "Quité la anilla"],
+      "ar": ["نزعت الخاتم", "نزع الخاتم"],
+      "pt": ["A anilha saiu", "Tirei a anilha"],
+      "fr": ["Bague retirée", "J'ai retiré la bague"],
+      "de": ["Die Bauchbinde kam ab", "Bauchbinde ab"],
+      "ko": ["밴드를 벗겼다", "밴드가 벗겨졌다"],
+      "ru": ["Бант снят", "Снял бант"],
+      "hi": ["बैंड उतर गया", "बैंड उतारा"],
+      "id": ["Cincin dilepas", "Cincin lepas"],
+      "tr": ["Yüzük çıktı", "Yüzüğü çıkardım"],
+      "it": ["Via la fascetta", "Tolta la fascetta"]
+    }
+  },
+  "points": {
+    "light":   { "from": 0,   "to": 0,   "at": 0,   "key": "journal.point.light" },
+    "halfway": { "from": 0.5, "to": 0.5, "at": 0.5, "key": "journal.point.halfway" },
+    "last":    { "from": 1,   "to": 1,   "at": 1,   "key": "journal.point.last" }
+  },
+  "thirds": { "from": [0, 0.3333, 0.6667], "to": [0.3333, 0.6667, 1] },
+  "measures": {
+    "minutes": { "key": "journal.point.minutes", "id": "min-", "step": 5, "most": 1440, "of": "total" },
+    "percent": { "key": "journal.point.percent", "id": "pct-", "step": 5, "most": 100, "of": 100 }
+  },
+  "joins": [",", "，", "、", "،"],
+  "alike": [["٪", "%"]],
+  "write": ["named", "minutes", "percent"],
+  "snap": 0.04,
+  "assumeMinutes": 60,
+  "burntEnd": 1,
+  "most": 24
+}

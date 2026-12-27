@@ -1,10 +1,10 @@
 // revolucionstyle.com/decor/kit/decor.ts
 //
-// THE ARTIFACT CONTRACT, VERSION 5 (CT1 in
+// THE ARTIFACT CONTRACT, VERSION 6 (CT1 in
 // documentation/cigar-journal-master-plan.md, section 6; version 3 is the
 // one revision gate G1 allowed, section 9.2; version 4 is W2-00's, D-38;
 // version 5 is W3-R01's, seats, documentation/journal-traits-and-units.md
-// section 3.7).
+// section 3.7; version 6 is the one look's, an answer's own picture).
 //
 // A DECORATION IS ITS OWN ARTIFACT.
 //
@@ -141,6 +141,22 @@
 //
 // A guest learns it sits in a seat from its scene handle (scene.ts `seat`).
 //
+// WHAT VERSION 6 ADDS (the one look: each answer is shown as the thing
+// itself, in a chooser's row, on the journal's screen and in the App). The
+// one addition is optional, so whatever conformed to version 5 conforms to
+// version 6 as it is:
+//
+//   - an aspect may PICTURE ITS ANSWERS (`DecorAspect.pictures`,
+//     `AnswerPictures`): whether an answer has a picture at all, the picture
+//     the package ships for it (a signature, never bytes), everything the
+//     entry's own picture is painted from (a source, texture-cache.ts), and
+//     the painting itself, as work that can be put down between frames
+//     (spread.ts). Whoever shows a row asks with an `AnswerPictureAsk`: the
+//     answer, the entry's seed (entry-seed.ts), the room it has and the look
+//     it is shown in. An aspect that pictures nothing leaves it out, and its
+//     answers are words as before. `isAnswerPictures` is the one reading of
+//     whether pictures are pictures, for conformance and for every frame.
+//
 // What an artifact may ask of the scene that hosts it is the scene handle,
 // scene.ts.
 //
@@ -151,14 +167,17 @@
 // look's (`Tier`). The look imports nothing, so nothing comes round.
 
 import type * as P from '@pixi/3d'
-import { LOOK, isHex, type Hex, type LookToken, type Tier } from '../look/journal-look.js'
+import { LOOK, isHex, type Hex, type Look, type LookToken, type Tier } from '../look/journal-look.js'
+import type { PaintCanvas } from './canvas-texture.js'
 import type { DecorScene } from './scene.js'
+import type { Spread } from './spread.js'
+import type { DecorSource } from './texture-cache.js'
 
 /** The version of this contract. A scene says which one it speaks
  *  (`DecorScene.version`), and a settings document which one wrote it. A
  *  document an earlier version wrote is read as it is: its fields are typed
  *  values whatever wrote them (kit/settings/ reads any version from 1). */
-export const DECOR_CONTRACT_VERSION = 5
+export const DECOR_CONTRACT_VERSION = 6
 
 // ── roles, anchors, tiers ─────────────────────────────────────────────
 
@@ -562,6 +581,16 @@ export interface DecorSpoken {
   readonly datetime?: string
 }
 
+/** A part of an artifact, as a frame shows it close: the point it is centred
+ *  on, in the artifact's own space and units; how it is turned to be seen
+ *  there (as `DecorInstance.rest` counts it); and how much of it, across, is
+ *  taken in. */
+export interface DecorPlace {
+  readonly at: { readonly x: number; readonly y: number; readonly z: number }
+  readonly turn: { readonly yaw: number; readonly pitch: number }
+  readonly across: number
+}
+
 /** One artifact, made and alive in some frame. */
 export interface DecorInstance<Props extends DecorProps = DecorProps> {
   /** Everything the artifact draws hangs from here. The frame places it. */
@@ -574,6 +603,11 @@ export interface DecorInstance<Props extends DecorProps = DecorProps> {
    *  round to its right the viewer stands, `pitch` how far above, `sway` how
    *  far it drifts either way on its own. Left out, it faces the front. */
   readonly rest?: { readonly yaw: number; readonly pitch: number; readonly sway: number }
+  /** Where on it each of the entry's words shows, by word (`DecorPlace`): what
+   *  a frame turns it to when that word is being read (D-57). Read each time,
+   *  since `set` or the entry may move them. A word left out shows on the
+   *  whole of it. */
+  readonly places?: Readonly<Record<string, DecorPlace>>
   /** It can be picked up and carried across the scene, and set down on
    *  another artifact. Left alone it goes back to its own spot. */
   readonly portable?: boolean
@@ -796,6 +830,75 @@ export interface DecorChoice {
 }
 
 /**
+ * ONE ANSWER'S PICTURE, ASKED FOR (version 6). Whoever shows an answer (a
+ * chooser's row, the journal's screen, the App) asks its aspect for the
+ * picture with this: which answer, for which entry, in how much room, in
+ * which look. Nothing here is a size or a colour of the asker's own choosing
+ * that the pictures could not have been told: the room is the row's, the
+ * look is the scene's.
+ */
+export interface AnswerPictureAsk {
+  /** The answer: a starter value's id, a stop's id (`DecorChoice.id`), or
+   *  the words of an answer someone added themselves. */
+  readonly id: string
+  /** For an answer someone added: the shipped answer they said it is like.
+   *  That answer's row is drawn with this answer's own seed, so it is a
+   *  neighbour and never a copy. */
+  readonly like?: string
+  /** The entry's own seed (entry-seed.ts `entrySeed`): the same entry is the
+   *  same picture on every opening and every device. */
+  readonly seed: number
+  /** The room the picture has, in device pixels. */
+  readonly width: number
+  readonly height: number
+  /** The look it is shown in: the scene's (scene.ts `look`), never the base
+   *  look imported. */
+  readonly look: Look
+  /** What the entry holds under a word (scene.ts `DecorDraft.read`), where
+   *  a picture takes on other answers: a shape drawn in the entry's own
+   *  leaf. Left out, it is drawn as nobody had said anything else. */
+  readonly read?: (word: string) => readonly DecorValue[]
+}
+
+/**
+ * THE PICTURES OF AN ASPECT'S ANSWERS (version 6). Every answer's look is a
+ * row of data the aspect's artifact owns; this is how a frame reaches it
+ * without knowing any answer by name.
+ *
+ * Two pictures, never one made to look like the other. The STILL is drawn
+ * once and shipped with the package, the same for everyone: what a list
+ * shows, since a phone cannot draw a list of them live. The PAINTED one is
+ * the entry's own, drawn here from its seed: what the chosen answer shows.
+ * Either may be absent; an answer with neither is words.
+ */
+export interface AnswerPictures {
+  /** Whether this answer has a picture at all. False: words only, and the
+   *  row keeps its room so the names stay in line. */
+  has(id: string, like?: string): boolean
+  /** The picture the package ships for it: its signature (kit/shipped,
+   *  `shippedSignature`), read with `shippedBytes`. Null where none is
+   *  shipped; the frame then shows the plain sheet, or paints. */
+  still(id: string): string | null
+  /** Everything the painted picture's pixels depend on (texture-cache.ts):
+   *  the painter and its version, the answer's row, the seed, the size, the
+   *  colours of the look it reads. The same source is the same picture. */
+  source(ask: AnswerPictureAsk): DecorSource
+  /** Paint the entry's own, as work that can be put down between frames
+   *  (spread.ts `spend`): a few milliseconds at a time where somebody is
+   *  looking, whole (`whole`) where nobody is. */
+  paint(ask: AnswerPictureAsk): Spread<PaintCanvas>
+}
+
+/** Whether something an aspect offers as its pictures is pictures: the four
+ *  ways to ask, each a way to ask. A frame shows only these and takes
+ *  anything else for an aspect that pictures nothing. */
+export const isAnswerPictures = (pictures: unknown): pictures is AnswerPictures => {
+  if (typeof pictures !== 'object' || pictures === null) return false
+  const ways = pictures as Partial<Record<keyof AnswerPictures, unknown>>
+  return (['has', 'still', 'source', 'paint'] as const).every(way => typeof ways[way] === 'function')
+}
+
+/**
  * AN ASPECT — something a journal page can be told about the cigar: its
  * flavour, its strength, which cigar it was. An artifact that carries one is
  * dragged onto the page; the page asks for a decision among `choices` and
@@ -810,6 +913,9 @@ export interface DecorAspect {
   /** Its decision is the cigar's name: the page's first line, not a part. */
   readonly names?: boolean
   choices(): readonly DecorChoice[] | Promise<readonly DecorChoice[]>
+  /** The pictures of its answers (version 6). Left out, its answers are
+   *  words, as every aspect's were. */
+  readonly pictures?: AnswerPictures
 }
 
 /** One part of a small picture, on a square of 100 with its middle at
@@ -1616,7 +1722,8 @@ function actFaults(acts: unknown): string[] {
  *
  * What is stated is always checked: its word, its role, its schema and that
  * each default is a value its own field takes, its still, its depth, its
- * aspect, its keys, that every fixture's props are props its schema takes,
+ * aspect (and, since version 6, that the pictures of its answers are a way
+ * to ask for one), its keys, that every fixture's props are props its schema takes,
  * and, where its schema has fields, that some fixture shows it otherwise
  * than as it comes (with one way to show it, nothing could prove `set`).
  *
@@ -1668,6 +1775,7 @@ export function conformDecor<S extends DecorPropsSchema>(
   if (artifact.aspect) {
     if (!stated(artifact.aspect.part)) fail('its aspect has no word for its line to open with')
     if (typeof artifact.aspect.choices !== 'function') fail('its aspect has no choices to ask for')
+    if (artifact.aspect.pictures !== undefined && !isAnswerPictures(artifact.aspect.pictures)) fail("its aspect's pictures are not a way to picture an answer")
   }
   if (artifact.depth !== undefined && !isWord(artifact.depth)) fail('its depth is not the word of an artifact')
 

@@ -32,10 +32,12 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootToday, type Journal } from '../../characterisation/today.test.js'
 import { FakeI18n, World, settle, sha256, type FakeStage } from '../../characterisation/world.test.js'
+import { JOURNAL_WORDS_KEY } from '../../../journal/words/journal-words.js'
 import { DECOR_REGISTRY_KEY } from '../../kit/decor.js'
 import { entryHome } from '../../../journal/entry/entry-create.js'
 import { JOURNAL_SLOT, makeJournalDocument, parseJournalDocument, type Journal as Entry } from '../../../journal/entry/journal-document.js'
 import { JOURNAL_STORE_KEY, JournalStore } from '../../../journal/entry/journal-store.js'
+import { sceneDraft, type SceneDraft } from './draft.js'
 
 // The desk itself is pinned here, not the pages over it (D-49).
 vi.mock('./pages.js', async load => (await import('../../characterisation/desk-seen.test.js')).deskSeen(load))
@@ -83,12 +85,13 @@ afterEach(() => { journal?.close(); journal = undefined })
  * store (the default) it is registered where entry-slot.drone.ts registers
  * it, over the world's own history, store, committer and notes.
  */
-async function boot(ready?: (world: World) => void, options: { store?: boolean; words?: Record<string, string>; i18n?: object } = {}): Promise<Journal> {
+async function boot(ready?: (world: World) => void, options: { store?: boolean; words?: Record<string, string>; everyWay?: Record<string, string[]>; i18n?: object } = {}): Promise<Journal> {
   world = new World()
   ready?.(world)
   journal = await bootToday(world, keys => {
     if (options.i18n) world.ioc.register(keys.i18nKey, options.i18n)
     else if (options.words) world.ioc.register(keys.i18nKey, new FakeI18n(options.words))
+    if (options.everyWay) world.ioc.register(JOURNAL_WORDS_KEY, { everyWay: (key: string) => options.everyWay![key] ?? [] })
   })
   vi.stubGlobal('Blob', BytesBlob)
   if (options.store !== false) {
@@ -369,6 +372,30 @@ describe('the aspects on the stage are answers in the entry', () => {
     expect(world.hive.text(entry?.words)).toBe(page)
   })
 
+  it('keeps an answer\u2019s stop as its id, right after the answer', async () => {
+    const running = await boot(undefined, { words: { 'journal.choice.burn.canoed': 'Canoed', 'journal.choice.burn.a-long-run': 'A long run down one side' } })
+    await plant(ENTRY, { when: 1_765_000_000 })
+    await writeAndLift(await opened(running, ENTRY), 'Padron\nBurn: Canoed, A long run down one side')
+    expect((await entryAt(ENTRY))?.aspects).toEqual({ burn: ['canoed', 'a-long-run'] })
+  })
+
+  it('puts its answer before a stop written by itself, and in front of no other', async () => {
+    const running = await boot(undefined, { words: { 'journal.choice.burn.canoed': 'Canoed', 'journal.choice.burn.ran-right-down-one-side': 'Ran right down one side' } })
+    await plant(ENTRY, { when: 1_765_000_000 })
+    await writeAndLift(await opened(running, ENTRY), 'Padron\nBurn: Ran right down one side')
+    expect((await entryAt(ENTRY))?.aspects).toEqual({ burn: ['canoed', 'ran-right-down-one-side'] })
+  })
+
+  it('keeps the ids of a line written while the hive spoke another language', async () => {
+    const running = await boot(undefined, {
+      words: { 'journal.choice.burn.canoed': 'Canoed', 'journal.choice.burn.a-long-run': 'A long run' },
+      everyWay: { 'journal.choice.burn.canoed': ['Einseitig abgebrannt'], 'journal.choice.burn.a-long-run': ['Ein langer Schiefbrand'] },
+    })
+    await plant(ENTRY, { when: 1_765_000_000 })
+    await writeAndLift(await opened(running, ENTRY), 'Padron\nBurn: Einseitig abgebrannt, Ein langer Schiefbrand')
+    expect((await entryAt(ENTRY))?.aspects).toEqual({ burn: ['canoed', 'a-long-run'] })
+  })
+
   it('keeps the answer as written where the aspect offers no id', async () => {
     const running = await boot()
     await plant(ENTRY, { when: 1_765_000_000 })
@@ -429,6 +456,143 @@ describe('the aspects on the stage are answers in the entry', () => {
     stage = await opened(running, ENTRY)
     await writeAndLift(stage, 'Padron 1964\nStärke: Full\nSlow and even to the band.')
     expect((await entryAt(ENTRY))?.aspects).toEqual({ strength: ['full'] })
+  })
+})
+
+// D-55: a third is a heading line in the same words. The entry's answers stay
+// those of the whole page; a decision is written into the third it is for.
+describe('a page told in thirds', () => {
+  const BURNS = {
+    'journal.choice.burn.canoed': 'Canoed', 'journal.choice.burn.a-long-run': 'A long run',
+    'journal.choice.burn.caught-early': 'Caught early', 'journal.choice.burn.even': 'Even',
+  }
+
+  /** A draft of its own, read on the entry as the scene reads it. */
+  async function draftOn(segments: readonly string[]): Promise<SceneDraft> {
+    const draft = sceneDraft.make()
+    draft.stand(segments)
+    await draft.read({ names: () => ['scroll'], page: () => true, current: () => true, hand: () => {} })
+    return draft
+  }
+
+  it('keeps every third\u2019s answers together, each once, and an answer\u2019s stop at one: the last third\u2019s', async () => {
+    const running = await boot(undefined, { words: BURNS })
+    await plant(ENTRY, { when: 1_765_000_000 })
+    const page = [
+      'Padron 1964', 'Strength: Medium', '',
+      'First third:', 'Strength: Mild', 'Burn: Canoed, A long run', 'Flavour: cedar', 'Sweet at the light.', '',
+      'Final third:', 'Strength: Full, Mild', 'Burn: Canoed, Caught early, Even', 'Flavour: leather, cedar',
+    ].join('\n')
+    await writeAndLift(await opened(running, ENTRY), page)
+
+    const entry = await entryAt(ENTRY)
+    expect(entry?.aspects).toEqual({ strength: ['medium', 'mild', 'full'], burn: ['canoed', 'caught-early', 'even'], flavour: ['cedar', 'leather'] })
+    // The words are the entry: every heading and every line as written.
+    expect(world.hive.text(entry?.words)).toBe(page)
+  })
+
+  it('reads a heading in any language the journal speaks, and a stop written by itself under one', async () => {
+    const running = await boot(undefined, { words: BURNS })
+    await plant(ENTRY, { when: 1_765_000_000 })
+    await writeAndLift(await opened(running, ENTRY), 'Padron\n\nPrimer tercio:\nBurn: Even\n\n\u7d42\u76e4\uff1a\nBurn: A long run')
+    expect((await entryAt(ENTRY))?.aspects).toEqual({ burn: ['even', 'canoed', 'a-long-run'] })
+  })
+
+  it('with the same lines and no heading, keeps what it kept before thirds', async () => {
+    const running = await boot(undefined, { words: BURNS })
+    await plant(ENTRY, { when: 1_765_000_000 })
+    await writeAndLift(await opened(running, ENTRY), 'Padron\nBurn: Canoed, A long run\nA first third: sweet\nBurn: Canoed, Caught early, Even')
+    // Every line of a part is read as one telling, as it always was: nothing here is a third, so no stop gives way to a later one.
+    expect((await entryAt(ENTRY))?.aspects).toEqual({ burn: ['canoed', 'a-long-run', 'caught-early', 'even'] })
+  })
+
+  it('writes a decision into the third it is handed for, the whole smoke\u2019s where it is handed none', async () => {
+    const running = await boot()
+    const page = 'Padron 1964\nStrength: Medium\n\nFirst third:\nStrength: Mild'
+    await plant(ENTRY, { when: 1_765_000_000 }, page)
+    await opened(running, ENTRY)
+    const draft = await draftOn(ENTRY)
+    expect(draft.written('scroll')).toBe(page)
+
+    expect(draft.withDecision('scroll', 'Strength', 'Full', false)).toBe('Padron 1964\nStrength: Medium, Full\n\nFirst third:\nStrength: Mild')
+    expect(draft.withDecision('scroll', 'Strength', 'Full', false, null)).toBe('Padron 1964\nStrength: Medium, Full\n\nFirst third:\nStrength: Mild')
+    expect(draft.withDecision('scroll', 'Strength', 'Full', false, 'first')).toBe('Padron 1964\nStrength: Medium\n\nFirst third:\nStrength: Mild, Full')
+    // A third with no heading yet gets one with its first words, where it falls.
+    expect(draft.withDecision('scroll', 'Flavour', 'Cedar', false, 'final')).toBe(`${page}\n\nFinal third:\nFlavour: Cedar`)
+    // A part of the whole smoke that no line says yet goes before the first heading.
+    expect(draft.withDecision('scroll', 'Wrapper', 'Maduro', false)).toBe('Padron 1964\nStrength: Medium\nWrapper: Maduro\n\nFirst third:\nStrength: Mild')
+    // The cigar's name is the first line, whichever third is in sight.
+    expect(draft.withDecision('scroll', 'Cigar', 'Padron 1926', true, 'final')).toBe(page.replace('Padron 1964', 'Padron 1926'))
+    // Said again where it is said already: nothing moves.
+    expect(draft.withDecision('scroll', 'Strength', 'Mild', false, 'first')).toBe(page)
+  })
+
+  it('writes a decision on a page with no heading exactly as before thirds', async () => {
+    const running = await boot()
+    const page = 'Padron 1964\nStrength: Medium\n\nA slow evening.\n'
+    await plant(ENTRY, { when: 1_765_000_000 }, page)
+    await opened(running, ENTRY)
+    const draft = await draftOn(ENTRY)
+    const written = draft.written('scroll')!
+    expect(draft.withDecision('scroll', 'Strength', 'Full', false)).toBe(written.replace('Medium', 'Medium, Full'))
+    expect(draft.withDecision('scroll', 'Flavour', 'Cedar', false)).toBe(`${written.replace(/\s+$/, '')}\nFlavour: Cedar`)
+    expect(draft.withDecision('scroll', 'Cigar', 'Padron 1926', true)).toBe(written.replace('Padron 1964', 'Padron 1926'))
+  })
+
+  it('opens a part the way the third in sight already opens it', async () => {
+    const strength = { part: 'Strength', partKey: 'journal.seal.strength.part' }
+    const running = await boot(undefined, { words: { [strength.partKey]: 'Strength' }, everyWay: { [strength.partKey]: ['St\u00e4rke', 'Force'] } })
+    await plant(ENTRY, { when: 1_765_000_000 }, 'Padron 1964\nSt\u00e4rke: Medium\n\nFirst third:\nForce: Mild\n\nSecond third:\nA quiet stretch.')
+    await opened(running, ENTRY)
+    const draft = await draftOn(ENTRY)
+    expect(draft.partsOf('scroll', strength)[0]).toBe('St\u00e4rke')
+    expect(draft.partsOf('scroll', strength, null)[0]).toBe('St\u00e4rke')
+    expect(draft.partsOf('scroll', strength, 'first')[0]).toBe('Force')
+    // A third that does not open it yet: the hive's own word first.
+    expect(draft.partsOf('scroll', strength, 'second')[0]).toBe('Strength')
+    expect(draft.partsOf('scroll', strength, 'final')[0]).toBe('Strength')
+    expect([...draft.partsOf('scroll', strength, 'first')].sort()).toEqual([...draft.partsOf('scroll', strength)].sort())
+  })
+
+  // The smoke's timeline (jwize 2026-12-25): a third is one point of it, and any other is written and kept the same way.
+  it('writes a decision under the point it is handed for, whatever point that is, and leaves every other letter', async () => {
+    const running = await boot()
+    const page = 'Padron 1964\nBurn: Even\n\nFirst third:\nStrength: Mild\n\n25 min:\nBurn: Canoed\nIt ran down one side.\n\nThe band came off, 60%:\nStrength: Full'
+    await plant(ENTRY, { when: 1_765_000_000 }, page)
+    await opened(running, ENTRY)
+    const draft = await draftOn(ENTRY)
+    // Under a measure's heading, and under a smoker's own word that carries its measure.
+    expect(draft.withDecision('scroll', 'Burn', 'A long run', false, 'min-25')).toBe(page.replace('Burn: Canoed', 'Burn: Canoed, A long run'))
+    expect(draft.withDecision('scroll', 'Burn', 'Even', false, 'pct-60')).toBe(`${page}\nBurn: Even`)
+    // The whole smoke's is what stands before the first heading, never the last point's.
+    expect(draft.withDecision('scroll', 'Wrapper', 'Maduro', false)).toBe(page.replace('Burn: Even', 'Burn: Even\nWrapper: Maduro'))
+    expect(draft.withDecision('scroll', 'Burn', 'Wavy', false)).toBe(page.replace('Burn: Even', 'Burn: Even, Wavy'))
+    // A third beside them is written as it ever was: its own lines end where the next point's heading stands.
+    expect(draft.withDecision('scroll', 'Burn', 'Wavy', false, 'first')).toBe(page.replace('Strength: Mild', 'Strength: Mild\nBurn: Wavy'))
+    // A point with no heading yet gets one with its first words, where it falls in the order smoked.
+    expect(draft.withDecision('scroll', 'Burn', 'Even', false, 'halfway')).toBe(page.replace('\n\nThe band came off', '\n\nHalfway:\nBurn: Even\n\nThe band came off'))
+    // Its own words, and a change to them alone.
+    expect(draft.wordsAt('scroll', 'min-25')).toBe('Burn: Canoed\nIt ran down one side.')
+    expect(draft.wordsAt('scroll', null)).toBe(page)
+    expect(draft.within('scroll', 'min-25', text => text.replace('Canoed', 'Even'))).toBe(page.replace('Canoed', 'Even'))
+    // What is left with nothing under it loses its heading; an id that is no point changes nothing.
+    expect(draft.within('scroll', 'pct-60', () => '')).toBe(page.replace('\n\nThe band came off, 60%:\nStrength: Full', ''))
+    expect(draft.withDecision('scroll', 'Burn', 'Even', false, 'porch')).toBe(page)
+  })
+
+  it('keeps every point\u2019s answers together as it does the thirds\u2019, a stop at the last point\u2019s in the order smoked', async () => {
+    const running = await boot(undefined, { words: BURNS })
+    await plant(ENTRY, { when: 1_765_000_000 })
+    const page = [
+      'Padron 1964', 'Strength: Medium', '',
+      'First third:', 'Burn: Canoed, A long run', '',
+      '25 min:', 'Strength: Mild', 'Burn: Canoed, Caught early', '',
+      'The band came off, 60%:', 'Strength: Full', 'It woke up.',
+    ].join('\n')
+    await writeAndLift(await opened(running, ENTRY), page)
+    const entry = await entryAt(ENTRY)
+    expect(entry?.aspects).toEqual({ strength: ['medium', 'mild', 'full'], burn: ['canoed', 'caught-early'] })
+    expect(world.hive.text(entry?.words)).toBe(page)
   })
 })
 

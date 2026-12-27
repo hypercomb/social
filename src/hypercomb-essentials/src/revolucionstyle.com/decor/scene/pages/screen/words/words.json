@@ -1,0 +1,128 @@
+{
+  "en": {
+    "journal.screen.count": "{at} of {of}",
+    "journal.screen.count.short": "{at}/{of}",
+    "journal.screen.mine": "You wrote about this cigar too",
+    "journal.screen.whole": "The whole smoke",
+    "journal.screen.back": "Back to the entry",
+    "journal.screen.step.before": "The one before",
+    "journal.screen.step.next": "The next one"
+  },
+  "ja": {
+    "journal.screen.count": "{of}件中 {at}件目",
+    "journal.screen.count.short": "{at}/{of}",
+    "journal.screen.mine": "あなたもこの葉巻について書いています",
+    "journal.screen.whole": "一服を通して",
+    "journal.screen.back": "記録に戻る",
+    "journal.screen.step.before": "前のひとつ",
+    "journal.screen.step.next": "次のひとつ"
+  },
+  "zh": {
+    "journal.screen.count": "第 {at} 篇，共 {of} 篇",
+    "journal.screen.count.short": "{at}/{of}",
+    "journal.screen.mine": "你也写过这支雪茄",
+    "journal.screen.whole": "整支雪茄",
+    "journal.screen.back": "回到这篇记录",
+    "journal.screen.step.before": "上一项",
+    "journal.screen.step.next": "下一项"
+  },
+  "es": {
+    "journal.screen.count": "{at} de {of}",
+    "journal.screen.count.short": "{at}/{of}",
+    "journal.screen.mine": "Tú también escribiste sobre este puro",
+    "journal.screen.whole": "Toda la fumada",
+    "journal.screen.back": "Volver a la entrada",
+    "journal.screen.step.before": "El anterior",
+    "journal.screen.step.next": "El siguiente"
+  },
+  "ar": {
+    "journal.screen.count": "{at} من {of}",
+    "journal.screen.count.short": "{at}/{of}",
+    "journal.screen.mine": "كتبتَ عن هذا السيجار أيضًا",
+    "journal.screen.whole": "الجلسة كلها",
+    "journal.screen.back": "العودة إلى المدوّنة",
+    "journal.screen.step.before": "السابق",
+    "journal.screen.step.next": "التالي"
+  },
+  "pt": {
+    "journal.screen.count": "{at} de {of}",
+    "journal.screen.count.short": "{at}/{of}",
+    "journal.screen.mine": "Você também escreveu sobre este charuto",
+    "journal.screen.whole": "A degustação inteira",
+    "journal.screen.back": "Voltar à entrada",
+    "journal.screen.step.before": "O anterior",
+    "journal.screen.step.next": "O próximo"
+  },
+  "fr": {
+    "journal.screen.count": "{at} sur {of}",
+    "journal.screen.count.short": "{at}/{of}",
+    "journal.screen.mine": "Vous avez aussi écrit sur ce cigare",
+    "journal.screen.whole": "Toute la dégustation",
+    "journal.screen.back": "Revenir à la note",
+    "journal.screen.step.before": "Le précédent",
+    "journal.screen.step.next": "Le suivant"
+  },
+  "de": {
+    "journal.screen.count": "{at} von {of}",
+    "journal.screen.count.short": "{at}/{of}",
+    "journal.screen.mine": "Du hast auch über diese Zigarre geschrieben",
+    "journal.screen.whole": "Der ganze Rauchgenuss",
+    "journal.screen.back": "Zurück zum Eintrag",
+    "journal.screen.step.before": "Das Vorherige",
+    "journal.screen.step.next": "Das Nächste"
+  },
+  "ko": {
+    "journal.screen.count": "{of}개 중 {at}번째",
+    "journal.screen.count.short": "{at}/{of}",
+    "journal.screen.mine": "이 시가에 대해 직접 쓴 기록도 있습니다",
+    "journal.screen.whole": "시가 전체",
+    "journal.screen.back": "기록으로 돌아가기",
+    "journal.screen.step.before": "이전 항목",
+    "journal.screen.step.next": "다음 항목"
+  },
+  "ru": {
+    "journal.screen.count": "{at} из {of}",
+    "journal.screen.count.short": "{at}/{of}",
+    "journal.screen.mine": "Вы тоже писали об этой сигаре",
+    "journal.screen.whole": "Вся сигара",
+    "journal.screen.back": "Вернуться к записи",
+    "journal.screen.step.before": "Предыдущее",
+    "journal.screen.step.next": "Следующее"
+  },
+  "hi": {
+    "journal.screen.count": "{of} में से {at}",
+    "journal.screen.count.short": "{at}/{of}",
+    "journal.screen.mine": "आपने भी इस सिगार के बारे में लिखा है",
+    "journal.screen.whole": "पूरा सत्र",
+    "journal.screen.back": "प्रविष्टि पर लौटें",
+    "journal.screen.step.before": "पिछला",
+    "journal.screen.step.next": "अगला"
+  },
+  "id": {
+    "journal.screen.count": "{at} dari {of}",
+    "journal.screen.count.short": "{at}/{of}",
+    "journal.screen.mine": "Anda juga menulis tentang cerutu ini",
+    "journal.screen.whole": "Seluruh sesi",
+    "journal.screen.back": "Kembali ke catatan",
+    "journal.screen.step.before": "Yang sebelumnya",
+    "journal.screen.step.next": "Yang berikutnya"
+  },
+  "tr": {
+    "journal.screen.count": "{at} / {of}",
+    "journal.screen.count.short": "{at}/{of}",
+    "journal.screen.mine": "Bu puro hakkında siz de yazdınız",
+    "journal.screen.whole": "Tüm içim",
+    "journal.screen.back": "Kayda dön",
+    "journal.screen.step.before": "Önceki",
+    "journal.screen.step.next": "Sonraki"
+  },
+  "it": {
+    "journal.screen.count": "{at} di {of}",
+    "journal.screen.count.short": "{at}/{of}",
+    "journal.screen.mine": "Anche tu hai scritto di questo sigaro",
+    "journal.screen.whole": "Tutta la fumata",
+    "journal.screen.back": "Torna alla nota",
+    "journal.screen.step.before": "Il precedente",
+    "journal.screen.step.next": "Il successivo"
+  }
+}

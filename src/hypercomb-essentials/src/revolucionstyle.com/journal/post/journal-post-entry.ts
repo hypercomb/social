@@ -78,11 +78,12 @@ const starterLabel = (word: string, id: ValueId): string => {
   return key ? borrowedWord(key, {}, spelledWord(id)) : spelledWord(id)
 }
 
-/** A stored answer as a reader reads it: a starter value by its catalog label, anything else as typed. */
+/** A stored answer as a reader reads it: one kept by an id by its catalog label, anything else as typed. */
 export function answerLabel(word: string, stored: string): string {
   const read = readValue(starterFor(word), stored)
   if (!read) return stored
-  if ('text' in read) return read.text
+  // An id of a word whose list this page does not know (a burn, and the stop it stood at): by its word all the same.
+  if ('text' in read) { const key = choiceLabelKey(word, stored as ValueId); return key ? borrowedWord(key, {}, read.text) : read.text }
   return starterLabel(word, read.id)
 }
 

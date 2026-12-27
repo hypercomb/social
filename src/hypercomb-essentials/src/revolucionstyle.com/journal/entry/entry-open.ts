@@ -60,7 +60,7 @@ export interface OpenEntryListener {
   made?(): void
 }
 
-type Held = { home: readonly string[]; entry: readonly string[] | null; fixed: boolean; making: Promise<readonly string[] | null> | null }
+type Held = { home: readonly string[]; entry: readonly string[] | null; fixed: boolean; making: Promise<readonly string[] | null> | null; begun?: number; before?: true }
 
 interface StoreShape {
   initialize?(): Promise<void>
@@ -166,6 +166,24 @@ export const openEntries = {
     return ready
   },
 
+  /** The second an opening not kept yet was begun, asked for once something is
+   *  told of it: what it is shown by until it is kept, and its `when` from then
+   *  on. Null for an entry begun before it was opened here, and for one
+   *  asked about by its `words` alone where those were already there: when
+   *  they were written is not known, and it is no second of this opening's. */
+  begun(opened: OpenEntry, words = false): number | null {
+    const one = opened as Held
+    if (words && one.before && one.begun === undefined) return null
+    if (!one.fixed && (!one.entry || same(one.entry, one.home))) one.begun ??= Math.floor(Date.now() / 1000)
+    return one.begun ?? null
+  },
+
+  /** The words on an opening's page were there when it was opened. */
+  written(opened: OpenEntry): void {
+    const one = opened as Held
+    if (one.begun === undefined && same(one.entry, one.home)) one.before = true
+  },
+
   /** The tile an opening is kept on, made now if it has none. Null where it
    *  cannot be made: the caller keeps what it has where it always did. */
   async make(opened: OpenEntry): Promise<readonly string[] | null> {
@@ -174,7 +192,8 @@ export const openEntries = {
     // The root is never a journal.
     if (!one.home.length || !liveEntryHive()) return null
     one.making ??= (async () => {
-      const made = await createEntry({ press: { at: Date.now() }, journal: one.home }, { announce: announceEntry })
+      const when = openEntries.begun(one)
+      const made = await createEntry({ press: { at: Date.now() }, journal: one.home, ...(when === null ? {} : { when }) }, { announce: announceEntry })
       if (!made.ok) {
         console.warn('[journal] a new entry could not be made:', made.refusal, made.error ?? '')
         return null

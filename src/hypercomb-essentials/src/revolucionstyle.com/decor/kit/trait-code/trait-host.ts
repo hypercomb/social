@@ -295,6 +295,10 @@ class Holder implements DecorInstance {
   get page(): DecorInstance['page'] { return this.#inner.page }
   get acts(): DecorInstance['acts'] { return this.#inner.acts }
   get spoken(): DecorInstance['spoken'] { return this.#inner.spoken }
+  /** Where the entry's words show on it (D-57): the standing artifact's own. */
+  get places(): DecorInstance['places'] { return this.#inner.places }
+  /** Its own measure, where the standing artifact tells one (a thing with a length), as it stands now: passed on as its places are, so a frame that lays it by its measure reads it through this holder as it would off the artifact (kit/progressive.ts passes it on the same way). */
+  get measure(): unknown { return (this.#inner as { readonly measure?: unknown }).measure }
   /** What the standing artifact says it shows, else what it was made with
    *  and set to since (contract version 4). */
   get showing(): DecorProps { return this.#inner.showing ?? this.#shown }

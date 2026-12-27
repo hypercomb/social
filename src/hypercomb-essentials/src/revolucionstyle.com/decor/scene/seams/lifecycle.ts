@@ -308,8 +308,9 @@ export interface SceneLifecycle {
    *  an Escape pressed in the journal, `covered` whenever the journal's wall
    *  goes up over the room or comes down (sub-words.ts `JOURNAL_WALL_COVERS`,
    *  replayed: told at once where the wall is already up). The back gesture
-   *  goes back. Answers the way to stop listening. */
-  bind(scene: { change: () => void; escape: () => void; covered?: (covered: boolean) => void }): () => void
+   *  goes back: first out of what the scene says lies open over itself
+   *  (`lies`), as Escape does. Answers the way to stop listening. */
+  bind(scene: { change: () => void; escape: () => void; covered?: (covered: boolean) => void; lies?: () => boolean }): () => void
 }
 
 export const sceneLifecycle: SceneLifecycle = {
@@ -426,8 +427,8 @@ export const sceneLifecycle: SceneLifecycle = {
     // back) never walks a visitor off the page.
     const entry: BackGestureEntry = {
       owner: JOURNAL_VIEW,
-      back: () => sceneLifecycle.back(),
-      get exact() { return sceneLifecycle.backStays() },
+      back: () => { if (scene.lies?.()) scene.escape(); else sceneLifecycle.back() },
+      get exact() { return !!scene.lies?.() || sceneLifecycle.backStays() },
     }
     const backOff = sceneService<BackGesture>('@diamondcoreprocessor.com/BackGesture')?.register(entry) ?? null
 

@@ -720,6 +720,11 @@ export function makeGlass(context: DecorContext, given?: GlassProps): GlassInsta
     rest: GLASS_REST,
     portable: true,
     acts,
+    // The drink, near: a little lower than it rests, so its light shows through the wall.
+    get places() {
+      const { shape } = built, high = heightOf(shape)
+      return { [GLASS_NAME]: { at: { x: 0, y: 0, z: 0 }, turn: { yaw: GLASS_REST.yaw, pitch: GLASS_REST.pitch - 0.35 }, across: Math.max(widestOf(shape) * 2, high) * 1.3 } }
+    },
     get shown() { return built.shown },
     // Its own props with the drink the entry chose laid over them, so a
     // frame that makes it again (a still) makes it as it stands.

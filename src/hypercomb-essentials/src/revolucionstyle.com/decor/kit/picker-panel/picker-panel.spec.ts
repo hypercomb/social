@@ -1230,6 +1230,32 @@ describe('the choices seam', () => {
     })
   })
 
+  describe('an answer that comes in stops', () => {
+    it('says its stop right after it, one at a time, whatever else the line says', async () => {
+      const s = await seam()
+      const at = (page: string, stop: string): string => s.tuned(page, 'Burn', 'burn', { label: 'Canoed', id: 'canoed' }, { label: stop, id: stop })
+      const once = at('Padron\nBurn: Even, Canoed\nDraw: Easy', 'a-long-run')
+      expect(once).toBe('Padron\nBurn: Even, Canoed, a-long-run\nDraw: Easy')
+      expect(at(once, 'ran-right-down-one-side')).toBe('Padron\nBurn: Even, Canoed, ran-right-down-one-side\nDraw: Easy')
+      expect(at(once, 'canoed'), 'the plain stop is the answer alone').toBe('Padron\nBurn: Even, Canoed\nDraw: Easy')
+    })
+
+    it('goes with its answer, and only with its own', async () => {
+      const s = await seam()
+      const page = 'Padron\nBurn: Even, a-little-ragged, Canoed, a-long-run'
+      expect(s.unsaid(page, 'Burn', { label: 'Canoed', id: 'canoed' }, 'burn')).toBe('Padron\nBurn: Even, a-little-ragged')
+      expect(s.unsaid(page, 'Burn', { label: 'Even', id: 'even' }, 'burn')).toBe('Padron\nBurn: Canoed, a-long-run')
+    })
+
+    it('is known for what it is of, and says where it stands', async () => {
+      const s = await seam()
+      expect(s.stopOf('burn', { label: 'a-long-run' })?.answer.id).toBe('canoed')
+      expect(s.stopOf('burn', { label: 'Canoed', id: 'canoed' })).toBeNull()
+      expect(s.stops('burn', { label: 'Canoed', id: 'canoed' }, ['canoed', 'a-long-run'])).toMatchObject({ at: 2 })
+      expect(s.stops('draw', { label: 'Easy', id: 'easy' }, [])).toBeNull()
+    })
+  })
+
   describe('a flavour aspect', () => {
     /** The wheel as the hive has it: listening for `wheel:open` and
      *  `wheel:close` (wheel/flavor-wheel.drone.ts). */
@@ -1418,5 +1444,66 @@ describe('the choices seam', () => {
       expect(host.querySelectorAll('.hc-journal-scene-choices button.hc-journal-picker-option')).toHaveLength(DRINKS.length)
       up.close()
     })
+  })
+})
+
+describe('a row of the caller\'s own', () => {
+  it('is laid at the back of the drawer, ahead of the answers and outside their list, and is the caller\'s to hear', () => {
+    const ahead = document.createElement('div')
+    const press = document.createElement('button')
+    press.type = 'button'
+    let pressed = 0
+    press.addEventListener('click', () => { pressed++ })
+    ahead.append(press)
+    open({ ahead })
+    const head = el().querySelector('.hc-journal-picker-head')!, list = el().querySelector('.hc-journal-picker-list')!
+    expect([head.contains(ahead), list.contains(ahead), ahead.classList.contains('hc-journal-picker-ahead')]).toEqual([true, false, true])
+    // It comes before the answers in the order read.
+    expect(ahead.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // A press on it from the keys chooses no answer.
+    press.click()
+    expect([pressed, chosen]).toEqual([1, []])
+  })
+
+  it('is not there unless a caller hands one', () => {
+    open()
+    expect(el().querySelector('.hc-journal-picker-ahead')).toBeNull()
+  })
+})
+
+describe('the choices seam offers a picture of the thing itself where the aspect wears one', () => {
+  const seam = async () => (await import('../../scene/seams/choices.js')).sceneChoices
+  const MAKER = { name: 'maker', label: 'Maker' }
+
+  it('lays the row that chooses the cigar\'s own band ahead of the answers, and wears and takes off through what it is handed', async () => {
+    const wears: (string | null)[] = []
+    let worn: string | null = 'c'.repeat(64)
+    const getResource = vi.fn(async () => new Blob(['x'], { type: 'image/webp' }))
+    ;(window as { ioc?: unknown }).ioc = { get: (k: string) => (k === '@hypercomb.social/Store' ? { getResource } : undefined) }
+    const up = (await seam()).offer({
+      host, artifact: MAKER, choices: [{ label: 'A maker' }], beside: undefined, at: null,
+      chose: () => undefined, away: () => undefined,
+      wears: { worn: () => worn, wear: sig => { worn = sig; wears.push(sig) } },
+    })
+    const drawer = host.querySelector<HTMLElement>('.hc-journal-scene-choices')!
+    const row = drawer.querySelector<HTMLElement>('.hc-journal-band-pick')!
+    expect(row.classList.contains('hc-journal-picker-ahead')).toBe(true)
+    expect(row.querySelector('input[type="file"][accept="image/*"]')).not.toBeNull()
+    // What it wears is shown by its signature, read from the store.
+    expect(getResource).toHaveBeenCalledWith('c'.repeat(64))
+    row.querySelector<HTMLElement>('.hc-journal-band-pick-off')!.click()
+    expect(wears).toEqual([null])
+    // The answers are still there to choose among.
+    expect(drawer.querySelectorAll('button.hc-journal-picker-option')).toHaveLength(1)
+    up.close()
+  })
+
+  it('lays no such row for an aspect that wears nothing', async () => {
+    const up = (await seam()).offer({
+      host, artifact: MAKER, choices: [{ label: 'A maker' }], beside: undefined, at: null,
+      chose: () => undefined, away: () => undefined,
+    })
+    expect(host.querySelector('.hc-journal-band-pick')).toBeNull()
+    up.close()
   })
 })
