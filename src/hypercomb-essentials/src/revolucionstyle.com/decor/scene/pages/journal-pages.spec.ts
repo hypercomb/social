@@ -655,3 +655,33 @@ describe('the row a page is finished on', () => {
     expect(q('log')!.textContent).toContain('Which cigar was it?')
   })
 })
+
+describe('an entry\u2019s videos and voice notes (D-55)', () => {
+  const CLIP = 'a'.repeat(64)
+
+  it('a clip alone is an entry: its page is there while the entry names one, and goes with the last of them', async () => {
+    let clips: Record<string, string[]> = { whole: [CLIP] }
+    const at = room()
+    pages = new JournalPages({ ...at, kept: () => ({ marks: null, pictures: { name: 'photo', sigs: [] }, said: new Set<string>(), ...(Object.keys(clips).length ? { clips } : {}) }) })
+    await settle()
+    expect(leaves()).toContain('page')
+    // And where an entry is added, it is one being added to: never offered as a new one.
+    tab('app')
+    expect(line('Start a new entry')).toBeUndefined()
+    clips = {}
+    pages.changed(); await settle()
+    expect(leaves()).not.toContain('page')
+  })
+
+  it('a room that keeps no clips is the journal it ever was', async () => {
+    const at = room()
+    at.said = 'Robusto One'
+    pages = new JournalPages({ ...at, kept: () => ({ marks: null, pictures: { name: 'photo', sigs: [] }, said: new Set<string>() }) })
+    await settle()
+    expect(leaves()).toEqual(['add', 'page'])
+    expect(pages.back()).toBe(false)
+    pages.rest()
+    expect(document.querySelector('.hc-journal-clips-take')).toBeNull()
+    expect(document.querySelector('.hc-journal-clip')).toBeNull()
+  })
+})

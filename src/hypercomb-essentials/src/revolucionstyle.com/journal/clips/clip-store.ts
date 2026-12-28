@@ -2,10 +2,12 @@
 //
 // WHERE A CLIP IS KEPT, AND HOW IT IS READ BACK (D-55).
 //
-// A clip is three things held by signature: its media, a video's still, and
-// the record that names both (clip-record.ts). `keepClip` keeps all three and
-// answers the record's signature, which is what an entry names. `readClip`
-// reads a record back, `clipMedia` the media it names.
+// A clip is three things held by signature: its media, a video's still (or a
+// picture's small copy), and the record that names both (clip-record.ts).
+// `keepClip` keeps all three and answers the record's signature, which is
+// what an entry names. `readClip` reads a record back, `clipMedia` the media
+// it names. A picture (D-63) is kept exactly as a video is: it says no length,
+// and its still is its small copy.
 //
 // ── NOTHING LEAVES BEFORE PUBLISHING ────────────────────────────────────────
 //
@@ -16,7 +18,7 @@
 // what the store announces (sharing/host-sync.service.ts, behind the
 // participant's backup) never hears of them. Only a publish sends a clip
 // (journal/offer/journal-offer.ts): its record and still with the entry, its
-// media after them.
+// media after them (a picture's media with the entry, as pictures go).
 //
 // What was kept in this visit is also held in the page's memory, and read
 // from there: the store reads nothing back for a take that was just made.
@@ -76,7 +78,7 @@ const STORE_KEY = '@hypercomb.social/Store'
 /** What a host gets to send a clip: 15 seconds, and a second for every 100 KB of it. */
 const FETCH_BASE_MS = 15_000
 const FETCH_PER_100KB_MS = 1_000
-/** A video's still is a picture: no larger than a picture is kept. */
+/** A video's still, and a picture's small copy, is a picture: no larger than a picture is kept. */
 const STILL_MAX_BYTES = 8 * 1_048_576
 
 /** A store as far as reading what it holds without telling anyone. */
@@ -103,15 +105,16 @@ export interface ClipStoreDeps {
   readonly device?: Pick<typeof visitorClips, 'hold' | 'read'>
 }
 
-/** What is said of a clip to keep it: what the media is, how long it runs, and a video's still. */
+/** What is said of a clip to keep it: what the media is, how long it runs, and a video's still or a picture's small copy. */
 export interface ClipToKeep {
-  /** `video/mp4`, `audio/mp4`, `audio/mpeg` … */
+  /** `video/mp4`, `audio/mp4`, `audio/mpeg`, `image/webp` … */
   readonly type: string
-  /** Whole seconds, at least 1. */
-  readonly seconds: number
+  /** Whole seconds, at least 1: a video's or a voice note's. A picture says none. */
+  readonly seconds?: number
   /**
-   * A video's picture: the picture itself, kept here as the media is (and
-   * announced to nothing), or the signature of one the store already holds.
+   * A video's picture, or a picture's small copy: the picture itself, kept
+   * here as the media is (and announced to nothing), or the signature of one
+   * the store already holds.
    */
   readonly still?: Blob | string
 }
@@ -122,7 +125,7 @@ export type ClipUnkept =
   | 'empty'
   /** Larger than is kept here (`CLIP_LIMITS`). */
   | 'large'
-  /** Not something a record can say: the type, the length or the still. */
+  /** Not something a record can say: the type, the length (a picture given one, anything else given none) or the still. */
   | 'record'
   /** There is no room left on this device. */
   | 'room'
@@ -280,8 +283,8 @@ async function fromHosts(sig: string, hosts: readonly string[], limit: number, s
 // ── keeping ─────────────────────────────────────────────────────────────────
 
 /**
- * Keep a clip: its media, a video's still and the record that names them,
- * each announced to nothing (`{ emit: false }`), the parts before the record.
+ * Keep a clip: its media, a video's still (a picture's small copy) and the
+ * record that names them, each announced to nothing (`{ emit: false }`), the parts before the record.
  * On a visitor's desk the clip is written to their device as well, before
  * this answers. Says why when it was not kept. Never throws.
  */
@@ -311,7 +314,10 @@ export async function holdClip(clip: ClipToKeep, media: Blob, deps: ClipStoreDep
     }
 
     const made = await makeClipRecord({
-      type: clip.type, seconds: clip.seconds, bytes: mediaBytes.byteLength, media: mediaSig,
+      type: clip.type,
+      // Said only when given: a picture has no length, and the record refuses one that claims any.
+      ...(clip.seconds !== undefined ? { seconds: clip.seconds } : {}),
+      bytes: mediaBytes.byteLength, media: mediaSig,
       ...(stillSig !== undefined ? { still: stillSig } : {}),
     })
     if (!made.ok) return { ok: false, why: 'record' }
@@ -437,7 +443,7 @@ export async function clipMedia(record: ClipRecord, options: ClipReadOptions = {
   return read.ok ? read.blob : null
 }
 
-/** A video's still, as a picture; null for a clip with none, or where it could not be had. Never throws. */
+/** A video's still or a picture's small copy, as a picture; null for a clip with none, or where it could not be had. Never throws. */
 export async function clipStill(record: ClipRecord, options: ClipReadOptions = {}): Promise<Blob | null> {
   try {
     const still = record?.still

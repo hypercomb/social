@@ -18,6 +18,10 @@
 import { EffectBus } from '@hypercomb/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openEntries } from '../../../journal/entry/entry-open.js'
+import {
+  JOURNAL_LIMITS, clipsWord, makeJournalDocument, newJournalSalt, sameJournalContent, type Journal, type JournalDocument,
+} from '../../../journal/entry/journal-document.js'
+import { visitorEntries } from '../../../journal/entry/visitor-entries.js'
 import { en as SCENE } from '../words/words.json'
 import { sceneEnglish } from '../sub-words.js'
 
@@ -301,6 +305,410 @@ describe('the entry in progress', () => {
     draft.set('vitola', ['robusto'])
     await vi.waitFor(() => { expect(keep).toHaveBeenCalledTimes(1) }, { timeout: 3000, interval: 20 })
     expect(keep).toHaveBeenCalledWith(['third-journal'], { fields: { ...journal, minutes: 42, ratings: { draw: 5 } } })
+  })
+})
+
+// ── the clips an entry names (D-55; the journal screen's bar) ─────────────
+
+/**
+ * An entry's store as far as the seam asks one: one entry a tile, and every
+ * keep checked, salted and signed by the entry's own format before it is
+ * written (journal-document.ts `makeJournalDocument`), as JournalStore.keep
+ * does: what the format refuses is refused here, and an entry that says the
+ * same already is not written again.
+ */
+function entryStore() {
+  const held = new Map<string, Journal>()
+  const key = (at: readonly string[]): string => at.join('/')
+  const put = async (at: readonly string[], fields: Record<string, unknown>) => {
+    const { salt: _salt, sig: _sig, ...content } = fields
+    const made = await makeJournalDocument({ ...content, salt: newJournalSalt() } as unknown as JournalDocument)
+    if (!made.ok) return { ok: false as const, refusal: made.refusal }
+    const now = held.get(key(at))
+    if (now && sameJournalContent(now, made.journal)) return { ok: true as const, changed: false, sig: now.sig, journal: now }
+    held.set(key(at), made.journal)
+    return { ok: true as const, changed: true, sig: made.sig, journal: made.journal }
+  }
+  const read = vi.fn(async (at: readonly string[]): Promise<unknown> => {
+    const journal = held.get(key(at))
+    return journal ? { from: 'journal', sig: journal.sig, journal, text: '', wordsHeld: true } : { from: 'none' }
+  })
+  const keep = vi.fn(async (at: readonly string[], change: { fields: Record<string, unknown> }): Promise<unknown> => put(at, change.fields))
+  return {
+    read, keep, put,
+    /** The entry as its tile names it now. */
+    at: (room: readonly string[]): Journal | undefined => held.get(key(room)),
+    /** What was handed to each keep of an entry. */
+    asked: (room: readonly string[]): Record<string, unknown>[] => keep.mock.calls.filter(([at]) => key(at) === key(room)).map(([, change]) => change.fields),
+  }
+}
+
+describe('the clips an entry names', () => {
+  const [A, B, C, D] = ['a', 'b', 'c', 'd'].map(SIG) as [string, string, string, string]
+  const WHEN = 1_700_000_000
+  let rooms = 0
+  /** A journal nobody has asked about yet: its entry in progress is made by the first ask. */
+  const roomOf = (): string[] => ['cigar-journal', `clips-${++rooms}`]
+  const shown = (room: readonly string[], place: string): readonly unknown[] => sceneSetting.holds(room).get(clipsWord(place)) ?? []
+  const wait = { timeout: 4000, interval: 20 }
+  const moment = (ms = 60): Promise<void> => new Promise(done => setTimeout(done, ms))
+
+  /** A store with an entry at `room` that names these clips, and the entry in progress there read from it. */
+  async function standing(clips?: Record<string, readonly string[]>) {
+    const room = roomOf()
+    const store = entryStore()
+    await store.put(room, { when: WHEN, ...(clips ? { clips } : {}) })
+    services.set('@revolucionstyle.com/JournalStore', store)
+    sceneSetting.holds(room)
+    await vi.waitFor(() => { expect(store.read).toHaveBeenCalled() }, wait)
+    for (const [place, named] of Object.entries(clips ?? {})) await vi.waitFor(() => { expect(shown(room, place)).toEqual(named) }, wait)
+    await moment(20)
+    return { room, store }
+  }
+
+  afterEach(() => {
+    delete (globalThis as { __HC_READONLY__?: unknown }).__HC_READONLY__
+    delete document.documentElement.dataset['hypercombMode']
+    vi.restoreAllMocks()
+  })
+
+  it('names a clip under a point of the timeline, and answers true only once the document that names it is written', async () => {
+    const { room, store } = await standing()
+    let written: () => void = () => {}
+    const writing = new Promise<void>(done => { written = done })
+    const keep = store.keep.getMockImplementation()!
+    store.keep.mockImplementationOnce(async (at, change) => { await writing; return keep(at, change) })
+
+    let answered: boolean | null = null
+    const asked = sceneSetting.keepsClips(room, 'min-25', [A]).then(ok => { answered = ok })
+    // The write is asked for, and is not over: nothing is answered yet, and the entry names nothing.
+    await vi.waitFor(() => { expect(store.keep).toHaveBeenCalledTimes(1) }, wait)
+    await moment()
+    expect(answered).toBeNull()
+    expect(store.at(room)!.clips).toBeUndefined()
+    written()
+    await asked
+    expect(answered).toBe(true)
+    // Exactly what was asked, under the point's own id, by signature.
+    expect(store.at(room)!.clips).toEqual({ 'min-25': [A] })
+    expect(store.asked(room)).toEqual([expect.objectContaining({ when: WHEN, clips: { 'min-25': [A] } })])
+    expect(clipsWord('min-25')).toBe('clips:min-25')
+    expect(sceneSetting.holds(room).get('clips:min-25')).toEqual([A])
+  })
+
+  it('round-trips: an entry in progress read afresh from the entry holds clips:min-25, in the order the entry names them', async () => {
+    const { room, store } = await standing()
+    expect(await sceneSetting.keepsClips(room, 'min-25', [B, A])).toBe(true)
+    expect(await sceneSetting.keepsClips(room, 'whole', [C])).toBe(true)
+    // Another journal is stood at, then this one again: nothing is left of what was set by hand.
+    sceneSetting.holds(roomOf())
+    expect(sceneSetting.holds(room).get('clips:min-25'), 'read from the entry, not remembered').toBeUndefined()
+    await vi.waitFor(() => { expect(sceneSetting.holds(room).get('clips:min-25')).toEqual([B, A]) }, wait)
+    expect(sceneSetting.holds(room).get('clips:whole')).toEqual([C])
+    expect(store.at(room)!.clips).toEqual({ 'whole': [C], 'min-25': [B, A] })
+    // Every word it holds for clips is a place the entry names, and no other.
+    expect([...sceneSetting.holds(room).keys()].filter(word => word.startsWith('clips:')).sort()).toEqual(['clips:min-25', 'clips:whole'])
+  })
+
+  it('asked for what the entry names already, answers true and writes nothing again', async () => {
+    const { room, store } = await standing({ first: [A, B] })
+    expect(await sceneSetting.keepsClips(room, 'first', [A, B])).toBe(true)
+    expect(store.keep).not.toHaveBeenCalled()
+    // The same clips in another order is another thing to name.
+    expect(await sceneSetting.keepsClips(room, 'first', [B, A])).toBe(true)
+    expect(store.at(room)!.clips).toEqual({ first: [B, A] })
+    expect(store.keep).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes a place out of the entry with its last clip, and leaves an entry with no clip as it always was', async () => {
+    const { room, store } = await standing({ 'whole': [A], 'min-25': [B] })
+    expect(await sceneSetting.keepsClips(room, 'min-25', [])).toBe(true)
+    expect(store.at(room)!.clips).toEqual({ whole: [A] })
+    expect(sceneSetting.holds(room).get('clips:min-25') ?? []).toEqual([])
+    expect(await sceneSetting.keepsClips(room, 'whole', [])).toBe(true)
+    expect(Object.hasOwn(store.at(room)!, 'clips'), 'no clips: the field is not spelled at all').toBe(false)
+    // Put back (an Undo): the same ask the other way.
+    expect(await sceneSetting.keepsClips(room, 'whole', [A])).toBe(true)
+    expect(store.at(room)!.clips).toEqual({ whole: [A] })
+  })
+
+  describe('answers false, and never rejects, wherever the keep does not land', () => {
+    const unread = { from: 'unread', refusal: { code: 'unread', params: {} } }
+    let moving = 0
+    const ways: readonly (readonly [string, (store: ReturnType<typeof entryStore>) => void])[] = [
+      ['a door, which only reads', () => { (globalThis as { __HC_READONLY__?: unknown }).__HC_READONLY__ = true }],
+      ['no store to keep it in', () => { services.delete('@revolucionstyle.com/JournalStore') }],
+      ['an entry this hive cannot read', store => { store.read.mockImplementation(async () => unread) }],
+      ['no entry, and none could be made', store => { store.read.mockImplementation(async () => ({ from: 'none' })) }],
+      ['an entry that never stands still', store => {
+        const read = store.read.getMockImplementation()!
+        store.read.mockImplementation(async at => ({ ...(await read(at) as object), sig: String(++moving).padStart(64, '0') }))
+      }],
+      ['a keep the hive did not make (the history rewound, a preview showing)', store => { store.keep.mockImplementation(async () => ({ ok: false, unkept: 'unlanded' })) }],
+      ['a keep the entry\u2019s format refuses', store => { store.keep.mockImplementation(async () => ({ ok: false, refusal: { code: 'notSignature', params: {} } })) }],
+      ['a store that fails as it is read', store => { store.read.mockImplementation(async () => { throw new Error('the store is away') }) }],
+      ['a store that fails as it writes', store => { store.keep.mockImplementation(async () => { throw new Error('the disk is full') }) }],
+    ]
+
+    it.each(ways)('%s', async (_way, arrange) => {
+      const { room, store } = await standing({ first: [A] })
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const changed = vi.fn()
+      const stop = sceneSetting.hears(room, changed)
+      const journal = store.at(room)
+      arrange(store)
+      const asked = sceneSetting.keepsClips(room, 'first', [A, B])
+      await expect(asked).resolves.toBe(false)
+      // Nothing was written, and nothing is shown that the entry does not name.
+      expect(store.at(room)).toBe(journal)
+      expect(shown(room, 'first')).toEqual([A])
+      // Whoever draws the entry was told each time what it holds changed, and is not left showing the clip.
+      expect(changed.mock.calls.length % 2, 'told it was set as often as that it was taken back').toBe(0)
+      stop()
+    })
+
+    it('at the hive\u2019s root, where no entry is', async () => {
+      const store = entryStore()
+      services.set('@revolucionstyle.com/JournalStore', store)
+      await expect(sceneSetting.keepsClips([], 'whole', [A])).resolves.toBe(false)
+      expect(store.keep).not.toHaveBeenCalled()
+    })
+
+    it('a place that is no word, a name that is no clip\u2019s, the same clip twice: nothing is asked of the entry, and nothing is dropped to make it fit', async () => {
+      const { room, store } = await standing({ whole: [A] })
+      const read = (): number => store.read.mock.calls.filter(([at]) => at.join('/') === room.join('/')).length
+      const reads = read()
+      for (const [place, sigs] of [
+        ['Not A Place', [B]], ['', [B]], ['whole:first', [B]],
+        ['whole', [A, 'not a signature']], ['whole', [A, B.toUpperCase()]], ['whole', [A, B, A]],
+        ['whole', [A, 7 as unknown as string]],
+      ] as const) {
+        await expect(sceneSetting.keepsClips(room, place, sigs), `${place}: ${sigs.join(',')}`).resolves.toBe(false)
+      }
+      expect(store.keep).not.toHaveBeenCalled()
+      expect(read(), 'the entry was not even read').toBe(reads)
+      expect(shown(room, 'whole')).toEqual([A])
+      expect(store.at(room)!.clips).toEqual({ whole: [A] })
+    })
+
+    it('asked before the entry was ever read here: what is shown afterwards is what the entry names at that place, not nothing', async () => {
+      const room = roomOf()
+      const store = entryStore()
+      await store.put(room, { when: WHEN, clips: { first: [A] } })
+      services.set('@revolucionstyle.com/JournalStore', store)
+      store.keep.mockImplementation(async () => ({ ok: false, unkept: 'commit' }))
+      // The first thing asked of this journal: the entry in progress is made by it, and reads the entry while the keep is on its way.
+      await expect(sceneSetting.keepsClips(room, 'first', [A, B])).resolves.toBe(false)
+      await vi.waitFor(() => { expect(shown(room, 'first')).toEqual([A]) }, wait)
+      await moment()
+      expect(shown(room, 'first')).toEqual([A])
+    })
+
+    it('and what did not land can be asked again: the second try names it', async () => {
+      const { room, store } = await standing({ first: [A] })
+      store.keep.mockImplementationOnce(async () => ({ ok: false, unkept: 'commit' }))
+      expect(await sceneSetting.keepsClips(room, 'first', [A, B])).toBe(false)
+      expect(shown(room, 'first')).toEqual([A])
+      expect(await sceneSetting.keepsClips(room, 'first', [A, B])).toBe(true)
+      expect(shown(room, 'first')).toEqual([A, B])
+      expect(store.at(room)!.clips).toEqual({ first: [A, B] })
+    })
+  })
+
+  describe('the entry\u2019s limit of 8 is refused, never cut to fit', () => {
+    const eight = ['0', '1', '2', '3', '4', '5', '6', '7'].map(SIG)
+    const ninth = SIG('8')
+    const full = { whole: eight.slice(0, 5), first: eight.slice(5) }
+
+    it('by the entry\u2019s own format, where the entry in progress has not read the entry yet: all nine are handed to the keep, and none is kept', async () => {
+      expect(eight).toHaveLength(JOURNAL_LIMITS.clips)
+      const room = roomOf()
+      const store = entryStore()
+      await store.put(room, { when: WHEN, clips: full })
+      services.set('@revolucionstyle.com/JournalStore', store)
+      const journal = store.at(room)
+      // The first thing asked of this journal: nothing of the entry is known here yet.
+      expect(await sceneSetting.keepsClips(room, 'second', [ninth])).toBe(false)
+      expect(store.asked(room)).toEqual([expect.objectContaining({ clips: { ...full, second: [ninth] } })])
+      expect(await store.keep.mock.results[0]!.value).toMatchObject({ ok: false, refusal: { code: 'tooMany' } })
+      expect(store.at(room), 'the entry is the one it was').toBe(journal)
+      // And the entry in progress shows the eight the entry names, never the ninth.
+      await vi.waitFor(() => { expect(shown(room, 'whole')).toEqual(full.whole) }, wait)
+      expect(shown(room, 'first')).toEqual(full.first)
+      expect(shown(room, 'second')).toEqual([])
+    })
+
+    it('and before anything is shown, where the entry in progress knows the entry is full', async () => {
+      const { room, store } = await standing(full)
+      const changed = vi.fn()
+      const stop = sceneSetting.hears(room, changed)
+      expect(await sceneSetting.keepsClips(room, 'second', [ninth])).toBe(false)
+      expect(await sceneSetting.keepsClips(room, 'whole', [...full.whole, ninth])).toBe(false)
+      expect(changed, 'the ninth was never shown for a moment').not.toHaveBeenCalled()
+      expect(store.keep).not.toHaveBeenCalled()
+      expect(shown(room, 'whole')).toEqual(full.whole)
+      stop()
+    })
+
+    it('eight is not too many: one taken off and another named in its place is kept', async () => {
+      const { room, store } = await standing(full)
+      expect(await sceneSetting.keepsClips(room, 'first', [...full.first.slice(1), ninth])).toBe(true)
+      expect(store.at(room)!.clips).toEqual({ whole: full.whole, first: [...full.first.slice(1), ninth] })
+    })
+
+    it('a clip belongs to one place: named at a second, it is refused and stays where it was', async () => {
+      const { room, store } = await standing({ whole: [A], first: [B] })
+      expect(await sceneSetting.keepsClips(room, 'first', [B, A])).toBe(false)
+      expect(store.keep).not.toHaveBeenCalled()
+      expect(store.at(room)!.clips).toEqual({ whole: [A], first: [B] })
+      expect([shown(room, 'whole'), shown(room, 'first')]).toEqual([[A], [B]])
+    })
+  })
+
+  describe('a keep of the words alone leaves the clips as they were', () => {
+    it('another field of the entry kept by itself carries every place\u2019s clips unchanged', async () => {
+      const clips = { 'whole': [A], 'min-25': [B, C] }
+      const { room, store } = await standing(clips)
+      sceneSetting.sets(room, 'minutes', [42])
+      await vi.waitFor(() => { expect(store.at(room)!.minutes).toBe(42) }, wait)
+      expect(store.asked(room)).toEqual([expect.objectContaining({ minutes: 42, clips })])
+      expect(store.at(room)!.clips).toEqual(clips)
+      expect([shown(room, 'whole'), shown(room, 'min-25')]).toEqual([[A], [B, C]])
+    })
+
+    it('the page\u2019s words kept again (the whole document carried, as seams/draft.ts keeps them): the entry still names them, and so does the entry in progress once it has read the entry again', async () => {
+      const clips = { 'whole': [A], 'min-25': [B] }
+      const { room, store } = await standing()
+      expect(await sceneSetting.keepsClips(room, 'whole', [A])).toBe(true)
+      expect(await sceneSetting.keepsClips(room, 'min-25', [B])).toBe(true)
+      const before = store.at(room)!
+      // The words change: the document is carried whole, its words named anew.
+      await store.keep(room, { fields: { ...before, words: SIG('e') } })
+      expect(store.at(room)!.sig).not.toBe(before.sig)
+      expect(store.at(room)!.clips).toEqual(clips)
+      // A stage made for the entry reads it again (the entry has moved on since the clips were set here).
+      await lentAt(room, ['cigar'])
+      await moment(80)
+      expect([shown(room, 'whole'), shown(room, 'min-25')]).toEqual([[A], [B]])
+      // And a keep of a field after that still carries them.
+      sceneSetting.sets(room, 'minutes', [50])
+      await vi.waitFor(() => { expect(store.at(room)!.minutes).toBe(50) }, wait)
+      expect(store.at(room)).toMatchObject({ words: SIG('e'), minutes: 50, clips })
+    })
+
+    it('clips named at one place leave every other place\u2019s as they were', async () => {
+      const { room, store } = await standing({ 'whole': [A], 'min-25': [B] })
+      expect(await sceneSetting.keepsClips(room, 'first', [C])).toBe(true)
+      expect(store.at(room)!.clips).toEqual({ 'whole': [A], 'first': [C], 'min-25': [B] })
+      expect(await sceneSetting.keepsClips(room, 'whole', [A, D])).toBe(true)
+      expect(store.at(room)!.clips).toEqual({ 'whole': [A, D], 'first': [C], 'min-25': [B] })
+    })
+  })
+
+  describe('in turn with every other keep of the entry', () => {
+    it('two asked back to back land in the order asked, the second over the first', async () => {
+      const { room, store } = await standing()
+      const [first, second] = await Promise.all([
+        sceneSetting.keepsClips(room, 'whole', [A]),
+        sceneSetting.keepsClips(room, 'whole', [A, B]),
+      ])
+      expect([first, second]).toEqual([true, true])
+      expect(store.asked(room).map(fields => fields['clips'])).toEqual([{ whole: [A] }, { whole: [A, B] }])
+      expect(store.at(room)!.clips).toEqual({ whole: [A, B] })
+      expect(shown(room, 'whole')).toEqual([A, B])
+    })
+
+    it('where the second does not land, what is shown is what the first left', async () => {
+      const { room, store } = await standing()
+      const keep = store.keep.getMockImplementation()!
+      store.keep.mockImplementationOnce(keep).mockImplementationOnce(async () => ({ ok: false, unkept: 'commit' }))
+      const [first, second] = await Promise.all([
+        sceneSetting.keepsClips(room, 'whole', [A]),
+        sceneSetting.keepsClips(room, 'whole', [A, B]),
+      ])
+      expect([first, second]).toEqual([true, false])
+      expect(store.at(room)!.clips).toEqual({ whole: [A] })
+      expect(shown(room, 'whole')).toEqual([A])
+    })
+
+    it('a field set just before it is kept before it, and neither undoes the other', async () => {
+      const { room, store } = await standing()
+      sceneSetting.sets(room, 'minutes', [42])
+      expect(await sceneSetting.keepsClips(room, 'whole', [A])).toBe(true)
+      expect(store.asked(room).map(fields => [fields['minutes'], fields['clips']])).toEqual([[42, undefined], [42, { whole: [A] }]])
+      expect(store.at(room)).toMatchObject({ minutes: 42, clips: { whole: [A] } })
+    })
+
+    it('a place\u2019s clips set as any field is (takesOff, sets) are kept on the entry too, with nothing answered', async () => {
+      const { room, store } = await standing({ whole: [A, B] })
+      sceneSetting.takesOff(room, clipsWord('whole'), A)
+      expect(shown(room, 'whole')).toEqual([B])
+      await vi.waitFor(() => { expect(store.at(room)!.clips).toEqual({ whole: [B] }) }, wait)
+      sceneSetting.sets(room, clipsWord('final'), [C])
+      await vi.waitFor(() => { expect(store.at(room)!.clips).toEqual({ whole: [B], final: [C] }) }, wait)
+    })
+  })
+
+  describe('on a visitor\u2019s desk, where the store is the page\u2019s memory', () => {
+    const visitor = (): void => { document.documentElement.dataset['hypercombMode'] = 'visitor' }
+
+    it('answers only once the entry\u2019s row in the browser\u2019s database is written, and lets go of no clip to find out', async () => {
+      visitor()
+      const { room, store } = await standing()
+      let landed: () => void = () => {}
+      const landing = new Promise<void>(done => { landed = done })
+      vi.spyOn(visitorEntries, 'failed', 'get').mockReturnValue(false)
+      const rows = vi.spyOn(visitorEntries, 'landed').mockImplementation(async () => { await landing })
+      const letGo = vi.spyOn(visitorEntries, 'dropClips')
+
+      let answered: boolean | null = null
+      const asked = sceneSetting.keepsClips(room, 'min-25', [A]).then(ok => { answered = ok })
+      // The page's memory names it already; the device does not yet.
+      await vi.waitFor(() => { expect(rows).toHaveBeenCalledTimes(1) }, wait)
+      await moment()
+      expect(store.at(room)!.clips).toEqual({ 'min-25': [A] })
+      expect(answered).toBeNull()
+      landed()
+      await asked
+      expect(answered).toBe(true)
+      // The rows are only waited for: nothing is asked to be let go to find out.
+      expect(rows).toHaveBeenCalledTimes(1)
+      expect(letGo).not.toHaveBeenCalled()
+    })
+
+    it('answers false where the row could not be written, and still shows what the page\u2019s memory names', async () => {
+      visitor()
+      const { room, store } = await standing()
+      vi.spyOn(visitorEntries, 'failed', 'get').mockReturnValue(true)
+      vi.spyOn(visitorEntries, 'landed').mockResolvedValue()
+      await expect(sceneSetting.keepsClips(room, 'whole', [A])).resolves.toBe(false)
+      expect(store.at(room)!.clips).toEqual({ whole: [A] })
+      expect(shown(room, 'whole'), 'the entry on the desk names it, so it is shown').toEqual([A])
+    })
+
+    it('answers false, and does not reject, where the rows could not be waited for', async () => {
+      visitor()
+      const { room } = await standing()
+      vi.spyOn(visitorEntries, 'failed', 'get').mockReturnValue(false)
+      vi.spyOn(visitorEntries, 'landed').mockRejectedValue(new Error('the database is away'))
+      await expect(sceneSetting.keepsClips(room, 'whole', [A])).resolves.toBe(false)
+    })
+
+    it('a keep that did not land in the page\u2019s memory is false before any row is waited for', async () => {
+      visitor()
+      const { room, store } = await standing()
+      const rows = vi.spyOn(visitorEntries, 'landed').mockResolvedValue()
+      store.keep.mockImplementationOnce(async () => ({ ok: false, unkept: 'commit' }))
+      await expect(sceneSetting.keepsClips(room, 'whole', [A])).resolves.toBe(false)
+      expect(rows).not.toHaveBeenCalled()
+    })
+
+    it('in a hive nothing of the device is asked', async () => {
+      const { room } = await standing()
+      const rows = vi.spyOn(visitorEntries, 'landed').mockResolvedValue()
+      expect(await sceneSetting.keepsClips(room, 'whole', [A])).toBe(true)
+      expect(rows).not.toHaveBeenCalled()
+    })
   })
 })
 

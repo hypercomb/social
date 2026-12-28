@@ -114,6 +114,48 @@ async function clip(hive: Hive, fill: number, options: { still?: boolean; type?:
   return { sig: made.sig, media: sha256(media), still: made.record.still, bytes: media.byteLength }
 }
 
+/** The first bytes of a WebP file, then filler that makes each picture its own bytes. */
+const webp = (fill: number, size = 96): Uint8Array<ArrayBuffer> => {
+  const bytes = new Uint8Array(size).fill(fill)
+  bytes.set([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20])
+  return bytes
+}
+
+/** A picture at a moment kept in the hive: its media, its small copy, and the record that names them (no length). */
+async function picture(hive: Hive, fill: number, options: { small?: boolean; size?: number; held?: boolean } = {}) {
+  const media = webp(fill, options.size ?? 96)
+  const small = options.small === false ? undefined : webp(fill, 32)
+  const made = await makeClipRecord({ type: 'image/webp', bytes: media.byteLength, media: sha256(media), ...(small ? { still: sha256(small) } : {}) })
+  if (!made.ok) throw new Error(made.refusal.code)
+  hive.hold(made.bytes)
+  if (options.held !== false) hive.hold(media)
+  if (small) hive.hold(small)
+  return { sig: made.sig, media: sha256(media), still: made.record.still, bytes: media.byteLength }
+}
+
+/**
+ * The hive's store with a root to look in, as the hive's own has: a part is
+ * MEASURED there (its file's size) and `opened` names every file whose bytes
+ * were actually read.
+ */
+function rooted(hive: Hive): { deps: JournalOfferDeps; opened: string[] } {
+  const opened: string[] = []
+  const hypercombRoot = {
+    getFileHandle: async (name: string) => {
+      const held = hive.bytes.get(name)
+      if (!held) throw new DOMException('none', 'NotFoundError')
+      return {
+        getFile: async () => ({
+          size: held.byteLength,
+          type: '',
+          arrayBuffer: async () => { opened.push(name); return held.buffer.slice(0) },
+        }) as unknown as Blob,
+      }
+    },
+  }
+  return { deps: hive.deps({ store: { ...hive.deps().store, hypercombRoot } }), opened }
+}
+
 /** An entry on a tile, with the clips given. */
 async function entry(hive: Hive, route: readonly string[], clips?: Record<string, readonly string[]>, when = WHEN) {
   const words = hive.hold(utf8(`Words of ${route.at(-1)}.`))
@@ -210,8 +252,8 @@ describe('an entry with videos and voice notes', () => {
     expect(await contribution.staysOf!(members)).toEqual([elsewhere.media, large.media, cut.media])
     // What stays and what goes never overlap, and together they are every clip's media.
     expect(await contribution.extrasOf!(members)).toEqual([here.media])
-    expect(contribution.stayedSaid!(1)).toBe('A video or voice note stayed behind: it is too large to publish, or it is not on this device.')
-    expect(contribution.stayedSaid!(2)).toBe('2 videos or voice notes stayed behind: they are too large to publish, or they are not on this device.')
+    expect(contribution.stayedSaid!(1)).toBe('A picture, video or voice note stayed behind: it is too large to publish, or it is not on this device.')
+    expect(contribution.stayedSaid!(2)).toBe('2 pictures, videos or voice notes stayed behind: they are too large to publish, or they are not on this device.')
   })
 
   it('a clip whose record this device does not hold is left out, and the entry is still offered', async () => {
@@ -250,6 +292,136 @@ describe('an entry with videos and voice notes', () => {
       pools: [{ meaning: JOURNAL_ENTRY_MEANING, count: 1, left: [video.media], stayed: [elsewhere.media] }],
       left: [video.media], stayed: [elsewhere.media],
     })
+  })
+})
+
+// ── a picture at a moment ───────────────────────────────────────────────────
+
+describe('an entry with a picture at a moment', () => {
+  it('carries the picture itself with it, as pictures go: the record, the media and the small copy are in its closure', async () => {
+    const hive = new Hive()
+    const shot = await picture(hive, 1)
+    const { doc, words } = await entry(hive, ONE, { final: [shot.sig] })
+    const made = await journalRowOfTile(ONE, hive.deps())
+    if (!made.ok) throw new Error('no row')
+    expect(made.closure).toHaveLength(5)
+    expect(new Set(made.closure)).toEqual(new Set([doc.sig, words, shot.sig, shot.media, shot.still]))
+    // It is not among the clips whose media goes after the row: the row says no word of clips at all.
+    expect('clips' in made).toBe(false)
+    expect(made.row).toEqual({ name: 'one', journal: doc.sig, sig: made.sig })
+
+    const contribution = journalEntryContribution(hive.deps())
+    const members = await contribution.membersOf([ONE])
+    expect(new Set(await contribution.closureOf!(members))).toEqual(new Set([doc.sig, words, shot.sig, shot.media, shot.still]))
+    // Nothing is sent after the row for it, and nothing is said to stay behind.
+    expect(await contribution.extrasOf!(members)).toEqual([])
+    expect(await contribution.staysOf!(members)).toEqual([])
+  })
+
+  it('beside a video and a voice note: only their media goes after the row', async () => {
+    const hive = new Hive()
+    const shot = await picture(hive, 2)
+    const video = await clip(hive, 3)
+    const voice = await clip(hive, 4, { type: 'audio/mp4' })
+    const { doc, words } = await entry(hive, ONE, { final: [video.sig, shot.sig], whole: [voice.sig] })
+    const made = await journalRowOfTile(ONE, hive.deps())
+    if (!made.ok) throw new Error('no row')
+    expect(new Set(made.closure)).toEqual(new Set([doc.sig, words, video.sig, shot.sig, voice.sig, video.still, shot.media, shot.still]))
+    expect(made.closure).toHaveLength(8)
+    expect(made.closure).not.toContain(video.media)
+    expect(made.closure).not.toContain(voice.media)
+    expect(new Set(made.clips)).toEqual(new Set([
+      { clip: video.sig, media: video.media, bytes: video.bytes },
+      { clip: voice.sig, media: voice.media, bytes: voice.bytes },
+    ]))
+    const contribution = journalEntryContribution(hive.deps())
+    const members = await contribution.membersOf([ONE])
+    expect(new Set(await contribution.extrasOf!(members))).toEqual(new Set([video.media, voice.media]))
+    expect(await contribution.staysOf!(members)).toEqual([])
+  })
+
+  it('a picture with no small copy, and one picture named by two records, is listed once', async () => {
+    const hive = new Hive()
+    const withSmall = await picture(hive, 5)
+    const bare = await picture(hive, 5, { small: false })      // the same media, another record
+    expect(bare.media).toBe(withSmall.media)
+    expect(bare.sig).not.toBe(withSmall.sig)
+    const { doc, words } = await entry(hive, ONE, { final: [withSmall.sig], whole: [bare.sig] })
+    const made = await journalRowOfTile(ONE, hive.deps())
+    if (!made.ok) throw new Error('no row')
+    expect([...made.closure].sort()).toEqual([doc.sig, words, withSmall.sig, bare.sig, withSmall.media, withSmall.still!].sort())
+    expect('clips' in made).toBe(false)
+  })
+
+  it('a picture whose media is not held here, is cut short, or is larger than a publish carries is a clip like any other, and is said to stay', async () => {
+    const hive = new Hive()
+    const here = await picture(hive, 6)
+    const elsewhere = await picture(hive, 7, { held: false })
+    const large = await picture(hive, 8, { size: LIMITS.published.bytes + 1, small: false })
+    const cut = await picture(hive, 9, { small: false })
+    hive.bytes.set(cut.media, webp(9, 20))                     // a write cut short, under the media's name
+    await entry(hive, ONE, { whole: [here.sig, elsewhere.sig, large.sig, cut.sig] })
+    const made = await journalRowOfTile(ONE, hive.deps())
+    if (!made.ok) throw new Error('no row')
+    expect(made.closure).toContain(here.media)
+    for (const not of [elsewhere, large, cut]) expect(made.closure).not.toContain(not.media)
+    // Its small copy still goes with the entry, as a video's still does.
+    expect(made.closure).toContain(elsewhere.still)
+    expect(made.clips).toEqual([
+      { clip: elsewhere.sig, media: elsewhere.media, bytes: elsewhere.bytes },
+      { clip: large.sig, media: large.media, bytes: large.bytes },
+      { clip: cut.sig, media: cut.media, bytes: cut.bytes },
+    ])
+    const contribution = journalEntryContribution(hive.deps())
+    const members = await contribution.membersOf([ONE])
+    expect(await contribution.extrasOf!(members)).toEqual([])
+    expect(await contribution.staysOf!(members)).toEqual([elsewhere.media, large.media, cut.media])
+  })
+
+  it('working out the row reads no media: a picture is measured where the store keeps it, never read', async () => {
+    const hive = new Hive()
+    const shot = await picture(hive, 10)
+    const video = await clip(hive, 11)
+    await entry(hive, ONE, { final: [shot.sig, video.sig] })
+    const { deps, opened } = rooted(hive)
+    const made = await journalRowOfTile(ONE, deps)
+    if (!made.ok) throw new Error('no row')
+    expect(made.closure).toContain(shot.media)
+    // The records were read (they are what says where the media is); no media and no still was.
+    expect(new Set(opened)).toEqual(new Set([shot.sig, video.sig]))
+    for (const sig of [shot.media, shot.still!, video.media, video.still!]) {
+      expect(opened).not.toContain(sig)
+      expect(hive.reads).not.toContain(sig)
+    }
+    // Nor does saying what goes after the row and what stays.
+    const contribution = journalEntryContribution(deps)
+    const members = await contribution.membersOf([ONE])
+    expect(await contribution.extrasOf!(members)).toEqual([video.media])
+    expect(await contribution.staysOf!(members)).toEqual([])
+    expect(opened).not.toContain(shot.media)
+    expect(opened).not.toContain(video.media)
+    expect(hive.reads).not.toContain(shot.media)
+  })
+
+  it('through Publish: the picture is in the closure the list is sent with, and is never beside it', async () => {
+    const hive = new Hive()
+    const shot = await picture(hive, 12)
+    const away = await picture(hive, 13, { held: false, small: false })
+    const { doc } = await entry(hive, ONE, { final: [shot.sig, away.sig] })
+    const publish = vi.fn(async (host: string, meaning: string, members: readonly string[], _options?: { closure?: readonly string[] }): Promise<OfferedPublishResult> =>
+      ({ ok: true, host, meaning, count: members.length }))
+    const beside = vi.fn(async (_host: string, files: { extras: readonly string[]; stays: readonly string[] }) => ({ left: files.extras, stayed: files.stays }))
+    const done = await publishLitPools({
+      host: () => 'journal.example.com', lit: async () => [{ segments: ONE, branch: false }],
+      contributions: () => [journalEntryContribution(hive.deps())], publish, beside, now: () => 1,
+    })
+    const options = publish.mock.calls[0]![3]!
+    expect(options.closure).toEqual(expect.arrayContaining([doc.sig, shot.sig, shot.media, shot.still, away.sig]))
+    expect(options.closure).not.toContain(away.media)
+    expect(beside.mock.calls).toEqual([['journal.example.com', { extras: [], stays: [away.media] }]])
+    // Nothing was left behind (the publish says no word of it); only the picture that is not here is named.
+    expect(done).toMatchObject({ ok: true, stayed: [away.media] })
+    expect((done as { left?: readonly string[] }).left ?? []).toEqual([])
   })
 })
 

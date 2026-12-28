@@ -2,28 +2,37 @@
 //
 // A CLIP IS ITS OWN SIGNED RECORD (D-55; the design's section 1).
 //
-// A video or a voice note of a smoke is media: bytes held by their signature,
-// like a picture. What an entry names is not the media but this record, one
-// JSON document with one signature (I1):
+// A video, a voice note or a picture of a smoke is media: bytes held by their
+// signature. What an entry names is not the media but this record, one JSON
+// document with one signature (I1):
 //
-//   { "journal-clip": 1, type, seconds, bytes, media, still? }
+//   { "journal-clip": 1, type, seconds?, bytes, media, still? }
 //
-//   type     what the media is, as a browser plays it: `video/mp4`,
-//            `audio/mp4`, `audio/mpeg` ... The store keeps bytes and forgets
-//            what they were, so the record says it. No list of codecs: any
-//            `video/...` or `audio/...` is a clip, and a device that cannot
-//            play one says so when it is pressed.
-//   seconds  how long it runs, whole seconds
+//   type     what the media is, as a browser plays or shows it: `video/mp4`,
+//            `audio/mp4`, `audio/mpeg`, `image/webp` ... The store keeps
+//            bytes and forgets what they were, so the record says it. No list
+//            of codecs: any `video/...`, `audio/...` or `image/...` is a
+//            clip, and a device that cannot play one says so when it is
+//            pressed.
+//   seconds  how long it runs, whole seconds. A video and a voice note say
+//            it; a picture has no length and never says it.
 //   bytes    how large the media is. A reader checks what it fetched against
 //            it before it believes it (clip-store.ts `clipMedia`).
 //   media    the media, by signature
-//   still    for a video only: one picture of it, by signature, shown until
-//            it is pressed. Never the media itself.
+//   still    a video's: one picture of it, by signature, shown until it is
+//            pressed. A picture's: its small copy, shown where the picture
+//            itself would be too much to fetch. Never the media itself, and
+//            never on a voice note.
+//
+// A PICTURE'S RECORD (D-63) is the same record with an `image/...` type: no
+// `seconds` (one that says a length is refused, never mended), and its
+// `still` is its small copy. A video's and a voice note's records are spelled
+// exactly as they were before pictures: their signatures do not move.
 //
 // The entry names the record under a place in the smoke (journal/entry/
 // journal-document.ts `clips`). The record is small and travels with the
 // entry as a picture's name does; the media is fetched only when someone
-// presses play.
+// presses it.
 //
 // ── THE FORMAT'S LIMIT IS NOT TODAY'S LIMIT ─────────────────────────────────
 //
@@ -52,9 +61,9 @@ import { openJournalJson } from '../entry/journal-document.js'
 export const CLIP_RECORD_KEY = 'journal-clip'
 
 export const CLIP_RECORD_LIMITS = Object.freeze({
-  /** A clip record, in bytes: two signatures, a type and two numbers. */
+  /** A clip record, in bytes: two signatures, a type and at most two numbers. */
   recordBytes: 1024,
-  /** How long a clip may run, in seconds: ten minutes. */
+  /** How long a video or a voice note may run, in seconds: ten minutes. */
   seconds: 600,
   /** The largest media the format admits, in bytes: 100 MiB. What is kept today is less (clips.json). */
   bytes: 100 * 1_048_576,
@@ -62,22 +71,22 @@ export const CLIP_RECORD_LIMITS = Object.freeze({
 
 const L = CLIP_RECORD_LIMITS
 
-/** What the media is, as a browser plays it: `video/…` or `audio/…`, lowercase, no parameters. */
-const TYPE = /^(video|audio)\/[a-z0-9.+-]{1,40}$/
+/** What the media is, as a browser plays or shows it: `video/…`, `audio/…` or `image/…`, lowercase, no parameters. */
+const TYPE = /^(video|audio|image)\/[a-z0-9.+-]{1,40}$/
 
 // ── types ───────────────────────────────────────────────────────────────────
 
 /** The record as it is kept. `clipRecordBytes` writes it; `parseClipRecord` reads it back. */
 export interface ClipRecordDocument {
-  /** What the media is: `video/mp4`, `audio/mp4`, `audio/mpeg` … */
+  /** What the media is: `video/mp4`, `audio/mp4`, `audio/mpeg`, `image/webp` … */
   readonly type: string
-  /** How long it runs, whole seconds, at least 1. */
-  readonly seconds: number
+  /** How long a video or a voice note runs, whole seconds, at least 1. A picture has none. */
+  readonly seconds?: number
   /** How large the media is, in bytes. */
   readonly bytes: number
   /** The media, by signature. */
   readonly media: string
-  /** A video's picture, by signature. */
+  /** A video's picture, or a picture's small copy, by signature. */
   readonly still?: string
 }
 
@@ -129,11 +138,14 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
 const whole = (value: unknown, least: number, most: number): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= least && value <= most
 
-/** Is this what a clip's media may be called: `video/…` or `audio/…`, lowercase, nothing after it. */
+/** Is this what a clip's media may be called: `video/…`, `audio/…` or `image/…`, lowercase, nothing after it. */
 export const isClipType = (value: unknown): value is string => typeof value === 'string' && TYPE.test(value)
 
-/** Is the clip a video (it may carry a still), going by its type. Anything else is sound. */
+/** Is the clip a video (it may carry a still), going by its type. */
 export const isVideoClip = (record: Pick<ClipRecordDocument, 'type'>): boolean => String(record?.type ?? '').startsWith('video/')
+
+/** Is the clip a picture (no length; its still is its small copy), going by its type. */
+export const isPictureClip = (record: Pick<ClipRecordDocument, 'type'>): boolean => String(record?.type ?? '').startsWith('image/')
 
 /** The record an object says, or why it says none. */
 function readRecord(doc: Record<string, unknown>): ClipRecordDocument | ClipRefusal {
@@ -142,8 +154,10 @@ function readRecord(doc: Record<string, unknown>): ClipRecordDocument | ClipRefu
   for (const name of Object.keys(doc)) if (!RECORD_KEYS.has(name)) return refusal('unknownField', { key: short(name) })
   const type = doc['type']
   if (!isClipType(type)) return refusal('type', { field: 'type' })
+  const picture = type.startsWith('image/')
   const seconds = doc['seconds']
-  if (!whole(seconds, 1, L.seconds)) return refusal('seconds', { field: 'seconds', max: L.seconds })
+  // A picture has no length: one that says any is refused, never mended. A video and a voice note must say theirs.
+  if (picture ? seconds !== undefined : !whole(seconds, 1, L.seconds)) return refusal('seconds', { field: 'seconds', max: L.seconds })
   const bytes = doc['bytes']
   if (!whole(bytes, 1, L.bytes)) return refusal('bytes', { field: 'bytes', max: L.bytes })
   const media = doc['media']
@@ -151,10 +165,16 @@ function readRecord(doc: Record<string, unknown>): ClipRecordDocument | ClipRefu
   const still = doc['still']
   if (still !== undefined) {
     if (!isSignature(still)) return refusal('notSignature', { field: 'still' })
-    // A picture OF a video: sound has nothing to show, and the media is never its own picture.
-    if (!type.startsWith('video/') || still === media) return refusal('still', { field: 'still' })
+    // A picture OF a video, or a picture's small copy: sound has nothing to show, and the media is never its own picture.
+    if (!(picture || type.startsWith('video/')) || still === media) return refusal('still', { field: 'still' })
   }
-  return Object.freeze({ type, seconds, bytes, media, ...(still !== undefined ? { still } : {}) })
+  return Object.freeze({
+    type,
+    ...(typeof seconds === 'number' ? { seconds } : {}),
+    bytes,
+    media,
+    ...(still !== undefined ? { still } : {}),
+  })
 }
 
 const refused = (read: ClipRecordDocument | ClipRefusal): read is ClipRefusal => 'code' in read
@@ -173,14 +193,15 @@ const opened = async (bytes: Uint8Array, expectedSig?: string): Promise<
 
 /**
  * The canonical bytes of a clip record: its fields in the one order, no
- * whitespace, the still left out when there is none. The same media said the
- * same way is one record (I1). It checks nothing; `parseClipRecord` does.
+ * whitespace, the length left out when there is none (a picture) and the
+ * still left out when there is none. The same media said the same way is one
+ * record (I1). It checks nothing; `parseClipRecord` does.
  */
 export function clipRecordBytes(doc: ClipRecordDocument): Uint8Array {
   return utf8.encode(JSON.stringify({
     [CLIP_RECORD_KEY]: 1,
     type: doc.type,
-    seconds: doc.seconds,
+    ...(doc.seconds !== undefined ? { seconds: doc.seconds } : {}),
     bytes: doc.bytes,
     media: doc.media,
     ...(doc.still !== undefined ? { still: doc.still } : {}),
@@ -191,8 +212,8 @@ export function clipRecordBytes(doc: ClipRecordDocument): Uint8Array {
  * Make a clip record: checked as a reader would check it, then spelled.
  * Answers the record, its signature and the bytes that hash to it. A type
  * that is no media type, a length or size out of range, a reference that is
- * not a signature, a still on a voice note or a field the format does not say
- * is refused with its code, never mended. A `ClipRecord` that was read may be
+ * not a signature, a length on a picture, a still on a voice note or a field
+ * the format does not say is refused with its code, never mended. A `ClipRecord` that was read may be
  * handed back; its `sig` is not content. Never throws.
  */
 export async function makeClipRecord(doc: ClipRecordDocument): Promise<MadeClipRecord> {
@@ -229,7 +250,7 @@ export async function parseClipRecord(bytes: Uint8Array, expectedSig?: string): 
   } catch { return { ok: false, refusal: refusal('unread') } }
 }
 
-/** Every signature a clip record names: its media, and a video's still. */
+/** Every signature a clip record names: its media, and a video's still or a picture's small copy. */
 export function clipSignatures(record: ClipRecordDocument): string[] {
   return [record.media, ...(record.still !== undefined ? [record.still] : [])].filter(isSignature)
 }

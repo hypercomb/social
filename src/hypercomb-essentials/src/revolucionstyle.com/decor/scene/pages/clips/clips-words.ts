@@ -19,10 +19,8 @@ const SHARED = {
   'retry': 'journal.pages.again',
   'busy': 'journal.pages.waiting.busy',
   'done': 'journal.writing.done',
-  'picture.large': 'journal.photo.refused.tooLarge',
-  'picture.kind': 'journal.photo.refused.notPicture',
   'picture.unreadable': 'journal.photo.refused.unreadable',
-  'picture.room': 'journal.photo.refused.noStore',
+  'picture.look': 'journal.photo.act.look',
 } as const
 
 type Own<K> = K extends `journal.clips.${infer W}` ? W : never

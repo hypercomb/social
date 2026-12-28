@@ -12,11 +12,21 @@
 // host is asked; anywhere else what the sources the participant left on
 // offer, and what was posted to them. The wall itself, with its sources and
 // its Hide, is said by its word (`journal wall`).
+//
+// ITS CLIPS (D-55: videos, voice notes, and the pictures added from the
+// plus) are handed over by place: the entry in
+// progress holds each place's clips under a word of their own beside its
+// other fields (`clipsWord(place)`), and one that is read names them in its
+// document. What reads, keeps and lets go of a clip is the journal's own
+// (journal/clips/clip-store.ts), and the entry is asked to name one through
+// the setting (`keepsClips`), which answers only once that is written.
 
+import type { ClipRecord } from '../../../journal/clips/clip-record.js'
+import { clipMediaRead, clipStill, keepClip, readClip } from '../../../journal/clips/clip-store.js'
 import { journalDoorRefuses, journalReadsOnly, journalVisitorsDesk } from '../../../journal/door/door-reads.js'
 import { journalDoorStanding } from '../../../journal/door/door-standing.js'
 import { markOf, ratingOfDraftWord } from '../../../journal/marks/rating-marks.js'
-import { JOURNAL_ENTRY_FIELDS } from '../../../journal/entry/journal-document.js'
+import { JOURNAL_ENTRY_FIELDS, placeOfClipsWord } from '../../../journal/entry/journal-document.js'
 import { journalWord } from '../../../journal/words/journal-words.js'
 import type { WaitingEntry } from '../../../journal/desk/desk-waiting.js'
 import { openEntries } from '../../../journal/entry/entry-open.js'
@@ -45,7 +55,7 @@ import { sceneSetting, type SceneDepth, type SceneStage } from './setting.js'
 export type ScenePagesView = Pick<JournalPages, 'changed' | 'back' | 'edit' | 'rest' | 'drop' | 'near' | 'about' | 'tries'>
 export type { PagesChoice as ScenePagesChoice, PagesThing as ScenePagesThing } from '../pages/journal-pages.js'
 /** What the scene hands the views; the seam answers the rest itself. */
-export type ScenePagesRoom = Omit<PagesRoom, 'writes' | 'others' | 'fixed' | 'hear' | 'kept' | 'picture' | 'watch' | 'entries' | 'sends' | 'waiting' | 'takeOff' | 'smoke' | 'evening'> & {
+export type ScenePagesRoom = Omit<PagesRoom, 'writes' | 'others' | 'fixed' | 'hear' | 'kept' | 'picture' | 'watch' | 'entries' | 'sends' | 'waiting' | 'takeOff' | 'clips' | 'smoke' | 'evening'> & {
   readonly reading: () => Promise<unknown>
   readonly at: readonly string[]
   /** The room under the pages: where it stands, and what stands in it. */
@@ -79,6 +89,13 @@ function kept(room: readonly string[], words: string): PagesKept {
     return rating && mark ? [{ word: rating, mark }] : []
   })
   const pictures = (held.get(JOURNAL_ENTRY_FIELDS.photos) ?? []).filter((one): one is string => typeof one === 'string' && SIGNATURE.test(one))
+  // Its clips (videos, voice notes, pictures added from the plus), by the place each word of theirs is for.
+  const clips: Record<string, string[]> = {}
+  for (const [word, values] of held) {
+    const place = placeOfClipsWord(word)
+    const named = place === null ? [] : values.filter((one): one is string => typeof one === 'string' && SIGNATURE.test(one))
+    if (place !== null && named.length) clips[place] = named
+  }
   return {
     marks: marksOf(marks),
     pictures: { name: PHOTO, sigs: pictures },
@@ -87,8 +104,22 @@ function kept(room: readonly string[], words: string): PagesKept {
       ...(held.get(DECOR_POSTED_WORD)?.length ? [STAMP] : []),
     ]),
     held,
+    ...(Object.keys(clips).length ? { clips } : {}),
   }
 }
+
+/**
+ * How a clip is read: its record when it is drawn, its media only when it is
+ * pressed, a video's picture or a picture's small copy. `hosts`: the ones an entry was read from, each
+ * asked directly where this device does not hold the clip; left out, as the
+ * journal reads its own. The media is read so that one never sent is told
+ * from one not reached.
+ */
+const clipReads = (hosts?: readonly string[]): Pick<NonNullable<PagesRoom['clips']>, 'read' | 'media' | 'still'> => ({
+  read: sig => readClip(sig, hosts),
+  media: (record: ClipRecord, { signal }) => clipMediaRead(record, { ...(hosts ? { hosts } : {}), ...(signal ? { signal } : {}) }),
+  still: record => clipStill(record, hosts ? { hosts } : {}),
+})
 
 // ── everyone's entries ────────────────────────────────────────────────
 
@@ -136,6 +167,8 @@ async function wallEntry(card: WallCard): Promise<PagesRead | null> {
   const { words, marks } = pageOf(entry.said, card.cigarSaid || (entry.said.words ? '' : card.name))
   return {
     words, marks, pictures: entry.photos, held: heldBy(entry.said),
+    // Its clips are the hosts' it was read from: each is asked for there.
+    ...(entry.clips ? { clips: entry.clips, clip: clipReads(card.hosts) } : {}),
     picture: async sig => {
       const read = await journalDoorCover({ cover: sig, hosts: card.hosts })
       return read ? new Blob([read.bytes as Uint8Array<ArrayBuffer>], { type: read.kind }) : null
@@ -147,13 +180,14 @@ async function wallEntry(card: WallCard): Promise<PagesRead | null> {
 async function ownEntry(entry: readonly string[]): Promise<PagesRead | null> {
   const read = await sceneService<Pick<JournalStore, 'read'>>(JOURNAL_STORE_KEY)?.read([...entry])
   if (read?.from !== 'journal') return null
-  const { when, aspects, ratings, setting, minutes, photos } = read.journal
+  const { when, aspects, ratings, setting, minutes, photos, clips } = read.journal
   return {
     ...pageOf({
       when, ...(read.text ? { words: { text: read.text } } : {}), ...(aspects ? { aspects } : {}), ...(ratings ? { ratings } : {}),
       ...(setting ? { setting } : {}), ...(minutes ? { minutes } : {}),
     }),
     pictures: photos ?? [], picture, held: heldBy(read.journal),
+    ...(clips ? { clips } : {}),
   }
 }
 
@@ -248,6 +282,16 @@ export const scenePages: ScenePages = {
       picture,
       watch: change => sceneSetting.hears(room.at, change),
       takeOff: sig => sceneSetting.takesOff(room.at, JOURNAL_ENTRY_FIELDS.photos, sig),
+      clips: {
+        ...clipReads(),
+        keep: (clip, media) => keepClip(clip, media),
+        // True only once the entry's document that names them is written.
+        keeps: (place, sigs) => sceneSetting.keepsClips(room.at, place, sigs),
+        // On a visitor's desk they are let go from the device; a hive keeps its own.
+        // Answered when they are gone: the pages keep no clip while one is still being let go.
+        forget: sigs => sceneEntries.forgetClips(sigs),
+        stays: journalVisitorsDesk() ? 'device' : 'hive',
+      },
       entries: sceneEntries.at(room.at) ? {
         list: () => sceneEntries.list(room.at),
         read: ownEntry,

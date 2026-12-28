@@ -1,0 +1,96 @@
+{
+  "kinds": {
+    "note": {
+      "rank": 0,
+      "said": "barNote",
+      "mark": "dash",
+      "opens": "words",
+      "placed": true,
+      "starts": false,
+      "pictured": false,
+      "whole": false,
+      "glyph": "M4 6h12M4 10h12M4 14h7"
+    },
+    "voice": {
+      "rank": 1,
+      "said": "barVoice",
+      "mark": "dot",
+      "opens": "plays",
+      "placed": true,
+      "starts": false,
+      "pictured": false,
+      "whole": false,
+      "glyph": "M10 3a2 2 0 0 1 2 2v5a2 2 0 0 1-4 0V5a2 2 0 0 1 2-2zM5.5 10a4.5 4.5 0 0 0 9 0M10 14.5V17"
+    },
+    "video": {
+      "rank": 2,
+      "said": "barVideo",
+      "mark": "wedge",
+      "opens": "cover",
+      "placed": true,
+      "starts": true,
+      "pictured": false,
+      "whole": false,
+      "glyph": "M3 5h14v10H3zM8.5 7.75v4.5l4-2.25z"
+    },
+    "picture": {
+      "rank": 3,
+      "said": "barPicture",
+      "mark": "square",
+      "opens": "cover",
+      "placed": true,
+      "starts": false,
+      "pictured": true,
+      "whole": true,
+      "glyph": "M3 4.5h14v11H3zM3.5 13l3.5-3.5 3.5 3.5 2-2 4 4M13.5 7.75h.01"
+    },
+    "clip": {
+      "rank": 4,
+      "said": "barClip",
+      "mark": "dot",
+      "opens": "cover",
+      "placed": true,
+      "starts": false,
+      "pictured": false,
+      "whole": false,
+      "glyph": "M10 3.5a6.5 6.5 0 0 0 0 13a6.5 6.5 0 0 0 0-13zM10 10h.01"
+    }
+  },
+  "unread": "clip",
+  "tells": {
+    "words": "note",
+    "pictures": "picture",
+    "clips": {
+      "voice": "voice",
+      "video": "video",
+      "picture": "picture"
+    }
+  },
+  "takes": ["note", "voice", "video", "picture"],
+  "stays": ["playing", "getting"],
+  "widens": ["playing", "getting", "paused"],
+  "sights": ["playing", "getting", "paused", "off"],
+  "edge": 0.0001,
+  "glyphs": {
+    "back": "M4 4l12 12M16 4L4 16",
+    "larger": "M12 4h4v4M16 4l-5 5M8 16H4v-4M4 16l5-5",
+    "smaller": "M15 9h-4V5M11 9l5-5M5 11h4v4M9 11l-5 5"
+  },
+  "sizes": {
+    "high": 2.5,
+    "highCoarse": 2.75,
+    "least": 44,
+    "most": 56,
+    "glyph": 1.25,
+    "thumb": 3,
+    "gap": 0.75,
+    "mark": 0.375,
+    "markGap": 0.0625,
+    "noteMost": 60,
+    "wide": 6,
+    "fade": 1.5,
+    "said": 40,
+    "beside": 0.5,
+    "besideGap": 1
+  }
+}

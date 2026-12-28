@@ -36,12 +36,23 @@
 //   moves for it; and a line holds every way it is answered along the smoke
 //   in one place, so it is as tall at every place and nothing under it moves.
 //
+//   THE BAR (screen-bar-sheet.ts) lies under the rail and has a room of its
+//   own, `--hcs-bar`: the height the screen says while an entry has anything
+//   for it, and 0px otherwise, so every rule that adds it here is the rule it
+//   was before. The page starts under it in one column; beside each other the
+//   answers and the words stand clear of it, and side by side the cigar's row
+//   keeps it. Its own rules (`screenBarCss`) are put in the document with
+//   these, in the one style element and after everything here
+//   (`screenStyled`); `screenCss()` stays the screen's own rules, which the
+//   screen's own guards read.
+//
 //   LESS MOTION: nothing slides. Every transition here is inside the
 //   `no-preference` query.
 //
 // Colours are the look's (screen-look.ts), by custom property.
 
 import { EASE, MOTION, TYPE_FAMILY, easeCss } from '../../../look/journal-look.js'
+import { screenBarCss } from './screen-bar-sheet.js'
 
 export const SCREEN_CLASS = 'hc-journal-screen'
 
@@ -65,7 +76,7 @@ export function screenCss(): string {
 ${S}{--hcs-fade:1rem;--hcs-gap:1.5rem;--hcs-strip:1.5rem;--hcs-button:min(2.75rem,56px);--hcs-prose:1.1875rem;position:absolute;inset:0;z-index:6;overflow:hidden;outline:none;color:var(--hcs-plain);font:500 1rem/1.4 ${SANS};text-align:start;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 :where(${S}),:where(${S}) *{box-sizing:border-box}
 :where(${S}) :where(h1,h2,p,ol,ul,li,figure){margin:0;padding:0;list-style:none;font:inherit}
-:where(${S}-say,${S}-act,${S}-open,${S}-step,${S}-ways button,${S}-rail-add,${S}-here-rest,${S}-here-more,${S}-here-add){all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:where(${S}-say,${S}-act,${S}-open,${S}-step,${S}-ways button,${S}-rail-add,${S}-here-rest,${S}-here-more,${S}-here-add,button${S}-bar-item,${S}-bar-way,${S}-cover-back,${S}-cover-grow){all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent}
 ${S} [hidden]{display:none!important}
 ${S} :focus-visible{outline:.125rem solid var(--hcs-gilt);outline-offset:.125rem;border-radius:.125rem}
 ${S}-ground{position:absolute;inset:0;background:var(--hcs-ground)}
@@ -230,7 +241,7 @@ ${S}-here{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var
 ${S}-ways button${S}-where[data-none]{visibility:hidden}
 
 /* ── one column: the viewport across the top, and under it a page that only scrolls ── */
-${ONE} ${S}-port{position:absolute;z-index:2;inset-inline:0;top:var(--hcs-view);bottom:var(--hcs-ways);overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none;padding:var(--hcs-fade) var(--hcs-m) 1.5rem;-webkit-mask-image:${PAGE};mask-image:${PAGE}}
+${ONE} ${S}-port{position:absolute;z-index:2;inset-inline:0;top:calc(var(--hcs-view) + var(--hcs-bar,0px));bottom:var(--hcs-ways);overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none;padding:var(--hcs-fade) var(--hcs-m) 1.5rem;-webkit-mask-image:${PAGE};mask-image:${PAGE}}
 ${ONE} ${S}-port::-webkit-scrollbar{display:none}
 ${ONE} ${S}-keep{display:none}
 ${ONE} ${S}-head{margin-bottom:1rem}
@@ -257,7 +268,7 @@ ${MORE} ${S}-head{grid-area:head}
 /* The pictures by the name keep clear of the cigar: the air over it is between them. */
 ${MORE} ${S}-tastes{grid-area:tastes;margin-top:1.5rem;padding-inline-end:2.5rem;height:min(100% - 1.5rem - var(--hcs-air,1rem),10.5rem);grid-auto-flow:column;grid-auto-columns:minmax(0,12.5rem);justify-content:end}
 ${MORE} ${S}-keep{grid-area:keep;pointer-events:none;min-width:0;min-height:0}
-${MORE} :is(${S}-told,${S}-story){margin-top:max(2.5rem,calc(var(--hcs-strip) + .5rem));max-height:var(--hcs-foot,none);overflow:hidden auto;scrollbar-width:none;overscroll-behavior:contain}
+${MORE} :is(${S}-told,${S}-story){margin-top:max(2.5rem,calc(var(--hcs-strip) + var(--hcs-bar,0px) + .5rem));max-height:var(--hcs-foot,none);overflow:hidden auto;scrollbar-width:none;overscroll-behavior:contain}
 ${MORE} :is(${S}-told,${S}-story)::-webkit-scrollbar{display:none}
 ${MORE} ${S}-told{grid-area:told;padding-bottom:1.5rem}
 /* The words start level with the first answer: the room a line of the list has over it. */
@@ -288,7 +299,8 @@ ${LONG} :is(${S}-told,${S}-story){margin-top:1.5rem;max-height:none}
 
 ${BARE} ${S}-port{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,2fr) minmax(var(--hcs-least),var(--hcs-most)) auto auto minmax(0,1fr);grid-template-areas:"air" "keep" "head" "told" "end"}
 ${BARE} ${S}-tastes{display:none}
-${BARE} ${S}-head{margin-top:4rem}
+/* The name stands clear of the strip and of the bar under it. */
+${BARE} ${S}-head{margin-top:max(4rem,calc(var(--hcs-strip) + var(--hcs-bar,0px) + .5rem))}
 ${BARE} ${S}-told{margin-top:.25rem;padding-bottom:0;max-height:none}
 ${BARE} ${S}-lines{columns:auto;display:flex;flex-wrap:wrap;column-gap:4rem}
 ${BARE} ${S}-lines ${S}-say{width:auto}
@@ -297,14 +309,14 @@ ${BARE} ${S}-told ${S}-prose p{line-height:1.55}
 ${BARE} ${S}-ending{grid-area:end;align-self:end;padding-bottom:.5rem}
 
 /* Thirds side by side under the cigar, where each keeps its least: the whole smoke's lines run across over it. */
-${SIDE} ${S}-port{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto minmax(calc(var(--hcs-least) + 1.5rem + var(--hcs-strip)),calc(var(--hcs-most) + 1.5rem + var(--hcs-strip))) auto auto auto minmax(0,1fr) auto;grid-template-areas:"head head head" "lines lines lines" "keep keep keep" "stroke stroke stroke" "t0 t1 t2" "story story story" "air air air" "end end end"}
+${SIDE} ${S}-port{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto minmax(calc(var(--hcs-least) + 1.5rem + var(--hcs-strip) + var(--hcs-bar,0px)),calc(var(--hcs-most) + 1.5rem + var(--hcs-strip) + var(--hcs-bar,0px))) auto auto auto minmax(0,1fr) auto;grid-template-areas:"head head head" "lines lines lines" "keep keep keep" "stroke stroke stroke" "t0 t1 t2" "story story story" "air air air" "end end end"}
 ${SIDE} :is(${S}-told,${S}-thirds){display:contents}
 ${SIDE} ${S}-tastes{display:none}
 ${SIDE} ${S}-lines{grid-area:lines;columns:auto;display:flex;flex-wrap:wrap;column-gap:2.5rem;align-items:baseline;margin-top:.25rem}
 ${SIDE} ${S}-lines ${S}-line{flex:0 1 auto;max-width:100%}
 ${SIDE} ${S}-lines ${S}-say{width:auto}
 ${SIDE} ${S}-lines ${S}-whole:is([data-at],[data-rest]){flex:1 1 100%}
-${SIDE} ${S}-keep{margin-top:1.5rem;margin-bottom:var(--hcs-strip)}
+${SIDE} ${S}-keep{margin-top:1.5rem;margin-bottom:calc(var(--hcs-strip) + var(--hcs-bar,0px))}
 ${SIDE} ${S}-stroke{display:grid;grid-area:stroke;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:var(--hcs-gap);align-items:center;height:.75rem}
 ${SIDE} ${S}-stroke-step{height:var(--hcs-thick);margin-inline-end:-1rem}
 ${SIDE} ${S}-stroke-step:last-child{margin-inline-end:0}
@@ -367,11 +379,11 @@ ${S}-rail:not([data-drag]) ${S}-rail-now{transition:inset-inline-start ${MOTION.
 
 const STYLE = 'data-hc-journal-screen'
 
-/** The sheet is in the document, once. */
+/** The sheet is in the document, once: the screen's own rules, and after them the bar's. */
 export function screenStyled(doc: Document = document): void {
   if (doc.head.querySelector(`style[${STYLE}]`)) return
   const style = doc.createElement('style')
   style.setAttribute(STYLE, '')
-  style.textContent = screenCss()
+  style.textContent = `${screenCss()}\n${screenBarCss}`
   doc.head.append(style)
 }

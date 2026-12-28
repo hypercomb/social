@@ -178,7 +178,7 @@ describe('a publish of an entry told in thirds, with a video and a voice note (D
     })
     expect(publishedLeftSaid(done, meaning => meaning === JOURNAL_ENTRY_MEANING ? at.contribution : undefined)).toEqual([
       'A video or voice note did not go with it. Publish again to send it.',
-      'A video or voice note stayed behind: it is too large to publish, or it is not on this device.',
+      'A picture, video or voice note stayed behind: it is too large to publish, or it is not on this device.',
     ])
 
     // What the page is told: the clips whose media is not on the site, by their records; nothing for the entries beside it.
