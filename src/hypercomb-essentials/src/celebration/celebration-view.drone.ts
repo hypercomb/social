@@ -60,7 +60,7 @@ import {
 import { layPagesSheets, lookStyle } from './celebration-style.js'
 import { CELEBRATION_VIEW_OWNER, celebrationFresh } from './celebration-view-state.js'
 import { celebrationSender, celebrationWaitingPlace, readCelebrationWaiting } from './celebration-waiting.js'
-import { CELEBRATION_WORDS, say, sayCount, sayOr } from './celebration-words.js'
+import { CELEBRATION_WORDS, finishWord, say, sayCount, sayOr } from './celebration-words.js'
 
 const HOST_ID = 'hc-celebration-view-host'
 /** The tile editor's edges: under whatever band is reserved off the top, beside the rail, above the controls. Opaque. */
@@ -99,6 +99,8 @@ type Mount = {
   asks: Map<string, string>
   /** A visitor's shell: nothing is kept in a hive, and a page written goes to the door's keeper. */
   reads: boolean
+  /** Whether a page may be written here now. */
+  writes: boolean
   held: readonly PageTile[]
   shared: readonly SharedPage[]
   /** The hosts, among those followed, that offer a celebration of this id. */
@@ -356,12 +358,19 @@ export class CelebrationViewDrone extends Drone {
    */
   #voice(mount: Mount): PagesVoice {
     const QUESTION = 'journal.pages.question.'
-    return key => {
+    return (key, params) => {
       const doc = mount.doc
       if (!doc) return undefined
       if (key === 'journal.pages.invite') return say('celebration.pages.invite', { name: doc.title })
       if (key === 'journal.pages.start') return say('celebration.pages.start', { name: doc.title })
       if (key === 'journal.pages.start.new') return say('celebration.pages.start.new')
+      if (key === 'journal.pages.all.none') return say(mount.writes ? 'celebration.pages.none' : 'celebration.pages.none.closed')
+      // Who it is from is asked for as a person would ask.
+      if (key === 'journal.pages.next.part' && params?.['part'] === say('celebration.part.signature')) return say('celebration.sign')
+      const finish = finishWord(key, mount.reads)
+      if (finish !== undefined) return finish
+      if (!mount.reads && key === 'journal.pages.send.going') return pagesWord('waiting.publishing')
+      if (key === 'journal.pages.waiting.title') return doc.title
       if (key === 'journal.pages.waiting.unpublished') return say('celebration.invite.unpublished')
       if (!key.startsWith(QUESTION)) return undefined
       const name = key.slice(QUESTION.length)
@@ -397,6 +406,7 @@ export class CelebrationViewDrone extends Drone {
       ...(unread ? { unread: say('celebration.unread') } : {}),
       looks: lookNames, lookSig: looks[0]?.sig ?? '',
       ...(door ? { door } : {}),
+      ...(reads ? { link: `${location.origin}${location.pathname}` } : {}),
       waitingWord: pagesWord('waiting'),
       pictureSrc: sig => this.#pictureSrc(mount, sig, []),
       onClose: () => this.#backOut(),
@@ -410,7 +420,7 @@ export class CelebrationViewDrone extends Drone {
       onSharePages: () => this.#sharePages(mount),
       onBackUp: () => this.#backUpAll(mount),
     })
-    mount = { host, frame, pages: null, room: null, unvoice: null, segments, doc, templates, looks, types, asks, reads, held: [], shared: [], keepers: [], found: [], urls: [], turn: 0 }
+    mount = { host, frame, pages: null, room: null, unvoice: null, segments, doc, templates, looks, types, asks, reads, writes, held: [], shared: [], keepers: [], found: [], urls: [], turn: 0 }
     host.append(frame.element)
     document.body.appendChild(host)
     this.#mount = mount
@@ -424,18 +434,16 @@ export class CelebrationViewDrone extends Drone {
 
     layPagesSheets(frame.pages)
     const place = reads ? null : celebrationWaitingPlace(segments, doc, templates)
+    // Its words are said its own way from the first of them.
+    mount.unvoice = pagesVoice(this.#voice(mount))
     const room = mount.room = celebrationRoom({
       host: frame.pages, route: segments, celebration: doc, types, reads, writes,
       called: thing => this.#called(mount, thing),
       shared: async () => mount.shared = await readSharedPages(doc, templates.map(one => one.template), await celebrationReadHosts()),
       ownHost: () => celebrationOwnHost(),
       fetched: (sig, hosts) => this.#fetched(mount, sig, hosts),
-      edit: opening => mount.pages?.edit(opening),
+      edit: (opening, caret) => mount.pages?.edit(opening, { caret }),
       pick: () => this.#pick(mount),
-      lacking: (fields, type) => {
-        const what = fields.map(field => field === SIGNING_FIELD ? say('celebration.part.signature') : type?.ways[field]?.[0] ?? plainWord(field))
-        frame.setNote(what.length ? say('celebration.write.lacks', { what: what.join(', ') }) : '')
-      },
       ...(place ? {
         waiting: celebrationWaiting({
           place, types, title: say('celebration.invite.poolTitle', { name: doc.title }), locale: document.documentElement.lang || 'en',
@@ -443,6 +451,7 @@ export class CelebrationViewDrone extends Drone {
         }),
       } : {}),
       ...(sender ? { sender } : {}),
+      share: this.#share(mount), cannot: () => celebrationCanPublish() ? '' : say('celebration.share.noHost'),
       list: about => celebrationList({
         about, pictureSrc: (sig, hosts) => this.#pictureSrc(mount, sig, hosts), locale: document.documentElement.lang || 'en',
         words: { none: pagesWord('all.none'), busy: pagesWord('waiting.busy'), unreached: pagesWord('unreached'), shared: pagesWord('posted'), untitled: pagesWord('untitled') },
@@ -450,7 +459,6 @@ export class CelebrationViewDrone extends Drone {
       locale: document.documentElement.lang || 'en',
       ...(target.reveal ? { reveal: target.reveal } : {}),
     })
-    mount.unvoice = pagesVoice(this.#voice(mount))
     mount.pages = new JournalPages(room)
   }
 

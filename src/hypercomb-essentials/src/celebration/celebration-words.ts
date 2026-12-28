@@ -37,7 +37,6 @@ export const CELEBRATION_WORDS = Object.freeze({
   'celebration.edit': 'Change the name, words or picture',
 
   'celebration.write.cancel': 'Not now',
-  'celebration.write.lacks': 'Still to write: {what}',
 
   'celebration.page.share': 'Share',
 
@@ -51,7 +50,6 @@ export const CELEBRATION_WORDS = Object.freeze({
   'celebration.invite.title': 'Inviting people',
   'celebration.invite.unpublished': 'Publish this tile as a page first. The address of that page is the invitation.',
   'celebration.invite.open': 'Anyone with this link can write a page. Nothing they send is shared until you publish it.',
-  'celebration.invite.copy': 'Copy the link',
   'celebration.invite.copied': 'Copied.',
   'celebration.invite.until': 'Open until {date}.',
   'celebration.invite.poolTitle': 'Pages for {name}',
@@ -98,6 +96,26 @@ export const CELEBRATION_WORDS = Object.freeze({
   'celebration.pages.invite': 'Start with your name, then write what you would like to share about {name}.',
   'celebration.pages.start': 'This is a celebration of the life of {name}. Here is what you can do:',
   'celebration.pages.start.new': 'Add a new page',
+  'celebration.pages.none': 'Nobody has shared a page yet. Yours can be the first.',
+  'celebration.pages.none.closed': 'No page is shared here yet, and the family is not taking new pages just now.',
+
+  // A page is finished along the bottom: a visitor's goes to the family, a keeper's to everyone.
+  'celebration.send': 'Send it to the family',
+  'celebration.send.ask': 'The family will read this, and may share it for everyone. Nobody else can read it before that. To take it back, remove it from My entries.',
+  'celebration.sent': 'Sent to the family. They will read it before it is shared.',
+  'celebration.sent.seen': 'The family has looked at this.',
+  'celebration.share.page': 'Share this page',
+  'celebration.share.pages.one': 'Share {count} page',
+  'celebration.share.pages.other': 'Share {count} pages',
+  'celebration.share.again': 'Share the new version',
+  'celebration.share.ready': 'Only you can see this page until you share it.',
+  'celebration.share.ask': 'Everyone who opens this celebration will be able to read this page.',
+  'celebration.share.needs': 'One more thing before this page can be shared.',
+  'celebration.share.not': 'Not shared yet',
+  'celebration.shared': 'Shared. Everyone who opens this celebration can read it.',
+  'celebration.shared.changed': 'You changed this after sharing it. Everyone else still reads it as it was.',
+  'celebration.sign': 'Add your name',
+  'celebration.link.share': 'Share the link',
   'celebration.invite.where': 'To invite people, open “{waiting}” at the foot of the pages.',
   'celebration.unshared.one': '{count} page is kept here and not shared yet.',
   'celebration.unshared.other': '{count} pages are kept here and not shared yet.',
@@ -144,4 +162,27 @@ export function sayOr(key: string | null, fallback: string, params?: Record<stri
   let said: string | undefined
   try { said = get<I18nProvider>(I18N_IOC_KEY)?.t(key, params) } catch { said = undefined }
   return fill(said && said !== key ? said : (CELEBRATION_WORDS as Record<string, string>)[key] ?? fallback, params)
+}
+
+/** How a visitor's page is finished: it goes to the family. By the journal's own keys. */
+const SENDING: Readonly<Record<string, CelebrationWord>> = {
+  'journal.pages.send': 'celebration.send', 'journal.pages.send.this': 'celebration.send', 'journal.pages.send.ask': 'celebration.send.ask',
+  'journal.pages.sent.waiting': 'celebration.sent', 'journal.pages.sent.seen': 'celebration.sent.seen',
+}
+/** How a keeper's is: everyone may read it. */
+const SHARING: Readonly<Record<string, CelebrationWord>> = {
+  'journal.pages.send': 'celebration.share.page', 'journal.pages.send.this': 'celebration.share.page',
+  'journal.pages.send.again': 'celebration.share.again', 'journal.pages.send.ready': 'celebration.share.ready',
+  'journal.pages.send.ask': 'celebration.share.ask', 'journal.pages.send.yes': 'celebration.page.share',
+  'journal.pages.send.closed': 'celebration.share.noHost', 'journal.pages.send.unreached': 'celebration.share.failedPlain',
+  'journal.pages.chat.needs': 'celebration.share.needs', 'journal.pages.sent.not.short': 'celebration.share.not',
+  'journal.pages.sent.waiting': 'celebration.shared', 'journal.pages.sent.changed': 'celebration.shared.changed',
+}
+
+/** What the pages say, their own way here, where one is finished: by the journal's key. Undefined, the journal's own is said; '', nothing is. */
+export function finishWord(key: string, visitor: boolean): string | undefined {
+  // A keeper's pictures are shared with the page: there is nothing to warn of.
+  if (!visitor && key === 'journal.pages.send.pictures') return ''
+  const word = (visitor ? SENDING : SHARING)[key]
+  return word && say(word)
 }
