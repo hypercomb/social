@@ -1,5 +1,6 @@
-// An old island save may stand where a newer way in now sits. It resumes
-// beside that way in and can walk off; anywhere else it restores exactly.
+// A save may stand where a way in now sits, a newer one or one that has opened
+// since. It resumes beside that way in and can walk off; on open ground it
+// restores exactly.
 import { describe, expect, it } from 'vitest'
 import { RpgOverworld, WORLD_COLS, WORLD_ROWS, WORLD_START, type WorldHooks } from './rpg-overworld.js'
 
@@ -43,22 +44,26 @@ describe('resuming an island save', () => {
     })
   }
 
-  it('a save anywhere else restores exactly as before, even pressed against an older way in', () => {
+  it('a save on open ground restores exactly, and one pressed against an older way in resumes clear of it', () => {
     const model = island([])
     const nearNewWay = (x: number, y: number): boolean => NEW_WAYS.some(([, wx, wy]) => Math.hypot(x - wx, y - wy) < CLEARANCE)
       || (Math.abs(x - 71) < CLEARANCE && Math.abs(y - 72) < CLEARANCE)
-    let open = 0, pressed = 0
+    let open = 0, cleared = 0
     for (let y = 0.25; y < WORLD_ROWS; y += 1) for (let x = 0.25; x < WORLD_COLS; x += 1) {
       if (nearNewWay(x, y)) continue
       model.restoreState(save(x, y))
       const kept = model.player.x === x && model.player.y === y
       const atStart = model.player.x === WORLD_START.x && model.player.y === WORLD_START.y
-      expect(kept || atStart, `${x},${y}`).toBe(true)
-      if (kept && model.walkable(x, y)) open++
-      else if (kept) pressed++
+      // Kept exactly where, and only where, a traveller can walk.
+      expect(kept, `${x},${y}`).toBe(model.walkable(x, y))
+      if (kept) { open++; continue }
+      if (atStart) continue
+      cleared++
+      expect(model.walkable(model.player.x, model.player.y), `${x},${y}`).toBe(true)
+      expect(Math.abs(model.player.x - x), `${x},${y}`).toBeLessThanOrEqual(CLEARANCE + 1)
+      expect(Math.abs(model.player.y - y), `${x},${y}`).toBeLessThanOrEqual(CLEARANCE + 1)
     }
     expect(open).toBeGreaterThan(500)
-    // Standing pressed against an older portal was always restored as it was.
-    expect(pressed).toBeGreaterThan(0)
+    expect(cleared).toBeGreaterThan(0)
   })
 })

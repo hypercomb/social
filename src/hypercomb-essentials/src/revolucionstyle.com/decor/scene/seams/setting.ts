@@ -45,6 +45,8 @@
 //   stage    reads the journal's room, paints the frame in its look, and
 //            makes the stage in it, lending every artifact what only the
 //            scene can (below).
+//   apart    a small stage of its own in that room's light, for the cigar
+//            over the pages (D-54).
 //
 // DEPTH IS THE TILES (plan 7.6, V9). One press goes one level in: an
 // artifact that states a depth (kit/decor.ts `depth`) and asks for it
@@ -110,7 +112,7 @@ import { SETTING_CHOOSE, SETTING_DEFAULT_ROOM, SETTING_KEYS, SETTING_RECORD, SET
 import {
   DecorStage, type DecorStageBringing, type DecorStageLent, type DecorStageResult,
 } from '../../stage/decor-stage.js'
-import { JOURNAL_ENTRY_FIELDS, JOURNAL_LIMITS } from '../../../journal/entry/journal-document.js'
+import { JOURNAL_BAND_WORD, JOURNAL_ENTRY_FIELDS, JOURNAL_LIMITS } from '../../../journal/entry/journal-document.js'
 import { JOURNAL_STORE_KEY, type JournalStore } from '../../../journal/entry/journal-store.js'
 import { RATINGS_DRAFT_PREFIX, markOf, ratingOfDraftWord } from '../../../journal/marks/rating-marks.js'
 import { journalWord } from '../../../journal/words/journal-words.js'
@@ -193,6 +195,11 @@ export interface SceneSetting {
    *  in progress, keeping, and content by signature; a seat is brought its
    *  guest. */
   stage(host: HTMLElement, artifacts: readonly DecorArtifact[], lent?: SceneStageLent): Promise<SceneStageMade>
+  /** A small stage of its own on `host` for a few of the room's artifacts, in
+   *  the room's light, with nothing of the room in it: no furniture, no
+   *  chooser, no way in or out. What stands on it reads the entry through
+   *  `draft` and keeps nothing. Null where it cannot be drawn. */
+  apart(host: HTMLElement, depth: SceneDepth, artifacts: readonly DecorArtifact[], draft: DecorDraft): Promise<SceneStage | null>
   /** The scene stands again in a stage it kept while a deeper level was up. */
   again(stage: SceneStage): void
   /** Walk into the level a thing opens, as its own press would. False where
@@ -203,6 +210,8 @@ export interface SceneSetting {
   holds(room: readonly string[]): ReadonlyMap<string, readonly DecorValue[]>
   /** Take one value out of what the entry holds under a word, and keep that. */
   takesOff(room: readonly string[], word: string, value: DecorValue): void
+  /** Hold exactly these under a word of the entry in progress at `room`, and keep that: the one band it wears, or none. */
+  sets(room: readonly string[], word: string, values: readonly DecorValue[]): void
   /** Be told when any of it changes. Answers the way to stop. */
   hears(room: readonly string[], change: () => void): () => void
 }
@@ -224,6 +233,11 @@ const SIGNATURE = /^[0-9a-f]{64}$/
 const ENTRY_CIGAR = JOURNAL_ENTRY_FIELDS.cigar
 const ENTRY_MINUTES = JOURNAL_ENTRY_FIELDS.minutes
 const ENTRY_PHOTOS = JOURNAL_ENTRY_FIELDS.photos
+const ENTRY_BAND = JOURNAL_ENTRY_FIELDS.band
+/** The draft's word for it: never a tile's word. */
+const BAND_WORD = JOURNAL_BAND_WORD
+/** The entry's own second: what is its alone and no other's (how its burn ran) is drawn from it. */
+const ENTRY_WHEN = 'when'
 /** How long the entry must stand unchanged before a field is kept on it, so
  *  a keep of the page's words right before it is never written back over. */
 const ENTRY_QUIET_MS = 250
@@ -521,7 +535,7 @@ function enter(depth: SceneDepth, artifact: DecorArtifact | undefined, word: str
 
 /** Whether a draft word is one of the entry's own fields the draft keeps. */
 const keptWord = (word: string): boolean =>
-  word === ENTRY_CIGAR || word === ENTRY_MINUTES || word === ENTRY_PHOTOS || ratingOfDraftWord(word) !== null
+  word === ENTRY_CIGAR || word === ENTRY_MINUTES || word === ENTRY_PHOTOS || word === BAND_WORD || ratingOfDraftWord(word) !== null
 
 /** The entry's document with the draft's words laid over its own fields;
  *  null where nothing changes. Values a field cannot take leave it out. */
@@ -549,16 +563,19 @@ function fieldsWith(journal: Readonly<Record<string, unknown>>, values: Readonly
     } else if (word === ENTRY_PHOTOS) {
       const photos = held.filter((value): value is string => typeof value === 'string' && SIGNATURE.test(value)).slice(0, JOURNAL_LIMITS.photos)
       set(ENTRY_PHOTOS, photos.length ? photos : undefined)
+    } else if (word === BAND_WORD) {
+      // The band it wore: the one picture last named, by signature.
+      set(ENTRY_BAND, [...held].reverse().find(value => typeof value === 'string' && SIGNATURE.test(value)))
     }
   }
   set('ratings', Object.keys(ratings).length ? ratings : undefined)
-  const changed = [ENTRY_CIGAR, ENTRY_MINUTES, ENTRY_PHOTOS, 'ratings'].some(field => JSON.stringify(next[field]) !== JSON.stringify(journal[field]))
+  const changed = [ENTRY_CIGAR, ENTRY_MINUTES, ENTRY_PHOTOS, ENTRY_BAND, 'ratings'].some(field => JSON.stringify(next[field]) !== JSON.stringify(journal[field]))
   return changed ? next : null
 }
 
 /** What the entry at `room` holds, by draft word: its answers under each
- *  aspect word, each mark under `rating:<word>`, and its cigar, minutes and
- *  photos under their own names. Nothing for a tile that is not an entry. */
+ *  aspect word, each mark under `rating:<word>`, and its cigar, minutes,
+ *  photos and second under their own names. Nothing for a tile that is not an entry. */
 async function heldIn(room: readonly string[] | null): Promise<{ held: Map<string, DecorValue[]>; sig: string | null }> {
   const held = new Map<string, DecorValue[]>()
   const store = sceneService<EntryStoreShape>(JOURNAL_STORE_KEY)
@@ -567,11 +584,13 @@ async function heldIn(room: readonly string[] | null): Promise<{ held: Map<strin
   try { read = await store.read(room) } catch { return { held, sig: null } }
   if (read.from !== 'journal') return { held, sig: null }
   const journal = read.journal
+  if (journal.when) held.set(ENTRY_WHEN, [journal.when])
   for (const [word, answers] of Object.entries(journal.aspects ?? {})) held.set(word, [...answers])
   for (const [word, mark] of Object.entries(journal.ratings ?? {})) held.set(`${RATINGS_DRAFT_PREFIX}${word}`, [mark])
   if (journal.cigar) held.set(ENTRY_CIGAR, [journal.cigar])
   if (journal.minutes !== undefined) held.set(ENTRY_MINUTES, [journal.minutes])
   if (journal.photos?.length) held.set(ENTRY_PHOTOS, [...journal.photos])
+  if (journal.band) held.set(BAND_WORD, [journal.band])
   return { held, sig: typeof read.sig === 'string' ? read.sig : null }
 }
 
@@ -696,6 +715,12 @@ function entryDraft(room: readonly string[]): EntryDraft {
     }).catch(() => undefined)
   }
   refresh()
+  /** Its second: as it is kept, else the one it was begun, once anything is told of it. */
+  const second = (): readonly DecorValue[] => {
+    if (held.get(ENTRY_WHEN)?.length || ![...held.values()].some(values => values.length)) return held.get(ENTRY_WHEN) ?? []
+    const begun = openEntries.begun(openEntries.at(route))
+    return begun ? [begun] : []
+  }
   const unhear = openEntries.hears(route, {
     // What was set is kept on the entry it was set on.
     leaving: () => { if (timer) { clearTimeout(timer); flush() } },
@@ -713,8 +738,8 @@ function entryDraft(room: readonly string[]): EntryDraft {
 
   return {
     route: route.join('/'),
-    all: () => held,
-    read: word => [...(held.get(word) ?? [])],
+    all: () => new Map([...held, ...(second().length ? [[ENTRY_WHEN, second()] as const] : [])]),
+    read: word => [...(word === ENTRY_WHEN ? second() : held.get(word) ?? [])],
     add(word, value) {
       const values = held.get(word) ?? []
       if (!values.includes(value)) put(word, [...values, value], true)
@@ -755,6 +780,12 @@ function draftOf(room: readonly string[], fresh = false): EntryDraft {
   return drafting
 }
 
+/** The content a signature names, from the store. */
+const resource = async (signature: string): Promise<Blob | null> => {
+  if (typeof signature !== 'string' || !SIGNATURE.test(signature)) return null
+  try { return (await sceneService<StoreShape>(STORE)?.getResource?.(signature)) ?? null } catch { return null }
+}
+
 /** What the scene lends each artifact of a stage made at `depth`. */
 function lending(lent: SceneStageLent, artifacts: readonly DecorArtifact[]): (word: string) => DecorStageLent {
   const { depth } = lent
@@ -773,10 +804,7 @@ function lending(lent: SceneStageLent, artifacts: readonly DecorArtifact[]): (wo
           if (saying) say(settingsWord(saying.key, saying.params))
         }).catch(() => undefined)
       },
-      resource: async signature => {
-        if (typeof signature !== 'string' || !SIGNATURE.test(signature)) return null
-        try { return (await sceneService<StoreShape>(STORE)?.getResource?.(signature)) ?? null } catch { return null }
-      },
+      resource,
     }
   }
 }
@@ -866,6 +894,16 @@ export const sceneSetting: SceneSetting = {
     return result
   },
 
+  apart: async (host, depth, artifacts, draft) => {
+    const room = roomOf(await settingChoice.read(depth.room), await arrangementAt(depth.room))
+    const setup = await room.setup(await import('@pixi/3d'), artifacts)
+    const lent: DecorStageLent = { level: 0, enter: () => false, back: () => {}, draft, keep: () => {}, resource }
+    const made = await DecorStage.create({
+      ...setup, setting: { ...setup.setting, make: undefined }, framing: 'band', tier: 'mid', lend: () => lent,
+    }, host, artifacts)
+    return made.ok ? made.stage : null
+  },
+
   again: stage => {
     const known = made.get(stage)
     if (!known) return
@@ -879,6 +917,8 @@ export const sceneSetting: SceneSetting = {
   holds: room => draftOf(room).all(),
 
   takesOff: (room, word, value) => { if (!journalDoorRefuses('keep')) draftOf(room).remove(word, value) },
+
+  sets: (room, word, values) => { if (!journalDoorRefuses('keep')) draftOf(room).set(word, values) },
 
   hears: (room, change) => {
     const one = { route: names(room).join('/'), change }

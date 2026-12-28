@@ -124,6 +124,10 @@ const TRANSIENT_MODES = new Set<ViewMode>([
   // listed by who offers it (recipe/recipe-catalogue-view.drone.ts). It is the
   // face a published place opens on when it names no view of its own.
   'catalogue',
+  // A celebration takes the whole surface: the pages people posted to a place
+  // the family keeps together (celebration/celebration-view.drone.ts), over
+  // the tile it belongs to.
+  'celebration',
 ])
 
 /** True when `mode` is a full-surface (canvas-covering) view. Every shell

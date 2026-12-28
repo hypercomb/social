@@ -26,7 +26,7 @@ describe('world save snapshots', () => {
     expect(hooks.grantRelic).not.toHaveBeenCalled()
     expect(hooks.onEntrance).not.toHaveBeenCalled()
     snapshot.player.x = 999; snapshot.met.push('unknown'); snapshot.filledSockets.length = 0
-    expect(restored.player.x).toBe(dawn.x)
+    expect(restored.player).toEqual(model.player)
     expect(model.filledSockets.has('dawn-shrine:0')).toBe(true)
     expect(model.met.has('unknown')).toBe(false)
   })

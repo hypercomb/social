@@ -19,7 +19,11 @@ if (!tsxCli) {
 // The anatomy FIRST: it writes src/assistant/anatomy/anatomy.generated.ts,
 // and prepare.ts must then see that file when it derives the folder index.
 // The glossary likewise writes src/assistant/glossary.generated.ts.
-for (const script of ['./scripts/build-anatomy.ts', './scripts/build-glossary.ts', './scripts/prepare.ts']) {
+// The shipped files' table (src/revolucionstyle.com/decor/kit/shipped/
+// shipped.generated.json: name -> signature) is written from the pictures in
+// the source tree; the module that reads it imports it, so it must be there
+// before anything typechecks or builds.
+for (const script of ['./scripts/build-anatomy.ts', './scripts/build-glossary.ts', './scripts/shipped-files.ts', './scripts/prepare.ts']) {
   const result = spawnSync(process.execPath, [tsxCli, script], {
     cwd: packageRoot,
     stdio: 'inherit',

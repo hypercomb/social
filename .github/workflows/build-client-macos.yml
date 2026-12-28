@@ -117,8 +117,15 @@ jobs:
 
       # Also copies the signed modules into hypercomb-web/public/content and
       # stages the core runtime the baked import map points at.
+      #
+      # The heap limit is raised because Node sizes it by the machine's memory,
+      # and this runner has far less than the Linux and Windows ones. The type
+      # declarations (tsup's `dts` worker) outgrew the smaller default and died
+      # with ERR_WORKER_OUT_OF_MEMORY. 4096 is what those two get by default.
       - name: Build essentials modules
         working-directory: src
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: npm run build:essentials
 
       # The shell a VISITOR boots when this machine serves its hive — a

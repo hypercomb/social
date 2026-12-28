@@ -54,7 +54,7 @@ An app gives it four things: its options, its questions, what a press does,
 and its look. The two that use it:
 
 - **the cigar journal**, `revolucionstyle.com/decor/scene/pages/`, which
-  imports it (D-54 in [cigar-journal-master-plan.md](cigar-journal-master-plan.md));
+  imports it (D-61 in [cigar-journal-master-plan.md](cigar-journal-master-plan.md));
 - **the business card**, `scripts/business-card/`, which carries it inside its
   own page, because a card's page asks nobody for a script
   ([business-card.md](business-card.md)).

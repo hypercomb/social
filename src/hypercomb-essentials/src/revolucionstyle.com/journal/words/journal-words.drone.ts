@@ -37,6 +37,11 @@ export class JournalWordsDrone extends Drone {
     }
     return [...ways]
   }
+
+  /** Every key that begins this way (journal-words.ts `journalKeysUnder`). */
+  keysUnder(prefix: string): readonly string[] {
+    return Object.keys((GATHERED as Record<string, Record<string, string>>)['en'] ?? {}).filter(key => key.startsWith(prefix))
+  }
 }
 
 const ioc = (globalThis as {

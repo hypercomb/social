@@ -60,7 +60,8 @@ export interface AdventureRestorePlan {
 
 export const ADVENTURE_BOUNDS = {
   pathSteps: 16, places: 64, placeBytes: 16384,
-  knowledge: 256, knowledgeText: 4000,
+  // Every rumour heard and secret found is kept here, gathered ones too.
+  knowledge: 2048, knowledgeText: 4000,
   carried: 8, carriedBytes: 32768,
   extraFields: 8, extraBytes: 32768,
   revealed: 512, found: 128, factId: 96,

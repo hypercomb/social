@@ -1,0 +1,15 @@
+{
+  "kind": "answer-pictures",
+  "word": "cut",
+  "about": "A cut is drawn as the head it left: off a straight cut and the millimetres taken, wedge a trough across the cap, hole a round one (its radius and depth); well and lip how its dark is drawn. tool names what made it (pieces.ts), blade and open how that tool stands.",
+  "draws": "head",
+  "room": [198, 58],
+  "wears": "wrapper",
+  "leaf": "maduro",
+  "rows": {
+    "straight": { "off": 2.4, "tool": "cutter", "open": 0.35 },
+    "v-cut": { "wedge": {"half": 1.75, "slope": 0.62, "deep": 4.4}, "lip": 0.4, "tool": "cutter", "blade": "notch", "open": 0.8 },
+    "punch": { "hole": {"wide": 3.9, "deep": 7}, "tool": "punch" },
+    "pierce": { "hole": {"wide": 1.25, "deep": 12}, "well": 4, "tool": "pierce" }
+  }
+}

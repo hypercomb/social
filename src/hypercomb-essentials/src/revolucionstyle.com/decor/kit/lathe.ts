@@ -80,7 +80,7 @@ export function lathe(profile: readonly LatheRing[], segments: number, displace?
       let nx = cy * az - cz * ay
       let ny = cz * ax - cx * az
       let nz = cx * ay - cy * ax
-      let length = Math.hypot(nx, ny, nz)
+      let length = Math.sqrt(nx * nx + ny * ny + nz * nz)
       if (length < 1e-9) {
         // A pole: the ring has closed to a point, so it faces along the axis.
         const inward = i === 0 ? -1 : 1

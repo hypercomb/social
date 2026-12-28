@@ -261,7 +261,7 @@ export class SolomonOverlay {
 
     // ── top bar ──
     const bar = el('div', { class: 'sol-bar' })
-    bar.appendChild(el('span', { class: 'sol-logo', text: '⬡ Hexwright' }))
+    bar.appendChild(el('span', { class: 'sol-logo', text: "⬡ Solomon's Kingdom" }))
 
     // play-test controls
     const playBar = el('div', { class: 'sol-ctl sol-hidden' }) as HTMLDivElement
@@ -1153,7 +1153,7 @@ export class SolomonOverlay {
         sig: creation.id,
         scope: 'solomon-level',
         label: creation.level.name,
-        from: 'Hexwright designer',
+        from: "Solomon's Kingdom designer",
         deletable: true,
       })
     } else {

@@ -68,7 +68,7 @@ const strays: Array<{ dispose?: () => void }> = []
 
 const { ModeRegistry } = await import('./mode-registry.service.js')
 const { BackGesture } = await import('./back-gesture.service.js')
-const { ViewBack, REARM_MS } = await import('./view-back.js')
+const { ViewBack, POP_WAIT_MS, REARM_MS } = await import('./view-back.js')
 while (strays.length) strays.pop()?.dispose?.()
 
 let history: FakeHistory
@@ -366,6 +366,35 @@ describe('view-back — the trap', () => {
     close('chat-window')
     expect(history.backs).toBe(0)
     expect(viewBack.armed).toBe(false)
+  })
+
+  it('a sheet dropping its own entry is not a press: the view it opened stays, and BACK still leaves it', async () => {
+    // The phone's close-up: its entry is up, an icon is pressed, it takes the entry back and the view opens at once.
+    const back = vi.fn(() => close('celebration-view'))
+    history.pushState({ hcTileView: 'ada' })
+    viewBack.expectPop()
+    history.back()
+    open('celebration-view', back)
+    expect(viewBack.armed).toBe(false)
+
+    await flush()
+    expect(back).not.toHaveBeenCalled()
+    expect(owners()).toEqual(['celebration-view'])
+    expect(viewBack.armed).toBe(true)
+    expect(ours()).toBe(true)
+    expect(history.length).toBe(2)
+
+    await history.press()
+    expect(back).toHaveBeenCalledOnce()
+    expect(history.index).toBe(0)
+  })
+
+  it('a sheet whose pop never lands does not leave the open view without its trap', async () => {
+    viewBack.expectPop()
+    open('celebration-view', () => close('celebration-view'))
+    expect(viewBack.armed).toBe(false)
+    await vi.advanceTimersByTimeAsync(POP_WAIT_MS + 10)
+    expect(viewBack.armed).toBe(true)
   })
 
   it('stops listening once disposed', () => {

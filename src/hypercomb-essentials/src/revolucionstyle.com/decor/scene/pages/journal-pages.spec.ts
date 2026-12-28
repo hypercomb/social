@@ -156,6 +156,44 @@ describe('the journal\u2019s first leaf', () => {
     expect(line('Adding to \u201cRobusto One\u201d')).toBeTruthy()
   })
 
+  it('never calls an entry by a third\u2019s heading: its first line that is none, else untitled (D-55)', async () => {
+    const at = room()
+    pages = new JournalPages(at)
+    await settle()
+    tab('app')
+    at.write('\nFirst third:\nFlavour: Cedar\nSweet from the start.')
+    expect(line('Adding to \u201cFlavour: Cedar\u201d')).toBeTruthy()
+    at.write('Erstes Drittel:\n\nLetztes Drittel\uff1a')
+    expect(line('Adding to \u201cUntitled\u201d')).toBeTruthy()
+    at.write('First third: cedar all the way')
+    expect(line('Adding to \u201cFirst third: cedar all the way\u201d')).toBeTruthy()
+  })
+
+  it('nor by the heading of any other point of its smoke: a measure, a named point, a smoker\u2019s own word with its measure', async () => {
+    const at = room()
+    pages = new JournalPages(at)
+    await settle()
+    tab('app')
+    at.write('\n25 min:\nBurn: Canoed\nIt ran down one side.')
+    expect(line('Adding to \u201cBurn: Canoed\u201d')).toBeTruthy()
+    at.write('Halfway:\n\nThe band came off, 60%:')
+    expect(line('Adding to \u201cUntitled\u201d')).toBeTruthy()
+    // A heading nobody can place is a line like any other, as it ever was.
+    at.write('Retrohale:\nOily')
+    expect(line('Adding to \u201cRetrohale:\u201d')).toBeTruthy()
+  })
+
+  it('a story told to the chat is the whole smoke\u2019s, never the last point\u2019s comment', async () => {
+    const hear = vi.fn(async (): Promise<Heard> => ({ name: '', parts: [], story: 'A long night.' }))
+    const at = room({ hear, reads: async () => 'OpenRouter', fixed: () => true })
+    at.said = 'Lancero\nStrength: Mild\n\n25 min:\nStrength: Full'
+    pages = new JournalPages(at)
+    await settle()
+    q('tell')!.querySelector('textarea')!.value = 'It was a long night'
+    q('tell')!.dispatchEvent(new Event('submit', { cancelable: true })); await settle()
+    expect(at.said).toBe('Lancero\nStrength: Mild\n\nA long night.\n\n25 min:\nStrength: Full')
+  })
+
   it('puts no pen down until it is asked for, and then over all of it', async () => {
     const at = room()
     pages = new JournalPages(at)
@@ -185,6 +223,41 @@ describe('the journal\u2019s first leaf', () => {
     expect(at.said).toBe('Robusto One\nStrength: quite full, then mild')
   })
 
+  it('an answer pressed that comes in stops is set on its ruler in the chat, before the next thing is asked (D-56)', async () => {
+    const stops = [{ id: 'mild', label: 'Mild' }, { id: 'mild-medium', label: 'Mild to medium' }]
+    const at = room({ stops: (name, answer) => name === 'strength' && answer === 'Mild' ? { stops, at: 1 } : null })
+    pages = new JournalPages(at)
+    await settle()
+    line('Add a new journal entry').click(); await settle()
+    line('Robusto One').click(); await settle()
+    const asked = said().at(-1)
+    line('Mild').click(); await settle()
+    expect(at.said).toBe('Robusto One\nStrength: Mild')
+    const ruler = (): Element | null => q('said')!.querySelector('.hc-journal-pages-lines [role="slider"]')
+    expect(ruler(), 'the ruler stands over the lines').toBeTruthy()
+    expect(said().at(-1), 'nothing more is asked yet').toBe('Mild')
+    expect(line('Next question')).toBeTruthy()
+    line('Next question').click(); await settle()
+    expect(ruler()).toBeNull()
+    expect(said().slice(-3, -1), 'where the ruler was left is said as one more answer').toEqual(['Mild', 'Mild to medium'])
+    expect(said().at(-1)).not.toBe(asked)
+  })
+
+  it('words typed while a ruler stands are told of the entry, and the next thing is asked', async () => {
+    const stops = [{ id: 'mild', label: 'Mild' }, { id: 'mild-medium', label: 'Mild to medium' }]
+    const at = room({ stops: (name, answer) => name === 'strength' && answer === 'Mild' ? { stops, at: 0 } : null })
+    pages = new JournalPages(at)
+    await settle()
+    line('Add a new journal entry').click(); await settle()
+    line('Robusto One').click(); await settle()
+    line('Mild').click(); await settle()
+    await say('It rained all evening')
+    expect(at.said).toBe('Robusto One\nStrength: Mild\n\nIt rained all evening')
+    expect(q('said')!.querySelector('.hc-journal-pages-lines [role="slider"]')).toBeNull()
+    expect(said().at(-2)).toBe('It rained all evening')
+    expect(said().at(-1), 'strength is not asked again').not.toContain('strong')
+  })
+
   it('writes what a model heard, where there is one, and asks the next thing in its own plain words', async () => {
     const hear = vi.fn(async (): Promise<Heard> => ({ name: 'Lancero', parts: [], story: 'A long night.' }))
     const at = room({ hear, reads: async () => 'OpenRouter' })
@@ -198,7 +271,7 @@ describe('the journal\u2019s first leaf', () => {
   })
 })
 
-describe('what the chat can do (D-54)', () => {
+describe('what the chat can do (D-61)', () => {
   const kept = () => ({ marks: null, pictures: { name: 'photo', sigs: [] }, said: new Set<string>() })
   const waiting = { read: async () => ({ state: 'unpublished', page: '', until: 0, entries: [], closed: 0 }) } as never
 

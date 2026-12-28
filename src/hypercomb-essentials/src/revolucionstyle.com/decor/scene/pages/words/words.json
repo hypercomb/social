@@ -117,7 +117,12 @@
     "journal.pages.wheel.ways": "flavour wheel|flavor wheel|open the flavor wheel",
     "journal.pages.chat.read.ways": "my page|show my page|show me my page",
     "journal.pages.write.ways": "write on my page",
-    "journal.pages.start.list.ways": "options|list options|all options|show all options|help|what can you do"
+    "journal.pages.start.list.ways": "options|list options|all options|show all options|help|what can you do",
+    "journal.pages.near": "See it close up",
+    "journal.pages.near.called": "The cigar, close up",
+    "journal.pages.near.out": "Back to the pages",
+    "journal.pages.near.invite": "Nothing is told of this cigar yet. Which one was it?",
+    "journal.pages.chat.next": "Next question"
   },
   "ja": {
     "journal.pages.chat": "チャット",
@@ -237,7 +242,12 @@
     "journal.pages.wheel.ways": "フレーバーホイール",
     "journal.pages.chat.read.ways": "自分のページ|自分のページを読む|ページを見る",
     "journal.pages.write.ways": "自分のページに書く",
-    "journal.pages.start.list.ways": "できること|できることを表示|オプション|ヘルプ|何ができますか"
+    "journal.pages.start.list.ways": "できること|できることを表示|オプション|ヘルプ|何ができますか",
+    "journal.pages.near": "近くで見る",
+    "journal.pages.near.called": "葉巻を近くで",
+    "journal.pages.near.out": "ページに戻る",
+    "journal.pages.near.invite": "この葉巻のことはまだ何も書かれていません。どの葉巻でしたか。",
+    "journal.pages.chat.next": "次の質問"
   },
   "zh": {
     "journal.pages.chat": "聊天",
@@ -357,7 +367,12 @@
     "journal.pages.wheel.ways": "风味轮",
     "journal.pages.chat.read.ways": "我的页面|查看我的页面",
     "journal.pages.write.ways": "在我的页面上书写",
-    "journal.pages.start.list.ways": "选项|所有选项|查看所有选项|帮助|你能做什么"
+    "journal.pages.start.list.ways": "选项|所有选项|查看所有选项|帮助|你能做什么",
+    "journal.pages.near": "近看",
+    "journal.pages.near.called": "近看这支雪茄",
+    "journal.pages.near.out": "回到页面",
+    "journal.pages.near.invite": "这支雪茄还什么都没有记下。是哪一支?",
+    "journal.pages.chat.next": "下一个问题"
   },
   "es": {
     "journal.pages.chat": "Chat",
@@ -477,7 +492,12 @@
     "journal.pages.wheel.ways": "rueda de sabores|la rueda de sabores",
     "journal.pages.chat.read.ways": "mi página|ver mi página",
     "journal.pages.write.ways": "escribir en mi página",
-    "journal.pages.start.list.ways": "opciones|todas las opciones|ver opciones|ayuda|qué puedes hacer"
+    "journal.pages.start.list.ways": "opciones|todas las opciones|ver opciones|ayuda|qué puedes hacer",
+    "journal.pages.near": "Verlo de cerca",
+    "journal.pages.near.called": "El puro, de cerca",
+    "journal.pages.near.out": "Volver a las páginas",
+    "journal.pages.near.invite": "Todavía no se cuenta nada de este puro. ¿Cuál era?",
+    "journal.pages.chat.next": "Siguiente pregunta"
   },
   "ar": {
     "journal.pages.chat": "الدردشة",
@@ -597,7 +617,12 @@
     "journal.pages.wheel.ways": "عجلة النكهات",
     "journal.pages.chat.read.ways": "صفحتي|قراءة صفحتي|اعرض صفحتي",
     "journal.pages.write.ways": "اكتب في صفحتي",
-    "journal.pages.start.list.ways": "الخيارات|كل الخيارات|اعرض كل الخيارات|مساعدة|ماذا يمكنك أن تفعل"
+    "journal.pages.start.list.ways": "الخيارات|كل الخيارات|اعرض كل الخيارات|مساعدة|ماذا يمكنك أن تفعل",
+    "journal.pages.near": "شاهده عن قرب",
+    "journal.pages.near.called": "السيجار عن قرب",
+    "journal.pages.near.out": "العودة إلى الصفحات",
+    "journal.pages.near.invite": "لم يُروَ شيء عن هذا السيجار بعد. أيّ سيجار كان؟",
+    "journal.pages.chat.next": "السؤال التالي"
   },
   "pt": {
     "journal.pages.chat": "Conversa",
@@ -717,7 +742,12 @@
     "journal.pages.wheel.ways": "roda de sabores|a roda de sabores",
     "journal.pages.chat.read.ways": "minha página|ler minha página|ver minha página",
     "journal.pages.write.ways": "escrever na minha página",
-    "journal.pages.start.list.ways": "opções|todas as opções|ver opções|ajuda|o que você pode fazer"
+    "journal.pages.start.list.ways": "opções|todas as opções|ver opções|ajuda|o que você pode fazer",
+    "journal.pages.near": "Ver de perto",
+    "journal.pages.near.called": "O charuto, de perto",
+    "journal.pages.near.out": "Voltar às páginas",
+    "journal.pages.near.invite": "Ainda não se conta nada deste charuto. Qual era?",
+    "journal.pages.chat.next": "Próxima pergunta"
   },
   "fr": {
     "journal.pages.chat": "Discussion",
@@ -837,7 +867,12 @@
     "journal.pages.wheel.ways": "roue des saveurs|la roue des saveurs",
     "journal.pages.chat.read.ways": "ma page|voir ma page",
     "journal.pages.write.ways": "écrire sur ma page",
-    "journal.pages.start.list.ways": "options|toutes les options|voir les options|aide|que peux-tu faire|que pouvez-vous faire"
+    "journal.pages.start.list.ways": "options|toutes les options|voir les options|aide|que peux-tu faire|que pouvez-vous faire",
+    "journal.pages.near": "Voir de près",
+    "journal.pages.near.called": "Le cigare, de près",
+    "journal.pages.near.out": "Revenir aux pages",
+    "journal.pages.near.invite": "Rien n’est encore raconté de ce cigare. Lequel était-ce ?",
+    "journal.pages.chat.next": "Question suivante"
   },
   "de": {
     "journal.pages.chat": "Chat",
@@ -957,7 +992,12 @@
     "journal.pages.wheel.ways": "Aromarad|das Aromarad öffnen",
     "journal.pages.chat.read.ways": "meine Seite|meine Seite anzeigen",
     "journal.pages.write.ways": "auf meine Seite schreiben",
-    "journal.pages.start.list.ways": "Optionen|alle Optionen|Optionen anzeigen|Hilfe|was kannst du"
+    "journal.pages.start.list.ways": "Optionen|alle Optionen|Optionen anzeigen|Hilfe|was kannst du",
+    "journal.pages.near": "Aus der Nähe ansehen",
+    "journal.pages.near.called": "Die Zigarre aus der Nähe",
+    "journal.pages.near.out": "Zurück zu den Seiten",
+    "journal.pages.near.invite": "Von dieser Zigarre ist noch nichts erzählt. Welche war es?",
+    "journal.pages.chat.next": "Nächste Frage"
   },
   "ko": {
     "journal.pages.chat": "대화",
@@ -1077,7 +1117,12 @@
     "journal.pages.wheel.ways": "풍미 휠",
     "journal.pages.chat.read.ways": "내 페이지|내 페이지 보기",
     "journal.pages.write.ways": "내 페이지에 쓰기",
-    "journal.pages.start.list.ways": "옵션|모든 옵션|옵션 보기|도움말|뭘 할 수 있어"
+    "journal.pages.start.list.ways": "옵션|모든 옵션|옵션 보기|도움말|뭘 할 수 있어",
+    "journal.pages.near": "가까이 보기",
+    "journal.pages.near.called": "가까이에서 본 시가",
+    "journal.pages.near.out": "페이지로 돌아가기",
+    "journal.pages.near.invite": "이 시가에 대해 아직 적힌 것이 없습니다. 어떤 시가였나요?",
+    "journal.pages.chat.next": "다음 질문"
   },
   "ru": {
     "journal.pages.chat": "Чат",
@@ -1197,7 +1242,12 @@
     "journal.pages.wheel.ways": "колесо вкусов|открой колесо вкусов",
     "journal.pages.chat.read.ways": "моя страница|показать мою страницу",
     "journal.pages.write.ways": "писать на моей странице",
-    "journal.pages.start.list.ways": "варианты|все варианты|показать варианты|помощь|что ты умеешь|что вы умеете"
+    "journal.pages.start.list.ways": "варианты|все варианты|показать варианты|помощь|что ты умеешь|что вы умеете",
+    "journal.pages.near": "Рассмотреть вблизи",
+    "journal.pages.near.called": "Сигара вблизи",
+    "journal.pages.near.out": "Вернуться к страницам",
+    "journal.pages.near.invite": "Об этой сигаре пока ничего не рассказано. Какая это была?",
+    "journal.pages.chat.next": "Следующий вопрос"
   },
   "hi": {
     "journal.pages.chat": "चैट",
@@ -1317,7 +1367,12 @@
     "journal.pages.wheel.ways": "स्वाद चक्र",
     "journal.pages.chat.read.ways": "मेरा पृष्ठ|मेरा पृष्ठ दिखाएँ",
     "journal.pages.write.ways": "मेरे पृष्ठ पर लिखें",
-    "journal.pages.start.list.ways": "विकल्प|सभी विकल्प|विकल्प दिखाएँ|मदद|आप क्या कर सकते हैं"
+    "journal.pages.start.list.ways": "विकल्प|सभी विकल्प|विकल्प दिखाएँ|मदद|आप क्या कर सकते हैं",
+    "journal.pages.near": "पास से देखें",
+    "journal.pages.near.called": "सिगार, पास से",
+    "journal.pages.near.out": "पन्नों पर लौटें",
+    "journal.pages.near.invite": "इस सिगार के बारे में अभी कुछ नहीं लिखा है। वह कौन-सा था?",
+    "journal.pages.chat.next": "अगला सवाल"
   },
   "id": {
     "journal.pages.chat": "Obrolan",
@@ -1437,7 +1492,12 @@
     "journal.pages.wheel.ways": "roda rasa",
     "journal.pages.chat.read.ways": "halaman saya|lihat halaman saya",
     "journal.pages.write.ways": "tulis di halaman saya",
-    "journal.pages.start.list.ways": "pilihan|semua pilihan|tampilkan pilihan|bantuan|apa yang bisa Anda lakukan"
+    "journal.pages.start.list.ways": "pilihan|semua pilihan|tampilkan pilihan|bantuan|apa yang bisa Anda lakukan",
+    "journal.pages.near": "Lihat dari dekat",
+    "journal.pages.near.called": "Cerutu dari dekat",
+    "journal.pages.near.out": "Kembali ke halaman",
+    "journal.pages.near.invite": "Belum ada cerita tentang cerutu ini. Cerutu yang mana?",
+    "journal.pages.chat.next": "Pertanyaan berikutnya"
   },
   "tr": {
     "journal.pages.chat": "Sohbet",
@@ -1557,7 +1617,12 @@
     "journal.pages.wheel.ways": "tat çarkı",
     "journal.pages.chat.read.ways": "sayfam|sayfamı göster",
     "journal.pages.write.ways": "sayfama yaz",
-    "journal.pages.start.list.ways": "seçenekler|tüm seçenekler|seçenekleri göster|yardım|neler yapabilirsin"
+    "journal.pages.start.list.ways": "seçenekler|tüm seçenekler|seçenekleri göster|yardım|neler yapabilirsin",
+    "journal.pages.near": "Yakından gör",
+    "journal.pages.near.called": "Puro, yakından",
+    "journal.pages.near.out": "Sayfalara dön",
+    "journal.pages.near.invite": "Bu puro için henüz bir şey anlatılmadı. Hangisiydi?",
+    "journal.pages.chat.next": "Sonraki soru"
   },
   "it": {
     "journal.pages.chat": "Chat",
@@ -1677,6 +1742,11 @@
     "journal.pages.wheel.ways": "ruota dei sapori|la ruota dei sapori",
     "journal.pages.chat.read.ways": "la mia pagina|mostra la mia pagina",
     "journal.pages.write.ways": "scrivi sulla mia pagina",
-    "journal.pages.start.list.ways": "opzioni|tutte le opzioni|mostra le opzioni|aiuto|cosa sai fare"
+    "journal.pages.start.list.ways": "opzioni|tutte le opzioni|mostra le opzioni|aiuto|cosa sai fare",
+    "journal.pages.near": "Guardalo da vicino",
+    "journal.pages.near.called": "Il sigaro, da vicino",
+    "journal.pages.near.out": "Torna alle pagine",
+    "journal.pages.near.invite": "Di questo sigaro non si racconta ancora nulla. Quale era?",
+    "journal.pages.chat.next": "Prossima domanda"
   }
 }

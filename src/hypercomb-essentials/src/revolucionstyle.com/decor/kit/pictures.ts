@@ -191,11 +191,11 @@ const encodeCanvas = (canvas: HTMLCanvasElement, type: HeldKind): Promise<Blob |
     try { canvas.toBlob(made => resolve(made), type, PICTURE_HELD_QUALITY) } catch { resolve(null) }
   })
 
-/** Draw a picture again at `PICTURE_HELD_EDGE` and answer only what is seen:
- *  WebP where the engine writes it, else `fallbackKindFor`. Null where it
- *  cannot be drawn. */
-export async function redrawPicture(blob: Blob, kind: PictureKind): Promise<Blob | null> {
-  const canvas = await drawPicture(blob, PICTURE_HELD_EDGE)
+/** Draw a picture again at `PICTURE_HELD_EDGE` (or the smaller `edge` asked
+ *  for) and answer only what is seen: WebP where the engine writes it, else
+ *  `fallbackKindFor`. Null where it cannot be drawn. */
+export async function redrawPicture(blob: Blob, kind: PictureKind, edge: number = PICTURE_HELD_EDGE): Promise<Blob | null> {
+  const canvas = await drawPicture(blob, Math.max(1, Math.min(PICTURE_HELD_EDGE, edge)))
   if (!canvas) return null
   const webp = await encodeCanvas(canvas, 'image/webp')
   if (webp && webp.size > 0 && webp.type === 'image/webp') return webp
@@ -214,6 +214,8 @@ export type HeldPicture =
 export interface HoldOptions {
   /** How it is drawn again. Left out, `redrawPicture`. */
   readonly redraw?: (blob: Blob, kind: PictureKind) => Promise<Blob | null>
+  /** The longest edge it is kept at, where that is less than `PICTURE_HELD_EDGE` (a band's picture). */
+  readonly edge?: number
 }
 
 /**
@@ -229,7 +231,7 @@ export async function holdPicture(store: MintStore | null | undefined, blob: Blo
   const kind = await pictureKindOfBlob(blob)
   if (!kind) return refuse('notPicture')
   let drawn: Blob | null = null
-  try { drawn = await (options.redraw ?? redrawPicture)(blob, kind) } catch { drawn = null }
+  try { drawn = await (options.redraw ? options.redraw(blob, kind) : redrawPicture(blob, kind, options.edge)) } catch { drawn = null }
   if (!drawn || drawn.size === 0) return refuse('unreadable')
   const heldKind = await pictureKindOfBlob(drawn)
   if (!isHeldKind(heldKind)) return refuse('unreadable')

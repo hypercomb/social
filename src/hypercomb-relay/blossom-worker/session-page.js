@@ -76,7 +76,7 @@ article{font-size:16px;white-space:pre-wrap}article p{margin:5px 0}article small
     'Content-Security-Policy':"default-src 'none'; img-src data:; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src https: 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}})
 }
 
-function client({catalog,valid,complete},signature) {
+function client({catalog,valid,longest,complete},signature) {
   const $ = id=>document.getElementById(id)
   const screen=$('screen'), notice=$('notice'), tabs=$('tabs')
   tabs.hidden=false
@@ -174,7 +174,7 @@ function client({catalog,valid,complete},signature) {
       }
       return
     }
-    const response=await fetch(origin+'/session',{method:'POST',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(38000),
+    const response=await fetch(origin+'/session',{method:'POST',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(75000),
       headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,action,pass:passes[origin],device:device(origin)})})
     const result=await response.json()
     if (result.remaining!=null) {
@@ -372,7 +372,7 @@ function client({catalog,valid,complete},signature) {
       if(rule.choices) {
         el('option','Choose…','',control).value=''
         for(const choice of rule.choices) el('option',choice,'',control)
-      } else if(rule.text) control.maxLength=500
+      } else if(rule.text) control.maxLength=longest(draft.need)
       else if(rule.colour) {control.placeholder='#336699';control.pattern='#[0-9A-Fa-f]{6}'}
       else {control.type='number';control.min=rule.min;control.max=rule.max;control.step=1}
       control.required=true;control.value=values[key]??''
@@ -398,7 +398,7 @@ function client({catalog,valid,complete},signature) {
     if(need.meaning==='meeting:introduction'||need.meaning==='meeting:topic') fields.reverse()
     el('h1',need.description)
     el('small',meeting?'Private group meeting · Guest '+rooms.get(home).guest:host(origin)+'  /  '+need.meaning)
-    const missing=fields.find(([k,f])=>!valid(f,values[k]))
+    const missing=fields.find(([k,f])=>!valid(f,values[k],longest(need)))
     if (draft.direct && !sent.size) directForm(fields)
     else if (!missing) {
       el('h2','Review before sharing')
@@ -437,10 +437,10 @@ function client({catalog,valid,complete},signature) {
       const prompts={name:'What name would you like the group to see?',interests:'What are you interested in discussing today?',question:'What would you like to ask the group?',topic:'What topic should we discuss?',details:'What would you like the group to know about it?'}
       el('h2','Question '+(fields.indexOf(missing)+1)+' of '+fields.length)
       el('article',prompts[name]||'What would you enter for '+promptFor(name,f)+'?')
-      const accept=v=>{if(!valid(f,v)) throw Error('Please check '+promptFor(name,f)+'.'); values[name]=v;show(tab)}
+      const accept=v=>{if(!valid(f,v,longest(need))) throw Error('Please check '+promptFor(name,f)+'.'); values[name]=v;show(tab)}
       if (f.choices) for(const v of f.choices) button(v,()=>accept(v))
       const input=form('Your answer',v=>accept('min' in f?Number(v):v))
-      input.maxLength=f.text?500:80
+      input.maxLength=f.text?longest(need):80
       if ('min' in f) input.inputMode='numeric'
       if(origin===home && rooms.get(home)?.canAsk){
         button('Fill several fields with AI',async()=>{
@@ -450,7 +450,7 @@ function client({catalog,valid,complete},signature) {
           notice.textContent=''
           let fields
           try {fields=JSON.parse(result.answer.replace(/^\s*```(?:json)?|```\s*$/g,''))}catch{}
-          const accepted=Object.entries(need.fields).filter(([k,s])=>!Object.hasOwn(values,k)&&valid(s,fields?.[k]))
+          const accepted=Object.entries(need.fields).filter(([k,s])=>!Object.hasOwn(values,k)&&valid(s,fields?.[k],longest(need)))
           if(!accepted.length) throw Error('No matching fields. Try a single answer.')
           for(const [k] of accepted){values[k]=fields[k];}
           show(tab)

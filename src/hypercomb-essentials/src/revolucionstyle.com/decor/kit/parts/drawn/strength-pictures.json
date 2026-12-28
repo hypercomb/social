@@ -1,0 +1,16 @@
+{
+  "kind": "answer-pictures",
+  "word": "strength",
+  "about": "A strength is drawn as the foot, unlit, in the filler's own leaf: its three leaves (volado, seco, ligero), paler to darker. These are the leaf's colours, not the look's.",
+  "draws": "foot",
+  "room": [198, 58],
+  "wears": "wrapper",
+  "leaf": "maduro",
+  "rows": {
+    "mild": { "filler": ["#b58a58", "#a97f50", "#9b7044"] },
+    "mild-medium": { "filler": ["#ab7d4d", "#986a40", "#875a36"] },
+    "medium": { "filler": ["#a07445", "#865a35", "#6d482b"] },
+    "medium-full": { "filler": ["#865a35", "#6e492d", "#4f3322"] },
+    "full": { "filler": ["#694328", "#523420", "#38231a"] }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "kind": "answer-pictures",
+  "word": "light",
+  "about": "A first light is drawn as the foot it left: char how black the face, ash how much lies on it, fire how much still glows, patch and late how unevenly it caught, rim a blacker edge; run how far up the side the wrapper blackened (runPatch, runLate its unevenness); licks and toast what the flame left on the wrapper seen from above; burned the matches it took, millimetres each.",
+  "draws": "foot",
+  "room": [198, 58],
+  "wears": "wrapper",
+  "leaf": "maduro",
+  "rows": {
+    "toasted-slowly": { "char": 0.86, "ash": 0.55, "fire": 0.1, "rim": 1, "run": 1.5, "toast": {"long": 3.6, "much": 0.45}, "burned": [62] },
+    "lit-at-once": { "char": 1.1, "ash": 0.5, "fire": 0.85, "run": 0.8, "burned": [24] },
+    "took-a-few-passes": { "char": 0.72, "ash": 0.35, "fire": 0.4, "patch": 0.9, "run": 3.4, "runPatch": 3.4, "licks": [{"at": 0.9, "wide": 0.5, "long": 5.5, "much": 0.8}, {"at": -0.5, "wide": 0.4, "long": 3.6, "much": 0.7}, {"at": 0.2, "wide": 0.25, "long": 7.5, "much": 0.55}], "burned": [44, 30, 37] },
+    "needed-a-touch-up": { "char": 1.05, "ash": 0.45, "fire": 0.6, "late": 1.7, "run": 1.2, "runLate": 7, "licks": [{"at": 0.55, "wide": 0.34, "long": 8, "much": 0.9}], "burned": [46, 15] }
+  }
+}

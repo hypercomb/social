@@ -258,6 +258,19 @@ describe('what an artifact is lent', () => {
     stage.dispose()
   })
 
+  it('says how much of the surface is over a point of the world, in the world\'s units there', () => {
+    const w = world()
+    const stage = w.mount([w.artifact('header', { role: 'header', extent: { x: 4, y: 1, z: 0.1 } }), w.artifact('cigar', { role: 'beside-header' })])
+    stage.spot('header', { x: 400, y: 100, width: 320 })
+    const scene = w.one('cigar').context.scene as unknown as { overhead(point: { x: number; y: number; z: number }): number; headerSpan: { width: number } }
+    // The page lens: every pixel the same part of a unit, the surface's middle the world's.
+    const unit = scene.headerSpan.width / 320
+    // The middle of a surface 600 high has 300 pixels over it; a point higher in the world has less.
+    expect(scene.overhead({ x: 0, y: 0, z: 0 })).toBeCloseTo(300 * unit)
+    expect(scene.overhead({ x: 5, y: 100 * unit, z: 0 })).toBeCloseTo(200 * unit)
+    stage.dispose()
+  })
+
   it('says where the header is drawn, in world units, and how large each artifact is drawn', () => {
     const w = world()
     const stage = w.mount([w.artifact('header', { role: 'header', extent: { x: 4, y: 1, z: 0.1 } }), w.artifact('cigar', { role: 'beside-header' })])
@@ -337,6 +350,58 @@ describe('calm', () => {
     stage.calm = false
     stage.debug.frame(4)
     expect(w.one('sheaf', 4).placed.map(placed => placed.yaw)).toEqual(swayed)
+    stage.dispose()
+  })
+})
+
+describe('sent home', () => {
+  it('lets go of whatever way a hand turned it, the shorter way round, and rests as it did', () => {
+    let next: FrameRequestCallback | null = null
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback): number => { next = callback; return 1 })
+    const w = world()
+    const stage = w.mount([w.artifact('sheaf', { role: 'prop', rest: { yaw: 0.1, pitch: 0.05, sway: 0 } })])
+    let now = 0
+    const run = (seconds: number): void => { for (const end = now + seconds * 1000; now < end;) next!(now += 16) }
+    const yaw = (): number => w.one('sheaf', 1).placed.at(-1)!.yaw
+    run(1)
+    const rested = yaw()
+    w.aim(w.one('sheaf', 1).node)
+    pointer(w.canvas, 'pointerdown', 100, 100)
+    pointer(w.canvas, 'pointermove', 900, 100)
+    pointer(w.canvas, 'pointerup', 900, 100)
+    run(2)
+    expect(Math.abs(yaw() - rested)).toBeGreaterThan(5)
+    // It is at its spot already: nothing goes back but how it was turned.
+    expect(stage.face('sheaf', null)).toBe(false)
+    run(0.016)
+    expect(Math.abs(yaw() - rested)).toBeLessThan(Math.PI)
+    run(3)
+    expect(yaw()).toBeCloseTo(rested, 4)
+    stage.dispose()
+  })
+
+  it('is what a hand on the empty room turns once it was faced, whatever stands beside it', () => {
+    let next: FrameRequestCallback | null = null
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback): number => { next = callback; return 1 })
+    const w = world()
+    const stage = w.mount([w.artifact('sheaf', { role: 'prop' }), w.artifact('cup', { role: 'prop' })])
+    let now = 0
+    const run = (seconds: number): void => { for (const end = now + seconds * 1000; now < end;) next!(now += 16) }
+    const yaw = (name: string): number => w.one(name, 1).placed.at(-1)!.yaw
+    const drag = (): void => {
+      w.aim(null)
+      pointer(w.canvas, 'pointerdown', 100, 100)
+      pointer(w.canvas, 'pointermove', 300, 100)
+      pointer(w.canvas, 'pointerup', 300, 100)
+      run(2)
+    }
+    run(1)
+    const was = yaw('sheaf')
+    drag()
+    expect(yaw('sheaf'), 'two stand there and neither is meant').toBeCloseTo(was, 1)
+    stage.face('sheaf', null)
+    drag()
+    expect(Math.abs(yaw('sheaf') - was)).toBeGreaterThan(1)
     stage.dispose()
   })
 })

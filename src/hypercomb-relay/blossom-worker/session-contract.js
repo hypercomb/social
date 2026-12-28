@@ -30,14 +30,22 @@ export function contracts() {
       return { format,meaning,description,fields:out }
     })
   }
-  function valid(f,v) {
-    return f.choices ? f.choices.includes(v) : f.text ? label(v,500) :
+  // One text field alone is a message, and a chat holds hundreds of those, so
+  // each stays short. A record of several fields holds whole recipes and
+  // memories. The shape says which, so no template carries a limit of its own
+  // and every signature made before stays what it was.
+  function longest(need) {
+    const only = Object.values(need.fields)
+    return only.length === 1 && only[0].text === true ? 500 : 4000
+  }
+  function valid(f,v,most=500) {
+    return f.choices ? f.choices.includes(v) : f.text ? label(v,most) :
       f.colour ? typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) : Number.isSafeInteger(v) && v>=f.min && v<=f.max
   }
   function complete(need,values) {
     return values && typeof values === 'object' && !Array.isArray(values) &&
       Object.keys(values).length === Object.keys(need.fields).length &&
-      Object.entries(need.fields).every(([k,f])=>Object.hasOwn(values,k) && valid(f,values[k]))
+      Object.entries(need.fields).every(([k,f])=>Object.hasOwn(values,k) && valid(f,values[k],longest(need)))
   }
   // A template is the shape alone: its trait words and what each one holds.
   // No name is inside, so one template under any name has one signature,
@@ -55,7 +63,7 @@ export function contracts() {
   function fits(shape, words) {
     return Object.keys(shape.fields).every(word => words.includes(word))
   }
-  return { catalog, valid, complete, template, traits, fits, token }
+  return { catalog, valid, longest, complete, template, traits, fits, token }
 }
 
 export const defaults = [

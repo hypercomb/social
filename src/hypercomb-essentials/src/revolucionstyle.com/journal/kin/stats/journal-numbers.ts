@@ -75,6 +75,7 @@
 
 import { SignatureService } from '@hypercomb/core'
 import { foldValue, isValueId } from '../../../cigar/cigar-words.js'
+import { tunedAnswer } from '../../choices/choice-tuning.js'
 import { JOURNAL_LIMITS, isJournalValue, isJournalWord, type Journal } from '../../entry/journal-document.js'
 
 /** The pool the journal's recomputable caches live in (decision D-20): an `index`, wipe-safe, never sent. */
@@ -309,9 +310,14 @@ export function tallyJournals(journals: readonly Journal[], refused = 0): Journa
     for (const [word, answers] of Object.entries(smoke.aspects ?? {})) {
       const aspect = aspects.get(word) ?? { entries: 0, answers: new Map() }
       aspect.entries++
-      for (const stored of answers) {
-        const key = foldValue(stored)
-        if (!key) continue
+      const counted = new Set<string>()
+      for (const said of answers) {
+        const fold = foldValue(said)
+        // A stop only says how much of its answer (choices/choice-tuning.ts): the answer is what is counted, once an entry.
+        const key = tunedAnswer(word, fold) || fold
+        if (!key || counted.has(key)) continue
+        counted.add(key)
+        const stored = key === fold ? said : key
         const answer = aspect.answers.get(key) ?? { stored, said: 0, last: smoke.when }
         answer.said++
         answer.last = smoke.when

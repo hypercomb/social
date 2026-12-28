@@ -93,6 +93,17 @@ export class SaveSlotStore<T> {
     return entry === null ? null : clone(entry.payload)
   }
 
+  /** When a slot was last written, as storage has it this moment: another
+   *  window may have saved it since this one last looked. Null when it is
+   *  empty or cannot be read. */
+  storedAt(id: number = this.activeSlot): number | null {
+    if (!slotId(id)) return null
+    try {
+      const raw = this.#storage.getItem(SAVE_SLOTS_KEY)
+      return (raw !== null ? parseRecord<T>(raw) : this.#snapshot).slots[id]?.updatedAt ?? null
+    } catch { return null }
+  }
+
   list(): SaveSlotSummary[] {
     return SAVE_SLOT_IDS.map(id => ({
       id, occupied: this.#snapshot.slots[id] !== null,

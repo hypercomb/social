@@ -973,4 +973,9 @@ describe('the band book\'s directory', () => {
       expect(readFileSync(path, 'utf8'), path).not.toMatch(/padr[oó]n|fuente|davidoff|cohiba|montecristo|oliva\b|arturo/i)
     }
   })
+
+  it('says the word the band of the cigar itself is held under, for a scene that offers a picture of it', async () => {
+    const { JOURNAL_BAND_WORD } = await import('../../../journal/entry/journal-document.js')
+    expect(brandAspect(() => null).wears).toBe(JOURNAL_BAND_WORD)
+  })
 })

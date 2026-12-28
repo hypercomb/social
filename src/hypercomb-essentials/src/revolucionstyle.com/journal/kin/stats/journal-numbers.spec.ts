@@ -248,6 +248,17 @@ describe('the source of a journal\'s numbers', () => {
 // ── the rule ────────────────────────────────────────────────────────────────
 
 describe('the rule', () => {
+  it('counts an answer once whatever stop it stands at', async () => {
+    const numbers = tallyJournals([
+      (await smoke({ when: 1, aspects: { burn: ['canoed', 'a-long-run'] } })).journal,
+      (await smoke({ when: 2, aspects: { burn: ['canoed'] } })).journal,
+      // A stop written by itself is its answer; one written before its answer is counted with it.
+      (await smoke({ when: 3, aspects: { burn: ['Ran right down one side'] } })).journal,
+      (await smoke({ when: 4, aspects: { burn: ['caught-early', 'canoed'] } })).journal,
+    ])
+    expect(numbers.aspects.map(one => one.answers.map(({ stored, said }) => [stored, said]))).toEqual([[['canoed', 4]]])
+  })
+
   it('counts what the entries say and nothing else', async () => {
     const { A, B, C, journals } = await fiveSmokes()
     expect(tallyJournals(journals)).toEqual({

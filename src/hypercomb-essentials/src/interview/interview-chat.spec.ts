@@ -31,6 +31,16 @@ describe('what was said, and what can be said next', () => {
     expect([...q('log').children].map(one => one.textContent)).toEqual(['<img src=x onerror=alert(1)>', '<b>me</b>'])
   })
 
+  it('stands what an app sets over the lines above them, until the next are offered', () => {
+    const { made, q } = chat()
+    const ruler = document.createElement('div')
+    made.offer([{ label: 'Next', press: () => undefined }], [ruler])
+    expect([...q('lines').children]).toEqual([ruler, q('lines').querySelector('button')])
+    expect(made.offered).toHaveLength(1)
+    made.offer([{ label: 'Skip', press: () => undefined }])
+    expect(ruler.isConnected).toBe(false)
+  })
+
   it('says whose words they are, by the host\u2019s own mark, and keeps the host\u2019s own log', () => {
     const said = [{ by: 'app' as const, text: 'Hello' }]
     const { made, q } = chat({ said, appMark: 'journal' })

@@ -1,4 +1,4 @@
-// The word for plugging a story into Hexwright. A participant's add-on
+// The word for plugging a story into Solomon's Kingdom. A participant's add-on
 // arrives as a JSON resource — a bundle of places and seats (see
 // documentation/solomon-story-addons.md); `story plug <sig>` reads it,
 // refuses it whole with the reason when anything is wrong, and otherwise
@@ -26,7 +26,7 @@ const loadSolomon = (): Promise<Solomon> => solomon ??= Promise.all([
  *  load — every other failure of this word already speaks through `say`. */
 const solomonOrSay = async (): Promise<Solomon | null> => {
   try { return await loadSolomon() } catch (error) {
-    say(`Could not load Hexwright: ${error instanceof Error ? error.message : String(error)}`)
+    say(`Could not load Solomon's Kingdom: ${error instanceof Error ? error.message : String(error)}`)
     return null
   }
 }
@@ -51,7 +51,7 @@ const say = (message: string): void => { EffectBus.emit('activity:log', { messag
 export class StoryQueenBee extends QueenBee {
   readonly namespace = 'diamondcoreprocessor.com'
   readonly command = 'story'
-  override description = 'A story add-on for Hexwright — a participant’s places and seats, plugged into the story'
+  override description = "A story add-on for Solomon's Kingdom — a participant’s places and seats, plugged into the story"
   override options = ['plug <sig>', 'plug <id>', 'unplug <id>', 'room <creation> <entrance>', 'list']
   override examples = [
     { input: '/story plug 3f2a…', result: 'Reads the bundle at that signature and seats it into the story' },
@@ -142,7 +142,7 @@ export class StoryQueenBee extends QueenBee {
       say(`Could not write the story tile: ${error instanceof Error ? error.message : String(error)}`)
       return
     }
-    say(`“${name}” is seated behind ${entrance} as a labyrinth of its own. It stands the next time Hexwright opens; walk in, and come back out with Escape.`)
+    say(`“${name}” is seated behind ${entrance} as a labyrinth of its own. It stands the next time Solomon's Kingdom opens; walk in, and come back out with Escape.`)
   }
 
   /** `story unplug <id>`: put away, never deleted. The tile stands; the
@@ -159,7 +159,7 @@ export class StoryQueenBee extends QueenBee {
     }
     if (!result) { say(`No story add-on called “${id}” — story list names them.`); return }
     if (!result.ok) { say(`Could not put “${result.name}” away.`); return }
-    say(`“${result.name}” is unplugged — put away, not deleted. story plug ${id} takes it back; either way it counts the next time Hexwright opens.`)
+    say(`“${result.name}” is unplugged — put away, not deleted. story plug ${id} takes it back; either way it counts the next time Solomon's Kingdom opens.`)
   }
 
   /** `story plug <sig>`: the bundle is read whole or refused whole, then
@@ -178,7 +178,7 @@ export class StoryQueenBee extends QueenBee {
       }
       if (!tile) { say(`No story add-on called “${sig}” — to plug a new one in, give its signature.`); return }
       if (!tile.unplugged) { say(`“${sig}” is plugged in already.`); return }
-      say(await replugStory(tile.sig) ? `“${sig}” is plugged in again. It stands the next time Hexwright opens.` : `Could not take “${sig}” back.`)
+      say(await replugStory(tile.sig) ? `“${sig}” is plugged in again. It stands the next time Solomon's Kingdom opens.` : `Could not take “${sig}” back.`)
       return
     }
     const store = get<StoreShape>('@hypercomb.social/Store')
@@ -199,7 +199,7 @@ export class StoryQueenBee extends QueenBee {
     }
     const places = [...bundle.worlds, ...bundle.chambers, ...bundle.caverns].map(place => place.id), labyrinths = bundle.labyrinths.map(labyrinth => labyrinth.definition.id)
     const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
-    say(`“${bundle.name}” is plugged in — ${count(places.length, 'place')}${places.length ? ` (${places.join(', ')})` : ''}, ${count(labyrinths.length, 'labyrinth')}${labyrinths.length ? ` (${labyrinths.join(', ')})` : ''}, ${count(bundle.seats.length, 'seat')}. It stands the next time Hexwright opens.`)
+    say(`“${bundle.name}” is plugged in — ${count(places.length, 'place')}${places.length ? ` (${places.join(', ')})` : ''}, ${count(labyrinths.length, 'labyrinth')}${labyrinths.length ? ` (${labyrinths.join(', ')})` : ''}, ${count(bundle.seats.length, 'seat')}. It stands the next time Solomon's Kingdom opens.`)
   }
 
   async #list(): Promise<void> {

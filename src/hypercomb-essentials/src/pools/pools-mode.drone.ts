@@ -41,7 +41,7 @@ import { litCountHere } from './lit-tiles.js'
 import { ENTRY_POSTS_WANTED } from './open-entries-forms.js'
 import type { EntryLeaderDeps } from './open-entries-leader.js'
 import { EntryPostsControl, entryPostsLine, entryPostsPanel } from './open-entries-panel.js'
-import { litPoolPreview, poolContributions, publishLitPools } from './pool-contributions.js'
+import { litPoolPreview, poolContributions, publishLitPools, publishedLeftSaid } from './pool-contributions.js'
 import { PoolsBackgroundProvider } from './pools-background.provider.js'
 import { poolsBar, poolsBarOutcome, poolsFrame, poolsSay, type PoolsBarPool, type PoolsBarState } from './pools-bar.js'
 
@@ -402,7 +402,8 @@ export class PoolsModeDrone extends Drone {
     const published = await publishLitPools()
     this.#publishing = false
     const labels = new Map(poolContributions().map(contribution => [contribution.meaning, contribution.label]))
-    const text = poolsBarOutcome(poolsSay, published, meaning => labels.get(meaning))
+    // What did not go with a pool (a video, a voice note) is said after it, in that feature's own words.
+    const text = [poolsBarOutcome(poolsSay, published, meaning => labels.get(meaning)), ...publishedLeftSaid(published)].join(' ')
     this.#outcome = { text, ok: published.ok }
     this.emitEffect(LIGHTS_PUBLISHED, published)
     this.emitEffect('activity:log', { message: text })

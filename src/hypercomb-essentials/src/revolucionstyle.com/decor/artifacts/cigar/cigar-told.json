@@ -1,0 +1,122 @@
+{
+  "burn": {
+    "razor-even": { "tooth": 0.14, "nick": 0, "char": 0.5, "sear": 0.45, "crisp": 1 },
+    "a-hair-thin-line": { "tooth": 0.05, "char": 0.3, "sear": 0.2 },
+    "a-darker-broad-line": { "tooth": 0.24, "char": 1.7, "sear": 1.5, "crisp": 0.75 },
+    "even": {},
+    "slow-and-steady": { "tooth": 0.5, "nick": 0.3, "char": 0.8, "sear": 0.8 },
+    "a-little-ragged": { "tooth": 2.1, "nick": 1.9, "char": 1.15, "sear": 1.2 },
+    "a-little-wavy": { "step": 0.26, "round": 0.4, "tooth": 1.15, "nick": 1.1 },
+    "one-small-dip": { "step": 0.3, "round": 0.09 },
+    "waves-all-round": { "step": 0.36, "round": 1 },
+    "deep-waves": { "step": 0.5, "round": 1, "tooth": 1.4 },
+    "canoed": { "run": 1.35, "proud": 0.2, "tooth": 1.35, "nick": 1.3, "sear": 1.35 },
+    "caught-early": { "run": 0.62, "proud": 0.08, "sear": 1.1 },
+    "a-long-run": { "run": 2.4, "proud": 0.28, "sear": 1.5 },
+    "ran-right-down-one-side": { "run": 3.9, "proud": 0.36, "sear": 1.6 },
+    "needed-relighting": { "relit": 1, "torn": 0.6, "dead": 0.55, "tooth": 1.7, "nick": 1.6, "char": 1.45, "sear": 1.9, "ember": 0.75 },
+    "relit-once": { "torn": 0.3, "dead": 0.38, "tooth": 1.4, "char": 1.2, "sear": 1.5, "ember": 0.85 },
+    "relit-twice": { "relit": 2, "torn": 0.75, "dead": 0.64, "ember": 0.65 },
+    "kept-going-out": { "relit": 3, "torn": 1, "dead": 0.78, "char": 1.7, "ember": 0.5 }
+  },
+  "light": {
+    "lit-at-once": { "soot": 0, "flare": 1.75, "ember": 1.9 },
+    "toasted-slowly": { "soot": 0.85, "toast": 1 },
+    "took-a-few-passes": { "soot": 2.4, "smudge": 1 },
+    "needed-a-touch-up": { "soot": 1.1, "patch": 1 }
+  },
+  "draw": {
+    "tight": { "much": 0.95, "wide": 0.5, "thick": 1.4, "ember": 0.6 },
+    "firm": { "much": 0.9, "wide": 0.68, "ember": 0.82 },
+    "just-right": {},
+    "easy": { "much": 0.95, "wide": 1.4, "ember": 1.2 },
+    "loose": { "much": 0.7, "wide": 2, "ember": 1.45 }
+  },
+  "strength": {
+    "mild": { "thick": 0.62, "dark": -0.45, "ember": 0.7, "deep": -1 },
+    "mild-medium": { "thick": 0.75, "dark": -0.3, "ember": 0.85, "deep": -0.5 },
+    "medium": {},
+    "medium-full": { "thick": 1.35, "dark": 0.4, "ember": 1.2, "deep": 0.5 },
+    "full": { "thick": 1.8, "dark": 0.8, "ember": 1.4, "deep": 1 }
+  },
+  "cut": {
+    "straight": { "cut": "straight" },
+    "v-cut": { "cut": "v-cut" },
+    "punch": { "cut": "punch" },
+    "pierce": { "cut": "pierce" }
+  },
+  "wrapper": {
+    "claro": { "leaf": "claro" },
+    "claro-straw": { "leaf": "claro-straw", "shine": 0.8 },
+    "claro-golden": { "leaf": "claro-golden", "shine": 1.25 },
+    "connecticut": { "leaf": "connecticut" },
+    "connecticut-silky": { "leaf": "connecticut-silky", "shine": 1.35, "tooth": 0.55 },
+    "connecticut-veined": { "leaf": "connecticut-veined", "tooth": 1.25 },
+    "natural": { "leaf": "natural" },
+    "natural-light": { "leaf": "natural-light", "shine": 0.9 },
+    "natural-sun-browned": { "leaf": "natural-sun-browned", "rough": 0.04, "shine": 0.85, "tooth": 1.15 },
+    "colorado": { "leaf": "colorado" },
+    "colorado-rosy": { "leaf": "colorado-rosy", "shine": 0.9 },
+    "colorado-deep-red": { "leaf": "colorado-deep-red", "shine": 1.25 },
+    "colorado-maduro": { "leaf": "colorado-maduro" },
+    "colorado-maduro-mellow": { "leaf": "colorado-maduro-mellow", "shine": 0.8 },
+    "colorado-maduro-oily": { "leaf": "colorado-maduro-oily", "shine": 1.1 },
+    "habano": { "leaf": "habano" },
+    "habano-satin": { "leaf": "habano-satin", "shine": 0.85 },
+    "habano-oily": { "leaf": "habano-oily", "shine": 1.1 },
+    "sumatra": { "leaf": "sumatra" },
+    "sumatra-fine": { "leaf": "sumatra-fine", "tooth": 0.65 },
+    "sumatra-toothy": { "leaf": "sumatra-toothy", "tooth": 1.8 },
+    "maduro": { "leaf": "maduro" },
+    "maduro-mellow": { "leaf": "maduro-mellow", "shine": 0.8 },
+    "maduro-oily": { "leaf": "maduro-oily", "shine": 1.1 },
+    "maduro-rustic": { "leaf": "maduro-rustic", "rough": 0.05, "shine": 0.85, "tooth": 1.6 },
+    "oscuro": { "leaf": "oscuro" },
+    "oscuro-dry": { "leaf": "oscuro-dry", "shine": 0.6 },
+    "oscuro-oily": { "leaf": "oscuro-oily", "shine": 1.1 }
+  },
+  "flavour": {
+    "earth": { "hue": "earth" },
+    "wood": { "hue": "wood" },
+    "spice": { "hue": "spice" },
+    "sweet": { "hue": "sweet" },
+    "coffee-chocolate": { "hue": "coffee-chocolate" },
+    "cream-bread": { "hue": "cream-bread" },
+    "nut": { "hue": "nut" },
+    "fruit": { "hue": "fruit" },
+    "herbal-floral": { "hue": "herbal-floral" },
+    "smoke-char": { "hue": "smoke-char" }
+  },
+  "moment": {
+    "morning": { "like": "clear" }, "sunny": { "like": "clear" }, "garden": { "like": "clear" }, "golf-course": { "like": "clear" },
+    "afternoon": { "like": "gold" }, "golden-hour": { "like": "gold" }, "beach": { "like": "gold" }, "patio": { "like": "gold" }, "rooftop": { "like": "gold" },
+    "evening": { "like": "amber" }, "lounge": { "like": "amber" }, "warm-night": { "like": "amber" }, "conversation": { "like": "amber" }, "close-friends": { "like": "amber" }, "family": { "like": "amber" },
+    "fireside": { "like": "fire" }, "cabin": { "like": "fire" },
+    "late-night": { "like": "night" }, "solo": { "like": "night" }, "reflection": { "like": "night" }, "focus": { "like": "night" }, "unwind": { "like": "night" }, "gratitude": { "like": "night" },
+    "celebration": { "like": "bright" }, "celebration-crowd": { "like": "bright" }, "milestone": { "like": "bright" }, "new-faces": { "like": "bright" },
+    "rain": { "like": "rain" }, "water": { "like": "rain" },
+    "cloudy": { "like": "cool" }, "breeze": { "like": "cool" }, "crisp-air": { "like": "cool" },
+    "coffee": { "like": "cup" }, "espresso": { "like": "cup" }, "tea": { "like": "cup" }, "hot-chocolate": { "like": "cup" },
+    "whiskey": { "like": "amber" }, "scotch": { "like": "amber" }, "rum": { "like": "amber" }, "wine": { "like": "amber" }, "beer": { "like": "gold" }
+  },
+  "rating": {
+    "1": { "gilt": -0.8 },
+    "2": { "gilt": -0.4 },
+    "3": { "gilt": 0.15 },
+    "4": { "gilt": 0.55 },
+    "5": { "gilt": 1 }
+  },
+  "kinds": {
+    "clear": { "air": 0.9, "warm": 0.05 },
+    "gold": { "air": 0.85, "warm": 0.5 },
+    "amber": { "air": 0.6, "warm": 0.9, "dim": 0.3 },
+    "fire": { "air": 1, "warm": 1, "ember": 1.25, "dim": 0.15 },
+    "night": { "air": 0.35, "warm": 1, "dim": 0.8 },
+    "bright": { "air": 1, "warm": 0.3, "gilt": 0.3 },
+    "rain": { "air": 1, "warm": -1, "ember": 0.85, "dim": 0.4 },
+    "cool": { "air": 0.7, "warm": -0.6, "dim": 0.15 },
+    "cup": { "air": 0.5, "warm": 0.7, "dim": 0.12 }
+  },
+  "minutes": [[10, 0], [45, 0.3], [90, 0.68], [150, 1]],
+  "smoked": { "steps": 24, "nub": { "least": 2.5, "pastHead": 0.9 }, "bandsOff": { "near": 1.2, "least": 0.5 } }
+}

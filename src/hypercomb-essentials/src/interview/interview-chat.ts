@@ -159,13 +159,14 @@ export class InterviewChat {
    *  Put on the first, it is on the first of what is drawn next as well: the
    *  answers to a question come in over the way past it. A line pressed by
    *  a mouse or a finger carries nothing on: the next Enter is no press of a
-   *  line nobody saw the keyboard on. */
-  offer(lines: readonly (InterviewPress | string)[]): void {
+   *  line nobody saw the keyboard on. `over`: what the app stands over the
+   *  lines until the next are offered, something of its own to set an answer on. */
+  offer(lines: readonly (InterviewPress | string)[], over: readonly HTMLElement[] = []): void {
     const words = (line: Element | null): string | undefined => line?.firstChild?.textContent ?? undefined
     const was = this.#lines.querySelector('button:focus'), on = was === this.#fell ? undefined : words(was), keyed = !!was && !this.#pointed
     this.#offered = lines
     this.#offeredAt = performance.now()
-    this.#lines.replaceChildren(...lines.map(line => typeof line === 'string' ? make('p', '', line) : interviewPress(this.#host.mark, line)))
+    this.#lines.replaceChildren(...over, ...lines.map(line => typeof line === 'string' ? make('p', '', line) : interviewPress(this.#host.mark, line)))
     if (!keyed) { this.#fell = null; return }
     const now = [...this.#lines.querySelectorAll('button')], same = now.find(one => words(one) === on)
     this.#fell = same ? null : now[0] ?? null

@@ -109,6 +109,7 @@ function pretend(
         portable: role === 'tool',
         page: role === 'surface' ? { left: 0.1, top: 0.1, right: 0.9, bottom: 0.9, lines: 12, spacing: 0.1 } : undefined,
         acts: [{ key: `journal.${name}.act`, label: 'do it', run: () => undefined }],
+        places: { [name]: { at: { x: 0, y: 0, z: 0 }, turn: { yaw: 0.1, pitch: 0.2 }, across: 3 } },
         update(seconds: number, time: number) { calls.push(`update ${seconds.toFixed(4)} ${time.toFixed(4)}`) },
         tap() { calls.push('tap'); return 'use' as const },
         hovered(on: boolean) { calls.push(`hovered ${on}`) },
@@ -190,6 +191,34 @@ describe('wrapping', () => {
 })
 
 describe('the first frame', () => {
+  it('has no places while it is a stand-in, and its own once it is made', () => {
+    const sheet = pretend('sheet', 'surface')
+    const made = progressive([sheet.artifact]).artifacts[0]!.make(lent())
+    expect(made.places).toBeUndefined()
+    step([made])
+    step([made])
+    expect(sheet.makes).toHaveLength(1)
+    expect(made.places).toEqual({ sheet: { at: { x: 0, y: 0, z: 0 }, turn: { yaw: 0.1, pitch: 0.2 }, across: 3 } })
+  })
+
+  it('passes the artifact\'s own measure on, as it stands each time it is read; a stand-in and an artifact with none tell none', () => {
+    const sheet = pretend('sheet', 'surface'), plain = pretend('plain', 'surface')
+    const [made, other] = progressive([sheet.artifact, plain.artifact]).artifacts.map(one => one.make(lent())) as [DecorInstance & { readonly measure?: unknown }, DecorInstance & { readonly measure?: unknown }]
+    expect(made.measure).toBeUndefined()
+    step([made, other])
+    step([made, other])
+    step([made, other])
+    expect(sheet.makes).toHaveLength(1)
+    const inner = sheet.made[0] as unknown as { measure?: unknown }
+    inner.measure = { head: -6, end: 5, radius: 1 }
+    expect(made.measure).toEqual({ head: -6, end: 5, radius: 1 })
+    // Read each time, never kept: it changes as the thing does (a cigar burns down).
+    inner.measure = { head: -6, end: 3, radius: 1 }
+    expect(made.measure).toEqual({ head: -6, end: 3, radius: 1 })
+    expect(plain.makes).toHaveLength(1)
+    expect(other.measure).toBeUndefined()
+  })
+
   it('is the stand-ins alone: nothing is made until the second step', () => {
     const sheet = pretend('sheet', 'surface')
     const { artifacts } = progressive([sheet.artifact])

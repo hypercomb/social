@@ -385,7 +385,7 @@ describe('world conversations and shrine controls', () => {
       expect(run.onEntrance).not.toHaveBeenCalled()
       host.querySelector<HTMLButtonElement>('.sol-rpg-socket')!.click()
       expect(view.isSpeaking).toBe(false)
-      expect(host.querySelector('.sol-rpg-bubble.is-shown[data-for="dawn-shrine"]')?.textContent).toContain('walk in')
+      expect(host.querySelector('.sol-rpg-bubble.is-shown[data-for="dawn-shrine"]')?.textContent).toContain('Walk in')
       expect(run.onEntrance).not.toHaveBeenCalled()
       // Now open, it is a tag (a destination, no key hint) rather than an act.
       expect(view.model.cue()).toMatchObject({ id: 'dawn-shrine', action: 'tag' })
@@ -395,6 +395,34 @@ describe('world conversations and shrine controls', () => {
       expect(run.inventory.has('triangle:0')).toBe(true)
     } finally { view.dispose(); host.remove() }
     expect(host.childElementCount).toBe(0)
+  })
+
+  it('offers the Pyramid sockets on approach, then leaves the player free to walk out and back in', () => {
+    const run = journey([{ kind: 'star' }])
+    const host = document.createElement('div')
+    const view = new RpgOverworldView(run.hooks)
+    const pyramid = at('pyramid-shrine')
+    const prompt = () => host.querySelector('.sol-rpg-bubble.is-shown[data-for="pyramid-shrine"]')
+    try {
+      view.mount(host)
+      Object.assign(view.model.player, { x: pyramid.x - 2.1, y: pyramid.y })
+      for (let frame = 0; frame < 3; frame++) view.update(0.05, { right: true })
+      expect(prompt()?.querySelectorAll('.sol-rpg-socket')).toHaveLength(7)
+      expect(view.model.player.x).toBeLessThan(pyramid.x - 1)
+      for (let frame = 0; frame < 7; frame++) view.update(0.05, { right: true })
+      for (let index = 0; index < 7; index++) {
+        prompt()!.querySelectorAll<HTMLButtonElement>('.sol-rpg-socket')[index]!.click()
+      }
+      expect(prompt()?.textContent).toContain('Walk in when you’re ready.')
+      expect(view.isDialogOpen).toBe(false)
+      expect(run.onEntrance).not.toHaveBeenCalled()
+      const { x, y } = view.model.player
+      expect(view.model.walkable(x, y)).toBe(true)
+      for (let frame = 0; frame < 3; frame++) view.update(0.05, { left: true })
+      expect(view.model.player.x).toBeLessThan(x)
+      for (let frame = 0; frame < 20; frame++) view.update(0.05, { right: true })
+      expect(run.onEntrance).toHaveBeenCalledExactlyOnceWith('pyramid-shrine')
+    } finally { view.dispose() }
   })
 
   it('offers a nearby cave mouth as a tag cue and pushes into it directly without a confirmation dialog', () => {

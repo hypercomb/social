@@ -12,8 +12,8 @@
 import { describe, expect, it } from 'vitest'
 import { DECOR_ANCHORS, DECOR_ROLES, DECOR_SHELF, isDecorSeat, type DecorAnchor, type DecorAnchors, type DecorSeat } from '../kit/decor.js'
 import {
-  PAGE_DISTANCE_METRES, STAGE_FOV, WORLD_PER_METRE,
-  anchorPoint, anchorWidth, frameBox, frameIn, frameToward, frameTurn, frameWithin, fromFrame, intoFrame, onSurface, pageLens, roomLens, seatFrame, stageSeatings,
+  BAND_BACK, BAND_FOV, PAGE_DISTANCE_METRES, STAGE_FOV, WORLD_PER_METRE,
+  anchorPoint, anchorWidth, bandLens, frameBox, frameIn, frameToward, frameTurn, frameWithin, fromFrame, intoFrame, onSurface, pageLens, roomLens, seatFrame, stageSeatings,
   stageStandings, standingFrame,
   type StageArrival, type StageSeatOffer,
 } from './stage-room.js'
@@ -166,6 +166,14 @@ describe('the camera', () => {
     // It looks at the middle of what stands there.
     expect(lens.x).toBeCloseTo(-7.5, 9)
     expect(lens.y).toBeCloseTo(-5, 9)
+  })
+
+  it('sees a band as large as the page, from further back, so less of what is near its ends leans', () => {
+    const surface = { width: 390, height: 135 }, page = pageLens(surface.height), band = bandLens(surface.height)
+    expect(band).toEqual({ ...page, distance: page.distance * BAND_BACK })
+    expect(2 * band.distance * Math.tan((BAND_FOV * Math.PI) / 360)).toBeCloseTo(page.unit * surface.height, 9)
+    const lean = (lens: typeof page): number => onSurface(lens, surface, { x: 60, y: 0, z: 10 }).x - onSurface(lens, surface, { x: 60, y: 0, z: 0 }).x
+    expect(lean(band)).toBeLessThan(lean(page) / 3)
   })
 
   it('reads the page when nothing stands in the room', () => {

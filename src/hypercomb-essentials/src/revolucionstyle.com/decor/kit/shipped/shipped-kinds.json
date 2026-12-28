@@ -1,0 +1,10 @@
+{
+  "about": "The kinds of file the package ships as they are, by the ending of their name. Every file under hypercomb-essentials/src with one of these endings is shipped: named by its path from src/, addressed by the signature of its bytes (scripts/shipped-files.ts writes the table, shipped.ts reads a file by name). A new kind is a row here: its ending in lower case, and its media type.",
+  "kinds": {
+    "avif": "image/avif",
+    "jpeg": "image/jpeg",
+    "jpg": "image/jpeg",
+    "png": "image/png",
+    "webp": "image/webp"
+  }
+}

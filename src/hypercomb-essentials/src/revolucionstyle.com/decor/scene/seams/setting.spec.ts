@@ -17,6 +17,7 @@
 
 import { EffectBus } from '@hypercomb/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openEntries } from '../../../journal/entry/entry-open.js'
 import { en as SCENE } from '../words/words.json'
 import { sceneEnglish } from '../sub-words.js'
 
@@ -208,6 +209,24 @@ describe('the entry in progress', () => {
     expect(deep.setup.lend('loupe').draft).toBe(draft)
   })
 
+  it('lends the entry\u2019s own second: the kept one, or the one it was begun once anything is told', async () => {
+    let journal: Record<string, unknown> = { when: 1_700_000_000, salt: 's', aspects: { burn: ['canoed'] } }
+    services.set('@revolucionstyle.com/JournalStore', { read: vi.fn(async () => ({ from: 'journal', sig: SIG('1'), journal })), keep: vi.fn() })
+    const kept = (await lentAt(['kept-journal'], ['cigar'])).setup.lend('cigar').draft
+    await vi.waitFor(() => { expect(kept.read('when')).toEqual([1_700_000_000]) })
+    journal = {}
+    services.set('@revolucionstyle.com/JournalStore', { read: vi.fn(async () => ({ from: 'none' })), keep: vi.fn() })
+    const begun = (await lentAt(['begun-journal'], ['cigar'])).setup.lend('cigar').draft
+    expect(begun.read('when'), 'nothing told: no second').toEqual([])
+    begun.set('burn', ['canoed'])
+    const [when] = begun.read('when')
+    expect(when).toBeGreaterThan(1_700_000_000)
+    begun.set('burn', ['canoed', 'a-long-run'])
+    expect(begun.read('when'), 'the same under their eyes').toEqual([when])
+    // What the keep is given is that very second (journal/entry/entry-open.spec.ts), so it is the same read back.
+    expect(openEntries.begun(openEntries.at(['begun-journal']))).toBe(when)
+  })
+
   it('hears a decision set down on the page, and tells whoever watches it', async () => {
     const { setup } = await lentAt(['other-journal'], ['cigar'])
     const draft = setup.lend('cigar').draft
@@ -222,6 +241,26 @@ describe('the entry in progress', () => {
     expect(heard).toEqual(['vitola', 'flavour', 'flavour', 'flavour'])
     sceneSetting.decided(['other-journal'], { word: 'vitola', value: 'robusto', names: true, chosen: false })
     expect(draft.read('vitola')).toEqual([])
+  })
+
+  it('holds exactly what it is told under a word, and tells whoever reads the entry: the one band it wears, or none', async () => {
+    const { setup } = await lentAt(['band-journal'], ['cigar'])
+    const draft = setup.lend('cigar').draft
+    const { JOURNAL_BAND_WORD } = await import('../../../journal/entry/journal-document.js')
+    const heard: string[] = []
+    draft.watch(word => heard.push(word))
+    const changed = vi.fn()
+    const stop = sceneSetting.hears(['band-journal'], changed)
+    sceneSetting.sets(['band-journal'], JOURNAL_BAND_WORD, [SIG('b')])
+    expect(draft.read(JOURNAL_BAND_WORD)).toEqual([SIG('b')])
+    expect(sceneSetting.holds(['band-journal']).get(JOURNAL_BAND_WORD)).toEqual([SIG('b')])
+    sceneSetting.sets(['band-journal'], JOURNAL_BAND_WORD, [SIG('d')])
+    expect(draft.read(JOURNAL_BAND_WORD)).toEqual([SIG('d')])
+    sceneSetting.sets(['band-journal'], JOURNAL_BAND_WORD, [])
+    expect(draft.read(JOURNAL_BAND_WORD)).toEqual([])
+    expect(heard).toEqual([JOURNAL_BAND_WORD, JOURNAL_BAND_WORD, JOURNAL_BAND_WORD])
+    expect(changed).toHaveBeenCalledTimes(3)
+    stop()
   })
 
   it('a word decided here gives way to the entry once the entry has moved on: the page changed, the draft follows', async () => {

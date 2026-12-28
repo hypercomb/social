@@ -37,6 +37,14 @@
 // at another size, the held plume is carried with the ember (`step` answers
 // that it moved), so it never stays behind over what the cigar has left.
 //
+// A cigar standing alone smokes in sheets instead (cigar-veil.ts).
+//
+// IN STRANDS. Every mote belongs to one of a few strands, and each strand has
+// its own colour and thickness, given by whoever draws it: a smoke that tasted
+// of two families leaves in two tints, side by side. Told nothing there is one
+// strand and it is the line it always was. `told` says how many motes leave,
+// how wide each is, and how many strands they leave in.
+//
 // Everything is measured in the cigar's own units (a centimetre of cigar,
 // `unit` long in the world), so a cigar stood small smokes small.
 
@@ -88,6 +96,13 @@ export const CIGAR_SMOKE = Object.freeze({
   overlap: 3.7,
 } as const)
 
+/** The strands motes are dealt to in turn. */
+export const SMOKE_STRANDS = 12
+
+/** What is told of the smoke: how many motes and how wide, times today's,
+ *  and how many tints leave the ember side by side. */
+export interface SmokeTold { much: number; wide: number; tints: number }
+
 /** The most smoke (0 to 1) that may lie over the header and keep its words
  *  at 3:1: smoke laid over the loud ink and over the ground alike. Measured
  *  from the look, so a setting's own smoke and ground are honoured. */
@@ -111,15 +126,18 @@ export const smokeLaid = (alpha: number, layers: number = CIGAR_SMOKE.overlap): 
  * look's ceiling. Where the two disagree, the header wins.
  */
 export function smokeMost(look: Pick<Look, 'inkLoud' | 'ground' | 'smoke'>): number {
-  const ceiling = smokeCeiling(look)
-  const bound = 1 - (1 - ceiling) ** (1 / CIGAR_SMOKE.overlap)
   const ground = luminance(look.ground)
   let seen = 1
   for (let a = 0.005; a <= 1.0001; a += 0.005) {
     if (Math.abs(luminance(mix(look.ground, look.smoke, a)) - ground) >= CIGAR_SMOKE.strength) { seen = a; break }
   }
-  return Math.max(0, Math.min(seen, bound))
+  return Math.max(0, Math.min(seen, smokeBound(look)))
 }
+
+/** The most one mote may hold with the header's words still at 3:1 under as
+ *  many of them as the plume lays one over another. */
+export const smokeBound = (look: Pick<Look, 'inkLoud' | 'ground' | 'smoke'>, layers: number = CIGAR_SMOKE.overlap): number =>
+  1 - (1 - smokeCeiling(look)) ** (1 / layers)
 
 /** How much faster than its own pace the draft runs for a cigar whose
  *  centimetre is `unit` long in the world: enough that the plume's own reach
@@ -146,6 +164,8 @@ export interface SmokeMote {
   readonly size: number
   readonly spin: number
   readonly alpha: number
+  /** Its strand: which tint it wears (0 to `SMOKE_STRANDS` - 1). */
+  readonly strand: number
 }
 
 export class CigarSmoke {
@@ -173,6 +193,10 @@ export class CigarSmoke {
   /** Where the ember was, and how long a centimetre of cigar, when the held
    *  plume was last written there. */
   #heldAt: { x: number; y: number; z: number; unit: number } | null = null
+  /** What is told of it; the artifact eases these numbers in place. */
+  readonly told: SmokeTold = { much: 1, wide: 1, tints: 1 }
+  /** One mote, written again for each it hands out. */
+  readonly #mote = { x: 0, y: 0, z: 0, size: 0, spin: 0, alpha: 0, strand: 0 }
 
   constructor(capacity: number, seed = 5) {
     this.capacity = Math.max(1, Math.floor(capacity))
@@ -211,6 +235,20 @@ export class CigarSmoke {
     return this.#most
   }
 
+  /** Let every mote go: another cigar burns here now. */
+  clear(): void {
+    this.#age.fill(-1)
+    this.#owed = 0
+    this.#heldAt = null
+  }
+
+  /** How far a mote's strand lies from the middle of them all, -1 to 1:
+   *  nothing with one tint. */
+  #aside(i: number): number {
+    const tints = this.told.tints
+    return tints < 2 ? 0 : ((i % SMOKE_STRANDS) % tints) / (tints - 1) * 2 - 1
+  }
+
   /** How many motes are alive. */
   get alive(): number {
     let n = 0
@@ -221,18 +259,24 @@ export class CigarSmoke {
   #emit(from: SmokePoint, unit: number, strength: number): void {
     const i = this.#next
     const random = this.#random
+    // A thin thread leaves from one spot at one pace, or it comes apart in beads.
+    const { wide } = this.told, loose = Math.min(1, wide) ** 2
     this.#next = (this.#next + 1) % this.capacity
-    this.#x[i] = from.x + (random() - 0.5) * 0.14 * unit
+    this.#x[i] = from.x + (random() - 0.5) * 0.14 * unit * loose
     this.#y[i] = from.y + random() * 0.04 * unit
-    this.#z[i] = from.z + (random() - 0.5) * 0.2 * unit
+    this.#z[i] = from.z + (random() - 0.5) * 0.2 * unit * loose
     this.#from[i] = from.y
     this.#floor[i] = from.y - CIGAR_SMOKE.sink * unit
     this.#age[i] = 0
     this.#life[i] = CIGAR_SMOKE.life * (0.75 + random() * 0.5)
     this.#spin[i] = random() * Math.PI * 2
     this.#body[i] = 0.3 + random() * 0.16 + strength * 0.2
-    this.#rise[i] = CIGAR_SMOKE.rise * (0.85 + random() * 0.3) * (1 + strength * 0.35)
+    const pace = 0.85 + random() * 0.3
+    this.#rise[i] = CIGAR_SMOKE.rise * (pace + (1 - pace) * (1 - loose)) * (1 + strength * 0.35)
     this.#thick[i] = 0.62 + random() * 0.18 + strength * 0.2
+    this.#body[i]! *= wide
+    if (wide > 1) this.#x[i]! += (this.#x[i]! - from.x) * (wide - 1) * 3
+    this.#z[i]! += this.#aside(i) * 0.3 * unit
   }
 
   /**
@@ -248,7 +292,7 @@ export class CigarSmoke {
     if (this.#held) return this.#follow(from, u)
     const reach = reachOf(u)
     const draft = CIGAR_SMOKE.draft * reach
-    this.#owed += (CIGAR_SMOKE.rate + (CIGAR_SMOKE.rateDraw - CIGAR_SMOKE.rate) * breath) * reach * dt
+    this.#owed += (CIGAR_SMOKE.rate + (CIGAR_SMOKE.rateDraw - CIGAR_SMOKE.rate) * breath) * reach * this.told.much * dt
     while (this.#owed >= 1) {
       this.#owed -= 1
       this.#emit(from, u, breath)
@@ -268,7 +312,7 @@ export class CigarSmoke {
       const swayZ = sway * 0.6 * Math.cos(0.75 * x - 1.05 * time)
       const carried = 1 - Math.exp(-a / CIGAR_SMOKE.takes)
       // Off its lane, the draft eases it back; the rise off the ember dies away.
-      const offLane = y - (this.#from[i] / u - CIGAR_SMOKE.lane)
+      const offLane = y - (this.#from[i] / u - CIGAR_SMOKE.lane + this.#aside(i) * 0.55)
       const vx = draft * carried + swayX
       const vy = this.#rise[i] * Math.exp(-a * 1.1) + CIGAR_SMOKE.lift + carried * (swayY - CIGAR_SMOKE.hold * offLane)
       this.#x[i] += vx * u * dt
@@ -302,21 +346,23 @@ export class CigarSmoke {
     return true
   }
 
-  /** Every mote alive, as it is to be drawn; `index` is its slot. */
+  /** Every mote alive, as it is to be drawn; `index` is its slot. The mote
+   *  handed out is one, written again each time: read it, never keep it. */
   each(unit: number, visit: (index: number, mote: SmokeMote) => void): void {
     const u = unit || 1
+    const widens = 0.66 * this.told.wide
     for (let i = 0; i < this.capacity; i++) {
       const a = this.#age[i]
       if (a < 0) continue
       const t = a / this.#life[i]
       const fadeIn = Math.min(1, a / 0.3)
-      const alpha = Math.min(1, this.#thick[i]) * this.#most * fadeIn * (1 - t) ** 1.3
-      visit(i, {
-        x: this.#x[i], y: this.#y[i], z: this.#z[i],
-        size: (this.#body[i] + a * 0.66) * u,
-        spin: this.#spin[i] + a * 0.25,
-        alpha,
-      })
+      const mote = this.#mote
+      mote.x = this.#x[i]!; mote.y = this.#y[i]!; mote.z = this.#z[i]!
+      mote.size = (this.#body[i]! + a * widens) * u
+      mote.spin = this.#spin[i]! + a * 0.25
+      mote.alpha = Math.min(1, this.#thick[i]!) * this.#most * fadeIn * (1 - t) ** 1.3
+      mote.strand = i % SMOKE_STRANDS
+      visit(i, mote)
     }
   }
 

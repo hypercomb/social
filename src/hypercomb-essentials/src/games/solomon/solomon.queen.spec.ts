@@ -54,7 +54,7 @@ describe('/hexwright', () => {
   it('tower goes straight to the Tower', async () => {
     await hexwright.invoke('tower')
     expect(calls).toEqual(['tower'])
-    expect(logs).toEqual(['Hexwright — the Tower'])
+    expect(logs).toEqual(["Solomon's Kingdom — the Tower"])
   })
 
   it('opens, closes, designs and toggles like /solomon', async () => {
@@ -63,33 +63,33 @@ describe('/hexwright', () => {
     await hexwright.invoke('design')
     await hexwright.invoke('')
     expect(calls).toEqual(['open', 'close', 'design', 'toggle'])
-    expect(logs).toEqual(['Hexwright — opened', 'Hexwright — closed', 'Hexwright — designer', 'Hexwright — opened'])
+    expect(logs).toEqual(["Solomon's Kingdom — opened", "Solomon's Kingdom — closed", "Solomon's Kingdom — designer", "Solomon's Kingdom — opened"])
   })
 
   it('answers instead of opening while the game is switched off', async () => {
     fakeDrone.gameDormant = true
     await hexwright.invoke('tower')
     expect(calls).toEqual([])
-    expect(logs).toEqual(['Hexwright is switched off — light it in Beehaviors'])
+    expect(logs).toEqual(["Solomon's Kingdom is switched off — light it in Beehaviors"])
   })
 
   it('says so when the game is not here', async () => {
     held.clear()
     await hexwright.invoke('tower')
-    expect(logs).toEqual(['Hexwright is unavailable'])
+    expect(logs).toEqual(["Solomon's Kingdom is unavailable"])
   })
 
   it('look asks the drone for the look view, without opening the game', async () => {
     await hexwright.invoke('look')
     expect(calls).toEqual(['look'])
-    expect(logs).toEqual(['Hexwright — the look'])
+    expect(logs).toEqual(["Solomon's Kingdom — the look"])
   })
 
   it('look answers instead of opening while the game is switched off', async () => {
     fakeDrone.gameDormant = true
     await hexwright.invoke('look')
     expect(calls).toEqual([])
-    expect(logs).toEqual(['Hexwright is switched off — light it in Beehaviors'])
+    expect(logs).toEqual(["Solomon's Kingdom is switched off — light it in Beehaviors"])
   })
 })
 
@@ -105,20 +105,20 @@ describe('/solomon, the first word, kept', () => {
   it('toggles on any other word, as it always did, tower included', async () => {
     await solomon.invoke('tower')
     expect(calls).toEqual(['toggle'])
-    expect(logs).toEqual(['Hexwright — opened'])
+    expect(logs).toEqual(["Solomon's Kingdom — opened"])
   })
 
   it('opens the designer, speaking as Hexwright', async () => {
     await solomon.invoke('designer')
     expect(calls).toEqual(['design'])
-    expect(logs).toEqual(['Hexwright — designer'])
+    expect(logs).toEqual(["Solomon's Kingdom — designer"])
   })
 
   it('answers instead of opening while the game is switched off', async () => {
     fakeDrone.gameDormant = true
     await solomon.invoke('on')
     expect(calls).toEqual([])
-    expect(logs).toEqual(['Hexwright is switched off — light it in Beehaviors'])
+    expect(logs).toEqual(["Solomon's Kingdom is switched off — light it in Beehaviors"])
   })
 })
 
@@ -134,7 +134,7 @@ describe('what both words say', () => {
     await solomon.invoke('')
     const said = [...logs, hexwright.description, solomon.description, ...[hexwright, solomon].flatMap(q => q.examples?.map(e => e.result) ?? [])]
     expect(said.length).toBeGreaterThan(10)
-    for (const line of said) expect(line).not.toMatch(/solomon/i)
+    for (const line of said) expect(line).not.toMatch(/hexwright/i)
   })
 })
 
@@ -144,13 +144,12 @@ describe('the words in every catalog', () => {
   const KEYS = ['slash.hexwright', 'command-line.hexwright', 'slash.solomon', 'command-line.solomon', 'slash.story']
   const read = (locale: string): Record<string, string> => JSON.parse(readFileSync(join(CATALOGS, `${locale}.json`), 'utf8'))
 
-  it('each of the 14 says Hexwright for both words and for the story word, and never the old title', () => {
+  it("each of the 14 names Solomon's Kingdom for both words and for the story word", () => {
     for (const locale of LOCALES) {
       const catalog = read(locale)
       for (const key of KEYS) {
         const value = catalog[key]
-        expect(value, `${locale} ${key}`).toMatch(/Hexwright|ヘクスライト/)
-        expect(value, `${locale} ${key}`).not.toMatch(/solomon|ソロモン|所罗门|솔로몬|соломон|سليمان|सोलोमन/i)
+        expect(value, `${locale} ${key}`).toContain("Solomon's Kingdom")
       }
     }
   })

@@ -1,0 +1,128 @@
+{
+  "en": {
+    "journal.choice.third.first": "First third",
+    "journal.choice.third.second": "Second third",
+    "journal.choice.third.final": "Final third",
+    "journal.third.short.whole": "Whole",
+    "journal.third.short.first": "First",
+    "journal.third.short.second": "Second",
+    "journal.third.short.final": "Final"
+  },
+  "ja": {
+    "journal.choice.third.first": "序盤",
+    "journal.choice.third.second": "中盤",
+    "journal.choice.third.final": "終盤",
+    "journal.third.short.whole": "全体",
+    "journal.third.short.first": "序盤",
+    "journal.third.short.second": "中盤",
+    "journal.third.short.final": "終盤"
+  },
+  "zh": {
+    "journal.choice.third.first": "前段",
+    "journal.choice.third.second": "中段",
+    "journal.choice.third.final": "后段",
+    "journal.third.short.whole": "整支",
+    "journal.third.short.first": "前段",
+    "journal.third.short.second": "中段",
+    "journal.third.short.final": "后段"
+  },
+  "es": {
+    "journal.choice.third.first": "Primer tercio",
+    "journal.choice.third.second": "Segundo tercio",
+    "journal.choice.third.final": "Último tercio",
+    "journal.third.short.whole": "Todo",
+    "journal.third.short.first": "Primero",
+    "journal.third.short.second": "Segundo",
+    "journal.third.short.final": "Último"
+  },
+  "ar": {
+    "journal.choice.third.first": "الثلث الأول",
+    "journal.choice.third.second": "الثلث الثاني",
+    "journal.choice.third.final": "الثلث الأخير",
+    "journal.third.short.whole": "الكل",
+    "journal.third.short.first": "الأول",
+    "journal.third.short.second": "الثاني",
+    "journal.third.short.final": "الأخير"
+  },
+  "pt": {
+    "journal.choice.third.first": "Primeiro terço",
+    "journal.choice.third.second": "Segundo terço",
+    "journal.choice.third.final": "Último terço",
+    "journal.third.short.whole": "Todo",
+    "journal.third.short.first": "Primeiro",
+    "journal.third.short.second": "Segundo",
+    "journal.third.short.final": "Último"
+  },
+  "fr": {
+    "journal.choice.third.first": "Premier tiers",
+    "journal.choice.third.second": "Deuxième tiers",
+    "journal.choice.third.final": "Dernier tiers",
+    "journal.third.short.whole": "Entier",
+    "journal.third.short.first": "Premier",
+    "journal.third.short.second": "Deuxième",
+    "journal.third.short.final": "Dernier"
+  },
+  "de": {
+    "journal.choice.third.first": "Erstes Drittel",
+    "journal.choice.third.second": "Zweites Drittel",
+    "journal.choice.third.final": "Letztes Drittel",
+    "journal.third.short.whole": "Ganz",
+    "journal.third.short.first": "Erstes",
+    "journal.third.short.second": "Zweites",
+    "journal.third.short.final": "Letztes"
+  },
+  "ko": {
+    "journal.choice.third.first": "초반",
+    "journal.choice.third.second": "중반",
+    "journal.choice.third.final": "후반",
+    "journal.third.short.whole": "전체",
+    "journal.third.short.first": "초반",
+    "journal.third.short.second": "중반",
+    "journal.third.short.final": "후반"
+  },
+  "ru": {
+    "journal.choice.third.first": "Первая треть",
+    "journal.choice.third.second": "Вторая треть",
+    "journal.choice.third.final": "Последняя треть",
+    "journal.third.short.whole": "Целиком",
+    "journal.third.short.first": "Первая",
+    "journal.third.short.second": "Вторая",
+    "journal.third.short.final": "Последняя"
+  },
+  "hi": {
+    "journal.choice.third.first": "पहली तिहाई",
+    "journal.choice.third.second": "दूसरी तिहाई",
+    "journal.choice.third.final": "आख़िरी तिहाई",
+    "journal.third.short.whole": "पूरा",
+    "journal.third.short.first": "पहली",
+    "journal.third.short.second": "दूसरी",
+    "journal.third.short.final": "आख़िरी"
+  },
+  "id": {
+    "journal.choice.third.first": "Sepertiga pertama",
+    "journal.choice.third.second": "Sepertiga kedua",
+    "journal.choice.third.final": "Sepertiga terakhir",
+    "journal.third.short.whole": "Seluruhnya",
+    "journal.third.short.first": "Pertama",
+    "journal.third.short.second": "Kedua",
+    "journal.third.short.final": "Terakhir"
+  },
+  "tr": {
+    "journal.choice.third.first": "İlk üçte bir",
+    "journal.choice.third.second": "İkinci üçte bir",
+    "journal.choice.third.final": "Son üçte bir",
+    "journal.third.short.whole": "Tümü",
+    "journal.third.short.first": "İlk",
+    "journal.third.short.second": "İkinci",
+    "journal.third.short.final": "Son"
+  },
+  "it": {
+    "journal.choice.third.first": "Primo terzo",
+    "journal.choice.third.second": "Secondo terzo",
+    "journal.choice.third.final": "Ultimo terzo",
+    "journal.third.short.whole": "Intero",
+    "journal.third.short.first": "Primo",
+    "journal.third.short.second": "Secondo",
+    "journal.third.short.final": "Ultimo"
+  }
+}
