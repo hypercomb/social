@@ -566,6 +566,8 @@ export class JournalPages {
     const seen = (): void => {
       const offers = area.querySelector<HTMLElement>('.hc-journal-writing-offers')
       leaf.style.bottom = offers?.offsetHeight ? `${pen.clientHeight - offers.offsetTop + 8}px` : ''
+      // The empty paper under the words is half of what shows: a box is never lower than its own padding, and would run on under the keyboard.
+      if (leaf.clientHeight) leaf.style.setProperty('--under', `${leaf.clientHeight / 2}px`)
       if (box.selectionEnd !== box.value.length) return
       const foot = box.scrollHeight - (parseFloat(getComputedStyle(box).paddingBottom) || 0)
       box.scrollTop = Math.max(box.scrollTop, foot + 8 - box.clientHeight)
