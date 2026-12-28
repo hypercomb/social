@@ -228,7 +228,7 @@ ${P}-put{flex:none;padding:${rem(SPACE.sm)} ${rem(SPACE.md)} max(${rem(SPACE.sm)
 ${P}-put button{display:block;width:100%;max-width:${COLUMN};min-height:3.25rem;margin:0 auto;border-radius:.25rem;background:${v('accentFill')};color:${v('accentInk')};font:${sans(PAGES_TYPE.row, 600)};text-align:center}
 ${P}-leaf{position:absolute!important;inset:${BAR} 0 0;margin-inline:auto}
 ${P}-inks{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-${P}-inks>div,${P}-edit textarea{margin:0;padding:${rem(SPACE.lg)} calc(${PAPER_EDGE_WIDE} + ${rem(SPACE.sm)}) 50vh;border:0;font:${handFont(PAGES_TYPE.hand)};letter-spacing:.03em;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;tab-size:4;text-align:start}
+${P}-inks>div,${P}-edit textarea{margin:0;padding:${rem(SPACE.lg)} calc(${PAPER_EDGE_WIDE} + ${rem(SPACE.sm)}) var(--under,50vh);border:0;font:${handFont(PAGES_TYPE.hand)};letter-spacing:.03em;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;tab-size:4;text-align:start}
 ${P}-inks>div{color:${v('inkLoud')}}
 /* iOS sets a text box's words 3px further in, and no style can take that away. */
 @supports (-webkit-touch-callout:none){${P}-inks>div{padding-inline:calc(${PAPER_EDGE_WIDE} + ${rem(SPACE.sm)} + 3px)}}
