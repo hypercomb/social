@@ -38,7 +38,7 @@ import {
   type CelebrationDocument, type CelebrationPage, type CelebrationTemplate,
 } from './celebration-document.js'
 import {
-  SIGNING_FIELD, entryChoose, entryOpening, entryRead, entryThings, entryTitle, entryWords,
+  SIGNING_FIELD, entryCaret, entryChoose, entryOpening, entryRead, entryThings, entryTitle, entryWords,
   type EntryThing, type EntryType,
 } from './celebration-entry.js'
 import type { ListedPage } from './celebration-list.js'
@@ -80,16 +80,17 @@ export interface CelebrationRoomOptions {
   /** A picture this hive does not hold, from one of the hosts that offer its page. */
   fetched(sig: string, hosts: readonly string[]): Promise<Blob | null>
   /** Put the pen to the page. */
-  edit(opening?: string): void
+  edit(opening: string, caret: number): void
   /** A picture chosen from the device; null where none was. */
   pick(): Promise<Blob | null>
-  /** The parts the words on the page still lack before they are a page; none where they are one, or the page is bare. */
-  lacking?(fields: readonly string[], type: EntryType | null): void
   readonly waiting?: PagesWaiting<CelebrationWaitingEntry> | undefined
   /** All entries opens on a list of them: given what a page is by its signature, it draws them. Absent, they are only swiped through. */
   list?(about: (sig: string) => ListedPage | null): PagesIndex
   /** The door a visitor's page is sent to. */
   readonly sender?: WaitingSender | undefined
+  /** A keeper's way to share a page they wrote, and why nothing can be shared from here ('' where it can). */
+  readonly share?: typeof sharePages | undefined
+  cannot?(): string
   readonly locale?: string
   /** Open on this page of the keeper's. */
   readonly reveal?: readonly string[] | undefined
@@ -108,6 +109,8 @@ interface Draft {
   sig: string
   bytes: Uint8Array | null
   sent?: Sent
+  /** The signature it was last known to be shared as, by a keeper. */
+  shared?: string
 }
 
 type Gone = { readonly keeper: PageGone } | { readonly visitor: VisitorPage; readonly left?: boolean }
@@ -152,8 +155,6 @@ export function celebrationRoom(o: CelebrationRoomOptions): CelebrationRoom {
 
   const things = (): EntryThing[] => entryThings(draft.words, o.types, [o.called(SIGNING)])
   const told = (): void => {
-    const read = draft.words.trim() ? entryRead(draft.words, o.types) : null
-    o.lacking?.(read?.lacks ?? [], read?.type ?? null)
     for (const tell of [...watchers]) tell()
   }
 
@@ -293,11 +294,50 @@ export function celebrationRoom(o: CelebrationRoomOptions): CelebrationRoom {
     stays: () => o.reads ? (lasting ? 'device' : 'visit') : 'hive',
   }
 
-  const sends: PagesSends | undefined = o.reads && o.sender ? {
+  /** The things the words still lack before they are a page; none while nothing is written. */
+  const lacks = (): string[] => {
+    const read = draft.words.trim() ? entryRead(draft.words, o.types) : null
+    if (!read?.lacks.length) return []
+    return things().filter(thing => read.lacks.includes(thing.field) && (!thing.meaning || thing.meaning === read.type.template.meaning)).map(thing => thing.name)
+  }
+
+  // What the hosts offer, read once for where a shared page stands.
+  let offered: Promise<readonly SharedPage[]> | null = null
+  /** How a keeper's page stands with everyone else: not shared, shared as it is, or changed since. */
+  async function sharedAs(now: Draft): Promise<'waiting' | 'changed' | null> {
+    if (!now.route || !pageLit(now.route)) return null
+    if (now.shared === now.sig) return 'waiting'
+    if (now.shared) return 'changed'
+    const all = await (offered ??= o.shared().catch(() => []))
+    const same = all.filter(one => one.page.salt === now.salt && one.page.when === now.when)
+    now.shared = same.length && !same.some(one => one.sig === now.sig) ? same[0]!.sig : now.sig
+    return now.shared === now.sig ? 'waiting' : 'changed'
+  }
+
+  // A keeper finishes a page as a visitor does, by the same row and the same press: a visitor's goes to the family, a keeper's to everyone.
+  const shares: PagesSends | undefined = !o.reads && o.writes && o.share ? {
+    async at() {
+      await turn
+      const now = draft
+      if (!now.sig || lacks().length) return null
+      return { host: await o.ownHost().catch(() => ''), standing: await sharedAs(now) }
+    },
+    async send() {
+      await turn
+      const now = draft
+      if (!now.sig || !now.route) return 'unreached'
+      if (o.cannot?.()) return 'closed'
+      if (!(await o.share!([now.route])).ok) return 'unreached'
+      now.shared = now.sig
+      return 'sent'
+    },
+  } : undefined
+
+  const sends: PagesSends | undefined = shares ?? (o.reads && o.sender ? {
     async at() {
       await turn
       const host = await o.sender!.takes()
-      if (!host || !draft.sig) return null
+      if (!host || !draft.sig || lacks().length) return null
       return { host: host.replace(/^https?:\/\//, ''), standing: await o.sender!.standing(draft.sent, draft.sig) }
     },
     async send() {
@@ -311,7 +351,7 @@ export function celebrationRoom(o: CelebrationRoomOptions): CelebrationRoom {
       }
       return done.outcome
     },
-  } : undefined
+  } : undefined)
 
   const choicesOf = (thing: EntryThing): PagesChoice[] => {
     const type = o.types.find(one => one.template.meaning === thing.meaning)
@@ -331,6 +371,7 @@ export function celebrationRoom(o: CelebrationRoomOptions): CelebrationRoom {
     leaves: false,
     entries,
     sends,
+    lacks,
     waiting: o.waiting,
     ...(o.list ? { index: o.list(about) } : {}),
     settled: async () => { await turn },
@@ -395,7 +436,9 @@ export function celebrationRoom(o: CelebrationRoomOptions): CelebrationRoom {
       }
       const all = things()
       const thing = all.find(one => one.name === name)
-      if (thing) o.edit(entryOpening(draft.words, thing, all))
+      if (!thing) return
+      const words = entryOpening(draft.words, thing, all)
+      o.edit(words, entryCaret(words, thing, all))
     },
 
     choose(name, choice, on): void {

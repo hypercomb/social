@@ -151,6 +151,17 @@ ${P}-top button{flex:1 1 auto;max-width:11rem}
 ${P}-top button[aria-selected="true"]{color:${v('nameRed')};border-bottom-color:${v('nameRed')}}
 ${P}-foot{flex:none;display:flex;align-items:stretch;justify-content:center;padding:0 ${rem(SPACE.xs)} ${SAFE_BOTTOM};background:${v('plate')};border-top:${rem(SPACE.hair)} solid ${v('hairline')}}
 ${P}-whose{flex:0 1 34rem}
+/* Where a page is finished (pages-finish.ts): along the bottom, each button the whole row wide, the one that finishes it filled. */
+${P}-finish{flex:none;background:${v('plate')}}
+${P}-finish>${`.${PAGES_CLASS}-send`}{display:flex;flex-direction:column;gap:${rem(SPACE.sm)};max-height:60cqh;overflow:hidden auto;margin:0!important;padding:${rem(SPACE.md)};border-top:${rem(SPACE.hair)} solid ${v('hairline')}}
+${P}-finish>${`.${PAGES_CLASS}-send`}:empty{display:none}
+${P}-finish>${`.${PAGES_CLASS}-send`} p{width:100%;max-width:${COLUMN};margin:0 auto;font:${serif(1.125, 1.35)};text-align:center}
+${P}-finish p[data-done]::before{content:"\\2713";margin-inline-end:.5rem;font-weight:600;color:${v('nameRed')}}
+${P}-finish ${`.${PAGES_CLASS}-press`}{flex:none;width:100%;max-width:${COLUMN};min-height:3.25rem;margin:0 auto;padding:${rem(SPACE.sm)} ${rem(SPACE.md)};border:${rem(SPACE.hair)} solid ${v('hairline')};border-radius:.25rem;font:${sans(PAGES_TYPE.row, 600)};text-align:center}
+${P}-finish>${`.${PAGES_CLASS}-send`} ${`.${PAGES_CLASS}-press`}[data-main]{border-color:transparent;background:${v('accentFill')};color:${v('accentInk')}}
+/* One button at a time is the one to press: while the row has it, the chat's own Send is quiet, and it is away while the row asks. */
+${P}:has(${`.${PAGES_CLASS}-finish [data-main]`}) ${`.${PAGES_CLASS}-tell`} button{background:${v('sunk')};color:${v('inkLoud')}}
+${P}:has(${`.${PAGES_CLASS}-finish>[data-asks]`}) ${`.${PAGES_CLASS}-tell`}{display:none}
 ${P}-whose button{flex:1 1 auto;padding:0 ${rem(SPACE.xs)};font:${sans(1, 600)}}
 ${P}-whose button[aria-selected="true"]{color:${v('nameRed')};border-top-color:${v('nameRed')}}
 ${P} ${`.${PAGES_CLASS}-turn`}{flex:none;display:grid;place-items:center;width:3.25rem;min-height:3.5rem;color:${v('inkLoud')}}
@@ -211,7 +222,10 @@ ${P} ${`.${PAGES_CLASS}-press`}[data-quiet]{color:${v('inkPlain')}}
 @media (hover:hover){${P} ${`.${PAGES_CLASS}-press`}:hover{border-bottom-color:currentColor}}
 ${P} ${`.${PAGES_CLASS}-press`}:disabled{opacity:.45}
 
-${P}-edit{position:absolute;inset:0;z-index:6;background:${v('groundFar')}}
+${P}-edit{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;background:${v('groundFar')}}
+${P}-pen{position:relative;flex:1 1 auto;min-height:0}
+${P}-put{flex:none;padding:${rem(SPACE.sm)} ${rem(SPACE.md)} max(${rem(SPACE.sm)},${SAFE_BOTTOM});background:${v('plate')};border-top:${rem(SPACE.hair)} solid ${v('hairline')}}
+${P}-put button{display:block;width:100%;max-width:${COLUMN};min-height:3.25rem;margin:0 auto;border-radius:.25rem;background:${v('accentFill')};color:${v('accentInk')};font:${sans(PAGES_TYPE.row, 600)};text-align:center}
 ${P}-leaf{position:absolute!important;inset:${BAR} 0 0;margin-inline:auto}
 ${P}-inks{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 ${P}-inks>div,${P}-edit textarea{margin:0;padding:${rem(SPACE.lg)} calc(${PAPER_EDGE_WIDE} + ${rem(SPACE.sm)}) 50vh;border:0;font:${handFont(PAGES_TYPE.hand)};letter-spacing:.03em;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;tab-size:4;text-align:start}
@@ -251,13 +265,12 @@ ${P}-read[data-still],${P}-entries ${`.${PAGES_CLASS}-read`}{cursor:default}
 ${P}-photo{position:relative;width:fit-content;max-width:100%}
 ${P} ${`.${PAGES_CLASS}-photo-off`}{position:absolute;top:${rem(SPACE.md)};inset-inline-end:${rem(SPACE.sm)};background:${v('plate')};color:${v('inkLoud')};box-shadow:${elevation('rest')}}
 
-${P}[data-editing] ${`.${PAGES_CLASS}-foot`},${P}[data-editing] ${`.${PAGES_CLASS}-top`}{display:none}
+${P}[data-editing] ${`.${PAGES_CLASS}-foot`},${P}[data-editing] ${`.${PAGES_CLASS}-finish`},${P}[data-editing] ${`.${PAGES_CLASS}-top`}{display:none}
 ${P} .hc-journal-writing-rail{inset:0 0 auto;width:100%;height:${BAR};flex-direction:row;align-items:center;justify-content:flex-end;padding:0 ${rem(SPACE.md)};border:0;border-bottom:${rem(SPACE.hair)} solid ${v('sunk')}}
 ${P}[data-leave] .hc-journal-writing-rail{padding-inline-end:4.25rem}
 ${P} .hc-journal-writing-rail .hc-journal-writing-rail-things{display:none}
 ${P} .hc-journal-writing-rail .hc-journal-writing-rail-foot{display:flex;flex:1 1 auto;gap:${rem(SPACE.sm)};padding:0;border:0}
 ${P} .hc-journal-writing-rail .hc-journal-writing-rail-foot button{min-width:3.25rem;border-radius:${RADIUS.pill};font:${sans(PAGES_TYPE.row, 600)}}
-${P} .hc-journal-writing-rail .hc-journal-writing-rail-foot .hc-journal-writing-rail-done{margin-inline-start:auto;padding-inline:${rem(SPACE.xl)};font:${sans(PAGES_TYPE.row, 600)}}
 ${P} .hc-journal-writing-offers button{font:${sans(PAGES_TYPE.row)}}
 ${HOST}[${PAGES_ATTRIBUTE}] .hc-journal-picker .hc-journal-picker-row .hc-journal-picker-option{min-height:3.25rem;font-size:${PAGES_TYPE.row}rem}
 /* The row that chooses the cigar's own band is a row like the answers: as tall, its words as large. */

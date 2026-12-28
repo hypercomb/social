@@ -99,7 +99,15 @@
     "journal.pages.near.called": "The cigar, close up",
     "journal.pages.near.out": "Back to the pages",
     "journal.pages.near.invite": "Nothing is told of this cigar yet. Which one was it?",
-    "journal.pages.chat.next": "Next question"
+    "journal.pages.chat.next": "Next question",
+    "journal.pages.send.ready": "Only you can see this until you send it.",
+    "journal.pages.send.this": "Send this",
+    "journal.pages.sent.not.short": "Not sent yet",
+    "journal.pages.next.part": "Next: {part}",
+    "journal.pages.chat.needs": "One more thing before this can be sent.",
+    "journal.pages.chat.added": "That is on the page.",
+    "journal.pages.waiting.invite": "Share the link with visitors",
+    "journal.pages.waiting.invited": "Link copied"
   },
   "ja": {
     "journal.pages.chat": "チャット",
@@ -201,7 +209,15 @@
     "journal.pages.near.called": "葉巻を近くで",
     "journal.pages.near.out": "ページに戻る",
     "journal.pages.near.invite": "この葉巻のことはまだ何も書かれていません。どの葉巻でしたか。",
-    "journal.pages.chat.next": "次の質問"
+    "journal.pages.chat.next": "次の質問",
+    "journal.pages.send.ready": "送るまでは、あなたにしか見えません。",
+    "journal.pages.send.this": "これを送る",
+    "journal.pages.sent.not.short": "まだ送っていません",
+    "journal.pages.next.part": "次へ：{part}",
+    "journal.pages.chat.needs": "送る前に、あと一つだけ。",
+    "journal.pages.chat.added": "ページに書き加えました。",
+    "journal.pages.waiting.invite": "訪れる方にリンクを共有",
+    "journal.pages.waiting.invited": "リンクをコピーしました"
   },
   "zh": {
     "journal.pages.chat": "聊天",
@@ -303,7 +319,15 @@
     "journal.pages.near.called": "近看这支雪茄",
     "journal.pages.near.out": "回到页面",
     "journal.pages.near.invite": "这支雪茄还什么都没有记下。是哪一支?",
-    "journal.pages.chat.next": "下一个问题"
+    "journal.pages.chat.next": "下一个问题",
+    "journal.pages.send.ready": "在你发送之前，只有你能看到。",
+    "journal.pages.send.this": "发送这一篇",
+    "journal.pages.sent.not.short": "尚未发送",
+    "journal.pages.next.part": "下一步：{part}",
+    "journal.pages.chat.needs": "发送之前还差一项。",
+    "journal.pages.chat.added": "已写到页面上。",
+    "journal.pages.waiting.invite": "与访客分享链接",
+    "journal.pages.waiting.invited": "链接已复制"
   },
   "es": {
     "journal.pages.chat": "Chat",
@@ -405,7 +429,15 @@
     "journal.pages.near.called": "El puro, de cerca",
     "journal.pages.near.out": "Volver a las páginas",
     "journal.pages.near.invite": "Todavía no se cuenta nada de este puro. ¿Cuál era?",
-    "journal.pages.chat.next": "Siguiente pregunta"
+    "journal.pages.chat.next": "Siguiente pregunta",
+    "journal.pages.send.ready": "Solo tú puedes ver esto hasta que lo envíes.",
+    "journal.pages.send.this": "Enviar esta entrada",
+    "journal.pages.sent.not.short": "Aún sin enviar",
+    "journal.pages.next.part": "Siguiente: {part}",
+    "journal.pages.chat.needs": "Una cosa más antes de poder enviarla.",
+    "journal.pages.chat.added": "Ya está en la página.",
+    "journal.pages.waiting.invite": "Compartir el enlace con los visitantes",
+    "journal.pages.waiting.invited": "Enlace copiado"
   },
   "ar": {
     "journal.pages.chat": "الدردشة",
@@ -507,7 +539,15 @@
     "journal.pages.near.called": "السيجار عن قرب",
     "journal.pages.near.out": "العودة إلى الصفحات",
     "journal.pages.near.invite": "لم يُروَ شيء عن هذا السيجار بعد. أيّ سيجار كان؟",
-    "journal.pages.chat.next": "السؤال التالي"
+    "journal.pages.chat.next": "السؤال التالي",
+    "journal.pages.send.ready": "لا يراها أحد غيرك حتى ترسلها.",
+    "journal.pages.send.this": "إرسال هذه",
+    "journal.pages.sent.not.short": "لم تُرسَل بعد",
+    "journal.pages.next.part": "التالي: {part}",
+    "journal.pages.chat.needs": "شيء واحد أخير قبل إرسالها.",
+    "journal.pages.chat.added": "أُضيف ذلك إلى الصفحة.",
+    "journal.pages.waiting.invite": "مشاركة الرابط مع الزوّار",
+    "journal.pages.waiting.invited": "نُسخ الرابط"
   },
   "pt": {
     "journal.pages.chat": "Conversa",
@@ -609,7 +649,15 @@
     "journal.pages.near.called": "O charuto, de perto",
     "journal.pages.near.out": "Voltar às páginas",
     "journal.pages.near.invite": "Ainda não se conta nada deste charuto. Qual era?",
-    "journal.pages.chat.next": "Próxima pergunta"
+    "journal.pages.chat.next": "Próxima pergunta",
+    "journal.pages.send.ready": "Só você pode ver isto até enviar.",
+    "journal.pages.send.this": "Enviar esta entrada",
+    "journal.pages.sent.not.short": "Ainda não enviada",
+    "journal.pages.next.part": "A seguir: {part}",
+    "journal.pages.chat.needs": "Só mais uma coisa antes de poder enviar.",
+    "journal.pages.chat.added": "Já está na página.",
+    "journal.pages.waiting.invite": "Compartilhar o link com os visitantes",
+    "journal.pages.waiting.invited": "Link copiado"
   },
   "fr": {
     "journal.pages.chat": "Discussion",
@@ -711,7 +759,15 @@
     "journal.pages.near.called": "Le cigare, de près",
     "journal.pages.near.out": "Revenir aux pages",
     "journal.pages.near.invite": "Rien n’est encore raconté de ce cigare. Lequel était-ce ?",
-    "journal.pages.chat.next": "Question suivante"
+    "journal.pages.chat.next": "Question suivante",
+    "journal.pages.send.ready": "Vous seul pouvez voir ceci tant que vous ne l’avez pas envoyé.",
+    "journal.pages.send.this": "Envoyer cette note",
+    "journal.pages.sent.not.short": "Pas encore envoyée",
+    "journal.pages.next.part": "Ensuite : {part}",
+    "journal.pages.chat.needs": "Encore une chose avant de pouvoir l’envoyer.",
+    "journal.pages.chat.added": "C’est ajouté à la page.",
+    "journal.pages.waiting.invite": "Partager le lien avec les visiteurs",
+    "journal.pages.waiting.invited": "Lien copié"
   },
   "de": {
     "journal.pages.chat": "Chat",
@@ -813,7 +869,15 @@
     "journal.pages.near.called": "Die Zigarre aus der Nähe",
     "journal.pages.near.out": "Zurück zu den Seiten",
     "journal.pages.near.invite": "Von dieser Zigarre ist noch nichts erzählt. Welche war es?",
-    "journal.pages.chat.next": "Nächste Frage"
+    "journal.pages.chat.next": "Nächste Frage",
+    "journal.pages.send.ready": "Nur du siehst das, bis du es sendest.",
+    "journal.pages.send.this": "Diesen Eintrag senden",
+    "journal.pages.sent.not.short": "Noch nicht gesendet",
+    "journal.pages.next.part": "Weiter: {part}",
+    "journal.pages.chat.needs": "Noch eine Sache, bevor du das senden kannst.",
+    "journal.pages.chat.added": "Das steht jetzt auf der Seite.",
+    "journal.pages.waiting.invite": "Den Link mit Besuchern teilen",
+    "journal.pages.waiting.invited": "Link kopiert"
   },
   "ko": {
     "journal.pages.chat": "대화",
@@ -915,7 +979,15 @@
     "journal.pages.near.called": "가까이에서 본 시가",
     "journal.pages.near.out": "페이지로 돌아가기",
     "journal.pages.near.invite": "이 시가에 대해 아직 적힌 것이 없습니다. 어떤 시가였나요?",
-    "journal.pages.chat.next": "다음 질문"
+    "journal.pages.chat.next": "다음 질문",
+    "journal.pages.send.ready": "보내기 전까지는 나만 볼 수 있습니다.",
+    "journal.pages.send.this": "이 기록 보내기",
+    "journal.pages.sent.not.short": "아직 보내지 않음",
+    "journal.pages.next.part": "다음: {part}",
+    "journal.pages.chat.needs": "보내기 전에 한 가지만 더 필요합니다.",
+    "journal.pages.chat.added": "페이지에 적었습니다.",
+    "journal.pages.waiting.invite": "방문자에게 링크 공유",
+    "journal.pages.waiting.invited": "링크를 복사했습니다"
   },
   "ru": {
     "journal.pages.chat": "Чат",
@@ -1017,7 +1089,15 @@
     "journal.pages.near.called": "Сигара вблизи",
     "journal.pages.near.out": "Вернуться к страницам",
     "journal.pages.near.invite": "Об этой сигаре пока ничего не рассказано. Какая это была?",
-    "journal.pages.chat.next": "Следующий вопрос"
+    "journal.pages.chat.next": "Следующий вопрос",
+    "journal.pages.send.ready": "Пока вы не отправите это, видите это только вы.",
+    "journal.pages.send.this": "Отправить запись",
+    "journal.pages.sent.not.short": "Ещё не отправлено",
+    "journal.pages.next.part": "Далее: {part}",
+    "journal.pages.chat.needs": "Осталось одно, прежде чем это можно отправить.",
+    "journal.pages.chat.added": "Это добавлено на страницу.",
+    "journal.pages.waiting.invite": "Поделиться ссылкой с посетителями",
+    "journal.pages.waiting.invited": "Ссылка скопирована"
   },
   "hi": {
     "journal.pages.chat": "चैट",
@@ -1119,7 +1199,15 @@
     "journal.pages.near.called": "सिगार, पास से",
     "journal.pages.near.out": "पन्नों पर लौटें",
     "journal.pages.near.invite": "इस सिगार के बारे में अभी कुछ नहीं लिखा है। वह कौन-सा था?",
-    "journal.pages.chat.next": "अगला सवाल"
+    "journal.pages.chat.next": "अगला सवाल",
+    "journal.pages.send.ready": "जब तक आप इसे भेजते नहीं, इसे केवल आप देख सकते हैं।",
+    "journal.pages.send.this": "इसे भेजें",
+    "journal.pages.sent.not.short": "अभी भेजा नहीं गया",
+    "journal.pages.next.part": "आगे: {part}",
+    "journal.pages.chat.needs": "इसे भेजने से पहले बस एक बात और।",
+    "journal.pages.chat.added": "यह पृष्ठ पर लिख दिया गया है।",
+    "journal.pages.waiting.invite": "आगंतुकों से लिंक साझा करें",
+    "journal.pages.waiting.invited": "लिंक कॉपी हो गया"
   },
   "id": {
     "journal.pages.chat": "Obrolan",
@@ -1221,7 +1309,15 @@
     "journal.pages.near.called": "Cerutu dari dekat",
     "journal.pages.near.out": "Kembali ke halaman",
     "journal.pages.near.invite": "Belum ada cerita tentang cerutu ini. Cerutu yang mana?",
-    "journal.pages.chat.next": "Pertanyaan berikutnya"
+    "journal.pages.chat.next": "Pertanyaan berikutnya",
+    "journal.pages.send.ready": "Hanya Anda yang dapat melihat ini sampai Anda mengirimnya.",
+    "journal.pages.send.this": "Kirim ini",
+    "journal.pages.sent.not.short": "Belum dikirim",
+    "journal.pages.next.part": "Berikutnya: {part}",
+    "journal.pages.chat.needs": "Satu hal lagi sebelum ini dapat dikirim.",
+    "journal.pages.chat.added": "Itu sudah ada di halaman.",
+    "journal.pages.waiting.invite": "Bagikan tautan kepada pengunjung",
+    "journal.pages.waiting.invited": "Tautan disalin"
   },
   "tr": {
     "journal.pages.chat": "Sohbet",
@@ -1323,7 +1419,15 @@
     "journal.pages.near.called": "Puro, yakından",
     "journal.pages.near.out": "Sayfalara dön",
     "journal.pages.near.invite": "Bu puro için henüz bir şey anlatılmadı. Hangisiydi?",
-    "journal.pages.chat.next": "Sonraki soru"
+    "journal.pages.chat.next": "Sonraki soru",
+    "journal.pages.send.ready": "Siz gönderene kadar bunu yalnızca siz görebilirsiniz.",
+    "journal.pages.send.this": "Bunu gönder",
+    "journal.pages.sent.not.short": "Henüz gönderilmedi",
+    "journal.pages.next.part": "Sıradaki: {part}",
+    "journal.pages.chat.needs": "Göndermeden önce bir şey daha gerekiyor.",
+    "journal.pages.chat.added": "Bu, sayfaya eklendi.",
+    "journal.pages.waiting.invite": "Bağlantıyı ziyaretçilerle paylaş",
+    "journal.pages.waiting.invited": "Bağlantı kopyalandı"
   },
   "it": {
     "journal.pages.chat": "Chat",
@@ -1425,6 +1529,14 @@
     "journal.pages.near.called": "Il sigaro, da vicino",
     "journal.pages.near.out": "Torna alle pagine",
     "journal.pages.near.invite": "Di questo sigaro non si racconta ancora nulla. Quale era?",
-    "journal.pages.chat.next": "Prossima domanda"
+    "journal.pages.chat.next": "Prossima domanda",
+    "journal.pages.send.ready": "Solo tu puoi vederla finché non la invii.",
+    "journal.pages.send.this": "Invia questa nota",
+    "journal.pages.sent.not.short": "Non ancora inviata",
+    "journal.pages.next.part": "Avanti: {part}",
+    "journal.pages.chat.needs": "Ancora una cosa prima di poterla inviare.",
+    "journal.pages.chat.added": "È sulla pagina.",
+    "journal.pages.waiting.invite": "Condividi il link con i visitatori",
+    "journal.pages.waiting.invited": "Link copiato"
   }
 }

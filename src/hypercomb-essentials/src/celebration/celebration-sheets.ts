@@ -19,6 +19,7 @@
 
 import { CELEBRATION_LIMITS } from './celebration-document.js'
 import { ensureCelebrationStyles } from './celebration-style.js'
+import { linkPress } from '../revolucionstyle.com/decor/scene/pages/pages-finish.js'
 import { say, sayCount } from './celebration-words.js'
 
 const C = 'hc-cel'
@@ -59,6 +60,8 @@ export interface CelebrationFrameOptions {
   readonly lookSig: string
   /** A visitor's door: the host to follow to keep a copy. */
   readonly door?: string
+  /** A visitor's: the address of the page they are on, to hand to somebody else. */
+  readonly link?: string
   /** What the tab that lists what waits is called on the pages. */
   readonly waitingWord: string
   pictureSrc(sig: string): Promise<string>
@@ -82,8 +85,6 @@ export interface CelebrationFrame {
   readonly pages: HTMLElement
   setFamily(state: FamilyState): void
   setFound(found: readonly FoundCelebration[] | null): void
-  /** One line under the head; '' takes it away. */
-  setNote(words: string, tone?: 'good' | 'bad'): void
   /** One step back: a sheet closed. False where none was up. */
   back(): boolean
   dispose(): void
@@ -121,17 +122,9 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
   const root = el('div', 'frame')
   root.tabIndex = -1
   const head = el('header', 'head')
-  const note = el('p', 'note')
-  note.setAttribute('role', 'status')
   const pages = el('div', 'pages')
   const over = el('div', 'over')
-  root.append(head, note, pages, over)
-
-  const setNote = (words: string, tone?: 'good' | 'bad'): void => {
-    note.textContent = words
-    if (tone) note.dataset['tone'] = tone
-    else delete note.dataset['tone']
-  }
+  root.append(head, pages, over)
 
   // ── the head ────────────────────────────────────────────────────────────
   function paintHead(): void {
@@ -305,8 +298,16 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     sheet.append(el('h2', 'heading', cover.title))
     for (const line of cover.words.split('\n').filter(one => one.trim())) sheet.append(el('p', 'about', line.trim()))
     if (options.door) sheet.append(el('p', 'about quieter', say('celebration.cover.follow', { host: options.door })))
-    sheet.append(press('act', say('celebration.family.close'), () => closeOver()))
+    if (options.link) sheet.append(giving(options.link))
+    sheet.append(press('quiet', say('celebration.family.close'), () => closeOver()))
     openOver(sheet, 'about')
+  }
+
+  /** The celebration's address, handed over by the device's own way of sharing, else copied. */
+  const giving = (link: string): HTMLButtonElement => {
+    const button = linkPress(say('celebration.link.share'), say('celebration.invite.copied'), link, cover.title)
+    button.className = `${C}-go`
+    return button
   }
 
   const drawer = el('div', 'sheet')
@@ -323,14 +324,7 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
       const link = el('input', 'input')
       link.type = 'text'; link.readOnly = true; link.value = invite.link
       link.addEventListener('focus', () => link.select())
-      const copy = press('act', say('celebration.invite.copy'), () => {
-        void navigator.clipboard?.writeText(invite.link).then(
-          () => said.told({ ok: true, words: say('celebration.invite.copied') }),
-          () => { link.focus(); link.select() })
-      })
-      const row = el('div', 'row')
-      row.append(link, copy)
-      drawer.append(row)
+      drawer.append(link, giving(invite.link))
       if (invite.until) drawer.append(el('p', 'about', say('celebration.invite.until', { date: dayOf(invite.until) })))
     } else drawer.append(el('p', 'about', say('celebration.invite.where', { waiting: options.waitingWord })))
 
@@ -338,12 +332,12 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     if (keepers.shared) drawer.append(el('p', 'about', say('celebration.keepers.shared', { host: keepers.own })))
     else {
       drawer.append(el('p', 'about strong', say('celebration.keepers.unshared')))
-      const share = press('act', say('celebration.keepers.share'), () => doing(share, options.onShare?.(), said.told))
+      const share = press('go', say('celebration.keepers.share'), () => doing(share, options.onShare?.(), said.told))
       drawer.append(share)
     }
     if (unshared) {
       drawer.append(el('p', 'about', sayCount('celebration.unshared', unshared)))
-      const share = press('act', say('celebration.page.share'), () => doing(share, options.onSharePages?.(), said.told))
+      const share = press('go', sayCount('celebration.share.pages', unshared), () => doing(share, options.onSharePages?.(), said.told))
       drawer.append(share)
     }
     const list = el('ul', 'hosts')
@@ -366,7 +360,7 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     drawer.append(el('h3', 'part', say('celebration.backup.title')))
     drawer.append(el('p', 'about', backup ? sayCount('celebration.backup.some', backup) : say('celebration.backup.none')))
     if (backup) {
-      const go = press('act', say('celebration.backup.go'), () => doing(go, options.onBackUp?.(), said.told))
+      const go = press('go', say('celebration.backup.go'), () => doing(go, options.onBackUp?.(), said.told))
       drawer.append(go)
     }
     drawer.append(said.node, press('quiet', say('celebration.family.close'), () => closeOver()))
@@ -399,7 +393,6 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     pages,
     setFamily(state) { family = state; if (top?.kind === 'family') paintFamily() },
     setFound(next) { found = next; paintFound() },
-    setNote,
     back,
     dispose() {
       disposed = true

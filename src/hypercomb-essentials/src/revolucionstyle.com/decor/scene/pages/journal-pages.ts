@@ -47,6 +47,7 @@ import {
   ADD_WAYS, PAGES_SHOWS, interviewNext, pageLines, pageSays, withStory,
   type Heard, type PagePart, type PagesShow, type PagesStanding,
 } from './pages-model.js'
+import { endLine, endNode, endPress, linkPress, pageEnd, type PageEnd } from './pages-finish.js'
 import { inkLabel, inkLines } from './pages-ink.js'
 import { PAGES_ATTRIBUTE, PAGES_CLASS as C, PAGES_CSS } from './pages-sheet.js'
 import { toldPictures, type ToldPictures } from './pages-screen-pictures.js'
@@ -231,6 +232,8 @@ export interface PagesRoom {
   readonly entries?: PagesEntries<any> | undefined
   /** Where the entry on the page can be sent to the site. */
   readonly sends?: PagesSends | undefined
+  /** The things the page still lacks before it is one that can be sent, by name; none while the page is bare. */
+  lacks?(): readonly string[]
   /** What waits for the participant, on their own site. */
   readonly waiting?: PagesWaiting<any> | undefined
   /** Put words on the page, and keep them. */
@@ -324,6 +327,10 @@ export class JournalPages {
   readonly #body: HTMLElement
   readonly #strip: HTMLElement
   readonly #foot: HTMLElement
+  /** The row over the bar where a page is finished, and what stands there for each leaf (pages-finish.ts). */
+  readonly #finish: HTMLElement
+  readonly #ends = new Map<string, HTMLElement>()
+  readonly #sending: PageEnd | null
   #standing: PagesStanding
   /** The leaves as they lie, each with its node, and which one is shown. */
   #leaves: Leaf[] = []
@@ -382,6 +389,7 @@ export class JournalPages {
   /** The chat is asking about an entry; until then it says how to begin. */
   #asking = false
   #chatDrawn: (() => void) | null = null
+  #chatAsks: (() => void) | null = null
 
   constructor(room: PagesRoom) {
     this.#room = room
@@ -395,12 +403,15 @@ export class JournalPages {
     this.#body = make('div', 'body')
     this.#strip = make('div', 'strip')
     this.#foot = make('div', 'foot')
+    this.#finish = make('div', 'finish')
+    this.#sending = room.sends ? this.#sendsPage(room.sends) : null
+    if (this.#sending) this.#ends.set(LEAF_PAGE, this.#sending.node)
     this.#body.append(this.#strip)
     this.#smoke = room.smoke ? new PagesSmoke(room.host, root, room.smoke, {
       label: (called, told) => [called, ...toldSaid(told, count => say('waiting.minutes', { count }))].join(', '),
       near: say('near'),
     }) : null
-    root.append(this.#top, ...(this.#smoke ? [this.#smoke.node] : []), this.#body, this.#foot)
+    root.append(this.#top, ...(this.#smoke ? [this.#smoke.node] : []), this.#body, this.#finish, this.#foot)
     if (this.#smoke) {
       this.#smoke.onNear = () => this.comeNear()
       this.#smoke.onGone = () => { this.#close?.close(true); short.remove() }
@@ -492,6 +503,8 @@ export class JournalPages {
     this.#lay()
     this.#go('page', true)
     const area = make('div', 'edit')
+    // The box and its aids; under them, over the keyboard, the row that finishes the writing.
+    const pen = make('div', 'pen'), put = make('div', 'put')
     // The words are typed in the box and read in the inks laid under it, letter on letter.
     const leaf = make('div', 'leaf')
     leaf.classList.add(`${C}-paper`)
@@ -503,7 +516,8 @@ export class JournalPages {
     box.placeholder = say('invite')
     box.setAttribute('aria-label', say('write'))
     leaf.append(inks, box)
-    area.append(leaf)
+    pen.append(leaf)
+    area.append(pen, put)
     this.#body.append(area)
     const ink = (): void => { inked.replaceChildren(...inkLines(box.value, true)) }
     const follow = (): void => {
@@ -525,20 +539,33 @@ export class JournalPages {
       // A heading the press wrote for this writing that still has nothing under it goes again; words nobody touched since are exactly what they were.
       const words = at?.wrote?.length && box.value === opening ? this.#room.words() : tidyPoints(box.value.replace(/\s+$/, ''), at?.wrote ?? [])
       sized?.disconnect()
+      view?.removeEventListener('resize', over)
+      if (view?.onscroll === over) view.onscroll = null
       area.remove()
       delete this.#root.dataset['editing']
       if (words !== this.#room.words()) this.#room.write(words)
       this.#told()
     }
     this.#editing = { done }
-    help = new WritingAids(area, box, aids, {
+    help = new WritingAids(pen, box, aids, {
       rail: say('add'), offered: say('answers'), up: say('up'), down: say('down'), done: say('done'),
     }, done)
     help.stand(0)
+    const finish = pen.querySelector('.hc-journal-writing-rail-done')
+    if (finish) put.append(finish)
+    // A keyboard that lies over the page, not beside it: the row stands on it.
+    const view = globalThis.visualViewport
+    const over = (): void => {
+      const under = view ? this.#body.getBoundingClientRect().bottom - view.offsetTop - view.height : 0
+      area.style.bottom = under > 1 ? `${under}px` : ''
+    }
+    view?.addEventListener('resize', over)
+    if (view) view.onscroll = over
+    over()
     // Written at the foot of the page: that line stays in sight over the answers offered.
     const seen = (): void => {
       const offers = area.querySelector<HTMLElement>('.hc-journal-writing-offers')
-      leaf.style.bottom = offers?.offsetHeight ? `${area.clientHeight - offers.offsetTop + 8}px` : ''
+      leaf.style.bottom = offers?.offsetHeight ? `${pen.clientHeight - offers.offsetTop + 8}px` : ''
       if (box.selectionEnd !== box.value.length) return
       const foot = box.scrollHeight - (parseFloat(getComputedStyle(box).paddingBottom) || 0)
       box.scrollTop = Math.max(box.scrollTop, foot + 8 - box.clientHeight)
@@ -579,6 +606,7 @@ export class JournalPages {
   #told(): void {
     this.#lay()
     for (const hear of this.#hears.values()) hear()
+    if (this.#ready) this.#sending?.look()
     this.#close?.draw()
   }
 
@@ -613,6 +641,7 @@ export class JournalPages {
       .map(one => ({ when: one.when, row: { title: one.title, by: one.by, mine: !!one.mine, posted: true, sig: one.sig }, leaf: { key: `all/${one.sig}`, fill: (node: HTMLElement) => this.#other(node, one) } })) : []
     const laid = [...mine, ...others].sort((a, b) => b.when - a.when)
     out.push(...laid.map(one => one.leaf))
+    if (index) this.#adds(LEAF_INDEX)
     // Something is always there to swipe to, and what did not answer is said.
     const entries = out.some(one => one.key !== LEAF_ADD && one.key !== LEAF_GONE)
     const waits = show === 'all' ? !this.#others : this.#lists && !this.#mine
@@ -639,7 +668,7 @@ export class JournalPages {
       const was = this.#leaves.findIndex(one => one.key === this.#now)
       this.#leaves = next
       const keys = new Set(next.map(one => one.key))
-      for (const [key, node] of this.#nodes) if (!keys.has(key)) { node.remove(); this.#nodes.delete(key); this.#hears.delete(key); this.#tells.delete(key); this.#reads.delete(key) }
+      for (const [key, node] of this.#nodes) if (!keys.has(key)) { node.remove(); this.#nodes.delete(key); this.#hears.delete(key); if (key !== LEAF_PAGE) this.#ends.delete(key); this.#tells.delete(key); this.#reads.delete(key) }
       next.forEach(({ key }, at) => {
         let node = this.#nodes.get(key)
         if (!node) this.#nodes.set(key, node = make('section', 'view', undefined, { 'data-leaf': key.split('/')[0]! }))
@@ -737,6 +766,15 @@ export class JournalPages {
       if (by || view) (this.#foot.querySelector<HTMLElement>(by ? `[data-by="${by}"]:not(:disabled)` : `[data-view="${view}"]`) ?? this.#foot.querySelector<HTMLElement>('[data-by]:not(:disabled)'))?.focus()
       if (this.#room.waiting) this.#count()
     }
+    this.#ending()
+  }
+
+  /** What finishes the leaf in sight stands on the row over the bar. While the chat is asking, nothing is finished yet. */
+  #ending(): void {
+    const adding = this.#now === LEAF_ADD
+    const chat = adding && this.#standing.add === 'chat'
+    const node = chat && !this.#asking ? this.#ends.get(LEAF_ADD) : chat && this.#about ? undefined : this.#ends.get(adding ? LEAF_PAGE : this.#now)
+    if (this.#finish.firstChild !== (node ?? null)) this.#finish.replaceChildren(...(node ? [node] : []))
   }
 
   #unface(): void {
@@ -1153,7 +1191,6 @@ export class JournalPages {
     const read = make('div', 'read')
     node.append(this.#scroll(read))
     node.addEventListener('click', () => { if (!globalThis.getSelection?.()?.toString()) this.edit() })
-    const sending = this.#room.sends ? this.#sending(this.#room.sends) : null
     const acts = make('div', 'send')
     acts.addEventListener('click', event => event.stopPropagation())
     let acting = ''
@@ -1166,8 +1203,7 @@ export class JournalPages {
       read.replaceChildren(
         ...(set.length ? set : [make('p', 'invite', say(this.#room.writes ? 'invite' : 'nothing'))]),
         ...(row ? [this.#note(this.#where(row))] : []),
-        ...(sending ? [sending.node] : []), acts)
-      sending?.look()
+        acts)
       // Asked whether to remove it, what is pressed is not drawn again.
       const says = row ? `${row.entry.join('/')}/${row.posted}/${row.sent ?? ''}/${row.title}` : ''
       if (says !== acting) { acting = says; if (row) this.#off(acts, row); else acts.replaceChildren() }
@@ -1177,7 +1213,7 @@ export class JournalPages {
   }
 
   #where(one: PagesEntry): string[] {
-    return [this.#day(one.when), one.posted ? say('posted') : one.sent ? say(`sent.${one.sent}.short`) : '']
+    return [this.#day(one.when), one.posted ? say('posted') : one.sent ? say(`sent.${one.sent}.short`) : this.#room.sends ? say('sent.not.short') : '']
   }
 
   /** Another of the participant's own. */
@@ -1187,6 +1223,14 @@ export class JournalPages {
       void this.#begin(one.entry).then(() => { if (this.#root.isConnected) this.#go(LEAF_PAGE, true) })
     }
     this.#off(acts, one, this.#act(say('change'), change, true))
+    if (this.#sending && !one.posted && (!one.sent || one.sent === 'changed')) {
+      const end = endNode()
+      end.append(endPress(say('send.this'), () => {
+        void this.#begin(one.entry).then(() => { if (this.#root.isConnected) { this.#go(LEAF_PAGE, true); this.#sending!.ask() } })
+      }, true))
+      this.#ends.set(`mine/${one.entry.join('/')}`, end)
+      this.#ending()
+    }
     this.#whole(node, one.title, () => this.#room.entries!.read(one.entry), [this.#note(this.#where(one)), acts], this.#where(one))
   }
 
@@ -1283,6 +1327,15 @@ export class JournalPages {
     read.append(make('p', 'invite', say(state === 'busy' ? 'waiting.busy' : state === 'unreached' ? 'unreached' : this.#show === 'all' ? 'all.none' : 'entries.none')))
     if (state === 'unreached') read.append(this.#act(say('again'), () => { this.#asked = null; this.#others = null; this.#lay(); this.#ask() }))
     node.append(this.#scroll(read))
+    if (state === 'none') { this.#adds(`${LEAF_LAST}/${this.#show}/none`); this.#ending() }
+  }
+
+  /** Where entries are read and one can be added and sent, adding one is what the row is for. */
+  #adds(leaf: string): void {
+    if (!this.#sending || !this.#lists || this.#ends.has(leaf)) return
+    const end = endNode()
+    end.append(endPress(say('start.new'), () => this.#another(), true))
+    this.#ends.set(leaf, end)
   }
 
   /** The scroll an entry is written on: torn down both sides, a roller at its head and its foot. */
@@ -1293,44 +1346,34 @@ export class JournalPages {
     return sheet
   }
 
-  /** Under the entry: send it to the site it was written on, and where it stands there. */
-  #sending(sends: PagesSends): { readonly node: HTMLElement; look(): void } {
-    const node = make('div', 'send', undefined, { 'aria-live': 'polite' })
-    node.addEventListener('click', event => event.stopPropagation())
-    // While it asks or sends, a change on the page does not redraw it.
-    let busy = false, looked = 0
-    const look = (): void => {
-      if (busy) return
-      const mine = ++looked
-      void sends.at().catch(() => null).then(at => {
-        if (!this.#root.isConnected || busy || mine !== looked) return
-        if (!at) { node.replaceChildren(); return }
-        const { host, standing } = at
-        node.replaceChildren(
-          ...(standing ? [make('p', '', say(`sent.${standing}`, { host }))] : []),
-          ...(standing === 'waiting' || standing === 'seen' ? [] : [
-            press('press', standing ? say('send.again') : say('send', { host }), () => ask(host), { 'data-main': '' })]))
-      })
-    }
-    const again = (): void => { busy = false; look() }
-    const ask = (host: string): void => {
-      busy = true
-      const yes = press('press', say('send.yes'), () => { void go(host) }, { 'data-main': '' })
-      node.replaceChildren(
-        make('p', '', say('send.ask', { host })),
-        ...(this.#room.kept?.().pictures.sigs.length ? [make('p', '', say('send.pictures'))] : []),
-        yes, press('press', say('send.no'), again))
-      yes.focus()
-      yes.scrollIntoView?.({ block: 'nearest' })
-    }
-    const go = async (host: string): Promise<void> => {
-      node.replaceChildren(make('p', '', say('send.going')))
-      const came = await sends.send().catch(() => 'unreached' as const)
+  /** The end of the page being written: send it to the site it was written on, and where it stands there. */
+  #sendsPage(sends: PagesSends): PageEnd {
+    return pageEnd({
+      sends,
+      here: () => this.#root.isConnected,
+      pictures: () => !!this.#room.kept?.().pictures.sigs.length,
+      lacks: () => {
+        const thing = this.#lacking()
+        return thing && { called: thing.called, open: () => this.#room.open(thing.name) }
+      },
+      sent: () => { void this.#list() },
+      another: this.#room.entries ? () => this.#another() : undefined,
+    })
+  }
+
+  /** The first thing the page needs before it can be sent. */
+  #lacking(): PagesThing | null {
+    const lacks = this.#room.lacks?.() ?? []
+    return this.#room.things().find(one => lacks.includes(one.name)) ?? null
+  }
+
+  /** A new entry, begun where the participant last added one. */
+  #another(): void {
+    void this.#begin().then(() => {
       if (!this.#root.isConnected) return
-      if (came === 'sent') { again(); void this.#list(); return }
-      node.replaceChildren(make('p', '', say(`send.${came}`, { host })), press('press', say('send.back'), again))
-    }
-    return { node, look }
+      this.#stick({}, LEAF_ADD)
+      if (this.#standing.add === 'chat') this.#chatAsks?.()
+    })
   }
 
   /** A line of the page that is one thing's: a press opens it. */
@@ -1410,6 +1453,9 @@ export class JournalPages {
     const waiting = this.#room.waiting!
     const here = (): boolean => view.isConnected
     view.classList.add(`${C}-entries`)
+    const end = endNode()
+    this.#ends.set(LEAF_WAITING, end)
+    this.#ending()
 
     /** A press that is asked about first, then done: `ask` says all it does. */
     const asked = (into: HTMLElement, ask: string, yes: string, act: () => Promise<PagesDone>, back: () => void): void => {
@@ -1429,7 +1475,7 @@ export class JournalPages {
     const read = (one: PagesWaitingEntry): void => {
       this.#tell(view, one, one.title, this.#day(one.when))
       const page = make('article', 'read')
-      const acts = make('div', 'send', undefined, { 'aria-live': 'polite' })
+      const acts = end
       const all = press('press', say('waiting.all'), list)
       const off = async (): Promise<void> => {
         acts.replaceChildren(make('p', '', say('waiting.busy')))
@@ -1445,7 +1491,7 @@ export class JournalPages {
         acts.replaceChildren(make('p', '', say('waiting.publishing')))
         const done = await waiting.publish(one).catch((): PagesDone => ({ ok: false, reason: '' }))
         if (!here()) return
-        if (done.ok) acts.replaceChildren(make('p', '', say('waiting.published')), all)
+        if (done.ok) acts.replaceChildren(make('p', '', say('waiting.published'), { 'data-done': '' }), all)
         else failed(done)
       }
       const failed = (done: Extract<PagesDone, { ok: false }>): void => {
@@ -1457,13 +1503,14 @@ export class JournalPages {
           press('press', say('waiting.decline'), () => { void off() }), all)
       }
       offer()
-      page.append(make('p', 'note', this.#day(one.when)), ...this.#lines(pageLines(one.words, this.#room.things()), true), ...this.#marks(one, true), acts)
+      page.append(make('p', 'note', this.#day(one.when)), ...this.#lines(pageLines(one.words, this.#room.things()), true), ...this.#marks(one, true))
       view.replaceChildren(this.#scroll(page))
       view.scrollTop = 0
     }
 
     const list = (): void => {
       this.#tell(view, null)
+      end.replaceChildren()
       view.replaceChildren(make('p', 'note', say('waiting.busy')))
       void waiting.read().catch(() => null).then(now => {
         if (!here()) return
@@ -1474,10 +1521,11 @@ export class JournalPages {
         const { state, page, entries, closed } = now
         if (state === 'unpublished') { view.replaceChildren(make('p', 'invite', say('waiting.unpublished'))); return }
         const site = page.replace(/^https?:\/\//, ''), until = this.#day(now.until)
-        const foot = make('div', 'send')
+        const foot = end
         const stand = (): void => {
           if (state === 'open') {
-            foot.replaceChildren(make('p', '', say('waiting.open', { page: site, until })),
+            foot.replaceChildren(endLine(say('waiting.open', { page: site, until })),
+              linkPress(say('waiting.invite'), say('waiting.invited'), page, say('waiting.title'), true),
               press('press', say('waiting.stop'), () => asked(foot, say('waiting.stop.ask', { page: site }), say('waiting.stop'), () => waiting.stop(), stand)))
           } else if (state === 'closed' && entries.length) foot.replaceChildren(make('p', '', say('waiting.first')))
           else {
@@ -1495,7 +1543,7 @@ export class JournalPages {
         })
         view.replaceChildren(
           ...(rows.length ? rows : [make('p', 'invite', say(state === 'open' ? 'waiting.none' : 'waiting.off', { page: site }))]),
-          ...(closed ? [make('p', 'note', say('waiting.closed', { count: closed }))] : []), foot)
+          ...(closed ? [make('p', 'note', say('waiting.closed', { count: closed }))] : []))
       })
     }
     list()
@@ -1539,12 +1587,20 @@ export class JournalPages {
           ask(); paint()
         })
       }
+      const ways: readonly (readonly [string, () => void, boolean?])[] = [
+        [say('start.new'), () => go(true), true],
+        ...(blank ? [] : [[say('start.on', { title: this.#title() || say('untitled') }), () => go(false)] as const]),
+        [say('start.app'), () => this.#stick({ add: 'app' }, LEAF_ADD)],
+      ]
+      // Where an entry is sent, beginning one stands on the row it is finished on.
+      const end = this.#sending ? endNode() : null
+      end?.append(...ways.map(([text, act, main]) => endPress(text, act, main)))
+      if (end) this.#ends.set(LEAF_ADD, end)
       answers.replaceChildren(
         make('p', '', say('start')),
-        this.#act(say('start.new'), () => go(true), true),
-        ...(blank ? [] : [this.#act(say('start.on', { title: this.#title() || say('untitled') }), () => go(false))]),
-        this.#act(say('start.app'), () => this.#stick({ add: 'app' }, LEAF_ADD)),
+        ...(end ? [] : ways.map(([text, act, main]) => this.#act(text, act, main))),
         make('p', '', say('start.swipe', { mine: say('entries'), all: say('all') })))
+      this.#ending()
     }
 
     /** The answers to what is asked now. */
@@ -1552,9 +1608,10 @@ export class JournalPages {
       const thing = this.#about
       this.#unface()
       const read = this.#act(say('chat.read'), () => this.#go(this.#nodes.has(LEAF_PAGE) || !this.#blank() ? LEAF_PAGE : LEAF_ADD))
-      if (!thing) { answers.replaceChildren(read, this.#act(say('start.new'), () => { void this.#begin().then(() => { this.#asking = true; ask(); paint() }) })); return }
+      if (!thing) { answers.replaceChildren(read, ...(this.#sending ? [] : [this.#act(say('start.new'), () => this.#another())])); return }
+      const needed = this.#lacking()?.name === thing.name && this.#passed.has(thing.name)
       const skip = this.#act(say('chat.skip'), () => { this.#passed.add(thing.name); ask(); paint() })
-      const last = [...(thing.own ? [this.#act(say('wheel'), () => this.#room.open(thing.name))] : []), skip, ...(this.#blank() ? [] : [read])]
+      const last = [...(thing.own ? [this.#act(say('wheel'), () => this.#room.open(thing.name))] : []), ...(needed ? [] : [skip]), ...(this.#blank() ? [] : [read])]
       for (const one of last) one.dataset['quiet'] = ''
       answers.replaceChildren(...last)
       if (thing.own) return
@@ -1586,9 +1643,13 @@ export class JournalPages {
     const ask = (ready = ''): void => {
       const things = tells()
       const next = interviewNext(this.#room.words(), things, this.#passed)
-      this.#about = things.find(one => one.name === next?.name) ?? null
-      journal(this.#about ? ready || pagesQuestion(this.#about.name, this.#about.called) : say('chat.end'))
+      // Passed over, a part the page cannot go without is asked for once more: there would be nothing to send.
+      this.#about = things.find(one => one.name === next?.name) ?? this.#lacking()
+      const needs = !next && this.#about ? say('chat.needs') + '\n' : ''
+      const end = say('chat.end')
+      journal(this.#about ? needs + (ready || pagesQuestion(this.#about.name, this.#about.called)) : this.#said.some(one => one.text === end) ? say('chat.added') : end)
       offer()
+      this.#ending()
     }
 
     /** Typed words with no model to read them: the answer to what was asked, else part of the story. */
@@ -1639,6 +1700,7 @@ export class JournalPages {
     })
     const draw = (): void => { if (this.#ready && !this.#asking) { start(); paint() } }
     this.#chatDrawn = draw
+    this.#chatAsks = () => { this.#asking = true; ask(); paint() }
     return draw
   }
 }
