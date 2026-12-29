@@ -747,7 +747,6 @@ export class JournalPages {
       .map(one => ({ when: one.when, row: { title: one.title, by: one.by, mine: !!one.mine, posted: true, sig: one.sig }, leaf: { key: `all/${one.sig}`, fill: (node: HTMLElement) => this.#other(node, one) } })) : []
     const laid = [...mine, ...others].sort((a, b) => b.when - a.when)
     out.push(...laid.map(one => one.leaf))
-    if (index) this.#adds(LEAF_INDEX)
     // Something is always there to swipe to, and what did not answer is said.
     const entries = out.some(one => one.key !== LEAF_ADD && one.key !== LEAF_GONE)
     const waits = show === 'all' ? !this.#others : this.#lists && !this.#mine
@@ -875,11 +874,11 @@ export class JournalPages {
     this.#ending()
   }
 
-  /** What finishes the leaf in sight stands on the row over the bar. While the chat is asking, nothing is finished yet. */
+  /** What finishes the leaf in sight stands on the row over the bar. How to begin is said in the chat, never here, and while it is asking nothing is finished yet. */
   #ending(): void {
     const adding = this.#now === LEAF_ADD
     const chat = adding && this.#standing.add === 'chat'
-    const node = chat && !this.#asking ? this.#ends.get(LEAF_ADD) : chat && this.#about ? undefined : this.#ends.get(adding ? LEAF_PAGE : this.#now)
+    const node = chat && (!this.#asking || this.#about) ? undefined : this.#ends.get(adding ? LEAF_PAGE : this.#now)
     if (this.#finish.firstChild !== (node ?? null)) this.#finish.replaceChildren(...(node ? [node] : []))
   }
 
@@ -1783,16 +1782,8 @@ export class JournalPages {
     read.dataset['still'] = ''
     read.append(make('p', 'invite', say(state === 'busy' ? 'waiting.busy' : state === 'unreached' ? 'unreached' : this.#show === 'all' ? 'all.none' : 'entries.none')))
     if (state === 'unreached') read.append(this.#act(say('again'), () => { this.#asked = null; this.#others = null; this.#lay(); this.#ask() }))
+    if (state === 'none' && this.#sending && this.#lists) read.append(this.#act(say('start.new'), () => this.#another()))
     node.append(this.#scroll(read))
-    if (state === 'none') { this.#adds(`${LEAF_LAST}/${this.#show}/none`); this.#ending() }
-  }
-
-  /** Where entries are read and one can be added and sent, adding one is what the row is for. */
-  #adds(leaf: string): void {
-    if (!this.#sending || !this.#lists || this.#ends.has(leaf)) return
-    const end = endNode()
-    end.append(endPress(say('start.new'), () => this.#another(), true))
-    this.#ends.set(leaf, end)
   }
 
   /** The scroll an entry is written on: torn down both sides, a roller at its head and its foot. */
@@ -2051,13 +2042,9 @@ export class JournalPages {
         ...(blank ? [] : [[say('start.on', { title: this.#title() || say('untitled') }), () => go(false)] as const]),
         [say('start.app'), () => this.#stick({ add: 'app' }, LEAF_ADD)],
       ]
-      // Where an entry is sent, beginning one stands on the row it is finished on.
-      const end = this.#sending ? endNode() : null
-      end?.append(...ways.map(([text, act, main]) => endPress(text, act, main)))
-      if (end) this.#ends.set(LEAF_ADD, end)
       answers.replaceChildren(
         make('p', '', say('start')),
-        ...(end ? [] : ways.map(([text, act, main]) => this.#act(text, act, main))),
+        ...ways.map(([text, act, main]) => this.#act(text, act, main)),
         make('p', '', say('start.swipe', { mine: say('entries'), all: say('all') })))
       this.#ending()
     }

@@ -566,7 +566,8 @@ describe('the row a page is finished on', () => {
     pages = new JournalPages({ ...at, sends: { at: async () => null, send: async () => 'sent' as const } })
     await settle()
     expect(q('finish')!.nextElementSibling).toBe(q('foot'))
-    expect(finish(), 'how to begin, before anything').toEqual(['Add a new journal entry', 'Use the app instead'])
+    expect(finish(), 'how to begin is a line in the chat, not a button here').toEqual([])
+    expect([...q('said')!.querySelectorAll('button')].map(one => one.textContent)).toEqual(['Add a new journal entry', 'Use the app instead'])
     tab('app'); await settle()
     expect(finish()).toEqual([])
   })
@@ -587,7 +588,7 @@ describe('the row a page is finished on', () => {
     const at = room()
     const things = [thing('cigar', 'Cigar', [], { names: true }), thing('strength', 'Strength', [])]
     pages = new JournalPages(Object.assign(at, { things: () => things, sends: sends() }))
-    await settle(); q('finish')!.querySelector('button')!.click(); await settle()
+    await settle(); line('Add a new journal entry').click(); await settle()
     const box = q('tell')!.querySelector('textarea')!
     const say = async (text: string): Promise<void> => { box.value = text; q('tell')!.dispatchEvent(new Event('submit', { cancelable: true })); await settle() }
     await say('Robusto One')
@@ -605,7 +606,7 @@ describe('the row a page is finished on', () => {
     const at = room()
     const things = [thing('cigar', 'Cigar', [], { names: true }), thing('strength', 'Strength', [])]
     pages = new JournalPages(Object.assign(at, { things: () => things, sends: sends(), lacks: () => at.said && !at.said.includes('Strength') ? ['strength'] : [] }))
-    await settle(); q('finish')!.querySelector('button')!.click(); await settle()
+    await settle(); line('Add a new journal entry').click(); await settle()
     const box = q('tell')!.querySelector('textarea')!
     box.value = 'Robusto One'; q('tell')!.dispatchEvent(new Event('submit', { cancelable: true })); await settle()
     line('Skip').click(); await settle()
@@ -649,8 +650,8 @@ describe('the row a page is finished on', () => {
     pages = new JournalPages(Object.assign(at, { sends: { at: async () => null, send: async () => 'sent' as const } }))
     await settle(); tab('all'); await settle()
     expect(shown().dataset['leaf']).toBe('last')
-    expect(finish()).toEqual(['Add a new journal entry'])
-    q('finish')!.querySelector('button')!.click(); await settle()
+    expect(finish()).toEqual([])
+    ;[...shown().querySelectorAll('button')].find(one => one.textContent === 'Add a new journal entry')!.click(); await settle()
     expect(shown().dataset['leaf']).toBe('add')
     expect(q('log')!.textContent).toContain('Which cigar was it?')
   })
