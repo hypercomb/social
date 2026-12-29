@@ -525,3 +525,135 @@ describe('the band, at a place of the smoke (the timeline)', () => {
     expect(burns.stage.faced).toEqual(plain.stage.faced)
   })
 })
+
+// ── under what the screen opens over the viewport (the bar's cover) ───────
+
+describe('the band, while the screen has something of its own over the viewport', () => {
+  /** The band as it is laid: where it hangs, everything said on it but whether it is seen, and its box. */
+  const laid = (node: HTMLElement): unknown => ({
+    parent: node.parentElement,
+    before: node.previousElementSibling,
+    said: [...node.attributes].filter(one => one.name !== 'style').map(one => `${one.name}=${one.value}`),
+    box: node.style.cssText.replace(/\s*visibility:\s*hidden;?/, '').trim(),
+  })
+  /** The stage is also asked how densely to draw: each time it is, the band was laid. */
+  const dense = (stage: PagesSmokeStage): unknown[] => {
+    const asked: unknown[] = []
+    stage.sharp = most => { asked.push(most) }
+    return asked
+  }
+
+  it('is out of sight as it lies: nothing taken out, nothing laid or faced again, and what stands in it rests', async () => {
+    const { smoke, stage, leaves, place } = through(); await settle()
+    const node = smoke.node
+    const sharps = dense(stage)
+    const way = smoke.through(() => place)
+    way.show(viewOf(shownOf('wrapper')))
+    expect([node.style.visibility, stage.resting]).toEqual(['', false])
+    const was = laid(node), faced = stage.faced.length, asked = sharps.length, held = leaves.querySelector(`.${THROUGH_HELD}`)
+    expect(faced).toBeGreaterThan(0)
+
+    way.show(viewOf(shownOf('wrapper'), { covered: true }))
+    expect(node.style.visibility).toBe('hidden')
+    expect(node.isConnected, 'never unmounted').toBe(true)
+    expect(smoke.seen).toBe(true)
+    expect(laid(node)).toEqual(was)
+    expect(leaves.querySelector(`.${THROUGH_HELD}`), 'its room among the pages is the same holder').toBe(held)
+    expect(document.querySelectorAll('.hc-journal-pages-smoke')).toHaveLength(1)
+    expect(stage.faced, 'nothing is faced again').toHaveLength(faced)
+    expect(sharps, 'nothing is laid again').toHaveLength(asked)
+    expect(stage.disposed).toBe(0)
+    expect(stage.resting, 'it draws nothing unseen').toBe(true)
+    // Looked at again while it is covered (the band follows how its cigar lies): still nothing.
+    smoke.refit(); way.show(viewOf(shownOf('wrapper'), { covered: true }))
+    vi.useFakeTimers()
+    try { await vi.advanceTimersByTimeAsync(1200) } finally { vi.useRealTimers() }
+    expect([node.style.visibility, stage.faced.length, sharps.length, stage.resting]).toEqual(['hidden', faced, asked, true])
+    expect(laid(node)).toEqual(was)
+  })
+
+  it('is back at once when a view without it is handed, standing as it stood', async () => {
+    const { smoke, stage, place } = through(); await settle()
+    const node = smoke.node
+    const sharps = dense(stage)
+    const way = smoke.through(() => place)
+    way.show(viewOf(shownOf('wrapper')))
+    const was = laid(node), style = node.style.cssText, faced = stage.faced.length, asked = sharps.length
+    way.show(viewOf(shownOf('wrapper'), { covered: true }))
+    way.show(viewOf(shownOf('wrapper')))
+    // In the same turn: no frame, no timer.
+    expect(node.style.visibility).toBe('')
+    expect(node.style.cssText, 'nothing of the cover is left on it').toBe(style)
+    expect(laid(node)).toEqual(was)
+    expect(stage.resting).toBe(false)
+    expect([stage.faced.length, sharps.length], 'nothing is laid or faced again to bring it back').toEqual([faced, asked])
+    // Covered and uncovered any number of times, it is the same band asked the same nothing.
+    for (let turn = 0; turn < 3; turn++) { way.show(viewOf(shownOf('wrapper'), { covered: true })); way.show(viewOf(shownOf('wrapper'))) }
+    expect([node.style.visibility, stage.resting, stage.faced.length, sharps.length]).toEqual(['', false, faced, asked])
+  })
+
+  it('at rest is handed, laid and faced exactly as it always was: a view that never says it leaves nothing on the band', async () => {
+    const plain = through(); await settle()
+    const covers = through(); await settle()
+    const ways = [plain, covers].map(one => one.smoke.through(() => one.place))
+    for (const one of [plain, covers]) one.stage.faced.length = 0
+    const steps: readonly ThroughView[] = [viewOf(), viewOf(shownOf('wrapper')), viewOf(null, { place: { t: 0.5, burnt: 0.2, settled: true } }), viewOf()]
+    for (const step of steps) {
+      ways[0]!.show(step)
+      // The same steps, each covered and uncovered on its way.
+      ways[1]!.show(step); ways[1]!.show({ ...step, covered: true }); ways[1]!.show(step)
+      expect(plain.smoke.node.style.visibility).toBe('')
+      expect(covers.smoke.node.style.cssText).toBe(plain.smoke.node.style.cssText)
+    }
+    expect(covers.stage.faced).toEqual(plain.stage.faced)
+    expect([plain.stage.resting, covers.stage.resting]).toEqual([false, false])
+  })
+
+  it('takes in what the screen says under the cover, so it is right when the cover goes', async () => {
+    const { smoke, stage, place } = through(); await settle()
+    const way = smoke.through(() => place)
+    way.show(viewOf())
+    way.show(viewOf(null, { covered: true }))
+    const faced = stage.faced.length
+    way.show(viewOf(shownOf('wrapper'), { covered: true }))
+    expect(stage.faced).toHaveLength(faced + 1)
+    expect(smoke.node.style.visibility).toBe('hidden')
+    way.show(viewOf(shownOf('wrapper')))
+    expect(stage.faced, 'already turned to it').toHaveLength(faced + 1)
+    expect(smoke.node.style.visibility).toBe('')
+  })
+
+  it('covered from the first view it is handed, it is laid on the box out of sight; and a stage made under the cover rests until it goes', async () => {
+    let come: (made: PagesSmokeMade) => void = () => {}
+    const late = new Facing()
+    const { smoke, place } = through(() => LIES, () => new Promise(done => { come = done })); await settle()
+    const way = smoke.through(() => place)
+    way.show(viewOf(null, { covered: true }))
+    expect(smoke.seen).toBe(true)
+    expect([smoke.node.parentElement === place, smoke.node.style.visibility, smoke.node.style.width]).toEqual([true, 'hidden', '390px'])
+    come({ stage: late, name: 'cigar', called: 'a lit cigar', lies: () => LIES })
+    await settle()
+    expect(late.resting).toBe(true)
+    way.show(viewOf())
+    expect([smoke.node.style.visibility, late.resting]).toEqual(['', false])
+  })
+
+  it('goes with the screen: put back among the pages the band is seen, and a cover said after is nobody\u2019s', async () => {
+    const { smoke, stage, leaves, place } = through(); await settle()
+    const node = smoke.node
+    const among = node.style.cssText
+    const way = smoke.through(() => place)
+    way.show(viewOf(shownOf('wrapper'), { covered: true }))
+    expect(node.style.visibility).toBe('hidden')
+    way.show(null)
+    expect([smoke.seen, node.parentElement === leaves, node.style.visibility, stage.resting]).toEqual([false, true, '', false])
+    expect(node.style.cssText, 'as it was among the pages before the screen').toBe(among)
+    // Taken down while covered, nothing is left behind either.
+    way.show(viewOf(null, { covered: true }))
+    smoke.drop()
+    expect(stage.disposed).toBe(1)
+    expect(leaves.querySelector(`.${THROUGH_HELD}`)).toBeNull()
+    way.show(viewOf(null, { covered: true }))
+    expect(node.isConnected).toBe(false)
+  })
+})

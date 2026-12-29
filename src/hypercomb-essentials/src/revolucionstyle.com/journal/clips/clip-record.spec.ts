@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import {
   CLIP_RECORD_KEY, CLIP_RECORD_LIMITS, CLIP_REFUSAL_CODES,
-  clipRecordBytes, clipSignatures, isClipType, isVideoClip, makeClipRecord, parseClipRecord,
+  clipRecordBytes, clipSignatures, isClipType, isPictureClip, isVideoClip, makeClipRecord, parseClipRecord,
   type ClipRecordDocument,
 } from './clip-record.js'
 import LIMITS from './clips.json'
@@ -20,6 +20,9 @@ const video: ClipRecordDocument = { type: 'video/mp4', seconds: 24, bytes: 3_817
 const voice: ClipRecordDocument = { type: 'audio/mp4', seconds: 95, bytes: 760_000, media: MEDIA }
 const VIDEO = `{"journal-clip":1,"type":"video/mp4","seconds":24,"bytes":3817204,"media":"${MEDIA}","still":"${STILL}"}`
 const VOICE = `{"journal-clip":1,"type":"audio/mp4","seconds":95,"bytes":760000,"media":"${MEDIA}"}`
+// A picture at a moment (D-63): no length, and its still is its small copy.
+const picture: ClipRecordDocument = { type: 'image/webp', bytes: 412_733, media: MEDIA, still: STILL }
+const PICTURE = `{"journal-clip":1,"type":"image/webp","bytes":412733,"media":"${MEDIA}","still":"${STILL}"}`
 
 const code = async (said: string | Uint8Array, expected?: string): Promise<string> => {
   const read = await parseClipRecord(typeof said === 'string' ? utf8(said) : said, expected)
@@ -59,7 +62,77 @@ describe('a clip record', () => {
 
   it('takes any video or audio type as written, with no list of codecs', () => {
     for (const type of ['video/mp4', 'video/quicktime', 'video/webm', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/x-m4a', 'audio/vnd.wave']) expect(isClipType(type)).toBe(true)
-    for (const type of ['image/jpeg', 'video/', 'Video/mp4', 'video/mp4; codecs=avc1', 'video/mp 4', `audio/${'a'.repeat(41)}`, 'text/html', '', 7, null]) expect(isClipType(type)).toBe(false)
+    // A picture is a clip as well, by its type as written: no list of picture formats either.
+    for (const type of ['image/jpeg', 'image/webp', 'image/png']) expect(isClipType(type)).toBe(true)
+    for (const type of [
+      'video/', 'Video/mp4', 'Image/png', 'image/', 'video/mp4; codecs=avc1', 'image/png; q=1', 'video/mp 4', 'image/p ng',
+      `audio/${'a'.repeat(41)}`, `image/${'a'.repeat(41)}`, 'text/html', '', 7, null,
+    ]) expect(isClipType(type)).toBe(false)
+    expect(isClipType(`image/${'a'.repeat(40)}`)).toBe(true)
+  })
+
+  it('a picture\'s record says no length, and its still is its small copy', async () => {
+    expect(text(clipRecordBytes(picture))).toBe(PICTURE)
+    const record = await makeClipRecord(picture)
+    if (!record.ok) throw new Error(record.refusal.code)
+    expect(text(record.bytes)).toBe(PICTURE)
+    expect(record.sig).toBe(sha256(PICTURE))
+    expect(record.record).toEqual({ ...picture, sig: sha256(PICTURE) })
+    expect('seconds' in record.record).toBe(false)
+    expect(Object.keys(record.record)).toEqual(['type', 'bytes', 'media', 'still', 'sig'])
+
+    const read = await parseClipRecord(utf8(PICTURE), sha256(PICTURE))
+    if (!read.ok) throw new Error(read.refusal.code)
+    expect(read.record).toEqual({ ...picture, sig: sha256(PICTURE) })
+    expect('seconds' in read.record).toBe(false)
+    // A record read may be made again as the same record.
+    const again = await makeClipRecord(read.record)
+    expect(again.ok && again.sig).toBe(sha256(PICTURE))
+
+    expect(isPictureClip(picture)).toBe(true)
+    expect(isVideoClip(picture)).toBe(false)
+    expect(isPictureClip(video)).toBe(false)
+    expect(isPictureClip(voice)).toBe(false)
+    expect(clipSignatures(picture)).toEqual([MEDIA, STILL])
+
+    // With no small copy (a picture no larger than one), the record is the type, the size and the media.
+    const bare = `{"journal-clip":1,"type":"image/jpeg","bytes":9000,"media":"${MEDIA}"}`
+    const small = await makeClipRecord({ type: 'image/jpeg', bytes: 9000, media: MEDIA })
+    expect(small.ok && text(small.bytes)).toBe(bare)
+    expect(small.ok && small.sig).toBe(sha256(bare))
+    expect(await code(bare, sha256(bare))).toBe('ok')
+  })
+
+  it('a video\'s and a voice note\'s records are spelled as they always were', async () => {
+    // Written out here, never taken from `clipRecordBytes`: these records are signed and published
+    // already, so their bytes, and the names an entry holds them by, must not move.
+    const spelled: readonly (readonly [ClipRecordDocument, string, string])[] = [
+      [
+        { type: 'video/mp4', seconds: 24, bytes: 3_817_204, media: 'a'.repeat(64), still: 'b'.repeat(64) },
+        '{"journal-clip":1,"type":"video/mp4","seconds":24,"bytes":3817204,"media":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","still":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}',
+        'c78c36663c3e5498880654bd19812e3c87dbde7dfa1f83b3d50c3da3d69e7b3e',
+      ],
+      [
+        { type: 'video/quicktime', seconds: 600, bytes: 104_857_600, media: 'a'.repeat(64) },
+        '{"journal-clip":1,"type":"video/quicktime","seconds":600,"bytes":104857600,"media":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}',
+        'b1ce06a1d4b935145665efcc4abb9918a31a833870d9711215586facbdca4f64',
+      ],
+      [
+        { type: 'audio/mp4', seconds: 95, bytes: 760_000, media: 'a'.repeat(64) },
+        '{"journal-clip":1,"type":"audio/mp4","seconds":95,"bytes":760000,"media":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}',
+        '5ed2ed281a5f216294a74e0532bfc21d639d5c0fcda00e388db03572710f3368',
+      ],
+    ]
+    for (const [doc, bytes, sig] of spelled) {
+      expect(sha256(bytes)).toBe(sig)
+      expect(text(clipRecordBytes(doc))).toBe(bytes)
+      const record = await makeClipRecord(doc)
+      if (!record.ok) throw new Error(record.refusal.code)
+      expect(text(record.bytes)).toBe(bytes)
+      expect(record.sig).toBe(sig)
+      const read = await parseClipRecord(utf8(bytes), sig)
+      expect(read.ok && read.record).toEqual({ ...doc, sig })
+    }
   })
 
   it('admits media up to 100 MiB and ten minutes; what is kept today is less, and is data', async () => {
@@ -105,8 +178,25 @@ describe('a clip record: every refusal', () => {
   })
 
   it('a type that is no media type', async () => {
-    for (const type of ['image/jpeg', 'video/mp4; codecs=avc1', 'VIDEO/MP4', '', 7]) expect(await code(said({ type }))).toBe('type')
+    // A picture's type is a media type now; what is refused is everything that is not video, audio or image as written.
+    for (const type of ['video/mp4; codecs=avc1', 'VIDEO/MP4', 'IMAGE/PNG', 'image/', 'text/html', 'application/pdf', '', 7]) expect(await code(said({ type }))).toBe('type')
     expect(await made({ ...voice, type: 'application/octet-stream' })).toBe('type')
+    expect(await made({ ...picture, type: 'Image/webp' })).toBe('type')
+  })
+
+  it('a picture that says a length, and a video or a voice note that says none', async () => {
+    // A picture has no length: one that claims any is refused, never mended.
+    expect(await made({ ...picture, seconds: 3 })).toBe('seconds')
+    expect(await made({ ...picture, seconds: 0 })).toBe('seconds')
+    expect(await made({ ...picture, seconds: null })).toBe('seconds')
+    expect(await code(`{"journal-clip":1,"type":"image/webp","seconds":3,"bytes":412733,"media":"${MEDIA}","still":"${STILL}"}`)).toBe('seconds')
+    expect(await code(`{"journal-clip":1,"type":"image/jpeg","seconds":1,"bytes":10,"media":"${MEDIA}"}`)).toBe('seconds')
+    expect(await code(`{"journal-clip":1,"type":"image/jpeg","seconds":null,"bytes":10,"media":"${MEDIA}"}`)).toBe('seconds')
+    // A video and a voice note must say theirs.
+    expect(await made({ type: 'video/mp4', bytes: 10, media: MEDIA })).toBe('seconds')
+    expect(await made({ type: 'audio/mp4', bytes: 10, media: MEDIA })).toBe('seconds')
+    expect(await code(`{"journal-clip":1,"type":"video/mp4","bytes":10,"media":"${MEDIA}"}`)).toBe('seconds')
+    expect(await code(`{"journal-clip":1,"type":"audio/mp4","bytes":10,"media":"${MEDIA}"}`)).toBe('seconds')
   })
 
   it('a length that is not whole seconds from 1 to 600', async () => {
@@ -130,6 +220,15 @@ describe('a clip record: every refusal', () => {
     expect(await code(said({ type: 'audio/mpeg', still: STILL }))).toBe('still')
     expect(await code(said({ still: MEDIA }))).toBe('still')
     expect(await made({ ...voice, still: STILL })).toBe('still')
+  })
+
+  it('a picture whose small copy is the picture itself; a still on audio is refused as it was', async () => {
+    expect(await made({ ...picture, still: MEDIA })).toBe('still')
+    expect(await code(`{"journal-clip":1,"type":"image/webp","bytes":412733,"media":"${MEDIA}","still":"${MEDIA}"}`)).toBe('still')
+    expect(await code(`{"journal-clip":1,"type":"audio/mp4","seconds":95,"bytes":760000,"media":"${MEDIA}","still":"${STILL}"}`)).toBe('still')
+    expect(await made({ type: 'audio/mpeg', seconds: 3, bytes: 10, media: MEDIA, still: STILL })).toBe('still')
+    // The picture's own order of keys: a still before the media is another spelling.
+    expect(await code(`{"journal-clip":1,"type":"image/webp","bytes":412733,"still":"${STILL}","media":"${MEDIA}"}`)).toBe('spelling')
   })
 
   it('the right record spelled another way', async () => {

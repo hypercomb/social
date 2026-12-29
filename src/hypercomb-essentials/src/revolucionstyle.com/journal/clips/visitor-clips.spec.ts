@@ -237,6 +237,20 @@ describe('a visitor\'s entry that names a clip', () => {
     expect(atoms.reduce((size, atom) => size + atom.bytes.byteLength, 0)).toBeLessThan(64)
   })
 
+  it('`landed` writes the hold that waits at once, answers when its row is written, and lets go of nothing', async () => {
+    const clip = await record(7)
+    const entry = await write('one', 'A slow one.', { 'min-25': [clip] })
+    visitorEntries.hold(entry.route)
+    expect(entryPuts()).toHaveLength(0)
+    await visitorEntries.landed()
+    expect(db.rows('hc-journal-desk', 'entries').some(row => row['sig'] === entry.sig)).toBe(true)
+    expect(visitorEntries.failed).toBe(false)
+    expect(await visitorClips.has(clip)).toBe(true)
+    // With nothing waiting it answers at once, and writes nothing again.
+    await visitorEntries.landed()
+    expect(entryPuts()).toHaveLength(1)
+  })
+
   it('an edit writes no media again', async () => {
     const clip = await record(2)
     await hold(await write('one', 'A slow one.', { final: [clip] }))

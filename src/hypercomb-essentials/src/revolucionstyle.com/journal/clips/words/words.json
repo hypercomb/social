@@ -3,112 +3,112 @@
     "journal.entries.newer": "This one needs a newer version of the journal.",
     "journal.offer.left.one": "A video or voice note did not go with it. Publish again to send it.",
     "journal.offer.left.other": "{count} videos or voice notes did not go with them. Publish again to send them.",
-    "journal.offer.stayed.one": "A video or voice note stayed behind: it is too large to publish, or it is not on this device.",
-    "journal.offer.stayed.other": "{count} videos or voice notes stayed behind: they are too large to publish, or they are not on this device.",
+    "journal.offer.stayed.one": "A picture, video or voice note stayed behind: it is too large to publish, or it is not on this device.",
+    "journal.offer.stayed.other": "{count} pictures, videos or voice notes stayed behind: they are too large to publish, or they are not on this device.",
     "journal.sent.clip.room": "Videos and voice notes are not sent to a room. Everything else is."
   },
   "ja": {
     "journal.entries.newer": "この記録を開くには、新しいバージョンのジャーナルが必要です。",
     "journal.offer.left.one": "動画またはボイスメモが一緒に送られませんでした。もう一度公開すると送られます。",
     "journal.offer.left.other": "動画やボイスメモ {count} 件が一緒に送られませんでした。もう一度公開すると送られます。",
-    "journal.offer.stayed.one": "動画またはボイスメモが残りました。公開するには大きすぎるか、この端末にありません。",
-    "journal.offer.stayed.other": "動画やボイスメモ {count} 件が残りました。公開するには大きすぎるか、この端末にありません。",
+    "journal.offer.stayed.one": "写真、動画またはボイスメモが残りました。公開するには大きすぎるか、この端末にありません。",
+    "journal.offer.stayed.other": "写真や動画、ボイスメモ {count} 件が残りました。公開するには大きすぎるか、この端末にありません。",
     "journal.sent.clip.room": "動画とボイスメモはルームには送られません。それ以外はすべて送られます。"
   },
   "zh": {
     "journal.entries.newer": "这条记录需要更新版本的日志才能打开。",
     "journal.offer.left.one": "有一段视频或语音没有一起发出。再发布一次即可发送。",
     "journal.offer.left.other": "有 {count} 段视频或语音没有一起发出。再发布一次即可发送。",
-    "journal.offer.stayed.one": "有一段视频或语音留了下来：它太大，无法发布，或者不在这台设备上。",
-    "journal.offer.stayed.other": "有 {count} 段视频或语音留了下来：它们太大，无法发布，或者不在这台设备上。",
+    "journal.offer.stayed.one": "有一张图片、一段视频或语音留了下来：它太大，无法发布，或者不在这台设备上。",
+    "journal.offer.stayed.other": "有 {count} 个图片、视频或语音留了下来：它们太大，无法发布，或者不在这台设备上。",
     "journal.sent.clip.room": "视频和语音不会发送到房间，其余内容都会发送。"
   },
   "es": {
     "journal.entries.newer": "Esta necesita una versión más reciente del diario.",
     "journal.offer.left.one": "Un vídeo o una nota de voz no se envió con ella. Publica de nuevo para enviarlo.",
     "journal.offer.left.other": "{count} vídeos o notas de voz no se enviaron con ellas. Publica de nuevo para enviarlos.",
-    "journal.offer.stayed.one": "Un vídeo o una nota de voz se quedó atrás: es demasiado grande para publicarse o no está en este dispositivo.",
-    "journal.offer.stayed.other": "{count} vídeos o notas de voz se quedaron atrás: son demasiado grandes para publicarse o no están en este dispositivo.",
+    "journal.offer.stayed.one": "Una foto, un vídeo o una nota de voz se quedó atrás: es demasiado grande para publicarse o no está en este dispositivo.",
+    "journal.offer.stayed.other": "{count} fotos, vídeos o notas de voz se quedaron atrás: son demasiado grandes para publicarse o no están en este dispositivo.",
     "journal.sent.clip.room": "Los vídeos y las notas de voz no se envían a una sala. Todo lo demás sí."
   },
   "ar": {
     "journal.entries.newer": "هذا الإدخال يحتاج إلى إصدار أحدث من اليوميات.",
     "journal.offer.left.one": "لم يُرسَل معه مقطع فيديو أو ملاحظة صوتية. انشر مرة أخرى لإرساله.",
     "journal.offer.left.other": "لم تُرسَل معها {count} من مقاطع الفيديو أو الملاحظات الصوتية. انشر مرة أخرى لإرسالها.",
-    "journal.offer.stayed.one": "بقي مقطع فيديو أو ملاحظة صوتية دون إرسال: حجمه أكبر من أن يُنشَر، أو أنه ليس على هذا الجهاز.",
-    "journal.offer.stayed.other": "بقي {count} من مقاطع الفيديو أو الملاحظات الصوتية دون إرسال: حجمها أكبر من أن تُنشَر، أو أنها ليست على هذا الجهاز.",
+    "journal.offer.stayed.one": "بقيت صورة أو مقطع فيديو أو ملاحظة صوتية دون إرسال: حجمها أكبر من أن يُنشَر، أو أنها ليست على هذا الجهاز.",
+    "journal.offer.stayed.other": "بقي {count} من الصور أو مقاطع الفيديو أو الملاحظات الصوتية دون إرسال: حجمها أكبر من أن تُنشَر، أو أنها ليست على هذا الجهاز.",
     "journal.sent.clip.room": "لا تُرسَل مقاطع الفيديو والملاحظات الصوتية إلى الغرفة. كل ما عداها يُرسَل."
   },
   "pt": {
     "journal.entries.newer": "Esta entrada precisa de uma versão mais recente do diário.",
     "journal.offer.left.one": "Um vídeo ou uma nota de voz não foi junto. Publique de novo para enviar.",
     "journal.offer.left.other": "{count} vídeos ou notas de voz não foram junto. Publique de novo para enviar.",
-    "journal.offer.stayed.one": "Um vídeo ou uma nota de voz ficou para trás: é grande demais para publicar ou não está neste dispositivo.",
-    "journal.offer.stayed.other": "{count} vídeos ou notas de voz ficaram para trás: são grandes demais para publicar ou não estão neste dispositivo.",
+    "journal.offer.stayed.one": "Uma foto, um vídeo ou uma nota de voz ficou para trás: é grande demais para publicar ou não está neste dispositivo.",
+    "journal.offer.stayed.other": "{count} fotos, vídeos ou notas de voz ficaram para trás: são grandes demais para publicar ou não estão neste dispositivo.",
     "journal.sent.clip.room": "Vídeos e notas de voz não são enviados a uma sala. Todo o resto é."
   },
   "fr": {
     "journal.entries.newer": "Celle-ci demande une version plus récente du journal.",
     "journal.offer.left.one": "Une vidéo ou une note vocale n’est pas partie avec elle. Publiez de nouveau pour l’envoyer.",
     "journal.offer.left.other": "{count} vidéos ou notes vocales ne sont pas parties avec elles. Publiez de nouveau pour les envoyer.",
-    "journal.offer.stayed.one": "Une vidéo ou une note vocale est restée : elle est trop volumineuse pour être publiée, ou elle n’est pas sur cet appareil.",
-    "journal.offer.stayed.other": "{count} vidéos ou notes vocales sont restées : elles sont trop volumineuses pour être publiées, ou elles ne sont pas sur cet appareil.",
+    "journal.offer.stayed.one": "Une photo, une vidéo ou une note vocale est restée : elle est trop volumineuse pour être publiée, ou elle n’est pas sur cet appareil.",
+    "journal.offer.stayed.other": "{count} photos, vidéos ou notes vocales sont restées : elles sont trop volumineuses pour être publiées, ou elles ne sont pas sur cet appareil.",
     "journal.sent.clip.room": "Les vidéos et les notes vocales ne sont pas envoyées à une salle. Tout le reste l’est."
   },
   "de": {
     "journal.entries.newer": "Dieser Eintrag braucht eine neuere Version des Journals.",
     "journal.offer.left.one": "Ein Video oder eine Sprachnotiz ist nicht mitgegangen. Veröffentliche erneut, um es zu senden.",
     "journal.offer.left.other": "{count} Videos oder Sprachnotizen sind nicht mitgegangen. Veröffentliche erneut, um sie zu senden.",
-    "journal.offer.stayed.one": "Ein Video oder eine Sprachnotiz ist zurückgeblieben: zu groß zum Veröffentlichen oder nicht auf diesem Gerät.",
-    "journal.offer.stayed.other": "{count} Videos oder Sprachnotizen sind zurückgeblieben: zu groß zum Veröffentlichen oder nicht auf diesem Gerät.",
+    "journal.offer.stayed.one": "Ein Bild, ein Video oder eine Sprachnotiz ist zurückgeblieben: zu groß zum Veröffentlichen oder nicht auf diesem Gerät.",
+    "journal.offer.stayed.other": "{count} Bilder, Videos oder Sprachnotizen sind zurückgeblieben: zu groß zum Veröffentlichen oder nicht auf diesem Gerät.",
     "journal.sent.clip.room": "Videos und Sprachnotizen werden nicht an einen Raum gesendet. Alles andere schon."
   },
   "ko": {
     "journal.entries.newer": "이 기록을 보려면 더 새로운 버전의 저널이 필요합니다.",
     "journal.offer.left.one": "동영상이나 음성 메모 하나가 함께 전송되지 않았습니다. 다시 게시하면 전송됩니다.",
     "journal.offer.left.other": "동영상이나 음성 메모 {count}개가 함께 전송되지 않았습니다. 다시 게시하면 전송됩니다.",
-    "journal.offer.stayed.one": "동영상이나 음성 메모 하나가 남았습니다. 게시하기에 너무 크거나 이 기기에 없습니다.",
-    "journal.offer.stayed.other": "동영상이나 음성 메모 {count}개가 남았습니다. 게시하기에 너무 크거나 이 기기에 없습니다.",
+    "journal.offer.stayed.one": "사진, 동영상 또는 음성 메모 하나가 남았습니다. 게시하기에 너무 크거나 이 기기에 없습니다.",
+    "journal.offer.stayed.other": "사진, 동영상 또는 음성 메모 {count}개가 남았습니다. 게시하기에 너무 크거나 이 기기에 없습니다.",
     "journal.sent.clip.room": "동영상과 음성 메모는 방으로 전송되지 않습니다. 나머지는 모두 전송됩니다."
   },
   "ru": {
     "journal.entries.newer": "Для этой записи нужна более новая версия журнала.",
     "journal.offer.left.one": "Видео или голосовая заметка не отправились вместе с ней. Опубликуйте ещё раз, чтобы отправить.",
     "journal.offer.left.other": "Видео и голосовых заметок не отправилось: {count}. Опубликуйте ещё раз, чтобы отправить их.",
-    "journal.offer.stayed.one": "Видео или голосовая заметка остались: файл слишком велик для публикации или его нет на этом устройстве.",
-    "journal.offer.stayed.other": "Видео и голосовых заметок осталось: {count}. Они слишком велики для публикации или их нет на этом устройстве.",
+    "journal.offer.stayed.one": "Фото, видео или голосовая заметка остались: файл слишком велик для публикации или его нет на этом устройстве.",
+    "journal.offer.stayed.other": "Фото, видео и голосовых заметок осталось: {count}. Они слишком велики для публикации или их нет на этом устройстве.",
     "journal.sent.clip.room": "Видео и голосовые заметки в комнату не отправляются. Всё остальное отправляется."
   },
   "hi": {
     "journal.entries.newer": "इस प्रविष्टि के लिए जर्नल का नया संस्करण चाहिए।",
     "journal.offer.left.one": "एक वीडियो या वॉइस नोट इसके साथ नहीं गया। उसे भेजने के लिए फिर से प्रकाशित करें।",
     "journal.offer.left.other": "{count} वीडियो या वॉइस नोट इनके साथ नहीं गए। उन्हें भेजने के लिए फिर से प्रकाशित करें।",
-    "journal.offer.stayed.one": "एक वीडियो या वॉइस नोट पीछे रह गया: वह प्रकाशित करने के लिए बहुत बड़ा है, या इस डिवाइस पर नहीं है।",
-    "journal.offer.stayed.other": "{count} वीडियो या वॉइस नोट पीछे रह गए: वे प्रकाशित करने के लिए बहुत बड़े हैं, या इस डिवाइस पर नहीं हैं।",
+    "journal.offer.stayed.one": "एक तस्वीर, वीडियो या वॉइस नोट पीछे रह गया: वह प्रकाशित करने के लिए बहुत बड़ा है, या इस डिवाइस पर नहीं है।",
+    "journal.offer.stayed.other": "{count} तस्वीरें, वीडियो या वॉइस नोट पीछे रह गए: वे प्रकाशित करने के लिए बहुत बड़े हैं, या इस डिवाइस पर नहीं हैं।",
     "journal.sent.clip.room": "वीडियो और वॉइस नोट रूम में नहीं भेजे जाते। बाकी सब भेजा जाता है।"
   },
   "id": {
     "journal.entries.newer": "Entri ini memerlukan versi jurnal yang lebih baru.",
     "journal.offer.left.one": "Satu video atau catatan suara tidak ikut terkirim. Terbitkan lagi untuk mengirimnya.",
     "journal.offer.left.other": "{count} video atau catatan suara tidak ikut terkirim. Terbitkan lagi untuk mengirimnya.",
-    "journal.offer.stayed.one": "Satu video atau catatan suara tertinggal: terlalu besar untuk diterbitkan, atau tidak ada di perangkat ini.",
-    "journal.offer.stayed.other": "{count} video atau catatan suara tertinggal: terlalu besar untuk diterbitkan, atau tidak ada di perangkat ini.",
+    "journal.offer.stayed.one": "Satu foto, video, atau catatan suara tertinggal: terlalu besar untuk diterbitkan, atau tidak ada di perangkat ini.",
+    "journal.offer.stayed.other": "{count} foto, video, atau catatan suara tertinggal: terlalu besar untuk diterbitkan, atau tidak ada di perangkat ini.",
     "journal.sent.clip.room": "Video dan catatan suara tidak dikirim ke ruang. Yang lainnya dikirim."
   },
   "tr": {
     "journal.entries.newer": "Bu kayıt için günlüğün daha yeni bir sürümü gerekiyor.",
     "journal.offer.left.one": "Bir video ya da sesli not onunla birlikte gitmedi. Göndermek için yeniden yayımlayın.",
     "journal.offer.left.other": "{count} video ya da sesli not onlarla birlikte gitmedi. Göndermek için yeniden yayımlayın.",
-    "journal.offer.stayed.one": "Bir video ya da sesli not geride kaldı: yayımlanamayacak kadar büyük ya da bu cihazda değil.",
-    "journal.offer.stayed.other": "{count} video ya da sesli not geride kaldı: yayımlanamayacak kadar büyük ya da bu cihazda değil.",
+    "journal.offer.stayed.one": "Bir fotoğraf, video ya da sesli not geride kaldı: yayımlanamayacak kadar büyük ya da bu cihazda değil.",
+    "journal.offer.stayed.other": "{count} fotoğraf, video ya da sesli not geride kaldı: yayımlanamayacak kadar büyük ya da bu cihazda değil.",
     "journal.sent.clip.room": "Videolar ve sesli notlar odaya gönderilmez. Geri kalan her şey gönderilir."
   },
   "it": {
     "journal.entries.newer": "Questa richiede una versione più recente del diario.",
     "journal.offer.left.one": "Un video o una nota vocale non è stato inviato insieme. Pubblica di nuovo per inviarlo.",
     "journal.offer.left.other": "{count} video o note vocali non sono stati inviati insieme. Pubblica di nuovo per inviarli.",
-    "journal.offer.stayed.one": "Un video o una nota vocale è rimasto indietro: è troppo grande per essere pubblicato, oppure non è su questo dispositivo.",
-    "journal.offer.stayed.other": "{count} video o note vocali sono rimasti indietro: sono troppo grandi per essere pubblicati, oppure non sono su questo dispositivo.",
+    "journal.offer.stayed.one": "Una foto, un video o una nota vocale è rimasto indietro: è troppo grande per essere pubblicato, oppure non è su questo dispositivo.",
+    "journal.offer.stayed.other": "{count} foto, video o note vocali sono rimasti indietro: sono troppo grandi per essere pubblicati, oppure non sono su questo dispositivo.",
     "journal.sent.clip.room": "I video e le note vocali non vengono inviati a una stanza. Tutto il resto sì."
   }
 }

@@ -13,6 +13,7 @@ import { journeyOf } from './pages-journey.js'
 import { forgetStanding } from './pages-keep.js'
 import { pageLines, pageThirds } from './pages-model.js'
 import { BURNT_WORD, pointText } from '../../../journal/timeline/smoke-points.js'
+import { wav } from './clips/clips-media.selftest.js'
 import { toldAt } from './pages-told-at.js'
 import { toldOf } from './pages-told.js'
 import { pointOnlyLines, screenPointBlocks, screenTimeline } from './screen/screen-points.js'
@@ -511,5 +512,93 @@ describe('writing at a place of the smoke', () => {
     // The cigar's name is the whole smoke's, whatever place is in view.
     part('.hc-journal-screen-name, h1')?.click()
     expect(opened.filter(one => one.startsWith('cigar@'))).toEqual([])
+  })
+})
+
+// ── the entry's videos and voice notes, on the screen itself (D-55) ──────
+//
+// What is held here is that the mount and the real screen meet: a clip kept
+// under a place makes that point on the rail, the screen is handed each
+// clip's own element and keeps it across its draws, and the plus reaches the
+// clips' sheet, the screen waiting under it. The mount by itself is held in
+// pages-bar-mount.spec.ts, the bar in screen/journal-screen-bar.spec.ts.
+
+describe('an entry\u2019s clips, on the screen', () => {
+  const VOICE = 'b'.repeat(64)
+  const kept = (clips: () => Record<string, string[]>): Partial<PagesRoom> => ({
+    kept: () => ({ marks: null, pictures: { name: 'photo', sigs: [] }, said: new Set<string>(), clips: clips() }),
+    clips: {
+      read: async sig => ({ sig, type: 'audio/mp4', seconds: 42, bytes: 4, media: 'c'.repeat(64) }),
+      media: async () => null, still: async () => null, keep: async () => null,
+      keeps: async () => true, forget: () => {}, stays: 'hive',
+    },
+  })
+  const clipsShown = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.hc-journal-screen .hc-journal-clip')]
+
+  it('a voice note kept at 25 minutes alone makes that point: the rail steps to it, and the cigar is told how far it had burned', async () => {
+    const { read } = stand(TOLD, kept(() => ({ 'min-25': [VOICE] }))); await settle()
+    open()
+    expect(read(BURNT_WORD)).toEqual([])
+    key('ArrowRight'); await frames()
+    expect(rail().getAttribute('aria-valuetext')).toContain('25 min')
+    expect(read(BURNT_WORD)[0]).toBeGreaterThan(0)
+    expect(read('burn'), 'and what the whole smoke tells stands there still').toEqual(['Canoed'])
+  })
+
+  it('the clip\u2019s own element is on the screen once, and is the very same after the screen is drawn again', async () => {
+    stand(TOLD, kept(() => ({ whole: [VOICE] }))); await settle()
+    open(); await settle()
+    const [first, ...more] = clipsShown()
+    expect(first, 'its record read, the voice note lies on the screen').toBeDefined()
+    expect(more).toEqual([])
+    expect(first!.dataset['kind']).toBe('voice')
+    pages!.changed(); await settle()
+    expect(clipsShown()).toEqual([first])
+  })
+
+  it('the plus offers a voice note for the place in view: the sheet stands over the screen while it waits, the entry names the clip at that point, and it lies on the screen after', async () => {
+    let clips: Record<string, string[]> = {}
+    const names: [string, string[]][] = []
+    const room = kept(() => clips)
+    const { at } = stand(POINTS, {
+      ...room,
+      clips: {
+        ...room.clips!,
+        keep: async () => VOICE,
+        keeps: async (place, sigs) => { names.push([place, [...sigs]]); clips = { ...clips, [place]: [...sigs] }; pages?.changed(); return true },
+      },
+    }); await settle()
+    open()
+    key('ArrowRight'); key('ArrowRight')
+    expect(rail().getAttribute('aria-valuetext')).toContain('25 min')
+    part('.hc-journal-screen-rail-add')!.click()
+    const ways = [...document.querySelectorAll<HTMLElement>('.hc-journal-screen-bar-way')].map(one => one.dataset['kind'])
+    expect(ways, 'a note, a voice note, a video and a picture, at a place as for the whole smoke').toEqual(['note', 'voice', 'video', 'picture'])
+    part('.hc-journal-screen-bar-way[data-kind="voice"]')!.click()
+    const sheet = (): HTMLElement | null => document.querySelector<HTMLElement>('.hc-journal-clips-take')
+    expect(sheet()!.getAttribute('aria-label')).toBe('Voice note, 25 min')
+    expect(screen()!.contains(sheet()), 'over the screen, never in it').toBe(false)
+    expect(screen()!.inert, 'the screen waits under it').toBe(true)
+    const input = sheet()!.querySelector<HTMLInputElement>('input[type="file"]')!
+    Object.defineProperty(input, 'files', { configurable: true, value: [new Blob([wav().bytes as BlobPart])] })
+    input.dispatchEvent(new Event('change'))
+    await vi.waitFor(() => expect(sheet()!.dataset['stage']).toBe('kept'))
+    expect(names).toEqual([['min-25', [VOICE]]])
+    // Back is the sheet's own Done while it is up: the screen under it stays.
+    expect(pages!.back()).toBe(true)
+    await vi.waitFor(() => expect(sheet()).toBeNull())
+    expect(pages!.near).toBe(true)
+    expect(screen()!.inert).toBe(false)
+    await settle()
+    expect(clipsShown().map(one => one.dataset['kind']), 'in range of the place it was added at').toEqual(['voice'])
+    expect(at.words, 'and nothing was written for it').toBe(POINTS)
+    expect(q('edit')).toBeNull()
+  })
+
+  it('an entry with no clip has no clip on the screen, and no clips\u2019 sheet in the page', async () => {
+    const { host } = stand(TOLD, kept(() => ({}))); await settle()
+    open(); await settle()
+    expect(clipsShown()).toEqual([])
+    expect(host.querySelector('style[data-journal-sheet="clips"]')).toBeNull()
   })
 })

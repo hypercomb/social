@@ -6,9 +6,11 @@
 // clip; "Record it again" replaces only when the new one is stopped; the
 // devices are always given back; a chosen file is cleaned first, refused
 // where it cannot be, and its name is never read; and where the page may
-// not record, only "Choose from this device" is offered.
+// not record, only "Choose from this device" is offered. A picture is a clip
+// like the others: chosen at once, drawn again, kept, named and let go.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import OWN_WORDS from './words/words.json'
 import { released, rig, type Rig } from './clips-devices.selftest.js'
 import { clipBytes } from './clips-clean.js'
 import { TOLD_ALL, box, holds, movie, mp3, recordedWebm, wav } from './clips-media.selftest.js'
@@ -16,7 +18,9 @@ import { CLIPS_CSS, CLIP_CLASS, TAKE_CLASS } from './clips-sheet.js'
 import { ClipsShown, type ShownClip } from './clips-shown.js'
 import { openClipTake, type ClipTake, type ClipTakeAsk, type ClipTakeKept, type ClipTaken } from './clips-take.js'
 import type { RecordingPage } from './clips-record.js'
-import type { ClipKind } from './clips-limits.js'
+import type { ClipKind, ClipPictureRules } from './clips-limits.js'
+import type { ClipPictureDrawn } from './clips-picture.js'
+import { clipWord } from './clips-words.js'
 import type { ShownAsk } from './clips-shown.js'
 import type { ClipRecord } from '../../../../journal/clips/clip-record.js'
 import type { clipMedia, clipMediaRead, clipStill, holdClip, keepClip, readClip } from '../../../../journal/clips/clip-store.js'
@@ -33,7 +37,6 @@ interface Desk {
   /** What the sheet said can no longer be put back, a telling at a time. */
   gone: string[][]
   away: number
-  holds: Blob[]
 }
 
 interface DeskAsk extends Partial<Omit<ClipTakeAsk, 'into' | 'page'>> {
@@ -55,16 +58,15 @@ function desk(kind: ClipKind, ask: DeskAsk = {}): Desk {
     header: async () => (typeof may === 'string' ? may : null),
   }
   const records = new Map<string, ShownClip>()
-  const made: Desk = { take: undefined as unknown as ClipTake, into, at, keeps: [], names: [], offs: [], gone: [], away: 0, holds: [] }
+  const made: Desk = { take: undefined as unknown as ClipTake, into, at, keeps: [], names: [], offs: [], gone: [], away: 0 }
   made.take = openClipTake({
     into, kind, called: 'Final third', stays: 'hive', page,
     keep: async (clip, media) => {
       made.keeps.push({ clip, media })
       const sig = `kept-${made.keeps.length}`
-      records.set(sig, { type: clip.type, seconds: clip.seconds, bytes: media.size, media: `media-${made.keeps.length}` })
+      records.set(sig, { type: clip.type, ...(clip.seconds !== undefined ? { seconds: clip.seconds } : {}), bytes: media.size, media: `media-${made.keeps.length}` })
       return sig
     },
-    hold: async picture => { made.holds.push(picture); return `picture-${made.holds.length}` },
     read: async sig => records.get(sig) ?? null,
     media: async () => null,
     kept: async (sig, replaced) => { made.names.push([sig, replaced]); return true },
@@ -86,6 +88,27 @@ const pressWay = (at: Desk, word: string): void => {
   const way = [...root(at).querySelectorAll<HTMLElement>(`.${TAKE_CLASS}-way,.${TAKE_CLASS}-undo,.${TAKE_CLASS}-done`)].find(one => !one.hidden && one.textContent === word)
   if (!way) throw new Error(`nothing to press called "${word}": ${ways(at).join(' | ')}`)
   way.click()
+}
+/** A file as a phone hands one over, and what it is drawn again as: never the same bytes. */
+const photo = (): Blob => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6])], { type: 'image/jpeg' })
+interface Easel {
+  /** What was handed to be drawn, with the rules it was handed with. */
+  asked: { file: Blob; rules: ClipPictureRules }[]
+  media: Blob
+  still: Blob
+  draws(file: Blob, rules: ClipPictureRules): Promise<ClipPictureDrawn>
+}
+function easel(answer?: ClipPictureDrawn): Easel {
+  const made: Easel = {
+    asked: [],
+    media: new Blob([new Uint8Array(40)], { type: 'image/webp' }),
+    still: new Blob([new Uint8Array(12)], { type: 'image/webp' }),
+    draws: async (file, rules) => {
+      made.asked.push({ file, rules })
+      return answer ?? { ok: true, media: made.media, type: 'image/webp', still: made.still }
+    },
+  }
+  return made
 }
 const settle = async (): Promise<void> => { for (let at = 0; at < 8; at++) await Promise.resolve() }
 /** Only the clock is not real: a file is read and hashed as it is anywhere. */
@@ -184,10 +207,36 @@ describe('what the sheet offers', () => {
   it('a picture is chosen, never recorded', async () => {
     const at = desk('picture')
     await settle()
+    await settle()
     expect(ways(at)).toEqual(['Choose from this device'])
-    expect(notes(at)).toEqual([])
-    expect(root(at).querySelector<HTMLInputElement>('input[type="file"]')!.accept).toBe('image/*')
+    // It has no length, so none is said; and nobody is heard in it.
+    expect(notes(at)).toEqual([clipWord('cleaned'), clipWord('picture.note.hive')])
+    expect(notes(at)).not.toContain(clipWord('note.hive'))
+    const input = root(at).querySelector<HTMLInputElement>('input[type="file"]')!
+    expect(input.accept).toBe('image/*')
+    // A phone offers its library or its camera: the camera is never asked for by name.
+    expect(input.hasAttribute('capture')).toBe(false)
+    expect(root(at).querySelector('input[capture]')).toBeNull()
+    // Nor is a camera or a microphone asked for.
+    expect(at.at.asked).toEqual([])
+    expect(ring(at)).toBeNull()
     at.take.close()
+
+    const visitor = desk('picture', { stays: 'device' })
+    await settle()
+    expect(notes(visitor)).toEqual([clipWord('cleaned'), clipWord('note.device')])
+    visitor.take.close()
+  })
+
+  it('a picture\'s chooser is opened inside the press that opened the sheet; a video\'s and a voice note\'s are not', () => {
+    const clicked = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    const at = desk('picture')
+    // Before `openClipTake` answered: nothing was waited for.
+    expect(clicked).toHaveBeenCalledTimes(1)
+    expect(clicked.mock.instances[0]).toBe(root(at).querySelector('input[type="file"]'))
+    const video = desk('video'), voice = desk('voice')
+    expect(clicked).toHaveBeenCalledTimes(1)
+    for (const one of [at, video, voice]) one.take.close()
   })
 
   it('asks for the kinds of file it can clean, and never for a WebM', () => {
@@ -357,7 +406,8 @@ describe('stopping keeps it', () => {
     expect(released(at.at.tracks)).toBe(true)
     // It is there to be played, and what may be done with it.
     expect(root(at).querySelector(`.${CLIP_CLASS}`)).not.toBeNull()
-    expect(ways(at)).toEqual(['Record it again', 'Choose from this device', 'Take it off'])
+    // One sheet is one clip: a file chosen now takes its place, and the row says so.
+    expect(ways(at)).toEqual(['Record it again', 'Choose another in its place', 'Take it off'])
     at.take.close()
   })
 
@@ -697,12 +747,12 @@ describe('a file chosen from this device', () => {
     const at = desk('voice', { full: () => 8 })
     await vi.waitFor(() => expect(ways(at)).toContain('Record it now'))
     choose(at, new Blob([mp3().bytes as BlobPart]))
-    await vi.waitFor(() => expect(said(at)).toBe('This entry already has 8 videos and voice notes. Take one off first.'))
+    await vi.waitFor(() => expect(said(at)).toBe('This entry already has 8 pictures, videos and voice notes. Take one off first.'))
     expect(at.keeps).toEqual([])
     // Nor is there a ring to press, or the microphone asked, for one that could not be kept.
     pressWay(at, 'Record it now')
     await settle()
-    expect(said(at)).toBe('This entry already has 8 videos and voice notes. Take one off first.')
+    expect(said(at)).toBe('This entry already has 8 pictures, videos and voice notes. Take one off first.')
     expect(stage(at)).toBe('ways')
     expect(ring(at)).toBeNull()
     expect(at.at.asked).toEqual([])
@@ -718,28 +768,144 @@ describe('a file chosen from this device', () => {
     count = 8
     ring(at).click()
     await settle()
-    expect(said(at)).toBe('This entry already has 8 videos and voice notes. Take one off first.')
+    expect(said(at)).toBe('This entry already has 8 pictures, videos and voice notes. Take one off first.')
     expect(at.at.asked).toEqual([])
     expect(stage(at)).toBe('ready')
     at.take.close()
   })
 
-  it('a picture is kept as pictures are, and refused in the words pictures are refused in', async () => {
-    const picture = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpeg' })
-    const at = desk('picture')
+  it('a picture is drawn again and kept as a clip, and refused in the words pictures are refused in', async () => {
+    const picture = photo(), drawn = easel()
+    const at = desk('picture', { draws: drawn.draws })
     choose(at, picture)
-    await vi.waitFor(() => expect(at.names).toEqual([['picture-1', undefined]]))
-    expect(at.holds).toEqual([picture])
-    expect(at.keeps).toEqual([])
+    await vi.waitFor(() => expect(at.names).toEqual([['kept-1', undefined]]))
+    // What was chosen is handed to be drawn, with the clips' own rules for a picture.
+    expect(drawn.asked).toHaveLength(1)
+    expect(drawn.asked[0]!.file).toBe(picture)
+    expect(drawn.asked[0]!.rules).toEqual({ edge: 2048, stillEdge: 480, droppedBytes: 32 * 1024 * 1024, bytes: 8 * 1024 * 1024 })
+    // What is kept is what was drawn, never the chosen file; and a picture has no length.
+    expect(at.keeps).toHaveLength(1)
+    expect(at.keeps[0]!.clip).toEqual({ type: 'image/webp', still: drawn.still })
+    expect('seconds' in at.keeps[0]!.clip).toBe(false)
+    expect(at.keeps[0]!.clip.still).toBe(drawn.still)
+    expect(at.keeps[0]!.media).toBe(drawn.media)
+    expect(at.keeps[0]!.media).not.toBe(picture)
     await vi.waitFor(() => expect(said(at)).toBe('Kept.'))
-    expect(ways(at)).toEqual(['Choose from this device', 'Take it off'])
+    // It is shown as the clip that was kept, and there is nothing to record again.
+    expect(ways(at)).toEqual(['Choose another in its place', 'Take it off'])
+    const shown = root(at).querySelector<HTMLElement>(`.${TAKE_CLASS}-shown .${CLIP_CLASS}`)!
+    await vi.waitFor(() => expect(shown.dataset['kind']).toBe('picture'))
+    expect(root(at).querySelector(`.${TAKE_CLASS}-picture`)).toBeNull()
     at.take.close()
 
-    const refused = desk('picture', { hold: async (): Promise<ClipTakeKept> => ({ ok: false, refusal: 'tooLarge' }) })
-    choose(refused, picture)
-    await vi.waitFor(() => expect(said(refused)).toBe('That picture is too large to keep.'))
-    expect(refused.names).toEqual([])
-    refused.take.close()
+    // One with no small copy says nothing of one.
+    const bare = easel({ ok: true, media: new Blob([new Uint8Array(9)]), type: 'image/jpeg' })
+    const small = desk('picture', { draws: bare.draws })
+    choose(small, picture)
+    await vi.waitFor(() => expect(small.names).toHaveLength(1))
+    expect(small.keeps[0]!.clip).toEqual({ type: 'image/jpeg' })
+    expect(Object.keys(small.keeps[0]!.clip)).toEqual(['type'])
+    small.take.close()
+
+    for (const [refusal, word] of [['notPicture', 'picture.refused.kind'], ['tooLarge', 'picture.refused.large'], ['unreadable', 'picture.refused.unreadable']] as const) {
+      const refused = desk('picture', { draws: easel({ ok: false, refusal }).draws })
+      choose(refused, picture)
+      await vi.waitFor(() => expect(said(refused)).toBe(clipWord(word)))
+      expect(refused.keeps).toEqual([])
+      expect(refused.names).toEqual([])
+      expect(stage(refused)).toBe('ways')
+      refused.take.close()
+    }
+    // Each says what to choose instead, as every other refusal on the sheet does.
+    expect([clipWord('picture.refused.kind'), clipWord('picture.refused.large'), clipWord('picture.refused.unreadable')]).toEqual([
+      'That kind of picture cannot be kept here. Choose a JPEG, PNG or WebP picture.',
+      'That picture is too large to keep. Choose a smaller one.',
+      'That picture could not be read. Choose another.',
+    ])
+
+    // Whoever keeps it finds it too large: said as a picture is, there is no shorter one to choose.
+    const heavy = desk('picture', { draws: easel().draws, keep: async (): Promise<ClipTakeKept> => ({ ok: false, why: 'large' }) })
+    choose(heavy, picture)
+    await vi.waitFor(() => expect(said(heavy)).toBe(clipWord('picture.refused.large')))
+    expect(said(heavy)).not.toBe(clipWord('refused.large'))
+    expect(heavy.names).toEqual([])
+    heavy.take.close()
+
+    // And what draws may fail: that is unreadable, and nothing is kept.
+    const broken = desk('picture', { draws: async () => { throw new Error('no canvas') } })
+    choose(broken, picture)
+    await vi.waitFor(() => expect(said(broken)).toBe(clipWord('picture.refused.unreadable')))
+    expect(broken.keeps).toEqual([])
+    broken.take.close()
+  })
+
+  it('an entry that is full refuses a picture before anything is drawn', async () => {
+    const drawn = easel()
+    const at = desk('picture', { draws: drawn.draws, full: () => 8 })
+    choose(at, photo())
+    await vi.waitFor(() => expect(said(at)).toBe(clipWord('refused.full', { count: 8 })))
+    await settle()
+    expect(drawn.asked).toEqual([])
+    expect(at.keeps).toEqual([])
+    expect(at.names).toEqual([])
+    expect(stage(at)).toBe('ways')
+    at.take.close()
+  })
+
+  it('a file the entry already names at another place is said to be in it: the entry is not asked, nothing is let go, and there is nothing to try again', async () => {
+    const drawn = easel()
+    const at = desk('picture', { draws: drawn.draws, named: sig => sig === 'kept-1' })
+    choose(at, photo())
+    await vi.waitFor(() => expect(said(at)).toBe(clipWord('refused.twice')))
+    expect(clipWord('refused.twice')).toBe('That one is already in this entry. Choose another.')
+    await settle()
+    // It was held (the same bytes are the same clip, held once), and the entry was never asked to name it a second time.
+    expect(at.keeps).toHaveLength(1)
+    expect(at.names).toEqual([])
+    expect(stage(at)).toBe('ways')
+    expect(ways(at)).toEqual(['Choose from this device'])
+    // Another file is another clip: kept and named as ever.
+    choose(at, photo())
+    await vi.waitFor(() => expect(at.names).toEqual([['kept-2', undefined]]))
+    await vi.waitFor(() => expect(said(at)).toBe('Kept.'))
+    // The sheet goes: the one the entry names elsewhere is the entry's, and was never told gone.
+    at.take.close()
+    expect(at.gone).toEqual([])
+  })
+
+  it('the one this sheet itself kept, chosen again, is no second place: it is named as it was', async () => {
+    let on = false
+    const at = desk('picture', { draws: easel().draws, keep: async () => 'same', named: () => on })
+    choose(at, photo())
+    await vi.waitFor(() => expect(stage(at)).toBe('kept'))
+    // Whoever is asked now says the entry names it (it does, here): that is this sheet's own, not another place's.
+    on = true
+    choose(at, photo())
+    await vi.waitFor(() => expect(at.names).toEqual([['same', undefined], ['same', undefined]]))
+    await vi.waitFor(() => expect(said(at)).toBe('Kept.'))
+    expect(said(at)).not.toBe(clipWord('refused.twice'))
+    at.take.close()
+  })
+
+  it('what answers whether the entry names it may fail: the entry is asked as ever', async () => {
+    const at = desk('picture', { draws: easel().draws, named: () => { throw new Error('no entry') } })
+    choose(at, photo())
+    await vi.waitFor(() => expect(at.names).toEqual([['kept-1', undefined]]))
+    await vi.waitFor(() => expect(said(at)).toBe('Kept.'))
+    at.take.close()
+  })
+
+  it('a picture chosen in the place of the one this sheet kept is drawn even where the entry is full', async () => {
+    let count = 0
+    const drawn = easel()
+    const at = desk('picture', { draws: drawn.draws, full: () => count })
+    choose(at, photo())
+    await vi.waitFor(() => expect(stage(at)).toBe('kept'))
+    count = 8
+    choose(at, photo())
+    await vi.waitFor(() => expect(at.names).toEqual([['kept-1', undefined], ['kept-2', 'kept-1']]))
+    expect(drawn.asked).toHaveLength(2)
+    at.take.close()
   })
 })
 
@@ -1084,16 +1250,40 @@ describe('what can no longer be put back is let go', () => {
     expect(at.keeps).toHaveLength(1)
   })
 
-  it('a picture chosen over another is not a clip: nothing is told', async () => {
-    const picture = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpeg' })
-    const at = desk('picture')
-    choose(at, picture)
+  it('a picture chosen over another is a clip like any: the one it replaced is let go', async () => {
+    const at = desk('picture', { draws: easel().draws })
+    choose(at, photo())
     await vi.waitFor(() => expect(at.names).toHaveLength(1))
-    choose(at, picture)
-    await vi.waitFor(() => expect(at.names).toEqual([['picture-1', undefined], ['picture-2', 'picture-1']]))
-    await vi.waitFor(() => expect(said(at)).toBe('Kept.'))
-    at.take.close()
     expect(at.gone).toEqual([])
+    choose(at, photo())
+    await vi.waitFor(() => expect(at.names).toEqual([['kept-1', undefined], ['kept-2', 'kept-1']]))
+    await vi.waitFor(() => expect(said(at)).toBe('Kept.'))
+    expect(at.gone).toEqual([['kept-1']])
+    at.take.close()
+    // The one the entry names is not told.
+    expect(at.gone).toEqual([['kept-1']])
+  })
+
+  it('a picture kept and never named by the entry is let go when the sheet goes', async () => {
+    const at = desk('picture', { draws: easel().draws, kept: async () => false })
+    choose(at, photo())
+    await vi.waitFor(() => expect(stage(at)).toBe('held'))
+    expect(at.keeps).toHaveLength(1)
+    expect(at.gone).toEqual([])
+    at.take.close()
+    expect(at.gone).toEqual([['kept-1']])
+  })
+
+  it('a picture taken off, and the sheet put away with its "Undo": it is let go', async () => {
+    const at = desk('picture', { draws: easel().draws })
+    choose(at, photo())
+    await vi.waitFor(() => expect(stage(at)).toBe('kept'))
+    pressWay(at, 'Take it off')
+    await vi.waitFor(() => expect(at.offs).toEqual(['kept-1']))
+    await vi.waitFor(() => expect(stage(at)).toBe('ways'))
+    expect(at.gone).toEqual([])
+    at.take.close()
+    expect(at.gone).toEqual([['kept-1']])
   })
 
   it('whoever is told may fail: the sheet goes on', async () => {
@@ -1139,5 +1329,104 @@ describe('while it records, what stops it is in sight', () => {
     // Once it is kept it is what the sheet says that is brought into sight.
     expect(seen.at(-1)?.classList.contains(`${TAKE_CLASS}-say`)).toBe(true)
     at.take.close()
+  })
+})
+
+describe('what the reviewers found (2026-12-28)', () => {
+  it('an entry that is full opens no chooser for a picture: it says so at the press that opened the sheet, and again at the row', async () => {
+    const clicked = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    const drawn = easel()
+    const at = desk('picture', { draws: drawn.draws, full: () => 8 })
+    // Nobody is sent to the camera for a photograph that would be thrown away.
+    expect(clicked).not.toHaveBeenCalled()
+    expect(said(at)).toBe(clipWord('refused.full', { count: 8 }))
+    expect(stage(at)).toBe('ways')
+    // The row is there, and says the same at its own press: still no chooser.
+    pressWay(at, 'Choose from this device')
+    expect(clicked).not.toHaveBeenCalled()
+    expect(said(at)).toBe(clipWord('refused.full', { count: 8 }))
+    await settle()
+    expect([drawn.asked, at.keeps, at.names]).toEqual([[], [], []])
+    at.take.close()
+  })
+
+  it('a video\'s and a voice note\'s row says a full entry is full at its press too, and opens no chooser', async () => {
+    const clicked = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    for (const kind of ['video', 'voice'] as const) {
+      const at = desk(kind, { full: () => 8 })
+      await settle()
+      pressWay(at, 'Choose from this device')
+      expect(clicked).not.toHaveBeenCalled()
+      expect(said(at)).toBe(clipWord('refused.full', { count: 8 }))
+      at.take.close()
+    }
+  })
+
+  it('with room in the entry the row opens the chooser, and the one in the place of a kept clip always does', async () => {
+    const clicked = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    let count = 0
+    const at = desk('picture', { draws: easel().draws, full: () => count })
+    expect(clicked).toHaveBeenCalledTimes(1)
+    choose(at, photo())
+    await vi.waitFor(() => expect(stage(at)).toBe('kept'))
+    // The entry is full now, with this one in it: another in its place adds nothing.
+    count = 8
+    pressWay(at, 'Choose another in its place')
+    expect(clicked).toHaveBeenCalledTimes(2)
+    expect(said(at)).toBe('Kept.')
+    at.take.close()
+  })
+
+  it('once a picture is kept, the row that would replace it does not say the words that added it', async () => {
+    const at = desk('picture', { draws: easel().draws })
+    expect(ways(at)).toEqual(['Choose from this device'])
+    choose(at, photo())
+    await vi.waitFor(() => expect(stage(at)).toBe('kept'))
+    expect(ways(at)).toEqual([clipWord('choose.again'), 'Take it off'])
+    expect(clipWord('choose.again')).toBe('Choose another in its place')
+    // And that is what it does: the second is named in the place of the first, which is let go.
+    choose(at, photo())
+    await vi.waitFor(() => expect(at.names).toEqual([['kept-1', undefined], ['kept-2', 'kept-1']]))
+    await vi.waitFor(() => expect(at.gone).toEqual([['kept-1']]))
+    // Taken off, the sheet adds again: the row says what it said at first.
+    pressWay(at, 'Take it off')
+    await vi.waitFor(() => expect(stage(at)).toBe('ways'))
+    expect(ways(at)).toEqual(['Choose from this device'])
+    at.take.close()
+  })
+
+  it('what the sheet says of where a picture stays is what happens to it: it leaves with a publish AND with a room, and a video or a voice note only with a publish', async () => {
+    // A picture's media goes in the entry's closure (journal/offer/journal-offer.ts `clipsOf`), and a room share sends the closure
+    // (journal/circle/journal-circle.ts); a video's and a voice note's media is held back from a room ("journal.sent.clip.room").
+    const picture = desk('picture')
+    await settle()
+    const note = clipWord('picture.note.hive')
+    expect(notes(picture)).toEqual([clipWord('cleaned'), note])
+    expect(note).toBe('It stays with you until you publish this entry or share it with a room. Then everyone who can read the entry can see it, including other people in it.')
+    picture.take.close()
+    // The other two keep the sentence that is true of them.
+    expect(clipWord('note.hive')).toBe('It stays with you until you publish this entry. Then anyone can see and hear all of it, including other people in it.')
+    expect(clipWord('note.hive')).not.toContain('room')
+    // In every language the picture's sentence is its own, and not the one it had (which named only publishing).
+    for (const [locale, words] of Object.entries(OWN_WORDS as Record<string, Record<string, string>>)) {
+      expect(words['journal.clips.picture.note.hive'], locale).not.toBe(words['journal.clips.note.hive'])
+      expect(words['journal.clips.picture.note.hive']!.length, locale).toBeGreaterThan(40)
+    }
+  })
+
+  it('a file the entry already names is said to be in it wherever it is named: the sheet is told by whoever holds the entry, and says "Kept." for nothing', async () => {
+    // `named` answers for the whole entry (the place this sheet adds to as much as any other); the sheet asks it of every clip that is not its own take.
+    const asked: string[] = []
+    const at = desk('picture', { draws: easel().draws, named: sig => { asked.push(sig); return true } })
+    choose(at, photo())
+    await vi.waitFor(() => expect(said(at)).toBe(clipWord('refused.twice')))
+    await settle()
+    expect(asked).toEqual(['kept-1'])
+    expect(at.names).toEqual([])
+    expect(stage(at)).toBe('ways')
+    // Nothing of it became this sheet's: there is nothing here to take off, so the picture added before is safe from this sheet.
+    expect(ways(at)).toEqual(['Choose from this device'])
+    at.take.close()
+    expect([at.offs, at.gone]).toEqual([[], []])
   })
 })

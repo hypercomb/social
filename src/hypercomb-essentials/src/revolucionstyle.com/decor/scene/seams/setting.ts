@@ -96,6 +96,30 @@
 // look, only while the scene lends each artifact its room's look
 // (`DecorScene.look`; seen on the room card as it is made). Otherwise the
 // room would be kept and not seen, or seen in another room's ink.
+//
+// THE CLIPS AN ENTRY NAMES (D-55; the journal screen's bar, jwize 2026-12-27).
+// A video or a voice note is kept by the signature of its record, under the
+// place in the smoke it belongs to: a point of the timeline by its id, a
+// third, or the whole smoke (journal/entry/journal-document.ts `clips`). The
+// entry in progress holds each place's clips under its own word
+// (`clipsWord(place)`), read from the entry like every other field, so
+// `holds` shows them and a keep of any other word carries them as they are.
+//
+//   keepsClips  asks the entry to name exactly these clips at a place, and
+//               ANSWERS FOR IT: true only once the document that names them
+//               is written. Whoever says "Kept." says it on that answer and
+//               on nothing else (a keep that fails without a word left a
+//               clip shown from memory and gone after a reload). It is a
+//               keep of its own, in turn with every other keep of the entry.
+//               Where it does not land the word goes back to what the entry
+//               says, so nothing is shown that the entry does not name.
+//               Nothing is cut to fit: more clips than an entry takes, or
+//               one named twice, is refused whole by the entry's own format.
+//
+//   ON A VISITOR'S DESK the store is the page's memory, and what lasts is
+//   the entry's row in the browser's own database (journal/entry/
+//   visitor-entries.ts). There the answer waits for that row to be written
+//   as well, and is false where it was not.
 
 import { EffectBus } from '@hypercomb/core'
 import {
@@ -112,15 +136,16 @@ import { SETTING_CHOOSE, SETTING_DEFAULT_ROOM, SETTING_KEYS, SETTING_RECORD, SET
 import {
   DecorStage, type DecorStageBringing, type DecorStageLent, type DecorStageResult,
 } from '../../stage/decor-stage.js'
-import { JOURNAL_BAND_WORD, JOURNAL_ENTRY_FIELDS, JOURNAL_LIMITS } from '../../../journal/entry/journal-document.js'
+import { JOURNAL_BAND_WORD, JOURNAL_ENTRY_FIELDS, JOURNAL_LIMITS, clipsWord, placeOfClipsWord, type Journal } from '../../../journal/entry/journal-document.js'
 import { JOURNAL_STORE_KEY, type JournalStore } from '../../../journal/entry/journal-store.js'
 import { RATINGS_DRAFT_PREFIX, markOf, ratingOfDraftWord } from '../../../journal/marks/rating-marks.js'
 import { journalWord } from '../../../journal/words/journal-words.js'
 import { chromeSheet, paintFrame } from '../chrome/chrome-sheet.js'
 import { takeEscape } from '../reach/reach-escape.js'
 import { sceneService } from '../scene-host.js'
-import { journalDoorRefuses } from '../../../journal/door/door-reads.js'
+import { journalDoorRefuses, journalVisitorsDesk } from '../../../journal/door/door-reads.js'
 import { openEntries, type OpenEntry } from '../../../journal/entry/entry-open.js'
+import { visitorEntries } from '../../../journal/entry/visitor-entries.js'
 import { journalSubWordEffect, sceneEnglish, type JournalSubWordAsked } from '../sub-words.js'
 import { en as SCENE_ENGLISH } from '../words/words.json'
 
@@ -212,6 +237,16 @@ export interface SceneSetting {
   takesOff(room: readonly string[], word: string, value: DecorValue): void
   /** Hold exactly these under a word of the entry in progress at `room`, and keep that: the one band it wears, or none. */
   sets(room: readonly string[], word: string, values: readonly DecorValue[]): void
+  /**
+   * The entry is asked to name exactly these clips at a place (a point's id,
+   * or the whole smoke's place), by their records' signatures, in this order;
+   * none takes the place out of the entry. Answers true only once the
+   * document that names them is written (on a visitor's desk: landed in the
+   * browser's database); false when it is not, whatever the reason. Never
+   * rejects. Meanwhile and after, `holds` shows them under `clipsWord(place)`;
+   * where they did not land, it shows what the entry says.
+   */
+  keepsClips(room: readonly string[], place: string, sigs: readonly string[]): Promise<boolean>
   /** Be told when any of it changes. Answers the way to stop. */
   hears(room: readonly string[], change: () => void): () => void
 }
@@ -221,6 +256,8 @@ type NavigationShape = { goRaw?: (segments: readonly string[]) => void }
 type ViewBeeShape = { holdSurfaceOnce?: (to?: readonly string[]) => void }
 type StoreShape = { getResource?: (signature: string) => Promise<Blob | null> }
 type EntryStoreShape = Pick<JournalStore, 'read' | 'keep'>
+/** An entry as a keep left it: its tile, and the document that tile names now. */
+interface EntryStood { readonly room: readonly string[]; readonly sig: string; readonly journal: Journal }
 
 /** The journal's mark, beside what is said in the activity log. */
 const ICON = 'local_fire_department'
@@ -234,6 +271,8 @@ const ENTRY_CIGAR = JOURNAL_ENTRY_FIELDS.cigar
 const ENTRY_MINUTES = JOURNAL_ENTRY_FIELDS.minutes
 const ENTRY_PHOTOS = JOURNAL_ENTRY_FIELDS.photos
 const ENTRY_BAND = JOURNAL_ENTRY_FIELDS.band
+/** Its videos and voice notes, by place: each place is a draft word of its own (`clipsWord`). */
+const ENTRY_CLIPS = JOURNAL_ENTRY_FIELDS.clips
 /** The draft's word for it: never a tile's word. */
 const BAND_WORD = JOURNAL_BAND_WORD
 /** The entry's own second: what is its alone and no other's (how its burn ran) is drawn from it. */
@@ -536,12 +575,18 @@ function enter(depth: SceneDepth, artifact: DecorArtifact | undefined, word: str
 /** Whether a draft word is one of the entry's own fields the draft keeps. */
 const keptWord = (word: string): boolean =>
   word === ENTRY_CIGAR || word === ENTRY_MINUTES || word === ENTRY_PHOTOS || word === BAND_WORD || ratingOfDraftWord(word) !== null
+  || placeOfClipsWord(word) !== null
 
 /** The entry's document with the draft's words laid over its own fields;
- *  null where nothing changes. Values a field cannot take leave it out. */
+ *  null where nothing changes. Values a field cannot take leave it out.
+ *  A place's clips are laid as they are told, all of them and in their order,
+ *  and every other place's are carried as the entry has them: more than an
+ *  entry takes is the entry's own format to refuse whole (journal-document.ts
+ *  `readClips`), never something cut to fit here. */
 function fieldsWith(journal: Readonly<Record<string, unknown>>, values: ReadonlyMap<string, readonly DecorValue[]>): Record<string, unknown> | null {
   const next: Record<string, unknown> = { ...journal }
   const ratings: Record<string, number> = { ...((journal['ratings'] as Record<string, number> | undefined) ?? {}) }
+  const clips: Record<string, readonly string[]> = { ...((journal[ENTRY_CLIPS] as Record<string, readonly string[]> | undefined) ?? {}) }
   const set = (field: string, value: unknown): void => {
     if (value === undefined) delete next[field]
     else next[field] = value
@@ -552,6 +597,14 @@ function fieldsWith(journal: Readonly<Record<string, unknown>>, values: Readonly
       const mark = markOf(held)
       if (mark) ratings[rating] = mark
       else delete ratings[rating]
+      continue
+    }
+    const place = placeOfClipsWord(word)
+    if (place !== null) {
+      const named = held.filter((value): value is string => typeof value === 'string')
+      // A place with no clip is not content: it is not spelled.
+      if (named.length) clips[place] = named
+      else delete clips[place]
       continue
     }
     if (word === ENTRY_CIGAR) {
@@ -569,21 +622,17 @@ function fieldsWith(journal: Readonly<Record<string, unknown>>, values: Readonly
     }
   }
   set('ratings', Object.keys(ratings).length ? ratings : undefined)
-  const changed = [ENTRY_CIGAR, ENTRY_MINUTES, ENTRY_PHOTOS, ENTRY_BAND, 'ratings'].some(field => JSON.stringify(next[field]) !== JSON.stringify(journal[field]))
+  set(ENTRY_CLIPS, Object.keys(clips).length ? clips : undefined)
+  const changed = [ENTRY_CIGAR, ENTRY_MINUTES, ENTRY_PHOTOS, ENTRY_CLIPS, ENTRY_BAND, 'ratings'].some(field => JSON.stringify(next[field]) !== JSON.stringify(journal[field]))
   return changed ? next : null
 }
 
-/** What the entry at `room` holds, by draft word: its answers under each
- *  aspect word, each mark under `rating:<word>`, and its cigar, minutes,
- *  photos and second under their own names. Nothing for a tile that is not an entry. */
-async function heldIn(room: readonly string[] | null): Promise<{ held: Map<string, DecorValue[]>; sig: string | null }> {
+/** What an entry's document holds, by draft word: its answers under each
+ *  aspect word, each mark under `rating:<word>`, its cigar, minutes, photos
+ *  and second under their own names, and each place's clips under
+ *  `clips:<place>`, in the order the entry names them. */
+function heldOf(journal: Journal): Map<string, DecorValue[]> {
   const held = new Map<string, DecorValue[]>()
-  const store = sceneService<EntryStoreShape>(JOURNAL_STORE_KEY)
-  if (!store || !room?.length) return { held, sig: null }
-  let read: Awaited<ReturnType<EntryStoreShape['read']>>
-  try { read = await store.read(room) } catch { return { held, sig: null } }
-  if (read.from !== 'journal') return { held, sig: null }
-  const journal = read.journal
   if (journal.when) held.set(ENTRY_WHEN, [journal.when])
   for (const [word, answers] of Object.entries(journal.aspects ?? {})) held.set(word, [...answers])
   for (const [word, mark] of Object.entries(journal.ratings ?? {})) held.set(`${RATINGS_DRAFT_PREFIX}${word}`, [mark])
@@ -591,38 +640,87 @@ async function heldIn(room: readonly string[] | null): Promise<{ held: Map<strin
   if (journal.minutes !== undefined) held.set(ENTRY_MINUTES, [journal.minutes])
   if (journal.photos?.length) held.set(ENTRY_PHOTOS, [...journal.photos])
   if (journal.band) held.set(BAND_WORD, [journal.band])
-  return { held, sig: typeof read.sig === 'string' ? read.sig : null }
+  for (const [place, named] of Object.entries(journal.clips ?? {})) if (named.length) held.set(clipsWord(place), [...named])
+  return held
+}
+
+/** What the entry at `room` holds, by draft word (`heldOf`). Nothing for a tile that is not an entry. */
+async function heldIn(room: readonly string[] | null): Promise<{ held: Map<string, DecorValue[]>; sig: string | null }> {
+  const store = sceneService<EntryStoreShape>(JOURNAL_STORE_KEY)
+  if (!store || !room?.length) return { held: new Map(), sig: null }
+  let read: Awaited<ReturnType<EntryStoreShape['read']>>
+  try { read = await store.read(room) } catch { return { held: new Map(), sig: null } }
+  if (read.from !== 'journal') return { held: new Map(), sig: null }
+  return { held: heldOf(read.journal), sig: typeof read.sig === 'string' ? read.sig : null }
 }
 
 /** Keep the draft's own fields on the entry at `room`, once it has stood
  *  unchanged for a moment: never onto an entry read before a keep of its
- *  words landed, which would put the older words back. */
-async function keepIn(opened: OpenEntry, values: ReadonlyMap<string, readonly DecorValue[]>): Promise<void> {
-  if (journalDoorRefuses('keep')) return
+ *  words landed, which would put the older words back. Answers the entry as
+ *  the keep left it: its document written and named by its tile (or saying
+ *  all of it already, so nothing was written). Null wherever it was not kept:
+ *  a door, no store, an entry that cannot be read, one that could not be
+ *  made, one that never stood still, a keep the store did not make. */
+async function keepIn(opened: OpenEntry, values: ReadonlyMap<string, readonly DecorValue[]>): Promise<EntryStood | null> {
+  if (journalDoorRefuses('keep')) return null
   const store = sceneService<EntryStoreShape>(JOURNAL_STORE_KEY)
-  if (!store || !opened.home.length) return
+  if (!store || !opened.home.length) return null
   let room = opened.entry
   let read: Awaited<ReturnType<EntryStoreShape['read']>> = room ? await store.read(room) : { from: 'none' }
-  if (read.from === 'unread') return
+  if (read.from === 'unread') return null
   if (read.from !== 'journal') {
     // The first thing kept makes the entry (D-51); letting go of what was never kept makes none.
-    if (![...values.values()].some(held => held.length)) return
+    if (![...values.values()].some(held => held.length)) return null
     room = await openEntries.make(opened)
-    if (!room) return
+    if (!room) return null
     read = await store.read(room)
   }
-  if (!room) return
+  if (!room) return null
   for (let look = 0; look < ENTRY_LOOKS; look++) {
-    if (read.from !== 'journal') return
+    if (read.from !== 'journal') return null
     await pause(ENTRY_QUIET_MS)
     const now = await store.read(room)
     if (now.from === 'journal' && now.sig === read.sig) {
       const fields = fieldsWith(now.journal as unknown as Record<string, unknown>, values)
-      if (fields && (await store.keep(room, { fields: fields as never })).ok) openEntries.kept(room)
-      return
+      // It says all of it already: nothing is written, and it stands as it was read.
+      if (!fields) return { room, sig: now.sig, journal: now.journal }
+      const kept = await store.keep(room, { fields: fields as never })
+      if (!kept.ok) return null
+      openEntries.kept(room)
+      return { room, sig: kept.sig, journal: kept.journal }
     }
     read = now
   }
+  return null
+}
+
+/** Whether two lists hold the same values in the same order. */
+const sameValues = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((value, at) => value === b[at])
+
+/**
+ * ON A VISITOR'S DESK: whether the entry's row in the browser's own database
+ * is written, once every hold that waited or was under way has ended. The
+ * store there is the page's memory, so the keep that landed in it is gone
+ * with a refresh unless its row is written too.
+ *
+ * The desk is asked for exactly that (`visitorEntries.landed`: the hold that
+ * waits is written now, and every one under way has ended), and then whether
+ * the last of them could be written. Nothing is let go to find out. Never
+ * rejects.
+ */
+async function deskLanded(): Promise<boolean> {
+  try {
+    await visitorEntries.landed()
+    return !visitorEntries.failed
+  } catch {
+    return false
+  }
+}
+
+/** Whether an entry, as a keep left it, names exactly these clips at a place, in this order; on a visitor's desk, and is written on the device. */
+async function namesClips(stood: EntryStood, place: string, sigs: readonly string[]): Promise<boolean> {
+  if (!sameValues(stood.journal?.clips?.[place] ?? [], sigs)) return false
+  return journalVisitorsDesk() ? deskLanded() : true
 }
 
 /** The entry in progress for one room: values under words, read from the
@@ -633,6 +731,14 @@ interface EntryDraft extends DecorDraft {
   all(): ReadonlyMap<string, readonly DecorValue[]>
   /** Read the entry again: what it holds now, for every word not set here. */
   refresh(): void
+  /**
+   * Hold exactly these under a word, keep that on the entry now, in turn with
+   * every keep asked before it, and answer for it: whether the entry, as the
+   * keep left it, is what `lands` asks of it. Where it is not, and nothing
+   * asked after it is still on its way, the word goes back to what the entry
+   * says. Never rejects.
+   */
+  keeps(word: string, values: readonly DecorValue[], lands: (stood: EntryStood) => boolean | Promise<boolean>): Promise<boolean>
   stop(): void
 }
 
@@ -657,6 +763,8 @@ function entryDraft(room: readonly string[]): EntryDraft {
   const keepingWords = new Set<string>()
   /** The words the entry held when last read: one it no longer holds is let go. */
   let fromEntry = new Set<string>()
+  /** Words a keep is being answered for (`keeps`): what the entry said under each before the first one still on its way, and how many are. */
+  const asking = new Map<string, { stood: DecorValue[]; waits: number }>()
   let timer: ReturnType<typeof setTimeout> | null = null
   let keeping: Promise<void> = Promise.resolve()
   let stopped = false
@@ -677,8 +785,55 @@ function entryDraft(room: readonly string[]): EntryDraft {
     for (const word of words) keepingWords.add(word)
     keeping = keeping
       .then(() => keepIn(opened, values))
-      .catch(error => { console.warn('[journal-scene] the entry could not be kept:', error) })
-      .finally(() => { for (const word of words) keepingWords.delete(word) })
+      .then(() => undefined, error => { console.warn('[journal-scene] the entry could not be kept:', error) })
+      // A word a keep is still being answered for (`keeps`) stays as it was set until that is.
+      .finally(() => { for (const word of words) if (!asking.has(word)) keepingWords.delete(word) })
+  }
+  const keeps: EntryDraft['keeps'] = (word, values, lands) => {
+    const asked = [...values]
+    // What was set before it is kept before it.
+    if (timer) { clearTimeout(timer); flush() }
+    const one = asking.get(word) ?? { stood: [...(held.get(word) ?? [])], waits: 0 }
+    one.waits++
+    asking.set(word, one)
+    put(word, asked, true)
+    // Kept here, and answered for: not by the run of sets (and kept again where the draft already held exactly these, after a keep that did not land).
+    owed.delete(word)
+    keepingWords.add(word)
+    const opened = openEntries.at(route)
+    const settled = keeping
+      .then(() => keepIn(opened, new Map([[word, asked]])))
+      .then(async stood => ({ stood, landed: !!stood && !!(await lands(stood)) }))
+      .catch((error): { stood: EntryStood | null; landed: boolean } => {
+        console.warn('[journal-scene] the entry could not be kept:', error)
+        return { stood: null, landed: false }
+      })
+      .then(({ stood, landed }) => {
+        // Another entry was opened meanwhile (`turned`): the draft is that one's now, and nothing of this is its.
+        if (asking.get(word) !== one) return landed
+        // What the entry says under the word, as far as this keep found out.
+        if (landed) one.stood = asked
+        else if (stood?.journal) one.stood = heldOf(stood.journal).get(word) ?? []
+        if (--one.waits > 0) return landed
+        asking.delete(word)
+        keepingWords.delete(word)
+        // It did not land, and the word is still as this keep set it: it goes back to what the entry was last known to say, so nothing is shown that the entry does not name.
+        if (!landed && !stopped && sameValues(held.get(word) ?? [], asked)) {
+          touched.delete(word)
+          put(word, one.stood, false)
+          // Where the keep never came to see the entry, the word may have been asked before the entry was first read here, and every read since left it as it was set: the entry is read for this one word. Only an entry that IS read says anything: a store that cannot be read just now is not an entry that holds nothing.
+          if (!stood) {
+            void heldIn(opened.entry).then(({ held: read, sig }) => {
+              if (sig === null || stopped || openEntries.at(route) !== opened || guarded(word, sig)) return
+              put(word, read.get(word) ?? [], false)
+            }).catch(() => undefined)
+          }
+        }
+        return landed
+      })
+    // Whatever came of it, the keeps asked after it still run.
+    keeping = settled.then(() => undefined, () => undefined)
+    return settled
   }
   const put = (word: string, values: readonly DecorValue[], byHand: boolean): void => {
     const unique = values.filter((value, at) => values.indexOf(value) === at)
@@ -729,6 +884,7 @@ function entryDraft(room: readonly string[]): EntryDraft {
       held.clear()
       touched.clear()
       keepingWords.clear()
+      asking.clear()
       fromEntry = new Set()
       entrySig = null
       for (const word of had) told(word)
@@ -754,6 +910,7 @@ function entryDraft(room: readonly string[]): EntryDraft {
       return () => { listeners.delete(listener) }
     },
     refresh,
+    keeps,
     stop() {
       stopped = true
       // What was set is still kept: the participant set it.
@@ -919,6 +1076,23 @@ export const sceneSetting: SceneSetting = {
   takesOff: (room, word, value) => { if (!journalDoorRefuses('keep')) draftOf(room).remove(word, value) },
 
   sets: (room, word, values) => { if (!journalDoorRefuses('keep')) draftOf(room).set(word, values) },
+
+  keepsClips: async (room, place, sigs) => {
+    try {
+      const word = clipsWord(place)
+      // A door keeps nothing. A place the entry cannot name, a name that is no clip's, the same clip twice: nothing is asked of the entry, and nothing is dropped to make it fit.
+      if (journalDoorRefuses('keep') || placeOfClipsWord(word) !== place) return false
+      if (!sigs.every(sig => typeof sig === 'string' && SIGNATURE.test(sig)) || new Set(sigs).size !== sigs.length) return false
+      const draft = draftOf(room)
+      // And as far as the entry in progress knows it: more clips than an entry takes, or one it names at another place, is not shown for a moment and then taken back. The entry's own format is still what refuses (the store's keep).
+      const elsewhere = [...draft.all()].flatMap(([held, values]) => (held !== word && placeOfClipsWord(held) !== null ? values : []))
+      if (elsewhere.length + sigs.length > JOURNAL_LIMITS.clips || sigs.some(sig => elsewhere.includes(sig))) return false
+      return await draft.keeps(word, sigs, stood => namesClips(stood, place, sigs))
+    } catch (error) {
+      console.warn('[journal-scene] the entry could not be asked to name its clips:', error)
+      return false
+    }
+  },
 
   hears: (room, change) => {
     const one = { route: names(room).join('/'), change }

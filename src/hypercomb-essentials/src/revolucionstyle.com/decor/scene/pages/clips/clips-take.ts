@@ -17,7 +17,10 @@
 //
 //   "RECORD IT AGAIN" REPLACES ONLY WHEN THE NEW ONE IS STOPPED. The clip
 //   the entry names stays until another is kept in its place; a second take
-//   given up, or one with nothing in it, changes nothing.
+//   given up, or one with nothing in it, changes nothing. ONE SHEET IS ONE
+//   CLIP: once one is kept, choosing a file again puts it in the first one's
+//   place, and the row says so ("Choose another in its place"), never the
+//   words that added the first.
 //
 //   WHERE THE PAGE MAY NOT RECORD, only "Choose from this device" is
 //   offered. The page is asked (clips-record.ts), never the site's name.
@@ -25,6 +28,14 @@
 //   A CHOSEN FILE is cleaned of where and when it was made before anything
 //   is kept, and refused where it cannot be (clips-clean.ts). Its name is
 //   never read.
+//
+//   A PICTURE IS A CLIP (D-63). It is chosen, never recorded: its chooser is
+//   opened by the press that opened the sheet (never for an entry that can
+//   take no more: that is said first, and nothing is chosen or photographed
+//   to be thrown away). What is chosen is drawn again
+//   (clips-picture.ts), so only pixels are kept, and it is kept, named, shown,
+//   taken off and let go exactly as a video or a voice note is. It has no
+//   length, and none is said of it.
 //
 //   THE SHEET DOES NOT GO WITH A WORD UNREAD. Done, Escape and Back stop a
 //   recording and keep it (`leave()`). When that take did not reach the
@@ -44,16 +55,17 @@
 // What keeps and reads a clip is handed in: this file holds no store.
 
 import { cleanChosen, cleanClip, clipBytes, clipContainerOf, type CleanRefusal } from './clips-clean.js'
-import { clipLimits, clipTime, type ClipKind, type ClipLimits, type ClipStays } from './clips-limits.js'
+import { clipLimits, clipTime, type ClipKind, type ClipLimits, type ClipPictureRules, type ClipStays } from './clips-limits.js'
+import { clipPictureDrawn, type ClipPictureDrawn } from './clips-picture.js'
 import { ClipRecording, browserPage, mayRecord, plainType, type Recorded, type RecordedKind, type RecordingPage } from './clips-record.js'
 import { TAKE_CLASS, clipsStyled } from './clips-sheet.js'
 import { ClipsShown, silenceClips, type ShownAsk, type ShownClip } from './clips-shown.js'
 import { clipWord, type ClipWord } from './clips-words.js'
 
-/** What is said of a clip to keep it: what the media is, how long it runs, and a video's picture. */
+/** What is said of a clip to keep it: what the media is, how long it runs (a picture does not), and a video's picture or a picture's small copy. */
 export interface ClipTaken {
   readonly type: string
-  readonly seconds: number
+  readonly seconds?: number
   readonly still?: Blob
 }
 
@@ -71,15 +83,15 @@ export interface ClipTakeAsk<R extends ShownClip = ShownClip> {
   readonly called: string
   /** Where what is kept stays: it picks the limits, and what the sheet says of it. */
   readonly stays: ClipStays
-  /** Keep a video or a voice note. Answers the signature an entry names. */
+  /** Keep a clip: a video, a voice note, or a picture as it was drawn again. Answers the signature an entry names. */
   keep(clip: ClipTaken, media: Blob): Promise<ClipTakeKept>
-  /** Keep a picture, as pictures are kept. Asked only where `kind` is a picture. */
-  hold?(picture: Blob): Promise<ClipTakeKept>
+  /** Draw a chosen picture again, and its small copy. Left out: the clips' own (clips-picture.ts). */
+  draws?(file: Blob, rules: ClipPictureRules): Promise<ClipPictureDrawn>
   /** A clip's record, to show what was kept. */
   read: ShownAsk<R>['read']
   /** A clip's media, when it is played. */
   media: ShownAsk<R>['media']
-  /** A video's picture. */
+  /** A video's picture, or a picture's small copy. */
   still?: ShownAsk<R>['still']
   /** The entry is asked to name the clip, in the place of `replaced` where one is given. True: it now does. */
   kept(sig: string, replaced?: string): boolean | Promise<boolean>
@@ -89,13 +101,22 @@ export interface ClipTakeAsk<R extends ShownClip = ShownClip> {
    * These clips were kept through this sheet, the entry does not name them
    * and nothing on the sheet can put them back any more: recorded over,
    * taken off with the "Undo" gone, or never named. Whoever keeps clips lets
-   * them go. A picture is never told here.
+   * them go.
    */
   gone?(sigs: readonly string[]): void
   /** The sheet is done with: the person pressed Done. It has already closed. */
   away(): void
-  /** How many videos and voice notes the entry has when it can take no more; 0 while there is room. */
+  /** How many clips the entry has when it can take no more; 0 while there is room. */
   full?(): number
+  /**
+   * Whether the entry already names this clip, at the place this sheet adds
+   * to or at any other. It is asked only for a clip that is not this sheet's
+   * own take. One clip is in an entry once (the entry's own rule), and the
+   * same file chosen twice is the same clip: the sheet says so, nothing is
+   * said to be kept that was already there, and the entry is not asked for
+   * what it would refuse.
+   */
+  named?(sig: string): boolean
   /** The entry is published: taking a clip off says the copies on the site stay. */
   readonly posted?: boolean
   /** The page and its devices; this browser's where it is left out. */
@@ -202,7 +223,8 @@ const whyOf = (answer: ClipTakeKept): string =>
   answer && typeof answer === 'object' && !answer.ok ? String(answer.why ?? answer.refusal ?? '') : ''
 
 const KEEP_REFUSED: Readonly<Record<string, ClipWord>> = Object.freeze({ large: 'refused.large', room: 'refused.room', empty: 'refused.empty' })
-const PICTURE_REFUSED: Readonly<Record<string, ClipWord>> = Object.freeze({ tooLarge: 'picture.large', notPicture: 'picture.kind', unreadable: 'picture.unreadable' })
+/** Each says what to choose instead, as every other refusal on the sheet does. */
+const PICTURE_REFUSED: Readonly<Record<string, ClipWord>> = Object.freeze({ tooLarge: 'picture.refused.large', notPicture: 'picture.refused.kind', unreadable: 'picture.refused.unreadable' })
 const RECORDING_REFUSED: Readonly<Record<string, ClipWord>> = Object.freeze({ blocked: 'blocked', missing: 'missing', inuse: 'inuse', empty: 'refused.empty' })
 
 class Take<R extends ShownClip> implements ClipTake {
@@ -237,7 +259,6 @@ class Take<R extends ShownClip> implements ClipTake {
   #held: { readonly sig: string; readonly replaced?: string } | null = null
   /** Cleaned, and not yet kept. */
   #unkept: { readonly clip: ClipTaken; readonly media: Blob } | null = null
-  #picture: string | null = null
   #closed = false
   #leaving = false
   /** How many times the sheet has said that something was not kept. */
@@ -312,8 +333,8 @@ class Take<R extends ShownClip> implements ClipTake {
     root.focus({ preventScroll: true })
 
     if (ask.kind === 'picture') {
-      // One way only: it is opened at once, where the press that opened the sheet still counts.
-      try { file.click() } catch { /* the row is there to press */ }
+      // One way only: it is opened at once, where the press that opened the sheet still counts. An entry that can take no more says so instead: no chooser, and no camera, is opened for a picture that would be thrown away.
+      if (this.#room()) { try { file.click() } catch { /* the row is there to press */ } }
     } else {
       void mayRecord(ask.kind, this.#page).then(can => {
         if (this.#closed || !can) return
@@ -355,8 +376,6 @@ class Take<R extends ShownClip> implements ClipTake {
     this.#grown = null
     this.#unlive()
     this.#shown.drop()
-    if (this.#picture) { try { URL.revokeObjectURL(this.#picture) } catch { /* already let go */ } }
-    this.#picture = null
     const held = this.#root.contains(document.activeElement)
     this.#root.remove()
     const before = this.#before
@@ -380,9 +399,8 @@ class Take<R extends ShownClip> implements ClipTake {
     return true
   }
 
-  /** A clip nothing here can put back any more. Never a picture: those are kept as pictures are. */
+  /** A clip nothing here can put back any more. */
   #lost(sig: string): void {
-    if (this.#ask.kind === 'picture') return
     try { this.#ask.gone?.([sig]) } catch { /* whoever keeps it sees to it */ }
   }
 
@@ -479,8 +497,11 @@ class Take<R extends ShownClip> implements ClipTake {
     const ask = this.#ask
     const ways = this.#waysAt
     ways.replaceChildren()
-    const choose = (): HTMLButtonElement => this.#way(clipWord('choose'), () => { try { this.#file.click() } catch { /* nothing opened */ } })
-    // An entry that can take no more says so at this press, not after the ring is shown.
+    // An entry that can take no more says so at this press: not after a file was chosen, and not after the ring is shown.
+    const choose = (word: ClipWord = 'choose'): HTMLButtonElement => this.#way(clipWord(word), () => {
+      if (!this.#room()) return
+      try { this.#file.click() } catch { /* nothing opened */ }
+    })
     const record = (word: ClipWord): HTMLButtonElement => this.#way(clipWord(word), () => { this.#tell(''); if (this.#room()) this.#to('ready') })
     const video = ask.kind === 'video'
 
@@ -543,14 +564,8 @@ class Take<R extends ShownClip> implements ClipTake {
     // Something was made: it is shown, and what may be done with it.
     const shown = el('div', 'shown')
     const sig = stage === 'held' ? this.#held?.sig : this.#sig
-    if (ask.kind === 'picture') {
-      if (this.#picture) {
-        const picture = el('img', 'picture')
-        picture.alt = ''
-        picture.src = this.#picture
-        shown.appendChild(picture)
-      }
-    } else if (sig) {
+    // What was kept, never what was chosen: the clip's own element, whatever it is.
+    if (sig) {
       shown.appendChild(this.#shown.node(sig, { read: ask.read, media: ask.media, ...(ask.still ? { still: ask.still } : {}) }))
     }
     if (stage === 'held') {
@@ -564,7 +579,8 @@ class Take<R extends ShownClip> implements ClipTake {
       return []
     }
     if (this.#can && ask.kind !== 'picture') ways.appendChild(record('again'))
-    ways.appendChild(choose())
+    // One sheet is one clip: what is chosen now takes the place of the one that is kept, and the row says so.
+    ways.appendChild(choose('choose.again'))
     ways.appendChild(this.#way(clipWord('off'), () => this.#run(() => this.#takeOff())))
     return [shown]
   }
@@ -572,12 +588,19 @@ class Take<R extends ShownClip> implements ClipTake {
   /** What the sheet says of what is kept: how long, what is taken out, where it stays. */
   #noted(): void {
     const { kind, stays } = this.#ask
-    if (kind === 'picture') { this.#notes.replaceChildren(); return }
-    const seconds = this.#limits.seconds[kind]
-    const limit = seconds % 60 === 0 && seconds >= 120
-      ? clipWord('limit.voice', { count: seconds / 60 })
-      : clipWord('limit.video', { count: seconds })
-    const said = [...(this.#can ? [limit] : []), clipWord('cleaned'), clipWord(stays === 'device' ? 'note.device' : 'note.hive')]
+    const said = [clipWord('cleaned')]
+    if (kind === 'picture') {
+      // It has no length, and nobody is heard in it.
+      said.push(clipWord(stays === 'device' ? 'note.device' : 'picture.note.hive'))
+    } else {
+      const seconds = this.#limits.seconds[kind]
+      if (this.#can) {
+        said.unshift(seconds % 60 === 0 && seconds >= 120
+          ? clipWord('limit.voice', { count: seconds / 60 })
+          : clipWord('limit.video', { count: seconds }))
+      }
+      said.push(clipWord(stays === 'device' ? 'note.device' : 'note.hive'))
+    }
     if (this.#notes.childElementCount === said.length && said.every((words, at) => this.#notes.children[at]?.textContent === words)) return
     this.#notes.replaceChildren(...said.map(words => el('p', 'note', words)))
   }
@@ -716,10 +739,22 @@ class Take<R extends ShownClip> implements ClipTake {
 
   async #chosen(file: Blob): Promise<void> {
     const kind = this.#ask.kind
-    if (kind === 'picture') { await this.#pictured(file); return }
+    // An entry that can take no more says so before anything is read or drawn.
     if (!this.#room()) return
     this.#to('busy')
     this.#tell(clipWord('busy'))
+    if (kind === 'picture') {
+      let drawn: ClipPictureDrawn
+      try { drawn = await (this.#ask.draws ?? clipPictureDrawn)(file, this.#limits.picture) } catch { drawn = { ok: false, refusal: 'unreadable' } }
+      if (!drawn.ok) {
+        this.#to(this.#resting())
+        this.#fail(clipWord(PICTURE_REFUSED[drawn.refusal] ?? 'picture.refused.unreadable'))
+        return
+      }
+      // What is kept is what was drawn, never the file that was chosen. A picture has no length.
+      await this.#keep({ type: drawn.type, ...(drawn.still ? { still: drawn.still } : {}) }, drawn.media)
+      return
+    }
     const chosen = await cleanChosen(file, { kind, maxBytes: this.#limits.bytes })
     if (!chosen.ok) {
       this.#to(this.#resting())
@@ -728,22 +763,6 @@ class Take<R extends ShownClip> implements ClipTake {
     }
     const still = kind === 'video' ? await stillOf(chosen.media, chosen.type) : null
     await this.#keep({ type: chosen.type, seconds: chosen.seconds, ...(still ? { still } : {}) }, chosen.media)
-  }
-
-  async #pictured(file: Blob): Promise<void> {
-    this.#to('busy')
-    this.#tell(clipWord('busy'))
-    let answer: ClipTakeKept
-    try { answer = this.#ask.hold ? await this.#ask.hold(file) : null } catch { answer = null }
-    const sig = sigOf(answer)
-    if (!sig) {
-      this.#to(this.#resting())
-      this.#fail(clipWord(PICTURE_REFUSED[whyOf(answer)] ?? 'picture.room'))
-      return
-    }
-    if (this.#picture) { try { URL.revokeObjectURL(this.#picture) } catch { /* already let go */ } }
-    try { this.#picture = URL.createObjectURL(file) } catch { this.#picture = null }
-    await this.#name(sig, this.#sig ?? undefined)
   }
 
   // ── keeping ──────────────────────────────────────────────────────────
@@ -755,7 +774,9 @@ class Take<R extends ShownClip> implements ClipTake {
     try { answer = await this.#ask.keep(clip, media) } catch { answer = null }
     const sig = sigOf(answer)
     if (!sig) {
-      const refused = KEEP_REFUSED[whyOf(answer)]
+      const why = whyOf(answer)
+      // A picture that is too large is said as pictures are: there is no shorter one to choose.
+      const refused: ClipWord | undefined = why === 'large' && this.#ask.kind === 'picture' ? 'picture.refused.large' : KEEP_REFUSED[why]
       if (refused) {
         this.#unkept = null
         this.#to(this.#resting())
@@ -769,6 +790,14 @@ class Take<R extends ShownClip> implements ClipTake {
       return
     }
     this.#unkept = null
+    // The entry names this very one already, here or at another place, and it is not this sheet's own take: it is the entry's, so it is not asked for again (it would refuse, or say yes to nothing new), nothing is said to be kept, and nothing of it is let go.
+    let elsewhere = false
+    try { elsewhere = sig !== this.#sig && this.#ask.named?.(sig) === true } catch { elsewhere = false }
+    if (elsewhere) {
+      this.#to(this.#resting())
+      this.#fail(clipWord('refused.twice'))
+      return
+    }
     await this.#name(sig, this.#sig ?? undefined)
   }
 

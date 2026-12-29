@@ -24,6 +24,18 @@
 // surface with that entry's story beside it (D-57, pages-close.ts); the pages
 // wait under it as they were.
 //
+// ITS VIDEOS, VOICE NOTES AND PICTURES (D-55) are the entry's own clips, each
+// kept under the place of the smoke it belongs to. The pages hand them to the
+// screen, which lays them in the bar under its rail as the reader scrubs: one
+// element for each clip for as long as the journal is up
+// (clips/clips-shown.ts), so a draw never cuts off what plays; and a new one
+// is taken on the clips' own sheet (clips/clips-take.ts), stood over the
+// screen while the screen waits. A PICTURE ADDED FROM THE PLUS IS A CLIP, at
+// a place or for the whole smoke: the screen is handed its small copy for the
+// bar, and the clip's own element to show it large. The entry's flat
+// photographs (`PagesKept.pictures`) are the ones it held before, read and
+// shown as they ever were; nothing here adds to them.
+//
 // Which of Chat and App, and whose entries, are sticky (pages-keep.ts).
 //
 // ONLY WHAT IS NEAR IS READ. An entry's leaf is written when it is the one
@@ -38,9 +50,16 @@
 
 import { WritingAids, glyphPicture, type WritingAid, type WritingGlyphPart } from '../writing/writing-aids.js'
 import { tunedTo } from '../../../journal/choices/choice-tuning.js'
-import { headingFor, openPoint, pointText, pointTitleOf, tidyPoints } from '../../../journal/timeline/smoke-points.js'
+import { isPictureClip, type ClipRecord } from '../../../journal/clips/clip-record.js'
+import { JOURNAL_LIMITS } from '../../../journal/entry/journal-document.js'
+import { headingFor, openPoint, placeOfPoint, pointText, pointTitleOf, tidyPoints } from '../../../journal/timeline/smoke-points.js'
 import { answerRuler, type AnswerRuler, type RulerStop } from '../../kit/picker-panel/answer-ruler.js'
+import { lookVar } from '../../look/journal-look.js'
 import { sceneSheet } from '../scene-host.js'
+import { CLIP_KINDS, clipKindOf, type ClipKind, type ClipStays } from './clips/clips-limits.js'
+import { clipsStyled } from './clips/clips-sheet.js'
+import { ClipsShown, clipSmallPicture, type ShownAsk } from './clips/clips-shown.js'
+import { openClipTake, type ClipTake, type ClipTakeKept, type ClipTaken } from './clips/clips-take.js'
 import { journeyOf, journeyWord } from './pages-journey.js'
 import { keepStanding, standingKept, standingNow } from './pages-keep.js'
 import {
@@ -55,6 +74,7 @@ import { PagesSmoke, type PagesSmokeMaking } from './pages-smoke.js'
 import { THROUGH_PLAIN, throughShape } from './pages-through.js'
 import { THROUGH_CSS } from './pages-through-sheet.js'
 import { JournalScreen } from './screen/journal-screen.js'
+import { SCREEN_BAR_TELLS, screenBarTakes } from './screen/screen-bar-items.js'
 import SCREEN_RULES from './screen/screen-rules.json'
 import { pointOnlyLines, screenPointBlocks, screenTimeline, type TimelineFrom } from './screen/screen-points.js'
 import { levelOn } from './screen/screen-thirds.js'
@@ -84,11 +104,14 @@ export interface PagesThing extends PagePart {
 export interface PagesKept {
   /** Its marks out of `of`; `name`: the thing that sets them. */
   readonly marks: { readonly name: string; readonly of: number; readonly rows: readonly { readonly called: string; readonly mark: number; readonly said: string }[] } | null
+  /** Its flat photographs, each by its signature; `name`: the thing that shows them. A picture added from the plus is not one of these: it is a clip (`clips`). */
   readonly pictures: { readonly name: string; readonly sigs: readonly string[] }
   /** The things that have told the entry something this way. */
   readonly said: ReadonlySet<string>
   /** Everything it holds, by word. */
   readonly held?: Told
+  /** Its clips (videos, voice notes, and pictures added from the plus), by the place of its smoke each is kept under (a point's id, or the whole smoke's place), each by its record's signature. */
+  readonly clips?: Readonly<Record<string, readonly string[]>>
 }
 
 /** One of the participant's entries, as the list shows it. */
@@ -113,6 +136,10 @@ export interface PagesRead {
   picture(sig: string): Promise<Blob | null>
   /** What it holds in its own fields, by word. */
   readonly held?: Told
+  /** Its clips (videos, voice notes, pictures), by place, each by its record's signature. */
+  readonly clips?: Readonly<Record<string, readonly string[]>>
+  /** How its clips are read, where that is not how the room reads its own (the hosts it was read from). */
+  readonly clip?: Pick<NonNullable<PagesRoom['clips']>, 'read' | 'media' | 'still'>
 }
 
 /** Somebody's published entry. */
@@ -228,6 +255,24 @@ export interface PagesRoom {
   watch?(change: () => void): () => void
   /** Take a picture out of the entry. */
   takeOff?(sig: string): void
+  /**
+   * The entry's clips (D-55): its videos, its voice notes, and the pictures
+   * added from the plus. How one is read and played or shown (`still`: a
+   * video's picture, a picture's small copy), and, where the room writes, how
+   * one is kept and named. `keeps` asks the entry to name exactly these at a
+   * place, and answers true only once it does; `forget` is told the ones
+   * nothing can put back any more, and may answer when they are let go: the
+   * pages never keep a clip while one is still being let go (`#inTurn`).
+   */
+  readonly clips?: {
+    read(sig: string): Promise<ClipRecord | null>
+    media: ShownAsk['media']
+    still(record: ClipRecord): Promise<Blob | null>
+    keep(clip: ClipTaken, media: Blob): Promise<ClipTakeKept>
+    keeps(place: string, sigs: readonly string[]): Promise<boolean>
+    forget(sigs: readonly string[]): void | Promise<void>
+    readonly stays: ClipStays
+  } | undefined
   /** The participant's entries, where they can be looked after. */
   readonly entries?: PagesEntries<any> | undefined
   /** Where the entry on the page can be sent to the site. */
@@ -268,6 +313,31 @@ const fold = (text: string): string => text.normalize('NFKD').replace(/[\u0300-\
 /** The most answers the chat offers for one thing. */
 const CHAT_ANSWERS = 8
 
+/** An entry's clips, by place. */
+type Clips = Readonly<Record<string, readonly string[]>>
+/** How a clip is read and played. */
+type ClipReads = Pick<NonNullable<PagesRoom['clips']>, 'read' | 'media' | 'still'>
+const NO_CLIPS: Clips = Object.freeze({})
+/** The place the whole smoke's clips are kept under. */
+const WHOLE_SMOKE = placeOfPoint(null)
+/**
+ * What the screen's plus may add: a note is written, and every kind of clip
+ * (a voice note, a video, a picture) is taken on the clips' own sheet. The
+ * kinds of clip are the clips' own list (clips/clips-limits.ts
+ * `CLIP_KINDS`), and each goes by the bar's own name for it, READ FROM THE
+ * BAR'S DATA (screen/screen-bar.json, through `SCREEN_BAR_TELLS`): none is
+ * written here, so a kind renamed there is renamed here, and one the bar
+ * names none for is left out. Whether a kind may be kept at a place is the
+ * bar's to say as well (its `placed`; the screen leaves out what may not,
+ * screen-bar-items.ts `screenBarTakes`): the pages offer every kind there is
+ * a way to add, and refuse none by place themselves.
+ * Each clip the sheet can take, with the bar's kind it is told as.
+ */
+const TAKE_CLIPS: readonly (readonly [clip: ClipKind, kind: string])[] = CLIP_KINDS
+  .flatMap(clip => { const kind = SCREEN_BAR_TELLS.clips[clip]; return kind ? [[clip, kind] as const] : [] })
+/** Where the sheet a clip is taken on stands: over the screen, whole, clear of what the device keeps for itself at the top. */
+const TAKE_OVER = `position:absolute;inset:0;z-index:7;box-sizing:border-box;overflow:hidden;padding-top:max(env(safe-area-inset-top,0px),var(--hc-safe-top,0px),var(--hc-inset-top,0px));background:${lookVar('ground')}`
+
 type Attributes = Record<string, string | undefined>
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, part: string, text?: string, attributes: Attributes = {}): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag)
@@ -295,6 +365,9 @@ interface InSight {
   readonly picture?: PagesRoom['picture']
   /** Everything it holds, by word: read again when one third of it is in sight. */
   readonly held?: Told
+  /** Its clips, by place; and how they are read, where not as the room's own. */
+  readonly clips?: Clips
+  readonly clip?: ClipReads
   /** It is still being read. */
   readonly busy?: boolean
 }
@@ -378,8 +451,27 @@ export class JournalPages {
   readonly #rulers = new Map<string, AnswerRuler>()
   /** An answer whose ruler is being moved: it is seen there before it is kept. */
   #trying: { readonly name: string; readonly answer: string; readonly stop: string } | null = null
-  /** Each picture shown, once read. */
+  /** Each picture shown, once read: a flat photograph by its signature, a picture clip's small copy by its record's. */
   readonly #pictures = new Map<string, Promise<string | null>>()
+  /** The pictures whose read came to nothing: the screen asks for those again (`#photo`). */
+  readonly #lost = new Set<string>()
+  /** The clips of the entry read on the screen: the same element for the same clip, whatever is drawn again around it, until another entry is read there (`#clipsHere`). */
+  readonly #clips = new ClipsShown()
+  /** Each clip's record, read once however many ask; and the ones that came. */
+  readonly #records = new Map<string, Promise<ClipRecord | null>>()
+  readonly #known = new Map<string, ClipRecord>()
+  /** The clips whose record was asked for ahead of the screen, so that it can say what each is. */
+  readonly #primed = new Set<string>()
+  /** Where each clip of the entry in sight lies: its place, and where it stands there. One taken off is drawn there still, with its "Undo", until the page is left. */
+  readonly #lies = new Map<string, { readonly place: string; readonly at: number }>()
+  /** The leaf of the entry they lie in; '' while none is read on the screen. */
+  #lain = ''
+  /** The entry whose clips `#clips` holds: when another's are asked for, these are all let go. */
+  #shownOf = ''
+  /** The sheet a clip is being taken on, over the screen, and what it stands in. */
+  #taking: { readonly take: ClipTake; readonly into: HTMLElement } | null = null
+  /** Keeping a clip and letting one go, each after the one before it. */
+  #clipTurn: Promise<unknown> = Promise.resolve()
   // The chat, for as long as the journal is up.
   readonly #said: { by: 'journal' | 'you'; text: string }[] = []
   readonly #passed = new Set<string>()
@@ -459,6 +551,9 @@ export class JournalPages {
 
   /** One step back: out of the screen as its own Escape goes, the pen down, else to where an entry is added. False where that already stands. */
   back(): boolean {
+    // The sheet a clip is taken on goes first, and as its own Done goes: a recording is stopped and kept, and the sheet stays where that left something to read.
+    const taking = this.#taking
+    if (taking) { void taking.take.leave(); return true }
     const screen = this.#close
     if (screen) {
       // The journal's Escape is heard before the screen's own keys, so the step is the screen's own to take (`back`): out of the opened viewport, else what a hand highlighted is given up, else the screen closes. A pointer only resting on a line is not what Escape is for, and the screen knows which it is.
@@ -492,12 +587,18 @@ export class JournalPages {
 
   /** Another level is about to lie over these views: the pen is put down, and
    *  they wait as they stand. */
-  rest(): void { this.#editing?.done() }
+  rest(): void {
+    this.#editing?.done()
+    // Whatever plays falls silent under it, and a clip being taken is kept as its own Done keeps it.
+    this.#clips.stop()
+    void this.#taking?.take.leave()
+  }
 
   /** Write on the page: over all of it, in large type. The rail is the bar
    *  over it here (move a line, Done); its icons are the Icons view's. */
   edit(opening?: string, at?: { readonly caret: number; readonly wrote?: readonly string[] }): void {
     if (!this.#room.writes || !this.#ready || this.#editing) return
+    this.#clips.stop()
     this.#close?.close(true)
     this.#wanted = true
     this.#lay()
@@ -594,7 +695,9 @@ export class JournalPages {
   drop(): void {
     clearTimeout(this.#moving)
     this.#editing?.done()
+    this.#untake()
     this.#close?.close(true)
+    this.#clips.drop()
     this.#smoke?.drop()
     for (const off of this.#unwatch) off?.()
     this.#hears.clear()
@@ -624,7 +727,8 @@ export class JournalPages {
 
   #blank(): boolean {
     const kept = this.#room.kept?.()
-    return !this.#room.words().trim() && !kept?.marks && !kept?.pictures.sigs.length
+    // A video or a voice note alone is an entry too (D-55).
+    return !this.#room.words().trim() && !kept?.marks && !kept?.pictures.sigs.length && !Object.values(kept?.clips ?? NO_CLIPS).some(named => named.length)
   }
 
   #order(): Leaf[] {
@@ -823,11 +927,11 @@ export class JournalPages {
   #leafOf(node: HTMLElement): string | undefined { return [...this.#nodes].find(([, one]) => one === node)?.[0] }
 
   /** What an entry on a leaf says, once it is read. */
-  #tell(node: HTMLElement, entry: { readonly words: string; readonly held?: Told; readonly marks?: PagesKept['marks']; readonly pictures?: readonly string[]; readonly picture?: PagesRoom['picture'] } | null, title = '', note = ''): void {
+  #tell(node: HTMLElement, entry: { readonly words: string; readonly held?: Told; readonly marks?: PagesKept['marks']; readonly pictures?: readonly string[]; readonly picture?: PagesRoom['picture']; readonly clips?: Clips; readonly clip?: ClipReads } | null, title = '', note = ''): void {
     const leaf = this.#leafOf(node)
     if (!leaf) return
     this.#tells.set(leaf, entry && toldAt(entry.words, this.#room.things(), entry.held).told)
-    this.#reads.set(leaf, { title, note, words: entry?.words ?? '', marks: entry?.marks ?? null, pictures: entry?.pictures ?? [], ...(entry?.picture ? { picture: entry.picture } : {}), ...(entry?.held ? { held: entry.held } : {}) })
+    this.#reads.set(leaf, { title, note, words: entry?.words ?? '', marks: entry?.marks ?? null, pictures: entry?.pictures ?? [], ...(entry?.picture ? { picture: entry.picture } : {}), ...(entry?.held ? { held: entry.held } : {}), ...(entry?.clips ? { clips: entry.clips } : {}), ...(entry?.clip ? { clip: entry.clip } : {}) })
     if (leaf !== this.#now) return
     this.#light()
     this.#close?.draw()
@@ -862,11 +966,23 @@ export class JournalPages {
       }),
       entry: () => this.#entry(),
       picture: of => this.#drawn?.of(of.name, answerOf(of.name, of.answer)) ?? null,
-      photo: sig => this.#photo(sig),
+      photo: (sig, small) => this.#photo(sig, small),
+      // A video's or a voice note's own element, the same one each time; what each is, once its record is read; a press on its icon; and silence, when the screen puts what plays out of sight.
+      clip: (id, point) => this.#clip(id, point),
+      clipSaid: id => this.#clipSaid(id),
+      clipPress: id => { if (!this.#clips.press(id) && this.#clip(id, null)) this.#clips.press(id) },
+      // The one clip that covered the viewport, or all of them when the bar itself went out of sight: a voice note playing in the bar is not silenced for a picture that was closed.
+      quiet: id => this.#clips.stop(id),
+      // What covered the viewport went: a clip taken off there goes with its "Undo".
+      uncovered: id => this.#uncovered(id),
+      // What the plus may add, and adding it at the place in view.
+      takes: at => this.#takes(at),
+      take: (kind, at) => this.#take(kind, at),
       act: what => this.#ended(what),
       turn: by => {
         const next = this.#beside(by)
         if (!next) return
+        this.#left()
         this.#at = null
         this.#go(next, true)
         this.#close?.draw()
@@ -888,6 +1004,8 @@ export class JournalPages {
       // A ruler still held is let go of with it: the cigar stands as the entry says.
       closed: () => {
         this.#close = null
+        this.#untake()
+        this.#left()
         this.#rulers.clear()
         this.#trying = null
         this.#at = null
@@ -932,15 +1050,51 @@ export class JournalPages {
     }
   }
 
-  /** A photograph the entry in sight holds, for the screen. */
-  #photo(sig: string): HTMLElement | null {
-    const now = this.#now
-    const read = now === LEAF_ADD || now === LEAF_PAGE ? this.#room.picture : this.#reads.get(now)?.picture
+  /**
+   * A picture the entry in sight holds, for the screen. One added from the
+   * plus is a clip: `small`, it is a new image of its small copy each time
+   * (the bar's icon; the bar's own button names it); else it is the clip's
+   * OWN element, shown whole, so that taking it off and putting it back come
+   * with it. Anything else is a flat photograph, an image of it whatever
+   * `small` is.
+   */
+  #photo(sig: string, small?: boolean): HTMLElement | null {
+    const now = this.#now, here = now === LEAF_ADD || now === LEAF_PAGE
+    const record = this.#known.get(sig)
+    if (record && isPictureClip(record)) {
+      if (!small) {
+        // Where the clip lies is known to its own element (`#lies`): no point is said.
+        const node = this.#clip(sig, null)
+        if (!node) return null
+        // Its media is read once, and it is shown whole; pressed again, nothing more happens.
+        this.#clips.press(sig)
+        return node
+      }
+      const room = this.#room.clips
+      const reads = here ? room : this.#reads.get(now)?.clip ?? room
+      if (!reads) return null
+      return this.#image(sig, '', () => clipSmallPicture<ClipRecord>(record, { media: reads.media, still: one => reads.still(one) }))
+    }
+    // A clip of this entry that is no picture, or whose record has not come: it is no photograph, and is never read as one.
+    if (this.#lies.has(sig)) return null
+    const read = here ? this.#room.picture : this.#reads.get(now)?.picture
     if (!read) return null
     const name = this.#room.kept?.().pictures.name ?? ''
-    const image = make('img', 'picture', undefined, { alt: this.#room.things().find(one => one.name === name)?.called ?? '' })
-    let url = this.#pictures.get(sig)
-    if (!url) this.#pictures.set(sig, url = read(sig).then(blob => blob ? URL.createObjectURL(blob) : null).catch(() => null))
+    return this.#image(sig, this.#room.things().find(one => one.name === name)?.called ?? '', () => read(sig))
+  }
+
+  /** A new image of a picture, read once for its signature however many are made of it. */
+  #image(sig: string, alt: string, read: () => Promise<Blob | null>): HTMLElement {
+    const image = make('img', 'picture', undefined, { alt })
+    // One that did not come is asked for again here (a press on its icon in the bar): a host that was away a moment ago is not believed to be away for good.
+    let url = this.#lost.has(sig) ? undefined : this.#pictures.get(sig)
+    if (!url) {
+      const asked: Promise<string | null> = read().then(blob => blob ? URL.createObjectURL(blob) : null).catch(() => null)
+      this.#lost.delete(sig)
+      this.#pictures.set(sig, url = asked)
+      void asked.then(at => { if (!at && this.#pictures.get(sig) === asked) this.#lost.add(sig) })
+    }
+    // What never comes takes itself out: the bar's icon is then the kind's own mark, and what covered the viewport for it is given up (screen-bar.ts).
     void url.then(at => { if (at) image.src = at; else image.remove() })
     return image
   }
@@ -956,13 +1110,21 @@ export class JournalPages {
       ? { title: '', note: '', words: this.#room.words(), marks: kept?.marks ?? null, pictures: kept?.pictures.sigs ?? [], picture: this.#room.picture }
       : this.#reads.get(now) ?? UNREAD
     const things = this.#room.things(), namer = things.find(one => one.names)?.name
+    // Its clips, by place: a clip alone makes a point of its place, with a tick and a block of its own.
+    const clips = this.#clipsHere(here ? kept?.clips : seen.clips)
+    const reads = here ? this.#room.clips : seen.clip ?? this.#room.clips
+    if (reads) this.#prime(Object.values(clips).flat(), reads.read)
     // Told at points of its smoke (the thirds are three of them), the whole smoke's lines are its steps, with a line for each thing only points tell, and each point is a block after them; told as one smoke, these are all its lines.
-    const from = this.#from(here, seen, kept?.held)
+    const from = this.#from(here, { ...seen, clips }, kept?.held)
     const timeline = screenTimeline(from)
+    const blocks = screenPointBlocks(from, place => clips[place])
+    // The whole smoke's own, and after them those kept under a place nothing here draws a point for.
+    const pointed = new Set(blocks.map(one => one.third))
+    const loose = [...(clips[WHOLE_SMOKE] ?? []), ...Object.keys(clips).filter(place => place !== WHOLE_SMOKE && !pointed.has(place)).sort().flatMap(place => clips[place]!)]
     const steps = journeyOf([...pageLines(pointText(seen.words, null), things), ...pointOnlyLines(from)], { ...(seen.marks ? { marks: seen.marks.name } : {}), pictures: !!seen.pictures.length && !!seen.picture })
-    const open = (name?: string): { press?: () => void } => writes && name ? { press: () => this.#room.open(name) } : {}
+    const open = (name?: string): { press?: () => void } => writes && name ? { press: () => this.#pick(name) } : {}
     // With a place in view, what is chosen for a thing is a change at the point in view there.
-    const change = (name: string): { press?: () => void } => writes ? { press: () => { const point = this.#close?.point ?? null; if (point === null) this.#room.open(name); else this.#room.open(name, point) } } : {}
+    const change = (name: string): { press?: () => void } => writes ? { press: () => this.#pick(name, this.#close?.point ?? null) } : {}
     // One with no name of its own is listed by its first line, and goes by that; never by a word for having none.
     const listed = seen.title && !seen.words.includes(seen.title) ? seen.title : ''
     const entries = this.#leaves.map(one => one.key).filter(isEntry), at = entries.indexOf(now === LEAF_ADD ? LEAF_PAGE : now)
@@ -984,7 +1146,7 @@ export class JournalPages {
         // With a place in view the line says what stood then, which is not what these rulers move: they wait for the whole smoke.
         return { ...step, answers, ...change(step.name), ...(writes && this.#at === null ? { under: this.#stops(step.name, step.answers, this.#rulers) } : {}) }
       }),
-      thirds: screenPointBlocks(from).map(one => ({
+      thirds: blocks.map(one => ({
         ...one,
         // The line the stroke is drawn by says where its answer stands among that thing's own, least to most.
         lines: one.lines.map(line => {
@@ -1001,6 +1163,7 @@ export class JournalPages {
       whose: writes ? 'writing' : !here && own ? 'own' : 'other',
       marks: seen.marks,
       pictures: seen.picture ? seen.pictures : [],
+      ...(loose.length ? { clips: loose } : {}),
       ...(at >= 0 ? { count: { at: at + 1, of: entries.length } } : {}),
       shape,
       // Still being read, its words are late; one that could not be read never came.
@@ -1009,10 +1172,20 @@ export class JournalPages {
     }
   }
 
-  /** What an entry's timeline is made from: its words, the room's things and what it holds in its own fields. */
-  #from(here: boolean, seen: Pick<InSight, 'words' | 'held'>, held?: Told): TimelineFrom {
+  /** What an entry's timeline is made from: its words, the room's things, what it holds in its own fields, and its clips by place. */
+  #from(here: boolean, seen: Pick<InSight, 'words' | 'held' | 'clips'>, held?: Told): TimelineFrom {
     const holds = here ? held : seen.held
-    return { words: seen.words, parts: this.#room.things(), ...(holds ? { held: holds } : {}), writing: here }
+    const clips = seen.clips && Object.keys(seen.clips).length ? seen.clips : undefined
+    return { words: seen.words, parts: this.#room.things(), ...(holds ? { held: holds } : {}), ...(clips ? { clips } : {}), writing: here }
+  }
+
+  /** The point of the entry being written that a place of its smoke is: the one on the tick there, else the one its heading would be written as. */
+  #pointAt(at: number): { readonly id: string; readonly said: string; readonly minutes: number | null } {
+    const kept = this.#room.kept?.()
+    const timeline = screenTimeline(this.#from(true, { words: this.#room.words(), clips: this.#clipsHere(kept?.clips) }, kept?.held))
+    const minutes = timeline.minutes ?? null
+    const { id, said } = timeline.points.find(point => Math.abs(point.at - at) <= SCREEN_RULES.timeline.on) ?? headingFor(at, { minutes })
+    return { id, said, minutes }
   }
 
   /**
@@ -1028,12 +1201,294 @@ export class JournalPages {
     if (!this.#room.writes || !this.#ready) return
     const words = this.#room.words()
     if (at === null) { this.edit(); return }
-    const timeline = screenTimeline(this.#from(true, { words }, this.#room.kept?.().held))
-    const minutes = timeline.minutes ?? null
-    const on = timeline.points.find(point => Math.abs(point.at - at) <= SCREEN_RULES.timeline.on)
-    const id = on?.id ?? headingFor(at, { minutes }).id
+    const { id, minutes } = this.#pointAt(at)
     const opened = openPoint(words, id, words.length, minutes)
     this.edit(opened.text, { caret: opened.caret, wrote: opened.wrote ? [id] : [] })
+  }
+
+  // ── clips: videos, voice notes and pictures (D-55), and what the plus adds ──
+
+  /** Open a thing as a press on it in the room does. Its picker lies over these views, so whatever plays falls silent. */
+  #pick(name: string, point: string | null = null): void {
+    this.#clips.stop()
+    if (point === null) this.#room.open(name)
+    else this.#room.open(name, point)
+  }
+
+  /**
+   * The clips of the entry in sight, by place: the ones it names, and with
+   * them any taken off here, each where it stood, so that it is drawn there
+   * still with its "Undo" until the page is left.
+   */
+  #clipsHere(named: Clips | undefined): Clips {
+    // Another entry is in sight than the one these lay in: that page was left.
+    const of = this.#now === LEAF_ADD ? LEAF_PAGE : this.#now
+    if (this.#lain !== of) { this.#left(); this.#lain = of }
+    // And its clips are another entry's: every one held for the entry before is let go, with its media, its still and its element. Nothing of an entry that was turned from is held for the journal's life (a reader who plays a video in each of fifty entries holds one entry's at a time).
+    if (this.#shownOf !== of) { this.#clips.drop(); this.#shownOf = of }
+    const out: Record<string, string[]> = {}
+    for (const [place, sigs] of Object.entries(named ?? NO_CLIPS)) if (sigs.length) out[place] = [...sigs]
+    const has = new Set(Object.values(out).flat())
+    // Each one taken off goes back in where it stood, the earliest first, so two of them keep their order.
+    const gone = this.#clips.gone().flatMap(sig => {
+      const was = this.#lies.get(sig)
+      return was && !has.has(sig) ? [{ sig, ...was }] : []
+    }).sort((a, b) => a.at - b.at)
+    for (const { sig, place, at } of gone) {
+      const there = out[place] ??= []
+      there.splice(Math.min(at, there.length), 0, sig)
+    }
+    for (const [place, sigs] of Object.entries(out)) sigs.forEach((sig, at) => this.#lies.set(sig, { place, at }))
+    return out
+  }
+
+  /**
+   * The entry in sight is left, or read on the screen no more: whatever
+   * plays stops, and a clip taken off there goes, its "Undo" with it. The
+   * others are kept while this is still the entry read (closed and opened
+   * again, a clip is the element it was), and let go when another entry's
+   * come to be shown (`#clipsHere`).
+   */
+  #left(): void {
+    this.#clips.stop()
+    for (const sig of this.#clips.gone()) this.#clips.forget(sig)
+    this.#lies.clear()
+    this.#lain = ''
+  }
+
+  /**
+   * What covered the viewport for an item was given up. A clip taken off
+   * there had its "Undo" in that cover and nowhere else (while the bar is
+   * on, a video or a picture is drawn only there): it goes with the cover,
+   * as one taken off on the sheet goes with the sheet, and the screen is
+   * drawn again without it. Otherwise the bar, the tick and what the rail
+   * says would go on showing a picture the entry no longer names, exactly as
+   * one that is kept. Nothing for a clip that was not taken off, or for a
+   * photograph.
+   */
+  #uncovered(id: string): void {
+    if (!this.#clips.gone().includes(id)) return
+    this.#clips.forget(id)
+    this.#lies.delete(id)
+    // Not within the draw that gave the cover up: in the turn after it.
+    void Promise.resolve().then(() => { if (this.#root.isConnected) this.#close?.draw() })
+  }
+
+  /**
+   * One thing after another, for what keeps a clip and what lets one go. On
+   * a visitor's device both touch the same row: a picture taken off and then
+   * chosen again at once is the very same clip (the same file drawn again is
+   * the same bytes), and letting the old one go must have finished before the
+   * new one is kept, or the row just written is the one that is deleted.
+   * Never rejects for what went before it.
+   */
+  #inTurn<T>(work: () => T | Promise<T>): Promise<T> {
+    const next = this.#clipTurn.then(work)
+    this.#clipTurn = next.then(() => undefined, () => undefined)
+    return next
+  }
+
+  /** These clips can no longer be put back: whoever keeps clips lets them go, in turn. */
+  #forgets(sigs: readonly string[]): void {
+    const clips = this.#room.clips
+    if (clips) void this.#inTurn(() => clips.forget(sigs)).catch(() => undefined)
+  }
+
+  /** A clip's record, read once however many ask. One that did not come is asked for again by whoever asks next. */
+  #record(sig: string, read: ClipReads['read']): Promise<ClipRecord | null> {
+    const held = this.#records.get(sig)
+    if (held) return held
+    const asked: Promise<ClipRecord | null> = Promise.resolve().then(() => read(sig)).then(record => record ?? null, () => null).then(record => {
+      if (record) this.#known.set(sig, record)
+      else if (this.#records.get(sig) === asked) this.#records.delete(sig)
+      return record
+    })
+    this.#records.set(sig, asked)
+    return asked
+  }
+
+  /**
+   * The records of the clips in sight are asked for, each once. When those
+   * asked together have come, the screen is drawn again, once: it can then
+   * say what each is. One that did not come is asked for again the next time
+   * the entry is told, by a later draw and never by one of its own making (a
+   * host that stays away is not asked in a ring).
+   */
+  #prime(sigs: readonly string[], read: ClipReads['read']): void {
+    const fresh = sigs.filter(sig => !this.#primed.has(sig))
+    for (const sig of fresh) this.#primed.add(sig)
+    if (fresh.every(sig => this.#known.has(sig))) return
+    void Promise.all(fresh.map(sig => this.#record(sig, read))).then(records => {
+      fresh.forEach((sig, at) => { if (!records[at]) this.#primed.delete(sig) })
+      if (records.some(Boolean) && this.#root.isConnected) this.#close?.draw()
+    })
+  }
+
+  /** A clip's record, for the clip's own element. One that comes after it was missed ahead of the screen (its own "Try again" read it) has the screen drawn again, so its icon says what it is. */
+  #readFor(sig: string, read: ClipReads['read']): Promise<ClipRecord | null> {
+    const missed = !this.#known.has(sig) && !this.#primed.has(sig)
+    return this.#record(sig, read).then(record => {
+      if (record && missed) {
+        this.#primed.add(sig)
+        if (this.#root.isConnected) this.#close?.draw()
+      }
+      return record
+    })
+  }
+
+  /** A clip as far as it is known: which kind it is, and how long it runs where it runs at all (a picture has no length, and none is said). Nothing until its record is read. */
+  #clipSaid(sig: string): { readonly kind: string; readonly seconds?: number } | undefined {
+    const record = this.#known.get(sig)
+    const said: { readonly kind: ClipKind; readonly seconds?: number } | undefined = this.#clips.said(sig) ?? (record ? { kind: clipKindOf(record), seconds: record.seconds } : undefined)
+    // By the bar's own name for what the clip is.
+    const kind = said ? SCREEN_BAR_TELLS.clips[said.kind] : undefined
+    return said && kind ? { kind, ...(typeof said.seconds === 'number' ? { seconds: said.seconds } : {}) } : undefined
+  }
+
+  /** The clips the entry being written names at a place, as it stands now. */
+  #clipsAt(place: string): string[] { return [...(this.#room.kept?.().clips?.[place] ?? [])] }
+
+  /** The entry being written is asked to name exactly these clips at a place. True only once it does; the pages then show what it holds. Never rejects. */
+  async #keeps(place: string, sigs: readonly string[]): Promise<boolean> {
+    const clips = this.#room.clips
+    const named = clips ? await Promise.resolve().then(() => clips.keeps(place, sigs)).then(done => done === true, () => false) : false
+    if (named && this.#root.isConnected) this.#told()
+    return named
+  }
+
+  /** The entry being written is published: a clip taken off says the copies on the site stay. */
+  #posted(): boolean { return !!this.#mine?.find(one => one.open)?.posted }
+
+  /**
+   * A clip's own element, for the screen (a video's, a voice note's, a
+   * picture's): the same one
+   * each time it is asked for, so nothing that plays is cut off by a draw. On
+   * the entry being written it can be taken off and put back where it was;
+   * one that is read is only played or looked at.
+   */
+  #clip(sig: string, point: string | null): HTMLElement | undefined {
+    const now = this.#now, here = now === LEAF_ADD || now === LEAF_PAGE
+    const room = this.#room.clips
+    const reads = here ? room : this.#reads.get(now)?.clip ?? room
+    if (!reads) return undefined
+    // The clips' own sheet is in the page before a clip is.
+    clipsStyled(this.#room.host)
+    // Its record, where it has come already: the clip is then whole the moment it is made, and a press on its icon is not lost on one still being read.
+    const record = this.#known.get(sig)
+    const ask: ShownAsk<ClipRecord> = {
+      read: one => this.#readFor(one, reads.read),
+      media: reads.media,
+      still: one => reads.still(one),
+      ...(record ? { record } : {}),
+    }
+    if (!here || !room || !this.#room.writes) return this.#clips.node(sig, ask)
+    // Where the entry keeps it, which for a place nothing draws a point for is not where it is shown.
+    const place = this.#lies.get(sig)?.place ?? placeOfPoint(point)
+    return this.#clips.node(sig, {
+      ...ask,
+      off: one => this.#keeps(place, this.#clipsAt(place).filter(each => each !== one)),
+      back: one => {
+        const next = this.#clipsAt(place)
+        if (!next.includes(one)) next.splice(Math.min(this.#lies.get(one)?.at ?? next.length, next.length), 0, one)
+        return this.#keeps(place, next)
+      },
+      gone: sigs => this.#forgets(sigs),
+      ...(this.#posted() ? { posted: true } : {}),
+    })
+  }
+
+  /** What the plus may add at a place, by the bar's names: every kind there is a way to add here, that the bar's own data lets be kept there (`screenBarTakes`: no rule of place is written here). Nothing where the entry in sight is not the one being written. */
+  #takes(at: number | null): readonly string[] {
+    const now = this.#now
+    if (!this.#room.writes || !this.#ready || (now !== LEAF_ADD && now !== LEAF_PAGE)) return []
+    return screenBarTakes([SCREEN_BAR_TELLS.words, ...(this.#room.clips ? TAKE_CLIPS.map(([, kind]) => kind) : [])], at)
+  }
+
+  /** Add one of them at a place of the smoke, or for the whole of it: a note is written there; a voice note, a video or a picture is taken on the clips' sheet. */
+  #take(kind: string, at: number | null): void {
+    if (!this.#takes(at).includes(kind)) return
+    if (kind === SCREEN_BAR_TELLS.words) { this.#comment(at); return }
+    const clip = TAKE_CLIPS.find(([, named]) => named === kind)?.[0]
+    if (clip) this.#takeClip(clip, at)
+  }
+
+  /**
+   * A voice note, a video or a picture for a place of the smoke, taken on the
+   * clips' own sheet (clips/clips-take.ts), which stands over the screen
+   * while the screen waits. A picture is taken there too: the sheet opens the
+   * device's own chooser at once, within the press that asked for it. The
+   * place is the point's own: the one on the tick, else the one a heading
+   * written there would be; with no place in view, the whole smoke's.
+   * Nothing is written into the words for it: a clip alone makes its point.
+   * The sheet says "Kept." only once the entry names the clip.
+   */
+  #takeClip(kind: ClipKind, at: number | null): void {
+    const clips = this.#room.clips, screen = this.#close
+    if (!clips || !screen || this.#taking) return
+    const point = at === null ? null : this.#pointAt(at)
+    const place = placeOfPoint(point?.id ?? null)
+    this.#clips.stop()
+    screen.waits(true)
+    const into = make('div', 'take')
+    into.style.cssText = TAKE_OVER
+    // The sheet stands beside the screen, not in it: where the screen was told which way it reads (`comeNear`), the sheet is told the same, so it leads from the same side.
+    if (screen.node.dir) into.dir = screen.node.dir
+    this.#root.append(into)
+    try {
+      const take = openClipTake<ClipRecord>({
+        into, kind,
+        called: point?.said ?? (this.#title() || say('untitled')),
+        stays: clips.stays,
+        // After whatever is still being let go: the same picture taken off and chosen again is the same clip.
+        keep: (clip, media) => this.#inTurn(() => clips.keep(clip, media)),
+        read: sig => this.#record(sig, clips.read),
+        media: clips.media,
+        still: record => clips.still(record),
+        // In the place of the one it was recorded over, else after the others there.
+        kept: async (sig, replaced) => {
+          const held = this.#clipsAt(place)
+          const named = await this.#keeps(place, held.includes(sig) ? held : replaced && held.includes(replaced) ? held.map(one => (one === replaced ? sig : one)) : [...held, sig])
+          // One taken off on the page and chosen again here is the entry's again: its own element says "Taken off." no more.
+          if (named) this.#clips.kept(sig)
+          return named
+        },
+        off: sig => this.#keeps(place, this.#clipsAt(place).filter(one => one !== sig)),
+        gone: sigs => this.#forgets(sigs),
+        full: () => {
+          const count = Object.values(this.#room.kept?.().clips ?? NO_CLIPS).reduce((sum, named) => sum + named.length, 0)
+          return count >= JOURNAL_LIMITS.clips ? count : 0
+        },
+        // The same file chosen again is the same clip, and the entry keeps one clip once: at this place as at any other, it is said to be there already, never "Kept." for nothing.
+        named: sig => Object.values(this.#room.kept?.().clips ?? NO_CLIPS).some(named => named.includes(sig)),
+        away: () => this.#taken(into),
+        ...(this.#posted() ? { posted: true } : {}),
+      })
+      this.#taking = { take, into }
+    } catch {
+      // No sheet came up: the screen is the reader's again.
+      into.remove()
+      screen.waits(false)
+    }
+  }
+
+  /** The sheet was put away by the person: the screen is theirs again, drawn with what was added. */
+  #taken(into: HTMLElement): void {
+    if (this.#taking?.into !== into) return
+    this.#taking = null
+    into.remove()
+    const screen = this.#close
+    if (!screen) return
+    screen.waits(false)
+    screen.draw()
+  }
+
+  /** The sheet goes with what it stood over. It says nothing and waits for nobody; a recording under way is stopped and kept all the same. */
+  #untake(): void {
+    const taking = this.#taking
+    if (!taking) return
+    this.#taking = null
+    taking.take.close()
+    taking.into.remove()
   }
 
   /** The rulers of the answers on a line that come in stops: the same one for the same answer, for as long as it is said. */
@@ -1149,7 +1604,7 @@ export class JournalPages {
     const icon = (thing: PagesThing): HTMLButtonElement => {
       const button = press('icon', undefined, () => {
         if (this.#lists && thing.earlier) { this.#stick({ show: 'mine' }); this.#go(this.#leaves[1]?.key ?? '') }
-        else this.#room.open(thing.name)
+        else this.#pick(thing.name)
       }, { 'data-name': thing.name })
       const plate = document.createElement('i')
       plate.appendChild(glyphPicture(thing.glyph, thing.called.trim().charAt(0).toUpperCase()))
@@ -1380,7 +1835,7 @@ export class JournalPages {
 
   /** A line of the page that is one thing's: a press opens it. */
   #line(name: string, inside: readonly (Node | string)[], fixed = false): HTMLElement {
-    const line = this.#room.writes && !fixed ? press('part', undefined, () => this.#room.open(name)) : make('div', 'part')
+    const line = this.#room.writes && !fixed ? press('part', undefined, () => this.#pick(name)) : make('div', 'part')
     line.append(...inside)
     return line
   }
@@ -1415,7 +1870,9 @@ export class JournalPages {
       if (!fixed && this.#room.writes && this.#room.takeOff) {
         line.append(press('photo-off', '\u00d7', () => this.#room.takeOff!(sig), { 'aria-label': `${say('remove')}: ${called}` }))
       }
-      void url.then(at => { if (at) image.src = at; else line.remove() })
+      const asked = url
+      // (One that did not come is marked, so that the screen asks for it again: `#photo`.)
+      void asked.then(at => { if (at) image.src = at; else { line.remove(); if (this.#pictures.get(sig) === asked) this.#lost.add(sig) } })
       return line
     })
   }
@@ -1613,7 +2070,7 @@ export class JournalPages {
       if (!thing) { answers.replaceChildren(read, ...(this.#sending ? [] : [this.#act(say('start.new'), () => this.#another())])); return }
       const needed = this.#lacking()?.name === thing.name && this.#passed.has(thing.name)
       const skip = this.#act(say('chat.skip'), () => { this.#passed.add(thing.name); ask(); paint() })
-      const last = [...(thing.own ? [this.#act(say('wheel'), () => this.#room.open(thing.name))] : []), ...(needed ? [] : [skip]), ...(this.#blank() ? [] : [read])]
+      const last = [...(thing.own ? [this.#act(say('wheel'), () => this.#pick(thing.name))] : []), ...(needed ? [] : [skip]), ...(this.#blank() ? [] : [read])]
       for (const one of last) one.dataset['quiet'] = ''
       answers.replaceChildren(...last)
       if (thing.own) return

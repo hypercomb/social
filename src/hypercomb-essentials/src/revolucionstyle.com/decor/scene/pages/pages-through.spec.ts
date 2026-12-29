@@ -662,3 +662,38 @@ describe('a place of the smoke (the timeline)', () => {
     expect(throughAim(view(null, { place: place(0.5, true) }), lies, 'left')).toEqual(throughAim(view(), lies, 'left'))
   })
 })
+
+describe('a viewport the screen has covered (the bar: a video or a picture opened where the cigar is)', () => {
+  // The same cigar as it burns, as above.
+  const burned: ThroughLies = { ...lies, foot: 4.4, burn: { at: 3.65, lights: 6.3, ends: 1, smokes: 0.4 } }
+  const asked: readonly ThroughView[] = [
+    view(),
+    view(step('wrapper')),
+    view(step('burn'), { beside: { x: 20, y: 30, width: 40, height: 50 } }),
+    view(null, { place: { t: 0.5, burnt: 0.2, settled: true } }),
+    view(null, { box: { x: 0, y: 0, width: 390, height: 700 }, whole: { box: { x: 150, y: 40, width: 90, height: 620 }, lies: 'up', foot: 'top' }, opened: true }),
+  ]
+
+  it('is faced, faded and drawn exactly as it would be uncovered: the cover is the band\u2019s to answer, never the sums\u2019', () => {
+    for (const one of asked) {
+      const covered: ThroughView = { ...one, covered: true }
+      for (const lead of ['left', 'right'] as const) {
+        expect(throughAim(covered, burned, lead), JSON.stringify(one.shown)).toEqual(throughAim(one, burned, lead))
+        expect(throughAim(covered, burned, lead, true)).toEqual(throughAim(one, burned, lead, true))
+        expect(throughBeside(covered, lead)).toEqual(throughBeside(one, lead))
+      }
+      expect(throughFades(covered)).toEqual(throughFades(one))
+      expect(throughStood(covered)).toBe(throughStood(one))
+    }
+  })
+
+  it('is carried as it is handed where the boxes are moved, and never put on a view that came without it', () => {
+    for (const one of asked) {
+      const moved = throughMoved({ ...one, covered: true }, { x: 10, y: 100 })
+      expect(moved.covered).toBe(true)
+      expect(moved).toEqual({ ...throughMoved(one, { x: 10, y: 100 }), covered: true })
+      // At rest what is handed on is what it always was: no such member at all.
+      expect(Object.hasOwn(throughMoved(one, { x: 10, y: 100 }), 'covered')).toBe(false)
+    }
+  })
+})

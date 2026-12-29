@@ -253,6 +253,13 @@ export const visitorEntries = {
     }
   },
 
+  /**
+   * Every hold that waits is written now, and every one under way has ended:
+   * the rows in the browser's database say what the entries say, or `failed`
+   * says the last of them could not be written. Never rejects.
+   */
+  async landed(): Promise<void> { await landed().catch(() => undefined) },
+
   /** How an entry was sent to the site; undefined where it was not. */
   sent: (entry: readonly string[]): VisitorSent | undefined => sends.get(keyOf(entry)),
 

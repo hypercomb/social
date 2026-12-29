@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { POINTS_MOST, POINT_SNAP } from '../../../../journal/timeline/smoke-points.js'
 import RULES from './screen-rules.json'
 import {
-  RAIL_THIRDS, TIMELINE_REST, TIMELINE_SETTLE, pointInView, railBurn, railDrawn, railFine, railKey, railMoved, railOff, railOn, railSnap, railStep, railStops,
+  RAIL_THIRDS, TIMELINE_REST, TIMELINE_SETTLE, pointInView, railBurn, railDrawn, railFine, railHeld, railKey, railMoved, railOff, railOn, railSnap, railStep, railStops,
   railT, railTicks, railX, timelineNext, type ScreenPoint, type TimelineEvent, type TimelineState,
 } from './screen-timeline.js'
 
@@ -78,6 +78,27 @@ describe('the marks on the rail', () => {
     const drawn = railDrawn(ticks, 300, RULES.timeline.tick * 16)
     expect(drawn.map(one => one.ids[0])).toEqual(['pct-40', 'pct-60', 'final'])
     expect(railStops(ticks)).toEqual([0.4, 0.41, 0.6, 0.9])
+  })
+
+  it('a tick that is not drawn is stood for by the one drawn before it, which holds its points too', () => {
+    const ticks = railTicks([dot('pct-40', 0.4), dot('pct-41', 0.41), dot('pct-42', 0.42), dot('pct-60', 0.6), third('final', 2, 0.9)])
+    const drawn = railDrawn(ticks, 300, RULES.timeline.tick * 16)
+    expect(drawn.map(one => one.ids)).toEqual([['pct-40'], ['pct-60'], ['final']])
+    // 41% and 42% are too close to draw: what is kept there is told on 40%'s tick, never dropped.
+    expect(railHeld(ticks, drawn)).toEqual([['pct-40', 'pct-41', 'pct-42'], ['pct-60'], ['final']])
+    // With room for every tick each holds only its own.
+    const all = railDrawn(ticks, 3000, RULES.timeline.tick * 16)
+    expect(railHeld(ticks, all)).toEqual(all.map(one => [...one.ids]))
+    // A third's line stands for none: a point left out just after one is told on the point's tick before the line, as `railDrawn` measures from it.
+    const mixed = railTicks([dot('pct-89', 0.895), third('final', 2, 0.9), dot('pct-91', 0.905)])
+    const some = railDrawn(mixed, 300, RULES.timeline.tick * 16)
+    expect(some.map(one => one.ids)).toEqual([['pct-89'], ['final']])
+    const held = railHeld(mixed, some)
+    expect(held).toEqual([['pct-89', 'pct-91'], ['final']])
+    // Nothing is told twice, and the drawn ticks themselves are not changed.
+    expect(new Set(held.flat()).size).toBe(held.flat().length)
+    expect(some.map(one => one.ids)).toEqual([['pct-89'], ['final']])
+    expect(railHeld([], [])).toEqual([])
   })
 })
 

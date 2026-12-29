@@ -5,7 +5,9 @@
 // this file: where one is among the entries, the reader's own entry of this
 // cigar, the whole smoke's heading). Every other one the journal already has,
 // and is said by its key, never written twice: which key says what is data
-// (screen-rules.json `said`).
+// (screen-rules.json `said`). The bar's three kinds that are clips are said
+// by the clips' own words (../clips/words/words.json), which are read here
+// for their English too.
 
 import { journalWord } from '../../../../journal/words/journal-words.js'
 import { isThird } from '../../../../journal/thirds/page-thirds.js'
@@ -13,11 +15,12 @@ import THIRDS from '../../../../journal/thirds/words/words.json'
 import { pointSaid } from '../../../../journal/timeline/smoke-points.js'
 import TIMELINE_DATA from '../../../../journal/timeline/timeline.json'
 import TIMELINE from '../../../../journal/timeline/words/words.json'
+import CLIPS from '../clips/words/words.json'
 import PAGES from '../words/words.json'
 import RULES from './screen-rules.json'
 import OWN from './words/words.json'
 
-const ENGLISH: Readonly<Record<string, string>> = { ...THIRDS.en, ...TIMELINE.en, ...PAGES.en, ...OWN.en }
+const ENGLISH: Readonly<Record<string, string>> = { ...THIRDS.en, ...TIMELINE.en, ...PAGES.en, ...CLIPS.en, ...OWN.en }
 
 export type ScreenWord = Exclude<keyof typeof RULES.said, 'third'>
 

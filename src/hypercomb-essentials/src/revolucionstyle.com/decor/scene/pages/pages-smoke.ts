@@ -41,6 +41,13 @@
 // the whole of it end to end, foot leading, or closed in on what is shown,
 // never past the box. Nothing is made again, and no hand there is the stage's:
 // a press, a swipe and the keys are the screen's.
+//
+// OUT OF SIGHT UNDER WHAT THE SCREEN OPENS OVER IT (`ThroughView.covered`,
+// jwize 2026-12-27: a video or a picture opened where the cigar is). While the
+// view handed says so the band is hidden as it lies: nothing is taken out,
+// nothing is laid or faced again for it, and what stands in it rests, since
+// nobody sees it. A view handed without it shows the band again at once,
+// standing as it stood.
 
 import type { DecorSpot } from '../../stage/decor-stage.js'
 import { BURN_TINT, LOOK, MOTION } from '../../look/journal-look.js'
@@ -226,6 +233,8 @@ export class PagesSmoke {
   #pans = 0
   #followed = false
   #following: ReturnType<typeof setInterval> | undefined
+  /** The screen has something of its own over the viewport (`ThroughView.covered`): the band is out of sight there. */
+  #hidden = false
 
   /** `surface`: what the pages lie on; `pages`: the pages themselves. */
   constructor(surface: HTMLElement, pages: HTMLElement, making: PagesSmokeMaking, says: PagesSmokeWords) {
@@ -294,6 +303,7 @@ export class PagesSmoke {
         this.#into = into
         this.#spare = under
         this.#view = view
+        this.#hide(view.covered === true)
         this.#stir()
         this.#see()
       },
@@ -302,6 +312,21 @@ export class PagesSmoke {
         return lies ? throughAlong(lies, shown) : null
       },
     }
+  }
+
+  /**
+   * The screen laid something of its own over the viewport, or took it away
+   * (`ThroughView.covered`). The band is put out of sight as it lies, by its
+   * visibility alone: it keeps its place, its box and how it was faced, so
+   * with the cover gone it is seen again at once. What stands in it rests
+   * meanwhile (`#sight`).
+   */
+  #hide(hidden: boolean): void {
+    if (hidden === this.#hidden) return
+    this.#hidden = hidden
+    if (hidden) this.node.style.visibility = 'hidden'
+    else this.node.style.removeProperty('visibility')
+    this.#look()
   }
 
   /** Whether it stands in the journal screen's viewport. */
@@ -397,6 +422,8 @@ export class PagesSmoke {
     this.#spare = null
     clearInterval(this.#following)
     this.#following = undefined
+    // Whatever lay over the viewport went with the screen: a band among the pages is never left out of sight.
+    this.#hide(false)
     const held = this.#held
     if (!held) return
     this.#held = null
@@ -512,7 +539,7 @@ export class PagesSmoke {
   /** Whether anybody can see it. */
   get #sight(): boolean {
     return this.#surface.style.visibility !== 'hidden' && this.#pages.dataset['editing'] === undefined
-      && this.node.clientHeight > 0 && this.node.clientWidth > 0 && !this.#covered
+      && this.node.clientHeight > 0 && this.node.clientWidth > 0 && !this.#covered && !this.#hidden
   }
 
   /** Something happens to it: it is drawn every frame, and in its band only until it has been left alone a while. */
