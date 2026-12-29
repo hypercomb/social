@@ -8426,7 +8426,7 @@
   "journal.clips.refused.twice": "Это уже есть в этой записи. Выберите другое.",
   "journal.screen.bar.add": "Добавить: {where}",
   "journal.screen.bar.back": "Вернуться к сигаре",
-  "journal.screen.bar.called": "Заметки и клипы: {where}",
+  "journal.screen.bar.called": "Заметки, клипы и ответы: {where}",
   "journal.screen.bar.clip": "Клип",
   "journal.screen.bar.holds": "{where}: {what}",
   "journal.screen.bar.item": "{what}, {where}",
@@ -8435,5 +8435,6 @@
   "journal.screen.bar.note": "Заметка",
   "journal.screen.bar.nth": "{what} {n}, {where}",
   "journal.screen.bar.plus": "Добавить к этому моменту",
-  "journal.screen.bar.smaller": "Мельче"
+  "journal.screen.bar.smaller": "Мельче",
+  "journal.screen.bar.told": "Ответ"
 }

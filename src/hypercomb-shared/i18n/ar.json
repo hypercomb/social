@@ -8426,7 +8426,7 @@
   "journal.clips.refused.twice": "هذا موجود في هذه المدوّنة بالفعل. اختر ملفًا آخر.",
   "journal.screen.bar.add": "إضافة: {where}",
   "journal.screen.bar.back": "العودة إلى السيجار",
-  "journal.screen.bar.called": "ملاحظات ومقاطع: {where}",
+  "journal.screen.bar.called": "ملاحظات ومقاطع وإجابات: {where}",
   "journal.screen.bar.clip": "مقطع",
   "journal.screen.bar.holds": "{where}: {what}",
   "journal.screen.bar.item": "{what}، {where}",
@@ -8435,5 +8435,6 @@
   "journal.screen.bar.note": "ملاحظة",
   "journal.screen.bar.nth": "{what} {n}، {where}",
   "journal.screen.bar.plus": "أضف إلى هذه اللحظة",
-  "journal.screen.bar.smaller": "تصغير"
+  "journal.screen.bar.smaller": "تصغير",
+  "journal.screen.bar.told": "إجابة"
 }

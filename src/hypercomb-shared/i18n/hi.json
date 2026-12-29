@@ -8426,7 +8426,7 @@
   "journal.clips.refused.twice": "यह पहले से इस प्रविष्टि में है। कोई दूसरी फ़ाइल चुनें।",
   "journal.screen.bar.add": "{where} में जोड़ें",
   "journal.screen.bar.back": "सिगार पर लौटें",
-  "journal.screen.bar.called": "नोट और क्लिप: {where}",
+  "journal.screen.bar.called": "नोट, क्लिप और उत्तर: {where}",
   "journal.screen.bar.clip": "क्लिप",
   "journal.screen.bar.holds": "{where}: {what}",
   "journal.screen.bar.item": "{what}, {where}",
@@ -8435,5 +8435,6 @@
   "journal.screen.bar.note": "नोट",
   "journal.screen.bar.nth": "{what} {n}, {where}",
   "journal.screen.bar.plus": "इस पल में जोड़ें",
-  "journal.screen.bar.smaller": "छोटा करें"
+  "journal.screen.bar.smaller": "छोटा करें",
+  "journal.screen.bar.told": "उत्तर"
 }

@@ -8426,7 +8426,7 @@
   "journal.clips.refused.twice": "Esse já está nesta entrada. Escolha outro.",
   "journal.screen.bar.add": "Adicionar: {where}",
   "journal.screen.bar.back": "Voltar ao charuto",
-  "journal.screen.bar.called": "Notas e clipes: {where}",
+  "journal.screen.bar.called": "Notas, clipes e respostas: {where}",
   "journal.screen.bar.clip": "Clipe",
   "journal.screen.bar.holds": "{where}: {what}",
   "journal.screen.bar.item": "{what}, {where}",
@@ -8435,5 +8435,6 @@
   "journal.screen.bar.note": "Nota",
   "journal.screen.bar.nth": "{what} {n}, {where}",
   "journal.screen.bar.plus": "Adicionar a este momento",
-  "journal.screen.bar.smaller": "Menor"
+  "journal.screen.bar.smaller": "Menor",
+  "journal.screen.bar.told": "Resposta"
 }

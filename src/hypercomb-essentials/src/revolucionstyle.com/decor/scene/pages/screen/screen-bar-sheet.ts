@@ -32,6 +32,17 @@
 //   each by screen-bar.ts), and the rest beside them: on a low strip they lie
 //   side by side, and none is left out.
 //
+//   WHAT A POINT TELLS SITS ON THE TICK ITSELF (`data-seat`; screen-bar.json
+//   `seated`), where the tick crosses the rail's line: the same seat on every
+//   tick, alone or under other marks, and no part of the column over the
+//   tick, which is as wide as it was before a point's answers wore a mark.
+//   It is a little larger than a mark over the tick (`sizes.seat`), so its
+//   shape is read where one pixel is one pixel, with the tick through it.
+//
+//   A THING WITH NO PICTURE OF ITS OWN SAYS ITS TITLE beside the mark every
+//   such thing wears, in the row's own type and no wider than a clip that
+//   plays: past that it ends in "…" (the item's own name says it whole).
+//
 //   A NAME NEVER CROWDS OUT WHAT IS PRESSED. A point's name in the row is at
 //   most as wide as leaves one press beside it in sight, whatever the text
 //   size and the language; past that it ends in "…" (the item's own name
@@ -111,17 +122,18 @@ const VIDEO = '[data-kind="video"]'
 /** A picture kept at a place: the clip's own element (clips/clips-shown.ts), which says `data-picture` once any image shows. */
 const PICTURE = '[data-kind="picture"]'
 
-/** The shape each mark of a tick is drawn as (screen-bar.json `mark`). The wedge is a play mark: it is not turned round. */
+/** The shape each mark of a tick is drawn as (screen-bar.json `mark`: a kind's, or a thing's a point tells). The wedge is a play mark: it is not turned round. */
 export const SCREEN_BAR_MARKS: Readonly<Record<string, string>> = Object.freeze({
   dash: 'inline-size:calc(var(--hcs-bar-mark)*1.5);background:linear-gradient(currentColor,currentColor) 50% 50%/100% .125rem no-repeat',
   dot: 'border-radius:50%;background:currentColor',
   wedge: 'background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)',
   square: 'border:.0625rem solid currentColor',
+  lozenge: 'background:currentColor;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)',
 })
 
 export const screenBarCss: string = `
 /* ── the bar: one row under the rail, holding what is in range of the place ── */
-${BAR},${COVER},${KINDS}{--hcs-bar-side:max(var(--hcs-bar-press),3rem);--hcs-bar-press:max(${Z.least}px,min(${Z.highCoarse}rem,${Z.most}px));--hcs-bar-glyph:${Z.glyph}rem;--hcs-bar-thumb:${Z.thumb}rem;--hcs-bar-gap:${Z.gap}rem;--hcs-bar-wide:${Z.wide}rem;--hcs-bar-fade:${Z.fade}rem;--hcs-bar-mark:${Z.mark}rem;--hcs-bar-mark-gap:${Z.markGap}rem}
+${BAR},${COVER},${KINDS}{--hcs-bar-side:max(var(--hcs-bar-press),3rem);--hcs-bar-press:max(${Z.least}px,min(${Z.highCoarse}rem,${Z.most}px));--hcs-bar-glyph:${Z.glyph}rem;--hcs-bar-thumb:${Z.thumb}rem;--hcs-bar-gap:${Z.gap}rem;--hcs-bar-wide:${Z.wide}rem;--hcs-bar-fade:${Z.fade}rem;--hcs-bar-mark:${Z.mark}rem;--hcs-bar-mark-gap:${Z.markGap}rem;--hcs-bar-seat:${Z.seat}rem}
 ${BAR}{position:absolute;inset-block-start:100%;inset-inline:0;block-size:var(--hcs-bar,0px);container-type:inline-size;display:flex;align-items:center;font:500 1rem/1.3 ${SANS};color:var(--hcs-plain);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 ${S}-view[data-stripless] ${BAR}{display:none}
 /* On a low surface it lies in the strip beside the rail (the screen says where) and takes nothing from the page. */
@@ -150,6 +162,8 @@ ${S}[data-upright] :is(${BAR}-where,${BAR}-choose-said){font-style:normal}
 ${BAR}-item{flex:none;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.375rem;min-inline-size:var(--hcs-bar-press);block-size:var(--hcs-bar-press);padding-inline:.375rem;color:var(--hcs-plain)}
 :is(${BAR}-item,${BAR}-way,${COVER}-back,${COVER}-grow)>svg{flex:none;display:block;inline-size:var(--hcs-bar-glyph);block-size:var(--hcs-bar-glyph);fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 ${BAR}-time{font:500 1rem/1 ${SANS};font-variant-numeric:tabular-nums}
+/* The title of a thing the data draws no mark for, beside the mark all such things wear: two of them at one point are told apart by eye. */
+${BAR}-said{flex:none;display:block;max-inline-size:var(--hcs-bar-wide);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 1rem/1.3 ${SANS}}
 /* A small picture, wider than tall so more of it is told: as tall as the press leaves it above the gilt line (it stands from the press's top, and the line lies clear under it), whatever the text size. */
 ${BAR}-thumb{flex:none;align-self:flex-start;display:block;inline-size:var(--hcs-bar-thumb);block-size:calc(var(--hcs-bar-press) - .625rem);margin-block-start:.125rem;overflow:hidden;pointer-events:none}
 ${BAR}-thumb>*{display:block;inline-size:100%;block-size:100%;object-fit:cover}
@@ -189,6 +203,9 @@ ${KINDS}{position:absolute;inset-block-end:calc(100% + var(--hcs-bar-mark-gap));
 :is([data-on]>${KINDS},${KINDS}[data-on]){color:var(--hcs-gilt)}
 ${KINDS}>i{display:block;inline-size:var(--hcs-bar-mark);block-size:var(--hcs-bar-mark)}
 ${Object.entries(SCREEN_BAR_MARKS).map(([mark, shape]) => `${KINDS}>i[data-mark="${mark}"]{${shape}}`).join('\n')}
+/* What a point tells sits on the tick itself, where it crosses the rail's line: the same seat on every tick, and no part of what stands over it. */
+${KINDS}[data-seat]{inset-block:calc(50% - var(--hcs-bar-seat)/2) auto}
+${KINDS}[data-seat]>i{inline-size:var(--hcs-bar-seat);block-size:var(--hcs-bar-seat)}
 
 /* ── what the plus offers, unfolded in the bar's own row ── */
 ${BAR}[data-choosing]>${BAR}-row{display:none}

@@ -54,6 +54,17 @@
       "pictured": false,
       "whole": false,
       "glyph": "M10 3.5a6.5 6.5 0 0 0 0 13a6.5 6.5 0 0 0 0-13zM10 10h.01"
+    },
+    "told": {
+      "rank": 5,
+      "said": "barTold",
+      "mark": "lozenge",
+      "opens": "words",
+      "placed": true,
+      "starts": false,
+      "pictured": false,
+      "whole": false,
+      "glyph": "M10 3.5l6.5 6.5-6.5 6.5-6.5-6.5z"
     }
   },
   "unread": "clip",
@@ -64,8 +75,32 @@
       "voice": "voice",
       "video": "video",
       "picture": "picture"
+    },
+    "rows": "told"
+  },
+  "things": {
+    "burn": {
+      "rank": 0,
+      "mark": "lozenge",
+      "glyph": "M9 2.5C12.5 5 15.5 8 15.5 12A5.5 5.5 0 0 1 4.5 12C4.5 9.8 5.6 8 7 6.8C7 8.4 7.8 9.4 9 9.4C10.4 9.4 10.6 7.6 10 6C9.6 4.8 9 3.8 9 2.5Z"
+    },
+    "draw": {
+      "rank": 1,
+      "mark": "lozenge",
+      "glyph": "M8.2 17.1C5.6 14.3 11.3 12.2 9 9.1C7.1 6.8 10.8 4.9 9.7 2.9M12.3 17.1C10.8 15.1 14.4 13.3 12.9 10.4"
+    },
+    "strength": {
+      "rank": 2,
+      "mark": "lozenge",
+      "glyph": "M5 16v-4M10 16V8.5M15 16V4.5"
+    },
+    "flavour": {
+      "rank": 3,
+      "mark": "lozenge",
+      "glyph": "M10 3.5a6.5 6.5 0 0 0 0 13a6.5 6.5 0 0 0 0-13zM10 3.5v13M4.4 6.75l11.2 6.5M4.4 13.25l11.2-6.5"
     }
   },
+  "seated": ["lozenge"],
   "takes": ["note", "voice", "video", "picture"],
   "stays": ["playing", "getting"],
   "widens": ["playing", "getting", "paused"],
@@ -86,6 +121,7 @@
     "gap": 0.75,
     "mark": 0.375,
     "markGap": 0.0625,
+    "seat": 0.5,
     "noteMost": 60,
     "wide": 6,
     "fade": 1.5,

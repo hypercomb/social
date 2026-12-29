@@ -8426,7 +8426,7 @@
   "journal.clips.refused.twice": "它已经在这条记录里了。请另选一个。",
   "journal.screen.bar.add": "添加到{where}",
   "journal.screen.bar.back": "回到雪茄",
-  "journal.screen.bar.called": "笔记和片段：{where}",
+  "journal.screen.bar.called": "笔记、片段和答案：{where}",
   "journal.screen.bar.clip": "片段",
   "journal.screen.bar.holds": "{where}：{what}",
   "journal.screen.bar.item": "{what}，{where}",
@@ -8435,5 +8435,6 @@
   "journal.screen.bar.note": "笔记",
   "journal.screen.bar.nth": "{what} {n}，{where}",
   "journal.screen.bar.plus": "为这一刻添加",
-  "journal.screen.bar.smaller": "缩小"
+  "journal.screen.bar.smaller": "缩小",
+  "journal.screen.bar.told": "答案"
 }

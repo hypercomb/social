@@ -183,7 +183,8 @@
     "barSmaller": "journal.screen.bar.smaller",
     "barVoice": "journal.clips.voice",
     "barVideo": "journal.clips.video",
-    "barPicture": "journal.clips.picture"
+    "barPicture": "journal.clips.picture",
+    "barTold": "journal.screen.bar.told"
   },
   "third": {
     "word": "third"
