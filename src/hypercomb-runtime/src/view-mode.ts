@@ -128,6 +128,9 @@ const TRANSIENT_MODES = new Set<ViewMode>([
   // the family keeps together (celebration/celebration-view.drone.ts), over
   // the tile it belongs to.
   'celebration',
+  // Private messages take the whole surface: what people wrote to each other
+  // from their own hosts (messages/messages-view.drone.ts).
+  'messages',
 ])
 
 /** True when `mode` is a full-surface (canvas-covering) view. Every shell
