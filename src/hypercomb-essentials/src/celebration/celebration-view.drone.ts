@@ -50,7 +50,7 @@ import { builtInLookKey, builtInLooks, builtInTemplates, builtInWordKey, celebra
 import { celebrationList } from './celebration-list.js'
 import {
   celebrationCanPublish, celebrationDoor, celebrationKeepers, celebrationOwnHost, celebrationReadHosts, celebrationReadsOnly,
-  celebrationsToFollow, followCelebrationHost, readSharedCelebrations, readSharedPages, sharedAtom,
+  celebrationsToFollow, readSharedCelebrations, readSharedPages, sharedAtom,
   type SharedCelebration, type SharedPage,
 } from './celebration-pool.js'
 import { PICTURE_THING, celebrationRoom, celebrationWaiting, type CelebrationRoom } from './celebration-room.js'
@@ -59,7 +59,7 @@ import {
   celebrationPageTiles, keepPicture, liveCelebrationHive, heldBlob, pageLit, readCelebrationTile,
   saveCelebration, sharePages, signatureOf, type CelebrationAtom, type PageTile,
 } from './celebration-store.js'
-import { readInvite, replyWithHost, type ReplySigner } from '../pools/waiting-host.js'
+import { followByText, readFollowing, unfollowHost } from '../pools/following.js'
 import { layPagesSheets, lookStyle } from './celebration-style.js'
 import { CELEBRATION_VIEW_OWNER, celebrationFresh } from './celebration-view-state.js'
 import { celebrationSender, celebrationWaitingPlace, readCelebrationWaiting } from './celebration-waiting.js'
@@ -454,6 +454,7 @@ export class CelebrationViewDrone extends Drone {
           share: this.#share(mount), cannot: () => celebrationCanPublish() ? '' : say('celebration.share.noHost'),
         }),
       } : {}),
+      ...(reads ? {} : { following: { read: readFollowing, follow: followByText, unfollow: unfollowHost } }),
       ...(sender ? { sender } : {}),
       ...(writes ? { reader: pagesReader({ about: 'life', link: sender ? () => sender.asks() : undefined }) } : {}),
       share: this.#share(mount), cannot: () => celebrationCanPublish() ? '' : say('celebration.share.noHost'),
@@ -615,15 +616,12 @@ export class CelebrationViewDrone extends Drone {
   /** Begin following the host somebody typed, and read again: what it keeps is now part of what is shown. */
   async #followHost(mount: Mount, typed: string): Promise<Said> {
     if (mount.reads) return bad('')
-    const invite = readInvite(typed), host = await followCelebrationHost(typed)
-    if (!host) return bad(say('celebration.follow.bad'))
+    const { came, host, own } = await followByText(typed)
+    if (came === 'bad') return bad(say('celebration.follow.bad'))
     if (mount.doc) await this.#refreshFamily(mount)
     else await this.#find(mount)
-    if (!invite) return good(say('celebration.follow.done', { host }))
-    // An invite link pasted here is answered with this keeper's own domain, signed, so they can be followed back.
-    const own = await celebrationOwnHost(), signer = get<ReplySigner>('@diamondcoreprocessor.com/NostrSigner')
-    if (!own || !signer) return good(say('celebration.reply.alone', { host }))
-    const came = await replyWithHost(typed, own, signer)
+    if (came === 'followed') return good(say('celebration.follow.done', { host }))
+    if (came === 'alone') return good(say('celebration.reply.alone', { host }))
     return came === 'sent' ? good(say('celebration.reply.sent', { host, own })) : bad(say('celebration.reply.failed', { host }))
   }
 

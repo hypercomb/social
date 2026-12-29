@@ -202,7 +202,7 @@ export function sameAsBefore(words: string, thing: PagePart, parts: readonly Pag
 /** How an entry is added. */
 export const ADD_WAYS = Object.freeze(['chat', 'app'] as const)
 /** Whose entries are swiped through; what waits is the owner's alone. */
-export const PAGES_SHOWS = Object.freeze(['mine', 'all', 'waiting'] as const)
+export const PAGES_SHOWS = Object.freeze(['mine', 'all', 'waiting', 'following'] as const)
 export type PagesAdd = typeof ADD_WAYS[number]
 export type PagesShow = typeof PAGES_SHOWS[number]
 

@@ -73,20 +73,31 @@ says that an AI reads what is typed before anything is typed.
 ## Somebody with a host of their own
 
 In their own hive they paste the link where they would type a domain to follow
-(a celebration's Family sheet). The press then reads "Follow and send my
+(Following, or a celebration's Family sheet). The press then reads "Follow and send my
 address". The reply is `{ "waiting:host": 1, event }`: their domain and this
 pool's name, signed by their key, sealed to the owner like anything else sent
 (`pools/waiting-host.ts`).
 
-The link proves they were invited, not who they are. So the owner's list shows
-the domain as *said*, and "Check and follow" asks the domain itself: its
-`/publications.json` or `/.well-known/nostr.json` must name the key that signed,
-or a publisher there whose key list does. Only then is it followed. A reply
-cannot be used on another list, since the pool's name is inside the signature.
-The domain is asked only on that press, never while the list is read: it is an
-address a stranger wrote.
+jwize, 2026-12-29: *"The domain notification should happen silently. You were
+the one who shared the link so when they accept you should already expect it."*
 
-Not following changes nothing else: with the link they can still post.
+So the owner presses nothing. While their hive reads the list it asks the
+domain itself: its `/publications.json` or `/.well-known/nostr.json` must name
+the key that signed, or a publisher there whose key list does. If it does, it is
+followed and the reply leaves the list. If it names somebody else, the reply
+leaves the list and nothing is followed. If it does not answer, it is asked
+again another day. A reply cannot be used on another list, since the pool's name
+is inside the signature.
+
+It is an address a stranger wrote, so only a public name is asked, eight at a
+time, each once a visit, and at most 200 are ever followed this way.
+
+**Following** is a section of its own, an icon in the bar of a journal and a
+celebration (`pools/following.ts`). It lists the hosts followed, which is the
+same list the host directory shows, and says which follow back: those who
+answered a link, written down in the pool `community:followers`. Each can be
+followed or left there, and a domain or an invite link pasted in. One that is
+left stays left: a host already written down is never followed again by itself.
 
 ## One starting point
 
@@ -112,6 +123,6 @@ chat". `AI_LINKS = "0"` ends it everywhere.
   address first. See `hosted-tenants.md` and `domain-claim.md`.
 - One press that turns a hosted person off and on, with everyone hosted under
   them, and moving them to another host.
-- The reply from a journal: today the paste is in a celebration's Family sheet.
+- Followers who never answered a link: a host is not told who follows it.
 - `/llms.txt` on a host run from a machine or as static files.
 - An owner's own steps beside the shared ones.

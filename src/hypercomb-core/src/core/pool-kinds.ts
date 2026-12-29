@@ -169,6 +169,7 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   // one current record, not a history, and not replicated as a library.
   ['comfy:drafts', 'document'],
   ['community:hosts', 'set'],
+  ['community:followers', 'document'],
   // The calendar's meetings and the lists a host has opened (documentation/calendar-events.md).
   ['calendar:events', 'set'],
   ['rsvp:pools', 'set'],

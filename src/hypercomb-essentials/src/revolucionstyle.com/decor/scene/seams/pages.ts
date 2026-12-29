@@ -39,7 +39,7 @@ import { GLASS_NAME, pairingHeld } from '../../artifacts/glass/glass-words.js'
 import { RATINGS_WORD } from '../../artifacts/ratings/ratings-marks.js'
 import { DECOR_POSTED_WORD } from '../../kit/decor.js'
 import { luminance } from '../../look/journal-look.js'
-import { JournalPages, type PagesKept, type PagesOthers, type PagesRead, type PagesRoom, type PagesWaiting, type PagesWaitingEntry } from '../pages/journal-pages.js'
+import { JournalPages, type PagesFollowing, type PagesKept, type PagesOthers, type PagesRead, type PagesRoom, type PagesWaiting, type PagesWaitingEntry } from '../pages/journal-pages.js'
 import { pagesReader } from '../pages/pages-hear.js'
 import type { PagesSmokeMaking } from '../pages/pages-smoke.js'
 import { throughLies, type ThroughLies } from '../pages/pages-through.js'
@@ -47,7 +47,6 @@ import { TOLD_WHEN, heldBy } from '../pages/pages-told.js'
 import { marksOf, pageOf } from '../pages/pages-whole.js'
 import { pagesQuestion, pagesWord } from '../pages/pages-words.js'
 import { sceneService } from '../scene-host.js'
-import type { WaitingHost } from '../../../../pools/waiting-owner.js'
 import { sceneEntries } from './entries.js'
 import { scenePostPress } from './post-press.js'
 import { sceneResolve, type SceneRegistry } from './resolve.js'
@@ -212,10 +211,18 @@ function waiting(room: readonly string[]): PagesWaiting<ReturnType<typeof waitin
     take: async () => (await desk).takeEntries(journal(), pagesWord('waiting.title')),
     stop: async () => (await desk).stopEntries(journal()),
     ai: async on => (await desk).letEntriesAsk(journal(), on),
-    follow: async one => (await desk).followHost(journal(), one as WaitingHost),
-    leave: async one => (await desk).leaveHost(journal(), one as WaitingHost),
     publish: async ({ one, title }) => (await desk).publishWaiting(journal(), one, title, scenePostPress.publish),
     waits: async ({ one }, on) => (await desk).setWaiting(journal(), one.row, on),
+  }
+}
+
+/** Whom the owner follows, and who follows them. */
+function following(): PagesFollowing {
+  const kept = import('../../../../pools/following.js')
+  return {
+    read: async () => (await kept).readFollowing(),
+    follow: async typed => (await kept).followByText(typed),
+    unfollow: async host => (await kept).unfollowHost(host),
   }
 }
 
@@ -307,6 +314,7 @@ export const scenePages: ScenePages = {
       } : undefined,
       sends: journalVisitorsDesk() ? { at: () => sceneEntries.sending(room.at), send: () => sceneEntries.send(room.at), link: () => sceneEntries.link() } : undefined,
       waiting: room.at.length && !journalReadsOnly() ? waiting(room.at) : undefined,
+      following: journalReadsOnly() ? undefined : following(),
       writes: !journalDoorRefuses('write'),
       others: others(room.at),
       hear: async typed => {

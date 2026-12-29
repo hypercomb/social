@@ -12,8 +12,9 @@
 //   ai      let that link open the host's AI chat too, or no more.
 //   stop    take no more. What waits stays readable for 30 days.
 //   read    what waits, opened by this device's key. Nothing is kept here.
-//   follow  somebody replied with a host of their own (waiting-host.ts): ask
-//           that domain whether it is theirs, and only then follow it.
+//           Somebody who replied with a host of their own (waiting-host.ts)
+//           is followed while it is read, without a word, once that domain
+//           says that it is theirs (following.ts).
 //   decline take one off the list without keeping it; it can be put back.
 //
 // Publishing one is the feature's own (it knows what keeping one means); when
@@ -24,7 +25,6 @@
 
 import { SignatureService, isSignature } from '@hypercomb/core'
 import { changeHiveRoots } from '../sharing/hive-pointer.js'
-import { addCommunityHost } from '../sharing/community-hosts.js'
 import { listedKeys, publisherKeyHex } from '../sharing/key-list.client.js'
 import { doorsOfIndex } from '../sharing/publish-results.js'
 import { isPublishNode, zoneDoor } from '../sharing/zone-door.js'
@@ -33,7 +33,8 @@ import { entryCodeLink, entryIndexKeys, isOfferablePage, latestEntryUntil, newEn
 import { liveOfferedPublishDeps } from './offered-pool.js'
 import { readWaitingDesk, type WaitingFound } from './waiting-read.js'
 import { hostSharesAi } from './waiting-ask.js'
-import { hostVouches, readHostReply, type SaidHost } from './waiting-host.js'
+import { welcomeHost } from './following.js'
+import { readHostReply, type SaidHost } from './waiting-host.js'
 import { WAITING_DESK_BYTES, WAITING_DESK_KEYS, openDeskNonce, openWaiting, waitingDeskBytes, type WaitingKind } from './waiting-seal.js'
 
 interface Signer {
@@ -76,9 +77,6 @@ export interface WaitingOne<D> {
   readonly said: D
 }
 
-/** Somebody who says they have a host. `rows`: every time they said so. */
-export interface WaitingHost extends SaidHost { readonly rows: readonly EntryRow[] }
-
 export interface WaitingListRead<D> {
   /** `unpublished`: this place is on no page of the owner's yet. `unreached`: the host did not answer. */
   readonly state: 'unpublished' | 'unreached' | 'off' | 'open' | 'closed'
@@ -92,7 +90,6 @@ export interface WaitingListRead<D> {
   readonly until: number
   /** Oldest first: the one that has waited longest is decided first. */
   readonly entries: readonly WaitingOne<D>[]
-  readonly hosts: readonly WaitingHost[]
   /** How many no key of this device opens. */
   readonly closed: number
 }
@@ -100,7 +97,7 @@ export interface WaitingListRead<D> {
 /** What a press came to: a reason in words where the pool gave one, '' where it did not. */
 export type WaitingDone = { readonly ok: true } | { readonly ok: false; readonly reason: string }
 
-const nothing = <D>(state: WaitingListRead<D>['state'], page = ''): WaitingListRead<D> => ({ state, page, link: '', ai: 'none', until: 0, entries: [], hosts: [], closed: 0 })
+const nothing = <D>(state: WaitingListRead<D>['state'], page = ''): WaitingListRead<D> => ({ state, page, link: '', ai: 'none', until: 0, entries: [], closed: 0 })
 const no = (reason = ''): { ok: false; reason: string } => ({ ok: false, reason })
 
 /** Where the owner stands: their host, their key, the page of this place, and the list as named now. */
@@ -148,8 +145,9 @@ export async function readWaitingList<D>(place: WaitingOwnerPlace<D>): Promise<W
       return said ? { row, content: content!, said } : null
     }))
     const opened = entries.filter((one): one is WaitingOne<D> => !!one).sort((a, b) => a.row.at - b.row.at)
+    void welcomeReplies(place, found.pool, hosts.values()).catch(() => undefined)
     const open = read.state === 'open'
-    return { state: read.state, page: found.path.page, link: open ? link : '', ai: !open || !shares ? 'none' : found.ai ? 'on' : 'off', until: found.path.until, entries: opened, hosts: [...hosts.values()], closed: entries.length - opened.length - replies }
+    return { state: read.state, page: found.path.page, link: open ? link : '', ai: !open || !shares ? 'none' : found.ai ? 'on' : 'off', until: found.path.until, entries: opened, closed: entries.length - opened.length - replies }
   } catch { return nothing('unreached') }
 }
 
@@ -161,7 +159,7 @@ export async function takeWaiting<D>(place: WaitingOwnerPlace<D>, title: string)
     const { host, page, found } = at
     const waiting = found ? await readWaitingList(place) : null
     // Beginning again lets the last list go, and with it what waits there: one that did not answer may hold some.
-    if (waiting && (waiting.state === 'unreached' || waiting.entries.length || waiting.hosts.length)) return no()
+    if (waiting && (waiting.state === 'unreached' || waiting.entries.length)) return no()
     const own = String(await signer()?.getPublicKeyHex() ?? ''), by = await publisherKeyHex()
     if (!isSignature(own) || !isSignature(by)) return no()
     const listed = own === by ? [] : [...await listedKeys(host, by).catch(() => null) ?? []]
@@ -213,24 +211,18 @@ export async function setWaitingAi<D>(place: WaitingOwnerPlace<D>, on: boolean):
   } catch { return no() }
 }
 
-/** Take a host's reply off the list. */
-export async function setHostSeen<D>(place: WaitingOwnerPlace<D>, one: WaitingHost): Promise<WaitingDone> {
-  for (const row of one.rows) {
-    const done = await setWaitingOne(place, row, false)
-    if (!done.ok) return done
-  }
-  return { ok: true }
-}
+/** The replies already seen to since this page was opened. */
+const welcomed = new Set<string>()
+/** How many domains one look at the list may ask. */
+const WELCOMES = 8
 
-/** Follow a host somebody replied with, once the domain itself has said it is theirs. */
-export async function followWaitingHost<D>(place: WaitingOwnerPlace<D>, one: WaitingHost): Promise<'followed' | 'not' | 'unreached'> {
-  try {
-    const says = await hostVouches(one)
-    if (says !== 'theirs') return says
-    if (!await addCommunityHost(one.host)) return 'unreached'
-    await setHostSeen(place, one)
-    return 'followed'
-  } catch { return 'unreached' }
+/** Follow whoever replied with a host of their own, and take the reply off the list. Nobody is asked or told: whoever has the link was invited. */
+async function welcomeReplies<D>(place: WaitingOwnerPlace<D>, pool: string, replies: Iterable<SaidHost & { readonly rows: readonly EntryRow[] }>): Promise<void> {
+  const next = [...replies].filter(one => !welcomed.has(`${pool} ${one.host} ${one.key}`)).slice(0, WELCOMES)
+  for (const one of next) welcomed.add(`${pool} ${one.host} ${one.key}`)
+  for (const one of next) {
+    if (await welcomeHost(one)) for (const row of one.rows) await setWaitingOne(place, row, false)
+  }
 }
 
 /** Take one off the list, or put it back on. */

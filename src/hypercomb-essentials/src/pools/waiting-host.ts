@@ -13,8 +13,8 @@
 //
 // WHOSE THE DOMAIN IS, THE DOMAIN SAYS. The owner's hive asks the domain
 // itself which keys publish there, and the signature must be one of them. That
-// question goes to an address a stranger wrote, so it is asked only when the
-// owner presses to follow, and never while the list is read.
+// question goes to an address a stranger wrote, so only a public name is asked,
+// a few at a time and each once (following.ts, waiting-owner.ts).
 
 import { parsePostCode } from '@hypercomb/core'
 import { fetchWithDeadline } from '../sharing/bounded-fetch.js'

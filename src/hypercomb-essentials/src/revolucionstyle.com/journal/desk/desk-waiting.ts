@@ -25,8 +25,8 @@
 
 import type { EntryRow } from '../../../pools/open-entries.js'
 import {
-  followWaitingHost, readWaitingList, setHostSeen, setWaitingAi, setWaitingOne, stopWaiting, takeWaiting,
-  type WaitingDone, type WaitingHost, type WaitingListRead, type WaitingOne, type WaitingOwnerPlace,
+  readWaitingList, setWaitingAi, setWaitingOne, stopWaiting, takeWaiting,
+  type WaitingDone, type WaitingListRead, type WaitingOne, type WaitingOwnerPlace,
 } from '../../../pools/waiting-owner.js'
 import type { EntryCreateDeps } from '../entry/entry-create.js'
 import { announceEntry } from '../entry/entry-open.js'
@@ -63,10 +63,6 @@ export const takeEntries = (journal: readonly string[], title: string): Promise<
 
 /** Let that link open the host's AI chat, or no more. */
 export const letEntriesAsk = (journal: readonly string[], on: boolean): Promise<DeskDone> => setWaitingAi(placeOf(journal), on)
-
-/** Somebody replied with a host of their own: follow it, once it says it is theirs; or take the reply off the list. */
-export const followHost = (journal: readonly string[], one: WaitingHost): ReturnType<typeof followWaitingHost> => followWaitingHost(placeOf(journal), one)
-export const leaveHost = (journal: readonly string[], one: WaitingHost): Promise<DeskDone> => setHostSeen(placeOf(journal), one)
 
 /** Take no more. */
 export const stopEntries = (journal: readonly string[]): Promise<DeskDone> => stopWaiting(placeOf(journal))

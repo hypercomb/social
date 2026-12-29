@@ -782,7 +782,7 @@ describe('the journal loop on two real hosts, two origins, no injected keys', ()
       expect(read.entries.map(one => one.said.words?.text).sort()).toEqual(['A secret of cedar and cocoa', 'Another, of leather'])
       expect(carried.join('\n')).not.toMatch(/secret of cedar|leather|cocoa/i)
 
-      // Cleo has a host too, and answers the link with its name. Ben asks that name before he follows, and it must say she publishes there.
+      // Cleo has a host too, and answers the link with its name. Ben's hive asks that name by itself (pools/following.spec.ts).
       const { replyWithHost } = await import('../../../pools/waiting-host.js')
       const { finalizeEvent } = await import('nostr-tools/pure')
       const cleoSigns = { signEvent: async (event: { kind: number; created_at: number; tags: string[][]; content: string }) => finalizeEvent(event, cleo.secret) }
@@ -791,11 +791,7 @@ describe('the journal loop on two real hosts, two origins, no injected keys', ()
       expect(await replyWithHost(link.replace(code.nonce, 'f'.repeat(32)), 'cleo.example', cleoSigns), 'but not without the link').not.toBe('sent')
       expect(carried.join('\n')).not.toMatch(/cleo\.example/)
       const answered = await asOwner(() => waiting.readWaiting(JOURNAL))
-      expect(answered.hosts.map(one => one.host).sort()).toEqual(['ana.example', 'cleo.example'])
       expect([answered.entries.length, answered.closed], 'a reply is no entry, and none that would not open').toEqual([2, 0])
-      expect(answered.hosts.every(one => one.key === cleo.pubkey)).toBe(true)
-      for (const one of answered.hosts) expect(await asOwner(() => waiting.leaveHost(JOURNAL, one))).toEqual({ ok: true })
-      expect((await asOwner(() => waiting.readWaiting(JOURNAL))).hosts).toEqual([])
 
       // Declined: off the list, and back on it.
       const leather = read.entries.find(one => one.said.words?.text.includes('leather'))!

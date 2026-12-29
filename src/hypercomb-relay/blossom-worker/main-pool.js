@@ -35,7 +35,7 @@ If the owner turned it on, a small AI helps you fill in the page. It is only for
   ['own-host', `# Your own copy, your own host
 1. Open a hive of your own at https://hypercomb.io and follow the domain you were invited to. What you keep there is yours.
 2. To put your hive online, use the Hypercomb desktop app: at the foot of the hosts window, "Try it now" gives a temporary address, and "Use my domain" puts it on a domain you own.
-3. In a celebration's Family sheet, paste the invite link. Your hive sends the owner your domain, signed by your key. They can then check it with your domain and follow you.
+3. In your journal or celebration, open Following and paste the invite link. Your hive sends the owner your domain, signed by your key. Their hive checks it with your domain and follows you.
 `],
   ['build-set-up', `# Building: set up
 Use your own AI tool and your own subscription for this. The AI in a page's chat is too small for it.
