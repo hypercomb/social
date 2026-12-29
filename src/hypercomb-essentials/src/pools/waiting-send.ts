@@ -8,7 +8,8 @@
 //
 // Nothing is sent but by the visitor's own press, one at a time, and only
 // where the place's owner takes them (the desk named in their index,
-// pools/waiting-read.ts). It goes sealed: the host carries it and cannot read
+// pools/waiting-read.ts) and the page was opened by the owner's invite link,
+// whose code the shell announces (core post-code.ts). It goes sealed: the host carries it and cannot read
 // it. The page's own origin is the only one asked.
 //
 // EACH THING SENT HAS A KEY OF ITS OWN, drawn when it is first sent and handed
@@ -19,12 +20,12 @@
 // WORDS ONLY. A pool takes no pictures (a member is 4096 bytes, and a
 // signature in it would name something the owner cannot fetch).
 
-import { isSignature } from '@hypercomb/core'
+import { EffectBus, POST_CODE_EFFECT, isSignature, type PostCode } from '@hypercomb/core'
 import { bareHost } from '../sharing/zone-door.js'
 import { fetchWithDeadline } from '../sharing/bounded-fetch.js'
 import { postEntryMember, type PostEntryResult } from './open-entries-flows.js'
 import {
-  hostOffsetOf, isHidden, newEntryPage, parseHiddenList, readEntryAtom, readEntryListing, ENTRY_LIMITS,
+  entryCodeLink, hostOffsetOf, isHidden, newEntryPage, parseHiddenList, readEntryAtom, readEntryListing, ENTRY_LIMITS,
   type EntryHiddenList, type EntryPoolPath,
 } from './open-entries.js'
 import { readWaitingDesk, type WaitingFound } from './waiting-read.js'
@@ -93,6 +94,10 @@ function outcomeOf(answer: Extract<PostEntryResult, { ok: false }>): Exclude<Sen
 export interface WaitingSender {
   /** The site's address, where it takes what visitors send now; null anywhere else. Never rejects. */
   takes(): Promise<string | null>
+  /** Where the link lets this page ask the host's AI (pools/waiting-ask.ts); null where it does not. Never rejects. */
+  asks(): Promise<EntryPoolPath | null>
+  /** The link this page was opened by; '' where it was opened by none. */
+  link(): string
   /** Where one stands with the site; null, never sent. `sig`: its document as it is now. Never rejects. */
   standing(sent: WaitingSent | undefined, sig?: string): Promise<SentStanding | null>
   /** Send one, or send it again in place of what was sent. `sent` is for the feature to hold. Never rejects. */
@@ -104,11 +109,15 @@ export interface WaitingSender {
 }
 
 export function waitingSender(place: WaitingSendPlace): WaitingSender {
+  // The code this page was opened with. Announced once and held by the bus, so it is heard whenever this is made.
+  let code: PostCode | null = null
+  EffectBus.on<PostCode>(POST_CODE_EFFECT, one => { if (one?.record !== code?.record || one?.nonce !== code?.nonce) { code = one ?? null; asked = null } })
   let asked: { at: number; site: Promise<Site | null> } | null = null
 
   async function readSite(): Promise<Site | null> {
     for (const by of await publishers()) {
-      const { found } = await readWaitingDesk(place.kind, place.root, location.host, by, location.origin)
+      const { found } = await readWaitingDesk(place.kind, place.root, location.host, by, location.origin,
+        desk => code?.record === desk.record ? code.nonce : '')
       if (!found) continue
       const listing = await readEntryListing(found.path)
       if (!listing.reached || !listing.state) continue
@@ -132,6 +141,13 @@ export function waitingSender(place: WaitingSendPlace): WaitingSender {
     async takes() {
       const at = await site()
       return at?.open ? at.host : null
+    },
+
+    link: () => code ? entryCodeLink(`${location.origin}${location.pathname}`, code.record, code.nonce) : '',
+
+    async asks() {
+      const at = await site()
+      return at?.open && at.found.ai ? at.found.path : null
     },
 
     async standing(sent, sig) {

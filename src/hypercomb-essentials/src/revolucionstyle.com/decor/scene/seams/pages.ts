@@ -47,6 +47,7 @@ import { TOLD_WHEN, heldBy } from '../pages/pages-told.js'
 import { marksOf, pageOf } from '../pages/pages-whole.js'
 import { pagesQuestion, pagesWord } from '../pages/pages-words.js'
 import { sceneService } from '../scene-host.js'
+import type { WaitingHost } from '../../../../pools/waiting-owner.js'
 import { sceneEntries } from './entries.js'
 import { scenePostPress } from './post-press.js'
 import { sceneResolve, type SceneRegistry } from './resolve.js'
@@ -210,6 +211,9 @@ function waiting(room: readonly string[]): PagesWaiting<ReturnType<typeof waitin
     },
     take: async () => (await desk).takeEntries(journal(), pagesWord('waiting.title')),
     stop: async () => (await desk).stopEntries(journal()),
+    ai: async on => (await desk).letEntriesAsk(journal(), on),
+    follow: async one => (await desk).followHost(journal(), one as WaitingHost),
+    leave: async one => (await desk).leaveHost(journal(), one as WaitingHost),
     publish: async ({ one, title }) => (await desk).publishWaiting(journal(), one, title, scenePostPress.publish),
     waits: async ({ one }, on) => (await desk).setWaiting(journal(), one.row, on),
   }
@@ -271,7 +275,7 @@ export const scenePages: ScenePages = {
   wanted: host => host.clientWidth > 0 && host.clientHeight > 0,
 
   open: room => {
-    const reader = pagesReader()
+    const reader = pagesReader({ link: journalVisitorsDesk() ? () => sceneEntries.asks() : undefined })
     return new JournalPages({
       ...room,
       smoke: smoke(room.room),
@@ -301,15 +305,16 @@ export const scenePages: ScenePages = {
         restore: gone => sceneEntries.restore(gone),
         stays: () => sceneEntries.stays(),
       } : undefined,
-      sends: journalVisitorsDesk() ? { at: () => sceneEntries.sending(room.at), send: () => sceneEntries.send(room.at) } : undefined,
+      sends: journalVisitorsDesk() ? { at: () => sceneEntries.sending(room.at), send: () => sceneEntries.send(room.at), link: () => sceneEntries.link() } : undefined,
       waiting: room.at.length && !journalReadsOnly() ? waiting(room.at) : undefined,
       writes: !journalDoorRefuses('write'),
       others: others(room.at),
       hear: async typed => {
         const read = await reader
         const locale = sceneService<{ locale?: string }>('@hypercomb.social/I18n')?.locale || 'en'
-        return read ? read(typed, room.words(), room.things(), locale) : null
+        return read ? read.read(typed, room.words(), room.things(), locale) : null
       },
+      hearsByLink: async () => !!(await reader)?.byLink,
     })
   },
 

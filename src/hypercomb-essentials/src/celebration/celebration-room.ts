@@ -49,10 +49,12 @@ import {
   type CelebrationHive, type PageGone, type sharePages,
 } from './celebration-store.js'
 import {
-  publishWaitingPage, readCelebrationWaiting, setCelebrationWaiting, stopCelebrationPages, takeCelebrationPages, visitorPages,
+  followCelebrationReply, leaveCelebrationReply, letCelebrationAsk, publishWaitingPage, readCelebrationWaiting, setCelebrationWaiting, stopCelebrationPages, takeCelebrationPages, visitorPages,
   type CelebrationWaitingOne, type VisitorPage, type celebrationWaitingPlace,
 } from './celebration-waiting.js'
+import type { WaitingHost } from '../pools/waiting-owner.js'
 import type { WaitingSender } from '../pools/waiting-send.js'
+import type { pagesReader } from '../revolucionstyle.com/decor/scene/pages/pages-hear.js'
 
 /** The thing that puts a picture on the page. It tells nothing in words. */
 export const PICTURE_THING = 'photograph'
@@ -88,6 +90,8 @@ export interface CelebrationRoomOptions {
   list?(about: (sig: string) => ListedPage | null): PagesIndex
   /** The door a visitor's page is sent to. */
   readonly sender?: WaitingSender | undefined
+  /** What reads what is typed in the chat; null where nothing does. */
+  readonly reader?: ReturnType<typeof pagesReader> | undefined
   /** A keeper's way to share a page they wrote, and why nothing can be shared from here ('' where it can). */
   readonly share?: typeof sharePages | undefined
   cannot?(): string
@@ -351,6 +355,7 @@ export function celebrationRoom(o: CelebrationRoomOptions): CelebrationRoom {
       }
       return done.outcome
     },
+    link: () => o.sender!.link(),
   } : undefined)
 
   const choicesOf = (thing: EntryThing): PagesChoice[] => {
@@ -372,6 +377,10 @@ export function celebrationRoom(o: CelebrationRoomOptions): CelebrationRoom {
     entries,
     sends,
     lacks,
+    ...(o.reader ? {
+      hear: async (typed: string) => (await o.reader)?.read(typed, draft.words, things(), o.locale ?? 'en') ?? null,
+      hearsByLink: async () => !!(await o.reader)?.byLink,
+    } : {}),
     waiting: o.waiting,
     ...(o.list ? { index: o.list(about) } : {}),
     settled: async () => { await turn },
@@ -493,7 +502,7 @@ export function celebrationWaiting(o: CelebrationWaitingOptions): PagesWaiting<C
     async read() {
       const now = await readCelebrationWaiting(o.place)
       return {
-        state: now.state, page: now.page, until: now.until, closed: now.closed,
+        state: now.state, page: now.page, link: now.link, ai: now.ai, hosts: now.hosts, until: now.until, closed: now.closed,
         entries: now.entries.map(one => ({
           title: entryTitle(one.said.page, o.types), when: one.said.page.when, words: entryWords(one.said.page, o.types), marks: null, one,
         })),
@@ -501,6 +510,9 @@ export function celebrationWaiting(o: CelebrationWaitingOptions): PagesWaiting<C
     },
     take: async () => done(await takeCelebrationPages(o.place, o.title)),
     stop: async () => done(await stopCelebrationPages(o.place)),
+    ai: async on => done(await letCelebrationAsk(o.place, on)),
+    follow: one => followCelebrationReply(o.place, one as WaitingHost),
+    leave: async one => done(await leaveCelebrationReply(o.place, one as WaitingHost)),
     async publish(entry) {
       const cannot = o.cannot()
       if (cannot) return { ok: false, reason: cannot }

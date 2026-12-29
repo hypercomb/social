@@ -668,7 +668,7 @@ describe('the journal loop on two real hosts, two origins, no injected keys', ()
     const waiting = await import('../desk/desk-waiting.js')
     const { visitorEntries } = await import('../entry/visitor-entries.js')
     const { nip44 } = await import('nostr-tools')
-    const { POST_CODE_EFFECT } = await import('@hypercomb/core')
+    const { EffectBus, POST_CODE_EFFECT, parsePostCode } = await import('@hypercomb/core')
     const origin = hosts!.worker.origin
 
     // The page a visitor gets, as the opening checks it: a visitor shell whose package carries the post form's bee.
@@ -698,6 +698,7 @@ describe('the journal loop on two real hosts, two origins, no injected keys', ()
       services.set('@diamondcoreprocessor.com/NostrSigner', {
         ...signerOf(ben),
         nip44Decrypt: async (peer: string, payload: string) => nip44.decrypt(payload, nip44.getConversationKey(ben.secret, peer)),
+        nip44Encrypt: async (peer: string, text: string) => nip44.encrypt(text, nip44.getConversationKey(ben.secret, peer)),
       })
       services.set('@hypercomb.social/Store', {
         ...ben.hive.store, openPool: async (meaning: string) => meaning, getPool: async (meaning: string) => meaning,
@@ -745,8 +746,26 @@ describe('the journal loop on two real hosts, two origins, no injected keys', ()
       expect(await asOwner(() => waiting.takeEntries(JOURNAL, 'Entries'))).toEqual({ ok: true })
       expect(await asOwner(() => waiting.readWaiting(JOURNAL))).toMatchObject({ state: 'open', entries: [], closed: 0 })
 
-      // The visitor finds it by the site alone, sends two, and changes the first.
+      // The site alone lets nobody send: the code is in the owner's link, and the host is told none of it in the open.
+      expect(await asVisitor(() => deskSend.takes()), 'without the link').toBeNull()
+      const { link } = await asOwner(() => waiting.readWaiting(JOURNAL))
+      const code = parsePostCode(new URL(link).hash)!
+      expect(link).toBe(`${origin}/cigar-journal#post=${code.record}~${code.nonce}`)
+      expect(carried.join('\n')).not.toContain(code.nonce)
+      EffectBus.emit(POST_CODE_EFFECT, { record: code.record, nonce: 'f'.repeat(32) })
+      expect(await asVisitor(() => deskSend.takes()), 'with a link that was guessed').toBeNull()
+
+      // By the link they find it, send two, and change the first.
+      EffectBus.emit(POST_CODE_EFFECT, code)
       expect(await asVisitor(() => deskSend.takes())).toBe(WORKER)
+
+      // The AI is its owner's to open by the link, and to close.
+      expect(await asVisitor(() => deskSend.asks())).toBeNull()
+      expect(await asOwner(() => waiting.letEntriesAsk(JOURNAL, true))).toEqual({ ok: true })
+      expect(await asVisitor(() => deskSend.asks())).toMatchObject({ by: ben.pubkey })
+      expect(await asOwner(() => waiting.letEntriesAsk(JOURNAL, false))).toEqual({ ok: true })
+      expect(await asVisitor(() => deskSend.asks())).toBeNull()
+      expect(await asOwner(() => waiting.letEntriesAsk(JOURNAL, true))).toEqual({ ok: true })
       const first = await write('first', 'A secret of cedar'), second = await write('second', 'Another, of leather')
       expect(await asVisitor(() => deskSend.send(first))).toBe('sent')
       expect(await asVisitor(() => deskSend.send(second))).toBe('sent')
@@ -762,6 +781,21 @@ describe('the journal loop on two real hosts, two origins, no injected keys', ()
       expect(read.closed).toBe(0)
       expect(read.entries.map(one => one.said.words?.text).sort()).toEqual(['A secret of cedar and cocoa', 'Another, of leather'])
       expect(carried.join('\n')).not.toMatch(/secret of cedar|leather|cocoa/i)
+
+      // Cleo has a host too, and answers the link with its name. Ben asks that name before he follows, and it must say she publishes there.
+      const { replyWithHost } = await import('../../../pools/waiting-host.js')
+      const { finalizeEvent } = await import('nostr-tools/pure')
+      const cleoSigns = { signEvent: async (event: { kind: number; created_at: number; tags: string[][]; content: string }) => finalizeEvent(event, cleo.secret) }
+      expect(await replyWithHost(link, 'cleo.example', cleoSigns)).toBe('sent')
+      expect(await replyWithHost(link, 'ana.example', cleoSigns), 'she may say any name').toBe('sent')
+      expect(await replyWithHost(link.replace(code.nonce, 'f'.repeat(32)), 'cleo.example', cleoSigns), 'but not without the link').not.toBe('sent')
+      expect(carried.join('\n')).not.toMatch(/cleo\.example/)
+      const answered = await asOwner(() => waiting.readWaiting(JOURNAL))
+      expect(answered.hosts.map(one => one.host).sort()).toEqual(['ana.example', 'cleo.example'])
+      expect([answered.entries.length, answered.closed], 'a reply is no entry, and none that would not open').toEqual([2, 0])
+      expect(answered.hosts.every(one => one.key === cleo.pubkey)).toBe(true)
+      for (const one of answered.hosts) expect(await asOwner(() => waiting.leaveHost(JOURNAL, one))).toEqual({ ok: true })
+      expect((await asOwner(() => waiting.readWaiting(JOURNAL))).hosts).toEqual([])
 
       // Declined: off the list, and back on it.
       const leather = read.entries.find(one => one.said.words?.text.includes('leather'))!
@@ -793,6 +827,10 @@ describe('the journal loop on two real hosts, two origins, no injected keys', ()
       expect(await asVisitor(() => deskSend.takes())).toBeNull()
       expect(await asVisitor(() => deskSend.send(second))).toBe('closed')
       expect(await asOwner(() => waiting.takeEntries(JOURNAL, 'Entries'))).toEqual({ ok: true })
+      expect(await asVisitor(() => deskSend.send(second)), 'the old link opens no new list').toBe('unreached')
+      const again = await asOwner(() => waiting.readWaiting(JOURNAL))
+      EffectBus.emit(POST_CODE_EFFECT, parsePostCode(new URL(again.link).hash))
+      expect(await asVisitor(() => deskSend.asks()), 'nor is the AI open by it until its owner says so').toBeNull()
       expect(await asVisitor(() => deskSend.send(second))).toBe('sent')
       expect((await asOwner(() => waiting.readWaiting(JOURNAL))).entries).toHaveLength(1)
     } finally {

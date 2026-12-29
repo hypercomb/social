@@ -24,8 +24,8 @@
 // window) they last for the visit.
 
 import {
-  readWaitingList, setWaitingOne, stopWaiting, takeWaiting,
-  type WaitingDone, type WaitingListRead, type WaitingOne, type WaitingOwnerPlace,
+  followWaitingHost, readWaitingList, setHostSeen, setWaitingAi, setWaitingOne, stopWaiting, takeWaiting,
+  type WaitingDone, type WaitingHost, type WaitingListRead, type WaitingOne, type WaitingOwnerPlace,
 } from '../pools/waiting-owner.js'
 import type { WaitingKind } from '../pools/waiting-seal.js'
 import { waitingSender, type SendOutcome, type SentStanding, type TakeBackOutcome, type WaitingSender, type WaitingSent } from '../pools/waiting-send.js'
@@ -78,6 +78,11 @@ export const celebrationWaitingPlace = (
 export const readCelebrationWaiting = (place: WaitingOwnerPlace<WaitingPage>): Promise<CelebrationWaitingRead> => readWaitingList(place)
 export const takeCelebrationPages = (place: WaitingOwnerPlace<WaitingPage>, title: string): Promise<WaitingDone> => takeWaiting(place, title)
 export const stopCelebrationPages = (place: WaitingOwnerPlace<WaitingPage>): Promise<WaitingDone> => stopWaiting(place)
+/** Let the invite link open the host's AI chat, or no more. */
+export const letCelebrationAsk = (place: WaitingOwnerPlace<WaitingPage>, on: boolean): Promise<WaitingDone> => setWaitingAi(place, on)
+/** Somebody replied with a host of their own: follow it, once it says it is theirs; or take the reply off the list. */
+export const followCelebrationReply = (place: WaitingOwnerPlace<WaitingPage>, one: WaitingHost): ReturnType<typeof followWaitingHost> => followWaitingHost(place, one)
+export const leaveCelebrationReply = (place: WaitingOwnerPlace<WaitingPage>, one: WaitingHost): Promise<WaitingDone> => setHostSeen(place, one)
 /** Take one off the list without keeping it, or put it back on. */
 export const setCelebrationWaiting = (place: WaitingOwnerPlace<WaitingPage>, one: CelebrationWaitingOne, waits: boolean): Promise<WaitingDone> =>
   setWaitingOne(place, one.row, waits)

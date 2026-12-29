@@ -551,6 +551,49 @@ describe('sending an entry to the site, and what waits for its owner (D-52)', ()
     await settle()
     expect(waiting.stop).toHaveBeenCalledOnce()
   })
+
+  it('gives the owner\'s link, and opens the AI by it only when the owner says so', async () => {
+    let at: 'none' | 'off' | 'on' = 'none'
+    const ai = vi.fn(async (on: boolean) => { at = on ? 'on' : 'off'; return { ok: true as const } })
+    const done = async () => ({ ok: true as const })
+    const waiting = {
+      read: async () => ({ state: 'open' as const, page: 'https://site.example', link: 'https://site.example/a#post=x', ai: at, until: 1_799_000_000, entries: [], closed: 0 }),
+      take: done, stop: done, publish: done, waits: done, ai,
+    }
+    pages = new JournalPages(room({ waiting }))
+    await settle()
+    const open = async (): Promise<string[]> => {
+      document.querySelector<HTMLElement>('[data-view="waiting"]')!.click()
+      await settle()
+      return [...q('finish')!.querySelectorAll('button')].map(one => one.textContent!)
+    }
+    const press = async (text: string): Promise<void> => {
+      [...q('finish')!.querySelectorAll('button')].find(one => one.textContent === text)!.click()
+      await settle()
+    }
+    expect(await open(), 'a host with no AI to share offers none').toEqual(['Share the link with visitors', 'Show a code to scan', 'Stop taking entries'])
+    at = 'off'
+    pages.drop(); pages = new JournalPages(room({ waiting }))
+    await settle()
+    expect(await open()).toEqual(['Share the link with visitors', 'Show a code to scan', 'Let the link open the AI chat', 'Stop taking entries'])
+    await press('Let the link open the AI chat')
+    expect(ai).not.toHaveBeenCalled()
+    expect(q('finish')!.textContent).toContain('site.example pays for it')
+    await press('Let the link open the AI chat')
+    expect(ai).toHaveBeenLastCalledWith(true)
+    expect(q('finish')!.textContent).toContain('The link opens the AI chat too.')
+    await press('Turn the AI chat off')
+    expect(ai).toHaveBeenLastCalledWith(false)
+  })
+
+  it('tells a visitor that an AI reads what they type, before they type it', async () => {
+    pages = new JournalPages(room({ hear: async () => null, hearsByLink: async () => true }))
+    await settle()
+    expect(document.body.textContent).toContain('An AI reads what you type here')
+    pages.drop(); pages = new JournalPages(room({ hear: async () => null, hearsByLink: async () => false }))
+    await settle()
+    expect(document.body.textContent).not.toContain('An AI reads what you type here')
+  })
 })
 
 // A NEWCOMER FINISHES THE SAME WAY WHEREVER THEY WROTE: one row, along the bottom, over the bar.

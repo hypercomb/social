@@ -59,6 +59,7 @@ import { sceneSheet } from '../scene-host.js'
 import { CLIP_KINDS, clipKindOf, type ClipKind, type ClipStays } from './clips/clips-limits.js'
 import { clipsStyled } from './clips/clips-sheet.js'
 import { ClipsShown, clipSmallPicture, type ShownAsk } from './clips/clips-shown.js'
+import { showRoomQr } from '../../../../sharing/room-qr.view.js'
 import { openClipTake, type ClipTake, type ClipTakeKept, type ClipTaken } from './clips/clips-take.js'
 import { journeyOf, journeyWord } from './pages-journey.js'
 import { keepStanding, standingKept, standingNow } from './pages-keep.js'
@@ -191,6 +192,8 @@ export interface PagesSends {
   /** The site, and where the entry stands with it; null where there is nothing to send, or nobody to take it. */
   at(): Promise<{ readonly host: string; readonly standing: PagesSent | null } | null>
   send(): Promise<'sent' | 'long' | 'full' | 'closed' | 'unreached'>
+  /** The invite link the page was opened by; '' where by none. */
+  link?(): string
 }
 
 /** An entry a visitor sent, as its reader sees it. */
@@ -205,11 +208,20 @@ export interface PagesWaitingEntry {
 /** `reason`: in words, '' where there is none to give. `kept`: it is in the owner's entries, not published. */
 export type PagesDone = { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly kept?: boolean }
 
+/** A domain somebody says is theirs, not yet asked. */
+export interface PagesHost { readonly host: string }
+
 /** What visitors sent to the owner's site, and what the owner does with it. */
 export interface PagesWaiting<W extends PagesWaitingEntry = PagesWaitingEntry> {
   read(): Promise<{
     readonly state: 'unpublished' | 'unreached' | 'off' | 'open' | 'closed'
     readonly page: string
+    /** The link that lets people send; '' where every visitor of the page may. */
+    readonly link?: string
+    /** Whether that link opens the site's AI chat; `none`, the site has none to share. */
+    readonly ai?: 'none' | 'off' | 'on'
+    /** People who replied to the link with a host of their own. */
+    readonly hosts?: readonly PagesHost[]
     /** When it stops by itself, whole seconds. */
     readonly until: number
     readonly entries: readonly W[]
@@ -219,6 +231,12 @@ export interface PagesWaiting<W extends PagesWaitingEntry = PagesWaitingEntry> {
   /** Take entries from visitors, or no more. */
   take(): Promise<PagesDone>
   stop(): Promise<PagesDone>
+  /** Let the link open the site's AI chat, or no more. */
+  ai?(on: boolean): Promise<PagesDone>
+  /** Follow a host, once it says it is theirs: `not`, it names another; `unreached`, it did not say. */
+  follow?(one: PagesHost): Promise<'followed' | 'not' | 'unreached'>
+  /** Take that reply off the list. */
+  leave?(one: PagesHost): Promise<PagesDone>
   publish(one: W): Promise<PagesDone>
   /** Whether one waits: false takes it off the list, true puts it back. */
   waits(one: W, on: boolean): Promise<PagesDone>
@@ -302,6 +320,8 @@ export interface PagesRoom {
   readonly index?: PagesIndex | undefined
   /** Read what was typed with the participant's own model; null where there is none. */
   hear?(typed: string): Promise<Heard | null>
+  /** Whether what is typed is read by the site's AI, by the link the page was opened with. */
+  hearsByLink?(): Promise<boolean>
   /** Stand the cigar over the pages. */
   readonly smoke?: PagesSmokeMaking
   /** Whether the room the journal stands in is an evening one: what is read over it wears the evening's inks. */
@@ -1908,17 +1928,32 @@ export class JournalPages {
     this.#ending()
 
     /** A press that is asked about first, then done: `ask` says all it does. */
+    const doing = (into: HTMLElement, act: () => Promise<PagesDone>, back: () => void): void => {
+      into.replaceChildren(make('p', '', say('waiting.busy')))
+      void act().catch((): PagesDone => ({ ok: false, reason: '' })).then(done => {
+        if (!here()) return
+        if (done.ok) { list(); return }
+        into.replaceChildren(make('p', '', done.reason || say('waiting.failed')), press('press', say('send.back'), back))
+      })
+    }
     const asked = (into: HTMLElement, ask: string, yes: string, act: () => Promise<PagesDone>, back: () => void): void => {
-      const go = press('press', yes, () => {
-        into.replaceChildren(make('p', '', say('waiting.busy')))
-        void act().catch((): PagesDone => ({ ok: false, reason: '' })).then(done => {
-          if (!here()) return
-          if (done.ok) { list(); return }
-          into.replaceChildren(make('p', '', done.reason || say('waiting.failed')), press('press', say('send.back'), back))
-        })
-      }, { 'data-main': '' })
+      const go = press('press', yes, () => doing(into, act, back), { 'data-main': '' })
       into.replaceChildren(make('p', '', ask), go, press('press', say('send.no'), back))
       go.focus()
+    }
+
+    /** Somebody's own host: said to be theirs, and followed only once it says so itself. */
+    const replied = (one: PagesHost): void => {
+      const all = press('press', say('waiting.all'), list)
+      const told = (text: string): void => { if (here()) end.replaceChildren(make('p', '', text), all) }
+      view.replaceChildren(make('p', 'invite', say('waiting.host.says', { host: one.host })))
+      end.replaceChildren(
+        press('press', say('waiting.host.follow', { host: one.host }), () => {
+          end.replaceChildren(make('p', '', say('waiting.busy')))
+          void waiting.follow!(one).catch(() => 'unreached' as const).then(came => told(say(`waiting.host.${came}`, { host: one.host })))
+        }, { 'data-main': '' }),
+        press('press', say('waiting.host.leave'), () => doing(end, () => waiting.leave!(one), () => replied(one))),
+        all)
     }
 
     /** One entry, whole, and what is done with it. */
@@ -1974,9 +2009,18 @@ export class JournalPages {
         const foot = end
         const stand = (): void => {
           if (state === 'open') {
-            foot.replaceChildren(endLine(say('waiting.open', { page: site, until })),
-              linkPress(say('waiting.invite'), say('waiting.invited'), page, say('waiting.title'), true),
-              press('press', say('waiting.stop'), () => asked(foot, say('waiting.stop.ask', { page: site }), say('waiting.stop'), () => waiting.stop(), stand)))
+            const { link = '', ai = 'none' } = now, lets = waiting.ai
+            const askAi = !link || !lets || ai === 'none' ? [] : ai === 'on'
+              ? [endLine(say('waiting.ai.on')), press('press', say('waiting.ai.stop'), () => doing(foot, () => lets(false), stand))]
+              : [press('press', say('waiting.ai.off'), () => asked(foot, say('waiting.ai.ask', { page: site }), say('waiting.ai.off'), () => lets(true), stand))]
+            foot.replaceChildren(endLine(say(link ? 'waiting.open.link' : 'waiting.open', { page: site, until })),
+              linkPress(say('waiting.invite'), say('waiting.invited'), link || page, say('waiting.title'), true),
+              ...(link ? [press('press', say('waiting.code'), () => {
+                showRoomQr(link, { title: say('waiting.title'), note: say('waiting.code.note'), copy: say('keep.copy'), copied: say('waiting.invited'), close: say('send.back') },
+                  () => navigator.clipboard.writeText(link))
+              })] : []),
+              ...askAi,
+              press('press', say('waiting.stop'), () => asked(foot, say(link ? 'waiting.stop.ask.link' : 'waiting.stop.ask', { page: site }), say('waiting.stop'), () => waiting.stop(), stand)))
           } else if (state === 'closed' && entries.length) foot.replaceChildren(make('p', '', say('waiting.first')))
           else {
             foot.replaceChildren(press('press', say('waiting.take'), () =>
@@ -1984,6 +2028,14 @@ export class JournalPages {
           }
         }
         stand()
+        const { hosts = [] } = now
+        const replies = !waiting.follow ? [] : hosts.map(one => {
+          const line = make('div', 'entry')
+          const open = press('entry-read', undefined, () => replied(one))
+          open.append(make('b', '', one.host), make('em', '', say('waiting.host')))
+          line.append(open)
+          return line
+        })
         const rows = entries.map((one: PagesWaitingEntry) => {
           const line = make('div', 'entry')
           const open = press('entry-read', undefined, () => read(one))
@@ -1992,7 +2044,7 @@ export class JournalPages {
           return line
         })
         view.replaceChildren(
-          ...(rows.length ? rows : [make('p', 'invite', say(state === 'open' ? 'waiting.none' : 'waiting.off', { page: site }))]),
+          ...replies, ...(rows.length || replies.length ? rows : [make('p', 'invite', say(state !== 'open' ? 'waiting.off' : now.link ? 'waiting.none.link' : 'waiting.none', { page: site }))]),
           ...(closed ? [make('p', 'note', say('waiting.closed', { count: closed }))] : []))
       })
     }
@@ -2027,6 +2079,14 @@ export class JournalPages {
       if (this.#asking && last) said.scrollTop = Math.max(0, last.offsetTop - said.offsetTop - 16)
     }
 
+    // Said before anything is typed: the words go to the site's AI, not only to the page.
+    let byLink = false
+    void this.#room.hearsByLink?.().catch(() => false).then(is => {
+      if (!is || !this.#root.isConnected) return
+      byLink = true
+      if (!this.#asking) draw()
+    })
+
     /** How to begin, and what else there is: a line for each. */
     const start = (): void => {
       const blank = this.#blank()
@@ -2045,7 +2105,8 @@ export class JournalPages {
       answers.replaceChildren(
         make('p', '', say('start')),
         ...ways.map(([text, act, main]) => this.#act(text, act, main)),
-        make('p', '', say('start.swipe', { mine: say('entries'), all: say('all') })))
+        make('p', '', say('start.swipe', { mine: say('entries'), all: say('all') })),
+        ...(byLink ? [make('p', '', say('chat.ai'))] : []))
       this.#ending()
     }
 
@@ -2127,6 +2188,7 @@ export class JournalPages {
         const heard = await this.#room.hear(text).catch(() => null)
         send.disabled = false
         if (!this.#root.isConnected) return
+        if (heard?.help) journal(heard.help)
         if (heard && (heard.name || heard.parts.length || heard.story)) {
           const namer = this.#room.things().find(one => one.names)
           if (heard.name && namer) this.#room.choose(namer.name, { label: heard.name }, true)
@@ -2135,7 +2197,7 @@ export class JournalPages {
           }
           if (heard.story) this.#room.write(withStory(this.#room.words(), heard.story))
           ready = heard.ask
-        } else plainly(text)
+        } else if (!heard?.help) plainly(text)
       } else plainly(text)
       ask(ready); paint()
     }
