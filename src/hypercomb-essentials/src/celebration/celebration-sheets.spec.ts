@@ -27,7 +27,7 @@ const settle = (): Promise<void> => new Promise(done => setTimeout(done, 0))
 const FAMILY: FamilyState = {
   invite: { link: 'https://ada.example/ada', until: 1_800_000_000 },
   keepers: { own: 'tom.example', shared: false, others: ['ines.example'], behind: [{ host: 'ines.example', lacks: 2 }] },
-  unshared: 3, backup: 1,
+  unshared: 3, backup: 1, address: 'ada.example',
 }
 
 describe('the celebration\'s frame', () => {

@@ -103,6 +103,53 @@ export const CELEBRATION_WORDS = Object.freeze({
   'celebration.pages.none': 'Nobody has shared a page yet. Yours can be the first.',
   'celebration.pages.none.closed': 'No page is shared here yet, and the family is not taking new pages just now.',
 
+  // A network of celebrations: the same app, as a registry of the ones families keep on hosts of their own.
+  'celebration.network.title': 'Celebration of life network',
+  'celebration.network.words': 'A place to find the people we remember, each kept by their own family.',
+  'celebration.network.start': 'Welcome. This is where families share the lives of the people they love. Who are you here for? Type their name, or choose:',
+  'celebration.network.start.add': 'Add a memory or a message for someone',
+  'celebration.network.start.all': 'See every celebration',
+  'celebration.network.start.own': 'Add a celebration of your own',
+  'celebration.network.all': 'Celebrations',
+  'celebration.network.type': 'A name or a question',
+  'celebration.network.ai.reads': 'An AI reads what you type here, to help answer you.',
+  'celebration.network.who': 'Who is it for? Open their page, and the chat there will help you write it. Their family reads it before anyone else does.',
+  'celebration.network.found': 'Open their page:',
+  'celebration.network.unknown': 'Nobody by that name is here yet. Try another part of their name, or look through every celebration.',
+  'celebration.network.none': 'The first celebration will be here soon.',
+  'celebration.network.own': 'A celebration is kept by its own family, on a host of their own, and signed with their own key. Open a hive of your own, connect your domain, and publish the celebration at its own address. Then open Family on it and ask {host} to list it.',
+  'celebration.network.own.hive': 'Open a hive of your own',
+  'celebration.network.own.steps': 'Read the steps',
+  'celebration.network.own.keeper': 'Publish it from its own tile, at an address of your own. It is then listed here by itself.',
+  'celebration.network.off': 'Take off',
+  'celebration.network.off.ask': 'Press again to take it off the network',
+  'celebration.network.take': 'Let other hosts ask to be listed',
+  'celebration.network.take.ask': 'For 31 days, anyone with a host and a key of their own can ask {page} to list a celebration they keep. Nothing is listed until you publish it.',
+  'celebration.network.open': 'Hosts can ask {page} to list a celebration until {until}.',
+  'celebration.network.stop': 'Stop taking requests',
+  'celebration.network.stop.ask': 'Hosts will no longer be able to ask {page} to list a celebration. What waits here stays for 30 days.',
+  'celebration.network.waiting.none': 'Nothing is waiting. Hosts that ask to be listed appear here.',
+  'celebration.network.waiting.off': 'Hosts cannot ask to be listed now.',
+  'celebration.network.waiting.unpublished': 'Publish this tile as a page first. Then other hosts can ask to be listed.',
+  'celebration.network.ai': 'Turn the AI chat on for visitors',
+  'celebration.network.ai.ask': 'Anyone who opens {page} will be able to use the AI in the chat, and {page} pays for it. There is a limit each day.',
+  'celebration.network.ai.on': 'The AI chat is on for visitors.',
+  'celebration.network.notTheirs': '{host} says that key is not its own, so nothing was listed.',
+  'celebration.network.noAnswer': '{host} did not say whose key that is. Try again in a moment.',
+
+  // Asking a network to list this one, from the Family sheet.
+  'celebration.join.title': 'On a network',
+  'celebration.join.words': 'A network lists celebrations so people can find them. Yours stays on {host}. Your hive signs the request, and whoever keeps the network approves it.',
+  'celebration.join.first': 'Publish this celebration at an address of your own first. A network can then list it.',
+  'celebration.join.host': 'The network to ask',
+  'celebration.join.go': 'Ask to be listed',
+  'celebration.join.sent': 'Asked. {host} will list it once it is approved there.',
+  'celebration.join.bad': 'That is not a host name.',
+  'celebration.join.none': 'There is no celebration of life network at {host}.',
+  'celebration.join.closed': '{host} is not taking requests now.',
+  'celebration.join.key': 'This hive has no key to sign with yet, so nothing was sent.',
+  'celebration.join.unreached': '{host} could not be reached. Nothing was sent.',
+
   // A page is finished along the bottom: a visitor's goes to the family, a keeper's to everyone.
   'celebration.send': 'Send it to the family',
   'celebration.send.ask': 'The family will read this, and may share it for everyone. Nobody else can read it before that. To take it back, remove it from My entries.',
@@ -189,4 +236,21 @@ export function finishWord(key: string, visitor: boolean): string | undefined {
   if (!visitor && key === 'journal.pages.send.pictures') return ''
   const word = (visitor ? SENDING : SHARING)[key]
   return word && say(word)
+}
+
+/** What the pages say on a network's front, by the journal's key. */
+const NETWORK: Readonly<Record<string, CelebrationWord>> = {
+  'journal.pages.start': 'celebration.network.start', 'journal.pages.all': 'celebration.network.all', 'journal.pages.all.none': 'celebration.network.none',
+  'journal.pages.chat.type': 'celebration.network.type', 'journal.pages.chat.ai': 'celebration.network.ai.reads',
+  'journal.pages.waiting.take': 'celebration.network.take', 'journal.pages.waiting.take.ask': 'celebration.network.take.ask', 'journal.pages.waiting.open': 'celebration.network.open',
+  'journal.pages.waiting.stop': 'celebration.network.stop', 'journal.pages.waiting.stop.ask': 'celebration.network.stop.ask',
+  'journal.pages.waiting.none': 'celebration.network.waiting.none', 'journal.pages.waiting.off': 'celebration.network.waiting.off',
+  'journal.pages.waiting.unpublished': 'celebration.network.waiting.unpublished', 'journal.pages.waiting.invite': 'celebration.link.share',
+  'journal.pages.waiting.ai.off': 'celebration.network.ai', 'journal.pages.waiting.ai.ask': 'celebration.network.ai.ask', 'journal.pages.waiting.ai.on': 'celebration.network.ai.on',
+}
+
+/** A network's own word for a key of the journal's; undefined, the journal's own is said. */
+export function networkWord(key: string, params?: Record<string, string | number>): string | undefined {
+  const word = NETWORK[key]
+  return word && say(word, params)
 }

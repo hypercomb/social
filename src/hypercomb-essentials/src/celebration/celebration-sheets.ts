@@ -24,6 +24,8 @@ import { linkPress } from '../revolucionstyle.com/decor/scene/pages/pages-finish
 import { say, sayCount } from './celebration-words.js'
 
 const C = 'hc-cel'
+/** The network offered first. Any other can be typed. */
+const NETWORK_FIRST = 'memorial.hypercomb.com'
 
 export interface Said { readonly ok: boolean; readonly words: string }
 export interface BeginValues { readonly title: string; readonly words: string; readonly picture: File | null }
@@ -40,6 +42,8 @@ export interface FamilyState {
     readonly others: readonly string[]
     readonly behind: readonly { readonly host: string; readonly lacks: number }[]
   }
+  /** The address this celebration is published at; '' while it is at none. */
+  readonly address: string
   /** Pages kept here that are not shared yet. */
   readonly unshared: number
   /** Pages another keeper approved that are not kept here yet. */
@@ -53,6 +57,8 @@ export interface CelebrationFrameOptions {
   readonly picture: string
   /** A keeper's hive: the sheets change things. A visitor's only tell. */
   readonly keeper: boolean
+  /** A network of celebrations: no family keeps it together, so there is no such sheet. */
+  readonly network?: boolean
   /** The tile holds no celebration yet: only the sheet one is begun on is shown. */
   readonly begin?: boolean
   /** Said in place of everything: the celebration could not be read. */
@@ -75,6 +81,8 @@ export interface CelebrationFrameOptions {
   onFamilyOpen?(): void
   onFollowHost?(typed: string): Promise<Said>
   onFollow?(found: FoundCelebration): Promise<Said>
+  /** Ask the network typed to list this celebration. */
+  onJoin?(network: string): Promise<Said>
   onShare?(): Promise<Said>
   onSharePages?(): Promise<Said>
   onBackUp?(): Promise<Said>
@@ -145,7 +153,7 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     if (line) told.append(el('span', 'line', line))
     who.append(told)
     head.replaceChildren(close, who)
-    if (options.keeper && !options.begin) head.append(press('tool', say('celebration.family'), () => openFamily()))
+    if (options.keeper && !options.begin && !options.network) head.append(press('tool', say('celebration.family'), () => openFamily()))
   }
 
   // ── the sheets ──────────────────────────────────────────────────────────
@@ -316,10 +324,24 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
   const drawer = el('div', 'sheet')
   // What a press came to outlives the sheet being drawn again with what it changed.
   const said = status()
+  // One form for as long as the frame is up: what is typed in it is not lost when the sheet is drawn again.
+  const joinForm = el('form', 'row')
+  {
+    const typed = el('input', 'input'), go = el('button', 'act', say('celebration.join.go'))
+    typed.type = 'text'; typed.value = NETWORK_FIRST; typed.autocapitalize = 'none'; typed.spellcheck = false
+    typed.setAttribute('aria-label', say('celebration.join.host'))
+    go.type = 'submit'
+    joinForm.append(typed, go)
+    joinForm.addEventListener('submit', event => {
+      event.preventDefault()
+      event.stopPropagation()
+      if (typed.value.trim()) doing(go, options.onJoin?.(typed.value), said.told)
+    })
+  }
   function paintFamily(): void {
     drawer.replaceChildren(el('h2', 'heading', say('celebration.family.title')))
     if (!family) return
-    const { invite, keepers, unshared, backup } = family
+    const { invite, keepers, unshared, backup, address } = family
 
     drawer.append(el('h3', 'part', say('celebration.invite.title')))
     if (invite.link) {
@@ -359,6 +381,10 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     drawer.append(list)
     if (!keepers.others.length) drawer.append(el('p', 'about', say('celebration.keepers.none')))
     drawer.append(el('h3', 'part', say('celebration.follow.host')), el('p', 'about', say('celebration.follow.hostWords')), followForm(said.told))
+
+    drawer.append(el('h3', 'part', say('celebration.join.title')))
+    drawer.append(el('p', 'about', address ? say('celebration.join.words', { host: address }) : say('celebration.join.first')))
+    if (address) drawer.append(joinForm)
 
     drawer.append(el('h3', 'part', say('celebration.backup.title')))
     drawer.append(el('p', 'about', backup ? sayCount('celebration.backup.some', backup) : say('celebration.backup.none')))

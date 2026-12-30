@@ -236,10 +236,22 @@ const HELP_FACTS = [
   '- You only help with this page. For anything else, and above all for building or changing things, say that they need an AI tool of their own, such as Claude Code or ChatGPT, and that its instructions are at /llms.txt on this site.',
 ] as const
 
-/** What the pages are of: a cigar smoked, or a life remembered. */
-export type PagesAbout = 'smoke' | 'life'
+/** What the pages are of: a cigar smoked, a life remembered, or a network of such lives, where nothing is written. */
+export type PagesAbout = 'smoke' | 'life' | 'network'
+
+/** What the AI on a network's front may explain. */
+const NETWORK_FACTS = [
+  'You are the guide on the front page of a network of celebrations of life. People come here to find somebody who has died, or to learn how this works. Be gentle and brief.',
+  'Facts you may use. Where they do not answer it, say that you do not know:',
+  '- The network is a list. Each celebration stands on its own site, kept by that person\'s family, and is opened from the list.',
+  '- Anyone can add a memory or a message to a celebration, on its own site. Its family reads it first, and may publish it.',
+  '- Nobody can add a celebration of their own here without a host (a domain) of their own and a key of their own to sign with. The steps are at /llms.txt on this site. From a hive of their own at hypercomb.io they then ask to be listed.',
+  '- To find somebody, type their name.',
+  'Answer with one JSON object and nothing else: {"help": "the answer, in one to three short sentences"}',
+] as const
 
 export function askedWords(parts: readonly PagePart[], language: string, thirds?: readonly string[], about: PagesAbout = 'smoke', helps = false): string {
+  if (about === 'network') return [...NETWORK_FACTS, `Write "help" in this language: ${language}.`].join('\n')
   const named = parts.filter(one => !one.names).map(one => one.ways[0]).join(', ')
   const told = (thirds ?? []).filter(isThird)
   const changing = parts.filter(one => !one.names && changesInThirds(one.name)).map(one => one.ways[0]).join(', ')

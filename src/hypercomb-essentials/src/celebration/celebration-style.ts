@@ -129,7 +129,8 @@ ${P}-host-name{font-weight:600}
 ${P}-standing{color:${v('inkQuiet')}}
 ${P}-list{max-width:52rem;margin-inline:auto;padding:0.5rem 1rem 2rem}
 ${P}-list ul{list-style:none;margin:0;padding:0}
-#${CELEBRATION_PAGES_ID} ${P}-list ${P}-entry{display:flex;align-items:center;gap:0.875rem;width:100%;min-height:4.5rem;padding:0.75rem 0.25rem;text-align:start;border-bottom:1px solid ${mix('hairline', 40)}}
+${P}-list li{display:flex}
+#${CELEBRATION_PAGES_ID} ${P}-list ${P}-entry{display:flex;align-items:center;gap:0.875rem;flex:1 1 auto;min-width:0;min-height:4.5rem;padding:0.75rem 0.25rem;text-align:start;border-bottom:1px solid ${mix('hairline', 40)}}
 @media (hover:hover){#${CELEBRATION_PAGES_ID} ${P}-list ${P}-entry:hover{background:${v('sunk')}}}
 #${CELEBRATION_PAGES_ID} ${P}-list ${P}-entry:active ${P}-face{transform:scale(.96)}
 ${P}-face{flex:0 0 auto;display:grid;place-items:center;width:3.5rem;height:3.5rem;overflow:hidden;border-radius:4px;
@@ -139,6 +140,7 @@ ${P}-entry-words{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;ga
 ${P}-entry-name{font:400 1.5rem/1.25 ${TYPE_FAMILY.hand};color:${v('nameRed')};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ${P}-entry-says{font:400 1rem/1.4 ${TYPE_FAMILY.serif};font-style:normal;color:${v('inkLoud')};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ${P}-entry-where{font-size:0.8125rem;line-height:1.3;color:${v('inkQuiet')};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#${CELEBRATION_PAGES_ID} ${P}-list ${P}-entry-off{flex:0 0 auto;align-self:stretch;max-width:9rem;min-height:2.75rem;padding:0 0.25rem 0 0.75rem;border-bottom:1px solid ${mix('hairline', 40)};text-align:end;font-size:0.875rem;color:${v('inkQuiet')};text-decoration:underline;text-underline-offset:0.2em}
 ${P}-list-said{margin:1.5rem 0 0;font:400 1.125rem/1.4 ${TYPE_FAMILY.serif};color:${v('inkPlain')}}
 ${P}-found{display:flex;flex-direction:column;gap:0.5rem;margin-top:0.5rem;padding-top:0.5rem;border-top:1px solid ${mix('hairline', 40)}}
 ${P}-found-one{display:flex;flex-direction:column;gap:0.25rem;padding-bottom:0.5rem}

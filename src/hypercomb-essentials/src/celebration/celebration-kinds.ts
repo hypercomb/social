@@ -32,11 +32,13 @@ export const LIFE_CELEBRATION_MEANING = 'life:celebration'
 export const LIFE_MEMORY_MEANING = 'life:memory'
 /** A message for the family. */
 export const LIFE_CONDOLENCE_MEANING = 'life:condolence'
+/** A celebration kept on a host of its own, as a network lists it (celebration-network.ts). */
+export const LIFE_LISTING_MEANING = 'life:listing'
 /** A page on its way to a celebration's keeper: a waiting list's member, never one that is read as posted. */
 export const CELEBRATION_WAITING_MEANING = 'celebration:waiting'
 
 /** Every pool a celebration made here leaves pages in. One contribution is handed in for each (celebration-pool.ts). */
-export const CELEBRATION_PAGE_MEANINGS: readonly string[] = Object.freeze([LIFE_MEMORY_MEANING, LIFE_CONDOLENCE_MEANING])
+export const CELEBRATION_PAGE_MEANINGS: readonly string[] = Object.freeze([LIFE_MEMORY_MEANING, LIFE_CONDOLENCE_MEANING, LIFE_LISTING_MEANING])
 
 const LIFE_TEMPLATES: readonly CelebrationTemplate[] = [
   {
@@ -63,6 +65,18 @@ const LIFE_TEMPLATES: readonly CelebrationTemplate[] = [
   },
 ]
 
+// A network's. Nobody is interviewed for it: a keeper's hive makes the listing from their own celebration.
+const NETWORK_TEMPLATES: readonly CelebrationTemplate[] = [
+  {
+    meaning: LIFE_LISTING_MEANING,
+    description: 'List a celebration',
+    view: 'Celebrations',
+    fields: { person: { text: true }, words: { text: true }, address: { text: true } },
+    order: ['person', 'words', 'address'],
+    prompts: {},
+  },
+]
+
 const LOOKS: readonly CelebrationLook[] = [
   // The pages as they come: warm paper by day.
   { name: 'Day', colours: {} },
@@ -70,26 +84,32 @@ const LOOKS: readonly CelebrationLook[] = [
   { name: 'Evening', colours: { ...EVENING_LOOK } },
 ]
 
-export type CelebrationKindName = 'life'
+export type CelebrationKindName = 'life' | 'network'
 
 type MadeTemplate = Extract<TemplateRead, { ok: true }>
 type MadeLook = Extract<LookRead, { ok: true }>
 
-let templates: Promise<readonly MadeTemplate[]> | null = null
+const made = new Map<CelebrationKindName, Promise<readonly MadeTemplate[]>>()
 let looks: Promise<readonly MadeLook[]> | null = null
 
 
-/** The templates that ship, each with its bytes and its signature. */
-export const builtInTemplates = (): Promise<readonly MadeTemplate[]> =>
-  templates ??= Promise.all(LIFE_TEMPLATES.map(template => makeCelebrationTemplate(template))).then(all => all.filter((one): one is MadeTemplate => one.ok))
+/** One kind's templates, each with its bytes and its signature. */
+function templatesOf(kind: CelebrationKindName): Promise<readonly MadeTemplate[]> {
+  let all = made.get(kind)
+  if (!all) made.set(kind, all = Promise.all((kind === 'network' ? NETWORK_TEMPLATES : LIFE_TEMPLATES).map(template => makeCelebrationTemplate(template))).then(list => list.filter((one): one is MadeTemplate => one.ok)))
+  return all
+}
+
+/** The templates that ship, of every kind. */
+export const builtInTemplates = async (): Promise<readonly MadeTemplate[]> => [...await templatesOf('life'), ...await templatesOf('network')]
 
 /** The looks that ship, the first being the one a new celebration wears. */
 export const builtInLooks = (): Promise<readonly MadeLook[]> =>
   looks ??= Promise.all(LOOKS.map(look => makeCelebrationLook(look))).then(all => all.filter((one): one is MadeLook => one.ok))
 
 /** What a new celebration of a kind names: its templates and its look, by signature, with their bytes to keep. */
-export async function celebrationKind(_kind: CelebrationKindName = 'life'): Promise<{ readonly templates: readonly MadeTemplate[]; readonly look: MadeLook | null }> {
-  return { templates: await builtInTemplates(), look: (await builtInLooks())[0] ?? null }
+export async function celebrationKind(kind: CelebrationKindName = 'life'): Promise<{ readonly templates: readonly MadeTemplate[]; readonly look: MadeLook | null }> {
+  return { templates: await templatesOf(kind), look: (await builtInLooks())[0] ?? null }
 }
 
 /**

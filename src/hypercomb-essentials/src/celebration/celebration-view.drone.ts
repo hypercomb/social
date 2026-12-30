@@ -37,6 +37,7 @@ import type { BackGesture } from '../navigation/back-gesture.service.js'
 import { LIGHTS_CHANGED, LIGHTS_PUBLISHED } from '../pools/lights-contract.js'
 import { HEXAGONS, VIEW_SPAWN_EFFECT, sameSegments, spawnForView, viewExitTarget, type ViewSpawn } from '../presentation/tiles/view-spawn.js'
 import { JournalPages } from '../revolucionstyle.com/decor/scene/pages/journal-pages.js'
+import type { PagesRoom } from '../revolucionstyle.com/decor/scene/pages/journal-pages.js'
 import { pagesReader } from '../revolucionstyle.com/decor/scene/pages/pages-hear.js'
 import { pagesVoice, pagesWord, type PagesVoice } from '../revolucionstyle.com/decor/scene/pages/pages-words.js'
 import { BACKUP_PICTURE_BYTES, backUpPages, hostsBehind, pagesToBackUp } from './celebration-backup.js'
@@ -48,6 +49,8 @@ import {
 import { SIGNING_FIELD, entryThingName, entryType, type EntryThing, type EntryType } from './celebration-entry.js'
 import { builtInLookKey, builtInLooks, builtInTemplates, builtInWordKey, celebrationKind } from './celebration-kinds.js'
 import { celebrationList } from './celebration-list.js'
+import { askToJoin, isNetwork, networkAddress, readJoin, readNetwork, type NetworkRow } from './celebration-network.js'
+import { networkRoom, networkWaiting } from './celebration-network-room.js'
 import {
   celebrationCanPublish, celebrationDoor, celebrationKeepers, celebrationOwnHost, celebrationReadHosts, celebrationReadsOnly,
   celebrationsToFollow, readSharedCelebrations, readSharedPages, sharedAtom,
@@ -57,13 +60,13 @@ import { PICTURE_THING, celebrationRoom, celebrationWaiting, type CelebrationRoo
 import { celebrationFrame, type BeginValues, type CelebrationFrame, type FoundCelebration, type Said } from './celebration-sheets.js'
 import {
   celebrationPageTiles, keepPicture, liveCelebrationHive, heldBlob, pageLit, readCelebrationTile,
-  saveCelebration, sharePages, signatureOf, type CelebrationAtom, type PageTile,
+  removePageTile, saveCelebration, sharePages, unsharePage, signatureOf, type CelebrationAtom, type PageTile,
 } from './celebration-store.js'
 import { followByText, readFollowing, unfollowHost } from '../pools/following.js'
 import { layPagesSheets, lookStyle } from './celebration-style.js'
 import { CELEBRATION_VIEW_OWNER, celebrationFresh } from './celebration-view-state.js'
 import { celebrationSender, celebrationWaitingPlace, readCelebrationWaiting } from './celebration-waiting.js'
-import { CELEBRATION_WORDS, finishWord, say, sayCount, sayOr } from './celebration-words.js'
+import { CELEBRATION_WORDS, finishWord, networkWord, say, sayCount, sayOr } from './celebration-words.js'
 
 const HOST_ID = 'hc-celebration-view-host'
 /** The tile editor's edges: under whatever band is reserved off the top, beside the rail, above the controls. Opaque. */
@@ -84,6 +87,8 @@ type Held<T> = { readonly sig: string; readonly bytes: Uint8Array } & T
 type Target = { segments: string[]; stoodAt: string[]; walked: boolean; /** A page's own tile: the page shown first. */ reveal?: string[] }
 
 type Mount = {
+  /** A network of celebrations (celebration-network.ts): a list, where nothing is written. */
+  network: boolean
   host: HTMLDivElement
   frame: CelebrationFrame
   /** The journal's strip, laid on this celebration's room. Null while the tile holds no celebration. */
@@ -364,6 +369,7 @@ export class CelebrationViewDrone extends Drone {
     return (key, params) => {
       const doc = mount.doc
       if (!doc) return undefined
+      if (mount.network) return networkWord(key, params)
       if (key === 'journal.pages.invite') return say('celebration.pages.invite', { name: doc.title })
       if (key === 'journal.pages.start') return say('celebration.pages.start', { name: doc.title })
       if (key === 'journal.pages.start.new') return say('celebration.pages.start.new')
@@ -390,9 +396,10 @@ export class CelebrationViewDrone extends Drone {
     const segments = [...target.segments]
     const lookNames = await Promise.all(looks.map(async one => ({ sig: one.sig, name: sayOr(await builtInLookKey(one.sig), one.look.name) })))
     const { types, asks } = doc ? await this.#types(doc, templates) : { types: [], asks: new Map<string, string>() }
+    const network = isNetwork(templates.map(one => one.template))
     const sender = doc && reads ? celebrationSender(doc.id) : undefined
     // A keeper may always write; whether a visitor may is the door's to say.
-    const writes = !reads || !!(await sender?.takes())
+    const writes = network || !reads || !!(await sender?.takes())
     if (gen !== this.#gen) return
 
     const host = document.createElement('div')
@@ -405,7 +412,7 @@ export class CelebrationViewDrone extends Drone {
     const door = reads ? celebrationDoor() : ''
     const frame = celebrationFrame({
       title: doc?.title ?? '', words: doc?.words ?? '', picture: doc?.picture ?? '',
-      keeper: !reads,
+      keeper: !reads, network,
       ...(doc || unread ? {} : { begin: true }),
       ...(unread ? { unread: say('celebration.unread') } : {}),
       looks: lookNames, lookSig: looks[0]?.sig ?? '',
@@ -420,11 +427,12 @@ export class CelebrationViewDrone extends Drone {
       onFamilyOpen: () => { void this.#refreshFamily(mount) },
       onFollowHost: typed => this.#followHost(mount, typed),
       onFollow: one => this.#keepCopy(mount, one),
+      onJoin: typed => this.#join(mount, typed),
       onShare: () => this.#shareCelebration(mount),
       onSharePages: () => this.#sharePages(mount),
       onBackUp: () => this.#backUpAll(mount),
     })
-    mount = { host, frame, pages: null, room: null, unvoice: null, segments, doc, templates, looks, types, asks, reads, writes, held: [], shared: [], keepers: [], found: [], urls: [], turn: 0 }
+    mount = { network, host, frame, pages: null, room: null, unvoice: null, segments, doc, templates, looks, types, asks, reads, writes, held: [], shared: [], keepers: [], found: [], urls: [], turn: 0 }
     host.append(frame.element)
     document.body.appendChild(host)
     this.#mount = mount
@@ -437,6 +445,11 @@ export class CelebrationViewDrone extends Drone {
     if (!types.length) return
 
     layPagesSheets(frame.pages)
+    if (network) {
+      mount.unvoice = pagesVoice(this.#voice(mount))
+      mount.pages = new JournalPages(this.#networkRoom(mount, doc, sender))
+      return
+    }
     const place = reads ? null : celebrationWaitingPlace(segments, doc, templates)
     // Its words are said its own way from the first of them.
     mount.unvoice = pagesVoice(this.#voice(mount))
@@ -468,6 +481,58 @@ export class CelebrationViewDrone extends Drone {
     mount.pages = new JournalPages(room)
   }
 
+  // ── a network ──────────────────────────────────────────────────────────
+
+  #networkRoom(mount: Mount, doc: CelebrationDocument, sender: ReturnType<typeof celebrationSender> | undefined): PagesRoom {
+    const { templates, reads, segments } = mount, forms = templates.map(one => one.template)
+    let on: ReadonlyMap<string, NetworkRow> = new Map()
+    const locale = document.documentElement.lang || 'en'
+    const open = (row: NetworkRow | undefined): void => {
+      if (!row) return
+      // A visitor's is the same visit; a hive stays open behind it.
+      if (reads) location.assign(networkAddress(row))
+      else window.open(networkAddress(row), '_blank', 'noopener,noreferrer')
+    }
+    return networkRoom({
+      host: mount.frame.pages, reads, locale, open,
+      read: async () => { const read = await readNetwork(doc, forms); on = new Map(read.rows.map(row => [row.sig, row])); return read },
+      index: celebrationList({
+        about: sig => { const row = on.get(sig); return row ? { kind: '', says: row.says, ...(row.picture ? { picture: row.picture, hosts: [row.host] } : {}) } : null },
+        open: sig => open(on.get(sig)),
+        ...(reads ? {} : {
+          off: (sig: string) => on.get(sig)?.listed ? { label: say('celebration.network.off'), ask: say('celebration.network.off.ask'), act: () => this.#takeOff(mount, sig) } : null,
+        }),
+        pictureSrc: (sig, hosts) => this.#pictureSrc(mount, sig, hosts), locale,
+        words: { none: pagesWord('all.none'), busy: pagesWord('waiting.busy'), unreached: pagesWord('unreached'), shared: '', untitled: pagesWord('untitled') },
+      }),
+      ...(reads ? {} : {
+        waiting: networkWaiting({
+          place: { ...celebrationWaitingPlace(segments, doc, templates), open: true, parse: content => readJoin(content, doc, forms) },
+          templates: forms, title: say('celebration.invite.poolTitle', { name: doc.title }), locale,
+          share: this.#share(mount), cannot: () => celebrationCanPublish() ? '' : say('celebration.share.noHost'),
+        }),
+        following: { read: readFollowing, follow: followByText, unfollow: unfollowHost },
+      }),
+      reader: pagesReader({ about: 'network', link: sender ? () => sender.asks() : undefined }),
+    })
+  }
+
+  /** Take a listing off this keeper's network: no longer offered, and its tile put away. */
+  async #takeOff(mount: Mount, sig: string): Promise<boolean> {
+    const tile = mount.doc && (await celebrationPageTiles(mount.segments, mount.doc.id)).pages.find(one => one.sig === sig)
+    return !!tile && (await unsharePage(tile.segments)).ok && !!await removePageTile(tile.segments)
+  }
+
+  /** Ask a network to list this celebration, signed by this hive's key. */
+  async #join(mount: Mount, typed: string): Promise<Said> {
+    if (!mount.doc || mount.reads) return bad('')
+    const place = celebrationWaitingPlace(mount.segments, mount.doc, mount.templates)
+    const now = await readCelebrationWaiting(place).catch(() => null)
+    if (!now?.page) return bad(say('celebration.join.first'))
+    const { came, host } = await askToJoin(typed, now.page, mount.doc)
+    return came === 'sent' ? good(say('celebration.join.sent', { host })) : bad(say(`celebration.join.${came}`, { host }))
+  }
+
   // ── reading ────────────────────────────────────────────────────────────
 
   /** What the Family sheet says: who keeps a copy, what is not shared yet, what is not backed up, and the link people are invited with. */
@@ -494,6 +559,7 @@ export class CelebrationViewDrone extends Drone {
     mount.frame.setFamily({
       invite: { link: page ? (/^[a-z]+:\/\//.test(page) ? page : `https://${page}`) : '', until: waiting?.until ?? 0 },
       keepers: { own, shared: !!own && mount.keepers.includes(own), others, behind: hostsBehind(shared, others) },
+      address: (waiting && waiting.state !== 'unpublished' ? waiting.page : '').replace(/^https?:\/\//, '').replace(/\/$/, ''),
       unshared: held.pages.filter(one => !one.lit).length,
       backup: pagesToBackUp(shared, held.pages).length,
     })

@@ -217,6 +217,8 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   ['life:celebration', 'set'],
   ['life:memory', 'set'],
   ['life:condolence', 'set'],
+  // A celebration on another host, as a network lists it.
+  ['life:listing', 'set'],
   ['celebration:waiting', 'set'],
   // Who takes private messages, by their own signature (essentials messages/).
   ['message:card', 'set'],
