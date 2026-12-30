@@ -72,11 +72,11 @@ const FRESH_MS = 30_000
 const hex = (bytes: Uint8Array): string => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
 const unhex = (text: string): Uint8Array => Uint8Array.from(text.match(/../g) ?? [], pair => parseInt(pair, 16))
 
-/** Whose site this page is, as the host's own ledger says. */
-async function publishers(): Promise<string[]> {
-  const answer = await fetchWithDeadline(`${location.origin}/publications.json`, { credentials: 'omit' })
+/** Whose site a page is, as the host's own ledger says: this one, or the one at `origin`. */
+export async function sitePublishers(origin = location.origin): Promise<string[]> {
+  const answer = await fetchWithDeadline(`${origin}/publications.json`, { credentials: 'omit' })
   const { sites } = await answer.json() as { sites?: { host?: string; hosts?: { host?: string }[]; publishers?: { pubkey?: string; primary?: boolean }[] }[] }
-  const here = bareHost(location.host)
+  const here = bareHost(origin)
   const mine = sites?.find(one => one.host === here || one.hosts?.some(door => door.host === here))
   return [...mine?.publishers ?? []].sort((a, b) => Number(!!b.primary) - Number(!!a.primary))
     .map(one => String(one.pubkey ?? '').toLowerCase()).filter(isSignature)
@@ -115,7 +115,7 @@ export function waitingSender(place: WaitingSendPlace): WaitingSender {
   let asked: { at: number; site: Promise<Site | null> } | null = null
 
   async function readSite(): Promise<Site | null> {
-    for (const by of await publishers()) {
+    for (const by of await sitePublishers()) {
       const { found } = await readWaitingDesk(place.kind, place.root, location.host, by, location.origin,
         desk => code?.record === desk.record ? code.nonce : '')
       if (!found) continue

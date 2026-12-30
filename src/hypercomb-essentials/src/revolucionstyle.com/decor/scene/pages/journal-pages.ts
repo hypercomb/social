@@ -256,6 +256,22 @@ export interface PagesEntries<G = never> {
   stays(): 'hive' | 'device' | 'visit'
 }
 
+/** A line of a chat that guides: it goes somewhere, shows the app, or is answered. */
+export interface PagesLine {
+  readonly label: string
+  go?(): void
+  readonly app?: boolean
+  answer?(): Promise<PagesAnswer>
+}
+export interface PagesAnswer { readonly says: string; readonly lines: readonly PagesLine[] }
+
+/** A place where nothing is written: the chat leads people to what they came for, and the app is the list of it (`index`). */
+export interface PagesGuide {
+  /** What the chat offers before anything is said, and again after each answer. */
+  starts(): readonly PagesLine[]
+  hear(typed: string): Promise<PagesAnswer>
+}
+
 /** What the views need of the scene. */
 export interface PagesRoom {
   readonly host: HTMLElement
@@ -319,6 +335,8 @@ export interface PagesRoom {
   readonly others: PagesOthers
   /** Everyone's entries open on a list of them. Absent, they are only swiped through, as the journal's are. */
   readonly index?: PagesIndex | undefined
+  /** Nothing is written here: the chat guides instead of asking. */
+  readonly guide?: PagesGuide | undefined
   /** Read what was typed with the participant's own model; null where there is none. */
   hear?(typed: string): Promise<Heard | null>
   /** Whether what is typed is read by the site's AI, by the link the page was opened with. */
@@ -756,8 +774,10 @@ export class JournalPages {
   #order(): Leaf[] {
     const show = this.#show, out: Leaf[] = []
     if (this.#room.writes) out.push({ key: LEAF_ADD, fill: node => this.#add(node) })
-    const index = show === 'all' ? this.#room.index : undefined
-    if (index) out.push({ key: LEAF_INDEX, fill: node => { node.append(index.element) } })
+    // A guide's list is its App, not a leaf beside it.
+    const guide = !!this.#room.guide
+    const index = show === 'all' || guide ? this.#room.index : undefined
+    if (index && !guide) out.push({ key: LEAF_INDEX, fill: node => { node.append(index.element) } })
     if (this.#gone) out.push({ key: LEAF_GONE, fill: node => this.#removed(node) })
     if (show === 'waiting') return [...out, { key: LEAF_WAITING, fill: node => this.#waits(node) }]
     if (show === 'following') return [...out, { key: LEAF_FOLLOWING, fill: node => this.#follows(node) }]
@@ -766,20 +786,20 @@ export class JournalPages {
       .map(one => ({ when: one.when, row: this.#row(one), leaf: { key: `mine/${one.entry.join('/')}`, fill: (node: HTMLElement) => this.#own(node, one) } }))
     // One of their own read back from a host is not shown twice, nor as it was before it was changed.
     const known = new Set((this.#mine ?? []).flatMap(one => [one.sig, one.when]))
-    const others = show === 'all' ? (this.#others?.entries ?? []).filter(one => !known.has(one.sig) && !(one.mine && known.has(one.when)))
+    const others = show === 'all' || guide ? (this.#others?.entries ?? []).filter(one => !known.has(one.sig) && !(one.mine && known.has(one.when)))
       .map(one => ({ when: one.when, row: { title: one.title, by: one.by, mine: !!one.mine, posted: true, sig: one.sig }, leaf: { key: `all/${one.sig}`, fill: (node: HTMLElement) => this.#other(node, one) } })) : []
     const laid = [...mine, ...others].sort((a, b) => b.when - a.when)
-    out.push(...laid.map(one => one.leaf))
+    if (!guide) out.push(...laid.map(one => one.leaf))
     // Something is always there to swipe to, and what did not answer is said.
     const entries = out.some(one => one.key !== LEAF_ADD && one.key !== LEAF_GONE)
     const waits = show === 'all' ? !this.#others : this.#lists && !this.#mine
     const state = waits ? 'busy' : show === 'all' && this.#others!.missing ? 'unreached' : entries ? '' : 'none'
-    if (state) out.push({ key: `${LEAF_LAST}/${show}/${state}`, fill: node => this.#last(node, state) })
+    if (state && !guide) out.push({ key: `${LEAF_LAST}/${show}/${state}`, fill: node => this.#last(node, state) })
     if (index) {
       // The one on the page is an entry too, and is listed where its day puts it.
       const open = out.some(one => one.key === LEAF_PAGE) ? (this.#mine ?? []).filter(one => one.open) : []
       const rows = [...open.map(one => ({ when: one.when, row: this.#row(one), leaf: { key: LEAF_PAGE } })), ...laid].sort((a, b) => b.when - a.when)
-      index.lay(rows.map(({ when, row, leaf }) => ({ ...row, when, go: () => this.#go(leaf.key, true) })), state === 'none' ? '' : state)
+      index.lay(rows.map(({ when, row, leaf }) => ({ ...row, when, go: () => this.#go(leaf.key, true) })), guide ? (!this.#others ? 'busy' : this.#others.missing ? 'unreached' : '') : state === 'none' ? '' : state)
     }
     return out
   }
@@ -872,6 +892,7 @@ export class JournalPages {
     const whose = make('div', 'whose', undefined, { role: 'tablist' })
     this.#tabs(whose, shows.map(one => ({
       view: one, word: say(one === 'mine' ? 'entries' : one), icon: one === 'following', on: one === this.#show, chose: () => {
+        if (this.#room.guide && one === 'all') { this.#asked = null; this.#stick({ show: one, add: 'app' }, LEAF_ADD); this.#ask(); return }
         this.#gone = null
         this.#stick({ show: one })
         void this.#list()
@@ -879,6 +900,8 @@ export class JournalPages {
         this.#go(this.#leaves[this.#room.writes ? 1 : 0]?.key ?? '')
       },
     })))
+    // With nothing to turn to and one list, there is nothing to press here.
+    this.#foot.hidden = !!this.#room.guide && shows.length < 2
     const turn = (by: -1 | 1): HTMLButtonElement => {
       const button = press('turn', undefined, () => this.#turn(by), { 'aria-label': say(by < 0 ? 'before' : 'next'), 'data-by': String(by) })
       button.disabled = !this.#leaves[at + by]
@@ -1613,7 +1636,9 @@ export class JournalPages {
       const { add } = this.#standing
       chat.hidden = add !== 'chat'
       app.hidden = add !== 'app'
-      if (add === 'chat') (drawn.chat ??= this.#chat(chat))()
+      const { guide, index } = this.#room
+      if (add === 'chat') (drawn.chat ??= guide ? this.#guides(chat, guide) : this.#chat(chat))()
+      else if (guide) { if (index) app.append(index.element) }
       else (drawn.app ??= this.#app(app))()
     }
     this.#hears.set(LEAF_ADD, stand)
@@ -2044,7 +2069,7 @@ export class JournalPages {
         const stand = (): void => {
           if (state === 'open') {
             const { link = '', ai = 'none' } = now, lets = waiting.ai
-            const askAi = !link || !lets || ai === 'none' ? [] : ai === 'on'
+            const askAi = (!link && !this.#room.guide) || !lets || ai === 'none' ? [] : ai === 'on'
               ? [endLine(say('waiting.ai.on')), press('press', say('waiting.ai.stop'), () => doing(foot, () => lets(false), stand))]
               : [press('press', say('waiting.ai.off'), () => asked(foot, say('waiting.ai.ask', { page: site }), say('waiting.ai.off'), () => lets(true), stand))]
             foot.replaceChildren(endLine(say(link ? 'waiting.open.link' : 'waiting.open', { page: site, until })),
@@ -2079,8 +2104,8 @@ export class JournalPages {
 
   // ── the chat ────────────────────────────────────────────────────────
 
-  /** Make the chat; answers what draws it again when it is come back to. */
-  #chat(view: HTMLElement): () => void {
+  /** What a chat is made of: what was said, what can be pressed under it, and the box typed in. */
+  #talk(view: HTMLElement): { readonly said: HTMLElement; readonly log: HTMLElement; readonly answers: HTMLElement; readonly tell: HTMLFormElement; readonly box: HTMLTextAreaElement; readonly send: HTMLButtonElement } {
     const said = make('div', 'said')
     const log = make('div', 'log', undefined, { role: 'log', 'aria-live': 'polite' })
     const answers = make('div', 'lines')
@@ -2094,6 +2119,61 @@ export class JournalPages {
     send.type = 'submit'
     tell.append(box, send)
     view.append(said, tell)
+    box.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') event.stopPropagation()
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); tell.requestSubmit() }
+    })
+    return { said, log, answers, tell, box, send }
+  }
+
+  /** The chat where nothing is written: it asks what somebody came for, and leads there. */
+  #guides(view: HTMLElement, guide: PagesGuide): () => void {
+    const { said, log, answers, tell, box, send } = this.#talk(view)
+    let byLink = false, turn = 0
+    const offer = (lines: readonly PagesLine[], begun: boolean): void => {
+      const line = (one: PagesLine, main = false): HTMLButtonElement => this.#act(one.label, () => {
+        if (one.go) { one.go(); return }
+        if (one.app) { this.#stick({ add: 'app' }, LEAF_ADD); return }
+        if (one.answer) void answer(one.label, one.answer())
+      }, main)
+      const starts = guide.starts().map((one, at) => line(one, !begun && !at))
+      if (begun) for (const one of starts) one.dataset['quiet'] = ''
+      answers.replaceChildren(
+        ...(begun ? [] : [make('p', '', say('start'))]), ...lines.map(one => line(one)), ...starts,
+        ...(byLink && !begun ? [make('p', '', say('chat.ai'))] : []))
+    }
+    const paint = (): void => {
+      log.replaceChildren(...this.#said.map(one => make('p', '', one.text, { 'data-by': one.by })))
+      const last = log.lastElementChild as HTMLElement | null
+      if (last) said.scrollTop = Math.max(0, last.offsetTop - said.offsetTop - 16)
+    }
+    const answer = async (asked: string, coming: Promise<PagesAnswer>): Promise<void> => {
+      const mine = ++turn
+      this.#said.push({ by: 'you', text: asked })
+      answers.replaceChildren(make('p', '', say('waiting.busy')))
+      paint()
+      send.disabled = true
+      const came = await coming.catch((): PagesAnswer => ({ says: say('unreached'), lines: [] }))
+      if (mine !== turn || !this.#root.isConnected) return
+      send.disabled = false
+      this.#said.push({ by: 'journal', text: came.says })
+      offer(came.lines, true); paint()
+    }
+    tell.addEventListener('submit', event => {
+      event.preventDefault()
+      const text = box.value.trim()
+      if (!text || send.disabled) return
+      box.value = ''
+      void answer(text, guide.hear(text))
+    })
+    void this.#room.hearsByLink?.().catch(() => false).then(is => { if (is && !turn && this.#root.isConnected) { byLink = true; offer([], false) } })
+    offer([], false)
+    return () => undefined
+  }
+
+  /** Make the chat; answers what draws it again when it is come back to. */
+  #chat(view: HTMLElement): () => void {
+    const { said, log, answers, tell, box, send } = this.#talk(view)
 
     const tells = (): PagesThing[] => this.#room.things().filter(one => one.tells)
     const journal = (text: string): void => { this.#said.push({ by: 'journal', text }) }
@@ -2228,10 +2308,6 @@ export class JournalPages {
       ask(ready); paint()
     }
     tell.addEventListener('submit', event => { event.preventDefault(); void submit() })
-    box.addEventListener('keydown', event => {
-      if (event.key !== 'Escape') event.stopPropagation()
-      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); void submit() }
-    })
     const draw = (): void => { if (this.#ready && !this.#asking) { start(); paint() } }
     this.#chatDrawn = draw
     this.#chatAsks = () => { this.#asking = true; ask(); paint() }

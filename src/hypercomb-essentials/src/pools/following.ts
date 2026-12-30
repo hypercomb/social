@@ -62,7 +62,7 @@ async function keepFollower(host: string): Promise<boolean> {
 }
 
 /** A name anybody can look up. Nothing on this computer or its own network is asked because a stranger wrote it. */
-const isPublicName = (host: string): boolean =>
+export const isPublicName = (host: string): boolean =>
   /^(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(host) && !/\.(?:local|localhost|internal|intranet|lan|home|corp|private|arpa|test)$/.test(host)
 
 /**

@@ -63,6 +63,8 @@ export interface WaitingOwnerPlace<D> {
   readonly root: string
   /** The place visitors send from, as a route in the owner's hive: its published page is where the list is opened. */
   readonly route: readonly string[]
+  /** Whoever opens the published page may send, with no link: the code is in the desk for all to read, and the owner's word on the AI is then for every visitor. */
+  readonly open?: boolean
   /** What one opened document says; null where it is not one of the feature's. */
   parse(content: string): Promise<D | null>
   /** The template the pool is opened for: an open entry pool names one. Null where none is held. */
@@ -125,7 +127,7 @@ export async function readWaitingList<D>(place: WaitingOwnerPlace<D>): Promise<W
     const { found, page } = at
     if (!found) return nothing('off', page)
     const link = found.desk.sealed ? entryCodeLink(found.path.page, found.desk.record, found.nonce) : ''
-    const [read, shares] = await Promise.all([readEntryPool(found.path, found.pool), link ? hostSharesAi(found.path.page) : false])
+    const [read, shares] = await Promise.all([readEntryPool(found.path, found.pool), link || place.open ? hostSharesAi(found.path.page) : false])
     if (!read.reached || read.why) return nothing('unreached', page)
     if (read.state !== 'open' && read.state !== 'closed') return nothing('off', page)
     const mine = signer(), index = found.desk.sealTo.indexOf(String(await mine?.getPublicKeyHex() ?? ''))
@@ -165,7 +167,7 @@ export async function takeWaiting<D>(place: WaitingOwnerPlace<D>, title: string)
     const listed = own === by ? [] : [...await listedKeys(host, by).catch(() => null) ?? []]
     const sealTo = [...new Set([own, by, ...listed])].filter(isSignature).slice(0, WAITING_DESK_KEYS)
     const nonce = newEntryNonce()
-    const sealed = await Promise.all(sealTo.map(key => signer()?.nip44Encrypt(key, nonce)))
+    const sealed = place.open ? [] : await Promise.all(sealTo.map(key => signer()?.nip44Encrypt(key, nonce)))
     if (!sealed.every((one): one is string => !!one)) return no()
     const template = await place.template()
     const publishing = liveOfferedPublishDeps()
@@ -176,7 +178,7 @@ export async function takeWaiting<D>(place: WaitingOwnerPlace<D>, title: string)
     }, { newNonce: () => nonce, bytesOf: async sig => sig === template.sig ? template.bytes : publishing.bytesOf(sig) })
     if (!opened.ok) return no(opened.reason)
     // Named only now that the host says the list is open. The code is in it closed to the owner's devices alone.
-    const bytes = waitingDeskBytes(place.kind, { record: opened.pool.record, nonce: '', sealed, sealTo })
+    const bytes = waitingDeskBytes(place.kind, { record: opened.pool.record, sealTo, ...(place.open ? { nonce } : { nonce: '', sealed }) })
     const sig = await SignatureService.sign(bytes.slice().buffer)
     const sent = await publishing.publish(host, [sig], async asked => asked === sig ? bytes : null)
     if (sent.ok && await readEntryAtom(page, sig, WAITING_DESK_BYTES)) {
@@ -204,7 +206,7 @@ export async function stopWaiting<D>(place: WaitingOwnerPlace<D>): Promise<Waiti
 export async function setWaitingAi<D>(place: WaitingOwnerPlace<D>, on: boolean): Promise<WaitingDone> {
   try {
     const at = await standing(place)
-    if ('state' in at || !at.found || (on && !at.found.desk.sealed)) return no()
+    if ('state' in at || !at.found || (on && !at.found.desk.sealed && !place.open)) return no()
     const key = entryIndexKeys(at.found.pool).ai
     const done = await changeHiveRoots(at.host, on ? { set: { [key]: at.found.desk.record } } : { drop: [key] })
     return done.ok ? { ok: true } : no()
