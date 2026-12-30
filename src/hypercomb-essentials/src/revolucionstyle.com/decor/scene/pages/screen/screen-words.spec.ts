@@ -91,12 +91,15 @@ describe('the bar\'s words', () => {
   })
 
   it('says where the bar is, what an item is, and what a place holds, filled in', () => {
-    expect(screenWord('barCalled', { where: '25 min' })).toBe('Notes and clips: 25 min')
+    expect(screenWord('barCalled', { where: '25 min' })).toBe('Notes, clips and answers: 25 min')
     expect(screenWord('barItem', { what: 'Voice note', where: '25 min' })).toBe('Voice note, 25 min')
     expect(screenWord('barNth', { what: 'Video', n: 2, where: 'Second third' })).toBe('Video 2, Second third')
     expect(screenWord('barHolds', { where: '25 min', what: 'Note, Voice note' })).toBe('25 min: Note, Voice note')
     expect(screenWord('barAdd', { where: '25 min' })).toBe('Add to 25 min')
     expect([screenWord('barNote'), screenWord('barClip'), screenWord('barBack'), screenWord('barPlus')]).toEqual(['Note', 'Clip', 'Back to the cigar', 'Add to this moment'])
+    // What a point tells is said by a word of its own, which is not the word for an answer that changed.
+    expect(RULES.said).toMatchObject({ barTold: 'journal.screen.bar.told' })
+    expect([screenWord('barTold'), screenWord('changedHere')]).toEqual(['Answer', 'Changed here'])
   })
 
   it('asks the hive for a clip\'s word by the clips\' key', () => {

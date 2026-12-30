@@ -5,9 +5,23 @@
 // icon bar to view the related inputs"; "That way we can scrub and view more
 // condensed journals").
 //
-//   AN ITEM IS ONE THING THE ENTRY KEEPS BESIDE ITS ANSWERS: the words
-//   written at a point, a voice note, a video, a picture. The answers
-//   themselves are never items: the text column already says them.
+//   AN ITEM IS ONE THING THE ENTRY KEEPS AT A POINT (the words written
+//   there, a voice note, a video, a picture) OR ONE THING A POINT TELLS: each
+//   line of its block, a thing with its title and its answers (jwize
+//   2026-12-28: "When you scrub the timeline You should put icons underneath
+//   for each of the items that was updated if it's something that you can
+//   view that way you can kind of keep track in the timeline of what somebody
+//   said"). A press on a thing told is a note's press: the text goes to that
+//   line and highlights it.
+//
+//   THE WHOLE SMOKE'S OWN ANSWERS ARE NEVER ITEMS: the text column says
+//   them. Only what a point tells is in the bar.
+//
+//   WHAT A TOLD THING WEARS IS DATA KEYED BY ITS NAME (screen-bar.json
+//   `things`: where it stands among the things told at its point, the mark
+//   its tick wears, its icon). A thing the json does not name wears its
+//   kind's own, and stands after every one the json names. Nothing here
+//   decides by which thing a thing is.
 //
 //   A PICTURE MAY LIE AT A POINT. One kept at a place (or for the whole
 //   smoke) from the plus is a clip: a record among the point's clips, whose
@@ -15,11 +29,24 @@
 //   video's. A photograph of the entry's flat list (`told.pictures`) is the
 //   whole smoke's, and is the same kind. Nothing here tells the two apart.
 //
-//   AT REST THE BAR HOLDS THE WHOLE SMOKE, in the order smoked: what belongs
-//   to no point first, then each point's own. AT A PLACE it holds only what
-//   is in range of it: the point the reader is on, anything within the
-//   rail's own snap either side, and, inside a third the entry tells,
-//   everything in that third.
+//   AT REST THE BAR HOLDS WHAT THE WHOLE SMOKE KEEPS, in the order smoked:
+//   what belongs to no point first, then each point's own notes, voice notes,
+//   videos and pictures. WHAT A POINT TELLS IS NO PART OF IT (jwize,
+//   2026-12-29: "Only while scrubbing"): an answer is an item only at a
+//   place, so the row at rest is as it was before answers were items
+//   (`screenBarAtRest`). AT A PLACE it holds only what is in range of it: the point the reader is
+//   on, anything within the rail's own snap either side, and, inside a third
+//   the entry tells, everything in that third; there each point's run is
+//   whole, what it keeps and then what it tells.
+//
+//   ONE THING TOLD TWICE UNDER A HEADING IS ONE ITEM that says every answer
+//   given for it there, in the order written: its press goes to one line of
+//   the text (the step is one), and whichever line that is, the item said it.
+//
+//   A MARK MAY SIT ON THE TICK ITSELF (screen-bar.json `seated`): it is no
+//   part of what stands over the tick, so what a tick wears for what is kept
+//   is as wide and as high as it ever was, and the mark of what is told is
+//   in the same place on every tick.
 //
 //   A KIND IS DATA (screen-bar.json): its rank, its word, the mark its tick
 //   wears, its glyph, and how it opens. Nothing here decides by which kind a
@@ -40,6 +67,7 @@
 import DATA from './screen-bar.json'
 import RULES from './screen-rules.json'
 import { TIMELINE_SNAP, pointInView, type ScreenPoint } from './screen-timeline.js'
+import { thirdRowKey } from './screen-thirds.js'
 import type { ScreenTold } from './screen-told.js'
 
 /** How a kind opens: its words are read in the text column, it plays where it lies, or it opens over the viewport. */
@@ -77,18 +105,34 @@ const UNREAD: string = DATA.unread
 
 /**
  * Which kind each thing an entry keeps is told as: its words, the photographs
- * of its flat list, and each clip by what its own record says it is (a voice
- * note, a video, a picture: the keys of screen-bar.json `tells.clips`). Whoever
+ * of its flat list, each clip by what its own record says it is (a voice
+ * note, a video, a picture: the keys of screen-bar.json `tells.clips`), and
+ * each thing a point tells (`rows`: the lines of its block). Whoever
  * feeds the screen (the pages) names a kind by these, never by a word of its
  * own, so a kind renamed in the json is renamed everywhere at once.
  */
 export const SCREEN_BAR_TELLS: {
-  readonly words: string; readonly pictures: string; readonly clips: Readonly<Record<string, string>>
-} = Object.freeze({ words: DATA.tells.words, pictures: DATA.tells.pictures, clips: Object.freeze({ ...DATA.tells.clips }) })
+  readonly words: string; readonly pictures: string; readonly clips: Readonly<Record<string, string>>; readonly rows: string
+} = Object.freeze({ words: DATA.tells.words, pictures: DATA.tells.pictures, clips: Object.freeze({ ...DATA.tells.clips }), rows: DATA.tells.rows })
 
 /** A kind by its name; a name the json does not hold answers the json's `unread` kind. */
 export function screenBarKind(kind: string): ScreenBarKind {
   return BY.get(kind) ?? BY.get(UNREAD)!
+}
+
+/** What an item wears: where it stands among the things told at its point, the mark its tick wears, its icon. */
+export interface ScreenBarWears { readonly rank: number; readonly mark: string; readonly glyph: string }
+
+const THINGS: ReadonlyMap<string, Partial<ScreenBarWears>> =
+  new Map(Object.entries(DATA.things as unknown as Readonly<Record<string, Partial<ScreenBarWears>>>))
+/** A thing the json does not name stands after every one it does, in the entry's own order. */
+const UNNAMED = Number.MAX_SAFE_INTEGER
+
+/** What an item wears. A thing is looked up by its name (screen-bar.json `things`); what its row leaves out, a thing the json does not name, and anything that is no thing, wear the kind's own. */
+export function screenBarWears(item: Pick<ScreenBarItem, 'kind' | 'thing'>): ScreenBarWears {
+  const kind = screenBarKind(item.kind)
+  const own = item.thing === undefined ? undefined : THINGS.get(item.thing)
+  return { rank: item.thing === undefined ? 0 : own?.rank ?? UNNAMED, mark: own?.mark ?? kind.mark, glyph: own?.glyph ?? kind.glyph }
 }
 
 /** The bar's numbers (screen-bar.json `sizes`): rem, but `least` and `most`, which are pixels, `noteMost`, which is letters, and `beside`, the share of the strip the rail keeps where the bar lies beside it. */
@@ -97,11 +141,13 @@ export const SCREEN_BAR_SIZES: Readonly<typeof DATA.sizes> = Object.freeze({ ...
 export const SCREEN_BAR_STAYS: readonly string[] = Object.freeze([...DATA.stays])
 /** The states a clip is wider in than its mark alone: come to one of them where it lies, it is brought whole into sight. */
 export const SCREEN_BAR_SIGHTS: readonly string[] = Object.freeze([...DATA.sights])
+/** The marks that sit on the tick itself, on the rail's line, and never among those that stand over it (screen-bar.json `seated`). */
+export const SCREEN_BAR_SEATED: readonly string[] = Object.freeze([...DATA.seated])
 /** The marks that are no kind's: the way back from what covers the viewport, and what makes it larger and smaller again. Svg path data, as a kind's glyph is. */
 export const SCREEN_BAR_GLYPHS: Readonly<typeof DATA.glyphs> = Object.freeze({ ...DATA.glyphs })
 
 export interface ScreenBarItem {
-  /** Stable while the entry stands: a note's `${point ?? ''}/note`, anything else `${point ?? ''}/${signature}`. */
+  /** Stable while the entry stands: a note's `${point ?? ''}/note`, a thing a point tells `${point}/${kind}/${thing}`, anything else `${point ?? ''}/${signature}`. */
   readonly key: string
   /** A key of screen-bar.json `kinds`. */
   readonly kind: string
@@ -113,8 +159,14 @@ export interface ScreenBarItem {
   readonly signature?: string
   /** A note's first words, ended on a whole word at sizes.noteMost letters. Never on a clip. */
   readonly text?: string
-  /** A note's step: its block's key (`third/<id>`), or `words` for the opening words. */
+  /** A note's step: its block's key (`third/<id>`), or `words` for the opening words; or the step of one thing a point tells (`thirdRowKey`). */
   readonly go?: string
+  /** One thing a point tells: the thing's name, by which the json says what it wears. Never on anything kept. */
+  readonly thing?: string
+  /** One thing a point tells: its line's own title, as the entry writes it. */
+  readonly title?: string
+  /** One thing a point tells: its answers, as its lines say them (every line of that thing under the heading, each answer once). */
+  readonly answers?: readonly string[]
 }
 
 export interface ScreenBarFrom {
@@ -145,7 +197,7 @@ function firstWords(text: string, most: number): string {
   return `${whole.replace(/[\s,;:.\u3001\u3002\uff0c\u060c]+$/u, '')}\u2026`
 }
 
-/** Everything the entry keeps, in the order the bar shows it at rest. */
+/** Everything the entry keeps and everything its points tell, in the order smoked. */
 export function screenBarItems(from: ScreenBarFrom): readonly ScreenBarItem[] {
   const { points, told } = from
   const out: ScreenBarItem[] = []
@@ -153,15 +205,16 @@ export function screenBarItems(from: ScreenBarFrom): readonly ScreenBarItem[] {
   const clipKind = (signature: string): string => screenBarKind(from.kindOf?.(signature) ?? UNREAD).kind
   const said = (words: readonly string[]): string => words.map(one => one.trim()).find(Boolean) ?? ''
 
-  const group = (point: string | null, at: number | null, words: readonly string[], go: string, clips: readonly string[], pictures: readonly string[]): void => {
+  const group = (point: string | null, at: number | null, words: readonly string[], go: string, clips: readonly string[], pictures: readonly string[], tells: readonly ScreenBarItem[] = []): void => {
     const made: ScreenBarItem[] = []
     const text = said(words)
     const lead = `${point ?? ''}/`
     if (text) made.push({ key: `${lead}${DATA.tells.words}`, kind: screenBarKind(DATA.tells.words).kind, point, at, text: firstWords(text, DATA.sizes.noteMost), go })
     for (const signature of clips) made.push({ key: `${lead}${signature}`, kind: clipKind(signature), point, at, signature })
     for (const signature of pictures) made.push({ key: `${lead}${signature}`, kind: screenBarKind(DATA.tells.pictures).kind, point, at, signature })
-    // By rank, then the entry's own order: the sort keeps what ties as it stood.
-    made.sort((a, b) => rank(a.kind) - rank(b.kind))
+    made.push(...tells)
+    // By rank, what a point tells then by where its thing stands (the json's), then the entry's own order: the sort keeps what ties as it stood.
+    made.sort((a, b) => rank(a.kind) - rank(b.kind) || screenBarWears(a).rank - screenBarWears(b).rank)
     for (const one of made) {
       if (seen.has(one.key)) continue
       seen.add(one.key)
@@ -169,20 +222,51 @@ export function screenBarItems(from: ScreenBarFrom): readonly ScreenBarItem[] {
     }
   }
 
-  // The whole smoke first: what belongs to no point.
+  // The whole smoke first: what belongs to no point. Its own answers are never items.
   group(null, null, told.words, OPENING, told.clips, told.pictures)
 
   // Then every block, in the order smoked: by where its point lies; a block that is no point by where it says it lies.
   const smoked = told.thirds
     .map((block, order) => ({ block, order, at: unit(points.find(one => one.id === block.third)?.at ?? block.at ?? (block.slot + 0.5) / 3) }))
     .sort((a, b) => a.at - b.at || a.order - b.order)
-  for (const { block, at } of smoked) group(block.third, at, block.words, block.key, block.clips, [])
+  // Each thing a block tells is an item after what the block keeps. One told twice under a heading is one item (as it is one step, and one line of the text is where its press goes): it says every answer given for it there, so it says what that line says whichever of them it is.
+  const tells = screenBarKind(DATA.tells.rows).kind
+  for (const { block, at } of smoked) {
+    const things = new Map<string, { title: string; answers: string[]; go: string }>()
+    for (const row of block.rows) {
+      const one = things.get(row.name) ?? { title: '', answers: [], go: thirdRowKey(block, row) }
+      one.title ||= row.title
+      for (const answer of row.answers) if (!one.answers.includes(answer)) one.answers.push(answer)
+      things.set(row.name, one)
+    }
+    group(block.third, at, block.words, block.key, block.clips, [], [...things].map(([thing, one]) => ({
+      key: `${block.third}/${tells}/${thing}`, kind: tells, point: block.third, at,
+      thing, title: one.title, answers: Object.freeze(one.answers), go: one.go,
+    })))
+  }
 
   return Object.freeze(out)
 }
 
 /**
- * What is in range of a place. `t` null (at rest): all of it. At a place,
+ * The row at rest: everything kept, as it stands (the whole smoke's, then
+ * each point's, in the order smoked). Nothing a point tells: an answer is an
+ * item only at a place (`screenBarInRange`), where the reader scrubbed to
+ * it; at rest a smoke told at many points would be a long row of things each
+ * much like the next.
+ */
+export function screenBarAtRest(items: readonly ScreenBarItem[]): readonly ScreenBarItem[] {
+  return Object.freeze(items.filter(item => item.thing === undefined))
+}
+
+/** What an item says in the row beside its mark. Nothing where the mark is its own (a kind's, or a thing's the json draws); a thing the json draws no mark for wears its kind's, as every other such thing does, and is told apart by its line's own title. */
+export function screenBarSaid(item: Pick<ScreenBarItem, 'thing' | 'title'>): string {
+  return item.thing !== undefined && THINGS.get(item.thing)?.glyph === undefined ? (item.title ?? '').trim() : ''
+}
+
+/**
+ * What is in range of a place. `t` null (at rest): everything
+ * kept and nothing told (`screenBarAtRest`). At a place,
  * nothing of the whole smoke's, and of a point's own what any of these
  * holds for:
  *
@@ -192,12 +276,12 @@ export function screenBarItems(from: ScreenBarFrom): readonly ScreenBarItem[] {
  *   (c) the place is inside a third the entry tells, and the point lies in
  *       that third, its two ends with it (`edge`).
  *
- * The order of the answer is the order of `items`.
+ * At a place the order of the answer is the order of `items`.
  */
 export function screenBarInRange(
   items: readonly ScreenBarItem[], points: readonly ScreenPoint[], t: number | null, snap: number = TIMELINE_SNAP,
 ): readonly ScreenBarItem[] {
-  if (t === null) return items
+  if (t === null) return screenBarAtRest(items)
   if (!Number.isFinite(t)) return Object.freeze([])
   const by = new Map<string, ScreenPoint>()
   for (const one of points) if (!by.has(one.id)) by.set(one.id, one)
@@ -219,16 +303,25 @@ export function screenBarInRange(
   return Object.freeze(items.filter(inRange))
 }
 
-/** The kinds kept at each point, by rank, each once. Whole-smoke items make no tick. */
-export function screenBarTickKinds(items: readonly ScreenBarItem[]): ReadonlyMap<string, readonly string[]> {
-  const found = new Map<string, Set<string>>()
-  for (const item of items) {
-    if (item.point === null) continue
-    const kinds = found.get(item.point) ?? new Set<string>()
-    kinds.add(screenBarKind(item.kind).kind)
-    found.set(item.point, kinds)
-  }
-  return new Map([...found].map(([point, kinds]) => [point, Object.freeze([...kinds].sort((a, b) => rank(a) - rank(b)))] as const))
+/**
+ * The marks one drawn tick wears for the points it stands for. What is kept there: each kind's mark once, by rank
+ * (a voice note and a clip not read yet are two dots, as ever). What those points TELL: each mark once however many
+ * things wear it, after everything kept. Whole-smoke items make no tick.
+ */
+export function screenBarTickMarks(
+  items: readonly ScreenBarItem[], points: readonly string[], wears: (item: ScreenBarItem) => ScreenBarWears = screenBarWears,
+): readonly string[] {
+  const at = new Set(points), seen = new Set<string>()
+  return Object.freeze(items
+    .filter(item => item.point !== null && at.has(item.point))
+    .map(item => ({ item, kind: screenBarKind(item.kind), worn: wears(item) }))
+    .sort((a, b) => a.kind.rank - b.kind.rank || a.worn.rank - b.worn.rank)
+    .flatMap(({ item, kind, worn }) => {
+      const key = item.thing === undefined ? kind.kind : `${kind.kind}/${worn.mark}`
+      if (seen.has(key)) return []
+      seen.add(key)
+      return [worn.mark]
+    }))
 }
 
 /** The items in runs of one point each, in order. */
@@ -258,7 +351,7 @@ export function screenBarHigh(surface: { readonly coarse: boolean; readonly rem:
  * tick's head, each `mark` rem with `markGap` rem under it: a fine pointer's
  * 1.5rem strip has room for one, a 44 pixel strip for two. A tick that
  * wears more than fit sets the rest beside them (screen-bar.ts
- * `drawBarKinds`): none is left out.
+ * `drawBarMarks`): none is left out.
  */
 export function screenBarFits(strip: number, rem: number): number {
   const one = remOf(rem)

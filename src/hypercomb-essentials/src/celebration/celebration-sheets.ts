@@ -19,6 +19,7 @@
 
 import { CELEBRATION_LIMITS } from './celebration-document.js'
 import { ensureCelebrationStyles } from './celebration-style.js'
+import { readInvite } from '../pools/waiting-host.js'
 import { linkPress } from '../revolucionstyle.com/decor/scene/pages/pages-finish.js'
 import { say, sayCount } from './celebration-words.js'
 
@@ -187,6 +188,8 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     typed.setAttribute('aria-label', say('celebration.follow.host'))
     const go = el('button', 'act', say('celebration.follow.go'))
     go.type = 'submit'
+    // An invite link does one thing more than a domain, and the press says so first.
+    typed.addEventListener('input', () => { go.textContent = say(readInvite(typed.value) ? 'celebration.reply.go' : 'celebration.follow.go') })
     form.append(typed, go)
     form.addEventListener('submit', event => {
       event.preventDefault()

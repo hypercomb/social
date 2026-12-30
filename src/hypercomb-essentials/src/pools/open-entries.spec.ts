@@ -102,7 +102,7 @@ describe('the names', () => {
 
   it('spells the three index keys and reads them back', () => {
     const keys = entryIndexKeys(H)
-    expect(keys).toEqual({ open: `entries:${H}`, closed: `entries-closed:${H}`, hidden: `entries-hidden:${H}` })
+    expect(keys).toEqual({ open: `entries:${H}`, closed: `entries-closed:${H}`, hidden: `entries-hidden:${H}`, ai: `entries-ai:${H}` })
     expect(entryKeyOf(keys.open)).toEqual({ pool: H, as: 'open' })
     expect(entryKeyOf(keys.closed)).toEqual({ pool: H, as: 'closed' })
     expect(entryKeyOf(keys.hidden)).toEqual({ pool: H, as: 'hidden' })

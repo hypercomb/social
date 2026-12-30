@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { SignatureService } from '@hypercomb/core'
-import { decrypt, getConversationKey } from 'nostr-tools/nip44'
+import { decrypt, encrypt, getConversationKey } from 'nostr-tools/nip44'
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure'
-import { openWaiting, parseWaitingDesk, sealWaiting, waitingDeskBytes, type WaitingKind } from './waiting-seal.js'
+import { openDeskNonce, openWaiting, parseWaitingDesk, sealWaiting, waitingDeskBytes, type WaitingKind } from './waiting-seal.js'
 
 // The waiting list is one part many features use. Two features' lists must
 // never read as each other's: what was sent to a guest book is not a journal
@@ -35,7 +35,31 @@ describe('a waiting list, for any feature', () => {
     const desk = { record: 'a'.repeat(64), nonce: 'b'.repeat(32), sealTo: ['c'.repeat(64)] }
     const bytes = waitingDeskBytes(GUESTS, desk)
     expect(await parseWaitingDesk(GUESTS, bytes, await sign(bytes))).toEqual(desk)
+    expect(new TextDecoder().decode(bytes)).toContain(desk.nonce)
     expect(await parseWaitingDesk(LETTERS, bytes, await sign(bytes))).toBeNull()
     expect(await parseWaitingDesk(GUESTS, bytes, 'd'.repeat(64))).toBeNull()
+  })
+
+  it('says a link\'s code to the owner\'s devices alone', async () => {
+    const other = generateSecretKey(), nonce = '0123456789abcdef'.repeat(2)
+    const sealTo = [getPublicKey(owner), getPublicKey(other)]
+    const sealed = sealTo.map(key => encrypt(nonce, getConversationKey(owner, key)))
+    const bytes = waitingDeskBytes(GUESTS, { record: 'a'.repeat(64), nonce, sealTo, sealed })
+    expect(new TextDecoder().decode(bytes), 'not in the open, though it was handed in').not.toContain(nonce)
+    const desk = (await parseWaitingDesk(GUESTS, bytes, await sign(bytes)))!
+    expect(desk).toEqual({ record: 'a'.repeat(64), nonce: '', sealTo, sealed })
+    const as = (secret: Uint8Array) => async (peer: string, payload: string): Promise<string | null> => decrypt(payload, getConversationKey(secret, peer))
+    expect(await openDeskNonce(desk, sealTo[0]!, as(owner))).toBe(nonce)
+    expect(await openDeskNonce(desk, sealTo[1]!, as(other))).toBe(nonce)
+    expect(await openDeskNonce(desk, by, as(writer))).toBe('')
+    expect(await openDeskNonce(desk, sealTo[0]!, as(writer)), 'a key that is not the one it says').toBe('')
+  })
+
+  it('refuses a desk that says its code both ways, or to fewer devices than it names', async () => {
+    const key = getPublicKey(owner), sealed = [encrypt('b'.repeat(32), getConversationKey(owner, key))]
+    for (const odd of [{ sealed, nonce: 'b'.repeat(32), sealTo: [key] }, { sealed, sealTo: [key, by] }, { sealed: ['no'], sealTo: [key] }, { sealTo: [key] }]) {
+      const bytes = new TextEncoder().encode(JSON.stringify({ 'guests:desk': 1, record: 'a'.repeat(64), ...odd }))
+      expect(await parseWaitingDesk(GUESTS, bytes, await sign(bytes))).toBeNull()
+    }
   })
 })

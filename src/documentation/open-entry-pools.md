@@ -1,5 +1,7 @@
 # Open entry pools: posting from the leader's domain
 
+> **2026-12-29:** a Waiting list now opens by an invite link, and the link may open the host's AI: [invite-links.md](invite-links.md).
+
 **Status, 2026-12-18: BUILT in the tree. The text below is the design as approved on 2026-11-25 (fourth
 draft), kept as written; where it says "new" or "changes", read "built".** The app half is
 `hypercomb-essentials/src/pools/open-entries.ts`, `open-entries-flows.ts`, `open-entries-leader.ts`,

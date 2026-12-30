@@ -4,7 +4,7 @@
 // visitor's closed entry are called. The two shapes themselves, and the
 // sealing, are every feature's (pools/waiting-seal.ts):
 //
-//   { "journal:desk": 1, record, nonce, sealTo: [<key>, ...] }
+//   { "journal:desk": 1, record, sealed: [<NIP-44 payload>, ...], sealTo: [<key>, ...] }
 //   { "journal:waiting": 1, to: [<NIP-44 payload>, ...], body: <base64> }
 //
 // `body` is the entry's words-only document (journal-document.ts).

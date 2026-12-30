@@ -166,6 +166,8 @@ describe('a visitor\'s page', () => {
     return {
       sent,
       takes: async () => 'https://ada.example',
+      asks: async () => null,
+      link: () => '',
       standing: async (was, sig) => !was ? null : sent.at(-1) === sig ? 'waiting' : 'changed',
       send: async make => {
         const made = await make()
@@ -177,6 +179,17 @@ describe('a visitor\'s page', () => {
       forget: () => undefined,
     }
   }
+
+  it('has what they type read only where something reads it, and says when that is the host', async () => {
+    expect(room({ reads: true, sender: sender() }).hear).toBeUndefined()
+    const read = vi.fn(async () => null)
+    const at = room({ reads: true, sender: sender(), locale: 'fr', reader: Promise.resolve({ read, byLink: true }) })
+    at.write(MEMORY)
+    await at.hear!('She sang.')
+    expect(read).toHaveBeenCalledExactlyOnceWith('She sang.', MEMORY, expect.any(Array), 'fr')
+    expect(await at.hearsByLink!()).toBe(true)
+    expect(await room({ reads: true, reader: Promise.resolve(null) }).hear!('She sang.')).toBeNull()
+  })
 
   it('is kept on their device, is words alone, and is sent to the door\'s keeper', async () => {
     const door = sender()

@@ -164,6 +164,19 @@ ${P}:has(${`.${PAGES_CLASS}-finish [data-main]`}) ${`.${PAGES_CLASS}-tell`} butt
 ${P}:has(${`.${PAGES_CLASS}-finish>[data-asks]`}) ${`.${PAGES_CLASS}-tell`}{display:none}
 ${P}-whose button{flex:1 1 auto;padding:0 ${rem(SPACE.xs)};font:${sans(1, 600)}}
 ${P}-whose button[aria-selected="true"]{color:${v('nameRed')};border-top-color:${v('nameRed')}}
+/* Whom they follow: an icon beside the lists, and a section of its own (JournalPages #follows). */
+${P}-whose button[data-icon]{flex:0 0 2.75rem;display:grid;place-items:center;padding:0}
+@container (max-width:26rem){${P}-foot:has([data-icon]) ${`.${PAGES_CLASS}-turn`}{width:2.25rem}${P}-whose:has([data-icon]) button:not([data-icon]){min-width:min-content;padding:0 .125rem;font-size:.9375rem}}
+@container (max-width:21rem){${P}-whose:has([data-icon]) button:not([data-icon]){font-size:.8125rem}}
+${P}-whose button[data-icon]::before{content:"";width:1.5rem;height:1.5rem;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M2.5 20c0-4 2.6-6.5 6.5-6.5s6.5 2.5 6.5 6.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14c2.2.9 3.5 3 3.5 6'/%3E%3C/svg%3E") center/contain no-repeat}
+${P}-follow{display:flex;gap:${rem(SPACE.sm)};margin:${rem(SPACE.md)} 0}
+${P}-follow input{flex:1 1 auto;min-width:0;min-height:3rem;box-sizing:border-box;padding:0 ${rem(SPACE.md)};border:${rem(SPACE.hair)} solid ${v('hairline')};border-radius:.25rem;background:${v('sunk')};color:${v('inkLoud')};font:${sans(1)}}
+${P} ${`.${PAGES_CLASS}-follow`} button,${P} ${`.${PAGES_CLASS}-follow-who`}+button{flex:none;width:auto;min-height:3rem;padding:0 ${rem(SPACE.md)};border:${rem(SPACE.hair)} solid ${v('hairline')};border-radius:.25rem}
+${P}-follow-who{flex:1 1 0;min-width:0;padding:${rem(SPACE.md)} 0;overflow-wrap:anywhere}
+${P} ${`.${PAGES_CLASS}-follow-who`} b{font:${sans(1.125, 600)};letter-spacing:0}
+${P} ${`.${PAGES_CLASS}-follow-who`}+button{font:${sans(1, 500)}}
+${P}-follow+${`.${PAGES_CLASS}-note`}{margin:0 0 ${rem(SPACE.md)}}
+${P}-follow+${`.${PAGES_CLASS}-note`}:empty{display:none}
 ${P} ${`.${PAGES_CLASS}-turn`}{flex:none;display:grid;place-items:center;width:3.25rem;min-height:3.5rem;color:${v('inkLoud')}}
 ${P}-turn::before{content:"";width:.75rem;height:.75rem;border:solid currentColor;border-width:.1875rem .1875rem 0 0;transform:rotate(45deg)}
 ${P}-turn[data-by="-1"]::before{transform:rotate(-135deg)}

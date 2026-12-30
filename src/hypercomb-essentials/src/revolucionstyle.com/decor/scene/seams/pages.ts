@@ -39,7 +39,7 @@ import { GLASS_NAME, pairingHeld } from '../../artifacts/glass/glass-words.js'
 import { RATINGS_WORD } from '../../artifacts/ratings/ratings-marks.js'
 import { DECOR_POSTED_WORD } from '../../kit/decor.js'
 import { luminance } from '../../look/journal-look.js'
-import { JournalPages, type PagesKept, type PagesOthers, type PagesRead, type PagesRoom, type PagesWaiting, type PagesWaitingEntry } from '../pages/journal-pages.js'
+import { JournalPages, type PagesFollowing, type PagesKept, type PagesOthers, type PagesRead, type PagesRoom, type PagesWaiting, type PagesWaitingEntry } from '../pages/journal-pages.js'
 import { pagesReader } from '../pages/pages-hear.js'
 import type { PagesSmokeMaking } from '../pages/pages-smoke.js'
 import { throughLies, type ThroughLies } from '../pages/pages-through.js'
@@ -210,8 +210,19 @@ function waiting(room: readonly string[]): PagesWaiting<ReturnType<typeof waitin
     },
     take: async () => (await desk).takeEntries(journal(), pagesWord('waiting.title')),
     stop: async () => (await desk).stopEntries(journal()),
+    ai: async on => (await desk).letEntriesAsk(journal(), on),
     publish: async ({ one, title }) => (await desk).publishWaiting(journal(), one, title, scenePostPress.publish),
     waits: async ({ one }, on) => (await desk).setWaiting(journal(), one.row, on),
+  }
+}
+
+/** Whom the owner follows, and who follows them. */
+function following(): PagesFollowing {
+  const kept = import('../../../../pools/following.js')
+  return {
+    read: async () => (await kept).readFollowing(),
+    follow: async typed => (await kept).followByText(typed),
+    unfollow: async host => (await kept).unfollowHost(host),
   }
 }
 
@@ -271,7 +282,7 @@ export const scenePages: ScenePages = {
   wanted: host => host.clientWidth > 0 && host.clientHeight > 0,
 
   open: room => {
-    const reader = pagesReader()
+    const reader = pagesReader({ link: journalVisitorsDesk() ? () => sceneEntries.asks() : undefined })
     return new JournalPages({
       ...room,
       smoke: smoke(room.room),
@@ -301,15 +312,17 @@ export const scenePages: ScenePages = {
         restore: gone => sceneEntries.restore(gone),
         stays: () => sceneEntries.stays(),
       } : undefined,
-      sends: journalVisitorsDesk() ? { at: () => sceneEntries.sending(room.at), send: () => sceneEntries.send(room.at) } : undefined,
+      sends: journalVisitorsDesk() ? { at: () => sceneEntries.sending(room.at), send: () => sceneEntries.send(room.at), link: () => sceneEntries.link() } : undefined,
       waiting: room.at.length && !journalReadsOnly() ? waiting(room.at) : undefined,
+      following: journalReadsOnly() ? undefined : following(),
       writes: !journalDoorRefuses('write'),
       others: others(room.at),
       hear: async typed => {
         const read = await reader
         const locale = sceneService<{ locale?: string }>('@hypercomb.social/I18n')?.locale || 'en'
-        return read ? read(typed, room.words(), room.things(), locale) : null
+        return read ? read.read(typed, room.words(), room.things(), locale) : null
       },
+      hearsByLink: async () => !!(await reader)?.byLink,
     })
   },
 

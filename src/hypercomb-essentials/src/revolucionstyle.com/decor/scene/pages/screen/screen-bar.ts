@@ -4,15 +4,21 @@
 // items in range they can be added to an icon bar to view the related
 // inputs"). One row of small marks: the words written at a point, each voice
 // note, each video, each picture (one kept at a place, which is a clip, as
-// much as a photograph of the whole smoke). It is handed what is in range of
+// much as a photograph of the whole smoke), and each thing a point tells
+// (jwize 2026-12-28: "put icons underneath for each of the items that was
+// updated"), which wears its thing's own icon and is called by its line's
+// own title. A thing the data draws no icon for wears its kind's, as every
+// other such thing does: its title is written beside the mark, so two of
+// them at one point are told apart by eye. It is handed what is in range of
 // the place the reader is on (screen-bar-items.ts) and shows exactly that.
 //
 //   THE SAME ELEMENT FOR THE SAME ITEM. The row is laid again at every place
 //   the reader scrubs through; an item that stays is the very element it
 //   was, with the keys it holds, and only what came or went is touched.
 //
-//   A KIND IS NEVER NAMED HERE. What an item looks like and how it opens is
-//   read off its kind (screen-bar.json). The one thing decided is `opens`:
+//   A KIND IS NEVER NAMED HERE, NOR A THING. What an item looks like and how
+//   it opens is read off its kind, and what a thing a point tells wears off
+//   its name (screen-bar.json). The one thing decided is `opens`:
 //   a kind that PLAYS is the clip's own element, drawn small by the bar's
 //   sheet, and its press is the clip's own; any other is a press of the
 //   bar's, and whoever holds the bar is told (`pressed`).
@@ -31,7 +37,10 @@
 //
 //   AT REST THE ROW STARTS WITH WHAT IS PRESSED. The whole smoke's own lead
 //   it unnamed (the heading under the bar says "the whole smoke"); each
-//   point's run after them has its name before it.
+//   point's run after them has its name before it. The screen hands the row
+//   nothing a point tells at rest (screen-bar-items.ts `screenBarAtRest`), so
+//   a point has one run there; handed a point in two runs all the same, the
+//   row gives each its own name.
 //
 //   ONE STOP FOR THE KEYS. One press of the row takes the Tab; left and
 //   right go between them (turned round where reading runs from the right),
@@ -43,7 +52,7 @@
 
 import { clipTime } from '../clips/clips-limits.js'
 import {
-  SCREEN_BAR_GLYPHS, SCREEN_BAR_KINDS, SCREEN_BAR_SIGHTS, SCREEN_BAR_STAYS, screenBarGroups, screenBarKind, type ScreenBarItem, type ScreenBarKind,
+  SCREEN_BAR_GLYPHS, SCREEN_BAR_KINDS, SCREEN_BAR_SEATED, SCREEN_BAR_SIGHTS, SCREEN_BAR_STAYS, screenBarGroups, screenBarKind, screenBarSaid, screenBarWears, type ScreenBarItem, type ScreenBarKind,
 } from './screen-bar-items.js'
 import { part } from './screen-parts.js'
 
@@ -200,29 +209,39 @@ export class ScreenBar {
     const named = groups.length > 1
     const where = (point: string | null): string => (point === null ? say('whole') : this.#ask.pointSaid(point))
 
-    // Two of a kind at one point are told apart by their number.
-    const tally = (item: ScreenBarItem): string => `${item.point ?? ''}/${screenBarKind(item.kind).kind}`
+    // Two of a kind at one point are told apart by their number; things a point tells are each their own, told apart by their titles.
+    const tally = (item: ScreenBarItem): string => `${item.point ?? ''}/${screenBarKind(item.kind).kind}/${item.thing ?? ''}`
     const of = new Map<string, number>()
     for (const group of groups) for (const item of group.items) of.set(tally(item), (of.get(tally(item)) ?? 0) + 1)
     const nth = new Map<string, number>()
 
     // At rest the whole smoke's own lead the row and are not named: the row starts with what is pressed.
     const leads = (group: { readonly point: string | null; readonly stays: boolean }, place: number): boolean => rest && place === 0 && !group.stays && group.point === null
+    // A point handed in two runs (its items not side by side in what was handed) has a name of its own before each: two runs never share one element.
+    const runs = new Map<string, number>()
+    const run = (group: { readonly point: string | null; readonly stays: boolean }): string => {
+      const first = `${group.stays ? 'stays' : ''}/${group.point ?? ''}`
+      const nth = runs.get(first) ?? 0
+      runs.set(first, nth + 1)
+      return nth ? `${first}//${nth}` : first
+    }
     const plan = groups.map((group, place) => ({
-      key: `${group.stays ? 'stays' : ''}/${group.point ?? ''}`,
+      key: run(group),
       said: (named || group.stays) && !leads(group, place) ? where(group.point) : '',
       stays: group.stays,
       items: group.items.map(item => {
         const kind = screenBarKind(item.kind)
         const n = (nth.get(tally(item)) ?? 0) + 1
         nth.set(tally(item), n)
-        const what = say(kind.said)
+        // A thing a point tells is called by its line's own title; anything else, and a line with no title, by its kind's word.
+        const what = item.title || say(kind.said)
         const name = (of.get(tally(item)) ?? 1) > 1 ? say('barNth', { what, n, where: where(item.point) }) : say('barItem', { what, where: where(item.point) })
         const seconds = item.signature ? this.#ask.clipSaid?.(item.signature)?.seconds : undefined
+        // Words written there are said with their first words; a thing told, with its answers, joined as the language joins a list.
+        const holds = item.text ?? (item.answers ?? []).reduce((list, one) => (list ? say('barList', { list, what: one }) : one), '')
         return {
           item, kind, seconds,
-          // Words written there are said with their first words.
-          called: item.text ? say('barHolds', { where: name, what: item.text }) : name,
+          called: holds ? say('barHolds', { where: name, what: holds }) : name,
           on: on !== null && item.point === on,
         }
       }),
@@ -293,6 +312,12 @@ export class ScreenBar {
   /** An item's press, for focus to come back to. */
   item(key: string): HTMLElement | null {
     return this.#laid.get(key)?.press ?? null
+  }
+
+  /** An item is brought into sight by the row's own offset, moved as little as can be: what was pressed is never left past the row's edge by what the press laid. */
+  sight(key: string): void {
+    const node = this.#laid.get(key)?.node
+    if (node?.parentElement === this.#row) this.#sight(node, node)
   }
 
   /** A key that came while focus was in the bar. True: it was the bar's. */
@@ -367,6 +392,8 @@ export class ScreenBar {
   /** An item made, or made again where what it shows changed: the same element wherever it can be. */
   #dress(before: Laid | undefined, item: ScreenBarItem, kind: ScreenBarKind, called: string, seconds: number | undefined): Laid {
     const holds = plays(kind)
+    // Its icon: its thing's own where it is a thing the json names, else its kind's.
+    const glyph = screenBarWears(item).glyph
     let one = before && before.plays === holds ? before : undefined
     if (before && !one) this.#release(before)
     if (!one) one = holds ? this.#holder(item) : this.#button(item)
@@ -375,7 +402,9 @@ export class ScreenBar {
     for (const [name, value] of [['data-kind', kind.kind], ['data-key', item.key], ['data-opens', kind.opens], ['aria-label', called]] as const) {
       if (node.getAttribute(name) !== value) node.setAttribute(name, value)
     }
-    const sig = JSON.stringify([kind.kind, item.signature ?? '', seconds ?? null])
+    // What it says beside its mark: the title of a thing the data draws no mark for.
+    const says = holds ? '' : screenBarSaid(item)
+    const sig = JSON.stringify([kind.kind, item.signature ?? '', seconds ?? null, glyph, says])
     // (A clip's element that is no longer in its holder was let go, or stands elsewhere: it is asked for again.)
     if (sig === one.sig && !one.lacks && (!holds || one.clip?.parentElement === node)) return one
     const picture = !holds && kind.pictured && item.signature ? this.#ask.picture?.(item.signature) : undefined
@@ -385,8 +414,8 @@ export class ScreenBar {
     if (holds) {
       // The kind's own mark first, then the clip itself: the very element whoever keeps the clips answers.
       const mark = node.firstElementChild
-      if (!(mark instanceof SVGElement)) node.prepend(drawn(kind.glyph))
-      else if (mark.firstElementChild?.getAttribute('d') !== kind.glyph) mark.replaceWith(drawn(kind.glyph))
+      if (!(mark instanceof SVGElement)) node.prepend(drawn(glyph))
+      else if (mark.firstElementChild?.getAttribute('d') !== glyph) mark.replaceWith(drawn(glyph))
       const clip = (one.clip?.parentElement === node ? one.clip : item.signature ? this.#ask.clip?.(item.signature, item.point) : undefined) ?? null
       if (clip && clip.parentElement !== node) node.append(clip)
       one.clip = clip
@@ -402,7 +431,13 @@ export class ScreenBar {
       shown.push(thumb)
     }
     // The kind's own mark, always: under a picture it is out of sight (the sheet), and it stands for one that never comes, so the press is never a blank.
-    shown.push(drawn(kind.glyph))
+    shown.push(drawn(glyph))
+    if (says) {
+      // Seen, not said twice: the item's own name says its title already.
+      const said = part('span', 'bar-said', { 'aria-hidden': 'true', dir: 'auto' })
+      said.textContent = says
+      shown.push(said)
+    }
     if (typeof seconds === 'number' && Number.isFinite(seconds)) {
       // A length reads the same way everywhere.
       const time = part('span', 'bar-time', { dir: 'ltr', 'aria-hidden': 'true' })
@@ -498,30 +533,52 @@ export class ScreenBar {
   }
 }
 
-/**
- * The marks a tick wears, or null for none: one for each kind kept there,
- * first by rank, EVERY one of them. `fits` is how many stand one over
- * another above the rail's line before the next stands beside them: where
- * the strip is low (a fine pointer, large text) they lie side by side, so a
- * voice note or a video kept with a note is still seen before the reader
- * scrubs to it. None where there is no room at all. span.C-rail-kinds.
- */
-export function drawBarKinds(kinds: readonly string[], fits: number): HTMLElement | null {
-  const most = Number.isFinite(fits) ? Math.max(0, Math.floor(fits)) : 0
-  const seen = new Set<string>()
-  const shown = kinds.map(screenBarKind)
-    .filter(one => (seen.has(one.kind) ? false : !!seen.add(one.kind)))
-    .sort((a, b) => a.rank - b.rank)
-  if (!shown.length || most < 1) return null
-  // Seen, not said: whoever cannot see them hears what a place holds from the rail itself.
+const seated = (mark: string): boolean => SCREEN_BAR_SEATED.includes(mark)
+
+/** The marks, as the sheet draws them: span.C-rail-kinds, seen and not said (whoever cannot see them hears what a place holds from the rail itself). */
+const marked = (marks: readonly string[]): HTMLElement => {
   const node = part('span', 'rail-kinds', { 'aria-hidden': 'true' })
-  // How many stand in one column (the sheet reads it).
-  node.style.setProperty('--hcs-bar-fits', String(Math.min(most, shown.length)))
-  for (const one of shown) {
+  for (const one of marks) {
     const mark = document.createElement('i')
-    mark.setAttribute('data-mark', one.mark)
+    mark.setAttribute('data-mark', one)
     node.append(mark)
   }
+  return node
+}
+
+/**
+ * The marks that stand OVER a tick, or null for none: the marks handed in,
+ * in order, every one of them that is not seated on the tick itself (which
+ * they are, each once and by rank, is worked out with no page in sight:
+ * screen-bar-items.ts `screenBarTickMarks`). `fits` is how many stand one
+ * over another above the rail's line before the next stands beside them:
+ * where the strip is low (a fine pointer, large text) they lie side by side,
+ * so a voice note or a video kept with a note is still seen before the
+ * reader scrubs to it. None where there is no room at all. span.C-rail-kinds.
+ */
+export function drawBarMarks(marks: readonly string[], fits: number): HTMLElement | null {
+  const most = Number.isFinite(fits) ? Math.max(0, Math.floor(fits)) : 0
+  const over = marks.filter(one => !seated(one))
+  if (!over.length || most < 1) return null
+  const node = marked(over)
+  // How many stand in one column (the sheet reads it).
+  node.style.setProperty('--hcs-bar-fits', String(Math.min(most, over.length)))
+  return node
+}
+
+/**
+ * The marks that sit ON a tick, where it crosses the rail's line, or null
+ * for none: those handed in that the data seats there (screen-bar.json
+ * `seated`; what a point tells). They take no room among the marks over the
+ * tick, so those are as wide as they ever were and never reach a neighbour
+ * they did not reach before; and the seat is the same on every tick, alone
+ * or under a column of other marks. span.C-rail-kinds[data-seat].
+ */
+export function drawBarSeated(marks: readonly string[]): HTMLElement | null {
+  const on = marks.filter(seated)
+  if (!on.length) return null
+  const node = marked(on)
+  node.setAttribute('data-seat', '')
   return node
 }
 

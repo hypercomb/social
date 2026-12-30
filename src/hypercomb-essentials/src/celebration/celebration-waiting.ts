@@ -24,7 +24,7 @@
 // window) they last for the visit.
 
 import {
-  readWaitingList, setWaitingOne, stopWaiting, takeWaiting,
+  readWaitingList, setWaitingAi, setWaitingOne, stopWaiting, takeWaiting,
   type WaitingDone, type WaitingListRead, type WaitingOne, type WaitingOwnerPlace,
 } from '../pools/waiting-owner.js'
 import type { WaitingKind } from '../pools/waiting-seal.js'
@@ -78,6 +78,8 @@ export const celebrationWaitingPlace = (
 export const readCelebrationWaiting = (place: WaitingOwnerPlace<WaitingPage>): Promise<CelebrationWaitingRead> => readWaitingList(place)
 export const takeCelebrationPages = (place: WaitingOwnerPlace<WaitingPage>, title: string): Promise<WaitingDone> => takeWaiting(place, title)
 export const stopCelebrationPages = (place: WaitingOwnerPlace<WaitingPage>): Promise<WaitingDone> => stopWaiting(place)
+/** Let the invite link open the host's AI chat, or no more. */
+export const letCelebrationAsk = (place: WaitingOwnerPlace<WaitingPage>, on: boolean): Promise<WaitingDone> => setWaitingAi(place, on)
 /** Take one off the list without keeping it, or put it back on. */
 export const setCelebrationWaiting = (place: WaitingOwnerPlace<WaitingPage>, one: CelebrationWaitingOne, waits: boolean): Promise<WaitingDone> =>
   setWaitingOne(place, one.row, waits)

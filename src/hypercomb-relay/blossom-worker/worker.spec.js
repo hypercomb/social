@@ -9287,3 +9287,184 @@ test('a carried row\'s pictures and their closure are read on first miss from th
     globalThis.fetch = realFetch
   }
 })
+
+// ── AI by a link (documentation/invite-links.md) ─────────────────────────────
+
+/** A store that answers a write only over the version named, as R2 does. */
+function versionedBag() {
+  const bag = ledgerBag(), versions = new Map()
+  let count = 0
+  const get = bag.get, put = bag.put
+  bag.get = async (key, options) => {
+    const object = await get(key, options)
+    return object && { ...object, etag: versions.get(key) ?? 'seeded' }
+  }
+  bag.put = async (key, value, options) => {
+    const { onlyIf } = options ?? {}
+    if (onlyIf?.etagMatches !== undefined && (versions.get(key) ?? 'seeded') !== onlyIf.etagMatches) return null
+    if (onlyIf?.etagDoesNotMatch === '*' && bag.held.has(key)) return null
+    versions.set(key, `v${++count}`)
+    await put(key, value)
+    return {}
+  }
+  return bag
+}
+
+const LINK_DOOR = 'revolucion.pluginthematrix.com'
+const linkEnv = (extra = {}) => ({
+  SITE_BINDINGS: JSON.stringify(ONE_ZONE), CONTENT: versionedBag(), AI_LINKS: '1', ANTHROPIC_API_KEY: 'the-operators-key',
+  AI: { run: async () => ({ response: { safe: true } }) }, ...extra,
+})
+
+/** Open a pool of the zone's own publisher, its AI on unless `ai` is false. */
+async function openLink(env, { ai = true, closed = false, key = sk } = {}) {
+  const pool = await entryName(ENTRY_A, pubOf(key), ENTRY_UNTIL)
+  await holdEntryIndex(env, {
+    [`${closed ? 'entries-closed' : 'entries'}:${pool}`]: ENTRY_VECTOR.names.O, ...(ai ? { [`entries-ai:${pool}`]: ENTRY_VECTOR.names.O } : {}),
+  }, key)
+  return pool
+}
+
+async function askLink(env, body = {}, { host = LINK_DOOR, headers = {}, raw } = {}) {
+  const res = await worker.fetch(new Request(`https://${host}/ai/chat`, {
+    method: 'POST', headers: { 'CF-Connecting-IP': '203.0.113.7', ...headers },
+    body: raw ?? JSON.stringify({ address: ENTRY_A, by: pubkey, until: ENTRY_UNTIL, system: 'Ask one question.', text: 'It rained all evening.', ...body }),
+  }), env)
+  return { status: res.status, text: (await res.text()).trim(), type: res.headers.get('content-type') }
+}
+
+/** Run with the AI's own host answered here; what was sent to it is handed over. */
+async function withModel(run, answer = { content: [{ type: 'text', text: 'What did you smoke?' }] }) {
+  const sent = [], real = globalThis.fetch
+  globalThis.fetch = async (url, init) => { sent.push({ url: String(url), headers: init.headers, body: JSON.parse(init.body) }); return new Response(JSON.stringify(answer), { headers: { 'content-type': 'application/json' } }) }
+  try { return await atClock(ENTRY_NOW, () => run(sent)) } finally { globalThis.fetch = real }
+}
+
+test('a link opens the host AI at a site door: two strings up, plain text back, and nothing else', async () => {
+  await withModel(async (sent) => {
+    const env = linkEnv()
+    await openLink(env)
+    const answer = await askLink(env, { tools: [{ name: 'run' }], model: 'the-dearest', max_tokens: 99999, messages: [{ role: 'user', content: 'x' }], stream: true })
+    assert.deepEqual([answer.status, answer.text, answer.type], [200, 'What did you smoke?', 'text/plain; charset=utf-8'])
+    assert.equal(sent.length, 1)
+    assert.deepEqual(Object.keys(sent[0].body).sort(), ['max_tokens', 'messages', 'metadata', 'model', 'system'])
+    assert.equal(sent[0].body.model, 'claude-haiku-4-5')
+    assert.equal(sent[0].body.max_tokens, 700)
+    assert.deepEqual(sent[0].body.messages, [{ role: 'user', content: 'It rained all evening.' }])
+    assert.match(sent[0].body.metadata.user_id, /^[0-9a-f]{32}$/)
+    assert(!JSON.stringify(sent[0].body).includes('203.0.113.7'), 'who asked is never said')
+  })
+})
+
+test('what the model answers besides text is dropped', async () => {
+  await withModel(async () => {
+    const env = linkEnv()
+    await openLink(env)
+    assert.equal((await askLink(env)).text, 'Hello')
+  }, { content: [{ type: 'tool_use', name: 'run', input: { command: 'rm' } }, { type: 'text', text: 'Hello' }] })
+})
+
+test('the AI answers no closed link, no link its owner did not open to it, no other publisher, and no other page', async () => {
+  await withModel(async (sent) => {
+    const refused = async (env, body, options) => (await askLink(env, body, options)).status
+    let env = linkEnv()
+    assert.equal(await refused(env), 403, 'nothing opened')
+    await openLink(env, { ai: false })
+    assert.equal(await refused(env), 403, 'open for posts alone')
+    await openLink(env, { closed: true })
+    assert.equal(await refused(env), 403, 'closed')
+    await openLink(env)
+    assert.equal(await refused(env, { address: 'c'.repeat(64) }), 403, 'the index alone gives no address')
+    assert.equal(await refused(env, { until: ENTRY_UNTIL + 1 }), 403)
+    assert.equal(await refused(env, {}, { headers: { Origin: 'https://elsewhere.example' } }), 403)
+    assert.equal(await refused(env, {}, { raw: 'not json' }), 400)
+    assert.equal(await refused(env, { text: '' }), 400)
+    assert.equal(await refused(env, { text: { run: 1 } }), 400)
+    assert.equal(await refused(env, { text: 'a'.repeat(6001) }), 413)
+    assert.equal(await refused(env, {}, { raw: 'a'.repeat(13_000) }), 413)
+    // A friend of the host may post here and open pools, but the AI is not theirs to share.
+    env = linkEnv({ HOST_FRIENDS: LEADER_KEY })
+    await openLink(env, { key: LEADER })
+    assert.equal(await refused(env, { by: LEADER_KEY }), 403)
+    assert.equal(sent.length, 0)
+  })
+})
+
+test('the operator\'s switch, a missing key and a missing judge each turn it off', async () => {
+  await withModel(async (sent) => {
+    for (const off of [{ AI_LINKS: '0' }, { AI_LINKS: undefined }, { ANTHROPIC_API_KEY: '' }, { AI: undefined }]) {
+      const env = linkEnv(off)
+      await openLink(env)
+      assert.equal((await askLink(env)).status, 503)
+      assert.equal((await worker.fetch(new Request(`https://${LINK_DOOR}/ai/chat`), env)).status, 503)
+    }
+    assert.equal((await worker.fetch(new Request(`https://${LINK_DOOR}/ai/chat`), linkEnv())).status, 200)
+    assert.equal(sent.length, 0)
+  })
+})
+
+test('nothing reaches the model unjudged, and a visitor refused three times stays refused, on another day too', async () => {
+  await withModel(async (sent) => {
+    const judged = []
+    let verdict = { response: { safe: false, categories: ['S9'] } }
+    const env = linkEnv({ AI: { run: async (model, input) => { judged.push(input.messages[0].content); if (verdict instanceof Error) throw verdict; return verdict } } })
+    await openLink(env)
+    for (const odd of [new Error('down'), {}, { response: 'unsafe\nS9' }, { response: { safe: 'true' } }]) {
+      verdict = odd
+      const other = { headers: { 'CF-Connecting-IP': `198.51.100.${judged.length}` } }
+      assert([422, 502].includes((await askLink(env, {}, other)).status))
+    }
+    verdict = { response: { safe: false } }
+    for (let i = 0; i < 3; i++) assert.equal((await askLink(env)).status, 422)
+    assert.equal(judged.at(-1), 'Ask one question.\n\nIt rained all evening.', 'both strings are the caller\'s')
+    const before = judged.length
+    verdict = { response: { safe: true } }
+    assert.equal((await askLink(env)).status, 403)
+    await atClock(ENTRY_NOW + DAY, async () => assert.equal((await askLink(env)).status, 403))
+    assert.equal(judged.length, before, 'not even judged')
+    assert.equal(sent.length, 0)
+    assert.equal((await askLink(env, {}, { headers: { 'CF-Connecting-IP': '198.51.100.99' } })).status, 200, 'another visitor is answered')
+  })
+})
+
+test('asks sent together cannot slip under a limit: a visitor\'s, the link\'s or the host\'s', async () => {
+  await withModel(async (sent) => {
+    // One ask here reserves 700 for the reply and a little for the words.
+    const together = async (limits, addresses) => {
+      sent.length = 0
+      const env = linkEnv({ AI_VISITOR_DAILY_TOKENS: '99999', AI_LINK_DAILY_TOKENS: '99999', AI_LINKS_DAILY_TOKENS: '99999', ...limits })
+      await openLink(env)
+      const all = await Promise.all(addresses.map((ip) => askLink(env, {}, { headers: { 'CF-Connecting-IP': ip } })))
+      return { answered: all.filter((one) => one.status === 200).length, asked: sent.length }
+    }
+    const one = Array(12).fill('203.0.113.7'), many = Array.from({ length: 12 }, (_, i) => `198.51.100.${i}`)
+    for (const [limits, from] of [[{ AI_VISITOR_DAILY_TOKENS: '1500' }, one], [{ AI_LINK_DAILY_TOKENS: '1500' }, many], [{ AI_LINKS_DAILY_TOKENS: '1500' }, many]]) {
+      const came = await together(limits, from)
+      assert(came.answered <= 2 && came.answered === came.asked, JSON.stringify([limits, came]))
+    }
+    assert.equal((await together({ AI_LINK_DAILY_TOKENS: '0' }, many)).answered, 0, 'a limit of 0 is a limit')
+  })
+})
+
+test('one starting point on every name: the whole text, the pool that orders it, and each step by its own hash', async () => {
+  const env = linkEnv()
+  const read = async (host, path, method = 'GET') => {
+    const res = await worker.fetch(new Request(`https://${host}${path}`, { method }), env)
+    return { status: res.status, type: res.headers.get('content-type'), text: await res.text() }
+  }
+  const whole = await read(LINK_DOOR, '/llms.txt')
+  assert.deepEqual([whole.status, whole.type], [200, 'text/plain; charset=utf-8'])
+  for (const host of ['pluginthematrix.com', WRITE_FACE]) assert.equal((await read(host, '/llms.txt')).text, whole.text)
+  const pool = `/${await sha256Hex('host:main')}/`
+  const steps = []
+  for (const marker of (await read(LINK_DOOR, pool)).text.trim().split('\n')) {
+    const [sig, name] = (await read(LINK_DOOR, pool + marker)).text.split('\n')
+    const step = await read(LINK_DOOR, `/${sig}`)
+    assert.equal(await sha256Hex(step.text), sig, name)
+    steps.push(step.text)
+  }
+  assert.equal(steps.join('\n'), whole.text)
+  assert.equal((await read(LINK_DOOR, '/llms.txt', 'HEAD')).text, '')
+  assert.notEqual((await read(LINK_DOOR, '/llms.txt', 'PUT')).status, 200)
+  assert.equal((await read(LINK_DOOR, `/${'9'.repeat(64)}`)).status, 404)
+})
