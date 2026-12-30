@@ -8444,7 +8444,7 @@
   "journal.clips.refused.twice": "That one is already in this entry. Choose another.",
   "journal.screen.bar.add": "Add to {where}",
   "journal.screen.bar.back": "Back to the cigar",
-  "journal.screen.bar.called": "Notes and clips: {where}",
+  "journal.screen.bar.called": "Notes, clips and answers: {where}",
   "journal.screen.bar.clip": "Clip",
   "journal.screen.bar.holds": "{where}: {what}",
   "journal.screen.bar.item": "{what}, {where}",
@@ -8453,5 +8453,6 @@
   "journal.screen.bar.note": "Note",
   "journal.screen.bar.nth": "{what} {n}, {where}",
   "journal.screen.bar.plus": "Add to this moment",
-  "journal.screen.bar.smaller": "Smaller"
+  "journal.screen.bar.smaller": "Smaller",
+  "journal.screen.bar.told": "Answer"
 }

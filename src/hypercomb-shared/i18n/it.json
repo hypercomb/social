@@ -8458,7 +8458,7 @@
   "journal.clips.refused.twice": "Quello è già in questa nota. Scegline un altro.",
   "journal.screen.bar.add": "Aggiungi: {where}",
   "journal.screen.bar.back": "Torna al sigaro",
-  "journal.screen.bar.called": "Commenti e registrazioni: {where}",
+  "journal.screen.bar.called": "Commenti, registrazioni e risposte: {where}",
   "journal.screen.bar.clip": "Registrazione",
   "journal.screen.bar.holds": "{where}: {what}",
   "journal.screen.bar.item": "{what}, {where}",
@@ -8467,5 +8467,6 @@
   "journal.screen.bar.note": "Commento",
   "journal.screen.bar.nth": "{what} {n}, {where}",
   "journal.screen.bar.plus": "Aggiungi a questo momento",
-  "journal.screen.bar.smaller": "Riduci"
+  "journal.screen.bar.smaller": "Riduci",
+  "journal.screen.bar.told": "Risposta"
 }

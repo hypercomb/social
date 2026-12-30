@@ -8458,7 +8458,7 @@
   "journal.clips.refused.twice": "Yang itu sudah ada di catatan ini. Pilih yang lain.",
   "journal.screen.bar.add": "Tambahkan ke {where}",
   "journal.screen.bar.back": "Kembali ke cerutu",
-  "journal.screen.bar.called": "Komentar dan klip: {where}",
+  "journal.screen.bar.called": "Komentar, klip, dan jawaban: {where}",
   "journal.screen.bar.clip": "Klip",
   "journal.screen.bar.holds": "{where}: {what}",
   "journal.screen.bar.item": "{what}, {where}",
@@ -8467,5 +8467,6 @@
   "journal.screen.bar.note": "Komentar",
   "journal.screen.bar.nth": "{what} {n}, {where}",
   "journal.screen.bar.plus": "Tambahkan ke momen ini",
-  "journal.screen.bar.smaller": "Perkecil"
+  "journal.screen.bar.smaller": "Perkecil",
+  "journal.screen.bar.told": "Jawaban"
 }

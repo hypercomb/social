@@ -8455,7 +8455,7 @@
   "journal.clips.refused.twice": "それはすでにこの記録に入っています。別のものを選んでください。",
   "journal.screen.bar.add": "{where}に追加",
   "journal.screen.bar.back": "葉巻に戻る",
-  "journal.screen.bar.called": "メモとクリップ：{where}",
+  "journal.screen.bar.called": "メモ、クリップ、回答：{where}",
   "journal.screen.bar.clip": "クリップ",
   "journal.screen.bar.holds": "{where}：{what}",
   "journal.screen.bar.item": "{what}、{where}",
@@ -8464,5 +8464,6 @@
   "journal.screen.bar.note": "メモ",
   "journal.screen.bar.nth": "{what} {n}、{where}",
   "journal.screen.bar.plus": "この瞬間に追加",
-  "journal.screen.bar.smaller": "元の大きさに戻す"
+  "journal.screen.bar.smaller": "元の大きさに戻す",
+  "journal.screen.bar.told": "回答"
 }

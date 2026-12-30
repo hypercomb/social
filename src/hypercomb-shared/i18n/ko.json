@@ -8458,7 +8458,7 @@
   "journal.clips.refused.twice": "이미 이 기록에 들어 있습니다. 다른 것을 선택하세요.",
   "journal.screen.bar.add": "{where}에 추가",
   "journal.screen.bar.back": "시가로 돌아가기",
-  "journal.screen.bar.called": "메모와 클립: {where}",
+  "journal.screen.bar.called": "메모, 클립, 답변: {where}",
   "journal.screen.bar.clip": "클립",
   "journal.screen.bar.holds": "{where}: {what}",
   "journal.screen.bar.item": "{what}, {where}",
@@ -8467,5 +8467,6 @@
   "journal.screen.bar.note": "메모",
   "journal.screen.bar.nth": "{what} {n}, {where}",
   "journal.screen.bar.plus": "이 순간에 추가",
-  "journal.screen.bar.smaller": "작게 보기"
+  "journal.screen.bar.smaller": "작게 보기",
+  "journal.screen.bar.told": "답변"
 }

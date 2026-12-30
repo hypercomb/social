@@ -8458,7 +8458,7 @@
   "journal.clips.refused.twice": "O zaten bu kayıtta. Başka birini seçin.",
   "journal.screen.bar.add": "Ekle: {where}",
   "journal.screen.bar.back": "Puroya dön",
-  "journal.screen.bar.called": "Notlar ve klipler: {where}",
+  "journal.screen.bar.called": "Notlar, klipler ve yanıtlar: {where}",
   "journal.screen.bar.clip": "Klip",
   "journal.screen.bar.holds": "{where}: {what}",
   "journal.screen.bar.item": "{what}, {where}",
@@ -8467,5 +8467,6 @@
   "journal.screen.bar.note": "Not",
   "journal.screen.bar.nth": "{what} {n}, {where}",
   "journal.screen.bar.plus": "Bu ana ekle",
-  "journal.screen.bar.smaller": "Küçült"
+  "journal.screen.bar.smaller": "Küçült",
+  "journal.screen.bar.told": "Yanıt"
 }

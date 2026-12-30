@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import DATA from './screen-bar.json'
 import type { ScreenBarItem } from './screen-bar-items.js'
-import { ScreenBar, drawBarKinds, openBarChoose, openBarCover, type ScreenBarAsk } from './screen-bar.js'
+import { ScreenBar, drawBarMarks, drawBarSeated, openBarChoose, openBarCover, type ScreenBarAsk } from './screen-bar.js'
 
 const C = 'hc-journal-screen'
 const CLIP = 'hc-journal-clip'
@@ -21,6 +21,9 @@ const note = (point: string | null, text = 'First words'): ScreenBarItem =>
   ({ key: `${point ?? ''}/note`, kind: 'note', point, at: point === null ? null : 0.5, text, go: point === null ? 'words' : `third/${point}` })
 const clipItem = (kind: string, point: string | null, signature: string): ScreenBarItem =>
   ({ key: `${point ?? ''}/${signature}`, kind, point, at: point === null ? null : 0.5, signature })
+/** One thing a point tells: a line of its block, with its title and its answers. */
+const toldItem = (point: string, thing: string, title: string, answers: string[]): ScreenBarItem =>
+  ({ key: `${point}/${DATA.tells.rows}/${thing}`, kind: DATA.tells.rows, point, at: 0.5, thing, title, answers, go: `third/${point}/${thing}` })
 
 /** A clip's own element, as clips-shown.ts makes one: its root with its state, its play press, its own clicks. */
 function clipNode(state = 'idle'): HTMLElement {
@@ -92,6 +95,33 @@ describe('the bar', () => {
     // Near a point that is not in view yet: it is that point's things the row holds.
     bar.lay([note('min-25')], null, false)
     expect(bar.node.getAttribute('aria-label')).toBe('barCalled(where=<min-25>)')
+  })
+
+  it('handed a point in two runs, what it keeps and further on what it tells, each has the point\'s name before it, and every item is there once', () => {
+    // (The screen hands nothing told at rest: screen-bar-items.ts `screenBarAtRest`. The row lays whatever it is handed, and two runs of one point never share a name's element.)
+    const { bar, row, shown, el } = stand()
+    const kept = [note(null), note('min-25'), clipItem('picture', 'min-90', 'p-1')]
+    const told = [toldItem('min-10', 'burn', 'Burn', ['Even']), toldItem('min-25', 'burn', 'Burn', ['Wavy']), toldItem('min-25', 'draw', 'Draw', ['Easy'])]
+    bar.lay([...kept, ...told], null, true)
+    expect(shown()).toEqual([
+      '/note', 'where:<min-25>', 'min-25/note', 'where:<min-90>', 'min-90/p-1',
+      'where:<min-10>', `min-10/${DATA.tells.rows}/burn`, 'where:<min-25>', `min-25/${DATA.tells.rows}/burn`, `min-25/${DATA.tells.rows}/draw`,
+    ])
+    // Two names for 25 min, two elements: neither run is left without its own.
+    const names = [...row.querySelectorAll<HTMLElement>(`.${C}-bar-where`)].filter(one => one.textContent === '<min-25>')
+    expect(names).toHaveLength(2)
+    expect(names[0]).not.toBe(names[1])
+    expect(names[0]!.nextElementSibling).toBe(el('min-25/note'))
+    expect(names[1]!.nextElementSibling).toBe(el(`min-25/${DATA.tells.rows}/burn`))
+    // Laid again the same, nothing changed and every node is the one it was.
+    const before = [...row.children]
+    expect(bar.lay([...kept, ...told], null, true)).toBe(false)
+    expect([...row.children]).toEqual(before)
+    // At the place the point's run is whole again, under one name, the very items they were.
+    const press = el(`min-25/${DATA.tells.rows}/draw`)
+    bar.lay([toldItem('min-10', 'burn', 'Burn', ['Even']), note('min-25'), told[1]!, told[2]!], 'min-25', false)
+    expect(shown()).toEqual(['where:<min-10>', `min-10/${DATA.tells.rows}/burn`, 'where:<min-25>', 'min-25/note', `min-25/${DATA.tells.rows}/burn`, `min-25/${DATA.tells.rows}/draw`])
+    expect(el(`min-25/${DATA.tells.rows}/draw`)).toBe(press)
   })
 })
 
@@ -192,6 +222,54 @@ describe('what an item is', () => {
     // The press is the bar's: the page under it never hears it.
     expect(outside).not.toHaveBeenCalled()
     document.body.removeEventListener('click', outside)
+  })
+
+  it('a thing a point tells is a press of the bar\'s own wearing its thing\'s glyph; one the json does not name wears its kind\'s', () => {
+    const { bar, el, pressed } = stand()
+    const burn = toldItem('min-25', 'burn', 'Burn', ['A little wavy']), other = toldItem('min-25', 'pairing-of', 'Pairing', ['Rum'])
+    bar.lay([burn, other], 'min-25', false)
+    for (const item of [burn, other]) {
+      const node = el(item.key)
+      expect([node.tagName, node.className, node.getAttribute('type')], item.key).toEqual(['BUTTON', `${C}-bar-item`, 'button'])
+      expect([node.getAttribute('data-kind'), node.getAttribute('data-opens')], item.key).toEqual([DATA.tells.rows, 'words'])
+      // One mark, no length and no picture.
+      expect(node.querySelectorAll('svg'), item.key).toHaveLength(1)
+      expect(node.querySelector(`.${C}-bar-time,.${C}-bar-thumb`), item.key).toBeNull()
+      expect(node.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 20 20')
+    }
+    // A thing with a picture of its own is that picture and nothing else: no word is in it.
+    expect([el(burn.key).childElementCount, el(burn.key).textContent]).toEqual([1, ''])
+    const kinds = DATA.kinds as Record<string, { glyph: string }>
+    expect(el(burn.key).querySelector('path')!.getAttribute('d')).toBe(DATA.things.burn.glyph)
+    expect(DATA.things.burn.glyph).not.toBe(kinds[DATA.tells.rows]!.glyph)
+    expect(el(other.key).querySelector('path')!.getAttribute('d')).toBe(kinds[DATA.tells.rows]!.glyph)
+    el(burn.key).click()
+    expect(pressed).toEqual([{ key: burn.key, by: el(burn.key) }])
+  })
+
+  it('things the json draws no picture for wear one mark and are told apart by their own titles, written beside it', () => {
+    // (Found 2026-12-29: two of them at one point were two presses no eye could tell apart, and nothing showed their names.)
+    const { bar, el } = stand()
+    const pairing = toldItem('min-25', 'pairing-of', 'Pairing', ['Rum']), aroma = toldItem('min-25', 'aroma-of', 'Aroma', ['Sweet']), bare = toldItem('min-25', 'other-of', '', ['Yes'])
+    bar.lay([pairing, aroma, bare], 'min-25', false)
+    const drawnAs = (key: string): string | null => el(key).querySelector('path')!.getAttribute('d')
+    expect(drawnAs(pairing.key)).toBe(drawnAs(aroma.key))
+    const said = (key: string): HTMLElement | null => el(key).querySelector<HTMLElement>(`.${C}-bar-said`)
+    expect([said(pairing.key)!.textContent, said(aroma.key)!.textContent]).toEqual(['Pairing', 'Aroma'])
+    for (const one of [said(pairing.key)!, said(aroma.key)!]) {
+      // After the mark; seen, and not said a second time (the press's own name says the title); its own direction.
+      expect([one.tagName, one.previousElementSibling?.tagName.toLowerCase(), one.getAttribute('aria-hidden'), one.getAttribute('dir')]).toEqual(['SPAN', 'svg', 'true', 'auto'])
+    }
+    expect(el(pairing.key).getAttribute('aria-label')).toBe('barHolds(where=barItem(what=Pairing;where=<min-25>);what=Rum)')
+    // One with no title has nothing to write: its mark alone.
+    expect([said(bare.key), el(bare.key).childElementCount]).toEqual([null, 1])
+    // A title that changes is written again on the very element.
+    const node = el(pairing.key)
+    expect(bar.lay([{ ...pairing, title: 'Paired with' }, aroma, bare], 'min-25', false)).toBe(true)
+    expect([el(pairing.key), said(pairing.key)!.textContent]).toEqual([node, 'Paired with'])
+    // Nothing kept, and no thing the json draws, has such a word.
+    bar.lay([note('min-25'), clipItem('video', 'min-25', 'v-1'), toldItem('min-25', 'burn', 'Burn', ['Even'])], 'min-25', false)
+    expect(bar.node.querySelector(`.${C}-bar-said`)).toBeNull()
   })
 
   it('a press tells the item as it is now, on the element it always was', () => {
@@ -330,6 +408,36 @@ describe('what each is called', () => {
     expect(el('min-25/a-1').getAttribute('role')).toBe('group')
     expect(el('/p-1').getAttribute('aria-label')).toBe('barItem(what=barPicture;where=whole)')
     for (const word of ['barCalled', 'barItem', 'barHolds', 'barNote', 'barVideo', 'barVoice', 'barPicture', 'whole']) expect(said, word).toContain(word)
+  })
+
+  it('a thing a point tells is called by its line\'s own title, where it is, and what it says', () => {
+    const { bar, el } = stand()
+    bar.lay([
+      toldItem('min-25', 'burn', 'Burn', ['A little wavy']), toldItem('min-25', 'flavour', 'Flavour', ['Cedar', 'Leather']),
+      toldItem('min-25', 'draw', '', ['Easy']), toldItem('min-25', 'strength', 'Strength', []),
+    ], 'min-25', false)
+    expect(el(`min-25/${DATA.tells.rows}/burn`).getAttribute('aria-label')).toBe('barHolds(where=barItem(what=Burn;where=<min-25>);what=A little wavy)')
+    // Its answers are joined as the language joins a list.
+    expect(el(`min-25/${DATA.tells.rows}/flavour`).getAttribute('aria-label')).toBe('barHolds(where=barItem(what=Flavour;where=<min-25>);what=barList(list=Cedar;what=Leather))')
+    // A line with no title is said by its kind's own word.
+    expect(el(`min-25/${DATA.tells.rows}/draw`).getAttribute('aria-label')).toBe(`barHolds(where=barItem(what=${DATA.kinds[DATA.tells.rows as keyof typeof DATA.kinds].said};where=<min-25>);what=Easy)`)
+    expect(el(`min-25/${DATA.tells.rows}/strength`).getAttribute('aria-label')).toBe('barItem(what=Strength;where=<min-25>)')
+  })
+
+  it('several things at one point are not numbered; answers that change rename the very element', () => {
+    const { bar, el } = stand()
+    const burn = toldItem('min-25', 'burn', 'Burn', ['Even']), draw = toldItem('min-25', 'draw', 'Draw', ['Easy'])
+    expect(bar.lay([burn, draw], 'min-25', false)).toBe(true)
+    expect(el(burn.key).getAttribute('aria-label')).toBe('barHolds(where=barItem(what=Burn;where=<min-25>);what=Even)')
+    expect(el(draw.key).getAttribute('aria-label')).toBe('barHolds(where=barItem(what=Draw;where=<min-25>);what=Easy)')
+    const node = el(burn.key), glyph = node.querySelector('svg')
+    // Laid again unchanged, nothing changed.
+    expect(bar.lay([burn, draw], 'min-25', false)).toBe(false)
+    expect(bar.lay([{ ...burn, answers: ['A little wavy'] }, draw], 'min-25', false)).toBe(true)
+    expect(el(burn.key)).toBe(node)
+    expect(node.getAttribute('aria-label')).toBe('barHolds(where=barItem(what=Burn;where=<min-25>);what=A little wavy)')
+    // Its mark is the one it had: what it says changed, not what it wears.
+    expect(node.querySelector('svg')).toBe(glyph)
   })
 
   it('two of a kind at one point are told apart by their number', () => {
@@ -556,6 +664,27 @@ describe('the row\'s own sight', () => {
     expect(row.scrollLeft).toBe(373 + 73 - 300)
   })
 
+  it('an item asked for is brought into sight, the row moved as little as can be; one already in sight moves nothing', () => {
+    // (Found 2026-12-29: a thing told is the last of its point's run. Pressed while another point was the one in view, the row was laid for its point from the run's start, and the press, with the keys on it, was left past the row's end.)
+    const { bar, row, el } = stand()
+    const items = [note('min-25'), clipItem('picture', 'min-25', 'p-1'), toldItem('min-25', 'burn', 'Burn', ['Even']), toldItem('min-25', 'flavour', 'Flavour', ['Cedar'])]
+    bar.lay(items, 'min-25', false)
+    row.getBoundingClientRect = () => box(0, 358)
+    items.forEach((item, at) => { el(item.key).getBoundingClientRect = () => box(80 + at * 100, 44) })
+    row.scrollLeft = 0
+    // The last lies from 380 to 424 in a row 358 wide: it comes in by exactly what it lacks.
+    bar.sight(items[3]!.key)
+    expect(row.scrollLeft).toBe(424 - 358)
+    // One wholly in sight leaves the row where it is.
+    row.scrollLeft = 0
+    bar.sight(items[0]!.key)
+    bar.sight(items[2]!.key)
+    expect(row.scrollLeft).toBe(0)
+    // An item the row does not hold moves nothing.
+    bar.sight('min-90/note')
+    expect(row.scrollLeft).toBe(0)
+  })
+
   it('a press the keys go to is brought into sight the same way', () => {
     const { bar, row } = stand()
     const items = [note('min-25'), clipItem('video', 'min-25', 'v-1')]
@@ -592,8 +721,9 @@ describe('the row\'s own sight', () => {
 })
 
 describe('the marks a tick wears', () => {
-  it('are one for each kind kept there, first by rank, each once, seen and not said', () => {
-    const node = drawBarKinds(['video', 'note', 'voice', 'video'], 3)!
+  // (Which marks a tick wears, each once and by rank, is worked out with no page in sight: screen-bar-items.spec.ts, "the marks a tick wears".)
+  it('are drawn as handed in, in order, seen and not said', () => {
+    const node = drawBarMarks([DATA.kinds.note.mark, DATA.kinds.voice.mark, DATA.kinds.video.mark], 3)!
     expect(node.tagName).toBe('SPAN')
     expect(node.className).toBe(`${C}-rail-kinds`)
     expect(node.getAttribute('aria-hidden')).toBe('true')
@@ -604,17 +734,43 @@ describe('the marks a tick wears', () => {
     const marks = (node: HTMLElement): (string | null)[] => [...node.children].map(one => one.getAttribute('data-mark'))
     const every = [DATA.kinds.note.mark, DATA.kinds.voice.mark, DATA.kinds.video.mark]
     // A low strip (a fine pointer, large text): one to a column, so they lie side by side; none is left out.
-    const low = drawBarKinds(['video', 'note', 'voice'], 1)!
+    const low = drawBarMarks(every, 1)!
     expect(marks(low)).toEqual(every)
     expect(low.style.getPropertyValue('--hcs-bar-fits')).toBe('1')
-    const two = drawBarKinds(['video', 'note', 'voice'], 2.9)!
+    const two = drawBarMarks(every, 2.9)!
     expect(marks(two)).toEqual(every)
     expect(two.style.getPropertyValue('--hcs-bar-fits')).toBe('2')
     // No more rows are kept than there are marks to stand in them.
-    expect(drawBarKinds(['note', 'voice'], 5)!.style.getPropertyValue('--hcs-bar-fits')).toBe('2')
-    expect(drawBarKinds([], 3)).toBeNull()
-    expect(drawBarKinds(['note'], 0)).toBeNull()
-    expect(drawBarKinds(['note'], Number.NaN)).toBeNull()
+    expect(drawBarMarks([DATA.kinds.note.mark, DATA.kinds.voice.mark], 5)!.style.getPropertyValue('--hcs-bar-fits')).toBe('2')
+    expect(drawBarMarks([], 3)).toBeNull()
+    expect(drawBarMarks([DATA.kinds.note.mark], 0)).toBeNull()
+    expect(drawBarMarks([DATA.kinds.note.mark], Number.NaN)).toBeNull()
+  })
+
+  it('the mark of what a point tells sits on the tick, and is no part of what stands over it', () => {
+    // (Found 2026-12-29: among the marks over the tick it made every column one mark wider, so a note's tick reached a neighbour 10 px away that it had cleared before; and it stood on the tick, beside two marks with nothing under it, or under a third, by how many things were kept.)
+    const marks = (node: HTMLElement): (string | null)[] => [...node.children].map(one => one.getAttribute('data-mark'))
+    const told = DATA.kinds[DATA.tells.rows as keyof typeof DATA.kinds].mark
+    expect(DATA.seated).toContain(told)
+    const kept = [DATA.kinds.note.mark, DATA.kinds.voice.mark]
+    // What stands over the tick is exactly what stood there before anything told wore a mark: the same marks, the same columns.
+    for (const fits of [1, 2]) {
+      const with_ = drawBarMarks([...kept, told], fits)!, without = drawBarMarks(kept, fits)!
+      expect(with_.outerHTML, String(fits)).toBe(without.outerHTML)
+      expect(marks(with_)).toEqual(kept)
+    }
+    expect(drawBarMarks([DATA.kinds.note.mark, told], 1)!.style.getPropertyValue('--hcs-bar-fits')).toBe('1')
+    // A tick whose points only tell has nothing over it.
+    expect(drawBarMarks([told], 2)).toBeNull()
+    // On the tick: one seat, the same element shape whatever is kept there, seen and not said.
+    const seat = drawBarSeated([...kept, told])!
+    expect([seat.tagName, seat.className, seat.getAttribute('aria-hidden'), seat.hasAttribute('data-seat')]).toEqual(['SPAN', `${C}-rail-kinds`, 'true', true])
+    expect(marks(seat)).toEqual([told])
+    expect(drawBarSeated([told])!.outerHTML).toBe(seat.outerHTML)
+    expect(seat.style.getPropertyValue('--hcs-bar-fits')).toBe('')
+    expect(drawBarMarks(kept, 2)!.hasAttribute('data-seat')).toBe(false)
+    // Nothing kept is seated; nothing at all, no seat.
+    expect([drawBarSeated(kept), drawBarSeated([])]).toEqual([null, null])
   })
 })
 
