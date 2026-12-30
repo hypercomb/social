@@ -1619,6 +1619,18 @@ const ADVENTURE_CSS = `
 .sol-adventure-message:empty{display:none}
 .sol-adventure[aria-busy=true] .sol-adventure-content{opacity:.65;pointer-events:none}.sol-adventure-touch{display:none;position:absolute;left:0;right:0;bottom:0;z-index:21;justify-content:center;gap:8px;padding:8px;touch-action:none;flex-wrap:wrap}
 @media(pointer:coarse){.sol-adventure-touch{display:flex}.sol-adventure-message{bottom:72px}}@media(max-width:700px){.sol-adventure-inventory{font-size:11px}.sol-adventure-message{font-size:11px;padding:6px 12px}.sol-card{max-width:75%}.sol-adventure-touch{gap:5px}.sol-adventure-touch button{padding:8px}}
+@media(max-width:760px){
+  .sol-adventure .sol-card{box-sizing:border-box;max-width:calc(100% - 182px);left:8px;padding:6px 8px}
+  .sol-card strong + span:not([class]){display:none}
+  .sol-adventure .sol-rpg-hud{top:57px;right:8px;max-width:156px;flex-wrap:wrap;justify-content:center;gap:3px;padding:4px;border-radius:4px}
+  .sol-adventure .sol-rpg-dial{width:25px;height:25px}
+  .sol-adventure .sol-rpg-hud-day{font-size:10px}
+  .sol-adventure .sol-rpg-secrets{font-size:10px!important;padding:6px 9px}
+  .sol-adventure .sol-rpg-news{top:136px}
+  .sol-adventure .sol-rpg-minimap{width:92px;height:69px;bottom:8px}
+  .sol-adventure-message{box-sizing:border-box;left:8px;max-width:calc(100% - 124px);transform:none}
+}
+@media(pointer:coarse) and (max-width:760px){.sol-adventure .sol-rpg-minimap{bottom:76px}}
 .sol-menu-open{position:absolute;top:10px;right:12px;z-index:25;width:38px;height:44px;border:0;padding:0;cursor:pointer;background:linear-gradient(160deg,#f0cf7a,#8f6f27);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);opacity:.85;transition:opacity .15s,filter .15s}
 .sol-menu-open::before{content:'';position:absolute;inset:2px;clip-path:inherit;background:radial-gradient(ellipse at 50% 30%,#2e4270,#162241 70%)}
 .sol-menu-open::after{content:'';position:absolute;left:50%;top:50%;width:14px;height:10px;transform:translate(-50%,-50%);border-top:2px solid #f2d38a;border-bottom:2px solid #f2d38a;background:linear-gradient(#f2d38a,#f2d38a) center/100% 2px no-repeat}

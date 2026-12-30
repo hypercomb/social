@@ -195,12 +195,12 @@ export class PatchExchange extends EventTarget {
 }
 
 let live: PatchExchange | undefined
-export function patchExchange(): PatchExchange {
+export function patchExchange(deps?: PatchDeps): PatchExchange {
   if (live) return live
   const journal = new ParticipantDocument<Contribution[]>({
     meaning: 'solomon:levels', subKey: 'community-patches', keep: 'current', empty: [], parse: readContributions,
   })
-  const exchange = live = new PatchExchange(journal, {
+  const exchange = live = new PatchExchange(journal, deps ?? {
     io: liveOfferedReadIo(), activate: () => offeredPublisher(false), publisher: liveOfferedPublishDeps, head: freshOfferedHead, zones: contentZones,
   })
   journal.addEventListener('hydrated', () => {
