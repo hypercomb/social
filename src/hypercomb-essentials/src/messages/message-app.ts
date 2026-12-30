@@ -297,7 +297,7 @@ export class MessageApp {
     this.#open.dataset['thread'] = place.id
 
     const title = make('div', 'hc-msg-title')
-    title.append(make('h2', '', name), make('small', '', people.map(one => thread?.title ? one.name || one.host : one.host).join(', ')))
+    title.append(make('h2', '', name), make('small', '', people.map(one => one.host).join(', ')))
     const lines = make('div', 'hc-msg-lines')
     lines.setAttribute('role', 'log')
     lines.tabIndex = 0

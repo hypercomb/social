@@ -183,6 +183,15 @@ describe('private messages between two real hosts', () => {
     await refresh(anaAt)
     expect(await wordsIn(anaAt, group.id)).toEqual(['them: Who brings the lamp?', 'them: I do'])
 
+    // Who is in it is the thread: begun again by somebody else, under another name, it is still that one.
+    const again = await anaAt(post => post.send({ people: [cleo.pubkey, ben.pubkey], title: 'Monday' }, 'Bring two'))
+    expect(again).toEqual({ ok: true, thread: group.id })
+    await refresh(benAt)
+    expect(await benAt(post => post.threads().filter(one => one.people.length > 1).map(one => [one.id, one.title]))).toEqual([[group.id, 'Sunday']])
+    expect(await wordsIn(benAt, group.id)).toEqual(['me: Who brings the lamp?', 'them: I do', 'them: Bring two'])
+    // Fewer of them are another thread.
+    expect(await benAt(post => post.threadWith(ana.pubkey))).not.toBe(group.id)
+
     // Cleo follows only the worker: ana is in the group, and her host is not asked.
     const asked: string[] = []
     const alone = new m.post.MessagePost({ ...m.live.livePostIo(), zones: async () => [WORKER], index: async (host, key, fresh) => { asked.push(host); return m.live.livePostIo().index(host, key, fresh) } })
@@ -221,7 +230,7 @@ describe('private messages between two real hosts', () => {
     expect((await io.change(WORKER, { set: { 'message:box': sig } })).ok).toBe(true)
     current = null
     await refresh(cleoAt)
-    expect(await wordsIn(cleoAt, conversation.id)).toEqual(['them: Who brings the lamp?', 'me: I do'])
+    expect(await wordsIn(cleoAt, `with:${[ana.pubkey, ben.pubkey, cleo.pubkey].sort().join(',')}`)).toEqual(['them: Who brings the lamp?', 'me: I do', 'them: Bring two'])
   }, 60_000)
 
   it('two of one person\'s tabs writing at once lose nothing', async () => {

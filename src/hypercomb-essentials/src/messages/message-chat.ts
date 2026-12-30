@@ -19,7 +19,7 @@ import type { InterviewReader } from '../interview/interview-read.js'
 import type { Lacks, MessageContact, MessagePost, MessageThread, WriteOutcome, WriteTo } from './message-post.js'
 import { say, sayWays } from './message-words.js'
 
-export type ChatPost = Pick<MessagePost, 'own' | 'card' | 'lacks' | 'contacts' | 'reads' | 'threads' | 'send' | 'take' | 'stop' | 'seen' | 'letRead' | 'gather'>
+export type ChatPost = Pick<MessagePost, 'own' | 'card' | 'lacks' | 'contacts' | 'reads' | 'threads' | 'threadWith' | 'send' | 'take' | 'stop' | 'seen' | 'letRead' | 'gather'>
 
 export interface MessageChatHost {
   readonly post: ChatPost
@@ -325,6 +325,10 @@ export class MessageChat {
   }
 
   #groupTitle(people: readonly string[]): void {
+    // The same people are the same conversation: there is one already, so it is written in, and not named again.
+    const id = this.#post.threadWith(...people), had = this.#post.threads().find(one => one.id === id)
+    const known = had ? threadName(had) : people.length === 1 ? this.#post.contacts.find(one => one.key === people[0])?.name : ''
+    if (known) { this.#words(had ? { thread: id } : { people }, known, say('messages.what', { name: known })); return }
     this.#ask(say('messages.group.title'), { take: title => this.#words({ people, title }, title, say('messages.group.first', { name: title })) })
   }
 

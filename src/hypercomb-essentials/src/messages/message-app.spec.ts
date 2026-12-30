@@ -25,7 +25,7 @@ class FakePost {
   take = vi.fn(async (name: string): Promise<WriteOutcome> => { this.card = { name, devices: [ANA] }; this.lacks = ''; return { ok: true, thread: '' } })
   threads = (): MessageThread[] => this.held
   thread = (id: string): MessageThread | null => this.held.find(one => one.id === id) ?? null
-  threadWith = (key: string): string => `to:${key}`
+  threadWith = (...keys: string[]): string => keys.length === 1 ? `to:${keys[0]}` : `with:${[...keys].sort().join(',')}`
   earlier = async (): Promise<void> => undefined
   letRead = async (on: boolean): Promise<void> => { this.reads = on }
   send = async (to: WriteTo, words: string): Promise<WriteOutcome> => {
@@ -148,6 +148,19 @@ describe('the chat', () => {
     await type('Who is in?')
     await pressIn(chat(), 'Send')
     expect(post.sent).toEqual([{ to: { people: [BEN, BEN2], title: 'Saturday' }, words: 'Who is in?' }])
+  })
+
+  it('the same people again are the conversation there already is: it is written in, and not named again', async () => {
+    post.contacts = [contact('Ben', BEN, 'ben.example'), contact('Cleo', BEN2, 'cleo.example')]
+    const id = post.threadWith(BEN, BEN2)
+    post.held = [talk(id, [line(BEN, 'I am in')], 'Saturday')]
+    await pressIn(chat(), MESSAGE_WORDS['messages.option.group'])
+    await pressIn(chat(), 'Cleo')
+    await pressIn(chat(), 'Ben')
+    await pressIn(chat(), MESSAGE_WORDS['messages.group.done'])
+    await type('So am I')
+    await pressIn(chat(), 'Send')
+    expect(post.sent).toEqual([{ to: { thread: id }, words: 'So am I' }])
   })
 
   it('a send that fails says why and keeps the words', async () => {

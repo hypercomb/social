@@ -88,6 +88,13 @@ describe('pullToPublicHost — before the stamp', () => {
     expect(lines.join('\n')).toMatch(/is its worker deployed with a farm\?/)
   })
 
+  it('a package that runs at an address of its own is taken before its stamp too, and the channel\'s pool is not read back for it', async () => {
+    const replicate = vi.fn(async () => report({ stage: 'pulled', head: null, rootServed: false }))
+    const pulled = await pullToPublicHost({ name: 'messages', channel: 'essentials', root: STAMPED }, { host: 'hypercomb.com', replicate, log: () => {} })
+    expect(replicate).toHaveBeenCalledWith({ root: STAMPED, host: 'hypercomb.com', stage: 'pull' })
+    expect(pulled).toEqual({ host: null, ok: true })
+  })
+
   it('pulls only for the channel the host installs, and nothing when the host is configured away', async () => {
     const replicate = vi.fn(async () => report())
     expect(await pullToPublicHost({ name: 'beta', channel: 'essentials', root: STAMPED }, { host: 'hypercomb.com', replicate, log: () => {} })).toEqual({ host: null, ok: true })

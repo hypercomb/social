@@ -38,11 +38,14 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PUBLIC_INSTALL_HOST_ENV, publicInstallHost, replicateRevision, replicateTypescript, replicationVerdict, typescriptVerdict } from './replicate-public-host.js'
 import { PUBLISHER_FILES, packageSigFromDist } from './stamp-install-channel.js'
+import { packToPublicHost } from './pack-public-host.js'
 import { checkBuildStamp } from './build-determinism.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DEFAULT_NAME = 'essentials'
 const MAX_NAME = 48
+/** Names the public host opens at an address of their own (worker.js SHELL_DOOR_LABELS): it needs their files too. */
+const DOOR_NAMES: readonly string[] = ['swarm', 'messages']
 
 /** A publish that announced, but whose public install host is not current. */
 export const EXIT_HOST_BEHIND = 3
@@ -51,8 +54,9 @@ type HostDeps = { host?: string | null; replicate?: typeof replicateRevision; lo
 
 /**
  * BEFORE THE STAMP: the public install host takes the revision's whole
- * package — only for the channel it installs (the publisher record's); any
- * other name is offered to its followers only. `host` is null when there is
+ * package — for the channel it installs (the publisher record's) and for a
+ * name it opens at an address of its own; any other is offered to its
+ * followers only. `host` is null when there is
  * nothing to take (another name, no root, the host configured away); `ok`
  * false means the stamp must not be made.
  */
@@ -61,7 +65,8 @@ export async function pullToPublicHost(
   deps: HostDeps = {},
 ): Promise<{ host: string | null; ok: boolean }> {
   const log = deps.log ?? ((line: string) => console.log(line))
-  if (input.name !== input.channel || !input.root) return { host: null, ok: true }
+  const door = DOOR_NAMES.includes(input.name)
+  if ((input.name !== input.channel && !door) || !input.root) return { host: null, ok: true }
   const host = 'host' in deps ? deps.host ?? null : publicInstallHost()
   log('\n[publish] public install host')
   if (!host) {
@@ -69,8 +74,9 @@ export async function pullToPublicHost(
     return { host: null, ok: true }
   }
   const report = await (deps.replicate ?? replicateRevision)({ root: input.root, host, stage: 'pull' })
-  for (const line of replicationVerdict(report, input.channel, false).lines) log(line)
-  return { host, ok: report.ok }
+  for (const line of replicationVerdict(report, input.name, false).lines) log(line)
+  // The pool read back after the stamp names the channel's package, never a door's.
+  return { host: input.name === input.channel ? host : null, ok: report.ok }
 }
 
 /**
@@ -178,6 +184,8 @@ async function main(): Promise<void> {
     console.error(`\n[publish] STOPPED at "public install host" — nothing was announced`)
     process.exit(1)
   }
+  // The whole package as one file, for a first visit. Never what stops a publish.
+  if (root && (name === channel || DOOR_NAMES.includes(name))) await packToPublicHost(root)
 
   run('announce', 'stamp-install-channel.ts', [name, '--require'],
     pulled.host && root ? `[publish] the TypeScript of ${root.slice(0, 12)}… reaches the public host once the stamp is paid: npm run replicate:revision` : undefined)
