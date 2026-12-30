@@ -220,6 +220,8 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   // A celebration on another host, as a network lists it.
   ['life:listing', 'set'],
   ['celebration:waiting', 'set'],
+  // Who takes private messages, by their own signature (essentials messages/).
+  ['message:card', 'set'],
   // DOCUMENTS — one CURRENT record, per-participant. Every earlier version of
   // a SAVE is kept and a numbered marker names the current one; a write the
   // software makes on its own keeps only the current (Store.putPoolDoc). They
@@ -230,6 +232,8 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   ['facet:minted', 'document'],
   ['substrate:registry', 'document'],
   ['community:offers', 'document'],
+  // Which message lists this device has read, and what it saw last. It never travels.
+  ['message:kept', 'document'],
   // The named groups of hosts the Publish window opens as one (community-hosts.ts).
   ['community:host-groups', 'document'],
   ['community:followers', 'document'],

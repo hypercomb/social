@@ -251,6 +251,16 @@ const HOST_DOOR_LABEL = 'host'
 // The shell's copy of the label: hypercomb-core sandbox-door.ts.
 const SWARM_DOOR_LABEL = 'swarm'
 
+// THE MESSAGES DOOR (documentation/messages.md, "Its own address"). The same
+// thing for private messages: messages.<zone> runs the participant shell
+// pinned to the package signed as `install:messages`, and opens on them. Its
+// shell may be another than the swarm door's (MESSAGES_SHELL_ORIGIN).
+// The shell's copy of the label: hypercomb-core sandbox-door.ts.
+const MESSAGES_DOOR_LABEL = 'messages'
+
+/** The names under a zone that open the participant shell: never a site, never an own address, never a card door. */
+const SHELL_DOOR_LABELS = new Set([SWARM_DOOR_LABEL, MESSAGES_DOOR_LABEL])
+
 function resolveSite(env, hostname) {
   const host = String(hostname || '').toLowerCase()
   const bindings = siteBindings(env)
@@ -450,7 +460,7 @@ function addressableHost(bindings, host, zone) {
   if (bindingZoneOf(bindings, host) !== zone) return false
   const label = host.slice(0, -(zone.length + 1))
   if (label === HOST_DOOR_LABEL && bindings[zone]?.frontDoor === true) return false
-  return DNS_LABEL_RE.test(label) && label !== 'content' && label !== SWARM_DOOR_LABEL && !SANDBOX_LABEL_RE.test(label)
+  return DNS_LABEL_RE.test(label) && label !== 'content' && !SHELL_DOOR_LABELS.has(label) && !SANDBOX_LABEL_RE.test(label)
 }
 
 /** A zone's own addresses (`host → site`) and root places (`lineage →
@@ -4498,7 +4508,9 @@ async function serveManagement(request, env, zone, { setMark = false, manage = n
 async function serveSandboxShell(request, env, zone, { management = false, inject = '' } = {}) {
   const url = new URL(request.url)
   const debuggerDoor = management || SANDBOX_LABEL_RE.test(url.hostname.split('.')[0])
-  const origin = debuggerDoor ? debuggerShellOrigin(env) : String(env.SANDBOX_SHELL_ORIGIN || '').replace(/\/+$/, '')
+  const messagesDoor = url.hostname.split('.')[0] === MESSAGES_DOOR_LABEL
+  const origin = debuggerDoor ? debuggerShellOrigin(env)
+    : String((messagesDoor && env.MESSAGES_SHELL_ORIGIN) || env.SANDBOX_SHELL_ORIGIN || '').replace(/\/+$/, '')
   const loopback = /^http:\/\/((?:[a-z0-9-]+\.)*localhost|127(?:\.\d+){3})(:\d{1,5})?$/i.test(origin)
   // The shim's files are its own, at their own paths; only the web shell's
   // bundles are moved under /shell/.
@@ -4780,7 +4792,7 @@ function cardDoorHost(env, hostname) {
   const zone = bindingZoneOf(bindings, host)
   if (!zone) return false
   const label = host.slice(0, -(zone.length + 1))
-  if (!DNS_LABEL_RE.test(label) || label === 'content' || label === SWARM_DOOR_LABEL || SANDBOX_LABEL_RE.test(label)) return false
+  if (!DNS_LABEL_RE.test(label) || label === 'content' || SHELL_DOOR_LABELS.has(label) || SANDBOX_LABEL_RE.test(label)) return false
   return !(label === HOST_DOOR_LABEL && bindings[zone].frontDoor === true)
 }
 
@@ -5118,14 +5130,14 @@ async function farmMayCopy(env, binding, farm, sig) {
 const DEBUGGER_CHANNEL = 'debugger'
 
 /** The roots whose packages a farm may give: the signed root, the root the
- *  same index names for the debugger, then the farm's newest published
- *  package. */
+ *  same index names for the debugger and for the swarm and messages doors,
+ *  then the farm's newest published package. */
 async function farmPackageRoots(env, binding, farm) {
   const roots = []
   const publisher = binding.publishers?.find((p) => p.primary) || binding.publishers?.[0]
   if (publisher) {
     const index = await verifiedIndex(env, publisher.pubkey).catch(() => null)
-    for (const channel of [binding.installs, DEBUGGER_CHANNEL]) {
+    for (const channel of [binding.installs, DEBUGGER_CHANNEL, ...SHELL_DOOR_LABELS]) {
       const signed = String(index?.roots?.[`install:${channel}`] || '').toLowerCase()
       if (SIG_RE.test(signed) && !roots.includes(signed)) roots.push(signed)
     }
@@ -8578,7 +8590,7 @@ const router = {
       const site = routed.site
       if (!site || routed.apex || routed.hostDoor || site.frontDoor) return null
       if (isZoneRoot(routed.env, requestUrl.hostname)) return null
-      if (routed.implicit && (SANDBOX_LABEL_RE.test(site.lineage) || site.lineage === SWARM_DOOR_LABEL)) return null
+      if (routed.implicit && (SANDBOX_LABEL_RE.test(site.lineage) || SHELL_DOOR_LABELS.has(site.lineage))) return null
       // NOTHING BUT THE CARD RUNS ON A CARD-DOOR ORIGIN: what a visitor keeps
       // there (their Hyperdex) is the card page's alone, so no shim opens on it.
       if (await cardDoorAt()) return null
@@ -8639,7 +8651,7 @@ const router = {
         // one of the host's people opened: `by` is what routes it, and
         // putEntryMember refuses everything that pool is not open for. Never at
         // a try- door or the swarm door, which take no writes of their own.
-        const writelessDoor = routed.implicit && (SANDBOX_LABEL_RE.test(routed.site.lineage) || routed.site.lineage === SWARM_DOOR_LABEL)
+        const writelessDoor = routed.implicit && (SANDBOX_LABEL_RE.test(routed.site.lineage) || SHELL_DOOR_LABELS.has(routed.site.lineage))
         if (claim && !writelessDoor && requestUrl.searchParams.has('by')) return putEntryMember(request, env, claim[1], claim[2], ctx)
         // AND A QUESTION TO THE HOST'S AI, by the same address (aiChat).
         if (method === 'POST' && !writelessDoor && requestUrl.pathname === '/ai/chat') return aiChat(request, env)
@@ -8738,10 +8750,10 @@ const router = {
     const doorPackages = pathname.match(/^\/([0-9a-f]{64})\/([0-9]{8})?$/)
     const doorLabel = requestUrl.hostname.split('.')[0]
     if (doorPackages && (method === 'GET' || method === 'HEAD')
-      && (doorLabel === SWARM_DOOR_LABEL || SANDBOX_LABEL_RE.test(doorLabel))
+      && (SHELL_DOOR_LABELS.has(doorLabel) || SANDBOX_LABEL_RE.test(doorLabel))
       && doorPackages[1] === await poolAddress(HOST_PACKAGES_MEANING)) {
       const routed = await route()
-      if (routed.site && routed.implicit && (routed.site.lineage === SWARM_DOOR_LABEL || SANDBOX_LABEL_RE.test(routed.site.lineage))) {
+      if (routed.site && routed.implicit && (SHELL_DOOR_LABELS.has(routed.site.lineage) || SANDBOX_LABEL_RE.test(routed.site.lineage))) {
         const asContent = new URL(request.url)
         asContent.pathname = '/content' + pathname
         return serveSandbox(new Request(asContent, request), routed.env, routed.site, routed.zone)
@@ -9107,8 +9119,8 @@ const router = {
       // Every open trial on this zone — from its apex or any door on it.
       // A `try-` name under a zone is a sandbox door, not a website.
       if (implicit && SANDBOX_LABEL_RE.test(site.lineage)) return serveSandbox(request, env, site, siteZone)
-      // swarm.<zone> — the host's room door, pinned to `install:swarm`.
-      if (implicit && site.lineage === SWARM_DOOR_LABEL) return serveSandbox(request, env, site, siteZone)
+      // swarm.<zone> and messages.<zone>, each pinned to its own `install:<name>`.
+      if (implicit && SHELL_DOOR_LABELS.has(site.lineage)) return serveSandbox(request, env, site, siteZone)
       // Signed module imports — the visitor engine maps bee/dependency
       // imports to /content/<sig>. Same immutable blob as the flat read,
       // but with a JavaScript MIME: browsers enforce strict MIME checks on
