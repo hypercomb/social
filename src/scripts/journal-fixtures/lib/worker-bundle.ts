@@ -109,7 +109,8 @@ export async function bundleWorker(): Promise<WorkerBundle> {
         return { path: CURVES, namespace: ADAPTER_NAMESPACE }
       })
       esbuild.onLoad({ filter: /.*/, namespace: ADAPTER_NAMESPACE }, async () => {
-        const real = await esbuild.resolve(`${CURVES}.js`, { resolveDir: ROOT, kind: 'import-statement' })
+        // `direct`: without it this very plugin answers, and the adapter would import itself.
+        const real = await esbuild.resolve(`${CURVES}.js`, { resolveDir: ROOT, kind: 'import-statement', pluginData: { direct: true } })
         if (real.errors.length || !real.path) {
           return { errors: [{ text: `no @noble/curves the worker can use: none in ${WORKER_DIR}, none in ${sharedWorkerDir}, and ROOT/node_modules has no ${CURVES}.js` }] }
         }

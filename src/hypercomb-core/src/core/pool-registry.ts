@@ -852,6 +852,15 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   'life:memory',
   'life:condolence',
   'celebration:waiting',
+  // PRIVATE MESSAGES (documentation/messages.md, essentials messages/):
+  //   message:card     WHO TAKES MESSAGES: a name and the keys of the devices
+  //                    that open what is written to them, offered from each
+  //                    person's own host. No directory of this hive holds it.
+  //   message:kept     THIS DEVICE'S PLACE: which lists were read and what was
+  //                    seen last. Signatures and times, never a word, a
+  //                    secret or a name. One current document, never offered.
+  'message:card',
+  'message:kept',
   // THE STATIC ANATOMY'S LINEAGE BAG — the protocol + doctrine text every
   // model outside the machine is sent first (documentation/anatomy-context-
   // need.md §2). 8-digit `{ layerSig, at }` markers, the history service's

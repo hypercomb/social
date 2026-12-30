@@ -62,6 +62,8 @@ The complete reference. Every page is also reachable through `/help` in the app 
 
 ## Features
 
+- [messages.md](messages.md) — Private messages between people's own hosts: sealed on the writer's host, read there by the people they are for, talked to through the shared chat; what a host can see, and what this does not do
+- [interview.md](interview.md) — The one chat every app is talked to through: five common things, then all of them, every line typable
 - [celebration-of-life.md](celebration-of-life.md) — A place people are invited to post to, kept by several family hosts at once: the cigar journal's own strip of pages with other types of page in it, pages approved by the keeper whose page they came through and backed up by the others
 - [tutorial-courses.md](tutorial-courses.md) — Everything is a tutorial: independent lessons in four courses, flown by the bee
 - [cell-localization.md](cell-localization.md) — Tile label translation via the I18nProvider
