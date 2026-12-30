@@ -104,7 +104,7 @@ export function chamberPlace(definition: ChamberDefinition): PlaceDefinition {
 /** The Tower: five worlds of ten rooms each. Its rooms are not places, so
  *  nothing is seated inside it; every arrival is at its foot. */
 export const TOWER_PLACE: PlaceDefinition = {
-  id: 'hexwright-tower', name: 'The Tower', subtitle: 'Five worlds, ten rooms each', kind: 'tower',
+  id: 'solomons-kingdom-tower', name: 'The Tower', subtitle: 'Five worlds, ten rooms each', kind: 'tower',
   entrances: [],
   arrivals: [{ id: 'foot', name: 'The Tower foot' }],
 }

@@ -111,7 +111,7 @@ export const BUILT_IN_TUNE_ROWS: readonly string[] = [
     'solomon:tune 1',
     'id the-stair',
     'name The Stair',
-    'for hexwright-tower',
+    'for solomons-kingdom-tower',
     'tempo 84',
     'metre 4 2',
     'loop yes',

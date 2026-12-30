@@ -3,82 +3,44 @@
 // Level designer logic. Holds the LevelDef being edited and a paint tool; the
 // overlay owns the DOM toolbar + canvas events and calls in here. Kept separate
 // from rendering so the same LevelDef can be handed straight to the engine for a
-// playtest. Tools cover the full Hexwright vocabulary — grey walls and
+// playtest. Tools cover the full Solomon's Kingdom vocabulary — grey walls and
 // wright-stone, Wren's start and the door, every item pickup (glyphs, star
 // charts and kites included), every foe kind, and both kinds of rift.
 
 import {
-  BRICK, EMPTY, WALL, cloneLevel, sanitizeLevel, type Cell, type CombatSkillId, type EnemyKind, type ItemKind,
+  BRICK, EMPTY, WALL, RELICS, type Relic, cloneLevel, sanitizeLevel, type Cell, type CombatSkillId, type EnemyKind, type ItemKind,
   type LevelDef, type MirrorKind,
 } from '../rooms/room-format.js'
 import { saveCreation, loadDesignerDraft, saveDesignerDraft } from '../hive/creations-store.js'
 import { emptyLevel, type Creation } from '../rooms/creations.js'
 
-const ITEM_TOOLS = {
-  key: 'key', bell: 'bell', jewel: 'jewel', treasure: 'treasure', jar: 'jar', scroll: 'scroll',
-  hourglass: 'hourglass', life: 'life', seal: 'seal', zodiac: 'zodiac', wings: 'wings',
-  pageTime: 'pageTime', pageSpace: 'pageSpace', princess: 'princess',
-} as const
-const ENEMY_TOOLS = {
-  goblin: 'goblin', gargoil: 'gargoil', dragon: 'dragon', saramandor: 'saramandor', ghost: 'ghost',
-  neul: 'neul', sparkball: 'sparkball', demonhead: 'demonhead', panel: 'panel',
-} as const
-/** The Hush's own six tools (§5.3) — a stele teaches the stance/a spell, a
- *  chest hands over a weapon. Keyed by the exact `CombatSkillId` each one
- *  grants, so `paint()` never needs a second lookup to know which id to
- *  write; a seventh tool, 'barrier', is a sibling literal below (its `needs`
- *  is picked separately — see `barrierNeeds` — since one tool paints a
- *  barrier requiring any of the six, not six barrier tools). */
-export const STELE_CHEST_TOOLS: Readonly<Record<CombatSkillId, 'stele' | 'chest'>> = {
-  stand: 'stele', ward: 'stele', ember: 'stele', hold: 'stele', sickle: 'chest', sling: 'chest',
-}
-
-export type Tool =
-  | 'erase' | 'wall' | 'brick' | 'player' | 'door' | 'mirror' | 'firemirror'
-  | keyof typeof ITEM_TOOLS | keyof typeof ENEMY_TOOLS
-  | keyof typeof STELE_CHEST_TOOLS | 'barrier'
-
-export const TOOLS: { tool: Tool; label: string; glyph: string }[] = [
-  { tool: 'wall', label: 'Grey wall (permanent)', glyph: '▦' },
-  { tool: 'brick', label: 'Wright-stone (lay / lift)', glyph: '▥' },
-  { tool: 'player', label: 'Wren start', glyph: 'P' },
-  { tool: 'door', label: 'Exit door', glyph: '🚪' },
-  { tool: 'key', label: 'Key', glyph: '🔑' },
-  { tool: 'bell', label: 'Chime (wakes a wisp)', glyph: '🎐' },
-  { tool: 'jewel', label: 'Hex gem', glyph: '⬢' },
-  { tool: 'treasure', label: 'Purse', glyph: '👝' },
-  { tool: 'jar', label: 'Ember jar', glyph: '🏺' },
-  { tool: 'scroll', label: 'Tinder roll (one more ember)', glyph: '📜' },
-  { tool: 'hourglass', label: 'Wax drop (feeds the candle)', glyph: '💧' },
-  { tool: 'life', label: 'Spare candle', glyph: '🕯' },
-  { tool: 'seal', label: 'Glyph', glyph: '⬡' },
-  { tool: 'zodiac', label: 'Star chart (wider dowsing)', glyph: '🗺' },
-  { tool: 'wings', label: 'Kite (double candle bonus)', glyph: '🪁' },
-  { tool: 'pageTime', label: 'Sun dial (candle stops)', glyph: '☀' },
-  { tool: 'pageSpace', label: 'Moon dial (foes slow)', glyph: '☾' },
-  { tool: 'princess', label: 'The Keeper (wins the run)', glyph: '🏮' },
-  { tool: 'goblin', label: 'Bramble imp (charger)', glyph: '🌿' },
-  { tool: 'gargoil', label: 'Kiln face (lobs coals)', glyph: '🧱' },
-  { tool: 'dragon', label: 'Slag tortoise (rolls slag)', glyph: '🐢' },
-  { tool: 'saramandor', label: 'Flint hare (sparks, bounds)', glyph: '🐇' },
-  { tool: 'ghost', label: 'Murk (seeps through stone)', glyph: '🌫' },
-  { tool: 'neul', label: 'Dusk owlet (dives, perches)', glyph: '🦉' },
-  { tool: 'sparkball', label: 'Fizz (bouncing fuse)', glyph: '✴' },
-  { tool: 'demonhead', label: 'Echo (replays your path)', glyph: '👣' },
-  { tool: 'panel', label: 'Watch glyph (wall eye)', glyph: '👁' },
-  { tool: 'mirror', label: 'Echo rift (wakes echoes)', glyph: '🪞' },
-  { tool: 'firemirror', label: 'Hare warren (lets out hares)', glyph: '🕳' },
-  { tool: 'stand', label: 'Stele of the Stand', glyph: '🧘' },
-  { tool: 'ward', label: 'Ward of the Wright (stele)', glyph: '🛡' },
-  { tool: 'ember', label: 'Kindle Ring (stele)', glyph: '🔥' },
-  { tool: 'hold', label: 'Stillflame (stele)', glyph: '🕯' },
-  { tool: 'sickle', label: 'Sickle of the Sun (chest)', glyph: '🌙' },
-  { tool: 'sling', label: 'Tideglass Sling (chest)', glyph: '🌊' },
-  { tool: 'barrier', label: "Sealed barrier — needs the designer's picked skill", glyph: '🚧' },
-  { tool: 'erase', label: 'Erase', glyph: '⌫' },
-]
+import { TOOLS, STELE_CHEST_TOOLS, ENEMY_TOOLS, ITEM_TOOLS, type Depth, type Tool } from '../rooms/brushes.js'
+export { TOOLS, STELE_CHEST_TOOLS, groupOf, type Depth, type Tool } from '../rooms/brushes.js'
 
 export class Designer {
+  depth: Depth = 'visible'
+  #past: LevelDef[] = []
+  #future: LevelDef[] = []
+
+  /** A stroke, theme change or whole stamp is one reversible edit. */
+  checkpoint(): void {
+    this.#past.push(cloneLevel(this.level))
+    if (this.#past.length > 40) this.#past.shift()
+    this.#future = []
+  }
+
+  history(direction: 'undo' | 'redo'): boolean {
+    const undo = direction === 'undo'
+    const level = (undo ? this.#past : this.#future).pop()
+    if (!level) return false
+    ;(undo ? this.#future : this.#past).push(this.level)
+    level.name = this.level.name
+    this.level = level
+    return true
+  }
+
+  resetHistory(): void { this.#past = []; this.#future = [] }
+
   level: LevelDef
   tool: Tool = 'wall'
   /** The saved creation this canvas is filed as — null while it is new. */
@@ -107,13 +69,14 @@ export class Designer {
 
   setTool(tool: Tool): void { this.tool = tool }
   setBarrierNeeds(id: CombatSkillId): void { this.barrierNeeds = id }
-  newLevel(name = 'My Level'): void { this.level = emptyLevel(name); this.editingId = null }
+  newLevel(name = 'My Level'): void { this.resetHistory(); this.level = emptyLevel(name); this.editingId = null }
 
   /** Continue editing a saved creation — Save files over it. */
-  edit(creation: Creation): void { this.level = cloneLevel(creation.level); this.editingId = creation.id }
+  edit(creation: Creation): void { this.resetHistory(); this.level = cloneLevel(creation.level); this.editingId = creation.id }
 
   /** Start a NEW creation from a copy of a level. */
   duplicate(level: LevelDef, name: string): void {
+    this.resetHistory()
     this.level = cloneLevel(level)
     this.level.name = name
     this.editingId = null
@@ -194,13 +157,17 @@ export class Designer {
       if (!(existing && existing.kind === kind)) L.enemies.push({ col, row, kind, dir: col < L.cols / 2 ? 1 : -1 })
       return true
     }
-    if (tool in ITEM_TOOLS) {
-      const kind = tool as ItemKind
+    const relic = Object.hasOwn(RELICS, tool) ? tool as Relic : undefined
+    if (relic || tool in ITEM_TOOLS) {
+      const kind = relic ? 'treasure' : tool as ItemKind
       const existing = L.items.find(i => this.#same(i, col, row))
       this.#clearCell(col, row)
       L.tiles[this.#idx(col, row)] = EMPTY
-      if (!(existing && existing.kind === kind)) {
-        L.items.push({ col, row, kind, value: kind === 'jewel' ? 500 : kind === 'treasure' ? 2000 : undefined })
+      if (!(existing && existing.kind === kind && existing.relic === relic &&
+        !!existing.secret === (this.depth !== 'visible') && !!existing.deep === (this.depth === 'deep'))) {
+        L.items.push({ col, row, kind, ...(relic ? { relic } : {}),
+          ...(this.depth !== 'visible' ? { hidden: true, secret: true, deep: this.depth === 'deep' } : {}),
+          value: relic ? 3500 : kind === 'jewel' ? 500 : kind === 'treasure' ? 2000 : undefined })
       }
       return true
     }
@@ -221,6 +188,7 @@ export class Designer {
     try {
       const lvl = sanitizeLevel(JSON.parse(text))
       if (!lvl) return false
+      this.resetHistory()
       this.level = lvl
       this.editingId = null
       return true

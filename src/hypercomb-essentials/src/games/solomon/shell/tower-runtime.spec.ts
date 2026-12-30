@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { SIM_DT } from '../engine/constants.js'
 import type { RoomEvent } from '../engine/events.js'
 import { DEFAULT_OPTIONS } from '../hive/options-doc.js'
-import type { HexwrightContent } from '../hive/content-pools.js'
+import type { SolomonsKingdomContent } from '../hive/content-pools.js'
 import { BEST_MEANING, KEEPSAKES_MEANING, RUN_MEANING, TowerRecords } from '../hive/tower-docs.js'
 import { MemoryTowerStore, settle } from '../hive/tower-store.fixtures.test.js'
 import type { ItemMember } from '../parts/content-members.js'
@@ -138,7 +138,7 @@ async function rig(options: RigOptions = {}): Promise<Rig> {
     hold: async (sigs: readonly string[]) => { holds.push([...sigs]); return sigs.length },
     recall: async (sig: string) => options.recall?.get(sig) ?? null,
     state: { foes: [] },
-  } as unknown as HexwrightContent
+  } as unknown as SolomonsKingdomContent
   const said: string[] = [], left: string[] = [], sounds: string[] = [], tunes: (string | null)[] = []
   const shell = { message: (text: string) => said.push(text), leave: (_from: string, exit?: string) => left.push(exit ?? '') } as unknown as RuntimeShell
   const host = document.createElement('div')
@@ -150,7 +150,7 @@ async function rig(options: RigOptions = {}): Promise<Rig> {
     ...(options.tooltip ? { tooltip: options.tooltip } : {}),
   })
   live.push(runtime)
-  const prepared = await runtime.prepare({ entrance: 'island/hexwright-tower', place: 'hexwright-tower' } as never, () => false)
+  const prepared = await runtime.prepare({ entrance: 'island/solomons-kingdom-tower', place: 'solomons-kingdom-tower' } as never, () => false)
   if (prepared === true) runtime.show({ from: 'save' })
   if (options.open !== false) await runtime.whenRead()
   return { runtime, store, said, left, admitted, holds, prepared, sounds, tunes }
@@ -759,6 +759,16 @@ describe('the star chart, the keepsake Purse and the best climb', () => {
     expect(runtime.engine!.score).toBe(0)
   })
 
+  it('counts deep wand discoveries alongside ordinary deep reveals', async () => {
+    const { runtime } = await rig({ kept: keptAt(0, 2) })
+    await climb(runtime)
+    closeCards(runtime)
+    happens(runtime, { type: 'secret', cell: PURSE, deep: false })
+    expect(runtime.run!.counters.deep).toBe(0)
+    happens(runtime, { type: 'secret', cell: PURSE, deep: true })
+    expect(runtime.run!.counters.deep).toBe(1)
+  })
+
   it('a pool room with no piece pays its Purse', async () => {
     const content = purseContent()
     const climbed = aClimb(content)
@@ -772,6 +782,9 @@ describe('the star chart, the keepsake Purse and the best climb', () => {
     standAt(runtime, PURSE.col)
     expect(runtime.run!.pieces).toEqual([])
     expect(runtime.engine!.score).toBe(KEEPSAKE_PURSE)
+    expect(runtime.engine!.items.find(i => i.kind === 'treasure')?.relic).toBeTruthy()
+    expect(runtime.card).toContain('for this room.')
+    expect(content.rooms.flatMap(r => r.room.level.items).some(i => i.relic)).toBe(false)
   })
 
   it('a won room keeps the best climb, even mid-world', async () => {
@@ -801,7 +814,7 @@ describe('the sounds, the music and the tooltip', () => {
 
   it('plays the foot\'s tune, the world\'s, the boss\'s and the shop\'s, and stops when hidden', async () => {
     const { runtime, tunes } = await rig({ kept: keptAt(0, 8) })
-    expect(tunes.at(-1)).toBe(builtInTune('hexwright-tower'))
+    expect(tunes.at(-1)).toBe(builtInTune('solomons-kingdom-tower'))
     await climb(runtime)
     expect(tunes.at(-1)).toBe(builtInTune('cellar'))
     closeCards(runtime)

@@ -47,8 +47,8 @@ describe('a game is identified by its launch descriptor, not a decoration', () =
 
   it('reads the census straight off window.ioc, deduped by id and sorted by label', () => {
     installIoc({
-      '@x/Solomon': fakeGame('solomon', "Solomon's Key"),
-      '@x/SolomonAgain': fakeGame('solomon', "Solomon's Key"),
+      '@x/Solomon': fakeGame('solomon', "Solomon's Kingdom"),
+      '@x/SolomonAgain': fakeGame('solomon', "Solomon's Kingdom"),
       '@x/Arkanoid': fakeGame('arkanoid', 'Arkanoid'),
       '@x/NotAGame': { genotype: 'view', gameId: 'nope' },
     })
@@ -58,12 +58,12 @@ describe('a game is identified by its launch descriptor, not a decoration', () =
 
   it("lists a game's command words: its id first, then each word it declares, once and folded", () => {
     installIoc({
-      '@x/Solomon': { ...fakeGame('solomon', "Solomon's Key"), gameWords: ['hexwright', '/Hexwright', ' solomon ', '', 7] },
+      '@x/Solomon': { ...fakeGame('solomon', "Solomon's Kingdom"), gameWords: ['solomons-kingdom', '/Solomons-Kingdom', ' solomon ', '', 7] },
       '@x/Arkanoid': fakeGame('arkanoid', 'Arkanoid'),
       '@x/Odd': { ...fakeGame('odd', 'Odd'), gameWords: 'not-a-list' },
     })
     const words = Object.fromEntries(gameCensus().map(g => [g.id, g.words]))
-    expect(words).toEqual({ arkanoid: ['arkanoid'], odd: ['odd'], solomon: ['solomon', 'hexwright'] })
+    expect(words).toEqual({ arkanoid: ['arkanoid'], odd: ['odd'], solomon: ['solomon', 'solomons-kingdom'] })
   })
 
   it('dormancy is the ONE global light — no location, so no wake and no binding', () => {

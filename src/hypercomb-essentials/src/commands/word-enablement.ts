@@ -45,7 +45,7 @@
 // A word whose game has a row is not a word row of its own: `/solomon` IS
 // the game, its queen already refuses when the game is out, and two switches
 // for one thing is the contradiction the one-switch rule forbids. The same
-// holds for every other word a game declares (`/hexwright` beside `/solomon`).
+// holds for every other word a game declares (`/solomons-kingdom` beside `/solomon`).
 
 import { get, EffectBus, I18N_IOC_KEY, type I18nProvider } from '@hypercomb/core'
 import {

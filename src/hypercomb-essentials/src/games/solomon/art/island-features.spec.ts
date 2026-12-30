@@ -47,8 +47,8 @@ describe('the ways in the island bakes into its ground', () => {
     }
     expect(byId(features, 'spine-stair')).toMatchObject({ look: 'pass', baked: true })
     expect(byId(features, 'chart-door')).toMatchObject({ look: 'door', baked: true, inFace: true })
-    expect(byId(features, 'hexwright-tower')).toMatchObject({ look: 'tower', baked: false })
-    expect(byId(features, 'hexwright-tower')!.roadRow).toBeGreaterThan(112)
+    expect(byId(features, 'solomons-kingdom-tower')).toMatchObject({ look: 'tower', baked: false })
+    expect(byId(features, 'solomons-kingdom-tower')!.roadRow).toBeGreaterThan(112)
     const trail = byId(features, 'deer-track')!
     expect(trail).toMatchObject({ look: 'trail', baked: true })
     // Its landings stand to the east, so the trail leads west into the wood.

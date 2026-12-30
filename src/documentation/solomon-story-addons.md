@@ -1,4 +1,4 @@
-# Hexwright: story add-ons
+# Solomon's Kingdom: story add-ons
 
 A story add-on is a participant's piece of the world: places they made — walked
 worlds, overhead chambers, side-view caverns — and the **seats** that plug them
@@ -11,7 +11,7 @@ Code, under `hypercomb-essentials/src/games/solomon/`: `places/story-addons.ts`
 (reading and seating), `places/mossback.story.ts` (the worked example),
 `hive/story-tiles.ts` and `hive/tile-surface.ts` (where the tiles live). The
 game as a whole, and why its stored words keep their spelling:
-`documentation/hexwright.md`.
+`documentation/solomons-kingdom.md`.
 
 ## Where an add-on lives
 
@@ -109,8 +109,8 @@ Plain data, JSON-shaped:
 
 Anything wrong anywhere refuses the **whole** add-on; the game says why, once,
 and goes on without it. Refusals: unreadable bundle; a place name that already
-stands (every built-in Hexwright place added since the Tower is named
-`hexwright-…`, so a bundle that already named a place `tower`, `chart-room` or
+stands (every built-in Solomon's Kingdom place added since the Tower is named
+`solomons-kingdom-…`, so a bundle that already named a place `tower`, `chart-room` or
 `the-lookout` still installs); a seat behind a taken entrance; an entrance the host does not have; a
 place nobody knows; and a story that would put a place inside itself (the seats
 are checked with `validateStory` together with the built-in story).
@@ -135,5 +135,5 @@ open invitation.
 - Seat anything inside the Tower: it holds no entrances in this release.
 - Carry a picture scene, or travel to another host as offered content. Places
   and scenes offered by other hosts, and offering your own, come in a later
-  release (`documentation/hexwright.md`, "What follows in a later release");
+  release (`documentation/solomons-kingdom.md`, "What follows in a later release");
   in this release an add-on travels as a tile, plugged by its signature.

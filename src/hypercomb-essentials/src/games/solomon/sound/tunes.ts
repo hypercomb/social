@@ -13,7 +13,7 @@ import { BUILT_IN_TUNE_ROWS } from '../parts/built-ins.js'
  *  (place ids), the shop, the five worlds, every boss room, the Vault, and
  *  the two endings that play once. */
 export const TUNE_CUES = [
-  'island', 'hexwright-tower', 'shop', 'cellar', 'kiln', 'tide', 'loft', 'crown', 'boss', 'vault', 'victory', 'defeat',
+  'island', 'solomons-kingdom-tower', 'shop', 'cellar', 'kiln', 'tide', 'loft', 'crown', 'boss', 'vault', 'victory', 'defeat',
 ] as const
 export type TuneCue = typeof TUNE_CUES[number]
 

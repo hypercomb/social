@@ -1,4 +1,4 @@
-// Puzzle-room tile bakes: carved stone walls, the laid stone (cream-gold,
+// Puzzle-room tile bakes: wall fallback, the laid stone (cream-gold,
 // a hexagon pressed in its face) and its cracked twin, a shimmering gate
 // (glass + frame + rune), and the pieces of the Hexagon. Baked once per
 // (kind, variant, pixel-size) as a PNG data URL and set as
@@ -22,15 +22,6 @@ export type RoomRelicKind = 'hexagon' | 'star' | 'triangle'
 const INK = '#1c1230'
 const TEX = 3 // oversample factor for the bake, matching renderer.ts's TEX
 
-/** Lighten (t>0) / darken (t<0) a #rrggbb toward white / black. */
-function sol_shade(hex: string, t: number): string {
-  const n = parseInt(hex.slice(1), 16)
-  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255
-  if (t >= 0) { r += (255 - r) * t; g += (255 - g) * t; b += (255 - b) * t }
-  else { r *= 1 + t; g *= 1 + t; b *= 1 + t }
-  return `rgb(${r | 0},${g | 0},${b | 0})`
-}
-
 /** One deterministic 0..1 from an integer (bake-path safe — never Math.random). */
 function sol_hash(n: number): number {
   let x = n | 0
@@ -52,62 +43,10 @@ function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
   ctx.closePath()
 }
 
-function polyPath(ctx: CanvasRenderingContext2D, pts: readonly (readonly [number, number])[]): void {
-  ctx.beginPath()
-  ctx.moveTo(pts[0]![0], pts[0]![1])
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i]![0], pts[i]![1])
-  ctx.closePath()
-}
-
 /** jsdom has no canvas (`getContext` throws or returns null) — every bake
  *  path must tolerate that, mirroring island-paint.ts's `canvasContext()`. */
 function ctx2d(c: HTMLCanvasElement): CanvasRenderingContext2D | null {
   try { return c.getContext('2d') } catch { return null }
-}
-
-// ── wall: carved stone block ──────────────────────────────────────────────
-
-function paintWall(ctx: CanvasRenderingContext2D, s: number, variant: number): void {
-  const base = '#7b84a3'
-  ctx.fillStyle = base
-  ctx.fillRect(0, 0, s, s)
-  // upper-left light face / lower-right dark wedge, split on a diagonal
-  ctx.fillStyle = sol_shade(base, 0.22)
-  polyPath(ctx, [[0, 0], [0.65 * s, 0], [0, 0.35 * s]])
-  ctx.fill()
-  ctx.fillStyle = sol_shade(base, -0.34)
-  polyPath(ctx, [[0.55 * s, s], [s, s], [s, 0.45 * s]])
-  ctx.fill()
-  // mortar joints — 2×1 coursed pattern, x-offset varies by variant
-  ctx.strokeStyle = 'rgba(28,18,48,0.55)'
-  ctx.lineWidth = 0.9
-  const vx = (variant === 1 ? 0.3 : variant === 2 ? 0.7 : 0.5) * s
-  ctx.beginPath()
-  ctx.moveTo(0, 0.5 * s); ctx.lineTo(s, 0.5 * s)
-  ctx.moveTo(vx, 0); ctx.lineTo(vx, s)
-  ctx.stroke()
-  // chisel marks — texture, not structure
-  ctx.strokeStyle = 'rgba(28,18,48,0.4)'
-  ctx.lineWidth = 0.7
-  const length = 0.08 * s
-  for (let i = 0; i < 3; i++) {
-    const hx = sol_hash2(variant, i, 11) * s
-    const hy = sol_hash2(variant, i, 29) * s
-    const angle = sol_hash2(variant, i, 47) * Math.PI * 2
-    ctx.beginPath()
-    ctx.moveTo(hx, hy)
-    ctx.lineTo(hx + Math.cos(angle) * length, hy + Math.sin(angle) * length)
-    ctx.stroke()
-  }
-  // one highlight, upper-left
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)'
-  ctx.lineWidth = 1.1
-  ctx.beginPath(); ctx.moveTo(0.08 * s, 0.04 * s); ctx.lineTo(0.6 * s, 0.04 * s); ctx.stroke()
-  // ink outline, inset so neighbouring tiles' outlines don't double up
-  ctx.strokeStyle = INK
-  ctx.lineWidth = 1.4
-  ctx.lineJoin = 'round'
-  ctx.strokeRect(1, 1, s - 2, s - 2)
 }
 
 // ── the laid stone and its cracked twin ──────────────────────────────────
@@ -196,7 +135,7 @@ export function bakeRoomTile(kind: RoomTileKind, variant: number, px: number): s
   if (!ctx) { tileCache.set(key, null); return null }
   ctx.scale(TEX, TEX)
   ctx.clearRect(0, 0, size, size)
-  if (kind === 'wall') paintWall(ctx, size, variant)
+  if (kind === 'wall') { ctx.fillStyle = ROOM_TILE_FALLBACK.wall; ctx.fillRect(0, 0, size, size) }
   else if (kind === 'brick') paintBrick(ctx, size, variant)
   else if (kind === 'cracked') paintBrick(ctx, size, variant, true)
   else paintGate(ctx, size, variant)

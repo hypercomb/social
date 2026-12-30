@@ -28,7 +28,7 @@ export const PLUMB_BOB_DROP_TILES = 1
 /** The Hazel Fork charm: the dowsing hum reaches this many cells. */
 export const HAZEL_FORK_RESONANCE_CELLS = 3
 
-export interface HexwrightOptions {
+export interface SolomonsKingdomOptions {
   readonly version: 1
   /** Draws the cell the wand will hit. Drawing only: no rule changes. */
   readonly aimAssist: boolean
@@ -48,7 +48,7 @@ export interface HexwrightOptions {
   readonly effects: number
 }
 
-export const DEFAULT_OPTIONS: HexwrightOptions = Object.freeze({
+export const DEFAULT_OPTIONS: SolomonsKingdomOptions = Object.freeze({
   version: 1,
   aimAssist: false,
   dowsing: true,
@@ -67,7 +67,7 @@ const level = (raw: unknown, min: number, max: number, fallback: number): number
 
 /** The options from whatever was stored: each field that cannot be read takes
  *  its value from `base` (the defaults, unless the first read says otherwise). */
-export function readOptions(raw: unknown, base: HexwrightOptions = DEFAULT_OPTIONS): HexwrightOptions {
+export function readOptions(raw: unknown, base: SolomonsKingdomOptions = DEFAULT_OPTIONS): SolomonsKingdomOptions {
   if (!isRecord(raw) || raw['version'] !== 1) return base
   const charms: Record<string, boolean> = {}
   if (isRecord(raw['charms'])) {
@@ -88,20 +88,20 @@ export function readOptions(raw: unknown, base: HexwrightOptions = DEFAULT_OPTIO
 
 /** Before anything is stored: shake and flashes start off for a player who
  *  asked their system for less motion. */
-function firstOptions(): HexwrightOptions {
+function firstOptions(): SolomonsKingdomOptions {
   const media = (globalThis as { matchMedia?: (query: string) => { matches: boolean } }).matchMedia
   let reduced = false
   try { reduced = !!media?.('(prefers-reduced-motion: reduce)').matches } catch { reduced = false }
   return reduced ? { ...DEFAULT_OPTIONS, motion: false } : DEFAULT_OPTIONS
 }
 
-let optionsDocument: ParticipantDocument<HexwrightOptions> | null = null
+let optionsDocument: ParticipantDocument<SolomonsKingdomOptions> | null = null
 
 /** The one options document. Its value is read synchronously at room start. */
-export function optionsDoc(): ParticipantDocument<HexwrightOptions> {
+export function optionsDoc(): ParticipantDocument<SolomonsKingdomOptions> {
   if (optionsDocument) return optionsDocument
   const first = firstOptions()
-  optionsDocument = new ParticipantDocument<HexwrightOptions>({
+  optionsDocument = new ParticipantDocument<SolomonsKingdomOptions>({
     meaning: OPTIONS_MEANING,
     keep: 'current',
     empty: first,
@@ -117,7 +117,7 @@ export function optionsDoc(): ParticipantDocument<HexwrightOptions> {
  *  switches; the Plumb Bob, the Hazel Fork, the Unsinged Glove and the Ward
  *  Stone add their rules. A charm switched off in the options gives nothing.
  *  Aim assist is drawing only. */
-export function rulesFrom(options: HexwrightOptions, run: TowerRunDoc | null): Partial<RoomRules> {
+export function rulesFrom(options: SolomonsKingdomOptions, run: TowerRunDoc | null): Partial<RoomRules> {
   const climb = run?.active ? run : null
   const charmsOn = (effect: CharmEffect): number =>
     climb ? climb.charms.filter(charm => charm.effect === effect && options.charms[charm.id] !== false).length : 0
@@ -129,6 +129,9 @@ export function rulesFrom(options: HexwrightOptions, run: TowerRunDoc | null): P
   if (!climb) return rules
   if (charmsOn('drop-short')) rules.dropKillTiles = PLUMB_BOB_DROP_TILES
   if (charmsOn('dowse-wide')) rules.resonanceCells = HAZEL_FORK_RESONANCE_CELLS
+  if (charmsOn('key-moon')) rules.keyMoon = true
+  if (charmsOn('gem-sun')) rules.gemSun = true
+  if (charmsOn('purse-ember')) rules.purseEmber = true
   rules.wardCharges = charmsOn('ward-once') + climb.held.filter(held => held.effect === 'ward').length
   return rules
 }

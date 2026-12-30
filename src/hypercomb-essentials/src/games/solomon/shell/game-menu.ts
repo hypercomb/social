@@ -1,4 +1,4 @@
-/** The game's own menu: a settings screen over the Hexwright sigil, its
+/** The game's own menu: a settings screen over the Solomon's Kingdom sigil, its
  *  options a locked hive of hexagon tiles. The options are data — the shell
  *  reads them from a standard layer (`SolomonTileSurface.ensureMenu`), one tile
  *  per option — so this file only draws what it is handed and reports picks.
@@ -61,7 +61,7 @@ export const MENU_OPTIONS_ROW = 'Options · Tab'
 
 const SVG = 'http://www.w3.org/2000/svg'
 
-/** The Hexwright sigil: a hexagon of six wedges round a heart cell, drawn
+/** The Solomon's Kingdom sigil: a hexagon of six wedges round a heart cell, drawn
  *  in the same orientation as the hive's tiles. */
 function sigil(): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg')

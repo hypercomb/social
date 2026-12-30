@@ -11,12 +11,12 @@ import { BUILT_IN_SUPPLIER } from '../parts/built-in-supplier.js'
 import { BUILT_IN_FOES } from '../parts/built-ins.js'
 import { writeFoeMember, writeItemMember, writeTuneMember, writeWorldMember, type TowerWorldMember } from '../parts/content-members.js'
 import { FOE_MEANING, ITEM_MEANING, TOWER_ROOM_MEANING, TOWER_WORLD_MEANING, TUNE_MEANING } from '../parts/content-words.js'
-import { HexwrightPartsRegistry, type PartSupplier } from '../parts/parts-registry.js'
+import { SolomonsKingdomPartsRegistry, type PartSupplier } from '../parts/parts-registry.js'
 import type { PartsSwitch } from '../parts/parts-switch.js'
 import type { LevelDef } from '../rooms/room-format.js'
 import { drawTowerRun } from '../rooms/tower-draw.js'
 import type { TowerAdmitted, TowerRoom, TowerRoomReading } from '../rooms/tower-format.js'
-import { HexwrightContent, type HexwrightContentOptions, type HexwrightContentState } from './content-pools.js'
+import { SolomonsKingdomContent, type SolomonsKingdomContentOptions, type SolomonsKingdomContentState } from './content-pools.js'
 
 const enc = new TextEncoder()
 const sign = (bytes: Uint8Array): Promise<string> => SignatureService.sign(bytes.slice().buffer as ArrayBuffer)
@@ -103,17 +103,17 @@ const PACK_ROWS = [world('mossy', 1), item('offer-embers'), room('pool-one', 'mo
 
 /** Every content a test made: its `full` gather lands after the test reads
  *  `first`, and must land before the test's window is torn down (afterEach). */
-const made: HexwrightContent[] = []
+const made: SolomonsKingdomContent[] = []
 
 const contentOf = (
   suppliers: readonly PartSupplier[],
-  options: HexwrightContentOptions = {},
+  options: SolomonsKingdomContentOptions = {},
   parts?: PartsSwitch,
-): { content: HexwrightContent; registry: HexwrightPartsRegistry; proved: string[] } => {
-  const registry = new HexwrightPartsRegistry()
+): { content: SolomonsKingdomContent; registry: SolomonsKingdomPartsRegistry; proved: string[] } => {
+  const registry = new SolomonsKingdomPartsRegistry()
   for (const supplier of suppliers) registry.add(supplier)
   const proved: string[] = []
-  const content = new HexwrightContent(registry, parts, {
+  const content = new SolomonsKingdomContent(registry, parts, {
     zones: async () => [],
     readRoom,
     prove: towerRoom => { proved.push(towerRoom.id); return !towerRoom.id.startsWith('lost') },
@@ -124,9 +124,9 @@ const contentOf = (
   return { content, registry, proved }
 }
 
-const ids = (state: HexwrightContentState, meaning: string): string[] =>
+const ids = (state: SolomonsKingdomContentState, meaning: string): string[] =>
   state.rows.filter(row => row.meaning === meaning && row.on).map(row => `${row.id} ${row.standing}`).sort()
-const refusals = (state: HexwrightContentState): string[] =>
+const refusals = (state: SolomonsKingdomContentState): string[] =>
   state.refused.map(refusal => `${refusal.meaning} ${refusal.standing} ${refusal.code}`).sort()
 
 afterEach(async () => {

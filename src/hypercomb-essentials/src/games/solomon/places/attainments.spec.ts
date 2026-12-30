@@ -274,7 +274,7 @@ describe('SKILL_NAMES', () => {
     for (const id of COMBAT_SKILLS) expect(typeof SKILL_NAMES[id]).toBe('string')
   })
 
-  it('names the skills in Hexwright’s words, and the journal titles them the same way', () => {
+  it('names the skills in Solomon’s Kingdom’s words, and the journal titles them the same way', () => {
     expect(SKILL_NAMES).toEqual({
       stand: 'The Stand', ward: 'Ward of the Wright', sickle: 'Sickle of the Sun',
       ember: 'Kindle Ring', sling: 'Tideglass Sling', hold: 'Stillflame',

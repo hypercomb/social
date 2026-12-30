@@ -6,7 +6,7 @@
 // when asked: nothing is read until a run is composed.
 
 /** IoC key for the one registry: a pack bee waits for it, then adds itself. */
-export const HEXWRIGHT_PARTS_KEY = '@diamondcoreprocessor.com/HexwrightParts'
+export const SOLOMONS_KINGDOM_PARTS_KEY = '@diamondcoreprocessor.com/SolomonsKingdomParts'
 
 export interface PartSupplier {
   /** Unique among suppliers: the pack's own name. */
@@ -21,7 +21,7 @@ export interface PartSupplier {
 }
 
 /** Dispatches 'change' whenever a supplier comes or goes. */
-export class HexwrightPartsRegistry extends EventTarget {
+export class SolomonsKingdomPartsRegistry extends EventTarget {
   readonly #suppliers = new Map<string, PartSupplier>()
 
   /** Adds a supplier; one of the same name is replaced. */
@@ -42,4 +42,4 @@ export class HexwrightPartsRegistry extends EventTarget {
 }
 
 /** The one registry. */
-export const hexwrightParts = new HexwrightPartsRegistry()
+export const solomonsKingdomParts = new SolomonsKingdomPartsRegistry()

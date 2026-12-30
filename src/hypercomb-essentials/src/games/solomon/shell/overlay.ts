@@ -17,6 +17,8 @@ import type { CombatSkillId } from '../rooms/room-format.js'
 import { LABYRINTH_ROOM_CSS } from './labyrinth-view.js'
 import { createSolomonTileSurface, type SolomonTileSurface, type LoadedTileRoom } from '../hive/tile-surface.js'
 import { PlaceVeil, PLACE_VEIL_CSS, type VeilLeg } from './place-veil.js'
+import { patchExchange, type CommunityPatch } from '../hive/patch-pool.js'
+import { stones, trialLevel } from './waystones.js'
 import { SolomonOverlay } from './designer-overlay.js'
 import { GameAudio } from '../../audio.js'
 import { musicPlayer, playSound, setVolumes } from '../sound/sound-board.js'
@@ -46,11 +48,11 @@ import type { TowerRunDoc } from '../places/tower-run.js'
 import { SceneRuntime } from './scene-runtime.js'
 import { optionsDoc } from '../hive/options-doc.js'
 import { bestDoc, keepsakesDoc, runDoc } from '../hive/tower-docs.js'
-import { HexwrightContent } from '../hive/content-pools.js'
+import { SolomonsKingdomContent } from '../hive/content-pools.js'
 import { gatherLiving, orderLiving } from '../hive/living-content.js'
 import { BUILT_IN_LIVING } from '../places/living-built-ins.js'
 import { HOUR_SECONDS, LivingClock, type LivingContent } from '../places/living-world.js'
-import { HEXWRIGHT_PARTS_KEY, hexwrightParts, type HexwrightPartsRegistry } from '../parts/parts-registry.js'
+import { SOLOMONS_KINGDOM_PARTS_KEY, solomonsKingdomParts, type SolomonsKingdomPartsRegistry } from '../parts/parts-registry.js'
 import { NOTHING_OFF } from '../parts/parts-switch.js'
 import { EffectBus, SignatureService } from '@hypercomb/core'
 import { readAdventureSave, writeAdventureSave, type AdventureSnapshotV3, type CarriedEntry } from '../hive/adventure-save.js'
@@ -61,12 +63,12 @@ import type { StoryFacts } from '../places/story-when.js'
 import { GainScreen, GAIN_CSS, type GainRequest } from './gain-screen.js'
 import { ItemsTable, ITEMS_CSS, type ItemsTab } from './items-table.js'
 import { installGameGuards } from '../../game-guards.js'
-import { GAME_TITLE, HEXWRIGHT_CATALOG_KEY } from '../identity.js'
+import { GAME_TITLE, SOLOMONS_KINGDOM_CATALOG_KEY } from '../identity.js'
 import { OptionsPanel } from '../../kit/options-panel.js'
 import { GAME_LOOK_OPEN, defineGameLook } from '../../look/game-look.js'
-import { hexwrightOptionSpecs, HEXWRIGHT_LOOK_HEADING, HEXWRIGHT_OPTIONS_NOTE, HEXWRIGHT_OPTIONS_TITLE, type HeldCharm } from './options.js'
+import { solomonsKingdomOptionSpecs, SOLOMONS_KINGDOM_LOOK_HEADING, SOLOMONS_KINGDOM_OPTIONS_NOTE, SOLOMONS_KINGDOM_OPTIONS_TITLE, type HeldCharm } from './options.js'
 import { heldItems, mountHeldRow, type HeldRow } from './held-items.js'
-import { hexwrightCatalog, partText, type GameCatalog } from '../hive/catalog.js'
+import { solomonsKingdomCatalog, partText, type GameCatalog } from '../hive/catalog.js'
 import type { HeldTooltip } from './held-tooltip.js'
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -147,11 +149,11 @@ interface Busy { readonly kind: 'restore' | 'enter'; cancelled: boolean; intent:
  *  knowledge ledger and one save, with a separate `PlaceRuntime` simulating
  *  each. */
 /** Opens the shell's own look view (the surface the drone registers) on the
- *  game's catalog: `/hexwright look`. Defining the element upgrades the
+ *  game's catalog: `/solomons-kingdom look`. Defining the element upgrades the
  *  surface the shell already mounted, which then answers the open effect. */
 export function openShellLook(): void {
   defineGameLook()
-  EffectBus.emit(GAME_LOOK_OPEN, { catalog: HEXWRIGHT_CATALOG_KEY })
+  EffectBus.emit(GAME_LOOK_OPEN, { catalog: SOLOMONS_KINGDOM_CATALOG_KEY })
 }
 
 export class SolomonLabyrinthOverlay {
@@ -185,7 +187,7 @@ export class SolomonLabyrinthOverlay {
   /** The game's tunes, played into the audio's music channel. */
   readonly #music = musicPlayer(this.#audio)
   /** The look view's catalog of the game's parts, while the overlay is up. */
-  #catalog: ReturnType<typeof hexwrightCatalog> | null = null
+  #catalog: ReturnType<typeof solomonsKingdomCatalog> | null = null
   /** The options read back from the hive: the levels follow them. */
   readonly #optionsRead = (): void => setVolumes(this.#audio, optionsDoc().value)
   readonly #input = { up: false, down: false, left: false, right: false }
@@ -231,7 +233,7 @@ export class SolomonLabyrinthOverlay {
   /** Ends the watch Shift+Tab keeps on where the focus goes, while one is on. */
   #stopFocusWatch: (() => void) | null = null
   /** The Tower's content, gathered once a session. */
-  #towerContent: HexwrightContent | null = null
+  #towerContent: SolomonsKingdomContent | null = null
 
   readonly #onClose: () => void
   constructor(onClose: () => void) { this.#onClose = onClose }
@@ -319,6 +321,9 @@ export class SolomonLabyrinthOverlay {
   /** Reads who walks the worlds, what they hide and how their places grow:
    *  first from this hive, then from the hosts it follows. Each answer is
    *  handed to every world already built; one built later starts with it. */
+  #patches: CommunityPatch[] = []
+  #patchRead = 0
+  #nextPatches = 0
   #gatherLiving(): void {
     const run = ++this.#livingRun
     const take = (content: LivingContent): void => {
@@ -328,9 +333,28 @@ export class SolomonLabyrinthOverlay {
       this.#living = content
       for (const runtime of this.#runtimes.values()) runtime.living?.(content)
     }
+    this.#patches = []
+    patchExchange().schedule()
+    this.#refreshPatches(run)
     const gathered = gatherLiving()
     void gathered.first.then(answer => take(answer.content))
     void gathered.full.then(answer => take(answer.content))
+  }
+
+  #refreshPatches(run: number): void {
+    const read = ++this.#patchRead
+    this.#nextPatches = Infinity
+    const exchange = patchExchange()
+    void Promise.all([exchange.browse(), exchange.owner()]).then(([patches, owner]) => {
+      if (read !== this.#patchRead || run !== this.#livingRun || !this.#root) return
+      // Give visiting builders the first spaces on the island.
+      const mine = (p: CommunityPatch) => Number(p.pubkey === owner?.pubkey)
+      this.#patches = patches.sort((a, b) => mine(a) - mine(b))
+      const island = this.#runtimes.get(ROOT_PLACE)
+      if (island instanceof IslandRuntime) island.view.setPatches(this.#patches)
+    }).catch(() => { /* Local trials always work offline. */ }).finally(() => {
+      if (read === this.#patchRead) this.#nextPatches = performance.now() + 20000
+    })
   }
 
   // -- the path shell -------------------------------------------------------
@@ -360,6 +384,7 @@ export class SolomonLabyrinthOverlay {
       runtime = new ChamberRuntime(host, definition, this.#shell)
     }
     this.#runtimes.set(place, runtime)
+    if (place === ROOT_PLACE && runtime instanceof IslandRuntime) runtime.view.setPatches(this.#patches)
     runtime.guide?.(this.#guide?.target ?? null)
     const facts = this.#dormant.get(place)
     if (facts !== undefined) { runtime.restoreFacts(facts); this.#dormant.delete(place) }
@@ -369,16 +394,16 @@ export class SolomonLabyrinthOverlay {
   #tileSurface(): SolomonTileSurface { return this.#surface ??= createSolomonTileSurface([]) }
 
   /** The game's content, gathered once a session: the Tower climbs it and the look view lists it. */
-  #hexwrightContent(): HexwrightContent {
+  #solomonsKingdomContent(): SolomonsKingdomContent {
     if (this.#towerContent) return this.#towerContent
     const ioc = (window as unknown as { ioc?: { get<T>(key: string): T | undefined } }).ioc
-    const registry = ioc?.get<HexwrightPartsRegistry>(HEXWRIGHT_PARTS_KEY) ?? hexwrightParts
-    return this.#towerContent = new HexwrightContent(registry, NOTHING_OFF)
+    const registry = ioc?.get<SolomonsKingdomPartsRegistry>(SOLOMONS_KINGDOM_PARTS_KEY) ?? solomonsKingdomParts
+    return this.#towerContent = new SolomonsKingdomContent(registry, NOTHING_OFF)
   }
 
   /** Builds the look view's catalog for this opening and hands it to the drone's holder. */
   #holdCatalog(): void {
-    const catalog = hexwrightCatalog(this.#hexwrightContent(), CATALOG_PAINTERS, {
+    const catalog = solomonsKingdomCatalog(this.#solomonsKingdomContent(), CATALOG_PAINTERS, {
       play: tune => { const spec = readTune(tune.text); if (spec) this.#music.play(spec) },
     })
     this.#catalog = catalog
@@ -386,7 +411,7 @@ export class SolomonLabyrinthOverlay {
   }
 
   #catalogHolder(): CatalogHolder | undefined {
-    return (window as unknown as { ioc?: { get<T>(key: string): T | undefined } }).ioc?.get<CatalogHolder>(HEXWRIGHT_CATALOG_KEY)
+    return (window as unknown as { ioc?: { get<T>(key: string): T | undefined } }).ioc?.get<CatalogHolder>(SOLOMONS_KINGDOM_CATALOG_KEY)
   }
 
   /** Lets the catalog go: the holder lists nothing until the game opens again. */
@@ -409,7 +434,7 @@ export class SolomonLabyrinthOverlay {
   #towerServices(): TowerServices {
     const services: TowerServices = {
       docs: { run: runDoc, best: bestDoc, keepsakes: keepsakesDoc },
-      content: this.#hexwrightContent(),
+      content: this.#solomonsKingdomContent(),
       parts: NOTHING_OFF,
       options: () => optionsDoc().value,
       sound: (word, strength) => playSound(this.#audio, word, strength),
@@ -427,7 +452,7 @@ export class SolomonLabyrinthOverlay {
     return services
   }
 
-  /** Go straight to `place` (the `/hexwright tower` path): home first, then
+  /** Go straight to `place` (the `/solomons-kingdom tower` path): home first, then
    *  down each seat of its route, one ordinary entrance at a time. Only the
    *  places in `GO_PLACES`: the walk skips the gates the world keeps, so any
    *  other place is refused before anything under way is cancelled. */
@@ -568,7 +593,7 @@ export class SolomonLabyrinthOverlay {
 
   showDesigner(): void { this.#request({ kind: 'design' }) }
 
-  #openDesigner(): void {
+  #openDesigner(trial?: { level: ReturnType<typeof trialLevel>; won(): void }): void {
     if (!this.#root || this.#designer) return
     this.#closeOptions()
     this.#release()
@@ -581,10 +606,13 @@ export class SolomonLabyrinthOverlay {
     this.#designer = new SolomonOverlay(() => {
       this.#designer?.unmount()
       this.#designer = null
-      if (this.#root) { this.#root.hidden = false; this.#save() }
-    })
+      if (this.#root) {
+        this.#root.hidden = false
+        this.#save()
+        if (!trial) this.#refreshPatches(this.#livingRun)
+      }
+    }, patchExchange(), trial)
     this.#designer.mount()
-    this.#designer.showDesigner()
   }
 
   #updatePathUI(): void {
@@ -807,6 +835,11 @@ export class SolomonLabyrinthOverlay {
         return cavern ? new SideCavernRun(cavern).seed() : null
       },
       found: (from, entrance) => { this.#found.add(entranceKey(from, entrance)); this.#dirty = true },
+      trial: (id, night, won, patchSig) => {
+        const selected = this.#patches.find(p => p.sig === patchSig)
+        const stone = stones.find(s => s.id === id)
+        if (stone) this.#openDesigner({ level: trialLevel(stone, night, selected ? [selected] : this.#patches, this.#clock.day), won: () => { won(); this.#save() } })
+      },
       openItems: () => this.#openItems(),
       recordRelic: () => this.#recordRelic(),
       facts: () => this.#storyFacts(),
@@ -912,10 +945,10 @@ export class SolomonLabyrinthOverlay {
     this.#here.closeDialog()
     this.#gain?.close(); this.#items?.close(); this.#closeSlots()
     if (this.#menu?.isOpen) this.#menu.close()
-    this.#options ??= new OptionsPanel(this.#root, () => hexwrightOptionSpecs(
+    this.#options ??= new OptionsPanel(this.#root, () => solomonsKingdomOptionSpecs(
       optionsDoc(), this.#heldCharms(), () => this.#openLook(), () => this.#resume(),
       options => setVolumes(this.#audio, options),
-    ), { title: HEXWRIGHT_OPTIONS_TITLE, note: HEXWRIGHT_OPTIONS_NOTE, closed: () => this.#resume() })
+    ), { title: SOLOMONS_KINGDOM_OPTIONS_TITLE, note: SOLOMONS_KINGDOM_OPTIONS_NOTE, closed: () => this.#resume() })
     this.#options.open()
     this.#fromMenu = fromMenu
     this.#optionsButton?.setAttribute('aria-expanded', 'true')
@@ -940,8 +973,8 @@ export class SolomonLabyrinthOverlay {
     look.className = 'sol-look'
     look.setAttribute('embedded', '')
     look.setAttribute('open', '')
-    look.setAttribute('heading', HEXWRIGHT_LOOK_HEADING)
-    look.setAttribute('catalog', HEXWRIGHT_CATALOG_KEY)
+    look.setAttribute('heading', SOLOMONS_KINGDOM_LOOK_HEADING)
+    look.setAttribute('catalog', SOLOMONS_KINGDOM_CATALOG_KEY)
     look.addEventListener('close', () => this.#closeLook())
     look.tabIndex = -1
     this.#root.append(look)
@@ -1192,6 +1225,7 @@ export class SolomonLabyrinthOverlay {
     this.#time += dt
     if (!document.hidden && !this.#slotPanel && !this.#items?.isOpen && !this.#gain?.isOpen && !this.#menu?.isOpen
       && !this.#options?.isOpen && !this.#look && !this.#busy && !this.#designer && !this.#veil?.playing) {
+      if (this.#path.here.place === ROOT_PLACE && ts >= this.#nextPatches) this.#refreshPatches(this.#livingRun)
       this.#here.update(dt, this.#input)
     }
     this.#updateInventory()
@@ -1585,6 +1619,18 @@ const ADVENTURE_CSS = `
 .sol-adventure-message:empty{display:none}
 .sol-adventure[aria-busy=true] .sol-adventure-content{opacity:.65;pointer-events:none}.sol-adventure-touch{display:none;position:absolute;left:0;right:0;bottom:0;z-index:21;justify-content:center;gap:8px;padding:8px;touch-action:none;flex-wrap:wrap}
 @media(pointer:coarse){.sol-adventure-touch{display:flex}.sol-adventure-message{bottom:72px}}@media(max-width:700px){.sol-adventure-inventory{font-size:11px}.sol-adventure-message{font-size:11px;padding:6px 12px}.sol-card{max-width:75%}.sol-adventure-touch{gap:5px}.sol-adventure-touch button{padding:8px}}
+@media(max-width:760px){
+  .sol-adventure .sol-card{box-sizing:border-box;max-width:calc(100% - 182px);left:8px;padding:6px 8px}
+  .sol-card strong + span:not([class]){display:none}
+  .sol-adventure .sol-rpg-hud{top:57px;right:8px;max-width:156px;flex-wrap:wrap;justify-content:center;gap:3px;padding:4px;border-radius:4px}
+  .sol-adventure .sol-rpg-dial{width:25px;height:25px}
+  .sol-adventure .sol-rpg-hud-day{font-size:10px}
+  .sol-adventure .sol-rpg-secrets{font-size:10px!important;padding:6px 9px}
+  .sol-adventure .sol-rpg-news{top:136px}
+  .sol-adventure .sol-rpg-minimap{width:92px;height:69px;bottom:8px}
+  .sol-adventure-message{box-sizing:border-box;left:8px;max-width:calc(100% - 124px);transform:none}
+}
+@media(pointer:coarse) and (max-width:760px){.sol-adventure .sol-rpg-minimap{bottom:76px}}
 .sol-menu-open{position:absolute;top:10px;right:12px;z-index:25;width:38px;height:44px;border:0;padding:0;cursor:pointer;background:linear-gradient(160deg,#f0cf7a,#8f6f27);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);opacity:.85;transition:opacity .15s,filter .15s}
 .sol-menu-open::before{content:'';position:absolute;inset:2px;clip-path:inherit;background:radial-gradient(ellipse at 50% 30%,#2e4270,#162241 70%)}
 .sol-menu-open::after{content:'';position:absolute;left:50%;top:50%;width:14px;height:10px;transform:translate(-50%,-50%);border-top:2px solid #f2d38a;border-bottom:2px solid #f2d38a;background:linear-gradient(#f2d38a,#f2d38a) center/100% 2px no-repeat}

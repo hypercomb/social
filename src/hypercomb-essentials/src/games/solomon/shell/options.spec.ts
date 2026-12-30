@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-// Hexwright's options: the list (switches, charms, sliders, buttons, written
+// Options for Solomon's Kingdom: the list (switches, charms, sliders, buttons, written
 // through the one options document) and the panel in both overlays — Tab
 // opens it and pauses play, every way back to play closes it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_OPTIONS, OPTIONS_MEANING, type HexwrightOptions, type optionsDoc } from '../hive/options-doc.js'
-import { hexwrightOptionSpecs, HEXWRIGHT_LOOK_HEADING, HEXWRIGHT_OPTIONS_NOTE, OPTION_SLIDER_STEP } from './options.js'
+import { DEFAULT_OPTIONS, OPTIONS_MEANING, type SolomonsKingdomOptions, type optionsDoc } from '../hive/options-doc.js'
+import { solomonsKingdomOptionSpecs, SOLOMONS_KINGDOM_LOOK_HEADING, SOLOMONS_KINGDOM_OPTIONS_NOTE, OPTION_SLIDER_STEP } from './options.js'
 import { MENU_OPTIONS_ROW } from './game-menu.js'
 import type { RoomDef } from '../rooms/labyrinth-rooms.js'
 import type { LoadedTileRoom } from '../hive/tile-surface.js'
@@ -57,16 +57,16 @@ async function settle(): Promise<void> { for (let i = 0; i < 12; i++) await Prom
 
 describe('the options list', () => {
   /** The options document's two members the list uses, keeping every write. */
-  function doc(): { document: ReturnType<typeof optionsDoc>; writes: HexwrightOptions[] } {
-    const writes: HexwrightOptions[] = []
-    let value: HexwrightOptions = DEFAULT_OPTIONS
-    const document = { get value() { return value }, write: (next: HexwrightOptions) => { value = next; writes.push(next) } }
+  function doc(): { document: ReturnType<typeof optionsDoc>; writes: SolomonsKingdomOptions[] } {
+    const writes: SolomonsKingdomOptions[] = []
+    let value: SolomonsKingdomOptions = DEFAULT_OPTIONS
+    const document = { get value() { return value }, write: (next: SolomonsKingdomOptions) => { value = next; writes.push(next) } }
     return { document: document as unknown as ReturnType<typeof optionsDoc>, writes }
   }
 
   it('lists the switches, one per charm held, the sliders and the two buttons, in that order', () => {
     const { document } = doc()
-    const specs = hexwrightOptionSpecs(document, [{ id: 'slow-wick', name: 'Slow Wick' }], () => {}, () => {})
+    const specs = solomonsKingdomOptionSpecs(document, [{ id: 'slow-wick', name: 'Slow Wick' }], () => {}, () => {})
     expect(specs.map(spec => `${spec.kind}:${spec.id}:${spec.name}`)).toEqual([
       'switch:aimAssist:Wand aim assist',
       'switch:dowsing:Dowsing hints',
@@ -85,7 +85,7 @@ describe('the options list', () => {
 
   it('writes every change through the options document, clamping a level to its range', () => {
     const { document, writes } = doc()
-    const specs = hexwrightOptionSpecs(document, [{ id: 'slow-wick', name: 'Slow Wick' }], () => {}, () => {})
+    const specs = solomonsKingdomOptionSpecs(document, [{ id: 'slow-wick', name: 'Slow Wick' }], () => {}, () => {})
     const switchOf = (id: string) => specs.find(spec => spec.id === id && spec.kind === 'switch') as Extract<typeof specs[number], { kind: 'switch' }>
     const sliderOf = (id: string) => specs.find(spec => spec.id === id && spec.kind === 'slider') as Extract<typeof specs[number], { kind: 'slider' }>
     switchOf('aimAssist').set(true)
@@ -103,8 +103,8 @@ describe('the options list', () => {
 
   it('hands every record it writes to the overlay, once it is written', () => {
     const { document } = doc()
-    const heard: HexwrightOptions[] = []
-    const specs = hexwrightOptionSpecs(document, [], () => {}, () => {}, options => heard.push(options))
+    const heard: SolomonsKingdomOptions[] = []
+    const specs = solomonsKingdomOptionSpecs(document, [], () => {}, () => {}, options => heard.push(options))
     const music = specs.find(spec => spec.id === 'music') as Extract<typeof specs[number], { kind: 'slider' }>
     music.set(35)
     expect(heard.map(options => options.music)).toEqual([35])
@@ -112,8 +112,8 @@ describe('the options list', () => {
   })
 
   it('says the games’ mute wins over the levels', () => {
-    expect(HEXWRIGHT_OPTIONS_NOTE).toContain('mute')
-    expect(HEXWRIGHT_OPTIONS_NOTE).toContain('sit under it')
+    expect(SOLOMONS_KINGDOM_OPTIONS_NOTE).toContain('mute')
+    expect(SOLOMONS_KINGDOM_OPTIONS_NOTE).toContain('sit under it')
   })
 })
 
@@ -335,7 +335,7 @@ describe('the options panel in the adventure', () => {
     const look = document.querySelector('.sol-adventure > hc-game-look')
     expect(look).not.toBeNull()
     expect(look!.hasAttribute('embedded')).toBe(true)
-    expect(look!.getAttribute('catalog')).toBe('@diamondcoreprocessor.com/HexwrightCatalog')
+    expect(look!.getAttribute('catalog')).toBe('@diamondcoreprocessor.com/SolomonsKingdomCatalog')
     tap('Escape')
     expect(document.querySelector('hc-game-look')).toBeNull()
     expect(panel()).not.toBeNull()
@@ -348,7 +348,7 @@ describe('the options panel in the adventure', () => {
     tap('Tab')
     ;(option('look') as HTMLButtonElement).click()
     const look = document.querySelector('.sol-adventure > hc-game-look')!
-    expect(look.getAttribute('heading')).toBe(HEXWRIGHT_LOOK_HEADING)
+    expect(look.getAttribute('heading')).toBe(SOLOMONS_KINGDOM_LOOK_HEADING)
     look.dispatchEvent(new CustomEvent('close', { bubbles: true }))
     expect(document.querySelector('hc-game-look')).toBeNull()
     expect(panel()).not.toBeNull()

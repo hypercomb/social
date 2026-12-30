@@ -11,6 +11,7 @@
 
 import { LIFE_DRAIN, SIM_DT, TILE } from '../engine/constants.js'
 import { Engine } from '../engine/engine.js'
+import { RELICS, RELIC_IDS } from '../rooms/room-format.js'
 import type { RoomEvent } from '../engine/events.js'
 import { STAR_CHART_RESONANCE_CELLS, TOWER_EMBER_CAP, WISPS_PER_LIFE_TOWER } from '../engine/rules-constants.js'
 import type { RoomRules } from '../engine/types.js'
@@ -29,11 +30,11 @@ import { TOWER_STOREYS, drawTowerRun, keptVaultGlints, redrawSlot, type Admitted
 import { readTowerRoom, type TowerRoom } from '../rooms/tower-format.js'
 import { HELD_H, heldBoxes, type HeldBox } from '../art/hud.js'
 import { Renderer } from '../art/renderer.js'
-import { rulesFrom, type HexwrightOptions } from '../hive/options-doc.js'
+import { rulesFrom, type SolomonsKingdomOptions } from '../hive/options-doc.js'
 import {
   keepTowerBest, keepTowerKeepsakes, keepTowerRun, whenTowerDocRead, type bestDoc, type keepsakesDoc, type runDoc,
 } from '../hive/tower-docs.js'
-import type { HexwrightContent } from '../hive/content-pools.js'
+import type { SolomonsKingdomContent } from '../hive/content-pools.js'
 import type { PartsSwitch } from '../parts/parts-switch.js'
 import { soundOfEvent } from '../sound/sound-board.js'
 import { readTuneMember } from '../sound/tune-member.js'
@@ -56,11 +57,11 @@ export interface TowerDocs {
 export interface TowerServices {
   readonly docs: TowerDocs
   /** The content a climb is composed from. */
-  readonly content: HexwrightContent
+  readonly content: SolomonsKingdomContent
   /** Which members are switched off. */
   readonly parts: PartsSwitch
   /** The participant's game options as they stand now. */
-  readonly options: () => HexwrightOptions
+  readonly options: () => SolomonsKingdomOptions
   /** Plays one sound word at a strength (1 is as made). */
   readonly sound: (word: string, strength?: number) => void
   /** A member's signature: SHA-256 of its bytes. */
@@ -87,7 +88,7 @@ export const TOWER_ROOM_REDRAWN = 'A room of this climb could not be read, so an
 export const TOWER_ROOM_SKIPPED = 'A room of this climb could not be read, and no other room can take its place, so the climb goes on past it.'
 
 /** The cues the Tower's music answers, beside each world's own. */
-const FOOT_CUE = 'hexwright-tower'
+const FOOT_CUE = 'solomons-kingdom-tower'
 const SHOP_CUE = 'shop'
 const BOSS_CUE = 'boss'
 const VAULT_CUE = 'vault'
@@ -156,7 +157,7 @@ function charmRules(admitted: AdmittedSet): TowerCharmRule[] {
 }
 
 export class TowerRuntime implements PlaceRuntime {
-  readonly place = 'hexwright-tower'
+  readonly place = 'solomons-kingdom-tower'
   readonly host: HTMLElement
   readonly #shell: RuntimeShell
   readonly #services: TowerServices
@@ -631,9 +632,10 @@ export class TowerRuntime implements PlaceRuntime {
     level.lifeStart = found.room.candle
     const marks = level.tower?.marks
     // A room that holds a keepsake piece holds the piece, not the Purse its slot keeps otherwise.
-    if (marks?.keepsake && this.#pieceAt(world, found.sig)) {
+    if (marks?.keepsake) {
       const purse = level.items.find(item => sameCell(item, marks.keepsake))
-      if (purse) purse.value = 0
+      if (purse && this.#pieceAt(world, found.sig)) purse.value = 0
+      else if (purse?.kind === 'treasure') purse.relic = RELIC_IDS[(world + slot) % RELIC_IDS.length]
     }
     if (marks) {
       // The arch is live in one drawn room a storey, and only until its Vault is used.
@@ -696,7 +698,7 @@ export class TowerRuntime implements PlaceRuntime {
         case 'kill':
           if (event.cause === 'crush' || event.cause === 'drop') this.#count(event.cause)
           break
-        case 'reveal': if (event.deep) this.#count('deep'); break
+        case 'secret': case 'reveal': if (event.deep) this.#count('deep'); break
         case 'hurt': case 'life-lost': this.#hurt = true; break
         case 'pickup': this.#pickup(event.cell); break
         case 'vault-door': this.#archOpen = true; break
@@ -755,6 +757,11 @@ export class TowerRuntime implements PlaceRuntime {
   #pickup(cell: Cell): void {
     const room = this.#room
     if (!room || this.#scene !== 'room' || !sameCell(cell, room.level.tower?.marks.keepsake)) return
+    const relic = room.level.items.find(item => sameCell(item, cell))?.relic
+    if (relic) {
+      this.#card(`${RELICS[relic].name} for this room. ${RELICS[relic].hint}`)
+      return
+    }
     const held = this.#roomPiece()
     if (!held) return
     const { piece, world } = held

@@ -49,6 +49,7 @@ export const LAND_HEAVY_VY = 320
 // The arc tops out near 2.25 tiles, the reach the stone puzzles are built
 // around. Every grace window is at least four steps at SIM_DT.
 export const JUMP_V = 306
+export const FERN_BOOT_JUMP_SHARE = 1.3
 /** Release while rising: vy is multiplied by this, once. */
 export const JUMP_CUT = 0.45
 /** Grace after walking off a ledge. */

@@ -43,7 +43,7 @@ export const ALIAS_SUGGESTIONS: Readonly<Record<string, readonly string[]>> = Ob
   'folder-sync': ['folder', 'backup-folder', 'offline-backup'],
   'game': ['play'],
   'genome': ['weight'],
-  'hexwright': ['wren', 'wright'],
+  'solomons-kingdom': ['wren', 'wright'],
   'hive': ['branch', 'mark', 'label'],
   'hosts': ['community', 'domains'],
   'into': ['file'],

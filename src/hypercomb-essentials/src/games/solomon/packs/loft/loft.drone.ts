@@ -6,7 +6,7 @@
 // texts themselves arrive only when a climb asks for them.
 
 import { Drone } from '@hypercomb/core'
-import { HEXWRIGHT_PARTS_KEY, type HexwrightPartsRegistry, type PartSupplier } from '../../parts/parts-registry.js'
+import { SOLOMONS_KINGDOM_PARTS_KEY, type SolomonsKingdomPartsRegistry, type PartSupplier } from '../../parts/parts-registry.js'
 
 const LOFT_SUPPLIER: PartSupplier = {
   name: 'loft',
@@ -25,7 +25,7 @@ export class LoftPackDrone extends Drone {
 
   constructor() {
     super()
-    window.ioc.whenReady<HexwrightPartsRegistry>(HEXWRIGHT_PARTS_KEY, registry => {
+    window.ioc.whenReady<SolomonsKingdomPartsRegistry>(SOLOMONS_KINGDOM_PARTS_KEY, registry => {
       registry.add(LOFT_SUPPLIER)
       this.own(() => { registry.remove(LOFT_SUPPLIER.name) })
     })

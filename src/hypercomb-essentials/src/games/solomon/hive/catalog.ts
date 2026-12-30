@@ -13,7 +13,7 @@
 
 import { SignatureService } from '@hypercomb/core'
 import { HERO_NAME } from '../identity.js'
-import type { HexwrightContent, HexwrightContentState, HexwrightRefusalRow } from './content-pools.js'
+import type { SolomonsKingdomContent, SolomonsKingdomContentState, SolomonsKingdomRefusalRow } from './content-pools.js'
 import {
   readMember, type FoeMember, type ItemMember, type TowerWorldMember, type TuneMember,
 } from '../parts/content-members.js'
@@ -106,6 +106,18 @@ export const HELD_PART_TEXT: Readonly<Record<string, PartText>> = Object.freeze(
 const BUILT_IN_TEXTS = new Map<string, PartText & { readonly look: string }>(
   [...BUILT_IN_FOES, ...BUILT_IN_ITEMS].map(member => [member.id, { name: member.name, note: member.note, look: member.look }]),
 )
+
+function charmNote({ counter, count }: NonNullable<ItemMember['charm']>): string {
+  const rooms = count === 1 ? 'room' : 'rooms'
+  const foes = count === 1 ? 'foe' : 'foes'
+  switch (counter) {
+    case 'clean': return `Clear ${count} ${rooms} without taking a hit.`
+    case 'wick': return `Clear ${count} ${rooms} with at least half the candle left.`
+    case 'deep': return `Uncover ${count} deep ${count === 1 ? 'find' : 'finds'}.`
+    case 'crush': return `Crush ${count} ${foes}.`
+    case 'drop': return `Defeat ${count} ${foes} by dropping them.`
+  }
+}
 
 const HERO_ID = 'wren'
 const HERO_TEXT: PartText = { name: HERO_NAME, note: 'The newest wright on Hexmere. Her lantern-wand lays a stone into empty air and lifts it back out.' }
@@ -206,8 +218,8 @@ interface Entry {
 
 const encoder = new TextEncoder()
 
-class HexwrightCatalog extends EventTarget implements GameCatalog {
-  readonly #content: HexwrightContent
+class SolomonsKingdomCatalog extends EventTarget implements GameCatalog {
+  readonly #content: SolomonsKingdomContent
   readonly #painters: CatalogPainters
   readonly #sign: (bytes: ArrayBuffer) => Promise<string>
   readonly #play: ((tune: TuneMember) => void) | undefined
@@ -222,7 +234,7 @@ class HexwrightCatalog extends EventTarget implements GameCatalog {
   readonly #onParts = (): void => this.#build()
   toggle?: (id: string, on: boolean) => void
 
-  constructor(content: HexwrightContent, painters: CatalogPainters, services: CatalogServices) {
+  constructor(content: SolomonsKingdomContent, painters: CatalogPainters, services: CatalogServices) {
     super()
     this.#content = content
     this.#painters = painters
@@ -278,7 +290,7 @@ class HexwrightCatalog extends EventTarget implements GameCatalog {
 
   /** The members the reader admitted, each read from its admitted value, or
    *  from its text when it is switched off. */
-  async #read(state: HexwrightContentState, texts: () => Promise<ReadonlyMap<string, string>>): Promise<Entry[]> {
+  async #read(state: SolomonsKingdomContentState, texts: () => Promise<ReadonlyMap<string, string>>): Promise<Entry[]> {
     const values = new Map<string, Entry['value']>()
     for (const { sig, world } of state.admitted.worlds) values.set(sig, world)
     for (const { sig, room } of state.admitted.rooms) values.set(sig, room)
@@ -362,7 +374,8 @@ class HexwrightCatalog extends EventTarget implements GameCatalog {
         const item = entry.value as ItemMember
         remember(item.id, item.name, item.note, item.look)
         const family: PartFamily = item.charm ? 'charms' : item.offer ? 'offers' : 'items'
-        add({ id: item.id, family, name: item.name, note: item.note, ...base, draw: (ctx, size, time) => painters.item(ctx, item.look, size, time) })
+        const note = item.charm ? `${item.note} ${charmNote(item.charm)}` : item.note
+        add({ id: item.id, family, name: item.name, note, ...base, draw: (ctx, size, time) => painters.item(ctx, item.look, size, time) })
       } else if (entry.meaning === TUNE_MEANING) {
         const tune = entry.value as TuneMember
         const play = this.#play
@@ -413,7 +426,7 @@ function familyOfMeaning(meaning: string): PartFamily {
     : meaning === TUNE_MEANING ? 'tunes' : 'items'
 }
 
-const refusalOf = (row: HexwrightRefusalRow): CatalogRefusal =>
+const refusalOf = (row: SolomonsKingdomRefusalRow): CatalogRefusal =>
   ({ meaning: row.meaning, sig: row.sig, source: row.standing, from: row.host ?? row.supplier, code: row.code })
 
 async function textsOf(supplier: PartSupplier): Promise<readonly string[]> {
@@ -423,8 +436,8 @@ async function textsOf(supplier: PartSupplier): Promise<readonly string[]> {
 /** The catalog of the game's parts: what `content` admitted, from this
  *  hive's suppliers and the hosts it follows, drawn with `painters`. It
  *  reads once now, and again whenever the content says it changed. */
-export function hexwrightCatalog(
-  content: HexwrightContent, painters: CatalogPainters, services: CatalogServices = {},
+export function solomonsKingdomCatalog(
+  content: SolomonsKingdomContent, painters: CatalogPainters, services: CatalogServices = {},
 ): GameCatalog & { readonly ready: Promise<void>; refusals(): readonly CatalogRefusal[]; dispose(): void } {
-  return new HexwrightCatalog(content, painters, services)
+  return new SolomonsKingdomCatalog(content, painters, services)
 }

@@ -140,6 +140,87 @@ describe('Solomon designer creations', () => {
     reopened.unmount()
   })
 
+  it('lets a builder paint a deep relic, copy one cell, paste it and file the edited room', () => {
+    const overlay = new SolomonOverlay(() => {})
+    overlay.mount()
+    try {
+      const button = (label: string) => [...document.querySelectorAll('button')].find(b => b.textContent === label)!
+      const select = (name: string, value: string) => {
+        const field = document.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`)!
+        field.value = value
+        field.dispatchEvent(new Event('change'))
+      }
+      const canvas = document.querySelector<HTMLCanvasElement>('.sol-canvas')!
+      vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 640, 416))
+      const tap = (col: number) => {
+        canvas.dispatchEvent(new MouseEvent('pointerdown', { clientX: col * 32 + 16, clientY: 80 }))
+        window.dispatchEvent(new MouseEvent('pointerup'))
+      }
+      select('Brush group', 'Relics')
+      select('Treasure depth', 'deep')
+      select('Room atmosphere', 'crystal')
+      tap(3)
+      button('Copy patch').click()
+      tap(3); tap(3)
+      const code = document.querySelector<HTMLTextAreaElement>('.sol-ask-field')!.value
+      expect(JSON.parse(code).cells).toMatchObject([{ tool: 'spring', depth: 'deep' }])
+      button('Done').click()
+      tap(5)
+      button('Undo').click()
+      button('Paste patch').click()
+      document.querySelector<HTMLTextAreaElement>('.sol-ask-field')!.value = code
+      button('Preview').click()
+      tap(7)
+      button('Save').click()
+      expect(loadCreations()[0]!.level).toMatchObject({ theme: 'crystal',
+        items: [{ col: 3, relic: 'spring', deep: true }, { col: 7, relic: 'spring', deep: true }] })
+    } finally { overlay.unmount() }
+  })
+
+  it('shares only the confirmed rectangle, automatically updates it and stops on request', async () => {
+    const owner = { host: 'example.org', pubkey: 'a'.repeat(64) }
+    const queue = vi.fn(() => 'selection')
+    const exchange = Object.assign(new EventTarget(), {
+      queue, owner: async () => owner, schedule: vi.fn(), mine: () => [], ready: true, browse: async () => [],
+    }) as unknown as import('../hive/patch-pool.js').PatchExchange
+    const overlay = new SolomonOverlay(() => {}, exchange)
+    overlay.mount()
+    try {
+      const click = (label: string) => [...document.querySelectorAll('button')].find(b => b.textContent === label)!.click()
+      const canvas = document.querySelector<HTMLCanvasElement>('.sol-canvas')!
+      vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 640, 416))
+      const tap = (col: number) => {
+        canvas.dispatchEvent(new MouseEvent('pointerdown', { clientX: col * 32 + 16, clientY: 80 }))
+        window.dispatchEvent(new MouseEvent('pointerup'))
+      }
+      tap(3); tap(7)
+      click('Community')
+      await Promise.resolve()
+      click('Share area')
+      await Promise.resolve()
+      tap(4); tap(3)
+      expect(queue).not.toHaveBeenCalled()
+      click('Publish area')
+      expect(queue).toHaveBeenCalledWith(owner, expect.objectContaining({ width: 2, height: 1, cells: [expect.objectContaining({ col: 0 })] }))
+      tap(4)
+      expect(queue).toHaveBeenLastCalledWith(owner, expect.objectContaining({ cells: [expect.anything(), expect.anything()] }), 'selection')
+      click('Community · Live')
+      click('Stop updating')
+      tap(3)
+      expect(queue).toHaveBeenCalledTimes(2)
+    } finally { overlay.unmount() }
+  })
+
+  it('returns from a trial without overwriting a private draft', () => {
+    const draft = new Designer()
+    draft.level.name = 'Keep this draft'
+    draft.persist()
+    const trial = new SolomonOverlay(() => {}, undefined, { level: emptyLevel('Waystone'), won: vi.fn() })
+    trial.mount()
+    try { expect(trial.engine).toBeTruthy() } finally { trial.unmount() }
+    expect(Designer.restore().level.name).toBe('Keep this draft')
+  })
+
   it('names new creations without colliding', () => {
     expect(uniqueCreationName('My Level', [])).toBe('My Level')
     expect(uniqueCreationName('My Level', ['My Level', 'My Level 2'])).toBe('My Level 3')

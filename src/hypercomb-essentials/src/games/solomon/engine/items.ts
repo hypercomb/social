@@ -8,7 +8,7 @@ import {
   TILE,
 } from './constants.js'
 import { emitEvent } from './events.js'
-import { DIAL_SECONDS } from './rules-constants.js'
+import { DIAL_SECONDS, GEM_SUN_SECONDS, KEY_MOON_SECONDS } from './rules-constants.js'
 import { rectOverlapsCell } from './terrain.js'
 import type { Cell } from '../rooms/room-format.js'
 import type { Item, RoomWorld } from './types.js'
@@ -50,9 +50,19 @@ export function takeItem(world: RoomWorld, it: Item): void {
   it.taken = true
   emitEvent(world, { type: 'pickup', cell: { col: it.col, row: it.row }, kind: it.kind })
   switch (it.kind) {
-    case 'key':           world.doorOpen = true; world.score += ITEM_SCORE.key; break
-    case 'jewel':         world.score += it.value ?? ITEM_SCORE.jewel; break
-    case 'treasure':      world.score += it.value ?? ITEM_SCORE.treasure; break
+    case 'key':
+      world.doorOpen = true
+      world.score += ITEM_SCORE.key
+      if (world.rules.keyMoon && towerRules(world)) world.tower.moon = Math.max(world.tower.moon, KEY_MOON_SECONDS)
+      break
+    case 'jewel':
+      world.score += it.value ?? ITEM_SCORE.jewel
+      if (world.rules.gemSun && towerRules(world)) world.tower.sun = Math.max(world.tower.sun, GEM_SUN_SECONDS)
+      break
+    case 'treasure':
+      world.score += it.value ?? ITEM_SCORE.treasure
+      if (world.rules.purseEmber && it.value !== 0 && towerRules(world)) addAmmo(world, true)
+      break
     case 'bell':          world.score += ITEM_SCORE.bell; freeFairy(world, towerRules(world) ? it : world.level.door); break
     case 'jar':           addAmmo(world, false); world.score += ITEM_SCORE.jar; break
     case 'superjar':      addAmmo(world, true); world.score += ITEM_SCORE.superjar; break

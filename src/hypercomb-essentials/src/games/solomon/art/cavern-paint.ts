@@ -391,7 +391,6 @@ function poolWood(ctx: CanvasRenderingContext2D, x: number, y: number, s: number
 
 function wall(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, col: number, row: number, below: string, above: string, left: string, right: string, wood: boolean, oldTree = false): void {
   if (wood) { wallWood(ctx, x, y, s, col, row, below, above, left, right, oldTree); return }
-  const g = islandHash(col, row, 211), h = islandHash(col, row, 215)
   const face = below !== '#'
   ctx.fillStyle = '#1b1814'
   ctx.fillRect(x, y, s, face ? s * 0.44 : s)
@@ -411,11 +410,11 @@ function wall(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, co
     rock.addColorStop(1, '#2a231d')
     ctx.fillStyle = rock
     ctx.fillRect(x, top, s, s * 0.6)
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)'
-    ctx.fillRect(x, top + s * (0.2 + g * 0.05), s, Math.max(1, s * 0.03))
-    ctx.fillRect(x, top + s * (0.4 + h * 0.04), s, Math.max(1, s * 0.03))
-    ctx.fillRect(x + s * (0.2 + g * 0.5), top, Math.max(1, s * 0.03), s * 0.22)
-    ctx.fillRect(x + s * (0.1 + h * 0.7), top + s * 0.22, Math.max(1, s * 0.03), s * 0.2)
+    // Continuous polished lip over the hewn face.
+    ctx.fillStyle = 'rgba(30, 18, 26, 0.55)'
+    ctx.fillRect(x, top + s * .11, s, Math.max(1, s * .04))
+    ctx.fillStyle = 'rgba(221, 166, 92, 0.5)'
+    ctx.fillRect(x, top + s * .16, s, Math.max(1, s * .025))
     ctx.fillStyle = 'rgba(214, 184, 140, 0.24)'
     ctx.fillRect(x, top, s, Math.max(1, s * 0.035))
   }
@@ -433,7 +432,6 @@ function wall(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, co
  *  canopy top, seen from above, everywhere else — boulders and dense brush
  *  read the same way the Hollow Grove's own boulder ring does. */
 function wallWood(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, col: number, row: number, below: string, above: string, left: string, right: string, oldTree: boolean): void {
-  const g = islandHash(col, row, 211), h = islandHash(col, row, 215)
   const face = below !== '#' && below !== 'T'
   ctx.fillStyle = oldTree ? '#204b23' : '#173a1c'
   ctx.fillRect(x, y, s, face ? s * 0.44 : s)
@@ -450,6 +448,7 @@ function wallWood(ctx: CanvasRenderingContext2D, x: number, y: number, s: number
   }
   if (face) {
     const top = y + s * 0.4
+    const g = islandHash(col, row, 211), h = islandHash(col, row, 215)
     const bark = ctx.createLinearGradient(0, top, 0, y + s)
     bark.addColorStop(0, '#6a4a2c')
     bark.addColorStop(0.55, '#4a3320')

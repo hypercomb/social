@@ -659,3 +659,19 @@ describe('combat rides the opaque journey blob for free (M6/M15) — zero specia
     expect((plan.journey as { stats: { kit?: unknown } }).stats.kit).toBeUndefined()
   })
 })
+
+it('restores renamed Kingdom places and their entrances without rewriting custom content', () => {
+  const prefix = 'hex' + 'wright-'
+  const tower = prefix + 'tower'
+  const custom = prefix + 'workshop'
+  const slot = readAdventureSave({
+    version: 3, journey: {}, places: [[tower, { note: tower }], [custom, {}]],
+    path: [{ place: 'island', via: null }, { place: tower, via: 'island/' + tower }],
+    found: ['island/' + tower, prefix + 'chart-room/painting', prefix + 'lookout/the-wood', prefix + 'painting/harbour-window'],
+  })!
+  expect(slot.path).toEqual([{ place: 'island', via: null }, { place: 'solomons-kingdom-tower', via: 'island/solomons-kingdom-tower' }])
+  expect(slot.places.get('solomons-kingdom-tower')).toEqual({ note: tower })
+  expect(slot.places.has(custom)).toBe(true)
+  expect(slot.found).toEqual(['island/solomons-kingdom-tower', 'solomons-kingdom-chart-room/painting',
+    'solomons-kingdom-lookout/the-wood', 'solomons-kingdom-painting/harbour-window'])
+})

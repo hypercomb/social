@@ -1,13 +1,13 @@
 // games/solomon/solomon.queen.ts
 //
-// The two words that open Hexwright. Both are doors to the one SolomonDrone,
+// The two words that open Solomon's Kingdom. Both are doors to the one SolomonDrone,
 // as the header icon is:
 //
-//   /hexwright            — toggle the game overlay
-//   /hexwright on | off   — open / close explicitly
-//   /hexwright design     — open straight into the level designer
-//   /hexwright tower      — open straight to the Tower's foot
-//   /hexwright look       — open the look view: the game's parts, each drawn live
+//   /solomons-kingdom            — toggle the game overlay
+//   /solomons-kingdom on | off   — open / close explicitly
+//   /solomons-kingdom design     — open straight into the level designer
+//   /solomons-kingdom tower      — open straight to the Tower's foot
+//   /solomons-kingdom look       — open the look view: the game's parts, each drawn live
 //
 //   /solomon …            — the game's first word, kept as it was: on | off | design
 //
@@ -21,7 +21,7 @@ import type { SolomonDrone } from './solomon.drone.js'
 
 const DRONE_KEY = '@diamondcoreprocessor.com/SolomonDrone'
 const SOLOMON_OPTIONS = ['on', 'off', 'design'] as const
-const HEXWRIGHT_OPTIONS = [...SOLOMON_OPTIONS, 'tower', 'look'] as const
+const SOLOMONS_KINGDOM_OPTIONS = [...SOLOMON_OPTIONS, 'tower', 'look'] as const
 
 const get = (key: string) => (window as any).ioc?.get?.(key)
 
@@ -67,20 +67,20 @@ async function runGameWord(args: string, options: readonly string[]): Promise<vo
   log(on ? `${GAME_TITLE} — opened` : `${GAME_TITLE} — closed`, on ? '✦' : '○')
 }
 
-export class HexwrightQueenBee extends QueenBee {
+export class SolomonsKingdomQueenBee extends QueenBee {
   readonly namespace = 'diamondcoreprocessor.com'
-  readonly command = 'hexwright'
+  readonly command = 'solomons-kingdom'
   override description = "Solomon's Kingdom — lay and lift stone to climb the Tower, plus a level designer"
-  override descriptionKey = 'slash.hexwright'
-  override options = [...HEXWRIGHT_OPTIONS]
-  override examples = [{ input: '/hexwright tower', result: 'Opens the Tower run' }]
+  override descriptionKey = 'slash.solomons-kingdom'
+  override options = [...SOLOMONS_KINGDOM_OPTIONS]
+  override examples = [{ input: '/solomons-kingdom tower', result: 'Opens the Tower run' }]
 
   override slashComplete(args: string): readonly string[] {
-    return complete(HEXWRIGHT_OPTIONS, args)
+    return complete(SOLOMONS_KINGDOM_OPTIONS, args)
   }
 
   protected async execute(args: string): Promise<void> {
-    await runGameWord(args, HEXWRIGHT_OPTIONS)
+    await runGameWord(args, SOLOMONS_KINGDOM_OPTIONS)
   }
 }
 

@@ -3,8 +3,8 @@
 // Canvas2D renderer for a room: the stone, the light, everything that moves
 // in it, and the bar along its top.
 //
-//   • BAKE the static layers once (backdrop, per-pixel-lit wall terrain with its
-//     rock-rim teeth) and blit them every frame — the single biggest saving.
+//   • BAKE the static layers once (backdrop, continuous rock
+//     and its exposed ledges) and blit them every frame — the single biggest saving.
 //   • ZERO shadowBlur (a GPU-less-preview killer): every glow is an additive
 //     blit of a cached radial glow sprite (`glowSprite`).
 //   • ONE shared candlelight pulse per frame (slow sine + flutter + a gutter
@@ -24,11 +24,13 @@
 // defensive (`?? fallback`) so partial objects (the designer's markers)
 // never throw.
 
+import { paintBedrock, paintVault } from './vault.js'
+import { paintRelic, roomWeather } from './relics.js'
 import { Engine } from '../engine/engine.js'
 import { FOE_TUNING, TILE } from '../engine/constants.js'
 import { BRICK, CRACKED, EMPTY, WALL, type Cell, type LevelDef } from '../rooms/room-format.js'
 import {
-  C, HUD_H, WALL_S, WALL_SETS, bakeWallTile, brickVariant, glow, sol_hash, sol_hash2, sol_noise, sol_shade, tileHexPath,
+  C, HUD_H, WALL_S, brickVariant, glow, sol_hash, sol_shade, sol_noise, tileHexPath,
   type RoomPalette,
 } from './palette.js'
 import { actor_wren, heroLook } from './hero-sprite.js'
@@ -137,6 +139,7 @@ export class Renderer {
     if (e.doorOpen) this.#doorAnim = Math.min(1, this.#doorAnim + dt * 1.6)
 
     if (this.#backdrop) ctx.drawImage(this.#backdrop, 0, 0)
+    roomWeather(ctx, e.level, time)
     if (isWorldLook(look)) drawTowerAmbience(ctx, look, e.width, e.height, time, pulse)
     bg_motes(ctx, e.width, e.height, time, pulse)
     if (this.#wallLayer) ctx.drawImage(this.#wallLayer, 0, 0, e.width, e.height)
@@ -150,6 +153,17 @@ export class Renderer {
 
     this.#actors(e, time, pulse)
     if (e.level.tower) drawDanger(ctx, e.world, time)
+  }
+
+  /** Continuous terrain under the labyrinth's interactive native plates. */
+  drawHall(ctx: CanvasRenderingContext2D, e: Engine, time: number): void {
+    this.#ensureBakes(e.grid, e.cols, e.rows, levelLookWord(e.level), e.level)
+    if (this.#backdrop) ctx.drawImage(this.#backdrop, 0, 0)
+    roomWeather(ctx, e.level, time)
+    bg_motes(ctx, e.width, e.height, time, this.#pulse)
+    if (this.#wallLayer) ctx.drawImage(this.#wallLayer, 0, 0, e.width, e.height)
+    light_pools(ctx, this.#torches, time, this.#pulse, e.level.door, 0)
+    torch_fixtures(ctx, this.#torches, time)
   }
 
   /** Transparent actor pass for the native Hypercomb square surface. Terrain,
@@ -178,7 +192,8 @@ export class Renderer {
         if (it.hidden) { if (it.secret) fx_secretAura(ctx, it.col, it.row, time); continue }
         if (it.secret && it.reveal > 0) fx_materialize(ctx, it.col, it.row, it.reveal)
       }
-      item_draw(ctx, it.kind, it.col, it.row, time, pulse, it.reveal, false)
+      if (it.relic) paintRelic(ctx, it, time)
+      else item_draw(ctx, it.kind, it.col, it.row, time, pulse, it.reveal, false)
     }
     for (const f of e.fairies) if (!f.taken) item_fairy(ctx, f.x, f.y, time, pulse)
 
@@ -289,6 +304,7 @@ export class Renderer {
     const pulse = this.#pulse
 
     if (this.#backdrop) ctx.drawImage(this.#backdrop, 0, 0)
+    roomWeather(ctx, level, time)
     bg_motes(ctx, w, h, time, pulse)
     if (this.#wallLayer) ctx.drawImage(this.#wallLayer, 0, 0, w, h)
     room_bricks(ctx, level.tiles, level.cols, level.rows, pulse)
@@ -298,7 +314,17 @@ export class Renderer {
 
     for (const m of level.mirrors) prop_mirror(ctx, m.col, m.row, time, pulse, 0, m.kind)
     prop_door(ctx, level.door.col, level.door.row, 0, time, pulse)
-    for (const it of level.items) item_draw(ctx, it.kind, it.col, it.row, time, pulse, 0, !!it.hidden)
+    for (const it of level.items) {
+      if (it.relic) paintRelic(ctx, it, time)
+      else item_draw(ctx, it.kind, it.col, it.row, time, pulse, 0, !!it.hidden)
+      if (it.secret) {
+        ctx.save()
+        ctx.strokeStyle = it.deep ? '#ffc576' : '#a5dbff'; ctx.lineWidth = 1.5
+        ctx.setLineDash([4, 3])
+        ctx.strokeRect(it.col * TILE + 2, it.row * TILE + 2, TILE - 4, TILE - 4)
+        ctx.restore()
+      }
+    }
     for (const en of level.enemies) {
       const kind = en.kind ?? 'goblin'
       // a foe word the shipped tuning does not know is drawn at a goblin's size
@@ -320,8 +346,11 @@ export class Renderer {
     // grid + hover
     ctx.strokeStyle = 'rgba(255,255,255,0.06)'
     ctx.lineWidth = 1
-    for (let c = 0; c <= level.cols; c++) { ctx.beginPath(); ctx.moveTo(c * TILE + .5, 0); ctx.lineTo(c * TILE + .5, h); ctx.stroke() }
-    for (let r = 0; r <= level.rows; r++) { ctx.beginPath(); ctx.moveTo(0, r * TILE + .5); ctx.lineTo(w, r * TILE + .5); ctx.stroke() }
+    ctx.beginPath()
+    for (let r = 0; r < level.rows; r++) for (let c = 0; c < level.cols; c++) {
+      if (level.tiles[r * level.cols + c] === EMPTY) ctx.rect(c * TILE + .5, r * TILE + .5, TILE, TILE)
+    }
+    ctx.stroke()
     if (hover && hover.col >= 0 && hover.row >= 0 && hover.col < level.cols && hover.row < level.rows) {
       ctx.strokeStyle = 'rgba(120,220,255,0.9)'
       ctx.lineWidth = 2
@@ -372,7 +401,7 @@ export class Renderer {
     const n = cols * rows
     const pal = lookPalette(theme)
     // the danger is part of the key: a dark room drops the wall torches
-    const wallKey = `${theme}|${level.tower?.danger ?? ''}`
+    const wallKey = `${cols}x${rows}|${theme}|${level.tower?.danger ?? ''}`
     let dirty = !this.#wallMask || this.#wallMask.length !== n || this.#wallTheme !== wallKey
     if (!dirty) {
       const m = this.#wallMask!
@@ -380,9 +409,11 @@ export class Renderer {
         if ((grid[i] === WALL ? 1 : 0) !== m[i]) { dirty = true; break }
       }
     }
-    const bKey = `${cols}x${rows}:${theme}`
+    const bKey = `${cols}x${rows}:${theme}:${level.name}`
     if (this.#backdropKey !== bKey) {
-      this.#backdrop = bakeBackdrop(cols * TILE, rows * TILE, pal)
+      let seed = 321
+      for (const ch of level.name) seed = Math.imul(seed, 31) + ch.charCodeAt(0)
+      this.#backdrop = bakeBackdrop(cols * TILE, rows * TILE, theme, seed)
       const look = level.tower?.look
       const bx = this.#backdrop.getContext('2d')
       if (bx && isWorldLook(look)) paintTowerBackdrop(bx, cols * TILE, rows * TILE, look)
@@ -421,9 +452,7 @@ export class Renderer {
 
 // ── room bakes ──────────────────────────────────────────────
 
-/** The static backdrop: themed depth gradient, two value-noise vault-arch
- *  ridge silhouettes, a floor-glow band, and a wash of static dust. */
-function bakeBackdrop(w: number, h: number, pal: RoomPalette): HTMLCanvasElement {
+function bakeTowerDepths(w: number, h: number, pal: RoomPalette): HTMLCanvasElement {
   const cv = document.createElement('canvas')
   cv.width = Math.max(1, w); cv.height = Math.max(1, h)
   const x = cv.getContext('2d')!
@@ -461,82 +490,22 @@ function bakeBackdrop(w: number, h: number, pal: RoomPalette): HTMLCanvasElement
   return cv
 }
 
-/** The lit WALL terrain, baked at WALL_S×: ashlar tile variants, then a light
- *  pass (top rim highlights, dark undersides, soft drop shadows into the open
- *  cells) and the organic cavern-rim teeth. */
+function bakeBackdrop(w: number, h: number, theme: string, seed: number): HTMLCanvasElement {
+  if (theme.startsWith('tower:')) return bakeTowerDepths(w, h, lookPalette(theme))
+  const cv = document.createElement('canvas')
+  cv.width = Math.max(1, w); cv.height = Math.max(1, h)
+  paintVault(cv.getContext('2d')!, w, h, theme, seed)
+  return cv
+}
+
 function bakeWallLayer(mask: Uint8Array, cols: number, rows: number, pal: RoomPalette, theme: string): HTMLCanvasElement {
   const cv = document.createElement('canvas')
   cv.width = Math.max(1, cols * TILE * WALL_S)
   cv.height = Math.max(1, rows * TILE * WALL_S)
   const x = cv.getContext('2d')!
   x.scale(WALL_S, WALL_S)
-  let variants = WALL_SETS.get(theme)
-  if (!variants) {
-    variants = [bakeWallTile(0, pal), bakeWallTile(1, pal), bakeWallTile(2, pal)]
-    WALL_SETS.set(theme, variants)
-  }
-  const at = (c: number, r: number) => (c < 0 || c >= cols || r < 0 || r >= rows) ? 1 : mask[r * cols + c]
-
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (!at(c, r)) continue
-      const v = variants[(sol_hash2(c, r) * 3) | 0] ?? variants[0]
-      x.drawImage(v, c * TILE, r * TILE, TILE, TILE)
-    }
-  }
-
-  // light pass — top-lit bias in the theme's light
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (!at(c, r)) continue
-      const px = c * TILE, py = r * TILE
-      if (!at(c, r - 1)) {   // open above → rim highlight
-        const g = x.createLinearGradient(0, py, 0, py + 5)
-        g.addColorStop(0, pal.rim); g.addColorStop(1, 'rgba(0,0,0,0)')
-        x.fillStyle = g; x.fillRect(px, py, TILE, 5)
-      }
-      if (!at(c, r + 1)) {   // open below → dark underside + soft shadow into the room
-        x.fillStyle = 'rgba(0,0,0,0.32)'; x.fillRect(px, py + TILE - 3, TILE, 3)
-        const g = x.createLinearGradient(0, py + TILE, 0, py + TILE + 9)
-        g.addColorStop(0, 'rgba(0,0,0,0.30)'); g.addColorStop(1, 'rgba(0,0,0,0)')
-        x.fillStyle = g; x.fillRect(px, py + TILE, TILE, 9)
-      }
-      if (!at(c - 1, r)) { x.globalAlpha = 0.25; x.fillStyle = pal.rim; x.fillRect(px, py, 2, TILE); x.globalAlpha = 1 }
-      if (!at(c + 1, r)) { x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(px + TILE - 2, py, 2, TILE) }
-    }
-  }
-
-  // organic rock teeth on every rock↔open edge (baked — was per-frame before)
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (!at(c, r)) continue
-      const px = c * TILE, py = r * TILE
-      const rnd = sol_noise(((c + 1) * 73856093) ^ ((r + 1) * 19349663))
-      if (!at(c, r + 1)) teeth(x, px, py + TILE, TILE, true, 1, rnd, pal)
-      if (!at(c, r - 1)) teeth(x, px, py, TILE, true, -1, rnd, pal)
-      if (!at(c - 1, r)) teeth(x, py, px, TILE, false, -1, rnd, pal)
-      if (!at(c + 1, r)) teeth(x, py, px + TILE, TILE, false, 1, rnd, pal)
-    }
-  }
+  paintBedrock(x, mask, cols, rows, pal, theme)
   return cv
-}
-
-function teeth(x: CanvasRenderingContext2D, a: number, edge: number, span: number, horiz: boolean, dir: number, rnd: () => number, pal: RoomPalette): void {
-  for (let i = 0; i < 2; i++) {
-    const p = a + (i + 0.2 + rnd() * 0.5) * (span / 2)
-    const length = TILE * (horiz ? 0.16 + rnd() * 0.22 : 0.1 + rnd() * 0.14)
-    const half = 2 + rnd() * 2.4
-    x.fillStyle = pal.rockDark
-    x.beginPath()
-    if (horiz) { x.moveTo(p - half, edge); x.lineTo(p + half, edge); x.lineTo(p, edge + dir * length) }
-    else { x.moveTo(edge, p - half); x.lineTo(edge, p + half); x.lineTo(edge + dir * length, p) }
-    x.closePath(); x.fill()
-    x.fillStyle = pal.toothLite
-    x.beginPath()
-    if (horiz) { x.moveTo(p - half, edge); x.lineTo(p - half + 1.5, edge); x.lineTo(p, edge + dir * length * 0.6) }
-    else { x.moveTo(edge, p - half); x.lineTo(edge, p - half + 1.5); x.lineTo(edge + dir * length * 0.6, p) }
-    x.closePath(); x.fill()
-  }
 }
 
 /** Sparse deterministic torch mounts on WALL faces beside open cells — keyed to
@@ -544,6 +513,13 @@ function teeth(x: CanvasRenderingContext2D, a: number, edge: number, span: numbe
 function findTorches(mask: Uint8Array, cols: number, rows: number): Torch[] {
   const at = (c: number, r: number) => (c < 0 || c >= cols || r < 0 || r >= rows) ? 1 : mask[r * cols + c]
   const out: Torch[] = []
+  for (const dir of [1, -1]) {
+    const c = dir > 0 ? 0 : cols - 1
+    const r = Math.floor(rows * .42)
+    if (at(c, r) && !at(c + dir, r)) out.push({
+      x: (dir > 0 ? 1.12 : cols - 1.12) * TILE, y: (r + .35) * TILE, dir,
+    })
+  }
   for (let r = 2; r < rows - 2; r++) {
     for (let c = 1; c < cols - 1; c++) {
       if (!at(c, r)) continue
@@ -665,7 +641,7 @@ export function drawRoomThumb(ctx: CanvasRenderingContext2D, level: LevelDef, si
       if (t === EMPTY) continue
       const x = ox + c * cell, y = oy + r * cell
       if (t === WALL) {
-        ctx.fillStyle = (c + r) % 2 ? pal.rock : sol_shade(pal.rock, 0.06)
+        ctx.fillStyle = pal.rock
         ctx.fillRect(x, y, cell + 0.5, cell + 0.5)
         if (r === 0 || at(c, r - 1) !== WALL) { ctx.fillStyle = pal.rockLite; ctx.fillRect(x, y, cell + 0.5, Math.max(1, cell * 0.2)) }
       } else {

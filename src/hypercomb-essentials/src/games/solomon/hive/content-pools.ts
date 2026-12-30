@@ -29,7 +29,7 @@ import {
   type FoeMember, type ItemMember, type TowerWorldMember, type TuneMember,
 } from '../parts/content-members.js'
 import { FOE_MEANING, ITEM_MEANING, MEMBER_LIMITS, TOWER_ROOM_MEANING, TOWER_WORLD_MEANING, TUNE_MEANING } from '../parts/content-words.js'
-import { hexwrightParts, type HexwrightPartsRegistry } from '../parts/parts-registry.js'
+import { solomonsKingdomParts, type SolomonsKingdomPartsRegistry } from '../parts/parts-registry.js'
 import { NOTHING_OFF, type PartsSwitch } from '../parts/parts-switch.js'
 import { checkRoute } from '../rooms/route-check.js'
 import type { AdmittedSet } from '../rooms/tower-draw.js'
@@ -40,14 +40,14 @@ import { readTune } from '../sound/tune-member.js'
 export type Admitted = AdmittedSet
 
 /** Where a member came from, as the look view says it. */
-export type HexwrightStanding = 'built-in' | 'pack' | 'own' | 'offered'
+export type SolomonsKingdomStanding = 'built-in' | 'pack' | 'own' | 'offered'
 
 /** One member that read, on or off. */
-export interface HexwrightMemberRow {
+export interface SolomonsKingdomMemberRow {
   readonly meaning: string
   readonly sig: string
   readonly id: string
-  readonly standing: HexwrightStanding
+  readonly standing: SolomonsKingdomStanding
   /** The supplier that handed it over, for a built-in or pack member. */
   readonly supplier: string | null
   /** Every host that offered it. */
@@ -56,26 +56,26 @@ export interface HexwrightMemberRow {
 }
 
 /** One member refused whole, and why. */
-export interface HexwrightRefusalRow {
+export interface SolomonsKingdomRefusalRow {
   readonly meaning: string
   readonly sig: string
-  readonly standing: HexwrightStanding
+  readonly standing: SolomonsKingdomStanding
   readonly supplier: string | null
   readonly host: string | null
   readonly code: string
 }
 
-export interface HexwrightContentState {
+export interface SolomonsKingdomContentState {
   readonly admitted: Admitted
   readonly foes: readonly { readonly sig: string; readonly foe: FoeMember }[]
   readonly tunes: readonly { readonly sig: string; readonly tune: TuneMember }[]
   /** Every member that read, family by family in admission order, each by signature. */
-  readonly rows: readonly HexwrightMemberRow[]
-  readonly refused: readonly HexwrightRefusalRow[]
+  readonly rows: readonly SolomonsKingdomMemberRow[]
+  readonly refused: readonly SolomonsKingdomRefusalRow[]
   readonly network: 'none' | 'partial' | 'done'
 }
 
-export interface HexwrightContentOptions {
+export interface SolomonsKingdomContentOptions {
   /** The hosts to read; the hive's own shelf when left out. */
   readonly zones?: () => Promise<readonly string[]>
   /** How hosts are read; the live reads when left out. */
@@ -101,7 +101,7 @@ const ROUTE_ATTEMPTS_PER_WORLD = 32
 const STORE_KEY = '@hypercomb.social/Store'
 
 const EMPTY_ADMITTED: Admitted = Object.freeze({ worlds: Object.freeze([]), rooms: Object.freeze([]), items: Object.freeze([]) })
-const EMPTY_STATE: HexwrightContentState = Object.freeze({
+const EMPTY_STATE: SolomonsKingdomContentState = Object.freeze({
   admitted: EMPTY_ADMITTED, foes: Object.freeze([]), tunes: Object.freeze([]), rows: Object.freeze([]), refused: Object.freeze([]), network: 'none',
 })
 
@@ -125,19 +125,19 @@ type Answers = {
 }
 
 /** Dispatches 'change' when what is admitted changes, or when a supplier or switch did and the next start reads again. */
-export class HexwrightContent extends EventTarget {
-  readonly #registry: HexwrightPartsRegistry
+export class SolomonsKingdomContent extends EventTarget {
+  readonly #registry: SolomonsKingdomPartsRegistry
   readonly #parts: PartsSwitch
-  readonly #options: HexwrightContentOptions
+  readonly #options: SolomonsKingdomContentOptions
   /** Every member text admitted this session, by signature: what `hold` keeps. */
   readonly #texts = new Map<string, string>()
   /** Offered rooms whose routes were replayed, by text. */
   readonly #proven = new Map<string, boolean>()
-  #run: { readonly first: Promise<HexwrightContentState>; readonly full: Promise<HexwrightContentState> } | null = null
-  #state: HexwrightContentState = EMPTY_STATE
+  #run: { readonly first: Promise<SolomonsKingdomContentState>; readonly full: Promise<SolomonsKingdomContentState> } | null = null
+  #state: SolomonsKingdomContentState = EMPTY_STATE
   readonly #stale = (): void => { this.#run = null; this.dispatchEvent(new CustomEvent('change')) }
 
-  constructor(registry: HexwrightPartsRegistry = hexwrightParts, parts: PartsSwitch = NOTHING_OFF, options: HexwrightContentOptions = {}) {
+  constructor(registry: SolomonsKingdomPartsRegistry = solomonsKingdomParts, parts: PartsSwitch = NOTHING_OFF, options: SolomonsKingdomContentOptions = {}) {
     super()
     this.#registry = registry
     this.#parts = parts
@@ -146,10 +146,10 @@ export class HexwrightContent extends EventTarget {
     parts.addEventListener('change', this.#stale)
   }
 
-  get registry(): HexwrightPartsRegistry { return this.#registry }
+  get registry(): SolomonsKingdomPartsRegistry { return this.#registry }
   get parts(): PartsSwitch { return this.#parts }
   /** The last answer that landed: empty until the first does. */
-  get state(): HexwrightContentState { return this.#state }
+  get state(): SolomonsKingdomContentState { return this.#state }
 
   /** Gathers once: `first` from this hive alone, `full` once the hosts have answered. */
   start(): { readonly first: Promise<Admitted>; readonly full: Promise<Admitted> } {
@@ -158,7 +158,7 @@ export class HexwrightContent extends EventTarget {
   }
 
   /** As `start`, with everything the look view shows. The same gather until a supplier or switch changes. */
-  gather(): { readonly first: Promise<HexwrightContentState>; readonly full: Promise<HexwrightContentState> } {
+  gather(): { readonly first: Promise<SolomonsKingdomContentState>; readonly full: Promise<SolomonsKingdomContentState> } {
     if (this.#run) return this.#run
     const run = this.#gather()
     this.#run = run
@@ -208,7 +208,7 @@ export class HexwrightContent extends EventTarget {
     this.#parts.removeEventListener('change', this.#stale)
   }
 
-  #gather(): { first: Promise<HexwrightContentState>; full: Promise<HexwrightContentState> } {
+  #gather(): { first: Promise<SolomonsKingdomContentState>; full: Promise<SolomonsKingdomContentState> } {
     const shipped = this.#shipped()
     const off = new Map(ADMISSION_ORDER.map(meaning => [meaning, this.#parts.off(meaning)] as const))
     const first = shipped.then(supplied => this.#admit(supplied, off, null))
@@ -220,14 +220,14 @@ export class HexwrightContent extends EventTarget {
   }
 
   /** Every supplier's texts, signed, each kept from the first supplier that handed it over. */
-  async #shipped(): Promise<{ readonly texts: readonly Shipped[]; readonly refused: readonly HexwrightRefusalRow[] }> {
+  async #shipped(): Promise<{ readonly texts: readonly Shipped[]; readonly refused: readonly SolomonsKingdomRefusalRow[] }> {
     // The built-in supplier first: its copy wins when two suppliers hand over the same text.
     // Then by name, so which pack a shared text is shown under never depends on the order they were added in.
     const suppliers = [...this.#registry.suppliers()].sort((a, b) =>
       Number(b.standing === 'built-in') - Number(a.standing === 'built-in') || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     const loaded = await Promise.all(suppliers.map(supplier => supplier.load().catch(() => [] as readonly string[])))
     const texts: Shipped[] = []
-    const refused: HexwrightRefusalRow[] = []
+    const refused: SolomonsKingdomRefusalRow[] = []
     const seen = new Set<string>()
     for (const [at, supplier] of suppliers.entries()) {
       const builtIn = supplier.standing === 'built-in'
@@ -243,7 +243,7 @@ export class HexwrightContent extends EventTarget {
     const kept: Shipped[] = []
     for (const one of texts) {
       const meaning = memberMeaningOf(one.text) ?? ''
-      const standing: HexwrightStanding = one.builtIn ? 'built-in' : 'pack'
+      const standing: SolomonsKingdomStanding = one.builtIn ? 'built-in' : 'pack'
       if (!(ADMISSION_ORDER as readonly string[]).includes(meaning)) {
         refused.push({ meaning, sig: one.sig, standing, supplier: one.supplier, host: null, code: 'wrong-key' })
         continue
@@ -258,10 +258,10 @@ export class HexwrightContent extends EventTarget {
   }
 
   async #admit(
-    supplied: { readonly texts: readonly Shipped[]; readonly refused: readonly HexwrightRefusalRow[] },
+    supplied: { readonly texts: readonly Shipped[]; readonly refused: readonly SolomonsKingdomRefusalRow[] },
     off: ReadonlyMap<string, ReadonlySet<string>>,
     hosts: { readonly zones: readonly string[]; readonly io: OfferedReadIo } | null,
-  ): Promise<HexwrightContentState> {
+  ): Promise<SolomonsKingdomContentState> {
     const bySupplier = new Map(supplied.texts.map(one => [one.sig, one] as const))
     const gather = async <T>(family: ContentFamily<T>): Promise<ContentAnswer<T>> => {
       const run = gatherContent(family, {
@@ -285,10 +285,10 @@ export class HexwrightContent extends EventTarget {
     const rooms = await gather(this.#roomFamily(lookup))
     const answers: Answers = { foes, items, tunes, worlds, rooms }
 
-    const standingOf = (sig: string, source: ContentSource): HexwrightStanding =>
+    const standingOf = (sig: string, source: ContentSource): SolomonsKingdomStanding =>
       source === 'shipped' ? (bySupplier.get(sig)?.builtIn ? 'built-in' : 'pack') : source
-    const rows: HexwrightMemberRow[] = []
-    const refused: HexwrightRefusalRow[] = [...supplied.refused]
+    const rows: SolomonsKingdomMemberRow[] = []
+    const refused: SolomonsKingdomRefusalRow[] = [...supplied.refused]
     for (const answer of [answers.foes, answers.items, answers.tunes, answers.worlds, answers.rooms] as readonly ContentAnswer<{ id: string }>[]) {
       for (const [list, on] of [[answer.members, true], [answer.off, false]] as const) {
         for (const member of list) {

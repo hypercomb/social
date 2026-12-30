@@ -100,7 +100,7 @@ export const ITEM_LOOK_WORDS: ReadonlySet<string> = new Set<string>([
   ...ITEM_KINDS,
   'stand', 'ward', 'sickle', 'ember', 'sling', 'hold',
   'glint-purse', 'glint', 'wand', 'ember-shot', 'masons-thimble', 'plumb-bob', 'hazel-fork', 'unsinged-glove',
-  'slow-wick', 'key-whistle', 'ward-stone', 'damp-wick', 'copper-trowel', 'seed-tin', 'twine-ball', 'glazed-cup',
+  'slow-wick', 'moon-bow', 'sun-prism', 'coal-acorn', 'key-whistle', 'ward-stone', 'damp-wick', 'copper-trowel', 'seed-tin', 'twine-ball', 'glazed-cup',
   'kiln-cone', 'potters-rib', 'sea-glass', 'cork-float', 'whelk-horn', 'brass-cog', 'winding-crank',
   'jewellers-loupe', 'wick-spool', 'brass-snuffer', 'flint-striker',
   'offer-life', 'spare-candle', 'offer-embers', 'ember-jar', 'brimming-jar', 'offer-wax-drop', 'wax-drop', 'half-drop',

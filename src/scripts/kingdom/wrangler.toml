@@ -1,0 +1,25 @@
+name = "solomons-kingdom-jwize"
+main = "worker.mjs"
+compatibility_date = "2026-05-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "solomons-kingdom.jwize.com/*", zone_name = "jwize.com" }]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "none"
+run_worker_first = true
+
+[[durable_objects.bindings]]
+name = "HIVE"
+class_name = "KingdomHive"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["KingdomHive"]
+
+[[ratelimits]]
+name = "EDITS"
+namespace_id = "86324"
+simple = {limit = 30, period = 60}

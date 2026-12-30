@@ -388,7 +388,7 @@ describe('the shared sequencer stays generic', () => {
   it('names no game, place or hero of any one game', () => {
     const here = dirname(fileURLToPath(import.meta.url))
     const text = readFileSync(join(here, 'music.ts'), 'utf8')
-    expect(text).not.toMatch(/solomon|hexwright|wren|tower|bubble|keeper|candle|glint/i)
+    expect(text).not.toMatch(/solomon|solomons-kingdom|wren|tower|bubble|keeper|candle|glint/i)
     expect(text).not.toMatch(/from '\.\.\//)
   })
 })

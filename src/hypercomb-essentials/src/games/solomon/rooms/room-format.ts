@@ -50,7 +50,17 @@ export type ItemKind =
 // (the brick forms as normal) and only BREAKING that brick uncovers the item.
 // `gives`/`needs` are the Hush's own fields: a stele/chest `gives` a CombatSkillId
 // on E; a barrier `needs` one to open.
+/** Room-local treasures. The pickup's taken flag is also its saved power. */
+export const RELICS = {
+  spring: { name: 'Fern Boots', hint: 'Jump higher from wright-stone.', glyph: '↟', color: '#80f3af' },
+  bridge: { name: 'Twin Shuttle', hint: 'Duck and lay a stone to weave a second one.', glyph: '⇆', color: '#8cdcff' },
+  lantern: { name: 'Amber Lens', hint: 'One wand cast uncovers even a deep secret.', glyph: '◈', color: '#ffc762' },
+} as const
+export type Relic = keyof typeof RELICS
+export const RELIC_IDS = Object.keys(RELICS) as Relic[]
+
 export interface ItemSpawn extends Cell {
+  relic?: Relic
   kind: ItemKind; hidden?: boolean; secret?: boolean; deep?: boolean; value?: number
   gives?: CombatSkillId; needs?: CombatSkillId
 }
@@ -98,7 +108,7 @@ export const GLYPH_WORDS = ['root-bud', 'crumble', 'sconce', 'draught', 'vault-d
   'trader', 'plinth', 'lectern', 'exit', 'boss', 'key-spawn', 'stand', 'foe'] as const
 export const ROOM_ROLES = ['opener', 'showcase', 'pool', 'boss', 'landing', 'vault'] as const
 export const OFFER_EFFECTS = ['life', 'embers', 'wax-drop', 'ward', 'key-finder', 'slow-sand', 'chime'] as const
-export const CHARM_EFFECTS = ['ember-start', 'drop-short', 'dowse-wide', 'ward-once', 'candle-slow'] as const
+export const CHARM_EFFECTS = ['ember-start', 'drop-short', 'dowse-wide', 'ward-once', 'candle-slow', 'key-moon', 'gem-sun', 'purse-ember'] as const
 export const SKILL_COUNTERS = ['crush', 'drop', 'deep', 'clean', 'wick'] as const
 export type DangerWord = typeof DANGER_WORDS[number]
 export type BossWord = typeof BOSS_WORDS[number]
@@ -287,6 +297,8 @@ export function sanitizeLevel(raw: unknown): LevelDef | null {
       const kind = (raw as ItemSpawn)?.kind
       if (!ITEM_KINDS.has(kind)) return null
       const value = (raw as ItemSpawn).value
+      const relic = (raw as ItemSpawn).relic
+      if (relic !== undefined && (kind !== 'treasure' || !RELIC_IDS.includes(relic))) return null
       const secret = !!(raw as ItemSpawn).secret
       // The Hush's own fields (§5.3): a stele/chest without a real `gives`, or
       // a barrier without a real `needs`, is meaningless content — refuse the
@@ -297,7 +309,7 @@ export function sanitizeLevel(raw: unknown): LevelDef | null {
       const needs = (raw as ItemSpawn).needs
       if (kind === 'barrier' && !COMBAT_SKILLS.includes(needs as CombatSkillId)) return null
       items.push({
-        col: c.col, row: c.row, kind,
+        col: c.col, row: c.row, kind, ...(relic ? { relic } : {}),
         hidden: !!(raw as ItemSpawn).hidden || secret,   // a secret is always hidden too
         secret: secret || undefined,
         deep: (secret && !!(raw as ItemSpawn).deep) || undefined,  // deep only means anything on a secret

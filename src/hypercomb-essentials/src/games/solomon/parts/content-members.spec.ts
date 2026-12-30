@@ -113,7 +113,7 @@ describe('refusing a member whole', () => {
     // the first line
     ['a later version', swap(FOE, 'solomon:foe 1', 'solomon:foe 2'), 'wrong-key@1'],
     ['a room', swap(FOE, 'solomon:foe 1', 'solomon:tower-room 1'), 'wrong-key@1'],
-    ['another scope', swap(FOE, 'solomon:foe 1', 'hexwright:foe 1'), 'wrong-key@1'],
+    ['another scope', swap(FOE, 'solomon:foe 1', 'solomons-kingdom:foe 1'), 'wrong-key@1'],
     ['no meaning', swap(FOE, 'solomon:foe 1', 'a foe'), 'wrong-key@1'],
     ['over its limit', swap(FOE, 'note A small green walker.', `note ${'a'.repeat(3000)}`), 'too-large@1'],
     // the lines themselves

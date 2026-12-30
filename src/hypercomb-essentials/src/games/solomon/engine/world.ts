@@ -245,6 +245,7 @@ export function definitionKey(level: LevelDef): string {
   // the key it always had, and so does every old save of it.
   const combat = level.items.filter(i => i.gives || i.needs).map(i => [i.col, i.row, i.gives ?? null, i.needs ?? null])
   if (combat.length) parts.push(combat)
+  if (level.items.some(i => i.relic)) parts.push(['relics', ...level.items.map(i => i.relic ?? null)])
   // A Tower room's words, appended only when present: every legacy key stays.
   const value = JSON.stringify(parts) + (level.tower ? `|tower:${canonicalJson(level.tower)}` : '')
   let hash = FNV_OFFSET

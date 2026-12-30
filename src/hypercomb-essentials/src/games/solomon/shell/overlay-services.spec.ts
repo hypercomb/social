@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RoomDef } from '../rooms/labyrinth-rooms.js'
 import type { LoadedTileRoom } from '../hive/tile-surface.js'
 import { SAVE_SLOTS_KEY } from '../hive/save-slots.js'
-import { HEXWRIGHT_CATALOG_KEY } from '../identity.js'
+import { SOLOMONS_KINGDOM_CATALOG_KEY } from '../identity.js'
 import type { GameCatalog } from '../hive/catalog.js'
 import { BUILT_IN_TUNES } from '../sound/tunes.js'
 import { readTune, readTuneMember, tuneFor } from '../sound/tune-member.js'
@@ -83,7 +83,7 @@ function mount(): SolomonLabyrinthOverlay {
   return opened
 }
 async function climbTo(opened: SolomonLabyrinthOverlay): Promise<Services> {
-  opened.goTo('hexwright-tower')
+  opened.goTo('solomons-kingdom-tower')
   await settle()
   frame()
   await settle()
@@ -113,7 +113,7 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { pendingFrames.set(++nextFrame, callback); return nextFrame })
   vi.stubGlobal('cancelAnimationFrame', (id: number) => pendingFrames.delete(id))
   vi.stubGlobal('ioc', {
-    get: (key: string) => (key === HEXWRIGHT_CATALOG_KEY ? { hold: (catalog: GameCatalog | null) => { held.push(catalog) } } : undefined),
+    get: (key: string) => (key === SOLOMONS_KINGDOM_CATALOG_KEY ? { hold: (catalog: GameCatalog | null) => { held.push(catalog) } } : undefined),
   })
 })
 

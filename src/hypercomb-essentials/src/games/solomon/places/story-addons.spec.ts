@@ -194,10 +194,10 @@ describe('seating a story add-on', () => {
   })
 
   it('refuses a story that seats the built-in Tower, whole, behind any free entrance', () => {
-    refusesBuiltInSeats('hexwright-tower', ['island/cliff-plot', 'island/lakeside-plot', 'island/tidewater-plot'])
+    refusesBuiltInSeats('solomons-kingdom-tower', ['island/cliff-plot', 'island/lakeside-plot', 'island/tidewater-plot'])
   })
 
-  it('installs an add-on whose places are named tower, chart-room and the-lookout: every built-in Hexwright place is named hexwright-', () => {
+  it('installs an add-on whose places are named tower, chart-room and the-lookout: every built-in Solomon\'s Kingdom place is named solomons-kingdom-', () => {
     const story = readStoryBundle(bundle({
       id: 'plain-names', chambers: [chamber('tower'), chamber('chart-room'), chamber('the-lookout')],
       seats: [
@@ -208,7 +208,7 @@ describe('seating a story add-on', () => {
     }))!
     expect(installStory(story)).toMatchObject({ ok: true, places: ['tower', 'chart-room', 'the-lookout'], seats: 3 })
     expect(PLACES.get('tower')?.kind).toBe('chamber')
-    expect(PLACES.get('hexwright-tower')?.kind).toBe('tower')
+    expect(PLACES.get('solomons-kingdom-tower')?.kind).toBe('tower')
   })
 
   // Last in the file: the scene it adds is reached by no story, so any later

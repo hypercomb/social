@@ -10,7 +10,7 @@
 import type { Engine } from '../engine/engine.js'
 import type { LabyrinthJourney } from '../places/labyrinth-journey.js'
 import { towerWallet, type TowerRunDoc } from '../places/tower-run.js'
-import type { HexwrightOptions } from '../hive/options-doc.js'
+import type { SolomonsKingdomOptions } from '../hive/options-doc.js'
 import { partLook } from '../hive/catalog.js'
 import type { PartsSwitch } from '../parts/parts-switch.js'
 import type { HeldBox } from '../art/hud.js'
@@ -46,7 +46,7 @@ const item = (id: string, source: HeldItem['source'], extra: Partial<HeldItem> =
  *  and in chambers); `journey` carries the kit between rooms; `run` is the
  *  climb when there is one. Charms show their switch from `options`. */
 export function heldItems(
-  engine: Engine | null, journey: LabyrinthJourney | null, run: TowerRunDoc | null, options: HexwrightOptions, _parts: PartsSwitch,
+  engine: Engine | null, journey: LabyrinthJourney | null, run: TowerRunDoc | null, options: SolomonsKingdomOptions, _parts: PartsSwitch,
 ): HeldItem[] {
   const items: HeldItem[] = []
   const climb = run?.active ? run : null

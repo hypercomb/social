@@ -24,4 +24,7 @@ export const TOWER_COMMON_ROWS: readonly string[] = [
   'solomon:item 1\nid charm-hazel-fork\nname Hazel Fork\nnote The dowsing hum reaches a cell further.\nlook hazel-fork\ncharm dowse-wide deep 3\nend\n',
   'solomon:item 1\nid charm-glove\nname Unsinged Glove\nnote The first hit in each room is turned aside.\nlook unsinged-glove\ncharm ward-once clean 5\nend\n',
   'solomon:item 1\nid charm-slow-wick\nname Slow Wick\nnote The candle burns a little slower.\nlook slow-wick\ncharm candle-slow wick 6\nend\n',
+  'solomon:item 1\nid charm-moon-bow\nname Moon Bow\nnote Taking the key slows foes for four seconds.\nlook moon-bow\ncharm key-moon clean 2\nend\n',
+  'solomon:item 1\nid charm-sun-prism\nname Sun Prism\nnote Each Hex gem stops the candle for three seconds.\nlook sun-prism\ncharm gem-sun wick 3\nend\n',
+  'solomon:item 1\nid charm-coal-acorn\nname Coal Acorn\nnote Each Purse adds a brimming ember if you have space.\nlook coal-acorn\ncharm purse-ember deep 1\nend\n',
 ]

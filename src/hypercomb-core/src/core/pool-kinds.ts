@@ -278,8 +278,9 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   ['patterns:palette', 'document'],
   ['arkanoid:levels', 'document'],
   ['solomon:levels', 'document'],
-  // Hexwright: the Tower's content families are sets of member texts; the
+  // Solomon's Kingdom: the Tower's content families are sets of member texts; the
   // climb, the best climb, the keepsakes and the options are documents.
+  ['solomon:patch', 'set'],
   ['solomon:tower-world', 'set'],
   ['solomon:tower-room', 'set'],
   ['solomon:foe', 'set'],

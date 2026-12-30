@@ -416,6 +416,44 @@ export async function publishOfferedPool(
   }
 }
 
+/** An unreadable index must never become an empty pool during an edit. */
+export async function freshOfferedHead(host: string, pubkey: string, meaning: string): Promise<string | null> {
+  const read = await fetchHiveIndex(host, pubkey, undefined, { fresh: true })
+  if (!read.ok) {
+    if (read.reason === 'http' && read.status === 404) return null
+    throw new Error('Could not verify the current hive index.')
+  }
+  return read.manifest.roots[offeredRootKey(meaning)] ?? null
+}
+
+/** Read all pages before changing one member. Leave existing member atoms
+ * on the host and upload only new members and list pages. Recheck the
+ * publisher and head before committing an edit after an asynchronous upload. */
+export async function editOfferedPool(
+  host: string, meaning: string, remove: readonly string[], add: readonly string[],
+  head: () => Promise<string | null>, deps: OfferedPublishDeps, io: OfferedReadIo,
+): Promise<OfferedPublishResult> {
+  const before = await head()
+  const held = before === null ? [] : await listOrder(before, meaning, async sig =>
+    await deps.bytesOf(sig).catch(() => null) ?? await io.atom?.(host, sig, LIST_MAX_BYTES) ?? null)
+  if (before !== null && !held.length) return { ok: false, reason: 'Could not verify every page of the current pool.' }
+  const removed = new Set(remove)
+  const members = [...new Set([...held.filter(sig => !removed.has(sig)), ...add])]
+  if (held.length === members.length && held.every((sig, index) => members[index] === sig))
+    return { ok: true, host, meaning, count: members.length }
+  const unchanged = new Set(held)
+  const conflict = { ok: false, reason: 'The hive changed during publishing. Retrying.' }
+  return publishOfferedPool(host, meaning, members, { deps: {
+    put: bytes => deps.put(bytes),
+    bytesOf: sig => deps.bytesOf(sig),
+    publish: async (zone, sigs, bytesOf) => await head() === before
+      ? deps.publish(zone, sigs.filter(sig => !unchanged.has(sig)), bytesOf)
+      : { ok: false, error: conflict.reason },
+    stamp: async (zone, key, sig) => await head() === before ? deps.stamp(zone, key, sig) : conflict,
+    clear: async (zone, key) => await head() === before ? deps.clear(zone, key) : conflict,
+  } })
+}
+
 // ── gathering ───────────────────────────────────────────────────────────────
 
 /** One member a host offered: where, under whose key, and its verified bytes. */
@@ -516,13 +554,16 @@ const liveAtom = async (host: string, sig: string, limit: number): Promise<Uint8
   return null
 }
 
-const liveOwn = async (): Promise<{ host: string; pubkey: string } | null> => {
+/** Only an explicit publishing action may request a new identity. */
+export const offeredPublisher = async (known = true): Promise<{ host: string; pubkey: string } | null> => {
   // The public host when one is named, else the home domain the hosts window names.
   const sync = get<PublishSync>(HOST_SYNC_KEY)
   const host = zoneDoor(sync?.publicHostDomain?.() || sync?.ownHostDomain?.() || '')
-  const pubkey = host ? await publisherKeyHex({ known: true }).catch(() => '') : ''
+  const pubkey = host ? await publisherKeyHex({ known }).catch(() => '') : ''
   return host && SIG.test(pubkey) ? { host, pubkey } : null
 }
+
+const liveOwn = () => offeredPublisher()
 
 /** The live read functions, every one present: what a caller wraps (to read a
  *  ledger or an index once across many meanings) and hands back as `io`. */

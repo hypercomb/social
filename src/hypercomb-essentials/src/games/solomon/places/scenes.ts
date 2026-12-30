@@ -11,7 +11,7 @@ import type { SceneDefinition } from './scene-format.js'
 
 /** The view from the top of the Spine Stair, painted at dusk. */
 export const LOOKOUT_SCENE: SceneDefinition = {
-  version: 1, kind: 'scene', id: 'hexwright-lookout',
+  version: 1, kind: 'scene', id: 'solomons-kingdom-lookout',
   name: 'The view from the Spine', subtitle: 'Wind, snow and the whole island below',
   picture: { paint: 'vista', seed: 4127 }, light: 'dusk', aspect: 1.6,
   spots: [
@@ -34,7 +34,7 @@ export const LOOKOUT_SCENE: SceneDefinition = {
  *  on the chart but is not a spot: its mark sits too close to Wayfarer
  *  Cavern for both to keep a 24 px touch target on a phone. */
 export const CHART_ROOM_SCENE: SceneDefinition = {
-  version: 1, kind: 'scene', id: 'hexwright-chart-room',
+  version: 1, kind: 'scene', id: 'solomons-kingdom-chart-room',
   name: 'The chart room', subtitle: 'A table, a candle and all of Hexmere on paper',
   picture: { paint: 'chart', seed: 77 }, light: 'night', aspect: 1.6,
   spots: [
@@ -51,7 +51,7 @@ export const CHART_ROOM_SCENE: SceneDefinition = {
 
 /** The framed picture in the chart room: the Saltmere light on its rocks at night. */
 export const PAINTING_SCENE: SceneDefinition = {
-  version: 1, kind: 'scene', id: 'hexwright-painting',
+  version: 1, kind: 'scene', id: 'solomons-kingdom-painting',
   name: 'A painting of the Saltmere light', subtitle: 'A lamp burns on the shore all night',
   picture: { paint: 'painting', seed: 2209 }, light: 'night', aspect: 1.25,
   spots: [
@@ -74,15 +74,15 @@ export const SCENES: readonly SceneDefinition[] = [LOOKOUT_SCENE, CHART_ROOM_SCE
  *  that already stand, each reached a second way. Nothing below a scene
  *  leads back up to it. */
 export const SCENE_STORY: readonly StorySeat[] = [
-  { entrance: 'island/spine-stair', place: 'hexwright-lookout' },
-  { entrance: 'island/chart-door', place: 'hexwright-chart-room' },
-  { entrance: 'hexwright-chart-room/pin-spine', place: 'hexwright-lookout' },
-  { entrance: 'hexwright-chart-room/painting', place: 'hexwright-painting' },
-  { entrance: 'hexwright-lookout/far-cave', place: 'hall-of-hours' },
-  { entrance: 'hexwright-lookout/the-wood', place: 'greenwood' },
-  { entrance: 'hexwright-chart-room/pin-whisperwood', place: 'hollow-grove' },
-  { entrance: 'hexwright-chart-room/pin-wayfarer', place: 'wet-steps' },
-  { entrance: 'hexwright-painting/harbour-window', place: 'chandler-house' },
+  { entrance: 'island/spine-stair', place: 'solomons-kingdom-lookout' },
+  { entrance: 'island/chart-door', place: 'solomons-kingdom-chart-room' },
+  { entrance: 'solomons-kingdom-chart-room/pin-spine', place: 'solomons-kingdom-lookout' },
+  { entrance: 'solomons-kingdom-chart-room/painting', place: 'solomons-kingdom-painting' },
+  { entrance: 'solomons-kingdom-lookout/far-cave', place: 'hall-of-hours' },
+  { entrance: 'solomons-kingdom-lookout/the-wood', place: 'greenwood' },
+  { entrance: 'solomons-kingdom-chart-room/pin-whisperwood', place: 'hollow-grove' },
+  { entrance: 'solomons-kingdom-chart-room/pin-wayfarer', place: 'wet-steps' },
+  { entrance: 'solomons-kingdom-painting/harbour-window', place: 'chandler-house' },
 ]
 
 /** A built-in scene by its place id. */

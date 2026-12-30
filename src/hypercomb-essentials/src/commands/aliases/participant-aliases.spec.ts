@@ -48,7 +48,7 @@ describe('ParticipantAliases', () => {
   it('refuses a name that shadows another canonical command', () => {
     installIoc({ '@x/GameQueenBee': { command: 'game', invoke: () => { /* queen */ } } })
     const held = new ParticipantAliases()
-    const result = held.set('hexwright', ['game', 'wren'], 1000)
+    const result = held.set('solomons-kingdom', ['game', 'wren'], 1000)
     expect(result.kept).toEqual(['wren'])
     expect(result.refused).toEqual([{ name: 'game', reason: 'is-another-command' }])
   })
@@ -121,13 +121,13 @@ describe('ParticipantAliases', () => {
 })
 
 describe('the names the picker offers the game', () => {
-  it('offers wren and wright for /hexwright, and only game for /solomon', () => {
-    expect(ALIAS_SUGGESTIONS['hexwright']).toEqual(['wren', 'wright'])
+  it('offers wren and wright for /solomons-kingdom, and only game for /solomon', () => {
+    expect(ALIAS_SUGGESTIONS['solomons-kingdom']).toEqual(['wren', 'wright'])
     expect(ALIAS_SUGGESTIONS['solomon']).toEqual(['game'])
   })
 
   it('offers neither name to any other behaviour, and no longer offers the old hero name', () => {
-    const offered = Object.entries(ALIAS_SUGGESTIONS).filter(([command]) => command !== 'hexwright').flatMap(([, names]) => names)
+    const offered = Object.entries(ALIAS_SUGGESTIONS).filter(([command]) => command !== 'solomons-kingdom').flatMap(([, names]) => names)
     expect(offered).not.toContain('wren')
     expect(offered).not.toContain('wright')
     expect(Object.values(ALIAS_SUGGESTIONS).flat()).not.toContain('dana')

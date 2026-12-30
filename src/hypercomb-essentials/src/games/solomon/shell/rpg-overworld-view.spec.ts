@@ -31,6 +31,68 @@ function hooks(owned: ShrineComponent[] = []): WorldHooks {
   return { has: piece => inventory.has(componentKey(piece)), grantRelic: () => true, seat: () => true, onEntrance: vi.fn() }
 }
 
+it('previews live contributions, preserves selection and removes a withdrawn patch from an open plot', () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const trial = vi.fn()
+  const view = new RpgOverworldView({ ...hooks(), seat: () => false, onTrial: trial })
+  const offer = (letter: string) => ({
+    host: 'example.org', sig: letter.repeat(64), pubkey: letter.repeat(64),
+    stamp: { format: 'solomon:stamp:1' as const, width: 1, height: 1, cells: [{ col: 0, row: 0, tool: 'brick' as const }] },
+  })
+  try {
+    view.mount(host)
+    view.model.land('grove-plot')
+    view.interact('grove-plot')
+    const exhibit = host.querySelector<HTMLElement>('.sol-rpg-exhibit')!
+    expect(exhibit.hidden).toBe(true)
+    view.setPatches([offer('a'), offer('b')])
+    expect(host.querySelectorAll('.sol-rpg-patch')).toHaveLength(4)
+    const first = exhibit.textContent
+    exhibit.querySelector('button')!.click()
+    const second = exhibit.textContent
+    expect(second).not.toBe(first)
+    view.setPatches([offer('b'), offer('a')])
+    expect(exhibit.textContent).toBe(second)
+    view.setPatches([offer('c')])
+    expect(exhibit.textContent).toContain('cccccccc')
+    expect(exhibit.querySelector('button')!.hidden).toBe(true)
+    host.querySelector<HTMLButtonElement>('.sol-rpg-primary')!.click()
+    expect(trial).toHaveBeenCalledWith('grove-plot', expect.any(Boolean), expect.any(Function), offer('c').sig)
+    view.setPatches([])
+    expect(host.querySelectorAll('.sol-rpg-patch')).toHaveLength(0)
+  } finally { view.dispose(); host.remove() }
+})
+
+it('links only completed waystones and accepts a non-linear route', () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const known = new Set<string>()
+  const view = new RpgOverworldView({ ...hooks(), seat: () => false, knows: id => known.has(id),
+    learn: id => known.add(id), onTrial: (_, __, won) => won() })
+  try {
+    view.mount(host)
+    for (const id of ['cliff-plot', 'grove-plot']) {
+      view.model.land(id)
+      view.interact(id)
+      expect(host.textContent).not.toContain('Travel to ')
+      host.querySelector<HTMLButtonElement>('.sol-rpg-primary')!.click()
+      expect(known.has('waystone:' + id)).toBe(true)
+      if (known.size === 1) view.closeDialog()
+    }
+    const travel = [...host.querySelectorAll('button')].filter(b => b.textContent?.startsWith('Travel to '))
+    expect(travel).toHaveLength(1)
+    travel[0]!.click()
+    expect(view.model.player).toMatchObject({ x: 162, y: 42 })
+    known.add('waystone:lakeside-plot')
+    known.add('waystone:tidewater-plot')
+    view.model.land('dawn-shrine')
+    host.querySelector<HTMLButtonElement>('.sol-rpg-secrets')!.click()
+    expect(host.textContent).toContain('Beacon Call')
+    expect([...host.querySelectorAll('button')].filter(b => b.textContent?.startsWith('Travel to '))).toHaveLength(4)
+  } finally { view.dispose(); host.remove() }
+})
+
 describe('the shrine sigil is one hexagon', () => {
   it('draws a heart cell half the size of the rim, standing on a point', () => {
     const heart = shrinePolygon({ kind: 'hexagon' })
