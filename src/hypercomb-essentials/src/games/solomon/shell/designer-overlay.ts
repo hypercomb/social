@@ -1702,17 +1702,17 @@ const CSS = `
 .sol-community{color:#99f5d7;border-color:#3d9a86}
 .sol-workshop>.sol-actions .sol-community{font-weight:700}
 .sol-patch-panel{display:flex;flex-direction:column;gap:.6rem;max-height:88vh;overflow:auto;width:min(48rem,92vw);padding:1rem;
-  box-sizing:border-box;background:#16152d;color:#e7e3ff;border:1px solid #60578c;border-radius:12px;box-shadow:0 12px 48px #050414}
+  box-sizing:border-box;background:#16152d;color:#e7e3ff;border:1px solid #60578c;border-radius:4px;box-shadow:0 12px 48px #050414}
 .sol-patch-panel strong{margin-right:auto;color:#ffe3a3}
 .sol-patch-panel p,.sol-patch-panel span{margin:0;font-size:.85rem;color:#bcd9ed;overflow-wrap:anywhere}
 .sol-patch-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.5rem;overflow:auto}
-.sol-patch-list article{padding:.6rem;border:1px solid #464262;border-radius:.5rem;background:#22213f;overflow-wrap:anywhere}
-.sol-patch-list canvas{display:block;margin:0 auto .5rem;background:#121226;border-radius:6px}
+.sol-patch-list article{padding:.6rem;border:1px solid #464262;border-radius:3px;background:#22213f;overflow-wrap:anywhere}
+.sol-patch-list canvas{display:block;margin:0 auto .5rem;background:#121226;border-radius:2px}
 .sol-patch-list strong,.sol-patch-list small{display:block;font-size:.82rem;margin:0 0 .4rem}
 .sol-patch-list small{color:#99ddcf}
 .sol-patch-list button{margin-right:.3rem}
 .sol-workshop{background:#14122b;padding:.45rem .8rem;max-height:34vh;overflow:auto;border-bottom:1px solid #393354}
-.sol-workshop select{border:1px solid #524d72;border-radius:6px;background:#252440;color:#f3eeff;padding:.35rem;font:inherit;font-size:.82rem}
+.sol-workshop select{border:1px solid #524d72;border-radius:2px;background:#252440;color:#f3eeff;padding:.35rem;font:inherit;font-size:.82rem}
 .sol-actions,.sol-palette{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem}
 .sol-actions{width:100%;padding-top:.35rem;border-top:1px solid #302c4e}
 .sol-brush-hint{color:#97edda;font-size:.82rem;flex:1;min-width:11rem;padding-left:.4rem}

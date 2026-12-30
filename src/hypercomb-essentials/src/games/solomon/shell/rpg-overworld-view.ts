@@ -1362,9 +1362,9 @@ const WORLD_STYLE = `
 .sol-rpg-canvas{position:absolute;z-index:0;inset:0;width:100%;height:100%;display:block}.sol-rpg-above{z-index:2;pointer-events:none}
 .sol-rpg-layer{position:absolute;z-index:1;left:0;top:0;width:0;height:0;will-change:transform}
 .sol-rpg-place{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;transform:translate(-50%,-46px) scale(var(--sprite-scale));transform-origin:50% 46px;border:0;background:transparent;padding:0}
-.sol-rpg-patch{position:absolute;bottom:100%;width:60px;height:40px;pointer-events:none;border:1px solid #cfb16a;background:#15272b;border-radius:5px}
+.sol-rpg-patch{position:absolute;bottom:100%;width:60px;height:40px;pointer-events:none;border:1px solid #cfb16a;background:#15272b;border-radius:3px}
 .sol-rpg-exhibit:not([hidden]){display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:#f2d799;font-size:13px;overflow-wrap:anywhere}
-.sol-rpg-exhibit span{flex:1;min-width:100px}.sol-rpg-exhibit canvas{width:108px;background:#15272b;border-radius:5px}.sol-rpg-exhibit button{margin:0;padding:10px 12px;background:#3b5745;color:#f8efd7;border:1px solid #a5b48e;border-radius:4px}.sol-rpg-exhibit button[hidden]{display:none}
+.sol-rpg-exhibit span{flex:1;min-width:100px}.sol-rpg-exhibit canvas{width:108px;background:#15272b;border-radius:3px}.sol-rpg-exhibit button{margin:0;padding:10px 12px;background:#3b5745;color:#f8efd7;border:1px solid #a5b48e;border-radius:4px}.sol-rpg-exhibit button[hidden]{display:none}
 .sol-rpg-sprite{display:block;width:48px;height:48px}.sol-rpg-figure{display:block;width:32px;height:48px}
 .sol-rpg-place-label{margin-top:1px;white-space:nowrap;background:rgba(14,22,26,.76);border:1px solid rgba(255,240,200,.24);border-radius:4px;padding:2px 9px;color:#fff4d6;font-size:11px;font-weight:600;letter-spacing:.02em;line-height:1.3;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:opacity .25s}
 .sol-rpg-place-resident:not([data-near]) .sol-rpg-place-label,.sol-rpg-place-sign:not([data-near]) .sol-rpg-place-label,.sol-rpg-place-cache:not([data-near]) .sol-rpg-place-label{opacity:0}
