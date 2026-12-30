@@ -87,7 +87,8 @@ export interface ThreadPerson extends MessagePerson {
   readonly followed: boolean
 }
 
-/** What is said between the same people: two people have one, whoever began it; a group is its own. */
+/** What is said between the same domains. WHO IS IN IT IS THE THREAD (jwize, 2026-12-30: "the domain combinations
+ *  are the message threads"): the same ones are always in the same thread, whoever began it and whatever it was called. */
 export interface MessageThread {
   readonly id: string
   readonly title: string
@@ -116,7 +117,16 @@ const WALK = 64
 const HEADS = 4
 const TRIES = 3
 
-const twoId = (key: string): string => `to:${key}`
+/** The thread of these others with `own`. A person stands for their domain, and is told by their key: two who share a
+ *  domain are never taken for each other, and one who publishes from several is one. */
+const threadId = (others: readonly string[], own: string): string =>
+  others.length === 1 ? `to:${others[0]!}` : `with:${[own, ...others].sort().join(',')}`
+/** The others a thread's id names; none for what is no thread's id. */
+const othersIn = (id: string, own: string): string[] =>
+  /^(?:to|with):/.test(id) ? id.slice(id.indexOf(':') + 1).split(',').filter(key => key !== own) : []
+/** Several conversations may be one thread: everyone writes in the first, so it is one from then on. */
+const firstBegun = (rooms: readonly Room[]): Room[] =>
+  [...rooms].sort((one, other) => one.conversation.began - other.conversation.began || (one.conversation.id < other.conversation.id ? -1 : 1))
 
 interface Author { invites: string[]; lists: Record<string, string[]> }
 interface Room { conversation: Conversation; covers: Set<string>; locators: Map<string, string>; depth: number; earlier: boolean; lines: Map<string, ThreadLine> }
@@ -191,12 +201,14 @@ export class MessagePost {
     return rooms.length ? this.#thread(id, rooms) : null
   }
 
-  /** The thread two people have, whether anything was said in it or not. */
-  threadWith(key: string): string { return twoId(key) }
+  /** The thread with these people, whether anything was said in it or not. */
+  threadWith(...keys: readonly string[]): string {
+    const own = this.#own?.key ?? ''
+    return threadId([...new Set(keys)].filter(key => key !== own), own)
+  }
 
   #threadOf(conversation: Conversation): string {
-    const others = conversation.people.filter(one => one.key !== this.#own?.key)
-    return conversation.title || others.length !== 1 ? conversation.id : twoId(others[0]!.key)
+    return this.threadWith(...conversation.people.map(one => one.key))
   }
 
   #roomsOf(id: string): Room[] {
@@ -208,7 +220,8 @@ export class MessagePost {
     const lines = [...new Map(rooms.flatMap(room => [...room.lines])).values()].sort((one, other) => one.at - other.at || (one.sig < other.sig ? -1 : 1))
     const people = new Map(rooms.flatMap(room => room.conversation.people).filter(one => one.key !== this.#own?.key).map(one => [one.key, one]))
     return {
-      id, title: rooms[0]!.conversation.title,
+      // Two people need no title. A group keeps the first it was given, the same for everybody in it.
+      id, title: people.size > 1 ? firstBegun(rooms).find(room => room.conversation.title)?.conversation.title ?? '' : '',
       people: [...people.values()].map(one => this.#person(one)),
       lines, unread: lines.filter(line => !line.mine && (line.at > seen || this.#late.has(line.sig))).length,
       earlier: rooms.some(room => room.earlier),
@@ -582,11 +595,10 @@ export class MessagePost {
   async #roomFor(to: WriteTo, own: MessagePerson): Promise<Room | 'nobody' | 'many'> {
     const title = 'people' in to ? cleanName(to.title) : ''
     const keys = 'people' in to ? [...new Set(to.people)].filter(key => key !== own.key) : []
-    const id = 'thread' in to ? to.thread : !title && keys.length === 1 ? twoId(keys[0]!) : ''
-    // Both may have begun one at once: everyone writes in the first, so it is one from then on.
-    const held = id ? this.#roomsOf(id).sort((one, other) => one.conversation.began - other.conversation.began || (one.conversation.id < other.conversation.id ? -1 : 1))[0] : undefined
+    const id = 'thread' in to ? to.thread : keys.length ? threadId(keys, own.key) : ''
+    const held = id ? firstBegun(this.#roomsOf(id))[0] : undefined
     if (held) return held
-    const wanted = keys.length ? keys : id.startsWith('to:') ? [id.slice(3)] : []
+    const wanted = keys.length ? keys : othersIn(id, own.key)
     const people = wanted.map(key => this.#contacts.find(one => one.key === key))
     if (!people.length || people.some(one => !one)) return 'nobody'
     if (people.length >= MESSAGE_LIMITS.people) return 'many'

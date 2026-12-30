@@ -2135,6 +2135,24 @@ test('a try- door answers its root\'s transfer pack from the publisher\'s pack k
   assert.equal(other.status, 404)
 })
 
+test('the messages door answers the transfer pack this host noted for its root, for that root only, and only while it holds it', async () => {
+  const [root, pack] = [await sha256('messages root'), await sha256('messages pack')]
+  const env = await sandboxEnv({ 'install:messages': root })
+  const packs = await sha256('transfer:packs')
+  const ask = (of) => worker.fetch(new Request(`https://messages.hypercomb.com/content/${packs}/${of}`), env)
+  assert.equal((await ask(root)).status, 404, 'no note, no pack')
+  await env.CONTENT.put(`${packs}/${root}`, new TextEncoder().encode(pack))
+  assert.equal((await ask(root)).status, 404, 'a note naming bytes this host lacks names nothing')
+  await env.CONTENT.put(pack, new TextEncoder().encode('messages pack'))
+  const answer = await ask(root)
+  assert.equal(answer.status, 200)
+  assert.equal(await answer.text(), pack)
+  assert.equal(answer.headers.get('cache-control'), 'no-store')
+  const other = await sha256('another root')
+  await env.CONTENT.put(`${packs}/${other}`, new TextEncoder().encode(pack))
+  assert.equal((await ask(other)).status, 404, 'another root is not this door\'s')
+})
+
 test('a try- door with no pack key says so, and the visitor installs file by file', async () => {
   const root = 'b'.repeat(64)
   const env = await sandboxEnv({ 'install:try-fresh-rooms': root })

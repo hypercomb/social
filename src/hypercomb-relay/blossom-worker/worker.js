@@ -2221,7 +2221,7 @@ async function installedPackage(request, env, url, defer) {
   if (!binding?.installs || !publisher) return null
   try {
     const root = await signedWholePackage(env, await verifiedIndex(env, publisher.pubkey), binding.installs, defer)
-    return root ? await answerPackage(request, url, { root }, binding.installs) : null
+    return root ? await answerPackage(request, url, { root }, binding.installs, env) : null
   } catch { return null }
 }
 
@@ -2561,7 +2561,7 @@ async function sandboxRoot(env, site, selected, read = indexReader(env)) {
  *  (one member: the root and its name) and its transfer pack. A door answers
  *  it from `install:try-<change>`; a promoted site from `install:<site>`.
  *  Any other path is not this answer's (null). */
-async function answerPackage(request, url, found, lineage) {
+async function answerPackage(request, url, found, lineage, env) {
   const pool = await poolAddress(HOST_PACKAGES_MEANING)
   const plain = { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...CORS }
   const body = (value) => (request.method === 'HEAD' ? null : value)
@@ -2572,9 +2572,23 @@ async function answerPackage(request, url, found, lineage) {
   // so it is answered for the root this name serves and for no other. A hint —
   // a name with none says so, and the visitor installs file by file.
   const packs = await poolAddress(TRANSFER_PACKS_MEANING)
-  if (url.pathname === `/content/${packs}/${found.root}` && found.pack) return new Response(body(found.pack), { status: 200, headers: plain })
+  // The publisher's signed word first, else the note this host's operator left
+  // beside the package (essentials scripts/pack-public-host.ts).
+  if (url.pathname === `/content/${packs}/${found.root}`) {
+    const pack = found.pack || await notedPack(env, packs, found.root)
+    if (pack) return new Response(body(pack), { status: 200, headers: plain })
+  }
   if (url.pathname.startsWith(`/content/${packs}/`)) return new Response(body('no pack\n'), { status: 404, headers: plain })
   return null
+}
+
+/** The transfer pack this host's own `transfer:packs` pool names for a root, where it holds the pack; else null. */
+async function notedPack(env, packs, root) {
+  try {
+    const note = await env?.CONTENT?.get?.(`${packs}/${root}`)
+    const sig = note ? new TextDecoder().decode(await note.arrayBuffer()).trim().toLowerCase() : ''
+    return SIG_RE.test(sig) && await env.CONTENT.head(sig) ? sig : null
+  } catch { return null }
 }
 
 /** WHAT A PROMOTED SITE RUNS (jwize 2026-09-24: "try.yoursub.domain.com then
@@ -2737,7 +2751,7 @@ async function serveSandbox(request, env, site, zone) {
   const url = new URL(request.url)
   const found = await sandboxRoot(env, site, String(url.searchParams.get('publisher') || '').toLowerCase())
   if (!found) return nothingHere(url.hostname, zone)
-  const answered = await answerPackage(request, url, found, site.lineage)
+  const answered = await answerPackage(request, url, found, site.lineage, env)
   if (answered) return answered
   const plain = { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...CORS }
   const body = (value) => (request.method === 'HEAD' ? null : value)
@@ -4718,7 +4732,7 @@ async function serveRootPlace(request, env, zone, place) {
     })()
   if (!opened.open) return nothingHere(`${zone}${place.prefix}`, null)
   if (url.pathname.startsWith('/content/')) {
-    const answered = opened.promoted && await answerPackage(inner, url, opened.promoted, site.lineage)
+    const answered = opened.promoted && await answerPackage(inner, url, opened.promoted, site.lineage, env)
     if (answered) return answered
     return serveVisitorAsset(inner, env, { spa: false })
   }
@@ -9140,7 +9154,7 @@ const router = {
       // A promoted trial: the site runs its publisher's package, not the
       // engine's own.
       if (pathname.startsWith('/content/')) {
-        const answered = opened.promoted && await answerPackage(request, requestUrl, opened.promoted, site.lineage)
+        const answered = opened.promoted && await answerPackage(request, requestUrl, opened.promoted, site.lineage, env)
         if (answered) return answered
       }
       // Everything under /content/ is a FILE the build shipped — the package

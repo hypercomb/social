@@ -21,6 +21,8 @@ Every piece is an atom named by its own signature (I1). No piece holds another i
 
 Two roots in a person's signed index on their own host name all of it: `pool:message:card` (they take messages) and `message:box` (what they have written).
 
+**Who is in it is the thread.** The combination of domains is what a thread is: the same ones are always in the same thread, whoever began it and whatever it was called. Conversations begun apart by the same people are shown as one, and everyone writes in the first. A group keeps the first title it was given. A person stands for their domain and is told by their key, so two people who share a domain are never taken for each other, and somebody who publishes from several domains is one person. Somebody who starts over with a new key is somebody new: their old thread is not handed to a key nobody vouched for.
+
 Who is in a conversation never changes. Adding somebody begins another conversation, so nobody is let in to what was said before them.
 
 ## How a message travels
@@ -54,7 +56,7 @@ A tile may be marked to open messages. The mark is all it holds: whoever opens i
 `messages.<your domain>` is the app at an address of its own: the page opens in messages, and may be put on a phone's home screen. The messages stay on each person's host; the address only brings the app.
 
 - **What it serves.** The whole app shell, running the package the domain's publisher signed as `install:messages`, as `swarm.<domain>` does for rooms ([swarm-pools.md](swarm-pools.md)). A domain that signed none answers "nothing published". It is no published page: a published page keeps no key, and this keeps one.
-- **How a host opens it.** Publish a revision under the name `messages` (`npm run publish:revision -- messages`), then have the public host copy it (`npm run replicate:revision -- --sig <root>`). Hives following `essentials` are told nothing.
+- **How a host opens it.** Publish a revision under the name `messages` (`npm run publish:revision -- messages`). The public host copies the package before it is announced, and keeps it as one file for a first visit (`npm run pack:revision -- --sig <root>` does that part again). Hives following `essentials` are told nothing.
 - **A new address is a new device.** In your own hive, `keys allow messages.<your domain>` gives a link, good for ten minutes. Opened on the device, it asks once, and the device is let in with a key of its own. The invite also names the host, so nothing else has to be named there. Whom you follow does not come along: add them again there.
 - **The name is the host's.** No creation can take `messages` as its address on any domain, whether the door is open or not.
 - **The shell.** The shell has to know the name is a package door (core `packageDoorOf`). The worker takes it from `MESSAGES_SHELL_ORIGIN`, else from the swarm door's `SANDBOX_SHELL_ORIGIN`.
