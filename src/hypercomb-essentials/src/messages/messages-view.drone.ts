@@ -12,10 +12,11 @@
 // destination: the surface that was up when it opened. The drone sleeps until
 // its view is asked for (`renders`).
 
-import { Drone, EffectBus, get } from '@hypercomb/core'
+import { Drone, EffectBus, get, packageDoorOf } from '@hypercomb/core'
 import { interviewReader, type InterviewRouter } from '../interview/interview-read.js'
 import type { BackGesture } from '../navigation/back-gesture.service.js'
 import { HEXAGONS, VIEW_SPAWN_EFFECT, spawnForView, viewExitTarget, type ViewSpawn } from '../presentation/tiles/view-spawn.js'
+import { ANCHOR_BINDING_IOC_KEY } from '../sharing/anchor-binding.js'
 import { addCommunityHost } from '../sharing/community-hosts.js'
 import { MessageApp } from './message-app.js'
 import { livePostIo, messagesClosed } from './message-live.js'
@@ -150,6 +151,7 @@ export class MessagesViewDrone extends Drone {
       },
       reader: () => interviewReader(live<InterviewRouter>('@diamondcoreprocessor.com/LlmRouter')),
       close: () => this.#out(),
+      address: (packageDoorOf(location.hostname)?.kind as string | undefined) === MESSAGES_VIEW ? location.host : '',
     })
     const host = document.createElement('div')
     host.id = HOST_ID
@@ -169,6 +171,9 @@ export class MessagesViewDrone extends Drone {
     const clock = setInterval(() => { void ask() }, ASK_MS)
     const shown = (): void => { void ask() }
     document.addEventListener('visibilitychange', shown)
+    // Let in just now, by the question over this page: go on without being asked to look again.
+    const binding = live<EventTarget>(ANCHOR_BINDING_IOC_KEY)
+    binding?.addEventListener('change', shown)
     // A phone's keyboard lies over the page: the line being written stays above it.
     const seen = window.visualViewport
     const fit = (): void => {
@@ -183,6 +188,7 @@ export class MessagesViewDrone extends Drone {
         stopped = true
         clearInterval(clock)
         document.removeEventListener('visibilitychange', shown)
+        binding?.removeEventListener('change', shown)
         seen?.removeEventListener('resize', fit)
         seen?.removeEventListener('scroll', fit)
       },

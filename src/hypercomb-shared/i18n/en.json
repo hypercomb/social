@@ -8466,6 +8466,7 @@
   "messages.not.now": "Not now",
   "messages.closed": "Private messages open in your own hive, not on a published page.",
   "messages.lacks.host": "Name your home domain first, in the hosts window. Your messages are kept there, and people read them there.",
+  "messages.lacks.address": "This device is new here. In your own hive, type keys allow {address}, then open the link it gives you on this device. If you have no hive yet, you need a host of your own first.",
   "messages.lacks.again": "Look again",
   "messages.lacks.device": "Your messages are not sealed to this device yet. Let it in to read and write here.",
   "messages.lacks.device.go": "Let this device in",

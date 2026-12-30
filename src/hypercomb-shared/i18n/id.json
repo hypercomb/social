@@ -8480,6 +8480,7 @@
   "messages.not.now": "Nanti saja",
   "messages.closed": "Pesan pribadi dibuka di sarangmu sendiri, bukan di halaman yang diterbitkan.",
   "messages.lacks.host": "Sebutkan dulu domainmu di jendela host. Pesanmu disimpan di sana, dan di sanalah orang membacanya.",
+  "messages.lacks.address": "Perangkat ini baru di sini. Di sarang Anda sendiri, ketik keys allow {address}, lalu buka tautan yang diberikan di perangkat ini. Jika belum punya sarang, Anda perlu host sendiri dulu.",
   "messages.lacks.again": "Periksa lagi",
   "messages.lacks.device": "Pesanmu belum disegel untuk perangkat ini. Izinkan perangkat ini untuk membaca dan menulis di sini.",
   "messages.lacks.device.go": "Izinkan perangkat ini",

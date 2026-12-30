@@ -8480,6 +8480,7 @@
   "messages.not.now": "Nicht jetzt",
   "messages.closed": "Private Nachrichten öffnen sich in deinem eigenen Hive, nicht auf einer veröffentlichten Seite.",
   "messages.lacks.host": "Nenne zuerst im Hosts-Fenster deine eigene Domain. Dort liegen deine Nachrichten, und dort lesen andere sie.",
+  "messages.lacks.address": "Dieses Gerät ist hier neu. Gib in deinem eigenen Hive keys allow {address} ein und öffne den Link, den du bekommst, auf diesem Gerät. Wenn du noch keinen Hive hast, brauchst du zuerst einen eigenen Host.",
   "messages.lacks.again": "Noch einmal nachsehen",
   "messages.lacks.device": "Deine Nachrichten sind für dieses Gerät noch nicht versiegelt. Lass es zu, um hier zu lesen und zu schreiben.",
   "messages.lacks.device.go": "Dieses Gerät zulassen",

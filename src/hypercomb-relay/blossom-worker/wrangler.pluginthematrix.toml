@@ -263,6 +263,11 @@ HOST_DOOR_ORIGIN = "https://hypercomb-host.pages.dev"
 # The participant shell a sandbox door (try-<label>.<zone>) proxies to for
 # everything that is not the package's own files (worker.js serveSandboxShell).
 SANDBOX_SHELL_ORIGIN = "https://hypercomb.io"
+# The shell messages.<zone> opens in (documentation/messages.md). A shell has to
+# know the name is a package door (core packageDoorOf), and the development site
+# is built from every merge, so it is the first that does. Take this line out
+# once hypercomb.io is built from a tree that knows it too.
+MESSAGES_SHELL_ORIGIN = "https://development.hypercomb.io"
 # ORIGIN HOSTS — a zone root reached by a ZONE ROUTE over its own proxied origin
 # record, whose site stays on that origin: the worker answers the writes, the
 # heap, the signed index, the machine JSON and every pool at its address but

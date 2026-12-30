@@ -18,7 +18,7 @@
 import type { InterviewLine } from '../interview/interview-chat.js'
 import type { InterviewReader } from '../interview/interview-read.js'
 import { MESSAGE_LIMITS, cleanWords } from './message-document.js'
-import { MessageChat, failedWords, stands, threadName, type ChatPost } from './message-chat.js'
+import { MessageChat, failedWords, hostWords, stands, threadName, type ChatPost } from './message-chat.js'
 import type { MessageContact, MessagePost, MessageThread, WriteTo } from './message-post.js'
 import { say, sayCount } from './message-words.js'
 
@@ -29,6 +29,8 @@ export interface MessageAppHost {
   follow(typed: string): Promise<string>
   reader(): InterviewReader | null
   close(): void
+  /** The address this is, where it is messages' own; '' in a hive. */
+  readonly address?: string
   readonly locale: string
 }
 
@@ -90,6 +92,7 @@ export class MessageApp {
     this.#chat = new MessageChat(this.#chatView, {
       post: host.post, said: this.#said, reader: host.reader, follow: host.follow,
       show: thread => this.show(thread), changed: () => this.draw(),
+      ...(host.address ? { address: host.address } : {}),
     })
     this.#swipes()
     this.#go('chat', false)
@@ -168,7 +171,7 @@ export class MessageApp {
     if (post.lacks === 'wait') { this.#open.replaceChildren(); return }
     const page = make('div', 'hc-msg-page')
     if (post.lacks === 'host') {
-      page.append(make('p', 'hc-msg-words', say('messages.lacks.host')))
+      page.append(make('p', 'hc-msg-words', hostWords(this.#host.address)))
       this.#open.replaceChildren(page, this.#finish(say('messages.lacks.again'), async () => { await post.gather(); this.#drawn = ''; this.draw(); return '' }))
       return
     }
