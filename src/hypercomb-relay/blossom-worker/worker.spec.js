@@ -2083,6 +2083,40 @@ test('a write from the swarm door is not refused as a sandbox write', async () =
   assert.notEqual(await response.clone().text().then(t => /sandbox/i.test(t)), true)
 })
 
+// ── the messages door (documentation/messages.md, "Its own address") ──────
+// messages.<zone> is served as the swarm door is, pinned to `install:messages`.
+
+test('messages.<zone> names the package signed as install:messages, at both addresses, and only that', async () => {
+  const root = 'e'.repeat(64)
+  const env = await sandboxEnv({ 'install:messages': root, 'install:swarm': 'd'.repeat(64), 'install:essentials': head })
+  const pool = await hostPackagesPool()
+  for (const at of [`/content/${pool}/`, `/${pool}/`]) {
+    const listing = await worker.fetch(new Request(`https://messages.hypercomb.com${at}`), env)
+    assert.equal(await listing.text(), '00000000\n')
+    const member = await worker.fetch(new Request(`https://messages.hypercomb.com${at}00000000`), env)
+    assert.equal(await member.text(), `${root}\nmessages`)
+  }
+})
+
+test('a host that signed no install:messages has no messages door', async () => {
+  const env = await sandboxEnv({ 'install:essentials': head, 'install:swarm': 'd'.repeat(64) })
+  const response = await worker.fetch(new Request('https://messages.hypercomb.com/'), env)
+  assert.equal(response.status, 404)
+})
+
+test('the messages door opens in its own shell where one is named, and the swarm door keeps the other', async () => {
+  const env = { ...await sandboxEnv({ 'install:messages': 'e'.repeat(64), 'install:swarm': 'd'.repeat(64) }), MESSAGES_SHELL_ORIGIN: 'https://messages-shell.example' }
+  const seen = []
+  const original = globalThis.fetch
+  globalThis.fetch = async (url) => { seen.push(String(url)); return new Response('<!doctype html>shell', { headers: { 'content-type': 'text/html' } }) }
+  try {
+    for (const host of ['messages', 'swarm']) assert.equal((await worker.fetch(new Request(`https://${host}.hypercomb.com/`), env)).status, 200)
+    delete env.MESSAGES_SHELL_ORIGIN
+    await worker.fetch(new Request('https://messages.hypercomb.com/'), env)
+    assert.deepEqual(seen, ['https://messages-shell.example/', 'https://shell.example/', 'https://shell.example/'])
+  } finally { globalThis.fetch = original }
+})
+
 // THE TRANSFER PACK (hypercomb-runtime transfer-pack.ts): `module commit`
 // stamps `pack:try-<change>` beside the sandbox, and the door answers the
 // transfer:packs member for the root it serves — for that root only.
@@ -6414,6 +6448,17 @@ test('a farm on a binding that installs a channel gives package files only — n
   })
 })
 
+test('a farm also gives the packages the swarm and messages doors run', async () => {
+  const [pkg, room, talk] = [await packageFixture('essentials-pkg'), await packageFixture('swarm-pkg'), await packageFixture('messages-pkg')]
+  const { env } = await installingFixture(await signedIndex({ 'install:essentials': pkg.root, 'install:swarm': room.root, 'install:messages': talk.root }))
+  await withUpstream(await farmMachine({ ...pkg.files, ...room.files, ...talk.files }), async () => {
+    for (const sig of [room.root, room.dependency, talk.root, talk.dependency]) {
+      assert.equal((await worker.fetch(new Request(`https://hypercomb.com/${sig}`), env)).status, 200, sig)
+      assert.ok(env.CONTENT.held.has(sig), `kept ${sig}`)
+    }
+  })
+})
+
 test('a farm also gives the package the publisher names install:debugger, the managed door one, and still nothing else', async () => {
   const pkg = await packageFixture('essentials-pkg')
   const debug = await packageFixture('debugger-pkg')
@@ -8989,11 +9034,11 @@ test('an entry body is capped while it streams: the read stops just past 4096 by
   })
 })
 
-test('a try- door and the swarm door take no entry, as they take no other write', async () => {
+test('a try- door, the swarm door and the messages door take no entry, as they take no other write', async () => {
   await atClock(ENTRY_NOW, async () => {
     const env = entryEnv()
     await holdEntryIndex(env, { [`entries:${ENTRY_H}`]: ENTRY_VECTOR.names.O })
-    for (const host of ['try-rooms.pluginthematrix.com', 'swarm.pluginthematrix.com']) {
+    for (const host of ['try-rooms.pluginthematrix.com', 'swarm.pluginthematrix.com', 'messages.pluginthematrix.com']) {
       const refused = await postEntry(env, ENTRY_A, ENTRY_VECTOR.member.body, { host })
       assert.deepEqual([refused.status, refused.text], [405, 'published Core hosts are read-only'], host)
     }

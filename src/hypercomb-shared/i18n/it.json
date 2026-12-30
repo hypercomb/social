@@ -8480,6 +8480,7 @@
   "messages.not.now": "Non ora",
   "messages.closed": "I messaggi privati si aprono nel tuo alveare, non su una pagina pubblicata.",
   "messages.lacks.host": "Prima indica il tuo dominio nella finestra degli host. I tuoi messaggi sono conservati lì, e lì gli altri li leggono.",
+  "messages.lacks.address": "Questo dispositivo è nuovo qui. Nel tuo alveare scrivi keys allow {address}, poi apri su questo dispositivo il link che ricevi. Se non hai ancora un alveare, ti serve prima un host tuo.",
   "messages.lacks.again": "Guarda di nuovo",
   "messages.lacks.device": "I tuoi messaggi non sono ancora sigillati per questo dispositivo. Fallo entrare per leggere e scrivere qui.",
   "messages.lacks.device.go": "Fai entrare questo dispositivo",

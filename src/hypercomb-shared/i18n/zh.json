@@ -8480,6 +8480,7 @@
   "messages.not.now": "暂时不要",
   "messages.closed": "私信在你自己的蜂巢中打开，不在已发布的页面上。",
   "messages.lacks.host": "请先在主机窗口中填写你的域名。你的消息保存在那里，别人也在那里阅读。",
+  "messages.lacks.address": "此设备首次在这里使用。请在你自己的蜂巢中输入 keys allow {address}，然后在此设备上打开得到的链接。如果你还没有蜂巢，需要先有自己的主机。",
   "messages.lacks.again": "再看一次",
   "messages.lacks.device": "你的消息还没有为这台设备密封。允许它，就能在这里读写。",
   "messages.lacks.device.go": "允许这台设备",

@@ -300,4 +300,16 @@ describe('the messages', () => {
     expect(side().textContent).toContain(MESSAGE_WORDS['messages.lacks.host'])
     expect(side().querySelector('textarea')).toBeNull()
   })
+
+  it('at an address of its own, a device nobody let in yet is told how, on both sides', () => {
+    post.lacks = 'host'; post.own = null
+    app = new MessageApp({ post: post as unknown as AppPost, follow, close, reader: () => reader, locale: 'en', address: 'messages.ana.example' })
+    document.body.replaceChildren(app.element)
+    const said = MESSAGE_WORDS['messages.lacks.address']!.replace('{address}', 'messages.ana.example')
+    expect(said).toContain('keys allow messages.ana.example')
+    expect(chat().textContent).toContain(said)
+    tab('Messages')
+    expect(side().textContent).toContain(said)
+    expect(app.element.textContent).not.toContain(MESSAGE_WORDS['messages.lacks.host'])
+  })
 })

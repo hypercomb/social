@@ -8480,6 +8480,7 @@
   "messages.not.now": "Şimdi değil",
   "messages.closed": "Özel mesajlar yayımlanmış bir sayfada değil, kendi kovanında açılır.",
   "messages.lacks.host": "Önce sunucular penceresinde kendi alan adını belirt. Mesajların orada tutulur ve insanlar onları orada okur.",
+  "messages.lacks.address": "Bu cihaz burada yeni. Kendi kovanınızda keys allow {address} yazın, sonra verdiği bağlantıyı bu cihazda açın. Henüz kovanınız yoksa önce kendi sunucunuz olmalı.",
   "messages.lacks.again": "Yeniden bak",
   "messages.lacks.device": "Mesajların henüz bu cihaz için mühürlenmedi. Burada okuyup yazmak için cihazı içeri al.",
   "messages.lacks.device.go": "Bu cihazı içeri al",

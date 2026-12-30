@@ -8480,6 +8480,7 @@
   "messages.not.now": "Agora não",
   "messages.closed": "As mensagens privadas abrem na sua própria colmeia, não em uma página publicada.",
   "messages.lacks.host": "Primeiro informe seu domínio na janela de hosts. Suas mensagens ficam lá, e é lá que as pessoas as leem.",
+  "messages.lacks.address": "Este dispositivo é novo aqui. Na sua própria colmeia, digite keys allow {address} e abra neste dispositivo o link que receber. Se ainda não tem uma colmeia, primeiro precisa de um host próprio.",
   "messages.lacks.again": "Olhar de novo",
   "messages.lacks.device": "Suas mensagens ainda não estão seladas para este dispositivo. Deixe-o entrar para ler e escrever aqui.",
   "messages.lacks.device.go": "Deixar este dispositivo entrar",

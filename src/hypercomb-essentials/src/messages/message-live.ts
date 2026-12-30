@@ -11,10 +11,11 @@ import { get } from '@hypercomb/core'
 import { contentZones } from '../pools/content-gather.js'
 import { liveOfferedPublishDeps, liveOfferedReadIo } from '../pools/offered-pool.js'
 import { sourcesStore } from '../pools/pool-sources.js'
+import { ANCHOR_BINDING_IOC_KEY, type AnchorBinding } from '../sharing/anchor-binding.js'
 import { isPublishedVisitorShell } from '../sharing/behavior-enablement.js'
 import { changeHiveRoots, fetchHiveIndex } from '../sharing/hive-pointer.js'
 import { listedKeys } from '../sharing/key-list.client.js'
-import { isPublishNode } from '../sharing/zone-door.js'
+import { isPublishNode, zoneDoor } from '../sharing/zone-door.js'
 import { MESSAGE_KEPT_MEANING, MESSAGE_LIMITS, keptBytes, keptOf } from './message-document.js'
 import type { PostIo } from './message-post.js'
 
@@ -31,6 +32,15 @@ export const messagesClosed = (): boolean => {
   try { return isPublishedVisitorShell() || (globalThis as { __HC_READONLY__?: boolean }).__HC_READONLY__ === true } catch { return true }
 }
 
+/** A device let in by an invite names no host of its own: its owner's is where the list that names it was held. */
+const letIn = async (): Promise<{ host: string; pubkey: string } | null> => {
+  let binding: AnchorBinding | undefined
+  try { binding = get<AnchorBinding>(ANCHOR_BINDING_IOC_KEY) } catch { return null }
+  await binding?.ready?.()
+  const pubkey = binding?.anchor?.() ?? '', host = zoneDoor(binding?.sources?.()[0] ?? '')
+  return host && pubkey ? { host, pubkey } : null
+}
+
 const exact = (bytes: Uint8Array): ArrayBuffer =>
   bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
 
@@ -45,7 +55,7 @@ export function livePostIo(): PostIo {
     offers,
     own: async () => {
       if (messagesClosed()) return null
-      const own = await offers.own()
+      const own = await offers.own() ?? await letIn()
       const device = own && isPublishNode(own.host) ? await signer()?.getPublicKeyHex?.() : null
       return own && device ? { host: own.host, key: own.pubkey, device: device.toLowerCase() } : null
     },
