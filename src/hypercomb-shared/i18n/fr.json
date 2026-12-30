@@ -8480,6 +8480,7 @@
   "messages.not.now": "Pas maintenant",
   "messages.closed": "Les messages privés s’ouvrent dans ta propre ruche, pas sur une page publiée.",
   "messages.lacks.host": "Indique d’abord ton domaine dans la fenêtre des hôtes. Tes messages y sont gardés, et c’est là que les autres les lisent.",
+  "messages.lacks.address": "Cet appareil est nouveau ici. Dans ta propre ruche, tape keys allow {address}, puis ouvre sur cet appareil le lien obtenu. Si tu n’as pas encore de ruche, il te faut d’abord un hôte à toi.",
   "messages.lacks.again": "Regarder à nouveau",
   "messages.lacks.device": "Tes messages ne sont pas encore scellés pour cet appareil. Laisse-le entrer pour lire et écrire ici.",
   "messages.lacks.device.go": "Laisser entrer cet appareil",

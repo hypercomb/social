@@ -8480,6 +8480,7 @@
   "messages.not.now": "나중에",
   "messages.closed": "개인 메시지는 게시된 페이지가 아니라 내 하이브에서 열립니다.",
   "messages.lacks.host": "먼저 호스트 창에서 내 도메인을 지정하세요. 메시지는 그곳에 보관되고, 사람들도 그곳에서 읽습니다.",
+  "messages.lacks.address": "이 기기는 여기서 처음입니다. 내 하이브에서 keys allow {address} 를 입력한 뒤, 받은 링크를 이 기기에서 여세요. 아직 하이브가 없다면 먼저 내 호스트가 필요합니다.",
   "messages.lacks.again": "다시 확인",
   "messages.lacks.device": "메시지가 아직 이 기기용으로 봉인되지 않았습니다. 여기서 읽고 쓰려면 기기를 허용하세요.",
   "messages.lacks.device.go": "이 기기 허용",

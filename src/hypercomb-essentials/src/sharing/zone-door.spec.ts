@@ -163,6 +163,8 @@ describe('the own-address label', () => {
     expect(zone.ownAddressRefusal('')).toBe('not-a-label')
     expect(zone.ownAddressRefusal('content')).toBe('reserved')
     expect(zone.ownAddressRefusal('host')).toBe('reserved')
+    expect(zone.ownAddressRefusal('swarm')).toBe('reserved')
+    expect(zone.ownAddressRefusal('messages')).toBe('reserved')
     expect(zone.ownAddressRefusal('try-rituals')).toBe('reserved')
     expect(zone.ownAddressHost('content', 'cafesociety.buzz')).toBe('')
     expect(zone.ownAddressHost('tea', 'localhost:4291')).toBe('')

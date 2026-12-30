@@ -49,6 +49,16 @@ A name is anybody's to choose, so the host is always shown beside it. Where the 
 
 A tile may be marked to open messages. The mark is all it holds: whoever opens it sees their own. A published page opens none.
 
+## Its own address
+
+`messages.<your domain>` is the app at an address of its own: the page opens in messages, and may be put on a phone's home screen. The messages stay on each person's host; the address only brings the app.
+
+- **What it serves.** The whole app shell, running the package the domain's publisher signed as `install:messages`, as `swarm.<domain>` does for rooms ([swarm-pools.md](swarm-pools.md)). A domain that signed none answers "nothing published". It is no published page: a published page keeps no key, and this keeps one.
+- **How a host opens it.** Publish a revision under the name `messages` (`npm run publish:revision -- messages`), then have the public host copy it (`npm run replicate:revision -- --sig <root>`). Hives following `essentials` are told nothing.
+- **A new address is a new device.** In your own hive, `keys allow messages.<your domain>` gives a link, good for ten minutes. Opened on the device, it asks once, and the device is let in with a key of its own. The invite also names the host, so nothing else has to be named there. Whom you follow does not come along: add them again there.
+- **The name is the host's.** No creation can take `messages` as its address on any domain, whether the door is open or not.
+- **The shell.** The shell has to know the name is a package door (core `packageDoorOf`). The worker takes it from `MESSAGES_SHELL_ORIGIN`, else from the swarm door's `SANDBOX_SHELL_ORIGIN`.
+
 ## What a host can see
 
 The people in a conversation can read it. The hosts, and anybody else asking them, can see:

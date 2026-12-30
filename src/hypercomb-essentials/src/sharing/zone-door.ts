@@ -185,14 +185,14 @@ export const APEX_LABEL = '@'
 export const HOST_DOOR_LABEL = 'host'
 
 /** Why a label cannot be an own address, or '' when it can. `content` is the
- *  retired write face, `host` is a front door's card and `try-*` names a module
- *  sandbox — all belong to the host, never to a creation. `@` is the domain
+ *  retired write face, `host` is a front door's card, `swarm` and `messages`
+ *  open the app and `try-*` names a module sandbox — all belong to the host, never to a creation. `@` is the domain
  *  itself. */
 export const ownAddressRefusal = (label: unknown): '' | 'not-a-label' | 'reserved' => {
   const text = String(label ?? '')
   if (text === APEX_LABEL) return ''
   if (!DNS_LABEL_RE.test(text)) return 'not-a-label'
-  if (text === 'content' || text === HOST_DOOR_LABEL || text.startsWith('try-')) return 'reserved'
+  if (text === 'content' || text === HOST_DOOR_LABEL || text === 'swarm' || text === 'messages' || text.startsWith('try-')) return 'reserved'
   return ''
 }
 

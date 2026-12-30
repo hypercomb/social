@@ -27,6 +27,8 @@ export interface MessageChatHost {
   readonly said: InterviewLine[]
   /** Begin following a domain; its name as a host, or '' where it is none. */
   follow(typed: string): Promise<string>
+  /** The address this is, where it is messages' own and a device arrives with nothing named; '' in a hive. */
+  readonly address?: string
   /** Show a conversation. */
   show(thread: string): void
   /** Something here changed what the rest of the app shows. */
@@ -51,6 +53,9 @@ const MOST = 8
 /** What has to be put right before anything else can be done here; '' for nothing. A host of one's own that
  *  does not answer stops no reading, so it is not one: what is written then says so itself. */
 export const stands = (lacks: Lacks): 'wait' | 'host' | 'card' | 'device' | '' => lacks === 'unread' ? '' : lacks
+
+/** What to say where no host is named: in a hive, name one; at messages' own address, let this device in. */
+export const hostWords = (address = ''): string => address ? say('messages.lacks.address', { address }) : say('messages.lacks.host')
 
 /** What a thread is called: a group's title, else who is in it. */
 export const threadName = (thread: Pick<MessageThread, 'title' | 'people'>): string =>
@@ -124,7 +129,7 @@ export class MessageChat {
     const lacks = stands(this.#post.lacks)
     if (lacks === 'wait') { this.#offer([]); return }
     if (lacks === 'host') {
-      if (!said) this.#chat.app(say('messages.lacks.host'))
+      if (!said) this.#chat.app(hostWords(this.#host.address))
       this.#offer([{ label: say('messages.lacks.again'), main: true, press: () => { void this.#again() } }])
       return
     }

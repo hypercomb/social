@@ -8477,6 +8477,7 @@
   "messages.not.now": "今はしない",
   "messages.closed": "プライベートメッセージは公開ページではなく、自分のハイブで開きます。",
   "messages.lacks.host": "まずホストのウィンドウで自分のドメインを指定してください。メッセージはそこに置かれ、相手もそこで読みます。",
+  "messages.lacks.address": "この端末はここでは初めてです。自分のハイブで keys allow {address} と入力し、表示されたリンクをこの端末で開いてください。まだハイブがない場合は、先に自分のホストが必要です。",
   "messages.lacks.again": "もう一度確認",
   "messages.lacks.device": "メッセージはまだこの端末向けに封をされていません。ここで読み書きするには端末を許可してください。",
   "messages.lacks.device.go": "この端末を許可",

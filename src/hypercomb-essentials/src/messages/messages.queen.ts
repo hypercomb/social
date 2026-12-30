@@ -7,7 +7,7 @@
 // A tile may be marked to open them. The mark is all it carries: messages are
 // a person's, never a tile's, so whoever opens it sees their own.
 
-import { EffectBus, QueenBee, get } from '@hypercomb/core'
+import { EffectBus, QueenBee, get, packageDoorOf } from '@hypercomb/core'
 import type { VisualBeeRegistry } from '../commands/visual-bee-registry.js'
 import { VIEW_SPAWN_EFFECT, type ViewSpawn } from '../presentation/tiles/view-spawn.js'
 import { MESSAGE_WORDS } from './message-words.js'
@@ -42,6 +42,13 @@ export class MessagesQueenBee extends QueenBee {
 }
 
 window.ioc.register(QUEEN_KEY, new MessagesQueenBee())
+
+// AT AN ADDRESS OF THEIR OWN THEY ARE WHAT OPENS (documentation/messages.md, "Its own address"): once, as the page
+// arrives. Leaving them there leaves them, until the page is opened again. The kind is read off the one predicate
+// every shell already has, so a shell older than this address answers "no" and still loads this module.
+if ((packageDoorOf(globalThis.location?.hostname ?? '')?.kind as string | undefined) === MESSAGES_VIEW) {
+  window.ioc.whenReady<{ setMode(mode: string): void }>('@hypercomb.social/ViewMode', mode => mode.setMode(MESSAGES_VIEW))
+}
 
 window.ioc.whenReady<VisualBeeRegistry>('@diamondcoreprocessor.com/VisualBeeRegistry', registry => registry.register({
   view: MESSAGES_VIEW,
