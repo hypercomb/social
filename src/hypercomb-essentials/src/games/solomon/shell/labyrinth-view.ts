@@ -100,6 +100,8 @@ const doorOrigin = (door: Cell | undefined, level: LevelDef): readonly [number, 
 export class LabyrinthRoomView {
   readonly element = document.createElement('section')
   readonly #board = document.createElement('div')
+  readonly #hall = document.createElement('canvas')
+  readonly #hallCtx = this.#hall.getContext('2d')
   readonly #canvas = document.createElement('canvas')
   readonly #caption = document.createElement('div')
   readonly #hint = document.createElement('div')
@@ -152,7 +154,9 @@ export class LabyrinthRoomView {
     })
     this.#canvas.className = 'sol-room-actors'
     this.#canvas.setAttribute('aria-hidden', 'true')
-    this.#board.append(this.#canvas)
+    this.#hall.className = 'sol-room-hall'
+    this.#hall.setAttribute('aria-hidden', 'true')
+    this.#board.append(this.#hall, this.#canvas)
     this.#prompt.className = 'sol-room-prompt'
     this.#prompt.hidden = true
     this.#board.append(this.#prompt)
@@ -319,17 +323,15 @@ export class LabyrinthRoomView {
       plate.dataset['terrain'] = terrain
       plate.classList.toggle('is-gate', gateLocked)
       plate.replaceChildren()
-      // A locked gate's barrier covers the tile regardless of the terrain
-      // beneath it; otherwise bake the cell's own terrain (air stays the
-      // flat CSS colour it already is — no bake needed).
-      const bakeKind: RoomTileKind | null = gateLocked ? 'gate' : terrain !== 'air' ? terrain : null
+      // The whole wall is one drawing. Keep interactive plates above it.
+      const bakeKind: RoomTileKind | null = gateLocked ? 'gate' : terrain === 'brick' || terrain === 'cracked' ? terrain : null
       if (bakeKind) {
         const bg = bakeRoomTile(bakeKind, variant, this.#tilePx)
         plate.style.backgroundImage = bg ? `url(${bg})` : ''
         plate.style.backgroundColor = bg ? '' : ROOM_TILE_FALLBACK[bakeKind]
       } else {
         plate.style.backgroundImage = ''
-        plate.style.backgroundColor = ''
+        plate.style.backgroundColor = terrain === 'wall' && !this.#hallCtx ? ROOM_TILE_FALLBACK.wall : ''
       }
       let label = terrain === 'air' ? 'Open tile' : terrain === 'wall' ? 'Stone tile' : 'Wright-stone'
       if (gateLocked && gate) {
@@ -389,6 +391,10 @@ export class LabyrinthRoomView {
       this.#ctx.setTransform(1, 0, 0, 1, 0, 0)
       this.#ctx.clearRect(0, 0, this.#canvas.width, this.#canvas.height)
       this.#ctx.setTransform(this.#scale, 0, 0, this.#scale, 0, 0)
+      if (this.#hallCtx) {
+        this.#hallCtx.setTransform(this.#scale, 0, 0, this.#scale, 0, 0)
+        this.#renderer.drawHall(this.#hallCtx, engine, time)
+      }
       this.#renderer.drawActors(engine, time)
     }
     this.#meter.max = engine.level.lifeStart ?? 10000
@@ -451,8 +457,8 @@ export class LabyrinthRoomView {
     if (!loaded) return
     const width = this.#board.getBoundingClientRect().width || loaded.level.cols * TILE
     this.#scale = width / (loaded.level.cols * TILE) * Math.min(window.devicePixelRatio || 1, 2)
-    this.#canvas.width = Math.max(1, Math.round(loaded.level.cols * TILE * this.#scale))
-    this.#canvas.height = Math.max(1, Math.round(loaded.level.rows * TILE * this.#scale))
+    this.#hall.width = this.#canvas.width = Math.max(1, Math.round(loaded.level.cols * TILE * this.#scale))
+    this.#hall.height = this.#canvas.height = Math.max(1, Math.round(loaded.level.rows * TILE * this.#scale))
     // Bucketed to the nearest 4px so a 1px resize jitter doesn't thrash the bake cache.
     this.#tilePx = Math.round(Math.round(width / loaded.level.cols) / 4) * 4
   }
@@ -474,9 +480,9 @@ export const LABYRINTH_ROOM_CSS = `
 .sol-room-depths span{padding:6px 9px;border:1px solid #7895ca44;border-radius:4px;background:#28426355;transform:translateY(calc(var(--depth)*2px));color:#c1d2e9}
 .sol-room-depths .current{border-color:#6ee8cb;background:#255c65;color:#fff}
 .sol-room-viewport{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:14px 24px;container-type:size;overflow:hidden}
-.sol-room-board{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(var(--cols),1fr);grid-template-rows:repeat(var(--rows),1fr);width:min(100cqw,calc(100cqh * var(--room-ratio)));flex-shrink:0;background:#253658;border:1px solid #8194bd;border-radius:4px;box-shadow:5px 7px 0 #496a8a,12px 14px 0 #233b60,0 18px 35px #08162c88}
-.sol-game-tile{position:relative;min-width:0;min-height:0;background:#263b5c;border:1px solid #7998ca13;box-sizing:border-box}
-.sol-game-tile[data-terrain=wall]{background-size:100% 100%;background-repeat:no-repeat;border:1px solid #1c123022}
+.sol-room-board{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(var(--cols),1fr);grid-template-rows:repeat(var(--rows),1fr);width:min(100cqw,calc(100cqh * var(--room-ratio)));flex-shrink:0;background:#111522;border:1px solid #a98655;border-radius:4px;box-shadow:0 14px 42px #03071299}
+.sol-room-hall{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+.sol-game-tile{position:relative;min-width:0;min-height:0;background:transparent;border:0;box-sizing:border-box}
 .sol-game-tile[data-terrain=brick],.sol-game-tile[data-terrain=cracked]{background-size:100% 100%;background-repeat:no-repeat;border:1px solid #1c123022}
 .sol-game-tile.is-gate{background-size:100% 100%;background-repeat:no-repeat;box-shadow:inset 0 0 10px #81dded}
 ${ROOM_GATE_SHIMMER_CSS}

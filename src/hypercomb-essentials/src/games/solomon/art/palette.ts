@@ -298,8 +298,6 @@ export function glow(ctx: CanvasRenderingContext2D, color: string, x: number, y:
 
 let BRICK_VARIANTS: HTMLCanvasElement[] | null = null
 let CRACK_VARIANTS: HTMLCanvasElement[] | null = null
-export const WALL_SETS = new Map<string, HTMLCanvasElement[]>()   // per-theme ashlar variants
-
 /** The laid stone, Wren's own block: cream-gold with a pressed hexagon on its
  *  face, one shade wedge on the lower right, a highlight on the upper left
  *  and an ink outline. Three variants (grain and a chipped corner) break the
@@ -322,21 +320,30 @@ export function paintLaidStone(x: CanvasRenderingContext2D, s: number, variant: 
   x.fillRect(0, 0, s, s)
   x.fillStyle = C.stone
   x.fillRect(k, k, s - 2 * k, s - 2 * k)
+  // A burnished face and four sloping edges catch the light independently.
+  const gold = x.createLinearGradient(0, 0, s * .45, s)
+  gold.addColorStop(0, '#fff5bd')
+  gold.addColorStop(.48, '#efc87e')
+  gold.addColorStop(1, '#b47139')
+  x.fillStyle = gold
+  x.fillRect(k, k, s - 2 * k, s - 2 * k)
+  x.fillStyle = '#fff2be'
+  x.fillRect(k, k, s - 2 * k, 2 * k)
+  x.fillRect(k, k, 2 * k, s - 2 * k)
+  x.fillStyle = '#854328'
+  x.beginPath(); x.moveTo(k, s - k); x.lineTo(4 * k, s - 4 * k)
+  x.lineTo(s - 4 * k, s - 4 * k); x.lineTo(s - k, s - k); x.fill()
+  x.strokeStyle = '#9c5d2e'
+  x.lineWidth = k
+  x.strokeRect(4 * k, 4 * k, s - 8 * k, s - 8 * k)
+  x.strokeStyle = '#ffe8a4'
+  x.strokeRect(5 * k, 5 * k, s - 10 * k, s - 10 * k)
   // fine grain, warm and cool flecks
   for (let i = 0; i < 30; i++) {
     const d = rnd() - 0.5
     x.fillStyle = d > 0 ? `rgba(255,246,214,${(d * 0.5).toFixed(3)})` : `rgba(120,80,30,${(-d * 0.32).toFixed(3)})`
     x.fillRect(2 * k + rnd() * (s - 5 * k), 2 * k + rnd() * (s - 5 * k), 1.2 * k, 1.2 * k)
   }
-  // the house shade wedge, lower right
-  x.save()
-  x.beginPath(); x.rect(k, k, s - 2 * k, s - 2 * k); x.clip()
-  x.fillStyle = C.shade
-  x.beginPath(); x.moveTo(s, s * 0.34); x.lineTo(s, s); x.lineTo(s * 0.3, s); x.closePath(); x.fill()
-  x.restore()
-  // upper-left highlight
-  x.fillStyle = C.lit
-  x.fillRect(k, k, s - 2 * k, 1.6 * k); x.fillRect(k, k, 1.6 * k, s - 2 * k)
   // the pressed hexagon: sunk into the face, so lit on its lower right edge
   const cx = s / 2, cy = s / 2, r = s * 0.3
   x.fillStyle = C.stoneShade
@@ -378,46 +385,6 @@ export function paintLaidStone(x: CanvasRenderingContext2D, s: number, variant: 
   x.lineWidth = 1.3 * k
   x.lineJoin = 'round'
   x.strokeRect(0.65 * k, 0.65 * k, s - 1.3 * k, s - 1.3 * k)
-}
-
-/** Castle stone: running-bond ashlar with mottled grain + hairline cracks,
- *  cut in the room's theme palette. */
-export function bakeWallTile(variant: number, pal: RoomPalette): HTMLCanvasElement {
-  const s = TILE
-  const cv = document.createElement('canvas')
-  cv.width = cv.height = s * TEX
-  const x = cv.getContext('2d')!
-  x.scale(TEX, TEX)
-  const rnd = sol_noise(0x2a17 + variant * 131)
-  x.fillStyle = pal.mortar; x.fillRect(0, 0, s, s)
-  const ch = s / 2, sw = s / 2, m = 1.5
-  const grainLite = sol_shade(pal.stoneLite, 0.15)
-  for (let course = 0; course < 2; course++) {
-    const oy = course * ch
-    for (let sx = course === 1 ? -sw / 2 : 0; sx < s; sx += sw) {
-      const rx = sx + m, ry = oy + m, rw = sw - m * 2, rh = ch - m * 2
-      const g = x.createLinearGradient(0, ry, 0, ry + rh)
-      g.addColorStop(0, pal.rockLite); g.addColorStop(1, pal.rock)
-      x.fillStyle = g; x.fillRect(rx, ry, rw, rh)
-      for (let k = (rw * rh) >> 4; k > 0; k--) {
-        const d = rnd() - 0.5
-        x.globalAlpha = Math.abs(d) * (d > 0 ? 0.3 : 0.4)
-        x.fillStyle = d > 0 ? grainLite : '#000'
-        x.fillRect(rx + (rnd() * rw | 0), ry + (rnd() * rh | 0), 2, 2)
-        x.globalAlpha = 1
-      }
-      x.fillStyle = pal.stoneLite; x.fillRect(rx, ry, rw, 1); x.fillRect(rx, ry, 1, rh)
-      x.fillStyle = 'rgba(0,0,0,0.5)'; x.fillRect(rx, ry + rh - 1, rw, 1); x.fillRect(rx + rw - 1, ry, 1, rh)
-      if (rnd() < 0.4) {
-        x.strokeStyle = 'rgba(0,0,0,0.45)'; x.lineWidth = 1
-        let px = rx + rnd() * rw, py = ry + 2
-        x.beginPath(); x.moveTo(px, py)
-        for (let q = 0; q < 2; q++) { px += (rnd() - 0.5) * 6; py += rh * 0.4; x.lineTo(px, py) }
-        x.stroke()
-      }
-    }
-  }
-  return cv
 }
 
 export function brickVariant(c: number, r: number, cracked: boolean): HTMLCanvasElement {
