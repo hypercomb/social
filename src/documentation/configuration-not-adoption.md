@@ -496,14 +496,14 @@ The path:
 |---|---|---|
 | **0. Wave 3 as planned** | Parts and packs in the module, on/off per hive, a restart applies | The seams exist: the game already runs with any pack off |
 | **1. Name the slots** | Each part family gets a colon meaning (`bubblebee:rounds`, `bubblebee:worlds`, `bubblebee:tunes`, …) and a contract resource; the round and tune text formats are the first two shapes. The built-in packs become each slot's default | The seams have addresses that mean the same on every host |
-| **2. Packs become packages** | A data pack is built as its own package root declaring its slot and contract, and can be left in the slot's pool on a host. The game reads its slots through the pool plumbing that exists (`pools/pool-sources.ts`, `pools/offered-pool.ts`; the Hexwright session's `pools/content-gather.ts` is the same reader) | A catalog across hosts, for data only. No new trust question: data needs none |
+| **2. Packs become packages** | A data pack is built as its own package root declaring its slot and contract, and can be left in the slot's pool on a host. The game reads its slots through the pool plumbing that exists (`pools/pool-sources.ts`, `pools/offered-pool.ts`; the Solomon's Kingdom session's `pools/content-gather.ts` is the same reader) | A catalog across hosts, for data only. No new trust question: data needs none |
 | **3. The switch record becomes a configuration** | The per-hive on/off record is written as the canonical record of section 1 and appended to an instance bag | The composition has a signature. Undo, pin and compare come free |
 | **4. Share it** | `config:<name>` in the signed index, membership in `configuration:bubblebee`, the view's "run as mine" and "start from this" | Configurations travel in the swarm. Desktops and tiles do not |
 | **5. Code parts** | A slot whose contract carries code, behind the routes of section 4, with the sealed frame speaking the contract | New behaviour from other hosts, never as you |
 | **6. The whole instance** | `for: "hive"`: the slots are the packages of the host directory, and the configuration is the signed form of trunk, picks and off-units | "Choosing one configuration for ourselves", for everything |
 
 Steps 1 to 4 need no new safety machinery and are worth doing for Bubblebee
-alone. Hexwright asks for the same record and the same view
+alone. Solomon's Kingdom asks for the same record and the same view
 (its plan reads the parts record as `off(meaning) => Set<sig>`), so the record
 of step 3 should be built once, in a generic home, and both games register
 with it.

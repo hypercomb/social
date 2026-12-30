@@ -126,6 +126,10 @@ export interface RoomRules {
   readonly dropKillTiles: number
   /** Parries banked (Ward Stone, Unsinged Glove). */
   readonly wardCharges: number
+  /** Tower pickup bonuses. Multiple charms with the same effect grant it once. */
+  readonly keyMoon: boolean
+  readonly gemSun: boolean
+  readonly purseEmber: boolean
   /** 'leave' = the Vault: a spent candle ends the room, no life lost. */
   readonly candleOut: 'die' | 'leave'
   /** 'crack' classic (two bumps); 'lift' Tower (one bump lifts a laid stone). */
@@ -148,6 +152,7 @@ export const CLASSIC_RULES: RoomRules = Object.freeze({
   emberCap: SCROLL_CAP,
   dropKillTiles: DROP_KILL_TILES,
   wardCharges: 0,
+  keyMoon: false, gemSun: false, purseEmber: false,
   candleOut: 'die',
   headBump: 'crack',
   tidePinned: false,

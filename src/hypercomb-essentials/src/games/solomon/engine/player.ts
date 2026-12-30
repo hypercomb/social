@@ -6,7 +6,7 @@
 import { BRICK, CRACKED, EMPTY } from '../rooms/room-format.js'
 import {
   ACCEL_AIR, ACCEL_GROUND, ANIM_SKID_MIN, ANIM_WALK_MIN, APEX_BAND, APEX_GRAVITY, COYOTE_TIME, CROUCH_SPEED,
-  DECEL_AIR, DECEL_GROUND, DUCK_H, JUMP_BUFFER, JUMP_CUT, JUMP_V, LAND_FLASH_T, MAX_FALL, MOVE_SPEED,
+  DECEL_AIR, DECEL_GROUND, DUCK_H, FERN_BOOT_JUMP_SHARE, JUMP_BUFFER, JUMP_CUT, JUMP_V, LAND_FLASH_T, MAX_FALL, MOVE_SPEED,
   PLAYER_GRAVITY, PLAYER_H, SKID_ACCEL, SMASH_HEAD_SOFT_T, SMASH_HEAD_T, STEP_UP, TILE,
 } from './constants.js'
 import { gustPush, standsOnCrumble, waterFactor } from './dangers.js'
@@ -42,7 +42,10 @@ export function updatePlayer(world: RoomWorld, dt: number): void {
 
   // Takeoff before the coyote time runs down: a press on its last step still flies.
   if (world.jumpBuffer > 0 && (world.onGround || world.coyote > 0) && !world.ducking) {
-    p.vy = wade < 1 ? -JUMP_V * WADE_JUMP_SHARE : -JUMP_V
+    const floor = tileAt(world, Math.floor((p.x + p.w / 2) / TILE), Math.floor((p.y + p.h + 1) / TILE))
+    const spring = world.onGround && (floor === BRICK || floor === CRACKED)
+      && world.items.some(i => i.taken && i.relic === 'spring')
+    p.vy = -JUMP_V * (wade < 1 ? WADE_JUMP_SHARE : 1) * (spring ? FERN_BOOT_JUMP_SHARE : 1)
     world.onGround = false
     world.coyote = 0
     world.jumpBuffer = 0

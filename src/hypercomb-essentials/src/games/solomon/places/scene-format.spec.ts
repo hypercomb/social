@@ -22,7 +22,7 @@ const spot = (id: string, shape: unknown, extra: Record<string, unknown> = {}): 
 
 describe('the built-in scenes', () => {
   it('read and round-trip through the canonical text', () => {
-    expect(SCENES.map(scene => scene.id)).toEqual(['hexwright-lookout', 'hexwright-chart-room', 'hexwright-painting'])
+    expect(SCENES.map(scene => scene.id)).toEqual(['solomons-kingdom-lookout', 'solomons-kingdom-chart-room', 'solomons-kingdom-painting'])
     for (const scene of SCENES) {
       const read = readScene(copy(scene))
       expect(read, scene.id).toEqual(scene)
@@ -33,13 +33,13 @@ describe('the built-in scenes', () => {
 
   it('writes canonical text with sorted keys and no spaces', () => {
     const text = canonicalScene(CHART_ROOM_SCENE)
-    expect(text.startsWith('{"aspect":1.6,"id":"hexwright-chart-room","kind":"scene","light":"night","name":')).toBe(true)
+    expect(text.startsWith('{"aspect":1.6,"id":"solomons-kingdom-chart-room","kind":"scene","light":"night","name":')).toBe(true)
     expect(text).toBe(JSON.stringify(JSON.parse(text)))
   })
 
   it('never names a spot the same as the scene it opens', () => {
     const names = new Map(SCENES.map(scene => [scene.id, scene.name]))
-    expect(CHART_ROOM_SCENE.spots.find(entry => entry.id === 'painting')!.name).not.toBe(names.get('hexwright-painting'))
+    expect(CHART_ROOM_SCENE.spots.find(entry => entry.id === 'painting')!.name).not.toBe(names.get('solomons-kingdom-painting'))
   })
 })
 

@@ -55,6 +55,13 @@ export function castWand(world: RoomWorld): 'conjure' | 'dispel' | 'blocked' {
   // A secret hides in an empty cell: the wand uncovers it instead of laying a
   // stone. (A deep secret stays asleep: the stone forms over it, and only
   // breaking that stone brings it to light.)
+  const deep = world.items.some(i => !i.taken && i.hidden && i.secret && i.deep && i.col === col && i.row === row)
+  if (deep && world.items.some(i => i.taken && i.relic === 'lantern')) {
+    revealAt(world, col, row)
+    world.conjureFlash = CAST_FLASH_T
+    world.castLift = false
+    return 'conjure'
+  }
   if (revealSecret(world, col, row)) {
     world.conjureFlash = CAST_FLASH_T
     world.castLift = false
@@ -74,6 +81,21 @@ export function castWand(world: RoomWorld): 'conjure' | 'dispel' | 'blocked' {
   if (boss && !boss.down && rectOverlapsCell(boss.body, col, row)) return 'blocked'
   if (!ejectFromCell(world, col, row)) return 'blocked'
   setTile(world, col, row, BRICK)
+  // The free span can only fill a clear gap. Never bury a find or crush a
+  // foe with the distant end, and leave marked puzzle cells alone.
+  if (world.ducking && world.items.some(i => i.taken && i.relic === 'bridge')) {
+    const next = col + world.facing
+    const here = (c: Cell) => c.col === next && c.row === row
+    const marks = world.level.tower?.marks
+    if (inBounds(world, next, row) && tileAt(world, next, row) === EMPTY
+      && !here(world.level.door) && !world.items.some(i => !i.taken && here(i))
+      && !world.mirrors.some(here) && !world.enemies.some(e => e.alive && rectOverlapsCell(e, next, row))
+      && !(boss && !boss.down && rectOverlapsCell(boss.body, next, row))
+      && !marks?.glints.some(here) && !marks?.rootBuds.some(here) && !marks?.crumble.some(here)
+      && !marks?.sconces.some(here) && !marks?.draughts.some(here)) {
+      setTile(world, next, row, BRICK)
+    }
+  }
   world.conjureFlash = CAST_FLASH_T
   world.castLift = false
   pingResonance(world, col, row)

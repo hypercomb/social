@@ -1,9 +1,9 @@
-# The Hexwright adventure
+# The Solomon's Kingdom adventure
 
-Hexwright's adventure is one shell walking a **path of places**, the same
+The adventure in Solomon's Kingdom is one shell walking a **path of places**, the same
 hypergraph pattern the hive uses for tiles and layers (full doctrine:
 `src/documentation/solomon-island.md`; the game as a whole, its persisted
-words and the Tower: `src/documentation/hexwright.md`). Wren walks these
+words and the Tower: `src/documentation/solomons-kingdom.md`). Wren walks these
 kinds of place:
 
 - **The island of Hexmere**: a continuous top-down, three-quarter world.
@@ -83,7 +83,7 @@ only moves focus. Full screen is a menu option only.
 
 Nothing sits outside the land: the place fills the window. The **menu** (the
 hexagon at the top right, or Escape on the island) is a settings screen over
-the Hexwright sigil, its options a locked hive of tiles, and it moves like a
+the Solomon's Kingdom sigil, its options a locked hive of tiles, and it moves like a
 hive: a left click on a tile goes in; a right click, or a left click on the
 space around the tiles, comes back out. Under the tiles is one footer row,
 "Options · Tab", drawn by the menu itself. Items or Saves entered from the
@@ -247,7 +247,7 @@ a side, and never blocks the only route to its own prerequisite.
 
 ## The Tower
 
-The Tower stands on the island (its door is `hexwright-tower`); `/hexwright
+The Tower stands on the island (its door is `solomons-kingdom-tower`); `/solomons-kingdom
 tower` goes straight to its foot. Inside are five worlds of ten rooms each,
 the Root Cellars, the Kiln Halls, the Tide Galleries, the Clock Loft and the
 Lantern Crown, each with its own danger and a boss at the top, landings
@@ -256,7 +256,115 @@ world, and the Keeper at the summit. A climb is kept per save slot and
 resumes at the start of the room it was in. The rooms play on the same engine
 as the labyrinths with the Tower's own rules switched on; everything outside
 the Tower keeps the classic rules. The full account is
-`src/documentation/hexwright.md`.
+`src/documentation/solomons-kingdom.md`.
+
+### Contribute one charm
+
+Open **Look at the parts** from the options to see each charm's effect
+and how to earn it. Each charm starts in the room after you earn it.
+Try saving a gem for the climb back up, or spending an ember before
+digging out a Purse.
+
+A pack can supply one charm as a single text block. Here is a variation
+that rewards dropping foes with longer escapes.
+
+```text
+solomon:item 1
+id charm-night-flight
+name Night Flight
+note Taking the key slows foes for four seconds.
+look moon-bow
+charm key-moon drop 2
+end
+```
+
+Give it a unique lowercase id. Keep the field order and final newline.
+Return the text from a pack supplier's `load()`, or add one string to
+`packs/tower-common/tower-common.rows.ts` for a shipped contribution.
+Pick an existing icon from `ITEM_LOOK_WORDS` in `parts/content-members.ts`.
+The charm line combines an effect, a counter and a count from 1 to 50.
+The counters are `drop`, `crush`, `deep` (uncover a deep find), `clean`
+(clear a room unharmed) and `wick` (clear with at least half the candle).
+
+| Effect | Shipped charm | Trigger | Reward |
+| --- | --- | --- | --- |
+| `key-moon` | Moon Bow | Take the key | Foes move at half speed for four seconds |
+| `gem-sun` | Sun Prism | Take a Hex gem | Candle burn pauses for three seconds |
+| `purse-ember` | Coal Acorn | Take a Purse | One brimming ember if there is space |
+
+Multiple copies of a pickup effect fire once per pickup. Timers refresh
+without cutting a longer dial short. The example offers a second way to
+earn the Moon Bow effect. Each charm has its own switch in options.
+Run `npm test -- tower-common.rows.spec.ts` from `src` to check the shipped
+pack's ids, text, unlock thresholds and save round trips.
+
+## Build and share a room
+
+Open `/solomon design`. Select **Fern Loft** and press **Test** to play
+an editable example. Keep a copy with **Save**. Each creation has its own
+identity, so two people can give their rooms the same name.
+
+1. Walk right to pick up the Twin Shuttle and Amber Lens. At the near edge,
+   hold Down and cast with Z. The shuttle lays two stones over the gap.
+2. Cross to the far lip. Face right and cast once into the empty space
+   before the gem. The lens reveals the Fern Boots.
+3. Jump from the golden stone to the key on the right. For extra treasure,
+   jump left from the middle ledge to the high shelf. Try casting beside
+   the exit before walking through it.
+
+Use the arrows to move, X to fire and E to use a stele or chest. M returns
+to editing. Touch screens have a play pad. The Tower also tucks these
+room powers into deep Purses in rooms without a keepsake piece.
+A relic lasts in the room where you pick it up. It can be collected again
+on a fresh attempt.
+
+### Share one block or a puzzle
+
+Pick a brush group, then paint on the grid. Under **Relics** or **Finds**,
+choose **Hidden** for one cast or **Deep** for a stone that must be laid
+and lifted. A dashed outline marks secrets while editing. Pair a chest
+or stele with a barrier that needs its skill under **Puzzles**.
+
+**Copy patch** takes two opposite corners. Tap the same cell twice for
+one block. Send the selected code to another builder, who can use
+**Paste patch**, **Preview**, then tap the upper-left destination. A brush
+selection or Escape cancels placement. Patches hold up to 24 × 24 cells.
+Blank spaces are transparent. The start and exit stay with the room.
+Use **Undo** or **Redo** for a whole patch or paint stroke. The last 40
+edits stay available until you replace the canvas or close the designer.
+
+**Community** shows patches from the hosts you follow. Choose **Place**
+and tap a destination to add one to your room. **Share area** asks for
+two corners and confirms the public host. Tap the same block twice to
+publish just that block. Changes inside the gold border publish automatically,
+including undo and redo. Emptying the area withdraws it. Offline updates
+wait for the original identity and host. **Stop updating**, closing the
+designer or replacing the canvas ends live editing. **Withdraw** removes
+the listing. Other builders can keep copies they already placed.
+
+Publishing needs a signing identity and a host that lists your work.
+An upload-only grant can store a patch without making it discoverable.
+The designer checks the public listing and reads the signed patch back
+before saying **Published**. If you see **Check publishing access**, ask
+the host operator to approve your publishing identity, then edit the area
+again. Withdraw the patch if you no longer want it on the host.
+
+**Export** and **Import** exchange complete rooms. Saving a private draft
+or creation never starts public sharing.
+
+## Waystones
+
+Look for the foundations at Old Grove, Mirror Lake, Cliffside and Tidewater.
+Enter the trials in any order. The moon adds a ledge after dark. Small public
+patches of stone, gems, purses and candles up to three blocks square can
+appear in the upper western loft. Waystones show previews from followed
+hosts. Use **Next patch** to browse the builders' work, including larger
+patches. A small compatible selection appears in the next trial you enter.
+The island checks for new work about every 20 seconds during play. Changes
+never replace blocks in a trial already underway. Each trial works offline. Winning leaves your draft untouched
+and lights a beacon in the current adventure slot. Two beacons link their
+plots. Light all four to use **Beacon Call** from the island’s **Waystones**
+panel anywhere above ground.
 
 ## Items table and the gain screen
 
@@ -372,4 +480,4 @@ room renderer) tolerates a `null` canvas context.
 - `hive/tile-surface.*.spec.ts`: native layer creation and hydration through
   the real `HistoryService` and `LayerCommitter`.
 
-The Tower's own specs are listed in `src/documentation/hexwright.md`.
+The Tower's own specs are listed in `src/documentation/solomons-kingdom.md`.

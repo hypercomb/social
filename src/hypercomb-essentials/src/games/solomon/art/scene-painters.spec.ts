@@ -99,7 +99,7 @@ describe('the scene painters', () => {
   it('pins the chart where the island holds each place, within one cell', () => {
     const cell = [CHART_WIDTH / ISLAND_DEF.cols, CHART_HEIGHT / ISLAND_DEF.rows]
     // The Tower is drawn on the chart but has no spot of its own.
-    expect(CHART_PINS.map(pin => pin.id).sort()).toEqual([...Object.values(PIN_FOR_SPOT), 'hexwright-tower'].sort())
+    expect(CHART_PINS.map(pin => pin.id).sort()).toEqual([...Object.values(PIN_FOR_SPOT), 'solomons-kingdom-tower'].sort())
     expect(CHART_ROOM_SCENE.spots.some(spot => spot.id === 'pin-tower')).toBe(false)
     for (const [spotId, pinId] of Object.entries(PIN_FOR_SPOT)) {
       const pin = CHART_PINS.find(candidate => candidate.id === pinId)!

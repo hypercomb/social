@@ -112,6 +112,7 @@ export interface RuntimeShell {
   /** (2) A9 — records `${from}/${entrance}` in the found set. */
   found(from: string, entrance: string): void
   /** (2) A6.4 — replaces openJournal. */
+  trial?(plot: string, night: boolean, won: () => void, patchSig?: string): void
   openItems(): void
   recordRelic(): void
   /** What the traveller has held, known and done — the one fact source every
@@ -211,6 +212,7 @@ export class IslandRuntime implements PlaceRuntime {
       seat: id => shell.seat(this.place, id) !== null,
       onEntrance: id => shell.enter(this.place, id),
       ...(world.id !== SEVENFOLD_VALLEY.id ? { onReturn: () => shell.leave(this.place) } : {}),
+      ...(world.id === SEVENFOLD_VALLEY.id && shell.trial ? { onTrial: shell.trial } : {}),
       onItems: () => shell.openItems(),
       onMessage: message => shell.message(message),
       gain: request => shell.gain(worldGainRequest(request)),

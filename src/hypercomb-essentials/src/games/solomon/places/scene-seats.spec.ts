@@ -28,9 +28,9 @@ describe('the scenes in the story', () => {
   })
 
   it('seats the lookout behind the Spine Stair, the chart room behind the chart-house door, the painting behind its frame', () => {
-    expect(seatAt(STORY, 'island/spine-stair')?.place).toBe('hexwright-lookout')
-    expect(seatAt(STORY, 'island/chart-door')?.place).toBe('hexwright-chart-room')
-    expect(seatAt(STORY, 'hexwright-chart-room/painting')?.place).toBe('hexwright-painting')
+    expect(seatAt(STORY, 'island/spine-stair')?.place).toBe('solomons-kingdom-lookout')
+    expect(seatAt(STORY, 'island/chart-door')?.place).toBe('solomons-kingdom-chart-room')
+    expect(seatAt(STORY, 'solomons-kingdom-chart-room/painting')?.place).toBe('solomons-kingdom-painting')
     expect(seatAt(STORY, 'island/deer-track')?.place).toBe('hollow-grove')
   })
 
@@ -62,19 +62,19 @@ describe('the scenes in the story', () => {
   })
 
   it('goes down to the painting through the chart room', () => {
-    expect(routeTo(STORY, PLACES, ROOT_PLACE, 'hexwright-painting')?.map(step => step.via))
-      .toEqual([null, 'island/chart-door', 'hexwright-chart-room/painting'])
-    expect(routeTo(STORY, PLACES, ROOT_PLACE, 'hexwright-lookout')?.map(step => step.via)).toEqual([null, 'island/spine-stair'])
+    expect(routeTo(STORY, PLACES, ROOT_PLACE, 'solomons-kingdom-painting')?.map(step => step.via))
+      .toEqual([null, 'island/chart-door', 'solomons-kingdom-chart-room/painting'])
+    expect(routeTo(STORY, PLACES, ROOT_PLACE, 'solomons-kingdom-lookout')?.map(step => step.via)).toEqual([null, 'island/spine-stair'])
   })
 
   it('leaving a place you entered through a spot comes out at that spot', () => {
     const path = PlacePath.root(ROOT_PLACE)
-    path.enter('island/chart-door', 'hexwright-chart-room')
-    path.enter('hexwright-chart-room/pin-wayfarer', 'wet-steps')
+    path.enter('island/chart-door', 'solomons-kingdom-chart-room')
+    path.enter('solomons-kingdom-chart-room/pin-wayfarer', 'wet-steps')
     const via = path.steps[path.depth - 1]!.via!
     path.leaveTo(path.depth - 2)
-    expect(path.here.place).toBe('hexwright-chart-room')
-    expect(splitEntranceKey(via)).toEqual({ place: 'hexwright-chart-room', entrance: 'pin-wayfarer' })
+    expect(path.here.place).toBe('solomons-kingdom-chart-room')
+    expect(splitEntranceKey(via)).toEqual({ place: 'solomons-kingdom-chart-room', entrance: 'pin-wayfarer' })
   })
 })
 
@@ -86,7 +86,7 @@ describe('entrances, one shape', () => {
     const by = new Map(entrances.map(entrance => [entrance.key, entrance]))
     expect(by.get('island/spine-stair')).toEqual({ key: 'island/spine-stair', way: 'push', look: 'pass', name: 'The Spine Stair' })
     expect(by.get('island/chart-door')).toMatchObject({ way: 'push', look: 'door' })
-    expect(by.get('island/hexwright-tower')).toMatchObject({ way: 'push', look: 'tower' })
+    expect(by.get('island/solomons-kingdom-tower')).toMatchObject({ way: 'push', look: 'tower' })
     expect(by.get('island/deer-track')).toMatchObject({ way: 'area', look: 'trail' })
     expect(by.get('island/valley-grove')).toMatchObject({ way: 'area', look: 'grove' })
     expect(by.get('island/wayfarer-cavern')).toMatchObject({ way: 'push', look: 'cave' })
@@ -132,7 +132,7 @@ describe('the Spine Stair on foot', () => {
     model.restoreState({ version: 2, player: { x: 120.5, y: 51.5, facing: 'up' }, met: [], solved: [], journal: [], filledSockets: [], wand: [], opened: [] })
     for (let i = 0; i < 120 && !entered.length; i++) model.update(1 / 60, { up: true })
     expect(entered).toEqual(['spine-stair'])
-    expect(seatAt(STORY, 'island/spine-stair')?.place).toBe('hexwright-lookout')
+    expect(seatAt(STORY, 'island/spine-stair')?.place).toBe('solomons-kingdom-lookout')
     const at = { ...model.player }
     // The shell leaves the lookout: the island never moved her.
     for (let i = 0; i < 90; i++) model.update(1 / 60, { up: true })

@@ -51,6 +51,7 @@ export interface WorldHooks {
   /** Walk back through the physical arrival point to return to the parent. */
   onReturn?(): void
   /** Renamed from onJournal (2) A6.4 — opens the Items surface. */
+  onTrial?(plot: string, night: boolean, won: () => void, patchSig?: string): void
   onItems?(): void
   onMessage?(message: string): void
   /** Whether a story condition holds for this traveller — what lets people
@@ -426,7 +427,7 @@ export const WORLD_DOORS: readonly WorldDoor[] = [
   { kind: 'door', id: 'chandler-door', name: "Wenna's Door", x: 82, y: 138.45, subtitle: "A chandler's house", empty: 'The door is shut. Nobody has opened it from within yet.' },
   // The Tower: on open grass between the valley's tree ring and the Brick
   // Garden, off every road. Always last among the valley's own doors.
-  { kind: 'door', id: 'hexwright-tower', name: 'The Tower', x: 77.5, y: 112.5, subtitle: 'Five worlds climb inside', look: 'tower', empty: 'The Tower door is shut. Nothing is built inside it yet.' },
+  { kind: 'door', id: 'solomons-kingdom-tower', name: 'The Tower', x: 77.5, y: 112.5, subtitle: 'Five worlds climb inside', look: 'tower', empty: 'The Tower door is shut. Nothing is built inside it yet.' },
 ]
 
 /** (2) A4.1 — the Hollow Grove, the first area place (§0.1): a dense clump of
@@ -462,7 +463,7 @@ export const WORLD_RESIDENTS: readonly WorldResident[] = [
     kind: 'resident', id: 'tamsin', name: 'Tamsin', role: 'Harbour keeper of Saltmere', x: 80, y: 140, color: '#c98f5a',
     lines: [
       'Welcome to Saltmere. The valley road brought you south; the coast road runs east to the Tidewater shore.',
-      'There is an empty plot on the Tidewater shore. The old stones are waiting for someone to raise a shrine on them.',
+      'On the Tidewater shore, duck and cast at the broken path. The old stones remember the sea.',
     ],
     later: [
       { when: { has: { kind: 'star' } }, text: 'Sailors swear something on the valley’s east side hums at night now. The Pyramid, they think.' },
@@ -505,14 +506,14 @@ export const WORLD_RESIDENTS: readonly WorldResident[] = [
       'The valley’s shrines lead down into labyrinths. Other shrines may lead somewhere else entirely.',
     ],
     later: [
-      { when: { done: 'labyrinth/arrival:starbloom' }, text: 'Now you know a shrine from the inside. Someday someone will raise one on those empty plots. Maybe you.' },
+      { when: { done: 'labyrinth/arrival:starbloom' }, text: 'Light two waystones and you can cross the island in a blink. Light all four and they’ll answer from anywhere.' },
     ],
   },
   {
     kind: 'resident', id: 'harl', name: 'Harl', role: 'Pass warden of Cinderreach', x: 180, y: 94, color: '#8fa0b3',
     lines: [
       'The north road climbs through the Spine. It is steep, but the pass stays open all year.',
-      'Beyond the pass there is a cliffside plot. Nobody has built on it yet.',
+      'Beyond the pass is a cliffside plot. I saw a key flash high above the western ledge.',
     ],
     later: [
       { when: { has: { kind: 'star' } }, text: 'Travellers crossing the pass talk about someone carrying a whole hexagon. Word travels fast in the mountains.' },
@@ -541,10 +542,10 @@ export const WORLD_RESIDENTS: readonly WorldResident[] = [
 ]
 
 export const WORLD_PLOTS: readonly WorldPlot[] = [
-  { kind: 'plot', id: 'grove-plot', name: 'Old Grove Plot', subtitle: 'An empty shrine plot', x: 50, y: 84, clue: 'Roots have grown over six foundation stones laid in a ring.' },
-  { kind: 'plot', id: 'lakeside-plot', name: 'Lakeside Plot', subtitle: 'An empty shrine plot', x: 128, y: 106, clue: 'A flat terrace looks out over Mirror Lake. Its corner stones are already set.' },
-  { kind: 'plot', id: 'cliff-plot', name: 'Cliffside Plot', subtitle: 'An empty shrine plot', x: 162, y: 42, clue: 'A wind-scoured shelf beyond the Spine, with a doorway cut into bare rock and nothing behind it yet.' },
-  { kind: 'plot', id: 'tidewater-plot', name: 'Tidewater Plot', subtitle: 'An empty shrine plot', x: 150, y: 160, clue: 'Salt-white stones mark a floor just above the tide line.' },
+  { kind: 'plot', id: 'grove-plot', name: 'Old Grove Plot', subtitle: 'Waystone trial', x: 50, y: 84, clue: 'Roots have grown over six foundation stones laid in a ring.' },
+  { kind: 'plot', id: 'lakeside-plot', name: 'Lakeside Plot', subtitle: 'Waystone trial', x: 128, y: 106, clue: 'A flat terrace looks out over Mirror Lake. Its corner stones are already set.' },
+  { kind: 'plot', id: 'cliff-plot', name: 'Cliffside Plot', subtitle: 'Waystone trial', x: 162, y: 42, clue: 'A wind-scoured shelf beyond the Spine, with a doorway cut into bare rock.' },
+  { kind: 'plot', id: 'tidewater-plot', name: 'Tidewater Plot', subtitle: 'Waystone trial', x: 150, y: 160, clue: 'Salt-white stones mark a floor just above the tide line.' },
 ]
 
 export const WORLD_CACHES: readonly WorldCache[] = [

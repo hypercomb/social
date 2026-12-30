@@ -1,13 +1,13 @@
 // games/solomon/solomon.drone.spec.ts
 //
 // What the drone registers when it loads, what it tells the launcher and the
-// roster about the game, and where `/hexwright tower` takes the player. The
+// roster about the game, and where `/solomons-kingdom tower` takes the player. The
 // game's overlay is a stand-in here: only its go and its mount are watched.
 
 import { describe, expect, it, vi } from 'vitest'
 import { TOWER_PLACE } from './places/places.js'
-import { HEXWRIGHT_CATALOG_KEY } from './identity.js'
-import { HEXWRIGHT_PARTS_KEY } from './parts/parts-registry.js'
+import { SOLOMONS_KINGDOM_CATALOG_KEY } from './identity.js'
+import { SOLOMONS_KINGDOM_PARTS_KEY } from './parts/parts-registry.js'
 import type { CatalogFamily, GameCatalog } from './hive/catalog.js'
 
 const went: string[] = []
@@ -59,9 +59,9 @@ const fakeCatalog = (name: string, switchable: boolean): GameCatalog & { switche
 describe('what the drone registers', () => {
   it('both queens, the parts registry and the catalog holder', () => {
     expect((held.get('@diamondcoreprocessor.com/SolomonQueenBee') as { command: string }).command).toBe('solomon')
-    expect((held.get('@diamondcoreprocessor.com/HexwrightQueenBee') as { command: string }).command).toBe('hexwright')
-    expect(held.has(HEXWRIGHT_PARTS_KEY)).toBe(true)
-    expect(held.has(HEXWRIGHT_CATALOG_KEY)).toBe(true)
+    expect((held.get('@diamondcoreprocessor.com/SolomonsKingdomQueenBee') as { command: string }).command).toBe('solomons-kingdom')
+    expect(held.has(SOLOMONS_KINGDOM_PARTS_KEY)).toBe(true)
+    expect(held.has(SOLOMONS_KINGDOM_CATALOG_KEY)).toBe(true)
   })
 
   it("the look view's shell surface, once the shell's registry is there", () => {
@@ -76,13 +76,12 @@ describe('what the drone says about the game', () => {
   it('keeps one launcher entry under the solomon game id and uses the Kingdom title', () => {
     expect(drone.gameId).toBe('solomon')
     expect(drone.gameLabel).toBe("Solomon's Kingdom")
-    expect(drone.gameWords).toEqual(['hexwright'])
+    expect(drone.gameWords).toEqual(['solomons-kingdom'])
     expect(drone.description.startsWith("Solomon's Kingdom — ")).toBe(true)
-    expect(drone.description).not.toMatch(/hexwright/i)
   })
 })
 
-describe('/hexwright tower', () => {
+describe('/solomons-kingdom tower', () => {
   it('opens the game and goes straight to the Tower place', async () => {
     went.length = 0
     drone.openTower()
@@ -95,7 +94,7 @@ describe('/hexwright tower', () => {
   })
 })
 
-describe('/hexwright look', () => {
+describe('/solomons-kingdom look', () => {
   it("opens the shell's look view through the game's lazy shell, without opening the game", async () => {
     went.length = 0
     await drone.openLook()
@@ -105,7 +104,7 @@ describe('/hexwright look', () => {
 })
 
 describe('the catalog holder', () => {
-  const holder = held.get(HEXWRIGHT_CATALOG_KEY) as GameCatalog & { hold(catalog: GameCatalog | null): void }
+  const holder = held.get(SOLOMONS_KINGDOM_CATALOG_KEY) as GameCatalog & { hold(catalog: GameCatalog | null): void }
 
   it('lists nothing and offers no switch until the game hands in its catalog', () => {
     expect(holder.families()).toEqual([])

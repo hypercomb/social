@@ -17,6 +17,9 @@ export const TOWER_EMBER_CAP = 6
 export const STAR_CHART_RESONANCE_CELLS = 3
 /** The sun dial stops the candle, and the moon dial slows the foes, this long. */
 export const DIAL_SECONDS = 8
+/** A charm wakes a dial briefly. A full dial always wins. */
+export const KEY_MOON_SECONDS = 4
+export const GEM_SUN_SECONDS = 3
 /** Under the moon dial every foe moves at this share of its pace. */
 export const MOON_DIAL_SHARE = 0.5
 

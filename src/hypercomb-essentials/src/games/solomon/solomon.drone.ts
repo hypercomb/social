@@ -33,19 +33,19 @@
 // on lit tiles, offered on Publish (solomon-world.ts).
 
 import { Drone, EffectBus } from '@hypercomb/core'
-import { COMMAND_WORDS, GAME_ID, HEXWRIGHT_CATALOG_KEY } from './identity.js'
-import { HexwrightQueenBee, SolomonQueenBee } from './solomon.queen.js'
+import { COMMAND_WORDS, GAME_ID, SOLOMONS_KINGDOM_CATALOG_KEY } from './identity.js'
+import { SolomonsKingdomQueenBee, SolomonQueenBee } from './solomon.queen.js'
 import { gameKind, isGameDormant, onEnablementChanged } from '../game-enablement.js'
 import type { SolomonLabyrinthOverlay } from './shell/overlay.js'
 import { LazyOverlay } from '../lazy-overlay.js'
-import { HEXWRIGHT_PARTS_KEY, hexwrightParts } from './parts/parts-registry.js'
+import { SOLOMONS_KINGDOM_PARTS_KEY, solomonsKingdomParts } from './parts/parts-registry.js'
 import { BUILT_IN_SUPPLIER } from './parts/built-in-supplier.js'
 import type { CatalogFamily, GameCatalog } from './hive/catalog.js'
 import { registerPoolContribution } from '../../pools/pool-contributions.js'
 import { livingWorldContributions } from './solomon-world.js'
 
-/** Where `/hexwright tower` goes: the Tower's place id (places/places.ts). */
-const TOWER_PLACE_ID = 'hexwright-tower'
+/** Where `/solomons-kingdom tower` goes: the Tower's place id (places/places.ts). */
+const TOWER_PLACE_ID = 'solomons-kingdom-tower'
 /** The look view's tag, also its shell surface's name. */
 const LOOK_SURFACE = 'hc-game-look'
 /** The look view's place among the shell's surfaces. */
@@ -64,7 +64,7 @@ export class SolomonDrone extends Drone {
   readonly gameLabel = "Solomon's Kingdom"
   readonly gameIcon = 'castle'
   // The game's other command words. They share the game's one light in the
-  // roster (word-enablement.ts), so `/hexwright` goes dark with the game.
+  // roster (word-enablement.ts), so `/solomons-kingdom` goes dark with the game.
   readonly gameWords: readonly string[] = COMMAND_WORDS.filter(word => word !== GAME_ID)
 
   public override description =
@@ -197,7 +197,7 @@ export class SolomonDrone extends Drone {
  *  first instance a key is given). The game hands in its own catalog when it
  *  has one; until then the view lists nothing. It says 'change' when the held
  *  catalog does, and when another is handed in. */
-class HexwrightCatalogHolder extends EventTarget implements GameCatalog {
+class SolomonsKingdomCatalogHolder extends EventTarget implements GameCatalog {
   #held: GameCatalog | null = null
   readonly #relay = (): void => { this.dispatchEvent(new CustomEvent('change')) }
 
@@ -224,12 +224,12 @@ window.ioc.register('@diamondcoreprocessor.com/SolomonDrone', _solomon)
 
 // The bee wires: the queens are dependencies and never register themselves.
 window.ioc.register('@diamondcoreprocessor.com/SolomonQueenBee', new SolomonQueenBee())
-window.ioc.register('@diamondcoreprocessor.com/HexwrightQueenBee', new HexwrightQueenBee())
+window.ioc.register('@diamondcoreprocessor.com/SolomonsKingdomQueenBee', new SolomonsKingdomQueenBee())
 
 // The Tower's parts: the game's own members are always supplied; each pack
 // bee waits for the registry and adds its own.
-hexwrightParts.add(BUILT_IN_SUPPLIER)
-window.ioc.register(HEXWRIGHT_PARTS_KEY, hexwrightParts)
+solomonsKingdomParts.add(BUILT_IN_SUPPLIER)
+window.ioc.register(SOLOMONS_KINGDOM_PARTS_KEY, solomonsKingdomParts)
 
 // The overworld's pools: a lit tile whose note is a person, a secret, a stage
 // or a find leaves it in that family's pool when the participant publishes.
@@ -237,9 +237,9 @@ for (const contribution of livingWorldContributions()) registerPoolContribution(
 
 // The look view: its catalog holder, and its home among the shell's surfaces.
 // The element is defined by the code that first shows it, never at boot:
-// `/hexwright look` (solomon.queen.ts) asks the drone, whose lazy shell
+// `/solomons-kingdom look` (solomon.queen.ts) asks the drone, whose lazy shell
 // defines it and opens it here.
-window.ioc.register(HEXWRIGHT_CATALOG_KEY, new HexwrightCatalogHolder())
+window.ioc.register(SOLOMONS_KINGDOM_CATALOG_KEY, new SolomonsKingdomCatalogHolder())
 window.ioc.whenReady('@hypercomb.social/ShellSurfaceRegistry', (registry: { add(surface: unknown): void }) => {
   try {
     registry.add({ name: LOOK_SURFACE, owner: '@diamondcoreprocessor.com/SolomonDrone', element: LOOK_SURFACE, order: LOOK_SURFACE_ORDER })

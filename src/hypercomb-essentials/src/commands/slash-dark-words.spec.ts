@@ -50,10 +50,10 @@ EffectBus.on<{ title?: string; actionPayload?: unknown }>('toast:show', p => { i
 const post = queen('post')
 const lounge = queen('lounge', 'lounge.example')
 const solomon = queen('solomon')
-const hexwright = queen('hexwright')
+const solomonsKingdom = queen('solomons-kingdom')
 // The game the words belong to: a `genotype:'game'` bee with that id, and
 // the other word it declares.
-ioc.register('@test/SolomonDrone', { genotype: 'game', gameId: 'solomon', gameLabel: "Solomon's Key", gameWords: ['hexwright'] })
+ioc.register('@test/SolomonDrone', { genotype: 'game', gameId: 'solomon', gameLabel: "Solomon's Kingdom", gameWords: ['solomons-kingdom'] })
 
 describe('a word switched off in Beehaviors', () => {
   beforeEach(() => {
@@ -63,7 +63,7 @@ describe('a word switched off in Beehaviors', () => {
     post.invoked.length = 0
     lounge.invoked.length = 0
     solomon.invoked.length = 0
-    hexwright.invoked.length = 0
+    solomonsKingdom.invoked.length = 0
   })
 
   it('runs while lit — a shipped word is lit until switched off', async () => {
@@ -124,12 +124,12 @@ describe('a word switched off in Beehaviors', () => {
   })
 
   it("never gates a word the game declares either, even on a hive that already holds it off", async () => {
-    lights([], ['word:hexwright'])
-    await drone.execute('hexwright', 'tower')
-    expect(hexwright.invoked).toEqual(['tower'])
+    lights([], ['word:solomons-kingdom'])
+    await drone.execute('solomons-kingdom', 'tower')
+    expect(solomonsKingdom.invoked).toEqual(['tower'])
     expect(said).toHaveLength(0)
-    expect(drone.match('hexw').map(m => m.behaviour.name)).toContain('hexwright')
-    expect(drone.complete('hexwright', '')).toEqual(['on', 'off'])
+    expect(drone.match('solomons-k').map(m => m.behaviour.name)).toContain('solomons-kingdom')
+    expect(drone.complete('solomons-kingdom', '')).toEqual(['on', 'off'])
   })
 })
 
@@ -153,7 +153,7 @@ describe('the word census Beehaviors reads', () => {
   })
 
   it("leaves every word the game declares to the game's row too", () => {
-    lights([], ['word:hexwright'])
-    expect(drone.wordCensus().map(entry => entry.word)).not.toContain('hexwright')
+    lights([], ['word:solomons-kingdom'])
+    expect(drone.wordCensus().map(entry => entry.word)).not.toContain('solomons-kingdom')
   })
 })

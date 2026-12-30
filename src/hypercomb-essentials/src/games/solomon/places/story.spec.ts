@@ -20,20 +20,20 @@ describe('STORY', () => {
       'island/valley-east-sign', 'greenwood/pond-sign', 'wet-steps/drip-line',
       'labyrinth/sunseed-porch-ii.cell-00-02', 'labyrinth/sunseed-porch-ii.cell-14-02',
       // Appended, never inserted: the Tower, then the newer ways in.
-      'island/hexwright-tower', 'island/deer-track',
+      'island/solomons-kingdom-tower', 'island/deer-track',
       // The picture scenes' seats: two island doors, then the ways out of each picture.
-      'island/spine-stair', 'island/chart-door', 'hexwright-chart-room/pin-spine', 'hexwright-chart-room/painting',
-      'hexwright-lookout/far-cave', 'hexwright-lookout/the-wood', 'hexwright-chart-room/pin-whisperwood',
-      'hexwright-chart-room/pin-wayfarer', 'hexwright-painting/harbour-window',
+      'island/spine-stair', 'island/chart-door', 'solomons-kingdom-chart-room/pin-spine', 'solomons-kingdom-chart-room/painting',
+      'solomons-kingdom-lookout/far-cave', 'solomons-kingdom-lookout/the-wood', 'solomons-kingdom-chart-room/pin-whisperwood',
+      'solomons-kingdom-chart-room/pin-wayfarer', 'solomons-kingdom-painting/harbour-window',
     ])
   })
 
   it('seats the Tower behind its island door, and the deer track into the Hollow Grove', () => {
-    expect(STORY).toContainEqual({ entrance: 'island/hexwright-tower', place: 'hexwright-tower' })
-    expect(PLACES.get('hexwright-tower')).toMatchObject({ kind: 'tower', entrances: [], arrivals: [{ id: 'foot', name: 'The Tower foot' }] })
-    expect(routeTo(STORY, PLACES, ROOT_PLACE, 'hexwright-tower')?.map(step => step.via)).toEqual([null, 'island/hexwright-tower'])
+    expect(STORY).toContainEqual({ entrance: 'island/solomons-kingdom-tower', place: 'solomons-kingdom-tower' })
+    expect(PLACES.get('solomons-kingdom-tower')).toMatchObject({ kind: 'tower', entrances: [], arrivals: [{ id: 'foot', name: 'The Tower foot' }] })
+    expect(routeTo(STORY, PLACES, ROOT_PLACE, 'solomons-kingdom-tower')?.map(step => step.via)).toEqual([null, 'island/solomons-kingdom-tower'])
     expect(STORY).toContainEqual({ entrance: 'island/deer-track', place: 'hollow-grove' })
-    for (const id of ['hexwright-tower', 'spine-stair', 'chart-door', 'deer-track']) expect(ISLAND_PLACE.entrances, id).toContain(id)
+    for (const id of ['solomons-kingdom-tower', 'spine-stair', 'chart-door', 'deer-track']) expect(ISLAND_PLACE.entrances, id).toContain(id)
   })
 
   it('seats the labyrinth three times, once per shrine, with the three arrivals', () => {
@@ -68,7 +68,7 @@ describe('PLACES', () => {
       'island', 'labyrinth', 'greenwood', 'root-run', 'the-burrow',
       'wet-steps', 'cistern', 'spring-heart', 'hall-of-hours', 'six-roads', 'accord-sanctum',
       'chandler-house', 'chandler-cellar', 'hollow-grove', 'undercroft', 'the-sump',
-      'hexwright-tower', 'hexwright-lookout', 'hexwright-chart-room', 'hexwright-painting',
+      'solomons-kingdom-tower', 'solomons-kingdom-lookout', 'solomons-kingdom-chart-room', 'solomons-kingdom-painting',
     ])
   })
 

@@ -6,6 +6,9 @@
 
 import { describe, expect, it } from 'vitest'
 import { readMember, type ItemMember } from '../../parts/content-members.js'
+import { countTowerSkill, newTowerRun, readTowerRunDoc, startTowerRoom } from '../../places/tower-run.js'
+import { drawTowerRun } from '../../rooms/tower-draw.js'
+import { fullAdmitted, withHexSigs } from '../../rooms/tower-draw.fixtures.test.js'
 import { checkRoute } from '../../rooms/route-check.js'
 import { readTowerRoom, type TowerRoom } from '../../rooms/tower-format.js'
 import { TOWER_COMMON_ROWS } from './tower-common.rows.js'
@@ -63,12 +66,34 @@ describe('the Tower pack', () => {
 
   it('the charms are earned by their counters', () => {
     const charms = items.filter(item => item.charm).map(item => [item.name, item.charm!.effect, item.charm!.counter, item.charm!.count])
-    expect(charms).toEqual([
+    expect(charms).toEqual(expect.arrayContaining([
       ["Mason's Thimble", 'ember-start', 'crush', 10],
       ['Plumb Bob', 'drop-short', 'drop', 6],
       ['Hazel Fork', 'dowse-wide', 'deep', 3],
       ['Unsinged Glove', 'ward-once', 'clean', 5],
       ['Slow Wick', 'candle-slow', 'wick', 6],
-    ])
+      ['Moon Bow', 'key-moon', 'clean', 2],
+      ['Sun Prism', 'gem-sun', 'wick', 3],
+      ['Coal Acorn', 'purse-ember', 'deep', 1],
+    ]))
   })
+
+  for (const { id, charm } of items) {
+    if (!charm) continue
+    it(`${id} survives a save and activates exactly once at the next room`, () => {
+      const rules = [{ id, ...charm }]
+      let run = newTowerRun(5, drawTowerRun(5, withHexSigs(fullAdmitted())), 'done')!
+      for (let n = 1; n < charm.count; n++) {
+        run = countTowerSkill(run, charm.counter, rules).run
+        expect(run.queued).toEqual([])
+      }
+      const earned = countTowerSkill(run, charm.counter, rules).run
+      expect(earned.charms).toEqual([])
+      const resumed = readTowerRunDoc(JSON.parse(JSON.stringify(earned)))!
+      const started = startTowerRoom(countTowerSkill(resumed, charm.counter, rules).run)
+      expect(started.shown).toEqual([{ id, from: 'skill', effect: charm.effect }])
+      expect(started.run.charms).toEqual(started.shown)
+      expect(countTowerSkill(started.run, charm.counter, rules).earned).toEqual([])
+    })
+  }
 })

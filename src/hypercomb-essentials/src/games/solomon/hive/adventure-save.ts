@@ -387,17 +387,35 @@ function readV3(raw: Record<string, unknown>): AdventureRestorePlan | null {
   const journey = raw['journey']
   const journeyRecord = isRecord(journey) ? journey : null
 
+  // Only these four built-in ids changed. Preserve custom places, opaque
+  // snapshots and unknown fields on path steps when reading older v3 slots.
+  const formerPrefix = 'hex' + 'wright-'
+  const renamed = new Map(['tower', 'lookout', 'chart-room', 'painting'].map(
+    suffix => [formerPrefix + suffix, 'solomons-kingdom-' + suffix] as const,
+  ))
+  const placeId = (id: string): string => renamed.get(id) ?? id
+  const entrance = (key: string): string => {
+    if (key === 'island/' + formerPrefix + 'tower') return 'island/solomons-kingdom-tower'
+    const slash = key.indexOf('/')
+    if (slash < 0) return key
+    return placeId(key.slice(0, slash)) + key.slice(slash)
+  }
+  const path = Array.isArray(raw['path']) ? raw['path'].slice(0, ADVENTURE_BOUNDS.pathSteps) : []
   return {
     source: 3,
     progress: journeyRecord ? journeyRecord['progress'] : undefined,
     journey,
     knowledge: boundedKnowledge(pairsFrom(raw['knowledge'])),
-    path: Array.isArray(raw['path']) ? raw['path'].slice(0, ADVENTURE_BOUNDS.pathSteps) : [],
-    places: boundedPlaces(tuplesFrom(raw['places'])),
+    path: path.map(step => {
+      if (!isRecord(step) || typeof step['place'] !== 'string') return step
+      return { ...step, place: placeId(step['place']),
+        ...(typeof step['via'] === 'string' ? { via: entrance(step['via']) } : {}) }
+    }),
+    places: boundedPlaces(tuplesFrom(raw['places']).map(([id, facts]) => [placeId(id), facts] as const)),
     carried: boundedCarried(carriedFrom(raw['carried'])),
     extra: extraFrom(raw),
     revealed: boundedRevealed(raw['revealed']),
-    found: boundedFound(raw['found']),
+    found: boundedFound(Array.isArray(raw['found']) ? raw['found'].map(key => typeof key === 'string' ? entrance(key) : key) : []),
   }
 }
 

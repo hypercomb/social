@@ -25,10 +25,10 @@ vi.mock('../rooms/tower-format.js', () => ({
 }))
 
 import { BUILT_IN_FOES, BUILT_IN_ITEMS } from '../parts/built-ins.js'
-import { HexwrightPartsRegistry, type PartSupplier } from '../parts/parts-registry.js'
+import { SolomonsKingdomPartsRegistry, type PartSupplier } from '../parts/parts-registry.js'
 import type { PartsSwitch } from '../parts/parts-switch.js'
-import type { HexwrightContent, HexwrightContentState, HexwrightMemberRow, HexwrightRefusalRow, HexwrightStanding } from './content-pools.js'
-import { HELD_PART_TEXT, hexwrightCatalog, partLook, partText, type CatalogPainters, type CatalogRow } from './catalog.js'
+import type { SolomonsKingdomContent, SolomonsKingdomContentState, SolomonsKingdomMemberRow, SolomonsKingdomRefusalRow, SolomonsKingdomStanding } from './content-pools.js'
+import { HELD_PART_TEXT, solomonsKingdomCatalog, partLook, partText, type CatalogPainters, type CatalogRow } from './catalog.js'
 import { COMBAT_SKILLS } from '../rooms/room-format.js'
 
 const member = (meaning: string, value: unknown): string => `${meaning} 1\n${JSON.stringify(value)}\nend\n`
@@ -60,13 +60,13 @@ const sigOf = (text: string): string => `sig:${JSON.parse(text.split('\n')[1]!).
 const sign = async (bytes: ArrayBuffer): Promise<string> => sigOf(new TextDecoder().decode(bytes))
 
 /** One member the fake reader admitted: where it came from and who offered it. */
-interface Admit { readonly text: string; readonly standing?: HexwrightStanding; readonly hosts?: readonly string[] }
+interface Admit { readonly text: string; readonly standing?: SolomonsKingdomStanding; readonly hosts?: readonly string[] }
 
 /** What the content reader would answer for `members`, less what `parts` has off. */
-function stateOf(members: readonly Admit[], parts: PartsSwitch, refused: readonly HexwrightRefusalRow[] = []): HexwrightContentState {
+function stateOf(members: readonly Admit[], parts: PartsSwitch, refused: readonly SolomonsKingdomRefusalRow[] = []): SolomonsKingdomContentState {
   const worlds: { sig: string; world: never }[] = [], rooms: { sig: string; room: never }[] = [], items: { sig: string; item: never }[] = []
   const foes: { sig: string; foe: never }[] = [], tunes: { sig: string; tune: never }[] = []
-  const rows: HexwrightMemberRow[] = []
+  const rows: SolomonsKingdomMemberRow[] = []
   for (const { text, standing = 'pack', hosts = [] } of members) {
     const meaning = text.split(' ')[0]!
     const value = JSON.parse(text.split('\n')[1]!)
@@ -83,14 +83,14 @@ function stateOf(members: readonly Admit[], parts: PartsSwitch, refused: readonl
   return { admitted: { worlds, rooms, items }, foes, tunes, rows, refused, network: 'none' }
 }
 
-type Stage = HexwrightContentState | Promise<HexwrightContentState>
+type Stage = SolomonsKingdomContentState | Promise<SolomonsKingdomContentState>
 
 /** A content reader that answers `answer()` at each gather: what this hive
  *  holds first, then what the hosts added. It keeps text only for the
  *  members it is told to (`keep`), as the real reader keeps only those on. */
 function contentOf(
-  registry: HexwrightPartsRegistry, parts: PartsSwitch, answer: () => { first: Stage; full?: Stage },
-): HexwrightContent & { keep(text: string): void } {
+  registry: SolomonsKingdomPartsRegistry, parts: PartsSwitch, answer: () => { first: Stage; full?: Stage },
+): SolomonsKingdomContent & { keep(text: string): void } {
   const content = new EventTarget() as EventTarget & Record<string, unknown>
   const texts = new Map<string, string>()
   content['registry'] = registry
@@ -103,7 +103,7 @@ function contentOf(
   content['keep'] = (text: string) => { texts.set(sigOf(text), text) }
   // As the real reader: a supplier that comes or goes is a change.
   registry.addEventListener('change', () => content.dispatchEvent(new CustomEvent('change')))
-  return content as unknown as HexwrightContent & { keep(text: string): void }
+  return content as unknown as SolomonsKingdomContent & { keep(text: string): void }
 }
 
 /** A switch with `off` signatures, and a writer when `writes`. */
@@ -116,8 +116,8 @@ function switchOf(off: Record<string, string[]>, writes = false): PartsSwitch & 
 }
 
 /** A content reader that admits every text `registry` supplies when asked, each from its supplier. */
-function admitsAll(registry: HexwrightPartsRegistry, parts: PartsSwitch): HexwrightContent {
-  const read = async (): Promise<HexwrightContentState> => {
+function admitsAll(registry: SolomonsKingdomPartsRegistry, parts: PartsSwitch): SolomonsKingdomContent {
+  const read = async (): Promise<SolomonsKingdomContentState> => {
     const admitted: Admit[] = []
     for (const one of registry.suppliers()) {
       for (const text of await one.load()) admitted.push({ text, standing: one.standing === 'built-in' ? 'built-in' : 'pack' })
@@ -142,10 +142,10 @@ const rowsOf = (catalog: { families(): readonly { id: string; rows: readonly Cat
 
 describe('the catalog', () => {
   it('lists every family the reader admitted, each row with its name, note, source, hosts and painter', async () => {
-    const registry = new HexwrightPartsRegistry()
+    const registry = new SolomonsKingdomPartsRegistry()
     registry.add(supplier('built-in', 'built-in', [FOE]))
     registry.add(supplier('mossway', 'pack', [WORLD, CHARM, OFFER, TUNE, ROOM, BOSS]))
-    const catalog = hexwrightCatalog(admitsAll(registry, switchOf({})), painters, { sign })
+    const catalog = solomonsKingdomCatalog(admitsAll(registry, switchOf({})), painters, { sign })
     await catalog.ready
     const families = catalog.families()
     expect(families.map(family => family.id)).toEqual(['hero', 'worlds', 'rooms', 'foes', 'bosses', 'charms', 'offers', 'keepsakes', 'tunes'])
@@ -153,7 +153,7 @@ describe('the catalog', () => {
     expect(rowsOf(catalog, 'hero')[1]).toMatchObject({ name: 'Moss green hood', source: 'pack' })
     expect(rowsOf(catalog, 'worlds')[0]).toMatchObject({ id: 'mossway', name: 'Mossway Cellars', note: 'Storey 1: lifted root stone grows back.' })
     expect(rowsOf(catalog, 'foes')[0]).toMatchObject({ id: 'thorn-pod', name: 'Thorn pod', note: 'It rolls toward you.', source: 'built-in', on: true, hosts: [] })
-    expect(rowsOf(catalog, 'charms')[0]).toMatchObject({ id: 'lucky-nail', name: 'Lucky nail' })
+    expect(rowsOf(catalog, 'charms')[0]).toMatchObject({ id: 'lucky-nail', name: 'Lucky nail', note: 'A spare ember at each room start. Crush 10 foes.' })
     expect(rowsOf(catalog, 'offers')[0]).toMatchObject({ id: 'offer-candle', name: 'Spare taper' })
     expect(rowsOf(catalog, 'keepsakes').map(row => row.name)).toEqual(['Moss trowel', 'Moss tin', 'Moss twine'])
     expect(rowsOf(catalog, 'bosses')[0]).toMatchObject({ id: 'taproot', name: 'Old Taproot' })
@@ -172,36 +172,36 @@ describe('the catalog', () => {
   })
 
   it('lists only what the reader admitted, never a supplied text it refused', async () => {
-    const registry = new HexwrightPartsRegistry()
+    const registry = new SolomonsKingdomPartsRegistry()
     registry.add(supplier('mossway', 'pack', [WORLD, ROOM, LOST]))
     // The reader left out the room whose foe is not here.
     const content = contentOf(registry, switchOf({}), () => ({ first: stateOf([{ text: WORLD }], switchOf({})) }))
-    const catalog = hexwrightCatalog(content, painters, { sign })
+    const catalog = solomonsKingdomCatalog(content, painters, { sign })
     await catalog.ready
     expect(rowsOf(catalog, 'rooms')).toEqual([])
     expect(rowsOf(catalog, 'worlds').map(row => row.id)).toEqual(['mossway'])
   })
 
   it('says a member is off when the parts record has its signature off, reads its words from its supplier, and switches only where it may', async () => {
-    const registry = new HexwrightPartsRegistry()
+    const registry = new SolomonsKingdomPartsRegistry()
     registry.add(supplier('mossway', 'pack', [FOE, CHARM]))
     const off = switchOf({ 'solomon:foe': ['sig:thorn-pod'] })
-    const readOnly = hexwrightCatalog(admitsAll(registry, off), painters, { sign })
+    const readOnly = solomonsKingdomCatalog(admitsAll(registry, off), painters, { sign })
     await readOnly.ready
     // The reader keeps no text for a member switched off: its words still show.
     expect(rowsOf(readOnly, 'foes')[0]).toMatchObject({ id: 'thorn-pod', name: 'Thorn pod', on: false })
     expect(rowsOf(readOnly, 'charms')[0]!.on).toBe(true)
     expect(readOnly.toggle).toBeUndefined()
     const parts = switchOf({}, true)
-    const writable = hexwrightCatalog(admitsAll(registry, parts), painters, { sign })
+    const writable = solomonsKingdomCatalog(admitsAll(registry, parts), painters, { sign })
     await writable.ready
     writable.toggle!('lucky-nail', false)
     expect(parts.calls).toEqual([['solomon:item', 'sig:lucky-nail', false]])
   })
 
   it('reads again when the content says it changed, and says so', async () => {
-    const registry = new HexwrightPartsRegistry()
-    const catalog = hexwrightCatalog(admitsAll(registry, switchOf({})), painters, { sign })
+    const registry = new SolomonsKingdomPartsRegistry()
+    const catalog = solomonsKingdomCatalog(admitsAll(registry, switchOf({})), painters, { sign })
     await catalog.ready
     expect(catalog.families().map(family => family.id)).toEqual(['hero'])
     const changed = vi.fn()
@@ -213,9 +213,9 @@ describe('the catalog', () => {
   })
 
   it('stops following the content and the parts switch once disposed', async () => {
-    const registry = new HexwrightPartsRegistry()
+    const registry = new SolomonsKingdomPartsRegistry()
     const parts = switchOf({})
-    const catalog = hexwrightCatalog(admitsAll(registry, parts), painters, { sign })
+    const catalog = solomonsKingdomCatalog(admitsAll(registry, parts), painters, { sign })
     await catalog.ready
     const changed = vi.fn()
     catalog.addEventListener('change', changed)
@@ -229,7 +229,7 @@ describe('the catalog', () => {
   })
 
   it('lists what this hive holds first, then what other hosts offer, foes and tunes included, each with its hosts', async () => {
-    const registry = new HexwrightPartsRegistry()
+    const registry = new SolomonsKingdomPartsRegistry()
     registry.add(supplier('mossway', 'pack', [CHARM]))
     const parts = switchOf({})
     const bell = member('solomon:item', { id: 'far-bell', name: 'Far bell', note: 'From over the water.', look: 'bell' })
@@ -244,7 +244,7 @@ describe('the catalog', () => {
       ], parts)),
     }))
     content.keep(CHARM)
-    const catalog = hexwrightCatalog(content, painters, { sign })
+    const catalog = solomonsKingdomCatalog(content, painters, { sign })
     await new Promise(resolve => setTimeout(resolve, 0))
     // This hive's own answer shows before the hosts answer.
     expect(rowsOf(catalog, 'charms').map(row => row.id)).toEqual(['lucky-nail'])
@@ -258,14 +258,14 @@ describe('the catalog', () => {
   })
 
   it('never lists a member the reader refused, nor lets it change a part’s words; it shows the refusal and its code', async () => {
-    const registry = new HexwrightPartsRegistry()
+    const registry = new SolomonsKingdomPartsRegistry()
     // A pack hands over an item that claims the game's own `key`.
     const forged = member('solomon:item', { id: 'key', name: 'Forged key', note: 'Not the game’s own words.', look: 'nail' })
     registry.add(supplier('mossway', 'pack', [forged, CHARM]))
     const parts = switchOf({}, true)
-    const refused: HexwrightRefusalRow[] = [{ meaning: 'solomon:item', sig: 'sig:key', standing: 'pack', supplier: 'mossway', host: null, code: 'id-taken' }]
+    const refused: SolomonsKingdomRefusalRow[] = [{ meaning: 'solomon:item', sig: 'sig:key', standing: 'pack', supplier: 'mossway', host: null, code: 'id-taken' }]
     const content = contentOf(registry, parts, () => ({ first: stateOf([{ text: CHARM }], parts, refused) }))
-    const catalog = hexwrightCatalog(content, painters, { sign })
+    const catalog = solomonsKingdomCatalog(content, painters, { sign })
     await catalog.ready
     expect(catalog.families().flatMap(family => family.rows).some(row => row.id === 'key')).toBe(false)
     const key = BUILT_IN_ITEMS.find(each => each.id === 'key')!
@@ -278,10 +278,10 @@ describe('the catalog', () => {
   })
 
   it('leaves no words behind for a part it no longer reads', async () => {
-    const registry = new HexwrightPartsRegistry()
+    const registry = new SolomonsKingdomPartsRegistry()
     const pack = supplier('mossway', 'pack', [CHARM])
     registry.add(pack)
-    const catalog = hexwrightCatalog(admitsAll(registry, switchOf({})), painters, { sign })
+    const catalog = solomonsKingdomCatalog(admitsAll(registry, switchOf({})), painters, { sign })
     await catalog.ready
     expect(partText('lucky-nail')?.name).toBe('Lucky nail')
     registry.remove(pack.name)
@@ -292,9 +292,9 @@ describe('the catalog', () => {
 
 describe('partText, the one description', () => {
   it('reads a member once a catalog has read it, the held parts, and the skills from their attainments', async () => {
-    const registry = new HexwrightPartsRegistry()
+    const registry = new SolomonsKingdomPartsRegistry()
     registry.add(supplier('mossway', 'pack', [WORLD, CHARM]))
-    const catalog = hexwrightCatalog(admitsAll(registry, switchOf({})), painters, { sign })
+    const catalog = solomonsKingdomCatalog(admitsAll(registry, switchOf({})), painters, { sign })
     await catalog.ready
     expect(partText('lucky-nail')).toEqual({ name: 'Lucky nail', note: 'A spare ember at each room start.' })
     expect(partLook('lucky-nail')).toBe('nail')

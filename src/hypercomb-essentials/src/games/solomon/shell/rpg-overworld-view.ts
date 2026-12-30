@@ -9,6 +9,9 @@ import { BAKED_LOOKS, islandFeatures, type IslandFeature } from '../art/island-f
 import { ridgeCrest } from '../art/island-relief.js'
 import { drawWalker, lookFor, wrenWalkerLook } from '../art/island-sprites.js'
 import { playChestReveal } from '../art/island-treasure.js'
+import type { CommunityPatch } from '../hive/patch-pool.js'
+import { thumbnail } from './patch-gallery.js'
+import { stones, litKey, fitsLoft } from './waystones.js'
 import { appendResidentTurn, askResident, readResidentTalk, type ResidentTalk, type ResidentTurn } from '../hive/resident-chat.js'
 import type { EntranceLook, PlaceSprite } from '../places/look-words.js'
 import type { LivingContent, LivingProp } from '../places/living-world.js'
@@ -124,6 +127,37 @@ export class RpgOverworldView {
   #dialog: HTMLDivElement | null = null
   #lastFocus: HTMLElement | null = null
   #places = new Map<string, HTMLButtonElement>()
+  #patches: readonly CommunityPatch[] = []
+  #updateExhibit?: () => void
+
+  setPatches(patches: readonly CommunityPatch[]): void {
+    this.#patches = patches
+    this.#updateExhibit?.()
+    this.#displayPatches()
+  }
+
+  #displayPatches(): void {
+    for (const [index, stone] of stones.entries()) {
+      const marker = this.#places.get(stone.id)
+      if (!marker) continue
+      const old = marker.querySelector<HTMLCanvasElement>('.sol-rpg-patch')
+      const patch = this.#featured(index)
+      if (!patch) { old?.remove(); continue }
+      if (old?.dataset['sig'] === patch.sig) continue
+      const art = thumbnail(patch.stamp)
+      art.className = 'sol-rpg-patch'
+      art.dataset['sig'] = patch.sig
+      art.title = patch.pubkey.slice(0, 8) + ' @ ' + patch.host
+      old?.remove()
+      marker.append(art)
+    }
+  }
+
+  #featured(index: number): CommunityPatch | undefined {
+    if (!this.#patches.length) return undefined
+    const phase = this.model.clock.day + Number(this.model.clock.dark > 0.35)
+    return this.#patches[(index + phase) % this.#patches.length]
+  }
   readonly #placeArt = new Map<string, CanvasRenderingContext2D>()
   readonly #placeLooks = new Map<string, string>()
   readonly #bursts: WandBurst[] = []
@@ -345,6 +379,7 @@ export class RpgOverworldView {
     root.append(map, this.#status, controls)
     host.append(root); this.#root = root
     this.#layout(); this.refresh(); this.#fit()
+    this.#displayPatches()
     if (typeof ResizeObserver !== 'undefined') {
       this.#resize = new ResizeObserver(() => this.#fit())
       this.#resize.observe(map)
@@ -578,8 +613,8 @@ export class RpgOverworldView {
     for (const [key, mark] of this.#glints) if (!glinting.has(key)) { mark.node?.remove(); this.#glints.delete(key) }
     const notes = this.model.secretNotes()
     if (this.#secretsButton) {
-      this.#secretsButton.hidden = !notes.length
-      const words = `Secrets ${notes.filter(note => note.state === 'found').length} / ${notes.length}`
+      this.#secretsButton.hidden = !notes.length && !this.model.hooks.onTrial
+      const words = `Secrets ${notes.filter(note => note.state === 'found').length} / ${notes.length}` + (this.model.hooks.onTrial ? ' · Waystones' : '')
       if (this.#secretsButton.textContent !== words) this.#secretsButton.textContent = words
     }
   }
@@ -649,6 +684,7 @@ export class RpgOverworldView {
     const drawn = `${minutes}:${clock.weather}`
     if (drawn !== this.#dialDrawn) {
       this.#dialDrawn = drawn
+      if (this.#patches.length) this.#displayPatches()
       if (this.#dial) drawDial(this.#dial, hour, clock.dark, clock.weather)
       if (this.#hudDay) this.#hudDay.textContent = `Day ${clock.day + 1} · ${PHASE_WORDS[clock.phase]}`
       if (this.#hudHour) this.#hudHour.textContent = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')} · ${WEATHER_WORDS[clock.weather]}`
@@ -678,6 +714,7 @@ export class RpgOverworldView {
     const lights: SkyLight[] = [{ x: player.x, y: player.y - 0.3, radius: 4.6, flicker: true }]
     for (const place of this.model.encounters) {
       if (place.kind === 'door') lights.push({ x: place.x, y: place.y - 0.4, radius: 2.5 })
+      else if (place.kind === 'plot' && this.model.hooks.knows?.('waystone:' + place.id)) lights.push({ x: place.x, y: place.y - 0.5, radius: 5, cool: true })
       else if (place.kind === 'shrine' && this.model.shrineStatus(place.id) !== 'missing') lights.push({ x: place.x, y: place.y - 0.5, radius: 3.2, cool: true })
       else if (place.kind === 'resident' && this.model.present(place.id) && this.model.doing(place.id)?.doing === 'lamplighting') lights.push({ x: place.x, y: place.y - 1, radius: 3.4, flicker: true })
     }
@@ -701,6 +738,19 @@ export class RpgOverworldView {
   #openSecrets(): void {
     const notes = this.model.secretNotes()
     const body = this.#openDialog(`Secrets of ${this.model.world.name}`, 'WHAT THE LAND KEEPS')
+    if (this.model.hooks.onTrial) {
+      const lit = stones.filter(s => this.model.hooks.knows?.(litKey(s)))
+      const recall = lit.length === stones.length
+      body.append(element('h3', '', recall ? 'Beacon Call' : 'Waystones · ' + lit.length + '/4'),
+        element('p', 'sol-rpg-clue', recall ? 'Call any beacon from anywhere on the island.' :
+          'Find the four stone foundations. Clear any two trials to travel between them. Light all four to call a beacon from anywhere on the island.'))
+      const routes = element('div', 'sol-rpg-choices')
+      for (const plot of this.model.world.plots) {
+        if (recall) routes.append(this.#travelButton(plot))
+        else routes.append(element('p', '', (lit.some(s => s.id === plot.id) ? '✦ ' : '◇ ') + plot.name + ' · ' + plot.clue))
+      }
+      body.append(routes)
+    }
     body.append(element('p', '', 'Nothing here is marked on a map. People let things slip when the hour, the weather or the day is right: listen, go where they say, and search the ground with E. The deepest ones ask for something learned in another world.'))
     const ledger = element('div', 'sol-rpg-ledger')
     for (const note of notes) {
@@ -818,12 +868,14 @@ export class RpgOverworldView {
     this.refresh()
   }
   closeDialog(): void {
+    this.#updateExhibit = undefined
     this.#stopReveal?.(); this.#stopReveal = null
     this.#dialog?.remove(); this.#dialog = null
     this.#lastFocus?.focus({ preventScroll: true }); this.#lastFocus = null
     this.refresh()
   }
   dispose(): void {
+    this.#updateExhibit = undefined
     this.#stopReveal?.(); this.#stopReveal = null
     this.#endChat()
     // What was waiting for something to close belongs to the model all the same.
@@ -1011,8 +1063,65 @@ export class RpgOverworldView {
     this.#speech.set(place.id, { key: `ask:${place.id}:${++this.#askSerial}`, nodes, until: seconds === Infinity ? Infinity : this.#time + seconds })
     this.refresh()
   }
+  #travelButton(plot: WorldPlot): HTMLButtonElement {
+    return button('Travel to ' + plot.name, () => {
+      this.closeDialog()
+      this.model.land(plot.id)
+      this.refresh()
+    })
+  }
+
   #openPlot(plot: WorldPlot): void {
-    this.#speak(plot, `${plot.clue} No shrine stands here yet. A builder’s shrine — its own puzzle rooms — can be set on ground like this, and every traveller who walks here will be able to enter it.`)
+    const trial = this.model.hooks.onTrial
+    const stone = stones.find(s => s.id === plot.id)
+    if (!trial || !stone) { this.#speak(plot, plot.clue + ' No shrine stands here yet.'); return }
+    const night = this.model.clock.dark > 0.35
+    const lit = stones.filter(s => this.model.hooks.knows?.(litKey(s)))
+    const active = lit.includes(stone)
+    const body = this.#openDialog(stone.name, plot.name + ' · ' + lit.length + '/4 waystones lit')
+    const exhibit = element('div', 'sol-rpg-exhibit')
+    const picture = element('div', '')
+    const credit = element('span', '')
+    const index = stones.indexOf(stone)
+    let selected = this.#featured(index)
+    const next = button('Next patch', () => {
+      selected = this.#patches[(this.#patches.indexOf(selected!) + 1) % this.#patches.length]
+      this.#updateExhibit?.()
+    }, 'sol-rpg-next-patch')
+    exhibit.append(picture, credit, next)
+    this.#updateExhibit = () => {
+      selected = this.#patches.find(p => p.sig === selected?.sig) ?? this.#featured(index)
+      exhibit.hidden = !selected
+      if (!selected) return
+      next.hidden = this.#patches.length < 2
+      const { stamp, host, pubkey } = selected
+      picture.replaceChildren(thumbnail(stamp))
+      credit.textContent = pubkey.slice(0, 8) + ' @ ' + host + ' · ' + stamp.width + ' × ' + stamp.height +
+        (fitsLoft(selected) ? ' · Find this in the upper loft' : ' · Available in Designer → Community')
+    }
+    this.#updateExhibit()
+    body.append(element('p', '', plot.clue), exhibit, element('p', 'sol-rpg-clue', stone.clue),
+      element('p', '', night ? 'Moonlight extends the middle shelf.' : 'At night, moonlight builds a longer ledge.'),
+      button(active ? 'Replay trial' : 'Enter trial', () => {
+        this.closeDialog()
+        trial(plot.id, night, () => {
+          this.model.hooks.learn?.(litKey(stone), stone.name + ' shines at ' + plot.name + '.')
+          this.#openPlot(plot)
+        }, selected && fitsLoft(selected) ? selected.sig : undefined)
+      }, 'sol-rpg-primary'))
+    body.append(element('h3', '', active ? 'Waystone lit' : 'Light this stone to travel'))
+    const routes = element('div', 'sol-rpg-choices')
+    for (const target of this.model.world.plots) {
+      if (target.id === plot.id) continue
+      if (active && lit.some(s => s.id === target.id)) {
+        routes.append(this.#travelButton(target))
+      } else {
+        const direction = (target.y < plot.y ? 'north' : 'south') + (target.x < plot.x ? 'west' : 'east')
+        routes.append(element('p', '', target.name + ' · ' + direction))
+      }
+    }
+    body.append(routes)
+    if (lit.length === stones.length) body.append(element('p', 'sol-rpg-reply', 'Beacon Call unlocked. Open Waystones anywhere on the island to travel.'))
   }
   /** The chest opens on a small stage — lid, light, and what it held rising
    *  out — the first time; afterwards it shows the settled scene. */
@@ -1253,6 +1362,9 @@ const WORLD_STYLE = `
 .sol-rpg-canvas{position:absolute;z-index:0;inset:0;width:100%;height:100%;display:block}.sol-rpg-above{z-index:2;pointer-events:none}
 .sol-rpg-layer{position:absolute;z-index:1;left:0;top:0;width:0;height:0;will-change:transform}
 .sol-rpg-place{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;transform:translate(-50%,-46px) scale(var(--sprite-scale));transform-origin:50% 46px;border:0;background:transparent;padding:0}
+.sol-rpg-patch{position:absolute;bottom:100%;width:60px;height:40px;pointer-events:none;border:1px solid #cfb16a;background:#15272b;border-radius:5px}
+.sol-rpg-exhibit:not([hidden]){display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:#f2d799;font-size:13px;overflow-wrap:anywhere}
+.sol-rpg-exhibit span{flex:1;min-width:100px}.sol-rpg-exhibit canvas{width:108px;background:#15272b;border-radius:5px}.sol-rpg-exhibit button{margin:0;padding:10px 12px;background:#3b5745;color:#f8efd7;border:1px solid #a5b48e;border-radius:4px}.sol-rpg-exhibit button[hidden]{display:none}
 .sol-rpg-sprite{display:block;width:48px;height:48px}.sol-rpg-figure{display:block;width:32px;height:48px}
 .sol-rpg-place-label{margin-top:1px;white-space:nowrap;background:rgba(14,22,26,.76);border:1px solid rgba(255,240,200,.24);border-radius:4px;padding:2px 9px;color:#fff4d6;font-size:11px;font-weight:600;letter-spacing:.02em;line-height:1.3;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:opacity .25s}
 .sol-rpg-place-resident:not([data-near]) .sol-rpg-place-label,.sol-rpg-place-sign:not([data-near]) .sol-rpg-place-label,.sol-rpg-place-cache:not([data-near]) .sol-rpg-place-label{opacity:0}

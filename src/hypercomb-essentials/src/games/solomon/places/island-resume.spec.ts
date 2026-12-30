@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { RpgOverworld, WORLD_COLS, WORLD_ROWS, WORLD_START, type WorldHooks } from './rpg-overworld.js'
 
 const NEW_WAYS: readonly (readonly [id: string, x: number, y: number])[] = [
-  ['hexwright-tower', 77.5, 112.5],
+  ['solomons-kingdom-tower', 77.5, 112.5],
   ['chart-door', 77, 64.45],
   ['spine-stair', 120.5, 49.5],
 ]

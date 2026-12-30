@@ -557,6 +557,34 @@ const ICONS: Readonly<Record<string, IconPainter>> = {
     for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(MID - 1.2, MID + 1 - k * 2.2); ctx.lineTo(MID + 1.2, MID - k * 2.2); ctx.stroke() }
     paintFlame(ctx, MID, MID - 7, 1.4, 3.5 + Math.sin(time * 4) * 0.3, C.flame, C.flameCore)
   },
+  'moon-bow': (ctx, time) => {
+    glow(ctx, C.WARD, MID, MID, 12, 0.3 + Math.sin(time * 3) * 0.1)
+    cel(ctx, '#aad9ff', () => {
+      ctx.moveTo(MID + 4, MID - 10)
+      ctx.bezierCurveTo(MID - 14, MID - 8, MID - 14, MID + 10, MID + 6, MID + 10)
+      ctx.bezierCurveTo(MID - 3, MID + 5, MID - 4, MID - 3, MID + 4, MID - 10)
+    }, MID - 3, MID, 9, 1.2)
+    cel(ctx, C.brass, () => tileHexPath(ctx, MID + 6, MID, 3.5), MID + 6, MID, 3, 1)
+  },
+  'sun-prism': (ctx, time) => {
+    glow(ctx, C.flame, MID, MID, 12, 0.4)
+    ctx.strokeStyle = C.brass; ctx.lineWidth = 1.6
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4 + time * 0.4
+      ctx.beginPath(); ctx.moveTo(MID + 8 * Math.cos(a), MID + 8 * Math.sin(a))
+      ctx.lineTo(MID + 11 * Math.cos(a), MID + 11 * Math.sin(a)); ctx.stroke()
+    }
+    cel(ctx, '#ffac42', () => tileHexPath(ctx, MID, MID, 7), MID, MID, 6, 1.2)
+    cel(ctx, '#fff6b3', () => tileHexPath(ctx, MID, MID, 3), MID, MID, 3, 0.7)
+  },
+  'coal-acorn': (ctx, time) => {
+    cel(ctx, '#683a44', () => ctx.ellipse(MID, MID + 2, 7, 9, 0, 0, Math.PI * 2), MID, MID, 8, 1.2)
+    paintFlame(ctx, MID, MID + 8, 3, 8 + Math.sin(time * 5), C.flame, C.flameCore)
+    cel(ctx, C.brass, () => {
+      ctx.rect(MID - 1, MID - 11, 2, 5)
+      ctx.moveTo(MID + 9, MID - 4); ctx.ellipse(MID, MID - 4, 9, 4, 0, 0, Math.PI * 2)
+    }, MID, MID - 4, 7, 1.1)
+  },
   'key-whistle': (ctx) => {
     cel(ctx, '#efe6d2', () => { tileHexPath(ctx, MID - 5, MID, 5.4); tileHexPath(ctx, MID - 5, MID, 2.4); ctx.rect(MID - 1, MID - 2.5, 11, 5) }, MID, MID, 7, 1.1, 'evenodd')
     ctx.fillStyle = C.ink; ctx.fillRect(MID + 5, MID - 2.5, 1.6, 2)

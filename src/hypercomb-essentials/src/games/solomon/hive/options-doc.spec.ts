@@ -17,7 +17,18 @@ function climb(world: number, charms: TowerRunDoc['charms'], held: TowerRunDoc['
   }
 }
 
-describe('Hexwright options', () => {
+describe('Solomon\'s Kingdom options', () => {
+  it('applies only enabled pickup charms on a live climb, by effect even for offered ids', () => {
+    const run = climb(1, [
+      { id: 'night', from: 'skill', effect: 'key-moon' },
+      { id: 'day', from: 'skill', effect: 'gem-sun' },
+      { id: 'fire', from: 'skill', effect: 'purse-ember' },
+    ], [])
+    expect(rulesFrom(DEFAULT_OPTIONS, run)).toMatchObject({ keyMoon: true, gemSun: true, purseEmber: true })
+    expect(rulesFrom({ ...DEFAULT_OPTIONS, charms: { night: false } }, run).keyMoon).toBeFalsy()
+    expect(rulesFrom(DEFAULT_OPTIONS, { ...run, active: false }).gemSun).toBeFalsy()
+  })
+
   it('keeps a well-formed record as it is', () => {
     const stored = {
       version: 1, aimAssist: true, dowsing: false, hush: false, motion: false,

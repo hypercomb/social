@@ -1,8 +1,20 @@
-# Hexwright
+# Solomon's Kingdom
 
-Hexwright is a game of laid and lifted stone. Wren, a wright with a lantern-wand, walks the island of Hexmere, learns its clues, sets the wedges of the Hexagon, and climbs the Tower room by room. Wren, Hexmere, the Tower's rooms and rules, its foes, its pictures and its tunes were made for this game.
+Solomon's Kingdom is a game of laid and lifted stone. Wren, a wright with a lantern-wand, walks the island of Hexmere, learns its clues, sets the wedges of the Hexagon, and climbs the Tower room by room. Wren, Hexmere, the Tower's rooms and rules, its foes, its pictures and its tunes were made for this game.
 
 The code lives in `hypercomb-essentials/src/games/solomon/`. The player-facing walkthrough of the adventure is `hypercomb-essentials/src/games/solomon/ADVENTURE.md`; the island and its place graph are `documentation/solomon-island.md`; a participant's own places are `documentation/solomon-story-addons.md`.
+
+## Two-player publishing check
+
+From `src`, run `node scripts/drive-kingdom-hive.cjs` with the workspace
+dependencies and Chrome installed. The driver runs the content worker over
+loopback HTTP with temporary storage. Two isolated browser contexts have
+their own signing keys and in-memory stores. They use the game's designer,
+host sync service, signed indexes and public discovery. The test first
+checks an upload-only guest, grants the second player publishing access on
+the temporary worker, and verifies both players' blocks in playable rooms.
+One player keeps exploring while the other edits and withdraws a patch.
+No public host or existing player account is used.
 
 ## The game in its own words
 
@@ -24,10 +36,10 @@ Things in a room, by the name a player reads: Key, Hex gem, Purse, Chime, Wisp, 
 
 ### The words that open it
 
-- `/hexwright` with `on`, `off`, `design` or `tower`. `tower` opens the game and goes straight to the Tower's foot.
+- `/solomons-kingdom` with `on`, `off`, `design`, `look` or `tower`. `tower` opens the game and goes straight to the Tower's foot.
 - `/solomon` is kept, word for word, with `on`, `off` and `design`; anything else toggles the game as it always did.
-- Both are one game with one light: `/hexwright` is folded into the game's own row (`gameWords`), so it goes dark when the game is switched off and is never a word row of its own (`commands/word-enablement.ts`, `games/game-enablement.ts`).
-- Aliases: `hexwright` answers to `wren` and `wright`; `solomon` to `game`.
+- Both are one game with one light: `/solomons-kingdom` is folded into the game's own row (`gameWords`), so it goes dark when the game is switched off and is never a word row of its own (`commands/word-enablement.ts`, `games/game-enablement.ts`).
+- Aliases: `solomons-kingdom` answers to `wren` and `wright`; `solomon` to `game`.
 
 Both queens live in `solomon.queen.ts` and are registered by `solomon.drone.ts`; the only other registrations are the pack drones (`packs/<pack>/<pack>.drone.ts`), each registering its own pack.
 
@@ -40,11 +52,11 @@ Saved data never heals: a word that is already in somebody's hive keeps its spel
 - **Kind words** the engine reads and saves hold: items (`fairy`, `seal`, `zodiac`, `hourglass`, `wings`, `pageTime`, `pageSpace`, `princess` …), foes (`goblin`, `gargoil`, `dragon`, `saramandor`, `ghost`, `neul`, `sparkball`, `demonhead`, `panel`), chamber foes (`prowler`, `flitter`), relic kinds (`triangle`, `hexagon`, `star`). The display name is drawn from the word; the word is never rewritten. `rooms/legacy-vocabulary.spec.ts` pins these lists.
 - **Snapshot fields** (`fairyCount`, `sealCount`, `zodiacHeld`, `pageTime` …), and every room, place, relic and attainment id.
 - **Reader bounds**: `SCROLL_CAP`, `MIRROR_CAP`, `MIRROR_INTERVAL`, `COYOTE_TIME`, `FIRE_COOLDOWN`, every foe's width and height, the snapshot bounds. A save written under them must still read.
-- **The /games launcher label** `gameLabel` in `solomon.drone.ts` is kept as it was: jwize chose to leave the launcher alone (2026-12-09). Everything inside the game says Hexwright.
+- **The /games launcher label** and the in-game title both read Solomon's Kingdom.
 - **The story add-on bytes** of the worked example (`places/mossback.story.ts`) do not change: the vocabulary of a story add-on stays version 1.
 - **This file's neighbours** keep their names (`solomon-island.md`, `solomon-story-addons.md`), since other documents and code comments link to them.
 
-Every new built-in place id begins `hexwright-` (`hexwright-tower`, `hexwright-lookout`, `hexwright-chart-room`, `hexwright-painting`), so a participant's add-on that already named a place `tower` or `the-lookout` still installs (`places/story-addons.spec.ts`).
+Every new built-in place id begins `solomons-kingdom-` (`solomons-kingdom-tower`, `solomons-kingdom-lookout`, `solomons-kingdom-chart-room`, `solomons-kingdom-painting`), so a participant's add-on that already named a place `tower` or `the-lookout` still installs (`places/story-addons.spec.ts`).
 
 `originality.spec.ts`, at the game's root, reads every source file, the game kit files and the 14 catalogs for another game's names and for any comment that claims to copy one. Its allow list holds three entries: the launcher label jwize kept, the typed first word `/solomon design`, and the persisted Mossback story bytes. It may only shrink, and its length is pinned.
 
@@ -52,7 +64,7 @@ Every new built-in place id begins `hexwright-` (`hexwright-tower`, `hexwright-l
 
 ### The way in
 
-The Tower stands on the island at (77.5, 112.5), its door appended last to `WORLD_DOORS`, seated by the story row `island/hexwright-tower` (`places/story.ts`). Inside is one place, `hexwright-tower`, of kind `tower` (`places/places.ts`), played by `TowerRuntime` (`shell/tower-runtime.ts`) on one canvas: the room above, a strip of held things below.
+The Tower stands on the island at (77.5, 112.5), its door appended last to `WORLD_DOORS`, seated by the story row `island/solomons-kingdom-tower` (`places/story.ts`). Inside is one place, `solomons-kingdom-tower`, of kind `tower` (`places/places.ts`), played by `TowerRuntime` (`shell/tower-runtime.ts`) on one canvas: the room above, a strip of held things below.
 
 **The one exception to "every place holds entrances": the Tower holds none in this release.** Its place lists `entrances: []` and one arrival, `foot`. Its rooms are not places, so nothing can be seated inside it yet. The lecterns of its landings as entrances (`landing-<n>-lectern`) are deferred to a later release.
 
@@ -117,7 +129,7 @@ The numbers live in `places/tower-numbers.ts`.
 - **Glints.** Every 5000 points of score is a glint to spend, and a glint found is one more (and 100 points). Spending never lowers the score.
 - **The tally.** A won room counts up its **wax bonus**, what is left of the candle divided by 4 (doubled by a kite). Clearing a world pays 5000.
 - **The shop.** Quill's three plinths offer items drawn from the offers that are on and unlocked: Spare candle 8, Ember jar 3, Wax drop 4, Ward Stone 5, and, once a keepsake set unlocks them, Key Whistle 5, Damp Wick 4 and Chime 3. A spare candle is sold at most once a landing.
-- **Charms**, earned by how Wren plays, once a climb each: Mason's Thimble (10 crushes, +1 ember at a room's start), Plumb Bob (6 drops, a shorter drop kills), Hazel Fork (3 deep finds, a wider hum), Unsinged Glove (5 clean rooms, one ward a room), Slow Wick (6 rooms won with half the candle, a slower candle). A charm earned mid-room is shown on a card at the next room's start, and each has a switch in the options.
+- **Charms**, earned by how Wren plays, once a climb each: Mason's Thimble (10 crushes, +1 ember at a room's start), Plumb Bob (6 drops, a shorter drop kills), Hazel Fork (3 deep finds, a wider hum), Unsinged Glove (5 clean rooms, one ward a room), Slow Wick (6 rooms won with half the candle, a slower candle). Moon Bow (2 clean rooms) slows foes on key pickup, Sun Prism (3 rooms won with half the candle) pauses the candle on gem pickup, and Coal Acorn (1 deep find) puts a brimming ember in a Purse. See [Contribute one charm](../hypercomb-essentials/src/games/solomon/ADVENTURE.md#contribute-one-charm) for a pack example. A charm earned mid-room is shown on a card at the next room's start, and each has a switch in the options.
 - **Keepsakes.** Every pool room has one keepsake slot. Each world's three pieces lie in three of its drawn pool rooms, and the others hold a Purse. A whole set in one climb gives a life, 5000 points, and its unlock for good: Gardener's the Key Whistle, Potter's a red scarf look, Beachcomber's the Damp Wick, Clockmaker's the Chime, Lamplighter's a brass-buckled coat.
 - **The Vault.** Every pool room has a vault door hidden in a wall; in one drawn room a world it is live. It hums while dowsing is on, and a cast aimed at it always opens it as an arch. E in the arch enters the Vault: 16 glint spots of which 10 hold a glint, two Purses, no foes, no key, its own candle, and when that runs out Wren simply leaves. The room she left waits as she left it. One use a world.
 
@@ -141,7 +153,7 @@ A resume restarts the saved room with the stats it had at that room's start; a T
 - **The look** (`games/look/game-look.ts`): a framework-free `<hc-game-look>` element listing the game's parts by family (hero, foes, bosses, items, charms, keepsakes, offers, rooms, worlds, tunes, refused), each painted live and never stored. It opens from the options inside the game, and as a shell surface registered by the drone. Its rows come from `hive/catalog.ts`, which is also the one text source for tooltips, the items table and the gain card.
 - **Guards** (`games/game-guards.ts`): while the game is up, keys stay with the game, chords like Ctrl+P pass to the browser untouched, and the designer's own keys reach the designer.
 
-**Part names and notes are English only**, like the options. The 14 catalogs carry the command words and their descriptions (`slash.hexwright`, `command-line.hexwright`, and the new values of `slash.solomon`, `command-line.solomon`, `slash.story`), nothing else of the parts.
+**Part names and notes are English only**, like the options. The 14 catalogs carry the command words and their descriptions (`slash.solomons-kingdom`, `command-line.solomons-kingdom`, and the new values of `slash.solomon`, `command-line.solomon`, `slash.story`), nothing else of the parts.
 
 ## The content model: pools of meaning
 

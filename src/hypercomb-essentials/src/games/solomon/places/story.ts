@@ -42,9 +42,9 @@ const seats: StorySeat[] = [
   { entrance: 'wet-steps/drip-line',       place: 'greenwood' },
   { entrance: 'labyrinth/sunseed-porch-ii.cell-00-02', place: 'greenwood' },
   { entrance: 'labyrinth/sunseed-porch-ii.cell-14-02', place: 'hollow-grove' },
-  // Hexwright: the Tower behind its island door, then the newer ways in and
+  // Solomon's Kingdom: the Tower behind its island door, then the newer ways in and
   // the picture scenes, always after every older seat.
-  { entrance: 'island/hexwright-tower',    place: 'hexwright-tower' },
+  { entrance: 'island/solomons-kingdom-tower',    place: 'solomons-kingdom-tower' },
   ...ISLAND_WAY_SEATS,
   ...SCENE_STORY,
 ]

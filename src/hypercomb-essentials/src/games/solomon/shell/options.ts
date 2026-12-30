@@ -1,6 +1,6 @@
 // games/solomon/shell/options.ts
 //
-// Hexwright's list for the shared options panel, in order: the switches
+// The list for Solomon's Kingdom for the shared options panel, in order: the switches
 // (wand aim assist, dowsing hints, the Hush's slow-time, screen shake and
 // flash, one per charm held), the sliders (candle burn, music, effects), and
 // the buttons ("Look at the parts", "Play on"). Every change is written
@@ -8,19 +8,19 @@
 // the overlay (the music and effects levels are its sound's).
 
 import type { OptionSpec } from '../../kit/options-panel.js'
-import { BURN_MAX, BURN_MIN, LEVEL_MAX, type HexwrightOptions, type optionsDoc } from '../hive/options-doc.js'
+import { BURN_MAX, BURN_MIN, LEVEL_MAX, type SolomonsKingdomOptions, type optionsDoc } from '../hive/options-doc.js'
 
 /** A charm held in this climb, as its switch names it. */
 export interface HeldCharm { readonly id: string; readonly name: string }
 
 /** The panel's heading. */
-export const HEXWRIGHT_OPTIONS_TITLE = 'Options'
+export const SOLOMONS_KINGDOM_OPTIONS_TITLE = 'Options'
 /** The line under the heading: the games' one mute switch wins over the levels. */
-export const HEXWRIGHT_OPTIONS_NOTE =
+export const SOLOMONS_KINGDOM_OPTIONS_NOTE =
   'Tab walks the options, Space or Enter switches one, the arrow keys set a level. P or Esc plays on. '
   + 'Sound on or off is the games’ own mute; the music and effects levels sit under it.'
 /** The heading of the look view laid over the options. */
-export const HEXWRIGHT_LOOK_HEADING = "Solomon's Kingdom parts"
+export const SOLOMONS_KINGDOM_LOOK_HEADING = "Solomon's Kingdom parts"
 /** How far one arrow press moves a slider. */
 export const OPTION_SLIDER_STEP = 5
 
@@ -44,11 +44,11 @@ const inRange = (value: number, min: number, max: number): number =>
   Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : max
 
 /** The list, read from and written to `doc`; `changed` hears each new record once it is written. */
-export function hexwrightOptionSpecs(
+export function solomonsKingdomOptionSpecs(
   doc: ReturnType<typeof optionsDoc>, heldCharms: readonly HeldCharm[], openLook: () => void, playOn: () => void,
-  changed: (options: HexwrightOptions) => void = () => {},
+  changed: (options: SolomonsKingdomOptions) => void = () => {},
 ): OptionSpec[] {
-  const change = (patch: Partial<HexwrightOptions>): void => {
+  const change = (patch: Partial<SolomonsKingdomOptions>): void => {
     doc.write({ ...doc.value, ...patch })
     changed(doc.value)
   }

@@ -52,7 +52,7 @@ export const CHART_PINS: readonly ChartPin[] = [
   pinAt('deer-track', 'red'),
   pinAt('wayfarer-cavern', 'blue'),
   pinAt('tidewater-plot', 'blue'),
-  pinAt('hexwright-tower', 'tower'),
+  pinAt('solomons-kingdom-tower', 'tower'),
 ]
 
 /** A painter's one flat colour, for a seed when there is no canvas. */

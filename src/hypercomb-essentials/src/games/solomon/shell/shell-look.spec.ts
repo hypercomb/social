@@ -2,12 +2,12 @@
 //
 // games/solomon/shell/shell-look.spec.ts
 //
-// `/hexwright look` reaches the shell's own look view: the surface the drone
+// `/solomons-kingdom look` reaches the shell's own look view: the surface the drone
 // registers is mounted by the shell under its tag before anything defines
 // it, and the game's lazy shell defines it and opens it on the game's catalog.
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { HEXWRIGHT_CATALOG_KEY } from '../identity.js'
+import { SOLOMONS_KINGDOM_CATALOG_KEY } from '../identity.js'
 import { GAME_LOOK_TAG } from '../../look/game-look.js'
 import { openShellLook } from './overlay.js'
 
@@ -21,6 +21,6 @@ describe("the shell's look view", () => {
     openShellLook()
     expect(customElements.get(GAME_LOOK_TAG)).toBeDefined()
     expect(surface.hasAttribute('open')).toBe(true)
-    expect(surface.getAttribute('catalog')).toBe(HEXWRIGHT_CATALOG_KEY)
+    expect(surface.getAttribute('catalog')).toBe(SOLOMONS_KINGDOM_CATALOG_KEY)
   })
 })

@@ -1,10 +1,10 @@
-# Hexwright: the island
+# Solomon's Kingdom: the island
 
 The adventure above the rooms is Hexmere, an island Wren walks across without the screen ever changing. It grows outward from one busy centre, and it is meant to hold shrines that other people build.
 
 ## One primitive: the place — BUILT
 
-Everything in the adventure is the same thing: a **place**. This is the hypergraph, the same pattern Hypercomb uses for tiles and layers. This section described a plan; it is now the shipped shape of the game, verified by `places/place.spec.ts`, `places/story.spec.ts`, and every playthrough spec listed under Verification below. The game as a whole, its persisted words and the Tower are in `documentation/hexwright.md`.
+Everything in the adventure is the same thing: a **place**. This is the hypergraph, the same pattern Hypercomb uses for tiles and layers. This section described a plan; it is now the shipped shape of the game, verified by `places/place.spec.ts`, `places/story.spec.ts`, and every playthrough spec listed under Verification below. The game as a whole, its persisted words and the Tower are in `documentation/solomons-kingdom.md`.
 
 - **A place** has a view and a map. The view is one of six (`PlaceKind`, `places/place.ts`): the top-down island, a rectangular chamber (torchlit cavern, lit interior, or daylit grove), a side-on labyrinth room, a side-on cavern under a camera, a picture scene, or the Tower.
 - **A place holds entrances.** An entrance is a placeholder in the map: a cave mouth, a door, a shrine plot, a town gate. It names no place. Any place can seat into it, through a mark the place itself wears.
@@ -14,7 +14,7 @@ Everything in the adventure is the same thing: a **place**. This is the hypergra
 
 What this built, concretely:
 
-- **Shell.** `shell/overlay.ts` keeps one **path of places** (`PlacePath`, `places/place.ts`), like the hive's lineage, instead of fixed world/room/dungeon modes. One dispatcher (`#request(intent)`) handles every `enter`/`leave`/`home`/`crumb`/`surface`/`design`/`go` navigation (`go` takes the traveller straight to a named place, as `/hexwright tower` does); one key-handling model routes every key, in every place, with no switch on place kind.
+- **Shell.** `shell/overlay.ts` keeps one **path of places** (`PlacePath`, `places/place.ts`), like the hive's lineage, instead of fixed world/room/dungeon modes. One dispatcher (`#request(intent)`) handles every `enter`/`leave`/`home`/`crumb`/`surface`/`design`/`go` navigation (`go` takes the traveller straight to a named place, as `/solomons-kingdom tower` does); one key-handling model routes every key, in every place, with no switch on place kind.
 - **Views.** `PlaceRuntime`/`RuntimeShell` (`shell/place-runtimes.ts`) is the one contract every place's runtime implements — `IslandRuntime`, `LabyrinthRuntime`, `ChamberRuntime`, `SceneRuntime` (`shell/scene-runtime.ts`), `TowerRuntime` (`shell/tower-runtime.ts`). A runtime may answer `stepBack()`, so Escape inside it goes one level back before it leaves the place. Push-to-enter (walk into a portal and hold the direction for `PUSH_DELAY`), beside-prompt bubbles, and the zoom-and-veil transition are all one mechanism, cross-substrate (see "Push, prompts and the zoom" below).
 - **Saves.** A save (`hive/adventure-save.ts`, version 3) holds the path and each visited place's own facts, keyed by place, plus the labyrinth's own opaque journey blob, carried knowledge, and two small reveal ledgers (see Saves below).
 - **Hypercomb.** Places are still plain data, not yet Hypercomb layers — signing, sharing, and seating places as pheromones/decorations remains future work (see Next). Definitions stay plain data specifically so that step stays possible without a rewrite.
@@ -28,7 +28,7 @@ What this built, concretely:
 | **Labyrinths** | Side-on, one screen per room | The Sunseed Rooms, the Tideglass Rooms and the Pyramid of Accord, joined across depths; every square is a native tile layer. They also carry a learnable stance, two weapons, three spells, and sealed-stone barriers — the Hush (see below). | Built |
 | **Side caverns** | Side-on, long | Long runs and deep shafts on the rooms' jump and wand physics, with a camera | Built |
 | **Picture scenes** | One painted view | Spots in the picture are entrances: walk the focus to one and enter it | Built: three, below |
-| **The Tower** | Side-on rooms | Five worlds of ten rooms each, climbed from its foot (`documentation/hexwright.md`) | Built |
+| **The Tower** | Side-on rooms | Five worlds of ten rooms each, climbed from its foot (`documentation/solomons-kingdom.md`) | Built |
 
 **Three-quarter view.** The ground is seen from above. People, trees, houses, brick walls and cliffs are seen from the front, so a person shows their face walking toward you, their side walking past and their back walking away. Anything tall rises into the cell behind it: walk north of a tree or a house and you pass behind it; walk south and you are in front.
 
@@ -320,9 +320,9 @@ its seat (`places/island-ways.ts`; each stands at least five cells from
 anything older and can be walked to from the start):
 
 - **The Spine Stair**, a switchback stair to a notch in the ridge, seated
-  on the scene **The view from the Spine** (`hexwright-lookout`).
+  on the scene **The view from the Spine** (`solomons-kingdom-lookout`).
 - **The chart-house door** in Lanternwick, seated on **The chart room**
-  (`hexwright-chart-room`).
+  (`solomons-kingdom-chart-room`).
 - **A deer track** into Whisperwood, an area walked into from its edges,
   seated on the Hollow Grove.
 
@@ -350,11 +350,11 @@ The scenes' seats are `SCENE_STORY`, appended last to `STORY`.
 ## The Tower — BUILT (2026-12)
 
 The Tower's door stands at (77.5, 112.5) and seats the place
-`hexwright-tower`. Inside: five worlds of ten rooms each, landings between
+`solomons-kingdom-tower`. Inside: five worlds of ten rooms each, landings between
 them, a hidden Vault in one room a world, and the Keeper at the summit. Its
 rooms are not places: the Tower holds no entrances in this release, so
 nothing can be seated inside it yet. The whole account is
-`documentation/hexwright.md`.
+`documentation/solomons-kingdom.md`.
 
 ## Files
 
@@ -394,7 +394,7 @@ Paths are under `hypercomb-essentials/src/games/`.
 | `solomon/art/renderer.ts` | The room's canvas layer |
 | `solomon/shell/designer.ts`, `rooms/room-format.ts` | The room designer and the rooms' data shapes |
 | `solomon/shell/overlay.ts` | The one adventure shell: path, navigation, dialogs, saves, key routing |
-| `solomon/shell/tower-runtime.ts` | The Tower (see `documentation/hexwright.md`) |
+| `solomon/shell/tower-runtime.ts` | The Tower (see `documentation/solomons-kingdom.md`) |
 
 ## Verification
 
@@ -468,6 +468,6 @@ live in `hypercomb-essentials/src/games/solomon/ADVENTURE.md`.
 4. **Mobile touch for weapon/spell cycling** (N/B) — Strike and Cast already
    have touch buttons; cycling stays keyboard-only for now.
 5. **Places and scenes from other hosts**, offering your own, and picture
-   scenes that carry an image (`documentation/hexwright.md`, "What follows in
+   scenes that carry an image (`documentation/solomons-kingdom.md`, "What follows in
    a later release").
 6. **Entrances inside the Tower**: its landing lecterns as seats.

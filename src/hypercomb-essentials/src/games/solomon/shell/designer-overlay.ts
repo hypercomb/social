@@ -14,18 +14,24 @@ import { FixedStep } from './fixed-step.js'
 import { COMBAT_SKILLS, cloneLevel, type CombatSkillId, type LevelDef } from '../rooms/room-format.js'
 import { SKILL_NAMES } from '../places/skill-names.js'
 import { Renderer } from '../art/renderer.js'
-import { Designer, TOOLS, type Tool } from './designer.js'
+import { mountPatchGallery } from './patch-gallery.js'
+import { patchExchange, type PatchExchange, type Publisher } from '../hive/patch-pool.js'
+import { MAX_SIDE } from '../rooms/stamp-format.js'
+import { capture, placeStamp, readStamp, type Stamp } from './stamps.js'
+import { RELICS, type Cell } from '../rooms/room-format.js'
+import { fernLoft } from '../rooms/fern-loft.js'
+import { Designer, TOOLS, groupOf, type Depth, type Tool } from './designer.js'
 import { loadCreations, forgetCreations } from '../hive/creations-store.js'
 import { uniqueCreationName, type Creation } from '../rooms/creations.js'
 import { Shaker, ParticleField, easeOutBack, ARCADE } from '../../juice.js'
 import { GameAudio } from '../../audio.js'
 import { playSound, setVolumes } from '../sound/sound-board.js'
 import { installGameGuards } from '../../game-guards.js'
-import { HEXWRIGHT_CATALOG_KEY } from '../identity.js'
+import { SOLOMONS_KINGDOM_CATALOG_KEY } from '../identity.js'
 import { OptionsPanel } from '../../kit/options-panel.js'
 import { defineGameLook } from '../../look/game-look.js'
 import { optionsDoc } from '../hive/options-doc.js'
-import { hexwrightOptionSpecs, HEXWRIGHT_LOOK_HEADING, HEXWRIGHT_OPTIONS_NOTE, HEXWRIGHT_OPTIONS_TITLE } from './options.js'
+import { solomonsKingdomOptionSpecs, SOLOMONS_KINGDOM_LOOK_HEADING, SOLOMONS_KINGDOM_OPTIONS_NOTE, SOLOMONS_KINGDOM_OPTIONS_TITLE } from './options.js'
 
 const STYLE_ID = 'sol-overlay-styles'
 const Z = 2147483000
@@ -79,6 +85,7 @@ export class SolomonOverlay {
   #ctx: CanvasRenderingContext2D | null = null
   #renderer: Renderer | null = null
   #stage: HTMLDivElement | null = null
+  #resize: ResizeObserver | null = null
   #banner: HTMLDivElement | null = null
   #status: HTMLSpanElement | null = null
   #levelLabel: HTMLSpanElement | null = null
@@ -97,7 +104,7 @@ export class SolomonOverlay {
 
   #mode: Mode = 'design'
   #engine: Engine | null = null
-  #designer = Designer.restore()
+  #designer: Designer
 
   #raf = 0
   #lastTs = 0
@@ -168,20 +175,36 @@ export class SolomonOverlay {
 
   // designer pointer paint state
   #painting = false
+  #stamp: Stamp | null = null
+  #selecting = false
+  #sharing: Publisher | null = null
+  #area: { start: Cell; end: Cell; id: string; owner: Publisher } | null = null
+  #stopGallery: (() => void) | null = null
+  #community: HTMLButtonElement | null = null
+  #exchangeChanged = () => {
+    if (this.#root && this.exchange.status) this.#flash(this.exchange.status)
+  }
+  #corner: Cell | null = null
+  #hint: HTMLElement | null = null
+  #theme: HTMLSelectElement | null = null
+  #depth: HTMLSelectElement | null = null
+  #group: HTMLSelectElement | null = null
   #lastCell = { col: -1, row: -1 }
   #hover: { col: number; row: number } | null = null
   #onClose: () => void
   /** The options read back from the hive: the levels follow them. */
   readonly #optionsRead = (): void => setVolumes(this.#audio, optionsDoc().value)
 
-  constructor(onClose: () => void) {
+  constructor(onClose: () => void, private readonly exchange: PatchExchange = patchExchange(),
+    private readonly trial?: { level: LevelDef; won(): void }) {
+    this.#designer = trial ? new Designer(trial.level) : Designer.restore()
     this.#onClose = onClose
   }
 
   get engine(): Engine | null { return this.#engine }
   isMounted(): boolean { return !!this.#root }
 
-  /** Show the designer's canvas (used by `/solomon design` and `/hexwright design`). */
+  /** Show the designer's canvas (used by `/solomon design` and `/solomons-kingdom design`). */
   showDesigner(): void { this.#showCanvas() }
 
   // ── lifecycle ────────────────────────────────────────────
@@ -193,7 +216,10 @@ export class SolomonOverlay {
     options.addEventListener('change', this.#optionsRead)
     this.#injectStyles()
     this.#build()
-    this.#showCanvas()
+    this.exchange.addEventListener('change', this.#exchangeChanged)
+    this.exchange.schedule()
+    if (this.trial) this.#designerTest()
+    else this.#showCanvas()
     const root = this.#root!
     this.#guardsOff = installGameGuards({
       reason: DESIGNER_GUARD_REASON,
@@ -211,6 +237,7 @@ export class SolomonOverlay {
     // stays on the canvas — a stroke can only START on the grid.
     window.addEventListener('pointermove', this.#onPointerMove)
     window.addEventListener('pointerup', this.#onPointerUp)
+    window.addEventListener('pointercancel', this.#onPointerUp)
     this.#offHidden = EffectBus.on<{ items?: { sig?: string }[]; gone?: string[] }>('hidden:render', payload => {
       this.#hiddenIds = new Set((payload?.items ?? []).map(i => String(i?.sig ?? '').toLowerCase()))
       this.#goneIds = new Set((payload?.gone ?? []).map(sig => String(sig ?? '').toLowerCase()))
@@ -229,6 +256,8 @@ export class SolomonOverlay {
   unmount(): void {
     if (this.#raf) cancelAnimationFrame(this.#raf)
     this.#raf = 0
+    this.exchange.removeEventListener('change', this.#exchangeChanged)
+    this.#endSharing()
     this.#guardsOff?.()
     this.#guardsOff = null
     optionsDoc().removeEventListener('change', this.#optionsRead)
@@ -237,12 +266,14 @@ export class SolomonOverlay {
     this.#closeDialog()
     this.#closeOptions()
     this.#options = null
+    this.#resize?.disconnect()
     window.removeEventListener('resize', this.#fit)
     window.removeEventListener('pointermove', this.#onPointerMove)
     window.removeEventListener('pointerup', this.#onPointerUp)
+    window.removeEventListener('pointercancel', this.#onPointerUp)
     this.#offHidden?.()
     this.#offHidden = null
-    this.#designer.persist()
+    if (!this.trial) this.#designer.persist()
     this.#audio.stopAmbience()
     this.#audio.dispose()
     this.#root?.remove()
@@ -267,7 +298,7 @@ export class SolomonOverlay {
     const playBar = el('div', { class: 'sol-ctl sol-hidden' }) as HTMLDivElement
     const label = el('span', { class: 'sol-level-label' }) as HTMLSpanElement
     const restart = el('button', { class: 'sol-btn', text: '↻ Restart' }) as HTMLButtonElement
-    const edit = el('button', { class: 'sol-btn', text: '✎ Edit', title: 'Back to the canvas (M or Esc)' }) as HTMLButtonElement
+    const edit = el('button', { class: 'sol-btn', text: this.trial ? 'Return' : '✎ Edit', title: this.trial ? 'Return to island' : 'Back to the canvas (M or Esc)' }) as HTMLButtonElement
     restart.onclick = () => this.#designerTest()
     edit.onclick = () => this.#showCanvas()
     playBar.append(label, restart, edit)
@@ -277,16 +308,23 @@ export class SolomonOverlay {
 
     // design controls
     const designBar = el('div', { class: 'sol-ctl' }) as HTMLDivElement
+    designBar.classList.add('sol-workshop')
+    const group = this.#group = document.createElement('select')
+    group.setAttribute('aria-label', 'Brush group')
+    for (const name of new Set(TOOLS.map(t => groupOf(t.tool)))) group.add(new Option(name, name))
+    group.onchange = () => this.#setTool(TOOLS.find(t => groupOf(t.tool) === group.value)!.tool)
     const palette = el('div', { class: 'sol-palette' })
+    designBar.append(group)
     for (const t of TOOLS) {
       const b = el('button', { class: 'sol-tool', title: t.label, text: t.glyph }) as HTMLButtonElement
+      if (Object.hasOwn(RELICS, t.tool)) b.style.color = RELICS[t.tool as keyof typeof RELICS].color
+      b.setAttribute('aria-label', t.label)
       b.onclick = () => this.#setTool(t.tool)
       this.#toolButtons.set(t.tool, b)
       palette.appendChild(b)
     }
     designBar.appendChild(palette)
-    // One 'barrier' tool paints a seal requiring any of the six skills — this
-    // picks which (§5.3); the palette itself stays seven buttons, not twelve.
+    // One barrier brush can require any of the six skills.
     const barrierNeeds = el('select', { class: 'sol-barrier-needs', title: 'Barrier needs' }) as HTMLSelectElement
     for (const skill of COMBAT_SKILLS) {
       const option = el('option', { text: SKILL_NAMES[skill] }) as HTMLOptionElement
@@ -298,24 +336,70 @@ export class SolomonOverlay {
       this.#designer.setBarrierNeeds(barrierNeeds.value as CombatSkillId)
       this.#designer.persist()
     })
-    designBar.appendChild(barrierNeeds)
+    barrierNeeds.setAttribute('aria-label', 'Barrier needs')
+    const depth = this.#depth = document.createElement('select')
+    depth.setAttribute('aria-label', 'Treasure depth')
+    depth.add(new Option('Visible', 'visible'))
+    depth.add(new Option('Hidden · cast', 'secret'))
+    depth.add(new Option('Deep · lay then lift', 'deep'))
+    depth.value = this.#designer.depth
+    depth.onchange = () => { this.#designer.depth = depth.value as Depth; this.#setTool(this.#designer.tool) }
+    const theme = this.#theme = document.createElement('select')
+    theme.setAttribute('aria-label', 'Room atmosphere')
+    for (const name of ['Sandstone', 'Verdant', 'Crystal', 'Abyss']) theme.add(new Option(name, name.toLowerCase()))
+    theme.onchange = () => {
+      this.#designer.checkpoint()
+      this.#designer.level.theme = theme.value
+      this.#designer.persist()
+    }
+    const hint = this.#hint = el('span', { class: 'sol-brush-hint' })
+    hint.setAttribute('aria-live', 'polite')
+    designBar.append(barrierNeeds, depth, hint)
+    const actions = el('div', { class: 'sol-actions' })
+    designBar.append(actions)
+    this.#community = btn('Community', () => this.#openCommunity(), 'Share a live area or place a patch from a followed hive')
+    this.#community.classList.add('sol-community')
+    actions.append(this.#community, theme, btn('Undo', () => this.#history('undo')), btn('Redo', () => this.#history('redo')),
+      btn('Copy patch', () => {
+        this.#sharing = null
+        this.#stamp = this.#corner = null
+        this.#selecting = true
+        hint.textContent = 'Pick two opposite corners. Tap the same cell twice for a single block.'
+      }), btn('Paste patch', () => this.#ask({
+        text: 'Paste a shared patch, then choose its upper-left corner on the canvas.',
+        field: 'Patch code', yes: 'Preview', no: 'Cancel',
+      }, text => {
+        this.#setTool(this.#designer.tool)
+        const stamp = readStamp(text)
+        if (!stamp) { this.#flash('Invalid patch. The canvas is unchanged.'); return }
+        this.#armStamp(stamp)
+      })), btn('Fern Loft', () => this.#replaceCanvas(() => {
+        this.#designer.duplicate(fernLoft(), uniqueCreationName('The Fern Loft', loadCreations().map(c => c.level.name)))
+        this.#canvasReplaced()
+        this.#setTool('bridge')
+        this.#flash('Press Test. Duck and cast at the gap to build a bridge.')
+      }), 'Try a room with all three relics. Edit it to make it yours.'))
     const nameInput = el('input', { class: 'sol-name', placeholder: 'level name' }) as HTMLInputElement
     nameInput.value = this.#designer.level.name
     nameInput.addEventListener('input', () => { this.#designer.level.name = nameInput.value; this.#designer.persist() })
-    designBar.appendChild(nameInput)
+    actions.appendChild(nameInput)
     this.#nameInput = nameInput
-    designBar.appendChild(btn('New', () => this.#designerNew()))
-    designBar.appendChild(btn('Save', () => this.#designerSave(), 'Save this level, then start a fresh canvas'))
-    designBar.appendChild(btn('▶ Test', () => this.#designerTest()))
-    designBar.appendChild(btn('📂 Creations', () => this.#toggleCreations(), 'Continue editing or duplicate a saved level'))
-    designBar.appendChild(btn('Export', () => this.#designerExport()))
-    designBar.appendChild(btn('Import', () => this.#designerImport()))
-    bar.appendChild(designBar)
+    actions.appendChild(btn('New', () => this.#designerNew()))
+    actions.appendChild(btn('Save', () => this.#designerSave(), 'Save this level, then start a fresh canvas'))
+    actions.appendChild(btn('▶ Test', () => this.#designerTest()))
+    actions.appendChild(btn('📂 Creations', () => this.#toggleCreations(), 'Continue editing or duplicate a saved level'))
+    actions.appendChild(btn('Export', () => this.#designerExport()))
+    actions.appendChild(btn('Import', () => this.#designerImport()))
+    root.appendChild(bar)
+    root.appendChild(designBar)
     this.#designBar = designBar
 
     const status = el('span', { class: 'sol-status' }) as HTMLSpanElement
     bar.appendChild(status)
     this.#status = status
+    if (typeof ResizeObserver !== 'undefined') {
+      this.#resize = new ResizeObserver(() => this.#fit())
+    }
 
     const mute = el('button', { class: 'sol-btn', text: this.#audio.muted ? '🔇' : '🔊', title: 'Sound on/off' }) as HTMLButtonElement
     mute.onclick = () => {
@@ -326,10 +410,10 @@ export class SolomonOverlay {
     this.#muteBtn = mute
 
     const close = el('button', { class: 'sol-close', text: '✕', title: 'Close (Esc)' }) as HTMLButtonElement
-    close.onclick = () => this.#onClose()
+    close.onclick = () => this.trial ? this.#showCanvas() : this.#onClose()
     bar.appendChild(close)
 
-    root.appendChild(bar)
+    status.setAttribute('role', 'status')
 
     // ── stage ──
     const stage = el('div', { class: 'sol-stage' }) as HTMLDivElement
@@ -343,12 +427,27 @@ export class SolomonOverlay {
     this.#creationsPanel = creations
     root.appendChild(stage)
     this.#stage = stage
+    this.#resize?.observe(stage)
     this.#banner = banner
 
     // ── help ──
     const help = el('div', { class: 'sol-help' })
     help.innerHTML = '<b>Test:</b> <b>← →</b> move · <b>↑</b> jump · <b>↓</b> duck · <b>Z</b> lay / lift stone · <b>X</b> ember <i>(needs an ember jar)</i> · <b>R</b> restart · <b>M</b> back to the canvas · <b>Tab</b> options · <b>Esc</b> back'
-    root.appendChild(help)
+    if (this.trial) help.textContent = '← → Walk · ↑ Jump · ↓ Duck · Z Lay or lift stone · R Restart · Esc Return to island'
+    const pad = el('div', { class: 'sol-pad' })
+    for (const [label, key] of [['←', 'ArrowLeft'], ['→', 'ArrowRight'], ['Duck', 'ArrowDown'],
+      ['Jump', 'ArrowUp'], ['Wand', 'z'], ['Fire', 'x'], ['Use', 'e'], ['Strike', 'c'], ['Spell', 'v']] as const) {
+      const control = el('button', { class: 'sol-btn', text: label })
+      control.setAttribute('aria-label', key === 'ArrowLeft' ? 'Move left' : key === 'ArrowRight' ? 'Move right' : label)
+      control.onpointerdown = event => {
+        event.preventDefault()
+        control.setPointerCapture?.(event.pointerId)
+        this.#onKeyDown(new KeyboardEvent('keydown', { key }))
+      }
+      control.onlostpointercapture = () => this.#onKeyUp(new KeyboardEvent('keyup', { key }))
+      pad.appendChild(control)
+    }
+    root.append(pad, help)
 
     document.body.appendChild(root)
     this.#root = root
@@ -361,15 +460,21 @@ export class SolomonOverlay {
 
   /** The canvas: any play test ends and the toolbar shows the tools. */
   #showCanvas(): void {
+    if (this.trial) {
+      const won = this.#engine?.state === 'won'
+      this.#onClose()
+      if (won) this.trial.won()
+      return
+    }
     this.#mode = 'design'
     this.#engine = null
     this.#transition = null
     this.#intro = null
     this.#hideBanner()
-    this.#sizeCanvasTo(this.#designer.level)
     this.#updateToolButtons()
     this.#playBar?.classList.add('sol-hidden')
     this.#designBar?.classList.remove('sol-hidden')
+    this.#sizeCanvasTo(this.#designer.level)
     this.#audio.startAmbience({ level: 0.5 })
   }
 
@@ -483,6 +588,7 @@ export class SolomonOverlay {
         // Room cleared: the sim is frozen while the score tallies, then the test replays.
         ctx.setTransform(SB, 0, 0, SB, 0, 0)
         this.#stepTransition(dt)
+        if (!this.#root) return
         this.#drawTransition(r, view)
       } else {
         // Fixed-timestep sim: deterministic arcs for the block puzzles, never more
@@ -509,6 +615,36 @@ export class SolomonOverlay {
     } else if (this.#mode === 'design') {
       ctx.setTransform(SB, 0, 0, SB, 0, 0)
       r.drawEditor(this.#designer.level, this.#hover, this.#time)
+      if (this.#area) {
+        const { start, end } = this.#area
+        ctx.save()
+        ctx.strokeStyle = '#ffc366'; ctx.lineWidth = 3
+        ctx.strokeRect(start.col * TILE + 1, start.row * TILE + 1,
+          (end.col - start.col + 1) * TILE - 2, (end.row - start.row + 1) * TILE - 2)
+        ctx.restore()
+      }
+      if (this.#hover && (this.#corner || this.#stamp)) {
+        const { col, row } = this.#hover
+        ctx.save()
+        ctx.fillStyle = 'rgba(108,235,217,.28)'
+        ctx.strokeStyle = '#a4f7dc'; ctx.lineWidth = 2
+        if (this.#stamp) {
+          ctx.font = '16px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+          for (const c of this.#stamp.cells) {
+            const x = (col + c.col) * TILE, y = (row + c.row) * TILE
+            ctx.fillStyle = 'rgba(24,71,75,.88)'
+            ctx.fillRect(x, y, TILE, TILE)
+            ctx.fillStyle = c.depth ? '#ffd476' : '#dcfff7'
+            ctx.fillText(TOOLS.find(t => t.tool === c.tool)!.glyph, x + TILE / 2, y + TILE / 2)
+          }
+          ctx.strokeRect(col * TILE, row * TILE, this.#stamp.width * TILE, this.#stamp.height * TILE)
+        } else if (this.#corner) {
+          const x = this.#corner.col, y = this.#corner.row
+          ctx.strokeRect(Math.min(x, col) * TILE, Math.min(y, row) * TILE,
+            (Math.abs(col - x) + 1) * TILE, (Math.abs(row - y) + 1) * TILE)
+        }
+        ctx.restore()
+      }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     this.#raf = requestAnimationFrame(this.#loop)
@@ -601,8 +737,16 @@ export class SolomonOverlay {
         size: 2.2, color: [...ARCADE.spark],
       })
       const it = e.items.find(i => i.taken && i.col === e.pickupCell!.col && i.row === e.pickupCell!.row)
+      if (it?.relic) {
+        const relic = RELICS[it.relic]
+        this.#flash(relic.name + ' · ' + relic.hint)
+        if (this.#levelLabel) this.#levelLabel.textContent = [...new Set(e.items.flatMap(i =>
+          i.taken && i.relic ? [RELICS[i.relic].name] : []))].join(' · ')
+        this.#field.burst(cx, cy, { count: 20, speed: 112, gravity: -55, life: 0.8, size: 2.5, color: [relic.color, '#fff7cf'] })
+      }
       const kind = it?.kind
-      if (kind === 'key') this.#sfx('key')
+      if (it?.relic) this.#sfx('secret')
+      else if (kind === 'key') this.#sfx('key')
       else if (kind === 'hourglass' || kind === 'hourglassHalf') this.#sfx('hourglass')
       else if (kind === 'bell') this.#sfx('bell')
       else if (kind === 'fairy' || kind === 'seal' || kind === 'zodiac') this.#sfx('fairy')
@@ -859,6 +1003,7 @@ export class SolomonOverlay {
     if (this.#look) { this.#closeLook(); return }
     if (this.#options?.isOpen) { this.#resume(); return }
     if (this.#creationsPanel && !this.#creationsPanel.classList.contains('sol-hidden')) { this.#closeCreations(); return }
+    if (this.#selecting || this.#stamp) { this.#setTool(this.#designer.tool); return }
     if (this.#mode === 'play') { this.#showCanvas(); return }
     this.#onClose()
   }
@@ -909,7 +1054,7 @@ export class SolomonOverlay {
   /** Inside a question: Tab and Shift+Tab walk its controls and wrap, Enter
    *  presses the focused button, and its text field keeps every other key. */
   #dialogKey(dialog: HTMLElement, e: KeyboardEvent): boolean {
-    const controls = [...dialog.querySelectorAll<HTMLElement>('textarea, button:not(:disabled)')]
+    const controls = [...dialog.querySelectorAll<HTMLElement>('textarea, button:not(:disabled)')].filter(control => !control.hidden)
       .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
     const focused = document.activeElement
     if (e.key === 'Tab') {
@@ -962,6 +1107,8 @@ export class SolomonOverlay {
 
   #closeDialog(): void {
     if (!this.#dialog) return
+    this.#stopGallery?.()
+    this.#stopGallery = null
     this.#dialog.remove()
     this.#dialog = null
     this.#root?.focus?.({ preventScroll: true })
@@ -972,9 +1119,9 @@ export class SolomonOverlay {
     const root = this.#root
     if (!root || this.#options?.isOpen) return
     this.#releaseKeys()
-    this.#options ??= new OptionsPanel(root, () => hexwrightOptionSpecs(optionsDoc(), [], () => this.#openLook(), () => this.#resume(),
+    this.#options ??= new OptionsPanel(root, () => solomonsKingdomOptionSpecs(optionsDoc(), [], () => this.#openLook(), () => this.#resume(),
       options => setVolumes(this.#audio, options)),
-      { title: HEXWRIGHT_OPTIONS_TITLE, note: HEXWRIGHT_OPTIONS_NOTE, closed: () => this.#resume() })
+      { title: SOLOMONS_KINGDOM_OPTIONS_TITLE, note: SOLOMONS_KINGDOM_OPTIONS_NOTE, closed: () => this.#resume() })
     this.#options.open()
   }
 
@@ -986,8 +1133,8 @@ export class SolomonOverlay {
     look.className = 'sol-look'
     look.setAttribute('embedded', '')
     look.setAttribute('open', '')
-    look.setAttribute('heading', HEXWRIGHT_LOOK_HEADING)
-    look.setAttribute('catalog', HEXWRIGHT_CATALOG_KEY)
+    look.setAttribute('heading', SOLOMONS_KINGDOM_LOOK_HEADING)
+    look.setAttribute('catalog', SOLOMONS_KINGDOM_CATALOG_KEY)
     look.addEventListener('close', () => this.#closeLook())
     look.tabIndex = -1
     root.append(look)
@@ -1031,9 +1178,49 @@ export class SolomonOverlay {
 
   #onPointerDown = (e: PointerEvent): void => {
     this.#audio.unlock()
-    if (this.#mode !== 'design') return
+    if (this.#mode !== 'design' || this.#dialog) return
     const cell = this.#cellFromEvent(e)
     if (!cell) return
+    if (this.#selecting) {
+      if (!this.#corner) { this.#corner = cell; return }
+      const owner = this.#sharing
+      const start = { col: Math.min(this.#corner.col, cell.col), row: Math.min(this.#corner.row, cell.row) }
+      const end = { col: Math.max(this.#corner.col, cell.col), row: Math.max(this.#corner.row, cell.row) }
+      const stamp = capture(this.#designer.level, start, end)
+      this.#setTool(this.#designer.tool)
+      if (!stamp) { this.#flash(`Select painted cells up to ${MAX_SIDE} × ${MAX_SIDE}.`); return }
+      if (owner) {
+        this.#ask({
+          text: `Make this ${stamp.width} × ${stamp.height} area public on ${owner.host}? Edits inside the gold border will publish automatically until you stop, close or replace this canvas. Other builders can reuse copies.`,
+          yes: 'Publish area', no: 'Cancel',
+        }, () => {
+          try {
+            const id = this.exchange.queue(owner, stamp)
+            this.#area = { owner, start, end, id }
+            if (this.#community) this.#community.textContent = 'Community · Live'
+          } catch (error) { this.#flash(String(error)) }
+        })
+        return
+      }
+      this.#armStamp(stamp)
+      const code = JSON.stringify(stamp)
+      this.#ask({ text: 'Share this patch or place a copy on your canvas.', field: 'Patch code',
+        yes: 'Copy code', no: 'Done' }, () => {
+        if (!navigator.clipboard) { this.#flash('Clipboard unavailable. Copy the selected text manually.'); return }
+        void navigator.clipboard.writeText(code).then(() => this.#flash('Patch copied.')).catch(() => this.#flash('Clipboard unavailable. Copy the selected text manually.'))
+      })
+      const field = (this.#dialog as HTMLElement | null)?.querySelector('textarea')
+      if (field) { field.value = code; field.readOnly = true; field.select() }
+      return
+    }
+    if (this.#stamp) {
+      if (!placeStamp(this.#designer, this.#stamp, cell)) { this.#flash('Keep the patch inside the room and clear of Wren and the exit.'); return }
+      this.#designer.persist()
+      this.#syncArea()
+      this.#setTool(this.#designer.tool)
+      return
+    }
+    this.#designer.checkpoint()
     this.#painting = true
     this.#lastCell = { col: -1, row: -1 }
     this.#paintAt(cell)
@@ -1048,7 +1235,10 @@ export class SolomonOverlay {
   }
 
   #onPointerUp = (): void => {
-    if (this.#painting) this.#designer.persist()   // one write per stroke, not per cell
+    if (this.#painting) {
+      this.#designer.persist()
+      this.#syncArea()
+    }
     this.#painting = false
   }
 
@@ -1060,17 +1250,96 @@ export class SolomonOverlay {
 
   // ── designer actions ─────────────────────────────────────
 
-  #setTool(tool: Tool): void { this.#designer.setTool(tool); this.#designer.persist(); this.#updateToolButtons() }
+  #endSharing(): void {
+    this.#area = null
+    this.#sharing = null
+    if (this.#community) this.#community.textContent = 'Community'
+  }
+
+  #syncArea(): void {
+    if (!this.#area) return
+    const { owner, start, end, id } = this.#area
+    const stamp = capture(this.#designer.level, start, end)
+    try { this.exchange.queue(owner, stamp, id) }
+    catch (error) { this.#flash(String(error)) }
+  }
+
+  #openCommunity(): void {
+    if (!this.#root || this.#dialog) return
+    this.#closeCreations()
+    this.#setTool(this.#designer.tool)
+    const dialog = el('div', { class: 'sol-ask sol-gallery' })
+    dialog.setAttribute('role', 'dialog')
+    dialog.setAttribute('aria-modal', 'true')
+    dialog.setAttribute('aria-label', 'Community patches')
+    this.#root.appendChild(dialog)
+    this.#dialog = dialog
+    this.#stopGallery = mountPatchGallery(dialog, this.exchange, {
+      close: () => this.#closeDialog(),
+      live: !!this.#area,
+      stop: () => { this.#endSharing(); this.#closeDialog(); this.#flash('Automatic updates stopped.') },
+      place: stamp => { this.#closeDialog(); this.#armStamp(stamp) },
+      share: owner => {
+        this.#closeDialog()
+        this.#sharing = owner
+        this.#selecting = true
+        if (this.#hint) this.#hint.textContent = 'Select two corners to share. Tap twice for a single block.'
+      },
+      withdraw: row => {
+        this.#closeDialog()
+        this.#ask({ text: `Withdraw this patch from ${row.host}? Existing copies will remain with other builders.`,
+          yes: 'Withdraw patch', no: 'Cancel' }, () => {
+          if (this.#area?.id === row.id) this.#endSharing()
+          try { this.exchange.queue(row, null, row.id) } catch (error) { this.#flash(String(error)) }
+        })
+      },
+    })
+  }
+
+  #armStamp(stamp: Stamp): void {
+    this.#stamp = stamp
+    if (this.#hint) this.#hint.textContent = `${stamp.width} × ${stamp.height} patch · Tap to place. Choose a brush to cancel.`
+  }
+
+  #history(direction: 'undo' | 'redo'): void {
+    if (this.#designer.history(direction)) {
+      this.#canvasReplaced(true)
+      this.#syncArea()
+    }
+    else this.#flash('Nothing to ' + direction)
+  }
+
+  #setTool(tool: Tool): void {
+    this.#selecting = false
+    this.#sharing = null
+    this.#stamp = this.#corner = null
+    this.#designer.setTool(tool)
+    this.#designer.persist()
+    this.#updateToolButtons()
+  }
 
   #updateToolButtons(): void {
-    for (const [tool, b] of this.#toolButtons) b.classList.toggle('on', tool === this.#designer.tool)
+    const active = this.#designer.tool
+    const group = groupOf(active)
+    if (this.#group) this.#group.value = group
+    if (this.#theme) this.#theme.value = this.#designer.level.theme ?? 'sandstone'
+    if (this.#depth) this.#depth.hidden = group !== 'Finds' && group !== 'Relics'
+    this.#designBar?.querySelector('.sol-barrier-needs')?.classList.toggle('sol-hidden', active !== 'barrier')
+    for (const [tool, b] of this.#toolButtons) {
+      b.classList.toggle('on', tool === active)
+      b.setAttribute('aria-pressed', String(tool === active))
+      b.classList.toggle('sol-hidden', groupOf(tool) !== group && tool !== 'erase')
+      if (tool === active && this.#hint) this.#hint.textContent = b.title
+    }
+    this.#fit()
   }
 
   /** The designer's canvas was replaced — sync the chrome to it and remember it. */
-  #canvasReplaced(): void {
+  #canvasReplaced(history = false): void {
+    if (!history) this.#endSharing()
+    this.#setTool(this.#designer.tool)
     if (this.#nameInput) this.#nameInput.value = this.#designer.level.name
     this.#sizeCanvasTo(this.#designer.level)
-    this.#designer.persist()
     this.#renderCreations()
   }
 
@@ -1104,6 +1373,7 @@ export class SolomonOverlay {
   }
 
   #designerTest(): void {
+    if (!this.trial) this.#setTool(this.#designer.tool)
     this.#closeCreations()
     // Playtest the in-progress level without requiring a save.
     this.#mode = 'play'
@@ -1116,12 +1386,13 @@ export class SolomonOverlay {
     this.#camInit = false   // snap the room camera to the starting room
     this.#clock.restart()
     this.#hideBanner()
-    this.#sizeCanvasToView(this.#designer.level)
     this.#playBar?.classList.remove('sol-hidden')
     this.#designBar?.classList.add('sol-hidden')
+    this.#sizeCanvasToView(this.#designer.level)
     this.#audio.startAmbience({ level: 1 })
-    if (this.#levelLabel) this.#levelLabel.textContent = `${this.#designer.level.name}  (test)`
-    this.#beginIntro(this.#designer.level.name, 'TEST')
+    if (this.#levelLabel) this.#levelLabel.textContent = this.trial ? this.#designer.level.name : `${this.#designer.level.name}  (test)`
+    if (this.#status) this.#status.textContent = ''
+    this.#beginIntro(this.#designer.level.name, this.trial ? 'WAYSTONE' : 'TEST')
   }
 
   #designerEdit(creation: Creation): void {
@@ -1270,6 +1541,10 @@ export class SolomonOverlay {
     if (tr.t < TALLY_MS * 0.94 && step !== this.#tallyTick) { this.#tallyTick = step; this.#sfx('tick') }
     else if (tr.t >= TALLY_MS * 0.94 && this.#tallyTick >= 0) { this.#tallyTick = -1; this.#sfx('ding') }
     if (tr.t < TALLY_MS) return
+    if (this.trial) {
+      this.#showCanvas()
+      return
+    }
     this.#transition = null
     this.#designerTest()
   }
@@ -1339,8 +1614,8 @@ export class SolomonOverlay {
     this.#sfx('gameover')
     const score = this.#engine?.score ?? 0
     this.#showBanner('Game Over', `✦ ${score}`, [
-      { label: '↻ Test again', fn: () => this.#designerTest() },
-      { label: '✎ Edit', fn: () => this.#showCanvas() },
+      { label: this.trial ? 'Retry' : '↻ Test again', fn: () => this.#designerTest() },
+      { label: this.trial ? 'Return' : '✎ Edit', fn: () => this.#showCanvas() },
     ])
   }
 
@@ -1413,7 +1688,38 @@ const CSS = `
   color:#dfe7ff;padding:.22rem .6rem;border-radius:4px;cursor:pointer;font-size:.82rem}
 .sol-btn:hover{background:rgba(126,182,214,.26)}
 .sol-btn-lg{padding:.5rem 1.1rem;font-size:.95rem}
-.sol-palette{display:flex;gap:.2rem}
+.sol-pad{display:none;touch-action:none}
+@media (pointer:coarse),(max-width:700px){
+  .sol-overlay:has(.sol-workshop.sol-hidden) .sol-pad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;padding:8px}
+  .sol-pad button{min-height:44px;touch-action:none}
+  .sol-overlay:has(.sol-workshop.sol-hidden) .sol-help{display:none}
+  .sol-bar .sol-status:not(:empty){order:5;flex-basis:100%}
+  .sol-overlay:has(.sol-workshop.sol-hidden) .sol-logo{display:none}
+  .sol-play-label,.sol-level-label{max-width:11rem;min-width:0;font-size:.74rem}
+  .sol-bar{gap:.28rem}
+  .sol-pad button:active{background:#33585d;border-color:#97edda}
+}
+.sol-community{color:#99f5d7;border-color:#3d9a86}
+.sol-workshop>.sol-actions .sol-community{font-weight:700}
+.sol-patch-panel{display:flex;flex-direction:column;gap:.6rem;max-height:88vh;overflow:auto;width:min(48rem,92vw);padding:1rem;
+  box-sizing:border-box;background:#16152d;color:#e7e3ff;border:1px solid #60578c;border-radius:12px;box-shadow:0 12px 48px #050414}
+.sol-patch-panel strong{margin-right:auto;color:#ffe3a3}
+.sol-patch-panel p,.sol-patch-panel span{margin:0;font-size:.85rem;color:#bcd9ed;overflow-wrap:anywhere}
+.sol-patch-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.5rem;overflow:auto}
+.sol-patch-list article{padding:.6rem;border:1px solid #464262;border-radius:.5rem;background:#22213f;overflow-wrap:anywhere}
+.sol-patch-list canvas{display:block;margin:0 auto .5rem;background:#121226;border-radius:6px}
+.sol-patch-list strong,.sol-patch-list small{display:block;font-size:.82rem;margin:0 0 .4rem}
+.sol-patch-list small{color:#99ddcf}
+.sol-patch-list button{margin-right:.3rem}
+.sol-workshop{background:#14122b;padding:.45rem .8rem;max-height:34vh;overflow:auto;border-bottom:1px solid #393354}
+.sol-workshop select{border:1px solid #524d72;border-radius:6px;background:#252440;color:#f3eeff;padding:.35rem;font:inherit;font-size:.82rem}
+.sol-actions,.sol-palette{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem}
+.sol-actions{width:100%;padding-top:.35rem;border-top:1px solid #302c4e}
+.sol-brush-hint{color:#97edda;font-size:.82rem;flex:1;min-width:11rem;padding-left:.4rem}
+.sol-workshop button:focus-visible{outline:2px solid #ffd476}
+.sol-workshop .sol-btn{min-height:2rem}
+.sol-canvas{touch-action:none}
+.sol-status{flex:1;font-size:.86rem;color:#ffe2a1}
 .sol-tool{width:2rem;height:2rem;display:flex;align-items:center;justify-content:center;
   background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.15);border-radius:4px;
   color:#fff;cursor:pointer;font-size:1rem;line-height:1}

@@ -10,7 +10,7 @@ export const GAME_TITLE = "Solomon's Kingdom"
 /** The hero's name. */
 export const HERO_NAME = 'Wren'
 /** The command words that open the game. */
-export const COMMAND_WORDS = ['hexwright', 'solomon'] as const
+export const COMMAND_WORDS = ['solomons-kingdom', 'solomon'] as const
 /** IoC key of the parts catalog the look view reads. The drone registers one
  *  holder under it; the game hands its catalog to that holder once it has one. */
-export const HEXWRIGHT_CATALOG_KEY = '@diamondcoreprocessor.com/HexwrightCatalog'
+export const SOLOMONS_KINGDOM_CATALOG_KEY = '@diamondcoreprocessor.com/SolomonsKingdomCatalog'

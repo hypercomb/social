@@ -92,7 +92,7 @@ const BANNED_HOUSE = [
 /** What to write instead, so a failure says what to type. */
 const RENAMES: Readonly<Record<string, string>> = {
   tecmo: 'no maker name', dana: 'Wren', lihita: 'the Keeper', princess: 'the Keeper',
-  'سليمان': 'Hexwright', 'सोलोमन': 'Hexwright',
+  'سليمان': 'Solomon\'s Kingdom', 'सोलोमन': 'Solomon\'s Kingdom',
   fairy: 'wisp', fairies: 'wisps', zodiac: 'Star chart', constellation: 'Star chart', 'golden wings': 'Kite',
   'page of time': 'Sun dial', 'page of space': 'Moon dial', 'seal of solomon': 'Glyph',
   'star of david': 'The Hexagon', hexagram: 'hexagon', 'six-pointed': 'six-sided', lyra: 'Tinder roll',
@@ -131,14 +131,14 @@ const VISIBLE_KEYS = new Set([
 
 /** The catalog keys the game owns. */
 const CATALOG_KEYS = new Set([
-  'slash.solomon', 'command-line.solomon', 'slash.story', 'slash.hexwright', 'command-line.hexwright',
+  'slash.solomon', 'command-line.solomon', 'slash.story', 'slash.solomons-kingdom', 'command-line.solomons-kingdom',
 ])
-const CATALOG_PREFIXES = ['hexwright.', 'solomon.'] as const
+const CATALOG_PREFIXES = ['solomons-kingdom.', 'solomon.'] as const
 
 /** The only literals that may carry a banned word, each with its reason.
  *  FROZEN: an entry may be removed, never added. */
 const ALLOW: readonly { readonly file: string; readonly literal: string; readonly why: string }[] = [
-  { file: `${GAME}/solomon.queen.ts`, literal: '/solomon design', why: 'the typed first word, kept beside /hexwright' },
+  { file: `${GAME}/solomon.queen.ts`, literal: '/solomon design', why: 'the typed first word, kept beside /solomons-kingdom' },
   { file: `${GAME}/places/mossback.story.ts`, literal: 'Timbers, then dark, then a goblin.', why: 'persisted story bytes' },
 ]
 const ALLOW_LENGTH = 2
@@ -602,9 +602,9 @@ describe('originality: the scanner itself', () => {
 
   it('reads a catalog value for banned words and for a copy claim, under the game\'s keys only', () => {
     const catalog = {
-      'hexwright.a': 'A faithful NES tribute',
+      'solomons-kingdom.a': 'A faithful NES tribute',
       'solomon.b': 'Wren meets a goblin',
-      'slash.hexwright': 'Play Hexwright',
+      'slash.solomons-kingdom': 'Play Solomon\'s Kingdom',
       'other.c': 'A goblin elsewhere',
     }
     expect(catalogHits('x.json', catalog).map(hit => hit.token)).toEqual(['NES', 'faithful', 'goblin'])

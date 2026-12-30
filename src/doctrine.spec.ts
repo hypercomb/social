@@ -1471,7 +1471,7 @@ describe('doctrine ratchets', () => {
       // (door shapes, the island, the ruins) and its own gain card, Items
       // panel and menu all render inside the full-screen game shell, never
       // over the hive.
-      // Solomon left this list on 2026-12-09 by the approved Hexwright plan.
+      // Solomon left this list on 2026-12-09 by the approved Solomon's Kingdom plan.
       'hypercomb-essentials/src/games/arkanoid/overlay.ts',
       'hypercomb-essentials/src/games/roper/overlay.ts',
     ], 'border-radius above the shape ladder')

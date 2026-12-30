@@ -432,11 +432,12 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   'patterns:palette',
   'arkanoid:levels',
   'solomon:levels',
-  // HEXWRIGHT (essentials games/solomon; the game's persisted id stays
+  // SOLOMON'S KINGDOM (essentials games/solomon; the game's persisted id stays
   // `solomon`). The Tower's content families, each a SET of member texts
   // named by their own signature, left on a participant's own host and read
   // as the union of the hosts a hive follows. TRUTH POOLS: never minted from
   // the optimize phase.
+  'solomon:patch',
   'solomon:tower-world',
   'solomon:tower-room',
   'solomon:foe',
@@ -451,7 +452,7 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   'solomon:world-secret',
   'solomon:world-stage',
   'solomon:world-find',
-  // Hexwright's per-participant records: the climb in progress (one document
+  // Per-participant records for Solomon's Kingdom: the climb in progress (one document
   // per save slot), the best climb, the keepsakes kept across climbs, and the
   // options. DOCUMENT, never replicated.
   'solomon:run',

@@ -24,6 +24,7 @@
 // defensive (`?? fallback`) so partial objects (the designer's markers)
 // never throw.
 
+import { paintRelic, roomWeather } from './relics.js'
 import { Engine } from '../engine/engine.js'
 import { FOE_TUNING, TILE } from '../engine/constants.js'
 import { BRICK, CRACKED, EMPTY, WALL, type Cell, type LevelDef } from '../rooms/room-format.js'
@@ -137,6 +138,7 @@ export class Renderer {
     if (e.doorOpen) this.#doorAnim = Math.min(1, this.#doorAnim + dt * 1.6)
 
     if (this.#backdrop) ctx.drawImage(this.#backdrop, 0, 0)
+    roomWeather(ctx, e.level, time)
     if (isWorldLook(look)) drawTowerAmbience(ctx, look, e.width, e.height, time, pulse)
     bg_motes(ctx, e.width, e.height, time, pulse)
     if (this.#wallLayer) ctx.drawImage(this.#wallLayer, 0, 0, e.width, e.height)
@@ -178,7 +180,8 @@ export class Renderer {
         if (it.hidden) { if (it.secret) fx_secretAura(ctx, it.col, it.row, time); continue }
         if (it.secret && it.reveal > 0) fx_materialize(ctx, it.col, it.row, it.reveal)
       }
-      item_draw(ctx, it.kind, it.col, it.row, time, pulse, it.reveal, false)
+      if (it.relic) paintRelic(ctx, it, time)
+      else item_draw(ctx, it.kind, it.col, it.row, time, pulse, it.reveal, false)
     }
     for (const f of e.fairies) if (!f.taken) item_fairy(ctx, f.x, f.y, time, pulse)
 
@@ -289,6 +292,7 @@ export class Renderer {
     const pulse = this.#pulse
 
     if (this.#backdrop) ctx.drawImage(this.#backdrop, 0, 0)
+    roomWeather(ctx, level, time)
     bg_motes(ctx, w, h, time, pulse)
     if (this.#wallLayer) ctx.drawImage(this.#wallLayer, 0, 0, w, h)
     room_bricks(ctx, level.tiles, level.cols, level.rows, pulse)
@@ -298,7 +302,17 @@ export class Renderer {
 
     for (const m of level.mirrors) prop_mirror(ctx, m.col, m.row, time, pulse, 0, m.kind)
     prop_door(ctx, level.door.col, level.door.row, 0, time, pulse)
-    for (const it of level.items) item_draw(ctx, it.kind, it.col, it.row, time, pulse, 0, !!it.hidden)
+    for (const it of level.items) {
+      if (it.relic) paintRelic(ctx, it, time)
+      else item_draw(ctx, it.kind, it.col, it.row, time, pulse, 0, !!it.hidden)
+      if (it.secret) {
+        ctx.save()
+        ctx.strokeStyle = it.deep ? '#ffc576' : '#a5dbff'; ctx.lineWidth = 1.5
+        ctx.setLineDash([4, 3])
+        ctx.strokeRect(it.col * TILE + 2, it.row * TILE + 2, TILE - 4, TILE - 4)
+        ctx.restore()
+      }
+    }
     for (const en of level.enemies) {
       const kind = en.kind ?? 'goblin'
       // a foe word the shipped tuning does not know is drawn at a goblin's size
