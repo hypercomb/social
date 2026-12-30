@@ -22,7 +22,8 @@
 //                                   who keep a copy, and backs up what those
 //                                   approved
 //   a visitor, on a published page  reads what that page's keeper shares, and
-//                                   may write a page that goes to that keeper
+//                                   by their invite link may write a page
+//                                   that goes to that keeper
 //
 // It opens over the place stood in and never moves anyone, so leaving has one
 // destination: the surface that was up when it opened.
@@ -36,6 +37,7 @@ import type { BackGesture } from '../navigation/back-gesture.service.js'
 import { LIGHTS_CHANGED, LIGHTS_PUBLISHED } from '../pools/lights-contract.js'
 import { HEXAGONS, VIEW_SPAWN_EFFECT, sameSegments, spawnForView, viewExitTarget, type ViewSpawn } from '../presentation/tiles/view-spawn.js'
 import { JournalPages } from '../revolucionstyle.com/decor/scene/pages/journal-pages.js'
+import { pagesReader } from '../revolucionstyle.com/decor/scene/pages/pages-hear.js'
 import { pagesVoice, pagesWord, type PagesVoice } from '../revolucionstyle.com/decor/scene/pages/pages-words.js'
 import { BACKUP_PICTURE_BYTES, backUpPages, hostsBehind, pagesToBackUp } from './celebration-backup.js'
 import {
@@ -48,7 +50,7 @@ import { builtInLookKey, builtInLooks, builtInTemplates, builtInWordKey, celebra
 import { celebrationList } from './celebration-list.js'
 import {
   celebrationCanPublish, celebrationDoor, celebrationKeepers, celebrationOwnHost, celebrationReadHosts, celebrationReadsOnly,
-  celebrationsToFollow, followCelebrationHost, readSharedCelebrations, readSharedPages, sharedAtom,
+  celebrationsToFollow, readSharedCelebrations, readSharedPages, sharedAtom,
   type SharedCelebration, type SharedPage,
 } from './celebration-pool.js'
 import { PICTURE_THING, celebrationRoom, celebrationWaiting, type CelebrationRoom } from './celebration-room.js'
@@ -57,6 +59,7 @@ import {
   celebrationPageTiles, keepPicture, liveCelebrationHive, heldBlob, pageLit, readCelebrationTile,
   saveCelebration, sharePages, signatureOf, type CelebrationAtom, type PageTile,
 } from './celebration-store.js'
+import { followByText, readFollowing, unfollowHost } from '../pools/following.js'
 import { layPagesSheets, lookStyle } from './celebration-style.js'
 import { CELEBRATION_VIEW_OWNER, celebrationFresh } from './celebration-view-state.js'
 import { celebrationSender, celebrationWaitingPlace, readCelebrationWaiting } from './celebration-waiting.js'
@@ -364,6 +367,7 @@ export class CelebrationViewDrone extends Drone {
       if (key === 'journal.pages.invite') return say('celebration.pages.invite', { name: doc.title })
       if (key === 'journal.pages.start') return say('celebration.pages.start', { name: doc.title })
       if (key === 'journal.pages.start.new') return say('celebration.pages.start.new')
+      if (key === 'journal.pages.waiting.title') return say('celebration.invite.poolTitle', { name: mount.doc?.title ?? '' })
       if (key === 'journal.pages.all.none') return say(mount.writes ? 'celebration.pages.none' : 'celebration.pages.none.closed')
       // Who it is from is asked for as a person would ask.
       if (key === 'journal.pages.next.part' && params?.['part'] === say('celebration.part.signature')) return say('celebration.sign')
@@ -450,7 +454,9 @@ export class CelebrationViewDrone extends Drone {
           share: this.#share(mount), cannot: () => celebrationCanPublish() ? '' : say('celebration.share.noHost'),
         }),
       } : {}),
+      ...(reads ? {} : { following: { read: readFollowing, follow: followByText, unfollow: unfollowHost } }),
       ...(sender ? { sender } : {}),
+      ...(writes ? { reader: pagesReader({ about: 'life', link: sender ? () => sender.asks() : undefined }) } : {}),
       share: this.#share(mount), cannot: () => celebrationCanPublish() ? '' : say('celebration.share.noHost'),
       list: about => celebrationList({
         about, pictureSrc: (sig, hosts) => this.#pictureSrc(mount, sig, hosts), locale: document.documentElement.lang || 'en',
@@ -484,7 +490,7 @@ export class CelebrationViewDrone extends Drone {
     mount.held = held.pages; mount.shared = shared
     mount.keepers = celebrationKeepers(doc.id, celebrations)
     const others = mount.keepers.filter(host => host !== own)
-    const page = waiting?.state === 'open' ? waiting.page : ''
+    const page = waiting?.state === 'open' ? waiting.link || waiting.page : ''
     mount.frame.setFamily({
       invite: { link: page ? (/^[a-z]+:\/\//.test(page) ? page : `https://${page}`) : '', until: waiting?.until ?? 0 },
       keepers: { own, shared: !!own && mount.keepers.includes(own), others, behind: hostsBehind(shared, others) },
@@ -610,11 +616,13 @@ export class CelebrationViewDrone extends Drone {
   /** Begin following the host somebody typed, and read again: what it keeps is now part of what is shown. */
   async #followHost(mount: Mount, typed: string): Promise<Said> {
     if (mount.reads) return bad('')
-    const host = await followCelebrationHost(typed)
-    if (!host) return bad(say('celebration.follow.bad'))
+    const { came, host, own } = await followByText(typed)
+    if (came === 'bad') return bad(say('celebration.follow.bad'))
     if (mount.doc) await this.#refreshFamily(mount)
     else await this.#find(mount)
-    return good(say('celebration.follow.done', { host }))
+    if (came === 'followed') return good(say('celebration.follow.done', { host }))
+    if (came === 'alone') return good(say('celebration.reply.alone', { host }))
+    return came === 'sent' ? good(say('celebration.reply.sent', { host, own })) : bad(say('celebration.reply.failed', { host }))
   }
 
   /** What the people followed share, for the sheet a celebration is begun on. */

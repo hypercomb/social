@@ -5,8 +5,9 @@
 // inputs"; "That way we can scrub and view more condensed journals"). What
 // the screen does with it: when its room is kept and that the room is the
 // same at every place, what it is laid with as the place moves, the marks the
-// ticks wear, what a press opens (words in the text, a cover over the
-// viewport that is handed `covered` and handed back), what the plus offers,
+// ticks wear, what a press opens (words in the text, a thing a point tells
+// on its own line, a cover over the viewport that is handed `covered` and
+// handed back), what the plus offers,
 // and that the rail, the page and the entry are never moved from inside it.
 // What an item is, what is in range, and how the row is drawn are proven
 // beside their own files (screen-bar-items.spec.ts, screen-bar.spec.ts).
@@ -39,7 +40,7 @@ const POINTS: ScreenPoint[] = [
 ]
 const NOTE = 'I let the ash go long, longer than I should.'
 const LAST = 'Pepper to the end.'
-/** The points told with nothing for the bar: answers alone. */
+/** The points told with answers alone: the bar holds one item for each. */
 const PLAIN: ScreenThird[] = [
   { third: 'first', at: 0.2, from: 0, to: 1 / 3, said: 'First third', lines: [{ kind: 'part', part: 'Flavour', name: 'flavour', answers: ['Cedar'] }] },
   { third: 'min-25', at: 25 / 70, from: 25 / 70, to: 25 / 70, said: '25 min', lines: [{ kind: 'part', part: 'Burn', name: 'burn', answers: ['A little wavy'] }] },
@@ -55,6 +56,8 @@ const KEEPS = (): ScreenThird[] => [
 ]
 const toldAt = (t: number): ScreenToldAt => ({ answers: new Map(), since: new Map(), changed: new Set(), inView: pointInView(POINTS, t)?.id ?? null })
 const TIMELINE: ScreenTimeline = { points: POINTS, minutes: 70, total: 70, told: toldAt }
+/** A timeline whose points tell nothing here: nothing for the bar. */
+const NOTHING: Partial<ScreenEntry> = { thirds: [], timeline: TIMELINE }
 const BARE: ScreenTimeline = { points: [], minutes: null, told: () => ({ answers: new Map(), since: new Map(), changed: new Set(), inView: null }) }
 /** Every kind the bar knows to add. */
 const TAKES = ['note', 'voice', 'video', 'picture']
@@ -151,7 +154,7 @@ const touch = (on: Element, type: string, x: number, y: number, time: number): v
 
 describe('an entry with nothing for the bar', () => {
   it('is the screen it always was: no bar in sight, no room kept for one, the very viewport handed', () => {
-    const plain = stand({ thirds: PLAIN, timeline: TIMELINE })
+    const plain = stand(NOTHING)
     // Not a node of it is in the page.
     expect(q('bar')).toBeNull()
     expect(document.querySelector('[class*="-bar"],[class*="-cover"]')).toBeNull()
@@ -165,8 +168,8 @@ describe('an entry with nothing for the bar', () => {
     expect(rail().getAttribute('aria-valuetext')).toBe('25 min')
     expect(q('bar')).toBeNull()
     screen!.close(true); screen = null; document.body.replaceChildren()
-    // The same entry keeping things is handed the same viewport: the bar takes its room from the page, never from the cigar.
-    const with_ = kept({ steps: STEPS(), pictures: [], clips: [] })
+    // The same entry keeping something is handed the same viewport: the bar takes its room from the page, never from the cigar.
+    const with_ = stand({ ...NOTHING, clips: ['video-w'] })
     expect(bar().hidden).toBe(false)
     expect(JSON.stringify(with_.last())).toBe(one)
     expect(['--hcs-view', '--hcs-strip', '--hcs-rail-strip'].map(name => node().style.getPropertyValue(name))).toEqual(sizes)
@@ -189,43 +192,56 @@ describe('an entry with nothing for the bar', () => {
 })
 
 describe('what the bar holds', () => {
-  it('at rest holds everything the entry keeps: the whole smoke first, then each point in the order smoked', () => {
-    kept()
+  it('at rest holds everything the entry keeps (the whole smoke, then each point in the order smoked) and nothing its points tell: each thing told is in the row at its own point', () => {
+    const it_ = kept()
     expect(bar().hidden).toBe(false)
+    // (Found 2026-12-29: with what each point tells among them, what is kept late in a smoke lay screens along the row. jwize, 2026-12-29: "Only while scrubbing": an answer is an item only at a place.)
     expect(keys()).toEqual(['/note', '/video-w', '/pic-1', 'min-25/note', 'min-25/voice-a', 'pct-60/video-b', 'final/note'])
     expect(items().map(one => one.getAttribute('data-kind'))).toEqual(['note', 'video', 'picture', 'note', 'voice', 'video', 'note'])
+    // Every run has its point's name before it but the whole smoke's own, which lead the row; a point is named once, and one that keeps nothing is not there.
+    const row = [...bar().querySelector(`.${C}-bar-row`)!.children].map(one => one.getAttribute('data-key') ?? `(${one.textContent})`)
+    expect(row).toEqual(['/note', '/video-w', '/pic-1', '(25 min)', 'min-25/note', 'min-25/voice-a', '(The band came off, 60%)', 'pct-60/video-b', '(Final third)', 'final/note'])
+    // Scrubbed to its point, each thing told is in the row, a press of the kind told; back at rest it is gone again.
+    for (const [at, told] of [[0.2, 'first/told/flavour'], [25 / 70, 'min-25/told/burn'], [0.6, 'pct-60/told/strength'], [0.9, 'final/told/flavour']] as const) {
+      it_.screen.scrub(at)
+      expect(keys(), told).toContain(told)
+      expect(item(told).getAttribute('data-kind'), told).toBe('told')
+      it_.screen.scrub(null)
+      expect(items().some(one => one.getAttribute('data-kind') === 'told'), told).toBe(false)
+    }
   })
 
   it('fills at a place and empties off it; what stays in range is the very node it was, and a clip is its own element wherever it comes back', () => {
     const it_ = kept()
     const note = item('min-25/note'), voice = item('min-25/voice-a')
     it_.screen.scrub(25 / 70)
-    expect(keys()).toEqual(['min-25/note', 'min-25/voice-a'])
+    // (The first third ends within the rail's own snap of 25 min: what it tells is in range too.)
+    expect(keys()).toEqual(['first/told/flavour', 'min-25/note', 'min-25/voice-a', 'min-25/told/burn'])
     // From the whole smoke to the place, and on to a place still in range of the point: nothing kept is made again.
     expect(item('min-25/note')).toBe(note)
     expect(item('min-25/voice-a')).toBe(voice)
     it_.screen.scrub(0.38)
-    expect(keys()).toEqual(['min-25/note', 'min-25/voice-a'])
+    expect(keys()).toEqual(['min-25/note', 'min-25/voice-a', 'min-25/told/burn'])
     expect(item('min-25/note')).toBe(note)
     expect(item('min-25/voice-a')).toBe(voice)
     // The voice note is the clip's own element, asked for by its point.
     expect(voice.contains(it_.clips.made.get('voice-a')!)).toBe(true)
     expect(it_.clips.asked).toContainEqual(['voice-a', 'min-25'])
-    // A place in the first third, which keeps nothing: the row is empty and still there.
+    // A place in the first third, which keeps nothing: the row holds what the third tells.
     it_.screen.scrub(0.1)
-    expect(keys()).toEqual([])
+    expect(keys()).toEqual(['first/told/flavour'])
     expect(bar().hidden).toBe(false)
     // Inside a third told, everything in that third.
     it_.screen.scrub(0.8)
-    expect(keys()).toEqual(['final/note'])
+    expect(keys()).toEqual(['final/note', 'final/told/flavour'])
     // Back in range the clip is the one element it always was: what plays is never made again.
     it_.screen.scrub(25 / 70)
-    expect(keys()).toEqual(['min-25/note', 'min-25/voice-a'])
+    expect(keys()).toEqual(['first/told/flavour', 'min-25/note', 'min-25/voice-a', 'min-25/told/burn'])
     expect(item('min-25/voice-a').contains(it_.clips.made.get('voice-a')!)).toBe(true)
-    // Back at rest: everything, and what was in the row is the very node among it.
+    // Back at rest: everything kept and nothing told, and what was in the row is the very node among it.
     const again = item('min-25/voice-a')
     it_.screen.scrub(null)
-    expect(keys()).toHaveLength(7)
+    expect(keys()).toEqual(['/note', '/video-w', '/pic-1', 'min-25/note', 'min-25/voice-a', 'pct-60/video-b', 'final/note'])
     expect(item('min-25/voice-a')).toBe(again)
   })
 
@@ -234,11 +250,11 @@ describe('what the bar holds', () => {
     const left = parseFloat(rail().style.left), width = parseFloat(rail().style.width)
     const drag = (type: string, t: number): void => { rail().dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: left + t * width, clientY: 0, pointerType: 'touch', button: 0 })) }
     drag('pointerdown', 0.1)
-    expect(keys()).toEqual([])
+    expect(keys()).toEqual(['first/told/flavour'])
     drag('pointermove', 0.6)
-    expect(keys()).toEqual(['pct-60/video-b'])
+    expect(keys()).toEqual(['pct-60/video-b', 'pct-60/told/strength'])
     drag('pointerup', 0.6)
-    expect(keys()).toEqual(['pct-60/video-b'])
+    expect(keys()).toEqual(['pct-60/video-b', 'pct-60/told/strength'])
   })
 
   it('keeps the same nodes when the entry is told again unchanged', () => {
@@ -263,11 +279,11 @@ describe('what the bar holds', () => {
     const it_ = kept()
     expect(rail().getAttribute('aria-valuetext')).toBe('The whole smoke')
     it_.screen.scrub(25 / 70)
-    expect(rail().getAttribute('aria-valuetext')).toBe('25 min: Note, Voice note')
+    expect(rail().getAttribute('aria-valuetext')).toBe('25 min: Note, Voice note, Burn, Flavour')
     it_.screen.scrub(0.6)
-    expect(rail().getAttribute('aria-valuetext')).toBe('The band came off, 60%: Video')
+    expect(rail().getAttribute('aria-valuetext')).toBe('The band came off, 60%: Video, Strength')
     it_.screen.scrub(0.1)
-    expect(rail().getAttribute('aria-valuetext')).toBe('7 min \u00b7 First third')
+    expect(rail().getAttribute('aria-valuetext')).toBe('7 min \u00b7 First third: Flavour')
   })
 })
 
@@ -284,10 +300,10 @@ describe('the room the bar has', () => {
   })
 
   it('is a finger\'s under a finger, and the cigar\'s viewport is what it was', () => {
-    const plain = stand({ thirds: PLAIN, timeline: TIMELINE }, {}, FINGER)
+    const plain = stand(NOTHING, {}, FINGER)
     const view = node().style.getPropertyValue('--hcs-view'), box = JSON.stringify(plain.last().box)
     screen!.close(true); screen = null; document.body.replaceChildren()
-    const with_ = kept({}, {}, FINGER)
+    const with_ = stand({ ...NOTHING, clips: ['video-w'] }, {}, FINGER)
     expect(high()).toBe(`${screenBarHigh({ coarse: true, rem: 16 })}px`)
     expect(parseFloat(high())).toBeGreaterThanOrEqual(44)
     expect([node().style.getPropertyValue('--hcs-view'), JSON.stringify(with_.last().box)]).toEqual([view, box])
@@ -317,10 +333,10 @@ describe('the room the bar has', () => {
   it('beside the cigar the text gives the bar its height', () => {
     // The page has a height here, so what the text may have is worked out and not the least it is given.
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) { return this.classList.contains(`${C}-port`) ? 820 : 0 })
-    stand({ thirds: PLAIN, timeline: TIMELINE }, {}, WIDE)
+    stand(NOTHING, {}, WIDE)
     const foot = parseFloat(node().style.getPropertyValue('--hcs-foot'))
     screen!.close(true); screen = null; document.body.replaceChildren()
-    kept({ steps: STEPS(), pictures: [], clips: [] }, {}, WIDE)
+    stand({ ...NOTHING, clips: ['video-w'] }, {}, WIDE)
     expect(foot - parseFloat(node().style.getPropertyValue('--hcs-foot'))).toBeCloseTo(screenBarHigh({ coarse: false, rem: 16 }), 1)
   })
 
@@ -335,39 +351,70 @@ describe('the room the bar has', () => {
   it('leaves the page when the entry told again has nothing for it, and is the same bar when it comes back', () => {
     const it_ = kept()
     const was = bar()
-    it_.at.entry = { ...it_.at.entry, thirds: PLAIN, steps: STEPS(), pictures: [], clips: [] }
+    it_.at.entry = { ...it_.at.entry, thirds: [], steps: STEPS(), pictures: [], clips: [] }
     it_.screen.draw()
     expect([q('bar'), high()]).toEqual([null, '0px'])
     it_.at.entry = { ...it_.at.entry, thirds: KEEPS() }
     it_.screen.draw()
     expect(bar()).toBe(was)
     expect(q('view')!.lastElementChild).toBe(was)
+    // (At rest: what its points keep, and nothing they tell.)
     expect(keys()).toEqual(['min-25/note', 'min-25/voice-a', 'pct-60/video-b', 'final/note'])
   })
 })
 
 describe('the marks the ticks wear', () => {
-  it('say which kinds are kept at each point, by rank, before the place is scrubbed to', () => {
-    // Under a finger the strip is tall enough for every kind kept here.
+  it('say which kinds are kept at each point, by rank, and after them that the point tells something, before the place is scrubbed to', () => {
     kept({}, {}, FINGER)
-    expect(marks(tickAt(25 / 70))).toEqual(['dash', 'dot'])
-    expect(marks(tickAt(0.6))).toEqual(['wedge'])
-    expect(marks(tickAt(0.9))).toEqual(['dash'])
-    // A point that keeps nothing wears none.
-    expect(marks(tickAt(0.2))).toEqual([])
+    expect(marks(tickAt(25 / 70))).toEqual(['dash', 'dot', 'lozenge'])
+    expect(marks(tickAt(0.6))).toEqual(['wedge', 'lozenge'])
+    expect(marks(tickAt(0.9))).toEqual(['dash', 'lozenge'])
+    // A point that keeps nothing wears the one mark of what it tells.
+    expect(marks(tickAt(0.2))).toEqual(['lozenge'])
     expect(all('rail-kinds').every(one => one.getAttribute('aria-hidden') === 'true')).toBe(true)
+  })
+
+  it('what a point tells sits on its tick, the same seat on every tick; what stands over the tick is what stood there before a point\'s answers wore a mark', () => {
+    // (Found 2026-12-29: among the marks over the tick it made a note's tick 17 px wide where ticks may stand 10 px apart, ran one tick's marks into the next's, and stood in another place by how many things were kept.)
+    const over = (at: number): (string | null)[] => [...tickAt(at)!.querySelectorAll(`.${C}-rail-kinds:not([data-seat]) [data-mark]`)].map(one => one.getAttribute('data-mark'))
+    const on = (at: number): (string | null)[] => [...tickAt(at)!.querySelectorAll(`.${C}-rail-kinds[data-seat] [data-mark]`)].map(one => one.getAttribute('data-mark'))
+    const columns = (at: number): string | undefined => tickAt(at)!.querySelector<HTMLElement>(`.${C}-rail-kinds:not([data-seat])`)?.style.getPropertyValue('--hcs-bar-fits')
+    for (const surface of [FINGER, PHONE]) {
+      kept({}, {}, surface)
+      const told = [[25 / 70, over(25 / 70), columns(25 / 70)], [0.6, over(0.6), columns(0.6)], [0.9, over(0.9), columns(0.9)], [0.2, over(0.2), columns(0.2)]]
+      // One seat on every tick that tells, whatever it keeps: none over a tick that keeps nothing.
+      for (const at of [0.2, 25 / 70, 0.6, 0.9]) {
+        expect(on(at), String(at)).toEqual(['lozenge'])
+        expect(tickAt(at)!.querySelectorAll(`.${C}-rail-kinds[data-seat]`), String(at)).toHaveLength(1)
+      }
+      expect([over(25 / 70), over(0.6), over(0.9), over(0.2)]).toEqual([['dash', 'dot'], ['wedge'], ['dash'], []])
+      expect(tickAt(0.2)!.querySelector(`.${C}-rail-kinds:not([data-seat])`)).toBeNull()
+      screen!.close(true); screen = null; document.body.replaceChildren()
+      // The same entry whose points tell nothing: over each tick, the very same marks in the very same columns.
+      kept({ thirds: KEEPS().map(one => ({ ...one, lines: one.lines.filter(line => line.kind !== 'part') })) }, {}, surface)
+      expect([[25 / 70, over(25 / 70), columns(25 / 70)], [0.6, over(0.6), columns(0.6)], [0.9, over(0.9), columns(0.9)]]).toEqual(told.slice(0, 3))
+      expect(all('rail-kinds').some(one => one.hasAttribute('data-seat'))).toBe(false)
+      screen!.close(true); screen = null; document.body.replaceChildren()
+    }
+    // Over a third's line the seat is where a jump to it lands, as what stands over it is; and both are gilt with the tick in view.
+    const it_ = kept()
+    const seat = tickAt(0.9)!.querySelector<HTMLElement>(`.${C}-rail-kinds[data-seat]`)!
+    expect(seat.style.insetInlineStart).toContain('70%')
+    it_.screen.scrub(0.9)
+    expect([...tickAt(0.9)!.querySelectorAll(`.${C}-rail-kinds`)].map(one => one.hasAttribute('data-on'))).toEqual([true, true])
+    expect([...tickAt(0.6)!.querySelectorAll(`.${C}-rail-kinds`)].map(one => one.hasAttribute('data-on'))).toEqual([false, false])
   })
 
   it('are all there over a low strip too: a fine pointer\'s has room for one over the line, and the rest lie beside it', () => {
     kept()
-    expect(marks(tickAt(25 / 70))).toEqual(['dash', 'dot'])
-    expect(marks(tickAt(0.6))).toEqual(['wedge'])
+    expect(marks(tickAt(25 / 70))).toEqual(['dash', 'dot', 'lozenge'])
+    expect(marks(tickAt(0.6))).toEqual(['wedge', 'lozenge'])
     const column = (at: number): string => tickAt(at)!.querySelector<HTMLElement>(`.${C}-rail-kinds`)!.style.getPropertyValue('--hcs-bar-fits')
     expect(column(25 / 70)).toBe('1')
     screen!.close(true); screen = null; document.body.replaceChildren()
-    // Under a finger the strip is tall enough for both to stand one over the other.
+    // Under a finger the strip is tall enough for two to stand one over the other: the note's and the voice note's, with what the point tells beside them.
     kept({}, {}, FINGER)
-    expect(marks(tickAt(25 / 70))).toEqual(['dash', 'dot'])
+    expect(marks(tickAt(25 / 70))).toEqual(['dash', 'dot', 'lozenge'])
     expect(column(25 / 70)).toBe('2')
   })
 
@@ -385,7 +432,7 @@ describe('the marks the ticks wear', () => {
     expect(tickAt(0.2)).toBe(tick)
     it_.at.entry = { ...it_.at.entry, thirds: KEEPS().map(one => (one.third === 'first' ? { ...one, clips: ['voice-z'] } : one)) }
     it_.screen.draw()
-    expect(marks(tickAt(0.2))).toEqual(['dot'])
+    expect(marks(tickAt(0.2))).toEqual(['dot', 'lozenge'])
     expect(keys()).toContain('first/voice-z')
   })
 
@@ -396,7 +443,7 @@ describe('the marks the ticks wear', () => {
     read = true
     it_.screen.draw()
     expect(item('pct-60/video-b').getAttribute('data-kind')).toBe('video')
-    expect(marks(tickAt(0.6))).toEqual(['wedge'])
+    expect(marks(tickAt(0.6))).toEqual(['wedge', 'lozenge'])
   })
 })
 
@@ -408,6 +455,83 @@ describe('a press on an item', () => {
     expect(it_.screen.at).toBeCloseTo(25 / 70, 9)
     expect(document.querySelector(`.${C}-third[data-key="third/min-25"]`)!.hasAttribute('data-now')).toBe(true)
     expect([q('cover'), 'covered' in it_.last()]).toEqual([null, false])
+  })
+
+  it('a thing a point tells: a press highlights its own line, the timeline is on its point, nothing covers the viewport', () => {
+    const it_ = kept()
+    // At rest it is no item: the reader scrubs near its point (the end of the first third, within the rail's snap of 25 min), and it is in the row though its point is not yet the one in view.
+    expect(bar().querySelector('[data-key="min-25/told/burn"]')).toBeNull()
+    it_.screen.scrub(0.32)
+    expect(it_.screen.point).toBe('first')
+    const icon = item('min-25/told/burn')
+    expect([icon.tagName, icon.getAttribute('data-kind'), icon.getAttribute('data-opens'), icon.getAttribute('aria-label')]).toEqual(['BUTTON', 'told', 'words', 'Burn, 25 min: A little wavy'])
+    expect(icon.hasAttribute('data-on')).toBe(false)
+    tap(icon)
+    expect(it_.screen.shown).toBe('third/min-25/burn')
+    expect(it_.screen.at).toBeCloseTo(25 / 70, 9)
+    // Its own line wears the gilt line; its block's heading does not, and the whole smoke's line of the same thing does not either.
+    expect(document.querySelector('[data-key="third/min-25/burn"]')!.hasAttribute('data-now')).toBe(true)
+    expect(document.querySelector(`.${C}-third[data-key="third/min-25"]`)!.hasAttribute('data-now')).toBe(false)
+    expect(document.querySelector('[data-key="burn"]')!.hasAttribute('data-now')).toBe(false)
+    expect(it_.screen.steps.find(step => step.key === 'third/min-25/burn')).toMatchObject({ part: 'third/min-25', line: true })
+    expect([q('cover'), 'covered' in it_.last()]).toEqual([null, false])
+    // The viewport closes in on that thing at its point.
+    expect(it_.last().shown).toMatchObject({ key: 'third/min-25/burn', name: 'burn', third: 'min-25' })
+    // The press is the very node it was, still in the row at the place its press went to, and now it is of the point in view.
+    expect(item('min-25/told/burn')).toBe(icon)
+    expect(icon.isConnected).toBe(true)
+    expect(icon.hasAttribute('data-on')).toBe(true)
+  })
+
+  it('a thing a point tells, in one column: the page goes to that line and stays; a note still goes to the head of the page', () => {
+    const it_ = kept()
+    expect(it_.screen.layout).toMatchObject({ columns: 1 })
+    // A thing told is an item only at a place: the reader is at its point.
+    it_.screen.scrub(25 / 70)
+    const port = q('port')!
+    const moves: { top: number; behavior: string }[] = []
+    // The page has a height and is long (a page with no layout has none, and nothing would be moved).
+    Object.defineProperty(port, 'scrollHeight', { configurable: true, get: () => 20000 })
+    Object.defineProperty(port, 'clientHeight', { configurable: true, get: () => 600 })
+    port.scrollTo = ((to: { top: number; behavior: string }) => { moves.push(to); port.scrollTop = to.top }) as typeof port.scrollTo
+    const lies = (key: string, top: number): void => {
+      for (const one of [port.querySelector<HTMLElement>(`[data-key="${key}"]`)!, port.querySelector<HTMLElement>(`[data-key="${key}"] .${C}-say`)!]) {
+        one.getBoundingClientRect = () => ({ top, bottom: top + 40, left: 0, right: 300, x: 0, y: top, width: 300, height: 40, toJSON: () => ({}) })
+      }
+    }
+    // The line lies 3,000 px down the page.
+    lies('third/min-25/burn', 3000)
+    tap(item('min-25/told/burn'))
+    expect(it_.screen.shown).toBe('third/min-25/burn')
+    expect(it_.screen.point).toBe('min-25')
+    // At once, to where the line is, and left there: never back to the head of the page.
+    expect(moves.at(-1)?.behavior).toBe('instant')
+    expect(moves.at(-1)!.top).toBeGreaterThan(0)
+    expect(port.scrollTop).toBeGreaterThan(0)
+    // A note's press is told by the place's own heading at the head of the page: there the page goes.
+    tap(item('min-25/note'))
+    expect(it_.screen.shown).toBe('third/min-25')
+    expect(port.scrollTop).toBe(0)
+  })
+
+  it('pressed again while it is still the one read, its place and its line are put back', () => {
+    const it_ = kept()
+    // A note is in the row at rest, and is pressed again from there; a thing told is an item only at a place, and is pressed again from one off its tick where it is still in range (0.32: the first third is in view, 25 min within the rail's snap).
+    for (const [pressed, step, away] of [['min-25/told/burn', 'third/min-25/burn', 0.32], ['min-25/note', 'third/min-25', null]] as const) {
+      it_.screen.scrub(away)
+      tap(item(pressed))
+      expect([it_.screen.shown, it_.screen.point]).toEqual([step, 'min-25'])
+      // Away from its point: the line is still the one read, and its press is still in the row.
+      it_.screen.scrub(away)
+      expect([it_.screen.shown, it_.screen.at]).toEqual([step, away])
+      tap(item(pressed))
+      expect(it_.screen.shown).toBe(step)
+      expect(it_.screen.at).toBeCloseTo(25 / 70, 9)
+      expect(item(pressed).hasAttribute('data-on')).toBe(true)
+      it_.screen.scrub(null)
+    }
+    // At rest the thing told is in the row no more, though its line is still the one read.
+    expect(bar().querySelector('[data-key="min-25/told/burn"]')).toBeNull()
   })
 
   it('the whole smoke\'s note: the page goes to the words, and nothing is highlighted', () => {
@@ -510,6 +634,223 @@ describe('a press on an item', () => {
     expect([it_.screen.at, it_.screen.up]).toEqual([null, true])
     it_.screen.back()
     expect(it_.screen.up).toBe(false)
+  })
+})
+
+describe('what a point tells', () => {
+  it('an entry whose points tell answers and keep nothing has the bar: its row is empty at rest and fills as the reader scrubs, in the room it always has; one item for each thing, one mark on each tick', () => {
+    const it_ = stand({ thirds: PLAIN, timeline: TIMELINE }, {}, FINGER)
+    // At rest the bar is there, in its room, and its row holds nothing: an answer is an item only at a place.
+    expect(bar().hidden).toBe(false)
+    expect(q('view')!.lastElementChild).toBe(bar())
+    expect(keys()).toEqual([])
+    expect(bar().querySelector(`.${C}-bar-row`)!.childElementCount).toBe(0)
+    const rest = high()
+    expect(rest).toBe(`${screenBarHigh({ coarse: true, rem: 16 })}px`)
+    // The ticks say where there is something to scrub to, before any place is scrubbed to.
+    for (const at of [0.2, 25 / 70, 0.6, 0.9]) expect(marks(tickAt(at)), String(at)).toEqual(['lozenge'])
+    // It fills at each place, as high as it was empty, so no line of text moves; and empties again at rest.
+    const said: (string | null)[][] = [], drawn = new Map<string, string | null>()
+    for (const [t, held] of [
+      [0.2, ['first/told/flavour']], [25 / 70, ['first/told/flavour', 'min-25/told/burn']], [0.6, ['pct-60/told/strength']], [0.9, ['final/told/flavour']],
+    ] as const) {
+      it_.screen.scrub(t)
+      expect(keys(), String(t)).toEqual(held)
+      expect(high(), String(t)).toBe(rest)
+      expect(bar().hidden, String(t)).toBe(false)
+      // Each is a press that wears a picture of its own, and is named by its line.
+      const last = items().at(-1)!
+      said.push([last.tagName, last.getAttribute('aria-label')])
+      drawn.set(last.getAttribute('data-key')!, last.querySelector('path')!.getAttribute('d'))
+      it_.screen.scrub(null)
+      expect(keys(), `${t} then rest`).toEqual([])
+      expect(high(), `${t} then rest`).toBe(rest)
+      expect(bar().hidden, `${t} then rest`).toBe(false)
+    }
+    expect(said).toEqual([
+      ['BUTTON', 'Flavour, First third: Cedar'], ['BUTTON', 'Burn, 25 min: A little wavy'], ['BUTTON', 'Strength, The band came off, 60%: Full'], ['BUTTON', 'Flavour, Final third: Leather'],
+    ])
+    expect(new Set(drawn.values()).size).toBe(3)
+    expect(drawn.get('first/told/flavour')).toBe(drawn.get('final/told/flavour'))
+  })
+
+  it('the whole smoke\'s own answers are never in the bar: only what a point tells', () => {
+    // The whole smoke tells its wrapper, its burn and its strength (STEPS); no point tells anything.
+    stand(NOTHING, {}, FINGER)
+    expect(q('bar')).toBeNull()
+    screen!.close(true); screen = null; document.body.replaceChildren()
+    const it_ = kept()
+    expect(keys().filter(one => one?.startsWith('/'))).toEqual(['/note', '/video-w', '/pic-1'])
+    // At rest nothing told is in the row at all; at every place what is told there is a point's, never the whole smoke's.
+    expect(items().filter(one => one.getAttribute('data-kind') === 'told')).toEqual([])
+    for (const t of [0.2, 25 / 70, 0.6, 0.9]) {
+      it_.screen.scrub(t)
+      const told = items().filter(one => one.getAttribute('data-kind') === 'told')
+      expect(told.length, String(t)).toBeGreaterThan(0)
+      expect(told.every(one => !one.getAttribute('data-key')!.startsWith('/')), String(t)).toBe(true)
+    }
+  })
+
+  it('many things at one point: at its place what is kept leads, the things follow in the json\'s order, and the tick wears one mark for them; at rest only what is kept there', () => {
+    const lines: ScreenThird['lines'] = [
+      { kind: 'part', part: 'Flavour', name: 'flavour', answers: ['Cedar'] }, { kind: 'part', part: 'Pairing', name: 'pairing', answers: ['Rum'] },
+      { kind: 'part', part: 'Strength', name: 'strength', answers: ['Full'] }, { kind: 'part', part: 'Draw', name: 'draw', answers: ['Easy'] },
+      { kind: 'part', part: 'Burn', name: 'burn', answers: ['A little wavy'] }, { kind: 'prose', text: NOTE },
+    ]
+    const it_ = stand({ thirds: PLAIN.map(one => (one.third === 'min-25' ? { ...one, lines } : one)), timeline: TIMELINE }, {}, FINGER)
+    // At rest the row holds the note alone, the one thing kept in the whole entry.
+    expect(keys()).toEqual(['min-25/note'])
+    // Five things and a note: the note's mark over the tick, alone as it was before anything told wore a mark, and one mark on the tick for everything told.
+    expect(marks(tickAt(25 / 70))).toEqual(['dash', 'lozenge'])
+    expect(tickAt(25 / 70)!.querySelector<HTMLElement>(`.${C}-rail-kinds`)!.style.getPropertyValue('--hcs-bar-fits')).toBe('1')
+    expect(tickAt(25 / 70)!.querySelectorAll(`.${C}-rail-kinds[data-seat] [data-mark]`)).toHaveLength(1)
+    // At its place the point's run is whole: the note, then the things in the json's order.
+    it_.screen.scrub(0.38)
+    expect(keys()).toEqual(['min-25/note', 'min-25/told/burn', 'min-25/told/draw', 'min-25/told/strength', 'min-25/told/flavour', 'min-25/told/pairing'])
+    // The slider says them in the same order, each by its line's own title.
+    expect(rail().getAttribute('aria-valuetext')!.endsWith(': Note, Burn, Draw, Strength, Flavour, Pairing')).toBe(true)
+  })
+
+  it('on the entry being written a press on a thing opens nothing: no picker, no comment, nothing taken', () => {
+    const press = vi.fn()
+    const it_ = writing({ steps: STEPS().map(step => ({ ...step, press })) })
+    // (A thing told is an item only at a place.)
+    it_.screen.scrub(25 / 70)
+    tap(item('min-25/told/burn'))
+    expect(it_.screen.shown).toBe('third/min-25/burn')
+    expect(press).not.toHaveBeenCalled()
+    expect([it_.comments, it_.taken, q('bar-choose')]).toEqual([[], [], null])
+    // The plus offers what it always did: a thing told is nothing it adds.
+    tap(q('rail-add')!)
+    expect(ways()).toEqual(TAKES)
+  })
+})
+
+describe('what the reviewers found (2026-12-29)', () => {
+  const twice = (): ScreenThird[] => PLAIN.map(one => (one.third === 'min-25'
+    ? { ...one, lines: [{ kind: 'part', part: 'Burn', name: 'burn', answers: ['Even'] }, { kind: 'part', part: 'Draw', name: 'draw', answers: ['Easy'] }, { kind: 'part', part: 'Burn', name: 'burn', answers: ['Wavy'] }] }
+    : one))
+
+  it('one thing told twice under a heading is one item that says both answers, so it says what the line its press marks says', () => {
+    // (The item said the first line's answer, "Even"; its press marked and went to the last line, which says "Wavy".)
+    const it_ = stand({ thirds: twice(), timeline: TIMELINE }, {}, FINGER)
+    // (At rest the row is empty: nothing is kept. The item is at its point.)
+    expect(keys()).toEqual([])
+    it_.screen.scrub(25 / 70)
+    expect(keys().filter(one => one?.startsWith('min-25/'))).toEqual(['min-25/told/burn', 'min-25/told/draw'])
+    expect(item('min-25/told/burn').getAttribute('aria-label')).toBe('Burn, 25 min: Even, Wavy')
+    tap(item('min-25/told/burn'))
+    expect(it_.screen.shown).toBe('third/min-25/burn')
+    const lines = [...document.querySelectorAll<HTMLElement>('[data-key="third/min-25/burn"]')]
+    expect(lines).toHaveLength(2)
+    const gilt = lines.filter(one => one.hasAttribute('data-now'))
+    expect(gilt).toHaveLength(1)
+    // Whichever line is marked, the item named what it says.
+    const said = item('min-25/told/burn').getAttribute('aria-label')!
+    expect(['Even', 'Wavy'].filter(answer => gilt[0]!.textContent!.includes(answer))).toHaveLength(1)
+    for (const answer of ['Even', 'Wavy']) expect(said, answer).toContain(answer)
+    expect(['Even', 'Wavy'].some(answer => gilt[0]!.textContent!.includes(answer) && said.includes(answer))).toBe(true)
+  })
+
+  it('a press on a thing told, or on a note, gives up what stands over the viewport: on its own tick as off it', () => {
+    // (On the point's own tick the press left the video covering the cigar and playing, with the close-up it asked for unseen; a hair off the tick the same press closed it.)
+    for (const pressed of ['pct-60/told/strength', 'pct-60/note']) for (const from of [0.6, 0.62]) {
+      const it_ = kept({ thirds: KEEPS().map(one => (one.third === 'pct-60' ? { ...one, lines: [...one.lines, { kind: 'prose', text: 'It turned.' }] } : one)) })
+      it_.screen.scrub(from)
+      const video = item('pct-60/video-b')
+      expect(video, String(from)).toBeTruthy()
+      tap(video)
+      // (Opening it puts the reader on its point; a place off the tick is put back, with the cover still up.)
+      if (from !== 0.6) it_.screen.scrub(from)
+      if (!q('cover')) tap(item('pct-60/video-b'))
+      expect([!!q('cover'), it_.last().covered], `${pressed} ${from}`).toEqual([true, true])
+      const quiet = it_.quiet()
+      tap(item(pressed))
+      expect([q('cover'), 'covered' in it_.last()], `${pressed} ${from}`).toEqual([null, false])
+      // The clip it held is the one stopped, once.
+      expect(it_.quiet() - quiet, `${pressed} ${from}`).toBe(1)
+      expect(it_.quieted.at(-1), `${pressed} ${from}`).toBe('video-b')
+      expect(it_.uncovered.at(-1), `${pressed} ${from}`).toBe('video-b')
+      expect(it_.screen.at, `${pressed} ${from}`).toBeCloseTo(0.6, 9)
+      expect(it_.screen.shown, `${pressed} ${from}`).toBe(pressed.endsWith('note') ? 'third/pct-60' : 'third/pct-60/strength')
+      // The viewport is handed for the thing the press asked for, uncovered.
+      if (!pressed.endsWith('note')) expect(it_.last().shown).toMatchObject({ key: 'third/pct-60/strength' })
+      screen!.close(true); screen = null; document.body.replaceChildren()
+    }
+  })
+
+  it('a thing pressed off its own tick is still in sight after the row is laid for its point: the row comes to it, and the keys stay on it', () => {
+    // (What is told is last in its point's run. The row was laid for the point from the run's start, and where the run is wider than the row the press was left past its end with the keys on it. Found pressing from the row at rest; a thing told is an item only at a place now, and the same holds pressed from a place where another point is the one in view.)
+    const lines: ScreenThird['lines'] = [
+      { kind: 'part', part: 'Burn', name: 'burn', answers: ['A little wavy'] }, { kind: 'part', part: 'Draw', name: 'draw', answers: ['Easy'] },
+      { kind: 'part', part: 'Strength', name: 'strength', answers: ['Full'] }, { kind: 'part', part: 'Flavour', name: 'flavour', answers: ['Cedar'] }, { kind: 'prose', text: NOTE },
+    ]
+    const it_ = stand({ thirds: KEEPS().map(one => (one.third === 'min-25' ? { ...one, lines } : one)), timeline: TIMELINE }, {}, FINGER)
+    const sights = vi.spyOn(ScreenBar.prototype, 'sight')
+    const row = bar().querySelector<HTMLElement>(`.${C}-bar-row`)!
+    // The end of the first third, within the rail's snap of 25 min: the first third is the point in view, and what 25 min holds is in range.
+    it_.screen.scrub(0.32)
+    expect(it_.screen.point).toBe('first')
+    const pressed = item('min-25/told/flavour')
+    expect(pressed.hasAttribute('data-on')).toBe(false)
+    pressed.focus()
+    // The row is 358 px wide. Laid for 25 min, its run is the name, then a note, a voice note and four things, 56 px apart from 60: the last lies from 340 to 384.
+    const box = (left: number, width: number): DOMRect => ({ left, right: left + width, width, top: 0, bottom: 44, height: 44, x: left, y: 0, toJSON: () => ({}) })
+    row.getBoundingClientRect = () => box(0, 358)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.parentElement !== row) return box(0, 0)
+      const run = [...row.children].filter(one => one.hasAttribute('data-on') || one.textContent === '25 min')
+      const at = run.indexOf(this)
+      return at < 0 ? box(-500, 44) : box(at === 0 ? 0 : 60 + (at - 1) * 56, at === 0 ? 48 : 44)
+    })
+    row.scrollLeft = 0
+    tap(pressed)
+    expect([it_.screen.shown, it_.screen.point]).toEqual(['third/min-25/flavour', 'min-25'])
+    expect(keys().slice(-6)).toEqual(['min-25/note', 'min-25/voice-a', 'min-25/told/burn', 'min-25/told/draw', 'min-25/told/strength', 'min-25/told/flavour'])
+    // It is asked into sight after the row was laid, and the row came to it: its end is at the row's end, less the row's own margin.
+    expect(sights).toHaveBeenLastCalledWith('min-25/told/flavour')
+    expect(item('min-25/told/flavour')).toBe(pressed)
+    expect(row.scrollLeft).toBe(384 - 358)
+    expect(document.activeElement).toBe(pressed)
+    // A note's press asks the same; it leads its run, and the row has nothing to move for it.
+    row.scrollLeft = 0
+    tap(item('min-25/note'))
+    expect(sights).toHaveBeenLastCalledWith('min-25/note')
+    expect(row.scrollLeft).toBe(0)
+  })
+
+  it('a line with no title is said by the word for what it is, an answer: never as a change', () => {
+    // (It was said by "Changed here", which is true only of an answer that differs from the one before; an item is shown for everything a point tells.)
+    const thirds = PLAIN.map(one => (one.third === 'min-25' ? { ...one, lines: [{ kind: 'part' as const, part: '', name: 'draw', answers: ['Easy'] }] } : one))
+    const it_ = stand({ thirds, timeline: TIMELINE }, {}, FINGER)
+    it_.screen.scrub(0.38)
+    expect(item('min-25/told/draw').getAttribute('aria-label')).toBe('Answer, 25 min: Easy')
+    expect(rail().getAttribute('aria-valuetext')!.endsWith(': Answer')).toBe(true)
+    for (const said of [item('min-25/told/draw').getAttribute('aria-label')!, rail().getAttribute('aria-valuetext')!]) expect(said).not.toMatch(/chang/i)
+  })
+
+  it('the row is named for all it holds: an entry whose points only tell answers is not said to hold notes and clips alone', () => {
+    const it_ = stand({ thirds: PLAIN, timeline: TIMELINE }, {}, FINGER)
+    // At a place its row holds answers and nothing else, and its name says answers too.
+    it_.screen.scrub(25 / 70)
+    expect(items().length).toBeGreaterThan(0)
+    expect(items().every(one => one.getAttribute('data-kind') === 'told')).toBe(true)
+    expect(bar().getAttribute('aria-label')).toBe(`Notes, clips and answers: ${rail().getAttribute('aria-valuetext')!.split(':')[0]}`)
+    // At rest the row is empty (an answer is an item only at a place) and the bar is named by the same sentence, for the whole smoke.
+    it_.screen.scrub(null)
+    expect(items()).toEqual([])
+    expect(bar().getAttribute('aria-label')).toBe('Notes, clips and answers: The whole smoke')
+  })
+
+  it('two things with no picture of their own, told at one point, are told apart in the row by their titles', () => {
+    const thirds = PLAIN.map(one => (one.third === 'min-25' ? { ...one, lines: [...one.lines, { kind: 'part' as const, part: 'Pairing', name: 'pairing', answers: ['Rum'] }, { kind: 'part' as const, part: 'Aroma', name: 'aroma', answers: ['Sweet'] }] } : one))
+    const it_ = stand({ thirds, timeline: TIMELINE }, {}, FINGER)
+    it_.screen.scrub(25 / 70)
+    const pair = [item('min-25/told/pairing'), item('min-25/told/aroma')]
+    expect(pair[0]!.querySelector('path')!.getAttribute('d')).toBe(pair[1]!.querySelector('path')!.getAttribute('d'))
+    expect(pair.map(one => one.querySelector(`.${C}-bar-said`)?.textContent)).toEqual(['Pairing', 'Aroma'])
+    // The burn has a picture of its own, and no word.
+    expect(item('min-25/told/burn').querySelector(`.${C}-bar-said`)).toBeNull()
   })
 })
 
@@ -654,7 +995,7 @@ describe('while something of the pages stands over it', () => {
     it_.screen.waits(false)
     it_.screen.draw()
     expect(keys()).toContain('first/voice-z')
-    expect(marks(tickAt(0.2))).toEqual(['dot'])
+    expect(marks(tickAt(0.2))).toEqual(['dot', 'lozenge'])
   })
 })
 
@@ -702,8 +1043,9 @@ describe('keys and fingers in the bar', () => {
     const keyed = vi.spyOn(ScreenBar.prototype, 'keyed')
     const it_ = kept({}, {}, { ...PHONE, rtl: true })
     expect(rail().dir).toBe('rtl')
-    expect(keys()).toHaveLength(7)
-    expect(marks(tickAt(25 / 70))).toEqual(['dash', 'dot'])
+    // (At rest: the seven things kept, and nothing told.)
+    expect(keys()).toEqual(['/note', '/video-w', '/pic-1', 'min-25/note', 'min-25/voice-a', 'pct-60/video-b', 'final/note'])
+    expect(marks(tickAt(25 / 70))).toEqual(['dash', 'dot', 'lozenge'])
     it_.screen.scrub(25 / 70)
     const on = item('min-25/note')
     on.focus()
@@ -753,7 +1095,7 @@ describe('a picture at a moment', () => {
     // It is a clip, and the bar is on: neither its block nor the story draws it.
     expect(q('port')!.querySelector('[data-id$="picture-p"]')).toBeNull()
     // The tick at its point wears the square.
-    expect(marks(tickAt(0.2))).toEqual(['square'])
+    expect(marks(tickAt(0.2))).toEqual(['square', 'lozenge'])
     // No clip's element was asked for it: a kind that is its own picture is asked as a picture.
     expect(it_.clips.asked.some(([id]) => id === 'picture-p')).toBe(false)
 
@@ -786,11 +1128,15 @@ describe('a picture at a moment', () => {
     expect(keys()).toContain(KEY)
   })
 
-  it('with a note and a video at the same point, its mark is the last the tick wears and its icon the last in the run', () => {
+  it('with a note and a video at the same point, its mark is the last the tick wears and its icon the last in the run of what is kept there; at the place, what the point tells stands after', () => {
     const p = pictures()
-    kept({ thirds: KEEPS().map(one => (one.third === 'min-25' ? { ...one, clips: ['picture-p', 'video-c', 'voice-a'] } : one)) }, { clipSaid: said(() => true), photo: p.photo }, FINGER)
-    expect(marks(tickAt(25 / 70))).toEqual(['dash', 'dot', 'wedge', 'square'])
+    const it_ = kept({ thirds: KEEPS().map(one => (one.third === 'min-25' ? { ...one, clips: ['picture-p', 'video-c', 'voice-a'] } : one)) }, { clipSaid: said(() => true), photo: p.photo }, FINGER)
+    expect(marks(tickAt(25 / 70))).toEqual(['dash', 'dot', 'wedge', 'square', 'lozenge'])
+    // At rest the point's run is what it keeps, the picture last.
     expect(keys().filter(one => one?.startsWith('min-25/'))).toEqual(['min-25/note', 'min-25/voice-a', 'min-25/video-c', 'min-25/picture-p'])
+    // At the place what it tells stands after everything kept there.
+    it_.screen.scrub(25 / 70)
+    expect(keys().filter(one => one?.startsWith('min-25/'))).toEqual(['min-25/note', 'min-25/voice-a', 'min-25/video-c', 'min-25/picture-p', 'min-25/told/burn'])
   })
 
   it('pressed before its record was read, it is opened again as the picture it is', () => {
@@ -953,6 +1299,11 @@ describe('what the reviewers found (2026-12-27)', () => {
     // No section anywhere says only a heading.
     for (const block of all('third')) expect(block.childElementCount, block.getAttribute('data-key') ?? '').toBeGreaterThan(1)
     expect(it_.screen.steps.map(step => step.key)).not.toContain('third/min-25')
+    // At rest the row is the clip; what the first third tells is there at its place, and only there.
+    expect(keys()).toEqual(['min-25/voice-a'])
+    it_.screen.scrub(0.2)
+    expect(keys()).toEqual(['first/told/flavour'])
+    it_.screen.scrub(null)
     expect(keys()).toEqual(['min-25/voice-a'])
     expect(marks(tickAt(25 / 70))).toEqual(['dot'])
     // Opened to the whole surface, no step shows only that heading either.
@@ -986,7 +1337,7 @@ describe('what the reviewers found (2026-12-27)', () => {
     stand({ thirds, timeline: { points, minutes: 120, total: 120, told: () => ({ answers: new Map(), since: new Map(), changed: new Set(), inView: null }) } }, {}, FINGER)
     const ticks = [...rail().children].filter(one => one.hasAttribute('data-at'))
     expect(ticks.map(one => Number(one.getAttribute('data-at')))).toEqual([25 / 120])
-    expect(marks(ticks[0])).toEqual(['wedge'])
+    expect(marks(ticks[0])).toEqual(['wedge', 'lozenge'])
   })
 
   it('what plays in the bar stops when the bar goes out of sight: opened to the whole surface, there is no press left to stop it by', () => {
@@ -1003,12 +1354,12 @@ describe('what the reviewers found (2026-12-27)', () => {
   it('the row is named for the place in view, as the rail says it, where no point is in view and nothing is in range', () => {
     const points = POINTS.filter(one => one.third === null)
     const it_ = stand({ thirds: KEEPS().filter(one => one.third === 'min-25' || one.third === 'pct-60'), timeline: { ...TIMELINE, points } }, {}, FINGER)
-    expect(bar().getAttribute('aria-label')).toBe('Notes and clips: The whole smoke')
+    expect(bar().getAttribute('aria-label')).toBe('Notes, clips and answers: The whole smoke')
     it_.screen.scrub(0.02)
     expect(keys()).toEqual([])
     const said = rail().getAttribute('aria-valuetext')!
     expect(said).not.toContain('whole smoke')
-    expect(bar().getAttribute('aria-label')).toBe(`Notes and clips: ${said}`)
+    expect(bar().getAttribute('aria-label')).toBe(`Notes, clips and answers: ${said}`)
   })
 
   it('what a place holds is joined as the language joins a list, by the catalog\'s own sentence', async () => {
@@ -1022,11 +1373,13 @@ describe('what the reviewers found (2026-12-27)', () => {
       const it_ = kept()
       it_.screen.scrub(25 / 70)
       const said = rail().getAttribute('aria-valuetext')!
-      const list = words['journal.screen.bar.list']!.replace('{list}', words['journal.screen.bar.note']!).replace('{what}', words['journal.clips.voice']!)
+      // What is kept by its kind's word, then what is told there by its line's own title, as the entry writes it.
+      const list = [words['journal.screen.bar.note']!, words['journal.clips.voice']!, 'Burn', 'Flavour']
+        .reduce((before, what) => (before ? words['journal.screen.bar.list']!.replace('{list}', before).replace('{what}', what) : what), '')
       expect(said.endsWith(list), `${language}: ${said}`).toBe(true)
       // No comma of another script was written between them.
       expect(said.includes(', '), `${language}: ${said}`).toBe(false)
-      if (joined) expect(list).toBe(joined)
+      if (joined) expect(list).toBe(`${joined}、Burn、Flavour`)
       it_.screen.close(true)
       screen = null
       document.body.replaceChildren()

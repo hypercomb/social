@@ -551,6 +551,79 @@ describe('sending an entry to the site, and what waits for its owner (D-52)', ()
     await settle()
     expect(waiting.stop).toHaveBeenCalledOnce()
   })
+
+  it('says whom the owner follows and who follows them, and each can be left', async () => {
+    const held = new Map([['ines.example', { follows: true, followsBack: true }], ['tom.example', { follows: false, followsBack: true }]])
+    const following = {
+      read: async () => [...held].map(([host, at]) => ({ host, ...at })),
+      follow: vi.fn(async (typed: string) => { held.set(typed, { follows: true, followsBack: held.get(typed)?.followsBack ?? false }); return { came: 'followed' as const, host: typed, own: '' } }),
+      unfollow: vi.fn(async (host: string) => { held.set(host, { ...held.get(host)!, follows: false }); return true }),
+    }
+    pages = new JournalPages(room({ following }))
+    await settle()
+    const icon = document.querySelector<HTMLElement>('[data-view="following"]')!
+    expect([icon.textContent, icon.getAttribute('aria-label')]).toEqual(['', 'Following'])
+    icon.click(); await settle()
+    const rows = (): string[] => [...document.querySelectorAll<HTMLElement>('[data-leaf="following"] .hc-journal-pages-entry')].map(one => one.textContent!)
+    expect(rows()).toEqual(['ines.exampleYou follow each otherStop following', 'tom.exampleFollows youFollow'])
+    document.querySelector<HTMLElement>('[data-leaf="following"] .hc-journal-pages-entry button')!.click(); await settle()
+    expect(following.unfollow).toHaveBeenCalledExactlyOnceWith('ines.example')
+    expect(rows()[0]).toBe('ines.exampleFollows youFollow')
+    const form = document.querySelector<HTMLFormElement>('[data-leaf="following"] form')!
+    form.querySelector('input')!.value = 'ada.example'
+    form.dispatchEvent(new Event('submit', { cancelable: true })); await settle()
+    expect(following.follow).toHaveBeenCalledExactlyOnceWith('ada.example')
+    expect(rows()[2]).toBe('ada.exampleYou follow themStop following')
+  })
+
+  it('shows a visitor nobody to follow', async () => {
+    pages = new JournalPages(room())
+    await settle()
+    expect(document.querySelector('[data-view="following"]')).toBeNull()
+  })
+
+  it('gives the owner\'s link, and opens the AI by it only when the owner says so', async () => {
+    let at: 'none' | 'off' | 'on' = 'none'
+    const ai = vi.fn(async (on: boolean) => { at = on ? 'on' : 'off'; return { ok: true as const } })
+    const done = async () => ({ ok: true as const })
+    const waiting = {
+      read: async () => ({ state: 'open' as const, page: 'https://site.example', link: 'https://site.example/a#post=x', ai: at, until: 1_799_000_000, entries: [], closed: 0 }),
+      take: done, stop: done, publish: done, waits: done, ai,
+    }
+    pages = new JournalPages(room({ waiting }))
+    await settle()
+    const open = async (): Promise<string[]> => {
+      document.querySelector<HTMLElement>('[data-view="waiting"]')!.click()
+      await settle()
+      return [...q('finish')!.querySelectorAll('button')].map(one => one.textContent!)
+    }
+    const press = async (text: string): Promise<void> => {
+      [...q('finish')!.querySelectorAll('button')].find(one => one.textContent === text)!.click()
+      await settle()
+    }
+    expect(await open(), 'a host with no AI to share offers none').toEqual(['Share the link with visitors', 'Show a code to scan', 'Stop taking entries'])
+    at = 'off'
+    pages.drop(); pages = new JournalPages(room({ waiting }))
+    await settle()
+    expect(await open()).toEqual(['Share the link with visitors', 'Show a code to scan', 'Let the link open the AI chat', 'Stop taking entries'])
+    await press('Let the link open the AI chat')
+    expect(ai).not.toHaveBeenCalled()
+    expect(q('finish')!.textContent).toContain('site.example pays for it')
+    await press('Let the link open the AI chat')
+    expect(ai).toHaveBeenLastCalledWith(true)
+    expect(q('finish')!.textContent).toContain('The link opens the AI chat too.')
+    await press('Turn the AI chat off')
+    expect(ai).toHaveBeenLastCalledWith(false)
+  })
+
+  it('tells a visitor that an AI reads what they type, before they type it', async () => {
+    pages = new JournalPages(room({ hear: async () => null, hearsByLink: async () => true }))
+    await settle()
+    expect(document.body.textContent).toContain('An AI reads what you type here')
+    pages.drop(); pages = new JournalPages(room({ hear: async () => null, hearsByLink: async () => false }))
+    await settle()
+    expect(document.body.textContent).not.toContain('An AI reads what you type here')
+  })
 })
 
 // A NEWCOMER FINISHES THE SAME WAY WHEREVER THEY WROTE: one row, along the bottom, over the bar.
@@ -566,7 +639,8 @@ describe('the row a page is finished on', () => {
     pages = new JournalPages({ ...at, sends: { at: async () => null, send: async () => 'sent' as const } })
     await settle()
     expect(q('finish')!.nextElementSibling).toBe(q('foot'))
-    expect(finish(), 'how to begin, before anything').toEqual(['Add a new journal entry', 'Use the app instead'])
+    expect(finish(), 'how to begin is a line in the chat, not a button here').toEqual([])
+    expect([...q('said')!.querySelectorAll('button')].map(one => one.textContent)).toEqual(['Add a new journal entry', 'Use the app instead'])
     tab('app'); await settle()
     expect(finish()).toEqual([])
   })
@@ -587,7 +661,7 @@ describe('the row a page is finished on', () => {
     const at = room()
     const things = [thing('cigar', 'Cigar', [], { names: true }), thing('strength', 'Strength', [])]
     pages = new JournalPages(Object.assign(at, { things: () => things, sends: sends() }))
-    await settle(); q('finish')!.querySelector('button')!.click(); await settle()
+    await settle(); line('Add a new journal entry').click(); await settle()
     const box = q('tell')!.querySelector('textarea')!
     const say = async (text: string): Promise<void> => { box.value = text; q('tell')!.dispatchEvent(new Event('submit', { cancelable: true })); await settle() }
     await say('Robusto One')
@@ -605,7 +679,7 @@ describe('the row a page is finished on', () => {
     const at = room()
     const things = [thing('cigar', 'Cigar', [], { names: true }), thing('strength', 'Strength', [])]
     pages = new JournalPages(Object.assign(at, { things: () => things, sends: sends(), lacks: () => at.said && !at.said.includes('Strength') ? ['strength'] : [] }))
-    await settle(); q('finish')!.querySelector('button')!.click(); await settle()
+    await settle(); line('Add a new journal entry').click(); await settle()
     const box = q('tell')!.querySelector('textarea')!
     box.value = 'Robusto One'; q('tell')!.dispatchEvent(new Event('submit', { cancelable: true })); await settle()
     line('Skip').click(); await settle()
@@ -649,8 +723,8 @@ describe('the row a page is finished on', () => {
     pages = new JournalPages(Object.assign(at, { sends: { at: async () => null, send: async () => 'sent' as const } }))
     await settle(); tab('all'); await settle()
     expect(shown().dataset['leaf']).toBe('last')
-    expect(finish()).toEqual(['Add a new journal entry'])
-    q('finish')!.querySelector('button')!.click(); await settle()
+    expect(finish()).toEqual([])
+    ;[...shown().querySelectorAll('button')].find(one => one.textContent === 'Add a new journal entry')!.click(); await settle()
     expect(shown().dataset['leaf']).toBe('add')
     expect(q('log')!.textContent).toContain('Which cigar was it?')
   })

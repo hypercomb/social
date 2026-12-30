@@ -616,7 +616,7 @@ export async function openEntryPool(input: OpenEntryPoolInput, deps?: OpenEntrie
     }
     const written = await live.changeRoots(host, {
       set: { [keys.open]: record },
-      ...(old ? { drop: [old.open, old.closed, old.hidden] } : {}),
+      ...(old ? { drop: [old.open, old.closed, old.hidden, old.ai] } : {}),
       expect: { [keys.open]: null },
     }).catch((): ChangeHiveRootsResult => ({ ok: false, host, pubkey: '', createdAt: 0, dropped: {}, set: {}, reason: '' }))
     if (!written.ok) {
@@ -697,7 +697,7 @@ export async function closeEntryPool(handle: EntryPoolHandle, deps?: OpenEntries
     if (live.readonly()) return refused('readonly', t('pools.posts.refuse.readonly-close', 'A visitor page cannot close a pool.'))
     if (!isSig(handle?.pool) || !isSig(handle.record) || !originOf(handle.host)) return refused('pool', t('pools.posts.refuse.pool', 'That is not a pool of yours.'))
     const keys = entryIndexKeys(handle.pool)
-    const written = await live.changeRoots(handle.host, { drop: [keys.open], set: { [keys.closed]: handle.record } })
+    const written = await live.changeRoots(handle.host, { drop: [keys.open, keys.ai], set: { [keys.closed]: handle.record } })
       .catch((): ChangeHiveRootsResult => ({ ok: false, host: handle.host, pubkey: '', createdAt: 0, dropped: {}, set: {}, reason: '' }))
     if (!written.ok) return indexRefusal(written)
 
@@ -726,7 +726,7 @@ export type RecycleEntryPoolResult =
   | EntryRefused
 
 /**
- * Recycle a pool: ONE index write dropping its three keys, then one listing
+ * Recycle a pool: ONE index write dropping its keys, then one listing
  * request, so a host that has kept its members 30 days past the end drops
  * them (asked only when this device holds the nonce), and the pool leaves the
  * record and the nonce store. The record and template atoms are left to the
@@ -738,7 +738,7 @@ export async function recycleEntryPool(handle: EntryPoolHandle, deps?: OpenEntri
     if (live.readonly()) return refused('readonly', t('pools.posts.refuse.readonly-recycle', 'A visitor page cannot recycle a pool.'))
     if (!isSig(handle?.pool) || !originOf(handle.host)) return refused('pool', t('pools.posts.refuse.pool', 'That is not a pool of yours.'))
     const keys = entryIndexKeys(handle.pool)
-    const written = await live.changeRoots(handle.host, { drop: [keys.open, keys.closed, keys.hidden] })
+    const written = await live.changeRoots(handle.host, { drop: [keys.open, keys.closed, keys.hidden, keys.ai] })
       .catch((): ChangeHiveRootsResult => ({ ok: false, host: handle.host, pubkey: '', createdAt: 0, dropped: {}, set: {}, reason: '' }))
     if (!written.ok) return indexRefusal(written)
 

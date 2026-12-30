@@ -59,8 +59,17 @@
 //   THE BAR (jwize 2026-12-27: "when there are items in range they can be
 //   added to an icon bar to view the related inputs"; screen-bar.ts,
 //   screen-bar-items.ts). On an entry that has a rail and keeps a note, a
-//   voice note, a video or a picture, one row lies under the rail: what is in
-//   range of the place in view, and at rest everything, in the order smoked.
+//   voice note, a video or a picture, or whose points tell anything, one row
+//   lies under the rail: what is in range of the place in view, and at rest
+//   everything kept, in the order smoked. Each thing a point tells is an
+//   item too (jwize 2026-12-28: "put icons underneath for each of the items
+//   that was updated"), but only at a place (jwize 2026-12-29: "Only while
+//   scrubbing"): at rest the row holds none of them, and on an entry that
+//   keeps nothing it is empty there, in the same room, and fills as the
+//   reader scrubs. Its press highlights its own line in the text and puts
+//   the timeline on its point, where it is still in the row, marked as the
+//   point in view's. A press on words gives up what
+//   stands over the viewport, as every other press of the bar does.
 //   It is as high at every place, so no line of text moves for a scrub. A
 //   press opens a thing by how its kind opens (screen-bar.json `opens`, never
 //   by the kind's name): words are read in the text, what plays is the
@@ -92,8 +101,8 @@
 import { EffectBus } from '@hypercomb/core'
 import { MOTION } from '../../../look/journal-look.js'
 import { reachCalm } from '../../reach/reach-calm.js'
-import { ScreenBar, drawBarKinds, openBarChoose, openBarCover, type ScreenBarChoose, type ScreenBarCover } from './screen-bar.js'
-import { SCREEN_BAR_SIZES, screenBarFits, screenBarHigh, screenBarInRange, screenBarItems, screenBarKind, screenBarTakes, screenBarTickKinds, type ScreenBarItem } from './screen-bar-items.js'
+import { ScreenBar, drawBarMarks, drawBarSeated, openBarChoose, openBarCover, type ScreenBarChoose, type ScreenBarCover } from './screen-bar.js'
+import { SCREEN_BAR_SIZES, screenBarFits, screenBarHigh, screenBarInRange, screenBarItems, screenBarKind, screenBarTakes, screenBarTickMarks, screenBarWears, type ScreenBarItem } from './screen-bar-items.js'
 import { fitCigar, headPlace, keyBox, keyTick, keyUnder, tickHangs, openedLeast, openedPlace, restThick, topViewport, viewportOf, wholeIn, type AlongCigar, type CigarPlace, type ScreenBox, type ViewportBoxes } from './cigar-box.js'
 import { columnWidths, layoutsFor, stripOf, type ScreenLayout, type ScreenSurface } from './screen-columns.js'
 import { HIGHLIGHT_REST, NO_HIGHLIGHT, highlightNext, highlighted, type Highlight, type HighlightEvent, type HighlightOrder } from './screen-highlight.js'
@@ -386,7 +395,7 @@ export class JournalScreen {
   #markedIn: string | null = null
   /** The bar: one row under the rail, what the entry keeps in range of the place in view. */
   readonly #bar: ScreenBar
-  /** Everything the entry keeps for the bar, in the order it shows at rest. */
+  /** Everything the entry keeps for the bar and everything its points tell, in the order smoked; what the row holds of it is asked of `screenBarInRange` (at rest: what is kept). */
   #items: readonly ScreenBarItem[] = []
   /** The entry has a rail and something for the bar: its room is kept, at rest and at every place. */
   #barOn = false
@@ -559,7 +568,7 @@ export class JournalScreen {
     this.#stops = railStops(this.#ticks)
     // An entry with no timeline has no place: one that was in view is let go without a word (whoever turned the entry clears its own).
     if (!timeline && this.#scrub.at !== null) this.#rested()
-    // The bar: what the entry keeps beside its answers, each tied to its point. It is on where the entry has a rail and anything for it, or the plus has more than one thing to offer (its chooser unfolds in the bar's row).
+    // The bar: what the entry keeps beside its answers and what each of its points tells, each tied to its point. It is on where the entry has a rail and anything for it, or the plus has more than one thing to offer (its chooser unfolds in the bar's row).
     const items = this.#items = timeline ? screenBarItems({ points: timeline.points, told: all, kindOf: id => this.#ask.clipSaid?.(id)?.kind }) : []
     this.#offers = timeline ? this.#takes(null) : []
     const barred = this.#barOn = !!timeline && (items.length > 0 || this.#offers.length > 1)
@@ -767,7 +776,7 @@ export class JournalScreen {
     return this.#bar.node.isConnected && !this.#bar.node.hidden
   }
 
-  /** The bar holds what is in range of the place in view; at rest, everything. An item kept is the very element it was. */
+  /** The bar holds what is in range of the place in view; at rest, everything kept and nothing a point tells. An item kept is the very element it was. */
   #barLay(): void {
     const bar = this.#bar
     if (!this.#barOn) { bar.lay([], null, true); return }
@@ -781,12 +790,15 @@ export class JournalScreen {
     if (held && !bar.node.contains(held)) this.#focus((heldKey !== null ? bar.item(heldKey) : null) ?? (this.#rail.hidden ? this.node : this.#rail))
   }
 
-  /** What a place holds, as the slider says it: each kind in range, once, by its rank. '' at rest and where nothing is in range. */
+  /** What a place holds, as the slider says it: each kind in range, once, by its rank, then each thing told there by its line's own title. '' at rest and where nothing is in range. */
   #barHolds(at: number | null): string {
     if (at === null || !this.#barOn) return ''
-    const kinds = [...new Set(screenBarInRange(this.#items, this.#timeline?.points ?? [], at).map(one => one.kind))].map(kind => screenBarKind(kind))
+    const held = screenBarInRange(this.#items, this.#timeline?.points ?? [], at).map(item => {
+      const kind = screenBarKind(item.kind)
+      return { kind: kind.rank, thing: screenBarWears(item).rank, what: item.title || this.#barSay(kind.said) }
+    }).sort((a, b) => a.kind - b.kind || a.thing - b.thing)
     // Joined as the language joins a list (the catalogs' own `barList`), never by a comma written here.
-    return [...new Set(kinds.sort((a, b) => a.rank - b.rank).map(kind => this.#barSay(kind.said)))].reduce((list, what) => (list ? screenWord('barList', { list, what }) : what), '')
+    return [...new Set(held.map(one => one.what))].reduce((list, what) => (list ? screenWord('barList', { list, what }) : what), '')
   }
 
   /** One of the bar's own presses: opened by how its kind opens. What plays where it lies is the clip's own press, and is not told here. */
@@ -795,11 +807,22 @@ export class JournalScreen {
     const kind = screenBarKind(item.kind)
     if (kind.opens === 'words') {
       this.#unchoose(false)
-      // Its block is highlighted and brought into sight (the timeline goes to its point); the opening words are where the page goes.
-      // In one column the place's own telling heads the page, the note first: that is where the page goes, at once, never to the same block further down the story (which left only its heading in sight).
+      // What stands over the viewport is given up, as any other press of the bar gives it up: the press asks for the cigar at that place, and whether the place had to move for it is nothing the reader can see.
+      this.#uncover(false)
+      // Its block, or its own line in it, is highlighted and brought into sight (the timeline goes to its point); the opening words are where the page goes.
       const placed = item.point !== null && this.#layout?.columns === 1
+      const step = item.go ? this.#told.steps.find(one => one.key === item.go) : undefined
+      const was = highlighted(this.#state)
       if (item.go) this.go(item.go, placed)
-      if (placed && this.point === item.point && this.#port.scrollTop > 0) this.#act(() => { moveTo(this.#port, 0, false); this.#here() })
+      // Pressed while it was already the one read (the reader scrolled or scrubbed away; a note's, which is in the row at rest, also from the whole smoke): nothing was sent, so this press puts its place and its line back.
+      if (step?.line && was === item.go) {
+        if (item.at !== null && item.point !== this.point) this.scrub(item.at, placed)
+        this.#act(() => this.#sight(placed))
+      }
+      // In one column the place's own telling heads the page, the note first: a step that stands for itself (a note's block) is told by the place's own heading at the head of the page, and there the page goes, at once, never to the same block further down the story (which left only its heading in sight). A line inside a block (`part`) is where the page went, and stays.
+      if (placed && step?.part == null && this.point === item.point && this.#port.scrollTop > 0) this.#act(() => { moveTo(this.#port, 0, false); this.#here() })
+      // The row was laid again for the place the press went to, from the start of that point's run: what was pressed (the last of a long run, where what is told stands) is still in sight, and the keys are on something seen.
+      this.#bar.sight(item.key)
       return
     }
     if (kind.opens !== 'cover' || !item.signature) return
@@ -1527,11 +1550,10 @@ export class JournalScreen {
     if (writes) Object.assign(add.style, { left: `${(rtl ? inside.x : inside.x + whole + gap) - view.x}px`, width: `${press}px` })
     // Its marks are made again only when they are other marks, or the rail another width.
     const drawn = railDrawn(this.#ticks, width, RULES.timeline.tick * rem)
-    // Each drawn mark wears the kinds kept at its points (every point that landed on it), by rank, as many as fit over the line: where the notes and the clips are is seen before the place is scrubbed to.
-    const kept = this.#barOn ? screenBarTickKinds(this.#items) : null
+    // Each drawn mark wears the marks of what is kept at its points (every point that landed on it), by rank, as many as fit over the line, and on the tick itself the mark of what those points tell: where the notes, the clips and what was said are is seen before the place is scrubbed to.
     const fits = screenBarFits(strip.height, rem)
-    // A mark left out for want of room is stood for by the one drawn before it, which wears its kinds too: nothing kept is unseen.
-    const worn = railHeld(this.#ticks, drawn).map(ids => (kept ? [...new Set(ids.flatMap(id => kept.get(id) ?? []))].sort((a, b) => screenBarKind(a).rank - screenBarKind(b).rank) : []))
+    // A mark left out for want of room is stood for by the one drawn before it, which wears its marks too: nothing kept or told is unseen.
+    const worn = railHeld(this.#ticks, drawn).map(ids => (this.#barOn ? screenBarTickMarks(this.#items, ids) : []))
     const sig = JSON.stringify([drawn, Math.round(width), worn, fits])
     if (sig !== this.#railSig || !rail.childElementCount) {
       this.#railSig = sig
@@ -1548,9 +1570,10 @@ export class JournalScreen {
         ...drawn.map((tick, nth) => {
           const one = tick.stretch ? mark('rail-third', tick.stretch.from, tick.stretch.to) : mark('rail-tick', tick.at)
           one.setAttribute('data-at', String(tick.at))
-          const kinds = worn[nth]!.length ? drawBarKinds(worn[nth]!, fits) : null
-          if (kinds) {
-            // Over a third's line they stand where a jump to it lands, as over a tick.
+          // What stands over it, and what sits on it.
+          for (const kinds of [drawBarMarks(worn[nth]!, fits), drawBarSeated(worn[nth]!)]) {
+            if (!kinds) continue
+            // Over a third's line they stand where a jump to it lands, as over a tick; and on it, there too.
             if (tick.stretch && tick.stretch.to > tick.stretch.from) {
               const along = Math.round(((tick.at - tick.stretch.from) / (tick.stretch.to - tick.stretch.from)) * 1e4) / 100
               Object.assign(kinds.style, { insetInlineStart: `calc(${along}% - .5rem)`, insetInlineEnd: 'auto', inlineSize: '1rem' })
@@ -1592,7 +1615,7 @@ export class JournalScreen {
       const on = at !== null && railOn(at, Number(tick.getAttribute('data-at')))
       tick.toggleAttribute('data-now', on)
       // The marks it wears are gilt with it (screen-bar-sheet.ts reads `data-on`).
-      tick.querySelector(`.${C}-rail-kinds`)?.toggleAttribute('data-on', on)
+      for (const kinds of tick.querySelectorAll(`.${C}-rail-kinds`)) kinds.toggleAttribute('data-on', on)
     }
     rail.setAttribute('aria-valuenow', String(Math.round((at ?? 0) * 100)))
     let said = screenWord('whole')

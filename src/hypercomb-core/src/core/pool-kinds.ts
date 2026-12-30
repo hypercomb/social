@@ -230,6 +230,7 @@ const SEED: ReadonlyArray<readonly [string, PoolKind]> = Object.freeze([
   ['community:offers', 'document'],
   // The named groups of hosts the Publish window opens as one (community-hosts.ts).
   ['community:host-groups', 'document'],
+  ['community:followers', 'document'],
   // What you require before a safety claim counts for you (safety-requirements.ts).
   ['safety:requirements', 'document'],
   // Navigation and chrome records moved out of localStorage

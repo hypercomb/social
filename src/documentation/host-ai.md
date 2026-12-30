@@ -1,5 +1,7 @@
 # Host AI — talking to your hive
 
+> **2026-12-29:** a host may share a small AI by an invite link, through a separate route with its own limits: [invite-links.md](invite-links.md).
+
 **Status: BUILT (client + host route), 2026-07-24. Not deployed — needs the
 `ANTHROPIC_API_KEY` secret on the worker.**
 

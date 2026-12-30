@@ -1,5 +1,7 @@
 # Celebration of life
 
+> **2026-12-29:** people write to a celebration by its keeper's invite link: [invite-links.md](invite-links.md).
+
 > jwize, 2026-12-24: "The memorial is supposed to be a communally hosted space for people who have passed where their families can share the responsibility of curating and backing up and sharing these peoples lives." Its name: "celebration of life network".
 >
 > And before it: "it's not even the memorial app than it is the standard way of creating a view and sharing information posted by people across servers"; "The layout represents the view of the memorial and should be interchangeable"; "We can send a link as an invite to post information and then share our view which is dependent on the host to moderate and then therefor make live"; "Just like the cigar journal interface or very similar".
@@ -47,7 +49,7 @@ The invitation is the address of the celebration's own published page.
 
 **A page is finished in one place.** Along the bottom, over the bar, stands one row as wide as the page (`pages-finish.ts`), the same under Chat, App and the page itself: *Add a new page*, then *Add your name* where that is missing, then *Send it to the family* for a visitor or *Share this page* for a keeper, then what came of it. It says the page is only the writer's until it is sent. A keeper's *Publish*, *Take entries from visitors* and *Share the link* stand on the same row, and so does *Done* while writing. The cigar journal finishes its entries the same way.
 
-A keeper opens **Waiting** at the foot of the pages and starts taking pages there. That opens a waiting list at the page their celebration is published on, and names it in their signed index under `celebration:desk:<id>`. Anyone who opens the page may then write a page and send it. What they send is sealed so that only that keeper reads it (`pools/waiting-seal.ts`: compressed, encrypted with a fresh key, the key sealed to at most three of the keeper's keys). It rides in an open entry pool ([open-entry-pools.md](open-entry-pools.md)), whose limits are its limits: words only, 4,096 bytes a page, 31 days, then the keeper presses again.
+A keeper opens **Waiting** at the foot of the pages and starts taking pages there. That opens a waiting list at the page their celebration is published on, and names it in their signed index under `celebration:desk:<id>`. That gives the keeper an invite link (and a code to scan), and whoever opens the page by it may write a page and send it; opened without it, the page is only read ([invite-links.md](invite-links.md)). What they send is sealed so that only that keeper reads it (`pools/waiting-seal.ts`: compressed, encrypted with a fresh key, the key sealed to at most three of the keeper's keys). It rides in an open entry pool ([open-entry-pools.md](open-entry-pools.md)), whose limits are its limits: words only, 4,096 bytes a page, 31 days, then the keeper presses again.
 
 In the keeper's hive what was sent is listed under **Waiting**, the journal's own waiting list (`celebration/celebration-room.ts` `celebrationWaiting`), each with two things to press:
 

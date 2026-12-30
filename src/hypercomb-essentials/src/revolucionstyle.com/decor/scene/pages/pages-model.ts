@@ -202,7 +202,7 @@ export function sameAsBefore(words: string, thing: PagePart, parts: readonly Pag
 /** How an entry is added. */
 export const ADD_WAYS = Object.freeze(['chat', 'app'] as const)
 /** Whose entries are swiped through; what waits is the owner's alone. */
-export const PAGES_SHOWS = Object.freeze(['mine', 'all', 'waiting'] as const)
+export const PAGES_SHOWS = Object.freeze(['mine', 'all', 'waiting', 'following'] as const)
 export type PagesAdd = typeof ADD_WAYS[number]
 export type PagesShow = typeof PAGES_SHOWS[number]
 
@@ -227,20 +227,35 @@ export function standingOf(kept: unknown): PagesStanding {
 
 /** What a model is told: the parts there are, and to answer as JSON only.
  *  With `thirds` it may also answer by third, where the person told it so. */
-export function askedWords(parts: readonly PagePart[], language: string, thirds?: readonly string[]): string {
+/** What the host's own small AI may explain. It has no other job, and says where real work is done. */
+const HELP_FACTS = [
+  'Facts you may use for "help". Where they do not answer it, say that you do not know:',
+  '- Chat writes the page by questions; App writes the same page by choosing. Send gives it to the owner of this site.',
+  '- What is sent is sealed. Only the owner reads it, and nobody else sees it unless the owner publishes it. It can be taken back.',
+  '- To keep a copy, a person opens a hive of their own at hypercomb.io and follows this site. They can also have a host of their own.',
+  '- You only help with this page. For anything else, and above all for building or changing things, say that they need an AI tool of their own, such as Claude Code or ChatGPT, and that its instructions are at /llms.txt on this site.',
+] as const
+
+/** What the pages are of: a cigar smoked, or a life remembered. */
+export type PagesAbout = 'smoke' | 'life'
+
+export function askedWords(parts: readonly PagePart[], language: string, thirds?: readonly string[], about: PagesAbout = 'smoke', helps = false): string {
   const named = parts.filter(one => !one.names).map(one => one.ways[0]).join(', ')
   const told = (thirds ?? []).filter(isThird)
   const changing = parts.filter(one => !one.names && changesInThirds(one.name)).map(one => one.ways[0]).join(', ')
   const split = told.length > 0 && !!changing
   const byThird = split ? `"thirds": {${told.map(third => `"${third}": {"<part>": ["short answer"], "story": "their own words about that third, or empty"}`).join(', ')}}, ` : ''
   return [
-    'You interview someone about a cigar they smoked, to fill in their journal page.',
+    about === 'life'
+      ? 'You help someone write a page for a celebration of life: the person it is for has died, and they knew them. Be gentle and brief.'
+      : 'You interview someone about a cigar they smoked, to fill in their journal page.',
     `The page has these parts: ${named}.`,
     'Read what they say and take from it only what they said. Never invent an answer.',
     ...(split ? [`Only where they told how it changed as the cigar burned down, say it under "thirds", for these parts alone: ${changing}; and put under a third only what they said of that third. Otherwise leave "thirds" out.`] : []),
     'Answer with one JSON object and nothing else:',
-    `{"name": "what the cigar is called, or empty", "parts": {"<part, exactly as listed>": ["short answer"]}, ${byThird}"story": "anything else worth keeping, in their own words, or empty", "ask": "one short, warm follow-up question"}`,
-    `Write "ask" in this language: ${language}.`,
+    `{"name": "${about === 'life' ? 'how they sign the page, or empty' : 'what the cigar is called, or empty'}", "parts": {"<part, exactly as listed>": ["short answer"]}, ${byThird}"story": "anything else worth keeping, in their own words, or empty", "ask": "one short, warm follow-up question"${helps ? `, "help": "only where they ask how this works: the answer, in one or two short sentences, from the facts below; otherwise empty"` : ''}}`,
+    ...(helps ? HELP_FACTS : []),
+    `Write "ask"${helps ? ' and "help"' : ''} in this language: ${language}.`,
   ].join('\n')
 }
 
@@ -251,6 +266,8 @@ export interface Heard {
   readonly parts: HeardParts
   readonly story: string
   readonly ask: string
+  /** The answer to a question about how this works. It is said, never written on the page. */
+  readonly help?: string
   /** What it told of each third, where it was asked by thirds and the person told it that way. */
   readonly thirds?: readonly { readonly third: string; readonly parts: HeardParts; readonly story: string }[]
 }
@@ -302,7 +319,9 @@ export function heardFrom(answer: string, parts: readonly PagePart[], thirds?: r
     const words = plain(story, 600)
     if (own.length || words) told.push({ third, parts: own, story: words })
   }
+  const help = plain(doc['help'], 400)
   return {
+    ...(help ? { help } : {}),
     name: spoken(doc['name'], 80, /[:：]/g), parts: heard, story: plain(doc['story'], 1200), ask: plain(doc['ask'], 240),
     ...(told.length ? { thirds: told } : {}),
   }

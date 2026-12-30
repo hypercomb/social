@@ -225,6 +225,11 @@ export const sceneEntries = {
     return standing || host ? { host: host ?? location.host, standing: host || standing !== 'changed' ? standing : 'waiting' } : null
   },
 
+  /** Where the link this page was opened by lets the chat ask the site's AI; null where it does not. */
+  asks: () => deskSend.asks(),
+  /** The invite link the page was opened by; '' where by none. */
+  link: () => deskSend.link(),
+
   /** Send the visitor's open entry to the site. */
   async send(room: readonly string[]): Promise<SendOutcome> {
     const entry = openEntries.at(room).entry

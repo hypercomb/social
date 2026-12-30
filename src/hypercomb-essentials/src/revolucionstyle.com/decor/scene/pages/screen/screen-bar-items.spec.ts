@@ -1,20 +1,23 @@
 // WHAT THE BAR UNDER THE TIMELINE HOLDS, with no page in sight: the items an
-// entry keeps and their order, what is in range of a place, the kinds a tick
-// wears, how high the bar is, how many marks fit a tick, and what the plus
-// may offer.
+// entry keeps and what each of its points tells, their order, what a told
+// thing wears, what is in range of a place, the marks a tick wears, how high
+// the bar is, how many marks fit a tick, and what the plus may offer.
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import { ASPECT_WORDS } from '../../../../journal/choices/choice-list.js'
+import { THIRD_CHANGES } from '../../../../journal/thirds/page-thirds.js'
+import JOURNEY from '../pages-journey.json'
 import DATA from './screen-bar.json'
+import RULES from './screen-rules.json'
 import {
-  SCREEN_BAR_KINDS, SCREEN_BAR_SIZES, SCREEN_BAR_STAYS, SCREEN_BAR_TELLS, screenBarFits, screenBarGroups, screenBarHigh, screenBarInRange, screenBarItems,
-  screenBarKind, screenBarTakes, screenBarTickKinds, type ScreenBarFrom, type ScreenBarItem,
+  SCREEN_BAR_KINDS, SCREEN_BAR_SEATED, SCREEN_BAR_SIZES, SCREEN_BAR_STAYS, SCREEN_BAR_TELLS, screenBarAtRest, screenBarFits, screenBarGroups, screenBarHigh, screenBarInRange, screenBarItems,
+  screenBarKind, screenBarSaid, screenBarTakes, screenBarTickMarks, screenBarWears, type ScreenBarFrom, type ScreenBarItem,
 } from './screen-bar-items.js'
 import { TIMELINE_SNAP, type ScreenPoint } from './screen-timeline.js'
-import type { ThirdBlock } from './screen-thirds.js'
+import { thirdRowKey, type ThirdBlock, type ThirdRow } from './screen-thirds.js'
 import WORDS from './words/words.json'
 
 const point = (id: string, from: number, to = from, at = (from + to) / 2, third: string | null = null): ScreenPoint => ({ id, from, to, at, said: id, third })
@@ -22,6 +25,11 @@ const block = (third: string, more: Partial<ThirdBlock> = {}): ThirdBlock =>
   ({ key: `third/${third}`, third, slot: 0, at: null, rows: [], words: [], clips: [], level: null, ...more })
 const told = (more: Partial<ScreenBarFrom['told']> = {}): ScreenBarFrom['told'] => ({ thirds: [], words: [], pictures: [], clips: [], ...more })
 const keys = (items: readonly ScreenBarItem[]): string[] => items.map(one => one.key)
+/** One thing a point tells: a line of its block. */
+const row = (name: string, title: string, answers: string[] = ['Said.']): ThirdRow => ({ name, title, answers, pictured: false })
+/** The kind each thing a point tells is an item of. */
+const TOLD = DATA.tells.rows
+const markOf = (kind: string): string => screenBarKind(kind).mark
 
 /** An entry that tells its second third, a point before it, one in it, and one long after. */
 const POINTS: ScreenPoint[] = [
@@ -69,9 +77,13 @@ describe('a kind is data', () => {
     for (const one of SCREEN_BAR_KINDS) expect(screenBarKind(one.kind)).toBe(one)
     expect(screenBarKind('hologram').kind).toBe(DATA.unread)
     expect(screenBarKind('').kind).toBe(DATA.unread)
-    // What the json says a clip not read yet is, and what words and pictures are, are kinds it holds.
-    for (const name of [DATA.unread, DATA.tells.words, DATA.tells.pictures, ...DATA.takes]) expect(Object.keys(DATA.kinds)).toContain(name)
+    // What the json says a clip not read yet is, and what words, pictures and the things a point tells are, are kinds it holds.
+    for (const name of [DATA.unread, DATA.tells.words, DATA.tells.pictures, DATA.tells.rows, ...DATA.takes]) expect(Object.keys(DATA.kinds)).toContain(name)
     expect(screenBarKind(DATA.tells.words).opens).toBe('words')
+    // A thing a point tells is read as words are, at its point; and it is nothing the plus adds.
+    expect([screenBarKind(DATA.tells.rows).kind, screenBarKind(DATA.tells.rows).opens, screenBarKind(DATA.tells.rows).placed]).toEqual([DATA.tells.rows, 'words', true])
+    expect(DATA.takes).not.toContain(DATA.tells.rows)
+    expect(SCREEN_BAR_TELLS.rows).toBe(DATA.tells.rows)
     expect(SCREEN_BAR_STAYS).toEqual(DATA.stays)
     expect(SCREEN_BAR_SIZES).toEqual(DATA.sizes)
   })
@@ -128,10 +140,126 @@ describe('everything the entry keeps, in the order the bar shows it at rest', ()
     expect([...screenBarItems({ points: [], told: told({ words: [packed] }) })[0]!.text!]).toHaveLength(DATA.sizes.noteMost + 1)
   })
 
-  it('answers are never items, and a block that says no words and keeps no clip gives none', () => {
+  it('each thing a point tells is an item', () => {
     const rows = [{ name: 'flavour-of', title: 'Flavour', answers: ['Cedar'], pictured: false }]
-    const items = screenBarItems({ points: [point('first', 0, 0.3333, 0.2, 'first')], told: told({ thirds: [block('first', { rows })] }) })
-    expect(items).toEqual([])
+    const first = block('first', { rows })
+    const items = screenBarItems({ points: [point('first', 0, 0.3333, 0.2, 'first')], told: told({ thirds: [first] }) })
+    expect(items).toEqual([{
+      key: `first/${DATA.tells.rows}/flavour-of`, kind: DATA.tells.rows, point: 'first', at: 0.2,
+      thing: 'flavour-of', title: 'Flavour', answers: ['Cedar'], go: thirdRowKey(first, rows[0]!),
+    }])
+    expect([items[0]!.signature, items[0]!.text]).toEqual([undefined, undefined])
+    expect([Object.isFrozen(items[0]), Object.isFrozen(items[0]!.answers)]).toEqual([true, true])
+    // Its answers are its own: the line's are not handed out to be changed.
+    expect(items[0]!.answers).not.toBe(rows[0]!.answers)
+  })
+
+  it('the whole smoke\'s own answers are never items, and a block that tells nothing, says no words and keeps no clip gives none', () => {
+    // (What is handed in of the whole smoke has no lines at all: only its words, its pictures and its clips.)
+    expect(screenBarItems({ points: [point('first', 0, 0.3333, 0.2, 'first')], told: told({ thirds: [block('first')] }) })).toEqual([])
+    expect(screenBarItems(ENTRY).filter(one => one.point === null).every(one => one.thing === undefined && one.kind !== TOLD)).toBe(true)
+  })
+
+  it('at a point the things told stand after its note, its clips and its pictures, in the json\'s order; one the json does not name after them, as written', () => {
+    const kinds: Record<string, string> = { 'k-voice': SCREEN_BAR_TELLS.clips['voice']!, 'k-picture': SCREEN_BAR_TELLS.clips['picture']! }
+    const rows = [row('flavour', 'Flavour'), row('pairing-of', 'Pairing'), row('burn', 'Burn'), row('strength', 'Strength'), row('draw', 'Draw')]
+    const items = screenBarItems({ points: POINTS, told: told({ thirds: [block('min-10', { rows, words: ['A note.'], clips: ['k-picture', 'k-voice'] })] }), kindOf: sig => kinds[sig] })
+    expect(keys(items)).toEqual([
+      'min-10/note', 'min-10/k-voice', 'min-10/k-picture',
+      'min-10/told/burn', 'min-10/told/draw', 'min-10/told/strength', 'min-10/told/flavour', 'min-10/told/pairing-of',
+    ])
+    // Two the json does not name keep the order they were written in.
+    const more = screenBarItems({ points: POINTS, told: told({ thirds: [block('min-10', { rows: [row('zeta', 'Zeta'), row('flavour', 'Flavour'), row('alpha', 'Alpha')] })] }) })
+    expect(keys(more)).toEqual(['min-10/told/flavour', 'min-10/told/zeta', 'min-10/told/alpha'])
+  })
+
+  it('the same thing told twice under one heading is one item, which says every answer given for it there', () => {
+    // (Found 2026-12-29: the item said the first line's answer and its press went to the last line, which said another.)
+    const ten = block('min-10', { rows: [row('burn', 'Burn', ['Even']), row('draw', 'Draw', ['Easy']), row('burn', 'Burn', ['Wavy', 'Even'])] })
+    const items = screenBarItems({ points: POINTS, told: told({ thirds: [ten] }) })
+    // One item for the burn, where the first of its lines stood; each answer once, in the order written.
+    expect(items.map(one => [one.key, one.title, one.answers])).toEqual([['min-10/told/burn', 'Burn', ['Even', 'Wavy']], ['min-10/told/draw', 'Draw', ['Easy']]])
+    // Its press goes to the one step the lines share: whichever line the text marks for it, the item said what that line says.
+    expect(items[0]!.go).toBe(thirdRowKey(ten, ten.rows[0]!))
+    expect(thirdRowKey(ten, ten.rows[2]!)).toBe(items[0]!.go)
+    for (const line of ten.rows.filter(one => one.name === 'burn')) for (const answer of line.answers) expect(items[0]!.answers, answer).toContain(answer)
+    expect(Object.isFrozen(items[0]!.answers)).toBe(true)
+    // A line with no title takes the title of the next line of its thing that has one.
+    const untitled = screenBarItems({ points: POINTS, told: told({ thirds: [block('min-10', { rows: [row('burn', '', ['Even']), row('burn', 'Burn', ['Wavy'])] })] }) })
+    expect(untitled.map(one => [one.title, one.answers])).toEqual([['Burn', ['Even', 'Wavy']]])
+  })
+
+  it('a thing the json draws no mark for says its title beside the mark every such thing wears; one with a mark of its own says nothing', () => {
+    // (Found 2026-12-29: two things the json does not name, told at one point, were two presses no eye could tell apart.)
+    for (const name of Object.keys(DATA.things)) expect(screenBarSaid({ thing: name, title: 'Its title' }), name).toBe('')
+    expect(screenBarSaid({ thing: 'pairing-of', title: ' Pairing ' })).toBe('Pairing')
+    expect(screenBarSaid({ thing: 'aroma-of', title: 'Aroma' })).toBe('Aroma')
+    // (Names every object answers to are no thing of the json's either.)
+    expect(screenBarSaid({ thing: 'constructor', title: 'Constructor' })).toBe('Constructor')
+    // No title, nothing to say; and what is kept is no thing, and says nothing here.
+    expect([screenBarSaid({ thing: 'pairing-of' }), screenBarSaid({ thing: 'pairing-of', title: '' }), screenBarSaid({ title: 'A note' }), screenBarSaid({})]).toEqual(['', '', '', ''])
+    // Two such things at one point wear the same mark and say different words.
+    const items = screenBarItems({ points: POINTS, told: told({ thirds: [block('min-10', { rows: [row('pairing-of', 'Pairing'), row('aroma-of', 'Aroma')] })] }) })
+    expect(new Set(items.map(one => screenBarWears(one).glyph)).size).toBe(1)
+    expect(items.map(screenBarSaid)).toEqual(['Pairing', 'Aroma'])
+  })
+
+  it('what a thing wears is the json\'s by its name; a thing the json does not name wears its kind\'s and stands last', () => {
+    for (const [name, worn] of Object.entries(DATA.things)) expect(screenBarWears({ kind: TOLD, thing: name }), name).toEqual(worn)
+    const kind = DATA.kinds[TOLD as keyof typeof DATA.kinds]
+    // (Names every object answers to are no thing of the json's either.)
+    for (const name of ['pairing-of', 'constructor', 'toString', 'note']) {
+      expect(screenBarWears({ kind: TOLD, thing: name }), name).toEqual({ rank: Number.MAX_SAFE_INTEGER, mark: kind.mark, glyph: kind.glyph })
+    }
+    // Anything that is no thing wears its kind's own.
+    for (const one of SCREEN_BAR_KINDS) expect(screenBarWears({ kind: one.kind }), one.kind).toEqual({ rank: 0, mark: one.mark, glyph: one.glyph })
+    // A thing named as a kind is at a point that also has words: two items, two keys.
+    const items = screenBarItems({ points: POINTS, told: told({ thirds: [block('min-10', { words: ['A note.'], rows: [row('note', 'Note')] })] }) })
+    expect(keys(items)).toEqual(['min-10/note', 'min-10/told/note'])
+    expect(items.map(one => one.kind)).toEqual([DATA.tells.words, TOLD])
+  })
+
+  it('the things are the journal\'s own: what a point is asked, in the order the journey asks it, each with a picture of its own', () => {
+    expect(Object.keys(DATA.things).sort()).toEqual([...THIRD_CHANGES].sort())
+    const byRank = Object.entries(DATA.things).sort((a, b) => a[1].rank - b[1].rank).map(([name]) => name)
+    expect(byRank).toEqual(JOURNEY.order.filter(name => name in DATA.things))
+    const ranks = Object.values(DATA.things).map(one => one.rank)
+    expect(ranks.every(one => Number.isFinite(one))).toBe(true)
+    expect(new Set(ranks).size).toBe(ranks.length)
+    // Path data, stroked in the 20 by 20 box as every glyph is; and no two of them, a kind's or a thing's, are the same picture.
+    const glyphs = [...Object.values(DATA.things), ...Object.values(DATA.kinds)].map(one => one.glyph)
+    for (const glyph of glyphs) expect(glyph).toMatch(/^M[0-9MmLlHhVvCcSsQqTtAaZz .,-]+$/)
+    expect(new Set(glyphs).size).toBe(glyphs.length)
+    for (const one of Object.values(DATA.things)) expect(one.mark.length).toBeGreaterThan(0)
+  })
+
+  it('the burn\'s picture is a flame and no drop: its outline has two tongues, with a notch between them that one pixel to the unit still shows', () => {
+    // (Found 2026-12-29: its one flame feature was a notch about 2 units wide inside one curve; where a unit is a pixel the 1.5 stroke closed it and the picture was a plain teardrop, the opposite of what it stands for.)
+    const first = JOURNEY.order.find(name => name in DATA.things)!
+    const glyph = (DATA.things as Record<string, { glyph: string }>)[first]!.glyph
+    // Where each stretch of the outline ends (absolute M, C and A: all this picture is drawn with).
+    const ends = [...glyph.matchAll(/([MCA])([^MCAZ]*)/g)].map(one => {
+      const numbers = one[2]!.trim().split(/[\s,]+/).map(Number)
+      return { x: numbers[numbers.length - 2]!, y: numbers[numbers.length - 1]! }
+    })
+    expect(glyph.endsWith('Z')).toBe(true)
+    expect(ends.length).toBeGreaterThan(4)
+    for (const one of ends) for (const value of [one.x, one.y]) expect(value >= 0 && value <= 20, glyph).toBe(true)
+    // The tip is the highest point; somewhere along the outline another tongue rises, and between the two the outline dips.
+    const tip = ends.reduce((a, b) => (b.y < a.y ? b : a))
+    const notches = ends.flatMap((valley, at) => {
+      const before = ends[(at - 1 + ends.length) % ends.length]!, after = ends.slice(at + 1).find(one => one.y < valley.y) ?? tip
+      // (A tongue is a peak of its own: the outline rises to it and falls from it. The side of a drop is none.)
+      const rises = ends[(at - 2 + ends.length) % ends.length]!.y > before.y
+      const tongue = rises && before.y < valley.y && after.y < valley.y ? before : null
+      return tongue && tongue !== tip ? [{ deep: valley.y - tongue.y, wide: Math.abs(valley.x - tongue.x), under: valley.y - tip.y }] : []
+    })
+    expect(notches.length, glyph).toBeGreaterThan(0)
+    const notch = notches.reduce((a, b) => (b.deep > a.deep ? b : a))
+    // Wider and deeper than the stroke that draws it (1.5), with room left open; and well under the tip, in the body of the flame.
+    expect(notch.deep).toBeGreaterThanOrEqual(2.5)
+    expect(notch.wide).toBeGreaterThanOrEqual(2)
+    expect(notch.under).toBeGreaterThanOrEqual(5)
   })
 
   it('a clip not read yet is the unread kind, and becomes a voice note or a video with the very same key', () => {
@@ -161,8 +289,8 @@ describe('everything the entry keeps, in the order the bar shows it at rest', ()
     // It is in range of its point as anything kept there is, and never at another.
     expect(keys(screenBarInRange(items, POINTS, 0.1))).toContain('min-10/k-picture')
     expect(keys(screenBarInRange(items, POINTS, 0.9))).not.toContain('min-10/k-picture')
-    // Its tick wears the picture's kind, last by rank.
-    expect(screenBarTickKinds(items).get('min-10')).toEqual([DATA.tells.words, kinds['k-voice'], kinds['k-video'], DATA.tells.pictures])
+    // Its tick wears the picture's mark, last by rank.
+    expect(screenBarTickMarks(items, ['min-10'])).toEqual([DATA.tells.words, kinds['k-voice']!, kinds['k-video']!, DATA.tells.pictures].map(markOf))
     // Before its record is read it is the unread kind, with the very same key.
     expect(screenBarItems({ points: POINTS, told: told({ thirds: [block('min-10', { clips: ['k-picture'] })] }) }).map(one => [one.key, one.kind])).toEqual([['min-10/k-picture', DATA.unread]])
   })
@@ -178,7 +306,7 @@ describe('everything the entry keeps, in the order the bar shows it at rest', ()
     ])
     for (const one of items) expect([one.point, one.at]).toEqual([null, null])
     // The whole smoke makes no tick, whatever it keeps.
-    expect(screenBarTickKinds(items).size).toBe(0)
+    expect(screenBarTickMarks(items, POINTS.map(one => one.id))).toEqual([])
   })
 
   it('a block that is no point keeps its own place, and the same thing named twice is one item', () => {
@@ -194,8 +322,43 @@ describe('what is in range of a place', () => {
   const items = screenBarItems(ENTRY)
   const at = (t: number | null, snap?: number): string[] => keys(screenBarInRange(items, POINTS, t, snap))
 
-  it('at rest it is everything, in the same order', () => {
-    expect(screenBarInRange(items, POINTS, null)).toBe(items)
+  it('at rest it is everything, in the same order where nothing is told', () => {
+    expect(screenBarInRange(items, POINTS, null)).toEqual(items)
+    expect(Object.isFrozen(screenBarInRange(items, POINTS, null))).toBe(true)
+  })
+
+  it('at rest nothing a point tells is in the row: it holds what is kept, as it stood; every thing told is there at its own point', () => {
+    // (Found 2026-12-29 at 390 px: a smoke told every five minutes, four things each, put a voice note kept at 30 min 1,700 px along the row and a picture at 45 min 2,700 px along, with only the end mark to say so. jwize, 2026-12-29: "Only while scrubbing".)
+    const four = [row('burn', 'Burn'), row('draw', 'Draw'), row('strength', 'Strength'), row('flavour', 'Flavour')]
+    const minutes = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]
+    const every: ScreenBarFrom = {
+      points: minutes.map(m => point(`min-${m}`, m / 60)),
+      told: told({
+        words: ['Lit on the porch.'],
+        thirds: minutes.map(m => block(`min-${m}`, { rows: four, ...(m === 30 ? { words: ['Half way.'], clips: ['k-voice'] } : {}), ...(m === 45 ? { clips: ['k-picture'] } : {}) })),
+      }),
+      kindOf: sig => ({ 'k-voice': 'voice', 'k-picture': 'picture' } as Record<string, string>)[sig],
+    }
+    const all = screenBarItems(every)
+    const rest = screenBarInRange(all, every.points, null)
+    // Everything is an item still: the four kept, and four things at each of eleven points.
+    expect(all).toHaveLength(4 + 11 * 4)
+    const things = all.filter(one => one.thing !== undefined)
+    expect(things).toHaveLength(11 * 4)
+    expect(things.every(one => one.kind === TOLD)).toBe(true)
+    // At rest the row is what is kept, as it stood, and that is all of it: nothing told among, before or after them.
+    expect(keys(rest)).toEqual(['/note', 'min-30/note', 'min-30/k-voice', 'min-45/k-picture'])
+    expect(rest.some(one => one.thing !== undefined || one.kind === TOLD)).toBe(false)
+    expect(rest).toEqual(all.filter(one => one.thing === undefined))
+    expect(screenBarAtRest(all)).toEqual(rest)
+    expect(Object.isFrozen(rest)).toBe(true)
+    // A point has one run at rest: what it keeps.
+    expect(screenBarGroups(rest).filter(group => group.point === 'min-30').map(group => keys(group.items))).toEqual([['min-30/note', 'min-30/k-voice']])
+    // Every thing told is in the row at its own point, in the order smoked and its own order there.
+    for (const one of things) expect(keys(screenBarInRange(all, every.points, one.at)), one.key).toContain(one.key)
+    expect(keys(screenBarInRange(all, every.points, 5 / 60))).toEqual(['min-5/told/burn', 'min-5/told/draw', 'min-5/told/strength', 'min-5/told/flavour'])
+    // At a place the point's run is whole: what it keeps, then what it tells.
+    expect(keys(screenBarInRange(all, every.points, 0.5))).toEqual(['min-30/note', 'min-30/k-voice', 'min-30/told/burn', 'min-30/told/draw', 'min-30/told/strength', 'min-30/told/flavour'])
   })
 
   it('a place never shows what belongs to the whole smoke', () => {
@@ -281,6 +444,26 @@ describe('what is in range of a place', () => {
     expect(at(0.2)).toEqual(['min-10/m-voice'])
   })
 
+  it('a thing told is in range exactly as what is kept at its point', () => {
+    const tells: ScreenBarFrom = { ...ENTRY, told: { ...ENTRY.told, thirds: ENTRY.told.thirds.map(one => (one.third === 'min-10' || one.third === 'second' ? { ...one, rows: [row('burn', 'Burn')] } : one)) } }
+    const all = screenBarItems(tells)
+    const there = (t: number | null): string[] => keys(screenBarInRange(all, POINTS, t))
+    const [ten, second] = ['min-10/told/burn', 'second/told/burn']
+    // (a) Past 10 min and before the second third: 10 min is the point in view, and what it tells is in range with what it keeps.
+    expect(there(0.2)).toEqual(['min-10/m-voice', ten])
+    // (b) Exactly at the snap before it, and not just outside.
+    expect(there(0.1 - 0.04)).toEqual(['min-10/m-voice', ten])
+    expect(there(0.1 - 0.04 - 0.001)).toEqual([])
+    // (c) Inside the second third, far from where a jump to it lands.
+    expect(there(0.36)).toEqual(['second/note', 'second/s-voice', 'second/s-video', second, 'halfway/note'])
+    // At rest neither is in the row, which holds everything kept and no more; and what 10 min tells is never in range of 90 min.
+    expect(there(null)).toEqual(keys(all.filter(one => one.thing === undefined)))
+    expect(there(null).filter(key => key === ten || key === second)).toEqual([])
+    expect(there(0.9)).not.toContain(ten)
+    // No place shows what belongs to the whole smoke, and nothing told is the whole smoke's.
+    expect(all.filter(one => one.kind === TOLD).every(one => one.point !== null)).toBe(true)
+  })
+
   it('keeps the order of the items, and answers nothing for a place that is no number', () => {
     const shown = screenBarInRange(items, POINTS, 0.5)
     expect(keys(shown)).toEqual(keys(items).filter(key => keys(shown).includes(key)))
@@ -288,18 +471,51 @@ describe('what is in range of a place', () => {
   })
 })
 
-describe('the kinds a tick wears', () => {
-  it('are the kinds kept at each point, each once, by rank; the whole smoke makes no tick', () => {
+describe('the marks a tick wears', () => {
+  it('are the marks of the kinds kept at its points, each kind once, by rank; the whole smoke makes no tick', () => {
     const items = screenBarItems({
       points: POINTS,
       told: told({ words: ['Opening.'], clips: ['w'], pictures: ['p'], thirds: [block('min-10', { words: ['A note.'], clips: ['v-1', 'a-1', 'v-2', 'a-2', 'u-1'] })] }),
       kindOf: sig => (sig.startsWith('v') ? 'video' : sig.startsWith('a') ? 'voice' : undefined),
     })
-    const ticks = screenBarTickKinds(items)
-    expect([...ticks.keys()]).toEqual(['min-10'])
-    expect(ticks.get('min-10')).toEqual(['note', 'voice', 'video', DATA.unread])
-    expect(screenBarTickKinds(screenBarItems(ENTRY)).get('second')).toEqual(['note', 'voice', 'video'])
-    expect(screenBarTickKinds([]).size).toBe(0)
+    // A voice note and a clip not read yet wear the same shape: two kinds, two marks, as ever.
+    expect(screenBarTickMarks(items, ['min-10'])).toEqual(['note', 'voice', 'video', DATA.unread].map(markOf))
+    expect(screenBarTickMarks(screenBarItems(ENTRY), ['second'])).toEqual(['note', 'voice', 'video'].map(markOf))
+    expect(screenBarTickMarks(items, ['min-90'])).toEqual([])
+    expect(screenBarTickMarks([], ['min-10'])).toEqual([])
+    // Nothing of the whole smoke's makes a tick, whatever points are asked of.
+    expect(screenBarTickMarks(items.filter(one => one.point === null), POINTS.map(one => one.id))).toEqual([])
+    expect(Object.isFrozen(screenBarTickMarks(items, ['min-10']))).toBe(true)
+  })
+
+  it('a tick wears one mark for everything told there, after what is kept; joined across points each once', () => {
+    const rows = [row('flavour', 'Flavour'), row('burn', 'Burn'), row('strength', 'Strength'), row('draw', 'Draw')]
+    const items = screenBarItems({
+      points: POINTS,
+      told: told({ words: ['Opening.'], thirds: [block('min-10', { words: ['A note.'], rows }), block('second', { slot: 1, rows: [row('burn', 'Burn'), row('pairing-of', 'Pairing')] })] }),
+    })
+    // Four things and a note: the note's mark, then one for the four.
+    expect(screenBarTickMarks(items, ['min-10'])).toEqual([markOf('note'), markOf(TOLD)])
+    // A drawn tick that stands for two points, each telling things: still one.
+    expect(screenBarTickMarks(items, ['min-10', 'second'])).toEqual([markOf('note'), markOf(TOLD)])
+    expect(screenBarTickMarks(items, ['second'])).toEqual([markOf(TOLD)])
+    // A thing whose data says another mark is told apart on the tick, in the things' own order (strength stands after burn and draw).
+    const wears = (item: ScreenBarItem) => (item.thing === 'strength' ? { ...screenBarWears(item), mark: markOf('picture') } : screenBarWears(item))
+    expect(screenBarTickMarks(items, ['min-10'], wears)).toEqual([markOf('note'), markOf(TOLD), markOf('picture')])
+    // The whole smoke's words make no tick.
+    expect(screenBarTickMarks(items, [])).toEqual([])
+  })
+
+  it('the mark of what is told sits on the tick itself, by the json; no kept kind\'s mark does', () => {
+    // (Found 2026-12-29: among the marks over the tick it made every column wider, so marks reached a neighbouring tick they had not reached before, and its own place changed with how many things were kept.)
+    expect(SCREEN_BAR_SEATED).toEqual(DATA.seated)
+    expect(Object.isFrozen(SCREEN_BAR_SEATED)).toBe(true)
+    expect(SCREEN_BAR_SEATED).toContain(markOf(TOLD))
+    for (const one of Object.values(DATA.things)) expect(SCREEN_BAR_SEATED).toContain(one.mark)
+    for (const one of SCREEN_BAR_KINDS.filter(kind => kind.kind !== TOLD)) expect(SCREEN_BAR_SEATED, one.kind).not.toContain(one.mark)
+    // The seat is a size of the json's, a little larger than a mark over the tick and no wider than the least room between two ticks.
+    expect(DATA.sizes.seat).toBeGreaterThan(DATA.sizes.mark)
+    expect(DATA.sizes.seat).toBeLessThan(RULES.timeline.tick)
   })
 })
 
@@ -391,6 +607,7 @@ describe('the bar\'s own sentences', () => {
     'journal.screen.bar.called': ['where'],
     'journal.screen.bar.note': [],
     'journal.screen.bar.clip': [],
+    'journal.screen.bar.told': [],
     'journal.screen.bar.item': ['what', 'where'],
     'journal.screen.bar.nth': ['n', 'what', 'where'],
     'journal.screen.bar.holds': ['what', 'where'],
@@ -402,7 +619,7 @@ describe('the bar\'s own sentences', () => {
     'journal.screen.bar.smaller': [],
   }
 
-  it('are twelve, written in all fourteen languages, the same keys in each', () => {
+  it('are thirteen, written in all fourteen languages, the same keys in each', () => {
     expect(Object.keys(fragment).sort()).toEqual([...LANGUAGES].sort())
     for (const language of LANGUAGES) {
       expect(Object.keys(fragment[language]!).filter(key => key.startsWith('journal.screen.bar.')).sort(), language).toEqual(Object.keys(BAR).sort())
@@ -420,7 +637,7 @@ describe('the bar\'s own sentences', () => {
 
   it('the English is the plan\'s own', () => {
     expect(Object.fromEntries(Object.keys(BAR).map(key => [key.slice('journal.screen.bar.'.length), fragment['en']![key]]))).toEqual({
-      called: 'Notes and clips: {where}', note: 'Note', clip: 'Clip', item: '{what}, {where}', nth: '{what} {n}, {where}',
+      called: 'Notes, clips and answers: {where}', note: 'Note', clip: 'Clip', told: 'Answer', item: '{what}, {where}', nth: '{what} {n}, {where}',
       holds: '{where}: {what}', back: 'Back to the cigar', plus: 'Add to this moment', add: 'Add to {where}',
       list: '{list}, {what}', larger: 'Larger', smaller: 'Smaller',
     })
@@ -435,8 +652,21 @@ describe('the bar\'s own sentences', () => {
     for (const said of Object.values(fragment['pt']!)) expect(/registro/i.test(said)).toBe(false)
   })
 
+  it('the row is named for all it holds, and the kind of what a point tells has a word of its own that claims no change', () => {
+    // (Found 2026-12-29: the row was still "Notes and clips" though it held what a point tells and could hold nothing else; and a line with no title was said by "Changed here", which is only true of an answer that differs from the one before.)
+    expect(RULES.said.barTold).toBe('journal.screen.bar.told')
+    expect(RULES.said.barTold).not.toBe(RULES.said.changedHere)
+    expect(screenBarKind(TOLD).said).toBe('barTold')
+    for (const language of LANGUAGES) {
+      const words = fragment[language]!
+      // The kind's word is one of the row's own name's: the row says it holds answers, in the word an item of it is said by.
+      expect(words['journal.screen.bar.called']!.toLowerCase(), language).toContain(words['journal.screen.bar.told']!.toLowerCase().slice(0, 4))
+      expect(new Set([words['journal.screen.bar.note'], words['journal.screen.bar.clip'], words['journal.screen.bar.told']]).size, language).toBe(3)
+    }
+  })
+
   it('every kind\'s word, and every other the bar asks for, is one the plan names', () => {
-    const named = ['barNote', 'barVoice', 'barVideo', 'barPicture', 'barClip', 'barCalled', 'barItem', 'barNth', 'barHolds', 'barBack', 'barPlus', 'barAdd', 'barList', 'barLarger', 'barSmaller']
+    const named = ['barNote', 'barVoice', 'barVideo', 'barPicture', 'barClip', 'barTold', 'barCalled', 'barItem', 'barNth', 'barHolds', 'barBack', 'barPlus', 'barAdd', 'barList', 'barLarger', 'barSmaller']
     for (const one of SCREEN_BAR_KINDS) expect(named, one.kind).toContain(one.said)
     // What the bar's own file asks for by a written word.
     const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'screen-bar.ts'), 'utf8')

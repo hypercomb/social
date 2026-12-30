@@ -66,7 +66,7 @@ describe('every size is rem or data', () => {
     const z = DATA.sizes
     for (const said of [
       `--hcs-bar-press:max(${z.least}px,min(${z.highCoarse}rem,${z.most}px))`, `--hcs-bar-glyph:${z.glyph}rem`, `--hcs-bar-thumb:${z.thumb}rem`,
-      `--hcs-bar-gap:${z.gap}rem`, `--hcs-bar-mark:${z.mark}rem`, `--hcs-bar-mark-gap:${z.markGap}rem`, `--hcs-bar-wide:${z.wide}rem`, `--hcs-bar-fade:${z.fade}rem`,
+      `--hcs-bar-gap:${z.gap}rem`, `--hcs-bar-mark:${z.mark}rem`, `--hcs-bar-mark-gap:${z.markGap}rem`, `--hcs-bar-wide:${z.wide}rem`, `--hcs-bar-fade:${z.fade}rem`, `--hcs-bar-seat:${z.seat}rem`,
     ]) expect(plain).toContain(said)
   })
 
@@ -215,8 +215,8 @@ describe('one row', () => {
 })
 
 describe('the marks a tick wears', () => {
-  it('every mark a kind names has its shape', () => {
-    const marks = [...new Set(Object.values(DATA.kinds).map(one => one.mark))]
+  it('every mark a kind or a thing names has its shape', () => {
+    const marks = [...new Set([...Object.values(DATA.kinds), ...Object.values(DATA.things)].map(one => one.mark))]
     expect(Object.keys(SCREEN_BAR_MARKS).sort()).toEqual([...marks].sort())
     for (const mark of marks) expect(plain).toContain(`${C}-rail-kinds>i[data-mark="${mark}"]{`)
   })
@@ -235,6 +235,31 @@ describe('the marks a tick wears', () => {
     expect(kinds).toContain('color:var(--hcs-plain)')
     expect(kinds).toContain('pointer-events:none')
     expect(plain).toContain(`:is([data-on]>${C}-rail-kinds,${C}-rail-kinds[data-on]){color:var(--hcs-gilt)}`)
+  })
+
+  it('what a point tells sits on the tick itself, where it crosses the rail\'s line: the same seat on every tick, larger than a mark over it', () => {
+    // (Found 2026-12-29: among the marks over the tick it widened every column and had no place of its own; and at 6 px, where one pixel is one pixel, a lozenge was read as a small dot.)
+    const seat = ruleOf(`${C}-rail-kinds[data-seat]`)
+    // In the middle of the tick, whatever the tick's height: by the tick's own half, and the seat's.
+    expect(seat).toBe('inset-block:calc(50% - var(--hcs-bar-seat)/2) auto')
+    expect(ruleOf(`${C}-rail-kinds[data-seat]>i`)).toBe('inline-size:var(--hcs-bar-seat);block-size:var(--hcs-bar-seat)')
+    // After every shape's own rule, so a shape that is wider over the tick is the seat's size on it.
+    expect(plain.indexOf(`${C}-rail-kinds[data-seat]>i{`)).toBeGreaterThan(Math.max(...Object.keys(SCREEN_BAR_MARKS).map(mark => plain.indexOf(`${C}-rail-kinds>i[data-mark="${mark}"]{`))))
+    expect(DATA.sizes.seat).toBeGreaterThan(DATA.sizes.mark)
+    // Every mark the json seats has a shape, and it is the mark of what a point tells.
+    for (const mark of DATA.seated) expect(Object.keys(SCREEN_BAR_MARKS), mark).toContain(mark)
+    expect(DATA.seated).toContain(DATA.kinds[DATA.tells.rows as keyof typeof DATA.kinds].mark)
+    // It is laid the same way wherever reading starts: nothing of it names a side.
+    for (const one of rules.filter(rule => rule.of.includes('[data-seat]'))) expect(one.says).not.toMatch(/inline-(start|end)/)
+  })
+})
+
+describe('what the reviewers found (2026-12-29)', () => {
+  it('the title of a thing with no picture of its own is read in the row: the row\'s own type, never under 1rem, never wider than a clip that plays, and "…" past that', () => {
+    const said = ruleOf(`${C}-bar-said`)
+    for (const one of ['flex:none', 'max-inline-size:var(--hcs-bar-wide)', 'overflow:hidden', 'text-overflow:ellipsis', 'white-space:nowrap']) expect(said, one).toContain(one)
+    expect(said).toMatch(/font:500 1rem\/1\.3 /)
+    expect(said).not.toMatch(/background|border|box-shadow/)
   })
 })
 
