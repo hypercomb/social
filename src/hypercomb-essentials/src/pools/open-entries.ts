@@ -156,8 +156,8 @@ export async function entryPoolName(address: string, by: string, until: number):
 }
 
 /** The three keys a pool may be named under in the leader's index. */
-export const entryIndexKeys = (pool: string): { open: string; closed: string; hidden: string } =>
-  ({ open: `entries:${pool}`, closed: `entries-closed:${pool}`, hidden: `entries-hidden:${pool}` })
+export const entryIndexKeys = (pool: string): { open: string; closed: string; hidden: string; ai: string } =>
+  ({ open: `entries:${pool}`, closed: `entries-closed:${pool}`, hidden: `entries-hidden:${pool}`, ai: `entries-ai:${pool}` })
 
 /** The pool an index key names, and how: '' for a key that is none of the three. */
 export const entryKeyOf = (key: string): { pool: string; as: 'open' | 'closed' | 'hidden' } | null => {

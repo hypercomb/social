@@ -29,7 +29,7 @@
 // each change is kept in the same place. Nothing here draws.
 
 import type {
-  PagesChoice, PagesDone, PagesEntries, PagesEntry, PagesIndex, PagesKept, PagesOther, PagesRead, PagesRoom, PagesSends, PagesThing,
+  PagesChoice, PagesDone, PagesFollowing, PagesEntries, PagesEntry, PagesIndex, PagesKept, PagesOther, PagesRead, PagesRoom, PagesSends, PagesThing,
   PagesWaiting, PagesWaitingEntry,
 } from '../revolucionstyle.com/decor/scene/pages/journal-pages.js'
 import type { WritingAid } from '../revolucionstyle.com/decor/scene/writing/writing-aids.js'
@@ -49,10 +49,11 @@ import {
   type CelebrationHive, type PageGone, type sharePages,
 } from './celebration-store.js'
 import {
-  publishWaitingPage, readCelebrationWaiting, setCelebrationWaiting, stopCelebrationPages, takeCelebrationPages, visitorPages,
+  letCelebrationAsk, publishWaitingPage, readCelebrationWaiting, setCelebrationWaiting, stopCelebrationPages, takeCelebrationPages, visitorPages,
   type CelebrationWaitingOne, type VisitorPage, type celebrationWaitingPlace,
 } from './celebration-waiting.js'
 import type { WaitingSender } from '../pools/waiting-send.js'
+import type { pagesReader } from '../revolucionstyle.com/decor/scene/pages/pages-hear.js'
 
 /** The thing that puts a picture on the page. It tells nothing in words. */
 export const PICTURE_THING = 'photograph'
@@ -84,10 +85,14 @@ export interface CelebrationRoomOptions {
   /** A picture chosen from the device; null where none was. */
   pick(): Promise<Blob | null>
   readonly waiting?: PagesWaiting<CelebrationWaitingEntry> | undefined
+  /** Whom the keeper follows, and who follows them; none for a visitor. */
+  readonly following?: PagesFollowing | undefined
   /** All entries opens on a list of them: given what a page is by its signature, it draws them. Absent, they are only swiped through. */
   list?(about: (sig: string) => ListedPage | null): PagesIndex
   /** The door a visitor's page is sent to. */
   readonly sender?: WaitingSender | undefined
+  /** What reads what is typed in the chat; null where nothing does. */
+  readonly reader?: ReturnType<typeof pagesReader> | undefined
   /** A keeper's way to share a page they wrote, and why nothing can be shared from here ('' where it can). */
   readonly share?: typeof sharePages | undefined
   cannot?(): string
@@ -351,6 +356,7 @@ export function celebrationRoom(o: CelebrationRoomOptions): CelebrationRoom {
       }
       return done.outcome
     },
+    link: () => o.sender!.link(),
   } : undefined)
 
   const choicesOf = (thing: EntryThing): PagesChoice[] => {
@@ -372,7 +378,12 @@ export function celebrationRoom(o: CelebrationRoomOptions): CelebrationRoom {
     entries,
     sends,
     lacks,
+    ...(o.reader ? {
+      hear: async (typed: string) => (await o.reader)?.read(typed, draft.words, things(), o.locale ?? 'en') ?? null,
+      hearsByLink: async () => !!(await o.reader)?.byLink,
+    } : {}),
     waiting: o.waiting,
+    following: o.following,
     ...(o.list ? { index: o.list(about) } : {}),
     settled: async () => { await turn },
     changed: () => { for (const tell of [...makers]) tell() },
@@ -493,7 +504,7 @@ export function celebrationWaiting(o: CelebrationWaitingOptions): PagesWaiting<C
     async read() {
       const now = await readCelebrationWaiting(o.place)
       return {
-        state: now.state, page: now.page, until: now.until, closed: now.closed,
+        state: now.state, page: now.page, link: now.link, ai: now.ai, until: now.until, closed: now.closed,
         entries: now.entries.map(one => ({
           title: entryTitle(one.said.page, o.types), when: one.said.page.when, words: entryWords(one.said.page, o.types), marks: null, one,
         })),
@@ -501,6 +512,7 @@ export function celebrationWaiting(o: CelebrationWaitingOptions): PagesWaiting<C
     },
     take: async () => done(await takeCelebrationPages(o.place, o.title)),
     stop: async () => done(await stopCelebrationPages(o.place)),
+    ai: async on => done(await letCelebrationAsk(o.place, on)),
     async publish(entry) {
       const cannot = o.cannot()
       if (cannot) return { ok: false, reason: cannot }

@@ -25,7 +25,7 @@
 
 import type { EntryRow } from '../../../pools/open-entries.js'
 import {
-  readWaitingList, setWaitingOne, stopWaiting, takeWaiting,
+  readWaitingList, setWaitingAi, setWaitingOne, stopWaiting, takeWaiting,
   type WaitingDone, type WaitingListRead, type WaitingOne, type WaitingOwnerPlace,
 } from '../../../pools/waiting-owner.js'
 import type { EntryCreateDeps } from '../entry/entry-create.js'
@@ -58,8 +58,11 @@ const placeOf = (journal: readonly string[]): WaitingOwnerPlace<JournalPostDocum
 /** What waits; the list as it stands. Never rejects. */
 export const readWaiting = (journal: readonly string[]): Promise<WaitingRead> => readWaitingList(placeOf(journal))
 
-/** Take entries from visitors, from now for 31 days. */
+/** Make the link people send entries by, good from now for 31 days. */
 export const takeEntries = (journal: readonly string[], title: string): Promise<DeskDone> => takeWaiting(placeOf(journal), title)
+
+/** Let that link open the host's AI chat, or no more. */
+export const letEntriesAsk = (journal: readonly string[], on: boolean): Promise<DeskDone> => setWaitingAi(placeOf(journal), on)
 
 /** Take no more. */
 export const stopEntries = (journal: readonly string[]): Promise<DeskDone> => stopWaiting(placeOf(journal))

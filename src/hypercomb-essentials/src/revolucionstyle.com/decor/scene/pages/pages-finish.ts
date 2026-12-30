@@ -10,6 +10,7 @@
 // Each leaf has its own end (`JournalPages`); where a leaf has none, the row
 // is not there. What is said over the button is where the page stands now.
 
+import { HIVE_APP_ORIGIN } from '../../../../sharing/hive-link.js'
 import type { PagesSends } from './journal-pages.js'
 import { PAGES_CLASS as C } from './pages-sheet.js'
 import { pagesWord as say } from './pages-words.js'
@@ -99,10 +100,22 @@ export function pageEnd(room: PageEndRoom): PageEnd {
     const line = endLine(standing ? say(`sent.${standing}`, { host }) : say('send.ready', { host }))
     if (standing === 'waiting' || standing === 'seen') {
       line.dataset['done'] = ''
-      node.replaceChildren(line, ...(room.another ? [endPress(say('start.new'), room.another)] : []))
+      const link = room.sends.link?.() ?? ''
+      node.replaceChildren(line, ...(room.another ? [endPress(say('start.new'), room.another)] : []), ...(link ? [endPress(say('keep'), () => keeps(host, link))] : []))
       return
     }
     node.replaceChildren(line, endPress(standing ? say('send.again') : say('send', { host }), () => ask(host), true))
+  }
+  /** The way from a guest to a host of their own: offered once the page is sent, never asked for. */
+  const keeps = (host: string, link: string): void => {
+    busy = true
+    const hive = document.createElement('a')
+    hive.className = `${C}-press`
+    hive.href = HIVE_APP_ORIGIN; hive.target = '_blank'; hive.rel = 'noopener noreferrer'
+    hive.textContent = say('keep.open')
+    hive.style.textDecoration = 'none'
+    node.replaceChildren(endLine(say('keep.hive', { host })), endLine(say('keep.host', { host })), hive,
+      linkPress(say('keep.copy'), say('waiting.invited'), link, host), endPress(say('send.back'), again))
   }
   const look = (): void => {
     if (busy) return
