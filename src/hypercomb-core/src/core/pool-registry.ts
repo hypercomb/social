@@ -302,14 +302,14 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   // all: replication has no fixed origin, so the set of machines willing to
   // serve is itself content. TRUTH POOL — "I know this host" is an act.
   'community:hosts',
-  // WHO FOLLOWS BACK — the hosts that answered an invite link with a domain
-  // that said it was theirs (essentials/pools/following.ts). One current
-  // document, the participant's own; it also keeps a removal, so it is truth.
-  'community:followers',
   // The NAMED GROUPS of those hosts — saved sets of domains the Publish window
   // opens as one (essentials/sharing/community-hosts.ts). One current catalog,
   // a participant's own edit: truth, never derived.
   'community:host-groups',
+  // WHO FOLLOWS BACK — the hosts that answered an invite link with a domain
+  // that said it was theirs (essentials/pools/following.ts). One current
+  // document, the participant's own; it also keeps a removal, so it is truth.
+  'community:followers',
   // YOUR SAFETY REQUIREMENTS — whose safety claims count for you, how many you
   // need, at which level (essentials/sharing/safety-requirements.ts;
   // documentation/community-safety-index.md, step 3). One current document, a
