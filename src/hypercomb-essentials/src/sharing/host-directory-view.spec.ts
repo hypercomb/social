@@ -770,7 +770,7 @@ describe('the host directory', () => {
     const start = MAIN.slice(MAIN.indexOf("window.addEventListener('hypercomb:start-install'"))
     expect(start.indexOf('await installFromHosts()')).toBeGreaterThan(-1)
     expect(start.indexOf('if (!nativeAvailable()) {')).toBeLessThan(start.indexOf('await upgradeFromBundled()'))
-    expect(INDICATOR).toMatch(/if \(payload\?\.source !== 'channel'\) return/)
+    expect(INDICATOR).toMatch(/if \(payload\?\.source !== 'channel' && payload\?\.source !== 'door'\) return/)
     expect(INDICATOR).not.toMatch(/'bundled'/)
     expect(UPGRADE).toMatch(/window\.ioc\.get\(INSTALL_IOC_KEY\)/)
     expect(UPGRADE).not.toMatch(/upgradeHypercomb/)
@@ -911,6 +911,16 @@ describe('the host directory', () => {
     const updateAll = VIEW.slice(VIEW.indexOf('async #updateAll()'), VIEW.indexOf('async #runningFiles('))
     expect(updateAll).toMatch(/const named = await this\.#namedRoot\(this\.#updateBase\(\)\)/)
     expect(updateAll.indexOf('this.#namedRoot(this.#updateBase())')).toBeLessThan(updateAll.indexOf('install.acquire('))
+  })
+
+  it('at a package door Update all takes what the door names, from the door — never the followed channel\'s root', () => {
+    // 2026-12-30: at messages.<zone> it installed `install:essentials`.
+    const named = VIEW.slice(VIEW.indexOf('async #namedRoot('), VIEW.indexOf('#tree(root: string'))
+    expect(named).toMatch(/if \(door\) return await doorPackageRoot\(door\) \?\? this\.#announced/)
+    expect(named.indexOf('doorPackageRoot(door)')).toBeLessThan(named.indexOf('attestPackage('))
+    const sources = VIEW.slice(VIEW.indexOf('#channelSources(): string[] {'), VIEW.indexOf('#follow(): InstallFollow'))
+    expect(sources).toMatch(/pageDoor\(\) \? \[location\.host\] : \[\]/)
+    expect(VIEW).toMatch(/p\.source === 'channel' \|\| p\.source === 'door'/)
   })
 
   it('a source shell measures an update from the revision its last take recorded', () => {

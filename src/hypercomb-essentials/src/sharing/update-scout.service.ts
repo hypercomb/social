@@ -214,7 +214,8 @@ export class UpdateScoutService {
   }
 }
 
-function pageDoor(): string | null {
+/** This page's origin when it is a package door, else null. */
+export function pageDoor(): string | null {
   try {
     const here = globalThis.location
     return here && packageDoorOf(here.hostname) ? here.origin : null
