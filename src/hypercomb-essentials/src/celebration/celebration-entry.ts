@@ -33,7 +33,18 @@ export const SIGNING_FIELD = 'signature'
 export interface EntryType {
   readonly template: CelebrationTemplate
   readonly ways: Readonly<Record<string, readonly string[]>>
+  /** What adding a page of this type is called, in the reader's language: the template's own description. */
+  readonly adds?: string
 }
+
+/** The types as the chat offers them: one line each, said as the template says it. */
+export const entryKinds = (types: readonly EntryType[]): { name: string; add: string; ways: string[]; things: string[] }[] =>
+  types.map(type => ({
+    name: type.template.meaning,
+    add: type.adds ?? type.template.description,
+    ways: [...new Set([type.template.description, type.template.view])],
+    things: type.template.order.filter(field => field !== SIGNING_FIELD).map(field => entryThingName(type.template.meaning, field)),
+  }))
 
 /** One thing a page can say. A `PagePart` by shape (pages-model.ts). */
 export interface EntryThing {

@@ -8301,6 +8301,8 @@
   "celebration.part.photograph": "사진",
   "celebration.template.life.memory.part.memory": "추억",
   "celebration.template.life.condolence.part.message": "메시지",
+  "celebration.template.life.memory.description": "추억 나누기",
+  "celebration.template.life.condolence.description": "가족에게 메시지 남기기",
   "celebration.template.life.memory.prompt.memory": "{name} 님과 함께한 순간 중 기억하고 싶은 것은 무엇인가요?",
   "celebration.template.life.memory.prompt.signature": "이 추억에 어떤 이름을 남기시겠어요?",
   "celebration.template.life.condolence.prompt.message": "가족에게 전하고 싶은 말씀은 무엇인가요?",

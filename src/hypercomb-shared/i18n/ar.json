@@ -8301,6 +8301,8 @@
   "celebration.part.photograph": "صورة",
   "celebration.template.life.memory.part.memory": "ذكرى",
   "celebration.template.life.condolence.part.message": "رسالة",
+  "celebration.template.life.memory.description": "شارك ذكرى",
+  "celebration.template.life.condolence.description": "اترك رسالة للعائلة",
   "celebration.template.life.memory.prompt.memory": "ما اللحظة التي جمعتك بـ {name} وتودّ أن تبقى في الذاكرة؟",
   "celebration.template.life.memory.prompt.signature": "كيف تودّ أن توقّع ذكراك؟",
   "celebration.template.life.condolence.prompt.message": "ما الذي تودّ أن تعرفه العائلة؟",

@@ -8298,6 +8298,8 @@
   "celebration.part.photograph": "写真",
   "celebration.template.life.memory.part.memory": "思い出",
   "celebration.template.life.condolence.part.message": "メッセージ",
+  "celebration.template.life.memory.description": "思い出を分かち合う",
+  "celebration.template.life.condolence.description": "ご家族にメッセージを残す",
   "celebration.template.life.memory.prompt.memory": "{name}さんとのひとときで、心に残しておきたい思い出は何ですか？",
   "celebration.template.life.memory.prompt.signature": "この思い出に、どのようなお名前を添えますか？",
   "celebration.template.life.condolence.prompt.message": "ご家族に伝えたいことは何ですか？",

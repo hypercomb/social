@@ -287,6 +287,21 @@ describe('what the chat can do (D-61)', () => {
     expect(lines()).toEqual(['Add a new journal entry', 'Carry on with \u201cRobusto One\u201d', 'Read my entries', 'Read everyone\u2019s entries', 'Use the app instead', 'List all options'])
   })
 
+  it('offers a line for each type of page the room\u2019s pools take, and asks of that type alone', async () => {
+    const kinds = () => [
+      { name: 'a:one', add: 'Share one', things: ['cigar'] },
+      { name: 'a:two', add: 'Leave two', ways: ['Twos'], things: ['strength'] },
+    ]
+    pages = new JournalPages(room({ kinds }))
+    await settle()
+    expect(lines().slice(0, 2)).toEqual(['Share one', 'Leave two'])
+    expect(line('Add a new journal entry'), 'the types stand for it').toBeUndefined()
+    await say('twos')
+    await settle()
+    expect(q('said')!.textContent).toContain('How strong was it?')
+    expect(q('said')!.textContent, 'what only the other type tells is not asked').not.toContain('Which cigar was it?')
+  })
+
   it('never offers entries of one\u2019s own where there are none to read', async () => {
     pages = new JournalPages(room({ entries: keeps(() => [own('empty', { open: true, title: '' })]) }))
     await settle()

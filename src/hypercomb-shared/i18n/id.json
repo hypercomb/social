@@ -8301,6 +8301,8 @@
   "celebration.part.photograph": "Foto",
   "celebration.template.life.memory.part.memory": "Kenangan",
   "celebration.template.life.condolence.part.message": "Pesan",
+  "celebration.template.life.memory.description": "Bagikan kenangan",
+  "celebration.template.life.condolence.description": "Tinggalkan pesan untuk keluarga",
   "celebration.template.life.memory.prompt.memory": "Momen apa bersama {name} yang ingin Anda kenang?",
   "celebration.template.life.memory.prompt.signature": "Bagaimana Anda ingin menuliskan nama Anda di bawah kenangan ini?",
   "celebration.template.life.condolence.prompt.message": "Apa yang ingin Anda sampaikan kepada keluarga?",

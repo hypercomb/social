@@ -8301,6 +8301,8 @@
   "celebration.part.photograph": "तस्वीर",
   "celebration.template.life.memory.part.memory": "स्मृति",
   "celebration.template.life.condolence.part.message": "संदेश",
+  "celebration.template.life.memory.description": "एक याद साझा करें",
+  "celebration.template.life.condolence.description": "परिवार के लिए संदेश छोड़ें",
   "celebration.template.life.memory.prompt.memory": "{name} के साथ का कौन सा पल आप याद रखना चाहेंगे?",
   "celebration.template.life.memory.prompt.signature": "अपनी याद के नीचे आप अपना नाम कैसे लिखना चाहेंगे?",
   "celebration.template.life.condolence.prompt.message": "आप परिवार को क्या बताना चाहेंगे?",

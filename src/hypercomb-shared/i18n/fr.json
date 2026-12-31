@@ -8301,6 +8301,8 @@
   "celebration.part.photograph": "Photographie",
   "celebration.template.life.memory.part.memory": "Souvenir",
   "celebration.template.life.condolence.part.message": "Message",
+  "celebration.template.life.memory.description": "Partager un souvenir",
+  "celebration.template.life.condolence.description": "Laisser un message à la famille",
   "celebration.template.life.memory.prompt.memory": "Quel moment passé avec {name} aimeriez-vous garder en mémoire ?",
   "celebration.template.life.memory.prompt.signature": "Comment souhaitez-vous signer votre souvenir ?",
   "celebration.template.life.condolence.prompt.message": "Que souhaitez-vous dire à la famille ?",

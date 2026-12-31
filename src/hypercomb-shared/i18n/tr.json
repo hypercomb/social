@@ -8301,6 +8301,8 @@
   "celebration.part.photograph": "Fotoğraf",
   "celebration.template.life.memory.part.memory": "Anı",
   "celebration.template.life.condolence.part.message": "Mesaj",
+  "celebration.template.life.memory.description": "Bir anı paylaş",
+  "celebration.template.life.condolence.description": "Aileye bir mesaj bırak",
   "celebration.template.life.memory.prompt.memory": "{name} ile yaşadığınız, hatırlamak istediğiniz bir an hangisi?",
   "celebration.template.life.memory.prompt.signature": "Anınızı nasıl imzalamak istersiniz?",
   "celebration.template.life.condolence.prompt.message": "Ailenin neyi bilmesini istersiniz?",

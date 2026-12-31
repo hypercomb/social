@@ -38,7 +38,7 @@ import {
   type CelebrationDocument, type CelebrationPage, type CelebrationTemplate,
 } from './celebration-document.js'
 import {
-  SIGNING_FIELD, entryChoose, entryOpening, entryRead, entryThings, entryTitle, entryWords,
+  SIGNING_FIELD, entryChoose, entryKinds, entryOpening, entryRead, entryThings, entryTitle, entryWords,
   type EntryThing, type EntryType,
 } from './celebration-entry.js'
 import type { ListedPage } from './celebration-list.js'
@@ -335,6 +335,8 @@ export function celebrationRoom(o: CelebrationRoomOptions): CelebrationRoom {
     ...(o.list ? { index: o.list(about) } : {}),
     settled: async () => { await turn },
     changed: () => { for (const tell of [...makers]) tell() },
+
+    kinds: () => entryKinds(o.types),
 
     things(): PagesThing[] {
       const list: PagesThing[] = things().map(thing => ({

@@ -8301,6 +8301,8 @@
   "celebration.part.photograph": "照片",
   "celebration.template.life.memory.part.memory": "回忆",
   "celebration.template.life.condolence.part.message": "留言",
+  "celebration.template.life.memory.description": "分享一段回忆",
+  "celebration.template.life.condolence.description": "给家人留言",
   "celebration.template.life.memory.prompt.memory": "你想记住与 {name} 共度的哪一刻？",
   "celebration.template.life.memory.prompt.signature": "你想如何为这段回忆署名？",
   "celebration.template.life.condolence.prompt.message": "你想让家人知道些什么？",

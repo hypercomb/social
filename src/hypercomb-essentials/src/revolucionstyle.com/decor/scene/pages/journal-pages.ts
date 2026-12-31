@@ -217,7 +217,25 @@ export interface PagesEntries<G = never> {
 }
 
 /** What the views need of the scene. */
+/**
+ * A type of page the room takes, as its own pool of meaning says it: the
+ * chat offers one line for each instead of its own "add a new entry", so an
+ * app laid on these pages needs no words of its own for it.
+ */
+export interface PagesKind {
+  /** The meaning its pages are members of. */
+  readonly name: string
+  /** What adding one is called: the type's own description. */
+  readonly add: string
+  /** Other ways the line may be typed. */
+  readonly ways?: readonly string[]
+  /** The things only a page of this type tells, by name. */
+  readonly things: readonly string[]
+}
+
 export interface PagesRoom {
+  /** The types of page there are to add, where the room has more to say of them than "a new entry". */
+  kinds?(): readonly PagesKind[]
   readonly host: HTMLElement
   /** The things in the room, once each, in its order. */
   things(): readonly PagesThing[]
@@ -1569,8 +1587,19 @@ export class JournalPages {
     /** Everything there is to do now; it opens on the first five of the common ones. */
     const can = (): PagesOption[] => {
       const blank = this.#blank(), { photo, own } = known(room.things())
+      const kinds = room.kinds?.() ?? []
+      /** Begin a page; of a type, what only the other types tell is not asked. */
+      const begin = (kind?: PagesKind) => (): void => {
+        void this.#begin().then(there => {
+          if (!there) return
+          if (kind) for (const other of kinds) for (const name of other.things) if (!kind.things.includes(name)) interview.passed.add(name)
+          ask()
+        })
+      }
       return [
-        act('new', say('start.new'), () => { void this.#begin().then(there => { if (there) ask() }) }, { ...common, main: true, ...ways('start.new.ways') }),
+        ...(kinds.length
+          ? kinds.map((kind, at) => act(`new:${kind.name}`, kind.add, begin(kind), { ...common, main: !at, ways: [...(kind.ways ?? [])] }))
+          : [act('new', say('start.new'), begin(), { ...common, main: true, ...ways('start.new.ways') })]),
         ...(blank ? [] : [act('on', say('start.on', { title: title() }), () => {
           // Asked about everything already: what was passed over is asked about again.
           if (!open().length) interview.passed.clear()
