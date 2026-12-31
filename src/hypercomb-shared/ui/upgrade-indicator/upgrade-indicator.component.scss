@@ -42,6 +42,19 @@
   &:disabled { cursor: default; }
 }
 
+// A door opens on an app whose last row is where you type, and the app covers
+// the controls bar the dock stands on: stand above that row, never on it. On a
+// phone the bar's own height already lifts the dock that far.
+.at-door {
+  margin-bottom: max(0px, calc(4.2rem - max(var(--hc-controls-bar-bottom, 0px), var(--hc-safe-bottom, 0px))));
+}
+
+// At a package door the sentence is only read; the button beside it takes it.
+.status-text {
+  padding: 0 0.5rem;
+  font: 650 0.72rem/1.3 var(--hc-ui-font, system-ui, sans-serif);
+}
+
 .upgrade-count {
   display: grid;
   place-items: center;
@@ -86,6 +99,18 @@
 
   &:hover:not(:disabled) { color: var(--hc-window-ink-loud); background: var(--hc-window-tint-strong); }
   &:disabled { opacity: 0.4; cursor: default; }
+}
+
+.upgrade-act.upgrade-take {
+  min-height: 1.9rem;
+  padding: 0.3rem 0.8rem;
+  color: var(--hc-window-on-accent);
+  background: var(--hc-window-accent);
+  font-size: 0.72rem;
+  text-transform: none;
+
+  &:hover:not(:disabled) { color: var(--hc-window-on-accent); background: var(--hc-window-accent); filter: brightness(1.08); }
+  &:focus-visible { outline: 1px solid var(--hc-window-accent); outline-offset: 2px; }
 }
 
 @media (max-width: 599px) {
