@@ -43,6 +43,7 @@ import { isBehaviorDormant, ENABLEMENT_CHANGED, isPublishedVisitorShell } from '
 import { DEFAULT_VIEW_DECORATION_KIND, normalizeViewToken } from './decoration-kind-index.js'
 import { defaultViewWithinAt } from './view-default.js'
 import { drawsAsGlyph } from './material-glyph.js'
+import { AwaitedFace } from './awaited-face.js'
 
 const SIG_RE = /^[0-9a-f]{64}$/
 /** Fallback glyph when a view forgets to declare a Material toggleIcon. */
@@ -139,6 +140,9 @@ export class ViewBee extends Worker {
    *  escaped out of. Null = armed. */
   #autoOpenedKey: string | null = null
 
+  /** The view this place names, while its module has still to load. */
+  readonly #awaited = new AwaitedFace(() => this.#schedule())
+
   /** The view the most recent arrival OPENED ('' = none, or the surface was
    *  the participant's own doing). This is what tells "a view the
    *  participant chose" apart from "the previous layer's arrival surface
@@ -193,6 +197,12 @@ export class ViewBee extends Worker {
       this.#schedule()
       void this.#enforceActiveViewEnabled()
     })
+
+    // A view a place is waiting for may register after the arrival.
+    window.ioc?.whenReady?.<VisualBeeRegistry>('@diamondcoreprocessor.com/VisualBeeRegistry', registry =>
+      registry.addEventListener('change', () => {
+        if (this.#awaited.view && registry.get(this.#awaited.view)) this.#schedule()
+      }))
 
     // Decoration hydration + live decoration mutations can change which
     // views are available — recompute on both. (When the build skill writes
@@ -608,6 +618,17 @@ export class ViewBee extends Worker {
     const now = (lineage?.explorerSegments?.() ?? []).map(s => String(s ?? '').trim()).filter(Boolean)
     if (now.join(SEGMENT_SEPARATOR) !== segments.join(SEGMENT_SEPARATOR)) return
     this.#emit(toggles)
+    // NOT LOADED YET is not "no such view": nothing is decided on the grid
+    // until the view this place names has registered (awaited-face.ts).
+    const key = segments.join(SEGMENT_SEPARATOR)
+    const free = vm.mode === DEFAULT_SURFACE && !this.#hexagonsOnce && !this.#behaviorsShowing
+      && !this.#holdOnce && !this.#holdAt.has(key)
+    if (defaultView && !views.some(v => v.view === defaultView)) {
+      const waiting = this.#awaited.holds(key, defaultView)
+      if (waiting && free && this.#autoOpenedKey !== key && layer !== null) return
+    } else if (this.#awaited.settles(key, defaultView) && free && this.#autoOpenedKey === key) {
+      this.#autoOpenedKey = null
+    }
     // WHOSE PIN opened it: the place's own mark (its part is pinned) or one
     // inherited from an ancestor (the website is pinned above it) — the
     // website view roots the site accordingly (site-view.drone).
