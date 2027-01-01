@@ -30,7 +30,6 @@ import { get } from '@hypercomb/core'
 import { liveOfferedReadIo, readOfferedPools, type OfferedReadIo } from '../pools/offered-pool.js'
 import type { PoolContribution } from '../pools/pool-contributions.js'
 import { contentZones } from '../pools/content-gather.js'
-import { addCommunityHost } from '../sharing/community-hosts.js'
 import { isPublishedVisitorShell } from '../sharing/behavior-enablement.js'
 import { zoneDoor } from '../sharing/zone-door.js'
 import {
@@ -132,11 +131,6 @@ export async function celebrationReadHosts(): Promise<string[]> {
   const door = celebrationDoor()
   if (door) return [door]
   try { return [...await contentZones()] } catch { return [] }
-}
-
-/** Begin following a host. Its zone, or '' when the text names none or it could not be kept. */
-export async function followCelebrationHost(typed: unknown): Promise<string> {
-  try { return await addCommunityHost(String(typed ?? '').trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/[/?#].*$/, '')) } catch { return '' }
 }
 
 /** One celebration as the hosts read offer it. */

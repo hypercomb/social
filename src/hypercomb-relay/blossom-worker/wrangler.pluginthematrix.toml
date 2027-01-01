@@ -226,6 +226,10 @@ service = "hypercomb-meet-open"
 binding = "MEET"
 service = "hypercomb-meet"
 
+# The safety model every AI ask by a link is judged by first (worker.js aiChat).
+[ai]
+binding = "AI"
+
 [vars]
 # MEETINGS ON A ZONE (jwize 2026-12-18: "set it up on jwize.com").
 # SESSION_ORIGIN names the one zone root that opens /session. SESSION_HOSTS
@@ -259,6 +263,11 @@ HOST_DOOR_ORIGIN = "https://hypercomb-host.pages.dev"
 # The participant shell a sandbox door (try-<label>.<zone>) proxies to for
 # everything that is not the package's own files (worker.js serveSandboxShell).
 SANDBOX_SHELL_ORIGIN = "https://hypercomb.io"
+# The shell messages.<zone> opens in (documentation/messages.md). A shell has to
+# know the name is a package door (core packageDoorOf), and the development site
+# is built from every merge, so it is the first that does. Take this line out
+# once hypercomb.io is built from a tree that knows it too.
+MESSAGES_SHELL_ORIGIN = "https://development.hypercomb.io"
 # ORIGIN HOSTS — a zone root reached by a ZONE ROUTE over its own proxied origin
 # record, whose site stays on that origin: the worker answers the writes, the
 # heap, the signed index, the machine JSON and every pool at its address but
@@ -318,6 +327,13 @@ AI_MODEL = "claude-haiku-4-5"
 AI_MAX_TOKENS = "1024"
 AI_DAILY_TOKENS = "100000"
 AI_WRITERS = ""
+# AI by a link (documentation/invite-links.md): "1" lets a publisher bound here
+# open this host's AI to whoever holds a link of theirs. Off until it is "1" and
+# ANTHROPIC_API_KEY is set. Tokens a day, reserved before each ask.
+AI_LINKS = "0"
+AI_VISITOR_DAILY_TOKENS = "40000"
+AI_LINK_DAILY_TOKENS = "200000"
+AI_LINKS_DAILY_TOKENS = "400000"
 # ── claiming a domain (documentation/domain-claim.md) ──
 # The account a claimed domain's zone is created in, and the script its routes
 # go to: the forwarder (wrangler.hosts.toml), never this worker, whose deploys

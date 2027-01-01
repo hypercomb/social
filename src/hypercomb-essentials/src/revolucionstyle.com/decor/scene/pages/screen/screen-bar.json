@@ -1,0 +1,132 @@
+{
+  "kinds": {
+    "note": {
+      "rank": 0,
+      "said": "barNote",
+      "mark": "dash",
+      "opens": "words",
+      "placed": true,
+      "starts": false,
+      "pictured": false,
+      "whole": false,
+      "glyph": "M4 6h12M4 10h12M4 14h7"
+    },
+    "voice": {
+      "rank": 1,
+      "said": "barVoice",
+      "mark": "dot",
+      "opens": "plays",
+      "placed": true,
+      "starts": false,
+      "pictured": false,
+      "whole": false,
+      "glyph": "M10 3a2 2 0 0 1 2 2v5a2 2 0 0 1-4 0V5a2 2 0 0 1 2-2zM5.5 10a4.5 4.5 0 0 0 9 0M10 14.5V17"
+    },
+    "video": {
+      "rank": 2,
+      "said": "barVideo",
+      "mark": "wedge",
+      "opens": "cover",
+      "placed": true,
+      "starts": true,
+      "pictured": false,
+      "whole": false,
+      "glyph": "M3 5h14v10H3zM8.5 7.75v4.5l4-2.25z"
+    },
+    "picture": {
+      "rank": 3,
+      "said": "barPicture",
+      "mark": "square",
+      "opens": "cover",
+      "placed": true,
+      "starts": false,
+      "pictured": true,
+      "whole": true,
+      "glyph": "M3 4.5h14v11H3zM3.5 13l3.5-3.5 3.5 3.5 2-2 4 4M13.5 7.75h.01"
+    },
+    "clip": {
+      "rank": 4,
+      "said": "barClip",
+      "mark": "dot",
+      "opens": "cover",
+      "placed": true,
+      "starts": false,
+      "pictured": false,
+      "whole": false,
+      "glyph": "M10 3.5a6.5 6.5 0 0 0 0 13a6.5 6.5 0 0 0 0-13zM10 10h.01"
+    },
+    "told": {
+      "rank": 5,
+      "said": "barTold",
+      "mark": "lozenge",
+      "opens": "words",
+      "placed": true,
+      "starts": false,
+      "pictured": false,
+      "whole": false,
+      "glyph": "M10 3.5l6.5 6.5-6.5 6.5-6.5-6.5z"
+    }
+  },
+  "unread": "clip",
+  "tells": {
+    "words": "note",
+    "pictures": "picture",
+    "clips": {
+      "voice": "voice",
+      "video": "video",
+      "picture": "picture"
+    },
+    "rows": "told"
+  },
+  "things": {
+    "burn": {
+      "rank": 0,
+      "mark": "lozenge",
+      "glyph": "M9 2.5C12.5 5 15.5 8 15.5 12A5.5 5.5 0 0 1 4.5 12C4.5 9.8 5.6 8 7 6.8C7 8.4 7.8 9.4 9 9.4C10.4 9.4 10.6 7.6 10 6C9.6 4.8 9 3.8 9 2.5Z"
+    },
+    "draw": {
+      "rank": 1,
+      "mark": "lozenge",
+      "glyph": "M8.2 17.1C5.6 14.3 11.3 12.2 9 9.1C7.1 6.8 10.8 4.9 9.7 2.9M12.3 17.1C10.8 15.1 14.4 13.3 12.9 10.4"
+    },
+    "strength": {
+      "rank": 2,
+      "mark": "lozenge",
+      "glyph": "M5 16v-4M10 16V8.5M15 16V4.5"
+    },
+    "flavour": {
+      "rank": 3,
+      "mark": "lozenge",
+      "glyph": "M10 3.5a6.5 6.5 0 0 0 0 13a6.5 6.5 0 0 0 0-13zM10 3.5v13M4.4 6.75l11.2 6.5M4.4 13.25l11.2-6.5"
+    }
+  },
+  "seated": ["lozenge"],
+  "takes": ["note", "voice", "video", "picture"],
+  "stays": ["playing", "getting"],
+  "widens": ["playing", "getting", "paused"],
+  "sights": ["playing", "getting", "paused", "off"],
+  "edge": 0.0001,
+  "glyphs": {
+    "back": "M4 4l12 12M16 4L4 16",
+    "larger": "M12 4h4v4M16 4l-5 5M8 16H4v-4M4 16l5-5",
+    "smaller": "M15 9h-4V5M11 9l5-5M5 11h4v4M9 11l-5 5"
+  },
+  "sizes": {
+    "high": 2.5,
+    "highCoarse": 2.75,
+    "least": 44,
+    "most": 56,
+    "glyph": 1.25,
+    "thumb": 3,
+    "gap": 0.75,
+    "mark": 0.375,
+    "markGap": 0.0625,
+    "seat": 0.5,
+    "noteMost": 60,
+    "wide": 6,
+    "fade": 1.5,
+    "said": 40,
+    "beside": 0.5,
+    "besideGap": 1
+  }
+}

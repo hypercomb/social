@@ -8,13 +8,18 @@
 // what its own words are (`WaitingKind`).
 //
 // The list itself is an open entry pool (pools/open-entries.ts), whose code is
-// normally handed to people one at a time. Here every visitor may post, so
-// the owner's signed index names the code in the open, under a root key of
-// the feature's own:
+// handed to people in a link. Whoever holds the link may post, and nobody
+// else (documentation/invite-links.md). The owner's signed index names the
+// list under a root key of the feature's own, with the code closed to the
+// owner's devices, so that each of them can read the list and give the link:
 //
-//   { "<kind.desk>": 1, record, nonce, sealTo: [<key>, ...] }
+//   { "<kind.desk>": 1, record, sealed: [<NIP-44 payload>, ...], sealTo: [<key>, ...] }
 //
-// Anyone can then list the pool, so nothing readable may lie in it. A member
+// `sealed` is the code once for each key of `sealTo`, by the first of them. A
+// list from before there were links says its code in the open, as `nonce`, and
+// is still read: every visitor may post to it until it ends.
+//
+// Whoever has the link can list the pool, so nothing readable may lie in it. A member
 // carries neutral words in its public name and title, and as its content:
 //
 //   { "<kind.meaning>": 1, to: [<NIP-44 payload>, ...], body: <base64> }
@@ -46,27 +51,44 @@ export const WAITING_DESK_KEYS = 3
 export interface WaitingDesk {
   /** The pool's opening record, by signature. */
   readonly record: string
-  /** With the record, the pool's address. */
+  /** With the record, the pool's address; '' where only the link says it. */
   readonly nonce: string
   readonly sealTo: readonly string[]
+  /** The nonce, closed to each of `sealTo` in its order, by the first of them. */
+  readonly sealed?: readonly string[]
 }
 
 const NONCE = /^[0-9a-f]{32}$/
+/** A NIP-44 payload of something as short as a nonce. */
+const SEALED = /^[A-Za-z0-9+/=]{40,200}$/
 const utf8 = new TextEncoder()
 const exact = (bytes: Uint8Array): ArrayBuffer => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
 
 export const waitingDeskBytes = (kind: WaitingKind, desk: WaitingDesk): Uint8Array =>
-  utf8.encode(JSON.stringify({ [kind.desk]: 1, record: desk.record, nonce: desk.nonce, sealTo: desk.sealTo }))
+  utf8.encode(JSON.stringify({ [kind.desk]: 1, record: desk.record, ...(desk.sealed ? { sealed: desk.sealed } : { nonce: desk.nonce }), sealTo: desk.sealTo }))
 
 export async function parseWaitingDesk(kind: WaitingKind, bytes: Uint8Array | null, sig: string): Promise<WaitingDesk | null> {
   try {
     if (!bytes || bytes.byteLength > WAITING_DESK_BYTES || await SignatureService.sign(exact(bytes)) !== sig) return null
     const doc = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown> | null
-    const { record, nonce, sealTo } = doc ?? {}
-    if (doc?.[kind.desk] !== 1 || !isSignature(record) || typeof nonce !== 'string' || !NONCE.test(nonce)) return null
+    const { record, nonce, sealed, sealTo } = doc ?? {}
+    if (doc?.[kind.desk] !== 1 || !isSignature(record)) return null
     if (!Array.isArray(sealTo) || !sealTo.length || sealTo.length > WAITING_DESK_KEYS || !sealTo.every(key => isSignature(key))) return null
-    return { record, nonce, sealTo: sealTo as string[] }
+    if (sealed !== undefined) {
+      const good = nonce === undefined && Array.isArray(sealed) && sealed.length === sealTo.length && sealed.every(one => typeof one === 'string' && SEALED.test(one))
+      return good ? { record, nonce: '', sealTo: sealTo as string[], sealed: sealed as string[] } : null
+    }
+    return typeof nonce === 'string' && NONCE.test(nonce) ? { record, nonce, sealTo: sealTo as string[] } : null
   } catch { return null }
+}
+
+/** The nonce a desk closes, opened by the device whose key is `own`; '' where it is not one of the desk's. */
+export async function openDeskNonce(desk: WaitingDesk, own: string, decrypt: (peer: string, payload: string) => Promise<string | null>): Promise<string> {
+  try {
+    const mine = desk.sealed?.[desk.sealTo.indexOf(own)]
+    const nonce = mine ? await decrypt(desk.sealTo[0]!, mine) : ''
+    return nonce && NONCE.test(nonce) ? nonce : ''
+  } catch { return '' }
 }
 
 const to64 = (bytes: Uint8Array): string => btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''))

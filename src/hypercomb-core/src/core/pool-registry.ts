@@ -306,6 +306,10 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   // opens as one (essentials/sharing/community-hosts.ts). One current catalog,
   // a participant's own edit: truth, never derived.
   'community:host-groups',
+  // WHO FOLLOWS BACK — the hosts that answered an invite link with a domain
+  // that said it was theirs (essentials/pools/following.ts). One current
+  // document, the participant's own; it also keeps a removal, so it is truth.
+  'community:followers',
   // YOUR SAFETY REQUIREMENTS — whose safety claims count for you, how many you
   // need, at which level (essentials/sharing/safety-requirements.ts;
   // documentation/community-safety-index.md, step 3). One current document, a
@@ -833,12 +837,14 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   //                    template the same word, with the same fields: one
   //                    table, two ways in.
   //   life:condolence  A MESSAGE FOR THE FAMILY. The same.
+  //   life:listing     A CELEBRATION KEPT ON A HOST OF ITS OWN, as a network of
+  //                    them lists it: a name, a few words and its address.
   //   celebration:waiting  A PAGE ON ITS WAY TO A KEEPER: what an open entry
   //                    pool's record says its members are, closed so that only
   //                    the keeper whose page it was sent through reads them
   //                    (essentials pools/waiting-seal.ts). Never a page pool,
   //                    so nothing that reads pages draws one.
-  // No directory of this hive holds any of the four: a page is a tile's own
+  // No directory of this hive holds any of the five: a page is a tile's own
   // content, offered from its keeper's host. The words are taken so that the
   // address is one spelling everywhere, and so no tile's molecule may be it.
   // `life` and `celebration` are new scopes; with no directory behind them, a
@@ -846,7 +852,17 @@ export const SCOPED_POOL_MEANINGS: readonly string[] = Object.freeze([
   'life:celebration',
   'life:memory',
   'life:condolence',
+  'life:listing',
   'celebration:waiting',
+  // PRIVATE MESSAGES (documentation/messages.md, essentials messages/):
+  //   message:card     WHO TAKES MESSAGES: a name and the keys of the devices
+  //                    that open what is written to them, offered from each
+  //                    person's own host. No directory of this hive holds it.
+  //   message:kept     THIS DEVICE'S PLACE: which lists were read and what was
+  //                    seen last. Signatures and times, never a word, a
+  //                    secret or a name. One current document, never offered.
+  'message:card',
+  'message:kept',
   // THE STATIC ANATOMY'S LINEAGE BAG — the protocol + doctrine text every
   // model outside the machine is sent first (documentation/anatomy-context-
   // need.md §2). 8-digit `{ layerSig, at }` markers, the history service's

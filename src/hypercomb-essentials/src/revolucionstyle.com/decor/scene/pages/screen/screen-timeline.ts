@@ -139,6 +139,25 @@ export function railDrawn(ticks: readonly RailTick[], width: number, least: numb
   })
 }
 
+/**
+ * The points each drawn mark stands for, in the order of `drawn`: its own,
+ * and those of every mark left out after it for want of room (`railDrawn`).
+ * A mark left out is still a stop, and what is kept there is shown on the
+ * tick drawn before it, which is the one that took its room.
+ */
+export function railHeld(ticks: readonly RailTick[], drawn: readonly RailTick[]): string[][] {
+  const out = drawn.map(one => [...one.ids])
+  const nth = new Map(drawn.map((one, at) => [one, at] as const))
+  let last = -1
+  for (const tick of ticks) {
+    const at = nth.get(tick)
+    if (at !== undefined) { if (!tick.stretch) last = at; continue }
+    const stands = out[last]
+    if (stands) for (const id of tick.ids) if (!stands.includes(id)) stands.push(id)
+  }
+  return out
+}
+
 /** A place let go: on the nearest stop where one is within the snap, else where it is. */
 export function railSnap(t: number, stops: readonly number[], within: number = TIMELINE_SNAP): number {
   const at = unit(t)

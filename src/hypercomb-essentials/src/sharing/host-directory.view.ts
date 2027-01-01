@@ -69,7 +69,7 @@ import { publisherKeyHex } from './key-list.client.js'
 import { hostOnlineBlock } from './host-online.js'
 import { trustCode, trustedCodeDomains } from './code-trust.js'
 import { attestPackage, readWitnessed } from './package-attestation.js'
-import { readInstallFollow, type InstallFollow } from './update-scout.service.js'
+import { doorPackageRoot, pageDoor, readInstallFollow, type InstallFollow } from './update-scout.service.js'
 import { PACKAGE_SWITCH_IOC_KEY, PackageSwitch, offAbove, switchRefusal, wayBackBeneath } from './package-switch.js'
 
 export const HOST_DIRECTORY_SURFACE = 'hc-host-directory'
@@ -1202,7 +1202,7 @@ export class HostDirectoryElement extends HTMLElement {
       }),
       EffectBus.on<{ available?: boolean; packageSig?: unknown; source?: unknown }>('update:available', (p) => {
         const sig = String(p?.packageSig ?? '').toLowerCase()
-        if (p?.available && p.source === 'channel' && SIG_RE.test(sig) && sig !== port()?.install.installedSig()) this.#announced = sig
+        if (p?.available && (p.source === 'channel' || p.source === 'door') && SIG_RE.test(sig) && sig !== port()?.install.installedSig()) this.#announced = sig
         if (this.#panel) void this.#read()
       }),
       EffectBus.on<{ zone?: unknown; rows?: CreationRow[]; answered?: boolean }>('hosts:creations:render', (p) => {
@@ -4265,7 +4265,7 @@ export class HostDirectoryElement extends HTMLElement {
    *  (module commit) is uploaded to the host its signed pointer lives on,
    *  which the participant need not carry. */
   #channelSources(): string[] {
-    return [...new Set([...this.#zones, ...(this.#follow()?.hosts ?? []).map(zoneOf)].filter(Boolean))]
+    return [...new Set([...(pageDoor() ? [location.host] : []), ...this.#zones, ...(this.#follow()?.hosts ?? []).map(zoneOf)].filter(Boolean))]
   }
 
   /** Whom builds follow here — the update scout's record. */
@@ -4439,6 +4439,12 @@ export class HostDirectoryElement extends HTMLElement {
   }
 
   async #namedRoot(installedSig: string | null): Promise<string> {
+    // A PACKAGE DOOR FOLLOWS ITS DOOR (update-scout.service.ts): the root its
+    // host signed for it, never the followed channel's. Update all at
+    // messages.<zone> used to take `install:essentials` (2026-12-30). A door
+    // that does not answer leaves what it announced, else nothing.
+    const door = pageDoor()
+    if (door) return await doorPackageRoot(door) ?? this.#announced
     if (!installedSig) {
       const announced = this.#announced
       if (!SIG_RE.test(announced)) return announced

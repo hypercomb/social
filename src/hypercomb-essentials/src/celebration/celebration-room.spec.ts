@@ -15,7 +15,6 @@ const MEMORY = 'Tom\nMemory: She taught me to row.'
 let hive: FakeHive
 let doc: CelebrationDocument
 let types: EntryType[]
-let lacking: string[][]
 
 beforeEach(async () => {
   hive = fakeHive()
@@ -27,14 +26,12 @@ beforeEach(async () => {
     { template: kind.templates[0]!.template, ways: { memory: ['Memory'] } },
     { template: kind.templates[1]!.template, ways: { message: ['Message'] } },
   ]
-  lacking = []
 })
 
 const room = (over: Partial<CelebrationRoomOptions> = {}): CelebrationRoom => celebrationRoom({
   host: document.createElement('div'), route: ROUTE, celebration: doc, types, reads: false, writes: true, hive,
   called: (thing: EntryThing | typeof PICTURE_THING) => thing === PICTURE_THING ? 'Photograph' : thing.field === SIGNING_FIELD ? 'From' : thing.field === 'memory' ? 'Memory' : 'Message',
   shared: async () => [], ownHost: async () => '', fetched: async () => null, edit: () => undefined, pick: async () => null,
-  lacking: fields => { lacking.push([...fields]) },
   ...over,
 })
 
@@ -47,7 +44,7 @@ describe('a keeper\'s page', () => {
     at.write('Tom')
     await at.settled()
     expect(tiles()).toEqual([])
-    expect(lacking.at(-1)).toEqual(['memory'])
+    expect(at.lacks!()).toEqual(['life:memory/memory'])
 
     const made = vi.fn()
     at.entries.made!(made)
@@ -55,7 +52,7 @@ describe('a keeper\'s page', () => {
     await at.settled()
     expect(tiles()).toHaveLength(1)
     expect(made).toHaveBeenCalledTimes(1)
-    expect(lacking.at(-1)).toEqual([])
+    expect(at.lacks!()).toEqual([])
     const first = slotOf(tiles()[0]!)
 
     at.write(`${MEMORY}\n\nWe laughed all summer.`)
@@ -77,7 +74,7 @@ describe('a keeper\'s page', () => {
     at.write('Memory: She taught me to row.')
     await at.settled()
     expect(slotOf(tiles()[0]!)).toBe(kept)
-    expect(lacking.at(-1)).toEqual([SIGNING_FIELD])
+    expect(at.lacks!()).toEqual([SIGNING_FIELD])
   })
 
   it('begins a new page beside the one before, and opens one again as its words', async () => {
@@ -118,7 +115,20 @@ describe('a keeper\'s page', () => {
     const at = room({ edit })
     at.write('Tom')
     at.open('life:memory/memory')
-    expect(edit).toHaveBeenCalledWith('Tom\nMemory: ')
+    expect(edit).toHaveBeenCalledWith('Tom\nMemory: ', 'Tom\nMemory: '.length)
+  })
+
+  it('puts the pen where a name goes, never at the end of the memory', () => {
+    const edit = vi.fn()
+    const at = room({ edit })
+    at.write('Memory: Her plum cake.')
+    at.open(SIGNING_FIELD)
+    expect(edit).toHaveBeenLastCalledWith('\nMemory: Her plum cake.', 0)
+    at.write('Tom\nMemory: Her plum cake.\nAnd her laugh.')
+    at.open(SIGNING_FIELD)
+    expect(edit).toHaveBeenLastCalledWith('Tom\nMemory: Her plum cake.\nAnd her laugh.', 3)
+    at.open('life:memory/memory')
+    expect(edit).toHaveBeenLastCalledWith('Tom\nMemory: Her plum cake.\nAnd her laugh.', 'Tom\nMemory: Her plum cake.\nAnd her laugh.'.length)
   })
 
   it('opens on the page its own tile asked for', async () => {
@@ -156,6 +166,8 @@ describe('a visitor\'s page', () => {
     return {
       sent,
       takes: async () => 'https://ada.example',
+      asks: async () => null,
+      link: () => '',
       standing: async (was, sig) => !was ? null : sent.at(-1) === sig ? 'waiting' : 'changed',
       send: async make => {
         const made = await make()
@@ -167,6 +179,18 @@ describe('a visitor\'s page', () => {
       forget: () => undefined,
     }
   }
+
+  it('has what they type read only where something reads it, and says when that is the host', async () => {
+    expect(room({ reads: true, sender: sender() }).hear).toBeUndefined()
+    const read = vi.fn(async () => null)
+    const at = room({ reads: true, sender: sender(), locale: 'fr', reader: Promise.resolve({ by: () => '', read, byLink: true }) })
+    at.write(MEMORY)
+    await at.hear!('She sang.', [], '', 'What do you remember?')
+    expect(read).toHaveBeenCalledExactlyOnceWith('She sang.', MEMORY, expect.any(Array), [], 'What do you remember?', 'fr')
+    expect(await at.reads!()).toBe('')
+    expect(await at.hearsByLink!()).toBe(true)
+    expect(await room({ reads: true, reader: Promise.resolve(null) }).hear!('She sang.', [], '', '')).toBeNull()
+  })
 
   it('is kept on their device, is words alone, and is sent to the door\'s keeper', async () => {
     const door = sender()
@@ -193,5 +217,38 @@ describe('a visitor\'s page', () => {
     expect(at.words()).toBe('')
     expect(await at.entries.restore(gone!)).toBe(true)
     expect(await at.entries.list()).toMatchObject([{ title: 'Tom', open: false }])
+  })
+})
+
+describe('finishing a page', () => {
+  it('a keeper shares the page just written, by itself', async () => {
+    const share = vi.fn(async (_routes: readonly (readonly string[])[]) => ({ ok: true as const, host: 'tom.example' }))
+    const at = room({ share, cannot: () => '', ownHost: async () => 'tom.example' })
+    expect(await at.sends!.at(), 'nothing is written').toBeNull()
+    at.write('Tom')
+    expect(await at.sends!.at(), 'it is not a page yet').toBeNull()
+    expect(at.lacks!()).toEqual(['life:memory/memory'])
+    at.write(MEMORY)
+    expect(at.lacks!()).toEqual([])
+    expect(await at.sends!.at()).toEqual({ host: 'tom.example', standing: null })
+    expect(await at.sends!.send()).toBe('sent')
+    expect(share.mock.calls[0]![0].map(route => route.join('/'))).toEqual(tiles())
+  })
+
+  it('where nothing can be shared from here, says so and shares nothing', async () => {
+    const share = vi.fn(async () => ({ ok: true as const, host: '' }))
+    const at = room({ share, cannot: () => 'Name your home domain first.' })
+    at.write(MEMORY)
+    expect(await at.sends!.send()).toBe('closed')
+    expect(share).not.toHaveBeenCalled()
+  })
+
+  it('a visitor who takes a needed part off again is not offered the page as it was before', async () => {
+    const at = room({ reads: true, sender: { takes: async () => 'https://ada.example', standing: async () => null } as never })
+    at.write(MEMORY)
+    expect(await at.sends!.at()).toEqual({ host: 'ada.example', standing: null })
+    at.write('Memory: She taught me to row.')
+    expect(await at.sends!.at()).toBeNull()
+    expect(at.lacks!()).toEqual([SIGNING_FIELD])
   })
 })

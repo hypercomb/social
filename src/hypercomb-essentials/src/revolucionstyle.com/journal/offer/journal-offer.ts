@@ -74,6 +74,14 @@
 // offered-pool.ts), and one that does not go stops nothing. Sharing with a
 // room carries the closure only: the record and the still, never the media.
 //
+// A PICTURE AT A MOMENT GOES WHERE PICTURES GO (D-63). A clip whose record
+// says it is a picture has its media in the row's closure, beside its record
+// and its small copy, exactly as an entry's photo is: a room share carries
+// it, and it is never among the media sent after the row, so nothing ever
+// counts it as left behind. That holds only where this device holds it whole
+// and it is no larger than a publish carries; otherwise it is a clip like any
+// other, and is said to stay.
+//
 // WHAT CANNOT GO IS SAID (`staysOf`). Media this device does not hold whole
 // (an entry opened on another device: media is never backed up before a
 // publish) or that is larger than a publish carries (an entry brought from a
@@ -93,7 +101,7 @@
 import { SignatureService, isSignature } from '@hypercomb/core'
 import type { PoolContribution } from '../../../pools/pool-contributions.js'
 import { mapBounded } from '../../../sharing/bounded-fetch.js'
-import { CLIP_RECORD_LIMITS, parseClipRecord } from '../clips/clip-record.js'
+import { CLIP_RECORD_LIMITS, isPictureClip, parseClipRecord } from '../clips/clip-record.js'
 import { heldQuietly, heldQuietlySize, type QuietStore } from '../clips/clip-store.js'
 import { clipsLeftSaid, clipsStayedSaid } from '../clips/clip-words.js'
 import CLIP_LIMITS from '../clips/clips.json'
@@ -156,7 +164,7 @@ export interface ListedJournalRow {
   readonly row: JournalRow
 }
 
-/** A video or voice note an entry names: its record, the media the record names, and how long that is in bytes. */
+/** A clip an entry names whose media goes after the row (a video, a voice note, a picture that cannot go with it): its record, the media the record names, and how long that is in bytes. */
 export interface JournalRowClip {
   readonly clip: string
   readonly media: string
@@ -192,7 +200,9 @@ export type JournalRowOfTile =
     /**
      * The videos and voice notes the entry names whose records this device
      * holds. Their records are in `closure`; their media is not, and goes
-     * after the row (`extrasOf`). Absent when it names none.
+     * after the row (`extrasOf`). A picture is not among them where its media
+     * is in `closure`; it is where its media cannot go from here. Absent
+     * when it names none.
      */
     readonly clips?: readonly JournalRowClip[]
     /** The row the home host already lists, offered again as it is: a newer version of the journal wrote the entry, and this build cannot read it. */
@@ -389,20 +399,29 @@ async function carriedOver(route: readonly string[], document: Uint8Array, deps:
     : { ok: false }
 }
 
-/** The videos and voice notes among `held` records: each record read, with a video's still where this device holds it. The media is not read. Told to nobody. */
-async function clipsOf(journal: Journal, held: readonly string[], deps: JournalOfferDeps): Promise<{ clips: JournalRowClip[]; stills: string[] }> {
+/**
+ * The clips among `held` records, each record read. `clips`: those whose
+ * media goes after the row. `goesWith`: what goes WITH the row beside the
+ * records, each once: a video's still, a picture's small copy, and a
+ * picture's media where this device holds it whole and a publish carries it.
+ * No media is read, only measured. Told to nobody.
+ */
+async function clipsOf(journal: Journal, held: readonly string[], deps: JournalOfferDeps): Promise<{ clips: JournalRowClip[]; goesWith: string[] }> {
   const clips: JournalRowClip[] = []
-  const stills: string[] = []
+  const goesWith: string[] = []
+  const carry = (sig: string): void => { if (!goesWith.includes(sig) && !held.includes(sig)) goesWith.push(sig) }
   for (const clip of journalClips(journal)) {
     if (!held.includes(clip)) continue
     const bytes = await clipPartBytes(deps, clip, CLIP_RECORD_LIMITS.recordBytes)
     const read = bytes ? await parseClipRecord(bytes, clip) : null
     if (!read?.ok) continue
-    clips.push({ clip, media: read.record.media, bytes: read.record.bytes })
-    const still = read.record.still
-    if (still && !stills.includes(still) && !held.includes(still) && await clipPartSize(deps, still) !== null) stills.push(still)
+    const { media, bytes: size, still } = read.record
+    // A picture goes where pictures go: in the closure. One not held here whole, or too large, stays a clip and is said to stay.
+    if (isPictureClip(read.record) && size <= MEDIA_MAX_BYTES && await clipPartSize(deps, media) === size) carry(media)
+    else clips.push({ clip, media, bytes: size })
+    if (still && await clipPartSize(deps, still) !== null) carry(still)
   }
-  return { clips, stills }
+  return { clips, goesWith }
 }
 
 // ── the row a tile offers ───────────────────────────────────────────────────
@@ -435,9 +454,9 @@ export async function journalRowOfTile(route: readonly string[], deps: JournalOf
     const here = async (sig: string): Promise<boolean> => recorded.has(sig) ? await clipPartSize(deps, sig) !== null : !!(await localBlob(deps, sig))
     const held = (await mapBounded(pieces, PIECES_AT_ONCE, async sig => (await here(sig)) ? sig : ''))
       .filter((sig): sig is string => !!sig)
-    // A clip's record is among the pieces; a video's still goes with it. Its media goes after the row.
-    const { clips, stills } = journal.clips ? await clipsOf(journal, held, deps) : { clips: [], stills: [] }
-    const closure = Object.freeze([read.sig, ...held, ...stills])
+    // A clip's record is among the pieces; a video's still goes with it, and a picture's small copy and media. Other media goes after the row.
+    const { clips, goesWith } = journal.clips ? await clipsOf(journal, held, deps) : { clips: [], goesWith: [] }
+    const closure = Object.freeze([read.sig, ...held, ...goesWith])
     const withClips = clips.length ? { clips: Object.freeze(clips) } : {}
 
     // A brought entry still as it came offers its maker's row.
@@ -525,7 +544,7 @@ export function journalEntryContribution(deps: JournalOfferDeps = {}): PoolContr
       }
       return [...closure]
     },
-    // The media of the members' videos and voice notes, where this device holds it whole and a publish may send it.
+    // The media of the members' videos and voice notes (and of a picture that is not in the closure), where this device holds it whole and a publish may send it.
     extrasOf: async members => (await mediaOf(members)).goes,
     // The media that cannot go from here: larger than a publish carries, or not held here whole. Said, never passed over.
     staysOf: async members => (await mediaOf(members)).stays,

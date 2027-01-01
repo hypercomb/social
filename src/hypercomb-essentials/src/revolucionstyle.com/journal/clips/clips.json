@@ -3,5 +3,6 @@
   "device": { "bytes": 104857600 },
   "video": { "seconds": 30 },
   "voice": { "seconds": 120 },
+  "picture": { "edge": 2048, "still": { "edge": 480, "ownBytes": 1048576 }, "dropped": { "bytes": 33554432 } },
   "recording": { "stopBytes": 7864320, "height": 720, "videoBitsPerSecond": 1200000, "audioBitsPerSecond": 64000 }
 }

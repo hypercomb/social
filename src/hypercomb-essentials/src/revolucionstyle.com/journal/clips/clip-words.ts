@@ -24,8 +24,8 @@ export const CLIP_WORDS_ENGLISH = Object.freeze({
   'journal.entries.newer': 'This one needs a newer version of the journal.',
   'journal.offer.left.one': 'A video or voice note did not go with it. Publish again to send it.',
   'journal.offer.left.other': '{count} videos or voice notes did not go with them. Publish again to send them.',
-  'journal.offer.stayed.one': 'A video or voice note stayed behind: it is too large to publish, or it is not on this device.',
-  'journal.offer.stayed.other': '{count} videos or voice notes stayed behind: they are too large to publish, or they are not on this device.',
+  'journal.offer.stayed.one': 'A picture, video or voice note stayed behind: it is too large to publish, or it is not on this device.',
+  'journal.offer.stayed.other': '{count} pictures, videos or voice notes stayed behind: they are too large to publish, or they are not on this device.',
   'journal.sent.clip.room': 'Videos and voice notes are not sent to a room. Everything else is.',
 })
 
@@ -45,6 +45,6 @@ export const clipsLeftSaid = (count: number): string =>
 /** What is said where an entry with videos or voice notes is shared with a room. */
 export const clipsRoomSaid = (): string => clipWord('journal.sent.clip.room')
 
-/** What a publish says of `count` videos or voice notes that could not go from this device at all. */
+/** What a publish says of `count` pictures, videos or voice notes that could not go from this device at all. */
 export const clipsStayedSaid = (count: number): string =>
   clipWord(count === 1 ? 'journal.offer.stayed.one' : 'journal.offer.stayed.other', { count })

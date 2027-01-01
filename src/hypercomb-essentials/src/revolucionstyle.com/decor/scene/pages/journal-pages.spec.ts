@@ -194,6 +194,33 @@ describe('the journal\u2019s first leaf', () => {
     expect(at.said).toBe('Lancero\nStrength: Mild\n\nA long night.\n\n25 min:\nStrength: Full')
   })
 
+  it('answers how this works in the chat, and writes and begins nothing for it', async () => {
+    const hear = vi.fn(async (): Promise<Heard> => ({ name: '', parts: [], story: '', help: 'Only the owner reads it.' }))
+    const at = room({ hear, reads: async () => '', hearsByLink: async () => true })
+    pages = new JournalPages(at)
+    await settle()
+    expect(q('told')!.querySelector('p')!.textContent, 'the site\u2019s AI reads, by the link').toBe('An AI reads what you type here, to help fill in your page.')
+    await say('Who can read what I send?')
+    expect(q('log')!.lastElementChild!.textContent).toBe('Only the owner reads it.')
+    expect(at.said, 'nothing is written').toBe('')
+    expect(line('Add a new journal entry'), 'what can be done is still offered').toBeDefined()
+  })
+
+  it('asks once more for a part the page cannot be sent without, with no way past it', async () => {
+    const things = [thing('cigar', 'Cigar', [], { names: true }), thing('strength', 'Strength', [])]
+    const at = room()
+    pages = new JournalPages(Object.assign(at, { things: () => things, lacks: () => at.said.includes('Strength') ? [] : ['strength'] }))
+    await settle(); line('Add a new journal entry').click(); await settle()
+    await say('Robusto One')
+    expect(q('log')!.lastElementChild!.textContent).toBe('How strong was it?')
+    line('Skip').click(); await settle()
+    expect(q('log')!.lastElementChild!.textContent).toBe('One more thing before this can be sent.\nHow strong was it?')
+    expect(line('Skip'), 'it cannot be passed over again').toBeUndefined()
+    await say('Mild')
+    expect(at.said).toContain('Strength: Mild')
+    expect(q('log')!.lastElementChild!.textContent).toMatch(/^That is everything I ask/)
+  })
+
   it('puts no pen down until it is asked for, and then over all of it', async () => {
     const at = room()
     pages = new JournalPages(at)
@@ -1139,17 +1166,17 @@ describe('sending an entry to the site, and what waits for its owner (D-52)', ()
     const send = vi.fn(async () => { standing = 'waiting'; return 'sent' as const })
     pages = new JournalPages({ ...at, sends: { at: async () => ({ host: 'site.example', standing }), send } })
     await settle(); turn(1)
-    const first = q('send')!.querySelector('button')!
+    const first = q('finish')!.querySelector('button')!
     first.click()
     expect(send).not.toHaveBeenCalled()
     expect(q('read'), 'asking opens no pen').toBeTruthy()
-    const asked = q('send')!.querySelectorAll('button')
+    const asked = q('finish')!.querySelectorAll('button')
     expect(asked).toHaveLength(2)
     asked[0]!.click()
     await settle()
     expect(send).toHaveBeenCalledOnce()
-    expect(q('send')!.querySelectorAll('button')).toHaveLength(0)
-    expect(q('send')!.textContent).toBeTruthy()
+    expect(q('finish')!.querySelector('[data-main]'), 'there is nothing left to send').toBeNull()
+    expect(q('finish')!.textContent).toContain('Sent to site.example')
   })
 
   it('says why it did not go, and keeps the way back', async () => {
@@ -1157,12 +1184,12 @@ describe('sending an entry to the site, and what waits for its owner (D-52)', ()
     at.said = 'Robusto One'
     pages = new JournalPages({ ...at, sends: { at: async () => ({ host: 'site.example', standing: null }), send: async () => 'full' as const } })
     await settle(); turn(1)
-    q('send')!.querySelector('button')!.click()
-    q('send')!.querySelector('button')!.click()
+    q('finish')!.querySelector('button')!.click()
+    q('finish')!.querySelector('button')!.click()
     await settle()
-    q('send')!.querySelector('button')!.click()
+    q('finish')!.querySelector('button')!.click()
     await settle()
-    expect(q('send')!.querySelectorAll('button')).toHaveLength(1)
+    expect(q('finish')!.querySelectorAll('button')).toHaveLength(1)
   })
 
   it('from what waits, the page is still reached', async () => {
@@ -1199,7 +1226,7 @@ describe('sending an entry to the site, and what waits for its owner (D-52)', ()
     expect(q('read')!.textContent).toContain('A long evening')
     expect(publish).not.toHaveBeenCalled()
     expect(q('read')!.querySelector('textarea')).toBeNull()
-    const acts = (): NodeListOf<HTMLElement> => q('send')!.querySelectorAll('button')
+    const acts = (): NodeListOf<HTMLElement> => q('finish')!.querySelectorAll('button')
     acts()[1]!.click()
     await settle()
     expect(waits).toHaveBeenLastCalledWith(one, false)
@@ -1209,13 +1236,221 @@ describe('sending an entry to the site, and what waits for its owner (D-52)', ()
     acts()[0]!.click()
     await settle()
     expect(publish).toHaveBeenCalledExactlyOnceWith(one)
-    // Stopping is asked about first.
+    // Back at the list, the row is for inviting people; stopping is under it, and is asked about first.
     acts()[0]!.click()
     await settle()
-    acts()[0]!.click()
+    expect(acts()[0]!.textContent).toBe('Share the link with visitors')
+    acts()[1]!.click()
     expect(waiting.stop).not.toHaveBeenCalled()
     acts()[0]!.click()
     await settle()
     expect(waiting.stop).toHaveBeenCalledOnce()
+  })
+
+  it('says whom the owner follows and who follows them, and each can be left', async () => {
+    const held = new Map([['ines.example', { follows: true, followsBack: true }], ['tom.example', { follows: false, followsBack: true }]])
+    const following = {
+      read: async () => [...held].map(([host, at]) => ({ host, ...at })),
+      follow: vi.fn(async (typed: string) => { held.set(typed, { follows: true, followsBack: held.get(typed)?.followsBack ?? false }); return { came: 'followed' as const, host: typed, own: '' } }),
+      unfollow: vi.fn(async (host: string) => { held.set(host, { ...held.get(host)!, follows: false }); return true }),
+    }
+    pages = new JournalPages(room({ following }))
+    await settle()
+    const icon = document.querySelector<HTMLElement>('[data-view="following"]')!
+    expect([icon.textContent, icon.getAttribute('aria-label')]).toEqual(['', 'Following'])
+    icon.click(); await settle()
+    const rows = (): string[] => [...document.querySelectorAll<HTMLElement>('[data-leaf="following"] .hc-journal-pages-entry')].map(one => one.textContent!)
+    expect(rows()).toEqual(['ines.exampleYou follow each otherStop following', 'tom.exampleFollows youFollow'])
+    document.querySelector<HTMLElement>('[data-leaf="following"] .hc-journal-pages-entry button')!.click(); await settle()
+    expect(following.unfollow).toHaveBeenCalledExactlyOnceWith('ines.example')
+    expect(rows()[0]).toBe('ines.exampleFollows youFollow')
+    const form = document.querySelector<HTMLFormElement>('[data-leaf="following"] form')!
+    form.querySelector('input')!.value = 'ada.example'
+    form.dispatchEvent(new Event('submit', { cancelable: true })); await settle()
+    expect(following.follow).toHaveBeenCalledExactlyOnceWith('ada.example')
+    expect(rows()[2]).toBe('ada.exampleYou follow themStop following')
+  })
+
+  it('shows a visitor nobody to follow', async () => {
+    pages = new JournalPages(room())
+    await settle()
+    expect(document.querySelector('[data-view="following"]')).toBeNull()
+  })
+
+  it('gives the owner\'s link, and opens the AI by it only when the owner says so', async () => {
+    let at: 'none' | 'off' | 'on' = 'none'
+    const ai = vi.fn(async (on: boolean) => { at = on ? 'on' : 'off'; return { ok: true as const } })
+    const done = async () => ({ ok: true as const })
+    const waiting = {
+      read: async () => ({ state: 'open' as const, page: 'https://site.example', link: 'https://site.example/a#post=x', ai: at, until: 1_799_000_000, entries: [], closed: 0 }),
+      take: done, stop: done, publish: done, waits: done, ai,
+    }
+    pages = new JournalPages(room({ waiting }))
+    await settle()
+    const open = async (): Promise<string[]> => {
+      document.querySelector<HTMLElement>('[data-view="waiting"]')!.click()
+      await settle()
+      return [...q('finish')!.querySelectorAll('button')].map(one => one.textContent!)
+    }
+    const press = async (text: string): Promise<void> => {
+      [...q('finish')!.querySelectorAll('button')].find(one => one.textContent === text)!.click()
+      await settle()
+    }
+    expect(await open(), 'a host with no AI to share offers none').toEqual(['Share the link with visitors', 'Show a code to scan', 'Stop taking entries'])
+    at = 'off'
+    pages.drop(); pages = new JournalPages(room({ waiting }))
+    await settle()
+    expect(await open()).toEqual(['Share the link with visitors', 'Show a code to scan', 'Let the link open the AI chat', 'Stop taking entries'])
+    await press('Let the link open the AI chat')
+    expect(ai).not.toHaveBeenCalled()
+    expect(q('finish')!.textContent).toContain('site.example pays for it')
+    await press('Let the link open the AI chat')
+    expect(ai).toHaveBeenLastCalledWith(true)
+    expect(q('finish')!.textContent).toContain('The link opens the AI chat too.')
+    await press('Turn the AI chat off')
+    expect(ai).toHaveBeenLastCalledWith(false)
+  })
+
+  it('tells a visitor that an AI reads what they type, before they type it', async () => {
+    pages = new JournalPages(room({ hear: async () => null, hearsByLink: async () => true }))
+    await settle()
+    expect(document.body.textContent).toContain('An AI reads what you type here')
+    pages.drop(); pages = new JournalPages(room({ hear: async () => null, hearsByLink: async () => false }))
+    await settle()
+    expect(document.body.textContent).not.toContain('An AI reads what you type here')
+  })
+})
+
+// A NEWCOMER FINISHES THE SAME WAY WHEREVER THEY WROTE: one row, along the bottom, over the bar.
+describe('the row a page is finished on', () => {
+  const finish = (): string[] => [...q('finish')!.querySelectorAll('button')].map(one => one.textContent!)
+  const sends = (more: Partial<{ standing: 'waiting' | null }> = {}) => {
+    const at = { standing: null as 'waiting' | null, ...more }
+    return { at: async () => ({ host: 'site.example', standing: at.standing }), send: vi.fn(async () => { at.standing = 'waiting'; return 'sent' as const }) }
+  }
+
+  it('stands between the pages and the bar, and holds nothing until there is something to finish', async () => {
+    const at = room()
+    pages = new JournalPages({ ...at, sends: { at: async () => null, send: async () => 'sent' as const } })
+    await settle()
+    expect(q('finish')!.nextElementSibling).toBe(q('foot'))
+    expect(finish(), 'how to begin is a line in the chat, not a button here').toEqual([])
+    expect([...q('said')!.querySelectorAll('button')].map(one => one.textContent)).toEqual(['Add a new journal entry', 'Read everyone\u2019s entries', 'Use the app instead', 'Open the flavour wheel', 'List all options'])
+    tab('app'); await settle()
+    expect(finish()).toEqual([])
+  })
+
+  it('offers to send under the app and on the page, the same button', async () => {
+    const at = room()
+    at.said = 'Robusto One'
+    pages = new JournalPages({ ...at, sends: sends() })
+    await settle(); tab('app'); await settle()
+    expect(finish()).toEqual(['Send it to site.example'])
+    expect(q('finish')!.textContent).toContain('Only you can see this until you send it.')
+    const button = q('finish')!.querySelector('button')
+    turn(1)
+    expect(q('finish')!.querySelector('button')).toBe(button)
+  })
+
+  it('stays out of the way while the chat is asking, and is there when it has asked everything', async () => {
+    const at = room()
+    const things = [thing('cigar', 'Cigar', [], { names: true }), thing('strength', 'Strength', [])]
+    pages = new JournalPages(Object.assign(at, { things: () => things, sends: sends() }))
+    await settle(); line('Add a new journal entry').click(); await settle()
+    const box = q('tell')!.querySelector('textarea')!
+    const say = async (text: string): Promise<void> => { box.value = text; q('tell')!.dispatchEvent(new Event('submit', { cancelable: true })); await settle() }
+    await say('Robusto One')
+    expect(finish(), 'a question is still open').toEqual([])
+    await say('Mild')
+    expect(finish()).toEqual(['Send it to site.example'])
+    const ends = (): number => [...q('log')!.children].filter(one => one.textContent!.startsWith('That is everything I ask')).length
+    await say('It rained all evening.'); await say('We stayed out anyway.')
+    expect(ends(), 'the end is said once').toBe(1)
+    expect(q('log')!.lastElementChild!.textContent).toBe('That is on the page.')
+    expect(at.said).toContain('We stayed out anyway.')
+  })
+
+  it('asks again for what the page cannot go without, with no way round it', async () => {
+    const at = room()
+    const things = [thing('cigar', 'Cigar', [], { names: true }), thing('strength', 'Strength', [])]
+    pages = new JournalPages(Object.assign(at, { things: () => things, sends: sends(), lacks: () => at.said && !at.said.includes('Strength') ? ['strength'] : [] }))
+    await settle(); line('Add a new journal entry').click(); await settle()
+    const box = q('tell')!.querySelector('textarea')!
+    box.value = 'Robusto One'; q('tell')!.dispatchEvent(new Event('submit', { cancelable: true })); await settle()
+    line('Skip').click(); await settle()
+    expect(q('log')!.lastElementChild!.textContent).toContain('One more thing before this can be sent.')
+    expect(line('Skip')).toBeUndefined()
+    // In the app the same thing is the row's own button.
+    tab('app'); await settle()
+    expect(finish()).toEqual(['Next: Strength'])
+    q('finish')!.querySelector('button')!.click()
+    expect(at.opened).toEqual(['strength'])
+  })
+
+  it('once sent says so, and begins another', async () => {
+    const at = room({ entries: keeps(() => []) })
+    at.said = 'Robusto One'
+    const going = sends()
+    pages = new JournalPages(Object.assign(at, { sends: going }))
+    await settle(); tab('app'); await settle()
+    q('finish')!.querySelector('button')!.click()
+    expect(finish()).toEqual(['Send', 'Not now'])
+    q('finish')!.querySelector('button')!.click(); await settle()
+    expect(going.send).toHaveBeenCalledOnce()
+    expect(q('finish')!.querySelector('[data-done]')!.textContent).toBe('Sent to site.example. Its owner will read it.')
+    expect(finish()).toEqual(['Add a new journal entry'])
+  })
+
+  it('an entry kept and never sent says so, and is sent from where it is read', async () => {
+    const open = vi.fn(async () => { at.said = 'Kept' })
+    const at = room({ entries: keeps(() => [own('Kept')], { open }) })
+    pages = new JournalPages(Object.assign(at, { sends: sends() }))
+    await settle(); tab('mine'); await settle()
+    expect(shown().textContent).toContain('Not sent yet')
+    expect(finish()).toEqual(['Send this'])
+    q('finish')!.querySelector('button')!.click(); await settle()
+    expect(open).toHaveBeenCalledWith(['journal', 'Kept'])
+    expect(finish()).toEqual(['Send', 'Not now'])
+  })
+
+  it('where nobody has written yet, a visitor is offered to', async () => {
+    const at = room({ entries: keeps(() => []) })
+    pages = new JournalPages(Object.assign(at, { sends: { at: async () => null, send: async () => 'sent' as const } }))
+    await settle(); tab('all'); await settle()
+    expect(shown().dataset['leaf']).toBe('last')
+    expect(finish()).toEqual([])
+    ;[...shown().querySelectorAll('button')].find(one => one.textContent === 'Add a new journal entry')!.click(); await settle()
+    expect(shown().dataset['leaf']).toBe('add')
+    expect(q('log')!.textContent).toContain('Which cigar was it?')
+  })
+})
+
+describe('an entry\u2019s videos and voice notes (D-55)', () => {
+  const CLIP = 'a'.repeat(64)
+
+  it('a clip alone is an entry: its page is there while the entry names one, and goes with the last of them', async () => {
+    let clips: Record<string, string[]> = { whole: [CLIP] }
+    const at = room()
+    pages = new JournalPages({ ...at, kept: () => ({ marks: null, pictures: { name: 'photo', sigs: [] }, said: new Set<string>(), ...(Object.keys(clips).length ? { clips } : {}) }) })
+    await settle()
+    expect(leaves()).toContain('page')
+    // And where an entry is added, it is one being added to: never offered as a new one.
+    tab('app')
+    expect(line('Start a new entry')).toBeUndefined()
+    clips = {}
+    pages.changed(); await settle()
+    expect(leaves()).not.toContain('page')
+  })
+
+  it('a room that keeps no clips is the journal it ever was', async () => {
+    const at = room()
+    at.said = 'Robusto One'
+    pages = new JournalPages({ ...at, kept: () => ({ marks: null, pictures: { name: 'photo', sigs: [] }, said: new Set<string>() }) })
+    await settle()
+    expect(leaves()).toEqual(['add', 'page'])
+    expect(pages.back()).toBe(false)
+    pages.rest()
+    expect(document.querySelector('.hc-journal-clips-take')).toBeNull()
+    expect(document.querySelector('.hc-journal-clip')).toBeNull()
   })
 })

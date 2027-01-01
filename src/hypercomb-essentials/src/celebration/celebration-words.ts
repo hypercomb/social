@@ -37,7 +37,6 @@ export const CELEBRATION_WORDS = Object.freeze({
   'celebration.edit': 'Change the name, words or picture',
 
   'celebration.write.cancel': 'Not now',
-  'celebration.write.lacks': 'Still to write: {what}',
 
   'celebration.page.share': 'Share',
 
@@ -51,7 +50,6 @@ export const CELEBRATION_WORDS = Object.freeze({
   'celebration.invite.title': 'Inviting people',
   'celebration.invite.unpublished': 'Publish this tile as a page first. The address of that page is the invitation.',
   'celebration.invite.open': 'Anyone with this link can write a page. Nothing they send is shared until you publish it.',
-  'celebration.invite.copy': 'Copy the link',
   'celebration.invite.copied': 'Copied.',
   'celebration.invite.until': 'Open until {date}.',
   'celebration.invite.poolTitle': 'Pages for {name}',
@@ -67,11 +65,15 @@ export const CELEBRATION_WORDS = Object.freeze({
   'celebration.keepers.lacks.other': '{host} has not backed up {count} pages yet.',
 
   'celebration.follow.host': 'Follow a family member',
-  'celebration.follow.hostWords': 'Type the domain they share from. You will then see what they keep, and what they approve.',
+  'celebration.follow.hostWords': 'Type the domain they share from, or paste the invite link they gave you. You will then see what they keep, and what they approve.',
   'celebration.follow.placeholder': 'family.example',
   'celebration.follow.go': 'Follow',
   'celebration.follow.bad': 'That is not a host name.',
   'celebration.follow.done': 'You now follow {host}.',
+  'celebration.reply.go': 'Follow and send my address',
+  'celebration.reply.sent': 'You now follow {host}. They have been sent your address, {own}.',
+  'celebration.reply.alone': 'You now follow {host}. You have no host of your own yet, so no address was sent.',
+  'celebration.reply.failed': 'You now follow {host}, but your address could not be sent. The link may have closed.',
   'celebration.follow.title': 'Or keep a copy of one your family already has',
   'celebration.follow.none': 'Nobody you follow shares a celebration yet.',
   'celebration.follow.from': 'Kept by {hosts}',
@@ -98,6 +100,73 @@ export const CELEBRATION_WORDS = Object.freeze({
   'celebration.pages.invite': 'Start with your name, then write what you would like to share about {name}.',
   'celebration.pages.start': 'This is a celebration of the life of {name}. Here is what you can do:',
   'celebration.pages.start.new': 'Add a new page',
+  'celebration.pages.none': 'Nobody has shared a page yet. Yours can be the first.',
+  'celebration.pages.none.closed': 'No page is shared here yet, and the family is not taking new pages just now.',
+
+  // A network of celebrations: the same app, as a registry of the ones families keep on hosts of their own.
+  'celebration.network.title': 'Celebration of life network',
+  'celebration.network.words': 'A place to find the people we remember, each kept by their own family.',
+  'celebration.network.start': 'Welcome. This is where families share the lives of the people they love. Who are you here for? Type their name, or choose:',
+  'celebration.network.start.add': 'Add a memory or a message for someone',
+  'celebration.network.start.all': 'See every celebration',
+  'celebration.network.start.own': 'Add a celebration of your own',
+  'celebration.network.all': 'Celebrations',
+  'celebration.network.type': 'A name or a question',
+  'celebration.network.ai.reads': 'An AI reads what you type here, to help answer you.',
+  'celebration.network.who': 'Who is it for? Open their page, and the chat there will help you write it. Their family reads it before anyone else does.',
+  'celebration.network.found': 'Open their page:',
+  'celebration.network.unknown': 'Nobody by that name is here yet. Try another part of their name, or look through every celebration.',
+  'celebration.network.none': 'The first celebration will be here soon.',
+  'celebration.network.own': 'A celebration is kept by its own family, on a host of their own, and signed with their own key. Open a hive of your own, connect your domain, and publish the celebration at its own address. Then open Family on it and ask {host} to list it.',
+  'celebration.network.own.hive': 'Open a hive of your own',
+  'celebration.network.own.steps': 'Read the steps',
+  'celebration.network.own.keeper': 'Publish it from its own tile, at an address of your own. It is then listed here by itself.',
+  'celebration.network.off': 'Take off',
+  'celebration.network.off.ask': 'Press again to take it off the network',
+  'celebration.network.take': 'Let other hosts ask to be listed',
+  'celebration.network.take.ask': 'For 31 days, anyone with a host and a key of their own can ask {page} to list a celebration they keep. Nothing is listed until you publish it.',
+  'celebration.network.open': 'Hosts can ask {page} to list a celebration until {until}.',
+  'celebration.network.stop': 'Stop taking requests',
+  'celebration.network.stop.ask': 'Hosts will no longer be able to ask {page} to list a celebration. What waits here stays for 30 days.',
+  'celebration.network.waiting.none': 'Nothing is waiting. Hosts that ask to be listed appear here.',
+  'celebration.network.waiting.off': 'Hosts cannot ask to be listed now.',
+  'celebration.network.waiting.unpublished': 'Publish this tile as a page first. Then other hosts can ask to be listed.',
+  'celebration.network.ai': 'Turn the AI chat on for visitors',
+  'celebration.network.ai.ask': 'Anyone who opens {page} will be able to use the AI in the chat, and {page} pays for it. There is a limit each day.',
+  'celebration.network.ai.on': 'The AI chat is on for visitors.',
+  'celebration.network.notTheirs': '{host} says that key is not its own, so nothing was listed.',
+  'celebration.network.noAnswer': '{host} did not say whose key that is. Try again in a moment.',
+
+  // Asking a network to list this one, from the Family sheet.
+  'celebration.join.title': 'On a network',
+  'celebration.join.words': 'A network lists celebrations so people can find them. Yours stays on {host}. Your hive signs the request, and whoever keeps the network approves it.',
+  'celebration.join.first': 'Publish this celebration at an address of your own first. A network can then list it.',
+  'celebration.join.host': 'The network to ask',
+  'celebration.join.go': 'Ask to be listed',
+  'celebration.join.sent': 'Asked. {host} will list it once it is approved there.',
+  'celebration.join.bad': 'That is not a host name.',
+  'celebration.join.none': 'There is no celebration of life network at {host}.',
+  'celebration.join.closed': '{host} is not taking requests now.',
+  'celebration.join.key': 'This hive has no key to sign with yet, so nothing was sent.',
+  'celebration.join.unreached': '{host} could not be reached. Nothing was sent.',
+
+  // A page is finished along the bottom: a visitor's goes to the family, a keeper's to everyone.
+  'celebration.send': 'Send it to the family',
+  'celebration.send.ask': 'The family will read this, and may share it for everyone. Nobody else can read it before that. To take it back, remove it from My entries.',
+  'celebration.sent': 'Sent to the family. They will read it before it is shared.',
+  'celebration.sent.seen': 'The family has looked at this.',
+  'celebration.share.page': 'Share this page',
+  'celebration.share.pages.one': 'Share {count} page',
+  'celebration.share.pages.other': 'Share {count} pages',
+  'celebration.share.again': 'Share the new version',
+  'celebration.share.ready': 'Only you can see this page until you share it.',
+  'celebration.share.ask': 'Everyone who opens this celebration will be able to read this page.',
+  'celebration.share.needs': 'One more thing before this page can be shared.',
+  'celebration.share.not': 'Not shared yet',
+  'celebration.shared': 'Shared. Everyone who opens this celebration can read it.',
+  'celebration.shared.changed': 'You changed this after sharing it. Everyone else still reads it as it was.',
+  'celebration.sign': 'Add your name',
+  'celebration.link.share': 'Share the link',
   'celebration.invite.where': 'To invite people, open “{waiting}” at the foot of the pages.',
   'celebration.unshared.one': '{count} page is kept here and not shared yet.',
   'celebration.unshared.other': '{count} pages are kept here and not shared yet.',
@@ -148,4 +217,44 @@ export function sayOr(key: string | null, fallback: string, params?: Record<stri
   let said: string | undefined
   try { said = get<I18nProvider>(I18N_IOC_KEY)?.t(key, params) } catch { said = undefined }
   return fill(said && said !== key ? said : (CELEBRATION_WORDS as Record<string, string>)[key] ?? fallback, params)
+}
+
+/** How a visitor's page is finished: it goes to the family. By the journal's own keys. */
+const SENDING: Readonly<Record<string, CelebrationWord>> = {
+  'journal.pages.send': 'celebration.send', 'journal.pages.send.this': 'celebration.send', 'journal.pages.send.ask': 'celebration.send.ask',
+  'journal.pages.sent.waiting': 'celebration.sent', 'journal.pages.sent.seen': 'celebration.sent.seen',
+}
+/** How a keeper's is: everyone may read it. */
+const SHARING: Readonly<Record<string, CelebrationWord>> = {
+  'journal.pages.send': 'celebration.share.page', 'journal.pages.send.this': 'celebration.share.page',
+  'journal.pages.send.again': 'celebration.share.again', 'journal.pages.send.ready': 'celebration.share.ready',
+  'journal.pages.send.ask': 'celebration.share.ask', 'journal.pages.send.yes': 'celebration.page.share',
+  'journal.pages.send.closed': 'celebration.share.noHost', 'journal.pages.send.unreached': 'celebration.share.failedPlain',
+  'journal.pages.chat.needs': 'celebration.share.needs', 'journal.pages.sent.not.short': 'celebration.share.not',
+  'journal.pages.sent.waiting': 'celebration.shared', 'journal.pages.sent.changed': 'celebration.shared.changed',
+}
+
+/** What the pages say, their own way here, where one is finished: by the journal's key. Undefined, the journal's own is said; '', nothing is. */
+export function finishWord(key: string, visitor: boolean): string | undefined {
+  // A keeper's pictures are shared with the page: there is nothing to warn of.
+  if (!visitor && key === 'journal.pages.send.pictures') return ''
+  const word = (visitor ? SENDING : SHARING)[key]
+  return word && say(word)
+}
+
+/** What the pages say on a network's front, by the journal's key. */
+const NETWORK: Readonly<Record<string, CelebrationWord>> = {
+  'journal.pages.start': 'celebration.network.start', 'journal.pages.all': 'celebration.network.all', 'journal.pages.all.none': 'celebration.network.none',
+  'journal.pages.chat.type': 'celebration.network.type', 'journal.pages.chat.ai': 'celebration.network.ai.reads',
+  'journal.pages.waiting.take': 'celebration.network.take', 'journal.pages.waiting.take.ask': 'celebration.network.take.ask', 'journal.pages.waiting.open': 'celebration.network.open',
+  'journal.pages.waiting.stop': 'celebration.network.stop', 'journal.pages.waiting.stop.ask': 'celebration.network.stop.ask',
+  'journal.pages.waiting.none': 'celebration.network.waiting.none', 'journal.pages.waiting.off': 'celebration.network.waiting.off',
+  'journal.pages.waiting.unpublished': 'celebration.network.waiting.unpublished', 'journal.pages.waiting.invite': 'celebration.link.share',
+  'journal.pages.waiting.ai.off': 'celebration.network.ai', 'journal.pages.waiting.ai.ask': 'celebration.network.ai.ask', 'journal.pages.waiting.ai.on': 'celebration.network.ai.on',
+}
+
+/** A network's own word for a key of the journal's; undefined, the journal's own is said. */
+export function networkWord(key: string, params?: Record<string, string | number>): string | undefined {
+  const word = NETWORK[key]
+  return word && say(word, params)
 }

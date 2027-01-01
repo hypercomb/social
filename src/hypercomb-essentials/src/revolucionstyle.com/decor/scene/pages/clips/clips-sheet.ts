@@ -4,7 +4,9 @@
 //
 // One sheet, and nothing on it but what is told. A voice note is a line in
 // the hand with its length, and the line under it fills as it plays. A video
-// is its still, the play mark on it, its length under it. What is pressed is
+// is its still, the play mark on it, its length under it. A picture is the
+// picture itself, whole and at its own shape, never cropped; pressed, it is
+// shown as it was kept. What is pressed is
 // a row or a plain word in Inter, as tall as a finger; rows are parted by a
 // hairline of the text's own ink. There is no frame around anything, no pill
 // and nothing that looks like a form. Gilt is only the line under what is
@@ -30,6 +32,9 @@ const SCENE = 'hc-journal-scene-host'
 const S = `:is(#${SCENE},html)`
 const C = `${S} .${CLIP_CLASS}`
 const T = `${S} .${TAKE_CLASS}`
+// A picture once it shows: until then it is a line with its name, as a voice note is. It reads from the
+// right as the video does: the columns are logical, so the bin is at the line's end either way.
+const P = `${C}[data-kind="picture"][data-picture]`
 const v = lookVar
 /** A hairline: the text's ink at a quarter. */
 const HAIR = `color-mix(in srgb,${v('inkLoud')} 24%,transparent)`
@@ -78,6 +83,13 @@ ${C}[data-kind="video"] .${CLIP_CLASS}-time{grid-column:1;display:flex;align-ite
 ${C}[data-kind="video"] .${CLIP_CLASS}-off{grid-column:2}
 ${C}[data-kind="video"] .${CLIP_CLASS}-say,${C}[data-kind="video"] .${CLIP_CLASS}-gone{grid-column:1/-1}
 
+${P}{display:grid;grid-template-columns:minmax(0,1fr) auto;inline-size:min(100%,var(--hc-clip-wide,26rem))}
+${P} .${CLIP_CLASS}-play{grid-column:1/-1;display:block;inline-size:100%;max-block-size:var(--hc-clip-tall,min(70vh,32rem));aspect-ratio:var(--shape,4/3);padding:0;overflow:hidden;border-radius:${RADIUS.control}}
+${C}[data-kind="picture"] .${CLIP_CLASS}-still{object-fit:contain}
+${P} .${CLIP_CLASS}-name{display:none}
+${P} .${CLIP_CLASS}-off{grid-column:2}
+${P} .${CLIP_CLASS}-say,${P} .${CLIP_CLASS}-gone{grid-column:1/-1}
+
 ${T}{box-sizing:border-box;display:flex;flex-direction:column;gap:${rem(SPACE.lg)};inline-size:100%;min-block-size:100%;max-block-size:100%;overflow:hidden auto;overscroll-behavior:contain;padding:${rem(SPACE.xl)} max(${rem(SPACE.xl)},env(safe-area-inset-right,0px)) 0 max(${rem(SPACE.xl)},env(safe-area-inset-left,0px));background:${v('ground')};color:${v('inkLoud')};font:${sans(1, 400, 1.5)};outline:none}
 ${T}>*{box-sizing:border-box;flex:none;inline-size:100%;max-inline-size:34rem;margin:0 auto}
 ${t('title')}{font:italic 600 1.5rem/1.2 ${TYPE_FAMILY.serif};color:${v('inkLoud')};outline:none}
@@ -96,7 +108,6 @@ ${t('say')}{display:flex;flex-wrap:wrap;align-items:center;column-gap:${rem(SPAC
 ${t('say')}:empty{display:none}
 ${t('undo')}{${PLAIN};min-inline-size:${TOUCH};min-block-size:${TOUCH};padding-inline:${rem(SPACE.xs)};font:${sans(1.0625, 600)};color:${v('inkLoud')};text-decoration:underline;text-decoration-color:${HAIR};text-decoration-thickness:${rem(SPACE.hair)};text-underline-offset:.3em}
 ${t('shown')}{display:flex;justify-content:flex-start}
-${t('picture')}{display:block;inline-size:auto;max-inline-size:100%;max-block-size:min(40vh,20rem);border-radius:${RADIUS.control}}
 ${t('live')}{display:block;inline-size:auto;max-inline-size:100%;max-block-size:min(40vh,20rem);margin-inline:auto;border-radius:${RADIUS.control};background:${v('sunk')}}
 ${t('live')}[hidden]{display:none}
 ${t('rec')}{display:grid;justify-items:center;gap:${rem(SPACE.sm)};padding-block:${rem(SPACE.md)};scroll-margin-block:${rem(SPACE.lg)} calc(6rem + ${SAFE_BOTTOM})}

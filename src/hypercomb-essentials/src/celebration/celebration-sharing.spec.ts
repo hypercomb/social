@@ -3,7 +3,7 @@ import type { OfferedMemberUnion } from '../pools/offered-pool.js'
 import { backUpPages, hostsBehind, pagesToBackUp } from './celebration-backup.js'
 import { makeCelebration, makeCelebrationPage, type CelebrationDocument, type CelebrationPage, type CelebrationTemplate } from './celebration-document.js'
 import { fakeHive, type FakeHive } from './celebration-fake-hive.js'
-import { LIFE_CELEBRATION_MEANING, LIFE_CONDOLENCE_MEANING, LIFE_MEMORY_MEANING, builtInLooks, builtInTemplates } from './celebration-kinds.js'
+import { LIFE_CELEBRATION_MEANING, LIFE_CONDOLENCE_MEANING, LIFE_MEMORY_MEANING, builtInLooks, builtInTemplates, celebrationKind } from './celebration-kinds.js'
 import { celebrationContribution, celebrationKeepers, celebrationPageContribution, celebrationsToFollow, readSharedCelebrations, readSharedPages, type SharedPage } from './celebration-pool.js'
 import { celebrationPageTiles, keepPageTile, saveCelebration, signatureOf } from './celebration-store.js'
 import { waitingPageOf } from './celebration-waiting.js'
@@ -37,7 +37,7 @@ beforeEach(async () => {
 
 describe('what ships', () => {
   it('is the meeting\'s memory book: the same names, the same fields', async () => {
-    const built = await builtInTemplates()
+    const built = (await celebrationKind()).templates
     expect(built.map(one => [one.template.meaning, one.template.order])).toEqual([
       [LIFE_MEMORY_MEANING, ['memory', 'signature']],
       [LIFE_CONDOLENCE_MEANING, ['message', 'signature']],

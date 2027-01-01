@@ -68,12 +68,37 @@ export const isSwarmDoor = (): boolean => {
   try { return !!swarmDoorOf(globalThis.location?.hostname ?? '') } catch { return false }
 }
 
+// ── THE MESSAGES DOOR (documentation/messages.md, "Its own address") ─────
+//
+// `messages.<zone>` is private messages at an address of their own: the
+// participant shell, pinned to the package the host signed as
+// `install:messages`, opening on them. Like the swarm door it is the
+// participant's own place on its own origin: it holds a key and signs.
+//
+// The worker keeps its own copy of the label (blossom-worker/worker.js
+// MESSAGES_DOOR_LABEL); the two must say the same thing.
+
+export const MESSAGES_DOOR_LABEL = 'messages'
+
+/** The messages door a hostname is, or null: `messages.<zone>` (port ignored,
+ *  `*.localhost` zones count, as for the others). */
+export const messagesDoorOf = (hostname: string): { label: string; zone: string } | null => {
+  const host = String(hostname ?? '').trim().toLowerCase().replace(/:\d{1,5}$/, '')
+  const dot = host.indexOf('.')
+  if (dot < 0) return null
+  const label = host.slice(0, dot)
+  const zone = host.slice(dot + 1)
+  return zone && label === MESSAGES_DOOR_LABEL ? { label, zone } : null
+}
+
 /** A PACKAGE DOOR: an origin whose own `host:packages` pool names the one
- *  package its shell runs — a sandbox door or a swarm door. What the two share
+ *  package its shell runs — a sandbox, swarm or messages door. What they share
  *  is only this: install from the door, and update when the door moves. */
-export const packageDoorOf = (hostname: string): { label: string; zone: string; kind: 'sandbox' | 'swarm' } | null => {
+export const packageDoorOf = (hostname: string): { label: string; zone: string; kind: 'sandbox' | 'swarm' | 'messages' } | null => {
   const sandbox = sandboxDoorOf(hostname)
   if (sandbox) return { ...sandbox, kind: 'sandbox' }
   const swarm = swarmDoorOf(hostname)
-  return swarm ? { ...swarm, kind: 'swarm' } : null
+  if (swarm) return { ...swarm, kind: 'swarm' }
+  const messages = messagesDoorOf(hostname)
+  return messages ? { ...messages, kind: 'messages' } : null
 }

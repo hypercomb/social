@@ -213,11 +213,22 @@ export function entryChoose(words: string, thing: EntryThing, label: string, on:
 
 /** The words with a thing's line begun at their end, for a hand to carry on from. */
 export function entryOpening(words: string, thing: EntryThing, things: readonly EntryThing[]): string {
-  if (thing.names) return words
+  // Who it is from is the first line: one is made for it where the page opens on something else.
+  if (thing.names) return opened(words.split('\n')[0] ?? '', things) ? `\n${words}` : words
   const lines = words.replace(/\s+$/, '').split('\n')
   const at = lines.findIndex(line => opened(line, things)?.thing.name === thing.name)
   const way = thing.ways[0] ?? thing.field
   if (at >= 0) return words
   const before = lines.join('\n')
   return before.trim() ? `${before}\n${way}: ` : `\n${way}: `
+}
+
+/** Where the pen goes on words opened so: the end of the thing's own line, never of whatever is written last. */
+export function entryCaret(words: string, thing: EntryThing, things: readonly EntryThing[]): number {
+  const lines = words.split('\n')
+  const at = thing.names ? 0 : lines.findIndex(line => opened(line, things)?.thing.name === thing.name)
+  // The rest of what a part says may run on below it, up to the next part.
+  let last = at < 0 ? lines.length - 1 : at
+  if (at >= 0 && !thing.names) while (last + 1 < lines.length && !opened(lines[last + 1]!, things)) last++
+  return lines.slice(0, last + 1).join('\n').length
 }

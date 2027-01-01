@@ -91,9 +91,7 @@ ${P}-line{font-size:0.8125rem;line-height:1.3;color:${v('inkQuiet')};white-space
 ${P}-frame ${P}-tool{flex:0 0 auto;min-height:2.75rem;padding:0 0.75rem;color:${v('inkPlain')}}
 ${P}-frame ${P}-tool:hover{color:${v('inkLoud')}}
 
-${P}-note{flex:0 0 auto;margin:0;padding:0.375rem 1rem;font-size:0.875rem;background:${v('sunk')};color:${v('inkPlain')};border-bottom:1px solid ${mix('hairline', 30)}}
-${P}-note:empty{display:none}
-${P}-note[data-tone="bad"],${P}-said[data-tone="bad"]{color:${v('alert')}}
+${P}-said[data-tone="bad"]{color:${v('alert')}}
 
 ${P}-pages{flex:1 1 auto;min-height:0;position:relative}
 ${P}-unread{margin:3rem auto;max-width:28rem;padding:0 1rem;text-align:center;color:${v('inkPlain')}}
@@ -114,11 +112,13 @@ ${P}-input{width:100%;min-height:2.75rem;padding:0.5rem 0.625rem;font:inherit;co
 textarea${P}-input{resize:vertical}
 ${P}-row{display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem}
 ${P}-row>${P}-input{flex:1 1 12rem;width:auto}
-${P}-frame ${P}-go,${P}-frame ${P}-act{min-height:2.75rem;padding:0 1rem;border-radius:4px;align-self:flex-start}
+/* What finishes a piece of work is a whole row wide, everywhere; beside a field or among its like, it is as wide as its words. */
+${P}-frame ${P}-go,${P}-frame ${P}-act{width:100%;min-height:3.25rem;padding:0.5rem 1rem;border-radius:4px;text-align:center;font-weight:600}
+${P}-row>${P}-act{width:auto}
 ${P}-frame ${P}-go{background:${v('accentFill')};color:${v('accentInk')};font-weight:600}
 ${P}-frame ${P}-act{border:1px solid ${mix('hairline', 70)}}
 ${P}-frame ${P}-act[aria-pressed="true"]{border-color:${v('accentFill')};box-shadow:inset 0 0 0 1px ${v('accentFill')}}
-${P}-frame ${P}-quiet{min-height:2.75rem;padding:0 0.5rem;color:${v('inkQuiet')};align-self:flex-start}
+${P}-frame ${P}-quiet{width:100%;min-height:2.75rem;padding:0 0.5rem;color:${v('inkPlain')};text-align:center}
 ${P}-pick{display:flex;align-items:center;gap:0.5rem;min-height:2.75rem;color:${v('inkPlain')};cursor:pointer;text-decoration:underline;text-underline-offset:0.2em}
 ${P}-pick input{position:absolute;width:1px;height:1px;opacity:0}
 ${P}-pick:focus-within{outline:2px solid ${v('accentFill')};outline-offset:2px}
@@ -129,7 +129,8 @@ ${P}-host-name{font-weight:600}
 ${P}-standing{color:${v('inkQuiet')}}
 ${P}-list{max-width:52rem;margin-inline:auto;padding:0.5rem 1rem 2rem}
 ${P}-list ul{list-style:none;margin:0;padding:0}
-#${CELEBRATION_PAGES_ID} ${P}-list ${P}-entry{display:flex;align-items:center;gap:0.875rem;width:100%;min-height:4.5rem;padding:0.75rem 0.25rem;text-align:start;border-bottom:1px solid ${mix('hairline', 40)}}
+${P}-list li{display:flex}
+#${CELEBRATION_PAGES_ID} ${P}-list ${P}-entry{display:flex;align-items:center;gap:0.875rem;flex:1 1 auto;min-width:0;min-height:4.5rem;padding:0.75rem 0.25rem;text-align:start;border-bottom:1px solid ${mix('hairline', 40)}}
 @media (hover:hover){#${CELEBRATION_PAGES_ID} ${P}-list ${P}-entry:hover{background:${v('sunk')}}}
 #${CELEBRATION_PAGES_ID} ${P}-list ${P}-entry:active ${P}-face{transform:scale(.96)}
 ${P}-face{flex:0 0 auto;display:grid;place-items:center;width:3.5rem;height:3.5rem;overflow:hidden;border-radius:4px;
@@ -139,6 +140,7 @@ ${P}-entry-words{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;ga
 ${P}-entry-name{font:400 1.5rem/1.25 ${TYPE_FAMILY.hand};color:${v('nameRed')};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ${P}-entry-says{font:400 1rem/1.4 ${TYPE_FAMILY.serif};font-style:normal;color:${v('inkLoud')};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ${P}-entry-where{font-size:0.8125rem;line-height:1.3;color:${v('inkQuiet')};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#${CELEBRATION_PAGES_ID} ${P}-list ${P}-entry-off{flex:0 0 auto;align-self:stretch;max-width:9rem;min-height:2.75rem;padding:0 0.25rem 0 0.75rem;border-bottom:1px solid ${mix('hairline', 40)};text-align:end;font-size:0.875rem;color:${v('inkQuiet')};text-decoration:underline;text-underline-offset:0.2em}
 ${P}-list-said{margin:1.5rem 0 0;font:400 1.125rem/1.4 ${TYPE_FAMILY.serif};color:${v('inkPlain')}}
 ${P}-found{display:flex;flex-direction:column;gap:0.5rem;margin-top:0.5rem;padding-top:0.5rem;border-top:1px solid ${mix('hairline', 40)}}
 ${P}-found-one{display:flex;flex-direction:column;gap:0.25rem;padding-bottom:0.5rem}

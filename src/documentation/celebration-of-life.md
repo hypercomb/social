@@ -1,5 +1,7 @@
 # Celebration of life
 
+> **2026-12-29:** people write to a celebration by its keeper's invite link: [invite-links.md](invite-links.md).
+
 > jwize, 2026-12-24: "The memorial is supposed to be a communally hosted space for people who have passed where their families can share the responsibility of curating and backing up and sharing these peoples lives." Its name: "celebration of life network".
 >
 > And before it: "it's not even the memorial app than it is the standard way of creating a view and sharing information posted by people across servers"; "The layout represents the view of the memorial and should be interchangeable"; "We can send a link as an invite to post information and then share our view which is dependent on the host to moderate and then therefor make live"; "Just like the cigar journal interface or very similar".
@@ -45,7 +47,9 @@ Stop sharing puts the tile's light out and publishes again. The tile stays.
 
 The invitation is the address of the celebration's own published page.
 
-A keeper opens **Waiting** at the foot of the pages and starts taking pages there. That opens a waiting list at the page their celebration is published on, and names it in their signed index under `celebration:desk:<id>`. Anyone who opens the page may then write a page and send it. What they send is sealed so that only that keeper reads it (`pools/waiting-seal.ts`: compressed, encrypted with a fresh key, the key sealed to at most three of the keeper's keys). It rides in an open entry pool ([open-entry-pools.md](open-entry-pools.md)), whose limits are its limits: words only, 4,096 bytes a page, 31 days, then the keeper presses again.
+**A page is finished in one place.** Along the bottom, over the bar, stands one row as wide as the page (`pages-finish.ts`), the same under Chat, App and the page itself: *Add a new page*, then *Add your name* where that is missing, then *Send it to the family* for a visitor or *Share this page* for a keeper, then what came of it. It says the page is only the writer's until it is sent. A keeper's *Publish*, *Take entries from visitors* and *Share the link* stand on the same row, and so does *Done* while writing. The cigar journal finishes its entries the same way.
+
+A keeper opens **Waiting** at the foot of the pages and starts taking pages there. That opens a waiting list at the page their celebration is published on, and names it in their signed index under `celebration:desk:<id>`. That gives the keeper an invite link (and a code to scan), and whoever opens the page by it may write a page and send it; opened without it, the page is only read ([invite-links.md](invite-links.md)). What they send is sealed so that only that keeper reads it (`pools/waiting-seal.ts`: compressed, encrypted with a fresh key, the key sealed to at most three of the keeper's keys). It rides in an open entry pool ([open-entry-pools.md](open-entry-pools.md)), whose limits are its limits: words only, 4,096 bytes a page, 31 days, then the keeper presses again.
 
 In the keeper's hive what was sent is listed under **Waiting**, the journal's own waiting list (`celebration/celebration-room.ts` `celebrationWaiting`), each with two things to press:
 
@@ -135,8 +139,26 @@ A page is added to in one of two ways, as every app's is ([cigar-journal-master-
 
 When the chat every app shares (`interview/`) replaces the strip's own, the celebration has it with no change here: its questions already come from its templates through the room. No second chat is to be written.
 
+## The network: a list of celebrations, each on its own host
+
+> jwize, 2026-12-30: "shouldn't this be the app"; "the network is like a registry and the pages are the memorials"; "it only makes sense to allow people to host their own memorials It's not really appropriate place to sublet"; "you can't add unless you are a signer"; "You can respond and you make contributions to someone elses but you can't add your own memorial"; "as a sublet, I guess it doesn't matter it is all transparent to that domain".
+
+`celebration network` makes the tile a **network**: a celebration document whose one type of page is a **listing** (`life:listing`, fields `person`, `words`, `address`). It is the same strip, Chat and App, with nothing written on it. Code: `celebration/celebration-network.ts` (what is on it, and asking), `celebration/celebration-network-room.ts` (the room).
+
+- **Chat** is a guide (`journal-pages.ts` `PagesGuide`). Somebody types a name, or presses a line, and is led to that person's own page, where the chat interviews them for a memory or a message. With the owner's AI on, a question it has no answer to goes to the AI, which may use only the facts in `pages-model.ts` `NETWORK_FACTS`. With it off, nothing typed leaves the page.
+- **App** is every celebration as a list. A row opens it at its own address.
+
+**What is on it.** Every celebration its own host publishes at an address is there by itself, read from the host's `/publications.json`, its publishers' signed indexes and the tiles they name. A celebration on any other host is there by a listing its network's keeper approved. A visitor's browser asks only the page it is on.
+
+**Who may add one.** Only a host that signs. In the hive that keeps the celebration, **Family**, then **On a network**, takes the network's address (`memorial.hypercomb.com` is offered first) and sends a request: the listing, inside an event signed by that hive's key, sealed to the network's keeper like anything on a waiting list. The keeper opens **Waiting**. A request nobody signed, or signed for another network, is not shown. **Publish** first asks the domain itself whose key that is (`pools/waiting-host.ts` `hostVouches`), and lists nothing unless the domain says it is its own. Then the listing is kept, published, and that host is followed. **Take off** beside a listing removes it.
+
+What a domain carries is that domain's to answer for. If it hosts celebrations for several families, the network sees one host that signs, and each address is one listing.
+
+**Its waiting list is open** (`WaitingOwnerPlace.open`): the code that lets a request in is readable by all, because a request carries its own proof. The owner's AI switch then covers every visitor of the page, within the host's daily limits.
+
 ## Limits, said plainly
 
+- **A listing is one address.** A host that keeps ten celebrations asks ten times. It says what it said when it was approved; to change it, ask again.
 - **A visitor sends words, not pictures.** A host keeps bytes for its own people. Pictures on a page come from a keeper's hive.
 - **Sixty-four pages a pool from one keeper.** A Publish offers at most `OFFERED_MAX_MEMBERS` members of a meaning. A celebration with more shared pages of one kind than that needs the limit raised or the pool paged.
 - **A long answer typed in Chat loses its line breaks, and its colons.** The strip's chat takes an answer as one line. Written on the page in App, it is kept as written.

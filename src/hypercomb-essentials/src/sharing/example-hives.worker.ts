@@ -18,7 +18,7 @@
 // declared code, the adopt drone's own consent gate fires — this worker
 // neither knows nor bypasses it.
 
-import { Worker, get } from '@hypercomb/core'
+import { Worker, get, packageDoorOf } from '@hypercomb/core'
 import { resolveLayerAt, childNamesOfStrict } from '../history/layer-placement.js'
 import { MOBILE_MODE_IOC_KEY } from '../preferences/mobile-pheromones.js'
 
@@ -91,6 +91,8 @@ export class ExampleHivesWorker extends Worker {
 
   protected override ready = (): boolean => {
     if (this.#acted) return false
+    // At messages' own address a device arrives for them, not for a hive to begin (documentation/messages.md).
+    if ((packageDoorOf(globalThis.location?.hostname ?? '')?.kind as string | undefined) === 'messages') return false
     return !!get(STORE_KEY) && !!get(HISTORY_KEY) && !!get(LINEAGE_KEY)
       && !!get(BROKER_KEY) && !!get(SWARM_ADOPT_KEY)
   }

@@ -75,6 +75,40 @@ describe('saying a sentence', () => {
   })
 })
 
+describe('the bar\'s words', () => {
+  it('are said by the keys the bar\'s lanes agreed on: nine of the screen\'s own, and the three kinds that are clips by the clips\' own words', () => {
+    expect(RULES.said).toMatchObject({
+      barCalled: 'journal.screen.bar.called', barNote: 'journal.screen.bar.note', barClip: 'journal.screen.bar.clip',
+      barItem: 'journal.screen.bar.item', barNth: 'journal.screen.bar.nth', barHolds: 'journal.screen.bar.holds',
+      barBack: 'journal.screen.bar.back', barPlus: 'journal.screen.bar.plus', barAdd: 'journal.screen.bar.add',
+      barVoice: 'journal.clips.voice', barVideo: 'journal.clips.video', barPicture: 'journal.clips.picture',
+    })
+  })
+
+  it('a voice note, a video and a picture have English where no hive speaks, though the words are the clips\' and not the screen\'s', () => {
+    expect([screenWord('barVoice'), screenWord('barVideo'), screenWord('barPicture')]).toEqual(['Voice note', 'Video', 'Picture'])
+    for (const key of ['journal.clips.voice', 'journal.clips.video', 'journal.clips.picture']) expect(key in fragment['en']!, key).toBe(false)
+  })
+
+  it('says where the bar is, what an item is, and what a place holds, filled in', () => {
+    expect(screenWord('barCalled', { where: '25 min' })).toBe('Notes, clips and answers: 25 min')
+    expect(screenWord('barItem', { what: 'Voice note', where: '25 min' })).toBe('Voice note, 25 min')
+    expect(screenWord('barNth', { what: 'Video', n: 2, where: 'Second third' })).toBe('Video 2, Second third')
+    expect(screenWord('barHolds', { where: '25 min', what: 'Note, Voice note' })).toBe('25 min: Note, Voice note')
+    expect(screenWord('barAdd', { where: '25 min' })).toBe('Add to 25 min')
+    expect([screenWord('barNote'), screenWord('barClip'), screenWord('barBack'), screenWord('barPlus')]).toEqual(['Note', 'Clip', 'Back to the cigar', 'Add to this moment'])
+    // What a point tells is said by a word of its own, which is not the word for an answer that changed.
+    expect(RULES.said).toMatchObject({ barTold: 'journal.screen.bar.told' })
+    expect([screenWord('barTold'), screenWord('changedHere')]).toEqual(['Answer', 'Changed here'])
+  })
+
+  it('asks the hive for a clip\'s word by the clips\' key', () => {
+    const i18n = { t: (key: string) => (key === 'journal.clips.voice' ? 'Sprachnotiz' : key) }
+    vi.stubGlobal('ioc', { get: (key: string) => (key === I18N_IOC_KEY ? i18n : undefined) })
+    expect([screenWord('barVoice'), screenWord('barVideo')]).toEqual(['Sprachnotiz', 'Video'])
+  })
+})
+
 describe('a hand that is never slanted by machine', () => {
   it('is set upright: Arabic, Hindi, Japanese, Chinese, Korean', () => {
     expect(['ar', 'hi', 'ja', 'zh', 'ko', 'ar-EG', 'ZH-hant'].map(uprightHand)).toEqual([true, true, true, true, true, true, true])

@@ -168,7 +168,23 @@
     "pointAdd": "journal.timeline.add",
     "pointBefore": "journal.timeline.before",
     "pointNext": "journal.timeline.next",
-    "changedHere": "journal.timeline.changed"
+    "changedHere": "journal.timeline.changed",
+    "barCalled": "journal.screen.bar.called",
+    "barNote": "journal.screen.bar.note",
+    "barClip": "journal.screen.bar.clip",
+    "barItem": "journal.screen.bar.item",
+    "barNth": "journal.screen.bar.nth",
+    "barHolds": "journal.screen.bar.holds",
+    "barBack": "journal.screen.bar.back",
+    "barPlus": "journal.screen.bar.plus",
+    "barAdd": "journal.screen.bar.add",
+    "barList": "journal.screen.bar.list",
+    "barLarger": "journal.screen.bar.larger",
+    "barSmaller": "journal.screen.bar.smaller",
+    "barVoice": "journal.clips.voice",
+    "barVideo": "journal.clips.video",
+    "barPicture": "journal.clips.picture",
+    "barTold": "journal.screen.bar.told"
   },
   "third": {
     "word": "third"

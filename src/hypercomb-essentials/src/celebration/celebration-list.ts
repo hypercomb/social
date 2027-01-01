@@ -29,6 +29,10 @@ export interface CelebrationListOptions {
   about(sig: string): ListedPage | null
   /** A picture as an address to show; '' where it cannot be had. */
   pictureSrc(sig: string, hosts: readonly string[]): Promise<string>
+  /** Open what a row names, at a place of its own: the strip then has no page of it. */
+  open?(sig: string): void
+  /** What takes a row off the list, where the reader may; null for one they may not. */
+  off?(sig: string): { readonly label: string; readonly ask: string; act(): Promise<boolean> } | null
   /** The strip's own words for a list with nothing in it, one still asked for, and hosts that did not answer. */
   readonly words: { readonly none: string; readonly busy: string; readonly unreached: string; readonly shared: string; readonly untitled: string }
   readonly locale?: string
@@ -88,7 +92,7 @@ export function celebrationList(o: CelebrationListOptions): PagesIndex {
     const title = one.title || o.words.untitled
     const button = el('button', 'entry')
     button.type = 'button'
-    button.addEventListener('click', event => { event.stopPropagation(); one.go() })
+    button.addEventListener('click', event => { event.stopPropagation(); if (o.open && one.sig) o.open(one.sig); else one.go() })
     const words = el('span', 'entry-words')
     words.append(el('b', 'entry-name', title))
     if (about?.says) words.append(el('em', 'entry-says', listedSays(about.says)))
@@ -97,6 +101,22 @@ export function celebrationList(o: CelebrationListOptions): PagesIndex {
     button.append(face(title, about), words)
     const item = document.createElement('li')
     item.append(button)
+    const off = one.sig ? o.off?.(one.sig) : null
+    if (off) {
+      // Asked first: a second press takes it off.
+      const take = el('button', 'entry-off', off.label)
+      take.type = 'button'
+      take.setAttribute('aria-label', `${off.label}: ${title}`)
+      let sure = false
+      take.addEventListener('blur', () => { sure = false; take.textContent = off.label })
+      take.addEventListener('click', event => {
+        event.stopPropagation()
+        if (!sure) { sure = true; take.textContent = off.ask; return }
+        take.disabled = true
+        void off.act().then(gone => { if (gone) item.remove(); else { take.disabled = false; sure = false; take.textContent = off.label } })
+      })
+      item.append(take)
+    }
     return item
   }
 

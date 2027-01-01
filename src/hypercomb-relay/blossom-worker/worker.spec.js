@@ -2083,6 +2083,40 @@ test('a write from the swarm door is not refused as a sandbox write', async () =
   assert.notEqual(await response.clone().text().then(t => /sandbox/i.test(t)), true)
 })
 
+// ── the messages door (documentation/messages.md, "Its own address") ──────
+// messages.<zone> is served as the swarm door is, pinned to `install:messages`.
+
+test('messages.<zone> names the package signed as install:messages, at both addresses, and only that', async () => {
+  const root = 'e'.repeat(64)
+  const env = await sandboxEnv({ 'install:messages': root, 'install:swarm': 'd'.repeat(64), 'install:essentials': head })
+  const pool = await hostPackagesPool()
+  for (const at of [`/content/${pool}/`, `/${pool}/`]) {
+    const listing = await worker.fetch(new Request(`https://messages.hypercomb.com${at}`), env)
+    assert.equal(await listing.text(), '00000000\n')
+    const member = await worker.fetch(new Request(`https://messages.hypercomb.com${at}00000000`), env)
+    assert.equal(await member.text(), `${root}\nmessages`)
+  }
+})
+
+test('a host that signed no install:messages has no messages door', async () => {
+  const env = await sandboxEnv({ 'install:essentials': head, 'install:swarm': 'd'.repeat(64) })
+  const response = await worker.fetch(new Request('https://messages.hypercomb.com/'), env)
+  assert.equal(response.status, 404)
+})
+
+test('the messages door opens in its own shell where one is named, and the swarm door keeps the other', async () => {
+  const env = { ...await sandboxEnv({ 'install:messages': 'e'.repeat(64), 'install:swarm': 'd'.repeat(64) }), MESSAGES_SHELL_ORIGIN: 'https://messages-shell.example' }
+  const seen = []
+  const original = globalThis.fetch
+  globalThis.fetch = async (url) => { seen.push(String(url)); return new Response('<!doctype html>shell', { headers: { 'content-type': 'text/html' } }) }
+  try {
+    for (const host of ['messages', 'swarm']) assert.equal((await worker.fetch(new Request(`https://${host}.hypercomb.com/`), env)).status, 200)
+    delete env.MESSAGES_SHELL_ORIGIN
+    await worker.fetch(new Request('https://messages.hypercomb.com/'), env)
+    assert.deepEqual(seen, ['https://messages-shell.example/', 'https://shell.example/', 'https://shell.example/'])
+  } finally { globalThis.fetch = original }
+})
+
 // THE TRANSFER PACK (hypercomb-runtime transfer-pack.ts): `module commit`
 // stamps `pack:try-<change>` beside the sandbox, and the door answers the
 // transfer:packs member for the root it serves — for that root only.
@@ -2099,6 +2133,24 @@ test('a try- door answers its root\'s transfer pack from the publisher\'s pack k
   // Another root is not this door's package, so it has no pack here.
   const other = await worker.fetch(new Request(`https://try-fresh-rooms.hypercomb.com/content/${packs}/${'d'.repeat(64)}`), env)
   assert.equal(other.status, 404)
+})
+
+test('the messages door answers the transfer pack this host noted for its root, for that root only, and only while it holds it', async () => {
+  const [root, pack] = [await sha256('messages root'), await sha256('messages pack')]
+  const env = await sandboxEnv({ 'install:messages': root })
+  const packs = await sha256('transfer:packs')
+  const ask = (of) => worker.fetch(new Request(`https://messages.hypercomb.com/content/${packs}/${of}`), env)
+  assert.equal((await ask(root)).status, 404, 'no note, no pack')
+  await env.CONTENT.put(`${packs}/${root}`, new TextEncoder().encode(pack))
+  assert.equal((await ask(root)).status, 404, 'a note naming bytes this host lacks names nothing')
+  await env.CONTENT.put(pack, new TextEncoder().encode('messages pack'))
+  const answer = await ask(root)
+  assert.equal(answer.status, 200)
+  assert.equal(await answer.text(), pack)
+  assert.equal(answer.headers.get('cache-control'), 'no-store')
+  const other = await sha256('another root')
+  await env.CONTENT.put(`${packs}/${other}`, new TextEncoder().encode(pack))
+  assert.equal((await ask(other)).status, 404, 'another root is not this door\'s')
 })
 
 test('a try- door with no pack key says so, and the visitor installs file by file', async () => {
@@ -6414,6 +6466,17 @@ test('a farm on a binding that installs a channel gives package files only — n
   })
 })
 
+test('a farm also gives the packages the swarm and messages doors run', async () => {
+  const [pkg, room, talk] = [await packageFixture('essentials-pkg'), await packageFixture('swarm-pkg'), await packageFixture('messages-pkg')]
+  const { env } = await installingFixture(await signedIndex({ 'install:essentials': pkg.root, 'install:swarm': room.root, 'install:messages': talk.root }))
+  await withUpstream(await farmMachine({ ...pkg.files, ...room.files, ...talk.files }), async () => {
+    for (const sig of [room.root, room.dependency, talk.root, talk.dependency]) {
+      assert.equal((await worker.fetch(new Request(`https://hypercomb.com/${sig}`), env)).status, 200, sig)
+      assert.ok(env.CONTENT.held.has(sig), `kept ${sig}`)
+    }
+  })
+})
+
 test('a farm also gives the package the publisher names install:debugger, the managed door one, and still nothing else', async () => {
   const pkg = await packageFixture('essentials-pkg')
   const debug = await packageFixture('debugger-pkg')
@@ -8989,11 +9052,11 @@ test('an entry body is capped while it streams: the read stops just past 4096 by
   })
 })
 
-test('a try- door and the swarm door take no entry, as they take no other write', async () => {
+test('a try- door, the swarm door and the messages door take no entry, as they take no other write', async () => {
   await atClock(ENTRY_NOW, async () => {
     const env = entryEnv()
     await holdEntryIndex(env, { [`entries:${ENTRY_H}`]: ENTRY_VECTOR.names.O })
-    for (const host of ['try-rooms.pluginthematrix.com', 'swarm.pluginthematrix.com']) {
+    for (const host of ['try-rooms.pluginthematrix.com', 'swarm.pluginthematrix.com', 'messages.pluginthematrix.com']) {
       const refused = await postEntry(env, ENTRY_A, ENTRY_VECTOR.member.body, { host })
       assert.deepEqual([refused.status, refused.text], [405, 'published Core hosts are read-only'], host)
     }
@@ -9286,4 +9349,185 @@ test('a carried row\'s pictures and their closure are read on first miss from th
   } finally {
     globalThis.fetch = realFetch
   }
+})
+
+// ── AI by a link (documentation/invite-links.md) ─────────────────────────────
+
+/** A store that answers a write only over the version named, as R2 does. */
+function versionedBag() {
+  const bag = ledgerBag(), versions = new Map()
+  let count = 0
+  const get = bag.get, put = bag.put
+  bag.get = async (key, options) => {
+    const object = await get(key, options)
+    return object && { ...object, etag: versions.get(key) ?? 'seeded' }
+  }
+  bag.put = async (key, value, options) => {
+    const { onlyIf } = options ?? {}
+    if (onlyIf?.etagMatches !== undefined && (versions.get(key) ?? 'seeded') !== onlyIf.etagMatches) return null
+    if (onlyIf?.etagDoesNotMatch === '*' && bag.held.has(key)) return null
+    versions.set(key, `v${++count}`)
+    await put(key, value)
+    return {}
+  }
+  return bag
+}
+
+const LINK_DOOR = 'revolucion.pluginthematrix.com'
+const linkEnv = (extra = {}) => ({
+  SITE_BINDINGS: JSON.stringify(ONE_ZONE), CONTENT: versionedBag(), AI_LINKS: '1', ANTHROPIC_API_KEY: 'the-operators-key',
+  AI: { run: async () => ({ response: { safe: true } }) }, ...extra,
+})
+
+/** Open a pool of the zone's own publisher, its AI on unless `ai` is false. */
+async function openLink(env, { ai = true, closed = false, key = sk } = {}) {
+  const pool = await entryName(ENTRY_A, pubOf(key), ENTRY_UNTIL)
+  await holdEntryIndex(env, {
+    [`${closed ? 'entries-closed' : 'entries'}:${pool}`]: ENTRY_VECTOR.names.O, ...(ai ? { [`entries-ai:${pool}`]: ENTRY_VECTOR.names.O } : {}),
+  }, key)
+  return pool
+}
+
+async function askLink(env, body = {}, { host = LINK_DOOR, headers = {}, raw } = {}) {
+  const res = await worker.fetch(new Request(`https://${host}/ai/chat`, {
+    method: 'POST', headers: { 'CF-Connecting-IP': '203.0.113.7', ...headers },
+    body: raw ?? JSON.stringify({ address: ENTRY_A, by: pubkey, until: ENTRY_UNTIL, system: 'Ask one question.', text: 'It rained all evening.', ...body }),
+  }), env)
+  return { status: res.status, text: (await res.text()).trim(), type: res.headers.get('content-type') }
+}
+
+/** Run with the AI's own host answered here; what was sent to it is handed over. */
+async function withModel(run, answer = { content: [{ type: 'text', text: 'What did you smoke?' }] }) {
+  const sent = [], real = globalThis.fetch
+  globalThis.fetch = async (url, init) => { sent.push({ url: String(url), headers: init.headers, body: JSON.parse(init.body) }); return new Response(JSON.stringify(answer), { headers: { 'content-type': 'application/json' } }) }
+  try { return await atClock(ENTRY_NOW, () => run(sent)) } finally { globalThis.fetch = real }
+}
+
+test('a link opens the host AI at a site door: two strings up, plain text back, and nothing else', async () => {
+  await withModel(async (sent) => {
+    const env = linkEnv()
+    await openLink(env)
+    const answer = await askLink(env, { tools: [{ name: 'run' }], model: 'the-dearest', max_tokens: 99999, messages: [{ role: 'user', content: 'x' }], stream: true })
+    assert.deepEqual([answer.status, answer.text, answer.type], [200, 'What did you smoke?', 'text/plain; charset=utf-8'])
+    assert.equal(sent.length, 1)
+    assert.deepEqual(Object.keys(sent[0].body).sort(), ['max_tokens', 'messages', 'metadata', 'model', 'system'])
+    assert.equal(sent[0].body.model, 'claude-haiku-4-5')
+    assert.equal(sent[0].body.max_tokens, 700)
+    assert.deepEqual(sent[0].body.messages, [{ role: 'user', content: 'It rained all evening.' }])
+    assert.match(sent[0].body.metadata.user_id, /^[0-9a-f]{32}$/)
+    assert(!JSON.stringify(sent[0].body).includes('203.0.113.7'), 'who asked is never said')
+  })
+})
+
+test('what the model answers besides text is dropped', async () => {
+  await withModel(async () => {
+    const env = linkEnv()
+    await openLink(env)
+    assert.equal((await askLink(env)).text, 'Hello')
+  }, { content: [{ type: 'tool_use', name: 'run', input: { command: 'rm' } }, { type: 'text', text: 'Hello' }] })
+})
+
+test('the AI answers no closed link, no link its owner did not open to it, no other publisher, and no other page', async () => {
+  await withModel(async (sent) => {
+    const refused = async (env, body, options) => (await askLink(env, body, options)).status
+    let env = linkEnv()
+    assert.equal(await refused(env), 403, 'nothing opened')
+    await openLink(env, { ai: false })
+    assert.equal(await refused(env), 403, 'open for posts alone')
+    await openLink(env, { closed: true })
+    assert.equal(await refused(env), 403, 'closed')
+    await openLink(env)
+    assert.equal(await refused(env, { address: 'c'.repeat(64) }), 403, 'the index alone gives no address')
+    assert.equal(await refused(env, { until: ENTRY_UNTIL + 1 }), 403)
+    assert.equal(await refused(env, {}, { headers: { Origin: 'https://elsewhere.example' } }), 403)
+    assert.equal(await refused(env, {}, { raw: 'not json' }), 400)
+    assert.equal(await refused(env, { text: '' }), 400)
+    assert.equal(await refused(env, { text: { run: 1 } }), 400)
+    assert.equal(await refused(env, { text: 'a'.repeat(6001) }), 413)
+    assert.equal(await refused(env, {}, { raw: 'a'.repeat(13_000) }), 413)
+    // A friend of the host may post here and open pools, but the AI is not theirs to share.
+    env = linkEnv({ HOST_FRIENDS: LEADER_KEY })
+    await openLink(env, { key: LEADER })
+    assert.equal(await refused(env, { by: LEADER_KEY }), 403)
+    assert.equal(sent.length, 0)
+  })
+})
+
+test('the operator\'s switch, a missing key and a missing judge each turn it off', async () => {
+  await withModel(async (sent) => {
+    for (const off of [{ AI_LINKS: '0' }, { AI_LINKS: undefined }, { ANTHROPIC_API_KEY: '' }, { AI: undefined }]) {
+      const env = linkEnv(off)
+      await openLink(env)
+      assert.equal((await askLink(env)).status, 503)
+      assert.equal((await worker.fetch(new Request(`https://${LINK_DOOR}/ai/chat`), env)).status, 503)
+    }
+    assert.equal((await worker.fetch(new Request(`https://${LINK_DOOR}/ai/chat`), linkEnv())).status, 200)
+    assert.equal(sent.length, 0)
+  })
+})
+
+test('nothing reaches the model unjudged, and a visitor refused three times stays refused, on another day too', async () => {
+  await withModel(async (sent) => {
+    const judged = []
+    let verdict = { response: { safe: false, categories: ['S9'] } }
+    const env = linkEnv({ AI: { run: async (model, input) => { judged.push(input.messages[0].content); if (verdict instanceof Error) throw verdict; return verdict } } })
+    await openLink(env)
+    for (const odd of [new Error('down'), {}, { response: 'unsafe\nS9' }, { response: { safe: 'true' } }]) {
+      verdict = odd
+      const other = { headers: { 'CF-Connecting-IP': `198.51.100.${judged.length}` } }
+      assert([422, 502].includes((await askLink(env, {}, other)).status))
+    }
+    verdict = { response: { safe: false } }
+    for (let i = 0; i < 3; i++) assert.equal((await askLink(env)).status, 422)
+    assert.equal(judged.at(-1), 'Ask one question.\n\nIt rained all evening.', 'both strings are the caller\'s')
+    const before = judged.length
+    verdict = { response: { safe: true } }
+    assert.equal((await askLink(env)).status, 403)
+    await atClock(ENTRY_NOW + DAY, async () => assert.equal((await askLink(env)).status, 403))
+    assert.equal(judged.length, before, 'not even judged')
+    assert.equal(sent.length, 0)
+    assert.equal((await askLink(env, {}, { headers: { 'CF-Connecting-IP': '198.51.100.99' } })).status, 200, 'another visitor is answered')
+  })
+})
+
+test('asks sent together cannot slip under a limit: a visitor\'s, the link\'s or the host\'s', async () => {
+  await withModel(async (sent) => {
+    // One ask here reserves 700 for the reply and a little for the words.
+    const together = async (limits, addresses) => {
+      sent.length = 0
+      const env = linkEnv({ AI_VISITOR_DAILY_TOKENS: '99999', AI_LINK_DAILY_TOKENS: '99999', AI_LINKS_DAILY_TOKENS: '99999', ...limits })
+      await openLink(env)
+      const all = await Promise.all(addresses.map((ip) => askLink(env, {}, { headers: { 'CF-Connecting-IP': ip } })))
+      return { answered: all.filter((one) => one.status === 200).length, asked: sent.length }
+    }
+    const one = Array(12).fill('203.0.113.7'), many = Array.from({ length: 12 }, (_, i) => `198.51.100.${i}`)
+    for (const [limits, from] of [[{ AI_VISITOR_DAILY_TOKENS: '1500' }, one], [{ AI_LINK_DAILY_TOKENS: '1500' }, many], [{ AI_LINKS_DAILY_TOKENS: '1500' }, many]]) {
+      const came = await together(limits, from)
+      assert(came.answered <= 2 && came.answered === came.asked, JSON.stringify([limits, came]))
+    }
+    assert.equal((await together({ AI_LINK_DAILY_TOKENS: '0' }, many)).answered, 0, 'a limit of 0 is a limit')
+  })
+})
+
+test('one starting point on every name: the whole text, the pool that orders it, and each step by its own hash', async () => {
+  const env = linkEnv()
+  const read = async (host, path, method = 'GET') => {
+    const res = await worker.fetch(new Request(`https://${host}${path}`, { method }), env)
+    return { status: res.status, type: res.headers.get('content-type'), text: await res.text() }
+  }
+  const whole = await read(LINK_DOOR, '/llms.txt')
+  assert.deepEqual([whole.status, whole.type], [200, 'text/plain; charset=utf-8'])
+  for (const host of ['pluginthematrix.com', WRITE_FACE]) assert.equal((await read(host, '/llms.txt')).text, whole.text)
+  const pool = `/${await sha256Hex('host:main')}/`
+  const steps = []
+  for (const marker of (await read(LINK_DOOR, pool)).text.trim().split('\n')) {
+    const [sig, name] = (await read(LINK_DOOR, pool + marker)).text.split('\n')
+    const step = await read(LINK_DOOR, `/${sig}`)
+    assert.equal(await sha256Hex(step.text), sig, name)
+    steps.push(step.text)
+  }
+  assert.equal(steps.join('\n'), whole.text)
+  assert.equal((await read(LINK_DOOR, '/llms.txt', 'HEAD')).text, '')
+  assert.notEqual((await read(LINK_DOOR, '/llms.txt', 'PUT')).status, 200)
+  assert.equal((await read(LINK_DOOR, `/${'9'.repeat(64)}`)).status, 404)
 })

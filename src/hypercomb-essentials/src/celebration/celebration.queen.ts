@@ -19,6 +19,7 @@ import { CELEBRATION_KIND, CELEBRATION_SLOT, CELEBRATION_VIEW } from './celebrat
 import { CELEBRATION_PAGE_MEANINGS } from './celebration-kinds.js'
 import { celebrationContribution, celebrationPageContribution } from './celebration-pool.js'
 import { celebrationTarget } from './celebration-view-state.js'
+import { beginNetwork } from './celebration-network.js'
 import { CELEBRATION_WORDS, say } from './celebration-words.js'
 
 const QUEEN_KEY = '@diamondcoreprocessor.com/CelebrationQueenBee'
@@ -38,9 +39,10 @@ export class CelebrationQueenBee extends QueenBee {
   override descriptionKey = 'slash.celebration'
   override examples = [
     { input: '/celebration', result: 'Opens the one selected tile, or the tile you are standing in, as a celebration of life' },
+    { input: '/celebration network', result: 'Makes the tile a network: a list of the celebrations families keep on hosts of their own' },
   ]
 
-  protected execute(): void {
+  protected async execute(args = ''): Promise<void> {
     const here = (live<LineageShape>('@hypercomb.social/Lineage')?.explorerSegments?.() ?? [])
       .map(part => String(part ?? '').trim()).filter(Boolean)
     const selected = live<SelectionShape>('@diamondcoreprocessor.com/SelectionService')?.selected ?? []
@@ -49,6 +51,7 @@ export class CelebrationQueenBee extends QueenBee {
       EffectBus.emit('activity:log', { message: say('celebration.word.root'), icon: 'view_carousel' })
       return
     }
+    if (args.trim().toLowerCase() === 'network') await beginNetwork(segments)
     const at = Date.now()
     const mode = String(live<ViewModeShape>('@hypercomb.social/ViewMode')?.mode ?? '').trim()
     // Where they stood and what was up, said before the view takes over; never said again from inside it.

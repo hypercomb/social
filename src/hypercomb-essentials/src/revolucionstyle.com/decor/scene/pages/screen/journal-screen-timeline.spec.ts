@@ -339,7 +339,8 @@ describe('keys', () => {
     const on: (number | null)[] = []
     for (let i = 0; i < 5; i++) { key('ArrowRight'); on.push(it_.screen.at) }
     expect(on).toEqual([0.2, 25 / 70, 0.6, 0.9, 0.9])
-    expect(rail().getAttribute('aria-valuetext')).toBe('Final third')
+    // (What the place holds is said with it: the final third tells its flavour.)
+    expect(rail().getAttribute('aria-valuetext')).toBe('Final third: Flavour')
     expect(rail().getAttribute('aria-valuenow')).toBe('90')
     for (let i = 0; i < 4; i++) key('ArrowLeft')
     expect(it_.screen.at).toBeNull()
@@ -352,7 +353,7 @@ describe('keys', () => {
     expect(it_.screen.at).toBeCloseTo(0.05, 9)
     key('PageUp')
     expect(it_.screen.at).toBeCloseTo(0.1, 9)
-    expect(rail().getAttribute('aria-valuetext')).toBe('7 min \u00b7 First third')
+    expect(rail().getAttribute('aria-valuetext')).toBe('7 min \u00b7 First third: Flavour')
     key('End')
     expect(it_.screen.at).toBe(0.9)
     key('Home')

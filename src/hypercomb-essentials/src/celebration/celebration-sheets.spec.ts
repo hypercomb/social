@@ -27,7 +27,7 @@ const settle = (): Promise<void> => new Promise(done => setTimeout(done, 0))
 const FAMILY: FamilyState = {
   invite: { link: 'https://ada.example/ada', until: 1_800_000_000 },
   keepers: { own: 'tom.example', shared: false, others: ['ines.example'], behind: [{ host: 'ines.example', lacks: 2 }] },
-  unshared: 3, backup: 1,
+  unshared: 3, backup: 1, address: 'ada.example',
 }
 
 describe('the celebration\'s frame', () => {
@@ -81,7 +81,7 @@ describe('the celebration\'s frame', () => {
     expect(sheet.textContent).toContain('3 pages are kept here and not shared yet.')
     expect(sheet.textContent).toContain('ines.example has not backed up 2 pages yet.')
     expect(sheet.textContent).toContain('1 page approved on another family host is not on yours yet.')
-    all('.hc-cel-over button').find(button => button.textContent === 'Share')!.click()
+    all('.hc-cel-over button').find(button => button.textContent === 'Share 3 pages')!.click()
     expect(onSharePages).toHaveBeenCalled()
     await settle()
     // Drawn again with what the press changed, what it came to is still said.
@@ -111,12 +111,17 @@ describe('the celebration\'s frame', () => {
     expect(onEscape).toHaveBeenCalledTimes(1)
   })
 
-  it('says one line under the head, and takes it away', () => {
-    const at = make()
-    at.setNote('Still to write: From')
-    expect(q('.hc-cel-note')?.textContent).toBe('Still to write: From')
-    at.setNote('')
-    expect(q('.hc-cel-note')?.textContent).toBe('')
+  it('a visitor can hand the celebration on: its address, by a whole row under what is told', async () => {
+    const writeText = vi.fn(async () => undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    make({ keeper: false, link: 'https://ada.example/' })
+    q<HTMLButtonElement>('.hc-cel-who')!.click()
+    const share = all('.hc-cel-over button').find(button => button.textContent === 'Share the link')!
+    share.click()
+    await settle()
+    expect(writeText).toHaveBeenCalledWith('https://ada.example/')
+    expect(share.textContent).toBe('Copied.')
+    vi.unstubAllGlobals()
   })
 })
 

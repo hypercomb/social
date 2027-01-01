@@ -63,6 +63,11 @@ export const deskSend = {
   /** The site's address, where it takes entries now; null anywhere else. Never rejects. */
   takes: (): Promise<string | null> => sender.takes(),
 
+  /** Where the invite link lets the chat ask the site's AI; null where it does not. Never rejects. */
+  asks: () => sender.asks(),
+  /** The invite link this page was opened by; '' where it was opened by none. */
+  link: () => sender.link(),
+
   /** Where an entry stands with the site; null, never sent. Never rejects. */
   standing: (entry: readonly string[], sig?: string): Promise<SentStanding | null> => sender.standing(visitorEntries.sent(entry), sig),
 

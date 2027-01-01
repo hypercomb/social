@@ -19,9 +19,13 @@
 
 import { CELEBRATION_LIMITS } from './celebration-document.js'
 import { ensureCelebrationStyles } from './celebration-style.js'
+import { readInvite } from '../pools/waiting-host.js'
+import { linkPress } from '../revolucionstyle.com/decor/scene/pages/pages-finish.js'
 import { say, sayCount } from './celebration-words.js'
 
 const C = 'hc-cel'
+/** The network offered first. Any other can be typed. */
+const NETWORK_FIRST = 'memorial.hypercomb.com'
 
 export interface Said { readonly ok: boolean; readonly words: string }
 export interface BeginValues { readonly title: string; readonly words: string; readonly picture: File | null }
@@ -38,6 +42,8 @@ export interface FamilyState {
     readonly others: readonly string[]
     readonly behind: readonly { readonly host: string; readonly lacks: number }[]
   }
+  /** The address this celebration is published at; '' while it is at none. */
+  readonly address: string
   /** Pages kept here that are not shared yet. */
   readonly unshared: number
   /** Pages another keeper approved that are not kept here yet. */
@@ -51,6 +57,8 @@ export interface CelebrationFrameOptions {
   readonly picture: string
   /** A keeper's hive: the sheets change things. A visitor's only tell. */
   readonly keeper: boolean
+  /** A network of celebrations: no family keeps it together, so there is no such sheet. */
+  readonly network?: boolean
   /** The tile holds no celebration yet: only the sheet one is begun on is shown. */
   readonly begin?: boolean
   /** Said in place of everything: the celebration could not be read. */
@@ -59,6 +67,8 @@ export interface CelebrationFrameOptions {
   readonly lookSig: string
   /** A visitor's door: the host to follow to keep a copy. */
   readonly door?: string
+  /** A visitor's: the address of the page they are on, to hand to somebody else. */
+  readonly link?: string
   /** What the tab that lists what waits is called on the pages. */
   readonly waitingWord: string
   pictureSrc(sig: string): Promise<string>
@@ -71,6 +81,8 @@ export interface CelebrationFrameOptions {
   onFamilyOpen?(): void
   onFollowHost?(typed: string): Promise<Said>
   onFollow?(found: FoundCelebration): Promise<Said>
+  /** Ask the network typed to list this celebration. */
+  onJoin?(network: string): Promise<Said>
   onShare?(): Promise<Said>
   onSharePages?(): Promise<Said>
   onBackUp?(): Promise<Said>
@@ -82,8 +94,6 @@ export interface CelebrationFrame {
   readonly pages: HTMLElement
   setFamily(state: FamilyState): void
   setFound(found: readonly FoundCelebration[] | null): void
-  /** One line under the head; '' takes it away. */
-  setNote(words: string, tone?: 'good' | 'bad'): void
   /** One step back: a sheet closed. False where none was up. */
   back(): boolean
   dispose(): void
@@ -121,17 +131,9 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
   const root = el('div', 'frame')
   root.tabIndex = -1
   const head = el('header', 'head')
-  const note = el('p', 'note')
-  note.setAttribute('role', 'status')
   const pages = el('div', 'pages')
   const over = el('div', 'over')
-  root.append(head, note, pages, over)
-
-  const setNote = (words: string, tone?: 'good' | 'bad'): void => {
-    note.textContent = words
-    if (tone) note.dataset['tone'] = tone
-    else delete note.dataset['tone']
-  }
+  root.append(head, pages, over)
 
   // ── the head ────────────────────────────────────────────────────────────
   function paintHead(): void {
@@ -151,7 +153,7 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     if (line) told.append(el('span', 'line', line))
     who.append(told)
     head.replaceChildren(close, who)
-    if (options.keeper && !options.begin) head.append(press('tool', say('celebration.family'), () => openFamily()))
+    if (options.keeper && !options.begin && !options.network) head.append(press('tool', say('celebration.family'), () => openFamily()))
   }
 
   // ── the sheets ──────────────────────────────────────────────────────────
@@ -194,6 +196,8 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     typed.setAttribute('aria-label', say('celebration.follow.host'))
     const go = el('button', 'act', say('celebration.follow.go'))
     go.type = 'submit'
+    // An invite link does one thing more than a domain, and the press says so first.
+    typed.addEventListener('input', () => { go.textContent = say(readInvite(typed.value) ? 'celebration.reply.go' : 'celebration.follow.go') })
     form.append(typed, go)
     form.addEventListener('submit', event => {
       event.preventDefault()
@@ -305,17 +309,39 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     sheet.append(el('h2', 'heading', cover.title))
     for (const line of cover.words.split('\n').filter(one => one.trim())) sheet.append(el('p', 'about', line.trim()))
     if (options.door) sheet.append(el('p', 'about quieter', say('celebration.cover.follow', { host: options.door })))
-    sheet.append(press('act', say('celebration.family.close'), () => closeOver()))
+    if (options.link) sheet.append(giving(options.link))
+    sheet.append(press('quiet', say('celebration.family.close'), () => closeOver()))
     openOver(sheet, 'about')
+  }
+
+  /** The celebration's address, handed over by the device's own way of sharing, else copied. */
+  const giving = (link: string): HTMLButtonElement => {
+    const button = linkPress(say('celebration.link.share'), say('celebration.invite.copied'), link, cover.title)
+    button.className = `${C}-go`
+    return button
   }
 
   const drawer = el('div', 'sheet')
   // What a press came to outlives the sheet being drawn again with what it changed.
   const said = status()
+  // One form for as long as the frame is up: what is typed in it is not lost when the sheet is drawn again.
+  const joinForm = el('form', 'row')
+  {
+    const typed = el('input', 'input'), go = el('button', 'act', say('celebration.join.go'))
+    typed.type = 'text'; typed.value = NETWORK_FIRST; typed.autocapitalize = 'none'; typed.spellcheck = false
+    typed.setAttribute('aria-label', say('celebration.join.host'))
+    go.type = 'submit'
+    joinForm.append(typed, go)
+    joinForm.addEventListener('submit', event => {
+      event.preventDefault()
+      event.stopPropagation()
+      if (typed.value.trim()) doing(go, options.onJoin?.(typed.value), said.told)
+    })
+  }
   function paintFamily(): void {
     drawer.replaceChildren(el('h2', 'heading', say('celebration.family.title')))
     if (!family) return
-    const { invite, keepers, unshared, backup } = family
+    const { invite, keepers, unshared, backup, address } = family
 
     drawer.append(el('h3', 'part', say('celebration.invite.title')))
     if (invite.link) {
@@ -323,14 +349,7 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
       const link = el('input', 'input')
       link.type = 'text'; link.readOnly = true; link.value = invite.link
       link.addEventListener('focus', () => link.select())
-      const copy = press('act', say('celebration.invite.copy'), () => {
-        void navigator.clipboard?.writeText(invite.link).then(
-          () => said.told({ ok: true, words: say('celebration.invite.copied') }),
-          () => { link.focus(); link.select() })
-      })
-      const row = el('div', 'row')
-      row.append(link, copy)
-      drawer.append(row)
+      drawer.append(link, giving(invite.link))
       if (invite.until) drawer.append(el('p', 'about', say('celebration.invite.until', { date: dayOf(invite.until) })))
     } else drawer.append(el('p', 'about', say('celebration.invite.where', { waiting: options.waitingWord })))
 
@@ -338,12 +357,12 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     if (keepers.shared) drawer.append(el('p', 'about', say('celebration.keepers.shared', { host: keepers.own })))
     else {
       drawer.append(el('p', 'about strong', say('celebration.keepers.unshared')))
-      const share = press('act', say('celebration.keepers.share'), () => doing(share, options.onShare?.(), said.told))
+      const share = press('go', say('celebration.keepers.share'), () => doing(share, options.onShare?.(), said.told))
       drawer.append(share)
     }
     if (unshared) {
       drawer.append(el('p', 'about', sayCount('celebration.unshared', unshared)))
-      const share = press('act', say('celebration.page.share'), () => doing(share, options.onSharePages?.(), said.told))
+      const share = press('go', sayCount('celebration.share.pages', unshared), () => doing(share, options.onSharePages?.(), said.told))
       drawer.append(share)
     }
     const list = el('ul', 'hosts')
@@ -363,10 +382,14 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     if (!keepers.others.length) drawer.append(el('p', 'about', say('celebration.keepers.none')))
     drawer.append(el('h3', 'part', say('celebration.follow.host')), el('p', 'about', say('celebration.follow.hostWords')), followForm(said.told))
 
+    drawer.append(el('h3', 'part', say('celebration.join.title')))
+    drawer.append(el('p', 'about', address ? say('celebration.join.words', { host: address }) : say('celebration.join.first')))
+    if (address) drawer.append(joinForm)
+
     drawer.append(el('h3', 'part', say('celebration.backup.title')))
     drawer.append(el('p', 'about', backup ? sayCount('celebration.backup.some', backup) : say('celebration.backup.none')))
     if (backup) {
-      const go = press('act', say('celebration.backup.go'), () => doing(go, options.onBackUp?.(), said.told))
+      const go = press('go', say('celebration.backup.go'), () => doing(go, options.onBackUp?.(), said.told))
       drawer.append(go)
     }
     drawer.append(said.node, press('quiet', say('celebration.family.close'), () => closeOver()))
@@ -399,7 +422,6 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     pages,
     setFamily(state) { family = state; if (top?.kind === 'family') paintFamily() },
     setFound(next) { found = next; paintFound() },
-    setNote,
     back,
     dispose() {
       disposed = true

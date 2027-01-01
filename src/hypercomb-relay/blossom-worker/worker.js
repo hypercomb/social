@@ -43,6 +43,7 @@
 
 // `secp256k1.js` is the one subpath both noble 1.x (this package's lock) and
 // 2.x (the monorepo root, which the root vitest suite resolves) export.
+import { mainAnswer } from './main-pool.js'
 import { schnorr } from '@noble/curves/secp256k1.js'
 import {keyMarker} from './domain-history.js'
 import { HOST_LISTING_FLOOR, listedMeanings } from '../host-listing.js'
@@ -250,6 +251,16 @@ const HOST_DOOR_LABEL = 'host'
 // The shell's copy of the label: hypercomb-core sandbox-door.ts.
 const SWARM_DOOR_LABEL = 'swarm'
 
+// THE MESSAGES DOOR (documentation/messages.md, "Its own address"). The same
+// thing for private messages: messages.<zone> runs the participant shell
+// pinned to the package signed as `install:messages`, and opens on them. Its
+// shell may be another than the swarm door's (MESSAGES_SHELL_ORIGIN).
+// The shell's copy of the label: hypercomb-core sandbox-door.ts.
+const MESSAGES_DOOR_LABEL = 'messages'
+
+/** The names under a zone that open the participant shell: never a site, never an own address, never a card door. */
+const SHELL_DOOR_LABELS = new Set([SWARM_DOOR_LABEL, MESSAGES_DOOR_LABEL])
+
 function resolveSite(env, hostname) {
   const host = String(hostname || '').toLowerCase()
   const bindings = siteBindings(env)
@@ -340,7 +351,7 @@ const RESERVED_ROOT_SEGMENTS = new Set([
   'content', 'core', 'pin', 'fonts', 'hive', 'i18n', 'claim', 'upload', 'forget',
   'grant', 'ai', '.well-known', 'index.html', 'main.js', 'env.js', 'theme.css',
   'hypercomb.worker.js', 'hypercomb-core.runtime.js', 'locales.json',
-  'manifest.webmanifest', '404.txt', 'publications.json', 'trials.json',
+  'manifest.webmanifest', '404.txt', 'llms.txt', 'publications.json', 'trials.json',
 ])
 const RESERVED_ROOT_PREFIX_RE = /^(?:favicon|icon|apple-touch-icon)/
 
@@ -449,7 +460,7 @@ function addressableHost(bindings, host, zone) {
   if (bindingZoneOf(bindings, host) !== zone) return false
   const label = host.slice(0, -(zone.length + 1))
   if (label === HOST_DOOR_LABEL && bindings[zone]?.frontDoor === true) return false
-  return DNS_LABEL_RE.test(label) && label !== 'content' && label !== SWARM_DOOR_LABEL && !SANDBOX_LABEL_RE.test(label)
+  return DNS_LABEL_RE.test(label) && label !== 'content' && !SHELL_DOOR_LABELS.has(label) && !SANDBOX_LABEL_RE.test(label)
 }
 
 /** A zone's own addresses (`host → site`) and root places (`lineage →
@@ -2210,7 +2221,7 @@ async function installedPackage(request, env, url, defer) {
   if (!binding?.installs || !publisher) return null
   try {
     const root = await signedWholePackage(env, await verifiedIndex(env, publisher.pubkey), binding.installs, defer)
-    return root ? await answerPackage(request, url, { root }, binding.installs) : null
+    return root ? await answerPackage(request, url, { root }, binding.installs, env) : null
   } catch { return null }
 }
 
@@ -2550,7 +2561,7 @@ async function sandboxRoot(env, site, selected, read = indexReader(env)) {
  *  (one member: the root and its name) and its transfer pack. A door answers
  *  it from `install:try-<change>`; a promoted site from `install:<site>`.
  *  Any other path is not this answer's (null). */
-async function answerPackage(request, url, found, lineage) {
+async function answerPackage(request, url, found, lineage, env) {
   const pool = await poolAddress(HOST_PACKAGES_MEANING)
   const plain = { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...CORS }
   const body = (value) => (request.method === 'HEAD' ? null : value)
@@ -2561,9 +2572,23 @@ async function answerPackage(request, url, found, lineage) {
   // so it is answered for the root this name serves and for no other. A hint —
   // a name with none says so, and the visitor installs file by file.
   const packs = await poolAddress(TRANSFER_PACKS_MEANING)
-  if (url.pathname === `/content/${packs}/${found.root}` && found.pack) return new Response(body(found.pack), { status: 200, headers: plain })
+  // The publisher's signed word first, else the note this host's operator left
+  // beside the package (essentials scripts/pack-public-host.ts).
+  if (url.pathname === `/content/${packs}/${found.root}`) {
+    const pack = found.pack || await notedPack(env, packs, found.root)
+    if (pack) return new Response(body(pack), { status: 200, headers: plain })
+  }
   if (url.pathname.startsWith(`/content/${packs}/`)) return new Response(body('no pack\n'), { status: 404, headers: plain })
   return null
+}
+
+/** The transfer pack this host's own `transfer:packs` pool names for a root, where it holds the pack; else null. */
+async function notedPack(env, packs, root) {
+  try {
+    const note = await env?.CONTENT?.get?.(`${packs}/${root}`)
+    const sig = note ? new TextDecoder().decode(await note.arrayBuffer()).trim().toLowerCase() : ''
+    return SIG_RE.test(sig) && await env.CONTENT.head(sig) ? sig : null
+  } catch { return null }
 }
 
 /** WHAT A PROMOTED SITE RUNS (jwize 2026-09-24: "try.yoursub.domain.com then
@@ -2726,7 +2751,7 @@ async function serveSandbox(request, env, site, zone) {
   const url = new URL(request.url)
   const found = await sandboxRoot(env, site, String(url.searchParams.get('publisher') || '').toLowerCase())
   if (!found) return nothingHere(url.hostname, zone)
-  const answered = await answerPackage(request, url, found, site.lineage)
+  const answered = await answerPackage(request, url, found, site.lineage, env)
   if (answered) return answered
   const plain = { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...CORS }
   const body = (value) => (request.method === 'HEAD' ? null : value)
@@ -3741,10 +3766,11 @@ async function checkRsvpClaim(bytes, pool, member) {
 /** Where an entry pool stands, from the path alone: `state` is 'open',
  *  'closed', 'expired' or null (this host does not know the pool); `name` is
  *  H, `hidden` the signature of the opener's hidden list when their index
- *  names one, and `now` the clock reading the answer was taken at. */
+ *  names one, `ai` whether the opener lets whoever holds the address use this
+ *  host's AI (aiChat), and `now` the clock reading the answer was taken at. */
 async function entryPoolState(env, address, by, until) {
   const now = Math.floor(Date.now() / 1000)
-  const pool = { state: null, name: null, hidden: null, now }
+  const pool = { state: null, name: null, hidden: null, ai: false, now }
   if (!SIG_RE.test(String(address ?? '')) || !SIG_RE.test(String(by ?? '')) || !ENTRY_UNTIL_RE.test(String(until ?? ''))) return pool
   pool.name = await poolAddress(`entries:pool\0${address}\0${by}\0${until}`)
   const end = Number(until)
@@ -3761,6 +3787,7 @@ async function entryPoolState(env, address, by, until) {
   if (!opened && !closed) return pool
   const hidden = String(roots[`entries-hidden:${pool.name}`] ?? '')
   if (SIG_RE.test(hidden)) pool.hidden = hidden
+  pool.ai = Object.hasOwn(roots, `entries-ai:${pool.name}`)
   // Closed wins when both keys are named. Only OPEN needs the host's standing:
   // a leader no longer one of its people keeps a closed pool, hidden list and all.
   if (closed || now >= end || !(await isHostPerson(env, by))) pool.state = 'closed'
@@ -4495,7 +4522,9 @@ async function serveManagement(request, env, zone, { setMark = false, manage = n
 async function serveSandboxShell(request, env, zone, { management = false, inject = '' } = {}) {
   const url = new URL(request.url)
   const debuggerDoor = management || SANDBOX_LABEL_RE.test(url.hostname.split('.')[0])
-  const origin = debuggerDoor ? debuggerShellOrigin(env) : String(env.SANDBOX_SHELL_ORIGIN || '').replace(/\/+$/, '')
+  const messagesDoor = url.hostname.split('.')[0] === MESSAGES_DOOR_LABEL
+  const origin = debuggerDoor ? debuggerShellOrigin(env)
+    : String((messagesDoor && env.MESSAGES_SHELL_ORIGIN) || env.SANDBOX_SHELL_ORIGIN || '').replace(/\/+$/, '')
   const loopback = /^http:\/\/((?:[a-z0-9-]+\.)*localhost|127(?:\.\d+){3})(:\d{1,5})?$/i.test(origin)
   // The shim's files are its own, at their own paths; only the web shell's
   // bundles are moved under /shell/.
@@ -4703,7 +4732,7 @@ async function serveRootPlace(request, env, zone, place) {
     })()
   if (!opened.open) return nothingHere(`${zone}${place.prefix}`, null)
   if (url.pathname.startsWith('/content/')) {
-    const answered = opened.promoted && await answerPackage(inner, url, opened.promoted, site.lineage)
+    const answered = opened.promoted && await answerPackage(inner, url, opened.promoted, site.lineage, env)
     if (answered) return answered
     return serveVisitorAsset(inner, env, { spa: false })
   }
@@ -4777,7 +4806,7 @@ function cardDoorHost(env, hostname) {
   const zone = bindingZoneOf(bindings, host)
   if (!zone) return false
   const label = host.slice(0, -(zone.length + 1))
-  if (!DNS_LABEL_RE.test(label) || label === 'content' || label === SWARM_DOOR_LABEL || SANDBOX_LABEL_RE.test(label)) return false
+  if (!DNS_LABEL_RE.test(label) || label === 'content' || SHELL_DOOR_LABELS.has(label) || SANDBOX_LABEL_RE.test(label)) return false
   return !(label === HOST_DOOR_LABEL && bindings[zone].frontDoor === true)
 }
 
@@ -5115,14 +5144,14 @@ async function farmMayCopy(env, binding, farm, sig) {
 const DEBUGGER_CHANNEL = 'debugger'
 
 /** The roots whose packages a farm may give: the signed root, the root the
- *  same index names for the debugger, then the farm's newest published
- *  package. */
+ *  same index names for the debugger and for the swarm and messages doors,
+ *  then the farm's newest published package. */
 async function farmPackageRoots(env, binding, farm) {
   const roots = []
   const publisher = binding.publishers?.find((p) => p.primary) || binding.publishers?.[0]
   if (publisher) {
     const index = await verifiedIndex(env, publisher.pubkey).catch(() => null)
-    for (const channel of [binding.installs, DEBUGGER_CHANNEL]) {
+    for (const channel of [binding.installs, DEBUGGER_CHANNEL, ...SHELL_DOOR_LABELS]) {
       const signed = String(index?.roots?.[`install:${channel}`] || '').toLowerCase()
       if (SIG_RE.test(signed) && !roots.includes(signed)) roots.push(signed)
     }
@@ -8181,6 +8210,161 @@ async function aiAsk(request, env) {
   })
 }
 
+// ── AI by a link (documentation/invite-links.md) ─────────────────────────────
+//
+// POST /ai/chat — whoever holds the address of an open entry pool may ask this
+// host's AI, while the pool's opener says so by a key in their own signed
+// index, `entries-ai:<H>`. The link that lets a person post is the link that
+// lets them ask, and it ends for both when the pool closes.
+//
+// STRICTLY A BYPASS. Two strings go up and one string comes back as text/plain.
+// The request sent on is built here, field by field: no tools, no files, no
+// addresses to fetch, no model or length of the caller's choosing. Nothing in
+// the question or the answer is ever run, resolved or stored.
+//
+// WHAT IT MAY COST. Every ask is reserved before anything is called, at its
+// largest, in one row a pool and one row for the whole host, each written only
+// over the version that was read, so asks sent together cannot slip under a
+// limit. AI_LINKS is the operator's switch for all of it, off unless '1'.
+//
+// WHAT NEVER REACHES THE MODEL. Every ask is judged first by a safety model on
+// this account (Workers AI). No judge, or an answer that is not a plain yes,
+// refuses: it is never sent unjudged. A visitor refused AI_FLAGS_MAX times is
+// refused for as long as the pool stands.
+
+const AI_CHAT_MAX_BYTES = 12_288       // the whole request
+const AI_CHAT_SYSTEM_MAX = 4_000       // chars
+const AI_CHAT_TEXT_MAX = 6_000         // chars
+const AI_CHAT_REPLY_TOKENS = 700
+const AI_CHAT_VISITORS = 500           // kept in one pool's row
+const AI_FLAGS_MAX = 3
+const AI_ROW_TRIES = 6
+const AI_JUDGE = '@cf/meta/llama-guard-3-8b'
+
+const aiChatOn = (env) => String(env.AI_LINKS ?? '') === '1' && !!env.ANTHROPIC_API_KEY && typeof env.AI?.run === 'function'
+
+/** Change a ledger row by the version it was read at. `change` answers the next
+ *  row, or null to leave it; the answer is what was written, null where nothing
+ *  was, and it throws when the row would not hold still. */
+async function changeAiRow(env, member, change) {
+  const key = `${await poolAddress(HOST_AI_METERS_MEANING)}/${member}`
+  for (let tried = 0; tried < AI_ROW_TRIES; tried++) {
+    const object = await env.CONTENT.get(key)
+    let row = null
+    try { row = object ? JSON.parse(await object.text()) : null } catch { row = null }
+    const next = change(row && typeof row === 'object' ? row : {})
+    if (!next) return null
+    const wrote = await env.CONTENT.put(key, JSON.stringify(next), {
+      onlyIf: object ? { etagMatches: object.etag } : { etagDoesNotMatch: '*' },
+      httpMetadata: { contentType: 'application/json; charset=utf-8' },
+    })
+    if (wrote) return next
+  }
+  throw new Error('the AI row is busy')
+}
+
+/** Who asks, as a name that says nothing about them: it cannot be made without
+ *  this host's secret, and it is another name at every pool. */
+async function aiVisitor(request, env, pool) {
+  const ip = String(request.headers.get('CF-Connecting-IP') || '')
+  // A phone on IPv6 changes its address within one network.
+  const from = ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip
+  return (await sha256Hex(new TextEncoder().encode(`ai:visitor\0${env.ANTHROPIC_API_KEY}\0${pool}\0${from}`))).slice(0, 32)
+}
+
+/** Whether the judge says these words may go on. Anything but a plain yes is no. */
+async function aiSafe(env, words) {
+  const said = await env.AI.run(AI_JUDGE, { messages: [{ role: 'user', content: words }], temperature: 0, response_format: { type: 'json_object' } })
+  let verdict = said?.response
+  if (typeof verdict === 'string') { try { verdict = JSON.parse(verdict) } catch { return verdict.trim().toLowerCase() === 'safe' } }
+  return verdict?.safe === true
+}
+
+async function aiChat(request, env) {
+  try {
+    if (!aiChatOn(env)) return text(503, 'this host has no AI to share')
+    // Only the page the link opens: another site's page is refused.
+    const origin = request.headers.get('Origin')
+    if (origin && origin !== new URL(request.url).origin) return text(403, 'ask from the page the link opens')
+
+    const bytes = await readCapped(request, AI_CHAT_MAX_BYTES)
+    if (!bytes) return text(413, 'that is too long')
+    let body
+    try { body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) } catch { return text(400, 'body is not JSON') }
+    const system = typeof body?.system === 'string' ? body.system.trim() : '', words = typeof body?.text === 'string' ? body.text.trim() : ''
+    if (!words) return text(400, 'nothing was asked')
+    if (system.length > AI_CHAT_SYSTEM_MAX || words.length > AI_CHAT_TEXT_MAX) return text(413, 'that is too long')
+
+    // The address is the invitation, as it is for a post; asking takes the opener's word besides.
+    const pool = await entryPoolState(env, body.address, body.by, body.until)
+    if (pool.state !== 'open') return text(403, 'this link is not open')
+    if (!pool.ai) return text(403, 'this link does not open the AI')
+    // Whose word spends the operator's money: the same keys the host AI answers.
+    if (!(await aiAdmitted(env)).has(body.by)) return text(403, 'this host\'s AI is not this publisher\'s to share')
+
+    const day = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const visitor = await aiVisitor(request, env, pool.name)
+    const cost = Math.ceil(new TextEncoder().encode(system + words).byteLength / 2) + AI_CHAT_REPLY_TOKENS
+    const limit = (value, otherwise) => { const n = Number(value); return Number.isFinite(n) && String(value ?? '').trim() ? n : otherwise }
+    const perVisitor = limit(env.AI_VISITOR_DAILY_TOKENS, 40_000), perLink = limit(env.AI_LINK_DAILY_TOKENS, 200_000), perHost = limit(env.AI_LINKS_DAILY_TOKENS, 400_000)
+
+    let refusal = null
+    await changeAiRow(env, pool.name, (row) => {
+      refusal = null
+      const today = row.day === day, used = today ? Number(row.used) || 0 : 0
+      const visitors = today ? { ...row.visitors } : {}, flags = { ...row.flags }
+      const mine = Number(visitors[visitor]) || 0
+      if ((Number(flags[visitor]) || 0) >= AI_FLAGS_MAX) refusal = text(403, 'this link no longer answers you')
+      else if (used + cost > perLink) refusal = text(429, 'this link has answered all it can today')
+      else if (mine + cost > perVisitor || (!mine && Object.keys(visitors).length >= AI_CHAT_VISITORS)) refusal = text(429, 'you have asked all you can today')
+      if (refusal) return null
+      visitors[visitor] = mine + cost
+      return { day, used: used + cost, visitors, flags }
+    })
+    if (refusal) return refusal
+    await changeAiRow(env, await poolAddress('ai:links'), (row) => {
+      const used = row.day === day ? Number(row.used) || 0 : 0
+      if (used + cost > perHost) { refusal = text(429, 'this host has answered all it can today'); return null }
+      return { day, used: used + cost }
+    })
+    if (refusal) return refusal
+
+    // Both strings are the caller's, so both are judged.
+    if (!(await aiSafe(env, system ? `${system}\n\n${words}` : words))) {
+      await changeAiRow(env, pool.name, (row) => {
+        const flags = { ...row.flags }
+        if (!Object.hasOwn(flags, visitor) && Object.keys(flags).length >= AI_CHAT_VISITORS) delete flags[Object.keys(flags)[0]]
+        flags[visitor] = (Number(flags[visitor]) || 0) + 1
+        return { ...row, flags }
+      })
+      return text(422, 'that cannot be answered here')
+    }
+
+    const p = aiPolicy(env)
+    const upstream = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: p.model, max_tokens: AI_CHAT_REPLY_TOKENS, ...(system ? { system } : {}),
+        messages: [{ role: 'user', content: words }], metadata: { user_id: visitor },
+      }),
+      signal: AbortSignal.timeout(30_000),
+    })
+    if (!upstream.ok) return text(upstream.status === 429 ? 429 : 502, `the AI did not answer (${upstream.status})`)
+    const answer = await upstream.json()
+    const said = (Array.isArray(answer?.content) ? answer.content : []).filter((part) => part?.type === 'text' && typeof part.text === 'string').map((part) => part.text).join('')
+    return new Response(said, {
+      status: 200,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', ...CORS },
+    })
+  } catch {
+    return text(502, 'the AI could not be asked')
+  }
+}
+
+/** GET /ai/chat — whether this host shares an AI at all. */
+const aiChatStands = (env) => aiChatOn(env) ? text(200, 'on') : text(503, 'this host has no AI to share')
+
 // ── NIP-05: who a key is, at this host ───────────────────────────────────────
 //
 // `/.well-known/nostr.json` (documentation/sealed-audiences.md, Names), from
@@ -8420,7 +8604,7 @@ const router = {
       const site = routed.site
       if (!site || routed.apex || routed.hostDoor || site.frontDoor) return null
       if (isZoneRoot(routed.env, requestUrl.hostname)) return null
-      if (routed.implicit && (SANDBOX_LABEL_RE.test(site.lineage) || site.lineage === SWARM_DOOR_LABEL)) return null
+      if (routed.implicit && (SANDBOX_LABEL_RE.test(site.lineage) || SHELL_DOOR_LABELS.has(site.lineage))) return null
       // NOTHING BUT THE CARD RUNS ON A CARD-DOOR ORIGIN: what a visitor keeps
       // there (their Hyperdex) is the card page's alone, so no shim opens on it.
       if (await cardDoorAt()) return null
@@ -8437,6 +8621,17 @@ const router = {
     const fromDoor = fromSandboxDoor(request)
     if (fromDoor && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
       return text(403, 'a sandbox door writes nothing — do this from your own hive')
+    }
+
+    // THE STARTING POINT, the same on every name and ahead of every page: what
+    // a person or an AI tool does with this address (main-pool.js).
+    if (method === 'GET' || method === 'HEAD') {
+      const steps = await mainAnswer(requestUrl.pathname)
+      if (steps !== null) {
+        return new Response(method === 'HEAD' ? null : steps, {
+          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=300', ...CORS },
+        })
+      }
     }
 
     // THE MEETING POINT — ahead of every route, so a dial pays no index read.
@@ -8470,8 +8665,10 @@ const router = {
         // one of the host's people opened: `by` is what routes it, and
         // putEntryMember refuses everything that pool is not open for. Never at
         // a try- door or the swarm door, which take no writes of their own.
-        const writelessDoor = routed.implicit && (SANDBOX_LABEL_RE.test(routed.site.lineage) || routed.site.lineage === SWARM_DOOR_LABEL)
+        const writelessDoor = routed.implicit && (SANDBOX_LABEL_RE.test(routed.site.lineage) || SHELL_DOOR_LABELS.has(routed.site.lineage))
         if (claim && !writelessDoor && requestUrl.searchParams.has('by')) return putEntryMember(request, env, claim[1], claim[2], ctx)
+        // AND A QUESTION TO THE HOST'S AI, by the same address (aiChat).
+        if (method === 'POST' && !writelessDoor && requestUrl.pathname === '/ai/chat') return aiChat(request, env)
         if (claim && await isRsvpPool(env, claim[1])) return putRsvpMember(request, env, claim[1], claim[2], ctx)
         return text(405, 'published Core hosts are read-only')
       }
@@ -8567,10 +8764,10 @@ const router = {
     const doorPackages = pathname.match(/^\/([0-9a-f]{64})\/([0-9]{8})?$/)
     const doorLabel = requestUrl.hostname.split('.')[0]
     if (doorPackages && (method === 'GET' || method === 'HEAD')
-      && (doorLabel === SWARM_DOOR_LABEL || SANDBOX_LABEL_RE.test(doorLabel))
+      && (SHELL_DOOR_LABELS.has(doorLabel) || SANDBOX_LABEL_RE.test(doorLabel))
       && doorPackages[1] === await poolAddress(HOST_PACKAGES_MEANING)) {
       const routed = await route()
-      if (routed.site && routed.implicit && (routed.site.lineage === SWARM_DOOR_LABEL || SANDBOX_LABEL_RE.test(routed.site.lineage))) {
+      if (routed.site && routed.implicit && (SHELL_DOOR_LABELS.has(routed.site.lineage) || SANDBOX_LABEL_RE.test(routed.site.lineage))) {
         const asContent = new URL(request.url)
         asContent.pathname = '/content' + pathname
         return serveSandbox(new Request(asContent, request), routed.env, routed.site, routed.zone)
@@ -8840,6 +9037,12 @@ const router = {
       return text(405, 'method not allowed')
     }
 
+    if (pathname === '/ai/chat') {
+      if (method === 'GET') return aiChatStands(env)
+      if (method === 'POST' && writeFace) return aiChat(request, env)
+      return text(405, 'method not allowed')
+    }
+
     // Host AI — the immediate conversational tier (see aiAsk above).
     if (writeFace && pathname === '/ai/ask') {
       if (method === 'POST') return aiAsk(request, env)
@@ -8930,8 +9133,8 @@ const router = {
       // Every open trial on this zone — from its apex or any door on it.
       // A `try-` name under a zone is a sandbox door, not a website.
       if (implicit && SANDBOX_LABEL_RE.test(site.lineage)) return serveSandbox(request, env, site, siteZone)
-      // swarm.<zone> — the host's room door, pinned to `install:swarm`.
-      if (implicit && site.lineage === SWARM_DOOR_LABEL) return serveSandbox(request, env, site, siteZone)
+      // swarm.<zone> and messages.<zone>, each pinned to its own `install:<name>`.
+      if (implicit && SHELL_DOOR_LABELS.has(site.lineage)) return serveSandbox(request, env, site, siteZone)
       // Signed module imports — the visitor engine maps bee/dependency
       // imports to /content/<sig>. Same immutable blob as the flat read,
       // but with a JavaScript MIME: browsers enforce strict MIME checks on
@@ -8951,7 +9154,7 @@ const router = {
       // A promoted trial: the site runs its publisher's package, not the
       // engine's own.
       if (pathname.startsWith('/content/')) {
-        const answered = opened.promoted && await answerPackage(request, requestUrl, opened.promoted, site.lineage)
+        const answered = opened.promoted && await answerPackage(request, requestUrl, opened.promoted, site.lineage, env)
         if (answered) return answered
       }
       // Everything under /content/ is a FILE the build shipped — the package

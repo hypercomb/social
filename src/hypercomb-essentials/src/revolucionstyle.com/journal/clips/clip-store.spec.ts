@@ -27,6 +27,12 @@ const m4a = (fill: number): Uint8Array<ArrayBuffer> => {
   return bytes
 }
 const jpeg = (fill: number): Uint8Array<ArrayBuffer> => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, fill, fill, 0xff, 0xd9])
+/** The first bytes of a WebP file, then filler. */
+const webp = (fill: number, size = 40): Uint8Array<ArrayBuffer> => {
+  const bytes = new Uint8Array(size).fill(fill)
+  bytes.set([0x52, 0x49, 0x46, 0x46, size - 8, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20])
+  return bytes
+}
 
 /**
  * A store that behaves as the hive's own does where a clip is concerned
@@ -113,7 +119,11 @@ describe('keeping a clip', () => {
       return kept.ok ? 'kept' : kept.why
     }
     expect(await keep({ type: 'video/mp4', seconds: 3 }, new Blob([]), deps)).toBe('empty')
+    // A picture says no length: one given seconds is not something a record can say.
     expect(await keep({ type: 'image/jpeg', seconds: 3 }, new Blob([mp4(1)]), deps)).toBe('record')
+    // A voice note and a video must say theirs.
+    expect(await keep({ type: 'audio/mp4' }, new Blob([m4a(1)]), deps)).toBe('record')
+    expect(await keep({ type: 'video/mp4' }, new Blob([mp4(1)]), deps)).toBe('record')
     expect(await keep({ type: 'audio/mp4', seconds: 3, still: new Blob([jpeg(1)]) }, new Blob([m4a(1)]), deps)).toBe('record')
     expect(await keep({ type: 'video/mp4', seconds: 0 }, new Blob([mp4(1)]), deps)).toBe('record')
     expect(await keep({ type: 'video/mp4', seconds: 3, still: 'cover.jpg' }, new Blob([mp4(1)]), deps)).toBe('record')
@@ -124,6 +134,86 @@ describe('keeping a clip', () => {
     const full: ClipStore = { putResource: async () => { throw new DOMException('full', 'QuotaExceededError') } }
     expect(await keep({ type: 'video/mp4', seconds: 3 }, new Blob([mp4(1)]), { store: full, visitor: () => false })).toBe('room')
     expect(await clips.keepClip({ type: 'video/mp4', seconds: 3 }, new Blob([]), deps)).toBeNull()
+  })
+
+  it('keeps a picture: its media, its small copy and its record, announced to nobody', async () => {
+    const { deps, puts, held, reads } = hive()
+    const media = webp(1, 96), small = webp(2, 40)
+    const kept = await clips.holdClip({ type: 'image/webp', still: new Blob([small], { type: 'image/webp' }) }, new Blob([media]), deps)
+    if (!kept.ok) throw new Error(kept.why)
+
+    // Three puts, the parts before the record that names them, none of them announced.
+    expect(puts.map(put => put.sig)).toEqual([sha256(media), sha256(small), kept.sig])
+    expect(puts.map(put => put.emit)).toEqual([false, false, false])
+    expect(puts[0]!.type).toBe('image/webp')
+    expect(kept.stays).toBe('hive')
+
+    // The record as it is held: no length, the small copy as its still.
+    const written = new TextDecoder().decode(await bytesOf(held.get(kept.sig)!))
+    expect(written).toBe(`{"journal-clip":1,"type":"image/webp","bytes":96,"media":"${sha256(media)}","still":"${sha256(small)}"}`)
+    const record = await parseClipRecord(await bytesOf(held.get(kept.sig)!), kept.sig)
+    if (!record.ok) throw new Error(record.refusal.code)
+    expect('seconds' in record.record).toBe(false)
+    expect('seconds' in kept.record).toBe(false)
+    expect(kept.record).toEqual({ type: 'image/webp', bytes: 96, media: sha256(media), still: sha256(small), sig: kept.sig })
+
+    // Read back as any clip is.
+    expect(await clips.readClip(kept.sig, undefined, deps)).toEqual(kept.record)
+    const read = await clips.clipMediaRead(kept.record, { deps })
+    if (!read.ok) throw new Error(read.why)
+    expect(read.blob.type).toBe('image/webp')
+    expect(sha256(await bytesOf(read.blob))).toBe(sha256(media))
+    expect(sha256(await bytesOf((await clips.clipStill(kept.record, { deps }))!))).toBe(sha256(small))
+
+    // Nothing was announced, and nothing was read back through the store, whose reads the backup follows.
+    expect(sent).toEqual([])
+    expect(reads).toEqual([])
+    expect(puts).toHaveLength(3)
+
+    // After a reload (the page's memory empty) the store's own copy answers, as a Blob of the record's type.
+    vi.resetModules()
+    const later = await import('./clip-store.js')
+    const again = await later.readClip(kept.sig, [], deps)
+    expect(again).toEqual(kept.record)
+    const shown = await later.clipMediaRead(again!, { hosts: [], deps })
+    expect(shown.ok && shown.blob.type).toBe('image/webp')
+    expect(shown.ok && sha256(await bytesOf(shown.blob))).toBe(sha256(media))
+    expect(sha256(await bytesOf((await later.clipStill(again!, { hosts: [], deps }))!))).toBe(sha256(small))
+
+  })
+
+  it('a picture with no small copy is two puts, and on a visitor\'s desk its row holds record, media and still', async () => {
+    const { deps, puts } = hive()
+    const bare = await clips.holdClip({ type: 'image/jpeg' }, new Blob([jpeg(3)]), deps)
+    expect(bare.ok && bare.record.still).toBeUndefined()
+    expect(puts.map(put => put.emit)).toEqual([false, false])
+
+    const rows = new Map<string, VisitorClip>()
+    const device = { hold: async (row: VisitorClip) => { rows.set(row.sig, row); return true }, read: async (sig: string) => rows.get(sig) ?? null }
+    const media = webp(4, 80), small = webp(5, 32)
+    const kept = await clips.holdClip({ type: 'image/webp', still: new Blob([small]) }, new Blob([media]), { store: deps.store, visitor: () => true, device })
+    if (!kept.ok) throw new Error(kept.why)
+    expect(kept.stays).toBe('device')
+    expect(puts.every(put => put.emit === false)).toBe(true)
+    const row = rows.get(kept.sig)!
+    expect(Object.keys(row).sort()).toEqual(['media', 'record', 'sig', 'still'])
+    expect(sha256(row.media)).toBe(sha256(media))
+    expect(sha256(row.still!)).toBe(sha256(small))
+    const record = await parseClipRecord(row.record, kept.sig)
+    expect(record.ok && record.record).toEqual(kept.record)
+    expect(record.ok && 'seconds' in record.record).toBe(false)
+
+    // After a refresh the page's memory is empty: the device's own row answers the picture and its small copy.
+    vi.resetModules()
+    const later = await import('./clip-store.js')
+    const empty: ClipStore = { putResource: async () => '', getResourceLocal: async () => null }
+    const after = { deps: { store: empty, visitor: () => true, device } }
+    const read = await later.readClip(kept.sig, [], after.deps)
+    expect(read).toEqual(kept.record)
+    const shown = await later.clipMedia(read!, { hosts: [], ...after })
+    expect(shown?.type).toBe('image/webp')
+    expect(sha256(await bytesOf(shown!))).toBe(sha256(media))
+    expect(sha256(await bytesOf((await later.clipStill(read!, { hosts: [], ...after }))!))).toBe(sha256(small))
   })
 
   it('a hive keeps only what can be published; a visitor\'s device keeps more, where it never travels', async () => {

@@ -318,9 +318,12 @@ describe('updating happens in the host directory', () => {
   const UPGRADE = readFileSync(join(here, '..', 'commands', 'upgrade.queen.ts'), 'utf8')
   const ACQUIRE = readFileSync(join(root, 'hypercomb-runtime', 'src', 'acquire.ts'), 'utf8')
 
-  it('the pill is a notice: it opens the directory and never installs', () => {
+  it('the pill is a notice: it opens the directory and never installs — a package door\'s own offer aside', () => {
     expect(INDICATOR).not.toMatch(/hypercomb:apply-update/)
     expect(INDICATOR).toMatch(/EffectBus\.emit\('packages:open', \{ packageSig:/)
+    // One acquisition, in the door's own act, of the door's root from the door.
+    expect(INDICATOR.match(/\.acquire\(/g)).toHaveLength(1)
+    expect(INDICATOR.slice(INDICATOR.indexOf('readonly takeFromDoor'))).toMatch(/install\?\.acquire\(sig, \[location\.host\]\)/)
     expect(APP).not.toMatch(/addEventListener\('hypercomb:apply-update'/)
     expect(UPGRADE).not.toMatch(/hypercomb:apply-update/)
     expect(UPGRADE).toMatch(/EffectBus\.emit\('packages:open', \{\}\)/)

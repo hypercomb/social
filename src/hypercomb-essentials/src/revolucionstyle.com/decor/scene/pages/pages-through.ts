@@ -140,6 +140,14 @@ export interface ThroughView {
   readonly beside: ThroughBox | null
   /** The place of the smoke in view (`ScreenViewport.place`); left out at rest. */
   readonly place?: ThroughPlace
+  /**
+   * Something of the screen's own lies over the viewport (`ScreenViewport.covered`:
+   * a video or a picture opened where the cigar is). What stands there is out
+   * of sight until a view without it is handed (pages-smoke.ts), and is faced
+   * as it would be uncovered: nothing here reads it. Left out at rest, so what
+   * is handed then is what it always was.
+   */
+  readonly covered?: true
 }
 
 /** A place of the smoke's timeline (screen/journal-screen.ts `ViewportPlace` is one). */

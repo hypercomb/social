@@ -56,6 +56,41 @@
 //   EACH ACT HANDS THE STAGE ONCE. However many things an act settles, what
 //   stands in the viewport is told of the last of them, and once.
 //
+//   THE BAR (jwize 2026-12-27: "when there are items in range they can be
+//   added to an icon bar to view the related inputs"; screen-bar.ts,
+//   screen-bar-items.ts). On an entry that has a rail and keeps a note, a
+//   voice note, a video or a picture, or whose points tell anything, one row
+//   lies under the rail: what is in range of the place in view, and at rest
+//   everything kept, in the order smoked. Each thing a point tells is an
+//   item too (jwize 2026-12-28: "put icons underneath for each of the items
+//   that was updated"), but only at a place (jwize 2026-12-29: "Only while
+//   scrubbing"): at rest the row holds none of them, and on an entry that
+//   keeps nothing it is empty there, in the same room, and fills as the
+//   reader scrubs. Its press highlights its own line in the text and puts
+//   the timeline on its point, where it is still in the row, marked as the
+//   point in view's. A press on words gives up what
+//   stands over the viewport, as every other press of the bar does.
+//   It is as high at every place, so no line of text moves for a scrub. A
+//   press opens a thing by how its kind opens (screen-bar.json `opens`, never
+//   by the kind's name): words are read in the text, what plays is the
+//   clip's own press, and what covers stands over the viewport, which is
+//   then handed with `covered` and handed back when the cover goes. While the
+//   bar is on a clip is ONE element: it lives in the bar or the cover, and
+//   the blocks and the story do not draw it a second time; a point that
+//   keeps nothing but clips has no block in the text at all (nothing is
+//   shown that says nothing). A PICTURE KEPT AT A PLACE IS A CLIP: it lives
+//   in the bar (its small copy is its icon) and in the cover (the clip's own
+//   element, the picture whole). A photograph of the entry's flat list is no
+//   clip: it stays in the story, and is in the whole smoke's part of the
+//   bar as well. What covers the viewport can be made larger, over the whole
+//   surface, and goes when its item is no longer one that covers; where its
+//   item turned out to be of another kind that covers (its record was read
+//   after the press) it is opened again as what it is. What plays in the bar is silenced only when the bar itself goes
+//   out of sight, never for a cover that had nothing to do with it. On a low
+//   surface (a phone on its side) the bar lies in the strip beside the rail
+//   and takes no room from the page. An entry with nothing for the bar is
+//   the screen it always was.
+//
 // It offers its caller what the close-up it replaces does (pages-close.ts):
 // what it draws from, opening on a step, going to a step, saying which is
 // shown so the cigar can turn to it, closing, keys, focus kept inside and
@@ -66,17 +101,19 @@
 import { EffectBus } from '@hypercomb/core'
 import { MOTION } from '../../../look/journal-look.js'
 import { reachCalm } from '../../reach/reach-calm.js'
+import { ScreenBar, drawBarMarks, drawBarSeated, openBarChoose, openBarCover, type ScreenBarChoose, type ScreenBarCover } from './screen-bar.js'
+import { SCREEN_BAR_SIZES, screenBarFits, screenBarHigh, screenBarInRange, screenBarItems, screenBarKind, screenBarTakes, screenBarTickMarks, screenBarWears, type ScreenBarItem } from './screen-bar-items.js'
 import { fitCigar, headPlace, keyBox, keyTick, keyUnder, tickHangs, openedLeast, openedPlace, restThick, topViewport, viewportOf, wholeIn, type AlongCigar, type CigarPlace, type ScreenBox, type ViewportBoxes } from './cigar-box.js'
 import { columnWidths, layoutsFor, stripOf, type ScreenLayout, type ScreenSurface } from './screen-columns.js'
 import { HIGHLIGHT_REST, NO_HIGHLIGHT, highlightNext, highlighted, type Highlight, type HighlightEvent, type HighlightOrder } from './screen-highlight.js'
 import { screenInkVars, screenInks } from './screen-look.js'
 import { burntAt } from '../pages-told-at.js'
-import { drawClips, drawEnding, drawHead, drawLine, drawOne, drawPhotos, drawProse, drawStroke, drawTastes, drawThird, drawWholeHead, fitHere, hereSig, lineSig, part, setAlts, setChildren, setHere, showAlt, thirdSig, type DrawnStep, type DrawnThird, type HereSaid, type PicturePlace } from './screen-parts.js'
+import { blockSaid, drawClips, drawEnding, drawHead, drawLine, drawOne, drawPhotos, drawProse, drawStroke, drawTastes, drawThird, drawWholeHead, fitHere, hereSig, lineSig, part, setAlts, setChildren, setHere, showAlt, thirdSig, type DrawnStep, type DrawnThird, type HereSaid, type PicturePlace } from './screen-parts.js'
 import { keyMove, sightFor, swipeSide, wheelHeld, wheelStep } from './screen-reading.js'
 import RULES from './screen-rules.json'
 import { SCREEN_CLASS as C, screenStyled } from './screen-sheet.js'
 import { blockIsPoint } from './screen-thirds.js'
-import { RAIL_THIRDS, TIMELINE_REST, TIMELINE_SETTLE, pointInView, railDrawn, railKey, railMoved, railOff, railOn, railSnap, railStep, railStops, railT, railTicks, timelineNext, type RailBox, type RailTick, type ScreenTimeline, type TimelineEvent, type TimelineState } from './screen-timeline.js'
+import { RAIL_THIRDS, TIMELINE_REST, TIMELINE_SETTLE, pointInView, railDrawn, railHeld, railKey, railMoved, railOff, railOn, railSnap, railStep, railStops, railT, railTicks, timelineNext, type RailBox, type RailTick, type ScreenTimeline, type TimelineEvent, type TimelineState } from './screen-timeline.js'
 import { rowAt, screenTold, type ReadStep, type ScreenEntry, type ScreenStep, type ScreenTold } from './screen-told.js'
 import { ScreenWays, type ScreenWay } from './screen-ways.js'
 import { placeSaid, pointHeading, proseMeasure, screenWord, uprightHand, type ScreenWord } from './screen-words.js'
@@ -109,6 +146,8 @@ export interface ScreenViewport {
   readonly beside: ScreenBox | null
   /** The place of the smoke in view. Left out at rest: the whole smoke, exactly as before there was a timeline. */
   readonly place?: ViewportPlace
+  /** Something the bar opened (a video, a picture) stands over the box: what stands in the viewport keeps out of sight until a viewport without this is handed. Left out when nothing covers it, so what is handed at rest is what it always was. */
+  readonly covered?: true
 }
 
 /** A place of the smoke's timeline, as what stands in the viewport is told of it. */
@@ -154,10 +193,16 @@ export interface ScreenAsk {
   closed(): void
   /** A told thing's picture: what it is of in, an element or nothing out, now or later. */
   picture?(of: PictureOf): Later<HTMLElement | null | undefined>
-  /** A video's or a voice note's own element. It is never played from here. */
+  /** A clip's own element (a voice note's, a video's): the same one each time it is asked for, wherever it then stands (its block, the bar, what covers the viewport). The screen holds no media and plays none: a press on a clip's icon is passed on as `clipPress`. */
   clip?(id: string, third: string | null): HTMLElement | null | undefined
-  /** A photograph's element. */
-  photo?(id: string): HTMLElement | null | undefined
+  /**
+   * A picture's element, by its signature: a photograph of the entry's flat
+   * list, or a picture kept at a place (a clip's record). `small` true: the
+   * bar's icon, its small copy, a new element each time. Left out: large,
+   * for the story's photographs and for what covers the viewport (where a
+   * picture kept at a place is the clip's own element, shown whole).
+   */
+  photo?(id: string, small?: boolean): HTMLElement | null | undefined
   /** One of the end's acts was pressed: `write`, `change`, `publish`, `decline`, `again`, `mine`. */
   act?(what: string): void
   /** The entry before (-1) or the next (1) is asked for. Without it neither way is drawn. */
@@ -180,6 +225,18 @@ export interface ScreenAsk {
   moved?(at: number | null, settled: boolean): void
   /** "Write about this moment" was pressed, on the entry being written: at the place in view; null where none is. The writing is the caller's. Without it the press is not drawn. */
   comment?(at: number | null): void
+  /** A clip as far as it is known: its kind by the bar's names (screen-bar.json `kinds`) and how long it runs. Undefined until its record is read; whoever holds the screen then says `draw()`. */
+  clipSaid?(id: string): { readonly kind: string; readonly seconds?: number } | undefined
+  /** A press on a clip's icon in the bar is a press on the clip: what its own play press does. */
+  clipPress?(id: string): void
+  /** What plays stops, because the screen put it out of sight: the one clip named (what covered the viewport went), or, with none named, all of them (the bar itself went out of sight). */
+  quiet?(id?: string): void
+  /** What covered the viewport for an item was given up: the item's signature (a clip's record, or a photograph). Whoever keeps the clips lets go of one that was taken off there: its "Undo" went with the cover. Told after the cover is out of the page, and it may be told within a `draw()`. */
+  uncovered?(id: string): void
+  /** What the plus may add at a place, by the bar's kinds; `at` null: the whole smoke. Without it the plus writes a comment, as it always did. */
+  takes?(at: number | null): readonly string[]
+  /** Add one of them. Never asked for the kind that is read as words: that is `comment(at)`. */
+  take?(kind: string, at: number | null): void
   /** The surface, where it is not to be measured. */
   surface?(): ScreenSurface
   /** It paints its own ground. False: what lies under it shows through. */
@@ -336,6 +393,28 @@ export class JournalScreen {
   #wholeShape: ScreenEntry['shape'] | null = null
   /** The point whose telling the lines last showed: '' a place before any point, null the whole smoke. */
   #markedIn: string | null = null
+  /** The bar: one row under the rail, what the entry keeps in range of the place in view. */
+  readonly #bar: ScreenBar
+  /** Everything the entry keeps for the bar and everything its points tell, in the order smoked; what the row holds of it is asked of `screenBarInRange` (at rest: what is kept). */
+  #items: readonly ScreenBarItem[] = []
+  /** The entry has a rail and something for the bar: its room is kept, at rest and at every place. */
+  #barOn = false
+  /** What the plus may add to the whole smoke, asked when the entry is told. */
+  #offers: readonly string[] = []
+  /** The room the way it is laid gives the bar, in pixels; and what the chooser needs beyond it while it is up (0: no more). */
+  #barRoom = 0
+  #chooseHigh = 0
+  /** What stands over the viewport, the item it is of and the kind that item had when it was opened, the clip it holds to be quieted (null: its kind is its own picture, and nothing in it plays), and whether it was made larger, over the whole surface. */
+  #cover: { readonly cover: ScreenBarCover; readonly key: string; readonly of: string; readonly kind: string; readonly clip: string | null; full: boolean } | null = null
+  /** The plus's chooser, while it is up in the bar's row. */
+  #chooser: ScreenBarChoose | null = null
+  /** The chooser was given up from inside it or by a press elsewhere, in the press that is still under way. */
+  #folding = false
+  /** That press came down on the plus: the click it ends in has folded the chooser already, and does not unfold it again. */
+  #folded = false
+  /** Something of the pages stands over the screen: it takes no press and no key. */
+  #waiting = false
+  #waitFrom: HTMLElement | null = null
 
   constructor(ask: ScreenAsk) {
     this.#ask = ask
@@ -371,6 +450,17 @@ export class JournalScreen {
     this.#add = part('button', 'rail-add', { type: 'button', 'aria-label': screenWord('pointAdd') })
     this.#add.hidden = true
     for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) rail.addEventListener(type, this.#railed as EventListener)
+    // The bar: one row under the rail. It is made once, and is in the page (the last thing in the viewport's own element) only while an entry has something for it: an entry that has nothing is the page it always was, to the last node.
+    this.#bar = new ScreenBar({
+      say: (word, params) => this.#barSay(word, params),
+      pointSaid: id => this.#pointSaid(id),
+      picture: id => this.#ask.photo?.(id, true) ?? undefined,
+      // (Closed, it asks for no clip again: whoever keeps them has let them go.)
+      clip: (id, at) => (this.#up ? this.#ask.clip?.(id, at) ?? undefined : undefined),
+      clipSaid: id => this.#ask.clipSaid?.(id),
+      pressed: (item, by) => this.#barPressed(item, by),
+      lost: () => { if (this.#up) this.#focus(this.#rail.hidden ? this.node : this.#rail) },
+    })
     view.append(this.#open, this.#key, shows, step(-1, 'stepBefore'), step(1, 'stepNext'), rail, this.#add)
     this.#port = part('div', 'port')
     this.#keep = part('div', 'keep', { 'aria-hidden': 'true' })
@@ -471,13 +561,33 @@ export class JournalScreen {
     // The page is laid by the cigar of the whole smoke. A place burns the cigar that stands in the viewport, never the page's room: a shape that came with the place would move every line.
     if (this.#scrub.at === null || !this.#wholeShape) this.#wholeShape = given.shape
     const entry = this.#entry = given.shape === this.#wholeShape ? given : { ...given, shape: this.#wholeShape }
-    const told = this.#told = screenTold(entry)
+    const all = this.#told = screenTold(entry)
     // The timeline: where the entry has one with a point told, or is the one being written (so a first comment can be made).
-    const timeline = this.#timeline = entry.timeline && (entry.timeline.points.length > 0 || told.whose === 'writing') ? entry.timeline : null
+    const timeline = this.#timeline = entry.timeline && (entry.timeline.points.length > 0 || all.whose === 'writing') ? entry.timeline : null
     this.#ticks = timeline ? railTicks(timeline.points) : []
     this.#stops = railStops(this.#ticks)
     // An entry with no timeline has no place: one that was in view is let go without a word (whoever turned the entry clears its own).
     if (!timeline && this.#scrub.at !== null) this.#rested()
+    // The bar: what the entry keeps beside its answers and what each of its points tells, each tied to its point. It is on where the entry has a rail and anything for it, or the plus has more than one thing to offer (its chooser unfolds in the bar's row).
+    const items = this.#items = timeline ? screenBarItems({ points: timeline.points, told: all, kindOf: id => this.#ask.clipSaid?.(id)?.kind }) : []
+    this.#offers = timeline ? this.#takes(null) : []
+    const barred = this.#barOn = !!timeline && (items.length > 0 || this.#offers.length > 1)
+    // While it is on a clip is one element, and lives in the bar or the cover: the blocks and the story tell everything else. A picture kept at a place is a clip, and lives there too; the photographs of the entry's flat list stay in the story.
+    // What is left is told as an entry without its clips would be, so a point that kept nothing else has no block and is no step: nothing is shown that says nothing. What the entry is (bare, or with nothing at all) is still said of all of it.
+    const less = barred ? screenTold({ ...entry, clips: [], ...(entry.thirds ? { thirds: entry.thirds.map(one => (one.clips?.length ? { ...one, clips: [] } : one)) } : {}) }) : all
+    const told = this.#told = barred ? { ...all, clips: [], thirds: less.thirds, stroke: less.stroke, steps: less.steps } : all
+    if (barred) this.#clips.clear()
+    // What stands over the viewport is of an item: taken off the entry, it is given up; and so it is when the item is no longer of a kind that covers (a clip opened before its record was read turned out to play where it lies: the bar's row has its element).
+    // Where the item is now of ANOTHER kind that covers (the record read after the press says what it is), the cover is given up too, and opened again as the item now is once the bar is laid (below).
+    const covering = this.#cover
+    const covers = covering ? items.find(one => one.key === covering.key) : undefined
+    let again: { readonly item: ScreenBarItem; readonly held: boolean; readonly full: boolean } | null = null
+    if (covering && (!covers || screenBarKind(covers.kind).opens !== 'cover')) this.#uncover(false)
+    else if (covering && covers && screenBarKind(covers.kind).kind !== covering.kind) {
+      const focused = this.node.ownerDocument.activeElement
+      again = { item: covers, held: !!focused && covering.cover.node.contains(focused), full: covering.full }
+      this.#uncover(false)
+    }
     const node = this.node
     const active = node.ownerDocument.activeElement
     const held = active instanceof HTMLElement && node.contains(active) && active !== node ? active : null
@@ -499,7 +609,12 @@ export class JournalScreen {
       }
       return one
     }
-    const clip = (id: string, third: string | null): HTMLElement => kept(this.#clips, 'clip', `${third ?? ''}/${id}`, () => this.#ask.clip?.(id, third))
+    const clip = (id: string, third: string | null): HTMLElement => {
+      const one = kept(this.#clips, 'clip', `${third ?? ''}/${id}`, () => this.#ask.clip?.(id, third))
+      // Its element was let go by whoever keeps the clips (another entry came into sight): it is asked for again.
+      if (!one.firstElementChild) { const inside = this.#ask.clip?.(id, third); if (inside) one.append(inside) }
+      return one
+    }
     const photo = (id: string): HTMLElement => kept(this.#photos, 'photo', id, () => this.#ask.photo?.(id))
     /** A part is made again only when what it says is another thing. */
     const fresh = (what: 'head' | 'story' | 'ending' | 'stroke' | 'bare', said: unknown): boolean => {
@@ -605,13 +720,286 @@ export class JournalScreen {
       part: Object.fromEntries(steps.flatMap(step => step.part === null ? [] : [[step.key, step.part] as const])),
     }
     this.#content = JSON.stringify([told.name, told.date, told.by, notice, [...drawn.values()].map(one => one.sig), told.words, told.pictures, told.clips, told.endings, told.bare, told.whose, entry.language ?? '',
-      ...(timeline ? [timeline.points, here ? [here.room, here.writes] : null] : [])])
+      ...(timeline ? [timeline.points, here ? [here.room, here.writes] : null] : []), ...(barred ? [true] : [])])
     const was = highlighted(this.#state)
     this.#state = highlightNext(this.#state, { type: 'drawn' }, this.#order)
     this.#lay()
     this.#reflect()
+    this.#barLay()
+    // The cover given up for what its item turned out to be is opened again, by the path a press takes: on the place in view (nothing is scrubbed for it), and never while something of the pages stands over the screen.
+    if (again && !this.#cover && !this.#waiting && this.#about === null && this.#barShown()) {
+      const cover = this.#covers(again.item, this.#bar.item(again.item.key))
+      // As large as it was; and the keyboard is on its way back only where it was in the cover that went.
+      if (cover && (again.full || screenBarKind(again.item.kind).whole)) this.#grown(false)
+      if (cover && again.held) this.#focus(cover.back)
+    }
     if (highlighted(this.#state) !== was) this.#tell()
-    if (held && !held.isConnected) this.#focus(heldKey && this.#drawn.get(heldKey)?.say || node)
+    // What held the keyboard is gone with what was told: its line has it, where that is drawn again; the page, where nothing else took it.
+    if (held && !held.isConnected && !node.contains(node.ownerDocument.activeElement)) this.#focus(heldKey && this.#drawn.get(heldKey)?.say || node)
+  }
+
+  // ── the bar ──────────────────────────────────────────────────────
+
+  /** A word of the screen's for the bar; the word itself where the screen has none by it. */
+  #barSay(word: string, params?: Readonly<Record<string, string | number>>): string {
+    return word in RULES.said ? screenWord(word as ScreenWord, params) : word
+  }
+
+  /** A point as it is said, by its id: its heading on the timeline, else its block's; the id itself where neither knows it. */
+  #pointSaid(id: string): string {
+    const point = this.#timeline?.points.find(one => one.id === id)
+    if (point) return pointHeading(point)
+    const block = this.#told?.thirds.find(one => one.third === id)
+    // (Asked before anything is told, it knows no block.)
+    return block ? blockSaid(block) : id
+  }
+
+  /** The place in view as it is said: the heading line's own words for it. */
+  #placeCalled(): string {
+    return this.#hereAt()?.heading || screenWord('whole')
+  }
+
+  /** What the plus may add at a place, on the entry being written; the kind that is read as words only where a comment can be written. */
+  #takes(at: number | null): readonly string[] {
+    if (this.#told.whose !== 'writing' || !this.#ask.takes) return []
+    const offered = screenBarTakes(this.#ask.takes(at) ?? [], at)
+    return this.#ask.comment ? offered : offered.filter(kind => screenBarKind(kind).opens !== 'words')
+  }
+
+  /** The bar lies in the strip beside the rail and has no room of its own: on a low surface, which has one column (a phone on its side). */
+  #beside(layout: ScreenLayout): boolean {
+    return this.#barOn && layout.columns === 1 && layout.low
+  }
+
+  /** The bar is in the page and in sight. */
+  #barShown(): boolean {
+    return this.#bar.node.isConnected && !this.#bar.node.hidden
+  }
+
+  /** The bar holds what is in range of the place in view; at rest, everything kept and nothing a point tells. An item kept is the very element it was. */
+  #barLay(): void {
+    const bar = this.#bar
+    if (!this.#barOn) { bar.lay([], null, true); return }
+    const doc = this.node.ownerDocument
+    const active = doc.activeElement
+    const held = active instanceof HTMLElement && bar.node.contains(active) ? active : null
+    const heldKey = held?.closest('[data-key]')?.getAttribute('data-key') ?? null
+    const at = this.#scrub.at, points = this.#timeline?.points ?? []
+    bar.lay(screenBarInRange(this.#items, points, at), at === null ? null : pointInView(points, at)?.id ?? null, at === null, at === null ? undefined : this.#placeCalled())
+    // The press that had the keyboard left the row: where its item is still there (made again as another kind) that has it; else the rail, where the place is.
+    if (held && !bar.node.contains(held)) this.#focus((heldKey !== null ? bar.item(heldKey) : null) ?? (this.#rail.hidden ? this.node : this.#rail))
+  }
+
+  /** What a place holds, as the slider says it: each kind in range, once, by its rank, then each thing told there by its line's own title. '' at rest and where nothing is in range. */
+  #barHolds(at: number | null): string {
+    if (at === null || !this.#barOn) return ''
+    const held = screenBarInRange(this.#items, this.#timeline?.points ?? [], at).map(item => {
+      const kind = screenBarKind(item.kind)
+      return { kind: kind.rank, thing: screenBarWears(item).rank, what: item.title || this.#barSay(kind.said) }
+    }).sort((a, b) => a.kind - b.kind || a.thing - b.thing)
+    // Joined as the language joins a list (the catalogs' own `barList`), never by a comma written here.
+    return [...new Set(held.map(one => one.what))].reduce((list, what) => (list ? screenWord('barList', { list, what }) : what), '')
+  }
+
+  /** One of the bar's own presses: opened by how its kind opens. What plays where it lies is the clip's own press, and is not told here. */
+  #barPressed(item: ScreenBarItem, by: HTMLElement): void {
+    if (!this.#up || this.#waiting || this.#about !== null) return
+    const kind = screenBarKind(item.kind)
+    if (kind.opens === 'words') {
+      this.#unchoose(false)
+      // What stands over the viewport is given up, as any other press of the bar gives it up: the press asks for the cigar at that place, and whether the place had to move for it is nothing the reader can see.
+      this.#uncover(false)
+      // Its block, or its own line in it, is highlighted and brought into sight (the timeline goes to its point); the opening words are where the page goes.
+      const placed = item.point !== null && this.#layout?.columns === 1
+      const step = item.go ? this.#told.steps.find(one => one.key === item.go) : undefined
+      const was = highlighted(this.#state)
+      if (item.go) this.go(item.go, placed)
+      // Pressed while it was already the one read (the reader scrolled or scrubbed away; a note's, which is in the row at rest, also from the whole smoke): nothing was sent, so this press puts its place and its line back.
+      if (step?.line && was === item.go) {
+        if (item.at !== null && item.point !== this.point) this.scrub(item.at, placed)
+        this.#act(() => this.#sight(placed))
+      }
+      // In one column the place's own telling heads the page, the note first: a step that stands for itself (a note's block) is told by the place's own heading at the head of the page, and there the page goes, at once, never to the same block further down the story (which left only its heading in sight). A line inside a block (`part`) is where the page went, and stays.
+      if (placed && step?.part == null && this.point === item.point && this.#port.scrollTop > 0) this.#act(() => { moveTo(this.#port, 0, false); this.#here() })
+      // The row was laid again for the place the press went to, from the start of that point's run: what was pressed (the last of a long run, where what is told stands) is still in sight, and the keys are on something seen.
+      this.#bar.sight(item.key)
+      return
+    }
+    if (kind.opens !== 'cover' || !item.signature) return
+    this.#uncover(false)
+    this.#unchoose(false)
+    // The reader is put on the item's point first: what covers the viewport is of the place in view.
+    if (item.at !== null && item.point !== this.point) this.scrub(item.at, true)
+    // (Whoever was told of the place may have told the entry again: the bar is asked once more whether it is there.)
+    if (!this.#barShown()) return
+    const cover = this.#covers(item, by)
+    // A kind that is looked at whole (a picture) is over the whole surface from this one press.
+    if (cover && screenBarKind(item.kind).whole) this.#grown(false)
+    if (cover) this.#focus(cover.back)
+  }
+
+  /**
+   * An item is stood over the viewport, as its kind is now. A kind that is
+   * its own picture is asked for large (`photo(id)`: a photograph anew, or
+   * a picture kept at a place as the clip's own element, shown whole);
+   * anything else is a clip's own element, the same one wherever it stands.
+   * Null: there was nothing to stand there. The keyboard is the caller's.
+   */
+  #covers(item: ScreenBarItem, by: HTMLElement | null): ScreenBarCover | null {
+    const kind = screenBarKind(item.kind)
+    const id = item.signature
+    if (!id) return null
+    const inside = kind.pictured ? this.#ask.photo?.(id) : this.#ask.clip?.(id, item.point)
+    if (!inside) return null
+    const called = by?.getAttribute('aria-label') || this.#barSay(kind.said)
+    const cover = openBarCover({ item, called, within: inside, say: (word, params) => this.#barSay(word, params), away: () => { this.#uncover(true) }, grown: () => { this.#grown() } })
+    this.#cover = { cover, key: item.key, of: id, kind: kind.kind, clip: kind.pictured ? null : id, full: false }
+    this.#view.insertBefore(cover.node, this.#bar.node)
+    this.#covered()
+    // The press that opened it is the clip's own press too, where its kind starts with one.
+    if (kind.starts) this.#ask.clipPress?.(id)
+    return cover
+  }
+
+  /** The viewport is handed again as it is covered now, or no more: nothing is laid again for it. */
+  #covered(): void {
+    const viewport = this.#viewport
+    if (viewport) {
+      const { covered: _was, ...rest } = viewport
+      this.#viewport = this.#cover ? { ...rest, covered: true } : rest
+    }
+    if (!this.#acting) this.#hand()
+  }
+
+  /** What covers the viewport is made larger, over the whole surface with everything else waiting under it, or put back over the viewport. The node is moved within one act, so what plays in it plays on. `focus` false: the keyboard is left where it is (it was not in the cover). */
+  #grown(focus = true): void {
+    const held = this.#cover
+    if (!held || !this.#up) return
+    const full = held.full = !held.full
+    held.cover.full(full)
+    if (full) this.node.append(held.cover.node)
+    else this.#view.insertBefore(held.cover.node, this.#bar.node)
+    if (!this.#opened) for (const under of [this.#view, this.#port, this.#ways.node]) under.inert = full
+    if (focus) this.#focus(held.cover.grow)
+  }
+
+  /** What stands over the viewport is given up: the clip it held stops (nothing else that plays does: a voice note in the bar plays on; a kind that is its own picture holds nothing to quiet), the viewport is handed back, and the keyboard is on the item's icon again (the rail, where that is gone). Answers whether anything stood there. */
+  #uncover(focus: boolean): boolean {
+    const held = this.#cover
+    if (!held) return false
+    this.#cover = null
+    const active = this.node.ownerDocument.activeElement
+    const had = !!active && held.cover.node.contains(active)
+    held.cover.close()
+    held.cover.node.remove()
+    if (held.full && !this.#opened) for (const under of [this.#view, this.#port, this.#ways.node]) under.inert = false
+    if (held.clip !== null) this.#ask.quiet?.(held.clip)
+    // Whatever it was of: one taken off in it has nothing left to put it back.
+    this.#ask.uncovered?.(held.of)
+    this.#covered()
+    if (this.#up && (focus || had)) {
+      const icon = this.#bar.item(held.key)
+      this.#focus(icon?.isConnected && this.#barShown() ? icon : this.#rail.hidden ? this.node : this.#rail)
+    }
+    return true
+  }
+
+  /** The plus: with nothing offered beside writing it writes a comment, as it always did; with one thing offered it adds that; with more its chooser unfolds in the bar's row. */
+  #plus(): void {
+    const folded = this.#folded
+    this.#folded = false
+    if (this.#chooser) { this.#unchoose(true); return }
+    if (folded) return
+    const at = this.#scrub.at
+    const kinds = this.#takes(at)
+    if (kinds.length > 1 && this.#barShown()) { this.#choose(kinds, at); return }
+    const only = kinds.length === 1 ? kinds[0]! : null
+    if (only !== null && screenBarKind(only).opens !== 'words') this.#ask.take?.(only, at)
+    else this.#ask.comment?.(at)
+  }
+
+  #choose(kinds: readonly string[], at: number | null): void {
+    this.#uncover(false)
+    const chooser = openBarChoose({
+      kinds,
+      called: screenWord('barAdd', { where: this.#placeCalled() }),
+      say: (word, params) => this.#barSay(word, params),
+      chosen: kind => {
+        this.#unchoose(true)
+        // What is read as words is written as a comment always was; anything else is the holder's to take.
+        if (screenBarKind(kind).opens === 'words') this.#ask.comment?.(at)
+        else this.#ask.take?.(kind, at)
+      },
+      away: () => {
+        // Given up by a press that is still coming down: where that press is on the plus, its click is this same giving up.
+        this.#folding = true
+        setTimeout(() => { this.#folding = false }, 0)
+        this.#unchoose(true)
+      },
+    })
+    this.#chooser = chooser
+    // The bar puts it in its row, and the keyboard on the first thing offered: that is no hand naming a line.
+    this.#quiet++
+    try { this.#bar.choosing(chooser.node) } finally { this.#quiet-- }
+    this.#add.setAttribute('aria-expanded', 'true')
+    this.#chooserRoom()
+  }
+
+  /**
+   * Every choice of the plus is in sight. Where the chooser's row cannot hold
+   * them (a phone, large text, long words) it goes onto more lines (the
+   * sheet), and the bar's room is as high as they are for as long as it is
+   * up: the page under the bar moves down by as much, and back when the
+   * chooser goes. Nothing where the bar has no room of its own (beside the
+   * rail it stays one row).
+   */
+  #chooserRoom(): void {
+    const chooser = this.#chooser
+    const high = chooser && this.#barRoom > 0 ? chooser.node.getBoundingClientRect().height : 0
+    const next = high > this.#barRoom + 1 ? Math.ceil(high) : 0
+    if (next === this.#chooseHigh) return
+    this.#chooseHigh = next
+    this.node.style.setProperty('--hcs-bar', `${Math.max(this.#barRoom, next)}px`)
+  }
+
+  /** The chooser is given up, and the keyboard is on the plus again where it was in the chooser. Answers whether it was up. */
+  #unchoose(focus: boolean): boolean {
+    const chooser = this.#chooser
+    if (!chooser) return false
+    this.#chooser = null
+    const active = this.node.ownerDocument.activeElement
+    const had = !!active && chooser.node.contains(active)
+    this.#bar.choosing(null)
+    chooser.close()
+    chooser.node.remove()
+    this.#chooserRoom()
+    this.#add.setAttribute('aria-expanded', 'false')
+    if (this.#up && (focus || had) && !this.#add.hidden) this.#focus(this.#add)
+    return true
+  }
+
+  /**
+   * Something of the pages stands over the screen (the sheet a clip is taken
+   * on), or no more. Meanwhile it takes no press and no key; after, the
+   * keyboard is back where it was.
+   */
+  waits(on: boolean): void {
+    if (!this.#up || on === this.#waiting) return
+    this.#waiting = on
+    const node = this.node
+    if (on) {
+      const active = node.ownerDocument.activeElement
+      this.#waitFrom = active instanceof HTMLElement && node.contains(active) && active !== node ? active : null
+      // A hand that was dragging lets go where it is.
+      if (this.#scrub.dragging) this.#place({ type: 'cancel' })
+      node.inert = true
+      return
+    }
+    node.inert = false
+    const from = this.#waitFrom
+    this.#waitFrom = null
+    const laid = (one: HTMLElement | null): one is HTMLElement => !!one?.isConnected && !one.closest('[hidden],[inert]')
+    this.#focus(laid(from) ? from : !this.#add.hidden ? this.#add : !this.#rail.hidden ? this.#rail : node)
   }
 
   /** A place is made once for what it shows, and what fills it is asked for once. */
@@ -754,6 +1142,9 @@ export class JournalScreen {
     px('--hcs-view', boxes?.view.height ?? 0)
     px('--hcs-strip', boxes?.strip.height ?? stripOf(surface))
     px('--hcs-rail-strip', stripOf(surface))
+    // The bar's room under the rail: kept while the entry has anything for it, the same at rest and at every place; none otherwise, and the screen is as it always was. None on a low surface either, where the bar lies in the strip beside the rail (`#railFit`) and the page keeps its height.
+    this.#barRoom = this.#barOn && !this.#beside(layout) ? screenBarHigh({ coarse: !!surface.coarse, rem: surface.rem }) : 0
+    px('--hcs-bar', this.#barRoom > 0 ? Math.max(this.#barRoom, this.#chooseHigh) : 0)
     // Opened, the told thing has what the cigar's share of the surface leaves it, and never less than a line or two.
     const least = openedLeast(surface, this.#entry.shape)
     const most = surface.height * RULES.opened.one
@@ -855,7 +1246,9 @@ export class JournalScreen {
         // What the answers and the words may take before they scroll in their own room.
         const lead = this.#toldBox.getClientRects().length ? this.#toldBox : this.#story
         const above = parseFloat(view?.getComputedStyle(this.#port).paddingTop ?? '') || 0
-        const gap = parseFloat(view?.getComputedStyle(lead).marginTop ?? '') || 0
+        // The room over them holds the strip and the bar: where the style cannot say how much that is, the bar's height is still taken off what the text may have.
+        const over = parseFloat(view?.getComputedStyle(lead).marginTop ?? '')
+        const gap = Number.isFinite(over) ? over : this.#barOn ? screenBarHigh({ coarse: !!surface.coarse, rem: surface.rem }) : 0
         const air = RULES.wide.air * surface.rem
         px('--hcs-air', air)
         px('--hcs-foot', Math.max(RULES.wide.footLeast * surface.rem, this.#port.clientHeight - above - head.offsetHeight - air - thick.least - gap))
@@ -895,6 +1288,17 @@ export class JournalScreen {
     this.#view.toggleAttribute('data-stripless', stripless)
     // The entry's timeline lies in the strip in the key's place, opened to the whole surface too: where the highlighted thing lies is then a quiet mark on the rail itself.
     const railed = this.#railFit(boxes.strip, opened ? boxes.strip : at, surface, layout, !!opened || !stripless)
+    // The bar lies under the rail where the rail has the viewport's own strip: not opened to the whole surface, and not stepped back for the words.
+    const barred = this.#barOn && railed && !opened
+    if (!barred) { this.#uncover(false); this.#unchoose(false) }
+    const bar = this.#bar.node
+    const was = this.#barShown()
+    if (this.#barOn) {
+      if (bar.parentElement !== this.#view || this.#view.lastElementChild !== bar) this.#view.append(bar)
+      bar.hidden = !barred
+    } else if (bar.parentElement) bar.remove()
+    // The bar went out of sight and what plays in it has no press in sight to stop it by: it stops.
+    if (was && !this.#barShown()) this.#ask.quiet?.()
     this.#key.hidden = !shown || railed
     const key = opened ? opened.key : this.#key, tick = opened ? opened.tick : this.#tick
     key.hidden = !shown || railed
@@ -930,7 +1334,7 @@ export class JournalScreen {
 
     this.#hereFit()
     const place = this.#placeNow()
-    this.#viewport = { box: boxes.box, whole, opened: !!opened, shown, beside, ...(place ? { place } : {}) }
+    this.#viewport = { box: boxes.box, whole, opened: !!opened, shown, beside, ...(place ? { place } : {}), ...(this.#cover ? { covered: true as const } : {}) }
     if (!this.#acting) this.#hand()
   }
 
@@ -959,6 +1363,8 @@ export class JournalScreen {
 
   /** To another entry: a place is one entry's, and is given up first. */
   #turn(by: 1 | -1): void {
+    this.#uncover(false)
+    this.#unchoose(false)
     if (this.#scrub.at !== null) this.#place({ type: 'go', t: null })
     this.#ask.turn?.(by)
   }
@@ -984,6 +1390,8 @@ export class JournalScreen {
     const was = this.#scrub
     const next = timelineNext(was, event)
     if (next === was) return
+    // A scrub gives up what stands over the viewport, then the chooser: both are of the place that was in view.
+    if (next.at !== was.at || (next.dragging && !was.dragging)) { this.#uncover(false); this.#unchoose(false) }
     this.#scrub = next
     if (this.#settling) clearTimeout(this.#settling)
     this.#settling = null
@@ -996,6 +1404,8 @@ export class JournalScreen {
       if (crossed) { this.#draw(); return }
       this.#railNow()
       if (this.#wholeHead?.isConnected) this.#hereSet(this.#wholeHead, this.#hereAt())
+      // The bar fills and empties with the place; its room does not change, so nothing is laid again.
+      this.#barLay()
       // The light path: what stands in the viewport is told where to look, and nothing is laid again.
       const viewport = this.#viewport
       if (viewport) {
@@ -1117,22 +1527,34 @@ export class JournalScreen {
     else if (rail.parentElement !== this.#view) this.#view.insertBefore(rail, add)
     rail.hidden = !on
     // Opened, the one told thing under the cigar is what is read: a comment is written from the page.
-    const writes = on && !opened && this.#told.whose === 'writing' && !!this.#ask.comment
+    const writes = on && !opened && this.#told.whose === 'writing' && (!!this.#ask.comment || this.#offers.length > 0)
     add.hidden = !writes
     if (!on) { this.#railBox = null; return false }
     const { rem } = surface, rtl = !!surface.rtl
     const press = writes ? Math.min(RULES.timeline.add * rem, RULES.timeline.addMost) : 0
     const gap = writes ? RULES.timeline.gap * rem : 0
     const inside = { x: strip.x + layout.margin, width: Math.max(0, strip.width - 2 * layout.margin) }
-    const width = Math.max(0, inside.width - press - gap)
-    const x = rtl ? inside.x + press + gap : inside.x
+    const whole = Math.max(0, inside.width - press - gap)
+    // On a low surface the bar lies in the strip beside the rail: the rail keeps its share from the foot end, the bar has the rest up to the plus.
+    const beside = this.#beside(layout) && !opened
+    const between = beside ? SCREEN_BAR_SIZES.besideGap * rem : 0
+    const width = beside ? Math.max(0, whole * SCREEN_BAR_SIZES.beside - between / 2) : whole
+    const x = rtl ? inside.x + press + gap + (whole - width) : inside.x
     this.#railBox = { x, width }
+    const bar = this.#bar.node
+    bar.toggleAttribute('data-beside', beside)
+    if (beside) Object.assign(bar.style, { left: `${(rtl ? inside.x + press + gap : inside.x + width + between) - view.x}px`, width: `${Math.max(0, whole - width - between)}px` })
+    else { bar.style.removeProperty('left'); bar.style.removeProperty('width') }
     rail.dir = rtl ? 'rtl' : 'ltr'
     Object.assign(rail.style, { left: `${x - view.x}px`, width: `${width}px` })
-    if (writes) Object.assign(add.style, { left: `${(rtl ? inside.x : inside.x + width + gap) - view.x}px`, width: `${press}px` })
+    if (writes) Object.assign(add.style, { left: `${(rtl ? inside.x : inside.x + whole + gap) - view.x}px`, width: `${press}px` })
     // Its marks are made again only when they are other marks, or the rail another width.
     const drawn = railDrawn(this.#ticks, width, RULES.timeline.tick * rem)
-    const sig = JSON.stringify([drawn, Math.round(width)])
+    // Each drawn mark wears the marks of what is kept at its points (every point that landed on it), by rank, as many as fit over the line, and on the tick itself the mark of what those points tell: where the notes, the clips and what was said are is seen before the place is scrubbed to.
+    const fits = screenBarFits(strip.height, rem)
+    // A mark left out for want of room is stood for by the one drawn before it, which wears its marks too: nothing kept or told is unseen.
+    const worn = railHeld(this.#ticks, drawn).map(ids => (this.#barOn ? screenBarTickMarks(this.#items, ids) : []))
+    const sig = JSON.stringify([drawn, Math.round(width), worn, fits])
     if (sig !== this.#railSig || !rail.childElementCount) {
       this.#railSig = sig
       const mark = (name: string, from: number, to?: number): HTMLElement => {
@@ -1145,9 +1567,19 @@ export class JournalScreen {
         part('i', 'rail-line'),
         // The three thirds, ready made: where one ends and the next begins.
         ...RAIL_THIRDS.map(at => mark('rail-notch', at)),
-        ...drawn.map(tick => {
+        ...drawn.map((tick, nth) => {
           const one = tick.stretch ? mark('rail-third', tick.stretch.from, tick.stretch.to) : mark('rail-tick', tick.at)
           one.setAttribute('data-at', String(tick.at))
+          // What stands over it, and what sits on it.
+          for (const kinds of [drawBarMarks(worn[nth]!, fits), drawBarSeated(worn[nth]!)]) {
+            if (!kinds) continue
+            // Over a third's line they stand where a jump to it lands, as over a tick; and on it, there too.
+            if (tick.stretch && tick.stretch.to > tick.stretch.from) {
+              const along = Math.round(((tick.at - tick.stretch.from) / (tick.stretch.to - tick.stretch.from)) * 1e4) / 100
+              Object.assign(kinds.style, { insetInlineStart: `calc(${along}% - .5rem)`, insetInlineEnd: 'auto', inlineSize: '1rem' })
+            }
+            one.append(kinds)
+          }
           return one
         }),
         this.#lies,
@@ -1178,7 +1610,13 @@ export class JournalScreen {
     now.hidden = at === null
     this.node.toggleAttribute('data-at', at !== null)
     if (at !== null) now.style.insetInlineStart = `${Math.round(at * 1e4) / 100}%`
-    for (const tick of rail.children) if (tick.hasAttribute('data-at')) tick.toggleAttribute('data-now', at !== null && railOn(at, Number(tick.getAttribute('data-at'))))
+    for (const tick of rail.children) {
+      if (!tick.hasAttribute('data-at')) continue
+      const on = at !== null && railOn(at, Number(tick.getAttribute('data-at')))
+      tick.toggleAttribute('data-now', on)
+      // The marks it wears are gilt with it (screen-bar-sheet.ts reads `data-on`).
+      for (const kinds of tick.querySelectorAll(`.${C}-rail-kinds`)) kinds.toggleAttribute('data-on', on)
+    }
     rail.setAttribute('aria-valuenow', String(Math.round((at ?? 0) * 100)))
     let said = screenWord('whole')
     if (at !== null && timeline) {
@@ -1187,13 +1625,22 @@ export class JournalScreen {
       // On a point, its heading; between points, the place as it is said and the point still in view.
       said = point && railOn(at, point.at) ? heading : [placeSaid(at, timeline), heading].filter(Boolean).join(' \u00b7 ')
     }
-    rail.setAttribute('aria-valuetext', said)
+    // What the place holds is said with it: the marks over the ticks and the row under the rail are for the eye.
+    const holds = this.#barHolds(at)
+    rail.setAttribute('aria-valuetext', holds ? screenWord('barHolds', { where: said, what: holds }) : said)
+    // The plus says what it does: it writes, or, with more than one thing to add, it offers them.
+    const add = this.#add
+    const offers = !add.hidden && this.#takes(at).length > 1
+    const called = screenWord(offers ? 'barPlus' : 'pointAdd')
+    if (add.getAttribute('aria-label') !== called) add.setAttribute('aria-label', called)
+    if (offers) { add.setAttribute('aria-haspopup', 'true'); add.setAttribute('aria-expanded', String(!!this.#chooser)) }
+    else { add.removeAttribute('aria-haspopup'); add.removeAttribute('aria-expanded') }
   }
 
   /** A hand on the rail: down, dragged, let go. */
   readonly #railed = (event: PointerEvent): void => {
     const box = this.#railBox
-    if (!this.#up || !box || this.#about !== null) return
+    if (!this.#up || !box || this.#about !== null || this.#waiting) return
     const rtl = !!this.#surface?.rtl
     const x = event.clientX - this.node.getBoundingClientRect().left
     const t = railT(x, box, rtl)
@@ -1219,7 +1666,7 @@ export class JournalScreen {
     event.preventDefault()
     event.stopPropagation()
     if (move) this.scrub(railMoved(this.#scrub.at, move, this.#stops))
-    else this.#ask.comment?.(this.#scrub.at)
+    else this.#plus()
     return true
   }
 
@@ -1474,6 +1921,8 @@ export class JournalScreen {
    */
   back(): boolean {
     if (!this.#up) return false
+    // What stands over the viewport is given up first, then the plus's chooser.
+    if (this.#uncover(true) || this.#unchoose(true)) return true
     if (this.#opened) this.leave()
     // The place of the smoke is given up before anything else is.
     else if (this.#scrub.at !== null) this.scrub(null)
@@ -1482,6 +1931,8 @@ export class JournalScreen {
   }
 
   #openLayer(): void {
+    this.#uncover(false)
+    this.#unchoose(false)
     const active = this.node.ownerDocument.activeElement
     const layer = part('section', 'opened', { role: 'dialog', 'aria-modal': 'true', 'aria-label': screenWord('near') })
     layer.tabIndex = -1
@@ -1596,7 +2047,7 @@ export class JournalScreen {
   }
 
   readonly #wheeled = (event: WheelEvent): void => {
-    if (!this.#up || this.#about !== null || event.ctrlKey || !event.deltaY || this.#opened) return
+    if (!this.#up || this.#waiting || this.#about !== null || event.ctrlKey || !event.deltaY || this.#opened) return
     const target = event.target as Element
     const port = this.#port
     // Over the rail, where everything told is in sight at once, a wheel steps from point to point.
@@ -1638,9 +2089,17 @@ export class JournalScreen {
   }
 
   /** Whose hand it is: a focus that follows a press is the press's own, and one that follows a key is the keyboard's. */
-  readonly #down = (): void => { this.#byPointer = true }
-  readonly #byKey = (): void => { this.#byPointer = false }
-  readonly #pressed = (): void => { this.#byPointer = false }
+  readonly #down = (event: PointerEvent): void => {
+    this.#byPointer = true
+    this.#folded = this.#folding && this.#add.contains(event.target as Node | null)
+  }
+  readonly #byKey = (): void => { this.#byPointer = false; this.#folded = false }
+  readonly #pressed = (event: MouseEvent): void => {
+    this.#byPointer = false
+    // A press anywhere but in the chooser, or on the plus that folds it, gives the chooser up.
+    const target = event.target as Node | null
+    if (this.#chooser && target && !this.#chooser.node.contains(target) && !this.#add.contains(target)) this.#unchoose(false)
+  }
 
   /** Words being marked are not a press: where the marking lies in this very line. */
   #marked(line: Element): boolean {
@@ -1651,7 +2110,9 @@ export class JournalScreen {
 
   readonly #clicked = (event: MouseEvent): void => {
     const target = event.target as Element | null
-    if (!this.#up || !target?.closest) return
+    if (!this.#up || this.#waiting || !target?.closest) return
+    // The bar and what stands over the viewport have presses of their own.
+    if (this.#bar.node.contains(target) || this.#cover?.cover.node.contains(target)) return
     const act = target.closest(`.${C}-act`)
     if (act) { event.stopPropagation(); this.#ask.act?.(act.getAttribute('data-act') ?? ''); return }
     const by = target.closest(`.${C}-step`)?.getAttribute('data-by')
@@ -1661,7 +2122,9 @@ export class JournalScreen {
     if (target.closest(`.${C}-here-rest`)) { event.stopPropagation(); this.scrub(null); return }
     const more = target.closest(`.${C}-here-more[data-to]`)
     if (more) { event.stopPropagation(); this.#send({ type: 'go', key: more.getAttribute('data-to') }, { sight: true }); return }
-    if (target.closest(`.${C}-here-add,.${C}-rail-add`)) { event.stopPropagation(); this.#ask.comment?.(this.#scrub.at); return }
+    // Under the heading the press writes; the rail's plus writes too, or offers what else can be added here.
+    if (target.closest(`.${C}-here-add`)) { event.stopPropagation(); this.#ask.comment?.(this.#scrub.at); return }
+    if (target.closest(`.${C}-rail-add`)) { event.stopPropagation(); this.#plus(); return }
     const one = target.closest(`.${C}-one[data-press]`)
     if (one) {
       // What stands under it has presses of its own.
@@ -1755,14 +2218,15 @@ export class JournalScreen {
   }
 
   readonly #touched = (event: TouchEvent): void => {
-    if (!this.#up) return
+    if (!this.#up || this.#waiting) return
     const touch = event.changedTouches[0]
     if (!touch) return
     if (event.type === 'touchstart') {
       const target = event.target as Node
       const zone = this.#opened ? (this.#opened.one.contains(target) || this.#opened.ways.node.contains(target) || this.#rail.contains(target) ? null : 'opened')
         // The rail is a hand's own: a finger on it scrubs, and is no swipe and no scroll.
-        : this.#rail.contains(target) || this.#add.contains(target) ? null
+        // So is the bar, whose row a finger pans sideways, and what stands over the viewport.
+        : this.#rail.contains(target) || this.#add.contains(target) || this.#bar.node.contains(target) || this.#cover?.cover.node.contains(target) ? null
           : this.#view.contains(target) ? 'view' : this.#port.contains(target) ? 'page' : null
       this.#touch = zone && event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY, top: this.#port.scrollTop, time: event.timeStamp, zone } : null
       return
@@ -1786,7 +2250,7 @@ export class JournalScreen {
   // ── keys and focus ───────────────────────────────────────────────
 
   readonly #keyed = (event: KeyboardEvent): void => {
-    if (!this.#up) return
+    if (!this.#up || this.#waiting) return
     if (event.key === 'Tab') { this.#tab(event); return }
     if (this.#about !== null || event.altKey || event.ctrlKey || event.metaKey) return
     const target = event.target as Element | null
@@ -1801,8 +2265,12 @@ export class JournalScreen {
     const rtl = !!this.#surface?.rtl || this.node.closest('[dir]')?.getAttribute('dir') === 'rtl'
     // On the rail the keys are a slider's; Escape, and up and down, stay the screen's.
     if (target && this.#rail.contains(target) && this.#railKeyed(event, rtl)) return
+    // In the bar the keys are the bar's own: they go along its row. In it, and in what stands over the viewport, no key but the one that leaves moves the rail, the page or the entry.
+    const barred = !!target && this.#bar.node.contains(target)
+    if (barred && this.#bar.keyed(event, rtl)) { event.stopPropagation(); return }
     const move = keyMove(event.key, rtl)
     if (!move) return
+    if ((barred || (target && this.#cover?.cover.node.contains(target))) && !('leave' in move)) return
     // What has keys of its own keeps them, but for the one that leaves.
     if (!('leave' in move) && target?.closest?.(OWN_KEYS)) return
     event.preventDefault()
@@ -1897,6 +2365,9 @@ export class JournalScreen {
   /** Leave: the pages are as they were left, and the focus is where it was. `still`: with no parting move. */
   close(still = false): void {
     if (!this.#up) return
+    // What stands over the viewport is given up first (whatever plays stops), then the chooser.
+    this.#uncover(false)
+    this.#unchoose(false)
     this.#up = false
     this.#sized?.disconnect()
     if (this.#resting) clearTimeout(this.#resting)
@@ -1911,7 +2382,7 @@ export class JournalScreen {
     this.#ask.stage?.show(null)
     node.inert = true
     this.#ask.closed()
-    const gone = (): void => node.remove()
+    const gone = (): void => { this.#bar.drop(); node.remove() }
     if (still || reachCalm() || typeof node.animate !== 'function') gone()
     else {
       const away = node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: MOTION.settle, easing: 'ease-in', fill: 'forwards' })
