@@ -183,12 +183,13 @@ describe('a visitor\'s page', () => {
   it('has what they type read only where something reads it, and says when that is the host', async () => {
     expect(room({ reads: true, sender: sender() }).hear).toBeUndefined()
     const read = vi.fn(async () => null)
-    const at = room({ reads: true, sender: sender(), locale: 'fr', reader: Promise.resolve({ read, byLink: true }) })
+    const at = room({ reads: true, sender: sender(), locale: 'fr', reader: Promise.resolve({ by: () => '', read, byLink: true }) })
     at.write(MEMORY)
-    await at.hear!('She sang.')
-    expect(read).toHaveBeenCalledExactlyOnceWith('She sang.', MEMORY, expect.any(Array), 'fr')
+    await at.hear!('She sang.', [], '', 'What do you remember?')
+    expect(read).toHaveBeenCalledExactlyOnceWith('She sang.', MEMORY, expect.any(Array), [], 'What do you remember?', 'fr')
+    expect(await at.reads!()).toBe('')
     expect(await at.hearsByLink!()).toBe(true)
-    expect(await room({ reads: true, reader: Promise.resolve(null) }).hear!('She sang.')).toBeNull()
+    expect(await room({ reads: true, reader: Promise.resolve(null) }).hear!('She sang.', [], '', '')).toBeNull()
   })
 
   it('is kept on their device, is words alone, and is sent to the door\'s keeper', async () => {

@@ -6,9 +6,10 @@
 // surface. The strip's first leaf is where an entry is added, one of two ways,
 // each a tab at the top:
 //
-//   CHAT   says first how it all works, a line for each thing there is to do,
-//          then asks about one part after another and writes the answers. An
-//          answer offered is a line of its own, never a capsule.
+//   CHAT   the chat every app has (interview/, D-61). It opens on the five
+//          things most often done here, then "List all options", one to a
+//          line; then it asks about one part after another and writes the
+//          answers. An answer offered is a line of its own, never a capsule.
 //   APP    a launcher over the whole surface: every thing the room has, each
 //          opening its own picker.
 //
@@ -46,8 +47,12 @@
 // adding to them goes through the scene (`PagesRoom`), which writes them as
 // the desk does. The pickers are the room's own, opened over this layer. The
 // chat answers from the parts and their choices alone; where the participant
-// has a model of their own, what they type is read by it (`PagesRoom.hear`).
+// has a model of their own, what they type is read by it (`PagesRoom.hear`),
+// which is said over the box, with the way to stop it.
 
+import { InterviewChat, type InterviewLine, type InterviewPress } from '../../../../interview/interview-chat.js'
+import { commonOptions, optionSaid, sameWords, type InterviewOption } from '../../../../interview/interview-options.js'
+import { Interview, type InterviewQuestion } from '../../../../interview/interview.js'
 import { WritingAids, glyphPicture, type WritingAid, type WritingGlyphPart } from '../writing/writing-aids.js'
 import { tunedTo } from '../../../journal/choices/choice-tuning.js'
 import { isPictureClip, type ClipRecord } from '../../../journal/clips/clip-record.js'
@@ -62,7 +67,7 @@ import { ClipsShown, clipSmallPicture, type ShownAsk } from './clips/clips-shown
 import { showRoomQr } from '../../../../sharing/room-qr.view.js'
 import { openClipTake, type ClipTake, type ClipTakeKept, type ClipTaken } from './clips/clips-take.js'
 import { journeyOf, journeyWord } from './pages-journey.js'
-import { keepStanding, standingKept, standingNow } from './pages-keep.js'
+import { keepReads, keepStanding, readsKept, standingKept, standingNow } from './pages-keep.js'
 import {
   ADD_WAYS, PAGES_SHOWS, interviewNext, pageLines, pageSays, withStory,
   type Heard, type PagePart, type PagesShow, type PagesStanding,
@@ -273,7 +278,25 @@ export interface PagesGuide {
 }
 
 /** What the views need of the scene. */
+/**
+ * A type of page the room takes, as its own pool of meaning says it: the
+ * chat offers one line for each instead of its own "add a new entry", so an
+ * app laid on these pages needs no words of its own for it.
+ */
+export interface PagesKind {
+  /** The meaning its pages are members of. */
+  readonly name: string
+  /** What adding one is called: the type's own description. */
+  readonly add: string
+  /** Other ways the line may be typed. */
+  readonly ways?: readonly string[]
+  /** The things only a page of this type tells, by name. */
+  readonly things: readonly string[]
+}
+
 export interface PagesRoom {
+  /** The types of page there are to add, where the room has more to say of them than "a new entry". */
+  kinds?(): readonly PagesKind[]
   readonly host: HTMLElement
   /** The things in the room, once each, in its order. */
   things(): readonly PagesThing[]
@@ -333,13 +356,16 @@ export interface PagesRoom {
   /** The place is itself an entry: its page is what is shown first. */
   fixed?(): boolean
   readonly others: PagesOthers
+  /** Who `hear` would read with now, as people know them; '' where nobody can. */
+  reads?(): Promise<string>
+  /** Read what was typed with the participant's own model, once it was said who reads; null where it was not read.
+   *  `asks`: what they could be asking for. `words`: the entry it would go on. `asked`: the question it answers. */
+  hear?(typed: string, asks: readonly InterviewOption[], words: string, asked: string): Promise<Heard | null>
   /** Everyone's entries open on a list of them. Absent, they are only swiped through, as the journal's are. */
   readonly index?: PagesIndex | undefined
   /** Nothing is written here: the chat guides instead of asking. */
   readonly guide?: PagesGuide | undefined
-  /** Read what was typed with the participant's own model; null where there is none. */
-  hear?(typed: string): Promise<Heard | null>
-  /** Whether what is typed is read by the site's AI, by the link the page was opened with. */
+  /** Whether what is typed is read by the site's AI, by the link the page was opened with, where nobody of the participant's own reads. */
   hearsByLink?(): Promise<boolean>
   /** Stand the cigar over the pages. */
   readonly smoke?: PagesSmokeMaking
@@ -349,8 +375,8 @@ export interface PagesRoom {
 
 const fold = (text: string): string => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
 
-/** The most answers the chat offers for one thing. */
-const CHAT_ANSWERS = 8
+/** A line of the chat that does something, pressed or typed whole. */
+type PagesOption = InterviewOption & InterviewPress
 
 /** An entry's clips, by place. */
 type Clips = Readonly<Record<string, readonly string[]>>
@@ -513,14 +539,20 @@ export class JournalPages {
   /** Keeping a clip and letting one go, each after the one before it. */
   #clipTurn: Promise<unknown> = Promise.resolve()
   // The chat, for as long as the journal is up.
-  readonly #said: { by: 'journal' | 'you'; text: string }[] = []
-  readonly #passed = new Set<string>()
-  #about: PagesThing | null = null
+  readonly #said: InterviewLine[] = []
+  /** What was typed and is still being read: it stays in sight whatever entry is opened. */
+  #reading: InterviewLine | null = null
+  #interview: Interview<PagesChoice> | null = null
   /** The chat has turned the cigar to what it asks about. */
   #facing = false
-  /** The chat is asking about an entry; until then it says how to begin. */
+  /** An entry was chosen for the chat to talk about; until then, what is told is a new one's. */
   #asking = false
+  /** What the chat can do is on its lines, the few or all of it; null while it asks. */
+  #options: 'few' | 'all' | null = 'few'
   #chatDrawn: (() => void) | null = null
+  /** How often another entry was asked for, and the one still on its way. */
+  #begun = 0
+  #opening: Promise<boolean> | null = null
   #chatAsks: (() => void) | null = null
 
   constructor(room: PagesRoom) {
@@ -637,7 +669,8 @@ export class JournalPages {
   /** Write on the page: over all of it, in large type. The rail is the bar
    *  over it here (move a line, Done); its icons are the Icons view's. */
   edit(opening?: string, at?: { readonly caret: number; readonly wrote?: readonly string[] }): void {
-    if (!this.#room.writes || !this.#ready || this.#editing) return
+    // Never on a page that is about to be another's.
+    if (!this.#room.writes || !this.#ready || this.#editing || this.#opening) return
     this.#clips.stop()
     this.#close?.close(true)
     this.#wanted = true
@@ -822,8 +855,9 @@ export class JournalPages {
         if (!node) this.#nodes.set(key, node = make('section', 'view', undefined, { 'data-leaf': key.split('/')[0]! }))
         if (this.#strip.children[at] !== node) this.#strip.insertBefore(node, this.#strip.children[at] ?? null)
       })
-      // The one shown stays shown; where it went, the one now in its place is.
-      const now = keys.has(this.#now) ? this.#now : next[Math.min(Math.max(was, 0), next.length - 1)]?.key ?? ''
+      // The one shown stays shown; where it went, the one now in its place is. Where everyone's were waited for, it is the first of those.
+      const came = this.#now === `${LEAF_LAST}/all/busy` ? next.find(one => one.key.startsWith('all/')) : undefined
+      const now = keys.has(this.#now) ? this.#now : (came ?? next[Math.min(Math.max(was, 0), next.length - 1)])?.key ?? ''
       this.#go(now, true, false)
     } else this.#stand()
   }
@@ -893,11 +927,7 @@ export class JournalPages {
     this.#tabs(whose, shows.map(one => ({
       view: one, word: say(one === 'mine' ? 'entries' : one), icon: one === 'following', on: one === this.#show, chose: () => {
         if (this.#room.guide && one === 'all') { this.#asked = null; this.#stick({ show: one, add: 'app' }, LEAF_ADD); this.#ask(); return }
-        this.#gone = null
-        this.#stick({ show: one })
-        void this.#list()
-        if (one === 'all') { this.#asked = null; this.#ask() }
-        this.#go(this.#leaves[this.#room.writes ? 1 : 0]?.key ?? '')
+        this.#see(one)
       },
     })))
     // With nothing to turn to and one list, there is nothing to press here.
@@ -924,7 +954,7 @@ export class JournalPages {
   #ending(): void {
     const adding = this.#now === LEAF_ADD
     const chat = adding && this.#standing.add === 'chat'
-    const node = chat && (!this.#asking || this.#about) ? undefined : this.#ends.get(adding ? LEAF_PAGE : this.#now)
+    const node = chat && (!this.#asking || this.#interview?.about) ? undefined : this.#ends.get(adding ? LEAF_PAGE : this.#now)
     if (this.#finish.firstChild !== (node ?? null)) this.#finish.replaceChildren(...(node ? [node] : []))
   }
 
@@ -1085,7 +1115,7 @@ export class JournalPages {
       const one = this.#mine?.find(own => `mine/${own.entry.join('/')}` === now)
       if (!one) return
       this.#close?.close(true)
-      void this.#begin(one.entry).then(() => { if (this.#root.isConnected) this.#go(LEAF_PAGE, true) })
+      void this.#begin(one.entry).then(there => { if (there && this.#root.isConnected) this.#go(LEAF_PAGE, true) })
       return
     }
     // It never came: it is asked for again, as its own leaf asks.
@@ -1576,6 +1606,17 @@ export class JournalPages {
     if (to) this.#go(to)
   }
 
+  /** Go and see entries: the participant's own, everyone's, or what waits.
+   *  `others`: those somebody else wrote, past the one on the page. */
+  #see(show: PagesShow, others = false): void {
+    this.#gone = null
+    this.#stick({ show })
+    void this.#list()
+    if (show === 'all') { this.#asked = null; this.#ask() }
+    const from = (key: string): Leaf | undefined => others ? this.#leaves.find(one => one.key.startsWith(key)) : undefined
+    this.#go((from('all/') ?? from(`${LEAF_LAST}/`) ?? this.#leaves[this.#room.writes ? 1 : 0])?.key ?? '')
+  }
+
   /** The participant's own entries, read again. */
   async #list(): Promise<void> {
     if (!this.#lists) return
@@ -1602,24 +1643,36 @@ export class JournalPages {
   /** What the entry being written goes by: its first line that is not the heading of a third or of any other point of its smoke (D-55). */
   #title(): string { return pointTitleOf(this.#room.words()) }
 
-  /** Another entry on the page, or a new one. On an entry's own tile, a page nothing is on is the new one already. */
-  async #begin(entry: readonly string[] | null = null): Promise<void> {
-    // What the chat heard was about the entry before it.
-    this.#said.length = 0
-    this.#passed.clear()
-    this.#about = null
+  /** Another entry on the page, or a new one. False where the page is not it: another was asked for since, or a new
+   *  one is on its way already (the second press of a double press). */
+  #begin(entry: readonly string[] | null = null): Promise<boolean> {
+    if (!entry && this.#opening) return Promise.resolve(false)
+    const opening = this.#opening = this.#open(entry).finally(() => { if (this.#opening === opening) this.#opening = null })
+    return opening
+  }
+
+  /** On an entry's own tile, a page nothing is on is the new one already. */
+  async #open(entry: readonly string[] | null): Promise<boolean> {
+    const turn = ++this.#begun
+    // The pen, and what the chat heard, were the entry's before it.
+    this.#editing?.done()
+    this.#said.splice(0, this.#said.length, ...(this.#reading ? [this.#reading] : []))
+    this.#interview?.stop()
+    this.#interview?.passed.clear()
     this.#asking = false
+    this.#options = 'few'
     this.#wanted = false
     this.#gone = null
     if (this.#room.entries && (entry || !this.#blank() || !this.#room.fixed?.())) {
       await this.#room.entries.open(entry).catch(() => undefined)
-      if (!this.#root.isConnected) return
+      if (!this.#root.isConnected || turn !== this.#begun) return false
       // The list is read again after this; what is pressed until then is about this entry, not the last.
       const now = entry?.join('/')
       this.#mine = this.#mine?.map(one => ({ ...one, open: one.entry.join('/') === now })) ?? null
       void this.#list()
     }
     this.#told()
+    return true
   }
 
   /** A line that is pressed. */
@@ -1724,7 +1777,7 @@ export class JournalPages {
   #own(node: HTMLElement, one: PagesEntry): void {
     const acts = make('div', 'send')
     const change = (): void => {
-      void this.#begin(one.entry).then(() => { if (this.#root.isConnected) this.#go(LEAF_PAGE, true) })
+      void this.#begin(one.entry).then(there => { if (there) this.#go(LEAF_PAGE, true) })
     }
     this.#off(acts, one, this.#act(say('change'), change, true))
     if (this.#sending && !one.posted && (!one.sent || one.sent === 'changed')) {
@@ -2143,7 +2196,7 @@ export class JournalPages {
         ...(byLink && !begun ? [make('p', '', say('chat.ai'))] : []))
     }
     const paint = (): void => {
-      log.replaceChildren(...this.#said.map(one => make('p', '', one.text, { 'data-by': one.by })))
+      log.replaceChildren(...this.#said.map(one => make('p', '', one.text, { 'data-by': one.by === 'app' ? 'journal' : one.by })))
       const last = log.lastElementChild as HTMLElement | null
       if (last) said.scrollTop = Math.max(0, last.offsetTop - said.offsetTop - 16)
     }
@@ -2156,7 +2209,7 @@ export class JournalPages {
       const came = await coming.catch((): PagesAnswer => ({ says: say('unreached'), lines: [] }))
       if (mine !== turn || !this.#root.isConnected) return
       send.disabled = false
-      this.#said.push({ by: 'journal', text: came.says })
+      this.#said.push({ by: 'app', text: came.says })
       offer(came.lines, true); paint()
     }
     tell.addEventListener('submit', event => {
@@ -2173,144 +2226,276 @@ export class JournalPages {
 
   /** Make the chat; answers what draws it again when it is come back to. */
   #chat(view: HTMLElement): () => void {
-    const { said, log, answers, tell, box, send } = this.#talk(view)
-
-    const tells = (): PagesThing[] => this.#room.things().filter(one => one.tells)
-    const journal = (text: string): void => { this.#said.push({ by: 'journal', text }) }
-    const you = (text: string): void => { this.#said.push({ by: 'you', text }) }
-    const paint = (): void => {
-      log.replaceChildren(...this.#said.map(line => make('p', '', line.text, { 'data-by': line.by })))
-      // What was asked last stands at the top of what is seen, with its answers under it.
-      const last = log.lastElementChild as HTMLElement | null
-      if (this.#asking && last) said.scrollTop = Math.max(0, last.offsetTop - said.offsetTop - 16)
-    }
-
-    // Said before anything is typed: the words go to the site's AI, not only to the page.
-    let byLink = false
-    void this.#room.hearsByLink?.().catch(() => false).then(is => {
-      if (!is || !this.#root.isConnected) return
-      byLink = true
-      if (!this.#asking) draw()
+    const room = this.#room
+    // A press here is not one on what lies beneath.
+    view.addEventListener('click', event => event.stopPropagation())
+    const chat = new InterviewChat(view, {
+      mark: C, appMark: 'journal', said: this.#said,
+      words: { type: say('chat.type'), send: say('chat.send') },
+      tell: text => tell(text).finally(() => { this.#reading = null }),
     })
 
-    /** How to begin, and what else there is: a line for each. */
-    const start = (): void => {
-      const blank = this.#blank()
-      const go = (fresh: boolean): void => {
-        void (fresh ? this.#begin() : Promise.resolve()).then(() => {
-          if (!this.#root.isConnected) return
-          this.#asking = true
-          ask(); paint()
+    // ── what it can do ──
+    const act = (name: string, label: string, press: () => void, more: Partial<PagesOption> = {}): PagesOption => ({ name, label, press, ...more })
+    /** One that puts something on the entry on the page: what is typed after it is that entry's too. */
+    const adds = (name: string, label: string, press: () => void, more: Partial<PagesOption> = {}): PagesOption =>
+      act(name, label, () => { this.#asking = true; press() }, more)
+    /** The other ways a line may be typed: the words hold them in one text. */
+    const ways = (word: PagesWord, ...also: PagesWord[]): Pick<PagesOption, 'ways'> => ({ ways: [...say(word).split('|'), ...also.map(one => say(one))] })
+    const quiet = { quiet: true }, common = { common: true }
+    const readable = (): boolean => !this.#blank() || this.#nodes.has(LEAF_PAGE)
+    const read = (more = {}): PagesOption => act('read', say('chat.read'), () => { if (readable()) this.#go(LEAF_PAGE); else aside(say('nothing')) }, { ...ways('chat.read.ways'), ...more })
+    const mine = (): PagesOption => act('mine', say('start.mine'), () => this.#see('mine'), { ...common, ...ways('start.mine.ways', 'entries') })
+    const wheel = (thing: PagesThing, more = {}): PagesOption => adds(thing.name, say('wheel'), () => room.open(thing.name), { ...ways('wheel.ways'), ...more })
+    const every = (): PagesOption => act('list', say('start.list'), () => show('all'), ways('start.list.ways'))
+    const other = (): PagesOption => act('else', say('start.else'), () => show('few'), quiet)
+    const title = (): string => this.#title() || say('untitled')
+    /** The things with a line of their own above the rest. */
+    const known = (things: readonly PagesThing[]): { photo: PagesThing | undefined; own: PagesThing | undefined } =>
+      ({ photo: things.find(one => one.name === room.kept?.().pictures.name), own: things.find(one => one.own) })
+
+    /** Everything there is to do now; it opens on the first five of the common ones. */
+    const can = (): PagesOption[] => {
+      const blank = this.#blank(), { photo, own } = known(room.things())
+      const kinds = room.kinds?.() ?? []
+      /** Begin a page; of a type, what only the other types tell is not asked. */
+      const begin = (kind?: PagesKind) => (): void => {
+        void this.#begin().then(there => {
+          if (!there) return
+          if (kind) for (const other of kinds) for (const name of other.things) if (!kind.things.includes(name)) interview.passed.add(name)
+          ask()
         })
       }
-      const ways: readonly (readonly [string, () => void, boolean?])[] = [
-        [say('start.new'), () => go(true), true],
-        ...(blank ? [] : [[say('start.on', { title: this.#title() || say('untitled') }), () => go(false)] as const]),
-        [say('start.app'), () => this.#stick({ add: 'app' }, LEAF_ADD)],
+      return [
+        ...(kinds.length
+          ? kinds.map((kind, at) => act(`new:${kind.name}`, kind.add, begin(kind), { ...common, main: !at, ways: [...(kind.ways ?? [])] }))
+          : [act('new', say('start.new'), begin(), { ...common, main: true, ...ways('start.new.ways') })]),
+        ...(blank ? [] : [act('on', say('start.on', { title: title() }), () => {
+          // Asked about everything already: what was passed over is asked about again.
+          if (!open().length) interview.passed.clear()
+          ask()
+        }, { ...common, ...ways('start.on.ways'), means: 'go on with the entry on the page' })]),
+        // Offered until it is known that there are none: the lines under it would move as someone reaches for one.
+        ...(this.#lists && (!blank || !this.#mine || this.#mine.some(one => !one.open)) ? [mine()] : []),
+        act('all', say('start.others'), () => this.#see('all', true), { ...common, ...ways('start.others.ways', 'all') }),
+        act('app', say('start.app'), () => this.#stick({ add: 'app' }, LEAF_ADD), { ...common, ...ways('start.app.ways', 'app') }),
+        ...(photo ? [adds(photo.name, say('start.photo'), () => room.open(photo.name), { ...common, ...ways('start.photo.ways') })] : []),
+        ...(own ? [wheel(own, common)] : []),
+        ...(readable() ? [read()] : []),
+        adds('write', say('write'), () => this.edit(), ways('write.ways')),
+        ...(room.waiting ? [act('waiting', say('waiting.all'), () => this.#see('waiting'), { ways: [say('waiting')] })] : []),
       ]
-      answers.replaceChildren(
-        make('p', '', say('start')),
-        ...ways.map(([text, act, main]) => this.#act(text, act, main)),
-        make('p', '', say('start.swipe', { mine: say('entries'), all: say('all') })),
-        ...(byLink ? [make('p', '', say('chat.ai'))] : []))
+    }
+    /** Everything the room has, by its name as on the App tab. */
+    const named = (things: readonly PagesThing[]): PagesOption[] => things.map(one => one.earlier
+      ? act(one.name, one.called, () => { if (this.#lists) this.#see('mine'); else room.open(one.name) })
+      : adds(one.name, one.called, () => room.open(one.name), { means: `open this to add it to the entry: ${one.called}` }))
+    /** What of it has no line above. */
+    const parts = (): PagesOption[] => {
+      const things = room.things(), { photo, own } = known(things)
+      return named(things.filter(one => one !== photo && one !== own && !(one.earlier && this.#lists)))
+    }
+    /** Whether a model reads what is typed: a person's to turn, and never told to the model as something it could do. */
+    const reader = (): PagesOption[] => !by ? [] : [reads
+      ? act('reader', say('chat.reader.off'), () => letRead(false), ways('chat.reader.stop'))
+      : act('reader', say('chat.reader.on'), () => letRead(true))]
+    /** Stop, said again once it has stopped: known still, and never an entry. It is no line of its own. */
+    const stopped = (): PagesOption[] => by && !reads
+      ? [act('reader.stopped', say('chat.reader.off'), () => aside(say('chat.reader.stopped')), ways('chat.reader.stop'))] : []
+    const list = (which: 'few' | 'all'): void => {
+      interview.stop()
+      this.#unface()
+      this.#options = which
+      const first = !this.#said.length
+      // Everything was asked about: the page that came of it is the first thing to read.
+      const told = !first && this.#asking && !this.#blank() && !open().length
+      const lines = which === 'all'
+        ? [...can(), ...reader(), this.#blank() ? say('adding.new') : say('adding', { title: title() }), ...parts(), act('back', say('send.back'), () => show('few'), quiet)]
+        : [...(first ? [say('start')] : []), ...commonOptions([...(told ? [read(common)] : []), ...can()]), every(), ...(first ? [say('start.swipe', { mine: say('entries'), all: say('all') })] : [])]
+      const says = (all: readonly (InterviewPress | string)[]): string => JSON.stringify(all.map(one => typeof one === 'string' ? one : one.label))
+      // Drawn again only where they say something else, so a press is never pulled from under a finger.
+      if (says(lines) !== says(chat.offered)) chat.offer(lines)
       this.#ending()
     }
-
-    /** The answers to what is asked now. */
-    const offer = (): void => {
-      const thing = this.#about
-      this.#unface()
-      const read = this.#act(say('chat.read'), () => this.#go(this.#nodes.has(LEAF_PAGE) || !this.#blank() ? LEAF_PAGE : LEAF_ADD))
-      if (!thing) { answers.replaceChildren(read, ...(this.#sending ? [] : [this.#act(say('start.new'), () => this.#another())])); return }
-      const needed = this.#lacking()?.name === thing.name && this.#passed.has(thing.name)
-      const skip = this.#act(say('chat.skip'), () => { this.#passed.add(thing.name); ask(); paint() })
-      const last = [...(thing.own ? [this.#act(say('wheel'), () => this.#pick(thing.name))] : []), ...(needed ? [] : [skip]), ...(this.#blank() ? [] : [read])]
-      for (const one of last) one.dataset['quiet'] = ''
-      answers.replaceChildren(...last)
-      if (thing.own) return
-      void thing.choices().then(heard => {
-        if (this.#about !== thing || !view.isConnected) return
-        answers.replaceChildren(...heard.slice(0, CHAT_ANSWERS).map(choice => this.#act(choice.label, () => {
-          you(choice.label)
-          this.#room.choose(thing.name, choice, true)
-          this.#passed.add(thing.name)
-          // One that comes in stops is set on its ruler before the next thing is asked.
-          const rulers = this.#stops(thing.name, [choice.label], new Map())
-          if (!rulers.length) { ask(); paint(); return }
-          this.about(thing.name)
-          this.#facing = true
-          answers.replaceChildren(...rulers, this.#act(say('chat.next'), () => {
-            // Where it was left is said as one more answer, unless it is the answer itself.
-            const held = pageLines(this.#room.words(), this.#room.things()).flatMap(one => one.kind === 'part' && one.name === thing.name ? one.answers : [])
-            const at = this.#room.stops?.(thing.name, choice.label, held), stop = at?.stops[at.at]
-            if (stop && stop.id !== answerOf(thing.name, choice.label)) you(stop.label)
-            ask(); paint()
-          }, true))
-          paint()
-          rulers[0]!.querySelector<HTMLElement>('[role="slider"]')?.focus({ preventScroll: true })
-        })), ...last)
-        paint()
-      }).catch(() => undefined)
+    const show = (which: 'few' | 'all'): void => {
+      if (!this.#options) chat.app(say('start.what'))
+      list(which)
+      chat.paint()
     }
-    /** Ask about the next thing the page does not say; `ready`: said in place of the plain question. */
-    const ask = (ready = ''): void => {
-      const things = tells()
-      const next = interviewNext(this.#room.words(), things, this.#passed)
-      // Passed over, a part the page cannot go without is asked for once more: there would be nothing to send.
-      this.#about = things.find(one => one.name === next?.name) ?? this.#lacking()
-      const needs = !next && this.#about ? say('chat.needs') + '\n' : ''
-      const end = say('chat.end')
-      journal(this.#about ? needs + (ready || pagesQuestion(this.#about.name, this.#about.called)) : this.#said.some(one => one.text === end) ? say('chat.added') : end)
-      offer()
+    /** Say something in passing: what is asked is asked again after it, and what is offered stays under it. */
+    const aside = (text: string): void => {
+      chat.app(text)
+      // A ruler stands for what was just answered: it stays, with its way on.
+      if (interview.about && !this.#facing) interview.next(); else chat.paint()
+    }
+
+    // ── who reads ──
+    /** Who there is to read, and whether they do. */
+    let by = '', reads = false, noted = ''
+    /** Say over the box who reads what is typed, with the way to stop it. True where somebody does. */
+    const readBy = async (): Promise<boolean> => {
+      // One of the participant's own before the site's, by the link the page was opened with.
+      const own = room.hear && await room.reads?.().catch(() => '') || ''
+      const link = !own && !!room.hear && !!await room.hearsByLink?.().catch(() => false)
+      const who = own || (link ? say('chat.ai') : ''), on = !!who && await readsKept()
+      const changed = who !== by || on !== reads
+      by = who; reads = on
+      const note = !reads ? '' : own ? say('chat.reader', { name: by }) : by
+      if (note !== noted) chat.note(noted = note, { label: say('chat.reader.stop'), quiet: true, press: () => letRead(false) })
+      if (changed) draw()
+      return reads
+    }
+    const letRead = (on: boolean): void => {
+      keepReads(on)
+      void readBy().then(() => aside(say(on ? 'chat.reader.started' : 'chat.reader.stopped')))
+    }
+
+    // ── what it asks ──
+    /** The next thing the page does not say. */
+    /** A part the page cannot be sent without: passed over, it is asked for once more, with no way past it. */
+    let needed = ''
+    const open = (): InterviewQuestion<PagesChoice>[] => {
+      const tells = room.things().filter(one => one.tells)
+      const next = interviewNext(room.words(), tells, interview.passed)
+      const lacking = next ? undefined : tells.find(one => one.name === this.#lacking()?.name)
+      needed = lacking?.name ?? ''
+      if (lacking) interview.passed.delete(lacking.name)
+      const thing = lacking ?? tells.find(one => one.name === next?.name)
+      const ask = thing ? (lacking ? say('chat.needs') + '\n' : '') + pagesQuestion(thing.name, thing.called) : ''
+      return thing ? [{ name: thing.name, ask, ...(thing.own ? {} : { choices: () => thing.choices() }) }] : []
+    }
+    const interview = this.#interview = new Interview<PagesChoice>(chat, {
+      open,
+      get skip() { return say('chat.skip') },
+      take: (name, answer, typed) => {
+        room.choose(name, answer, true)
+        // One pressed that comes in stops is set on its ruler before the next thing is asked.
+        const rulers = typed ? [] : this.#stops(name, [answer.label], new Map())
+        if (!rulers.length) return
+        // Answered already, whatever is done while its ruler stands.
+        interview.passed.add(name)
+        this.about(name)
+        this.#facing = true
+        return new Promise<void>(done => {
+          chat.offer([act('next', say('chat.next'), () => {
+            // Gone on to something else meanwhile: nothing more is said of it.
+            if (!this.#facing || interview.about?.name !== name) return
+            // Where it was left is said as one more answer, unless it is the answer itself.
+            const held = pageLines(room.words(), room.things()).flatMap(one => one.kind === 'part' && one.name === name ? one.answers : [])
+            const at = room.stops?.(name, answer.label, held), stop = at?.stops[at.at]
+            if (stop && stop.id !== answerOf(name, answer.label)) chat.you(stop.label)
+            this.#unface()
+            done()
+          }, { main: true })], rulers)
+          chat.paint()
+          rulers[0]!.querySelector<HTMLElement>('[role="slider"]')?.focus({ preventScroll: true })
+        })
+      },
+      last: ({ name }, skip) => {
+        // Another thing is asked: the cigar is turned back from the last.
+        this.#unface()
+        const own = room.things().find(one => one.name === name && one.own)
+        this.#ending()
+        return [...(own ? [wheel(own, quiet)] : []), ...(name === needed ? [] : [skip]), ...(this.#blank() ? [] : [read(quiet)]), other()]
+      },
+      end: () => {
+        const end = say('chat.end')
+        // Said once: after it, what is told is only said to be on the page.
+        chat.app(chat.said.some(one => one.text === end) ? say('chat.added') : end)
+        list('few'); chat.paint()
+      },
+    })
+    /** Ask about the next thing. */
+    const ask = (): void => {
+      this.#asking = true
+      this.#options = null
+      this.#unface()
+      interview.next()
       this.#ending()
     }
 
     /** Typed words with no model to read them: the answer to what was asked, else part of the story. */
-    const plainly = (text: string): void => {
-      const thing = this.#about
-      if (!thing) { this.#room.write(withStory(this.#room.words(), text)); return }
-      const parts = thing.names ? [text.replace(/\s+/g, ' ')] : text.split(/[,，、\n]/)
-      for (const part of parts.map(one => one.replace(/[:：]/g, ' ').trim()).filter(Boolean)) this.#room.choose(thing.name, { label: part }, true)
-      this.#passed.add(thing.name)
+    const plainly = (text: string, name: string | undefined): void => {
+      const thing = room.things().find(one => one.name === name)
+      if (!thing) { room.write(withStory(room.words(), text)); return }
+      const said = thing.names ? [text.replace(/\s+/g, ' ')] : text.split(/[,，、\n]/)
+      for (const part of said.map(one => one.replace(/[:：]/g, ' ').trim()).filter(Boolean)) room.choose(thing.name, { label: part }, true)
+      interview.passed.add(thing.name)
     }
-    const submit = async (): Promise<void> => {
-      const text = box.value.trim()
-      if (!text || send.disabled) return
-      if (!this.#ready) {
-        // What is on the page is not known yet, so neither is whether this belongs to it.
-        send.disabled = true
-        await this.#room.ready.catch(() => undefined)
-        send.disabled = false
-        if (!this.#root.isConnected) return
-      }
-      box.value = ''
+    const tell = async (text: string): Promise<void> => {
+      // What stood over the box when this was typed: nobody it did not name reads it.
+      const stood = noted
+      const coming: Promise<unknown> | null = this.#ready ? this.#opening : room.ready
+      // What is on the page is not known yet, so neither is whether this belongs to it. It waits in sight.
+      chat.box.value = text
+      if (coming) await coming.catch(() => undefined)
+      // Who reads now, before the words are matched: Stop is known as soon as somebody could read.
+      if (this.#root.isConnected) await readBy()
+      if (!this.#root.isConnected) return
+      if (chat.box.value === text) chat.box.value = ''
+      else if (chat.box.value.startsWith(text)) chat.box.value = chat.box.value.slice(text.length)
+      // A line on offer, said in its own words, is that line.
+      const line = chat.offered.find((one): one is InterviewPress => typeof one !== 'string' && sameWords(one.label, text))
+      if (line) { line.press(); return }
+      // An option typed whole is that option. While something is asked, a thing's bare name is an answer like any other word.
+      // What there is nothing of to read is known too: it says so, and is never kept as an entry.
+      const typed = optionSaid(text.replace(/\.$/, ''), [
+        ...(interview.about ? [] : [...named(room.things()), other()]), ...can(), ...reader(), ...stopped(), ...(this.#lists ? [mine()] : []), read(), every(),
+      ])
+      if (typed && !typed.rest) { typed.option.press(); return }
       // Told before anything was chosen: it is a new entry's, never an older one's. On an entry's own tile it is that entry's.
-      if (!this.#asking && !this.#room.fixed?.()) await this.#begin()
+      // What a ruler stands for is answered: words typed over it are told of the entry, not of that.
+      const asked = (): InterviewQuestion<PagesChoice> | null => this.#facing ? null : interview.about
+      const fresh = !this.#asking && !room.fixed?.(), begun = this.#begun, about = asked()
+      const asks = [...can(), ...(about ? [] : parts()), every()]
+      this.#options = null
+      chat.you(text); chat.paint()
+      this.#reading = chat.said.at(-1)!
+      const answer = reads && !!stood && noted === stood ? await room.hear!(text, asks, fresh ? '' : room.words(), about?.ask ?? '').catch(() => null) : null
+      if (!this.#root.isConnected) return
+      // Stopped while it read: nothing it made of the words is used, and they are taken as typed.
+      const heard = reads ? answer : null
+      // Gone on to something else meanwhile: another entry, the pen, another question, or this one answered or passed over.
+      // The answer is let go, and what was typed is still in the chat. The options alone are no other thing.
+      const now = asked()?.name
+      if (begun !== this.#begun || fresh && this.#asking || this.#editing || now && now !== about?.name || about && interview.passed.has(about.name)) {
+        if (!this.#options && !now) list('few')
+        return
+      }
+      // How this works was asked, and nothing told: it is answered, and nothing is written or begun.
+      if (heard?.help && !heard.does && !heard.name && !heard.parts.length && !heard.story) {
+        if (!now) list('few')
+        aside(heard.help)
+        return
+      }
+      // Asked for rather than told: it is done, as if its line were pressed, and nothing is written.
+      const wanted = heard?.does && [...can(), ...parts(), every()].find(one => one.name === heard.does)
+      if (wanted) { this.#options ??= 'few'; list(this.#options); wanted.press(); return }
+      if (fresh) {
+        const turned: 'few' | 'all' | null = this.#options
+        if (!await this.#begin()) return
+        this.#options = turned
+        if (turned) list(turned)
+      }
       this.#asking = true
-      you(text); paint()
-      let ready = ''
-      if (this.#room.hear) {
-        send.disabled = true
-        const heard = await this.#room.hear(text).catch(() => null)
-        send.disabled = false
-        if (!this.#root.isConnected) return
-        if (heard?.help) journal(heard.help)
-        if (heard && (heard.name || heard.parts.length || heard.story)) {
-          const namer = this.#room.things().find(one => one.names)
-          if (heard.name && namer) this.#room.choose(namer.name, { label: heard.name }, true)
-          for (const { thing, answers: said } of heard.parts) {
-            for (const label of said) this.#room.choose(thing.name, { label }, true)
-          }
-          if (heard.story) this.#room.write(withStory(this.#room.words(), heard.story))
-          ready = heard.ask
-        } else if (!heard?.help) plainly(text)
-      } else plainly(text)
-      ask(ready); paint()
+      const things = room.things()
+      // A name the page has already is never written over by what a model took for one.
+      const namer = heard?.name ? things.find(one => one.names && !pageSays(room.words(), one, things)) : undefined
+      if (heard && (namer || heard.parts.length || heard.story)) {
+        const wrote = [...(namer ? [{ thing: namer, answers: [heard.name] }] : []), ...heard.parts]
+        for (const { thing, answers } of wrote) for (const label of answers) room.choose(thing.name, { label }, true)
+        if (heard.story) room.write(withStory(room.words(), heard.story))
+        // Not asked again: what was just written, which is on the page a moment later, and what was asked, wherever its answer went.
+        for (const name of [...wrote.map(one => one.thing.name), ...(about ? [about.name] : [])]) interview.passed.add(name)
+        if (heard.help) chat.app(heard.help)
+      } else plainly(text, about?.name)
+      // Turned to the options while it was read: what was told is written, and they stay.
+      if (!this.#options) ask()
     }
-    tell.addEventListener('submit', event => { event.preventDefault(); void submit() })
-    const draw = (): void => { if (this.#ready && !this.#asking) { start(); paint() } }
+
+    const draw = (): void => { if (this.#ready && this.#options) { list(this.#options); chat.paint(false) } }
     this.#chatDrawn = draw
-    this.#chatAsks = () => { this.#asking = true; ask(); paint() }
-    return draw
+    this.#chatAsks = ask
+    return () => { draw(); void readBy() }
   }
 }

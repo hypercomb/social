@@ -93,7 +93,10 @@ export function networkRoom(o: NetworkRoomOptions): PagesRoom {
       async hear(typed): Promise<PagesAnswer> {
         const named = namedIn(typed, await known())
         if (named.length) return { says: say('celebration.network.found'), lines: people(named) }
-        const heard = await (await o.reader)?.read(typed, '', [], o.locale).catch(() => null)
+        const reader = await o.reader
+        // Who reads is settled before anything is sent: the participant's own model, else the site's by the link.
+        reader?.by()
+        const heard = await reader?.read(typed, '', [], [], '', o.locale).catch(() => null)
         return heard?.help ? { says: heard.help, lines: [] } : { says: say('celebration.network.unknown'), lines: [] }
       },
     },

@@ -6,8 +6,10 @@
 // a line each. The page is read at 1.25rem and up; an icon is a launcher's
 // size, four across, its name under it at a control's size; a row is a full
 // finger tall. Everything takes the whole surface: nothing of the room shows
-// beside it. Colours, type, space and corners are the look's.
+// beside it. Colours, type, space and corners are the look's. How a chat is laid
+// is every app's (interview/interview-chat.ts), set here in the journal's look.
 
+import { interviewCss } from '../../../../interview/interview-chat.js'
 import { EASE, LOOK, MOTION, RADIUS, SPACE, TOUCH_MIN_REM, TYPE_FAMILY, easeCss, elevation, focusRing, lookVar, rem } from '../../look/journal-look.js'
 import { PAPER_EDGE, paper, shade } from '../../look/surfaces.js'
 import { PAPER_EDGE_WIDE, handFont, pagesPaperCss } from './pages-paper.js'
@@ -41,6 +43,15 @@ const BESIDE = 'linear-gradient(90deg,transparent calc(var(--before,-20rem) - 16
 const serif = (size: number, line: number, weight = 400, italic = false): string =>
   `${italic ? 'italic ' : ''}${weight} ${size}rem/${line} ${TYPE_FAMILY.serif}`
 const sans = (size: number, weight = 500): string => `${weight} ${size}rem/1.25 ${TYPE_FAMILY.sans}`
+
+/** The chat's lines, its log and its box; a line to press is the same on every page. */
+const CHAT = interviewCss(P, PAGES_CLASS, {
+  loud: v('inkLoud'), plain: v('inkPlain'), accent: v('nameRed'), accentFill: v('accentFill'), accentInk: v('accentInk'), rule: v('sunk'), sunk: v('sunk'),
+  voice: serif(1.25, 1.45), you: handFont(PAGES_TYPE.hand, 1.4), press: sans(PAGES_TYPE.row), note: sans(1), box: serif(1.1875, 1.3), send: sans(1.0625, 600),
+  boxRadius: RADIUS.floating, sendRadius: RADIUS.pill,
+  // The whole width, until the surface is a wide one.
+  column: 'var(--column,none)',
+})
 
 /** The close-up (pages-close.ts, D-57): the band over the whole surface, and the strip of paper beside what stands there. */
 const closeCss = (): string => {
@@ -201,8 +212,9 @@ ${P}-strip::-webkit-scrollbar{display:none}
 ${P}-view{flex:0 0 100%;width:100%;min-width:0;min-height:0;overflow:hidden auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;scroll-snap-align:start;scroll-snap-stop:always}
 ${P}-view[data-leaf="add"]{overflow:hidden;display:flex;flex-direction:column}
 
-${P}-lines{display:flex;flex-direction:column}
-${P}-lines p{margin:${rem(SPACE.md)} 0;font:${serif(1.25, 1.4)};color:${v('inkPlain')};text-wrap:pretty}
+${CHAT}
+/* Plain words between the lines stand a little closer than what is said. */
+${P} ${`.${PAGES_CLASS}-lines`} p{font:${serif(1.25, 1.4)}}
 ${P}-app{flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:auto contain}
 ${P}-app>${`.${PAGES_CLASS}-lines`}{padding:${rem(SPACE.sm)} ${rem(SPACE.lg)}}
 
@@ -229,11 +241,6 @@ ${P}-mark s[data-on]{background:${v('nameRed')};box-shadow:none}
 ${P}-picture{display:block;max-width:100%;max-height:26rem;border-radius:${RADIUS.card};box-shadow:${elevation('rest')}}
 ${P}-prose{margin:0 0 ${rem(SPACE.lg)};font:${handFont(PAGES_TYPE.hand)};letter-spacing:.03em;color:${v('inkLoud')};white-space:pre-line;overflow-wrap:anywhere}
 ${P}-invite{margin:0 0 ${rem(SPACE.xl)};font:${serif(1.75, 1.3, 400, true)};color:${v('inkPlain')};text-wrap:pretty}
-${P} ${`.${PAGES_CLASS}-press`}{display:block;width:100%;min-height:2.875rem;padding:${rem(SPACE.md)} 0;border-bottom:${rem(SPACE.hair)} solid ${v('sunk')};font:${sans(PAGES_TYPE.row, 500)};color:${v('inkLoud')};overflow-wrap:anywhere}
-${P} ${`.${PAGES_CLASS}-press`}[data-main]{font-weight:600;color:${v('nameRed')}}
-${P} ${`.${PAGES_CLASS}-press`}[data-quiet]{color:${v('inkPlain')}}
-@media (hover:hover){${P} ${`.${PAGES_CLASS}-press`}:hover{border-bottom-color:currentColor}}
-${P} ${`.${PAGES_CLASS}-press`}:disabled{opacity:.45}
 
 ${P}-edit{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;background:${v('groundFar')}}
 ${P}-pen{position:relative;flex:1 1 auto;min-height:0}
@@ -254,13 +261,6 @@ ${P}-edit textarea::placeholder{color:${v('inkQuiet')};font-style:italic}
 ${P}-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:${rem(SPACE.xl)} ${rem(SPACE.sm)};padding:${rem(SPACE.lg)} ${rem(SPACE.md)} ${rem(SPACE.xxxl)};align-content:start}
 
 ${P}-chat{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
-${P}-said{position:relative;flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:auto contain;padding:${rem(SPACE.lg)}}
-${P}-log p{margin:0 0 ${rem(SPACE.md)};font:${serif(1.25, 1.45)};color:${v('inkLoud')};overflow-wrap:anywhere;white-space:pre-line}
-${P}-log p[data-by="you"]{font:${handFont(PAGES_TYPE.hand, 1.4)};color:${v('nameRed')};text-align:end}
-${P}-tell{flex:none;display:flex;align-items:flex-end;gap:${rem(SPACE.sm)};margin:0;padding:${rem(SPACE.sm)} ${rem(SPACE.md)} ${rem(SPACE.md)};border-top:${rem(SPACE.hair)} solid ${v('sunk')}}
-${P}-tell textarea{flex:1 1 auto;min-width:0;min-height:${TOUCH};max-height:9rem;margin:0;padding:${rem(SPACE.md)} ${rem(SPACE.lg)};border:0;border-radius:${RADIUS.floating};resize:none;background:${v('sunk')};color:${v('inkLoud')};font:${serif(1.1875, 1.3)}}
-${P}-tell button{flex:none;min-height:${TOUCH};padding:0 ${rem(SPACE.lg)};border-radius:${RADIUS.pill};background:${v('accentFill')};color:${v('accentInk')};font:${sans(1.0625, 600)}}
-${P}-tell button:disabled{opacity:.45}
 
 ${P}-entries:not(:has(>.${PAGES_CLASS}-sheet)){padding:${rem(SPACE.lg)} ${rem(SPACE.lg)} ${rem(SPACE.xxxl)}}
 ${P}-entry{display:flex;flex-wrap:wrap;align-items:center;gap:${rem(SPACE.md)};min-height:5rem;border-bottom:${rem(SPACE.hair)} solid ${v('hairline')}}
@@ -292,15 +292,14 @@ ${HOST}[${PAGES_ATTRIBUTE}] .hc-journal-picker .hc-journal-band-pick{min-height:
 ${P}-smoke,${P}-body{--band:clamp(8.5rem,22cqh,12rem)}
 ${P}-entries:not(:has(>.${PAGES_CLASS}-sheet)){padding-inline:max(${rem(SPACE.lg)},calc(50% - ${COLUMN}/2))}
 ${P}-app>${`.${PAGES_CLASS}-lines`}{width:100%;max-width:60rem;margin-inline:auto}
-${P}-log,${P}-said>${`.${PAGES_CLASS}-lines`}{width:100%;max-width:${COLUMN};margin-inline:auto}
-${P}-log p[data-by="you"]{font:${handFont(PAGES_TYPE.name, 1.4)}}
+${P}-chat{--column:${COLUMN}}
+${P} ${`.${PAGES_CLASS}-log`} p[data-by="you"]{font:${handFont(PAGES_TYPE.name, 1.4)}}
 ${P}-name{font:${handFont(PAGES_TYPE.nameWide, 1.3)}}
 ${P} ${`.${PAGES_CLASS}-part`},${P}-prose,${P}-inks>div,${P}-edit textarea{font:${handFont(PAGES_TYPE.handWide)}}
 ${P}-grid{grid-template-columns:repeat(6,minmax(0,1fr));max-width:60rem;margin-inline:auto;gap:${rem(SPACE.xxl)} ${rem(SPACE.lg)}}
 ${P}-grid ${`.${PAGES_CLASS}-icon`} i{width:6rem;height:6rem}
 ${P}-grid ${`.${PAGES_CLASS}-icon`} svg{width:3.875rem;height:3.875rem}
 ${P}-grid ${`.${PAGES_CLASS}-icon`} span{font:${sans(PAGES_TYPE.row, 600)}}
-${P}-tell{width:100%;max-width:${COLUMN};margin-inline:auto}
 ${P} .hc-journal-writing-offers{inset-inline-start:max(${rem(SPACE.sm)},calc(50% - ${COLUMN}/2))}
 }
 @container (max-height:34rem){${P}-smoke,${P}-body{--band:0px}${P}-smoke{display:none}}

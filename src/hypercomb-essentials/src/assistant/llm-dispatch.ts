@@ -1133,6 +1133,10 @@ export const llmRouter = {
     const provider = registry().get(providerId)
     return !!provider && !!machineLocalEndpoint(provider)
   },
+  /** The plan a provider answers through, where an endpoint on this machine
+   *  passes the words on to a vendor (a subscription served here): what a
+   *  surface asks before it says the words stay on this computer. */
+  providerAccountOf: (providerId: string): string | undefined => registry().get(providerId)?.account,
   /** Stable endpoint identity for a privileged multi-round local exchange.
    * If the participant changes the configured loopback server mid-turn, the
    * caller drops the observation instead of disclosing it to another process. */

@@ -21,17 +21,24 @@
 //
 // At-rules that describe things rather than select them — @keyframes,
 // @font-face, @property, @import, @charset, @namespace, @page — pass through
-// untouched. Conditional groups (@media, @supports, @container, @layer with a
-// block) are recursed into, so their inner rules are scoped the same way.
+// untouched. Groups of rules (@media, @supports, @container, @layer with a
+// block, @scope, @starting-style) are recursed into, so their inner rules are
+// scoped the same way.
 //
 // Written as a small hand-rolled walker rather than via CSSOM so it is pure,
 // synchronous, and testable without a document. Text inside strings, comments,
 // url(), and parenthesised selector arguments is never treated as structure.
 
 /** At-rules whose body is a nested rule list — recurse into these. */
-const GROUPING = /^@(media|supports|container|layer|scope)\b/i
+const GROUPING = /^@(media|supports|container|layer|scope|starting-style)\b/i
 /** At-rules whose body is not a selector list — pass through verbatim. */
 const VERBATIM = /^@(keyframes|-webkit-keyframes|font-face|property|page|counter-style|font-feature-values|viewport)\b/i
+/**
+ * Whitespace and comments an author put in front of a rule — theirs to keep,
+ * and no part of what the rule is. The `<!--` and `-->` an old page wraps its
+ * styles in count too: a browser skips them at the top of a sheet.
+ */
+const LEAD = /^(?:\s|\/\*[\s\S]*?\*\/|<!--|-->)*/
 
 /**
  * Scope every rule in `css` to `host` (a selector such as
@@ -58,16 +65,23 @@ function scopeBlock(css: string, host: string): string {
     const body = readBalanced(css, prelude.end)
     const inner = css.slice(prelude.end + 1, body.end)
     const selector = head.trim()
-    if (VERBATIM.test(selector)) {
+    // Everything since the last `}` is this head, so a comment after one rule
+    // stands at the front of the next. What the rule IS starts past it: read as
+    // a selector, `/* … */ @media (…)` comes out as `#host @media (…)`, and a
+    // browser drops that rule whole.
+    const kind = selector.slice((LEAD.exec(selector)?.[0] ?? '').length)
+    if (VERBATIM.test(kind)) {
       out += head + '{' + inner + '}'
-    } else if (GROUPING.test(selector)) {
+    } else if (GROUPING.test(kind)) {
       out += head + '{' + scopeBlock(inner, host) + '}'
-    } else if (selector.startsWith('@')) {
+    } else if (kind.startsWith('@')) {
       // Unknown at-rule with a block — leave its body alone rather than
       // guessing at its grammar.
       out += head + '{' + inner + '}'
     } else {
-      out += head.replace(selector, scopeSelectorList(selector, host)) + '{' + inner + '}'
+      // A function, so a `$` in the author's own text is never read as a
+      // replacement pattern (`[data-unit='$']`, a comment holding `$&`).
+      out += head.replace(selector, () => scopeSelectorList(selector, host)) + '{' + inner + '}'
     }
     i = body.end + 1
     if (i > css.length) break
@@ -88,7 +102,7 @@ function scopeSelector(selector: string, host: string): string {
   if (!selector) return ''
   // A comment before the selector belongs to the author's text, not to the
   // selector — keep it in front of the rewrite.
-  const lead = /^(?:\s|\/\*[\s\S]*?\*\/)*/.exec(selector)?.[0] ?? ''
+  const lead = LEAD.exec(selector)?.[0] ?? ''
   if (lead) {
     const core = selector.slice(lead.length)
     return core ? lead + scopeSelector(core, host) : selector

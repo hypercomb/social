@@ -5,6 +5,8 @@ import { forgetStanding, standingNow } from './pages-keep.js'
 import { PAGES_ATTRIBUTE } from './pages-sheet.js'
 import type { Heard } from './pages-model.js'
 import { wordInk } from '../../look/journal-look.js'
+import { foldWords } from '../../../../interview/interview-options.js'
+import WORDS from './words/words.json'
 
 const thing = (name: string, called: string, answers: string[], more: Partial<PagesThing> = {}): PagesThing =>
   ({ name, called, ways: [called], tells: true, choices: async () => answers.map(label => ({ label })), ...more })
@@ -63,6 +65,22 @@ const line = (text: string): HTMLButtonElement => [...document.querySelectorAll<
 const leaves = (): string[] => [...q('strip')!.children].map(one => (one as HTMLElement).dataset['leaf']!)
 const shown = (): HTMLElement => [...q('strip')!.children].find(one => !(one as HTMLElement).inert) as HTMLElement
 const turn = (by: 1 | -1): void => { q('foot')!.querySelector<HTMLElement>(`[data-by="${by}"]`)!.click() }
+const lines = (): string[] => [...q('said')!.querySelectorAll('.hc-journal-pages-lines button')].map(one => one.textContent!)
+/** What the chat's log holds, in order. */
+const said = (): string[] => [...q('log')!.children].map(one => one.textContent!)
+const say = async (text: string): Promise<void> => {
+  q('tell')!.querySelector('textarea')!.value = text
+  q('tell')!.dispatchEvent(new Event('submit', { cancelable: true }))
+  await settle()
+}
+const heard = (more: Partial<Heard> = {}): Heard => ({ name: '', parts: [], story: '', ...more })
+/** A room whose model answers when it is told to. */
+const reading = (more: Partial<PagesRoom> = {}) => {
+  let done = (_: Heard | null): void => undefined
+  const hear = vi.fn((_typed: string, _asks: readonly { name: string }[], _words: string, _asked: string) => new Promise<Heard | null>(answered => { done = answered }))
+  const answer = async (one: Heard | null): Promise<void> => { done(one); await settle() }
+  return { at: room({ hear, reads: async () => 'OpenRouter', ...more }), hear, answer }
+}
 
 beforeEach(() => { forgetStanding() })
 afterEach(() => { pages?.drop(); pages = null; document.body.replaceChildren() })
@@ -85,7 +103,8 @@ describe('the journal\u2019s first leaf', () => {
     await settle()
     const said = [...q('said')!.querySelectorAll('.hc-journal-pages-lines>*')].map(one => one.textContent)
     expect(said).toEqual([
-      'Welcome to the cigar journal. Here is what you can do:', 'Add a new journal entry', 'Use the app instead',
+      'Welcome to the cigar journal. Here is what you can do:', 'Add a new journal entry', 'Read everyone\u2019s entries', 'Use the app instead',
+      'Open the flavour wheel', 'List all options',
       'Swipe left or right, or use the arrows, to read the other entries. Choose \u201cMy entries\u201d or \u201cAll entries\u201d at the bottom.',
     ])
     line('Use the app instead').click()
@@ -165,14 +184,41 @@ describe('the journal\u2019s first leaf', () => {
   })
 
   it('a story told to the chat is the whole smoke\u2019s, never the last point\u2019s comment', async () => {
-    const hear = vi.fn(async (): Promise<Heard> => ({ name: '', parts: [], story: 'A long night.', ask: '' }))
-    const at = room({ hear, fixed: () => true })
+    const hear = vi.fn(async (): Promise<Heard> => ({ name: '', parts: [], story: 'A long night.' }))
+    const at = room({ hear, reads: async () => 'OpenRouter', fixed: () => true })
     at.said = 'Lancero\nStrength: Mild\n\n25 min:\nStrength: Full'
     pages = new JournalPages(at)
     await settle()
     q('tell')!.querySelector('textarea')!.value = 'It was a long night'
     q('tell')!.dispatchEvent(new Event('submit', { cancelable: true })); await settle()
     expect(at.said).toBe('Lancero\nStrength: Mild\n\nA long night.\n\n25 min:\nStrength: Full')
+  })
+
+  it('answers how this works in the chat, and writes and begins nothing for it', async () => {
+    const hear = vi.fn(async (): Promise<Heard> => ({ name: '', parts: [], story: '', help: 'Only the owner reads it.' }))
+    const at = room({ hear, reads: async () => '', hearsByLink: async () => true })
+    pages = new JournalPages(at)
+    await settle()
+    expect(q('told')!.querySelector('p')!.textContent, 'the site\u2019s AI reads, by the link').toBe('An AI reads what you type here, to help fill in your page.')
+    await say('Who can read what I send?')
+    expect(q('log')!.lastElementChild!.textContent).toBe('Only the owner reads it.')
+    expect(at.said, 'nothing is written').toBe('')
+    expect(line('Add a new journal entry'), 'what can be done is still offered').toBeDefined()
+  })
+
+  it('asks once more for a part the page cannot be sent without, with no way past it', async () => {
+    const things = [thing('cigar', 'Cigar', [], { names: true }), thing('strength', 'Strength', [])]
+    const at = room()
+    pages = new JournalPages(Object.assign(at, { things: () => things, lacks: () => at.said.includes('Strength') ? [] : ['strength'] }))
+    await settle(); line('Add a new journal entry').click(); await settle()
+    await say('Robusto One')
+    expect(q('log')!.lastElementChild!.textContent).toBe('How strong was it?')
+    line('Skip').click(); await settle()
+    expect(q('log')!.lastElementChild!.textContent).toBe('One more thing before this can be sent.\nHow strong was it?')
+    expect(line('Skip'), 'it cannot be passed over again').toBeUndefined()
+    await say('Mild')
+    expect(at.said).toContain('Strength: Mild')
+    expect(q('log')!.lastElementChild!.textContent).toMatch(/^That is everything I ask/)
   })
 
   it('puts no pen down until it is asked for, and then over all of it', async () => {
@@ -204,15 +250,664 @@ describe('the journal\u2019s first leaf', () => {
     expect(at.said).toBe('Robusto One\nStrength: quite full, then mild')
   })
 
-  it('writes what a model heard, where there is one', async () => {
-    const hear = vi.fn(async (): Promise<Heard> => ({ name: 'Lancero', parts: [], story: 'A long night.', ask: 'How strong?' }))
-    const at = room({ hear })
+  it('an answer pressed that comes in stops is set on its ruler in the chat, before the next thing is asked (D-56)', async () => {
+    const stops = [{ id: 'mild', label: 'Mild' }, { id: 'mild-medium', label: 'Mild to medium' }]
+    const at = room({ stops: (name, answer) => name === 'strength' && answer === 'Mild' ? { stops, at: 1 } : null })
+    pages = new JournalPages(at)
+    await settle()
+    line('Add a new journal entry').click(); await settle()
+    line('Robusto One').click(); await settle()
+    const asked = said().at(-1)
+    line('Mild').click(); await settle()
+    expect(at.said).toBe('Robusto One\nStrength: Mild')
+    const ruler = (): Element | null => q('said')!.querySelector('.hc-journal-pages-lines [role="slider"]')
+    expect(ruler(), 'the ruler stands over the lines').toBeTruthy()
+    expect(said().at(-1), 'nothing more is asked yet').toBe('Mild')
+    expect(line('Next question')).toBeTruthy()
+    line('Next question').click(); await settle()
+    expect(ruler()).toBeNull()
+    expect(said().slice(-3, -1), 'where the ruler was left is said as one more answer').toEqual(['Mild', 'Mild to medium'])
+    expect(said().at(-1)).not.toBe(asked)
+  })
+
+  it('words typed while a ruler stands are told of the entry, and the next thing is asked', async () => {
+    const stops = [{ id: 'mild', label: 'Mild' }, { id: 'mild-medium', label: 'Mild to medium' }]
+    const at = room({ stops: (name, answer) => name === 'strength' && answer === 'Mild' ? { stops, at: 0 } : null })
+    pages = new JournalPages(at)
+    await settle()
+    line('Add a new journal entry').click(); await settle()
+    line('Robusto One').click(); await settle()
+    line('Mild').click(); await settle()
+    await say('It rained all evening')
+    expect(at.said).toBe('Robusto One\nStrength: Mild\n\nIt rained all evening')
+    expect(q('said')!.querySelector('.hc-journal-pages-lines [role="slider"]')).toBeNull()
+    expect(said().at(-2)).toBe('It rained all evening')
+    expect(said().at(-1), 'strength is not asked again').not.toContain('strong')
+  })
+
+  it('writes what a model heard, where there is one, and asks the next thing in its own plain words', async () => {
+    const hear = vi.fn(async (): Promise<Heard> => ({ name: 'Lancero', parts: [], story: 'A long night.' }))
+    const at = room({ hear, reads: async () => 'OpenRouter' })
     pages = new JournalPages(at)
     await settle()
     q('tell')!.querySelector('textarea')!.value = 'A Lancero, a long night'
     q('tell')!.dispatchEvent(new Event('submit', { cancelable: true })); await settle()
     expect(at.said).toBe('Lancero\n\nA long night.')
-    expect(q('log')!.lastElementChild!.textContent).toBe('How strong?')
+    expect(q('log')!.lastElementChild!.textContent).toBe('How strong was it?')
+    expect(lines().slice(0, 2), 'the lines under a question are its answers').toEqual(['Mild', 'Full'])
+  })
+})
+
+describe('what the chat can do (D-61)', () => {
+  const kept = () => ({ marks: null, pictures: { name: 'photo', sigs: [] }, said: new Set<string>() })
+  const waiting = { read: async () => ({ state: 'unpublished', page: '', until: 0, entries: [], closed: 0 }) } as never
+
+  it('opens on the first five that apply, then the way to all of them', async () => {
+    const at = room({ kept })
+    pages = new JournalPages(at)
+    await settle()
+    expect(lines()).toEqual(['Add a new journal entry', 'Read everyone\u2019s entries', 'Use the app instead', 'Add a photo', 'Open the flavour wheel', 'List all options'])
+    pages.drop()
+    at.said = 'Robusto One'
+    pages = new JournalPages({ ...at, words: () => at.said, entries: keeps(() => [own('robusto', { open: true })]) })
+    await settle()
+    expect(lines()).toEqual(['Add a new journal entry', 'Carry on with \u201cRobusto One\u201d', 'Read my entries', 'Read everyone\u2019s entries', 'Use the app instead', 'List all options'])
+  })
+
+  it('offers a line for each type of page the room\u2019s pools take, and asks of that type alone', async () => {
+    const kinds = () => [
+      { name: 'a:one', add: 'Share one', things: ['cigar'] },
+      { name: 'a:two', add: 'Leave two', ways: ['Twos'], things: ['strength'] },
+    ]
+    pages = new JournalPages(room({ kinds }))
+    await settle()
+    expect(lines().slice(0, 2)).toEqual(['Share one', 'Leave two'])
+    expect(line('Add a new journal entry'), 'the types stand for it').toBeUndefined()
+    await say('twos')
+    await settle()
+    expect(q('said')!.textContent).toContain('How strong was it?')
+    expect(q('said')!.textContent, 'what only the other type tells is not asked').not.toContain('Which cigar was it?')
+  })
+
+  it('never offers entries of one\u2019s own where there are none to read', async () => {
+    pages = new JournalPages(room({ entries: keeps(() => [own('empty', { open: true, title: '' })]) }))
+    await settle()
+    expect(line('Read my entries')).toBeUndefined()
+  })
+
+  it('lists every option, a line each, and goes back to the few', async () => {
+    const at = room({ kept, waiting, entries: keeps(() => [own('robusto', { open: true })]) })
+    at.said = 'Robusto One'
+    pages = new JournalPages(at)
+    await settle()
+    const few = lines()
+    line('List all options').click()
+    expect(lines()).toEqual([
+      'Add a new journal entry', 'Carry on with \u201cRobusto One\u201d', 'Read my entries', 'Read everyone\u2019s entries', 'Use the app instead',
+      'Add a photo', 'Open the flavour wheel', 'Read my page', 'Write on the page', 'All waiting entries', 'Cigar', 'Strength', 'Go back',
+    ])
+    expect(q('said')!.querySelector('.hc-journal-pages-lines p')!.textContent, 'which entry a thing is added to').toBe('Adding to \u201cRobusto One\u201d')
+    line('Add a photo').click(); line('Strength').click()
+    expect(at.opened).toEqual(['photo', 'strength'])
+    line('Go back').click()
+    expect(lines()).toEqual(few)
+    await say('list all options'); await say('Go back')
+    expect(lines(), 'any line may be typed, the way back too').toEqual(few)
+    expect(at.said).toBe('Robusto One')
+  })
+
+  it('knows the words of the tabs, of a thing, and other ways of saying a line', async () => {
+    const open = vi.fn(async () => undefined)
+    const at = room({ kept, entries: keeps(() => [own('mine')], { open }) })
+    for (const [typed, does] of [
+      ['My entries', () => standingNow().show === 'mine'], ['show me my entries', () => standingNow().show === 'mine'], ['All entries', () => standingNow().show === 'all'],
+      ['App', () => standingNow().add === 'app'], ['Photo', () => at.opened.at(-1) === 'photo'], ['flavor wheel', () => at.opened.at(-1) === 'flavour'],
+      ['help', () => !!line('Go back')], ['List options', () => !!line('Go back')], ['What can you do?', () => !!line('Go back')],
+    ] as const) {
+      forgetStanding(); at.opened.length = 0
+      pages = new JournalPages(at)
+      await settle(); await say(typed)
+      expect(does(), typed).toBe(true)
+      pages.drop()
+    }
+    expect(open).not.toHaveBeenCalled()
+    expect(at.said).toBe('')
+    pages = new JournalPages(at)
+    await settle(); await say('Add a new entry')
+    expect(open).toHaveBeenCalledExactlyOnceWith(null)
+    expect(at.said).toBe('')
+    expect(q('log')!.lastElementChild!.textContent).toBe('Which cigar was it?')
+  })
+
+  it('has one meaning for each wording in every language, in capitals too', () => {
+    for (const [locale, words] of Object.entries(WORDS)) {
+      const said = (key: string): string[] => ((words as Record<string, string>)[`journal.pages.${key}`] ?? '').split('|').filter(Boolean)
+      const options = [
+        [...said('start.new'), ...said('start.new.ways')], said('start.on.ways'), [...said('start.mine'), ...said('start.mine.ways'), ...said('entries')],
+        [...said('start.others'), ...said('start.others.ways'), ...said('all')], [...said('start.app'), ...said('start.app.ways'), ...said('app')],
+        [...said('start.photo'), ...said('start.photo.ways')], [...said('wheel'), ...said('wheel.ways')], [...said('chat.read'), ...said('chat.read.ways')],
+        [...said('write'), ...said('write.ways')], [...said('waiting.all'), ...said('waiting')], [...said('start.list'), ...said('start.list.ways')],
+        said('start.else'), said('send.back'), said('chat.skip'), [...said('chat.reader.off'), ...said('chat.reader.stop')], said('chat.reader.on'),
+      ].map(all => new Set(all.map(foldWords)))
+      const every = options.flatMap(all => [...all])
+      expect(every.every(Boolean), locale).toBe(true)
+      expect(new Set(every).size, locale).toBe(every.length)
+      for (const one of Object.keys(words).filter(key => key.endsWith('.ways') || /^journal\.pages\.(?:start|chat\.reader\.(?:on|off|stop)$)/.test(key)).flatMap(key => said(key.slice(14)))) {
+        expect(foldWords(one.toLocaleUpperCase(locale)), `${locale}: ${one}`).toBe(foldWords(one))
+      }
+    }
+  })
+
+  it('goes on with the entry something was just added to, never with another', async () => {
+    const at = room({ kept })
+    const open = vi.fn(async () => { at.said = '' })
+    const entries = keeps(() => [own('robusto', { open: true })], { open })
+    pages = new JournalPages({ ...at, words: () => at.said, entries })
+    await settle()
+    line('Add a photo').click()
+    await say('Cohiba, on the terrace')
+    expect(open, 'the photo and the words are one entry\u2019s').not.toHaveBeenCalled()
+    expect(at.said).toBe('\nCohiba, on the terrace')
+    pages.drop()
+    at.said = 'Robusto One'
+    pages = new JournalPages({ ...at, words: () => at.said, entries })
+    await settle()
+    line('List all options').click(); line('Strength').click()
+    at.choose('strength', { label: 'Mild' }, true)
+    await say('It was lovely')
+    expect(open).not.toHaveBeenCalled()
+    expect(at.said).toBe('Robusto One\nStrength: Mild\n\nIt was lovely')
+  })
+
+  it('does not move its opening lines when the entries have been read, nor draw one again that stays', async () => {
+    let read = (_: PagesEntry[]): void => undefined
+    pages = new JournalPages(room({ kept, entries: keeps(() => [], { list: () => new Promise(done => { read = done }) }) }))
+    await settle()
+    const first = [...q('said')!.querySelectorAll('.hc-journal-pages-lines button')]
+    expect(first[1]!.textContent).toBe('Read my entries')
+    read([own('mine')]); await settle()
+    expect([...q('said')!.querySelectorAll('.hc-journal-pages-lines button')]).toEqual(first)
+    expect(first.every(one => one.isConnected), 'a press begun on one is not lost').toBe(true)
+  })
+
+  it('has a waiting list to read only where there is one', async () => {
+    pages = new JournalPages(room({ waiting }))
+    await settle()
+    line('List all options').click()
+    line('All waiting entries').click(); await settle()
+    expect(shown().dataset['leaf']).toBe('waiting')
+    pages.drop()
+    pages = new JournalPages(room())
+    await settle()
+    line('List all options').click()
+    expect(line('All waiting entries')).toBeUndefined()
+  })
+
+  it('goes to see the entries that were asked for', async () => {
+    const at = room({ entries: keeps(() => [own('mine')]) })
+    at.others_.push(other('a', 'Theirs', 9))
+    pages = new JournalPages(at)
+    await settle()
+    line('Read my entries').click(); await settle()
+    expect(standingNow().show).toBe('mine')
+    expect(shown().textContent).toContain('mine, whole')
+    pages.back()
+    line('Read everyone\u2019s entries').click(); await settle()
+    expect(standingNow().show).toBe('all')
+    expect(shown().textContent).toContain('Theirs')
+  })
+
+  it('shows what somebody else wrote where that was asked for, past the one on the page', async () => {
+    const at = room({ entries: keeps(() => [own('robusto', { open: true }), own('second', { when: 20 }), own('third', { when: 19 })]) })
+    at.said = 'Robusto One'
+    at.others_.push(other('a', 'Theirs', 25))
+    pages = new JournalPages(at)
+    await settle()
+    line('Read everyone\u2019s entries').click(); await settle()
+    expect(shown().textContent).toContain('Theirs')
+    pages.drop()
+    // Asked for only now, they are waited for, and shown when they come.
+    let come = (): void => undefined
+    const read = (): Promise<{ entries: PagesOther[]; missing: boolean }> => new Promise(done => { come = () => done({ entries: at.others_, missing: false }) })
+    pages = new JournalPages({ ...at, others: { near: false, read } })
+    await settle()
+    line('Read everyone\u2019s entries').click(); await settle()
+    expect(shown().dataset['leaf']).toBe('last')
+    come(); await settle()
+    expect(shown().textContent).toContain('Theirs')
+    pages.drop()
+    pages = new JournalPages({ ...at, others: { near: true, read: async () => ({ entries: [], missing: false }) } })
+    await settle()
+    line('Read everyone\u2019s entries').click(); await settle()
+    expect(shown().dataset['leaf'], 'where nobody else has any, from the first there is').toBe('page')
+  })
+
+  it('does an option typed whole, and takes one that goes on as what it says', async () => {
+    const at = room()
+    pages = new JournalPages(at)
+    await settle()
+    await say('open the flavour wheel.')
+    expect(at.opened).toEqual(['flavour'])
+    await say('list all options')
+    expect(line('Go back')).toBeTruthy()
+    await say('strength')
+    expect(at.opened).toEqual(['flavour', 'strength'])
+    expect(at.said).toBe('')
+    await say('Add a photo of the band, she said, and I did')
+    expect(at.said).toBe('\nAdd a photo of the band, she said, and I did')
+    expect(at.opened).toHaveLength(2)
+  })
+
+  it('takes the bare name of a thing as the answer while something is asked', async () => {
+    const at = room()
+    at.said = 'Robusto One'
+    pages = new JournalPages(at)
+    await settle()
+    await say('Carry on with Robusto One')
+    expect(q('log')!.lastElementChild!.textContent).toBe('How strong was it?')
+    await say('Cigar')
+    expect(at.opened).toEqual([])
+    expect(at.said).toBe('Robusto One\nStrength: Cigar')
+    await say('skip')
+    expect(at.said, 'the way past a question may be typed too').toBe('Robusto One\nStrength: Cigar')
+    expect(q('log')!.lastElementChild!.textContent).toContain('That is everything I ask.')
+  })
+
+  it('comes back to the few from a question and from the end, and what is typed there is still about the entry', async () => {
+    const at = room()
+    at.said = 'Robusto One'
+    const open = vi.fn(async () => { at.said = '' })
+    pages = new JournalPages({ ...at, words: () => at.said, entries: keeps(() => [], { open }) })
+    await settle()
+    line('Carry on with \u201cRobusto One\u201d').click(); await settle()
+    line('Something else').click()
+    expect(q('log')!.lastElementChild!.textContent).toBe('What would you like to do?')
+    expect(lines()).toContain('List all options')
+    expect(line('Mild'), 'an answer that came late is not offered').toBeUndefined()
+    await say('It tasted of cedar')
+    expect(open).not.toHaveBeenCalled()
+    expect(at.said).toBe('Robusto One\n\nIt tasted of cedar')
+    line('Skip').click(); await settle(); line('Skip').click(); await settle()
+    expect(q('log')!.lastElementChild!.textContent).toContain('That is everything I ask.')
+    expect(lines(), 'the page first, and five in all').toEqual([
+      'Read my page', 'Add a new journal entry', 'Carry on with \u201cRobusto One\u201d', 'Read my entries', 'Read everyone\u2019s entries', 'List all options'])
+    line('Carry on with \u201cRobusto One\u201d').click(); await settle()
+    expect(q('log')!.lastElementChild!.textContent, 'passed over before, asked again now').toBe('How strong was it?')
+  })
+
+  it('offers the page at the end though the last answer is written a moment later', async () => {
+    const at = room()
+    // As the scene does: what is chosen is looked up before it is written.
+    pages = new JournalPages({ ...at, words: () => at.said, choose: (...one) => { void Promise.resolve().then(() => new Promise(done => setTimeout(done, 5))).then(() => at.choose(...one)) } })
+    await settle()
+    line('Add a new journal entry').click(); await settle()
+    line('Skip').click(); await settle(); line('Skip').click(); await settle()
+    await say('Cedar')
+    await new Promise(done => setTimeout(done, 20))
+    expect(at.said).toBe('\nFlavour: Cedar')
+    expect(lines()[0]).toBe('Read my page')
+    line('Read my page').click()
+    expect(shown().dataset['leaf']).toBe('page')
+  })
+
+  it('stays on the options turned to while a model reads, and writes what it heard', async () => {
+    let answer = (_: Heard): void => undefined
+    const at = room({ hear: () => new Promise<Heard>(done => { answer = done }), reads: async () => 'OpenRouter' })
+    pages = new JournalPages(at)
+    await settle()
+    await say('A Lancero')
+    expect(q('log')!.lastElementChild!.textContent, 'said, though not read yet').toBe('A Lancero')
+    line('List all options').click()
+    answer({ name: 'Lancero', parts: [], story: '' }); await settle()
+    expect(at.said).toBe('Lancero')
+    expect(line('Go back')).toBeTruthy()
+  })
+
+  it('does what a model heard asked for, and writes nothing', async () => {
+    const hear = vi.fn(async (_typed: string, asks: readonly { name: string }[], _words: string): Promise<Heard> =>
+      ({ does: asks.find(one => one.name === 'app')!.name, name: '', parts: [], story: '' }))
+    const at = room({ hear, reads: async () => 'OpenRouter' })
+    at.said = 'Robusto One'
+    const open = vi.fn(async () => undefined)
+    pages = new JournalPages({ ...at, words: () => at.said, entries: keeps(() => [own('robusto', { open: true })], { open }) })
+    await settle()
+    await say('could I fill this in with buttons please')
+    expect(hear.mock.calls[0]![1].map(one => one.name)).toEqual(expect.arrayContaining(['new', 'app', 'list', 'strength']))
+    expect(hear.mock.calls[0]![2], 'an entry nobody chose is not read out').toBe('')
+    expect(open, 'no entry is begun for it').not.toHaveBeenCalled()
+    expect(at.said).toBe('Robusto One')
+    expect(document.querySelector('[data-view="app"]')!.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('names no thing of the room as an ask while something is asked', async () => {
+    const hear = vi.fn(async (_typed: string, _asks: readonly { name: string }[], _words: string): Promise<Heard | null> => null)
+    pages = new JournalPages(room({ hear, reads: async () => 'OpenRouter' }))
+    await settle()
+    line('Add a new journal entry').click(); await settle()
+    await say('something with a strong band')
+    expect(hear.mock.calls[0]![1].map(one => one.name)).not.toContain('strength')
+  })
+
+  it('a press on a line is not one on what lies beneath', async () => {
+    const at = room()
+    const beneath = vi.fn()
+    at.host.addEventListener('click', beneath)
+    pages = new JournalPages(at)
+    await settle()
+    line('List all options').click()
+    expect(beneath).not.toHaveBeenCalled()
+  })
+})
+
+describe('where a model reads what is typed (interview.md)', () => {
+  const pen = (): HTMLTextAreaElement | null => document.querySelector('.hc-journal-pages-edit textarea')
+  const again = (): void => { pages?.drop(); pages = null; document.body.replaceChildren() }
+
+  it('lets a late answer go when an entry was chosen meanwhile: what was told for a new one is never written on it', async () => {
+    const on = 'Carry on with \u201cEntry A\u201d', asked = ['A Lancero tonight', 'What did you taste?']
+    for (const [chosen, late, log] of [
+      [[on], heard({ name: 'Lancero' }), asked], [[on], null, asked],
+      // Something added to the entry on the page chooses it too, though nothing is asked.
+      [['List all options', 'Open the flavour wheel'], heard({ name: 'Lancero' }), ['A Lancero tonight', 'What would you like to do?']],
+    ] as const) {
+      const { at, hear, answer } = reading()
+      at.said = 'Entry A\nStrength: Full'
+      const open = vi.fn(async () => { at.said = '' })
+      pages = new JournalPages({ ...at, entries: keeps(() => [], { open }) })
+      await settle()
+      await say('A Lancero tonight')
+      expect(hear.mock.calls[0]!.slice(2), 'sent as a new entry\u2019s, with nothing asked').toEqual(['', ''])
+      for (const one of chosen) line(one).click()
+      await settle()
+      await answer(late)
+      expect(at.said).toBe('Entry A\nStrength: Full')
+      expect(open).not.toHaveBeenCalled()
+      expect(said(), 'what was typed is still there, and a question is asked once').toEqual(log)
+      again()
+    }
+  })
+
+  it('lets a late answer go while the pen is down, and the pen writes on its own entry', async () => {
+    const { at, answer } = reading()
+    at.said = 'Entry A'
+    const open = vi.fn(async () => { at.said = '' })
+    pages = new JournalPages({ ...at, entries: keeps(() => [], { open }) })
+    await settle()
+    await say('A Lancero tonight, very good')
+    pages.edit()
+    pen()!.value = 'Entry A\nmore about A'
+    await answer(heard({ name: 'Lancero', story: 'Very good.' }))
+    expect(open, 'no other entry comes under the pen').not.toHaveBeenCalled()
+    pages.back()
+    expect(at.said).toBe('Entry A\nmore about A')
+    expect(said()).toEqual(['A Lancero tonight, very good'])
+  })
+
+  it('lets a late answer go when another entry was opened meanwhile', async () => {
+    const { at, answer } = reading()
+    at.said = 'Entry A'
+    const open = vi.fn(async () => { at.said = 'Entry B' })
+    const list = (): PagesEntry[] => [own('a', { open: at.said !== 'Entry B' }), own('b', { open: at.said === 'Entry B' })]
+    pages = new JournalPages({ ...at, entries: keeps(list, { open }) })
+    await settle()
+    line('Carry on with \u201cEntry A\u201d').click(); await settle()
+    await say('it burned a bit unevenly')
+    turn(1); turn(1); await settle()
+    line('Change this entry').click(); await settle()
+    await answer(heard({ parts: [{ thing: at.things()[1]!, answers: ['uneven'] }] }))
+    expect(open).toHaveBeenCalledExactlyOnceWith(['journal', 'b'])
+    expect(at.said, 'what was said of the other is not written here').toBe('Entry B')
+    expect(said(), 'and is still there to be read').toContain('it burned a bit unevenly')
+    expect(shown().dataset['leaf']).toBe('page')
+  })
+
+  it('lets a late answer go when the question was answered by a press meanwhile, and asks the next thing once', async () => {
+    const { at, answer } = reading()
+    at.said = 'Entry A'
+    pages = new JournalPages(at)
+    await settle()
+    line('Carry on with \u201cEntry A\u201d').click(); await settle()
+    await say('hmm, let me think')
+    line('Mild').click(); await settle()
+    await answer(null)
+    expect(at.said).toBe('Entry A\nStrength: Mild')
+    expect(said()).toEqual(['How strong was it?', 'hmm, let me think', 'Mild', 'What did you taste?'])
+  })
+
+  it('puts the pen down on its own entry before another is opened', async () => {
+    const at = room()
+    at.said = 'Entry A'
+    let kept = ''
+    const open = vi.fn(async () => { kept = at.said; at.said = '' })
+    pages = new JournalPages({ ...at, entries: keeps(() => [], { open }) })
+    await settle()
+    pages.edit()
+    pen()!.value = 'Entry A\nmore about A'
+    line('Add a new journal entry').click(); await settle()
+    expect(kept, 'written where it was typed').toBe('Entry A\nmore about A')
+    expect(at.said, 'and never over the new one').toBe('')
+    expect(pen()).toBeNull()
+  })
+
+  it('tells the model what was asked, and does not ask it again when the answer went somewhere else', async () => {
+    const { at, hear, answer } = reading()
+    at.said = 'Robusto One'
+    pages = new JournalPages(at)
+    await settle()
+    line('Carry on with \u201cRobusto One\u201d').click(); await settle()
+    await say('on the terrace, a little tight at first')
+    expect(hear.mock.calls[0]!.slice(2)).toEqual(['Robusto One', 'How strong was it?'])
+    await answer(heard({ story: 'On the terrace.' }))
+    expect(at.said).toBe('Robusto One\n\nOn the terrace.')
+    expect(said()).toEqual(['How strong was it?', 'on the terrace, a little tight at first', 'What did you taste?'])
+  })
+
+  it('asks its own next question, with that question\u2019s answers under it, and not for what was just heard', async () => {
+    const { at, answer } = reading()
+    // As the scene does: what is chosen is written a moment later.
+    pages = new JournalPages({ ...at, choose: (...one) => { void new Promise(wait => setTimeout(wait, 5)).then(() => at.choose(...one)) } })
+    await settle()
+    line('Add a new journal entry').click(); await settle()
+    await say('A Lancero, mild')
+    await answer(heard({ name: 'Lancero', parts: [{ thing: at.things()[1]!, answers: ['Mild'] }] }))
+    expect(said().at(-1)).toBe('What did you taste?')
+    expect(lines()).toEqual(['Open the flavour wheel', 'Skip', 'Something else'])
+    await new Promise(wait => setTimeout(wait, 20))
+    expect(at.said).toBe('Lancero\nStrength: Mild')
+  })
+
+  it('never writes a name a model heard over the one on the page', async () => {
+    const { at, answer } = reading()
+    at.said = 'Robusto One'
+    pages = new JournalPages(at)
+    await settle()
+    line('Carry on with \u201cRobusto One\u201d').click(); await settle()
+    await say('a bit like a Cohiba Siglo VI')
+    await answer(heard({ name: 'Cohiba Siglo VI' }))
+    expect(at.said, 'the words are kept as the answer they were').toBe('Robusto One\nStrength: a bit like a Cohiba Siglo VI')
+    await say('the Robusto was lovely')
+    await answer(heard({ name: 'Robusto', story: 'It was lovely.' }))
+    expect(at.said).toBe('Robusto One\nStrength: a bit like a Cohiba Siglo VI\n\nIt was lovely.')
+  })
+
+  it('says over the box who reads, with Stop beside it, and reads nothing where that cannot be said', async () => {
+    pages = new JournalPages(reading().at)
+    await settle()
+    expect(q('told')!.hidden).toBe(false)
+    expect(q('told')!.querySelector('p')!.textContent).toBe('OpenRouter reads what you type here and the entry on the page.')
+    expect(q('told')!.querySelector('button')!.textContent).toBe('Stop')
+    again()
+    const hear = vi.fn(async () => null)
+    const at = room({ hear })
+    pages = new JournalPages(at)
+    await settle()
+    expect(q('told')!.hidden).toBe(true)
+    await say('It tasted of cedar')
+    expect(hear).not.toHaveBeenCalled()
+    expect(at.said).toBe('\nIt tasted of cedar')
+  })
+
+  it('reads nothing after Stop, remembers it, and has a line under all the options to let it read again', async () => {
+    const first = reading()
+    pages = new JournalPages(first.at)
+    await settle()
+    q('told')!.querySelector('button')!.click(); await settle()
+    expect(q('told')!.hidden).toBe(true)
+    expect(said().at(-1)).toBe('AI no longer reads what you type here. Press the lines, or type their words.')
+    await say('It tasted of cedar')
+    expect(first.hear).not.toHaveBeenCalled()
+    expect(first.at.said, 'taken as it was typed').toBe('\nIt tasted of cedar')
+    again()
+    // The journal up again: stopped still.
+    const { at, hear } = reading()
+    pages = new JournalPages(at)
+    await settle()
+    expect(q('told')!.hidden).toBe(true)
+    line('List all options').click()
+    line('Let AI read what I type').click(); await settle()
+    expect(q('told')!.hidden).toBe(false)
+    expect(lines()).toContain('Stop AI from reading what I type')
+    await say('A Lancero tonight')
+    expect(hear).toHaveBeenCalledOnce()
+  })
+
+  it('uses nothing of an answer that comes after Stop, and takes Stop typed as Stop pressed', async () => {
+    const { at, hear, answer } = reading()
+    pages = new JournalPages(at)
+    await settle()
+    await say('A Lancero tonight')
+    q('told')!.querySelector('button')!.click(); await settle()
+    await answer(heard({ name: 'Lancero' }))
+    expect(at.said, 'taken as it was typed').toBe('\nA Lancero tonight')
+    await say('Let AI read what I type')
+    expect(q('told')!.hidden).toBe(false)
+    await say('stop')
+    expect(q('told')!.hidden).toBe(true)
+    expect(hear).toHaveBeenCalledOnce()
+    expect(at.said).toBe('\nA Lancero tonight')
+    // Stopped already: the word is known still, and is never kept as an entry.
+    await say('Stop')
+    await say('Stop AI from reading what I type')
+    expect(said().slice(-2), 'said, and the open question asked again').toEqual(['AI no longer reads what you type here. Press the lines, or type their words.', 'Which cigar was it?'])
+    expect(hear).toHaveBeenCalledOnce()
+    expect(at.said).toBe('\nA Lancero tonight')
+  })
+
+  it('sends nothing that was typed before the box said who reads', async () => {
+    let who = ''
+    const { at, hear, answer } = reading({ reads: async () => who })
+    pages = new JournalPages(at)
+    await settle()
+    expect(q('told')!.hidden, 'nobody can read yet').toBe(true)
+    who = 'OpenRouter'   // a model comes up while the journal sits as it was
+    await say('Smoked it with my brother at home')
+    expect(hear, 'typed under no note, it is read by nobody').not.toHaveBeenCalled()
+    expect(at.said).toBe('\nSmoked it with my brother at home')
+    expect(q('told')!.hidden, 'the note stands from here on').toBe(false)
+    await say('It burned evenly')
+    expect(hear).toHaveBeenCalledOnce()
+    await answer(null)
+  })
+
+  it('knows Stop as soon as somebody could read, whoever could when the journal was drawn', async () => {
+    let who = 'OpenRouter'
+    const first = reading({ reads: async () => who })
+    pages = new JournalPages(first.at)
+    await settle()
+    await say('stop')
+    pages.drop(); pages = null; document.body.replaceChildren()
+    who = ''
+    const { at, hear } = reading({ reads: async () => who })
+    pages = new JournalPages(at)
+    await settle()
+    who = 'OpenRouter'
+    await say('Stop')
+    expect(said().at(-1)).toBe('AI no longer reads what you type here. Press the lines, or type their words.')
+    expect(at.said, 'and it is no entry').toBe('')
+    expect(hear).not.toHaveBeenCalled()
+  })
+
+  it('leaves in the box only what was typed on while it asked who reads', async () => {
+    const { at, hear, answer } = reading({ reads: () => new Promise<string>(done => setTimeout(() => done('OpenRouter'), 30)) })
+    pages = new JournalPages(at)
+    await new Promise(done => setTimeout(done, 80)); await settle()
+    const box = q('tell')!.querySelector('textarea')!
+    box.value = 'Full bodied tonight'
+    q('tell')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    box.value += ' And a second thought'   // typed on while the first words wait in the box
+    await new Promise(done => setTimeout(done, 80)); await settle()
+    expect(box.value).toBe(' And a second thought')
+    expect(hear).toHaveBeenCalledOnce()
+    expect(hear.mock.calls[0]![0]).toBe('Full bodied tonight')
+    await answer(null)
+    expect(at.said).toBe('\nFull bodied tonight')
+  })
+
+  it('presses a line on offer when its own words are typed, and sends nothing', async () => {
+    const { at, hear } = reading()
+    at.said = 'Entry A'
+    pages = new JournalPages(at)
+    await settle()
+    line('Carry on with \u201cEntry A\u201d').click(); await settle()
+    await say('mild.')
+    expect(hear).not.toHaveBeenCalled()
+    expect(at.said).toBe('Entry A\nStrength: Mild')
+    expect(said()).toEqual(['How strong was it?', 'Mild', 'What did you taste?'])
+  })
+})
+
+describe('what is typed, and pressed twice', () => {
+  it('knows \u201cMy entries\u201d and \u201cRead my page\u201d where there is nothing to read, and keeps neither as an entry', async () => {
+    const open = vi.fn(async () => undefined)
+    const at = room({ entries: keeps(() => [], { open }) })
+    pages = new JournalPages(at)
+    await settle()
+    expect(lines(), 'neither is offered').not.toEqual(expect.arrayContaining(['Read my entries']))
+    await say('Read my page')
+    expect(said().at(-1)).toBe('Nothing is written here yet.')
+    await say('My entries')
+    expect(standingNow().show).toBe('mine')
+    expect(shown().textContent).toContain('Your entries gather here once you write one.')
+    expect(open).not.toHaveBeenCalled()
+    expect(at.said).toBe('')
+  })
+
+  it('begins one entry for a double press, asks its first question once, and takes no pen while it is on its way', async () => {
+    const at = room()
+    at.said = 'Entry A'
+    let opened = (): void => undefined
+    const open = vi.fn(() => new Promise<void>(done => { opened = () => { at.said = ''; done() } }))
+    pages = new JournalPages({ ...at, entries: keeps(() => [], { open }) })
+    await settle()
+    line('Add a new journal entry').click(); line('Add a new journal entry').click()
+    await settle()
+    pages.edit()
+    expect(document.querySelector('.hc-journal-pages-edit'), 'the page is about to be another\u2019s').toBeNull()
+    opened(); await settle()
+    expect(open).toHaveBeenCalledExactlyOnceWith(null)
+    expect(said()).toEqual(['Which cigar was it?'])
+  })
+
+  it('adds what was typed for a new entry to the log once, so it is read out once', async () => {
+    for (const model of [false, true]) {
+      const made = model ? reading() : null
+      const at = made?.at ?? room()
+      at.said = 'Entry A'
+      const open = vi.fn(async () => { at.said = '' })
+      pages = new JournalPages({ ...at, entries: keeps(() => [], { open }) })
+      await settle()
+      const added: string[] = []
+      const watch = new MutationObserver(all => { for (const one of all) for (const node of one.addedNodes) added.push(node.textContent!) })
+      watch.observe(q('log')!, { childList: true })
+      await say('It tasted of cedar')
+      await made?.answer(null)
+      await settle()
+      watch.disconnect()
+      expect(open).toHaveBeenCalledOnce()
+      expect(added, model ? 'read by a model' : 'no model').toEqual(['It tasted of cedar', 'Which cigar was it?'])
+      expect(said(), 'and it stays in sight on the new entry').toEqual(added)
+      pages.drop(); pages = null; document.body.replaceChildren()
+    }
   })
 })
 
@@ -640,7 +1335,7 @@ describe('the row a page is finished on', () => {
     await settle()
     expect(q('finish')!.nextElementSibling).toBe(q('foot'))
     expect(finish(), 'how to begin is a line in the chat, not a button here').toEqual([])
-    expect([...q('said')!.querySelectorAll('button')].map(one => one.textContent)).toEqual(['Add a new journal entry', 'Use the app instead'])
+    expect([...q('said')!.querySelectorAll('button')].map(one => one.textContent)).toEqual(['Add a new journal entry', 'Read everyone\u2019s entries', 'Use the app instead', 'Open the flavour wheel', 'List all options'])
     tab('app'); await settle()
     expect(finish()).toEqual([])
   })

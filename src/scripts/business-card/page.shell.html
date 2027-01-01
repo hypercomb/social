@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>Business Card</title>
+<style>/*part:page.css*/
+/*part:card-chat.css*/</style>
+</head>
+<body>
+<script type="application/json" id="themes">/*part:themes.json*/</script>
+
+<div id="stageHost"></div>
+
+<div class="tabs" id="tabs" role="tablist" aria-label="Business card">
+  <button id="chatTab" role="tab" aria-selected="false" aria-controls="chatView" tabindex="-1">Chat</button>
+  <button id="infoTab" role="tab" aria-selected="true" aria-controls="cardView">Info</button>
+</div>
+<section id="chatView" class="hidden" role="tabpanel" aria-labelledby="chatTab"></section>
+
+<main>
+  <div class="top"><input id="search" type="search" placeholder="Search names, companies, where you met"></div>
+  <div class="banner hidden" id="followBanner"></div>
+  <div id="list"></div>
+</main>
+
+<nav class="dock" aria-label="Cards">
+  <button id="scanBtn" aria-label="Scan a card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg></button>
+  <button id="showQrBtn" aria-label="Show my code"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><path d="M14 14h2v2M18 18h2v2M14 20h2M20 14v2"/></svg></button>
+  <button id="shareBtn" aria-label="Share my card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>
+  <button id="editBtn" aria-label="My card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z"/><path d="M9.5 15.5l.6-2.6 4.6-4.6 2 2-4.6 4.6z"/></svg></button>
+  <button id="manageBtn" class="manage" aria-pressed="false" aria-label="Manage: the defaults, and change any row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</nav>
+
+<div id="ghost" class="hidden" aria-hidden="true"><b></b><small></small></div>
+
+<div class="overlay hidden" id="cardView" role="tabpanel" aria-labelledby="infoTab" tabindex="-1">
+  <button class="ico flip" id="flipBtn" aria-label="Turn the card over"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14.5-3.5L20 7"/><path d="M20 3v4h-4"/><path d="M20 15a8 8 0 0 1-14.5 3.5L4 17"/><path d="M4 21v-4h4"/></svg></button>
+  <button class="ico dex" id="dexBtn" aria-label="To the list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".6" fill="currentColor"/><circle cx="4.5" cy="12" r=".6" fill="currentColor"/><circle cx="4.5" cy="18" r=".6" fill="currentColor"/></svg></button>
+  <button class="plate hidden" id="groupPlate"></button>
+  <div class="pull" id="pull" aria-label="Pull up for the list"><span></span></div>
+  <button class="keep hidden" id="keepBtn">Add to my Hyperdex</button>
+</div>
+
+<div class="overlay hidden" id="manageView" aria-label="Defaults">
+  <button class="x" id="manageListBtn" aria-label="To the list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".6" fill="currentColor"/><circle cx="4.5" cy="12" r=".6" fill="currentColor"/><circle cx="4.5" cy="18" r=".6" fill="currentColor"/></svg></button>
+  <div id="manageSheet"></div>
+  <div class="pull" id="managePull" aria-label="Pull up for the list"><small>Pull up for the list</small><span></span></div>
+</div>
+
+<div class="overlay hidden" id="howtoView" aria-label="How the Hyperdex works">
+  <button class="x" id="howtoListBtn" aria-label="To the list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".6" fill="currentColor"/><circle cx="4.5" cy="12" r=".6" fill="currentColor"/><circle cx="4.5" cy="18" r=".6" fill="currentColor"/></svg></button>
+  <div id="howtoSheet"></div>
+  <div class="pull" id="howtoPull" aria-label="Pull up for the list"><small>Pull up for the list</small><span></span></div>
+</div>
+
+<div class="overlay hidden" id="howtoPop" role="dialog" aria-modal="true" aria-labelledby="howtoPopTitle">
+  <div class="sheet howto-pop"><button class="x" data-close aria-label="Close">✕</button><div id="howtoPopBody"></div></div>
+</div>
+
+<div class="overlay hidden" id="pad">
+  <canvas id="padCanvas"></canvas>
+  <div class="hint" id="padHint">Draw a card's mark</div>
+  <div class="pick" id="padPick"></div>
+  <button class="x" data-close aria-label="Cancel">✕</button>
+</div>
+
+<div class="overlay hidden" id="qrView">
+  <button class="x" data-close aria-label="Close">✕</button>
+  <div style="font-size:1.25rem;font-weight:600" id="qrName"></div>
+  <div class="qr" id="bigQr"></div>
+  <div style="opacity:.7;font-size:.9375rem">Ask them to point their camera here</div>
+</div>
+
+<div class="overlay hidden" id="scanView">
+  <button class="x" data-close aria-label="Close">✕</button>
+  <video id="video" playsinline muted></video>
+  <div id="scanMsg" style="opacity:.8;font-size:.9375rem;text-align:center;max-width:420px">Point at a card's QR code</div>
+  <div class="sheet" style="padding:12px">
+    <input id="pasteLink" placeholder="…or paste a card link here">
+    <div class="row" style="margin-top:8px"><button class="btn small" id="pasteGo">Open</button></div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="contactView">
+  <button class="x" data-close aria-label="Close">✕</button>
+  <div class="sheet" id="contactSheet"></div>
+</div>
+
+<div id="editLayer" aria-hidden="true"></div>
+<div class="toast" id="toast"></div>
+
+<script>/*part:card.js*/</script>
+<script type="text/plain" id="three-src">/*part:three.js*/</script>
+<script>/*part:animation.js*/</script>
+</body>
+</html>

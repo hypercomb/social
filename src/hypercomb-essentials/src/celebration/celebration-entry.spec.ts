@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { pageLines } from '../revolucionstyle.com/decor/scene/pages/pages-model.js'
 import { makeCelebrationPage, pageFits, type CelebrationPage } from './celebration-document.js'
 import {
-  SIGNING_FIELD, entryChoose, entryOpening, entryRead, entryThings, entryTitle, entryType, entryWords,
+  SIGNING_FIELD, entryChoose, entryKinds, entryOpening, entryRead, entryThings, entryTitle, entryType, entryWords,
   type EntryType,
 } from './celebration-entry.js'
 import { builtInTemplates } from './celebration-kinds.js'
@@ -69,6 +69,15 @@ describe('a page as its words', () => {
       expect(entryRead(`Tom\n${way}: Elle m'a appris.`, french)!.values).toEqual({ signature: 'Tom', memory: "Elle m'a appris." })
     }
     expect(entryWords({ meaning: 'life:memory', values: { memory: 'x', signature: 'Tom' } }, french)).toBe('Tom\nSouvenir: x')
+  })
+})
+
+describe('the types as the chat offers them', () => {
+  it('says each as its template does, in the reader\u2019s words where there are some', () => {
+    const kinds = entryKinds([{ ...types[0]!, adds: 'Said here' }, ...types.slice(1)])
+    expect(kinds.map(kind => kind.add)).toEqual(['Said here', ...types.slice(1).map(type => type.template.description)])
+    expect(kinds[0]!.ways).toContain(types[0]!.template.description)
+    for (const kind of kinds) expect(kind.things.every(name => name.startsWith(`${kind.name}/`) && !name.endsWith(SIGNING_FIELD))).toBe(true)
   })
 })
 

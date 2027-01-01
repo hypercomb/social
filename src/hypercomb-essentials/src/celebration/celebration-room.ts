@@ -38,7 +38,7 @@ import {
   type CelebrationDocument, type CelebrationPage, type CelebrationTemplate,
 } from './celebration-document.js'
 import {
-  SIGNING_FIELD, entryCaret, entryChoose, entryOpening, entryRead, entryThings, entryTitle, entryWords,
+  SIGNING_FIELD, entryCaret, entryChoose, entryKinds, entryOpening, entryRead, entryThings, entryTitle, entryWords,
   type EntryThing, type EntryType,
 } from './celebration-entry.js'
 import type { ListedPage } from './celebration-list.js'
@@ -53,6 +53,7 @@ import {
   type CelebrationWaitingOne, type VisitorPage, type celebrationWaitingPlace,
 } from './celebration-waiting.js'
 import type { WaitingSender } from '../pools/waiting-send.js'
+import type { InterviewOption } from '../interview/interview-options.js'
 import type { pagesReader } from '../revolucionstyle.com/decor/scene/pages/pages-hear.js'
 
 /** The thing that puts a picture on the page. It tells nothing in words. */
@@ -379,7 +380,9 @@ export function celebrationRoom(o: CelebrationRoomOptions): CelebrationRoom {
     sends,
     lacks,
     ...(o.reader ? {
-      hear: async (typed: string) => (await o.reader)?.read(typed, draft.words, things(), o.locale ?? 'en') ?? null,
+      reads: async () => (await o.reader)?.by() ?? '',
+      hear: async (typed: string, asks: readonly InterviewOption[], _words: string, asked: string) =>
+        (await o.reader)?.read(typed, draft.words, things(), asks, asked, o.locale ?? 'en') ?? null,
       hearsByLink: async () => !!(await o.reader)?.byLink,
     } : {}),
     waiting: o.waiting,
@@ -387,6 +390,8 @@ export function celebrationRoom(o: CelebrationRoomOptions): CelebrationRoom {
     ...(o.list ? { index: o.list(about) } : {}),
     settled: async () => { await turn },
     changed: () => { for (const tell of [...makers]) tell() },
+
+    kinds: () => entryKinds(o.types),
 
     things(): PagesThing[] {
       const list: PagesThing[] = things().map(thing => ({

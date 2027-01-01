@@ -48,15 +48,26 @@ describe('standingOf', () => {
 })
 
 describe('what a model may write', () => {
-  it('names the parts there are', () => expect(askedWords(PARTS, 'fr')).toContain('Strength, Flavour'))
+  it('names the parts there are', () => expect(askedWords(PARTS)).toContain('Strength, Flavour'))
+  it('asks for no question of its own: the chat asks the next, with its answers under it', () => expect(askedWords(PARTS)).not.toContain('"ask"'))
   it('takes answers only for parts the room has, as plain words', () => {
     const heard = heardFrom('Sure: {"name":"Robusto: x","parts":{"Strength":["Full, Flavour: tar"],"Admin":["y"],"saveur":"cedar"},"story":"Good night.","ask":"Then?"}', PARTS)
     expect(heard?.name).toBe('Robusto x')
     expect(heard?.parts.map(one => [one.thing.name, one.answers])).toEqual([['strength', ['Full Flavour tar']], ['flavour', ['cedar']]])
-    expect(heard?.ask).toBe('Then?')
+    expect(heard?.story).toBe('Good night.')
+    expect(heard, 'a question of its own is dropped').not.toHaveProperty('ask')
   })
   it('is null for anything that is not an answer', () => {
     expect(heardFrom('I cannot', PARTS)).toBeNull()
+    // An ask is one of those it was given, and only where nothing was told.
+    const asks = [{ name: 'app', label: 'Use the app instead' }]
+    expect(askedWords(PARTS, asks)).toContain('- app: Use the app instead')
+    expect(askedWords(PARTS)).not.toContain('"do"')
+    expect(heardFrom('{"do":"app"}', PARTS, asks)?.does).toBe('app')
+    expect(heardFrom('{"do":"constructor"}', PARTS, asks)?.does).toBeUndefined()
+    const both = heardFrom('{"do":"app","story":"It rained."}', PARTS, asks)
+    expect(both?.does).toBeUndefined()
+    expect(both?.story).toBe('It rained.')
     expect(heardFrom('{broken}', PARTS)).toBeNull()
   })
 })
@@ -246,23 +257,22 @@ describe('what a model may write, told in thirds', () => {
     'The page has these parts: Strength, Flavour.',
     'Read what they say and take from it only what they said. Never invent an answer.',
     'Answer with one JSON object and nothing else:',
-    '{"name": "what the cigar is called, or empty", "parts": {"<part, exactly as listed>": ["short answer"]}, "story": "anything else worth keeping, in their own words, or empty", "ask": "one short, warm follow-up question"}',
-    'Write "ask" in this language: fr.',
+    '{"name": "what the cigar is called, or empty", "parts": {"<part, exactly as listed>": ["short answer"]}, "story": "anything else worth keeping, in their own words, or empty"}',
   ].join('\n')
 
   it('is asked exactly as before where it is not asked by thirds', () => {
-    expect(askedWords(PARTS, 'fr')).toBe(ASKED_BEFORE)
-    expect(askedWords(PARTS, 'fr', [])).toBe(ASKED_BEFORE)
+    expect(askedWords(PARTS)).toBe(ASKED_BEFORE)
+    expect(askedWords(PARTS, [], [])).toBe(ASKED_BEFORE)
     // A room with no part that changes has nothing to tell by third.
-    expect(askedWords([CIGAR, WRAPPER], 'fr', ALL)).toBe(ASKED_BEFORE.replace('Strength, Flavour', 'Wrapper'))
+    expect(askedWords([CIGAR, WRAPPER], [], ALL)).toBe(ASKED_BEFORE.replace('Strength, Flavour', 'Wrapper'))
   })
 
   it('asked by thirds, is told which parts may be told of each', () => {
-    const asked = askedWords(ROOM, 'fr', ALL)
+    const asked = askedWords(ROOM, [], ALL)
     expect(asked).toContain('for these parts alone: Strength, Flavour, Burn;')
     expect(asked).toContain('"thirds": {"first": {')
     expect(asked).toContain('"final": {')
-    expect(asked.split('\n').at(-1)).toBe('Write "ask" in this language: fr.')
+    expect(asked.split('\n').at(-1)).toContain('"thirds": {"first": {')
   })
 
   it('takes what it tells of a third only for the parts that change, and gives the rest to the whole smoke', () => {
@@ -275,7 +285,7 @@ describe('what a model may write, told in thirds', () => {
         final: { Strength: 'Full' },
       },
     })
-    const heard = heardFrom(answer, ROOM, ALL)!
+    const heard = heardFrom(answer, ROOM, [], ALL)!
     expect(heard.parts.map(one => [one.thing.name, one.answers])).toEqual([['wrapper', ['Maduro', 'Oscuro']]])
     expect(heard.thirds?.map(one => [one.third, one.parts.map(part => [part.thing.name, part.answers]), one.story])).toEqual([
       ['first', [['flavour', ['cedar', 'pepper hot']]], 'Sweet at the light.'],
@@ -285,6 +295,16 @@ describe('what a model may write, told in thirds', () => {
     // Not asked by thirds, it is not heard by thirds.
     expect(heardFrom(answer, ROOM)?.thirds).toBeUndefined()
     expect(heardFrom(answer, ROOM)?.parts.map(one => [one.thing.name, one.answers])).toEqual([['wrapper', ['Maduro']]])
-    expect(heardFrom('{"name":"Robusto","parts":{}}', ROOM, ALL)?.thirds).toBeUndefined()
+    expect(heardFrom('{"name":"Robusto","parts":{}}', ROOM, [], ALL)?.thirds).toBeUndefined()
+  })
+
+  it('takes nothing told of a third for an ask: anything told is kept', () => {
+    const asks = [{ name: 'app', label: 'Use the app instead' }]
+    expect(heardFrom('{"do":"app"}', ROOM, asks, ALL)?.does).toBe('app')
+    for (const told of [{ Flavour: ['cedar'] }, { story: 'Sweet at the light.' }]) {
+      const heard = heardFrom(JSON.stringify({ do: 'app', thirds: { first: told } }), ROOM, asks, ALL)!
+      expect(heard.does).toBeUndefined()
+      expect(heard.thirds).toHaveLength(1)
+    }
   })
 })

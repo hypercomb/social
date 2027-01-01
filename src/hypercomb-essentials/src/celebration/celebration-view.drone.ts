@@ -348,7 +348,7 @@ export class CelebrationViewDrone extends Drone {
         const english = key ? (CELEBRATION_WORDS as Record<string, string>)[key] : undefined
         ways[field] = [...new Set([sayOr(key, english ?? plainWord(field)), ...(english ? [english] : []), plainWord(field)])]
       }
-      types.push({ template, ways })
+      types.push({ template, ways, adds: sayOr(await builtInWordKey(sig, 'description'), template.description) })
     }
     return { types, asks }
   }

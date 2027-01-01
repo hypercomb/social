@@ -177,6 +177,10 @@ export const CELEBRATION_WORDS = Object.freeze({
   'celebration.template.life.memory.part.memory': 'Memory',
   'celebration.template.life.condolence.part.message': 'Message',
 
+  // What adding a page of a type is called in the chat: the template's own description.
+  'celebration.template.life.memory.description': 'Share a memory',
+  'celebration.template.life.condolence.description': 'Leave a message for the family',
+
   'celebration.template.life.memory.prompt.memory': 'What is a moment with {name} that you would like to remember?',
   'celebration.template.life.memory.prompt.signature': 'How would you like to sign your memory?',
   'celebration.template.life.condolence.prompt.message': 'What would you like the family to know?',

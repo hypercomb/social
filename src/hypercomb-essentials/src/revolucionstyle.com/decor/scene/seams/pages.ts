@@ -55,7 +55,7 @@ import { sceneSetting, type SceneDepth, type SceneStage } from './setting.js'
 export type ScenePagesView = Pick<JournalPages, 'changed' | 'back' | 'edit' | 'rest' | 'drop' | 'near' | 'about' | 'tries'>
 export type { PagesChoice as ScenePagesChoice, PagesThing as ScenePagesThing } from '../pages/journal-pages.js'
 /** What the scene hands the views; the seam answers the rest itself. */
-export type ScenePagesRoom = Omit<PagesRoom, 'writes' | 'others' | 'fixed' | 'hear' | 'kept' | 'picture' | 'watch' | 'entries' | 'sends' | 'waiting' | 'takeOff' | 'clips' | 'smoke' | 'evening'> & {
+export type ScenePagesRoom = Omit<PagesRoom, 'writes' | 'others' | 'fixed' | 'hear' | 'reads' | 'kept' | 'picture' | 'watch' | 'entries' | 'sends' | 'waiting' | 'takeOff' | 'clips' | 'smoke' | 'evening'> & {
   readonly reading: () => Promise<unknown>
   readonly at: readonly string[]
   /** The room under the pages: where it stands, and what stands in it. */
@@ -317,10 +317,10 @@ export const scenePages: ScenePages = {
       following: journalReadsOnly() ? undefined : following(),
       writes: !journalDoorRefuses('write'),
       others: others(room.at),
-      hear: async typed => {
-        const read = await reader
+      reads: async () => (await reader)?.by() ?? '',
+      hear: async (typed, asks, words, asked) => {
         const locale = sceneService<{ locale?: string }>('@hypercomb.social/I18n')?.locale || 'en'
-        return read ? read.read(typed, room.words(), room.things(), locale) : null
+        return (await reader)?.read(typed, words, room.things(), asks, asked, locale) ?? null
       },
       hearsByLink: async () => !!(await reader)?.byLink,
     })
