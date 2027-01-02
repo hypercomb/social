@@ -589,6 +589,22 @@ export class JournalPages {
   /** What is on the page changed (a picker wrote, the entry was read). */
   changed(): void { this.#told() }
 
+  /** Asked from outside the pages: begin another entry, by the chat. */
+  begin(): void {
+    void this.#room.ready.catch(() => undefined).then(() => {
+      if (!this.#root.isConnected) return
+      this.#stick({ add: 'chat' }, LEAF_ADD)
+      this.#another()
+    })
+  }
+
+  /** Asked from outside the pages: everyone's entries, all at once where the room has a list of them. */
+  all(): void {
+    if (this.#room.guide) { this.#stick({ show: 'all', add: 'app' }, LEAF_ADD); return }
+    this.#stick({ show: 'all' }, LEAF_INDEX)
+    this.#ask()
+  }
+
   /** One step back: out of the screen as its own Escape goes, the pen down, else to where an entry is added. False where that already stands. */
   back(): boolean {
     // The sheet a clip is taken on goes first, and as its own Done goes: a recording is stopped and kept, and the sheet stays where that left something to read.

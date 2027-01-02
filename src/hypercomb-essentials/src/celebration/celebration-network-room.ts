@@ -35,6 +35,14 @@ export interface NetworkRoomOptions {
   readonly locale: string
 }
 
+/** How somebody adds a celebration of their own, in words, and where they go to do it. */
+export function ownCelebration(reads: boolean): { readonly says: string; readonly lines: readonly { readonly label: string; go(): void }[] } {
+  const away = (label: string, address: string) => ({ label, go: () => { window.open(address, '_blank', 'noopener,noreferrer') } })
+  return reads
+    ? { says: say('celebration.network.own', { host: location.host }), lines: [away(say('celebration.network.own.hive'), HIVE_APP_ORIGIN), away(say('celebration.network.own.steps'), '/llms.txt')] }
+    : { says: say('celebration.network.own.keeper'), lines: [] }
+}
+
 export function networkRoom(o: NetworkRoomOptions): PagesRoom {
   let rows: readonly NetworkRow[] = []
   // What the chat answers from is what the list shows, read once for both.
@@ -47,7 +55,6 @@ export function networkRoom(o: NetworkRoomOptions): PagesRoom {
   const known = (): Promise<readonly NetworkRow[]> => reading ?? read().then(one => one.rows, () => [])
   const people = (some: readonly NetworkRow[]): PagesLine[] => some.slice(0, NAMED).map(row => ({ label: row.title, go: () => o.open(row) }))
   const whole: PagesLine = { label: say('celebration.network.start.all'), app: true }
-  const away = (label: string, address: string): PagesLine => ({ label, go: () => { window.open(address, '_blank', 'noopener,noreferrer') } })
 
   const starts: PagesLine[] = [
     {
@@ -60,9 +67,7 @@ export function networkRoom(o: NetworkRoomOptions): PagesRoom {
     whole,
     {
       label: say('celebration.network.start.own'),
-      answer: async () => o.reads
-        ? { says: say('celebration.network.own', { host: location.host }), lines: [away(say('celebration.network.own.hive'), HIVE_APP_ORIGIN), away(say('celebration.network.own.steps'), '/llms.txt')] }
-        : { says: say('celebration.network.own.keeper'), lines: [] },
+      answer: async () => ownCelebration(o.reads),
     },
   ]
 
