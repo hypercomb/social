@@ -50,7 +50,7 @@ import { SIGNING_FIELD, entryThingName, entryType, type EntryThing, type EntryTy
 import { builtInLookKey, builtInLooks, builtInTemplates, builtInWordKey, celebrationKind } from './celebration-kinds.js'
 import { celebrationList } from './celebration-list.js'
 import { askToJoin, isNetwork, networkAddress, readJoin, readNetwork, type NetworkRow } from './celebration-network.js'
-import { networkRoom, networkWaiting } from './celebration-network-room.js'
+import { networkRoom, networkWaiting, ownCelebration } from './celebration-network-room.js'
 import {
   celebrationCanPublish, celebrationDoor, celebrationKeepers, celebrationOwnHost, celebrationReadHosts, celebrationReadsOnly,
   celebrationsToFollow, readSharedCelebrations, readSharedPages, sharedAtom,
@@ -66,6 +66,7 @@ import { followByText, readFollowing, unfollowHost } from '../pools/following.js
 import { layPagesSheets, lookStyle } from './celebration-style.js'
 import { CELEBRATION_VIEW_OWNER, celebrationFresh } from './celebration-view-state.js'
 import { celebrationSender, celebrationWaitingPlace, readCelebrationWaiting } from './celebration-waiting.js'
+import { celebrationCover, celebrationStory, type Welcome, type WelcomePerson } from './celebration-welcome.js'
 import { CELEBRATION_WORDS, finishWord, networkWord, say, sayCount, sayOr } from './celebration-words.js'
 
 const HOST_ID = 'hc-celebration-view-host'
@@ -94,6 +95,12 @@ type Mount = {
   /** The journal's strip, laid on this celebration's room. Null while the tile holds no celebration. */
   pages: JournalPages | null
   room: CelebrationRoom | null
+  /** What somebody who arrives is met with, while it is up (celebration-welcome.ts). */
+  welcome: Welcome | null
+  /** Everyone on a network, once its list is read. */
+  people: readonly NetworkRow[] | null
+  /** Told when that first is. */
+  listed: ((rows: readonly NetworkRow[]) => void)[]
   /** Gives the strip's words back to the journal. */
   unvoice: (() => void) | null
   segments: string[]
@@ -157,6 +164,8 @@ export class CelebrationViewDrone extends Drone {
   /** The surface and place this was opened from: where leaving lands. */
   #spawn: ViewSpawn | null = null
   #session = false
+  /** The places whose welcome was seen: it is shown once, and again only when asked for. */
+  readonly #met = new Set<string>()
   /** Leaving sets the view mode a second time, from inside the mode-change handler. */
   #restoring = false
 
@@ -285,6 +294,11 @@ export class CelebrationViewDrone extends Drone {
       return
     }
     let tile = await readCelebrationTile(target.segments)
+    // A visitor's page may be asked for a moment before its bytes are here: it is asked again, and only then said to be unread.
+    for (let wait = 250; celebrationReadsOnly() && tile.state === 'unread' && wait <= 4000 && gen === this.#gen; wait *= 2) {
+      await new Promise(done => setTimeout(done, wait))
+      if (gen === this.#gen) tile = await readCelebrationTile(target.segments)
+    }
     if (gen !== this.#gen) return
     // A page's own tile opens the celebration it belongs to, on that page.
     if (tile.state === 'page' && target.segments.length > 1) {
@@ -421,6 +435,7 @@ export class CelebrationViewDrone extends Drone {
       waitingWord: pagesWord('waiting'),
       pictureSrc: sig => this.#pictureSrc(mount, sig, []),
       onClose: () => this.#backOut(),
+      ...(doc && types.length ? { onWelcome: () => this.#welcome(mount) } : {}),
       onEscape: () => this.#back(),
       onBegin: values => this.#begin(mount, values),
       onLook: sig => this.#wear(mount, sig),
@@ -432,7 +447,7 @@ export class CelebrationViewDrone extends Drone {
       onSharePages: () => this.#sharePages(mount),
       onBackUp: () => this.#backUpAll(mount),
     })
-    mount = { network, host, frame, pages: null, room: null, unvoice: null, segments, doc, templates, looks, types, asks, reads, writes, held: [], shared: [], keepers: [], found: [], urls: [], turn: 0 }
+    mount = { network, host, frame, pages: null, room: null, welcome: null, people: null, listed: [], unvoice: null, segments, doc, templates, looks, types, asks, reads, writes, held: [], shared: [], keepers: [], found: [], urls: [], turn: 0 }
     host.append(frame.element)
     document.body.appendChild(host)
     this.#mount = mount
@@ -448,6 +463,7 @@ export class CelebrationViewDrone extends Drone {
     if (network) {
       mount.unvoice = pagesVoice(this.#voice(mount))
       mount.pages = new JournalPages(this.#networkRoom(mount, doc, sender))
+      this.#meet(mount, target)
       return
     }
     const place = reads ? null : celebrationWaitingPlace(segments, doc, templates)
@@ -479,6 +495,57 @@ export class CelebrationViewDrone extends Drone {
       ...(target.reveal ? { reveal: target.reveal } : {}),
     })
     mount.pages = new JournalPages(room)
+    this.#meet(mount, target)
+  }
+
+  // ── the welcome ────────────────────────────────────────────────────────
+
+  /** A visitor who arrives is welcomed, once; one who came for a page is shown that page, and a keeper is at work. */
+  #meet(mount: Mount, target: Target): void {
+    if (mount.reads && !target.reveal && !this.#met.has(mount.segments.join('/'))) this.#welcome(mount)
+  }
+
+  #welcome(mount: Mount): void {
+    const { doc, pages } = mount
+    if (!doc || !pages || mount.welcome) return
+    const into = (then?: () => void) => (): void => { this.#met.add(mount.segments.join('/')); this.#unwelcome(mount); then?.() }
+    const look = mount.looks[0]?.look ?? null
+    const all = { label: say('celebration.network.start.all'), go: into(() => pages.all()) }
+    if (mount.network) {
+      const people = new Promise<readonly NetworkRow[]>(done => { if (mount.people) done(mount.people); else mount.listed.push(done) })
+      mount.welcome = celebrationStory({
+        look, all, own: ownCelebration(mount.reads),
+        ways: [{ label: say('celebration.story.find'), go: into() }],
+        people: people.then(rows => rows.map((row): WelcomePerson => ({ title: row.title, says: row.says, go: () => this.#visit(mount, row) }))),
+      })
+    } else {
+      const read = { label: say('celebration.cover.read'), go: into(() => pages.all()) }
+      mount.welcome = celebrationCover({
+        look, title: doc.title, words: doc.words, writes: mount.writes,
+        picture: doc.picture ? this.#pictureSrc(mount, doc.picture, []) : Promise.resolve(''),
+        voices: celebrationReadHosts().then(hosts => readSharedPages(doc, mount.templates.map(one => one.template), hosts)).then(shared => shared.map(({ page }) => ({
+          words: Object.entries(page.values).filter(([field]) => field !== SIGNING_FIELD).map(([, value]) => String(value)).join('\n'),
+          by: String(page.values[SIGNING_FIELD] ?? ''),
+        }))),
+        ways: mount.writes ? [{ label: say('celebration.cover.add'), go: into(() => pages.begin()) }] : [read],
+        ...(mount.writes ? { read } : {}),
+      })
+    }
+    mount.frame.cover(mount.welcome.element)
+  }
+
+  #unwelcome(mount: Mount): boolean {
+    if (!mount.welcome) return false
+    mount.welcome.dispose()
+    mount.welcome = null
+    mount.frame.cover(null)
+    return true
+  }
+
+  /** Go to a celebration on a network. A visitor's is the same visit; a hive stays open behind it. */
+  #visit(mount: Mount, row: NetworkRow): void {
+    if (mount.reads) location.assign(networkAddress(row))
+    else window.open(networkAddress(row), '_blank', 'noopener,noreferrer')
   }
 
   // ── a network ──────────────────────────────────────────────────────────
@@ -487,15 +554,10 @@ export class CelebrationViewDrone extends Drone {
     const { templates, reads, segments } = mount, forms = templates.map(one => one.template)
     let on: ReadonlyMap<string, NetworkRow> = new Map()
     const locale = document.documentElement.lang || 'en'
-    const open = (row: NetworkRow | undefined): void => {
-      if (!row) return
-      // A visitor's is the same visit; a hive stays open behind it.
-      if (reads) location.assign(networkAddress(row))
-      else window.open(networkAddress(row), '_blank', 'noopener,noreferrer')
-    }
+    const open = (row: NetworkRow | undefined): void => { if (row) this.#visit(mount, row) }
     return networkRoom({
       host: mount.frame.pages, reads, locale, open,
-      read: async () => { const read = await readNetwork(doc, forms); on = new Map(read.rows.map(row => [row.sig, row])); return read },
+      read: async () => { const read = await readNetwork(doc, forms); on = new Map(read.rows.map(row => [row.sig, row])); mount.people = read.rows; for (const told of mount.listed.splice(0)) told(read.rows); return read },
       index: celebrationList({
         about: sig => { const row = on.get(sig); return row ? { kind: '', says: row.says, ...(row.picture ? { picture: row.picture, hosts: [row.host] } : {}) } : null },
         open: sig => open(on.get(sig)),
@@ -760,9 +822,15 @@ export class CelebrationViewDrone extends Drone {
 
   /** One step back: a sheet closed, else the pen put down or the strip back where a page is added, else out. */
   #back(): void {
-    if (this.#mount?.frame.back() || this.#mount?.pages?.back()) return
+    const mount = this.#mount
+    if (mount && (mount.frame.back() || this.#leaveWelcome(mount) || mount.pages?.back())) return
     this.#teardown()
     this.#vm()?.setMode(HEXAGONS)
+  }
+
+  #leaveWelcome(mount: Mount): boolean {
+    this.#met.add(mount.segments.join('/'))
+    return this.#unwelcome(mount)
   }
 
   /** The page's own close obeys the arrival-face rule the right button does. */
@@ -795,6 +863,7 @@ export class CelebrationViewDrone extends Drone {
   #teardown(keepChrome = false): void {
     const mount = this.#mount
     if (mount) {
+      mount.welcome?.dispose()
       mount.pages?.drop()
       mount.unvoice?.()
       mount.frame.dispose()

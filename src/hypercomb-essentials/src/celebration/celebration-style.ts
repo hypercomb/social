@@ -150,6 +150,7 @@ ${P}-found-name{margin:0;font:600 1.0625rem/1.3 ${TYPE_FAMILY.serif}}
   ${P}-over{padding:0}
   ${P}-sheet{width:100%;min-height:100%;margin:0;border:0;border-radius:0}
   ${P}-line{display:none}
+  ${P}-name{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.15}
 }
 `
 

@@ -137,6 +137,19 @@ A page is added to in one of two ways, as every app's is ([cigar-journal-master-
 
 When the chat every app shares (`interview/`) replaces the strip's own, the celebration has it with no change here: its questions already come from its templates through the room. No second chat is to be written.
 
+## The welcome
+
+> jwize, 2027-01-02: "let's go a little wild and produced an incredibly refined upgrade that really welcomes and tells the story of sharing our memories and the possibilities of leaving legacy."
+
+Somebody who arrives at a published page is met with a welcome, over Chat and App (`celebration/celebration-welcome.ts`, its look in `celebration-welcome-style.ts`). Both kinds are drawn on one thing: **the line** (`celebration/celebration-line.ts`), what people wrote as one line of writing that winds outward, each voice going on from where the last one stopped, and bare past the last of them, waiting for whoever is next.
+
+- **The story**, on a network. Seven steps to scroll: many voices, one, the next, the copies a family keeps, somebody asking years on, a line with nothing on it yet, and the people who are here. It begins by lamplight (`EVENING_LOOK`) and comes into the day the network's own look is. Its voices are examples written for it (`celebration.story.voices`, one to a line, in every language). They are nobody's, and no name stands by them.
+- **The cover**, on one celebration. Their picture, else the first letter of their name, and around it the pages that are shared there, each a voice with its writer's name. Nothing on it is made up: with no pages the line is bare, and where a page may be written it says the first words can be yours. A touch on the writing reads that page; App is the same pages for a keyboard or a screen reader.
+
+The way in stands at the foot from the first moment, a whole row wide, so nobody has to read it. It is shown once in a visit, never to somebody who opened one page's own address, and never by itself in a keeper's hive. **Welcome** in the head shows it again, there too.
+
+It draws with a plain 2D canvas and asks no host for anything the page did not already read. The words are ordinary text and the canvas is hidden from a screen reader. Where less motion is asked for, nothing winds or turns and each step is simply there. A line of text is bent by cutting the shaped text into thin slices, so joined scripts stay joined, and a language read from the right winds the other way.
+
 ## The network: a list of celebrations, each on its own host
 
 > jwize, 2026-12-30: "shouldn't this be the app"; "the network is like a registry and the pages are the memorials"; "it only makes sense to allow people to host their own memorials It's not really appropriate place to sublet"; "you can't add unless you are a signer"; "You can respond and you make contributions to someone elses but you can't add your own memorial"; "as a sublet, I guess it doesn't matter it is all transparent to that domain".

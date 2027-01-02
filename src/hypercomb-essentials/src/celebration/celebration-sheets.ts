@@ -79,6 +79,8 @@ export interface CelebrationFrameOptions {
   onBegin(values: BeginValues): Promise<Said>
   onLook?(sig: string): Promise<Said>
   onFamilyOpen?(): void
+  /** Show the welcome again; absent, there is none. */
+  onWelcome?(): void
   onFollowHost?(typed: string): Promise<Said>
   onFollow?(found: FoundCelebration): Promise<Said>
   /** Ask the network typed to list this celebration. */
@@ -94,6 +96,8 @@ export interface CelebrationFrame {
   readonly pages: HTMLElement
   setFamily(state: FamilyState): void
   setFound(found: readonly FoundCelebration[] | null): void
+  /** Lay something over the whole frame, or take it off: what is under it waits, out of reach. */
+  cover(element: HTMLElement | null): void
   /** One step back: a sheet closed. False where none was up. */
   back(): boolean
   dispose(): void
@@ -153,6 +157,8 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     if (line) told.append(el('span', 'line', line))
     who.append(told)
     head.replaceChildren(close, who)
+    const welcome = options.onWelcome
+    if (welcome && !options.begin && !options.unread) head.append(press('tool', say('celebration.story.again'), () => welcome()))
     if (options.keeper && !options.begin && !options.network) head.append(press('tool', say('celebration.family'), () => openFamily()))
   }
 
@@ -422,6 +428,11 @@ export function celebrationFrame(options: CelebrationFrameOptions): CelebrationF
     pages,
     setFamily(state) { family = state; if (top?.kind === 'family') paintFamily() },
     setFound(next) { found = next; paintFound() },
+    cover(element) {
+      for (const under of [head, pages]) under.toggleAttribute('inert', !!element)
+      if (element) { closeOver(); root.append(element) }
+      root.focus({ preventScroll: true })
+    },
     back,
     dispose() {
       disposed = true
